@@ -261,9 +261,6 @@ requires a signed [CLA](CLA.md), checked automatically on every pull request.
 ### Contributors
 
 Thanks to everyone who helped — with ideas, bug reports, testing and feedback.
-Besides the contributors listed by GitHub, I also want to thank:
-
-Patrick R., [@Deleh](https://github.com/Deleh), [@lukasmwerner](https://github.com/lukasmwerner), [@JinJieBeWater](https://github.com/JinJieBeWater), [@farragoo](https://github.com/farragoo), [@sbvelinga](https://github.com/sbvelinga)
 
 <p>
 <a href="https://github.com/stffnb"><img src="https://github.com/stffnb.png?size=96" width="48" alt="@stffnb"/></a>
@@ -275,10 +272,14 @@ Patrick R., [@Deleh](https://github.com/Deleh), [@lukasmwerner](https://github.c
 <a href="https://github.com/lukasmwerner"><img src="https://github.com/lukasmwerner.png?size=96" width="48" alt="@lukasmwerner"/></a>
 <a href="https://github.com/JinJieBeWater"><img src="https://github.com/JinJieBeWater.png?size=96" width="48" alt="@JinJieBeWater"/></a>
 <a href="https://github.com/sbvelinga"><img src="https://github.com/sbvelinga.png?size=96" width="48" alt="@sbvelinga"/></a>
+<a href="https://github.com/heiwing"><img src="https://github.com/heiwing.png?size=96" width="48" alt="@heiwing"/></a>
+<a href="https://github.com/theserialhobbyist"><img src="https://github.com/theserialhobbyist.png?size=96" width="48" alt="@theserialhobbyist"/></a>
 </p>
 
-<!-- Append each person to the comma-separated list: name or
-     [@handle](https://github.com/handle); GitHub users also get an avatar link. -->
+Thanks also to Patrick R.
+
+<!-- Append each person as an avatar link; someone without a GitHub account is named
+     in the sentence above. -->
 
 
 ## License
