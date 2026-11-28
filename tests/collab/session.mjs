@@ -1194,6 +1194,8 @@ try {
   await unkept(b);
   // The earlier picture is gone; this one B holds only as a session picture, by its key.
   await photo(c);
+  // B has it before it leaves: a copy kept without it asks first, and a slow runner got there.
+  await b.waitForFunction(() => [...document.querySelectorAll('.tiptap-host .tiptap img')].some((i) => i.src.startsWith('data:') && i.src.length > 1e6), null, { timeout: 60_000 }).catch(() => {});
   await b.waitForTimeout(2500);
   const [vKept, sheetKept] = [await view(c), await sheet(c)];
   await b.evaluate(() => { window.__before = true; });
