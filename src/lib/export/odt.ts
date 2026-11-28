@@ -6337,13 +6337,13 @@ function declareLoext(odtBytes: Uint8Array): Uint8Array {
 }
 
 // The package declares ODF 1.3 in every part — the version LibreOffice writes, and
-// the first with style:header-first/-footer-first. odf-kit stamps 1.2.
+// the first with style:header-first/-footer-first. odf-kit stamps a version of its own.
 function applyOdfVersion(odtBytes: Uint8Array): Uint8Array {
   const files = unzipSync(odtBytes);
   for (const name of ['content.xml', 'styles.xml', 'meta.xml', 'settings.xml', 'META-INF/manifest.xml']) {
     const bytes = files[name];
     if (!bytes) continue;
-    files[name] = strToU8(strFromU8(bytes).replace(/((?:office|manifest):version=")1\.2(")/, '$11.3$2'));
+    files[name] = strToU8(strFromU8(bytes).replace(/((?:office|manifest):version=")1\.\d(")/, '$11.3$2'));
   }
   return rezipOdt(files);
 }
