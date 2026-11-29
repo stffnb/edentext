@@ -517,11 +517,14 @@ try {
   const arm = (page, role) => page.evaluate((role) => {
     const Orig = WebSocket, send = Orig.prototype.send, sent = window.__collab.session.stats.sent;
     const st = window.__drop = { muted: role === 'mute', silent: false, fired: false, offers: sent[3], answers: sent[5] };
+    // A frame kept from the others goes to an id nobody has: the relay still counts it, as it
+    // does every byte of a live line, so the sender's pacing by receipts stays true.
+    const nowhere = (data) => { const f = new Uint8Array(data); new DataView(f.buffer).setUint32(0, 1); return f; };
     Orig.prototype.send = function (data) {
-      if (st.silent) return;
+      if (st.silent) return send.call(this, nowhere(data));
       if (sent[3] !== st.offers) {
         st.offers = sent[3];
-        if (st.muted) return;
+        if (st.muted) return send.call(this, nowhere(data));
         if (role === 'slow') { setTimeout(() => send.call(this, data), 1500); return; }
       }
       if (role === 'drop' && (st.fired || sent[5] > st.answers)) {
