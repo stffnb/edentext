@@ -1581,7 +1581,7 @@ const de: Messages = {
     cellMargins: 'Zellenränder',
     distributeColumns: 'Spalten verteilen',
     distributeRows: 'Zeilen verteilen',
-    rowBreak: 'Zeile umbrechen',
+    rowBreak: 'Zeilenumbruch über Seiten zulassen',
     rowBreakHint: 'Zeilenwechsel auf Seiten zulassen',
     altText: 'Alternativtext',
     altTextHint: 'Das Bild beschreiben',
