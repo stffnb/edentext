@@ -36,30 +36,17 @@ describe('a top-and-bottom frame’s offsets', () => {
     expect(img.attrs.wrapOffsetY).toBeCloseTo(5.75, 2);
   });
 
-  it('sinks a frame set below the paragraph top behind its text', () => {
-    const content = [IMG({ wrap: 'topBottom', wrapOffsetY: 5.75 }), { type: 'text', text: 'hi' }];
-    sinkOffsetFrames(content, 12);
-    expect(content.map((n: N) => n.type)).toEqual(['text', 'image']);
+  it('leads its paragraph with a band, wherever the file anchors it', () => {
+    for (const y of [undefined, 0.07, 5.75]) {
+      const content = [{ type: 'text', text: 'hi' }, IMG({ wrap: 'topBottom', wrapOffsetY: y }), { type: 'text', text: 'there' }];
+      sinkOffsetFrames(content);
+      expect(content.map((n: N) => n.type)).toEqual(['image', 'text', 'text']);
+    }
   });
 
-  it('leaves a frame at the paragraph top, and one with no text to stand behind', () => {
-    const flush = [IMG({ wrap: 'topBottom' }), { type: 'text', text: 'hi' }];
-    sinkOffsetFrames(flush, 12);
-    expect(flush.map((n: N) => n.type)).toEqual(['image', 'text']);
-    const alone = [IMG({ wrap: 'topBottom', wrapOffsetY: 5.75 })];
-    sinkOffsetFrames(alone, 12);
-    expect(alone.map((n: N) => n.type)).toEqual(['image']);
-  });
-
-  it('leaves a frame that overlaps the first line, which moves below it', () => {
-    const content = [IMG({ wrap: 'topBottom', wrapOffsetY: 0.07 }), { type: 'text', text: 'hi' }];
-    sinkOffsetFrames(content, 10);
-    expect(content.map((n: N) => n.type)).toEqual(['image', 'text']);
-  });
-
-  it('stacks sunk frames top to bottom, whatever order the file wrote them in', () => {
+  it('stacks bands top to bottom, whatever order the file wrote them in', () => {
     const content = [IMG({ wrap: 'topBottom', wrapOffsetY: 7.7 }), IMG({ wrap: 'topBottom', wrapOffsetY: 1 })];
-    sinkOffsetFrames(content, 12);
+    sinkOffsetFrames(content);
     expect(content.map((n: N) => n.attrs.wrapOffsetY)).toEqual([1, 7.7]);
   });
 });
