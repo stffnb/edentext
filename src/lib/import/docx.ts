@@ -24,7 +24,7 @@ import { builtinTableStyles, parseTableLook, resolveTableCell, tableLookAttr } f
 import { formatOrdinal, listStart, knownNumFormat, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { bulletCharAttr, bulletCharFromDocx } from '../utils/bulletListTypes';
 import { DATE_FORMATS, TIME_FORMATS, docxPicture, findFormat, toDateValue } from '../utils/dateTime';
-import { shapeFromPrst, drawnAsKind, isLineKind, lineKindFor, parseSvgPath, parseVmlPath, fitPath, pathHeadsFor, isOpenOutline, joinOutlineParts, shadeFromDrawingMl, asTextArea, type OutlinePart, type PathCmd, type DrawingMlPreset } from '../utils/shapes';
+import { shapeFromPrst, drawnAsKind, dashFromName, isLineKind, lineKindFor, parseSvgPath, parseVmlPath, fitPath, pathHeadsFor, isOpenOutline, joinOutlineParts, shadeFromDrawingMl, asTextArea, type OutlinePart, type PathCmd, type DrawingMlPreset } from '../utils/shapes';
 import { drawingMlArc, drawingMlGuides, drawingMlValue, type ResolvedGeometry } from '../utils/enhancedGeometry';
 import { isPresetName, presetGeometry } from '../utils/shapePresets';
 import { imageDataUrl, placeholderImage, SPACER_IMAGE, unzipArchive, type ConvertedImages } from './imageFormats';
@@ -3495,6 +3495,8 @@ function convertWpsShape(wsp: Element, root: Element, isAnchor: boolean, ctx: Ct
   const lnW = intAttr(ln, '', 'w');
   const refW = lnRef ? ctx.themeLineWidths[Number(lnRef.getAttribute('idx')) - 1] ?? null : null;
   setShapeStyleAttrs(attrs, fill, stroke, lnW != null ? lnW / 12700 : refW);
+  const dash = stroke ? dashFromName(nsChild(ln, A, 'prstDash')?.getAttribute('val')) : null;
+  if (dash) attrs.strokeDash = dash;
   // A line's heads live on its <a:ln>, and they are what tells the three kinds apart;
   // Word reaches the frame's other diagonal by flipping it. An open outline keeps its own.
   const head = (name: string) => (nsChild(ln, A, name)?.getAttribute('type') ?? 'none') !== 'none';

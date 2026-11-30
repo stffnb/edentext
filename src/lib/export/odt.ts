@@ -38,7 +38,7 @@ import { imageSizeCm } from '../import/imageFormats';
 import { numberLocale, parseCellNumber, toWriterFormula, type CellRef, type NumberLocale } from '../utils/tableFormula';
 import { presetOdfGeometry } from '../utils/shapePresets';
 import { CHAPTER_DISPLAYS, type ChapterDisplay } from '../utils/chapterField';
-import { SHAPES, arrowHeadCm, boxHeads, isShapeKind, isLineKind, odfEnhancedGeometry, odfEnhancedPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
+import { SHAPES, asStrokeDash, dashBorder, ODF_DASH, type StrokeDash, arrowHeadCm, boxHeads, isShapeKind, isLineKind, odfEnhancedGeometry, odfEnhancedPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
 import { normalizeLeader, parseTabStops } from '../editor/extensions/tabStops';
 import { charStyleProps, listMarkerFormat, type MarkerFormat } from '../editor/extensions/listMarker';
 import { orderedTypeDef, effectiveOrderedDef, odfNumFormatAttrs, effectiveOrderedDefAt, childCycle, formatOrdinal, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
@@ -1308,6 +1308,7 @@ type TextBoxExport = {
   fill: string | null;
   stroke: string | null;
   strokeWidthPt: number;
+  strokeDash: StrokeDash | null;
 };
 
 // Whether a box holds only what a drawing shape's text can: paragraphs of text. A list,
@@ -1359,6 +1360,7 @@ function textBoxDescriptor(node: TiptapNode): TextBoxExport {
     fill: typeof a.fillColor === 'string' && a.fillColor ? a.fillColor : null,
     stroke: typeof a.strokeColor === 'string' && a.strokeColor ? a.strokeColor : null,
     strokeWidthPt: typeof a.strokeWidthPt === 'number' && a.strokeWidthPt > 0 ? a.strokeWidthPt : 1,
+    strokeDash: asStrokeDash(a.strokeDash),
   };
 }
 
@@ -5431,10 +5433,10 @@ function textBoxGraphicStyle(box: TextBoxExport, index: number): string {
     + (isFrame && !box.fill ? ' draw:opacity="0%"' : '');
   const stroke = isFrame
     ? (box.stroke
-      ? `fo:border="${r3(box.strokeWidthPt)}pt solid ${normalizeColor(box.stroke) ?? '#000000'}"`
+      ? `fo:border="${r3(box.strokeWidthPt)}pt ${dashBorder(box.strokeDash)} ${normalizeColor(box.stroke) ?? '#000000'}"`
       : 'fo:border="none"')
     : (box.stroke
-      ? `draw:stroke="solid" svg:stroke-color="${normalizeColor(box.stroke) ?? '#000000'}" svg:stroke-width="${r3(box.strokeWidthPt)}pt"`
+      ? `draw:stroke="${box.strokeDash ? `dash" draw:stroke-dash="${ODF_DASH[box.strokeDash].name}` : 'solid'}" svg:stroke-color="${normalizeColor(box.stroke) ?? '#000000'}" svg:stroke-width="${r3(box.strokeWidthPt)}pt"`
       : 'draw:stroke="none"');
   // An as-char frame has no horizontal position of its own: the paragraph it sits in
   // places it, which is where its alignment lives too. It does need the baseline pair
@@ -5577,12 +5579,19 @@ function applyTextBoxes(odtBytes: Uint8Array, boxes: TextBoxExport[]): Uint8Arra
   files['content.xml'] = strToU8(content);
   // An arrow head is referenced by name, so its one definition goes where LibreOffice
   // keeps its own — office:styles in styles.xml — and only when a box asks for it.
+  // A shape's dash is named too, each one a shape uses defined beside the marker.
+  const defs = [
+    ...(boxes.some((b) => { const h = boxHeads(b.shapeKind, b.arrowHeads, b.shapePath); return h.start || h.end; }) ? [[ODF_ARROW, ODF_ARROW_MARKER]] : []),
+    ...[...new Set(boxes.filter((b) => !b.isFrame && b.stroke && b.strokeDash).map((b) => b.strokeDash!))]
+      .map((d) => [ODF_DASH[d].name, `<draw:stroke-dash draw:name="${ODF_DASH[d].name}" draw:style="rect" ${ODF_DASH[d].def}/>`]),
+  ];
   const stylesBytes = files['styles.xml'];
-  if (stylesBytes && boxes.some((b) => { const h = boxHeads(b.shapeKind, b.arrowHeads, b.shapePath); return h.start || h.end; })) {
-    const styles = ensureDrawNamespaces(strFromU8(stylesBytes));
-    if (!styles.includes(`draw:name="${ODF_ARROW}"`)) {
-      files['styles.xml'] = strToU8(styles.replace(/<office:styles(\s[^>]*)?>/, (m) => `${m}${ODF_ARROW_MARKER}`));
+  if (stylesBytes && defs.length) {
+    let styles = ensureDrawNamespaces(strFromU8(stylesBytes));
+    for (const [name, def] of defs) {
+      if (!styles.includes(`draw:name="${name}"`)) styles = styles.replace(/<office:styles(\s[^>]*)?>/, (m) => `${m}${def}`);
     }
+    files['styles.xml'] = strToU8(styles);
   }
   return rezipOdt(files);
 }

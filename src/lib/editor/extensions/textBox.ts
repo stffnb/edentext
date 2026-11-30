@@ -11,7 +11,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { placeFrameSoon, placeInColumn, placeTogether, freeDragX } from './pageBreaks';
 import { HANDLES, MIN_SIZE_PX, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkToOffset, applyRunThrough, runInZone, clearPagePlace, startFreeMove, droppedFrameAttrs, type WrapMode } from './image';
-import { SHAPES, shapePath, linePaths, pathHeadPaths, arrowHeadPx, isShapeKind, isLineKind, outlineLayers, shadeColor, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../../utils/shapes';
+import { SHAPES, asStrokeDash, dashArray, dashBorder, type StrokeDash, shapePath, linePaths, pathHeadPaths, arrowHeadPx, isShapeKind, isLineKind, outlineLayers, shadeColor, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../../utils/shapes';
 import type { ResolvedGeometry } from '../../utils/enhancedGeometry';
 import { cmToPx } from '../../storage/pageMargins';
 import { normalizeColor } from '../../utils/color';
@@ -83,6 +83,7 @@ export interface TextBoxAttrs {
   fillColor: string | null;
   strokeColor: string | null;
   strokeWidthPt: number;
+  strokeDash: StrokeDash | null; // a dotted or dashed pen
 }
 
 declare module '@tiptap/core' {
@@ -372,6 +373,12 @@ export const TextBox = Node.create({
         parseHTML: el => normalizeColor((el as HTMLElement).getAttribute('data-stroke')) ?? null,
         renderHTML: () => ({}),
       },
+      // A dotted or dashed outline (DrawingML's a:prstDash, ODF's draw:stroke="dash").
+      strokeDash: {
+        default: null,
+        parseHTML: el => asStrokeDash((el as HTMLElement).getAttribute('data-stroke-dash')),
+        renderHTML: () => ({}),
+      },
       strokeWidthPt: {
         default: 1,
         parseHTML: el => {
@@ -403,7 +410,7 @@ export const TextBox = Node.create({
       // either of them stays bare.
       fill && !isDrawnShape(a) ? `background:${fill}` : '',
       stroke && !isDrawnShape(a)
-        ? `border:${a.strokeWidthPt * PX_PER_PT}px solid ${stroke}` : '',
+        ? `border:${a.strokeWidthPt * PX_PER_PT}px ${dashBorder(a.strokeDash)} ${stroke}` : '',
       a.shapeKind !== 'textbox' ? `border-radius:${shapeRadius(a.shapeKind, a.width || DEFAULT_WIDTH_PX, a.height || DEFAULT_HEIGHT_PX)}` : '',
       a.rotation ? `transform:rotate(${a.rotation}deg)` : '',
       `padding:${ringCss(a)}`,
@@ -432,6 +439,7 @@ export const TextBox = Node.create({
       ...(fill ? { 'data-fill': fill } : {}),
       ...(stroke ? { 'data-stroke': stroke } : {}),
       ...(a.strokeWidthPt !== 1 ? { 'data-stroke-width': String(a.strokeWidthPt) } : {}),
+      ...(a.strokeDash ? { 'data-stroke-dash': a.strokeDash } : {}),
       ...(a.paddingCm !== TEXTBOX_PADDING_CM ? { 'data-padding': String(a.paddingCm) } : {}),
       ...(a.paddingTopCm != null ? { 'data-padding-top': String(a.paddingTopCm) } : {}),
       ...(a.paddingBottomCm != null ? { 'data-padding-bottom': String(a.paddingBottomCm) } : {}),
@@ -801,7 +809,7 @@ class TextBoxView {
     const strokeColor = normalizeColor(a.strokeColor);
     this.rotor.style.background = !poly && !line && fill ? fill : 'transparent';
     this.rotor.style.border = !poly && !line && strokeColor
-      ? `${a.strokeWidthPt * PX_PER_PT}px solid ${strokeColor}`
+      ? `${a.strokeWidthPt * PX_PER_PT}px ${dashBorder(a.strokeDash)} ${strokeColor}`
       : 'none';
     this.rotor.style.borderRadius = shapeRadius(a.shapeKind, a.width || DEFAULT_WIDTH_PX, a.height || DEFAULT_HEIGHT_PX);
     this.rotor.style.transform = `translate(-50%, -50%) rotate(${a.rotation}deg)`;
@@ -887,6 +895,8 @@ class TextBoxView {
       line.setAttribute('fill', 'none');
       line.setAttribute('stroke', color);
       line.setAttribute('stroke-width', String(stroke));
+      const dashes = dashArray(a.strokeDash, stroke);
+      if (dashes) line.setAttribute('stroke-dasharray', dashes);
       this.lineSvg.appendChild(line);
     }
     for (const d of paths.heads) {
@@ -934,6 +944,8 @@ class TextBoxView {
       p.setAttribute('fill', l.fill);
       p.setAttribute('stroke', l.stroke);
       p.setAttribute('stroke-width', String(a.strokeWidthPt * PX_PER_PT));
+      const dashes = dashArray(a.strokeDash, a.strokeWidthPt * PX_PER_PT);
+      if (dashes) p.setAttribute('stroke-dasharray', dashes); else p.removeAttribute('stroke-dasharray');
     });
     paths.slice(layers.length).forEach((p) => p.remove());
   }

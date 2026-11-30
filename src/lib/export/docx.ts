@@ -22,7 +22,7 @@ import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
 import { isSvgDataUrl, svgToPngDataUrl } from '../import/imageFormats';
 import { TEXTBOX_PADDING_CM, boxTextWidthCm, type TextVAlign } from '../editor/extensions/textBox';
 import { colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
-import { SHAPES, shapeAdjust, boxHeads, isShapeKind, isLineKind, drawingMlPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
+import { SHAPES, shapeAdjust, asStrokeDash, PRST_DASH, type StrokeDash, boxHeads, isShapeKind, isLineKind, drawingMlPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
 import { cellFormatCode, isCellFormat } from '../utils/cellFormat';
 import { rtlRunFlags } from '../utils/bidi';
 import { cjkDocFont, langSlot, type ExportLanguage } from '../storage/documentLanguage';
@@ -1304,6 +1304,7 @@ type TextBoxDocx = {
   fill: string | null;
   stroke: string | null;
   strokeWidthPt: number;
+  strokeDash: StrokeDash | null;
   paddingCm: number;
   paddingTopCm: number | null;
   paddingBottomCm: number | null;
@@ -1341,6 +1342,7 @@ function textBoxDocxDescriptor(node: TiptapNode): TextBoxDocx {
     fill: typeof a.fillColor === 'string' && a.fillColor ? a.fillColor : null,
     stroke: typeof a.strokeColor === 'string' && a.strokeColor ? a.strokeColor : null,
     strokeWidthPt: typeof a.strokeWidthPt === 'number' && a.strokeWidthPt > 0 ? a.strokeWidthPt : 1,
+    strokeDash: asStrokeDash(a.strokeDash),
     // The attr is only set where the box disagrees with the editor's own ring.
     paddingCm: typeof a.paddingCm === 'number' && a.paddingCm >= 0 ? a.paddingCm : TEXTBOX_PADDING_CM,
     paddingTopCm: typeof a.paddingTopCm === 'number' && a.paddingTopCm >= 0 ? a.paddingTopCm : null,
@@ -1775,7 +1777,7 @@ function textBoxDrawingXml(box: TextBoxDocx, index: number, parts: TxbxParts): s
   const heads = boxHeads(box.shapeKind, box.arrowHeads, box.shapePath);
   const ends = (heads.start ? '<a:headEnd type="triangle"/>' : '') + (heads.end ? '<a:tailEnd type="triangle"/>' : '');
   const ln = box.stroke
-    ? `<a:ln w="${Math.round(box.strokeWidthPt * EMU_PER_PT)}"><a:solidFill><a:srgbClr val="${hexColor(box.stroke) ?? '000000'}"/></a:solidFill>${ends}</a:ln>`
+    ? `<a:ln w="${Math.round(box.strokeWidthPt * EMU_PER_PT)}"><a:solidFill><a:srgbClr val="${hexColor(box.stroke) ?? '000000'}"/></a:solidFill>${box.strokeDash ? `<a:prstDash val="${PRST_DASH[box.strokeDash]}"/>` : ''}${ends}</a:ln>`
     : '<a:ln><a:noFill/></a:ln>';
   const inset = Math.round(box.paddingCm * EMU_PER_CM);
   const insetT = Math.round((box.paddingTopCm ?? box.paddingCm) * EMU_PER_CM);

@@ -149,6 +149,27 @@ export function drawnAsKind(kind: ShapeKind, adj: Record<string, number>, w: num
   return (ADJUST[kind] ?? []).every((a) => Math.abs((adj[a[0]] ?? a[1]) - adjustFor(a, w, h)) <= 100);
 }
 
+// A broken pen. Both formats name many patterns; the editor keeps the three classes and
+// draws each in multiples of the pen's width.
+export type StrokeDash = 'dot' | 'dash' | 'dashDot';
+export const asStrokeDash = (v: unknown): StrokeDash | null => (v === 'dot' || v === 'dash' || v === 'dashDot' ? v : null);
+const DASH_PATTERN: Record<StrokeDash, number[]> = { dot: [1, 2], dash: [4, 3], dashDot: [4, 3, 1, 3] };
+/** An SVG `stroke-dasharray` for a pen `px` wide, or null for a solid one. */
+export const dashArray = (dash: StrokeDash | null, px: number): string | null =>
+  (dash ? DASH_PATTERN[dash].map((n) => n * Math.max(px, 1)).join(' ') : null);
+/** DrawingML's `a:prstDash` and VML-like names (`sysDot`, `lgDashDot`, …) and ODF's dash names by class. */
+export const dashFromName = (name: string | null | undefined): StrokeDash | null =>
+  (!name || /^solid$/i.test(name) ? null : /dot/i.test(name) ? (/dash/i.test(name) ? 'dashDot' : 'dot') : 'dash');
+export const PRST_DASH: Record<StrokeDash, string> = { dot: 'sysDot', dash: 'dash', dashDot: 'dashDot' };
+// ODF names a dash and defines it once in styles.xml; these are LibreOffice's own three.
+export const ODF_DASH: Record<StrokeDash, { name: string; def: string }> = {
+  dot: { name: 'Dot', def: 'draw:dots1="1" draw:dots1-length="100%" draw:distance="200%"' },
+  dash: { name: 'Dash', def: 'draw:dots1="1" draw:dots1-length="400%" draw:distance="300%"' },
+  dashDot: { name: 'Dash_20_Dot', def: 'draw:dots1="1" draw:dots1-length="400%" draw:dots2="1" draw:dots2-length="100%" draw:distance="300%"' },
+};
+/** CSS's border style for a box drawn by its border. */
+export const dashBorder = (dash: StrokeDash | null): string => (dash === 'dot' ? 'dotted' : dash ? 'dashed' : 'solid');
+
 export function isLineKind(kind: ShapeKind): boolean {
   return !!SHAPES[kind].line;
 }

@@ -25,7 +25,7 @@ import { knownNumFormat, listStart, odfNumFormatOf, orderedTypeFromFormat, order
 import { bulletCharAttr, bulletCharFromOdf } from '../utils/bulletListTypes';
 import { docxPicture, matchFormat, toDateValue, type Token } from '../utils/dateTime';
 import {
-  shapeFromOdfType, drawnAsKind, lineKindFor, pathHeadsFor, parseSvgPath, parseOdfPoints, fitPath, isOpenOutline, type ShapeKind,
+  shapeFromOdfType, drawnAsKind, dashFromName, type StrokeDash, lineKindFor, pathHeadsFor, parseSvgPath, parseOdfPoints, fitPath, isOpenOutline, type ShapeKind,
 } from '../utils/shapes';
 import { resolveGeometry, type ResolvedGeometry } from '../utils/enhancedGeometry';
 import { isPresetName, presetAdjust } from '../utils/shapePresets';
@@ -591,7 +591,7 @@ function shapeFill(gp: PropMap, defaultSolid: boolean): string | null {
 // A shape's stroke as { color, widthPt }. fo:border ("<w> <style> <color>", LibreOffice's
 // per-shape border) wins over draw:stroke. Like the fill, a drawn shape's stroke defaults
 // to solid when draw:stroke is absent (color from svg:stroke-color); "none" turns it off.
-function shapeStroke(gp: PropMap, defaultSolid: boolean): { color: string | null; widthPt: number | null } {
+function shapeStroke(gp: PropMap, defaultSolid: boolean): { color: string | null; widthPt: number | null; dash?: StrokeDash | null } {
   // A drawn shape's outline is draw:stroke alone: its style chain ends in LibreOffice's
   // Frame style, whose hairline fo:border belongs to text frames.
   const border = defaultSolid ? undefined : gp['fo:border'];
@@ -605,12 +605,12 @@ function shapeStroke(gp: PropMap, defaultSolid: boolean): { color: string | null
     if (styleTok === 'none' || styleTok === 'hidden' || (widthPt != null && widthPt <= 0)) {
       return { color: null, widthPt: null };
     }
-    return { color: color ?? '#000000', widthPt };
+    return { color: color ?? '#000000', widthPt, dash: dashFromName(styleTok === 'dotted' || styleTok === 'dashed' || styleTok === 'dot-dash' ? styleTok : null) };
   }
   const stroke = gp['draw:stroke'];
   const present = stroke === undefined ? defaultSolid && gp['svg:stroke-color'] !== undefined : stroke !== 'none';
   const color = present ? normalizeColor(gp['svg:stroke-color'] ?? '#000000') ?? '#000000' : null;
-  return { color, widthPt: color ? lengthToPt(gp['svg:stroke-width']) : null };
+  return { color, widthPt: color ? lengthToPt(gp['svg:stroke-width']) : null, dash: color && stroke === 'dash' ? dashFromName(gp['draw:stroke-dash'] ?? 'dash') : null };
 }
 
 // Fill/stroke attrs from a shape's graphic style, suppressing the editor defaults (white
@@ -619,8 +619,9 @@ function shapeStroke(gp: PropMap, defaultSolid: boolean): { color: string | null
 function shapeStyleAttrs(gp: PropMap, attrs: Record<string, unknown>, defaultSolid: boolean): void {
   const fillColor = shapeFill(gp, defaultSolid);
   if (fillColor !== '#FFFFFF') attrs.fillColor = fillColor;
-  const { color: strokeColor, widthPt } = shapeStroke(gp, defaultSolid);
+  const { color: strokeColor, widthPt, dash } = shapeStroke(gp, defaultSolid);
   if (strokeColor !== '#000000') attrs.strokeColor = strokeColor;
+  if (dash) attrs.strokeDash = dash;
   if (strokeColor && widthPt != null && Math.abs(widthPt - 1) > 0.1) {
     attrs.strokeWidthPt = Math.round(widthPt * 100) / 100;
   }
