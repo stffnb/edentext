@@ -33,7 +33,7 @@ import { effectsToOdf, isEmphasis } from '../editor/extensions/textEffects';
 import { BORDER_SIDES, parseBorderAttr } from '../editor/extensions/tableCellBorders';
 import { parseCellPadding, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { cellTextFlow } from '../editor/extensions/tableCellAlign';
-import { TEXTBOX_PADDING_CM, boxTextWidthCm, type TextVAlign } from '../editor/extensions/textBox';
+import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm, type TextVAlign } from '../editor/extensions/textBox';
 import { colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
 import { imageSizeCm } from '../import/imageFormats';
 import { numberLocale, parseCellNumber, toWriterFormula, type CellRef, type NumberLocale } from '../utils/tableFormula';
@@ -1345,7 +1345,8 @@ function textBoxDescriptor(node: TiptapNode): TextBoxExport {
       && !(rotated && holdsPlainText(node)),
     wrap: wrapAttr === 'left' || wrapAttr === 'right' || wrapAttr === 'topBottom' || wrapAttr === 'through' ? wrapAttr : 'inline',
     wrapOffsetCm: typeof a.wrapOffset === 'number' ? round3(a.wrapOffset) : null,
-    wrapOffsetYCm: typeof a.wrapOffsetY === 'number' ? round3(a.wrapOffsetY) : null,
+    wrapOffsetYCm: bandStrokeCm(a) ? round3((typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY : 0) + bandStrokeCm(a))
+      : typeof a.wrapOffsetY === 'number' ? round3(a.wrapOffsetY) : null,
     wrapDist: wrapGapAttr(wrapGap(a.wrapDist)),
     wrapAlign: a.wrapAlign === 'center' || a.wrapAlign === 'right' ? a.wrapAlign : null,
     wrapFromPage: a.wrapFromPage === true,

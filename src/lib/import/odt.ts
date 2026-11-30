@@ -59,7 +59,7 @@ import { cellPaddingAttr, DEFAULT_CELL_PADDING, parseCellPadding, type CellPaddi
 import { DEFAULT_BORDER_WIDTH_PT, borderLineOf, borderValue, parseBorderAttr } from '../editor/extensions/tableCellBorders';
 import { fromWriterFormula } from '../utils/tableFormula';
 import { cellFormatFromSpec, type CellFormat, type FormatKind } from '../utils/cellFormat';
-import { TEXTBOX_PADDING_CM, boxTextWidthCm } from '../editor/extensions/textBox';
+import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm } from '../editor/extensions/textBox';
 
 // Warnings are the English catalog text; localizeImportMessage maps them at display time.
 const WARN = en.importWarn;
@@ -491,6 +491,14 @@ export function sinkOffsetFrames(content: { type: string; text?: string; attrs?:
     (n.type === 'image' || n.type === 'textBox') && n.attrs?.wrap === 'topBottom';
   if (spaceCm > 0) for (const n of content) {
     if (band(n) && fromContentTop.has(n.attrs!)) n.attrs!.wrapOffsetY = Math.round(((n.attrs!.wrapOffsetY as number ?? 0) + spaceCm) * 100) / 100;
+  }
+  // A stroked band stands its stroke's outer half below where the file sets it (bandStrokeCm);
+  // an import leaves the schema's black stroke out.
+  for (const n of content) if (n.type === 'textBox' && typeof n.attrs?.wrapOffsetY === 'number') {
+    const half = bandStrokeCm({ strokeColor: '#000000', ...n.attrs });
+    if (!half) continue;
+    const y = Math.round((n.attrs.wrapOffsetY - half) * 100) / 100;
+    if (y > 0) n.attrs.wrapOffsetY = y; else delete n.attrs.wrapOffsetY;
   }
   const placed = (n: { type: string; attrs?: Record<string, unknown> }) => (n.type === 'image' || n.type === 'textBox')
     && !n.attrs!.wrapFromPage && !n.attrs!.wrapFromBody && typeof n.attrs!.anchorPage !== 'number' && !fromLine.has(n.attrs!);

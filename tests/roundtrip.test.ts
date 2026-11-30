@@ -260,6 +260,15 @@ describe('Leg 1: editor → buildOdt → importOdt', () => {
       const first = re.content.content?.[0]?.content?.[0];
       check(`${fmt}: a band anchored mid-paragraph leads it`, first?.type === 'image' && first.attrs?.wrapOffsetY === 1, first);
     }
+    // A stroked band box keeps its offset through a save, whatever its file writes for the stroke.
+    for (const [y, pt] of [[undefined, 1], [0.5, 1], [1, 4]] as const) {
+      const box = TBX({ width: 200, height: 60, wrap: 'topBottom', strokeColor: '#000000', strokeWidthPt: pt, ...(y ? { wrapOffsetY: y } : {}) }, P(null, T('b')));
+      const d: N = { type: 'doc', content: [P(null, T('text '), box)] };
+      for (const [fmt, re] of [['ODT', importOdt(await buildOdt(d, margins))], ['DOCX', importDocx(await buildDocx(d, margins))]] as const) {
+        const got = boxesIn(re.content)[0]?.attrs;
+        check(`${fmt}: a ${pt}pt band box at ${y ?? 'its top'} keeps its offset`, (got?.wrapOffsetY ?? undefined) === y, got);
+      }
+    }
 
     // Hyperlinks: collect every link mark's href from the imported doc (body + cell).
     const links: string[] = [];
