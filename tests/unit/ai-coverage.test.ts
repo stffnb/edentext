@@ -164,6 +164,7 @@ const SCHEMA: Record<string, Entry> = {
   'textBox.strokeColor': check(box('border: 2pt solid #FF0000'), attr('textBox', 'strokeColor', '#FF0000')),
   'textBox.strokeWidthPt': same('textBox.strokeColor'),
   'textBox.strokeDash': IMPORT,
+  'textBox.fillGradient': IMPORT,
   sequenceField: check(insert('<p class="Caption">Figure {figure}: A chart</p>'), attr('sequenceField', 'category', 'figure')),
   'sequenceField.category': same('sequenceField'),
   'sequenceField.format': same('sequenceField'),

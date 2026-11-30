@@ -170,6 +170,25 @@ export const ODF_DASH: Record<StrokeDash, { name: string; def: string }> = {
 /** CSS's border style for a box drawn by its border. */
 export const dashBorder = (dash: StrokeDash | null): string => (dash === 'dot' ? 'dotted' : dash ? 'dashed' : 'solid');
 
+// A linear fill: its CSS angle (0 = towards the top, clockwise) and its stops, positions 0…1.
+export type FillGradient = { angle: number; stops: { pos: number; color: string }[] };
+export function asFillGradient(v: unknown): FillGradient | null {
+  const g = v as FillGradient | null;
+  return g && typeof g === 'object' && Number.isFinite(g.angle) && Array.isArray(g.stops) && g.stops.length >= 2
+    && g.stops.every((s) => s && Number.isFinite(s.pos) && /^#[0-9a-f]{6}$/i.test(String(s.color))) ? g : null;
+}
+export const gradientCss = (g: FillGradient): string =>
+  `linear-gradient(${g.angle}deg, ${g.stops.map((s) => `${s.color} ${Math.round(s.pos * 1000) / 10}%`).join(', ')})`;
+/** CSS's gradient line for `angle` across a w×h box, as SVG's x1 y1 x2 y2 in the same units. */
+export function gradientLine(angle: number, w: number, h: number): [number, number, number, number] {
+  const r = (angle * Math.PI) / 180;
+  const [dx, dy] = [Math.sin(r), -Math.cos(r)];
+  const half = (Math.abs(w * dx) + Math.abs(h * dy)) / 2;
+  return [w / 2 - dx * half, h / 2 - dy * half, w / 2 + dx * half, h / 2 + dy * half];
+}
+/** An angle folded into 0…360. */
+export const foldAngle = (deg: number): number => Math.round((((deg % 360) + 360) % 360) * 100) / 100;
+
 export function isLineKind(kind: ShapeKind): boolean {
   return !!SHAPES[kind].line;
 }

@@ -25,7 +25,7 @@ import { knownNumFormat, listStart, odfNumFormatOf, orderedTypeFromFormat, order
 import { bulletCharAttr, bulletCharFromOdf } from '../utils/bulletListTypes';
 import { docxPicture, matchFormat, toDateValue, type Token } from '../utils/dateTime';
 import {
-  shapeFromOdfType, drawnAsKind, dashFromName, type StrokeDash, lineKindFor, pathHeadsFor, parseSvgPath, parseOdfPoints, fitPath, isOpenOutline, type ShapeKind,
+  shapeFromOdfType, drawnAsKind, dashFromName, foldAngle, type FillGradient, type StrokeDash, lineKindFor, pathHeadsFor, parseSvgPath, parseOdfPoints, fitPath, isOpenOutline, type ShapeKind,
 } from '../utils/shapes';
 import { resolveGeometry, type ResolvedGeometry } from '../utils/enhancedGeometry';
 import { isPresetName, presetAdjust } from '../utils/shapePresets';
@@ -596,6 +596,25 @@ function shapeFill(gp: PropMap, defaultSolid: boolean): string | null {
   return solid ? normalizeColor(gp['draw:fill-color'] ?? '') ?? null : null;
 }
 
+// A <draw:gradient> as a linear or axial fill (an axial one starts in the middle, probed);
+// a radial kind keeps its start colour. The angle runs counter-clockwise from top-to-bottom,
+// a unitless one in tenths of a degree as LibreOffice reads it; the border stays solid.
+function odfGradient(el: Element): { first: string; gradient: FillGradient | null } | null {
+  const color = (end: string) => {
+    const hex = normalizeColor(el.getAttributeNS(NS.draw, `${end}-color`) ?? '') ?? (end === 'start' ? '#000000' : '#FFFFFF');
+    const k = Math.min(1, Math.max(0, (parseFloat(el.getAttributeNS(NS.draw, `${end}-intensity`) ?? '') || 100) / 100));
+    return k === 1 ? hex : `#${[1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+  };
+  const [start, end] = [color('start'), color('end')];
+  const style = el.getAttributeNS(NS.draw, 'style') ?? 'linear';
+  const a = /^\s*(-?[\d.]+)\s*(deg|rad|grad)?\s*$/.exec(el.getAttributeNS(NS.draw, 'angle') ?? '0');
+  const deg = !a ? 0 : a[2] === 'rad' ? (parseFloat(a[1]) * 180) / Math.PI : a[2] === 'grad' ? parseFloat(a[1]) * 0.9 : a[2] ? parseFloat(a[1]) : parseFloat(a[1]) / 10;
+  const b = Math.min(1, Math.max(0, (parseFloat(el.getAttributeNS(NS.draw, 'border') ?? '') || 0) / 100));
+  const stops = style === 'linear' ? [{ pos: b, color: start }, { pos: 1, color: end }]
+    : style === 'axial' ? [{ pos: b / 2, color: end }, { pos: 0.5, color: start }, { pos: 1 - b / 2, color: end }] : null;
+  return { first: stops?.[0].color ?? start, gradient: stops ? { angle: foldAngle(180 - deg), stops } : null };
+}
+
 // The dashed line styles of a frame border; the hyphenated ones are LibreOffice's own (probed).
 const FRAME_BORDER_DASH = /^(dotted|dashed|fine-dashed|dash-dot|dash-dot-dot|dot-dash)$/;
 
@@ -627,8 +646,11 @@ function shapeStroke(gp: PropMap, defaultSolid: boolean): { color: string | null
 // Fill/stroke attrs from a shape's graphic style, suppressing the editor defaults (white
 // fill, 1pt black stroke). Absent/none → explicit null, since omitting the attr would
 // re-apply the default. defaultSolid marks drawn shapes, whose fill/stroke default solid.
-function shapeStyleAttrs(gp: PropMap, attrs: Record<string, unknown>, defaultSolid: boolean): void {
-  const fillColor = shapeFill(gp, defaultSolid);
+function shapeStyleAttrs(gp: PropMap, attrs: Record<string, unknown>, defaultSolid: boolean, resolver: StyleResolver): void {
+  const named = gp['draw:fill'] === 'gradient' ? resolver.gradient(gp['draw:fill-gradient-name'] ?? '') : null;
+  const grad = named ? odfGradient(named) : null;
+  if (grad?.gradient) attrs.fillGradient = grad.gradient;
+  const fillColor = grad?.first ?? shapeFill(gp, defaultSolid);
   if (fillColor !== '#FFFFFF') attrs.fillColor = fillColor;
   const { color: strokeColor, widthPt, dash } = shapeStroke(gp, defaultSolid);
   if (strokeColor !== '#000000') attrs.strokeColor = strokeColor;
@@ -758,7 +780,7 @@ function textBoxNode(frame: Element, textBoxEl: Element, ctx: Ctx): Node {
   applyFrameRotationAndWrap(frame, attrs, gp, ctx.contentWidthCm, ctx.leftMarginCm, ctx);
   boxWrapAlign(gp, attrs);
   boxPadding(gp, attrs);
-  shapeStyleAttrs(gp, attrs, false);
+  shapeStyleAttrs(gp, attrs, false, ctx.resolver);
   // A text frame without a fill under a common style still covers what lies behind it —
   // LibreOffice paints its surroundings' background there — unless draw:opacity lets it show.
   if (attrs.fillColor === null && !(parseFloat(gp['draw:opacity'] ?? '100') < 100)
@@ -933,7 +955,7 @@ function convertShape(el: Element, ctx: Ctx): Node | null {
   applyFrameRotationAndWrap(el, attrs, gp, ctx.contentWidthCm, ctx.leftMarginCm, ctx);
   boxWrapAlign(gp, attrs);
   boxPadding(gp, attrs);
-  shapeStyleAttrs(gp, attrs, true);
+  shapeStyleAttrs(gp, attrs, true, ctx.resolver);
   if (path) outlineHeads(gp, attrs);
   boxTextFlow(el, ctx, attrs);
   return { type: 'textBox', attrs, content: textBoxContent(Array.from(el.children), ctx, wCm, attrs) };
@@ -993,7 +1015,7 @@ function convertFreeform(el: Element, ctx: Ctx): Node | null {
   const gp = ctx.resolver.graphicProps(el.getAttributeNS(NS.draw, 'style-name'));
   applyFrameRotationAndWrap(el, attrs, gp, ctx.contentWidthCm, ctx.leftMarginCm, ctx);
   boxWrapAlign(gp, attrs);
-  shapeStyleAttrs(gp, attrs, true);
+  shapeStyleAttrs(gp, attrs, true, ctx.resolver);
   outlineHeads(gp, attrs);
   return { type: 'textBox', attrs, content: [{ type: 'paragraph' }] };
 }
@@ -1025,7 +1047,7 @@ function convertLine(el: Element, ctx: Ctx): Node | null {
   if ((x2 < x1) !== back) attrs.flipH = true;
   applyFrameRotationAndWrap(el, attrs, gp, ctx.contentWidthCm, ctx.leftMarginCm, ctx);
   boxWrapAlign(gp, attrs);
-  shapeStyleAttrs(gp, attrs, true);
+  shapeStyleAttrs(gp, attrs, true, ctx.resolver);
   return { type: 'textBox', attrs, content: [{ type: 'paragraph' }] };
 }
 

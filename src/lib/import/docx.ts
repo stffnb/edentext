@@ -24,7 +24,7 @@ import { builtinTableStyles, parseTableLook, resolveTableCell, tableLookAttr } f
 import { formatOrdinal, listStart, knownNumFormat, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { bulletCharAttr, bulletCharFromDocx } from '../utils/bulletListTypes';
 import { DATE_FORMATS, TIME_FORMATS, docxPicture, findFormat, toDateValue } from '../utils/dateTime';
-import { shapeFromPrst, drawnAsKind, dashFromName, isLineKind, lineKindFor, parseSvgPath, parseVmlPath, fitPath, pathHeadsFor, isOpenOutline, joinOutlineParts, shadeFromDrawingMl, asTextArea, type OutlinePart, type PathCmd, type DrawingMlPreset } from '../utils/shapes';
+import { shapeFromPrst, drawnAsKind, dashFromName, foldAngle, type FillGradient, isLineKind, lineKindFor, parseSvgPath, parseVmlPath, fitPath, pathHeadsFor, isOpenOutline, joinOutlineParts, shadeFromDrawingMl, asTextArea, type OutlinePart, type PathCmd, type DrawingMlPreset } from '../utils/shapes';
 import { drawingMlArc, drawingMlGuides, drawingMlValue, type ResolvedGeometry } from '../utils/enhancedGeometry';
 import { isPresetName, presetGeometry } from '../utils/shapePresets';
 import { imageDataUrl, placeholderImage, SPACER_IMAGE, unzipArchive, type ConvertedImages } from './imageFormats';
@@ -3363,6 +3363,19 @@ function nsChild(el: Element | null, ns: string, localName: string): Element | n
   return null;
 }
 
+// An <a:gradFill>: its first stop's colour, and the gradient where it is linear — a path
+// (radial) one is left at that colour. DrawingML's angle runs clockwise from left-to-right.
+function drawingGradient(el: Element | null, ctx: Pick<Ctx, 'themeColors'>): { first: string; gradient: FillGradient | null } | null {
+  const stops = Array.from(nsChild(el, A, 'gsLst')?.children ?? [])
+    .map((gs) => ({ pos: (intAttr(gs, '', 'pos') ?? 0) / 100000, color: drawingColor(gs, ctx) }))
+    .filter((s): s is { pos: number; color: string } => !!s.color)
+    .sort((a, b) => a.pos - b.pos);
+  if (!stops.length) return null;
+  const lin = nsChild(el, A, 'lin');
+  const linear = stops.length > 1 && !nsChild(el, A, 'path');
+  return { first: stops[0].color, gradient: linear ? { angle: foldAngle((intAttr(lin, '', 'ang') ?? 0) / 60000 + 90), stops } : null };
+}
+
 // Fill/stroke attrs from a shape's spPr (or VML equivalents), suppressing the editor
 // defaults (white fill, 1pt black stroke); none → explicit null, since omitting the
 // attr would re-apply the default.
@@ -3489,7 +3502,9 @@ function convertWpsShape(wsp: Element, root: Element, isAnchor: boolean, ctx: Ct
   };
   const FILLS = ['solidFill', 'noFill', 'gradFill', 'blipFill', 'pattFill', 'grpFill'];
   const ownFill = Array.from(spPr?.children ?? []).some((c) => c.namespaceURI === A && FILLS.includes(c.localName));
-  const fill = drawingColor(nsChild(spPr, A, 'solidFill'), ctx) ?? (ownFill ? null : drawingColor(ref('fillRef'), ctx) ?? null);
+  const grad = drawingGradient(nsChild(spPr, A, 'gradFill'), ctx);
+  const fill = drawingColor(nsChild(spPr, A, 'solidFill'), ctx) ?? grad?.first ?? (ownFill ? null : drawingColor(ref('fillRef'), ctx) ?? null);
+  if (grad?.gradient) attrs.fillGradient = grad.gradient;
   const ln = nsChild(spPr, A, 'ln');
   const lnRef = ref('lnRef');
   const stroke = (ln || lnRef) && !nsChild(ln, A, 'noFill')
