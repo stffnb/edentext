@@ -40,7 +40,7 @@ import { DEFAULT_NOTE_SETTINGS, type NoteKind, type NoteNumFormat, type NoteSett
 import { EMPTY_DOC_PROPERTIES, type DocProperties } from '../storage/docProperties';
 import { clampPageStart, DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
 import { citationStyleFromDocx, type CitationStyle } from '../utils/citationStyle';
-import { applyUniformRunFont, dropDefaultAsianFont, pairAlignedFrames, sinkOffsetFrames, unnestBoxes, type OdtImportResult } from './odt';
+import { applyUniformRunFont, dropDefaultAsianFont, fromLine, pairAlignedFrames, sinkOffsetFrames, unnestBoxes, type OdtImportResult } from './odt';
 import { chartDataUrl } from './chart';
 import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
@@ -2959,6 +2959,7 @@ function convertDrawing(drawing: Element, ctx: Ctx): Node | Node[] | null {
 function setAnchorAttrs(attrs: Record<string, unknown>, anchor: Element, ctx: Ctx): void {
   const { wrap, offsetCm, offsetYCm, fromPage, fromBody, alignH, distCm, alignXCm } = anchorWrap(anchor, ctx);
   attrs.wrap = wrap;
+  if (anchor.getElementsByTagNameNS(WP, 'positionV')[0]?.getAttribute('relativeFrom') === 'line') fromLine.add(attrs);
   if ((offsetCm ?? alignXCm) != null) attrs.wrapOffset = offsetCm ?? alignXCm;
   if (offsetYCm != null) attrs.wrapOffsetY = offsetYCm;
   if (fromPage) attrs.wrapFromPage = true;

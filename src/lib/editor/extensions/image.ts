@@ -419,10 +419,9 @@ export function sinkToOffset(d: HTMLElement, y: unknown): number | null {
   return gap;
 }
 
-// The document's JSON with each side-wrapped picture that stands below its paragraph's top
-// carrying that distance as its wrapOffsetY: a file places a frame from the paragraph, and
-// one without an offset is drawn at its top, lines above where the anchor shows it here.
-// Rounded up, or the line ending at the frame's top would wrap beside it too.
+// The document's JSON with each side-wrapped picture standing below where its wrapOffsetY
+// puts it carrying that distance from its paragraph's top, which is what a file places a
+// frame by. Rounded up, or the line ending at the frame's top would wrap beside it too.
 type JsonNode = { type?: string; attrs?: Record<string, unknown>; content?: JsonNode[] };
 export function withFloatOffsets<T extends JsonNode>(view: EditorView, json: T): T {
   const offsets: (number | null)[] = [];
@@ -430,12 +429,14 @@ export function withFloatOffsets<T extends JsonNode>(view: EditorView, json: T):
     if (node.type.name !== 'image') return true;
     const a = node.attrs, el = view.nodeDOM(pos), block = el instanceof HTMLElement ? el.parentElement : null;
     let cm: number | null = null;
-    if (block && (a.wrap === 'left' || a.wrap === 'right') && a.wrapOffsetY == null && typeof a.anchorPage !== 'number' && !a.wrapFromPage && !a.wrapFromBody) {
+    // In a multi-column section the block's box spans its columns: nothing sound to read.
+    if (block && (a.wrap === 'left' || a.wrap === 'right') && typeof a.anchorPage !== 'number' && !a.wrapFromPage && !a.wrapFromBody && !block.closest('[style*="column-count"]')) {
       const box = block.getBoundingClientRect(), scale = box.width / block.offsetWidth || 1;
       const frame = el as HTMLElement, rotor = frame.querySelector<HTMLElement>('.image-rotor');
       // The unrotated box's top, which is what a file's offset places.
       const px = (frame.getBoundingClientRect().top - box.top) / scale + (rotor ? Math.max(0, frame.offsetHeight - rotor.offsetHeight) / 2 : 0);
-      if (px >= 1) cm = Math.ceil((px * 2.54 * 1000) / 96) / 1000;
+      // An offset the frame stands at is kept as it is: a save moves nothing by rounding.
+      if (px >= 1 + (typeof a.wrapOffsetY === 'number' ? Math.max(0, cmToPx(a.wrapOffsetY)) : 0)) cm = Math.ceil((px * 2.54 * 1000) / 96) / 1000;
     }
     offsets.push(cm);
     return false;

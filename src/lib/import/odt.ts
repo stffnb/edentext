@@ -414,6 +414,7 @@ function applyFrameRotationAndWrap(el: Element, attrs: Record<string, unknown>, 
   const bandTop = vpos === 'top' && attrs.wrap === 'topBottom' && (!rel || rel.startsWith('paragraph'))
     ? lengthToCm(gp['fo:margin-top'] ?? gp['fo:margin']) ?? null : null;
   if (rel === 'paragraph-content') fromContentTop.add(attrs);
+  if (rel === 'line' || rel === 'char') fromLine.add(attrs);
   const y = vpos === 'from-top' && (!rel || rel.startsWith('paragraph') || rel === 'line' || fromPage || fromBody)
     ? placedAt(el, 'y') : vpos === 'top' && (fromPage || fromBody) ? 0 : bandTop
       ?? (room != null && (fromPage || fromBody) && (vpos === 'middle' || vpos === 'bottom') ? (vpos === 'middle' ? room / 2 : room) : null);
@@ -479,11 +480,18 @@ export function applyUniformRunFont(attrs: Record<string, unknown>, content: Inl
 
 // Frames whose file counts their vertical offset from the anchor's text, not its top.
 const fromContentTop = new WeakSet<object>();
+// Frames placed from their anchor's line: where the anchor stands in the text matters.
+export const fromLine = new WeakSet<object>();
 
 // A top-and-bottom frame a first line fits above (`fontPt` sizes it) sinks behind the
 // text, since a full-width float pushes every following line under itself; else it leads.
 // Offsets count from the block's top, `spaceCm` above its text; one from the text gains it.
 export function sinkOffsetFrames(content: { type: string; text?: string; attrs?: Record<string, unknown> }[], fontPt: number, spaceCm = 0): void {
+  // A side-wrapped picture counts from its paragraph's top wherever its anchor stands in
+  // the text, while the editor sets a float no higher than its anchor's line: it leads.
+  const leads = (n: { type: string; attrs?: Record<string, unknown> }) => n.type === 'image' && (n.attrs?.wrap === 'left' || n.attrs?.wrap === 'right')
+    && !n.attrs.wrapFromPage && !n.attrs.wrapFromBody && typeof n.attrs.anchorPage !== 'number' && !fromLine.has(n.attrs);
+  if (content.some(leads)) content.sort((a, b) => Number(leads(b)) - Number(leads(a)));
   const lineCm = fontPt * 1.15 * 2.54 / 72;
   const band = (n: { type: string; attrs?: Record<string, unknown> }) =>
     (n.type === 'image' || n.type === 'textBox') && n.attrs?.wrap === 'topBottom';
