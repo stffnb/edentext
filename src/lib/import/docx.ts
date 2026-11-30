@@ -2105,7 +2105,7 @@ function hrBorderAttr(p: Element): string | null {
   const h = /height:\s*([\d.]+\s*[a-z]*)/.exec(rect.getAttribute('style') ?? '')?.[1];
   const pt = lengthToPt(h?.replace(/\s+/g, '')) ?? 1.5;
   // Word's own default for a line with no fill colour.
-  const color = normalizeColor(rect.getAttribute('fillcolor') ?? '') ?? '#A0A0A0';
+  const color = vmlColor(rect.getAttribute('fillcolor')) ?? '#A0A0A0';
   return `${Math.round(pt * 100) / 100}pt solid ${color}`;
 }
 
@@ -3396,6 +3396,15 @@ function setBoxAnchorAttrs(attrs: Record<string, unknown>, root: Element, ctx: C
 // writes for the same placement, so both read through one anchorWrap. null = in line.
 const VML_FROM_H: Record<string, string> = { margin: 'margin', page: 'page', text: 'column', char: 'character', 'left-margin-area': 'leftMargin', 'right-margin-area': 'rightMargin' };
 const VML_FROM_V: Record<string, string> = { margin: 'margin', page: 'page', text: 'paragraph', line: 'line', 'top-margin-area': 'topMargin', 'bottom-margin-area': 'bottomMargin' };
+// A VML colour as hex: `#rgb`, `#rrggbb`, one of the sixteen HTML names VML takes or the
+// window pair Word writes, any trailing palette index (`#4f81bd [3204]`) dropped.
+const VML_NAMED: Record<string, string> = { black: '000000', silver: 'C0C0C0', gray: '808080', white: 'FFFFFF', maroon: '800000', red: 'FF0000', purple: '800080', fuchsia: 'FF00FF',
+  green: '008000', lime: '00FF00', olive: '808000', yellow: 'FFFF00', navy: '000080', blue: '0000FF', teal: '008080', aqua: '00FFFF', window: 'FFFFFF', windowtext: '000000' };
+function vmlColor(v: string | null | undefined): string | null {
+  const s = (v ?? '').replace(/\s*\[\d+\]\s*$/, '').trim();
+  const named = VML_NAMED[s.toLowerCase()];
+  return normalizeColor(named ? `#${named}` : s) ?? null;
+}
 const vmlProp = (style: string, key: string) => new RegExp(`(?:^|;)\\s*${key}\\s*:\\s*([^;]+)`).exec(style)?.[1].trim() ?? null;
 // A VML `rotation` in clockwise degrees, given plain or in 65536ths (`…fd`/`…f`).
 const vmlRotation = (style: string) => {
@@ -3814,11 +3823,9 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
   if (txbxContent && h && !/mso-fit-shape-to-text\s*:\s*t/.test(textbox?.getAttribute('style') ?? '')) attrs.fixedHeight = true;
 
   const fillAttr = shape.getAttribute('fillcolor');
-  const fill = fillAttr ? normalizeColor(fillAttr) ?? null : null;
+  const fill = vmlColor(fillAttr);
   const stroked = shape.getAttribute('stroked');
-  const stroke = stroked === 'f' || stroked === 'false'
-    ? null
-    : normalizeColor(shape.getAttribute('strokecolor') ?? '#000000') ?? '#000000';
+  const stroke = stroked === 'f' || stroked === 'false' ? null : vmlColor(shape.getAttribute('strokecolor')) ?? '#000000';
   const swm = /^([\d.]+)\s*(pt)?$/.exec(shape.getAttribute('strokeweight') ?? '');
   setShapeStyleAttrs(attrs, fill, stroke, swm ? parseFloat(swm[1]) : null);
   const vmlDash = stroke ? dashFromName(vmlStroke?.getAttribute('dashstyle')) : null;
@@ -4473,7 +4480,7 @@ function docxWatermark(files: Record<string, Uint8Array>, headers: Set<string>):
     return {
       text: decodeXml(text),
       font: decodeXml(/font-family:\s*&quot;?([^;&"]+)/.exec(style)?.[1] ?? '').trim() || undefined,
-      color: /\bfillcolor="([^"]*)"/.exec(shape)?.[1],
+      color: vmlColor(/\bfillcolor="([^"]*)"/.exec(shape)?.[1]) ?? undefined,
       // VML counts clockwise, the editor (and ODF) counter-clockwise.
       angle: -(((rotation % 360) + 360) % 360) + (rotation > 180 ? 360 : 0),
       transparency: Math.round((1 - opacity) * 100),

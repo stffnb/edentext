@@ -314,6 +314,17 @@ describe('a DOCX shape group', () => {
     expect(shapes(vml('')).map((n: N) => [n.attrs.wrap, n.attrs.fillColor])).toEqual([['through', '#FF0000'], ['through', '#FF0000']]);
   });
 
+  // Probed: LibreOffice draws a named colour, the short form and one with a palette index.
+  it.each([
+    ['yellow', 'red', ['#FFFF00', '#FF0000']],
+    ['#f80', '#00ff00 [3]', ['#FF8800', '#00FF00']],
+    ['windowText', 'window [65]', ['#000000', '#FFFFFF']],
+  ])('reads VML fill %s and stroke %s as hex', (fill, stroke, want) => {
+    const r = importDocx(docx(`<w:p><w:r><w:pict><v:rect style="width:50pt;height:20pt" fillcolor="${fill}"${stroke ? ` strokecolor="${stroke}"` : ''}>`
+      + '<v:textbox><w:txbxContent><w:p/></w:txbxContent></v:textbox></v:rect></w:pict></w:r></w:p>'));
+    expect([shape(r).attrs.fillColor ?? null, shape(r).attrs.strokeColor]).toEqual(want);
+  });
+
   // Probed: LibreOffice sets an in-line group's box in the line, members over it (within 0.5mm).
   it.each([
     ['DrawingML', () => open('', '', '0', '', true)],
