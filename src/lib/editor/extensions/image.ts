@@ -1154,7 +1154,10 @@ class ImageView {
         const tr = view.state.tr;
         tr.delete(curPos, curPos + node.nodeSize);
         const ip = tr.mapping.map(target);
-        tr.insert(ip, node);
+        // A float goes to the line it is dropped on: an offset from its old paragraph's
+        // top would hold it there, and a save would write that place.
+        const floats = this.attrWrap() !== 'inline' && node.attrs.wrapOffsetY != null;
+        tr.insert(ip, floats ? node.type.create({ ...node.attrs, wrapOffsetY: null }, null, node.marks) : node);
         tr.setSelection(NodeSelection.create(tr.doc, ip));
         tr.setMeta('composition', group);
         if (firstMove) closeGroup(tr);
