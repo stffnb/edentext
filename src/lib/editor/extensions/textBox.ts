@@ -771,8 +771,11 @@ class TextBoxView {
   // A fixed box is exactly that tall and clips its overflow; any other grows with its text.
   private applyHeight(h: number | null): void {
     const fixed = this.attrs().fixedHeight && h != null;
-    this.rotor.style.minHeight = !fixed && h ? `${h}px` : '';
-    this.rotor.style.height = fixed ? `${h}px` : '';
+    // Vertical text breaks its lines at the box's height, so that height is exact too.
+    const exact = fixed || (!!this.attrs().textVertical && !!h);
+    this.rotor.style.minHeight = !exact && h ? `${h}px` : '';
+    this.rotor.style.height = exact ? `${h}px` : '';
+    this.contentDOM.style.height = exact && !fixed ? '100%' : '';
     // The content clips, not the rotor: the resize handles sit on the rotor's edge.
     // Its edge is the inset's, where LibreOffice cuts the text too (probed).
     this.contentDOM.style.maxHeight = fixed ? '100%' : '';
@@ -807,11 +810,17 @@ class TextBoxView {
     // WebKit has no sideways-lr: upward text reads top-down there (vertical-rl).
     this.contentDOM.style.writingMode = a.textVertical === 'up' && SIDEWAYS_LR ? 'sideways-lr'
       : a.textVertical ? 'vertical-rl' : '';
+    this.contentDOM.style.boxSizing = a.textVertical ? 'border-box' : '';
     // Vertical anchor: the handles are absolute, so the rotor can flex its one child.
-    this.rotor.style.display = a.textVAlign === 'top' ? '' : 'flex';
+    this.rotor.style.display = a.textVAlign === 'top' && !a.textVertical ? '' : 'flex';
     this.rotor.style.flexDirection = 'column';
     // `safe`: text taller than a fixed box overflows from its top, as LibreOffice sets it.
-    this.rotor.style.justifyContent = a.textVAlign === 'middle' ? 'safe center' : a.textVAlign === 'bottom' ? 'safe flex-end' : '';
+    this.rotor.style.justifyContent = a.textVertical ? '' : a.textVAlign === 'middle' ? 'safe center' : a.textVAlign === 'bottom' ? 'safe flex-end' : '';
+    // Vertical lines stack across the box, so the anchor counts across it too: top is the
+    // side the first line stands on, the right one for top-to-bottom text (probed).
+    const fromRight = !!a.textVertical && !(a.textVertical === 'up' && SIDEWAYS_LR);
+    const far = a.textVAlign === 'bottom' ? !fromRight : fromRight;
+    this.contentDOM.style.alignSelf = !a.textVertical ? '' : a.textVAlign === 'middle' ? 'center' : far ? 'flex-end' : 'flex-start';
     this.resolvePreset();
     this.applyOutline();
     this.applyLine();
