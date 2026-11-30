@@ -3522,7 +3522,8 @@ function convertWpsShape(wsp: Element, root: Element, isAnchor: boolean, ctx: Ct
   const grad = drawingGradient(nsChild(spPr, A, 'gradFill'), ctx);
   const fill = drawingColor(nsChild(spPr, A, 'solidFill'), ctx) ?? grad?.first ?? (ownFill ? null : drawingColor(ref('fillRef'), ctx) ?? null);
   if (grad?.gradient) attrs.fillGradient = grad.gradient;
-  const alpha = fill ? colorAlpha(nsChild(spPr, A, 'solidFill')) : null;
+  // The editor's one fill opacity; a gradient's is its first stop's.
+  const alpha = fill ? colorAlpha(nsChild(spPr, A, 'solidFill') ?? nsChild(nsChild(nsChild(spPr, A, 'gradFill'), A, 'gsLst'), A, 'gs')) : null;
   if (alpha != null && alpha < 1) attrs.fillOpacity = alpha;
   const ln = nsChild(spPr, A, 'ln');
   const lnRef = ref('lnRef');
