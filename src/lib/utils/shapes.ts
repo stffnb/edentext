@@ -177,8 +177,10 @@ export function asFillGradient(v: unknown): FillGradient | null {
   return g && typeof g === 'object' && Number.isFinite(g.angle) && Array.isArray(g.stops) && g.stops.length >= 2
     && g.stops.every((s) => s && Number.isFinite(s.pos) && /^#[0-9a-f]{6}$/i.test(String(s.color))) ? g : null;
 }
-export const gradientCss = (g: FillGradient): string =>
-  `linear-gradient(${g.angle}deg, ${g.stops.map((s) => `${s.color} ${Math.round(s.pos * 1000) / 10}%`).join(', ')})`;
+export const gradientCss = (g: FillGradient, opacity = 1): string =>
+  `linear-gradient(${g.angle}deg, ${g.stops.map((s) => `${opacity < 1 ? rgba(s.color, opacity) : s.color} ${Math.round(s.pos * 1000) / 10}%`).join(', ')})`;
+/** A fill's opacity (0…1), or null for an opaque one. */
+export const asOpacity = (v: unknown): number | null => (typeof v === 'number' && v >= 0 && v < 1 ? v : null);
 /** CSS's gradient line for `angle` across a w×h box, as SVG's x1 y1 x2 y2 in the same units. */
 export function gradientLine(angle: number, w: number, h: number): [number, number, number, number] {
   const r = (angle * Math.PI) / 180;

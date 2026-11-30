@@ -39,7 +39,7 @@ import { imageSizeCm } from '../import/imageFormats';
 import { numberLocale, parseCellNumber, toWriterFormula, type CellRef, type NumberLocale } from '../utils/tableFormula';
 import { presetOdfGeometry } from '../utils/shapePresets';
 import { CHAPTER_DISPLAYS, type ChapterDisplay } from '../utils/chapterField';
-import { SHAPES, asStrokeDash, dashBorder, ODF_DASH, asFillGradient, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, arrowHeadCm, boxHeads, isShapeKind, isLineKind, odfEnhancedGeometry, odfEnhancedPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
+import { SHAPES, asStrokeDash, dashBorder, ODF_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, arrowHeadCm, boxHeads, isShapeKind, isLineKind, odfEnhancedGeometry, odfEnhancedPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
 import { normalizeLeader, parseTabStops } from '../editor/extensions/tabStops';
 import { charStyleProps, listMarkerFormat, type MarkerFormat } from '../editor/extensions/listMarker';
 import { orderedTypeDef, effectiveOrderedDef, odfNumFormatAttrs, effectiveOrderedDefAt, childCycle, formatOrdinal, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
@@ -1314,6 +1314,7 @@ type TextBoxExport = {
   strokeDash: StrokeDash | null;
   gradient: FillGradient | null;
   shadow: ShapeShadow | null;
+  fillOpacity: number | null;
 };
 
 // Whether a box holds only what a drawing shape's text can: paragraphs of text. A list,
@@ -1369,6 +1370,7 @@ function textBoxDescriptor(node: TiptapNode): TextBoxExport {
     strokeDash: asStrokeDash(a.strokeDash),
     gradient: asFillGradient(a.fillGradient),
     shadow: asShapeShadow(a.shadow),
+    fillOpacity: asOpacity(a.fillOpacity),
   };
 }
 
@@ -5453,7 +5455,7 @@ function textBoxGraphicStyle(box: TextBoxExport, index: number): string {
     : 'draw:fill="none"')
     + (isFrame && !gradient ? ` fo:background-color="${box.fill ? normalizeColor(box.fill) ?? '#FFFFFF' : 'transparent'}"` : '')
     // Without it LibreOffice paints the frame's surroundings into a frame without a fill.
-    + (isFrame && !box.fill ? ' draw:opacity="0%"' : '');
+    + (isFrame && !box.fill ? ' draw:opacity="0%"' : box.fill && box.fillOpacity != null ? ` draw:opacity="${Math.round(box.fillOpacity * 100)}%"` : '');
   const stroke = isFrame
     ? (box.stroke
       ? `fo:border="${r3(box.strokeWidthPt)}pt ${box.strokeDash === 'dashDot' ? 'dash-dot' : dashBorder(box.strokeDash)} ${normalizeColor(box.stroke) ?? '#000000'}"`

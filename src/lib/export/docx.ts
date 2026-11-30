@@ -23,7 +23,7 @@ import { unzipSync, zipSync } from './zipParts';
 import { isSvgDataUrl, svgToPngDataUrl } from '../import/imageFormats';
 import { TEXTBOX_PADDING_CM, boxTextWidthCm, type TextVAlign } from '../editor/extensions/textBox';
 import { colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
-import { SHAPES, shapeAdjust, asStrokeDash, PRST_DASH, asFillGradient, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, boxHeads, isShapeKind, isLineKind, drawingMlPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
+import { SHAPES, shapeAdjust, asStrokeDash, PRST_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, boxHeads, isShapeKind, isLineKind, drawingMlPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
 import { cellFormatCode, isCellFormat } from '../utils/cellFormat';
 import { rtlRunFlags } from '../utils/bidi';
 import { cjkDocFont, langSlot, type ExportLanguage } from '../storage/documentLanguage';
@@ -1307,6 +1307,7 @@ type TextBoxDocx = {
   strokeDash: StrokeDash | null;
   gradient: FillGradient | null;
   shadow: ShapeShadow | null;
+  fillOpacity: number | null;
   paddingCm: number;
   paddingTopCm: number | null;
   paddingBottomCm: number | null;
@@ -1347,6 +1348,7 @@ function textBoxDocxDescriptor(node: TiptapNode): TextBoxDocx {
     strokeDash: asStrokeDash(a.strokeDash),
     gradient: asFillGradient(a.fillGradient),
     shadow: asShapeShadow(a.shadow),
+    fillOpacity: asOpacity(a.fillOpacity),
     // The attr is only set where the box disagrees with the editor's own ring.
     paddingCm: typeof a.paddingCm === 'number' && a.paddingCm >= 0 ? a.paddingCm : TEXTBOX_PADDING_CM,
     paddingTopCm: typeof a.paddingTopCm === 'number' && a.paddingTopCm >= 0 ? a.paddingTopCm : null,
@@ -1774,11 +1776,12 @@ function textBoxDrawingXml(box: TextBoxDocx, index: number, parts: TxbxParts): s
   const cy = Math.round(box.heightPx * EMU_PER_PX);
   const rot = box.rotationDeg ? ` rot="${Math.round(box.rotationDeg * 60000)}"` : '';
   // DrawingML's gradient angle runs clockwise from left-to-right.
+  const alpha = box.fillOpacity != null ? `<a:alpha val="${Math.round(box.fillOpacity * 100000)}"/>` : '';
   const fill = box.fill && box.gradient
-    ? `<a:gradFill rotWithShape="1"><a:gsLst>${box.gradient.stops.map((st) => `<a:gs pos="${Math.round(st.pos * 100000)}"><a:srgbClr val="${hexColor(st.color) ?? 'FFFFFF'}"/></a:gs>`).join('')}</a:gsLst>`
+    ? `<a:gradFill rotWithShape="1"><a:gsLst>${box.gradient.stops.map((st) => `<a:gs pos="${Math.round(st.pos * 100000)}"><a:srgbClr val="${hexColor(st.color) ?? 'FFFFFF'}">${alpha}</a:srgbClr></a:gs>`).join('')}</a:gsLst>`
       + `<a:lin ang="${Math.round(foldAngle(box.gradient.angle - 90) * 60000)}" scaled="0"/></a:gradFill>`
     : box.fill
-    ? `<a:solidFill><a:srgbClr val="${hexColor(box.fill) ?? 'FFFFFF'}"/></a:solidFill>`
+    ? `<a:solidFill><a:srgbClr val="${hexColor(box.fill) ?? 'FFFFFF'}">${alpha}</a:srgbClr></a:solidFill>`
     : '<a:noFill/>';
   // A line is only its stroke, and its heads ride the same <a:ln> (an outline's too).
   const line = SHAPES[box.shapeKind].line;

@@ -3384,8 +3384,13 @@ function drawingShadow(el: Element | null, ctx: Pick<Ctx, 'themeColors'>): Shape
   const dist = emuToPx(intAttr(el, '', 'dist') ?? 0);
   const dir = ((intAttr(el, '', 'dir') ?? 0) / 60000) * (Math.PI / 180);
   const r2 = (v: number) => Math.round(v * 100) / 100;
-  const alpha = intAttr(nsChild(nsChild(el, A, 'srgbClr') ?? nsChild(el, A, 'schemeClr'), A, 'alpha'), '', 'val');
-  return { x: r2(dist * Math.cos(dir)), y: r2(dist * Math.sin(dir)), blur: r2(emuToPx(intAttr(el, '', 'blurRad') ?? 0)), color, opacity: alpha == null ? 1 : alpha / 100000 };
+  return { x: r2(dist * Math.cos(dir)), y: r2(dist * Math.sin(dir)), blur: r2(emuToPx(intAttr(el, '', 'blurRad') ?? 0)), color, opacity: colorAlpha(el) ?? 1 };
+}
+
+// The <a:alpha> of a colour holder's colour (0…1), or null where it has none.
+function colorAlpha(holder: Element | null): number | null {
+  const v = intAttr(nsChild(nsChild(holder, A, 'srgbClr') ?? nsChild(holder, A, 'schemeClr'), A, 'alpha'), '', 'val');
+  return v == null ? null : Math.min(1, Math.max(0, v / 100000));
 }
 
 // Fill/stroke attrs from a shape's spPr (or VML equivalents), suppressing the editor
@@ -3517,6 +3522,8 @@ function convertWpsShape(wsp: Element, root: Element, isAnchor: boolean, ctx: Ct
   const grad = drawingGradient(nsChild(spPr, A, 'gradFill'), ctx);
   const fill = drawingColor(nsChild(spPr, A, 'solidFill'), ctx) ?? grad?.first ?? (ownFill ? null : drawingColor(ref('fillRef'), ctx) ?? null);
   if (grad?.gradient) attrs.fillGradient = grad.gradient;
+  const alpha = fill ? colorAlpha(nsChild(spPr, A, 'solidFill')) : null;
+  if (alpha != null && alpha < 1) attrs.fillOpacity = alpha;
   const ln = nsChild(spPr, A, 'ln');
   const lnRef = ref('lnRef');
   const stroke = (ln || lnRef) && !nsChild(ln, A, 'noFill')

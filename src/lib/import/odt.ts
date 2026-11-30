@@ -671,6 +671,8 @@ function shapeStyleAttrs(gp: PropMap, attrs: Record<string, unknown>, defaultSol
   const { color: strokeColor, widthPt, dash } = shapeStroke(gp, defaultSolid);
   if (strokeColor !== '#000000') attrs.strokeColor = strokeColor;
   if (dash) attrs.strokeDash = dash;
+  const opacity = parseFloat(gp['draw:opacity'] ?? '') / 100;
+  if (fillColor && opacity >= 0 && opacity < 1) attrs.fillOpacity = opacity;
   const shadow = shapeShadow(gp, defaultSolid);
   if (shadow) attrs.shadow = shadow;
   if (strokeColor && widthPt != null && Math.abs(widthPt - 1) > 0.1) {

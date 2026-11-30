@@ -11,7 +11,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { placeFrameSoon, placeInColumn, placeTogether, freeDragX } from './pageBreaks';
 import { HANDLES, MIN_SIZE_PX, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, applyRunThrough, runInZone, clearPagePlace, startFreeMove, droppedFrameAttrs, takeFocus, type WrapMode } from './image';
-import { SHAPES, asFillGradient, gradientCss, gradientLine, type FillGradient, asShapeShadow, shadowCss, type ShapeShadow, asStrokeDash, dashArray, dashBorder, type StrokeDash, shapePath, linePaths, pathHeadPaths, arrowHeadPx, isShapeKind, isLineKind, outlineLayers, shadeColor, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../../utils/shapes';
+import { SHAPES, asFillGradient, asOpacity, rgba, gradientCss, gradientLine, type FillGradient, asShapeShadow, shadowCss, type ShapeShadow, asStrokeDash, dashArray, dashBorder, type StrokeDash, shapePath, linePaths, pathHeadPaths, arrowHeadPx, isShapeKind, isLineKind, outlineLayers, shadeColor, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../../utils/shapes';
 import type { ResolvedGeometry } from '../../utils/enhancedGeometry';
 import { cmToPx } from '../../storage/pageMargins';
 import { normalizeColor } from '../../utils/color';
@@ -87,6 +87,7 @@ export interface TextBoxAttrs {
   strokeDash: StrokeDash | null; // a dotted or dashed pen
   fillGradient: FillGradient | null; // a linear fill, drawn over fillColor (its first stop)
   shadow: ShapeShadow | null;  // a cast shadow
+  fillOpacity: number | null;  // 0…1 for a see-through fill
 }
 
 declare module '@tiptap/core' {
@@ -142,6 +143,11 @@ function nestsBox(node: PMNode, inBox = false): boolean {
 // (DrawingML's adj 16667, ODF's modifier 3600 of 21600).
 function shapeRadius(kind: ShapeKind, w: number, h: number): string {
   return kind === 'ellipse' ? '50%' : kind === 'roundRect' ? `${Math.round(Math.min(w, h) / 6)}px` : '0';
+}
+
+// A plain box's background: its gradient or its colour, at the fill's opacity.
+function fillCss(a: TextBoxAttrs, fill: string): string {
+  return a.fillGradient ? gradientCss(a.fillGradient, a.fillOpacity ?? 1) : a.fillOpacity != null ? rgba(fill, a.fillOpacity) : fill;
 }
 
 // A box that paints its own outline — a preset polygon, a freeform, or a line, which
@@ -391,6 +397,12 @@ export const TextBox = Node.create({
         },
         renderHTML: () => ({}),
       },
+      // A see-through fill (DrawingML's a:alpha on it, ODF's draw:opacity).
+      fillOpacity: {
+        default: null,
+        parseHTML: el => asOpacity(parseFloat((el as HTMLElement).getAttribute('data-fill-opacity') ?? '')),
+        renderHTML: () => ({}),
+      },
       // A cast shadow (DrawingML's a:outerShdw, ODF's draw:shadow / a frame's style:shadow).
       shadow: {
         default: null,
@@ -429,7 +441,7 @@ export const TextBox = Node.create({
       a.height ? (a.fixedHeight ? `height:${a.height}px;overflow:hidden` : `min-height:${a.height}px`) : '',
       // A polygon paints itself and a line is only its stroke, so the box behind
       // either of them stays bare.
-      fill && !isDrawnShape(a) ? `background:${a.fillGradient ? gradientCss(a.fillGradient) : fill}` : '',
+      fill && !isDrawnShape(a) ? `background:${fillCss(a, fill)}` : '',
       stroke && !isDrawnShape(a)
         ? `border:${a.strokeWidthPt * PX_PER_PT}px ${dashBorder(a.strokeDash)} ${stroke}` : '',
       a.shapeKind !== 'textbox' ? `border-radius:${shapeRadius(a.shapeKind, a.width || DEFAULT_WIDTH_PX, a.height || DEFAULT_HEIGHT_PX)}` : '',
@@ -464,6 +476,7 @@ export const TextBox = Node.create({
       ...(a.strokeDash ? { 'data-stroke-dash': a.strokeDash } : {}),
       ...(a.fillGradient ? { 'data-fill-gradient': JSON.stringify(a.fillGradient) } : {}),
       ...(a.shadow ? { 'data-shadow': JSON.stringify(a.shadow) } : {}),
+      ...(a.fillOpacity != null ? { 'data-fill-opacity': String(a.fillOpacity) } : {}),
       ...(a.paddingCm !== TEXTBOX_PADDING_CM ? { 'data-padding': String(a.paddingCm) } : {}),
       ...(a.paddingTopCm != null ? { 'data-padding-top': String(a.paddingTopCm) } : {}),
       ...(a.paddingBottomCm != null ? { 'data-padding-bottom': String(a.paddingBottomCm) } : {}),
@@ -842,7 +855,7 @@ class TextBoxView {
     this.rotor.style.padding = poly || line ? '0' : ringCss(a);
     const fill = normalizeColor(a.fillColor);
     const strokeColor = normalizeColor(a.strokeColor);
-    this.rotor.style.background = !poly && !line && fill ? (a.fillGradient ? gradientCss(a.fillGradient) : fill) : 'transparent';
+    this.rotor.style.background = !poly && !line && fill ? fillCss(a, fill) : 'transparent';
     this.rotor.style.border = !poly && !line && strokeColor
       ? `${a.strokeWidthPt * PX_PER_PT}px ${dashBorder(a.strokeDash)} ${strokeColor}`
       : 'none';
@@ -979,6 +992,7 @@ class TextBoxView {
       p.setAttribute('vector-effect', 'non-scaling-stroke');
       p.setAttribute('d', l.d);
       p.setAttribute('fill', l.fill);
+      if (a.fillOpacity != null) p.setAttribute('fill-opacity', String(a.fillOpacity)); else p.removeAttribute('fill-opacity');
       p.setAttribute('stroke', l.stroke);
       p.setAttribute('stroke-width', String(a.strokeWidthPt * PX_PER_PT));
       const dashes = dashArray(a.strokeDash, a.strokeWidthPt * PX_PER_PT);
