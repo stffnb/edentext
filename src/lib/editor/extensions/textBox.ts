@@ -44,6 +44,14 @@ const ELLIPSE_INSET_RATIO = (1 - 1 / Math.SQRT2) / 2;
 const DEFAULT_WIDTH_PX = 280;
 const DEFAULT_HEIGHT_PX = 96;
 
+// LibreOffice strokes a box astride its edge and keeps text off the outer half, so a line
+// ending at a band's top would drop below it: a file sets a stroked band that half lower (cm).
+export function bandStrokeCm(a: Record<string, unknown> | undefined): number {
+  if (!a || a.wrap !== 'topBottom' || !a.strokeColor || a.wrapFromPage || a.wrapFromBody || typeof a.anchorPage === 'number' || (isShapeKind(a.shapeKind) && isLineKind(a.shapeKind))) return 0;
+  const pt = typeof a.strokeWidthPt === 'number' && a.strokeWidthPt > 0 ? a.strokeWidthPt : 1;
+  return Math.ceil((pt / 2) * (2.54 / 72) * 1000) / 1000;
+}
+
 // The width a box's text runs in (cm): what a table in it is measured against.
 export function boxTextWidthCm(attrs: Record<string, unknown> | undefined): number {
   const w = typeof attrs?.width === 'number' && attrs.width > 0 ? attrs.width : DEFAULT_WIDTH_PX;
