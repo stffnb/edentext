@@ -456,10 +456,9 @@ export function withFloatOffsets<T extends JsonNode>(view: EditorView, json: T):
   return sized && i === offsets.length ? out : json;
 }
 
-// Where a float dragged `dx` screen px sideways lands: a side float takes the side its
-// middle is dropped on and its left edge in the column as wrapOffset, flush within 4px of
-// that side; a band moves along its band. null where the drag was not sideways.
-// ponytail: the x lands on the release, the drag previews the line only.
+// Where a float dragged `dx` screen px sideways lands, set once on the release: a side float
+// takes the side its middle is dropped on and its left edge in the column as wrapOffset,
+// flush within 4px of that side; a band moves along its band. null where it was not sideways.
 function floatAcross(view: EditorView, pos: number, node: PMNode, dx: number): Record<string, unknown> | null {
   const { wrap, width: w } = node.attrs, el = view.nodeDOM(pos);
   if (!(el instanceof HTMLElement) || typeof w !== 'number' || node.attrs.wrapAlign) return null;
