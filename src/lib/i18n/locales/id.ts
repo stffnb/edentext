@@ -727,6 +727,8 @@ const id: Messages = {
     chooseBorderColor: 'Pilih warna batas',
     noBorder: 'Tanpa batas',
     borderWidth: 'Lebar batas',
+    borderDash: 'Jenis garis',
+    dashes: { solid: 'Padat', dot: 'Titik-titik', dash: 'Putus-putus', dashDot: 'Garis-titik' },
   },
   bookmark: {
     dialogLabel: 'Bookmark',

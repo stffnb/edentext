@@ -739,6 +739,8 @@ const el: Messages = {
     chooseBorderColor: "Επιλογή χρώματος περιγράμματος",
     noBorder: "Χωρίς περίγραμμα",
     borderWidth: "Πάχος περιγράμματος",
+    borderDash: "Τύπος παύλας",
+    dashes: { solid: "Συνεχής", dot: "Κουκκίδες", dash: "Διακεκομμένη", dashDot: "Παύλα-τελεία" },
   },
   bookmark: {
     dialogLabel: "Σελιδοδείκτης",

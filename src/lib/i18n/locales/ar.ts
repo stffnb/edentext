@@ -748,6 +748,8 @@ const ar: Messages = {
     chooseBorderColor: 'اختيار لون الحد',
     noBorder: 'بلا حد',
     borderWidth: 'عرض الحد',
+    borderDash: 'نوع الخط',
+    dashes: { solid: 'متصل', dot: 'منقط', dash: 'متقطع', dashDot: 'شرطة ونقطة' },
   },
   bookmark: {
     dialogLabel: 'إشارة مرجعية',

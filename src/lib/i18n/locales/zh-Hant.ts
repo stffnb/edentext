@@ -730,6 +730,8 @@ const zhHant: Messages = {
     chooseBorderColor: '選擇框線色彩',
     noBorder: '無框線',
     borderWidth: '框線寬度',
+    borderDash: '線型',
+    dashes: { solid: '實線', dot: '點線', dash: '虛線', dashDot: '點劃線' },
   },
   bookmark: {
     dialogLabel: '書籤',

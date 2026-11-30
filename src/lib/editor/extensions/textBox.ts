@@ -11,7 +11,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { placeFrameSoon, placeInColumn, placeTogether, freeDragX } from './pageBreaks';
 import { HANDLES, MIN_SIZE_PX, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, applyRunThrough, runInZone, clearPagePlace, startFreeMove, droppedFrameAttrs, takeFocus, type WrapMode } from './image';
-import { SHAPES, asStrokeDash, dashArray, dashBorder, type StrokeDash, shapePath, linePaths, pathHeadPaths, arrowHeadPx, isShapeKind, isLineKind, outlineLayers, shadeColor, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../../utils/shapes';
+import { SHAPES, asFillGradient, asOpacity, rgba, gradientCss, gradientLine, type FillGradient, asShapeShadow, shadowCss, type ShapeShadow, asStrokeDash, dashArray, dashBorder, type StrokeDash, shapePath, linePaths, pathHeadPaths, arrowHeadPx, isShapeKind, isLineKind, outlineLayers, shadeColor, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../../utils/shapes';
 import type { ResolvedGeometry } from '../../utils/enhancedGeometry';
 import { cmToPx } from '../../storage/pageMargins';
 import { normalizeColor } from '../../utils/color';
@@ -52,6 +52,7 @@ export function boxTextWidthCm(attrs: Record<string, unknown> | undefined): numb
 // A fresh line is flat: both word processors drop one across the text, not down it.
 const DEFAULT_LINE_HEIGHT_PX = 0;
 const SVG_NS = 'http://www.w3.org/2000/svg';
+let gradientIds = 0;
 const PX_PER_PT = 96 / 72;
 
 export interface TextBoxAttrs {
@@ -84,6 +85,9 @@ export interface TextBoxAttrs {
   strokeColor: string | null;
   strokeWidthPt: number;
   strokeDash: StrokeDash | null; // a dotted or dashed pen
+  fillGradient: FillGradient | null; // a linear fill, drawn over fillColor (its first stop)
+  shadow: ShapeShadow | null;  // a cast shadow
+  fillOpacity: number | null;  // 0…1 for a see-through fill
 }
 
 declare module '@tiptap/core' {
@@ -139,6 +143,11 @@ function nestsBox(node: PMNode, inBox = false): boolean {
 // (DrawingML's adj 16667, ODF's modifier 3600 of 21600).
 function shapeRadius(kind: ShapeKind, w: number, h: number): string {
   return kind === 'ellipse' ? '50%' : kind === 'roundRect' ? `${Math.round(Math.min(w, h) / 6)}px` : '0';
+}
+
+// A plain box's background: its gradient or its colour, at the fill's opacity.
+function fillCss(a: TextBoxAttrs, fill: string): string {
+  return a.fillGradient ? gradientCss(a.fillGradient, a.fillOpacity ?? 1) : a.fillOpacity != null ? rgba(fill, a.fillOpacity) : fill;
 }
 
 // A box that paints its own outline — a preset polygon, a freeform, or a line, which
@@ -379,6 +388,30 @@ export const TextBox = Node.create({
         parseHTML: el => asStrokeDash((el as HTMLElement).getAttribute('data-stroke-dash')),
         renderHTML: () => ({}),
       },
+      // A linear gradient fill (DrawingML's a:gradFill, ODF's draw:fill="gradient").
+      fillGradient: {
+        default: null,
+        parseHTML: el => {
+          try { return asFillGradient(JSON.parse((el as HTMLElement).getAttribute('data-fill-gradient') ?? 'null')); }
+          catch { return null; }
+        },
+        renderHTML: () => ({}),
+      },
+      // A see-through fill (DrawingML's a:alpha on it, ODF's draw:opacity).
+      fillOpacity: {
+        default: null,
+        parseHTML: el => asOpacity(parseFloat((el as HTMLElement).getAttribute('data-fill-opacity') ?? '')),
+        renderHTML: () => ({}),
+      },
+      // A cast shadow (DrawingML's a:outerShdw, ODF's draw:shadow / a frame's style:shadow).
+      shadow: {
+        default: null,
+        parseHTML: el => {
+          try { return asShapeShadow(JSON.parse((el as HTMLElement).getAttribute('data-shadow') ?? 'null')); }
+          catch { return null; }
+        },
+        renderHTML: () => ({}),
+      },
       strokeWidthPt: {
         default: 1,
         parseHTML: el => {
@@ -408,11 +441,12 @@ export const TextBox = Node.create({
       a.height ? (a.fixedHeight ? `height:${a.height}px;overflow:hidden` : `min-height:${a.height}px`) : '',
       // A polygon paints itself and a line is only its stroke, so the box behind
       // either of them stays bare.
-      fill && !isDrawnShape(a) ? `background:${fill}` : '',
+      fill && !isDrawnShape(a) ? `background:${fillCss(a, fill)}` : '',
       stroke && !isDrawnShape(a)
         ? `border:${a.strokeWidthPt * PX_PER_PT}px ${dashBorder(a.strokeDash)} ${stroke}` : '',
       a.shapeKind !== 'textbox' ? `border-radius:${shapeRadius(a.shapeKind, a.width || DEFAULT_WIDTH_PX, a.height || DEFAULT_HEIGHT_PX)}` : '',
       a.rotation ? `transform:rotate(${a.rotation}deg)` : '',
+      a.shadow ? `filter:${shadowCss(a.shadow, a.rotation)}` : '',
       `padding:${ringCss(a)}`,
       a.textVAlign !== 'top'
         ? `display:flex;flex-direction:column;justify-content:${a.textVAlign === 'middle' ? 'safe center' : 'safe flex-end'}` : '',
@@ -440,6 +474,9 @@ export const TextBox = Node.create({
       ...(stroke ? { 'data-stroke': stroke } : {}),
       ...(a.strokeWidthPt !== 1 ? { 'data-stroke-width': String(a.strokeWidthPt) } : {}),
       ...(a.strokeDash ? { 'data-stroke-dash': a.strokeDash } : {}),
+      ...(a.fillGradient ? { 'data-fill-gradient': JSON.stringify(a.fillGradient) } : {}),
+      ...(a.shadow ? { 'data-shadow': JSON.stringify(a.shadow) } : {}),
+      ...(a.fillOpacity != null ? { 'data-fill-opacity': String(a.fillOpacity) } : {}),
       ...(a.paddingCm !== TEXTBOX_PADDING_CM ? { 'data-padding': String(a.paddingCm) } : {}),
       ...(a.paddingTopCm != null ? { 'data-padding-top': String(a.paddingTopCm) } : {}),
       ...(a.paddingBottomCm != null ? { 'data-padding-bottom': String(a.paddingBottomCm) } : {}),
@@ -505,7 +542,9 @@ export const TextBox = Node.create({
             // A box that starts to wrap without a gap of its own takes a new frame's.
             const gap = attrs.wrap && attrs.wrap !== 'inline' && attrs.wrap !== 'through' && was.wrapDist == null && attrs.wrapDist === undefined
               ? { wrapDist: BOX_WRAP_GAP } : {};
-            const tr = state.tr.setNodeMarkup(found.pos, undefined, { ...was, ...freed, ...gap, ...attrs });
+            // A fill picked is the whole fill: it replaces a gradient.
+            const solid = 'fillColor' in attrs && !('fillGradient' in attrs) ? { fillGradient: null } : {};
+            const tr = state.tr.setNodeMarkup(found.pos, undefined, { ...was, ...freed, ...gap, ...solid, ...attrs });
             // As in commit(): a selected frame stays selected, its toolbar with it. A line
             // holds no text, so the caret it had moves out onto the frame.
             if (state.selection instanceof NodeSelection || isLineKind(attrs.shapeKind ?? was.shapeKind)) tr.setSelection(NodeSelection.create(tr.doc, found.pos));
@@ -816,12 +855,13 @@ class TextBoxView {
     this.rotor.style.padding = poly || line ? '0' : ringCss(a);
     const fill = normalizeColor(a.fillColor);
     const strokeColor = normalizeColor(a.strokeColor);
-    this.rotor.style.background = !poly && !line && fill ? fill : 'transparent';
+    this.rotor.style.background = !poly && !line && fill ? fillCss(a, fill) : 'transparent';
     this.rotor.style.border = !poly && !line && strokeColor
       ? `${a.strokeWidthPt * PX_PER_PT}px ${dashBorder(a.strokeDash)} ${strokeColor}`
       : 'none';
     this.rotor.style.borderRadius = shapeRadius(a.shapeKind, a.width || DEFAULT_WIDTH_PX, a.height || DEFAULT_HEIGHT_PX);
     this.rotor.style.transform = `translate(-50%, -50%) rotate(${a.rotation}deg)`;
+    this.rotor.style.filter = a.shadow ? shadowCss(a.shadow, a.rotation) : '';
     // A line holds no text: the paragraph the schema requires stays in the document
     // (and in both exports' anchor), it just takes no room.
     this.contentDOM.style.display = line ? 'none' : '';
@@ -942,21 +982,44 @@ class TextBoxView {
     const stroke = normalizeColor(a.strokeColor) ?? 'none';
     // An outline none of whose parts closes is stroked only, whatever fill its style
     // declares — which is how both products draw a polyline.
-    const layers = fills.map((f) => ({ d: f.d, fill: fill && f.d.includes('Z') ? shadeColor(fill, f.shade) : 'none', stroke: 'none' }));
+    const grad = fill && a.fillGradient ? this.outlineGradient(a.fillGradient, a.width || DEFAULT_WIDTH_PX, a.height || DEFAULT_HEIGHT_PX) : null;
+    const layers = fills.map((f) => ({ d: f.d, fill: fill && f.d.includes('Z') ? grad ?? shadeColor(fill, f.shade) : 'none', stroke: 'none' }));
     if (layers.length === 1 && fills[0].d === lines) layers[0].stroke = stroke;
     else layers.push({ d: lines, fill: 'none', stroke });
-    const paths = Array.from(this.outline.children) as SVGPathElement[];
+    const paths = Array.from(this.outline.querySelectorAll(':scope > path'));
     layers.forEach((l, i) => {
       const p = paths[i] ?? this.outline!.appendChild(document.createElementNS(SVG_NS, 'path'));
       p.setAttribute('vector-effect', 'non-scaling-stroke');
       p.setAttribute('d', l.d);
       p.setAttribute('fill', l.fill);
+      if (a.fillOpacity != null) p.setAttribute('fill-opacity', String(a.fillOpacity)); else p.removeAttribute('fill-opacity');
       p.setAttribute('stroke', l.stroke);
       p.setAttribute('stroke-width', String(a.strokeWidthPt * PX_PER_PT));
       const dashes = dashArray(a.strokeDash, a.strokeWidthPt * PX_PER_PT);
       if (dashes) p.setAttribute('stroke-dasharray', dashes); else p.removeAttribute('stroke-dasharray');
     });
     paths.slice(layers.length).forEach((p) => p.remove());
+  }
+
+  // The outline's gradient, laid out in the box's pixels as CSS lays out the plain box's
+  // and scaled into the stretched 0…100 viewBox; returns the paint referring to it.
+  private outlineGradient(g: FillGradient, w: number, h: number): string {
+    let el = this.outline!.querySelector('linearGradient');
+    if (!el) {
+      el = this.outline!.insertBefore(document.createElementNS(SVG_NS, 'linearGradient'), this.outline!.firstChild);
+      el.id = `tbx-grad-${++gradientIds}`;
+      el.setAttribute('gradientUnits', 'userSpaceOnUse');
+    }
+    const [x1, y1, x2, y2] = gradientLine(g.angle, w, h);
+    Object.entries({ x1, y1, x2, y2 }).forEach(([k, v]) => el!.setAttribute(k, String(v)));
+    el.setAttribute('gradientTransform', `scale(${100 / w} ${100 / h})`);
+    el.replaceChildren(...g.stops.map((s) => {
+      const stop = document.createElementNS(SVG_NS, 'stop');
+      stop.setAttribute('offset', String(s.pos));
+      stop.setAttribute('stop-color', s.color);
+      return stop;
+    }));
+    return `url(#${el.id})`;
   }
 
   // A preset is redrawn from its formulas at the size the box renders at, so a corner

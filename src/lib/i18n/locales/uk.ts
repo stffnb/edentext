@@ -739,6 +739,8 @@ const uk: Messages = {
     chooseBorderColor: 'Вибрати колір межі',
     noBorder: 'Без межі',
     borderWidth: 'Товщина межі',
+    borderDash: 'Тип штриха',
+    dashes: { solid: 'Суцільна', dot: 'Крапкова', dash: 'Штрихова', dashDot: 'Штрихпунктирна' },
   },
   bookmark: {
     dialogLabel: 'Закладка',

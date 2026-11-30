@@ -739,6 +739,8 @@ const ru: Messages = {
     chooseBorderColor: 'Выбрать цвет границы',
     noBorder: 'Без границы',
     borderWidth: 'Толщина границы',
+    borderDash: 'Тип штриха',
+    dashes: { solid: 'Сплошная', dot: 'Точечная', dash: 'Штриховая', dashDot: 'Штрихпунктирная' },
   },
   bookmark: {
     dialogLabel: 'Закладка',

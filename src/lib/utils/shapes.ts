@@ -170,6 +170,43 @@ export const ODF_DASH: Record<StrokeDash, { name: string; def: string }> = {
 /** CSS's border style for a box drawn by its border. */
 export const dashBorder = (dash: StrokeDash | null): string => (dash === 'dot' ? 'dotted' : dash ? 'dashed' : 'solid');
 
+// A linear fill: its CSS angle (0 = towards the top, clockwise) and its stops, positions 0…1.
+export type FillGradient = { angle: number; stops: { pos: number; color: string }[] };
+export function asFillGradient(v: unknown): FillGradient | null {
+  const g = v as FillGradient | null;
+  return g && typeof g === 'object' && Number.isFinite(g.angle) && Array.isArray(g.stops) && g.stops.length >= 2
+    && g.stops.every((s) => s && Number.isFinite(s.pos) && /^#[0-9a-f]{6}$/i.test(String(s.color))) ? g : null;
+}
+export const gradientCss = (g: FillGradient, opacity = 1): string =>
+  `linear-gradient(${g.angle}deg, ${g.stops.map((s) => `${opacity < 1 ? rgba(s.color, opacity) : s.color} ${Math.round(s.pos * 1000) / 10}%`).join(', ')})`;
+/** A fill's opacity (0…1), or null for an opaque one. */
+export const asOpacity = (v: unknown): number | null => (typeof v === 'number' && v >= 0 && v < 1 ? v : null);
+/** CSS's gradient line for `angle` across a w×h box, as SVG's x1 y1 x2 y2 in the same units. */
+export function gradientLine(angle: number, w: number, h: number): [number, number, number, number] {
+  const r = (angle * Math.PI) / 180;
+  const [dx, dy] = [Math.sin(r), -Math.cos(r)];
+  const half = (Math.abs(w * dx) + Math.abs(h * dy)) / 2;
+  return [w / 2 - dx * half, h / 2 - dy * half, w / 2 + dx * half, h / 2 + dy * half];
+}
+// A shape's cast shadow: offset and blur in px on the page, colour and its opacity (0…1).
+export type ShapeShadow = { x: number; y: number; blur: number; color: string; opacity: number };
+export function asShapeShadow(v: unknown): ShapeShadow | null {
+  const s = v as ShapeShadow | null;
+  return s && typeof s === 'object' && [s.x, s.y, s.blur, s.opacity].every(Number.isFinite)
+    && /^#[0-9a-f]{6}$/i.test(String(s.color)) ? s : null;
+}
+/** `#rrggbb` at an opacity, as CSS's rgba(). */
+export const rgba = (hex: string, a: number): string =>
+  `rgba(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')}, ${Math.round(a * 1000) / 1000})`;
+/** The CSS `drop-shadow()` of a box turned by `rotation` degrees: the offset stays the page's. */
+export function shadowCss(s: ShapeShadow, rotation = 0): string {
+  const r = (-rotation * Math.PI) / 180;
+  const [x, y] = [s.x * Math.cos(r) - s.y * Math.sin(r), s.x * Math.sin(r) + s.y * Math.cos(r)].map((v) => Math.round(v * 100) / 100);
+  return `drop-shadow(${x}px ${y}px ${Math.round(s.blur * 100) / 100}px ${rgba(s.color, s.opacity)})`;
+}
+/** An angle folded into 0…360. */
+export const foldAngle = (deg: number): number => Math.round((((deg % 360) + 360) % 360) * 100) / 100;
+
 export function isLineKind(kind: ShapeKind): boolean {
   return !!SHAPES[kind].line;
 }

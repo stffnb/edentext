@@ -1026,6 +1026,12 @@ export class StyleResolver {
     return { margins: fitted, orientation, format, rtl };
   }
 
+  // A named fill gradient — a <draw:gradient> in styles.xml's office:styles.
+  gradient(name: string): Element | null {
+    return Array.from(this.stylesDoc?.getElementsByTagNameNS(NS.draw, 'gradient') ?? [])
+      .find((g) => g.getAttributeNS(NS.draw, 'name') === name) ?? null;
+  }
+
   // The document's chapter numbering — one <text:outline-style> in styles.xml.
   outlineStyle(): Element | null {
     return this.stylesDoc?.getElementsByTagNameNS(NS.text, 'outline-style')[0] ?? null;

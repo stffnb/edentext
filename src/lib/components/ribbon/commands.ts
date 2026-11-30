@@ -193,6 +193,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('shapeFormat', 'fillColor', (m) => m.textBox.fillColor),
   c('shapeFormat', 'borderColor', (m) => m.textBox.borderColor),
   c('shapeFormat', 'borderWidth', (m) => m.textBox.borderWidth),
+  c('shapeFormat', 'borderDash', (m) => m.textBox.borderDash),
   c('shapeFormat', 'shapeWidth', (m) => m.toolbarExpanded.hfField(m.image.width)),
   c('shapeFormat', 'shapeHeight', (m) => m.toolbarExpanded.hfField(m.image.height)),
   c('shapeFormat', 'shapeRotation', (m) => m.textBox.angle),

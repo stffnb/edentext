@@ -729,6 +729,8 @@ const es: Messages = {
     chooseBorderColor: 'Elegir color del borde',
     noBorder: 'Sin borde',
     borderWidth: 'Grosor del borde',
+    borderDash: 'Tipo de guion',
+    dashes: { solid: 'Sólido', dot: 'Punteado', dash: 'Discontinuo', dashDot: 'Guion-punto' },
   },
   bookmark: {
     dialogLabel: 'Marcador',

@@ -39,7 +39,7 @@ import { imageSizeCm } from '../import/imageFormats';
 import { numberLocale, parseCellNumber, toWriterFormula, type CellRef, type NumberLocale } from '../utils/tableFormula';
 import { presetOdfGeometry } from '../utils/shapePresets';
 import { CHAPTER_DISPLAYS, type ChapterDisplay } from '../utils/chapterField';
-import { SHAPES, asStrokeDash, dashBorder, ODF_DASH, type StrokeDash, arrowHeadCm, boxHeads, isShapeKind, isLineKind, odfEnhancedGeometry, odfEnhancedPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
+import { SHAPES, asStrokeDash, dashBorder, ODF_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, arrowHeadCm, boxHeads, isShapeKind, isLineKind, odfEnhancedGeometry, odfEnhancedPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
 import { normalizeLeader, parseTabStops } from '../editor/extensions/tabStops';
 import { charStyleProps, listMarkerFormat, type MarkerFormat } from '../editor/extensions/listMarker';
 import { orderedTypeDef, effectiveOrderedDef, odfNumFormatAttrs, effectiveOrderedDefAt, childCycle, formatOrdinal, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
@@ -1312,6 +1312,9 @@ type TextBoxExport = {
   stroke: string | null;
   strokeWidthPt: number;
   strokeDash: StrokeDash | null;
+  gradient: FillGradient | null;
+  shadow: ShapeShadow | null;
+  fillOpacity: number | null;
 };
 
 // Whether a box holds only what a drawing shape's text can: paragraphs of text. A list,
@@ -1365,6 +1368,9 @@ function textBoxDescriptor(node: TiptapNode): TextBoxExport {
     stroke: typeof a.strokeColor === 'string' && a.strokeColor ? a.strokeColor : null,
     strokeWidthPt: typeof a.strokeWidthPt === 'number' && a.strokeWidthPt > 0 ? a.strokeWidthPt : 1,
     strokeDash: asStrokeDash(a.strokeDash),
+    gradient: asFillGradient(a.fillGradient),
+    shadow: asShapeShadow(a.shadow),
+    fillOpacity: asOpacity(a.fillOpacity),
   };
 }
 
@@ -5445,12 +5451,15 @@ function applyPlaceholderFields(odtBytes: Uint8Array, labels: string[]): Uint8Ar
 function textBoxGraphicStyle(box: TextBoxExport, index: number): string {
   const r3 = (v: number) => Math.round(v * 1000) / 1000;
   const isFrame = box.isFrame;
-  const fill = (box.fill
+  const gradient = box.fill && box.gradient ? odfGradientDef(box.gradient) : null;
+  const fill = (gradient
+    ? `draw:fill="gradient" draw:fill-gradient-name="${gradient.name}"`
+    : box.fill
     ? `draw:fill="solid" draw:fill-color="${normalizeColor(box.fill) ?? '#FFFFFF'}"`
     : 'draw:fill="none"')
-    + (isFrame ? ` fo:background-color="${box.fill ? normalizeColor(box.fill) ?? '#FFFFFF' : 'transparent'}"` : '')
+    + (isFrame && !gradient ? ` fo:background-color="${box.fill ? normalizeColor(box.fill) ?? '#FFFFFF' : 'transparent'}"` : '')
     // Without it LibreOffice paints the frame's surroundings into a frame without a fill.
-    + (isFrame && !box.fill ? ' draw:opacity="0%"' : '');
+    + (isFrame && !box.fill ? ' draw:opacity="0%"' : box.fill && box.fillOpacity != null ? ` draw:opacity="${Math.round(box.fillOpacity * 100)}%"` : '');
   const stroke = isFrame
     ? (box.stroke
       ? `fo:border="${r3(box.strokeWidthPt)}pt ${box.strokeDash === 'dashDot' ? 'dash-dot' : dashBorder(box.strokeDash)} ${normalizeColor(box.stroke) ?? '#000000'}"`
@@ -5458,6 +5467,13 @@ function textBoxGraphicStyle(box: TextBoxExport, index: number): string {
     : (box.stroke
       ? `draw:stroke="${box.strokeDash ? `dash" draw:stroke-dash="${ODF_DASH[box.strokeDash].name}` : 'solid'}" svg:stroke-color="${normalizeColor(box.stroke) ?? '#000000'}" svg:stroke-width="${r3(box.strokeWidthPt)}pt"`
       : 'draw:stroke="none"');
+  // A text frame casts LibreOffice's border shadow (colour and offset only), a shape the
+  // drawing one, whose blur is LibreOffice's own attribute.
+  const sh = box.shadow;
+  const cm = (px: number) => `${r3((px * 2.54) / 96)}cm`;
+  const shadow = !sh ? '' : isFrame ? ` style:shadow="${normalizeColor(sh.color)} ${cm(sh.x)} ${cm(sh.y)}"`
+    : ` draw:shadow="visible" draw:shadow-offset-x="${cm(sh.x)}" draw:shadow-offset-y="${cm(sh.y)}" draw:shadow-color="${normalizeColor(sh.color)}"`
+      + ` draw:shadow-opacity="${Math.round(sh.opacity * 100)}%"${sh.blur ? ` loext:shadow-blur="${cm(sh.blur)}"` : ''}`;
   // An as-char frame has no horizontal position of its own: the paragraph it sits in
   // places it, which is where its alignment lives too. It does need the baseline pair
   // spelled out — the `Frame` parent hangs a frame that names none below the line,
@@ -5495,7 +5511,7 @@ function textBoxGraphicStyle(box: TextBoxExport, index: number): string {
   // Each side on its own: LibreOffice ignores a box's fo:padding shorthand here (probed).
   return (
     `<style:style style:name="TbxFr${index + 1}" style:family="graphic"${parent}>` +
-    `<style:graphic-properties ${fill} ${stroke}${arrows}` +
+    `<style:graphic-properties ${fill} ${stroke}${shadow}${arrows}` +
     ` fo:padding-top="${box.paddingTopCm ?? box.paddingCm}cm" fo:padding-bottom="${box.paddingBottomCm ?? box.paddingCm}cm"` +
     ` fo:padding-left="${box.paddingCm}cm" fo:padding-right="${box.paddingCm}cm"` +
     `${grow} draw:textarea-vertical-align="${box.textVAlign}"${vertMode}${wrap}/>${vertical}` +
@@ -5610,6 +5626,7 @@ function applyTextBoxes(odtBytes: Uint8Array, boxes: TextBoxExport[]): Uint8Arra
     ...(boxes.some((b) => { const h = boxHeads(b.shapeKind, b.arrowHeads, b.shapePath); return h.start || h.end; }) ? [[ODF_ARROW, ODF_ARROW_MARKER]] : []),
     ...[...new Set(boxes.filter((b) => !b.isFrame && b.stroke && b.strokeDash).map((b) => b.strokeDash!))]
       .map((d) => [ODF_DASH[d].name, `<draw:stroke-dash draw:name="${ODF_DASH[d].name}" draw:style="rect" ${ODF_DASH[d].def}/>`]),
+    ...boxes.filter((b) => b.fill && b.gradient).map((b) => { const g = odfGradientDef(b.gradient!); return [g.name, g.def]; }),
   ];
   const stylesBytes = files['styles.xml'];
   if (stylesBytes && defs.length) {
@@ -6587,6 +6604,21 @@ function splitFirstPageMaster(styles: string, framesFirst: HfFrames): string {
       return Number.isFinite(minH) ? `<style:${kind}-style>${hfBandProps(kind, minH, framesFirst[kind] ?? null)}</style:${kind}-style>` : m;
     });
   return styles.replace(layoutXml, () => layoutXml + firstLayout).replace(master, () => first + rest);
+}
+
+// A linear fill as ODF's two-colour <draw:gradient>, named by its content: first and last
+// stops, the first one's offset the border, three mirrored stops an axial one (which starts
+// in the middle); the angle runs counter-clockwise from top-to-bottom.
+function odfGradientDef(g: FillGradient): { name: string; def: string } {
+  const [s0, s1, sn] = [g.stops[0], g.stops[1], g.stops[g.stops.length - 1]];
+  const axial = g.stops.length === 3 && s0.color.toUpperCase() === sn.color.toUpperCase() && Math.abs(s1.pos - 0.5) < 0.01 && Math.abs(s0.pos + sn.pos - 1) < 0.01;
+  const [from, to] = axial ? [s1, s0] : [s0, sn];
+  const attrs = `draw:style="${axial ? 'axial' : 'linear'}" draw:start-color="${normalizeColor(from.color)}" draw:end-color="${normalizeColor(to.color)}"`
+    + ` draw:start-intensity="100%" draw:end-intensity="100%" draw:angle="${Math.round(foldAngle(180 - g.angle))}deg" draw:border="${Math.round(s0.pos * (axial ? 200 : 100))}%"`;
+  let h = 5381;
+  for (const c of attrs) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0;
+  const name = `Gradient_${h.toString(36)}`;
+  return { name, def: `<draw:gradient draw:name="${name}" ${attrs}/>` };
 }
 
 // styles.xml needs draw/svg/xlink namespaces for an image frame; odf-kit may not declare

@@ -744,6 +744,8 @@ const pl: Messages = {
     chooseBorderColor: 'Wybierz kolor obramowania',
     noBorder: 'Bez obramowania',
     borderWidth: 'Grubość obramowania',
+    borderDash: 'Typ kreski',
+    dashes: { solid: 'Ciągła', dot: 'Kropkowana', dash: 'Kreskowana', dashDot: 'Kreska-kropka' },
   },
   bookmark: {
     dialogLabel: 'Zakładka',

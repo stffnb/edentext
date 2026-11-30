@@ -1084,15 +1084,16 @@ describe('DOCX import of foreign text boxes / shapes', () => {
       expect(a?.wrap).toBeTruthy();
       expect({ ...a, src: undefined }).toEqual({ ...b, src: undefined });
     });
-    // A text box takes the same placement; its fill and line have defaults of their own.
+    // A text box takes the same placement and dash; its fill and line have defaults of their own.
     it('places a text box the same way', () => {
       const text = '<w:txbxContent><w:p><w:r><w:t>box</w:t></w:r></w:p></w:txbxContent>';
-      const place = (a: N) => Object.fromEntries(Object.entries(a ?? {}).filter(([k]) => /^(wrap|inFront)/.test(k)));
-      const a = place(picture(`<w:pict><v:rect style="position:absolute;width:144pt;height:72pt;z-index:-1;mso-position-horizontal:center;mso-position-horizontal-relative:margin;mso-position-vertical:bottom;mso-position-vertical-relative:page"><v:textbox>${text}</v:textbox></v:rect></w:pict>`, 'textBox'));
+      const place = (a: N) => Object.fromEntries(Object.entries(a ?? {}).filter(([k]) => /^(wrap|inFront|strokeDash)/.test(k)));
+      const a = place(picture(`<w:pict><v:rect style="position:absolute;width:144pt;height:72pt;z-index:-1;mso-position-horizontal:center;mso-position-horizontal-relative:margin;mso-position-vertical:bottom;mso-position-vertical-relative:page"><v:stroke dashstyle="dash"/><v:textbox>${text}</v:textbox></v:rect></w:pict>`, 'textBox'));
       const b = place(picture(`<w:drawing><wp:anchor behindDoc="1"><wp:positionH relativeFrom="margin"><wp:align>center</wp:align></wp:positionH>
         <wp:positionV relativeFrom="page"><wp:align>bottom</wp:align></wp:positionV><wp:extent cx="1828800" cy="914400"/><wp:wrapNone/>
-        <a:graphic><a:graphicData><wps:wsp><wps:spPr><a:prstGeom prst="rect"/></wps:spPr><wps:txbx>${text}</wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing>`, 'textBox'));
+        <a:graphic><a:graphicData><wps:wsp><wps:spPr><a:prstGeom prst="rect"/><a:ln><a:prstDash val="dash"/></a:ln></wps:spPr><wps:txbx>${text}</wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing>`, 'textBox'));
       expect(a.wrap).toBe('through');
+      expect(a.strokeDash).toBe('dash');
       expect(a).toEqual(b);
     });
   });
