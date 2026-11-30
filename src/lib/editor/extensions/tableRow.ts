@@ -33,12 +33,16 @@ function rowPadStyle(row: PMNode): string | null {
 // 1.06mm a row) — LibreOffice's MinRowHeightInclBorder, which every Word import sets.
 function rowBorderStyle(row: PMNode): string | null {
   if (!row.attrs.rowHeight || row.attrs.fixedHeight) return null;
+  const pt = rowTopBorderPt(row);
+  return pt ? `--row-border-t:${pt}pt` : null;
+}
+export function rowTopBorderPt(row: PMNode): number {
   let pt = 0;
   row.forEach((cell) => {
     const b = parseBorderAttr(cell.attrs.borderTop as string | null);
     pt = Math.max(pt, b === 'none' ? 0 : b ? b.widthPt : DEFAULT_BORDER_WIDTH_PT);
   });
-  return pt ? `--row-border-t:${pt}pt` : null;
+  return pt;
 }
 
 // An exact row clips what does not fit, from the top (probed: content taller than the row

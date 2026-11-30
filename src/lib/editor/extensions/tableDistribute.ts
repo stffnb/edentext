@@ -3,6 +3,7 @@ import type { CommandProps } from '@tiptap/core';
 import { CellSelection, isInTable, selectedRect } from '@tiptap/pm/tables';
 import { columnPercents, columnWeightsFromRow } from './tableView';
 import { setColumnWeights } from './tableColumnResize';
+import { rowTopBorderPt } from './tableRow';
 
 // Distribute Columns / Rows Evenly, as both word processors offer it: over the selected
 // cells' columns or rows, and over the whole table from a caret.
@@ -60,18 +61,23 @@ export const TableDistribute = Extension.create({
               if (r >= from && r < to) rows.push(pos);
               pos += rect.table.child(r).nodeSize;
             }
-            // The attr is the height without the cells' vertical margins (tableRow.ts).
+            // The attr is the height without the cells' vertical margins and the top border a
+            // minimum row adds (tableRow.ts). A tenth of a px: layout snaps to 1/64 px, so a
+            // finer value would drift when the command runs again.
             let tallest = 0;
             for (const at of rows) {
               const el = view.nodeDOM(at);
-              if (!(el instanceof HTMLElement) || el.querySelector('[data-page-break-spacer]')) continue;
+              const row = state.doc.nodeAt(at);
+              if (!(el instanceof HTMLElement) || !row || el.querySelector('[data-page-break-spacer]')) continue;
               const cell = el.firstElementChild ? getComputedStyle(el.firstElementChild) : null;
               const pad = cell ? (parseFloat(cell.paddingTop) || 0) + (parseFloat(cell.paddingBottom) || 0) : 0;
-              tallest = Math.max(tallest, el.offsetHeight - pad);
+              const height = parseFloat(getComputedStyle(el).height) || el.offsetHeight;
+              tallest = Math.max(tallest, height - pad - (rowTopBorderPt(row) * 96) / 72);
             }
-            if (!tallest) return false;
+            tallest = Math.round(tallest * 10) / 10;
+            if (!(tallest > 0)) return false;
             const tr = state.tr;
-            for (const at of rows) tr.setNodeAttribute(at, 'rowHeight', Math.round(tallest));
+            for (const at of rows) tr.setNodeAttribute(at, 'rowHeight', tallest);
             for (const at of rows) tr.setNodeAttribute(at, 'fixedHeight', false);
             dispatch(tr);
           }
