@@ -241,20 +241,25 @@ export function shapePath(kind: ShapeKind, own?: string | null): string | null {
   return `M ${pts.map(([x, y]) => `${r2(x)},${r2(y)}`).join(' L ')} Z`;
 }
 
-// ODF's viewBox for a custom shape. The two rectangular kinds keep the geometry
-// LibreOffice itself writes (round-rectangle pre-evaluated for modifier 3600); the
-// polygons derive theirs from the same points the editor draws.
+// ODF's viewBox for a custom shape. The rectangular kinds keep the geometry LibreOffice
+// itself writes; the polygons derive theirs from the same points the editor draws.
 const VB = 21600;
 const s = (n: number) => Math.round((n * VB) / 100);
+
+// The round rectangle needs its stretch point and equations: the bare path is scaled
+// with the box, and LibreOffice then draws the right corners as long arcs (probed).
+const ROUND_RECT_EQUATIONS = ['45', '$0 *sin(?f0 *(pi/180))', '?f1 *3163/7636', 'left+?f2', 'top+?f2',
+  'right-?f2', 'bottom-?f2', 'left+$0', 'top+$0', 'bottom-$0', 'right-$0']
+  .map((f, i) => `<draw:equation draw:name="f${i}" draw:formula="${f}"/>`).join('');
 
 const STATIC_GEOMETRY: Partial<Record<ShapeKind, string>> = {
   ellipse:
     ' draw:type="ellipse" draw:text-areas="3163 3163 18437 18437"' +
     ' draw:enhanced-path="U 10800 10800 10800 10800 0 360 Z N"',
   roundRect:
+    ' draw:path-stretchpoint-x="10800" draw:path-stretchpoint-y="10800" draw:text-areas="?f3 ?f4 ?f5 ?f6"' +
     ' draw:type="round-rectangle" draw:modifiers="3600"' +
-    ' draw:enhanced-path="M 3600 0 X 0 3600 L 0 18000 Y 3600 21600 L 18000 21600' +
-    ' X 21600 18000 L 21600 3600 Y 18000 0 Z N"',
+    ' draw:enhanced-path="M ?f7 0 X 0 ?f8 L 0 ?f9 Y ?f7 21600 L ?f10 21600 X 21600 ?f9 L 21600 ?f8 Y ?f10 0 Z N"',
 };
 
 /** The whole `<draw:enhanced-geometry/>` element for a shape, or null for a plain box. */
@@ -267,7 +272,9 @@ export function odfEnhancedGeometry(kind: ShapeKind): string | null {
       ` draw:enhanced-path="M ${s(preset.points[0][0])} ${s(preset.points[0][1])} L ` +
       `${preset.points.slice(1).map(([x, y]) => `${s(x)} ${s(y)}`).join(' ')} Z N"`
     : null);
-  return body === null ? null : `<draw:enhanced-geometry svg:viewBox="0 0 ${VB} ${VB}"${body}/>`;
+  if (body === null) return null;
+  const open = `<draw:enhanced-geometry svg:viewBox="0 0 ${VB} ${VB}"${body}`;
+  return kind === 'roundRect' ? `${open}>${ROUND_RECT_EQUATIONS}</draw:enhanced-geometry>` : `${open}/>`;
 }
 
 // ---- freeform outlines -----------------------------------------------------

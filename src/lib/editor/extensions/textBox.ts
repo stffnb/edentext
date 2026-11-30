@@ -134,8 +134,10 @@ function nestsBox(node: PMNode, inBox = false): boolean {
   return bad;
 }
 
-function shapeRadius(kind: ShapeKind): string {
-  return kind === 'ellipse' ? '50%' : kind === 'roundRect' ? '8px' : '0';
+// A round rectangle's corner is a sixth of its shorter side, both formats' default
+// (DrawingML's adj 16667, ODF's modifier 3600 of 21600).
+function shapeRadius(kind: ShapeKind, w: number, h: number): string {
+  return kind === 'ellipse' ? '50%' : kind === 'roundRect' ? `${Math.round(Math.min(w, h) / 6)}px` : '0';
 }
 
 // A box that paints its own outline — a preset polygon, a freeform, or a line, which
@@ -402,7 +404,7 @@ export const TextBox = Node.create({
       fill && !isDrawnShape(a) ? `background:${fill}` : '',
       stroke && !isDrawnShape(a)
         ? `border:${a.strokeWidthPt * PX_PER_PT}px solid ${stroke}` : '',
-      a.shapeKind !== 'textbox' ? `border-radius:${shapeRadius(a.shapeKind)}` : '',
+      a.shapeKind !== 'textbox' ? `border-radius:${shapeRadius(a.shapeKind, a.width || DEFAULT_WIDTH_PX, a.height || DEFAULT_HEIGHT_PX)}` : '',
       a.rotation ? `transform:rotate(${a.rotation}deg)` : '',
       `padding:${ringCss(a)}`,
       a.textVAlign !== 'top'
@@ -801,7 +803,7 @@ class TextBoxView {
     this.rotor.style.border = !poly && !line && strokeColor
       ? `${a.strokeWidthPt * PX_PER_PT}px solid ${strokeColor}`
       : 'none';
-    this.rotor.style.borderRadius = shapeRadius(a.shapeKind);
+    this.rotor.style.borderRadius = shapeRadius(a.shapeKind, a.width || DEFAULT_WIDTH_PX, a.height || DEFAULT_HEIGHT_PX);
     this.rotor.style.transform = `translate(-50%, -50%) rotate(${a.rotation}deg)`;
     // A line holds no text: the paragraph the schema requires stays in the document
     // (and in both exports' anchor), it just takes no room.
@@ -1383,6 +1385,7 @@ class TextBoxView {
   // What the shared observer reports, so nothing here reads the rotor back: one
   // frame's write between two reads is a forced layout per frame in the document.
   refit(size: Size): void {
+    if (size.w && size.h) this.rotor.style.borderRadius = shapeRadius(this.attrs().shapeKind, size.w, size.h);
     this.resolvePreset(size);
     this.applyShapeInset(size);
     this.fitWrapper(size);

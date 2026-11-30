@@ -92,8 +92,14 @@ that distortion), the ODF export scales the same points into the 21600 viewBox o
 `draw:enhanced-path`, and Word gets the preset's `prst` name and draws its own geometry.
 Adding a shape is one entry in `SHAPES` — no icon, no export branch, no importer case.
 
-- The three rectangular kinds keep the geometry **LibreOffice itself writes** (the
-  round-rectangle path pre-evaluated for modifier 3600); a polygon derives its own.
+- The three rectangular kinds keep the geometry **LibreOffice itself writes**; a polygon
+  derives its own. The round rectangle carries its stretch point and equations: its bare
+  path is scaled with the box and LibreOffice drew the right corners as long arcs (probed).
+  The editor rounds it by a sixth of the shorter side, both formats' default.
+- A **rotated** plain box holding only paragraphs of text goes to ODF as a `rectangle`
+  shape, which reads back as a plain box: LibreOffice turns no text frame (probed, the
+  frame's `draw:transform` is ignored). With a list, a table or a picture inside it stays a
+  frame, which a shape's text cannot hold, and shows unrotated there.
 - A ring (pentagon, star) is stretched onto the whole box per axis (`fit`): an
   odd-cornered shape leaves gaps at its bounds, and the presets both word processors draw
   fill their frame.
