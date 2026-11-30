@@ -1029,11 +1029,12 @@ function drawBox(el: Element): { x: number; y: number; w: number; h: number } {
   return { x: cx - w / 2, y: cy - h / 2, w, h };
 }
 
-// A frame's unrotated corner: svg:x/y, or for a rotated one its translate(). Files that
-// carry both (earlier exports of this editor) keep svg:x/y; their translate is off.
+// A frame's unrotated corner: svg:x/y, for a rotated one its translate(), for a line the
+// corner its endpoints span. Files that carry svg:x/y as well (earlier exports of this
+// editor) keep those; their translate is off and their endpoints count from that corner.
 function placedAt(el: Element, axis: 'x' | 'y'): number | null {
   const v = lengthToCm(el.getAttributeNS(NS.svg, axis));
-  if (v != null || !/translate/.test(el.getAttributeNS(NS.draw, 'transform') ?? '')) return v;
+  if (v != null || !(el.localName === 'line' || /translate/.test(el.getAttributeNS(NS.draw, 'transform') ?? ''))) return v;
   return drawBox(el)[axis];
 }
 

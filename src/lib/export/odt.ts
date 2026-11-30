@@ -5503,11 +5503,13 @@ function textBoxXml(box: TextBoxExport, inner: string, index: number): string {
   // A line is its two endpoints, so ODF gives it its own element rather than a frame
   // with a width and a height. The blocks the schema keeps on the node are dropped:
   // <draw:line> holds no text, and the editor draws none.
+  // Its place is the endpoints' own: <draw:line> has no svg:x/y, and LibreOffice reads none.
   if (isLineKind(box.shapeKind)) {
-    const [y1, y2] = box.flipV ? [box.heightCm, 0] : [0, box.heightCm];
-    const [x1, x2] = box.flipH ? [box.widthCm, 0] : [0, box.widthCm];
+    const r3 = (v: number) => Math.round(v * 1000) / 1000;
+    const [y1, y2] = (box.flipV ? [box.heightCm, 0] : [0, box.heightCm]).map((v) => r3(v + (yCm ?? 0)));
+    const [x1, x2] = (box.flipH ? [box.widthCm, 0] : [0, box.widthCm]).map((v) => r3(v + (xCm ?? 0)));
     return (
-      `<draw:line draw:name="Line${n}"${common.replace(/ svg:width="[^"]*"/, '')}` +
+      `<draw:line draw:name="Line${n}"${common.replace(/ svg:(width|x|y)="[^"]*"/g, '')}` +
       ` svg:x1="${x1}cm" svg:y1="${y1}cm" svg:x2="${x2}cm" svg:y2="${y2}cm"/>`
     );
   }

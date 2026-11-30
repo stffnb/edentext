@@ -128,7 +128,8 @@ importers read the heads a file declares and `lineKindFor` names the kind, so a 
 with no heads is a plain line and a `line` preset with both is a double arrow.
 
 - **ODF** gives a line its own element — `<draw:line svg:x1/y1/x2/y2>`, no width or
-  height — and its heads are a **named marker**, so `applyTextBoxes` also writes the one
+  height and no `svg:x`/`svg:y`: an offset from the anchor is in the endpoints themselves,
+  as LibreOffice writes and reads them (probed: an `svg:x` there is ignored) — and its heads are a **named marker**, so `applyTextBoxes` also writes the one
   `<draw:marker draw:name="Arrow">` definition into `styles.xml`, LibreOffice's own name
   and path. It goes in only when a line asks for it, and needs `ensureDrawNamespaces`:
   an undeclared `draw:` prefix there makes the whole file unreadable.
