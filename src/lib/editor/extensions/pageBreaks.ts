@@ -1861,9 +1861,11 @@ export const PageBreaks = Extension.create({
               if (leaves.length > startIdx && (va === 'middle' || va === 'bottom')) {
                 // Measured at the top: the free space it is aligned in grows with the spacers.
                 const first = leaves[startIdx];
+                // The same top whether CSS centres it or `pb-cell-top` already draws it at the
+                // top, so the lead a pass places is the one the next pass measures.
                 const cs = getComputedStyle(cell);
-                const offset = cs.verticalAlign === 'top' ? 0
-                  : (first.naturalTop - cellTop - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.borderTopWidth) || 0));
+                const offset = first.naturalTop - cellTop - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.borderTopWidth) || 0)
+                  - (parseFloat(getComputedStyle(first.el).marginTop) || 0);
                 for (let k = startIdx; k < leaves.length; k++) leaves[k].naturalTop -= offset;
                 const last = leaves[leaves.length - 1];
                 first.cellAlign = { cell, bottom: va === 'bottom', height: last.naturalTop + last.naturalHeight - first.naturalTop };
@@ -2441,7 +2443,7 @@ export const PageBreaks = Extension.create({
                   breaks.push({ height: lead, docPos, row, bandOpenY: null, reason: 'cell-align', naturalY: 0 });
                   effectiveTop += lead;
                   effectiveBottom += lead;
-                  alignLead = Math.round(lead);
+                  alignLead = lead;
                 }
               }
               // Space above this leaf loses for opening a page — taken off the flow below it.
@@ -2757,8 +2759,9 @@ export const PageBreaks = Extension.create({
               for (const br of breaks) {
                 if (br.docPos === null) continue;
                 // A repeated header row sits in the gap, so the rows below start that
-                // much lower — the same number has to reach the shift below.
-                const h = Math.round(br.height) + (br.row?.header?.height ?? 0);
+                // much lower — the same number has to reach the shift below. A cell's alignment
+                // lead keeps its fraction: it moves only its own cell, never the flow below.
+                const h = br.reason === 'cell-align' ? br.height : Math.round(br.height) + (br.row?.header?.height ?? 0);
                 if (h === 0) continue;
                 // In-cell or between-rows breaks sit inside the continuous table box,
                 // whose borders bleed through the gap, so they need a close/open band.
