@@ -236,4 +236,91 @@ describe('an ODF shape group', () => {
     const held = para.content.filter((n: N) => n.type === 'image' && !n.attrs.wrap);
     expect(held.map((n: N) => [Math.round(n.attrs.width / 37.8), Math.round(n.attrs.height / 37.8)])).toEqual([[3, 2]]);
   });
+
+  it('wraps text round the whole group box, every member running over it (probed)', () => {
+    const r = importOdt(odt('<text:p><draw:g text:anchor-type="paragraph" draw:style-name="grG">'
+      + '<draw:rect draw:style-name="gr1" svg:x="2cm" svg:y="1cm" svg:width="2cm" svg:height="1cm"><text:p/></draw:rect>'
+      + '<draw:rect draw:style-name="gr1" svg:x="8cm" svg:y="3cm" svg:width="2cm" svg:height="2cm"><text:p/></draw:rect>'
+      + '</draw:g>a</text:p>', group.replace('run-through', 'parallel')));
+    const held = (r.content as N).content[0].content.filter((n: N) => n.type === 'image');
+    expect(held.map((n: N) => [n.attrs.wrap, n.attrs.wrapOffset, n.attrs.wrapOffsetY, Math.round(n.attrs.width / 37.8)]))
+      .toEqual([[expect.not.stringMatching('through'), 2, 1, 8]]);
+    expect(shapes(r).map((n: N) => [n.attrs.wrap, n.attrs.wrapOffset, n.attrs.wrapOffsetY])).toEqual([['through', 2, 1], ['through', 8, 3]]);
+  });
+});
+
+describe('a DOCX shape group', () => {
+  const E = (cm: number) => Math.round(cm * 360000);
+  const fillOf = (f: string) => f === 'grp' ? '<a:grpFill/>' : `<a:solidFill><a:srgbClr val="${f}"/></a:solidFill>`;
+  const xfrm = (t: string, [x, y, w, h, cx, cy, cw, ch]: number[]) => `<a:xfrm ${t}><a:off x="${E(x)}" y="${E(y)}"/><a:ext cx="${E(w)}" cy="${E(h)}"/>`
+    + `<a:chOff x="${E(cx)}" y="${E(cy)}"/><a:chExt cx="${E(cw)}" cy="${E(ch)}"/></a:xfrm>`;
+  const wsp = (x: number, y: number, w: number, h: number, f: string) => `<wps:wsp><wps:spPr><a:xfrm><a:off x="${E(x)}" y="${E(y)}"/>`
+    + `<a:ext cx="${E(w)}" cy="${E(h)}"/></a:xfrm><a:prstGeom prst="rect"/>${fillOf(f)}</wps:spPr><wps:bodyPr/></wps:wsp>`;
+  // An 8x4cm group at 2cm/1cm whose child space is half that, holding a 2x1 shape at its
+  // child corner (1,1) and a 1x1 one in a nested group that halves its own space again.
+  const open = (t: string, fill = '', behind = '0', wrap = '<wp:wrapNone/>') => importDocx(zipSync({
+    'word/document.xml': strToU8(`<?xml version="1.0"?><w:document xmlns:w="${W}"`
+      + ' xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"'
+      + ' xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
+      + ' xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"'
+      + ' xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup"><w:body><w:p><w:r><w:drawing>'
+      + `<wp:anchor behindDoc="${behind}"><wp:positionH relativeFrom="column"><wp:posOffset>${E(2)}</wp:posOffset></wp:positionH>`
+      + `<wp:positionV relativeFrom="paragraph"><wp:posOffset>${E(1)}</wp:posOffset></wp:positionV><wp:extent cx="${E(8)}" cy="${E(4)}"/>${wrap}`
+      + `<a:graphic><a:graphicData><wpg:wgp><wpg:grpSpPr>${xfrm(t, [0, 0, 8, 4, 1, 1, 4, 2])}${fill}</wpg:grpSpPr>${wsp(1, 1, 1, 0.5, 'grp')}`
+      + `<wpg:grpSp><wpg:grpSpPr>${xfrm('', [3, 1.5, 2, 1.5, 0, 0, 4, 3])}${fillOf('00FF00')}</wpg:grpSpPr>${wsp(2, 1, 2, 2, 'grp')}</wpg:grpSp>`
+      + '</wpg:wgp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r></w:p></w:body></w:document>'),
+  }));
+  const place = (n: N) => [n.attrs.wrapOffset ?? 2, n.attrs.wrapOffsetY ?? 1, Math.round(n.attrs.width / 3.78) / 10, n.attrs.rotation ?? 0];
+
+  // Probed: LibreOffice draws each of these where the transform puts it.
+  it.each([
+    ['plain', '', [[2, 1, 2, 0], [8, 3, 2, 0]]],
+    ['mirrored', 'flipH="1"', [[8, 1, 2, 0], [2, 3, 2, 0]]],
+    ['turned', 'rot="5400000"', [[6.5, -0.5, 2, 90], [4, 5, 2, 90]]],
+  ])('places every member through the %s transform, a nested group\'s too', (_, t, want) => {
+    expect(shapes(open(t)).map(place)).toEqual(want);
+  });
+
+  it('fills a grpFill member from the nearest group that has a fill', () => {
+    expect(shapes(open('', fillOf('FF0000'))).map((n: N) => n.attrs.fillColor)).toEqual(['#FF0000', '#00FF00']);
+    expect(shapes(open('')).map((n: N) => n.attrs.fillColor)).toEqual([null, '#00FF00']);
+  });
+
+  it('puts every member on the side of the text the group is on', () => {
+    expect(shapes(open('', '', '1')).map((n: N) => n.attrs.inFront)).toEqual([false, false]);
+  });
+
+  // The same group in VML: an 8x4cm box at 2cm/1cm whose coordinate space starts at 1000,1000
+  // and spans 4000x2000, the nested one spanning 4000x3000 over its 2000x1500.
+  const pt = (cm: number) => (cm * 72 / 2.54).toFixed(3);
+  const vrect = (st: string) => `<v:rect style="position:absolute;${st}" fillcolor="#ff0000"><v:textbox>`
+    + '<w:txbxContent><w:p/></w:txbxContent></v:textbox></v:rect>';
+  const vml = (wrap: string, turn = '') => importDocx(zipSync({
+    'word/document.xml': strToU8(`<?xml version="1.0"?><w:document xmlns:w="${W}" xmlns:v="${VML}" xmlns:w10="urn:schemas-microsoft-com:office:word">`
+      + `<w:body><w:p><w:r><w:pict><v:group style="position:absolute;margin-left:${pt(2)}pt;margin-top:${pt(1)}pt;width:${pt(8)}pt;height:${pt(4)}pt;`
+      + `mso-position-horizontal-relative:text;mso-position-vertical-relative:text${turn}" coordorigin="1000,1000" coordsize="4000,2000">`
+      + `${vrect('left:1000;top:1000;width:1000;height:500')}<v:group style="position:absolute;left:3000;top:1500;width:2000;height:1500" coordsize="4000,3000">`
+      + `${vrect('left:2000;top:1000;width:2000;height:2000')}</v:group>${wrap}</v:group></w:pict></w:r></w:p></w:body></w:document>`),
+  }));
+
+  // Probed: LibreOffice turns the members about the group's centre (within 1mm).
+  it.each([
+    ['plain', '', [[2, 1, 2, 0], [8, 3, 2, 0]]],
+    ['turned', ';rotation:90', [[6.5, -0.5, 2, 90], [4, 5, 2, 90]]],
+  ])('places every member of a %s VML group through its coordinate space, a nested group\'s too', (_, turn, want) => {
+    expect(shapes(vml('', turn as string)).map(place)).toEqual(want);
+    expect(shapes(vml('')).map((n: N) => [n.attrs.wrap, n.attrs.fillColor])).toEqual([['through', '#FF0000'], ['through', '#FF0000']]);
+  });
+
+  // Probed: LibreOffice wraps text round the whole group box, not round its first member.
+  it.each([
+    ['DrawingML', () => open('', '', '0', '<wp:wrapSquare wrapText="bothSides"/>')],
+    ['VML', () => vml('<w10:wrap type="square"/>')],
+  ])('wraps text round a %s group\'s whole box, every member running over it', (_, read) => {
+    const r = read();
+    const held = (r.content as N).content[0].content.filter((n: N) => n.type === 'image');
+    expect(held.map((n: N) => [n.attrs.wrap, n.attrs.wrapOffset, n.attrs.wrapOffsetY, Math.round(n.attrs.width / 3.78) / 10]))
+      .toEqual([[expect.not.stringMatching('through'), 2, 1, 8]]);
+    expect(shapes(r).map((n: N) => [n.attrs.wrap, ...place(n).slice(0, 3)])).toEqual([['through', 2, 1, 2], ['through', 8, 3, 2]]);
+  });
 });
