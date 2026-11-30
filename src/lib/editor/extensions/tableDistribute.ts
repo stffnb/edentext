@@ -83,10 +83,12 @@ function contentColumnWidths(view: EditorView, state: EditorState): number[] | n
   }
   [dom.style.width, dom.style.tableLayout] = kept;
   cols.forEach((c, i) => { c.style.width = kept[i + 2]; });
-  // A column only spanned cells reach keeps its share; a pixel each keeps rounding off a wrap.
+  // A column only spanned cells reach keeps its share relative to the measured columns;
+  // a pixel each keeps rounding off a wrap.
   const fallback = columnPercents(columnWeightsFromRow(table.firstChild));
-  const total = dom.offsetWidth;
-  return widths.map((w, i) => (w ? w + 1 : ((fallback[i] ?? 0) * total) / 100));
+  const measured = widths.reduce((sum, w, i) => sum + (w ? fallback[i] ?? 0 : 0), 0);
+  const perPercent = measured ? widths.reduce((sum, w) => sum + w, 0) / measured : dom.offsetWidth / 100;
+  return widths.map((w, i) => (w ? w + 1 : (fallback[i] ?? 0) * perPercent));
 }
 
 export const TableDistribute = Extension.create({
