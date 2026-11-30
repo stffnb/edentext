@@ -3087,22 +3087,17 @@ function placedMember(l: GroupLeaf): Element {
 }
 
 // A drawing group (wpg:wgp): the editor has no group node, so each member becomes a frame
-// of its own at the place groupLeaves gives it. The first keeps the group's own placement and
-// the rest ride over it as run-through frames. In the line the group's box is its place: a spacer holds it unless the first fills it.
+// of its own at the place groupLeaves gives it, stacked by stackGroup.
 function convertGroup(wgp: Element, root: Element, anchor: Element | undefined, ctx: Ctx): Node[] {
   const xfrm = nsChild(nsChild(wgp, WPG, 'grpSpPr'), A, 'xfrm');
   const origin = (axis: string) => intAttr(nsChild(xfrm, A, 'off'), '', axis) ?? 0;
-  const carrier: Node[] = [];
-  const over: Node[] = [];
   const size = (axis: 'cx' | 'cy') => framePx(emuToPx(intAttr(nsChild(xfrm, A, 'ext'), '', axis) ?? 0));
-  const whole = { x: 0, y: 0, w: size('cx'), h: size('cy') };
-  let first: { x: number; y: number; w: number; h: number } | null = null;
+  const members: GroupMember[] = [];
   for (const leaf of groupLeaves(wgp, null)) {
     const kid = placedMember(leaf);
-    const isPic = kid.localName === 'pic';
     const box = { x: emuToPx(leaf.x - origin('x')), y: emuToPx(leaf.y - origin('y')), w: framePx(emuToPx(leaf.w)), h: framePx(emuToPx(leaf.h)) };
     let node: Node | null;
-    if (isPic) {
+    if (kid.localName === 'pic') {
       const blip = kid.getElementsByTagNameNS(A, 'blip')[0];
       const src = blip ? blipSrc(blip, ctx) : null;
       node = src ? frameNode(src, box, '', anchor, ctx) : null;
@@ -3113,26 +3108,47 @@ function convertGroup(wgp: Element, root: Element, anchor: Element | undefined, 
     } else {
       node = convertWpsShape(kid, root, !!anchor, ctx, box);
     }
-    if (!node) continue;
+    if (node) members.push({ node, box });
+  }
+  return stackGroup(members, { w: size('cx'), h: size('cy') }, anchor, ctx);
+}
+
+type GroupMember = { node: Node; box: { x: number; y: number; w: number; h: number } };
+
+// A dissolved group's members (px, from the group's corner; anchored ones carrying the group's
+// placement) as frames: one carrier holds the group's place and wrap — the first member where
+// it fills the box or the group wraps no text, else a see-through picture — the rest run over it.
+function stackGroup(members: GroupMember[], size: { w: number; h: number }, anchor: Element | undefined, ctx: Ctx): Node[] {
+  const carrier: Node[] = [];
+  const over: Node[] = [];
+  const whole = { x: 0, y: 0, ...size };
+  let first: { x: number; y: number; w: number; h: number } | null = null;
+  for (const { node, box } of members) {
     const attrs = { ...node.attrs, width: box.w, height: box.h } as Record<string, unknown>;
     const off = (k: string, d: number) =>
       round2((typeof node.attrs?.[k] === 'number' ? (node.attrs[k] as number) : 0) + d / PX_PER_CM);
     if (!first) {
       const fills = [box.x, box.y, box.w - whole.w, box.h - whole.h].every((d) => Math.abs(d) < 0.5);
-      // Anchored, the group's offsets place its box, so the first stands its own place below that.
-      if (anchor) {
-        if (Math.abs(box.x) >= 0.5) attrs.wrapOffset = off('wrapOffset', box.x);
-        if (Math.abs(box.y) >= 0.5) attrs.wrapOffsetY = off('wrapOffsetY', box.y);
+      if ((anchor && attrs.wrap === 'through') || fills || !whole.w || !whole.h) {
+        // Anchored, the group's offsets place its box, so the first stands its own place below that.
+        if (anchor) {
+          if (Math.abs(box.x) >= 0.5) attrs.wrapOffset = off('wrapOffset', box.x);
+          if (Math.abs(box.y) >= 0.5) attrs.wrapOffsetY = off('wrapOffsetY', box.y);
+        }
+        first = anchor ? whole : box;
+        carrier.push({ ...node, attrs });
+        continue;
       }
-      if (anchor || fills || !whole.w || !whole.h) { first = anchor ? whole : box; carrier.push({ ...node, attrs }); continue; }
       first = whole;
-      carrier.push({ type: 'image', attrs: { src: SPACER_IMAGE, width: whole.w, height: whole.h } });
+      carrier.push(anchor ? frameNode(SPACER_IMAGE, whole, '', anchor, ctx)
+        : { type: 'image', attrs: { src: SPACER_IMAGE, width: whole.w, height: whole.h } });
     }
-    // Every other child runs through the text over the first, offset by its place in
+    // Every other member runs through the text over the carrier, offset by its place in
     // the group. An inline group's origin is its paragraph's corner, so a group that
     // shares its line (a centred one, text beside it) carries the rest there.
     attrs.wrap = 'through';
     attrs.inFront = anchor?.getAttribute('behindDoc') !== '1';
+    for (const k of ['wrapDist', 'wrapAlign']) delete attrs[k];
     attrs.wrapOffset = off('wrapOffset', box.x - first.x);
     attrs.wrapOffsetY = off('wrapOffsetY', box.y - first.y);
     over.push({ ...node, attrs });
@@ -3377,17 +3393,18 @@ function setBoxAnchorAttrs(attrs: Record<string, unknown>, root: Element, ctx: C
 // writes for the same placement, so both read through one anchorWrap. null = in line.
 const VML_FROM_H: Record<string, string> = { margin: 'margin', page: 'page', text: 'column', char: 'character', 'left-margin-area': 'leftMargin', 'right-margin-area': 'rightMargin' };
 const VML_FROM_V: Record<string, string> = { margin: 'margin', page: 'page', text: 'paragraph', line: 'line', 'top-margin-area': 'topMargin', 'bottom-margin-area': 'bottomMargin' };
+const vmlProp = (style: string, key: string) => new RegExp(`(?:^|;)\\s*${key}\\s*:\\s*([^;]+)`).exec(style)?.[1].trim() ?? null;
+// A VML length in pt (pt by default, also a group member's coordinate units); 0 if absent.
+function vmlPt(style: string, key: string): number {
+  const m = /^(-?[\d.]+)(pt|in|cm|mm|px)?$/.exec(vmlProp(style, key) ?? '');
+  if (!m) return 0;
+  const v = parseFloat(m[1]);
+  return { pt: v, in: v * 72, cm: (v * 72) / 2.54, mm: (v * 7.2) / 2.54, px: v * 0.75 }[m[2] ?? 'pt']!;
+}
 function vmlAnchor(shape: Element, style: string): Element | null {
-  const prop = (key: string) => new RegExp(`(?:^|;)\\s*${key}\\s*:\\s*([^;]+)`).exec(style)?.[1].trim() ?? null;
+  const prop = (key: string) => vmlProp(style, key);
   if (prop('position') !== 'absolute') return null;
-  // A VML length (pt by default) in EMU.
-  const emu = (key: string) => {
-    const m = /^(-?[\d.]+)(pt|in|cm|mm|px)?$/.exec(prop(key) ?? '');
-    if (!m) return 0;
-    const v = parseFloat(m[1]);
-    const pt = { pt: v, in: v * 72, cm: (v * 72) / 2.54, mm: (v * 7.2) / 2.54, px: v * 0.75 }[m[2] ?? 'pt']!;
-    return Math.round(pt * 12700);
-  };
+  const emu = (key: string) => Math.round(vmlPt(style, key) * 12700);
   const doc = shape.ownerDocument;
   const el = (name: string, attrs: Record<string, string> = {}, text?: string) => {
     const e = doc.createElementNS(WP, `wp:${name}`);
@@ -3643,12 +3660,58 @@ function convertWpsShape(wsp: Element, root: Element, isAnchor: boolean, ctx: Ct
   return { type: 'textBox', attrs, content: blocks.length ? blocks : [{ type: 'paragraph' }] };
 }
 
+// A VML group's members in pt from its corner: each member's left/top/width/height are in the
+// space coordorigin/coordsize spans over the group's box, a nested group's through both.
+function vmlGroupLeaves(group: Element, box: { x: number; y: number; w: number; h: number }): { el: Element; x: number; y: number; w: number; h: number }[] {
+  const pair = (name: string, d: number) => {
+    const [a, b] = (group.getAttribute(name) ?? '').split(',').map((v) => parseFloat(v));
+    return [Number.isFinite(a) ? a : d, Number.isFinite(b) ? b : d];
+  };
+  const [ox, oy] = pair('coordorigin', 0);
+  const [cw, ch] = pair('coordsize', 1000);
+  const out: { el: Element; x: number; y: number; w: number; h: number }[] = [];
+  for (const kid of Array.from(group.children)) {
+    if (kid.namespaceURI !== VML) continue;
+    const st = kid.getAttribute('style') ?? '';
+    const at = (key: string) => vmlPt(st, key) || vmlPt(st, `margin-${key}`);
+    const b = { x: box.x + ((at('left') - ox) * box.w) / (cw || 1), y: box.y + ((at('top') - oy) * box.h) / (ch || 1),
+      w: (vmlPt(st, 'width') * box.w) / (cw || 1), h: (vmlPt(st, 'height') * box.h) / (ch || 1) };
+    if (kid.localName === 'group') out.push(...vmlGroupLeaves(kid, b));
+    else if (['shape', 'rect', 'oval', 'roundrect'].includes(kid.localName)) out.push({ el: kid, ...b });
+  }
+  return out;
+}
+
+// A VML group (v:group) dissolves as a DrawingML one does: each member is read as a shape of
+// its own size with the group's placement and wrap, then stacked over the group's box.
+function convertVmlGroup(group: Element, ctx: Ctx): Node[] {
+  const style = group.getAttribute('style') ?? '';
+  const anchor = vmlAnchor(group, style) ?? undefined;
+  const place = anchor ? style.split(';').filter((p) => !/^\s*(width|height|left|top|rotation|flip)\s*:/.test(p)) : [];
+  const wrap = Array.from(group.children).find((c) => c.localName === 'wrap' && c.namespaceURI === W10);
+  const px = (pt: number) => (pt * 96) / 72;
+  const members: GroupMember[] = [];
+  for (const leaf of vmlGroupLeaves(group, { x: 0, y: 0, w: vmlPt(style, 'width'), h: vmlPt(style, 'height') })) {
+    const el = leaf.el.cloneNode(true) as Element;
+    el.setAttribute('style', [...place, `width:${leaf.w}pt`, `height:${leaf.h}pt`].join(';'));
+    for (const own of Array.from(el.children)) if (own.localName === 'wrap' && own.namespaceURI === W10) el.removeChild(own);
+    if (wrap) el.appendChild(wrap.cloneNode(true));
+    const pict = group.ownerDocument.createElementNS(W, 'w:pict');
+    pict.appendChild(el);
+    const node = convertPict(pict, ctx);
+    if (node && !Array.isArray(node)) members.push({ node, box: { x: px(leaf.x), y: px(leaf.y), w: framePx(px(leaf.w)), h: framePx(px(leaf.h)) } });
+  }
+  return stackGroup(members, { w: framePx(px(vmlPt(style, 'width'))), h: framePx(px(vmlPt(style, 'height'))) }, anchor, ctx);
+}
+
 // Legacy VML (w:pict): v:rect/v:oval/v:roundrect/v:shape with a v:textbox. Geometry
 // comes from the CSS-ish style string; shapes without text content are dropped.
-function convertPict(pict: Element, ctx: Ctx): Node | null {
+function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
   const shape = Array.from(pict.children).find(
     (c) => c.namespaceURI === VML && ['shape', 'rect', 'oval', 'roundrect'].includes(c.localName),
   );
+  const group = Array.from(pict.children).find((c) => c.namespaceURI === VML && c.localName === 'group');
+  if (!shape && group) return convertVmlGroup(group, ctx);
   // Fold-mark lines ride the flag (storage/foldMarks.ts), never the zone's content.
   const vmlLine = Array.from(pict.children).find((c) => c.namespaceURI === VML && c.localName === 'line');
   if (vmlLine?.getAttribute('id')?.startsWith(FOLD_MARK_NAME)) return null;

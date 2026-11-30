@@ -1121,8 +1121,8 @@ function placedAt(el: Element, axis: 'x' | 'y'): number | null {
 }
 
 // A draw:g opens as its members, as a DOCX group does: they sit in the anchor's space and
-// the group's style places their bounding box. In the line that box is the group's place:
-// the first member holds it where it fills it, else a spacer, and the rest run over it.
+// the group's style places their bounding box. The first member holds the group's place and
+// wrap where it fills that box or the group wraps no text, else a spacer; the rest run over it.
 function convertDrawGroup(g: Element, ctx: Ctx): Node[] {
   const leaves: Element[] = [];
   const collect = (el: Element) => {
@@ -1159,7 +1159,8 @@ function convertDrawGroup(g: Element, ctx: Ctx): Node[] {
   // Members are placed from the carrier's own box, which a margin in the line would move.
   if (inLine) delete place.wrapDist;
   const fills = (b: ReturnType<typeof drawBox>) => [b.x - minX, b.y - minY, b.w - wCm, b.h - hCm].every((d) => Math.abs(d) < 0.01);
-  const spacer = inLine && !fills(members[0].box);
+  // A group that wraps text wraps it round its whole box, as does one in the line (probed).
+  const spacer = (inLine || place.wrap !== 'through') && !fills(members[0].box);
   // Member offsets count from the group's own offset where it has one, else from the
   // carrier, which is where the line or the alignment puts it.
   const [first, ...rest] = spacer
