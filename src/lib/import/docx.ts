@@ -472,6 +472,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     warnings: [...warnings],
   };
   rankRowLevels(result.content as Node);
+  throughAtIndent(result.content as Node);
   pruneImportedMarkers(result as unknown as Parameters<typeof pruneImportedMarkers>[0]);
   return result;
 }
@@ -715,6 +716,19 @@ function rankRowLevels(node: Node): void {
     }
   }
   for (const c of node.content ?? []) rankRowLevels(c);
+}
+
+// A run-through frame whose x is its paragraph's left indent stands at the text edge,
+// where the editor draws one with no x of its own: that is how the export writes it.
+function throughAtIndent(node: Node): void {
+  if (node.type === 'listItem' || node.type === 'taskItem') return;
+  const indent = (node.type === 'paragraph' || node.type === 'heading') && typeof node.attrs?.indent === 'number' ? node.attrs.indent : 0;
+  for (const c of node.content ?? []) {
+    const a = c.attrs;
+    if (indent > 0 && a?.wrap === 'through' && !a.wrapFromPage && !a.wrapFromBody
+      && typeof a.wrapOffset === 'number' && Math.abs(a.wrapOffset - indent) < 0.01) delete a.wrapOffset;
+    else throughAtIndent(c);
+  }
 }
 
 // Word's own cursor bookkeeping, never a reference target.
@@ -3522,7 +3536,8 @@ function convertWpsShape(wsp: Element, root: Element, isAnchor: boolean, ctx: Ct
   const grad = drawingGradient(nsChild(spPr, A, 'gradFill'), ctx);
   const fill = drawingColor(nsChild(spPr, A, 'solidFill'), ctx) ?? grad?.first ?? (ownFill ? null : drawingColor(ref('fillRef'), ctx) ?? null);
   if (grad?.gradient) attrs.fillGradient = grad.gradient;
-  const alpha = fill ? colorAlpha(nsChild(spPr, A, 'solidFill')) : null;
+  // The editor's one fill opacity; a gradient's is its first stop's.
+  const alpha = fill ? colorAlpha(nsChild(spPr, A, 'solidFill') ?? nsChild(nsChild(nsChild(spPr, A, 'gradFill'), A, 'gsLst'), A, 'gs')) : null;
   if (alpha != null && alpha < 1) attrs.fillOpacity = alpha;
   const ln = nsChild(spPr, A, 'ln');
   const lnRef = ref('lnRef');

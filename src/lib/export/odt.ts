@@ -5493,7 +5493,7 @@ function textBoxGraphicStyle(box: TextBoxExport, index: number): string {
   const grow = isFrame
     ? ' draw:auto-grow-height="true"'
     : ' draw:auto-grow-height="false" draw:auto-grow-width="false" fo:wrap-option="wrap"'
-      + (growingRect(box) ? ` fo:min-height="${box.heightCm}cm"` : '');
+      + (growingRect(box) ? ` fo:min-height="${shapeMinHeightCm(box)}cm"` : '');
   // An arrow head is a named marker in ODF, defined once in styles.xml.
   const heads = boxHeads(box.shapeKind, box.arrowHeads, box.shapePath);
   const marker = (side: 'start' | 'end') =>
@@ -5520,6 +5520,10 @@ function textBoxGraphicStyle(box: TextBoxExport, index: number): string {
 }
 
 const growingRect = (box: TextBoxExport) => box.shapeKind === 'textbox' && !box.shapePath && !box.fixedHeight;
+// A shape's fo:min-height is its text area's, inside the top and bottom padding, as
+// LibreOffice writes it (probed); kept above 0, which reads as a fixed height.
+const shapeMinHeightCm = (box: TextBoxExport) =>
+  Math.max(1, Math.round((box.heightCm - (box.paddingTopCm ?? box.paddingCm) - (box.paddingBottomCm ?? box.paddingCm)) * 1000)) / 1000;
 
 // A plain box written as a shape (a rotated one), in LibreOffice's own rectangle geometry.
 const RECTANGLE_GEOMETRY = '<draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:type="rectangle"'

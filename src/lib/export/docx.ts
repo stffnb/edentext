@@ -1170,6 +1170,18 @@ const relativeHeight = (rank: number) => RELATIVE_HEIGHT_BASE + rank * 65536 + f
 
 const emuOf = (cm: number) => Math.round(cm * 360000);
 
+// A run-through frame with no x or alignment stands at its paragraph's text edge, which
+// DOCX can only name as an x from the column: the paragraph's own left indent (cm).
+// ponytail: direct cm indent only; list levels and style indents stay at the column edge.
+const isThroughDefault = (n: TiptapNode) => (n.type === 'image' || n.type === 'textBox') && n.attrs?.wrap === 'through'
+  && typeof n.attrs.wrapOffset !== 'number' && !n.attrs.wrapAlign && !n.attrs.wrapFromPage && !n.attrs.wrapFromBody && typeof n.attrs.anchorPage !== 'number';
+function throughAtIndent(node: TiptapNode): TiptapNode {
+  if (!node.content || node.type === 'listItem' || node.type === 'taskItem') return node;
+  const indent = (node.type === 'paragraph' || node.type === 'heading') && typeof node.attrs?.indent === 'number' ? node.attrs.indent : 0;
+  return { ...node, content: node.content.map((c) => indent > 0 && isThroughDefault(c)
+    ? { ...c, attrs: { ...c.attrs, wrapOffset: indent } } : throughAtIndent(c)) };
+}
+
 function floatingFor(wrap: string, offsetCm: number | null, offsetYCm: number | null, alignH?: string | null, dist?: unknown, inFront?: boolean, fromPage?: boolean, fromBody?: boolean): IFloating | undefined {
   if (wrap === 'inline') return undefined;
   // The gap on every side the frame keeps one (a plain number is both sides).
@@ -3974,7 +3986,7 @@ export async function buildDocx(
   docJson = await rasterizeSvgImages(docJson);
   exportSheet = styles;
   exportPageRtl = rtl;
-  docJson = stampBookmarkEdges(alignDisplayFormulas(clampListLevels(docJson, DOCX_LIST_LEVELS)));
+  docJson = throughAtIndent(stampBookmarkEdges(alignDisplayFormulas(clampListLevels(docJson, DOCX_LIST_LEVELS))));
   exportSpacingModel = spacingModel;
   docFormulas = [];
   nextBookmarkId = 0;

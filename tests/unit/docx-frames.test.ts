@@ -118,8 +118,8 @@ const line = (flip: string, head: string, tail: string) => inlineShape('<wps:cNv
   `<a:ln w="12700"><a:solidFill><a:srgbClr val="000000"/></a:solidFill><a:headEnd type="${head}"/><a:tailEnd type="${tail}"/></a:ln></wps:spPr><wps:bodyPr/></wps:wsp>`);
 // A text box without a:spAutoFit keeps its extent and clips what overflows; with it the
 // box grows. The top and bottom insets are apart: the text area is the box less each.
-const box = (fit: string, ins = '') => inlineShape('<wps:cNvSpPr txBox="1"/>', '', 'rect',
-  `</wps:spPr><wps:txbx><w:txbxContent><w:p><w:r><w:t>text</w:t></w:r></w:p></w:txbxContent></wps:txbx><wps:bodyPr${ins}>${fit}</wps:bodyPr></wps:wsp>`);
+const box = (fit: string, ins = '', fill = '') => inlineShape('<wps:cNvSpPr txBox="1"/>', '', 'rect',
+  `${fill}</wps:spPr><wps:txbx><w:txbxContent><w:p><w:r><w:t>text</w:t></w:r></w:p></w:txbxContent></wps:txbx><wps:bodyPr${ins}>${fit}</wps:bodyPr></wps:wsp>`);
 
 describe('a text box property through import and both exports', () => {
   it.each([
@@ -129,6 +129,9 @@ describe('a text box property through import and both exports', () => {
       (b: N) => b.attrs.fixedHeight ?? false, [true, false], [true, true]],
     ['a box with its own top and bottom inset', box('<a:noAutofit/>', ' tIns="36000" bIns="0"'),
       (b: N) => [b.attrs.paddingTopCm, b.attrs.paddingBottomCm], [[0.1, 0]]],
+    ['a gradient fill with transparency', box('', '', '<a:gradFill><a:gsLst>' + ['0', '100000'].map((pos) =>
+      `<a:gs pos="${pos}"><a:srgbClr val="FF0000"><a:alpha val="40000"/></a:srgbClr></a:gs>`).join('') + '</a:gsLst><a:lin ang="0"/></a:gradFill>'),
+      (b: N) => [b.attrs.fillOpacity, b.attrs.fillGradient?.stops.length], [[0.4, 2]]],
   ])('%s', async (_name, body, pick, want, docxWant = want) => {
     // As the editor holds it: every attr the schema defaults filled in.
     const doc = getSchema(extensions).nodeFromJSON(importDocx(docxOf(body)).content).toJSON();

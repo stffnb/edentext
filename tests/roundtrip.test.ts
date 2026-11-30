@@ -1277,6 +1277,19 @@ describe('Leg 6: text boxes / shapes (ODT)', () => {
     check('document JSON round-trips', firstDiff(normalize(boxDoc), normalize(res.content)) === null,
       firstDiff(normalize(boxDoc), normalize(res.content)));
   });
+
+  // A rotated growing box goes out as a shape as tall as it was shown; it reopens at its minimum.
+  it.each([[0, 189], [30, 189], [30, null]])('rotation %i, shown height %s: the height stays the minimum', async (rotation, shownHeight) => {
+    const doc = { type: 'doc', content: [PBX({ width: 192, height: 76, rotation, shownHeight }, P(null, T('grown')))] };
+    const [box] = boxesIn(importOdt(await buildOdt(doc, margins, 'portrait')).content);
+    expect([box.attrs.height, box.attrs.rotation ?? 0, box.attrs.fixedHeight ?? false]).toEqual([76, rotation, false]);
+  });
+
+  it.each([0, 0.5, 1])('a shape shadow at opacity %s keeps it', async (opacity) => {
+    const shadow = { x: 4, y: 4, blur: 0, color: '#808080', opacity };
+    const [box] = boxesIn(importOdt(await buildOdt({ type: 'doc', content: [PBX({ width: 192, height: 76, shapeKind: 'ellipse', shadow }, P(null))] }, margins, 'portrait')).content);
+    expect(box.attrs.shadow?.opacity).toBe(opacity);
+  });
 });
 
 describe('Leg 7: foreign shapes/text boxes → importOdt', () => {
