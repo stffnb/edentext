@@ -437,37 +437,39 @@ export function takeFocus(view: EditorView): void {
   if (!view.hasFocus()) view.focus();
 }
 
-// The document's JSON with each side-wrapped picture standing below where its wrapOffsetY
+// The document's JSON with each side-wrapped picture or box standing below where its wrapOffsetY
 // puts it carrying that distance from its paragraph's top, which is what a file places a
 // frame by. Rounded up, or the line ending at the frame's top would wrap beside it too.
+const isFrame = (type: string | undefined) => type === 'image' || type === 'textBox';
 type JsonNode = { type?: string; attrs?: Record<string, unknown>; content?: JsonNode[] };
 export function withFloatOffsets<T extends JsonNode>(view: EditorView, json: T): T {
   const offsets: (number | null)[] = [];
   view.state.doc.descendants((node, pos) => {
-    if (node.type.name !== 'image') return true;
+    if (!isFrame(node.type.name)) return true;
     const a = node.attrs, el = view.nodeDOM(pos), block = el instanceof HTMLElement ? el.parentElement : null;
     let cm: number | null = null;
     // In a multi-column section the block's box spans its columns: nothing sound to read.
     if (block && (a.wrap === 'left' || a.wrap === 'right') && typeof a.anchorPage !== 'number' && !a.wrapFromPage && !a.wrapFromBody && !block.closest('[style*="column-count"]')) {
       const box = block.getBoundingClientRect(), scale = box.width / block.offsetWidth || 1;
-      const frame = el as HTMLElement, rotor = frame.querySelector<HTMLElement>('.image-rotor');
+      const frame = el as HTMLElement, rotor = frame.querySelector<HTMLElement>('.image-rotor, .textbox-rotor');
       // The unrotated box's top, which is what a file's offset places.
       const px = (frame.getBoundingClientRect().top - box.top) / scale + (rotor ? Math.max(0, frame.offsetHeight - rotor.offsetHeight) / 2 : 0);
       // An offset the frame stands at is kept as it is: a save moves nothing by rounding.
       if (px >= 1 + (typeof a.wrapOffsetY === 'number' ? Math.max(0, cmToPx(a.wrapOffsetY)) : 0)) cm = Math.ceil((px * 2.54 * 1000) / 96) / 1000;
     }
     offsets.push(cm);
-    return false;
+    return node.type.name === 'textBox';
   });
   if (!offsets.some((o) => o != null)) return json;
   let i = 0, sized = true;
   const walk = (n: JsonNode): JsonNode => {
-    if (n.type === 'image') {
+    let at = n;
+    if (isFrame(n.type)) {
       const y = offsets[i++];
       if (i > offsets.length) sized = false;
-      return y == null ? n : { ...n, attrs: { ...n.attrs, wrapOffsetY: y } };
+      if (y != null) at = { ...n, attrs: { ...n.attrs, wrapOffsetY: y } };
     }
-    return n.content ? { ...n, content: n.content.map(walk) } : n;
+    return at.content ? { ...at, content: at.content.map(walk) } : at;
   };
   const out = walk(json) as T;
   // Another document than the view's (a template, an empty one) has no place here to read.
