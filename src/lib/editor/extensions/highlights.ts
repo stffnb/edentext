@@ -15,8 +15,9 @@ const CHROMIUM = HIGHLIGHTS && /Chrome\/|Chromium\//.test(navigator.userAgent);
 // struck word's line in the squiggle's red), and a shadow round the squiggle too, so there a
 // range over such text is an overlay.
 const RESTYLES_LINES = HIGHLIGHTS && /AppleWebKit/.test(navigator.userAgent) && !CHROMIUM;
-// Chromium paints a text's own shadows (a glow, textEffects.ts) under a highlight, the others
-// only the highlight's: editor.css lends a highlight the text's shadows under this flag only.
+// Chromium paints a text's own shadows (a glow, textEffects.ts) under a highlight, and an element's
+// highlight inherits its parent's; the others do neither, so under this flag editor.css lends a
+// highlight the text's shadows and matches its rules on every element, not just :root.
 if (HIGHLIGHTS && !CHROMIUM) document.documentElement.toggleAttribute('data-highlight-shadows', true);
 
 // A boundary between nodes as the text offset beside it: WebKit paints nothing for a range

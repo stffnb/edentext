@@ -98,8 +98,11 @@ export function caretsPlugin(awareness: Awareness, look: Look): Plugin {
           } catch { continue; }
           reg.set(tag + m.id, new Highlight(range));
           shown.add(tag + m.id);
-          // The text keeps its effects under the tint, as under every highlight (editor.css).
-          rules.push(`::highlight(${tag}${m.id}) { background-color: ${who.color}70; color: var(--fx-fill, currentcolor); }`,
+          // The text keeps its effects under the tint, as under every highlight (editor.css, whose
+          // rules these mirror: on :root and the text setting --fx-*, or everywhere under the flag).
+          const name = `${tag}${m.id}`, all = `:root[data-highlight-shadows] ::highlight(${name})`;
+          rules.push(`:root::highlight(${name}), ${all} { background-color: ${who.color}70; }`,
+            `:is([data-outline], [data-relief], [data-text-outline], [data-shadow], [data-text-shadow], [data-text-glow], [data-char-style], [data-style])::highlight(${name}), ${all} { color: var(--fx-fill, currentcolor); }`,
             `:root[data-highlight-shadows] ::highlight(${tag}${m.id}) { text-shadow: var(--fx-text-shadow, none); }`);
         }
         for (const [id, el] of carets) if (!seen.has(id)) { el.remove(); carets.delete(id); }

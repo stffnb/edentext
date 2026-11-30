@@ -1,6 +1,9 @@
 /* No `:has()` left of `+` or `~` under .tiptap: Chromium then restyles every element under
    .tiptap (67 000 in a long document, ~150 ms) whenever a child is inserted there — a page
    spacer, a split paragraph. Mark the block with an attribute instead (image.ts). */
+/* `::highlight()` rules go on :root, from which Chromium's highlights inherit: one matching every
+   element recomputes each highlight of each element on any ancestor's style change (5x a zoom
+   step's restyle). Other engines do not inherit them, so there they match every element. */
 .editor {
   flex: 1;
   /* Top padding clears the toolbar island overlaying this scroll area (height set
@@ -268,12 +271,12 @@
    navigator's page copies paint their own (PageThumbnails.svelte). The classes serve
    only a browser without CSS highlights (highlights.ts). */
 .paper .tiptap .search-match,
-::highlight(search-match),
-::highlight(search-match-thumb) {
+:root::highlight(search-match), :root[data-highlight-shadows] ::highlight(search-match),
+:root::highlight(search-match-thumb), :root[data-highlight-shadows] ::highlight(search-match-thumb) {
   background-color: rgba(255, 213, 0, 0.45);
 }
 .paper .tiptap .search-match-current,
-::highlight(search-match-current) {
+:root::highlight(search-match-current), :root[data-highlight-shadows] ::highlight(search-match-current) {
   background-color: rgba(255, 145, 0, 0.8);
 }
 
@@ -1620,8 +1623,12 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 /* A highlight repaints its text in its own colour, not in -webkit-text-fill-color, and outside
    Chromium without the text's shadows: an outline, shadow or relief (textEffects.ts) lends it
    both, the shadows only outside Chromium, which keeps its own (highlights.ts sets the flag). */
-::highlight(spell-error), ::highlight(grammar-error), ::highlight(search-match), ::highlight(search-match-thumb),
-::highlight(search-match-current), ::highlight(comment-draft) {
+:is([data-outline], [data-relief], [data-text-outline], [data-shadow], [data-text-shadow], [data-text-glow], [data-char-style], [data-style])::highlight(spell-error), :root[data-highlight-shadows] ::highlight(spell-error),
+:is([data-outline], [data-relief], [data-text-outline], [data-shadow], [data-text-shadow], [data-text-glow], [data-char-style], [data-style])::highlight(grammar-error), :root[data-highlight-shadows] ::highlight(grammar-error),
+:is([data-outline], [data-relief], [data-text-outline], [data-shadow], [data-text-shadow], [data-text-glow], [data-char-style], [data-style])::highlight(search-match), :root[data-highlight-shadows] ::highlight(search-match),
+:is([data-outline], [data-relief], [data-text-outline], [data-shadow], [data-text-shadow], [data-text-glow], [data-char-style], [data-style])::highlight(search-match-thumb), :root[data-highlight-shadows] ::highlight(search-match-thumb),
+:is([data-outline], [data-relief], [data-text-outline], [data-shadow], [data-text-shadow], [data-text-glow], [data-char-style], [data-style])::highlight(search-match-current), :root[data-highlight-shadows] ::highlight(search-match-current),
+:is([data-outline], [data-relief], [data-text-outline], [data-shadow], [data-text-shadow], [data-text-glow], [data-char-style], [data-style])::highlight(comment-draft), :root[data-highlight-shadows] ::highlight(comment-draft) {
   color: var(--fx-fill, currentcolor);
 }
 :root[data-highlight-shadows] ::highlight(spell-error), :root[data-highlight-shadows] ::highlight(grammar-error),
@@ -1633,14 +1640,14 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 /* Spell-check: red wavy underline under misspelled words (painted by spellCheck.ts).
    skip-ink:none keeps the wave continuous under descenders. */
 .tiptap .pm-spell-error,
-::highlight(spell-error) {
+:root::highlight(spell-error), :root[data-highlight-shadows] ::highlight(spell-error) {
   text-decoration: red wavy underline;
   text-decoration-skip-ink: none;
 }
 
 /* Grammar check: a blue wave, so a grammar finding reads apart from a spelling one. */
 .tiptap .pm-grammar-error,
-::highlight(grammar-error) {
+:root::highlight(grammar-error), :root[data-highlight-shadows] ::highlight(grammar-error) {
   text-decoration: #2b6cb0 wavy underline;
   text-decoration-skip-ink: none;
 }
@@ -1682,7 +1689,7 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 }
 
 /* The range a comment is being written for (comment.ts), as an active comment's tint. */
-::highlight(comment-draft) {
+:root::highlight(comment-draft), :root[data-highlight-shadows] ::highlight(comment-draft) {
   background-color: color-mix(in srgb, #c69200 42%, transparent);
   text-decoration: underline 1px color-mix(in srgb, #c69200 75%, transparent);
 }
@@ -1819,8 +1826,8 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   /* Squiggles are an editing aid, never printed. */
   .tiptap .pm-spell-error,
   .tiptap .pm-grammar-error,
-  ::highlight(spell-error),
-  ::highlight(grammar-error) {
+  :root::highlight(spell-error), :root[data-highlight-shadows] ::highlight(spell-error),
+  :root::highlight(grammar-error), :root[data-highlight-shadows] ::highlight(grammar-error) {
     text-decoration: none;
   }
   .pm-highlight-cover { display: none; }
