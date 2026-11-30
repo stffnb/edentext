@@ -497,7 +497,8 @@ export function frameRoomPx(el: Element | null): number {
   if (!box) return 10000;
   const cs = getComputedStyle(box);
   const w = box.clientWidth - parseFloat(cs.paddingLeft || '0') - parseFloat(cs.paddingRight || '0');
-  return Math.max(MIN_SIZE_PX, w || 10000);
+  // A box not laid out yet has no width to subtract its padding from: unknown, not narrow.
+  return w > 0 ? Math.max(MIN_SIZE_PX, w) : 10000;
 }
 
 // setNodeMarkup replaces a leaf node outright, so the node selection maps off it and an
