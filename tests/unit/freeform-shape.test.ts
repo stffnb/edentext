@@ -295,16 +295,20 @@ describe('a DOCX shape group', () => {
   const pt = (cm: number) => (cm * 72 / 2.54).toFixed(3);
   const vrect = (st: string) => `<v:rect style="position:absolute;${st}" fillcolor="#ff0000"><v:textbox>`
     + '<w:txbxContent><w:p/></w:txbxContent></v:textbox></v:rect>';
-  const vml = (wrap: string) => importDocx(zipSync({
+  const vml = (wrap: string, turn = '') => importDocx(zipSync({
     'word/document.xml': strToU8(`<?xml version="1.0"?><w:document xmlns:w="${W}" xmlns:v="${VML}" xmlns:w10="urn:schemas-microsoft-com:office:word">`
       + `<w:body><w:p><w:r><w:pict><v:group style="position:absolute;margin-left:${pt(2)}pt;margin-top:${pt(1)}pt;width:${pt(8)}pt;height:${pt(4)}pt;`
-      + 'mso-position-horizontal-relative:text;mso-position-vertical-relative:text" coordorigin="1000,1000" coordsize="4000,2000">'
+      + `mso-position-horizontal-relative:text;mso-position-vertical-relative:text${turn}" coordorigin="1000,1000" coordsize="4000,2000">`
       + `${vrect('left:1000;top:1000;width:1000;height:500')}<v:group style="position:absolute;left:3000;top:1500;width:2000;height:1500" coordsize="4000,3000">`
       + `${vrect('left:2000;top:1000;width:2000;height:2000')}</v:group>${wrap}</v:group></w:pict></w:r></w:p></w:body></w:document>`),
   }));
 
-  it('places every member of a VML group through its coordinate space, a nested group\'s too', () => {
-    expect(shapes(vml('')).map(place)).toEqual([[2, 1, 2, 0], [8, 3, 2, 0]]);
+  // Probed: LibreOffice turns the members about the group's centre (within 1mm).
+  it.each([
+    ['plain', '', [[2, 1, 2, 0], [8, 3, 2, 0]]],
+    ['turned', ';rotation:90', [[6.5, -0.5, 2, 90], [4, 5, 2, 90]]],
+  ])('places every member of a %s VML group through its coordinate space, a nested group\'s too', (_, turn, want) => {
+    expect(shapes(vml('', turn as string)).map(place)).toEqual(want);
     expect(shapes(vml('')).map((n: N) => [n.attrs.wrap, n.attrs.fillColor])).toEqual([['through', '#FF0000'], ['through', '#FF0000']]);
   });
 

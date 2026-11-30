@@ -3394,6 +3394,11 @@ function setBoxAnchorAttrs(attrs: Record<string, unknown>, root: Element, ctx: C
 const VML_FROM_H: Record<string, string> = { margin: 'margin', page: 'page', text: 'column', char: 'character', 'left-margin-area': 'leftMargin', 'right-margin-area': 'rightMargin' };
 const VML_FROM_V: Record<string, string> = { margin: 'margin', page: 'page', text: 'paragraph', line: 'line', 'top-margin-area': 'topMargin', 'bottom-margin-area': 'bottomMargin' };
 const vmlProp = (style: string, key: string) => new RegExp(`(?:^|;)\\s*${key}\\s*:\\s*([^;]+)`).exec(style)?.[1].trim() ?? null;
+// A VML `rotation` in clockwise degrees, given plain or in 65536ths (`…fd`/`…f`).
+const vmlRotation = (style: string) => {
+  const v = vmlProp(style, 'rotation') ?? '';
+  return /fd?$/.test(v) ? parseFloat(v) / 65536 || 0 : parseFloat(v) || 0;
+};
 // A VML length in pt (pt by default, also a group member's coordinate units); 0 if absent.
 function vmlPt(style: string, key: string): number {
   const m = /^(-?[\d.]+)(pt|in|cm|mm|px)?$/.exec(vmlProp(style, key) ?? '');
@@ -3661,15 +3666,17 @@ function convertWpsShape(wsp: Element, root: Element, isAnchor: boolean, ctx: Ct
 }
 
 // A VML group's members in pt from its corner: each member's left/top/width/height are in the
-// space coordorigin/coordsize spans over the group's box, a nested group's through both.
-function vmlGroupLeaves(group: Element, box: { x: number; y: number; w: number; h: number }): { el: Element; x: number; y: number; w: number; h: number }[] {
+// space coordorigin/coordsize spans over the group's box, a nested group's through both, then
+// turned about the box's centre by the group's rotation (flip is not applied, as in LibreOffice).
+type VmlLeaf = { el: Element; x: number; y: number; w: number; h: number; rot: number };
+function vmlGroupLeaves(group: Element, box: { x: number; y: number; w: number; h: number }): VmlLeaf[] {
   const pair = (name: string, d: number) => {
     const [a, b] = (group.getAttribute(name) ?? '').split(',').map((v) => parseFloat(v));
     return [Number.isFinite(a) ? a : d, Number.isFinite(b) ? b : d];
   };
   const [ox, oy] = pair('coordorigin', 0);
   const [cw, ch] = pair('coordsize', 1000);
-  const out: { el: Element; x: number; y: number; w: number; h: number }[] = [];
+  const out: VmlLeaf[] = [];
   for (const kid of Array.from(group.children)) {
     if (kid.namespaceURI !== VML) continue;
     const st = kid.getAttribute('style') ?? '';
@@ -3677,9 +3684,16 @@ function vmlGroupLeaves(group: Element, box: { x: number; y: number; w: number; 
     const b = { x: box.x + ((at('left') - ox) * box.w) / (cw || 1), y: box.y + ((at('top') - oy) * box.h) / (ch || 1),
       w: (vmlPt(st, 'width') * box.w) / (cw || 1), h: (vmlPt(st, 'height') * box.h) / (ch || 1) };
     if (kid.localName === 'group') out.push(...vmlGroupLeaves(kid, b));
-    else if (['shape', 'rect', 'oval', 'roundrect'].includes(kid.localName)) out.push({ el: kid, ...b });
+    else if (['shape', 'rect', 'oval', 'roundrect'].includes(kid.localName)) out.push({ el: kid, ...b, rot: vmlRotation(st) });
   }
-  return out;
+  const turn = (vmlRotation(group.getAttribute('style') ?? '') * Math.PI) / 180;
+  if (!turn) return out;
+  const [mx, my] = [box.x + box.w / 2, box.y + box.h / 2];
+  return out.map((l) => {
+    const [dx, dy] = [l.x + l.w / 2 - mx, l.y + l.h / 2 - my];
+    const [cx, cy] = [mx + dx * Math.cos(turn) - dy * Math.sin(turn), my + dx * Math.sin(turn) + dy * Math.cos(turn)];
+    return { ...l, x: cx - l.w / 2, y: cy - l.h / 2, rot: l.rot + (turn * 180) / Math.PI };
+  });
 }
 
 // A VML group (v:group) dissolves as a DrawingML one does: each member is read as a shape of
@@ -3693,7 +3707,7 @@ function convertVmlGroup(group: Element, ctx: Ctx): Node[] {
   const members: GroupMember[] = [];
   for (const leaf of vmlGroupLeaves(group, { x: 0, y: 0, w: vmlPt(style, 'width'), h: vmlPt(style, 'height') })) {
     const el = leaf.el.cloneNode(true) as Element;
-    el.setAttribute('style', [...place, `width:${leaf.w}pt`, `height:${leaf.h}pt`].join(';'));
+    el.setAttribute('style', [...place, `width:${leaf.w}pt`, `height:${leaf.h}pt`, `rotation:${leaf.rot}`].join(';'));
     for (const own of Array.from(el.children)) if (own.localName === 'wrap' && own.namespaceURI === W10) el.removeChild(own);
     if (wrap) el.appendChild(wrap.cloneNode(true));
     const pict = group.ownerDocument.createElementNS(W, 'w:pict');
@@ -3734,6 +3748,7 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
   const w = dimPx('width');
   const h = dimPx('height');
   const anchor = vmlAnchor(shape, style);
+  const rot = Math.round(((vmlRotation(style) % 360) + 360) % 360);
 
   // A v:imagedata is a legacy picture (no text box) → an image node.
   const imagedata = shape.getElementsByTagNameNS(VML, 'imagedata')[0];
@@ -3760,6 +3775,7 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
     };
     const crop = cropOf({ l: cut('left'), t: cut('top'), r: cut('right'), b: cut('bottom') });
     if (crop) imgAttrs.crop = crop;
+    if (rot) imgAttrs.rotation = rot;
     if (anchor) setAnchorAttrs(imgAttrs, anchor, ctx);
     return { type: 'image', attrs: imgAttrs };
   }
@@ -3789,6 +3805,7 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
   if (kind !== 'textbox') attrs.shapeKind = kind;
   if (w) attrs.width = w;
   if (h) attrs.height = h;
+  if (rot) attrs.rotation = rot;
   if (anchor) setBoxAnchorAttrs(attrs, anchor, ctx);
   // VML's counterpart of a:spAutoFit rides the text box's own style.
   if (txbxContent && h && !/mso-fit-shape-to-text\s*:\s*t/.test(textbox?.getAttribute('style') ?? '')) attrs.fixedHeight = true;
