@@ -970,8 +970,13 @@ function convertShape(el: Element, ctx: Ctx): Node | null {
   // A rectangle keeps its height unless it grows with its text: a rule drawn as a
   // 0.5mm bar holds an empty paragraph it must not grow to.
   // So does a plain rectangle shape that names no minimum height, as a fixed rotated box is written.
-  const fixedShape = el.localName === 'custom-shape' && kind === 'textbox' && !path && !((lengthToCm(gp['fo:min-height']) ?? 0) > 0);
+  const minHCm = el.localName === 'custom-shape' && kind === 'textbox' && !path ? lengthToCm(gp['fo:min-height']) ?? 0 : null;
+  const fixedShape = minHCm === 0;
   if ((el.localName === 'rect' || fixedShape) && hCm != null && gp['draw:auto-grow-height'] !== 'true') attrs.fixedHeight = true;
+  // A growing one is written as tall as it was shown; its own height is its minimum, the
+  // text area's (fo:min-height) with the padding around it.
+  const pad = (side: string) => lengthToCm(gp[`fo:padding-${side}`] ?? gp['fo:padding']) ?? 0;
+  if (minHCm && hCm != null) attrs.height = framePx(cmToPx(Math.min(hCm, minHCm + pad('top') + pad('bottom'))));
   applyFrameRotationAndWrap(el, attrs, gp, ctx.contentWidthCm, ctx.leftMarginCm, ctx);
   boxWrapAlign(gp, attrs);
   boxPadding(gp, attrs);
