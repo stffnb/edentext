@@ -116,14 +116,23 @@ function applyFloor(node: PMNode, wrapper: HTMLElement): void {
   wrapper.style.setProperty('--table-floor', `calc(${(cols * (p[1] + p[3])).toFixed(3)}cm + ${cols}em)`);
 }
 
+// Columns that already stand at their widths are left alone: every <col> put in restyles
+// the table for its `:has()` rules, and a view updates for a changed decoration too.
+// `drawn` is the width as the browser spells it, which a resize drag's poke changes.
+const builtCols = new WeakMap<HTMLElement, { asked: string[]; drawn: string[] }>();
 function buildColgroup(node: PMNode, colgroup: HTMLElement): void {
+  const asked = columnPercents(columnWeightsFromRow(node.firstChild)).map((p) => `${p}%`);
+  const built = builtCols.get(colgroup);
+  const cols = colgroup.children;
+  if (built && cols.length === asked.length && asked.every((w, i) => built.asked[i] === w && (cols[i] as HTMLElement).style.width === built.drawn[i])) return;
   while (colgroup.firstChild) colgroup.removeChild(colgroup.firstChild);
-  const percents = columnPercents(columnWeightsFromRow(node.firstChild));
-  for (const p of percents) {
+  const drawn = asked.map((w) => {
     const col = document.createElement('col');
-    col.style.width = `${p}%`;
+    col.style.width = w;
     colgroup.appendChild(col);
-  }
+    return col.style.width;
+  });
+  builtCols.set(colgroup, { asked, drawn });
 }
 
 export class TableView {
