@@ -23,6 +23,8 @@ A picture is in the document only as data (`data:`, a session's `idb:`); `image.
 
 `formatPainter.svelte.ts` is the format painter's one brush for the app (picked format, kept on or not, Escape, the page's brush cursor); `utils/formatPainter.ts` picks and paints, `extensions/formatPainter.ts` paints on mouse-up in the body and a zone (`docs/architecture/formatting.md`, Format painter).
 
+`blockDecorations.ts` builds node decorations per top-level block, cached per block node, so an edit walks only the blocks it replaced (`paragraphBox.ts`, `tableCellBorders.ts`). `decorationLookup.ts`, imported first by `extensions.ts`, answers `DecorationSet.forChild` by bisection for a set without inline decorations of its own, where ProseMirror scans the whole child table per block; any other set keeps the stock method (`docs/architecture/perf.md`).
+
 `clickCaret.ts` (`readClickCaret`, the body's and the zone's `mousedown`): a click that focuses a view reads its caret in at once, since ProseMirror puts its old selection back 20 ms after a focus that no `selectionchange` has followed yet, which a busy page in Firefox delays past that.
 
 ## Keyboard shortcuts (`shortcuts.ts`, `extensions/shortcuts.ts`)

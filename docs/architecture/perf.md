@@ -1,0 +1,83 @@
+# Editor performance baselines
+
+Measured costs of editing long documents and how they were taken, so a later change can be
+compared with them. Session (collaboration) timings live in `collab-perf.md`; the keystroke
+probe is `tests/perf/keystroke.mjs`.
+
+## Method
+
+Production build (`npm run build`, `dist/` served statically), headless Chromium through
+`playwright-core`, the document opened through the file input and left to settle
+(`settle()` in `tests/browser.mjs`). Other processes load the machine, so wall-clock is the
+weak number: style cost is read from a CDP trace (`devtools.timeline`), summing
+`UpdateLayoutTree` events — `args.elementCount` (restyled elements, highlight pseudo styles
+counted with them) and their duration. Before and after builds run alternately, medians of
+three actions per run and two runs each.
+
+## Highlight rules on `:root`
+
+A `::highlight(name)` rule without a subject matches every element, and Chromium computes
+each matching element's highlight style anew whenever an ancestor is restyled. A zoom step
+writes the scale onto `.paper-scaler`/`.paper`, and a pagination pass that changes the
+document's height writes `.tiptap`'s `min-height`; each restyles the whole document, and
+with six highlight names in `editor.css` every element was computed about five times over.
+
+Chromium lets an element's highlight inherit from its parent's (highlight inheritance), so
+`editor.css` puts the rules on `:root::highlight(name)`. The one value that must be the
+element's own is the colour a highlight repaints text effects in (`var(--fx-fill)`, see
+`formatting.md`): that rule matches only what can set `--fx-*` — the effect attributes
+(`data-outline`, `data-relief`, `data-text-outline`, `data-shadow`, `data-text-shadow`,
+`data-text-glow`) and named styles (`data-style`, `data-char-style`); its descendants inherit
+the value. Firefox does not inherit highlights (probed: a `:root` rule painted nothing on the
+text below it), so under `:root[data-highlight-shadows]` — the flag `highlights.ts` sets for
+every engine but Chromium — the rules still match every element, exactly as before. The
+collaboration selections (`collab/carets.ts`) write their rules in the same two forms.
+
+Highlights registered: `spell-error`, `grammar-error`, `search-match`, `search-match-current`,
+`search-match-thumb` (the navigator's copies), `comment-draft`, and one per remote selection
+in a shared session (`carets.ts`).
+
+| Action | 50-page DOCX (6 800 elements) | 112-page DOCX, 67 tables (32 400 elements) |
+|---|---|---|
+| Zoom step | 36 010 → 9 232 el, 76 → 33 ms | 117 201 → 40 851 el, 250 → 133 ms |
+| Enter near the top, page count unchanged | 1 360 → 412 el, 4.4 → 2.2 ms | 11 169 → 2 091 el, 20 → 9 ms |
+| Enter that adds a page | 69 899 → 17 819 el, 135 → 50 ms | 134 108 → 45 926 el, 337 → 178 ms |
+| `showModal()` / `close()` | — | 117 853 → 41 335 el, 265 → 158 ms each |
+
+Rendering check: a page using the built stylesheet paints every highlight kind over plain,
+coloured, bold, struck, hollow (with nested italic), shadowed, embossed and named-style
+(effect) text; screenshots of each row from the old and new rules are pixel-identical in
+Chromium and Firefox, light and dark theme. Without the `--fx-*` rule Chromium differs
+(1 400 px a row: hollow text filled in), so the check sees it. **WebKit is unverified**; it
+gets the flagged every-element rules, the same selectors as before.
+
+What still restyles everything: a zoom step and a page-count change touch every element even
+with no highlight rules at all (the remaining 9 200 / 40 900); a modal dialog does too —
+`showModal()` makes the rest of the document inert, which Chromium keeps in each element's
+computed style, so a bare `<dialog>` with no app rules costs the same. No selector causes it.
+
+## Earlier round
+
+A 112-page DOCX with 67 tables, production build, headless Chromium, medians.
+
+| Measure | Before → after |
+|---|---|
+| Keystroke CPU | 33 → 12 ms per key |
+| Enter CPU | 617 → 255 ms |
+| Keystroke to next frame, in a paragraph | 53 → 30 ms |
+| Keystroke to next frame, in a table | 50 → 37 ms |
+| Style per Enter (list-label selector, `<col>` reuse) | 265 → 27 ms |
+| DOCX export, 7 MB document | 2.7 → 1.2 s |
+| DOCX export, 50 MB document | 13.9 → 5.1 s |
+| ODT export, 50 MB document | 8.3 → 3.7 s |
+| Autosave write | 70 → 36 ms |
+| Open, to first paint | 5.9 s (unchanged) |
+
+The exports gained from repacking only the zip parts a pass changed (`export/zipParts.ts`).
+Per-block node decorations (`editor/blockDecorations.ts`) and the bisecting decoration lookup
+(`editor/decorationLookup.ts`) belong to the same round.
+
+Hotspots named then and still open: the pagination pass after Enter (~130 ms of script at
+112 pages); whole-document walks per keystroke (tab stops, spell paint, comment decorations,
+bibliography relabelling, citation style, formulas); recorded changes on (12–17 forced
+layouts per key); raster PDF export (4.6–12.5 s).

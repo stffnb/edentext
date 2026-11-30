@@ -12,6 +12,8 @@ The final ODT writes `mimetype` first and stored; already-compressed pictures st
 and remaining entries are deflated once. DOCX post-pack passes that add parts must also add
 relationships and content types. Keep schema-sensitive XML order intact.
 
+`zipParts.ts` stands in for fflate's `unzipSync`/`zipSync` across the chain of passes in `odt.ts` and `docx.ts`: a part handed on unchanged is neither inflated, deflated nor checksummed again, and the bytes are those `zipSync` writes (`docs/architecture/perf.md`).
+
 Headings and body defaults must match the importers and `HEADING_STYLE_OVERRIDES`. Emit
 named styles and direct formatting separately so values matching product defaults remain
 implicit. `saveDocument` settles the format before constructing bytes; do not infer it from
