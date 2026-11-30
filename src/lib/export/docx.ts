@@ -21,7 +21,7 @@ import type {
 import { strFromU8, strToU8 } from 'fflate';
 import { unzipSync, zipSync } from './zipParts';
 import { isSvgDataUrl, svgToPngDataUrl } from '../import/imageFormats';
-import { TEXTBOX_PADDING_CM, boxTextWidthCm, type TextVAlign } from '../editor/extensions/textBox';
+import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm, type TextVAlign } from '../editor/extensions/textBox';
 import { colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
 import { SHAPES, shapeAdjust, asStrokeDash, PRST_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, boxHeads, isShapeKind, isLineKind, drawingMlPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
 import { cellFormatCode, isCellFormat } from '../utils/cellFormat';
@@ -1224,7 +1224,8 @@ function floatingFor(wrap: string, offsetCm: number | null, offsetYCm: number | 
         ? { relative: HorizontalPositionRelativeFrom.MARGIN, align: (end ?? mid)! }
         : offsetCm != null
           ? { relative: HorizontalPositionRelativeFrom.MARGIN, offset: Math.round(offsetCm * 360000) }
-          : { relative: HorizontalPositionRelativeFrom.MARGIN, align: HorizontalPositionAlign.LEFT },
+          // Unplaced, the editor and the ODT export centre a band's picture.
+          : { relative: HorizontalPositionRelativeFrom.MARGIN, align: HorizontalPositionAlign.CENTER },
       verticalPosition,
       wrap: { type: TextWrappingType.TOP_AND_BOTTOM },
       allowOverlap: !!end,
@@ -1338,7 +1339,8 @@ function textBoxDocxDescriptor(node: TiptapNode): TextBoxDocx {
     rotationDeg: typeof a.rotation === 'number' ? a.rotation : 0,
     wrap: wrapAttr === 'left' || wrapAttr === 'right' || wrapAttr === 'topBottom' || wrapAttr === 'through' ? wrapAttr : 'inline',
     offsetCm: typeof a.wrapOffset === 'number' ? a.wrapOffset : null,
-    offsetYCm: typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY : null,
+    offsetYCm: bandStrokeCm(a) ? (typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY : 0) + bandStrokeCm(a)
+      : typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY : null,
     dist: wrapGapAttr(wrapGap(a.wrapDist)),
     alignH: a.wrapAlign === 'center' || a.wrapAlign === 'right' || a.wrapAlign === 'left' ? a.wrapAlign : null,
     fromPage: a.wrapFromPage === true,
@@ -3311,6 +3313,14 @@ function keptBlock(block: TiptapNode): TiptapNode {
   return { ...block, content: block.content.map(keptBlock) };
 }
 
+// A cell's last paragraph DOCX renders at zero height (LibreOffice's CollapseEmptyCellPara,
+// set for every Word file): empty, and right after a table.
+export function collapsesInCell(content: { type: string; content?: unknown[] }[]): boolean {
+  const last = content[content.length - 1];
+  return content.length > 1 && content[content.length - 2].type === 'table'
+    && (last.type === 'paragraph' || last.type === 'heading') && !last.content?.length;
+}
+
 function cellBlocksToDocx(content: TiptapNode[] = [], force: TextProps, num: Numbering, contentWidthCm: number, keepNext = false): (Paragraph | Table)[] {
   const out: (Paragraph | Table)[] = [];
   for (const block of content) {
@@ -3323,8 +3333,10 @@ function cellBlocksToDocx(content: TiptapNode[] = [], force: TextProps, num: Num
       out.push(paragraphToDocx(emitFloatingTables(child, contentWidthCm, num, out), { force, inCell: true }));
     }
   }
-  // A cell ends with a paragraph, or Word reports the file damaged.
+  // A cell ends with a paragraph, or Word reports the file damaged. Word and LibreOffice
+  // collapse an empty last one after a table, so one the editor draws gets a 1pt one after it.
   if (!(out[out.length - 1] instanceof Paragraph)) out.push(new Paragraph({}));
+  else if (collapsesInCell(content)) out.push(new Paragraph({ spacing: { line: 20, lineRule: LineRuleType.EXACT }, run: { size: 2 } }));
   return out;
 }
 

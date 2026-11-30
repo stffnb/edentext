@@ -59,7 +59,7 @@ import { cellPaddingAttr, DEFAULT_CELL_PADDING, parseCellPadding, type CellPaddi
 import { DEFAULT_BORDER_WIDTH_PT, borderLineOf, borderValue, parseBorderAttr } from '../editor/extensions/tableCellBorders';
 import { fromWriterFormula } from '../utils/tableFormula';
 import { cellFormatFromSpec, type CellFormat, type FormatKind } from '../utils/cellFormat';
-import { TEXTBOX_PADDING_CM, boxTextWidthCm } from '../editor/extensions/textBox';
+import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm } from '../editor/extensions/textBox';
 
 // Warnings are the English catalog text; localizeImportMessage maps them at display time.
 const WARN = en.importWarn;
@@ -483,27 +483,29 @@ const fromContentTop = new WeakSet<object>();
 // Frames placed from their anchor's line: where the anchor stands in the text matters.
 export const fromLine = new WeakSet<object>();
 
-// A top-and-bottom frame a first line fits above (`fontPt` sizes it) sinks behind the
-// text, since a full-width float pushes every following line under itself; else it leads.
-// Offsets count from the block's top, `spaceCm` above its text; one from the text gains it.
-export function sinkOffsetFrames(content: { type: string; text?: string; attrs?: Record<string, unknown> }[], fontPt: number, spaceCm = 0): void {
-  // A side-wrapped picture or box counts from its paragraph's top wherever its anchor stands
-  // in the text, while the editor sets a float no higher than its anchor's line: it leads.
-  const leads = (n: { type: string; attrs?: Record<string, unknown> }) => (n.type === 'image' || n.type === 'textBox') && (n.attrs?.wrap === 'left' || n.attrs?.wrap === 'right')
-    && !n.attrs.wrapFromPage && !n.attrs.wrapFromBody && typeof n.attrs.anchorPage !== 'number' && !fromLine.has(n.attrs);
-  if (content.some(leads)) content.sort((a, b) => Number(leads(b)) - Number(leads(a)));
-  const lineCm = fontPt * 1.15 * 2.54 / 72;
+// A side-wrapped or top-and-bottom picture or box counts from its paragraph's top wherever
+// its anchor stands in the text, while the editor sets a float no higher than its anchor's
+// line: it leads, bands top to bottom. Offsets count from the block's top, `spaceCm` above its text.
+export function sinkOffsetFrames(content: { type: string; text?: string; attrs?: Record<string, unknown> }[], spaceCm = 0): void {
   const band = (n: { type: string; attrs?: Record<string, unknown> }) =>
     (n.type === 'image' || n.type === 'textBox') && n.attrs?.wrap === 'topBottom';
   if (spaceCm > 0) for (const n of content) {
     if (band(n) && fromContentTop.has(n.attrs!)) n.attrs!.wrapOffsetY = Math.round(((n.attrs!.wrapOffsetY as number ?? 0) + spaceCm) * 100) / 100;
   }
-  const sinks = (n: { type: string; attrs?: Record<string, unknown> }) =>
-    band(n) && (n.attrs!.wrapOffsetY as number) >= spaceCm + lineCm;
-  if (!content.some(sinks)) return;
-  const frames = content.filter(sinks).sort((a, b) => (a.attrs!.wrapOffsetY as number) - (b.attrs!.wrapOffsetY as number));
-  for (const f of frames) content.splice(content.indexOf(f), 1);
-  content.push(...frames);
+  // A stroked band stands its stroke's outer half below where the file sets it (bandStrokeCm);
+  // an import leaves the schema's black stroke out.
+  for (const n of content) if (n.type === 'textBox' && typeof n.attrs?.wrapOffsetY === 'number') {
+    const half = bandStrokeCm({ strokeColor: '#000000', ...n.attrs });
+    if (!half) continue;
+    const y = Math.round((n.attrs.wrapOffsetY - half) * 100) / 100;
+    if (y > 0) n.attrs.wrapOffsetY = y; else delete n.attrs.wrapOffsetY;
+  }
+  const placed = (n: { type: string; attrs?: Record<string, unknown> }) => (n.type === 'image' || n.type === 'textBox')
+    && !n.attrs!.wrapFromPage && !n.attrs!.wrapFromBody && typeof n.attrs!.anchorPage !== 'number' && !fromLine.has(n.attrs!);
+  const rank = (n: { type: string; attrs?: Record<string, unknown> }) => !placed(n) ? Infinity
+    : n.attrs!.wrap === 'left' || n.attrs!.wrap === 'right' ? -Infinity
+    : band(n) ? (n.attrs!.wrapOffsetY as number | undefined) ?? 0 : Infinity;
+  if (content.some((n) => rank(n) < Infinity)) content.sort((a, b) => rank(a) - rank(b) || 0);
 }
 
 // Two top-and-bottom pictures set against opposite ends of nearby paragraphs share one
@@ -527,7 +529,15 @@ export function pairAlignedFrames(blocks: { content?: { type: string; attrs?: Re
     if (total > columnPx) for (const f of [a, b]) scaleFrame(f.attrs, columnPx / total);
     paired.add(a.attrs).add(b.attrs);
   }
-  for (const f of found) if (!paired.has(f.attrs)) f.attrs.wrapAlign = null;
+  // A lone one keeps the end it is set against as its x: unplaced, a band's picture is centred.
+  for (const f of found) {
+    if (paired.has(f.attrs)) continue;
+    if (f.attrs.wrapOffset == null && (f.attrs.wrapAlign === 'left' || f.attrs.wrapAlign === 'right')) {
+      const room = f.attrs.wrapAlign === 'left' ? 0 : Math.max(0, columnPx - ((f.attrs.width as number) ?? 0));
+      f.attrs.wrapOffset = Math.round((room * 2.54 / 96) * 1000) / 1000;
+    }
+    f.attrs.wrapAlign = null;
+  }
 }
 
 function scaleFrame(attrs: Record<string, unknown>, factor: number): void {
@@ -2547,7 +2557,7 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   for (const [k, v] of Object.entries(baked)) if (v != null) delete attrs[k];
   applyUniformRunFont(attrs, content, { fontSize: `${markSizePt ?? defaults.fontSizePt}pt`, fontFamily: markFont ?? null });
   for (const [k, v] of Object.entries(baked)) if (v != null && attrs[k] == null) attrs[k] = v;
-  sinkOffsetFrames(content, lengthToPt(attrs.fontSize as string | undefined) ?? defaults.fontSizePt, lengthToCm(paraProps['fo:margin-top']) ?? 0);
+  sinkOffsetFrames(content, lengthToCm(paraProps['fo:margin-top']) ?? 0);
 
   const node: Node = { type: isHeading ? 'heading' : 'paragraph' };
   if (isHeading) attrs.level = level;

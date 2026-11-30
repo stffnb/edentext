@@ -71,9 +71,9 @@ describe.skipIf(!has('soffice') || !has('pdftoppm'))('ODT and DOCX render alike 
     const docxPages = renderPages('doc.docx', 'docx');
     expect(docxPages.length, 'both formats paginate to the same page count').toBe(odtPages.length);
 
-    // Ratchet thresholds over the measured status quo (7.6/11.5/4.1/0.3/0.2% on
-    // 2026-08-28). The page-2 rest is LibreOffice-only: it paints a custom-shape's
-    // text at the line's pre-wrap position, and it drops OMML formulas headless.
+    // Ratchet thresholds over the measured status quo (4.9/4.0/1.4/1.8/0.2% on
+    // 2026-11-30). The rest is LibreOffice's: a custom-shape's text painted at the line's
+    // pre-wrap position, OMML dropped headless, and the shifts docs/architecture/export.md lists.
     const perPage: number[] = [];
     for (let i = 0; i < odtPages.length; i++) {
       const a = pgm(odtPages[i]);
@@ -84,9 +84,9 @@ describe.skipIf(!has('soffice') || !has('pdftoppm'))('ODT and DOCX render alike 
       perPage.push((100 * differing) / a.pixels.length);
     }
     console.log('  [cross-format diff %]', perPage.map((d) => d.toFixed(2)).join(' '));
-    for (let i = 0; i < perPage.length; i++) expect(perPage[i], `page ${i + 1} diff %`).toBeLessThan(12);
+    for (let i = 0; i < perPage.length; i++) expect(perPage[i], `page ${i + 1} diff %`).toBeLessThan(6.5);
     const mean = perPage.reduce((s, d) => s + d, 0) / perPage.length;
-    expect(mean, 'mean diff %').toBeLessThan(6);
+    expect(mean, 'mean diff %').toBeLessThan(3.5);
   });
 
   // ODF lays a page border + padding inside the margin; the export carves them out of

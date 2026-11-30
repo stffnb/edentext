@@ -48,7 +48,7 @@ a table nested in it, as export bakes that bold onto the cell's own runs only.
   odf-kit emits it; `applyNestedTables` moves it back, innermost first. A table beside text
   in a box only takes the box's width there; `replaceTextBoxes` stages the box's blocks.
 - **DOCX export:** `cellBlocksToDocx` writes the table into the `w:tc`, measured against the
-  cell, and ends the cell with a paragraph, without which Word reports the file damaged.
+  cell, and ends the cell with a paragraph, without which Word reports the file damaged. That paragraph, empty right after a table, is drawn at no height (LibreOffice's `CollapseEmptyCellPara`, set for every Word file; ODT draws it a line), so an empty one the editor draws there gets a 1pt exact one after it (`collapsesInCell`), and the import drops a collapsed one and that 1pt one (probed: a cell `text, table, empty` ended 11pt higher per nesting in the DOCX render, the kitchen sink's first table 21pt; now within 1-4pt, the 0.5pt row border ODT does not reserve).
   A box's `w:txbxContent` is hand-written, so its table is staged at the body's end between
   `TBT S{i}`/`E{i}` markers (`docBoxTables`) and `applyTextBoxesDocx` moves it into the box.
 

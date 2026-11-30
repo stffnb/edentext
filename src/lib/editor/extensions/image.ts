@@ -400,11 +400,11 @@ export function sinkToOffset(d: HTMLElement, y: unknown): number | null {
   while (before instanceof Element && before.classList.contains('ProseMirror-separator')) before = before.previousSibling;
   const wrap = d.dataset.wrap === 'topBottom';
   const leads = !before && wrap;
+  if (wrap) d.style.shapeOutside = '';
   if (leads) {
     d.dataset.bandY = String(down ? Math.round(cmToPx(y)) : 0);
     liftBand(d);
   } else { delete d.dataset.bandLift; delete d.dataset.bandY; }
-  if (wrap) d.style.shapeOutside = '';
   if (leads || !down) return down ? Math.round(cmToPx(y)) : null;
   let gap = Math.round(cmToPx(y));
   if (d.previousSibling) {
@@ -451,7 +451,7 @@ export function withFloatOffsets<T extends JsonNode>(view: EditorView, json: T):
     const a = node.attrs, el = view.nodeDOM(pos), block = el instanceof HTMLElement ? el.parentElement : null;
     let cm: number | null = null;
     // In a multi-column section the block's box spans its columns: nothing sound to read.
-    if (block && (a.wrap === 'left' || a.wrap === 'right') && typeof a.anchorPage !== 'number' && !a.wrapFromPage && !a.wrapFromBody && !block.closest('[style*="column-count"]')) {
+    if (block && (a.wrap === 'left' || a.wrap === 'right' || a.wrap === 'topBottom') && typeof a.anchorPage !== 'number' && !a.wrapFromPage && !a.wrapFromBody && !block.closest('[style*="column-count"]')) {
       const box = block.getBoundingClientRect(), scale = box.width / block.offsetWidth || 1;
       const frame = el as HTMLElement, rotor = frame.querySelector<HTMLElement>('.image-rotor, .textbox-rotor');
       // The unrotated box's top, which is what a file's offset places.

@@ -8,7 +8,7 @@ import { W14 } from '../utils/w14Effects';
 import { lengthToPt, WATERMARK_NAME } from './styleResolver';
 import { normalizeColor, labelledItems } from '../export/odt';
 import { HEADING_STYLE_OVERRIDES, MAX_HEADING_LEVEL } from '../styles/headings';
-import { PLACEHOLDER_SDT_TAG } from '../export/docx';
+import { PLACEHOLDER_SDT_TAG, collapsesInCell } from '../export/docx';
 import { isAllowedUri } from '@tiptap/extension-link';
 import { FOLD_MARK_NAME } from '../storage/foldMarks';
 import { builtinStyleSheet, DEFAULT_STYLE, screenFontName, type ParaProps, type Style, type StyleSheet, type TextProps } from '../styles/styleSheet';
@@ -1787,7 +1787,7 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   if (blockLang && blockLang !== defaults.lang) attrs.lang = blockLang;
   if (blockLangAsian && blockLangAsian !== defaults.langAsian) attrs.langAsian = blockLangAsian;
   applyUniformRunFont(attrs, content);
-  sinkOffsetFrames(content, parseFloat(String(attrs.fontSize ?? '')) || defaults.fontSizePt);
+  sinkOffsetFrames(content);
 
   const node: Node = { type: level ? 'heading' : 'paragraph' };
   if (level) attrs.level = level;
@@ -4148,6 +4148,11 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
       if (formula && format) attrs.cellFormat = format;
       const revMark = revMarkIn(tcPr, [['cellIns', 'insertion'], ['cellDel', 'deletion']]);
       if (revMark) attrs.revMark = revMark;
+      // An empty last paragraph after a table renders at zero height in this format; the
+      // export's 1pt one after a drawn empty paragraph (`cellBlocksToDocx`) goes too.
+      const tail = blocks[blocks.length - 1];
+      if (collapsesInCell(blocks) || (tail?.type === 'paragraph' && !tail.content?.length
+        && tail.attrs?.lineHeight === '1pt' && collapsesInCell(blocks.slice(0, -1)))) blocks.pop();
       const cell: Node = { type: isHeaderRow ? 'tableHeader' : 'tableCell', attrs, content: blocks.length ? blocks : [{ type: 'paragraph' }] };
       cells.push(cell);
       for (let c = col; c < col + colspan; c++) pending[c] = vMerge === 'restart' ? cell : null;

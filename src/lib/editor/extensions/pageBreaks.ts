@@ -675,7 +675,10 @@ export function liftBand(el: HTMLElement): void {
   if (!el.parentElement) return;
   const rise = bandRise(el.parentElement);
   el.dataset.bandLift = String(rise);
-  el.style.marginTop = `calc(${(Number(el.dataset.bandY) || 0) - rise}px - var(--frame-lift, 0px))`;
+  const top = `calc(${(Number(el.dataset.bandY) || 0) - rise}px - var(--frame-lift, 0px))`;
+  el.style.marginTop = top;
+  // The block's own lines run above the band where they fit, as LibreOffice sets them.
+  el.style.shapeOutside = Number(el.dataset.bandY) > 0 ? `inset(max(0px, ${top}) 0 0 0) margin-box` : '';
 }
 
 // Pagination moves the page grid under those frames, so every pass re-places them.
