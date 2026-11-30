@@ -1320,7 +1320,7 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
       if (!size) return;
       const attrs = { src, alt: file.name, ...size };
       if (pos == null) ed.chain().focus().setImage(attrs).run();
-      else ed.chain().focus().insertContentAt(pos, { type: 'image', attrs }).run();
+      else ed.chain().focus().setTextSelection(pos).setImage(attrs).run();
     };
     reader.readAsDataURL(file);
   }

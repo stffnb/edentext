@@ -432,6 +432,16 @@ export function pageContentHeightPx(frame?: Element): number {
   return h > 0 ? h : 4000;
 }
 
+// Largest width a picture may take where `el` stands: the cell or text box holding it,
+// else the page text column.
+export function frameRoomPx(el: Element | null): number {
+  const box = (el?.closest('td,th,.textbox-content') ?? el?.closest('.tiptap')) as HTMLElement | null | undefined;
+  if (!box) return 10000;
+  const cs = getComputedStyle(box);
+  const w = box.clientWidth - parseFloat(cs.paddingLeft || '0') - parseFloat(cs.paddingRight || '0');
+  return Math.max(MIN_SIZE_PX, w || 10000);
+}
+
 // setNodeMarkup replaces a leaf node outright, so the node selection maps off it and an
 // attribute change would deselect the node. Put it back where it stood. Shared with
 // textBox.ts and formula.ts; `marks` is the leaf's own, which the replacement drops.
@@ -612,8 +622,16 @@ export const Image = Node.create({
     return {
       setImage:
         attrs =>
-        ({ commands }) =>
-          commands.insertContent({ type: this.name, attrs }),
+        ({ commands, view, state }) => {
+          // A picture sized for the page lands in a cell or a text box at the width that holds.
+          const { width: w, height: h } = attrs;
+          let at: globalThis.Node | null = null;
+          try { at = view.domAtPos(state.selection.from).node; } catch { /* no view yet */ }
+          const max = Math.floor(frameRoomPx(at instanceof Element ? at : at?.parentElement ?? null));
+          const fit = typeof w === 'number' && typeof h === 'number' && w - max > 1
+            ? { ...attrs, width: max, height: Math.round((h * max) / w) } : attrs;
+          return commands.insertContent({ type: this.name, attrs: fit });
+        },
 
       // Set attributes on the selected image, keeping it selected.
       setImageAttrs:
@@ -1159,14 +1177,7 @@ class ImageView {
     this.commit({ width: Math.round(w), height: Math.round(h) });
   }
 
-  // Largest width an image may take: the containing cell, else the page text column.
-  private boxMaxWidth(): number {
-    const box = (this.dom.closest('td,th') ?? this.dom.closest('.tiptap')) as HTMLElement | null;
-    if (!box) return 10000;
-    const cs = getComputedStyle(box);
-    const w = box.clientWidth - parseFloat(cs.paddingLeft || '0') - parseFloat(cs.paddingRight || '0');
-    return Math.max(MIN_SIZE_PX, w || 10000);
-  }
+  private boxMaxWidth(): number { return frameRoomPx(this.dom); }
 
   private commit(attrs: Record<string, unknown>): void {
     const pos = this.getPos();
