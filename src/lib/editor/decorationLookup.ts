@@ -1,11 +1,9 @@
-import { DecorationSet, type Decoration } from '@tiptap/pm/view';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
 
-// ProseMirror asks a decoration set for a child's decorations by scanning the set's table
-// of children and every local decoration. A view update asks for each block of the
-// document in every plugin's set, which is quadratic in a long one. A set with no inline
-// decoration of its own answers from the table alone, here by bisection; any other set,
-// and a build of prosemirror-view whose sets look different, keeps the library's method.
+// ProseMirror scans a set's whole child table for each block's decorations, quadratic in a
+// long document. A set with no inline decoration of its own answers by bisection here; any
+// other, and a prosemirror-view whose sets or decorations look different, keeps its method.
 
 type Internals = { local: readonly Decoration[]; children: readonly (number | DecorationSet)[] };
 type Lookup = (this: DecorationSet, offset: number, node: PMNode) => DecorationSet;
@@ -15,7 +13,7 @@ const stock = proto.forChild;
 const empty = DecorationSet.empty as unknown as Internals;
 const hasInline = new WeakMap<object, boolean>();
 
-if (typeof stock === 'function' && Array.isArray(empty.local) && Array.isArray(empty.children)) {
+if (typeof stock === 'function' && Array.isArray(empty.local) && Array.isArray(empty.children) && 'inline' in Decoration.prototype) {
   proto.forChild = function (offset, node) {
     const { local, children } = this as unknown as Internals;
     let inline = hasInline.get(this);

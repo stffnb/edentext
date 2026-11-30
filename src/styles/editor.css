@@ -1236,7 +1236,7 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 }
 /* Only an item's first paragraph or heading carries the label, as both exports number
    it; the blocks after it, or after a list opening the item, continue it unnumbered.
-   Counted, not `~`: that restyles every block below a child inserted under .tiptap. */
+   The position is counted within the item, so a block inserted elsewhere restyles nothing. */
 .paper .tiptap li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not(:nth-child(1 of :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, :is(ul, ol):first-child)))::before {
   content: none !important;
 }

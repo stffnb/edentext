@@ -375,11 +375,12 @@ function handleDecorations(state: EditorState, cell: number, edge: EdgeSide): De
 
 // ─── Plugin / extension ──────────────────────────────────────────────────────
 
-// A replace reaching into a table rebuilds the cell it lands in from the type's defaults,
-// so that column loses the weight its other rows still carry (redo, which replays the
-// recorded step, keeps it — the two then differ). Read the weight back from the column.
 // Tables found complete: a table node is immutable, so only one an edit rebuilt is read again.
 const weighted = new WeakSet<PMNode>();
+
+// A replace reaching into a table rebuilds the cell it lands in from the type's defaults,
+// so that column loses the weight its other rows still carry, while a redo replaying the
+// recorded step keeps it. The weight is read back from the column.
 function refillColumnWeights(table: PMNode, start: number, tr: Transaction): void {
   const map = TableMap.get(table);
   const known: (number | null)[] = new Array(map.width).fill(null);
