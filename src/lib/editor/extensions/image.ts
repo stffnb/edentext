@@ -409,14 +409,50 @@ export function sinkToOffset(d: HTMLElement, y: unknown): number | null {
     d.style.marginTop = '0px';
     const box = p.getBoundingClientRect();
     const scale = box.width / p.offsetWidth || 1;
-    // A frame out of the flow has no line to stay clear of, so its offset may be any.
-    gap = clamp(Math.round(cmToPx(y) - (wrap ? bandRise(p) : 0) - (d.getBoundingClientRect().top - box.top) / scale), d.dataset.wrap === 'through' ? 0 : 6, pageContentHeightPx());
+    // Only a band has to clear the line before it; any other frame may stand at its anchor's.
+    gap = clamp(Math.round(cmToPx(y) - (wrap ? bandRise(p) : 0) - (d.getBoundingClientRect().top - box.top) / scale), wrap ? 6 : 0, pageContentHeightPx());
   }
   d.style.marginTop = `${gap}px`;
   // Lines run in the room above a band where they fit, between two bands too (probed in
   // LibreOffice); the block after the anchor reaches it where it doesn't clear (editor.css).
   if (wrap) d.style.shapeOutside = `inset(${gap}px 0 0 0) margin-box`;
   return gap;
+}
+
+// The document's JSON with each side-wrapped picture that stands below its paragraph's top
+// carrying that distance as its wrapOffsetY: a file places a frame from the paragraph, and
+// one without an offset is drawn at its top, lines above where the anchor shows it here.
+// Rounded up, or the line ending at the frame's top would wrap beside it too.
+type JsonNode = { type?: string; attrs?: Record<string, unknown>; content?: JsonNode[] };
+export function withFloatOffsets<T extends JsonNode>(view: EditorView, json: T): T {
+  const offsets: (number | null)[] = [];
+  view.state.doc.descendants((node, pos) => {
+    if (node.type.name !== 'image') return true;
+    const a = node.attrs, el = view.nodeDOM(pos), block = el instanceof HTMLElement ? el.parentElement : null;
+    let cm: number | null = null;
+    if (block && (a.wrap === 'left' || a.wrap === 'right') && a.wrapOffsetY == null && typeof a.anchorPage !== 'number' && !a.wrapFromPage && !a.wrapFromBody) {
+      const box = block.getBoundingClientRect(), scale = box.width / block.offsetWidth || 1;
+      const frame = el as HTMLElement, rotor = frame.querySelector<HTMLElement>('.image-rotor');
+      // The unrotated box's top, which is what a file's offset places.
+      const px = (frame.getBoundingClientRect().top - box.top) / scale + (rotor ? Math.max(0, frame.offsetHeight - rotor.offsetHeight) / 2 : 0);
+      if (px >= 1) cm = Math.ceil((px * 2.54 * 1000) / 96) / 1000;
+    }
+    offsets.push(cm);
+    return false;
+  });
+  if (!offsets.some((o) => o != null)) return json;
+  let i = 0, sized = true;
+  const walk = (n: JsonNode): JsonNode => {
+    if (n.type === 'image') {
+      const y = offsets[i++];
+      if (i > offsets.length) sized = false;
+      return y == null ? n : { ...n, attrs: { ...n.attrs, wrapOffsetY: y } };
+    }
+    return n.content ? { ...n, content: n.content.map(walk) } : n;
+  };
+  const out = walk(json) as T;
+  // Another document than the view's (a template, an empty one) has no place here to read.
+  return sized && i === offsets.length ? out : json;
 }
 
 // The page text height in px, capping how tall an image can be stretched. Read live
@@ -1051,7 +1087,11 @@ class ImageView {
   // A side float's lines run beside the offset as Word keeps them (sinkSideFloat).
   private sinkToOffset(): void {
     const top = gapPx(wrapGap(this.node.attrs.wrapDist).top);
-    const gap = sinkToOffset(this.dom, this.node.attrs.wrapOffsetY);
+    // A file's offset places the unrotated box, whose top lies half the turn's extra
+    // height below the wrapper's.
+    const y = this.node.attrs.wrapOffsetY;
+    const turn = ((parseFloat(this.dom.style.height) || 0) - (parseFloat(this.rotor.style.height) || 0)) / 2;
+    const gap = sinkToOffset(this.dom, typeof y === 'number' && turn > 0 ? Math.max(0, y - (turn * 2.54) / 96) : y);
     const wrap = this.attrWrap();
     if (gap === null || (wrap !== 'left' && wrap !== 'right')) return;
     this.dom.dataset.sinkGap = String(gap);
