@@ -677,6 +677,13 @@ const ja: Messages = {
     gapBottom: '下',
     gapLeft: '左',
     gapRight: '右',
+    size: 'サイズ',
+    width: '幅',
+    height: '高さ',
+    keepRatio: '縦横比を固定',
+    originalSize: '元のサイズ',
+    replacePicture: '画像を置換',
+    crop: 'トリミング',
   },
   textBox: {
     toolbar: 'テキスト ボックスのオプション',

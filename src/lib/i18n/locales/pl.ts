@@ -690,6 +690,13 @@ const pl: Messages = {
     gapBottom: 'Od dołu',
     gapLeft: 'Od lewej',
     gapRight: 'Od prawej',
+    size: 'Rozmiar',
+    width: 'Szerokość',
+    height: 'Wysokość',
+    keepRatio: 'Zachowaj proporcje',
+    originalSize: 'Rozmiar oryginalny',
+    replacePicture: 'Zamień obraz',
+    crop: 'Przytnij',
   },
   textBox: {
     toolbar: 'Opcje pola tekstowego',

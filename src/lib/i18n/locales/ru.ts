@@ -685,6 +685,13 @@ const ru: Messages = {
     gapBottom: 'Снизу',
     gapLeft: 'Слева',
     gapRight: 'Справа',
+    size: 'Размер',
+    width: 'Ширина',
+    height: 'Высота',
+    keepRatio: 'Сохранять пропорции',
+    originalSize: 'Исходный размер',
+    replacePicture: 'Заменить изображение',
+    crop: 'Обрезка',
   },
   textBox: {
     toolbar: 'Параметры надписи',

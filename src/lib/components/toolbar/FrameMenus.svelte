@@ -4,8 +4,8 @@
   import CaptionDialog from '../CaptionDialog.svelte';
   import Icon from '../ribbon/Icon.svelte';
   import { closeMenu } from '../ribbon/menu.svelte';
-  import { GAP_LABEL, GAP_SIDES, ORDERS, ORDER_ICON, ORDER_LABEL, hasWrapGap, setFrameGap, type FrameKind } from '../frameCommands';
-  import { wrapGap, type WrapMode } from '../../editor/extensions/image';
+  import { CROP_SIDES, GAP_LABEL, GAP_SIDES, ORDERS, ORDER_ICON, ORDER_LABEL, hasWrapGap, pictureCm, replacePicture, resetPictureSize, selectedPicture, setFrameGap, setPictureCrop, setPictureSize, type FrameKind } from '../frameCommands';
+  import { cropOf, wrapGap, type WrapMode } from '../../editor/extensions/image';
   import { t } from '../../i18n/i18n.svelte';
   import { formatDecimal } from '../../i18n/number';
 
@@ -23,6 +23,11 @@
   const canOrder = $derived(tick >= 0 && !!editor ? Object.fromEntries(ORDERS.map((o) => [o, editor.can().restackFrame(o)])) : {});
   const gap = $derived(wrapGap(wrapDist));
   let captionOpen = $state(false);
+
+  const pic = $derived(tick >= 0 && kind === 'picture' ? selectedPicture(editor) : null);
+  const crop = $derived(cropOf(pic?.crop) ?? { l: 0, t: 0, r: 0, b: 0 });
+  let keepRatio = $state(true);
+  let replaceInput = $state<HTMLInputElement | null>(null);
 </script>
 
 <IslandMenu id={`${kind}-order`} icon="orderFront" cmd="orderMenu" title={t().ribbon.groups.arrange}>
@@ -46,6 +51,31 @@
 </IslandMenu>
 
 {#if kind === 'picture'}
+  <IslandMenu id="picture-size" icon="zoomReset" cmd="pictureSizeMenu" title={t().image.size} minWidth={220}>
+    <div class="im-label">{t().image.size} (cm)</div>
+    <div class="im-grid">
+      {#each ['width', 'height'] as const as side}
+        <label class="im-field" data-cmd={`picture-${side}`}>
+          <span>{t().image[side]}</span>
+          <input type="text" inputmode="decimal" value={formatDecimal(pictureCm(pic?.[side]))} onchange={(e) => setPictureSize(editor, side, e.currentTarget.value, keepRatio)} />
+        </label>
+      {/each}
+    </div>
+    <label class="im-check"><input type="checkbox" bind:checked={keepRatio} />{t().image.keepRatio}</label>
+    <div class="im-label">{t().image.crop} (%)</div>
+    <div class="im-grid">
+      {#each CROP_SIDES as [key, name]}
+        <label class="im-field" data-cmd={`crop-${name}`}>
+          <span>{GAP_LABEL[name]()}</span>
+          <input type="text" inputmode="decimal" value={formatDecimal(Math.round(crop[key] * 1000) / 10)} onchange={(e) => setPictureCrop(editor, key, e.currentTarget.value)} />
+        </label>
+      {/each}
+    </div>
+    <button data-cmd="picture-originalSize" onclick={() => { closeMenu(); resetPictureSize(editor); }}><Icon name="zoomReset" size={16} />{t().image.originalSize}</button>
+    <button data-cmd="picture-replace" onclick={() => { closeMenu(); replaceInput?.click(); }}><Icon name="image" size={16} />{t().image.replacePicture}</button>
+  </IslandMenu>
+  <input bind:this={replaceInput} type="file" accept="image/*" style="display: none"
+    onchange={(e) => { replacePicture(editor, e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} />
   <!-- Filled in from the file name on insert; here it can be written. -->
   <IslandMenu id="picture-alt" content={altIcon} cmd="altTextMenu" title={t().ribbon.altText} minWidth={240}>
     <label class="im-field alt" data-cmd="altText">
@@ -66,6 +96,7 @@
 
 <style>
   .alt { padding: 4px 6px; }
+  .im-check { display: flex; align-items: center; gap: 6px; padding: 4px 8px; font-size: 0.8rem; }
 
   .alt-glyph {
     font-family: var(--font-sans);

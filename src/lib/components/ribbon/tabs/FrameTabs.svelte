@@ -7,8 +7,8 @@
   import ShapePicker from '../../ShapePicker.svelte';
   import BorderWidthBox from '../../BorderWidthBox.svelte';
   import CaptionDialog from '../../CaptionDialog.svelte';
-  import { wrapGap, type WrapGap, type WrapMode } from '../../../editor/extensions/image';
-  import { GAP_LABEL, GAP_SIDES, ORDERS, ORDER_ICON, ORDER_LABEL, hasWrapGap, setFrameGap, setFrameWrap, wrapChoice, type WrapChoice } from '../../frameCommands';
+  import { cropOf, wrapGap, type WrapGap, type WrapMode } from '../../../editor/extensions/image';
+  import { CROP_SIDES, GAP_LABEL, GAP_SIDES, ORDERS, ORDER_ICON, ORDER_LABEL, hasWrapGap, pictureCm, replacePicture, resetPictureSize, selectedPicture, setFrameGap, setFrameWrap, setPictureCrop, setPictureSize, wrapChoice, type WrapChoice } from '../../frameCommands';
   import type { ShapeKind, TextVAlign } from '../../../editor/extensions/textBox';
   import { t } from '../../../i18n/i18n.svelte';
 
@@ -55,6 +55,13 @@
 
   let captionOpen = $state(false);
 
+  // The picture's own size and crop, read off the selection on every transaction.
+  const pic = $derived(tick >= 0 && which === 'picture' ? selectedPicture(editor) : null);
+  const crop = $derived(cropOf(pic?.crop) ?? { l: 0, t: 0, r: 0, b: 0 });
+  const percent = (share: number) => Math.round(share * 1000) / 10;
+  let keepRatio = $state(true);
+  let replaceInput = $state<HTMLInputElement | null>(null);
+
   const setWrap = (w: WrapChoice) => setFrameWrap(editor, which, w, wrap);
 </script>
 
@@ -70,6 +77,47 @@
     </div>
   {/each}
 </RibbonGroup>
+
+<!-- Ahead of the gap, caption and alt text: a narrow window scrolls those out first. -->
+{#if which === 'picture'}
+  <div class="ribbon-sep"></div>
+
+  <RibbonGroup label={t().image.size}>
+    <div class="gap-grid">
+      {#each ['width', 'height'] as const as side}
+        <label class="field" data-cmd={`picture-${side}`}>
+          <span>{t().toolbarExpanded.hfField(t().image[side])}</span>
+          <input type="number" min="0.6" max="200" step="0.1" value={pictureCm(pic?.[side])} disabled={!pic}
+            onchange={(e) => setPictureSize(editor, side, (e.currentTarget as HTMLInputElement).value, keepRatio)} />
+        </label>
+      {/each}
+      <label class="keep" data-cmd="picture-keepRatio">
+        <input type="checkbox" bind:checked={keepRatio} />
+        <span>{t().image.keepRatio}</span>
+      </label>
+    </div>
+    <div class="rb-col">
+      <RibbonButton variant="small" icon="zoomReset" cmd="picture-originalSize" label={t().image.originalSize} title={t().image.originalSize} disabled={!pic} onclick={() => resetPictureSize(editor)} />
+      <RibbonButton variant="small" icon="image" cmd="picture-replace" label={t().image.replacePicture} title={t().image.replacePicture} disabled={!pic} onclick={() => replaceInput?.click()} />
+    </div>
+    <input bind:this={replaceInput} type="file" accept="image/*" style="display: none" data-cmd="picture-replaceFile"
+      onchange={(e) => { const input = e.currentTarget as HTMLInputElement; replacePicture(editor, input.files?.[0]); input.value = ''; }} />
+  </RibbonGroup>
+
+  <div class="ribbon-sep"></div>
+
+  <RibbonGroup label={`${t().image.crop} (%)`}>
+    <div class="gap-grid">
+      {#each CROP_SIDES as [key, name]}
+        <label class="field" data-cmd={`crop-${name}`}>
+          <span>{GAP_LABEL[name]()}</span>
+          <input type="number" min="0" max="90" step="1" value={percent(crop[key])} disabled={!pic}
+            onchange={(e) => setPictureCrop(editor, key, (e.currentTarget as HTMLInputElement).value)} />
+        </label>
+      {/each}
+    </div>
+  </RibbonGroup>
+{/if}
 
 <div class="ribbon-sep"></div>
 
@@ -250,7 +298,8 @@
 
   .field input:focus { outline: none; border-color: var(--w-accent); }
 
-  .alt input { width: 200px; text-align: start; }
+  .alt input { width: 150px; text-align: start; }
+  .keep { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; font: 12px var(--w-font); color: var(--w-text-dim); white-space: nowrap; }
   /* One grid, so both columns' boxes share their rows and line up on each column's right edge. */
   .gap-grid { display: grid; grid-template-columns: auto auto; align-content: center; gap: 3px 12px; }
   .gap-grid .field > span { flex: 1; }

@@ -1,5 +1,6 @@
 import type { Editor } from '@tiptap/core';
-import { droppedFrameAttrs, wrapGap, wrapGapAttr, type WrapGap, type WrapMode } from '../editor/extensions/image';
+import { NodeSelection } from '@tiptap/pm/state';
+import { MIN_SIZE_PX, cropOf, droppedFrameAttrs, framePx, frameRoomPx, pageContentHeightPx, wrapGap, wrapGapAttr, type WrapGap, type WrapMode } from '../editor/extensions/image';
 import { t } from '../i18n/i18n.svelte';
 import { parseDecimal } from '../i18n/number';
 
@@ -54,4 +55,69 @@ export function setFrameGap(editor: Editor | null, kind: FrameKind, wrapDist: un
   const next = wrapGapAttr({ ...wrapGap(wrapDist), [side]: Math.max(0, Math.min(10, v)) });
   if (kind === 'picture') editor?.chain().focus().setImageAttrs({ wrapDist: next }).run();
   else editor?.chain().focus().setTextBoxAttrs({ wrapDist: next }).run();
+}
+
+// The selected picture's attrs for the size, crop and replace controls, or null.
+export function selectedPicture(editor: Editor | null): Record<string, unknown> | null {
+  const sel = editor?.state.selection;
+  return sel instanceof NodeSelection && sel.node.type.name === 'image' ? sel.node.attrs : null;
+}
+
+const PX_PER_CM = 96 / 2.54;
+export const pictureCm = (px: unknown): number => (typeof px === 'number' ? Math.round((px / PX_PER_CM) * 100) / 100 : 0);
+
+/** One side typed in cm; with `keep` the other follows at the frame's ratio. */
+export function setPictureSize(editor: Editor | null, side: 'width' | 'height', raw: string, keep: boolean): void {
+  const a = selectedPicture(editor), cm = parseDecimal(raw);
+  const w = a?.width, h = a?.height;
+  if (isNaN(cm) || typeof w !== 'number' || typeof h !== 'number') return;
+  const px = framePx(Math.max(MIN_SIZE_PX, Math.min(200, cm) * PX_PER_CM));
+  const other = framePx(Math.max(MIN_SIZE_PX, side === 'width' ? (h * px) / w : (w * px) / h));
+  const next = side === 'width' ? { width: px, height: keep ? other : h } : { height: px, width: keep ? other : w };
+  editor?.chain().focus().setImageAttrs(next).run();
+}
+
+// The size the picture's own pixels give its kept part at 96dpi, fitted like an inserted one.
+export function resetPictureSize(editor: Editor | null): void {
+  const a = selectedPicture(editor);
+  const dom = a && editor ? editor.view.nodeDOM(editor.state.selection.from) : null;
+  const img = dom instanceof HTMLElement ? dom.querySelector('img') : null;
+  if (!a || !img?.naturalWidth || !img.naturalHeight) return;
+  const c = cropOf(a.crop) ?? { l: 0, t: 0, r: 0, b: 0 };
+  const w = img.naturalWidth * (1 - c.l - c.r), h = img.naturalHeight * (1 - c.t - c.b);
+  const fit = Math.min(1, frameRoomPx(dom as HTMLElement) / w, pageContentHeightPx(dom as HTMLElement) / h);
+  editor?.chain().focus().setImageAttrs({ width: Math.max(MIN_SIZE_PX, Math.round(w * fit)), height: Math.max(MIN_SIZE_PX, Math.round(h * fit)) }).run();
+}
+
+/** Another file in the same frame: place, width and wrap stay, the height follows the new ratio. */
+export function replacePicture(editor: Editor | null, file: File | undefined): void {
+  if (!file || !selectedPicture(editor)) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const src = reader.result as string, probe = new Image();
+    probe.onload = () => {
+      const w = selectedPicture(editor)?.width;
+      if (typeof w !== 'number' || !probe.naturalWidth) return;
+      editor?.chain().focus().setImageAttrs({ src, alt: file.name, crop: null, height: framePx(Math.max(MIN_SIZE_PX, (w * probe.naturalHeight) / probe.naturalWidth)) }).run();
+    };
+    probe.src = src;
+  };
+  reader.readAsDataURL(file);
+}
+
+// The share cut off each side, typed in percent of the picture; the frame shrinks or grows
+// with the kept part, so the picture keeps its scale, as both word processors crop.
+export const CROP_SIDES = [['t', 'top'], ['b', 'bottom'], ['l', 'left'], ['r', 'right']] as const;
+export function setPictureCrop(editor: Editor | null, side: 'l' | 't' | 'r' | 'b', raw: string): void {
+  const a = selectedPicture(editor), pct = parseDecimal(raw);
+  const w = a?.width, h = a?.height;
+  if (isNaN(pct) || typeof w !== 'number' || typeof h !== 'number') return;
+  const c = cropOf(a!.crop) ?? { l: 0, t: 0, r: 0, b: 0 };
+  const n = { ...c, [side]: Math.max(0, Math.min(90, pct)) / 100 };
+  if (n.l + n.r > 0.95 || n.t + n.b > 0.95) return;
+  editor?.chain().focus().setImageAttrs({
+    crop: cropOf(n),
+    width: framePx(Math.max(MIN_SIZE_PX, (w * (1 - n.l - n.r)) / (1 - c.l - c.r))),
+    height: framePx(Math.max(MIN_SIZE_PX, (h * (1 - n.t - n.b)) / (1 - c.t - c.b))),
+  }).run();
 }

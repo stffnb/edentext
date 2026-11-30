@@ -685,6 +685,13 @@ const el: Messages = {
     gapBottom: 'Κάτω',
     gapLeft: 'Αριστερά',
     gapRight: 'Δεξιά',
+    size: 'Μέγεθος',
+    width: 'Πλάτος',
+    height: 'Ύψος',
+    keepRatio: 'Διατήρηση αναλογίας',
+    originalSize: 'Αρχικό μέγεθος',
+    replacePicture: 'Αντικατάσταση εικόνας',
+    crop: 'Περικοπή',
   },
   textBox: {
     toolbar: "Επιλογές πλαισίου κειμένου",

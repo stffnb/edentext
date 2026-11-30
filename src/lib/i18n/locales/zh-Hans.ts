@@ -675,6 +675,13 @@ const zhHans: Messages = {
     gapBottom: '下',
     gapLeft: '左',
     gapRight: '右',
+    size: '大小',
+    width: '宽度',
+    height: '高度',
+    keepRatio: '保持比例',
+    originalSize: '原始大小',
+    replacePicture: '替换图片',
+    crop: '裁剪',
   },
   textBox: {
     toolbar: '文本框选项',

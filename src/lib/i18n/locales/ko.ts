@@ -678,6 +678,13 @@ const ko: Messages = {
     gapBottom: '아래쪽',
     gapLeft: '왼쪽',
     gapRight: '오른쪽',
+    size: '크기',
+    width: '너비',
+    height: '높이',
+    keepRatio: '비율 유지',
+    originalSize: '원래 크기',
+    replacePicture: '그림 바꾸기',
+    crop: '자르기',
   },
   textBox: {
     toolbar: '텍스트 상자 옵션',

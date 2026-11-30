@@ -673,6 +673,13 @@ const id: Messages = {
     gapBottom: 'Bawah',
     gapLeft: 'Kiri',
     gapRight: 'Kanan',
+    size: 'Ukuran',
+    width: 'Lebar',
+    height: 'Tinggi',
+    keepRatio: 'Pertahankan rasio',
+    originalSize: 'Ukuran asli',
+    replacePicture: 'Ganti gambar',
+    crop: 'Pangkas',
   },
   textBox: {
     toolbar: 'Opsi kotak teks',

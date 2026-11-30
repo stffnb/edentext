@@ -684,6 +684,13 @@ const fr: Messages = {
     gapBottom: 'Bas',
     gapLeft: 'Gauche',
     gapRight: 'Droite',
+    size: 'Taille',
+    width: 'Largeur',
+    height: 'Hauteur',
+    keepRatio: 'Conserver le ratio',
+    originalSize: 'Taille d’origine',
+    replacePicture: 'Remplacer l’image',
+    crop: 'Rogner',
   },
   textBox: {
     toolbar: 'Options de la zone de texte',

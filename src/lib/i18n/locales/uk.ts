@@ -685,6 +685,13 @@ const uk: Messages = {
     gapBottom: 'Знизу',
     gapLeft: 'Ліворуч',
     gapRight: 'Праворуч',
+    size: 'Розмір',
+    width: 'Ширина',
+    height: 'Висота',
+    keepRatio: 'Зберігати пропорції',
+    originalSize: 'Початковий розмір',
+    replacePicture: 'Замінити зображення',
+    crop: 'Обрізання',
   },
   textBox: {
     toolbar: 'Параметри текстового поля',
