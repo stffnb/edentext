@@ -5,6 +5,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { borderValue, cssBorder, parseBorderAttr, type BorderSpec } from './tableCellBorders';
 import { normalizeColor } from '../../utils/color';
+import { blockDecorations, type BlockDeco } from '../blockDecorations';
 
 // Paragraph/heading background ("colored field") + borders ("rule line"), as in
 // Word/LibreOffice letterheads. Border attrs share table cells' canonical
@@ -144,12 +145,13 @@ export const ParagraphBox = Extension.create({
   // the last (LibreOffice's "merge with next paragraph", on by default).
   addProseMirrorPlugins() {
     const types = new Set(this.options.types as string[]);
+    const inner = new WeakMap<PMNode, BlockDeco[]>();
     return [
       new Plugin({
         key: new PluginKey('paragraphBoxJoin'),
         state: {
-          init: (_, state) => joinDecorations(state.doc, types),
-          apply: (tr, set) => (tr.docChanged ? joinDecorations(tr.doc, types) : set),
+          init: (_, state) => joinDecorations(state.doc, types, inner),
+          apply: (tr, set) => (tr.docChanged ? joinDecorations(tr.doc, types, inner) : set),
         },
         props: { decorations(state) { return this.getState(state); } },
       }),
@@ -220,23 +222,33 @@ const ruledBlock = (node: PMNode) => BORDER_SIDES.some((s) => {
   return !!b && b !== 'none';
 });
 
-function joinDecorations(doc: PMNode, types: Set<string>): DecorationSet {
-  const decos: Decoration[] = [];
-  const walk = (parent: PMNode, start: number) => {
-    let prev: { node: PMNode; pos: number } | null = null;
-    parent.forEach((node, offset) => {
-      const pos = start + offset;
-      const cur = types.has(node.type.name) && ruledBlock(node) ? { node, pos } : null;
-      const last = prev;
-      if (cur && last && cur.node.attrs.borderJoin !== false && last.node.attrs.borderJoin !== false && JOIN_KEYS.every((k) => (last.node.attrs[k] ?? null) === (cur.node.attrs[k] ?? null))) {
-        decos.push(Decoration.node(last.pos, last.pos + last.node.nodeSize, { 'data-pjoin-next': '' }));
-        decos.push(Decoration.node(pos, pos + node.nodeSize, { 'data-pjoin-prev': '' }));
-      }
-      prev = cur;
-      if (!node.isTextblock && !node.isLeaf) walk(node, pos + 1);
-    });
-  };
-  walk(doc, 0);
+// The joins among a parent's children, positions counted from `start`.
+function joinsIn(parent: PMNode, start: number, types: Set<string>, out: BlockDeco[], deep: boolean): void {
+  let prev: { node: PMNode; pos: number } | null = null;
+  parent.forEach((node, offset) => {
+    const pos = start + offset;
+    const cur = types.has(node.type.name) && ruledBlock(node) ? { node, pos } : null;
+    const last = prev;
+    if (cur && last && cur.node.attrs.borderJoin !== false && last.node.attrs.borderJoin !== false && JOIN_KEYS.every((k) => (last.node.attrs[k] ?? null) === (cur.node.attrs[k] ?? null))) {
+      out.push({ from: last.pos, to: last.pos + last.node.nodeSize, attrs: { 'data-pjoin-next': '' } });
+      out.push({ from: pos, to: pos + node.nodeSize, attrs: { 'data-pjoin-prev': '' } });
+    }
+    prev = cur;
+    if (deep && !node.isTextblock && !node.isLeaf) joinsIn(node, pos + 1, types, out, true);
+  });
+}
+
+// Joins below the top level are a block's own and kept per block in `inner`; those
+// between the top-level blocks are read on every change.
+function joinDecorations(doc: PMNode, types: Set<string>, inner: WeakMap<PMNode, BlockDeco[]>): DecorationSet {
+  const top: BlockDeco[] = [];
+  joinsIn(doc, 0, types, top, false);
+  const decos = blockDecorations(doc, inner, (block) => {
+    const own: BlockDeco[] = [];
+    if (!block.isTextblock && !block.isLeaf) joinsIn(block, 1, types, own, true);
+    return own;
+  });
+  for (const d of top) decos.push(Decoration.node(d.from, d.to, d.attrs));
   return decos.length ? DecorationSet.create(doc, decos) : DecorationSet.empty;
 }
 
