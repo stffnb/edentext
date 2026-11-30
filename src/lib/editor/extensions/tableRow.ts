@@ -46,11 +46,12 @@ function rowBorderStyle(row: PMNode): string | null {
 // grows instead, so each overflowing cell's excess is measured and taken off its ::after.
 const exactKey = new PluginKey<DecorationSet>('exactRowClip');
 
-function measureExact(view: EditorView): DecorationSet {
+const FIXED_ROWS = 'tr[data-fixed-height]';
+function measureExact(view: EditorView, rows: Iterable<HTMLElement>): Decoration[] {
   const decos: Decoration[] = [];
   // The zoom, from the editor's own box: a cell's whole-pixel offsetHeight skews it.
   const scale = view.dom.offsetWidth / (view.dom.getBoundingClientRect().width || 1) || 1;
-  for (const tr of view.dom.querySelectorAll<HTMLElement>('tr[data-fixed-height]')) {
+  for (const tr of rows) {
     const h = parseFloat(/([\d.]+)px/.exec(tr.style.height)?.[1] ?? '');
     if (!Number.isFinite(h)) continue;
     for (const td of Array.from(tr.children) as HTMLElement[]) {
@@ -79,9 +80,29 @@ function measureExact(view: EditorView): DecorationSet {
       }
     }
   }
-  return DecorationSet.create(view.state.doc, decos);
+  return decos;
 }
 
+// The set with the rows of these top-level blocks measured again and every other row's
+// excess kept; null where a block's element is gone and the whole document has to be read.
+function remeasured(view: EditorView, cur: DecorationSet, blocks: Iterable<Element>): DecorationSet | null {
+  const { doc } = view.state;
+  let next = cur;
+  for (const el of blocks) {
+    if (!el.isConnected) return null;
+    const $pos = doc.resolve(view.posAtDOM(el, 0));
+    const start = $pos.depth ? $pos.before(1) : $pos.pos;
+    const end = start + (doc.nodeAt(start)?.nodeSize ?? 0);
+    const rows = el.querySelectorAll<HTMLElement>(FIXED_ROWS);
+    const old = next.find(start, end).filter((d) => d.from >= start && d.to <= end);
+    if (!rows.length && !old.length) continue;
+    next = next.remove(old).add(doc, measureExact(view, rows));
+  }
+  return next;
+}
+
+// An edit reaching over more top-level blocks than this reads every row instead.
+const MAX_EDITED_BLOCKS = 20;
 const sameDecos = (a: DecorationSet, b: DecorationSet) => {
   const key = (s: DecorationSet) => s.find().map((d) => `${d.from}:${(d as unknown as { type: { attrs: { style: string } } }).type.attrs.style}`).join('|');
   return key(a) === key(b);
@@ -104,21 +125,44 @@ export const ResizableTableRow = TableRow.extend({
           // measured again; one at its own height reports nothing.
           const resized = typeof ResizeObserver === 'function' ? new ResizeObserver(() => schedule()) : null;
           const watched = new WeakSet<Element>();
-          const schedule = () => {
+          // What the next frame measures: every row, or those in the top-level blocks an
+          // edit changed. A row's excess is its own cell's, and a row resized reads all.
+          let whole = false;
+          const edited = new Set<Element>();
+          const schedule = (blocks?: Element[]) => {
+            if (blocks && blocks.length <= MAX_EDITED_BLOCKS) blocks.forEach((el) => edited.add(el));
+            else whole = true;
             cancelAnimationFrame(frame);
             frame = requestAnimationFrame(() => {
-              const rows = view.dom.querySelectorAll('tr[data-fixed-height]');
+              const all = whole, blocks = [...edited];
+              whole = false;
+              edited.clear();
+              const rows = view.dom.querySelectorAll<HTMLElement>(FIXED_ROWS);
               rows.forEach((tr) => { if (!watched.has(tr)) { watched.add(tr); resized?.observe(tr); } });
-              if (!rows.length && exactKey.getState(view.state) === DecorationSet.empty) return;
-              const next = measureExact(view);
               const cur = exactKey.getState(view.state) ?? DecorationSet.empty;
+              if (!rows.length && cur === DecorationSet.empty) return;
+              const next = (all ? null : remeasured(view, cur, blocks)) ?? DecorationSet.create(view.state.doc, measureExact(view, rows));
               // Measured with the current excess applied: the children keep their place.
-              if (!sameDecos(cur, next)) view.dispatch(view.state.tr.setMeta(exactKey, next).setMeta('addToHistory', false));
+              if (next !== cur && !sameDecos(cur, next)) view.dispatch(view.state.tr.setMeta(exactKey, next).setMeta('addToHistory', false));
             });
           };
+          // The top-level blocks between the first and the last difference of two documents.
+          const editedBlocks = (prev: PMNode, doc: PMNode): Element[] | undefined => {
+            const from = prev.content.findDiffStart(doc.content), to = prev.content.findDiffEnd(doc.content)?.b;
+            if (from == null || to == null) return [];
+            const out: Element[] = [];
+            let lost = false;
+            doc.nodesBetween(Math.max(0, from - 1), Math.min(doc.content.size, Math.max(from, to) + 1), (_node, pos) => {
+              const el = view.nodeDOM(pos);
+              if (el instanceof Element) out.push(el);
+              else lost = true;
+              return false;
+            });
+            return lost ? undefined : out;
+          };
           schedule();
-          void document.fonts?.ready.then(schedule);
-          return { update: (_v, prev) => { if (!prev.doc.eq(view.state.doc)) schedule(); }, destroy: () => { cancelAnimationFrame(frame); resized?.disconnect(); } };
+          void document.fonts?.ready.then(() => schedule());
+          return { update: (_v, prev) => { if (!prev.doc.eq(view.state.doc)) schedule(editedBlocks(prev.doc, view.state.doc)); }, destroy: () => { cancelAnimationFrame(frame); resized?.disconnect(); } };
         },
       }),
     ];
