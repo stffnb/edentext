@@ -33,7 +33,8 @@
 
   let hasSelection = $derived(tick >= 0 && !!editor && !editor.state.selection.empty);
   let isLink = $derived(tick >= 0 && !!editor?.isActive('link'));
-  let bmNames = $derived(tick >= 0 && editor ? bookmarkNames(editor.state.doc) : []);
+  // Read for the open dialog only: the names take a walk over the whole document.
+  let bmNames = $derived(bookmarkOpen && tick >= 0 && editor ? bookmarkNames(editor.state.doc) : []);
 
   function openLink() {
     if (!editor) return;
