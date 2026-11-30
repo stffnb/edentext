@@ -986,8 +986,9 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 }
 
 /* A level sized apart from its text (listMarker.ts) sits in the line, whose first line
-   then takes the label's own height — the larger bullet LibreOffice measures there. */
-.paper .tiptap li:is(.marker-sized, .marker-font) > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before {
+   then takes the label's own height — the larger bullet LibreOffice measures there. So
+   does the label beside an in-line frame, to stand on the baseline of the line it raises. */
+.paper .tiptap li:is(.marker-sized, .marker-font, .marker-inline) > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before {
   float: none;
   display: inline-block;
   text-indent: 0;
