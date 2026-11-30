@@ -6483,11 +6483,13 @@ function applyDocProperties(odtBytes: Uint8Array, props: DocProperties): Uint8Ar
 // carries whether a block opening a page keeps its space above, and whether every space is
 // set at half the font size, and that a row height leaves out the cells' margins
 // (tableRow.ts; LibreOffice's MinRowHeightInclBorder, whose ODF default counts them in).
+// AddExternalLeading sets lines at the font's full line gap, as the editor and DOCX do:
+// absent, LibreOffice falls back to its legacy default and sets each line 0.5pt (12pt) tighter.
 function applySpacingModel(odtBytes: Uint8Array, model: SpacingModel, atPageStart = true, balanceSpaces = false, recordKey?: string, rowHeights = false): Uint8Array {
-  if (model !== 'max' && atPageStart && !balanceSpaces && !recordKey && !rowHeights) return odtBytes;
   const files = unzipSync(odtBytes);
   const item =
     '<config:config-item-set config:name="ooo:configuration-settings">' +
+    '<config:config-item config:name="AddExternalLeading" config:type="boolean">true</config:config-item>' +
     (model === 'max' ? '<config:config-item config:name="AddParaTableSpacing" config:type="boolean">false</config:config-item>' : '') +
     (atPageStart ? '' : '<config:config-item config:name="AddParaTableSpacingAtStart" config:type="boolean">false</config:config-item>') +
     (balanceSpaces ? '<config:config-item config:name="BalanceSpacesAndIdeographicSpaces" config:type="boolean">true</config:config-item>' : '') +

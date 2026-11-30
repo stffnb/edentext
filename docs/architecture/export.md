@@ -32,7 +32,10 @@ schema-sensitive XML children retain their prescribed order.
 `buildOdt` is DOM-free: TipTap JSON passes through `odf-kit`, then content and style XML passes,
 and finally `rezipOdt`. Intermediate archives are stored because they are immediately unpacked
 again. The final ODT writes `mimetype` first and stored, preserves already-compressed pictures,
-and deflates remaining entries once.
+and deflates remaining entries once. Every ODT's `settings.xml` carries `AddExternalLeading=true`
+(`applySpacingModel`): without it LibreOffice falls back to its legacy default and sets a 12pt
+Liberation Serif line at 13.3pt instead of the editor's and DOCX's 13.8pt (probed; ~0.5pt per line
+was most of the kitchen sink's ODT/DOCX drift in `lo-render-consistency.test.ts`).
 
 Sentinels carry editor features that `odf-kit` cannot express through every serializer path.
 Replacement passes restore inline breaks, tabs and collapsible spaces (every space opening a
