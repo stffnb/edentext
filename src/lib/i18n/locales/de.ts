@@ -676,6 +676,13 @@ const de: Messages = {
     gapBottom: 'Unten',
     gapLeft: 'Links',
     gapRight: 'Rechts',
+    size: 'Größe',
+    width: 'Breite',
+    height: 'Höhe',
+    keepRatio: 'Seitenverhältnis beibehalten',
+    originalSize: 'Originalgröße',
+    replacePicture: 'Bild ersetzen',
+    crop: 'Zuschneiden',
   },
   textBox: {
     toolbar: 'Textfeld-Optionen',

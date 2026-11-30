@@ -674,6 +674,13 @@ const pt: Messages = {
     gapBottom: 'Em baixo',
     gapLeft: 'Esquerda',
     gapRight: 'Direita',
+    size: 'Tamanho',
+    width: 'Largura',
+    height: 'Altura',
+    keepRatio: 'Manter proporção',
+    originalSize: 'Tamanho original',
+    replacePicture: 'Substituir imagem',
+    crop: 'Recortar',
   },
   textBox: {
     toolbar: 'Opções da caixa de texto',

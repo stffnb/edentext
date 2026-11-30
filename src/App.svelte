@@ -34,6 +34,7 @@
   import { RECORDING, settledDoc } from './lib/editor/extensions/trackChanges';
   import { getColumnsFlowDebug } from './lib/editor/extensions/columnsFlow';
   import { getTextBoxDebug, withRenderedBoxHeights } from './lib/editor/extensions/textBox';
+  import { withFloatOffsets } from './lib/editor/extensions/image';
   import { getTableCellDebug } from './lib/editor/extensions/tableCellAlign';
   import { getFrameDebug } from './lib/editor/extensions/caption';
   import { getColorDebug } from './lib/utils/colorDebug';
@@ -1408,10 +1409,10 @@
   async function buildBytes(kind: DocumentFormat, json: TiptapNode): Promise<Uint8Array> {
     if (kind === 'docx') {
       const { buildDocx } = await import('./lib/export/docx');
-      return buildDocx(squareless(withPictures(editor ? withRenderedBoxHeights(editor.view) as TiptapNode : json)), ...squareless(exportArgs()));
+      return buildDocx(squareless(withPictures(editor ? withFloatOffsets(editor.view, withRenderedBoxHeights(editor.view) as TiptapNode) : json)), ...squareless(exportArgs()));
     }
     const { buildOdt } = await import('./lib/export/odt');
-    return buildOdt(squareless(withPictures(json)), ...squareless(exportArgs()));
+    return buildOdt(squareless(withPictures(editor ? withFloatOffsets(editor.view, json) : json)), ...squareless(exportArgs()));
   }
 
   async function handleSave() {

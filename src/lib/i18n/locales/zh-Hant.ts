@@ -676,6 +676,13 @@ const zhHant: Messages = {
     gapBottom: '下',
     gapLeft: '左',
     gapRight: '右',
+    size: '大小',
+    width: '寬度',
+    height: '高度',
+    keepRatio: '保持比例',
+    originalSize: '原始大小',
+    replacePicture: '取代圖片',
+    crop: '裁剪',
   },
   textBox: {
     toolbar: '文字方塊選項',

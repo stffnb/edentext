@@ -684,6 +684,13 @@ const en = {
     gapBottom: 'Bottom',
     gapLeft: 'Left',
     gapRight: 'Right',
+    size: 'Size',
+    width: 'Width',
+    height: 'Height',
+    keepRatio: 'Keep ratio',
+    originalSize: 'Original size',
+    replacePicture: 'Replace picture',
+    crop: 'Crop',
   },
   textBox: {
     toolbar: 'Text box options',

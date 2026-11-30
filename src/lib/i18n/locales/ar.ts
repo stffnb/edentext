@@ -694,6 +694,13 @@ const ar: Messages = {
     gapBottom: 'أسفل',
     gapLeft: 'يسار',
     gapRight: 'يمين',
+    size: 'الحجم',
+    width: 'العرض',
+    height: 'الارتفاع',
+    keepRatio: 'الحفاظ على التناسب',
+    originalSize: 'الحجم الأصلي',
+    replacePicture: 'استبدال الصورة',
+    crop: 'اقتصاص',
   },
   textBox: {
     toolbar: 'خيارات مربع النص',
