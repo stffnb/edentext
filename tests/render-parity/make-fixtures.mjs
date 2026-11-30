@@ -542,16 +542,20 @@ await write('26-notes-rows.docx', [{
 // 37. Table rows of some two thirds of a page each, free to break: page ends fall inside
 // rows, so each splits across pages; kept whole, each would take a page of its own. Every
 // third row's label is centred, which breaks too, the label centred in the first part.
+// The header row repeats, so each continuation starts below its copy.
 await write('37-split-rows.docx', [{
   properties: { page },
   children: [
     para(LOREM),
     new Table({
       width: { size: 100, type: WidthType.PERCENTAGE },
-      rows: Array.from({ length: 10 }, (_, i) => new TableRow({ children: [
-        cell(`Row ${i + 1}`, i % 3 === 1 ? { verticalAlign: VerticalAlign.CENTER } : {}),
-        new TableCell({ children: Array.from({ length: 4 + (i % 3) }, () => para(LOREM)) }),
-      ] })),
+      rows: [
+        new TableRow({ tableHeader: true, children: [cell('Label'), cell('Text')] }),
+        ...Array.from({ length: 10 }, (_, i) => new TableRow({ children: [
+          cell(`Row ${i + 1}`, i % 3 === 1 ? { verticalAlign: VerticalAlign.CENTER } : {}),
+          new TableCell({ children: Array.from({ length: 4 + (i % 3) }, () => para(LOREM)) }),
+        ] })),
+      ],
     }),
     para(LOREM),
   ],

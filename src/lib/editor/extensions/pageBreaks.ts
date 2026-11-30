@@ -897,6 +897,16 @@ type RowSpacer = { columns: number; close: string; open: string; header: { html:
 
 // What a spacer's DOM shows, as the widget key: without one a fresh toDOM is a fresh
 // widget, and an edit near the top moves — and so rebuilds — every spacer below it.
+// A repeated header drawn by a spacer inside a broken row's cell: at the foot of the
+// spacer, moved out to the table's left edge and as wide as the table.
+function headerCopy(h: { html: string; left: number; width: number }): HTMLElement {
+  const el = document.createElement('div');
+  el.style.cssText = `position:absolute;left:${h.left}px;width:${h.width}px;bottom:0;pointer-events:none;z-index:1`;
+  el.innerHTML = h.html;
+  for (const c of Array.from(el.querySelectorAll('[contenteditable]'))) c.removeAttribute('contenteditable');
+  return el;
+}
+
 function spacerKey(p: { height: number; row?: RowSpacer | null }): string {
   if (!p.row) return `s${p.height}`;
   return `r${p.height}|${p.row.columns}|${p.row.close}|${p.row.open}|${p.row.header?.html ?? ''}`;
@@ -950,6 +960,9 @@ type Leaf = {
   // On a cell's first leaf, a cell set to the middle or bottom: its content's height,
   // measured as if it sat at the top, where the placement draws it (`pb-cell-top`).
   cellAlign?: { cell: HTMLElement; bottom: boolean; height: number };
+  // In a row of a table that repeats its header: the table's wrapper. A page break in the
+  // cell grows by the header's height, and one spacer per break draws the copy.
+  repeatWrapper?: HTMLElement;
   // A multi-column section fragment (columns.ts): pagination only pushes it when
   // the first block alone can't fit the remaining space (else columnsFlow.ts splits
   // the overflow at a block boundary).
@@ -1319,6 +1332,16 @@ export const PageBreaks = Extension.create({
               + `<tbody>${first.outerHTML}</tbody></table>`,
             height: first.offsetHeight,
           };
+        }
+
+        // The element a leaf's spacer lands in (see leafSpacer): the leaf itself for a line
+        // split, the table for a spacer row, else the parent of the block it goes before.
+        function spacerHost(leaf: Leaf, split: boolean, row: boolean): HTMLElement {
+          if (split) return leaf.el;
+          if (row) return (leaf.el.closest('table') ?? leaf.el) as HTMLElement;
+          let target = leaf.el;
+          while (target.parentElement?.tagName === 'LI' && !previousNonSpacerSibling(target)) target = target.parentElement;
+          return target.parentElement ?? target;
         }
 
         // Where to place a leaf's page-break spacer, and whether it must be a
@@ -1765,15 +1788,16 @@ export const PageBreaks = Extension.create({
               }
               openGroup = null;
               // A row may break across pages as its lines fall (LibreOffice and Word, unless
-              // the row says no). One with a height of its own, in a span group, under a
-              // repeated header or in a cell's own table moves whole.
+              // the row says no). One with a height of its own, in a span group, the repeated
+              // header itself or in a cell's own table moves whole.
+              const repeats = !inTableCell && tableEl?.dataset.repeatHeader === 'true' ? wrapperEl : undefined;
               const mayBreak = !inTableCell && !leader && tr.dataset.cantSplit !== 'true'
-                && !tr.style.height && tableEl?.dataset.repeatHeader !== 'true';
+                && !tr.style.height && !(repeats && !seenRealRow);
               const rowTop = naturalTopOf(tr);
               // A row taller than a page breaks in its cells; so did one the last pass
               // broke, whose cells hold spacers only their own walk takes back out.
               const [start, above] = [leaves.length, cumulativeSpacerHeight];
-              if (rowHeight > contentHeight || tr.querySelector('[data-page-break-spacer]')) flowCells(tr);
+              if (rowHeight > contentHeight || tr.querySelector('[data-page-break-spacer]')) flowCells(tr, repeats);
               const inCells = cumulativeSpacerHeight - above;
               if (rowHeight - inCells <= contentHeight) {
                 // Row fits on a page → atomic leaf; the table breaks between rows.
@@ -1793,7 +1817,7 @@ export const PageBreaks = Extension.create({
                   rowLeaf.cells = () => {
                     const [s, d, at] = [cumulativeSpacerHeight, cumulativeDropped, leaves.length];
                     [cumulativeSpacerHeight, cumulativeDropped] = [above, dropped];
-                    flowCells(tr);
+                    flowCells(tr, repeats);
                     [cumulativeSpacerHeight, cumulativeDropped] = [s, d];
                     return leaves.splice(at);
                   };
@@ -1819,7 +1843,7 @@ export const PageBreaks = Extension.create({
           // A row's cells as independent flows from the row top, each breaking in its own
           // column. Walk every cell, resetting the spacer baseline per cell; the row
           // consumes the tallest cell's spacers.
-          function flowCells(tr: HTMLElement) {
+          function flowCells(tr: HTMLElement, repeatWrapper?: HTMLElement) {
             const cells = (Array.from(tr.children) as HTMLElement[]).filter(
               c => c.tagName === 'TD' || c.tagName === 'TH',
             );
@@ -1832,6 +1856,7 @@ export const PageBreaks = Extension.create({
               const startIdx = leaves.length;
               const cellTop = naturalTopOf(cell);
               walk(cell, true);
+              if (repeatWrapper) for (let k = startIdx; k < leaves.length; k++) leaves[k].repeatWrapper ??= repeatWrapper;
               const va = cell.style.verticalAlign;
               if (leaves.length > startIdx && (va === 'middle' || va === 'bottom')) {
                 // Measured at the top: the free space it is aligned in grows with the spacers.
@@ -2183,7 +2208,16 @@ export const PageBreaks = Extension.create({
               row: RowSpacer | null;
               hyphen?: boolean;
               lead?: boolean;
+              header?: { html: string; left: number; width: number };
             }[] = [];
+            // Each repeating table's header, and the page boundaries a cell's spacer draws it at.
+            const headers = new Map<HTMLElement, { html: string; height: number } | null>();
+            const headerOf = (w: HTMLElement) => {
+              if (!headers.has(w)) headers.set(w, repeatedHeader(w));
+              return headers.get(w) ?? null;
+            };
+            const headersDrawn = new Map<HTMLElement, Set<number>>();
+            const NEXT_PAGE = new Set(['leaf-jump-to-next-page', 'atomic-push-to-next-page', 'line-split', 'split-fallback-push-whole-leaf', 'keep-with-next']);
             // Node-decoration range collapsing the trailing empty paragraph after a
             // document-final columns chain when it sits past the page content area.
             let collapsedTrailing: { from: number; to: number } | null = null;
@@ -2366,6 +2400,9 @@ export const PageBreaks = Extension.create({
               }[] = [];
               // Set when a leaf overflows but no spacer can bridge it (block > one page).
               let noPushReason: string | null = null;
+              // A break in a row under a repeated header starts the rest below the header's copy.
+              const repeated = leaf.repeatWrapper ? headerOf(leaf.repeatWrapper) : null;
+              const headerExtra = repeated?.height ?? 0;
               // A section whose top page margin is smaller than the document's starts above
               // where .tiptap's own padding puts it. Only where nothing was pushed down onto
               // this page ahead of it — a spacer can add space, so only a lift is missing.
@@ -2499,7 +2536,7 @@ export const PageBreaks = Extension.create({
                 const target = pageContentStart(page + 1, topAt(page + 1), grid);
                 const { docPos, row } = leafSpacer(leaf);
                 breaks.push({
-                  height: target - effectiveTop,
+                  height: target + headerExtra - effectiveTop,
                   docPos,
                   row,
                   bandOpenY: target,
@@ -2536,7 +2573,7 @@ export const PageBreaks = Extension.create({
                     const target = pageContentStart(page + 1, topAt(page + 1), grid);
                     const { docPos, row } = leafSpacer(leaf);
                     breaks.push({
-                      height: target - effectiveTop,
+                      height: target + headerExtra - effectiveTop,
                       docPos,
                       row,
                       bandOpenY: target,
@@ -2568,15 +2605,15 @@ export const PageBreaks = Extension.create({
                       const { docPos, row } = leafSpacer(leaf);
                       if (docPos === null) break;
                       const target = pageContentStart(targetPage, topAt(targetPage), grid);
-                      breaks.push({ height: target - effectiveTop, docPos, row, bandOpenY: target, reason: 'leaf-jump-to-next-page', naturalY: 0 });
-                      extraShift += target - effectiveTop;
-                      boundaryNatural = CONTENT_HEIGHT;
+                      breaks.push({ height: target + headerExtra - effectiveTop, docPos, row, bandOpenY: target, reason: 'leaf-jump-to-next-page', naturalY: 0 });
+                      extraShift += target + headerExtra - effectiveTop;
+                      boundaryNatural = CONTENT_HEIGHT - headerExtra;
                       targetPage++;
                       continue;
                     }
                     if (split === null) break;
                     const target = pageContentStart(targetPage, topAt(targetPage), grid);
-                    const h = target - (effectiveTop + extraShift + split.naturalLineTop);
+                    const h = target + headerExtra - (effectiveTop + extraShift + split.naturalLineTop);
                     if (h <= 0) break;
                     breaks.push({
                       height: h,
@@ -2588,7 +2625,7 @@ export const PageBreaks = Extension.create({
                       naturalY: split.naturalLineTop,
                     });
                     extraShift += h;
-                    boundaryNatural = split.naturalLineTop + CONTENT_HEIGHT;
+                    boundaryNatural = split.naturalLineTop + CONTENT_HEIGHT - headerExtra;
                     targetPage++;
                   }
                   if (breaks.length === 0) {
@@ -2597,7 +2634,7 @@ export const PageBreaks = Extension.create({
                     } else if (leaf.naturalHeight <= CONTENT_HEIGHT) {
                       const target = pageContentStart(page + 1, topAt(page + 1), grid);
                       breaks.push({
-                        height: target - effectiveTop,
+                        height: target + headerExtra - effectiveTop,
                         docPos: preLeafDocPos(leaf.el),
                         row: null,
                         bandOpenY: target,
@@ -2644,7 +2681,7 @@ export const PageBreaks = Extension.create({
                   const target = pageContentStart(page + 1, topAt(page + 1), grid);
                   const { docPos, row } = leafSpacer(leaf);
                   breaks.push({
-                    height: target - effectiveTop,
+                    height: target + headerExtra - effectiveTop,
                     docPos,
                     row,
                     bandOpenY: target,
@@ -2746,7 +2783,22 @@ export const PageBreaks = Extension.create({
                   // band stays rowBreak only if every break at this key is one.
                   else if (!rowBreak) existing.rowBreak = false;
                 }
-                placements.push({ docPos: br.docPos, height: h, row: br.row, hyphen: br.hyphen, lead: br.reason === 'cell-align' });
+                // The first spacer at a page boundary draws the header copy across the table.
+                let header: { html: string; left: number; width: number } | undefined;
+                if (repeated && leaf.repeatWrapper && br.bandOpenY !== null && NEXT_PAGE.has(br.reason)) {
+                  const drawn = headersDrawn.get(leaf.repeatWrapper) ?? new Set<number>();
+                  headersDrawn.set(leaf.repeatWrapper, drawn);
+                  const key = Math.round(br.bandOpenY);
+                  if (!drawn.has(key)) {
+                    drawn.add(key);
+                    const table = leaf.repeatWrapper.querySelector('table') ?? leaf.repeatWrapper;
+                    const host = spacerHost(leaf, br.reason === 'line-split', !!br.row);
+                    const [t, hb] = [table.getBoundingClientRect(), host.getBoundingClientRect()];
+                    const inset = host.clientLeft + (br.row ? 0 : parseFloat(getComputedStyle(host).paddingLeft) || 0);
+                    header = { html: repeated.html, left: Math.round((t.left - hb.left) / scale - inset), width: Math.round(t.width / scale) };
+                  }
+                }
+                placements.push({ docPos: br.docPos, height: h, row: br.row, hyphen: br.hyphen, lead: br.reason === 'cell-align', header });
                 placementsDebug.push({
                   leafIndex: i,
                   docPos: br.docPos,
@@ -2865,7 +2917,7 @@ export const PageBreaks = Extension.create({
           // previous pass. Most keystrokes don't change pagination, and re-dispatching
           // recreates the spacer DOM nodes (no `key` on the widgets) for no gain.
           const placementsKey =
-            placements.map((p) => `${p.docPos}:${p.height}:${p.row ? `${p.row.columns}${p.row.close}${p.row.open}${p.row.header?.height ?? ''}` : p.hyphen ? 'h' : p.lead ? 'l' : 'b'}`).join('|') +
+            placements.map((p) => `${p.docPos}:${p.height}:${p.row ? `${p.row.columns}${p.row.close}${p.row.open}${p.row.header?.height ?? ''}` : p.hyphen ? 'h' : p.lead ? 'l' : 'b'}${p.header ? `H${p.header.left}:${p.header.width}` : ''}`).join('|') +
             (collapsedTrailing ? `|c${collapsedTrailing.from}` : '') +
             pageTopBlocks.map((b) => `|t${b.from}`).join('') +
             topCells.map((c) => `|a${c.from}`).join('') +
@@ -2937,6 +2989,7 @@ export const PageBreaks = Extension.create({
                     for (const el of Array.from(hdr.querySelectorAll('[contenteditable]'))) el.removeAttribute('contenteditable');
                     tdEl.appendChild(hdr);
                   }
+                  if (p.header) tdEl.appendChild(headerCopy(p.header));
                   trEl.appendChild(tdEl);
                   return trEl;
                 }
@@ -2950,8 +3003,12 @@ export const PageBreaks = Extension.create({
                 spacerEl.style.pointerEvents = 'none';
                 spacerEl.style.userSelect = 'none';
                 spacerEl.setAttribute('contenteditable', 'false');
+                if (p.header) {
+                  spacerEl.style.position = 'relative';
+                  spacerEl.appendChild(headerCopy(p.header));
+                }
                 return spacerEl;
-              }, `${spacerKey(p)}|${dx}`);
+              }, `${spacerKey(p)}|${dx}${p.header ? `|${p.header.left}:${p.header.width}:${p.header.html}` : ''}`);
             });
             if (collapsedTrailing) {
               decoArray.push(blockDeco(collapsedTrailing.from, collapsedTrailing.to, {
