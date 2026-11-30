@@ -1050,6 +1050,9 @@ class ImageView {
     if (!this.editor.isEditable) return;
     const pos = this.getPos();
     if (typeof pos === 'number') this.view.dispatch(this.view.state.tr.setSelection(NodeSelection.create(this.view.state.doc, pos)));
+    // The press is ours (stopEvent), so the browser moves no focus: without it the keys
+    // meant for the selected picture (Delete, undo, copy) go nowhere.
+    if (!this.view.hasFocus()) this.view.focus();
     if (this.isFree()) { this.startFreeDrag(event); return; }
     event.preventDefault();
     event.stopPropagation();
