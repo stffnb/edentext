@@ -657,6 +657,8 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   height: 13px;
   margin-left: -0.5px;
   background: var(--color-primary);
+  /* The line crosses the top-middle resize handle, which a press there is meant for. */
+  pointer-events: none;
 }
 /* Live size readout while resizing. */
 .paper .tiptap .image-size-badge {
