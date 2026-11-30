@@ -1224,7 +1224,8 @@ function floatingFor(wrap: string, offsetCm: number | null, offsetYCm: number | 
         ? { relative: HorizontalPositionRelativeFrom.MARGIN, align: (end ?? mid)! }
         : offsetCm != null
           ? { relative: HorizontalPositionRelativeFrom.MARGIN, offset: Math.round(offsetCm * 360000) }
-          : { relative: HorizontalPositionRelativeFrom.MARGIN, align: HorizontalPositionAlign.LEFT },
+          // Unplaced, the editor and the ODT export centre a band's picture.
+          : { relative: HorizontalPositionRelativeFrom.MARGIN, align: HorizontalPositionAlign.CENTER },
       verticalPosition,
       wrap: { type: TextWrappingType.TOP_AND_BOTTOM },
       allowOverlap: !!end,

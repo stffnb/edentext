@@ -527,7 +527,15 @@ export function pairAlignedFrames(blocks: { content?: { type: string; attrs?: Re
     if (total > columnPx) for (const f of [a, b]) scaleFrame(f.attrs, columnPx / total);
     paired.add(a.attrs).add(b.attrs);
   }
-  for (const f of found) if (!paired.has(f.attrs)) f.attrs.wrapAlign = null;
+  // A lone one keeps the end it is set against as its x: unplaced, a band's picture is centred.
+  for (const f of found) {
+    if (paired.has(f.attrs)) continue;
+    if (f.attrs.wrapOffset == null && (f.attrs.wrapAlign === 'left' || f.attrs.wrapAlign === 'right')) {
+      const room = f.attrs.wrapAlign === 'left' ? 0 : Math.max(0, columnPx - ((f.attrs.width as number) ?? 0));
+      f.attrs.wrapOffset = Math.round((room * 2.54 / 96) * 1000) / 1000;
+    }
+    f.attrs.wrapAlign = null;
+  }
 }
 
 function scaleFrame(attrs: Record<string, unknown>, factor: number): void {
