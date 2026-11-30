@@ -456,25 +456,25 @@ export function withFloatOffsets<T extends JsonNode>(view: EditorView, json: T):
   return sized && i === offsets.length ? out : json;
 }
 
-// Where a float dragged `dx` screen px sideways lands, set once on the release: a side float
-// takes the side its middle is dropped on and its left edge in the column as wrapOffset,
-// flush within 4px of that side; a band moves along its band. null where it was not sideways.
-function floatAcross(view: EditorView, pos: number, node: PMNode, dx: number): Record<string, unknown> | null {
-  const { wrap, width: w } = node.attrs, el = view.nodeDOM(pos);
+// Where a float lands whose middle a drag of `dx` by `dy` screen px left at screen x `mid`,
+// set once on the release: a side float takes the side of its middle (its gaps swap with it)
+// and its left edge in the column as wrapOffset, flush within 4px; a band moves along its band.
+function floatAcross(view: EditorView, pos: number, node: PMNode, mid: number, dx: number, dy: number): Record<string, unknown> | null {
+  const { wrap, width: w, wrapDist: d } = node.attrs, el = view.nodeDOM(pos);
   if (!(el instanceof HTMLElement) || typeof w !== 'number' || node.attrs.wrapAlign) return null;
   if (wrap !== 'left' && wrap !== 'right' && wrap !== 'topBottom') return null;
   const box = (el.closest('td,th,.textbox-content') ?? el.closest('.tiptap')) as HTMLElement | null;
-  const rotor = el.querySelector('.image-rotor');
-  if (!box || !rotor || el.closest('[style*="column-count"], .hf-zone')) return null;
+  if (!box || el.closest('[style*="column-count"], .hf-zone')) return null;
   const b = box.getBoundingClientRect(), s = b.width / box.offsetWidth || 1, cs = getComputedStyle(box);
-  if (Math.abs(dx / s) < 4) return null;
-  const r = rotor.getBoundingClientRect(), room = Math.max(0, frameRoomPx(el) - w);
-  const from = (r.left + r.width / 2 - b.left) / s - parseFloat(cs.borderLeftWidth) - parseFloat(cs.paddingLeft) - w / 2;
-  const left = clamp(from + dx / s, 0, room);
+  // Sideways on purpose only: a drag down the page wavers by more than 4px.
+  if (Math.abs(dx / s) < Math.max(4, Math.abs(dy / s) / 2)) return null;
+  const room = Math.max(0, frameRoomPx(el) - w);
+  const left = clamp((mid - b.left) / s - parseFloat(cs.borderLeftWidth) - parseFloat(cs.paddingLeft) - w / 2, 0, room);
   const cm = Math.round((left * 2.54 * 1000) / 96) / 1000;
   if (wrap === 'topBottom') return { wrapOffset: Math.abs(left - room / 2) < 4 ? null : cm };
   const side = left < room / 2 ? 'left' : 'right';
-  return { wrap: side, wrapOffset: (side === 'left' ? left : room - left) < 4 ? null : cm };
+  const gap = side !== wrap && d && typeof d === 'object' ? { wrapDist: { ...d, left: d.right, right: d.left } } : null;
+  return { wrap: side, wrapOffset: (side === 'left' ? left : room - left) < 4 ? null : cm, ...gap };
 }
 
 // The page text height in px, capping how tall an image can be stretched. Read live
@@ -1147,6 +1147,8 @@ class ImageView {
     let raf = 0;
     let lastX = event.clientX;
     let lastY = event.clientY;
+    // Its middle at the press: the drop is counted from here, wherever it is re-anchored.
+    const rotor = this.dom.querySelector('.image-rotor')?.getBoundingClientRect();
 
     const lineTop = (pos: number): number | null => {
       try { return coordsAt(view, pos).top; } catch { return null; }
@@ -1200,7 +1202,8 @@ class ImageView {
       if (raf) { win.cancelAnimationFrame(raf); step(); }
       // Its place across the column follows the pointer too, set once on the release.
       const node = view.state.doc.nodeAt(curPos);
-      const across = node?.type.name === 'image' ? floatAcross(view, curPos, node, lastX - event.clientX) : null;
+      const dx = lastX - event.clientX;
+      const across = node?.type.name === 'image' && rotor ? floatAcross(view, curPos, node, rotor.left + rotor.width / 2 + dx, dx, lastY - event.clientY) : null;
       if (across) {
         const tr = atomAttrTr(view.state, curPos, { ...node!.attrs, ...across }).setMeta('composition', group);
         if (firstMove) closeGroup(tr);
