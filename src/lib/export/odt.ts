@@ -1901,7 +1901,9 @@ type TableProps = { ml: number; mr: number; mt: number; mb: number; keepRows: bo
   // fo:break-before on its own style, style:master-page-name for the section it opens.
   breakBefore: boolean; sectionIndex: number | null; widthCm: number;
   // style:writing-mode of a table running against what it stands in (physicalTables).
-  mode: string | null };
+  mode: string | null;
+  // table:align where the table states one (`align` attr), in place of odf-kit's "margins".
+  align: 'center' | 'right' | null };
 
 // Collect the alignment + paragraph spacing of each listItem's first paragraph, and in
 // `extras` the same for its further blocks, in DFS order — matching the order odf-kit
@@ -2066,8 +2068,9 @@ function applyTableProps(odtBytes: Uint8Array, margins: (TableProps | null)[]): 
     const keep = (m.keepRows ? ' style:may-break-between-rows="false"' : '') + (m.keepNext ? ' fo:keep-with-next="always"' : '');
     const brk = (m.breakBefore ? ' fo:break-before="page"' : '') + (m.mode ? ` style:writing-mode="${m.mode}"` : '');
     content = content.replace(
-      new RegExp(`(<style:style[^>]*style:name="Table${i + 1}"[^>]*>\\s*<style:table-properties)`),
-      `$1${horiz}${vert}${keep}${brk}`,
+      new RegExp(`(<style:style[^>]*style:name="Table${i + 1}"[^>]*>\\s*<style:table-properties)([^>]*)`),
+      (_m, head: string, rest: string) => head + horiz + vert + keep + brk
+        + (m.align ? rest.replace(/table:align="[^"]*"/, `table:align="${m.align}"`) : rest),
     );
   });
 
@@ -4705,8 +4708,9 @@ function tablePropsOf(node: TiptapNode, contentWidthCm: number): TableProps | nu
   const sectionIndex = Number.isInteger(si) && si > 0 ? si : null;
   if (ml + mr > contentWidthCm - 1) ml = mr = 0;
   const mode = typeof node.attrs?.odtWritingMode === 'string' ? node.attrs.odtWritingMode : null;
-  if (!ml && !mr && !mt && !mb && !keepRows && !keepNext && !repeatHeader && !breakBefore && sectionIndex == null && !mode) return null;
-  return { ml: round3(ml), mr: round3(mr), mt: round3(mt), mb: round3(mb), keepRows, keepNext, repeatHeader, breakBefore, sectionIndex, widthCm: contentWidthCm, mode };
+  const align = node.attrs?.align === 'center' || node.attrs?.align === 'right' ? node.attrs.align : null;
+  if (!ml && !mr && !mt && !mb && !keepRows && !keepNext && !repeatHeader && !breakBefore && sectionIndex == null && !mode && !align) return null;
+  return { ml: round3(ml), mr: round3(mr), mt: round3(mt), mb: round3(mb), keepRows, keepNext, repeatHeader, breakBefore, sectionIndex, widthCm: contentWidthCm, mode, align };
 }
 
 // ODF's sides are the drawn ones, where a cell's left faces the column before it: a

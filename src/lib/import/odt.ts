@@ -4177,7 +4177,7 @@ function odfTableLook(el: Element): string | null {
 
 // A table narrower than the text width → the editor's marginLeft/marginRight attrs.
 // LibreOffice states the width plus one margin (per table:align), the other follows.
-function tableMargins(el: Element, ctx: Ctx): { marginLeft?: number; marginRight?: number } | null {
+function tableMargins(el: Element, ctx: Ctx): { marginLeft?: number; marginRight?: number; align?: string } | null {
   const props = ctx.resolver.tableProps(el.getAttributeNS(NS.table, 'style-name'));
   const content = ctx.contentWidthCm;
   const rel = parseFloat(props['style:rel-width'] ?? '');
@@ -4203,7 +4203,8 @@ function tableMargins(el: Element, ctx: Ctx): { marginLeft?: number; marginRight
   const round2 = (v: number) => Math.round(v * 100) / 100;
   const l = round2(left), r = round2(right);
   // A zero side is the attr's default (null); rounding may also leave a -0 behind.
-  return { ...(Math.abs(l) >= 0.005 ? { marginLeft: l } : {}), ...(Math.abs(r) >= 0.005 ? { marginRight: r } : {}) };
+  return { ...(Math.abs(l) >= 0.005 ? { marginLeft: l } : {}), ...(Math.abs(r) >= 0.005 ? { marginRight: r } : {}),
+    ...(align === 'center' || align === 'right' ? { align } : {}) };
 }
 
 // The space a table's own style puts above and below it (fo:margin-top/-bottom on

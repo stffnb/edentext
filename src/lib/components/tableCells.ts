@@ -1,6 +1,8 @@
 import type { EditorState } from '@tiptap/pm/state';
 import { CellSelection, isInTable, selectedRect } from '@tiptap/pm/tables';
 import { DEFAULT_CELL_PADDING, parseCellPadding, type CellPadding } from '../editor/extensions/tableCellPadding';
+import type { TableAlign } from '../editor/extensions/tableDistribute';
+import { t } from '../i18n/i18n.svelte';
 
 // What the table chrome reads from the cells under the cursor, for the ribbon's table
 // tabs and the floating table toolbar alike.
@@ -44,3 +46,10 @@ export function rowMayBreak(state: EditorState): boolean {
   const rect = selectedRect(state);
   return rect.table.child(rect.top).attrs.cantSplit !== true;
 }
+
+/** The three table alignments both table toolbars offer, labelled as a frame's in its column. */
+export const TABLE_ALIGNS: { key: TableAlign; cmd: string; icon: 'alignLeft' | 'alignCenter' | 'alignRight'; label: () => string }[] = [
+  { key: 'left', cmd: 'Left', icon: 'alignLeft', label: () => t().textBox.alignLeft },
+  { key: 'center', cmd: 'Center', icon: 'alignCenter', label: () => t().textBox.alignCenter },
+  { key: 'right', cmd: 'Right', icon: 'alignRight', label: () => t().textBox.alignRight },
+];

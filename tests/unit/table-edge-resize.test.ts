@@ -8,6 +8,7 @@ import Paragraph from '@tiptap/extension-paragraph';
 import Text from '@tiptap/extension-text';
 import { Table, TableRow, TableCell, TableHeader } from '@tiptap/extension-table';
 import { edgeResize, TableColumnResize } from '../../src/lib/editor/extensions/tableColumnResize';
+import { placeTable } from '../../src/lib/editor/extensions/tableDistribute';
 
 type Result = { marginLeftPx: number; marginRightPx: number; percents: number[] };
 
@@ -75,5 +76,19 @@ describe('table margins in rendered HTML', () => {
 
   it('leaves a full-width table unstyled', () => {
     expect(generateHTML(table({ marginLeft: 0, marginRight: 0 }), exts)).not.toContain('margin-left');
+  });
+});
+
+// The table geometry commands (tableDistribute.ts) place a table by sharing out the space
+// beside it: the width stays, a left table keeps its indent where it fits.
+describe('placeTable', () => {
+  it.each([
+    ['left', 9, 2, { marginLeft: 2, marginRight: 7 }],
+    ['left', 1, 2, { marginLeft: 1, marginRight: 0 }],
+    ['left', 9, -0.19, { marginLeft: -0.19, marginRight: 9.19 }],
+    ['center', 9, 2, { marginLeft: 4.5, marginRight: 4.5 }],
+    ['right', 9, 2, { marginLeft: 9, marginRight: 0 }],
+  ] as const)('%s with %scm free, indent %s', (align, free, ml, want) => {
+    expect(placeTable(free, align, ml)).toEqual(want);
   });
 });

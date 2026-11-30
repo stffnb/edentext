@@ -1,18 +1,27 @@
 import { Extension } from '@tiptap/core';
 import type { CommandProps } from '@tiptap/core';
+import type { EditorState, Transaction } from '@tiptap/pm/state';
+import type { EditorView } from '@tiptap/pm/view';
 import { CellSelection, isInTable, selectedRect } from '@tiptap/pm/tables';
+import { PX_PER_CM } from '../../storage/pageMargins';
 import { columnPercents, columnWeightsFromRow } from './tableView';
 import { setColumnWeights } from './tableColumnResize';
 import { rowTopBorderPt } from './tableRow';
 
 // Distribute Columns / Rows Evenly, as both word processors offer it: over the selected
-// cells' columns or rows, and over the whole table from a caret.
+// cells' columns or rows, and over the whole table from a caret. Beside them the table's
+// own geometry: alignment, exact width and indent, and the two autofits.
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     tableDistribute: {
       distributeColumns: () => ReturnType;
       distributeRows: () => ReturnType;
+      setTableAlign: (align: TableAlign) => ReturnType;
+      setTableWidth: (cm: number) => ReturnType;
+      setTableIndent: (cm: number) => ReturnType;
+      autofitWindow: () => ReturnType;
+      autofitContent: () => ReturnType;
     };
   }
 }
@@ -21,6 +30,63 @@ declare module '@tiptap/core' {
 export function evenColumns(percents: number[], from: number, to: number): number[] {
   const share = percents.slice(from, to).reduce((a, b) => a + b, 0) / Math.max(1, to - from);
   return percents.map((p, i) => (i >= from && i < to ? share : p));
+}
+
+export type TableAlign = 'left' | 'center' | 'right';
+const round3 = (v: number) => Math.round(v * 1000) / 1000;
+
+/** The table's margins with `free` cm beside it, placed by `align`; left keeps the indent `ml`. */
+export function placeTable(free: number, align: TableAlign, ml: number): { marginLeft: number; marginRight: number } {
+  const left = align === 'center' ? free / 2 : align === 'right' ? free : Math.min(ml, free);
+  return { marginLeft: round3(left), marginRight: round3(free - left) };
+}
+
+/** The selected table's width, indent (cm) and alignment; the width of the column it sits
+ *  in is the rendered table plus its margins, so the width needs a laid-out view. */
+export function tableGeometry(state: EditorState, view?: EditorView): { width: number; indent: number; column: number; align: TableAlign } | null {
+  if (!isInTable(state)) return null;
+  const { table, tableStart } = selectedRect(state);
+  const ml = Number(table.attrs.marginLeft) || 0, mr = Number(table.attrs.marginRight) || 0;
+  const el = view?.nodeDOM(tableStart - 1);
+  // The computed width is unscaled by the zoom and, unlike offsetWidth, not rounded to a px.
+  const width = el instanceof HTMLElement ? (parseFloat(getComputedStyle(el).width) || 0) / PX_PER_CM : 0;
+  const align = (table.attrs.align as TableAlign | null) ?? 'left';
+  return { width: round3(width), indent: ml, column: width + ml + mr, align };
+}
+
+// One transaction placing the selected table: new margins, alignment and column weights.
+function placeSelected(tr: Transaction, state: EditorState, attrs: Record<string, unknown>, percents?: number[]): void {
+  const { table, tableStart } = selectedRect(state);
+  if (percents) setColumnWeights(tr, table, tableStart, percents);
+  tr.setNodeMarkup(tableStart - 1, undefined, { ...tr.doc.nodeAt(tableStart - 1)!.attrs, ...attrs });
+}
+
+// Each column's min-content width (px): the table laid out at zero width with automatic
+// layout gives every column the widest unbreakable content of its single-span cells.
+function contentColumnWidths(view: EditorView, state: EditorState): number[] | null {
+  const { table, tableStart, map } = selectedRect(state);
+  const wrapper = view.nodeDOM(tableStart - 1);
+  const dom = wrapper instanceof HTMLElement ? wrapper.querySelector<HTMLElement>(':scope > table') : null;
+  if (!dom) return null;
+  const cols = Array.from(dom.querySelectorAll<HTMLElement>(':scope > colgroup > col'));
+  const kept = [dom.style.width, dom.style.tableLayout, ...cols.map((c) => c.style.width)];
+  dom.style.width = '0';
+  dom.style.tableLayout = 'auto';
+  cols.forEach((c) => { c.style.width = ''; });
+  const widths = new Array<number>(map.width).fill(0);
+  for (const pos of new Set(map.map)) {
+    const cell = table.nodeAt(pos), el = view.nodeDOM(tableStart + pos);
+    if (cell?.attrs.colspan === 1 && el instanceof HTMLElement) {
+      const c = map.colCount(pos);
+      widths[c] = Math.max(widths[c], el.getBoundingClientRect().width / (dom.getBoundingClientRect().width / dom.offsetWidth || 1));
+    }
+  }
+  [dom.style.width, dom.style.tableLayout] = kept;
+  cols.forEach((c, i) => { c.style.width = kept[i + 2]; });
+  // A column only spanned cells reach keeps its share; a pixel each keeps rounding off a wrap.
+  const fallback = columnPercents(columnWeightsFromRow(table.firstChild));
+  const total = dom.offsetWidth;
+  return widths.map((w, i) => (w ? w + 1 : ((fallback[i] ?? 0) * total) / 100));
 }
 
 export const TableDistribute = Extension.create({
@@ -81,6 +147,57 @@ export const TableDistribute = Extension.create({
             for (const at of rows) tr.setNodeAttribute(at, 'fixedHeight', false);
             dispatch(tr);
           }
+          return true;
+        },
+      // Keeps the width: the margins' sum is shared out anew, so no layout is needed. A table
+      // filling its column has nothing to align, and the importers keep no alignment there.
+      setTableAlign:
+        (align) =>
+        ({ state, tr, dispatch }: CommandProps) => {
+          if (!isInTable(state)) return false;
+          const { table } = selectedRect(state);
+          const ml = Number(table.attrs.marginLeft) || 0, mr = Number(table.attrs.marginRight) || 0;
+          if (Math.abs(ml + mr) < 0.05) return false;
+          if (dispatch) placeSelected(tr, state, { ...placeTable(ml + mr, align, 0), align: align === 'left' ? null : align });
+          return true;
+        },
+      setTableWidth:
+        (cm) =>
+        ({ state, tr, dispatch, view }: CommandProps) => {
+          const g = tableGeometry(state, view);
+          if (!g || !g.width || !(cm > 0)) return false;
+          const width = Math.max(1, Math.min(g.column, cm));
+          if (dispatch) placeSelected(tr, state, placeTable(g.column - width, g.align, g.indent));
+          return true;
+        },
+      // A left indent makes the table left-aligned, as in both word processors' dialogs.
+      setTableIndent:
+        (cm) =>
+        ({ state, tr, dispatch, view }: CommandProps) => {
+          const g = tableGeometry(state, view);
+          if (!g || !g.width || !Number.isFinite(cm)) return false;
+          const indent = Math.min(cm, g.column - 1);
+          const right = Math.max(0, g.column - g.width - indent);
+          if (dispatch) placeSelected(tr, state, { marginLeft: round3(indent), marginRight: round3(right), align: null });
+          return true;
+        },
+      // Column weights are proportions, so the full width keeps them.
+      autofitWindow:
+        () =>
+        ({ state, tr, dispatch }: CommandProps) => {
+          if (!isInTable(state)) return false;
+          if (dispatch) placeSelected(tr, state, { marginLeft: 0, marginRight: 0, align: null });
+          return true;
+        },
+      autofitContent:
+        () =>
+        ({ state, tr, dispatch, view }: CommandProps) => {
+          const g = tableGeometry(state, view);
+          const widths = g?.width ? contentColumnWidths(view, state) : null;
+          if (!g || !widths) return false;
+          const sum = widths.reduce((a, b) => a + b, 0);
+          const width = Math.min(g.column, sum / PX_PER_CM);
+          if (dispatch) placeSelected(tr, state, placeTable(g.column - width, g.align, g.indent), widths.map((w) => (w / sum) * 100));
           return true;
         },
     };

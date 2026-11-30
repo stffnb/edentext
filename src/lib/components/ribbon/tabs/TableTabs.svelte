@@ -1,8 +1,9 @@
 <script lang="ts">
   import type { Editor, ChainedCommands } from '@tiptap/core';
   import { isInTable, selectedRect } from '@tiptap/pm/tables';
-  import { cellAttr, cellPadding, repeatsHeader, rowMayBreak } from '../../tableCells';
+  import { TABLE_ALIGNS, cellAttr, cellPadding, repeatsHeader, rowMayBreak } from '../../tableCells';
   import { cellSideIndex } from '../../../editor/extensions/tableView';
+  import { tableGeometry } from '../../../editor/extensions/tableDistribute';
   import RibbonGroup from '../RibbonGroup.svelte';
   import RibbonButton from '../RibbonButton.svelte';
   import Icon from '../Icon.svelte';
@@ -63,6 +64,7 @@
   const cellColor = $derived(tick >= 0 && editor ? cellAttr(editor.state, 'backgroundColor') : null);
   const vAlign = $derived(tick >= 0 && editor ? cellAttr(editor.state, 'verticalAlign') : null);
   const padding = $derived(tick >= 0 && editor ? cellPadding(editor.state) : null);
+  const geometry = $derived(tick >= 0 && editor ? tableGeometry(editor.state, editor.view) : null);
 
   // Left and right are what the reader sees; a right-to-left table's columns run mirrored.
   const sideIndex = (i: number) => (editor ? cellSideIndex(editor.view, i) : i);
@@ -257,6 +259,33 @@
 
   <div class="ribbon-sep"></div>
 
+  <RibbonGroup label={t().ribbon.groups.tableSize}>
+    <div class="rb-col">
+      {#each TABLE_ALIGNS as a (a.key)}
+        <RibbonButton variant="small" icon={a.icon} cmd={`tableAlign-${a.cmd}`} label={a.label()} title={a.label()}
+          active={geometry?.align === a.key} disabled={!geometry} onclick={() => run((c) => c.setTableAlign(a.key))} />
+      {/each}
+    </div>
+    <div class="gap-grid">
+      <label class="field" data-cmd="tableWidth">
+        <span>{t().toolbarExpanded.hfField(t().image.width)}</span>
+        <input type="number" min="1" max="100" step="0.1" value={geometry ? geometry.width.toFixed(2) : ''} disabled={!geometry?.width}
+          onchange={(e) => run((c) => c.setTableWidth(parseFloat((e.currentTarget as HTMLInputElement).value)))} />
+      </label>
+      <label class="field" data-cmd="tableIndent">
+        <span>{t().ribbon.indentLeft}</span>
+        <input type="number" min="-10" max="100" step="0.1" value={geometry ? geometry.indent.toFixed(2) : ''} disabled={!geometry?.width}
+          onchange={(e) => run((c) => c.setTableIndent(parseFloat((e.currentTarget as HTMLInputElement).value)))} />
+      </label>
+    </div>
+    <div class="rb-col">
+      <RibbonButton variant="small" icon="autofitWindow" cmd="autofitWindow" label={t().ribbon.autofitWindow} disabled={!inTable} onclick={() => run((c) => c.autofitWindow())} />
+      <RibbonButton variant="small" icon="autofitContent" cmd="autofitContent" label={t().ribbon.autofitContent} disabled={!inTable} onclick={() => run((c) => c.autofitContent())} />
+    </div>
+  </RibbonGroup>
+
+  <div class="ribbon-sep"></div>
+
   <RibbonGroup label={t().ribbon.groups.tableData}>
     <span class="rb-menu-wrap" use:clickOutside={'tableSort'}>
       <button class="split-trigger" onclick={() => toggleMenu('tableSort')} title={t().table.sort}>
@@ -331,6 +360,22 @@
   }
 
   .rb-menu-wrap { position: relative; }
+
+  /* The Shape Format tab's Size fields (FrameTabs.svelte). */
+  .gap-grid { display: grid; grid-template-columns: auto; align-content: center; gap: 3px; }
+  .field { display: flex; align-items: center; gap: 6px; font: 12px var(--w-font); color: var(--w-text-dim); white-space: nowrap; }
+  .field > span { flex: 1; }
+  .field input {
+    width: 52px;
+    height: 24px;
+    border: 1px solid var(--w-border-strong);
+    border-radius: 3px;
+    background: var(--w-surface);
+    color: var(--w-text);
+    padding: 0 5px;
+    font: 12px var(--w-font);
+  }
+  .field input:focus { outline: none; border-color: var(--w-accent); }
 
   /* Wrapped onto two lines, as in Word — on one they are half the group's width.
      `min-content` breaks at every space, tighter than the button's own cap. */

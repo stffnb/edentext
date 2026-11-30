@@ -3,10 +3,11 @@
   import { isHeaderStyled } from '../editor/extensions/tableHeaderRow';
   import type { CellPadding } from '../editor/extensions/tableCellPadding';
   import { cellSideIndex } from '../editor/extensions/tableView';
+  import { tableGeometry } from '../editor/extensions/tableDistribute';
   import IslandMenu from './toolbar/IslandMenu.svelte';
   import CaptionDialog from './CaptionDialog.svelte';
   import Icon from './ribbon/Icon.svelte';
-  import { cellAttr, cellPadding, repeatsHeader, rowMayBreak } from './tableCells';
+  import { TABLE_ALIGNS, cellAttr, cellPadding, repeatsHeader, rowMayBreak } from './tableCells';
   import type { CellVerticalAlign } from '../editor/extensions/tableCellAlign';
   import ColorPicker from './ColorPicker.svelte';
   import TableBorderPicker from './TableBorderPicker.svelte';
@@ -48,6 +49,7 @@
   // header shading — so the two surfaces share one state, and one label.
   const isHeaderRow = $derived(tick >= 0 && !!editor && isHeaderStyled(editor.state, 'row'));
   const isHeaderCol = $derived(tick >= 0 && !!editor && isHeaderStyled(editor.state, 'column'));
+  const tableAlign = $derived(tick >= 0 && editor ? tableGeometry(editor.state)?.align : null);
 
   const currentCellColor = $derived(tick >= 0 && editor ? cellAttr(editor.state, 'backgroundColor') : null);
   // Where the content sits in the cell box; null = top, the default in both formats.
@@ -391,6 +393,18 @@
     onclick={() => run((c) => c.updateAttributes('tableRow', { cantSplit: mayBreak }))}
   >
     <Icon name="rowBreak" size={18} />
+  </button>
+  {#each TABLE_ALIGNS as a (a.key)}
+    <button class="tt-btn" class:active={tableAlign === a.key} title={a.label()} aria-label={a.label()} aria-pressed={tableAlign === a.key}
+      data-cmd={`tableAlign-${a.cmd}`} onclick={() => run((c) => c.setTableAlign(a.key))}>
+      <Icon name={a.icon} size={18} />
+    </button>
+  {/each}
+  <button class="tt-btn" title={t().ribbon.autofitWindow} aria-label={t().ribbon.autofitWindow} data-cmd="autofitWindow" onclick={() => run((c) => c.autofitWindow())}>
+    <Icon name="autofitWindow" size={18} />
+  </button>
+  <button class="tt-btn" title={t().ribbon.autofitContent} aria-label={t().ribbon.autofitContent} data-cmd="autofitContent" onclick={() => run((c) => c.autofitContent())}>
+    <Icon name="autofitContent" size={18} />
   </button>
 
   <span class="tt-sep"></span>

@@ -143,6 +143,13 @@ export function kitchenSinkDoc(): N {
       ] },
     ] },
     p([]),
+    // Aligned in the text width: centred between equal margins, right-aligned after one.
+    { type: 'table', attrs: { marginLeft: 3, marginRight: 3, align: 'center' }, content: [
+      { type: 'tableRow', content: [cell(p([t('zentriert')])), cell(p([t('schmal')]))] }] },
+    p([]),
+    { type: 'table', attrs: { marginLeft: 6, align: 'right' }, content: [
+      { type: 'tableRow', content: [cell(p([t('rechts')])), cell(p([t('bündig')]))] }] },
+    p([]),
     styledTable(),
 
     h(1, 'Bilder'),

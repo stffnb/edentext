@@ -175,7 +175,7 @@ function commitColumnWidths(
   view: EditorView,
   activeHandle: number,
   finalPercents: number[],
-  tableMargins?: { marginLeft: number; marginRight: number },
+  tableMargins?: { marginLeft: number; marginRight: number; align: null },
 ): void {
   const $cell = view.state.doc.resolve(activeHandle);
   const table = $cell.node(-1);
@@ -240,6 +240,7 @@ function startEdgeDrag(view: EditorView, event: MouseEvent, cellPos: number, sid
         commitColumnWidths(view, cellPos, last.percents, {
           marginLeft: round3(last.marginLeftPx / PX_PER_CM),
           marginRight: round3(last.marginRightPx / PX_PER_CM),
+          align: null,
         });
       }
       view.dispatch(view.state.tr.setMeta(tableColumnResizeKey, { setDragging: false } as ResizeAction));
@@ -423,6 +424,17 @@ export const TableColumnResize = Extension.create({
             default: 0,
             parseHTML: (element: HTMLElement) => marginCm(element.style.marginRight),
             renderHTML: () => ({}),
+          },
+          // 'center'/'right' (ODF table:align, Word's w:jc), null = left at marginLeft. The
+          // margins place the table either way; the attr is what the file says it aligns by.
+          align: {
+            default: null,
+            parseHTML: (element: HTMLElement) => {
+              const a = element.getAttribute('data-align');
+              return a === 'center' || a === 'right' ? a : null;
+            },
+            renderHTML: (attributes: Record<string, unknown>) =>
+              attributes.align ? { 'data-align': String(attributes.align) } : {},
           },
           // The direction the columns run in where it is not the page's (Word's
           // w:bidiVisual, ODF style:writing-mode on the table); null follows the page.

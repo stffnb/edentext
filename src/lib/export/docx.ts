@@ -3401,6 +3401,8 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
     // where it hangs into the page margin: what we write declares Word 2013
     // compatibility, where w:tblInd means exactly that.
     indent: (rtl ? mr : ml) ? { size: cmToTwip(rtl ? mr : ml), type: WidthType.DXA } : undefined,
+    ...(node.attrs?.align === 'center' ? { alignment: AlignmentType.CENTER }
+      : node.attrs?.align === 'right' ? { alignment: AlignmentType.RIGHT } : {}),
     layout: TableLayoutType.FIXED,
     margins: { marginUnitType: WidthType.DXA, top: cmToTwip(pad[0]), right: cmToTwip(pad[1]), bottom: cmToTwip(pad[2]), left: cmToTwip(pad[3]) },
     borders: {

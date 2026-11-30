@@ -4127,7 +4127,7 @@ function docxTableLook(tblPr: Element | null): string | null {
 // A table narrower than the text: w:tblInd indents its leading edge (the right one when
 // `mirrored`) unless w:jc centres it or sets it at the trailing edge; the width is the grid
 // or w:tblW. Below compatMode 15 the indent is to the cell's text (tblIndIsToText).
-function tableMargins(tbl: Element, weights: number[] | null, ctx: Ctx, leftPadCm: number, mirrored = false): { marginLeft?: number; marginRight?: number } | null {
+function tableMargins(tbl: Element, weights: number[] | null, ctx: Ctx, leftPadCm: number, mirrored = false): { marginLeft?: number; marginRight?: number; align?: string } | null {
   const tblPr = fc(tbl, 'tblPr');
   const content = ctx.contentWidthCm;
   const dxa = (el: Element | null) => (el?.getAttributeNS(W, 'type') ?? 'dxa') === 'dxa' ? intAttr(el, W, 'w') : null;
@@ -4155,7 +4155,8 @@ function tableMargins(tbl: Element, weights: number[] | null, ctx: Ctx, leftPadC
   const l = twipCm(Math.round((left / 2.54) * 1440)), r = snap(twipCm(Math.round((right / 2.54) * 1440)));
   // A zero side is the attr's default (null); rounding may also leave a -0 behind.
   const [ml, mr] = mirrored ? [r, l] : [l, r];
-  return { ...(Math.abs(ml) >= 0.005 ? { marginLeft: ml } : {}), ...(Math.abs(mr) >= 0.005 ? { marginRight: mr } : {}) };
+  return { ...(Math.abs(ml) >= 0.005 ? { marginLeft: ml } : {}), ...(Math.abs(mr) >= 0.005 ? { marginRight: mr } : {}),
+    ...(width != null && jc === 'center' ? { align: 'center' } : width != null && (jc === 'right' || jc === 'end') ? { align: 'right' } : {}) };
 }
 
 // A text box's blocks: no cell around them any more, whatever the box sits in. A table
