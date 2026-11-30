@@ -929,6 +929,9 @@ type Leaf = {
   cellStart?: boolean;
   rowStart?: boolean;
   rowEnd?: boolean;
+  // A row that may break across pages: its cells' leaves, each cell flowing from the row
+  // top. Read only when the whole row does not fit the rest of its page.
+  cells?: () => Leaf[];
   // A multi-column section fragment (columns.ts): pagination only pushes it when
   // the first block alone can't fit the remaining space (else columnsFlow.ts splits
   // the overflow at a block boundary).
@@ -1714,64 +1717,86 @@ export const PageBreaks = Extension.create({
                 continue;
               }
               openGroup = null;
-              if (rowHeight <= contentHeight) {
+              // A row may break across pages as its lines fall (LibreOffice and Word, unless
+              // the row says no). One with a height of its own, in a span group, under a
+              // repeated header or in a cell's own table moves whole.
+              const mayBreak = !inTableCell && !leader && tr.dataset.cantSplit !== 'true'
+                && !tr.style.height && tableEl?.dataset.repeatHeader !== 'true';
+              const rowTop = naturalTopOf(tr);
+              // A row taller than a page breaks in its cells; so did one the last pass
+              // broke, whose cells hold spacers only their own walk takes back out.
+              const [start, above] = [leaves.length, cumulativeSpacerHeight];
+              if (rowHeight > contentHeight || tr.querySelector('[data-page-break-spacer]')) flowCells(tr);
+              const inCells = cumulativeSpacerHeight - above;
+              if (rowHeight - inCells <= contentHeight) {
                 // Row fits on a page → atomic leaf; the table breaks between rows.
-                const rowTop = naturalTopOf(tr);
+                leaves.length = start;
                 const rowLeaf: Leaf = {
                   el: tr,
                   kind: 'atomic',
                   naturalTop: seenRealRow ? rowTop : tableTop,
-                  naturalHeight: seenRealRow ? rowHeight : rowTop + rowHeight - tableTop,
+                  naturalHeight: (seenRealRow ? rowHeight : rowTop + rowHeight - tableTop) - inCells,
                   spaceAbove: seenRealRow ? 0 : spaceAbove,
                   tableRow: { columns, wrapperEl, isFirstRow: !seenRealRow },
                   forceBreakBefore: freshPage && !seenRealRow,
                   refs: refsWithin(tr),
                 };
+                if (mayBreak && !rowLeaf.forceBreakBefore) {
+                  const dropped = cumulativeDropped;
+                  rowLeaf.cells = () => {
+                    const [s, d, at] = [cumulativeSpacerHeight, cumulativeDropped, leaves.length];
+                    [cumulativeSpacerHeight, cumulativeDropped] = [above, dropped];
+                    flowCells(tr);
+                    [cumulativeSpacerHeight, cumulativeDropped] = [s, d];
+                    return leaves.splice(at);
+                  };
+                }
                 leaves.push(rowLeaf);
                 if (leader === tr) openGroup = rowLeaf;
-              } else {
-                // Row taller than a page: each cell is an independent flow from the row
-                // top, breaking in its own column. Walk every cell, resetting the spacer
-                // baseline per cell; the row consumes the tallest cell's spacers.
-                const cells = (Array.from(tr.children) as HTMLElement[]).filter(
-                  c => c.tagName === 'TD' || c.tagName === 'TH',
-                );
+              } else if (tr.dataset.cantSplit === 'true' || (freshPage && !seenRealRow)) {
                 // A row that may not break starts on a fresh page before it breaks there
                 // anyway (LibreOffice): a zero-height leaf forcing the row's own spacer.
-                if (tr.dataset.cantSplit === 'true' || (freshPage && !seenRealRow)) {
-                  leaves.push({
-                    el: tr,
-                    kind: 'atomic',
-                    naturalTop: naturalTopOf(tr),
-                    naturalHeight: 0,
-                    tableRow: { columns, wrapperEl, isFirstRow: !seenRealRow },
-                    forceBreakBefore: true,
-                  });
-                }
-                const baseline = cumulativeSpacerHeight;
-                let maxDelta = 0;
-                let rowStartSet = false;
-                let rowLastLeafIdx = -1;
-                for (const cell of cells) {
-                  cumulativeSpacerHeight = baseline; // reset for this cell's flow
-                  const startIdx = leaves.length;
-                  walk(cell, true);
-                  if (leaves.length > startIdx) {
-                    leaves[startIdx].cellStart = true;
-                    if (!rowStartSet) {
-                      leaves[startIdx].rowStart = true;
-                      rowStartSet = true;
-                    }
-                    rowLastLeafIdx = leaves.length - 1;
-                  }
-                  maxDelta = Math.max(maxDelta, cumulativeSpacerHeight - baseline);
-                }
-                // The row's height grows by the tallest cell's spacer total.
-                cumulativeSpacerHeight = baseline + maxDelta;
-                if (rowLastLeafIdx >= 0) leaves[rowLastLeafIdx].rowEnd = true;
+                leaves.splice(start, 0, {
+                  el: tr,
+                  kind: 'atomic',
+                  naturalTop: rowTop,
+                  naturalHeight: 0,
+                  tableRow: { columns, wrapperEl, isFirstRow: !seenRealRow },
+                  forceBreakBefore: true,
+                });
               }
               seenRealRow = true;
             }
+          }
+
+          // A row's cells as independent flows from the row top, each breaking in its own
+          // column. Walk every cell, resetting the spacer baseline per cell; the row
+          // consumes the tallest cell's spacers.
+          function flowCells(tr: HTMLElement) {
+            const cells = (Array.from(tr.children) as HTMLElement[]).filter(
+              c => c.tagName === 'TD' || c.tagName === 'TH',
+            );
+            const baseline = cumulativeSpacerHeight;
+            let maxDelta = 0;
+            let rowStartSet = false;
+            let rowLastLeafIdx = -1;
+            for (const cell of cells) {
+              cumulativeSpacerHeight = baseline; // reset for this cell's flow
+              const startIdx = leaves.length;
+              walk(cell, true);
+              if (leaves.length > startIdx) {
+                leaves[startIdx].cellStart = true;
+                if (!rowStartSet) {
+                  leaves[startIdx].rowStart = true;
+                  rowStartSet = true;
+                }
+                rowLastLeafIdx = leaves.length - 1;
+              }
+              maxDelta = Math.max(maxDelta, cumulativeSpacerHeight - baseline);
+            }
+            // The row's height grows by the tallest cell's spacer total.
+            cumulativeSpacerHeight = baseline + maxDelta;
+            if (rowLastLeafIdx >= 0) leaves[rowLastLeafIdx].rowEnd = true;
           }
 
           function walk(container: HTMLElement, inTableCell = false) {
@@ -2237,6 +2262,24 @@ export const PageBreaks = Extension.create({
                 taken += h;
               }
 
+              // A row that may break and does not fit: its cells take its place where a first line
+              // of every cell fits the page and a block is left to cross it (as LibreOffice breaks).
+              // A cell set to the middle or bottom re-centres around a spacer: its row stays whole.
+              if (leaf.cells && effectiveBottom > contentEnd) {
+                const room = contentEnd - effectiveTop;
+                const flow = Array.from(leaf.el.children).every((c) => getComputedStyle(c).verticalAlign === 'top') ? leaf.cells() : [];
+                leaf.cells = undefined;
+                const within = (c: Leaf) => c.naturalTop - leaf.naturalTop;
+                const fits = flow.every((c) => !c.cellStart || within(c) + (c.kind === 'atomic'
+                  ? c.naturalHeight
+                  : firstLinesHeight(c.el, scale, 1, c.naturalHeight).h + (parseFloat(getComputedStyle(c.el).paddingTop) || 0)) <= room);
+                if (fits && flow.some((c) => within(c) + c.naturalHeight - (c.hang ?? 0) > room)) {
+                  leaves.splice(i, 1, ...flow);
+                  i--;
+                  continue;
+                }
+              }
+
               // A leaf may need several spacers: a splittable block taller than one
               // page crosses multiple boundaries, one break each.
               const breaks: {
@@ -2411,7 +2454,8 @@ export const PageBreaks = Extension.create({
                   let boundaryNatural = contentEnd - effectiveTop;
                   let targetPage = page + 1;
                   let extraShift = 0;
-                  const guarded = leaf.naturalHeight <= CONTENT_HEIGHT
+                  // A cell has no widow-orphan rule: its row breaks at any line (probed in LibreOffice).
+                  const guarded = leaf.naturalHeight <= CONTENT_HEIGHT && !leaf.inTableCell
                     && leaf.el.getAttribute('data-widow-control') !== 'false';
                   // Taller than a page slot: the widow-orphan rule is unsatisfiable there,
                   // and splitting beats overflowing.
