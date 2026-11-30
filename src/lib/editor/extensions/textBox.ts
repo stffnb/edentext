@@ -10,7 +10,7 @@ import type { EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { placeFrameSoon, placeInColumn, placeTogether, freeDragX } from './pageBreaks';
-import { HANDLES, MIN_SIZE_PX, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, applyRunThrough, runInZone, clearPagePlace, startFreeMove, droppedFrameAttrs, takeFocus, type WrapMode } from './image';
+import { HANDLES, MIN_SIZE_PX, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, clearPagePlace, startFreeMove, droppedFrameAttrs, takeFocus, type WrapMode } from './image';
 import { SHAPES, asFillGradient, asOpacity, rgba, gradientCss, gradientLine, type FillGradient, asShapeShadow, shadowCss, type ShapeShadow, asStrokeDash, dashArray, dashBorder, type StrokeDash, shapePath, linePaths, pathHeadPaths, arrowHeadPx, isShapeKind, isLineKind, outlineLayers, shadeColor, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../../utils/shapes';
 import type { ResolvedGeometry } from '../../utils/enhancedGeometry';
 import { cmToPx } from '../../storage/pageMargins';
@@ -50,6 +50,16 @@ export function bandStrokeCm(a: Record<string, unknown> | undefined): number {
   if (!a || a.wrap !== 'topBottom' || !a.strokeColor || a.wrapFromPage || a.wrapFromBody || typeof a.anchorPage === 'number' || (isShapeKind(a.shapeKind) && isLineKind(a.shapeKind))) return 0;
   const pt = typeof a.strokeWidthPt === 'number' && a.strokeWidthPt > 0 ? a.strokeWidthPt : 1;
   return Math.ceil((pt / 2) * (2.54 / 72) * 1000) / 1000;
+}
+
+// A drawn shape's stroke straddles its edge too, and LibreOffice keeps a side-wrapped one's
+// text off the outer half (probed, 6pt: 1.06mm further off); a frame's border lies inside it.
+function sideStrokeGap(a: Record<string, unknown>): WrapGap {
+  const g = wrapGap(a.wrapDist);
+  const drawn = (isShapeKind(a.shapeKind) && a.shapeKind !== 'textbox' && !isLineKind(a.shapeKind)) || (typeof a.shapePath === 'string' && !!a.shapePath);
+  if (!drawn || !a.strokeColor) return g;
+  const half = ((typeof a.strokeWidthPt === 'number' && a.strokeWidthPt > 0 ? a.strokeWidthPt : 1) / 2) * (2.54 / 72);
+  return { top: g.top + half, right: g.right + half, bottom: g.bottom + half, left: g.left + half };
 }
 
 // The width a box's text runs in (cm): what a table in it is measured against.
@@ -1138,9 +1148,10 @@ class TextBoxView {
       runInZone(this.view, d, edge, this.offX(), this.offY(), a.wrapDist, a.zIndex);
     } else if (a.wrap === 'left' || a.wrap === 'right') {
       d.style.float = a.wrap;
-      d.style.margin = frameMargins(a.wrap, a.wrapOffset, this.wrapperWidth(), null, a.wrapDist);
-      unstackFloat(d, a.wrap, a.wrapOffset, a.wrapDist);
-      sinkFrame(d, a, this.turn);
+      const dist = sideStrokeGap({ ...a });
+      d.style.margin = frameMargins(a.wrap, a.wrapOffset, this.wrapperWidth(), null, dist);
+      unstackFloat(d, a.wrap, a.wrapOffset, dist);
+      sinkFrame(d, { ...a, wrapDist: dist }, this.turn);
     } else if (a.wrap === 'through') {
       // Behind the text, which is what a shape with no run-through of its own exports as
       // — and under a picture behind the text too (-1), which is the order LibreOffice
