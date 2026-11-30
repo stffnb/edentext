@@ -123,6 +123,32 @@ export const SHAPES: Record<ShapeKind, ShapePreset> = {
   lineDoubleArrow: { odf: 'line', prst: 'straightConnector1', line: 'both' },
 };
 
+// DrawingML measures these presets' insets against the shorter side, where the editor's
+// outline is a share of one side: [guide, its default, that share, the side]. The adjust
+// value that draws the editor's outline therefore depends on the box's proportions.
+type Adjust = readonly [name: string, def: number, share?: number, along?: 'w' | 'h'];
+const INSET: Adjust[] = [['adj', 25000, 0.25, 'w']];
+const ADJUST: Partial<Record<ShapeKind, Adjust[]>> = {
+  roundRect: [['adj', 16667]],
+  hexagon: INSET, trapezoid: INSET, parallelogram: INSET,
+  rightArrow: [['adj1', 50000], ['adj2', 50000, 0.5, 'w']], leftArrow: [['adj1', 50000], ['adj2', 50000, 0.5, 'w']],
+  upArrow: [['adj1', 50000], ['adj2', 50000, 0.5, 'h']], downArrow: [['adj1', 50000], ['adj2', 50000, 0.5, 'h']],
+};
+const adjustFor = ([, def, share, along]: Adjust, w: number, h: number): number =>
+  share && w > 0 && h > 0 ? Math.round((share * (along === 'h' ? h : w) * 100000) / Math.min(w, h)) : def;
+
+/** The adjust values a DrawingML preset needs to draw `kind` as the editor does at w×h; defaults left out. */
+export function shapeAdjust(kind: ShapeKind, w: number, h: number): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const a of ADJUST[kind] ?? []) if (adjustFor(a, w, h) !== a[1]) out[a[0]] = adjustFor(a, w, h);
+  return out;
+}
+
+/** Whether a file's preset with these adjust values is the outline the editor draws for `kind`. */
+export function drawnAsKind(kind: ShapeKind, adj: Record<string, number>, w: number, h: number): boolean {
+  return (ADJUST[kind] ?? []).every((a) => Math.abs((adj[a[0]] ?? a[1]) - adjustFor(a, w, h)) <= 100);
+}
+
 export function isLineKind(kind: ShapeKind): boolean {
   return !!SHAPES[kind].line;
 }

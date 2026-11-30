@@ -22,7 +22,7 @@ import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
 import { isSvgDataUrl, svgToPngDataUrl } from '../import/imageFormats';
 import { TEXTBOX_PADDING_CM, boxTextWidthCm, type TextVAlign } from '../editor/extensions/textBox';
 import { colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
-import { SHAPES, boxHeads, isShapeKind, isLineKind, drawingMlPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
+import { SHAPES, shapeAdjust, boxHeads, isShapeKind, isLineKind, drawingMlPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
 import { cellFormatCode, isCellFormat } from '../utils/cellFormat';
 import { rtlRunFlags } from '../utils/bidi';
 import { cjkDocFont, langSlot, type ExportLanguage } from '../storage/documentLanguage';
@@ -1790,12 +1790,14 @@ function textBoxDrawingXml(box: TextBoxDocx, index: number, parts: TxbxParts): s
   const area = box.shapeTextArea;
   const rect = area ? `<a:rect l="${Math.round((area[0] * cx) / 100)}" t="${Math.round((area[1] * cy) / 100)}"`
     + ` r="${Math.round((area[2] * cx) / 100)}" b="${Math.round((area[3] * cy) / 100)}"/>` : '';
+  // The adjust values under which the preset is the outline the editor draws at this size.
+  const adjust = Object.entries(shapeAdjust(box.shapeKind, cx, cy)).map(([n, v]) => `<a:gd name="${n}" fmla="val ${v}"/>`).join('');
   const geom = preset
     ? `<a:prstGeom prst="${preset.name}"><a:avLst>${Object.entries(preset.adj)
       .map(([n, v]) => `<a:gd name="${escapeXml(n)}" fmla="val ${Math.round(v)}"/>`).join('')}</a:avLst></a:prstGeom>`
     : box.shapePath
     ? `<a:custGeom><a:avLst/>${rect}<a:pathLst>${drawingMlPath(box.shapePath, cx, cy)}</a:pathLst></a:custGeom>`
-    : `<a:prstGeom prst="${SHAPES[box.shapeKind].prst}"><a:avLst/></a:prstGeom>`;
+    : `<a:prstGeom prst="${SHAPES[box.shapeKind].prst}">${adjust ? `<a:avLst>${adjust}</a:avLst>` : '<a:avLst/>'}</a:prstGeom>`;
   // Word draws the `line` preset down the frame's diagonal and flips it to reach the
   // other one; a line carries no fill and no text body.
   const flip = ((line && box.flipH) || preset?.flipH ? ' flipH="1"' : '') + ((line && box.flipV) || preset?.flipV ? ' flipV="1"' : '');

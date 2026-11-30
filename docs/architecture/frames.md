@@ -92,14 +92,9 @@ that distortion), the ODF export scales the same points into the 21600 viewBox o
 `draw:enhanced-path`, and Word gets the preset's `prst` name and draws its own geometry.
 Adding a shape is one entry in `SHAPES` — no icon, no export branch, no importer case.
 
-- The three rectangular kinds keep the geometry **LibreOffice itself writes**; a polygon
-  derives its own. The round rectangle carries its stretch point and equations: its bare
-  path is scaled with the box and LibreOffice drew the right corners as long arcs (probed).
-  The editor rounds it by a sixth of the shorter side, both formats' default.
-- A **rotated** plain box holding only paragraphs of text goes to ODF as a `rectangle`
-  shape, which reads back as a plain box: LibreOffice turns no text frame (probed, the
-  frame's `draw:transform` is ignored). With a list, a table or a picture inside it stays a
-  frame, which a shape's text cannot hold, and shows unrotated there.
+- The three rectangular kinds keep the geometry **LibreOffice itself writes**; a polygon derives its own. The round rectangle carries its stretch point and equations: its bare path is scaled with the box and LibreOffice drew the right corners as long arcs (probed). The editor rounds it by a sixth of the shorter side, both formats' default.
+- A **rotated** plain box holding only paragraphs of text goes to ODF as a `rectangle` shape, which reads back as a plain box: LibreOffice turns no text frame (probed, the frame's `draw:transform` is ignored). With a list, a table or a picture inside it stays a frame, which a shape's text cannot hold, and shows unrotated there.
+- **DrawingML measures a preset's insets against the shorter side** (an arrow's head, a hexagon's, trapezoid's or parallelogram's slant, a round rectangle's corner), where the editor's outline is a share of one side. The DOCX export writes the adjust values that make the preset the editor's outline at the box's size (`shapeAdjust`), and both importers keep a preset as one of the editor's kinds only where its adjust values draw that outline (`drawnAsKind`); any other — Word's default arrow in a wide box — stays the preset, drawn from its formulas like the ones below.
 - A ring (pentagon, star) is stretched onto the whole box per axis (`fit`): an
   odd-cornered shape leaves gaps at its bounds, and the presets both word processors draw
   fill their frame.
@@ -127,9 +122,7 @@ The three share their `odf`/`prst` names, because **the heads are what tell them
 importers read the heads a file declares and `lineKindFor` names the kind, so a `straightConnector1`
 with no heads is a plain line and a `line` preset with both is a double arrow.
 
-- **ODF** gives a line its own element — `<draw:line svg:x1/y1/x2/y2>`, no width or
-  height and no `svg:x`/`svg:y`: an offset from the anchor is in the endpoints themselves,
-  as LibreOffice writes and reads them (probed: an `svg:x` there is ignored) — and its heads are a **named marker**, so `applyTextBoxes` also writes the one
+- **ODF** gives a line its own element — `<draw:line svg:x1/y1/x2/y2>`, no width or height and no `svg:x`/`svg:y`: an offset from the anchor is in the endpoints themselves, as LibreOffice writes and reads them (probed: an `svg:x` there is ignored) — and its heads are a **named marker**, so `applyTextBoxes` also writes the one
   `<draw:marker draw:name="Arrow">` definition into `styles.xml`, LibreOffice's own name
   and path. It goes in only when a line asks for it, and needs `ensureDrawNamespaces`:
   an undeclared `draw:` prefix there makes the whole file unreadable.

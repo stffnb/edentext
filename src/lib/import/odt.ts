@@ -25,7 +25,7 @@ import { knownNumFormat, listStart, odfNumFormatOf, orderedTypeFromFormat, order
 import { bulletCharAttr, bulletCharFromOdf } from '../utils/bulletListTypes';
 import { docxPicture, matchFormat, toDateValue, type Token } from '../utils/dateTime';
 import {
-  shapeFromOdfType, lineKindFor, pathHeadsFor, parseSvgPath, parseOdfPoints, fitPath, isOpenOutline, type ShapeKind,
+  shapeFromOdfType, drawnAsKind, lineKindFor, pathHeadsFor, parseSvgPath, parseOdfPoints, fitPath, isOpenOutline, type ShapeKind,
 } from '../utils/shapes';
 import { resolveGeometry, type ResolvedGeometry } from '../utils/enhancedGeometry';
 import { isPresetName, presetAdjust } from '../utils/shapePresets';
@@ -879,6 +879,11 @@ function convertShape(el: Element, ctx: Ctx): Node | null {
     const geo = el.getElementsByTagNameNS(NS.draw, 'enhanced-geometry')[0];
     const type = geo?.getAttributeNS(NS.draw, 'type') ?? '';
     kind = shapeFromOdfType(type);
+    // A DrawingML preset stays one of the editor's kinds only where its adjust values
+    // draw that outline (see `drawnAsKind`); otherwise it is read from its formulas.
+    if (kind && type.startsWith('ooxml-') && isPresetName(type.slice(6)) && geo.hasAttributeNS(NS.draw, 'modifiers')
+      && !drawnAsKind(kind, presetAdjust(type.slice(6), (geo.getAttributeNS(NS.draw, 'modifiers') ?? '').trim().split(/\s+/).filter(Boolean).map(Number)),
+        lengthToCm(el.getAttributeNS(NS.svg, 'width')) ?? 0, lengthToCm(el.getAttributeNS(NS.svg, 'height')) ?? 0)) kind = null;
     // A shape no preset covers still draws from the outline it carries: LibreOffice
     // writes a freeform as `non-primitive` plus the path, any other shape with formulas.
     // A DrawingML preset (`ooxml-name`) stays one, so it keeps resizing as a preset.

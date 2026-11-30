@@ -24,9 +24,9 @@ import { builtinTableStyles, parseTableLook, resolveTableCell, tableLookAttr } f
 import { formatOrdinal, listStart, knownNumFormat, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { bulletCharAttr, bulletCharFromDocx } from '../utils/bulletListTypes';
 import { DATE_FORMATS, TIME_FORMATS, docxPicture, findFormat, toDateValue } from '../utils/dateTime';
-import { shapeFromPrst, isLineKind, lineKindFor, parseSvgPath, parseVmlPath, fitPath, pathHeadsFor, isOpenOutline, joinOutlineParts, shadeFromDrawingMl, asTextArea, type OutlinePart, type PathCmd, type DrawingMlPreset } from '../utils/shapes';
+import { shapeFromPrst, drawnAsKind, isLineKind, lineKindFor, parseSvgPath, parseVmlPath, fitPath, pathHeadsFor, isOpenOutline, joinOutlineParts, shadeFromDrawingMl, asTextArea, type OutlinePart, type PathCmd, type DrawingMlPreset } from '../utils/shapes';
 import { drawingMlArc, drawingMlGuides, drawingMlValue, type ResolvedGeometry } from '../utils/enhancedGeometry';
-import { presetGeometry } from '../utils/shapePresets';
+import { isPresetName, presetGeometry } from '../utils/shapePresets';
 import { imageDataUrl, placeholderImage, SPACER_IMAGE, unzipArchive, type ConvertedImages } from './imageFormats';
 import { parseImportXml } from './importLimits';
 import { PX_PER_CM, cmToPx, fitMargins, type PageMargins } from '../storage/pageMargins';
@@ -3453,7 +3453,10 @@ function convertWpsShape(wsp: Element, root: Element, isAnchor: boolean, ctx: Ct
   // The shape's own size in its own space: a group member's lives on its xfrm.
   const ext = nsChild(xfrm, A, 'ext');
   const [ew, eh] = [intAttr(ext, '', 'cx') || cx || 0, intAttr(ext, '', 'cy') || cy || 0];
-  const known = shapeFromPrst(prst);
+  // One of the editor's kinds only where the file's adjust values draw that outline:
+  // an arrow's head or a corner set otherwise stays the preset, drawn from its formulas.
+  const named = shapeFromPrst(prst);
+  const known = named && prstGeom && isPresetName(prst) && !drawnAsKind(named, presetOf(prstGeom, prst, xfrm).adj, ew, eh) ? null : named;
   const own = custGeomOutline(spPr, ew, eh, xfrm?.getAttribute('flipH') === '1', xfrm?.getAttribute('flipV') === '1');
   const preset = !own.path && prstGeom && !known ? presetOf(prstGeom, prst, xfrm) : null;
   const geo = preset ? presetGeometry(preset, ew, eh) : own;
