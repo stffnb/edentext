@@ -419,10 +419,9 @@ export function sinkToOffset(d: HTMLElement, y: unknown): number | null {
   return gap;
 }
 
-// The document's JSON with each side-wrapped picture that stands below its paragraph's top
-// carrying that distance as its wrapOffsetY: a file places a frame from the paragraph, and
-// one without an offset is drawn at its top, lines above where the anchor shows it here.
-// Rounded up, or the line ending at the frame's top would wrap beside it too.
+// The document's JSON with each side-wrapped picture standing below where its wrapOffsetY
+// puts it carrying that distance from its paragraph's top, which is what a file places a
+// frame by. Rounded up, or the line ending at the frame's top would wrap beside it too.
 type JsonNode = { type?: string; attrs?: Record<string, unknown>; content?: JsonNode[] };
 export function withFloatOffsets<T extends JsonNode>(view: EditorView, json: T): T {
   const offsets: (number | null)[] = [];
@@ -430,12 +429,14 @@ export function withFloatOffsets<T extends JsonNode>(view: EditorView, json: T):
     if (node.type.name !== 'image') return true;
     const a = node.attrs, el = view.nodeDOM(pos), block = el instanceof HTMLElement ? el.parentElement : null;
     let cm: number | null = null;
-    if (block && (a.wrap === 'left' || a.wrap === 'right') && a.wrapOffsetY == null && typeof a.anchorPage !== 'number' && !a.wrapFromPage && !a.wrapFromBody) {
+    // In a multi-column section the block's box spans its columns: nothing sound to read.
+    if (block && (a.wrap === 'left' || a.wrap === 'right') && typeof a.anchorPage !== 'number' && !a.wrapFromPage && !a.wrapFromBody && !block.closest('[style*="column-count"]')) {
       const box = block.getBoundingClientRect(), scale = box.width / block.offsetWidth || 1;
       const frame = el as HTMLElement, rotor = frame.querySelector<HTMLElement>('.image-rotor');
       // The unrotated box's top, which is what a file's offset places.
       const px = (frame.getBoundingClientRect().top - box.top) / scale + (rotor ? Math.max(0, frame.offsetHeight - rotor.offsetHeight) / 2 : 0);
-      if (px >= 1) cm = Math.ceil((px * 2.54 * 1000) / 96) / 1000;
+      // An offset the frame stands at is kept as it is: a save moves nothing by rounding.
+      if (px >= 1 + (typeof a.wrapOffsetY === 'number' ? Math.max(0, cmToPx(a.wrapOffsetY)) : 0)) cm = Math.ceil((px * 2.54 * 1000) / 96) / 1000;
     }
     offsets.push(cm);
     return false;
@@ -455,26 +456,25 @@ export function withFloatOffsets<T extends JsonNode>(view: EditorView, json: T):
   return sized && i === offsets.length ? out : json;
 }
 
-// Where a float dragged `dx` screen px sideways lands: a side float takes the side its
-// middle is dropped on and its left edge in the column as wrapOffset, flush within 4px of
-// that side; a band moves along its band. null where the drag was not sideways.
-// ponytail: the x lands on the release, the drag previews the line only.
-function floatAcross(view: EditorView, pos: number, node: PMNode, dx: number): Record<string, unknown> | null {
-  const { wrap, width: w } = node.attrs, el = view.nodeDOM(pos);
+// Where a float lands whose middle a drag of `dx` by `dy` screen px left at screen x `mid`,
+// set once on the release: a side float takes the side of its middle (its gaps swap with it)
+// and its left edge in the column as wrapOffset, flush within 4px; a band moves along its band.
+function floatAcross(view: EditorView, pos: number, node: PMNode, mid: number, dx: number, dy: number): Record<string, unknown> | null {
+  const { wrap, width: w, wrapDist: d } = node.attrs, el = view.nodeDOM(pos);
   if (!(el instanceof HTMLElement) || typeof w !== 'number' || node.attrs.wrapAlign) return null;
   if (wrap !== 'left' && wrap !== 'right' && wrap !== 'topBottom') return null;
   const box = (el.closest('td,th,.textbox-content') ?? el.closest('.tiptap')) as HTMLElement | null;
-  const rotor = el.querySelector('.image-rotor');
-  if (!box || !rotor || el.closest('[style*="column-count"], .hf-zone')) return null;
+  if (!box || el.closest('[style*="column-count"], .hf-zone')) return null;
   const b = box.getBoundingClientRect(), s = b.width / box.offsetWidth || 1, cs = getComputedStyle(box);
-  if (Math.abs(dx / s) < 4) return null;
-  const r = rotor.getBoundingClientRect(), room = Math.max(0, frameRoomPx(el) - w);
-  const from = (r.left + r.width / 2 - b.left) / s - parseFloat(cs.borderLeftWidth) - parseFloat(cs.paddingLeft) - w / 2;
-  const left = clamp(from + dx / s, 0, room);
+  // Sideways on purpose only: a drag down the page wavers by more than 4px.
+  if (Math.abs(dx / s) < Math.max(4, Math.abs(dy / s) / 2)) return null;
+  const room = Math.max(0, frameRoomPx(el) - w);
+  const left = clamp((mid - b.left) / s - parseFloat(cs.borderLeftWidth) - parseFloat(cs.paddingLeft) - w / 2, 0, room);
   const cm = Math.round((left * 2.54 * 1000) / 96) / 1000;
   if (wrap === 'topBottom') return { wrapOffset: Math.abs(left - room / 2) < 4 ? null : cm };
   const side = left < room / 2 ? 'left' : 'right';
-  return { wrap: side, wrapOffset: (side === 'left' ? left : room - left) < 4 ? null : cm };
+  const gap = side !== wrap && d && typeof d === 'object' ? { wrapDist: { ...d, left: d.right, right: d.left } } : null;
+  return { wrap: side, wrapOffset: (side === 'left' ? left : room - left) < 4 ? null : cm, ...gap };
 }
 
 // The page text height in px, capping how tall an image can be stretched. Read live
@@ -497,7 +497,8 @@ export function frameRoomPx(el: Element | null): number {
   if (!box) return 10000;
   const cs = getComputedStyle(box);
   const w = box.clientWidth - parseFloat(cs.paddingLeft || '0') - parseFloat(cs.paddingRight || '0');
-  return Math.max(MIN_SIZE_PX, w || 10000);
+  // A box not laid out yet has no width to subtract its padding from: unknown, not narrow.
+  return w > 0 ? Math.max(MIN_SIZE_PX, w) : 10000;
 }
 
 // setNodeMarkup replaces a leaf node outright, so the node selection maps off it and an
@@ -1147,6 +1148,8 @@ class ImageView {
     let raf = 0;
     let lastX = event.clientX;
     let lastY = event.clientY;
+    // Its middle at the press: the drop is counted from here, wherever it is re-anchored.
+    const rotor = this.dom.querySelector('.image-rotor')?.getBoundingClientRect();
 
     const lineTop = (pos: number): number | null => {
       try { return coordsAt(view, pos).top; } catch { return null; }
@@ -1177,9 +1180,9 @@ class ImageView {
         tr.delete(curPos, curPos + node.nodeSize);
         const ip = tr.mapping.map(target);
         // A float goes to the line it is dropped on: an offset from its old paragraph's
-        // top would hold it there, and a save would write that place.
-        const floats = this.attrWrap() !== 'inline' && node.attrs.wrapOffsetY != null;
-        tr.insert(ip, floats ? node.type.create({ ...node.attrs, wrapOffsetY: null }, null, node.marks) : node);
+        // top would hold it there, and one counted from the page says nothing without it.
+        const a = node.attrs, placed = this.attrWrap() !== 'inline' && (a.wrapOffsetY != null || a.wrapFromPage || a.wrapFromBody);
+        tr.insert(ip, placed ? node.type.create({ ...a, wrapOffsetY: null, wrapFromPage: false, wrapFromBody: false }, null, node.marks) : node);
         tr.setSelection(NodeSelection.create(tr.doc, ip));
         tr.setMeta('composition', group);
         if (firstMove) closeGroup(tr);
@@ -1200,7 +1203,8 @@ class ImageView {
       if (raf) { win.cancelAnimationFrame(raf); step(); }
       // Its place across the column follows the pointer too, set once on the release.
       const node = view.state.doc.nodeAt(curPos);
-      const across = node?.type.name === 'image' ? floatAcross(view, curPos, node, lastX - event.clientX) : null;
+      const dx = lastX - event.clientX;
+      const across = node?.type.name === 'image' && rotor ? floatAcross(view, curPos, node, rotor.left + rotor.width / 2 + dx, dx, lastY - event.clientY) : null;
       if (across) {
         const tr = atomAttrTr(view.state, curPos, { ...node!.attrs, ...across }).setMeta('composition', group);
         if (firstMove) closeGroup(tr);
