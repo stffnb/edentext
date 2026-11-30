@@ -1315,7 +1315,7 @@ type TextBoxExport = {
 // Whether a box holds only what a drawing shape's text can: paragraphs of text. A list,
 // a table or a picture needs the text frame.
 function holdsPlainText(node: TiptapNode): boolean {
-  return (node.content ?? []).every((b) => (b.type === 'paragraph' || b.type === 'heading')
+  return (node.content ?? []).every((b) => b.type === 'paragraph'
     && (b.content ?? []).every((c) => c.type === 'text' || c.type === 'hardBreak'));
 }
 
@@ -5446,7 +5446,7 @@ function textBoxGraphicStyle(box: TextBoxExport, index: number): string {
     + (isFrame && !box.fill ? ' draw:opacity="0%"' : '');
   const stroke = isFrame
     ? (box.stroke
-      ? `fo:border="${r3(box.strokeWidthPt)}pt ${dashBorder(box.strokeDash)} ${normalizeColor(box.stroke) ?? '#000000'}"`
+      ? `fo:border="${r3(box.strokeWidthPt)}pt ${box.strokeDash === 'dashDot' ? 'dash-dot' : dashBorder(box.strokeDash)} ${normalizeColor(box.stroke) ?? '#000000'}"`
       : 'fo:border="none"')
     : (box.stroke
       ? `draw:stroke="${box.strokeDash ? `dash" draw:stroke-dash="${ODF_DASH[box.strokeDash].name}` : 'solid'}" svg:stroke-color="${normalizeColor(box.stroke) ?? '#000000'}" svg:stroke-width="${r3(box.strokeWidthPt)}pt"`
@@ -5464,12 +5464,13 @@ function textBoxGraphicStyle(box: TextBoxExport, index: number): string {
       ` style:horizontal-rel="${box.wrap === 'through' && box.wrapOffsetCm != null ? 'paragraph' : 'paragraph-content'}"` +
       ` style:vertical-pos="${box.wrapOffsetYCm != null ? 'from-top' : 'top'}"` +
       ` style:vertical-rel="${verticalRel(box)}"`;
-  // auto-grow only for plain text boxes; a custom-shape needs both explicitly
-  // false, or LibreOffice's shape autofit shrinks it to its text, and wrap on, or its
-  // text runs on one line out of the shape.
+  // auto-grow only for plain text boxes: on a custom-shape LibreOffice's autofit shrinks it
+  // to its text, and without wrap the text runs out on one line. A growing box written as
+  // a rectangle names its minimum height instead, which tells it from a fixed one.
   const grow = isFrame
     ? ' draw:auto-grow-height="true"'
-    : ' draw:auto-grow-height="false" draw:auto-grow-width="false" fo:wrap-option="wrap"';
+    : ' draw:auto-grow-height="false" draw:auto-grow-width="false" fo:wrap-option="wrap"'
+      + (box.shapeKind === 'textbox' && !box.shapePath && !box.fixedHeight ? ` fo:min-height="${box.heightCm}cm"` : '');
   // An arrow head is a named marker in ODF, defined once in styles.xml.
   const heads = boxHeads(box.shapeKind, box.arrowHeads, box.shapePath);
   const marker = (side: 'start' | 'end') =>

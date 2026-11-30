@@ -588,6 +588,9 @@ function shapeFill(gp: PropMap, defaultSolid: boolean): string | null {
   return solid ? normalizeColor(gp['draw:fill-color'] ?? '') ?? null : null;
 }
 
+// The dashed line styles of a frame border; the hyphenated ones are LibreOffice's own (probed).
+const FRAME_BORDER_DASH = /^(dotted|dashed|fine-dashed|dash-dot|dash-dot-dot|dot-dash)$/;
+
 // A shape's stroke as { color, widthPt }. fo:border ("<w> <style> <color>", LibreOffice's
 // per-shape border) wins over draw:stroke. Like the fill, a drawn shape's stroke defaults
 // to solid when draw:stroke is absent (color from svg:stroke-color); "none" turns it off.
@@ -605,7 +608,7 @@ function shapeStroke(gp: PropMap, defaultSolid: boolean): { color: string | null
     if (styleTok === 'none' || styleTok === 'hidden' || (widthPt != null && widthPt <= 0)) {
       return { color: null, widthPt: null };
     }
-    return { color: color ?? '#000000', widthPt, dash: dashFromName(styleTok === 'dotted' || styleTok === 'dashed' || styleTok === 'dot-dash' ? styleTok : null) };
+    return { color: color ?? '#000000', widthPt, dash: dashFromName(styleTok && FRAME_BORDER_DASH.test(styleTok) ? styleTok : null) };
   }
   const stroke = gp['draw:stroke'];
   const present = stroke === undefined ? defaultSolid && gp['svg:stroke-color'] !== undefined : stroke !== 'none';
@@ -916,7 +919,9 @@ function convertShape(el: Element, ctx: Ctx): Node | null {
   const gp = ctx.resolver.graphicProps(el.getAttributeNS(NS.draw, 'style-name'));
   // A rectangle keeps its height unless it grows with its text: a rule drawn as a
   // 0.5mm bar holds an empty paragraph it must not grow to.
-  if (el.localName === 'rect' && hCm != null && gp['draw:auto-grow-height'] !== 'true') attrs.fixedHeight = true;
+  // So does a plain rectangle shape that names no minimum height, as a fixed rotated box is written.
+  const fixedShape = el.localName === 'custom-shape' && kind === 'textbox' && !path && !((lengthToCm(gp['fo:min-height']) ?? 0) > 0);
+  if ((el.localName === 'rect' || fixedShape) && hCm != null && gp['draw:auto-grow-height'] !== 'true') attrs.fixedHeight = true;
   applyFrameRotationAndWrap(el, attrs, gp, ctx.contentWidthCm, ctx.leftMarginCm, ctx);
   boxWrapAlign(gp, attrs);
   boxPadding(gp, attrs);
