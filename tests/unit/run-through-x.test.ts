@@ -54,10 +54,19 @@ describe('a run-through picture aligned in the column', () => {
   });
 });
 
-// A run-through picture with no x of its own stands flush left wherever its anchor is.
-describe('a run-through picture without an x', () => {
-  it('keeps no x through DOCX', async () => {
-    const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'ab' }, { type: 'image', attrs: { src: `data:image/png;base64,${PNG}`, width: 96, height: 96, wrap: 'through' } }] }] };
-    expect(frameX(importDocx(await buildDocx(doc as any, DEFAULT_MARGINS)).content)).toBeUndefined();
+// A run-through frame with no x of its own stands at its paragraph's text edge, as the
+// editor draws it: DOCX places it there itself, and it comes back with no x.
+describe('a run-through frame without an x', () => {
+  const frameOf = (type: string) => (type === 'image'
+    ? { type, attrs: { src: `data:image/png;base64,${PNG}`, width: 96, height: 96, wrap: 'through' } }
+    : { type, attrs: { width: 96, height: 96, wrap: 'through' }, content: [{ type: 'paragraph' }] });
+  const anyFrame = (doc: any) => doc.content[0].content.find((n: any) => n.type === 'image' || n.type === 'textBox')?.attrs;
+  it.each([['image', null], ['image', 4], ['textBox', 4]])('%s, indent %s: placed at the text edge, read back without x', async (type, indent) => {
+    const doc = { type: 'doc', content: [{ type: 'paragraph', attrs: indent ? { indent } : {}, content: [{ type: 'text', text: 'ab' }, frameOf(type as string)] }] };
+    const files = unzipSync(await buildDocx(doc as any, DEFAULT_MARGINS));
+    expect(anyFrame(importDocx(zipSync(files)).content)?.wrapOffset).toBeUndefined();
+    // Without the paragraph's indent the file's own x shows where it places the frame.
+    const bare = strFromU8(files['word/document.xml']).replace(/<w:ind\b[^>]*\/>/g, '');
+    expect(anyFrame(importDocx(zipSync({ ...files, 'word/document.xml': strToU8(bare) })).content)?.wrapOffset ?? 0).toBe(indent ?? 0);
   });
 });
