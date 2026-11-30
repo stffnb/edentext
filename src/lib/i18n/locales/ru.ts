@@ -1581,6 +1581,10 @@ const ru: Messages = {
     pageRtlHint: 'Страница справа налево',
     debugDump: 'Дамп',
     cellMargins: 'Поля ячейки',
+    distributeColumns: 'Выровнять ширину столбцов',
+    distributeRows: 'Выровнять высоту строк',
+    rowBreak: 'Перенос строки',
+    rowBreakHint: 'Разрешить перенос строки на следующую страницу',
     altText: 'Замещающий текст',
     altTextHint: 'Опишите изображение',
     chrome: {

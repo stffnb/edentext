@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Editor, ChainedCommands } from '@tiptap/core';
   import { isInTable, selectedRect } from '@tiptap/pm/tables';
-  import { cellAttr, cellPadding, repeatsHeader } from '../../tableCells';
+  import { cellAttr, cellPadding, repeatsHeader, rowMayBreak } from '../../tableCells';
   import { cellSideIndex } from '../../../editor/extensions/tableView';
   import RibbonGroup from '../RibbonGroup.svelte';
   import RibbonButton from '../RibbonButton.svelte';
@@ -59,6 +59,7 @@
   const isHeaderRow = $derived(tick >= 0 && !!editor && isHeaderStyled(editor.state, 'row'));
   const isHeaderCol = $derived(tick >= 0 && !!editor && isHeaderStyled(editor.state, 'column'));
   const repeatHeader = $derived(tick >= 0 && !!editor && repeatsHeader(editor.state));
+  const mayBreak = $derived(tick >= 0 && !!editor && rowMayBreak(editor.state));
   const cellColor = $derived(tick >= 0 && editor ? cellAttr(editor.state, 'backgroundColor') : null);
   const vAlign = $derived(tick >= 0 && editor ? cellAttr(editor.state, 'verticalAlign') : null);
   const padding = $derived(tick >= 0 && editor ? cellPadding(editor.state) : null);
@@ -237,6 +238,20 @@
           </div>
         </div>
       {/if}
+    </div>
+    <div class="rb-col">
+      <RibbonButton variant="small" icon="distributeCols" cmd="distributeColumns" label={t().ribbon.distributeColumns} disabled={!inTable} onclick={() => run((c) => c.distributeColumns())} />
+      <RibbonButton variant="small" icon="distributeRows" cmd="distributeRows" label={t().ribbon.distributeRows} disabled={!inTable} onclick={() => run((c) => c.distributeRows())} />
+      <RibbonButton
+        variant="small"
+        icon="rowBreak"
+        cmd="rowBreak"
+        label={t().ribbon.rowBreak}
+        title={t().ribbon.rowBreakHint}
+        active={mayBreak}
+        disabled={!inTable}
+        onclick={() => run((c) => c.updateAttributes('tableRow', { cantSplit: mayBreak }))}
+      />
     </div>
   </RibbonGroup>
 

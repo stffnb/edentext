@@ -1581,6 +1581,10 @@ const uk: Messages = {
     pageRtlHint: 'Сторінка справа наліво',
     debugDump: 'Дамп',
     cellMargins: 'Поля клітинки',
+    distributeColumns: 'Вирівняти ширину стовпців',
+    distributeRows: 'Вирівняти висоту рядків',
+    rowBreak: 'Перенесення рядка',
+    rowBreakHint: 'Дозволити перенесення рядка на наступну сторінку',
     altText: 'Текст заміщення',
     altTextHint: 'Опишіть зображення',
     chrome: {

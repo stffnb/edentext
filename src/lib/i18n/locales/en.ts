@@ -1582,6 +1582,10 @@ const en = {
     pageRtlHint: 'Right-to-left page',
     debugDump: 'Dump',
     cellMargins: 'Cell margins',
+    distributeColumns: 'Distribute columns',
+    distributeRows: 'Distribute rows',
+    rowBreak: 'Row may break',
+    rowBreakHint: 'Allow the row to break across pages',
     altText: 'Alt text',
     altTextHint: 'Describe the image',
     chrome: {

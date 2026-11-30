@@ -1582,6 +1582,10 @@ const el: Messages = {
     pageRtlHint: "Σελίδα από δεξιά προς τα αριστερά",
     debugDump: "Αποτύπωση",
     cellMargins: "Περιθώρια κελιών",
+    distributeColumns: 'Κατανομή στηλών',
+    distributeRows: 'Κατανομή γραμμών',
+    rowBreak: 'Διαίρεση γραμμής',
+    rowBreakHint: 'Να επιτρέπεται η διαίρεση της γραμμής σε σελίδες',
     altText: "Εναλλακτικό κείμενο",
     altTextHint: "Περιγράψτε την εικόνα",
     chrome: {

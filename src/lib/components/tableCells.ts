@@ -37,3 +37,10 @@ export function cellPadding(state: EditorState): CellPadding | null {
 export function repeatsHeader(state: EditorState): boolean {
   return isInTable(state) && selectedRect(state).table.attrs.repeatHeader === true;
 }
+
+/** Whether the selection's first row may break across pages (no `cantSplit`). */
+export function rowMayBreak(state: EditorState): boolean {
+  if (!isInTable(state)) return false;
+  const rect = selectedRect(state);
+  return rect.table.child(rect.top).attrs.cantSplit !== true;
+}

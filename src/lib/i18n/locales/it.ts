@@ -1564,6 +1564,10 @@ const it: Messages = {
     pageRtlHint: 'Pagina da destra a sinistra',
     debugDump: 'Dump',
     cellMargins: 'Margini cella',
+    distributeColumns: 'Distribuisci colonne',
+    distributeRows: 'Distribuisci righe',
+    rowBreak: 'Dividi riga',
+    rowBreakHint: 'Consenti la divisione della riga tra le pagine',
     altText: 'Testo alternativo',
     altTextHint: 'Descrivi l\'immagine',
     chrome: {

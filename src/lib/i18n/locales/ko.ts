@@ -1568,6 +1568,10 @@ const ko: Messages = {
     pageRtlHint: '오른쪽에서 왼쪽 방향 페이지',
     debugDump: '덤프',
     cellMargins: '셀 여백',
+    distributeColumns: '열 너비를 같게',
+    distributeRows: '행 높이를 같게',
+    rowBreak: '행 나누기',
+    rowBreakHint: '페이지 끝에서 행을 자동으로 나누기',
     altText: '대체 텍스트',
     altTextHint: '그림 설명 입력',
     chrome: {

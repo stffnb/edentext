@@ -1572,6 +1572,10 @@ const de: Messages = {
     pageRtlHint: 'Seite von rechts nach links',
     debugDump: 'Dump',
     cellMargins: 'Zellenränder',
+    distributeColumns: 'Spalten verteilen',
+    distributeRows: 'Zeilen verteilen',
+    rowBreak: 'Zeile umbrechen',
+    rowBreakHint: 'Zeilenwechsel auf Seiten zulassen',
     altText: 'Alternativtext',
     altTextHint: 'Das Bild beschreiben',
     chrome: {
