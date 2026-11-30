@@ -147,9 +147,9 @@ export function normalize(node: N): N {
   if (node.content?.length) {
     // merge adjacent identical text nodes so run-splitting differences don't matter
     const kids: N[] = [];
-    // A file's side-wrapped picture counts from its paragraph's top wherever its anchor
-    // stands in the text, so an import leads the block with it (sinkOffsetFrames).
-    const leads = (c: N) => c.type === 'image' && (c.attrs?.wrap === 'left' || c.attrs?.wrap === 'right')
+    // A file's side-wrapped picture or box counts from its paragraph's top wherever its
+    // anchor stands in the text, so an import leads the block with it (sinkOffsetFrames).
+    const leads = (c: N) => (c.type === 'image' || c.type === 'textBox') && (c.attrs?.wrap === 'left' || c.attrs?.wrap === 'right')
       && !c.attrs.wrapFromPage && !c.attrs.wrapFromBody && typeof c.attrs.anchorPage !== 'number';
     for (const c of node.content.map(normalize).sort((a: N, b: N) => Number(leads(b)) - Number(leads(a)))) {
       const prev = kids[kids.length - 1];

@@ -10,7 +10,7 @@ import type { EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { placeFrameSoon, placeInColumn, placeTogether, freeDragX } from './pageBreaks';
-import { HANDLES, MIN_SIZE_PX, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkToOffset, applyRunThrough, runInZone, clearPagePlace, startFreeMove, droppedFrameAttrs, takeFocus, type WrapMode } from './image';
+import { HANDLES, MIN_SIZE_PX, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, applyRunThrough, runInZone, clearPagePlace, startFreeMove, droppedFrameAttrs, takeFocus, type WrapMode } from './image';
 import { SHAPES, asStrokeDash, dashArray, dashBorder, type StrokeDash, shapePath, linePaths, pathHeadPaths, arrowHeadPx, isShapeKind, isLineKind, outlineLayers, shadeColor, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../../utils/shapes';
 import type { ResolvedGeometry } from '../../utils/enhancedGeometry';
 import { cmToPx } from '../../storage/pageMargins';
@@ -701,6 +701,8 @@ class TextBoxView {
   private lineEnds: HTMLElement[] = [];
   // A line's geometry while one of its ends is dragged, over the node's own attrs.
   private preview: Partial<TextBoxAttrs> | null = null;
+  // Half the height a turn adds to the wrapper, which a file's wrapOffsetY leaves out.
+  private turn = 0;
   // Last text-area inset applied; guards the ResizeObserver feedback loop.
   private lastInset = '';
 
@@ -765,6 +767,11 @@ class TextBoxView {
 
   // The frame's offsets, carrying a running free drag (see ImageView).
   private offX(): unknown { return this.dragBy ? this.dragX + this.dragBy.x : this.attrs().wrapOffset; }
+  // In the flow beside or between the text, where wrapOffsetY is a distance to sink by.
+  private sinks(): boolean {
+    const w = this.attrs().wrap;
+    return (w === 'left' || w === 'right' || w === 'topBottom') && !this.inZone();
+  }
   private offY(): unknown { const v = this.attrs().wrapOffsetY; return this.dragBy ? (typeof v === 'number' ? v : 0) + this.dragBy.y : v; }
 
   // Past its zone, as on an image (ImageView.pastZone).
@@ -840,7 +847,7 @@ class TextBoxView {
     this.applyShapeInset();
     this.fitWrapper();
     // As on an image: a sunk frame measures what stands above it once it is in the document.
-    if (a.wrap === 'topBottom') requestAnimationFrame(() => sinkToOffset(this.dom, this.attrs().wrapOffsetY));
+    if (this.sinks()) requestAnimationFrame(() => { if (this.sinks()) sinkFrame(this.dom, this.attrs(), this.turn); });
   }
 
   // A line is drawn in real pixels, not the 0…100 box a polygon is stretched into: an
@@ -1029,6 +1036,7 @@ class TextBoxView {
     const band = this.attrs().wrap === 'topBottom';
     this.dom.style.width = band ? '100%' : `${bw}px`;
     this.dom.style.height = `${bh}px`;
+    this.turn = Math.max(0, bh - h) / 2;
     if (band) this.placeInBand(this.attrs());
   }
 
@@ -1047,6 +1055,9 @@ class TextBoxView {
     d.style.display = '';
     d.style.verticalAlign = '';
     d.style.margin = '';
+    d.style.shapeOutside = '';
+    delete d.dataset.sinkGap;
+    delete d.dataset.gapTop;
     this.rotor.style.left = '';
     clearPagePlace(d);
     if (a.wrap !== 'through' && this.pastZone()) {
@@ -1058,6 +1069,7 @@ class TextBoxView {
       d.style.float = a.wrap;
       d.style.margin = frameMargins(a.wrap, a.wrapOffset, this.wrapperWidth(), null, a.wrapDist);
       unstackFloat(d, a.wrap, a.wrapOffset, a.wrapDist);
+      sinkFrame(d, a, this.turn);
     } else if (a.wrap === 'through') {
       // Behind the text, which is what a shape with no run-through of its own exports as
       // — and under a picture behind the text too (-1), which is the order LibreOffice
@@ -1075,7 +1087,7 @@ class TextBoxView {
       d.style.clear = 'both';
       d.style.width = '100%';
       d.style.margin = frameMargins('topBottom', null, 0, a.wrapOffsetY, a.wrapDist);
-      sinkToOffset(d, a.wrapOffsetY);
+      sinkFrame(d, a, this.turn);
       this.placeInBand(a);
     } else {
       // In the line: a box is a character, its bottom margin edge on the baseline and its

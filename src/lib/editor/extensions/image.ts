@@ -419,6 +419,18 @@ export function sinkToOffset(d: HTMLElement, y: unknown): number | null {
   return gap;
 }
 
+// A frame set at its wrapOffsetY, which places the unrotated box: its top lies `turnPx`, half
+// the turn's extra height, below the wrapper's. A side float's lines run beside the offset
+// as Word keeps them (sinkSideFloat).
+export function sinkFrame(d: HTMLElement, attrs: { wrap?: unknown; wrapOffsetY?: unknown; wrapDist?: unknown }, turnPx: number): void {
+  const y = attrs.wrapOffsetY;
+  const gap = sinkToOffset(d, typeof y === 'number' && turnPx > 0 ? Math.max(0, y - (turnPx * 2.54) / 96) : y);
+  if (gap === null || (attrs.wrap !== 'left' && attrs.wrap !== 'right')) return;
+  d.dataset.sinkGap = String(gap);
+  d.dataset.gapTop = String(gapPx(wrapGap(attrs.wrapDist).top));
+  sinkSideFloat(d);
+}
+
 // A press on a frame or its handles is the node view's (stopEvent), so the browser moves no
 // focus: without it the keys meant for the selected frame (Delete, undo, copy) go nowhere.
 export function takeFocus(view: EditorView): void {
@@ -1113,19 +1125,9 @@ class ImageView {
     d.style.top = `${grid.topOf(page) + px(this.offY())}px`;
   }
 
-  // A side float's lines run beside the offset as Word keeps them (sinkSideFloat).
   private sinkToOffset(): void {
-    const top = gapPx(wrapGap(this.node.attrs.wrapDist).top);
-    // A file's offset places the unrotated box, whose top lies half the turn's extra
-    // height below the wrapper's.
-    const y = this.node.attrs.wrapOffsetY;
     const turn = ((parseFloat(this.dom.style.height) || 0) - (parseFloat(this.rotor.style.height) || 0)) / 2;
-    const gap = sinkToOffset(this.dom, typeof y === 'number' && turn > 0 ? Math.max(0, y - (turn * 2.54) / 96) : y);
-    const wrap = this.attrWrap();
-    if (gap === null || (wrap !== 'left' && wrap !== 'right')) return;
-    this.dom.dataset.sinkGap = String(gap);
-    this.dom.dataset.gapTop = String(top);
-    sinkSideFloat(this.dom);
+    sinkFrame(this.dom, { ...this.node.attrs, wrap: this.attrWrap() }, turn);
   }
 
   // Drag an image to re-anchor it live to the text position under the cursor (text

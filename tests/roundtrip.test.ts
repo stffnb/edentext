@@ -1320,8 +1320,9 @@ describe('Leg 7: foreign shapes/text boxes → importOdt', () => {
     check('frame: fill + stroke from graphic style', floatBox?.attrs?.fillColor === '#CCFFCC' && floatBox?.attrs?.strokeColor === '#003300', floatBox?.attrs);
     check('frame: stroke width 0.0292in → ≈2.1pt', Math.abs((floatBox?.attrs?.strokeWidthPt ?? 0) - 2.1) < 0.05, floatBox?.attrs);
     check('frame: both paragraphs kept', floatBox?.content?.length === 2, floatBox?.content);
-    check('frame: the text around it is kept, the box between the two runs',
-      c[0]?.content?.map((n: N) => n.text ?? `[${n.type}]`).join('') === 'anchor [textBox]text continues', c[0]);
+    // Side-wrapped and paragraph-relative, it counts from the paragraph's top: it leads.
+    check('frame: the text around it is kept, the box leading it',
+      c[0]?.content?.map((n: N) => n.text ?? `[${n.type}]`).join('') === '[textBox]anchor text continues', c[0]);
     check('rect: imports as plain textbox, transparent', rect?.attrs?.shapeKind === undefined && rect?.attrs?.fillColor === null && rect?.attrs?.strokeColor === null, rect?.attrs);
     check('rect: text preserved', rect?.content?.[0]?.content?.[0]?.text === 'rect text', rect?.content);
     check('custom-shape ellipse: shapeKind + geometry', ellipse?.attrs?.shapeKind === 'ellipse' && ellipse?.attrs?.width === 192 && ellipse?.attrs?.height === 96, ellipse?.attrs);
