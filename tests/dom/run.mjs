@@ -1000,6 +1000,25 @@ try {
   });
   check(/^(start|left) 400$/.test(boxed), `a text box's paragraph keeps its own alignment and weight in a centred heading (${boxed})`);
 
+  // Select All in a text box takes the box's text, which typing then replaces; pressed
+  // again it takes the whole document.
+  await page.click('.tiptap-host .textbox-content p');
+  await page.keyboard.press(`${MOD}+a`);
+  await page.keyboard.type('new');
+  const afterType = await page.evaluate(() => {
+    const ed = document.querySelector('.tiptap-host .tiptap').editor;
+    return `${ed.state.doc.textContent} | ${document.querySelector('.tiptap-host .textbox-content')?.textContent}`;
+  });
+  await page.keyboard.press(`${MOD}+a`);
+  await page.keyboard.press(`${MOD}+a`);
+  const whole = await page.evaluate(() => {
+    const { selection, doc } = document.querySelector('.tiptap-host .tiptap').editor.state;
+    return selection.from <= 1 && selection.to >= doc.content.size - 1;
+  });
+  check(afterType === 'Head new | new' && whole, `Select All takes a text box's text first, then the document (${afterType}, whole ${whole})`);
+  // Past the autosave's debounce: a save still pending is flushed on the reload below.
+  await page.waitForTimeout(1200);
+
   // An index shows the rows it saved, as both word processors do, until it is updated.
   const heading = (t) => ({ type: 'heading', attrs: { level: 1 }, content: [words(t)] });
   await page.evaluate((d) => localStorage.setItem('edentext-doc', JSON.stringify(d)), { type: 'doc', content: [
