@@ -31,15 +31,18 @@ describe('a floating frame\'s anchor', () => {
   });
 });
 
-// A side-wrapped picture counts from its paragraph's top, so wherever its anchor stood in
-// the text an import sets it first, and a further trip moves it no more.
-describe('a side-wrapped picture anchored mid-paragraph', () => {
-  it.each(['left', 'right'])('leads its paragraph after import and keeps its attrs (wrap %s)', async (wrap) => {
-    const pic = { type: 'image', attrs: { src: PNG, width: 100, height: 80, wrap } };
-    const doc: N = { type: 'doc', content: [para({ type: 'text', text: 'before '.repeat(30) }, pic, { type: 'text', text: ' after' })] };
+// A side-wrapped picture or box counts from its paragraph's top, so wherever its anchor stood
+// in the text an import sets it first, and a further trip moves it no more.
+describe('a side-wrapped frame anchored mid-paragraph', () => {
+  const frames = {
+    image: (wrap: string) => ({ type: 'image', attrs: { src: PNG, width: 100, height: 80, wrap } }),
+    textBox: (wrap: string) => ({ type: 'textBox', attrs: { width: 100, height: 80, wrap }, content: [para({ type: 'text', text: 'box' })] }),
+  };
+  it.each([['image', 'left'], ['image', 'right'], ['textBox', 'left'], ['textBox', 'right']] as const)('%s leads its paragraph after import and keeps its attrs (wrap %s)', async (type, wrap) => {
+    const doc: N = { type: 'doc', content: [para({ type: 'text', text: 'before '.repeat(30) }, frames[type](wrap), { type: 'text', text: ' after' })] };
     for (const [format, read] of (await roundTrips(doc)).entries()) {
       const first = read.content[0].content[0];
-      expect(first.type, ['DOCX', 'ODT'][format]).toBe('image');
+      expect(first.type, ['DOCX', 'ODT'][format]).toBe(type);
       const again = (await roundTrips(read))[format].content[0].content[0];
       expect(again.attrs).toEqual(first.attrs);
     }

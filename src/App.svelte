@@ -1412,7 +1412,7 @@
       return buildDocx(squareless(withPictures(editor ? withFloatOffsets(editor.view, withRenderedBoxHeights(editor.view) as TiptapNode) : json)), ...squareless(exportArgs()));
     }
     const { buildOdt } = await import('./lib/export/odt');
-    return buildOdt(squareless(withPictures(editor ? withFloatOffsets(editor.view, json) : json)), ...squareless(exportArgs()));
+    return buildOdt(squareless(withPictures(editor ? withFloatOffsets(editor.view, withRenderedBoxHeights(editor.view, 'shownHeight') as TiptapNode) : json)), ...squareless(exportArgs()));
   }
 
   async function handleSave() {

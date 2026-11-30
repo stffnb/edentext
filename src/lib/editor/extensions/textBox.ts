@@ -10,7 +10,7 @@ import type { EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { placeFrameSoon, placeInColumn, placeTogether, freeDragX } from './pageBreaks';
-import { HANDLES, MIN_SIZE_PX, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkToOffset, applyRunThrough, runInZone, clearPagePlace, startFreeMove, droppedFrameAttrs, type WrapMode } from './image';
+import { HANDLES, MIN_SIZE_PX, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, applyRunThrough, runInZone, clearPagePlace, startFreeMove, droppedFrameAttrs, takeFocus, type WrapMode } from './image';
 import { SHAPES, asStrokeDash, dashArray, dashBorder, type StrokeDash, shapePath, linePaths, pathHeadPaths, arrowHeadPx, isShapeKind, isLineKind, outlineLayers, shadeColor, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../../utils/shapes';
 import type { ResolvedGeometry } from '../../utils/enhancedGeometry';
 import { cmToPx } from '../../storage/pageMargins';
@@ -701,6 +701,8 @@ class TextBoxView {
   private lineEnds: HTMLElement[] = [];
   // A line's geometry while one of its ends is dragged, over the node's own attrs.
   private preview: Partial<TextBoxAttrs> | null = null;
+  // Half the height a turn adds to the wrapper, which a file's wrapOffsetY leaves out.
+  private turn = 0;
   // Last text-area inset applied; guards the ResizeObserver feedback loop.
   private lastInset = '';
 
@@ -765,6 +767,11 @@ class TextBoxView {
 
   // The frame's offsets, carrying a running free drag (see ImageView).
   private offX(): unknown { return this.dragBy ? this.dragX + this.dragBy.x : this.attrs().wrapOffset; }
+  // In the flow beside or between the text, where wrapOffsetY is a distance to sink by.
+  private sinks(): boolean {
+    const w = this.attrs().wrap;
+    return (w === 'left' || w === 'right' || w === 'topBottom') && !this.inZone();
+  }
   private offY(): unknown { const v = this.attrs().wrapOffsetY; return this.dragBy ? (typeof v === 'number' ? v : 0) + this.dragBy.y : v; }
 
   // Past its zone, as on an image (ImageView.pastZone).
@@ -840,7 +847,7 @@ class TextBoxView {
     this.applyShapeInset();
     this.fitWrapper();
     // As on an image: a sunk frame measures what stands above it once it is in the document.
-    if (a.wrap === 'topBottom') requestAnimationFrame(() => sinkToOffset(this.dom, this.attrs().wrapOffsetY));
+    if (this.sinks()) requestAnimationFrame(() => { if (this.sinks()) sinkFrame(this.dom, this.attrs(), this.turn); });
   }
 
   // A line is drawn in real pixels, not the 0…100 box a polygon is stretched into: an
@@ -1029,6 +1036,7 @@ class TextBoxView {
     const band = this.attrs().wrap === 'topBottom';
     this.dom.style.width = band ? '100%' : `${bw}px`;
     this.dom.style.height = `${bh}px`;
+    this.turn = Math.max(0, bh - h) / 2;
     if (band) this.placeInBand(this.attrs());
   }
 
@@ -1047,6 +1055,9 @@ class TextBoxView {
     d.style.display = '';
     d.style.verticalAlign = '';
     d.style.margin = '';
+    d.style.shapeOutside = '';
+    delete d.dataset.sinkGap;
+    delete d.dataset.gapTop;
     this.rotor.style.left = '';
     clearPagePlace(d);
     if (a.wrap !== 'through' && this.pastZone()) {
@@ -1058,6 +1069,7 @@ class TextBoxView {
       d.style.float = a.wrap;
       d.style.margin = frameMargins(a.wrap, a.wrapOffset, this.wrapperWidth(), null, a.wrapDist);
       unstackFloat(d, a.wrap, a.wrapOffset, a.wrapDist);
+      sinkFrame(d, a, this.turn);
     } else if (a.wrap === 'through') {
       // Behind the text, which is what a shape with no run-through of its own exports as
       // — and under a picture behind the text too (-1), which is the order LibreOffice
@@ -1075,7 +1087,7 @@ class TextBoxView {
       d.style.clear = 'both';
       d.style.width = '100%';
       d.style.margin = frameMargins('topBottom', null, 0, a.wrapOffsetY, a.wrapDist);
-      sinkToOffset(d, a.wrapOffsetY);
+      sinkFrame(d, a, this.turn);
       this.placeInBand(a);
     } else {
       // In the line: a box is a character, its bottom margin edge on the baseline and its
@@ -1147,11 +1159,12 @@ class TextBoxView {
     const view = this.view;
     const already = view.state.selection instanceof NodeSelection && view.state.selection.from === pos;
     if (this.isFrameHit(e)) {
-      // First ring click: block the native caret so the NodeSelection sticks (then
-      // refocus, since preventDefault also drops focus). Once selected the box is
-      // draggable, so a later ring drag still moves it natively.
+      // First ring click: block the native caret so the NodeSelection sticks. Once selected
+      // the box is draggable, so a later ring drag still moves it natively; either way the
+      // press moves no focus by itself.
       view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, pos)));
-      if (!already) { e.preventDefault(); view.focus(); }
+      if (!already) e.preventDefault();
+      takeFocus(view);
       // Out of the flow there is no text position to re-anchor to, so the ring drag
       // moves the box by its own offsets instead of PM's native node move.
       if (this.attrs().wrap === 'through' || this.inZone()) {
@@ -1203,6 +1216,7 @@ class TextBoxView {
     event.preventDefault();
     event.stopPropagation();
     if (!this.editor.isEditable) return;
+    takeFocus(this.view);
 
     const startW = this.rotor.offsetWidth;
     const startH = this.rotor.offsetHeight;
@@ -1261,6 +1275,7 @@ class TextBoxView {
     event.preventDefault();
     event.stopPropagation();
     if (!this.editor.isEditable) return;
+    takeFocus(this.view);
 
     const rect = this.dom.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
@@ -1294,6 +1309,7 @@ class TextBoxView {
     event.preventDefault();
     event.stopPropagation();
     if (!this.editor.isEditable) return;
+    takeFocus(this.view);
     const a = this.attrs();
     const w = a.width ?? DEFAULT_WIDTH_PX;
     const h = a.height ?? DEFAULT_LINE_HEIGHT_PX;
@@ -1429,19 +1445,28 @@ function ringCss(a: TextBoxAttrs): string {
   return `${px(a.paddingTopCm)} ${px(null)} ${px(a.paddingBottomCm)}`;
 }
 
-// The document with every growing box as tall as it renders. A .docx box keeps its extent
-// in Word and LibreOffice alike (a:spAutoFit makes LibreOffice draw the text detached,
-// probed), so the file has to carry the height the text has grown it to.
-export function withRenderedBoxHeights(view: EditorView): ReturnType<PMNode['toJSON']> {
-  const tr = view.state.tr;
+// The document's JSON with every growing box taller than its height carrying the height
+// it renders at in `key`: a .docx box keeps its extent (a:spAutoFit makes LibreOffice draw
+// the text detached, probed), as does a rotated box ODT writes as a shape (`shownHeight`).
+type BoxJson = { type?: string; attrs?: Record<string, unknown>; content?: BoxJson[] };
+export function withRenderedBoxHeights(view: EditorView, key: 'height' | 'shownHeight' = 'height'): BoxJson {
+  const heights: (number | null)[] = [];
   view.state.doc.descendants((node, pos) => {
     if (node.type.name !== 'textBox') return true;
     const rotor = (view.nodeDOM(pos) as HTMLElement | null)?.querySelector?.<HTMLElement>('.textbox-rotor');
     const h = rotor?.offsetHeight ?? 0;
-    if (!node.attrs.fixedHeight && h > (node.attrs.height ?? 0) + 0.5) tr.setNodeAttribute(pos, 'height', h);
+    heights.push(!node.attrs.fixedHeight && h > (node.attrs.height ?? 0) + 0.5 ? h : null);
     return false;
   });
-  return tr.doc.toJSON();
+  let i = 0;
+  const walk = (n: BoxJson): BoxJson => {
+    if (n.type === 'textBox') {
+      const h = heights[i++];
+      return h == null ? n : { ...n, attrs: { ...n.attrs, [key]: h } };
+    }
+    return n.content ? { ...n, content: n.content.map(walk) } : n;
+  };
+  return walk(view.state.doc.toJSON());
 }
 
 export function getTextBoxDebug(view: EditorView): TextBoxDebugEntry[] {

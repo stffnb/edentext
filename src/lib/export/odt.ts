@@ -1281,6 +1281,8 @@ function bracketBookmarks(node: TiptapNode, refs: CrossRefExport[]): TiptapNode 
 type TextBoxExport = {
   widthCm: number;
   heightCm: number;
+  // The height a growing box renders at, where it is taller (withRenderedBoxHeights).
+  shownHeightCm: number | null;
   fixedHeight: boolean;
   rotationDeg: number;
   // A text frame (LibreOffice's, under the Frame style) rather than a drawing shape.
@@ -1331,6 +1333,7 @@ function textBoxDescriptor(node: TiptapNode): TextBoxExport {
   return {
     widthCm: pxToCm(typeof a.width === 'number' && a.width > 0 ? a.width : 280),
     heightCm: pxToCm(typeof a.height === 'number' && a.height > 0 ? a.height : line ? 0 : 96),
+    shownHeightCm: typeof a.shownHeight === 'number' ? pxToCm(a.shownHeight) : null,
     fixedHeight: a.fixedHeight === true,
     rotationDeg: typeof a.rotation === 'number' ? a.rotation : 0,
     // LibreOffice turns no text frame, so a rotated box goes out as a rectangle shape
@@ -5470,7 +5473,7 @@ function textBoxGraphicStyle(box: TextBoxExport, index: number): string {
   const grow = isFrame
     ? ' draw:auto-grow-height="true"'
     : ' draw:auto-grow-height="false" draw:auto-grow-width="false" fo:wrap-option="wrap"'
-      + (box.shapeKind === 'textbox' && !box.shapePath && !box.fixedHeight ? ` fo:min-height="${box.heightCm}cm"` : '');
+      + (growingRect(box) ? ` fo:min-height="${box.heightCm}cm"` : '');
   // An arrow head is a named marker in ODF, defined once in styles.xml.
   const heads = boxHeads(box.shapeKind, box.arrowHeads, box.shapePath);
   const marker = (side: 'start' | 'end') =>
@@ -5496,6 +5499,8 @@ function textBoxGraphicStyle(box: TextBoxExport, index: number): string {
   );
 }
 
+const growingRect = (box: TextBoxExport) => box.shapeKind === 'textbox' && !box.shapePath && !box.fixedHeight;
+
 // A plain box written as a shape (a rotated one), in LibreOffice's own rectangle geometry.
 const RECTANGLE_GEOMETRY = '<draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:type="rectangle"'
   + ' draw:enhanced-path="M 0 0 L 21600 0 21600 21600 0 21600 0 0 Z N"/>';
@@ -5509,8 +5514,11 @@ function textBoxXml(box: TextBoxExport, inner: string, index: number): string {
   const placed = box.wrap !== 'inline';
   const xCm = placed ? box.wrapOffsetCm : null;
   const yCm = placed ? box.wrapOffsetYCm : null;
+  // A growing rectangle shape is as tall as it renders, its minimum in its style (read back as
+  // growing): LibreOffice grows no shape (draw:auto-grow-height shrinks it to its text, probed).
+  const heightCm = !box.isFrame && growingRect(box) ? Math.max(box.heightCm, box.shownHeightCm ?? 0) : box.heightCm;
   const transform = isLineKind(box.shapeKind) ? ''
-    : frameTransform(box.rotationDeg, box.widthCm, box.heightCm, xCm ?? 0, yCm ?? 0);
+    : frameTransform(box.rotationDeg, box.widthCm, heightCm, xCm ?? 0, yCm ?? 0);
   const at = transform ? ''
     : (xCm != null ? ` svg:x="${xCm}cm"` : '') + (yCm != null ? ` svg:y="${yCm}cm"` : '');
   const common =
@@ -5551,7 +5559,7 @@ function textBoxXml(box: TextBoxExport, inner: string, index: number): string {
       + (/[HIJK]/.test(path) ? ` drawooo:enhanced-path="${odfEnhancedPath(path)}"` : '') + '/>'
     : odfEnhancedGeometry(box.shapeKind) ?? RECTANGLE_GEOMETRY);
   return (
-    `<draw:custom-shape draw:name="Shape${n}"${common} svg:height="${box.heightCm}cm"${transform}>` +
+    `<draw:custom-shape draw:name="Shape${n}"${common} svg:height="${heightCm}cm"${transform}>` +
     `${shapeLinks(inner)}${geometry}</draw:custom-shape>`
   );
 }

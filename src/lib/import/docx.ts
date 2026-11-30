@@ -2957,9 +2957,8 @@ function convertDrawing(drawing: Element, ctx: Ctx): Node | Node[] | null {
 
 // A floating picture's wrap and place, from its wp:anchor.
 function setAnchorAttrs(attrs: Record<string, unknown>, anchor: Element, ctx: Ctx): void {
-  const { wrap, offsetCm, offsetYCm, fromPage, fromBody, alignH, distCm, alignXCm } = anchorWrap(anchor, ctx);
+  const { wrap, offsetCm, offsetYCm, fromPage, fromBody, alignH, distCm, alignXCm } = anchorWrap(anchor, ctx, attrs);
   attrs.wrap = wrap;
-  if (anchor.getElementsByTagNameNS(WP, 'positionV')[0]?.getAttribute('relativeFrom') === 'line') fromLine.add(attrs);
   if ((offsetCm ?? alignXCm) != null) attrs.wrapOffset = offsetCm ?? alignXCm;
   if (offsetYCm != null) attrs.wrapOffsetY = offsetYCm;
   if (fromPage) attrs.wrapFromPage = true;
@@ -3242,8 +3241,9 @@ function gapOf(top: number, bottom: number, left: number, right: number): number
   return !g ? null : g.top || g.bottom ? g : g.left || g.right;
 }
 
-function anchorWrap(anchor: Element, ctx: Ctx): { wrap: 'left' | 'right' | 'topBottom' | 'through'; offsetCm: number | null; offsetYCm: number | null; fromPage: boolean; fromBody: boolean; alignH: 'left' | 'right' | null; distCm: number | WrapGap | null; alignXCm: number | null } {
+function anchorWrap(anchor: Element, ctx: Ctx, attrs: Record<string, unknown>): { wrap: 'left' | 'right' | 'topBottom' | 'through'; offsetCm: number | null; offsetYCm: number | null; fromPage: boolean; fromBody: boolean; alignH: 'left' | 'right' | null; distCm: number | WrapGap | null; alignXCm: number | null } {
   const { cm: offsetYCm, fromPage, fromBody } = anchorOffsetY(anchor, ctx);
+  if (anchor.getElementsByTagNameNS(WP, 'positionV')[0]?.getAttribute('relativeFrom') === 'line') fromLine.add(attrs);
   const offsetCm = anchorOffsetX(anchor, ctx);
   const align = anchor.getElementsByTagNameNS(WP, 'positionH')[0]
     ?.getElementsByTagNameNS(WP, 'align')[0]?.textContent?.trim();
@@ -3293,7 +3293,7 @@ function anchorWrap(anchor: Element, ctx: Ctx): { wrap: 'left' | 'right' | 'topB
 
 // A floating text box's wrap and place, from its wp:anchor.
 function setBoxAnchorAttrs(attrs: Record<string, unknown>, root: Element, ctx: Ctx): void {
-  const { wrap, offsetCm, offsetYCm, fromPage, fromBody, distCm } = anchorWrap(root, ctx);
+  const { wrap, offsetCm, offsetYCm, fromPage, fromBody, distCm } = anchorWrap(root, ctx, attrs);
   attrs.wrap = wrap;
   if (offsetCm != null) attrs.wrapOffset = offsetCm;
   if (offsetYCm != null) attrs.wrapOffsetY = offsetYCm;

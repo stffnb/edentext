@@ -421,37 +421,57 @@ export function sinkToOffset(d: HTMLElement, y: unknown): number | null {
   return gap;
 }
 
-// The document's JSON with each side-wrapped picture standing below where its wrapOffsetY
+// A frame set at its wrapOffsetY, which places the unrotated box: its top lies `turnPx`, half
+// the turn's extra height, below the wrapper's. A side float's lines run beside the offset
+// as Word keeps them (sinkSideFloat).
+export function sinkFrame(d: HTMLElement, attrs: { wrap?: unknown; wrapOffsetY?: unknown; wrapDist?: unknown }, turnPx: number): void {
+  const y = attrs.wrapOffsetY;
+  const gap = sinkToOffset(d, typeof y === 'number' && turnPx > 0 ? Math.max(0, y - (turnPx * 2.54) / 96) : y);
+  if (gap === null || (attrs.wrap !== 'left' && attrs.wrap !== 'right')) return;
+  d.dataset.sinkGap = String(gap);
+  d.dataset.gapTop = String(gapPx(wrapGap(attrs.wrapDist).top));
+  sinkSideFloat(d);
+}
+
+// A press on a frame or its handles is the node view's (stopEvent), so the browser moves no
+// focus: without it the keys meant for the selected frame (Delete, undo, copy) go nowhere.
+export function takeFocus(view: EditorView): void {
+  if (!view.hasFocus()) view.focus();
+}
+
+// The document's JSON with each side-wrapped picture or box standing below where its wrapOffsetY
 // puts it carrying that distance from its paragraph's top, which is what a file places a
 // frame by. Rounded up, or the line ending at the frame's top would wrap beside it too.
+const isFrame = (type: string | undefined) => type === 'image' || type === 'textBox';
 type JsonNode = { type?: string; attrs?: Record<string, unknown>; content?: JsonNode[] };
 export function withFloatOffsets<T extends JsonNode>(view: EditorView, json: T): T {
   const offsets: (number | null)[] = [];
   view.state.doc.descendants((node, pos) => {
-    if (node.type.name !== 'image') return true;
+    if (!isFrame(node.type.name)) return true;
     const a = node.attrs, el = view.nodeDOM(pos), block = el instanceof HTMLElement ? el.parentElement : null;
     let cm: number | null = null;
     // In a multi-column section the block's box spans its columns: nothing sound to read.
     if (block && (a.wrap === 'left' || a.wrap === 'right') && typeof a.anchorPage !== 'number' && !a.wrapFromPage && !a.wrapFromBody && !block.closest('[style*="column-count"]')) {
       const box = block.getBoundingClientRect(), scale = box.width / block.offsetWidth || 1;
-      const frame = el as HTMLElement, rotor = frame.querySelector<HTMLElement>('.image-rotor');
+      const frame = el as HTMLElement, rotor = frame.querySelector<HTMLElement>('.image-rotor, .textbox-rotor');
       // The unrotated box's top, which is what a file's offset places.
       const px = (frame.getBoundingClientRect().top - box.top) / scale + (rotor ? Math.max(0, frame.offsetHeight - rotor.offsetHeight) / 2 : 0);
       // An offset the frame stands at is kept as it is: a save moves nothing by rounding.
       if (px >= 1 + (typeof a.wrapOffsetY === 'number' ? Math.max(0, cmToPx(a.wrapOffsetY)) : 0)) cm = Math.ceil((px * 2.54 * 1000) / 96) / 1000;
     }
     offsets.push(cm);
-    return false;
+    return node.type.name === 'textBox';
   });
   if (!offsets.some((o) => o != null)) return json;
   let i = 0, sized = true;
   const walk = (n: JsonNode): JsonNode => {
-    if (n.type === 'image') {
+    let at = n;
+    if (isFrame(n.type)) {
       const y = offsets[i++];
       if (i > offsets.length) sized = false;
-      return y == null ? n : { ...n, attrs: { ...n.attrs, wrapOffsetY: y } };
+      if (y != null) at = { ...n, attrs: { ...n.attrs, wrapOffsetY: y } };
     }
-    return n.content ? { ...n, content: n.content.map(walk) } : n;
+    return at.content ? { ...at, content: at.content.map(walk) } : at;
   };
   const out = walk(json) as T;
   // Another document than the view's (a template, an empty one) has no place here to read.
@@ -1109,19 +1129,9 @@ class ImageView {
     d.style.top = `${grid.topOf(page) + px(this.offY())}px`;
   }
 
-  // A side float's lines run beside the offset as Word keeps them (sinkSideFloat).
   private sinkToOffset(): void {
-    const top = gapPx(wrapGap(this.node.attrs.wrapDist).top);
-    // A file's offset places the unrotated box, whose top lies half the turn's extra
-    // height below the wrapper's.
-    const y = this.node.attrs.wrapOffsetY;
     const turn = ((parseFloat(this.dom.style.height) || 0) - (parseFloat(this.rotor.style.height) || 0)) / 2;
-    const gap = sinkToOffset(this.dom, typeof y === 'number' && turn > 0 ? Math.max(0, y - (turn * 2.54) / 96) : y);
-    const wrap = this.attrWrap();
-    if (gap === null || (wrap !== 'left' && wrap !== 'right')) return;
-    this.dom.dataset.sinkGap = String(gap);
-    this.dom.dataset.gapTop = String(top);
-    sinkSideFloat(this.dom);
+    sinkFrame(this.dom, { ...this.node.attrs, wrap: this.attrWrap() }, turn);
   }
 
   // Drag an image to re-anchor it live to the text position under the cursor (text
@@ -1133,9 +1143,7 @@ class ImageView {
     if (!this.editor.isEditable) return;
     const pos = this.getPos();
     if (typeof pos === 'number') this.view.dispatch(this.view.state.tr.setSelection(NodeSelection.create(this.view.state.doc, pos)));
-    // The press is ours (stopEvent), so the browser moves no focus: without it the keys
-    // meant for the selected picture (Delete, undo, copy) go nowhere.
-    if (!this.view.hasFocus()) this.view.focus();
+    takeFocus(this.view);
     if (this.isFree()) { this.startFreeDrag(event); return; }
     event.preventDefault();
     event.stopPropagation();
