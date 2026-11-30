@@ -1178,9 +1178,9 @@ class ImageView {
         tr.delete(curPos, curPos + node.nodeSize);
         const ip = tr.mapping.map(target);
         // A float goes to the line it is dropped on: an offset from its old paragraph's
-        // top would hold it there, and a save would write that place.
-        const floats = this.attrWrap() !== 'inline' && node.attrs.wrapOffsetY != null;
-        tr.insert(ip, floats ? node.type.create({ ...node.attrs, wrapOffsetY: null }, null, node.marks) : node);
+        // top would hold it there, and one counted from the page says nothing without it.
+        const a = node.attrs, placed = this.attrWrap() !== 'inline' && (a.wrapOffsetY != null || a.wrapFromPage || a.wrapFromBody);
+        tr.insert(ip, placed ? node.type.create({ ...a, wrapOffsetY: null, wrapFromPage: false, wrapFromBody: false }, null, node.marks) : node);
         tr.setSelection(NodeSelection.create(tr.doc, ip));
         tr.setMeta('composition', group);
         if (firstMove) closeGroup(tr);
