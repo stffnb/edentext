@@ -419,6 +419,12 @@ export function sinkToOffset(d: HTMLElement, y: unknown): number | null {
   return gap;
 }
 
+// A press on a frame or its handles is the node view's (stopEvent), so the browser moves no
+// focus: without it the keys meant for the selected frame (Delete, undo, copy) go nowhere.
+export function takeFocus(view: EditorView): void {
+  if (!view.hasFocus()) view.focus();
+}
+
 // The document's JSON with each side-wrapped picture standing below where its wrapOffsetY
 // puts it carrying that distance from its paragraph's top, which is what a file places a
 // frame by. Rounded up, or the line ending at the frame's top would wrap beside it too.
@@ -1131,9 +1137,7 @@ class ImageView {
     if (!this.editor.isEditable) return;
     const pos = this.getPos();
     if (typeof pos === 'number') this.view.dispatch(this.view.state.tr.setSelection(NodeSelection.create(this.view.state.doc, pos)));
-    // The press is ours (stopEvent), so the browser moves no focus: without it the keys
-    // meant for the selected picture (Delete, undo, copy) go nowhere.
-    if (!this.view.hasFocus()) this.view.focus();
+    takeFocus(this.view);
     if (this.isFree()) { this.startFreeDrag(event); return; }
     event.preventDefault();
     event.stopPropagation();

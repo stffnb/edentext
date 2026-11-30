@@ -10,7 +10,7 @@ import type { EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { placeFrameSoon, placeInColumn, placeTogether, freeDragX } from './pageBreaks';
-import { HANDLES, MIN_SIZE_PX, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkToOffset, applyRunThrough, runInZone, clearPagePlace, startFreeMove, droppedFrameAttrs, type WrapMode } from './image';
+import { HANDLES, MIN_SIZE_PX, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkToOffset, applyRunThrough, runInZone, clearPagePlace, startFreeMove, droppedFrameAttrs, takeFocus, type WrapMode } from './image';
 import { SHAPES, asStrokeDash, dashArray, dashBorder, type StrokeDash, shapePath, linePaths, pathHeadPaths, arrowHeadPx, isShapeKind, isLineKind, outlineLayers, shadeColor, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../../utils/shapes';
 import type { ResolvedGeometry } from '../../utils/enhancedGeometry';
 import { cmToPx } from '../../storage/pageMargins';
@@ -1147,11 +1147,12 @@ class TextBoxView {
     const view = this.view;
     const already = view.state.selection instanceof NodeSelection && view.state.selection.from === pos;
     if (this.isFrameHit(e)) {
-      // First ring click: block the native caret so the NodeSelection sticks (then
-      // refocus, since preventDefault also drops focus). Once selected the box is
-      // draggable, so a later ring drag still moves it natively.
+      // First ring click: block the native caret so the NodeSelection sticks. Once selected
+      // the box is draggable, so a later ring drag still moves it natively; either way the
+      // press moves no focus by itself.
       view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, pos)));
-      if (!already) { e.preventDefault(); view.focus(); }
+      if (!already) e.preventDefault();
+      takeFocus(view);
       // Out of the flow there is no text position to re-anchor to, so the ring drag
       // moves the box by its own offsets instead of PM's native node move.
       if (this.attrs().wrap === 'through' || this.inZone()) {
@@ -1203,6 +1204,7 @@ class TextBoxView {
     event.preventDefault();
     event.stopPropagation();
     if (!this.editor.isEditable) return;
+    takeFocus(this.view);
 
     const startW = this.rotor.offsetWidth;
     const startH = this.rotor.offsetHeight;
@@ -1261,6 +1263,7 @@ class TextBoxView {
     event.preventDefault();
     event.stopPropagation();
     if (!this.editor.isEditable) return;
+    takeFocus(this.view);
 
     const rect = this.dom.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
@@ -1294,6 +1297,7 @@ class TextBoxView {
     event.preventDefault();
     event.stopPropagation();
     if (!this.editor.isEditable) return;
+    takeFocus(this.view);
     const a = this.attrs();
     const w = a.width ?? DEFAULT_WIDTH_PX;
     const h = a.height ?? DEFAULT_LINE_HEIGHT_PX;
