@@ -3004,7 +3004,9 @@ export const PageBreaks = Extension.create({
                 spacerEl.style.userSelect = 'none';
                 spacerEl.setAttribute('contenteditable', 'false');
                 if (p.header) {
+                  // The copy reaches out of the cell to the table's left edge.
                   spacerEl.style.position = 'relative';
+                  spacerEl.style.overflow = 'visible';
                   spacerEl.appendChild(headerCopy(p.header));
                 }
                 return spacerEl;
