@@ -7,14 +7,16 @@
   import ShapePicker from '../../ShapePicker.svelte';
   import BorderWidthBox from '../../BorderWidthBox.svelte';
   import CaptionDialog from '../../CaptionDialog.svelte';
-  import { wrapGap, type WrapGap, type WrapMode } from '../../../editor/extensions/image';
+  import { MIN_SIZE_PX, wrapGap, type WrapGap, type WrapMode } from '../../../editor/extensions/image';
+  import { isLineKind } from '../../../utils/shapes';
+  import { parseDecimal } from '../../../i18n/number';
   import { GAP_LABEL, GAP_SIDES, ORDERS, ORDER_ICON, ORDER_LABEL, hasWrapGap, setFrameGap, setFrameWrap, wrapChoice, type WrapChoice } from '../../frameCommands';
   import type { ShapeKind, TextVAlign } from '../../../editor/extensions/textBox';
   import { t } from '../../../i18n/i18n.svelte';
 
   // Word's Picture Format and Shape Format: the same wrap modes, plus a shape's
   // own fill, outline and kind.
-  let { editor, tick, which, wrap, wrapDist = null, inFront = false, alt = '', shapeKind, fillColor, strokeColor, strokeWidthPt, textVertical = false, textVAlign = 'top' }: {
+  let { editor, tick, which, wrap, wrapDist = null, inFront = false, alt = '', shapeKind, fillColor, strokeColor, strokeWidthPt, textVertical = false, textVAlign = 'top', width = null, height = null, rotation = 0 }: {
     editor: Editor | null;
     tick: number;
     which: 'picture' | 'shape';
@@ -28,6 +30,9 @@
     strokeWidthPt?: number;
     textVertical?: boolean | 'up';
     textVAlign?: TextVAlign;
+    width?: number | null;
+    height?: number | null;
+    rotation?: number;
   } = $props();
 
   const WRAPS: { key: WrapChoice; icon: 'wrapInline' | 'wrapLeft' | 'wrapRight' | 'wrapTopBottom' | 'wrapBehind' | 'wrapFront'; label: () => string }[] = [
@@ -52,6 +57,20 @@
   const gap = $derived(wrapGap(wrapDist));
   const GAPS = GAP_SIDES.map((key) => ({ key, label: GAP_LABEL[key] }));
   const setGap = (side: keyof WrapGap, raw: string) => setFrameGap(editor, which, wrapDist, side, raw);
+
+  // A shape's exact size in cm and its angle; a line may be flat either way.
+  const PX_PER_CM = 96 / 2.54;
+  const cm = (px: number | null) => (px == null ? '' : String(Math.round((px / PX_PER_CM) * 100) / 100));
+  const setSize = (side: 'width' | 'height', raw: string) => {
+    const v = parseDecimal(raw);
+    if (isNaN(v)) return;
+    const min = shapeKind && isLineKind(shapeKind) ? 0 : MIN_SIZE_PX;
+    editor?.chain().focus().setTextBoxAttrs({ [side]: Math.round(Math.max(min, Math.min(100 * PX_PER_CM, v * PX_PER_CM)) * 100) / 100 }).run();
+  };
+  const setRotation = (raw: string) => {
+    const v = parseDecimal(raw);
+    if (!isNaN(v)) editor?.chain().focus().setTextBoxAttrs({ rotation: ((Math.round(v) % 360) + 360) % 360 }).run();
+  };
 
   let captionOpen = $state(false);
 
@@ -203,6 +222,25 @@
         onclick={() => editor?.chain().focus().setTextBoxAttrs({ textVAlign: v.key }).run()}
       />
     {/each}
+  </RibbonGroup>
+
+  <div class="ribbon-sep"></div>
+
+  <RibbonGroup label={t().ribbon.size}>
+    <div class="gap-grid">
+      <label class="field" data-cmd="shapeWidth">
+        <span>{t().toolbarExpanded.hfField(t().toolbarExpanded.pageWidth)}</span>
+        <input type="number" min="0" max="100" step="0.1" value={cm(width)} onchange={(e) => setSize('width', (e.currentTarget as HTMLInputElement).value)} />
+      </label>
+      <label class="field" data-cmd="shapeRotation">
+        <span>{t().pageDecor.watermarkAngle}</span>
+        <input type="number" min="-360" max="360" step="1" value={rotation} disabled={!!shapeKind && isLineKind(shapeKind)} onchange={(e) => setRotation((e.currentTarget as HTMLInputElement).value)} />
+      </label>
+      <label class="field" data-cmd="shapeHeight">
+        <span>{t().toolbarExpanded.hfField(t().toolbarExpanded.pageHeight)}</span>
+        <input type="number" min="0" max="100" step="0.1" value={cm(height)} onchange={(e) => setSize('height', (e.currentTarget as HTMLInputElement).value)} />
+      </label>
+    </div>
   </RibbonGroup>
 {/if}
 
