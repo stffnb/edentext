@@ -46,7 +46,7 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
   import VerticalRuler from './VerticalRuler.svelte';
   import { withSectionProps } from './sectionSetup';
   import { reading } from '../collab/reading.svelte';
-  import { saveDocument, loadDocument, markDocumentLoaded, withoutDefaults } from '../storage/autosave';
+  import { saveDocument, loadDocument, markDocumentLoaded, docWithoutDefaults } from '../storage/autosave';
   import { IDB_SRC } from '../storage/imageStore';
   import { applyMarginVars, cmToPx, PX_PER_CM, DEFAULT_MARGINS, type PageMargins } from '../storage/pageMargins';
   import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
@@ -1479,7 +1479,7 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
       onUpdate: ({ editor: e, transaction }) => {
         // A fetched picture whose place an undo took away lands once a redo brings it back.
         fillPastedPictures(e.view);
-        saveDocument(() => withoutDefaults(e.getJSON(), e.schema));
+        saveDocument(() => docWithoutDefaults(e.state.doc));
         const ui = transaction.getMeta('uiEvent');
       },
       onFocus: () => {

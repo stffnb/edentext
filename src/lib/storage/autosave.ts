@@ -3,7 +3,7 @@ import { formatMoment } from './dateFormat.svelte';
 import { stashImages, putImages, restoreImages, isStored, withHeldImages } from './imageStore';
 import { keepSnapshot, listSnapshots, readSnapshot } from './snapshots';
 import { docKey, docStore, volatile, otherDocumentsStored } from './docScope';
-import type { Schema } from '@tiptap/pm/model';
+import type { Node as PMNode, Schema } from '@tiptap/pm/model';
 
 const STORAGE_KEY = docKey('edentext-doc');
 // Set while a stored document is being handed to the editor, cleared once the editor
@@ -46,6 +46,21 @@ export function withoutDefaults(json: DocJson, schema: Schema): DocJson {
     return out;
   };
   return trim(json, schema.nodes[json.type!]?.spec.attrs);
+}
+
+// The same for a live document, each top-level block serialized once and kept by its
+// node: a write after an edit converts only the blocks the edit replaced.
+const slimBlocks = new WeakMap<PMNode, DocJson>();
+export function docWithoutDefaults(doc: PMNode): DocJson {
+  const { schema } = doc.type;
+  const content: DocJson[] = [];
+  doc.forEach((block) => {
+    let slim = slimBlocks.get(block);
+    if (!slim) slimBlocks.set(block, (slim = withoutDefaults(block.toJSON(), schema)));
+    content.push(slim);
+  });
+  const { content: _blocks, ...shell } = doc.toJSON() as DocJson;
+  return { ...withoutDefaults(shell, schema), ...(content.length ? { content } : {}) };
 }
 
 // With nothing to be stored, there is nothing to write: no copy, no pictures, no versions.
