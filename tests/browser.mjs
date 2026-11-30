@@ -183,8 +183,11 @@ export function extractLayout() {
   const skip = (node) => {
     const own = node.nodeType === 1 ? node : node.parentElement;
     if (own && getComputedStyle(own).visibility === 'hidden') return true;
+    // A spacer draws nothing but a repeated header's copy, which is a table of its own.
+    let copy = false;
     for (let e = node.parentElement; e && e !== paper; e = e.parentElement) {
-      if (e.hasAttribute('data-page-break-spacer') || e.classList.contains('band-layer')) return true;
+      if (e.tagName === 'TABLE') copy = true;
+      if ((e.hasAttribute('data-page-break-spacer') && !copy) || e.classList.contains('band-layer')) return true;
       if (getComputedStyle(e).display === 'none') return true;
     }
     return false;
