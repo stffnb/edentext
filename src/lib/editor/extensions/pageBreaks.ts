@@ -2107,12 +2107,14 @@ export const PageBreaks = Extension.create({
           const sided = inset.some((g) => g.some(Boolean)) || mirrors.some((g) => g.some(Boolean));
 
           const scale = getScaleFactor();
-          const leaves = collectLeaves(CONTENT_HEIGHT, scale);
+          const collected = collectLeaves(CONTENT_HEIGHT, scale);
 
           // One placement of every leaf against a given per-page note reservation. It
           // owns all its accumulators, so the note fixed-point below can simply run it
           // again on a reservation that changed.
           function placeLeaves(noteHeights: Map<string, number>, sepSpace: number) {
+            // Its own copy: a broken row's cells take that row's place in it.
+            const leaves = collected.slice();
             // Note heights each page's anchors have claimed so far, in flow order.
             const claimed = new Map<number, number>();
             let cumulativeShift = 0;
@@ -2295,10 +2297,10 @@ export const PageBreaks = Extension.create({
               // A row that may break and does not fit: its cells take its place where a first line
               // of every cell fits the page and a block is left to cross it (as LibreOffice breaks).
               // A cell set to the middle or bottom re-centres around a spacer: its row stays whole.
-              if (leaf.cells && effectiveBottom > contentEnd) {
+              // A first row opening a section or forced onto a new page moves whole: both ride it.
+              if (leaf.cells && !leaf.sectionStart && !leaf.forceBreakBefore && effectiveBottom > contentEnd) {
                 const room = contentEnd - effectiveTop;
                 const flow = Array.from(leaf.el.children).every((c) => getComputedStyle(c).verticalAlign === 'top') ? leaf.cells() : [];
-                leaf.cells = undefined;
                 const within = (c: Leaf) => c.naturalTop - leaf.naturalTop;
                 const fits = flow.every((c) => !c.cellStart || within(c) + (c.kind === 'atomic'
                   ? c.naturalHeight
