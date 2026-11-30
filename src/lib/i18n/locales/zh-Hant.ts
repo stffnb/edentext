@@ -719,6 +719,7 @@ const zhHant: Messages = {
     },
     verticalText: '直書文字',
     verticalTextUp: '文字由下而上',
+    angle: '角度（°）',
     vAlignTop: '文字對齊上端',
     vAlignMiddle: '文字垂直置中',
     vAlignBottom: '文字對齊下端',

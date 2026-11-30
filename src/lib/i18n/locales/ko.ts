@@ -721,6 +721,7 @@ const ko: Messages = {
     },
     verticalText: '세로 텍스트',
     verticalTextUp: '텍스트를 아래에서 위로',
+    angle: '각도(°)',
     vAlignTop: '텍스트 위쪽 맞춤',
     vAlignMiddle: '텍스트 가운데 맞춤',
     vAlignBottom: '텍스트 아래쪽 맞춤',

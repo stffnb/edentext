@@ -720,6 +720,7 @@ const ja: Messages = {
     },
     verticalText: '縦書き',
     verticalTextUp: '下から上へ',
+    angle: '角度 (°)',
     vAlignTop: '上揃え',
     vAlignMiddle: '上下中央揃え',
     vAlignBottom: '下揃え',

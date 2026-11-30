@@ -727,6 +727,7 @@ const fr: Messages = {
     },
     verticalText: 'Texte vertical',
     verticalTextUp: 'Texte de bas en haut',
+    angle: 'Angle (°)',
     vAlignTop: 'Aligner le texte en haut',
     vAlignMiddle: 'Centrer le texte verticalement',
     vAlignBottom: 'Aligner le texte en bas',

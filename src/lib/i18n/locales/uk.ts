@@ -728,6 +728,7 @@ const uk: Messages = {
     },
     verticalText: 'Вертикальний текст',
     verticalTextUp: 'Текст знизу вгору',
+    angle: 'Кут (°)',
     vAlignTop: 'Текст за верхнім краєм',
     vAlignMiddle: 'Текст по центру',
     vAlignBottom: 'Текст за нижнім краєм',

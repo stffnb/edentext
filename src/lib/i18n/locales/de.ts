@@ -719,6 +719,7 @@ const de: Messages = {
     },
     verticalText: 'Senkrechter Text',
     verticalTextUp: 'Text von unten nach oben',
+    angle: 'Winkel (°)',
     vAlignTop: 'Text oben',
     vAlignMiddle: 'Text mittig',
     vAlignBottom: 'Text unten',

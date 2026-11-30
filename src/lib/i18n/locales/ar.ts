@@ -737,6 +737,7 @@ const ar: Messages = {
     },
     verticalText: 'نص عمودي',
     verticalTextUp: 'النص من الأسفل إلى الأعلى',
+    angle: 'الزاوية (°)',
     vAlignTop: 'محاذاة النص إلى الأعلى',
     vAlignMiddle: 'محاذاة النص إلى الوسط',
     vAlignBottom: 'محاذاة النص إلى الأسفل',

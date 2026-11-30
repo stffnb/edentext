@@ -718,6 +718,7 @@ const zhHans: Messages = {
     },
     verticalText: '竖排文字',
     verticalTextUp: '文字自下而上',
+    angle: '角度（°）',
     vAlignTop: '文字顶端对齐',
     vAlignMiddle: '文字垂直居中',
     vAlignBottom: '文字底端对齐',

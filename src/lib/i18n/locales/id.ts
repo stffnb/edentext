@@ -716,6 +716,7 @@ const id: Messages = {
     },
     verticalText: 'Teks vertikal',
     verticalTextUp: 'Teks dari bawah ke atas',
+    angle: 'Sudut (°)',
     vAlignTop: 'Ratakan teks ke atas',
     vAlignMiddle: 'Ratakan teks ke tengah',
     vAlignBottom: 'Ratakan teks ke bawah',

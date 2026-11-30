@@ -277,15 +277,15 @@
   <RibbonGroup label={t().ribbon.size}>
     <div class="gap-grid">
       <label class="field" data-cmd="shapeWidth">
-        <span>{t().toolbarExpanded.hfField(t().toolbarExpanded.pageWidth)}</span>
+        <span>{t().toolbarExpanded.hfField(t().image.width)}</span>
         <input type="number" min="0" max="100" step="0.1" value={cm(width)} onchange={(e) => setSize('width', (e.currentTarget as HTMLInputElement).value)} />
       </label>
       <label class="field" data-cmd="shapeRotation">
-        <span>{t().pageDecor.watermarkAngle}</span>
+        <span>{t().textBox.angle}</span>
         <input type="number" min="-360" max="360" step="1" value={rotation} disabled={!!shapeKind && isLineKind(shapeKind)} onchange={(e) => setRotation((e.currentTarget as HTMLInputElement).value)} />
       </label>
       <label class="field" data-cmd="shapeHeight">
-        <span>{t().toolbarExpanded.hfField(t().toolbarExpanded.pageHeight)}</span>
+        <span>{t().toolbarExpanded.hfField(t().image.height)}</span>
         <input type="number" min="0" max="100" step="0.1" value={cm(height)} onchange={(e) => setSize('height', (e.currentTarget as HTMLInputElement).value)} />
       </label>
     </div>

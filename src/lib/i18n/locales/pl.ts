@@ -733,6 +733,7 @@ const pl: Messages = {
     },
     verticalText: 'Tekst pionowy',
     verticalTextUp: 'Tekst od dołu do góry',
+    angle: 'Kąt (°)',
     vAlignTop: 'Wyrównaj tekst do góry',
     vAlignMiddle: 'Wyrównaj tekst do środka',
     vAlignBottom: 'Wyrównaj tekst do dołu',

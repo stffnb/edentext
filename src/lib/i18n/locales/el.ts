@@ -728,6 +728,7 @@ const el: Messages = {
     },
     verticalText: "Κατακόρυφο κείμενο",
     verticalTextUp: "Κείμενο από κάτω προς τα πάνω",
+    angle: "Γωνία (°)",
     vAlignTop: "Στοίχιση κειμένου επάνω",
     vAlignMiddle: "Κατακόρυφο κεντράρισμα κειμένου",
     vAlignBottom: "Στοίχιση κειμένου κάτω",

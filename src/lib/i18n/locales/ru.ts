@@ -728,6 +728,7 @@ const ru: Messages = {
     },
     verticalText: 'Вертикальный текст',
     verticalTextUp: 'Текст снизу вверх',
+    angle: 'Угол (°)',
     vAlignTop: 'Текст по верхнему краю',
     vAlignMiddle: 'Текст по центру',
     vAlignBottom: 'Текст по нижнему краю',

@@ -727,6 +727,7 @@ const en = {
     },
     verticalText: 'Vertical text',
     verticalTextUp: 'Text bottom to top',
+    angle: 'Angle (°)',
     vAlignTop: 'Align text top',
     vAlignMiddle: 'Align text middle',
     vAlignBottom: 'Align text bottom',
