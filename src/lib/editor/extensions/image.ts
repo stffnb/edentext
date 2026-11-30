@@ -182,6 +182,7 @@ export function droppedFrameAttrs(wrap: WrapMode, inFront: boolean, from: unknow
     wrapOffsetY: null,
     wrapFromPage: false,
     wrapFromBody: false,
+    wrapFromCarrier: false,
     anchorPage: null,
     inFront: wrap === 'through' && inFront,
   };
@@ -1254,7 +1255,7 @@ class ImageView {
         // A float goes to the line it is dropped on: an offset from its old paragraph's
         // top would hold it there, and one counted from the page says nothing without it.
         const a = node.attrs, placed = this.attrWrap() !== 'inline' && (a.wrapOffsetY != null || a.wrapFromPage || a.wrapFromBody);
-        tr.insert(ip, placed ? node.type.create({ ...a, wrapOffsetY: null, wrapFromPage: false, wrapFromBody: false }, null, node.marks) : node);
+        tr.insert(ip, placed ? node.type.create({ ...a, wrapOffsetY: null, wrapFromPage: false, wrapFromBody: false, wrapFromCarrier: false }, null, node.marks) : node);
         tr.setSelection(NodeSelection.create(tr.doc, ip));
         tr.setMeta('composition', group);
         if (firstMove) closeGroup(tr);

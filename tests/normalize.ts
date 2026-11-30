@@ -17,7 +17,7 @@ const ORDERED_DEFAULTS: Record<string, unknown> = {
   wrapFromPage: false,
   cantSplit: false, fixedHeight: false, // tableRow.ts and textBox.ts defaults
   continueNumbering: false, // orderedList.ts
-  wrapFromBody: false,
+  wrapFromBody: false, wrapFromCarrier: false,
   // index attrs the DOCX TOC field has no switch for come back at their defaults
   maxLevel: MAX_HEADING_LEVEL, leader: '.', citationStyle: 'key',
 };
