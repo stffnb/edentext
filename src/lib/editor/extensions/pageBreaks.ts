@@ -439,9 +439,9 @@ function pagePlace(view: EditorView, el: HTMLElement, grid?: PageGrid): (() => v
   };
 }
 
-// Any other run-through frame keeps its y below the anchor, but its x counts from the
-// column too (a table cell's, a text box's): the static position it starts from carries
-// the anchor paragraph's indent and whatever text precedes the anchor in its line.
+// Any other run-through frame counts from its anchor paragraph wherever the anchor stands
+// in the text, as both file formats do: y from the block's top, x from the column (a
+// table cell's, a text box's), and without an x from the block's own text edge.
 export function placeInColumn(view: EditorView, el: HTMLElement): void {
   if (together) together.push([view, el]);
   else columnPlace(view, el)?.();
@@ -463,14 +463,29 @@ export function placeTogether(run: () => void): void {
 }
 
 function columnPlace(view: EditorView, el: HTMLElement): (() => void) | void {
-  const side = el.dataset.columnSide;
-  if (!el.isConnected || (el.dataset.columnX == null && !side)) return;
+  const block = el.parentElement?.closest<HTMLElement>('p, h1, h2, h3, h4, h5, h6');
+  if (!el.isConnected || !block || el.dataset.columnY == null) return;
+  const side = el.dataset.columnSide, cs = getComputedStyle(block);
   const left = leftInEditor(view, el) - (parseFloat(el.style.marginLeft) || 0);
   // Against the column's far edge or in its middle, or at its own x from the near one.
   const room = side ? frameColumnWidth(view, el) - el.offsetWidth : 0;
   const x = side === 'right' ? room : side === 'center' ? room / 2 : Number(el.dataset.columnX) || 0;
-  const marginLeft = `${Math.round(frameColumn(view, el) + x - left)}px`;
-  return () => { el.style.marginLeft = marginLeft; };
+  const edge = side || el.dataset.columnX != null ? frameColumn(view, el) : leftInEditor(view, block) + (parseFloat(cs.paddingLeft) || 0);
+  const marginLeft = `${Math.round(edge + x - left)}px`;
+  // A multi-column block's box spans its columns, so there the frame keeps its anchor's y.
+  if (block.closest('[style*="column-count"]')) return () => { el.style.marginLeft = marginLeft; };
+  const top = topInEditor(view, el) - (parseFloat(el.style.marginTop) || 0);
+  // The block's flow top, its space above included (bandRise; a line spacing's paint shift
+  // comes off); on a later page of the block, the top of the part the anchor stands in.
+  let from = topInEditor(view, block) - bandRise(block) - (cs.position === 'relative' ? parseFloat(cs.top) || 0 : 0);
+  for (const sp of Array.from(block.querySelectorAll<HTMLElement>('[data-page-break-spacer]'))) {
+    if (sp.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) from = topInEditor(view, sp) + sp.offsetHeight;
+  }
+  const marginTop = `${Math.round(from + Number(el.dataset.columnY) - top)}px`;
+  return () => {
+    el.style.marginLeft = marginLeft;
+    el.style.marginTop = marginTop;
+  };
 }
 
 // The x in cm a drag moves a run-through frame on from: its own, or for one placed in its
@@ -673,7 +688,7 @@ export function placePageFrames(view: EditorView, grid: PageGrid): void {
   placeFrames(Array.from((view.dom as HTMLElement).querySelectorAll<HTMLElement>(PLACED), (el) => [view, el]), grid);
 }
 
-const PLACED = '[data-page-y], [data-column-x], [data-column-side]';
+const PLACED = '[data-page-y], [data-column-y]';
 
 // A zone has no pagination pass: its frames are placed again after an edit and after its
 // tabs are laid out, both of which move the anchors they are measured from. `root` is the
