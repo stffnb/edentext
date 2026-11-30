@@ -1,7 +1,12 @@
 // A top-and-bottom frame's own place: Word's positionH/positionV posOffset, ODF's
-// svg:x/svg:y. Both offsets round-trip, and one set below its paragraph's top sinks
-// behind that paragraph's text (a full-width float pushes following lines under it).
+// svg:x/svg:y. Both offsets round-trip, and a band leads its paragraph wherever it is
+// anchored, after an import and after an edit alike.
 import { describe, it, expect } from 'vitest';
+import { Editor } from '@tiptap/core';
+import Document from '@tiptap/extension-document';
+import Paragraph from '@tiptap/extension-paragraph';
+import Text from '@tiptap/extension-text';
+import { Image } from '../../src/lib/editor/extensions/image';
 import { buildOdt } from '../../src/lib/export/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importOdt, sinkOffsetFrames } from '../../src/lib/import/odt';
@@ -48,5 +53,18 @@ describe('a top-and-bottom frame’s offsets', () => {
     const content = [IMG({ wrap: 'topBottom', wrapOffsetY: 7.7 }), IMG({ wrap: 'topBottom', wrapOffsetY: 1 })];
     sinkOffsetFrames(content);
     expect(content.map((n: N) => n.attrs.wrapOffsetY)).toEqual([1, 7.7]);
+  });
+
+  // An edit leaves the block in the order an import gives it, so a reload draws it alike.
+  it.each([
+    ['text typed before a band', 0, (ed: Editor) => ed.commands.insertContentAt(1, 'typed ')],
+    ['a band dropped after the text', 1, (ed: Editor) => ed.commands.insertContentAt(ed.state.doc.child(0).nodeSize - 1, IMG({ wrap: 'topBottom', wrapOffsetY: 0.5 }))],
+  ])('an edit hands a placed band back to its block’s front: %s', (_name, at, edit) => {
+    const ed = new Editor({ extensions: [Document, Paragraph, Text, Image], content: { type: 'doc', content: [{ type: 'paragraph', content: [
+      IMG({ wrap: 'topBottom', wrapOffsetY: 2 }), { type: 'text', text: 'body' }, IMG({ wrap: 'topBottom' })] }] } });
+    edit(ed);
+    const kids = ed.getJSON().content![0].content!;
+    expect(kids.map((n: N) => n.type === 'image' ? n.attrs.wrapOffsetY ?? 'line' : 'text')).toEqual(at ? [0.5, 2, 'text', 'line'] : [2, 'text', 'line']);
+    ed.destroy();
   });
 });

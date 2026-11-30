@@ -1,7 +1,7 @@
 import { Node, mergeAttributes } from '@tiptap/core';
 import type { Editor } from '@tiptap/core';
 import type { Mark, Node as PMNode } from '@tiptap/pm/model';
-import { NodeSelection, Plugin, PluginKey } from '@tiptap/pm/state';
+import { NodeSelection, Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
@@ -10,7 +10,9 @@ import { dropCursor } from '@tiptap/pm/dropcursor';
 import { closeGroup } from '../undo';
 import { IDB_SRC, awaitImage, shownSrc } from '../../storage/imageStore';
 import { cmToPx } from '../../storage/pageMargins';
-import { changedRanges } from '../changedRanges';
+import { changedRanges, type Range } from '../changedRanges';
+import { RECORDING } from './trackChanges';
+import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { readVerticalMargins, placeFrameSoon, placeInColumn, freeDragX, sinkSideFloat, shiftToOffset, liftBand, bandRise } from './pageBreaks';
 import { coordsAt } from './overlay';
 
@@ -399,7 +401,7 @@ export function sinkToOffset(d: HTMLElement, y: unknown): number | null {
   let before = d.previousSibling;
   while (before instanceof Element && before.classList.contains('ProseMirror-separator')) before = before.previousSibling;
   const wrap = d.dataset.wrap === 'topBottom';
-  const leads = !before && wrap;
+  const leads = wrap && (!before || (before instanceof HTMLElement && before.dataset.bandY != null));
   if (wrap) d.style.shapeOutside = '';
   if (leads) {
     d.dataset.bandY = String(down ? Math.round(cmToPx(y)) : 0);
@@ -751,9 +753,59 @@ export const Image = Node.create({
   // The drop cursor paints a caret where a dragged-in image *file* lands; moving an
   // existing image uses the node view's live re-anchor drag, not PM's native node move.
   addProseMirrorPlugins() {
-    return [dropCursor({ color: '#3b82f6', width: 2 }), imageLinePlugin(), behindTextPlugin()];
+    return [dropCursor({ color: '#3b82f6', width: 2 }), imageLinePlugin(), behindTextPlugin(), leadBandsPlugin()];
   },
 });
+
+// A band set at an offset counts from its paragraph's top wherever its anchor stands, so an
+// edit that leaves text before one (typing, a drop) moves it to the block's front, bands top
+// to bottom, where the importers set it (sinkOffsetFrames). Loads and remote steps pass.
+function leadBandsPlugin(): Plugin {
+  const placed = (n: PMNode) => (n.type.name === 'image' || n.type.name === 'textBox')
+    && !n.attrs.wrapFromPage && !n.attrs.wrapFromBody && typeof n.attrs.anchorPage !== 'number';
+  const leads = (n: PMNode) => placed(n) && ['left', 'right', 'topBottom'].includes(n.attrs.wrap);
+  const band = (n: PMNode) => placed(n) && n.attrs.wrap === 'topBottom' && typeof n.attrs.wrapOffsetY === 'number';
+  return new Plugin({
+    appendTransaction(trs, _old, state) {
+      let ranges: Range[] = [];
+      for (const t of trs) {
+        ranges = ranges.map((r) => ({ from: t.mapping.map(r.from, -1), to: t.mapping.map(r.to, 1) }));
+        if (t.docChanged && !t.getMeta(ySyncPluginKey) && !t.getMeta(RECORDING)) ranges.push(...changedRanges(t));
+      }
+      const blocks = new Set<number>();
+      for (const r of ranges) state.doc.nodesBetween(r.from, r.to, (n, pos) => { if (n.isTextblock) blocks.add(pos); });
+      let tr: Transaction | null = null;
+      // From the end, so a move leaves the blocks before it where they were.
+      for (const pos of [...blocks].sort((a, b) => b - a)) {
+        const block = (tr?.doc ?? state.doc).nodeAt(pos)!;
+        const kids: [PMNode, number][] = [];
+        block.forEach((c, off) => kids.push([c, off]));
+        let lead = 0;
+        while (lead < kids.length && leads(kids[lead][0])) lead++;
+        const moves = kids.slice(lead).filter(([c]) => band(c));
+        if (!moves.length) continue;
+        tr ??= state.tr;
+        const selected = state.selection instanceof NodeSelection ? state.selection.node : null;
+        for (const [c, off] of [...moves].reverse()) tr.delete(pos + 1 + off, pos + 1 + off + c.nodeSize);
+        const { from, to } = state.selection;
+        for (const [c, off] of moves) {
+          let at = pos + 1;
+          for (let i = 0, cur = tr.doc.nodeAt(pos)!; i < cur.childCount; i++) {
+            const k = cur.child(i);
+            if (!leads(k) || (band(k) && k.attrs.wrapOffsetY > c.attrs.wrapOffsetY)) break;
+            at += k.nodeSize;
+          }
+          tr.insert(at, c);
+          // A selection on or in the band goes with it.
+          const was = pos + 1 + off;
+          if (c === selected) tr.setSelection(NodeSelection.create(tr.doc, at));
+          else if (from > was && to < was + c.nodeSize) tr.setSelection(TextSelection.create(tr.doc, at + from - was, at + to - was));
+        }
+      }
+      return tr;
+    },
+  });
+}
 
 // A frame behind the text paints under the page and the paragraphs over it, so the
 // browser hit-tests those first and a click never reaches it — where both word
