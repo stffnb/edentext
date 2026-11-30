@@ -3,8 +3,9 @@ import type { CommandProps } from '@tiptap/core';
 import type { EditorState } from '@tiptap/pm/state';
 import { selectedRect, isInTable, TableMap } from '@tiptap/pm/tables';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
-import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import { DecorationSet } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
+import { blockDecorations, type BlockDeco } from '../blockDecorations';
 
 // Per-side border attrs (`borderTop/Right/Bottom/Left`) on table cells: `null` = the
 // table default (0.5pt solid black), `'none'` = no border, else the canonical
@@ -98,9 +99,9 @@ const paintedOf = (v: string | null | undefined) => {
   return b === 'none' ? 0 : b ? paintedPx(b) : 1;
 };
 const overOf = (v: string | null | undefined) => (v == null ? 1 - 2 / 3 : borderOvershootPx(v));
-function rowEdgeDecorations(doc: PMNode): DecorationSet {
-  const decos: Decoration[] = [];
-  doc.descendants((table, pos) => {
+function rowEdges(block: PMNode): BlockDeco[] {
+  const decos: BlockDeco[] = [];
+  const edges = (table: PMNode, pos: number) => {
     if (table.type.spec.tableRole !== 'table') return true;
     const map = TableMap.get(table);
     const cellAt = (row: number, col: number) => (row < 0 || row >= map.height ? null : map.map[row * map.width + col]);
@@ -136,13 +137,17 @@ function rowEdgeDecorations(doc: PMNode): DecorationSet {
       const b = bottomMax && bottomMax.px > ownB ? (bottomMax.px - ownB) / 2 + overOf(cell.attrs.borderBottom) - overOf(bottomMax.attr) : 0;
       if (t <= 0 && b <= 0) return;
       const r3 = (n: number) => Math.round(Math.max(0, n) * 1000) / 1000;
-      decos.push(Decoration.node(pos + 1 + offset, pos + 1 + offset + cell.nodeSize,
-        { style: `--edge-pad-t: ${r3(t)}px; --edge-pad-b: ${r3(b)}px` }));
+      decos.push({ from: pos + 1 + offset, to: pos + 1 + offset + cell.nodeSize,
+        attrs: { style: `--edge-pad-t: ${r3(t)}px; --edge-pad-b: ${r3(b)}px` } });
     });
     return true;
-  });
-  return DecorationSet.create(doc, decos);
+  };
+  edges(block, 0);
+  block.descendants((node, pos) => edges(node, pos + 1));
+  return decos;
 }
+const rowEdgesOf = new WeakMap<PMNode, BlockDeco[]>();
+const rowEdgeDecorations = (doc: PMNode): DecorationSet => DecorationSet.create(doc, blockDecorations(doc, rowEdgesOf, rowEdges));
 const rowEdgeKey = new PluginKey<DecorationSet>('tableRowEdges');
 
 const SIDE_META: Record<BorderSide, { data: string; css: string }> = {
