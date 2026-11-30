@@ -307,6 +307,8 @@ describe('a DOCX shape group', () => {
   it.each([
     ['plain', '', [[2, 1, 2, 0], [8, 3, 2, 0]]],
     ['turned', ';rotation:90', [[6.5, -0.5, 2, 90], [4, 5, 2, 90]]],
+    // Its box centred in the default 15.92cm column, not each member on its own.
+    ['centred', ';mso-position-horizontal:center', [[3.96, 1, 2, 0], [9.96, 3, 2, 0]]],
   ])('places every member of a %s VML group through its coordinate space, a nested group\'s too', (_, turn, want) => {
     expect(shapes(vml('', turn as string)).map(place)).toEqual(want);
     expect(shapes(vml('')).map((n: N) => [n.attrs.wrap, n.attrs.fillColor])).toEqual([['through', '#FF0000'], ['through', '#FF0000']]);

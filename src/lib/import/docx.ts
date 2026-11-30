@@ -3122,18 +3122,21 @@ function stackGroup(members: GroupMember[], size: { w: number; h: number }, anch
   const carrier: Node[] = [];
   const over: Node[] = [];
   const whole = { x: 0, y: 0, ...size };
+  // An anchored group's alignment places its box, which each member then offsets.
+  const at: Record<string, unknown> = anchor ? frameNode(SPACER_IMAGE, whole, '', anchor, ctx).attrs ?? {} : {};
   let first: { x: number; y: number; w: number; h: number } | null = null;
   for (const { node, box } of members) {
     const attrs = { ...node.attrs, width: box.w, height: box.h } as Record<string, unknown>;
-    const off = (k: string, d: number) =>
-      round2((typeof node.attrs?.[k] === 'number' ? (node.attrs[k] as number) : 0) + d / PX_PER_CM);
+    const base = (k: string) => typeof at[k] === 'number' ? at[k] as number : typeof node.attrs?.[k] === 'number' ? node.attrs[k] as number : 0;
+    const off = (k: string, d: number) => round2(base(k) + d / PX_PER_CM);
+    if (typeof at.wrapOffset === 'number') delete attrs.wrapAlign;
     if (!first) {
       const fills = [box.x, box.y, box.w - whole.w, box.h - whole.h].every((d) => Math.abs(d) < 0.5);
       if ((anchor && attrs.wrap === 'through') || fills || !whole.w || !whole.h) {
         // Anchored, the group's offsets place its box, so the first stands its own place below that.
         if (anchor) {
-          if (Math.abs(box.x) >= 0.5) attrs.wrapOffset = off('wrapOffset', box.x);
-          if (Math.abs(box.y) >= 0.5) attrs.wrapOffsetY = off('wrapOffsetY', box.y);
+          if (Math.abs(box.x) >= 0.5 || typeof at.wrapOffset === 'number') attrs.wrapOffset = off('wrapOffset', box.x);
+          if (Math.abs(box.y) >= 0.5 || typeof at.wrapOffsetY === 'number') attrs.wrapOffsetY = off('wrapOffsetY', box.y);
         }
         first = anchor ? whole : box;
         carrier.push({ ...node, attrs });
@@ -3349,9 +3352,9 @@ function anchorWrap(anchor: Element, ctx: Ctx, attrs: Record<string, unknown>): 
   if (anchor.getElementsByTagNameNS(WP, 'wrapNone')[0]) {
     const from = anchor.getElementsByTagNameNS(WP, 'positionH')[0]?.getAttribute('relativeFrom');
     const room = cmToEmu(ctx.contentWidthCm) - cx;
-    const x = offsetCm != null || (from !== 'margin' && from !== 'column') ? null
-      : alignH === 'right' ? room : align === 'center' ? room / 2 : null;
-    return { ...at('through'), alignXCm: x == null ? null : round2(x / 360000) };
+    const x = offsetCm != null || (from !== 'margin' && from !== 'column') ? null : alignH === 'right' ? room : null;
+    const half = offsetCm == null && align === 'center' ? centreOffsetCm(anchor, cx, ctx) : null;
+    return { ...at('through'), alignXCm: x == null ? half : round2(x / 360000) };
   }
   if (anchor.getElementsByTagNameNS(WP, 'wrapTopAndBottom')[0]) return at('topBottom');
   const wt = anchor.getElementsByTagNameNS(WP, 'wrapSquare')[0]?.getAttribute('wrapText');
