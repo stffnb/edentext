@@ -521,7 +521,26 @@ export const TextBox = Node.create({
       if (sel.from !== $c.start(d) + edge) return false;
       return this.editor.commands.setTextSelection(dir < 0 ? $c.before(d) : $c.after(d));
     };
-    return { ArrowLeft: escape(-1), ArrowRight: escape(1) };
+    // Select-all inside a frame takes the frame's text, as in both word processors; with
+    // all of it selected already the key goes on to the document.
+    const selectAll = () => {
+      const { state } = this.editor;
+      const { $from, $to } = state.selection;
+      const d = boxDepthAt($from);
+      if (d < 0 || state.selection instanceof NodeSelection || boxDepthAt($to) !== d || $from.start(d) !== $to.start(d)) return false;
+      const box = $from.node(d);
+      const from = $from.start(d) + Selection.atStart(box).from;
+      const to = $from.start(d) + Selection.atEnd(box).to;
+      if (state.selection.from === from && state.selection.to === to) return false;
+      return this.editor.commands.setTextSelection({ from, to });
+    };
+    // Escape leaves the text for the frame itself, selected.
+    const selectFrame = () => {
+      const sel = this.editor.state.selection;
+      const d = sel instanceof NodeSelection ? -1 : boxDepthAt(sel.$from);
+      return d >= 0 && this.editor.commands.setNodeSelection(sel.$from.before(d));
+    };
+    return { ArrowLeft: escape(-1), ArrowRight: escape(1), 'Mod-a': selectAll, Escape: selectFrame };
   },
 
   addNodeView() {
