@@ -3772,6 +3772,18 @@ function fillScriptSlots(odtBytes: Uint8Array): Uint8Array {
   return rezipOdt(files);
 }
 
+// Facing cell borders are one line, as the editor draws them: LibreOffice gives a table
+// that does not say so a line per cell, each row taller by one border width (probed).
+function collapseTableBorders(odtBytes: Uint8Array): Uint8Array {
+  const files = unzipSync(odtBytes);
+  for (const name of ['content.xml', 'styles.xml']) {
+    const xml = files[name] && strFromU8(files[name]);
+    if (!xml?.includes('<style:table-properties')) continue;
+    files[name] = strToU8(xml.replace(/<style:table-properties(?![^>]*table:border-model)/g, '$& table:border-model="collapsing"'));
+  }
+  return rezipOdt(files);
+}
+
 // The returned .odt: mimetype first and stored (ODF requirement), already-compressed
 // picture formats stored (svg/bmp still deflate well), everything else deflated once.
 function zipFinal(odtBytes: Uint8Array): Uint8Array {
@@ -6312,7 +6324,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
     { header: docZones.header, footer: docZones.footer }, { header: headerDist, footer: footerDist }, borderInsetCm(decor), tableMargins);
   const withWatermark = applyFoldMarksOdf(applyWatermarkOdf(withSections, decor.watermark), foldMarks);
   const withFonts = applyEmbeddedFontsOdf(declareReferencedFonts(withWatermark), fonts);
-  return zipFinal(fillScriptSlots(declareLoext(applyOdfVersion(applyDocProperties(applyPageNumberStart(applySpacingModel(withFonts, spacingModel, spacingAtPageStart, balanceSpaces, recordLock?.key, rowHeights.some((r) => r?.includes('row-height='))), pageNumbering.start), props)))));
+  return zipFinal(collapseTableBorders(fillScriptSlots(declareLoext(applyOdfVersion(applyDocProperties(applyPageNumberStart(applySpacingModel(withFonts, spacingModel, spacingAtPageStart, balanceSpaces, recordLock?.key, rowHeights.some((r) => r?.includes('row-height='))), pageNumbering.start), props))))));
 }
 
 // A pass that writes a loext: attribute (a character indent) or a drawooo: one (a shape's

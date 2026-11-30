@@ -193,6 +193,7 @@ ODT importer cuts a list whose item holds a table the same way (`liftListTables`
   source format would re-lay a document saved as ODT and reopened. The cost is a cell line
   filled to within the border width: it wraps in LibreOffice and not here (measured: one cell
   in the corpus, 4 → 12 reports, against 40 → 17 and two pages for a Word-authored form).
+- **Facing cell borders are one line, and the ODT says so.** The editor draws a table with CSS `border-collapse`; LibreOffice does the same only for a table whose style, or the table default style, carries `table:border-model="collapsing"` — its own files do. A table that does not say so gets a line per cell: each row is one border width taller and the text sits half a width further in (probed: 70 one-line rows at 0.5pt pitch 14.8pt against 14.3pt, 48 rows on the first page for the editor's 49). LibreOffice ignores the default style of a file it did not write, so the export sets the attribute on every table's own style (`collapseTableBorders`, `export/odt.ts`). The import does not read it: a `separating` table is still drawn collapsed.
 - **`<th>` carries no UA defaults.** A repeating ODF header row (`table:table-header-rows`)
   becomes a `tableHeader`, and the browser centres and bolds it — neither Word nor LibreOffice
   does. `editor.css` resets both, so the cell follows its own style (the "header row" preset's
