@@ -1181,11 +1181,40 @@ export const PageBreaks = Extension.create({
         // Memoised per pass: a leaf is asked twice (its spacer, its page-top rule), and
         // each answer walks the parent's children linearly on both sides of posAtDOM.
         let posMemo = new Map<HTMLElement, number | null>();
+        // The document's own children in one walk, each block one element and a widget at
+        // the position of the block after it: asked one by one they cost a walk each. Null
+        // where the elements do not pair off with the blocks; the last one is checked.
+        let topMemo: Map<Element, number> | null | undefined;
+        function topLevelPositions(): Map<Element, number> | null {
+          const doc = editorView.state.doc;
+          const map = new Map<Element, number>();
+          let pos = 0, index = 0, last: HTMLElement | null = null;
+          for (let el = editorView.dom.firstElementChild; el; el = el.nextElementSibling) {
+            map.set(el, pos);
+            if (/\bProseMirror-(widget|separator|trailingBreak)\b/.test(el.className)) continue;
+            if (index >= doc.childCount) return null;
+            pos += doc.child(index++).nodeSize;
+            last = el as HTMLElement;
+          }
+          if (index !== doc.childCount || !last) return null;
+          return docPosBeforeElement(last) === map.get(last) ? map : null;
+        }
         function docPosBeforeElement(el: HTMLElement): number | null {
           const memo = posMemo.get(el);
           if (memo !== undefined) return memo;
           const parent = el.parentNode;
           if (!parent) return null;
+          if (parent === editorView.dom && topMemo !== null) {
+            if (topMemo === undefined) {
+              topMemo = null; // the check below asks for the last block the slow way
+              topMemo = topLevelPositions();
+            }
+            const at = topMemo?.get(el);
+            if (at !== undefined) {
+              posMemo.set(el, at);
+              return at;
+            }
+          }
           let childIndex = 0;
           for (let n = parent.firstChild; n && n !== el; n = n.nextSibling) childIndex++;
           let pos: number | null;
@@ -1993,6 +2022,7 @@ export const PageBreaks = Extension.create({
           editBlock = null;
           remoteSince = null;
           posMemo = new Map();
+          topMemo = undefined;
 
           const dom = editorView.dom;
           void dom.offsetHeight; // force reflow
