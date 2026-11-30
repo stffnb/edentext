@@ -3267,12 +3267,13 @@ function anchorWrap(anchor: Element, ctx: Ctx): { wrap: 'left' | 'right' | 'topB
   // wrapNone is Word's in-front-of / behind-text: the text runs through the frame, so it
   // reserves neither width nor height. behindDoc picks the side of the text it lands on.
   // Nothing floats a picture to a side, so its alignment in the column becomes that x
-  // (alignXCm); a text box keeps the alignment itself (wrapAlign).
+  // (alignXCm); a text box keeps the alignment itself (wrapAlign). Flush left is no x
+  // of its own, which the editor draws at its paragraph's text edge.
   if (anchor.getElementsByTagNameNS(WP, 'wrapNone')[0]) {
     const from = anchor.getElementsByTagNameNS(WP, 'positionH')[0]?.getAttribute('relativeFrom');
     const room = cmToEmu(ctx.contentWidthCm) - cx;
     const x = offsetCm != null || (from !== 'margin' && from !== 'column') ? null
-      : alignH === 'right' ? room : align === 'center' ? room / 2 : alignH === 'left' ? 0 : null;
+      : alignH === 'right' ? room : align === 'center' ? room / 2 : null;
     return { ...at('through'), alignXCm: x == null ? null : round2(x / 360000) };
   }
   if (anchor.getElementsByTagNameNS(WP, 'wrapTopAndBottom')[0]) return at('topBottom');
