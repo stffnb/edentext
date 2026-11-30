@@ -596,13 +596,19 @@ function shapeFill(gp: PropMap, defaultSolid: boolean): string | null {
   return solid ? normalizeColor(gp['draw:fill-color'] ?? '') ?? null : null;
 }
 
+// An ODF percentage as a share of 1, 100% when absent or unreadable; 0% is a value of its own.
+function percentShare(v: string | null | undefined): number {
+  const n = parseFloat(v ?? '');
+  return Number.isFinite(n) ? Math.min(1, Math.max(0, n / 100)) : 1;
+}
+
 // A <draw:gradient> as a linear or axial fill (an axial one starts in the middle, probed);
 // a radial kind keeps its start colour. The angle runs counter-clockwise from top-to-bottom,
 // a unitless one in tenths of a degree as LibreOffice reads it; the border stays solid.
 function odfGradient(el: Element): { first: string; gradient: FillGradient | null } | null {
   const color = (end: string) => {
     const hex = normalizeColor(el.getAttributeNS(NS.draw, `${end}-color`) ?? '') ?? (end === 'start' ? '#000000' : '#FFFFFF');
-    const k = Math.min(1, Math.max(0, (parseFloat(el.getAttributeNS(NS.draw, `${end}-intensity`) ?? '') || 100) / 100));
+    const k = percentShare(el.getAttributeNS(NS.draw, `${end}-intensity`));
     return k === 1 ? hex : `#${[1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('').toUpperCase()}`;
   };
   const [start, end] = [color('start'), color('end')];
@@ -623,7 +629,7 @@ function shapeShadow(gp: PropMap, shape: boolean): ShapeShadow | null {
     return {
       x: px(gp['draw:shadow-offset-x'], 0.3), y: px(gp['draw:shadow-offset-y'], 0.3), blur: px(gp['loext:shadow-blur'], 0),
       color: normalizeColor(gp['draw:shadow-color'] ?? '') ?? '#808080',
-      opacity: Math.min(1, Math.max(0, (parseFloat(gp['draw:shadow-opacity'] ?? '') || 100) / 100)),
+      opacity: percentShare(gp['draw:shadow-opacity']),
     };
   }
   const m = shape ? null : /^\s*(\S+)\s+(\S+)\s+(\S+)/.exec(gp['style:shadow'] ?? '');
