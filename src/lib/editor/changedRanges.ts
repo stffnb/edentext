@@ -1,4 +1,4 @@
-import { AddMarkStep, RemoveMarkStep } from '@tiptap/pm/transform';
+import { AddMarkStep, RemoveMarkStep, ReplaceStep } from '@tiptap/pm/transform';
 import type { Transaction } from '@tiptap/pm/state';
 
 export type Range = { from: number; to: number };
@@ -16,4 +16,22 @@ export function changedRanges(tr: Transaction): Range[] {
     if (step instanceof AddMarkStep || step instanceof RemoveMarkStep) { lo = Math.min(lo, step.from); hi = Math.max(hi, step.to); }
   });
   return lo <= hi ? [{ from: lo, to: hi }] : [];
+}
+
+// True when a transaction only changed inline content inside single textblocks (typing,
+// deleting within a block, marks): no block was added, removed or given other attributes,
+// so whatever a plugin derives from the block structure alone still holds.
+export function inlineEdit(tr: Transaction): boolean {
+  return tr.steps.every((step, i) => {
+    if (step instanceof AddMarkStep || step instanceof RemoveMarkStep) return true;
+    if (!(step instanceof ReplaceStep) || step.slice.openStart || step.slice.openEnd) return false;
+    const $from = tr.docs[i].resolve(step.from);
+    if (!$from.parent.isTextblock || step.to > $from.end()) return false;
+    for (let k = 0; k < step.slice.content.childCount; k++) {
+      // An inline node with content (a text box) brings blocks of its own.
+      const node = step.slice.content.child(k);
+      if (!node.isInline || !(node.isText || node.isLeaf)) return false;
+    }
+    return true;
+  });
 }

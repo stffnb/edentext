@@ -5,6 +5,7 @@ import { selectedRect, isInTable, TableMap } from '@tiptap/pm/tables';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
+import { inlineEdit } from '../changedRanges';
 
 // Per-side border attrs (`borderTop/Right/Bottom/Left`) on table cells: `null` = the
 // table default (0.5pt solid black), `'none'` = no border, else the canonical
@@ -328,7 +329,8 @@ export const TableCellBorders = Extension.create({
       key: rowEdgeKey,
       state: {
         init: (_c, state) => rowEdgeDecorations(state.doc),
-        apply: (tr, old) => (tr.docChanged ? rowEdgeDecorations(tr.doc) : old),
+        // The edges follow the cells' borders and the grid, which typing leaves alone.
+        apply: (tr, old) => (!tr.docChanged ? old : inlineEdit(tr) ? old.map(tr.mapping, tr.doc) : rowEdgeDecorations(tr.doc)),
       },
       props: { decorations: (state) => rowEdgeKey.getState(state) },
     })];

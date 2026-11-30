@@ -7,6 +7,7 @@ import { TableMap, cellAround, pointsAtCell } from '@tiptap/pm/tables';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { columnWeightsFromRow, columnPercents } from './tableView';
 import { PX_PER_CM } from '../../storage/pageMargins';
+import { inlineEdit } from '../changedRanges';
 
 // Column resizing: an inner border trades width between its two columns
 // (table width fixed); an outer edge moves the table's `marginLeft`/`marginRight` (cm)
@@ -498,7 +499,8 @@ export const TableColumnResize = Extension.create({
       }),
       new Plugin({
         appendTransaction: (trs, _old, state) => {
-          if (!trs.some((t) => t.docChanged)) return null;
+          // Typing inside a block rebuilds no cell.
+          if (trs.every((t) => !t.docChanged || inlineEdit(t))) return null;
           const tr = state.tr;
           state.doc.descendants((node, pos) => {
             if (node.isTextblock) return false;
