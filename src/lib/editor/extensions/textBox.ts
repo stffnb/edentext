@@ -11,7 +11,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { placeFrameSoon, placeInColumn, placeTogether, freeDragX } from './pageBreaks';
 import { HANDLES, MIN_SIZE_PX, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkToOffset, applyRunThrough, runInZone, clearPagePlace, startFreeMove, droppedFrameAttrs, type WrapMode } from './image';
-import { SHAPES, shapePath, linePaths, pathHeadPaths, arrowHeadPx, isShapeKind, isLineKind, outlineLayers, shadeColor, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../../utils/shapes';
+import { SHAPES, asStrokeDash, dashArray, dashBorder, type StrokeDash, shapePath, linePaths, pathHeadPaths, arrowHeadPx, isShapeKind, isLineKind, outlineLayers, shadeColor, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../../utils/shapes';
 import type { ResolvedGeometry } from '../../utils/enhancedGeometry';
 import { cmToPx } from '../../storage/pageMargins';
 import { normalizeColor } from '../../utils/color';
@@ -83,6 +83,7 @@ export interface TextBoxAttrs {
   fillColor: string | null;
   strokeColor: string | null;
   strokeWidthPt: number;
+  strokeDash: StrokeDash | null; // a dotted or dashed pen
 }
 
 declare module '@tiptap/core' {
@@ -134,8 +135,10 @@ function nestsBox(node: PMNode, inBox = false): boolean {
   return bad;
 }
 
-function shapeRadius(kind: ShapeKind): string {
-  return kind === 'ellipse' ? '50%' : kind === 'roundRect' ? '8px' : '0';
+// A round rectangle's corner is a sixth of its shorter side, both formats' default
+// (DrawingML's adj 16667, ODF's modifier 3600 of 21600).
+function shapeRadius(kind: ShapeKind, w: number, h: number): string {
+  return kind === 'ellipse' ? '50%' : kind === 'roundRect' ? `${Math.round(Math.min(w, h) / 6)}px` : '0';
 }
 
 // A box that paints its own outline — a preset polygon, a freeform, or a line, which
@@ -370,6 +373,12 @@ export const TextBox = Node.create({
         parseHTML: el => normalizeColor((el as HTMLElement).getAttribute('data-stroke')) ?? null,
         renderHTML: () => ({}),
       },
+      // A dotted or dashed outline (DrawingML's a:prstDash, ODF's draw:stroke="dash").
+      strokeDash: {
+        default: null,
+        parseHTML: el => asStrokeDash((el as HTMLElement).getAttribute('data-stroke-dash')),
+        renderHTML: () => ({}),
+      },
       strokeWidthPt: {
         default: 1,
         parseHTML: el => {
@@ -401,8 +410,8 @@ export const TextBox = Node.create({
       // either of them stays bare.
       fill && !isDrawnShape(a) ? `background:${fill}` : '',
       stroke && !isDrawnShape(a)
-        ? `border:${a.strokeWidthPt * PX_PER_PT}px solid ${stroke}` : '',
-      a.shapeKind !== 'textbox' ? `border-radius:${shapeRadius(a.shapeKind)}` : '',
+        ? `border:${a.strokeWidthPt * PX_PER_PT}px ${dashBorder(a.strokeDash)} ${stroke}` : '',
+      a.shapeKind !== 'textbox' ? `border-radius:${shapeRadius(a.shapeKind, a.width || DEFAULT_WIDTH_PX, a.height || DEFAULT_HEIGHT_PX)}` : '',
       a.rotation ? `transform:rotate(${a.rotation}deg)` : '',
       `padding:${ringCss(a)}`,
       a.textVAlign !== 'top'
@@ -430,6 +439,7 @@ export const TextBox = Node.create({
       ...(fill ? { 'data-fill': fill } : {}),
       ...(stroke ? { 'data-stroke': stroke } : {}),
       ...(a.strokeWidthPt !== 1 ? { 'data-stroke-width': String(a.strokeWidthPt) } : {}),
+      ...(a.strokeDash ? { 'data-stroke-dash': a.strokeDash } : {}),
       ...(a.paddingCm !== TEXTBOX_PADDING_CM ? { 'data-padding': String(a.paddingCm) } : {}),
       ...(a.paddingTopCm != null ? { 'data-padding-top': String(a.paddingTopCm) } : {}),
       ...(a.paddingBottomCm != null ? { 'data-padding-bottom': String(a.paddingBottomCm) } : {}),
@@ -521,7 +531,26 @@ export const TextBox = Node.create({
       if (sel.from !== $c.start(d) + edge) return false;
       return this.editor.commands.setTextSelection(dir < 0 ? $c.before(d) : $c.after(d));
     };
-    return { ArrowLeft: escape(-1), ArrowRight: escape(1) };
+    // Select-all inside a frame takes the frame's text, as in both word processors; with
+    // all of it selected already the key goes on to the document.
+    const selectAll = () => {
+      const { state } = this.editor;
+      const { $from, $to } = state.selection;
+      const d = boxDepthAt($from);
+      if (d < 0 || state.selection instanceof NodeSelection || boxDepthAt($to) !== d || $from.start(d) !== $to.start(d)) return false;
+      const box = $from.node(d);
+      const from = $from.start(d) + Selection.atStart(box).from;
+      const to = $from.start(d) + Selection.atEnd(box).to;
+      if (state.selection.from === from && state.selection.to === to) return false;
+      return this.editor.commands.setTextSelection({ from, to });
+    };
+    // Escape leaves the text for the frame itself, selected.
+    const selectFrame = () => {
+      const sel = this.editor.state.selection;
+      const d = sel instanceof NodeSelection ? -1 : boxDepthAt(sel.$from);
+      return d >= 0 && this.editor.commands.setNodeSelection(sel.$from.before(d));
+    };
+    return { ArrowLeft: escape(-1), ArrowRight: escape(1), 'Mod-a': selectAll, Escape: selectFrame };
   },
 
   addNodeView() {
@@ -752,8 +781,11 @@ class TextBoxView {
   // A fixed box is exactly that tall and clips its overflow; any other grows with its text.
   private applyHeight(h: number | null): void {
     const fixed = this.attrs().fixedHeight && h != null;
-    this.rotor.style.minHeight = !fixed && h ? `${h}px` : '';
-    this.rotor.style.height = fixed ? `${h}px` : '';
+    // Vertical text breaks its lines at the box's height, so that height is exact too.
+    const exact = fixed || (!!this.attrs().textVertical && !!h);
+    this.rotor.style.minHeight = !exact && h ? `${h}px` : '';
+    this.rotor.style.height = exact ? `${h}px` : '';
+    this.contentDOM.style.height = exact && !fixed ? '100%' : '';
     // The content clips, not the rotor: the resize handles sit on the rotor's edge.
     // Its edge is the inset's, where LibreOffice cuts the text too (probed).
     this.contentDOM.style.maxHeight = fixed ? '100%' : '';
@@ -777,9 +809,9 @@ class TextBoxView {
     const strokeColor = normalizeColor(a.strokeColor);
     this.rotor.style.background = !poly && !line && fill ? fill : 'transparent';
     this.rotor.style.border = !poly && !line && strokeColor
-      ? `${a.strokeWidthPt * PX_PER_PT}px solid ${strokeColor}`
+      ? `${a.strokeWidthPt * PX_PER_PT}px ${dashBorder(a.strokeDash)} ${strokeColor}`
       : 'none';
-    this.rotor.style.borderRadius = shapeRadius(a.shapeKind);
+    this.rotor.style.borderRadius = shapeRadius(a.shapeKind, a.width || DEFAULT_WIDTH_PX, a.height || DEFAULT_HEIGHT_PX);
     this.rotor.style.transform = `translate(-50%, -50%) rotate(${a.rotation}deg)`;
     // A line holds no text: the paragraph the schema requires stays in the document
     // (and in both exports' anchor), it just takes no room.
@@ -788,11 +820,17 @@ class TextBoxView {
     // WebKit has no sideways-lr: upward text reads top-down there (vertical-rl).
     this.contentDOM.style.writingMode = a.textVertical === 'up' && SIDEWAYS_LR ? 'sideways-lr'
       : a.textVertical ? 'vertical-rl' : '';
+    this.contentDOM.style.boxSizing = a.textVertical ? 'border-box' : '';
     // Vertical anchor: the handles are absolute, so the rotor can flex its one child.
-    this.rotor.style.display = a.textVAlign === 'top' ? '' : 'flex';
+    this.rotor.style.display = a.textVAlign === 'top' && !a.textVertical ? '' : 'flex';
     this.rotor.style.flexDirection = 'column';
     // `safe`: text taller than a fixed box overflows from its top, as LibreOffice sets it.
-    this.rotor.style.justifyContent = a.textVAlign === 'middle' ? 'safe center' : a.textVAlign === 'bottom' ? 'safe flex-end' : '';
+    this.rotor.style.justifyContent = a.textVertical ? '' : a.textVAlign === 'middle' ? 'safe center' : a.textVAlign === 'bottom' ? 'safe flex-end' : '';
+    // Vertical lines stack across the box, so the anchor counts across it too: top is the
+    // side the first line stands on, the right one for top-to-bottom text (probed).
+    const fromRight = !!a.textVertical && !(a.textVertical === 'up' && SIDEWAYS_LR);
+    const far = a.textVAlign === 'bottom' ? !fromRight : fromRight;
+    this.contentDOM.style.alignSelf = !a.textVertical ? '' : a.textVAlign === 'middle' ? 'center' : far ? 'flex-end' : 'flex-start';
     this.resolvePreset();
     this.applyOutline();
     this.applyLine();
@@ -857,6 +895,8 @@ class TextBoxView {
       line.setAttribute('fill', 'none');
       line.setAttribute('stroke', color);
       line.setAttribute('stroke-width', String(stroke));
+      const dashes = dashArray(a.strokeDash, stroke);
+      if (dashes) line.setAttribute('stroke-dasharray', dashes);
       this.lineSvg.appendChild(line);
     }
     for (const d of paths.heads) {
@@ -904,6 +944,8 @@ class TextBoxView {
       p.setAttribute('fill', l.fill);
       p.setAttribute('stroke', l.stroke);
       p.setAttribute('stroke-width', String(a.strokeWidthPt * PX_PER_PT));
+      const dashes = dashArray(a.strokeDash, a.strokeWidthPt * PX_PER_PT);
+      if (dashes) p.setAttribute('stroke-dasharray', dashes); else p.removeAttribute('stroke-dasharray');
     });
     paths.slice(layers.length).forEach((p) => p.remove());
   }
@@ -1355,6 +1397,7 @@ class TextBoxView {
   // What the shared observer reports, so nothing here reads the rotor back: one
   // frame's write between two reads is a forced layout per frame in the document.
   refit(size: Size): void {
+    if (size.w && size.h) this.rotor.style.borderRadius = shapeRadius(this.attrs().shapeKind, size.w, size.h);
     this.resolvePreset(size);
     this.applyShapeInset(size);
     this.fitWrapper(size);

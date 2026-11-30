@@ -455,6 +455,9 @@
         strokeWidthPt={frameAttrs?.strokeWidthPt as number}
         textVertical={frameAttrs?.textVertical === 'up' ? 'up' : frameAttrs?.textVertical === true}
         textVAlign={frameAttrs?.textVAlign as never}
+        width={(frameAttrs?.width ?? null) as number | null}
+        height={(frameAttrs?.height ?? null) as number | null}
+        rotation={(frameAttrs?.rotation ?? 0) as number}
       />
     {/if}
     <!-- The assistant on every tab, at the right end; gone while it is switched off. -->

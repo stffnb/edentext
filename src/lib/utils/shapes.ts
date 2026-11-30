@@ -123,6 +123,53 @@ export const SHAPES: Record<ShapeKind, ShapePreset> = {
   lineDoubleArrow: { odf: 'line', prst: 'straightConnector1', line: 'both' },
 };
 
+// DrawingML measures these presets' insets against the shorter side, where the editor's
+// outline is a share of one side: [guide, its default, that share, the side]. The adjust
+// value that draws the editor's outline therefore depends on the box's proportions.
+type Adjust = readonly [name: string, def: number, share?: number, along?: 'w' | 'h'];
+const INSET: Adjust[] = [['adj', 25000, 0.25, 'w']];
+const ADJUST: Partial<Record<ShapeKind, Adjust[]>> = {
+  roundRect: [['adj', 16667]],
+  hexagon: INSET, trapezoid: INSET, parallelogram: INSET,
+  rightArrow: [['adj1', 50000], ['adj2', 50000, 0.5, 'w']], leftArrow: [['adj1', 50000], ['adj2', 50000, 0.5, 'w']],
+  upArrow: [['adj1', 50000], ['adj2', 50000, 0.5, 'h']], downArrow: [['adj1', 50000], ['adj2', 50000, 0.5, 'h']],
+};
+const adjustFor = ([, def, share, along]: Adjust, w: number, h: number): number =>
+  share && w > 0 && h > 0 ? Math.round((share * (along === 'h' ? h : w) * 100000) / Math.min(w, h)) : def;
+
+/** The adjust values a DrawingML preset needs to draw `kind` as the editor does at w×h; defaults left out. */
+export function shapeAdjust(kind: ShapeKind, w: number, h: number): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const a of ADJUST[kind] ?? []) if (adjustFor(a, w, h) !== a[1]) out[a[0]] = adjustFor(a, w, h);
+  return out;
+}
+
+/** Whether a file's preset with these adjust values is the outline the editor draws for `kind`. */
+export function drawnAsKind(kind: ShapeKind, adj: Record<string, number>, w: number, h: number): boolean {
+  return (ADJUST[kind] ?? []).every((a) => Math.abs((adj[a[0]] ?? a[1]) - adjustFor(a, w, h)) <= 100);
+}
+
+// A broken pen. Both formats name many patterns; the editor keeps the three classes and
+// draws each in multiples of the pen's width.
+export type StrokeDash = 'dot' | 'dash' | 'dashDot';
+export const asStrokeDash = (v: unknown): StrokeDash | null => (v === 'dot' || v === 'dash' || v === 'dashDot' ? v : null);
+const DASH_PATTERN: Record<StrokeDash, number[]> = { dot: [1, 2], dash: [4, 3], dashDot: [4, 3, 1, 3] };
+/** An SVG `stroke-dasharray` for a pen `px` wide, or null for a solid one. */
+export const dashArray = (dash: StrokeDash | null, px: number): string | null =>
+  (dash ? DASH_PATTERN[dash].map((n) => n * Math.max(px, 1)).join(' ') : null);
+/** DrawingML's `a:prstDash` and VML-like names (`sysDot`, `lgDashDot`, …) and ODF's dash names by class. */
+export const dashFromName = (name: string | null | undefined): StrokeDash | null =>
+  (!name || /^solid$/i.test(name) ? null : /dot/i.test(name) ? (/dash/i.test(name) ? 'dashDot' : 'dot') : 'dash');
+export const PRST_DASH: Record<StrokeDash, string> = { dot: 'sysDot', dash: 'dash', dashDot: 'dashDot' };
+// ODF names a dash and defines it once in styles.xml; these are LibreOffice's own three.
+export const ODF_DASH: Record<StrokeDash, { name: string; def: string }> = {
+  dot: { name: 'Dot', def: 'draw:dots1="1" draw:dots1-length="100%" draw:distance="200%"' },
+  dash: { name: 'Dash', def: 'draw:dots1="1" draw:dots1-length="400%" draw:distance="300%"' },
+  dashDot: { name: 'Dash_20_Dot', def: 'draw:dots1="1" draw:dots1-length="400%" draw:dots2="1" draw:dots2-length="100%" draw:distance="300%"' },
+};
+/** CSS's border style for a box drawn by its border. */
+export const dashBorder = (dash: StrokeDash | null): string => (dash === 'dot' ? 'dotted' : dash ? 'dashed' : 'solid');
+
 export function isLineKind(kind: ShapeKind): boolean {
   return !!SHAPES[kind].line;
 }
@@ -241,20 +288,25 @@ export function shapePath(kind: ShapeKind, own?: string | null): string | null {
   return `M ${pts.map(([x, y]) => `${r2(x)},${r2(y)}`).join(' L ')} Z`;
 }
 
-// ODF's viewBox for a custom shape. The two rectangular kinds keep the geometry
-// LibreOffice itself writes (round-rectangle pre-evaluated for modifier 3600); the
-// polygons derive theirs from the same points the editor draws.
+// ODF's viewBox for a custom shape. The rectangular kinds keep the geometry LibreOffice
+// itself writes; the polygons derive theirs from the same points the editor draws.
 const VB = 21600;
 const s = (n: number) => Math.round((n * VB) / 100);
+
+// The round rectangle needs its stretch point and equations: the bare path is scaled
+// with the box, and LibreOffice then draws the right corners as long arcs (probed).
+const ROUND_RECT_EQUATIONS = ['45', '$0 *sin(?f0 *(pi/180))', '?f1 *3163/7636', 'left+?f2', 'top+?f2',
+  'right-?f2', 'bottom-?f2', 'left+$0', 'top+$0', 'bottom-$0', 'right-$0']
+  .map((f, i) => `<draw:equation draw:name="f${i}" draw:formula="${f}"/>`).join('');
 
 const STATIC_GEOMETRY: Partial<Record<ShapeKind, string>> = {
   ellipse:
     ' draw:type="ellipse" draw:text-areas="3163 3163 18437 18437"' +
     ' draw:enhanced-path="U 10800 10800 10800 10800 0 360 Z N"',
   roundRect:
+    ' draw:path-stretchpoint-x="10800" draw:path-stretchpoint-y="10800" draw:text-areas="?f3 ?f4 ?f5 ?f6"' +
     ' draw:type="round-rectangle" draw:modifiers="3600"' +
-    ' draw:enhanced-path="M 3600 0 X 0 3600 L 0 18000 Y 3600 21600 L 18000 21600' +
-    ' X 21600 18000 L 21600 3600 Y 18000 0 Z N"',
+    ' draw:enhanced-path="M ?f7 0 X 0 ?f8 L 0 ?f9 Y ?f7 21600 L ?f10 21600 X 21600 ?f9 L 21600 ?f8 Y ?f10 0 Z N"',
 };
 
 /** The whole `<draw:enhanced-geometry/>` element for a shape, or null for a plain box. */
@@ -267,7 +319,9 @@ export function odfEnhancedGeometry(kind: ShapeKind): string | null {
       ` draw:enhanced-path="M ${s(preset.points[0][0])} ${s(preset.points[0][1])} L ` +
       `${preset.points.slice(1).map(([x, y]) => `${s(x)} ${s(y)}`).join(' ')} Z N"`
     : null);
-  return body === null ? null : `<draw:enhanced-geometry svg:viewBox="0 0 ${VB} ${VB}"${body}/>`;
+  if (body === null) return null;
+  const open = `<draw:enhanced-geometry svg:viewBox="0 0 ${VB} ${VB}"${body}`;
+  return kind === 'roundRect' ? `${open}>${ROUND_RECT_EQUATIONS}</draw:enhanced-geometry>` : `${open}/>`;
 }
 
 // ---- freeform outlines -----------------------------------------------------

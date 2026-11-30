@@ -39,7 +39,7 @@ import { imageSizeCm } from '../import/imageFormats';
 import { numberLocale, parseCellNumber, toWriterFormula, type CellRef, type NumberLocale } from '../utils/tableFormula';
 import { presetOdfGeometry } from '../utils/shapePresets';
 import { CHAPTER_DISPLAYS, type ChapterDisplay } from '../utils/chapterField';
-import { SHAPES, arrowHeadCm, boxHeads, isShapeKind, isLineKind, odfEnhancedGeometry, odfEnhancedPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
+import { SHAPES, asStrokeDash, dashBorder, ODF_DASH, type StrokeDash, arrowHeadCm, boxHeads, isShapeKind, isLineKind, odfEnhancedGeometry, odfEnhancedPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
 import { normalizeLeader, parseTabStops } from '../editor/extensions/tabStops';
 import { charStyleProps, listMarkerFormat, type MarkerFormat } from '../editor/extensions/listMarker';
 import { orderedTypeDef, effectiveOrderedDef, odfNumFormatAttrs, effectiveOrderedDefAt, childCycle, formatOrdinal, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
@@ -1283,6 +1283,8 @@ type TextBoxExport = {
   heightCm: number;
   fixedHeight: boolean;
   rotationDeg: number;
+  // A text frame (LibreOffice's, under the Frame style) rather than a drawing shape.
+  isFrame: boolean;
   wrap: WrapMode;
   wrapOffsetCm: number | null;
   wrapOffsetYCm: number | null;
@@ -1307,12 +1309,21 @@ type TextBoxExport = {
   fill: string | null;
   stroke: string | null;
   strokeWidthPt: number;
+  strokeDash: StrokeDash | null;
 };
+
+// Whether a box holds only what a drawing shape's text can: paragraphs of text. A list,
+// a table or a picture needs the text frame.
+function holdsPlainText(node: TiptapNode): boolean {
+  return (node.content ?? []).every((b) => (b.type === 'paragraph' || b.type === 'heading')
+    && (b.content ?? []).every((c) => c.type === 'text' || c.type === 'hardBreak'));
+}
 
 function textBoxDescriptor(node: TiptapNode): TextBoxExport {
   const round3 = (v: number) => Math.round(v * 1000) / 1000;
   const pxToCm = (px: number) => round3((px * 2.54) / 96);
   const a = node.attrs ?? {};
+  const rotated = typeof a.rotation === 'number' && a.rotation % 360 !== 0;
   const wrapAttr = a.wrap;
   // A line has no box: a frame of no height is the horizontal divider both word
   // processors write, and standing in the default for it draws a diagonal instead.
@@ -1322,6 +1333,10 @@ function textBoxDescriptor(node: TiptapNode): TextBoxExport {
     heightCm: pxToCm(typeof a.height === 'number' && a.height > 0 ? a.height : line ? 0 : 96),
     fixedHeight: a.fixedHeight === true,
     rotationDeg: typeof a.rotation === 'number' ? a.rotation : 0,
+    // LibreOffice turns no text frame, so a rotated box goes out as a rectangle shape
+    // where its text allows (probed: the frame's draw:transform is ignored).
+    isFrame: (!isShapeKind(a.shapeKind) || a.shapeKind === 'textbox') && !(typeof a.shapePath === 'string' && a.shapePath)
+      && !(rotated && holdsPlainText(node)),
     wrap: wrapAttr === 'left' || wrapAttr === 'right' || wrapAttr === 'topBottom' || wrapAttr === 'through' ? wrapAttr : 'inline',
     wrapOffsetCm: typeof a.wrapOffset === 'number' ? round3(a.wrapOffset) : null,
     wrapOffsetYCm: typeof a.wrapOffsetY === 'number' ? round3(a.wrapOffsetY) : null,
@@ -1346,6 +1361,7 @@ function textBoxDescriptor(node: TiptapNode): TextBoxExport {
     fill: typeof a.fillColor === 'string' && a.fillColor ? a.fillColor : null,
     stroke: typeof a.strokeColor === 'string' && a.strokeColor ? a.strokeColor : null,
     strokeWidthPt: typeof a.strokeWidthPt === 'number' && a.strokeWidthPt > 0 ? a.strokeWidthPt : 1,
+    strokeDash: asStrokeDash(a.strokeDash),
   };
 }
 
@@ -1378,7 +1394,7 @@ function replaceTextBoxes(doc: TiptapNode, boxes: TextBoxExport[]): TiptapNode {
         const i = boxes.length;
         const desc = textBoxDescriptor(child);
         boxes.push(desc);
-        const shape = desc.shapeKind !== 'textbox' || !!desc.shapePath;
+        const shape = !desc.isFrame;
         const change = child.marks?.filter((m) => m.type === 'insertion' || m.type === 'deletion');
         content.push({ type: 'text', text: `${TBX}P${i}${TBX}`, ...(change?.length ? { marks: change } : {}) });
         staged.push({ type: 'paragraph', content: [{ type: 'text', text: `${TBX}S${i}${TBX}` }] });
@@ -5421,7 +5437,7 @@ function applyPlaceholderFields(odtBytes: Uint8Array, labels: string[]): Uint8Ar
 // fo:border — draw:stroke is ignored there — so those carry the look.
 function textBoxGraphicStyle(box: TextBoxExport, index: number): string {
   const r3 = (v: number) => Math.round(v * 1000) / 1000;
-  const isFrame = box.shapeKind === 'textbox' && !box.shapePath;
+  const isFrame = box.isFrame;
   const fill = (box.fill
     ? `draw:fill="solid" draw:fill-color="${normalizeColor(box.fill) ?? '#FFFFFF'}"`
     : 'draw:fill="none"')
@@ -5430,10 +5446,10 @@ function textBoxGraphicStyle(box: TextBoxExport, index: number): string {
     + (isFrame && !box.fill ? ' draw:opacity="0%"' : '');
   const stroke = isFrame
     ? (box.stroke
-      ? `fo:border="${r3(box.strokeWidthPt)}pt solid ${normalizeColor(box.stroke) ?? '#000000'}"`
+      ? `fo:border="${r3(box.strokeWidthPt)}pt ${dashBorder(box.strokeDash)} ${normalizeColor(box.stroke) ?? '#000000'}"`
       : 'fo:border="none"')
     : (box.stroke
-      ? `draw:stroke="solid" svg:stroke-color="${normalizeColor(box.stroke) ?? '#000000'}" svg:stroke-width="${r3(box.strokeWidthPt)}pt"`
+      ? `draw:stroke="${box.strokeDash ? `dash" draw:stroke-dash="${ODF_DASH[box.strokeDash].name}` : 'solid'}" svg:stroke-color="${normalizeColor(box.stroke) ?? '#000000'}" svg:stroke-width="${r3(box.strokeWidthPt)}pt"`
       : 'draw:stroke="none"');
   // An as-char frame has no horizontal position of its own: the paragraph it sits in
   // places it, which is where its alignment lives too. It does need the baseline pair
@@ -5451,7 +5467,7 @@ function textBoxGraphicStyle(box: TextBoxExport, index: number): string {
   // auto-grow only for plain text boxes; a custom-shape needs both explicitly
   // false, or LibreOffice's shape autofit shrinks it to its text, and wrap on, or its
   // text runs on one line out of the shape.
-  const grow = box.shapeKind === 'textbox' && !box.shapePath
+  const grow = isFrame
     ? ' draw:auto-grow-height="true"'
     : ' draw:auto-grow-height="false" draw:auto-grow-width="false" fo:wrap-option="wrap"';
   // An arrow head is a named marker in ODF, defined once in styles.xml.
@@ -5479,6 +5495,10 @@ function textBoxGraphicStyle(box: TextBoxExport, index: number): string {
   );
 }
 
+// A plain box written as a shape (a rotated one), in LibreOffice's own rectangle geometry.
+const RECTANGLE_GEOMETRY = '<draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:type="rectangle"'
+  + ' draw:enhanced-path="M 0 0 L 21600 0 21600 21600 0 21600 0 0 Z N"/>';
+
 // The drawing element wrapping a box's serialized blocks: a <draw:frame>/<draw:text-box>
 // for plain text boxes (height = fo:min-height, so it grows with content like the
 // editor), or a <draw:custom-shape> with the preset geometry of `utils/shapes.ts`.
@@ -5498,15 +5518,17 @@ function textBoxXml(box: TextBoxExport, inner: string, index: number): string {
   // A line is its two endpoints, so ODF gives it its own element rather than a frame
   // with a width and a height. The blocks the schema keeps on the node are dropped:
   // <draw:line> holds no text, and the editor draws none.
+  // Its place is the endpoints' own: <draw:line> has no svg:x/y, and LibreOffice reads none.
   if (isLineKind(box.shapeKind)) {
-    const [y1, y2] = box.flipV ? [box.heightCm, 0] : [0, box.heightCm];
-    const [x1, x2] = box.flipH ? [box.widthCm, 0] : [0, box.widthCm];
+    const r3 = (v: number) => Math.round(v * 1000) / 1000;
+    const [y1, y2] = (box.flipV ? [box.heightCm, 0] : [0, box.heightCm]).map((v) => r3(v + (yCm ?? 0)));
+    const [x1, x2] = (box.flipH ? [box.widthCm, 0] : [0, box.widthCm]).map((v) => r3(v + (xCm ?? 0)));
     return (
-      `<draw:line draw:name="Line${n}"${common.replace(/ svg:width="[^"]*"/, '')}` +
+      `<draw:line draw:name="Line${n}"${common.replace(/ svg:(width|x|y)="[^"]*"/g, '')}` +
       ` svg:x1="${x1}cm" svg:y1="${y1}cm" svg:x2="${x2}cm" svg:y2="${y2}cm"/>`
     );
   }
-  if (box.shapeKind === 'textbox' && !box.shapePath) {
+  if (box.isFrame) {
     // svg:height for consumers without auto-grow; fo:min-height is the real semantic
     // (height = minimum, content grows the box) and wins on our own re-import. A fixed
     // box has the frame's height alone, as LibreOffice writes one that clips.
@@ -5526,7 +5548,7 @@ function textBoxXml(box: TextBoxExport, inner: string, index: number): string {
       + (area ? ` draw:text-areas="${area.map((v) => Math.round((v * 21600) / 100)).join(' ')}"` : '')
       + ` draw:enhanced-path="${odfEnhancedPath(path, true)}"`
       + (/[HIJK]/.test(path) ? ` drawooo:enhanced-path="${odfEnhancedPath(path)}"` : '') + '/>'
-    : odfEnhancedGeometry(box.shapeKind) ?? '');
+    : odfEnhancedGeometry(box.shapeKind) ?? RECTANGLE_GEOMETRY);
   return (
     `<draw:custom-shape draw:name="Shape${n}"${common} svg:height="${box.heightCm}cm"${transform}>` +
     `${shapeLinks(inner)}${geometry}</draw:custom-shape>`
@@ -5570,12 +5592,19 @@ function applyTextBoxes(odtBytes: Uint8Array, boxes: TextBoxExport[]): Uint8Arra
   files['content.xml'] = strToU8(content);
   // An arrow head is referenced by name, so its one definition goes where LibreOffice
   // keeps its own — office:styles in styles.xml — and only when a box asks for it.
+  // A shape's dash is named too, each one a shape uses defined beside the marker.
+  const defs = [
+    ...(boxes.some((b) => { const h = boxHeads(b.shapeKind, b.arrowHeads, b.shapePath); return h.start || h.end; }) ? [[ODF_ARROW, ODF_ARROW_MARKER]] : []),
+    ...[...new Set(boxes.filter((b) => !b.isFrame && b.stroke && b.strokeDash).map((b) => b.strokeDash!))]
+      .map((d) => [ODF_DASH[d].name, `<draw:stroke-dash draw:name="${ODF_DASH[d].name}" draw:style="rect" ${ODF_DASH[d].def}/>`]),
+  ];
   const stylesBytes = files['styles.xml'];
-  if (stylesBytes && boxes.some((b) => { const h = boxHeads(b.shapeKind, b.arrowHeads, b.shapePath); return h.start || h.end; })) {
-    const styles = ensureDrawNamespaces(strFromU8(stylesBytes));
-    if (!styles.includes(`draw:name="${ODF_ARROW}"`)) {
-      files['styles.xml'] = strToU8(styles.replace(/<office:styles(\s[^>]*)?>/, (m) => `${m}${ODF_ARROW_MARKER}`));
+  if (stylesBytes && defs.length) {
+    let styles = ensureDrawNamespaces(strFromU8(stylesBytes));
+    for (const [name, def] of defs) {
+      if (!styles.includes(`draw:name="${name}"`)) styles = styles.replace(/<office:styles(\s[^>]*)?>/, (m) => `${m}${def}`);
     }
+    files['styles.xml'] = strToU8(styles);
   }
   return rezipOdt(files);
 }

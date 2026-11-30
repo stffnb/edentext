@@ -165,7 +165,13 @@ export function listMarkerDecos(doc: ProseMirrorNode, charProps?: CharStyleProps
     const format = withOwnMarker(own, itemMarkerFormat(node, charProps));
     // A level sized or set in a font apart from its text counts in the item's first line,
     // as both word processors set it; editor.css puts that marker in the line, not floated.
-    const cls = [own?.fontSize && 'marker-sized', own?.fontFamily && 'marker-font'].filter(Boolean).join(' ');
+    // So does the label of an item holding a frame in its line: a floated label stands at
+    // the top of a line the frame makes tall, where both set it on the text's baseline.
+    let framed = false;
+    node.firstChild?.forEach((c) => {
+      if ((c.type.name === 'image' || c.type.name === 'textBox') && (c.attrs.wrap ?? 'inline') === 'inline') framed = true;
+    });
+    const cls = [own?.fontSize && 'marker-sized', own?.fontFamily && 'marker-font', framed && 'marker-inline'].filter(Boolean).join(' ');
     decos.push(Decoration.node(pos, pos + node.nodeSize, { style: markerStyle(format), ...(cls ? { class: cls } : {}) }));
   });
   return DecorationSet.create(doc, decos);
