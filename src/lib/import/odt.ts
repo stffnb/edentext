@@ -483,27 +483,21 @@ const fromContentTop = new WeakSet<object>();
 // Frames placed from their anchor's line: where the anchor stands in the text matters.
 export const fromLine = new WeakSet<object>();
 
-// A top-and-bottom frame a first line fits above (`fontPt` sizes it) sinks behind the
-// text, since a full-width float pushes every following line under itself; else it leads.
-// Offsets count from the block's top, `spaceCm` above its text; one from the text gains it.
-export function sinkOffsetFrames(content: { type: string; text?: string; attrs?: Record<string, unknown> }[], fontPt: number, spaceCm = 0): void {
-  // A side-wrapped picture or box counts from its paragraph's top wherever its anchor stands
-  // in the text, while the editor sets a float no higher than its anchor's line: it leads.
-  const leads = (n: { type: string; attrs?: Record<string, unknown> }) => (n.type === 'image' || n.type === 'textBox') && (n.attrs?.wrap === 'left' || n.attrs?.wrap === 'right')
-    && !n.attrs.wrapFromPage && !n.attrs.wrapFromBody && typeof n.attrs.anchorPage !== 'number' && !fromLine.has(n.attrs);
-  if (content.some(leads)) content.sort((a, b) => Number(leads(b)) - Number(leads(a)));
-  const lineCm = fontPt * 1.15 * 2.54 / 72;
+// A side-wrapped or top-and-bottom picture or box counts from its paragraph's top wherever
+// its anchor stands in the text, while the editor sets a float no higher than its anchor's
+// line: it leads, bands top to bottom. Offsets count from the block's top, `spaceCm` above its text.
+export function sinkOffsetFrames(content: { type: string; text?: string; attrs?: Record<string, unknown> }[], spaceCm = 0): void {
   const band = (n: { type: string; attrs?: Record<string, unknown> }) =>
     (n.type === 'image' || n.type === 'textBox') && n.attrs?.wrap === 'topBottom';
   if (spaceCm > 0) for (const n of content) {
     if (band(n) && fromContentTop.has(n.attrs!)) n.attrs!.wrapOffsetY = Math.round(((n.attrs!.wrapOffsetY as number ?? 0) + spaceCm) * 100) / 100;
   }
-  const sinks = (n: { type: string; attrs?: Record<string, unknown> }) =>
-    band(n) && (n.attrs!.wrapOffsetY as number) >= spaceCm + lineCm;
-  if (!content.some(sinks)) return;
-  const frames = content.filter(sinks).sort((a, b) => (a.attrs!.wrapOffsetY as number) - (b.attrs!.wrapOffsetY as number));
-  for (const f of frames) content.splice(content.indexOf(f), 1);
-  content.push(...frames);
+  const placed = (n: { type: string; attrs?: Record<string, unknown> }) => (n.type === 'image' || n.type === 'textBox')
+    && !n.attrs!.wrapFromPage && !n.attrs!.wrapFromBody && typeof n.attrs!.anchorPage !== 'number' && !fromLine.has(n.attrs!);
+  const rank = (n: { type: string; attrs?: Record<string, unknown> }) => !placed(n) ? Infinity
+    : n.attrs!.wrap === 'left' || n.attrs!.wrap === 'right' ? -Infinity
+    : band(n) ? (n.attrs!.wrapOffsetY as number | undefined) ?? 0 : Infinity;
+  if (content.some((n) => rank(n) < Infinity)) content.sort((a, b) => rank(a) - rank(b) || 0);
 }
 
 // Two top-and-bottom pictures set against opposite ends of nearby paragraphs share one
@@ -2555,7 +2549,7 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   for (const [k, v] of Object.entries(baked)) if (v != null) delete attrs[k];
   applyUniformRunFont(attrs, content, { fontSize: `${markSizePt ?? defaults.fontSizePt}pt`, fontFamily: markFont ?? null });
   for (const [k, v] of Object.entries(baked)) if (v != null && attrs[k] == null) attrs[k] = v;
-  sinkOffsetFrames(content, lengthToPt(attrs.fontSize as string | undefined) ?? defaults.fontSizePt, lengthToCm(paraProps['fo:margin-top']) ?? 0);
+  sinkOffsetFrames(content, lengthToCm(paraProps['fo:margin-top']) ?? 0);
 
   const node: Node = { type: isHeading ? 'heading' : 'paragraph' };
   if (isHeading) attrs.level = level;

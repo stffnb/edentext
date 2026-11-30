@@ -114,7 +114,7 @@ const fixture: N = {
     P(null, T('logo: '), IMGN(100, 50, 'Logo')),
     P(null, T('rotated: '), IMGN(120, 80, 'Rotated', 30)),
     P(null, T('wrapped left '), IMGN(90, 60, 'Float', 0, 'left', 2.5), T(' text flows beside it')),
-    P(null, T('top/bottom '), IMGN(70, 50, 'Banner', 0, 'topBottom')),
+    P(null, IMGN(70, 50, 'Banner', 0, 'topBottom'), T('top/bottom ')),
     PBX({ width: 288, height: 96 }, P(null, T('box para one')), P(null, T('box '), T('bold', { type: 'bold' }))),
     PBX({ width: 192, height: 80, wrap: 'right', wrapOffset: 6, wrapOffsetY: 1.5, shapeKind: 'ellipse', fillColor: '#FFEE00', strokeColor: '#FF0000', strokeWidthPt: 2.25, rotation: 30 }, P(null, T('in ellipse'))),
     PBX({ width: 120, height: 105, wrap: 'through', wrapOffset: 10.83, wrapOffsetY: 3.61, shapeKind: 'ellipse', rotation: 150 }, P(null, T('turned over'))),
@@ -254,6 +254,12 @@ describe('Leg 1: editor → buildOdt → importOdt', () => {
     check('image vertical anchor offset round-trips (svg:y)', wrapImg?.attrs?.wrapOffsetY === 2.5, wrapImg?.attrs);
     const tbImg = collectImages(res.content).find((i: N) => i.attrs?.wrap === 'topBottom');
     check('image wrap=topBottom round-trips', !!tbImg, tbImg?.attrs);
+    // A band counts from its paragraph's top wherever it is anchored, so it leads the block.
+    const mid: N = { type: 'doc', content: [P(null, T('text '), IMGN(70, 50, 'Banner', 0, 'topBottom', 1), T('more'))] };
+    for (const [fmt, re] of [['ODT', importOdt(await buildOdt(mid, margins))], ['DOCX', importDocx(await buildDocx(mid, margins))]] as const) {
+      const first = re.content.content?.[0]?.content?.[0];
+      check(`${fmt}: a band anchored mid-paragraph leads it`, first?.type === 'image' && first.attrs?.wrapOffsetY === 1, first);
+    }
 
     // Hyperlinks: collect every link mark's href from the imported doc (body + cell).
     const links: string[] = [];
