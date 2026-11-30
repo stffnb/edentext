@@ -455,6 +455,28 @@ export function withFloatOffsets<T extends JsonNode>(view: EditorView, json: T):
   return sized && i === offsets.length ? out : json;
 }
 
+// Where a float dragged `dx` screen px sideways lands: a side float takes the side its
+// middle is dropped on and its left edge in the column as wrapOffset, flush within 4px of
+// that side; a band moves along its band. null where the drag was not sideways.
+// ponytail: the x lands on the release, the drag previews the line only.
+function floatAcross(view: EditorView, pos: number, node: PMNode, dx: number): Record<string, unknown> | null {
+  const { wrap, width: w } = node.attrs, el = view.nodeDOM(pos);
+  if (!(el instanceof HTMLElement) || typeof w !== 'number' || node.attrs.wrapAlign) return null;
+  if (wrap !== 'left' && wrap !== 'right' && wrap !== 'topBottom') return null;
+  const box = (el.closest('td,th,.textbox-content') ?? el.closest('.tiptap')) as HTMLElement | null;
+  const rotor = el.querySelector('.image-rotor');
+  if (!box || !rotor || el.closest('[style*="column-count"], .hf-zone')) return null;
+  const b = box.getBoundingClientRect(), s = b.width / box.offsetWidth || 1, cs = getComputedStyle(box);
+  if (Math.abs(dx / s) < 4) return null;
+  const r = rotor.getBoundingClientRect(), room = Math.max(0, frameRoomPx(el) - w);
+  const from = (r.left + r.width / 2 - b.left) / s - parseFloat(cs.borderLeftWidth) - parseFloat(cs.paddingLeft) - w / 2;
+  const left = clamp(from + dx / s, 0, room);
+  const cm = Math.round((left * 2.54 * 1000) / 96) / 1000;
+  if (wrap === 'topBottom') return { wrapOffset: Math.abs(left - room / 2) < 4 ? null : cm };
+  const side = left < room / 2 ? 'left' : 'right';
+  return { wrap: side, wrapOffset: (side === 'left' ? left : room - left) < 4 ? null : cm };
+}
+
 // The page text height in px, capping how tall an image can be stretched. Read live
 // from the :root vars the editor maintains (orientation/margins change them). A frame in
 // a header or footer may reach over the whole page.
@@ -1176,6 +1198,14 @@ class ImageView {
     // A release before the pending frame still drops the image where the pointer was last.
     const finish = (): void => {
       if (raf) { win.cancelAnimationFrame(raf); step(); }
+      // Its place across the column follows the pointer too, set once on the release.
+      const node = view.state.doc.nodeAt(curPos);
+      const across = node?.type.name === 'image' ? floatAcross(view, curPos, node, lastX - event.clientX) : null;
+      if (across) {
+        const tr = atomAttrTr(view.state, curPos, { ...node!.attrs, ...across }).setMeta('composition', group);
+        if (firstMove) closeGroup(tr);
+        view.dispatch(tr);
+      }
       win.removeEventListener('mousemove', move);
       win.removeEventListener('mouseup', finish);
     };
