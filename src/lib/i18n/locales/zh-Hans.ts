@@ -1566,6 +1566,10 @@ const zhHans: Messages = {
     pageRtlHint: '页面从右到左',
     debugDump: '转储',
     cellMargins: '单元格边距',
+    distributeColumns: '平均分布各列',
+    distributeRows: '平均分布各行',
+    rowBreak: '跨页断行',
+    rowBreakHint: '允许跨页断行',
     altText: '替代文字',
     altTextHint: '描述这张图片',
     chrome: {

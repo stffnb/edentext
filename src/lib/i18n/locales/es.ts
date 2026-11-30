@@ -1567,6 +1567,10 @@ const es: Messages = {
     pageRtlHint: 'Página de derecha a izquierda',
     debugDump: 'Volcado',
     cellMargins: 'Márgenes de celda',
+    distributeColumns: 'Distribuir columnas',
+    distributeRows: 'Distribuir filas',
+    rowBreak: 'Dividir fila',
+    rowBreakHint: 'Permitir dividir la fila entre páginas',
     altText: 'Texto alternativo',
     altTextHint: 'Describa la imagen',
     chrome: {

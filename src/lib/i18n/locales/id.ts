@@ -1563,6 +1563,10 @@ const id: Messages = {
     pageRtlHint: 'Halaman kanan-ke-kiri',
     debugDump: 'Dump',
     cellMargins: 'Margin sel',
+    distributeColumns: 'Distribusikan kolom',
+    distributeRows: 'Distribusikan baris',
+    rowBreak: 'Pisah baris',
+    rowBreakHint: 'Izinkan baris terpisah antarhalaman',
     altText: 'Teks alternatif',
     altTextHint: 'Deskripsikan gambar',
     chrome: {

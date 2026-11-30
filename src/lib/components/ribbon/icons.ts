@@ -92,6 +92,9 @@ export const STROKED = {
   alignMiddle: ['M2 8h12', 'M8 2.5v3M8 10.5v3'],
   alignBottom: ['M2 13h12', 'M8 3.5v7M5.5 8 8 10.5 10.5 8'],
   cellMargins: ['M2 2.5h12v11H2z', 'M4.5 5h7v6h-7z'],
+  distributeCols: ['M2 3h12v10H2z', 'M6 3v10M10 3v10', 'M3.2 8h1.6M7.2 8h1.6M11.2 8h1.6'],
+  distributeRows: ['M2 2h12v12H2z', 'M2 6h12M2 10h12', 'M8 3.2v1.6M8 7.2v1.6M8 11.2v1.6'],
+  rowBreak: ['M2 2h12v4H2z', 'M2 10h12v4H2z', 'M1 8h2M5 8h2M9 8h2M13 8h2'],
   // The box sits on the text baseline, a line running to it from either side.
   wrapInline: ['M2 3h12', 'M6 5.5h4.5v5.5H6z', 'M2 11h3.5M11 11h3', 'M2 13.5h12'],
   wrapLeft: ['M2 3.5h6v9H2z', 'M9.5 4.5h4.5M9.5 7h4.5M9.5 9.5h4.5M9.5 12h4.5'],

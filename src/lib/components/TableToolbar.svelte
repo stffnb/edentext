@@ -6,7 +6,7 @@
   import IslandMenu from './toolbar/IslandMenu.svelte';
   import CaptionDialog from './CaptionDialog.svelte';
   import Icon from './ribbon/Icon.svelte';
-  import { cellAttr, cellPadding, repeatsHeader } from './tableCells';
+  import { cellAttr, cellPadding, repeatsHeader, rowMayBreak } from './tableCells';
   import type { CellVerticalAlign } from '../editor/extensions/tableCellAlign';
   import ColorPicker from './ColorPicker.svelte';
   import TableBorderPicker from './TableBorderPicker.svelte';
@@ -53,6 +53,7 @@
   // Where the content sits in the cell box; null = top, the default in both formats.
   const cellVAlign = $derived(tick >= 0 && editor ? cellAttr(editor.state, 'verticalAlign') : null);
   const repeatHeader = $derived(tick >= 0 && !!editor && repeatsHeader(editor.state));
+  const mayBreak = $derived(tick >= 0 && !!editor && rowMayBreak(editor.state));
   const padding = $derived(tick >= 0 && editor ? cellPadding(editor.state) : null);
   let captionOpen = $state(false);
 
@@ -373,6 +374,26 @@
       </div>
     {/if}
   </IslandMenu>
+
+  <button class="tt-btn" title={t().ribbon.distributeColumns} aria-label={t().ribbon.distributeColumns} data-cmd="distributeColumns" onclick={() => run((c) => c.distributeColumns())}>
+    <Icon name="distributeCols" size={18} />
+  </button>
+  <button class="tt-btn" title={t().ribbon.distributeRows} aria-label={t().ribbon.distributeRows} data-cmd="distributeRows" onclick={() => run((c) => c.distributeRows())}>
+    <Icon name="distributeRows" size={18} />
+  </button>
+  <button
+    class="tt-btn"
+    class:active={mayBreak}
+    title={t().ribbon.rowBreakHint}
+    aria-label={t().ribbon.rowBreak}
+    aria-pressed={mayBreak}
+    data-cmd="rowBreak"
+    onclick={() => run((c) => c.updateAttributes('tableRow', { cantSplit: mayBreak }))}
+  >
+    <Icon name="rowBreak" size={18} />
+  </button>
+
+  <span class="tt-sep"></span>
 
   <button class="tt-btn" title={t().caption.title} aria-label={t().ribbon.insertCaption} onclick={() => (captionOpen = true)}>
     <Icon name="caption" size={18} />

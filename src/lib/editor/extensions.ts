@@ -60,6 +60,7 @@ import { TableRowResize } from './extensions/tableRowResize';
 import { TableSplit } from './extensions/tableSplit';
 import { TableFormula } from './extensions/tableFormula';
 import { TableSort } from './extensions/tableSort';
+import { TableDistribute } from './extensions/tableDistribute';
 import { TableCellBackground } from './extensions/tableCellBackground';
 import { TableCellAlign } from './extensions/tableCellAlign';
 import { TableCellBorders } from './extensions/tableCellBorders';
@@ -318,6 +319,7 @@ export const extensions = [
   TableSplit,
   TableFormula,
   TableSort,
+  TableDistribute,
   // Cell shading: backgroundColor attr on tableCell/tableHeader (→ fo:background-color).
   TableCellBackground,
   // Cell content set against the middle/bottom of its box (→ style:vertical-align).

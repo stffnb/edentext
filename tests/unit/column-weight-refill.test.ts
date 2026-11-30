@@ -31,7 +31,8 @@ describe('column weight refill', () => {
         row(cell([30000], 'd'), cell([20000], 'e'), cell(null, 'f'))] }] });
     const plugins = (TableColumnResize as N).config.addProseMirrorPlugins.call({ options: {} });
     let state = EditorState.create({ schema, doc, plugins });
-    state = state.apply(state.tr.insertText('!', 1));
+    // Any edit past one textblock runs the repair; typing inside a block rebuilds no cell.
+    state = state.apply(state.tr.split(1));
     // The first column's weight comes back from row two; the third has none anywhere.
     expect(widths(state.doc)).toEqual([[30000], [20000], null, [30000], [20000], null]);
   });

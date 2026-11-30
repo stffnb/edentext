@@ -1575,6 +1575,10 @@ const fr: Messages = {
     pageRtlHint: 'Page de droite à gauche',
     debugDump: 'Exporter le diagnostic',
     cellMargins: 'Marges de cellule',
+    distributeColumns: 'Distribuer les colonnes',
+    distributeRows: 'Distribuer les lignes',
+    rowBreak: 'Fractionner la ligne',
+    rowBreakHint: 'Autoriser le fractionnement de la ligne sur plusieurs pages',
     altText: 'Texte de remplacement',
     altTextHint: 'Décrivez l’image',
     chrome: {

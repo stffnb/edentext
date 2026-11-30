@@ -7,6 +7,7 @@ import { TableMap, cellAround, pointsAtCell } from '@tiptap/pm/tables';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { columnWeightsFromRow, columnPercents } from './tableView';
 import { PX_PER_CM } from '../../storage/pageMargins';
+import { inlineEdit } from '../changedRanges';
 
 // Column resizing: an inner border trades width between its two columns
 // (table width fixed); an outer edge moves the table's `marginLeft`/`marginRight` (cm)
@@ -151,9 +152,25 @@ export function edgeResize(
   };
 }
 
-// Write the final per-column weights into every cell's `colwidth` attribute, plus the
-// table's own margins when an outer edge was dragged (sizes are unchanged, so both
-// markups can share one transaction).
+// Write per-column percentages into every cell's `colwidth` attribute as weights.
+export function setColumnWeights(tr: Transaction, table: PMNode, start: number, percents: number[]): void {
+  const map = TableMap.get(table);
+  const weights = percents.map((p) => Math.max(1, Math.round(p * WEIGHT_SCALE)));
+  for (const pos of new Set(map.map)) {
+    const cellNode = table.nodeAt(pos);
+    if (!cellNode) continue;
+    const colStart = map.colCount(pos);
+    const span = (cellNode.attrs.colspan as number) ?? 1;
+    const colwidth: number[] = [];
+    for (let k = 0; k < span; k++) {
+      colwidth.push(weights[colStart + k] ?? weights[weights.length - 1] ?? 1);
+    }
+    tr.setNodeMarkup(start + pos, undefined, { ...cellNode.attrs, colwidth });
+  }
+}
+
+// The final widths of a drag, plus the table's own margins when an outer edge was
+// dragged (sizes are unchanged, so both markups can share one transaction).
 function commitColumnWidths(
   view: EditorView,
   activeHandle: number,
@@ -162,28 +179,9 @@ function commitColumnWidths(
 ): void {
   const $cell = view.state.doc.resolve(activeHandle);
   const table = $cell.node(-1);
-  const map = TableMap.get(table);
   const start = $cell.start(-1);
-  const weights = finalPercents.map((p) => Math.max(1, Math.round(p * WEIGHT_SCALE)));
-
   const tr = view.state.tr;
-  const seen = new Set<number>();
-  for (let row = 0; row < map.height; row++) {
-    for (let col = 0; col < map.width; col++) {
-      const pos = map.map[row * map.width + col];
-      if (seen.has(pos)) continue;
-      seen.add(pos);
-      const cellNode = table.nodeAt(pos);
-      if (!cellNode) continue;
-      const colStart = map.colCount(pos);
-      const span = (cellNode.attrs.colspan as number) ?? 1;
-      const colwidth: number[] = [];
-      for (let k = 0; k < span; k++) {
-        colwidth.push(weights[colStart + k] ?? weights[weights.length - 1] ?? 1);
-      }
-      tr.setNodeMarkup(start + pos, undefined, { ...cellNode.attrs, colwidth });
-    }
-  }
+  setColumnWeights(tr, table, start, finalPercents);
   if (tableMargins) tr.setNodeMarkup(start - 1, undefined, { ...table.attrs, ...tableMargins });
   if (tr.docChanged) view.dispatch(tr);
 }
@@ -500,7 +498,8 @@ export const TableColumnResize = Extension.create({
       }),
       new Plugin({
         appendTransaction: (trs, _old, state) => {
-          if (!trs.some((t) => t.docChanged)) return null;
+          // Typing inside a block rebuilds no cell.
+          if (trs.every((t) => !t.docChanged || inlineEdit(t))) return null;
           const tr = state.tr;
           state.doc.descendants((node, pos) => {
             if (node.isTextblock) return false;

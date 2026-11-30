@@ -1567,6 +1567,10 @@ const zhHant: Messages = {
     pageRtlHint: '頁面由右至左',
     debugDump: '傾印',
     cellMargins: '儲存格邊界',
+    distributeColumns: '平均分配欄寬',
+    distributeRows: '平均分配列高',
+    rowBreak: '跨頁斷列',
+    rowBreakHint: '允許列跨頁分隔',
     altText: '替代文字',
     altTextHint: '描述這張圖片',
     chrome: {

@@ -1587,6 +1587,10 @@ const pl: Messages = {
     pageRtlHint: 'Strona od prawej do lewej',
     debugDump: 'Zrzut',
     cellMargins: 'Marginesy komórki',
+    distributeColumns: 'Rozłóż kolumny',
+    distributeRows: 'Rozłóż wiersze',
+    rowBreak: 'Dziel wiersz',
+    rowBreakHint: 'Zezwalaj na dzielenie wiersza między stronami',
     altText: 'Tekst alternatywny',
     altTextHint: 'Opisz obraz',
     chrome: {

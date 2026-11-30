@@ -1568,6 +1568,10 @@ const ja: Messages = {
     pageRtlHint: 'ページを右から左に組む',
     debugDump: 'ダンプ',
     cellMargins: 'セルの余白',
+    distributeColumns: '列の幅を揃える',
+    distributeRows: '行の高さを揃える',
+    rowBreak: '行の分割',
+    rowBreakHint: '行の途中で改ページする',
     altText: '代替テキスト',
     altTextHint: '画像の説明',
     chrome: {

@@ -1565,6 +1565,10 @@ const pt: Messages = {
     pageRtlHint: 'Página da direita para a esquerda',
     debugDump: 'Diagnóstico de exportação',
     cellMargins: 'Margens da célula',
+    distributeColumns: 'Distribuir colunas',
+    distributeRows: 'Distribuir linhas',
+    rowBreak: 'Dividir linha',
+    rowBreakHint: 'Permitir quebra de linha entre páginas',
     altText: 'Texto alternativo',
     altTextHint: 'Descreva a imagem',
     chrome: {

@@ -1584,6 +1584,10 @@ const ar: Messages = {
     pageRtlHint: 'صفحة من اليمين إلى اليسار',
     debugDump: 'تفريغ',
     cellMargins: 'هوامش الخلية',
+    distributeColumns: 'توزيع الأعمدة',
+    distributeRows: 'توزيع الصفوف',
+    rowBreak: 'تقسيم الصف',
+    rowBreakHint: 'السماح بانقسام الصف عبر الصفحات',
     altText: 'النص البديل',
     altTextHint: 'وصف الصورة',
     chrome: {
