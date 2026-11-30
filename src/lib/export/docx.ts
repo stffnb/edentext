@@ -3313,6 +3313,14 @@ function keptBlock(block: TiptapNode): TiptapNode {
   return { ...block, content: block.content.map(keptBlock) };
 }
 
+// A cell's last paragraph DOCX renders at zero height (LibreOffice's CollapseEmptyCellPara,
+// set for every Word file): empty, and right after a table.
+export function collapsesInCell(content: { type: string; content?: unknown[] }[]): boolean {
+  const last = content[content.length - 1];
+  return content.length > 1 && content[content.length - 2].type === 'table'
+    && (last.type === 'paragraph' || last.type === 'heading') && !last.content?.length;
+}
+
 function cellBlocksToDocx(content: TiptapNode[] = [], force: TextProps, num: Numbering, contentWidthCm: number, keepNext = false): (Paragraph | Table)[] {
   const out: (Paragraph | Table)[] = [];
   for (const block of content) {
@@ -3325,8 +3333,10 @@ function cellBlocksToDocx(content: TiptapNode[] = [], force: TextProps, num: Num
       out.push(paragraphToDocx(emitFloatingTables(child, contentWidthCm, num, out), { force, inCell: true }));
     }
   }
-  // A cell ends with a paragraph, or Word reports the file damaged.
+  // A cell ends with a paragraph, or Word reports the file damaged. Word and LibreOffice
+  // collapse an empty last one after a table, so one the editor draws gets a 1pt one after it.
   if (!(out[out.length - 1] instanceof Paragraph)) out.push(new Paragraph({}));
+  else if (collapsesInCell(content)) out.push(new Paragraph({ spacing: { line: 20, lineRule: LineRuleType.EXACT }, run: { size: 2 } }));
   return out;
 }
 

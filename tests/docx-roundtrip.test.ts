@@ -411,6 +411,18 @@ describe('DOCX export → import round trip', () => {
     expect(depth(importOdt(await buildOdt(doc as never)).content as N)).toBe(7);
   });
 
+  // DOCX draws a cell's empty last paragraph after a table at no height; the blocks a cell
+  // ends with, with or without one, read back as they were.
+  const empty = { type: 'paragraph' };
+  it.each([[[]], [[empty]], [[empty, empty]], [[para('z')]]])('keeps a cell ending in a table and %j', async (after) => {
+    const inner = { type: 'table', content: [{ type: 'tableRow', content: [cell('i')] }] };
+    const doc = { type: 'doc', content: [{ type: 'table', content: [{ type: 'tableRow', content: [
+      { type: 'tableCell', attrs: {}, content: [para('x'), inner, ...after] }] }] }] };
+    const shape = (d: N) => walk(d, 'table')[0].content[0].content[0].content
+      .map((b: N) => b.type === 'table' ? 'table' : (b.content?.length ? 'text' : 'empty'));
+    expect(shape(importDocx(await buildDocx(doc as never)).content as N)).toEqual(shape(doc));
+  });
+
   // What the commands or a paste put on a run is what a saved file reads back, whatever came in.
   it('holds the colour and effects a command or a paste sets as a saved file reads them back', async () => {
     const el = document.createElement('div');
