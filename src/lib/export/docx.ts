@@ -1186,14 +1186,13 @@ function floatingFor(wrap: string, offsetCm: number | null, offsetYCm: number | 
     // of the text the frame lands on. It overlaps by definition, so allowOverlap holds.
     // Where it sits across the text column is its own, as it is for a wrapped frame:
     // a full-width figure behind the text is centred, not flush left. One with neither
-    // sits at its anchor character.
+    // stands flush left wherever its anchor is, as the editor draws it.
     const through = alignH === 'right' ? HorizontalPositionAlign.RIGHT
-      : alignH === 'center' ? HorizontalPositionAlign.CENTER : alignH === 'left' ? HorizontalPositionAlign.LEFT : null;
+      : alignH === 'center' ? HorizontalPositionAlign.CENTER : HorizontalPositionAlign.LEFT;
     return {
       horizontalPosition: offsetCm != null
         ? { relative: HorizontalPositionRelativeFrom.MARGIN, offset: Math.round(offsetCm * 360000) }
-        : through ? { relative: HorizontalPositionRelativeFrom.MARGIN, align: through }
-          : { relative: HorizontalPositionRelativeFrom.CHARACTER, offset: 0 },
+        : { relative: HorizontalPositionRelativeFrom.MARGIN, align: through },
       verticalPosition,
       wrap: { type: TextWrappingType.NONE },
       behindDocument: !inFront,

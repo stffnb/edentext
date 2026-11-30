@@ -186,8 +186,8 @@ export function droppedFrameAttrs(wrap: WrapMode, inFront: boolean, from: unknow
 }
 
 // Word's behind-text / in-front-of-text, ODF run-through: the text runs over or under
-// the frame, so it reserves nothing. Absolute with no offsets keeps the static position
-// it was anchored at; the file's own offsets ride as margins from there.
+// the frame, so it reserves nothing. Absolute, it starts at the static position it was
+// anchored at; placeInColumn or placeFromPage set the margins that reach its offsets.
 export function applyRunThrough(el: HTMLElement, offsetCm: unknown, offsetYCm: unknown, inFront: boolean, fromPage = false, fromBody = false, rank: unknown = 0): void {
   const px = (cm: unknown) => (typeof cm === 'number' ? Math.round(cmToPx(cm)) : 0);
   el.style.position = 'absolute';
@@ -205,8 +205,9 @@ export function applyRunThrough(el: HTMLElement, offsetCm: unknown, offsetYCm: u
     el.dataset.pageY = String(px(offsetYCm));
     el.style.setProperty('--page-x', `${px(offsetCm)}px`);
     el.style.setProperty('--page-y', `${px(offsetYCm)}px`);
-  } else if (typeof offsetCm === 'number') {
-    el.dataset.columnX = String(px(offsetCm));
+  } else {
+    el.dataset.columnY = String(px(offsetYCm));
+    if (typeof offsetCm === 'number') el.dataset.columnX = String(px(offsetCm));
   }
 }
 
@@ -312,6 +313,7 @@ export function clearPagePlace(el: HTMLElement): void {
   delete el.dataset.pageX;
   delete el.dataset.pageY;
   delete el.dataset.columnX;
+  delete el.dataset.columnY;
   delete el.dataset.columnSide;
   el.style.removeProperty('--page-x');
   el.style.removeProperty('--page-y');
