@@ -145,6 +145,8 @@ const SCHEMA: Record<string, Entry> = {
   'textBox.zIndex': same('image.zIndex'),
   'textBox.wrapFromPage': same('image.wrapFromPage'),
   'textBox.wrapFromBody': same('image.wrapFromBody'),
+  'image.wrapFromCarrier': IMPORT,
+  'textBox.wrapFromCarrier': same('image.wrapFromCarrier'),
   'textBox.wrapDist': same('image.wrapDist'),
   'textBox.wrapAlign': same('image.wrapAlign'),
   'textBox.paddingCm': check(box('padding: 0.5cm'), attr('textBox', 'paddingCm', 0.5)),

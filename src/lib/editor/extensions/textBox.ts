@@ -82,6 +82,7 @@ export interface TextBoxAttrs {
   wrapOffsetY: number | null; // cm below the anchor paragraph
   wrapFromPage: boolean;      // …or below the top of the page the anchor lands on
   wrapFromBody: boolean;      // …or below the top of that page's body text
+  wrapFromCarrier: boolean;   // both from the next in-line frame of its paragraph
   inFront: boolean;           // over the text rather than behind it (run-through only)
   zIndex: number;             // place among the free frames (restackFrame in image.ts)
   wrapDist: number | WrapGap | null; // cm of gap to the text (see wrapGap)
@@ -282,6 +283,12 @@ export const TextBox = Node.create({
         parseHTML: el => (el as HTMLElement).hasAttribute('data-wrap-from-body'),
         renderHTML: () => ({}),
       },
+      // Whether its offsets count from the next in-line frame — as on an image.
+      wrapFromCarrier: {
+        default: false,
+        parseHTML: el => (el as HTMLElement).hasAttribute('data-wrap-from-carrier'),
+        renderHTML: () => ({}),
+      },
       // The gap to the text beside it, in cm — as on an image.
       wrapDist: {
         default: null,
@@ -478,6 +485,7 @@ export const TextBox = Node.create({
       ...(a.zIndex ? { 'data-z-index': String(a.zIndex) } : {}),
       ...(a.wrapFromPage ? { 'data-wrap-from-page': '' } : {}),
       ...(a.wrapFromBody ? { 'data-wrap-from-body': '' } : {}),
+      ...(a.wrapFromCarrier ? { 'data-wrap-from-carrier': '' } : {}),
       ...(a.shapeKind !== 'textbox' ? { 'data-shape': a.shapeKind } : {}),
       ...(a.shapePath ? { 'data-shape-path': a.shapePath } : {}),
       ...(a.shapeTextArea ? { 'data-shape-text-area': a.shapeTextArea.join(' ') } : {}),
@@ -1156,7 +1164,7 @@ class TextBoxView {
       // Behind the text, which is what a shape with no run-through of its own exports as
       // — and under a picture behind the text too (-1), which is the order LibreOffice
       // paints a cover page in; a box the file puts in front of the text sits above both.
-      applyRunThrough(d, this.offX(), this.offY(), a.inFront === true, a.wrapFromPage === true, a.wrapFromBody === true, a.zIndex);
+      applyRunThrough(d, this.offX(), this.offY(), a.inFront === true, a.wrapFromPage === true, a.wrapFromBody === true, a.zIndex, a.wrapFromCarrier === true);
       // Deferred: the frame has to be laid out before its own page can be read. Its
       // column only needs it in the document, so one already there lands at once.
       if (!a.wrapFromPage && !a.wrapFromBody && d.isConnected) placeInColumn(this.view, d);

@@ -464,14 +464,18 @@ export function placeTogether(run: () => void): void {
 
 function columnPlace(view: EditorView, el: HTMLElement): (() => void) | void {
   // A note is a textblock of its own, so a picture in one is anchored to it.
-  const block = el.parentElement?.closest<HTMLElement>('p, h1, h2, h3, h4, h5, h6, .note');
+  const blockOf = (e: HTMLElement) => e.parentElement?.closest<HTMLElement>('p, h1, h2, h3, h4, h5, h6, .note');
+  const block = blockOf(el);
   if (!el.isConnected || !block || el.dataset.columnY == null) return;
   const side = el.dataset.columnSide, cs = getComputedStyle(block);
   const left = leftInEditor(view, el) - (parseFloat(el.style.marginLeft) || 0);
   // Against the column's far edge or in its middle, or at its own x from the near one.
   const room = side ? frameColumnWidth(view, el) - el.offsetWidth : 0;
   const x = side === 'right' ? room : side === 'center' ? room / 2 : Number(el.dataset.columnX) || 0;
-  const edge = side || el.dataset.columnX != null ? frameColumn(view, el) : leftInEditor(view, block) + (parseFloat(cs.paddingLeft) || 0);
+  // A dissolved in-line group's member counts from the frame holding the group's box.
+  const carrier = el.dataset.fromCarrier == null ? null : Array.from(block.querySelectorAll<HTMLElement>('.image-node, .textbox-node'))
+    .find((c) => !c.dataset.wrap && blockOf(c) === block && (el.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING));
+  const edge = carrier ? leftInEditor(view, carrier) : side || el.dataset.columnX != null ? frameColumn(view, el) : leftInEditor(view, block) + (parseFloat(cs.paddingLeft) || 0);
   const marginLeft = `${Math.round(edge + x - left)}px`;
   // A multi-column block's box spans its columns, so there the frame keeps its anchor's y.
   if (block.closest('[style*="column-count"]')) return () => { el.style.marginLeft = marginLeft; };
@@ -479,7 +483,8 @@ function columnPlace(view: EditorView, el: HTMLElement): (() => void) | void {
   // The block's flow top, its space above included (bandRise; a line spacing's paint shift
   // comes off); on a later page of the block, the top of the part the anchor stands in.
   let from = topInEditor(view, block) - bandRise(block) - (cs.position === 'relative' ? parseFloat(cs.top) || 0 : 0);
-  for (const sp of Array.from(block.querySelectorAll<HTMLElement>('[data-page-break-spacer]'))) {
+  if (carrier) from = topInEditor(view, carrier);
+  else for (const sp of Array.from(block.querySelectorAll<HTMLElement>('[data-page-break-spacer]'))) {
     if (sp.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) from = topInEditor(view, sp) + sp.offsetHeight;
   }
   const marginTop = `${Math.round(from + Number(el.dataset.columnY) - top)}px`;

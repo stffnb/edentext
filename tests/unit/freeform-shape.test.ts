@@ -231,7 +231,7 @@ describe('an ODF shape group', () => {
     // The members' union box, 3cm by 2cm, is the group's place in the line: no member
     // fills it, so a picture holds it and both run through over it from its corner.
     const [rect, line] = para.content.filter((n: N) => n.type === 'textBox');
-    expect(rect.attrs).toMatchObject({ wrap: 'through', wrapOffset: 0, wrapOffsetY: 0 });
+    expect(rect.attrs).toMatchObject({ wrap: 'through', wrapOffset: 0, wrapOffsetY: 0, wrapFromCarrier: true });
     expect(line.attrs).toMatchObject({ shapeKind: 'line', wrap: 'through', wrapOffset: 1, wrapOffsetY: 0.5 });
     const held = para.content.filter((n: N) => n.type === 'image' && !n.attrs.wrap);
     expect(held.map((n: N) => [Math.round(n.attrs.width / 37.8), Math.round(n.attrs.height / 37.8)])).toEqual([[3, 2]]);
@@ -258,17 +258,17 @@ describe('a DOCX shape group', () => {
     + `<a:ext cx="${E(w)}" cy="${E(h)}"/></a:xfrm><a:prstGeom prst="rect"/>${fillOf(f)}</wps:spPr><wps:bodyPr/></wps:wsp>`;
   // An 8x4cm group at 2cm/1cm whose child space is half that, holding a 2x1 shape at its
   // child corner (1,1) and a 1x1 one in a nested group that halves its own space again.
-  const open = (t: string, fill = '', behind = '0', wrap = '<wp:wrapNone/>') => importDocx(zipSync({
+  const open = (t: string, fill = '', behind = '0', wrap = '<wp:wrapNone/>', inline = false) => importDocx(zipSync({
     'word/document.xml': strToU8(`<?xml version="1.0"?><w:document xmlns:w="${W}"`
       + ' xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"'
       + ' xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
       + ' xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"'
       + ' xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup"><w:body><w:p><w:r><w:drawing>'
-      + `<wp:anchor behindDoc="${behind}"><wp:positionH relativeFrom="column"><wp:posOffset>${E(2)}</wp:posOffset></wp:positionH>`
-      + `<wp:positionV relativeFrom="paragraph"><wp:posOffset>${E(1)}</wp:posOffset></wp:positionV><wp:extent cx="${E(8)}" cy="${E(4)}"/>${wrap}`
+      + (inline ? `<wp:inline><wp:extent cx="${E(8)}" cy="${E(4)}"/>` : `<wp:anchor behindDoc="${behind}"><wp:positionH relativeFrom="column"><wp:posOffset>${E(2)}</wp:posOffset></wp:positionH>`
+      + `<wp:positionV relativeFrom="paragraph"><wp:posOffset>${E(1)}</wp:posOffset></wp:positionV><wp:extent cx="${E(8)}" cy="${E(4)}"/>${wrap}`)
       + `<a:graphic><a:graphicData><wpg:wgp><wpg:grpSpPr>${xfrm(t, [0, 0, 8, 4, 1, 1, 4, 2])}${fill}</wpg:grpSpPr>${wsp(1, 1, 1, 0.5, 'grp')}`
       + `<wpg:grpSp><wpg:grpSpPr>${xfrm('', [3, 1.5, 2, 1.5, 0, 0, 4, 3])}${fillOf('00FF00')}</wpg:grpSpPr>${wsp(2, 1, 2, 2, 'grp')}</wpg:grpSp>`
-      + '</wpg:wgp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r></w:p></w:body></w:document>'),
+      + `</wpg:wgp></a:graphicData></a:graphic></wp:${inline ? 'inline' : 'anchor'}></w:drawing></w:r></w:p></w:body></w:document>`),
   }));
   const place = (n: N) => [n.attrs.wrapOffset ?? 2, n.attrs.wrapOffsetY ?? 1, Math.round(n.attrs.width / 3.78) / 10, n.attrs.rotation ?? 0];
 
@@ -295,9 +295,9 @@ describe('a DOCX shape group', () => {
   const pt = (cm: number) => (cm * 72 / 2.54).toFixed(3);
   const vrect = (st: string) => `<v:rect style="position:absolute;${st}" fillcolor="#ff0000"><v:textbox>`
     + '<w:txbxContent><w:p/></w:txbxContent></v:textbox></v:rect>';
-  const vml = (wrap: string, turn = '') => importDocx(zipSync({
+  const vml = (wrap: string, turn = '', inline = false) => importDocx(zipSync({
     'word/document.xml': strToU8(`<?xml version="1.0"?><w:document xmlns:w="${W}" xmlns:v="${VML}" xmlns:w10="urn:schemas-microsoft-com:office:word">`
-      + `<w:body><w:p><w:r><w:pict><v:group style="position:absolute;margin-left:${pt(2)}pt;margin-top:${pt(1)}pt;width:${pt(8)}pt;height:${pt(4)}pt;`
+      + `<w:body><w:p><w:r><w:pict><v:group style="${inline ? '' : 'position:absolute;'}margin-left:${pt(2)}pt;margin-top:${pt(1)}pt;width:${pt(8)}pt;height:${pt(4)}pt;`
       + `mso-position-horizontal-relative:text;mso-position-vertical-relative:text${turn}" coordorigin="1000,1000" coordsize="4000,2000">`
       + `${vrect('left:1000;top:1000;width:1000;height:500')}<v:group style="position:absolute;left:3000;top:1500;width:2000;height:1500" coordsize="4000,3000">`
       + `${vrect('left:2000;top:1000;width:2000;height:2000')}</v:group>${wrap}</v:group></w:pict></w:r></w:p></w:body></w:document>`),
@@ -310,6 +310,17 @@ describe('a DOCX shape group', () => {
   ])('places every member of a %s VML group through its coordinate space, a nested group\'s too', (_, turn, want) => {
     expect(shapes(vml('', turn as string)).map(place)).toEqual(want);
     expect(shapes(vml('')).map((n: N) => [n.attrs.wrap, n.attrs.fillColor])).toEqual([['through', '#FF0000'], ['through', '#FF0000']]);
+  });
+
+  // Probed: LibreOffice sets an in-line group's box in the line, members over it (within 0.5mm).
+  it.each([
+    ['DrawingML', () => open('', '', '0', '', true)],
+    ['VML', () => vml('', '', true)],
+  ])('counts an in-line %s group\'s members from the picture holding its box in the line', (_, read) => {
+    const para = (read().content as N).content[0].content;
+    expect(para.map((n: N) => n.type)).toEqual(['textBox', 'textBox', 'image']);
+    expect(shapes({ content: { content: para } } as N).map((n: N) => [n.attrs.wrapFromCarrier, ...place(n).slice(0, 3)]))
+      .toEqual([[true, 0, 0, 2], [true, 6, 2, 2]]);
   });
 
   // Probed: LibreOffice wraps text round the whole group box, not round its first member.

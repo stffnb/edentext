@@ -3144,9 +3144,9 @@ function stackGroup(members: GroupMember[], size: { w: number; h: number }, anch
         : { type: 'image', attrs: { src: SPACER_IMAGE, width: whole.w, height: whole.h } });
     }
     // Every other member runs through the text over the carrier, offset by its place in
-    // the group. An inline group's origin is its paragraph's corner, so a group that
-    // shares its line (a centred one, text beside it) carries the rest there.
+    // the group: an in-line group's from the carrier, which the line places.
     attrs.wrap = 'through';
+    if (!anchor) attrs.wrapFromCarrier = true;
     attrs.inFront = anchor?.getAttribute('behindDoc') !== '1';
     for (const k of ['wrapDist', 'wrapAlign']) delete attrs[k];
     attrs.wrapOffset = off('wrapOffset', box.x - first.x);
@@ -3155,7 +3155,7 @@ function stackGroup(members: GroupMember[], size: { w: number; h: number }, anch
   }
   if (!carrier.length) ctx.warnings.add(WARN.drawingsRemoved);
   // An inline carrier is what the line reserves the group's box with, and the frames
-  // over it take their static position from the paragraph — so they precede it.
+  // over it count from it — the next in-line frame after them.
   return anchor ? [...carrier, ...over] : [...over, ...carrier];
 }
 

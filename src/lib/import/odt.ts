@@ -1184,12 +1184,13 @@ function convertDrawGroup(g: Element, ctx: Ctx): Node[] {
       wrapOffset: r(originX + box.x), wrapOffsetY: r(originY + box.y),
       ...(place.wrapFromPage ? { wrapFromPage: true } : {}),
       ...(place.wrapFromBody ? { wrapFromBody: true } : {}),
+      ...(inLine ? { wrapFromCarrier: true } : {}),
       ...(place.anchorPage ? { anchorPage: place.anchorPage } : {}),
       ...(place.zIndex ? { zIndex: place.zIndex } : {}),
     },
   }));
   // An as-char carrier reserves the group's place in the line, and the frames over it
-  // take their static position from the paragraph — so they precede it.
+  // count from it — the next in-line frame after them.
   return inLine ? [...over, carrier] : [carrier, ...over];
 }
 

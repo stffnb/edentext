@@ -190,7 +190,7 @@ export function droppedFrameAttrs(wrap: WrapMode, inFront: boolean, from: unknow
 // Word's behind-text / in-front-of-text, ODF run-through: the text runs over or under
 // the frame, so it reserves nothing. Absolute, it starts at the static position it was
 // anchored at; placeInColumn or placeFromPage set the margins that reach its offsets.
-export function applyRunThrough(el: HTMLElement, offsetCm: unknown, offsetYCm: unknown, inFront: boolean, fromPage = false, fromBody = false, rank: unknown = 0): void {
+export function applyRunThrough(el: HTMLElement, offsetCm: unknown, offsetYCm: unknown, inFront: boolean, fromPage = false, fromBody = false, rank: unknown = 0, fromCarrier = false): void {
   const px = (cm: unknown) => (typeof cm === 'number' ? Math.round(cmToPx(cm)) : 0);
   el.style.position = 'absolute';
   el.style.margin = `${px(offsetYCm)}px 0 0 ${px(offsetCm)}px`;
@@ -210,6 +210,7 @@ export function applyRunThrough(el: HTMLElement, offsetCm: unknown, offsetYCm: u
   } else {
     el.dataset.columnY = String(px(offsetYCm));
     if (typeof offsetCm === 'number') el.dataset.columnX = String(px(offsetCm));
+    if (fromCarrier) el.dataset.fromCarrier = '';
   }
 }
 
@@ -317,6 +318,7 @@ export function clearPagePlace(el: HTMLElement): void {
   delete el.dataset.columnX;
   delete el.dataset.columnY;
   delete el.dataset.columnSide;
+  delete el.dataset.fromCarrier;
   el.style.removeProperty('--page-x');
   el.style.removeProperty('--page-y');
 }
@@ -641,6 +643,13 @@ export const Image = Node.create({
         parseHTML: el => (el as HTMLElement).hasAttribute('data-wrap-from-body'),
         renderHTML: () => ({}),
       },
+      // Whether a run-through frame's offsets count from the corner of the next in-line
+      // frame of its paragraph (the box of a dissolved in-line group, which the line places).
+      wrapFromCarrier: {
+        default: false,
+        parseHTML: el => (el as HTMLElement).hasAttribute('data-wrap-from-carrier'),
+        renderHTML: () => ({}),
+      },
       // The frame's place among the free frames (restackFrame): 0 up, ties in document
       // order. The files' draw:z-index / relativeHeight, ranked on import.
       zIndex: {
@@ -698,6 +707,7 @@ export const Image = Node.create({
       ...(node.attrs.zIndex ? { 'data-z-index': String(node.attrs.zIndex) } : {}),
       ...(node.attrs.wrapFromPage ? { 'data-wrap-from-page': '' } : {}),
       ...(node.attrs.wrapFromBody ? { 'data-wrap-from-body': '' } : {}),
+      ...(node.attrs.wrapFromCarrier ? { 'data-wrap-from-carrier': '' } : {}),
     })];
   },
 
@@ -1128,7 +1138,7 @@ class ImageView {
       return;
     }
     if (wrap === 'through') {
-      applyRunThrough(d, this.offX(), this.offY(), a.inFront === true, a.wrapFromPage === true, a.wrapFromBody === true, a.zIndex);
+      applyRunThrough(d, this.offX(), this.offY(), a.inFront === true, a.wrapFromPage === true, a.wrapFromBody === true, a.zIndex, a.wrapFromCarrier === true);
       // Deferred like sinkToOffset: the frame has to be laid out before its own page
       // can be read off the grid. Its column only needs it in the document, so a frame
       // already there (a drag, an edit) lands at once instead of a frame late.
