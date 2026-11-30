@@ -165,6 +165,7 @@ const SCHEMA: Record<string, Entry> = {
   'textBox.strokeWidthPt': same('textBox.strokeColor'),
   'textBox.strokeDash': IMPORT,
   'textBox.fillGradient': IMPORT,
+  'textBox.shadow': IMPORT,
   sequenceField: check(insert('<p class="Caption">Figure {figure}: A chart</p>'), attr('sequenceField', 'category', 'figure')),
   'sequenceField.category': same('sequenceField'),
   'sequenceField.format': same('sequenceField'),

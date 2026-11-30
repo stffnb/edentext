@@ -25,7 +25,7 @@ import { knownNumFormat, listStart, odfNumFormatOf, orderedTypeFromFormat, order
 import { bulletCharAttr, bulletCharFromOdf } from '../utils/bulletListTypes';
 import { docxPicture, matchFormat, toDateValue, type Token } from '../utils/dateTime';
 import {
-  shapeFromOdfType, drawnAsKind, dashFromName, foldAngle, type FillGradient, type StrokeDash, lineKindFor, pathHeadsFor, parseSvgPath, parseOdfPoints, fitPath, isOpenOutline, type ShapeKind,
+  shapeFromOdfType, drawnAsKind, dashFromName, foldAngle, type FillGradient, type ShapeShadow, type StrokeDash, lineKindFor, pathHeadsFor, parseSvgPath, parseOdfPoints, fitPath, isOpenOutline, type ShapeKind,
 } from '../utils/shapes';
 import { resolveGeometry, type ResolvedGeometry } from '../utils/enhancedGeometry';
 import { isPresetName, presetAdjust } from '../utils/shapePresets';
@@ -615,6 +615,22 @@ function odfGradient(el: Element): { first: string; gradient: FillGradient | nul
   return { first: stops?.[0].color ?? start, gradient: stops ? { angle: foldAngle(180 - deg), stops } : null };
 }
 
+// A shape's draw:shadow (offset, colour, opacity, LibreOffice's blur; its defaults are the
+// format's), or a text frame's style:shadow ("<colour> <x> <y>"), which has neither of the last two.
+function shapeShadow(gp: PropMap, shape: boolean): ShapeShadow | null {
+  const px = (v: string | undefined, fallback: number) => { const cm = lengthToCm(v); return Math.round(cmToPx(cm ?? fallback) * 100) / 100; };
+  if (gp['draw:shadow'] === 'visible') {
+    return {
+      x: px(gp['draw:shadow-offset-x'], 0.3), y: px(gp['draw:shadow-offset-y'], 0.3), blur: px(gp['loext:shadow-blur'], 0),
+      color: normalizeColor(gp['draw:shadow-color'] ?? '') ?? '#808080',
+      opacity: Math.min(1, Math.max(0, (parseFloat(gp['draw:shadow-opacity'] ?? '') || 100) / 100)),
+    };
+  }
+  const m = shape ? null : /^\s*(\S+)\s+(\S+)\s+(\S+)/.exec(gp['style:shadow'] ?? '');
+  const color = m ? normalizeColor(m[1]) : null;
+  return m && color ? { x: px(m[2], 0), y: px(m[3], 0), blur: 0, color, opacity: 1 } : null;
+}
+
 // The dashed line styles of a frame border; the hyphenated ones are LibreOffice's own (probed).
 const FRAME_BORDER_DASH = /^(dotted|dashed|fine-dashed|dash-dot|dash-dot-dot|dot-dash)$/;
 
@@ -655,6 +671,8 @@ function shapeStyleAttrs(gp: PropMap, attrs: Record<string, unknown>, defaultSol
   const { color: strokeColor, widthPt, dash } = shapeStroke(gp, defaultSolid);
   if (strokeColor !== '#000000') attrs.strokeColor = strokeColor;
   if (dash) attrs.strokeDash = dash;
+  const shadow = shapeShadow(gp, defaultSolid);
+  if (shadow) attrs.shadow = shadow;
   if (strokeColor && widthPt != null && Math.abs(widthPt - 1) > 0.1) {
     attrs.strokeWidthPt = Math.round(widthPt * 100) / 100;
   }

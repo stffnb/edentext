@@ -23,7 +23,7 @@ import { unzipSync, zipSync } from './zipParts';
 import { isSvgDataUrl, svgToPngDataUrl } from '../import/imageFormats';
 import { TEXTBOX_PADDING_CM, boxTextWidthCm, type TextVAlign } from '../editor/extensions/textBox';
 import { colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
-import { SHAPES, shapeAdjust, asStrokeDash, PRST_DASH, asFillGradient, foldAngle, type FillGradient, type StrokeDash, boxHeads, isShapeKind, isLineKind, drawingMlPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
+import { SHAPES, shapeAdjust, asStrokeDash, PRST_DASH, asFillGradient, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, boxHeads, isShapeKind, isLineKind, drawingMlPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
 import { cellFormatCode, isCellFormat } from '../utils/cellFormat';
 import { rtlRunFlags } from '../utils/bidi';
 import { cjkDocFont, langSlot, type ExportLanguage } from '../storage/documentLanguage';
@@ -1306,6 +1306,7 @@ type TextBoxDocx = {
   strokeWidthPt: number;
   strokeDash: StrokeDash | null;
   gradient: FillGradient | null;
+  shadow: ShapeShadow | null;
   paddingCm: number;
   paddingTopCm: number | null;
   paddingBottomCm: number | null;
@@ -1345,6 +1346,7 @@ function textBoxDocxDescriptor(node: TiptapNode): TextBoxDocx {
     strokeWidthPt: typeof a.strokeWidthPt === 'number' && a.strokeWidthPt > 0 ? a.strokeWidthPt : 1,
     strokeDash: asStrokeDash(a.strokeDash),
     gradient: asFillGradient(a.fillGradient),
+    shadow: asShapeShadow(a.shadow),
     // The attr is only set where the box disagrees with the editor's own ring.
     paddingCm: typeof a.paddingCm === 'number' && a.paddingCm >= 0 ? a.paddingCm : TEXTBOX_PADDING_CM,
     paddingTopCm: typeof a.paddingTopCm === 'number' && a.paddingTopCm >= 0 ? a.paddingTopCm : null,
@@ -1785,6 +1787,13 @@ function textBoxDrawingXml(box: TextBoxDocx, index: number, parts: TxbxParts): s
   const ln = box.stroke
     ? `<a:ln w="${Math.round(box.strokeWidthPt * EMU_PER_PT)}"><a:solidFill><a:srgbClr val="${hexColor(box.stroke) ?? '000000'}"/></a:solidFill>${box.strokeDash ? `<a:prstDash val="${PRST_DASH[box.strokeDash]}"/>` : ''}${ends}</a:ln>`
     : '<a:ln><a:noFill/></a:ln>';
+  // The shadow's offset as a distance and a direction, clockwise from the x axis.
+  const sh = box.shadow;
+  const effects = sh
+    ? `<a:effectLst><a:outerShdw blurRad="${Math.round(sh.blur * EMU_PER_PX)}" dist="${Math.round(Math.hypot(sh.x, sh.y) * EMU_PER_PX)}"`
+      + ` dir="${Math.round(foldAngle((Math.atan2(sh.y, sh.x) * 180) / Math.PI) * 60000) % 21600000}" algn="tl" rotWithShape="0">`
+      + `<a:srgbClr val="${hexColor(sh.color) ?? '000000'}">${sh.opacity < 1 ? `<a:alpha val="${Math.round(sh.opacity * 100000)}"/>` : ''}</a:srgbClr></a:outerShdw></a:effectLst>`
+    : '';
   const inset = Math.round(box.paddingCm * EMU_PER_CM);
   const insetT = Math.round((box.paddingTopCm ?? box.paddingCm) * EMU_PER_CM);
   const insetB = Math.round((box.paddingBottomCm ?? box.paddingCm) * EMU_PER_CM);
@@ -1816,7 +1825,7 @@ function textBoxDrawingXml(box: TextBoxDocx, index: number, parts: TxbxParts): s
     `<wps:wsp xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">` +
     `<wps:cNvSpPr txBox="1"/>` +
     `<wps:spPr><a:xfrm${rot}${flip}><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm>` +
-    `${geom}${line ? '<a:noFill/>' : fill}${ln}</wps:spPr>` +
+    `${geom}${line ? '<a:noFill/>' : fill}${ln}${effects}</wps:spPr>` +
     body +
     `<wps:bodyPr rot="0" vert="${box.textVertical === 'up' ? 'vert270' : box.textVertical ? 'vert' : 'horz'}" wrap="square"` +
     ` lIns="${inset}" tIns="${insetT}" rIns="${inset}" bIns="${insetB}" anchor="${box.textVAlign === 'middle' ? 'ctr' : box.textVAlign === 'bottom' ? 'b' : 't'}">${autofit}</wps:bodyPr>` +

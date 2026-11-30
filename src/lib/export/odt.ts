@@ -39,7 +39,7 @@ import { imageSizeCm } from '../import/imageFormats';
 import { numberLocale, parseCellNumber, toWriterFormula, type CellRef, type NumberLocale } from '../utils/tableFormula';
 import { presetOdfGeometry } from '../utils/shapePresets';
 import { CHAPTER_DISPLAYS, type ChapterDisplay } from '../utils/chapterField';
-import { SHAPES, asStrokeDash, dashBorder, ODF_DASH, asFillGradient, foldAngle, type FillGradient, type StrokeDash, arrowHeadCm, boxHeads, isShapeKind, isLineKind, odfEnhancedGeometry, odfEnhancedPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
+import { SHAPES, asStrokeDash, dashBorder, ODF_DASH, asFillGradient, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, arrowHeadCm, boxHeads, isShapeKind, isLineKind, odfEnhancedGeometry, odfEnhancedPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
 import { normalizeLeader, parseTabStops } from '../editor/extensions/tabStops';
 import { charStyleProps, listMarkerFormat, type MarkerFormat } from '../editor/extensions/listMarker';
 import { orderedTypeDef, effectiveOrderedDef, odfNumFormatAttrs, effectiveOrderedDefAt, childCycle, formatOrdinal, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
@@ -1313,6 +1313,7 @@ type TextBoxExport = {
   strokeWidthPt: number;
   strokeDash: StrokeDash | null;
   gradient: FillGradient | null;
+  shadow: ShapeShadow | null;
 };
 
 // Whether a box holds only what a drawing shape's text can: paragraphs of text. A list,
@@ -1367,6 +1368,7 @@ function textBoxDescriptor(node: TiptapNode): TextBoxExport {
     strokeWidthPt: typeof a.strokeWidthPt === 'number' && a.strokeWidthPt > 0 ? a.strokeWidthPt : 1,
     strokeDash: asStrokeDash(a.strokeDash),
     gradient: asFillGradient(a.fillGradient),
+    shadow: asShapeShadow(a.shadow),
   };
 }
 
@@ -5459,6 +5461,13 @@ function textBoxGraphicStyle(box: TextBoxExport, index: number): string {
     : (box.stroke
       ? `draw:stroke="${box.strokeDash ? `dash" draw:stroke-dash="${ODF_DASH[box.strokeDash].name}` : 'solid'}" svg:stroke-color="${normalizeColor(box.stroke) ?? '#000000'}" svg:stroke-width="${r3(box.strokeWidthPt)}pt"`
       : 'draw:stroke="none"');
+  // A text frame casts LibreOffice's border shadow (colour and offset only), a shape the
+  // drawing one, whose blur is LibreOffice's own attribute.
+  const sh = box.shadow;
+  const cm = (px: number) => `${r3((px * 2.54) / 96)}cm`;
+  const shadow = !sh ? '' : isFrame ? ` style:shadow="${normalizeColor(sh.color)} ${cm(sh.x)} ${cm(sh.y)}"`
+    : ` draw:shadow="visible" draw:shadow-offset-x="${cm(sh.x)}" draw:shadow-offset-y="${cm(sh.y)}" draw:shadow-color="${normalizeColor(sh.color)}"`
+      + ` draw:shadow-opacity="${Math.round(sh.opacity * 100)}%"${sh.blur ? ` loext:shadow-blur="${cm(sh.blur)}"` : ''}`;
   // An as-char frame has no horizontal position of its own: the paragraph it sits in
   // places it, which is where its alignment lives too. It does need the baseline pair
   // spelled out — the `Frame` parent hangs a frame that names none below the line,
@@ -5496,7 +5505,7 @@ function textBoxGraphicStyle(box: TextBoxExport, index: number): string {
   // Each side on its own: LibreOffice ignores a box's fo:padding shorthand here (probed).
   return (
     `<style:style style:name="TbxFr${index + 1}" style:family="graphic"${parent}>` +
-    `<style:graphic-properties ${fill} ${stroke}${arrows}` +
+    `<style:graphic-properties ${fill} ${stroke}${shadow}${arrows}` +
     ` fo:padding-top="${box.paddingTopCm ?? box.paddingCm}cm" fo:padding-bottom="${box.paddingBottomCm ?? box.paddingCm}cm"` +
     ` fo:padding-left="${box.paddingCm}cm" fo:padding-right="${box.paddingCm}cm"` +
     `${grow} draw:textarea-vertical-align="${box.textVAlign}"${vertMode}${wrap}/>${vertical}` +

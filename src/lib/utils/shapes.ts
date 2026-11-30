@@ -186,6 +186,22 @@ export function gradientLine(angle: number, w: number, h: number): [number, numb
   const half = (Math.abs(w * dx) + Math.abs(h * dy)) / 2;
   return [w / 2 - dx * half, h / 2 - dy * half, w / 2 + dx * half, h / 2 + dy * half];
 }
+// A shape's cast shadow: offset and blur in px on the page, colour and its opacity (0…1).
+export type ShapeShadow = { x: number; y: number; blur: number; color: string; opacity: number };
+export function asShapeShadow(v: unknown): ShapeShadow | null {
+  const s = v as ShapeShadow | null;
+  return s && typeof s === 'object' && [s.x, s.y, s.blur, s.opacity].every(Number.isFinite)
+    && /^#[0-9a-f]{6}$/i.test(String(s.color)) ? s : null;
+}
+/** `#rrggbb` at an opacity, as CSS's rgba(). */
+export const rgba = (hex: string, a: number): string =>
+  `rgba(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')}, ${Math.round(a * 1000) / 1000})`;
+/** The CSS `drop-shadow()` of a box turned by `rotation` degrees: the offset stays the page's. */
+export function shadowCss(s: ShapeShadow, rotation = 0): string {
+  const r = (-rotation * Math.PI) / 180;
+  const [x, y] = [s.x * Math.cos(r) - s.y * Math.sin(r), s.x * Math.sin(r) + s.y * Math.cos(r)].map((v) => Math.round(v * 100) / 100);
+  return `drop-shadow(${x}px ${y}px ${Math.round(s.blur * 100) / 100}px ${rgba(s.color, s.opacity)})`;
+}
 /** An angle folded into 0…360. */
 export const foldAngle = (deg: number): number => Math.round((((deg % 360) + 360) % 360) * 100) / 100;
 

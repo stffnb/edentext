@@ -11,7 +11,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { placeFrameSoon, placeInColumn, placeTogether, freeDragX } from './pageBreaks';
 import { HANDLES, MIN_SIZE_PX, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, applyRunThrough, runInZone, clearPagePlace, startFreeMove, droppedFrameAttrs, takeFocus, type WrapMode } from './image';
-import { SHAPES, asFillGradient, gradientCss, gradientLine, type FillGradient, asStrokeDash, dashArray, dashBorder, type StrokeDash, shapePath, linePaths, pathHeadPaths, arrowHeadPx, isShapeKind, isLineKind, outlineLayers, shadeColor, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../../utils/shapes';
+import { SHAPES, asFillGradient, gradientCss, gradientLine, type FillGradient, asShapeShadow, shadowCss, type ShapeShadow, asStrokeDash, dashArray, dashBorder, type StrokeDash, shapePath, linePaths, pathHeadPaths, arrowHeadPx, isShapeKind, isLineKind, outlineLayers, shadeColor, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../../utils/shapes';
 import type { ResolvedGeometry } from '../../utils/enhancedGeometry';
 import { cmToPx } from '../../storage/pageMargins';
 import { normalizeColor } from '../../utils/color';
@@ -86,6 +86,7 @@ export interface TextBoxAttrs {
   strokeWidthPt: number;
   strokeDash: StrokeDash | null; // a dotted or dashed pen
   fillGradient: FillGradient | null; // a linear fill, drawn over fillColor (its first stop)
+  shadow: ShapeShadow | null;  // a cast shadow
 }
 
 declare module '@tiptap/core' {
@@ -390,6 +391,15 @@ export const TextBox = Node.create({
         },
         renderHTML: () => ({}),
       },
+      // A cast shadow (DrawingML's a:outerShdw, ODF's draw:shadow / a frame's style:shadow).
+      shadow: {
+        default: null,
+        parseHTML: el => {
+          try { return asShapeShadow(JSON.parse((el as HTMLElement).getAttribute('data-shadow') ?? 'null')); }
+          catch { return null; }
+        },
+        renderHTML: () => ({}),
+      },
       strokeWidthPt: {
         default: 1,
         parseHTML: el => {
@@ -424,6 +434,7 @@ export const TextBox = Node.create({
         ? `border:${a.strokeWidthPt * PX_PER_PT}px ${dashBorder(a.strokeDash)} ${stroke}` : '',
       a.shapeKind !== 'textbox' ? `border-radius:${shapeRadius(a.shapeKind, a.width || DEFAULT_WIDTH_PX, a.height || DEFAULT_HEIGHT_PX)}` : '',
       a.rotation ? `transform:rotate(${a.rotation}deg)` : '',
+      a.shadow ? `filter:${shadowCss(a.shadow, a.rotation)}` : '',
       `padding:${ringCss(a)}`,
       a.textVAlign !== 'top'
         ? `display:flex;flex-direction:column;justify-content:${a.textVAlign === 'middle' ? 'safe center' : 'safe flex-end'}` : '',
@@ -452,6 +463,7 @@ export const TextBox = Node.create({
       ...(a.strokeWidthPt !== 1 ? { 'data-stroke-width': String(a.strokeWidthPt) } : {}),
       ...(a.strokeDash ? { 'data-stroke-dash': a.strokeDash } : {}),
       ...(a.fillGradient ? { 'data-fill-gradient': JSON.stringify(a.fillGradient) } : {}),
+      ...(a.shadow ? { 'data-shadow': JSON.stringify(a.shadow) } : {}),
       ...(a.paddingCm !== TEXTBOX_PADDING_CM ? { 'data-padding': String(a.paddingCm) } : {}),
       ...(a.paddingTopCm != null ? { 'data-padding-top': String(a.paddingTopCm) } : {}),
       ...(a.paddingBottomCm != null ? { 'data-padding-bottom': String(a.paddingBottomCm) } : {}),
@@ -836,6 +848,7 @@ class TextBoxView {
       : 'none';
     this.rotor.style.borderRadius = shapeRadius(a.shapeKind, a.width || DEFAULT_WIDTH_PX, a.height || DEFAULT_HEIGHT_PX);
     this.rotor.style.transform = `translate(-50%, -50%) rotate(${a.rotation}deg)`;
+    this.rotor.style.filter = a.shadow ? shadowCss(a.shadow, a.rotation) : '';
     // A line holds no text: the paragraph the schema requires stays in the document
     // (and in both exports' anchor), it just takes no room.
     this.contentDOM.style.display = line ? 'none' : '';
