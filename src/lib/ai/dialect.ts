@@ -265,9 +265,10 @@ function textBox(el: HTMLElement): void {
   const border = s.getPropertyValue('border');
   const stroke = border ? borderAttr(border) : '1pt solid #000000';
   if (stroke && stroke !== 'none') {
-    const [w, , c] = stroke.split(' ');
+    const [w, line, c] = stroke.split(' ');
     box.setAttribute('data-stroke', c);
     box.setAttribute('data-stroke-width', String(parseFloat(w)));
+    if (line === 'dotted' || line === 'dashed') box.setAttribute('data-stroke-dash', line === 'dotted' ? 'dot' : 'dash');
   }
   // A box holds blocks; loose text in it becomes a paragraph.
   let loose: HTMLElement | null = null;

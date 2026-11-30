@@ -731,6 +731,8 @@ const ja: Messages = {
     chooseBorderColor: '枠線の色を選択',
     noBorder: '枠線なし',
     borderWidth: '枠線の太さ',
+    borderDash: '線の種類',
+    dashes: { solid: '実線', dot: '点線', dash: '破線', dashDot: '一点鎖線' },
   },
   bookmark: {
     dialogLabel: 'ブックマーク',

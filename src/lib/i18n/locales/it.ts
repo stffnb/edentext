@@ -728,6 +728,8 @@ const it: Messages = {
     chooseBorderColor: 'Scegli colore bordo',
     noBorder: 'Nessun bordo',
     borderWidth: 'Spessore bordo',
+    borderDash: 'Tipo tratteggio',
+    dashes: { solid: 'Continuo', dot: 'Punteggiato', dash: 'Tratteggiato', dashDot: 'Tratto-punto' },
   },
   bookmark: {
     dialogLabel: 'Segnalibro',

@@ -3677,6 +3677,8 @@ function convertPict(pict: Element, ctx: Ctx): Node | null {
     : normalizeColor(shape.getAttribute('strokecolor') ?? '#000000') ?? '#000000';
   const swm = /^([\d.]+)\s*(pt)?$/.exec(shape.getAttribute('strokeweight') ?? '');
   setShapeStyleAttrs(attrs, fill, stroke, swm ? parseFloat(swm[1]) : null);
+  const vmlDash = stroke ? dashFromName(vmlStroke?.getAttribute('dashstyle')) : null;
+  if (vmlDash) attrs.strokeDash = vmlDash;
 
   const blocks = txbxContent ? boxBlocks(txbxContent, ctx, attrs) : [];
   return { type: 'textBox', attrs, content: blocks.length ? blocks : [{ type: 'paragraph' }] };

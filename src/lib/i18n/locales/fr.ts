@@ -738,6 +738,8 @@ const fr: Messages = {
     chooseBorderColor: 'Choisir la couleur de bordure',
     noBorder: 'Aucune bordure',
     borderWidth: 'Épaisseur de bordure',
+    borderDash: 'Type de trait',
+    dashes: { solid: 'Continu', dot: 'Pointillé', dash: 'Tirets', dashDot: 'Tiret-point' },
   },
   bookmark: {
     dialogLabel: 'Signet',

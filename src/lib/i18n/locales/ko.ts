@@ -732,6 +732,8 @@ const ko: Messages = {
     chooseBorderColor: '테두리 색 선택',
     noBorder: '테두리 없음',
     borderWidth: '테두리 두께',
+    borderDash: '대시 종류',
+    dashes: { solid: '실선', dot: '점선', dash: '파선', dashDot: '1점 쇄선' },
   },
   bookmark: {
     dialogLabel: '책갈피',

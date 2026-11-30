@@ -27,8 +27,8 @@ export const ISLAND_PLACE: Record<string, { tab: Category | null; via?: string }
 };
 
 // The ribbon's Remove menu: the floating table toolbar shows its three entries as buttons.
-// A shape's exact size and angle are fields the compact frame toolbar has no room for.
-export const RIBBON_ONLY = new Set(['tableDelete', 'shapeWidth', 'shapeHeight', 'shapeRotation']);
+// A shape's exact size, angle and dash type are fields the compact frame toolbar has no room for.
+export const RIBBON_ONLY = new Set(['tableDelete', 'shapeWidth', 'shapeHeight', 'shapeRotation', 'borderDash']);
 
 /** The control that opens a command's menu in the island, if it sits in one: a style
  *  in the first row's gallery, an alignment in its menu. */

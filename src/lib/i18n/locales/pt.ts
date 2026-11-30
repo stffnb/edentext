@@ -728,6 +728,8 @@ const pt: Messages = {
     chooseBorderColor: 'Escolher a cor do limite',
     noBorder: 'Sem limite',
     borderWidth: 'Espessura do limite',
+    borderDash: 'Tipo de traço',
+    dashes: { solid: 'Sólido', dot: 'Pontilhado', dash: 'Tracejado', dashDot: 'Traço-ponto' },
   },
   bookmark: {
     dialogLabel: 'Marcador',

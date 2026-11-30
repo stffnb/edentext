@@ -738,6 +738,8 @@ const en = {
     chooseBorderColor: 'Choose border color',
     noBorder: 'No border',
     borderWidth: 'Border width',
+    borderDash: 'Dash type',
+    dashes: { solid: 'Solid', dot: 'Dotted', dash: 'Dashed', dashDot: 'Dash-dot' },
   },
   bookmark: {
     dialogLabel: 'Bookmark',

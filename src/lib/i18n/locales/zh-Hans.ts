@@ -729,6 +729,8 @@ const zhHans: Messages = {
     chooseBorderColor: '选择边框颜色',
     noBorder: '无边框',
     borderWidth: '边框宽度',
+    borderDash: '线型',
+    dashes: { solid: '实线', dot: '点线', dash: '虚线', dashDot: '点划线' },
   },
   bookmark: {
     dialogLabel: '书签',

@@ -730,6 +730,8 @@ const de: Messages = {
     chooseBorderColor: 'Rahmenfarbe wählen',
     noBorder: 'Kein Rahmen',
     borderWidth: 'Rahmenbreite',
+    borderDash: 'Strichart',
+    dashes: { solid: 'Durchgehend', dot: 'Gepunktet', dash: 'Gestrichelt', dashDot: 'Strich-Punkt' },
   },
   bookmark: {
     dialogLabel: 'Textmarke',

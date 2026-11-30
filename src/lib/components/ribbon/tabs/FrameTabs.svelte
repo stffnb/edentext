@@ -8,7 +8,7 @@
   import BorderWidthBox from '../../BorderWidthBox.svelte';
   import CaptionDialog from '../../CaptionDialog.svelte';
   import { MIN_SIZE_PX, cropOf, wrapGap, type WrapGap, type WrapMode } from '../../../editor/extensions/image';
-  import { isLineKind } from '../../../utils/shapes';
+  import { isLineKind, type StrokeDash } from '../../../utils/shapes';
   import { parseDecimal } from '../../../i18n/number';
   import { CROP_SIDES, GAP_LABEL, GAP_SIDES, ORDERS, ORDER_ICON, ORDER_LABEL, hasWrapGap, pictureCm, replacePicture, resetPictureSize, selectedPicture, setFrameGap, setFrameWrap, setPictureCrop, setPictureSize, wrapChoice, type WrapChoice } from '../../frameCommands';
   import type { ShapeKind, TextVAlign } from '../../../editor/extensions/textBox';
@@ -16,7 +16,7 @@
 
   // Word's Picture Format and Shape Format: the same wrap modes, plus a shape's
   // own fill, outline and kind.
-  let { editor, tick, which, wrap, wrapDist = null, inFront = false, alt = '', shapeKind, fillColor, strokeColor, strokeWidthPt, textVertical = false, textVAlign = 'top', width = null, height = null, rotation = 0 }: {
+  let { editor, tick, which, wrap, wrapDist = null, inFront = false, alt = '', shapeKind, fillColor, strokeColor, strokeWidthPt, strokeDash = null, textVertical = false, textVAlign = 'top', width = null, height = null, rotation = 0 }: {
     editor: Editor | null;
     tick: number;
     which: 'picture' | 'shape';
@@ -28,6 +28,7 @@
     fillColor?: string | null;
     strokeColor?: string | null;
     strokeWidthPt?: number;
+    strokeDash?: StrokeDash | null;
     textVertical?: boolean | 'up';
     textVAlign?: TextVAlign;
     width?: number | null;
@@ -238,6 +239,13 @@
       <BorderWidthBox value={String(strokeWidthPt ?? 1)} presets={[0.5, 1, 2.25]} none={false} style="flex: none; width: 72px; height: 24px"
         onChange={(w) => editor?.chain().focus().setTextBoxAttrs({ strokeWidthPt: Number(w) }).run()} />
     </div>
+    <label class="field" data-cmd="borderDash">
+      <span>{t().textBox.borderDash}</span>
+      <select value={strokeDash ?? 'solid'}
+        onchange={(e) => { const v = (e.currentTarget as HTMLSelectElement).value; editor?.chain().focus().setTextBoxAttrs({ strokeDash: v === 'solid' ? null : v as StrokeDash }).run(); }}>
+        {#each ['solid', 'dot', 'dash', 'dashDot'] as const as d}<option value={d}>{t().textBox.dashes[d]}</option>{/each}
+      </select>
+    </label>
   </RibbonGroup>
 
   <div class="ribbon-sep"></div>
@@ -334,7 +342,8 @@
     text-align: right;
   }
 
-  .field input:focus { outline: none; border-color: var(--w-accent); }
+  .field input:focus, .field select:focus { outline: none; border-color: var(--w-accent); }
+  .field select { height: 24px; border: 1px solid var(--w-border-strong); border-radius: 3px; background: var(--w-surface); color: var(--w-text); font: inherit; }
 
   .alt input { width: 150px; text-align: start; }
   .keep { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; font: 12px var(--w-font); color: var(--w-text-dim); white-space: nowrap; }
