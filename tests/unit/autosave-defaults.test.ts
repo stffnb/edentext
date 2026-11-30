@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { getSchema } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
-import { withoutDefaults } from '../../src/lib/storage/autosave';
+import { docWithoutDefaults, withoutDefaults } from '../../src/lib/storage/autosave';
 import { kitchenSinkDoc } from '../kitchenSink';
 
 const schema = getSchema(extensions);
@@ -15,5 +15,6 @@ describe('the autosaved document', () => {
     const slim = withoutDefaults(full, schema);
     expect(JSON.stringify(slim).length).toBeLessThan(JSON.stringify(full).length / 2);
     expect(schema.nodeFromJSON(slim).eq(doc)).toBe(true);
+    expect(JSON.stringify(docWithoutDefaults(doc))).toBe(JSON.stringify(slim));
   });
 });

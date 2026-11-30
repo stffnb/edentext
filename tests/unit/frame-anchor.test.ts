@@ -5,6 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import { unzipSync, strFromU8 } from 'fflate';
 import { buildOdt } from '../../src/lib/export/odt';
+import { roundTrips } from '../docxFixture';
 
 type N = any;
 
@@ -27,5 +28,20 @@ describe('a floating frame\'s anchor', () => {
     expect(anchors(xml)).toEqual(['char', 'as-char', 'char']);
     // And it is written where it sits: after the text it was floated beside.
     expect(xml).toContain('beside<draw:frame');
+  });
+});
+
+// A side-wrapped picture counts from its paragraph's top, so wherever its anchor stood in
+// the text an import sets it first, and a further trip moves it no more.
+describe('a side-wrapped picture anchored mid-paragraph', () => {
+  it.each(['left', 'right'])('leads its paragraph after import and keeps its attrs (wrap %s)', async (wrap) => {
+    const pic = { type: 'image', attrs: { src: PNG, width: 100, height: 80, wrap } };
+    const doc: N = { type: 'doc', content: [para({ type: 'text', text: 'before '.repeat(30) }, pic, { type: 'text', text: ' after' })] };
+    for (const [format, read] of (await roundTrips(doc)).entries()) {
+      const first = read.content[0].content[0];
+      expect(first.type, ['DOCX', 'ODT'][format]).toBe('image');
+      const again = (await roundTrips(read))[format].content[0].content[0];
+      expect(again.attrs).toEqual(first.attrs);
+    }
   });
 });

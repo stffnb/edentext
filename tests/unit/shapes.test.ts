@@ -3,6 +3,11 @@ import {
   SHAPES, POLYGON_KINDS, shapePath, odfEnhancedGeometry, shapeFromOdfType, shapeFromPrst, isLineKind,
   type ShapeKind,
 } from '../../src/lib/utils/shapes';
+import { importDocx } from '../../src/lib/import/docx';
+import { docxOf, roundTrips } from '../docxFixture';
+
+type N = any;
+const boxOf = (n: N): N => n?.type === 'textBox' ? n : (n?.content ?? []).map(boxOf).find(Boolean);
 
 describe('shape presets', () => {
   // The three line kinds share their names on purpose — the arrow heads a file
@@ -65,5 +70,26 @@ describe('shape presets', () => {
     expect(odfEnhancedGeometry('ellipse')).toContain('U 10800 10800 10800 10800 0 360 Z N');
     expect(odfEnhancedGeometry('textbox')).toBeNull();
     expect(shapePath('textbox')).toBeNull();
+  });
+
+  // A preset whose outline hangs on adjust values: the editor writes the values that draw
+  // its own outline at the box's size, and reads a file's preset as the kind only when
+  // its values draw that outline.
+  describe.each([
+    ['roundRect', 'adj'], ['hexagon', 'adj'], ['trapezoid', 'adj'], ['parallelogram', 'adj'],
+    ['rightArrow', 'adj2'], ['leftArrow', 'adj2'], ['upArrow', 'adj2'], ['downArrow', 'adj2'],
+  ] as const)('%s', (kind, guide) => {
+    it.each([[120, 120], [240, 80], [80, 200]])('keeps its kind at %ix%i through both formats', async (width, height) => {
+      const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'textBox', attrs: { width, height, shapeKind: kind }, content: [{ type: 'paragraph' }] }] }] };
+      for (const back of await roundTrips(doc)) expect(boxOf(back)?.attrs.shapeKind).toBe(kind);
+    });
+
+    it('is not taken for a preset with foreign adjust values', () => {
+      const body = `<w:p><w:r><w:drawing><wp:inline><wp:extent cx="1440000" cy="1080000"/><a:graphic><a:graphicData><wps:wsp><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1440000" cy="1080000"/></a:xfrm>`
+        + `<a:prstGeom prst="${SHAPES[kind].prst}"><a:avLst><a:gd name="${guide}" fmla="val 3000"/></a:avLst></a:prstGeom></wps:spPr><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+      const box = boxOf(importDocx(docxOf(body)).content);
+      expect(box).toBeTruthy();
+      expect(box.attrs.shapeKind).not.toBe(kind);
+    });
   });
 });

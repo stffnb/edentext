@@ -36,6 +36,7 @@ function styledTable(): N {
   const cols = 2, nRows = 3;
   const rows = Array.from({ length: nRows }, (_, ri) => ({
     type: 'tableRow',
+    ...(ri === 1 ? { attrs: { cantSplit: true } } : {}),
     content: Array.from({ length: cols }, (_, ci) => {
       const paint = resolveTableCell(style, { row: ri, col: ci, rows: nRows, cols }, look);
       const attrs: N = { colspan: 1, rowspan: 1, colwidth: null };
@@ -163,9 +164,14 @@ export function kitchenSinkDoc(): N {
     p([{ type: 'textBox', attrs: { width: 192, height: 96, shapeKind: 'roundRect', fillColor: '#DDEEFF', wrap: 'right', wrapOffset: 1.5 }, content: [
       p([t('Form mit Text')]),
     ] }]),
+    p([{ type: 'textBox', attrs: { width: 200, height: 60, shapeKind: 'line', strokeColor: '#000000', wrap: 'topBottom', wrapOffset: 2, wrapOffsetY: 0.5 }, content: [p([])] },
+      t('Linie, vom Anker versetzt.')]),
     p([{ type: 'textBox', attrs: { width: 96, height: 144, textVertical: true }, content: [
       p([t('senkrecht')]),
     ] }]),
+    p([{ type: 'textBox', attrs: { width: 144, height: 72, shapeKind: 'ellipse', strokeColor: '#C00000', strokeWidthPt: 1.5, strokeDash: 'dash' }, content: [p([t('gestrichelt')])] }]),
+    p([{ type: 'textBox', attrs: { width: 144, height: 72, rotation: 30, fixedHeight: true }, content: [p([t('gedreht, fest')])] },
+      { type: 'textBox', attrs: { width: 144, height: 72, rotation: 300 }, content: [p([t('gedreht, wachsend')])] }]),
 
     h(1, 'Formeln'),
     p([t('Inline: '), { type: 'formula', attrs: { latex: 'x^{2}+1', display: false } }, t(' im Satz.')]),

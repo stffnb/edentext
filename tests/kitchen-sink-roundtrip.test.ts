@@ -37,7 +37,8 @@ function stripSectionBreak(node: N): N {
   return node;
 }
 
-const clean = (n: N) => stripBoxGrowth(stripSectionBreak(hoistFloats(stripColwidth(stripFontHoist(normalize(structuredClone(n)))))));
+const base = (n: N) => stripSectionBreak(hoistFloats(stripColwidth(stripFontHoist(normalize(structuredClone(n))))));
+const clean = (n: N, format = 'DOCX') => (format === 'DOCX' ? stripBoxGrowth(base(n)) : base(n));
 
 const o = kitchenSinkOptions();
 const args = [{ top: 2, bottom: 2, left: 2, right: 2 }, 'portrait', o.hf, o.language, 'A4',
@@ -50,7 +51,7 @@ describe.each([['ODT', buildOdt, importOdt], ['DOCX', buildDocx, importDocx]] as
       const doc = kitchenSinkDoc() as N;
       const res = read(await (build as N)(doc, ...args)) as N;
       expect(res.warnings ?? []).toEqual([]);
-      expect(firstDiff(_name === 'ODT' ? odtEffectFallback(clean(doc)) : clean(doc), clean(res.content))).toBeNull();
+      expect(firstDiff(_name === 'ODT' ? odtEffectFallback(clean(doc, _name)) : clean(doc), clean(res.content, _name))).toBeNull();
     });
 
     // The zones are documents of their own, and hold what only they can: the running
