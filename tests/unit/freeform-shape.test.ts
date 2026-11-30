@@ -237,3 +237,45 @@ describe('an ODF shape group', () => {
     expect(held.map((n: N) => [Math.round(n.attrs.width / 37.8), Math.round(n.attrs.height / 37.8)])).toEqual([[3, 2]]);
   });
 });
+
+describe('a DOCX shape group', () => {
+  const E = (cm: number) => Math.round(cm * 360000);
+  const fillOf = (f: string) => f === 'grp' ? '<a:grpFill/>' : `<a:solidFill><a:srgbClr val="${f}"/></a:solidFill>`;
+  const xfrm = (t: string, [x, y, w, h, cx, cy, cw, ch]: number[]) => `<a:xfrm ${t}><a:off x="${E(x)}" y="${E(y)}"/><a:ext cx="${E(w)}" cy="${E(h)}"/>`
+    + `<a:chOff x="${E(cx)}" y="${E(cy)}"/><a:chExt cx="${E(cw)}" cy="${E(ch)}"/></a:xfrm>`;
+  const wsp = (x: number, y: number, w: number, h: number, f: string) => `<wps:wsp><wps:spPr><a:xfrm><a:off x="${E(x)}" y="${E(y)}"/>`
+    + `<a:ext cx="${E(w)}" cy="${E(h)}"/></a:xfrm><a:prstGeom prst="rect"/>${fillOf(f)}</wps:spPr><wps:bodyPr/></wps:wsp>`;
+  // An 8x4cm group at 2cm/1cm whose child space is half that, holding a 2x1 shape at its
+  // child corner (1,1) and a 1x1 one in a nested group that halves its own space again.
+  const open = (t: string, fill = '', behind = '0') => importDocx(zipSync({
+    'word/document.xml': strToU8(`<?xml version="1.0"?><w:document xmlns:w="${W}"`
+      + ' xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"'
+      + ' xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
+      + ' xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"'
+      + ' xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup"><w:body><w:p><w:r><w:drawing>'
+      + `<wp:anchor behindDoc="${behind}"><wp:positionH relativeFrom="column"><wp:posOffset>${E(2)}</wp:posOffset></wp:positionH>`
+      + `<wp:positionV relativeFrom="paragraph"><wp:posOffset>${E(1)}</wp:posOffset></wp:positionV><wp:extent cx="${E(8)}" cy="${E(4)}"/><wp:wrapNone/>`
+      + `<a:graphic><a:graphicData><wpg:wgp><wpg:grpSpPr>${xfrm(t, [0, 0, 8, 4, 1, 1, 4, 2])}${fill}</wpg:grpSpPr>${wsp(1, 1, 1, 0.5, 'grp')}`
+      + `<wpg:grpSp><wpg:grpSpPr>${xfrm('', [3, 1.5, 2, 1.5, 0, 0, 4, 3])}${fillOf('00FF00')}</wpg:grpSpPr>${wsp(2, 1, 2, 2, 'grp')}</wpg:grpSp>`
+      + '</wpg:wgp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r></w:p></w:body></w:document>'),
+  }));
+  const place = (n: N) => [n.attrs.wrapOffset ?? 2, n.attrs.wrapOffsetY ?? 1, Math.round(n.attrs.width / 3.78) / 10, n.attrs.rotation ?? 0];
+
+  // Probed: LibreOffice draws each of these where the transform puts it.
+  it.each([
+    ['plain', '', [[2, 1, 2, 0], [8, 3, 2, 0]]],
+    ['mirrored', 'flipH="1"', [[8, 1, 2, 0], [2, 3, 2, 0]]],
+    ['turned', 'rot="5400000"', [[6.5, -0.5, 2, 90], [4, 5, 2, 90]]],
+  ])('places every member through the %s transform, a nested group\'s too', (_, t, want) => {
+    expect(shapes(open(t)).map(place)).toEqual(want);
+  });
+
+  it('fills a grpFill member from the nearest group that has a fill', () => {
+    expect(shapes(open('', fillOf('FF0000'))).map((n: N) => n.attrs.fillColor)).toEqual(['#FF0000', '#00FF00']);
+    expect(shapes(open('')).map((n: N) => n.attrs.fillColor)).toEqual([null, '#00FF00']);
+  });
+
+  it('puts every member on the side of the text the group is on', () => {
+    expect(shapes(open('', '', '1')).map((n: N) => n.attrs.inFront)).toEqual([false, false]);
+  });
+});

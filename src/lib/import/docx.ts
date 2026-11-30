@@ -3027,40 +3027,80 @@ function vmlColorMode(data: Element): ColorMode | null {
   return Math.abs(frac('gain') - 0.3) < 0.01 && Math.abs(frac('blacklevel') - 0.35) < 0.01 ? 'watermark' : null;
 }
 
-// A drawing group (wpg:wgp): the editor has no group node, so each child becomes a frame
-// of its own, mapped out of the group's child coordinate space (a:chOff/a:chExt). The
-// first keeps the group's own placement and the rest ride over it as run-through frames.
-// In the line the group's box is its place: a spacer holds it unless the first fills it.
+type GroupLeaf = { el: Element; x: number; y: number; w: number; h: number; rot: number; flipH: boolean; flipV: boolean; fill: Element | null };
+const FILLS = ['solidFill', 'noFill', 'gradFill', 'blipFill', 'pattFill', 'grpFill'];
+
+// A group's (wpg:wgp, wpg:grpSp) shapes and pictures in the space its own a:xfrm sits in, in
+// EMU: out of its child space (chOff/chExt), then mirrored and turned about its centre, as
+// DrawingML transforms a group; a nested group's come out through both. `fill` is what a:grpFill takes.
+function groupLeaves(group: Element, outerFill: Element | null): GroupLeaf[] {
+  const spPr = nsChild(group, WPG, 'grpSpPr');
+  const xfrm = nsChild(spPr, A, 'xfrm');
+  const n = (name: string, axis: string) => intAttr(nsChild(xfrm, A, name), '', axis);
+  const [ox, oy] = [n('off', 'x') ?? 0, n('off', 'y') ?? 0];
+  const [ex, ey] = [n('ext', 'cx') ?? 0, n('ext', 'cy') ?? 0];
+  const scale = (child: number | null, ext: number) => (child ?? 0) > 0 ? (ext || child!) / child! : 1;
+  const [sx, sy] = [scale(n('chExt', 'cx'), ex), scale(n('chExt', 'cy'), ey)];
+  const [flipH, flipV] = [xfrm?.getAttribute('flipH') === '1', xfrm?.getAttribute('flipV') === '1'];
+  const turn = ((intAttr(xfrm, '', 'rot') ?? 0) / 60000) * (Math.PI / 180);
+  const own = Array.from(spPr?.children ?? []).find((c) => c.namespaceURI === A && FILLS.includes(c.localName));
+  const fill = own && own.localName !== 'grpFill' ? own : outerFill;
+  const out: GroupLeaf[] = [];
+  for (const kid of Array.from(group.children)) {
+    let leaves: GroupLeaf[];
+    if (kid.namespaceURI === WPG && kid.localName === 'grpSp') leaves = groupLeaves(kid, fill);
+    else if (kid.localName === 'pic' || (kid.namespaceURI === WPS && kid.localName === 'wsp')) {
+      const x = kid.getElementsByTagNameNS(A, 'xfrm')[0] ?? null;
+      const at = (name: string, axis: string) => intAttr(nsChild(x, A, name), '', axis) ?? 0;
+      leaves = [{ el: kid, x: at('off', 'x'), y: at('off', 'y'), w: at('ext', 'cx'), h: at('ext', 'cy'),
+        rot: (intAttr(x, '', 'rot') ?? 0) / 60000, flipH: x?.getAttribute('flipH') === '1', flipV: x?.getAttribute('flipV') === '1', fill }];
+    } else continue;
+    for (const l of leaves) {
+      const [w, h] = [l.w * sx, l.h * sy];
+      let cx = ox + (l.x - (n('chOff', 'x') ?? 0)) * sx + w / 2 - (ox + ex / 2);
+      let cy = oy + (l.y - (n('chOff', 'y') ?? 0)) * sy + h / 2 - (oy + ey / 2);
+      if (flipH) cx = -cx;
+      if (flipV) cy = -cy;
+      [cx, cy] = [cx * Math.cos(turn) - cy * Math.sin(turn), cx * Math.sin(turn) + cy * Math.cos(turn)];
+      // A mirror turns the member's own rotation the other way.
+      const rot = (flipH !== flipV ? -l.rot : l.rot) + (turn * 180) / Math.PI;
+      out.push({ ...l, x: ox + ex / 2 + cx - w / 2, y: oy + ey / 2 + cy - h / 2, w, h, rot,
+        flipH: l.flipH !== flipH, flipV: l.flipV !== flipV });
+    }
+  }
+  return out;
+}
+
+// A copy of a group member whose own xfrm and a:grpFill state what the group made of them,
+// so the shape reader takes rotation, mirroring and fill as for a shape of its own.
+function placedMember(l: GroupLeaf): Element {
+  const el = l.el.cloneNode(true) as Element;
+  const xfrm = el.getElementsByTagNameNS(A, 'xfrm')[0];
+  const rot = Math.round((((l.rot % 360) + 360) % 360) * 60000);
+  const set = (k: string, v: string | null) => v ? xfrm?.setAttribute(k, v) : xfrm?.removeAttribute(k);
+  set('rot', rot ? String(rot) : null);
+  set('flipH', l.flipH ? '1' : null);
+  set('flipV', l.flipV ? '1' : null);
+  const grpFill = Array.from(el.getElementsByTagNameNS(A, 'grpFill'))[0];
+  grpFill?.parentNode?.replaceChild(l.fill?.cloneNode(true) ?? el.ownerDocument.createElementNS(A, 'a:noFill'), grpFill);
+  return el;
+}
+
+// A drawing group (wpg:wgp): the editor has no group node, so each member becomes a frame
+// of its own at the place groupLeaves gives it. The first keeps the group's own placement and
+// the rest ride over it as run-through frames. In the line the group's box is its place: a spacer holds it unless the first fills it.
 function convertGroup(wgp: Element, root: Element, anchor: Element | undefined, ctx: Ctx): Node[] {
   const xfrm = nsChild(nsChild(wgp, WPG, 'grpSpPr'), A, 'xfrm');
-  const chOff = nsChild(xfrm, A, 'chOff');
-  const scale = (axis: 'cx' | 'cy') => {
-    const child = intAttr(nsChild(xfrm, A, 'chExt'), '', axis) ?? 0;
-    return child > 0 ? (intAttr(nsChild(xfrm, A, 'ext'), '', axis) ?? child) / child : 1;
-  };
-  const sx = scale('cx');
-  const sy = scale('cy');
-  const boxOf = (el: Element) => {
-    const own = el.getElementsByTagNameNS(A, 'xfrm')[0];
-    const off = nsChild(own, A, 'off');
-    const ext = nsChild(own, A, 'ext');
-    return {
-      x: emuToPx(((intAttr(off, '', 'x') ?? 0) - (intAttr(chOff, '', 'x') ?? 0)) * sx),
-      y: emuToPx(((intAttr(off, '', 'y') ?? 0) - (intAttr(chOff, '', 'y') ?? 0)) * sy),
-      w: framePx(emuToPx((intAttr(ext, '', 'cx') ?? 0) * sx)),
-      h: framePx(emuToPx((intAttr(ext, '', 'cy') ?? 0) * sy)),
-    };
-  };
-
+  const origin = (axis: string) => intAttr(nsChild(xfrm, A, 'off'), '', axis) ?? 0;
   const carrier: Node[] = [];
   const over: Node[] = [];
   const size = (axis: 'cx' | 'cy') => framePx(emuToPx(intAttr(nsChild(xfrm, A, 'ext'), '', axis) ?? 0));
   const whole = { x: 0, y: 0, w: size('cx'), h: size('cy') };
   let first: { x: number; y: number; w: number; h: number } | null = null;
-  for (const kid of Array.from(wgp.children)) {
+  for (const leaf of groupLeaves(wgp, null)) {
+    const kid = placedMember(leaf);
     const isPic = kid.localName === 'pic';
-    if (!isPic && !(kid.namespaceURI === WPS && kid.localName === 'wsp')) continue;
-    const box = boxOf(kid);
+    const box = { x: emuToPx(leaf.x - origin('x')), y: emuToPx(leaf.y - origin('y')), w: framePx(emuToPx(leaf.w)), h: framePx(emuToPx(leaf.h)) };
     let node: Node | null;
     if (isPic) {
       const blip = kid.getElementsByTagNameNS(A, 'blip')[0];
@@ -3068,14 +3108,23 @@ function convertGroup(wgp: Element, root: Element, anchor: Element | undefined, 
       node = src ? frameNode(src, box, '', anchor, ctx) : null;
       const mode = blip && blipColorMode(blip);
       if (node && mode) node.attrs = { ...node.attrs, colorMode: mode };
+      const rot = Math.round(((leaf.rot % 360) + 360) % 360);
+      if (node && rot) node.attrs = { ...node.attrs, rotation: rot };
     } else {
       node = convertWpsShape(kid, root, !!anchor, ctx, box);
     }
     if (!node) continue;
     const attrs = { ...node.attrs, width: box.w, height: box.h } as Record<string, unknown>;
+    const off = (k: string, d: number) =>
+      round2((typeof node.attrs?.[k] === 'number' ? (node.attrs[k] as number) : 0) + d / PX_PER_CM);
     if (!first) {
       const fills = [box.x, box.y, box.w - whole.w, box.h - whole.h].every((d) => Math.abs(d) < 0.5);
-      if (anchor || fills || !whole.w || !whole.h) { first = box; carrier.push({ ...node, attrs }); continue; }
+      // Anchored, the group's offsets place its box, so the first stands its own place below that.
+      if (anchor) {
+        if (Math.abs(box.x) >= 0.5) attrs.wrapOffset = off('wrapOffset', box.x);
+        if (Math.abs(box.y) >= 0.5) attrs.wrapOffsetY = off('wrapOffsetY', box.y);
+      }
+      if (anchor || fills || !whole.w || !whole.h) { first = anchor ? whole : box; carrier.push({ ...node, attrs }); continue; }
       first = whole;
       carrier.push({ type: 'image', attrs: { src: SPACER_IMAGE, width: whole.w, height: whole.h } });
     }
@@ -3083,9 +3132,7 @@ function convertGroup(wgp: Element, root: Element, anchor: Element | undefined, 
     // the group. An inline group's origin is its paragraph's corner, so a group that
     // shares its line (a centred one, text beside it) carries the rest there.
     attrs.wrap = 'through';
-    attrs.inFront = true;
-    const off = (k: string, d: number) =>
-      round2((typeof node.attrs?.[k] === 'number' ? (node.attrs[k] as number) : 0) + d / PX_PER_CM);
+    attrs.inFront = anchor?.getAttribute('behindDoc') !== '1';
     attrs.wrapOffset = off('wrapOffset', box.x - first.x);
     attrs.wrapOffsetY = off('wrapOffsetY', box.y - first.y);
     over.push({ ...node, attrs });
@@ -3531,7 +3578,6 @@ function convertWpsShape(wsp: Element, root: Element, isAnchor: boolean, ctx: Ct
     const el = nsChild(style, A, name);
     return el && Number(el.getAttribute('idx')) > 0 ? el : null;
   };
-  const FILLS = ['solidFill', 'noFill', 'gradFill', 'blipFill', 'pattFill', 'grpFill'];
   const ownFill = Array.from(spPr?.children ?? []).some((c) => c.namespaceURI === A && FILLS.includes(c.localName));
   const grad = drawingGradient(nsChild(spPr, A, 'gradFill'), ctx);
   const fill = drawingColor(nsChild(spPr, A, 'solidFill'), ctx) ?? grad?.first ?? (ownFill ? null : drawingColor(ref('fillRef'), ctx) ?? null);
