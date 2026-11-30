@@ -185,6 +185,11 @@
 }
 /* A later part of a block on a page of other sides (pageBreaks.ts placeSides), moved out of
    the flow. Lowest specificity, so a frame that positions itself keeps its own place. */
+/* A cell set to the middle or bottom of a row that breaks: pageBreaks.ts aligns it in its
+   first part with a spacer, so the row's growth leaves it in place. */
+.paper .tiptap .pb-cell-top {
+  vertical-align: top !important;
+}
 :where(.paper .tiptap .pb-shift) {
   position: relative;
   left: var(--pb-shift);
