@@ -463,7 +463,8 @@ export function placeTogether(run: () => void): void {
 }
 
 function columnPlace(view: EditorView, el: HTMLElement): (() => void) | void {
-  const block = el.parentElement?.closest<HTMLElement>('p, h1, h2, h3, h4, h5, h6');
+  // A note is a textblock of its own, so a picture in one is anchored to it.
+  const block = el.parentElement?.closest<HTMLElement>('p, h1, h2, h3, h4, h5, h6, .note');
   if (!el.isConnected || !block || el.dataset.columnY == null) return;
   const side = el.dataset.columnSide, cs = getComputedStyle(block);
   const left = leftInEditor(view, el) - (parseFloat(el.style.marginLeft) || 0);
