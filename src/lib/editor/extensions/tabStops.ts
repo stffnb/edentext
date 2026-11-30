@@ -426,10 +426,14 @@ type ZoneJob = {
 // advance applied before the next is read. Zones go together: a round's reads before its writes.
 export function layOutZoneTabs(zones: HTMLElement[]): void {
   const jobs: ZoneJob[] = [];
-  for (const para of zones.flatMap((z) => Array.from(z.querySelectorAll<HTMLElement>('[data-tab-stops]')))) {
-    if (!parseTabStops(para.getAttribute('data-tab-stops')).length) continue;
+  const paras = zones.flatMap((z) => Array.from(z.querySelectorAll<HTMLElement>('[data-tab-stops]')))
+    .filter((para) => parseTabStops(para.getAttribute('data-tab-stops')).length);
+  // Every direction read before the first write: read per paragraph, each one restyles
+  // what the paragraph before it changed.
+  const dirs = paras.map(isRtl);
+  paras.forEach((para, n) => {
     const tabs = wrapZoneTabs(para);
-    const rtl = isRtl(para);
+    const rtl = dirs[n];
     for (const t of tabs) {
       t.className = tabClass(rtl, false);
       t.removeAttribute('data-leader');
@@ -446,7 +450,7 @@ export function layOutZoneTabs(zones: HTMLElement[]): void {
     const align = para.style.textAlign;
     para.style.textAlign = rtl ? 'right' : 'left';
     jobs.push({ para, tabs, wrapping, align, scale: 1, origin: { x: 0, rtl }, stops: [] });
-  }
+  });
   for (const job of jobs) {
     const { para } = job;
     const rect = para.getBoundingClientRect();
