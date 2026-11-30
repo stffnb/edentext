@@ -1947,6 +1947,8 @@
       // The editor gets the key first: F3 expands an AutoText shortcut where the caret
       // has one (both word processors' key for it) and only otherwise finds the next
       // match, which is what the extension leaves unhandled.
+      // The editor view claims every Escape, so an open find bar is closed before that check.
+      if (e.key === 'Escape' && findOpen) { closeFind(); return; }
       if (e.defaultPrevented) return;
       // Drafting needs the body editor; without the assistant the key is the browser's.
       if (dictationAvailable() && matchesEvent(e, DEFAULT_SHORTCUTS.dictate)) {
