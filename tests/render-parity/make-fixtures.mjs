@@ -539,6 +539,23 @@ await write('26-notes-rows.docx', [{
   footnotes: Object.fromEntries(Array.from({ length: 15 }, (_, k) => [k + 1, { children: [para(`Note ${k + 1}. ${LOREM}`)] }])),
 });
 
+// 37. Table rows of some two thirds of a page each, free to break: page ends fall inside
+// rows, so each splits across pages; kept whole, each would take a page of its own.
+await write('37-split-rows.docx', [{
+  properties: { page },
+  children: [
+    para(LOREM),
+    new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      rows: Array.from({ length: 10 }, (_, i) => new TableRow({ children: [
+        cell(`Row ${i + 1}`),
+        new TableCell({ children: Array.from({ length: 4 + (i % 3) }, () => para(LOREM)) }),
+      ] })),
+    }),
+    para(LOREM),
+  ],
+}]);
+
 // ODT twins, written by LibreOffice itself — the dominant ODT producer, so they carry
 // its own conventions (percentage font sizes, Text Body, list styles) and exercise the
 // foreign-document path our own exporter never produces.
