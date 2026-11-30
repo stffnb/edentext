@@ -544,8 +544,10 @@ export const TextBox = Node.create({
       if (state.selection.from === from && state.selection.to === to) return false;
       return this.editor.commands.setTextSelection({ from, to });
     };
-    // Escape leaves the text for the frame itself, selected.
+    // Escape leaves the text for the frame itself, selected; an open bar, dialog or menu
+    // takes the key first, to close.
     const selectFrame = () => {
+      if (Array.from(document.querySelectorAll('[role="dialog"], [role="menu"]')).some((el) => el.getClientRects().length)) return false;
       const sel = this.editor.state.selection;
       const d = sel instanceof NodeSelection ? -1 : boxDepthAt(sel.$from);
       return d >= 0 && this.editor.commands.setNodeSelection(sel.$from.before(d));
