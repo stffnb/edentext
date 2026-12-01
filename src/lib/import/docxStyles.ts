@@ -265,6 +265,7 @@ export class DocxStyles {
   private ownTabs = new Map<string, TabStop[]>(); // style's own w:pPr/w:tabs
   private ownCellMar = new Map<string, Element>(); // table style's own w:tblPr/w:tblCellMar
   private ownBidiVisual = new Map<string, Element>(); // table style's own w:tblPr/w:bidiVisual
+  private ownTblInd = new Map<string, Element>(); // table style's own w:tblPr/w:tblInd
   private ownTblBorders = new Map<string, Element>(); // table style's own w:tblPr/w:tblBorders
   private ownPBdr = new Map<string, Element>(); // style's own w:pPr/w:pBdr (rule lines)
   private ownParaShd = new Map<string, Element>(); // style's own w:pPr/w:shd (colored field)
@@ -377,6 +378,8 @@ export class DocxStyles {
       if (cellMar) this.ownCellMar.set(id, cellMar);
       const bidiVisual = tblPr && firstChild(tblPr, 'bidiVisual');
       if (bidiVisual) this.ownBidiVisual.set(id, bidiVisual);
+      const tblInd = tblPr && firstChild(tblPr, 'tblInd');
+      if (tblInd) this.ownTblInd.set(id, tblInd);
       const tblBorders = tblPr && firstChild(tblPr, 'tblBorders');
       if (tblBorders) this.ownTblBorders.set(id, tblBorders);
       const tcShd = firstChild(style, 'tcPr') && firstChild(firstChild(style, 'tcPr')!, 'shd');
@@ -720,6 +723,13 @@ export class DocxStyles {
     if (!styleId || seen.has(styleId)) return null;
     seen.add(styleId);
     return this.ownCellMar.get(styleId) ?? this.tableCellMar(this.basedOn.get(styleId) ?? null, seen);
+  }
+
+  // The nearest w:tblInd of a table style's w:tblPr along the chain.
+  tableInd(styleId: string | null | undefined, seen = new Set<string>()): Element | null {
+    if (!styleId || seen.has(styleId)) return null;
+    seen.add(styleId);
+    return this.ownTblInd.get(styleId) ?? this.tableInd(this.basedOn.get(styleId) ?? null, seen);
   }
 
   // The nearest w:bidiVisual of a table style's w:tblPr along the chain: a table without

@@ -130,3 +130,18 @@ describe("a row's own properties", () => {
     expect(native[3][2]).toBeCloseTo(18.93 - 0.3 * 37.795, 1);
   });
 });
+
+// Before Word 2013's layout a declared w:tblInd, direct or from the named table style, is
+// to the cell's text, so the table hangs its left cell margin out; none at all leaves it be.
+describe('a table indent below compatibility mode 15', () => {
+  const styles = '<w:style w:type="table" w:styleId="G"><w:tblPr><w:tblInd w:w="0" w:type="dxa"/>'
+    + '<w:tblCellMar><w:left w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style>';
+  const left = (tblPr: string) => (importDocx(docxOf(`<w:tbl><w:tblPr>${tblPr}<w:tblW w:w="0" w:type="auto"/></w:tblPr>`
+    + '<w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>', { styles })).content as any)
+    .content.find((n: any) => n.type === 'table').attrs?.marginLeft ?? 0;
+  it.each([
+    ['none', '', 0],
+    ['direct', '<w:tblInd w:w="0" w:type="dxa"/>', -0.19],
+    ['from the style', '<w:tblStyle w:val="G"/>', -0.19],
+  ])('%s', (_, tblPr, expected) => expect(left(tblPr)).toBeCloseTo(expected, 2));
+});

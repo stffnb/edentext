@@ -4333,12 +4333,14 @@ function docxTableLook(tblPr: Element | null): string | null {
 
 // A table narrower than the text: w:tblInd indents its leading edge (the right one when
 // `mirrored`) unless w:jc centres it or sets it at the trailing edge; the width is the grid
-// or w:tblW. Below compatMode 15 the indent is to the cell's text (tblIndIsToText).
+// or w:tblW. Below compatMode 15 a declared indent is to the cell's text (tblIndIsToText).
 function tableMargins(tbl: Element, weights: number[] | null, ctx: Ctx, leftPadCm: number, mirrored = false): { marginLeft?: number; marginRight?: number; align?: string } | null {
   const tblPr = fc(tbl, 'tblPr');
   const content = ctx.contentWidthCm;
   const dxa = (el: Element | null) => (el?.getAttributeNS(W, 'type') ?? 'dxa') === 'dxa' ? intAttr(el, W, 'w') : null;
-  const indent = twipToCm(dxa(fc(tblPr, 'tblInd')) ?? 0) - (ctx.compatMode < 15 ? leftPadCm : 0);
+  // Only a declared w:tblInd (direct or the named table style's) is to the text (probed).
+  const tblInd = fc(tblPr, 'tblInd') ?? ctx.styles.tableInd(fc(tblPr, 'tblStyle') && wVal(fc(tblPr, 'tblStyle')!));
+  const indent = twipToCm(dxa(tblInd) ?? 0) - (ctx.compatMode < 15 && tblInd ? leftPadCm : 0);
   const jcEl = fc(tblPr, 'jc');
   const jc = jcEl ? wVal(jcEl) : null;
   const declared = dxa(fc(tblPr, 'tblW'));
