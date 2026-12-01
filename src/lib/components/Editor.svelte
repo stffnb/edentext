@@ -66,7 +66,7 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
   import { goToTarget } from '../editor/extensions/bookmark';
   import { recordTransaction, resetHistoryLog } from '../utils/historyLog.svelte';
   import { fitPagesZoom, wheelZoomFactor } from '../utils/zoom';
-  import { styleCss, singleLineHeight, fauxBold } from '../styles/styleSheet';
+  import { styleCss, naturalLinePt, fauxBold } from '../styles/styleSheet';
   import { styleSheet } from '../styles/sheet.svelte';
   import { t, uiRtl } from '../i18n/i18n.svelte';
   import { withShortcut } from '../i18n/shortcut';
@@ -226,7 +226,7 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
     // LibreOffice grows the band to hold them where fo:min-height is smaller (probed).
     // The body default only stands in for a run that declares no size of its own.
     const line = (size?: string, family?: string) =>
-      size ? (parseFloat(size) * 96) / 72 * singleLineHeight(family) : HF_LINE_PX;
+      size ? (naturalLinePt(family, parseFloat(size)) * 96) / 72 : HF_LINE_PX;
     const blockPx = (para: Block): number => {
       // Anything but a text block (a table, a list) is estimated as one line.
       if (para.type !== 'paragraph' && para.type !== 'heading') return HF_LINE_PX;

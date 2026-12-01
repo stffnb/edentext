@@ -1,5 +1,5 @@
 import { FontFamily as FontFamilyBase } from '@tiptap/extension-text-style';
-import { fontPairDeclarations, singleLineHeight } from '../../styles/styleSheet';
+import { fontPairDeclarations, naturalLineDeclarations } from '../../styles/styleSheet';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -47,8 +47,8 @@ export const FontFamily = FontFamilyBase.extend({
           // off the default carries its natural line: a taller one raises its line (editor.css).
           renderHTML: (attrs: Record<string, unknown>) => {
             if (!attrs.fontFamily) return {};
-            const family = attrs.fontFamily as string, lh = singleLineHeight(family);
-            return css([...fontPairDeclarations(family, attrs.fontFamilyAsian as string | null), ...(lh !== 1.15 ? [`--natural-line: ${lh}`] : [])]);
+            const family = attrs.fontFamily as string;
+            return css([...fontPairDeclarations(family, attrs.fontFamilyAsian as string | null), ...naturalLineDeclarations(family)]);
           },
         },
         fontFamilyAsian: {

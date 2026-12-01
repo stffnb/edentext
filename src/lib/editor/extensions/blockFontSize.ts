@@ -1,5 +1,5 @@
 import { Extension } from '@tiptap/core';
-import { fontPairDeclarations, singleLineHeight } from '../../styles/styleSheet';
+import { fontPairDeclarations, naturalLineDeclarations } from '../../styles/styleSheet';
 
 // Font of the paragraph mark (Word's w:pPr/w:rPr, ODF the paragraph's own text
 // properties): the block's CSS strut, so it sets every line's minimum height and what
@@ -51,7 +51,7 @@ export const BlockFontSize = Extension.create({
               // spacing factor multiplies it (editor.css).
               return {
                 'data-block-font-family': family,
-                style: [...fontPairDeclarations(family, attributes.fontFamilyAsian as string | null), `--natural-line: ${singleLineHeight(family)}`].join('; '),
+                style: [...fontPairDeclarations(family, attributes.fontFamilyAsian as string | null), ...naturalLineDeclarations(family, true)].join('; '),
               };
             },
           },

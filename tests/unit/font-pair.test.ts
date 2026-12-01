@@ -9,7 +9,7 @@ import Text from '@tiptap/extension-text';
 import { TextStyle } from '@tiptap/extension-text-style';
 import { FontFamily } from '../../src/lib/editor/extensions/fontFamily';
 import { BlockFontSize } from '../../src/lib/editor/extensions/blockFontSize';
-import { builtinStyleSheet, setFontClasses, textDeclarations, type FontClass } from '../../src/lib/styles/styleSheet';
+import { builtinStyleSheet, setFontClasses, textDeclarations, naturalLinePt, type FontClass } from '../../src/lib/styles/styleSheet';
 import { buildOdt } from '../../src/lib/export/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importOdt } from '../../src/lib/import/odt';
@@ -50,6 +50,13 @@ describe('font pair rendering', () => {
     const [tall, plain] = [...ed.view.dom.querySelectorAll('span')].map((s) => s.getAttribute('style')!);
     expect(tall).toContain('--natural-line: 1.2153');
     expect(plain).not.toContain('--natural-line');
+  });
+
+  it('sets a single line in the twips LibreOffice gives its stand-in face (probed)', () => {
+    const tw = (family: string | undefined, pt: number) => Math.round(naturalLinePt(family, pt) * 20);
+    expect([tw('Carlito', 11), tw('Calibri', 15.5), tw('Calibri', 18), tw('Carlito', 30)]).toEqual([269, 379, 440, 733]);
+    expect([tw(undefined, 10), tw('Liberation Serif', 12), tw('Liberation Serif', 30)]).toEqual([231, 276, 691]);
+    expect([tw('Arial', 10), tw('Liberation Sans', 18)]).toEqual([230, 414]);
   });
 
   it('parses its own spans back into both attrs', () => {

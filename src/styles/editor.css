@@ -113,6 +113,8 @@
      not CSS unitless 1. A paragraph's line spacing multiplies that, so the two ride as
      separate variables and the block rule below is the one place they meet. */
   --natural-line: 1.15;
+  /* That line as LibreOffice sets Liberation Serif (naturalLineDeclarations, styleSheet.ts). */
+  --natural-lh: calc(round(round(0.89111328125em, calc(1pt / 120)) + round(0.21630859375em, calc(1pt / 120)) + 0.002pt, 0.05pt) + round(round(0.04248046875em, calc(1pt / 120)) + 0.002pt, 0.05pt));
   --line-factor: 1;
   line-height: 1.15;
   /* Both word processors space ideographs from Latin letters and digits by default
@@ -915,14 +917,14 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
    A fixed spacing (--line-fixed) replaces the product outright. */
 /* A run in a face of its own sets the same product with that face's natural line, so a
    taller one raises its line as in both word processors; a fixed spacing stays fixed. */
-/* In whole twips as LibreOffice sets them: the natural line rounded, the spacing factor's
+/* In whole twips as LibreOffice sets them: the natural line rounded (--natural-lh), the spacing factor's
    product truncated (probed). As a length it inherits as one, so a run in a size of its own
    and the list label recompute it, as a unitless factor would; a raised run keeps its 0. */
 .paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry),
 .paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry) :is([style*='--natural-line'], [data-char-style]),
 :where(.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry) [style*='font-size']:not(:is(sup, sub, .note-ref) *)),
 .paper .tiptap li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before {
-  line-height: var(--line-fixed, round(down, calc(var(--line-factor) * round(var(--natural-line) * 1em, 0.05pt) + 0.001pt), 0.05pt));
+  line-height: var(--line-fixed, round(down, calc(var(--line-factor) * var(--natural-lh) + 0.001pt), 0.05pt));
 }
 
 /* The page's line grid rounds each line up to whole grid lines, one exactly a pitch tall
