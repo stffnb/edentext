@@ -139,6 +139,9 @@ describe('a text box property through import and both exports', () => {
       (b: N) => `${b.attrs.shapeKind} ${b.attrs.flipH ? 'H' : '-'}${b.attrs.flipV ? 'V' : '-'}`, ['lineArrow H-', 'lineArrow HV']],
     ['a box fixed without a:spAutoFit, growing with it', box('<a:noAutofit/>') + box('<a:spAutoFit/>'),
       (b: N) => b.attrs.fixedHeight ?? false, [true, false], [true, true]],
+    ['a wps or VML rect without text at its extent', inlineShape('<wps:cNvSpPr/>', '', 'rect', '</wps:spPr><wps:bodyPr/></wps:wsp>')
+      + '<w:p><w:r><w:pict><v:rect style="width:2cm;height:1cm" fillcolor="#4472c4"/></w:pict></w:r></w:p>',
+      (b: N) => [b.attrs.fixedHeight, Math.round(b.attrs.height)], [[true, 38], [true, 38]]],
     ['a box with its own top and bottom inset', box('<a:noAutofit/>', ' tIns="36000" bIns="0"'),
       (b: N) => [b.attrs.paddingTopCm, b.attrs.paddingBottomCm], [[0.1, 0]]],
     ['a gradient fill with transparency', box('', '', '<a:gradFill><a:gsLst>' + ['0', '100000'].map((pos) =>

@@ -3681,9 +3681,9 @@ function convertWpsShape(wsp: Element, root: Element, isAnchor: boolean, ctx: Ct
   }
 
   const txbxContent = nsChild(nsChild(wsp, WPS, 'txbx'), W, 'txbxContent');
-  // Only a:spAutoFit grows the shape with its text; without it the box keeps its extent
-  // and clips what overflows, in Word as in LibreOffice (probed).
-  if (txbxContent && attrs.height && !nsChild(bodyPr, A, 'spAutoFit')) attrs.fixedHeight = true;
+  // Only a:spAutoFit grows the shape with its text; without it, or without text, the box
+  // keeps its extent and clips what overflows, in Word as in LibreOffice (probed).
+  if (attrs.height && !(txbxContent && nsChild(bodyPr, A, 'spAutoFit'))) attrs.fixedHeight = true;
   const blocks = txbxContent ? boxBlocks(txbxContent, ctx, attrs) : [];
   return { type: 'textBox', attrs, content: blocks.length ? blocks : [{ type: 'paragraph' }] };
 }
@@ -3810,7 +3810,9 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
   const coord = (shape.getAttribute('coordsize') ?? '').split(',').map(Number);
   const outline = coord.length === 2 && coord[0] > 0 && coord[1] > 0 && shape.getAttribute('path')
     ? fitPath(parseVmlPath(shape.getAttribute('path') ?? ''), coord[0], coord[1]) : '';
-  if (!txbxContent && !outline) { ctx.warnings.add(WARN.drawingsRemoved); return null; }
+  // A rect, oval or roundrect without a text box is drawn at its size, as LibreOffice does.
+  const plain = shape.localName !== 'shape' && !!w && !!h;
+  if (!txbxContent && !outline && !plain) { ctx.warnings.add(WARN.drawingsRemoved); return null; }
 
   const attrs: Record<string, unknown> = {};
   if (outline) attrs.shapePath = outline;
@@ -3831,7 +3833,7 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
   if (rot) attrs.rotation = rot;
   if (anchor) setBoxAnchorAttrs(attrs, anchor, ctx);
   // VML's counterpart of a:spAutoFit rides the text box's own style.
-  if (txbxContent && h && !/mso-fit-shape-to-text\s*:\s*t/.test(textbox?.getAttribute('style') ?? '')) attrs.fixedHeight = true;
+  if (h && !(txbxContent && /mso-fit-shape-to-text\s*:\s*t/.test(textbox?.getAttribute('style') ?? ''))) attrs.fixedHeight = true;
 
   const fillAttr = shape.getAttribute('fillcolor');
   const fill = vmlColor(fillAttr);
