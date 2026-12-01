@@ -46,6 +46,7 @@ const DEFAULT_HEIGHT_PX = 96;
 
 // LibreOffice strokes a box astride its edge and keeps text off the outer half, so a line
 // ending at a band's top would drop below it: a file sets a stroked band that half lower (cm).
+// Not an ODF text frame, whose border lies inside its box (the ODT legs check that).
 export function bandStrokeCm(a: Record<string, unknown> | undefined): number {
   if (!a || a.wrap !== 'topBottom' || !a.strokeColor || a.wrapFromPage || a.wrapFromBody || typeof a.anchorPage === 'number' || (isShapeKind(a.shapeKind) && isLineKind(a.shapeKind))) return 0;
   const pt = typeof a.strokeWidthPt === 'number' && a.strokeWidthPt > 0 ? a.strokeWidthPt : 1;

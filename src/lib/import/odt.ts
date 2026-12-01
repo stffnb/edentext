@@ -486,6 +486,8 @@ export function applyUniformRunFont(attrs: Record<string, unknown>, content: Inl
 const fromContentTop = new WeakSet<object>();
 // Frames placed from their anchor's line: where the anchor stands in the text matters.
 export const fromLine = new WeakSet<object>();
+// A box read from an ODF text frame, whose border lies inside it: its band is not moved.
+const textFrame = new WeakSet<object>();
 
 // A side-wrapped or top-and-bottom picture or box counts from its paragraph's top wherever
 // its anchor stands in the text, while the editor sets a float no higher than its anchor's
@@ -498,7 +500,7 @@ export function sinkOffsetFrames(content: { type: string; text?: string; attrs?:
   }
   // A stroked band stands its stroke's outer half below where the file sets it (bandStrokeCm);
   // an import leaves the schema's black stroke out.
-  for (const n of content) if (n.type === 'textBox' && typeof n.attrs?.wrapOffsetY === 'number') {
+  for (const n of content) if (n.type === 'textBox' && typeof n.attrs?.wrapOffsetY === 'number' && !textFrame.has(n.attrs)) {
     const half = bandStrokeCm({ strokeColor: '#000000', ...n.attrs });
     if (!half) continue;
     const y = Math.round((n.attrs.wrapOffsetY - half) * 100) / 100;
@@ -803,6 +805,7 @@ function convertTextBoxFrame(frame: Element, textBoxEl: Element, ctx: Ctx): Node
 
 function textBoxNode(frame: Element, textBoxEl: Element, ctx: Ctx): Node {
   const attrs: Record<string, unknown> = {};
+  textFrame.add(attrs);
   // A floating frame that grows with its text (fo:min-width, no width) spans what its
   // anchor leaves it: LibreOffice lays it out at the column's width (probed).
   const minCm = lengthToCm(textBoxEl.getAttributeNS(NS.fo, 'min-width'));

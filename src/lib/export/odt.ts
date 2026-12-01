@@ -1335,19 +1335,22 @@ function textBoxDescriptor(node: TiptapNode): TextBoxExport {
   // A line has no box: a frame of no height is the horizontal divider both word
   // processors write, and standing in the default for it draws a diagonal instead.
   const line = isShapeKind(a.shapeKind) && isLineKind(a.shapeKind);
+  // LibreOffice turns no text frame, so a rotated box goes out as a rectangle shape
+  // where its text allows (probed: the frame's draw:transform is ignored).
+  const isFrame = (!isShapeKind(a.shapeKind) || a.shapeKind === 'textbox') && !(typeof a.shapePath === 'string' && a.shapePath)
+    && !(rotated && holdsPlainText(node));
+  // A text frame's border lies inside its box, so only a shape's band moves (bandStrokeCm).
+  const strokeCm = isFrame ? 0 : bandStrokeCm(a);
   return {
     widthCm: pxToCm(typeof a.width === 'number' && a.width > 0 ? a.width : 280),
     heightCm: pxToCm(typeof a.height === 'number' && a.height > 0 ? a.height : line ? 0 : 96),
     shownHeightCm: typeof a.shownHeight === 'number' ? pxToCm(a.shownHeight) : null,
     fixedHeight: a.fixedHeight === true,
     rotationDeg: typeof a.rotation === 'number' ? a.rotation : 0,
-    // LibreOffice turns no text frame, so a rotated box goes out as a rectangle shape
-    // where its text allows (probed: the frame's draw:transform is ignored).
-    isFrame: (!isShapeKind(a.shapeKind) || a.shapeKind === 'textbox') && !(typeof a.shapePath === 'string' && a.shapePath)
-      && !(rotated && holdsPlainText(node)),
+    isFrame,
     wrap: wrapAttr === 'left' || wrapAttr === 'right' || wrapAttr === 'topBottom' || wrapAttr === 'through' ? wrapAttr : 'inline',
     wrapOffsetCm: typeof a.wrapOffset === 'number' ? round3(a.wrapOffset) : null,
-    wrapOffsetYCm: bandStrokeCm(a) ? round3((typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY : 0) + bandStrokeCm(a))
+    wrapOffsetYCm: strokeCm ? round3((typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY : 0) + strokeCm)
       : typeof a.wrapOffsetY === 'number' ? round3(a.wrapOffsetY) : null,
     wrapDist: wrapGapAttr(wrapGap(a.wrapDist)),
     wrapAlign: a.wrapAlign === 'center' || a.wrapAlign === 'right' ? a.wrapAlign : null,
