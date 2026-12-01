@@ -418,8 +418,12 @@ function applyFrameRotationAndWrap(el: Element, attrs: Record<string, unknown>, 
   const y = vpos === 'from-top' && (!rel || rel.startsWith('paragraph') || rel === 'line' || fromPage || fromBody)
     ? placedAt(el, 'y') : vpos === 'top' && (fromPage || fromBody) ? 0 : bandTop
       ?? (room != null && (fromPage || fromBody) && (vpos === 'middle' || vpos === 'bottom') ? (vpos === 'middle' ? room / 2 : room) : null);
-  if (y != null && attrs.wrap && (fromPage || fromBody || y > 0 || ((attrs.wrap === 'through' || heights?.zone) && y < 0))) {
-    attrs.wrapOffsetY = Math.round(y * 100) / 100;
+  // Run-through from the anchor character and its line: it counts from the in-line frame
+  // after it, LibreOffice's line y upwards (probed), as the export writes an in-line group's member.
+  const carried = attrs.wrap === 'through' && hrel === 'char' && rel === 'line' && x != null && y != null;
+  if (carried) attrs.wrapFromCarrier = true;
+  if (y != null && attrs.wrap && (fromPage || fromBody || carried || y > 0 || ((attrs.wrap === 'through' || heights?.zone) && y < 0))) {
+    attrs.wrapOffsetY = Math.round((carried ? 0 - y : y) * 100) / 100;
     if (fromPage) attrs.wrapFromPage = true;
     if (fromBody) attrs.wrapFromBody = true;
   }
@@ -774,7 +778,7 @@ export function unnestBoxes(blocks: Node[], ctx: { warnings: Set<string> }): Nod
   return out;
 }
 
-const PLACEMENT_ATTRS = ['wrap', 'wrapOffset', 'wrapOffsetY', 'wrapFromPage', 'wrapFromBody', 'wrapAlign',
+const PLACEMENT_ATTRS = ['wrap', 'wrapOffset', 'wrapOffsetY', 'wrapFromPage', 'wrapFromBody', 'wrapFromCarrier', 'wrapAlign',
   'wrapDist', 'inFront', 'anchorPage', 'vAlign', 'zIndex'];
 
 // The room a box takes from the text, as a see-through picture placed like it: its box

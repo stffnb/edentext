@@ -27,17 +27,25 @@ const find = (n: N, type: string): N => {
   return null;
 };
 
-describe('a frame placed against the page', () => {
-  it('round-trips through ODF', async () => {
-    const back = importOdt(await buildOdt(doc)).content as N;
-    expect(find(back, 'image').attrs).toMatchObject({ wrapFromPage: true, wrapOffsetY: 17.6 });
-    expect(find(back, 'textBox').attrs).toMatchObject({ wrapFromPage: true, wrapOffsetY: 5.5 });
-  });
+// A member of an in-line group counts from the in-line frame after it (the carrier).
+const carried: N = { type: 'doc', content: [{ type: 'paragraph', attrs: { textAlign: 'center' }, content: [
+  { type: 'text', text: 'Before ' },
+  { type: 'image', attrs: { src: PNG, width: 40, height: 20, wrap: 'through', inFront: true, wrapOffset: 0, wrapOffsetY: 0, wrapFromCarrier: true } },
+  { type: 'textBox', attrs: { width: 60, height: 30, wrap: 'through', inFront: true, wrapOffset: 1.5, wrapOffsetY: 0.5, wrapFromCarrier: true }, content: [{ type: 'paragraph' }] },
+  { type: 'image', attrs: { src: PNG, width: 150, height: 110 } },
+] }] };
 
-  it('round-trips through DOCX', async () => {
-    const back = importDocx(await buildDocx(doc)).content as N;
-    expect(find(back, 'image').attrs).toMatchObject({ wrapFromPage: true, wrapOffsetY: 17.6 });
-    expect(find(back, 'textBox').attrs).toMatchObject({ wrapFromPage: true, wrapOffsetY: 5.5 });
+describe.each([
+  ['ODF', async (d: N) => importOdt(await buildOdt(d)).content as N],
+  ['DOCX', async (d: N) => importDocx(await buildDocx(d)).content as N],
+])('a frame placed against a reference, through %s', (_, trip) => {
+  it.each([
+    ['the page', doc, { image: { wrapFromPage: true, wrapOffsetY: 17.6 }, textBox: { wrapFromPage: true, wrapOffsetY: 5.5 } }],
+    ['its carrier', carried, { image: { wrapFromCarrier: true, wrapOffset: 0, wrapOffsetY: 0 }, textBox: { wrapFromCarrier: true, wrapOffset: 1.5, wrapOffsetY: 0.5 } }],
+  ])('keeps its place from %s', async (_, d, want) => {
+    const back = await trip(d);
+    expect(find(back, 'image').attrs).toMatchObject(want.image);
+    expect(find(back, 'textBox').attrs).toMatchObject(want.textBox);
   });
 });
 

@@ -1182,7 +1182,7 @@ function throughAtIndent(node: TiptapNode): TiptapNode {
     ? { ...c, attrs: { ...c.attrs, wrapOffset: indent } } : throughAtIndent(c)) };
 }
 
-function floatingFor(wrap: string, offsetCm: number | null, offsetYCm: number | null, alignH?: string | null, dist?: unknown, inFront?: boolean, fromPage?: boolean, fromBody?: boolean): IFloating | undefined {
+function floatingFor(wrap: string, offsetCm: number | null, offsetYCm: number | null, alignH?: string | null, dist?: unknown, inFront?: boolean, fromPage?: boolean, fromBody?: boolean, fromCarrier?: boolean): IFloating | undefined {
   if (wrap === 'inline') return undefined;
   // The gap on every side the frame keeps one (a plain number is both sides).
   const g = wrapGapAttr(wrapGap(dist));
@@ -1190,7 +1190,10 @@ function floatingFor(wrap: string, offsetCm: number | null, offsetYCm: number | 
   // A page-relative offset counts from the top of the page the anchor lands on and may
   // start above it, so it is written as it stands rather than floored at one twip.
   // Against the body text, Word's margin is the same edge.
-  const verticalPosition = fromPage || fromBody
+  // A member of an in-line group counts from its carrier: the character after its anchor
+  // and the line holding it (LibreOffice sets the line's top at the carrier's, probed).
+  const verticalPosition = fromCarrier ? { relative: VerticalPositionRelativeFrom.LINE, offset: Math.round((offsetYCm ?? 0) * 360000) }
+    : fromPage || fromBody
     ? { relative: fromPage ? VerticalPositionRelativeFrom.PAGE : VerticalPositionRelativeFrom.MARGIN, offset: Math.round((offsetYCm ?? 0) * 360000) }
     : { relative: VerticalPositionRelativeFrom.PARAGRAPH, offset: paraOffsetEmu(offsetYCm ?? 0) };
   if (wrap === 'through') {
@@ -1203,7 +1206,7 @@ function floatingFor(wrap: string, offsetCm: number | null, offsetYCm: number | 
       : alignH === 'center' ? HorizontalPositionAlign.CENTER : HorizontalPositionAlign.LEFT;
     return {
       horizontalPosition: offsetCm != null
-        ? { relative: HorizontalPositionRelativeFrom.MARGIN, offset: Math.round(offsetCm * 360000) }
+        ? { relative: fromCarrier ? HorizontalPositionRelativeFrom.CHARACTER : HorizontalPositionRelativeFrom.MARGIN, offset: Math.round(offsetCm * 360000) }
         : { relative: HorizontalPositionRelativeFrom.MARGIN, align: through },
       verticalPosition,
       wrap: { type: TextWrappingType.NONE },
@@ -1279,7 +1282,7 @@ function imageRun(node: TiptapNode): ImageRun | null {
   docPictureMarks ||= !!crop || !!mode;
   const mark = (crop ? `${CROP}${[crop.l, crop.t, crop.r, crop.b].join(',')}${CROP}` : '')
     + (mode ? `${COLOR}${mode}${COLOR}` : '');
-  const floating = floatingFor(wrap, offsetCm, offsetYCm, node.attrs?.wrapAlign as string | null, node.attrs?.wrapDist, node.attrs?.inFront === true, node.attrs?.wrapFromPage === true, node.attrs?.wrapFromBody === true);
+  const floating = floatingFor(wrap, offsetCm, offsetYCm, node.attrs?.wrapAlign as string | null, node.attrs?.wrapDist, node.attrs?.inFront === true, node.attrs?.wrapFromPage === true, node.attrs?.wrapFromBody === true, wrap === 'through' && node.attrs?.wrapFromCarrier === true);
   return new ImageRun({
     type: decoded.type,
     data: decoded.bytes,
@@ -1303,6 +1306,7 @@ type TextBoxDocx = {
   alignH: string | null;
   fromPage: boolean;
   fromBody: boolean;
+  fromCarrier: boolean;
   inFront: boolean;
   zIndex: number;
   shapeKind: ShapeKind;
@@ -1345,6 +1349,7 @@ function textBoxDocxDescriptor(node: TiptapNode): TextBoxDocx {
     alignH: a.wrapAlign === 'center' || a.wrapAlign === 'right' || a.wrapAlign === 'left' ? a.wrapAlign : null,
     fromPage: a.wrapFromPage === true,
     fromBody: a.wrapFromBody === true,
+    fromCarrier: a.wrapFromCarrier === true && a.wrap === 'through',
     inFront: a.inFront === true,
     zIndex: relativeHeight(frameRank(a.zIndex)),
     shapeKind: isShapeKind(a.shapeKind) ? a.shapeKind : 'textbox',
@@ -1872,8 +1877,9 @@ function textBoxDrawingXml(box: TextBoxDocx, index: number, parts: TxbxParts): s
     `<w:drawing><wp:anchor ${WP_NS} distT="${emu(box.dist?.top ?? 0)}" distB="${emu(box.dist?.bottom ?? 0)}" distL="${emu(box.dist?.left ?? 0)}" distR="${emu(box.dist?.right ?? 0)}"` +
     ` simplePos="0" relativeHeight="${box.zIndex}" behindDoc="${box.wrap === 'through' && !box.inFront ? 1 : 0}" locked="0" layoutInCell="1" allowOverlap="${box.wrap === 'topBottom' ? 0 : 1}">` +
     `<wp:simplePos x="0" y="0"/>` +
-    `<wp:positionH relativeFrom="margin">${posH}</wp:positionH>` +
-    (box.fromPage || box.fromBody
+    `<wp:positionH relativeFrom="${box.fromCarrier ? 'character' : 'margin'}">${posH}</wp:positionH>` +
+    (box.fromCarrier ? `<wp:positionV relativeFrom="line"><wp:posOffset>${emu(box.offsetYCm ?? 0)}</wp:posOffset></wp:positionV>`
+      : box.fromPage || box.fromBody
       ? `<wp:positionV relativeFrom="${box.fromPage ? 'page' : 'margin'}"><wp:posOffset>${Math.round((box.offsetYCm ?? 0) * 360000)}</wp:posOffset></wp:positionV>`
       : `<wp:positionV relativeFrom="paragraph"><wp:posOffset>${paraOffsetEmu(box.offsetYCm ?? 0)}</wp:posOffset></wp:positionV>`) +
     `${extent}${wrapEl}${docPr}${graphic}</wp:anchor></w:drawing>`

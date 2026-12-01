@@ -3351,6 +3351,14 @@ function anchorWrap(anchor: Element, ctx: Ctx, attrs: Record<string, unknown>): 
   // of its own, which the editor draws at its paragraph's text edge.
   if (anchor.getElementsByTagNameNS(WP, 'wrapNone')[0]) {
     const from = anchor.getElementsByTagNameNS(WP, 'positionH')[0]?.getAttribute('relativeFrom');
+    // From the anchor character and its line: it counts from the in-line frame after it,
+    // as the export writes an in-line group's member (LibreOffice sets it there, probed).
+    const emu = (tag: string) => parseInt(anchor.getElementsByTagNameNS(WP, tag)[0]?.getElementsByTagNameNS(WP, 'posOffset')[0]?.textContent ?? '', 10);
+    if (from === 'character' && anchor.getElementsByTagNameNS(WP, 'positionV')[0]?.getAttribute('relativeFrom') === 'line'
+        && Number.isFinite(emu('positionH')) && Number.isFinite(emu('positionV'))) {
+      attrs.wrapFromCarrier = true;
+      return { ...at('through'), offsetCm: round2(emu('positionH') / 360000), offsetYCm: round2(emu('positionV') / 360000) };
+    }
     const room = cmToEmu(ctx.contentWidthCm) - cx;
     const x = offsetCm != null || (from !== 'margin' && from !== 'column') ? null : alignH === 'right' ? room : null;
     const half = offsetCm == null && align === 'center' ? centreOffsetCm(anchor, cx, ctx) : null;

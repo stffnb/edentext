@@ -533,7 +533,7 @@ function replaceSectionBreaks(doc: TiptapNode): TiptapNode {
 // bytes is ArrayBuffer-backed to match fflate's zip entry map. rotationDeg is CW;
 // wrap floats the frame at its anchor paragraph (left/right/top-bottom/run-through).
 type WrapMode = 'inline' | 'left' | 'right' | 'topBottom' | 'through';
-type ImageExport = { path: string; bytes: Uint8Array<ArrayBuffer>; mimeType: string; widthCm: number; heightCm: number; alt: string; rotationDeg: number; wrap: WrapMode; wrapOffsetCm: number | null; wrapOffsetYCm: number | null; wrapDist: WrapGap | null; wrapAlign: string | null; anchorPage: number | null; vAlign: string | null; inFront: boolean; zIndex: number; wrapFromPage: boolean; wrapFromBody: boolean; clip: string | null; colorMode: ColorMode | null };
+type ImageExport = { path: string; bytes: Uint8Array<ArrayBuffer>; mimeType: string; widthCm: number; heightCm: number; alt: string; rotationDeg: number; wrap: WrapMode; wrapOffsetCm: number | null; wrapOffsetYCm: number | null; wrapDist: WrapGap | null; wrapAlign: string | null; anchorPage: number | null; vAlign: string | null; inFront: boolean; zIndex: number; wrapFromPage: boolean; wrapFromBody: boolean; wrapFromCarrier: boolean; clip: string | null; colorMode: ColorMode | null };
 
 function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
   const bin = atob(b64);
@@ -584,6 +584,7 @@ function imageDescriptor(node: TiptapNode, index: number, namePrefix = 'image'):
     anchorPage: typeof node.attrs?.anchorPage === 'number' && node.attrs.anchorPage > 0 ? node.attrs.anchorPage : null,
     wrapFromPage: node.attrs?.wrapFromPage === true,
     wrapFromBody: node.attrs?.wrapFromBody === true,
+    wrapFromCarrier: node.attrs?.wrapFromCarrier === true && node.attrs?.wrap === 'through',
     vAlign: typeof node.attrs?.vAlign === 'string' ? node.attrs.vAlign : null,
     inFront: node.attrs?.inFront === true,
     zIndex: frameRank(node.attrs?.zIndex),
@@ -1294,6 +1295,7 @@ type TextBoxExport = {
   wrapAlign: string | null;
   wrapFromPage: boolean;
   wrapFromBody: boolean;
+  wrapFromCarrier: boolean;
   inFront: boolean;
   zIndex: number;
   paddingCm: number;
@@ -1351,6 +1353,7 @@ function textBoxDescriptor(node: TiptapNode): TextBoxExport {
     wrapAlign: a.wrapAlign === 'center' || a.wrapAlign === 'right' ? a.wrapAlign : null,
     wrapFromPage: a.wrapFromPage === true,
     wrapFromBody: a.wrapFromBody === true,
+    wrapFromCarrier: a.wrapFromCarrier === true && a.wrap === 'through',
     inFront: a.inFront === true,
     zIndex: frameRank(a.zIndex),
     paddingCm: typeof a.paddingCm === 'number' ? round3(a.paddingCm) : TEXTBOX_PADDING_CM,
@@ -5080,10 +5083,12 @@ const INLINE_VALIGN_ODF: Record<string, string> = {
   offset: 'style:vertical-pos="from-top" style:vertical-rel="text"',
 };
 
-// What a floating frame's y counts from: its anchor paragraph, its page, or the top of
-// that page's body text.
-const verticalRel = (f: { wrapFromPage: boolean; wrapFromBody: boolean }) =>
-  f.wrapFromPage ? 'page' : f.wrapFromBody ? 'page-content' : 'paragraph';
+// What a floating frame's y counts from: its anchor paragraph, its page, the top of that
+// page's body text, or the line holding its carrier (an in-line group's member).
+const verticalRel = (f: { wrapFromPage: boolean; wrapFromBody: boolean; wrapFromCarrier?: boolean }) =>
+  f.wrapFromCarrier ? 'line' : f.wrapFromPage ? 'page' : f.wrapFromBody ? 'page-content' : 'paragraph';
+// LibreOffice counts a line-relative y upwards (probed; its own DOCX conversion negates it).
+const carrierY = (f: { wrapFromCarrier?: boolean }, y: number | null) => (f.wrapFromCarrier && y != null ? 0 - y : y);
 
 // Graphic style for a floating frame (wrap + side, anchored to the paragraph top).
 // Inline images need none. Injected into content.xml automatic-styles by applyImages.
@@ -5111,7 +5116,7 @@ function frameGraphicStyle(img: ImageExport, index: number): string {
       `<style:graphic-properties style:wrap="run-through" style:run-through="${img.inFront ? 'foreground' : 'background'}"` +
       // An x counts from the column ("paragraph" in LibreOffice, probed); none keeps the
       // frame at the anchor paragraph's text edge.
-      (img.wrapOffsetCm != null ? ` style:horizontal-rel="paragraph" style:horizontal-pos="from-left"`
+      (img.wrapOffsetCm != null ? ` style:horizontal-rel="${img.wrapFromCarrier ? 'char' : 'paragraph'}" style:horizontal-pos="from-left"`
         : ` style:horizontal-rel="paragraph-content" style:horizontal-pos="left"`) +
       // Against the page the anchor lands on, which is what the file the frame came from
       // said and what places a cover block; the anchor itself stays in the flow.
@@ -5154,7 +5159,7 @@ function imageFrameXml(img: ImageExport, index: number): string {
   const styleName = named ? ` draw:style-name="ImgFr${index + 1}"` : '';
   const xCm = img.wrapOffsetCm != null && floats && !img.wrapAlign ? img.wrapOffsetCm : null;
   // An as-char frame carries svg:y only for the offset alignment, which is what it means.
-  const yCm = img.wrapOffsetYCm != null && (floats || img.vAlign === 'offset') ? img.wrapOffsetYCm : null;
+  const yCm = img.wrapOffsetYCm != null && (floats || img.vAlign === 'offset') ? carrierY(img, img.wrapOffsetYCm) : null;
   const transform = frameTransform(img.rotationDeg, img.widthCm, img.heightCm, xCm ?? 0, yCm ?? 0);
   const at = transform ? transform
     : (xCm != null ? ` svg:x="${xCm}cm"` : '') + (yCm != null ? ` svg:y="${yCm}cm"` : '');
@@ -5485,7 +5490,7 @@ function textBoxGraphicStyle(box: TextBoxExport, index: number): string {
       // Spelled out either way: under the `Frame` parent an absent one reads as foreground.
       + (box.wrap === 'through' ? ` style:run-through="${box.inFront ? 'foreground' : 'background'}"` : '') +
       // A run-through x counts from the column, as on an image.
-      ` style:horizontal-rel="${box.wrap === 'through' && box.wrapOffsetCm != null ? 'paragraph' : 'paragraph-content'}"` +
+      ` style:horizontal-rel="${box.wrap === 'through' && box.wrapOffsetCm != null ? box.wrapFromCarrier ? 'char' : 'paragraph' : 'paragraph-content'}"` +
       ` style:vertical-pos="${box.wrapOffsetYCm != null ? 'from-top' : 'top'}"` +
       ` style:vertical-rel="${verticalRel(box)}"`;
   // auto-grow only for plain text boxes: on a custom-shape LibreOffice's autofit shrinks it
@@ -5538,7 +5543,7 @@ function textBoxXml(box: TextBoxExport, inner: string, index: number): string {
   const anchor = box.wrap === 'inline' ? 'as-char' : 'char';
   const placed = box.wrap !== 'inline';
   const xCm = placed ? box.wrapOffsetCm : null;
-  const yCm = placed ? box.wrapOffsetYCm : null;
+  const yCm = placed ? carrierY(box, box.wrapOffsetYCm) : null;
   // A growing rectangle shape is as tall as it renders, its minimum in its style (read back as
   // growing): LibreOffice grows no shape (draw:auto-grow-height shrinks it to its text, probed).
   const heightCm = !box.isFrame && growingRect(box) ? Math.max(box.heightCm, box.shownHeightCm ?? 0) : box.heightCm;
