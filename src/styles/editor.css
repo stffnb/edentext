@@ -916,11 +916,12 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 /* A run in a face of its own sets the same product with that face's natural line, so a
    taller one raises its line as in both word processors; a fixed spacing stays fixed. */
 /* In whole twips as LibreOffice sets them: the natural line rounded, the spacing factor's
-   product truncated (probed). As a length it inherits as one, so every descendant without
-   a line height of its own recomputes it from its own size, as a unitless factor would. */
+   product truncated (probed). As a length it inherits as one, so a run in a size of its own
+   and the list label recompute it, as a unitless factor would; a raised run keeps its 0. */
 .paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry),
 .paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry) :is([style*='--natural-line'], [data-char-style]),
-:where(.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry) *) {
+:where(.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry) [style*='font-size']:not(:is(sup, sub, .note-ref) *)),
+.paper .tiptap li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before {
   line-height: var(--line-fixed, round(down, calc(var(--line-factor) * round(var(--natural-line) * 1em, 0.05pt) + 0.001pt), 0.05pt));
 }
 
@@ -928,7 +929,8 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
    too (Word: 12pt SimSun, 15.6pt, takes two of 15.6pt). A fixed spacing, a block off the
    grid, a zone and a text box are not on it. Per element, so a larger run rounds by its size. */
 .paper[data-line-grid] .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry):not([data-snap-to-grid='false']):not(:is(.hf-zone, .textbox-node) *),
-.paper[data-line-grid] .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .toc-entry):not([data-snap-to-grid='false']):not(:is(.hf-zone, .textbox-node) *) :not(.textbox-node, .textbox-node *) {
+.paper[data-line-grid] .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .toc-entry):not([data-snap-to-grid='false']):not(:is(.hf-zone, .textbox-node) *) :not(.textbox-node, .textbox-node *),
+.paper[data-line-grid] .tiptap li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not([data-snap-to-grid='false']):not(:is(.hf-zone, .textbox-node) *)::before {
   line-height: var(--line-fixed, round(up, calc(var(--line-factor) * var(--natural-line) * 1em + 0.01pt), var(--grid-pitch)));
 }
 
@@ -992,7 +994,6 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   min-width: max(0cm, var(--list-hang));
   margin-inline-start: calc(-1 * var(--list-hang));
   white-space: pre;
-  line-height: inherit;
   /* The marker follows the item's first text portion (listMarker.ts sets the custom
      properties on the <li>, which the block inherits). */
   font-family: var(--marker-family, inherit);

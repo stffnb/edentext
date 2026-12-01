@@ -36,7 +36,7 @@ The dom run checks a lifted block's ping-pong from both of its layouts.
 
 **Line breaking:** `editor.css` overrides prosemirror-view's `white-space: break-spaces` back to `pre-wrap` on `.paper .tiptap`. Under `break-spaces` a line-end space may not hang into the margin and counts toward the line width, so lines break one word earlier than in Word/LibreOffice whenever a line reaches within a space width of the margin.
 
-**Line heights are whole twips.** LibreOffice rounds a font's single line to twips and truncates its product with a proportional spacing (probed: Georgia 11pt sets 250tw single, 287tw at 115%, not 287.46). `editor.css` does both with CSS `round()`; the length rule also covers every descendant at zero specificity, so a run of another size recomputes it. On a long Georgia document the editor's line pitch went from 5.0684 to 5.0643mm against LibreOffice's 5.0624.
+**Line heights are whole twips.** LibreOffice rounds a font's single line to twips and truncates its product with a proportional spacing (probed: Georgia 11pt sets 250tw single, 287tw at 115%, not 287.46). `editor.css` does both with CSS `round()`; as a length it inherits fixed, so a run with its own font size and the list label (a `::before`, which `*` misses) recompute it, while a sub/superscript's runs keep its zero line height (a nested run grew the line by 0.9mm). On a long Georgia document the editor's line pitch went from 5.0684 to 5.0643mm against LibreOffice's 5.0624.
 
 **A block's spacing is part of the block.** LibreOffice's paragraph frame includes the space
 below it, so the fit test adds `leaf.spaceAfter` (and keep-with-next adds the successor's space
