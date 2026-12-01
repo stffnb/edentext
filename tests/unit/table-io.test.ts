@@ -145,3 +145,18 @@ describe('a table indent below compatibility mode 15', () => {
     ['from the style', '<w:tblStyle w:val="G"/>', -0.19],
   ])('%s', (_, tblPr, expected) => expect(left(tblPr)).toBeCloseTo(expected, 2));
 });
+
+// The header-row shade renders a cell bold, so the file's own unbolded runs there say so,
+// through both formats.
+describe('a header-shaded cell', () => {
+  const docx = docxOf('<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="F2F2F2"/></w:tcPr>'
+    + '<w:p><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">B </w:t></w:r><w:r><w:t>plain</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/>');
+  const weights = (doc: any) => doc.content.find((n: any) => n.type === 'table').content[0].content[0].content[0].content
+    .map((t: any) => t.marks?.find((m: any) => m.type === 'textStyle')?.attrs?.fontWeight ?? null);
+  const imported = importDocx(docx);
+  it('keeps the bold run bold and the plain one normal', async () => {
+    expect(weights(imported.content)).toEqual([null, 'normal']);
+    expect(weights(importDocx(await buildDocx(imported.content as any, DEFAULT_MARGINS, 'portrait')).content)).toEqual([null, 'normal']);
+    expect(weights(importOdt(await buildOdt(imported.content as any, DEFAULT_MARGINS, 'portrait')).content)).toEqual([null, 'normal']);
+  });
+});

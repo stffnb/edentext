@@ -72,6 +72,9 @@ type BlockKind = 'body' | 'list' | 'cell' | 'zone';
 type RelInfo = { target: string; external: boolean };
 type Ctx = {
   styles: DocxStyles;
+  // A cell in the header-row shade, which renders its text bold though the file's runs
+  // are not: a run that is not bold itself says so (fontWeight normal).
+  shadeBold?: boolean;
   // A page break ending a body run of blocks with nothing after it to move (convertBlocks).
   breakCarry?: boolean;
   // The document's main language tag (mainOfSlots).
@@ -1256,6 +1259,7 @@ function splitParaAtPageBreaks(para: Node, kind: BlockKind): { blocks: Node[]; t
 type BlockDefaults = {
   fontSizePt: number;
   boldByDefault: boolean;
+  shadeBold?: boolean;
   fonts: Set<string>;
   // The asian fonts the block already sets its CJK text in (w:eastAsia).
   asianFonts: Set<string>;
@@ -1746,6 +1750,7 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   // file's only where the paragraph names it; any other style renders as the built-in.
   const levelStyled = level != null && kind !== 'zone' && !!styleId && ctx.styleNames.get(styleId) === `Heading ${level}`;
   const defaults = blockDefaults(name || levelStyled ? baseRun : ctx.styles.paragraphRun(ctx.styles.defaultParagraphStyle()), level, boldByDefault, headingBold);
+  defaults.shadeBold = ctx.shadeBold;
   if (!name && !levelStyled && level != null) defaults.fontSizePt = HEADING_SIZES[level - 1];
   // A run inherits the block's own size, not the default style's, so that is what it is
   // measured against — else a size the block overrides is suppressed and lost (odt.ts).
@@ -2261,7 +2266,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
     // The block's language survives the character style's yardstick — only a style that
     // names one of its own replaces it.
     const runDefaults = charName
-      ? { ...blockDefaults(mergeRunProps(baseRun, styleRun), null, defaults.boldByDefault), lang: styleRun.lang ?? defaults.lang, langAsian: styleRun.langEastAsia ?? defaults.langAsian, langComplex: styleRun.langBidi ?? defaults.langComplex }
+      ? { ...blockDefaults(mergeRunProps(baseRun, styleRun), null, defaults.boldByDefault), shadeBold: defaults.shadeBold, lang: styleRun.lang ?? defaults.lang, langAsian: styleRun.langEastAsia ?? defaults.langAsian, langComplex: styleRun.langBidi ?? defaults.langComplex }
       : defaults;
     const props = mergeRunProps(mergeRunProps(baseRun, styleRun), own);
     // A run's language is inherited unless its own properties name one: the document
@@ -2785,7 +2790,9 @@ function marksFor(props: RunProps, defaults: BlockDefaults, inLink: boolean): Ma
   if (defaults.boldByDefault) {
     if (props.bold === false) textStyle.fontWeight = 'normal';
   } else if (props.bold === true) {
-    marks.push({ type: 'bold' });
+    if (!defaults.shadeBold) marks.push({ type: 'bold' });
+  } else if (defaults.shadeBold) {
+    textStyle.fontWeight = 'normal';
   }
 
   // Marks the block's named style already renders need no mark of their own.
@@ -4177,18 +4184,19 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
       }, regLook) : null;
       const fill = fc(tcPr, 'shd')?.getAttributeNS(W, 'fill');
       const bg = fill ? hexColor(fill) : paint.fill;
-      // Header-shaded cells and a bold region render bold by default (CSS); a baked-bold
-      // run needs no mark, only an explicitly normal one gets fontWeight:normal.
+      // A bold region renders bold by default (CSS): only an explicitly normal run gets
+      // fontWeight:normal. The header shade does too, but there every run not bold does.
       const ownSides = cellMarginsCm([fc(tcPr, 'tcMar')]);
       const spanTwip = useWeights?.slice(col, col + colspan).reduce((a, b) => a + b, 0);
       const outerCellCm = ctx.cellWidthCm;
+      const outerShade = ctx.shadeBold;
       ctx.cellWidthCm = (spanTwip ? twipToCm(spanTwip) : ctx.contentWidthCm * colspan / gridCols)
         - (ownSides[1] ?? padBase[1]) - (ownSides[3] ?? padBase[3]);
+      ctx.shadeBold = bg === HEADER_SHADE && styled?.text.bold !== true;
       let blocks: Node[];
       try {
-        blocks = convertBlocks(Array.from(tc.children), ctx, 'cell',
-          bg === HEADER_SHADE || styled?.text.bold === true);
-      } finally { ctx.cellWidthCm = outerCellCm; }
+        blocks = convertBlocks(Array.from(tc.children), ctx, 'cell', styled?.text.bold === true);
+      } finally { ctx.cellWidthCm = outerCellCm; ctx.shadeBold = outerShade; }
       bakeCellRuns(blocks, paint.run);
       if (styled?.text.color) unbakeRegionColor(blocks, styled.text.color);
       const attrs: Record<string, unknown> = { colspan, rowspan: 1 };

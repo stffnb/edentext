@@ -155,6 +155,9 @@ type BlockKind = 'body' | 'list' | 'cell' | 'zone';
 // imageCache dedupes repeated hrefs into one data-URI.
 type Ctx = {
   resolver: StyleResolver;
+  // A cell in the header-row shade, which renders its text bold though the file's runs
+  // are not: a run that is not bold itself says so (fontWeight normal).
+  shadeBold?: boolean;
   // ODF style name → display name, and the names blocks actually reference: the
   // document's style registry is built from these (only used styles are kept).
   styleNames: Map<string, string>;
@@ -2009,6 +2012,7 @@ type BlockDefaults = {
   // direction starts at, which a block follows.
   textAlign: string | null;
   boldByDefault: boolean;
+  shadeBold?: boolean;
   fonts: Set<string>;
   // The asian fonts the block already renders its CJK text in.
   asianFonts: Set<string>;
@@ -2468,6 +2472,7 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   const levelStyled = isHeading && kind !== 'zone' && !!named && (ctx.styleNames.get(named) ?? named) === `Heading ${level}`;
   const yardstick = kind === 'body' || levelStyled ? named : kind === 'zone' || isHeading ? null : DEFAULT_STYLE;
   const defaults = blockDefaults(resolver, yardstick, isHeading ? level : null, boldByDefault);
+  defaults.shadeBold = ctx.shadeBold;
   // A cell paragraph's spacing is the exception: editor.css zeroes it whatever the default
   // style declares (only that rule outranks the style's — not the `li p` one, and not for a
   // heading), so the file's own margins there are direct formatting.
@@ -3552,7 +3557,9 @@ function marksFor(props: PropMap, resolver: StyleResolver, defaults: BlockDefaul
   if (defaults.boldByDefault) {
     if (bold === false) textStyle.fontWeight = 'normal';
   } else if (bold === true) {
-    marks.push({ type: 'bold' });
+    if (!defaults.shadeBold) marks.push({ type: 'bold' });
+  } else if (defaults.shadeBold) {
+    textStyle.fontWeight = 'normal';
   }
 
   // Marks the block's named style already renders need no mark of their own.
@@ -4141,13 +4148,14 @@ function convertTable(el: Element, ctx: Ctx): Node | null {
         / weights.reduce((a, b) => a + b, 0) : colspan / Math.max(1, gridCols);
       const outerCellCm = ctx.cellWidthCm;
       const outerRtl = ctx.tableRtl;
+      const outerShade = ctx.shadeBold;
       ctx.cellWidthCm = tableCm * share - padSides[1] - padSides[3];
       ctx.tableRtl = rtl;
+      ctx.shadeBold = backgroundColor === HEADER_SHADE && paint?.text.bold !== true;
       let blocks: Node[];
       try {
-        blocks = convertBlocks(Array.from(cellEl.children), ctx, 'cell',
-          backgroundColor === HEADER_SHADE || paint?.text.bold === true);
-      } finally { ctx.cellWidthCm = outerCellCm; ctx.tableRtl = outerRtl; }
+        blocks = convertBlocks(Array.from(cellEl.children), ctx, 'cell', paint?.text.bold === true);
+      } finally { ctx.cellWidthCm = outerCellCm; ctx.tableRtl = outerRtl; ctx.shadeBold = outerShade; }
       if (paint?.text.color) unbakeRegionColor(blocks, paint.text.color);
       // LibreOffice writes the formula in its own language behind an `ooow:` prefix;
       // the cached result is the cell's text and needs nothing here.
