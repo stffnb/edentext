@@ -1379,6 +1379,12 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   --space-before: 0;
 }
 
+/* A collapsed border keeps half its width inside the row; LibreOffice puts a minimum
+   row's last bottom border wholly below its height (probed: 4.5pt adds 1.59mm). */
+.paper .tiptap tr:last-child {
+  --row-border-last: calc((var(--row-border-b, 0px) - var(--row-border-t, 0px)) / 2);
+}
+
 /* A nested table measures its cell margins from its own attr or the default, never
    from the cell around it: the custom properties would otherwise inherit. */
 .paper .tiptap table {
@@ -1389,6 +1395,8 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   --row-pad-t: initial;
   --row-pad-b: initial;
   --row-border-t: initial;
+  --row-border-b: initial;
+  --row-border-last: initial;
   --edge-pad-t: initial;
   --edge-pad-b: initial;
   --row-text: initial;

@@ -30,16 +30,18 @@ function rowPadStyle(row: PMNode): string | null {
 }
 
 // A minimum row also adds its top border, an exact one none (probed: 0.5pt adds 0.18mm, 3pt
-// 1.06mm a row) — LibreOffice's MinRowHeightInclBorder, which every Word import sets.
+// 1.06mm a row) — LibreOffice's MinRowHeightInclBorder, which every Word import sets. The
+// bottom border counts for the last row only (editor.css, `--row-border-last`).
 function rowBorderStyle(row: PMNode): string | null {
   if (!row.attrs.rowHeight || row.attrs.fixedHeight) return null;
-  const pt = rowTopBorderPt(row);
-  return pt ? `--row-border-t:${pt}pt` : null;
+  const t = rowTopBorderPt(row), b = rowBorderPt(row, 'borderBottom');
+  return [t && `--row-border-t:${t}pt`, b && `--row-border-b:${b}pt`].filter(Boolean).join(';') || null;
 }
-export function rowTopBorderPt(row: PMNode): number {
+export const rowTopBorderPt = (row: PMNode): number => rowBorderPt(row, 'borderTop');
+function rowBorderPt(row: PMNode, side: 'borderTop' | 'borderBottom'): number {
   let pt = 0;
   row.forEach((cell) => {
-    const b = parseBorderAttr(cell.attrs.borderTop as string | null);
+    const b = parseBorderAttr(cell.attrs[side] as string | null);
     pt = Math.max(pt, b === 'none' ? 0 : b ? b.widthPt : DEFAULT_BORDER_WIDTH_PT);
   });
   return pt;
@@ -194,7 +196,7 @@ export const ResizableTableRow = TableRow.extend({
           const h = attributes.rowHeight as number | null;
           if (!h) return {};
           const top = 'var(--row-pad-t, var(--cell-pad-t, 0px))';
-          const pad = attributes.fixedHeight ? '' : ` + ${top} + var(--row-border-t, 0px)`;
+          const pad = attributes.fixedHeight ? '' : ` + ${top} + var(--row-border-t, 0px) + var(--row-border-last, 0px)`;
           // --row-text is the content box's height: the line length of a turned cell's text.
           const text = attributes.fixedHeight ? `calc(${h}px - ${top})` : `${h}px`;
           return { style: `height: calc(${h}px${pad} + var(--row-pad-b, var(--cell-pad-b, 0px))); --row-text: ${text}` };
