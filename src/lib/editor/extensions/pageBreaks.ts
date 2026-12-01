@@ -1518,13 +1518,13 @@ export const PageBreaks = Extension.create({
 
           // Pre-existing spacers inside this leaf distort the viewport y of lines below
           // them. Build a map: viewport y → natural offset within the leaf (unscaled, no
-          // intra-spacers). offsetHeight is already unscaled, so it isn't divided.
+          // intra-spacers). Spacer heights are unscaled, like the natural offsets.
           const intraSpacers = Array.from(
             el.querySelectorAll<HTMLElement>('[data-page-break-spacer]'),
           )
             .map((sp) => {
               const r = sp.getBoundingClientRect();
-              return { viewportTop: r.top, height: sp.offsetHeight };
+              return { viewportTop: r.top, height: subPixel(sp.offsetHeight, r.height / scale) };
             })
             .sort((a, b) => a.viewportTop - b.viewportTop);
 
@@ -1718,7 +1718,7 @@ export const PageBreaks = Extension.create({
             return refs.map((ref) => {
               let above = 0;
               for (const sp of spacers) {
-                if (sp.compareDocumentPosition(ref) & Node.DOCUMENT_POSITION_FOLLOWING) above += sp.offsetHeight;
+                if (sp.compareDocumentPosition(ref) & Node.DOCUMENT_POSITION_FOLLOWING) above += boxHeight(sp);
               }
               return { id: ref.dataset.noteRef ?? '', dy: topWithin(ref) - base - above };
             });
@@ -1750,7 +1750,7 @@ export const PageBreaks = Extension.create({
             const realRows = rowEls.filter(r => r.tagName === 'TR' && !r.dataset?.pageBreakSpacer);
             const spacerHeight = rowEls
               .filter(r => r.dataset?.pageBreakSpacer)
-              .reduce((sum, r) => sum + r.offsetHeight, 0);
+              .reduce((sum, r) => sum + boxHeight(r), 0);
             // No break may fall between the rows (ODF style:may-break-between-rows), so
             // the table moves whole — unless it is taller than a page, where the rule
             // cannot be met and LibreOffice breaks it anyway.
@@ -1805,7 +1805,7 @@ export const PageBreaks = Extension.create({
             let openGroup: Leaf | null = null;
             for (const tr of rowEls) {
               if (tr.dataset?.pageBreakSpacer) {
-                cumulativeSpacerHeight += tr.offsetHeight;
+                cumulativeSpacerHeight += boxHeight(tr);
                 continue;
               }
               if (tr.tagName !== 'TR') continue;
@@ -1897,8 +1897,10 @@ export const PageBreaks = Extension.create({
                 const first = leaves[startIdx];
                 // The same top whether CSS centres it or `pb-cell-top` already draws it at the
                 // top, so the lead a pass places is the one the next pass measures.
+                // A collapsed border lies half inside the cell.
                 const cs = getComputedStyle(cell);
-                const offset = first.naturalTop - cellTop - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.borderTopWidth) || 0)
+                const border = (parseFloat(cs.borderTopWidth) || 0) / (cs.borderCollapse === 'collapse' ? 2 : 1);
+                const offset = first.naturalTop - cellTop - (parseFloat(cs.paddingTop) || 0) - border
                   - (parseFloat(getComputedStyle(first.el).marginTop) || 0);
                 for (let k = startIdx; k < leaves.length; k++) leaves[k].naturalTop -= offset;
                 const last = leaves[leaves.length - 1];
@@ -1913,7 +1915,8 @@ export const PageBreaks = Extension.create({
                 rowLastLeafIdx = leaves.length - 1;
               }
               // An alignment spacer keeps its cell inside the row's first part: no row growth.
-              const lead = cell.querySelector<HTMLElement>(':scope > [data-cell-lead]')?.offsetHeight ?? 0;
+              const leadEl = cell.querySelector<HTMLElement>(':scope > [data-cell-lead]');
+              const lead = leadEl ? boxHeight(leadEl) : 0;
               maxDelta = Math.max(maxDelta, cumulativeSpacerHeight - baseline - lead);
             }
             // The row's height grows by the tallest cell's spacer total.
@@ -1926,7 +1929,7 @@ export const PageBreaks = Extension.create({
               if (child.dataset?.pageBreakSpacer) {
                 // A lifting spacer carries its (negative) contribution as a margin, which
                 // offsetHeight doesn't report — without it the next pass measures its own answer.
-                cumulativeSpacerHeight += child.offsetHeight + (parseFloat(child.style.marginTop) || 0);
+                cumulativeSpacerHeight += boxHeight(child) + (parseFloat(child.style.marginTop) || 0);
                 continue;
               }
               // Skip the resize-handle widgets (tableColumnResize/tableRowResize), which
@@ -2035,7 +2038,7 @@ export const PageBreaks = Extension.create({
                 for (const sp of Array.from(
                   child.querySelectorAll<HTMLElement>('[data-page-break-spacer]'),
                 )) {
-                  intraSpacerHeight += sp.offsetHeight;
+                  intraSpacerHeight += boxHeight(sp);
                 }
                 // A float hangs out of its paragraph's box, so offsetHeight stops above
                 // it and the image would walk off the page bottom. Reach down to the
