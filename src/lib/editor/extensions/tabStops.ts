@@ -298,7 +298,8 @@ function measure(view: EditorView): TabLayout {
     const lineEnd = blockRect ? cmFrom(origin, origin.rtl ? blockRect.left : blockRect.right, scale) - 0.03 : NaN;
     const clamped = blockRect ? clampStops(stopsOf(node), lineEnd) : stopsOf(node);
     if (blockEl instanceof HTMLElement) breaks.push(...runBreaks(view, blockEl, tabs, clamped, scale, origin));
-    const stops = overMargin && !origin.rtl && blockRect ? stopsOf(node) : clamped;
+    // A stop at the line end (within the clamp's slack) stays clamped; only one past it holds.
+    const stops = overMargin && !origin.rtl && blockRect ? stopsOf(node).map((s, i) => (s.pos > lineEnd + 0.03 ? s : clamped[i])) : clamped;
     if (!stops.length) return false;
     const blockEnd = pos + node.nodeSize - 1;
 
