@@ -915,9 +915,13 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
    A fixed spacing (--line-fixed) replaces the product outright. */
 /* A run in a face of its own sets the same product with that face's natural line, so a
    taller one raises its line as in both word processors; a fixed spacing stays fixed. */
+/* In whole twips as LibreOffice sets them: the natural line rounded, the spacing factor's
+   product truncated (probed). As a length it inherits as one, so every descendant without
+   a line height of its own recomputes it from its own size, as a unitless factor would. */
 .paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry),
-.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry) :is([style*='--natural-line'], [data-char-style]) {
-  line-height: var(--line-fixed, calc(var(--line-factor) * var(--natural-line)));
+.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry) :is([style*='--natural-line'], [data-char-style]),
+:where(.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry) *) {
+  line-height: var(--line-fixed, round(down, calc(var(--line-factor) * round(var(--natural-line) * 1em, 0.05pt) + 0.001pt), 0.05pt));
 }
 
 /* The page's line grid rounds each line up to whole grid lines, one exactly a pitch tall
