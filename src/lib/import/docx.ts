@@ -457,6 +457,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     // Word applies space above at a page top unless its own compatibility flag says not to.
     spacingAtPageStart: !docSetting(files, 'suppressSpBfAfterPgBrk'),
     balanceSpaces: docSetting(files, 'balanceSingleByteDoubleByteWidth'),
+    justifyShrink: ctx.compatMode >= 15,
     header: first.header,
     footer: first.footer,
     headerFirst: first.differentFirstPage ? first.headerFirst : null,

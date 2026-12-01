@@ -16,6 +16,7 @@ import { loadSpacingModel, saveSpacingModel, loadSpacingAtPageStart, saveSpacing
 import { loadPageRtl, savePageRtl } from './writingMode';
 import { loadHyphenation, saveHyphenation } from './hyphenation';
 import { loadBalanceSpaces, saveBalanceSpaces } from './balanceSpaces';
+import { loadJustifyShrink, saveJustifyShrink } from './justifyShrink';
 import { loadFoldMarks, saveFoldMarks } from './foldMarks';
 
 // `blank` gets the value in effect and gives a new document's; `opened` gives undefined
@@ -53,6 +54,7 @@ const FIELDS = {
   pageRtl: field({ load: loadPageRtl, save: savePageRtl, blank: () => false, opened: (f) => f.rtl }),
   hyphenate: field({ load: loadHyphenation, save: saveHyphenation, blank: () => false, opened: (f) => f.hyphenate }),
   balanceSpaces: field({ load: loadBalanceSpaces, save: saveBalanceSpaces, blank: () => false, opened: (f) => f.balanceSpaces }),
+  justifyShrink: field({ load: loadJustifyShrink, save: saveJustifyShrink, blank: () => false, opened: (f) => f.justifyShrink }),
   foldMarks: field({ load: loadFoldMarks, save: saveFoldMarks, blank: () => false, opened: (f) => f.foldMarks === true }),
 };
 

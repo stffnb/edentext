@@ -94,6 +94,9 @@ export interface OdtImportResult {
   // Every space at half the font size (settings.xml BalanceSpacesAndIdeographicSpaces,
   // Word's w:balanceSingleByteDoubleByteWidth).
   balanceSpaces: boolean;
+  // Justified lines may shrink their spaces (settings.xml JustifyLinesWithShrinking;
+  // a DOCX in compatibilityMode 15).
+  justifyShrink: boolean;
   // Fold + punch marks in the left margin (the export's named header lines).
   foldMarks: boolean;
   // Automatic hyphenation (ODF fo:hyphenate on the base style, Word w:autoHyphenation).
@@ -1434,6 +1437,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
     spacingModel: odfSpacingModel(files),
     spacingAtPageStart: odfSpacingAtPageStart(files),
     balanceSpaces: /BalanceSpacesAndIdeographicSpaces"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''),
+    justifyShrink: /JustifyLinesWithShrinking"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''),
     header,
     footer,
     headerFirst,

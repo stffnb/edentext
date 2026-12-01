@@ -4015,6 +4015,8 @@ export async function buildDocx(
   lineGrid: LineGrid = DEFAULT_LINE_GRID,
   balanceSpaces = false,
   recordLock: RecordLock | null = null,
+  // Implied by the compatibilityMode 15 the file is written in.
+  _justifyShrink = false,
 ): Promise<Uint8Array> {
   docLangTag = localeTag(language ? language.language : 'en');
   // Before the walk: every picture the file can hold has to be a raster by then, and

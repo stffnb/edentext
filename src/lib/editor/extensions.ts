@@ -50,6 +50,7 @@ import { TextDirection } from './extensions/textDirection';
 import { Language } from './extensions/language';
 import { Indent } from './extensions/indent';
 import { TabStops } from './extensions/tabStops';
+import { JustifyShrink } from './extensions/justifyShrink';
 import { FormattingMarks } from './extensions/formattingMarks';
 import { SpellCheck } from './extensions/spellCheck';
 import { GrammarCheck } from './extensions/grammarCheck';
@@ -234,6 +235,7 @@ export const extensions = [
   Language,
   Indent,
   TabStops,
+  JustifyShrink,
   // Its own Mod-Alt-N is dropped: a keymap plugin runs ahead of every plugin from
   // addProseMirrorPlugins, so it would beat the code-based binding in shortcuts.ts
   // and set the level without the heading's named style.
