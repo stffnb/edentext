@@ -2099,7 +2099,8 @@ function blockDefaults(resolver: StyleResolver, named: string | null, headingLev
     strike: null,
     caps: null,
     letterSpacingPt: 0,
-    kerning: null,
+    // An unstyled block renders with Standard's kerning.
+    kerning: kerningOf(resolver.paraTextProps('Standard')),
     outline: false,
     shadow: false,
     relief: null,
