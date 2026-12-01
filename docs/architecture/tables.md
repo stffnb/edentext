@@ -186,7 +186,7 @@ ODT importer cuts a list whose item holds a table the same way (`liftListTables`
   reserves one declared border width per cell, and Chromium's collapsed 1px line half a pixel
   per side. `.paper[data-spacing-model='max']` takes that half pixel back off the side paddings,
   which is what fits a cell line that fills its cell to within half a point (measured: 144pt of
-  text in a 144.5pt cell, one line in both word processors, two before).
+  text in a 144.5pt cell, one line in both word processors, two before); a side that draws no line (`data-border-*="none"`) keeps its whole margin, as there is no half pixel to take back (measured: a 61.7pt line in a borderless-sided 61.2pt cell wraps in LibreOffice and now here).
   **Here the geometry follows Word, not LibreOffice**, even though LibreOffice is the reference
   elsewhere: its author laid the document out in Word, and LibreOffice reserves the border
   even when it opens the DOCX. No file setting decides between the two, and switching on the

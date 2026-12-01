@@ -1360,12 +1360,16 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 
 /* Word measures a cell's margin from the grid line, and the border takes nothing from the
    text (its PDF centres a line in exactly width − margins); the collapsed border puts half
-   a painted pixel inside each side. ponytail: assumes 1px lines, a thick one still costs. */
+   a painted pixel inside each side that draws one. ponytail: assumes 1px lines, a thick
+   one still costs, and reads the cell's own side, not the facing one. */
 .paper[data-spacing-model='max'] .tiptap :is(td, th) {
-  --cell-pad-trim: 0.5px;
-  padding-left: calc(var(--cell-pad-l, 0.19cm) - 0.5px);
-  padding-right: calc(var(--cell-pad-r, 0.19cm) - 0.5px);
+  --cell-trim-l: 0.5px;
+  --cell-trim-r: 0.5px;
+  padding-left: calc(var(--cell-pad-l, 0.19cm) - var(--cell-trim-l));
+  padding-right: calc(var(--cell-pad-r, 0.19cm) - var(--cell-trim-r));
 }
+.paper[data-spacing-model='max'] .tiptap :is(td, th)[data-border-left='none'] { --cell-trim-l: 0px; }
+.paper[data-spacing-model='max'] .tiptap :is(td, th)[data-border-right='none'] { --cell-trim-r: 0px; }
 
 /* A table's columns run the page's way unless it names its own direction (w:bidiVisual,
    style:writing-mode); the text in its cells keeps the page's either way. */
@@ -1379,8 +1383,8 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 :is(.tiptap-host, .hf-zone)[dir='rtl'] .tiptap table:not([dir]) > tbody > tr > :is(td, th) {
   border-left: var(--cell-b-r, 1px solid #000) !important;
   border-right: var(--cell-b-l, 1px solid #000) !important;
-  padding-left: calc(var(--cell-pad-r, 0.19cm) - var(--cell-pad-trim, 0px));
-  padding-right: calc(var(--cell-pad-l, 0.19cm) - var(--cell-pad-trim, 0px));
+  padding-left: calc(var(--cell-pad-r, 0.19cm) - var(--cell-trim-r, 0px));
+  padding-right: calc(var(--cell-pad-l, 0.19cm) - var(--cell-trim-l, 0px));
 }
 
 /* No space below a cell paragraph that names no style: LibreOffice's Table Contents and
