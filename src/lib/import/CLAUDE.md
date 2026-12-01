@@ -38,7 +38,7 @@ and slant still come from the set the run's own characters belong to (`scriptPro
 `ASIAN_SCRIPT_RE`), per ODF text node; DOCX has no asian size or weight, and a run of
 complex script takes `w:bCs`, `w:iCs`, `w:szCs` and the `cs` font (`runMarks`). A DOCX chain without `w:sz` is 10pt, as in Word; where a
 paragraph mark gives the block another size or font, runs without their own keep the style's
-(`keepRunDefault`), since the editor's unmarked text renders the block's. The default style's asian font is dropped where it is the
+(`keepRunDefault`), since the editor's unmarked text renders the block's. A paragraph of in-line pictures or shapes only keeps the style's size whatever its mark and runs say, as LibreOffice sets that line (probed: a line shape under 5pt and 24pt, 6.9mm both at 14pt). The default style's asian font is dropped where it is the
 western one or the language's Han default (`dropDefaultAsianFont`) — what an export writes back
 unasked. The **language** is a pair the same way: `lang` from `fo:language`/`w:val`,
 `langAsian` from `style:language-asian`/`w:eastAsia`, each suppressed against its own default

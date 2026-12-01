@@ -75,6 +75,15 @@ describe('a paragraph mark whose runs agree on another size', () => {
   it('still sets an empty paragraph', () => {
     expect(firstBlock('<w:p><w:pPr><w:rPr><w:sz w:val="28"/></w:rPr></w:pPr></w:p>').attrs?.fontSize).toBe('14pt');
   });
+  it('keeps the style size for a line of in-line objects only', () => {
+    const line = '<w:drawing><wp:inline><wp:extent cx="1440000" cy="0"/><wp:docPr id="1" name="L"/><a:graphic>'
+      + '<a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvCnPr/>'
+      + '<wps:spPr><a:xfrm><a:ext cx="1440000" cy="0"/></a:xfrm><a:prstGeom prst="line"/></wps:spPr><wps:bodyPr/>'
+      + '</wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing>';
+    const p = firstBlock(`<w:p><w:pPr><w:rPr><w:sz w:val="10"/></w:rPr></w:pPr><w:r><w:rPr><w:sz w:val="10"/></w:rPr>${line}</w:r></w:p>`);
+    expect(p.content?.length).toBe(1);
+    expect(p.attrs?.fontSize ?? null).toBeNull();
+  });
 });
 
 // The VML horizontal line (o:hr) in a paragraph of its own becomes that paragraph's
