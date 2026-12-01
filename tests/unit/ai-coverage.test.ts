@@ -303,6 +303,7 @@ const SCHEMA: Record<string, Entry> = {
   'mark:textStyle.textPosition': check(css('vertical-align: 3pt'), hasMark('textStyle', (a) => a.textPosition === 3)),
   'mark:textStyle.letterSpacing': check(css('letter-spacing: 2pt'), hasMark('textStyle', (a) => a.letterSpacing === 2)),
   'mark:textStyle.textBorder': IMPORT,
+  'mark:textStyle.kerning': IMPORT,
   'mark:textStyle.textBorderPadding': IMPORT,
   'mark:textStyle.emphasis': check(css('text-emphasis: filled dot'), hasMark('textStyle', (a) => a.emphasis === 'dot above')),
   'mark:textStyle.outline': check(css('-webkit-text-stroke: 1px black'), hasMark('textStyle', (a) => a.outline === true)),

@@ -4336,6 +4336,7 @@ export function odfExtraTextProps(marks: TiptapNode['marks'] = [], baseSizePt = 
   }
   const spacing = ts?.letterSpacing;
   if (typeof spacing === 'number') a.push(`fo:letter-spacing="${spacing ? `${spacing}pt` : 'normal'}"`);
+  if (typeof ts?.kerning === 'boolean') a.push(`style:letter-kerning="${ts.kerning}"`);
   // ODF places a raised run in percent of its font size, Word and the editor in pt.
   const pos = marks.find(m => m.type === 'textStyle')?.attrs?.textPosition;
   if (typeof pos === 'number' && pos) {

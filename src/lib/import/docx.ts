@@ -1285,6 +1285,7 @@ type BlockDefaults = {
   strike: string | null;
   caps: CapsMode | null;
   letterSpacingPt: number; // w:spacing the style gives its runs
+  kerning: boolean;
   // The effects the style draws (textEffects.ts).
   outline: boolean;
   shadow: boolean;
@@ -1326,6 +1327,7 @@ function blockDefaults(baseRun: RunProps, headingLevel: number | null, boldByDef
     strike: lineSig(baseRun).strike,
     caps: baseRun.caps || null,
     letterSpacingPt: (baseRun.spacingTwip ?? 0) / 20,
+    kerning: kernsAt(baseRun),
     outline: !!baseRun.outline,
     shadow: !!baseRun.shadow,
     relief: baseRun.relief && baseRun.relief !== 'none' ? baseRun.relief : null,
@@ -1473,6 +1475,13 @@ function styleText(ctx: Ctx, id: string | null, own = false): TextProps {
   return runTextProps(font ? { ...run, font } : run);
 }
 
+// Word kerns nothing unless w:kern names the size to start at, and a document that
+// says so for headings only leaves body text unkerned (probed against LibreOffice).
+function kernsAt(run: RunProps): boolean {
+  const kern = run.kernHalfPt ?? 0;
+  return kern > 0 && (run.sizeHalfPt == null || run.sizeHalfPt >= kern);
+}
+
 function runTextProps(run: RunProps): TextProps {
   const out: TextProps = {};
   // Our own export declares the metric twin; keep the registry on the on-screen name.
@@ -1480,10 +1489,7 @@ function runTextProps(run: RunProps): TextProps {
   if (run.fontEastAsia) out.fontFamilyAsian = screenFontName(run.fontEastAsia);
   if (run.sizeHalfPt != null) out.fontSizePt = Math.round((run.sizeHalfPt / 2) * 10) / 10;
   if (run.spacingTwip != null) out.letterSpacingPt = Math.round((run.spacingTwip / 20) * 100) / 100;
-  // Word kerns nothing unless w:kern names the size to start at, and a document that
-  // says so for headings only leaves body text unkerned (probed against LibreOffice).
-  const kern = run.kernHalfPt ?? 0;
-  out.kerning = kern > 0 && (run.sizeHalfPt == null || run.sizeHalfPt >= kern);
+  out.kerning = kernsAt(run);
   if (run.bold != null) out.bold = run.bold;
   if (run.italic != null) out.italic = run.italic;
   if (run.underline != null) out.underline = run.underline;
@@ -2852,6 +2858,7 @@ function marksFor(props: RunProps, defaults: BlockDefaults, inLink: boolean): Ma
     if (space) textStyle.textBorderPadding = space;
   }
   if (spacing !== defaults.letterSpacingPt) textStyle.letterSpacing = Math.round(spacing * 100) / 100;
+  if (kernsAt(props) !== defaults.kerning) textStyle.kerning = kernsAt(props);
   if (props.emphasis) textStyle.emphasis = props.emphasis;
   // Off is kept only where the style draws the effect; a run without one inherits it.
   if (!!props.outline !== defaults.outline) textStyle.outline = !!props.outline;

@@ -678,6 +678,7 @@ function runPropsFromMarks(marks: TiptapNode['marks'] = [], force: TextProps = {
   if (typeof pos === 'number' && pos) props.position = String(Math.round(pos * 2)) as `${number}pt`;
   const spacing = ts?.attrs?.letterSpacing;
   if (typeof spacing === 'number') props.characterSpacing = docxSpacing(spacing);
+  if (typeof ts?.attrs?.kerning === 'boolean') props.kern = ts.attrs.kerning ? 1 : '0pt';
   const box = runBorderOf(ts?.attrs);
   if (box) props.border = box;
   const em = ts?.attrs?.emphasis;
@@ -1423,6 +1424,7 @@ function txbxRunPropsXml(marks: TiptapNode['marks'] = [], blockLangs: unknown[] 
   const pos = ts?.attrs?.textPosition;
   const spacing = ts?.attrs?.letterSpacing;
   if (typeof spacing === 'number') parts.push(`<w:spacing w:val="${Math.round(spacing * 20)}"/>`);
+  if (typeof ts?.attrs?.kerning === 'boolean') parts.push(`<w:kern w:val="${ts.attrs.kerning ? 2 : 0}"/>`);
   const box = runBorderOf(ts?.attrs);
   if (box) parts.push(`<w:bdr w:val="${box.style}" w:sz="${box.size}" w:space="${box.space}" w:color="${box.color}"/>`);
   if (typeof pos === 'number' && pos) parts.push(`<w:position w:val="${Math.round(pos * 2)}"/>`);

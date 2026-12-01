@@ -405,6 +405,13 @@ export const TextEffects = Extension.create({
             renderHTML: attributes =>
               typeof attributes.letterSpacing === 'number' ? { style: `letter-spacing: ${attributes.letterSpacing}pt` } : {},
           },
+          // Pair kerning switched on or off for the run against its paragraph's.
+          kerning: {
+            default: null,
+            parseHTML: element => { const k = (element as HTMLElement).style.fontKerning; return k === 'none' ? false : k === 'normal' ? true : null; },
+            renderHTML: attributes =>
+              typeof attributes.kerning === 'boolean' ? { style: `font-kerning: ${attributes.kerning ? 'normal' : 'none'}` } : {},
+          },
           // A box round the run (canonical border value) and its gap to the text in pt,
           // on every side, as LibreOffice draws DOCX w:bdr and ODF text borders.
           textBorder: {

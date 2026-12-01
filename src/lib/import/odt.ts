@@ -2025,6 +2025,7 @@ type BlockDefaults = {
   strike: string | null;
   caps: CapsMode | null;
   letterSpacingPt: number; // fo:letter-spacing the style gives its runs
+  kerning: boolean | null; // style:letter-kerning the style gives its runs, null unstated
   // The effects the style draws (textEffects.ts).
   outline: boolean;
   shadow: boolean;
@@ -2098,6 +2099,7 @@ function blockDefaults(resolver: StyleResolver, named: string | null, headingLev
     strike: null,
     caps: null,
     letterSpacingPt: 0,
+    kerning: null,
     outline: false,
     shadow: false,
     relief: null,
@@ -2130,6 +2132,7 @@ function blockDefaults(resolver: StyleResolver, named: string | null, headingLev
     strike: lineSig(text, 'line-through'),
     caps: capsFromOdf(text) || null,
     letterSpacingPt: letterSpacingOf(text) ?? 0,
+    kerning: kerningOf(text),
     ...effectDefaults(text, fallback),
     lang: langs.west ?? doc.west,
     langAsian: langs.asian ?? doc.asian,
@@ -2440,6 +2443,7 @@ function charDefaults(ctx: Ctx, base: BlockDefaults, odfName: string): BlockDefa
     strike: props['style:text-line-through-style'] ? lineSig(props, 'line-through') : base.strike,
     caps: (capsFromOdf(props) ?? base.caps) || null,
     letterSpacingPt: letterSpacingOf(props) ?? base.letterSpacingPt,
+    kerning: kerningOf(props) ?? base.kerning,
     ...effectDefaults(props, base),
   };
 }
@@ -3482,6 +3486,11 @@ function effectsFromOdf(props: PropMap): { outline: boolean | null; shadow: bool
 }
 
 // fo:letter-spacing in pt (`normal` is 0); null where the props name none.
+function kerningOf(props: PropMap): boolean | null {
+  const v = props['style:letter-kerning'];
+  return v ? v !== 'false' : null;
+}
+
 function letterSpacingOf(props: PropMap): number | null {
   const v = props['fo:letter-spacing'];
   if (!v) return null;
@@ -3595,6 +3604,9 @@ function marksFor(props: PropMap, resolver: StyleResolver, defaults: BlockDefaul
   if (caps && caps !== defaults.caps) textStyle.caps = caps;
   const spacing = letterSpacingOf(props) ?? 0;
   if (spacing !== defaults.letterSpacingPt) textStyle.letterSpacing = spacing;
+  // Unstated, the editor kerns as LibreOffice's default style does.
+  const kerning = kerningOf(props);
+  if (kerning != null && kerning !== (defaults.kerning ?? true)) textStyle.kerning = kerning;
   // LibreOffice writes a run's box as loext:, and reads fo: as well (probed).
   const box = borderAttrFromOdf(props['loext:border'] ?? props['fo:border'], false);
   if (box && box !== 'none') {

@@ -65,6 +65,8 @@ DOCX mappings aligned; see `docs/architecture/import.md` and `export.md` for for
 
 Kerning is inherited and both enabled and disabled states must survive I/O. The two formats
 encode it differently, so never infer a missing explicit state from browser rendering alone.
+A run that switches it against its paragraph keeps a `kerning` mark attribute (ODF
+`style:letter-kerning`, DOCX `w:kern`, 0 for off); LibreOffice honours it per run (probed).
 
 ## Style management
 
