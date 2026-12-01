@@ -66,6 +66,13 @@ spell-check decorations split text nodes mid-word and the two engines needn't ag
 word boundaries — only on what sits on a line; the invisible joiners a note anchor
 leaves behind are ignored for the same reason.
 
+A line's vertical offset is that of its **bottom**, not its top. pdftotext sizes a word box
+from the PDF's font descriptor, the browser from the font's line ascent: LibreOffice writes
+Carlito's typo metrics (0.75/0.25em) there, the browser boxes it at 0.952/0.269em, so tops
+part by ~1mm per 12pt where the baselines are 0.2mm apart. Descents agree within 0.03em
+for Carlito, Caladea and Liberation; a bottom-measured probe of those four stays within
+0.25mm. A line's `y` in the `--json` dump is still its top.
+
 The two documents are then **aligned as a whole**, not compared line index against line
 index: after a divergence the harness searches up to `SYNC_WINDOW` lines on both sides
 for the nearest pair of skips that makes two consecutive lines match again. One dropped

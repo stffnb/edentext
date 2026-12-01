@@ -28,7 +28,7 @@ export function toLines(words) {
 const round = (n) => Math.round(n * 10) / 10;
 
 const lineOf = (y, words) => ({
-  y: round(y), x: round(words[0].x), x2: round(Math.max(...words.map((w) => w.x + w.w))),
+  y: round(y), y2: round(Math.max(...words.map((w) => w.y + (w.h ?? 0)))), x: round(words[0].x), x2: round(Math.max(...words.map((w) => w.x + w.w))),
   text: words.map((w) => w.text).join(' '), words,
 });
 
@@ -140,7 +140,10 @@ export function compare(ref, ed) {
       continue;
     }
     const b = e[j];
-    const dx = round(b.x - a.x), dy = round(b.y - a.y);
+    // Vertically by the line's bottom: pdftotext sizes a word box from the PDF's font
+    // descriptor (Carlito's typo 1em), the browser from the line's ascent (1.22em), while
+    // descents agree to a few hundredths of an em.
+    const dx = round(b.x - a.x), dy = round(b.y2 - a.y2);
     const topR = !prev || a.page !== prev.a.page, topE = !prev || b.page !== prev.b.page;
     if (topR || topE) starts.push({ ref: topR, ed: topE, at: i, page: a.page, line: a.line, edPage: b.page, text: a.text.slice(0, 48) });
     // Vertically a line is measured against the line before it: an offset it inherits is

@@ -20,6 +20,12 @@ describe('render-parity comparison', () => {
     expect(issues[0]).toMatchObject({ kind: 'lineCount', refLines: 1, edLines: 0, ref: 'B' });
   });
 
+  it('places lines by their bottoms, so a taller word box is no offset', () => {
+    const ed = doc([[['A', 10], ['B', 20]]]);
+    for (const w of ed.pages[0].words) { w.y -= 1.5; w.h += 1.5; }
+    expect(compare(doc([[['A', 10], ['B', 20]]]), ed)).toEqual([]);
+  });
+
   it('reports a page the content slipped onto once, not once per line', () => {
     const ref = doc([[['A', 10], ['B', 30]], [['C', 10], ['D', 30]]]);
     const ed = doc([[['A', 10], ['B', 30]], [], [['C', 10], ['D', 30]]]);
