@@ -1347,6 +1347,13 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   margin-top: calc(min(0px, calc(var(--row-pad-t, var(--cell-pad-t, 0px)) + var(--row-pad-b, var(--cell-pad-b, 0px))
     - var(--border-over, var(--border-over-default)))) - var(--exact-over, 0px));
 }
+/* The first row's text sits below the table's top line at its declared width, which the
+   painted pixel misses (tableCellBorders.ts); the margin collapses into the first block's. */
+.paper .tiptap :is(td, th)[style*="--edge-over-t"]::before {
+  content: '';
+  display: block;
+  margin-bottom: calc(-1 * var(--edge-over-t));
+}
 .paper .tiptap tr[data-fixed-height] > [style*="--exact-over"] {
   overflow: hidden;
 }
@@ -1408,6 +1415,7 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   --row-border-last: initial;
   --edge-pad-t: initial;
   --edge-pad-b: initial;
+  --edge-over-t: initial;
   --row-text: initial;
 }
 

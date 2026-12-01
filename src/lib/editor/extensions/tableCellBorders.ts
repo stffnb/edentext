@@ -136,10 +136,12 @@ function rowEdges(block: PMNode): BlockDeco[] {
       const t = topMax ? (topMax.px - own(rect.top)) / 2 : 0;
       const ownB = own(rect.bottom);
       const b = bottomMax && bottomMax.px > ownB ? (bottomMax.px - ownB) / 2 + overOf(cell.attrs.borderBottom) - overOf(bottomMax.attr) : 0;
-      if (t <= 0 && b <= 0) return;
+      // The table's top line reserves its declared width, not the painted pixels.
+      const over = rect.top === 0 && topMax ? Math.round(overOf(topMax.attr) * 1000) / 1000 : 0;
+      if (t <= 0 && b <= 0 && !over) return;
       const r3 = (n: number) => Math.round(Math.max(0, n) * 1000) / 1000;
       decos.push({ from: pos + 1 + offset, to: pos + 1 + offset + cell.nodeSize,
-        attrs: { style: `--edge-pad-t: ${r3(t)}px; --edge-pad-b: ${r3(b)}px` } });
+        attrs: { style: `--edge-pad-t: ${r3(t)}px; --edge-pad-b: ${r3(b)}px${over ? `; --edge-over-t: ${over}px` : ''}` } });
     });
     return true;
   };
