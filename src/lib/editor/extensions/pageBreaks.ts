@@ -158,6 +158,9 @@ const DEFAULT_BAND: Band = [DEFAULT_MARGIN_TOP, DEFAULT_MARGIN_TOP, DEFAULT_MARG
 // many lines of a paragraph behind, nor carries fewer than this many over. On by
 // default in both (OOXML `w:widowControl`), so it is not configurable here.
 const MIN_KEPT_LINES = 2;
+// How far a text line may reach past the page end and still fit: whole-px spacers land a
+// page's first block up to half a px off its top, and line pitches snap to 1/64 px.
+const LINE_FIT_SLACK_PX = 0.5;
 
 export type VMargins = {
   top: number;
@@ -399,6 +402,10 @@ export function topInEditor(view: EditorView, el: HTMLElement): number {
 export function leftInEditor(view: EditorView, el: HTMLElement): number {
   return offsetIn(view.dom as HTMLElement, el, 'offsetLeft');
 }
+
+// offsetTop/offsetHeight round to whole px, which decides a line ending a hair above the
+// page end; the rect keeps the fraction, unless a transform moved the box off its layout.
+const subPixel = (whole: number, exact: number) => (Math.abs(exact - whole) < 2 ? exact : whole);
 
 // A header/footer zone's editor is not positioned, so the chain passes it by: both
 // chains then run to the root, and the editor's own offset comes off.
@@ -1541,7 +1548,7 @@ export const PageBreaks = Extension.create({
           // which sit a hair above the layout line-box, missing sub-pixel overflows. Use
           // the next line's box top (and offsetHeight for the last line) as the boundary.
           const intraSpacerTotal = intraSpacers.reduce((s, sp) => s + sp.height, 0);
-          const leafNaturalHeight = el.offsetHeight - intraSpacerTotal;
+          const leafNaturalHeight = subPixel(el.offsetHeight, elRect.height / scale) - intraSpacerTotal;
           function lineBoxBottomNatural(i: number): number {
             if (i + 1 < lines.length) return toNatural(lines[i + 1].top) - (lines[i + 1].atom ? 0 : lift);
             return leafNaturalHeight;
@@ -1553,7 +1560,7 @@ export const PageBreaks = Extension.create({
             // may not: it is drawn `lift` above its flow place, as the whole block is.
             const atomBottom = lines[i].atomBottom;
             const needs = Math.max(lineBoxBottomNatural(i) - hang, atomBottom === undefined ? -Infinity : toNatural(atomBottom) - lift);
-            if (needs > overflowDistance + 0.5) {
+            if (needs > overflowDistance + LINE_FIT_SLACK_PX) {
               k = i;
               break;
             }
@@ -1659,6 +1666,8 @@ export const PageBreaks = Extension.create({
           let cumulativeDropped = 0;
           // Only the first collected note opens a page; the rest follow it down.
           let seenCollected = false;
+          let domTop: number | undefined;
+          const boxHeight = (el: HTMLElement) => subPixel(el.offsetHeight, el.getBoundingClientRect().height / scaleFactor);
 
           // The leading below a lifted block's last line (2 × lift) may hang past the page
           // end, an in-line atom on that line may not: it is drawn `lift` above its flow place.
@@ -1675,6 +1684,7 @@ export const PageBreaks = Extension.create({
           // same at every zoom; the chain ends at .tiptap so the origin is the page top.
           function topWithin(el: HTMLElement, elStyle?: CSSStyleDeclaration): number {
             let top = 0;
+            let shifts = 0;
             let node: HTMLElement | null = el;
             while (node && node !== dom) {
               // A block spaced above single is drawn half a leading above its flow
@@ -1682,10 +1692,12 @@ export const PageBreaks = Extension.create({
               // shift comes back off, or the flow inherits a paint correction.
               const cs = node === el && elStyle ? elStyle : getComputedStyle(node);
               const shift = cs.position === 'relative' ? parseFloat(cs.top) : 0;
-              top += node.offsetTop - (Number.isFinite(shift) ? shift : 0);
+              if (Number.isFinite(shift)) shifts += shift;
+              top += node.offsetTop;
               node = node.offsetParent as HTMLElement | null;
             }
-            return top;
+            domTop ??= dom.getBoundingClientRect().top;
+            return subPixel(top, (el.getBoundingClientRect().top - domTop) / scaleFactor) - shifts;
           }
 
           // A leaf's top in the undecorated document: the rendered top with the spacers
@@ -1952,7 +1964,7 @@ export const PageBreaks = Extension.create({
                   el: child,
                   kind: 'splittable',
                   naturalTop: naturalTopOf(child),
-                  naturalHeight: child.offsetHeight,
+                  naturalHeight: boxHeight(child),
                   forceBreakBefore: !seenCollected,
                 });
                 seenCollected = true;
@@ -1972,7 +1984,7 @@ export const PageBreaks = Extension.create({
                   el: child,
                   kind: 'atomic',
                   naturalTop: naturalTopOf(child),
-                  naturalHeight: child.offsetHeight,
+                  naturalHeight: boxHeight(child),
                   inTableCell,
                   // An index can open a section and break the page in front of it
                   // (pageBreak.ts), like a paragraph or a table.
@@ -1993,7 +2005,7 @@ export const PageBreaks = Extension.create({
                   el: child,
                   kind: 'atomic',
                   naturalTop: naturalTopOf(child),
-                  naturalHeight: child.offsetHeight,
+                  naturalHeight: boxHeight(child),
                   inTableCell,
                   // A section's first block breaking the page breaks it before the section.
                   forceBreakBefore: breaks,
@@ -2067,7 +2079,7 @@ export const PageBreaks = Extension.create({
                   el: child,
                   kind: isAtomic ? 'atomic' : 'splittable',
                   naturalTop: naturalTopOf(child, cs) + droppedAbove - rise,
-                  naturalHeight: Math.max(child.offsetHeight, floatBottom) - intraSpacerHeight + rise + (padded ? dropped : 0),
+                  naturalHeight: Math.max(boxHeight(child), floatBottom) - intraSpacerHeight + rise + (padded ? dropped : 0),
                   spaceAfter: inTableCell ? 0 : parseFloat(cs.marginBottom) || 0,
                   spaceAbove,
                   lifted: !!band,
@@ -2101,7 +2113,7 @@ export const PageBreaks = Extension.create({
                 el: child,
                 kind: 'splittable',
                 naturalTop: naturalTopOf(child),
-                naturalHeight: child.offsetHeight,
+                naturalHeight: boxHeight(child),
                 inTableCell,
                 refs: refsWithin(child),
               });
@@ -2570,7 +2582,7 @@ export const PageBreaks = Extension.create({
                 // Space below is not part of what has to fit: a block whose last line ends
                 // on the page keeps it and the gap is dropped at the page bottom, the way
                 // space above is at a page top (probed: 2cm below a line 8mm short of it).
-              } else if (effectiveBottom - (leaf.hang ?? 0) > contentEnd) {
+              } else if (effectiveBottom - (leaf.hang ?? 0) > contentEnd + (leaf.kind === 'splittable' ? LINE_FIT_SLACK_PX : 0)) {
                 // Nothing above it on this page: moving it on would leave the page empty, so
                 // it stays and overflows, as in LibreOffice — e.g. below a page-tall footer.
                 const pageOpener = effectiveTop - (parseFloat(getComputedStyle(leaf.el).marginTop) || 0) <= contentStart + 0.5;
@@ -2693,7 +2705,8 @@ export const PageBreaks = Extension.create({
                   if (next.kind === 'atomic') return run(j) + Math.min(next.naturalHeight, CONTENT_HEIGHT);
                   const pad = parseFloat(getComputedStyle(next.el).paddingTop) || 0;
                   const first = firstLinesHeight(next.el, scale, wantLines, next.naturalHeight - (next.hang ?? 0) - pad);
-                  return (first.box ? run(j) : Math.max(0, run(j))) + first.h + pad;
+                  // The last kept line's leading may hang past the page end, as in findLineSplit.
+                  return (first.box ? run(j) : Math.max(0, run(j)) - (next.hang ?? 0)) + first.h + pad;
                 };
                 let last = i + 1;
                 if (!leaves[i - 1]?.keepNext) {
@@ -2701,7 +2714,7 @@ export const PageBreaks = Extension.create({
                 }
                 let needed = needs(last);
                 if (last > i + 1 && effectiveBottom - effectiveTop + (leaf.spaceAfter ?? 0) + needed > contentEnd - contentStart) needed = needs(i + 1);
-                if (effectiveBottom + (leaf.spaceAfter ?? 0) + needed > contentEnd) {
+                if (effectiveBottom + (leaf.spaceAfter ?? 0) + needed > contentEnd + LINE_FIT_SLACK_PX) {
                   const target = pageContentStart(page + 1, topAt(page + 1), grid);
                   const { docPos, row } = leafSpacer(leaf);
                   breaks.push({
