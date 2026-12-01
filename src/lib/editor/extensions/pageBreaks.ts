@@ -2694,10 +2694,10 @@ export const PageBreaks = Extension.create({
                 breaks.length === 0 && leaf.keepNext && i + 1 < leaves.length
                 && effectiveTop > contentStart + 0.5
               ) {
-                // What the run needs below this block: its space below, the kept blocks, the last
-                // one's space above (padding; an atomic leaf has it) and first lines. A box may begin
+                // What the run needs below this block: its space below, the kept blocks with the margins
+                // between, the last one's padding (an atomic leaf has it) and first lines. A box may begin
                 // beside this block's float: only what lies below its bottom counts, no line beside it.
-                const from = Math.max(leaves[i + 1].naturalTop, leaf.naturalTop + leaf.naturalHeight + (leaf.spaceAfter ?? 0));
+                const from = leaf.naturalTop + leaf.naturalHeight + (leaf.spaceAfter ?? 0);
                 const run = (j: number) => leaves[j].naturalTop - from;
                 const needs = (j: number) => {
                   const next = leaves[j];
