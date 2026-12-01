@@ -9,6 +9,7 @@ import { isLeftPage, printedPageNumber } from '../../storage/pageNumbering';
 import { PX_PER_CM } from '../../storage/pageMargins';
 import { RESYNC_NOTES, setNoteAnchorPages } from './notes';
 import { coordsAt } from './overlay';
+import { parseBorderAttr } from './tableCellBorders';
 
 export type PageBreakDebugSnapshot = {
   timestamp: string;
@@ -1346,6 +1347,20 @@ export const PageBreaks = Extension.create({
           };
         }
 
+        // A row opening a page sits below the reopening line at its declared width, as in
+        // LibreOffice; the collapsed CSS line keeps only half its painted pixels in the row.
+        function rowOpenLift(leaf: Leaf): number {
+          if (!leaf.tableRow || leaf.tableRow.isFirstRow) return 0;
+          let declared = 0, painted = 0;
+          for (const [cell, side] of [[leaf.el.firstElementChild, 'Top'], [previousNonSpacerSibling(leaf.el)?.firstElementChild, 'Bottom']] as const) {
+            if (!cell) continue;
+            const b = parseBorderAttr(cell.getAttribute(`data-border-${side.toLowerCase()}`));
+            declared = Math.max(declared, b === 'none' ? 0 : ((b?.widthPt ?? 0.5) * 96) / 72);
+            painted = Math.max(painted, parseFloat(getComputedStyle(cell)[`border${side}Width`]) || 0);
+          }
+          return Math.max(0, declared - painted / 2);
+        }
+
         // The first row of a table that repeats it, as markup plus its rendered height.
         // The copy carries the table's own <colgroup>, so the columns line up.
         function repeatedHeader(wrapperEl: HTMLElement): { html: string; height: number } | null {
@@ -2575,7 +2590,7 @@ export const PageBreaks = Extension.create({
                 const target = pageContentStart(page + 1, topAt(page + 1), grid);
                 const { docPos, row } = leafSpacer(leaf);
                 breaks.push({
-                  height: target + headerExtra - effectiveTop,
+                  height: target + headerExtra + rowOpenLift(leaf) - effectiveTop,
                   docPos,
                   row,
                   bandOpenY: target,
@@ -2612,7 +2627,7 @@ export const PageBreaks = Extension.create({
                     const target = pageContentStart(page + 1, topAt(page + 1), grid);
                     const { docPos, row } = leafSpacer(leaf);
                     breaks.push({
-                      height: target + headerExtra - effectiveTop,
+                      height: target + headerExtra + rowOpenLift(leaf) - effectiveTop,
                       docPos,
                       row,
                       bandOpenY: target,
