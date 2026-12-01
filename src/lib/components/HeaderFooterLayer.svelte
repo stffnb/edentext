@@ -1138,6 +1138,11 @@
 
   /* The margin band around the zone, double-clickable like the zone itself. Not on the
      edited zone, where it would swallow the clicks into the live editor. */
+  /* A frame selected in the body keeps its own stacking (behind the text too), so its
+     handles can lie under a zone: the zones let the presses through meanwhile (pickFrame). */
+  :global(.paper.frame-picked) .hf-zone:not(.hf-active) {
+    pointer-events: none;
+  }
   .hf-zone:not(.hf-active)::after {
     content: '';
     position: absolute;

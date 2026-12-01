@@ -10,7 +10,7 @@ import type { EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { placeFrameSoon, placeInColumn, placeTogether, freeDragX } from './pageBreaks';
-import { HANDLES, MIN_SIZE_PX, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, clearPagePlace, startFreeMove, droppedFrameAttrs, takeFocus, type WrapMode } from './image';
+import { HANDLES, MIN_SIZE_PX, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, clearPagePlace, startFreeMove, droppedFrameAttrs, takeFocus, pickFrame, type WrapMode } from './image';
 import { SHAPES, asFillGradient, asOpacity, rgba, gradientCss, gradientLine, type FillGradient, asShapeShadow, shadowCss, type ShapeShadow, asStrokeDash, dashArray, dashBorder, type StrokeDash, shapePath, linePaths, pathHeadPaths, arrowHeadPx, isShapeKind, isLineKind, outlineLayers, shadeColor, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../../utils/shapes';
 import type { ResolvedGeometry } from '../../utils/enhancedGeometry';
 import { cmToPx } from '../../storage/pageMargins';
@@ -746,6 +746,7 @@ function unobserveFit(rotor: HTMLElement): void {
 // editable contentDOM and auto-grows, so a ResizeObserver re-fits the wrapper.
 class TextBoxView {
   dom: HTMLElement;
+  private picked: HTMLElement | null = null;
   contentDOM: HTMLElement;
   private rotor: HTMLElement;
   private badge: HTMLElement;
@@ -1476,6 +1477,7 @@ class TextBoxView {
 
   selectNode(): void {
     this.dom.classList.add('textbox-selected');
+    this.picked = pickFrame(this.dom);
     // Draggable only while node-selected, so selecting text inside the box never
     // starts a native drag.
     this.dom.draggable = true;
@@ -1483,6 +1485,7 @@ class TextBoxView {
 
   deselectNode(): void {
     this.dom.classList.remove('textbox-selected');
+    this.picked = pickFrame(this.picked, false);
     this.dom.draggable = false;
   }
 
@@ -1516,6 +1519,7 @@ class TextBoxView {
 
   destroy(): void {
     unobserveFit(this.rotor);
+    pickFrame(this.picked, false);
   }
 }
 

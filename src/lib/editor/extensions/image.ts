@@ -440,6 +440,14 @@ export function sinkFrame(d: HTMLElement, attrs: { wrap?: unknown; wrapOffsetY?:
 
 // A press on a frame or its handles is the node view's (stopEvent), so the browser moves no
 // focus: without it the keys meant for the selected frame (Delete, undo, copy) go nowhere.
+// A selected frame marks its page sheet, whose header and footer zones then let presses
+// through to its handles (HeaderFooterLayer): it keeps its own stacking, behind them too.
+export function pickFrame(el: HTMLElement | null, on = true): HTMLElement | null {
+  const paper = on ? el?.closest<HTMLElement>('.paper') ?? null : el;
+  paper?.classList.toggle('frame-picked', on);
+  return on ? paper : null;
+}
+
 export function takeFocus(view: EditorView): void {
   if (!view.hasFocus()) view.focus();
 }
@@ -976,6 +984,7 @@ const WAITING_SRC = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http:/
 // aspect-locked, edges single-axis) and a rotate grip — all rotating with the image.
 class ImageView {
   dom: HTMLElement;
+  private picked: HTMLElement | null = null;
   private rotor: HTMLElement;
   private img: HTMLImageElement;
   private badge: HTMLElement;
@@ -1313,6 +1322,7 @@ class ImageView {
 
   destroy(): void {
     this.unwait?.();
+    pickFrame(this.picked, false);
   }
 
   private adoptNaturalSize(): void {
@@ -1464,10 +1474,12 @@ class ImageView {
 
   selectNode(): void {
     this.dom.classList.add('image-selected');
+    this.picked = pickFrame(this.dom);
   }
 
   deselectNode(): void {
     this.dom.classList.remove('image-selected');
+    this.picked = pickFrame(this.picked, false);
   }
 
   ignoreMutation(): boolean {
