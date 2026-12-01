@@ -36,6 +36,18 @@ it('keeps the x that centres a side-wrapped frame on the column or the page', ()
   expect(boxes.map((b) => b.attrs.wrapOffset)).toEqual([3, 3.5]);
 });
 
+// A band leads its paragraph whatever its offset counts from, as an edit leads it.
+it('leads a band placed from its line, as an edit would', () => {
+  const band = (from: string) => `<w:p><w:r><w:t>text before </w:t></w:r><w:r><w:drawing><wp:anchor allowOverlap="1"><wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH>`
+    + `<wp:positionV relativeFrom="${from}"><wp:posOffset>360000</wp:posOffset></wp:positionV><wp:extent cx="3600000" cy="360000"/><wp:wrapTopAndBottom/><wp:docPr id="1" name="Box"/>`
+    + '<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr txBox="1"/>'
+    + '<wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="3600000" cy="360000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></wps:spPr>'
+    + '<wps:txbx><w:txbxContent><w:p><w:r><w:t>box</w:t></w:r></w:p></w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp>'
+    + '</a:graphicData></a:graphic></wp:anchor></w:drawing></w:r></w:p>';
+  const paras = importDocx(docxOf(band('paragraph') + band('line'))).content.content;
+  expect(paras.slice(0, 2).map((p: N) => p.content[0].type)).toEqual(['textBox', 'textBox']);
+});
+
 // A shape's spPr leaves fill and line to its wps:style theme references; a custom outline
 // takes the xfrm's flips.
 describe('a DrawingML shape', () => {

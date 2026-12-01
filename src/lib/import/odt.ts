@@ -489,9 +489,9 @@ export const fromLine = new WeakSet<object>();
 // A box read from an ODF text frame, whose border lies inside it: its band is not moved.
 const textFrame = new WeakSet<object>();
 
-// A side-wrapped or top-and-bottom picture or box counts from its paragraph's top wherever
-// its anchor stands in the text, while the editor sets a float no higher than its anchor's
-// line: it leads, bands top to bottom. Offsets count from the block's top, `spaceCm` above its text.
+// A side or band frame counts from its paragraph's top wherever its anchor stands, the editor
+// sets a float no higher than its anchor's line: it leads, bands top to bottom, one placed from
+// its line too, as an edit leads it (leadBandsPlugin). `spaceCm` is the space above the text.
 export function sinkOffsetFrames(content: { type: string; text?: string; attrs?: Record<string, unknown> }[], spaceCm = 0): void {
   const band = (n: { type: string; attrs?: Record<string, unknown> }) =>
     (n.type === 'image' || n.type === 'textBox') && n.attrs?.wrap === 'topBottom';
@@ -507,7 +507,7 @@ export function sinkOffsetFrames(content: { type: string; text?: string; attrs?:
     if (y > 0) n.attrs.wrapOffsetY = y; else delete n.attrs.wrapOffsetY;
   }
   const placed = (n: { type: string; attrs?: Record<string, unknown> }) => (n.type === 'image' || n.type === 'textBox')
-    && !n.attrs!.wrapFromPage && !n.attrs!.wrapFromBody && typeof n.attrs!.anchorPage !== 'number' && !fromLine.has(n.attrs!);
+    && !n.attrs!.wrapFromPage && !n.attrs!.wrapFromBody && typeof n.attrs!.anchorPage !== 'number' && (band(n) || !fromLine.has(n.attrs!));
   const rank = (n: { type: string; attrs?: Record<string, unknown> }) => !placed(n) ? Infinity
     : n.attrs!.wrap === 'left' || n.attrs!.wrap === 'right' ? -Infinity
     : band(n) ? (n.attrs!.wrapOffsetY as number | undefined) ?? 0 : Infinity;
