@@ -317,10 +317,13 @@ interface FontProfile {
   sans?: boolean;
   mono?: boolean;
   singleLine?: number;
+  /** LibreOffice's stand-in's metrics: units per em, win ascent, win descent, hhea leading past them. */
+  lo?: readonly [number, number, number, number];
   noBold?: boolean;
   wideQuotes?: boolean;
 }
-const SANS = { stack: "'Arial', 'Liberation Sans'", sans: true };
+const SANS = { stack: "'Arial', 'Liberation Sans'", sans: true, lo: [2048, 1854, 434, 67] as const };
+const CARLITO = { singleLine: 1.2208, lo: [2048, 1950, 550, 0] as const };
 // Measured in Word: 22pt SimSun at 1.15 sets 32.9pt lines. It sets FangSong_GB2312 in
 // SimSun where the font is missing, and LibreOffice's fallback measures 1.34.
 const SONG = { singleLine: 1.3, noBold: true, wideQuotes: true };
@@ -328,12 +331,12 @@ const CJK_NO_BOLD = { noBold: true, wideQuotes: true };
 const SEGOE = { singleLine: 1.33 };
 const line = (singleLine: number) => ({ singleLine });
 const FONT_PROFILES: Record<string, FontProfile> = {
-  'Liberation Serif': { stack: "'Liberation Serif', 'Times New Roman'" },
+  'Liberation Serif': { stack: "'Liberation Serif', 'Times New Roman'", lo: [2048, 1825, 443, 87] },
   'Liberation Sans': SANS,
   Arial: SANS,
-  Calibri: { singleLine: 1.2208 },
-  'Calibri Light': { singleLine: 1.2208 },
-  Carlito: { singleLine: 1.2208 },
+  Calibri: CARLITO,
+  'Calibri Light': CARLITO,
+  Carlito: CARLITO,
   // Word sets Segoe UI's win metrics, (2210 + 514) / 2048; Selawik, its open stand-in, shares them.
   'Segoe UI': SEGOE, 'Segoe UI Semibold': SEGOE, 'Segoe UI Semilight': SEGOE, 'Segoe UI Light': SEGOE,
   'Segoe UI Black': SEGOE, Selawik: SEGOE,
@@ -415,6 +418,28 @@ export function singleLineHeight(fontFamily?: string): number {
   return (fontFamily && (FONT_PROFILES[fontFamily]?.singleLine ?? measuredLine(fontFamily))) || 1.15;
 }
 
+// LibreOffice's single line: ascent and descent rounded to 1/6 twip, their sum to twips, plus
+// the leading rounded the same way (probed 7–30.5pt). Other faces: the total in twips.
+export function naturalLinePt(family: string | undefined, sizePt: number): number {
+  const lo = family ? fontProfile(family).lo : FONT_PROFILES['Liberation Serif'].lo;
+  if (!lo) return Math.round(sizePt * singleLineHeight(family) * 20) / 20;
+  const [upm, asc, desc, lead] = lo;
+  const sixth = (v: number) => Math.round((v / upm) * sizePt * 120);
+  return (Math.round((sixth(asc) + sixth(desc)) / 6) + Math.round(sixth(lead) / 6)) / 20;
+}
+
+// The same rounding as editor.css's `--natural-lh` length, per family; [] where the inherited one holds.
+export function naturalLineDeclarations(family: string, always = false): string[] {
+  const lh = singleLineHeight(family);
+  const lo = fontProfile(family).lo;
+  if (!lo && lh === 1.15 && !always) return [];
+  if (!lo) return [`--natural-line: ${lh}`, `--natural-lh: round(${lh}em, 0.05pt)`];
+  const [upm, asc, desc, lead] = lo;
+  const sixth = (v: number) => `round(${v / upm}em, calc(1pt / 120))`;
+  // A sum of sixths often ends on half a twip, which rounds up: the 0.002pt keeps float error from it.
+  return [`--natural-line: ${lh}`, `--natural-lh: calc(round(${sixth(asc)} + ${sixth(desc)} + 0.002pt, 0.05pt) + round(${sixth(lead)} + 0.002pt, 0.05pt))`];
+}
+
 // Any other installed family: Chromium's `line-height: normal` (hhea), Word's win line where
 // they agree; a missing family measures as its fallback and keeps the default.
 // ponytail: cached once, so a face registered later (embedded, on reload) keeps the fallback's.
@@ -456,7 +481,8 @@ export function textDeclarations(t: TextProps, asBlock = false): string[] {
   out.push(...fontPairDeclarations(t.fontFamily, t.fontFamilyAsian));
   if (t.fontFamily) {
     const lh = singleLineHeight(t.fontFamily);
-    if (lh !== 1.15) out.push(`${asBlock ? '--natural-line' : 'line-height'}: ${lh}`);
+    if (asBlock) out.push(...naturalLineDeclarations(t.fontFamily));
+    else if (lh !== 1.15) out.push(`line-height: ${lh}`);
   }
   if (finite(t.fontSizePt)) out.push(`font-size: ${t.fontSizePt}pt`);
   if (finite(t.letterSpacingPt)) out.push(`letter-spacing: ${t.letterSpacingPt}pt`);
