@@ -152,8 +152,8 @@ servidor em [`relay/`](../../relay) publicado com cada versão como
   (em inglês).
 - **Desenvolvimento:** `npm run relay` ao lado de `npm run dev`.
 
-A imagem de contentor da aplicação sem `EDENTEXT_RELAY_UPSTREAM` nem um proxy próprio, o arquivo zip da
-versão e [edentext.app](https://edentext.app) não oferecem sessões.
+A imagem de contentor da aplicação sem `EDENTEXT_RELAY_UPSTREAM` nem um proxy próprio e o arquivo zip da
+versão não oferecem sessões. [edentext.app](https://edentext.app) usa um relay próprio em `relay.edentext.app`.
 
 ## Aplicação para computador
 

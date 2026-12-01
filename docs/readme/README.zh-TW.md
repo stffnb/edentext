@@ -133,8 +133,8 @@ EdenText 是在瀏覽器中執行、功能強大的文書處理軟體，從隨�
   伺服器的限制以環境變數設定，詳見 [`relay/CLAUDE.md`](../../relay/CLAUDE.md)（英文）。
 - **開發**：在 `npm run dev` 之外再執行 `npm run relay`。
 
-未設定 `EDENTEXT_RELAY_UPSTREAM`、也沒有自己的代理伺服器的應用程式容器映像檔、版本壓縮檔以及
-[edentext.app](https://edentext.app) 都不提供工作階段。
+未設定 `EDENTEXT_RELAY_UPSTREAM`、也沒有自己的代理伺服器的應用程式容器映像檔以及版本壓縮檔
+都不提供工作階段。[edentext.app](https://edentext.app) 使用自己位於 `relay.edentext.app` 的中繼。
 
 ## 桌面應用程式
 

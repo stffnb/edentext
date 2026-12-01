@@ -145,8 +145,8 @@ EdenText는 간단한 메모부터 책 한 권 분량의 원고까지 쓸 수 �
   목록은 [`relay/CLAUDE.md`](../../relay/CLAUDE.md)(영어)에 있습니다.
 - **개발**: `npm run dev`와 함께 `npm run relay`를 실행합니다.
 
-`EDENTEXT_RELAY_UPSTREAM`도, 직접 운영하는 프록시도 없는 앱 컨테이너 이미지, 릴리스 압축 파일,
-[edentext.app](https://edentext.app)에서는 세션을 사용할 수 없습니다.
+`EDENTEXT_RELAY_UPSTREAM`도, 직접 운영하는 프록시도 없는 앱 컨테이너 이미지와 릴리스 압축 파일에서는
+세션을 사용할 수 없습니다. [edentext.app](https://edentext.app)은 `relay.edentext.app`에 있는 자체 릴레이를 사용합니다.
 
 ## 데스크톱 앱
 

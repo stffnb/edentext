@@ -147,8 +147,8 @@ only appears where the app finds one:
   relay’s limits are environment variables, listed in [`relay/CLAUDE.md`](relay/CLAUDE.md).
 - **Development:** `npm run relay` beside `npm run dev`.
 
-The app image without `EDENTEXT_RELAY_UPSTREAM` or a proxy of your own, the release archive and
-[edentext.app](https://edentext.app) do not offer sessions.
+The app image without `EDENTEXT_RELAY_UPSTREAM` or a proxy of your own and the release
+archive do not offer sessions. [edentext.app](https://edentext.app) uses its own relay at `relay.edentext.app`.
 
 ## Desktop app
 

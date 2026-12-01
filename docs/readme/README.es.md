@@ -152,8 +152,8 @@ La orden «Colaborar» solo aparece donde la app encuentra uno:
   (en inglés).
 - **Desarrollo:** `npm run relay` junto a `npm run dev`.
 
-La imagen de contenedor de la app sin `EDENTEXT_RELAY_UPSTREAM` ni un proxy propio, el archivo zip de cada
-versión y [edentext.app](https://edentext.app) no ofrecen sesiones.
+La imagen de contenedor de la app sin `EDENTEXT_RELAY_UPSTREAM` ni un proxy propio y el archivo zip de cada
+versión no ofrecen sesiones. [edentext.app](https://edentext.app) usa su propio relay en `relay.edentext.app`.
 
 ## Aplicación de escritorio
 

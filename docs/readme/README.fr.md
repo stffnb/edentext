@@ -159,8 +159,8 @@ La commande « Collaborer » n’apparaît que là où l’application en trouve
   [`relay/CLAUDE.md`](../../relay/CLAUDE.md) (en anglais).
 - **Développement :** `npm run relay` à côté de `npm run dev`.
 
-L’image de conteneur de l’application sans `EDENTEXT_RELAY_UPSTREAM` ni votre propre proxy, l’archive de
-version et [edentext.app](https://edentext.app) ne proposent pas de sessions.
+L’image de conteneur de l’application sans `EDENTEXT_RELAY_UPSTREAM` ni votre propre proxy et l’archive de
+version ne proposent pas de sessions. [edentext.app](https://edentext.app) utilise son propre relais sur `relay.edentext.app`.
 
 ## Application de bureau
 

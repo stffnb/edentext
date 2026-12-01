@@ -146,8 +146,8 @@ EdenText — потужний текстовий процесор у брауз�
   [`relay/CLAUDE.md`](../../relay/CLAUDE.md) (англійською).
 - **Розробка:** `npm run relay` поруч із `npm run dev`.
 
-Образ контейнера застосунку без `EDENTEXT_RELAY_UPSTREAM` чи власного проксі, архів релізу та
-[edentext.app](https://edentext.app) сеансів не пропонують.
+Образ контейнера застосунку без `EDENTEXT_RELAY_UPSTREAM` чи власного проксі та архів релізу
+сеансів не пропонують. [edentext.app](https://edentext.app) використовує власний ретранслятор `relay.edentext.app`.
 
 ## Настільний застосунок
 

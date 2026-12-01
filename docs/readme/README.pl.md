@@ -152,8 +152,8 @@ Polecenie „Współpraca” pojawia się tylko tam, gdzie aplikacja go znajdzie
   [`relay/CLAUDE.md`](../../relay/CLAUDE.md) (po angielsku).
 - **Rozwój:** `npm run relay` obok `npm run dev`.
 
-Obraz kontenera aplikacji bez `EDENTEXT_RELAY_UPSTREAM` i bez własnego serwera proxy, archiwum z wydania
-i [edentext.app](https://edentext.app) nie oferują sesji.
+Obraz kontenera aplikacji bez `EDENTEXT_RELAY_UPSTREAM` i bez własnego serwera proxy oraz archiwum z wydania
+nie oferują sesji. [edentext.app](https://edentext.app) korzysta z własnego serwera relay pod adresem `relay.edentext.app`.
 
 ## Aplikacja desktopowa
 

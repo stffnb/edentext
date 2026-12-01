@@ -151,8 +151,8 @@ compare solo dove l'app ne trova uno:
   (in inglese).
 - **Sviluppo:** `npm run relay` accanto a `npm run dev`.
 
-L'immagine container dell'app senza `EDENTEXT_RELAY_UPSTREAM` né un proxy proprio, l'archivio della release
-e [edentext.app](https://edentext.app) non offrono sessioni.
+L'immagine container dell'app senza `EDENTEXT_RELAY_UPSTREAM` né un proxy proprio e l'archivio della release
+non offrono sessioni. [edentext.app](https://edentext.app) usa un proprio relay su `relay.edentext.app`.
 
 ## App desktop
 

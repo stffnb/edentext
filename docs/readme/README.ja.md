@@ -149,8 +149,8 @@ EdenText はブラウザーで動く高機能なワープロです。ちょっ�
   [`relay/CLAUDE.md`](../../relay/CLAUDE.md)（英語）にあります。
 - **開発**：`npm run dev` と並行して `npm run relay` を実行します。
 
-`EDENTEXT_RELAY_UPSTREAM` も独自のプロキシもないアプリのコンテナイメージ、リリースの zip アーカイブ、
-[edentext.app](https://edentext.app) ではセッションを利用できません。
+`EDENTEXT_RELAY_UPSTREAM` も独自のプロキシもないアプリのコンテナイメージと、リリースの zip アーカイブでは
+セッションを利用できません。[edentext.app](https://edentext.app) は `relay.edentext.app` の専用リレーを使います。
 
 ## デスクトップアプリ
 

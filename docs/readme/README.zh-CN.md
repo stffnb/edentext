@@ -131,8 +131,8 @@ EdenText 是一款基于网页、功能强大的文字处理软件，从随手�
   限制通过环境变量设置，详见 [`relay/CLAUDE.md`](../../relay/CLAUDE.md)（英文）。
 - **开发**：在 `npm run dev` 之外再运行 `npm run relay`。
 
-未设置 `EDENTEXT_RELAY_UPSTREAM`、也没有自己的代理服务器的应用容器镜像、发行版压缩包以及
-[edentext.app](https://edentext.app) 都不提供会话功能。
+未设置 `EDENTEXT_RELAY_UPSTREAM`、也没有自己的代理服务器的应用容器镜像以及发行版压缩包
+都不提供会话功能。[edentext.app](https://edentext.app) 使用自己位于 `relay.edentext.app` 的中继。
 
 ## 桌面应用
 

@@ -157,8 +157,8 @@ Carroll, και τα δύο κοινό κτήμα.
   [`relay/CLAUDE.md`](../../relay/CLAUDE.md) (στα αγγλικά).
 - **Ανάπτυξη:** `npm run relay` δίπλα στο `npm run dev`.
 
-Το container image της εφαρμογής χωρίς `EDENTEXT_RELAY_UPSTREAM` ή δικό σας διακομιστή μεσολάβησης, το
-αρχείο zip της έκδοσης και το [edentext.app](https://edentext.app) δεν προσφέρουν συνεδρίες.
+Το container image της εφαρμογής χωρίς `EDENTEXT_RELAY_UPSTREAM` ή δικό σας διακομιστή μεσολάβησης και το
+αρχείο zip της έκδοσης δεν προσφέρουν συνεδρίες. Το [edentext.app](https://edentext.app) χρησιμοποιεί δικό του relay στο `relay.edentext.app`.
 
 ## Εφαρμογή για υπολογιστή
 

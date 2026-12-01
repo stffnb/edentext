@@ -154,8 +154,8 @@
   [`relay/CLAUDE.md`](../../relay/CLAUDE.md) (بالإنجليزية).
 - **أثناء التطوير:** شغّل `npm run relay` إلى جانب `npm run dev`.
 
-أما صورة حاوية التطبيق دون `EDENTEXT_RELAY_UPSTREAM` أو خادم وكيل خاص بك، وأرشيف الإصدار،
-و[edentext.app](https://edentext.app) فلا تتيح الجلسات.
+أما صورة حاوية التطبيق دون `EDENTEXT_RELAY_UPSTREAM` أو خادم وكيل خاص بك، وأرشيف الإصدار، فلا تتيح الجلسات.
+ويستخدم [edentext.app](https://edentext.app) خادم ترحيل خاصًا به على `relay.edentext.app`.
 
 ## تطبيق سطح المكتب
 

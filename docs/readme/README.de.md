@@ -153,8 +153,8 @@ veröffentlicht wird. Der Befehl „Zusammenarbeiten“ erscheint nur, wo die Ap
   [`relay/CLAUDE.md`](../../relay/CLAUDE.md) (englisch).
 - **Entwicklung:** `npm run relay` neben `npm run dev`.
 
-Das Container-Image der App ohne `EDENTEXT_RELAY_UPSTREAM` oder einen eigenen Proxy, das Release-Archiv
-und [edentext.app](https://edentext.app) bieten keine Sitzungen an.
+Das Container-Image der App ohne `EDENTEXT_RELAY_UPSTREAM` oder einen eigenen Proxy und das Release-Archiv
+bieten keine Sitzungen an. [edentext.app](https://edentext.app) nutzt einen eigenen Relay unter `relay.edentext.app`.
 
 ## Desktop-App
 

@@ -115,7 +115,7 @@ jobs:
       - run: npm run test:monkey
 
   # Shared sessions on the dev server: undo per client and the relay end to end. Its own
-  # job, since it takes 20 minutes, and none deploy waits for: the site offers no sessions.
+  # job, since it takes 20 minutes; deploy waits for it, as the site offers sessions.
   collab:
     strategy:
       fail-fast: false
@@ -141,7 +141,7 @@ jobs:
   # Publishes dist/ to GitHub Pages only once the legs it needs are green, so a red
   # push keeps the last good version live. Pages source must be "GitHub Actions".
   deploy:
-    needs: [check-and-test, lo-roundtrip, browser]
+    needs: [check-and-test, lo-roundtrip, browser, collab]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -162,10 +162,12 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      # Only the site build counts visits; see goatcounter() in vite.config.ts.
+      # Only the site build counts visits (goatcounter() in vite.config.ts) and offers
+      # sessions, through the relay at relay.edentext.app (docs/architecture/collab-relay.md).
       - run: npm run build
         env:
           GOATCOUNTER: https://edentext.goatcounter.com/count
+          VITE_COLLAB_RELAY: wss://relay.edentext.app/relay
       - id: pages
         uses: actions/configure-pages@v6
       # A tab opened before this deploy still loads its build's lazy chunks by their hashed

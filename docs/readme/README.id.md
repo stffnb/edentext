@@ -154,8 +154,8 @@ yang diterbitkan bersama setiap rilis sebagai `ghcr.io/stffnb/edentext-relay`. P
   (dalam bahasa Inggris).
 - **Pengembangan:** `npm run relay` di samping `npm run dev`.
 
-Image container aplikasi tanpa `EDENTEXT_RELAY_UPSTREAM` atau proxy sendiri, arsip rilis, dan
-[edentext.app](https://edentext.app) tidak menyediakan sesi.
+Image container aplikasi tanpa `EDENTEXT_RELAY_UPSTREAM` atau proxy sendiri dan arsip rilis tidak
+menyediakan sesi. [edentext.app](https://edentext.app) memakai relay sendiri di `relay.edentext.app`.
 
 ## Aplikasi desktop
 
