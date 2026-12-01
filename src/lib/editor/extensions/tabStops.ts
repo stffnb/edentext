@@ -127,7 +127,8 @@ function tabPositions(node: PmNode, blockPos: number): number[] {
   return out;
 }
 
-type TabWidth = { pos: number; width: number; leader: string | null; rtl?: boolean };
+// `over`: px the segment behind the tab runs past the line end, at `end` (tabsOverMargin).
+type TabWidth = { pos: number; width: number; leader: string | null; rtl?: boolean; over?: number; end?: number };
 // Doc positions where a run of tabs has to start a new line.
 export type TabLayout = { widths: TabWidth[]; breaks: number[] };
 
@@ -143,6 +144,7 @@ export function sameLayout({ widths, breaks }: TabLayout, live: Decoration[]): b
   return tabs.length === sorted.length && wraps.length === at.length
     && sorted.every((w, i) => tabs[i].from === w.pos && (tabs[i].spec.leader ?? null) === (w.leader ?? null)
       && !tabs[i].spec.rtl === !w.rtl
+      && Math.abs((tabs[i].spec.over ?? 0) - (w.over ?? 0)) < SAME_WIDTH_PX
       && Math.abs(tabs[i].spec.width - w.width) < SAME_WIDTH_PX)
     && at.every((p, i) => wraps[i] === p);
 }
@@ -258,6 +260,15 @@ function runBreaks(view: EditorView, blockEl: HTMLElement, tabs: number[], stops
   return out;
 }
 
+// A section with side margins of its own insets its top-level blocks (editor.css), and
+// its stops count from that inset margin.
+function sectionOrigin(dom: HTMLElement, blockEl: Node | null, origin: Origin, scale: number): Origin {
+  let top = blockEl instanceof HTMLElement ? blockEl : null;
+  while (top && top.parentElement !== dom) top = top.parentElement;
+  const inset = top ? parseFloat(getComputedStyle(top).getPropertyValue(origin.rtl ? '--sec-inset-right' : '--sec-inset-left')) || 0 : 0;
+  return inset ? { ...origin, x: origin.x + (origin.rtl ? -inset : inset) * scale } : origin;
+}
+
 function measure(view: EditorView): TabLayout {
   const dom = view.dom as HTMLElement;
   const tipRect = dom.getBoundingClientRect();
@@ -271,6 +282,9 @@ function measure(view: EditorView): TabLayout {
   const rtl: Origin = { x: tipRect.right - parseFloat(tipStyle.paddingRight || '0') * scale, rtl: true };
   // Only a document that names a direction pays for reading each block's.
   const mixed = dom.closest('[dir]')?.getAttribute('dir') === 'rtl' || !!dom.querySelector('[dir]');
+  // A Word document's stops hold past the right indent and margin (LibreOffice's
+  // TabOverMargin, probed); elsewhere a stop past the line end is drawn at it.
+  const overMargin = !!dom.closest('[data-spacing-model="max"]');
   const out: TabWidth[] = [];
   const breaks: number[] = [];
 
@@ -279,12 +293,12 @@ function measure(view: EditorView): TabLayout {
     const tabs = tabPositions(node, pos);
     if (!tabs.length) return false;
     const blockEl = view.nodeDOM(pos);
-    const origin = mixed && blockEl instanceof HTMLElement && isRtl(blockEl) ? rtl : ltr;
+    const origin = sectionOrigin(dom, blockEl, mixed && blockEl instanceof HTMLElement && isRtl(blockEl) ? rtl : ltr, scale);
     const blockRect = blockEl instanceof HTMLElement ? blockEl.getBoundingClientRect() : null;
-    const stops = blockRect
-      ? clampStops(stopsOf(node), cmFrom(origin, origin.rtl ? blockRect.left : blockRect.right, scale) - 0.03)
-      : stopsOf(node);
-    if (blockEl instanceof HTMLElement) breaks.push(...runBreaks(view, blockEl, tabs, stops, scale, origin));
+    const lineEnd = blockRect ? cmFrom(origin, origin.rtl ? blockRect.left : blockRect.right, scale) - 0.03 : NaN;
+    const clamped = blockRect ? clampStops(stopsOf(node), lineEnd) : stopsOf(node);
+    if (blockEl instanceof HTMLElement) breaks.push(...runBreaks(view, blockEl, tabs, clamped, scale, origin));
+    const stops = overMargin && !origin.rtl && blockRect ? stopsOf(node) : clamped;
     if (!stops.length) return false;
     const blockEnd = pos + node.nodeSize - 1;
 
@@ -322,12 +336,14 @@ function measure(view: EditorView): TabLayout {
         if (stop.align === 'center') back /= 2;
         width -= back;
       }
-      out.push({
-        pos: tabPos, width: Math.max(0, Math.round(width * 100) / 100), leader: normalizeLeader(stop.leader),
-        ...(origin.rtl ? { rtl: true } : {}),
-      });
       // The segment sits behind a start stop, astride a centred one and ahead of the rest.
       pen = stop.align === 'left' ? stop.pos + segCm : stop.align === 'center' ? stop.pos + segCm / 2 : stop.pos;
+      // Only an aligned segment ends at its stop; a start stop's may wrap on.
+      const over = stops === clamped || stop.align === 'left' ? 0 : Math.round(Math.max(0, pen - lineEnd) * PX_PER_CM * 100) / 100;
+      out.push({
+        pos: tabPos, width: Math.max(0, Math.round(width * 100) / 100), leader: normalizeLeader(stop.leader),
+        ...(origin.rtl ? { rtl: true } : {}), ...(over > 0 ? { over, end: segEnd } : {}),
+      });
     }
     return false;
   });
@@ -630,14 +646,19 @@ export const TabStops = Extension.create({
               // The margin before the tab (left, or right in a right-to-left block): the gap
               // is the tab's own advance, so a caret placed after the tab has to sit past it.
               // On the far side it stayed at the old x until the next keystroke moved it.
-              const advance = `tab-size:0;margin-${w.rtl ? 'right' : 'left'}:${w.width}px`;
+              const advance = `tab-size:0;margin-${w.rtl ? 'right' : 'left'}:${w.width}px${w.over ? `;margin-right:-${w.over}px` : ''}`;
               return Decoration.inline(w.pos, w.pos + 1, w.leader
                 // The fill is a ::before clipped to the gap (editor.css), so the leader
                 // stays out of the document's text.
                 ? { style: `${advance};--leader-w:${w.width}px`, class: tabClass(!!w.rtl, true), 'data-leader': w.leader }
                 : { style: advance, ...(w.rtl ? { class: tabClass(true, false) } : {}) },
-                { width: w.width, leader: w.leader, ...(w.rtl ? { rtl: true } : {}) });
+                { width: w.width, leader: w.leader, ...(w.rtl ? { rtl: true } : {}), ...(w.over ? { over: w.over } : {}) });
             });
+            // A segment past the line end is laid out short of it by its overrun, so the line
+            // holds it, and drawn that much further on.
+            for (const w of widths) {
+              if (w.over && w.end != null && w.end > w.pos + 1) decos.push(Decoration.inline(w.pos + 1, w.end, { style: `position:relative;left:${w.over}px` }));
+            }
             // The tabs the line can't hold move to the next one, where the grid starts
             // over — which is what CSS does after a <br> anyway.
             for (const at of breaks) {
