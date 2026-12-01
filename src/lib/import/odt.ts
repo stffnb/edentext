@@ -2315,6 +2315,7 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
     sheet.list[name] = listStyleFromOdf(name, el, sheet.list[name]?.builtin, resolver);
   }
   sheet.outline = outlineFromOdf(resolver.outlineStyle(), ctx);
+  if (Object.keys(resolver.fontClasses).length) sheet.fontClasses = resolver.fontClasses;
   return sheet;
 }
 

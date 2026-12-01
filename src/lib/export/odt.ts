@@ -16,7 +16,7 @@ import { FOLD_MARK_MM, PUNCH_MARK_MM, MARK_START_MM, FOLD_MARK_LEN_MM, PUNCH_MAR
 import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../storage/lineNumbering';
 import { DEFAULT_LINE_GRID, type LineGrid } from '../storage/lineGrid';
 import { asianLang, cjkDocFont, langSlot, odfFromTag, tagFromOdf, westLang, type ExportLanguage } from '../storage/documentLanguage';
-import { builtinStyleSheet, DEFAULT_STYLE, resolveStyle, type StyleSheet, type TextProps, type ParaProps } from '../styles/styleSheet';
+import { builtinStyleSheet, DEFAULT_STYLE, fontClass, resolveStyle, type StyleSheet, type TextProps, type ParaProps } from '../styles/styleSheet';
 import type { EmbeddedFont } from '../fonts/embeddedFonts';
 import { HEADING_STYLE_OVERRIDES, HEADING_FONT, HEADING_LEVELS, MAX_HEADING_LEVEL } from '../styles/headings';
 import {
@@ -5239,20 +5239,29 @@ function dropKitAsianFonts(odtBytes: Uint8Array): Uint8Array {
 
 // ODF requires a <style:font-face> for every font name a part references. odf-kit
 // declares the western names it wrote; an asian name set on its own is declared here.
-function declareReferencedFonts(odtBytes: Uint8Array): Uint8Array {
+// Each states the class the editor falls back by, which LibreOffice substitutes by.
+const FACE_CLASS = { serif: ['roman', 'variable'], sans: ['swiss', 'variable'], mono: ['modern', 'fixed'] };
+function declareReferencedFonts(odtBytes: Uint8Array, sheet: StyleSheet): Uint8Array {
   const files = unzipSync(odtBytes);
   for (const part of ['content.xml', 'styles.xml'] as const) {
     const bytes = files[part];
     if (!bytes) continue;
-    const xml = strFromU8(bytes);
+    let xml = strFromU8(bytes);
     const declared = new Set([...xml.matchAll(/<style:font-face style:name="([^"]*)"/g)].map((m) => m[1]));
     const missing = [...new Set([...xml.matchAll(/style:font-name(?:-asian|-complex)?="([^"]*)"/g)].map((m) => m[1]))]
       .filter((name) => name && !declared.has(name));
-    if (!missing.length) continue;
-    const decls = missing.map((name) => `<style:font-face style:name="${name}" svg:font-family="${/\s/.test(name) ? `&apos;${name}&apos;` : name}"/>`).join('');
-    files[part] = strToU8(xml.includes('</office:font-face-decls>')
-      ? xml.replace('</office:font-face-decls>', `${decls}</office:font-face-decls>`)
-      : xml.replace(/<office:automatic-styles\b/, `<office:font-face-decls>${decls}</office:font-face-decls>$&`));
+    if (missing.length) {
+      const decls = missing.map((name) => `<style:font-face style:name="${name}" svg:font-family="${/\s/.test(name) ? `&apos;${name}&apos;` : name}"/>`).join('');
+      xml = xml.includes('</office:font-face-decls>')
+        ? xml.replace('</office:font-face-decls>', `${decls}</office:font-face-decls>`)
+        : xml.replace(/<office:automatic-styles\b/, `<office:font-face-decls>${decls}</office:font-face-decls>$&`);
+    }
+    xml = xml.replace(/<style:font-face style:name="([^"]*)"([^>]*?)(\/?>)/g, (_, name: string, attrs: string, end: string) => {
+      const [generic, pitch] = FACE_CLASS[fontClass(unescapeXml(name), sheet.fontClasses)];
+      const rest = attrs.replace(/ style:font-(?:family-generic|pitch)="[^"]*"/g, '');
+      return `<style:font-face style:name="${name}"${rest} style:font-family-generic="${generic}" style:font-pitch="${pitch}"${end}`;
+    });
+    files[part] = strToU8(xml);
   }
   return rezipOdt(files);
 }
@@ -6396,7 +6405,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const withSections = applySectionMasterPages(withHf, hf?.sections ?? [], zoneXmlOf, margins, pageFormat, orientation,
     { header: docZones.header, footer: docZones.footer }, { header: headerDist, footer: footerDist }, borderInsetCm(decor), tableMargins);
   const withWatermark = applyFoldMarksOdf(applyWatermarkOdf(withSections, decor.watermark), foldMarks);
-  const withFonts = applyEmbeddedFontsOdf(declareReferencedFonts(withWatermark), fonts);
+  const withFonts = applyEmbeddedFontsOdf(declareReferencedFonts(withWatermark, styles), fonts);
   return zipFinal(collapseTableBorders(fillScriptSlots(declareLoext(applyOdfVersion(applyDocProperties(applyPageNumberStart(applySpacingModel(withFonts, spacingModel, spacingAtPageStart, balanceSpaces, recordLock?.key, rowHeights.some((r) => r?.includes('row-height='))), pageNumbering.start), props))))));
 }
 

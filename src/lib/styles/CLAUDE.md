@@ -27,6 +27,11 @@ A family without a line height there takes Chromium's `line-height: normal` wher
 (`singleLineHeight`), which matches Word's win-metric line for faces whose hhea agrees.
 A fixed-pitch family (a row's `mono`, or a name LibreOffice reads as one: `MONO_NAME`) falls
 back to `--font-mono`, the bundled Liberation Mono, as LibreOffice substitutes a mono face.
+Any other missing family falls back by the class its file declares (`fontClass`, kept in
+`StyleSheet.fontClasses`; serif when none), as LibreOffice on Linux substitutes (probed): ODF
+`style:font-pitch="fixed"` is mono, `font-family-generic="roman"` serif, any other or none sans;
+DOCX `w:family="swiss"` sans, anything else serif (neither `modern` nor `w:pitch` is mono).
+Both exports write the class back (every ODF font face; DOCX only sans and mono families).
 A name with a weight, width, slant or vendor suffix (`Arial Bold`, `Arial-BoldMT`) falls back to its
 base family's stack and class (`baseProfile`), as LibreOffice strips the suffix and never applies its
 weight (probed). Limitation: Chromium on macOS resolves PostScript names itself, so `Arial-BoldMT`

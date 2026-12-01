@@ -101,6 +101,9 @@ export type StyleSheet = {
   // Chapter numbering, one entry per heading level. null = the headings are unnumbered,
   // which is what a document that declares none has.
   outline?: OutlineNumbering | null;
+  // The class a file declares for a family the editor knows nothing of by name (sans or
+  // mono; serif is the default), which picks the bundled face a missing one falls back to.
+  fontClasses?: Record<string, FontClass>;
 };
 
 export const DEFAULT_STYLE = 'Standard';
@@ -151,7 +154,7 @@ export function mergeStoredSheet(stored: unknown): StyleSheet {
   const data = stored as
     | { v?: number; paragraph?: Record<string, Style>; character?: Record<string, Style>;
         table?: Record<string, TableStyle>; list?: Record<string, ListStyle>;
-        outline?: OutlineNumbering | null }
+        outline?: OutlineNumbering | null; fontClasses?: Record<string, FontClass> }
     | null;
   if (!data?.paragraph || typeof data.paragraph !== 'object') return sheet;
   const current = data.v === STYLE_SHEET_VERSION;
@@ -171,6 +174,7 @@ export function mergeStoredSheet(stored: unknown): StyleSheet {
     }
   }
   if (Array.isArray(data.outline)) sheet.outline = data.outline;
+  if (data.fontClasses && typeof data.fontClasses === 'object') sheet.fontClasses = data.fontClasses;
   return sheet;
 }
 
@@ -283,8 +287,23 @@ export function cssFontFamily(name: string): string {
 
 // A fixed-pitch family falls back to a fixed-pitch face, as LibreOffice substitutes one.
 function genericTail(name: string): string {
+  const c = fontClass(name);
+  return `var(${c === 'mono' ? '--font-mono' : c === 'sans' ? '--font-heading' : '--font-serif'})`;
+}
+
+// The open document's declared classes (`StyleSheet.fontClasses`), set with the sheet and
+// before its content renders. A class LibreOffice reads off the name beats the declared one.
+export type FontClass = 'serif' | 'sans' | 'mono';
+let declaredClasses: Record<string, FontClass> = {};
+export function setFontClasses(classes: Record<string, FontClass> | undefined): void {
+  declaredClasses = classes ?? {};
+}
+export function nameFontClass(name: string): FontClass | undefined {
   const p = fontProfile(name);
-  return `var(${p.mono ? '--font-mono' : p.sans ? '--font-heading' : '--font-serif'})`;
+  return p.mono ? 'mono' : p.sans ? 'sans' : p.stack ? 'serif' : undefined;
+}
+export function fontClass(name: string, classes = declaredClasses): FontClass {
+  return nameFontClass(name) ?? classes[name] ?? 'serif';
 }
 
 // What a family's substitute does differently, one row per family. `stack`: the names it
@@ -350,7 +369,7 @@ function baseProfile(name: string): FontProfile {
   return MONO_NAME.test(name) ? { mono: true } : {};
 }
 // The names LibreOffice substitutes a missing family by a fixed-pitch face for (probed;
-// not by the declared style:font-pitch, and not for Inconsolata or Source Code Pro).
+// not for Inconsolata or Source Code Pro). Other names take the file's class (`fontClass`).
 const MONO_NAME = /\bMono\b|Courier|Consolas|Console|Cousine|Typewriter/i;
 
 // A family named in Han is a Chinese face all the same.

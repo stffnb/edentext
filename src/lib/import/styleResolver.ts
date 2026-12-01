@@ -9,6 +9,7 @@ import { DEFAULT_WATERMARK, normalizePageDecor, type PageDecor, type Watermark }
 import { DEFAULT_LINE_NUMBERING, normalizeLineNumbering, type LineNumbering } from '../storage/lineNumbering';
 import { DEFAULT_LINE_GRID, normalizeLineGrid, type LineGrid } from '../storage/lineGrid';
 import { mainOfSlots, tagFromOdf } from '../storage/documentLanguage';
+import { nameFontClass, type FontClass } from '../styles/styleSheet';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/script';
 
 // LibreOffice's (and Word's) name for the watermark shape — what tells it apart from an
@@ -198,6 +199,7 @@ export class StyleResolver {
   private defaults = new Map<string, StyleEntry>(); // family → style:default-style
   private fontFaces = new Map<string, string>();    // style:name → first font-family
   private fontSources: EmbeddedFontSource[] = [];   // embedded font binaries
+  readonly fontClasses: Record<string, FontClass> = {}; // sans/mono a family declares
   private listStyles = new Map<string, Element>();  // style:name → text:list-style
   private numberStyles = new Map<string, Element>(); // style:name → number:date/time-style
   // Section styles kept as raw elements: <style:columns> is a child element of
@@ -307,6 +309,11 @@ export class StyleResolver {
       const first = family ? family.split(',')[0].trim().replace(/^['"]|['"]$/g, '') : '';
       if (first) this.fontFaces.set(name, first);
       const cssFamily = first || name;
+      // LibreOffice (probed, Linux) substitutes a fixed pitch by a mono face, roman by a
+      // serif one and any other or no generic family by a sans one.
+      const cls = el.getAttributeNS(NS.style, 'font-pitch') === 'fixed' ? 'mono'
+        : el.getAttributeNS(NS.style, 'font-family-generic') === 'roman' ? 'serif' : 'sans';
+      if (cls !== 'serif' && !nameFontClass(cssFamily)) this.fontClasses[cssFamily] = cls;
       for (const uri of Array.from(el.getElementsByTagNameNS(NS.svg, 'font-face-uri'))) {
         const href = uri.getAttributeNS(NS.xlink, 'href');
         if (!href) continue;

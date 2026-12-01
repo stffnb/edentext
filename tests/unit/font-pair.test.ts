@@ -9,7 +9,11 @@ import Text from '@tiptap/extension-text';
 import { TextStyle } from '@tiptap/extension-text-style';
 import { FontFamily } from '../../src/lib/editor/extensions/fontFamily';
 import { BlockFontSize } from '../../src/lib/editor/extensions/blockFontSize';
-import { textDeclarations } from '../../src/lib/styles/styleSheet';
+import { builtinStyleSheet, setFontClasses, textDeclarations, type FontClass } from '../../src/lib/styles/styleSheet';
+import { buildOdt } from '../../src/lib/export/odt';
+import { buildDocx } from '../../src/lib/export/docx';
+import { importOdt } from '../../src/lib/import/odt';
+import { importDocx } from '../../src/lib/import/docx';
 import { uniformFont } from '../../src/lib/utils/selectionFormat';
 import { isAsianFont } from '../../src/lib/components/ribbon/fontList.svelte';
 import { TextSelection } from '@tiptap/pm/state';
@@ -85,6 +89,22 @@ describe('font pair rendering', () => {
     }
     expect(textDeclarations({ fontFamily: 'Liberation Mono' })).toContain("--font-west: 'Liberation Mono', 'Courier New'");
     expect(textDeclarations({ fontFamily: 'Monotype Corsiva' })).toContain('--font-tail: var(--font-serif)');
+  });
+
+  it('falls back by the class a file declares for a family unknown by name', async () => {
+    setFontClasses({ 'Zqx Grotesk': 'sans', 'Zqx Code': 'mono', 'Andale Mono': 'serif' });
+    expect(textDeclarations({ fontFamily: 'Zqx Grotesk' })).toContain('--font-tail: var(--font-heading)');
+    expect(textDeclarations({ fontFamily: 'Zqx Code' })).toContain('--font-tail: var(--font-mono)');
+    expect(textDeclarations({ fontFamily: 'Andale Mono' })).toContain('--font-tail: var(--font-mono)');
+    setFontClasses(undefined);
+    expect(textDeclarations({ fontFamily: 'Zqx Grotesk' })).toContain('--font-tail: var(--font-serif)');
+    // Both files keep it; DOCX has no mono class LibreOffice reads, so that one falls back serif.
+    const json = doc(...['Zqx Grotesk', 'Zqx Code', 'Zqx Antiqua'].map((f) => run(f, { fontFamily: f })));
+    const styles = { ...builtinStyleSheet(), fontClasses: { 'Zqx Grotesk': 'sans', 'Zqx Code': 'mono' } as Record<string, FontClass> };
+    expect(importOdt(await buildOdt(json, undefined, undefined, undefined, undefined, undefined, styles)).styles.fontClasses)
+      .toEqual({ 'Zqx Grotesk': 'sans', 'Zqx Code': 'mono' });
+    expect(importDocx(await buildDocx(json, undefined, undefined, undefined, undefined, undefined, styles)).styles.fontClasses)
+      .toEqual({ 'Zqx Grotesk': 'sans' });
   });
 
   it('strokes bold in a face without one and sets a Chinese face\'s quotes full width', () => {

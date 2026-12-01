@@ -68,7 +68,7 @@ const DOCX_PAGE_NUM_FORMAT = {
   '1': NumberFormat.DECIMAL, i: NumberFormat.LOWER_ROMAN, I: NumberFormat.UPPER_ROMAN,
   a: NumberFormat.LOWER_LETTER, A: NumberFormat.UPPER_LETTER,
 } as const;
-import { builtinStyleSheet, DEFAULT_STYLE, resolveStyle, type Style, type StyleSheet, type TextProps } from '../styles/styleSheet';
+import { builtinStyleSheet, DEFAULT_STYLE, fontClass, resolveStyle, type Style, type StyleSheet, type TextProps } from '../styles/styleSheet';
 import { parseTableLook, regionText, type TableStyle } from '../styles/tableStyles';
 import { findFormat, renderFormat, docxPicture, localeTag, DEFAULT_DATE_FORMAT, DEFAULT_TIME_FORMAT } from '../utils/dateTime';
 import { parseLatex } from '../math/latex';
@@ -2605,6 +2605,22 @@ function applyEndnoteImagesDocx(bytes: Uint8Array): Uint8Array {
   return zipSync(out);
 }
 
+// Post-pack pass: a sans or mono class the document declares for a family goes into the
+// font table, which LibreOffice substitutes a missing family by; serif is its default.
+function applyFontClassesDocx(bytes: Uint8Array, sheet: StyleSheet): Uint8Array {
+  if (!sheet.fontClasses) return bytes;
+  const files = unzipSync(bytes);
+  const tableBytes = files['word/fontTable.xml'];
+  if (!tableBytes) return bytes;
+  const parts = Object.keys(files).filter((k) => /^word\/[^/]+\.xml$/.test(k)).map((k) => strFromU8(files[k])).join('');
+  const used = new Set([...parts.matchAll(/w:(?:ascii|hAnsi)="([^"]*)"/g)].map((m) => m[1]));
+  const fonts = Object.entries(sheet.fontClasses).filter(([name]) => used.has(escapeXml(name)) && fontClass(name, sheet.fontClasses) !== 'serif')
+    .map(([name, cls]) => `<w:font w:name="${escapeXml(name)}"><w:family w:val="${cls === 'mono' ? 'modern' : 'swiss'}"/><w:pitch w:val="${cls === 'mono' ? 'fixed' : 'variable'}"/></w:font>`);
+  if (!fonts.length) return bytes;
+  files['word/fontTable.xml'] = strToU8(strFromU8(tableBytes).replace(/<w:fonts([^>]*)\/>/, '<w:fonts$1></w:fonts>').replace('</w:fonts>', fonts.join('') + '</w:fonts>'));
+  return zipSync(files);
+}
+
 // Post-pack pass: the fonts the opened file carried, embedded again. A Word font part is
 // obfuscated with a key of its own — the same XOR the importer undoes — so each cut gets a
 // fresh GUID, a relationship, and its <w:embed…> inside the family's <w:font>.
@@ -4281,7 +4297,7 @@ export async function buildDocx(
     ...(balanceSpaces ? ['balanceSingleByteDoubleByteWidth'] : []),
     ...(spacingAtPageStart ? [] : ['suppressSpBfAfterPgBrk']),
   ]);
-  const marked = applyRecordLockDocx(applySectionMarksDocx(applyEmbeddedFontsDocx(spaced, fonts)), recordLock);
+  const marked = applyRecordLockDocx(applySectionMarksDocx(applyEmbeddedFontsDocx(applyFontClassesDocx(spaced, styles), fonts)), recordLock);
   if (isEmptyPageDecor(decor)) return patchPackedXml(orderDocxSettings(marked));
   const pt = (cm: number) => (cm / 2.54) * 72;
   return patchPackedXml(orderDocxSettings(applyPageDecorDocx(marked, decor,

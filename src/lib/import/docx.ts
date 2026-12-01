@@ -11,7 +11,7 @@ import { HEADING_STYLE_OVERRIDES, MAX_HEADING_LEVEL } from '../styles/headings';
 import { PLACEHOLDER_SDT_TAG, collapsesInCell } from '../export/docx';
 import { isAllowedUri } from '@tiptap/extension-link';
 import { FOLD_MARK_NAME } from '../storage/foldMarks';
-import { builtinStyleSheet, DEFAULT_STYLE, screenFontName, type ParaProps, type Style, type StyleSheet, type TextProps } from '../styles/styleSheet';
+import { builtinStyleSheet, DEFAULT_STYLE, nameFontClass, screenFontName, type FontClass, type ParaProps, type Style, type StyleSheet, type TextProps } from '../styles/styleSheet';
 import { DEFAULT_OUTLINE_LEVEL, MAX_OUTLINE_LEVELS, type OutlineNumbering } from '../styles/outlineNumbering';
 import { markerFormatFromText, pruneImportedMarkers } from '../editor/extensions/listMarker';
 import { MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/listStyles';
@@ -507,6 +507,21 @@ function extractDocxFonts(files: Record<string, Uint8Array>): EmbeddedFont[] {
     }
   }
   return out;
+}
+
+// LibreOffice (probed, Linux) substitutes a missing family the font table declares swiss
+// by a sans face, and any other by a serif one: neither modern nor a fixed pitch is mono.
+function docxFontClasses(files: Record<string, Uint8Array>): Record<string, FontClass> | undefined {
+  const ftBytes = files['word/fontTable.xml'];
+  if (!ftBytes) return undefined;
+  let doc: Document;
+  try { doc = parseXml(strFromU8(ftBytes)); } catch { return undefined; }
+  const out: Record<string, FontClass> = {};
+  for (const font of Array.from(doc.getElementsByTagNameNS(W, 'font'))) {
+    const family = font.getAttributeNS(W, 'name');
+    if (family && fc(font, 'family')?.getAttributeNS(W, 'val') === 'swiss' && !nameFontClass(family)) out[family] = 'sans';
+  }
+  return Object.keys(out).length ? out : undefined;
 }
 
 function parseRels(bytes: Uint8Array | undefined): Map<string, RelInfo> {
@@ -1586,6 +1601,8 @@ function collectStyleSheet(ctx: Ctx): StyleSheet {
     sheet.list[name] = listStyleFromDocx(name, ctx, numId, sheet.list[name]?.builtin);
   }
   sheet.outline = outlineFromDocx(ctx);
+  const fontClasses = docxFontClasses(ctx.files);
+  if (fontClasses) sheet.fontClasses = fontClasses;
   return sheet;
 }
 

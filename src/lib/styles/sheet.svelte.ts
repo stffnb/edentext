@@ -2,7 +2,7 @@
 // components read styleSheet() in a template or $derived and re-render when it is
 // replaced. Persisted to localStorage like the other document side-cars.
 
-import { builtinStyleSheet, DEFAULT_STYLE, mergeStoredSheet, STYLE_SHEET_VERSION, type Style, type StyleFamily, type StyleSheet } from './styleSheet';
+import { builtinStyleSheet, DEFAULT_STYLE, mergeStoredSheet, setFontClasses, STYLE_SHEET_VERSION, type Style, type StyleFamily, type StyleSheet } from './styleSheet';
 import type { TableStyle } from './tableStyles';
 import type { ListStyle } from './listStyles';
 import type { OutlineNumbering } from './outlineNumbering';
@@ -20,7 +20,9 @@ function load(): StyleSheet {
   }
 }
 
-let current = $state<StyleSheet>(load());
+const initial = load();
+setFontClasses(initial.fontClasses);
+let current = $state<StyleSheet>(initial);
 
 export function styleSheet(): StyleSheet {
   return current;
@@ -28,6 +30,7 @@ export function styleSheet(): StyleSheet {
 
 export function setStyleSheet(next: StyleSheet): void {
   current = next;
+  setFontClasses(next.fontClasses);
   docStore.setItem(STORAGE_KEY, JSON.stringify({ v: STYLE_SHEET_VERSION, ...next }));
 }
 
