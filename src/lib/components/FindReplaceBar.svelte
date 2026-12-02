@@ -279,4 +279,6 @@
   .fb-word span { text-decoration: underline; }
   .fb-text-btn { min-width: auto; padding: 0 0.6rem; border-color: var(--color-border); }
   .fb-expand { min-width: 1.2rem; width: 1.2rem; align-self: center; }
+  /* Outranks the generic button hover, which would leave white text on a light fill. */
+  .fb-opt.on:hover:not(:disabled) { background: color-mix(in srgb, var(--color-primary) 85%, #000); color: #fff; }
 </style>

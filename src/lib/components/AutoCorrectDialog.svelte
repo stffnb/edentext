@@ -154,4 +154,6 @@
     color: #fff;
   }
   .actions .reset { color: var(--color-text-muted); }
+  /* Outranks the generic button hover, which would leave white text on a light fill. */
+  .actions .primary:hover { background: color-mix(in srgb, var(--color-primary) 85%, #000); color: #fff; }
 </style>

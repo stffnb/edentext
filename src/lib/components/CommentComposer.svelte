@@ -116,4 +116,6 @@
   .actions button:hover:enabled { background: var(--color-btn-hover); color: var(--color-text); }
   .actions .primary { border-color: var(--color-primary); background: var(--color-primary); color: #fff; }
   .actions .primary:disabled { opacity: 0.5; cursor: default; }
+  /* Outranks the generic button hover, which would leave white text on a light fill. */
+  .actions .primary:hover:enabled { background: color-mix(in srgb, var(--color-primary) 85%, #000); color: #fff; }
 </style>

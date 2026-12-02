@@ -907,6 +907,7 @@ fieldset.read-gate:disabled label { opacity: 0.4; cursor: default; }
 .island-menu button:hover:not(:disabled) { background: var(--color-btn-hover); }
 .island-menu button:disabled { opacity: 0.4; cursor: default; }
 .island-menu button.selected { background: var(--color-primary); color: white; }
+.island-menu button.selected:hover:not(:disabled) { background: color-mix(in srgb, var(--color-primary) 85%, #000); }
 
 /* The shortcut hint and the secondary description at a row's right edge. */
 .island-menu .menu-key,

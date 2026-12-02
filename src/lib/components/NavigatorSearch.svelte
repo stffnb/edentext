@@ -113,4 +113,6 @@
   .opt.word { text-decoration: underline; }
   .opt.on { background: var(--color-primary); color: #fff; }
   .text { height: 22px; padding: 0 6px; border-color: var(--color-border); }
+  /* Outranks the generic button hover, which would leave white text on a light fill. */
+  .opt.on:hover:not(:disabled) { background: color-mix(in srgb, var(--color-primary) 85%, #000); color: #fff; }
 </style>

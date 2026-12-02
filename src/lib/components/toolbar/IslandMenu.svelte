@@ -104,4 +104,6 @@
   .im-chevron:disabled { opacity: 0.35; cursor: not-allowed; }
 
   .im-label-text { line-height: 1; }
+  /* Outranks the generic button hover, which would leave white text on a light fill. */
+  .im-main.active:hover:not(:disabled) { background: color-mix(in srgb, var(--color-primary) 85%, #000); color: #fff; }
 </style>

@@ -79,4 +79,6 @@
   }
 
   .ib-label { line-height: 1; }
+  /* Outranks the generic button hover, which would leave white text on a light fill. */
+  .ib.active:hover:not(:disabled) { background: color-mix(in srgb, var(--color-primary) 85%, #000); color: #fff; }
 </style>

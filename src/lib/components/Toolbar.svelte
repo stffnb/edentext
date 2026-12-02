@@ -853,4 +853,6 @@
     background: var(--color-primary);
     color: white;
   }
+  /* Outranks the generic button hover, which would leave white text on a light fill. */
+  button.active:hover:not(:disabled) { background: color-mix(in srgb, var(--color-primary) 85%, #000); color: #fff; }
 </style>
