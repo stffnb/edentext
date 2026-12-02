@@ -2556,7 +2556,7 @@
   {/if}
   <footer class="statusbar" class:w-chrome={chromeMode === 'ribbon'} use:statusStrip>
     <div class="sb-left">
-      <span>{t().status.pageOf(currentPage, numPages)}</span>
+      <span title={t().status.pageOf(currentPage, numPages)}><span class="sb-long">{t().status.pageOf(currentPage, numPages)}</span><span class="sb-short" data-short="{currentPage}/{numPages}"></span></span>
       <div class="wordcount-wrap" use:wordCountClickOutside>
         <button
           class="wordcount-btn"
@@ -2566,9 +2566,9 @@
           aria-expanded={wordCountOpen}
         >
           {#if selStats}
-            {t().status.selectedOf(selStats.words, docStats.words)}
+            <span class="sb-long">{t().status.selectedOf(selStats.words, docStats.words)}</span><span class="sb-short" data-short="{t().status.num(selStats.words)}/{t().status.num(docStats.words)}"></span>
           {:else}
-            {t().status.words(docStats.words)}
+            <span class="sb-long">{t().status.words(docStats.words)}</span><span class="sb-short" data-short={t().status.num(docStats.words)}></span>
           {/if}
         </button>
         {#if wordCountOpen}
@@ -2608,8 +2608,10 @@
       <CollabPeople view={sessionView} onAll={() => (collabOpen = true)} />
       <button class="collab-btn" class:paused={sessionView.paused} class:reading={sessionView.reading} class:count={!sessionView.paused && !sessionView.reading && sessionView.status === 'live'} data-status={sessionView.status} aria-live="polite" onclick={() => (collabOpen = true)}
         title={sessionView.paused ? t().collab.pausedHint : sessionView.reading ? t().collab.readingHint : t().collab.status[sessionView.status]}>
-        {sessionView.paused ? t().collab.paused : sessionView.reading && sessionView.status === 'live' ? t().collab.readOnly
-          : sessionView.status === 'live' ? t().collab.peers(sessionView.peers.length + sessionView.readers.length) : t().collab.status[sessionView.status]}
+        {#if sessionView.paused}{t().collab.paused}
+        {:else if sessionView.reading && sessionView.status === 'live'}{t().collab.readOnly}
+        {:else if sessionView.status === 'live'}<span class="sb-long">{t().collab.peers(sessionView.peers.length + sessionView.readers.length)}</span><span class="sb-short" data-short={sessionView.peers.length + sessionView.readers.length}></span>
+        {:else}{t().collab.status[sessionView.status]}{/if}
       </button>
       <button class="chat-btn" class:active={chatOpen()} class:unread={chatUnread() > 0 && !chatOpen()} data-cmd="chatToggle" aria-pressed={chatOpen()} onclick={() => setChatOpen(!chatOpen())}
         title={chatUnread() ? `${t().collab.chat.title} · ${t().collab.chat.unread(chatUnread())}` : t().collab.chat.title} aria-label={chatUnread() ? `${t().collab.chat.title} · ${t().collab.chat.unread(chatUnread())}` : t().collab.chat.title}>
@@ -3412,7 +3414,6 @@
   .session-group .collab-btn::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: #d39b22; }
   .session-group[data-status='live'] .collab-btn::before { background: #2e9e5b; }
   .session-group[data-status='invalid'] .collab-btn::before { background: #c0463c; }
-  @media (max-width: 600px) { .chat-label { display: none; } }
   .chat-unread {
     min-width: 14px;
     padding: 0 3px;
@@ -3628,29 +3629,23 @@
     background: var(--color-btn-hover);
   }
 
-  /* A narrow window drops the slider, a very narrow one the −/+ buttons too; the
-     percentage stays as the reset button. */
-  @media (max-width: 720px) {
-    .zoom-slider {
-      display: none;
-    }
-  }
-
-  /* A phone-wide bar closes up before it has to scroll. */
-  @media (max-width: 480px) {
-    .statusbar, .sb-left { gap: 0.5rem; }
-    .statusbar { padding: 0 0.5rem; }
-    .sb-right { gap: 8px; }
-  }
-
-  @media (max-width: 600px) {
-    .zoom-btn {
-      display: none;
-    }
-    /* In a session the circles stand for the head count and take the language's place. */
-    :global(.collab-people) + .collab-btn.count,
-    .statusbar:has(:global(.collab-people)) .sb-center {
-      display: none;
-    }
-  }
+  /* Too little room, the bar compacts in steps (`statusStrip.ts`), the least telling
+     first, before it scrolls: c1 slider and the chat's word, c2 −/+ and a session's count
+     beside its circles, c3 the language's name and Grammar, c4 texts to numbers, c5 the
+     language beside a session's circles. */
+  .statusbar:global(.c1) .zoom-slider,
+  .statusbar:global(.c1) .chat-label,
+  .statusbar:global(.c2) .zoom-btn,
+  :global(.statusbar.c2 .collab-people) + .collab-btn.count,
+  .statusbar:global(.c3) :global(.lang-picker span),
+  .statusbar:global(.c3) :global(.gr-toggle span),
+  .statusbar:global(.c4) .sb-long,
+  :global(.statusbar.c5:has(.collab-people)) .sb-center { display: none; }
+  /* The short form is drawn, not written, so the bar's text stays the long one. */
+  .sb-short { display: none; }
+  .statusbar:global(.c4) .sb-short { display: inline; }
+  .sb-short::before { content: attr(data-short); }
+  .statusbar:global(.c4), .statusbar:global(.c4) .sb-left { gap: 0.5rem; }
+  .statusbar:global(.c4) { padding: 0 0.5rem; }
+  .statusbar:global(.c4) .sb-right { gap: 8px; }
 </style>

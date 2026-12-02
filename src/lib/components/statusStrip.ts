@@ -1,15 +1,22 @@
-// The status bar scrolls sideways once its items no longer fit, as the ribbon's strip does.
+// The status bar compacts, then scrolls sideways once its items no longer fit, as the ribbon's strip does.
 // A scroller clips what opens above it, so every absolute panel mounted inside is fixed
 // where it was laid out, beside its parent, and follows it as the bar scrolls.
 
 type Offset = { dx: number; db: number };
+const STEPS = 5;
 
 export function statusStrip(node: HTMLElement) {
   const pinned = new Map<HTMLElement, Offset>();
 
-  // Only while it overflows: a scroller would also clip the session group's pulse ring.
+  // The fewest compaction steps (`c1`…`c5`, cumulative) that fit; scrolling only past the
+  // last, since a scroller would also clip the session group's pulse ring.
   function fit() {
-    node.classList.toggle('scrolls', node.scrollWidth > node.clientWidth + 1);
+    const over = () => node.scrollWidth > node.clientWidth + 1;
+    for (let level = 0; level <= STEPS; level++) {
+      for (let i = 1; i <= STEPS; i++) node.classList.toggle(`c${i}`, i <= level);
+      if (!over()) break;
+    }
+    node.classList.toggle('scrolls', over());
   }
 
   function place() {
