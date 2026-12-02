@@ -61,6 +61,8 @@
   const links = $derived(!view || view.status === 'invalid' ? []
     : view.reading ? [{ which: 'view' as const, url: view.link }]
     : [{ which: 'edit' as const, url: view.link }, { which: 'view' as const, url: view.viewLink }]);
+  // What a newcomer should know before starting: the encryption, the two links, no storage.
+  const FACTS = [{ key: 'lock', icon: 'lock' }, { key: 'links', icon: 'link' }, { key: 'store', icon: 'people' }] as const;
   const unwritten = $derived(!!view?.reading && view.status === 'live' && !view.peers.length);
 </script>
 
@@ -93,7 +95,16 @@
         <button class="primary" data-cmd="collabJoin" onclick={() => (open = false)}>{t().collab.join}</button>
       </div>
     {:else if !view}
-      <p>{t().collab.intro}</p>
+      <p class="lead">{t().collab.intro}</p>
+      <ul class="facts">
+        {#each FACTS as f (f.key)}
+          <li>
+            <span class="fact-icon"><Icon name={f.icon} size={15} /></span>
+            <span><strong>{t().collab.facts[`${f.key}Title`]}</strong>{t().collab.facts[f.key]}</span>
+          </li>
+        {/each}
+      </ul>
+      <p class="tech">{t().collab.tech}</p>
       {#if asked}{@render nameField(true)}{/if}
       <div class="actions">
         <span class="spacer"></span>
@@ -205,6 +216,29 @@
   h3 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 0.8rem; font-weight: 600; }
   p { margin: 0; line-height: 1.45; }
   .muted { color: var(--color-text-muted); }
+  .lead { font-size: 0.9rem; }
+  /* Each fact a tinted icon beside a bold heading and its sentence. */
+  .facts { display: flex; flex-direction: column; gap: 10px; margin: 4px 0 0; padding: 0; list-style: none; }
+  .facts li { display: grid; grid-template-columns: 28px 1fr; gap: 10px; align-items: start; line-height: 1.45; }
+  .facts strong { display: block; font-weight: 600; }
+  .facts li > span:last-child { color: var(--color-text-muted); }
+  .facts strong { color: var(--color-text); }
+  .fact-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--w-accent-soft);
+    color: var(--w-accent);
+  }
+  .tech {
+    padding-top: 8px;
+    border-top: 1px solid var(--color-border);
+    color: var(--color-text-muted);
+    font-size: 0.75rem;
+  }
   /* A pill whose dot is green while the session is live and amber otherwise. */
   .status {
     display: inline-flex;
