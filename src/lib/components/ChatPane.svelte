@@ -118,7 +118,7 @@
         <div class="message" class:own={line.own} class:mention={line.mention} class:follows={follows(i)} data-who={line.own ? 'me' : line.who} title={line.mention ? t().collab.chat.mentionsYou : undefined}>
           {#if !follows(i)}
             <div class="meta">
-              <span class="name" style:--who={line.color || null}><bdi>{line.name || '?'}</bdi></span>
+              <span class="name" style:--who={line.color || null} title={line.name || undefined}><bdi>{line.name || '?'}</bdi></span>
               {#if line.own}<span class="tag">({t().collab.you})</span>{/if}
               {#if line.reading}<span class="tag">· {t().collab.readingAlong}</span>{/if}
               <time datetime={new Date(line.at).toISOString()}>{time.format(line.at)}</time>
@@ -195,9 +195,11 @@
   .message { margin-top: 8px; padding: 4px 8px; border-radius: 6px; }
   .message.follows { margin-top: 2px; }
   .message.own { background: var(--color-btn-hover); margin-inline-start: 16px; }
-  .meta { display: flex; align-items: baseline; gap: 4px; flex-wrap: wrap; }
-  /* A participant's colour, pulled toward the text colour so it stays legible in every theme. */
-  .name { font-weight: 600; color: color-mix(in srgb, var(--who, var(--color-text)) 65%, var(--color-text)); }
+  .meta { display: flex; align-items: baseline; gap: 4px; }
+  /* A participant's colour, pulled toward the text colour so it stays legible in every theme.
+     Only the name gives way to a narrow pane, ending in an ellipsis. */
+  .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: color-mix(in srgb, var(--who, var(--color-text)) 65%, var(--color-text)); }
+  .tag, time { flex-shrink: 0; white-space: nowrap; }
   .tag { color: var(--color-text-muted); }
   time { margin-inline-start: auto; color: var(--color-text-muted); font-size: 0.85em; }
   .text { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }

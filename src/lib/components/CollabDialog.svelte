@@ -153,14 +153,14 @@
               <li data-writer={p.id}>
                 <span class="dot" style:background={p.color}></span>
                 {#if whereIs(p.id)}
-                  <button class="link" title={t().collab.goTo} onclick={() => { open = false; requestAnimationFrame(() => jumpTo(p.id)); }}><bdi>{p.name}</bdi></button>
+                  <button class="link" title={`${t().collab.goTo}: ${p.name}`} onclick={() => { open = false; requestAnimationFrame(() => jumpTo(p.id)); }}><bdi>{p.name}</bdi></button>
                   <button class="link muted" data-cmd="collabFollow" onclick={() => { open = false; requestAnimationFrame(() => follow(following() === p.id ? null : p.id)); }}>
                     {following() === p.id ? t().collab.stopFollow : t().collab.follow}</button>
-                {:else}<bdi>{p.name}</bdi><span class="muted">{t().collab.noCaret}</span>{/if}
+                {:else}<bdi title={p.name}>{p.name}</bdi><span class="muted">{t().collab.noCaret}</span>{/if}
               </li>
             {/each}
             {#each view.readers as p (p.id)}
-              <li data-reader><span class="dot ring" style:border-color={p.color}></span><bdi>{p.name}</bdi><span class="muted">{t().collab.readingAlong}</span></li>
+              <li data-reader><span class="dot ring" style:border-color={p.color}></span><bdi title={p.name}>{p.name}</bdi><span class="muted">{t().collab.readingAlong}</span></li>
             {/each}
           </ul>
         {:else}
@@ -288,7 +288,10 @@
     border-radius: 8px;
   }
   ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
-  li { display: flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; background: var(--color-surface); }
+  li { display: flex; align-items: center; gap: 5px; max-width: 100%; box-sizing: border-box; padding: 3px 10px; border-radius: 999px; background: var(--color-surface); }
+  /* Only the name gives way in a narrow chip, ending in an ellipsis; what follows it stays whole. */
+  li > bdi, li > .link:first-of-type { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  li > .muted { flex: none; white-space: nowrap; }
   .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; box-sizing: border-box; }
   .dot.ring { border: 2px solid; background: transparent; }
   li .muted::before { content: '·'; margin: 0 4px; }
