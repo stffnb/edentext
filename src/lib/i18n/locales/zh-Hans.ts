@@ -240,6 +240,7 @@ const zhHans: Messages = {
     mentionList: '可提及的人',
     chat: {
       title: '会话聊天',
+      button: '聊天',
       unread: (n: number) => `${n} 条新消息`,
       options: '聊天选项',
       paneWidth: '聊天栏宽度',

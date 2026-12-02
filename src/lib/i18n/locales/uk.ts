@@ -243,6 +243,7 @@ const uk: Messages = {
     mentionList: 'Кого згадати',
     chat: {
       title: 'Чат сеансу',
+      button: 'Чат',
       unread: (n: number) => `Нових повідомлень: ${n}`,
       options: 'Параметри чату',
       paneWidth: 'Ширина чату',

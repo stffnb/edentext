@@ -243,6 +243,7 @@ const ru: Messages = {
     mentionList: 'Кого упомянуть',
     chat: {
       title: 'Чат сеанса',
+      button: 'Чат',
       unread: (n: number) => `Новых сообщений: ${n}`,
       options: 'Параметры чата',
       paneWidth: 'Ширина чата',

@@ -239,6 +239,7 @@ const id: Messages = {
     mentionList: 'Orang yang dapat disebut',
     chat: {
       title: 'Obrolan sesi',
+      button: 'Obrolan',
       unread: (n) => `${n} pesan baru`,
       options: 'Opsi panel obrolan',
       paneWidth: 'Lebar panel obrolan',

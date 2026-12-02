@@ -251,6 +251,7 @@ const pl: Messages = {
     mentionList: 'Osoby, o których można wspomnieć',
     chat: {
       title: 'Czat sesji',
+      button: 'Czat',
       unread: (n: number) => `${n} ${plural(n, 'nowa wiadomość', 'nowe wiadomości', 'nowych wiadomości')}`,
       options: 'Opcje okienka czatu',
       paneWidth: 'Szerokość okienka czatu',

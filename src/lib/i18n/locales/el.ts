@@ -241,6 +241,7 @@ const el: Messages = {
     mentionList: 'Άτομα για αναφορά',
     chat: {
       title: 'Συνομιλία συνεδρίας',
+      button: 'Συνομιλία',
       unread: (n: number) => n === 1 ? '1 νέο μήνυμα' : `${n} νέα μηνύματα`,
       options: 'Επιλογές συνομιλίας',
       paneWidth: 'Πλάτος συνομιλίας',

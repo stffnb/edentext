@@ -240,6 +240,7 @@ const en = {
     mentionList: 'People to mention',
     chat: {
       title: 'Session chat',
+      button: 'Chat',
       unread: (n: number) => `${n} new message${n === 1 ? '' : 's'}`,
       options: 'Chat options',
       paneWidth: 'Chat width',

@@ -243,6 +243,7 @@ const fr: Messages = {
     mentionList: 'Personnes à mentionner',
     chat: {
       title: 'Discussion de la session',
+      button: 'Discussion',
       unread: (n: number) => n === 1 ? '1 nouveau message' : `${n} nouveaux messages`,
       options: 'Options de la discussion',
       paneWidth: 'Largeur de la discussion',

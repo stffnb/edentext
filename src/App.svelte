@@ -438,7 +438,9 @@
   // untitled one keeps the bare app name, which search engines show for the site.
   $effect(() => {
     const name = documentName.trim() || namePlaceholder;
-    document.title = name === t().app.untitled ? 'EdenText' : `${name} – EdenText`;
+    // Unread chat messages count in front, so a tab in the background shows them too.
+    const unread = chatOpen() ? 0 : chatUnread();
+    document.title = `${unread ? `(${unread > 99 ? '99+' : unread}) ` : ''}${name === t().app.untitled ? 'EdenText' : `${name} – EdenText`}`;
   });
 
   function suggestedFilename(json: TiptapNode): string {
@@ -2573,15 +2575,17 @@
     {#if sessionView && sessionView.status !== 'closed'}
       <!-- A paused binding takes the button over until an update fits again. -->
       <!-- A reader's button says so; the others show as circles before it. -->
+      <!-- One framed group, so the session reads as one thing: who is here, its state, the chat. -->
+      <div class="session-group" role="group" aria-label={t().collab.title} data-status={sessionView.status}>
       <CollabPeople view={sessionView} onAll={() => (collabOpen = true)} />
       <button class="collab-btn" class:paused={sessionView.paused} class:reading={sessionView.reading} class:count={!sessionView.paused && !sessionView.reading && sessionView.status === 'live'} data-status={sessionView.status} aria-live="polite" onclick={() => (collabOpen = true)}
         title={sessionView.paused ? t().collab.pausedHint : sessionView.reading ? t().collab.readingHint : t().collab.status[sessionView.status]}>
         {sessionView.paused ? t().collab.paused : sessionView.reading && sessionView.status === 'live' ? t().collab.readOnly
           : sessionView.status === 'live' ? t().collab.peers(sessionView.peers.length + sessionView.readers.length) : t().collab.status[sessionView.status]}
       </button>
-      <button class="chat-btn" class:active={chatOpen()} data-cmd="chatToggle" aria-pressed={chatOpen()} onclick={() => setChatOpen(!chatOpen())}
+      <button class="chat-btn" class:active={chatOpen()} class:unread={chatUnread() > 0 && !chatOpen()} data-cmd="chatToggle" aria-pressed={chatOpen()} onclick={() => setChatOpen(!chatOpen())}
         title={chatUnread() ? `${t().collab.chat.title} · ${t().collab.chat.unread(chatUnread())}` : t().collab.chat.title} aria-label={chatUnread() ? `${t().collab.chat.title} · ${t().collab.chat.unread(chatUnread())}` : t().collab.chat.title}>
-        <Icon name="chat" size={14} />
+        <Icon name="chat" size={14} /><span class="chat-label">{t().collab.chat.button}</span>
         {#if chatUnread() && !chatOpen()}{#key chatUnread()}<span class="chat-unread" class:mention={chatMentions() > 0}>{chatMentions() ? '@' : ''}{chatUnread() > 99 ? '99+' : chatUnread()}</span>{/key}{/if}
       </button>
       {#if unseenMentions().length && !showComments()}
@@ -2589,7 +2593,8 @@
           <Icon name="comment" size={14} /><span class="chat-unread">{unseenMentions().length}</span>
         </button>
       {/if}
-      <CollabNews covered={!!collabNotice} />
+      </div>
+      <CollabNews covered={!!collabNotice} endCovered={!!collabNotice || readerNudge} />
       {#if readerNudge}<span class="collab-hint" role="status" data-hint="reading">{t().collab.readingNudge}</span>{/if}
     {/if}
     <BusyIndicator {editor} task={busyTask} progress={busyProgress} />
@@ -3323,6 +3328,25 @@
     cursor: pointer;
   }
   .chat-btn:hover, .chat-btn.active { background: var(--color-btn-hover); }
+  .chat-btn.unread { background: color-mix(in srgb, var(--color-primary) 16%, transparent); color: var(--color-primary); font-weight: 600; }
+  .chat-label { font-family: var(--font-sans); font-size: 0.75rem; }
+  .session-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 22px;
+    padding-inline: 2px;
+    border: 1px solid var(--color-border);
+    border-radius: 11px;
+    box-sizing: border-box;
+  }
+  .session-group > :global(.collab-people) { margin-inline-start: 1px; }
+  .session-group .chat-btn, .session-group .collab-btn { height: 18px; border-radius: 9px; }
+  /* The session's state as a dot, coloured as in the session dialog. */
+  .session-group .collab-btn::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: #d39b22; }
+  .session-group[data-status='live'] .collab-btn::before { background: #2e9e5b; }
+  .session-group[data-status='invalid'] .collab-btn::before { background: #c0463c; }
+  @media (max-width: 600px) { .chat-label { display: none; } }
   .chat-unread {
     min-width: 14px;
     padding: 0 3px;

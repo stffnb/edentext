@@ -241,6 +241,7 @@ const zhHant: Messages = {
     mentionList: '可提及的人',
     chat: {
       title: '工作階段聊天',
+      button: '聊天',
       unread: (n: number) => `${n} 則新訊息`,
       options: '聊天選項',
       paneWidth: '聊天窗格寬度',

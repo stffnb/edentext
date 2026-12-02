@@ -40,9 +40,13 @@ let arriving: Comer[] = [];
 let leaving: Comer[] = [];
 let flushTimer: ReturnType<typeof setTimeout> | undefined;
 let news = $state<Extract<ChatLine, { kind: 'presence' }>[]>([]);
+let said = $state<Extract<ChatLine, { kind: 'message' }>[]>([]);
 
 /** The latest lines saying who came or went, for the status bar while the chat is shut. */
 export function presenceNews(): Extract<ChatLine, { kind: 'presence' }>[] { return news; }
+
+/** The latest messages that came in while the chat was shut, a moment each above its button. */
+export function messageNews(): Extract<ChatLine, { kind: 'message' }>[] { return said; }
 
 export function chatLines(): ChatLine[] { return lines; }
 export function chatUnread(): number { return unread; }
@@ -52,7 +56,7 @@ export function chatOpen(): boolean { return open; }
 
 export function setChatOpen(value: boolean): void {
   open = value;
-  if (value) unread = mentioned = 0;
+  if (value) { unread = mentioned = 0; said = []; }
 }
 
 /** Whether `who` may send another message now, noting it if so. */
@@ -79,6 +83,7 @@ export function bindChat(to: ChatLink | null): void {
   arriving = [];
   leaving = [];
   news = [];
+  said = [];
   clearTimeout(flushTimer);
   flushTimer = undefined;
 }
@@ -130,8 +135,13 @@ export function receiveChat(m: ChatIn): void {
   const who = String(m.from);
   if (!link || m.text.length > MAX_CHAT || !m.text.trim() || !admit(who, Date.now())) return;
   const mention = mentions(m.text, [userName()]);
-  add({ kind: 'message', key: next++, who, name: m.name, color: m.color, reading: m.reading, own: false, at: Date.now(), text: m.text, mention });
-  if (!open) { unread++; if (mention) mentioned++; }
+  const line = { kind: 'message' as const, key: next++, who, name: m.name, color: m.color, reading: m.reading, own: false, at: Date.now(), text: m.text, mention };
+  add(line);
+  if (open) return;
+  unread++;
+  if (mention) mentioned++;
+  said = [...said, line].slice(-3);
+  setTimeout(() => { said = said.filter((l) => l.key !== line.key); }, NEWS_MS);
 }
 
 /** Turns changes in the lists of writers and readers into lines saying who came or left. */

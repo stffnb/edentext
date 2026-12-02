@@ -6,7 +6,7 @@ import { AUTHOR_COLORS, authorColors } from '../editor/authorColors';
 import { relayReady, relayUrl } from './channel';
 import { linkKeys } from './key';
 import { keepSessionCopy, putOpening, reloadAlone, takeOpening, type Opening } from './leave';
-import { bindChat, chatPresence, receiveChat } from './chat.svelte';
+import { bindChat, chatPresence, receiveChat, setChatOpen } from './chat.svelte';
 import { sweepSessionPictures } from './pictureStore';
 import { joinSession, startSession, type Session, type SessionHost, type SessionUser, type SessionView } from './session';
 import { cleanName, pickColor, shownName } from './names';
@@ -129,7 +129,11 @@ export function joinCollab(app: SessionApp, key: string): void {
     if (cleanName(name)) renameCollab(name);
     const keys = linkKeys(key);
     if (!keys) view = { status: 'invalid', peers: [], readers: [], link: location.href, viewLink: '', reading: false, keeps: false, kept: true, missing: 0, paused: false, dropped: 0 };
-    else bindPresence((session = joinSession(editor, keys, host(app))).awareness);
+    else {
+      bindPresence((session = joinSession(editor, keys, host(app))).awareness);
+      // Whoever comes by a link sees the chat once; a narrow window keeps the page instead.
+      if (matchMedia('(min-width: 1000px)').matches) setChatOpen(true);
+    }
     expose();
   });
 }

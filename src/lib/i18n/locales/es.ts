@@ -239,6 +239,7 @@ const es: Messages = {
     mentionList: 'Personas que mencionar',
     chat: {
       title: 'Chat de la sesión',
+      button: 'Chat',
       unread: (n: number) => n === 1 ? '1 mensaje nuevo' : `${n} mensajes nuevos`,
       options: 'Opciones del chat',
       paneWidth: 'Ancho del chat',

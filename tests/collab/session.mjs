@@ -1002,6 +1002,8 @@ try {
     const said = (page) => page.evaluate(async (url) => (await import(url)).chatLines().filter((l) => l.kind === 'message')
       .map((l) => `${l.own ? 'me' : l.name}${l.reading ? '*' : ''}:${l.text}`), CHAT);
     const toggle = (page) => page.click('.statusbar [data-cmd="chatToggle"]');
+    // Whoever joins by a link finds the chat open, so each step says which way it wants it.
+    const chatTo = async (page, on) => { if (!!(await page.$('.chat-pane')) !== on) await toggle(page); };
     const say = async (page, text) => { await page.fill('.chat-pane textarea', text); await page.press('.chat-pane textarea', 'Enter'); };
     const unread = (page) => page.evaluate(() => document.querySelector('.statusbar .chat-unread')?.textContent ?? '');
     const from = seen.length;
@@ -1014,7 +1016,8 @@ try {
     await joinLink(r, viewUrl);
     await a.waitForFunction(() => window.__collab.view().readers.some((x) => x.name === 'Rosa'), null, { timeout: 10_000 }).catch(() => {});
     const noButton = await r.$('.statusbar [data-cmd="chatToggle"]:disabled');
-    for (const p of [a, b, r]) await toggle(p);
+    const joinerSees = [!!(await b.$('.chat-pane')), !!(await r.$('.chat-pane')), !(await a.$('.chat-pane'))];
+    for (const p of [a, b, r]) await chatTo(p, true);
     await say(a, 'Hi from Anna');
     await a.waitForTimeout(400);
     await say(b, 'Ben here');
@@ -1024,6 +1027,7 @@ try {
     const heard = [await said(a), await said(b), await said(r)];
     const texts = heard.map((h) => h.map((x) => x.slice(x.indexOf(':') + 1)).join('|'));
     const tagged = await a.evaluate(() => [...document.querySelectorAll('.chat-pane .message')].find((m) => m.textContent.includes('Rosa reads'))?.querySelector('.meta')?.textContent ?? '');
+    check(joinerSees.every(Boolean), `whoever joins by a link finds the chat open, the starter does not (${joinerSees})`);
     check(!noButton && heard[0].join() === 'me:Hi from Anna,Ben:Ben here,Rosa*:Rosa reads' && heard[1].join() === 'Anna:Hi from Anna,me:Ben here,Rosa*:Rosa reads'
       && heard[2].join() === 'Anna:Hi from Anna,Ben:Ben here,me*:Rosa reads' && new Set(texts).size === 1 && tagged.includes('reading along'),
       `chat messages reach the others under the right name, a reader's marked, in one order (${heard.map((h) => h.join()).join(' / ')}; "${tagged}")`);
@@ -1055,13 +1059,13 @@ try {
     await live(b);
     await b.waitForTimeout(1500);
     const afterReload = await said(b);
-    await toggle(b);
+    await chatTo(b, true);
     const p2 = await panes(b);
     const w = (p) => p.pane[1] - p.pane[0];
     check(w(p1) === w(p0) + 64 && p1.chat?.side === 'left' && p1.pane[1] <= p1.page[0] + 1 && w(p2) === w(p1) && p2.pane[1] <= p2.page[0] + 1
       && (p2.comments.side ?? 'right') === 'right' && p2.comments.width === 260 && !afterReload.length,
       `the chat pane drags and keys wider, docks left beside the page, keeps both after a reload, apart from the comments pane; the reload empties the chat (${w(p0)} → ${w(p1)} → ${w(p2)}, ${JSON.stringify(p2.chat)}, comments ${JSON.stringify(p2.comments)}, page ${p2.page}, ${afterReload.length} lines)`);
-    await toggle(b);
+    await chatTo(b, false);
 
     // B types in the document, its pane closed, while A writes: the count climbs, the focus stays.
     await caret(b, 'end');
@@ -1073,16 +1077,18 @@ try {
     const focused = await b.evaluate(() => !!document.activeElement?.closest('.tiptap-host .tiptap'));
     const count = await unread(b);
     const typed = (await view(b)).text.endsWith(' Kappa');
-    await toggle(b);
-    const reset = await unread(b);
-    check(count === '2' && focused && typed && reset === '', `a closed pane counts new messages (${count}) without taking the typist's focus (${focused}, typed ${typed}); opening resets it ("${reset}")`);
+    const shown = await b.evaluate(() => [document.title.slice(0, 4), [...document.querySelectorAll('.chat-news [data-news="message"] .said')].map((e) => e.textContent).join()]);
+    await b.click('.chat-news [data-news="message"]');
+    const reset = [await unread(b), !!(await b.$('.chat-pane')), await b.evaluate(() => document.title.startsWith('(') || !!document.querySelector('.chat-news [data-news]'))];
+    check(count === '2' && focused && typed && shown.join() === '(2) ,one,two' && reset.join() === ',true,false',
+      `a closed pane counts new messages (${count}) in the tab title too and shows them a moment (${shown}) without taking the typist's focus (${focused}, typed ${typed}); a click on one opens the chat and clears all of it (${reset})`);
     for (let i = 0; i < 6; i++) await b.keyboard.press('Backspace');
-    await toggle(b);
+    await chatTo(b, false);
 
     // A late joiner sees nothing from before, and the note that only those here see it.
     const d = await client('Dora');
     await joinLink(d, link);
-    await toggle(d);
+    await chatTo(d, true);
     const late = [await said(d), await d.locator('.chat-pane .intro').isVisible()];
     check(!late[0].length && late[1], `a late joiner sees no earlier message, only the note (${late[0].length}, ${late[1]})`);
     await d.context().close();
@@ -1166,7 +1172,7 @@ try {
     for (let i = 0; i < 3; i++) await a.keyboard.press('Backspace');
     await settle(a);
     await r.context().close();
-    for (const p of [a, b]) await toggle(p);
+    for (const p of [a, b]) await chatTo(p, false);
   }
 
   await a.click('.statusbar .collab-btn');

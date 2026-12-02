@@ -241,6 +241,7 @@ const ko: Messages = {
     mentionList: '언급할 사람',
     chat: {
       title: '세션 채팅',
+      button: '채팅',
       unread: (n: number) => `새 메시지 ${n}개`,
       options: '채팅 창 옵션',
       paneWidth: '채팅 창 너비',

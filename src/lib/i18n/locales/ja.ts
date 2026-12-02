@@ -241,6 +241,7 @@ const ja: Messages = {
     mentionList: 'メンションできる人',
     chat: {
       title: 'セッションのチャット',
+      button: 'チャット',
       unread: (n: number) => `新着メッセージ ${n} 件`,
       options: 'チャットのオプション',
       paneWidth: 'チャットの幅',

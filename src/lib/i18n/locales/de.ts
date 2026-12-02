@@ -239,6 +239,7 @@ const de: Messages = {
     mentionList: 'Personen zum Erwähnen',
     chat: {
       title: 'Sitzungschat',
+      button: 'Chat',
       unread: (n: number) => n === 1 ? '1 neue Nachricht' : `${n} neue Nachrichten`,
       options: 'Optionen des Sitzungschats',
       paneWidth: 'Breite des Sitzungschats',
