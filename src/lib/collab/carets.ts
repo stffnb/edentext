@@ -34,6 +34,10 @@ function marksIn(state: EditorState, awareness: Awareness): Mark[] {
   return out;
 }
 
+// A name shows while its writer moves, types or renames, and fades IDLE_MS after, so a
+// label over a line never hides that text for long; the bar itself stays.
+const IDLE_MS = 3000;
+
 const highlights = (): HighlightRegistry | null => (typeof CSS !== 'undefined' && 'highlights' in CSS ? CSS.highlights : null);
 let views = 0;
 
@@ -49,6 +53,17 @@ export function caretsPlugin(awareness: Awareness, look: Look): Plugin {
       const carets = new Map<number, HTMLElement>();
       let named = new Set<string>();
       let frame = 0;
+      const stirred = new Map<number, number>();
+      const idle = new Map<number, ReturnType<typeof setTimeout>>();
+      const own = () => ySyncPluginKey.getState(view.state)?.doc?.clientID;
+      const stir = ({ added, updated }: { added: number[]; updated: number[] }) => {
+        for (const id of [...added, ...updated]) {
+          if (id === own()) continue;
+          stirred.set(id, Date.now());
+          clearTimeout(idle.get(id));
+          idle.set(id, setTimeout(later, IDLE_MS));
+        }
+      };
       const draw = () => {
         frame = 0;
         if (view.isDestroyed) return;
@@ -72,7 +87,9 @@ export function caretsPlugin(awareness: Awareness, look: Look): Plugin {
             (el.firstElementChild as HTMLElement).dir = 'auto';
             layer.append(el);
             carets.set(m.id, el);
+            if (!stirred.has(m.id)) { stirred.set(m.id, Date.now()); idle.set(m.id, setTimeout(later, IDLE_MS)); }
           }
+          el.classList.toggle('idle', Date.now() - (stirred.get(m.id) ?? 0) >= IDLE_MS);
           const label = el.firstElementChild as HTMLElement;
           if (label.textContent !== who.name) label.textContent = who.name;
           el.style.borderColor = label.style.backgroundColor = who.color;
@@ -105,7 +122,7 @@ export function caretsPlugin(awareness: Awareness, look: Look): Plugin {
             `:is([data-outline], [data-relief], [data-text-outline], [data-shadow], [data-text-shadow], [data-text-glow], [data-char-style], [data-style])::highlight(${name}), ${all} { color: var(--fx-fill, currentcolor); }`,
             `:root[data-highlight-shadows] ::highlight(${tag}${m.id}) { text-shadow: var(--fx-text-shadow, none); }`);
         }
-        for (const [id, el] of carets) if (!seen.has(id)) { el.remove(); carets.delete(id); }
+        for (const [id, el] of carets) if (!seen.has(id)) { el.remove(); carets.delete(id); stirred.delete(id); clearTimeout(idle.get(id)); idle.delete(id); }
         for (const name of named) if (!shown.has(name)) reg?.delete(name);
         named = shown;
         const css = rules.length ? `@media screen {\n${rules.join('\n')}\n}` : '';
@@ -114,6 +131,7 @@ export function caretsPlugin(awareness: Awareness, look: Look): Plugin {
       const later = () => { frame ||= requestAnimationFrame(draw); };
       const sized = new ResizeObserver(later);
       sized.observe(view.dom);
+      awareness.on('change', stir);
       awareness.on('change', later);
       later();
       return {
@@ -121,7 +139,9 @@ export function caretsPlugin(awareness: Awareness, look: Look): Plugin {
         destroy() {
           cancelAnimationFrame(frame);
           sized.disconnect();
+          awareness.off('change', stir);
           awareness.off('change', later);
+          for (const t of idle.values()) clearTimeout(t);
           for (const name of named) highlights()?.delete(name);
           layer.remove();
         },

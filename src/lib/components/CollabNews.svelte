@@ -3,6 +3,7 @@
   import { goToMention, mentionNews } from '../collab/mentions.svelte';
   import { t } from '../i18n/i18n.svelte';
   import { nameIsland } from '../i18n/shortcut';
+  import { collabSettings } from '../storage/collab.svelte';
 
   // Who came or went, a moment above the status bar and for screen readers, taking no
   // focus; the chat says it itself while open. `covered`: a session notice takes the corner.
@@ -10,7 +11,7 @@
   // button, so it also shows where the chat is; `endCovered`: something else is there.
   let { covered = false, endCovered = false }: { covered?: boolean; endCovered?: boolean } = $props();
 
-  const lines = $derived(chatOpen() ? [] : presenceNews());
+  const lines = $derived(chatOpen() || !collabSettings().arrivals ? [] : presenceNews());
   const text = (l: (typeof lines)[number]) => {
     const names = l.names.map(nameIsland);
     return l.came ? (l.reading ? t().collab.readsAlong(names) : t().collab.chat.came(names))

@@ -7,6 +7,7 @@ import { relayReady, relayUrl } from './channel';
 import { linkKeys } from './key';
 import { keepSessionCopy, putOpening, reloadAlone, takeOpening, type Opening } from './leave';
 import { bindChat, chatPresence, receiveChat, setChatOpen } from './chat.svelte';
+import { collabSettings } from '../storage/collab.svelte';
 import { sweepSessionPictures } from './pictureStore';
 import { joinSession, startSession, type Session, type SessionHost, type SessionUser, type SessionView } from './session';
 import { cleanName, pickColor, shownName } from './names';
@@ -132,7 +133,7 @@ export function joinCollab(app: SessionApp, key: string): void {
     else {
       bindPresence((session = joinSession(editor, keys, host(app))).awareness);
       // Whoever comes by a link sees the chat once; a narrow window keeps the page instead.
-      if (matchMedia('(min-width: 1000px)').matches) setChatOpen(true);
+      if (collabSettings().chatOnJoin && matchMedia('(min-width: 1000px)').matches) setChatOpen(true);
     }
     expose();
   });

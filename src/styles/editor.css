@@ -1938,6 +1938,12 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   white-space: nowrap;
   user-select: none;
 }
+.ProseMirror-yjs-cursor.idle > div { opacity: 0; }
+/* A jump to that person shows the name again for its moment (collab/presence.svelte.ts). */
+.ProseMirror-yjs-cursor.idle.collab-flash > div { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .ProseMirror-yjs-cursor > div { transition: opacity 0.4s; }
+}
 .ProseMirror-yjs-cursor[dir='rtl'] > div {
   left: auto;
   right: 0;

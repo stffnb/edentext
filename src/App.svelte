@@ -95,6 +95,7 @@
   import CommentsPane from './lib/components/CommentsPane.svelte';
   import ChatPane from './lib/components/ChatPane.svelte';
   import { chatMentions, chatOpen, chatUnread, setChatOpen } from './lib/collab/chat.svelte';
+  import { collabSettings } from './lib/storage/collab.svelte';
   import RevisionsPane from './lib/components/RevisionsPane.svelte';
   import ConnectorLayer from './lib/components/ConnectorLayer.svelte';
   import NavigatorPane from './lib/components/NavigatorPane.svelte';
@@ -439,7 +440,7 @@
   $effect(() => {
     const name = documentName.trim() || namePlaceholder;
     // Unread chat messages count in front, so a tab in the background shows them too.
-    const unread = chatOpen() ? 0 : chatUnread();
+    const unread = chatOpen() || !collabSettings().titleCount ? 0 : chatUnread();
     document.title = `${unread ? `(${unread > 99 ? '99+' : unread}) ` : ''}${name === t().app.untitled ? 'EdenText' : `${name} – EdenText`}`;
   });
 
@@ -1699,6 +1700,19 @@
     const timer = setTimeout(() => { unwrittenTold = true; collabNotice = 'unwritten'; }, 2000);
     return () => clearTimeout(timer);
   });
+  // Once a session is live, started or joined, its status-bar group pulses and says what it
+  // holds for CUE_MS, so a newcomer finds it; a click on the group ends that early.
+  const CUE_MS = 6000;
+  const sessionLive = $derived(sessionView?.status === 'live');
+  let sessionCue = $state(false);
+  let sessionCued = false;
+  $effect(() => {
+    if (!sessionView) sessionCued = false;
+    if (!sessionLive || sessionCued) return;
+    sessionCued = true;
+    sessionCue = true;
+    setTimeout(() => (sessionCue = false), CUE_MS);
+  });
   // Keys that would edit, in a tab that only reads along, say briefly why nothing happens.
   const readingAlong = $derived(!!sessionView?.reading && sessionView.status !== 'closed');
   let readerNudge = $state(false);
@@ -2576,7 +2590,9 @@
       <!-- A paused binding takes the button over until an update fits again. -->
       <!-- A reader's button says so; the others show as circles before it. -->
       <!-- One framed group, so the session reads as one thing: who is here, its state, the chat. -->
-      <div class="session-group" role="group" aria-label={t().collab.title} data-status={sessionView.status}>
+      <div class="session-group" class:cue={sessionCue} role="group" aria-label={t().collab.title} data-status={sessionView.status}
+        onclickcapture={() => (sessionCue = false)}>
+      {#if sessionCue}<span class="session-cue" role="status">{t().collab.cue}</span>{/if}
       <CollabPeople view={sessionView} onAll={() => (collabOpen = true)} />
       <button class="collab-btn" class:paused={sessionView.paused} class:reading={sessionView.reading} class:count={!sessionView.paused && !sessionView.reading && sessionView.status === 'live'} data-status={sessionView.status} aria-live="polite" onclick={() => (collabOpen = true)}
         title={sessionView.paused ? t().collab.pausedHint : sessionView.reading ? t().collab.readingHint : t().collab.status[sessionView.status]}>
@@ -3341,6 +3357,40 @@
     box-sizing: border-box;
   }
   .session-group > :global(.collab-people) { margin-inline-start: 1px; }
+  .session-group { position: relative; }
+  .session-group.cue { border-color: var(--color-primary); }
+  @media (prefers-reduced-motion: no-preference) {
+    .session-group.cue { animation: session-cue 1.4s ease-out 4; }
+  }
+  @keyframes session-cue {
+    0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-primary) 55%, transparent); }
+    100% { box-shadow: 0 0 0 10px transparent; }
+  }
+  /* The hint above the group, its arrow pointing down at it; it takes no clicks or focus. */
+  .session-cue {
+    position: absolute;
+    bottom: calc(100% + 10px);
+    inset-inline-end: 0;
+    z-index: 50;
+    width: max-content;
+    max-width: min(260px, calc(100vw - 32px));
+    padding: 6px 10px;
+    border-radius: 6px;
+    background: var(--color-primary);
+    color: #fff;
+    box-shadow: var(--w-menu-shadow);
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
+    pointer-events: none;
+  }
+  .session-cue::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    inset-inline-end: 18px;
+    border: 6px solid transparent;
+    border-top-color: var(--color-primary);
+  }
   .session-group .chat-btn, .session-group .collab-btn { height: 18px; border-radius: 9px; }
   /* The session's state as a dot, coloured as in the session dialog. */
   .session-group .collab-btn::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: #d39b22; }

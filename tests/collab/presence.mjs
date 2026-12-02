@@ -73,11 +73,17 @@ try {
   const link = await a.inputValue('dialog[open] [data-link="edit"] input');
   const viewLink = await a.inputValue('dialog[open] [data-link="view"] input');
   await a.click('dialog[open] .actions .primary');
+  const cue = (page) => page.evaluate(() => !!document.querySelector('.statusbar .session-group.cue .session-cue'));
+  const cuedA = await cue(a);
 
   const b = await client('Ben');
   await b.goto(link, { waitUntil: 'load' });
   await ready(b);
   await live(b);
+  const cuedB = await cue(b);
+  await b.click('.statusbar .session-group .collab-btn');
+  await b.keyboard.press('Escape');
+  check(cuedA && cuedB && !(await cue(b)), `the session's status-bar group points itself out to the starter and a joiner, until clicked (${cuedA}, ${cuedB})`);
   const askedB = await b.isVisible('dialog[open] [data-cmd="collabJoin"]');
   await caretAt(a, 3);
   await a.waitForTimeout(3500);
@@ -155,6 +161,18 @@ try {
   const cleo = { circle: (await circles(a)).some((x) => /^writer:C:Cleo/.test(x)), list: (await listed(b)).others.some((o) => o.name === 'Cleo'),
     caret: await b.evaluate(() => [...document.querySelectorAll('.ProseMirror-yjs-cursor > div')].some((x) => x.textContent === 'Cleo')) };
   check(cleo.circle && cleo.list && cleo.caret, `a new name reaches the circle, the list and the caret label (${JSON.stringify(cleo)})`);
+
+  // Cleo's name fades once she rests, and shows again as soon as she moves; the bar stays.
+  const label = (page) => page.evaluate(() => {
+    const c = [...document.querySelectorAll('.tiptap-host .ProseMirror-yjs-cursor')].find((x) => x.textContent === 'Cleo');
+    return c ? `${c.classList.contains('idle') ? 'idle' : 'shown'}:${c.hidden ? 'gone' : 'bar'}` : 'none';
+  });
+  const fresh = await label(b);
+  await b.waitForTimeout(3600);
+  const rested = await label(b);
+  await caretAt(c, 3);
+  await b.waitForTimeout(600);
+  check([fresh, rested, await label(b)].join() === 'shown:bar,idle:bar,shown:bar', `a caret's name fades once its writer rests and returns when they move (${fresh}, ${rested}, ${await label(b)})`);
 
   // Going to Ben on page five: his caret shows, A's selection and the doc stay as they were.
   await caretAt(b, 230);

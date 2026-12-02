@@ -1085,6 +1085,18 @@ try {
     for (let i = 0; i < 6; i++) await b.keyboard.press('Backspace');
     await chatTo(b, false);
 
+    // Settings ▸ Collaboration: previews only for a mention, no count in the title.
+    const SET = '/src/lib/storage/collab.svelte.ts';
+    await b.evaluate(async (url) => (await import(url)).setCollabSettings({ previews: 'mentions', titleCount: false }), SET);
+    await say(a, 'plain');
+    await say(a, '@Ben look');
+    await b.waitForTimeout(800);
+    const quiet = await b.evaluate(() => [document.title.startsWith('('), [...document.querySelectorAll('.chat-news [data-news="message"] .said')].map((e) => e.textContent).join(), document.querySelector('.statusbar .chat-unread')?.textContent]);
+    await b.evaluate(async (url) => (await import(url)).setCollabSettings({ previews: 'all', titleCount: true }), SET);
+    await chatTo(b, true);
+    await chatTo(b, false);
+    check(quiet.join() === 'false,@Ben look,@2', `the settings keep a plain message's preview and the title count away, still counting both on the button (${quiet})`);
+
     // A late joiner sees nothing from before, and the note that only those here see it.
     const d = await client('Dora');
     await joinLink(d, link);

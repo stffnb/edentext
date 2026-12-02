@@ -1,5 +1,5 @@
 <script module lang="ts">
-  export type Section = 'general' | 'editing' | 'view' | 'review' | 'ai' | 'privacy';
+  export type Section = 'general' | 'editing' | 'view' | 'review' | 'collab' | 'ai' | 'privacy';
 </script>
 
 <script lang="ts">
@@ -25,6 +25,8 @@
   import { DATE_FORMATS, dateFormat, formatMoment, setDateFormat, type DateFormat } from '../storage/dateFormat.svelte';
   import { localeTag } from '../utils/dateTime';
   import { userName, setUserName } from '../storage/userName.svelte';
+  import { CHAT_PREVIEWS, collabSettings, setCollabSettings, type ChatPreviews } from '../storage/collab.svelte';
+  import { collabRelay, collabView, renameCollab } from '../collab/appSession.svelte';
   import Icon from './ribbon/Icon.svelte';
   import Toggle from './Toggle.svelte';
   import CustomColorPanel from './CustomColorPanel.svelte';
@@ -84,17 +86,18 @@
     return `${name} – ${sample}`;
   }
 
-  const SECTIONS: { id: Section; icon: 'settings' | 'autoCorrect' | 'ruler' | 'comment' | 'sparkle' | 'lock' }[] = [
+  const SECTIONS: { id: Section; icon: 'settings' | 'autoCorrect' | 'ruler' | 'comment' | 'people' | 'sparkle' | 'lock' }[] = [
     { id: 'general', icon: 'settings' },
     { id: 'editing', icon: 'autoCorrect' },
     { id: 'view', icon: 'ruler' },
     { id: 'review', icon: 'comment' },
+    { id: 'collab', icon: 'people' },
     { id: 'ai', icon: 'sparkle' },
     { id: 'privacy', icon: 'lock' },
   ];
   // Embedded, the host keeps the document, so the browser-storage choices say nothing true;
-  // a host that switched the assistant off leaves nothing to set up.
-  const shown = (id: Section) => !(id === 'privacy' && embedded) && !(id === 'ai' && aiHostOff());
+  // a host that switched the assistant off leaves nothing to set up, nor does a build without a relay.
+  const shown = (id: Section) => !(id === 'privacy' && embedded) && !(id === 'ai' && aiHostOff()) && !(id === 'collab' && !collabRelay());
   const THEMES: ThemeMode[] = ['light', 'dark', 'allBlack', 'auto'];
   const LEVELS: Retention[] = ['keep', 'closed', 'none'];
 
@@ -126,6 +129,7 @@
     if (hex) pickAccent(hex);
   }
   let wc = $derived(wordCompletion());
+  let cs = $derived(collabSettings());
   let ai = $derived(aiSettings());
   // The installation's provider shows in the fields it fills; locked, they cannot be edited.
   let aiUse = $derived(aiInUse());
@@ -400,7 +404,8 @@
         {:else if section === 'review'}
           <div class="row">
             <div class="info"><div class="name">{t().settings.userName}</div><div class="desc">{t().settings.userNameHint}</div></div>
-            <input class="field" type="text" autocomplete="name" spellcheck="false" aria-label={t().settings.userName} bind:value={nameField} oninput={() => setUserName(nameField)} />
+            <input class="field" type="text" autocomplete="name" spellcheck="false" aria-label={t().settings.userName} bind:value={nameField} oninput={() => setUserName(nameField)}
+              onchange={() => collabView() && renameCollab(nameField)} />
           </div>
           <!-- The Review tab's show buttons and their carets, as settings; the same store. -->
           <div class="row">
@@ -417,6 +422,26 @@
             <Toggle label={t().revisions.showPane} checked={showChanges()} onchange={setShowChanges} />
           </div>
           {@render placeRow(t().settings.changePlace, changePlace(), setChangePlace)}
+
+        {:else if section === 'collab' && shown('collab')}
+          <div class="row">
+            <div class="info"><div class="name">{t().settings.chatPreviews}</div><div class="desc">{t().settings.chatPreviewsHint}</div></div>
+            <select value={cs.previews} onchange={(e) => setCollabSettings({ previews: e.currentTarget.value as ChatPreviews })}>
+              {#each CHAT_PREVIEWS as p (p)}<option value={p}>{t().settings.chatPreviewsOption[p]}</option>{/each}
+            </select>
+          </div>
+          <div class="row">
+            <div class="info"><div class="name">{t().settings.titleCount}</div><div class="desc">{t().settings.titleCountHint}</div></div>
+            <Toggle label={t().settings.titleCount} checked={cs.titleCount} onchange={(on) => setCollabSettings({ titleCount: on })} />
+          </div>
+          <div class="row">
+            <div class="info"><div class="name">{t().settings.chatOnJoin}</div><div class="desc">{t().settings.chatOnJoinHint}</div></div>
+            <Toggle label={t().settings.chatOnJoin} checked={cs.chatOnJoin} onchange={(on) => setCollabSettings({ chatOnJoin: on })} />
+          </div>
+          <div class="row">
+            <div class="info"><div class="name">{t().settings.arrivals}</div><div class="desc">{t().settings.arrivalsHint}</div></div>
+            <Toggle label={t().settings.arrivals} checked={cs.arrivals} onchange={(on) => setCollabSettings({ arrivals: on })} />
+          </div>
 
         {:else if section === 'ai' && shown('ai')}
           <div class="row">

@@ -1,6 +1,7 @@
 import type { ChatIn, SessionView } from './session';
 import { mentions } from '../ai/tools';
 import { userName } from '../storage/userName.svelte';
+import { collabSettings } from '../storage/collab.svelte';
 
 // The session's chat (docs/architecture/collab.md): messages live only in this tab's memory
 // while it is in the session, never in the doc, a file or autosave. The receiver drops a
@@ -140,6 +141,8 @@ export function receiveChat(m: ChatIn): void {
   if (open) return;
   unread++;
   if (mention) mentioned++;
+  const previews = collabSettings().previews;
+  if (previews === 'off' || (previews === 'mentions' && !mention)) return;
   said = [...said, line].slice(-3);
   setTimeout(() => { said = said.filter((l) => l.key !== line.key); }, NEWS_MS);
 }
