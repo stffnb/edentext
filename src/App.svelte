@@ -96,6 +96,7 @@
   import ChatPane from './lib/components/ChatPane.svelte';
   import { chatMentions, chatOpen, chatUnread, setChatOpen } from './lib/collab/chat.svelte';
   import { collabSettings } from './lib/storage/collab.svelte';
+  import { statusStrip } from './lib/components/statusStrip';
   import RevisionsPane from './lib/components/RevisionsPane.svelte';
   import ConnectorLayer from './lib/components/ConnectorLayer.svelte';
   import NavigatorPane from './lib/components/NavigatorPane.svelte';
@@ -2553,7 +2554,7 @@
       <FindReplaceBar {editor} {tick} mode={findMode} focusNonce={findNonce} onClose={closeFind} />
     </div>
   {/if}
-  <footer class="statusbar" class:w-chrome={chromeMode === 'ribbon'}>
+  <footer class="statusbar" class:w-chrome={chromeMode === 'ribbon'} use:statusStrip>
     <div class="sb-left">
       <span>{t().status.pageOf(currentPage, numPages)}</span>
       <div class="wordcount-wrap" use:wordCountClickOutside>
@@ -3293,6 +3294,9 @@
     z-index: 50;
   }
 
+  /* Too narrow for its items, the bar scrolls sideways like the ribbon's strip (statusStrip.ts). */
+  .statusbar:global(.scrolls) { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+
   /* The bar closes the frame the chrome above it opens, so under the ribbon it takes
      the ribbon's palette — the same token remap .ribbon does for its pickers, which
      is what the popup and the language picker inside here read too. */
@@ -3630,6 +3634,13 @@
     .zoom-slider {
       display: none;
     }
+  }
+
+  /* A phone-wide bar closes up before it has to scroll. */
+  @media (max-width: 480px) {
+    .statusbar, .sb-left { gap: 0.5rem; }
+    .statusbar { padding: 0 0.5rem; }
+    .sb-right { gap: 8px; }
   }
 
   @media (max-width: 600px) {
