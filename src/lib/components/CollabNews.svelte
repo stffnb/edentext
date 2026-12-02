@@ -19,7 +19,7 @@
   };
 </script>
 
-<div class="collab-news" class:covered aria-live="polite" role="status">
+<div class="collab-news ui-zoom" class:covered aria-live="polite" role="status">
   {#each lines as l (l.key)}<p data-news={l.came ? 'came' : 'went'}>{text(l)}</p>{/each}
   {#each mentionNews() as m (m.key)}
     <button data-news="mention" onclick={() => goToMention(m.id)}>{t().collab.mentioned(nameIsland(m.name) || t().revisions.unknownAuthor)}</button>
@@ -48,7 +48,7 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 4px;
-    max-width: calc(100vw - 32px);
+    max-width: calc(100vw / var(--zoomed, 1) - 32px);
     pointer-events: none;
   }
   .collab-news.covered { display: none; }
@@ -75,7 +75,7 @@
     flex-direction: column;
     align-items: flex-end;
     gap: 4px;
-    width: min(300px, calc(100vw - 32px));
+    width: min(300px, calc(100vw / var(--zoomed, 1) - 32px));
     pointer-events: none;
   }
   .chat-news button { display: flex; flex-direction: column; gap: 1px; width: 100%; border-inline-start-color: var(--who, var(--color-primary)); }

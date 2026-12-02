@@ -42,6 +42,8 @@ const fr: Messages = {
     themeHint: 'Automatique suit le système ; Noir intégral force les couleurs de police en blanc',
     accent: 'Couleur d’accentuation',
     accentHint: 'Boutons, interrupteurs et mises en évidence',
+    uiScale: 'Taille de l’interface',
+    uiScaleHint: 'Barres d’outils, volets, barre d’état et boîtes de dialogue ; la page garde son propre zoom',
     accents: { slate: 'Ardoise', blue: 'Bleu', teal: 'Bleu canard', green: 'Vert', violet: 'Violet', berry: 'Baie', graphite: 'Graphite', custom: 'Couleur personnalisée' },
     accentHex: 'Code hexadécimal',
     grammar: 'Vérification grammaticale',

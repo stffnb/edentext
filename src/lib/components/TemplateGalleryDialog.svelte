@@ -152,8 +152,8 @@
   .card {
     position: relative;
     width: 440px;
-    max-width: 90vw;
-    max-height: 90vh;
+    max-width: calc(90vw / var(--zoomed, 1));
+    max-height: calc(90vh / var(--zoomed, 1));
     box-sizing: border-box;
     display: flex;
     flex-direction: column;

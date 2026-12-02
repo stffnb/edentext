@@ -49,7 +49,7 @@
 </script>
 
 <div
-  class="sort-dialog"
+  class="sort-dialog ui-zoom"
   bind:this={root}
   role="dialog"
   tabindex="-1"

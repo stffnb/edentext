@@ -2,6 +2,8 @@
 // A scroller clips what opens above it, so every absolute panel mounted inside is fixed
 // where it was laid out, beside its parent, and follows it as the bar scrolls.
 
+import { zoomOf } from '../storage/uiScale.svelte';
+
 type Offset = { dx: number; db: number };
 const STEPS = 5;
 
@@ -24,8 +26,9 @@ export function statusStrip(node: HTMLElement) {
       const anchor = el.isConnected ? el.parentElement : null;
       if (!anchor) { pinned.delete(el); continue; }
       const r = anchor.getBoundingClientRect();
-      el.style.bottom = `${window.innerHeight - (r.top + o.db)}px`;
-      el.style.left = `${Math.max(8, Math.min(r.left + o.dx, window.innerWidth - el.offsetWidth - 8))}px`;
+      const z = zoomOf(el);
+      el.style.bottom = `${(window.innerHeight - (r.top + o.db)) / z}px`;
+      el.style.left = `${Math.max(8, Math.min(r.left + o.dx, window.innerWidth - el.offsetWidth * z - 8)) / z}px`;
     }
   }
 

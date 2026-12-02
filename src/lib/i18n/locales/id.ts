@@ -38,6 +38,8 @@ const id: Messages = {
     themeHint: 'Otomatis mengikuti sistem; AllBlack memaksa warna font menjadi putih',
     accent: 'Warna aksen',
     accentHint: 'Tombol, sakelar, dan sorotan',
+    uiScale: 'Ukuran antarmuka',
+    uiScaleHint: 'Bilah alat, panel, bilah status, dan dialog; halaman tetap memakai zoom-nya sendiri',
     accents: { slate: 'Abu kebiruan', blue: 'Biru', teal: 'Hijau kebiruan', green: 'Hijau', violet: 'Ungu', berry: 'Merah beri', graphite: 'Grafit', custom: 'Warna kustom' },
     accentHex: 'Kode heksa',
     grammar: 'Pemeriksaan tata bahasa',

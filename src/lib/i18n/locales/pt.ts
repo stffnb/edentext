@@ -38,6 +38,8 @@ const pt: Messages = {
     themeHint: 'Automático segue o sistema; Totalmente preto põe o texto a branco',
     accent: 'Cor de destaque',
     accentHint: 'Botões, interruptores e destaques',
+    uiScale: 'Tamanho da interface',
+    uiScaleHint: 'Barras de ferramentas, painéis, barra de estado e caixas de diálogo; a página mantém o seu próprio zoom',
     accents: { slate: 'Ardósia', blue: 'Azul', teal: 'Azul-petróleo', green: 'Verde', violet: 'Violeta', berry: 'Amora', graphite: 'Grafite', custom: 'Cor personalizada' },
     accentHex: 'Código hexadecimal',
     grammar: 'Verificação gramatical',

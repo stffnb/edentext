@@ -2,6 +2,7 @@
 // whichever was open, so no control has to know about its siblings.
 
 import { uiRtl } from '../../i18n/i18n.svelte';
+import { zoomOf } from '../../storage/uiScale.svelte';
 
 let current = $state<string | null>(null);
 
@@ -28,27 +29,30 @@ export function closeMenu(): void {
 // A panel drops below the whole band, not just below its own button: opened
 // inside the band it would cover the controls and group labels underneath.
 // A panel taller than the room below scrolls rather than running off the window.
+// Viewport coordinates go into the style in the panel's own, zoomed pixels.
 function dropBelow(anchor: DOMRect, panel: HTMLElement): void {
+  const z = zoomOf(panel);
   const band = panel.closest('.ribbon-body')?.getBoundingClientRect();
   const top = Math.max(anchor.bottom, band?.bottom ?? 0) + 3;
-  panel.style.top = `${top}px`;
-  panel.style.maxHeight = `${window.innerHeight - top - 8}px`;
+  panel.style.top = `${top / z}px`;
+  panel.style.maxHeight = `${(window.innerHeight - top - 8) / z}px`;
   panel.style.overflowY = 'auto';
 }
 
 // Pins a panel's start edge to its anchor's (`right`: the end edges), kept inside the
 // window. Start is the left edge, or the right one in a right-to-left interface.
 function pinInline(anchor: DOMRect, panel: HTMLElement, align: 'left' | 'right' = 'left'): void {
+  const z = zoomOf(panel);
   const rtl = uiRtl();
   const [start, end] = rtl ? (['right', 'left'] as const) : (['left', 'right'] as const);
   const startGap = rtl ? window.innerWidth - anchor.right : anchor.left;
   const endGap = rtl ? anchor.left : window.innerWidth - anchor.right;
   if (align === 'right') {
     panel.style[start] = 'auto';
-    panel.style[end] = `${Math.max(8, endGap)}px`;
+    panel.style[end] = `${Math.max(8, endGap) / z}px`;
   } else {
     panel.style[end] = 'auto';
-    panel.style[start] = `${Math.max(8, Math.min(startGap, window.innerWidth - panel.offsetWidth - 8))}px`;
+    panel.style[start] = `${Math.max(8, Math.min(startGap, window.innerWidth - panel.offsetWidth * z - 8)) / z}px`;
   }
 }
 

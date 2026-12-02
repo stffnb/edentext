@@ -320,7 +320,7 @@
     </button>
   </div>
   {#if open && view === 'palette'}
-    <div class="color-dropdown" popover="manual" use:topLayer bind:this={panel} style="top: {pos.top}px; {posSide}: {pos.left}px">
+    <div class="color-dropdown" popover="manual" use:topLayer bind:this={panel} style="top: calc({pos.top}px / var(--zoomed, 1)); {posSide}: calc({pos.left}px / var(--zoomed, 1))">
       <div class="color-title">{title}</div>
       <button
         class="color-automatic"
@@ -367,7 +367,7 @@
   {#if open && view === 'custom'}
     <div class="color-window" role="dialog" aria-label={t().color.chooseColor}
       popover="manual" use:topLayer
-      bind:this={panel} style="top: {pos.top}px; {posSide}: {pos.left}px">
+      bind:this={panel} style="top: calc({pos.top}px / var(--zoomed, 1)); {posSide}: calc({pos.left}px / var(--zoomed, 1))">
       <CustomColorPanel color={customSeed} onConfirm={applyColor} onCancel={cancelMoreColors} />
     </div>
   {/if}

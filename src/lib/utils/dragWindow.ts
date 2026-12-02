@@ -1,15 +1,19 @@
+import { zoomOf } from '../storage/uiScale.svelte';
+
 type Pos = { left: number; top: number };
 
-// Drags `win` by `bar` from the press `e` on, clamped to the viewport.
+// Drags `win` by `bar` from the press `e` on, clamped to the viewport. The position is in
+// the window's own pixels, which the interface size zooms.
 function drag(bar: HTMLElement, win: HTMLElement, e: PointerEvent, onMove: (pos: Pos) => void) {
   const box = win.getBoundingClientRect();
   const dx = e.clientX - box.left;
   const dy = e.clientY - box.top;
+  const z = zoomOf(win);
   bar.setPointerCapture(e.pointerId);
   const move = (ev: PointerEvent) => {
     onMove({
-      left: Math.max(0, Math.min(window.innerWidth - box.width, ev.clientX - dx)),
-      top: Math.max(0, Math.min(window.innerHeight - box.height, ev.clientY - dy)),
+      left: Math.max(0, Math.min(window.innerWidth - box.width, ev.clientX - dx)) / z,
+      top: Math.max(0, Math.min(window.innerHeight - box.height, ev.clientY - dy)) / z,
     });
   };
   const up = () => {

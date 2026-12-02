@@ -38,6 +38,8 @@ const de: Messages = {
     themeHint: '„Automatisch“ folgt dem System; „Komplett dunkel“ setzt Schriftfarben auf Weiß',
     accent: 'Akzentfarbe',
     accentHint: 'Schaltflächen, Schalter und Hervorhebungen',
+    uiScale: 'Größe der Oberfläche',
+    uiScaleHint: 'Symbolleisten, Seitenleisten, Statusleiste und Dialoge; die Seite behält ihren eigenen Zoom',
     accents: { slate: 'Schieferblau', blue: 'Blau', teal: 'Petrol', green: 'Grün', violet: 'Violett', berry: 'Beere', graphite: 'Graphit', custom: 'Eigene Farbe' },
     accentHex: 'Hex-Wert',
     grammar: 'Grammatikprüfung',

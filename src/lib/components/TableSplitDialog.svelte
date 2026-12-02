@@ -39,7 +39,7 @@
   }
 </script>
 
-<div class="split-dialog" role="dialog" tabindex="-1" aria-label={t().table.splitDialogLabel}>
+<div class="split-dialog ui-zoom" role="dialog" tabindex="-1" aria-label={t().table.splitDialogLabel}>
   <div class="split-fields">
     <label>
       <span>{t().table.columns}</span>

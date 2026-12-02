@@ -39,6 +39,8 @@ const zhHans: Messages = {
     themeHint: '“自动”跟随系统；“纯黑”将字体颜色强制为白色',
     accent: '强调色',
     accentHint: '按钮、开关和突出显示',
+    uiScale: '界面大小',
+    uiScaleHint: '工具栏、窗格、状态栏和对话框；页面保留自己的缩放',
     accents: { slate: '石板蓝', blue: '蓝色', teal: '青色', green: '绿色', violet: '紫罗兰', berry: '莓红', graphite: '石墨', custom: '自定义颜色' },
     accentHex: '十六进制代码',
     grammar: '语法检查',

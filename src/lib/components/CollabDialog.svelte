@@ -206,7 +206,7 @@
     flex-direction: column;
     gap: 10px;
     width: 460px;
-    max-width: calc(100vw - 32px);
+    max-width: calc(100vw / var(--zoomed, 1) - 32px);
     padding: 18px 20px 16px;
     font-family: var(--font-sans);
     font-size: 0.85rem;
@@ -270,7 +270,7 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    width: min(340px, calc(100vw - 32px));
+    width: min(340px, calc(100vw / var(--zoomed, 1) - 32px));
     padding: 12px 14px 10px;
     border: 1px solid var(--w-border-strong);
     border-inline-start: 3px solid var(--color-primary);

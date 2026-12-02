@@ -50,6 +50,8 @@ const pl: Messages = {
     themeHint: 'Automatyczny jest zgodny z systemem; AllBlack wymusza biały kolor czcionki',
     accent: 'Kolor akcentu',
     accentHint: 'Przyciski, przełączniki i wyróżnienia',
+    uiScale: 'Rozmiar interfejsu',
+    uiScaleHint: 'Paski narzędzi, panele, pasek stanu i okna dialogowe; strona zachowuje własne powiększenie',
     accents: { slate: 'Łupkowy', blue: 'Niebieski', teal: 'Morski', green: 'Zielony', violet: 'Fioletowy', berry: 'Jagodowy', graphite: 'Grafitowy', custom: 'Kolor niestandardowy' },
     accentHex: 'Kod szesnastkowy',
     grammar: 'Sprawdzanie gramatyki',

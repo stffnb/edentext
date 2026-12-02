@@ -4,6 +4,7 @@
   import FrameMenus from './toolbar/FrameMenus.svelte';
   import { WRAP_CHOICES, setFrameWrap, wrapChoice, type WrapChoice } from './frameCommands';
   import { t } from '../i18n/i18n.svelte';
+  import { keepInView } from './toolbar/island';
 
   let {
     editor,
@@ -44,8 +45,9 @@
 </script>
 
 <div
-  class="image-toolbar"
-  style="top: {top}px; left: {left}px;"
+  class="image-toolbar ui-zoom"
+  use:keepInView={left}
+  style="top: calc({top}px / var(--zoomed, 1)); left: calc({left}px / var(--zoomed, 1));"
   role="toolbar"
   tabindex="-1"
   aria-label={t().image.wrapToolbar}
@@ -119,6 +121,9 @@
     transform: translateY(calc(-100% - 6px));
     z-index: 150;
     display: flex;
+    /* Wider than the window (a large interface size): it wraps rather than running off. */
+    flex-wrap: wrap;
+    max-width: calc(100vw / var(--zoomed, 1) - 16px);
     align-items: center;
     gap: 1px;
     padding: 3px;

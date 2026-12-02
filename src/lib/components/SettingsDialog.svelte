@@ -25,6 +25,7 @@
   import { DATE_FORMATS, dateFormat, formatMoment, setDateFormat, type DateFormat } from '../storage/dateFormat.svelte';
   import { localeTag } from '../utils/dateTime';
   import { userName, setUserName } from '../storage/userName.svelte';
+  import { UI_SCALES, uiScale, setUiScale } from '../storage/uiScale.svelte';
   import { CHAT_PREVIEWS, collabSettings, setCollabSettings, type ChatPreviews } from '../storage/collab.svelte';
   import { collabRelay, collabView, renameCollab } from '../collab/appSession.svelte';
   import Icon from './ribbon/Icon.svelte';
@@ -271,6 +272,12 @@
                   onCancel={() => closeMixer(true)} />
               </div>
             {/if}
+          </div>
+          <div class="row">
+            <div class="info"><div class="name">{t().settings.uiScale}</div><div class="desc">{t().settings.uiScaleHint}</div></div>
+            <select value={uiScale()} onchange={(e) => setUiScale(Number(e.currentTarget.value))}>
+              {#each UI_SCALES as s (s)}<option value={s}>{new Intl.NumberFormat(localeTag(locale()), { style: 'percent' }).format(s)}</option>{/each}
+            </select>
           </div>
           <!-- The modern chrome is still a beta, so only a development build offers the choice. -->
           {#if import.meta.env.DEV}
@@ -552,8 +559,8 @@
 
   .shell {
     display: flex;
-    width: min(760px, calc(100vw - 32px));
-    height: min(560px, calc(100vh - 64px));
+    width: min(760px, calc(100vw / var(--zoomed, 1) - 32px));
+    height: min(560px, calc(100vh / var(--zoomed, 1) - 64px));
   }
 
   nav {

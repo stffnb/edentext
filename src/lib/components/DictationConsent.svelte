@@ -43,7 +43,7 @@
     flex-direction: column;
     gap: 10px;
     width: 400px;
-    max-width: calc(100vw - 32px);
+    max-width: calc(100vw / var(--zoomed, 1) - 32px);
     box-sizing: border-box;
     padding: 18px 20px 16px;
     font-family: var(--font-sans);

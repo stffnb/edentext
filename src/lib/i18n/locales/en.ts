@@ -39,6 +39,8 @@ const en = {
     themeHint: 'Auto follows the system; AllBlack forces font colors white',
     accent: 'Accent color',
     accentHint: 'Buttons, switches and highlights',
+    uiScale: 'Interface size',
+    uiScaleHint: 'Toolbars, panes, status bar and dialogs; the page keeps its own zoom',
     accents: { slate: 'Slate', blue: 'Blue', teal: 'Teal', green: 'Green', violet: 'Violet', berry: 'Berry', graphite: 'Graphite', custom: 'Custom color' },
     accentHex: 'Hex code',
     grammar: 'Grammar check',

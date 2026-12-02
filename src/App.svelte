@@ -60,6 +60,7 @@
   import { loadDocName, saveDocName, loadDocFormat, saveDocFormat, stripOdtExtension, docNameOfFile, sanitizeNameForFile, deriveFilename, filenameFor, loadDocProtected, saveDocProtected, loadDocFile, saveDocFile, type DocumentFormat } from './lib/storage/documentName';
   import { loadDocProperties, saveDocProperties, EMPTY_DOC_PROPERTIES, type DocProperties } from './lib/storage/docProperties';
   import { userName, setUserName } from './lib/storage/userName.svelte';
+  import { uiScale } from './lib/storage/uiScale.svelte';
   import { embedded, attribution, whiteLabel, collabKey } from './lib/embed/mode';
   import CollabDialog, { type CollabNotice } from './lib/components/CollabDialog.svelte';
   import CollabPeople from './lib/components/CollabPeople.svelte';
@@ -185,6 +186,8 @@
   let findMode: 'find' | 'replace' = $state('find');
   let findNonce = $state(0);
   let toolbarRegionH = $state(0);
+  // The region is zoomed with the interface, so its own height is in its zoomed pixels.
+  let toolbarRegionPx = $derived(toolbarRegionH * uiScale());
 
   function openFind(mode: 'find' | 'replace') {
     findMode = mode;
@@ -679,7 +682,7 @@
     const thumb = track.querySelector('.toolbar-scrollbar-thumb');
     if (!thumb?.contains(e.target as Node)) {
       const rect = track.getBoundingClientRect();
-      const fromStart = uiRtl() ? rect.right - e.clientX : e.clientX - rect.left;
+      const fromStart = (uiRtl() ? rect.right - e.clientX : e.clientX - rect.left) / uiScale();
       tbScroll = Math.min(tbOverflow, Math.max(0, ((fromStart - thumbWidth / 2) / thumbTravel) * tbOverflow));
     }
     tbDragging = true;
@@ -689,7 +692,7 @@
   }
   function onScrollbarPointerMove(e: PointerEvent) {
     if (!tbDragging || thumbTravel <= 0) return;
-    const delta = (((e.clientX - tbDragX) * tbSign) / thumbTravel) * tbOverflow;
+    const delta = (((e.clientX - tbDragX) * tbSign) / uiScale() / thumbTravel) * tbOverflow;
     tbScroll = Math.min(tbOverflow, Math.max(0, tbDragScroll + delta));
   }
   function onScrollbarPointerUp(e: PointerEvent) {
@@ -2049,7 +2052,7 @@
 
 <!-- The ribbon docks in flow, so only the modern island needs the editor's top
      padding to clear an overlay. -->
-<main style="--toolbar-overlay-h: {chromeMode === 'ribbon' ? 0 : toolbarRegionH}px">
+<main style="--toolbar-overlay-h: {chromeMode === 'ribbon' ? 0 : toolbarRegionPx}px">
   {#snippet toolbarScrollbar()}
     {#if tbOverflow > 0}
       <div
@@ -2072,7 +2075,7 @@
     {/if}
   {/snippet}
   {#if chromeMode === 'ribbon'}
-  <div bind:clientHeight={toolbarRegionH}>
+  <div class="ui-zoom" bind:clientHeight={toolbarRegionH}>
     <Ribbon
       editor={activeEditor}
       tick={activeTick}
@@ -2144,7 +2147,7 @@
     />
   </div>
   {:else}
-  <div class="toolbar-region" bind:clientHeight={toolbarRegionH}>
+  <div class="toolbar-region ui-zoom" bind:clientHeight={toolbarRegionH}>
     <div class="toolbar-clip" id="primary-toolbar" bind:this={toolbarClipEl} onwheel={onToolbarWheel}>
       <div class="toolbar-stack" bind:this={toolbarStackEl} style="transform: translateX({-tbSign * tbScroll}px);">
   <header class:expanded={toolbarExpanded}>
@@ -2550,11 +2553,11 @@
   {/if}
   </div>
   {#if findOpen && editor}
-    <div class="find-bar-anchor" style="top: {toolbarRegionH + 8}px;">
+    <div class="find-bar-anchor" style="top: {toolbarRegionPx + 8}px;">
       <FindReplaceBar {editor} {tick} mode={findMode} focusNonce={findNonce} onClose={closeFind} />
     </div>
   {/if}
-  <footer class="statusbar" class:w-chrome={chromeMode === 'ribbon'} use:statusStrip>
+  <footer class="statusbar ui-zoom" class:w-chrome={chromeMode === 'ribbon'} use:statusStrip>
     <div class="sb-left">
       <span title={t().status.pageOf(currentPage, numPages)}><span class="sb-long">{t().status.pageOf(currentPage, numPages)}</span><span class="sb-short" data-short="{currentPage}/{numPages}"></span></span>
       <div class="wordcount-wrap" use:wordCountClickOutside>
@@ -3391,7 +3394,7 @@
     inset-inline-end: 0;
     z-index: 50;
     width: max-content;
-    max-width: min(260px, calc(100vw - 32px));
+    max-width: min(260px, calc(100vw / var(--zoomed, 1) - 32px));
     padding: 6px 10px;
     border-radius: 6px;
     background: var(--color-primary);

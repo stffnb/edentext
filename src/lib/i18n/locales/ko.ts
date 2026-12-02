@@ -40,6 +40,8 @@ const ko: Messages = {
     themeHint: '자동은 시스템 설정을 따르고, AllBlack은 글꼴 색을 흰색으로 고정합니다',
     accent: '강조 색',
     accentHint: '버튼, 스위치 및 강조 표시',
+    uiScale: '인터페이스 크기',
+    uiScaleHint: '도구 모음, 창, 상태 표시줄, 대화 상자. 페이지는 자체 확대/축소를 유지합니다',
     accents: { slate: '슬레이트', blue: '파랑', teal: '청록', green: '녹색', violet: '보라', berry: '베리', graphite: '그래파이트', custom: '사용자 지정 색' },
     accentHex: '16진수 코드',
     grammar: '문법 검사',

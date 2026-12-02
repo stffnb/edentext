@@ -97,7 +97,7 @@
   onMount(() => field?.focus());
 </script>
 
-<aside class="chat-pane size-{layout.size}" class:left aria-label={t().collab.chat.title} style:flex-basis="{width}px">
+<aside class="chat-pane ui-zoom size-{layout.size}" class:left aria-label={t().collab.chat.title} style:flex-basis="{width}px">
   <PaneResize {width} min={MIN_WIDTH} {left} label={t().collab.chat.paneWidth} onWidth={setWidth} onReset={() => setWidth(REVIEW_PANE_WIDTH)} />
   <header>
     <span class="title">{t().collab.chat.title}</span>
@@ -160,7 +160,7 @@
     font-family: var(--font-sans);
     font-size: 0.8rem;
     --pane-text: 0.8rem;
-    margin-top: var(--toolbar-overlay-h, 0px);
+    margin-top: calc(var(--toolbar-overlay-h, 0px) / var(--zoomed, 1));
   }
   .chat-pane.left { order: -3; border-left: none; border-right: 1px solid var(--color-border); }
   .size-small { --pane-text: 0.72rem; }

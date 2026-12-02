@@ -40,6 +40,8 @@ const zhHant: Messages = {
     themeHint: '「自動」會跟隨系統；「純黑」會將字型色彩強制為白色',
     accent: '強調色',
     accentHint: '按鈕、開關和醒目提示',
+    uiScale: '介面大小',
+    uiScaleHint: '工具列、窗格、狀態列和對話方塊；頁面保留自己的縮放',
     accents: { slate: '石板藍', blue: '藍色', teal: '藍綠色', green: '綠色', violet: '紫羅蘭', berry: '莓紅', graphite: '石墨', custom: '自訂色彩' },
     accentHex: '十六進位碼',
     grammar: '文法檢查',

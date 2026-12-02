@@ -906,7 +906,7 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
     }
     // Position in the editor container's content space: viewport delta + scroll.
     // getBoundingClientRect and scrollTop share the same zoom scale, so this stays
-    // aligned across zoom; the toolbar is a non-zoomed sibling, rendered constant-size.
+    // aligned across zoom; the toolbar sits outside the page zoom and divides by its own.
     const tRect = dom.getBoundingClientRect();
     const cRect = container.getBoundingClientRect();
     const left = tRect.left - cRect.left - container.clientLeft + container.scrollLeft;
@@ -2150,7 +2150,7 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
   {/if}
   <!-- The grid has one scroller, so its hint is placed there whichever cell it is over. -->
   {#if linkTip && (multiPage || linkTip.pane === i)}
-    <div class="link-tooltip" style="top: {linkTip.top}px; left: {linkTip.left}px;">
+    <div class="link-tooltip ui-zoom" style="top: calc({linkTip.top}px / var(--zoomed, 1)); left: calc({linkTip.left}px / var(--zoomed, 1));">
       {#if linkTip.href}<span class="link-tooltip-url" dir="ltr">{linkTip.href}</span>{/if}
       <span class="link-tooltip-hint">
         {linkTip.href ? t().link.openHint(withShortcut('Ctrl')) : t().bookmark.openHint(withShortcut('Ctrl'))}

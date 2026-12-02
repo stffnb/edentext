@@ -1051,7 +1051,7 @@
   .border-grid .pad input::-webkit-inner-spin-button { opacity: 1; }
 
   .card {
-    width: min(46rem, 92vw);
+    width: min(46rem, calc(92vw / var(--zoomed, 1)));
     overflow: hidden;
   }
 

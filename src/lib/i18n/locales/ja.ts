@@ -40,6 +40,8 @@ const ja: Messages = {
     themeHint: '自動はシステムに従い、オールブラックはフォントの色を白にします',
     accent: 'アクセント カラー',
     accentHint: 'ボタン、スイッチ、強調表示',
+    uiScale: 'インターフェースのサイズ',
+    uiScaleHint: 'ツールバー、ウィンドウ枠、ステータスバー、ダイアログ。ページは独自のズームを保ちます',
     accents: { slate: 'スレート', blue: 'ブルー', teal: 'ティール', green: 'グリーン', violet: 'バイオレット', berry: 'ベリー', graphite: 'グラファイト', custom: 'カスタム色' },
     accentHex: '16 進コード',
     grammar: '文法チェック',

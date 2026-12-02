@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { MenuEntry } from '../editor/contextMenuItems';
   import { uiRtl } from '../i18n/i18n.svelte';
+  import { zoomOf } from '../storage/uiScale.svelte';
 
   let {
     top,
@@ -59,28 +60,32 @@
   $effect(() => {
     void [top, left, items];
     if (!menuEl) return;
+    // Offsets are in the menu's own pixels, which the interface size zooms.
+    const z = zoomOf(menuEl);
     const parent = menuEl.offsetParent as HTMLElement | null;
     const pr = parent?.getBoundingClientRect();
-    const x = (pr?.left ?? 0) + menuEl.offsetLeft - (parent?.scrollLeft ?? 0);
-    const y = (pr?.top ?? 0) + menuEl.offsetTop - (parent?.scrollTop ?? 0);
-    flipX = uiRtl() ? x - menuEl.offsetWidth >= 4 : x + menuEl.offsetWidth > window.innerWidth - 4;
-    flipY = y + menuEl.offsetHeight > window.innerHeight - 4;
+    const x = (pr?.left ?? 0) + menuEl.offsetLeft * z - (parent?.scrollLeft ?? 0) * zoomOf(parent);
+    const y = (pr?.top ?? 0) + menuEl.offsetTop * z - (parent?.scrollTop ?? 0) * zoomOf(parent);
+    const w = menuEl.offsetWidth * z;
+    flipX = uiRtl() ? x - w >= 4 : x + w > window.innerWidth - 4;
+    flipY = y + menuEl.offsetHeight * z > window.innerHeight - 4;
     // Too wide for either side of its point (a narrow window): slid back inside the window.
-    const start = flipX ? x - menuEl.offsetWidth : x;
-    shiftX = Math.max(4 - start, Math.min(0, window.innerWidth - 4 - (start + menuEl.offsetWidth)));
+    const start = flipX ? x - w : x;
+    shiftX = Math.max(4 - start, Math.min(0, window.innerWidth - 4 - (start + w))) / z;
     menuEl.focus({ preventScroll: true });
   });
 
   // Measured against the trigger, which the flip classes do not move.
   $effect(() => {
     if (!subEl) return;
+    const z = zoomOf(subEl);
     const trigger = subEl.parentElement!.getBoundingClientRect();
-    subLeft = uiRtl() ? trigger.left - subEl.offsetWidth < 4 : trigger.right + subEl.offsetWidth > window.innerWidth - 4;
-    subUp = trigger.top + subEl.offsetHeight > window.innerHeight - 4;
+    const w = subEl.offsetWidth * z;
+    subLeft = uiRtl() ? trigger.left - w < 4 : trigger.right + w > window.innerWidth - 4;
+    subUp = trigger.top + subEl.offsetHeight * z > window.innerHeight - 4;
     // With room on neither side (a narrow window) it is slid back inside, over its menu.
-    const w = subEl.offsetWidth;
     const start = (uiRtl() !== subLeft) ? trigger.left - w : trigger.right;
-    subShift = Math.max(4 - start, Math.min(0, window.innerWidth - 4 - (start + w)));
+    subShift = Math.max(4 - start, Math.min(0, window.innerWidth - 4 - (start + w))) / z;
   });
 
   const hasChecks = (list: MenuEntry[]) => list.some((e) => e.kind === 'item' && e.checked !== undefined);
@@ -119,11 +124,11 @@
 
 <div
   bind:this={menuEl}
-  class="cm-menu"
+  class="cm-menu ui-zoom"
   class:flip-x={flipX}
   class:flip-y={flipY}
   class:checks={hasChecks(items)}
-  style="top: {top}px; left: {left}px; translate: {shiftX}px 0;"
+  style="top: calc({top}px / var(--zoomed, 1)); left: calc({left}px / var(--zoomed, 1)); translate: {shiftX}px 0;"
   role="menu"
   tabindex="-1"
   onkeydown={onKeydown}

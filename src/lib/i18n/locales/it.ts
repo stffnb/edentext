@@ -38,6 +38,8 @@ const it: Messages = {
     themeHint: 'Automatico segue il sistema; AllBlack rende bianco il colore del carattere',
     accent: 'Colore principale',
     accentHint: 'Pulsanti, interruttori ed evidenziazioni',
+    uiScale: 'Dimensione dell’interfaccia',
+    uiScaleHint: 'Barre degli strumenti, riquadri, barra di stato e finestre di dialogo; la pagina mantiene il proprio zoom',
     accents: { slate: 'Ardesia', blue: 'Blu', teal: 'Verde acqua', green: 'Verde', violet: 'Viola', berry: 'Lampone', graphite: 'Grafite', custom: 'Colore personalizzato' },
     accentHex: 'Codice esadecimale',
     grammar: 'Controllo grammaticale',

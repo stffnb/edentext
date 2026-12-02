@@ -751,7 +751,7 @@
     display: flex;
     flex-direction: column;
     /* The toolbar sits at the top of the window; a long menu scrolls inside the rest. */
-    max-height: calc(100vh - 7rem);
+    max-height: calc(100vh / var(--zoomed, 1) - 7rem);
     overflow-y: auto;
   }
 
