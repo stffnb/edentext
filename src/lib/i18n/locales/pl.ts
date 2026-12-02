@@ -72,7 +72,7 @@ const pl: Messages = {
     arrivals: 'Kto dołącza lub wychodzi',
     arrivalsHint: 'Krótka informacja w lewym dolnym rogu, gdy czat jest zamknięty',
     collabOffer: 'Oferuj współpracę',
-    collabOfferHint: 'Pokazuje przycisk Udostępnij i pozycję w menu Plik. Link otrzymany od kogoś nadal otwiera jego sesję.',
+    collabOfferHint: 'Pokazuje przycisk Udostępnij i pozycję w menu Plik. Link otrzymany od kogoś nadal otwiera jego sesję. Wyłączenie kończy trwającą sesję.',
     userNameAsk: 'Komentarze i śledzone zmiany zachowują tę nazwę. Jest ona zapisywana w dokumencie, więc może ją zobaczyć każdy, kto otrzyma plik.',
     commentsHint: 'Wyróżniaj skomentowany tekst i pokazuj komentarze',
     commentPlace: 'Miejsce komentarzy',

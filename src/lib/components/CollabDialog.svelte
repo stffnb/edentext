@@ -47,7 +47,8 @@
     else if (!open && el.open) el.close();
   });
 
-  function leave() {
+  /** Leaves as the dialog's Leave button does, asking a joiner first whether to keep a copy. */
+  export function leave() {
     if (view?.keeps) onLeave(null);
     else if (hadDoc) asking = true;
     else onLeave('discard');

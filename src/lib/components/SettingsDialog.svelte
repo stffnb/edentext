@@ -56,6 +56,7 @@
     onAutoCorrect,
     documentLanguage,
     onLanguage,
+    onCollabOff,
   }: {
     open?: boolean;
     /** The side-bar entry shown; the AI pane opens the dialog on 'ai'. */
@@ -72,6 +73,8 @@
     onAutoCorrect: () => void;
     documentLanguage: DocumentLanguage;
     onLanguage: (code: DocumentLanguage) => void;
+    /** Collaboration switched off: a running session ends. */
+    onCollabOff?: () => void;
   } = $props();
 
   // Each choice named by its region and shown on a day past the 12th, so the order of day
@@ -426,25 +429,25 @@
         {:else if section === 'collab' && shown('collab')}
           <div class="row">
             <div class="info"><div class="name">{t().settings.collabOffer}</div><div class="desc">{t().settings.collabOfferHint}</div></div>
-            <Toggle label={t().settings.collabOffer} checked={cs.offer} onchange={(on) => setCollabSettings({ offer: on })} />
+            <Toggle label={t().settings.collabOffer} checked={cs.offer} onchange={(on) => { setCollabSettings({ offer: on }); if (!on) onCollabOff?.(); }} />
           </div>
-          <div class="row">
+          <div class="row sub" class:dim={!cs.offer}>
             <div class="info"><div class="name">{t().settings.chatPreviews}</div><div class="desc">{t().settings.chatPreviewsHint}</div></div>
-            <select value={cs.previews} onchange={(e) => setCollabSettings({ previews: e.currentTarget.value as ChatPreviews })}>
+            <select value={cs.previews} disabled={!cs.offer} onchange={(e) => setCollabSettings({ previews: e.currentTarget.value as ChatPreviews })}>
               {#each CHAT_PREVIEWS as p (p)}<option value={p}>{t().settings.chatPreviewsOption[p]}</option>{/each}
             </select>
           </div>
-          <div class="row">
+          <div class="row sub" class:dim={!cs.offer}>
             <div class="info"><div class="name">{t().settings.titleCount}</div><div class="desc">{t().settings.titleCountHint}</div></div>
-            <Toggle label={t().settings.titleCount} checked={cs.titleCount} onchange={(on) => setCollabSettings({ titleCount: on })} />
+            <Toggle label={t().settings.titleCount} checked={cs.titleCount} disabled={!cs.offer} onchange={(on) => setCollabSettings({ titleCount: on })} />
           </div>
-          <div class="row">
+          <div class="row sub" class:dim={!cs.offer}>
             <div class="info"><div class="name">{t().settings.chatOnJoin}</div><div class="desc">{t().settings.chatOnJoinHint}</div></div>
-            <Toggle label={t().settings.chatOnJoin} checked={cs.chatOnJoin} onchange={(on) => setCollabSettings({ chatOnJoin: on })} />
+            <Toggle label={t().settings.chatOnJoin} checked={cs.chatOnJoin} disabled={!cs.offer} onchange={(on) => setCollabSettings({ chatOnJoin: on })} />
           </div>
-          <div class="row">
+          <div class="row sub" class:dim={!cs.offer}>
             <div class="info"><div class="name">{t().settings.arrivals}</div><div class="desc">{t().settings.arrivalsHint}</div></div>
-            <Toggle label={t().settings.arrivals} checked={cs.arrivals} onchange={(on) => setCollabSettings({ arrivals: on })} />
+            <Toggle label={t().settings.arrivals} checked={cs.arrivals} disabled={!cs.offer} onchange={(on) => setCollabSettings({ arrivals: on })} />
           </div>
 
         {:else if section === 'ai' && shown('ai')}

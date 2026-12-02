@@ -60,7 +60,7 @@ const de: Messages = {
     arrivals: 'Wer beitritt oder geht',
     arrivalsHint: 'Ein kurzer Hinweis unten links, solange der Chat geschlossen ist',
     collabOffer: 'Zusammenarbeit anbieten',
-    collabOfferHint: 'Zeigt die Schaltfläche „Teilen“ und den Eintrag im Menü „Datei“. Ein Link, den Ihnen jemand schickt, öffnet dessen Sitzung trotzdem.',
+    collabOfferHint: 'Zeigt die Schaltfläche „Teilen“ und den Eintrag im Menü „Datei“. Ein Link, den Ihnen jemand schickt, öffnet dessen Sitzung trotzdem. Ausschalten beendet eine laufende Sitzung.',
     userNameAsk: 'Kommentare und aufgezeichnete Änderungen behalten diesen Namen. Er wird im Dokument gespeichert und ist für alle sichtbar, die die Datei bekommen.',
     commentsHint: 'Kommentierten Text markieren und die Kommentare zeigen',
     commentPlace: 'Position der Kommentare',

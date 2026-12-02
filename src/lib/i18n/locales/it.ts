@@ -60,7 +60,7 @@ const it: Messages = {
     arrivals: 'Chi entra o esce',
     arrivalsHint: 'Un breve avviso in basso a sinistra mentre la chat è chiusa',
     collabOffer: 'Offri la collaborazione',
-    collabOfferHint: 'Mostra il pulsante Condividi e la voce nel menu File. Un link ricevuto da qualcuno apre comunque la sua sessione.',
+    collabOfferHint: 'Mostra il pulsante Condividi e la voce nel menu File. Un link ricevuto da qualcuno apre comunque la sua sessione. Disattivarlo termina la sessione in corso.',
     userNameAsk: 'Commenti e modifiche registrate riportano questo nome. Viene salvato nel documento, quindi chiunque riceva il file può vederlo.',
     commentsHint: 'Evidenzia il testo commentato e mostra i commenti',
     commentPlace: 'Posizione dei commenti',

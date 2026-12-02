@@ -306,6 +306,24 @@ try {
   await a.waitForTimeout(2500);
   check(await mod(a, PRES, (m) => m.following()) === null && await mod(e, PRES, (m) => m.following()) === null, 'following ends when the one followed leaves');
 
+  // Switching collaboration off greys the other collab settings and ends the session: a joiner
+  // is asked first whether to keep a copy, the starter, who keeps the document, just leaves.
+  const switchOff = async (p) => {
+    await p.click('.ribbon [aria-label="Settings"]');
+    await p.click('dialog[open] .nav-item:has-text("Collaboration")');
+    await p.locator('dialog[open] [role="switch"]').first().uncheck({ force: true });
+  };
+  await switchOff(e);
+  const askedE = await e.isVisible('dialog[open] [data-notice="keep"]');
+  await e.click('dialog[open] [data-cmd="collabDiscard"]');
+  await switchOff(a);
+  await a.waitForTimeout(500);
+  const endedA = await a.evaluate(() => !window.__collab?.view()) && !(await a.isVisible('.session-group'));
+  await a.click('.ribbon [aria-label="Settings"]');
+  await a.click('dialog[open] .nav-item:has-text("Collaboration")');
+  const dimmed = await a.locator('dialog[open] .row.sub.dim').count();
+  check(askedE && dimmed === 4 && endedA, `switching collaboration off ends the session, a joiner asked to keep a copy first (${askedE}, ${dimmed}, ${endedA})`);
+
   check(!pageErrors.length, `no uncaught page errors ${pageErrors.join(' | ')}`);
 } catch (err) {
   check(false, `presence run threw: ${err.stack ?? err}`);

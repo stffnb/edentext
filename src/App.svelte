@@ -1822,6 +1822,15 @@
   $effect(() => {
     if (collabKey && collabRelay() && editor) joinCollab(sessionApp, collabKey);
   });
+  // Switching collaboration off ends a running session the way its Leave button does.
+  let collabDialog: CollabDialog | undefined = $state();
+  function collabOff() {
+    if (!sessionView) return;
+    settingsOpen = false;
+    // Only a joiner's question about keeping a copy needs the dialog.
+    if (!sessionView.keeps) collabOpen = true;
+    collabDialog?.leave();
+  }
 
   // Print via the browser's print dialog using the exact raster of the editor (tables,
   // header/footer, band masks intact) — print or "Save as PDF". Used by the printer
@@ -2643,6 +2652,7 @@
   <BrowserDocumentsDialog bind:open={browserDocsOpen} />
   <SettingsDialog
     bind:open={settingsOpen}
+    onCollabOff={collabOff}
     bind:section={settingsSection}
     {themeMode}
     onSelectTheme={selectTheme}
@@ -2660,7 +2670,7 @@
   <ResumeCard show={!volatile && tick >= 0 && !!editor && !isDocNonEmpty()} onShowAll={() => (browserDocsOpen = true)} />
   <PromptDialog />
   <DocPropertiesDialog bind:open={docPropsOpen} props={docProps} onApply={(p) => { docProps = p; saveDocProperties(p); }} />
-  <CollabDialog bind:open={collabOpen} bind:asking={collabAsking} bind:opening={collabOpening} bind:notice={collabNotice} bind:naming={collabNaming} view={sessionView}
+  <CollabDialog bind:this={collabDialog} bind:open={collabOpen} bind:asking={collabAsking} bind:opening={collabOpening} bind:notice={collabNotice} bind:naming={collabNaming} view={sessionView}
     onStart={(name) => void startCollab(sessionApp, name)} onNamed={(name) => { collabNamed?.(name); collabNamed = null; }} onLeave={(c) => void leaveSession(c)} />
   <PasswordDialog
     bind:open={passwordSetOpen}

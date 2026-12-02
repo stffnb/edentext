@@ -60,7 +60,7 @@ const id: Messages = {
     arrivals: 'Siapa yang bergabung atau keluar',
     arrivalsHint: 'Pemberitahuan singkat di kiri bawah selama obrolan tertutup',
     collabOffer: 'Tawarkan kolaborasi',
-    collabOfferHint: 'Menampilkan tombol Bagikan dan entri di menu File. Tautan yang dikirim orang lain tetap membuka sesinya.',
+    collabOfferHint: 'Menampilkan tombol Bagikan dan entri di menu File. Tautan yang dikirim orang lain tetap membuka sesinya. Mematikannya mengakhiri sesi yang sedang berjalan.',
     userNameAsk: 'Komentar dan perubahan terlacak memakai nama ini. Nama disimpan di dalam dokumen, jadi siapa pun yang menerima file dapat melihatnya.',
     commentsHint: 'Tandai teks yang dikomentari dan tampilkan komentarnya',
     commentPlace: 'Letak komentar',

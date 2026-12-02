@@ -61,7 +61,7 @@ const en = {
     arrivals: 'Who joins or leaves',
     arrivalsHint: 'A short notice at the bottom left while the chat is closed',
     collabOffer: 'Offer collaboration',
-    collabOfferHint: 'Shows the Share button and the entry in the File menu. A link someone sends you still opens their session.',
+    collabOfferHint: 'Shows the Share button and the entry in the File menu. A link someone sends you still opens their session. Switching it off ends a running session.',
     userNameAsk: "Comments and recorded changes keep this name. It's saved in the document, so anyone who gets the file can see it.",
     commentsHint: 'Mark commented text and show the comments',
     commentPlace: 'Where comments go',

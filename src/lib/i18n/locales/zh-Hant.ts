@@ -62,7 +62,7 @@ const zhHant: Messages = {
     arrivals: '加入或離開提示',
     arrivalsHint: '聊天關閉時，在左下角短暫提示',
     collabOffer: '提供協作',
-    collabOfferHint: '顯示「共用」按鈕和「檔案」功能表中的項目。別人傳給您的連結仍會開啟其工作階段。',
+    collabOfferHint: '顯示「共用」按鈕和「檔案」功能表中的項目。別人傳給您的連結仍會開啟其工作階段。關閉後，進行中的工作階段會結束。',
     userNameAsk: '註解和記錄的修訂會保留此名稱。名稱儲存在文件中，收到檔案的人都能看到。',
     commentsHint: '醒目提示含註解的文字並顯示註解',
     commentPlace: '註解位置',

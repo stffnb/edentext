@@ -64,7 +64,7 @@ const fr: Messages = {
     arrivals: 'Arrivées et départs',
     arrivalsHint: 'Un bref avis en bas à gauche tant que la discussion est fermée',
     collabOffer: 'Proposer la collaboration',
-    collabOfferHint: 'Affiche le bouton Partager et l’entrée du menu Fichier. Un lien reçu de quelqu’un ouvre toujours sa session.',
+    collabOfferHint: 'Affiche le bouton Partager et l’entrée du menu Fichier. Un lien reçu de quelqu’un ouvre toujours sa session. Le désactiver met fin à la session en cours.',
     userNameAsk: 'Les commentaires et les modifications suivies conservent ce nom. Il est enregistré dans le document : toute personne qui reçoit le fichier peut le voir.',
     commentsHint: 'Marquer le texte commenté et afficher les commentaires',
     commentPlace: 'Emplacement des commentaires',

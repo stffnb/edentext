@@ -61,7 +61,7 @@ const zhHans: Messages = {
     arrivals: '加入或离开提示',
     arrivalsHint: '聊天关闭时，在左下角短暂提示',
     collabOffer: '提供协作',
-    collabOfferHint: '显示“共享”按钮和“文件”菜单中的条目。别人发给您的链接仍会打开其会话。',
+    collabOfferHint: '显示“共享”按钮和“文件”菜单中的条目。别人发给您的链接仍会打开其会话。关闭后，正在进行的会话会结束。',
     userNameAsk: '批注和记录的修订会保留此名称。名称保存在文档中，收到文件的人都能看到。',
     commentsHint: '突出显示带批注的文字并显示批注',
     commentPlace: '批注位置',

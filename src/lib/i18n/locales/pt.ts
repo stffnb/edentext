@@ -60,7 +60,7 @@ const pt: Messages = {
     arrivals: 'Quem entra ou sai',
     arrivalsHint: 'Um breve aviso em baixo à esquerda enquanto o chat está fechado',
     collabOffer: 'Oferecer colaboração',
-    collabOfferHint: 'Mostra o botão Partilhar e a entrada no menu Ficheiro. Uma ligação que alguém lhe envie continua a abrir a sessão dessa pessoa.',
+    collabOfferHint: 'Mostra o botão Partilhar e a entrada no menu Ficheiro. Uma ligação que alguém lhe envie continua a abrir a sessão dessa pessoa. Desativar termina a sessão em curso.',
     userNameAsk: 'Os comentários e as alterações registadas mantêm este nome. Fica guardado no documento e é visível para quem receber o ficheiro.',
     commentsHint: 'Marcar o texto comentado e mostrar os comentários',
     commentPlace: 'Onde ficam os comentários',
