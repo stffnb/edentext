@@ -32,6 +32,8 @@ export function statusStrip(node: HTMLElement) {
   function pin(el: HTMLElement) {
     if (pinned.has(el) || [...pinned.keys()].some((p) => p.contains(el))) return;
     if (getComputedStyle(el).position !== 'absolute' || !el.parentElement) return;
+    // A panel in a fixed layer of its own (the language menu) already escapes the scroller.
+    for (let up: HTMLElement | null = el.parentElement; up && up !== node; up = up.parentElement) if (getComputedStyle(up).position === 'fixed') return;
     const a = el.parentElement.getBoundingClientRect(), r = el.getBoundingClientRect();
     pinned.set(el, { dx: r.left - a.left, db: r.bottom - a.top });
     Object.assign(el.style, { position: 'fixed', top: 'auto', right: 'auto' });

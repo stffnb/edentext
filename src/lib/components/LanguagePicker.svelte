@@ -134,7 +134,7 @@
 </button>
 {#if menu}
   <div class="menu-layer">
-    <ContextMenu top={menu.y} left={menu.x} items={menu.items} onClose={close} />
+    <ContextMenu top={menu.y} left={menu.x} items={menu.items} onClose={close} heading={t().spellPicker.label} />
   </div>
 {/if}
 

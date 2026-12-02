@@ -7,11 +7,14 @@
     left,
     items,
     onClose,
+    heading,
   }: {
     top: number;
     left: number;
     items: MenuEntry[];
     onClose: () => void;
+    /** A title above the entries, naming what the menu sets. */
+    heading?: string;
   } = $props();
 
   let menuEl: HTMLDivElement | undefined = $state();
@@ -19,12 +22,14 @@
   // or the other way when it would leave the viewport. `flipX` is the leftward opening.
   let flipX = $state(false);
   let flipY = $state(false);
+  let shiftX = $state(0);
   // The one open submenu, by index in items; it opens back over the start side (`subLeft`)
   // or up when it would leave the window.
   let openSub = $state<number | null>(null);
   let subEl: HTMLDivElement | undefined = $state();
   let subLeft = $state(false);
   let subUp = $state(false);
+  let subShift = $state(0);
 
   function activate(entry: Extract<MenuEntry, { kind: 'item' }>) {
     if (entry.disabled) return;
@@ -60,6 +65,9 @@
     const y = (pr?.top ?? 0) + menuEl.offsetTop - (parent?.scrollTop ?? 0);
     flipX = uiRtl() ? x - menuEl.offsetWidth >= 4 : x + menuEl.offsetWidth > window.innerWidth - 4;
     flipY = y + menuEl.offsetHeight > window.innerHeight - 4;
+    // Too wide for either side of its point (a narrow window): slid back inside the window.
+    const start = flipX ? x - menuEl.offsetWidth : x;
+    shiftX = Math.max(4 - start, Math.min(0, window.innerWidth - 4 - (start + menuEl.offsetWidth)));
     menuEl.focus({ preventScroll: true });
   });
 
@@ -69,6 +77,10 @@
     const trigger = subEl.parentElement!.getBoundingClientRect();
     subLeft = uiRtl() ? trigger.left - subEl.offsetWidth < 4 : trigger.right + subEl.offsetWidth > window.innerWidth - 4;
     subUp = trigger.top + subEl.offsetHeight > window.innerHeight - 4;
+    // With room on neither side (a narrow window) it is slid back inside, over its menu.
+    const w = subEl.offsetWidth;
+    const start = (uiRtl() !== subLeft) ? trigger.left - w : trigger.right;
+    subShift = Math.max(4 - start, Math.min(0, window.innerWidth - 4 - (start + w)));
   });
 
   const hasChecks = (list: MenuEntry[]) => list.some((e) => e.kind === 'item' && e.checked !== undefined);
@@ -111,11 +123,13 @@
   class:flip-x={flipX}
   class:flip-y={flipY}
   class:checks={hasChecks(items)}
-  style="top: {top}px; left: {left}px;"
+  style="top: {top}px; left: {left}px; translate: {shiftX}px 0;"
   role="menu"
   tabindex="-1"
   onkeydown={onKeydown}
+  aria-label={heading}
 >
+  {#if heading}<div class="cm-heading" aria-hidden="true">{heading}</div>{/if}
   {#each items as entry, i}
     {#if entry.kind === 'sep'}
       <span class="cm-sep"></span>
@@ -137,7 +151,7 @@
           <svg class="cm-hint icon-flip" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><path d="M2.5 1l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
         </button>
         {#if openSub === i}
-          <div bind:this={subEl} class="cm-menu cm-sub" class:checks={hasChecks(entry.items)} class:left={subLeft} class:up={subUp} role="menu" tabindex="-1">
+          <div bind:this={subEl} class="cm-menu cm-sub" class:checks={hasChecks(entry.items)} class:left={subLeft} class:up={subUp} style="translate: {subShift}px 0;" role="menu" tabindex="-1">
             {#each entry.items as sub}
               {#if sub.kind === 'item'}{@render item(sub)}{:else if sub.kind === 'sep'}<span class="cm-sep"></span>{/if}
             {/each}
@@ -179,6 +193,18 @@
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
     font-family: var(--font-sans);
     font-size: 0.8125rem;
+  }
+
+  /* As the status bar's other panels head theirs (word count). */
+  .cm-heading {
+    margin: -4px -4px 4px;
+    padding: 0.45rem 0.75rem 0.3rem;
+    border-bottom: 1px solid var(--color-border);
+    font-size: 0.65rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--color-text);
   }
 
   .cm-menu.flip-x { transform: translateX(-100%); }
