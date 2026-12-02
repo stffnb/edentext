@@ -71,6 +71,8 @@ const pl: Messages = {
     chatOnJoinHint: 'Gdy otworzysz link do sesji w odpowiednio szerokim oknie',
     arrivals: 'Kto dołącza lub wychodzi',
     arrivalsHint: 'Krótka informacja w lewym dolnym rogu, gdy czat jest zamknięty',
+    collabOffer: 'Oferuj współpracę',
+    collabOfferHint: 'Pokazuje przycisk Udostępnij i pozycję w menu Plik. Link otrzymany od kogoś nadal otwiera jego sesję.',
     userNameAsk: 'Komentarze i śledzone zmiany zachowują tę nazwę. Jest ona zapisywana w dokumencie, więc może ją zobaczyć każdy, kto otrzyma plik.',
     commentsHint: 'Wyróżniaj skomentowany tekst i pokazuj komentarze',
     commentPlace: 'Miejsce komentarzy',
@@ -210,6 +212,8 @@ const pl: Messages = {
   collab: {
     menu: 'Współpraca…',
     cue: 'Uczestnicy, czat i sesja: wszystko tutaj',
+    share: 'Udostępnij',
+    shareTitle: 'Edytuj ten dokument razem z innymi',
     title: 'Współpraca',
     intro: 'Każda osoba, która ma link, może edytować ten dokument razem z tobą. Klucz jest częścią linku, więc serwer przekazujący zmiany nie może ich odczytać.',
     start: 'Rozpocznij sesję',

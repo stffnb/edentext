@@ -60,6 +60,8 @@ const en = {
     chatOnJoinHint: 'When you open a session link in a wide enough window',
     arrivals: 'Who joins or leaves',
     arrivalsHint: 'A short notice at the bottom left while the chat is closed',
+    collabOffer: 'Offer collaboration',
+    collabOfferHint: 'Shows the Share button and the entry in the File menu. A link someone sends you still opens their session.',
     userNameAsk: "Comments and recorded changes keep this name. It's saved in the document, so anyone who gets the file can see it.",
     commentsHint: 'Mark commented text and show the comments',
     commentPlace: 'Where comments go',
@@ -199,6 +201,8 @@ const en = {
   collab: {
     menu: 'Collaborate…',
     cue: 'People, chat and the session: all here',
+    share: 'Share',
+    shareTitle: 'Edit this document together with others',
     title: 'Collaborate',
     intro: 'Everyone with the link can edit this document with you. The key is part of the link, so the server that passes on the changes cannot read them.',
     start: 'Start session',

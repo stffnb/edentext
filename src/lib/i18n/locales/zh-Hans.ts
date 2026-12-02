@@ -60,6 +60,8 @@ const zhHans: Messages = {
     chatOnJoinHint: '在足够宽的窗口中打开会话链接时',
     arrivals: '加入或离开提示',
     arrivalsHint: '聊天关闭时，在左下角短暂提示',
+    collabOffer: '提供协作',
+    collabOfferHint: '显示“共享”按钮和“文件”菜单中的条目。别人发给您的链接仍会打开其会话。',
     userNameAsk: '批注和记录的修订会保留此名称。名称保存在文档中，收到文件的人都能看到。',
     commentsHint: '突出显示带批注的文字并显示批注',
     commentPlace: '批注位置',
@@ -199,6 +201,8 @@ const zhHans: Messages = {
   collab: {
     menu: '协作…',
     cue: '参与者、聊天和会话：都在这里',
+    share: '共享',
+    shareTitle: '与他人一起编辑此文档',
     title: '协作',
     intro: '任何拥有链接的人都可以与您一起编辑此文档。密钥包含在链接中，因此转发更改的服务器无法读取这些内容。',
     start: '开始会话',

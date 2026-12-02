@@ -65,8 +65,18 @@ try {
   await ready(a);
   await a.evaluate((q) => document.querySelector(q).editor.commands.setContent({ type: 'doc', content: Array.from({ length: 420 }, (_, i) => ({ type: 'paragraph', content: [{ type: 'text', text: `Line ${i} of a long document` }] })) }), ED);
   await a.waitForTimeout(1500);
-  await a.click('.ribbon-tab-file');
-  await a.click('.ribbon [data-cmd="collab"]');
+  // Settings ▸ Collaboration can take both ways in away; on, the strip's Share button starts one.
+  const ways = async () => {
+    await a.click('.ribbon-tab-file');
+    const n = `${await a.locator('.ribbon [data-cmd="share"]').count()}${await a.locator('.ribbon [data-cmd="collab"]').count()}`;
+    await a.keyboard.press('Escape');
+    return n;
+  };
+  const offer = (on) => mod(a, '/src/lib/storage/collab.svelte.ts', (m, x) => m.setCollabSettings({ offer: x }), on);
+  await offer(false); const waysOff = await ways();
+  await offer(true); const waysOn = await ways();
+  check(waysOff === '00' && waysOn === '11', `switched off, neither the Share button nor File ▸ Collaborate is offered (${waysOff}, ${waysOn})`);
+  await a.click('.ribbon [data-cmd="share"]');
   const askedA = await a.isVisible('dialog[open] [data-field="collabName"]');
   await a.click('dialog[open] [data-cmd="collabStart"]');
   await live(a);

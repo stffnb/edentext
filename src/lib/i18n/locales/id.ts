@@ -59,6 +59,8 @@ const id: Messages = {
     chatOnJoinHint: 'Saat membuka tautan sesi di jendela yang cukup lebar',
     arrivals: 'Siapa yang bergabung atau keluar',
     arrivalsHint: 'Pemberitahuan singkat di kiri bawah selama obrolan tertutup',
+    collabOffer: 'Tawarkan kolaborasi',
+    collabOfferHint: 'Menampilkan tombol Bagikan dan entri di menu File. Tautan yang dikirim orang lain tetap membuka sesinya.',
     userNameAsk: 'Komentar dan perubahan terlacak memakai nama ini. Nama disimpan di dalam dokumen, jadi siapa pun yang menerima file dapat melihatnya.',
     commentsHint: 'Tandai teks yang dikomentari dan tampilkan komentarnya',
     commentPlace: 'Letak komentar',
@@ -198,6 +200,8 @@ const id: Messages = {
   collab: {
     menu: 'Kolaborasi…',
     cue: 'Peserta, obrolan, dan sesi: semuanya di sini',
+    share: 'Bagikan',
+    shareTitle: 'Edit dokumen ini bersama orang lain',
     title: 'Kolaborasi',
     intro: 'Siapa pun yang memiliki tautan dapat mengedit dokumen ini bersama Anda. Kuncinya menjadi bagian dari tautan, sehingga server yang meneruskan perubahan tidak dapat membacanya.',
     start: 'Mulai sesi',

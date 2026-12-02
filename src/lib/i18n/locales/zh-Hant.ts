@@ -61,6 +61,8 @@ const zhHant: Messages = {
     chatOnJoinHint: '在夠寬的視窗中開啟工作階段連結時',
     arrivals: '加入或離開提示',
     arrivalsHint: '聊天關閉時，在左下角短暫提示',
+    collabOffer: '提供協作',
+    collabOfferHint: '顯示「共用」按鈕和「檔案」功能表中的項目。別人傳給您的連結仍會開啟其工作階段。',
     userNameAsk: '註解和記錄的修訂會保留此名稱。名稱儲存在文件中，收到檔案的人都能看到。',
     commentsHint: '醒目提示含註解的文字並顯示註解',
     commentPlace: '註解位置',
@@ -200,6 +202,8 @@ const zhHant: Messages = {
   collab: {
     menu: '共同編輯…',
     cue: '參與者、聊天和工作階段：都在這裡',
+    share: '共用',
+    shareTitle: '與他人一起編輯此文件',
     title: '共同編輯',
     intro: '任何擁有連結的人都可以與您一起編輯此文件。金鑰包含在連結中，因此轉送變更的伺服器無法讀取這些內容。',
     start: '開始工作階段',

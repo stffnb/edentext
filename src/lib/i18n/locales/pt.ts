@@ -59,6 +59,8 @@ const pt: Messages = {
     chatOnJoinHint: 'Ao abrir uma ligação de sessão numa janela suficientemente larga',
     arrivals: 'Quem entra ou sai',
     arrivalsHint: 'Um breve aviso em baixo à esquerda enquanto o chat está fechado',
+    collabOffer: 'Oferecer colaboração',
+    collabOfferHint: 'Mostra o botão Partilhar e a entrada no menu Ficheiro. Uma ligação que alguém lhe envie continua a abrir a sessão dessa pessoa.',
     userNameAsk: 'Os comentários e as alterações registadas mantêm este nome. Fica guardado no documento e é visível para quem receber o ficheiro.',
     commentsHint: 'Marcar o texto comentado e mostrar os comentários',
     commentPlace: 'Onde ficam os comentários',
@@ -198,6 +200,8 @@ const pt: Messages = {
   collab: {
     menu: 'Colaborar…',
     cue: 'Participantes, chat e sessão: tudo aqui',
+    share: 'Partilhar',
+    shareTitle: 'Editar este documento em conjunto com outras pessoas',
     title: 'Colaborar',
     intro: 'Qualquer pessoa com a ligação pode editar este documento consigo. A chave faz parte da ligação, por isso o servidor que transmite as alterações não as consegue ler.',
     start: 'Iniciar sessão partilhada',

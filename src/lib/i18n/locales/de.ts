@@ -59,6 +59,8 @@ const de: Messages = {
     chatOnJoinHint: 'Wenn Sie einen Sitzungslink in einem ausreichend breiten Fenster öffnen',
     arrivals: 'Wer beitritt oder geht',
     arrivalsHint: 'Ein kurzer Hinweis unten links, solange der Chat geschlossen ist',
+    collabOffer: 'Zusammenarbeit anbieten',
+    collabOfferHint: 'Zeigt die Schaltfläche „Teilen“ und den Eintrag im Menü „Datei“. Ein Link, den Ihnen jemand schickt, öffnet dessen Sitzung trotzdem.',
     userNameAsk: 'Kommentare und aufgezeichnete Änderungen behalten diesen Namen. Er wird im Dokument gespeichert und ist für alle sichtbar, die die Datei bekommen.',
     commentsHint: 'Kommentierten Text markieren und die Kommentare zeigen',
     commentPlace: 'Position der Kommentare',
@@ -198,6 +200,8 @@ const de: Messages = {
   collab: {
     menu: 'Zusammenarbeiten…',
     cue: 'Teilnehmende, Chat und Sitzung: alles hier',
+    share: 'Teilen',
+    shareTitle: 'Dieses Dokument gemeinsam mit anderen bearbeiten',
     title: 'Zusammenarbeiten',
     intro: 'Alle, die den Link haben, können dieses Dokument mit Ihnen bearbeiten. Der Schlüssel steckt im Link, deshalb kann der Server, der die Änderungen weiterreicht, sie nicht lesen.',
     start: 'Sitzung starten',

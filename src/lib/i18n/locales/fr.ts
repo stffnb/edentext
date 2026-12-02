@@ -63,6 +63,8 @@ const fr: Messages = {
     chatOnJoinHint: 'Quand vous ouvrez un lien de session dans une fenêtre assez large',
     arrivals: 'Arrivées et départs',
     arrivalsHint: 'Un bref avis en bas à gauche tant que la discussion est fermée',
+    collabOffer: 'Proposer la collaboration',
+    collabOfferHint: 'Affiche le bouton Partager et l’entrée du menu Fichier. Un lien reçu de quelqu’un ouvre toujours sa session.',
     userNameAsk: 'Les commentaires et les modifications suivies conservent ce nom. Il est enregistré dans le document : toute personne qui reçoit le fichier peut le voir.',
     commentsHint: 'Marquer le texte commenté et afficher les commentaires',
     commentPlace: 'Emplacement des commentaires',
@@ -202,6 +204,8 @@ const fr: Messages = {
   collab: {
     menu: 'Collaborer…',
     cue: 'Participants, discussion et session : tout est ici',
+    share: 'Partager',
+    shareTitle: 'Modifier ce document avec d’autres personnes',
     title: 'Collaborer',
     intro: 'Toute personne disposant du lien peut modifier ce document avec vous. La clé fait partie du lien : le serveur qui transmet les modifications ne peut pas les lire.',
     start: 'Démarrer la session',

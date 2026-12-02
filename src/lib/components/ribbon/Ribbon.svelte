@@ -374,6 +374,12 @@
          label would take that width off the name itself. -->
     {#if dirty}<span class="doc-dirty">• {t().app.unsavedChanges}</span>{/if}
 
+    {#if onCollab}
+      <button class="rb-share" data-cmd="share" onclick={() => run(onCollab)} title={t().collab.shareTitle} aria-label={t().collab.share}>
+        <Icon name="people" size={16} /><span class="rb-share-label">{t().collab.share}</span>
+      </button>
+    {/if}
+
     <!-- Word puts this chevron in the band's corner. It rides the strip so the band
          keeps its full width: a flex row can only reserve a column, never a corner. -->
     <button
@@ -659,6 +665,30 @@
   }
 
   .ribbon-tabs-spacer { flex: 1; }
+
+  /* Filled, the strip's one call to action; its own hover outranks the plain button's. */
+  .rb-share {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    margin-inline: 6px 2px;
+    padding: 0 12px;
+    border: none;
+    border-radius: 13px;
+    background: var(--w-accent-fill);
+    color: #fff;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .rb-share:hover { background: var(--w-accent-fill-open); color: #fff; }
+  .rb-share:focus-visible { outline: 2px solid var(--w-accent); outline-offset: 2px; }
+  @media (max-width: 900px) {
+    .rb-share { width: 26px; padding: 0; justify-content: center; }
+    .rb-share-label { display: none; }
+  }
 
   .appearance-wrap { position: relative; }
 

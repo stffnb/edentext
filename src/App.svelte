@@ -565,11 +565,13 @@
 
   // The island's command search: the ribbon's index, offered while the control is there —
   // a contextual tab's commands while its floating toolbar is shown.
+  // Join links still work with the offer switched off: someone sent this user there on purpose.
+  let collabOffered = $derived(!!collabRelay() && collabSettings().offer);
   let islandShown = $derived([...TABS, ...(activeTick >= 0 ? contextualTabs(activeEditor, hfActive) : [])] as Tab[]);
   let islandCommands = $derived(searchableCommands([
     ...RIBBON_COMMANDS,
     ...styleCommands(visibleStyles(styleSheet(), showAllStyles()).map((s) => s.name)),
-  ], islandShown, { ai: aiEnabled(), volatile, embedded, dictation: dictationAvailable(), collab: !!collabRelay(), templates: templateOffer() }).filter((c) => !RIBBON_ONLY.has(c.id)));
+  ], islandShown, { ai: aiEnabled(), volatile, embedded, dictation: dictationAvailable(), collab: collabOffered, templates: templateOffer() }).filter((c) => !RIBBON_ONLY.has(c.id)));
 
   // Where the island keeps a command: its own place if it moved one, the ribbon's tab otherwise.
   function islandPlace(c: RibbonCommand): { category: Category | null; via?: string } {
@@ -2117,7 +2119,7 @@
       onAbout={() => (aboutOpen = true)}
       onSettings={() => (settingsOpen = true)}
       onDocProperties={() => (docPropsOpen = true)}
-      onCollab={collabRelay() ? () => (collabOpen = true) : undefined}
+      onCollab={collabOffered ? () => (collabOpen = true) : undefined}
       onBrowserDocuments={() => (browserDocsOpen = true)}
       onProtect={() => (passwordSetOpen = true)}
       hasPassword={docProtected}
@@ -2279,7 +2281,7 @@
               <button class="theme-option" data-cmd="docProperties" onclick={() => { exportMenuOpen = false; docPropsOpen = true; }} role="menuitem">
                 <span>{t().docProps.title}</span>
               </button>
-              {#if collabRelay()}
+              {#if collabOffered}
                 <button class="theme-option" data-cmd="collab" onclick={() => { exportMenuOpen = false; collabOpen = true; }} role="menuitem">
                   <span>{t().collab.menu}</span>
                 </button>

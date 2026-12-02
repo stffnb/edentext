@@ -425,6 +425,10 @@
 
         {:else if section === 'collab' && shown('collab')}
           <div class="row">
+            <div class="info"><div class="name">{t().settings.collabOffer}</div><div class="desc">{t().settings.collabOfferHint}</div></div>
+            <Toggle label={t().settings.collabOffer} checked={cs.offer} onchange={(on) => setCollabSettings({ offer: on })} />
+          </div>
+          <div class="row">
             <div class="info"><div class="name">{t().settings.chatPreviews}</div><div class="desc">{t().settings.chatPreviewsHint}</div></div>
             <select value={cs.previews} onchange={(e) => setCollabSettings({ previews: e.currentTarget.value as ChatPreviews })}>
               {#each CHAT_PREVIEWS as p (p)}<option value={p}>{t().settings.chatPreviewsOption[p]}</option>{/each}

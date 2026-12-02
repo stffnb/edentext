@@ -61,6 +61,8 @@ const ko: Messages = {
     chatOnJoinHint: '충분히 넓은 창에서 세션 링크를 열 때',
     arrivals: '참가 및 퇴장 알림',
     arrivalsHint: '채팅이 닫혀 있는 동안 왼쪽 아래에 잠깐 표시합니다',
+    collabOffer: '공동 작업 표시',
+    collabOfferHint: '공유 버튼과 파일 메뉴의 항목을 표시합니다. 다른 사람이 보낸 링크는 그대로 그 사람의 세션을 엽니다.',
     userNameAsk: '메모와 변경 내용에 이 이름이 기록됩니다. 이름은 문서에 저장되므로 파일을 받는 사람은 누구나 볼 수 있습니다.',
     commentsHint: '메모가 달린 텍스트를 표시하고 메모를 보여 줍니다',
     commentPlace: '메모 표시 위치',
@@ -200,6 +202,8 @@ const ko: Messages = {
   collab: {
     menu: '공동 작업…',
     cue: '참가자, 채팅, 세션: 모두 여기에 있습니다',
+    share: '공유',
+    shareTitle: '이 문서를 다른 사람과 함께 편집합니다',
     title: '공동 작업',
     intro: '링크가 있는 사람은 누구나 이 문서를 함께 편집할 수 있습니다. 키가 링크에 포함되어 있으므로 변경 내용을 전달하는 서버는 내용을 읽을 수 없습니다.',
     start: '세션 시작',

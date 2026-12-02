@@ -59,6 +59,8 @@ const it: Messages = {
     chatOnJoinHint: 'Quando apri un link di sessione in una finestra abbastanza larga',
     arrivals: 'Chi entra o esce',
     arrivalsHint: 'Un breve avviso in basso a sinistra mentre la chat è chiusa',
+    collabOffer: 'Offri la collaborazione',
+    collabOfferHint: 'Mostra il pulsante Condividi e la voce nel menu File. Un link ricevuto da qualcuno apre comunque la sua sessione.',
     userNameAsk: 'Commenti e modifiche registrate riportano questo nome. Viene salvato nel documento, quindi chiunque riceva il file può vederlo.',
     commentsHint: 'Evidenzia il testo commentato e mostra i commenti',
     commentPlace: 'Posizione dei commenti',
@@ -198,6 +200,8 @@ const it: Messages = {
   collab: {
     menu: 'Collabora…',
     cue: 'Partecipanti, chat e sessione: tutto qui',
+    share: 'Condividi',
+    shareTitle: 'Modifica questo documento insieme ad altri',
     title: 'Collabora',
     intro: 'Chiunque abbia il link può modificare questo documento con te. La chiave fa parte del link, quindi il server che inoltra le modifiche non può leggerle.',
     start: 'Avvia sessione',
