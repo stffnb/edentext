@@ -74,8 +74,8 @@ EdenText è un elaboratore di testi potente che funziona nel browser, adatto a t
 - **Collaborazione in tempo reale**: più persone modificano insieme lo stesso documento
   tramite un link: ciascuno vede il cursore degli altri, c'è una chat della sessione e un link
   in sola lettura per chi deve solo seguire. Crittografia end-to-end, quindi il server
-  intermedio non può leggere il documento. Richiede un server relay, vedi
-  [Collaborazione](#collaborazione)
+  intermedio non può leggere il documento. Pronta all'uso su edentext.app; un'installazione
+  propria richiede un server relay, vedi [Collaborazione](#collaborazione)
 - **Assistente IA facoltativo**: con il provider che preferisci o con un modello locale;
   risponde a domande sul documento e lo modifica sotto forma di revisioni. Si può
   disattivare; le richieste vanno direttamente al provider, senza passare da un server EdenText
@@ -152,7 +152,9 @@ compare solo dove l'app ne trova uno:
 - **Sviluppo:** `npm run relay` accanto a `npm run dev`.
 
 L'immagine container dell'app senza `EDENTEXT_RELAY_UPSTREAM` né un proxy proprio e l'archivio della release
-non offrono sessioni. [edentext.app](https://edentext.app) usa un proprio relay su `relay.edentext.app`.
+non offrono sessioni. Su [edentext.app](https://edentext.app) funzionano subito, tramite il relay su
+`relay.edentext.app`, gestito dal maintainer del progetto. È il relay di [`relay/`](../../relay)
+senza modifiche, quindi inoltra solo dati cifrati e non ne conserva nulla.
 
 ## App desktop
 
@@ -247,6 +249,8 @@ flowchart TD
   Document <--> Interchange[Importazione/esportazione ODT e DOCX]
   Interchange --> Files[API dei file del browser, download e modelli]
   Editor --> Tools[Controllo ortografico, grammatica, formule e strumenti di revisione]
+  Editor <--> Session[Sessione condivisa: Yjs, cifrata nel browser]
+  Session <-.-> Relay[Server relay: relay/ o relay.edentext.app]
   Layout --> Render[Pagine modificabili nel browser]
 ```
 
@@ -256,6 +260,8 @@ questo modello in pagine modificabili; l'archiviazione conserva lo stato locale 
 di ripristino. Importazione ed esportazione traducono lo stesso modello in ODT e DOCX, mentre
 le API dei file del browser salvano o scaricano i file risultanti. Le
 [guide all'architettura](../architecture/) descrivono le invarianti di formato e di layout.
+
+Una sessione condivisa invia le sue modifiche cifrate attraverso il relay, l'unica parte su un server, che si limita a inoltrarle e non conserva nulla.
 
 ## Contribuire
 
@@ -297,7 +303,7 @@ può usarli qualunque sia la propria licenza ([NOTICE.md](../../NOTICE.md)).
 *EdenText è un progetto indipendente, non affiliato a Microsoft né a The Document
 Foundation. I formati `.docx` e `.odt` sono supportati per garantire l'interoperabilità.*
 
-[^1]: Trasferiti in forma compressa: circa 1,0 MB di codice dell'app, il resto è il
+[^1]: Trasferiti in forma compressa: circa 1,1 MB di codice dell'app, il resto è il
     correttore ortografico con il dizionario per la lingua del browser e i caratteri
     usati nella pagina; i dizionari greco e ucraino aggiungono circa 2,5 e 1,5 MB.
     Tutto il resto viene scaricato e conservato per l'uso offline la prima volta che

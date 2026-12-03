@@ -75,8 +75,8 @@ EdenText es un potente procesador de textos que funciona en el navegador y sirve
 - **Colaboración en tiempo real**: varias personas editan a la vez el mismo documento a
   través de un enlace: cada una ve el cursor de las demás, hay un chat de la sesión y un enlace
   de solo lectura para quien solo deba seguir los cambios. Cifrado de extremo a extremo, así
-  que el servidor intermedio no puede leer el documento. Necesita un servidor relay; consulta
-  [Colaboración](#colaboración)
+  que el servidor intermedio no puede leer el documento. Lista para usar en edentext.app; una
+  instalación propia necesita un servidor relay (ver [Colaboración](#colaboración))
 - **Asistente de IA opcional**: con tu propio proveedor o un modelo local; responde
   preguntas sobre el documento y lo edita con control de cambios. Se puede desactivar;
   las solicitudes van directamente al proveedor, sin pasar por ningún servidor de EdenText
@@ -153,7 +153,9 @@ La orden «Colaborar» solo aparece donde la app encuentra uno:
 - **Desarrollo:** `npm run relay` junto a `npm run dev`.
 
 La imagen de contenedor de la app sin `EDENTEXT_RELAY_UPSTREAM` ni un proxy propio y el archivo zip de cada
-versión no ofrecen sesiones. [edentext.app](https://edentext.app) usa su propio relay en `relay.edentext.app`.
+versión no ofrecen sesiones. En [edentext.app](https://edentext.app) funcionan sin más, a través del relay en
+`relay.edentext.app`, que gestiona el mantenedor del proyecto. Es el relay de [`relay/`](../../relay)
+sin cambios, así que solo reenvía datos cifrados y no guarda nada de ellos.
 
 ## Aplicación de escritorio
 
@@ -250,6 +252,8 @@ flowchart TD
   Document <--> Interchange[Importación/exportación ODT y DOCX]
   Interchange --> Files[API de archivos del navegador, descargas y plantillas]
   Editor --> Tools[Ortografía, gramática, fórmulas y revisión]
+  Editor <--> Session[Sesión compartida: Yjs, cifrada en el navegador]
+  Session <-.-> Relay[Servidor relay: relay/ o relay.edentext.app]
   Layout --> Render[Páginas editables en el navegador]
 ```
 
@@ -259,6 +263,8 @@ ese modelo en páginas editables; el almacenamiento guarda el estado local y las
 recuperación. La importación y la exportación traducen ese mismo modelo a ODT y DOCX, y las
 API de archivos del navegador guardan o descargan los archivos resultantes. Los detalles
 sobre formatos y maquetación están en la [documentación de arquitectura](../architecture/) (en inglés).
+
+Una sesión compartida envía sus cambios cifrados a través del relay, la única parte en un servidor, que solo los reenvía y no guarda nada.
 
 ## Contribuir
 
@@ -301,7 +307,7 @@ Foundation. `.docx` y `.odt` se admiten por interoperabilidad.*
 
 *Esta es una traducción del [README](../../README.md) en inglés; en caso de discrepancia, prevalece la versión inglesa.*
 
-[^1]: Transferencia por red, comprimida: ~1,0 MB de código de la app; el resto es el
+[^1]: Transferencia por red, comprimida: ~1,1 MB de código de la app; el resto es el
     corrector ortográfico con el diccionario del idioma del navegador y los tipos de letra
     que muestra una página. Los diccionarios de griego y ucraniano añaden ~2,5 y ~1,5 MB.
     Todo lo demás se descarga cuando hace falta y se conserva para usarlo sin conexión;

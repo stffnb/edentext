@@ -75,7 +75,7 @@ EdenText ist eine leistungsstarke Textverarbeitung im Browser, für alles von de
 - **Zusammenarbeit in Echtzeit** – mehrere Personen bearbeiten über einen Link gleichzeitig
   dasselbe Dokument: Jeder sieht den Cursor der anderen, dazu gibt es einen Sitzungschat und einen
   Link nur zum Lesen für alle, die bloß mitlesen sollen. Ende-zu-Ende-verschlüsselt, sodass der
-  Server dazwischen das Dokument nicht lesen kann. Benötigt ein Relay, siehe [Zusammenarbeit](#zusammenarbeit)
+  Server dazwischen das Dokument nicht lesen kann. Auf edentext.app sofort nutzbar; eine eigene Installation braucht ein Relay, siehe [Zusammenarbeit](#zusammenarbeit)
 - **Optionaler KI-Assistent** – mit einem frei wählbaren Anbieter oder einem lokalen Modell;
   beantwortet Fragen zum Dokument und bearbeitet es mit Änderungsverfolgung. Lässt sich
   abschalten; Anfragen gehen direkt an den Anbieter, ohne Umweg über einen EdenText-Server
@@ -154,7 +154,9 @@ veröffentlicht wird. Der Befehl „Zusammenarbeiten“ erscheint nur, wo die Ap
 - **Entwicklung:** `npm run relay` neben `npm run dev`.
 
 Das Container-Image der App ohne `EDENTEXT_RELAY_UPSTREAM` oder einen eigenen Proxy und das Release-Archiv
-bieten keine Sitzungen an. [edentext.app](https://edentext.app) nutzt einen eigenen Relay unter `relay.edentext.app`.
+bieten keine Sitzungen an. Auf [edentext.app](https://edentext.app) funktionieren sie sofort, über das Relay unter
+`relay.edentext.app`, das der Maintainer betreibt. Es ist das unveränderte Relay aus [`relay/`](../../relay),
+reicht also nur verschlüsselte Daten weiter und speichert nichts davon.
 
 ## Desktop-App
 
@@ -251,6 +253,8 @@ flowchart TD
   Document <--> Interchange[ODT- und DOCX-Import/-Export]
   Interchange --> Files[Datei-APIs des Browsers, Downloads und Vorlagen]
   Editor --> Tools[Rechtschreibung, Grammatik, Formeln und Überarbeiten]
+  Editor <--> Session[Gemeinsame Sitzung: Yjs, im Browser verschlüsselt]
+  Session <-.-> Relay[Relay-Server: relay/ oder relay.edentext.app]
   Layout --> Render[Bearbeitbare Seiten im Browser]
 ```
 
@@ -260,6 +264,8 @@ machen aus diesem Modell bearbeitbare Seiten; die Speicherschicht hält den loka
 und die Wiederherstellungskopien. Import und Export übersetzen dasselbe Modell nach ODT und
 DOCX, die Datei-APIs des Browsers speichern die Ergebnisse oder laden sie herunter. Die
 Details zu Formaten und Layout stehen in der [Architektur-Dokumentation](../architecture/) (englisch).
+
+Eine gemeinsame Sitzung schickt ihre Änderungen verschlüsselt über das Relay, den einzigen Serverteil, der sie nur weiterreicht und nichts behält.
 
 ## Mitmachen
 
@@ -301,7 +307,7 @@ Foundation verbunden. `.docx` und `.odt` werden aus Gründen der Interoperabilit
 
 *Dies ist eine Übersetzung der englischen [README](../../README.md); maßgeblich ist die englische Fassung.*
 
-[^1]: Komprimiert übertragen: ~1,0 MB App-Code, der Rest ist die Rechtschreibprüfung mit
+[^1]: Komprimiert übertragen: ~1,1 MB App-Code, der Rest ist die Rechtschreibprüfung mit
     dem Wörterbuch für die Sprache des Browsers und die Schriften der angezeigten Seite.
     Das griechische Wörterbuch bringt ~2,5 MB zusätzlich mit, das ukrainische ~1,5 MB.
     Alles andere wird erst bei Bedarf geladen und danach für die Offline-Nutzung gespeichert; alle

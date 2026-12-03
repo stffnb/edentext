@@ -75,8 +75,8 @@ O EdenText é um processador de texto poderoso que funciona no navegador, das no
 - **Colaboração em tempo real** — várias pessoas editam o mesmo documento ao mesmo tempo
   através de uma ligação: cada uma vê o cursor das outras, há um chat da sessão e uma ligação
   só de leitura para quem deva apenas acompanhar. Com encriptação ponto a ponto, pelo que o
-  servidor intermédio não consegue ler o documento. Requer um servidor de retransmissão
-  (relay); ver [Colaboração](#colaboração)
+  servidor intermédio não consegue ler o documento. Pronta a usar em edentext.app; uma
+  instalação própria requer um servidor de retransmissão (relay); ver [Colaboração](#colaboração)
 - **Assistente de IA opcional** — com um fornecedor à escolha ou um modelo local; responde
   a perguntas sobre o documento e edita-o através de alterações registadas. Pode ser desligado;
   os pedidos vão diretamente para o fornecedor, sem passar por um servidor do EdenText
@@ -153,7 +153,9 @@ servidor em [`relay/`](../../relay) publicado com cada versão como
 - **Desenvolvimento:** `npm run relay` ao lado de `npm run dev`.
 
 A imagem de contentor da aplicação sem `EDENTEXT_RELAY_UPSTREAM` nem um proxy próprio e o arquivo zip da
-versão não oferecem sessões. [edentext.app](https://edentext.app) usa um relay próprio em `relay.edentext.app`.
+versão não oferecem sessões. Em [edentext.app](https://edentext.app) funcionam de imediato, através do relay em
+`relay.edentext.app`, mantido pelo responsável do projeto. É o relay de [`relay/`](../../relay)
+sem alterações, por isso só reencaminha dados cifrados e não guarda nada deles.
 
 ## Aplicação para computador
 
@@ -250,6 +252,8 @@ flowchart TD
   Document <--> Interchange[Importação/exportação ODT e DOCX]
   Interchange --> Files[APIs de ficheiros do navegador, transferências e modelos]
   Editor --> Tools[Ortografia, gramática, fórmulas e revisão]
+  Editor <--> Session[Sessão partilhada: Yjs, cifrada no navegador]
+  Session <-.-> Relay[Servidor relay: relay/ ou relay.edentext.app]
   Layout --> Render[Páginas editáveis no navegador]
 ```
 
@@ -259,6 +263,8 @@ esse modelo em páginas editáveis; o armazenamento guarda o estado local e as c
 recuperação. A importação e a exportação convertem o mesmo modelo para ODT e DOCX, e as
 APIs de ficheiros do navegador guardam ou transferem o resultado. Os detalhes sobre
 formatos e paginação estão na [documentação de arquitetura](../architecture/) (em inglês).
+
+Uma sessão partilhada envia as suas alterações cifradas através do relay, a única parte num servidor, que apenas as reencaminha e não guarda nada.
 
 ## Contribuir
 
@@ -301,7 +307,7 @@ Foundation. `.docx` e `.odt` são suportados por razões de interoperabilidade.*
 
 *Esta é uma tradução do [README](../../README.md) em inglês; em caso de divergência, prevalece a versão inglesa.*
 
-[^1]: Transferência comprimida: ~1,0 MB de código da aplicação; o resto é o verificador
+[^1]: Transferência comprimida: ~1,1 MB de código da aplicação; o resto é o verificador
     ortográfico com o dicionário do idioma do navegador e os tipos de letra da página
     apresentada. O dicionário grego acrescenta ~2,5 MB e o ucraniano ~1,5 MB. Tudo o resto
     só é transferido quando é preciso e fica guardado para uso offline; todos os tipos de
