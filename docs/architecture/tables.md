@@ -147,6 +147,9 @@ ODT importer cuts a list whose item holds a table the same way (`liftListTables`
   schematic text line (`previewTextCss`: thickness = bold, slant = italic, colour = the region's):
   without it an emphasis-only area such as first/last column or the total row is **invisible** in
   a tile, since the tiles hold no real text — only fills and borders would show.
+  In the ribbon's Table Design tab it runs `inline`, as Word lays that tab out: the previews stand
+  in the band with a chevron to the named list, and the options sit in their own group as checkboxes
+  in Word's order, where header row and first column keep the manual header shading's toggle.
 
 - **A table's own space above/below** (`marginTop`/`marginBottom`, cm, beside the two horizontal
   ones) — ODF `fo:margin-top`/`-bottom` on the table style, which LibreOffice honours like a

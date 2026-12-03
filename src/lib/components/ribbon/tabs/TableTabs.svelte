@@ -17,6 +17,9 @@
   import CaptionDialog from '../../CaptionDialog.svelte';
   import { captionClicks, anchored, clickOutside, isMenuOpen, toggleMenu, closeMenu } from '../menu.svelte';
   import { isHeaderStyled } from '../../../editor/extensions/tableHeaderRow';
+  import { activeTableLook, activeTableStyle, styleRegions } from '../../../editor/extensions/tableStyle';
+  import { styleSheet } from '../../../styles/sheet.svelte';
+  import type { TableRegion } from '../../../styles/tableStyles';
   import type { CellPadding } from '../../../editor/extensions/tableCellPadding';
     import { currentCellFormat, currentCellFormula, currentCellName, guessFormula } from '../../../editor/extensions/tableFormula';
   import type { CellFormat } from '../../../utils/cellFormat';
@@ -56,6 +59,12 @@
       format: currentCellFormat(editor.state),
     };
   });
+  // Word's order, rows down the first column and columns down the second. The header row
+  // and first column also toggle the manual header shading when no style is set.
+  const STYLE_OPTIONS: TableRegion[] = ['headerRow', 'lastRow', 'bandedRow', 'firstColumn', 'lastColumn', 'bandedColumn'];
+  const styleName = $derived(tick >= 0 && editor ? activeTableStyle(editor.state) : null);
+  const look = $derived(tick >= 0 && editor ? activeTableLook(editor.state) : null);
+  const painted = $derived(new Set(styleRegions(styleName ? styleSheet().table?.[styleName] : undefined)));
   const isHeaderRow = $derived(tick >= 0 && !!editor && isHeaderStyled(editor.state, 'row'));
   const isHeaderCol = $derived(tick >= 0 && !!editor && isHeaderStyled(editor.state, 'column'));
   const repeatHeader = $derived(tick >= 0 && !!editor && repeatsHeader(editor.state));
@@ -89,11 +98,41 @@
 </script>
 
 {#if which === 'design'}
-  <RibbonGroup label={t().styles.tableStyles}>
-    <div class="rb-captioned" data-cmd="tableStyle" use:captionClicks>
-      <TableStylePicker {editor} {tick} />
-      <span class="rb-caption">{t().table.tableStyle}</span>
+  <!-- Word's Table Style Options: what of the style paints, in two columns, and the
+       structural header beside them. -->
+  <RibbonGroup label={t().ribbon.groups.tableOptions}>
+    <div class="style-options">
+      {#each STYLE_OPTIONS as region}
+        {#if region === 'headerRow'}
+          <label class="check-row" data-cmd="headerRow">
+            <input type="checkbox" checked={isHeaderRow} disabled={!inTable} onchange={() => run((c) => c.toggleHeaderRowStyle())} />
+            {t().styles.regions.headerRow}
+          </label>
+        {:else if region === 'firstColumn'}
+          <label class="check-row" data-cmd="firstColumn">
+            <input type="checkbox" checked={isHeaderCol} disabled={!inTable} onchange={() => run((c) => c.toggleHeaderColumnStyle())} />
+            {t().styles.regions.firstColumn}
+          </label>
+        {:else}
+          <label class="check-row" class:muted={!painted.has(region)} title={styleName ? undefined : t().table.styleOptionsNeedStyle}>
+            <input type="checkbox" checked={!!styleName && !!look?.[region]} disabled={!styleName}
+              onchange={(e) => run((c) => c.setTableLook(region, e.currentTarget.checked))} />
+            {t().styles.regions[region]}
+          </label>
+        {/if}
+      {/each}
     </div>
+    <label class="check-row repeat" data-cmd="repeatHeaderRow" title={t().ribbon.repeatHeaderRowHint}>
+      <input type="checkbox" checked={repeatHeader} disabled={!inTable}
+        onchange={() => run((c) => c.updateAttributes('table', { repeatHeader: repeatHeader ? null : true }))} />
+      {t().ribbon.repeatHeaderRow}
+    </label>
+  </RibbonGroup>
+
+  <div class="ribbon-sep"></div>
+
+  <RibbonGroup label={t().styles.tableStyles} grow>
+    <div class="style-gallery" data-cmd="tableStyle"><TableStylePicker {editor} {tick} inline /></div>
   </RibbonGroup>
 
   <div class="ribbon-sep"></div>
@@ -116,24 +155,6 @@
     <div class="rb-captioned" data-cmd="tableBorders" use:captionClicks>
       <TableBorderPicker {editor} {tick} />
       <span class="rb-caption">{t().borders.title}</span>
-    </div>
-  </RibbonGroup>
-
-  <div class="ribbon-sep"></div>
-
-  <RibbonGroup label={t().ribbon.groups.tableOptions}>
-    <div class="rb-col">
-      <RibbonButton variant="small" icon="headerRow" cmd="headerRow" label={t().styles.regions.headerRow} active={isHeaderRow} onclick={() => run((c) => c.toggleHeaderRowStyle())} />
-      <RibbonButton variant="small" icon="firstColumn" cmd="firstColumn" label={t().styles.regions.firstColumn} active={isHeaderCol} onclick={() => run((c) => c.toggleHeaderColumnStyle())} />
-      <RibbonButton
-        variant="small"
-        icon="headerRow"
-        cmd="repeatHeaderRow"
-        label={t().ribbon.repeatHeaderRow}
-        title={t().ribbon.repeatHeaderRowHint}
-        active={repeatHeader}
-        onclick={() => run((c) => c.updateAttributes('table', { repeatHeader: repeatHeader ? null : true }))}
-      />
     </div>
   </RibbonGroup>
 {:else}
@@ -384,6 +405,29 @@
   }
 
   .rb-menu-wrap { position: relative; }
+
+  /* Header row, first column, total row … read down each of two columns. */
+  .style-options {
+    display: grid;
+    grid-template-rows: repeat(3, auto);
+    grid-auto-flow: column;
+    align-content: center;
+    gap: 3px 14px;
+  }
+  .check-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    font-family: var(--w-font);
+    font-size: 12px;
+    color: var(--w-text);
+  }
+  .check-row input { margin: 0; }
+  .check-row.muted { color: var(--w-text-dim); }
+  .check-row:has(input:disabled) { opacity: 0.5; }
+  .repeat { align-self: flex-start; margin: 4px 0 0 14px; }
+  .style-gallery { display: flex; flex: 1; min-width: 0; align-self: stretch; }
 
   /* Three rows of three, as tall as the band. */
   .cell-grid {
