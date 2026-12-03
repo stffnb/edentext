@@ -135,17 +135,28 @@ export function pinPanels(node: HTMLElement) {
 // Closes the menu on Escape or when a mousedown lands outside `node`. Attach to the element
 // wrapping a trigger and its panel, and name the menu it owns: every wrapper sees
 // every mousedown, so without the id each would close a sibling's open menu — and
-// the panel would be gone before the click on one of its rows ever fired.
+// the panel would be gone before the click on one of its rows ever fired. The ribbon and
+// the floating toolbar may both hold a menu of one id; a click inside either keeps it open.
+const owners = new Map<string, Set<HTMLElement>>();
+
 export function clickOutside(node: HTMLElement, id?: string) {
-  return popover(node, () => {
+  if (id !== undefined) owners.set(id, (owners.get(id) ?? new Set()).add(node));
+  const inside = (e: Event) => id !== undefined && [...owners.get(id)!].some((n) => n.contains(e.target as Node));
+  const handle = popover(node, () => {
     if (id === undefined || isMenuOpen(id)) closeMenu();
-  });
+  }, inside);
+  return {
+    destroy() {
+      handle.destroy();
+      if (id !== undefined) owners.get(id)?.delete(node);
+    },
+  };
 }
 
 // Runs `close` on a mousedown outside `node` and on Escape anywhere: WebKit does not
 // focus a clicked button, so a key handler on a trigger or its panel never gets the key.
-export function popover(node: HTMLElement, close: () => void) {
-  const onDown = (e: MouseEvent) => { if (!node.contains(e.target as Node)) close(); };
+export function popover(node: HTMLElement, close: () => void, inside = (e: Event) => node.contains(e.target as Node)) {
+  const onDown = (e: MouseEvent) => { if (!inside(e)) close(); };
   const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
   window.addEventListener('mousedown', onDown);
   window.addEventListener('keydown', onKey);
