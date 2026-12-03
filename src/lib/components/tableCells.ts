@@ -54,11 +54,12 @@ export function rowMayBreak(state: EditorState): boolean {
   return rect.table.child(rect.top).attrs.cantSplit !== true;
 }
 
-/** The three table alignments both table toolbars offer, labelled as a frame's in its column. */
+/** The three table alignments both table toolbars offer; named for the table, apart from
+ *  the alignment grid's cell content. */
 export const TABLE_ALIGNS: { key: TableAlign; cmd: string; icon: 'alignLeft' | 'alignCenter' | 'alignRight'; label: () => string }[] = [
-  { key: 'left', cmd: 'Left', icon: 'alignLeft', label: () => t().textBox.alignLeft },
-  { key: 'center', cmd: 'Center', icon: 'alignCenter', label: () => t().textBox.alignCenter },
-  { key: 'right', cmd: 'Right', icon: 'alignRight', label: () => t().textBox.alignRight },
+  { key: 'left', cmd: 'Left', icon: 'alignLeft', label: () => t().table.tableLeft },
+  { key: 'center', cmd: 'Center', icon: 'alignCenter', label: () => t().table.tableCenter },
+  { key: 'right', cmd: 'Right', icon: 'alignRight', label: () => t().table.tableRight },
 ];
 
 export type CellHAlign = 'left' | 'center' | 'right';

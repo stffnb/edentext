@@ -181,7 +181,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('tableLayout', 'distributeColumns', (m) => m.ribbon.distributeColumns),
   c('tableLayout', 'distributeRows', (m) => m.ribbon.distributeRows),
   c('tableLayout', 'rowBreak', (m) => m.ribbon.rowBreak),
-  ...(['Left', 'Center', 'Right'] as const).map((k) => c('tableLayout', `tableAlign-${k}`, (m) => m.textBox[`align${k}`])),
+  ...(['Left', 'Center', 'Right'] as const).map((k) => c('tableLayout', `tableAlign-${k}`, (m) => m.table[`table${k}`])),
   c('tableLayout', 'tableWidth', (m) => m.toolbarExpanded.hfField(m.image.width)),
   c('tableLayout', 'tableIndent', (m) => m.ribbon.indentLeft),
   c('tableLayout', 'autofitWindow', (m) => m.ribbon.autofitWindow),
