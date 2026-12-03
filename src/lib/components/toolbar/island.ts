@@ -25,6 +25,7 @@ export const ISLAND_PLACE: Record<string, { tab: Category | null; via?: string }
   rejectAll: { tab: 'review', via: 'rejectMenu' },
   ...Object.fromEntries(['forward', 'backward', 'front', 'back'].map((o) => [`order-${o}`, { tab: null, via: 'orderMenu' }])),
   altText: { tab: null, via: 'altTextMenu' },
+  ...Object.fromEntries(['Top', 'Middle', 'Bottom'].flatMap((v) => ['Left', 'Center', 'Right'].map((h) => [`cellAlign-${v}${h}`, { tab: null, via: 'cellAlignMenu' }]))),
 };
 
 // The ribbon's Remove menu: the floating table toolbar shows its three entries as buttons.

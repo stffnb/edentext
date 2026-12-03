@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Editor, ChainedCommands } from '@tiptap/core';
   import { isInTable, selectedRect } from '@tiptap/pm/tables';
-  import { TABLE_ALIGNS, cellAttr, cellPadding, repeatsHeader, rowMayBreak } from '../../tableCells';
+  import { CELL_ALIGNS, TABLE_ALIGNS, TEXT_FLOWS, alignCells, cellAttr, cellHAlign, cellPadding, repeatsHeader, rowMayBreak } from '../../tableCells';
   import { cellSideIndex } from '../../../editor/extensions/tableView';
   import { tableGeometry } from '../../../editor/extensions/tableDistribute';
   import RibbonGroup from '../RibbonGroup.svelte';
@@ -18,8 +18,7 @@
   import { captionClicks, anchored, clickOutside, isMenuOpen, toggleMenu, closeMenu } from '../menu.svelte';
   import { isHeaderStyled } from '../../../editor/extensions/tableHeaderRow';
   import type { CellPadding } from '../../../editor/extensions/tableCellPadding';
-  import type { CellVerticalAlign } from '../../../editor/extensions/tableCellAlign';
-  import { currentCellFormat, currentCellFormula, currentCellName, guessFormula } from '../../../editor/extensions/tableFormula';
+    import { currentCellFormat, currentCellFormula, currentCellName, guessFormula } from '../../../editor/extensions/tableFormula';
   import type { CellFormat } from '../../../utils/cellFormat';
   import { numberRecognition, setNumberRecognition } from '../../../storage/tableOptions.svelte';
   import { t } from '../../../i18n/i18n.svelte';
@@ -63,6 +62,8 @@
   const mayBreak = $derived(tick >= 0 && !!editor && rowMayBreak(editor.state));
   const cellColor = $derived(tick >= 0 && editor ? cellAttr(editor.state, 'backgroundColor') : null);
   const vAlign = $derived(tick >= 0 && editor ? cellAttr(editor.state, 'verticalAlign') : null);
+  const hAlign = $derived(tick >= 0 && inTable && editor ? cellHAlign(editor.view) : null);
+  const textFlow = $derived(tick >= 0 && editor ? cellAttr(editor.state, 'textFlow') : null);
   const padding = $derived(tick >= 0 && editor ? cellPadding(editor.state) : null);
   const geometry = $derived(tick >= 0 && editor ? tableGeometry(editor.state, editor.view) : null);
 
@@ -84,11 +85,7 @@
     { key: 'deleteTable', icon: 'deleteTable', label: () => t().table.deleteTable, cmd: (c) => c.deleteTable() },
   ];
 
-  const VALIGNS: { key: CellVerticalAlign | null; icon: 'alignTop' | 'alignMiddle' | 'alignBottom'; label: () => string }[] = [
-    { key: null, icon: 'alignTop', label: () => t().table.cellAlignTop },
-    { key: 'middle', icon: 'alignMiddle', label: () => t().table.cellAlignMiddle },
-    { key: 'bottom', icon: 'alignBottom', label: () => t().table.cellAlignBottom },
-  ];
+  const flowIcon = $derived(TEXT_FLOWS.find((f) => f.key === (textFlow || null))?.icon ?? 'textDirectionNone');
 </script>
 
 {#if which === 'design'}
@@ -193,20 +190,42 @@
   <div class="ribbon-sep"></div>
 
   <RibbonGroup label={t().align.section}>
-    {#each VALIGNS as v}
+    <div class="cell-grid">
+      {#each CELL_ALIGNS as a (a.cmd)}
+        <RibbonButton
+          cmd={`cellAlign-${a.cmd}`}
+          icon={a.icon}
+          title={a.label()}
+          active={vAlign === a.v && hAlign === a.h}
+          disabled={!inTable}
+          onclick={() => editor && alignCells(editor, a.v, a.h)}
+        />
+      {/each}
+    </div>
+    <div class="rb-menu-wrap" use:clickOutside={'cellTextFlow'}>
       <RibbonButton
-        cmd={`cellAlign-${v.icon.slice(5)}`}
-        icon={v.icon}
-        title={v.label()}
-        active={vAlign === v.key}
-        onclick={() => editor?.chain().focus().setCellAttribute('verticalAlign', v.key).run()}
+        variant="big"
+        icon={flowIcon}
+        cmd="cellTextFlow"
+        label={t().table.textFlow}
+        title={t().table.textFlow}
+        disabled={!inTable}
+        caret
+        active={isMenuOpen('cellTextFlow')}
+        onclick={() => toggleMenu('cellTextFlow')}
       />
-    {/each}
-  </RibbonGroup>
-
-  <div class="ribbon-sep"></div>
-
-  <RibbonGroup label={t().ribbon.groups.cellSize}>
+      {#if isMenuOpen('cellTextFlow') && inTable}
+        <div class="ribbon-menu" use:anchored role="menu">
+          {#each TEXT_FLOWS as f (f.icon)}
+            <button role="menuitemradio" aria-checked={(textFlow || null) === f.key} class:selected={(textFlow || null) === f.key}
+              data-cmd={`cellTextFlow-${f.icon}`}
+              onclick={() => { closeMenu(); run((c) => c.setCellAttribute('textFlow', f.key)); }}>
+              <Icon name={f.icon} size={16} />{f.label()}
+            </button>
+          {/each}
+        </div>
+      {/if}
+    </div>
     <div class="rb-menu-wrap" use:clickOutside={'cellMargins'}>
       <RibbonButton
         variant="big"
@@ -241,6 +260,11 @@
         </div>
       {/if}
     </div>
+  </RibbonGroup>
+
+  <div class="ribbon-sep"></div>
+
+  <RibbonGroup label={t().ribbon.groups.cellSize}>
     <div class="rb-col">
       <RibbonButton variant="small" icon="distributeCols" cmd="distributeColumns" label={t().ribbon.distributeColumns} disabled={!inTable} onclick={() => run((c) => c.distributeColumns())} />
       <RibbonButton variant="small" icon="distributeRows" cmd="distributeRows" label={t().ribbon.distributeRows} disabled={!inTable} onclick={() => run((c) => c.distributeRows())} />
@@ -360,6 +384,16 @@
   }
 
   .rb-menu-wrap { position: relative; }
+
+  /* Three rows of three, as tall as the band. */
+  .cell-grid {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    align-content: center;
+    gap: 0;
+  }
+  /* Full-size glyphs in tight boxes: three rows of them fill the band's height. */
+  .cell-grid :global(.rb-icon) { height: 22px; min-width: 24px; padding: 0 2px; }
 
   /* The Shape Format tab's Size fields (FrameTabs.svelte). */
   .gap-grid { display: grid; grid-template-columns: auto; align-content: center; gap: 3px; }

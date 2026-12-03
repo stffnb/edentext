@@ -5,10 +5,10 @@
   import { cellSideIndex } from '../editor/extensions/tableView';
   import { tableGeometry } from '../editor/extensions/tableDistribute';
   import IslandMenu from './toolbar/IslandMenu.svelte';
+  import { closeMenu } from './ribbon/menu.svelte';
   import CaptionDialog from './CaptionDialog.svelte';
   import Icon from './ribbon/Icon.svelte';
-  import { TABLE_ALIGNS, cellAttr, cellPadding, repeatsHeader, rowMayBreak } from './tableCells';
-  import type { CellVerticalAlign } from '../editor/extensions/tableCellAlign';
+  import { CELL_ALIGNS, TABLE_ALIGNS, TEXT_FLOWS, alignCells, cellAlignAt, cellAttr, cellHAlign, cellPadding, repeatsHeader, rowMayBreak } from './tableCells';
   import ColorPicker from './ColorPicker.svelte';
   import TableBorderPicker from './TableBorderPicker.svelte';
   import TableStylePicker from './TableStylePicker.svelte';
@@ -55,6 +55,8 @@
   const currentCellColor = $derived(tick >= 0 && editor ? cellAttr(editor.state, 'backgroundColor') : null);
   // Where the content sits in the cell box; null = top, the default in both formats.
   const cellVAlign = $derived(tick >= 0 && editor ? cellAttr(editor.state, 'verticalAlign') : null);
+  const cellAlign = $derived(tick >= 0 && editor ? cellAlignAt(cellVAlign, cellHAlign(editor.view)) : undefined);
+  const textFlow = $derived(tick >= 0 && editor ? cellAttr(editor.state, 'textFlow') || null : null);
   const repeatHeader = $derived(tick >= 0 && !!editor && repeatsHeader(editor.state));
   const mayBreak = $derived(tick >= 0 && !!editor && rowMayBreak(editor.state));
   const padding = $derived(tick >= 0 && editor ? cellPadding(editor.state) : null);
@@ -66,10 +68,6 @@
     const next = [...padding] as CellPadding;
     next[i] = Math.max(0, v);
     editor.chain().focus().setCellAttribute('cellPadding', next).run();
-  }
-
-  function setVAlign(v: CellVerticalAlign | null) {
-    editor?.chain().focus().setCellAttribute('verticalAlign', v).run();
   }
 
   function applyCellColor(color: string) {
@@ -262,26 +260,21 @@
 
   <span class="tt-sep"></span>
 
-  {#each [
-    { v: null, key: 'Top', label: t().table.cellAlignTop, d: 'M5 5h8M5 8h5' },
-    { v: 'middle', key: 'Middle', label: t().table.cellAlignMiddle, d: 'M5 7.5h8M5 10.5h5' },
-    { v: 'bottom', key: 'Bottom', label: t().table.cellAlignBottom, d: 'M5 10h8M5 13h5' },
-  ] as const as a}
-    <button
-      class="tt-btn"
-      class:active={cellVAlign === a.v}
-      title={a.label}
-      data-cmd={`cellAlign-${a.key}`}
-      aria-label={a.label}
-      aria-pressed={cellVAlign === a.v}
-      onclick={() => setVAlign(a.v)}
-    >
-      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-        <rect x="1.5" y="1.5" width="15" height="15" rx="1" stroke="currentColor" stroke-width="1.3"/>
-        <path d={a.d} stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
-      </svg>
-    </button>
-  {/each}
+  <!-- The ribbon's alignment grid and text direction, each folded into a menu. -->
+  <IslandMenu id="cellAlignMenu" icon={cellAlign?.icon ?? 'cellTopLeft'} cmd="cellAlignMenu" title={t().align.section}>
+    <div class="align-grid">
+      {#each CELL_ALIGNS as a (a.cmd)}
+        <button class:selected={cellAlign === a} title={a.label()} aria-label={a.label()} data-cmd={`cellAlign-${a.cmd}`}
+          onclick={() => editor && alignCells(editor, a.v, a.h)}><Icon name={a.icon} size={22} /></button>
+      {/each}
+    </div>
+  </IslandMenu>
+  <IslandMenu id="cellTextFlow" icon={TEXT_FLOWS.find((f) => f.key === textFlow)?.icon ?? 'textDirectionNone'} cmd="cellTextFlow" title={t().table.textFlow}>
+    {#each TEXT_FLOWS as f (f.icon)}
+      <button role="menuitemradio" aria-checked={textFlow === f.key} class:selected={textFlow === f.key} data-cmd={`cellTextFlow-${f.icon}`}
+        onclick={() => { closeMenu(); run((c) => c.setCellAttribute('textFlow', f.key)); }}><Icon name={f.icon} size={16} />{f.label()}</button>
+    {/each}
+  </IslandMenu>
 
   <span class="tt-sep"></span>
 
@@ -485,4 +478,8 @@
     margin: 0 2px;
     background: var(--color-border);
   }
+  /* As wide as its nine glyphs, not the menus' list width. */
+  :global(.island-menu):has(> .align-grid) { min-width: 0; }
+  .align-grid { display: grid; grid-template-columns: repeat(3, auto); gap: 0; }
+  .align-grid button { justify-content: center; width: auto; padding: 2px; }
 </style>

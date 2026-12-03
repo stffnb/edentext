@@ -33,7 +33,11 @@ export const TableCellAlign = Extension.create({
           },
           textFlow: {
             default: null,
-            parseHTML: (element: HTMLElement) => cellTextFlow(element.dataset.textFlow),
+            // Pasted or generated HTML says it with writing-mode.
+            parseHTML: (element: HTMLElement) => {
+              const mode = element.style.getPropertyValue('writing-mode');
+              return cellTextFlow(element.dataset.textFlow) ?? (/sideways-lr|bt-lr/.test(mode) ? 'btLr' : /vertical|tb-rl/.test(mode) ? 'tbRl' : null);
+            },
             renderHTML: (attributes: Record<string, unknown>) => {
               const v = cellTextFlow(attributes.textFlow);
               return v ? { 'data-text-flow': v } : {};
