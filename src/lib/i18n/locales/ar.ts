@@ -935,6 +935,8 @@ const ar: Messages = {
     tableLeft: 'الجدول إلى اليسار',
     tableCenter: 'توسيط الجدول',
     tableRight: 'الجدول إلى اليمين',
+    more: 'مزيد من أوامر الجدول',
+    position: 'موضع الجدول',
     chooseCellColor: 'اختيار لون الخلية',
     noFill: 'بلا تعبئة',
     insertTable: 'إدراج جدول',

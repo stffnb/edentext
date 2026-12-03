@@ -927,6 +927,8 @@ const el: Messages = {
     tableLeft: 'Πίνακας αριστερά',
     tableCenter: 'Πίνακας στο κέντρο',
     tableRight: 'Πίνακας δεξιά',
+    more: 'Περισσότερες εντολές πίνακα',
+    position: 'Θέση πίνακα',
     chooseCellColor: "Επιλογή χρώματος κελιού",
     noFill: "Χωρίς γέμισμα",
     insertTable: "Εισαγωγή πίνακα",

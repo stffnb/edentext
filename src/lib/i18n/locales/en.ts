@@ -926,6 +926,8 @@ const en = {
     tableLeft: 'Table left',
     tableCenter: 'Center table',
     tableRight: 'Table right',
+    more: 'More table commands',
+    position: 'Table position',
     chooseCellColor: 'Choose cell color',
     noFill: 'No fill',
     insertTable: 'Insert table',

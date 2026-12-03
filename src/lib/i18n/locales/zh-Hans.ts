@@ -917,6 +917,8 @@ const zhHans: Messages = {
     tableLeft: '表格靠左',
     tableCenter: '表格居中',
     tableRight: '表格靠右',
+    more: '更多表格命令',
+    position: '表格位置',
     chooseCellColor: '选择单元格颜色',
     noFill: '无填充',
     insertTable: '插入表格',

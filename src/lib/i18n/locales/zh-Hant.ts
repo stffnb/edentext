@@ -918,6 +918,8 @@ const zhHant: Messages = {
     tableLeft: '表格靠左',
     tableCenter: '表格置中',
     tableRight: '表格靠右',
+    more: '更多表格命令',
+    position: '表格位置',
     chooseCellColor: '選擇儲存格色彩',
     noFill: '無填滿',
     insertTable: '插入表格',

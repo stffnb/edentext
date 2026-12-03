@@ -915,6 +915,8 @@ const it: Messages = {
     tableLeft: 'Tabella a sinistra',
     tableCenter: 'Centra la tabella',
     tableRight: 'Tabella a destra',
+    more: 'Altri comandi tabella',
+    position: 'Posizione della tabella',
     chooseCellColor: 'Scegli colore cella',
     noFill: 'Nessun riempimento',
     insertTable: 'Inserisci tabella',

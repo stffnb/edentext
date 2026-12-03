@@ -919,6 +919,8 @@ const ko: Messages = {
     tableLeft: '표 왼쪽 배치',
     tableCenter: '표 가운데 배치',
     tableRight: '표 오른쪽 배치',
+    more: '기타 표 명령',
+    position: '표 위치',
     chooseCellColor: '셀 색 선택',
     noFill: '채우기 없음',
     insertTable: '표 삽입',

@@ -914,6 +914,8 @@ const id: Messages = {
     tableLeft: 'Tabel di kiri',
     tableCenter: 'Tabel di tengah',
     tableRight: 'Tabel di kanan',
+    more: 'Perintah tabel lainnya',
+    position: 'Posisi tabel',
     chooseCellColor: 'Pilih warna sel',
     noFill: 'Tanpa isian',
     insertTable: 'Sisipkan tabel',

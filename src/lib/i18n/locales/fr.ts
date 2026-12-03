@@ -926,6 +926,8 @@ const fr: Messages = {
     tableLeft: 'Tableau à gauche',
     tableCenter: 'Centrer le tableau',
     tableRight: 'Tableau à droite',
+    more: 'Autres commandes de tableau',
+    position: 'Position du tableau',
     chooseCellColor: 'Choisir la couleur de cellule',
     noFill: 'Aucun remplissage',
     insertTable: 'Insérer un tableau',

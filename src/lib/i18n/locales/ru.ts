@@ -927,6 +927,8 @@ const ru: Messages = {
     tableLeft: 'Таблица слева',
     tableCenter: 'Таблица по центру',
     tableRight: 'Таблица справа',
+    more: 'Другие команды таблицы',
+    position: 'Положение таблицы',
     chooseCellColor: 'Выбрать цвет ячейки',
     noFill: 'Без заливки',
     insertTable: 'Вставить таблицу',

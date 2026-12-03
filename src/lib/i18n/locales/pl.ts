@@ -932,6 +932,8 @@ const pl: Messages = {
     tableLeft: 'Tabela do lewej',
     tableCenter: 'Wyśrodkuj tabelę',
     tableRight: 'Tabela do prawej',
+    more: 'Więcej poleceń tabeli',
+    position: 'Położenie tabeli',
     chooseCellColor: 'Wybierz kolor komórki',
     noFill: 'Brak wypełnienia',
     insertTable: 'Wstaw tabelę',

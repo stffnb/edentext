@@ -918,6 +918,8 @@ const de: Messages = {
     tableLeft: 'Tabelle links',
     tableCenter: 'Tabelle zentrieren',
     tableRight: 'Tabelle rechts',
+    more: 'Weitere Tabellenbefehle',
+    position: 'Tabellenposition',
     chooseCellColor: 'Zellenfarbe wählen',
     noFill: 'Keine Füllung',
     insertTable: 'Tabelle einfügen',

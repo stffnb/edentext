@@ -25,6 +25,12 @@ export const ISLAND_PLACE: Record<string, { tab: Category | null; via?: string }
   rejectAll: { tab: 'review', via: 'rejectMenu' },
   ...Object.fromEntries(['forward', 'backward', 'front', 'back'].map((o) => [`order-${o}`, { tab: null, via: 'orderMenu' }])),
   altText: { tab: null, via: 'altTextMenu' },
+  ...Object.fromEntries([
+    'sort', 'tableFormula', 'headerRow', 'firstColumn', 'repeatHeaderRow', 'rowBreak', 'numberRecognition',
+    'distributeColumns', 'distributeRows', 'autofitWindow', 'autofitContent', 'cellTextFlow', 'cellMargins',
+    'cellTextFlow-textDirectionNone', 'cellTextFlow-textDirection', 'cellTextFlow-textDirectionUp',
+    'tableAlign-Left', 'tableAlign-Center', 'tableAlign-Right',
+  ].map((id) => [id, { tab: null, via: 'tableMore' }])),
   ...Object.fromEntries(['Top', 'Middle', 'Bottom'].flatMap((v) => ['Left', 'Center', 'Right'].map((h) => [`cellAlign-${v}${h}`, { tab: null, via: 'cellAlignMenu' }]))),
 };
 

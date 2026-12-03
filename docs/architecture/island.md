@@ -22,4 +22,6 @@ Controls carry the ribbon's `data-cmd` ids, so `CommandSearch` (variant `island`
 index. `App.svelte` finds a hit's control; when it is not on screen it opens the Tools row on the
 command's category, then clicks the menu that holds it (`islandVia`, `ISLAND_PLACE`) and the
 control. Context-tab commands live on the floating table, picture and text-box toolbars, which
-both chromes share. `RIBBON_ONLY` lists the ids that have no island control by design.
+both chromes share. The table toolbar shows only the everyday ones (insert, delete, merge and
+split, cell alignment, shading, borders, style); the rest of both table tabs sits in its ⋯ menu
+(`tableMore`). `RIBBON_ONLY` lists the ids that have no island control by design.

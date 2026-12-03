@@ -917,6 +917,8 @@ const es: Messages = {
     tableLeft: 'Tabla a la izquierda',
     tableCenter: 'Centrar la tabla',
     tableRight: 'Tabla a la derecha',
+    more: 'Más comandos de tabla',
+    position: 'Posición de la tabla',
     chooseCellColor: 'Elegir color de la celda',
     noFill: 'Sin relleno',
     insertTable: 'Insertar tabla',

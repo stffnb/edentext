@@ -919,6 +919,8 @@ const ja: Messages = {
     tableLeft: '表を左に配置',
     tableCenter: '表を中央に配置',
     tableRight: '表を右に配置',
+    more: 'その他の表コマンド',
+    position: '表の位置',
     chooseCellColor: 'セルの色を選択',
     noFill: '塗りつぶしなし',
     insertTable: '表の挿入',

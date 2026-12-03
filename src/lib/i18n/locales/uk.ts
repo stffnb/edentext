@@ -927,6 +927,8 @@ const uk: Messages = {
     tableLeft: 'Таблиця ліворуч',
     tableCenter: 'Таблиця по центру',
     tableRight: 'Таблиця праворуч',
+    more: 'Інші команди таблиці',
+    position: 'Розташування таблиці',
     chooseCellColor: 'Вибрати колір клітинки',
     noFill: 'Без заливки',
     insertTable: 'Вставити таблицю',

@@ -100,9 +100,9 @@ at every height. A flex row cannot reserve width in part of its height, so it mo
   the document's style sheet.
 - **Each wrapper names the menu it owns.** One shared open-menu id means every `clickOutside`
   sees every mousedown; without the id each wrapper would close a sibling's open menu, and the
-  click on one of its rows would never land. The ribbon and the floating table toolbar can
-  both mount a menu of one id (cell margins, text direction); a mousedown inside any wrapper
-  of that id counts as inside, so neither closes the panel its twin just opened.
+  click on one of its rows would never land. Where the ribbon and a floating toolbar both
+  mount a menu of one id, a mousedown inside any wrapper of that id counts as inside, so
+  neither closes the panel its twin just opened.
 - **The header/footer switches ride the Insert tab's Options menu.** Different first page,
   different odd/even and the two zone distances used to be in `ToolbarExpanded` alone, so the
   default chrome could reach the first-page and even-page variants only through an import.
