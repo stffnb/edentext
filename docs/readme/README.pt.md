@@ -154,7 +154,8 @@ servidor em [`relay/`](../../relay) publicado com cada versão como
 
 A imagem de contentor da aplicação sem `EDENTEXT_RELAY_UPSTREAM` nem um proxy próprio e o arquivo zip da
 versão não oferecem sessões. Em [edentext.app](https://edentext.app) funcionam de imediato, através do relay em
-`relay.edentext.app`, mantido pelo responsável do projeto. É o relay de [`relay/`](../../relay)
+`relay.edentext.app`, mantido pelo responsável do projeto num servidor na
+Alemanha (netcup). É o relay de [`relay/`](../../relay)
 sem alterações, por isso só reencaminha dados cifrados e não guarda nada deles.
 
 ## Aplicação para computador

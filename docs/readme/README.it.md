@@ -153,7 +153,8 @@ compare solo dove l'app ne trova uno:
 
 L'immagine container dell'app senza `EDENTEXT_RELAY_UPSTREAM` né un proxy proprio e l'archivio della release
 non offrono sessioni. Su [edentext.app](https://edentext.app) funzionano subito, tramite il relay su
-`relay.edentext.app`, gestito dal maintainer del progetto. È il relay di [`relay/`](../../relay)
+`relay.edentext.app`, gestito dal maintainer del progetto su un server in
+Germania (netcup). È il relay di [`relay/`](../../relay)
 senza modifiche, quindi inoltra solo dati cifrati e non ne conserva nulla.
 
 ## App desktop

@@ -161,7 +161,8 @@ La commande « Collaborer » n’apparaît que là où l’application en trouve
 
 L’image de conteneur de l’application sans `EDENTEXT_RELAY_UPSTREAM` ni votre propre proxy et l’archive de
 version ne proposent pas de sessions. Sur [edentext.app](https://edentext.app), elles fonctionnent d’emblée, via le relais
-`relay.edentext.app`, géré par le mainteneur du projet. C’est le relais de [`relay/`](../../relay)
+`relay.edentext.app`, géré par le mainteneur du projet sur un serveur en
+Allemagne (netcup). C’est le relais de [`relay/`](../../relay)
 sans modification : il ne transmet que des données chiffrées et n’en garde rien.
 
 ## Application de bureau

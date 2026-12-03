@@ -134,7 +134,7 @@ EdenText 是在瀏覽器中執行、功能強大的文書處理軟體，從隨�
 - **開發**：在 `npm run dev` 之外再執行 `npm run relay`。
 
 未設定 `EDENTEXT_RELAY_UPSTREAM`、也沒有自己的代理伺服器的應用程式容器映像檔以及版本壓縮檔
-都不提供工作階段。在 [edentext.app](https://edentext.app) 上，工作階段可直接使用，經由維護者營運的
+都不提供工作階段。在 [edentext.app](https://edentext.app) 上，工作階段可直接使用，經由維護者在德國伺服器（netcup）上營運的
 `relay.edentext.app` 中繼。它就是 [`relay/`](../../relay) 中未經修改的中繼，只轉送加密資料，不保存任何內容。
 
 ## 桌面應用程式

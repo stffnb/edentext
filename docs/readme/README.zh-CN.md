@@ -132,7 +132,7 @@ EdenText 是一款基于网页、功能强大的文字处理软件，从随手�
 - **开发**：在 `npm run dev` 之外再运行 `npm run relay`。
 
 未设置 `EDENTEXT_RELAY_UPSTREAM`、也没有自己的代理服务器的应用容器镜像以及发行版压缩包
-都不提供会话功能。在 [edentext.app](https://edentext.app) 上，会话可直接使用，经由维护者运营的
+都不提供会话功能。在 [edentext.app](https://edentext.app) 上，会话可直接使用，经由维护者在德国服务器（netcup）上运营的
 `relay.edentext.app` 中继。它就是 [`relay/`](../../relay) 中未经改动的中继，只转发加密数据，不保存任何内容。
 
 ## 桌面应用

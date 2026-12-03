@@ -156,7 +156,7 @@ yang diterbitkan bersama setiap rilis sebagai `ghcr.io/stffnb/edentext-relay`. P
 
 Image container aplikasi tanpa `EDENTEXT_RELAY_UPSTREAM` atau proxy sendiri dan arsip rilis tidak
 menyediakan sesi. Di [edentext.app](https://edentext.app) sesi langsung berfungsi, melalui relay di
-`relay.edentext.app` yang dijalankan oleh pengelola proyek. Relay ini sama persis dengan yang ada di [`relay/`](../../relay),
+`relay.edentext.app` yang dijalankan oleh pengelola proyek di server di Jerman (netcup). Relay ini sama persis dengan yang ada di [`relay/`](../../relay),
 jadi hanya meneruskan data terenkripsi dan tidak menyimpan apa pun darinya.
 
 ## Aplikasi desktop

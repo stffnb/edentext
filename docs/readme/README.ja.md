@@ -150,7 +150,7 @@ EdenText はブラウザーで動く高機能なワープロです。ちょっ�
 - **開発**：`npm run dev` と並行して `npm run relay` を実行します。
 
 `EDENTEXT_RELAY_UPSTREAM` も独自のプロキシもないアプリのコンテナイメージと、リリースの zip アーカイブでは
-セッションを利用できません。[edentext.app](https://edentext.app) では、メンテナーが運営する `relay.edentext.app` の
+セッションを利用できません。[edentext.app](https://edentext.app) では、メンテナーがドイツのサーバー（netcup）で運営する `relay.edentext.app` の
 リレーを通じて、すぐにセッションを使えます。これは [`relay/`](../../relay) のリレーそのままなので、
 暗号化されたデータを中継するだけで、何も保存しません。
 

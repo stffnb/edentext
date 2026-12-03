@@ -146,7 +146,7 @@ EdenText는 간단한 메모부터 책 한 권 분량의 원고까지 쓸 수 �
 - **개발**: `npm run dev`와 함께 `npm run relay`를 실행합니다.
 
 `EDENTEXT_RELAY_UPSTREAM`도, 직접 운영하는 프록시도 없는 앱 컨테이너 이미지와 릴리스 압축 파일에서는
-세션을 사용할 수 없습니다. [edentext.app](https://edentext.app)에서는 메인테이너가 운영하는 `relay.edentext.app`의
+세션을 사용할 수 없습니다. [edentext.app](https://edentext.app)에서는 메인테이너가 독일의 서버(netcup)에서 운영하는 `relay.edentext.app`의
 릴레이를 거쳐 바로 세션을 사용할 수 있습니다. 이 릴레이는 [`relay/`](../../relay)의 릴레이를 그대로 쓰므로
 암호화된 데이터만 전달하고 아무것도 보관하지 않습니다.
 

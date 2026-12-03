@@ -155,8 +155,8 @@ veröffentlicht wird. Der Befehl „Zusammenarbeiten“ erscheint nur, wo die Ap
 
 Das Container-Image der App ohne `EDENTEXT_RELAY_UPSTREAM` oder einen eigenen Proxy und das Release-Archiv
 bieten keine Sitzungen an. Auf [edentext.app](https://edentext.app) funktionieren sie sofort, über das Relay unter
-`relay.edentext.app`, das der Maintainer betreibt. Es ist das unveränderte Relay aus [`relay/`](../../relay),
-reicht also nur verschlüsselte Daten weiter und speichert nichts davon.
+`relay.edentext.app`, das der Maintainer auf einem Server in Deutschland (netcup) betreibt. Es ist das unveränderte
+Relay aus [`relay/`](../../relay), reicht also nur verschlüsselte Daten weiter und speichert nichts davon.
 
 ## Desktop-App
 

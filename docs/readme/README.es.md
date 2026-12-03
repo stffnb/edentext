@@ -154,7 +154,8 @@ La orden «Colaborar» solo aparece donde la app encuentra uno:
 
 La imagen de contenedor de la app sin `EDENTEXT_RELAY_UPSTREAM` ni un proxy propio y el archivo zip de cada
 versión no ofrecen sesiones. En [edentext.app](https://edentext.app) funcionan sin más, a través del relay en
-`relay.edentext.app`, que gestiona el mantenedor del proyecto. Es el relay de [`relay/`](../../relay)
+`relay.edentext.app`, que gestiona el mantenedor del proyecto en un servidor en
+Alemania (netcup). Es el relay de [`relay/`](../../relay)
 sin cambios, así que solo reenvía datos cifrados y no guarda nada de ellos.
 
 ## Aplicación de escritorio

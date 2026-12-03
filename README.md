@@ -149,8 +149,8 @@ only appears where the app finds one:
 
 The app image without `EDENTEXT_RELAY_UPSTREAM` or a proxy of your own and the release
 archive do not offer sessions. On [edentext.app](https://edentext.app) they work right away, through the
-relay at `relay.edentext.app`, which the maintainer runs. It is the relay from [`relay/`](relay)
-unchanged, so it passes on only encrypted data and keeps none of it.
+relay at `relay.edentext.app`, which the maintainer runs on a server in Germany (netcup). It is the relay from
+[`relay/`](relay) unchanged, so it passes on only encrypted data and keeps none of it.
 
 ## Desktop app
 

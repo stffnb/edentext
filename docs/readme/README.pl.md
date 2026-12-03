@@ -154,7 +154,7 @@ Polecenie „Współpraca” pojawia się tylko tam, gdzie aplikacja go znajdzie
 
 Obraz kontenera aplikacji bez `EDENTEXT_RELAY_UPSTREAM` i bez własnego serwera proxy oraz archiwum z wydania
 nie oferują sesji. Na [edentext.app](https://edentext.app) działają od razu, przez serwer relay pod adresem
-`relay.edentext.app`, który utrzymuje opiekun projektu. To niezmieniony relay z [`relay/`](../../relay),
+`relay.edentext.app`, który opiekun projektu utrzymuje na serwerze w Niemczech (netcup). To niezmieniony relay z [`relay/`](../../relay),
 więc przekazuje tylko zaszyfrowane dane i niczego z nich nie przechowuje.
 
 ## Aplikacja desktopowa
