@@ -76,8 +76,8 @@ EdenText est un traitement de texte puissant qui s’utilise dans le navigateur,
 - **Collaboration en temps réel** – plusieurs personnes modifient le même document en même
   temps grâce à un lien : chacun voit le curseur des autres, avec une discussion de la session
   et un lien en lecture seule pour ceux qui doivent seulement suivre. Chiffrée de bout en bout :
-  le serveur intermédiaire ne peut pas lire le document. Nécessite un serveur relais, voir
-  [Collaboration](#collaboration)
+  le serveur intermédiaire ne peut pas lire le document. Prête à l’emploi sur edentext.app ; une
+  installation à vous nécessite un serveur relais, voir [Collaboration](#collaboration)
 - **Assistant IA facultatif** – avec le fournisseur de votre choix ou un modèle local ; il
   répond aux questions sur le document et le modifie sous forme de modifications suivies. Il
   peut être désactivé ; les requêtes vont directement au fournisseur, sans passer par
@@ -159,8 +159,11 @@ La commande « Collaborer » n’apparaît que là où l’application en trouve
   [`relay/CLAUDE.md`](../../relay/CLAUDE.md) (en anglais).
 - **Développement :** `npm run relay` à côté de `npm run dev`.
 
-L’image de conteneur de l’application sans `EDENTEXT_RELAY_UPSTREAM` ni votre propre proxy, l’archive de
-version et [edentext.app](https://edentext.app) ne proposent pas de sessions.
+L’image de conteneur de l’application sans `EDENTEXT_RELAY_UPSTREAM` ni votre propre proxy et l’archive de
+version ne proposent pas de sessions. Sur [edentext.app](https://edentext.app), elles fonctionnent d’emblée, via le relais
+`relay.edentext.app`, géré par le mainteneur du projet sur un serveur en
+Allemagne (netcup). C’est le relais de [`relay/`](../../relay)
+sans modification : il ne transmet que des données chiffrées et n’en garde rien.
 
 ## Application de bureau
 
@@ -261,6 +264,8 @@ flowchart TD
   Document <--> Interchange[Import/export ODT et DOCX]
   Interchange --> Files[API de fichiers du navigateur, téléchargements et modèles]
   Editor --> Tools[Orthographe, grammaire, formules et révision]
+  Editor <--> Session[Session partagée : Yjs, chiffrée dans le navigateur]
+  Session <-.-> Relay[Serveur relais : relay/ ou relay.edentext.app]
   Layout --> Render[Pages modifiables dans le navigateur]
 ```
 
@@ -271,6 +276,8 @@ copies de récupération. L’import et l’export traduisent ce même modèle e
 les API de fichiers du navigateur enregistrent ou téléchargent les fichiers obtenus. Les
 détails sur les formats et la mise en page se trouvent dans la
 [documentation d’architecture](../architecture/) (en anglais).
+
+Une session partagée envoie ses modifications chiffrées par le relais, seule partie côté serveur, qui ne fait que les transmettre et ne garde rien.
 
 ## Contribuer
 
@@ -314,7 +321,7 @@ Foundation. Les formats `.docx` et `.odt` sont pris en charge à des fins d’in
 
 *Ceci est une traduction du [README](../../README.md) anglais ; en cas de divergence, la version anglaise fait foi.*
 
-[^1]: Volume transféré, compressé : ~1,0 Mo de code d’application, le reste étant le
+[^1]: Volume transféré, compressé : ~1,1 Mo de code d’application, le reste étant le
     correcteur orthographique avec le dictionnaire de la langue du navigateur et les
     polices qu’affiche une page ; les dictionnaires grec et ukrainien ajoutent ~2,5 et
     ~1,5 Mo. Tout le reste est téléchargé à la première utilisation puis conservé pour

@@ -425,7 +425,7 @@
   }
 </script>
 
-<aside class="ai-pane" class:left class:dragging aria-label={t().ai.name} style:flex-basis="{width}px"
+<aside class="ai-pane ui-zoom" class:left class:dragging aria-label={t().ai.name} style:flex-basis="{width}px"
   ondragover={(e) => { if (configured && e.dataTransfer?.types.includes('Files')) { e.preventDefault(); dragging = true; } }}
   ondragleave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) dragging = false; }}
   ondrop={onDrop}>
@@ -586,7 +586,7 @@
     font-family: var(--font-sans);
     font-size: 0.8rem;
     /* As the Navigator: the modern chrome's island overlays the top of the row. */
-    margin-top: var(--toolbar-overlay-h, 0px);
+    margin-top: calc(var(--toolbar-overlay-h, 0px) / var(--zoomed, 1));
   }
 
   .ai-pane.left { order: -3; border-left: none; border-right: 1px solid var(--color-border); }

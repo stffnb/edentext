@@ -250,15 +250,15 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'table',
-    description: 'Changes the table around a paragraph\'s cell.',
+    description: 'Changes the table at a paragraph\'s cell.',
     parameters: {
       type: 'object',
       properties: {
         paragraph: num('A paragraph in the cell'),
         action: { type: 'string', enum: TABLE_ACTIONS },
-        cells: { type: 'array', items: { type: 'string' }, description: 'New row or column: its cells as HTML, in order; a cell takes several paragraphs or a list' },
+        cells: { type: 'array', items: { type: 'string' }, description: 'New row or column: its cells as HTML, in order; a cell may hold paragraphs or a list' },
         widths: { type: 'array', items: { type: 'number' }, description: 'widths: one relative width per column, as 25, 75' },
-        value: str('shade: #rrggbb, none; style: its name; formula: =SUM(<A1:A3>); css: vertical-align, padding, height; sort: asc, desc; header_row, first_column, repeat_header: on, off'),
+        value: str('shade: #rrggbb, none; style: its name; formula: =SUM(<A1:A3>); css: vertical-align, writing-mode, padding, height; sort: asc, desc; header_row, first_column, repeat_header: on, off'),
         borders: { type: 'string', enum: ['all', 'outer', 'inner', 'none'] },
       },
       required: ['paragraph', 'action'],

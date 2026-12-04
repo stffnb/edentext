@@ -75,8 +75,8 @@ EdenText to rozbudowany edytor tekstu działający w przeglądarce – do wszyst
 - **Współpraca w czasie rzeczywistym** – kilka osób edytuje jednocześnie ten sam dokument
   za pomocą linku: każdy widzi kursory pozostałych, jest czat sesji i link tylko do odczytu
   dla tych, którzy mają jedynie śledzić zmiany. Dzięki szyfrowaniu end-to-end serwer
-  pośredniczący nie może odczytać dokumentu. Wymaga serwera relay, zob.
-  [Współpraca](#współpraca)
+  pośredniczący nie może odczytać dokumentu. Na edentext.app działa od razu; własna
+  instalacja wymaga serwera relay, zob. [Współpraca](#współpraca)
 - **Opcjonalny asystent AI** – z własnym dostawcą lub modelem lokalnym;
   odpowiada na pytania o dokument i wprowadza w nim zmiany jako śledzone zmiany. Można go
   wyłączyć; zapytania trafiają bezpośrednio do dostawcy, bez pośrednictwa serwera EdenText
@@ -152,8 +152,10 @@ Polecenie „Współpraca” pojawia się tylko tam, gdzie aplikacja go znajdzie
   [`relay/CLAUDE.md`](../../relay/CLAUDE.md) (po angielsku).
 - **Rozwój:** `npm run relay` obok `npm run dev`.
 
-Obraz kontenera aplikacji bez `EDENTEXT_RELAY_UPSTREAM` i bez własnego serwera proxy, archiwum z wydania
-i [edentext.app](https://edentext.app) nie oferują sesji.
+Obraz kontenera aplikacji bez `EDENTEXT_RELAY_UPSTREAM` i bez własnego serwera proxy oraz archiwum z wydania
+nie oferują sesji. Na [edentext.app](https://edentext.app) działają od razu, przez serwer relay pod adresem
+`relay.edentext.app`, który opiekun projektu utrzymuje na serwerze w Niemczech (netcup). To niezmieniony relay z [`relay/`](../../relay),
+więc przekazuje tylko zaszyfrowane dane i niczego z nich nie przechowuje.
 
 ## Aplikacja desktopowa
 
@@ -248,6 +250,8 @@ flowchart TD
   Document <--> Interchange[Import i eksport ODT oraz DOCX]
   Interchange --> Files[Interfejsy plików przeglądarki, pobieranie i szablony]
   Editor --> Tools[Sprawdzanie pisowni, gramatyka, równania i recenzja]
+  Editor <--> Session[Wspólna sesja: Yjs, szyfrowana w przeglądarce]
+  Session <-.-> Relay[Serwer relay: relay/ lub relay.edentext.app]
   Layout --> Render[Edytowalne strony w przeglądarce]
 ```
 
@@ -257,6 +261,8 @@ model w edytowalne strony; warstwa przechowywania utrzymuje stan lokalny i kopie
 i eksport przekładają ten sam model na ODT i DOCX, a interfejsy plików przeglądarki zapisują
 lub pobierają powstałe pliki. Niezmienniki formatów i układu opisuje [dokumentacja architektury](../architecture/)
 (po angielsku).
+
+Wspólna sesja wysyła swoje zmiany w postaci zaszyfrowanej przez relay, jedyną część działającą na serwerze, który tylko je przekazuje i niczego nie przechowuje.
 
 ## Współtworzenie
 
@@ -299,7 +305,7 @@ Foundation. Formaty `.docx` i `.odt` są obsługiwane w celu zapewnienia interop
 
 *To jest tłumaczenie angielskiego pliku [README](../../README.md); w razie rozbieżności rozstrzyga wersja angielska.*
 
-[^1]: Przesyłane w postaci skompresowanej: ~1,0 MB kodu aplikacji, reszta to sprawdzanie pisowni ze
+[^1]: Przesyłane w postaci skompresowanej: ~1,1 MB kodu aplikacji, reszta to sprawdzanie pisowni ze
     słownikiem dla języka przeglądarki oraz czcionki widoczne na stronie; słowniki grecki i
     ukraiński dodają ~2,5 i ~1,5 MB. Wszystko inne jest pobierane, gdy okaże się potrzebne, i zachowywane
     do pracy offline; wszystkie czcionki, słowniki i tezaurusy razem to

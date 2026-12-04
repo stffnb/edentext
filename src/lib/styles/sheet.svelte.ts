@@ -29,7 +29,10 @@ export function styleSheet(): StyleSheet {
 }
 
 export function setStyleSheet(next: StyleSheet): void {
-  current = next;
+  // The declared classes always come last: a session compares and sends sheets as JSON,
+  // and an importer or a peer may hand them over in another order.
+  const { fontClasses, ...rest } = next;
+  current = next = fontClasses ? { ...rest, fontClasses } : rest;
   setFontClasses(next.fontClasses);
   docStore.setItem(STORAGE_KEY, JSON.stringify({ v: STYLE_SHEET_VERSION, ...next }));
 }

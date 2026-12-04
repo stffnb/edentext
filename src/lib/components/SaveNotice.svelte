@@ -11,7 +11,7 @@
   });
 </script>
 
-<div class="save-notice" role="status">
+<div class="save-notice ui-zoom" role="status">
   <span>{message}</span>
   <button type="button" title={t().common.close} aria-label={t().common.close} onclick={onClose}>×</button>
 </div>
@@ -26,7 +26,7 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    max-width: calc(100vw - 32px);
+    max-width: calc(100vw / var(--zoomed, 1) - 32px);
     padding-block: 8px;
     padding-inline: 14px 8px;
     background: var(--w-surface);

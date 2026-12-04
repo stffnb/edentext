@@ -1,4 +1,5 @@
 import type { RibbonCommand, Tab } from '../ribbon/commands';
+import { zoomOf } from '../../storage/uiScale.svelte';
 
 // The island's Tools row shows one category at a time; they carry the ribbon's fixed tab
 // names, so the command search says the same "where it lives" under both chromes.
@@ -24,6 +25,13 @@ export const ISLAND_PLACE: Record<string, { tab: Category | null; via?: string }
   rejectAll: { tab: 'review', via: 'rejectMenu' },
   ...Object.fromEntries(['forward', 'backward', 'front', 'back'].map((o) => [`order-${o}`, { tab: null, via: 'orderMenu' }])),
   altText: { tab: null, via: 'altTextMenu' },
+  ...Object.fromEntries([
+    'sort', 'tableFormula', 'headerRow', 'firstColumn', 'repeatHeaderRow', 'rowBreak', 'numberRecognition',
+    'distributeColumns', 'distributeRows', 'autofitWindow', 'autofitContent', 'cellTextFlow', 'cellMargins',
+    'cellTextFlow-textDirectionNone', 'cellTextFlow-textDirection', 'cellTextFlow-textDirectionUp',
+    'tableAlign-Left', 'tableAlign-Center', 'tableAlign-Right',
+  ].map((id) => [id, { tab: null, via: 'tableMore' }])),
+  ...Object.fromEntries(['Top', 'Middle', 'Bottom'].flatMap((v) => ['Left', 'Center', 'Right'].map((h) => [`cellAlign-${v}${h}`, { tab: null, via: 'cellAlignMenu' }]))),
 };
 
 // The ribbon's Remove menu: the floating table toolbar shows its three entries as buttons.
@@ -48,16 +56,16 @@ export function categoryOf(tab: Tab): Category | null {
 }
 
 // The island clips its overflow sideways, so a panel near the window's edge would be cut
-// off: it slides back inside, keeping 8px to the edge.
-export function keepInView(node: HTMLElement) {
+// off: it slides back inside, keeping 8px to the edge. A changed parameter places it again.
+export function keepInView(node: HTMLElement, _at?: unknown) {
   function place() {
     node.style.translate = '';
     const r = node.getBoundingClientRect();
     const over = r.right - (window.innerWidth - 8);
     const shift = over > 0 ? -Math.min(over, Math.max(0, r.left - 8)) : Math.max(0, 8 - r.left);
-    if (shift) node.style.translate = `${shift}px 0`;
+    if (shift) node.style.translate = `${shift / zoomOf(node)}px 0`;
   }
   place();
   window.addEventListener('resize', place);
-  return { destroy() { window.removeEventListener('resize', place); } };
+  return { update: place, destroy() { window.removeEventListener('resize', place); } };
 }

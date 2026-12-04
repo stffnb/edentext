@@ -66,8 +66,8 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    width: min(520px, calc(100vw - 32px));
-    max-height: 80vh;
+    width: min(520px, calc(100vw / var(--zoomed, 1) - 32px));
+    max-height: calc(80vh / var(--zoomed, 1));
     overflow-y: auto;
     padding: 18px 20px 16px;
     font-family: var(--font-sans);

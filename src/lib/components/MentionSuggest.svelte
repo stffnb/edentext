@@ -71,7 +71,7 @@
   <ul class="mention-list" role="listbox" aria-label={t().collab.mentionList}>
     {#each list as name, i (name)}
       <li role="option" aria-selected={i === index} class:active={i === index}>
-        <button tabindex="-1" onmousedown={(e) => { e.preventDefault(); choose(name); }}><bdi>@{name}</bdi></button>
+        <button tabindex="-1" onmousedown={(e) => { e.preventDefault(); choose(name); }} title={name}><bdi>@{name}</bdi></button>
       </li>
     {/each}
   </ul>
@@ -98,6 +98,9 @@
     text-align: start;
     font: inherit;
     cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   li.active button, button:hover { background: var(--color-btn-hover); }
 </style>

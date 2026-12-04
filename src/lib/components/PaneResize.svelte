@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { zoomOf } from '../storage/uiScale.svelte';
   // A docked pane's inner edge: drag it, or arrow-key it, to make the pane wider or
   // narrower; a double-click goes back to the default. The pane clamps and keeps the width.
   let { width, min, left = false, label, onWidth, onReset }: {
@@ -15,8 +16,10 @@
     const handle = e.currentTarget as HTMLElement;
     const x0 = e.clientX;
     const w0 = width;
+    // The width is in the pane's own pixels, which the interface size zooms.
+    const z = zoomOf(handle);
     handle.setPointerCapture(e.pointerId);
-    const move = (ev: PointerEvent) => onWidth(w0 + (left ? ev.clientX - x0 : x0 - ev.clientX));
+    const move = (ev: PointerEvent) => onWidth(w0 + (left ? ev.clientX - x0 : x0 - ev.clientX) / z);
     const up = () => { handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', up); };
     handle.addEventListener('pointermove', move);
     handle.addEventListener('pointerup', up);

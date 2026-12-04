@@ -309,7 +309,7 @@
   }
 </script>
 
-<aside class="navigator-pane size-{settings.size}" class:left class:wrap={settings.wrap} aria-label={t().navigator.title} style:flex-basis="{width}px">
+<aside class="navigator-pane ui-zoom size-{settings.size}" class:left class:wrap={settings.wrap} aria-label={t().navigator.title} style:flex-basis="{width}px">
   <PaneResize {width} min={MIN_WIDTH} {left} label={t().navigator.paneWidth} onWidth={setWidth} onReset={() => setWidth(NAVIGATOR_WIDTH)} />
   <header>
     <span class="title">{t().navigator.title}</span>
@@ -436,7 +436,7 @@
     --nav-text: 0.8rem;
     /* The modern chrome's toolbar island overlays the top of the row. The ribbon sets
        the variable to 0, being in flow. */
-    margin-top: var(--toolbar-overlay-h, 0px);
+    margin-top: calc(var(--toolbar-overlay-h, 0px) / var(--zoomed, 1));
   }
   /* Outermost of the panes docked left, as it is innermost on the right (App.svelte). */
   .navigator-pane.left { order: -4; border-left: none; border-right: 1px solid var(--color-border); }

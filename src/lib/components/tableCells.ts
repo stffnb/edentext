@@ -1,29 +1,36 @@
+import type { Editor } from '@tiptap/core';
 import type { EditorState } from '@tiptap/pm/state';
+import type { EditorView } from '@tiptap/pm/view';
+import type { Node as PMNode } from '@tiptap/pm/model';
 import { CellSelection, isInTable, selectedRect } from '@tiptap/pm/tables';
 import { DEFAULT_CELL_PADDING, parseCellPadding, type CellPadding } from '../editor/extensions/tableCellPadding';
 import type { TableAlign } from '../editor/extensions/tableDistribute';
+import type { CellTextFlow, CellVerticalAlign } from '../editor/extensions/tableCellAlign';
+import type { IconName } from './ribbon/icons';
 import { t } from '../i18n/i18n.svelte';
 
 // What the table chrome reads from the cells under the cursor, for the ribbon's table
 // tabs and the floating table toolbar alike.
 
+/** The selected cells, or the cursor's one, with their positions. */
+function eachCell(state: EditorState, f: (cell: PMNode, pos: number) => void): void {
+  const sel = state.selection;
+  if (sel instanceof CellSelection) {
+    sel.forEachCell(f);
+    return;
+  }
+  const from = sel.$from;
+  for (let d = from.depth; d > 0; d--) {
+    const role = from.node(d).type.spec.tableRole;
+    if (role === 'cell' || role === 'header_cell') return f(from.node(d), from.before(d));
+  }
+}
+
 /** One attribute over the selected cells: the shared value, '' if they disagree, null
  *  outside a cell. */
 export function cellAttr(state: EditorState, name: string): string | null {
-  const sel = state.selection;
   const values = new Set<string | null>();
-  if (sel instanceof CellSelection) {
-    sel.forEachCell((cell) => values.add((cell.attrs[name] as string) ?? null));
-  } else {
-    const from = sel.$from;
-    for (let d = from.depth; d > 0; d--) {
-      const role = from.node(d).type.spec.tableRole;
-      if (role === 'cell' || role === 'header_cell') {
-        values.add((from.node(d).attrs[name] as string) ?? null);
-        break;
-      }
-    }
-  }
+  eachCell(state, (cell) => values.add((cell.attrs[name] as string) ?? null));
   if (values.size === 0) return null;
   return values.size > 1 ? '' : ([...values][0] ?? null);
 }
@@ -47,9 +54,62 @@ export function rowMayBreak(state: EditorState): boolean {
   return rect.table.child(rect.top).attrs.cantSplit !== true;
 }
 
-/** The three table alignments both table toolbars offer, labelled as a frame's in its column. */
+/** The three table alignments both table toolbars offer; named for the table, apart from
+ *  the alignment grid's cell content. */
 export const TABLE_ALIGNS: { key: TableAlign; cmd: string; icon: 'alignLeft' | 'alignCenter' | 'alignRight'; label: () => string }[] = [
-  { key: 'left', cmd: 'Left', icon: 'alignLeft', label: () => t().textBox.alignLeft },
-  { key: 'center', cmd: 'Center', icon: 'alignCenter', label: () => t().textBox.alignCenter },
-  { key: 'right', cmd: 'Right', icon: 'alignRight', label: () => t().textBox.alignRight },
+  { key: 'left', cmd: 'Left', icon: 'alignLeft', label: () => t().table.tableLeft },
+  { key: 'center', cmd: 'Center', icon: 'alignCenter', label: () => t().table.tableCenter },
+  { key: 'right', cmd: 'Right', icon: 'alignRight', label: () => t().table.tableRight },
+];
+
+export type CellHAlign = 'left' | 'center' | 'right';
+
+/** Where the cursor's paragraph sits across its line, as laid out: a style's alignment
+ *  counts, and start/end resolve by its direction. Null for justified text. */
+export function cellHAlign(view: EditorView): CellHAlign | null {
+  const { $from } = view.state.selection;
+  if (!$from.parent.isTextblock || $from.depth < 1) return null;
+  const dom = view.nodeDOM($from.before());
+  if (!(dom instanceof HTMLElement)) return null;
+  const style = getComputedStyle(dom);
+  const rtl = style.direction === 'rtl';
+  const a = style.textAlign;
+  if (a.includes('center')) return 'center';
+  if (a === 'left' || a === 'right') return a;
+  if (a === 'start' || a === 'end') return (a === 'end') !== rtl ? 'right' : 'left';
+  return null;
+}
+
+/** Places the selected cells' content (or the cursor's cell's): the cell's vertical
+ *  alignment and every paragraph's in it, as the table layout's alignment grid does. */
+export function alignCells(editor: Editor, v: CellVerticalAlign | null, h: CellHAlign): void {
+  editor.chain().focus().setCellAttribute('verticalAlign', v).command(({ tr, state }) => {
+    eachCell(state, (cell, pos) => cell.descendants((n, p) => {
+      if (n.type.spec.tableRole === 'table') return false;
+      if (n.isTextblock && 'textAlign' in n.attrs) tr.setNodeAttribute(tr.mapping.map(pos + 1 + p), 'textAlign', h);
+      return !n.isTextblock;
+    }));
+    return true;
+  }).run();
+}
+
+// Word's alignment grid: rows place the content in the cell's height, columns across its
+// lines. The sides are the page's, as the paragraph alignment buttons name them.
+const cap = (w: string) => w[0].toUpperCase() + w.slice(1);
+export const CELL_ALIGNS = (['top', 'middle', 'bottom'] as const).flatMap((vk) => (['left', 'center', 'right'] as const).map((h) => ({
+  v: (vk === 'top' ? null : vk) as CellVerticalAlign | null,
+  h: h as CellHAlign,
+  cmd: `${cap(vk)}${cap(h)}`,
+  icon: `cell${cap(vk)}${cap(h)}` as IconName,
+  label: () => t().table.cellAlignGrid[`${vk}${cap(h)}` as `${typeof vk}${Capitalize<typeof h>}`],
+})));
+
+/** The grid entry the cursor's cell shows, if its content sits on one. */
+export const cellAlignAt = (v: string | null, h: CellHAlign | null) => CELL_ALIGNS.find((a) => a.v === v && a.h === h);
+
+/** A cell's text direction, as both table toolbars offer it. */
+export const TEXT_FLOWS: { key: CellTextFlow | null; icon: IconName; label: () => string }[] = [
+  { key: null, icon: 'textDirectionNone', label: () => t().table.textFlowNone },
+  { key: 'tbRl', icon: 'textDirection', label: () => t().table.textFlowDown },
+  { key: 'btLr', icon: 'textDirectionUp', label: () => t().table.textFlowUp },
 ];

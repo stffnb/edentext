@@ -47,7 +47,8 @@
     else if (!open && el.open) el.close();
   });
 
-  function leave() {
+  /** Leaves as the dialog's Leave button does, asking a joiner first whether to keep a copy. */
+  export function leave() {
     if (view?.keeps) onLeave(null);
     else if (hadDoc) asking = true;
     else onLeave('discard');
@@ -60,6 +61,8 @@
   const links = $derived(!view || view.status === 'invalid' ? []
     : view.reading ? [{ which: 'view' as const, url: view.link }]
     : [{ which: 'edit' as const, url: view.link }, { which: 'view' as const, url: view.viewLink }]);
+  // What a newcomer should know before starting: the encryption, the two links, no storage.
+  const FACTS = [{ key: 'lock', icon: 'lock' }, { key: 'links', icon: 'link' }, { key: 'store', icon: 'people' }] as const;
   const unwritten = $derived(!!view?.reading && view.status === 'live' && !view.peers.length);
 </script>
 
@@ -92,7 +95,16 @@
         <button class="primary" data-cmd="collabJoin" onclick={() => (open = false)}>{t().collab.join}</button>
       </div>
     {:else if !view}
-      <p>{t().collab.intro}</p>
+      <p class="lead">{t().collab.intro}</p>
+      <ul class="facts">
+        {#each FACTS as f (f.key)}
+          <li>
+            <span class="fact-icon"><Icon name={f.icon} size={15} /></span>
+            <span><strong>{t().collab.facts[`${f.key}Title`]}</strong>{t().collab.facts[f.key]}</span>
+          </li>
+        {/each}
+      </ul>
+      <p class="tech">{t().collab.tech}</p>
       {#if asked}{@render nameField(true)}{/if}
       <div class="actions">
         <span class="spacer"></span>
@@ -153,14 +165,14 @@
               <li data-writer={p.id}>
                 <span class="dot" style:background={p.color}></span>
                 {#if whereIs(p.id)}
-                  <button class="link" title={t().collab.goTo} onclick={() => { open = false; requestAnimationFrame(() => jumpTo(p.id)); }}><bdi>{p.name}</bdi></button>
+                  <button class="link" title={`${t().collab.goTo}: ${p.name}`} onclick={() => { open = false; requestAnimationFrame(() => jumpTo(p.id)); }}><bdi>{p.name}</bdi></button>
                   <button class="link muted" data-cmd="collabFollow" onclick={() => { open = false; requestAnimationFrame(() => follow(following() === p.id ? null : p.id)); }}>
                     {following() === p.id ? t().collab.stopFollow : t().collab.follow}</button>
-                {:else}<bdi>{p.name}</bdi><span class="muted">{t().collab.noCaret}</span>{/if}
+                {:else}<bdi title={p.name}>{p.name}</bdi><span class="muted">{t().collab.noCaret}</span>{/if}
               </li>
             {/each}
             {#each view.readers as p (p.id)}
-              <li data-reader><span class="dot ring" style:border-color={p.color}></span><bdi>{p.name}</bdi><span class="muted">{t().collab.readingAlong}</span></li>
+              <li data-reader><span class="dot ring" style:border-color={p.color}></span><bdi title={p.name}>{p.name}</bdi><span class="muted">{t().collab.readingAlong}</span></li>
             {/each}
           </ul>
         {:else}
@@ -194,7 +206,7 @@
     flex-direction: column;
     gap: 10px;
     width: 460px;
-    max-width: calc(100vw - 32px);
+    max-width: calc(100vw / var(--zoomed, 1) - 32px);
     padding: 18px 20px 16px;
     font-family: var(--font-sans);
     font-size: 0.85rem;
@@ -204,6 +216,29 @@
   h3 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 0.8rem; font-weight: 600; }
   p { margin: 0; line-height: 1.45; }
   .muted { color: var(--color-text-muted); }
+  .lead { font-size: 0.9rem; }
+  /* Each fact a tinted icon beside a bold heading and its sentence. */
+  .facts { display: flex; flex-direction: column; gap: 10px; margin: 4px 0 0; padding: 0; list-style: none; }
+  .facts li { display: grid; grid-template-columns: 28px 1fr; gap: 10px; align-items: start; line-height: 1.45; }
+  .facts strong { display: block; font-weight: 600; }
+  .facts li > span:last-child { color: var(--color-text-muted); }
+  .facts strong { color: var(--color-text); }
+  .fact-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--w-accent-soft);
+    color: var(--w-accent);
+  }
+  .tech {
+    padding-top: 8px;
+    border-top: 1px solid var(--color-border);
+    color: var(--color-text-muted);
+    font-size: 0.75rem;
+  }
   /* A pill whose dot is green while the session is live and amber otherwise. */
   .status {
     display: inline-flex;
@@ -235,7 +270,7 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    width: min(340px, calc(100vw - 32px));
+    width: min(340px, calc(100vw / var(--zoomed, 1) - 32px));
     padding: 12px 14px 10px;
     border: 1px solid var(--w-border-strong);
     border-inline-start: 3px solid var(--color-primary);
@@ -288,7 +323,10 @@
     border-radius: 8px;
   }
   ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
-  li { display: flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; background: var(--color-surface); }
+  li { display: flex; align-items: center; gap: 5px; max-width: 100%; box-sizing: border-box; padding: 3px 10px; border-radius: 999px; background: var(--color-surface); }
+  /* Only the name gives way in a narrow chip, ending in an ellipsis; what follows it stays whole. */
+  li > bdi, li > .link:first-of-type { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  li > .muted { flex: none; white-space: nowrap; }
   .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; box-sizing: border-box; }
   .dot.ring { border: 2px solid; background: transparent; }
   li .muted::before { content: '·'; margin: 0 4px; }
@@ -314,4 +352,6 @@
     background: var(--color-primary);
     color: #fff;
   }
+  /* Outranks the generic button hover, which would leave white text on a light fill. */
+  .primary:hover { background: color-mix(in srgb, var(--color-primary) 85%, #000); color: #fff; }
 </style>

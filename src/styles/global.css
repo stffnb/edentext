@@ -604,7 +604,7 @@ html[dir='rtl'] .doc-quote[dir='auto'] { text-align: right; }
   font-size: 13px;
   color: var(--w-text);
   /* `anchored` keeps 8px to either window edge; a phone is narrower than a menu. */
-  max-width: calc(100vw - 16px);
+  max-width: calc(100vw / var(--zoomed, 1) - 16px);
 }
 
 .ribbon-menu.right { inset-inline: auto 0; }
@@ -867,8 +867,8 @@ fieldset.read-gate:disabled label { opacity: 0.4; cursor: default; }
   display: flex;
   flex-direction: column;
   min-width: 170px;
-  max-width: calc(100vw - 16px);
-  max-height: calc(100vh - 7rem);
+  max-width: calc(100vw / var(--zoomed, 1) - 16px);
+  max-height: calc(100vh / var(--zoomed, 1) - 7rem);
   overflow-y: auto;
   padding: 2px;
   background: var(--color-surface);
@@ -907,6 +907,7 @@ fieldset.read-gate:disabled label { opacity: 0.4; cursor: default; }
 .island-menu button:hover:not(:disabled) { background: var(--color-btn-hover); }
 .island-menu button:disabled { opacity: 0.4; cursor: default; }
 .island-menu button.selected { background: var(--color-primary); color: white; }
+.island-menu button.selected:hover:not(:disabled) { background: color-mix(in srgb, var(--color-primary) 85%, #000); }
 
 /* The shortcut hint and the secondary description at a row's right edge. */
 .island-menu .menu-key,
@@ -1107,6 +1108,15 @@ dialog, [popover][role='dialog'] {
   --font-sans: var(--w-font);
 }
 
+/* The interface size (uiScale.svelte.ts): each chrome root (.ui-zoom, a window) zooms
+   once, a nested one not again. --zoomed is that factor; viewport units and viewport
+   coordinates written into a zoomed element's style divide by it. */
+:is(.ui-zoom, dialog, [popover]) {
+  zoom: var(--ui-zoom, 1);
+  --zoomed: var(--ui-zoom, 1);
+}
+:is(.ui-zoom, dialog, [popover]) :is(.ui-zoom, dialog, [popover]) { zoom: 1; }
+
 /* One frame for every modal window; components set only size and layout. */
 dialog {
   /* The global reset zeroes every margin, which also takes the auto centring. */
@@ -1137,5 +1147,5 @@ dialog h2 { cursor: move; user-select: none; touch-action: none; }
 /* On a phone every dialog's fixed desktop width gives way to the screen's; the
    dialog itself is capped there already and scrolls when taller. */
 @media (max-width: 600px) {
-  dialog > :not(.close) { width: auto !important; min-width: 0 !important; max-width: calc(100vw - 2em) !important; }
+  dialog > :not(.close) { width: auto !important; min-width: 0 !important; max-width: calc(100vw / var(--zoomed, 1) - 2em) !important; }
 }

@@ -87,7 +87,7 @@
   });
 </script>
 
-<div class="find-bar" role="dialog" aria-label={t().findReplace.dialogLabel}>
+<div class="find-bar ui-zoom" role="dialog" aria-label={t().findReplace.dialogLabel}>
   <button class="fb-expand" onclick={() => (showReplace = !showReplace)} title={showReplace ? t().findReplace.hideReplace : t().findReplace.showReplace} aria-label={t().findReplace.toggleReplace}>
     <svg class="icon-flip" width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true" style="transform: rotate({showReplace ? 90 : 0}deg)">
       <path d="M3 1.5l3.5 3.5L3 8.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
@@ -279,4 +279,6 @@
   .fb-word span { text-decoration: underline; }
   .fb-text-btn { min-width: auto; padding: 0 0.6rem; border-color: var(--color-border); }
   .fb-expand { min-width: 1.2rem; width: 1.2rem; align-self: center; }
+  /* Outranks the generic button hover, which would leave white text on a light fill. */
+  .fb-opt.on:hover:not(:disabled) { background: color-mix(in srgb, var(--color-primary) 85%, #000); color: #fff; }
 </style>

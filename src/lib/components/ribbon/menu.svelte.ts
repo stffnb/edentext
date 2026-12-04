@@ -2,6 +2,7 @@
 // whichever was open, so no control has to know about its siblings.
 
 import { uiRtl } from '../../i18n/i18n.svelte';
+import { zoomOf } from '../../storage/uiScale.svelte';
 
 let current = $state<string | null>(null);
 
@@ -28,27 +29,30 @@ export function closeMenu(): void {
 // A panel drops below the whole band, not just below its own button: opened
 // inside the band it would cover the controls and group labels underneath.
 // A panel taller than the room below scrolls rather than running off the window.
+// Viewport coordinates go into the style in the panel's own, zoomed pixels.
 function dropBelow(anchor: DOMRect, panel: HTMLElement): void {
+  const z = zoomOf(panel);
   const band = panel.closest('.ribbon-body')?.getBoundingClientRect();
   const top = Math.max(anchor.bottom, band?.bottom ?? 0) + 3;
-  panel.style.top = `${top}px`;
-  panel.style.maxHeight = `${window.innerHeight - top - 8}px`;
+  panel.style.top = `${top / z}px`;
+  panel.style.maxHeight = `${(window.innerHeight - top - 8) / z}px`;
   panel.style.overflowY = 'auto';
 }
 
 // Pins a panel's start edge to its anchor's (`right`: the end edges), kept inside the
 // window. Start is the left edge, or the right one in a right-to-left interface.
 function pinInline(anchor: DOMRect, panel: HTMLElement, align: 'left' | 'right' = 'left'): void {
+  const z = zoomOf(panel);
   const rtl = uiRtl();
   const [start, end] = rtl ? (['right', 'left'] as const) : (['left', 'right'] as const);
   const startGap = rtl ? window.innerWidth - anchor.right : anchor.left;
   const endGap = rtl ? anchor.left : window.innerWidth - anchor.right;
   if (align === 'right') {
     panel.style[start] = 'auto';
-    panel.style[end] = `${Math.max(8, endGap)}px`;
+    panel.style[end] = `${Math.max(8, endGap) / z}px`;
   } else {
     panel.style[end] = 'auto';
-    panel.style[start] = `${Math.max(8, Math.min(startGap, window.innerWidth - panel.offsetWidth - 8))}px`;
+    panel.style[start] = `${Math.max(8, Math.min(startGap, window.innerWidth - panel.offsetWidth * z - 8)) / z}px`;
   }
 }
 
@@ -131,17 +135,28 @@ export function pinPanels(node: HTMLElement) {
 // Closes the menu on Escape or when a mousedown lands outside `node`. Attach to the element
 // wrapping a trigger and its panel, and name the menu it owns: every wrapper sees
 // every mousedown, so without the id each would close a sibling's open menu — and
-// the panel would be gone before the click on one of its rows ever fired.
+// the panel would be gone before the click on one of its rows ever fired. The ribbon and
+// the floating toolbar may both hold a menu of one id; a click inside either keeps it open.
+const owners = new Map<string, Set<HTMLElement>>();
+
 export function clickOutside(node: HTMLElement, id?: string) {
-  return popover(node, () => {
+  if (id !== undefined) owners.set(id, (owners.get(id) ?? new Set()).add(node));
+  const inside = (e: Event) => id !== undefined && [...owners.get(id)!].some((n) => n.contains(e.target as Node));
+  const handle = popover(node, () => {
     if (id === undefined || isMenuOpen(id)) closeMenu();
-  });
+  }, inside);
+  return {
+    destroy() {
+      handle.destroy();
+      if (id !== undefined) owners.get(id)?.delete(node);
+    },
+  };
 }
 
 // Runs `close` on a mousedown outside `node` and on Escape anywhere: WebKit does not
 // focus a clicked button, so a key handler on a trigger or its panel never gets the key.
-export function popover(node: HTMLElement, close: () => void) {
-  const onDown = (e: MouseEvent) => { if (!node.contains(e.target as Node)) close(); };
+export function popover(node: HTMLElement, close: () => void, inside = (e: Event) => node.contains(e.target as Node)) {
+  const onDown = (e: MouseEvent) => { if (!inside(e)) close(); };
   const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
   window.addEventListener('mousedown', onDown);
   window.addEventListener('keydown', onKey);

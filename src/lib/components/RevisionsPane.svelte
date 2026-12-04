@@ -65,7 +65,7 @@
   }
 </script>
 
-<aside class="revisions-pane size-{layout.size}" class:left aria-label={t().revisions.pane} style:flex-basis="{width}px">
+<aside class="revisions-pane ui-zoom size-{layout.size}" class:left aria-label={t().revisions.pane} style:flex-basis="{width}px">
   <PaneResize {width} min={MIN_WIDTH} {left} label={t().revisions.paneWidth} onWidth={setWidth} onReset={() => setWidth(REVIEW_PANE_WIDTH)} />
   <header>
     <span class="title">{t().revisions.pane}</span>
@@ -133,7 +133,7 @@
     font-size: 0.8rem;
     --pane-text: 0.8rem;
     /* As the Navigator: the modern chrome's island overlays the top of the row. */
-    margin-top: var(--toolbar-overlay-h, 0px);
+    margin-top: calc(var(--toolbar-overlay-h, 0px) / var(--zoomed, 1));
   }
   /* Docked left, the reviewing panes sit nearest the page, as they do on the right. */
   .revisions-pane.left { order: -2; border-left: none; border-right: 1px solid var(--color-border); }

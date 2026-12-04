@@ -5,16 +5,17 @@
   import { cellSideIndex } from '../editor/extensions/tableView';
   import { tableGeometry } from '../editor/extensions/tableDistribute';
   import IslandMenu from './toolbar/IslandMenu.svelte';
+  import { closeMenu } from './ribbon/menu.svelte';
   import CaptionDialog from './CaptionDialog.svelte';
   import Icon from './ribbon/Icon.svelte';
-  import { TABLE_ALIGNS, cellAttr, cellPadding, repeatsHeader, rowMayBreak } from './tableCells';
-  import type { CellVerticalAlign } from '../editor/extensions/tableCellAlign';
+  import { CELL_ALIGNS, TABLE_ALIGNS, TEXT_FLOWS, alignCells, cellAlignAt, cellAttr, cellHAlign, cellPadding, repeatsHeader, rowMayBreak } from './tableCells';
   import ColorPicker from './ColorPicker.svelte';
   import TableBorderPicker from './TableBorderPicker.svelte';
   import TableStylePicker from './TableStylePicker.svelte';
   import { numberRecognition, setNumberRecognition } from '../storage/tableOptions.svelte';
   import { t } from '../i18n/i18n.svelte';
   import { formatDecimal, parseDecimal } from '../i18n/number';
+  import { keepInView } from './toolbar/island';
 
   let {
     editor,
@@ -54,10 +55,13 @@
   const currentCellColor = $derived(tick >= 0 && editor ? cellAttr(editor.state, 'backgroundColor') : null);
   // Where the content sits in the cell box; null = top, the default in both formats.
   const cellVAlign = $derived(tick >= 0 && editor ? cellAttr(editor.state, 'verticalAlign') : null);
+  const cellAlign = $derived(tick >= 0 && editor ? cellAlignAt(cellVAlign, cellHAlign(editor.view)) : undefined);
+  const textFlow = $derived(tick >= 0 && editor ? cellAttr(editor.state, 'textFlow') || null : null);
   const repeatHeader = $derived(tick >= 0 && !!editor && repeatsHeader(editor.state));
   const mayBreak = $derived(tick >= 0 && !!editor && rowMayBreak(editor.state));
   const padding = $derived(tick >= 0 && editor ? cellPadding(editor.state) : null);
   let captionOpen = $state(false);
+
 
   function setPaddingEdge(i: number, raw: string) {
     const v = parseDecimal(raw);
@@ -65,10 +69,6 @@
     const next = [...padding] as CellPadding;
     next[i] = Math.max(0, v);
     editor.chain().focus().setCellAttribute('cellPadding', next).run();
-  }
-
-  function setVAlign(v: CellVerticalAlign | null) {
-    editor?.chain().focus().setCellAttribute('verticalAlign', v).run();
   }
 
   function applyCellColor(color: string) {
@@ -80,8 +80,9 @@
 </script>
 
 <div
-  class="table-toolbar"
-  style="top: {top}px; left: {left}px;"
+  class="table-toolbar ui-zoom"
+  use:keepInView={left}
+  style="top: calc({top}px / var(--zoomed, 1)); left: calc({left}px / var(--zoomed, 1));"
   role="toolbar"
   tabindex="-1"
   aria-label={t().table.editing}
@@ -218,68 +219,15 @@
 
   <span class="tt-sep"></span>
 
-  <button
-    class="tt-btn"
-    title={t().table.sort}
-    data-cmd="sort"
-    aria-label={t().table.sortAria}
-    onclick={() => onDialog('sort')}
-  >
-    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-      <path d="M3 4.5h11M3 9h7.5M3 13.5h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
-      <path d="M15 6v8M12.6 11.6L15 14l2.4-2.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-    </svg>
-  </button>
-
-  <button
-    class="tt-btn"
-    title={t().table.formula}
-    data-cmd="tableFormula"
-    aria-label={t().table.formulaAria}
-    onclick={() => onDialog('formula')}
-  >
-    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-      <path d="M13.5 3H5l4.2 6L5 15h8.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-    </svg>
-  </button>
-
-  <button
-    class="tt-btn"
-    class:active={numberRecognition()}
-    title={t().table.numberRecognition}
-    data-cmd="numberRecognition"
-    aria-label={t().table.numberRecognition}
-    aria-pressed={numberRecognition()}
-    onclick={() => setNumberRecognition(!numberRecognition())}
-  >
-    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-      <rect x="1.5" y="1.5" width="15" height="15" rx="1" stroke="currentColor" stroke-width="1.3"/>
-      <path d="M7.5 5.4A1.9 1.9 0 0 1 10.6 6.9c0 1.5-3.1 2.6-3.1 5.7h3.9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-    </svg>
-  </button>
-
-  <span class="tt-sep"></span>
-
-  {#each [
-    { v: null, key: 'Top', label: t().table.cellAlignTop, d: 'M5 5h8M5 8h5' },
-    { v: 'middle', key: 'Middle', label: t().table.cellAlignMiddle, d: 'M5 7.5h8M5 10.5h5' },
-    { v: 'bottom', key: 'Bottom', label: t().table.cellAlignBottom, d: 'M5 10h8M5 13h5' },
-  ] as const as a}
-    <button
-      class="tt-btn"
-      class:active={cellVAlign === a.v}
-      title={a.label}
-      data-cmd={`cellAlign-${a.key}`}
-      aria-label={a.label}
-      aria-pressed={cellVAlign === a.v}
-      onclick={() => setVAlign(a.v)}
-    >
-      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-        <rect x="1.5" y="1.5" width="15" height="15" rx="1" stroke="currentColor" stroke-width="1.3"/>
-        <path d={a.d} stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
-      </svg>
-    </button>
-  {/each}
+  <!-- The ribbon's alignment grid, folded into a menu. -->
+  <IslandMenu id="cellAlignMenu" icon={cellAlign?.icon ?? 'cellTopLeft'} cmd="cellAlignMenu" title={t().align.section}>
+    <div class="align-grid">
+      {#each CELL_ALIGNS as a (a.cmd)}
+        <button class:selected={cellAlign === a} title={a.label()} aria-label={a.label()} data-cmd={`cellAlign-${a.cmd}`}
+          onclick={() => editor && alignCells(editor, a.v, a.h)}><Icon name={a.icon} size={22} /></button>
+      {/each}
+    </div>
+  </IslandMenu>
 
   <span class="tt-sep"></span>
 
@@ -306,115 +254,72 @@
 
   <span class="cmd" data-cmd="tableStyle"><TableStylePicker {editor} {tick} /></span>
 
-  <span class="tt-sep"></span>
-
-  <button
-    class="tt-btn"
-    class:active={isHeaderRow}
-    title={t().styles.regions.headerRow}
-    data-cmd="headerRow"
-    aria-label={t().styles.regions.headerRow}
-    aria-pressed={isHeaderRow}
-    onclick={() => run((c) => c.toggleHeaderRowStyle())}
-  >
-    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-      <rect x="1.5" y="1.5" width="15" height="15" rx="1" stroke="currentColor" stroke-width="1.3"/>
-      <rect x="1.5" y="1.5" width="15" height="5" fill="currentColor" opacity="0.85"/>
-      <line x1="1.5" y1="6.5" x2="16.5" y2="6.5" stroke="currentColor" stroke-width="1.1"/>
-      <line x1="1.5" y1="11.5" x2="16.5" y2="11.5" stroke="currentColor" stroke-width="1.1"/>
-      <line x1="9" y1="6.5" x2="9" y2="16.5" stroke="currentColor" stroke-width="1.1"/>
-    </svg>
-  </button>
-
-  <button
-    class="tt-btn"
-    class:active={isHeaderCol}
-    title={t().styles.regions.firstColumn}
-    data-cmd="firstColumn"
-    aria-label={t().styles.regions.firstColumn}
-    aria-pressed={isHeaderCol}
-    onclick={() => run((c) => c.toggleHeaderColumnStyle())}
-  >
-    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-      <rect x="1.5" y="1.5" width="15" height="15" rx="1" stroke="currentColor" stroke-width="1.3"/>
-      <rect x="1.5" y="1.5" width="5" height="15" fill="currentColor" opacity="0.85"/>
-      <line x1="6.5" y1="1.5" x2="6.5" y2="16.5" stroke="currentColor" stroke-width="1.1"/>
-      <line x1="11.5" y1="1.5" x2="11.5" y2="16.5" stroke="currentColor" stroke-width="1.1"/>
-      <line x1="6.5" y1="9" x2="16.5" y2="9" stroke="currentColor" stroke-width="1.1"/>
-    </svg>
-  </button>
-
-  <!-- The structural header: the first row again on every page the table runs on to. -->
-  <button
-    class="tt-btn"
-    class:active={repeatHeader}
-    title={t().ribbon.repeatHeaderRowHint}
-    aria-label={t().ribbon.repeatHeaderRow}
-    aria-pressed={repeatHeader}
-    data-cmd="repeatHeaderRow"
-    onclick={() => run((c) => c.updateAttributes('table', { repeatHeader: repeatHeader ? null : true }))}
-  >
-    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-      <rect x="1.5" y="1.5" width="15" height="4.5" rx="1" fill="currentColor" opacity="0.85"/>
-      <rect x="1.5" y="10.5" width="15" height="4.5" rx="1" stroke="currentColor" stroke-width="1.2" stroke-dasharray="2 1.5"/>
-      <path d="M9 7v2.5M7.5 8.2 9 9.7l1.5-1.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-    </svg>
-  </button>
 
   <span class="tt-sep"></span>
 
-  <IslandMenu id="cellMargins" icon="cellMargins" cmd="cellMargins" title={t().ribbon.cellMargins} disabled={!padding} minWidth={210}>
-    {#if padding}
-      <div class="im-label">{t().ribbon.cellMargins} (cm)</div>
-      <div class="im-grid">
-        {#each (['top', 'right', 'bottom', 'left'] as const) as edge, i}
-          <label class="im-field">
-            <span>{t().toolbarExpanded.margins[edge]}</span>
-            <input type="text" inputmode="decimal" value={formatDecimal(padding[sideIndex(i)])} onchange={(e) => setPaddingEdge(sideIndex(i), e.currentTarget.value)} />
-          </label>
-        {/each}
+  <!-- What the ribbon's two table tabs hold beyond the everyday commands above. -->
+  <IslandMenu id="tableMore" icon="more" cmd="tableMore" title={t().table.more} align="right">
+    <div class="more-cols">
+      <div class="more-col">
+        <div class="im-label">{t().ribbon.groups.tableData}</div>
+        <button data-cmd="sort" onclick={() => { closeMenu(); onDialog('sort'); }}><Icon name="sortRows" size={16} />{t().table.sortAria}…</button>
+        <button data-cmd="tableFormula" onclick={() => { closeMenu(); onDialog('formula'); }}><Icon name="formula" size={16} />{t().table.formulaAria}…</button>
+        <button onclick={() => { closeMenu(); captionOpen = true; }}><Icon name="caption" size={16} />{t().ribbon.insertCaption}…</button>
+        <button role="menuitemcheckbox" aria-checked={numberRecognition()} data-cmd="numberRecognition" title={t().table.numberRecognitionHint}
+          onclick={() => setNumberRecognition(!numberRecognition())}>
+          <Icon name="wordCount" size={16} />{t().table.numberRecognition}{@render check(numberRecognition())}</button>
+        <div class="im-label">{t().ribbon.groups.rowsColumns}</div>
+        <button role="menuitemcheckbox" aria-checked={isHeaderRow} data-cmd="headerRow" onclick={() => run((c) => c.toggleHeaderRowStyle())}>
+          <Icon name="headerRow" size={16} />{t().styles.regions.headerRow}{@render check(isHeaderRow)}</button>
+        <button role="menuitemcheckbox" aria-checked={isHeaderCol} data-cmd="firstColumn" onclick={() => run((c) => c.toggleHeaderColumnStyle())}>
+          <Icon name="firstColumn" size={16} />{t().styles.regions.firstColumn}{@render check(isHeaderCol)}</button>
+        <!-- The structural header: the first row again on every page the table runs on to. -->
+        <button role="menuitemcheckbox" aria-checked={repeatHeader} data-cmd="repeatHeaderRow" title={t().ribbon.repeatHeaderRowHint}
+          onclick={() => run((c) => c.updateAttributes('table', { repeatHeader: repeatHeader ? null : true }))}>
+          <Icon name="repeatHeader" size={16} />{t().ribbon.repeatHeaderRow}{@render check(repeatHeader)}</button>
+        <button role="menuitemcheckbox" aria-checked={mayBreak} data-cmd="rowBreak" title={t().ribbon.rowBreakHint}
+          onclick={() => run((c) => c.updateAttributes('tableRow', { cantSplit: mayBreak }))}>
+          <Icon name="rowBreak" size={16} />{t().ribbon.rowBreak}{@render check(mayBreak)}</button>
       </div>
-    {/if}
+      <div class="more-col">
+        <div class="im-label">{t().ribbon.groups.tableSize}</div>
+        <button data-cmd="distributeColumns" onclick={() => run((c) => c.distributeColumns())}><Icon name="distributeCols" size={16} />{t().ribbon.distributeColumns}</button>
+        <button data-cmd="distributeRows" onclick={() => run((c) => c.distributeRows())}><Icon name="distributeRows" size={16} />{t().ribbon.distributeRows}</button>
+        <button data-cmd="autofitWindow" onclick={() => run((c) => c.autofitWindow())}><Icon name="autofitWindow" size={16} />{t().ribbon.autofitWindow}</button>
+        <button data-cmd="autofitContent" onclick={() => run((c) => c.autofitContent())}><Icon name="autofitContent" size={16} />{t().ribbon.autofitContent}</button>
+        <div class="im-label" data-cmd="cellTextFlow">{t().table.textFlow}</div>
+        <div class="icon-row">
+          {#each TEXT_FLOWS as f (f.icon)}
+            <button role="menuitemradio" aria-checked={textFlow === f.key} class:selected={textFlow === f.key} data-cmd={`cellTextFlow-${f.icon}`} title={f.label()} aria-label={f.label()}
+              onclick={() => run((c) => c.setCellAttribute('textFlow', f.key))}><Icon name={f.icon} size={18} /></button>
+          {/each}
+        </div>
+        <div class="im-label">{t().table.position}</div>
+        <div class="icon-row">
+          {#each TABLE_ALIGNS as a (a.key)}
+            <button role="menuitemradio" aria-checked={tableAlign === a.key} class:selected={tableAlign === a.key} data-cmd={`tableAlign-${a.cmd}`} title={a.label()} aria-label={a.label()}
+              onclick={() => run((c) => c.setTableAlign(a.key))}><Icon name={a.icon} size={18} /></button>
+          {/each}
+        </div>
+        {#if padding}
+          <div class="im-label" data-cmd="cellMargins">{t().ribbon.cellMargins} (cm)</div>
+          <div class="im-grid">
+            {#each (['top', 'right', 'bottom', 'left'] as const) as edge, i}
+              <label class="im-field">
+                <span>{t().toolbarExpanded.margins[edge]}</span>
+                <input type="text" inputmode="decimal" value={formatDecimal(padding[sideIndex(i)])} onchange={(e) => setPaddingEdge(sideIndex(i), e.currentTarget.value)} />
+              </label>
+            {/each}
+          </div>
+        {/if}
+      </div>
+    </div>
   </IslandMenu>
-
-  <button class="tt-btn" title={t().ribbon.distributeColumns} aria-label={t().ribbon.distributeColumns} data-cmd="distributeColumns" onclick={() => run((c) => c.distributeColumns())}>
-    <Icon name="distributeCols" size={18} />
-  </button>
-  <button class="tt-btn" title={t().ribbon.distributeRows} aria-label={t().ribbon.distributeRows} data-cmd="distributeRows" onclick={() => run((c) => c.distributeRows())}>
-    <Icon name="distributeRows" size={18} />
-  </button>
-  <button
-    class="tt-btn"
-    class:active={mayBreak}
-    title={t().ribbon.rowBreakHint}
-    aria-label={t().ribbon.rowBreak}
-    aria-pressed={mayBreak}
-    data-cmd="rowBreak"
-    onclick={() => run((c) => c.updateAttributes('tableRow', { cantSplit: mayBreak }))}
-  >
-    <Icon name="rowBreak" size={18} />
-  </button>
-  {#each TABLE_ALIGNS as a (a.key)}
-    <button class="tt-btn" class:active={tableAlign === a.key} title={a.label()} aria-label={a.label()} aria-pressed={tableAlign === a.key}
-      data-cmd={`tableAlign-${a.cmd}`} onclick={() => run((c) => c.setTableAlign(a.key))}>
-      <Icon name={a.icon} size={18} />
-    </button>
-  {/each}
-  <button class="tt-btn" title={t().ribbon.autofitWindow} aria-label={t().ribbon.autofitWindow} data-cmd="autofitWindow" onclick={() => run((c) => c.autofitWindow())}>
-    <Icon name="autofitWindow" size={18} />
-  </button>
-  <button class="tt-btn" title={t().ribbon.autofitContent} aria-label={t().ribbon.autofitContent} data-cmd="autofitContent" onclick={() => run((c) => c.autofitContent())}>
-    <Icon name="autofitContent" size={18} />
-  </button>
-
-  <span class="tt-sep"></span>
-
-  <button class="tt-btn" title={t().caption.title} aria-label={t().ribbon.insertCaption} onclick={() => (captionOpen = true)}>
-    <Icon name="caption" size={18} />
-  </button>
 </div>
 
 <CaptionDialog bind:open={captionOpen} {editor} />
+
+{#snippet check(on: boolean)}<span class="menu-check">{on ? '✓' : ''}</span>{/snippet}
 
 <style>
   .table-toolbar {
@@ -425,6 +330,9 @@
     transform: translateY(calc(-100% - 6px));
     z-index: 150;
     display: flex;
+    /* Wider than the window (a large interface size): it wraps rather than running off. */
+    flex-wrap: wrap;
+    max-width: calc(100vw / var(--zoomed, 1) - 16px);
     align-items: center;
     gap: 1px;
     padding: 3px;
@@ -461,10 +369,6 @@
     cursor: default;
   }
 
-  .tt-btn.active {
-    background: var(--color-btn-hover);
-    color: var(--color-primary);
-  }
 
   .tt-danger:hover {
     background: #fdecea;
@@ -480,4 +384,18 @@
     margin: 0 2px;
     background: var(--color-border);
   }
+  /* As wide as its nine glyphs, not the menus' list width. */
+  :global(.island-menu):has(> .align-grid) { min-width: 0; }
+  .align-grid { display: grid; grid-template-columns: repeat(3, auto); gap: 0; }
+  .align-grid button { justify-content: center; width: auto; padding: 2px; }
+  /* Two columns keep the panel short: commands and switches, then size and placement. */
+  :global(.island-menu):has(> .more-cols) { width: max-content; }
+  /* Two independent columns, a rule between them; each opens with a group label. */
+  .more-cols { display: grid; grid-template-columns: auto auto; }
+  .more-col { display: flex; flex-direction: column; min-width: 0; padding-block-end: 4px; }
+  .more-col + .more-col { margin-inline-start: 6px; padding-inline-start: 6px; border-inline-start: 1px solid var(--color-border); }
+  .more-col .im-label { padding-block-start: 0.55rem; color: var(--color-text-muted); }
+  .more-col .menu-check { margin-inline-start: auto; padding-inline-start: 12px; }
+  .icon-row { display: flex; gap: 2px; padding: 0 0.35rem 2px; }
+  .icon-row button { width: auto; padding: 4px; }
 </style>

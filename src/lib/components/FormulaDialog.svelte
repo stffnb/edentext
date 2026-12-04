@@ -181,7 +181,7 @@
 
 <style>
   .card {
-    width: min(40rem, 94vw);
+    width: min(40rem, calc(94vw / var(--zoomed, 1)));
     display: flex;
     flex-direction: column;
     gap: 0.75rem;

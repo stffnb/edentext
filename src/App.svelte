@@ -60,6 +60,7 @@
   import { loadDocName, saveDocName, loadDocFormat, saveDocFormat, stripOdtExtension, docNameOfFile, sanitizeNameForFile, deriveFilename, filenameFor, loadDocProtected, saveDocProtected, loadDocFile, saveDocFile, type DocumentFormat } from './lib/storage/documentName';
   import { loadDocProperties, saveDocProperties, EMPTY_DOC_PROPERTIES, type DocProperties } from './lib/storage/docProperties';
   import { userName, setUserName } from './lib/storage/userName.svelte';
+  import { uiScale } from './lib/storage/uiScale.svelte';
   import { embedded, attribution, whiteLabel, collabKey } from './lib/embed/mode';
   import CollabDialog, { type CollabNotice } from './lib/components/CollabDialog.svelte';
   import CollabPeople from './lib/components/CollabPeople.svelte';
@@ -95,6 +96,8 @@
   import CommentsPane from './lib/components/CommentsPane.svelte';
   import ChatPane from './lib/components/ChatPane.svelte';
   import { chatMentions, chatOpen, chatUnread, setChatOpen } from './lib/collab/chat.svelte';
+  import { collabSettings } from './lib/storage/collab.svelte';
+  import { statusStrip } from './lib/components/statusStrip';
   import RevisionsPane from './lib/components/RevisionsPane.svelte';
   import ConnectorLayer from './lib/components/ConnectorLayer.svelte';
   import NavigatorPane from './lib/components/NavigatorPane.svelte';
@@ -183,6 +186,8 @@
   let findMode: 'find' | 'replace' = $state('find');
   let findNonce = $state(0);
   let toolbarRegionH = $state(0);
+  // The region is zoomed with the interface, so its own height is in its zoomed pixels.
+  let toolbarRegionPx = $derived(toolbarRegionH * uiScale());
 
   function openFind(mode: 'find' | 'replace') {
     findMode = mode;
@@ -438,7 +443,9 @@
   // untitled one keeps the bare app name, which search engines show for the site.
   $effect(() => {
     const name = documentName.trim() || namePlaceholder;
-    document.title = name === t().app.untitled ? 'EdenText' : `${name} – EdenText`;
+    // Unread chat messages count in front, so a tab in the background shows them too.
+    const unread = chatOpen() || !collabSettings().titleCount ? 0 : chatUnread();
+    document.title = `${unread ? `(${unread > 99 ? '99+' : unread}) ` : ''}${name === t().app.untitled ? 'EdenText' : `${name} – EdenText`}`;
   });
 
   function suggestedFilename(json: TiptapNode): string {
@@ -562,11 +569,13 @@
 
   // The island's command search: the ribbon's index, offered while the control is there —
   // a contextual tab's commands while its floating toolbar is shown.
+  // Join links still work with the offer switched off: someone sent this user there on purpose.
+  let collabOffered = $derived(!!collabRelay() && collabSettings().offer);
   let islandShown = $derived([...TABS, ...(activeTick >= 0 ? contextualTabs(activeEditor, hfActive) : [])] as Tab[]);
   let islandCommands = $derived(searchableCommands([
     ...RIBBON_COMMANDS,
     ...styleCommands(visibleStyles(styleSheet(), showAllStyles()).map((s) => s.name)),
-  ], islandShown, { ai: aiEnabled(), volatile, embedded, dictation: dictationAvailable(), collab: !!collabRelay(), templates: templateOffer() }).filter((c) => !RIBBON_ONLY.has(c.id)));
+  ], islandShown, { ai: aiEnabled(), volatile, embedded, dictation: dictationAvailable(), collab: collabOffered, templates: templateOffer() }).filter((c) => !RIBBON_ONLY.has(c.id)));
 
   // Where the island keeps a command: its own place if it moved one, the ribbon's tab otherwise.
   function islandPlace(c: RibbonCommand): { category: Category | null; via?: string } {
@@ -673,7 +682,7 @@
     const thumb = track.querySelector('.toolbar-scrollbar-thumb');
     if (!thumb?.contains(e.target as Node)) {
       const rect = track.getBoundingClientRect();
-      const fromStart = uiRtl() ? rect.right - e.clientX : e.clientX - rect.left;
+      const fromStart = (uiRtl() ? rect.right - e.clientX : e.clientX - rect.left) / uiScale();
       tbScroll = Math.min(tbOverflow, Math.max(0, ((fromStart - thumbWidth / 2) / thumbTravel) * tbOverflow));
     }
     tbDragging = true;
@@ -683,7 +692,7 @@
   }
   function onScrollbarPointerMove(e: PointerEvent) {
     if (!tbDragging || thumbTravel <= 0) return;
-    const delta = (((e.clientX - tbDragX) * tbSign) / thumbTravel) * tbOverflow;
+    const delta = (((e.clientX - tbDragX) * tbSign) / uiScale() / thumbTravel) * tbOverflow;
     tbScroll = Math.min(tbOverflow, Math.max(0, tbDragScroll + delta));
   }
   function onScrollbarPointerUp(e: PointerEvent) {
@@ -1697,6 +1706,19 @@
     const timer = setTimeout(() => { unwrittenTold = true; collabNotice = 'unwritten'; }, 2000);
     return () => clearTimeout(timer);
   });
+  // Once a session is live, started or joined, its status-bar group pulses and says what it
+  // holds for CUE_MS, so a newcomer finds it; a click on the group ends that early.
+  const CUE_MS = 6000;
+  const sessionLive = $derived(sessionView?.status === 'live');
+  let sessionCue = $state(false);
+  let sessionCued = false;
+  $effect(() => {
+    if (!sessionView) sessionCued = false;
+    if (!sessionLive || sessionCued) return;
+    sessionCued = true;
+    sessionCue = true;
+    setTimeout(() => (sessionCue = false), CUE_MS);
+  });
   // Keys that would edit, in a tab that only reads along, say briefly why nothing happens.
   const readingAlong = $derived(!!sessionView?.reading && sessionView.status !== 'closed');
   let readerNudge = $state(false);
@@ -1804,6 +1826,15 @@
   $effect(() => {
     if (collabKey && collabRelay() && editor) joinCollab(sessionApp, collabKey);
   });
+  // Switching collaboration off ends a running session the way its Leave button does.
+  let collabDialog: CollabDialog | undefined = $state();
+  function collabOff() {
+    if (!sessionView) return;
+    settingsOpen = false;
+    // Only a joiner's question about keeping a copy needs the dialog.
+    if (!sessionView.keeps) collabOpen = true;
+    collabDialog?.leave();
+  }
 
   // Print via the browser's print dialog using the exact raster of the editor (tables,
   // header/footer, band masks intact) — print or "Save as PDF". Used by the printer
@@ -2021,7 +2052,7 @@
 
 <!-- The ribbon docks in flow, so only the modern island needs the editor's top
      padding to clear an overlay. -->
-<main style="--toolbar-overlay-h: {chromeMode === 'ribbon' ? 0 : toolbarRegionH}px">
+<main style="--toolbar-overlay-h: {chromeMode === 'ribbon' ? 0 : toolbarRegionPx}px">
   {#snippet toolbarScrollbar()}
     {#if tbOverflow > 0}
       <div
@@ -2044,7 +2075,7 @@
     {/if}
   {/snippet}
   {#if chromeMode === 'ribbon'}
-  <div bind:clientHeight={toolbarRegionH}>
+  <div class="ui-zoom" bind:clientHeight={toolbarRegionH}>
     <Ribbon
       editor={activeEditor}
       tick={activeTick}
@@ -2101,7 +2132,7 @@
       onAbout={() => (aboutOpen = true)}
       onSettings={() => (settingsOpen = true)}
       onDocProperties={() => (docPropsOpen = true)}
-      onCollab={collabRelay() ? () => (collabOpen = true) : undefined}
+      onCollab={collabOffered ? () => (collabOpen = true) : undefined}
       onBrowserDocuments={() => (browserDocsOpen = true)}
       onProtect={() => (passwordSetOpen = true)}
       hasPassword={docProtected}
@@ -2116,7 +2147,7 @@
     />
   </div>
   {:else}
-  <div class="toolbar-region" bind:clientHeight={toolbarRegionH}>
+  <div class="toolbar-region ui-zoom" bind:clientHeight={toolbarRegionH}>
     <div class="toolbar-clip" id="primary-toolbar" bind:this={toolbarClipEl} onwheel={onToolbarWheel}>
       <div class="toolbar-stack" bind:this={toolbarStackEl} style="transform: translateX({-tbSign * tbScroll}px);">
   <header class:expanded={toolbarExpanded}>
@@ -2263,7 +2294,7 @@
               <button class="theme-option" data-cmd="docProperties" onclick={() => { exportMenuOpen = false; docPropsOpen = true; }} role="menuitem">
                 <span>{t().docProps.title}</span>
               </button>
-              {#if collabRelay()}
+              {#if collabOffered}
                 <button class="theme-option" data-cmd="collab" onclick={() => { exportMenuOpen = false; collabOpen = true; }} role="menuitem">
                   <span>{t().collab.menu}</span>
                 </button>
@@ -2522,13 +2553,13 @@
   {/if}
   </div>
   {#if findOpen && editor}
-    <div class="find-bar-anchor" style="top: {toolbarRegionH + 8}px;">
+    <div class="find-bar-anchor" style="top: {toolbarRegionPx + 8}px;">
       <FindReplaceBar {editor} {tick} mode={findMode} focusNonce={findNonce} onClose={closeFind} />
     </div>
   {/if}
-  <footer class="statusbar" class:w-chrome={chromeMode === 'ribbon'}>
+  <footer class="statusbar ui-zoom" class:w-chrome={chromeMode === 'ribbon'} use:statusStrip>
     <div class="sb-left">
-      <span>{t().status.pageOf(currentPage, numPages)}</span>
+      <span title={t().status.pageOf(currentPage, numPages)}><span class="sb-long">{t().status.pageOf(currentPage, numPages)}</span><span class="sb-short" data-short="{currentPage}/{numPages}"></span></span>
       <div class="wordcount-wrap" use:wordCountClickOutside>
         <button
           class="wordcount-btn"
@@ -2538,9 +2569,9 @@
           aria-expanded={wordCountOpen}
         >
           {#if selStats}
-            {t().status.selectedOf(selStats.words, docStats.words)}
+            <span class="sb-long">{t().status.selectedOf(selStats.words, docStats.words)}</span><span class="sb-short" data-short="{t().status.num(selStats.words)}/{t().status.num(docStats.words)}"></span>
           {:else}
-            {t().status.words(docStats.words)}
+            <span class="sb-long">{t().status.words(docStats.words)}</span><span class="sb-short" data-short={t().status.num(docStats.words)}></span>
           {/if}
         </button>
         {#if wordCountOpen}
@@ -2573,15 +2604,21 @@
     {#if sessionView && sessionView.status !== 'closed'}
       <!-- A paused binding takes the button over until an update fits again. -->
       <!-- A reader's button says so; the others show as circles before it. -->
+      <!-- One framed group, so the session reads as one thing: who is here, its state, the chat. -->
+      <div class="session-group" class:cue={sessionCue} role="group" aria-label={t().collab.title} data-status={sessionView.status}
+        onclickcapture={() => (sessionCue = false)}>
+      {#if sessionCue}<span class="session-cue" role="status">{t().collab.cue}</span>{/if}
       <CollabPeople view={sessionView} onAll={() => (collabOpen = true)} />
       <button class="collab-btn" class:paused={sessionView.paused} class:reading={sessionView.reading} class:count={!sessionView.paused && !sessionView.reading && sessionView.status === 'live'} data-status={sessionView.status} aria-live="polite" onclick={() => (collabOpen = true)}
         title={sessionView.paused ? t().collab.pausedHint : sessionView.reading ? t().collab.readingHint : t().collab.status[sessionView.status]}>
-        {sessionView.paused ? t().collab.paused : sessionView.reading && sessionView.status === 'live' ? t().collab.readOnly
-          : sessionView.status === 'live' ? t().collab.peers(sessionView.peers.length + sessionView.readers.length) : t().collab.status[sessionView.status]}
+        {#if sessionView.paused}{t().collab.paused}
+        {:else if sessionView.reading && sessionView.status === 'live'}{t().collab.readOnly}
+        {:else if sessionView.status === 'live'}<span class="sb-long">{t().collab.peers(sessionView.peers.length + sessionView.readers.length)}</span><span class="sb-short" data-short={sessionView.peers.length + sessionView.readers.length}></span>
+        {:else}{t().collab.status[sessionView.status]}{/if}
       </button>
-      <button class="chat-btn" class:active={chatOpen()} data-cmd="chatToggle" aria-pressed={chatOpen()} onclick={() => setChatOpen(!chatOpen())}
+      <button class="chat-btn" class:active={chatOpen()} class:unread={chatUnread() > 0 && !chatOpen()} data-cmd="chatToggle" aria-pressed={chatOpen()} onclick={() => setChatOpen(!chatOpen())}
         title={chatUnread() ? `${t().collab.chat.title} · ${t().collab.chat.unread(chatUnread())}` : t().collab.chat.title} aria-label={chatUnread() ? `${t().collab.chat.title} · ${t().collab.chat.unread(chatUnread())}` : t().collab.chat.title}>
-        <Icon name="chat" size={14} />
+        <Icon name="chat" size={14} /><span class="chat-label">{t().collab.chat.button}</span>
         {#if chatUnread() && !chatOpen()}{#key chatUnread()}<span class="chat-unread" class:mention={chatMentions() > 0}>{chatMentions() ? '@' : ''}{chatUnread() > 99 ? '99+' : chatUnread()}</span>{/key}{/if}
       </button>
       {#if unseenMentions().length && !showComments()}
@@ -2589,7 +2626,8 @@
           <Icon name="comment" size={14} /><span class="chat-unread">{unseenMentions().length}</span>
         </button>
       {/if}
-      <CollabNews covered={!!collabNotice} />
+      </div>
+      <CollabNews covered={!!collabNotice} endCovered={!!collabNotice || readerNudge} />
       {#if readerNudge}<span class="collab-hint" role="status" data-hint="reading">{t().collab.readingNudge}</span>{/if}
     {/if}
     <BusyIndicator {editor} task={busyTask} progress={busyProgress} />
@@ -2620,6 +2658,7 @@
   <BrowserDocumentsDialog bind:open={browserDocsOpen} />
   <SettingsDialog
     bind:open={settingsOpen}
+    onCollabOff={collabOff}
     bind:section={settingsSection}
     {themeMode}
     onSelectTheme={selectTheme}
@@ -2637,7 +2676,7 @@
   <ResumeCard show={!volatile && tick >= 0 && !!editor && !isDocNonEmpty()} onShowAll={() => (browserDocsOpen = true)} />
   <PromptDialog />
   <DocPropertiesDialog bind:open={docPropsOpen} props={docProps} onApply={(p) => { docProps = p; saveDocProperties(p); }} />
-  <CollabDialog bind:open={collabOpen} bind:asking={collabAsking} bind:opening={collabOpening} bind:notice={collabNotice} bind:naming={collabNaming} view={sessionView}
+  <CollabDialog bind:this={collabDialog} bind:open={collabOpen} bind:asking={collabAsking} bind:opening={collabOpening} bind:notice={collabNotice} bind:naming={collabNaming} view={sessionView}
     onStart={(name) => void startCollab(sessionApp, name)} onNamed={(name) => { collabNamed?.(name); collabNamed = null; }} onLeave={(c) => void leaveSession(c)} />
   <PasswordDialog
     bind:open={passwordSetOpen}
@@ -3260,6 +3299,9 @@
     z-index: 50;
   }
 
+  /* Too narrow for its items, the bar scrolls sideways like the ribbon's strip (statusStrip.ts). */
+  .statusbar:global(.scrolls) { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+
   /* The bar closes the frame the chrome above it opens, so under the ribbon it takes
      the ribbon's palette — the same token remap .ribbon does for its pickers, which
      is what the popup and the language picker inside here read too. */
@@ -3323,6 +3365,58 @@
     cursor: pointer;
   }
   .chat-btn:hover, .chat-btn.active { background: var(--color-btn-hover); }
+  .chat-btn.unread { background: color-mix(in srgb, var(--color-primary) 16%, transparent); color: var(--color-primary); font-weight: 600; }
+  .chat-label { font-family: var(--font-sans); font-size: 0.75rem; }
+  .session-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 22px;
+    padding-inline: 2px;
+    border: 1px solid var(--color-border);
+    border-radius: 11px;
+    box-sizing: border-box;
+  }
+  .session-group > :global(.collab-people) { margin-inline-start: 1px; }
+  .session-group { position: relative; }
+  .session-group.cue { border-color: var(--color-primary); }
+  @media (prefers-reduced-motion: no-preference) {
+    .session-group.cue { animation: session-cue 1.4s ease-out 4; }
+  }
+  @keyframes session-cue {
+    0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-primary) 55%, transparent); }
+    100% { box-shadow: 0 0 0 10px transparent; }
+  }
+  /* The hint above the group, its arrow pointing down at it; it takes no clicks or focus. */
+  .session-cue {
+    position: absolute;
+    bottom: calc(100% + 10px);
+    inset-inline-end: 0;
+    z-index: 50;
+    width: max-content;
+    max-width: min(260px, calc(100vw / var(--zoomed, 1) - 32px));
+    padding: 6px 10px;
+    border-radius: 6px;
+    background: var(--color-primary);
+    color: #fff;
+    box-shadow: var(--w-menu-shadow);
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
+    pointer-events: none;
+  }
+  .session-cue::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    inset-inline-end: 18px;
+    border: 6px solid transparent;
+    border-top-color: var(--color-primary);
+  }
+  .session-group .chat-btn, .session-group .collab-btn { height: 18px; border-radius: 9px; }
+  /* The session's state as a dot, coloured as in the session dialog. */
+  .session-group .collab-btn::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: #d39b22; }
+  .session-group[data-status='live'] .collab-btn::before { background: #2e9e5b; }
+  .session-group[data-status='invalid'] .collab-btn::before { background: #c0463c; }
   .chat-unread {
     min-width: 14px;
     padding: 0 3px;
@@ -3538,22 +3632,23 @@
     background: var(--color-btn-hover);
   }
 
-  /* A narrow window drops the slider, a very narrow one the −/+ buttons too; the
-     percentage stays as the reset button. */
-  @media (max-width: 720px) {
-    .zoom-slider {
-      display: none;
-    }
-  }
-
-  @media (max-width: 600px) {
-    .zoom-btn {
-      display: none;
-    }
-    /* In a session the circles stand for the head count and take the language's place. */
-    :global(.collab-people) + .collab-btn.count,
-    .statusbar:has(:global(.collab-people)) .sb-center {
-      display: none;
-    }
-  }
+  /* Too little room, the bar compacts in steps (`statusStrip.ts`), the least telling
+     first, before it scrolls: c1 slider and the chat's word, c2 −/+ and a session's count
+     beside its circles, c3 the language's name and Grammar, c4 texts to numbers, c5 the
+     language beside a session's circles. */
+  .statusbar:global(.c1) .zoom-slider,
+  .statusbar:global(.c1) .chat-label,
+  .statusbar:global(.c2) .zoom-btn,
+  :global(.statusbar.c2 .collab-people) + .collab-btn.count,
+  .statusbar:global(.c3) :global(.lang-picker span),
+  .statusbar:global(.c3) :global(.gr-toggle span),
+  .statusbar:global(.c4) .sb-long,
+  :global(.statusbar.c5:has(.collab-people)) .sb-center { display: none; }
+  /* The short form is drawn, not written, so the bar's text stays the long one. */
+  .sb-short { display: none; }
+  .statusbar:global(.c4) .sb-short { display: inline; }
+  .sb-short::before { content: attr(data-short); }
+  .statusbar:global(.c4), .statusbar:global(.c4) .sb-left { gap: 0.5rem; }
+  .statusbar:global(.c4) { padding: 0 0.5rem; }
+  .statusbar:global(.c4) .sb-right { gap: 8px; }
 </style>

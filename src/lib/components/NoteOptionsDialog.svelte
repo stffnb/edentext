@@ -184,7 +184,7 @@
     flex-direction: column;
     gap: 12px;
     width: 460px;
-    max-height: 80vh;
+    max-height: calc(80vh / var(--zoomed, 1));
     overflow-y: auto;
     padding: 18px 20px 16px;
     font-family: var(--font-sans);

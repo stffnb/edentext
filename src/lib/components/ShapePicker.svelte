@@ -56,7 +56,7 @@
   </button>
 
   {#if open}
-    <div class="shape-menu" role="menu" popover="manual" use:topLayer style="top: {pos.top}px; {uiRtl() ? 'right' : 'left'}: {pos.left}px">
+    <div class="shape-menu" role="menu" popover="manual" use:topLayer style="top: calc({pos.top}px / var(--zoomed, 1)); {uiRtl() ? 'right' : 'left'}: calc({pos.left}px / var(--zoomed, 1))">
       {#each KINDS as k}
         <button
           class="shape-tile"

@@ -88,7 +88,7 @@
     flex-direction: column;
     gap: 8px;
     width: 420px;
-    max-height: 80vh;
+    max-height: calc(80vh / var(--zoomed, 1));
     overflow-y: auto;
     padding: 18px 20px 16px;
     font-family: var(--font-sans);
@@ -153,4 +153,6 @@
     background: var(--color-primary);
     color: #fff;
   }
+  /* Outranks the generic button hover, which would leave white text on a light fill. */
+  .actions .primary:hover:not(:disabled) { background: color-mix(in srgb, var(--color-primary) 85%, #000); color: #fff; }
 </style>

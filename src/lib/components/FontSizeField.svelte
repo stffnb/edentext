@@ -85,7 +85,7 @@
   </div>
   {#if open}
     <div class="ribbon-menu fs-menu" role="menu" popover="manual" use:topLayer
-      style="top: {pos.top}px; {uiRtl() ? 'right' : 'left'}: {pos.left}px; min-width: {pos.width}px">
+      style="top: calc({pos.top}px / var(--zoomed, 1)); {uiRtl() ? 'right' : 'left'}: calc({pos.left}px / var(--zoomed, 1)); min-width: calc({pos.width}px / var(--zoomed, 1))">
       <div class="menu-scroll">
         {#each sizeMenu(named) as [name, pt]}
           <!-- mousedown keeps the input's focus, so its blur can't commit the typed text first. -->

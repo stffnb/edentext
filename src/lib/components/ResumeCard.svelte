@@ -13,7 +13,7 @@
 </script>
 
 {#if show && !dismissed && docs.length}
-  <aside class="resume" aria-label={t().browserDocs.resume}>
+  <aside class="resume ui-zoom" aria-label={t().browserDocs.resume}>
     <div class="head">
       <span>{t().browserDocs.resume}</span>
       <button class="close" onclick={() => (dismissed = true)} aria-label={t().common.close} title={t().common.close}>×</button>
@@ -34,7 +34,7 @@
     inset-inline-end: 16px;
     bottom: 40px;
     z-index: 50;
-    width: min(300px, calc(100vw - 32px));
+    width: min(300px, calc(100vw / var(--zoomed, 1) - 32px));
     display: flex;
     flex-direction: column;
     overflow: hidden;

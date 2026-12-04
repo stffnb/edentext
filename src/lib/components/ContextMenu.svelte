@@ -1,30 +1,32 @@
 <script lang="ts">
   import type { MenuEntry } from '../editor/contextMenuItems';
   import { uiRtl } from '../i18n/i18n.svelte';
+  import { zoomOf } from '../storage/uiScale.svelte';
 
   let {
     top,
     left,
     items,
     onClose,
+    heading,
   }: {
     top: number;
     left: number;
     items: MenuEntry[];
     onClose: () => void;
+    /** A title above the entries, naming what the menu sets. */
+    heading?: string;
   } = $props();
 
   let menuEl: HTMLDivElement | undefined = $state();
-  // Flips set after measuring: the menu opens towards the interface's end side and down,
-  // or the other way when it would leave the viewport. `flipX` is the leftward opening.
-  let flipX = $state(false);
-  let flipY = $state(false);
-  // The one open submenu, by index in items; it opens back over the start side (`subLeft`)
-  // or up when it would leave the window.
+  // Set after measuring, in the menu's own pixels: the menu opens towards the interface's
+  // end side and down, or the other way when it would leave the window. Taller than the
+  // room on either side, it scrolls in the larger one (`maxH`).
+  let pos = $state({ dx: 0, dy: 0, maxH: 0 });
+  // The one open submenu, by index in items; it opens back over the start side or up
+  // when it would leave the window.
   let openSub = $state<number | null>(null);
   let subEl: HTMLDivElement | undefined = $state();
-  let subLeft = $state(false);
-  let subUp = $state(false);
 
   function activate(entry: Extract<MenuEntry, { kind: 'item' }>) {
     if (entry.disabled) return;
@@ -49,26 +51,50 @@
   });
 
   // Keep the panel inside the window; a right-click near an edge otherwise opens a menu
-  // that runs off-screen. Measured from the layout box (offset*), not getBoundingClientRect,
-  // so the flip transform below can't feed back into the next measurement.
+  // that runs off-screen. Placed by offsets, not transforms, so a submenu can be fixed
+  // outside a menu that scrolls; the props are viewport pixels from the offset parent.
   $effect(() => {
     void [top, left, items];
     if (!menuEl) return;
+    const z = zoomOf(menuEl);
     const parent = menuEl.offsetParent as HTMLElement | null;
     const pr = parent?.getBoundingClientRect();
-    const x = (pr?.left ?? 0) + menuEl.offsetLeft - (parent?.scrollLeft ?? 0);
-    const y = (pr?.top ?? 0) + menuEl.offsetTop - (parent?.scrollTop ?? 0);
-    flipX = uiRtl() ? x - menuEl.offsetWidth >= 4 : x + menuEl.offsetWidth > window.innerWidth - 4;
-    flipY = y + menuEl.offsetHeight > window.innerHeight - 4;
+    const x = (pr?.left ?? 0) + left - (parent?.scrollLeft ?? 0) * zoomOf(parent);
+    const y = (pr?.top ?? 0) + top - (parent?.scrollTop ?? 0) * zoomOf(parent);
+    const w = menuEl.offsetWidth * z;
+    const h = (menuEl.scrollHeight + menuEl.offsetHeight - menuEl.clientHeight) * z;
+    const flipX = uiRtl() ? x - w >= 4 : x + w > window.innerWidth - 4;
+    // Too wide for either side of its point (a narrow window): slid back inside the window.
+    let start = flipX ? x - w : x;
+    start += Math.max(4 - start, Math.min(0, window.innerWidth - 4 - (start + w)));
+    const below = window.innerHeight - 4 - y, above = y - 4;
+    const up = h > below && (h <= above || above > below);
+    const room = up ? above : below;
+    pos = { dx: (start - x) / z, dy: up ? -Math.min(h, room) / z : 0, maxH: h > room ? room / z : 0 };
     menuEl.focus({ preventScroll: true });
   });
 
-  // Measured against the trigger, which the flip classes do not move.
+  // Fixed beside its trigger, so a scrolling menu does not clip it. Measured from where
+  // its own origin lands, which an ancestor's transform or zoom may move.
   $effect(() => {
     if (!subEl) return;
+    const z = zoomOf(subEl);
+    Object.assign(subEl.style, { left: '0px', top: '0px', maxHeight: '' });
+    const origin = subEl.getBoundingClientRect();
     const trigger = subEl.parentElement!.getBoundingClientRect();
-    subLeft = uiRtl() ? trigger.left - subEl.offsetWidth < 4 : trigger.right + subEl.offsetWidth > window.innerWidth - 4;
-    subUp = trigger.top + subEl.offsetHeight > window.innerHeight - 4;
+    const w = subEl.offsetWidth * z;
+    const h = Math.min(subEl.offsetHeight * z, window.innerHeight - 8);
+    const toLeft = uiRtl() ? trigger.left - w >= 4 : trigger.right + w > window.innerWidth - 4;
+    let start = toLeft ? trigger.left - w : trigger.right;
+    // With room on neither side (a narrow window) it is slid back inside, over its menu.
+    start += Math.max(4 - start, Math.min(0, window.innerWidth - 4 - (start + w)));
+    const up = trigger.top - 5 * z + h > window.innerHeight - 4;
+    const y = Math.max(4, up ? trigger.bottom + 5 * z - h : trigger.top - 5 * z);
+    Object.assign(subEl.style, {
+      left: `${(start - origin.left) / z}px`,
+      top: `${(y - origin.top) / z}px`,
+      maxHeight: `${h / z}px`,
+    });
   });
 
   const hasChecks = (list: MenuEntry[]) => list.some((e) => e.kind === 'item' && e.checked !== undefined);
@@ -107,15 +133,16 @@
 
 <div
   bind:this={menuEl}
-  class="cm-menu"
-  class:flip-x={flipX}
-  class:flip-y={flipY}
+  class="cm-menu ui-zoom"
   class:checks={hasChecks(items)}
-  style="top: {top}px; left: {left}px;"
+  style="top: calc({top}px / var(--zoomed, 1) + {pos.dy}px); left: calc({left}px / var(--zoomed, 1) + {pos.dx}px);{pos.maxH ? ` max-height: ${pos.maxH}px; overflow-y: auto;` : ''}"
+  onscroll={() => (openSub = null)}
   role="menu"
   tabindex="-1"
   onkeydown={onKeydown}
+  aria-label={heading}
 >
+  {#if heading}<div class="cm-heading" aria-hidden="true">{heading}</div>{/if}
   {#each items as entry, i}
     {#if entry.kind === 'sep'}
       <span class="cm-sep"></span>
@@ -137,7 +164,7 @@
           <svg class="cm-hint icon-flip" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><path d="M2.5 1l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
         </button>
         {#if openSub === i}
-          <div bind:this={subEl} class="cm-menu cm-sub" class:checks={hasChecks(entry.items)} class:left={subLeft} class:up={subUp} role="menu" tabindex="-1">
+          <div bind:this={subEl} class="cm-menu cm-sub" class:checks={hasChecks(entry.items)} role="menu" tabindex="-1">
             {#each entry.items as sub}
               {#if sub.kind === 'item'}{@render item(sub)}{:else if sub.kind === 'sep'}<span class="cm-sep"></span>{/if}
             {/each}
@@ -181,9 +208,23 @@
     font-size: 0.8125rem;
   }
 
-  .cm-menu.flip-x { transform: translateX(-100%); }
-  .cm-menu.flip-y { transform: translateY(-100%); }
-  .cm-menu.flip-x.flip-y { transform: translate(-100%, -100%); }
+  /* As the status bar's other panels head theirs (word count). */
+  .cm-heading {
+    /* Stays in view while a menu taller than the window scrolls. */
+    position: sticky;
+    top: -4px;
+    z-index: 1;
+    background: var(--color-surface);
+    margin: -4px -4px 4px;
+    padding: 0.45rem 0.75rem 0.3rem;
+    border-bottom: 1px solid var(--color-border);
+    font-size: 0.65rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--color-text);
+  }
+
 
   .cm-item {
     display: flex;
@@ -207,9 +248,7 @@
   .cm-check { position: absolute; inset-inline-start: 9px; }
 
   .cm-subwrap { position: relative; }
-  .cm-sub { top: -5px; inset-inline-start: 100%; }
-  .cm-sub.left { inset-inline: auto 100%; }
-  .cm-sub.up { top: auto; bottom: -5px; }
+  .cm-sub { position: fixed; overflow-y: auto; }
 
   .cm-item:hover:not(:disabled, [aria-disabled='true']),
   .cm-item.open,

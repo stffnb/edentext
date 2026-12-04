@@ -175,7 +175,7 @@
     margin: 0;
     z-index: 300;
     width: 20rem;
-    max-height: calc(100vh - 11rem);
+    max-height: calc(100vh / var(--zoomed, 1) - 11rem);
     padding: 0;
   }
 

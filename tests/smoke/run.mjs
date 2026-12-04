@@ -282,6 +282,8 @@ try {
     await tp.click('.ribbon-tab-file');
     await tp.click('.ribbon [data-cmd="newFromTemplate"]');
     await tp.waitForSelector('dialog.gallery[open] .tpl');
+    // Previews arrive after the cards, fetched in the background; a missing one still fails below.
+    await tp.waitForSelector('dialog.gallery[open] .tpl img', { timeout: 5_000 }).catch(() => {});
     const cards = await tp.$$eval('dialog.gallery[open] .tpl', (els) => els.map((e) => [e.querySelector('.name').textContent.trim(), e.querySelector('img')?.src.slice(0, 5) ?? '']));
     await tp.locator('dialog.gallery[open] .tpl', { hasText: name }).click();
     return cards;

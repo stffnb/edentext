@@ -74,7 +74,7 @@ EdenText is a web-based, powerful word processor for everything from quick notes
 - **Real-time collaboration** — several people edit one document at the same time through a
   link: each other’s cursors, a session chat and a read-only link for those who should only
   follow along. End-to-end encrypted, so the server in between cannot read the document.
-  Needs a relay, see [Collaboration](#collaboration)
+  Ready to use on edentext.app; a copy of your own needs a relay, see [Collaboration](#collaboration)
 - **Optional AI assistant** — with your own provider or a local model;
   answers questions about the document and edits it as tracked changes. Can be
   switched off; requests go directly to the provider, without an EdenText server
@@ -147,8 +147,10 @@ only appears where the app finds one:
   relay’s limits are environment variables, listed in [`relay/CLAUDE.md`](relay/CLAUDE.md).
 - **Development:** `npm run relay` beside `npm run dev`.
 
-The app image without `EDENTEXT_RELAY_UPSTREAM` or a proxy of your own, the release archive and
-[edentext.app](https://edentext.app) do not offer sessions.
+The app image without `EDENTEXT_RELAY_UPSTREAM` or a proxy of your own and the release
+archive do not offer sessions. On [edentext.app](https://edentext.app) they work right away, through the
+relay at `relay.edentext.app`, which the maintainer runs on a server in Germany (netcup). It is the relay from
+[`relay/`](relay) unchanged, so it passes on only encrypted data and keeps none of it.
 
 ## Desktop app
 
@@ -243,6 +245,8 @@ flowchart TD
   Document <--> Interchange[ODT and DOCX import/export]
   Interchange --> Files[Browser file APIs, downloads and templates]
   Editor --> Tools[Spell check, grammar, formulas and review tools]
+  Editor <--> Session[Shared session: Yjs, encrypted in the browser]
+  Session <-.-> Relay[Relay server: relay/ or relay.edentext.app]
   Layout --> Render[Editable browser pages]
 ```
 
@@ -252,6 +256,8 @@ model into editable pages; storage keeps local state and recovery copies. Import
 and export translate the same model to ODT and DOCX, while browser file APIs save
 or download the resulting files. See the [architecture guides](docs/architecture/)
 for format and layout invariants.
+
+A shared session sends its edits, encrypted, through the relay, the only server part, which passes them on and keeps nothing.
 
 ## Contributing
 
@@ -296,7 +302,7 @@ them whatever its own license ([NOTICE.md](NOTICE.md)).
 *EdenText is an independent project, not affiliated with Microsoft or The
 Document Foundation. `.docx` and `.odt` are supported for interoperability.*
 
-[^1]: Over the wire, compressed: ~1.0 MB of app code, the rest the spell checker with
+[^1]: Over the wire, compressed: ~1.1 MB of app code, the rest the spell checker with
     the dictionary for the browser's language and the fonts a page shows; the Greek and
     Ukrainian dictionaries add ~2.5 and ~1.5 MB. Everything else is fetched and kept for
     offline use once it is needed; all fonts, dictionaries and thesauri together are

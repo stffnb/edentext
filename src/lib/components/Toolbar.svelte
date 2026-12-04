@@ -751,7 +751,7 @@
     display: flex;
     flex-direction: column;
     /* The toolbar sits at the top of the window; a long menu scrolls inside the rest. */
-    max-height: calc(100vh - 7rem);
+    max-height: calc(100vh / var(--zoomed, 1) - 7rem);
     overflow-y: auto;
   }
 
@@ -853,4 +853,6 @@
     background: var(--color-primary);
     color: white;
   }
+  /* Outranks the generic button hover, which would leave white text on a light fill. */
+  button.active:hover:not(:disabled) { background: color-mix(in srgb, var(--color-primary) 85%, #000); color: #fff; }
 </style>

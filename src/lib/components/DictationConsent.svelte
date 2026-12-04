@@ -43,7 +43,7 @@
     flex-direction: column;
     gap: 10px;
     width: 400px;
-    max-width: calc(100vw - 32px);
+    max-width: calc(100vw / var(--zoomed, 1) - 32px);
     box-sizing: border-box;
     padding: 18px 20px 16px;
     font-family: var(--font-sans);
@@ -70,4 +70,6 @@
     background: var(--color-primary);
     color: #fff;
   }
+  /* Outranks the generic button hover, which would leave white text on a light fill. */
+  .actions .primary:hover { background: color-mix(in srgb, var(--color-primary) 85%, #000); color: #fff; }
 </style>

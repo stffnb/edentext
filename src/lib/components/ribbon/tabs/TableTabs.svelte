@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Editor, ChainedCommands } from '@tiptap/core';
   import { isInTable, selectedRect } from '@tiptap/pm/tables';
-  import { TABLE_ALIGNS, cellAttr, cellPadding, repeatsHeader, rowMayBreak } from '../../tableCells';
+  import { CELL_ALIGNS, TABLE_ALIGNS, TEXT_FLOWS, alignCells, cellAttr, cellHAlign, cellPadding, repeatsHeader, rowMayBreak } from '../../tableCells';
   import { cellSideIndex } from '../../../editor/extensions/tableView';
   import { tableGeometry } from '../../../editor/extensions/tableDistribute';
   import RibbonGroup from '../RibbonGroup.svelte';
@@ -17,9 +17,11 @@
   import CaptionDialog from '../../CaptionDialog.svelte';
   import { captionClicks, anchored, clickOutside, isMenuOpen, toggleMenu, closeMenu } from '../menu.svelte';
   import { isHeaderStyled } from '../../../editor/extensions/tableHeaderRow';
+  import { activeTableLook, activeTableStyle, styleRegions } from '../../../editor/extensions/tableStyle';
+  import { styleSheet } from '../../../styles/sheet.svelte';
+  import type { TableRegion } from '../../../styles/tableStyles';
   import type { CellPadding } from '../../../editor/extensions/tableCellPadding';
-  import type { CellVerticalAlign } from '../../../editor/extensions/tableCellAlign';
-  import { currentCellFormat, currentCellFormula, currentCellName, guessFormula } from '../../../editor/extensions/tableFormula';
+    import { currentCellFormat, currentCellFormula, currentCellName, guessFormula } from '../../../editor/extensions/tableFormula';
   import type { CellFormat } from '../../../utils/cellFormat';
   import { numberRecognition, setNumberRecognition } from '../../../storage/tableOptions.svelte';
   import { t } from '../../../i18n/i18n.svelte';
@@ -57,12 +59,20 @@
       format: currentCellFormat(editor.state),
     };
   });
+  // Word's order, rows down the first column and columns down the second. The header row
+  // and first column also toggle the manual header shading when no style is set.
+  const STYLE_OPTIONS: TableRegion[] = ['headerRow', 'lastRow', 'bandedRow', 'firstColumn', 'lastColumn', 'bandedColumn'];
+  const styleName = $derived(tick >= 0 && editor ? activeTableStyle(editor.state) : null);
+  const look = $derived(tick >= 0 && editor ? activeTableLook(editor.state) : null);
+  const painted = $derived(new Set(styleRegions(styleName ? styleSheet().table?.[styleName] : undefined)));
   const isHeaderRow = $derived(tick >= 0 && !!editor && isHeaderStyled(editor.state, 'row'));
   const isHeaderCol = $derived(tick >= 0 && !!editor && isHeaderStyled(editor.state, 'column'));
   const repeatHeader = $derived(tick >= 0 && !!editor && repeatsHeader(editor.state));
   const mayBreak = $derived(tick >= 0 && !!editor && rowMayBreak(editor.state));
   const cellColor = $derived(tick >= 0 && editor ? cellAttr(editor.state, 'backgroundColor') : null);
   const vAlign = $derived(tick >= 0 && editor ? cellAttr(editor.state, 'verticalAlign') : null);
+  const hAlign = $derived(tick >= 0 && inTable && editor ? cellHAlign(editor.view) : null);
+  const textFlow = $derived(tick >= 0 && editor ? cellAttr(editor.state, 'textFlow') : null);
   const padding = $derived(tick >= 0 && editor ? cellPadding(editor.state) : null);
   const geometry = $derived(tick >= 0 && editor ? tableGeometry(editor.state, editor.view) : null);
 
@@ -84,19 +94,45 @@
     { key: 'deleteTable', icon: 'deleteTable', label: () => t().table.deleteTable, cmd: (c) => c.deleteTable() },
   ];
 
-  const VALIGNS: { key: CellVerticalAlign | null; icon: 'alignTop' | 'alignMiddle' | 'alignBottom'; label: () => string }[] = [
-    { key: null, icon: 'alignTop', label: () => t().table.cellAlignTop },
-    { key: 'middle', icon: 'alignMiddle', label: () => t().table.cellAlignMiddle },
-    { key: 'bottom', icon: 'alignBottom', label: () => t().table.cellAlignBottom },
-  ];
+  const flowIcon = $derived(TEXT_FLOWS.find((f) => f.key === (textFlow || null))?.icon ?? 'textDirectionNone');
 </script>
 
 {#if which === 'design'}
-  <RibbonGroup label={t().styles.tableStyles}>
-    <div class="rb-captioned" data-cmd="tableStyle" use:captionClicks>
-      <TableStylePicker {editor} {tick} />
-      <span class="rb-caption">{t().table.tableStyle}</span>
+  <!-- Word's Table Style Options: what of the style paints, in two columns, and the
+       structural header beside them. -->
+  <RibbonGroup label={t().ribbon.groups.tableOptions}>
+    <div class="style-options">
+      {#each STYLE_OPTIONS as region}
+        {#if region === 'headerRow'}
+          <label class="check-row" data-cmd="headerRow">
+            <input type="checkbox" checked={isHeaderRow} disabled={!inTable} onchange={() => run((c) => c.toggleHeaderRowStyle())} />
+            {t().styles.regions.headerRow}
+          </label>
+        {:else if region === 'firstColumn'}
+          <label class="check-row" data-cmd="firstColumn">
+            <input type="checkbox" checked={isHeaderCol} disabled={!inTable} onchange={() => run((c) => c.toggleHeaderColumnStyle())} />
+            {t().styles.regions.firstColumn}
+          </label>
+        {:else}
+          <label class="check-row" class:muted={!painted.has(region)} title={styleName ? undefined : t().table.styleOptionsNeedStyle}>
+            <input type="checkbox" checked={!!styleName && !!look?.[region]} disabled={!styleName}
+              onchange={(e) => run((c) => c.setTableLook(region, e.currentTarget.checked))} />
+            {t().styles.regions[region]}
+          </label>
+        {/if}
+      {/each}
     </div>
+    <label class="check-row repeat" data-cmd="repeatHeaderRow" title={t().ribbon.repeatHeaderRowHint}>
+      <input type="checkbox" checked={repeatHeader} disabled={!inTable}
+        onchange={() => run((c) => c.updateAttributes('table', { repeatHeader: repeatHeader ? null : true }))} />
+      {t().ribbon.repeatHeaderRow}
+    </label>
+  </RibbonGroup>
+
+  <div class="ribbon-sep"></div>
+
+  <RibbonGroup label={t().styles.tableStyles} grow>
+    <div class="style-gallery" data-cmd="tableStyle"><TableStylePicker {editor} {tick} inline /></div>
   </RibbonGroup>
 
   <div class="ribbon-sep"></div>
@@ -119,24 +155,6 @@
     <div class="rb-captioned" data-cmd="tableBorders" use:captionClicks>
       <TableBorderPicker {editor} {tick} />
       <span class="rb-caption">{t().borders.title}</span>
-    </div>
-  </RibbonGroup>
-
-  <div class="ribbon-sep"></div>
-
-  <RibbonGroup label={t().ribbon.groups.tableOptions}>
-    <div class="rb-col">
-      <RibbonButton variant="small" icon="headerRow" cmd="headerRow" label={t().styles.regions.headerRow} active={isHeaderRow} onclick={() => run((c) => c.toggleHeaderRowStyle())} />
-      <RibbonButton variant="small" icon="firstColumn" cmd="firstColumn" label={t().styles.regions.firstColumn} active={isHeaderCol} onclick={() => run((c) => c.toggleHeaderColumnStyle())} />
-      <RibbonButton
-        variant="small"
-        icon="headerRow"
-        cmd="repeatHeaderRow"
-        label={t().ribbon.repeatHeaderRow}
-        title={t().ribbon.repeatHeaderRowHint}
-        active={repeatHeader}
-        onclick={() => run((c) => c.updateAttributes('table', { repeatHeader: repeatHeader ? null : true }))}
-      />
     </div>
   </RibbonGroup>
 {:else}
@@ -193,20 +211,42 @@
   <div class="ribbon-sep"></div>
 
   <RibbonGroup label={t().align.section}>
-    {#each VALIGNS as v}
+    <div class="cell-grid">
+      {#each CELL_ALIGNS as a (a.cmd)}
+        <RibbonButton
+          cmd={`cellAlign-${a.cmd}`}
+          icon={a.icon}
+          title={a.label()}
+          active={vAlign === a.v && hAlign === a.h}
+          disabled={!inTable}
+          onclick={() => editor && alignCells(editor, a.v, a.h)}
+        />
+      {/each}
+    </div>
+    <div class="rb-menu-wrap" use:clickOutside={'cellTextFlow'}>
       <RibbonButton
-        cmd={`cellAlign-${v.icon.slice(5)}`}
-        icon={v.icon}
-        title={v.label()}
-        active={vAlign === v.key}
-        onclick={() => editor?.chain().focus().setCellAttribute('verticalAlign', v.key).run()}
+        variant="big"
+        icon={flowIcon}
+        cmd="cellTextFlow"
+        label={t().table.textFlow}
+        title={t().table.textFlow}
+        disabled={!inTable}
+        caret
+        active={isMenuOpen('cellTextFlow')}
+        onclick={() => toggleMenu('cellTextFlow')}
       />
-    {/each}
-  </RibbonGroup>
-
-  <div class="ribbon-sep"></div>
-
-  <RibbonGroup label={t().ribbon.groups.cellSize}>
+      {#if isMenuOpen('cellTextFlow') && inTable}
+        <div class="ribbon-menu" use:anchored role="menu">
+          {#each TEXT_FLOWS as f (f.icon)}
+            <button role="menuitemradio" aria-checked={(textFlow || null) === f.key} class:selected={(textFlow || null) === f.key}
+              data-cmd={`cellTextFlow-${f.icon}`}
+              onclick={() => { closeMenu(); run((c) => c.setCellAttribute('textFlow', f.key)); }}>
+              <Icon name={f.icon} size={16} />{f.label()}
+            </button>
+          {/each}
+        </div>
+      {/if}
+    </div>
     <div class="rb-menu-wrap" use:clickOutside={'cellMargins'}>
       <RibbonButton
         variant="big"
@@ -241,6 +281,11 @@
         </div>
       {/if}
     </div>
+  </RibbonGroup>
+
+  <div class="ribbon-sep"></div>
+
+  <RibbonGroup label={t().ribbon.groups.cellSize}>
     <div class="rb-col">
       <RibbonButton variant="small" icon="distributeCols" cmd="distributeColumns" label={t().ribbon.distributeColumns} disabled={!inTable} onclick={() => run((c) => c.distributeColumns())} />
       <RibbonButton variant="small" icon="distributeRows" cmd="distributeRows" label={t().ribbon.distributeRows} disabled={!inTable} onclick={() => run((c) => c.distributeRows())} />
@@ -360,6 +405,39 @@
   }
 
   .rb-menu-wrap { position: relative; }
+
+  /* Header row, first column, total row … read down each of two columns. */
+  .style-options {
+    display: grid;
+    grid-template-rows: repeat(3, auto);
+    grid-auto-flow: column;
+    align-content: center;
+    gap: 3px 14px;
+  }
+  .check-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    font-family: var(--w-font);
+    font-size: 12px;
+    color: var(--w-text);
+  }
+  .check-row input { margin: 0; }
+  .check-row.muted { color: var(--w-text-dim); }
+  .check-row:has(input:disabled) { opacity: 0.5; }
+  .repeat { align-self: flex-start; margin: 4px 0 0 14px; }
+  .style-gallery { display: flex; flex: 1; min-width: 0; align-self: stretch; }
+
+  /* Three rows of three, as tall as the band. */
+  .cell-grid {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    align-content: center;
+    gap: 0;
+  }
+  /* Full-size glyphs in tight boxes: three rows of them fill the band's height. */
+  .cell-grid :global(.rb-icon) { height: 22px; min-width: 24px; padding: 0 2px; }
 
   /* The Shape Format tab's Size fields (FrameTabs.svelte). */
   .gap-grid { display: grid; grid-template-columns: auto; align-content: center; gap: 3px; }

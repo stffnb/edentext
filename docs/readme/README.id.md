@@ -75,7 +75,7 @@ EdenText adalah pengolah kata berbasis web yang tangguh untuk segala keperluan, 
 - **Kolaborasi waktu nyata** — beberapa orang mengedit satu dokumen secara bersamaan melalui
   sebuah tautan: masing-masing melihat kursor yang lain, ada obrolan sesi, dan tautan hanya baca
   bagi yang cukup mengikuti saja. Terenkripsi end-to-end, sehingga server perantara tidak dapat
-  membaca dokumennya. Memerlukan server relay, lihat [Kolaborasi](#kolaborasi)
+  membaca dokumennya. Langsung bisa dipakai di edentext.app; instalasi sendiri memerlukan server relay, lihat [Kolaborasi](#kolaborasi)
 - **Asisten AI opsional** — dengan penyedia pilihan Anda sendiri atau model lokal;
   menjawab pertanyaan tentang dokumen dan mengeditnya sebagai perubahan terlacak. Dapat
   dimatikan; permintaan langsung dikirim ke penyedia, tanpa melalui server EdenText
@@ -154,8 +154,10 @@ yang diterbitkan bersama setiap rilis sebagai `ghcr.io/stffnb/edentext-relay`. P
   (dalam bahasa Inggris).
 - **Pengembangan:** `npm run relay` di samping `npm run dev`.
 
-Image container aplikasi tanpa `EDENTEXT_RELAY_UPSTREAM` atau proxy sendiri, arsip rilis, dan
-[edentext.app](https://edentext.app) tidak menyediakan sesi.
+Image container aplikasi tanpa `EDENTEXT_RELAY_UPSTREAM` atau proxy sendiri dan arsip rilis tidak
+menyediakan sesi. Di [edentext.app](https://edentext.app) sesi langsung berfungsi, melalui relay di
+`relay.edentext.app` yang dijalankan oleh pengelola proyek di server di Jerman (netcup). Relay ini sama persis dengan yang ada di [`relay/`](../../relay),
+jadi hanya meneruskan data terenkripsi dan tidak menyimpan apa pun darinya.
 
 ## Aplikasi desktop
 
@@ -252,6 +254,8 @@ flowchart TD
   Document <--> Interchange[Impor/ekspor ODT dan DOCX]
   Interchange --> Files[API file browser, unduhan, dan templat]
   Editor --> Tools[Pemeriksaan ejaan, tata bahasa, rumus, dan alat peninjauan]
+  Editor <--> Session[Sesi bersama: Yjs, dienkripsi di browser]
+  Session <-.-> Relay[Server relay: relay/ atau relay.edentext.app]
   Layout --> Render[Halaman yang dapat diedit di browser]
 ```
 
@@ -261,6 +265,8 @@ menjadi halaman yang dapat diedit; lapisan penyimpanan menjaga status lokal dan 
 pemulihan. Impor dan ekspor menerjemahkan model yang sama ke ODT dan DOCX, sementara API file
 browser menyimpan atau mengunduh file hasilnya. Lihat [panduan arsitektur](../architecture/)
 (dalam bahasa Inggris) untuk invarian format dan tata letak.
+
+Sesi bersama mengirim perubahannya dalam bentuk terenkripsi melalui relay, satu-satunya bagian di server, yang hanya meneruskannya dan tidak menyimpan apa pun.
 
 ## Berkontribusi
 
@@ -304,7 +310,7 @@ Document Foundation. `.docx` dan `.odt` didukung demi interoperabilitas.*
 
 *Ini adalah terjemahan dari [README](../../README.md) berbahasa Inggris; jika ada perbedaan, versi bahasa Inggris yang berlaku.*
 
-[^1]: Ukuran transfer terkompresi: ~1,0 MB kode aplikasi, sisanya pemeriksa ejaan dengan
+[^1]: Ukuran transfer terkompresi: ~1,1 MB kode aplikasi, sisanya pemeriksa ejaan dengan
     kamus untuk bahasa browser serta font yang ditampilkan di halaman; kamus bahasa Yunani dan
     Ukraina menambah ~2,5 MB dan ~1,5 MB. Semua yang lain diunduh saat dibutuhkan, lalu disimpan
     untuk penggunaan offline; seluruh font, kamus, dan tesaurus totalnya ~22 MB, atau ~31 MB

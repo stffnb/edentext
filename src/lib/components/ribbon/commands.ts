@@ -172,12 +172,16 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('tableLayout', 'insertRight', (m) => m.ribbon.insertRight),
   c('tableLayout', 'mergeCells', (m) => m.table.mergeCells),
   c('tableLayout', 'splitCells', (m) => m.table.splitCellsAria),
-  ...(['Top', 'Middle', 'Bottom'] as const).map((k) => c('tableLayout', `cellAlign-${k}`, (m) => m.table[`cellAlign${k}`])),
+  ...(['top', 'middle', 'bottom'] as const).flatMap((v) => (['Left', 'Center', 'Right'] as const).map((h) =>
+    c('tableLayout', `cellAlign-${v[0].toUpperCase()}${v.slice(1)}${h}`, (m) => m.table.cellAlignGrid[`${v}${h}`]))),
+  c('tableLayout', 'cellTextFlow', (m) => m.table.textFlow),
+  ...([['textDirectionNone', 'textFlowNone'], ['textDirection', 'textFlowDown'], ['textDirectionUp', 'textFlowUp']] as const)
+    .map(([icon, key]) => c('tableLayout', `cellTextFlow-${icon}`, (m) => m.table[key], 'cellTextFlow')),
   c('tableLayout', 'cellMargins', (m) => m.ribbon.cellMargins),
   c('tableLayout', 'distributeColumns', (m) => m.ribbon.distributeColumns),
   c('tableLayout', 'distributeRows', (m) => m.ribbon.distributeRows),
   c('tableLayout', 'rowBreak', (m) => m.ribbon.rowBreak),
-  ...(['Left', 'Center', 'Right'] as const).map((k) => c('tableLayout', `tableAlign-${k}`, (m) => m.textBox[`align${k}`])),
+  ...(['Left', 'Center', 'Right'] as const).map((k) => c('tableLayout', `tableAlign-${k}`, (m) => m.table[`table${k}`])),
   c('tableLayout', 'tableWidth', (m) => m.toolbarExpanded.hfField(m.image.width)),
   c('tableLayout', 'tableIndent', (m) => m.ribbon.indentLeft),
   c('tableLayout', 'autofitWindow', (m) => m.ribbon.autofitWindow),
