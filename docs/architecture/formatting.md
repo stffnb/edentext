@@ -47,6 +47,10 @@ each justified block's words after layout, re-runs the break rule (`shrinkBreaks
 each shrinking line a negative `word-spacing`, which CSS justification then fills out. A block
 whose greedy breaks do not match the browser's (a float beside it, a tab, a line break, a word
 split around an inline atom) is left alone; the editor's own pulled last line stays shrunk.
+A pass after an edit walks only the top-level blocks the edits since the last one touched
+(their ranges mapped along in `apply`), the rest of the mapped set holds; a forced recalc
+re-measures everything. Its dispatch forces a pagination pass only when none is pending: one
+per keystroke took a 124-page justified document from ~35 to ~120 ms a key.
 
 ## Alignment and direction
 

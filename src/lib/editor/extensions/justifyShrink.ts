@@ -2,7 +2,7 @@ import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
-import { FORCE_PAGE_RECALC, LAYOUT_ANSWER, decoMapping, isSplitPane, pageBreakKey } from './pageBreaks';
+import { FORCE_PAGE_RECALC, LAYOUT_ANSWER, decoMapping, isPaginating, isSplitPane } from './pageBreaks';
 
 // LibreOffice's JustifyLinesWithShrinking (on for a DOCX in compatibilityMode 15): a justified
 // line may take the next words by shrinking its spaces to 75%, when that deviates less than
@@ -149,6 +149,11 @@ export const JustifyShrink = Extension.create({
     let seenForced = 0;
     // A block's spans hold while the block and the layout widths do.
     let cache = new WeakMap<PmNode, Span[]>();
+    // What the edits since the last pass touched, in `dirtyDoc`; outside it the mapped set
+    // still holds. `full` re-walks the whole document (a forced recalc, the first pass).
+    let dirty: { from: number; to: number } | null = null;
+    let dirtyDoc: PmNode | null = null;
+    let full = true;
     return [
       new Plugin<DecorationSet>({
         key: justifyShrinkKey,
@@ -158,7 +163,18 @@ export const JustifyShrink = Extension.create({
             const next = tr.getMeta(justifyShrinkKey) as DecorationSet | undefined;
             if (next) return next;
             if (tr.getMeta(FORCE_PAGE_RECALC) && !tr.getMeta(LAYOUT_ANSWER)) forced++;
-            return old.map(decoMapping(tr), tr.doc);
+            if (!tr.docChanged) return old;
+            const mapping = decoMapping(tr);
+            let from = dirty ? mapping.map(dirty.from, -1) : Infinity;
+            let to = dirty ? mapping.map(dirty.to, 1) : -Infinity;
+            mapping.maps.forEach((m, i) => m.forEach((_a, _b, s, e) => {
+              const rest = mapping.slice(i + 1);
+              from = Math.min(from, rest.map(s, -1));
+              to = Math.max(to, rest.map(e, 1));
+            }));
+            dirty = { from, to };
+            dirtyDoc = tr.doc;
+            return old.map(mapping, tr.doc);
           },
         },
         props: {
@@ -172,6 +188,7 @@ export const JustifyShrink = Extension.create({
             const on = !!paper?.hasAttribute('data-justify-shrink');
             const live = justifyShrinkKey.getState(view.state) ?? DecorationSet.empty;
             if (!on) {
+              full = true;
               if (live !== DecorationSet.empty && live.find().length) {
                 view.dispatch(view.state.tr.setMeta(justifyShrinkKey, DecorationSet.empty).setMeta(FORCE_PAGE_RECALC, true).setMeta(LAYOUT_ANSWER, true).setMeta('addToHistory', false));
               }
@@ -180,9 +197,19 @@ export const JustifyShrink = Extension.create({
             const dom = view.dom as HTMLElement;
             const scale = dom.offsetWidth ? dom.getBoundingClientRect().width / dom.offsetWidth : 1;
             if (!scale) return;
+            const doc = view.state.doc;
+            // Whole top-level blocks around what changed: the spans a block yields are its own.
+            let from = 0, to = doc.content.size;
+            if (!full && dirtyDoc === doc) {
+              if (!dirty) return;
+              const $a = doc.resolve(Math.max(0, Math.min(dirty.from, to)));
+              const $b = doc.resolve(Math.max(0, Math.min(dirty.to, to)));
+              from = $a.depth ? $a.before(1) : $a.pos;
+              to = $b.depth ? $b.after(1) : $b.pos;
+            }
             const decos: Decoration[] = [];
             try {
-              view.state.doc.descendants((node, pos) => {
+              doc.nodesBetween(from, to, (node, pos) => {
                 if (!node.isTextblock) return true;
                 let spans = cache.get(node);
                 if (!spans) {
@@ -197,14 +224,16 @@ export const JustifyShrink = Extension.create({
                 return false;
               });
             } catch { return; }
-            const was = live.find();
+            full = false;
+            dirty = null;
+            const was = live.find(from, to);
             const same = was.length === decos.length && was.every((d, i) => d.from === decos[i].from && d.to === decos[i].to && d.spec.px === decos[i].spec.px);
             if (same) return;
-            view.dispatch(view.state.tr
-              .setMeta(justifyShrinkKey, DecorationSet.create(view.state.doc, decos))
-              .setMeta(FORCE_PAGE_RECALC, true)
-              .setMeta(LAYOUT_ANSWER, true)
-              .setMeta('addToHistory', false));
+            const tr = view.state.tr.setMeta(justifyShrinkKey, live.remove(was).add(doc, decos)).setMeta('addToHistory', false);
+            // A pass still to come measures these spans anyway: an edit's waits for a pause in
+            // the typing, and forcing one would cost a whole pass a keystroke.
+            if (!isPaginating(view)) tr.setMeta(FORCE_PAGE_RECALC, true).setMeta(LAYOUT_ANSWER, true);
+            view.dispatch(tr);
           };
           const schedule = () => {
             if (rafId !== null) cancelAnimationFrame(rafId);
@@ -214,7 +243,7 @@ export const JustifyShrink = Extension.create({
           return {
             update(_v, prev) {
               if (prev.doc === view.state.doc && forced === seenForced) return;
-              if (forced !== seenForced) cache = new WeakMap();
+              if (forced !== seenForced) { cache = new WeakMap(); full = true; }
               seenForced = forced;
               schedule();
             },
