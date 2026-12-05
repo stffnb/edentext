@@ -798,6 +798,9 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
    affordance — the section must read as plain flowing text. */
 .paper .tiptap .columns-node {
   column-fill: balance;
+  /* A multi-column box beside a frame from above would narrow as a whole; it starts below
+     the frame at its full width instead (LibreOffice wraps that column's lines). */
+  clear: both;
 }
 /* Its first block sits flush with the column top — the space above it is dropped there,
    as at a page top (probed: LibreOffice starts both columns level). Zeroing the property
