@@ -16,6 +16,10 @@ A side float **without** an offset stands at its anchor's line, which is where a
 
 CSS queues floats of one side behind each other: a later frame whose line an earlier one still covers — in its own paragraph or reaching down from an earlier block — sits beside it, or below it where it no longer fits, and its text is squeezed to a word a line. Both word processors let the frames overlap, Word only with `allowOverlap` set: without it Word pushes the later frame sideways past the earlier one, out of the text area (seen in Word), so a side-wrapped frame is written with it. `shiftToOffset` (`pageBreaks.ts`, on the frame's first layout and on every pagination pass) measures the line the frame would start on with a box of no width, finds the earlier float of its side and formatting context covering that line, and sets the margins so its outer edge lies against that float's while its box sits at its own x; with none, against the block's edge. The x counts from the column (a cell's or a text box's inside one), not from the anchor's indent: probed, LibreOffice places a `paragraph` frame in a list item from the column on either side. A picture in a list item beside one reaching down from the heading above landed 68mm left of its place and wrapped its text into 10 lines for 6; within tolerance after.
 
+## A frame in a right-to-left paragraph
+
+`wrapOffset` is always the frame's left edge in the column, as DOCX keeps it. ODF's `from-left` x counts from the right edge of its area where the anchor paragraph runs right to left, LibreOffice probed (`paragraph`, `paragraph-content`, `page-content` from the column's, `page` from the page's; the page's own direction plays no part, and `left`/`right` stay physical). The ODT import mirrors it into the column (`anchorRtl`) and the export back (`startRelativeFrames`). LibreOffice's own DOCX writes the same x unmirrored, and reads it back from the left.
+
 ## A floating table
 
 A table Word takes out of the flow (`w:tblpPr` — every cover-page layout has one) is a **frame

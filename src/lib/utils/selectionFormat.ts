@@ -120,11 +120,15 @@ export function shownAlign(view: EditorView): string {
   let value: string | undefined;
   let mixed = false;
   view.state.doc.nodesBetween(from, to, (node, pos) => {
-    if (mixed || (node.type.name !== 'paragraph' && node.type.name !== 'heading')) return;
-    let v = (node.attrs.textAlign as string | null) ?? resolveStyle(styleSheet(), blockStyleName(node)).para.textAlign;
+    if (mixed || !node.isTextblock) return;
+    // A note has no alignment of its own: it shows the one it renders with.
+    const own = node.type.name === 'paragraph' || node.type.name === 'heading';
+    let v = own ? (node.attrs.textAlign as string | null) ?? resolveStyle(styleSheet(), blockStyleName(node)).para.textAlign : null;
     if (!v) {
       const el = view.nodeDOM(pos);
-      v = el instanceof Element && getComputedStyle(el).direction === 'rtl' ? 'right' : 'left';
+      const cs = el instanceof Element ? getComputedStyle(el) : null;
+      const ta = own ? 'start' : (cs?.textAlign ?? 'start').replace(/^-webkit-|^auto$/, (m) => (m === 'auto' ? 'start' : ''));
+      v = ta === 'start' || ta === 'end' ? ((ta === 'end') !== (cs?.direction === 'rtl') ? 'right' : 'left') : ta;
     }
     if (value === undefined) value = v;
     else if (value !== v) mixed = true;
@@ -139,9 +143,9 @@ export function shownDir(view: EditorView): 'ltr' | 'rtl' | '' {
   let value: 'ltr' | 'rtl' | undefined;
   let mixed = false;
   view.state.doc.nodesBetween(from, to, (node, pos) => {
-    if (mixed || (node.type.name !== 'paragraph' && node.type.name !== 'heading')) return;
+    if (mixed || !node.isTextblock) return;
     const el = view.nodeDOM(pos);
-    const v = (node.attrs.dir as 'ltr' | 'rtl' | null) ?? (el instanceof Element && getComputedStyle(el).direction === 'rtl' ? 'rtl' : 'ltr');
+    const v = (node.attrs.dir as 'ltr' | 'rtl' | null | undefined) ?? (el instanceof Element && getComputedStyle(el).direction === 'rtl' ? 'rtl' : 'ltr');
     if (value === undefined) value = v;
     else if (value !== v) mixed = true;
   });

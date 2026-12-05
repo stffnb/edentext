@@ -11,6 +11,7 @@ import { buildOdt } from '../../src/lib/export/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importOdt, sinkOffsetFrames } from '../../src/lib/import/odt';
 import { importDocx } from '../../src/lib/import/docx';
+import { unzipSync, strFromU8 } from 'fflate';
 
 type N = any;
 
@@ -39,6 +40,17 @@ describe('a top-and-bottom frame’s offsets', () => {
     const img = frame(importDocx(await buildDocx(doc, margins, 'portrait')).content);
     expect(img.attrs.wrapOffset).toBeCloseTo(3.5, 2);
     expect(img.attrs.wrapOffsetY).toBeCloseTo(5.75, 2);
+  });
+
+  // LibreOffice counts a right-to-left paragraph's frame x from the column's right edge.
+  it('counts a right-to-left paragraph’s x from the right in ODF and keeps it from the left', async () => {
+    for (const [pageRtl, dir] of [[false, 'rtl'], [true, null]] as const) {
+      const rtl = { type: 'doc', content: [{ ...doc.content[0], attrs: { dir } }] };
+      const bytes = await buildOdt(rtl, margins, 'portrait', undefined, null, 'A4', undefined, undefined, undefined, pageRtl);
+      const x = Number(/<draw:frame[^>]*svg:x="([\d.-]+)cm"/.exec(strFromU8(unzipSync(bytes)['content.xml']))?.[1]);
+      expect(x).toBeCloseTo(17 - 3.5 - (200 * 2.54) / 96, 2);
+      expect(frame((await importOdt(bytes)).content).attrs.wrapOffset).toBeCloseTo(3.5, 2);
+    }
   });
 
   it('leads its paragraph with a band, wherever the file anchors it', () => {

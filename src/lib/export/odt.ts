@@ -1400,6 +1400,22 @@ function stampLang(node: TiptapNode): TiptapNode {
   return node.content?.length ? { ...node, content: node.content.map(stampLang) } : node;
 }
 
+// A right-to-left paragraph's frame x counts from the column's right edge in ODF, where
+// LibreOffice reads it (probed); the editor keeps it from the left, as DOCX does.
+function startRelativeFrames(node: TiptapNode, columnCm: number): TiptapNode {
+  if (!node.content?.length) return node;
+  const block = node.type === 'paragraph' || node.type === 'heading';
+  const rtl = block && (node.attrs?.dir === 'rtl' || (node.attrs?.dir !== 'ltr' && exportPageRtl));
+  const content = node.content.map((c) => {
+    const a = c.attrs;
+    if (!rtl || (c.type !== 'image' && c.type !== 'textBox') || typeof a?.wrapOffset !== 'number' || !a.wrap || a.wrap === 'inline'
+      || a.wrapFromCarrier === true || a.anchorPage) return startRelativeFrames(c, columnCm);
+    const w = typeof a.width === 'number' && a.width > 0 ? a.width : c.type === 'textBox' ? 280 : 0;
+    return startRelativeFrames({ ...c, attrs: { ...a, wrapOffset: columnCm - a.wrapOffset - (w * 2.54) / 96 } }, columnCm);
+  });
+  return { ...node, content };
+}
+
 function replaceTextBoxes(doc: TiptapNode, boxes: TextBoxExport[]): TiptapNode {
   const staged: TiptapNode[] = [];
   const walk = (node: TiptapNode): TiptapNode => {
@@ -6166,7 +6182,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const contentWidthCm = pageWidthCm - margins.left - margins.right;
 
   const withZones: TiptapNode = physicalTables(splitNestedLists(clampListLevels(zoneBlocks.length ? { ...docJson, content: [...(docJson.content ?? []), ...zoneBlocks] } : docJson, MAX_LIST_LEVELS)));
-  const sentinels = replaceRuby(replaceBibEntries(replaceIndexEntries(replaceRevisions(replaceSequenceFields(replaceComments(replaceBookmarks(replaceFormulas(replacePlaceholderFields(replaceDateTimeFields(replaceImages(replaceTabs(replaceHardBreaks(replaceSectionBreaks(replaceNotes(replaceColumns(replaceTextBoxes(replaceNestedTables(replacePageBreaks(replaceTableOfContents(replacePageFields(withZones, hf?.pageCount ?? 1), tocs)), contentWidthCm), textBoxes), columns), notes)))), images), dateFields), placeholderLabels), formulas), crossRefs), commentList), seqFields, seqAnchors), revisionList), indexMarks), bibMarks), rubies);
+  const sentinels = replaceRuby(replaceBibEntries(replaceIndexEntries(replaceRevisions(replaceSequenceFields(replaceComments(replaceBookmarks(replaceFormulas(replacePlaceholderFields(replaceDateTimeFields(replaceImages(replaceTabs(replaceHardBreaks(replaceSectionBreaks(replaceNotes(replaceColumns(replaceTextBoxes(replaceNestedTables(replacePageBreaks(replaceTableOfContents(replacePageFields(startRelativeFrames(withZones, contentWidthCm), hf?.pageCount ?? 1), tocs)), contentWidthCm), textBoxes), columns), notes)))), images), dateFields), placeholderLabels), formulas), crossRefs), commentList), seqFields, seqAnchors), revisionList), indexMarks), bibMarks), rubies);
   const unmerged = markTextEffects(bakeListCharStyles(sentinels, styles), DEFAULT_FONT_SIZE_PT, styles);
   const raw = mergeListItemBlocks(unmerged);
   // Section 1's zones, as the Standard master page carries them. With a variant on, page 1

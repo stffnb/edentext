@@ -195,6 +195,8 @@ type Ctx = {
   // Page and body-text height (cm): what a frame centred on either sits in.
   pageHeightCm: number;
   textHeightCm: number;
+  // Where a right-to-left paragraph's frame counts a page-relative x from.
+  rightMarginCm: number;
   // The page's own direction: a block declaring the same one is inheriting, not
   // formatted, so only a block that differs carries a `dir` attr.
   pageRtl: boolean;
@@ -266,6 +268,13 @@ function wrapModeFromOdf(wrapVal: string | undefined, hpos: string | undefined):
   if (wrapVal === 'left') return 'right'; // text on left ⇒ image on the right
   if (wrapVal === 'right') return 'left'; // text on right ⇒ image on the left
   return hpos && /right/.test(hpos) ? 'right' : 'left';
+}
+
+// Whether the paragraph a frame is anchored in runs right to left.
+function anchorRtl(el: Element, resolver: StyleResolver | undefined): boolean {
+  let p = el.parentElement;
+  while (p && !(p.namespaceURI === NS.text && (p.localName === 'p' || p.localName === 'h'))) p = p.parentElement;
+  return !!p && !!resolver && resolver.paraRtl(resolver.paraProps(p.getAttributeNS(NS.text, 'style-name')));
 }
 
 // draw:transform rotate() is CCW radians; the editor stores CW degrees.
@@ -356,7 +365,7 @@ function asCharGap(gp: PropMap): WrapGap | null {
   return wrapGapAttr(wrapGap({ top: at('top'), right: at('right'), bottom: at('bottom'), left: at('left') }));
 }
 
-function applyFrameRotationAndWrap(el: Element, attrs: Record<string, unknown>, gp: PropMap, contentCm = 0, leftMarginCm = 0, heights?: { pageHeightCm: number; textHeightCm: number; zone?: boolean; wrapSmall?: boolean }): void {
+function applyFrameRotationAndWrap(el: Element, attrs: Record<string, unknown>, gp: PropMap, contentCm = 0, leftMarginCm = 0, heights?: { pageHeightCm: number; textHeightCm: number; zone?: boolean; wrapSmall?: boolean; rightMarginCm?: number; resolver?: StyleResolver }): void {
   const deg = frameRotationDeg(el);
   if (deg) attrs.rotation = deg;
   const anchor = el.getAttributeNS(NS.text, 'anchor-type');
@@ -393,7 +402,13 @@ function applyFrameRotationAndWrap(el: Element, attrs: Record<string, unknown>, 
   // Set against the page's left edge is x 0 there: a cover picture filling the sheet.
   const rawX = hpos === 'from-left' ? placedAt(el, 'x')
     : hpos === 'left' && pageX ? 0 : null;
-  const x = rawX == null ? null : rawX - pageX;
+  let x = rawX == null ? null : rawX - pageX;
+  // In a right-to-left paragraph LibreOffice counts that x from the right edge (probed);
+  // the editor keeps it from the left, as DOCX does.
+  if (x != null && hpos === 'from-left' && hrel !== 'char' && hrel !== 'page-start-margin' && anchorRtl(el, heights?.resolver)) {
+    const w = lengthToCm(el.getAttributeNS(NS.svg, 'width')) ?? 0;
+    x = contentCm - (hrel === 'page' ? rawX! - (heights?.rightMarginCm ?? 0) : rawX!) - w;
+  }
   if (x != null && attrs.wrap) attrs.wrapOffset = Math.round(x * 100) / 100;
   // Where the file names no side (parallel/dynamic), the text takes whichever side of
   // the frame has room: a frame set past the middle of the column is a float on the
@@ -1596,9 +1611,9 @@ function convertHfZone(zoneEl: Element, ctx: Ctx, geo: Parameters<typeof content
 }
 
 // The text width of a page setup; the ODF default page where the file declares none.
-function heightsOf(geo: { margins: PageMargins; orientation: Orientation; format: PageFormat } | null): { pageHeightCm: number; textHeightCm: number } {
+function heightsOf(geo: { margins: PageMargins; orientation: Orientation; format: PageFormat } | null): { pageHeightCm: number; textHeightCm: number; rightMarginCm: number } {
   const h = pageDimsCm(geo?.format ?? 'A4', geo?.orientation ?? 'portrait').h;
-  return { pageHeightCm: h, textHeightCm: h - (geo ? geo.margins.top + geo.margins.bottom : 2 * 2) };
+  return { pageHeightCm: h, textHeightCm: h - (geo ? geo.margins.top + geo.margins.bottom : 2 * 2), rightMarginCm: geo?.margins.right ?? 2.12 };
 }
 
 function contentWidthOf(geo: { margins: PageMargins; orientation: Orientation; format: PageFormat } | null): number {
