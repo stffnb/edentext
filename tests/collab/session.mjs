@@ -518,8 +518,9 @@ try {
     const Orig = WebSocket, send = Orig.prototype.send, sent = window.__collab.session.stats.sent;
     const st = window.__drop = { muted: role === 'mute', silent: false, fired: false, offers: sent[3], answers: sent[5] };
     // A frame kept from the others goes to an id nobody has: the relay still counts it, as it
-    // does every byte of a live line, so the sender's pacing by receipts stays true.
-    const nowhere = (data) => { const f = new Uint8Array(data); new DataView(f.buffer).setUint32(0, 1); return f; };
+    // does every byte of a live line, so the sender's pacing by receipts stays true. A
+    // reconnect's hello is text for the relay and goes as it is.
+    const nowhere = (data) => { if (typeof data === 'string') return data; const f = new Uint8Array(data); new DataView(f.buffer).setUint32(0, 1); return f; };
     Orig.prototype.send = function (data) {
       if (st.silent) return send.call(this, nowhere(data));
       if (sent[3] !== st.offers) {

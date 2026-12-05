@@ -83,7 +83,10 @@ export function collectErrors(page, errors, label = '') {
     const text = String(err);
     if (/ResizeObserver loop/.test(text)) return;
     if (leaving && /due to access control checks/.test(text)) console.log(`  (${label}cancelled by navigation: ${text.slice(0, 100)})`);
-    else errors.push(label + text);
+    else {
+      errors.push(label + text);
+      console.log(`  (${label}page error: ${err.stack?.split('\n').slice(0, 6).join(' ← ') || text})`);
+    }
   });
 }
 
