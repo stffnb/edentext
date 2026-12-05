@@ -30,7 +30,7 @@ const pt: Messages = {
     title: 'Definições',
     documents: 'Gravação automática',
     autosaveHint: 'O documento é guardado neste navegador enquanto escreve, pelo que nada se perde se a página for recarregada ou houver uma falha. Nunca sai do seu computador.',
-    sections: { general: 'Geral', editing: 'Edição', view: 'Ver', review: 'Revisão', collab: 'Colaboração', ai: 'IA', privacy: 'Privacidade' },
+    sections: { general: 'Geral', editing: 'Edição', view: 'Ver', review: 'Revisão', collab: 'Colaboração', ai: 'IA', storage: 'Armazenamento' },
     languageHint: 'Menus, caixas de diálogo e mensagens',
     dateFormat: 'Formato de data e hora',
     dateFormatHint: 'Em comentários, alterações e versões guardadas',

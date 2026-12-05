@@ -401,7 +401,7 @@ try {
   await frame.click('.qa-btn[aria-label="Settings"]');
   const sections = await frame.$$eval('dialog[open] .nav-item', (items) => items.map((e) => e.textContent.trim()));
   await host.keyboard.press('Escape');
-  check(sections.length > 0 && !sections.some((l) => /^(AI|Privacy)$/.test(l)), `embed: Settings shows neither AI nor browser storage (${sections})`);
+  check(sections.length > 0 && !sections.some((l) => /^(AI|Storage)$/.test(l)), `embed: Settings shows neither AI nor browser storage (${sections})`);
   await host.keyboard.press(`${MOD}+s`);
   await host.waitForFunction(() => events.some((m) => m.type === 'saveRequest'), null, { timeout: 5_000 });
   check(true, 'embed: Save asks the host');

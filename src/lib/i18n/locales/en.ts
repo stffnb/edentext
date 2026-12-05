@@ -31,7 +31,7 @@ const en = {
     title: 'Settings',
     documents: 'Autosave',
     autosaveHint: 'Your document is saved in this browser while you write, so a reload or a crash loses nothing. It never leaves your computer.',
-    sections: { general: 'General', editing: 'Editing', view: 'View', review: 'Review', collab: 'Collaboration', ai: 'AI', privacy: 'Privacy' },
+    sections: { general: 'General', editing: 'Editing', view: 'View', review: 'Review', collab: 'Collaboration', ai: 'AI', storage: 'Storage' },
     languageHint: 'Menus, dialogs and messages',
     dateFormat: 'Date and time format',
     dateFormatHint: 'On comments, changes and kept versions',

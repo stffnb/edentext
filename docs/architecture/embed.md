@@ -10,7 +10,7 @@ Another web application can show EdenText in an iframe and keep the document its
   typed inside the frame (provider, endpoint, key) last for the page only, so a page
   framing the editor leaves no name or key behind. Preferences the reader picks (theme,
   language, user name, zoom) still go to `localStorage`, which a browser partitions per
-  embedding site. Settings ▸ Privacy, whose choices are about the browser copy, is hidden.
+  embedding site. Settings ▸ Storage, whose choices are about the browser copy, is hidden.
 - **The host owns the file.** Both chromes and the command search drop New, Open, Browser
   documents, Save As, Save as template and, without a `templates` option, From template
   (`HOST_FILE_COMMANDS`, `templateOffer`). Save, its button and Ctrl+S send

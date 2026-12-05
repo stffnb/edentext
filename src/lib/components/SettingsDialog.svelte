@@ -1,5 +1,5 @@
 <script module lang="ts">
-  export type Section = 'general' | 'editing' | 'view' | 'review' | 'collab' | 'ai' | 'privacy';
+  export type Section = 'general' | 'editing' | 'view' | 'review' | 'collab' | 'ai' | 'storage';
 </script>
 
 <script lang="ts">
@@ -90,18 +90,18 @@
     return `${name} – ${sample}`;
   }
 
-  const SECTIONS: { id: Section; icon: 'settings' | 'autoCorrect' | 'ruler' | 'comment' | 'people' | 'sparkle' | 'lock' }[] = [
+  const SECTIONS: { id: Section; icon: 'settings' | 'autoCorrect' | 'ruler' | 'comment' | 'people' | 'sparkle' | 'save' }[] = [
     { id: 'general', icon: 'settings' },
     { id: 'editing', icon: 'autoCorrect' },
     { id: 'view', icon: 'ruler' },
     { id: 'review', icon: 'comment' },
     { id: 'collab', icon: 'people' },
     { id: 'ai', icon: 'sparkle' },
-    { id: 'privacy', icon: 'lock' },
+    { id: 'storage', icon: 'save' },
   ];
   // Embedded, the host keeps the document, so the browser-storage choices say nothing true;
   // a host that switched the assistant off leaves nothing to set up, nor does a build without a relay.
-  const shown = (id: Section) => !(id === 'privacy' && embedded) && !(id === 'ai' && aiHostOff()) && !(id === 'collab' && !collabRelay());
+  const shown = (id: Section) => !(id === 'storage' && embedded) && !(id === 'ai' && aiHostOff()) && !(id === 'collab' && !collabRelay());
   const THEMES: ThemeMode[] = ['light', 'dark', 'allBlack', 'auto'];
   const LEVELS: Retention[] = ['keep', 'closed', 'none'];
 
@@ -527,7 +527,7 @@
             <div><button class="btn" disabled={!ai.enabled} onclick={() => setAi({ commands: [...ai.commands, { name: '', prompt: '' }] })}>{t().ai.addCommand}</button></div>
           </div>
 
-        {:else if shown('privacy')}
+        {:else if shown('storage')}
           <div class="row stack">
             <div class="info"><div class="name">{t().settings.documents}</div><div class="desc">{t().settings.autosaveHint}</div></div>
             <div class="choices" role="radiogroup" aria-label={t().settings.documents}>
