@@ -550,7 +550,8 @@ class TocView {
     if (entries.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'toc-empty';
-      empty.textContent = t().index.empty[indexKindOf(this.node()?.attrs?.index)];
+      // The hint is in the UI's language: its own script orders it, the page's side places it.
+      empty.appendChild(document.createElement('bdi')).textContent = t().index.empty[indexKindOf(this.node()?.attrs?.index)];
       this.dom.appendChild(empty);
       return;
     }

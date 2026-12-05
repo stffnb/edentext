@@ -531,11 +531,12 @@ function declarations(r: ResolvedStyle): string[] {
   if (p.indent != null || boxed) out.push('margin-inline-start: calc(var(--sec-inset-start, 0px) + var(--ind, 0px) + var(--box-hang, 0px))');
   // The gap the file puts between the text and its rule, on the ruled sides only —
   // a bottom rule must not indent the paragraph or push its first line down.
-  const left = 'calc(var(--pad-left, 0px) - var(--box-hang, 0px))';
+  // The side the text starts at takes the hang back (editor.css --pad-start).
+  const inline = 'padding-inline: calc(var(--pad-start, 0px) - var(--box-hang, 0px)) var(--pad-end, 0px)';
   if (finite(p.borderPadding)) {
     const pad = (side: string) => (drawn[side] ? `${p.borderPadding}pt` : '0px');
-    out.push(`--pad-left: ${pad('left')}`, `padding: ${pad('top')} ${pad('right')} ${pad('bottom')} ${left}`);
-  } else if (boxed) out.push(`padding-left: ${left}`);
+    out.push(`--pad-left: ${pad('left')}`, `--pad-right: ${pad('right')}`, `padding-top: ${pad('top')}`, `padding-bottom: ${pad('bottom')}`, inline);
+  } else if (boxed) out.push(inline);
   return out;
 }
 

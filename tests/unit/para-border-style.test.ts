@@ -65,7 +65,8 @@ describe('a paragraph style’s rule line', () => {
     expect(css).toContain('margin-inline-start: calc(var(--sec-inset-start, 0px) + var(--ind, 0px) + var(--box-hang, 0px))');
     // A unitless 0 in that calc() would void the whole padding shorthand, the rule's gap with it.
     expect(css).toContain('--pad-left: 0px');
-    expect(css).toContain('padding: 0px 0px 4pt calc(var(--pad-left, 0px) - var(--box-hang, 0px))');
+    expect(css).toContain('padding-bottom: 4pt');
+    expect(css).toContain('padding-inline: calc(var(--pad-start, 0px) - var(--box-hang, 0px)) var(--pad-end, 0px)');
   });
 });
 

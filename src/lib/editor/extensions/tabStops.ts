@@ -167,9 +167,10 @@ const cmFrom = (origin: Origin, clientX: number, scale: number): number =>
 // The side a tab carries its advance on: before the tab, so the caret after it sits past the gap.
 const advanceSide = (rtl: boolean) => (rtl ? 'marginRight' : 'marginLeft');
 
-// `tab-rtl` puts a right-to-left mark behind the tab (editor.css), `tab-leader` draws the fill.
+// `tab-set` marks a tab laid out zero-wide behind its gap, `tab-rtl` puts a right-to-left
+// mark behind it (editor.css), `tab-leader` draws the fill.
 const tabClass = (rtl: boolean, leader: boolean) =>
-  [leader && 'tab-leader', rtl && 'tab-rtl'].filter(Boolean).join(' ');
+  ['tab-set', leader && 'tab-leader', rtl && 'tab-rtl'].filter(Boolean).join(' ');
 
 const isRtl = (el: Element): boolean => getComputedStyle(el).direction === 'rtl';
 
@@ -490,8 +491,8 @@ export function layOutZoneTabs(zones: HTMLElement[]): void {
     }
     for (const { tab, width, leader, rtl } of round) {
       tab.style[advanceSide(rtl)] = `${width}px`;
+      tab.className = tabClass(rtl, !!leader);
       if (leader) {
-        tab.className = tabClass(rtl, true);
         tab.dataset.leader = leader;
         tab.style.setProperty('--leader-w', `${width}px`);
       }
@@ -652,7 +653,7 @@ export const TabStops = Extension.create({
                 // The fill is a ::before clipped to the gap (editor.css), so the leader
                 // stays out of the document's text.
                 ? { style: `${advance};--leader-w:${w.width}px`, class: tabClass(!!w.rtl, true), 'data-leader': w.leader }
-                : { style: advance, ...(w.rtl ? { class: tabClass(true, false) } : {}) },
+                : { style: advance, class: tabClass(!!w.rtl, false) },
                 { width: w.width, leader: w.leader, ...(w.rtl ? { rtl: true } : {}), ...(w.over ? { over: w.over } : {}) });
             });
             // A segment past the line end is laid out short of it by its overrun, so the line

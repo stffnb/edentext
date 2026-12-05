@@ -207,13 +207,24 @@
   --pad-left: 0px;
 }
 
+/* A rule's gap is set per side (--pad-left/-right); a right-to-left block starts at the
+   right one. By attribute, the block's own over the page's, as :dir() is lowered. */
+.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10) {
+  --pad-start: var(--pad-left, 0px);
+  --pad-end: var(--pad-right, 0px);
+}
+:is(.tiptap-host, .hf-zone)[dir='rtl'] .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not([dir='ltr']),
+.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)[dir='rtl'] {
+  --pad-start: var(--pad-right, 0px);
+  --pad-end: var(--pad-left, 0px);
+}
 /* LibreOffice draws a paragraph's rule and shading from where a hanging first line
-   starts: the box moves left by the hang and takes it back as padding. The indent
+   starts: the box moves back by the hang and takes it back as padding. The indent
    sources set --ind and --indent-first; a style that draws a box does this itself. */
 .paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):is([data-bg], [data-pborder-top], [data-pborder-right], [data-pborder-bottom], [data-pborder-left]) {
   --box-hang: min(0px, var(--indent-first, 0px));
   margin-inline-start: calc(var(--sec-inset-start, 0px) + var(--ind, 0px) + var(--box-hang));
-  padding-left: calc(var(--pad-left, 0px) - var(--box-hang));
+  padding-inline: calc(var(--pad-start) - var(--box-hang)) var(--pad-end);
 }
 
 /* No paragraph spacing by default, like LibreOffice's Default Paragraph Style and
@@ -829,6 +840,7 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
    to .tiptap: a static header/footer zone carries the same spans. */
 .paper .tab-leader {
   position: relative;
+  --leader-fill: '..................................................................................................................................................................................................................';
 }
 .paper .tab-leader::before {
   position: absolute;
@@ -840,7 +852,7 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   line-height: inherit;
   pointer-events: none;
   /* Long enough to outrun any gap A4 can hold; the box clips the rest. */
-  content: '................................................................................................................................................................................................................';
+  content: var(--leader-fill);
 }
 /* A right-to-left mark behind a right-to-left block's tab: each segment between tabs is
    ordered on its own, as a word processor sets it. Without it Firefox runs left-to-right
@@ -848,14 +860,14 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 .paper .tab-rtl::after {
   content: '\200F';
 }
-.paper .tab-leader[data-leader='-']::before {
-  content: '----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------';
+.paper .tab-leader[data-leader='-'] {
+  --leader-fill: '----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------';
 }
-.paper .tab-leader[data-leader='_']::before {
-  content: '____________________________________________________________________________________________________________________________________________________________________________________________________________';
+.paper .tab-leader[data-leader='_'] {
+  --leader-fill: '____________________________________________________________________________________________________________________________________________________________________________________________________________';
 }
-.paper .tab-leader[data-leader='·']::before {
-  content: '····································································································································································································································';
+.paper .tab-leader[data-leader='·'] {
+  --leader-fill: '····································································································································································································································';
 }
 
 /* The document's own tab interval (storage/tabInterval.ts), LibreOffice's by default. */
@@ -973,6 +985,23 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
    list-item, so the list-item counter and <ol start> keep working. */
 .paper .tiptap li {
   list-style: none;
+}
+/* An item runs the way its first block does: its own `dir`, else the page's (--page-dir),
+   and a list the way its first item does. The UA's `li { text-align: match-parent }` would
+   pin the list's side as left or right; inherited, `start` follows each block's direction. */
+.paper .tiptap :is(ol, ul, li) {
+  direction: var(--page-dir, inherit);
+}
+.paper .tiptap li {
+  text-align: inherit;
+}
+.paper .tiptap li:has(> :first-child[dir='rtl']),
+.paper .tiptap :is(ol, ul):has(> li:first-child > :first-child[dir='rtl']) {
+  direction: rtl;
+}
+.paper .tiptap li:has(> :first-child[dir='ltr']),
+.paper .tiptap :is(ol, ul):has(> li:first-child > :first-child[dir='ltr']) {
+  direction: ltr;
 }
 /* An item opening with a sub-list has no line of its own to label, and counts nothing. */
 .paper .tiptap li:has(> :is(ul, ol):first-child) {
@@ -1589,7 +1618,8 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   position: static;
 }
 /* Past a trailing BR an in-flow mark would open a second line and grow the block. */
-.paper .tiptap .columns-node :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):has(> br.ProseMirror-trailingBreak)::after {
+.paper .tiptap .columns-node :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):has(> br.ProseMirror-trailingBreak):not(:has(> :not(br):not([data-pdf-marker]) + br.ProseMirror-trailingBreak))::after,
+.paper .tiptap .columns-node :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):has(> br.ProseMirror-trailingBreak):has(> * br:last-child)::after {
   content: none;
 }
 
@@ -1601,15 +1631,20 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   display: none;
 }
 
-/* A block ProseMirror ends with a trailing-break BR — an empty one, or one ending in a
-   hard break — has its last line before that BR, not after it. */
-.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):has(> br.ProseMirror-trailingBreak),
-.paper .tiptap li > p:has(> br.ProseMirror-trailingBreak) {
+/* A block ProseMirror ends with a shown trailing-break BR — an empty one, or one ending
+   in a hard break, bare or in its run's marks — has its last line before that BR, not after
+   it. Past an atom the BR is hidden (above), and the mark keeps its place after the atom. */
+.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):has(> br.ProseMirror-trailingBreak):not(:has(> :not(br):not([data-pdf-marker]) + br.ProseMirror-trailingBreak)),
+.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):has(> br.ProseMirror-trailingBreak):has(> * br:last-child),
+.paper .tiptap li > p:has(> br.ProseMirror-trailingBreak):not(:has(> :not(br):not([data-pdf-marker]) + br.ProseMirror-trailingBreak)),
+.paper .tiptap li > p:has(> br.ProseMirror-trailingBreak):has(> * br:last-child) {
   position: relative;
 }
 
-.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):has(> br.ProseMirror-trailingBreak)::after,
-.paper .tiptap li > p:has(> br.ProseMirror-trailingBreak)::after {
+.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):has(> br.ProseMirror-trailingBreak):not(:has(> :not(br):not([data-pdf-marker]) + br.ProseMirror-trailingBreak))::after,
+.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):has(> br.ProseMirror-trailingBreak):has(> * br:last-child)::after,
+.paper .tiptap li > p:has(> br.ProseMirror-trailingBreak):not(:has(> :not(br):not([data-pdf-marker]) + br.ProseMirror-trailingBreak))::after,
+.paper .tiptap li > p:has(> br.ProseMirror-trailingBreak):has(> * br:last-child)::after {
   /* The static position would land past the BR, a line below the block; name the last
      line instead — for an empty block that is also its first. */
   top: calc(100% - 1lh);
@@ -1659,6 +1694,18 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 }
 .paper.show-formatting-marks .tiptap [dir='ltr'] .pm-tab-mark::before {
   content: '→';
+}
+/* A laid-out tab is zero-wide behind its gap (tabStops.ts): the arrow ends the gap instead
+   of covering the next character, and a leader keeps its fill, which already shows the tab. */
+.paper.show-formatting-marks .tiptap .pm-tab-mark.tab-set::before {
+  inset-inline-start: auto;
+  inset-inline-end: 0.1em;
+}
+.paper.show-formatting-marks .tiptap .pm-tab-mark.tab-leader::before {
+  content: var(--leader-fill);
+  inset-inline-end: 0;
+  color: inherit;
+  opacity: 1;
 }
 
 /* A highlight repaints its text in its own colour, not in -webkit-text-fill-color, and outside
