@@ -152,6 +152,9 @@ export const STROKED = {
   chat: ['M1.75 2.25h8.5v5.5H5.5L3.25 9.75v-2H1.75z', 'M12.25 5.75h2v5.5h-1.5v2l-2.25-2H7v-1.5'],
   // A word broken at a hyphen: two stubs with the dash between them.
   pageRtl: ['M14 4H6M14 8H9M14 12H6', 'M6.5 8H2M3.6 6.4 2 8l1.6 1.6'],
+  // A pilcrow at the side the paragraph starts from, the arrow the way it runs.
+  paraLtr: ['M5.5 2.5v7M8 2.5v7M9 2.5H4.75a2 2 0 0 0 0 4h.75', 'M2.5 13h11M11.9 11.4l1.6 1.6-1.6 1.6'],
+  paraRtl: ['M10.5 2.5v7M8 2.5v7M7 2.5h4.25a2 2 0 0 1 0 4h-.75', 'M13.5 13h-11M4.1 11.4 2.5 13l1.6 1.6'],
   hyphenation: ['M2 8h3M11 8h3', 'M6.5 8h3', 'M2 4.5h12M2 11.5h6'],
   // An A with a tick beside it: the letter AutoCorrect fixes, corrected.
   autoCorrect: ['M1.5 12 5 3.5 8.5 12', 'M2.9 9.2h4.2', 'M10 8.5l2 2 3.5-4.5'],

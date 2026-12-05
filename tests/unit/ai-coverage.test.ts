@@ -380,6 +380,7 @@ const RIBBON: Record<string, Entry> = {
   indentMore: check(fmt({ from: 3, list: 'deeper' }), (d) => !!first(first(d, 'listItem')!, 'bulletList'), LIST), indentLess: check([fmt({ from: 3, list: 'deeper' }), fmt({ from: 3, list: 'shallower' })], (d) => !first(first(d, 'listItem')!, 'bulletList'), LIST),
   formattingMarks: UI, lineSpacing: same('paragraph.lineHeight'),
   'align-left': same('paragraph.textAlign'), 'align-center': same('paragraph.textAlign'), 'align-right': same('paragraph.textAlign'), 'align-justify': same('paragraph.textAlign'),
+  'textDir-ltr': same('paragraph.dir'), 'textDir-rtl': same('paragraph.dir'),
   paragraphShading: same('paragraph.backgroundColor'), paragraphBorders: same('paragraph.borderTop'),
   find: na('the model reads the whole document'), replace: same('mark:insertion'),
   aiPane: UI, dictate: na('speech typed at the cursor; the model writes text itself'),

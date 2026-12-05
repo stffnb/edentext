@@ -465,6 +465,8 @@ const ja: Messages = {
     ctrl: 'Ctrl',
     shift: 'Shift',
     alt: 'Alt',
+    shiftLeft: '左Shift',
+    shiftRight: '右Shift',
   },
   align: {
     title: '文字の配置',

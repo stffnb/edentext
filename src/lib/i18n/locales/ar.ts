@@ -483,6 +483,8 @@ const ar: Messages = {
     ctrl: 'Ctrl',
     shift: 'Shift',
     alt: 'Alt',
+    shiftLeft: 'Shift الأيسر',
+    shiftRight: 'Shift الأيمن',
   },
   align: {
     title: 'محاذاة النص',

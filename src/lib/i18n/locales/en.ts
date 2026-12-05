@@ -466,6 +466,8 @@ const en = {
     ctrl: 'Ctrl',
     shift: 'Shift',
     alt: 'Alt',
+    shiftLeft: 'Left Shift',
+    shiftRight: 'Right Shift',
   },
   align: {
     title: 'Text alignment',

@@ -1,4 +1,5 @@
 import { withShortcut } from '../i18n/shortcut';
+import { t } from '../i18n/i18n.svelte';
 
 // Every shortcut this app binds itself, in ProseMirror keymap syntax ('Mod' = Ctrl/Cmd).
 // Ids are stable so a later remapping UI only overrides this map. TipTap's own defaults
@@ -31,6 +32,10 @@ export const DEFAULT_SHORTCUTS = {
   styleStandard: 'Mod-Shift-n',
   indentMore: 'Tab',
   indentLess: 'Shift-Tab',
+  // Word's keys: Ctrl with one Shift key alone, released, runs the paragraph from that side.
+  // No keymap can bind a modifier, so the Shortcuts extension watches the chord itself.
+  textDirLtr: 'Mod-ShiftLeft',
+  textDirRtl: 'Mod-ShiftRight',
 
   // Insert
   link: 'Mod-k',
@@ -110,6 +115,8 @@ export function matchesEvent(e: KeyboardEvent, combo: string): boolean {
   return e.key.toLowerCase() === key.toLowerCase();
 }
 
+const SHIFT_SIDE: Record<string, 'shiftLeft' | 'shiftRight'> = { ShiftLeft: 'shiftLeft', ShiftRight: 'shiftRight' };
+
 // Tooltip hint: 'Mod-Alt-1' → 'Strg+Alt+1' (or '⌘+⌥+1' on Mac).
 export function shortcutHint(id: ShortcutId): string {
   // Callers build ids from a level or a style name, so an unbound one is ordinary.
@@ -117,6 +124,8 @@ export function shortcutHint(id: ShortcutId): string {
   if (!combo0) return '';
   const parts = combo0.split(/-(?!$)/);
   const key = parts.pop() ?? '';
+  const side = SHIFT_SIDE[key];
+  if (side) return withShortcut(`Ctrl+${t().shortcut[side]}`);
   const combo = [
     ...parts.map((p) => (p === 'Mod' ? 'Ctrl' : p)),
     key.length === 1 ? key.toUpperCase() : key,

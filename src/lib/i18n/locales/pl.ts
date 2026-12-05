@@ -477,6 +477,8 @@ const pl: Messages = {
     ctrl: 'Ctrl',
     shift: 'Shift',
     alt: 'Alt',
+    shiftLeft: 'lewy Shift',
+    shiftRight: 'prawy Shift',
   },
   align: {
     title: 'Wyrównanie tekstu',

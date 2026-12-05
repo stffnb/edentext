@@ -464,6 +464,8 @@ const zhHans: Messages = {
     ctrl: 'Ctrl',
     shift: 'Shift',
     alt: 'Alt',
+    shiftLeft: '左 Shift',
+    shiftRight: '右 Shift',
   },
   align: {
     title: '文本对齐方式',

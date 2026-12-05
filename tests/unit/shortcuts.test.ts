@@ -19,6 +19,7 @@ describe('shortcut table', () => {
     expect(shortcutHint('heading1')).toBe('Ctrl+Alt+1');
     expect(shortcutHint('alignCenter')).toBe('Ctrl+E');
     expect(shortcutHint('softHyphen')).toBe('Ctrl+Shift+-');
+    expect(shortcutHint('textDirRtl')).toBe('Ctrl+Right Shift');
   });
 
   // The interface runs the way its language is written, and a key combination keeps
@@ -43,6 +44,33 @@ describe('Delete', () => {
     select(editor, at);
     editor.commands.keyboardShortcut('Delete');
     expect(JSON.stringify(editor.getJSON())).toContain('"textAlign":"center"');
+    editor.destroy();
+  });
+});
+
+// Ctrl with one Shift key, pressed and released alone, sets the paragraph's direction;
+// any other key in between makes it that key's shortcut instead.
+describe('text direction chord', () => {
+  const key = (editor: ReturnType<typeof open>, type: 'keydown' | 'keyup', init: KeyboardEventInit) =>
+    editor.view.dom.dispatchEvent(new KeyboardEvent(type, { bubbles: true, cancelable: true, ...init }));
+  const chord = (editor: ReturnType<typeof open>, code: 'ShiftLeft' | 'ShiftRight', extra?: string) => {
+    key(editor, 'keydown', { key: 'Control', code: 'ControlLeft', ctrlKey: true });
+    key(editor, 'keydown', { key: 'Shift', code, ctrlKey: true, shiftKey: true });
+    if (extra) key(editor, 'keydown', { key: extra, code: `Key${extra.toUpperCase()}`, ctrlKey: true, shiftKey: true });
+    key(editor, 'keyup', { key: 'Shift', code, ctrlKey: true });
+    key(editor, 'keyup', { key: 'Control', code: 'ControlLeft' });
+  };
+
+  it.each([
+    ['Ctrl+Right Shift', 'ShiftRight', undefined, null, 'rtl'],
+    ['Ctrl+Left Shift', 'ShiftLeft', undefined, 'rtl', 'ltr'],
+    ['Ctrl+Shift+S', 'ShiftRight', 's', null, null],
+  ] as const)('%s', (_name, code, extra, before, after) => {
+    const editor = open(`<p${before ? ` dir="${before}"` : ''}>abc</p><p>def</p>`);
+    select(editor, 2);
+    chord(editor, code, extra);
+    expect(editor.state.doc.child(0).attrs.dir).toBe(after);
+    expect(editor.state.doc.child(1).attrs.dir).toBe(null);
     editor.destroy();
   });
 });

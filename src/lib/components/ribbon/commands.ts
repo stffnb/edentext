@@ -68,6 +68,8 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('home', 'formattingMarks', (m) => m.toolbarExpanded.formattingMarks),
   c('home', 'lineSpacing', (m) => m.toolbarExpanded.lineSpacing),
   ...(['left', 'center', 'right', 'justify'] as const).map((a) => c('home', `align-${a}`, (m) => m.align.alignTo(m.align[a]))),
+  c('home', 'textDir-ltr', (m) => `${m.paragraphDialog.textDirection}: ${m.paragraphDialog.dirLtr}`, 'textDir'),
+  c('home', 'textDir-rtl', (m) => `${m.paragraphDialog.textDirection}: ${m.paragraphDialog.dirRtl}`, 'textDir'),
   c('home', 'paragraphShading', (m) => m.toolbarExpanded.paragraphShading),
   c('home', 'paragraphBorders', (m) => m.toolbarExpanded.paragraphBorders),
   c('home', 'find', (m) => m.ribbon.find),

@@ -467,6 +467,8 @@ const fr: Messages = {
     ctrl: 'Ctrl',
     shift: 'Maj',
     alt: 'Alt',
+    shiftLeft: 'Maj gauche',
+    shiftRight: 'Maj droite',
   },
   align: {
     title: 'Alignement du texte',

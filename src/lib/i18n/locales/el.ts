@@ -467,6 +467,8 @@ const el: Messages = {
     ctrl: 'Ctrl',
     shift: 'Shift',
     alt: 'Alt',
+    shiftLeft: 'Αριστερό Shift',
+    shiftRight: 'Δεξί Shift',
   },
   align: {
     title: "Στοίχιση κειμένου",

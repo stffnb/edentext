@@ -469,6 +469,8 @@ const uk: Messages = {
     ctrl: 'Ctrl',
     shift: 'Shift',
     alt: 'Alt',
+    shiftLeft: 'лівий Shift',
+    shiftRight: 'правий Shift',
   },
   align: {
     title: 'Вирівнювання тексту',

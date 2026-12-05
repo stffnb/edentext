@@ -463,6 +463,8 @@ const it: Messages = {
     ctrl: 'Ctrl',
     shift: 'Maiusc',
     alt: 'Alt',
+    shiftLeft: 'Maiusc sinistro',
+    shiftRight: 'Maiusc destro',
   },
   align: {
     title: 'Allineamento testo',

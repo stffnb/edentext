@@ -132,6 +132,22 @@ export function shownAlign(view: EditorView): string {
   return mixed ? '' : (value ?? 'left');
 }
 
+// The direction each selected paragraph runs, its own or the one it inherits (page, table),
+// read off the rendered block. '' where the paragraphs differ.
+export function shownDir(view: EditorView): 'ltr' | 'rtl' | '' {
+  const { from, to } = view.state.selection;
+  let value: 'ltr' | 'rtl' | undefined;
+  let mixed = false;
+  view.state.doc.nodesBetween(from, to, (node, pos) => {
+    if (mixed || (node.type.name !== 'paragraph' && node.type.name !== 'heading')) return;
+    const el = view.nodeDOM(pos);
+    const v = (node.attrs.dir as 'ltr' | 'rtl' | null) ?? (el instanceof Element && getComputedStyle(el).direction === 'rtl' ? 'rtl' : 'ltr');
+    if (value === undefined) value = v;
+    else if (value !== v) mixed = true;
+  });
+  return mixed ? '' : (value ?? 'ltr');
+}
+
 // The language in force across the selection, read like the font: East Asian text its
 // asian language, other text its western one, each from the run, else its block, else
 // the document's pair. '' where the selection mixes two.

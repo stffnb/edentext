@@ -463,6 +463,8 @@ const es: Messages = {
     ctrl: 'Ctrl',
     shift: 'Mayús',
     alt: 'Alt',
+    shiftLeft: 'Mayús izquierda',
+    shiftRight: 'Mayús derecha',
   },
   align: {
     title: 'Alineación del texto',

@@ -48,6 +48,7 @@ the tooltips (via `withShortcut`, which localizes Ctrl/Shift/Alt and swaps in �
   off `event.code` (`Digit0`–`Digit6`) instead — and **Heading's own `Mod-Alt-N` is dropped**
   (`extensions.ts`): every keymap plugin runs ahead of every `addProseMirrorPlugins` one, whatever
   the extension priority, and `toggleHeading` sets the level without the heading's named style.
+- **Text direction** is Word's chord: Ctrl with the right (left) Shift key, pressed and released alone, runs the paragraph right to left (left to right). No keymap binds a modifier, so `handleDOMEvents.keydown` arms it (it sees every key, keymaps included) and a modifier's keyup fires it; another key, a click or blur disarms it.
 - **F3 is shared**: AutoText expands a shortcut at the caret (both word processors' key), and the app's find-next runs only where it did not — the window handler bails on `defaultPrevented`, which the editor's keymap sets when a binding took the key.
 - Deliberate resolutions: `Mod-m` stays LibreOffice's *clear formatting* (Word's
   increase-indent is Tab); `Ctrl+1/2/5` are Word's **line spacing**, so headings are

@@ -40,11 +40,11 @@ export const ISLAND_PLACE: Record<string, { tab: Category | null; via?: string }
 export const RIBBON_ONLY = new Set(['tableDelete', 'shapeWidth', 'shapeHeight', 'shapeRotation', 'borderDash', 'tableWidth', 'tableIndent']);
 
 /** The control that opens a command's menu in the island, if it sits in one: a style
- *  in the first row's gallery, an alignment in its menu. */
+ *  in the first row's gallery, an alignment or text direction in the alignment menu. */
 export function islandVia(cmd: RibbonCommand): string | undefined {
   if (cmd.id in ISLAND_PLACE) return ISLAND_PLACE[cmd.id].via;
   if (cmd.id.startsWith('style-')) return 'styleGallery';
-  if (cmd.id.startsWith('align-')) return 'alignMenu';
+  if (cmd.id.startsWith('align-') || cmd.id.startsWith('textDir-')) return 'alignMenu';
   if (cmd.id.startsWith('tableDelete-')) return undefined;
   return cmd.via;
 }

@@ -3,7 +3,8 @@
   import { t } from '../i18n/i18n.svelte';
   import AlignIcon from './AlignIcon.svelte';
   import { shortcutHint, type ShortcutId } from '../editor/shortcuts';
-  import { shownAlign } from '../utils/selectionFormat';
+  import { shownAlign, shownDir } from '../utils/selectionFormat';
+  import Icon from './ribbon/Icon.svelte';
 
   import type { AlignValue } from './AlignIcon.svelte';
 
@@ -18,6 +19,8 @@
   // Empty string when the selection spans paragraphs/headings with different alignments.
   let currentAlign = $derived<AlignValue | ''>(tick < 0 || !editor ? 'left' : (shownAlign(editor.view) as AlignValue | ''));
 
+  let currentDir = $derived(tick < 0 || !editor ? 'ltr' : shownDir(editor.view));
+
   let alignOpen = $state(false);
 
   function openAlignPicker() {
@@ -29,6 +32,12 @@
     if (!editor) return;
     alignOpen = false;
     editor.chain().focus().setTextAlign(value).run();
+  }
+
+  function pickDir(value: 'ltr' | 'rtl') {
+    if (!editor) return;
+    alignOpen = false;
+    editor.chain().focus().setTextDirection(value).run();
   }
 
   function alignPickerClickOutside(node: HTMLElement) {
@@ -60,6 +69,19 @@
         >
           <AlignIcon value={a} />
           <span>{t().align[a]}</span>
+        </button>
+      {/each}
+      <div class="align-section-label">{t().paragraphDialog.textDirection}</div>
+      {#each (['ltr', 'rtl'] as const) as d}
+        <button
+          class="align-option"
+          data-cmd={`textDir-${d}`}
+          class:active={currentDir === d}
+          onclick={() => pickDir(d)}
+          title={`${d === 'rtl' ? t().paragraphDialog.dirRtl : t().paragraphDialog.dirLtr} (${shortcutHint(d === 'rtl' ? 'textDirRtl' : 'textDirLtr')})`}
+        >
+          <Icon name={d === 'rtl' ? 'paraRtl' : 'paraLtr'} size={16} />
+          <span>{d === 'rtl' ? t().paragraphDialog.dirRtl : t().paragraphDialog.dirLtr}</span>
         </button>
       {/each}
     </div>

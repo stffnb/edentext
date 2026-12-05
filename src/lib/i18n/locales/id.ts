@@ -463,6 +463,8 @@ const id: Messages = {
     ctrl: 'Ctrl',
     shift: 'Shift',
     alt: 'Alt',
+    shiftLeft: 'Shift kiri',
+    shiftRight: 'Shift kanan',
   },
   align: {
     title: 'Perataan teks',

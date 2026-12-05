@@ -463,6 +463,8 @@ const de: Messages = {
     ctrl: 'Strg',
     shift: 'Umschalt',
     alt: 'Alt',
+    shiftLeft: 'Umschalt links',
+    shiftRight: 'Umschalt rechts',
   },
   align: {
     title: 'Textausrichtung',

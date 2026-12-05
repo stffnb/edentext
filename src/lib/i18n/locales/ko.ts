@@ -465,6 +465,8 @@ const ko: Messages = {
     ctrl: 'Ctrl',
     shift: 'Shift',
     alt: 'Alt',
+    shiftLeft: '왼쪽 Shift',
+    shiftRight: '오른쪽 Shift',
   },
   align: {
     title: '텍스트 맞춤',

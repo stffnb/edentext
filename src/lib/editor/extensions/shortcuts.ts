@@ -95,9 +95,37 @@ export const Shortcuts = Extension.create({
 
   addProseMirrorPlugins() {
     const editor = this.editor;
+    // The Shift key last pressed, and the direction chord (Mod with that Shift) while no other
+    // key or click has joined it. Read in keydown, which sees every key before any keymap.
+    let shiftCode = '';
+    let chord: 'ltr' | 'rtl' | null = null;
+    const MODIFIERS = ['Shift', 'Control', 'Meta'];
+    const CHORDS: Record<string, 'ltr' | 'rtl'> = { [DEFAULT_SHORTCUTS.textDirLtr]: 'ltr', [DEFAULT_SHORTCUTS.textDirRtl]: 'rtl' };
     return [
       new Plugin({
         props: {
+          handleDOMEvents: {
+            keydown(_view, event) {
+              if (event.key === 'Shift') shiftCode = event.code;
+              const held = MODIFIERS.includes(event.key) && (event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey;
+              chord = held ? (CHORDS[`Mod-${shiftCode}`] ?? null) : null;
+              return false;
+            },
+            keyup(_view, event) {
+              const dir = chord;
+              if (!MODIFIERS.includes(event.key)) return false;
+              chord = null;
+              return !!dir && editor.chain().focus().setTextDirection(dir).run();
+            },
+            mousedown() {
+              chord = null;
+              return false;
+            },
+            blur() {
+              chord = null;
+              return false;
+            },
+          },
           // Ctrl+Alt+N can't go through the keymap: Windows reads Ctrl+Alt as AltGr, so
           // event.key is layout-dependent (German AltGr+2 = '²') and prosemirror-keymap
           // skips its keyCode fallback for exactly this combination.

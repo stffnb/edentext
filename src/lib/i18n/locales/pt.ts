@@ -463,6 +463,8 @@ const pt: Messages = {
     ctrl: 'Ctrl',
     shift: 'Shift',
     alt: 'Alt',
+    shiftLeft: 'Shift esquerdo',
+    shiftRight: 'Shift direito',
   },
   align: {
     title: 'Alinhamento de texto',

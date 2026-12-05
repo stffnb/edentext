@@ -12,7 +12,7 @@
   import ParagraphBorderPicker from '../../ParagraphBorderPicker.svelte';
   import { anchored, clickOutside, isMenuOpen, toggleMenu, closeMenu } from '../menu.svelte';
   import { formatDecimal } from '../../../i18n/number';
-  import { uniformMarkColor, uniformBlockAttr, hasAsianLanguage, shownAlign } from '../../../utils/selectionFormat';
+  import { uniformMarkColor, uniformBlockAttr, hasAsianLanguage, shownAlign, shownDir } from '../../../utils/selectionFormat';
   import { stepFontSize } from '../../../editor/extensions/shortcuts';
 
   import { clipboardCommand, readClipboard } from '../../../editor/contextMenuItems';
@@ -80,6 +80,7 @@
   let isOrderedList = $derived(tick >= 0 && !!editor
     && (editor.isActive('orderedList') || (inChapterHeading(editor.state) && !outlineIsEmpty(sheet.outline))));
   let align = $derived(tick >= 0 && editor ? shownAlign(editor.view) : '');
+  let dir = $derived(tick >= 0 && editor ? shownDir(editor.view) : '');
 
   let fontColor = $derived(tick >= 0 && editor ? uniformMarkColor(editor.state, 'textStyle') : null);
   let highlight = $derived(tick >= 0 && editor ? uniformMarkColor(editor.state, 'highlight') : null);
@@ -389,6 +390,21 @@
       <span class="rb-mini-sep"></span>
       <RibbonButton cmd="indentLess" icon="indentLess" title={t().toolbarExpanded.decreaseIndent} onclick={() => changeIndent(-1)} />
       <RibbonButton cmd="indentMore" icon="indentMore" title={t().toolbarExpanded.increaseIndent} onclick={() => changeIndent(1)} />
+      <span class="rb-mini-sep"></span>
+      <div class="rb-menu-wrap" use:clickOutside={'textDir'}>
+        <RibbonButton cmd="textDir" icon={dir === 'rtl' ? 'paraRtl' : 'paraLtr'} title={t().paragraphDialog.textDirection} caret active={isMenuOpen('textDir')} onclick={() => toggleMenu('textDir')} />
+        {#if isMenuOpen('textDir')}
+          <div class="ribbon-menu" use:anchored role="menu">
+            {#each (['ltr', 'rtl'] as const) as d}
+              <button data-cmd={`textDir-${d}`} class:selected={dir === d} onclick={() => { closeMenu(); editor?.chain().focus().setTextDirection(d).run(); }}>
+                <Icon name={d === 'rtl' ? 'paraRtl' : 'paraLtr'} size={16} />
+                {d === 'rtl' ? t().paragraphDialog.dirRtl : t().paragraphDialog.dirLtr}
+                <span class="menu-key">{shortcutHint(d === 'rtl' ? 'textDirRtl' : 'textDirLtr')}</span>
+              </button>
+            {/each}
+          </div>
+        {/if}
+      </div>
       <span class="rb-mini-sep"></span>
       <RibbonButton cmd="formattingMarks" icon="pilcrow" title={`${t().toolbarExpanded.formattingMarks} (${shortcutHint('formattingMarks')})`} active={showFormattingMarks} onclick={() => (showFormattingMarks = !showFormattingMarks)} />
     </div>

@@ -469,6 +469,8 @@ const ru: Messages = {
     ctrl: 'Ctrl',
     shift: 'Shift',
     alt: 'Alt',
+    shiftLeft: 'левый Shift',
+    shiftRight: 'правый Shift',
   },
   align: {
     title: 'Выравнивание текста',
