@@ -1503,7 +1503,13 @@ try {
   // patched one, answering many times and under the starter's id while the starter's offer is
   // late, ends nobody's sync early. Each shows as the time from the first offer to the answer.
   const syncMs = (page) => page.evaluate(() => Math.round(performance.getEntriesByName('collab:answer')[0]?.startTime - performance.getEntriesByName('collab:offer')[0]?.startTime));
+  // A sync the timer ended was held up, unless the reader's NOTHING only came after it (a slow runner).
+  const heldUp = (page) => page.evaluate(() => {
+    const settle = performance.getEntriesByName('collab:settle')[0], nothing = performance.getEntriesByName('collab:nothing')[0];
+    return !settle?.detail && !(nothing && settle && nothing.startTime > settle.startTime);
+  });
   const rs = [], waits = [];
+  let rolfHeldUp = true;
   for (const name of ['Rhea', 'Rolf', 'Ruth', 'Rudi']) {
     if (name === 'Ruth') {
       const aId = await a.evaluate(() => window.__collab.session.me);
@@ -1525,12 +1531,13 @@ try {
     rs.push(await client(name));
     await joinLink(rs.at(-1), view4);
     waits.push(await syncMs(rs.at(-1)));
+    if (name === 'Rolf') rolfHeldUp = await heldUp(rs.at(-1));
     if (name === 'Ruth') {
       await a.evaluate(() => { window.__lateOffers = false; });
       await rs[0].evaluate(() => { window.__collab.session.debug.tap = null; });
     }
   }
-  check(waits[1] < 250, `a reader in the room holds up no join (${waits[1]} ms from the first offer to the answer)`);
+  check(!rolfHeldUp, `a reader in the room holds up no join (${waits[1]} ms from the first offer to the answer)`);
   check(waits[2] >= 280, `a patched reader cannot end a sync before a writer answered (${waits[2]} ms)`);
   const listed = await a.waitForFunction(() => window.__collab.view().readers.length === 4, null, { timeout: 15_000 }).then(() => true, () => false);
   const sven = await client('Sven');

@@ -532,6 +532,7 @@ function connect(editor: Editor, keys: SessionKeys, host: SessionHost, ydoc: Y.D
     if (!round || round.done) return;
     round.done = true;
     clearTimeout(round.settle);
+    performance.mark('collab:settle', { detail: heardAll(round) }); // false: the timer ended it
     pull();
   };
   const pull = () => {
@@ -603,6 +604,7 @@ function connect(editor: Editor, keys: SessionKeys, host: SessionHost, ydoc: Y.D
       else round.settle ??= setTimeout(settle, SETTLE_MS);
     } else if (kind === NOTHING && round) {
       round.idle.add(v.getUint32(5));
+      performance.mark('collab:nothing');
       if (!round.done && heardAll(round)) settle();
     } else if (kind === PULL) {
       const sv = plain.subarray(9), seen = sv.join();
