@@ -1518,6 +1518,8 @@ const id: Messages = {
       glow: 'Cahaya',
       relief: 'Relief',
       clear: 'Hapus efek teks',
+      hidden: 'Tersembunyi',
+      hiddenHint: 'Teks tersembunyi hanya terlihat saat tanda pemformatan ditampilkan dan tidak pernah dicetak',
       noOutline: 'Tanpa kerangka',
       noShadow: 'Tanpa bayangan',
       noGlow: 'Tanpa cahaya',
@@ -1723,7 +1725,6 @@ const id: Messages = {
     formulasSkipped: 'Beberapa rumus tidak dapat dibaca dan dilewati',
     columnsReduced: 'Bagian dengan lebih dari 3 kolom dikurangi menjadi 3 kolom',
     movedOutOfColumns: 'Kotak teks di dalam tata letak multikolom dipindahkan ke luar kolom',
-    hiddenText: 'Teks tersembunyi telah dihapus',
     missingFonts: (fonts) => `Font berikut tidak terinstal dan ditampilkan dengan font pengganti: ${fonts}`,
   },
   password: {

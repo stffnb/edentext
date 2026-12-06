@@ -1684,6 +1684,25 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   margin-inline-start: 0;
 }
 
+/* Hidden text (hiddenText.ts): out of the page and its layout, shown dotted under the
+   formatting marks. A paragraph all of it hidden keeps no line and no spacing either.
+   The style rules for a hiding style come from styleSheet.ts (hiddenRules). */
+.paper:not(.show-formatting-marks) .tiptap [data-hidden='true'] {
+  display: none;
+}
+.paper:not(.show-formatting-marks) .tiptap .pm-hidden-block {
+  height: 0 !important;
+  min-height: 0 !important;
+  margin-block: 0 !important;
+  padding-block: 0 !important;
+  border-block-width: 0 !important;
+  overflow: hidden;
+}
+.paper.show-formatting-marks .tiptap [data-hidden='true'] {
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+}
+
 .paper.show-formatting-marks .tiptap .pm-space-mark {
   position: relative;
 }
@@ -1967,6 +1986,19 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   .paper.show-formatting-marks .tiptap .pm-space-mark::before,
   .paper.show-formatting-marks .tiptap .pm-tab-mark::before {
     content: none;
+  }
+
+  /* Hidden text never prints, whatever the screen shows. */
+  .paper .tiptap [data-hidden='true'] {
+    display: none;
+  }
+  .paper .tiptap .pm-hidden-block {
+    height: 0 !important;
+    min-height: 0 !important;
+    margin-block: 0 !important;
+    padding-block: 0 !important;
+    border-block-width: 0 !important;
+    overflow: hidden;
   }
 
   .paper.show-formatting-marks .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::after {

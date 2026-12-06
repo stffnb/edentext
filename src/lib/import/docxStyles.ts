@@ -49,6 +49,7 @@ export type RunProps = {
   positionPt?: number;     // w:position: pt above the baseline (negative = below)
   emphasis?: Emphasis | false; // w:em; false = a run switching the style's off
   outline?: boolean;       // w:outline
+  hidden?: boolean;        // w:vanish
   shadow?: boolean;        // w:shadow
   relief?: Relief | 'none'; // w:emboss / w:imprint; 'none' = a run switching the style's off
   textOutline?: TextOutline; // w14:textOutline
@@ -163,6 +164,7 @@ export function parseRunProps(rPr: Element | null | undefined, colorOf?: (holder
       case 'dstrike': { const on = toggle(child); p.doubleStrike = on; if (on) p.strike = true; break; }
       case 'caps': case 'smallCaps': readCaps(p, child); break;
       case 'outline': p.outline = toggle(child); break;
+      case 'vanish': p.hidden = toggle(child); break;
       case 'shadow': p.shadow = toggle(child); break;
       // Both on is engraved, as LibreOffice reads it; an off toggle switches a style's off.
       case 'emboss': if (p.relief !== 'engraved') p.relief = toggle(child) ? 'embossed' : 'none'; break;

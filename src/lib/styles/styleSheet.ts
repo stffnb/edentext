@@ -70,6 +70,8 @@ export type TextProps = {
   textShadow?: TextShadow;
   textGlow?: TextGlow;
   textFxRaw?: W14El[];
+  // Hidden text (hiddenText.ts); false shows what a parent style hides.
+  hidden?: boolean;
   // Language tags ('en-US'), western and asian. Carried here so a paragraph's languages
   // can be baked onto its runs, which is the only place Word reads one from.
   lang?: string;
@@ -540,15 +542,30 @@ function declarations(r: ResolvedStyle): string[] {
   return out;
 }
 
+// Hidden text leaves the page and the printout, unless the formatting marks show it
+// (dotted, as a word processor marks it); a hidden paragraph keeps no line, no space.
+// editor.css holds the same rules for a run's own `data-hidden` and `.pm-hidden-block`.
+const HIDE_BLOCK = 'height: 0 !important; min-height: 0 !important; margin-block: 0 !important; padding-block: 0 !important; border-block-width: 0 !important; overflow: hidden';
+function hiddenRules(selector: string, block: boolean): string[] {
+  const hide = block ? HIDE_BLOCK : 'display: none';
+  return [
+    `.paper:not(.show-formatting-marks) .tiptap ${selector} {\n  ${hide};\n}`,
+    `@media print {\n  .paper .tiptap ${selector} {\n    ${hide};\n  }\n}`,
+    `.paper.show-formatting-marks .tiptap ${selector} {\n  text-decoration-line: underline;\n  text-decoration-style: dotted;\n}`,
+  ];
+}
+
 // The document stylesheet: one rule per style, keyed by the block's data-style attr,
 // plus per-level fallbacks for headings that carry no style name (imported documents).
 // Specificity beats editor.css's `.paper .tiptap hN`; inline attrs/marks still win.
 export function styleCss(sheet: StyleSheet): string {
   const rules: string[] = [];
   for (const style of Object.values(sheet.character ?? {})) {
-    const decls = declarations(resolveStyle(sheet, style.name, 'character'));
-    if (!decls.length) continue;
+    const resolved = resolveStyle(sheet, style.name, 'character');
+    const decls = declarations(resolved);
     const attr = `[data-char-style="${cssString(style.name)}"]`;
+    if (resolved.text.hidden) rules.push(...hiddenRules(attr, false));
+    if (!decls.length) continue;
     rules.push(`.paper .tiptap ${attr} {\n  ${decls.join(';\n  ')};\n}`);
   }
   for (const style of Object.values(sheet.paragraph)) {
@@ -557,8 +574,9 @@ export function styleCss(sheet: StyleSheet): string {
     // A character indent counts in the style's size, whatever the block's own mark or
     // runs say (probed in LibreOffice); indent.ts reads it.
     if (finite(resolved.text.fontSizePt)) decls.push(`--char-unit: ${resolved.text.fontSizePt}pt`);
-    if (!decls.length) continue;
     const attr = `[data-style="${cssString(style.name)}"]`;
+    if (resolved.text.hidden) rules.push(...hiddenRules(attr, true));
+    if (!decls.length) continue;
     const selectors = [`.paper .tiptap ${attr}`];
     if (style.outlineLevel) selectors.push(`.paper .tiptap h${style.outlineLevel}:not([data-style])`);
     if (style.outlineLevel === 1) selectors.push('.paper .tiptap .toc-title'); // the index heads its list like any chapter

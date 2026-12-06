@@ -1539,6 +1539,8 @@ const ar: Messages = {
       glow: 'توهج',
       relief: 'نقش',
       clear: 'مسح تأثيرات النص',
+      hidden: 'مخفي',
+      hiddenHint: 'لا يظهر النص المخفي إلا عند إظهار علامات التنسيق، ولا يُطبع أبدًا',
       noOutline: 'بلا مخطط',
       noShadow: 'بلا ظل',
       noGlow: 'بلا توهج',
@@ -1743,7 +1745,6 @@ const ar: Messages = {
     formulasSkipped: 'تعذّرت قراءة بعض المعادلات فتم تخطيها',
     columnsReduced: 'قُلّصت المقاطع التي تضم أكثر من 3 أعمدة إلى 3 أعمدة',
     movedOutOfColumns: 'نُقلت مربعات النص الموجودة داخل تخطيط متعدد الأعمدة إلى خارج الأعمدة',
-    hiddenText: 'أُزيل النص المخفي',
     missingFonts: (fonts) => `هذه الخطوط غير مثبّتة فعُرض نصها بخط بديل: ${fonts}`,
   },
   password: {

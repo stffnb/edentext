@@ -7,6 +7,7 @@ import type { Node as PmNode, Schema } from '@tiptap/pm/model';
 import { blockStyleName } from './paragraphStyle';
 import { markupView } from '../../storage/markup.svelte';
 import { highlightPlugin } from './highlights';
+import { hiddenTextShown, isHiddenRun } from './hiddenText';
 import { scrollPosIntoView } from './overlay';
 import type { StyleSheet } from '../../styles/styleSheet';
 
@@ -148,6 +149,8 @@ function findMatches(doc: PmNode, re: RegExp | null, format?: FormatSpec, fold =
   if (!re && !hasFormat(format)) return [];
   // Struck text is no text to find or replace, unless the view shows the original.
   const unread = markupView().hideInsertions ? 'insertion' : 'deletion';
+  // Hidden text is found only while the formatting marks show it (hiddenText.ts).
+  const skipHidden = !hiddenTextShown();
   const matches: Match[] = [];
   doc.descendants((node, pos) => {
     if (!node.isTextblock) return true;
@@ -158,6 +161,7 @@ function findMatches(doc: PmNode, re: RegExp | null, format?: FormatSpec, fold =
     const ok: boolean[] = []; // ok[i] = char i carries every mark the search asks for
     node.forEach((child, offset) => {
       if (child.marks.some((m) => m.type.name === unread)) return;
+      if (skipHidden && isHiddenRun(child.marks)) return;
       const marked = !format || runMatches(child.marks, format, wanted);
       if (child.isText) {
         const t = child.text ?? '';

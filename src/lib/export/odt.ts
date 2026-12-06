@@ -4440,6 +4440,14 @@ function markTextEffects(node: TiptapNode, baseSizePt = DEFAULT_FONT_SIZE_PT, sh
       && !node.marks?.some((m) => m.type === 'textStyle' && m.attrs?.color)) {
       extra = `${extra} style:use-window-font-color="true"`.trim();
     }
+    // Nor do the style's effects and hidden text, which odf-kit's run formatting cannot
+    // bake: they go into the run's own style, the named one becoming its parent.
+    if (cs) {
+      const own = node.marks?.find((m) => m.type === 'textStyle')?.attrs ?? {};
+      const fx = Object.entries(effectsToOdf(resolveStyle(sheet, cs, 'character').text))
+        .filter(([k]) => !extra.includes(`${k}=`) && !Object.keys(effectsToOdf(own)).includes(k));
+      if (fx.length) extra = `${extra} ${fx.map(([k, v]) => `${k}="${v}"`).join(' ')}`.trim();
+    }
     // odf-kit reads the marks itself and has no automatic colour: the extra props carry it.
     const marks = node.marks?.map((m) => m.type === 'textStyle' && m.attrs?.color === AUTO_COLOR ? { ...m, attrs: { ...m.attrs, color: null } } : m);
     // The empty trailing pair marks where the run ends: a bare run following would
@@ -4484,7 +4492,7 @@ function bakeMarks(marks: TiptapMark[], t: TextProps): TiptapMark[] {
   if (t.fontFamilyAsian) attrs.fontFamilyAsian = t.fontFamilyAsian;
   if (t.fontSizePt != null) attrs.fontSize = `${t.fontSizePt}pt`;
   if (t.color) attrs.color = t.color;
-  for (const key of ['outline', 'shadow', 'relief', 'textOutline', 'textShadow', 'textGlow', 'textFxRaw'] as const) if (t[key] != null) attrs[key] = t[key];
+  for (const key of ['outline', 'shadow', 'relief', 'textOutline', 'textShadow', 'textGlow', 'textFxRaw', 'hidden'] as const) if (t[key] != null) attrs[key] = t[key];
   for (const [key, value] of Object.entries(own)) if (value != null) attrs[key] = value;
   // An explicit weight is the un-bold channel and outranks the style's bold.
   const flags = [[t.bold && own.fontWeight == null, 'bold'], [t.italic && own.fontStyle == null, 'italic'],

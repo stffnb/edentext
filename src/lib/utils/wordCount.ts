@@ -1,4 +1,5 @@
 import type { Node as PmNode } from 'prosemirror-model';
+import { hiddenTextShown, isHiddenRun } from '../editor/extensions/hiddenText';
 
 export interface TextStats {
   words: number;
@@ -30,12 +31,28 @@ function countWords(text: string): number {
 // Count words/characters/paragraphs over a document range. Block boundaries become
 // newlines so words never merge across paragraphs; newlines aren't counted as
 // characters (they stand in for paragraph/line marks).
+// Hidden text counts only while the formatting marks show it, as it is searched.
 export function countText(doc: PmNode, from: number, to: number): TextStats {
-  return from === 0 && to === doc.content.size ? wholeText(doc) : rangeText(doc, from, to);
+  const skip = !hiddenTextShown();
+  return from === 0 && to === doc.content.size ? wholeText(doc, skip) : rangeText(doc, from, to, skip);
 }
 
-function rangeText(doc: PmNode, from: number, to: number): TextStats {
-  const text = doc.textBetween(from, to, '\n', leafText);
+// textBetween without the hidden runs.
+function shownText(doc: PmNode, from: number, to: number): string {
+  let text = '';
+  doc.nodesBetween(from, to, (node, pos) => {
+    if (node.isText) {
+      if (!isHiddenRun(node.marks)) text += node.text!.slice(Math.max(from, pos) - pos, to - pos);
+    } else if (node.isLeaf) {
+      if (!isHiddenRun(node.marks)) text += leafText(node);
+    } else if (node.isBlock && text && !text.endsWith('\n')) text += '\n';
+    return true;
+  });
+  return text;
+}
+
+function rangeText(doc: PmNode, from: number, to: number, skipHidden: boolean): TextStats {
+  const text = skipHidden ? shownText(doc, from, to) : doc.textBetween(from, to, '\n', leafText);
   let paragraphs = 0;
   doc.nodesBetween(from, to, (node) => {
     if (node.type.name === 'paragraph' || node.type.name === 'heading') paragraphs++;
@@ -50,12 +67,13 @@ function rangeText(doc: PmNode, from: number, to: number): TextStats {
 
 // The whole document as the sum of its top-level blocks, each kept per node: a block
 // boundary is a word boundary, so the counts add up, and an edit recounts one block.
-const blockStats = new WeakMap<PmNode, TextStats>();
-function wholeText(doc: PmNode): TextStats {
+const blockStats = [new WeakMap<PmNode, TextStats>(), new WeakMap<PmNode, TextStats>()];
+function wholeText(doc: PmNode, skipHidden: boolean): TextStats {
   const sum: TextStats = { words: 0, charsWithSpaces: 0, charsNoSpaces: 0, paragraphs: 0 };
+  const cache = blockStats[skipHidden ? 1 : 0];
   doc.forEach((block, offset) => {
-    let s = blockStats.get(block);
-    if (!s) blockStats.set(block, (s = rangeText(doc, offset, offset + block.nodeSize)));
+    let s = cache.get(block);
+    if (!s) cache.set(block, (s = rangeText(doc, offset, offset + block.nodeSize, skipHidden)));
     sum.words += s.words;
     sum.charsWithSpaces += s.charsWithSpaces;
     sum.charsNoSpaces += s.charsNoSpaces;

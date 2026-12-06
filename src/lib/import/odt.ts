@@ -1738,14 +1738,12 @@ function pushColumnRuns(inner: Node[], cols: { count: number; gapCm: number }, o
   flush();
 }
 
-// A style that hides its paragraph takes the line with it, not just the text. A hidden
-// *heading* stays: it is the document's outline, which the running head's chapter field
-// reads — an ODF chapter marker exists for nothing else, and dropping it blanks the head.
+// A style that hides an empty paragraph hides its line, which the editor has no hidden
+// text to hang on: the paragraph goes. One with text keeps it, hidden (hiddenText.ts). A
+// hidden *heading* stays: the running head's chapter field reads the outline.
 function hiddenParagraph(el: Element, ctx: Ctx): boolean {
-  if (el.localName !== 'p') return false;
-  if (ctx.resolver.paraTextProps(el.getAttributeNS(NS.text, 'style-name'))['text:display'] !== 'none') return false;
-  ctx.warnings.add(WARN.hiddenText);
-  return true;
+  if (el.localName !== 'p' || el.textContent || el.firstElementChild) return false;
+  return ctx.resolver.paraTextProps(el.getAttributeNS(NS.text, 'style-name'))['text:display'] === 'none';
 }
 
 const blocksOf = ({ parts, ...node }: Node): Node[] => parts ?? [node];
@@ -2057,6 +2055,7 @@ type BlockDefaults = {
   outline: boolean;
   shadow: boolean;
   relief: Relief | null;
+  hidden: boolean; // text:display="none"
   // The languages in force for the block's runs — its own, else the document's.
   lang: string | null;
   langAsian: string | null;
@@ -2131,6 +2130,7 @@ function blockDefaults(resolver: StyleResolver, named: string | null, headingLev
     outline: false,
     shadow: false,
     relief: null,
+    hidden: false,
     lang: doc.west,
     langAsian: doc.asian,
     langComplex: doc.complex,
@@ -2249,6 +2249,7 @@ function textPropsFromOdf(props: PropMap, resolver: StyleResolver): TextProps {
   if (fx.outline != null) out.outline = fx.outline;
   if (fx.shadow != null) out.shadow = fx.shadow;
   if (fx.relief != null) out.relief = fx.relief;
+  if (fx.hidden != null) out.hidden = fx.hidden;
   return out;
 }
 
@@ -3608,12 +3609,14 @@ function capsFromOdf(props: PropMap): CapsMode | false | null {
 
 // Outline, shadow and relief where the props name them, null where they leave them open.
 // Any text shadow but none is LibreOffice's on/off shadow.
-function effectsFromOdf(props: PropMap): { outline: boolean | null; shadow: boolean | null; relief: Relief | 'none' | null } {
-  const o = props['style:text-outline'], sh = props['fo:text-shadow'], r = props['style:font-relief'];
+// Hidden text too: text:display "none" hides, "true" shows; "condition" is not modelled.
+function effectsFromOdf(props: PropMap): { outline: boolean | null; shadow: boolean | null; relief: Relief | 'none' | null; hidden: boolean | null } {
+  const o = props['style:text-outline'], sh = props['fo:text-shadow'], r = props['style:font-relief'], d = props['text:display'];
   return {
     outline: o === 'true' ? true : o === 'false' ? false : null,
     shadow: sh ? sh !== 'none' : null,
     relief: r === 'embossed' || r === 'engraved' || r === 'none' ? r : null,
+    hidden: d === 'none' ? true : d === 'true' ? false : null,
   };
 }
 
@@ -3631,9 +3634,11 @@ function letterSpacingOf(props: PropMap): number | null {
   return pt == null ? null : Math.round(pt * 100) / 100;
 }
 
-function effectDefaults(props: PropMap, base: Pick<BlockDefaults, 'outline' | 'shadow' | 'relief'>): Pick<BlockDefaults, 'outline' | 'shadow' | 'relief'> {
+type Effects = 'outline' | 'shadow' | 'relief' | 'hidden';
+function effectDefaults(props: PropMap, base: Pick<BlockDefaults, Effects>): Pick<BlockDefaults, Effects> {
   const fx = effectsFromOdf(props);
   return {
+    hidden: fx.hidden ?? base.hidden,
     outline: fx.outline ?? base.outline,
     shadow: fx.shadow ?? base.shadow,
     relief: fx.relief == null ? base.relief : fx.relief === 'none' ? null : fx.relief,
@@ -3752,6 +3757,7 @@ function marksFor(props: PropMap, resolver: StyleResolver, defaults: BlockDefaul
   if (fx.outline != null && fx.outline !== defaults.outline) textStyle.outline = fx.outline;
   if (fx.shadow != null && fx.shadow !== defaults.shadow) textStyle.shadow = fx.shadow;
   if (fx.relief != null && (fx.relief === 'none' ? null : fx.relief) !== defaults.relief) textStyle.relief = fx.relief;
+  if (fx.hidden != null && fx.hidden !== defaults.hidden) textStyle.hidden = fx.hidden;
 
   const langs = langTagsOfProps(props);
   if (langs.west && langs.west !== defaults.lang) textStyle.lang = langs.west;

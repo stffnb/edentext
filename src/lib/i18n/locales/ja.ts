@@ -1523,6 +1523,8 @@ const ja: Messages = {
       glow: '光彩',
       relief: '浮き出し・浮き彫り',
       clear: '文字の効果をクリア',
+      hidden: '隠し文字',
+      hiddenHint: '隠し文字は編集記号を表示しているときだけ見え、印刷されません',
       noOutline: '輪郭なし',
       noShadow: '影なし',
       noGlow: '光彩なし',
@@ -1728,7 +1730,6 @@ const ja: Messages = {
     formulasSkipped: '一部の数式を読み込めなかったため省略しました',
     columnsReduced: '4 段以上のセクションを 3 段にしました',
     movedOutOfColumns: '段組み内のテキスト ボックスを段の外に移動しました',
-    hiddenText: '隠し文字を削除しました',
     missingFonts: (fonts: string) => `次のフォントはインストールされていないため、代替フォントで表示しています: ${fonts}`,
   },
   password: {

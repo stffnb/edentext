@@ -1542,6 +1542,8 @@ const pl: Messages = {
       glow: 'Poświata',
       relief: 'Uwypuklenie',
       clear: 'Wyczyść efekty tekstowe',
+      hidden: 'Ukryty',
+      hiddenHint: 'Tekst ukryty widać tylko przy włączonych znakach formatowania i nigdy nie jest drukowany',
       noOutline: 'Bez konturu',
       noShadow: 'Bez cienia',
       noGlow: 'Bez poświaty',
@@ -1749,7 +1751,6 @@ const pl: Messages = {
     formulasSkipped: 'Niektórych równań nie udało się odczytać, więc je pominięto',
     columnsReduced: 'Liczbę kolumn w sekcjach z więcej niż 3 kolumnami zmniejszono do 3',
     movedOutOfColumns: 'Pola tekstowe w układzie wielokolumnowym zostały przeniesione poza kolumny',
-    hiddenText: 'Usunięto tekst ukryty',
     missingFonts: (fonts) => `Te czcionki nie są zainstalowane, więc tekst jest wyświetlany czcionką zastępczą: ${fonts}`,
   },
   password: {

@@ -1521,6 +1521,8 @@ const zhHans: Messages = {
       glow: '发光',
       relief: '浮雕',
       clear: '清除文字效果',
+      hidden: '隐藏',
+      hiddenHint: '隐藏文字仅在显示格式标记时可见，且永远不会打印',
       noOutline: '无轮廓',
       noShadow: '无阴影',
       noGlow: '无发光',
@@ -1724,7 +1726,6 @@ const zhHans: Messages = {
     formulasSkipped: '有些公式无法读取，已跳过',
     columnsReduced: '超过 3 栏的节已减为 3 栏',
     movedOutOfColumns: '多栏布局中的文本框已移出分栏',
-    hiddenText: '隐藏文字已被移除',
     missingFonts: (fonts: string) => `以下字体未安装，已用替代字体显示：${fonts}`,
   },
   password: {

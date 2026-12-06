@@ -1522,6 +1522,8 @@ const zhHant: Messages = {
       glow: '光暈',
       relief: '浮雕',
       clear: '清除文字效果',
+      hidden: '隱藏',
+      hiddenHint: '隱藏文字僅在顯示格式標記時可見，且永遠不會列印',
       noOutline: '無外框',
       noShadow: '無陰影',
       noGlow: '無光暈',
@@ -1725,7 +1727,6 @@ const zhHant: Messages = {
     formulasSkipped: '有些公式無法讀取，已略過',
     columnsReduced: '超過 3 欄的節已減為 3 欄',
     movedOutOfColumns: '多欄版面中的文字方塊已移出欄',
-    hiddenText: '隱藏文字已移除',
     missingFonts: (fonts: string) => `下列字型未安裝，已以替代字型顯示：${fonts}`,
   },
   password: {

@@ -78,6 +78,7 @@ export type TextEffectAttrs = {
   textShadow?: TextShadow | null;
   textGlow?: TextGlow | null;
   textFxRaw?: W14El[] | null;
+  hidden?: boolean | null; // hiddenText.ts; false = a run showing what its style hides
 };
 export const isRelief = (v: unknown): v is Relief | 'none' => v === 'embossed' || v === 'engraved' || v === 'none';
 
@@ -267,6 +268,8 @@ export function effectsToOdf(a: TextEffectAttrs): Record<string, string> {
   if (normalizeTextShadow(a.textShadow)) out['fo:text-shadow'] = '1pt 1pt';
   else if (a.shadow != null) out['fo:text-shadow'] = a.shadow ? '1pt 1pt' : 'none';
   if (isRelief(a.relief)) out['style:font-relief'] = a.relief;
+  // Hidden text rides along: ODF's text:display ('true' shows a run its style hides).
+  if (a.hidden != null) out['text:display'] = a.hidden ? 'none' : 'true';
   return out;
 }
 

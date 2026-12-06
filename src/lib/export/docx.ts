@@ -2457,9 +2457,9 @@ function orderDocxSettings(bytes: Uint8Array): Uint8Array {
   return zipSync(out);
 }
 
-// Outline, shadow and relief as Word's four toggles, in CT_RPr order; false switches a
-// style's off (w:val="0"). Only 'none' writes a relief toggle off: LibreOffice reads any
-// off one as no relief, the other one's on beside it included.
+// Outline, shadow and relief as Word's four toggles, then hidden text (w:vanish), in
+// CT_RPr order; false switches a style's off (w:val="0"). Only 'none' writes a relief
+// toggle off: LibreOffice reads any off one as no relief, the other one's on beside it included.
 function wordEffectToggles(a: TextEffectAttrs): Record<string, boolean> {
   const out: Record<string, boolean> = {};
   if (a.outline != null) out.outline = !!a.outline;
@@ -2467,6 +2467,7 @@ function wordEffectToggles(a: TextEffectAttrs): Record<string, boolean> {
   if (a.relief === 'embossed') out.emboss = true;
   else if (a.relief === 'engraved') out.imprint = true;
   else if (a.relief === 'none') out.emboss = out.imprint = false;
+  if (a.hidden != null) out.vanish = !!a.hidden;
   return out;
 }
 
@@ -2479,6 +2480,7 @@ function libEffects(a: TextEffectAttrs): Writable<IRunStylePropertiesOptions> {
   const out: Writable<IRunStylePropertiesOptions> = {};
   if (t.emboss != null) out.emboss = t.emboss;
   if (t.imprint != null) out.imprint = t.imprint;
+  if (t.vanish != null) out.vanish = t.vanish;
   const w14 = w14EffectsXml(a);
   const code = (t.outline == null ? '' : t.outline ? 'O' : 'o') + (t.shadow == null ? '' : t.shadow ? 'S' : 's')
     + (w14 ? `:${encodeURIComponent(w14)}` : '');
@@ -3206,6 +3208,8 @@ function paragraphToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph {
   const markFont = fontPair(attrs.fontFamily, attrs.fontFamilyAsian, (f) => f);
   const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
   const blockLang = langProp(attrs.lang, attrs.langAsian);
+  const hiddenMark = !!node.content?.length
+    && node.content.every((c) => c.marks?.some((m) => m.type === 'textStyle' && m.attrs?.hidden === true));
   // Unmarked text renders at the block's size and font; a run without its own takes the
   // style's in Word, so the block's goes onto the runs as well as the paragraph mark.
   const runForce: TextProps = { ...opts.force };
@@ -3217,8 +3221,9 @@ function paragraphToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph {
     ...paragraphProps(node, opts),
     ...(format && !noForm ? { revision: { ...paragraphProps({ ...node, ...format.old }, madeList ? { ...opts, numbering: undefined } : opts), id: docRevisionId(format.id), author: format.author, date: format.date } } : {}),
     // The paragraph mark's own run properties; the language there formats the mark alone.
-    run: markSize || markFont || blockLang || attrs.revMark
-      ? { size: markSize, font: markFont, language: blockLang, ...revMarkRevisions(attrs.revMark) } : undefined,
+    // A paragraph of hidden text hides its mark too, or Word would keep an empty line.
+    run: markSize || markFont || blockLang || attrs.revMark || hiddenMark
+      ? { size: markSize, font: markFont, language: blockLang, ...(hiddenMark ? { vanish: true } : {}), ...revMarkRevisions(attrs.revMark) } : undefined,
     children: [
       ...(attrs.noHyphenation === true ? [new TextRun(NOHYP)] : []),
       ...(attrs.snapToGrid === false ? [new TextRun(NOSNAP)] : []),

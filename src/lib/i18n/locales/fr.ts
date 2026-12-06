@@ -1530,6 +1530,8 @@ const fr: Messages = {
       glow: 'Lumière',
       relief: 'Relief',
       clear: 'Effacer les effets de texte',
+      hidden: 'Masqué',
+      hiddenHint: 'Le texte masqué n’apparaît que si les marques de mise en forme sont affichées, et ne s’imprime jamais',
       noOutline: 'Aucun contour',
       noShadow: 'Aucune ombre',
       noGlow: 'Aucune lumière',
@@ -1735,7 +1737,6 @@ const fr: Messages = {
     formulasSkipped: 'Certaines formules n’ont pas pu être lues et ont été ignorées',
     columnsReduced: 'Les sections de plus de 3 colonnes ont été réduites à 3 colonnes',
     movedOutOfColumns: 'Les zones de texte d’une mise en page à plusieurs colonnes ont été sorties des colonnes',
-    hiddenText: 'Le texte masqué a été supprimé',
     missingFonts: (fonts) => `Ces polices ne sont pas installées et ont été affichées avec une police de remplacement : ${fonts}`,
   },
   password: {

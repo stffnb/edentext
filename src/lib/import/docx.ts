@@ -1291,6 +1291,7 @@ type BlockDefaults = {
   outline: boolean;
   shadow: boolean;
   relief: Relief | null;
+  hidden: boolean; // w:vanish
   w14: Pick<RunProps, W14Key>;
   // The languages the style chain (docDefaults included) already gives the runs.
   lang: string | null;
@@ -1332,6 +1333,7 @@ function blockDefaults(baseRun: RunProps, headingLevel: number | null, boldByDef
     outline: !!baseRun.outline,
     shadow: !!baseRun.shadow,
     relief: baseRun.relief && baseRun.relief !== 'none' ? baseRun.relief : null,
+    hidden: !!baseRun.hidden,
     w14: Object.fromEntries(W14_KEYS.filter((k) => baseRun[k]).map((k) => [k, baseRun[k]])),
     lang: baseRun.lang ?? null,
     langAsian: baseRun.langEastAsia ?? null,
@@ -1501,6 +1503,7 @@ function runTextProps(run: RunProps): TextProps {
   if (run.outline != null) out.outline = run.outline;
   if (run.shadow != null) out.shadow = run.shadow;
   if (run.relief) out.relief = run.relief;
+  if (run.hidden != null) out.hidden = run.hidden;
   for (const k of W14_KEYS) if (run[k]) (out as Record<string, unknown>)[k] = run[k];
   return out;
 }
@@ -2236,7 +2239,7 @@ function noteRefNode(wid: string | null, kind: NoteKind, ctx: Ctx, baseRun: RunP
 function isStockNoteStyle(ctx: Ctx, styleId: string): boolean {
   const run = ctx.styles.paragraphRun(styleId), base = ctx.styles.paragraphRun(null);
   if (run.sizeHalfPt !== 20) return false;
-  const keys = ['bold', 'italic', 'underline', 'strike', 'color', 'font', 'fontTheme', 'highlightFill', 'caps', 'outline', 'shadow', 'relief', 'textOutline', 'textShadow', 'textGlow'] as const;
+  const keys = ['bold', 'italic', 'underline', 'strike', 'color', 'font', 'fontTheme', 'highlightFill', 'caps', 'outline', 'shadow', 'relief', 'hidden', 'textOutline', 'textShadow', 'textGlow'] as const;
   if (!keys.every((k) => (run[k] ?? null) === (base[k] ?? null))) return false;
   if (ctx.styles.paragraphAlign(styleId) !== ctx.styles.paragraphAlign(null)) return false;
   const sp = ctx.styles.paragraphSpacing(styleId);
@@ -2977,6 +2980,7 @@ function marksFor(props: RunProps, defaults: BlockDefaults, inLink: boolean): Ma
   if (!!props.shadow !== defaults.shadow) textStyle.shadow = !!props.shadow;
   const relief = props.relief && props.relief !== 'none' ? props.relief : null;
   if (relief !== defaults.relief) textStyle.relief = relief ?? 'none';
+  if (!!props.hidden !== defaults.hidden) textStyle.hidden = !!props.hidden;
   for (const k of W14_KEYS) if (props[k] && JSON.stringify(props[k]) !== JSON.stringify(defaults.w14[k])) textStyle[k] = props[k];
   if (props.lang && props.lang !== defaults.lang) textStyle.lang = props.lang;
   if (props.langEastAsia && props.langEastAsia !== defaults.langAsian) textStyle.langAsian = props.langEastAsia;

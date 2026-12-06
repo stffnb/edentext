@@ -1520,6 +1520,8 @@ const pt: Messages = {
       glow: 'Brilho',
       relief: 'Relevo',
       clear: 'Remover efeitos de texto',
+      hidden: 'Oculto',
+      hiddenHint: 'O texto oculto só aparece com as marcas de formatação ativadas e nunca é impresso',
       noOutline: 'Sem contorno',
       noShadow: 'Sem sombra',
       noGlow: 'Sem brilho',
@@ -1726,7 +1728,6 @@ const pt: Messages = {
     formulasSkipped: 'Não foi possível ler algumas fórmulas, que foram ignoradas',
     columnsReduced: 'As secções com mais de 3 colunas foram reduzidas a 3 colunas',
     movedOutOfColumns: 'As caixas de texto num esquema de várias colunas foram retiradas das colunas',
-    hiddenText: 'O texto oculto foi removido',
     missingFonts: (fonts) => `Estes tipos de letra não estão instalados e foram apresentados com um tipo de letra alternativo: ${fonts}`,
   },
   password: {

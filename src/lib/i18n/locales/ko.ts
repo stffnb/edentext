@@ -1523,6 +1523,8 @@ const ko: Messages = {
       glow: '네온',
       relief: '입체 효과',
       clear: '텍스트 효과 지우기',
+      hidden: '숨김',
+      hiddenHint: '숨긴 텍스트는 서식 기호를 표시할 때만 보이며 인쇄되지 않습니다',
       noOutline: '윤곽선 없음',
       noShadow: '그림자 없음',
       noGlow: '네온 없음',
@@ -1728,7 +1730,6 @@ const ko: Messages = {
     formulasSkipped: '일부 수식을 읽을 수 없어 건너뛰었습니다',
     columnsReduced: '4단 이상인 구역을 3단으로 줄였습니다',
     movedOutOfColumns: '다단 레이아웃 안의 텍스트 상자를 단 밖으로 옮겼습니다',
-    hiddenText: '숨겨진 텍스트를 제거했습니다',
     missingFonts: (fonts: string) => `다음 글꼴이 설치되어 있지 않아 대체 글꼴로 표시했습니다: ${fonts}`,
   },
   password: {

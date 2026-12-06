@@ -691,7 +691,18 @@ export function buildBodyHtml(json: Json): string {
   host.querySelectorAll('p, h1, h2, h3, h4, h5').forEach((el) => {
     if (!el.firstChild) el.appendChild(document.createElement('br'));
   });
+  // A block of hidden text only takes no line, as its decoration does in the editor.
+  host.querySelectorAll('p, h1, h2, h3, h4, h5, h6').forEach((el) => {
+    if (el.firstChild && !showsText(el)) el.classList.add('pm-hidden-block');
+  });
   return host.innerHTML;
+}
+
+// Whether anything in `el` is outside hidden text (hiddenText.ts): text, or a leaf element.
+function showsText(el: Element): boolean {
+  return Array.from(el.childNodes).some((n) => n instanceof Element
+    ? n.getAttribute('data-hidden') !== 'true' && (!n.firstChild || showsText(n))
+    : !!n.textContent);
 }
 
 function cssStr(t: string): string {

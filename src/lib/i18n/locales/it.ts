@@ -1519,6 +1519,8 @@ const it: Messages = {
       glow: 'Alone',
       relief: 'Rilievo',
       clear: 'Rimuovi effetti testo',
+      hidden: 'Nascosto',
+      hiddenHint: 'Il testo nascosto si vede solo con i segni di formattazione attivi e non viene mai stampato',
       noOutline: 'Nessun contorno',
       noShadow: 'Nessuna ombra',
       noGlow: 'Nessun alone',
@@ -1728,7 +1730,6 @@ const it: Messages = {
     formulasSkipped: 'Alcune formule non sono state lette e sono state ignorate',
     columnsReduced: 'Le sezioni con più di 3 colonne sono state ridotte a 3 colonne',
     movedOutOfColumns: 'Le caselle di testo in un layout a più colonne sono state spostate fuori dalle colonne',
-    hiddenText: 'Il testo nascosto è stato rimosso',
     missingFonts: (fonts: string) => `Questi caratteri non sono installati e sono stati sostituiti: ${fonts}`,
   },
   password: {

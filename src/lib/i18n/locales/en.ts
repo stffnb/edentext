@@ -1537,6 +1537,8 @@ const en = {
       glow: 'Glow',
       relief: 'Relief',
       clear: 'Clear text effects',
+      hidden: 'Hidden',
+      hiddenHint: 'Hidden text shows only while the formatting marks are on, and never prints',
       noOutline: 'No outline',
       noShadow: 'No shadow',
       noGlow: 'No glow',
@@ -1744,7 +1746,6 @@ const en = {
     formulasSkipped: 'Some formulas could not be read and were skipped',
     columnsReduced: 'Sections with more than 3 columns were reduced to 3 columns',
     movedOutOfColumns: 'Text boxes inside a multi-column layout were moved out of the columns',
-    hiddenText: 'Hidden text was removed',
     missingFonts: (fonts: string) => `These fonts aren't installed and were shown with a substitute: ${fonts}`,
   },
   password: {

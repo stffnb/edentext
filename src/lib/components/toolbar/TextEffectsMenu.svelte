@@ -9,7 +9,7 @@
   import BorderWidthBox from '../BorderWidthBox.svelte';
 
   // The text effects panel of both chromes: a gallery of combinations, then one page each
-  // for outline, shadow, glow and relief, opened in place (a click, or the arrow key towards the end side) and left with the other.
+  // for outline, shadow, glow and relief, the hidden-text toggle, opened in place (a click, or the arrow key towards the end side) and left with the other.
   let { editor, tick, onDone }: { editor: Editor | null; tick: number; onDone: () => void } = $props();
 
   type Page = 'main' | 'outline' | 'shadow' | 'glow' | 'relief' | 'color';
@@ -124,6 +124,7 @@
         {label}<span class="menu-sub"><svg class="icon-flip" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><path d="M2.5 1l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></span>
       </button>
     {/each}
+    <button class="fx-row" class:selected={fx.hidden === true} aria-pressed={fx.hidden === true} data-cmd="textEffects-hidden" title={L.hiddenHint} onclick={() => act((c) => c.toggleHiddenText(), true)}>{L.hidden}</button>
     <button class="fx-row" data-cmd="textEffects-clear" onclick={() => act((c) => c.unsetTextEffects(), true)}>{L.clear}</button>
   {:else}
     <button class="fx-row fx-back" onclick={back}>

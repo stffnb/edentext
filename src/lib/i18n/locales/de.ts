@@ -1527,6 +1527,8 @@ const de: Messages = {
       glow: 'Leuchten',
       relief: 'Relief',
       clear: 'Texteffekte entfernen',
+      hidden: 'Ausgeblendet',
+      hiddenHint: 'Ausgeblendeter Text ist nur bei eingeschalteten Formatierungszeichen zu sehen und wird nie gedruckt',
       noOutline: 'Keine Kontur',
       noShadow: 'Kein Schatten',
       noGlow: 'Kein Leuchten',
@@ -1732,7 +1734,6 @@ const de: Messages = {
     formulasSkipped: 'Einige Formeln konnten nicht gelesen werden und wurden übersprungen',
     columnsReduced: 'Abschnitte mit mehr als 3 Spalten wurden auf 3 Spalten reduziert',
     movedOutOfColumns: 'Textfelder in einem mehrspaltigen Layout wurden aus den Spalten herausgenommen',
-    hiddenText: 'Verborgener Text wurde entfernt',
     missingFonts: (fonts) => `Diese Schriftarten sind nicht installiert und wurden durch Ersatzschriften dargestellt: ${fonts}`,
   },
   password: {
