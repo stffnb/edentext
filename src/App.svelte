@@ -982,10 +982,12 @@
   }
   $effect(() => { if (!saveFormatOpen) untrack(() => formatPicked?.(null)); });
   function pickSaveFormat(kind: DocumentFormat, name?: string) {
-    // Taken first: the dialog closing under the save would answer it as cancelled.
+    // Taken first: the dialog closing under the save would answer it as cancelled. The save
+    // runs on every pick; `picked?.(…)` alone would skip it where nothing waits for it.
     const picked = formatPicked;
     formatPicked = null;
-    picked?.({ saving: handleSaveAs(kind, name) });
+    const saving = handleSaveAs(kind, name);
+    picked?.({ saving });
   }
 
   async function handleNew() {
