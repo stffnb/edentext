@@ -385,16 +385,7 @@ export const Notes = Extension.create<NotesOptions>({
           // A copied anchor carries its note's text: a cut takes the note out of the
           // document, and another document has none of that id.
           transformCopied(slice, view) {
-            const section = findNoteSection(view.state.doc);
-            if (!section) return slice;
-            const notes = new Map<string, PMNode>();
-            section.node.forEach((n) => notes.set(String(n.attrs.id ?? ''), n));
-            return mapInline(slice, (node) => {
-              const note = node.type.name === 'noteRef' ? notes.get(String(node.attrs.id ?? '')) : undefined;
-              if (!note) return node;
-              const { id: _id, ...attrs } = note.attrs;
-              return node.type.create({ ...node.attrs, body: JSON.stringify({ attrs, content: note.content.toJSON() }) }, null, node.marks);
-            });
+            return withNoteBodies(slice, view.state.doc);
           },
 
           // Clicking an anchor jumps to its note, the way the TOC's rows jump to their
@@ -563,6 +554,23 @@ function syncStructure(state: EditorState): Transaction | null {
     else placeNotes(tr, section, wanted, existing);
   }
   return tr;
+}
+
+/**
+ * The slice with each anchor carrying its note's text (`body`), as a copy does: what is
+ * kept outside the document (the clipboard, an AutoText entry) brings its notes along.
+ */
+export function withNoteBodies(slice: Slice, doc: PMNode): Slice {
+  const section = findNoteSection(doc);
+  if (!section) return slice;
+  const notes = new Map<string, PMNode>();
+  section.node.forEach((n) => notes.set(String(n.attrs.id ?? ''), n));
+  return mapInline(slice, (node) => {
+    const note = node.type.name === 'noteRef' ? notes.get(String(node.attrs.id ?? '')) : undefined;
+    if (!note) return node;
+    const { id: _id, ...attrs } = note.attrs;
+    return node.type.create({ ...node.attrs, body: JSON.stringify({ attrs, content: note.content.toJSON() }) }, null, node.marks);
+  });
 }
 
 // The note a copied anchor carried, or null where its JSON does not fit this schema.

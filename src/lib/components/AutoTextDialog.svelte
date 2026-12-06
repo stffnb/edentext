@@ -3,6 +3,7 @@
   import type { AutoTextEntry } from '../storage/autoText';
   import { autoTextEntries, putAutoText, removeAutoText } from '../storage/autoText.svelte';
   import { t } from '../i18n/i18n.svelte';
+  import { withNoteBodies } from '../editor/extensions/notes';
 
   // LibreOffice's Tools ▸ AutoText / Word's Quick Parts: the library, plus "new from
   // selection". Inserting one puts it where the caret is.
@@ -24,10 +25,11 @@
   });
 
   function add() {
-    const slice = editor?.state.selection.content();
-    if (!editor || !slice || !name.trim()) return;
+    if (!editor || editor.state.selection.empty || !name.trim()) return;
     // The nodes themselves, not HTML: a text box holds blocks, and in an HTML string
     // any block tag inside a <p> closes it, so the frame would not survive the trip.
+    // A note anchor takes its note's text along, as a copy does.
+    const slice = withNoteBodies(editor.state.selection.content(), editor.state.doc);
     const content = (slice.content.toJSON() ?? []) as JSONContent[];
     putAutoText({ name: name.trim(), shortcut: shortcut.trim(), content });
     name = '';

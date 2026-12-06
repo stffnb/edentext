@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { Editor } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
-import { noteLabel, noteLabels, type NoteRefInfo } from '../../src/lib/editor/extensions/notes';
+import { noteLabel, noteLabels, withNoteBodies, type NoteRefInfo } from '../../src/lib/editor/extensions/notes';
 import {
   clampNoteSettings, DEFAULT_NOTE_SETTINGS, type NoteSettings,
 } from '../../src/lib/storage/noteSettings';
@@ -198,6 +198,20 @@ describe('the notes sync after typing', () => {
       const to = new Editor({ element: document.createElement('div'), extensions, content: '<p>elsewhere</p>' });
       paste(to, 3, c);
       expect(notes(to)).toEqual({ ref: [kind], notes: ['The note bold'] });
+      to.destroy();
+    });
+
+    // AutoText keeps the nodes outside any clipboard: saved as the dialog saves them, an
+    // entry brings its note to another document, and inserting it twice clones the note.
+    it(`a ${kind} in an AutoText entry keeps its text`, () => {
+      const from = notesDoc(kind);
+      const content = withNoteBodies(from.state.doc.slice(2, 6), from.state.doc).content.toJSON();
+      from.destroy();
+      const to = new Editor({ element: document.createElement('div'), extensions, content: '<p>elsewhere</p>' });
+      to.commands.setTextSelection(3);
+      to.commands.insertAutoText({ name: 'n', shortcut: '', content: JSON.parse(JSON.stringify(content)) });
+      to.commands.insertAutoText({ name: 'n', shortcut: '', content: JSON.parse(JSON.stringify(content)) });
+      expect(notes(to)).toEqual({ ref: [kind, kind], notes: ['The note bold', 'The note bold'] });
       to.destroy();
     });
   }
