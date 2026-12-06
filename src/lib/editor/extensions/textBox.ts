@@ -1596,12 +1596,17 @@ export const TextAlignInFrames = TextAlign.extend({
       props.state.selection instanceof NodeSelection
       && props.state.selection.node.type.name === 'textBox'
       && props.chain().setTextBoxAlign(align).run();
+    // A table selected whole is aligned itself, as its move handle's selection is in both
+    // word processors; there is no justified table.
+    const table = (props: CommandProps) => props.state.selection instanceof NodeSelection && props.state.selection.node.type.name === 'table';
+    const onTable = (align: string) => (props: CommandProps) =>
+      align !== 'justify' && props.commands.setTableAlign(align as 'left' | 'center' | 'right');
     return {
       ...base,
       setTextAlign: (align: string) => (props: CommandProps) =>
-        onBox(align)(props) || base.setTextAlign!(align)(props),
+        table(props) ? onTable(align)(props) : onBox(align)(props) || base.setTextAlign!(align)(props),
       unsetTextAlign: () => (props: CommandProps) =>
-        onBox(null)(props) || base.unsetTextAlign!()(props),
+        table(props) ? onTable('left')(props) : onBox(null)(props) || base.unsetTextAlign!()(props),
     };
   },
 });

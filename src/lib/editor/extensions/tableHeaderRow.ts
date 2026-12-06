@@ -2,7 +2,7 @@ import { Extension } from '@tiptap/core';
 import type { CommandProps } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Plugin, type EditorState } from '@tiptap/pm/state';
-import { selectedRect, isInTable } from '@tiptap/pm/tables';
+import { selectedRect, isInTable, onCellsAll } from './tableSelection';
 import { parseTableLook, type TableRegion } from '../../styles/tableStyles';
 
 // "Header row"/"header column" as a styling preset: the first row (or column) gets bold
@@ -111,10 +111,10 @@ export const TableHeaderRow = Extension.create({
   name: 'tableHeaderRow',
 
   addCommands() {
-    return {
+    return onCellsAll({
       toggleHeaderRowStyle: () => toggleHeaderStyle('row'),
       toggleHeaderColumnStyle: () => toggleHeaderStyle('column'),
-    };
+    });
   },
 
   // Both formats spell a repeating header as the whole first row (ODF's

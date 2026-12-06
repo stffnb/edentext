@@ -2,7 +2,8 @@ import type { Editor } from '@tiptap/core';
 import type { EditorState } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { CellSelection, isInTable, selectedRect } from '@tiptap/pm/tables';
+import { CellSelection } from '@tiptap/pm/tables';
+import { cellsView, isInTable, selectedRect } from '../editor/extensions/tableSelection';
 import { DEFAULT_CELL_PADDING, parseCellPadding, type CellPadding } from '../editor/extensions/tableCellPadding';
 import type { TableAlign } from '../editor/extensions/tableDistribute';
 import type { CellTextFlow, CellVerticalAlign } from '../editor/extensions/tableCellAlign';
@@ -14,7 +15,7 @@ import { t } from '../i18n/i18n.svelte';
 
 /** The selected cells, or the cursor's one, with their positions. */
 function eachCell(state: EditorState, f: (cell: PMNode, pos: number) => void): void {
-  const sel = state.selection;
+  const sel = cellsView(state).selection;
   if (sel instanceof CellSelection) {
     sel.forEachCell(f);
     return;

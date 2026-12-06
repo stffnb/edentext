@@ -30,6 +30,7 @@ import { ListStyle, sinkListItemWithin, splitListAt } from './extensions/listSty
 import { Table, TableHeader, TableCell, createTable } from '@tiptap/extension-table';
 import { tableRepair } from './extensions/tableRepair';
 import { addColumnAfter, addColumnBefore, addRowAfter, addRowBefore } from '@tiptap/pm/tables';
+import { isInTable, onCellsAll, selectedRect } from './extensions/tableSelection';
 import { ResizableTableRow } from './extensions/tableRow';
 import { inheritingInsert } from './extensions/tableInsert';
 import History from '@tiptap/extension-history';
@@ -285,7 +286,30 @@ export const extensions = [
         props.tr.setMeta(REBUILDING, true);
         return (parent[command] as () => (p: CommandProps) => boolean)()(props);
       };
-      return { ...parent, mergeCells: rebuilding('mergeCells'), splitCell: rebuilding('splitCell'), mergeOrSplit: rebuilding('mergeOrSplit'), insertTable: (options) => (props) => {
+      // Deleting every row or column of a table deletes the table, as in both word processors.
+      const orTable = (command: 'deleteRow' | 'deleteColumn') => () => (props: CommandProps) => {
+        if (parent[command]!()(props)) return true;
+        if (!isInTable(props.state)) return false;
+        const rect = selectedRect(props.state);
+        const whole = command === 'deleteRow' ? rect.top === 0 && rect.bottom === rect.map.height : rect.left === 0 && rect.right === rect.map.width;
+        return whole && parent.deleteTable!()(props);
+      };
+      return {
+        ...onCellsAll({
+          ...parent,
+          mergeCells: rebuilding('mergeCells'), splitCell: rebuilding('splitCell'), mergeOrSplit: rebuilding('mergeOrSplit'),
+          deleteRow: orTable('deleteRow'), deleteColumn: orTable('deleteColumn'),
+          addRowBefore: () => ({ state, dispatch }) => inheritingInsert(addRowBefore, 'row', 'before')(state, dispatch),
+          addRowAfter: () => ({ state, dispatch }) => inheritingInsert(addRowAfter, 'row', 'after')(state, dispatch),
+          addColumnBefore: () => ({ state, dispatch }) => inheritingInsert(addColumnBefore, 'column', 'before')(state, dispatch),
+          addColumnAfter: () => ({ state, dispatch }) => inheritingInsert(addColumnAfter, 'column', 'after')(state, dispatch),
+          // A side the reader sees: a right-to-left table's columns run mirrored.
+          addColumnLeft: () => ({ state, view, commands }) => (selectionTableRtl(view, state.selection.from) ? commands.addColumnAfter() : commands.addColumnBefore()),
+          addColumnRight: () => ({ state, view, commands }) => (selectionTableRtl(view, state.selection.from) ? commands.addColumnBefore() : commands.addColumnAfter()),
+        }),
+        // Moving between or selecting cells is no table command: the table would be selected again.
+        setCellSelection: parent.setCellSelection, goToNextCell: parent.goToNextCell, goToPreviousCell: parent.goToPreviousCell,
+      insertTable: (options) => (props) => {
         if (inNote(props.state)) return false;
         const { $from } = props.state.selection;
         let item = 0;
@@ -309,13 +333,7 @@ export const extensions = [
         tr.setSelection(TextSelection.near(tr.doc.resolve(at + 1))).scrollIntoView();
         return true;
       },
-      addRowBefore: () => ({ state, dispatch }) => inheritingInsert(addRowBefore, 'row', 'before')(state, dispatch),
-      addRowAfter: () => ({ state, dispatch }) => inheritingInsert(addRowAfter, 'row', 'after')(state, dispatch),
-      addColumnBefore: () => ({ state, dispatch }) => inheritingInsert(addColumnBefore, 'column', 'before')(state, dispatch),
-      addColumnAfter: () => ({ state, dispatch }) => inheritingInsert(addColumnAfter, 'column', 'after')(state, dispatch),
-      // A side the reader sees: a right-to-left table's columns run mirrored.
-      addColumnLeft: () => ({ state, view, commands }) => (selectionTableRtl(view, state.selection.from) ? commands.addColumnAfter() : commands.addColumnBefore()),
-      addColumnRight: () => ({ state, view, commands }) => (selectionTableRtl(view, state.selection.from) ? commands.addColumnBefore() : commands.addColumnAfter()) };
+      };
     },
   }).configure({ resizable: false, View: TableView, allowTableNodeSelection: true }),
   ResizableTableRow,

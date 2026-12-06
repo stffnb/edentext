@@ -275,10 +275,10 @@
           <Icon name="firstColumn" size={16} />{t().styles.regions.firstColumn}{@render check(isHeaderCol)}</button>
         <!-- The structural header: the first row again on every page the table runs on to. -->
         <button role="menuitemcheckbox" aria-checked={repeatHeader} data-cmd="repeatHeaderRow" title={t().ribbon.repeatHeaderRowHint}
-          onclick={() => run((c) => c.updateAttributes('table', { repeatHeader: repeatHeader ? null : true }))}>
+          onclick={() => run((c) => c.setTableAttributes({ repeatHeader: repeatHeader ? null : true }))}>
           <Icon name="repeatHeader" size={16} />{t().ribbon.repeatHeaderRow}{@render check(repeatHeader)}</button>
         <button role="menuitemcheckbox" aria-checked={mayBreak} data-cmd="rowBreak" title={t().ribbon.rowBreakHint}
-          onclick={() => run((c) => c.updateAttributes('tableRow', { cantSplit: mayBreak }))}>
+          onclick={() => run((c) => c.setRowAttributes({ cantSplit: mayBreak }))}>
           <Icon name="rowBreak" size={16} />{t().ribbon.rowBreak}{@render check(mayBreak)}</button>
       </div>
       <div class="more-col">

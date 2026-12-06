@@ -2,7 +2,7 @@
 // '' when the selection mixes two, and null where "no value" is meaningful.
 // Framework-free, so a toolbar reads them inside its own reactive wrapper.
 
-import type { EditorState } from '@tiptap/pm/state';
+import { NodeSelection, type EditorState } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import { blockFontSize, DEFAULT_FONT_SIZE, type SizedBlock } from './fontSize';
 import { resolveStyle } from '../styles/styleSheet';
@@ -116,7 +116,10 @@ export function uniformBlockAttr<T>(state: EditorState, attr: string, fallback: 
 // the side its direction starts at (read off the rendered block, which knows the page's,
 // a table's and its own direction). '' where the paragraphs differ.
 export function shownAlign(view: EditorView): string {
-  const { from, to } = view.state.selection;
+  const sel = view.state.selection;
+  // A table selected whole shows its own alignment, which the buttons then set.
+  if (sel instanceof NodeSelection && sel.node.type.name === 'table') return (sel.node.attrs.align as string | null) ?? 'left';
+  const { from, to } = sel;
   let value: string | undefined;
   let mixed = false;
   view.state.doc.nodesBetween(from, to, (node, pos) => {

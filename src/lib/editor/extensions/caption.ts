@@ -1,6 +1,6 @@
 import { Node, mergeAttributes } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state';
+import { NodeSelection, Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import { blockText } from './outline';
 import { formatOrdinal } from '../../utils/orderedListTypes';
@@ -158,10 +158,13 @@ export const SequenceField = Node.create({
         ({ category, label, separator, text, above }) =>
         ({ state, chain }) => {
           const { $from } = state.selection;
-          if ($from.depth < 1) return false;
+          // A top-level block selected whole (a table by its move handle) is that block.
+          const whole = $from.depth < 1 && state.selection instanceof NodeSelection ? state.selection : null;
+          if ($from.depth < 1 && !whole) return false;
           // The caption goes beside the whole top-level block — the picture's paragraph
           // or the table — never inside it.
-          const at = above ? $from.before(1) : $from.after(1);
+          const start = whole ? whole.from : $from.before(1);
+          const at = above ? start : whole ? whole.to : $from.after(1);
           const content: Record<string, unknown>[] = [];
           if (label) content.push({ type: 'text', text: `${label} ` });
           content.push({ type: this.name, attrs: { category, format: '1', number: 1 } });
@@ -169,8 +172,8 @@ export const SequenceField = Node.create({
           if (tail) content.push({ type: 'text', text: tail });
           // A caption stands under its picture, not at the margin. A frame's own span in
           // the column is the caption's box; a block without one only has its alignment.
-          const block = $from.node(1);
-          const span = frameSpanCm(this.editor.view, block, $from.before(1));
+          const block = whole ? whole.node : $from.node(1);
+          const span = frameSpanCm(this.editor.view, block, start);
           const place: CaptionPlacement = span
             ? captionPlacement(span.left, span.right)
             : { textAlign: block.attrs.textAlign ?? null, indent: null, indentRight: null };

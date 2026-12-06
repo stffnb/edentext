@@ -9,7 +9,7 @@
   import { grammarErrorAt, grammarFix } from '../editor/extensions/grammarCheck';
   import { ignoreGrammar, type GrammarFix } from '../spell/grammar.svelte';
   import { spellController, personalDictionary } from '../spell/controller';
-  import { isInTable, selectedRect } from '@tiptap/pm/tables';
+  import { cellsView, isInTable, selectedRect } from '../editor/extensions/tableSelection';
   import { currentCellFormat, currentCellFormula, currentCellName, guessFormula } from '../editor/extensions/tableFormula';
   import type { CellFormat } from '../utils/cellFormat';
   import type { ChapterStart } from '../utils/chapterField';
@@ -900,7 +900,7 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
   // The DOM element of the table containing the current selection, or null.
   // nodeDOM(before(table)) returns the wrapper div the table node view renders.
   function activeTableDOM(ed: Editor, view: EditorView): HTMLElement | null {
-    const resolved = ed.state.selection.$from;
+    const resolved = cellsView(ed.state).selection.$from;
     for (let d = resolved.depth; d > 0; d--) {
       if (resolved.node(d).type.name === 'table') {
         try {

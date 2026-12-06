@@ -1,7 +1,7 @@
 import { Extension } from '@tiptap/core';
 import type { CommandProps } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { selectedRect, isInTable } from '@tiptap/pm/tables';
+import { selectedRect, isInTable, onCellsAll } from './tableSelection';
 import { cellGrid } from './tableFormula';
 import { liveText } from './trackChanges';
 import { parseCellNumber, type NumberLocale } from '../../utils/tableFormula';
@@ -107,7 +107,7 @@ export const TableSort = Extension.create({
   name: 'tableSort',
 
   addCommands() {
-    return {
+    return onCellsAll({
       sortTable:
         (options: TableSortOptions) =>
         ({ state, dispatch }: CommandProps) => {
@@ -122,6 +122,6 @@ export const TableSort = Extension.create({
           }
           return true;
         },
-    };
+    });
   },
 });

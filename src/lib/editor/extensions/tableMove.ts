@@ -1,4 +1,5 @@
-import { NodeSelection, Plugin, PluginKey } from '@tiptap/pm/state';
+import { NodeSelection, Plugin, PluginKey, Selection } from '@tiptap/pm/state';
+import { selectedTableNode } from './tableSelection';
 import type { EditorView } from '@tiptap/pm/view';
 import { focusInPlace, placeOver } from './overlay';
 import { splitListAt } from './listStyle';
@@ -36,12 +37,43 @@ function selectedTable(view: EditorView): number | null {
   return null;
 }
 
+// An IME composes over the DOM selection, which a table selected whole spans.
+function intoFirstCell(view: EditorView): void {
+  const pos = selectedTableNode(view.state.selection);
+  if (pos != null) view.dispatch(view.state.tr.setSelection(Selection.near(view.state.doc.resolve(pos + 1))));
+}
+
 const dragCopies = (e: MouseEvent) => (/Mac|iP(hone|ad)/.test(navigator.platform) ? e.altKey : e.ctrlKey);
 
 export function tableMovePlugin(): Plugin {
   return new Plugin({
     key: tableMoveKey,
     props: {
+      // A table selected whole stays on a stray keystroke or pasted text, as in both word
+      // processors; Delete, Backspace and Cut still take it. An IME cannot be refused its
+      // text, so its composition starts in the first cell instead.
+      handleTextInput: (view) => selectedTableNode(view.state.selection) != null,
+      handlePaste(view, _event, slice) {
+        if (selectedTableNode(view.state.selection) == null) return false;
+        let text = true;
+        slice.content.forEach((n) => { if (!n.isInline && !n.isTextblock) text = false; });
+        return text;
+      },
+      handleKeyDown(view, event) {
+        if (event.keyCode === 229) intoFirstCell(view);
+        return false;
+      },
+      handleDOMEvents: {
+        compositionstart(view) {
+          intoFirstCell(view);
+          return false;
+        },
+        beforeinput(view, event) {
+          if (selectedTableNode(view.state.selection) == null || !/^insert(Text|ReplacementText)?$/.test(event.inputType)) return false;
+          event.preventDefault();
+          return true;
+        },
+      },
       handleDrop(view, event, slice, moved) {
         const node = (view.dragging as { node?: NodeSelection } | null)?.node;
         const at = view.posAtCoords({ left: event.clientX, top: event.clientY });

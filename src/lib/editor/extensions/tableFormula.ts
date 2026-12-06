@@ -3,7 +3,8 @@ import type { CommandProps } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import type { Node as PMNode, ResolvedPos } from '@tiptap/pm/model';
-import { TableMap, selectedRect, isInTable } from '@tiptap/pm/tables';
+import { TableMap } from '@tiptap/pm/tables';
+import { selectedRect, isInTable, onCellsAll } from './tableSelection';
 import {
   evalFormula, parseCellNumber, formatCellNumber, refName,
   type CellRef, type NumberLocale,
@@ -162,7 +163,7 @@ export const TableFormula = Extension.create({
   },
 
   addCommands() {
-    return {
+    return onCellsAll({
       setCellFormula:
         (formula: string | null, format: CellFormat | null = null) =>
         ({ state, dispatch }: CommandProps) => {
@@ -180,7 +181,7 @@ export const TableFormula = Extension.create({
           }
           return true;
         },
-    };
+    });
   },
 
   addProseMirrorPlugins() {

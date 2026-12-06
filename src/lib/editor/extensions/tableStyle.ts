@@ -2,7 +2,8 @@ import { Extension } from '@tiptap/core';
 import type { CommandProps } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state';
-import { TableMap, isInTable, selectedRect } from '@tiptap/pm/tables';
+import { TableMap } from '@tiptap/pm/tables';
+import { isInTable, selectedRect, onCellsAll } from './tableSelection';
 import {
   DEFAULT_TABLE_LOOK, TABLE_REGIONS, parseTableLook, regionText, resolveTableCell, styleLook,
   tableLookAttr,
@@ -184,7 +185,7 @@ export const TableStyle = Extension.create<TableStyleOptions>({
 
   addCommands() {
     const styles = () => this.options.styles();
-    return {
+    return onCellsAll({
       setTableStyle: (name: string | null) => applyStyle(styles, name),
       // Toggle one Table Style Option and repaint the table under the new look.
       setTableLook: (region: TableRegion, on: boolean) => ({ state, tr, dispatch }: CommandProps) => {
@@ -209,7 +210,7 @@ export const TableStyle = Extension.create<TableStyleOptions>({
         if (changed && dispatch) dispatch(tr);
         return changed;
       },
-    };
+    });
   },
 
   addProseMirrorPlugins() {

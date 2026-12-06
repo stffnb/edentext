@@ -6,6 +6,7 @@ import { FONT_SIZES, blockFontSize, coversWholeBlock } from '../../utils/fontSiz
 import { headingStyleName } from '../../styles/styleSheet';
 import { defaultDateFormat, DEFAULT_TIME_FORMAT } from '../../utils/dateTime';
 import { locale } from '../../i18n/i18n.svelte';
+import { selectedTableNode } from './tableSelection';
 
 // The Word/LibreOffice shortcuts that aren't already a TipTap default, bound from
 // the central table. priority 1000 so Mod-Shift-b beats Bold's Mod-B alias.
@@ -47,6 +48,10 @@ export function stepFontSize(editor: Editor, dir: 1 | -1): boolean {
   return chain.run();
 }
 
+// Text typed over a table selected whole leaves it, as a typed character does (tableMove.ts).
+const tableWhole = (e: Editor) => selectedTableNode(e.state.selection) != null;
+const typeChar = (e: Editor, text: string) => tableWhole(e) || e.chain().focus().insertContent(text).run();
+
 const BINDINGS: Partial<Record<ShortcutId, Binding>> = {
   alignLeft: (e) => e.chain().focus().setTextAlign('left').run(),
   alignCenter: (e) => e.chain().focus().setTextAlign('center').run(),
@@ -57,8 +62,8 @@ const BINDINGS: Partial<Record<ShortcutId, Binding>> = {
   fontGrow: (e) => stepFontSize(e, 1),
   fontShrink: (e) => stepFontSize(e, -1),
   // Escaped: both characters are invisible in source.
-  nbsp: (e) => e.chain().focus().insertContent('\u00A0').run(),
-  softHyphen: (e) => e.chain().focus().insertContent('\u00AD').run(),
+  nbsp: (e) => typeChar(e, '\u00A0'),
+  softHyphen: (e) => typeChar(e, '\u00AD'),
   clearFormattingAlt: (e) => e.commands.clearDirectFormatting(),
   lineHeight1: (e) => e.chain().focus().setLineHeight('1').run(),
   lineHeight2: (e) => e.chain().focus().setLineHeight('2').run(),
@@ -82,6 +87,7 @@ export const Shortcuts = Extension.create({
           () => run(this.editor),
         ]),
       ),
+      'Shift-Enter': ({ editor }) => tableWhole(editor),
       // TipTap deletes the empty block the caret is in, but alone in its parent it comes back
       // as a fresh one without its attrs. A list item goes whole; elsewhere it stays.
       Delete: ({ editor }) => {

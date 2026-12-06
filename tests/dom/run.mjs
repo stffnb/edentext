@@ -1444,6 +1444,63 @@ try {
     check(outside && selected === 'table' && moved === want && undone === before,
       `a table dragged by its handle moves ${what}, one undo back (${outside} ${selected}: ${moved}; ${undone})`);
   }
+  // A table selected whole by its handle is all its cells to every table command, nested
+  // or not; a stray key or pasted text leaves it, and the alignment buttons place the table.
+  const tableOf = (grab) => page.evaluate((g) => {
+    const ed = document.querySelector('.tiptap').editor;
+    let t = null;
+    ed.state.doc.descendants((n) => {
+      if (n.type.name === 'table') n.forEach((r) => r.forEach((c) => c.forEach((b) => { if (b.textContent === g) t = n; })));
+    });
+    if (!t) return 'gone';
+    const cells = [];
+    t.forEach((r) => r.forEach((c) => cells.push(c.attrs.backgroundColor ?? '-')));
+    return `${t.childCount}x${t.firstChild.childCount} ${cells.join(',')} ${t.attrs.align ?? 'left'} ${t.attrs.tableStyle ?? '-'} ${ed.state.selection.node?.type.name ?? 'caret'}`;
+  }, grab);
+  for (const [where, content, grab] of [
+    ['', [para('A'), grid('w'), para('B')], 'w1'],
+    [' nested in a cell', [para('A'), grid('o', [grid('n')]), para('B')], 'n1'],
+    [' in a text box', [para('A'), { type: 'paragraph', content: [words('x'), { type: 'textBox', attrs: { width: 300, height: 120 }, content: [para('boxed'), grid('b')] }] }, para('B')], 'b1'],
+  ]) {
+    const selectWhole = async () => {
+      await page.evaluate((d) => { const ed = document.querySelector('.tiptap').editor; ed.chain().setMeta('addToHistory', false).setContent(d).run(); }, { type: 'doc', content });
+      await settle(page, true);
+      await page.locator('.tiptap td p', { hasText: new RegExp(`^${grab}$`) }).first().click();
+      await page.locator('.table-move-handle[data-overlay]').click();
+    };
+    const got = [];
+    for (const [cmd, want] of [
+      ['addRowBefore()', /^2x2 /], ['addColumnRight()', /^1x3 /], ["setCellAttribute('backgroundColor', '#ff0000')", /^1x2 #ff0000,#ff0000 /],
+      ["setTableStyle('Simple Grid')", / Simple Grid table$/], ["setTableWidth(4).setTextAlign('center')", / center - table$/], ['deleteRow()', /^gone$/],
+    ]) {
+      await selectWhole();
+      const ran = await page.evaluate((c) => new Function('ed', `return ed.chain().focus().${c}.run()`)(document.querySelector('.tiptap').editor), cmd);
+      const now = await tableOf(grab);
+      if (!ran || !want.test(now)) got.push(`${cmd}: ${ran} ${now}`);
+    }
+    for (const key of ['x', 'Tab', 'Shift+Tab', 'Shift+Enter', 'paste']) {
+      await selectWhole();
+      if (key !== 'paste') await page.keyboard.press(key);
+      else await page.evaluate(() => {
+        const data = new DataTransfer();
+        data.setData('text/plain', 'pasted');
+        document.querySelector('.tiptap').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+      });
+      const now = await tableOf(grab);
+      if (now !== '1x2 -,- left - table') got.push(`${key}: ${now}`);
+    }
+    check(got.length === 0, `a table selected whole${where} takes the table commands and keeps on a stray key (${got.join('; ')})`);
+    // An IME composes over the selection, so its text goes into the first cell instead.
+    if ((process.env.BROWSER ?? 'chromium') === 'chromium' && !where) {
+      await selectWhole();
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send('Input.imeSetComposition', { text: 'か', selectionStart: 1, selectionEnd: 1 });
+      await cdp.send('Input.insertText', { text: 'か' });
+      await cdp.detach();
+      const cells = await page.evaluate(() => [...document.querySelectorAll('.tiptap td')].map((td) => td.textContent).join('|'));
+      check(cells === `か${grab}|w2`, `an IME over a table selected whole writes into its first cell (${cells})`);
+    }
+  }
   // Tab is no text: a selected picture, formula, frame or index stays where it is.
   await page.evaluate((d) => { const ed = document.querySelector('.tiptap').editor; ed.chain().setMeta('addToHistory', false).setContent(d).run(); }, { type: 'doc', content: [
     block(words('a '), frame({}), words(' b '), { type: 'formula', attrs: { latex: 'x^2' } }, words(' c '),

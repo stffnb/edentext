@@ -1,5 +1,6 @@
 import type { Command, EditorState, Transaction } from '@tiptap/pm/state';
-import { selectedRect, TableMap } from '@tiptap/pm/tables';
+import { TableMap } from '@tiptap/pm/tables';
+import { selectedRect } from './tableSelection';
 import { HEADER_SHADE } from './tableHeaderRow';
 
 type PmCommand = (state: EditorState, dispatch?: (tr: Transaction) => void) => boolean;

@@ -1,7 +1,8 @@
 import { Extension } from '@tiptap/core';
 import type { CommandProps } from '@tiptap/core';
 import type { EditorState } from '@tiptap/pm/state';
-import { selectedRect, isInTable, TableMap } from '@tiptap/pm/tables';
+import { TableMap } from '@tiptap/pm/tables';
+import { selectedRect, isInTable, onCellsAll } from './tableSelection';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { DecorationSet } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
@@ -344,8 +345,8 @@ export const TableCellBorders = Extension.create({
   },
 
   addCommands() {
-    return {
+    return onCellsAll({
       setTableBorders: (preset: BorderPreset, spec: BorderSpec) => setTableBorders(preset, spec),
-    };
+    });
   },
 });

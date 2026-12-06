@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Editor, ChainedCommands } from '@tiptap/core';
-  import { isInTable, selectedRect } from '@tiptap/pm/tables';
+  import { isInTable, selectedRect } from '../../../editor/extensions/tableSelection';
   import { CELL_ALIGNS, TABLE_ALIGNS, TEXT_FLOWS, alignCells, cellAttr, cellHAlign, cellPadding, repeatsHeader, rowMayBreak } from '../../tableCells';
   import { cellSideIndex } from '../../../editor/extensions/tableView';
   import { tableGeometry } from '../../../editor/extensions/tableDistribute';
@@ -124,7 +124,7 @@
     </div>
     <label class="check-row repeat" data-cmd="repeatHeaderRow" title={t().ribbon.repeatHeaderRowHint}>
       <input type="checkbox" checked={repeatHeader} disabled={!inTable}
-        onchange={() => run((c) => c.updateAttributes('table', { repeatHeader: repeatHeader ? null : true }))} />
+        onchange={() => run((c) => c.setTableAttributes({ repeatHeader: repeatHeader ? null : true }))} />
       {t().ribbon.repeatHeaderRow}
     </label>
   </RibbonGroup>
@@ -297,7 +297,7 @@
         title={t().ribbon.rowBreakHint}
         active={mayBreak}
         disabled={!inTable}
-        onclick={() => run((c) => c.updateAttributes('tableRow', { cantSplit: mayBreak }))}
+        onclick={() => run((c) => c.setRowAttributes({ cantSplit: mayBreak }))}
       />
     </div>
   </RibbonGroup>

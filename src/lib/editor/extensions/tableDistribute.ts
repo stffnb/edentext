@@ -2,7 +2,8 @@ import { Extension } from '@tiptap/core';
 import type { CommandProps } from '@tiptap/core';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
-import { CellSelection, isInTable, selectedRect } from '@tiptap/pm/tables';
+import { CellSelection } from '@tiptap/pm/tables';
+import { isInTable, selectedRect, onCellsAll } from './tableSelection';
 import { PX_PER_CM } from '../../storage/pageMargins';
 import { columnPercents, columnWeightsFromRow } from './tableView';
 import { setColumnWeights } from './tableColumnResize';
@@ -22,6 +23,8 @@ declare module '@tiptap/core' {
       setTableIndent: (cm: number) => ReturnType;
       autofitWindow: () => ReturnType;
       autofitContent: () => ReturnType;
+      setTableAttributes: (attrs: Record<string, unknown>) => ReturnType;
+      setRowAttributes: (attrs: Record<string, unknown>) => ReturnType;
     };
   }
 }
@@ -95,7 +98,30 @@ export const TableDistribute = Extension.create({
   name: 'tableDistribute',
 
   addCommands() {
-    return {
+    return onCellsAll({
+      // The innermost table the selection is in, or its selected rows: an attribute update over
+      // the selection range would reach the tables nested in its cells too.
+      setTableAttributes:
+        (attrs) =>
+        ({ state, tr, dispatch }: CommandProps) => {
+          if (!isInTable(state)) return false;
+          if (dispatch) placeSelected(tr, state, attrs);
+          return true;
+        },
+      setRowAttributes:
+        (attrs) =>
+        ({ state, tr, dispatch }: CommandProps) => {
+          if (!isInTable(state)) return false;
+          const { table, tableStart, top, bottom } = selectedRect(state);
+          if (dispatch) {
+            let pos = tableStart;
+            for (let r = 0; r < bottom; r++) {
+              if (r >= top) tr.setNodeMarkup(pos, undefined, { ...table.child(r).attrs, ...attrs });
+              pos += table.child(r).nodeSize;
+            }
+          }
+          return true;
+        },
       distributeColumns:
         () =>
         ({ state, dispatch }: CommandProps) => {
@@ -202,6 +228,6 @@ export const TableDistribute = Extension.create({
           if (dispatch) placeSelected(tr, state, placeTable(g.column - width, g.align, g.indent), widths.map((w) => (w / sum) * 100));
           return true;
         },
-    };
+    });
   },
 });

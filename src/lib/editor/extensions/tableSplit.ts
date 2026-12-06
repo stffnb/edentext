@@ -2,7 +2,8 @@ import { Extension } from '@tiptap/core';
 import type { CommandProps } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { TableMap, selectedRect, isInTable } from '@tiptap/pm/tables';
+import { TableMap } from '@tiptap/pm/tables';
+import { selectedRect, isInTable, onCellsAll } from './tableSelection';
 import { columnWeightsFromRow } from './tableView';
 
 // "Split Cells…": divide the current cell (or a clean rectangular cell selection) into
@@ -219,8 +220,8 @@ export const TableSplit = Extension.create({
   name: 'tableSplit',
 
   addCommands() {
-    return {
+    return onCellsAll({
       splitCellInto: (cols: number, rows: number) => splitCellInto(cols, rows),
-    };
+    });
   },
 });
