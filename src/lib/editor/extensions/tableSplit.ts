@@ -1,8 +1,8 @@
 import { Extension } from '@tiptap/core';
 import type { CommandProps } from '@tiptap/core';
-import { TextSelection } from '@tiptap/pm/state';
-import type { Node as PMNode } from '@tiptap/pm/model';
-import { TableMap } from '@tiptap/pm/tables';
+import { TextSelection, type Transaction } from '@tiptap/pm/state';
+import { Fragment, type Node as PMNode } from '@tiptap/pm/model';
+import { CellSelection, TableMap } from '@tiptap/pm/tables';
 import { selectedRect, isInTable, onCellsAll } from './tableSelection';
 import { columnWeightsFromRow } from './tableView';
 
@@ -214,6 +214,39 @@ export function splitCellInto(colsArg: number, rowsArg: number) {
     dispatch(tr);
     return true;
   };
+}
+
+/** A merge across whole rows leaves them without a cell of their own (prosemirror-tables
+ *  keeps them empty, and its repair then pads them beside the merged cell): they go, and
+ *  every cell spanning them spans that many rows less. */
+export function dropEmptyRows(tr: Transaction): void {
+  const sel = tr.selection;
+  if (!(sel instanceof CellSelection)) return;
+  const $cell = sel.$anchorCell;
+  const tablePos = $cell.before($cell.depth - 1);
+  const table = tr.doc.nodeAt(tablePos)!;
+  const empty: number[] = [];
+  table.forEach((row, _o, i) => { if (!row.childCount) empty.push(i); });
+  if (!empty.length) return;
+  const rows: PMNode[] = [];
+  table.forEach((row, _o, i) => {
+    if (!row.childCount) return;
+    const cells: PMNode[] = [];
+    row.forEach((cell) => {
+      const span = cell.attrs.rowspan as number;
+      const gone = empty.filter((e) => e > i && e < i + span).length;
+      cells.push(gone ? cell.type.create({ ...cell.attrs, rowspan: span - gone }, cell.content, cell.marks) : cell);
+    });
+    rows.push(row.copy(Fragment.from(cells)));
+  });
+  const row = $cell.index($cell.depth - 1) - empty.filter((e) => e < $cell.index($cell.depth - 1)).length;
+  const inRow = $cell.index();
+  tr.replaceWith(tablePos + 1, tablePos + table.nodeSize - 1, rows);
+  let pos = tablePos + 1;
+  for (let r = 0; r < row; r++) pos += rows[r].nodeSize;
+  pos += 1;
+  for (let c = 0; c < inRow; c++) pos += rows[row].child(c).nodeSize;
+  tr.setSelection(new CellSelection(tr.doc.resolve(pos)));
 }
 
 export const TableSplit = Extension.create({

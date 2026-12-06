@@ -61,7 +61,7 @@ import { TableView, selectionTableRtl, tableArrow } from './extensions/tableView
 import { tableMovePlugin } from './extensions/tableMove';
 import { TableColumnResize } from './extensions/tableColumnResize';
 import { TableRowResize } from './extensions/tableRowResize';
-import { TableSplit } from './extensions/tableSplit';
+import { TableSplit, dropEmptyRows } from './extensions/tableSplit';
 import { TableFormula } from './extensions/tableFormula';
 import { TableSort } from './extensions/tableSort';
 import { TableDistribute } from './extensions/tableDistribute';
@@ -286,6 +286,11 @@ export const extensions = [
         props.tr.setMeta(REBUILDING, true);
         return (parent[command] as () => (p: CommandProps) => boolean)()(props);
       };
+      const merging = (command: 'mergeCells' | 'mergeOrSplit') => () => (props: CommandProps) => {
+        if (!rebuilding(command)()(props)) return false;
+        if (props.dispatch) dropEmptyRows(props.tr);
+        return true;
+      };
       // Deleting every row or column of a table deletes the table, as in both word processors.
       const orTable = (command: 'deleteRow' | 'deleteColumn') => () => (props: CommandProps) => {
         if (parent[command]!()(props)) return true;
@@ -297,7 +302,7 @@ export const extensions = [
       return {
         ...onCellsAll({
           ...parent,
-          mergeCells: rebuilding('mergeCells'), splitCell: rebuilding('splitCell'), mergeOrSplit: rebuilding('mergeOrSplit'),
+          mergeCells: merging('mergeCells'), splitCell: rebuilding('splitCell'), mergeOrSplit: merging('mergeOrSplit'),
           deleteRow: orTable('deleteRow'), deleteColumn: orTable('deleteColumn'),
           addRowBefore: () => ({ state, dispatch }) => inheritingInsert(addRowBefore, 'row', 'before')(state, dispatch),
           addRowAfter: () => ({ state, dispatch }) => inheritingInsert(addRowAfter, 'row', 'after')(state, dispatch),

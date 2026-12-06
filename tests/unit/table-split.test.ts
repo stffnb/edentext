@@ -2,7 +2,8 @@
 // EditorState (no DOM/Editor needed) and inspects the rebuilt table. Covers both cases:
 // a plain cell (adds grid lines + bridges neighbours) and a merged cell (un-merge).
 import { describe, it, expect } from 'vitest';
-import { getSchema } from '@tiptap/core';
+import { Editor, getSchema } from '@tiptap/core';
+import { extensions as fullExtensions } from '../../src/lib/editor/extensions';
 import { EditorState, TextSelection } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import Document from '@tiptap/extension-document';
@@ -90,5 +91,25 @@ describe('splitCellInto', () => {
     expect(rows[0].content.length).toBe(4);
     expect(cellText(rows[0].content[0])).toBe('A');
     expect(cellText(rows[0].content[3])).toBe('B');
+  });
+});
+
+// Merging the cells of whole rows leaves those rows nothing of their own: they go, rather
+// than being padded with cells beside the merged one. A table selected whole by its move
+// handle merges the same way.
+describe('merging across whole rows', () => {
+  it.each([['a cell selection', false], ['the table selected whole', true]])('keeps one row from %s', (_what, whole) => {
+    const ed = new Editor({ element: document.createElement('div'), extensions: fullExtensions,
+      content: docJSON(row(cell('A'), cell('B')), row(cell('C'), cell('D')), row(cell('E'), cell('F'))) });
+    let d = -1;
+    ed.state.doc.descendants((n, pos) => { if (n.type.name === 'tableCell' && n.textContent === 'D') d = pos; });
+    if (whole) ed.commands.setNodeSelection(0);
+    else ed.commands.setCellSelection({ anchorCell: 2, headCell: d });
+    expect(ed.commands.mergeCells()).toBe(true);
+    const table = ed.state.doc.child(0);
+    const rows: string[] = [];
+    table.forEach((r) => { const cs: string[] = []; r.forEach((c) => cs.push(`${c.textContent}:${c.attrs.colspan}x${c.attrs.rowspan}`)); rows.push(cs.join(' ')); });
+    expect(rows).toEqual(whole ? ['ABCDEF:2x1'] : ['ABCD:2x1', 'E:1x1 F:1x1']);
+    ed.destroy();
   });
 });
