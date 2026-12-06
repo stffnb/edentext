@@ -167,6 +167,8 @@ function lintLayout() {
       if (e.classList.contains('note')) return 'note';
       const s = getComputedStyle(e);
       if (s.display === 'none' || s.visibility === 'hidden') return null;
+      // A clipping box collapsed to nothing (a paragraph a style hides) paints none of its text.
+      if (s.overflow !== 'visible') { const r = e.getBoundingClientRect(); if (r.height < 0.5 || r.width < 0.5) return null; }
     }
     return 'body';
   };
