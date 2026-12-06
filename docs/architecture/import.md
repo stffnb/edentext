@@ -167,7 +167,16 @@ without free-position support collapse to the nearest supported wrap mode. Chart
 SVG images because the editor has no chart model; the import says so (`chartsAsPictures`), as a
 save keeps only the picture. One it cannot draw is a placeholder under `chartsReplaced` (DOCX)
 or its replacement picture under `objectsAsPictures` (ODT) instead, so a chart is reported
-once. Unknown hyperlinks flatten only with warnings. An embedded object — DOCX `w:object` (in a run or either `mc:AlternateContent`
+once. Unknown hyperlinks flatten only with warnings.
+
+Known limits of fields kept as a `foreignField` (one atom, one set of marks): a DOCX field
+whose result runs differ in formatting is that one atom only where the runs share their
+changes, comments, bookmarks and link (`FIELD_FRAME_MARKS`), and then wears the **first
+run's** formatting throughout — bold on one word of a cached result is lost; its own format's
+export writes the result back in that one look. A field holding another in its instruction
+(an `IF` over a `MERGEFIELD`) stays **flattened text**: its result shows, but the outer
+instruction is not kept, so the field is gone after a save. Both would need a field node with
+inline content of its own. An embedded object — DOCX `w:object` (in a run or either `mc:AlternateContent`
 branch), a `w:pict` beside an `o:OLEObject`, an ODF `draw:object`/`draw:object-ole` that is
 no formula or readable chart — comes in as its preview picture at its place and size, or a
 placeholder of the object's size without one, with the `objectsAsPictures` warning: no part
