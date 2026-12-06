@@ -4,7 +4,7 @@
 // `@Name` in a comment reaching the one named. Real relay and dev server; any engine (BROWSER).
 import { readFile } from 'node:fs/promises';
 import { strFromU8, unzipSync } from 'fflate';
-import { checker, collectErrors, devServer, openApp } from '../browser.mjs';
+import { checker, collectErrors, devServer, openApp, until } from '../browser.mjs';
 import { startRelay } from '../../relay/server.mjs';
 
 const PORT = +(process.env.PRESENCE_PORT ?? 4984);
@@ -55,6 +55,16 @@ const caretAt = (page, n) => page.evaluate(([q, n]) => {
   ed.commands.focus(null, { scrollIntoView: false });
   ed.commands.setTextSelection(at);
 }, [ED, n]);
+// Whether the caret `sel` is drawn on paragraph `n`, so a client has heard where its writer went.
+const caretOn = (page, sel, n) => page.evaluate(([q, s, n]) => {
+  const ed = document.querySelector(q).editor;
+  let p = null;
+  ed.state.doc.forEach((node, pos, i) => { if (i === n) p = ed.view.nodeDOM(pos); });
+  const c = document.querySelector(s);
+  if (!c || c.hidden || !p) return false;
+  const [cr, pr] = [c.getBoundingClientRect(), p.getBoundingClientRect()];
+  return cr.top < pr.bottom && cr.bottom > pr.top;
+}, [ED, sel, n]);
 const selection = (page) => page.evaluate((q) => { const s = document.querySelector(q).editor.state.selection; return `${s.from}-${s.to}`; }, ED);
 
 try {
@@ -96,6 +106,7 @@ try {
   check(cuedA && cuedB && !(await cue(b)), `the session's status-bar group points itself out to the starter and a joiner, until clicked (${cuedA}, ${cuedB})`);
   const askedB = await b.isVisible('dialog[open] [data-cmd="collabJoin"]');
   await caretAt(a, 3);
+  // Past SETTLE_MS (3000) A's session counts the guest as new; shorter loses the guest's line.
   await a.waitForTimeout(3500);
   // A slow runner still shows Ben's line here; it must be gone before the guest comes.
   await a.waitForSelector('.collab-news [data-news="came"]', { state: 'detached', timeout: 20_000 }).catch(() => {});
@@ -108,9 +119,13 @@ try {
   await live(c);
   const cameA = await a.waitForSelector('.collab-news [data-news="came"]:has-text("Guest")', { timeout: 10_000 }).then(() => news(a), () => []);
   const focusA = await a.evaluate(() => !!document.activeElement?.closest('.tiptap-host'));
-  await c.waitForTimeout(2500);
-  const [la, lb, lc] = [await listed(a), await listed(b), await listed(c)];
   const guest = (l, id) => l.others.find((o) => o.id === id)?.name;
+  const named = async () => {
+    const [la, lb, lc] = [await listed(a), await listed(b), await listed(c)];
+    return guest(lb, la.self.id) && guest(lb, lc.self.id) && guest(la, lc.self.id) && guest(lc, la.self.id);
+  };
+  await until(named, 15_000);
+  const [la, lb, lc] = [await listed(a), await listed(b), await listed(c)];
   check(askedA && !askedB && !(await c.isVisible('dialog[open] [data-cmd="collabJoin"]')),
     `without a name the dialog asks on starting and joining, once; with one it does not (${askedA}, ${askedB})`);
   check(/^Guest \d{3}$/.test(guest(lb, la.self.id)) && /^Guest \d{3}$/.test(guest(lb, lc.self.id)) && guest(lb, la.self.id) !== guest(lb, lc.self.id)
@@ -123,8 +138,10 @@ try {
   await b.reload({ waitUntil: 'load' });
   await ready(b);
   await live(b);
-  await a.waitForTimeout(9500);
-  const reload = (await news(a)).filter((n) => /Ben/.test(n));
+  // Watched throughout: a "went" line would come after GRACE_MS (8000), a "came" one after
+  // GROUP_MS (2500) and is gone NEWS_MS (6000) later, so a single look could miss it.
+  const reload = [];
+  for (const end = Date.now() + 11_000; Date.now() < end; await a.waitForTimeout(200)) reload.push(...(await news(a)).filter((n) => /Ben/.test(n) && !reload.includes(n)));
   check(!reload.length, `a reload says nothing (${reload})`);
 
   // A second Ben and Dora join at once: one line. Then Rhea reads along.
@@ -133,12 +150,13 @@ try {
   await Promise.all([live(d), live(f)]);
   const both = await a.waitForSelector('.collab-news [data-news="came"]', { timeout: 10_000 }).then(() => news(a), () => []);
   check(both.length === 1 && /Ben and Dora joined|Dora and Ben joined/.test(both[0]), `two at once make one line (${both})`);
+  await until(async () => (await circles(a)).length === 4);
   const four = await circles(a);
   const e = await client('Rhea');
   await e.goto(viewLink, { waitUntil: 'load' });
   await live(e);
   const reads = await a.waitForSelector('.collab-news [data-news="came"]:has-text("reading")', { timeout: 10_000 }).then(() => news(a), () => []);
-  await a.waitForTimeout(2500);
+  await until(async () => (await circles(a)).length === 5);
   const five = await circles(a);
   check(four.length === 4 && four.every((x) => x.startsWith('writer:')) && five.length === 5 && five[4].startsWith('more:+1') && reads.some((n) => /Rhea is reading along/.test(n)),
     `four others are four circles, a fifth makes "+1", a reader is told as reading along (${four.join(' | ')} → ${five.at(-1)}; ${reads})`);
@@ -155,7 +173,7 @@ try {
   const c6 = await colours();
   check(c6.agree && c6.by.size === 6 && new Set(c6.by.values()).size === 6, `six people have six colours, alike on every client (${[...c6.by.values()]})`);
   await d.context().close();
-  await a.waitForTimeout(2500);
+  await until(async () => (await circles(a)).filter((x) => x.startsWith('writer:')).length === 3);
   all.splice(all.indexOf(d), 1);
   const c5b = await colours();
   check(c5b.agree && [...c5b.by].every(([id, col]) => c6.by.get(id) === col), `when one goes the others keep their colours (${[...c5b.by.values()]})`);
@@ -169,7 +187,9 @@ try {
   await c.press('dialog[open] [data-field="collabName"]', 'Enter');
   await c.click('dialog[open] .actions .primary');
   await caretAt(c, 1);
-  await a.waitForTimeout(1500);
+  const cleoNow = async () => ({ circle: (await circles(a)).some((x) => /^writer:C:Cleo/.test(x)), list: (await listed(b)).others.some((o) => o.name === 'Cleo'),
+    caret: await b.evaluate(() => [...document.querySelectorAll('.ProseMirror-yjs-cursor > div')].some((x) => x.textContent === 'Cleo')) });
+  await until(async () => Object.values(await cleoNow()).every(Boolean));
   const cleo = { circle: (await circles(a)).some((x) => /^writer:C:Cleo/.test(x)), list: (await listed(b)).others.some((o) => o.name === 'Cleo'),
     caret: await b.evaluate(() => [...document.querySelectorAll('.ProseMirror-yjs-cursor > div')].some((x) => x.textContent === 'Cleo')) };
   check(cleo.circle && cleo.list && cleo.caret, `a new name reaches the circle, the list and the caret label (${JSON.stringify(cleo)})`);
@@ -180,21 +200,22 @@ try {
     return c ? `${c.classList.contains('idle') ? 'idle' : 'shown'}:${c.hidden ? 'gone' : 'bar'}` : 'none';
   });
   const fresh = await label(b);
-  await b.waitForTimeout(3600);
+  // IDLE_MS (3000) in carets.ts fades the name.
+  await until(async () => await label(b) === 'idle:bar');
   const rested = await label(b);
   await caretAt(c, 3);
-  await b.waitForTimeout(600);
+  await until(async () => await label(b) === 'shown:bar', 5000);
   check([fresh, rested, await label(b)].join() === 'shown:bar,idle:bar,shown:bar', `a caret's name fades once its writer rests and returns when they move (${fresh}, ${rested}, ${await label(b)})`);
 
   // Going to Ben on page five: his caret shows, A's selection and the doc stay as they were.
-  await caretAt(b, 230);
-  await a.waitForTimeout(1200);
   const benId = await b.evaluate(() => window.__collab.session.awareness.clientID);
   const caretSel = `.tiptap-host .ProseMirror-yjs-cursor[data-client="${benId}"]`;
+  await caretAt(b, 230);
+  await until(() => caretOn(a, caretSel, 230));
   const [selA, sentA] = [await selection(a), await sent(a)];
   const hiddenBefore = !(await inView(a, caretSel));
   await a.click('.collab-people .person[aria-label^="Ben"]');
-  await a.waitForTimeout(1200);
+  await until(() => inView(a, caretSel));
   check(hiddenBefore && await inView(a, caretSel) && await selection(a) === selA && await sent(a) === sentA && await a.isVisible('.collab-people .menu'),
     `a click on Ben's circle shows his caret on page five, offers to follow, and leaves A's selection and the doc alone (${hiddenBefore}, ${selA})`);
   await a.keyboard.press('Escape');
@@ -202,12 +223,12 @@ try {
   // Ben in the header: the jump goes to the header on his page.
   await b.evaluate(() => document.querySelector('.editor').scrollTo(0, 0));
   await b.locator('.hf-layer .hf-zone.hf-header:not(.hf-active)').first().dblclick({ timeout: 5000 });
-  await a.waitForTimeout(1200);
+  await until(async () => (await circles(a)).some((x) => /:Ben/.test(x) && /in the header/.test(x)));
   await a.evaluate(() => document.querySelector('.editor').scrollTo(0, 99999));
-  await a.waitForTimeout(400);
+  await a.waitForTimeout(400); // the zone out of view, so the jump has somewhere to go
   const zoneLabel = (await circles(a)).find((x) => /:Ben/.test(x)) ?? '';
   await a.click('.collab-people .person[aria-label^="Ben"]');
-  await a.waitForTimeout(1200);
+  await until(() => inView(a, `[data-zone-peer="${benId}"]`));
   check(/in the header/.test(zoneLabel) && await inView(a, `[data-zone-peer="${benId}"]`), `with Ben in the header the circle says so and the jump goes there (${zoneLabel})`);
   await a.keyboard.press('Escape');
   await b.keyboard.press('Escape');
@@ -215,29 +236,30 @@ try {
 
   // A follows Ben over three pages, then scrolls and stops following; Rhea follows too.
   await caretAt(b, 100);
-  await a.waitForTimeout(800);
+  await until(() => caretOn(a, caretSel, 100));
   await a.click('.collab-people .person[aria-label^="Ben"]');
   await a.click('.collab-people [data-cmd="collabFollow"]');
   const followed = [];
   for (const n of [160, 210, 260]) {
     await caretAt(b, n);
-    await a.waitForTimeout(1500);
+    await until(async () => await caretOn(a, caretSel, n) && await inView(a, caretSel));
     followed.push(await inView(a, caretSel));
   }
   const marked = await a.isVisible('.collab-people .person.followed');
   const q0 = await sent(a);
+  // Following for a while must send nothing: a fixed span on purpose.
   await a.waitForTimeout(4000);
   const q1 = await sent(a);
   await a.mouse.move(600, 500);
   await a.mouse.wheel(0, 400);
-  await a.waitForTimeout(300);
+  await until(async () => await mod(a, PRES, (m) => m.following()) === null, 5000);
   const stopped = await mod(a, PRES, (m) => m.following());
   check(followed.every(Boolean) && marked && stopped === null && q0 === q1,
     `following keeps Ben's caret in view over three pages, marks his circle, sends nothing, and ends on A's own scroll (${followed}, ${marked}, ${stopped}, ${q0} → ${q1})`);
   await e.click('.collab-people .person[aria-label^="Ben"]');
   await e.click('.collab-people [data-cmd="collabFollow"]');
   await caretAt(b, 40);
-  await e.waitForTimeout(1500);
+  await until(async () => await caretOn(e, caretSel, 40) && await inView(e, caretSel));
   check(await inView(e, caretSel), 'a reader can go to and follow a writer');
 
   // `@Ben` in A's comment: Ben gets a notice, the card marked and a count; Cleo nothing.
@@ -250,10 +272,12 @@ try {
   const typed = await a.evaluate(() => document.activeElement.value);
   await a.locator('button.primary', { hasText: 'Add' }).first().click();
   const told = await b.waitForSelector('.collab-news [data-news="mention"]', { timeout: 10_000 }).then(() => true, () => false);
-  const benSide = await b.evaluate(async () => ({ unseen: (await import('/src/lib/collab/mentions.svelte.ts')).unseenMentions().length, marked: !!document.querySelector('.mentioned') }));
+  const benNow = () => b.evaluate(async () => ({ unseen: (await import('/src/lib/collab/mentions.svelte.ts')).unseenMentions().length, marked: !!document.querySelector('.mentioned') }));
+  await until(async () => { const x = await benNow(); return x.unseen === 1 && x.marked; });
+  const benSide = await benNow();
   const cleoSide = await c.evaluate(async () => (await import('/src/lib/collab/mentions.svelte.ts')).unseenMentions().length + document.querySelectorAll('.collab-news [data-news="mention"]').length);
   await b.click('.collab-news [data-news="mention"]');
-  await b.waitForTimeout(800);
+  await until(() => b.evaluate(async () => !(await import('/src/lib/collab/mentions.svelte.ts')).unseenMentions().length), 5000);
   const went = await b.evaluate(async (q) => ({ sel: document.querySelector(q).editor.state.selection.from, unseen: (await import('/src/lib/collab/mentions.svelte.ts')).unseenMentions().length }), ED);
   check(/@Ben/.test(offered) && typed === 'Please @Ben check this' && told && benSide.unseen === 1 && benSide.marked && cleoSide === 0 && went.unseen === 0 && went.sel >= 3 && went.sel <= 9,
     `@ offers the people here, Enter takes one; Ben is told, his card marked, the notice leads to it; Cleo hears nothing (${offered}; "${typed}"; ${JSON.stringify({ told, benSide, cleoSide, went })})`);
@@ -272,11 +296,15 @@ try {
 
   // Hostile names are text, cut and initialled sensibly.
   const names = {};
+  const theirs = async () => {
+    const l = await listed(a);
+    return { name: l.others.find((o) => o.id === (l.others.find((p) => !['Ben', 'Dora', 'Rhea'].includes(p.name))?.id))?.name, circle: (await circles(a)).find((x) => !/Ben|Dora|Rhea|more/.test(x)) };
+  };
+  let was = await theirs();
   for (const [k, n] of Object.entries({ html: '<img src=x onerror="window.__pwned=1">', long: 'x'.repeat(500), blank: '     ', emoji: '🦊 Fox', rtl: 'علي حسن' })) {
     await mod(c, APP, (m, x) => m.renameCollab(x), n);
-    await a.waitForTimeout(900);
-    const l = await listed(a);
-    names[k] = { name: l.others.find((o) => o.id === (l.others.find((p) => !['Ben', 'Dora', 'Rhea'].includes(p.name))?.id))?.name, circle: (await circles(a)).find((x) => !/Ben|Dora|Rhea|more/.test(x)) };
+    await until(async () => { const x = await theirs(); return x.name !== was.name && x.circle !== was.circle; });
+    names[k] = was = await theirs();
   }
   const pwned = await a.evaluate(() => !!window.__pwned || !!document.querySelector('.collab-people img, .ProseMirror-yjs-cursor img'));
   check(!pwned && names.html.name.startsWith('<img') && names.long.name.length === 40 && /^Guest \d{3}$/.test(names.blank.name)
@@ -291,12 +319,13 @@ try {
     ed.commands.focus(null, { scrollIntoView: false });
     ed.chain().setTextSelection(3).setTextDirection('rtl').setTextSelection(3).run();
   }, ED);
-  await a.waitForTimeout(1500);
-  const rtl = await a.evaluate((q) => {
+  const rtlNow = () => a.evaluate((q) => {
     const caret = document.querySelector(q), news = document.querySelector('.collab-news').getBoundingClientRect();
     const [bar, label] = [caret?.getBoundingClientRect(), caret?.firstElementChild?.getBoundingClientRect()];
     return { news: news.right > innerWidth / 2, label: !!label && !caret.hidden && label.right <= bar.right + 1 && label.left < bar.left };
   }, caretSel);
+  await until(async () => { const x = await rtlNow(); return x.news && x.label; });
+  const rtl = await rtlNow();
   check(rtl.news && rtl.label, `a right-to-left interface puts the news at its start corner, and a caret label runs into a right-to-left line (${JSON.stringify(rtl)})`);
   await b.evaluate((q) => document.querySelector(q).editor.commands.setTextDirection(null), ED);
   await mod(a, I18N, (m) => m.setLocale('en', false));
@@ -305,7 +334,7 @@ try {
   await a.click('.collab-people .person[aria-label^="Ben"]');
   await a.click('.collab-people [data-cmd="collabFollow"]');
   await b.context().close();
-  await a.waitForTimeout(2500);
+  await until(async () => await mod(a, PRES, (m) => m.following()) === null && await mod(e, PRES, (m) => m.following()) === null, 15_000);
   check(await mod(a, PRES, (m) => m.following()) === null && await mod(e, PRES, (m) => m.following()) === null, 'following ends when the one followed leaves');
 
   // Switching collaboration off greys the other collab settings and ends the session: a joiner
@@ -319,7 +348,7 @@ try {
   const askedE = await e.isVisible('dialog[open] [data-notice="keep"]');
   await e.click('dialog[open] [data-cmd="collabDiscard"]');
   await switchOff(a);
-  await a.waitForTimeout(500);
+  await until(async () => await a.evaluate(() => !window.__collab?.view()) && !(await a.isVisible('.session-group')), 5000);
   const endedA = await a.evaluate(() => !window.__collab?.view()) && !(await a.isVisible('.session-group'));
   await a.click('.ribbon [aria-label="Settings"]');
   await a.click('dialog[open] .nav-item:has-text("Collaboration")');

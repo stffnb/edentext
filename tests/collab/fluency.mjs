@@ -3,7 +3,7 @@
 // memory instead. Method and numbers: docs/architecture/collab-soak.md. With two clients it
 // checks that a reader watching A type sees no page break or page count jump and come back.
 import { join } from 'node:path';
-import { ROOT, checker, devServer, openApp, settle } from '../browser.mjs';
+import { ROOT, checker, devServer, openApp, settle, until } from '../browser.mjs';
 import { startRelay } from '../../relay/server.mjs';
 
 const PORT = +(process.env.FLUENCY_PORT ?? 4396);
@@ -180,9 +180,12 @@ async function measure(doc, n) {
       return { around, y: Math.round(ed.view.coordsAtPos(head).top), scroll: Math.round(document.scrollingElement.scrollTop + [...document.querySelectorAll('*')].reduce((s, e) => s + (e.scrollTop || 0), 0)) };
     });
     const before = await look();
-    await a.keyboard.type('A line written above the others. ');
+    const LINE = 'A line written above the others. ';
+    await a.keyboard.type(LINE);
     await a.keyboard.press('Enter');
     await b.waitForTimeout(1500);
+    // A slow runner may not have shown the line yet; its view is looked at once it has.
+    await until(() => b.evaluate((t) => document.querySelector('.tiptap-host .tiptap').editor.state.doc.textContent.includes(t), LINE.trim()));
     const after = await look();
     res.caret = { kept: before.around === after.around, shift: after.y - before.y, scrolled: after.scroll - before.scroll };
   }
@@ -223,6 +226,9 @@ async function churn(a, b, doc) {
     else await a.keyboard.type(line[i % line.length]);
     await a.waitForTimeout(120);
   }
+  // B shows all of A's typing first, then the window a jump has to come back within.
+  const text = (p) => p.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.state.doc.textContent);
+  await until(async () => await text(b) === await text(a));
   await b.waitForTimeout(2000);
   const rows = await b.evaluate(() => { window.__churn.on = false; return window.__churn.rows; });
   // A value that leaves and comes back within a second was shown wrongly in between.

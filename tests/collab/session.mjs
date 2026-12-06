@@ -88,6 +88,8 @@ async function openDoc(page, doc) {
   await page.reload({ waitUntil: 'load' });
   await ready(page);
   await page.setInputFiles('input.file-input[accept*=".odt"]', join(ROOT, 'tests/corpus', doc));
+  // The file is in, then its layout.
+  await page.waitForFunction(() => document.querySelector('.tiptap-host .tiptap')?.editor?.state.doc.textContent, null, { timeout: 30_000 }).catch(() => {});
   await page.waitForTimeout(2500);
 }
 // Through the File menu and the dialog, as a reader starts one.
@@ -119,6 +121,21 @@ const view = (page) => page.evaluate(() => {
 const same = (x, y) => x.json === y.json && x.pages === y.pages && x.width === y.width && x.zones === y.zones;
 const brief = (v) => `${v.pages}p ${v.width}px "${v.text.slice(0, 30)}" [${v.zones.slice(0, 40)}]`;
 const settle = (page) => page.waitForTimeout(900);
+const jsonSame = (x, y) => x.json === y.json;
+// The pages' views once they agree (`eq`) and `holds`, for what a slow runner delivers late;
+// when the time is up, the last ones read, for the check to print.
+const converge = async (pages, holds = () => true, eq = same, ms) => {
+  let vs;
+  await until(async () => { vs = await Promise.all(pages.map(view)); return vs.every((v) => eq(v, vs[0])) && await holds(...vs); }, ms);
+  return vs;
+};
+// A value read until `holds` of it, the last one read either way. A read that throws, as on a
+// page just navigating, counts as not yet.
+const reads = async (read, holds, ms) => {
+  let v;
+  await until(async () => { try { v = await read(); } catch { return false; } return holds(v); }, ms);
+  return v;
+};
 const body = (page) => page.locator('.tiptap-host .tiptap').first();
 // The caret at the body's start or end, where the keys go next.
 // The click's own selection lands a moment later; the caret is placed after it.
@@ -165,10 +182,12 @@ await a.route('http://mock.test/**', async (route) => {
   await route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/event-stream' }, body: `data: ${JSON.stringify({ choices: [{ delta }] })}\n\ndata: [DONE]\n\n` });
 });
 // Header and footer zones: one person at a time, the others see who.
-const openZone = async (page, kind) => {
+// `opens`: the zone is free, so wait until the page is in it.
+const openZone = async (page, kind, opens = true) => {
   const z = page.locator(`.hf-layer .hf-zone.hf-${kind}:not(.hf-active)`).first();
   await z.dblclick({ timeout: 5000 }).catch(() => z.dispatchEvent('dblclick'));
   await page.waitForTimeout(400);
+  if (opens) await until(async () => await editing(page) === kind, 5000);
 };
 const editing = (page) => page.evaluate(() => /hf-(header|footer)/.exec(document.querySelector('.hf-active')?.className ?? '')?.[1] ?? '');
 const heldTag = (page) => page.evaluate(() => [...new Set([...document.querySelectorAll('.hf-held')].map((t) => t.textContent.trim()))].join('|'));
@@ -216,7 +235,7 @@ try {
 
   const b = await client('Ben');
   await joinLink(b, link);
-  let [va, vb] = [await view(a), await view(b)];
+  let [va, vb] = await converge([a, b]);
   check(same(va, vb), `the joiner gets the document, its pages and zones (${brief(va)} | ${brief(vb)})`);
   const stored = await b.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('edentext-doc')));
   check(!stored.length, `the joiner stores no copy (${stored.join(',')})`);
@@ -226,13 +245,13 @@ try {
   await caret(b, 'start');
   await b.keyboard.type('Beta ');
   await settle(a);
-  [va, vb] = [await view(a), await view(b)];
+  [va, vb] = await converge([a, b], (v) => v.text.startsWith('Beta ') && v.text.endsWith(' Alpha'), jsonSame);
   check(va.json === vb.json && va.text.startsWith('Beta ') && va.text.endsWith(' Alpha'), `typing on both sides converges (${va.text.slice(0, 12)}…${va.text.slice(-8)})`);
 
   await body(b).click();
   await b.keyboard.press(`${MOD}+z`);
   await settle(a);
-  [va, vb] = [await view(a), await view(b)];
+  [va, vb] = await converge([a, b], (v) => !v.text.startsWith('Beta') && v.text.endsWith(' Alpha'), jsonSame);
   check(va.json === vb.json && !va.text.startsWith('Beta') && va.text.endsWith(' Alpha'), `the joiner's undo takes back only its own typing (${va.text.slice(0, 12)}…${va.text.slice(-8)})`);
 
   // Extra panes are views of the same state: they must neither loop nor take the
@@ -243,6 +262,7 @@ try {
   await b.click('[data-cmd="pagesAcross"]');
   await b.click('.ribbon-menu button >> nth=1');
   await b.waitForTimeout(600);
+  await b.waitForFunction(() => document.querySelectorAll('[data-split-pane] .tiptap').length, null, { timeout: 10_000 }).catch(() => {});
   const panes = await b.evaluate(() => document.querySelectorAll('[data-split-pane] .tiptap').length);
   await b.click('[data-cmd="pagesAcross"]');
   await b.click('.ribbon-menu button >> nth=0');
@@ -250,7 +270,7 @@ try {
   await caret(a, 'end');
   await a.keyboard.type(' Gamma');
   await settle(a);
-  [va, vb] = [await view(a), await view(b)];
+  [va, vb] = await converge([a, b], (v) => v.text.endsWith(' Gamma'), jsonSame);
   check(panes > 0 && va.json === vb.json && vb.text.endsWith(' Gamma'), `split, then pages across, then one page keeps the joiner in the session (${panes} panes, ${vb.text.slice(-8)})`);
   for (let i = 0; i < 6; i++) await a.keyboard.press('Backspace');
   await settle(a);
@@ -258,13 +278,11 @@ try {
   await a.click('[data-tab="layout"]');
   await a.click('[data-cmd="orientation"]');
   await a.click('[data-cmd="orientation-landscape"]');
-  await a.waitForTimeout(1500);
-  [va, vb] = [await view(a), await view(b)];
+  [va, vb] = await converge([a, b], (v) => v.width > 1000);
   check(same(va, vb) && va.width > 1000, `a page setup reaches the joiner (${brief(va)} | ${brief(vb)})`);
 
   await caret(a, 'start');
-  await b.waitForTimeout(600);
-  const cursor = await b.evaluate(() => document.querySelector('.ProseMirror-yjs-cursor')?.textContent ?? '');
+  const cursor = await reads(() => b.evaluate(() => document.querySelector('.ProseMirror-yjs-cursor')?.textContent ?? ''), (t) => t.includes('Anna'));
   check(cursor.includes('Anna'), `the joiner sees the starter's caret with the name (${JSON.stringify(cursor)})`);
 
   // Typed keys reach the other as the edit, then the caret in it, at most these two frames a
@@ -279,7 +297,12 @@ try {
   const keys0 = [await sent(b, 1), await sent(b, 2)];
   for (const ch of 'Xyzzy.') { await b.keyboard.type(ch); await b.waitForTimeout(150); }
   await a.waitForTimeout(400);
-  const keys1 = [await sent(b, 1), await sent(b, 2)];
+  // Every frame B sent has reached A.
+  let keys1;
+  await until(async () => {
+    keys1 = [await sent(b, 1), await sent(b, 2)];
+    return await a.evaluate(() => window.__order.kinds.length) >= keys1[0] + keys1[1] - keys0[0] - keys0[1];
+  }, 5000);
   const order = await a.evaluate(() => {
     const st = window.__order;
     st.on = false;
@@ -322,7 +345,8 @@ try {
   await a.keyboard.press('Enter');
   await a.waitForSelector('.ai-pane .tool', { timeout: 15_000 }).catch(() => {});
   await a.waitForTimeout(1500);
-  [va, vb] = [await view(a), await view(b)];
+  [va, vb] = await converge([a, b], (v) => v.text.includes('Slow') && v.width < 1000 && aiRequests === 2);
+  await until(async () => await authors(a) === 'AI' && await authors(b) === 'AI');
   const [aa, ab] = [await authors(a), await authors(b)];
   check(same(va, vb) && va.text.includes('Slow') && va.width < 1000 && aiRequests === 2,
     `the assistant's tool calls reach the joiner (${brief(va)} | ${brief(vb)}; ${aiRequests} requests to the mock)`);
@@ -330,11 +354,11 @@ try {
   await caret(a, 'end');
   await a.keyboard.press(`${MOD}+z`);
   await settle(a);
-  [va, vb] = [await view(a), await view(b)];
+  [va, vb] = await converge([a, b], (v) => v.width > 1000 && v.text.includes('Slow'));
   check(same(va, vb) && va.width > 1000 && va.text.includes('Slow'), `A's first undo takes back the assistant's page setup on both (${brief(va)} | ${brief(vb)})`);
   await a.keyboard.press(`${MOD}+z`);
   await settle(a);
-  [va, vb] = [await view(a), await view(b)];
+  [va, vb] = await converge([a, b], async (v) => !v.text.includes('Slow') && v.text.includes('ipsum') && await authors(b) === '');
   check(same(va, vb) && !va.text.includes('Slow') && va.text.includes('ipsum') && await authors(b) === '',
     `A's next undo takes back the assistant's text change on both (${brief(va)} | ${brief(vb)})`);
   await record(a, false);
@@ -343,9 +367,8 @@ try {
   // A has the header open: B sees it held with A's name and cannot open it, but can open
   // the footer. A's typing reaches B and goes back with A's undo on both; then B's turn.
   await openZone(a, 'header');
-  await b.waitForTimeout(600);
-  const heldForB = await heldTag(b);
-  await openZone(b, 'header');
+  const heldForB = await reads(() => heldTag(b), (t) => t === 'Anna is editing');
+  await openZone(b, 'header', false);
   const bInHeader = await editing(b);
   check(await editing(a) === 'header' && heldForB === 'Anna is editing' && !bInHeader, `B sees the header held by A and cannot open it ("${heldForB}", B in "${bInHeader}")`);
   await openZone(b, 'footer');
@@ -354,18 +377,18 @@ try {
   await a.keyboard.type(' Xa');
   await a.keyboard.press('Escape');
   await settle(a);
-  [va, vb] = [await view(a), await view(b)];
+  [va, vb] = await converge([a, b], async (v) => v.zones.includes('Xa') && !await heldTag(b));
   check(same(va, vb) && vb.zones.includes('Xa') && !await heldTag(b), `A's header text reaches B and the header is free again (${brief(vb)})`);
   await caret(a, 'end');
   await a.keyboard.press(`${MOD}+z`);
   await settle(a);
-  [va, vb] = [await view(a), await view(b)];
+  [va, vb] = await converge([a, b], (v) => !v.zones.includes('Xa'));
   check(same(va, vb) && !va.zones.includes('Xa'), `A's undo takes back the header text on both (${brief(va)} | ${brief(vb)})`);
   await openZone(b, 'header');
   await b.keyboard.type(' Yb');
   await b.keyboard.press('Escape');
   await settle(b);
-  [va, vb] = [await view(a), await view(b)];
+  [va, vb] = await converge([a, b], (v) => v.zones.includes('Yb'));
   check(same(va, vb) && va.zones.includes('Yb'), `then B opens the header and its text reaches A (${brief(va)})`);
 
   // Both open the header before either hears of the other: the higher client id gives way.
@@ -377,8 +400,8 @@ try {
   const opened = [await editing(a), await editing(b)];
   await hold(a, false);
   await hold(b, false);
-  await a.waitForTimeout(1200);
-  const kept = [await editing(a), await editing(b)];
+  let kept;
+  await until(async () => { kept = [await editing(a), await editing(b)]; return kept.filter(Boolean).length === 1 && !!await heldTag(kept[0] ? b : a); });
   const ids = [await clientId(a), await clientId(b)];
   const [keeper, other] = kept[0] ? [a, b] : [b, a];
   const lower = kept[0] ? ids[0] < ids[1] : ids[1] < ids[0];
@@ -386,13 +409,12 @@ try {
     `two opening the header at once: one keeps it, the lower client id (${opened} → ${kept}, tag "${await heldTag(other)}")`);
   await keeper.keyboard.press('Escape');
   await settle(a);
-  [va, vb] = [await view(a), await view(b)];
+  [va, vb] = await converge([a, b], async () => !await heldTag(a) && !await heldTag(b));
   check(same(va, vb) && !await heldTag(a) && !await heldTag(b), `after that both documents are the same (${brief(va)} | ${brief(vb)})`);
 
   const [y0, r0] = [await ysize(a), relayed()];
   const [size, bytes] = await photo(a);
-  await a.waitForTimeout(2500);
-  [va, vb] = [await view(a), await view(b)];
+  [va, vb] = await converge([a, b], async () => await shown(b) === 1, jsonSame, 30_000);
   check(size > FRAME && va.json === vb.json && await shown(b) === 1, `a picture longer than the relay's frame reaches the joiner (${(size / 1e6).toFixed(1)} MB)`);
   const [y1, r1] = [await ysize(a), relayed()];
   check(!inline(va.json) && y1 - y0 < 2000 && r1 - r0 > bytes && r1 - r0 < bytes * 1.05,
@@ -413,12 +435,15 @@ try {
       .then(() => b.locator('dialog[open] button.primary').click({ timeout: 2_000 }).catch(() => {})),
   ]);
   const saved = await readFile(await file.path());
-  const stash = await a.evaluate(async () => {
+  const stash = await reads(() => a.evaluate(async () => {
     const keys = [...(localStorage.getItem('edentext-doc') ?? '').matchAll(/idb:([a-z0-9]+)/g)].map((m) => m[1]);
+    // Asked before the autosave wrote, opening the store would create it empty, in the app's way.
+    if (!keys.length) return '0/0';
     const db = await new Promise((r) => { const q = indexedDB.open('edentext-images'); q.onsuccess = () => r(q.result); });
     const have = await Promise.all(keys.map((k) => new Promise((r) => { const q = db.transaction('images').objectStore('images').get(k); q.onsuccess = () => r(!!q.result); })));
+    db.close();
     return `${keys.length}/${have.filter(Boolean).length}`;
-  });
+  }), (k) => /^(\d+)\/\1$/.test(k) && k !== '0/0');
   check(/src="data:image\/png/.test(copied) && saved.includes('Pictures/') && saved.length > size * 0.7 && /^(\d+)\/\1$/.test(stash) && stash !== '0/0',
     `the copied picture, B's saved file (${saved.length} bytes) and A's autosave (${stash} keys stored) hold the picture`);
   await b.keyboard.press('Escape');
@@ -428,11 +453,12 @@ try {
   const pictured = await sent(a, PICTURE) + await sent(b, PICTURE);
   const c = await client('Cleo');
   await joinLink(c, link);
-  const vc = await view(c);
-  va = await view(a);
+  let vc;
+  [va, vc] = await converge([a, c], async () => await sheet(c) === await sheet(a));
   check(same(va, vc) && await sheet(c) === await sheet(a), `a late joiner gets every edit so far, styles and the picture too (${brief(vc)})`);
   const once = [await sent(c, ASK), await answers() - answered];
   check(once.join() === '1,1', `the late joiner asks once and gets one answer (${once})`);
+  await until(async () => await shown(c) === 1, 30_000);
   const given = await sent(a, PICTURE) + await sent(b, PICTURE) - pictured;
   check(await shown(c) === 1 && given === 1, `the late joiner gets the picture inserted after the start once, by one client (${given})`);
 
@@ -458,6 +484,7 @@ try {
     ed.chain().setNodeSelection(at).deleteSelection().run();
   });
   await settle(a);
+  await converge([a, b], () => true, jsonSame);
   const [y3, r3] = [await ysize(a), relayed()];
   check(y3 - y2 < 8000 && r3 - r2 < 30_000 && (await view(b)).json === (await view(a)).json,
     `five moves and a delete send ${r3 - r2} bytes, and the doc grows by ${y3 - y2}`);
@@ -468,10 +495,10 @@ try {
   const [, hbytes] = await photo(a, '.hf-active .tiptap', 600, 400);
   await a.keyboard.press('Escape');
   await settle(a);
-  await a.waitForTimeout(1500);
   const hfShown = (page) => page.evaluate(() => [...document.querySelectorAll('.hf-layer .hf-zone img')].filter((i) => i.src.startsWith('data:') && i.src.length > 1e5).length);
+  let hf;
+  await until(async () => { hf = [await hfShown(a), await hfShown(b), await hfShown(c)]; return hf[0] > 0 && hf.every((n) => n === hf[0]); }, 30_000);
   const [y5, r5] = [await ysize(a), relayed()];
-  const hf = [await hfShown(a), await hfShown(b), await hfShown(c)];
   check(hf[0] > 0 && hf.every((n) => n === hf[0]) && y5 - y4 < 4000 && r5 - r4 > hbytes && r5 - r4 < hbytes * 1.1,
     `a header's picture reaches the others by its key (+${y5 - y4} bytes), its bytes once (${((r5 - r4) / hbytes).toFixed(2)}× them; shown ${hf})`);
   const addressed = seen.filter((f) => f.readUInt32BE(0) !== 0).length;
@@ -499,6 +526,7 @@ try {
   await caret(b, 'end');
   await b.keyboard.type(' Kappa');
   await settle(b);
+  await until(async () => (await view(a)).text.endsWith(' Kappa'));
   check(pausedBoth.every(Boolean) && hint && cleared && (await view(a)).text.endsWith(' Kappa'),
     `content that does not fit pauses editing with a notice, and editing resumes when it is gone (${pausedBoth}, ${hint}, ${cleared})`);
 
@@ -509,8 +537,7 @@ try {
   await caret(c, 'start');
   await c.keyboard.type('Cleo ');
   await settle(a);
-  await d4.waitForTimeout(600);
-  const four = await Promise.all([a, b, c, d4].map(view));
+  const four = await converge([a, b, c, d4], (v) => v.text.startsWith('Cleo ') && v.text.endsWith(' Delta'));
   check(four.every((v) => same(v, four[0])) && four[0].text.startsWith('Cleo ') && four[0].text.endsWith(' Delta'),
     `a fourth client joins late and types, and all four converge (${four.map(brief).join(' | ')})`);
 
@@ -553,8 +580,7 @@ try {
     await f.waitForTimeout(2000);
     fLive = await status(f) === 'live';
   }
-  await f.waitForTimeout(1500);
-  const [vf, va4] = [await view(f), await view(a)];
+  const [vf, va4] = await converge([f, a]);
   check(dropped && fLive && same(vf, va4), `a joiner whose answer is lost with its sender's line gets the doc from another (${dropped}, ${await status(f)})`);
 
   // Anna's and Cleo's latest edits each stay their own, then the reloaded Ben asks and
@@ -567,21 +593,20 @@ try {
   await a.keyboard.type(' Eta');
   await caret(c, 'end');
   await c.keyboard.type(' Zeta');
+  // Past BATCH_MS: both edits have gone out, to nowhere.
   await a.waitForTimeout(400);
   for (const page of [a, c]) await silent(page, false);
   await b.reload({ waitUntil: 'load' });
   await ready(b);
   await live(b);
-  await b.waitForTimeout(4000);
-  const [vb5, vc5, va5, vf5] = [await view(b), await view(c), await view(a), await view(f)];
   const both = (v) => v.text.includes(' Eta') && v.text.includes(' Zeta');
+  const [vb5, vc5, va5, vf5] = await converge([b, c, a, f], both, jsonSame, 20_000);
   check(vb5.json === vc5.json && both(vb5), `a late offer is pulled from and gets what it lacks (${both(vb5)}, ${both(vc5)})`);
   check(va5.json === vb5.json && vf5.json === vb5.json, `edits pulled from one offer reach the other clients too (${both(va5)}, ${both(vf5)})`);
 
   // A tab closed with a zone open frees it for the others.
   await openZone(f, 'footer');
-  await b.waitForTimeout(600);
-  const heldByFinn = await heldTag(b);
+  const heldByFinn = await reads(() => heldTag(b), (t) => t === 'Finn is editing');
   const closedAt = Date.now();
   await f.close();
   const freed = await b.waitForFunction(() => !document.querySelector('.hf-held'), null, { timeout: 40_000 }).then(() => true, () => false);
@@ -612,8 +637,7 @@ try {
   const jo = await client('Jo');
   await joinLink(jo, link);
   await openZone(jo, 'footer');
-  await ida.waitForTimeout(800);
-  const heldByJo = await heldTag(ida);
+  const heldByJo = await reads(() => heldTag(ida), (t) => t === 'Jo is editing');
   await ida.evaluate(() => { window.__line.away = true; for (const w of window.__line.sockets) w.close(); });
   await jo.context().close();
   await ida.waitForTimeout(500);
@@ -631,7 +655,7 @@ try {
     .then(() => (Date.now() - backAt) / 1000, () => Infinity);
   check(heldByJo === 'Jo is editing' && joGone < 6, `a client back on its line drops a writer who left meanwhile, zone and all ("${heldByJo}", after ${joGone.toFixed(1)} s)`);
   await ida.waitForTimeout(3000);
-  const [vaI, viI] = [await view(a), await view(ida)];
+  const [vaI, viI] = await converge([a, ida], () => true, jsonSame);
   const iota = await ida.evaluate(() => {
     let t = '';
     document.querySelector('.tiptap-host .tiptap').editor.state.doc.descendants((n) => { if (n.isTextblock && n.textContent === 'Iota') t = n.type.name; });
@@ -660,13 +684,13 @@ try {
   await h.waitForFunction(() => !window.__before && document.querySelector('.tiptap-host .tiptap')?.editor, null, { timeout: 30_000 });
   await h.waitForTimeout(2500);
   const hOpened = await view(h);
-  const hDocs = await h.evaluate(() => Object.keys(localStorage).filter((k) => /^edentext-doc(@|$)/.test(k)).map((k) => localStorage.getItem(k).includes('Alpha')));
+  const hDocs = await reads(() => h.evaluate(() => Object.keys(localStorage).filter((k) => /^edentext-doc(@|$)/.test(k)).map((k) => localStorage.getItem(k).includes('Alpha'))),
+    (d) => d.length === 2 && d.filter(Boolean).length === 1);
   const hState = await h.evaluate(() => ({ hash: location.hash, collab: !!window.__collab?.view() }));
   check(askedOpen && stayed && !hOpened.text.includes('Alpha') && hOpened.text.length > 0 && hDocs.filter(Boolean).length === 1 && hDocs.length === 2 && !hState.hash && !hState.collab && !h.dialogs.length,
     `a joiner opening a file is asked (${askedOpen}), stays on cancel (${stayed}), and keeping its copy opens the file alone (${brief(hOpened)}; docs ${hDocs}; ${JSON.stringify(hState)}; ${h.dialogs})`);
-  await a.waitForTimeout(1500);
+  const peersLeft = await reads(() => a.evaluate(() => window.__collab.view().peers.map((p) => p.name)), (p) => !p.includes('Hana'));
   const others = [await view(a), await view(b), await view(c)].map((v) => v.json === shared.json);
-  const peersLeft = await a.evaluate(() => window.__collab.view().peers.map((p) => p.name));
   check(others.every(Boolean) && !peersLeft.includes('Hana'),
     `the others keep the shared document (${others}) and see the joiner gone (${peersLeft})`);
   await h.context().close();
@@ -686,8 +710,7 @@ try {
   await joinLink(gus, link);
   await openZone(gus, 'footer');
   await openZone(a, 'header');
-  await b.waitForTimeout(600);
-  const heldByGus = await heldTag(b);
+  const heldByGus = await reads(() => heldTag(b), (t) => t.includes('Gus is editing'));
   const solo = [await repairs(a), await repairs(b), await repairs(c)];
   const busy = a.evaluate(() => { const t = Date.now(); while (Date.now() - t < 5500); });
   await b.waitForTimeout(200);
@@ -722,16 +745,14 @@ try {
         if (d[0] === 0 && window.__onAsk) window.__onAsk(new DataView(d.buffer, d.byteOffset).getUint32(1));
       };
     });
-    let vr = await view(r);
-    va = await view(a);
+    let vr;
+    [va, vr] = await converge([a, r], async () => await hfShown(r) === await hfShown(a) && await sheet(r) === await sheet(a), same, 30_000);
     check(same(va, vr) && await hfShown(r) === await hfShown(a) && await sheet(r) === await sheet(a),
       `a reader gets the document, pages, zones, styles and pictures (${brief(vr)})`);
     await caret(a, 'end');
     await a.keyboard.type(' Lambda');
     await settle(a);
-    await r.waitForTimeout(600);
-    vr = await view(r);
-    va = await view(a);
+    [va, vr] = await converge([a, r], (v) => v.text.endsWith('Lambda'), jsonSame);
     const lists = await a.evaluate(() => [window.__collab.view().readers.map((x) => x.name).join(), window.__collab.view().peers.map((x) => x.name).sort().join()]);
     const rv = await r.evaluate(() => ({ reading: window.__collab.view().reading, peers: window.__collab.view().peers.length, local: window.__collab.session.awareness.getLocalState() }));
     check(vr.json === va.json && va.text.endsWith('Lambda') && lists[0] === 'Rita' && lists[1] === 'Ben,Cleo' && rv.reading && rv.peers === 3 && rv.local === null,
@@ -770,7 +791,7 @@ try {
       ed.view.dispatch(ed.state.tr.insertText('Raw', 1));
       return { editable: ed.isEditable, ai: (await import('/src/lib/storage/ai.svelte.ts')).aiHostOff(), ran: ran.length };
     });
-    await openZone(r, 'header');
+    await openZone(r, 'header', false);
     const zone = await editing(r);
     await settle(r);
     await a.waitForTimeout(600);
@@ -855,7 +876,7 @@ try {
     // The reader dials the relay under Ben's id while Ben holds the header, then hangs up:
     // Ben stays listed, holds the header and keeps getting what is sent to him.
     await openZone(b, 'header');
-    await b.waitForTimeout(800);
+    await until(async () => await heldTag(a) === 'Ben is editing' && await heldTag(c) === 'Ben is editing');
     const ids = await r.evaluate(() => Object.fromEntries([...window.__collab.session.awareness.getStates().values()].map((s) => [s.user.name, s.peer])));
     const posed = await r.evaluate(async (id) => {
       const { linkKeys, roomId } = await import('/src/lib/collab/key.ts');
@@ -892,6 +913,7 @@ try {
       out.set(keys, 9);
       window.__collab.session.debug.send(out, to);
     }, [ids.Anna, ritaId, key]);
+    await until(async () => await sent(a, PICTURE) > given0);
     await a.waitForTimeout(1500);
     const given1 = await sent(a, PICTURE);
     check(!!key && given1 - given0 === 1, `a picture asked for thirty times in one frame goes once (${key ? given1 - given0 : 'no picture in the doc'})`);
@@ -910,8 +932,7 @@ try {
     await a.waitForTimeout(800);
     const vera = await client('Vera');
     await joinLink(vera, viewUrl);
-    await a.waitForTimeout(1500);
-    const listedNow = await readersOf(a);
+    const listedNow = await reads(() => readersOf(a), (l) => l === 'Rita,Vera');
     await vera.context().close();
     check(listedNow === 'Rita,Vera', `readers made up by another tab fill no list, and a real one is still listed (${listedNow})`);
 
@@ -945,9 +966,13 @@ try {
     await caret(a, 'end');
     await a.keyboard.type(' Mu');
     await a.waitForTimeout(3000);
-    const secs = (Date.now() - t0) / 1000;
-    const c2 = await counts();
-    const vMu = [await view(b), await view(r)];
+    let secs, c2, vMu;
+    await until(async () => {
+      secs = (Date.now() - t0) / 1000;
+      c2 = await counts();
+      vMu = [await view(b), await view(r)];
+      return c2.every((x, w) => Object.values(KIND).every((i) => x[i] > c1[w][i])) && vMu.every((v) => v.text.endsWith('Mu'));
+    });
     const answers = [0, 1].map((w) => Object.fromEntries(Object.entries(KIND).map(([k, i]) => [k, c2[w][i] - c1[w][i]])));
     check(c1.every((x, w) => x[KIND.PONG] === c0[w][KIND.PONG]), `a ping with a long nonce gets no answer (${c1.map((x, w) => x[KIND.PONG] - c0[w][KIND.PONG])})`);
     check(answers.every((x) => x.OFFER >= 1 && x.OFFER <= 5 + secs * 0.1 + 1 && x.ANSWER >= 1 && x.ANSWER <= 5 + secs * 0.1 + 1 && x.PONG >= 1 && x.PONG <= 6 + secs * 0.2 + 1 && x.PICTURE >= 1 && x.PICTURE <= 50 + secs * 10 + 1)
@@ -972,28 +997,28 @@ try {
     const w = await client('Walt');
     await joinLink(w, link);
     await openZone(w, 'footer');
-    await w.waitForTimeout(800);
-    const heldByWalt = await heldTag(a);
+    const heldByWalt = await reads(() => heldTag(a), (t) => t === 'Walt is editing');
     await w.keyboard.press('Escape');
     await w.waitForTimeout(800);
+    await until(async () => !await heldTag(a));
     await r.evaluate(() => { for (const f of window.__got) window.__collab.session.debug.send(f, 0); });
     await a.waitForTimeout(1200);
     const freeNow = await heldTag(a);
     await w.context().close();
+    await until(async () => !(await peersOf(a)).includes('Walt'));
     await a.waitForTimeout(1500);
     const n = await client('Nora');
     await joinLink(n, link);
     await r.evaluate(() => { for (const f of window.__got) window.__collab.session.debug.send(f, 0); });
     await n.waitForTimeout(2000);
-    const vn = await view(n);
-    va = await view(a);
+    let vn;
+    [vn, va] = await converge([n, a], () => true, jsonSame);
     const nMarks = [await heldTag(n), await peersOf(n), await caretNames(n), await heldTag(a)];
     check(heldByWalt === 'Walt is editing' && !freeNow && vn.json === va.json && !nMarks[0] && !nMarks[3] && !/Walt|Mallory/.test(nMarks.join()),
       `replayed presence frames hold no zone, at a newcomer neither ("${heldByWalt}"; ${nMarks.join(' / ')}; ${brief(vn)})`);
     await n.context().close();
     await r.context().close();
-    await a.waitForTimeout(1000);
-    const left = await a.evaluate(() => window.__collab.view().readers.length);
+    const left = await reads(() => a.evaluate(() => window.__collab.view().readers.length), (l) => l === 0);
     check(left === 0, `a reader that goes leaves the list (${left})`);
   }
 
@@ -1027,8 +1052,8 @@ try {
     await say(b, 'Ben here');
     await a.waitForTimeout(400);
     await say(r, 'Rosa reads');
-    await a.waitForTimeout(1000);
-    const heard = [await said(a), await said(b), await said(r)];
+    let heard;
+    await until(async () => { heard = [await said(a), await said(b), await said(r)]; return heard.every((h) => h.length === 3); });
     const texts = heard.map((h) => h.map((x) => x.slice(x.indexOf(':') + 1)).join('|'));
     const tagged = await a.evaluate(() => [...document.querySelectorAll('.chat-pane .message')].find((m) => m.textContent.includes('Rosa reads'))?.querySelector('.meta')?.textContent ?? '');
     check(joinerSees.every(Boolean), `whoever joins by a link finds the chat open, the starter does not (${joinerSees})`);
@@ -1056,8 +1081,7 @@ try {
     await b.click('.chat-pane .pane-options');
     await b.click('.cm-menu .cm-item:has-text("Dock")');
     await b.click('.cm-sub button:has-text("Left")');
-    await b.waitForTimeout(300);
-    const p1 = await panes(b);
+    const p1 = await reads(() => panes(b), (p) => p.chat?.side === 'left' && p.pane && p.page && p.pane[1] <= p.page[0] + 1);
     await b.reload({ waitUntil: 'load' });
     await ready(b);
     await live(b);
@@ -1077,7 +1101,7 @@ try {
     await say(a, 'one');
     await say(a, 'two');
     await typing;
-    await b.waitForTimeout(800);
+    await until(async () => await unread(b) === '2' && await b.evaluate(() => document.querySelectorAll('.chat-news [data-news="message"] .said').length === 2));
     const focused = await b.evaluate(() => !!document.activeElement?.closest('.tiptap-host .tiptap'));
     const count = await unread(b);
     const typed = (await view(b)).text.endsWith(' Kappa');
@@ -1094,8 +1118,7 @@ try {
     await b.evaluate(async (url) => (await import(url)).setCollabSettings({ previews: 'mentions', titleCount: false }), SET);
     await say(a, 'plain');
     await say(a, '@Ben look');
-    await b.waitForTimeout(800);
-    const quiet = await b.evaluate(() => [document.title.startsWith('('), [...document.querySelectorAll('.chat-news [data-news="message"] .said')].map((e) => e.textContent).join(), document.querySelector('.statusbar .chat-unread')?.textContent]);
+    const quiet = await reads(() => b.evaluate(() => [document.title.startsWith('('), [...document.querySelectorAll('.chat-news [data-news="message"] .said')].map((e) => e.textContent).join(), document.querySelector('.statusbar .chat-unread')?.textContent]), (q) => q.join() === 'false,@Ben look,@2');
     await b.evaluate(async (url) => (await import(url)).setCollabSettings({ previews: 'all', titleCount: true }), SET);
     await chatTo(b, true);
     await chatTo(b, false);
@@ -1155,6 +1178,7 @@ try {
       for (let i = 0; i < 50; i++) d.send(cat([13], enc(`flood ${i}`)));
     });
     await a.waitForTimeout(1500);
+    await until(async () => (await said(a)).some((x) => x.includes('flood')));
     const evil = await a.evaluate(() => {
       const log = document.querySelector('.chat-pane .log');
       const links = [...log.querySelectorAll('a')].map((x) => `${x.getAttribute('href')}|${x.target}|${x.rel}`);
@@ -1182,8 +1206,8 @@ try {
     await caret(a, 'end');
     await a.keyboard.type(' Mu');
     await settle(a);
-    await r.waitForTimeout(800);
-    const synced = (await view(r)).json === (await view(a)).json && (await view(r)).text.endsWith(' Mu');
+    const [vrMu, vaMu] = await converge([r, a], (v) => v.text.endsWith(' Mu'), jsonSame, 30_000);
+    const synced = vrMu.json === vaMu.json && vrMu.text.endsWith(' Mu');
     check(shut && !!why && back && synced, `a line that is down shuts the reader's field with a reason, and its return opens it, the document in sync (${shut}, ${!!why}, ${back}, ${synced})`);
     for (let i = 0; i < 3; i++) await a.keyboard.press('Backspace');
     await settle(a);
@@ -1199,7 +1223,8 @@ try {
   await caret(b, 'end');
   await b.keyboard.type(' Gamma');
   await settle(b);
-  const [vb2, vc2, va2] = [await view(b), await view(c), await view(a)];
+  const [vb2, vc2] = await converge([b, c], (v) => v.text.endsWith('Gamma'), jsonSame);
+  const va2 = await view(a);
   check(vb2.json === vc2.json && vc2.text.endsWith('Gamma') && !va2.text.endsWith('Gamma'), 'after the starter left, the others go on without it');
 
   // Its pictures come from its store, not again over the line.
@@ -1209,7 +1234,9 @@ try {
   await ready(b);
   await live(b);
   await b.waitForTimeout(1500);
-  check(same(await view(b), await view(c)), 'a reloaded joiner is back in the session');
+  const [vbBack, vcBack] = await converge([b, c]);
+  await until(async () => await held(b) === heldB);
+  check(same(vbBack, vcBack), 'a reloaded joiner is back in the session');
   const [heldB2, r7] = [await held(b), relayed()];
   check(heldB > 0 && keptB > 0 && heldB2 === heldB && r7 - r6 < hbytes / 2,
     `a reloaded joiner takes its pictures from its store (${heldB2}/${heldB} shown, ${keptB} stored, ${r7 - r6} bytes relayed)`);
@@ -1222,25 +1249,25 @@ try {
   // B has it before it leaves: a copy kept without it asks first, and a slow runner got there.
   await b.waitForFunction(() => [...document.querySelectorAll('.tiptap-host .tiptap img')].some((i) => i.src.startsWith('data:') && i.src.length > 1e6), null, { timeout: 60_000 }).catch(() => {});
   await b.waitForTimeout(2500);
-  const [vKept, sheetKept] = [await view(c), await sheet(c)];
+  const [, vKept] = await converge([b, c]);
+  const sheetKept = await sheet(c);
   await b.evaluate(() => { window.__before = true; });
   b.dialogs.length = 0;
   await b.click('.collab-notice [data-cmd="collabDetails"]');
   await b.click('dialog[open] [data-cmd="collabLeave"]');
   await b.click('dialog[open] [data-cmd="collabKeep"]');
   await b.waitForFunction(() => !window.__before && document.querySelector('.tiptap-host .tiptap')?.editor, null, { timeout: 30_000 });
-  await b.waitForTimeout(2500);
   const keptView = async () => ({ v: await view(b), sheet: await sheet(b), hash: await b.evaluate(() => location.hash) });
-  let copy = await keptView();
+  let copy;
   // In the session a picture is named by its key; the kept copy holds the picture itself.
   const srcless = (v) => ({ ...v, json: v.json.replace(/"src":"[^"]*"/g, '"src":""') });
   const keptOk = (k) => same(srcless(k.v), srcless(vKept)) && k.sheet === sheetKept && !k.hash && k.v.json.includes('data:image/png') && !k.v.json.includes('idb:');
+  await until(async () => keptOk(copy = await keptView()) && await keptPictures(b) === 0);
   check(keptOk(copy) && !b.dialogs.includes('beforeunload') && await keptPictures(b) === 0, `a joiner that keeps its copy reloads into it, unwarned, its session pictures dropped (${brief(copy.v)} | ${brief(vKept)}; ${b.dialogs})`);
   await b.reload({ waitUntil: 'load' });
   await ready(b);
-  await b.waitForTimeout(2500);
-  copy = await keptView();
-  const slots = await b.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('edentext-live@')).length);
+  await until(async () => keptOk(copy = await keptView()));
+  const slots = await reads(() => b.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('edentext-live@')).length), (k) => k === 1);
   check(keptOk(copy) && slots === 1, `the kept copy is a stored document, there after a reload (${brief(copy.v)}; ${slots} slot)`);
 
   // C is the last one there and holds the only copy: closing the tab asks first.
@@ -1287,8 +1314,7 @@ try {
   await caret(e, 'end');
   await e.keyboard.type(' Omega');
   await settle(a);
-  await a.waitForTimeout(600);
-  const [pa2, pe2] = [await view(a), await view(e)];
+  const [pa2, pe2] = await converge([a, e], (v) => v.text.endsWith('Omega'), jsonSame);
   check(await status(a) === 'live' && pa2.json === pe2.json && pa2.text.endsWith('Omega'), `once the line holds it is live again and edits arrive (${await status(a)})`);
 
   // A line that dies without a close: Ella hears and sends nothing, while the relay still
@@ -1321,6 +1347,7 @@ try {
   await e.evaluate(() => { window.__deaf.on = true; });
   const noticed = await e.waitForFunction(() => window.__collab.view().status !== 'live', null, { timeout: 5 * BEAT }).then(() => true, () => false);
   const asked = await sent(e, ASK);
+  // Past STALL_MS, when a sync still open would start over and ask.
   await e.waitForTimeout(12_000);
   const stacked = await sent(e, ASK) - asked;
   const deafAs = await status(e);
@@ -1331,7 +1358,7 @@ try {
   await caret(e, 'end');
   await e.keyboard.type(' Psi');
   await settle(a);
-  const [pa3, pe3] = [await view(a), await view(e)];
+  const [pa3, pe3] = await converge([a, e], (v) => v.text.endsWith('Psi'), jsonSame);
   check(noticed && await status(e) === 'live' && pa3.json === pe3.json && pa3.text.endsWith('Psi'),
     `a line that dies without a close is not live (${deafAs}), and live again once it works`);
   check(stacked === 0, `a sync open when the line died asks nothing while it is down (${stacked} asks)`);
@@ -1370,7 +1397,8 @@ try {
   await a.evaluate(() => { window.WebSocket = window.__WS; });
   const gLive = await g.waitForFunction(() => window.__collab.view().status === 'live', null, { timeout: 45_000 }).then(() => true, () => false);
   await g.waitForTimeout(1500);
-  const [pa4, pg4, pushed2] = [await view(a), await view(g), await sent(a)];
+  const [pa4, pg4] = await converge([a, g], () => true, jsonSame);
+  const pushed2 = await sent(a);
   check(waited && gLive && pa4.json === pg4.json && pushed2 === pushed,
     `a waiting joiner asks the client that comes back, which sends it no copy of its own (${waited}, ${gLive}, ${pushed2 - pushed} updates)`);
 
@@ -1488,8 +1516,7 @@ try {
   await a.click('.ribbon-tab-file');
   await a.click('.ribbon [data-cmd="newDocument"]');
   await a.click('dialog[open] [data-cmd="collabLeaveOpen"]');
-  await a.waitForTimeout(1500);
-  const aNew = await a.evaluate(() => ({ text: document.querySelector('.tiptap-host .tiptap').editor.state.doc.textContent, collab: !!window.__collab.view() }));
+  const aNew = await reads(() => a.evaluate(() => ({ text: document.querySelector('.tiptap-host .tiptap').editor.state.doc.textContent, collab: !!window.__collab.view() })), (v) => !v.text && !v.collab);
   check(!aNew.text && !aNew.collab && await status(k) === 'live' && (await view(k)).json === kShared.json && !!kShared.text,
     `the starter choosing New leaves first and starts empty, the joiner keeps the document (${JSON.stringify(aNew)})`);
 
@@ -1572,12 +1599,12 @@ try {
   await rhea.click('dialog[open] [data-cmd="collabKeep"]');
   await rhea.waitForFunction(() => !window.__before && document.querySelector('.tiptap-host .tiptap')?.editor, null, { timeout: 30_000 });
   await rhea.waitForTimeout(2500);
-  const keptR = await view(rhea);
+  const keptR = await reads(() => view(rhea), (v) => same(srcless(v), srcless(shared4)));
   const rheaOff = await disabled(rhea, EDITS);
   await caret(rhea, 'end');
   await rhea.keyboard.type(' Qwzxv Mine');
   await settle(rhea);
-  await rhea.waitForTimeout(1500);
+  await until(async () => await squiggles(rhea) > 0);
   const mine = await rhea.evaluate(async () => ({
     editable: document.querySelector('.tiptap-host .tiptap').editor.isEditable,
     text: document.querySelector('.tiptap-host .tiptap').editor.state.doc.textContent,
@@ -1636,6 +1663,7 @@ try {
     await paste(pa, `<p>Pasted <img src="${host}/pic.png" alt="Chart" width="40" height="30"> picture.</p>`);
     const arrived = await filled(ps, 1) && await filled(pa, 1);
     await settle(ps);
+    await until(async () => JSON.stringify(await pics(pa)) === JSON.stringify(await pics(ps)) && await jsonOf(pa) === await jsonOf(ps));
     const [mineP, theirsP] = [await pics(pa), await pics(ps)];
     check(arrived && asked.get(pa) === 1 && asked.get(ps) === 0 && JSON.stringify(mineP) === JSON.stringify(theirsP) && mineP[0]?.w === 40 && (await jsonOf(pa)) === (await jsonOf(ps)),
       `a pasted web picture is fetched once by the paster alone and reaches the other as the same data (${asked.get(pa)}/${asked.get(ps)} requests; ${JSON.stringify(theirsP)})`);
@@ -1643,11 +1671,13 @@ try {
     await pa.keyboard.press(`${MOD}+z`);
     await settle(pa);
     await settle(ps);
+    await until(async () => await textOf(ps) === 'Before the paste.' && !(await pics(ps)).length);
     const undone = [await textOf(pa), await textOf(ps), (await pics(pa)).length, (await pics(ps)).length];
     await pa.keyboard.press(`${MOD}+Shift+z`);
     await settle(pa);
     await settle(ps);
-    const redone = [await pics(pa), await pics(ps)];
+    let redone;
+    await until(async () => { redone = [await pics(pa), await pics(ps)]; return redone.every((r) => r.length === 1 && !r[0].square) && JSON.stringify(redone[0]) === JSON.stringify(redone[1]); });
     check(undone[0] === 'Before the paste.' && undone[1] === undone[0] && !undone[2] && !undone[3],
       `an undo on the paster takes the paste and its fetched picture back on both (${JSON.stringify(undone)})`);
     check(redone.every((r) => r.length === 1 && !r[0].square) && JSON.stringify(redone[0]) === JSON.stringify(redone[1]),
@@ -1663,14 +1693,19 @@ try {
     await ps.evaluate((q) => document.querySelector(q).editor.commands.acceptRevisions(true), ED);
     await settle(ps);
     await settle(pa);
-    const accepted = [await pics(pa), await pics(ps)];
+    let accepted;
+    await until(async () => { accepted = [await pics(pa), await pics(ps)]; return accepted.every((r) => r.length === before + 1 && r.every((x) => !x.square && !x.marks.includes('insertion'))); });
     await paste(pa, `<p>Rejected <img src="${host}/pic.png" alt="Bars"></p>`);
     const recorded2 = await filled(ps, before + 2);
     await settle(ps);
     await ps.evaluate((q) => document.querySelector(q).editor.commands.rejectRevisions(true), ED);
     await settle(ps);
     await settle(pa);
-    const rejected = [await pics(pa), await pics(ps), await textOf(pa)];
+    let rejected;
+    await until(async () => {
+      rejected = [await pics(pa), await pics(ps), await textOf(pa)];
+      return rejected.slice(0, 2).every((r) => r.length === before + 1 && r.every((x) => !x.square)) && !rejected[2].includes('Rejected');
+    });
     check(recorded && recPics.at(-1)?.marks.includes('insertion') && !recPics.at(-1)?.square,
       `a recorded paste's fetched picture is part of the recorded insertion (${JSON.stringify(recPics.at(-1))})`);
     check(recorded2 && accepted.every((r) => r.length === before + 1 && r.every((x) => !x.square && !x.marks.includes('insertion')))

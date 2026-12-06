@@ -99,6 +99,8 @@ async function start(c, doc) {
   await ready(page);
   if (doc) {
     await page.setInputFiles('input.file-input[accept*=".odt"]', join(ROOT, 'tests/corpus', doc));
+    // The file in first, then the fixed time its layout had before sharing.
+    await page.waitForFunction(() => document.querySelector('.tiptap-host .tiptap')?.textContent.trim(), null, { timeout: 30_000 });
     await page.waitForTimeout(2500);
   }
   await page.click('.ribbon-tab-file');

@@ -1,7 +1,7 @@
 // Two clients each do one thing to the same paragraph, table, change or comment, relayed by
 // this script: one valid doc with rectangular tables, nothing typed lost, only the repairer's
 // update after, A's undo taking back A's op alone; accepted losses as in collab-conflicts.md.
-import { checker, collectErrors, devServer, openApp } from '../browser.mjs';
+import { checker, collectErrors, devServer, openApp, until } from '../browser.mjs';
 
 const PORT = +(process.env.COLLAB_PORT ?? 4394);
 const ROUNDS = +(process.env.ROUNDS ?? 8);
@@ -101,6 +101,18 @@ const relay = async () => {
     }, out);
   }
   await a.waitForTimeout(150);
+  return n;
+};
+// Relays (`move`) until every page holds the same doc, as a slow runner applies late; returns
+// how many updates went meanwhile.
+const agree = async (pages, move) => {
+  let n = 0;
+  await until(async () => {
+    const vs = await Promise.all(pages.map(view));
+    if (vs.every((v) => v.json === vs[0].json && v.frag === vs[0].frag)) return true;
+    n += await move();
+    return false;
+  });
   return n;
 };
 const run = (page, code) => page.evaluate((c) => new Function('h', c)(window.__h), code);
@@ -313,6 +325,7 @@ try {
       await a.evaluate((d) => window.__h.ed.commands.setContent({ type: 'doc', content: d }), c.doc);
     }
     for (let i = 0; i < 3; i++) { await a.waitForTimeout(250); await relay(); }
+    await agree([a, b], relay);
     await thrown();
     for (const p of [a, b]) await p.evaluate(() => { window.__yjsUndo.undoManager.clear(); window.__yOut.length = 0; });
     if (c.recordB) await record(b, true);
@@ -331,6 +344,8 @@ try {
       if (process.env.VERBOSE && n) console.log(`  round ${i}: ${n} updates`, process.env.DUMP ? (await view(a)).json.replace(/"attrs":\{[^{}]*\}/g, '').replace(/"(revMark|revFormat)":null,?/g, '') : '');
       quietRounds = n ? 0 : quietRounds + 1;
     }
+    // Updates it takes a slow runner past the quiet rounds to send count as extra too.
+    extra += await agree([a, b], relay);
     const [va, vb] = [await view(a), await view(b)];
     const threw = await thrown();
     const lost = c.keep.filter((s) => !va.text.includes(s) && !va.json.includes(s));
@@ -348,6 +363,7 @@ try {
     // `undoB`: B undoes its last step instead; the text then holds `has` and none of `not`.
     await (c.undoB ? b : a).evaluate(() => window.__h.ed.commands.undo());
     for (let i = 0; i < 3; i++) { await a.waitForTimeout(250); await relay(); }
+    await agree([a, b], relay);
     const [ua, ub] = [await view(a), await view(b)];
     got.undo = ua.json === ub.json && ua.valid && ub.valid && !ua.ragged.length && (c.undoB
       ? c.undoB.has.every((s) => ua.text.includes(s)) && !c.undoB.not.some((s) => ua.text.includes(s))
@@ -402,11 +418,13 @@ try {
       await attach(b, 2, start);
       await attach(c, 3, start);
       for (let i = 0; i < 3; i++) { await a.waitForTimeout(250); await relayAll(pages); }
+      await agree(pages, () => relayAll(pages));
       for (const p of all) await p.evaluate(() => { window.__thrown = []; window.__yOut.length = 0; window.__paused = false; });
       let ran = '';
       for (const [p, code] of [[a, k.a], [b, k.b], [c, k.c]]) if (code) await run(p, code).catch((e) => { ran += ` ${String(e).slice(0, 60)}`; });
       let quiet = 0;
       for (let i = 0; i < 12 && quiet < 3; i++) { await a.waitForTimeout(i ? 200 : 700); quiet = await relayAll(pages) ? 0 : quiet + 1; }
+      await agree(pages, () => relayAll(pages));
       const vs = await Promise.all(pages.map(view));
       const state = await Promise.all(pages.map((p) => p.evaluate(() => [window.__paused, (window.__thrown ?? []).length])));
       const got = {

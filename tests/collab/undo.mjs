@@ -2,7 +2,7 @@
 // undo takes back only its own client's edits, in the text, the page layout and a header,
 // and an undo while recording leaves no recorded change. Concurrent changes to different
 // styles or layout fields both stay. Dev server, any engine (BROWSER).
-import { MOD, checker, collectErrors, devServer, openApp } from '../browser.mjs';
+import { MOD, checker, collectErrors, devServer, openApp, until } from '../browser.mjs';
 
 const PORT = +(process.env.COLLAB_PORT ?? 4391);
 const { check, failures } = checker();
@@ -47,6 +47,10 @@ const relay = async () => {
   await a.waitForTimeout(150);
 };
 const pause = async () => { await a.waitForTimeout(700); await relay(); await relay(); };
+// Reads until `ok` holds, relaying between reads, as a slow runner sends and renders late;
+// then checks the last read.
+const settled = async (read, ok) => { let v; await until(async () => ok(v = await read()) || (await relay(), false)); return v; };
+const verify = async (read, ok, msg) => { const v = await settled(read, ok); check(ok(v), msg(v)); return v; };
 const view = (page) => page.evaluate(() => ({
   text: document.querySelector('.tiptap-host .tiptap').editor.state.doc.textContent,
   width: Math.round(document.querySelector('.page, .pm-page, .paper')?.getBoundingClientRect().width ?? 0),
@@ -100,8 +104,7 @@ try {
   await b.keyboard.press(`${MOD}+End`);
   await b.keyboard.type(' Beta');
   await pause();
-  let [va, vb] = await both();
-  check(va.text === 'Alpha Beta' && vb.text === va.text, `both type into one paragraph (${va.text} | ${vb.text})`);
+  let [va, vb] = await verify(both, ([va, vb]) => va.text === 'Alpha Beta' && vb.text === va.text, ([va, vb]) => `both type into one paragraph (${va.text} | ${vb.text})`);
 
   const portrait = va.width;
   await a.click('[data-tab="layout"]');
@@ -114,55 +117,48 @@ try {
   await a.keyboard.type('Head');
   await a.keyboard.press('Escape');
   await pause();
-  [va, vb] = await both();
-  check(vb.width === va.width && va.width !== portrait && vb.header === 'Head', `layout and header reach the other client (${JSON.stringify([va, vb])})`);
+  const json = (v) => JSON.stringify(v);
+  await verify(both, ([va, vb]) => vb.width === va.width && va.width !== portrait && vb.header === 'Head', (v) => `layout and header reach the other client (${json(v)})`);
 
   await undo(b);
-  [va, vb] = await both();
-  check(va.text === 'Alpha' && vb.text === 'Alpha' && vb.width === va.width && va.width !== portrait && vb.header === 'Head',
-    `B's undo takes back only B's typing (${JSON.stringify([va, vb])})`);
+  await verify(both, ([va, vb]) => va.text === 'Alpha' && vb.text === 'Alpha' && vb.width === va.width && va.width !== portrait && vb.header === 'Head',
+    (v) => `B's undo takes back only B's typing (${json(v)})`);
 
   await undo(a);
-  [va, vb] = await both();
-  check(va.header === '' && vb.header === '' && va.width !== portrait, `A's first undo takes back A's header (${JSON.stringify([va, vb])})`);
+  await verify(both, ([va, vb]) => va.header === '' && vb.header === '' && va.width !== portrait, (v) => `A's first undo takes back A's header (${json(v)})`);
   await undo(a);
-  [va, vb] = await both();
-  check(va.width === portrait && vb.width === portrait && vb.text === 'Alpha', `A's next undo takes back A's layout on both (${JSON.stringify([va, vb])})`);
+  await verify(both, ([va, vb]) => va.width === portrait && vb.width === portrait && vb.text === 'Alpha', (v) => `A's next undo takes back A's layout on both (${json(v)})`);
   await undo(a);
-  [va, vb] = await both();
-  check(va.text === '' && vb.text === '', `A's last undo takes back A's typing (${JSON.stringify([va, vb])})`);
+  await verify(both, ([va, vb]) => va.text === '' && vb.text === '', (v) => `A's last undo takes back A's typing (${json(v)})`);
 
   await body(b).click();
   await b.keyboard.press(`${MOD}+Shift+c`);
   await b.waitForTimeout(300);
+  await until(() => b.evaluate(async (url) => (await import(url)).recordChanges(), '/src/lib/storage/trackChanges.svelte.ts'));
   await b.keyboard.type('Recorded');
   await pause();
-  const recorded = (await view(a)).marks;
+  const recorded = (await settled(() => view(a), (v) => v.marks > 0)).marks;
   await undo(b);
-  [va, vb] = await both();
-  check(recorded > 0 && va.marks === 0 && vb.marks === 0 && va.text === '' && vb.text === '', `an undo while recording leaves no change (${recorded} marked before, ${JSON.stringify([va, vb])})`);
+  await verify(both, ([va, vb]) => recorded > 0 && va.marks === 0 && vb.marks === 0 && va.text === '' && vb.text === '', (v) => `an undo while recording leaves no change (${recorded} marked before, ${json(v)})`);
 
   // A and B change different styles before either hears of the other's.
   await putStyle(a, 'Heading 1', { fontSizePt: 30 }, {});
   await putStyle(b, 'Quotations', {}, { spaceAfter: 20 });
   await pause();
-  let [sa, sb] = [await sheet(a), await sheet(b)];
-  check(sa.h1 === 30 && sa.quote === 20 && sa.json === sb.json, `concurrent changes to two styles both stay (${sa.h1}/${sa.quote} | ${sb.h1}/${sb.quote}, same ${sa.json === sb.json})`);
+  const sheets = async () => [await sheet(a), await sheet(b)];
+  await verify(sheets, ([sa, sb]) => sa.h1 === 30 && sa.quote === 20 && sa.json === sb.json, ([sa, sb]) => `concurrent changes to two styles both stay (${sa.h1}/${sa.quote} | ${sb.h1}/${sb.quote}, same ${sa.json === sb.json})`);
   await undo(a);
-  [sa, sb] = [await sheet(a), await sheet(b)];
-  check(sa.h1 === 18 && sb.h1 === 18 && sa.quote === 20 && sb.quote === 20, `A's undo takes back only A's style (${sa.h1}/${sa.quote} | ${sb.h1}/${sb.quote})`);
+  await verify(sheets, ([sa, sb]) => sa.h1 === 18 && sb.h1 === 18 && sa.quote === 20 && sb.quote === 20, ([sa, sb]) => `A's undo takes back only A's style (${sa.h1}/${sa.quote} | ${sb.h1}/${sb.quote})`);
   await redo(a);
-  [sa, sb] = [await sheet(a), await sheet(b)];
-  check(sa.h1 === 30 && sb.h1 === 30 && sb.quote === 20, `A's redo brings it back on both (${sa.h1} | ${sb.h1})`);
+  await verify(sheets, ([sa, sb]) => sa.h1 === 30 && sb.h1 === 30 && sb.quote === 20, ([sa, sb]) => `A's redo brings it back on both (${sa.h1} | ${sb.h1})`);
 
   await putStyle(b, 'Gone', { bold: true }, {});
   await pause();
   await putStyle(a, 'Collab/A', { italic: true }, {});
   await dropStyle(b, 'Gone');
   await pause();
-  [sa, sb] = [await sheet(a), await sheet(b)];
-  check(sa.names.includes('Collab/A') && !sa.names.includes('Gone') && sa.json === sb.json,
-    `a style added and another deleted at once both take effect (${sa.names.slice(-3)} | ${sb.names.slice(-3)})`);
+  await verify(sheets, ([sa, sb]) => sa.names.includes('Collab/A') && !sa.names.includes('Gone') && sa.json === sb.json,
+    ([sa, sb]) => `a style added and another deleted at once both take effect (${sa.names.slice(-3)} | ${sb.names.slice(-3)})`);
 
   const wide = await margin(a);
   await a.click('[data-tab="layout"]');
@@ -172,9 +168,10 @@ try {
   await b.click('[data-cmd="orientation"]');
   await b.click('[data-cmd="orientation-landscape"]');
   await pause();
-  [va, vb] = await both();
-  const [ma, mb] = [await margin(a), await margin(b)];
-  check(ma === mb && ma !== wide && va.width === vb.width && va.width !== portrait, `margins and orientation set at once both stay (${ma} ${va.width}px | ${mb} ${vb.width}px)`);
+  // The views and both margins at once.
+  const laid = async () => [...await both(), await margin(a), await margin(b)];
+  const [, , ma] = await verify(laid, ([va, vb, ma, mb]) => ma === mb && ma !== wide && va.width === vb.width && va.width !== portrait,
+    ([va, vb, ma, mb]) => `margins and orientation set at once both stay (${ma} ${va.width}px | ${mb} ${vb.width}px)`);
 
   // A sets the margins, B the orientation 100 ms later: exchanged once both are in the map,
   // and again with A's arriving while B's still gathers. Both stay; each undo takes its own.
@@ -192,28 +189,23 @@ try {
     await pick(b, 'orientation', 'orientation-portrait');
     const gathering = crossing ? await early() : null;
     await pause();
-    [va, vb] = await both();
-    let [m1, m2] = [await margin(a), await margin(b)];
-    check(m1 === m2 && m1 !== narrow && va.width === portrait && vb.width === portrait,
-      `margins and orientation 100 ms apart both stay${crossing ? `, A's arriving while B's gathers (${gathering})` : ''} (${m1} ${va.width}px | ${m2} ${vb.width}px)`);
+    await verify(laid, ([va, vb, m1, m2]) => m1 === m2 && m1 !== narrow && va.width === portrait && vb.width === portrait,
+      ([va, vb, m1, m2]) => `margins and orientation 100 ms apart both stay${crossing ? `, A's arriving while B's gathers (${gathering})` : ''} (${m1} ${va.width}px | ${m2} ${vb.width}px)`);
     await undo(a);
-    [va, vb] = await both();
-    [m1, m2] = [await margin(a), await margin(b)];
-    check(m1 === narrow && m2 === narrow && va.width === portrait && vb.width === portrait, `A's undo takes back only the margins (${m1} ${va.width}px | ${m2} ${vb.width}px)`);
+    await verify(laid, ([va, vb, m1, m2]) => m1 === narrow && m2 === narrow && va.width === portrait && vb.width === portrait,
+      ([va, vb, m1, m2]) => `A's undo takes back only the margins (${m1} ${va.width}px | ${m2} ${vb.width}px)`);
     await undo(b);
-    [va, vb] = await both();
-    check(va.width !== portrait && vb.width === va.width, `B's undo takes back its orientation (${va.width}px | ${vb.width}px)`);
+    await verify(both, ([va, vb]) => va.width !== portrait && vb.width === va.width, ([va, vb]) => `B's undo takes back its orientation (${va.width}px | ${vb.width}px)`);
   }
   await putStyle(a, 'Heading 1', { fontSizePt: 24 }, {});
   await a.waitForTimeout(100);
   await putStyle(b, 'Quotations', {}, { spaceAfter: 10 });
   const gathering = await early();
   await pause();
-  [sa, sb] = [await sheet(a), await sheet(b)];
-  check(sa.h1 === 24 && sa.quote === 10 && sa.json === sb.json, `two styles 100 ms apart both stay, A's arriving while B's gathers (${gathering}) (${sa.h1}/${sa.quote} | ${sb.h1}/${sb.quote})`);
+  await verify(sheets, ([sa, sb]) => sa.h1 === 24 && sa.quote === 10 && sa.json === sb.json, ([sa, sb]) => `two styles 100 ms apart both stay, A's arriving while B's gathers (${gathering}) (${sa.h1}/${sa.quote} | ${sb.h1}/${sb.quote})`);
   await undo(a);
-  [sa, sb] = [await sheet(a), await sheet(b)];
-  check(sa.h1 === 30 && sb.h1 === 30 && sa.quote === 10 && sb.quote === 10, `A's undo takes back only its style (${sa.h1}/${sa.quote} | ${sb.h1}/${sb.quote})`);
+  await verify(sheets, ([sa, sb]) => sa.h1 === 30 && sb.h1 === 30 && sa.quote === 10 && sb.quote === 10, ([sa, sb]) => `A's undo takes back only its style (${sa.h1}/${sa.quote} | ${sb.h1}/${sb.quote})`);
+  // Quiet window: nothing may leave in it.
   await a.waitForTimeout(1500);
   const idle = [await a.evaluate(() => window.__yOut.length), await b.evaluate(() => window.__yOut.length)];
   check(idle[0] === 0 && idle[1] === 0, `after it the session sends nothing while idle (${idle})`);
@@ -237,11 +229,10 @@ try {
     await ime.send('Input.imeSetComposition', { text: 'にほんご', selectionStart: 4, selectionEnd: 4 });
     await ime.send('Input.insertText', { text: '日本語' });
     await pause();
-    let [pa, pb] = [await paras(a), await paras(b)];
-    check(pa.join('|') === 'One日本語|Two x' && pb.join('|') === pa.join('|'), `a composition while the other types ends as one word on both (${pa.join('|')} | ${pb.join('|')})`);
+    const texts = async () => [(await paras(a)).join('|'), (await paras(b)).join('|')];
+    await verify(texts, ([pa, pb]) => pa === 'One日本語|Two x' && pb === pa, ([pa, pb]) => `a composition while the other types ends as one word on both (${pa} | ${pb})`);
     await undo(a);
-    [pa, pb] = [await paras(a), await paras(b)];
-    check(pa.join('|') === 'One|Two x' && pb.join('|') === pa.join('|'), `one undo takes back the composed word (${pa.join('|')} | ${pb.join('|')})`);
+    await verify(texts, ([pa, pb]) => pa === 'One|Two x' && pb === pa, ([pa, pb]) => `one undo takes back the composed word (${pa} | ${pb})`);
   } else console.log(`- IME composition: not driven in ${ENGINE}`);
 
   // An image dragged right after typing beside it is a step of its own (closeGroup), and
@@ -259,12 +250,11 @@ try {
   await a.mouse.move(box.x - 200, box.y + 300, { steps: 12 });
   await a.mouse.up();
   await pause();
-  let [ia, ib] = [await pictures(a), await pictures(b)];
-  check(ia.at > 1 && ia.count === 1 && JSON.stringify(ia) === JSON.stringify(ib), `a dragged image reaches the other client (${JSON.stringify(ia)} | ${JSON.stringify(ib)})`);
+  const pics = async () => [await pictures(a), await pictures(b)];
+  await verify(pics, ([ia, ib]) => ia.at > 1 && ia.count === 1 && json(ia) === json(ib), ([ia, ib]) => `a dragged image reaches the other client (${json(ia)} | ${json(ib)})`);
   await undo(a);
-  [ia, ib] = [await pictures(a), await pictures(b)];
-  check(ia.at === 1 && ia.count === 1 && ia.text.startsWith('Go One') && JSON.stringify(ia) === JSON.stringify(ib),
-    `one undo puts the image back and keeps the typing before it (${JSON.stringify(ia)} | ${JSON.stringify(ib)})`);
+  await verify(pics, ([ia, ib]) => ia.at === 1 && ia.count === 1 && ia.text.startsWith('Go One') && json(ia) === json(ib),
+    ([ia, ib]) => `one undo puts the image back and keeps the typing before it (${json(ia)} | ${json(ib)})`);
 
   // A layout field the map does not hold (state from before the field existed) stays as
   // each client has it, and the fields beside it still arrive.
@@ -273,14 +263,13 @@ try {
   const framed = { frames: { header: { border: { top: null, right: null, bottom: '1pt solid #000000', left: null }, padding: { top: 0, right: 0, bottom: 0.1, left: 0 }, gap: 0.5 } }, framesFirst: null };
   await a.evaluate(async ([url, f]) => { (await import(url)).layout.hfFrames = f; }, [LAYOUT, framed]);
   await pause();
-  const shared = await frames(b);
+  const shared = await settled(() => frames(b), (f) => f === JSON.stringify(framed));
   await a.evaluate(() => window.__yjsUndo.ydoc.getMap('state').delete('layout/hfFrames'));
   await pause();
   await pick(a, 'margins', 'margins-wide');
   await pause();
-  const [fa, fb, wa, wb] = [await frames(a), await frames(b), await margin(a), await margin(b)];
-  check(shared === JSON.stringify(framed) && fa === shared && fb === shared && wa === wb,
-    `a layout field missing from the shared state keeps its value (${fb}; margins ${wa} | ${wb})`);
+  await verify(async () => [await frames(a), await frames(b), await margin(a), await margin(b)], ([fa, fb, wa, wb]) => shared === JSON.stringify(framed) && fa === shared && fb === shared && wa === wb,
+    ([, fb, wa, wb]) => `a layout field missing from the shared state keeps its value (${fb}; margins ${wa} | ${wb})`);
 
   check(!pageErrors.length, `no uncaught page errors ${pageErrors.join(' | ')}`);
 } catch (e) {
