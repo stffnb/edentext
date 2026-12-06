@@ -277,3 +277,12 @@ export function extractLayout() {
                left: mm('--user-margin-left'), right: mm('--user-margin-right') },
   };
 }
+
+// Asks until it holds, for what a slow runner delivers late; false once the time is up.
+export const until = async (holds, ms = 10_000) => {
+  for (const end = Date.now() + ms; ;) {
+    if (await holds()) return true;
+    if (Date.now() > end) return false;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+};

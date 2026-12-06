@@ -18,7 +18,7 @@ import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer as tcpServer, connect as tcpConnect } from 'node:net';
 import { createServer as httpServer } from 'node:http';
-import { MOD, ROOT, checker, collectErrors, devServer, openApp } from '../browser.mjs';
+import { MOD, ROOT, checker, collectErrors, devServer, openApp, until } from '../browser.mjs';
 import { startRelay } from '../../relay/server.mjs';
 import { strFromU8, unzipSync } from 'fflate';
 
@@ -119,14 +119,6 @@ const view = (page) => page.evaluate(() => {
 const same = (x, y) => x.json === y.json && x.pages === y.pages && x.width === y.width && x.zones === y.zones;
 const brief = (v) => `${v.pages}p ${v.width}px "${v.text.slice(0, 30)}" [${v.zones.slice(0, 40)}]`;
 const settle = (page) => page.waitForTimeout(900);
-// Asks until it holds, for what a slow runner delivers late; false once the time is up.
-const until = async (holds, ms = 10_000) => {
-  for (const end = Date.now() + ms; ;) {
-    if (await holds()) return true;
-    if (Date.now() > end) return false;
-    await new Promise((r) => setTimeout(r, 100));
-  }
-};
 const body = (page) => page.locator('.tiptap-host .tiptap').first();
 // The caret at the body's start or end, where the keys go next.
 // The click's own selection lands a moment later; the caret is placed after it.
