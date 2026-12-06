@@ -916,7 +916,7 @@ First public release, deployed on GitHub Pages.
 The gap against Word/LibreOffice, most valuable first. Reviewed 2026-09-13.
 
 **Content an imported document loses**
-- Charts are **drawn** from the file (`import/chart.ts`: DrawingML `chartN.xml` and ODF `chart:chart`), but as a picture, not a chart object — a re-export carries the drawing and the numbers behind it are no longer editable. The same holds for an **EMF** metafile (`import/emf.ts`): it is drawn, but as the SVG picture it was rebuilt into, and only from the record set a plot consists of — a hatched brush, a clipping region or a rotated bitmap is skipped. **WMF/SVM** metafiles and OLE objects still keep their box and a placeholder label, and export writes that back out: WMF is a different (16-bit) record format, SVM is StarOffice-proprietary, and an OLE object cannot be rendered without its application
+- Charts are **drawn** from the file (`import/chart.ts`: DrawingML `chartN.xml` and ODF `chart:chart`), but as a picture, not a chart object — a re-export carries the drawing and the numbers behind it are no longer editable. The same holds for an **EMF** metafile (`import/emf.ts`): it is drawn, but as the SVG picture it was rebuilt into, and only from the record set a plot consists of — a hatched brush, a clipping region or a rotated bitmap is skipped. **WMF/SVM** metafiles still keep their box and a placeholder label, and export writes that back out: WMF is a different (16-bit) record format, SVM is StarOffice-proprietary. An embedded OLE object opens as its preview picture and saves as that picture: the object itself is not kept, as nothing carries opaque binary parts through browser storage and a shared session
 - A **shape group** opens as its individual frames in both formats (`draw:g`, `wpg:wgp`), so it is no longer one object to move
 - **Nested tables** flatten to paragraphs on import and cannot be authored. A section has at most three columns; tables and text boxes inside a multi-column section move outside that section on import
 - A drawing tool: a freeform, a polygon or a connector **imports, draws and saves** (see below), but there is no way to author one here. A shape built from formulas and arcs (any LibreOffice shape, all 187 Word presets, a `custGeom` with guides) opens with its shading, text area and arrow heads, and a Word preset stays one through both formats; its handles cannot be dragged, LibreOffice's own shape types and a `custGeom` keep the outline of their size at import, and a VML shape with formulas is still dropped
@@ -1066,3 +1066,7 @@ merely unimplemented belongs in the list above, not here.
   `text-autospace` has; Word sets ¼ em and LibreOffice ⅕ em (measured). CSS has
   no amount for it, so a line mixing both scripts runs ~1mm short per few
   boundaries. Noted 2026-09-26.
+- Text an **IME** composes over a table selected whole lands in its first cell,
+  where typed keys and pasted text leave the table alone. Root cause: a
+  composition cannot be refused, the browser writes it into the selection's DOM.
+  Noted 2026-12-07.

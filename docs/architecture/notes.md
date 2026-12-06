@@ -172,6 +172,11 @@ notes themselves — each class counts from 1, because each has its own part. Im
 nowhere. Word opens a note with its own marker run and a tab; the leading tab is stripped,
 since the editor draws the marker and the indent from the note's own style.
 
+Limitation: a comment inside a note is written as Word writes it (the range and the
+`w:commentReference` run in the note's part). Word and the editor read it; LibreOffice refuses
+the whole file ("source file could not be loaded", probed). The markup stays Word's: a
+LibreOffice bug is not copied.
+
 The numbering settings ride `<w:footnotePr>`/`<w:endnotePr>` in `word/settings.xml` — a
 post-pack pass beside `applyMirrorMarginsDocx`, as the package exposes neither. Word's
 `eachSect` is ODF's `chapter`; the separator is not Word's to describe (it draws a fixed
