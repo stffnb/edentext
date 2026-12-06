@@ -235,6 +235,10 @@ const RBY = '\uE021';
 // rewrites it to <text:placeholder>. U+E022.
 const PLH = '\uE022';
 
+// Sentinel wrapping a foreign field's index (FRF{i}FRF); applyForeignFields writes the
+// ODF element it came as. U+E033.
+const FRF = '\uE033';
+
 // Sentinel for a table nested in a cell: NTB P{i} NTB is the marker paragraph where it
 // sits, its table is hoisted to top level between NTB S{i}/E{i} marker paragraphs, rides
 // every table pass there, and applyNestedTables moves it back into the cell. U+E029.
@@ -680,8 +684,9 @@ function replaceDateTimeFields(node: TiptapNode, fields: DateTimeFieldExport[]):
 }
 
 // Replace every inline `placeholderField` node with a PLH-sentinel text run and
-// collect its label, mirroring replaceDateTimeFields.
-function replacePlaceholderFields(node: TiptapNode, labels: string[]): TiptapNode {
+// collect its label, mirroring replaceDateTimeFields. A foreign field an ODF file brought
+// becomes an FRF sentinel the same way; a DOCX one is its cached result's text.
+function replacePlaceholderFields(node: TiptapNode, labels: string[], foreign: ForeignFieldExport[]): TiptapNode {
   if (!node.content?.length) return node;
   const content: TiptapNode[] = [];
   for (const child of node.content) {
@@ -690,9 +695,52 @@ function replacePlaceholderFields(node: TiptapNode, labels: string[]): TiptapNod
       content.push({ type: 'text', text: `${PLH}${labels.length - 1}${PLH}`, marks: child.marks });
       continue;
     }
-    content.push(replacePlaceholderFields(child, labels));
+    if (child.type === 'foreignField') {
+      const text = String(child.attrs?.text ?? '');
+      const code = child.attrs?.format === 'odf' ? String(child.attrs?.code ?? '') : '';
+      if (code) {
+        foreign.push({ code, decl: typeof child.attrs?.decl === 'string' ? child.attrs.decl : null });
+        content.push({ type: 'text', text: `${FRF}${foreign.length - 1}${FRF}`, marks: child.marks });
+      } else if (text) content.push({ type: 'text', text, marks: child.marks });
+      continue;
+    }
+    content.push(replacePlaceholderFields(child, labels, foreign));
   }
   return { ...node, content };
+}
+
+// A field an ODF file brought: its element, and the variable declaration it reads.
+type ForeignFieldExport = { code: string; decl: string | null };
+
+// The declarations' containers in the order office:text holds them (ODF's text-decls).
+const DECL_ORDER = ['variable', 'sequence', 'user-field', 'dde-connection'];
+
+// Write each FRF sentinel back as the field element it came as, and the declarations those
+// fields read into office:text, where one of that name is not declared yet.
+function applyForeignFields(odtBytes: Uint8Array, fields: ForeignFieldExport[]): Uint8Array {
+  if (!fields.length) return odtBytes;
+  const files = unzipSync(odtBytes);
+  const contentBytes = files['content.xml'];
+  if (!contentBytes) return odtBytes;
+  let content = strFromU8(contentBytes).replace(new RegExp(`${FRF}(\\d+)${FRF}`, 'g'), (_m, idx: string) => fields[Number(idx)]?.code ?? '');
+  const decls = new Map<string, string>();
+  for (const f of fields) {
+    const m = f.decl ? /^<text:([\w-]+)-decl\b[^>]*\btext:name="([^"]*)"/.exec(f.decl) : null;
+    if (!m || !DECL_ORDER.includes(m[1]) || decls.has(`${m[1]}:${m[2]}`)) continue;
+    if (new RegExp(`<text:${m[1]}-decl\\b[^>]*\\btext:name="${m[2].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`).test(content)) continue;
+    decls.set(`${m[1]}:${m[2]}`, f.decl!);
+  }
+  DECL_ORDER.forEach((kind, i) => {
+    const own = [...decls].filter(([k]) => k.startsWith(`${kind}:`)).map(([, d]) => d).join('');
+    if (!own) return;
+    if (content.includes(`<text:${kind}-decls>`)) { content = content.replace(`<text:${kind}-decls>`, `<text:${kind}-decls>${own}`); return; }
+    // After the containers ODF orders before this one, else at the start of office:text.
+    const before = DECL_ORDER.slice(0, i).reverse().map((k) => `</text:${k}-decls>`).find((tag) => content.includes(tag));
+    const at = before ?? '<office:text>';
+    content = content.replace(at, `${at}<text:${kind}-decls>${own}</text:${kind}-decls>`);
+  });
+  files['content.xml'] = strToU8(content);
+  return rezipOdt(files);
 }
 
 // One recorded revision. Runs of the same change share an id, so the registry holds one
@@ -6168,6 +6216,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const columns: ColumnsExport[] = [];
   const dateFields: DateTimeFieldExport[] = [];
   const placeholderLabels: string[] = [];
+  const foreignFields: ForeignFieldExport[] = [];
   const formulas: FormulaExport[] = [];
   const crossRefs: CrossRefExport[] = [];
   const notes: NoteExport[] = [];
@@ -6198,7 +6247,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const contentWidthCm = pageWidthCm - margins.left - margins.right;
 
   const withZones: TiptapNode = physicalTables(splitNestedLists(clampListLevels(zoneBlocks.length ? { ...docJson, content: [...(docJson.content ?? []), ...zoneBlocks] } : docJson, MAX_LIST_LEVELS)));
-  const sentinels = replaceRuby(replaceBibEntries(replaceIndexEntries(replaceRevisions(replaceSequenceFields(replaceComments(replaceBookmarks(replaceFormulas(replacePlaceholderFields(replaceDateTimeFields(replaceImages(replaceTabs(replaceHardBreaks(replaceSectionBreaks(replaceNotes(replaceColumns(replaceTextBoxes(replaceNestedTables(replacePageBreaks(replaceTableOfContents(replacePageFields(startRelativeFrames(withZones, contentWidthCm), hf?.pageCount ?? 1), tocs)), contentWidthCm), textBoxes), columns), notes)))), images), dateFields), placeholderLabels), formulas), crossRefs), commentList), seqFields, seqAnchors), revisionList), indexMarks), bibMarks), rubies);
+  const sentinels = replaceRuby(replaceBibEntries(replaceIndexEntries(replaceRevisions(replaceSequenceFields(replaceComments(replaceBookmarks(replaceFormulas(replacePlaceholderFields(replaceDateTimeFields(replaceImages(replaceTabs(replaceHardBreaks(replaceSectionBreaks(replaceNotes(replaceColumns(replaceTextBoxes(replaceNestedTables(replacePageBreaks(replaceTableOfContents(replacePageFields(startRelativeFrames(withZones, contentWidthCm), hf?.pageCount ?? 1), tocs)), contentWidthCm), textBoxes), columns), notes)))), images), dateFields), placeholderLabels, foreignFields), formulas), crossRefs), commentList), seqFields, seqAnchors), revisionList), indexMarks), bibMarks), rubies);
   const unmerged = markTextEffects(bakeListCharStyles(sentinels, styles), DEFAULT_FONT_SIZE_PT, styles);
   const raw = mergeListItemBlocks(unmerged);
   // Section 1's zones, as the Standard master page carries them. With a variant on, page 1
@@ -6410,7 +6459,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const withImages = applyImages(withBreaks, images);
   const withDateFields = applyDateTimeFields(withImages, dateFields, language ?? null);
   const withPlaceholders = applyPlaceholderFields(withDateFields, placeholderLabels);
-  const withSequences = applyRuby(applyBibEntries(applyIndexEntries(applyRevisions(applySequenceFields(withPlaceholders, seqFields), revisionList, recordChanges), indexMarks), bibMarks), rubies);
+  const withSequences = applyRuby(applyBibEntries(applyIndexEntries(applyRevisions(applyForeignFields(applySequenceFields(withPlaceholders, seqFields), foreignFields), revisionList, recordChanges), indexMarks), bibMarks), rubies);
   const withFormulas = applyFormulas(withSequences, formulas);
   const withTextBoxes = applyTextBoxes(withFormulas, textBoxes);
   const withColumns = applyColumns(withTextBoxes, columns);

@@ -73,6 +73,7 @@ import { TrailingNode } from './extensions/trailingNode';
 import { Image } from './extensions/image';
 import { DateTimeField } from './extensions/dateTimeField';
 import { PlaceholderField } from './extensions/placeholderField';
+import { ForeignField } from './extensions/foreignField';
 import { SequenceField } from './extensions/caption';
 import { IndexEntry } from './extensions/indexEntry';
 import { BibliographyEntry } from './extensions/bibliographyEntry';
@@ -180,6 +181,9 @@ export const extensions = [
   // A template placeholder the user clicks and types over; round-trips to ODF
   // <text:placeholder> and a tagged DOCX content control.
   PlaceholderField,
+  // A file's field the editor has no model for, showing its cached result; written back
+  // as it came to its own format (foreignField.ts).
+  ForeignField,
   // A caption's running number, one counter per category in document order. Round-trips
   // to an ODF <text:sequence> and a DOCX SEQ field.
   SequenceField,

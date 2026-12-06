@@ -1076,6 +1076,13 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
       out.push(dateTimeRun(node));
     } else if (node.type === 'sequenceField') {
       out.push(sequenceField(node));
+    } else if (node.type === 'foreignField') {
+      // A field this format brought goes back with its own instruction and cached result;
+      // an ODF one is its result's text.
+      const text = String(node.attrs?.text ?? '');
+      const code = node.attrs?.format === 'docx' ? String(node.attrs?.code ?? '') : '';
+      if (code) out.push(new StyledField(code, text, node.marks));
+      else if (text) out.push(new TextRun({ text, ...runPropsFromMarks(node.marks) }));
     } else if (node.type === 'ruby') {
       // The reading over its base text; applyRubyDocx swaps this run for <w:ruby>.
       docRubies.push({ base: String(node.attrs?.base ?? ''), text: String(node.attrs?.text ?? '') });
@@ -1636,6 +1643,11 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
       const { instr, text } = sequenceFieldParts(child);
       runs += `<w:fldSimple w:instr="${escapeXml(instr)}"><w:r>` +
         `${runProps(child.marks)}<w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:fldSimple>`;
+    } else if (child.type === 'foreignField') {
+      const text = escapeXml(String(child.attrs?.text ?? ''));
+      const code = child.attrs?.format === 'docx' ? String(child.attrs?.code ?? '') : '';
+      const run = `<w:r>${runProps(child.marks)}<w:t xml:space="preserve">${text}</w:t></w:r>`;
+      runs += code ? `<w:fldSimple w:instr="${escapeXml(code)}">${run}</w:fldSimple>` : run;
     } else if (child.type === 'crossRef') {
       runs += `<w:fldSimple w:instr="${escapeXml(crossRefInstr(child.attrs))}">` +
         `<w:r><w:t xml:space="preserve">${escapeXml(String(child.attrs?.text ?? ''))}</w:t></w:r></w:fldSimple>`;

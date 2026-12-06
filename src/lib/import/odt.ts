@@ -176,6 +176,9 @@ type Ctx = {
   // text:ref-name of every sequence a text:sequence-ref in this file points at. The
   // editor addresses a caption through a bookmark, so those numbers get one.
   seqRefNames: Set<string>;
+  // The variable declarations of content.xml by `kind:name` (fieldDecls), which a field
+  // kept as a foreignField carries along.
+  fieldDecls: Map<string, string>;
   files: Record<string, Uint8Array>;
   imageCache: Map<string, string>;
   convertedImages: ConvertedImages;
@@ -1366,7 +1369,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   resolver.pageRtl = geo?.rtl ?? false;
   resolver.physicalEdges = odfPhysicalEdges(files);
   const contentWidthCm = contentWidthOf(geo);
-  const ctx: Ctx = { resolver, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), usedListStyles: new Set(), listEnds: new Map(), warnings, seqRefNames: sequenceRefNames(body), files, imageCache: new Map(), convertedImages, contentWidthCm, docContentWidthCm: contentWidthCm, leftMarginCm: geo?.margins.left ?? 0, ...heightsOf(geo), pageRtl: geo?.rtl ?? false, breakDropsSpace: odfBreakDropsSpace(files), rowHeightInclBorder: /MinRowHeightInclBorder"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), wrapSmall: /SurroundTextWrapSmall"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), masterPages: [], leadingMaster: masters.leading ?? 'Standard', masterPageStarts: [], bodyBlocks: 0, openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentReplies: odfCommentReplies(body), revisions: odfRevisions(body), openInsertions: new Map(), openFormats: new Map(), notes: [], foldMarks: false };
+  const ctx: Ctx = { resolver, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), usedListStyles: new Set(), listEnds: new Map(), warnings, seqRefNames: sequenceRefNames(body), fieldDecls: fieldDecls(body), files, imageCache: new Map(), convertedImages, contentWidthCm, docContentWidthCm: contentWidthCm, leftMarginCm: geo?.margins.left ?? 0, ...heightsOf(geo), pageRtl: geo?.rtl ?? false, breakDropsSpace: odfBreakDropsSpace(files), rowHeightInclBorder: /MinRowHeightInclBorder"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), wrapSmall: /SurroundTextWrapSmall"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), masterPages: [], leadingMaster: masters.leading ?? 'Standard', masterPageStarts: [], bodyBlocks: 0, openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentReplies: odfCommentReplies(body), revisions: odfRevisions(body), openInsertions: new Map(), openFormats: new Map(), notes: [], foldMarks: false };
   // Whole-document columns declared on the page layout instead of a
   // text:section: the body's wrappable runs are wrapped the way a section's would be.
   const pageCols = resolver.pageColumns();
@@ -2951,6 +2954,89 @@ function odfRevisions(body: Element): Map<string, OdfRevision> {
 
 // Every sequence a cross-reference in this file names. Only those numbers get a
 // bookmark on import — the target the editor's own reference and Word both address.
+// ODF's fields (text:title, text:user-field-get, …) other than the ones the editor models;
+// a sender-* field is matched by its prefix.
+const ODF_FIELDS = new Set([
+  'author-name', 'author-initials', 'chapter', 'file-name', 'template-name', 'sheet-name',
+  'page-number', 'page-continuation', 'page-count', 'paragraph-count', 'word-count', 'character-count',
+  'table-count', 'image-count', 'object-count', 'page-variable-get', 'page-variable-set',
+  'title', 'subject', 'keywords', 'description', 'initial-creator', 'creator', 'creation-date',
+  'creation-time', 'modification-date', 'modification-time', 'print-date', 'print-time', 'printed-by',
+  'editing-cycles', 'editing-duration', 'user-defined', 'variable-get', 'variable-set', 'variable-input',
+  'user-field-get', 'user-field-input', 'sequence', 'expression', 'text-input', 'database-display',
+  'database-next', 'database-row-select', 'database-row-number', 'database-name', 'conditional-text',
+  'execute-macro', 'dde-connection', 'measure', 'table-formula', 'date', 'time',
+  'bookmark-ref', 'reference-ref', 'sequence-ref', 'note-ref',
+]);
+
+// The declaration each kind of variable field reads, by the element's local name.
+const FIELD_DECL_KIND: Record<string, string> = {
+  'variable-get': 'variable', 'variable-set': 'variable', 'variable-input': 'variable',
+  'user-field-get': 'user-field', 'user-field-input': 'user-field', sequence: 'sequence',
+  'dde-connection': 'dde-connection',
+};
+
+// Every variable declaration of the body (text:variable-decl, text:user-field-decl,
+// text:sequence-decl, text:dde-connection-decl), serialized, by `kind:name`.
+function fieldDecls(body: Element): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const kind of new Set(Object.values(FIELD_DECL_KIND))) {
+    for (const d of Array.from(body.getElementsByTagNameNS(NS.text, `${kind}-decl`))) {
+      const name = d.getAttributeNS(NS.text, 'name') ?? d.getAttributeNS(NS.office, 'name');
+      if (name && !out.has(`${kind}:${name}`)) out.set(`${kind}:${name}`, odfElementXml(d));
+    }
+  }
+  return out;
+}
+
+// The prefixes an exported content.xml declares on its root.
+const ROOT_PREFIXES: Record<string, string> = { text: NS.text, office: NS.office, style: NS.style, fo: NS.fo, xlink: NS.xlink, table: NS.table };
+
+// An element as standalone XML, in its file's own prefixes. Any other than the root's is
+// declared on it, as is one an attribute value names (a formula's `ooow:`).
+function odfElementXml(e: Element): string {
+  const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const decls = new Map<string, string>();
+  const need = (prefix: string | null | undefined, uri: string | null) => {
+    if (prefix && uri && ROOT_PREFIXES[prefix] !== uri && !decls.has(prefix)) decls.set(prefix, uri);
+  };
+  const walk = (el: Element): string => {
+    need(el.prefix, el.namespaceURI);
+    let attrs = '';
+    for (const a of Array.from(el.attributes)) {
+      if (a.name === 'xmlns' || a.prefix === 'xmlns') continue;
+      need(a.prefix, a.namespaceURI);
+      const valuePrefix = /^([A-Za-z][\w.-]*):/.exec(a.value)?.[1];
+      if (valuePrefix && !/^(https?|mailto|file|urn)$/i.test(valuePrefix)) need(valuePrefix, el.lookupNamespaceURI(valuePrefix));
+      attrs += ` ${a.name}="${esc(a.value)}"`;
+    }
+    const inner = Array.from(el.childNodes, (c) => (c.nodeType === 3 ? esc(c.nodeValue ?? '') : c.nodeType === 1 ? walk(c as Element) : '')).join('');
+    return inner ? `<${el.tagName}${attrs}>${inner}</${el.tagName}>` : `<${el.tagName}${attrs}/>`;
+  };
+  const xml = walk(e);
+  const ns = Array.from(decls, ([p, u]) => ` xmlns:${p}="${esc(u)}"`).join('');
+  return ns ? xml.replace(/^(<[^\s/>]+)/, `$1${ns}`) : xml;
+}
+
+// An ODF field the editor has no model for → a foreignField keeping the element as it
+// came, its text the value the file cached. One holding markup other than spaces and tabs
+// is no plain field, and keeps showing its text instead.
+function foreignFieldOf(e: Element, ctx: Ctx): Node | null {
+  if (e.namespaceURI !== NS.text || !(ODF_FIELDS.has(e.localName) || e.localName.startsWith('sender-'))) return null;
+  const plain = Array.from(e.children).every((c) => c.namespaceURI === NS.text && (c.localName === 's' || c.localName === 'tab'));
+  if (!plain) return null;
+  let text = '';
+  for (const c of Array.from(e.childNodes)) {
+    if (c.nodeType === 3) text += c.nodeValue ?? '';
+    else if ((c as Element).localName === 'tab') text += '\t';
+    else text += ' '.repeat(boundedInt((c as Element).getAttributeNS(NS.text, 'c') ?? '1', 1, IMPORT_LIMITS.textRunChars) ?? 1);
+  }
+  const kind = FIELD_DECL_KIND[e.localName];
+  const name = e.getAttributeNS(NS.text, 'name') ?? e.getAttributeNS(NS.office, 'name');
+  const decl = kind && name ? ctx.fieldDecls.get(`${kind}:${name}`) : undefined;
+  return { type: 'foreignField', attrs: { format: 'odf', code: odfElementXml(e), text, ...(decl ? { decl } : {}) } };
+}
+
 function sequenceRefNames(body: Element): Set<string> {
   const out = new Set<string>();
   for (const e of Array.from(body.getElementsByTagNameNS(NS.text, 'sequence-ref'))) {
@@ -3090,6 +3176,19 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
     out.push(node);
   };
 
+  // A field the editor has no model for, kept whole (foreignFieldOf) and drawn in the run's look.
+  const pushForeign = (e: Element, props: PropMap, linkHref?: string): boolean => {
+    const field = foreignFieldOf(e, ctx);
+    if (!field) return false;
+    const marks = marksFor(props, ctx.resolver, defaults);
+    if (linkHref) marks.push({ type: 'link', attrs: { href: linkHref } });
+    const format = ctx.openFormats.values().next().value;
+    if (format) marks.push({ type: 'formatChange', attrs: format });
+    if (marks.length) field.marks = marks;
+    out.push(field);
+    return true;
+  };
+
   // An atom met inside a recorded insertion takes its mark as text does (pushText). Each
   // child's nodes are settled by the innermost walk that pushed them, under the insertion
   // open while it did; a note anchor takes no marks and a box is no single character.
@@ -3214,6 +3313,7 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
               out.push(field);
               continue;
             }
+            if (pushForeign(e, props, linkHref)) continue;
             if (e.textContent) pushText(e.textContent, props, linkHref);
             continue;
           }
@@ -3358,8 +3458,9 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
               if (entry && lead) pushText(lead.replace(/\s+/g, ' '), props, linkHref);
               if (entry) { out.push(entry); continue; }
             }
-            // Other text fields (title, …) store their evaluated value as element
-            // text — keep what the source document showed.
+            // Other text fields (title, …) store their evaluated value as element text:
+            // a field kept whole shows it, anything else keeps what the document showed.
+            if (pushForeign(e, props, linkHref)) continue;
             if (e.textContent) pushText(e.textContent, props, linkHref);
             continue;
         }

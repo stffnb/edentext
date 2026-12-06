@@ -1843,7 +1843,7 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
    and the shade is what tells one from the text around it. Scoped to the page, not to
    .tiptap, so a header/footer zone drawn as plain HTML shades its page number too. */
 .paper :is(.cross-ref, .pm-citation, [data-page-field], [data-datetime-field],
-           [data-seq], [data-placeholder-field]) {
+           [data-seq], [data-placeholder-field], [data-foreign-field]) {
   background: var(--color-field-shade);
   border-radius: 2px;
 }

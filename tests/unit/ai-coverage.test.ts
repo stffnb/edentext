@@ -110,6 +110,12 @@ const SCHEMA: Record<string, Entry> = {
   hardBreak: check(insert('<p>a<br>b</p>'), (d) => !!first(d, 'hardBreak')),
   placeholderField: check(insert('<p><input placeholder="Name"></p>'), (d) => !!first(d, 'placeholderField')),
   'placeholderField.text': same('placeholderField'),
+  // The model reads its shown text; a file's own field is no one to type anew.
+  foreignField: IMPORT,
+  'foreignField.format': same('foreignField'),
+  'foreignField.code': same('foreignField'),
+  'foreignField.decl': same('foreignField'),
+  'foreignField.text': same('foreignField'),
   dateTimeField: check(insert('<p><time></time></p>'), (d) => !!first(d, 'dateTimeField')),
   'dateTimeField.kind': same('dateTimeField'),
   'dateTimeField.format': check(insert('<p><time format="d MMMM yyyy"></time></p>'), attr('dateTimeField', 'format', 'd MMMM yyyy')),

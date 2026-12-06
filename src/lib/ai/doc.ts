@@ -82,6 +82,7 @@ function atomToken(n: PMNode): string {
   switch (n.type.name) {
     case 'hardBreak': return '\n';
     case 'placeholderField': return `‹${a.text}›`;
+    case 'foreignField': return `{field ${JSON.stringify(a.text)}}`;
     case 'dateTimeField': return `{${a.kind}${a.fixed && a.value ? ` ${a.value}` : ''}${a.format && a.format !== DEFAULT_DATE_FORMAT && a.format !== DEFAULT_TIME_FORMAT ? ` format ${a.format}` : ''}}`;
     case 'image': return a.alt ? `{image ${JSON.stringify(clip(a.alt, 60))}}` : '{image}';
     case 'formula': return a.display ? `\\[${a.latex}\\]` : `\\(${a.latex}\\)`;

@@ -2249,22 +2249,39 @@ function isStockNoteStyle(ctx: Ctx, styleId: string): boolean {
 
 function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockDefaults): Node[] {
   const out: Node[] = [];
-  let fieldMode: 'none' | 'instr' | 'result' = 'none';
-  let fieldInstr = '';
-  // A recognized body date/time field: its cached result runs are dropped and a live
-  // dateTimeField node is emitted in their place when the field ends.
-  let fieldDateTime: Node | null = null;
-  // Same for a REF/PAGEREF field, a CITATION and a caption's SEQ: the cached result runs
-  // are collected as the node's display text instead of being pushed.
-  let fieldShown: Node | null = null;
-  let fieldSeq: Node | null = null;
-  let fieldResultText = '';
-  // A page field in a header/footer zone (zoneField): its cached result is dropped and
-  // the live atom emitted at the field's end.
-  let fieldZone = false;
-  // A GOTOBUTTON/MACROBUTTON field (buttonFieldFromInstr): its result, else its
-  // instruction's text, is shown — under the jump's link for a GOTOBUTTON.
-  let fieldButton: { href?: string; text: string } | null = null;
+  // The complex fields open in this paragraph, innermost last: a field nests in another's
+  // instruction (whose text its result joins) or in its result.
+  type FieldFrame = {
+    instr: string;
+    mode: 'instr' | 'result';
+    // A live node taking the cached result's place (a date/time, a reference, a citation,
+    // a caption's number, a zone's page field): the result runs are collected, not pushed.
+    live: Node | null;
+    kind: 'date' | 'seq' | 'shown' | 'zone' | null;
+    resultText: string;
+    // A GOTOBUTTON's or HYPERLINK's jump, put on the result as a link.
+    href?: string;
+    button: boolean;
+    nested: boolean;
+    // A field the editor has no model for: its result runs become one foreignField at
+    // its end, from `start` in `out`, if they stayed plain text inside one wrapper.
+    foreign: boolean;
+    start: number;
+    wrapper: Element | null;
+  };
+  const fields: FieldFrame[] = [];
+  // The wrappers (revision, link, smart tag) being walked, innermost last.
+  const wrappers: Element[] = [];
+  // Where a field's result content goes instead of the paragraph: the innermost field still
+  // in its instruction, or one whose result a live node replaces.
+  const sink = (): FieldFrame | null => {
+    for (let k = fields.length - 1; k >= 0; k--) if (fields[k].mode === 'instr' || fields[k].kind) return fields[k];
+    return null;
+  };
+  const sinkText = (f: FieldFrame, text: string) => {
+    if (f.mode === 'instr') f.instr += text;
+    else f.resultText += text;
+  };
 
   const pushText = (text: string, marks: Mark[]) => {
     if (!text) return;
@@ -2344,7 +2361,9 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
   // A wrapper (revision, smart tag, link, simple field) holds a paragraph's own content,
   // range markers included: a missed end would leave its range open to the document end.
   const handleRuns = (el: Element, linkHref?: string) => {
+    wrappers.push(el);
     for (const c of inlineChildren(el)) handleInline(c, linkHref);
+    wrappers.pop();
   };
 
   // A recorded revision (w:ins/w:del, a move's two ends w:moveFrom/w:moveTo). Its runs and
@@ -2367,10 +2386,13 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
 
   const handleRun = (r: Element, linkHref?: string) => {
     const marks = runMarks(r, linkHref);
-    // Hide a field's cached result where a live node replaces it: a recognized date/time
-    // field, a reference, a zone's page field.
-    const skipResult = () => fieldMode === 'result' && (fieldZone || !!fieldDateTime || !!fieldShown);
-    const buttonLink = () => (fieldMode === 'result' && !linkHref ? fieldButton?.href : undefined);
+    // Hide what belongs to a field's instruction or to a result a live node replaces.
+    const skipResult = () => !!sink();
+    const buttonLink = () => {
+      if (linkHref) return undefined;
+      for (let k = fields.length - 1; k >= 0; k--) if (fields[k].mode === 'result' && fields[k].href) return fields[k].href;
+      return undefined;
+    };
 
     // Route a drawing/pict result: both a picture and a text box are inline and stay
     // where the drawing sits.
@@ -2406,56 +2428,78 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
       switch (child.localName) {
         case 'fldChar': {
           const t = child.getAttributeNS(W, 'fldCharType');
-          if (t === 'begin') { fieldMode = 'instr'; fieldInstr = ''; fieldDateTime = null; fieldShown = null; fieldSeq = null; fieldResultText = ''; fieldZone = false; fieldButton = null; }
-          else if (t === 'separate') {
-            fieldMode = 'result';
-            fieldZone = !!ctx.zone && !!zoneField(fieldInstr);
-            if (!fieldZone) {
-              fieldDateTime = dateTimeFieldFromInstr(fieldInstr);
-              fieldSeq = fieldDateTime ? null : seqFieldFromInstr(fieldInstr);
-              fieldShown = fieldDateTime || fieldSeq ? null : (crossRefFromInstr(fieldInstr, ctx) ?? citationFromInstr(fieldInstr, ctx));
-              fieldResultText = '';
-              fieldButton = buttonFieldFromInstr(fieldInstr);
+          if (t === 'begin') {
+            const outer = fields[fields.length - 1];
+            if (outer?.mode === 'instr') outer.nested = true;
+            fields.push({ instr: '', mode: 'instr', live: null, kind: null, resultText: '', button: false, nested: false, foreign: false, start: 0, wrapper: null });
+          } else if (t === 'separate') {
+            const f = fields[fields.length - 1];
+            if (!f || f.mode !== 'instr') break;
+            f.mode = 'result';
+            const instr = f.instr;
+            if (ctx.zone && zoneField(instr)) f.kind = 'zone';
+            else {
+              const date = dateTimeFieldFromInstr(instr);
+              const seq = date ? null : seqFieldFromInstr(instr);
+              const shown = date || seq ? null : (crossRefFromInstr(instr, ctx) ?? citationFromInstr(instr, ctx));
+              f.live = date ?? seq ?? shown;
+              f.kind = date ? 'date' : seq ? 'seq' : shown ? 'shown' : null;
               // Carry the field run's marks so the atom renders in the run's font.
-              const field = fieldDateTime ?? fieldSeq ?? fieldShown;
-              if (field && marks.length) field.marks = marks;
+              if (f.live && marks.length) f.live.marks = marks;
+              const button = buttonFieldFromInstr(instr);
+              f.button = !!button;
+              f.href = button?.href ?? hyperlinkFromInstr(instr);
+              f.foreign = !f.kind && !f.button && f.href === undefined && !f.nested && !sink() && isForeignInstr(instr);
+              f.start = out.length;
+              f.wrapper = wrappers[wrappers.length - 1] ?? null;
             }
           } else if (t === 'end') {
-            const button = fieldMode === 'instr' ? buttonFieldFromInstr(fieldInstr) : null;
-            if (button) pushText(button.text, linkHref || !button.href ? marks : runMarks(r, button.href));
-            // A reference Word never resolved has no w:separate and so no cached result
-            // (it shows nothing until the field is updated); the node view fills it in
-            // when the bookmark is still there.
-            if (!fieldZone && !fieldDateTime && !fieldShown && !fieldSeq) {
-              fieldShown = crossRefFromInstr(fieldInstr, ctx) ?? citationFromInstr(fieldInstr, ctx);
-              if (fieldShown && marks.length) fieldShown.marks = marks;
-            }
-            if (fieldDateTime) out.push(fieldDateTime);
-            else if (fieldSeq) out.push({ ...fieldSeq, attrs: { ...fieldSeq.attrs, number: seqNumberOf(fieldResultText) } });
-            else if (fieldShown) out.push({ ...fieldShown, attrs: { ...fieldShown.attrs, text: fieldResultText } });
-            else {
-              const field = ctx.zone ? zoneField(fieldInstr, marks, fieldResultText) : indexEntryFromInstr(fieldInstr);
-              if (field) out.push(field);
-            }
-            fieldMode = 'none';
-            fieldZone = false;
-            fieldDateTime = null;
-            fieldShown = null;
-            fieldSeq = null;
-            fieldButton = null;
+            const f = fields.pop();
+            if (!f) break;
+            const instr = f.instr;
+            let node: Node | null = null;
+            if (f.mode === 'instr') {
+              const button = buttonFieldFromInstr(instr);
+              if (button) {
+                const into = sink();
+                if (into) sinkText(into, button.text);
+                else pushText(button.text, linkHref || !button.href ? marks : runMarks(r, button.href));
+              }
+              // A reference Word never resolved has no w:separate and so no cached result
+              // (it shows nothing until the field is updated); the node view fills it in
+              // when the bookmark is still there.
+              node = crossRefFromInstr(instr, ctx) ?? citationFromInstr(instr, ctx);
+              if (node && marks.length) node.marks = marks;
+              node ??= ctx.zone ? zoneField(instr, marks) : indexEntryFromInstr(instr);
+            } else if (f.kind === 'zone') node = zoneField(instr, marks, f.resultText);
+            else if (f.kind === 'date') node = f.live;
+            else if (f.kind === 'seq') node = { ...f.live!, attrs: { ...f.live!.attrs, number: seqNumberOf(f.resultText) } };
+            else if (f.kind === 'shown') node = { ...f.live!, attrs: { ...f.live!.attrs, text: f.resultText } };
+            else if (f.foreign) foreignFieldAt(f);
+            else if (!ctx.zone) node = indexEntryFromInstr(instr);
+            const into = sink();
+            // A field inside another's instruction or live result counts as its text there.
+            if (into) { if (f.kind && f.resultText) sinkText(into, f.resultText); }
+            else if (node) out.push(node);
           }
           break;
         }
         case 'instrText':
-        case 'delInstrText': if (fieldMode === 'instr') fieldInstr += child.textContent ?? ''; break;
+        case 'delInstrText': {
+          const f = fields[fields.length - 1];
+          if (f?.mode === 'instr') f.instr += child.textContent ?? '';
+          break;
+        }
         // w:delText is a deleted run's text — the same content, kept because the
         // revision is only recorded, not applied.
         case 'delText':
-        case 't':
+        case 't': {
           if (customMark !== null && (child.textContent ?? '') === customMark) { customMark = null; break; }
-          if ((fieldShown || fieldSeq || fieldZone) && fieldMode === 'result') fieldResultText += child.textContent ?? '';
-          else if (!skipResult()) pushText(child.textContent ?? '', buttonLink() ? runMarks(r, buttonLink()) : marks);
+          const into = sink();
+          if (into) sinkText(into, child.textContent ?? '');
+          else pushText(child.textContent ?? '', buttonLink() ? runMarks(r, buttonLink()) : marks);
           break;
+        }
         case 'ruby': {
           // Word nests both halves in runs of their own; the editor keeps them as one
           // atom, so only their text is read.
@@ -2492,6 +2536,19 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
         }
       }
     }
+  };
+
+  // A field the editor has no model for becomes one atom over its result, kept with its
+  // instruction — where that result is plain text with the same changes, comments and
+  // bookmarks throughout; anything else in it stays as it is, shown as the file cached it.
+  const foreignFieldAt = (f: { instr: string; start: number; wrapper: Element | null }) => {
+    const runs = out.slice(f.start);
+    if (!runs.length || f.wrapper !== (wrappers[wrappers.length - 1] ?? null)) return;
+    const frame = (n: Node) => JSON.stringify((n.marks ?? []).filter((m) => FIELD_FRAME_MARKS.has(m.type)));
+    if (!runs.every((n) => n.type === 'text' && frame(n) === frame(runs[0]))) return;
+    const node: Node = { type: 'foreignField', attrs: { format: 'docx', code: f.instr.trim(), text: runs.map((n) => n.text).join('') } };
+    if (runs[0].marks?.length) node.marks = runs[0].marks;
+    out.splice(f.start, runs.length, node);
   };
 
   // A simple field the editor models as one node, else null: its shown value is body text.
@@ -2581,12 +2638,19 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
       case 'fldSimple': {
         // A field collapsed to one node drops its runs, never the ranges opened or closed in them.
         const node = fieldNode(el);
-        const button = node ? null : buttonFieldFromInstr(el.getAttributeNS(W, 'instr') ?? '');
+        const instr = el.getAttributeNS(W, 'instr') ?? '';
+        const button = node ? null : buttonFieldFromInstr(instr);
         if (node) { out.push(node); trackRanges(el, ctx); }
         else if (button && !fcAll(el, 'r').length) {
           pushText(button.text, button.href && !linkHref ? runMarks(el, button.href) : runMarks(el, linkHref));
           trackRanges(el, ctx);
-        } else handleRuns(el, linkHref ?? button?.href);
+        } else {
+          const href = button?.href ?? hyperlinkFromInstr(instr);
+          const foreign = !button && href === undefined && !sink() && isForeignInstr(instr);
+          const start = out.length, wrapper = wrappers[wrappers.length - 1] ?? null;
+          handleRuns(el, linkHref ?? href);
+          if (foreign) foreignFieldAt({ instr, start, wrapper });
+        }
         break;
       }
       case 'ins':
@@ -2601,6 +2665,10 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
     }
   };
   for (const el of inlineChildren(p)) handleInline(el);
+  // A field running on into the next paragraph keeps what its result showed here as text.
+  for (const f of fields) {
+    if (f.kind && f.resultText && !fields.some((o) => o !== f && o.mode === 'instr')) pushText(f.resultText, f.live?.marks ?? []);
+  }
   return mergeAdjacentText(out);
 }
 
@@ -2713,6 +2781,31 @@ function buttonFieldFromInstr(instr: string): { href?: string; text: string } | 
   const text = m[3].replace(/\s\\\*.*$/s, '').trim().replace(/^"(.*)"$/s, '$1');
   const href = m[1].toUpperCase() === 'GOTOBUTTON' && isAllowedUri(`#${m[2]}`) ? `#${m[2]}` : undefined;
   return { text, ...(href ? { href } : {}) };
+}
+
+// The marks a foreign field's runs must share to be one atom: what the document records
+// about the text rather than how it looks.
+const FIELD_FRAME_MARKS = new Set(['insertion', 'deletion', 'formatChange', 'comment', 'bookmark', 'link']);
+
+// A field whose result the editor keeps as a foreignField. Not the ones read elsewhere (a
+// cell formula, the indexes and their entries) nor those whose result is no text of the
+// instruction's making (a form field's control, an embedded object, an equation).
+function isForeignInstr(instr: string): boolean {
+  return !!instr.trim() && !/^\s*(=|(TOC|INDEX|BIBLIOGRAPHY|XE|TC|RD|EMBED|SHAPE|EQ|FORM[A-Z]*|LINK|INCLUDEPICTURE)\b)/i.test(instr);
+}
+
+// A HYPERLINK field's target: its address, a bookmark (\l) within it or in this
+// document. A scheme the editor would never open leaves the field as it is.
+function hyperlinkFromInstr(instr: string): string | undefined {
+  const m = /^\s*HYPERLINK\b(.*)$/is.exec(instr);
+  if (!m) return undefined;
+  const sw = m[1];
+  const url = /^\s*(?:"([^"]*)"|([^\s\\]+))/.exec(sw);
+  const anchor = /\\l\s+(?:"([^"]*)"|(\S+))/.exec(sw);
+  const base = url ? (url[1] ?? url[2] ?? '') : '';
+  const bookmark = anchor ? (anchor[1] ?? anchor[2] ?? '') : '';
+  const href = bookmark ? `${base}#${bookmark}` : base;
+  return href && isAllowedUri(href) ? href : undefined;
 }
 
 // An XE field instruction → an index entry. Word files the term under a key with

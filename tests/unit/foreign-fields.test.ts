@@ -1,0 +1,161 @@
+// Fields the editor has no model for: kept as one foreignField atom showing the file's
+// cached result, written back as they came to their own format, as text to the other.
+import { describe, it, expect } from 'vitest';
+import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
+import { importDocx } from '../../src/lib/import/docx';
+import { importOdt } from '../../src/lib/import/odt';
+import { buildDocx } from '../../src/lib/export/docx';
+import { buildOdt } from '../../src/lib/export/odt';
+import { EMPTY_HF_SET } from '../../src/lib/storage/headerFooter';
+import { docxOf } from '../docxFixture';
+import { generateHTML, generateJSON } from '@tiptap/core';
+import { extensions } from '../../src/lib/editor/extensions';
+import { hasXmllint, validateOdt, validateDocx } from '../schemaValidate';
+
+type N = any;
+
+const r = (x: string) => `<w:r>${x}</w:r>`;
+const t = (s: string) => r(`<w:t xml:space="preserve">${s}</w:t>`);
+const fc = (type: string) => r(`<w:fldChar w:fldCharType="${type}"/>`);
+const it_ = (s: string) => r(`<w:instrText xml:space="preserve">${s}</w:instrText>`);
+const complex = (instr: string, result: string) => fc('begin') + it_(` ${instr} `) + fc('separate') + t(result) + fc('end');
+const simple = (instr: string, result: string) => `<w:fldSimple w:instr=" ${instr.replace(/"/g, '&quot;')} ">${t(result)}</w:fldSimple>`;
+
+const NSO = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"'
+  + ' xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"'
+  + ' xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:ooow="http://openoffice.org/2004/writer"';
+const odtOf = (body: string) => zipSync({
+  mimetype: strToU8('application/vnd.oasis.opendocument.text'),
+  'content.xml': strToU8(`<?xml version="1.0"?><office:document-content ${NSO}><office:body><office:text>${body}</office:text></office:body></office:document-content>`),
+});
+
+// Every inline node of a document, notes and cells included.
+function inline(node: N, out: N[] = []): N[] {
+  if (node?.type === 'text' || (node?.type && !node.content && node.type !== 'paragraph')) out.push(node);
+  for (const c of node?.content ?? []) inline(c, out);
+  return out;
+}
+const fieldsOf = (doc: N) => inline(doc).filter((n) => n.type === 'foreignField');
+// What the reader sees: text and every atom's shown text, in order.
+const shown = (doc: N) => inline(doc).map((n) => n.type === 'text' ? n.text : n.attrs?.text ?? '').join('');
+
+const DOCX_FIELDS: [string, string][] = [
+  ['AUTHOR', 'Jane Doe'], ['FILENAME \\p', 'C:\\report.docx'], ['TITLE', 'Annual report'],
+  ['DOCPROPERTY Company \\* MERGEFORMAT', 'ACME'], ['NUMPAGES', '7'], ['PAGE', '3'],
+  ['CREATEDATE \\@ "dd.MM.yyyy"', '01.02.2020'], ['IF 1 = 1 "yes" "no"', 'yes'],
+  ['DOCVARIABLE client', 'Smith'], ['SEQ Equation \\* ARABIC', '4'], ['STYLEREF "Heading 1"', 'Introduction'],
+  ['ADDIN ZOTERO_ITEM CSL_CITATION {"citationID":"a1"}', '(Doe 2020)'],
+];
+
+describe.each([['complex', complex], ['simple', simple]] as const)('a DOCX %s field the editor has no model for', (_kind, field) => {
+  it.each(DOCX_FIELDS)('%s stays one field through DOCX and shows its result through ODT', async (instr, result) => {
+    const doc = importDocx(docxOf(`<w:p>${t('A ')}${field(instr, result)}${t(' B')}</w:p>`)).content as N;
+    expect(shown(doc)).toBe(`A ${result} B`);
+    expect(fieldsOf(doc)).toEqual([expect.objectContaining({ attrs: expect.objectContaining({ format: 'docx', code: instr, text: result }) })]);
+    const viaDocx = importDocx(await buildDocx(doc)).content;
+    expect(fieldsOf(viaDocx).map((f) => f.attrs)).toEqual(fieldsOf(doc).map((f) => f.attrs));
+    const viaOdt = importOdt(await buildOdt(doc)).content;
+    expect(shown(viaOdt)).toBe(`A ${result} B`);
+  });
+});
+
+const ODF_FIELDS: [string, string][] = [
+  ['<text:author-name text:fixed="false">Jane Doe</text:author-name>', 'Jane Doe'],
+  ['<text:file-name text:display="name-and-extension">report.odt</text:file-name>', 'report.odt'],
+  ['<text:title>Annual report</text:title>', 'Annual report'],
+  ['<text:subject>Finance</text:subject>', 'Finance'],
+  ['<text:user-defined text:name="Company">ACME</text:user-defined>', 'ACME'],
+  ['<text:page-number text:select-page="current">3</text:page-number>', '3'],
+  ['<text:page-count style:num-format="1">7</text:page-count>', '7'],
+  ['<text:variable-get text:name="v" text:display="value">val</text:variable-get>', 'val'],
+  ['<text:user-field-get text:name="uf">ufv</text:user-field-get>', 'ufv'],
+  ['<text:conditional-text text:condition="ooow:1==1" text:string-value-if-true="yes" text:string-value-if-false="no" text:current-value="true">yes</text:conditional-text>', 'yes'],
+  ['<text:chapter text:display="name" text:outline-level="1">Introduction</text:chapter>', 'Introduction'],
+  ['<text:sequence text:name="Equation" text:formula="ooow:Equation+1" style:num-format="1">4</text:sequence>', '4'],
+];
+
+describe('an ODF field the editor has no model for', () => {
+  it.each(ODF_FIELDS)('%s stays one field through ODT and shows its result through DOCX', async (el, result) => {
+    const doc = importOdt(odtOf(`<text:p>A ${el} B</text:p>`)).content as N;
+    expect(shown(doc)).toBe(`A ${result} B`);
+    const [field] = fieldsOf(doc);
+    expect(field?.attrs).toMatchObject({ format: 'odf', text: result });
+    const viaOdt = importOdt(await buildOdt(doc)).content;
+    expect(fieldsOf(viaOdt).map((f) => f.attrs)).toEqual(fieldsOf(doc).map((f) => f.attrs));
+    const viaDocx = importDocx(await buildDocx(doc)).content;
+    expect(shown(viaDocx)).toBe(`A ${result} B`);
+  });
+
+  it.skipIf(!hasXmllint)('writes schema-valid parts in both formats', async () => {
+    const decls = '<text:variable-decls><text:variable-decl office:value-type="string" text:name="v"/></text:variable-decls>'
+      + '<text:user-field-decls><text:user-field-decl office:value-type="string" office:string-value="ufv" text:name="uf"/></text:user-field-decls>';
+    const odf = importOdt(odtOf(`${decls}<text:p>${ODF_FIELDS.map(([el]) => el).join(' ')}</text:p>`)).content as N;
+    expect(validateOdt(unzipSync(await buildOdt(odf))).join('\n\n')).toBe('');
+    const docx = importDocx(docxOf(`<w:p>${DOCX_FIELDS.map(([i, res]) => complex(i, res)).join('')}</w:p>`)).content as N;
+    expect(validateDocx(unzipSync(await buildDocx(docx))).join('\n\n')).toBe('');
+  });
+
+  it('carries the declaration it reads back into office:text', async () => {
+    const decls = '<text:user-field-decls><text:user-field-decl office:value-type="string" office:string-value="ufv" text:name="uf"/></text:user-field-decls>';
+    const doc = importOdt(odtOf(`${decls}<text:p><text:user-field-get text:name="uf">ufv</text:user-field-get></text:p>`)).content;
+    const xml = strFromU8(unzipSync(await buildOdt(doc as N))['content.xml']);
+    expect(xml).toMatch(/<text:user-field-decls><text:user-field-decl [^>]*text:name="uf"/);
+    expect(xml).toContain('<text:user-field-get text:name="uf">ufv</text:user-field-get>');
+  });
+});
+
+// Copy and paste carry a field as HTML: it comes back whole, its instruction included.
+it('parses back from the HTML a copy carries', () => {
+  const field = { type: 'foreignField', attrs: { format: 'odf', code: '<text:title>T &amp; "x"</text:title>', decl: null, text: 'T & "x"' } };
+  const doc = { type: 'doc', content: [{ type: 'paragraph', content: [field] }] };
+  const back = generateJSON(generateHTML(doc, extensions), extensions) as N;
+  expect(fieldsOf(back).map((f) => f.attrs)).toEqual([field.attrs]);
+});
+
+// Nesting, paragraphs and changes around a field must neither show text twice nor lose it.
+describe('a DOCX field among others', () => {
+  const read = (body: string) => importDocx(docxOf(body)).content as N;
+  it('shows only the outer result where a field sits in another\'s instruction', () => {
+    const doc = read(`<w:p>${t('A ')}${fc('begin')}${it_(' IF ')}${fc('begin')}${it_(' MERGEFIELD x ')}${fc('separate')}${t('a')}${fc('end')}${it_(' = "a" "yes" "no" ')}${fc('separate')}${t('yes')}${fc('end')}${t(' B')}</w:p>`);
+    expect(shown(doc)).toBe('A yes B');
+  });
+  it('keeps a reference inside an unknown field\'s result once', () => {
+    const doc = read(`<w:p>${t('A ')}${fc('begin')}${it_(' QUOTE "x" ')}${fc('separate')}${fc('begin')}${it_(' REF bm \\h ')}${fc('separate')}${t('Ref')}${fc('end')}${fc('end')}${t(' B')}</w:p>`);
+    expect(inline(doc).filter((n) => n.type === 'crossRef')).toHaveLength(1);
+    expect(shown(doc)).toBe('A Ref B');
+  });
+  it('keeps the text of a field running across paragraphs', () => {
+    const doc = read(`<w:p>${t('A ')}${fc('begin')}${it_(' AUTHOR ')}${fc('separate')}${t('one')}</w:p><w:p>${t('two')}${fc('end')}${t(' B')}</w:p>`);
+    expect(shown(doc)).toBe('A onetwo B');
+  });
+  it('makes a HYPERLINK field a link', () => {
+    const doc = read(`<w:p>${complex('HYPERLINK "https://example.org" \\l "part"', 'click')}</w:p>`);
+    const run = inline(doc).find((n) => n.text === 'click');
+    expect(run.marks).toContainEqual(expect.objectContaining({ type: 'link', attrs: expect.objectContaining({ href: 'https://example.org#part' }) }));
+  });
+  it('keeps a recorded insertion on the field through DOCX', async () => {
+    const doc = read(`<w:p>${t('A ')}<w:ins w:id="1" w:author="Ann" w:date="2020-01-01T00:00:00Z">${complex('AUTHOR', 'Jane')}</w:ins></w:p>`);
+    const marked = (d: N) => fieldsOf(d)[0]?.marks?.find((m: N) => m.type === 'insertion')?.attrs?.author;
+    expect(marked(doc)).toBe('Ann');
+    expect(marked(importDocx(await buildDocx(doc)).content)).toBe('Ann');
+  });
+});
+
+// A field in a cell, a note and a header goes back to its own format the same way.
+describe.each([
+  ['DOCX', { format: 'docx', code: 'AUTHOR', text: 'Jane' }, async (d: N, hf?: N) => importDocx(await buildDocx(d, undefined, 'portrait', hf))],
+  ['ODT', { format: 'odf', code: '<text:author-name>Jane</text:author-name>', text: 'Jane' }, async (d: N, hf?: N) => importOdt(await buildOdt(d, undefined, 'portrait', hf))],
+] as const)('a foreign field through %s', (_name, attrs, roundTrip) => {
+  const field = { type: 'foreignField', attrs };
+  const p = (...content: N[]) => ({ type: 'paragraph', content });
+  it('keeps its place in a table cell, a footnote and a header', async () => {
+    const doc = { type: 'doc', content: [
+      p({ type: 'text', text: 'See' }, { type: 'noteRef', attrs: { id: 'f1', kind: 'footnote', text: '1' } }),
+      { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [p(field)] }] }] },
+      { type: 'noteSection', content: [{ type: 'note', attrs: { id: 'f1', kind: 'footnote', label: null, text: '1' }, content: [field] }] },
+    ] };
+    const back = await roundTrip(doc, { ...EMPTY_HF_SET, pageCount: 1, header: { type: 'doc', content: [p(field)] } });
+    expect(fieldsOf(back.content).map((f) => f.attrs)).toEqual([attrs, attrs]);
+    expect(fieldsOf(back.header).map((f) => f.attrs)).toEqual([attrs]);
+  });
+});
