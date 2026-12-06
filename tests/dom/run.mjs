@@ -1444,6 +1444,28 @@ try {
     check(outside && selected === 'table' && moved === want && undone === before,
       `a table dragged by its handle moves ${what}, one undo back (${outside} ${selected}: ${moved}; ${undone})`);
   }
+  // Tab is no text: a selected picture, formula, frame or index stays where it is.
+  await page.evaluate((d) => { const ed = document.querySelector('.tiptap').editor; ed.chain().setMeta('addToHistory', false).setContent(d).run(); }, { type: 'doc', content: [
+    block(words('a '), frame({}), words(' b '), { type: 'formula', attrs: { latex: 'x^2' } }, words(' c '),
+      { type: 'textBox', attrs: { width: 160, height: 60 }, content: [para('boxed')] }), { type: 'tableOfContents', attrs: { entries: [] } }, para('end'),
+  ] });
+  await settle(page, true);
+  const tabbed = [];
+  for (const type of ['image', 'formula', 'textBox', 'tableOfContents']) {
+    for (const key of ['Tab', 'Shift+Tab']) {
+      const before = await page.evaluate((t) => {
+        const ed = document.querySelector('.tiptap').editor;
+        let at = -1;
+        ed.state.doc.descendants((n, p) => { if (at < 0 && n.type.name === t) at = p; });
+        ed.chain().focus().setNodeSelection(at).run();
+        return ed.state.doc.toJSON();
+      }, type);
+      await page.keyboard.press(key);
+      const kept = await page.evaluate((b) => JSON.stringify(document.querySelector('.tiptap').editor.state.doc.toJSON()) === JSON.stringify(b), before);
+      if (!kept) tabbed.push(`${type} ${key}`);
+    }
+  }
+  check(tabbed.length === 0, `Tab and Shift+Tab leave a selected object in place (${tabbed.join(', ')})`);
   // Behind the text: the frame leaves the flow (so the paragraph loses its height again)
   // and is then moved by its own offsets, since there is no text position to re-anchor to.
   await page.evaluate((d) => localStorage.setItem('edentext-doc', JSON.stringify(d)), { type: 'doc', content: [

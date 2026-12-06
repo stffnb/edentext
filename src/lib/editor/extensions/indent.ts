@@ -1,6 +1,6 @@
 import { Extension, type CommandProps } from '@tiptap/core';
 import type { Node as PMNode, ResolvedPos } from '@tiptap/pm/model';
-import { Plugin, type EditorState, type Transaction } from '@tiptap/pm/state';
+import { NodeSelection, Plugin, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { DEFAULT_SHORTCUTS } from '../shortcuts';
 import { blockFontSize } from '../../utils/fontSize';
 
@@ -328,19 +328,25 @@ export const Indent = Extension.create({
   // In a list: Tab/Shift-Tab call indentListForward/Backward.
   // Outside a list: Tab inserts \t, Shift-Tab steps paragraph indent.
   // In a table cell: returns false so Table's own Tab navigates between cells.
+  // A selected object (picture, formula, frame, field) stays: Tab is no text. A table
+  // selected whole takes neither key, where the cell keys would add a row.
   addKeyboardShortcuts() {
     const inCell = () => this.editor.isActive('tableCell') || this.editor.isActive('tableHeader');
+    const sel = () => this.editor.state.selection;
+    const wholeTable = () => sel() instanceof NodeSelection && (sel() as NodeSelection).node.type.spec.tableRole === 'table';
     return {
       [DEFAULT_SHORTCUTS.indentMore]: () => {
+        if (wholeTable()) return true;
         if (inCell()) return false;
         if (listContext(this.editor.state).inList) {
           this.editor.commands.indentListForward();
           return true;
         }
-        this.editor.commands.insertContent('\t');
+        if (!(sel() instanceof NodeSelection)) this.editor.commands.insertContent('\t');
         return true;
       },
       [DEFAULT_SHORTCUTS.indentLess]: () => {
+        if (wholeTable()) return true;
         if (inCell()) return false;
         if (listContext(this.editor.state).inList) {
           this.editor.commands.indentListBackward();
