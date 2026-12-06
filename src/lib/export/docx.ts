@@ -3209,8 +3209,9 @@ function paragraphToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph {
   const markFont = fontPair(attrs.fontFamily, attrs.fontFamilyAsian, (f) => f);
   const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
   const blockLang = langProp(attrs.lang, attrs.langAsian);
-  const hiddenMark = !!node.content?.length
-    && node.content.every((c) => c.marks?.some((m) => m.type === 'textStyle' && m.attrs?.hidden === true));
+  // The mark's own flag, else hidden where all the text is, or Word would keep an empty line.
+  const hiddenMark = typeof attrs.hiddenMark === 'boolean' ? attrs.hiddenMark : !!node.content?.length
+    && node.content.every((c) => c.marks?.some((m) => m.type === 'textStyle' && m.attrs?.hidden === true)) ? true : undefined;
   // Unmarked text renders at the block's size and font; a run without its own takes the
   // style's in Word, so the block's goes onto the runs as well as the paragraph mark.
   const runForce: TextProps = { ...opts.force };
@@ -3222,9 +3223,8 @@ function paragraphToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph {
     ...paragraphProps(node, opts),
     ...(format && !noForm ? { revision: { ...paragraphProps({ ...node, ...format.old }, madeList ? { ...opts, numbering: undefined } : opts), id: docRevisionId(format.id), author: format.author, date: format.date } } : {}),
     // The paragraph mark's own run properties; the language there formats the mark alone.
-    // A paragraph of hidden text hides its mark too, or Word would keep an empty line.
-    run: markSize || markFont || blockLang || attrs.revMark || hiddenMark
-      ? { size: markSize, font: markFont, language: blockLang, ...(hiddenMark ? { vanish: true } : {}), ...revMarkRevisions(attrs.revMark) } : undefined,
+    run: markSize || markFont || blockLang || attrs.revMark || hiddenMark != null
+      ? { size: markSize, font: markFont, language: blockLang, ...(hiddenMark != null ? { vanish: hiddenMark } : {}), ...revMarkRevisions(attrs.revMark) } : undefined,
     children: [
       ...(attrs.noHyphenation === true ? [new TextRun(NOHYP)] : []),
       ...(attrs.snapToGrid === false ? [new TextRun(NOSNAP)] : []),

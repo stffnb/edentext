@@ -21,9 +21,11 @@ declare module '@tiptap/core' {
 export const isHiddenRun = (marks: readonly Mark[]): boolean =>
   marks.some((m) => m.type.name === 'textStyle' && m.attrs.hidden === true);
 
-/** A textblock with content, all of it hidden: it takes no line on the page either. */
+/** A textblock all of whose content is hidden, or an empty one with a hidden mark: it
+ *  takes no line on the page either. */
 export function isHiddenBlock(node: PMNode): boolean {
-  if (!node.isTextblock || !node.childCount) return false;
+  if (!node.isTextblock) return false;
+  if (!node.childCount) return node.attrs.hiddenMark === true;
   let all = true;
   node.forEach((child) => { all &&= isHiddenRun(child.marks); });
   return all;
@@ -57,6 +59,20 @@ export const HiddenText = Extension.create({
 
   addGlobalAttributes() {
     return [{
+      // The paragraph mark's own hidden flag (DOCX w:pPr/w:rPr/w:vanish, w:specVanish).
+      types: ['paragraph', 'heading'],
+      attributes: {
+        hiddenMark: {
+          default: null,
+          keepOnSplit: false,
+          parseHTML: (el) => {
+            const v = el.getAttribute('data-hidden-mark');
+            return v === 'true' ? true : v === 'false' ? false : null;
+          },
+          renderHTML: (attrs) => (typeof attrs.hiddenMark === 'boolean' ? { 'data-hidden-mark': String(attrs.hiddenMark) } : {}),
+        },
+      },
+    }, {
       types: ['textStyle'],
       attributes: {
         hidden: {

@@ -75,6 +75,7 @@ const SCHEMA: Record<string, Entry> = {
   'paragraph.indentRight': check(css('margin-right: 2cm'), para('indentRight', 2)),
   'paragraph.indentFirst': check(css('text-indent: 1cm'), para('indentFirst', 1)),
   'paragraph.joinPrev': IMPORT,
+  'paragraph.hiddenMark': IMPORT,
   'paragraph.revMark': same('mark:insertion'),
   'paragraph.revFormat': check(fmt({ align: 'center' }), (doc) => !!doc.firstChild?.attrs.revFormat),
   'table.joinPrev': IMPORT,

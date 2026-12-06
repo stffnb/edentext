@@ -1688,6 +1688,8 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   }
   applyContextualSpacing(el, ppr, ctx, styleId, attrs);
   applyAutoSpacing(el, ppr, ctx, styleId, attrs);
+  const hiddenMark = paragraphMarkHidden(ppr, ctx);
+  if (hiddenMark != null) attrs.hiddenMark = hiddenMark;
   const revMark = paragraphMarkRevisions(ppr, ctx);
   if (revMark) attrs.revMark = revMark;
   const change = fc(ppr, 'pPrChange');
@@ -1696,7 +1698,7 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
     if (old) before.appendChild(old.cloneNode(true));
     const was = convertParagraph(before, ctx, kind, boldByDefault);
     // What the paragraph mark's run and the flag runs state is not in the old w:pPr.
-    const unsaid = Object.fromEntries(['fontSize', 'fontFamily', 'fontFamilyAsian', 'lang', 'langAsian', 'noHyphenation', 'snapToGrid'].map((k) => [k, attrs[k]]));
+    const unsaid = Object.fromEntries(['fontSize', 'fontFamily', 'fontFamilyAsian', 'lang', 'langAsian', 'noHyphenation', 'snapToGrid', 'hiddenMark'].map((k) => [k, attrs[k]]));
     attrs.revFormat = { id: change.getAttributeNS(W, 'id') ?? '', author: change.getAttributeNS(W, 'author') ?? '', date: change.getAttributeNS(W, 'date') ?? '',
       old: { ...blockFormat(was.type, { ...was.attrs, ...unsaid }), ...(fc(ppr, 'numPr') && !fc(old, 'numPr') ? { list: [] } : {}) } };
   }
@@ -1871,6 +1873,16 @@ function keepRunDefault(content: Node[], key: 'fontSize' | 'fontFamily', value: 
     if (!ts) n.marks.push({ type: 'textStyle', attrs: { [key]: value } });
     else if (ts.attrs?.[key] == null) ts.attrs = { ...ts.attrs, [key]: value };
   }
+}
+
+// The paragraph mark's own hidden flag (w:pPr/w:rPr/w:vanish, incl. its rStyle); a
+// w:specVanish hides it too. The paragraph style's is the style's (hiddenText.ts).
+function paragraphMarkHidden(ppr: Element | null, ctx: Ctx): boolean | undefined {
+  const rPr = fc(ppr, 'rPr');
+  if (!rPr) return undefined;
+  if (fc(rPr, 'specVanish')) return true;
+  const rStyle = fc(rPr, 'rStyle');
+  return mergeRunProps(ctx.styles.styleOwn(rStyle ? wVal(rStyle) : null), parseRunProps(rPr, ctx.styles.colorOf)).hidden;
 }
 
 // A recorded paragraph mark (w:pPr/w:rPr/w:ins|del, a move's two ends w:moveFrom|moveTo).

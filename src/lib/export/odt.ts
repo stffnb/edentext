@@ -341,6 +341,7 @@ function hasCustomAttrs(attrs: TiptapNode['attrs']): boolean {
   if (typeof attrs.fontSize === 'string' && attrs.fontSize) return true;
   if (typeof attrs.fontFamily === 'string' && attrs.fontFamily) return true;
   if (typeof attrs.fontFamilyAsian === 'string' && attrs.fontFamilyAsian) return true;
+  if (typeof attrs.hiddenMark === 'boolean') return true; // FSZ, as the mark's font
   if (typeof attrs.indent === 'number') return true;
   if (typeof attrs.indentFirst === 'number' && attrs.indentFirst !== 0) return true;
   if (typeof attrs.indentFirstChars === 'number' && attrs.indentFirstChars !== 0) return true;
@@ -2444,23 +2445,26 @@ function applyPageBreaks(odtBytes: Uint8Array): Uint8Array {
   return rezipOdt(files);
 }
 
-// The paragraph mark's font as an FSZ payload ("<size>|<family>|<asian family>", any
-// part empty).
-function markFontPayload(attrs: TiptapNode['attrs']): string {
+// The paragraph mark's font as an FSZ payload ("<size>|<family>|<asian family>|<display>",
+// any part empty). An empty paragraph's hidden mark is its text:display, which elsewhere
+// would hide the paragraph's text as well.
+function markFontPayload(attrs: TiptapNode['attrs'], empty = false): string {
   const str = (v: unknown) => (typeof v === 'string' ? v : '');
-  const parts = [str(attrs?.fontSize), str(attrs?.fontFamily), str(attrs?.fontFamilyAsian)];
+  const hidden = empty && typeof attrs?.hiddenMark === 'boolean' ? (attrs.hiddenMark ? 'none' : 'true') : '';
+  const parts = [str(attrs?.fontSize), str(attrs?.fontFamily), str(attrs?.fontFamilyAsian), hidden];
   return parts.some(Boolean) ? parts.join('|') : '';
 }
 
 // The paragraph style's own text properties for that payload (+ asian/complex aliases).
 function fontSizeProps(payload: string): string {
-  const [size, family, asian] = payload.split('|');
+  const [size, family, asian, display] = payload.split('|');
   // odf-kit escaped the payload as text, which leaves only the quote for an attribute.
   const attr = (name: string) => directFontName(name).replace(/"/g, '&quot;');
   return [
     size ? `fo:font-size="${size}" style:font-size-asian="${size}" style:font-size-complex="${size}"` : '',
     family ? `style:font-name="${attr(family)}" style:font-name-complex="${attr(family)}"` : '',
     asian ? `style:font-name-asian="${attr(asian)}"` : '',
+    display ? `text:display="${display}"` : '',
   ].filter(Boolean).join(' ');
 }
 
@@ -6369,7 +6373,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
       // The paragraph-mark font size rides as an FSZ sentinel that
       // applyEmptyLineFontSizes turns into a paragraph-style fo:font-size — it is the
       // block's line-height floor, so it matters on a filled block as much as an empty one.
-      const fszPayload = markFontPayload(node.attrs);
+      const fszPayload = markFontPayload(node.attrs, content.length === 0);
       const fsz = fszPayload ? `${FSZ}${fszPayload}${FSZ}` : '';
       // Paragraph background/borders ride as a leading PBX sentinel (odf-kit has no such
       // options); applyParagraphBoxes mints the style. FSZ stays first so its own pass,

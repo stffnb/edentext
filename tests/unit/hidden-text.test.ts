@@ -63,10 +63,11 @@ describe('hidden text on ODF import', () => {
     expect(hiddenOf({ content: out }, 'shown ')).toBe(null);
   });
 
-  it('keeps a paragraph its style hides, hidden through the style, and drops an empty one', () => {
+  it('keeps a paragraph its style hides, hidden through the style, an empty one by its mark', () => {
     const out = blocks('<text:p text:style-name="Marker">Hidden</text:p><text:p text:style-name="Marker"/><text:p>Visible</text:p>');
-    expect(out.map(textOf)).toEqual(['Hidden', 'Visible']);
+    expect(out.map(textOf)).toEqual(['Hidden', '', 'Visible']);
     expect(out[0].attrs.styleName).toBe('Marker');
+    expect(out.map((b: N) => b.attrs?.hiddenMark ?? null)).toEqual([null, true, null]);
     const sheet = importOdt(odt('<text:p text:style-name="Marker">x</text:p>')).styles!;
     expect(resolveStyle(sheet, 'Marker').text.hidden).toBe(true);
   });
@@ -103,6 +104,20 @@ describe('hidden text on DOCX import', () => {
     expect(hiddenOf(doc.content, 'styled ')).toBe(null);
     expect(hiddenOf(doc.content, 'unhidden')).toBe(false);
     expect(resolveStyle(doc.styles!, 'Note').text.hidden).toBe(true);
+  });
+
+  it('reads a hidden paragraph mark, and keeps it through both formats', async () => {
+    const doc = importDocx(docxOf('<w:p><w:pPr><w:rPr><w:vanish/></w:rPr></w:pPr></w:p><w:p><w:r><w:t>kept</w:t></w:r></w:p>'
+      + '<w:p><w:pPr><w:rPr><w:specVanish/></w:rPr></w:pPr></w:p>'));
+    const marks = (d: N) => (d.content ?? []).map((b: N) => b.attrs?.hiddenMark ?? null);
+    expect(marks(doc.content)).toEqual([true, null, true]);
+    for (const back of await roundTrips(doc.content)) expect(marks(back)).toEqual([true, null, true]);
+    const host = document.createElement('div');
+    host.innerHTML = buildBodyHtml(doc.content as N);
+    expect([...host.querySelectorAll('p')].map((p) => p.classList.contains('pm-hidden-block'))).toEqual([true, false, true]);
+    const editor = new Editor({ extensions, content: doc.content as N });
+    expect(editor.view.dom.querySelectorAll('.pm-hidden-block')).toHaveLength(2);
+    editor.destroy();
   });
 
   it('reads a character style that hides', () => {

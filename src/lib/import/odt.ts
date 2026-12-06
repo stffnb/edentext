@@ -1739,9 +1739,9 @@ function pushColumnRuns(inner: Node[], cols: { count: number; gapCm: number }, o
   flush();
 }
 
-// A style that hides an empty paragraph hides its line, which the editor has no hidden
-// text to hang on: the paragraph goes. One with text keeps it, hidden (hiddenText.ts). A
-// hidden *heading* stays: the running head's chapter field reads the outline.
+// A style that hides an empty paragraph hides its line: the paragraph keeps it as a
+// hidden mark. One with text keeps it on the text (hiddenText.ts). A hidden *heading*
+// stays shown: the running head's chapter field reads the outline.
 function hiddenParagraph(el: Element, ctx: Ctx): boolean {
   if (el.localName !== 'p' || el.textContent || el.firstElementChild) return false;
   return ctx.resolver.paraTextProps(el.getAttributeNS(NS.text, 'style-name'))['text:display'] === 'none';
@@ -1770,8 +1770,9 @@ function convertBlocks(elements: Element[], ctx: Ctx, kind: BlockKind, boldByDef
   for (const el of elements) {
     if (el.namespaceURI === NS.text) {
       if (el.localName === 'p' || el.localName === 'h') {
-        if (hiddenParagraph(el, ctx)) continue;
+        const hiddenMark = hiddenParagraph(el, ctx);
         for (const part of blocksOf(convertParaLike(el, ctx, kind, boldByDefault))) {
+          if (hiddenMark && part.type === 'paragraph') part.attrs = { ...part.attrs, hiddenMark: true };
           const block = hoistPageFrames(part);
           if (block) out.push(block);
         }
