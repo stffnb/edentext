@@ -2,7 +2,7 @@ import { Extension, Node, mergeAttributes } from '@tiptap/core';
 import { EditorState, Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Transaction } from '@tiptap/pm/state';
-import type { Node as PMNode } from '@tiptap/pm/model';
+import { Fragment, Slice, type Node as PMNode } from '@tiptap/pm/model';
 import { AddMarkStep, AttrStep, RemoveMarkStep, ReplaceAroundStep, ReplaceStep, type Step } from '@tiptap/pm/transform';
 import { DEFAULT_SHORTCUTS } from '../shortcuts';
 import { formatOrdinal } from '../../utils/orderedListTypes';
@@ -72,6 +72,13 @@ export const NoteRef = Node.create({
         default: '',
         parseHTML: (el) => el.getAttribute('data-text') ?? el.textContent ?? '',
         renderHTML: (attrs) => ({ 'data-text': String(attrs.text ?? '') }),
+      },
+      // The note's text (its JSON) on a copied anchor, so a paste after a cut, or into
+      // another document, brings it along; the sync pass makes it the note and clears it.
+      body: {
+        default: null as string | null,
+        parseHTML: (el) => el.getAttribute('data-note-body'),
+        renderHTML: (attrs) => (attrs.body ? { 'data-note-body': String(attrs.body) } : {}),
       },
     };
   },
@@ -375,6 +382,21 @@ export const Notes = Extension.create<NotesOptions>({
             return DecorationSet.create(state.doc, decos);
           },
 
+          // A copied anchor carries its note's text: a cut takes the note out of the
+          // document, and another document has none of that id.
+          transformCopied(slice, view) {
+            const section = findNoteSection(view.state.doc);
+            if (!section) return slice;
+            const notes = new Map<string, PMNode>();
+            section.node.forEach((n) => notes.set(String(n.attrs.id ?? ''), n));
+            return mapInline(slice, (node) => {
+              const note = node.type.name === 'noteRef' ? notes.get(String(node.attrs.id ?? '')) : undefined;
+              if (!note) return node;
+              const { id: _id, ...attrs } = note.attrs;
+              return node.type.create({ ...node.attrs, body: JSON.stringify({ attrs, content: note.content.toJSON() }) }, null, node.marks);
+            });
+          },
+
           // Clicking an anchor jumps to its note, the way the TOC's rows jump to their
           // heading. A note's own marker jumps nowhere — it is where you already are.
           handleClickOn(view, _pos, node) {
@@ -504,12 +526,17 @@ function syncStructure(state: EditorState): Transaction | null {
 
   const wanted: PMNode[] = [];
   const reIds: { pos: number; id: string }[] = [];
+  const carried: number[] = [];
   const used = new Set<string>();
   for (const ref of refs) {
+    // A pasted anchor's own note text, for an id this document holds no note of.
+    const body = state.doc.nodeAt(ref.pos)?.attrs.body;
+    if (body) carried.push(ref.pos);
+    const pasted = () => (body ? noteFromJson(state, String(body)) : null);
     // The same id twice means an anchor was copied: the copy earns its own note, a
     // clone of the one it was duplicated from.
     if (used.has(ref.id) || !ref.id) {
-      const source = existing.get(ref.id);
+      const source = existing.get(ref.id) ?? pasted();
       const id = newNoteId();
       reIds.push({ pos: ref.pos, id });
       wanted.push(noteType.create({ ...(source?.attrs ?? {}), id, kind: ref.kind }, source?.content));
@@ -517,23 +544,47 @@ function syncStructure(state: EditorState): Transaction | null {
       continue;
     }
     const own = existing.get(ref.id);
-    wanted.push(own ?? noteType.create({ id: ref.id, kind: ref.kind }));
+    const source = own ? null : pasted();
+    wanted.push(own ?? noteType.create({ ...(source?.attrs ?? {}), id: ref.id, kind: ref.kind }, source?.content));
     used.add(ref.id);
   }
 
   const currentIds = section ? section.node.children.map((c) => String(c.attrs.id ?? '')) : [];
   const wantedIds = wanted.map((c) => String(c.attrs.id ?? ''));
   const sameOrder = currentIds.length === wantedIds.length && currentIds.every((v, i) => v === wantedIds[i]);
-  if (sameOrder && !reIds.length) return null;
+  if (sameOrder && !reIds.length && !carried.length) return null;
 
   const tr = state.tr;
   for (const fix of reIds) tr.setNodeAttribute(fix.pos, 'id', fix.id);
+  for (const pos of carried) tr.setNodeAttribute(pos, 'body', null);
   if (!sameOrder) {
     if (!wanted.length && section) tr.delete(section.pos, section.pos + section.node.nodeSize);
     else if (!section) tr.insert(tr.doc.content.size, sectionType.create(null, wanted));
     else placeNotes(tr, section, wanted, existing);
   }
   return tr;
+}
+
+// The note a copied anchor carried, or null where its JSON does not fit this schema.
+function noteFromJson(state: EditorState, json: string): PMNode | null {
+  try {
+    const { attrs, content } = JSON.parse(json);
+    const note = state.schema.nodes.note.create(attrs, content ? Fragment.fromJSON(state.schema, content) : null);
+    note.check();
+    return note;
+  } catch {
+    return null;
+  }
+}
+
+// Every inline node of a slice through `f`, its structure kept.
+function mapInline(slice: Slice, f: (node: PMNode) => PMNode): Slice {
+  const walk = (fragment: Fragment): Fragment => {
+    const out: PMNode[] = [];
+    fragment.forEach((node) => out.push(node.isLeaf ? f(node) : node.copy(walk(node.content))));
+    return Fragment.from(out);
+  };
+  return new Slice(walk(slice.content), slice.openStart, slice.openEnd);
 }
 
 // Puts the section's notes in the wanted order, moving the fewest: the longest run already

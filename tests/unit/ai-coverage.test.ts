@@ -219,6 +219,7 @@ const SCHEMA: Record<string, Entry> = {
   'noteRef.id': same('noteRef'),
   'noteRef.kind': check(['rewrite_paragraph', { paragraph: 1, html: 'Text<sup class="endnote">Note</sup>' }], attr('noteRef', 'kind', 'endnote')),
   'noteRef.text': same('noteRef'),
+  'noteRef.body': na('the clipboard\'s copy of the note, cleared as soon as it is pasted'),
   note: same('noteRef'),
   'note.id': same('noteRef'),
   'note.kind': same('noteRef.kind'),

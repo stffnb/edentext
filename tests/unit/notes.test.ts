@@ -6,6 +6,7 @@ import {
   clampNoteSettings, DEFAULT_NOTE_SETTINGS, type NoteSettings,
 } from '../../src/lib/storage/noteSettings';
 import { unzipSync, strFromU8 } from 'fflate';
+import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importDocx } from '../../src/lib/import/docx';
 
@@ -144,6 +145,89 @@ describe('the notes sync after typing', () => {
     editor.commands.setContent('<p>plain</p>');
     editor.commands.insertContent('!');
     expect(labels()).toEqual([]);
+    editor.destroy();
+  });
+
+  // The clipboard as ProseMirror writes and reads it: cut, copy and paste all pass through it.
+  const notesDoc = (kind: string) => {
+    const editor = new Editor({ element: document.createElement('div'), extensions, content: {
+      type: 'doc', content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'one' }, { type: 'noteRef', attrs: { id: 'a', kind } }, { type: 'text', text: ' two' }] },
+        { type: 'paragraph', content: [{ type: 'text', text: 'target' }] },
+        { type: 'noteSection', content: [{ type: 'note', attrs: { id: 'a', kind }, content: [{ type: 'text', text: 'The note ' }, { type: 'text', text: 'bold', marks: [{ type: 'bold' }] }] }] },
+      ] } });
+    return editor;
+  };
+  const clip = (editor: Editor, from: number, to: number) => {
+    const { dom, text } = editor.view.serializeForClipboard(editor.state.doc.slice(from, to));
+    return { html: dom.innerHTML, text };
+  };
+  const paste = (editor: Editor, at: number, c: { html: string; text: string }) => {
+    editor.commands.setTextSelection(at);
+    // jsdom has no ClipboardEvent; the paste hooks only read the event's type.
+    editor.view.pasteHTML(c.html, new Event('paste') as ClipboardEvent);
+  };
+  const afterTarget = (editor: Editor) => {
+    let at = 0;
+    editor.state.doc.descendants((n, pos) => { if (n.text === 'target') at = pos + n.nodeSize; });
+    return at;
+  };
+  const notes = (editor: Editor) => {
+    const out: { ref: string[]; notes: string[] } = { ref: [], notes: [] };
+    editor.state.doc.descendants((n) => {
+      if (n.type.name === 'noteRef') out.ref.push(`${n.attrs.kind}${n.attrs.body ? '+body' : ''}`);
+      if (n.type.name === 'note') out.notes.push(n.textContent);
+    });
+    return out;
+  };
+  for (const kind of ['footnote', 'endnote']) {
+    it(`a ${kind} cut and pasted keeps its text`, () => {
+      const editor = notesDoc(kind);
+      const c = clip(editor, 2, 6);
+      editor.commands.deleteRange({ from: 2, to: 6 });
+      expect(notes(editor).notes).toEqual([]);
+      paste(editor, afterTarget(editor), c);
+      expect(notes(editor)).toEqual({ ref: [kind], notes: ['The note bold'] });
+      editor.destroy();
+    });
+
+    it(`a ${kind} pasted into another document keeps its text`, () => {
+      const from = notesDoc(kind);
+      const c = clip(from, 2, 6);
+      from.destroy();
+      const to = new Editor({ element: document.createElement('div'), extensions, content: '<p>elsewhere</p>' });
+      paste(to, 3, c);
+      expect(notes(to)).toEqual({ ref: [kind], notes: ['The note bold'] });
+      to.destroy();
+    });
+  }
+
+  it('a cut recorded as a change leaves the struck note, and the paste brings its own', async () => {
+    setRecordChanges(true);
+    try {
+      const editor = notesDoc('footnote');
+      const c = clip(editor, 2, 6);
+      editor.view.dispatch(editor.state.tr.delete(2, 6).setMeta('uiEvent', 'cut'));
+      // The recorder strikes the cut text in a pass of its own, a tick later.
+      await new Promise((r) => setTimeout(r, 0));
+      paste(editor, afterTarget(editor), c);
+      const n = notes(editor);
+      expect(n.ref).toEqual(['footnote', 'footnote']);
+      expect(n.notes).toEqual(['The note bold', 'The note bold']);
+      editor.destroy();
+      await new Promise((r) => setTimeout(r, 0));
+    } finally {
+      setRecordChanges(false);
+    }
+  });
+
+  it('a copy pasted beside its original clones the note under an id of its own', () => {
+    const editor = notesDoc('footnote');
+    paste(editor, 11, clip(editor, 2, 6));
+    expect(notes(editor)).toEqual({ ref: ['footnote', 'footnote'], notes: ['The note bold', 'The note bold'] });
+    const ids = new Set<string>();
+    editor.state.doc.descendants((n) => { if (n.type.name === 'note') ids.add(n.attrs.id); });
+    expect(ids.size).toBe(2);
     editor.destroy();
   });
 });
