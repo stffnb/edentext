@@ -2603,6 +2603,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
 
   // A leaf atom (picture, formula, field) inside a comment's or a bookmark's range takes
   // that mark as a run of text does (pushText); the innermost call that pushed it decides.
+  // A text box takes the comment only.
   const commented = new WeakSet<Node>();
   const handleInline = (el: Element, linkHref?: string) => {
     const from = out.length;
@@ -2611,8 +2612,9 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
     for (const n of out.slice(from)) {
       if (commented.has(n)) continue;
       commented.add(n);
-      if (n.type === 'text' || n.type === 'noteRef' || n.content) continue;
+      if (n.type === 'text' || n.type === 'noteRef' || (n.content && n.type !== 'textBox')) continue;
       if (open.length) n.marks = [...(n.marks ?? []), ...open];
+      if (n.content) continue;
       for (const range of ranges) {
         if (n.marks?.some((m) => m.type === 'bookmark' && m.attrs?.name === range.name)) continue;
         if (!range.used) ctx.pointBookmarks.delete(range.name);

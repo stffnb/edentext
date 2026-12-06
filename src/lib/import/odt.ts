@@ -3202,7 +3202,8 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
   // child's nodes are settled by the innermost walk that pushed them, under the insertion
   // open while it did; a note anchor takes no marks and a box is no single character.
   // A leaf atom (picture, formula, field) inside a comment's or a bookmark's range takes
-  // that mark too, so a reference to a caption's bookmark reads its number.
+  // that mark too, so a reference to a caption's bookmark reads its number. A text box
+  // takes the comment only.
   const settled = new WeakSet<Node>();
   const walk = (el: Element, props: PropMap, linkHref?: string) => {
     let from = out.length, insertion = ctx.openInsertions.values().next().value;
@@ -3214,8 +3215,9 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
         if (insertion && !n.marks?.some((m) => m.type === 'insertion')) {
           n.marks = [...(n.marks ?? []), { type: 'insertion', attrs: insertion }];
         }
-        if (n.type === 'text' || n.type === 'noteRef' || n.content) continue;
+        if (n.type === 'text' || n.type === 'noteRef' || (n.content && n.type !== 'textBox')) continue;
         if (commented.length) n.marks = [...(n.marks ?? []), ...commented.map((attrs) => ({ type: 'comment', attrs }))];
+        if (n.content) continue;
         for (const name of marked) {
           if (n.marks?.some((m) => m.type === 'bookmark' && m.attrs?.name === name)) continue;
           n.marks = [...(n.marks ?? []), { type: 'bookmark', attrs: { name } }];

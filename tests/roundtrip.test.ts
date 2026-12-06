@@ -2191,6 +2191,13 @@ describe('Leg 16: comments (office:annotation / w:comment)', () => {
         check('its body and answer ride along', marks[0]?.text === 'Bitte prüfen' && marks[0]?.replies?.length === 1, marks[0]);
       });
     }
+    // A text box selected whole takes the comment on the frame and on the text inside it.
+    it(`${fmt}: a comment on a text box keeps the frame commented`, async () => {
+      const box: N = { ...TBX({ width: 120, height: 60 }, P(null, CM('inside', threadAttrs))), marks: [{ type: 'comment', attrs: threadAttrs }] };
+      const marks = commentsIn(read(await build({ type: 'doc', content: [P(null, T('vor '), box, T(' nach'))] }, margins, 'portrait')).content);
+      check('the frame and its text', marks.map((m) => m.on).join() === 'textBox,inside', marks.map((m) => m.on));
+      check('one thread of one answer', new Set(marks.map((m) => m.id)).size === 1 && marks.every((m) => m.text === 'Bitte prüfen' && m.replies?.length === 1), marks);
+    });
     it(`${fmt}: a comment over text and a picture stays one comment`, async () => {
       const doc: N = { type: 'doc', content: [P(null, T('vor '), CM('a', threadAttrs), PIC([{ type: 'comment', attrs: threadAttrs }]), CM('b', threadAttrs), T(' nach'))] };
       const marks = commentsIn(read(await build(doc, margins, 'portrait')).content);

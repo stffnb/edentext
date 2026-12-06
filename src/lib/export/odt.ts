@@ -1477,8 +1477,9 @@ function replaceTextBoxes(doc: TiptapNode, boxes: TextBoxExport[]): TiptapNode {
         const desc = textBoxDescriptor(child);
         boxes.push(desc);
         const shape = !desc.isFrame;
-        const change = child.marks?.filter((m) => m.type === 'insertion' || m.type === 'deletion');
-        content.push({ type: 'text', text: `${TBX}P${i}${TBX}`, ...(change?.length ? { marks: change } : {}) });
+        // A recorded change and a comment wrap the frame, as they do a picture.
+        const kept = child.marks?.filter((m) => m.type === 'insertion' || m.type === 'deletion' || m.type === 'comment');
+        content.push({ type: 'text', text: `${TBX}P${i}${TBX}`, ...(kept?.length ? { marks: kept } : {}) });
         staged.push({ type: 'paragraph', content: [{ type: 'text', text: `${TBX}S${i}${TBX}` }] });
         staged.push(...(child.content ?? []).map(b => shape ? stampLang(walk(b)) : walk(b)));
         staged.push({ type: 'paragraph', content: [{ type: 'text', text: `${TBX}E${i}${TBX}` }] });
@@ -6020,10 +6021,19 @@ function applyComments(odtBytes: Uint8Array, list: CommentExport[]): Uint8Array 
   let content = strFromU8(contentBytes);
   if (!content.includes(CMS)) return odtBytes;
 
+  // A comment over several paragraphs (or a frame and its text) is one range per stretch,
+  // all of one name; its answers span from the first start to the last end, once.
+  const answered = new Set<string>(), endsLeft = new Map<string, number>();
+  for (const m of content.matchAll(new RegExp(`${CME}(\\d+)${CME}`, 'g'))) {
+    const name = list[Number(m[1])]?.name;
+    if (name !== undefined) endsLeft.set(name, (endsLeft.get(name) ?? 0) + 1);
+  }
   content = content
     .replace(new RegExp(`${CMS}(\\d+)${CMS}`, 'g'), (_m, idx: string) => {
       const c = list[Number(idx)];
       if (!c) return '';
+      const replies = answered.has(c.name) ? [] : c.replies;
+      answered.add(c.name);
       // LibreOffice reads its own resolved flag off loext: and writes it either way;
       // its comment bodies carry the pool's Comment paragraph style.
       // An answer is an annotation of its own over the same range, pointing at the
@@ -6039,13 +6049,16 @@ function applyComments(odtBytes: Uint8Array, list: CommentExport[]): Uint8Array 
           + '</office:annotation>';
       };
       return annotation(c.name, c, '')
-        + c.replies.map((r, i) => annotation(replyName(c.name, i), r, c.name)).join('');
+        + replies.map((r, i) => annotation(replyName(c.name, i), r, c.name)).join('');
     })
     .replace(new RegExp(`${CME}(\\d+)${CME}`, 'g'), (_m, idx: string) => {
       const c = list[Number(idx)];
       if (!c) return '';
+      const left = (endsLeft.get(c.name) ?? 1) - 1;
+      endsLeft.set(c.name, left);
+      const replies = left > 0 ? [] : c.replies;
       return `<office:annotation-end office:name="${escapeXml(c.name)}"/>`
-        + c.replies.map((_r, i) => `<office:annotation-end office:name="${escapeXml(replyName(c.name, i))}"/>`).join('');
+        + replies.map((_r, i) => `<office:annotation-end office:name="${escapeXml(replyName(c.name, i))}"/>`).join('');
     });
 
   // applyRevisions may already have declared dc:; declaring either twice is invalid XML.
