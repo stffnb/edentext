@@ -134,7 +134,7 @@ export type Session = {
   /** Frames sent per kind, for the tests' idle check. */
   stats: { sent: number[] };
   /** Dev builds: sends a frame as is and shows each arriving one, for the forged-frame test. */
-  debug?: { send(plain: Uint8Array, to?: number): void; tap: ((plain: Uint8Array) => void) | null; ydoc: Y.Doc };
+  debug?: { send(plain: Uint8Array, to?: number): void; tap: ((plain: Uint8Array) => void) | null; ydoc: Y.Doc; readonly cost: number };
 };
 
 type Join = (codec: StoreCodec) => Promise<YjsUndo | 'version' | null>;
@@ -699,7 +699,7 @@ function connect(editor: Editor, keys: SessionKeys, host: SessionHost, ydoc: Y.D
       send(reading ? SAY : CHAT, enc.encode(text));
       return true;
     },
-    ...(import.meta.env.DEV ? { debug: { send: (p: Uint8Array, to = 0) => channel.send(p, to), get tap() { return tap; }, set tap(f) { tap = f; }, ydoc } } : {}),
+    ...(import.meta.env.DEV ? { debug: { send: (p: Uint8Array, to = 0) => channel.send(p, to), get tap() { return tap; }, set tap(f) { tap = f; }, ydoc, get cost() { return cost; } } } : {}),
     leave() {
       removeEventListener('pagehide', goodbye);
       clearTimeout(inTimer);
