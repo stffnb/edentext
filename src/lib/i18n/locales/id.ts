@@ -1722,6 +1722,7 @@ const id: Messages = {
     noDictionary: (tag) => `Bahasa pemeriksaan ejaan “${tag}” tidak memiliki kamus bawaan — pemeriksaan ejaan dimatikan`,
     textBoxFlattened: 'Kotak teks yang bersarang di dalam kotak teks lain telah diratakan',
     chartsReplaced: 'Bagan dan gambar vektor lainnya diganti dengan placeholder',
+    chartsAsPictures: 'Bagan diimpor sebagai gambar; setelah dokumen disimpan, bagan tidak bisa lagi diedit sebagai bagan',
     imagesPlaceholder: 'Gambar dalam format yang tidak dapat ditampilkan browser (mis. WMF, EMF) diganti dengan placeholder',
     imagesRemoved: 'Gambar dalam format yang tidak dapat ditampilkan browser (mis. WMF, EMF) telah dihapus',
     objectsAsPictures: 'Objek tersemat (mis. lembar kerja atau persamaan dari program lain) diimpor sebagai gambar; saat disimpan, hanya gambarnya yang tersimpan',

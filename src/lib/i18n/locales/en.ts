@@ -1743,6 +1743,7 @@ const en = {
     noDictionary: (tag: string) => `Spell-check language "${tag}" has no bundled dictionary — spell check was turned off`,
     textBoxFlattened: 'Text boxes nested in other text boxes were flattened',
     chartsReplaced: 'Charts and other drawings were replaced by a placeholder',
+    chartsAsPictures: 'Charts were imported as pictures; once the document is saved, they can no longer be edited as charts',
     imagesPlaceholder: 'Images in a format the browser can’t display (e.g. WMF, EMF) were replaced by a placeholder',
     imagesRemoved: 'Images in a format the browser can’t display (e.g. WMF, EMF) were removed',
     objectsAsPictures: 'Embedded objects (e.g. spreadsheets or equations from other programs) were imported as pictures; saving keeps only the picture',

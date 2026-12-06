@@ -1725,6 +1725,7 @@ const pt: Messages = {
     noDictionary: (tag) => `O idioma de verificação ortográfica «${tag}» não tem dicionário integrado: a verificação ortográfica foi desativada`,
     textBoxFlattened: 'As caixas de texto aninhadas noutras caixas de texto foram achatadas',
     chartsReplaced: 'Os gráficos e outros desenhos foram substituídos por um marcador de posição',
+    chartsAsPictures: 'Os gráficos foram importados como imagens; depois de guardar o documento, já não poderão ser editados como gráficos',
     imagesPlaceholder: 'As imagens num formato que o navegador não consegue apresentar (p. ex., WMF, EMF) foram substituídas por um marcador de posição',
     imagesRemoved: 'As imagens num formato que o navegador não consegue apresentar (p. ex., WMF, EMF) foram removidas',
     objectsAsPictures: 'Os objetos incorporados (p. ex., folhas de cálculo ou equações de outros programas) foram importados como imagens; ao guardar, só fica a imagem',

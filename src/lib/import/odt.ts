@@ -909,7 +909,7 @@ function formulaFrameBox(frame: Element, ctx: Ctx): Record<string, number> {
 
 // A <draw:frame> holding a chart object → an image node drawing it, at the frame's own
 // size. Read-only, like the DOCX leg: the editor has no chart object, so a re-export
-// carries the picture (see import/chart.ts).
+// carries the picture (see import/chart.ts), which the import reports.
 function convertChartFrame(frame: Element, ctx: Ctx): Node | null {
   const obj = frameObject(frame);
   const wCm = lengthToCm(frame.getAttributeNS(NS.svg, 'width'));
@@ -918,6 +918,7 @@ function convertChartFrame(frame: Element, ctx: Ctx): Node | null {
   const doc = loadObjectDoc(obj.getAttributeNS(NS.xlink, 'href'), ctx);
   const src = doc && odfChartDataUrl(doc, cmToPx(wCm), cmToPx(hCm));
   if (!src) return null;
+  ctx.warnings.add(WARN.chartsAsPictures);
   const attrs: Record<string, unknown> = { src, width: framePx(cmToPx(wCm)), height: framePx(cmToPx(hCm)), alt: 'Chart' };
   const gp = ctx.resolver.frameGraphicProps(frame.getAttributeNS(NS.draw, 'style-name'));
   applyFrameRotationAndWrap(frame, attrs, gp, ctx.contentWidthCm, ctx.leftMarginCm, ctx);

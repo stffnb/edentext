@@ -1731,6 +1731,7 @@ const de: Messages = {
     noDictionary: (tag) => `Für die Sprache „${tag}“ ist kein Wörterbuch enthalten; die Rechtschreibprüfung wurde ausgeschaltet`,
     textBoxFlattened: 'In andere Textfelder verschachtelte Textfelder wurden aufgelöst',
     chartsReplaced: 'Diagramme und andere Zeichnungen wurden durch einen Platzhalter ersetzt',
+    chartsAsPictures: 'Diagramme wurden als Bilder übernommen; nach dem Speichern lassen sie sich nicht mehr als Diagramm bearbeiten',
     imagesPlaceholder: 'Bilder in einem Format, das der Browser nicht anzeigen kann (z. B. WMF, EMF), wurden durch einen Platzhalter ersetzt',
     imagesRemoved: 'Bilder in einem Format, das der Browser nicht anzeigen kann (z. B. WMF, EMF), wurden entfernt',
     objectsAsPictures: 'Eingebettete Objekte (z. B. Tabellenblätter oder Formeln aus anderen Programmen) wurden als Bild übernommen; gespeichert wird nur das Bild',

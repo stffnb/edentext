@@ -1,7 +1,12 @@
 // A DrawingML chart part drawn as an SVG picture (import/chart.ts): series values,
 // the file's own axis bounds, and the 1..n categories a chart without any gets.
 import { describe, it, expect } from 'vitest';
+import { strToU8, zipSync } from 'fflate';
 import { chartDataUrl, odfChartDataUrl } from '../../src/lib/import/chart';
+import { importDocx } from '../../src/lib/import/docx';
+import { importOdt } from '../../src/lib/import/odt';
+import en from '../../src/lib/i18n/locales/en';
+import { docxOf } from '../docxFixture';
 
 const C = 'xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"';
 const A = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"';
@@ -110,5 +115,40 @@ describe('an ODF chart object', () => {
     expect(odfSvg('chart:bar')).toContain('>4<');
     const doc = new DOMParser().parseFromString(odfChart('chart:surface'), 'application/xml');
     expect(odfChartDataUrl(doc, 400, 300)).toBeNull();
+  });
+});
+
+// A chart the importer draws becomes a picture for good once saved, and the import says so;
+// one it cannot draw is a placeholder under its own warning, never both.
+describe('a chart in an imported document', () => {
+  const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const docx = (plot: string) => docxOf(
+    '<w:p><w:r><w:drawing><wp:inline><wp:extent cx="3810000" cy="2286000"/>'
+    + '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">'
+    + '<c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rIdC"/></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>',
+    { files: {
+      'word/_rels/document.xml.rels': `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdC" Type="${REL}/chart" Target="charts/chart1.xml"/></Relationships>`,
+      'word/charts/chart1.xml': chartXml(plot),
+    } });
+  const odt = (cls: string) => zipSync({
+    mimetype: strToU8('application/vnd.oasis.opendocument.text'),
+    'Object 1/content.xml': strToU8(odfChart(cls)),
+    'content.xml': strToU8(`<?xml version="1.0"?><office:document-content ${NSDECL} xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"`
+      + ' xmlns:xlink="http://www.w3.org/1999/xlink"><office:body><office:text><text:p><draw:frame text:anchor-type="as-char" svg:width="10cm" svg:height="6cm">'
+      + '<draw:object xlink:href="./Object 1"/></draw:frame></text:p></office:text></office:body></office:document-content>'),
+  });
+  const warns = (res: { warnings: Iterable<string> }) => [...res.warnings].filter((w) => /chart/i.test(w));
+
+  it.each([
+    ['DOCX', () => importDocx(docx('c:barChart'))],
+    ['ODT', () => importOdt(odt('chart:bar'))],
+  ])('%s: drawn as a picture, with a warning', (_f, read) => {
+    const res = read();
+    expect(JSON.stringify(res.content)).toContain('data:image/svg+xml');
+    expect(warns(res)).toEqual([en.importWarn.chartsAsPictures]);
+  });
+
+  it('DOCX: one it cannot draw is a placeholder, under the placeholder warning only', () => {
+    expect(warns(importDocx(docx('c:surfaceChart')))).toEqual([en.importWarn.chartsReplaced]);
   });
 });

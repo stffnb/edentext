@@ -1724,6 +1724,7 @@ const zhHant: Messages = {
     noDictionary: (tag: string) => `拼字檢查語言「${tag}」沒有隨附字典——已關閉拼字檢查`,
     textBoxFlattened: '文字方塊內的巢狀文字方塊已攤平',
     chartsReplaced: '圖表和其他繪圖已替換為預留位置',
+    chartsAsPictures: '圖表已以圖片形式匯入；儲存文件後將無法再當作圖表編輯',
     imagesPlaceholder: '瀏覽器無法顯示之格式（如 WMF、EMF）的圖片已替換為預留位置',
     imagesRemoved: '瀏覽器無法顯示之格式（如 WMF、EMF）的圖片已移除',
     objectsAsPictures: '內嵌物件（如其他程式中的試算表或方程式）已作為圖片匯入；儲存時只保留圖片',

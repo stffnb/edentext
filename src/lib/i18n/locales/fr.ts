@@ -1734,6 +1734,7 @@ const fr: Messages = {
     noDictionary: (tag) => `La langue de vérification orthographique « ${tag} » ne dispose d’aucun dictionnaire intégré : la vérification orthographique a été désactivée`,
     textBoxFlattened: 'Les zones de texte imbriquées dans d’autres zones de texte ont été remplacées par leur contenu',
     chartsReplaced: 'Les diagrammes et autres dessins ont été remplacés par un espace réservé',
+    chartsAsPictures: 'Les graphiques ont été importés comme images ; une fois le document enregistré, ils ne pourront plus être modifiés comme graphiques',
     imagesPlaceholder: 'Les images dans un format que le navigateur ne peut pas afficher (p. ex. WMF, EMF) ont été remplacées par un espace réservé',
     imagesRemoved: 'Les images dans un format que le navigateur ne peut pas afficher (p. ex. WMF, EMF) ont été supprimées',
     objectsAsPictures: 'Les objets incorporés (p. ex. feuilles de calcul ou équations d’autres programmes) ont été importés comme images ; seule l’image est enregistrée',

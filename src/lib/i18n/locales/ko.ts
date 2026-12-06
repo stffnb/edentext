@@ -1727,6 +1727,7 @@ const ko: Messages = {
     noDictionary: (tag: string) => `맞춤법 검사 언어 "${tag}"의 사전이 포함되어 있지 않아 맞춤법 검사를 껐습니다`,
     textBoxFlattened: '다른 텍스트 상자 안에 중첩된 텍스트 상자를 풀었습니다',
     chartsReplaced: '차트와 기타 그리기 개체를 자리 표시자로 바꿨습니다',
+    chartsAsPictures: '차트를 그림으로 가져왔습니다. 문서를 저장하면 더 이상 차트로 편집할 수 없습니다',
     imagesPlaceholder: '브라우저에서 표시할 수 없는 형식(예: WMF, EMF)의 그림을 자리 표시자로 바꿨습니다',
     imagesRemoved: '브라우저에서 표시할 수 없는 형식(예: WMF, EMF)의 그림을 제거했습니다',
     objectsAsPictures: '포함된 개체(예: 다른 프로그램의 스프레드시트나 수식)는 그림으로 가져왔습니다. 저장할 때는 그림만 남습니다',

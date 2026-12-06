@@ -164,8 +164,10 @@ and placeholders have focused mappings in their architecture documents.
 
 Page-anchored frames are out of flow and require page-relative positioning. Floating frames
 without free-position support collapse to the nearest supported wrap mode. Charts become static
-SVG images because the editor has no chart model. Unknown hyperlinks flatten only with
-warnings. An embedded object — DOCX `w:object` (in a run or either `mc:AlternateContent`
+SVG images because the editor has no chart model; the import says so (`chartsAsPictures`), as a
+save keeps only the picture. One it cannot draw is a placeholder under `chartsReplaced` (DOCX)
+or its replacement picture under `objectsAsPictures` (ODT) instead, so a chart is reported
+once. Unknown hyperlinks flatten only with warnings. An embedded object — DOCX `w:object` (in a run or either `mc:AlternateContent`
 branch), a `w:pict` beside an `o:OLEObject`, an ODF `draw:object`/`draw:object-ole` that is
 no formula or readable chart — comes in as its preview picture at its place and size, or a
 placeholder of the object's size without one, with the `objectsAsPictures` warning: no part

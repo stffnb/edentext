@@ -1727,6 +1727,7 @@ const it: Messages = {
     noDictionary: (tag: string) => `Per la lingua “${tag}” non è incluso alcun dizionario: il controllo ortografico è stato disattivato`,
     textBoxFlattened: 'Le caselle di testo annidate in altre caselle di testo sono state appiattite',
     chartsReplaced: 'Grafici e altri disegni sono stati sostituiti da un segnaposto',
+    chartsAsPictures: 'I grafici sono stati importati come immagini; dopo il salvataggio non si potranno più modificare come grafici',
     imagesPlaceholder: 'Le immagini in un formato che il browser non può visualizzare (ad es. WMF, EMF) sono state sostituite da un segnaposto',
     imagesRemoved: 'Le immagini in un formato che il browser non può visualizzare (ad es. WMF, EMF) sono state rimosse',
     objectsAsPictures: 'Gli oggetti incorporati (ad es. fogli di calcolo o equazioni di altri programmi) sono stati importati come immagini; al salvataggio resta solo l’immagine',

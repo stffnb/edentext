@@ -3081,7 +3081,10 @@ function convertDrawing(drawing: Element, ctx: Ctx): Node | Node[] | null {
       // A chart is drawn from its own part as a picture; anything else the editor
       // cannot draw still occupies its box, as a placeholder of that size.
       const drawn = chartImage(drawing, boxPx, ctx);
-      if (drawn) return frameNode(drawn, boxPx, 'Chart', anchor, ctx);
+      if (drawn) {
+        ctx.warnings.add(WARN.chartsAsPictures);
+        return frameNode(drawn, boxPx, 'Chart', anchor, ctx);
+      }
       ctx.warnings.add(WARN.chartsReplaced);
       return frameNode(placeholderImage('Chart', boxPx.w, boxPx.h), boxPx, 'Chart', anchor, ctx);
     }

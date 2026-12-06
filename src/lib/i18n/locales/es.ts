@@ -1726,6 +1726,7 @@ const es: Messages = {
     noDictionary: (tag) => `El idioma de revisión «${tag}» no tiene diccionario incluido: se ha desactivado la revisión ortográfica`,
     textBoxFlattened: 'Los cuadros de texto anidados en otros cuadros de texto se han convertido en texto',
     chartsReplaced: 'Los gráficos y otros dibujos se han sustituido por un marcador de posición',
+    chartsAsPictures: 'Los gráficos se importaron como imágenes; al guardar el documento, ya no se podrán editar como gráficos',
     imagesPlaceholder: 'Las imágenes en un formato que el navegador no puede mostrar (p. ej., WMF, EMF) se han sustituido por un marcador de posición',
     imagesRemoved: 'Se han eliminado las imágenes en un formato que el navegador no puede mostrar (p. ej., WMF, EMF)',
     objectsAsPictures: 'Los objetos incrustados (p. ej., hojas de cálculo o ecuaciones de otros programas) se han importado como imágenes; al guardar solo se conserva la imagen',

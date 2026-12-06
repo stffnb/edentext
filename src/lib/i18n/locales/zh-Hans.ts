@@ -1723,6 +1723,7 @@ const zhHans: Messages = {
     noDictionary: (tag: string) => `拼写检查语言“${tag}”没有随附词典——已关闭拼写检查`,
     textBoxFlattened: '嵌套在其他文本框中的文本框已被展平',
     chartsReplaced: '图表和其他绘图已替换为占位符',
+    chartsAsPictures: '图表已作为图片导入；保存文档后将无法再作为图表编辑',
     imagesPlaceholder: '浏览器无法显示的格式（如 WMF、EMF）的图片已替换为占位符',
     imagesRemoved: '浏览器无法显示的格式（如 WMF、EMF）的图片已被移除',
     objectsAsPictures: '嵌入对象（如其他程序中的电子表格或公式）已作为图片导入；保存时只保留图片',

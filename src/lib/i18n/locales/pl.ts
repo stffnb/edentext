@@ -1748,6 +1748,7 @@ const pl: Messages = {
     noDictionary: (tag) => `Dla języka sprawdzania pisowni „${tag}” nie ma dołączonego słownika – sprawdzanie pisowni zostało wyłączone`,
     textBoxFlattened: 'Pola tekstowe zagnieżdżone w innych polach tekstowych zostały spłaszczone',
     chartsReplaced: 'Wykresy i inne rysunki zostały zastąpione symbolem zastępczym',
+    chartsAsPictures: 'Wykresy zaimportowano jako obrazy; po zapisaniu dokumentu nie da się ich już edytować jako wykresów',
     imagesPlaceholder: 'Obrazy w formacie, którego przeglądarka nie potrafi wyświetlić (np. WMF, EMF), zostały zastąpione symbolem zastępczym',
     imagesRemoved: 'Obrazy w formacie, którego przeglądarka nie potrafi wyświetlić (np. WMF, EMF), zostały usunięte',
     objectsAsPictures: 'Osadzone obiekty (np. arkusze kalkulacyjne lub równania z innych programów) zostały zaimportowane jako obrazy; zapisany zostanie tylko obraz',
