@@ -74,6 +74,9 @@ export function isHiddenBlock(node: PMNode, sheet: StyleSheet = styleSheet()): b
   return all;
 }
 
+/** Meta of the transaction marking that hidden text was shown or hidden: find looks again. */
+export const HIDDEN_SHOWN = 'hiddenTextShown';
+
 /** Whether the page in which `dom` sits shows hidden text (the formatting marks are on). */
 export function hiddenTextShown(dom?: Element | null): boolean {
   if (typeof document === 'undefined') return false;

@@ -7,7 +7,7 @@ import type { Node as PmNode, Schema } from '@tiptap/pm/model';
 import { blockStyleName } from './paragraphStyle';
 import { markupView } from '../../storage/markup.svelte';
 import { highlightPlugin } from './highlights';
-import { hiddenTextShown, paraHides, runHidden } from './hiddenText';
+import { HIDDEN_SHOWN, hiddenTextShown, paraHides, runHidden } from './hiddenText';
 import { scrollPosIntoView } from './overlay';
 import type { StyleSheet } from '../../styles/styleSheet';
 
@@ -361,7 +361,7 @@ export const SearchReplace = Extension.create<{ sheet: () => StyleSheet }>({
             }
             const cur = tr.getMeta(SET_CURRENT) as number | undefined;
             if (cur !== undefined) return { ...old, current: cur, currentDeco: currentDeco(newState.doc, old.matches, cur) };
-            if (tr.docChanged && (old.term || hasFormat(old.format))) {
+            if ((tr.docChanged || tr.getMeta(HIDDEN_SHOWN)) && (old.term || hasFormat(old.format))) {
               const matches = findMatches(newState.doc, buildSearchRegex(old.term, old.matchCase, old.wholeWord, old.useRegex), old.format, folds(old));
               const current = pickCurrent(matches, newState.selection.from);
               return { ...old, matches, current, deco: buildDeco(newState.doc, matches), currentDeco: currentDeco(newState.doc, matches, current) };

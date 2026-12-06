@@ -30,7 +30,7 @@
   import { repairContent, repairZones } from './lib/import/repairContent';
   import en from './lib/i18n/locales/en';
   import { PASTE_NOTICE_EVENT, dropOrphanPictures, holdsPictureSquare, withoutPictureSquares } from './lib/editor/paste';
-  import { getPageBreakDebug } from './lib/editor/extensions/pageBreaks';
+  import { getPageBreakDebug, isPaginating } from './lib/editor/extensions/pageBreaks';
   import { RECORDING, settledDoc } from './lib/editor/extensions/trackChanges';
   import { getColumnsFlowDebug } from './lib/editor/extensions/columnsFlow';
   import { getTextBoxDebug, withRenderedBoxHeights } from './lib/editor/extensions/textBox';
@@ -801,6 +801,21 @@
   let busyProgress = $state<number | null>(null);
   // The spinner is painted before a long synchronous step starts, or not until after it.
   const painted = () => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+  // The raster copies are the editor's own pages: hidden text the marks show would leave
+  // its lines empty there, so they are laid out with the marks off (Editor.svelte re-paginates).
+  async function withMarksOff<T>(run: () => Promise<T>): Promise<T> {
+    if (!showFormattingMarks || !editor) return run();
+    showFormattingMarks = false;
+    try {
+      await painted();
+      await painted();
+      const until = Date.now() + 15_000;
+      while (isPaginating(editor.view) && Date.now() < until) await painted();
+      return await run();
+    } finally {
+      showFormattingMarks = true;
+    }
+  }
   // The page grid builds a view of the whole document per cell, seconds on a long one,
   // so the editor takes a new page count only once the spinner is on screen.
   let gridColumns = $state(loadPageColumns());
@@ -1653,9 +1668,9 @@
       const view = markupView();
       const shown = view.hideDeletions || view.hideInsertions ? settledDoc(editor.state.doc, view.hideDeletions) : editor.state.doc;
       const json = shown.toJSON() as TiptapNode;
-      return await exportPdf({
+      return await withMarksOff(() => exportPdf({
         toBytes,
-        source: editor.view.dom as HTMLElement,
+        source: editor!.view.dom as HTMLElement,
         json,
         fileName: suggestedFilename(json),
         orientation: layout.pageOrientation,
@@ -1664,7 +1679,7 @@
         commentLabels: { heading: t().comments.title, onPage: t().comments.onPage },
         printMarkup: printMarkup(),
         onProgress: (done) => { busyProgress = done; },
-      });
+      }));
     } catch (err) {
       if (toBytes) throw err;
       console.error('[pdf] Export failed:', err);
@@ -1918,8 +1933,8 @@
     await painted();
     try {
       const json = editor.getJSON() as TiptapNode;
-      await printRaster({
-        source: editor.view.dom as HTMLElement,
+      await withMarksOff(() => printRaster({
+        source: editor!.view.dom as HTMLElement,
         json,
         fileName: suggestedFilename(json),
         orientation: layout.pageOrientation,
@@ -1928,7 +1943,7 @@
         commentLabels: { heading: t().comments.title, onPage: t().comments.onPage },
         printMarkup: printMarkup(),
         onProgress: (done) => { busyProgress = done; },
-      });
+      }));
     } catch (err) {
       console.error('[pdf] Print failed:', err);
       reportLoadFailure(t().dialogs.couldNotPrint, err);

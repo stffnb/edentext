@@ -14,6 +14,7 @@ import { buildBodyHtml } from '../../src/lib/export/pdf';
 import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
 import { revisions } from '../../src/lib/editor/extensions/trackChanges';
 import { setStyleSheet, styleSheet } from '../../src/lib/styles/sheet.svelte';
+import { HIDDEN_SHOWN } from '../../src/lib/editor/extensions/hiddenText';
 
 type N = any;
 
@@ -207,6 +208,20 @@ describe('hidden text in the editor', () => {
     editor.commands.setSearch({ term: 'four', matchCase: false, wholeWord: false, useRegex: false });
     expect(searchMatches(editor.state).matches).toHaveLength(1);
     expect(countText(editor.state.doc, 0, editor.state.doc.content.size).words).toBe(2);
+    // Shown with the formatting marks, it is found again without a new search.
+    const paper = document.body.appendChild(document.createElement('div'));
+    paper.className = 'paper show-formatting-marks';
+    try {
+      editor.commands.setSearch({ term: 'two', matchCase: false, wholeWord: false, useRegex: false });
+      paper.className = 'paper';
+      editor.view.dispatch(editor.state.tr.setMeta(HIDDEN_SHOWN, true));
+      expect(searchMatches(editor.state).matches).toHaveLength(0);
+      paper.className = 'paper show-formatting-marks';
+      editor.view.dispatch(editor.state.tr.setMeta(HIDDEN_SHOWN, true));
+      expect(searchMatches(editor.state).matches).toHaveLength(1);
+    } finally {
+      paper.remove();
+    }
     editor.destroy();
   });
 
