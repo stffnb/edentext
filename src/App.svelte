@@ -975,10 +975,12 @@
   // it is saved), Don't save (a copy stays under Recent documents), or Cancel. True = go on.
   async function settleUnsaved(): Promise<boolean> {
     if (!editor || !hasUnsavedWork()) return true;
-    const choice = await askUnsaved(documentName || t().app.untitled, !volatile);
+    const name = documentName || t().app.untitled;
+    let choice = await askUnsaved(name, volatile ? 'lost' : 'kept');
+    // A copy that does not fit is said so: the reader saves, lets the work go or stays.
+    if (choice === 'discard' && !volatile && editor && !(await keepReplacedCopy(editor))) choice = await askUnsaved(name, 'full');
     if (choice === 'cancel') return false;
     if (choice === 'save') return saveBeforeLeaving();
-    if (editor) await keepReplacedCopy(editor);
     return true;
   }
 

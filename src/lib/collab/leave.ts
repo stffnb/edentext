@@ -39,7 +39,8 @@ export function keepSessionCopy(editor: Editor): Promise<boolean> {
  * replace unsaved: it stays under Recent documents. Nothing where nothing is stored.
  */
 export function keepReplacedCopy(editor: Editor): Promise<boolean> {
-  return volatile ? Promise.resolve(false) : keepCopy(editor, false);
+  // False also when anything on the way failed, so the caller can tell the reader.
+  return volatile ? Promise.resolve(false) : keepCopy(editor, false).catch(() => false);
 }
 
 async function keepCopy(editor: Editor, open: boolean): Promise<boolean> {

@@ -2,12 +2,14 @@
   // Asked before New, a template or another file replaces a document with unsaved changes:
   // save it first, let it go, or stay. Escape and a click beside the dialog stay.
   export type UnsavedChoice = 'save' | 'discard' | 'cancel';
-  let request = $state<{ name: string; kept: boolean; done: (choice: UnsavedChoice) => void } | null>(null);
+  // `kept`: the browser keeps a copy of a document let go, under Recent documents; `lost`:
+  // nothing is stored; `full`: the copy did not fit, asked again after Don't save.
+  export type UnsavedCopy = 'kept' | 'lost' | 'full';
+  let request = $state<{ name: string; copy: UnsavedCopy; done: (choice: UnsavedChoice) => void } | null>(null);
 
-  /** `kept`: the browser keeps a copy of a document let go, under Recent documents. */
-  export function askUnsaved(name: string, kept: boolean): Promise<UnsavedChoice> {
+  export function askUnsaved(name: string, copy: UnsavedCopy): Promise<UnsavedChoice> {
     request?.done('cancel');
-    return new Promise((done) => (request = { name, kept, done }));
+    return new Promise((done) => (request = { name, copy, done }));
   }
 </script>
 
@@ -55,10 +57,11 @@
   {#if request}
     <div class="body">
       <h2 id="unsaved-question">{t().dialogs.unsavedQuestion(request.name)}</h2>
-      <p>{request.kept ? t().dialogs.unsavedKept(`${t().ribbon.tabs.file} ▸ ${t().browserDocs.title}`) : t().dialogs.unsavedLost}</p>
+      <p>{request.copy === 'kept' ? t().dialogs.unsavedKept(`${t().ribbon.tabs.file} ▸ ${t().browserDocs.title}`)
+        : request.copy === 'full' ? t().dialogs.unsavedNoRoom : t().dialogs.unsavedLost}</p>
       <div class="actions">
         <button class="primary" data-choice="save" bind:this={saveEl} onclick={() => finish('save')}>{t().dialogs.save}</button>
-        <button data-choice="discard" onclick={() => finish('discard')}>{t().dialogs.dontSave}</button>
+        <button data-choice="discard" onclick={() => finish('discard')}>{request.copy === 'full' ? t().dialogs.discardAnyway : t().dialogs.dontSave}</button>
         <span class="spacer"></span>
         <button data-choice="cancel" onclick={() => finish('cancel')}>{t().common.cancel}</button>
       </div>

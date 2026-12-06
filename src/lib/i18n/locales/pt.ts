@@ -1682,8 +1682,10 @@ const pt: Messages = {
     unsavedQuestion: (name: string) => `Guardar primeiro as alterações a «${name}»?`,
     unsavedKept: (place: string) => `Se não guardar, esta versão fica neste navegador, em ${place}.`,
     unsavedLost: 'Se não guardar, as alterações perdem-se.',
+    unsavedNoRoom: 'O navegador já não tem espaço para guardar uma cópia. Se não guardar, as alterações perdem-se.',
     save: 'Guardar',
     dontSave: 'Não guardar',
+    discardAnyway: 'Descartar mesmo assim',
     openedWithLimitations: (list) => `Aberto com limitações:
 • ${list}`,
     couldNotOpen: 'Não foi possível abrir este ficheiro.',

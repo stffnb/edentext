@@ -3001,6 +3001,38 @@ try {
     check(askedNew && cancelled === 'Draft one' && undone === '' && redone === 'Draft one' && (await text()) === '' && kept,
       `New over unsaved work asks; Cancel keeps the text and its undo, Don't save clears it and keeps a closed copy (${JSON.stringify({ askedNew, cancelled, undone, kept })})`);
 
+    // Storage full: a new document's keys do not fit, so Don't save asks again instead of
+    // letting the work go without the copy the question promised.
+    await up.evaluate(() => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, v) {
+        if (window.__full && /@d[0-9a-z]+$/.test(k)) throw new DOMException('full', 'QuotaExceededError');
+        return set.call(this, k, v);
+      };
+      window.__full = true;
+    });
+    await up.click('.tiptap-host .tiptap');
+    await up.keyboard.type('Draft full');
+    await fileNew();
+    await asked();
+    await choose('discard');
+    await up.waitForFunction(() => document.querySelector('dialog.unsaved-dialog[open] [data-choice="discard"]')?.textContent === 'Discard anyway', null, { timeout: 5000 }).catch(() => {});
+    const fullSays = await up.evaluate(() => document.querySelector('dialog.unsaved-dialog[open] p')?.textContent ?? '');
+    await choose('cancel');
+    await up.waitForTimeout(200);
+    const fullCancelled = await text();
+    await fileNew();
+    await asked();
+    await choose('discard');
+    await up.waitForSelector('dialog.unsaved-dialog[open] [data-choice="discard"]:text("Discard anyway")', { timeout: 5000 }).catch(() => {});
+    await choose('discard');
+    await up.waitForFunction(() => document.querySelector('.tiptap-host .tiptap').editor.state.doc.textContent === '', null, { timeout: 5000 }).catch(() => {});
+    const fullGone = await text();
+    await up.evaluate(() => { window.__full = false; });
+    await up.click('.tiptap-host .tiptap');
+    check(/no room/.test(fullSays) && fullCancelled === 'Draft full' && fullGone === '',
+      `Don't save with no room for the copy says so and offers Save, Discard anyway or Cancel (${JSON.stringify({ fullSays, fullCancelled, fullGone })})`);
+
     // Save first: the save asks for format and name, downloads, and then the file opens.
     await up.keyboard.type('Draft two');
     await up.setInputFiles('input.file-input[accept*=".odt"]', join(ROOT, 'tests/corpus/04-table.odt'));
