@@ -10,7 +10,10 @@ import { indexEntries, indexRows } from './indexEntry';
 import { bibliographyEntries, bibliographyRows } from './bibliographyEntry';
 import { isCitationStyle, type CitationStyle } from '../../utils/citationStyle';
 import { t } from '../../i18n/i18n.svelte';
-import type { Transaction } from '@tiptap/pm/state';
+import { Selection, type Transaction } from '@tiptap/pm/state';
+import type { NodeType, ResolvedPos } from '@tiptap/pm/model';
+import { splitListAt } from './listStyle';
+import { inNote } from './notes';
 import type { EditorView } from '@tiptap/pm/view';
 import { pageOfElement, topInEditor, scheduleFieldRound, isSplitPane, FORCE_PAGE_RECALC, type FieldWrite, type PageGrid, type VMargins } from './pageBreaks';
 
@@ -177,9 +180,17 @@ export const TableOfContents = Node.create({
       setTableOfContents:
         (index = 'toc') =>
         ({ commands, state, tr }) => {
+          const content = { type: this.name, attrs: { index, title: indexTitle(index), entries: null } };
+          if (inNote(state)) return false;
+          const at = indexPlace(tr, state.selection.$from, this.type);
+          if (at != null) {
+            tr.setMeta(REBUILDING, true).insert(at, this.type.create(content.attrs));
+            tr.setSelection(Selection.near(tr.doc.resolve(at + tr.doc.nodeAt(at)!.nodeSize))).scrollIntoView();
+            return true;
+          }
           // An index has no form for a change; over a selection the text goes recorded.
           if (state.selection.empty) tr.setMeta(REBUILDING, true);
-          return commands.insertContent({ type: this.name, attrs: { index, title: indexTitle(index), entries: null } });
+          return commands.insertContent(content);
         },
       // Every index of the document regenerates, as LibreOffice's Update All does; 'pages'
       // keeps each index's rows and renews only their page numbers, Word's other choice.
@@ -196,6 +207,22 @@ export const TableOfContents = Node.create({
     return ({ editor, node, getPos, view }) => new TocView(editor, node, getPos as () => number, view);
   },
 });
+
+// Where an index goes from a caret whose block cannot hold one: after the outermost table
+// or text box's paragraph around it, or between the two parts of a list it cuts (as a
+// table does), never splitting either. Null at the caret itself.
+function indexPlace(tr: Transaction, $from: ResolvedPos, type: NodeType): number | null {
+  let c = $from.depth - 1;
+  while (c > 0 && !$from.node(c).canReplaceWith($from.index(c) + 1, $from.index(c) + 1, type)) c--;
+  if (c === $from.depth - 1) return null;
+  let item = 0;
+  for (let d = $from.depth; d > c; d--) {
+    const node = $from.node(d);
+    if (node.type.name === 'table' || node.isInline) return $from.after(c + 1);
+    if (node.type.name === 'listItem' && !item) item = d;
+  }
+  return (item && splitListAt(tr, $from, item)) ?? $from.after(c + 1);
+}
 
 const INDEX_UPDATE = 'pm-index-update';
 export type IndexUpdate = 'all' | 'pages';

@@ -208,6 +208,25 @@ describe('a table inserted in a list', () => {
     expect(numberOf(ed, 'B')).toBe('2');
     expect(() => ed.state.doc.check()).not.toThrow();
   });
+
+  // An index is block-only content too: it cuts a list as a table does, and goes after the
+  // outermost table or text box's paragraph it was asked for in, leaving each whole.
+  it.each([
+    ['a list', [ol(li(p('one')), li(p('two')))], 'one', 'orderedList tableOfContents orderedList'],
+    ['a cell', [p('A'), { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [p('cell')] }] }] }], 'cell', 'paragraph table tableOfContents'],
+    ['a nested cell', [{ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [p('outer'),
+      { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [p('inner')] }] }] }] }] }] }], 'inner', 'table tableOfContents'],
+    ['a text box', [{ type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 160, height: 60 }, content: [p('boxed')] }] }], 'boxed', 'paragraph tableOfContents'],
+  ])('goes beside %s, not into it', (_where, content, at, want) => {
+    // jsdom has none, and a text box's node view fits itself through one.
+    (globalThis as { ResizeObserver?: unknown }).ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
+    const ed = open(content);
+    const before = ed.state.doc.textContent;
+    caretIn(ed, at);
+    expect(ed.commands.setTableOfContents('toc')).toBe(true);
+    expect(ed.state.doc.content.content.map((n) => n.type.name).join(' ').replace(/ paragraph$/, '')).toBe(want);
+    expect(ed.state.doc.textContent).toBe(before);
+  });
 });
 
 // Nine levels, the deepest a .docx numbers: indenting further does nothing, as at any limit.
