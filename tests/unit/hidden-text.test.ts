@@ -13,6 +13,7 @@ import { countText } from '../../src/lib/utils/wordCount';
 import { buildBodyHtml } from '../../src/lib/export/pdf';
 import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
 import { revisions } from '../../src/lib/editor/extensions/trackChanges';
+import { setStyleSheet, styleSheet } from '../../src/lib/styles/sheet.svelte';
 
 type N = any;
 
@@ -194,7 +195,8 @@ describe('hidden text in the editor', () => {
     const sheet = builtinStyleSheet();
     sheet.character.Secret = { name: 'Secret', parent: null, next: null, para: {}, text: { hidden: true } };
     const css = styleCss(sheet);
-    expect(css).toMatch(/\.paper:not\(\.show-formatting-marks\) \.tiptap \[data-char-style="Secret"\] \{\s*display: none/);
+    // Not over a run that shows itself inside the style: its element stays, run by run.
+    expect(css).toMatch(/\.paper:not\(\.show-formatting-marks\) \.tiptap \[data-char-style="Secret"\]:not\(:has\(\[data-hidden='false'\]\)\) \{\s*display: none/);
     expect(css).toMatch(/\.paper\.show-formatting-marks \.tiptap \[data-char-style="Secret"\] \{\s*text-decoration-line: underline;\s*text-decoration-style: dotted/);
   });
 
@@ -231,6 +233,39 @@ describe('hidden text in the editor', () => {
     const host = document.createElement('div');
     host.innerHTML = buildBodyHtml(doc);
     expect(flags(host)).toEqual([false, true, false]);
+  });
+
+  it('resolves hiding through character and paragraph styles for the page, find, count and print', () => {
+    const was = styleSheet();
+    const sheet = builtinStyleSheet();
+    sheet.paragraph.Hidden = { name: 'Hidden', parent: 'Standard', next: null, para: {}, text: { hidden: true } };
+    sheet.character.Secret = { name: 'Secret', parent: null, next: null, para: {}, text: { hidden: true } };
+    setStyleSheet(sheet);
+    const secret = (text: string) => ({ type: 'text', text, marks: [{ type: 'charStyle', attrs: { name: 'Secret' } }] });
+    const doc = { type: 'doc', content: [
+      { type: 'paragraph', content: [secret('alpha')] },
+      { type: 'paragraph', attrs: { styleName: 'Hidden' }, content: [T('beta')] },
+      { type: 'paragraph', attrs: { styleName: 'Hidden' }, content: [T('gamma '), T('delta', { hidden: false })] },
+      { type: 'paragraph', content: [T('shown '), secret('epsilon'), { type: 'text', text: 'zeta', marks: [{ type: 'charStyle', attrs: { name: 'Secret' } }, { type: 'textStyle', attrs: { hidden: false } }] }] },
+    ] };
+    const editor = new Editor({ extensions, content: doc });
+    try {
+      const ps = [...editor.view.dom.querySelectorAll('p')];
+      expect(ps.map((p) => p.classList.contains('pm-hidden-block'))).toEqual([true, true, false, false]);
+      const hiddenWords = [...editor.view.dom.querySelectorAll('.pm-hidden')].map((e) => e.textContent);
+      expect(hiddenWords).toEqual(['gamma ', 'epsilon']);
+      for (const [term, n] of [['alpha', 0], ['beta', 0], ['gamma', 0], ['delta', 1], ['epsilon', 0], ['zeta', 1]] as const) {
+        editor.commands.setSearch({ term, matchCase: false, wholeWord: false, useRegex: false });
+        expect(searchMatches(editor.state).matches, term).toHaveLength(n);
+      }
+      expect(countText(editor.state.doc, 0, editor.state.doc.content.size).words).toBe(3);
+      const host = document.createElement('div');
+      host.innerHTML = buildBodyHtml(doc);
+      expect([...host.querySelectorAll('p')].map((p) => p.classList.contains('pm-hidden-block'))).toEqual([true, true, false, false]);
+    } finally {
+      editor.destroy();
+      setStyleSheet(was);
+    }
   });
 
   it('is recorded as a format change when changes are recorded', () => {

@@ -7,7 +7,7 @@ import type { Node as PmNode, Schema } from '@tiptap/pm/model';
 import { blockStyleName } from './paragraphStyle';
 import { markupView } from '../../storage/markup.svelte';
 import { highlightPlugin } from './highlights';
-import { hiddenTextShown, isHiddenRun } from './hiddenText';
+import { hiddenTextShown, paraHides, runHidden } from './hiddenText';
 import { scrollPosIntoView } from './overlay';
 import type { StyleSheet } from '../../styles/styleSheet';
 
@@ -159,9 +159,10 @@ function findMatches(doc: PmNode, re: RegExp | null, format?: FormatSpec, fold =
     const map: number[] = []; // map[i] = doc position of char i
     const ends: number[] = []; // ends[i] = doc position after char i and the marks it carries
     const ok: boolean[] = []; // ok[i] = char i carries every mark the search asks for
+    const para = skipHidden && paraHides(node);
     node.forEach((child, offset) => {
       if (child.marks.some((m) => m.type.name === unread)) return;
-      if (skipHidden && isHiddenRun(child.marks)) return;
+      if (skipHidden && runHidden(child.marks, para)) return;
       const marked = !format || runMatches(child.marks, format, wanted);
       if (child.isText) {
         const t = child.text ?? '';

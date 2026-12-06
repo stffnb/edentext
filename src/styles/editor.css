@@ -1687,7 +1687,7 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 /* Hidden text (hiddenText.ts): out of the page and its layout, shown dotted under the
    formatting marks. A paragraph all of it hidden keeps no line and no spacing either.
    The style rules for a hiding style come from styleSheet.ts (hiddenRules). */
-.paper:not(.show-formatting-marks) .tiptap [data-hidden='true'] {
+.paper:not(.show-formatting-marks) .tiptap :is([data-hidden='true'], .pm-hidden) {
   display: none;
 }
 .paper:not(.show-formatting-marks) .tiptap .pm-hidden-block {
@@ -1709,7 +1709,7 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 .paper[data-spacing-model='max']:not(.show-formatting-marks) .tiptap li.pm-hidden-item {
   counter-increment: list-item 0;
 }
-.paper.show-formatting-marks .tiptap [data-hidden='true'] {
+.paper.show-formatting-marks .tiptap :is([data-hidden='true'], .pm-hidden) {
   text-decoration-line: underline;
   text-decoration-style: dotted;
 }
@@ -2008,7 +2008,7 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   .paper .tiptap [data-foreign-field]:empty {
     padding-inline: 0;
   }
-  .paper .tiptap [data-hidden='true'] {
+  .paper .tiptap :is([data-hidden='true'], .pm-hidden) {
     display: none;
   }
   .paper .tiptap li.pm-hidden-item {

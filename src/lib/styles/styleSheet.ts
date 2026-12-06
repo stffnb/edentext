@@ -545,12 +545,15 @@ function declarations(r: ResolvedStyle): string[] {
 // Hidden text leaves the page and the printout, unless the formatting marks show it
 // (dotted, as a word processor marks it); a hidden paragraph keeps no line, no space.
 // editor.css holds the same rules for a run's own `data-hidden` and `.pm-hidden-block`.
+// An element holding a run that shows itself (`hidden: false`) stays: hiddenText.ts
+// hides the rest of it run by run.
 const HIDE_BLOCK = 'height: 0 !important; min-height: 0 !important; margin-block: 0 !important; padding-block: 0 !important; border-block-width: 0 !important; overflow: hidden';
 function hiddenRules(selector: string, block: boolean): string[] {
   const hide = block ? HIDE_BLOCK : 'display: none';
+  const all = `${selector}:not(:has([data-hidden='false']))`;
   return [
-    `.paper:not(.show-formatting-marks) .tiptap ${selector} {\n  ${hide};\n}`,
-    `@media print {\n  .paper .tiptap ${selector} {\n    ${hide};\n  }\n}`,
+    `.paper:not(.show-formatting-marks) .tiptap ${all} {\n  ${hide};\n}`,
+    `@media print {\n  .paper .tiptap ${all} {\n    ${hide};\n  }\n}`,
     `.paper.show-formatting-marks .tiptap ${selector} {\n  text-decoration-line: underline;\n  text-decoration-style: dotted;\n}`,
   ];
 }

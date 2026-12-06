@@ -10,6 +10,7 @@ import { DEFAULT_MARGINS, PX_PER_CM, type PageMargins } from '../storage/pageMar
 import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
 import { hfIsEmpty, type HfDoc } from '../storage/headerFooter';
 import { extensions } from '../editor/extensions';
+import { paraHides, runHidden } from '../editor/extensions/hiddenText';
 import { columnPercents } from '../editor/extensions/tableView';
 import { effectiveOrderedDef, formatOrdinal } from '../utils/orderedListTypes';
 import { defaultBulletChar } from '../utils/bulletListTypes';
@@ -660,9 +661,26 @@ export function hoistTextBoxes(json: Json): Json {
 
 // JSON → clean HTML, re-inserting the percentage <colgroup>s the table node view
 // builds at runtime but generateHTML omits (matches the editor's column widths).
+// Every run a style hides carries the hidden attr itself, and every empty paragraph one
+// hides a hidden mark: the page is static HTML, which no decoration reaches.
+function bakeStyleHidden(n: Json): Json {
+  if (!n || typeof n !== 'object') return n;
+  if (n.type === 'paragraph' || n.type === 'heading') {
+    const para = paraHides(n);
+    if (!n.content?.length) return para && typeof n.attrs?.hiddenMark !== 'boolean' ? { ...n, attrs: { ...n.attrs, hiddenMark: true } } : n;
+    return { ...n, content: n.content.map((c: Json) => {
+      const own = c.marks?.find((m: Json) => m.type === 'textStyle');
+      if (c.type !== 'text' || typeof own?.attrs?.hidden === 'boolean' || !runHidden(c.marks, para)) return c;
+      const marks = (c.marks ?? []).filter((m: Json) => m !== own);
+      return { ...c, marks: [...marks, { type: 'textStyle', attrs: { ...own?.attrs, hidden: true } }] };
+    }) };
+  }
+  return n.content ? { ...n, content: n.content.map(bakeStyleHidden) } : n;
+}
+
 export function buildBodyHtml(json: Json): string {
   const host = document.createElement('div');
-  host.innerHTML = generateHTML(hoistTextBoxes(json), extensions);
+  host.innerHTML = generateHTML(hoistTextBoxes(bakeStyleHidden(json)), extensions);
   // The two empty paragraphs the split above leaves around each box. A blank line the
   // reader wrote sits one further out, so immediate adjacency picks only the artifacts.
   for (const box of Array.from(host.querySelectorAll('div[data-textbox]'))) {

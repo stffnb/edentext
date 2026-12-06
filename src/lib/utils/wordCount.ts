@@ -1,5 +1,5 @@
 import type { Node as PmNode } from 'prosemirror-model';
-import { hiddenTextShown, isHiddenRun } from '../editor/extensions/hiddenText';
+import { hiddenTextShown, hidingStyles, paraHides, runHidden } from '../editor/extensions/hiddenText';
 
 export interface TextStats {
   words: number;
@@ -40,11 +40,17 @@ export function countText(doc: PmNode, from: number, to: number): TextStats {
 // textBetween without the hidden runs.
 function shownText(doc: PmNode, from: number, to: number): string {
   let text = '';
-  doc.nodesBetween(from, to, (node, pos) => {
+  const paras = new Map<PmNode, boolean>();
+  const hidden = (node: PmNode, parent: PmNode | null) => {
+    let para = parent ? paras.get(parent) : false;
+    if (para == null) paras.set(parent!, (para = paraHides(parent!)));
+    return runHidden(node.marks, para);
+  };
+  doc.nodesBetween(from, to, (node, pos, parent) => {
     if (node.isText) {
-      if (!isHiddenRun(node.marks)) text += node.text!.slice(Math.max(from, pos) - pos, to - pos);
+      if (!hidden(node, parent)) text += node.text!.slice(Math.max(from, pos) - pos, to - pos);
     } else if (node.isLeaf) {
-      if (!isHiddenRun(node.marks)) text += leafText(node);
+      if (!hidden(node, parent)) text += leafText(node);
     } else if (node.isBlock && text && !text.endsWith('\n')) text += '\n';
     return true;
   });
@@ -67,10 +73,16 @@ function rangeText(doc: PmNode, from: number, to: number, skipHidden: boolean): 
 
 // The whole document as the sum of its top-level blocks, each kept per node: a block
 // boundary is a word boundary, so the counts add up, and an edit recounts one block.
-const blockStats = [new WeakMap<PmNode, TextStats>(), new WeakMap<PmNode, TextStats>()];
+// Hidden text skipped, the counts also depend on the styles that hide (`hidingStyles`).
+const blockStats = new Map<string, WeakMap<PmNode, TextStats>>();
 function wholeText(doc: PmNode, skipHidden: boolean): TextStats {
   const sum: TextStats = { words: 0, charsWithSpaces: 0, charsNoSpaces: 0, paragraphs: 0 };
-  const cache = blockStats[skipHidden ? 1 : 0];
+  const key = skipHidden ? `-${hidingStyles()}` : '+';
+  let cache = blockStats.get(key);
+  if (!cache) {
+    if (blockStats.size > 8) blockStats.clear();
+    blockStats.set(key, (cache = new WeakMap()));
+  }
   doc.forEach((block, offset) => {
     let s = cache.get(block);
     if (!s) cache.set(block, (s = rangeText(doc, offset, offset + block.nodeSize, skipHidden)));
