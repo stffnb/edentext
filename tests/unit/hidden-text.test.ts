@@ -217,6 +217,22 @@ describe('hidden text in the editor', () => {
     expect([...host.querySelectorAll('p')].map((p) => p.classList.contains('pm-hidden-block'))).toEqual([true, false]);
   });
 
+  it('takes a list item all of it hidden out of the list, in the editor and the printed page', () => {
+    const P = (...c: N[]) => ({ type: 'paragraph', content: c });
+    const doc = { type: 'doc', content: [{ type: 'orderedList', content: [
+      { type: 'listItem', content: [P(T('one'))] },
+      { type: 'listItem', content: [P(T('two', { hidden: true }))] },
+      { type: 'listItem', content: [P(T('three ')), P(T('more', { hidden: true }))] },
+    ] }] };
+    const editor = new Editor({ extensions, content: doc });
+    const flags = (root: Element) => [...root.querySelectorAll('li')].map((li) => li.classList.contains('pm-hidden-item'));
+    expect(flags(editor.view.dom)).toEqual([false, true, false]);
+    editor.destroy();
+    const host = document.createElement('div');
+    host.innerHTML = buildBodyHtml(doc);
+    expect(flags(host)).toEqual([false, true, false]);
+  });
+
   it('is recorded as a format change when changes are recorded', () => {
     const editor = new Editor({ extensions, content: '<p>one two</p>' });
     setRecordChanges(true);

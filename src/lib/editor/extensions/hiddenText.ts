@@ -40,6 +40,18 @@ export function hiddenTextShown(dom?: Element | null): boolean {
 
 const key = new PluginKey<DecorationSet>('hiddenText');
 
+/** A list item all of whose paragraphs hide: it takes no line and shows no label. */
+export function isHiddenItem(item: PMNode): boolean {
+  let any = false, all = true;
+  item.descendants((node) => {
+    if (!all || !node.isTextblock) return all;
+    any = true;
+    all = isHiddenBlock(node);
+    return false;
+  });
+  return any && all;
+}
+
 function hiddenBlocks(block: PMNode): BlockDeco[] {
   const out: BlockDeco[] = [];
   if (block.isTextblock) {
@@ -47,6 +59,7 @@ function hiddenBlocks(block: PMNode): BlockDeco[] {
     return out;
   }
   block.descendants((node, pos) => {
+    if (node.type.name === 'listItem' && isHiddenItem(node)) out.push({ from: pos + 1, to: pos + 1 + node.nodeSize, attrs: { class: 'pm-hidden-item' } });
     if (!node.isTextblock) return true;
     if (isHiddenBlock(node)) out.push({ from: pos + 1, to: pos + 1 + node.nodeSize, attrs: { class: 'pm-hidden-block' } });
     return false;

@@ -150,8 +150,10 @@ function collectRuns(root: HTMLElement): Run[] {
   return runs;
 }
 
-// An item opening with a sub-list has no label and counts nothing (listStyle.ts).
-const labelless = (li: Element) => /^(UL|OL)$/.test(li.firstElementChild?.tagName ?? '');
+// An item opening with a sub-list has no label and counts nothing (listStyle.ts), nor
+// does a hidden one in a Word layout (editor.css, pm-hidden-item).
+const labelless = (li: Element) => /^(UL|OL)$/.test(li.firstElementChild?.tagName ?? '')
+  || (li.classList.contains('pm-hidden-item') && !!li.closest('[data-spacing-model="max"]'));
 
 // 1-based ordinal of a li within its list (start attr respected); an item without a
 // label stands in a chain at the count before it, as the counter it leaves alone does.
@@ -690,6 +692,10 @@ export function buildBodyHtml(json: Json): string {
   // decoration does in the editor.
   host.querySelectorAll('p, h1, h2, h3, h4, h5, h6').forEach((el) => {
     if (el.firstChild ? !showsText(el) : el.getAttribute('data-hidden-mark') === 'true') el.classList.add('pm-hidden-block');
+  });
+  host.querySelectorAll('li').forEach((li) => {
+    const blocks = li.querySelectorAll('p, h1, h2, h3, h4, h5, h6');
+    if (blocks.length && [...blocks].every((b) => b.classList.contains('pm-hidden-block'))) li.classList.add('pm-hidden-item');
   });
   // generateHTML omits ProseMirror's trailing <br>, so empty textblocks collapse to zero
   // height and blank lines vanish in print. Re-add a break so each keeps a line.

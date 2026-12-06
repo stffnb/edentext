@@ -1698,6 +1698,17 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   border-block-width: 0 !important;
   overflow: hidden;
 }
+/* A hidden list item keeps no line and no label; in a Word layout it does not count
+   either, as Word numbers only what it shows (LibreOffice counts it, probed). */
+.paper:not(.show-formatting-marks) .tiptap li.pm-hidden-item {
+  height: 0 !important;
+  margin-block: 0 !important;
+  padding-block: 0 !important;
+  overflow: hidden;
+}
+.paper[data-spacing-model='max']:not(.show-formatting-marks) .tiptap li.pm-hidden-item {
+  counter-increment: list-item 0;
+}
 .paper.show-formatting-marks .tiptap [data-hidden='true'] {
   text-decoration-line: underline;
   text-decoration-style: dotted;
@@ -1999,6 +2010,15 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   }
   .paper .tiptap [data-hidden='true'] {
     display: none;
+  }
+  .paper .tiptap li.pm-hidden-item {
+    height: 0 !important;
+    margin-block: 0 !important;
+    padding-block: 0 !important;
+    overflow: hidden;
+  }
+  .paper[data-spacing-model='max'] .tiptap li.pm-hidden-item {
+    counter-increment: list-item 0;
   }
   .paper .tiptap .pm-hidden-block {
     height: 0 !important;
