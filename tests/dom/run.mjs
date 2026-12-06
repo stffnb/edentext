@@ -1542,6 +1542,24 @@ try {
     }
   }
   check(tabbed.length === 0, `Tab and Shift+Tab leave a selected object in place (${tabbed.join(', ')})`);
+  // A typed key leaves a frame selected whole in place, and replaces a picture.
+  const typedOver = [];
+  for (const type of ['textBox', 'image']) {
+    await page.evaluate((t) => {
+      const ed = document.querySelector('.tiptap').editor;
+      let at = -1;
+      ed.state.doc.descendants((n, p) => { if (at < 0 && n.type.name === t) at = p; });
+      ed.chain().focus().setNodeSelection(at).run();
+    }, type);
+    await page.keyboard.type('q');
+    typedOver.push(await page.evaluate((t) => {
+      const ed = document.querySelector('.tiptap').editor;
+      let n = 0;
+      ed.state.doc.descendants((c) => { if (c.type.name === t) n++; });
+      return `${t}:${n}:${ed.state.doc.textContent.includes('q')}`;
+    }, type));
+  }
+  check(typedOver.join() === 'textBox:1:false,image:0:true', `typing keeps a selected frame and replaces a selected picture (${typedOver.join()})`);
   // Behind the text: the frame leaves the flow (so the paragraph loses its height again)
   // and is then moved by its own offsets, since there is no text position to re-anchor to.
   await page.evaluate((d) => localStorage.setItem('edentext-doc', JSON.stringify(d)), { type: 'doc', content: [

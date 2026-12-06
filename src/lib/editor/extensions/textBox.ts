@@ -665,6 +665,16 @@ export const TextBox = Node.create({
         },
         props: {
           clipboardSerializer,
+          // A frame selected whole stays on a stray keystroke, as in both word processors;
+          // Delete, Backspace and Cut still take it. A picture is replaced, as there.
+          handleTextInput: (view) => boxSelected(view.state),
+          handleDOMEvents: {
+            beforeinput(view, event) {
+              if (!boxSelected(view.state) || !/^insert(Text|ReplacementText)?$/.test(event.inputType)) return false;
+              event.preventDefault();
+              return true;
+            },
+          },
           decorations(state) {
             const known = decoSets.get(state);
             if (known) return known;
@@ -691,6 +701,8 @@ export const TextBox = Node.create({
     ];
   },
 });
+
+const boxSelected = (state: EditorState) => state.selection instanceof NodeSelection && state.selection.node.type.name === 'textBox';
 
 // Every view of a state asks for the same set, and a selection change keeps the doc:
 // the walk runs once per doc and the set once per state, not once per pane.
