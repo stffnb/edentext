@@ -56,7 +56,7 @@
     <div class="body">
       <label>
         <span>{request.label}</span>
-        <input bind:this={inputEl} bind:value={request.value} onkeydown={(e) => e.key === 'Enter' && finish(request!.value)} />
+        <input bind:this={inputEl} bind:value={request.value} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); finish(request!.value); } }} />
       </label>
       {#if request.hint}<p>{request.hint}</p>{/if}
       <div class="actions">

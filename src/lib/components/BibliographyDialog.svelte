@@ -46,7 +46,7 @@
 
     <label class="row">
       <span>{t().bibliography.identifier}</span>
-      <input bind:value={identifier} onkeydown={(e) => { if (e.key === 'Enter') insert(); }} />
+      <input bind:value={identifier} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); insert(); } }} />
     </label>
 
     <label class="row">
@@ -62,7 +62,7 @@
         <input
           value={fields[f] ?? ''}
           oninput={(e) => (fields = { ...fields, [f]: e.currentTarget.value })}
-          onkeydown={(e) => { if (e.key === 'Enter') insert(); }}
+          onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); insert(); } }}
         />
       </label>
     {/each}

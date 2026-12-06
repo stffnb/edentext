@@ -47,7 +47,7 @@
     {#if askName}
       <label>
         {t().app.documentName}
-        <input bind:this={inputEl} bind:value {placeholder} onkeydown={(e) => e.key === 'Enter' && kind && pick(kind)} />
+        <input bind:this={inputEl} bind:value {placeholder} onkeydown={(e) => { if (e.key === 'Enter' && kind) { e.preventDefault(); pick(kind); } }} />
       </label>
     {/if}
     {#if !kind}

@@ -2888,6 +2888,28 @@ try {
     web.close();
   }
 
+  // Enter in a dialog's field acts as its OK, once: the dialog closes on keydown, and the
+  // Enter must not then reach the ribbon button focus returns to and open it again.
+  {
+    const cp = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
+    collectErrors(cp, pageErrors, 'caption: ');
+    await cp.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
+    await cp.waitForSelector('.tiptap-host .tiptap', { timeout: 15_000 });
+    await cp.click('.tiptap-host .tiptap');
+    await cp.keyboard.type('Body');
+    await cp.locator('.ribbon-tab', { hasText: 'References' }).first().click();
+    await cp.getByRole('button', { name: 'Caption', exact: true }).first().click();
+    const field = cp.locator('dialog[open] input').nth(2);
+    await field.fill('Hello');
+    await field.press('Enter');
+    await cp.waitForTimeout(300);
+    const captions = await cp.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.getJSON().content
+      .filter((n) => (n.content ?? []).some((c) => c.type === 'sequenceField')).length);
+    const stillOpen = await cp.locator('dialog[open]').count();
+    check(captions === 1 && stillOpen === 0, `Enter in the caption dialog inserts one caption and closes it (${captions} captions, ${stillOpen} dialogs open)`);
+    await cp.close();
+  }
+
 } catch (err) {
   const at = (err.stack ?? '').split('\n').filter((l) => l.includes('dom/run.mjs')).map((l) => l.trim().replace(/^at /, '')).join(' ← ');
   check(false, `dom run threw: ${err.message ?? err}${at ? ` (at ${at})` : ''}`);

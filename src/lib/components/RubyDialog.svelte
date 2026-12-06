@@ -49,7 +49,7 @@
     </label>
     <label class="row">
       <span>{t().ruby.reading}</span>
-      <input bind:value={reading} onkeydown={(e) => e.key === 'Enter' && insert()} />
+      <input bind:value={reading} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); insert(); } }} />
     </label>
 
     {#if base.trim()}

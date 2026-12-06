@@ -72,7 +72,7 @@
       <span>{t().caption.text}</span>
       <input
         bind:value={text}
-        onkeydown={(e) => { if (e.key === 'Enter') insert(); }}
+        onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); insert(); } }}
       />
     </label>
 

@@ -96,7 +96,7 @@
           bind:value={password}
           autocomplete="off"
           spellcheck="false"
-          onkeydown={(e) => { if (e.key === 'Enter' && canApply) apply(password); }}
+          onkeydown={(e) => { if (e.key === 'Enter' && canApply) { e.preventDefault(); apply(password); } }}
         />
       </label>
       {@render peek()}
@@ -111,7 +111,7 @@
             bind:value={repeat}
             autocomplete="off"
             spellcheck="false"
-            onkeydown={(e) => { if (e.key === 'Enter' && canApply) apply(password); }}
+            onkeydown={(e) => { if (e.key === 'Enter' && canApply) { e.preventDefault(); apply(password); } }}
           />
         </label>
         {@render peek()}
