@@ -127,6 +127,7 @@
   import { DEFAULT_SHORTCUTS, matchesEvent, shortcutHint } from './lib/editor/shortcuts';
   import { localizeImportMessage } from './lib/i18n/importMessages';
   import { unsupportedType, unsupportedError } from './lib/import/fileType';
+  import { focusInPlace } from './lib/editor/extensions/overlay';
   import { unavailableFonts } from './lib/utils/fontDetect';
   import { registerEmbeddedFonts, clearEmbeddedFonts, embeddedFonts } from './lib/fonts/embeddedFonts';
   import { saveEmbeddedFonts, loadEmbeddedFonts, clearEmbeddedFontStore } from './lib/storage/embeddedFontStore';
@@ -413,6 +414,26 @@
   $effect(() => { if (documentEpoch) { abortAiRequests(); resetAiChat(); } });
   // Dictation writes into the editor with the focus; another document or switching it off ends it.
   onMount(() => bindDictation(() => activeEditor, () => tagForLanguage(documentLanguage)));
+  // A dialog closed without placing the caret (Escape, Cancel) hands the keys back to the
+  // text, not to the button that opened it; a field that opened it keeps them. So does an
+  // Escape that closed a menu or a box and left nothing focused.
+  onMount(() => {
+    const back = (onlyUnfocused: boolean) => setTimeout(() => {
+      if (document.querySelector('dialog[open]')) return;
+      const active = document.activeElement;
+      if (onlyUnfocused ? active && active !== document.body : active?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      const view = (activeEditor as Editor | null)?.view;
+      if (view && !view.isDestroyed) focusInPlace(view);
+    });
+    const onClose = () => back(false);
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') back(true); };
+    document.addEventListener('close', onClose, true);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('close', onClose, true);
+      window.removeEventListener('keydown', onKey);
+    };
+  });
   $effect(() => { if (documentEpoch || !dictationAvailable()) untrack(() => stopDictation(true)); });
   function openAiChat(prefill: string, send = false) {
     aiOpen = true;

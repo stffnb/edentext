@@ -429,6 +429,29 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
   // has scrolled to, so they change only when the caret moves to another page.
   let hfEditingPage = $state(1);
   let caretPage = $state(1);
+
+  // Leaving a zone (Escape, its close button, the ribbon) hands the keys back to the body:
+  // the caret where it was if that is on the zone's page, else at that page's start.
+  let hfWasOpen = false;
+  $effect(() => {
+    if (hfActive) { hfWasOpen = true; return; }
+    if (!hfWasOpen) return;
+    hfWasOpen = false;
+    const page = untrack(() => hfEditingPage);
+    queueMicrotask(() => {
+      const view = editor?.view;
+      const active = document.activeElement as HTMLElement | null;
+      if (!view || view.hasFocus() || hfActive) return;
+      // A field or a dialog that took the focus keeps it.
+      if (active?.closest('dialog[open], input, textarea, select, [contenteditable="true"]')) return;
+      if (untrack(() => caretPage) !== page) {
+        const box = pageBoxes[page - 1], paper = papers[0];
+        const block = box && paper ? pageStartBlock(paper, box.top, box.top + box.height) : null;
+        if (block) view.dispatch(view.state.tr.setSelection(Selection.near(view.state.doc.resolve(view.posAtDOM(block, 0)))).setMeta('addToHistory', false));
+      }
+      view.focus();
+    });
+  });
   let rulerPage = $derived(hfActive ? hfEditingPage : Math.max(1, Math.min(numPages, caretPage)));
   // That page's own paper and margins, an even page of a mirrored setup swapping its sides.
   let rulerGeometry = $derived.by(() => {

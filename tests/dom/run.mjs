@@ -2895,8 +2895,8 @@ try {
     collectErrors(cp, pageErrors, 'caption: ');
     await cp.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
     await cp.waitForSelector('.tiptap-host .tiptap', { timeout: 15_000 });
+    await cp.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent('<p>Body</p>'));
     await cp.click('.tiptap-host .tiptap');
-    await cp.keyboard.type('Body');
     await cp.locator('.ribbon-tab', { hasText: 'References' }).first().click();
     await cp.getByRole('button', { name: 'Caption', exact: true }).first().click();
     const field = cp.locator('dialog[open] input').nth(2);
@@ -2908,6 +2908,114 @@ try {
     const stillOpen = await cp.locator('dialog[open]').count();
     check(captions === 1 && stillOpen === 0, `Enter in the caption dialog inserts one caption and closes it (${captions} captions, ${stillOpen} dialogs open)`);
     await cp.close();
+  }
+
+  // Leaving a header or footer puts the caret back in the body, where it was when that is
+  // on the zone's page, else at the page's start: the next keys type there at once.
+  {
+    const fp = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
+    collectErrors(fp, pageErrors, 'leave zone: ');
+    await fp.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
+    await fp.waitForSelector('.tiptap-host .tiptap', { timeout: 15_000 });
+    const body = () => fp.evaluate(() => {
+      const { doc } = document.querySelector('.tiptap-host .tiptap').editor.state;
+      return doc.textBetween(0, doc.content.size, '|');
+    });
+    const setCaret = () => fp.evaluate(() => {
+      const editor = document.querySelector('.tiptap-host .tiptap').editor;
+      editor.commands.setContent('<p>Alpha</p><p>Beta</p>');
+      editor.commands.focus(3);
+    });
+    const open = async (zone) => {
+      const el = fp.locator(`.hf-zone.hf-${zone}`).first();
+      await el.dblclick({ timeout: 5000 }).catch(() => el.dispatchEvent('dblclick'));
+      await fp.waitForFunction(() => document.activeElement?.closest?.('.hf-active'), null, { timeout: 5000 });
+      await fp.keyboard.type('H');
+    };
+    const left = [];
+    for (const [zone, how] of [['header', 'Escape'], ['footer', 'Escape'], ['header', 'done']]) {
+      await setCaret();
+      await open(zone);
+      if (how === 'Escape') await fp.keyboard.press('Escape');
+      else await fp.locator('[data-cmd="closeHf"]').click();
+      await fp.keyboard.type('Z');
+      left.push(`${zone}/${how}: ${await body()}`);
+    }
+    check(left.every((l) => l.endsWith('AlZpha|Beta')),
+      `leaving a header or footer by Escape or its close button types on in the body at the caret (${left.join(', ')})`);
+    // A dialog closed without a change, a menu closed by Escape and a comment box left by
+    // Escape hand the keys back to the text, not to the button that opened them.
+    const back = [];
+    const leaves = {
+      'dialog Escape': async () => {
+        await fp.locator('.ribbon-tab', { hasText: 'References' }).first().click();
+        await fp.getByRole('button', { name: 'Caption', exact: true }).first().click();
+        await fp.waitForSelector('dialog[open]');
+        await fp.keyboard.press('Escape');
+      },
+      'dialog Cancel': async () => {
+        await fp.getByRole('button', { name: 'Caption', exact: true }).first().click();
+        await fp.locator('dialog[open] button', { hasText: 'Cancel' }).click();
+      },
+      'menu from the search': async () => {
+        await fp.locator('.cmd-search input').click();
+        await fp.keyboard.type('Paragraph shading');
+        await fp.keyboard.press('Enter');
+        await fp.waitForTimeout(300);
+        await fp.keyboard.press('Escape');
+      },
+      'comment edit': async () => {
+        // A draft opens the comments pane; the comment added after it shows its card there.
+        await fp.evaluate(() => {
+          localStorage.setItem('edentext-user-name', 'Tester');
+          const editor = document.querySelector('.tiptap-host .tiptap').editor;
+          editor.commands.setTextSelection({ from: 2, to: 4 });
+          editor.commands.startCommentDraft();
+        });
+        await fp.waitForFunction(() => document.activeElement?.tagName === 'TEXTAREA', null, { timeout: 5000 });
+        await fp.keyboard.press('Escape');
+        await fp.evaluate(() => {
+          const editor = document.querySelector('.tiptap-host .tiptap').editor;
+          editor.commands.setTextSelection({ from: 2, to: 4 });
+          editor.commands.addComment({ author: 'Tester', text: 'note' });
+          editor.commands.setTextSelection(3);
+        });
+        await fp.locator('button.tool.edit').first().click();
+        await fp.waitForFunction(() => document.activeElement?.tagName === 'TEXTAREA', null, { timeout: 5000 });
+        await fp.keyboard.press('Escape');
+      },
+    };
+    for (const [how, leave] of Object.entries(leaves)) {
+      await setCaret();
+      await leave();
+      await fp.waitForTimeout(100);
+      await fp.keyboard.type('Z');
+      back.push(`${how}: ${await body()}`);
+    }
+    check(back.every((l) => l.endsWith('AlZpha|Beta')),
+      `closing a dialog, a menu or a comment box types on in the body at the caret (${back.join(', ')})`);
+    // The caret on another page than the zone's goes to the start of the zone's page.
+    await fp.evaluate(() => {
+      const editor = document.querySelector('.tiptap-host .tiptap').editor;
+      editor.commands.setContent(Array.from({ length: 80 }, (_, i) => `<p>Line ${i + 1}</p>`).join(''));
+      editor.commands.focus(3);
+    });
+    await fp.waitForFunction(() => document.querySelectorAll('.hf-zone.hf-header').length > 1, null, { timeout: 10_000 });
+    const second = fp.locator('.hf-zone.hf-header').nth(1);
+    await second.scrollIntoViewIfNeeded();
+    await second.dblclick({ timeout: 5000 }).catch(() => second.dispatchEvent('dblclick'));
+    await fp.waitForFunction(() => document.activeElement?.closest?.('.hf-active'), null, { timeout: 5000 });
+    await fp.keyboard.press('Escape');
+    await fp.keyboard.type('Z');
+    const landed = await fp.evaluate((zoneTop) => {
+      const paras = [...document.querySelectorAll('.tiptap-host .tiptap > p')];
+      const el = paras.find((p) => p.textContent.startsWith('Z'));
+      const first = paras.find((p) => p.getBoundingClientRect().top > zoneTop);
+      return { text: el?.textContent, first: first === el };
+    }, (await second.boundingBox()).y);
+    check(landed.first && landed.text !== 'ZLine 1',
+      `leaving the header of a page the caret is not on types at that page's start (${JSON.stringify(landed)})`);
+    await fp.close();
   }
 
 } catch (err) {

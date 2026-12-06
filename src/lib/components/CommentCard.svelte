@@ -41,6 +41,14 @@
     editing = !editing;
   }
 
+  // Leaving the card's box without a change hands the keys back to the text, as a change does.
+  function stopEditing() {
+    editing = false;
+    replying = false;
+    reply = '';
+    if (editor) focusInPlace(editor.view);
+  }
+
   function commit() {
     if (editor) { editor.chain().updateComment(c.id, { text: draft.trim() }).run(); focusInPlace(editor.view); }
     editing = false;
@@ -102,10 +110,10 @@
     use:focus
     use:autosize={draft}
     bind:value={draft}
-    onkeydown={(e) => { if (e.key === 'Escape') editing = false; else if (isSubmitKey(e)) commit(); }}
+    onkeydown={(e) => { if (e.key === 'Escape') stopEditing(); else if (isSubmitKey(e)) commit(); }}
   ></textarea>
   <div class="actions">
-    <button onclick={() => (editing = false)}>{t().common.cancel}</button>
+    <button onclick={stopEditing}>{t().common.cancel}</button>
     <button class="primary" onclick={commit}>{t().common.ok}</button>
   </div>
 {:else if full}
@@ -144,11 +152,11 @@
     bind:this={replyBox}
     bind:value={reply}
     placeholder={t().comments.reply}
-    onkeydown={(e) => { if (e.key === 'Escape') replying = false; else if (isSubmitKey(e)) sendReply(); }}
+    onkeydown={(e) => { if (e.key === 'Escape') stopEditing(); else if (isSubmitKey(e)) sendReply(); }}
   ></textarea>
   <MentionSuggest box={replyBox} />
   <div class="actions">
-    <button onclick={() => { replying = false; reply = ''; }}>{t().common.cancel}</button>
+    <button onclick={stopEditing}>{t().common.cancel}</button>
     <button class="primary" onclick={sendReply}>{t().comments.reply}</button>
   </div>
 {:else if !editing && !folded}
