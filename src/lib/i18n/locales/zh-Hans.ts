@@ -1757,6 +1757,14 @@ const zhHans: Messages = {
     docxMissing: '不是有效的 .docx 文件（缺少 word/document.xml）。',
     docxNoBody: '不是 Word 文档（没有 w:body）。',
     encryptionUnsupported: '此文档使用了不受支持的加密方式。',
+    unsupportedDoc: '这是 Word 97–2003 文档（.doc），编辑器无法打开这种旧格式。请在 Word 或 LibreOffice 中打开它，另存为 .docx 或 .odt，再在这里打开那个文件。',
+    unsupportedOffice: '这是较旧的 Microsoft Office 文件，不是 .odt 或 .docx 格式的文本文档，因此编辑器无法打开。',
+    unsupportedRtf: '这是 RTF 文档，编辑器无法打开。请在 Word 或 LibreOffice 中打开它，另存为 .docx 或 .odt，再在这里打开那个文件。',
+    unsupportedPdf: '这是 PDF 文件，编辑器无法打开。如需其中的文字，请在 PDF 阅读器中复制，再粘贴到文档里。',
+    unsupportedFodt: '这是平面 OpenDocument 文件（.fodt），编辑器无法打开。请在 LibreOffice 中打开它，另存为 .odt，再在这里打开那个文件。',
+    unsupportedHtml: '这是网页（HTML），编辑器无法把它作为文档打开。请在浏览器中复制内容粘贴到这里，或在 Word 或 LibreOffice 中另存为 .docx 或 .odt。',
+    unsupportedMarkdown: '这是 Markdown 文件，编辑器无法把它作为文档打开。请复制其中的文字，粘贴到这里的文档中。',
+    unsupportedText: '这是纯文本文件，编辑器无法把它作为文档打开。请复制其中的文字，粘贴到这里的文档中。',
   },
 };
 

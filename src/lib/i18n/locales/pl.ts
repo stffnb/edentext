@@ -1782,6 +1782,14 @@ const pl: Messages = {
     docxMissing: 'To nie jest prawidłowy plik .docx (brak pliku word/document.xml).',
     docxNoBody: 'To nie jest dokument programu Word (brak elementu w:body).',
     encryptionUnsupported: 'Ten dokument używa nieobsługiwanej metody szyfrowania.',
+    unsupportedDoc: 'To dokument Word 97–2003 (.doc), stary format, którego edytor nie potrafi otworzyć. Otwórz go w Wordzie lub LibreOffice, zapisz jako .docx lub .odt i otwórz tutaj ten plik.',
+    unsupportedOffice: 'To starszy plik Microsoft Office, a nie dokument tekstowy w formacie .odt lub .docx, więc edytor nie może go otworzyć.',
+    unsupportedRtf: 'To dokument RTF, którego edytor nie potrafi otworzyć. Otwórz go w Wordzie lub LibreOffice, zapisz jako .docx lub .odt i otwórz tutaj ten plik.',
+    unsupportedPdf: 'To plik PDF, którego edytor nie potrafi otworzyć. Aby użyć jego tekstu, skopiuj go w przeglądarce PDF i wklej do dokumentu.',
+    unsupportedFodt: 'To płaski plik OpenDocument (.fodt), którego edytor nie potrafi otworzyć. Otwórz go w LibreOffice, zapisz jako .odt i otwórz tutaj ten plik.',
+    unsupportedHtml: 'To strona internetowa (HTML), której edytor nie otworzy jako dokumentu. Skopiuj jej treść w przeglądarce i wklej tutaj albo zapisz ją jako .docx lub .odt w Wordzie lub LibreOffice.',
+    unsupportedMarkdown: 'To plik Markdown, którego edytor nie otworzy jako dokumentu. Skopiuj jego tekst i wklej go tutaj do dokumentu.',
+    unsupportedText: 'To zwykły plik tekstowy, którego edytor nie otworzy jako dokumentu. Skopiuj jego tekst i wklej go tutaj do dokumentu.',
   },
 };
 

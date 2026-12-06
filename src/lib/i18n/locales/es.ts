@@ -1760,6 +1760,14 @@ const es: Messages = {
     docxMissing: 'No es un archivo .docx válido (falta word/document.xml).',
     docxNoBody: 'No es un documento de Word (no hay w:body).',
     encryptionUnsupported: 'Este documento usa un método de cifrado no admitido.',
+    unsupportedDoc: 'Este es un documento de Word 97–2003 (.doc), un formato antiguo que el editor no puede abrir. Ábrelo en Word o LibreOffice, guárdalo como .docx u .odt y abre aquí ese archivo.',
+    unsupportedOffice: 'Este es un archivo antiguo de Microsoft Office, no un documento de texto en formato .odt o .docx, así que el editor no puede abrirlo.',
+    unsupportedRtf: 'Este es un documento RTF, que el editor no puede abrir. Ábrelo en Word o LibreOffice, guárdalo como .docx u .odt y abre aquí ese archivo.',
+    unsupportedPdf: 'Este es un PDF, que el editor no puede abrir. Para usar su texto, cópialo desde un visor de PDF y pégalo en un documento.',
+    unsupportedFodt: 'Este es un archivo OpenDocument plano (.fodt), que el editor no puede abrir. Ábrelo en LibreOffice, guárdalo como .odt y abre aquí ese archivo.',
+    unsupportedHtml: 'Esta es una página web (HTML), que el editor no puede abrir como documento. Copia su contenido en el navegador y pégalo aquí, o guárdala como .docx u .odt en Word o LibreOffice.',
+    unsupportedMarkdown: 'Este es un archivo Markdown, que el editor no puede abrir como documento. Copia su texto y pégalo aquí en un documento.',
+    unsupportedText: 'Este es un archivo de texto sin formato, que el editor no puede abrir como documento. Copia su texto y pégalo aquí en un documento.',
   },
 };
 

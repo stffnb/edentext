@@ -1768,6 +1768,14 @@ const fr: Messages = {
     docxMissing: 'Ce fichier .docx n’est pas valide (word/document.xml est absent).',
     docxNoBody: 'Ce document n’est pas un document Word (aucun w:body).',
     encryptionUnsupported: 'Ce document utilise une méthode de chiffrement qui n’est pas prise en charge.',
+    unsupportedDoc: 'Ceci est un document Word 97–2003 (.doc), un ancien format que l’éditeur ne peut pas ouvrir. Ouvrez-le dans Word ou LibreOffice, enregistrez-le en .docx ou .odt, puis ouvrez ce fichier ici.',
+    unsupportedOffice: 'Ceci est un ancien fichier Microsoft Office, pas un document texte au format .odt ou .docx : l’éditeur ne peut pas l’ouvrir.',
+    unsupportedRtf: 'Ceci est un document RTF, que l’éditeur ne peut pas ouvrir. Ouvrez-le dans Word ou LibreOffice, enregistrez-le en .docx ou .odt, puis ouvrez ce fichier ici.',
+    unsupportedPdf: 'Ceci est un PDF, que l’éditeur ne peut pas ouvrir. Pour reprendre son texte, copiez-le dans un lecteur PDF et collez-le dans un document.',
+    unsupportedFodt: 'Ceci est un fichier OpenDocument plat (.fodt), que l’éditeur ne peut pas ouvrir. Ouvrez-le dans LibreOffice, enregistrez-le en .odt, puis ouvrez ce fichier ici.',
+    unsupportedHtml: 'Ceci est une page web (HTML), que l’éditeur ne peut pas ouvrir comme document. Copiez son contenu dans le navigateur et collez-le ici, ou enregistrez-la en .docx ou .odt dans Word ou LibreOffice.',
+    unsupportedMarkdown: 'Ceci est un fichier Markdown, que l’éditeur ne peut pas ouvrir comme document. Copiez son texte et collez-le ici dans un document.',
+    unsupportedText: 'Ceci est un fichier texte brut, que l’éditeur ne peut pas ouvrir comme document. Copiez son texte et collez-le ici dans un document.',
   },
 };
 

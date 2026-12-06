@@ -1777,6 +1777,14 @@ const en = {
     docxMissing: 'Not a valid .docx file (word/document.xml is missing).',
     docxNoBody: 'Not a Word document (no w:body).',
     encryptionUnsupported: 'This document uses an encryption method that is not supported.',
+    unsupportedDoc: 'This is a Word 97–2003 document (.doc), an old format the editor cannot open. Open it in Word or LibreOffice, save it as .docx or .odt and open that file here.',
+    unsupportedOffice: 'This is an older Microsoft Office file, not a text document in .odt or .docx format, so the editor cannot open it.',
+    unsupportedRtf: 'This is an RTF document, which the editor cannot open. Open it in Word or LibreOffice, save it as .docx or .odt and open that file here.',
+    unsupportedPdf: 'This is a PDF, which the editor cannot open. To use its text, copy it from a PDF viewer and paste it into a document.',
+    unsupportedFodt: 'This is a flat OpenDocument file (.fodt), which the editor cannot open. Open it in LibreOffice, save it as .odt and open that file here.',
+    unsupportedHtml: 'This is a web page (HTML), which the editor cannot open as a document. Copy its content in the browser and paste it here, or save it as .docx or .odt in Word or LibreOffice.',
+    unsupportedMarkdown: 'This is a Markdown file, which the editor cannot open as a document. Copy its text and paste it into a document here.',
+    unsupportedText: 'This is a plain text file, which the editor cannot open as a document. Copy its text and paste it into a document here.',
   },
 };
 

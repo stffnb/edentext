@@ -1759,6 +1759,14 @@ const pt: Messages = {
     docxMissing: 'Este ficheiro .docx é inválido (word/document.xml está em falta).',
     docxNoBody: 'Este documento não é um documento do Word (sem w:body).',
     encryptionUnsupported: 'Este documento usa um método de encriptação que não é suportado.',
+    unsupportedDoc: 'Este é um documento do Word 97–2003 (.doc), um formato antigo que o editor não consegue abrir. Abra-o no Word ou no LibreOffice, guarde-o como .docx ou .odt e abra aqui esse ficheiro.',
+    unsupportedOffice: 'Este é um ficheiro antigo do Microsoft Office, não um documento de texto em formato .odt ou .docx, por isso o editor não o consegue abrir.',
+    unsupportedRtf: 'Este é um documento RTF, que o editor não consegue abrir. Abra-o no Word ou no LibreOffice, guarde-o como .docx ou .odt e abra aqui esse ficheiro.',
+    unsupportedPdf: 'Este é um PDF, que o editor não consegue abrir. Para usar o texto, copie-o num leitor de PDF e cole-o num documento.',
+    unsupportedFodt: 'Este é um ficheiro OpenDocument simples (.fodt), que o editor não consegue abrir. Abra-o no LibreOffice, guarde-o como .odt e abra aqui esse ficheiro.',
+    unsupportedHtml: 'Esta é uma página web (HTML), que o editor não consegue abrir como documento. Copie o conteúdo no navegador e cole-o aqui, ou guarde-a como .docx ou .odt no Word ou no LibreOffice.',
+    unsupportedMarkdown: 'Este é um ficheiro Markdown, que o editor não consegue abrir como documento. Copie o texto e cole-o aqui num documento.',
+    unsupportedText: 'Este é um ficheiro de texto simples, que o editor não consegue abrir como documento. Copie o texto e cole-o aqui num documento.',
   },
 };
 

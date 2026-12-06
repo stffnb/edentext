@@ -1756,6 +1756,14 @@ const id: Messages = {
     docxMissing: 'Bukan file .docx yang valid (word/document.xml tidak ada).',
     docxNoBody: 'Bukan dokumen Word (tidak ada w:body).',
     encryptionUnsupported: 'Dokumen ini memakai metode enkripsi yang tidak didukung.',
+    unsupportedDoc: 'Ini dokumen Word 97–2003 (.doc), format lama yang tidak bisa dibuka editor ini. Buka di Word atau LibreOffice, simpan sebagai .docx atau .odt, lalu buka file itu di sini.',
+    unsupportedOffice: 'Ini file Microsoft Office lama, bukan dokumen teks berformat .odt atau .docx, jadi editor ini tidak bisa membukanya.',
+    unsupportedRtf: 'Ini dokumen RTF, yang tidak bisa dibuka editor ini. Buka di Word atau LibreOffice, simpan sebagai .docx atau .odt, lalu buka file itu di sini.',
+    unsupportedPdf: 'Ini PDF, yang tidak bisa dibuka editor ini. Untuk memakai teksnya, salin dari penampil PDF lalu tempelkan ke dokumen.',
+    unsupportedFodt: 'Ini file OpenDocument datar (.fodt), yang tidak bisa dibuka editor ini. Buka di LibreOffice, simpan sebagai .odt, lalu buka file itu di sini.',
+    unsupportedHtml: 'Ini halaman web (HTML), yang tidak bisa dibuka editor ini sebagai dokumen. Salin isinya di browser lalu tempelkan di sini, atau simpan sebagai .docx atau .odt di Word atau LibreOffice.',
+    unsupportedMarkdown: 'Ini file Markdown, yang tidak bisa dibuka editor ini sebagai dokumen. Salin teksnya lalu tempelkan ke dokumen di sini.',
+    unsupportedText: 'Ini file teks biasa, yang tidak bisa dibuka editor ini sebagai dokumen. Salin teksnya lalu tempelkan ke dokumen di sini.',
   },
 };
 

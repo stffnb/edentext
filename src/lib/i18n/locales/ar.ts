@@ -1776,6 +1776,14 @@ const ar: Messages = {
     docxMissing: 'ليس ملف .docx صالحًا (word/document.xml مفقود).',
     docxNoBody: 'ليس مستند Word (لا يوجد w:body).',
     encryptionUnsupported: 'يستخدم هذا المستند طريقة تشفير غير مدعومة.',
+    unsupportedDoc: 'هذا مستند Word 97–2003 ‏(.doc)، وهو تنسيق قديم لا يستطيع المحرر فتحه. افتحه في Word أو LibreOffice، واحفظه بصيغة .docx أو .odt، ثم افتح ذلك الملف هنا.',
+    unsupportedOffice: 'هذا ملف Microsoft Office قديم وليس مستندًا نصيًا بصيغة .odt أو .docx، لذا لا يستطيع المحرر فتحه.',
+    unsupportedRtf: 'هذا مستند RTF لا يستطيع المحرر فتحه. افتحه في Word أو LibreOffice، واحفظه بصيغة .docx أو .odt، ثم افتح ذلك الملف هنا.',
+    unsupportedPdf: 'هذا ملف PDF لا يستطيع المحرر فتحه. لاستخدام نصه، انسخه من عارض PDF والصقه في مستند.',
+    unsupportedFodt: 'هذا ملف OpenDocument مسطّح ‏(.fodt) لا يستطيع المحرر فتحه. افتحه في LibreOffice، واحفظه بصيغة .odt، ثم افتح ذلك الملف هنا.',
+    unsupportedHtml: 'هذه صفحة ويب (HTML) لا يستطيع المحرر فتحها كمستند. انسخ محتواها في المتصفح والصقه هنا، أو احفظها بصيغة .docx أو .odt في Word أو LibreOffice.',
+    unsupportedMarkdown: 'هذا ملف Markdown لا يستطيع المحرر فتحه كمستند. انسخ نصه والصقه هنا في مستند.',
+    unsupportedText: 'هذا ملف نص عادي لا يستطيع المحرر فتحه كمستند. انسخ نصه والصقه هنا في مستند.',
   },
 };
 

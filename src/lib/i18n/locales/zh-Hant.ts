@@ -1758,6 +1758,14 @@ const zhHant: Messages = {
     docxMissing: '不是有效的 .docx 檔案（缺少 word/document.xml）。',
     docxNoBody: '不是 Word 文件（沒有 w:body）。',
     encryptionUnsupported: '此文件使用了不支援的加密方式。',
+    unsupportedDoc: '這是 Word 97–2003 文件（.doc），編輯器無法開啟這種舊格式。請在 Word 或 LibreOffice 中開啟，另存為 .docx 或 .odt，再在這裡開啟那個檔案。',
+    unsupportedOffice: '這是較舊的 Microsoft Office 檔案，不是 .odt 或 .docx 格式的文字文件，因此編輯器無法開啟。',
+    unsupportedRtf: '這是 RTF 文件，編輯器無法開啟。請在 Word 或 LibreOffice 中開啟，另存為 .docx 或 .odt，再在這裡開啟那個檔案。',
+    unsupportedPdf: '這是 PDF 檔案，編輯器無法開啟。如需其中的文字，請在 PDF 閱讀器中複製，再貼到文件裡。',
+    unsupportedFodt: '這是平面 OpenDocument 檔案（.fodt），編輯器無法開啟。請在 LibreOffice 中開啟，另存為 .odt，再在這裡開啟那個檔案。',
+    unsupportedHtml: '這是網頁（HTML），編輯器無法把它當作文件開啟。請在瀏覽器中複製內容貼到這裡，或在 Word 或 LibreOffice 中另存為 .docx 或 .odt。',
+    unsupportedMarkdown: '這是 Markdown 檔案，編輯器無法把它當作文件開啟。請複製其中的文字，貼到這裡的文件中。',
+    unsupportedText: '這是純文字檔案，編輯器無法把它當作文件開啟。請複製其中的文字，貼到這裡的文件中。',
   },
 };
 

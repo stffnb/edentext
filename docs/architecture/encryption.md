@@ -57,6 +57,8 @@ The CRC32 in the zip entry of an encrypted stream covers the **ciphertext**, so 
 An encrypted .docx is not a zip: it is a compound file holding `EncryptionInfo` and
 `EncryptedPackage`. `cfb.ts` writes and reads that container, MiniFAT included —
 `EncryptionInfo` is a few hundred bytes and therefore lives in the mini stream.
+A legacy binary document (.doc, .xls) is the same container without these streams, so
+`isProtected` asks for `EncryptedPackage`; `import/fileType.ts` names such a file (`WordDocument`: a .doc).
 
 **What we write**: agile encryption (EncryptionInfo 4.4) with Word's own parameters —
 spinCount 100000, SHA-512, AES-256-CBC, 16-byte blocks and salts, `dataIntegrity` HMAC.

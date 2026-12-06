@@ -181,14 +181,16 @@ export function isCfb(bytes: Uint8Array): boolean {
   return bytes.length >= 512 && SIGNATURE.every((b, i) => bytes[i] === b);
 }
 
-export function readCfb(bytes: Uint8Array): Map<string, Uint8Array> {
+// `keep` picks the streams read; the others are only named, which is all telling a
+// legacy binary document from an encrypted package needs. Version 4 has 4096-byte sectors.
+export function readCfb(bytes: Uint8Array, keep: (name: string) => boolean = () => true): Map<string, Uint8Array> {
   if (!isCfb(bytes)) throw encryptionError(UNSUPPORTED_ENCRYPTION);
-  if (bytes.length % SECTOR || bytes.length < SECTOR) throw encryptionError(UNSUPPORTED_ENCRYPTION);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (view.getUint16(26, true) !== 3 || view.getUint16(28, true) !== 0xfffe
-    || view.getUint16(30, true) !== 9 || view.getUint16(32, true) !== 6
-    || view.getUint32(56, true) !== MINI_CUTOFF) throw encryptionError(UNSUPPORTED_ENCRYPTION);
+  const version = view.getUint16(26, true);
+  if (view.getUint16(28, true) !== 0xfffe || view.getUint16(30, true) !== (version === 4 ? 12 : version === 3 ? 9 : 0)
+    || view.getUint16(32, true) !== 6 || view.getUint32(56, true) !== MINI_CUTOFF) throw encryptionError(UNSUPPORTED_ENCRYPTION);
   const sector = 1 << view.getUint16(30, true);
+  if (bytes.length % sector || bytes.length < sector) throw encryptionError(UNSUPPORTED_ENCRYPTION);
   const miniSector = 1 << view.getUint16(32, true);
   const cutoff = view.getUint32(56, true);
   const sectors = bytes.length / sector - 1;
@@ -278,6 +280,7 @@ export function readCfb(bytes: Uint8Array): Map<string, Uint8Array> {
     for (let j = 0; j < nameLength; j++) name += String.fromCharCode(dir.getUint16(off + j * 2, true));
     const size = Number(dir.getBigUint64(off + 120, true));
     const start = dir.getUint32(off + 116, true);
+    if (!keep(name)) continue;
     streams.set(name, size === 0 ? new Uint8Array(0) : size < cutoff ? miniOf(start, size) : streamOf(start, size));
   }
   return streams;

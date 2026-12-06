@@ -5,6 +5,7 @@ import { sha1 } from '@noble/hashes/legacy.js';
 import { readCfb, writeCfb } from '../../src/lib/crypto/cfb';
 import { encryptOoxml, decryptOoxml } from '../../src/lib/crypto/ooxml';
 import { isProtected, WRONG_PASSWORD, UNSUPPORTED_ENCRYPTION } from '../../src/lib/crypto/protect';
+import { unsupportedType } from '../../src/lib/import/fileType';
 
 const PW = 'geheim123';
 
@@ -127,5 +128,35 @@ describe('OOXML agile encryption', () => {
   it('is seen as protected', async () => {
     expect(isProtected(await encryptOoxml(plainDocx(), PW))).toBe('ooxml');
     expect(isProtected(plainDocx())).toBe(null);
+  });
+});
+
+// A legacy binary document is the same compound file as an encrypted package, so the
+// streams it holds, and for other files their first bytes, say what was opened.
+describe('files that are no package', () => {
+  const text = (s: string, bom = false) => new Uint8Array([...(bom ? [0xef, 0xbb, 0xbf] : []), ...strToU8(s)]);
+  const big = new Uint8Array(5000).fill(7);
+
+  it('tells a legacy binary document from an encrypted package', async () => {
+    const doc = writeCfb([['WordDocument', big], ['1Table', new Uint8Array(600)], ['\u0005SummaryInformation', new Uint8Array(200)]]);
+    const xls = writeCfb([['Workbook', big]]);
+    const encrypted = await encryptOoxml(plainDocx(), PW);
+    expect([isProtected(doc), isProtected(xls), isProtected(encrypted)]).toEqual([null, null, 'ooxml']);
+    expect([unsupportedType(doc), unsupportedType(xls), unsupportedType(encrypted), unsupportedType(plainDocx())])
+      .toEqual(['doc', 'office', null, null]);
+  });
+
+  it.each([
+    ['letter.doc', text('{\\rtf1\\ansi Hello}'), 'rtf'],
+    ['page.html', text('\n<!DOCTYPE html><html><body>Hi</body></html>', true), 'html'],
+    ['fragment.odt', text('<p>Hi</p>\n<body>x</body>'), 'html'],
+    ['notes.md', text('# Title\n\nSome *text* — ü'), 'markdown'],
+    ['notes.odt', text('Just text, ü and 中文'), 'text'],
+    ['flat.fodt', text('<?xml version="1.0"?>\n<office:document xmlns:office="x">'), 'fodt'],
+    ['scan.pdf', text('%PDF-1.7\n%âãÏÓ'), 'pdf'],
+    ['wide.txt', new Uint8Array([0xff, 0xfe, ...[...'Hello'].flatMap((c) => [c.charCodeAt(0), 0])]), 'text'],
+    ['random.bin', new Uint8Array([0x00, 0x13, 0xff, 0x00, 0x42]), null],
+  ])('names %s by its content', (name, bytes, want) => {
+    expect(unsupportedType(bytes, name)).toBe(want);
   });
 });

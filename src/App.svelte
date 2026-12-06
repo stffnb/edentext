@@ -126,6 +126,7 @@
   import { ltrIsland, withShortcut } from './lib/i18n/shortcut';
   import { DEFAULT_SHORTCUTS, matchesEvent, shortcutHint } from './lib/editor/shortcuts';
   import { localizeImportMessage } from './lib/i18n/importMessages';
+  import { unsupportedType, unsupportedError } from './lib/import/fileType';
   import { unavailableFonts } from './lib/utils/fontDetect';
   import { registerEmbeddedFonts, clearEmbeddedFonts, embeddedFonts } from './lib/fonts/embeddedFonts';
   import { saveEmbeddedFonts, loadEmbeddedFonts, clearEmbeddedFontStore } from './lib/storage/embeddedFontStore';
@@ -1071,6 +1072,9 @@
 
   async function importBytes(bytes: Uint8Array, name: string) {
     let isDocx = name.endsWith('.docx') || name.endsWith('.dotx');
+    // A file in a format neither importer reads is named as what it is, not as a broken package.
+    const unsupported = unsupportedType(bytes, name);
+    if (unsupported) throw unsupportedError(unsupported);
     // Pre-decode any images in a format the browser can't render (TIFF, …) to PNG.
     // Lazy: the decoder loads only when such an image is present, else this is a no-op.
     const converted = await convertUnsupportedImages(bytes);
@@ -1110,7 +1114,7 @@
     } catch (err) {
       busyTask = null;
       console.error('[compare] Failed to read the file:', err);
-      alert(t().dialogs.couldNotOpen);
+      alert(err instanceof Error ? localizeImportMessage(err.message) : t().dialogs.couldNotOpen);
     }
   }
 

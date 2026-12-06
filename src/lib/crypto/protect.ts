@@ -2,22 +2,29 @@
 // The format modules and their crypto libraries load only when a password is in play.
 
 import { unzipWithinLimits } from '../import/importLimits';
+import { isCfb, readCfb } from './cfb';
 import { encryptionError, UNSUPPORTED_ENCRYPTION, WRONG_PASSWORD } from './errors';
 
 export { UNSUPPORTED_ENCRYPTION, WRONG_PASSWORD };
 
 export type Protection = 'odf' | 'ooxml' | null;
 
-// An encrypted OOXML file is not a zip at all: it is a compound file, and this is its
-// signature.
-const CFB_MAGIC = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
-
-function isCfb(bytes: Uint8Array): boolean {
-  return bytes.length >= CFB_MAGIC.length && CFB_MAGIC.every((b, i) => bytes[i] === b);
+/** The stream names of a compound file, null when it is none or cannot be read. */
+export function cfbStreamNames(bytes: Uint8Array): string[] | null {
+  if (!isCfb(bytes)) return null;
+  const names: string[] = [];
+  try {
+    readCfb(bytes, (name) => { names.push(name); return false; });
+  } catch {
+    return null;
+  }
+  return names;
 }
 
+// An encrypted OOXML file is not a zip at all but a compound file holding the encrypted
+// package. So is a legacy binary document (.doc, .xls), which has no such stream.
 export function isProtected(bytes: Uint8Array): Protection {
-  if (isCfb(bytes)) return 'ooxml';
+  if (isCfb(bytes)) return cfbStreamNames(bytes)?.includes('EncryptedPackage') ? 'ooxml' : null;
   return isEncryptedOdfSync(bytes) ? 'odf' : null;
 }
 

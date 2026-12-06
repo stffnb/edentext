@@ -1761,6 +1761,14 @@ const ja: Messages = {
     docxMissing: '有効な .docx ファイルではありません (word/document.xml がありません)。',
     docxNoBody: 'Word 文書ではありません (w:body がありません)。',
     encryptionUnsupported: 'この文書は未対応の暗号化方式を使っています。',
+    unsupportedDoc: 'これは Word 97–2003 文書 (.doc) です。この古い形式はエディターで開けません。Word か LibreOffice で開いて .docx または .odt で保存し、そのファイルをここで開いてください。',
+    unsupportedOffice: 'これは古い Microsoft Office のファイルで、.odt や .docx 形式の文書ではないため、エディターで開けません。',
+    unsupportedRtf: 'これは RTF 文書で、エディターでは開けません。Word か LibreOffice で開いて .docx または .odt で保存し、そのファイルをここで開いてください。',
+    unsupportedPdf: 'これは PDF で、エディターでは開けません。テキストを使うには、PDF ビューアーでコピーして文書に貼り付けてください。',
+    unsupportedFodt: 'これはフラット OpenDocument ファイル (.fodt) で、エディターでは開けません。LibreOffice で開いて .odt で保存し、そのファイルをここで開いてください。',
+    unsupportedHtml: 'これは Web ページ (HTML) で、文書としては開けません。ブラウザーで内容をコピーしてここに貼り付けるか、Word か LibreOffice で .docx または .odt として保存してください。',
+    unsupportedMarkdown: 'これは Markdown ファイルで、文書としては開けません。テキストをコピーして、ここで文書に貼り付けてください。',
+    unsupportedText: 'これはプレーンテキストのファイルで、文書としては開けません。テキストをコピーして、ここで文書に貼り付けてください。',
   },
 };
 
