@@ -130,7 +130,9 @@ describe('isProtected', () => {
     expect(isProtected(new Uint8Array([1, 2, 3, 4]))).toBe(null);
   });
 
-  it('recognizes a compound file as an encrypted OOXML document', () => {
-    expect(isProtected(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0]))).toBe('ooxml');
+  // The compound header alone says nothing: a legacy .doc is the same container. The
+  // encrypted package itself is covered in ooxml-encryption.test.ts.
+  it('does not take a bare compound header for a protected document', () => {
+    expect(isProtected(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0]))).toBe(null);
   });
 });
