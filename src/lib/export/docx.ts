@@ -1078,10 +1078,11 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
       out.push(sequenceField(node));
     } else if (node.type === 'foreignField') {
       // A field this format brought goes back with its own instruction and cached result;
-      // an ODF one is its result's text.
+      // an ODF one is its result's text. One without a result is a marker, as it came.
       const text = String(node.attrs?.text ?? '');
       const code = node.attrs?.format === 'docx' ? String(node.attrs?.code ?? '') : '';
-      if (code) out.push(new StyledField(code, text, node.marks));
+      if (code && !text) out.push(...markerFieldRuns(code));
+      else if (code) out.push(new StyledField(code, text, node.marks));
       else if (text) out.push(new TextRun({ text, ...runPropsFromMarks(node.marks) }));
     } else if (node.type === 'ruby') {
       // The reading over its base text; applyRubyDocx swaps this run for <w:ruby>.
@@ -1647,7 +1648,7 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
       const text = escapeXml(String(child.attrs?.text ?? ''));
       const code = child.attrs?.format === 'docx' ? String(child.attrs?.code ?? '') : '';
       const run = `<w:r>${runProps(child.marks)}<w:t xml:space="preserve">${text}</w:t></w:r>`;
-      runs += code ? `<w:fldSimple w:instr="${escapeXml(code)}">${run}</w:fldSimple>` : run;
+      runs += code && !text ? markerFieldXml(code) : code ? `<w:fldSimple w:instr="${escapeXml(code)}">${run}</w:fldSimple>` : run;
     } else if (child.type === 'crossRef') {
       runs += `<w:fldSimple w:instr="${escapeXml(crossRefInstr(child.attrs))}">` +
         `<w:r><w:t xml:space="preserve">${escapeXml(String(child.attrs?.text ?? ''))}</w:t></w:r></w:fldSimple>`;

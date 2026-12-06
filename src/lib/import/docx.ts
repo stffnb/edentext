@@ -2474,11 +2474,13 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
               node = crossRefFromInstr(instr, ctx) ?? citationFromInstr(instr, ctx);
               if (node && marks.length) node.marks = marks;
               node ??= ctx.zone ? zoneField(instr, marks) : indexEntryFromInstr(instr);
+              // A field with no result (TC, one never updated) stays, showing nothing.
+              if (!node && !button && !f.nested && keepsEmpty(instr) && hyperlinkFromInstr(instr) === undefined) node = foreignFieldNode(instr, '', marks);
             } else if (f.kind === 'zone') node = zoneField(instr, marks, f.resultText);
             else if (f.kind === 'date') node = f.live;
             else if (f.kind === 'seq') node = { ...f.live!, attrs: { ...f.live!.attrs, number: seqNumberOf(f.resultText) } };
             else if (f.kind === 'shown') node = { ...f.live!, attrs: { ...f.live!.attrs, text: f.resultText } };
-            else if (f.foreign) foreignFieldAt(f);
+            else if (f.foreign) foreignFieldAt(f, marks);
             else if (!ctx.zone) node = indexEntryFromInstr(instr);
             const into = sink();
             // A field inside another's instruction or live result counts as its text there.
@@ -2544,14 +2546,13 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
   // A field the editor has no model for becomes one atom over its result, kept with its
   // instruction — where that result is plain text with the same changes, comments and
   // bookmarks throughout; anything else in it stays as it is, shown as the file cached it.
-  const foreignFieldAt = (f: { instr: string; start: number; wrapper: Element | null }) => {
+  const foreignFieldAt = (f: { instr: string; start: number; wrapper: Element | null }, marks: Mark[]) => {
     const runs = out.slice(f.start);
-    if (!runs.length || f.wrapper !== (wrappers[wrappers.length - 1] ?? null)) return;
+    if (!runs.length) { if (keepsEmpty(f.instr)) out.push(foreignFieldNode(f.instr, '', marks)); return; }
+    if (f.wrapper !== (wrappers[wrappers.length - 1] ?? null)) return;
     const frame = (n: Node) => JSON.stringify((n.marks ?? []).filter((m) => FIELD_FRAME_MARKS.has(m.type)));
     if (!runs.every((n) => n.type === 'text' && frame(n) === frame(runs[0]))) return;
-    const node: Node = { type: 'foreignField', attrs: { format: 'docx', code: f.instr.trim(), text: runs.map((n) => n.text).join('') } };
-    if (runs[0].marks?.length) node.marks = runs[0].marks;
-    out.splice(f.start, runs.length, node);
+    out.splice(f.start, runs.length, foreignFieldNode(f.instr, runs.map((n) => n.text).join(''), runs[0].marks ?? []));
   };
 
   // A simple field the editor models as one node, else null: its shown value is body text.
@@ -2659,7 +2660,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
           const foreign = !button && href === undefined && !sink() && isForeignInstr(instr);
           const start = out.length, wrapper = wrappers[wrappers.length - 1] ?? null;
           handleRuns(el, linkHref ?? href);
-          if (foreign) foreignFieldAt({ instr, start, wrapper });
+          if (foreign) foreignFieldAt({ instr, start, wrapper }, runMarks(el, linkHref));
         }
         break;
       }
@@ -2797,12 +2798,22 @@ function buttonFieldFromInstr(instr: string): { href?: string; text: string } | 
 // about the text rather than how it looks.
 const FIELD_FRAME_MARKS = new Set(['insertion', 'deletion', 'formatChange', 'comment', 'bookmark', 'link']);
 
+function foreignFieldNode(instr: string, text: string, marks: Mark[]): Node {
+  const node: Node = { type: 'foreignField', attrs: { format: 'docx', code: instr.trim(), text } };
+  if (marks.length) node.marks = marks;
+  return node;
+}
+
 // A field whose result the editor keeps as a foreignField. Not the ones read elsewhere (a
 // cell formula, the indexes and their entries) nor those whose result is no text of the
 // instruction's making (a form field's control, an embedded object, an equation).
 function isForeignInstr(instr: string): boolean {
-  return !!instr.trim() && !/^\s*(=|(TOC|INDEX|BIBLIOGRAPHY|XE|TC|RD|EMBED|SHAPE|EQ|FORM[A-Z]*|LINK|INCLUDEPICTURE)\b)/i.test(instr);
+  return !!instr.trim() && !/^\s*(=|(TOC|INDEX|BIBLIOGRAPHY|XE|RD|EMBED|SHAPE|EQ|FORM[A-Z]*|LINK|INCLUDEPICTURE)\b)/i.test(instr);
 }
+
+// A foreign field without a result is kept too, empty; a PRIVATE one is a converter's
+// note to itself and goes.
+const keepsEmpty = (instr: string): boolean => isForeignInstr(instr) && !/^\s*PRIVATE\b/i.test(instr);
 
 // A HYPERLINK field's target: its address, a bookmark (\l) within it or in this
 // document. A scheme the editor would never open leaves the field as it is.

@@ -1702,6 +1702,11 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   text-decoration-line: underline;
   text-decoration-style: dotted;
 }
+/* A field showing nothing (a hidden ODF field, a DOCX one without a result; foreignField.ts)
+   takes no room; under the formatting marks it is a slim shaded mark, as hidden text shows. */
+.paper.show-formatting-marks .tiptap [data-foreign-field]:empty {
+  padding-inline: 0.15em;
+}
 
 .paper.show-formatting-marks .tiptap .pm-space-mark {
   position: relative;
@@ -1989,6 +1994,9 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   }
 
   /* Hidden text never prints, whatever the screen shows. */
+  .paper .tiptap [data-foreign-field]:empty {
+    padding-inline: 0;
+  }
   .paper .tiptap [data-hidden='true'] {
     display: none;
   }

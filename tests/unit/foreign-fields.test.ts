@@ -8,7 +8,7 @@ import { buildDocx } from '../../src/lib/export/docx';
 import { buildOdt } from '../../src/lib/export/odt';
 import { EMPTY_HF_SET } from '../../src/lib/storage/headerFooter';
 import { docxOf } from '../docxFixture';
-import { generateHTML, generateJSON } from '@tiptap/core';
+import { Editor, generateHTML, generateJSON } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
 import { hasXmllint, validateOdt, validateDocx } from '../schemaValidate';
 
@@ -101,6 +101,50 @@ describe('an ODF field the editor has no model for', () => {
     const xml = strFromU8(unzipSync(await buildOdt(doc as N))['content.xml']);
     expect(xml).toMatch(/<text:user-field-decls><text:user-field-decl [^>]*text:name="uf"/);
     expect(xml).toContain('<text:user-field-get text:name="uf">ufv</text:user-field-get>');
+  });
+});
+
+// A field that shows nothing — a hidden ODF one, a DOCX one without a result — stays in the
+// document, empty on the page, and goes back to its own format as it came.
+describe('a field that shows nothing', () => {
+  const vdecl = '<text:variable-decls><text:variable-decl office:value-type="string" text:name="v"/></text:variable-decls>';
+  it.each([
+    ['ODF text:display="none"', () => importOdt(odtOf(`${vdecl}<text:p>A <text:variable-set text:name="v" office:value-type="string" office:string-value="x" text:display="none">x</text:variable-set>B <text:variable-get text:name="v" text:display="value">x</text:variable-get></text:p>`)), 'A B x'],
+    ['DOCX TC without w:separate', () => importDocx(docxOf(`<w:p>${t('A ')}${fc('begin')}${it_(' TC "Entry" \\l 1 ')}${fc('end')}${t('B x')}</w:p>`)), 'A B x'],
+    ['DOCX field with an empty result', () => importDocx(docxOf(`<w:p>${t('A ')}${fc('begin')}${it_(' SET v "x" ')}${fc('separate')}${fc('end')}${t('B x')}</w:p>`)), 'A B x'],
+    ['DOCX simple field without runs', () => importDocx(docxOf(`<w:p>${t('A ')}<w:fldSimple w:instr=" ASK v &quot;Value?&quot; "/>${t('B x')}</w:p>`)), 'A B x'],
+  ])('%s', async (_name, read, want) => {
+    const doc = read().content as N;
+    expect(shown(doc)).toBe(want);
+    const fields = fieldsOf(doc);
+    expect(fields[0]?.attrs.text).toBe('');
+    const own = fields[0].attrs.format === 'odf' ? importOdt(await buildOdt(doc)) : importDocx(await buildDocx(doc));
+    expect(fieldsOf(own.content).map((f) => f.attrs)).toEqual(fields.map((f) => f.attrs));
+    const other = fields[0].attrs.format === 'odf' ? importDocx(await buildDocx(doc)) : importOdt(await buildOdt(doc));
+    expect(shown(other.content)).toBe(want);
+  });
+  it('keeps the hidden variable-set\'s definition for LibreOffice', async () => {
+    const doc = importOdt(odtOf(`${vdecl}<text:p><text:variable-set text:name="v" office:value-type="string" office:string-value="x" text:display="none">x</text:variable-set></text:p>`)).content as N;
+    const xml = strFromU8(unzipSync(await buildOdt(doc))['content.xml']);
+    expect(xml).toMatch(/<text:variable-set [^>]*text:display="none"[^>]*>x<\/text:variable-set>/);
+    expect(xml).toMatch(/<text:variable-decl [^>]*text:name="v"/);
+  });
+  // "ab[F]cd": the keys step over the empty field, so the browser's own move or deletion
+  // acts on the letter beyond it.
+  it.each([
+    ['ArrowRight', 3, 4], ['ArrowLeft', 4, 3], ['Backspace', 4, 3], ['Delete', 3, 4],
+  ])('%s passes over it', (key, from, to) => {
+    const field = { type: 'foreignField', attrs: { format: 'docx', code: 'TC "x"', text: '' } };
+    const ed = new Editor({ extensions, content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'ab' }, field, { type: 'text', text: 'cd' }] }] } });
+    const before = ed.state.doc;
+    ed.commands.setTextSelection(from);
+    ed.view.someProp('handleKeyDown', (f) => f(ed.view, new KeyboardEvent('keydown', { key })));
+    expect(ed.state.doc.eq(before)).toBe(true);
+    expect(ed.state.selection.head).toBe(to);
+    ed.destroy();
+  });
+  it('drops a PRIVATE field without a result, as before', () => {
+    expect(fieldsOf(importDocx(docxOf(`<w:p>${fc('begin')}${it_(' PRIVATE "x" ')}${fc('end')}${t('B')}</w:p>`)).content)).toEqual([]);
   });
 });
 

@@ -3022,13 +3022,13 @@ function odfElementXml(e: Element): string {
 
 // An ODF field the editor has no model for → a foreignField keeping the element as it
 // came, its text the value the file cached. One holding markup other than spaces and tabs
-// is no plain field, and keeps showing its text instead.
-function foreignFieldOf(e: Element, ctx: Ctx): Node | null {
+// is no plain field, and keeps showing its text instead; a `hidden` one shows nothing.
+function foreignFieldOf(e: Element, ctx: Ctx, hidden = false): Node | null {
   if (e.namespaceURI !== NS.text || !(ODF_FIELDS.has(e.localName) || e.localName.startsWith('sender-'))) return null;
   const plain = Array.from(e.children).every((c) => c.namespaceURI === NS.text && (c.localName === 's' || c.localName === 'tab'));
-  if (!plain) return null;
+  if (!plain && !hidden) return null;
   let text = '';
-  for (const c of Array.from(e.childNodes)) {
+  for (const c of hidden ? [] : Array.from(e.childNodes)) {
     if (c.nodeType === 3) text += c.nodeValue ?? '';
     else if ((c as Element).localName === 'tab') text += '\t';
     else text += ' '.repeat(boundedInt((c as Element).getAttributeNS(NS.text, 'c') ?? '1', 1, IMPORT_LIMITS.textRunChars) ?? 1);
@@ -3179,8 +3179,8 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
   };
 
   // A field the editor has no model for, kept whole (foreignFieldOf) and drawn in the run's look.
-  const pushForeign = (e: Element, props: PropMap, linkHref?: string): boolean => {
-    const field = foreignFieldOf(e, ctx);
+  const pushForeign = (e: Element, props: PropMap, linkHref?: string, hidden = false): boolean => {
+    const field = foreignFieldOf(e, ctx, hidden);
     if (!field) return false;
     const marks = marksFor(props, ctx.resolver, defaults);
     if (linkHref) marks.push({ type: 'link', attrs: { href: linkHref } });
@@ -3231,8 +3231,9 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
       const e = child as Element;
 
       if (e.namespaceURI === NS.text) {
-        // A field set to show nothing shows nothing: its stored value is not text.
-        if (e.getAttributeNS(NS.text, 'display') === 'none') continue;
+        // A field set to show nothing shows nothing: its stored value is not text, but the
+        // field stays (a variable-set defines what later fields read), empty on the page.
+        if (e.getAttributeNS(NS.text, 'display') === 'none') { pushForeign(e, props, linkHref, true); continue; }
         switch (e.localName) {
           case 'span': {
             const spanStyle = e.getAttributeNS(NS.text, 'style-name');
