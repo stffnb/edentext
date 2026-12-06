@@ -714,6 +714,11 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
     return Math.max(1, Math.min(numPages, p));
   }
 
+  // A dragged table, picture or text box would drop onto its own toolbar above it, so the
+  // toolbars step aside until the drop; a press ends it too, as a node re-rendered mid-drag
+  // sends no dragend.
+  let dragging = $state(false);
+
   // --- Right-click context menu (text menu, spelling suggestions merged in) ---
   let ctxMenu = $state<{ top: number; left: number; items: MenuEntry[] } | null>(null);
   // The misspelled range the open menu's suggestions belong to.
@@ -1927,6 +1932,8 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
   });
 </script>
 
+<svelte:window ondragstart={() => (dragging = true)} ondragend={() => (dragging = false)} ondropcapture={() => (dragging = false)} onpointerdown={() => (dragging = false)} />
+
 <div class="editor-panes" class:grid={multiPage} bind:this={panesEl}>
   {#if multiPage}
     <!-- One scroller for the whole grid; the cells are its canvas, each a window of
@@ -2096,7 +2103,7 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
 {#snippet chrome(i: number)}
   {#if i === activePane}
   <ReadGate>
-  {#if tableUi.visible && !tableDialog}
+  {#if tableUi.visible && !tableDialog && !dragging}
     <TableToolbar
       editor={uiEditor}
       tick={uiTick}
@@ -2140,10 +2147,10 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
       {/if}
     </div>
   {/if}
-  {#if imageUi.visible}
+  {#if imageUi.visible && !dragging}
     <ImageToolbar editor={uiEditor} tick={uiTick} top={imageUi.top} left={imageUi.left} wrap={imageUi.wrap} inFront={imageUi.inFront} wrapDist={imageUi.wrapDist} alt={imageUi.alt} />
   {/if}
-  {#if textBoxUi.visible}
+  {#if textBoxUi.visible && !dragging}
     <TextBoxToolbar
       editor={uiEditor}
       top={textBoxUi.top}
