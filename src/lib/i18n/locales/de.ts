@@ -890,6 +890,7 @@ const de: Messages = {
   } as Record<string, string>,
   table: {
     editing: 'Tabelle bearbeiten',
+    moveHandle: 'Klicken markiert die Tabelle, Ziehen verschiebt sie',
     insertRowAbove: 'Zeile oberhalb einfügen',
     insertRowBelow: 'Zeile unterhalb einfügen',
     insertColumnLeft: 'Spalte links einfügen',

@@ -904,6 +904,7 @@ const pl: Messages = {
   } as Record<string, string>,
   table: {
     editing: 'Edytowanie tabeli',
+    moveHandle: 'Kliknij, aby zaznaczyć tabelę, przeciągnij, aby ją przenieść',
     insertRowAbove: 'Wstaw wiersz powyżej',
     insertRowBelow: 'Wstaw wiersz poniżej',
     insertColumnLeft: 'Wstaw kolumnę z lewej',

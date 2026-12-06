@@ -891,6 +891,7 @@ const ja: Messages = {
   } as Record<string, string>,
   table: {
     editing: '表の編集',
+    moveHandle: 'クリックで表を選択、ドラッグで移動します',
     insertRowAbove: '上に行を挿入',
     insertRowBelow: '下に行を挿入',
     insertColumnLeft: '左に列を挿入',

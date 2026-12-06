@@ -891,6 +891,7 @@ const ko: Messages = {
   } as Record<string, string>,
   table: {
     editing: '표 편집',
+    moveHandle: '클릭하면 표가 선택되고, 끌면 표가 이동합니다',
     insertRowAbove: '위에 행 삽입',
     insertRowBelow: '아래에 행 삽입',
     insertColumnLeft: '왼쪽에 열 삽입',

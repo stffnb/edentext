@@ -898,6 +898,7 @@ const en = {
   } as Record<string, string>,
   table: {
     editing: 'Table editing',
+    moveHandle: 'Click to select the table, drag to move it',
     insertRowAbove: 'Insert row above',
     insertRowBelow: 'Insert row below',
     insertColumnLeft: 'Insert column left',

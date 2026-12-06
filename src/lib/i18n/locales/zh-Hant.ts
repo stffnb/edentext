@@ -890,6 +890,7 @@ const zhHant: Messages = {
   } as Record<string, string>,
   table: {
     editing: '表格編輯',
+    moveHandle: '按一下選取表格，拖曳即可移動表格',
     insertRowAbove: '在上方插入列',
     insertRowBelow: '在下方插入列',
     insertColumnLeft: '在左方插入欄',

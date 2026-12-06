@@ -889,6 +889,7 @@ const es: Messages = {
   } as Record<string, string>,
   table: {
     editing: 'Edición de la tabla',
+    moveHandle: 'Haga clic para seleccionar la tabla o arrástrela para moverla',
     insertRowAbove: 'Insertar fila encima',
     insertRowBelow: 'Insertar fila debajo',
     insertColumnLeft: 'Insertar columna a la izquierda',

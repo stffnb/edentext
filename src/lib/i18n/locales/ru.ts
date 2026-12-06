@@ -899,6 +899,7 @@ const ru: Messages = {
   } as Record<string, string>,
   table: {
     editing: 'Работа с таблицей',
+    moveHandle: 'Щёлкните, чтобы выделить таблицу, или перетащите её в другое место',
     insertRowAbove: 'Вставить строку выше',
     insertRowBelow: 'Вставить строку ниже',
     insertColumnLeft: 'Вставить столбец слева',

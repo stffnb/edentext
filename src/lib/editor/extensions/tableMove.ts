@@ -1,0 +1,145 @@
+import { NodeSelection, Plugin, PluginKey } from '@tiptap/pm/state';
+import type { EditorView } from '@tiptap/pm/view';
+import { focusInPlace, placeOver } from './overlay';
+import { splitListAt } from './listStyle';
+import { t } from '../../i18n/i18n.svelte';
+
+// The move handle at a table's top corner, the one both word processors draw: a click
+// selects the table as a node, a drag moves it through ProseMirror's own drop. It is an
+// overlay (`overlay.ts`), so it is no part of the document, its lines or its PDF strips.
+
+export const tableMoveKey = new PluginKey('tableMove');
+
+const ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1 5.5 3.5h1.75v3.75H3.5V5.5L1 8l2.5 2.5V8.75h3.75v3.75H5.5L8 15l2.5-2.5H8.75V8.75h3.75v1.75L15 8l-2.5-2.5v1.75H8.75V3.5h1.75z"/></svg>';
+
+// The table a rendered element belongs to, as the position before it; copies a page
+// break draws of a header row are no node and give none.
+function tableOf(view: EditorView, el: Element | null): number | null {
+  const wrapper = el?.closest('.tableWrapper');
+  const body = wrapper?.querySelector(':scope > table > tbody');
+  if (!wrapper || !body || !view.dom.contains(wrapper)) return null;
+  try {
+    const $in = view.state.doc.resolve(view.posAtDOM(body, 0));
+    for (let d = $in.depth; d > 0; d--) {
+      if ($in.node(d).type.name === 'table') return view.nodeDOM($in.before(d)) === wrapper ? $in.before(d) : null;
+    }
+  } catch { /* a stale element */ }
+  return null;
+}
+
+// The innermost table the selection lies in, or the table it selects.
+function selectedTable(view: EditorView): number | null {
+  const sel = view.state.selection;
+  if (sel instanceof NodeSelection && sel.node.type.name === 'table') return sel.from;
+  const { $from } = sel;
+  for (let d = $from.depth; d > 0; d--) if ($from.node(d).type.name === 'table') return $from.before(d);
+  return null;
+}
+
+const dragCopies = (e: MouseEvent) => (/Mac|iP(hone|ad)/.test(navigator.platform) ? e.altKey : e.ctrlKey);
+
+export function tableMovePlugin(): Plugin {
+  return new Plugin({
+    key: tableMoveKey,
+    props: {
+      handleDrop(view, event, slice, moved) {
+        const node = (view.dragging as { node?: NodeSelection } | null)?.node;
+        const at = view.posAtCoords({ left: event.clientX, top: event.clientY });
+        if (!at) return false;
+        // A table put down inside itself stays where it is.
+        if (moved && node instanceof NodeSelection && node.node.type.name === 'table' && at.pos > node.from && at.pos < node.to) return true;
+        // One put into a list cuts the list behind the item's text, as Insert Table does.
+        const table = slice.openStart === 0 && slice.content.childCount === 1 ? slice.content.firstChild : null;
+        if (table?.type.name !== 'table') return false;
+        const tr = view.state.tr;
+        if (moved) node instanceof NodeSelection ? node.replace(tr) : tr.deleteSelection();
+        const $at = tr.doc.resolve(tr.mapping.map(at.pos));
+        let item = 0;
+        for (let d = $at.depth; d > 0 && !item; d--) if ($at.node(d).type.name === 'listItem') item = d;
+        const pos = item ? splitListAt(tr, $at, item) : null;
+        if (pos == null) return false;
+        tr.insert(pos, table).setSelection(NodeSelection.create(tr.doc, pos));
+        view.focus();
+        view.dispatch(tr.setMeta('uiEvent', 'drop'));
+        return true;
+      },
+    },
+    view(view) {
+      const handle = document.createElement('div');
+      handle.className = 'table-move-handle';
+      handle.draggable = true;
+      handle.innerHTML = ICON;
+      let hovered: number | null = null;
+      let shown: number | null = null;
+
+      const place = () => {
+        shown = view.editable ? hovered ?? selectedTable(view) : null;
+        const wrapper = shown == null ? null : (view.nodeDOM(shown) as HTMLElement | null);
+        const table = wrapper?.querySelector(':scope > table');
+        const box = table?.getBoundingClientRect();
+        if (!table || !box || !box.height || !placeOver(view, handle, { left: box.left, top: box.top, bottom: box.top })) {
+          handle.remove();
+          return;
+        }
+        // Outside the corner where the table's first column starts.
+        const rtl = getComputedStyle(table).direction === 'rtl';
+        if (rtl) placeOver(view, handle, { left: box.right, top: box.top, bottom: box.top });
+        handle.classList.toggle('rtl', rtl);
+        handle.style.height = '';
+        handle.title = t().table.moveHandle;
+      };
+      const hover = (e: MouseEvent) => {
+        const at = tableOf(view, e.target as Element);
+        if (at !== hovered) { hovered = at; place(); }
+      };
+      const leave = (e: MouseEvent) => {
+        const to = e.relatedTarget as Node | null;
+        if (to && (handle.contains(to) || view.dom.contains(to))) return;
+        if (hovered != null) { hovered = null; place(); }
+      };
+      const select = (e: MouseEvent) => {
+        if (e.button !== 0 || shown == null) return;
+        const sel = NodeSelection.create(view.state.doc, shown);
+        if (!view.state.selection.eq(sel)) view.dispatch(view.state.tr.setSelection(sel));
+      };
+      let dragging: EditorView['dragging'] = null;
+      const dragStart = (e: DragEvent) => {
+        if (shown == null || !e.dataTransfer) return;
+        const sel = NodeSelection.create(view.state.doc, shown);
+        if (!view.state.selection.eq(sel)) view.dispatch(view.state.tr.setSelection(sel));
+        const { dom, text, slice } = view.serializeForClipboard(sel.content());
+        e.dataTransfer.clearData();
+        e.dataTransfer.setData('text/html', dom.innerHTML);
+        e.dataTransfer.setData('text/plain', text);
+        e.dataTransfer.effectAllowed = 'copyMove';
+        const table = (view.nodeDOM(shown) as HTMLElement | null)?.querySelector(':scope > table');
+        if (table) e.dataTransfer.setDragImage(table, 0, 0);
+        // ProseMirror's drop deletes `node` for a move, wherever the selection is by then.
+        dragging = view.dragging = { slice, move: !dragCopies(e), node: sel } as EditorView['dragging'];
+      };
+      const dragEnd = () => {
+        const was = dragging;
+        setTimeout(() => { if (view.dragging === was) view.dragging = null; }, 50);
+      };
+      const click = () => focusInPlace(view);
+      view.dom.addEventListener('mousemove', hover);
+      view.dom.addEventListener('mouseleave', leave);
+      handle.addEventListener('mouseleave', leave);
+      handle.addEventListener('mousedown', select);
+      handle.addEventListener('click', click);
+      handle.addEventListener('dragstart', dragStart);
+      handle.addEventListener('dragend', dragEnd);
+      return {
+        update(_view, prev) {
+          if (hovered != null && !view.state.doc.eq(prev.doc)) hovered = null;
+          place();
+        },
+        destroy() {
+          view.dom.removeEventListener('mousemove', hover);
+          view.dom.removeEventListener('mouseleave', leave);
+          handle.remove();
+        },
+      };
+    },
+  });
+}

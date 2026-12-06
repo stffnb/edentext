@@ -1399,6 +1399,50 @@ try {
   }));
   check(edges.length === 2 && edges.every((r) => Math.abs(r.skew) < 0.6),
     `a thin-topped cell sits below its row's thick top line (${edges.map((r) => `${r.h.toFixed(2)}/${r.skew.toFixed(2)}`).join(', ')})`);
+  // A table's move handle: a click selects the table whole, a drag puts it where it is
+  // dropped, out of a cell, a box or into a list included, and one undo takes it back.
+  const para = (t) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] });
+  const grid = (name, inner = []) => ({ type: 'table', content: [{ type: 'tableRow', content: [
+    { type: 'tableCell', content: [para(`${name}1`), ...inner] }, { type: 'tableCell', content: [para(`${name}2`)] }] }] });
+  const outline = () => page.evaluate(() => {
+    const walk = (n) => (n.type.name === 'table' ? `T${n.firstChild.firstChild.firstChild.textContent}`
+      : n.isTextblock ? n.textContent : n.type.name === 'paragraph' ? '' : `${n.type.name}(${n.content.content.map(walk).join(',')})`);
+    return document.querySelector('.tiptap').editor.state.doc.content.content.map(walk).filter(Boolean).join(' ');
+  });
+  for (const [what, content, grab, onto, want] of [
+    ['further down', [para('A'), grid('a'), para('B'), para('C')], 'a1', 'C', 'A B C Ta'],
+    ['out of its cell', [para('A'), grid('o', [grid('n')]), para('B')], 'n1', 'B', 'A To B Tn'],
+    ['into a list, cutting it', [{ type: 'bulletList', content: ['one', 'two'].map((t) => ({ type: 'listItem', content: [para(t)] })) }, grid('l'), para('B')], 'l1', 'one',
+      'bulletList(listItem(one)) Tl bulletList(listItem(two)) B'],
+    ['out of a text box', [para('A'), { type: 'paragraph', content: [{ type: 'text', text: 'x' }, { type: 'textBox', attrs: { width: 300, height: 120 }, content: [para('boxed'), grid('b')] }] }, para('B')], 'b1', 'B', 'A xboxed B Tb'],
+  ]) {
+    await page.evaluate((d) => { const ed = document.querySelector('.tiptap').editor; ed.chain().setMeta('addToHistory', false).setContent(d).run(); }, { type: 'doc', content });
+    await settle(page, true);
+    const before = await outline();
+    await page.locator('.tiptap td p', { hasText: new RegExp(`^${grab}$`) }).first().click();
+    const handle = page.locator('.table-move-handle[data-overlay]');
+    const box = await handle.boundingBox();
+    const outside = await page.evaluate(() => !document.querySelector('.tiptap .table-move-handle'));
+    await handle.click();
+    const selected = await page.evaluate(() => document.querySelector('.tiptap').editor.state.selection.node?.type.name);
+    const to = await page.evaluate((t) => {
+      const r = document.createRange();
+      r.selectNodeContents([...document.querySelectorAll('.tiptap p')].find((p) => p.textContent === t));
+      const rects = r.getClientRects(), last = rects[rects.length - 1];
+      return { x: last.right - 1, y: (last.top + last.bottom) / 2 };
+    }, onto);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 20, box.y + 20, { steps: 4 });
+    await page.mouse.move(to.x, to.y, { steps: 12 });
+    await page.mouse.up();
+    await settle(page, true);
+    const moved = await outline();
+    await page.keyboard.press(`${MOD}+z`);
+    const undone = await outline();
+    check(outside && selected === 'table' && moved === want && undone === before,
+      `a table dragged by its handle moves ${what}, one undo back (${outside} ${selected}: ${moved}; ${undone})`);
+  }
   // Behind the text: the frame leaves the flow (so the paragraph loses its height again)
   // and is then moved by its own offsets, since there is no text position to re-anchor to.
   await page.evaluate((d) => localStorage.setItem('edentext-doc', JSON.stringify(d)), { type: 'doc', content: [

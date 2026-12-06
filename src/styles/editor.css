@@ -317,6 +317,32 @@
   user-select: none;
 }
 
+/* A table's move handle (tableMove.ts): outside its top corner, over the page, above
+   the header/footer layer (22) and an active text box (25) it may poke into. */
+.paper .table-move-handle {
+  width: 14px;
+  height: 14px;
+  translate: -100% -100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #8a8a8a;
+  border-radius: 2px;
+  background: var(--color-page-bg, #fff);
+  color: #444;
+  cursor: move;
+  user-select: none;
+  z-index: 26;
+}
+.paper .table-move-handle.rtl {
+  translate: 0 -100%;
+}
+.paper .table-move-handle svg {
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+}
+
 /* The words still being heard (dictation.ts): at the selection, over whatever follows,
    in the run's font — not in the document until the phrase settles. */
 .paper .dictation-interim {
@@ -1492,11 +1518,14 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 
 /* Selected-cell highlight while editing (ProseMirror tables add .selectedCell).
    A translucent overlay via the ::after avoids disturbing the cell border. */
-.paper .tiptap .selectedCell {
+/* A table selected whole (its move handle) tints every cell of its own the same way. */
+.paper .tiptap .selectedCell,
+.paper .tiptap .tableWrapper.ProseMirror-selectednode > table > tbody > tr > :is(td, th) {
   position: relative;
 }
 
-.paper .tiptap .selectedCell::after {
+.paper .tiptap .selectedCell::after,
+.paper .tiptap .tableWrapper.ProseMirror-selectednode > table > tbody > tr > :is(td, th)::after {
   content: '';
   position: absolute;
   inset: 0;

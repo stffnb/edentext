@@ -889,6 +889,7 @@ const zhHans: Messages = {
   } as Record<string, string>,
   table: {
     editing: '表格编辑',
+    moveHandle: '单击选中表格，拖动可移动表格',
     insertRowAbove: '在上方插入行',
     insertRowBelow: '在下方插入行',
     insertColumnLeft: '在左侧插入列',

@@ -899,6 +899,7 @@ const el: Messages = {
   } as Record<string, string>,
   table: {
     editing: "Επεξεργασία πίνακα",
+    moveHandle: 'Κάντε κλικ για να επιλέξετε τον πίνακα ή σύρετέ τον για να τον μετακινήσετε',
     insertRowAbove: "Εισαγωγή γραμμής επάνω",
     insertRowBelow: "Εισαγωγή γραμμής κάτω",
     insertColumnLeft: "Εισαγωγή στήλης αριστερά",

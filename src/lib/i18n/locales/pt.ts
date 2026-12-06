@@ -888,6 +888,7 @@ const pt: Messages = {
   } as Record<string, string>,
   table: {
     editing: 'Edição de tabela',
+    moveHandle: 'Clique para selecionar a tabela ou arraste-a para movê-la',
     insertRowAbove: 'Inserir linha acima',
     insertRowBelow: 'Inserir linha abaixo',
     insertColumnLeft: 'Inserir coluna à esquerda',

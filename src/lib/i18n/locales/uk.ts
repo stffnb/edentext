@@ -899,6 +899,7 @@ const uk: Messages = {
   } as Record<string, string>,
   table: {
     editing: 'Робота з таблицею',
+    moveHandle: 'Клацніть, щоб виділити таблицю, або перетягніть її в інше місце',
     insertRowAbove: 'Вставити рядок вище',
     insertRowBelow: 'Вставити рядок нижче',
     insertColumnLeft: 'Вставити стовпець ліворуч',

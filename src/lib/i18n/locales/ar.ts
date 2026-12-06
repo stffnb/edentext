@@ -907,6 +907,7 @@ const ar: Messages = {
   },
   table: {
     editing: 'تحرير الجدول',
+    moveHandle: 'انقر لتحديد الجدول، واسحبه لنقله',
     insertRowAbove: 'إدراج صف لأعلى',
     insertRowBelow: 'إدراج صف لأسفل',
     insertColumnLeft: 'إدراج عمود لليسار',

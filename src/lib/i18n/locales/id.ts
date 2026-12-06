@@ -886,6 +886,7 @@ const id: Messages = {
   },
   table: {
     editing: 'Pengeditan tabel',
+    moveHandle: 'Klik untuk memilih tabel, seret untuk memindahkannya',
     insertRowAbove: 'Sisipkan baris di atas',
     insertRowBelow: 'Sisipkan baris di bawah',
     insertColumnLeft: 'Sisipkan kolom di kiri',

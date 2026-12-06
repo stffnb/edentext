@@ -56,6 +56,7 @@ import { SpellCheck } from './extensions/spellCheck';
 import { GrammarCheck } from './extensions/grammarCheck';
 import { SearchReplace } from './extensions/searchReplace';
 import { TableView, selectionTableRtl, tableArrow } from './extensions/tableView';
+import { tableMovePlugin } from './extensions/tableMove';
 import { TableColumnResize } from './extensions/tableColumnResize';
 import { TableRowResize } from './extensions/tableRowResize';
 import { TableSplit } from './extensions/tableSplit';
@@ -260,7 +261,7 @@ export const extensions = [
   // processors: neither format keeps one in a list item, and the second part counts on.
   Table.extend({
     addProseMirrorPlugins() {
-      return [tableRepair(), ...(this.parent?.() ?? []), new Plugin({ props: { handleDrop: (_view, _event, slice) => cutsCells(slice) } })];
+      return [tableRepair(), ...(this.parent?.() ?? []), new Plugin({ props: { handleDrop: (_view, _event, slice) => cutsCells(slice) } }), tableMovePlugin()];
     },
     addKeyboardShortcuts() {
       return {
@@ -310,7 +311,7 @@ export const extensions = [
       addColumnLeft: () => ({ state, view, commands }) => (selectionTableRtl(view, state.selection.from) ? commands.addColumnAfter() : commands.addColumnBefore()),
       addColumnRight: () => ({ state, view, commands }) => (selectionTableRtl(view, state.selection.from) ? commands.addColumnBefore() : commands.addColumnAfter()) };
     },
-  }).configure({ resizable: false, View: TableView }),
+  }).configure({ resizable: false, View: TableView, allowTableNodeSelection: true }),
   ResizableTableRow,
   // A cell holds what both exporters can write into one, a nested table included.
   TableHeader.extend({ content: CELL_CONTENT }),
