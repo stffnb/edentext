@@ -282,7 +282,8 @@ let docCommentReplies = new Map<number, number[]>();
 
 function collectComments(node: TiptapNode): void {
   for (const child of node.content ?? []) {
-    const marks = child.type === 'text' ? (child.marks ?? []).filter(m => m.type === 'comment' && m.attrs?.id) : [];
+    // A picture, a formula or a field carries its comment as a run of text does.
+    const marks = (child.marks ?? []).filter(m => m.type === 'comment' && m.attrs?.id);
     for (const mark of marks) {
       const id = String(mark.attrs?.id);
       if (docCommentIds.has(id)) continue;
@@ -314,7 +315,7 @@ function collectComments(node: TiptapNode): void {
         }));
       }
     }
-    if (!marks.length) collectComments(child);
+    collectComments(child);
   }
 }
 

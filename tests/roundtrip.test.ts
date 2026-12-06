@@ -2143,6 +2143,13 @@ describe('Leg 16: comments (office:annotation / w:comment)', () => {
     check('the answer came back on it', marks[0]?.attrs.replies?.[0]?.text === 'Ist geprüft.', marks[0]?.attrs.replies);
   });
 
+  // Every comment mark below `n`, with the text (or the node type) it sits on.
+  const commentsIn = (n: N, out: N[] = []): N[] => {
+    for (const m of n?.marks ?? []) if (m.type === 'comment') out.push({ on: n.text ?? n.type, ...m.attrs });
+    for (const c of n?.content ?? []) commentsIn(c, out);
+    return out;
+  };
+
   // A comment's body (and a text box) holds paragraphs of its own inside the note's one.
   const noteDoc = (kind: string): N => ({ type: 'doc', content: [
     P(null, T('Body'), { type: 'noteRef', attrs: { id: 'n', kind, text: '1' } }, T(' on.')),
@@ -2159,17 +2166,37 @@ describe('Leg 16: comments (office:annotation / w:comment)', () => {
         const text = JSON.stringify(section);
         check('the note text after the comment survives', text.includes('rest of the note.'), text);
         check('the body after the anchor survives', JSON.stringify(back.content[0]).includes(' on.'), back.content[0]);
-        const marks: N[] = [];
-        (function walk(n: N) {
-          for (const m of n.marks ?? []) if (m.type === 'comment') marks.push({ on: n.text, ...m.attrs });
-          for (const c of n.content ?? []) walk(c);
-        })(section);
+        const marks = commentsIn(section);
         const c = marks.find((m) => m.on === 'marked');
         check('the comment comes back on its text', !!c && c.text === 'Bitte prüfen', marks);
         check('resolved and the answer ride along', c?.resolved === true && c?.replies?.[0]?.text === 'Ist geprüft.', c);
         check('the text box keeps its own comment', marks.some((m) => m.on === 'box'), marks);
       });
     }
+  }
+
+  // A comment made on a selected atom marks the atom alone; one over text and a picture is one range.
+  const PIC = (marks: N[]): N => ({ type: 'image', attrs: { src: PNG, width: 20, height: 20 }, marks });
+  const atoms: [string, N][] = [
+    ['image', PIC([{ type: 'comment', attrs: threadAttrs }])],
+    ['formula', { type: 'formula', attrs: { latex: 'x^2' }, marks: [{ type: 'comment', attrs: threadAttrs }] }],
+    ['placeholderField', { type: 'placeholderField', attrs: { text: 'Name' }, marks: [{ type: 'comment', attrs: threadAttrs }] }],
+  ];
+  for (const [fmt, build, read] of [['ODT', buildOdt, importOdt], ['DOCX', buildDocx, importDocx]] as const) {
+    for (const [type, atom] of atoms) {
+      it(`${fmt}: a comment on the ${type} survives`, async () => {
+        const back = read(await build({ type: 'doc', content: [P(null, T('vor '), atom, T(' nach'))] }, margins, 'portrait')).content as N;
+        const marks = commentsIn(back);
+        check('the comment sits on the atom alone', marks.length === 1 && marks[0].on === type, marks);
+        check('its body and answer ride along', marks[0]?.text === 'Bitte prüfen' && marks[0]?.replies?.length === 1, marks[0]);
+      });
+    }
+    it(`${fmt}: a comment over text and a picture stays one comment`, async () => {
+      const doc: N = { type: 'doc', content: [P(null, T('vor '), CM('a', threadAttrs), PIC([{ type: 'comment', attrs: threadAttrs }]), CM('b', threadAttrs), T(' nach'))] };
+      const marks = commentsIn(read(await build(doc, margins, 'portrait')).content);
+      check('text, picture, text', marks.map((m) => m.on).join() === 'a,image,b', marks.map((m) => m.on));
+      check('one thread of one answer', new Set(marks.map((m) => m.id)).size === 1 && marks.every((m) => m.replies?.length === 1), marks);
+    });
   }
 
   it('DOCX: the range brackets the runs and word/comments.xml holds the body', async () => {

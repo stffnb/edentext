@@ -602,7 +602,7 @@ function foClip(c: Crop | null, bytes: Uint8Array): string | null {
 }
 
 // Replace every inline `image` node with an IMG-sentinel text node (carrying a recorded
-// change on it) and collect its bytes/geometry. Runs before odf-kit serialization so the
+// change or a comment on it) and collect its bytes/geometry. Runs before odf-kit serialization so the
 // sentinel rides every path; applyImages resolves it later.
 function replaceImages(node: TiptapNode, images: ImageExport[]): TiptapNode {
   if (!node.content?.length) return node;
@@ -612,8 +612,9 @@ function replaceImages(node: TiptapNode, images: ImageExport[]): TiptapNode {
       const desc = imageDescriptor(child, images.length);
       if (desc) {
         images.push(desc);
-        const revision = child.marks?.filter((m) => m.type === 'insertion' || m.type === 'deletion');
-        content.push({ type: 'text', text: `${IMG}${images.length - 1}${IMG}`, ...(revision?.length ? { marks: revision } : {}) });
+        // A recorded change and a comment wrap the frame; formatting marks have nothing to say to it.
+        const kept = child.marks?.filter((m) => m.type === 'insertion' || m.type === 'deletion' || m.type === 'comment');
+        content.push({ type: 'text', text: `${IMG}${images.length - 1}${IMG}`, ...(kept?.length ? { marks: kept } : {}) });
       }
       continue; // invalid image → dropped
     }

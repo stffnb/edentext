@@ -2528,7 +2528,20 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
     return null;
   };
 
+  // A leaf atom (picture, formula, field) inside a comment's range takes its comment as a
+  // run of text does (pushText); the innermost call that pushed it decides which.
+  const commented = new WeakSet<Node>();
   const handleInline = (el: Element, linkHref?: string) => {
+    const from = out.length;
+    const open = openCommentMarks(ctx);
+    handleInlineIn(el, linkHref);
+    for (const n of out.slice(from)) {
+      if (commented.has(n)) continue;
+      commented.add(n);
+      if (open.length && n.type !== 'text' && n.type !== 'noteRef' && !n.content) n.marks = [...(n.marks ?? []), ...open];
+    }
+  };
+  const handleInlineIn = (el: Element, linkHref?: string) => {
     // Math is its own namespace and sits beside the w:r runs, so it has to be picked
     // up before the w:-only guard below drops it.
     if (el.namespaceURI === OMML_NS && (el.localName === 'oMath' || el.localName === 'oMathPara')) {
