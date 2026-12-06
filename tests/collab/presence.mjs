@@ -97,6 +97,8 @@ try {
   const askedB = await b.isVisible('dialog[open] [data-cmd="collabJoin"]');
   await caretAt(a, 3);
   await a.waitForTimeout(3500);
+  // A slow runner still shows Ben's line here; it must be gone before the guest comes.
+  await a.waitForSelector('.collab-news [data-news="came"]', { state: 'detached', timeout: 20_000 }).catch(() => {});
 
   const c = await client('');
   await c.goto(link, { waitUntil: 'load' });
@@ -104,7 +106,7 @@ try {
   await c.waitForSelector('dialog[open] [data-cmd="collabJoin"]', { timeout: 20_000 });
   await c.click('dialog[open] [data-cmd="collabJoin"]');
   await live(c);
-  const cameA = await a.waitForSelector('.collab-news [data-news="came"]', { timeout: 10_000 }).then(() => news(a), () => []);
+  const cameA = await a.waitForSelector('.collab-news [data-news="came"]:has-text("Guest")', { timeout: 10_000 }).then(() => news(a), () => []);
   const focusA = await a.evaluate(() => !!document.activeElement?.closest('.tiptap-host'));
   await c.waitForTimeout(2500);
   const [la, lb, lc] = [await listed(a), await listed(b), await listed(c)];
