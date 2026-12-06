@@ -72,6 +72,8 @@ const ODF_FIELDS: [string, string][] = [
   ['<text:conditional-text text:condition="ooow:1==1" text:string-value-if-true="yes" text:string-value-if-false="no" text:current-value="true">yes</text:conditional-text>', 'yes'],
   ['<text:chapter text:display="name" text:outline-level="1">Introduction</text:chapter>', 'Introduction'],
   ['<text:sequence text:name="Equation" text:formula="ooow:Equation+1" style:num-format="1">4</text:sequence>', '4'],
+  ['<text:hidden-text text:condition="ooow:x==1" text:string-value="secret" text:is-hidden="false">secret</text:hidden-text>', 'secret'],
+  ['<text:hidden-text text:condition="ooow:x==0" text:string-value="secret" text:is-hidden="true">secret</text:hidden-text>', ''],
 ];
 
 describe('an ODF field the editor has no model for', () => {
@@ -142,6 +144,18 @@ describe('a field that shows nothing', () => {
     expect(ed.state.doc.eq(before)).toBe(true);
     expect(ed.state.selection.head).toBe(to);
     ed.destroy();
+  });
+  // The paragraph's text is hidden text while its condition holds; the field keeps the condition.
+  it.each([['true', true], ['false', false]])('a text:hidden-paragraph with is-hidden="%s"', async (isHidden, hidden) => {
+    const doc = importOdt(odtOf(`<text:p>A <text:hidden-paragraph text:condition="ooow:x==1" text:is-hidden="${isHidden}"/>B</text:p><text:p>C</text:p>`)).content as N;
+    const runsHidden = (d: N) => inline(d.content[0]).map((n) => !!n.marks?.some((m: N) => m.type === 'textStyle' && m.attrs.hidden));
+    expect(shown(doc)).toBe('A BC');
+    expect(fieldsOf(doc).map((f) => f.attrs.code)).toEqual([expect.stringContaining('text:condition="ooow:x==1"')]);
+    expect(runsHidden(doc)).toEqual([hidden, hidden, hidden]);
+    expect(inline(doc.content[1]).some((n) => n.marks?.length)).toBe(false);
+    const back = importOdt(await buildOdt(doc)).content as N;
+    expect(fieldsOf(back).map((f) => f.attrs)).toEqual(fieldsOf(doc).map((f) => f.attrs));
+    expect(runsHidden(back)).toEqual([hidden, hidden, hidden]);
   });
   it('drops a PRIVATE field without a result, as before', () => {
     expect(fieldsOf(importDocx(docxOf(`<w:p>${fc('begin')}${it_(' PRIVATE "x" ')}${fc('end')}${t('B')}</w:p>`)).content)).toEqual([]);

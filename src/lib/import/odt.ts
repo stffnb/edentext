@@ -2968,7 +2968,7 @@ const ODF_FIELDS = new Set([
   'user-field-get', 'user-field-input', 'sequence', 'expression', 'text-input', 'database-display',
   'database-next', 'database-row-select', 'database-row-number', 'database-name', 'conditional-text',
   'execute-macro', 'dde-connection', 'measure', 'table-formula', 'date', 'time',
-  'bookmark-ref', 'reference-ref', 'sequence-ref', 'note-ref',
+  'bookmark-ref', 'reference-ref', 'sequence-ref', 'note-ref', 'hidden-text', 'hidden-paragraph',
 ]);
 
 // The declaration each kind of variable field reads, by the element's local name.
@@ -3025,6 +3025,8 @@ function odfElementXml(e: Element): string {
 // is no plain field, and keeps showing its text instead; a `hidden` one shows nothing.
 function foreignFieldOf(e: Element, ctx: Ctx, hidden = false): Node | null {
   if (e.namespaceURI !== NS.text || !(ODF_FIELDS.has(e.localName) || e.localName.startsWith('sender-'))) return null;
+  // Conditional hidden text shows its string unless its condition held when last evaluated.
+  if (e.localName === 'hidden-text' && e.getAttributeNS(NS.text, 'is-hidden') === 'true') hidden = true;
   const plain = Array.from(e.children).every((c) => c.namespaceURI === NS.text && (c.localName === 's' || c.localName === 'tab'));
   if (!plain && !hidden) return null;
   let text = '';
@@ -3135,6 +3137,10 @@ function numberStyleKind(tokens: Token[]): 'date' | 'time' | null {
 
 function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: BlockDefaults): Node[] {
   const out: Node[] = [];
+  // A paragraph its text:hidden-paragraph field hides: its runs become hidden text, the
+  // field (with its condition) a foreignField, so it collapses and goes back as it came.
+  const hides = Array.from(root.children).find((c) => c.namespaceURI === NS.text && c.localName === 'hidden-paragraph');
+  if (hides?.getAttributeNS(NS.text, 'is-hidden') === 'true') baseProps = { ...baseProps, 'text:display': 'none' };
   // Point comments, with the run index they were seen at — resolved after the walk.
   const points: { at: number; attrs: Record<string, unknown> }[] = [];
 
