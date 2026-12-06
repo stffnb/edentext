@@ -48,6 +48,8 @@ export const Formula = Node.create({
   inline: true,
   atom: true,
   selectable: true,
+  // Dragged to another place as a picture is; its view's own selectNode never sets that.
+  draggable: true,
 
   addAttributes() {
     return {

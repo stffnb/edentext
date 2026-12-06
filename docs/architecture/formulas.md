@@ -6,6 +6,9 @@ round-tripping to an embedded ODF formula object and to Word's OMML.
 A formula is a **leaf** atom, so `updateFormula` builds its transaction with `atomAttrTr`
 (`image.ts`, shared with the frames): `setNodeMarkup` replaces a leaf outright, and without
 putting the node selection back the dialog deselects the formula it just edited.
+It is `draggable`, as a picture is: a press on it starts ProseMirror's node drag, which moves
+it to the drop position (a recorded move with changes on); its view's own `selectNode` never
+sets the draggable flag ProseMirror gives a selected node otherwise.
 
 ## One LaTeX string is the model
 
