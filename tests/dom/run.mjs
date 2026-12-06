@@ -1410,11 +1410,11 @@ try {
     return document.querySelector('.tiptap').editor.state.doc.content.content.map(walk).filter(Boolean).join(' ');
   });
   for (const [what, content, grab, onto, want] of [
-    ['further down', [para('A'), grid('a'), para('B'), para('C')], 'a1', 'C', 'A B C Ta'],
-    ['out of its cell', [para('A'), grid('o', [grid('n')]), para('B')], 'n1', 'B', 'A To B Tn'],
+    ['further down', [para('A'), grid('a'), para('B'), para('C')], 'a1', 'C', 'A B C Ta1'],
+    ['out of its cell', [para('A'), grid('o', [grid('n')]), para('B')], 'n1', 'B', 'A To1 B Tn1'],
     ['into a list, cutting it', [{ type: 'bulletList', content: ['one', 'two'].map((t) => ({ type: 'listItem', content: [para(t)] })) }, grid('l'), para('B')], 'l1', 'one',
-      'bulletList(listItem(one)) Tl bulletList(listItem(two)) B'],
-    ['out of a text box', [para('A'), { type: 'paragraph', content: [{ type: 'text', text: 'x' }, { type: 'textBox', attrs: { width: 300, height: 120 }, content: [para('boxed'), grid('b')] }] }, para('B')], 'b1', 'B', 'A xboxed B Tb'],
+      'bulletList(listItem(one)) Tl1 bulletList(listItem(two)) B'],
+    ['out of a text box', [para('A'), { type: 'paragraph', content: [{ type: 'text', text: 'x' }, { type: 'textBox', attrs: { width: 300, height: 120 }, content: [para('boxed'), grid('b')] }] }, para('B')], 'b1', 'B', 'A xboxed B Tb1'],
   ]) {
     await page.evaluate((d) => { const ed = document.querySelector('.tiptap').editor; ed.chain().setMeta('addToHistory', false).setContent(d).run(); }, { type: 'doc', content });
     await settle(page, true);
@@ -1439,6 +1439,7 @@ try {
     await settle(page, true);
     const moved = await outline();
     await page.keyboard.press(`${MOD}+z`);
+    await settle(page, true);
     const undone = await outline();
     check(outside && selected === 'table' && moved === want && undone === before,
       `a table dragged by its handle moves ${what}, one undo back (${outside} ${selected}: ${moved}; ${undone})`);
