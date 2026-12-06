@@ -1724,6 +1724,7 @@ const it: Messages = {
     chartsReplaced: 'Grafici e altri disegni sono stati sostituiti da un segnaposto',
     imagesPlaceholder: 'Le immagini in un formato che il browser non può visualizzare (ad es. WMF, EMF) sono state sostituite da un segnaposto',
     imagesRemoved: 'Le immagini in un formato che il browser non può visualizzare (ad es. WMF, EMF) sono state rimosse',
+    objectsAsPictures: 'Gli oggetti incorporati (ad es. fogli di calcolo o equazioni di altri programmi) sono stati importati come immagini; al salvataggio resta solo l’immagine',
     formulasSkipped: 'Alcune formule non sono state lette e sono state ignorate',
     columnsReduced: 'Le sezioni con più di 3 colonne sono state ridotte a 3 colonne',
     movedOutOfColumns: 'Le caselle di testo in un layout a più colonne sono state spostate fuori dalle colonne',

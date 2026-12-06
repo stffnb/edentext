@@ -1720,6 +1720,7 @@ const zhHans: Messages = {
     chartsReplaced: '图表和其他绘图已替换为占位符',
     imagesPlaceholder: '浏览器无法显示的格式（如 WMF、EMF）的图片已替换为占位符',
     imagesRemoved: '浏览器无法显示的格式（如 WMF、EMF）的图片已被移除',
+    objectsAsPictures: '嵌入对象（如其他程序中的电子表格或公式）已作为图片导入；保存时只保留图片',
     formulasSkipped: '有些公式无法读取，已跳过',
     columnsReduced: '超过 3 栏的节已减为 3 栏',
     movedOutOfColumns: '多栏布局中的文本框已移出分栏',

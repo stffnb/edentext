@@ -1719,6 +1719,7 @@ const id: Messages = {
     chartsReplaced: 'Bagan dan gambar vektor lainnya diganti dengan placeholder',
     imagesPlaceholder: 'Gambar dalam format yang tidak dapat ditampilkan browser (mis. WMF, EMF) diganti dengan placeholder',
     imagesRemoved: 'Gambar dalam format yang tidak dapat ditampilkan browser (mis. WMF, EMF) telah dihapus',
+    objectsAsPictures: 'Objek tersemat (mis. lembar kerja atau persamaan dari program lain) diimpor sebagai gambar; saat disimpan, hanya gambarnya yang tersimpan',
     formulasSkipped: 'Beberapa rumus tidak dapat dibaca dan dilewati',
     columnsReduced: 'Bagian dengan lebih dari 3 kolom dikurangi menjadi 3 kolom',
     movedOutOfColumns: 'Kotak teks di dalam tata letak multikolom dipindahkan ke luar kolom',

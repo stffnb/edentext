@@ -1,8 +1,11 @@
-// DOCX import of drawings: text boxes, shapes and pictures, in the body and in the zones.
+// DOCX import of drawings: text boxes, shapes and pictures, in the body and in the zones;
+// embedded objects also from ODT.
 import { describe, it, expect } from 'vitest';
 import { getSchema } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
 import { importDocx } from '../../src/lib/import/docx';
+import { importOdt } from '../../src/lib/import/odt';
+import { strToU8, zipSync } from 'fflate';
 import { docxOf, roundTrips, W_NS } from '../docxFixture';
 
 type N = any;
@@ -154,5 +157,78 @@ describe('a text box property through import and both exports', () => {
     const [docx, odt] = await roundTrips(doc);
     expect(collect(docx, 'textBox').map(pick), 'DOCX').toEqual(docxWant);
     expect(collect(odt, 'textBox').map(pick), 'ODT').toEqual(want);
+  });
+});
+
+// An embedded OLE object (spreadsheet, drawing, old equation) keeps its preview picture at its
+// place and size wherever it sits, and the import says the object itself became a picture.
+describe('an embedded object', () => {
+  const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwaDgAAAKEAYEml6crAAAAAElFTkSuQmCC'), (c) => c.charCodeAt(0));
+  const files = (extra: Record<string, string> = {}) => ({
+    'word/_rels/document.xml.rels': rels(['rIdImg', 'image', 'media/image1.png'], ['rIdOle', 'oleObject', 'embeddings/oleObject1.bin'], ['rIdH', 'header', 'header1.xml']),
+    'word/_rels/header1.xml.rels': rels(['rIdImg', 'image', 'media/image1.png']),
+    'word/media/image1.png': PNG,
+    ...extra,
+  });
+  const object = (style = 'width:144pt;height:72pt', inner = '<v:imagedata r:id="rIdImg" o:title=""/>') =>
+    '<w:object w:dxaOrig="2880" w:dyaOrig="1440"><v:shapetype id="_x0000_t75" coordsize="21600,21600" o:spt="75"/>'
+    + `<v:shape id="_x0000_i1025" type="#_x0000_t75" style="${style}" o:ole="">${inner}</v:shape>`
+    + '<o:OLEObject Type="Embed" ProgID="Excel.Sheet.12" ShapeID="_x0000_i1025" DrawAspect="Content" ObjectID="_1" r:id="rIdOle"/></w:object>';
+  const para = (run: string) => `<w:p><w:r><w:t xml:space="preserve">before </w:t></w:r><w:r>${run}</w:r><w:r><w:t xml:space="preserve"> after</w:t></w:r></w:p>`;
+  const read = (body: string, extra?: Record<string, string>) => importDocx(docxOf(body, { files: files(extra) }));
+  const imgs = (n: N) => collect(n, 'image').map((i) => [i.attrs.src.startsWith('data:image/png'), i.attrs.width, i.attrs.height, i.attrs.wrap ?? 'inline']);
+  const warned = (res: { warnings: Iterable<string> }) => [...res.warnings].some((w) => w.startsWith('Embedded objects'));
+
+  it.each([
+    ['in-line in its paragraph', para(object()), [[true, 192, 96, 'inline']]],
+    ['floating where its shape is placed', para(object('position:absolute;margin-left:0;margin-top:0;width:144pt;height:72pt;z-index:1;mso-position-horizontal-relative:text;mso-position-vertical-relative:text')),
+      [[true, 192, 96, 'through']]],
+    ['in a table cell', `<w:tbl><w:tr><w:tc>${para(object())}</w:tc></w:tr></w:tbl>`, [[true, 192, 96, 'inline']]],
+    ['as the fallback of alternate content', para(`<mc:AlternateContent><mc:Choice Requires="w14"><w:unknown/></mc:Choice><mc:Fallback>${object()}</mc:Fallback></mc:AlternateContent>`),
+      [[true, 192, 96, 'inline']]],
+    ['without a picture, as a placeholder of its size', para(object('width:144pt;height:72pt', '')), [[false, 192, 96, 'inline']]],
+  ])('%s', (_name, body, want) => {
+    const res = read(body);
+    expect(imgs(res.content)).toEqual(want);
+    expect(collect(res.content, 'text').map((t) => t.text).join('')).toContain('before  after');
+    expect(warned(res)).toBe(true);
+    expect([...res.warnings]).not.toContain('Drawings were removed');
+  });
+
+  it('in a header', () => {
+    const res = read(ZONE_SECT('<w:headerReference w:type="default" r:id="rIdH"/>'), {
+      'word/header1.xml': `<?xml version="1.0"?><w:hdr ${NS} xmlns:o="urn:schemas-microsoft-com:office:office"><w:p><w:r>${object()}</w:r></w:p></w:hdr>`,
+    });
+    expect(imgs(res.header)).toEqual([[true, 192, 96, 'inline']]);
+    expect(warned(res)).toBe(true);
+  });
+
+  // ODT's draw:object / draw:object-ole frame, with or without its replacement picture.
+  it.each([
+    ['object-ole', '<draw:image xlink:href="./ObjectReplacements/Object 1"/>', true],
+    ['object', '', false],
+  ])('in ODT, a draw:%s frame', (el, replacement, picture) => {
+    const odt = zipSync({
+      mimetype: strToU8('application/vnd.oasis.opendocument.text'),
+      'ObjectReplacements/Object 1': PNG,
+      'content.xml': strToU8('<?xml version="1.0"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"'
+        + ' xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"'
+        + ' xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"><office:body><office:text>'
+        + '<text:p>before <draw:frame text:anchor-type="as-char" svg:width="5.08cm" svg:height="2.54cm">'
+        + `<draw:${el} xlink:href="./Object 1"/>${replacement}</draw:frame> after</text:p></office:text></office:body></office:document-content>`),
+    });
+    const res = importOdt(odt);
+    expect(imgs(res.content)).toEqual([[picture, 192, 96, 'inline']]);
+    expect(warned(res)).toBe(true);
+    expect([...res.warnings]).not.toContain('Drawings were removed');
+  });
+
+  // A VML picture whose preview the browser cannot show still holds its place.
+  it('keeps an unreadable VML picture as a placeholder of its size', () => {
+    const res = read(para('<w:pict><v:shape style="width:144pt;height:72pt"><v:imagedata r:id="rIdBad"/></v:shape></w:pict>'), {
+      'word/_rels/document.xml.rels': rels(['rIdBad', 'image', 'media/image2.xyz']),
+      'word/media/image2.xyz': 'not a picture',
+    });
+    expect(imgs(res.content)).toEqual([[false, 192, 96, 'inline']]);
   });
 });

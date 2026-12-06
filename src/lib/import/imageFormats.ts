@@ -247,9 +247,10 @@ export async function convertImageToDataUrl(bytes: Uint8Array, path: string): Pr
   return null;
 }
 
-// Only archive entries in an image folder (ODF Pictures/, DOCX word/media/) are probed.
+// Only archive entries in an image folder (ODF Pictures/ and an embedded object's
+// ObjectReplacements/, DOCX word/media/) are probed.
 function looksLikeMedia(path: string): boolean {
-  return /(^|\/)(Pictures|media)\//i.test(path);
+  return /(^|\/)(Pictures|media|ObjectReplacements)\//i.test(path);
 }
 
 // Pre-decode every convertible image in an .odt/.docx archive to a PNG data-URI, so the

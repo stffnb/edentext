@@ -1731,6 +1731,7 @@ const fr: Messages = {
     chartsReplaced: 'Les diagrammes et autres dessins ont été remplacés par un espace réservé',
     imagesPlaceholder: 'Les images dans un format que le navigateur ne peut pas afficher (p. ex. WMF, EMF) ont été remplacées par un espace réservé',
     imagesRemoved: 'Les images dans un format que le navigateur ne peut pas afficher (p. ex. WMF, EMF) ont été supprimées',
+    objectsAsPictures: 'Les objets incorporés (p. ex. feuilles de calcul ou équations d’autres programmes) ont été importés comme images ; seule l’image est enregistrée',
     formulasSkipped: 'Certaines formules n’ont pas pu être lues et ont été ignorées',
     columnsReduced: 'Les sections de plus de 3 colonnes ont été réduites à 3 colonnes',
     movedOutOfColumns: 'Les zones de texte d’une mise en page à plusieurs colonnes ont été sorties des colonnes',

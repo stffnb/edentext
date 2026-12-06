@@ -3,7 +3,7 @@ import { buildDocx } from '../../src/lib/export/docx';
 import { importDocx } from '../../src/lib/import/docx';
 import { buildOdt } from '../../src/lib/export/odt';
 import { importOdt } from '../../src/lib/import/odt';
-import { imageSizeCm } from '../../src/lib/import/imageFormats';
+import { convertUnsupportedImages, imageSizeCm } from '../../src/lib/import/imageFormats';
 import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
 
 // A PNG header only (676×422 px, pHYs 4330 px/m = 110dpi): the size is all a crop reads.
@@ -42,6 +42,18 @@ describe('picture crop and colour mode', () => {
     expect(imageSizeCm(png(96, 48))).toEqual({ w: 2.54, h: 1.27 });
     expect(imageSizeCm(emf(6770, 3400))).toEqual({ w: 6.77, h: 3.4 });
     expect(imageSizeCm(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="5cm" height="96">'))).toEqual({ w: 5, h: 2.54 });
+  });
+
+  // An embedded object's metafile replacement is decoded like a picture's.
+  it('pre-decodes a metafile in an image folder or an object\'s replacement', async () => {
+    // The header, a RECTANGLE record over its bounds and the EOF record.
+    const drawn = new Uint8Array(88 + 24 + 20), d = new DataView(drawn.buffer);
+    drawn.set(emf(6770, 3400));
+    d.setInt32(16, 99, true); d.setInt32(20, 49, true);
+    d.setUint32(88, 0x2b, true); d.setUint32(92, 24, true); d.setInt32(104, 99, true); d.setInt32(108, 49, true);
+    d.setUint32(112, 0x0e, true); d.setUint32(116, 20, true);
+    const got = await convertUnsupportedImages(zipSync({ 'Pictures/a.emf': drawn, 'ObjectReplacements/Object 1': drawn, 'other/b.emf': drawn }));
+    expect([...got.keys()].sort()).toEqual(['ObjectReplacements/Object 1', 'Pictures/a.emf']);
   });
 
   // A metafile's clip, also where the frame's bitmap fallback is what gets drawn.

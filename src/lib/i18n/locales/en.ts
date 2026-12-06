@@ -1740,6 +1740,7 @@ const en = {
     chartsReplaced: 'Charts and other drawings were replaced by a placeholder',
     imagesPlaceholder: 'Images in a format the browser can’t display (e.g. WMF, EMF) were replaced by a placeholder',
     imagesRemoved: 'Images in a format the browser can’t display (e.g. WMF, EMF) were removed',
+    objectsAsPictures: 'Embedded objects (e.g. spreadsheets or equations from other programs) were imported as pictures; saving keeps only the picture',
     formulasSkipped: 'Some formulas could not be read and were skipped',
     columnsReduced: 'Sections with more than 3 columns were reduced to 3 columns',
     movedOutOfColumns: 'Text boxes inside a multi-column layout were moved out of the columns',

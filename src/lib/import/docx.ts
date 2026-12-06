@@ -2387,15 +2387,19 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
       // (the mc:Fallback VML duplicates it and would double-import).
       if (child.namespaceURI === MC && child.localName === 'AlternateContent') {
         const choice = Array.from(child.children).find((c) => c.namespaceURI === MC && c.localName === 'Choice');
+        const fallback = Array.from(child.children).find((c) => c.namespaceURI === MC && c.localName === 'Fallback');
+        // An embedded object may stand in either branch; one in the fallback behind a drawn
+        // choice is still an object the drawing only pictures.
+        const object = (b?: Element) => b?.getElementsByTagNameNS(W, 'object')[0];
         const drawing = choice?.getElementsByTagNameNS(W, 'drawing')[0];
-        if (drawing) drawn(drawing, convertDrawing);
-        else {
-          const pict = Array.from(child.children)
-            .find((c) => c.namespaceURI === MC && c.localName === 'Fallback')
-            ?.getElementsByTagNameNS(W, 'pict')[0];
-          if (pict) drawn(pict, convertPict);
-          else ctx.warnings.add(WARN.drawingsRemoved);
-        }
+        const pict = fallback?.getElementsByTagNameNS(W, 'pict')[0];
+        if (object(choice)) drawn(object(choice)!, convertObject);
+        else if (drawing) {
+          if (object(fallback)) ctx.warnings.add(WARN.objectsAsPictures);
+          drawn(drawing, convertDrawing);
+        } else if (object(fallback)) drawn(object(fallback)!, convertObject);
+        else if (pict) drawn(pict, convertPict);
+        else ctx.warnings.add(WARN.drawingsRemoved);
         continue;
       }
       if (child.namespaceURI !== W) continue;
@@ -2469,6 +2473,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
         case 'cr': out.push(hardBreakNode(marks)); break;
         case 'drawing': drawn(child, convertDrawing); break;
         case 'pict': drawn(child, convertPict); break;
+        case 'object': drawn(child, convertObject); break;
         case 'footnoteReference':
         case 'endnoteReference': {
           // Word's own separator notes are referenced by nothing — only a real anchor
@@ -3773,9 +3778,45 @@ function convertVmlGroup(group: Element, ctx: Ctx): Node[] {
   return stackGroup(members, { w: framePx(px(vmlPt(style, 'width'))), h: framePx(px(vmlPt(style, 'height'))) }, anchor, ctx);
 }
 
+// A length in a VML style attribute (`width:144pt`), in px; unitless is points.
+function vmlStylePx(style: string, key: string): number | null {
+  const m = new RegExp(`(?:^|;)\\s*${key}:\\s*([\\d.]+)(pt|in|cm|mm|px)?`).exec(style);
+  if (!m) return null;
+  const v = parseFloat(m[1]);
+  const u = m[2] ?? 'pt';
+  const pt = u === 'pt' ? v : u === 'in' ? v * 72 : u === 'cm' ? (v * 72) / 2.54 : u === 'mm' ? (v * 7.2) / 2.54 : v * 0.75;
+  return Math.round((pt * 96) / 72);
+}
+
+// An embedded OLE object (w:object: a spreadsheet, a drawing, an old equation) comes in as
+// its preview picture — a drawing or a VML shape beside the o:OLEObject — or, without one,
+// as a placeholder of its size. The object itself is not kept, which the import reports.
+function convertObject(obj: Element, ctx: Ctx): Node | Node[] | null {
+  ctx.warnings.add(WARN.objectsAsPictures);
+  const drawing = nsChild(obj, W, 'drawing');
+  const drawn = drawing ? convertDrawing(drawing, ctx) : null;
+  if (drawn) return drawn;
+  const shape = Array.from(obj.children).find((c) => c.namespaceURI === VML && c.localName !== 'shapetype');
+  if (shape?.getElementsByTagNameNS(VML, 'imagedata')[0]) {
+    const pict = convertPict(obj, ctx);
+    if (pict) return pict;
+  }
+  const style = shape?.getAttribute('style') ?? '';
+  const twips = (k: string) => { const v = intAttr(obj, W, k); return v ? Math.round(twipToPx(v)) : null; };
+  const w = vmlStylePx(style, 'width') ?? twips('dxaOrig');
+  const h = vmlStylePx(style, 'height') ?? twips('dyaOrig');
+  if (!w || !h) return null;
+  const attrs: Record<string, unknown> = { src: placeholderImage('Object', w, h), width: w, height: h };
+  const anchor = shape ? vmlAnchor(shape, style) : null;
+  if (anchor) setAnchorAttrs(attrs, anchor, ctx);
+  return { type: 'image', attrs };
+}
+
 // Legacy VML (w:pict): v:rect/v:oval/v:roundrect/v:shape with a v:textbox. Geometry
 // comes from the CSS-ish style string; shapes without text content are dropped.
 function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
+  // Older files picture an embedded object in a w:pict of its own.
+  if (nsChild(pict, O, 'OLEObject')) ctx.warnings.add(WARN.objectsAsPictures);
   const shape = Array.from(pict.children).find(
     (c) => c.namespaceURI === VML && ['shape', 'rect', 'oval', 'roundrect'].includes(c.localName),
   );
@@ -3792,16 +3833,8 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
   if (isHrRect(shape)) return null;
 
   const style = shape.getAttribute('style') ?? '';
-  const dimPx = (key: string): number | null => {
-    const m = new RegExp(`(?:^|;)\\s*${key}:\\s*([\\d.]+)(pt|in|cm|mm|px)?`).exec(style);
-    if (!m) return null;
-    const v = parseFloat(m[1]);
-    const u = m[2] ?? 'pt';
-    const pt = u === 'pt' ? v : u === 'in' ? v * 72 : u === 'cm' ? (v * 72) / 2.54 : u === 'mm' ? (v * 7.2) / 2.54 : v * 0.75;
-    return Math.round((pt * 96) / 72);
-  };
-  const w = dimPx('width');
-  const h = dimPx('height');
+  const w = vmlStylePx(style, 'width');
+  const h = vmlStylePx(style, 'height');
   const anchor = vmlAnchor(shape, style);
   const rot = Math.round(((vmlRotation(style) % 360) + 360) % 360);
 
@@ -3810,7 +3843,12 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
   const imgRel = imagedata ? ctx.rels.get(imagedata.getAttributeNS(R, 'id') ?? '') : undefined;
   if (imagedata && imgRel && !imgRel.external) {
     const path = `word/${imgRel.target.replace(/^\/+/, '')}`;
-    const src = loadImageDataUrl(path, ctx);
+    let src = loadImageDataUrl(path, ctx);
+    // An undrawable picture still holds its box, as a placeholder of that size.
+    if (!src && w && h) {
+      ctx.warnings.add(WARN.imagesPlaceholder);
+      src = placeholderImage('Image', w, h);
+    }
     if (!src) {
       ctx.warnings.add(ctx.files[path]
         ? WARN.imagesRemoved

@@ -1722,6 +1722,7 @@ const pt: Messages = {
     chartsReplaced: 'Os gráficos e outros desenhos foram substituídos por um marcador de posição',
     imagesPlaceholder: 'As imagens num formato que o navegador não consegue apresentar (p. ex., WMF, EMF) foram substituídas por um marcador de posição',
     imagesRemoved: 'As imagens num formato que o navegador não consegue apresentar (p. ex., WMF, EMF) foram removidas',
+    objectsAsPictures: 'Os objetos incorporados (p. ex., folhas de cálculo ou equações de outros programas) foram importados como imagens; ao guardar, só fica a imagem',
     formulasSkipped: 'Não foi possível ler algumas fórmulas, que foram ignoradas',
     columnsReduced: 'As secções com mais de 3 colunas foram reduzidas a 3 colunas',
     movedOutOfColumns: 'As caixas de texto num esquema de várias colunas foram retiradas das colunas',

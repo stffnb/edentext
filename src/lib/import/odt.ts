@@ -581,20 +581,24 @@ function convertFrame(frame: Element, ctx: Ctx): Node | null {
   const hrefs = Array.from(frame.getElementsByTagNameNS(NS.draw, 'image'))
     .map(im => (im.getAttributeNS(NS.xlink, 'href') ?? '').replace(/^\.\//, ''))
     .filter(Boolean);
-  if (!hrefs.length) return null;
+  // An embedded object comes in as its replacement picture, or a placeholder without one;
+  // the object itself is not kept, which the import reports.
+  const object = !!frameObject(frame);
+  if (!hrefs.length && !object) return null;
+  if (object) ctx.warnings.add(WARN.objectsAsPictures);
   const href = hrefs.find(h => loadImageDataUrl(h, ctx)) ?? hrefs[0];
-  let src = loadImageDataUrl(href, ctx);
+  let src = href ? loadImageDataUrl(href, ctx) : null;
   const wCm = lengthToCm(frame.getAttributeNS(NS.svg, 'width'));
   const hCm = lengthToCm(frame.getAttributeNS(NS.svg, 'height'));
   if (!src) {
     // The frame still occupies its box, so an undrawable picture comes in as a
     // placeholder of that size rather than collapsing the layout around it.
     if (wCm == null || hCm == null) {
-      ctx.warnings.add(WARN.imagesSkipped);
+      ctx.warnings.add(href ? WARN.imagesSkipped : WARN.drawingsRemoved);
       return null;
     }
-    ctx.warnings.add(WARN.imagesPlaceholder);
-    src = placeholderImage('Image', cmToPx(wCm), cmToPx(hCm));
+    if (href) ctx.warnings.add(WARN.imagesPlaceholder);
+    src = placeholderImage(href ? 'Image' : 'Object', cmToPx(wCm), cmToPx(hCm));
   }
   const attrs: Record<string, unknown> = { src };
   if (wCm != null) attrs.width = framePx(cmToPx(wCm));
@@ -856,10 +860,14 @@ function textBoxNode(frame: Element, textBoxEl: Element, ctx: Ctx): Node {
 // A <draw:frame> holding a formula object → a formula node. The MathML lives either
 // in the referenced sub-document (LibreOffice, and our own export) or inline in the
 // <draw:object>; parseMathml prefers our LaTeX annotation when the file carries one.
-function convertFormulaFrame(frame: Element, ctx: Ctx): Node | null {
-  const obj = Array.from(frame.children).find(
+function frameObject(frame: Element): Element | undefined {
+  return Array.from(frame.children).find(
     c => c.namespaceURI === NS.draw && (c.localName === 'object' || c.localName === 'object-ole'),
   );
+}
+
+function convertFormulaFrame(frame: Element, ctx: Ctx): Node | null {
+  const obj = frameObject(frame);
   if (!obj) return null;
   const inline = obj.getElementsByTagNameNS(NS.math, 'math')[0];
   const mathEl = inline ?? loadFormulaObject(obj.getAttributeNS(NS.xlink, 'href'), ctx);
@@ -900,9 +908,7 @@ function formulaFrameBox(frame: Element, ctx: Ctx): Record<string, number> {
 // size. Read-only, like the DOCX leg: the editor has no chart object, so a re-export
 // carries the picture (see import/chart.ts).
 function convertChartFrame(frame: Element, ctx: Ctx): Node | null {
-  const obj = Array.from(frame.children).find(
-    c => c.namespaceURI === NS.draw && (c.localName === 'object' || c.localName === 'object-ole'),
-  );
+  const obj = frameObject(frame);
   const wCm = lengthToCm(frame.getAttributeNS(NS.svg, 'width'));
   const hCm = lengthToCm(frame.getAttributeNS(NS.svg, 'height'));
   if (!obj || wCm == null || hCm == null) return null;
@@ -1242,12 +1248,11 @@ function convertDrawElement(e: Element, ctx: Ctx): { inline?: Node; block?: Node
     if (formula) return { inline: formula };
     const chart = convertChartFrame(e, ctx);
     if (chart) return { inline: chart };
-    const hasImage = !!e.getElementsByTagNameNS(NS.draw, 'image')[0];
     const img = convertFrame(e, ctx);
     if (img) return { inline: img };
-    // A frame with neither image nor text box (OLE object, …) — report the drop;
-    // an unreadable image already warned inside convertFrame.
-    if (!hasImage) ctx.warnings.add(WARN.drawingsRemoved);
+    // A frame with nothing the editor reads (an applet, a plugin) — report the drop;
+    // an unreadable image or object already warned inside convertFrame.
+    if (!e.getElementsByTagNameNS(NS.draw, 'image')[0] && !frameObject(e)) ctx.warnings.add(WARN.drawingsRemoved);
     return null;
   }
   if (e.localName === 'line') {

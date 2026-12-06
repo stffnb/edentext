@@ -1724,6 +1724,7 @@ const ko: Messages = {
     chartsReplaced: '차트와 기타 그리기 개체를 자리 표시자로 바꿨습니다',
     imagesPlaceholder: '브라우저에서 표시할 수 없는 형식(예: WMF, EMF)의 그림을 자리 표시자로 바꿨습니다',
     imagesRemoved: '브라우저에서 표시할 수 없는 형식(예: WMF, EMF)의 그림을 제거했습니다',
+    objectsAsPictures: '포함된 개체(예: 다른 프로그램의 스프레드시트나 수식)는 그림으로 가져왔습니다. 저장할 때는 그림만 남습니다',
     formulasSkipped: '일부 수식을 읽을 수 없어 건너뛰었습니다',
     columnsReduced: '4단 이상인 구역을 3단으로 줄였습니다',
     movedOutOfColumns: '다단 레이아웃 안의 텍스트 상자를 단 밖으로 옮겼습니다',

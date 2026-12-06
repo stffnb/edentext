@@ -1728,6 +1728,7 @@ const de: Messages = {
     chartsReplaced: 'Diagramme und andere Zeichnungen wurden durch einen Platzhalter ersetzt',
     imagesPlaceholder: 'Bilder in einem Format, das der Browser nicht anzeigen kann (z. B. WMF, EMF), wurden durch einen Platzhalter ersetzt',
     imagesRemoved: 'Bilder in einem Format, das der Browser nicht anzeigen kann (z. B. WMF, EMF), wurden entfernt',
+    objectsAsPictures: 'Eingebettete Objekte (z. B. Tabellenblätter oder Formeln aus anderen Programmen) wurden als Bild übernommen; gespeichert wird nur das Bild',
     formulasSkipped: 'Einige Formeln konnten nicht gelesen werden und wurden übersprungen',
     columnsReduced: 'Abschnitte mit mehr als 3 Spalten wurden auf 3 Spalten reduziert',
     movedOutOfColumns: 'Textfelder in einem mehrspaltigen Layout wurden aus den Spalten herausgenommen',

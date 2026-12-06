@@ -1745,6 +1745,7 @@ const pl: Messages = {
     chartsReplaced: 'Wykresy i inne rysunki zostały zastąpione symbolem zastępczym',
     imagesPlaceholder: 'Obrazy w formacie, którego przeglądarka nie potrafi wyświetlić (np. WMF, EMF), zostały zastąpione symbolem zastępczym',
     imagesRemoved: 'Obrazy w formacie, którego przeglądarka nie potrafi wyświetlić (np. WMF, EMF), zostały usunięte',
+    objectsAsPictures: 'Osadzone obiekty (np. arkusze kalkulacyjne lub równania z innych programów) zostały zaimportowane jako obrazy; zapisany zostanie tylko obraz',
     formulasSkipped: 'Niektórych równań nie udało się odczytać, więc je pominięto',
     columnsReduced: 'Liczbę kolumn w sekcjach z więcej niż 3 kolumnami zmniejszono do 3',
     movedOutOfColumns: 'Pola tekstowe w układzie wielokolumnowym zostały przeniesione poza kolumny',

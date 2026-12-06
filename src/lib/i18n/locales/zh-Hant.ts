@@ -1721,6 +1721,7 @@ const zhHant: Messages = {
     chartsReplaced: '圖表和其他繪圖已替換為預留位置',
     imagesPlaceholder: '瀏覽器無法顯示之格式（如 WMF、EMF）的圖片已替換為預留位置',
     imagesRemoved: '瀏覽器無法顯示之格式（如 WMF、EMF）的圖片已移除',
+    objectsAsPictures: '內嵌物件（如其他程式中的試算表或方程式）已作為圖片匯入；儲存時只保留圖片',
     formulasSkipped: '有些公式無法讀取，已略過',
     columnsReduced: '超過 3 欄的節已減為 3 欄',
     movedOutOfColumns: '多欄版面中的文字方塊已移出欄',

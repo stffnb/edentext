@@ -1724,6 +1724,7 @@ const ja: Messages = {
     chartsReplaced: 'グラフなどの描画オブジェクトをプレースホルダーに置き換えました',
     imagesPlaceholder: 'ブラウザーで表示できない形式 (WMF、EMF など) の画像をプレースホルダーに置き換えました',
     imagesRemoved: 'ブラウザーで表示できない形式 (WMF、EMF など) の画像を削除しました',
+    objectsAsPictures: '埋め込みオブジェクト (他のプログラムのスプレッドシートや数式など) は画像として読み込まれました。保存されるのは画像のみです',
     formulasSkipped: '一部の数式を読み込めなかったため省略しました',
     columnsReduced: '4 段以上のセクションを 3 段にしました',
     movedOutOfColumns: '段組み内のテキスト ボックスを段の外に移動しました',

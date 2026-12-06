@@ -1723,6 +1723,7 @@ const es: Messages = {
     chartsReplaced: 'Los gráficos y otros dibujos se han sustituido por un marcador de posición',
     imagesPlaceholder: 'Las imágenes en un formato que el navegador no puede mostrar (p. ej., WMF, EMF) se han sustituido por un marcador de posición',
     imagesRemoved: 'Se han eliminado las imágenes en un formato que el navegador no puede mostrar (p. ej., WMF, EMF)',
+    objectsAsPictures: 'Los objetos incrustados (p. ej., hojas de cálculo o ecuaciones de otros programas) se han importado como imágenes; al guardar solo se conserva la imagen',
     formulasSkipped: 'Algunas fórmulas no se han podido leer y se han omitido',
     columnsReduced: 'Las secciones con más de 3 columnas se han reducido a 3 columnas',
     movedOutOfColumns: 'Los cuadros de texto de un diseño de varias columnas se han sacado de las columnas',

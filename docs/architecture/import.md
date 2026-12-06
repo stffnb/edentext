@@ -153,7 +153,11 @@ and placeholders have focused mappings in their architecture documents.
 Page-anchored frames are out of flow and require page-relative positioning. Floating frames
 without free-position support collapse to the nearest supported wrap mode. Charts become static
 SVG images because the editor has no chart model. Unknown hyperlinks flatten only with
-warnings.
+warnings. An embedded object — DOCX `w:object` (in a run or either `mc:AlternateContent`
+branch), a `w:pict` beside an `o:OLEObject`, an ODF `draw:object`/`draw:object-ole` that is
+no formula or readable chart — comes in as its preview picture at its place and size, or a
+placeholder of the object's size without one, with the `objectsAsPictures` warning: no part
+is kept for re-export, so a save writes the picture only. An `Equation.3` object stays its picture.
 
 **Live collections in jsdom.** Every `length` read of an `HTMLCollection` scans the whole
 collection there (a named-property lookup), so `Array.from`/`for…of` over one is quadratic in
