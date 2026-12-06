@@ -669,6 +669,7 @@ const pt: Messages = {
     insertEndnote: 'Inserir nota de fim',
     noteNotInHf: 'As notas não estão disponíveis em cabeçalhos e rodapés',
     breaksNotInHf: 'As quebras não estão disponíveis em cabeçalhos e rodapés',
+    pageBreakNotHere: 'Uma quebra de página só pode ficar no corpo do texto ou numa lista',
     captionNotInHf: 'As legendas não estão disponíveis em cabeçalhos e rodapés',
     citationNotInHf: 'As citações não estão disponíveis em cabeçalhos e rodapés',
     bookmarkNotInHf: 'Os marcadores não estão disponíveis em cabeçalhos e rodapés',

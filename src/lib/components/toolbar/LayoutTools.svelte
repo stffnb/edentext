@@ -96,6 +96,7 @@
   }
 
   let colState = $derived(columnState(tick >= 0 && editor ? editor.state : null));
+  let canBreak = $derived(tick >= 0 && !!editor?.can().insertPageBreak());
 
   // An indent counted in characters shows here in cm, at the cursor block's size.
   let indentLeft = $derived.by(() => {
@@ -212,7 +213,7 @@
   </IslandMenu>
 
   <IslandMenu id="breaks" icon="pageBreak" cmd="breaks" title={hfActive ? t().toolbarExpanded.breaksNotInHf : t().ribbon.breaks} disabled={!editor || !!hfActive} minWidth={230}>
-    <button onclick={() => { closeMenu(); editor?.chain().focus().insertPageBreak().run(); }}>
+    <button disabled={!canBreak} title={canBreak ? undefined : t().toolbarExpanded.pageBreakNotHere} onclick={() => { closeMenu(); editor?.chain().focus().insertPageBreak().run(); }}>
       {t().ribbon.pageBreak}<span class="menu-key">{shortcutHint('pageBreak')}</span>
     </button>
     <button data-cmd="sectionBreak" onclick={() => { closeMenu(); editor?.chain().focus().updateAttributes('paragraph', { sectionBreak: true }).run(); }}>

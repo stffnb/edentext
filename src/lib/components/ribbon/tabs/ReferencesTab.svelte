@@ -24,6 +24,7 @@
 
   // The levels button drives a table of contents only — a caption index has one level.
   let toc = $derived(tick >= 0 && editor ? findToc(editor.state.doc) : null);
+  let canNote = $derived(tick >= 0 && !!editor?.can().insertNote('footnote'));
   let hasIndex = $derived(tick >= 0 && !!editor && hasAnyIndex(editor.state.doc));
   const LEVELS = HEADING_LEVELS;
   const INDEX_KINDS: IndexKind[] = ['toc', 'figures', 'tables', 'alphabetical', 'bibliography'];
@@ -137,7 +138,7 @@
     cmd="footnote"
     label={t().toolbarExpanded.insertFootnote}
     title={hfActive ? t().toolbarExpanded.noteNotInHf : `${t().toolbarExpanded.insertFootnote} (${shortcutHint('footnote')})`}
-    disabled={!editor || !!hfActive}
+    disabled={!editor || !!hfActive || !canNote}
     onclick={() => editor?.chain().focus().insertNote('footnote').run()}
   />
   <RibbonButton
@@ -146,7 +147,7 @@
     cmd="endnote"
     label={t().toolbarExpanded.insertEndnote}
     title={hfActive ? t().toolbarExpanded.noteNotInHf : `${t().toolbarExpanded.insertEndnote} (${shortcutHint('endnote')})`}
-    disabled={!editor || !!hfActive}
+    disabled={!editor || !!hfActive || !canNote}
     onclick={() => editor?.chain().focus().insertNote('endnote').run()}
   />
   <RibbonButton

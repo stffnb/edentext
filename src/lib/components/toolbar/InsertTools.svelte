@@ -43,6 +43,8 @@
 
   let rubyOpen = $state(false);
   let isLink = $derived(tick >= 0 && !!editor?.isActive('link'));
+  let canBox = $derived(tick >= 0 && !!editor?.can().insertTextBox());
+  let canBreak = $derived(tick >= 0 && !!editor?.can().insertPageBreak());
   let hasRefs = $derived(tick >= 0 && !!editor && hasRefTargets(editor.state.doc));
 
   // The page text box in px, so an inserted image never starts wider or taller than
@@ -91,7 +93,7 @@
 </script>
 
 <div class="toolbar-group">
-  <IslandButton icon="pageBreak" cmd="pageBreak" title={hfActive ? t().toolbarExpanded.breaksNotInHf : `${t().ribbon.pageBreak} (${shortcutHint('pageBreak')})`} disabled={!editor || !!hfActive} onclick={() => editor?.chain().focus().insertPageBreak().run()} />
+  <IslandButton icon="pageBreak" cmd="pageBreak" title={hfActive ? t().toolbarExpanded.breaksNotInHf : canBreak ? `${t().ribbon.pageBreak} (${shortcutHint('pageBreak')})` : t().toolbarExpanded.pageBreakNotHere} disabled={!editor || !!hfActive || !canBreak} onclick={() => editor?.chain().focus().insertPageBreak().run()} />
   <span class="cmd" data-cmd="table"><TablePicker
     {editor}
     onOpen={closeMenu}
@@ -99,7 +101,7 @@
     onManageStyles={onManageTableStyles}
   /></span>
   <IslandButton icon="image" cmd="picture" title={t().toolbarExpanded.insertImage} disabled={!editor} onclick={() => imageInput?.click()} />
-  <IslandButton icon="textBox" cmd="textBox" title={t().toolbarExpanded.insertTextBox} disabled={!editor} onclick={() => editor?.chain().focus().insertTextBox().run()} />
+  <IslandButton icon="textBox" cmd="textBox" title={t().toolbarExpanded.insertTextBox} disabled={!editor || !canBox} onclick={() => editor?.chain().focus().insertTextBox().run()} />
 </div>
 
 <div class="toolbar-separator"></div>

@@ -7,7 +7,7 @@
   import ColorPicker from '../ColorPicker.svelte';
   import ParagraphBorderPicker from '../ParagraphBorderPicker.svelte';
   import { closeMenu } from '../ribbon/menu.svelte';
-  import { changeIndent } from '../formatCommands';
+  import { canChangeIndent, changeIndent } from '../formatCommands';
   import { clipboardCommand, readClipboard } from '../../editor/contextMenuItems';
   import { painterClick, painting } from '../../editor/formatPainter.svelte';
   import { stepFontSize } from '../../editor/extensions/shortcuts';
@@ -135,8 +135,8 @@
 <div class="toolbar-separator"></div>
 
 <div class="toolbar-group">
-  <IslandButton icon="indentLess" cmd="indentLess" title={t().toolbarExpanded.decreaseIndent} onclick={() => editor && changeIndent(editor, -1)} />
-  <IslandButton icon="indentMore" cmd="indentMore" title={t().toolbarExpanded.increaseIndent} onclick={() => editor && changeIndent(editor, 1)} />
+  <IslandButton icon="indentLess" cmd="indentLess" title={t().toolbarExpanded.decreaseIndent} disabled={!(tick >= 0 && canChangeIndent(editor, -1))} onclick={() => editor && changeIndent(editor, -1)} />
+  <IslandButton icon="indentMore" cmd="indentMore" title={t().toolbarExpanded.increaseIndent} disabled={!(tick >= 0 && canChangeIndent(editor, 1))} onclick={() => editor && changeIndent(editor, 1)} />
   <IslandMenu id="lineHeight" icon="lineSpacing" cmd="lineSpacing" title={t().toolbarExpanded.lineParagraphSpacing} minWidth={200}>
     <div class="im-label">{t().toolbarExpanded.lineSpacing}</div>
     {#each LINE_HEIGHTS as h}

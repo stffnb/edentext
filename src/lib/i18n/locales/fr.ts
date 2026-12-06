@@ -679,6 +679,7 @@ const fr: Messages = {
     insertEndnote: 'Insérer une note de fin',
     noteNotInHf: 'Les notes ne sont pas disponibles dans les en-têtes et pieds de page',
     breaksNotInHf: 'Les sauts ne sont pas disponibles dans les en-têtes et pieds de page',
+    pageBreakNotHere: 'Un saut de page ne peut se placer que dans le corps du texte ou dans une liste',
     captionNotInHf: 'Les légendes ne sont pas disponibles dans les en-têtes et pieds de page',
     citationNotInHf: 'Les citations ne sont pas disponibles dans les en-têtes et pieds de page',
     bookmarkNotInHf: 'Les signets ne sont pas disponibles dans les en-têtes et pieds de page',

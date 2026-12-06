@@ -25,6 +25,7 @@
 
   const INDEX_KINDS: IndexKind[] = ['toc', 'figures', 'tables', 'alphabetical', 'bibliography'];
   let toc = $derived(tick >= 0 && editor ? findToc(editor.state.doc) : null);
+  let canNote = $derived(tick >= 0 && !!editor?.can().insertNote('footnote'));
   let anyIndex = $derived(tick >= 0 && !!editor && hasIndex(editor.state.doc));
   let bibliography = $derived(tick >= 0 && editor ? findBibliography(editor.state.doc) : null);
   let hasSelection = $derived(tick >= 0 && !!editor && !editor.state.selection.empty);
@@ -60,8 +61,8 @@
 <div class="toolbar-separator"></div>
 
 <div class="toolbar-group">
-  <IslandButton icon="footnote" cmd="footnote" title={hfActive ? t().toolbarExpanded.noteNotInHf : `${t().toolbarExpanded.insertFootnote} (${shortcutHint('footnote')})`} disabled={!editor || !!hfActive} onclick={() => editor?.chain().focus().insertNote('footnote').run()} />
-  <IslandButton icon="endnote" cmd="endnote" title={hfActive ? t().toolbarExpanded.noteNotInHf : `${t().toolbarExpanded.insertEndnote} (${shortcutHint('endnote')})`} disabled={!editor || !!hfActive} onclick={() => editor?.chain().focus().insertNote('endnote').run()} />
+  <IslandButton icon="footnote" cmd="footnote" title={hfActive ? t().toolbarExpanded.noteNotInHf : `${t().toolbarExpanded.insertFootnote} (${shortcutHint('footnote')})`} disabled={!editor || !!hfActive || !canNote} onclick={() => editor?.chain().focus().insertNote('footnote').run()} />
+  <IslandButton icon="endnote" cmd="endnote" title={hfActive ? t().toolbarExpanded.noteNotInHf : `${t().toolbarExpanded.insertEndnote} (${shortcutHint('endnote')})`} disabled={!editor || !!hfActive || !canNote} onclick={() => editor?.chain().focus().insertNote('endnote').run()} />
   <IslandButton icon="settings" cmd="noteOptions" title={t().notesDialog.title} disabled={!onNoteOptions} onclick={() => onNoteOptions?.()} />
 </div>
 

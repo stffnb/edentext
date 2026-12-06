@@ -19,6 +19,7 @@
   // Empty string when the selection spans paragraphs/headings with different alignments.
   let currentAlign = $derived<AlignValue | ''>(tick < 0 || !editor ? 'left' : (shownAlign(editor.view) as AlignValue | ''));
 
+  let canAlign = $derived<Record<string, boolean>>(tick < 0 || !editor ? {} : Object.fromEntries(ALIGNMENTS.map((a) => [a, editor.can().setTextAlign(a)])));
   let currentDir = $derived(tick < 0 || !editor ? 'ltr' : shownDir(editor.view));
 
   let alignOpen = $state(false);
@@ -64,6 +65,7 @@
           class="align-option"
           data-cmd={`align-${a}`}
           class:active={currentAlign === a}
+          disabled={!canAlign[a]}
           onclick={() => pickAlign(a)}
           title={`${t().align.alignTo(t().align[a])} (${shortcutHint(ALIGN_SHORTCUTS[a])})`}
         >
@@ -166,9 +168,11 @@
     transition: background 0.1s;
   }
 
-  .align-option:hover {
+  .align-option:hover:not(:disabled) {
     background: var(--color-btn-hover);
   }
+
+  .align-option:disabled { opacity: 0.4; cursor: default; }
 
   .align-option.active {
     background: var(--color-primary);

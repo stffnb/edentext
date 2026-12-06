@@ -17,7 +17,7 @@
 
   import { clipboardCommand, readClipboard } from '../../../editor/contextMenuItems';
   import { painterClick, painting } from '../../../editor/formatPainter.svelte';
-  import { LINE_STYLES, changeIndent as stepIndent, setLineStyle as applyLineStyle } from '../../formatCommands';
+  import { LINE_STYLES, canChangeIndent, changeIndent as stepIndent, setLineStyle as applyLineStyle } from '../../formatCommands';
   import { BULLET_TYPES } from '../../../utils/bulletListTypes';
   import { formatOrdinal, orderedTypeDef, orderedTypesFor, sampleDir, type OrderedListType } from '../../../utils/orderedListTypes';
   import { effectiveOrderedTypeAt, inChapterHeading } from '../../../editor/extensions/orderedList';
@@ -80,6 +80,12 @@
   let isOrderedList = $derived(tick >= 0 && !!editor
     && (editor.isActive('orderedList') || (inChapterHeading(editor.state) && !outlineIsEmpty(sheet.outline))));
   let align = $derived(tick >= 0 && editor ? shownAlign(editor.view) : '');
+  // What the selection takes (a note has no alignment and no list, a selected table no list).
+  let can = $derived(tick >= 0 && editor ? {
+    bullet: editor.can().toggleBulletList(), ordered: editor.can().toggleOrderedList(),
+    less: canChangeIndent(editor, -1), more: canChangeIndent(editor, 1),
+    align: Object.fromEntries((['left', 'center', 'right', 'justify'] as const).map((a) => [a, editor.can().setTextAlign(a)])),
+  } : null);
   let dir = $derived(tick >= 0 && editor ? shownDir(editor.view) : '');
 
   let fontColor = $derived(tick >= 0 && editor ? uniformMarkColor(editor.state, 'textStyle') : null);
@@ -341,7 +347,7 @@
   <div class="rb-rows">
     <div class="rb-row">
       <div class="rb-menu-wrap" use:clickOutside={'bullets'}>
-        <RibbonButton cmd="bulletList" icon="bulletList" title={t().toolbar.bulletList} active={isBulletList} caret caretActive={isMenuOpen('bullets')} onclick={() => editor?.chain().focus().toggleBulletList().run()} onCaret={() => toggleMenu('bullets')} />
+        <RibbonButton cmd="bulletList" icon="bulletList" title={t().toolbar.bulletList} active={isBulletList} disabled={!can?.bullet} caret caretActive={isMenuOpen('bullets')} onclick={() => editor?.chain().focus().toggleBulletList().run()} onCaret={() => toggleMenu('bullets')} />
         {#if isMenuOpen('bullets')}
           <div class="ribbon-menu bullet-menu" use:anchored role="menu">
             <div class="rb-menu-label">{t().toolbar.bulletSymbol}</div>
@@ -366,7 +372,7 @@
         {/if}
       </div>
       <div class="rb-menu-wrap" use:clickOutside={'numbering'}>
-        <RibbonButton cmd="orderedList" icon="orderedList" title={t().toolbar.orderedList} active={isOrderedList} caret caretActive={isMenuOpen('numbering')} onclick={() => editor?.chain().focus().toggleOrderedList().run()} onCaret={() => toggleMenu('numbering')} />
+        <RibbonButton cmd="orderedList" icon="orderedList" title={t().toolbar.orderedList} active={isOrderedList} disabled={!can?.ordered} caret caretActive={isMenuOpen('numbering')} onclick={() => editor?.chain().focus().toggleOrderedList().run()} onCaret={() => toggleMenu('numbering')} />
         {#if isMenuOpen('numbering')}
           <div class="ribbon-menu" use:anchored role="menu">
             <div class="rb-menu-label">{t().toolbar.numbering}</div>
@@ -388,8 +394,8 @@
         {/if}
       </div>
       <span class="rb-mini-sep"></span>
-      <RibbonButton cmd="indentLess" icon="indentLess" title={t().toolbarExpanded.decreaseIndent} onclick={() => changeIndent(-1)} />
-      <RibbonButton cmd="indentMore" icon="indentMore" title={t().toolbarExpanded.increaseIndent} onclick={() => changeIndent(1)} />
+      <RibbonButton cmd="indentLess" icon="indentLess" title={t().toolbarExpanded.decreaseIndent} disabled={!can?.less} onclick={() => changeIndent(-1)} />
+      <RibbonButton cmd="indentMore" icon="indentMore" title={t().toolbarExpanded.increaseIndent} disabled={!can?.more} onclick={() => changeIndent(1)} />
       <span class="rb-mini-sep"></span>
       <div class="rb-menu-wrap" use:clickOutside={'textDir'}>
         <RibbonButton cmd="textDir" icon={dir === 'rtl' ? 'paraRtl' : 'paraLtr'} title={t().paragraphDialog.textDirection} caret active={isMenuOpen('textDir')} onclick={() => toggleMenu('textDir')} />
@@ -415,6 +421,7 @@
           icon={a === 'left' ? 'alignLeft' : a === 'center' ? 'alignCenter' : a === 'right' ? 'alignRight' : 'alignJustify'}
           title={`${t().align.alignTo(t().align[a])} (${shortcutHint(`align${a[0].toUpperCase()}${a.slice(1)}` as ShortcutId)})`}
           active={align === a}
+          disabled={!can?.align[a]}
           onclick={() => editor?.chain().focus().setTextAlign(a).run()}
         />
       {/each}

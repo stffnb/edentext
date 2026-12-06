@@ -113,6 +113,8 @@
   let isUnderline  = $derived(tick >= 0 && !!editor?.isActive('underline'));
   let isStrike     = $derived(tick >= 0 && !!editor?.isActive('strike'));
   let isBulletList = $derived(tick >= 0 && !!editor?.isActive('bulletList'));
+  // A note takes no list, nor a table selected whole.
+  let canList = $derived(tick >= 0 && editor ? { bullet: editor.can().toggleBulletList(), ordered: editor.can().toggleOrderedList() } : { bullet: false, ordered: false });
   // On a heading the button stands for the chapter numbering it switches.
   let isOrderedList = $derived(tick >= 0 && !!editor
     && (editor.isActive('orderedList') || (inChapterHeading(editor.state) && !outlineIsEmpty(sheet.outline))));
@@ -400,6 +402,7 @@
             class="ol-main"
             class:active={isBulletList}
             data-cmd="bulletList"
+            disabled={!canList.bullet}
             onclick={toggleBulletList}
             title={t().toolbar.bulletList}
           >
@@ -477,6 +480,7 @@
             class="ol-main"
             class:active={isOrderedList}
             data-cmd="orderedList"
+            disabled={!canList.ordered}
             onclick={toggleOrderedList}
             title={t().toolbar.orderedList}
           >

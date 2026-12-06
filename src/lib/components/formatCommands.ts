@@ -26,3 +26,11 @@ export function changeIndent(editor: Editor, dir: 1 | -1): void {
   if (listContext(editor.state).inList) (dir > 0 ? chain.indentListForward() : chain.indentListBackward()).run();
   else (dir > 0 ? chain.indentMore() : chain.indentLess()).run();
 }
+
+/** Whether `changeIndent` would change anything, for the buttons' disabled state. */
+export function canChangeIndent(editor: Editor | null, dir: 1 | -1): boolean {
+  if (!editor) return false;
+  const can = editor.can();
+  if (listContext(editor.state).inList) return dir > 0 ? can.indentListForward() : can.indentListBackward();
+  return dir > 0 ? can.indentMore() : can.indentLess();
+}

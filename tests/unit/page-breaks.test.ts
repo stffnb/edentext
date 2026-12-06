@@ -5,6 +5,7 @@ import { EditorState } from '@tiptap/pm/state';
 import Document from '@tiptap/extension-document';
 import Paragraph from '@tiptap/extension-paragraph';
 import Text from '@tiptap/extension-text';
+import HardBreak from '@tiptap/extension-hard-break';
 import { BulletList, ListItem } from '@tiptap/extension-list';
 import { Table, TableCell, TableHeader } from '@tiptap/extension-table';
 import { ResizableTableRow } from '../../src/lib/editor/extensions/tableRow';
@@ -90,6 +91,51 @@ describe('page break before is not inherited on split', () => {
     editor.commands.insertPageBreak();
     expect(breaks(editor)).toEqual([null, 'page', 'page']);
     editor.destroy();
+  });
+});
+
+// Ctrl+Enter acts only where a break reaches the file; elsewhere it is refused (the
+// buttons read `can()`) and the key changes nothing.
+describe('where Ctrl+Enter breaks the page', () => {
+  const cell = (text: string): N => ({ type: 'tableCell', attrs: { colspan: 1, rowspan: 1, colwidth: null }, content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
+  const item = (text: string): N => ({ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
+  const at = (ed: Editor, text: string, offset: number) => {
+    let pos = -1;
+    ed.state.doc.descendants((n, p) => { if (n.type.name === 'paragraph' && n.textContent === text) pos = p + 1 + offset; });
+    ed.commands.setTextSelection(pos);
+  };
+  const make = () => new Editor({
+    element: document.body.appendChild(document.createElement('div')),
+    extensions: [HardBreak, ...exts], // the app's order
+    content: { type: 'doc', content: [
+      { type: 'bulletList', content: [item('onetwo'), item('three')] },
+      { type: 'table', content: [{ type: 'tableRow', content: [cell('cell')] }] },
+    ] },
+  });
+
+  it('opens the next item of a list on a new page', () => {
+    const ed = make();
+    at(ed, 'onetwo', 3);
+    expect(ed.can().insertPageBreak()).toBe(true);
+    ed.commands.insertPageBreak();
+    const list = ed.state.doc.child(0);
+    expect(list.childCount).toBe(3);
+    expect(list.child(1).firstChild!.textContent).toBe('two');
+    expect(list.child(1).firstChild!.attrs.breakBefore).toBe('page');
+    expect(list.child(0).firstChild!.attrs.breakBefore).toBeNull();
+    ed.destroy();
+  });
+
+  it('is refused in a table cell, and the key leaves the cell alone', () => {
+    const ed = make();
+    at(ed, 'cell', 2);
+    const before = ed.state.doc;
+    expect(ed.can().insertPageBreak()).toBe(false);
+    const key = new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true });
+    ed.view.dom.dispatchEvent(key);
+    expect(key.defaultPrevented).toBe(true);
+    expect(ed.state.doc.eq(before)).toBe(true);
+    ed.destroy();
   });
 });
 

@@ -1490,6 +1490,25 @@ try {
       if (now !== '1x2 -,- left - table') got.push(`${key}: ${now}`);
     }
     check(got.length === 0, `a table selected whole${where} takes the table commands and keeps on a stray key (${got.join('; ')})`);
+    // A table filling its column has no place to move to: the alignment goes to its cells' text.
+    if (!where) {
+      await selectWhole();
+      const aligned = await page.evaluate(() => {
+        const ed = document.querySelector('.tiptap').editor;
+        const out = [];
+        for (const a of ['center', 'justify']) {
+          const can = ed.can().setTextAlign(a);
+          ed.chain().focus().setTextAlign(a).run();
+          const t = ed.state.selection.node;
+          const cells = [];
+          t?.descendants((n) => { if (n.type.name === 'paragraph') cells.push(n.attrs.textAlign); });
+          out.push(`${a}:${can}:${cells.join(',')}:${t?.attrs.align ?? 'left'}`);
+        }
+        return out.join(' ');
+      });
+      check(aligned === 'center:true:center,center:left justify:true:justify,justify:left',
+        `the alignment buttons over a full-width table selected whole align its cells' text (${aligned})`);
+    }
     // An IME composes over the selection, so its text goes into the first cell instead.
     if ((process.env.BROWSER ?? 'chromium') === 'chromium' && !where) {
       await selectWhole();
@@ -3055,6 +3074,44 @@ try {
     check(stayed === 'Draft two' && saved.suggestedFilename() === 'Second draft.odt' && opened.length > 0 && !opened.includes('Draft two'),
       `Save in the question saves by download, then opens the file; cancelling the save keeps the document (${JSON.stringify({ stayed, file: saved.suggestedFilename(), opened: opened.slice(0, 30) })})`);
     await up.close();
+  }
+
+  // A command the selection refuses shows a disabled control, never one that does nothing:
+  // no page break in a cell or a frame, no note in a frame, no list or alignment in a note.
+  {
+    const dp = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
+    collectErrors(dp, pageErrors, 'disabled: ');
+    await dp.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
+    await dp.waitForSelector('.tiptap-host .tiptap', { timeout: 15_000 });
+    const p = (text) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+    await dp.evaluate((d) => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent(d), { type: 'doc', content: [
+      p('body'), { type: 'bulletList', content: [{ type: 'listItem', content: [p('item')] }] },
+      { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [p('cell')] }] }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'x ' }, { type: 'textBox', attrs: { width: 200, height: 80 }, content: [p('boxed')] }] },
+    ] });
+    const off = async (where, tab) => {
+      await dp.evaluate((w) => {
+        const ed = document.querySelector('.tiptap-host .tiptap').editor;
+        if (w === 'note') { ed.chain().focus().setTextSelection(3).insertNote('footnote').run(); return; }
+        let at = -1;
+        ed.state.doc.descendants((n, pos) => { if (n.isTextblock && n.textContent === w) at = pos + 2; });
+        ed.chain().focus().setTextSelection(at).run();
+      }, where);
+      await dp.locator('.ribbon-tab', { hasText: tab }).first().click();
+      await dp.waitForTimeout(150);
+      return dp.evaluate(() => [...document.querySelectorAll('.ribbon [data-cmd]')].filter((b) => b.offsetParent && b.disabled).map((b) => b.dataset.cmd));
+    };
+    const got = {};
+    for (const [where, tab, want] of [
+      ['body', 'Insert', []], ['item', 'Insert', []], ['cell', 'Insert', ['pageBreak']], ['boxed', 'Insert', ['pageBreak']],
+      ['boxed', 'References', ['footnote', 'endnote']], ['note', 'Home', ['bulletList', 'orderedList', 'align-left', 'align-center', 'align-right', 'align-justify']],
+    ]) {
+      const disabled = await off(where, tab);
+      const wrong = want.filter((c) => !disabled.includes(c)).concat(where === 'body' || where === 'item' ? disabled.filter((c) => c === 'pageBreak' || c === 'textBox') : []);
+      if (wrong.length) got[`${where}/${tab}`] = wrong;
+    }
+    check(!Object.keys(got).length, `a command the selection refuses has a disabled button (${JSON.stringify(got)})`);
+    await dp.close();
   }
 
   // Enter in a dialog's field acts as its OK, once: the dialog closes on keydown, and the

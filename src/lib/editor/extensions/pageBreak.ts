@@ -5,6 +5,7 @@ import { DEFAULT_SHORTCUTS } from '../shortcuts';
 import { changedRanges } from '../changedRanges';
 
 const RANGED = [ReplaceStep, ReplaceAroundStep, AddMarkStep, RemoveMarkStep];
+const LIST_PARTS = ['bulletList', 'orderedList', 'listItem'];
 
 // The text-flow attrs of a paragraph/heading, null = default: breakBefore 'page', widow
 // control, keepNext (a heading has it anyway, so true marks the other blocks and false
@@ -191,13 +192,19 @@ export const PageBreak = Extension.create({
         return split;
       },
       // Ctrl+Enter: start a new page at the cursor. Splits the block (unless already at its
-      // start) and marks the following block. Top-level blocks only.
+      // start) and marks the following block. Only where a break reaches the file: a body
+      // block, or a list's, where the break opens the next item as Enter would.
       insertPageBreak: () => ({ state, chain }) => {
         const { $from, empty } = state.selection;
-        if ($from.depth !== 1) return false;
+        if ($from.depth < 1 || !this.options.types.includes($from.parent.type.name)) return false;
+        for (let d = 1; d < $from.depth; d++) if (!LIST_PARTS.includes($from.node(d).type.name)) return false;
         const atBlockStart = empty && $from.parentOffset === 0;
         const c = chain();
-        if (!atBlockStart) c.splitBlock();
+        // A later paragraph of an item splits only itself: it carries no label to repeat.
+        if (!atBlockStart) {
+          if ($from.depth > 1 && $from.index(-1) === 0) c.splitListItem('listItem');
+          else c.splitBlock();
+        }
         return c.setPageBreakBefore().run();
       },
     };
@@ -205,7 +212,8 @@ export const PageBreak = Extension.create({
 
   addKeyboardShortcuts() {
     return {
-      [DEFAULT_SHORTCUTS.pageBreak]: () => this.editor.commands.insertPageBreak(),
+      // Where no break can go (a cell, a frame, a note) the key does nothing, not a line break.
+      [DEFAULT_SHORTCUTS.pageBreak]: () => this.editor.commands.insertPageBreak() || true,
     };
   },
 

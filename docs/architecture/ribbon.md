@@ -160,6 +160,8 @@ catalog keys. A hit switches to that tab, or opens the File menu, and clicks the
 `data-cmd="<id>"` (`RibbonButton`'s `cmd` prop; a reused picker's wrapper carries it, a
 `display: contents` `.rb-cmd` span where it has none). The control therefore stays the only place a
 command is defined, a disabled one stays disabled, and the user sees where it lives.
+A control whose command the selection refuses is disabled by that command's `can()` (page break,
+lists, alignment, indent, frame and note; ribbon and island alike), never left lit to do nothing.
 
 A menu entry names its opener in `via`: the opener is clicked first, then the entry. A text field or
 select is focused instead of clicked, and a colour split opens its palette through the chevron. The

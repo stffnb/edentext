@@ -103,6 +103,7 @@
   }
 
   let colState = $derived(tick >= 0 && editor ? columnState(editor.state) : columnState(null));
+  let canBreak = $derived(tick >= 0 && !!editor?.can().insertPageBreak());
 
   function setColumns(n: number) {
     closeMenu();
@@ -293,7 +294,7 @@
     />
     {#if isMenuOpen('breaks')}
       <div class="ribbon-menu breaks-menu" use:anchored role="menu">
-        <button onclick={() => { closeMenu(); editor?.chain().focus().insertPageBreak().run(); }}>
+        <button disabled={!canBreak} title={canBreak ? undefined : t().toolbarExpanded.pageBreakNotHere} onclick={() => { closeMenu(); editor?.chain().focus().insertPageBreak().run(); }}>
           {t().ribbon.pageBreak}
           <span class="menu-key">{shortcutHint('pageBreak')}</span>
         </button>

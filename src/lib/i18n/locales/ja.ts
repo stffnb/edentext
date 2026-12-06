@@ -672,6 +672,7 @@ const ja: Messages = {
     insertEndnote: '文末脚注の挿入',
     noteNotInHf: 'ヘッダー/フッターでは脚注を使えません',
     breaksNotInHf: 'ヘッダー/フッターでは区切りを使えません',
+    pageBreakNotHere: '改ページを入れられるのは本文かリストの中だけです',
     captionNotInHf: 'ヘッダー/フッターでは図表番号を使えません',
     citationNotInHf: 'ヘッダー/フッターでは引用文献を使えません',
     bookmarkNotInHf: 'ヘッダー/フッターではブックマークを使えません',

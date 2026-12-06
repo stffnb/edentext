@@ -671,6 +671,7 @@ const zhHant: Messages = {
     insertEndnote: '插入章節附註',
     noteNotInHf: '頁首/頁尾中無法使用附註',
     breaksNotInHf: '頁首/頁尾中無法使用分隔設定',
+    pageBreakNotHere: '分頁符號只能放在內文或清單中',
     captionNotInHf: '頁首/頁尾中無法使用標號',
     citationNotInHf: '頁首/頁尾中無法使用引文',
     bookmarkNotInHf: '頁首/頁尾中無法使用書籤',

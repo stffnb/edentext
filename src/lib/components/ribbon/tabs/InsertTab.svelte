@@ -44,6 +44,8 @@
   let rubyOpen = $state(false);
 
   let isLink = $derived(tick >= 0 && !!editor?.isActive('link'));
+  let canBox = $derived(tick >= 0 && !!editor?.can().insertTextBox());
+  let canBreak = $derived(tick >= 0 && !!editor?.can().insertPageBreak());
   let bmNames = $derived(tick >= 0 && editor ? bookmarkNames(editor.state.doc) : []);
   let hasRefs = $derived(tick >= 0 && !!editor && hasRefTargets(editor.state.doc));
 
@@ -103,8 +105,8 @@
     icon="pageBreak"
     cmd="pageBreak"
     label={t().ribbon.pageBreak}
-    title={hfActive ? t().toolbarExpanded.breaksNotInHf : `${t().ribbon.pageBreak} (${shortcutHint('pageBreak')})`}
-    disabled={!editor || !!hfActive}
+    title={hfActive ? t().toolbarExpanded.breaksNotInHf : canBreak ? `${t().ribbon.pageBreak} (${shortcutHint('pageBreak')})` : t().toolbarExpanded.pageBreakNotHere}
+    disabled={!editor || !!hfActive || !canBreak}
     onclick={() => editor?.chain().focus().insertPageBreak().run()}
   />
 </RibbonGroup>
@@ -133,7 +135,7 @@
     cmd="textBox"
     label={t().ribbon.textBox}
     title={t().toolbarExpanded.insertTextBox}
-    disabled={!editor}
+    disabled={!editor || !canBox}
     onclick={() => editor?.chain().focus().insertTextBox().run()}
   />
 </RibbonGroup>

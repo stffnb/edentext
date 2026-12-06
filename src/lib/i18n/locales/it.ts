@@ -669,6 +669,7 @@ const it: Messages = {
     insertEndnote: 'Inserisci nota di chiusura',
     noteNotInHf: 'Le note non sono disponibili in intestazioni e piè di pagina',
     breaksNotInHf: 'Le interruzioni non sono disponibili in intestazioni e piè di pagina',
+    pageBreakNotHere: 'Un’interruzione di pagina può stare solo nel testo o in un elenco',
     captionNotInHf: 'Le didascalie non sono disponibili in intestazioni e piè di pagina',
     citationNotInHf: 'Le citazioni non sono disponibili in intestazioni e piè di pagina',
     bookmarkNotInHf: 'I segnalibri non sono disponibili in intestazioni e piè di pagina',

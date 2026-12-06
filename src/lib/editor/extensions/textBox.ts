@@ -4,6 +4,7 @@ import TextAlign from '@tiptap/extension-text-align';
 import type { Editor } from '@tiptap/core';
 import { DOMSerializer, Fragment } from '@tiptap/pm/model';
 import { inNote } from './notes';
+import { onCells } from './tableSelection';
 import type { DOMOutputSpec, Node as PMNode, Schema, Slice } from '@tiptap/pm/model';
 import { NodeSelection, Selection, TextSelection, Plugin } from '@tiptap/pm/state';
 import type { EditorState } from '@tiptap/pm/state';
@@ -1597,16 +1598,18 @@ export const TextAlignInFrames = TextAlign.extend({
       && props.state.selection.node.type.name === 'textBox'
       && props.chain().setTextBoxAlign(align).run();
     // A table selected whole is aligned itself, as its move handle's selection is in both
-    // word processors; there is no justified table.
+    // word processors. One filling its column has no place to move to, and there is no
+    // justified table: those align the text of every cell instead.
     const table = (props: CommandProps) => props.state.selection instanceof NodeSelection && props.state.selection.node.type.name === 'table';
-    const onTable = (align: string) => (props: CommandProps) =>
-      align !== 'justify' && props.commands.setTableAlign(align as 'left' | 'center' | 'right');
+    const onTable = (align: string | null) => (props: CommandProps) =>
+      (align !== 'justify' && props.commands.setTableAlign((align ?? 'left') as 'left' | 'center' | 'right'))
+      || onCells(align ? base.setTextAlign!(align) : base.unsetTextAlign!())(props);
     return {
       ...base,
       setTextAlign: (align: string) => (props: CommandProps) =>
         table(props) ? onTable(align)(props) : onBox(align)(props) || base.setTextAlign!(align)(props),
       unsetTextAlign: () => (props: CommandProps) =>
-        table(props) ? onTable('left')(props) : onBox(null)(props) || base.unsetTextAlign!()(props),
+        table(props) ? onTable(null)(props) : onBox(null)(props) || base.unsetTextAlign!()(props),
     };
   },
 });

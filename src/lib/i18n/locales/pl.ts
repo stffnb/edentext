@@ -685,6 +685,7 @@ const pl: Messages = {
     insertEndnote: 'Wstaw przypis końcowy',
     noteNotInHf: 'Przypisy dolne i końcowe nie są dostępne w nagłówkach ani stopkach',
     breaksNotInHf: 'Znaki podziału nie są dostępne w nagłówkach ani stopkach',
+    pageBreakNotHere: 'Podział strony można wstawić tylko w tekście głównym lub na liście',
     captionNotInHf: 'Podpisy nie są dostępne w nagłówkach ani stopkach',
     citationNotInHf: 'Cytaty nie są dostępne w nagłówkach ani stopkach',
     bookmarkNotInHf: 'Zakładki nie są dostępne w nagłówkach ani stopkach',

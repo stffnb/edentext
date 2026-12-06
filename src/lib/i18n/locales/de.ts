@@ -671,6 +671,7 @@ const de: Messages = {
     insertEndnote: 'Endnote einfügen',
     noteNotInHf: 'Fuß- und Endnoten sind in Kopf-/Fußzeilen nicht verfügbar',
     breaksNotInHf: 'Umbrüche sind in Kopf-/Fußzeilen nicht verfügbar',
+    pageBreakNotHere: 'Ein Seitenumbruch geht nur im Fließtext oder in einer Liste',
     captionNotInHf: 'Beschriftungen sind in Kopf-/Fußzeilen nicht verfügbar',
     citationNotInHf: 'Zitate sind in Kopf-/Fußzeilen nicht verfügbar',
     bookmarkNotInHf: 'Textmarken sind in Kopf-/Fußzeilen nicht verfügbar',

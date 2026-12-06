@@ -117,8 +117,12 @@ export function uniformBlockAttr<T>(state: EditorState, attr: string, fallback: 
 // a table's and its own direction). '' where the paragraphs differ.
 export function shownAlign(view: EditorView): string {
   const sel = view.state.selection;
-  // A table selected whole shows its own alignment, which the buttons then set.
-  if (sel instanceof NodeSelection && sel.node.type.name === 'table') return (sel.node.attrs.align as string | null) ?? 'left';
+  // A table selected whole shows its own alignment, which the buttons then set; one filling
+  // its column shows its cells' text, which they set there.
+  if (sel instanceof NodeSelection && sel.node.type.name === 'table'
+    && Math.abs((Number(sel.node.attrs.marginLeft) || 0) + (Number(sel.node.attrs.marginRight) || 0)) >= 0.05) {
+    return (sel.node.attrs.align as string | null) ?? 'left';
+  }
   const { from, to } = sel;
   let value: string | undefined;
   let mixed = false;

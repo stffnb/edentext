@@ -668,6 +668,7 @@ const id: Messages = {
     insertEndnote: 'Sisipkan catatan akhir',
     noteNotInHf: 'Catatan kaki dan catatan akhir tidak tersedia di header/footer',
     breaksNotInHf: 'Hentian tidak tersedia di header/footer',
+    pageBreakNotHere: 'Hentian halaman hanya bisa di teks utama atau di daftar',
     captionNotInHf: 'Keterangan tidak tersedia di header/footer',
     citationNotInHf: 'Kutipan tidak tersedia di header/footer',
     bookmarkNotInHf: 'Bookmark tidak tersedia di header/footer',

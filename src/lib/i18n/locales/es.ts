@@ -670,6 +670,7 @@ const es: Messages = {
     insertEndnote: 'Insertar nota final',
     noteNotInHf: 'Las notas no están disponibles en encabezados ni pies',
     breaksNotInHf: 'Los saltos no están disponibles en encabezados ni pies',
+    pageBreakNotHere: 'Un salto de página solo puede ir en el cuerpo del texto o en una lista',
     captionNotInHf: 'Las leyendas no están disponibles en encabezados ni pies',
     citationNotInHf: 'Las citas no están disponibles en encabezados ni pies',
     bookmarkNotInHf: 'Los marcadores no están disponibles en encabezados ni pies',
