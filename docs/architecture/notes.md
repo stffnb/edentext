@@ -154,6 +154,9 @@ and cuts each region back out into
 </text:note>
 ```
 
+The hoisted paragraph is cut to its own `</text:p>` by nesting depth: a comment's body or a
+text box inside the note brings paragraphs of its own (`closingParagraph`).
+
 `rewriteStylesXml` writes the six named styles, a `<text:notes-configuration>` per class,
 and `<style:footnote-sep>` into the page layout. ODF counts `text:start-value` from 0, so
 the first note carries `startAt - 1`. Import mirrors all of it;

@@ -2143,6 +2143,35 @@ describe('Leg 16: comments (office:annotation / w:comment)', () => {
     check('the answer came back on it', marks[0]?.attrs.replies?.[0]?.text === 'Ist geprüft.', marks[0]?.attrs.replies);
   });
 
+  // A comment's body (and a text box) holds paragraphs of its own inside the note's one.
+  const noteDoc = (kind: string): N => ({ type: 'doc', content: [
+    P(null, T('Body'), { type: 'noteRef', attrs: { id: 'n', kind, text: '1' } }, T(' on.')),
+    { type: 'noteSection', content: [{ type: 'note', attrs: { id: 'n', kind, label: null, text: '1' }, content: [
+      T('Note '), CM('marked', { ...threadAttrs, resolved: true }), T(' middle '),
+      { type: 'textBox', attrs: {}, content: [P(null, T('in '), CM('box', { ...attrs, id: 'c2' }), T(' end'))] },
+      T(' rest of the note.')] }] },
+  ] });
+  for (const [fmt, build, read] of [['ODT', buildOdt, importOdt], ['DOCX', buildDocx, importDocx]] as const) {
+    for (const kind of ['footnote', 'endnote']) {
+      it(`${fmt}: a comment inside the ${kind} keeps the note whole`, async () => {
+        const back = read(await build(noteDoc(kind), margins, 'portrait')).content as N;
+        const section = back.content.find((n: N) => n.type === 'noteSection');
+        const text = JSON.stringify(section);
+        check('the note text after the comment survives', text.includes('rest of the note.'), text);
+        check('the body after the anchor survives', JSON.stringify(back.content[0]).includes(' on.'), back.content[0]);
+        const marks: N[] = [];
+        (function walk(n: N) {
+          for (const m of n.marks ?? []) if (m.type === 'comment') marks.push({ on: n.text, ...m.attrs });
+          for (const c of n.content ?? []) walk(c);
+        })(section);
+        const c = marks.find((m) => m.on === 'marked');
+        check('the comment comes back on its text', !!c && c.text === 'Bitte prüfen', marks);
+        check('resolved and the answer ride along', c?.resolved === true && c?.replies?.[0]?.text === 'Ist geprüft.', c);
+        check('the text box keeps its own comment', marks.some((m) => m.on === 'box'), marks);
+      });
+    }
+  }
+
   it('DOCX: the range brackets the runs and word/comments.xml holds the body', async () => {
     const bytes = await buildDocx(cDoc, margins, 'portrait');
     const files = unzipSync(bytes);

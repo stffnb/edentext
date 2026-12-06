@@ -6007,6 +6007,21 @@ function applyComments(odtBytes: Uint8Array, list: CommentExport[]): Uint8Array 
   return rezipOdt(files);
 }
 
+// Where the paragraph open at `from` closes: a comment's body or a text box inside it
+// holds paragraphs of its own, so the first </text:p> may well be theirs.
+function closingParagraph(xml: string, from: number): number {
+  const tag = /<text:p(?=[\s>/])[^>]*?(\/?)>|<\/text:p>/g;
+  tag.lastIndex = from;
+  let depth = 0;
+  for (let m = tag.exec(xml); m; m = tag.exec(xml)) {
+    if (m[0] === '</text:p>') {
+      if (depth === 0) return m.index;
+      depth--;
+    } else if (!m[1]) depth++;
+  }
+  return -1;
+}
+
 // Cut each hoisted note paragraph out of content.xml and splice its runs into a
 // <text:note> at the anchor sentinel. Runs last of the content.xml passes, so the note
 // text carries everything the earlier ones resolved inside it.
@@ -6026,7 +6041,7 @@ function applyNotes(odtBytes: Uint8Array, notes: NoteExport[]): Uint8Array {
     const at = content.indexOf(open);
     if (at < 0) return '';
     const start = content.lastIndexOf('<text:p', at);
-    const end = content.indexOf('</text:p>', at);
+    const end = closingParagraph(content, at);
     if (start < 0 || end < 0) return '';
     const block = content.slice(start, end + '</text:p>'.length);
     content = content.slice(0, start) + content.slice(end + '</text:p>'.length);
