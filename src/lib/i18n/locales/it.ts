@@ -1678,8 +1678,11 @@ const it: Messages = {
     resetZoom: 'Ripristina al 100%',
   },
   dialogs: {
-    confirmNew: 'Creare un nuovo documento? Le modifiche non salvate andranno perse.',
-    confirmReplace: 'Aprendo questo file, il documento corrente verrà sostituito. Continuare?',
+    unsavedQuestion: (name: string) => `Salvare prima le modifiche a «${name}»?`,
+    unsavedKept: (place: string) => `Se non salvi, questa versione resta in questo browser, in ${place}.`,
+    unsavedLost: 'Se non salvi, le modifiche andranno perse.',
+    save: 'Salva',
+    dontSave: 'Non salvare',
     openedWithLimitations: (list: string) => `Aperto con alcune limitazioni:\n• ${list}`,
     couldNotOpen: 'Impossibile aprire questo file.',
     chooseFormat: 'In quale formato salvare?',

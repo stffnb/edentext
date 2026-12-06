@@ -4,7 +4,7 @@
 // `@Name` in a comment reaching the one named. Real relay and dev server; any engine (BROWSER).
 import { readFile } from 'node:fs/promises';
 import { strFromU8, unzipSync } from 'fflate';
-import { checker, collectErrors, devServer, openApp, until } from '../browser.mjs';
+import { checker, collectErrors, devServer, openApp, until, answerUnsaved } from '../browser.mjs';
 import { startRelay } from '../../relay/server.mjs';
 
 const PORT = +(process.env.PRESENCE_PORT ?? 4984);
@@ -22,6 +22,7 @@ async function client(name) {
   const page = await ctx.newPage();
   collectErrors(page, pageErrors, `${name || 'guest'}: `);
   page.on('dialog', (d) => d.accept().catch(() => {}));
+  await answerUnsaved(page);
   return page;
 }
 const ED = '.tiptap-host .tiptap';

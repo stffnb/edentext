@@ -1681,8 +1681,11 @@ const zhHant: Messages = {
     resetZoom: '還原為 100%',
   },
   dialogs: {
-    confirmNew: '要新增文件嗎？未儲存的變更將會遺失。',
-    confirmReplace: '開啟此檔案會取代目前的文件。要繼續嗎？',
+    unsavedQuestion: (name: string) => `先儲存對「${name}」的變更嗎？`,
+    unsavedKept: (place: string) => `如果不儲存，此版本仍會保留在此瀏覽器的「${place}」中。`,
+    unsavedLost: '如果不儲存，變更將會遺失。',
+    save: '儲存',
+    dontSave: '不儲存',
     openedWithLimitations: (list: string) => `開啟時有下列限制：\n• ${list}`,
     couldNotOpen: '無法開啟此檔案。',
     chooseFormat: '要儲存為哪種格式？',

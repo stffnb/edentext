@@ -1686,8 +1686,11 @@ const de: Messages = {
     resetZoom: 'Auf 100 % zurücksetzen',
   },
   dialogs: {
-    confirmNew: 'Neues Dokument beginnen? Nicht gespeicherte Änderungen gehen verloren.',
-    confirmReplace: 'Beim Öffnen dieser Datei wird das aktuelle Dokument ersetzt. Fortfahren?',
+    unsavedQuestion: (name: string) => `Änderungen an „${name}“ zuerst speichern?`,
+    unsavedKept: (place: string) => `Ohne Speichern bleibt diese Fassung in diesem Browser unter ${place} erhalten.`,
+    unsavedLost: 'Ohne Speichern gehen die Änderungen verloren.',
+    save: 'Speichern',
+    dontSave: 'Nicht speichern',
     openedWithLimitations: (list) => `Mit Einschränkungen geöffnet:\n• ${list}`,
     couldNotOpen: 'Diese Datei konnte nicht geöffnet werden.',
     chooseFormat: 'In welchem Format speichern?',

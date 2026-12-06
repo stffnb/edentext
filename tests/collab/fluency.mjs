@@ -3,7 +3,7 @@
 // memory instead. Method and numbers: docs/architecture/collab-soak.md. With two clients it
 // checks that a reader watching A type sees no page break or page count jump and come back.
 import { join } from 'node:path';
-import { ROOT, checker, devServer, openApp, settle, until } from '../browser.mjs';
+import { ROOT, checker, devServer, openApp, settle, until, answerUnsaved } from '../browser.mjs';
 import { startRelay } from '../../relay/server.mjs';
 
 const PORT = +(process.env.FLUENCY_PORT ?? 4396);
@@ -74,6 +74,7 @@ async function tab() {
   await page.addInitScript(() => { if (!localStorage.getItem('edentext-user-name')) localStorage.setItem('edentext-user-name', 'X'); });
   await page.addInitScript(probe);
   page.on('dialog', (d) => d.accept().catch(() => {}));
+  await answerUnsaved(page);
   return page;
 }
 const ready = (page) => page.waitForFunction(() => document.querySelector('.tiptap-host .tiptap')?.editor, null, { timeout: 30_000 });

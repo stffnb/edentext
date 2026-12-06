@@ -1679,8 +1679,11 @@ const pt: Messages = {
     resetZoom: 'Repor a 100%',
   },
   dialogs: {
-    confirmNew: 'Criar um novo documento? As alterações não guardadas serão perdidas.',
-    confirmReplace: 'Abrir este ficheiro substituirá o documento atual. Continuar?',
+    unsavedQuestion: (name: string) => `Guardar primeiro as alterações a «${name}»?`,
+    unsavedKept: (place: string) => `Se não guardar, esta versão fica neste navegador, em ${place}.`,
+    unsavedLost: 'Se não guardar, as alterações perdem-se.',
+    save: 'Guardar',
+    dontSave: 'Não guardar',
     openedWithLimitations: (list) => `Aberto com limitações:
 • ${list}`,
     couldNotOpen: 'Não foi possível abrir este ficheiro.',

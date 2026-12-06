@@ -1682,8 +1682,11 @@ const ja: Messages = {
     resetZoom: '100% に戻す',
   },
   dialogs: {
-    confirmNew: '新しい文書を作成しますか? 保存していない変更は失われます。',
-    confirmReplace: 'このファイルを開くと現在の文書が置き換えられます。続行しますか?',
+    unsavedQuestion: (name: string) => `先に「${name}」の変更を保存しますか？`,
+    unsavedKept: (place: string) => `保存しない場合も、この版はこのブラウザーの ${place} に残ります。`,
+    unsavedLost: '保存しない場合、変更は失われます。',
+    save: '保存',
+    dontSave: '保存しない',
     openedWithLimitations: (list: string) => `一部制限付きで開きました:\n• ${list}`,
     couldNotOpen: 'このファイルを開けませんでした。',
     chooseFormat: 'どの形式で保存しますか?',

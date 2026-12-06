@@ -4,7 +4,7 @@
 import { writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, checker, collectErrors, devServer, openApp } from '../browser.mjs';
+import { ROOT, checker, collectErrors, devServer, openApp, answerUnsaved } from '../browser.mjs';
 import { startRelay } from '../../relay/server.mjs';
 import { mulberry32, pick, int, drawOp, monkeyOn } from '../monkey/ops.mjs';
 
@@ -55,6 +55,7 @@ async function client(name, page) {
     const ctx = await browser.newContext({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
     page = await ctx.newPage();
     page.on('dialog', (d) => d.accept().catch(() => {}));
+    await answerUnsaved(page);
   }
   const c = { name, page, errors: [], log: [], history: true };
   await page.addInitScript((n) => {

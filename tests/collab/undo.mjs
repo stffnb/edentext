@@ -2,7 +2,7 @@
 // undo takes back only its own client's edits, in the text, the page layout and a header,
 // and an undo while recording leaves no recorded change. Concurrent changes to different
 // styles or layout fields both stay. Dev server, any engine (BROWSER).
-import { MOD, checker, collectErrors, devServer, openApp, until } from '../browser.mjs';
+import { MOD, checker, collectErrors, devServer, openApp, until, answerUnsaved } from '../browser.mjs';
 
 const PORT = +(process.env.COLLAB_PORT ?? 4391);
 const { check, failures } = checker();
@@ -11,6 +11,7 @@ const { browser, page: a, pageErrors } = await openApp(PORT);
 const b = await (await browser.newContext({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' })).newPage();
 collectErrors(b, pageErrors, 'B: ');
 b.on('dialog', (d) => d.accept().catch(() => {}));
+await answerUnsaved(b);
 
 const open = async (page, mode) => {
   await page.goto(`http://localhost:${PORT}/?undo=${mode}`, { waitUntil: 'load' });

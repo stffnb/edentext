@@ -1,7 +1,7 @@
 // Two clients each do one thing to the same paragraph, table, change or comment, relayed by
 // this script: one valid doc with rectangular tables, nothing typed lost, only the repairer's
 // update after, A's undo taking back A's op alone; accepted losses as in collab-conflicts.md.
-import { checker, collectErrors, devServer, openApp, until } from '../browser.mjs';
+import { checker, collectErrors, devServer, openApp, until, answerUnsaved } from '../browser.mjs';
 
 const PORT = +(process.env.COLLAB_PORT ?? 4394);
 const ROUNDS = +(process.env.ROUNDS ?? 8);
@@ -13,6 +13,7 @@ const b = await (await browser.newContext({ viewport: { width: 1400, height: 100
 collectErrors(b, pageErrors, 'B: ');
 if (process.env.VERBOSE) for (const [p, n] of [[a, 'A'], [b, 'B']]) p.on('console', (m) => { if (/collab/.test(m.text())) console.log(n, m.text().slice(0, 200)); });
 b.on('dialog', (d) => d.accept().catch(() => {}));
+await answerUnsaved(b);
 
 const open = async (page, name) => {
   await page.goto(`http://localhost:${PORT}/?undo=yjs-join`, { waitUntil: 'load' });

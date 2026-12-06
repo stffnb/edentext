@@ -1697,8 +1697,11 @@ const ar: Messages = {
     resetZoom: 'إعادة التعيين إلى 100%',
   },
   dialogs: {
-    confirmNew: 'هل تريد بدء مستند جديد؟ ستُفقد كل التغييرات غير المحفوظة.',
-    confirmReplace: 'سيحل هذا الملف محل المستند الحالي عند فتحه. هل تريد المتابعة؟',
+    unsavedQuestion: (name: string) => `هل تريد حفظ التغييرات على «${name}» أولًا؟`,
+    unsavedKept: (place: string) => `إن لم تحفظ، تبقى هذه النسخة في هذا المتصفح ضمن ${place}.`,
+    unsavedLost: 'إن لم تحفظ، ستضيع التغييرات.',
+    save: 'حفظ',
+    dontSave: 'عدم الحفظ',
     openedWithLimitations: (list) => `فُتح مع بعض القيود:\n• ${list}`,
     couldNotOpen: 'تعذّر فتح هذا الملف.',
     chooseFormat: 'بأي تنسيق تريد الحفظ؟',

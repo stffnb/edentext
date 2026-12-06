@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
 import { chromium } from 'playwright-core';
 import { zipSync, strToU8 } from 'fflate';
-import { ROOT, MOD, checker, collectErrors, previewServer, openApp, settle } from '../browser.mjs';
+import { ROOT, MOD, checker, collectErrors, previewServer, openApp, settle, answerUnsaved } from '../browser.mjs';
 
 const PORT = +(process.env.DOM_PORT ?? 4185);
 const { check, failures } = checker();
@@ -2591,6 +2591,7 @@ try {
   // off the document, a settled phrase lands at the caret, in the body and in a header.
   const dict = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
   dict.on('pageerror', (err) => pageErrors.push(String(err)));
+  await answerUnsaved(dict);
   await dict.addInitScript(() => {
     class FakeRecognition {
       constructor() { window.__rec = this; this.running = false; }
@@ -2886,6 +2887,63 @@ try {
       `one undo takes the paste with its fetched pictures, a redo brings both back without asking again (${JSON.stringify({ undone, redone })})`);
     await pp.close();
     web.close();
+  }
+
+  // New and Open over unsaved work ask Save / Don't save / Cancel, here as in a browser
+  // without a save picker (Brave, Firefox), where saving is a download that asks its name.
+  {
+    const up = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block', acceptDownloads: true });
+    collectErrors(up, pageErrors, 'unsaved: ');
+    up.on('dialog', (d) => d.accept().catch(() => {}));
+    await up.addInitScript(() => { delete window.showSaveFilePicker; delete window.showOpenFilePicker; });
+    await up.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
+    await up.waitForSelector('.tiptap-host .tiptap', { timeout: 15_000 });
+    const text = () => up.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.state.doc.textContent);
+    const asked = () => up.waitForSelector('dialog.unsaved-dialog[open]', { timeout: 5000 }).then(() => true, () => false);
+    const choose = (c) => up.click(`dialog.unsaved-dialog[open] [data-choice="${c}"]`);
+    const fileNew = async () => { await up.click('.ribbon-tab-file'); await up.click('[data-cmd="newDocument"]'); };
+    await up.click('.tiptap-host .tiptap');
+    await up.keyboard.type('Draft one');
+    await fileNew();
+    const askedNew = await asked();
+    await choose('cancel');
+    await up.waitForTimeout(200);
+    const cancelled = await text();
+    await up.keyboard.press(`${MOD}+z`);
+    const undone = await text();
+    await up.keyboard.press(`${MOD}+Shift+z`);
+    const redone = await text();
+    await fileNew();
+    await asked();
+    await choose('discard');
+    await up.waitForFunction(() => document.querySelector('.tiptap-host .tiptap').editor.state.doc.textContent === '', null, { timeout: 5000 }).catch(() => {});
+    const kept = await up.evaluate(() => Object.keys(localStorage).some((k) => /^edentext-doc@/.test(k) && localStorage.getItem(k).includes('Draft one')
+      && Number(localStorage.getItem(`edentext-live@${k.slice('edentext-doc@'.length)}`)) < 0));
+    check(askedNew && cancelled === 'Draft one' && undone === '' && redone === 'Draft one' && (await text()) === '' && kept,
+      `New over unsaved work asks; Cancel keeps the text and its undo, Don't save clears it and keeps a closed copy (${JSON.stringify({ askedNew, cancelled, undone, kept })})`);
+
+    // Save first: the save asks for format and name, downloads, and then the file opens.
+    await up.keyboard.type('Draft two');
+    await up.setInputFiles('input.file-input[accept*=".odt"]', join(ROOT, 'tests/corpus/04-table.odt'));
+    await asked();
+    await choose('save');
+    await up.waitForSelector('dialog[open] input', { timeout: 5000 });
+    await up.keyboard.press('Escape');
+    await up.waitForTimeout(500);
+    const stayed = await text();
+    await up.setInputFiles('input.file-input[accept*=".odt"]', join(ROOT, 'tests/corpus/04-table.odt'));
+    await asked();
+    await choose('save');
+    await up.locator('dialog[open] input').fill('Second draft');
+    const [saved] = await Promise.all([
+      up.waitForEvent('download', { timeout: 30_000 }),
+      up.locator('dialog[open] button', { hasText: '(.odt)' }).first().click(),
+    ]);
+    await up.waitForFunction(() => !document.querySelector('.tiptap-host .tiptap').editor.state.doc.textContent.includes('Draft two'), null, { timeout: 15_000 }).catch(() => {});
+    const opened = await text();
+    check(stayed === 'Draft two' && saved.suggestedFilename() === 'Second draft.odt' && opened.length > 0 && !opened.includes('Draft two'),
+      `Save in the question saves by download, then opens the file; cancelling the save keeps the document (${JSON.stringify({ stayed, file: saved.suggestedFilename(), opened: opened.slice(0, 30) })})`);
+    await up.close();
   }
 
   // Enter in a dialog's field acts as its OK, once: the dialog closes on keydown, and the

@@ -1695,8 +1695,11 @@ const ru: Messages = {
     resetZoom: 'Вернуть 100 %',
   },
   dialogs: {
-    confirmNew: 'Создать новый документ? Несохранённые изменения будут потеряны.',
-    confirmReplace: 'Открытие этого файла заменит текущий документ. Продолжить?',
+    unsavedQuestion: (name: string) => `Сначала сохранить изменения в «${name}»?`,
+    unsavedKept: (place: string) => `Если не сохранять, эта версия останется в браузере: ${place}.`,
+    unsavedLost: 'Если не сохранять, изменения будут потеряны.',
+    save: 'Сохранить',
+    dontSave: 'Не сохранять',
     openedWithLimitations: (list) => `Открыто с ограничениями:\n• ${list}`,
     couldNotOpen: 'Не удалось открыть этот файл.',
     chooseFormat: 'В каком формате сохранить?',

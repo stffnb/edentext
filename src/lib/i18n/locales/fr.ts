@@ -1689,8 +1689,11 @@ const fr: Messages = {
     resetZoom: 'Rétablir à 100 %',
   },
   dialogs: {
-    confirmNew: 'Commencer un nouveau document ? Toutes les modifications non enregistrées seront perdues.',
-    confirmReplace: 'L’ouverture de ce fichier remplacera le document actuel. Continuer ?',
+    unsavedQuestion: (name: string) => `Enregistrer d’abord les modifications de « ${name} » ?`,
+    unsavedKept: (place: string) => `Sans enregistrement, cette version reste dans ce navigateur, sous ${place}.`,
+    unsavedLost: 'Sans enregistrement, vos modifications seront perdues.',
+    save: 'Enregistrer',
+    dontSave: 'Ne pas enregistrer',
     openedWithLimitations: (list) => `Ouvert avec des limitations :\n• ${list}`,
     couldNotOpen: 'Impossible d’ouvrir ce fichier.',
     chooseFormat: 'Dans quel format enregistrer ?',

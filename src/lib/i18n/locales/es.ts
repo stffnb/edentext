@@ -1681,8 +1681,11 @@ const es: Messages = {
     resetZoom: 'Volver al 100 %',
   },
   dialogs: {
-    confirmNew: '¿Empezar un documento nuevo? Se perderán los cambios sin guardar.',
-    confirmReplace: 'Abrir este archivo sustituirá el documento actual. ¿Continuar?',
+    unsavedQuestion: (name: string) => `¿Guardar primero los cambios de «${name}»?`,
+    unsavedKept: (place: string) => `Si no guardas, esta versión se queda en este navegador, en ${place}.`,
+    unsavedLost: 'Si no guardas, se perderán los cambios.',
+    save: 'Guardar',
+    dontSave: 'No guardar',
     openedWithLimitations: (list) => `Abierto con limitaciones:\n• ${list}`,
     couldNotOpen: 'No se ha podido abrir este archivo.',
     chooseFormat: '¿En qué formato quiere guardarlo?',

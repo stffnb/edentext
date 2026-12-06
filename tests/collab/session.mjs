@@ -18,7 +18,7 @@ import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer as tcpServer, connect as tcpConnect } from 'node:net';
 import { createServer as httpServer } from 'node:http';
-import { MOD, ROOT, checker, collectErrors, devServer, openApp, until } from '../browser.mjs';
+import { MOD, ROOT, checker, collectErrors, devServer, openApp, until, answerUnsaved } from '../browser.mjs';
 import { startRelay } from '../../relay/server.mjs';
 import { strFromU8, unzipSync } from 'fflate';
 
@@ -73,6 +73,7 @@ async function client(name, css) {
   collectErrors(page, pageErrors, `${name}: `);
   page.dialogs = [];
   page.on('dialog', (d) => { page.dialogs.push(d.type()); d.accept().catch(() => {}); });
+  await answerUnsaved(page);
   if (css) await page.addInitScript((c) => addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = c; document.head.append(s); }), css);
   return page;
 }

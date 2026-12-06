@@ -4,7 +4,7 @@
 // MODE (join, cold, hidden, rejoin, drop) with GUEST_NET, GUEST_RTT (ms, cold), WARM and INTENSIVE.
 import net from 'node:net';
 import { appendFileSync } from 'node:fs';
-import { devServer, openApp, previewServer, settle } from '../browser.mjs';
+import { devServer, openApp, previewServer, settle, answerUnsaved } from '../browser.mjs';
 import { startRelay } from '../../relay/server.mjs';
 
 const OUT = process.env.BIGJOIN_OUT;
@@ -161,6 +161,7 @@ async function tab(name, { viaProxy = false, cdpRate = 0, down = 0, ctx = null }
     };
   }, viaProxy ? PROXY_PORT : RELAY_PORT);
   page.on('dialog', (d) => d.accept().catch(() => {}));
+  await answerUnsaved(page);
   page.on('pageerror', (e) => log(`${name} pageerror`, String(e).slice(0, 160)));
   if (cdpRate || down) {
     const s = await ctx.newCDPSession(page);

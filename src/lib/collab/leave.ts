@@ -1,13 +1,13 @@
 import type { Editor } from '@tiptap/core';
 import { withoutDefaults } from '../storage/autosave';
-import { docStore, freshSlot, keepAsNewDocument } from '../storage/docScope';
+import { docStore, documentEntries, freshSlot, keepAsNewDocument, volatile } from '../storage/docScope';
 import { idbRequest, openDb } from '../storage/idb';
 import { keepEmbeddedFonts } from '../storage/embeddedFontStore';
 import { putImages, stashImages, withHeldImages } from '../storage/imageStore';
 
 // Leaving a joined session (docs/architecture/collab.md, Storage). A joiner holds the
 // document in memory only, so it either keeps it as a new document of this browser or
-// drops it; both reload the tab without the link, which ends its volatile storage.
+// drops it; both reload the tab without the link. New or Open keeps a replaced one the same way.
 
 /** Set right before a reload the reader chose, so the unload warning stays out of it. */
 export const unload = { quiet: false };
@@ -30,12 +30,23 @@ function stashDeep(value: unknown, blobs: Map<string, string>): unknown {
 }
 
 /** Stores the open document, its stores, pictures (held ones too) and fonts as a new document for this tab. */
-export async function keepSessionCopy(editor: Editor): Promise<boolean> {
+export function keepSessionCopy(editor: Editor): Promise<boolean> {
+  return keepCopy(editor, true);
+}
+
+/**
+ * The same as a closed document of this browser, for the one New or Open is about to
+ * replace unsaved: it stays under Recent documents. Nothing where nothing is stored.
+ */
+export function keepReplacedCopy(editor: Editor): Promise<boolean> {
+  return volatile ? Promise.resolve(false) : keepCopy(editor, false);
+}
+
+async function keepCopy(editor: Editor, open: boolean): Promise<boolean> {
   const values: [string, string][] = [['edentext-doc', JSON.stringify(withoutDefaults(withHeldImages(editor.getJSON()).json, editor.schema))]];
-  for (let i = 0; i < docStore.length; i++) {
-    const name = docStore.key(i)!;
-    if (!SKIP.has(name)) values.push([name, docStore.getItem(name)!]);
-  }
+  // A session's stores hold this document alone; the browser's hold every document's.
+  const stored = volatile ? Array.from({ length: docStore.length }, (_, i): [string, string] => [docStore.key(i)!, docStore.getItem(docStore.key(i)!)!]) : documentEntries();
+  for (const [name, value] of stored) if (!SKIP.has(name)) values.push([name, value]);
   const blobs = new Map<string, string>();
   const slim = values.map(([name, raw]): [string, string] => {
     if (!raw.includes('data:')) return [name, raw];
@@ -43,7 +54,7 @@ export async function keepSessionCopy(editor: Editor): Promise<boolean> {
   });
   // Pinned, not swept: no stored document names them until the keys below are written.
   const stashed = !blobs.size || await putImages(blobs, false);
-  const id = keepAsNewDocument(stashed ? slim : values);
+  const id = keepAsNewDocument(stashed ? slim : values, open);
   if (id === null) return false;
   await keepEmbeddedFonts(id);
   return true;

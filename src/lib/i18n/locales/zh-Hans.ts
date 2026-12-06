@@ -1680,8 +1680,11 @@ const zhHans: Messages = {
     resetZoom: '恢复到 100%',
   },
   dialogs: {
-    confirmNew: '要新建文档吗？未保存的更改将丢失。',
-    confirmReplace: '打开此文件将替换当前文档。要继续吗？',
+    unsavedQuestion: (name: string) => `先保存对“${name}”的更改吗？`,
+    unsavedKept: (place: string) => `如果不保存，此版本仍会保留在此浏览器的“${place}”中。`,
+    unsavedLost: '如果不保存，更改将会丢失。',
+    save: '保存',
+    dontSave: '不保存',
     openedWithLimitations: (list: string) => `打开时有以下限制：\n• ${list}`,
     couldNotOpen: '无法打开此文件。',
     chooseFormat: '要保存为哪种格式？',

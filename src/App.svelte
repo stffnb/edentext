@@ -67,7 +67,7 @@
   import CollabNews from './lib/components/CollabNews.svelte';
   import { goToMention, unseenMentions } from './lib/collab/mentions.svelte';
   import { zoneHolder } from './lib/collab/zones.svelte';
-  import { takeOpening, unload, type Opening } from './lib/collab/leave';
+  import { keepReplacedCopy, takeOpening, unload, type Opening } from './lib/collab/leave';
   import { SHELVED, TEMPLATES } from './lib/templates/registry';
   import { collabRelay, collabServing, collabView, joinCollab, leaveCollab, probeRelay, startCollab, type SessionApp } from './lib/collab/appSession.svelte';
   import { startBridge, notify, type EmbedSettings, type ExportFormat } from './lib/embed/bridge';
@@ -120,6 +120,7 @@
   import StyleManagerDialog from './lib/components/StyleManagerDialog.svelte';
   import NoteOptionsDialog from './lib/components/NoteOptionsDialog.svelte';
   import SaveFormatDialog from './lib/components/SaveFormatDialog.svelte';
+  import UnsavedDialog, { askUnsaved } from './lib/components/UnsavedDialog.svelte';
   import { t, locale, setLocale, uiRtl } from './lib/i18n/i18n.svelte';
   import { isLocale } from './lib/i18n/config';
   import { fnv1a } from './lib/utils/hash';
@@ -275,7 +276,7 @@
   $effect(() => {
     // A document with no file behind it lives in this browser alone, so closing the tab
     // is worth the browser's warning as much as changes a file has not got yet. The
-    // same emptiness test the confirm before a new document uses.
+    // same test the question before New or Open asks (hasUnsavedWork).
     // Embedded, the host application holds the document and asks about leaving it.
     // A joined session's copy is in this tab alone, whatever file it came as.
     if (embedded || (documentHasFile && !collabKey ? !dirty : tick < 0 || !isDocNonEmpty())) return;
@@ -947,18 +948,59 @@
     markSaved();
   }
 
-  function handleNew() {
+  // Changes no file has yet: any content where there is no file (or only a session's copy).
+  // Read now, not from `dirty`, which lags an edit by its timer.
+  function hasUnsavedWork(): boolean {
+    if (!editor) return false;
+    if (!documentHasFile || collabKey) return isDocNonEmpty();
+    return !cleanDoc || !editor.state.doc.eq(cleanDoc) || restSum() !== cleanRest;
+  }
+
+  // Before New, a template or another file replaces unsaved work: Save (and go on only once
+  // it is saved), Don't save (a copy stays under Recent documents), or Cancel. True = go on.
+  async function settleUnsaved(): Promise<boolean> {
+    if (!editor || !hasUnsavedWork()) return true;
+    const choice = await askUnsaved(documentName || t().app.untitled, !volatile);
+    if (choice === 'cancel') return false;
+    if (choice === 'save') return saveBeforeLeaving();
+    if (editor) await keepReplacedCopy(editor);
+    return true;
+  }
+
+  // Save as the button does; where it first asks for a format (and in a download the name),
+  // the save runs from that pick, so it is waited for. Saved = nothing unsaved is left.
+  let formatPicked: ((picked: { saving: Promise<void> } | null) => void) | null = null;
+  async function saveBeforeLeaving(): Promise<boolean> {
+    await handleSave();
+    if (saveFormatOpen) {
+      const picked = await new Promise<{ saving: Promise<void> } | null>((done) => (formatPicked = done));
+      formatPicked = null;
+      if (!picked) return false;
+      await picked.saving;
+    }
+    return !hasUnsavedWork();
+  }
+  $effect(() => { if (!saveFormatOpen) untrack(() => formatPicked?.(null)); });
+  function pickSaveFormat(kind: DocumentFormat, name?: string) {
+    // Taken first: the dialog closing under the save would answer it as cancelled.
+    const picked = formatPicked;
+    formatPicked = null;
+    picked?.({ saving: handleSaveAs(kind, name) });
+  }
+
+  async function handleNew() {
     if (!editor || embedded || leaveFirst({ blank: true })) return;
-    if (isDocNonEmpty() && !confirm(t().dialogs.confirmNew)) return;
+    if (!(await settleUnsaved())) return;
     startBlank();
     editor.commands.focus();
   }
 
   // A built-in template: a full reset, then the template's content and side-cars —
   // the same set an .ott import adopts. No file handle, so the first Save asks where.
-  function applyTemplate(entry: TemplateEntry, asked = false) {
+  async function applyTemplate(entry: TemplateEntry, asked = false) {
     if (!editor || (!asked && leaveFirst({ template: entry.id }))) return;
-    if (!asked && isDocNonEmpty() && !confirm(t().dialogs.confirmNew)) return;
+    if (!asked && !(await settleUnsaved())) return;
+    if (!editor) return;
     const data = entry.build();
     loadContent(data.content);
     documentEpoch++;
@@ -982,7 +1024,6 @@
   // it is, then opened as an .ott is, whatever its extension. Embedded, the host hears of it.
   async function applyHostTemplate(entry: HostTemplate, asked = false) {
     if (!editor || (!asked && leaveFirst({ template: entry.id }))) return;
-    if (!asked && isDocNonEmpty() && !confirm(t().dialogs.confirmNew)) return;
     const name = pickText(entry.name, locale());
     busyTask = 'loading';
     let bytes: Uint8Array;
@@ -996,7 +1037,7 @@
       return;
     }
     busyTask = null;
-    if (!(await applyImport(bytes, null, entry.fileName, undefined, true, name))) return;
+    if (!(await applyImport(bytes, null, entry.fileName, undefined, asked, name))) return;
     if (embedded) notify('template', { template: entry.id, name });
     editor?.commands.focus();
   }
@@ -1183,11 +1224,9 @@
         result.warnings.push(en.importWarn.structureRepaired);
       }
 
-      const hasContent = editor.state.doc.textContent.length > 0 || editor.state.doc.childCount > 1;
       busyTask = null;
-      if (hasContent && !host && !asked && !confirm(t().dialogs.confirmReplace)) {
-        return false;
-      }
+      if (!host && !asked && !(await settleUnsaved())) return false;
+      if (!editor) return false;
       busyTask = 'loading';
       await painted();
 
@@ -2730,7 +2769,8 @@
        callers only say which family to land on. -->
   <StyleManagerDialog bind:open={styleManagerOpen} family={styleManagerFamily} editor={activeEditor} asianDocument={isAsianTag(tagForLanguage(documentLanguage) ?? '')} scripts={numberingScripts(documentLanguage, documentLanguageOther, locale())} />
   <NoteOptionsDialog bind:open={noteOptionsOpen} />
-  <SaveFormatDialog bind:open={saveFormatOpen} kind={saveFormatKind} askName={!fsSupported} name={documentName} placeholder={namePlaceholder} onPick={handleSaveAs} />
+  <SaveFormatDialog bind:open={saveFormatOpen} kind={saveFormatKind} askName={!fsSupported} name={documentName} placeholder={namePlaceholder} onPick={pickSaveFormat} />
+  <UnsavedDialog />
 </main>
 
 <style>

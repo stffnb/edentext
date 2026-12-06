@@ -5,7 +5,7 @@
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { ROOT, MOD, checker, collectErrors, previewServer, openApp } from '../browser.mjs';
+import { ROOT, MOD, checker, collectErrors, previewServer, openApp, answerUnsaved } from '../browser.mjs';
 
 const PORT = +(process.env.SMOKE_PORT ?? 4180);
 const { check, failures } = checker();
@@ -264,6 +264,7 @@ try {
   collectErrors(tp, pageErrors, '[templates] ');
   const told = [];
   tp.on('dialog', (d) => { told.push(d.message()); d.accept().catch(() => {}); });
+  await answerUnsaved(tp);
   let templates = { builtIn: false, items: [
     { id: 'letter', name: { en: 'Company letter', de: 'Firmenbrief' }, description: 'With a table', url: 'https://files.example/t/letter.ott', preview: 'https://files.example/t/letter.png' },
     { id: 'gone', name: 'Missing', url: 'tpl/missing.dotx' },
@@ -342,6 +343,7 @@ try {
   const host = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
   collectErrors(host, pageErrors, '[embed] ');
   host.on('dialog', (d) => d.accept().catch(() => {}));
+  await answerUnsaved(host);
   // A real server on another site (127.0.0.1 vs localhost): a routed page counts as a
   // public one, which Chromium may not let frame a loopback address.
   const hostPage = `<!doctype html><div id="c" style="height:950px"></div>

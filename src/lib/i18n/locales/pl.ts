@@ -1701,8 +1701,11 @@ const pl: Messages = {
     resetZoom: 'Przywróć 100%',
   },
   dialogs: {
-    confirmNew: 'Czy chcesz utworzyć nowy dokument? Niezapisane zmiany zostaną utracone.',
-    confirmReplace: 'Otwarcie tego pliku zastąpi bieżący dokument. Czy chcesz kontynuować?',
+    unsavedQuestion: (name: string) => `Najpierw zapisać zmiany w „${name}”?`,
+    unsavedKept: (place: string) => `Bez zapisu ta wersja zostanie w tej przeglądarce, w ${place}.`,
+    unsavedLost: 'Bez zapisu zmiany zostaną utracone.',
+    save: 'Zapisz',
+    dontSave: 'Nie zapisuj',
     openedWithLimitations: (list) => `Otwarto z ograniczeniami:\n• ${list}`,
     couldNotOpen: 'Nie można otworzyć tego pliku.',
     chooseFormat: 'W jakim formacie zapisać?',

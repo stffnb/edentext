@@ -9,7 +9,7 @@ import { join, basename, extname, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { compare, summarize, diffCauses, ROOTS, toLines } from './compare.mjs';
-import { devServer, settle, extractLayout } from '../browser.mjs';
+import { devServer, settle, extractLayout, answerUnsaved } from '../browser.mjs';
 import { LOCAL_DOCS, LONG_DOCS } from '../localDocs.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -110,6 +110,7 @@ async function editorRender(browser, file) {
   const page = await browser.newPage({ viewport: { width: 1400, height: 1000 } });
   // A dialog still open as the page closes rejects its accept: unhandled, that ends the run.
   page.on('dialog', (d) => d.accept().catch(() => {}));
+  await answerUnsaved(page);
   await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
   await page.evaluate(() => {
     localStorage.clear();

@@ -109,12 +109,22 @@ export async function openApp(port, opts = {}) {
   }));
   page.on('console', (msg) => { if (msg.type() === 'error' && msg.text().startsWith('CSP blocked')) pageErrors.push(msg.text()); });
   page.on('dialog', (d) => d.accept().catch(() => {}));
+  await answerUnsaved(page);
   // Chromium can leave a close unanswered for good (after a download still running, or
   // the page grid), idle as the page is; a run then ends anyway and Playwright's exit
   // hook takes the browser down with the process.
   const close = browser.close.bind(browser);
   browser.close = () => Promise.race([close(), new Promise((r) => setTimeout(r, 10_000).unref())]);
   return { browser, page, pageErrors };
+}
+
+// The app's own Save / Don't save / Cancel question before New, a template or a file
+// replaces unsaved work, answered as the browser's dialogs are above: go on without saving.
+export function answerUnsaved(page, choice = 'discard') {
+  return page.addInitScript((c) => {
+    const answer = () => document.querySelector(`dialog.unsaved-dialog[open] [data-choice="${c}"]`)?.click();
+    new MutationObserver(answer).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] });
+  }, choice);
 }
 
 // Pagination (and the columns flow) runs over several frames; wait for the page

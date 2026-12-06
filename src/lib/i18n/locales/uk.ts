@@ -1695,8 +1695,11 @@ const uk: Messages = {
     resetZoom: 'Повернути 100 %',
   },
   dialogs: {
-    confirmNew: 'Створити новий документ? Незбережені зміни буде втрачено.',
-    confirmReplace: 'Відкриття цього файлу замінить поточний документ. Продовжити?',
+    unsavedQuestion: (name: string) => `Спершу зберегти зміни в «${name}»?`,
+    unsavedKept: (place: string) => `Якщо не зберігати, ця версія залишиться в браузері: ${place}.`,
+    unsavedLost: 'Якщо не зберігати, зміни буде втрачено.',
+    save: 'Зберегти',
+    dontSave: 'Не зберігати',
     openedWithLimitations: (list) => `Відкрито з обмеженнями:\n• ${list}`,
     couldNotOpen: 'Не вдалося відкрити цей файл.',
     chooseFormat: 'У якому форматі зберегти?',

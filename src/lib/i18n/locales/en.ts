@@ -1696,8 +1696,11 @@ const en = {
     resetZoom: 'Reset to 100%',
   },
   dialogs: {
-    confirmNew: 'Start a new document? Any unsaved changes will be lost.',
-    confirmReplace: 'Opening this file will replace the current document. Continue?',
+    unsavedQuestion: (name: string) => `Save the changes to “${name}” first?`,
+    unsavedKept: (place: string) => `If you don't save, this version stays in this browser under ${place}.`,
+    unsavedLost: 'If you don\'t save, your changes are lost.',
+    save: 'Save',
+    dontSave: 'Don\'t save',
     openedWithLimitations: (list: string) => `Opened with limitations:\n• ${list}`,
     couldNotOpen: 'Could not open this file.',
     chooseFormat: 'Save in which format?',

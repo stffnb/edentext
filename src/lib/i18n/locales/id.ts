@@ -1677,8 +1677,11 @@ const id: Messages = {
     resetZoom: 'Kembalikan ke 100%',
   },
   dialogs: {
-    confirmNew: 'Mulai dokumen baru? Perubahan yang belum disimpan akan hilang.',
-    confirmReplace: 'Membuka file ini akan menggantikan dokumen saat ini. Lanjutkan?',
+    unsavedQuestion: (name: string) => `Simpan dulu perubahan pada “${name}”?`,
+    unsavedKept: (place: string) => `Kalau tidak disimpan, versi ini tetap ada di browser ini, di ${place}.`,
+    unsavedLost: 'Kalau tidak disimpan, perubahan akan hilang.',
+    save: 'Simpan',
+    dontSave: 'Jangan simpan',
     openedWithLimitations: (list) => `Dibuka dengan keterbatasan:\n• ${list}`,
     couldNotOpen: 'File ini tidak dapat dibuka.',
     chooseFormat: 'Simpan dalam format apa?',

@@ -251,20 +251,30 @@ export async function listDocuments(): Promise<BrowserDocument[]> {
     .filter((d) => d.mine || d.held || !isEmpty(d.id));
 }
 
+/** This tab's document as stored, by the names `docKey` has resolved. */
+export function documentEntries(): [string, string][] {
+  return [...scopedNames].flatMap((name): [string, string][] => {
+    const value = docStore.getItem(docKey(name));
+    return value === null ? [] : [[name, value]];
+  });
+}
+
 /**
- * Store a document this tab holds in memory (a joined session's) as a new one of this
- * browser's and make it the tab's, for the reload that opens it. Null when it did not fit.
+ * Store a document as a new one of this browser's. `open`: make it the tab's, for the
+ * reload that opens it (a joined session's); else it is listed as closed, as one New or
+ * Open replaced. Null when it did not fit.
  */
-export function keepAsNewDocument(values: Iterable<[string, string]>): string | null {
-  const id = pickSlot(markers(), Date.now());
+export function keepAsNewDocument(values: Iterable<[string, string]>, open = true): string | null {
+  // A closed copy never takes the first document's empty id, which this tab may hold.
+  const id = pickSlot(open ? markers() : { ...markers(), [docId]: 1 }, Date.now());
   const written: string[] = [];
   try {
     for (const [name, value] of values) {
       written.push(keyOf(id, name));
       localStorage.setItem(keyOf(id, name), value);
     }
-    localStorage.setItem(LIVE + id, String(Date.now()));
-    sessionStorage.setItem(TAB_KEY, id);
+    localStorage.setItem(LIVE + id, String(open ? Date.now() : -Date.now()));
+    if (open) sessionStorage.setItem(TAB_KEY, id);
     return id;
   } catch {
     for (const key of written) localStorage.removeItem(key);
