@@ -1,6 +1,6 @@
 // The edits every recording leg runs, unit and LibreOffice alike.
 import { Editor } from '@tiptap/core';
-import { TextSelection } from '@tiptap/pm/state';
+import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import { CellSelection, deleteCellSelection } from '@tiptap/pm/tables';
 import { extensions } from '../src/lib/editor/extensions';
 
@@ -147,6 +147,15 @@ const drop = (from: number, to: number, at: number): Act => (e) => {
   e.view.dispatch(tr.setMeta('uiEvent', 'drop'));
 };
 
+// A block dropped by its handle, as ProseMirror drops a dragged node: taken out, put in whole.
+const dropNode = (pos: number, at: number): Act => (e) => {
+  const { tr, doc } = e.state, sel = NodeSelection.create(doc, pos);
+  sel.replace(tr);
+  tr.replaceRangeWith(tr.mapping.map(at), tr.mapping.map(at), sel.node);
+  e.view.dispatch(tr.setMeta('uiEvent', 'drop'));
+};
+const MOVABLE = '<p>head</p><table><tbody><tr><td><p>a1</p></td><td><p>b1</p></td></tr><tr><td><p>a2</p></td><td><p>b2</p></td></tr></tbody></table><p>mid</p><p>tail</p>';
+
 /** Edits that carry content elsewhere: a deletion and an insertion that are one change. */
 export const MOVE_CASES: [string, string, Act[]][] = [
   ['a chapter moved down', CHAPTERS, [(e) => e.commands.moveChapter(0, 1)]],
@@ -154,6 +163,8 @@ export const MOVE_CASES: [string, string, Act[]][] = [
   ['the last chapter moved up', CHAPTERS, [(e) => e.commands.moveChapter(14, -1)]],
   ['words dropped elsewhere', THREE, [drop(2, 4, 9)]],
   ['words dropped into another paragraph, across a mark', THREE, [drop(4, 9, 14)]],
+  ['a table dropped further down', MOVABLE, [dropNode(6, 41)]],
+  ['a table dropped above the text before it', MOVABLE, [dropNode(6, 0)]],
 ];
 
 export const CASES: [string, string, Act[]][] = [

@@ -1876,8 +1876,8 @@ function paragraphMarkRevisions(ppr: Element | null, ctx: Ctx) {
 }
 
 // A move's name sits on the range around its w:moveFrom or w:moveTo, which is what pairs the
-// two. A paragraph's own mark stands before the range the paragraph opens; ours is a w:ins
-// or w:del under the id of the move's text.
+// two. A paragraph's own mark stands before the range the paragraph opens; ours, and a
+// moved table's rows, are a w:ins or w:del under the id of the move's text.
 function moveNames(root: Element): Map<Element, string> {
   const out = new Map<Element, string>(), open = new Map<string, string>(), byId = new Map<string, string>();
   let waiting: Element[] = [];
@@ -1900,7 +1900,7 @@ function moveNames(root: Element): Map<Element, string> {
   for (const name of ['ins', 'del']) {
     for (const el of Array.from(root.getElementsByTagNameNS(W, name))) {
       const move = byId.get(el.getAttributeNS(W, 'id') ?? '');
-      if (move && el.parentElement?.localName === 'rPr') out.set(el, move);
+      if (move && (el.parentElement?.localName === 'rPr' || el.parentElement?.localName === 'trPr')) out.set(el, move);
     }
   }
   return out;
@@ -4304,7 +4304,7 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
     if (h && h > 0 && trHeight?.getAttributeNS(W, 'hRule') === 'exact') row.attrs = { ...row.attrs, fixedHeight: true };
     const cs = fc(fc(tr, 'trPr'), 'cantSplit');
     if (cs && onOff(cs)) row.attrs = { ...row.attrs, cantSplit: true };
-    const revMark = revMarkIn(fc(tr, 'trPr'), [['ins', 'insertion'], ['del', 'deletion']]);
+    const revMark = revMarkIn(fc(tr, 'trPr'), [['ins', 'insertion'], ['del', 'deletion']], ctx.moveNames);
     if (revMark) row.attrs = { ...row.attrs, revMark };
     rows.push(row);
   }
