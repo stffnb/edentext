@@ -105,11 +105,11 @@ describe('isConvertibleImage', () => {
     expect(isConvertibleImage(TIFF_LE, 'scan.tiff')).toBe(true);
     expect(isConvertibleImage(TIFF_BE, 'scan.tif')).toBe(true);
     expect(isConvertibleImage(TIFF_LE, 'noext')).toBe(true); // magic-byte fallback
+    expect(isConvertibleImage(bytesOf(0, 0, 0, 0), 'a.wmf')).toBe(true); // metafiles too
   });
   it('does not flag renderable or truly-unsupported formats', () => {
     expect(isConvertibleImage(PNG, 'a.png')).toBe(false); // already displayable
     expect(isConvertibleImage(SVM, 'a.svm')).toBe(false); // no client-side decoder
-    expect(isConvertibleImage(bytesOf(0, 0, 0, 0), 'a.wmf')).toBe(false);
   });
 });
 

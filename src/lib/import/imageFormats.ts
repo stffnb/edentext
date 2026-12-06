@@ -48,7 +48,7 @@ function sniffImageMime(bytes: Uint8Array): string | null {
 
 // A picture's own size in cm, what ODF's fo:clip lengths are measured against: a bitmap's
 // pixels at the resolution it states (PNG pHYs, JPEG JFIF), 96dpi where it states none; a
-// metafile's frame (EMF rclFrame, 0.01mm); an SVG's width and height, CSS px at 96dpi.
+// metafile's frame (EMF rclFrame, 0.01mm; a placeable WMF's box); an SVG's width and height, CSS px at 96dpi.
 // ponytail: LibreOffice takes the screen's resolution there (128dpi probed on macOS).
 export function imageSizeCm(b: Uint8Array): { w: number; h: number } | null {
   const u16 = (i: number) => (b[i] << 8) | b[i + 1];
@@ -86,6 +86,7 @@ export function imageSizeCm(b: Uint8Array): { w: number; h: number } | null {
     const w = d.getInt32(32, true) - d.getInt32(24, true), h = d.getInt32(36, true) - d.getInt32(28, true);
     return w > 0 && h > 0 ? { w: w / 1000, h: h / 1000 } : null;
   }
+  if (isWmfBytes(b)) return wmfSizeCm(b);
   if (mime === 'image/svg+xml') {
     const root = /<svg\b[^>]*>/i.exec(new TextDecoder().decode(b.subarray(0, 4096)))?.[0] ?? '';
     const len = (name: string) => {
@@ -203,10 +204,40 @@ function isEmf(bytes: Uint8Array, path: string): boolean {
   return bytes.length >= 44 && new DataView(bytes.buffer, bytes.byteOffset, 44).getUint32(40, true) === 0x464d4520;
 }
 
+export const PLACEABLE_KEY = 0x9ac6cdd7;
+
+// A plain header: type 1 (memory) or 2 (disk), nine words long, version 1.0 or 3.0.
+export function plainHeaderAt(d: DataView, at: number): boolean {
+  if (d.byteLength < at + 18) return false;
+  const type = d.getUint16(at, true), words = d.getUint16(at + 2, true), version = d.getUint16(at + 4, true);
+  return (type === 1 || type === 2) && words === 9 && (version === 0x100 || version === 0x300);
+}
+
+export function isWmfBytes(bytes: Uint8Array): boolean {
+  if (bytes.length < 18) return false;
+  const d = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return (bytes.length >= 40 && d.getUint32(0, true) === PLACEABLE_KEY) || plainHeaderAt(d, 0);
+}
+
+// The placeable header's bounding box in cm (bbox in logical units, `inch` of them per inch).
+function wmfSizeCm(bytes: Uint8Array): { w: number; h: number } | null {
+  if (bytes.length < 22) return null;
+  const d = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (d.getUint32(0, true) !== PLACEABLE_KEY) return null;
+  const inch = d.getUint16(14, true);
+  const w = Math.abs(d.getInt16(10, true) - d.getInt16(6, true)), h = Math.abs(d.getInt16(12, true) - d.getInt16(8, true));
+  return inch && w && h ? { w: (w / inch) * 2.54, h: (h / inch) * 2.54 } : null;
+}
+
+// WMF: the placeable key or a plain metafile header, or a .wmf extension.
+function isWmf(bytes: Uint8Array, path: string): boolean {
+  return imageExtOf(path) === 'wmf' || isWmfBytes(bytes);
+}
+
 // True when the browser can't display the bytes directly but a lazy decoder can turn
 // them into something it can (see convertImageToDataUrl).
 export function isConvertibleImage(bytes: Uint8Array, path: string): boolean {
-  return displayableImageMime(bytes, path) === null && (isTiff(bytes, path) || isEmf(bytes, path));
+  return displayableImageMime(bytes, path) === null && (isTiff(bytes, path) || isEmf(bytes, path) || isWmf(bytes, path));
 }
 
 // RGBA pixels → a PNG data-URI via an offscreen canvas (browser only, which is where
@@ -241,6 +272,10 @@ export async function convertImageToDataUrl(bytes: Uint8Array, path: string): Pr
     }
     if (isEmf(bytes, path)) {
       const svg = (await import('./emf')).emfToSvg(bytes);
+      return svg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` : null;
+    }
+    if (isWmf(bytes, path)) {
+      const svg = (await import('./wmf')).wmfToSvg(bytes);
       return svg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` : null;
     }
   } catch { /* corrupt/unsupported → the importer skips it with a warning */ }

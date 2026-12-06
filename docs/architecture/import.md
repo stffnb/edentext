@@ -18,6 +18,18 @@ formats may be converted before synchronous import, while unsupported images ret
 instead of a broken node. Embedded fonts load before document content and persist with the
 document so subsequent layout and font availability agree.
 
+TIFF becomes a PNG; EMF (`emf.ts`) and WMF (`wmf.ts`, placeable or plain) become SVG, loaded
+lazily, in DOCX and ODT pictures, VML previews and `ObjectReplacements/` alike. WMF draws
+lines, shapes, arcs, polygons, text, bitmaps (DIB and monochrome or true-colour device
+bitmaps) and solid, hatched and bitmap brushes over the window mapped onto the placeable box
+(else the first window, else what it draws). Text decodes by the font's charset, the Symbol
+font's letters to the Unicode they stand for (in EMF too). Limits: clip regions, ROP modes, an
+opaque text background and embedded EMF comments are skipped; other symbol fonts (`MT Extra`,
+Wingdings) keep their bytes, which shows right only where that font is installed.
+LibreOffice's SVM (StarView metafile, `ObjectReplacements/` of older files) is not decoded
+and keeps the placeholder. A picture inserted or pasted by the user is taken as the browser
+reads it; a metafile is not converted there.
+
 ## Style resolution and defaults
 
 `StyleResolver` and `DocxStyles` resolve named styles, automatic styles, parent chains, default

@@ -5,6 +5,7 @@ import { getSchema } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
 import { importDocx } from '../../src/lib/import/docx';
 import { importOdt } from '../../src/lib/import/odt';
+import { convertUnsupportedImages } from '../../src/lib/import/imageFormats';
 import { strToU8, zipSync } from 'fflate';
 import { docxOf, roundTrips, W_NS } from '../docxFixture';
 
@@ -201,6 +202,22 @@ describe('an embedded object', () => {
     });
     expect(imgs(res.header)).toEqual([[true, 192, 96, 'inline']]);
     expect(warned(res)).toBe(true);
+  });
+
+  // An old formula's preview is a WMF: decoded before the import, it is the picture.
+  it('shows a formula object’s metafile preview', async () => {
+    const w = (...ws: number[]) => ws.flatMap((v) => [v & 0xff, (v >> 8) & 0xff]);
+    const wmf = new Uint8Array([0xd7, 0xcd, 0xc6, 0x9a, ...w(0, 0, 0, 2880, 1440, 1440, 0, 0, 0), ...w(1, 9, 0x300, 0, 0, 0, 0, 0, 0),
+      ...w(4 + 3, 0, 0x0521, 2, 0x3d78, 20, 10), ...w(3, 0, 0)]);   // TEXTOUT "x=" at (10, 20), EOF
+    const bytes = docxOf(para(object().replace('Excel.Sheet.12', 'Equation.3')), { files: {
+      ...files(), 'word/_rels/document.xml.rels': rels(['rIdImg', 'image', 'media/image1.wmf'], ['rIdOle', 'oleObject', 'embeddings/oleObject1.bin']),
+      'word/media/image1.wmf': wmf,
+    } });
+    const res = importDocx(bytes, await convertUnsupportedImages(bytes));
+    const [img] = collect(res.content, 'image');
+    expect(img.attrs.src).toMatch(/^data:image\/svg\+xml/);
+    expect(decodeURIComponent(img.attrs.src)).toContain('>x=</text>');
+    expect([img.attrs.width, img.attrs.height]).toEqual([192, 96]);
   });
 
   // ODT's draw:object / draw:object-ole frame, with or without its replacement picture.

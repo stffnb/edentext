@@ -24,18 +24,18 @@ const BLACK_PEN: Pen = { color: '#000000', width: 1, dash: null, none: false };
 const NO_BRUSH: Brush = { color: '#000000', none: true };
 const DEFAULT_FONT: Font = { family: 'sans-serif', size: 12, weight: 400, italic: false, escapement: 0 };
 
-const colorRef = (v: number) =>
+export const colorRef = (v: number) =>
   '#' + [v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff].map((c) => c.toString(16).padStart(2, '0')).join('');
 
 // A metafile stores text as raw code units, so a symbol font leaves lone surrogates
 // behind — they are dropped here, or the SVG cannot be encoded at all.
-const esc = (s: string) => s
+export const esc = (s: string) => s
   .replace(/[\0-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff]/g, '')
   .replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c]!);
-const n = (v: number) => (Math.round(v * 100) / 100).toString();
+export const n = (v: number) => (Math.round(v * 100) / 100).toString();
 
 // PS_DASH..PS_DASHDOTDOT as a stroke-dasharray, scaled by the pen's own width.
-function penDash(style: number, w: number): string | null {
+export function penDash(style: number, w: number): string | null {
   const unit = Math.max(1, w);
   switch (style & 0xf) {
     case 1: return `${unit * 6} ${unit * 3}`;
@@ -45,6 +45,25 @@ function penDash(style: number, w: number): string | null {
     default: return null;
   }
 }
+
+// The Symbol font's code points as Unicode (its 0x20–0xFE, or the same at U+F020 where a
+// metafile stores the font's own private range), so a formula's Greek and operators show
+// in whatever font the browser has; 0x60/0xBD/0xBE are extenders, drawn as their nearest.
+const SYMBOL_HIGH = '€ϒ′≤⁄∞ƒ♣♦♥♠↔←↑→↓°±″≥×∝∂•÷≠≡≈…⏐⎯↵ℵℑℜ℘⊗⊕∅∩∪⊃⊇⊄⊂⊆∈∉∠∇®©™∏√⋅¬∧∨⇔⇐⇑⇒⇓◊⟨®©™∑⎛⎜⎝⎡⎢⎣⎧⎨⎩⎪ ⟩∫⌠⎮⌡⎞⎟⎠⎤⎥⎦⎫⎬⎭';
+const SYMBOL_LOW: Record<number, string> = {
+  0x22: '∀', 0x24: '∃', 0x27: '∋', 0x2a: '∗', 0x2d: '−', 0x40: '≅', 0x5c: '∴', 0x5e: '⊥', 0x60: '‾', 0x7e: '∼',
+};
+const GREEK = 'ΑΒΧΔΕΦΓΗΙϑΚΛΜΝΟΠΘΡΣΤΥςΩΞΨΖ';
+
+export function symbolChar(code: number): string {
+  const c = code >= 0xf020 && code <= 0xf0ff ? code - 0xf000 : code;
+  if (c >= 0xa0 && c <= 0xfe) return SYMBOL_HIGH[c - 0xa0].trim();
+  if (SYMBOL_LOW[c]) return SYMBOL_LOW[c];
+  if (c >= 0x41 && c <= 0x5a) return GREEK[c - 0x41];
+  if (c >= 0x61 && c <= 0x7a) return c === 0x76 ? 'ϖ' : c === 0x6a ? 'ϕ' : GREEK[c - 0x61].toLowerCase();
+  return c < 0x100 ? String.fromCharCode(c) : String.fromCharCode(code);
+}
+export const isSymbolFont = (family: string) => /^symbol$/i.test(family.trim());
 
 // The stock objects a record may select instead of one it created (handle bit 31 set).
 function stockObject(id: number): GdiObject | null {
@@ -291,9 +310,10 @@ export function emfToSvg(bytes: Uint8Array): string | null {
       const offDx = d.getUint32(t + 36, true);
       if (!chars || chars > 8192) return;
       let text = '';
+      const symbol = isSymbolFont(st.font.family);
       for (let i = 0; i < chars; i++) {
         const c = wide ? d.getUint16(off + offString + i * 2, true) : bytes[off + offString + i];
-        if (c) text += String.fromCharCode(c);
+        if (c) text += symbol ? symbolChar(c) : String.fromCharCode(c);
       }
       if (!text.trim()) return;
       const f = st.font;
@@ -344,7 +364,7 @@ function readFont(d: DataView, bytes: Uint8Array, at: number, scale: number): Fo
 }
 
 // A device-independent bitmap inside a record, re-wrapped as a .bmp data-URI.
-function dibImage(bytes: Uint8Array, recAt: number, o: { bmi: number; cbBmi: number; bits: number; cbBits: number }): string | null {
+export function dibImage(bytes: Uint8Array, recAt: number, o: { bmi: number; cbBmi: number; bits: number; cbBits: number }): string | null {
   if (!o.cbBmi || !o.cbBits) return null;
   const end = recAt + o.bits + o.cbBits;
   if (end > bytes.length) return null;
