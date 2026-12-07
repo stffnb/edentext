@@ -1779,6 +1779,9 @@ const ja: Messages = {
     rasterPdf: 'ラスター PDF',
     rasterHint: 'エディターの表示をそのまま複製',
     vectorPdf: 'ベクター PDF (ベータ)',
+    exportText: 'テキスト形式でエクスポート (.txt)',
+    exportMarkdown: 'Markdown 形式でエクスポート (.md)',
+    exportHtml: 'Web ページとしてエクスポート (.html)',
     vectorHint: '鮮明ですが、表で問題が起きることがあります',
     template: 'テンプレート',
     templateHint: '文書と同じ形式 (.ott または .dotx)。新しい文書として開かれます',
@@ -1903,9 +1906,6 @@ const ja: Messages = {
     unsupportedRtf: 'これは RTF 文書で、エディターでは開けません。Word か LibreOffice で開いて .docx または .odt で保存し、そのファイルをここで開いてください。',
     unsupportedPdf: 'これは PDF で、エディターでは開けません。テキストを使うには、PDF ビューアーでコピーして文書に貼り付けてください。',
     unsupportedFodt: 'これはフラット OpenDocument ファイル (.fodt) で、エディターでは開けません。LibreOffice で開いて .odt で保存し、そのファイルをここで開いてください。',
-    unsupportedHtml: 'これは Web ページ (HTML) で、文書としては開けません。ブラウザーで内容をコピーしてここに貼り付けるか、Word か LibreOffice で .docx または .odt として保存してください。',
-    unsupportedMarkdown: 'これは Markdown ファイルで、文書としては開けません。テキストをコピーして、ここで文書に貼り付けてください。',
-    unsupportedText: 'これはプレーンテキストのファイルで、文書としては開けません。テキストをコピーして、ここで文書に貼り付けてください。',
   },
 };
 

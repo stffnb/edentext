@@ -1776,6 +1776,9 @@ const pt: Messages = {
     rasterPdf: 'PDF rasterizado',
     rasterHint: 'Cópia exata do editor',
     vectorPdf: 'PDF vetorial (beta)',
+    exportText: 'Exportar como texto simples (.txt)',
+    exportMarkdown: 'Exportar como Markdown (.md)',
+    exportHtml: 'Exportar como página web (.html)',
     vectorHint: 'Nítido, mas com problemas em tabelas',
     template: 'Modelo',
     templateHint: 'como o documento: .ott ou .dotx — abre como um novo documento',
@@ -1901,9 +1904,6 @@ const pt: Messages = {
     unsupportedRtf: 'Este é um documento RTF, que o editor não consegue abrir. Abra-o no Word ou no LibreOffice, guarde-o como .docx ou .odt e abra aqui esse ficheiro.',
     unsupportedPdf: 'Este é um PDF, que o editor não consegue abrir. Para usar o texto, copie-o num leitor de PDF e cole-o num documento.',
     unsupportedFodt: 'Este é um ficheiro OpenDocument simples (.fodt), que o editor não consegue abrir. Abra-o no LibreOffice, guarde-o como .odt e abra aqui esse ficheiro.',
-    unsupportedHtml: 'Esta é uma página web (HTML), que o editor não consegue abrir como documento. Copie o conteúdo no navegador e cole-o aqui, ou guarde-a como .docx ou .odt no Word ou no LibreOffice.',
-    unsupportedMarkdown: 'Este é um ficheiro Markdown, que o editor não consegue abrir como documento. Copie o texto e cole-o aqui num documento.',
-    unsupportedText: 'Este é um ficheiro de texto simples, que o editor não consegue abrir como documento. Copie o texto e cole-o aqui num documento.',
   },
 };
 

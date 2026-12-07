@@ -3,18 +3,16 @@
 
 import { cfbStreamNames } from '../crypto/protect';
 import en from '../i18n/locales/en';
+import type { TextFormat } from './textFormats';
 
 export type UnsupportedType = 'doc' | 'office' | 'rtf' | 'pdf' | 'fodt' | 'html' | 'markdown' | 'text';
 
-const MESSAGES: Record<UnsupportedType, string> = {
+const MESSAGES: Record<Exclude<UnsupportedType, TextFormat>, string> = {
   doc: en.importError.unsupportedDoc,
   office: en.importError.unsupportedOffice,
   rtf: en.importError.unsupportedRtf,
   pdf: en.importError.unsupportedPdf,
   fodt: en.importError.unsupportedFodt,
-  html: en.importError.unsupportedHtml,
-  markdown: en.importError.unsupportedMarkdown,
-  text: en.importError.unsupportedText,
 };
 
 function head(bytes: Uint8Array): string | null {
@@ -26,7 +24,8 @@ function head(bytes: Uint8Array): string | null {
     // Streamed: a sample ending inside a character is no invalid sequence.
     return new TextDecoder('utf-8', { fatal: true }).decode(sample, { stream: true });
   } catch {
-    return null;
+    // Text in a single-byte code page has no control bytes but tab, line ends and form feed.
+    return sample.some((b) => b < 0x20 && b !== 9 && b !== 10 && b !== 12 && b !== 13) ? null : new TextDecoder('windows-1252').decode(sample);
   }
 }
 
@@ -45,17 +44,24 @@ export function unsupportedType(bytes: Uint8Array, name = ''): UnsupportedType |
 }
 
 /** The error opening such a file throws: the English text, localized where it is shown. */
-export function unsupportedError(type: UnsupportedType): Error {
+export function unsupportedError(type: Exclude<UnsupportedType, TextFormat>): Error {
   return new Error(MESSAGES[type]);
 }
 
-// What File ▸ Open takes: the file input's `accept` and a dropped file's test.
-const DOCUMENT_EXTENSIONS = ['.odt', '.ott', '.docx', '.dotx'];
+/** A text, Markdown or HTML file, which opens as a new document bound to no file. */
+export function textFormatOf(type: UnsupportedType | null): TextFormat | null {
+  return type === 'text' || type === 'markdown' || type === 'html' ? type : null;
+}
+
+// What File ▸ Open takes: the file input's `accept` and a dropped file's test. The
+// formats it cannot open are offered too, so opening one says what to do with it.
+const DOCUMENT_EXTENSIONS = ['.odt', '.ott', '.docx', '.dotx', '.txt', '.md', '.markdown', '.html', '.htm', '.rtf', '.doc'];
 const DOCUMENT_MIMES = [
   'application/vnd.oasis.opendocument.text',
   'application/vnd.oasis.opendocument.text-template',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.template',
+  'text/plain', 'text/markdown', 'text/html', 'application/rtf', 'text/rtf', 'application/msword',
 ];
 
 export const OPEN_ACCEPT = [...DOCUMENT_EXTENSIONS, ...DOCUMENT_MIMES].join(',');

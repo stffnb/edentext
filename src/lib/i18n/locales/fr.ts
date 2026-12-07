@@ -1786,6 +1786,9 @@ const fr: Messages = {
     rasterPdf: 'PDF matriciel',
     rasterHint: 'Copie exacte de l’affichage dans l’éditeur',
     vectorPdf: 'PDF vectoriel (bêta)',
+    exportText: 'Exporter en texte brut (.txt)',
+    exportMarkdown: 'Exporter en Markdown (.md)',
+    exportHtml: 'Exporter en page web (.html)',
     vectorHint: 'Net, mais des problèmes avec les tableaux',
     template: 'Modèle',
     templateHint: 'au format du document : .ott ou .dotx — s’ouvre comme nouveau document',
@@ -1910,9 +1913,6 @@ const fr: Messages = {
     unsupportedRtf: 'Ceci est un document RTF, que l’éditeur ne peut pas ouvrir. Ouvrez-le dans Word ou LibreOffice, enregistrez-le en .docx ou .odt, puis ouvrez ce fichier ici.',
     unsupportedPdf: 'Ceci est un PDF, que l’éditeur ne peut pas ouvrir. Pour reprendre son texte, copiez-le dans un lecteur PDF et collez-le dans un document.',
     unsupportedFodt: 'Ceci est un fichier OpenDocument plat (.fodt), que l’éditeur ne peut pas ouvrir. Ouvrez-le dans LibreOffice, enregistrez-le en .odt, puis ouvrez ce fichier ici.',
-    unsupportedHtml: 'Ceci est une page web (HTML), que l’éditeur ne peut pas ouvrir comme document. Copiez son contenu dans le navigateur et collez-le ici, ou enregistrez-la en .docx ou .odt dans Word ou LibreOffice.',
-    unsupportedMarkdown: 'Ceci est un fichier Markdown, que l’éditeur ne peut pas ouvrir comme document. Copiez son texte et collez-le ici dans un document.',
-    unsupportedText: 'Ceci est un fichier texte brut, que l’éditeur ne peut pas ouvrir comme document. Copiez son texte et collez-le ici dans un document.',
   },
 };
 

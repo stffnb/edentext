@@ -20,7 +20,9 @@
   import ImageToolbar from './ImageToolbar.svelte';
   import TextBoxToolbar from './TextBoxToolbar.svelte';
   import type { WrapMode } from '../editor/extensions/image';
-  import { findTextBox, type ShapeKind, type TextVAlign } from '../editor/extensions/textBox';
+  import { boxClipboardSerializer, findTextBox, type ShapeKind, type TextVAlign } from '../editor/extensions/textBox';
+  import { plainText, selfContainedSerializer } from '../export/textExport';
+  import type { DOMSerializer } from '@tiptap/pm/model';
   import { blockText, headingNumbers } from '../editor/extensions/outline';
   import { catchUpIndexes } from '../editor/extensions/tableOfContents';
   import { copiedWithoutSquares, dropOrphanPictures, fillPastedPictures, fitPastedSlice, localPastedHtml } from '../editor/paste';
@@ -1456,6 +1458,11 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
     // Awaited: the document's pictures live in IndexedDB, and the editor is built
     // from the whole document or the first pagination pass measures the wrong one.
     const saved = await loadDocument(onDocumentLost);
+    // Built on first copy: the serializer needs the schema the editor is about to make.
+    let clipboardSerializer: DOMSerializer | null = null;
+    const clipboardHtml = { serializeFragment: (...args: Parameters<DOMSerializer['serializeFragment']>) =>
+      (clipboardSerializer ??= selfContainedSerializer(boxClipboardSerializer(editor!.schema), () => editor?.view.dom ?? null)).serializeFragment(...args),
+    } as DOMSerializer;
 
     editor = new Editor({
       element: hosts[0],
@@ -1512,6 +1519,10 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
         transformPastedHTML: (html) => localPastedHtml(html, { view: () => editor?.view ?? null, fit: fittedSize }),
         transformPasted: (raw, view) => fitPastedSlice(raw, view.state),
         transformCopied: (slice) => copiedWithoutSquares(slice),
+        // Other applications get real lists and tables with resolved fonts and colours, and
+        // plain text with list markers and tab-separated cells (`export/textExport.ts`).
+        clipboardSerializer: clipboardHtml,
+        clipboardTextSerializer: (slice) => plainText(slice.content),
       },
       onTransaction: ({ editor: e, transaction }) => {
         // Deferred: a blur tr arrives synchronously when a pane-layout switch tears

@@ -1778,6 +1778,9 @@ const zhHant: Messages = {
     rasterPdf: '點陣 PDF',
     rasterHint: '與編輯器完全一致',
     vectorPdf: '向量 PDF（測試版）',
+    exportText: '匯出為純文字 (.txt)',
+    exportMarkdown: '匯出為 Markdown (.md)',
+    exportHtml: '匯出為網頁 (.html)',
     vectorHint: '清晰，但表格可能有問題',
     template: '範本',
     templateHint: '依文件格式存為 .ott 或 .dotx——開啟時會建立新文件',
@@ -1900,9 +1903,6 @@ const zhHant: Messages = {
     unsupportedRtf: '這是 RTF 文件，編輯器無法開啟。請在 Word 或 LibreOffice 中開啟，另存為 .docx 或 .odt，再在這裡開啟那個檔案。',
     unsupportedPdf: '這是 PDF 檔案，編輯器無法開啟。如需其中的文字，請在 PDF 閱讀器中複製，再貼到文件裡。',
     unsupportedFodt: '這是平面 OpenDocument 檔案（.fodt），編輯器無法開啟。請在 LibreOffice 中開啟，另存為 .odt，再在這裡開啟那個檔案。',
-    unsupportedHtml: '這是網頁（HTML），編輯器無法把它當作文件開啟。請在瀏覽器中複製內容貼到這裡，或在 Word 或 LibreOffice 中另存為 .docx 或 .odt。',
-    unsupportedMarkdown: '這是 Markdown 檔案，編輯器無法把它當作文件開啟。請複製其中的文字，貼到這裡的文件中。',
-    unsupportedText: '這是純文字檔案，編輯器無法把它當作文件開啟。請複製其中的文字，貼到這裡的文件中。',
   },
 };
 

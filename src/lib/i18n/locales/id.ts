@@ -1774,6 +1774,9 @@ const id: Messages = {
     rasterPdf: 'PDF raster',
     rasterHint: 'Salinan persis dari editor',
     vectorPdf: 'PDF vektor (beta)',
+    exportText: 'Ekspor sebagai teks biasa (.txt)',
+    exportMarkdown: 'Ekspor sebagai Markdown (.md)',
+    exportHtml: 'Ekspor sebagai halaman web (.html)',
     vectorHint: 'Tajam, tetapi bermasalah dengan tabel',
     template: 'Templat',
     templateHint: 'dalam format dokumen (.ott atau .dotx); terbuka sebagai dokumen baru',
@@ -1898,9 +1901,6 @@ const id: Messages = {
     unsupportedRtf: 'Ini dokumen RTF, yang tidak bisa dibuka editor ini. Buka di Word atau LibreOffice, simpan sebagai .docx atau .odt, lalu buka file itu di sini.',
     unsupportedPdf: 'Ini PDF, yang tidak bisa dibuka editor ini. Untuk memakai teksnya, salin dari penampil PDF lalu tempelkan ke dokumen.',
     unsupportedFodt: 'Ini file OpenDocument datar (.fodt), yang tidak bisa dibuka editor ini. Buka di LibreOffice, simpan sebagai .odt, lalu buka file itu di sini.',
-    unsupportedHtml: 'Ini halaman web (HTML), yang tidak bisa dibuka editor ini sebagai dokumen. Salin isinya di browser lalu tempelkan di sini, atau simpan sebagai .docx atau .odt di Word atau LibreOffice.',
-    unsupportedMarkdown: 'Ini file Markdown, yang tidak bisa dibuka editor ini sebagai dokumen. Salin teksnya lalu tempelkan ke dokumen di sini.',
-    unsupportedText: 'Ini file teks biasa, yang tidak bisa dibuka editor ini sebagai dokumen. Salin teksnya lalu tempelkan ke dokumen di sini.',
   },
 };
 

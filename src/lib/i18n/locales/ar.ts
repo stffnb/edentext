@@ -1795,6 +1795,9 @@ const ar: Messages = {
     rasterPdf: 'PDF نقطي',
     rasterHint: 'نسخة مطابقة للمحرر',
     vectorPdf: 'PDF متجهي (تجريبي)',
+    exportText: 'تصدير كنص عادي (.txt)',
+    exportMarkdown: 'تصدير بتنسيق Markdown (.md)',
+    exportHtml: 'تصدير كصفحة ويب (.html)',
     vectorHint: 'واضح الحواف، لكن فيه مشكلات مع الجداول',
     template: 'قالب',
     templateHint: 'بتنسيق المستند (.ott أو .dotx)؛ يُفتح كمستند جديد',
@@ -1918,9 +1921,6 @@ const ar: Messages = {
     unsupportedRtf: 'هذا مستند RTF لا يستطيع المحرر فتحه. افتحه في Word أو LibreOffice، واحفظه بصيغة .docx أو .odt، ثم افتح ذلك الملف هنا.',
     unsupportedPdf: 'هذا ملف PDF لا يستطيع المحرر فتحه. لاستخدام نصه، انسخه من عارض PDF والصقه في مستند.',
     unsupportedFodt: 'هذا ملف OpenDocument مسطّح ‏(.fodt) لا يستطيع المحرر فتحه. افتحه في LibreOffice، واحفظه بصيغة .odt، ثم افتح ذلك الملف هنا.',
-    unsupportedHtml: 'هذه صفحة ويب (HTML) لا يستطيع المحرر فتحها كمستند. انسخ محتواها في المتصفح والصقه هنا، أو احفظها بصيغة .docx أو .odt في Word أو LibreOffice.',
-    unsupportedMarkdown: 'هذا ملف Markdown لا يستطيع المحرر فتحه كمستند. انسخ نصه والصقه هنا في مستند.',
-    unsupportedText: 'هذا ملف نص عادي لا يستطيع المحرر فتحه كمستند. انسخ نصه والصقه هنا في مستند.',
   },
 };
 

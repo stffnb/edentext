@@ -190,7 +190,7 @@ function clipboardContent(dom: HTMLElement, schema: Schema): Fragment {
 // a box copied to another window would arrive as loose paragraphs. It goes on the
 // clipboard as an inline span instead, its blocks in an attribute as JSON, its text
 // beside them for every reader that cannot take those back.
-function boxClipboardSerializer(schema: Schema): DOMSerializer {
+export function boxClipboardSerializer(schema: Schema): DOMSerializer {
   const base = DOMSerializer.fromSchema(schema);
   const box = base.nodes.textBox;
   const nodes = {

@@ -1777,6 +1777,9 @@ const zhHans: Messages = {
     rasterPdf: '位图 PDF',
     rasterHint: '与编辑器完全一致',
     vectorPdf: '矢量 PDF（测试版）',
+    exportText: '导出为纯文本 (.txt)',
+    exportMarkdown: '导出为 Markdown (.md)',
+    exportHtml: '导出为网页 (.html)',
     vectorHint: '清晰，但表格可能有问题',
     template: '模板',
     templateHint: '格式随文档：.ott 或 .dotx——打开时新建文档',
@@ -1899,9 +1902,6 @@ const zhHans: Messages = {
     unsupportedRtf: '这是 RTF 文档，编辑器无法打开。请在 Word 或 LibreOffice 中打开它，另存为 .docx 或 .odt，再在这里打开那个文件。',
     unsupportedPdf: '这是 PDF 文件，编辑器无法打开。如需其中的文字，请在 PDF 阅读器中复制，再粘贴到文档里。',
     unsupportedFodt: '这是平面 OpenDocument 文件（.fodt），编辑器无法打开。请在 LibreOffice 中打开它，另存为 .odt，再在这里打开那个文件。',
-    unsupportedHtml: '这是网页（HTML），编辑器无法把它作为文档打开。请在浏览器中复制内容粘贴到这里，或在 Word 或 LibreOffice 中另存为 .docx 或 .odt。',
-    unsupportedMarkdown: '这是 Markdown 文件，编辑器无法把它作为文档打开。请复制其中的文字，粘贴到这里的文档中。',
-    unsupportedText: '这是纯文本文件，编辑器无法把它作为文档打开。请复制其中的文字，粘贴到这里的文档中。',
   },
 };
 

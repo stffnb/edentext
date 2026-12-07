@@ -12,6 +12,9 @@ module.exports = {
     { ext: 'ott', name: 'OpenDocument Text Template', mimeType: 'application/vnd.oasis.opendocument.text-template', role: 'Editor', rank: 'Alternate' },
     { ext: 'docx', name: 'Word Document', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', role: 'Editor', rank: 'Alternate' },
     { ext: 'dotx', name: 'Word Template', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.template', role: 'Editor', rank: 'Alternate' },
+    { ext: 'txt', name: 'Text', mimeType: 'text/plain', role: 'Editor', rank: 'Alternate' },
+    { ext: ['md', 'markdown'], name: 'Markdown', mimeType: 'text/markdown', role: 'Editor', rank: 'Alternate' },
+    { ext: ['html', 'htm'], name: 'Web Page', mimeType: 'text/html', role: 'Viewer', rank: 'Alternate' },
   ],
   extraResources: [{ from: '../dist', to: 'app' }],
   // The binary cannot be reused as a Node.js interpreter, nor take options from the

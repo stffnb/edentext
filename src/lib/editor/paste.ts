@@ -6,6 +6,7 @@ import type { EditorView } from '@tiptap/pm/view';
 import { inNote } from './extensions/notes';
 import { RECORDING } from './extensions/trackChanges';
 import { wordLists, wordPictures } from './wordPaste';
+import { ownStyles } from '../export/textExport';
 
 const LOCAL_IMAGE_SRC = /^(?:data:|idb:)/i;
 
@@ -234,6 +235,29 @@ export const holdsPictureSquare = (doc: PMNode): boolean => {
   return found;
 };
 
+// HTML's `size` steps as the point sizes browsers give them.
+const FONT_SIZE_PT = [8, 10, 12, 13.5, 18, 24, 36];
+
+/** `<font face color size>` (what LibreOffice's clipboard HTML carries a run's font and
+ *  colour in) as the span the schema reads. True = any was there. */
+function fontTags(doc: Document): boolean {
+  const fonts = Array.from(doc.querySelectorAll('font'));
+  for (const font of fonts) {
+    const span = doc.createElement('span');
+    const face = font.getAttribute('face');
+    const color = font.getAttribute('color');
+    const size = Number(font.getAttribute('size'));
+    if (face) span.style.fontFamily = face.split(',').map((f) => (/^["'].*["']$|^[\w-]+$/.test(f.trim()) ? f.trim() : `"${f.trim()}"`)).join(', ');
+    if (color) span.style.color = color;
+    if (size >= 1 && size <= 7) span.style.fontSize = `${FONT_SIZE_PT[size - 1]}pt`;
+    // Its own style attribute (LibreOffice writes the exact size there) wins over the attributes.
+    span.style.cssText += font.style.cssText;
+    span.append(...Array.from(font.childNodes));
+    font.replaceWith(span);
+  }
+  return fonts.length > 0;
+}
+
 /**
  * Clipboard HTML ready for the schema. A web picture becomes a grey square while `target`'s
  * client fetches it once; with no target, or no address to fetch, its alt text stands in
@@ -241,10 +265,11 @@ export const holdsPictureSquare = (doc: PMNode): boolean => {
  * Word's lists and pictures are first put in a browser's shape (`wordPaste.ts`).
  */
 export function localPastedHtml(html: string, target?: PasteTarget): string {
-  if (!/<img\b|\balign=|mso-list:/i.test(html)) return html;
+  if (!/<img\b|\balign=|mso-list:|<font\b|data-pm-style/i.test(html)) return html;
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const base = doc.querySelector('base[href]')?.getAttribute('href') ?? null;
   const lists = wordLists(doc);
+  const restyled = ownStyles(doc) || fontTags(doc);
   let dropped = 0;
   const ids: string[] = [];
   const imgs = Array.from(doc.querySelectorAll('img'));
@@ -282,7 +307,7 @@ export function localPastedHtml(html: string, target?: PasteTarget): string {
   const aligned = Array.from(doc.querySelectorAll<HTMLElement>(ALIGNED)).filter((el) => !el.style.textAlign
     && /^(?:left|center|right|justify)$/i.test(el.getAttribute('align') ?? ''));
   for (const el of aligned) el.style.textAlign = el.getAttribute('align')!.toLowerCase();
-  if (!dropped && !aligned.length && !ids.length && !lists && !recovered) return html;
+  if (!dropped && !aligned.length && !ids.length && !lists && !recovered && !restyled) return html;
   if (!ids.length) notify(dropped);
   else void Promise.all(ids.map(async (id) => {
     const data = await fetchPicture(pending.get(id)!.url);

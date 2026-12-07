@@ -89,7 +89,7 @@
     onSelectTheme,
     pdfBusy = false,
     hasPassword = false,
-    onNew, onNewFromTemplate, onOpen, onSave, onSaveAs, onSaveTemplate, onExportPdf, onPrintPdf, onPrint, onAbout, onSettings, onDocProperties, onCollab, onBrowserDocuments, onProtect, onAutoCorrect, onAutoText, onNewComment, onReviewSettings,
+    onNew, onNewFromTemplate, onOpen, onSave, onSaveAs, onSaveTemplate, onExportPdf, onExportText, onPrintPdf, onPrint, onAbout, onSettings, onDocProperties, onCollab, onBrowserDocuments, onProtect, onAutoCorrect, onAutoText, onNewComment, onReviewSettings,
     navigatorOpen = false, onToggleNavigator,
     aiOpen = false, onToggleAi,
     recentFiles = [], onOpenRecent, onForgetRecent,
@@ -144,6 +144,7 @@
     onOpenRecent?: (id: string) => void;
     onForgetRecent?: () => void;
     onExportPdf?: () => void;
+    onExportText?: (kind: 'txt' | 'md' | 'html') => void;
     onPrintPdf?: () => void;
     onPrint?: () => void;
     onAbout?: () => void;
@@ -288,6 +289,15 @@
           <button data-cmd="vectorPdf" onclick={() => run(onPrintPdf)}>
             <Icon name="export" size={16} />{t().app.vectorPdf}
             <span class="menu-sub">{t().app.vectorHint}</span>
+          </button>
+          <button data-cmd="exportText" onclick={() => run(() => onExportText?.('txt'))} disabled={!editor}>
+            <Icon name="export" size={16} />{t().app.exportText}
+          </button>
+          <button data-cmd="exportMarkdown" onclick={() => run(() => onExportText?.('md'))} disabled={!editor}>
+            <Icon name="export" size={16} />{t().app.exportMarkdown}
+          </button>
+          <button data-cmd="exportHtml" onclick={() => run(() => onExportText?.('html'))} disabled={!editor}>
+            <Icon name="export" size={16} />{t().app.exportHtml}
           </button>
           {#if templateOffer().save}
           <button data-cmd="saveTemplate" onclick={() => run(onSaveTemplate)}>

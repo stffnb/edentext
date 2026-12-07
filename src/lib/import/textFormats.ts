@@ -1,0 +1,165 @@
+// Plain text, Markdown and HTML files opened as a new, unsaved document. Markdown becomes
+// HTML here, and HTML goes through the paste path's clean-up (`localPastedHtml`) into the
+// schema, so a file reads as the same content copied from a browser would.
+
+import { DOMParser as PMDOMParser, Fragment, Slice, type Schema } from '@tiptap/pm/model';
+import { localPastedHtml, plainPastedSpaces, unwrapPastedBoxes } from '../editor/paste';
+
+export type TextFormat = 'text' | 'markdown' | 'html';
+
+/** The text a file holds: a byte order mark decides, else UTF-8, else the charset a page
+ *  declares, else Windows-1252 (what an editor on Windows saved as "ANSI"). */
+export function decodeText(bytes: Uint8Array): string {
+  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) return new TextDecoder('utf-8').decode(bytes.subarray(3));
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes.subarray(2));
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes.subarray(2));
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch { /* not UTF-8 */ }
+  const declared = /<meta[^>]+charset\s*=\s*["']?([\w-]+)/i.exec(new TextDecoder('windows-1252').decode(bytes.subarray(0, 2048)))?.[1];
+  if (declared) {
+    try { return new TextDecoder(declared).decode(bytes); } catch { /* unknown label */ }
+  }
+  return new TextDecoder('windows-1252').decode(bytes);
+}
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const MONO = `font-family: 'Liberation Mono', 'Courier New', monospace`;
+const QUOTE_INDENT_CM = 1.25;
+
+// Inline Markdown: code spans and backslash escapes are set aside first, so nothing in
+// them is read as emphasis or a link.
+function inline(src: string): string {
+  const held: string[] = [];
+  const hold = (html: string) => `\u0000${held.push(html) - 1}\u0000`;
+  let s = src.replace(/(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g, (_, _t, code: string) =>
+    hold(`<span style="${MONO}">${esc(code.replace(/^ (.*) $/, '$1'))}</span>`));
+  s = s.replace(/\\([!-/:-@[-`{-~])/g, (_, ch: string) => hold(esc(ch)));
+  s = s.replace(/<(https?:\/\/[^\s>]+|mailto:[^\s>]+)>/g, (_, url: string) => hold(`<a href="${esc(url)}">${esc(url)}</a>`));
+  s = s.replace(/<br\s*\/?>/gi, () => hold('<br>'));
+  s = esc(s);
+  s = s.replace(/!\[([^\]]*)\]\(\s*(\S+?)(?:\s+&quot;[^&]*&quot;)?\s*\)/g, (_, alt: string, url: string) => hold(`<img src="${url}" alt="${alt}">`));
+  s = s.replace(/\[([^\]]+)\]\(\s*(\S+?)(?:\s+&quot;([^&]*)&quot;)?\s*\)/g, (_, text: string, url: string, title?: string) =>
+    `<a href="${url}"${title ? ` title="${title}"` : ''}>${text}</a>`);
+  s = s.replace(/(\*\*|__)(?=\S)([\s\S]*?\S)\1/g, '<strong>$2</strong>');
+  s = s.replace(/\*(?=\S)([\s\S]*?\S)\*/g, '<em>$1</em>');
+  s = s.replace(/(^|[^\w])_(?=\S)([\s\S]*?\S)_(?!\w)/g, '$1<em>$2</em>');
+  s = s.replace(/~~(?=\S)([\s\S]*?\S)~~/g, '<s>$1</s>');
+  s = s.replace(/(?: {2,}|\\)\n/g, '<br>').replace(/\n/g, ' ');
+  return s.replace(/\u0000(\d+)\u0000/g, (_, i: string) => held[+i]);
+}
+
+const indentOf = (line: string) => line.replace(/\t/g, '    ').match(/^ */)![0].length;
+const LIST_ITEM = /^( {0,3})([-*+]|\d{1,9}[.)])(?:[ \t]+|$)/;
+const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+const HR = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
+const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
+
+function cells(row: string): string[] {
+  const parts = row.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '').split(/(?<!\\)\|/);
+  return parts.map((c) => c.trim().replace(/\\\|/g, '|'));
+}
+
+function blocks(lines: string[], quote: number): string {
+  const out: string[] = [];
+  const para = (tag: string, html: string) => out.push(`<${tag}${quote ? ` data-indent="${quote * QUOTE_INDENT_CM}"` : ''}>${html}</${tag}>`);
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (!line.trim()) { i++; continue; }
+    const fence = FENCE.exec(line);
+    if (fence) {
+      const code: string[] = [];
+      for (i++; i < lines.length && !lines[i].trimStart().startsWith(fence[1]); i++) code.push(lines[i]);
+      i++;
+      out.push(`<pre${quote ? ` data-indent="${quote * QUOTE_INDENT_CM}"` : ''}><span style="${MONO}">${esc(code.join('\n')) || ' '}</span></pre>`);
+      continue;
+    }
+    const heading = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/.exec(line);
+    if (heading) { para(`h${heading[1].length}`, inline(heading[2] ?? '')); i++; continue; }
+    if (HR.test(line)) { out.push('<p></p>'); i++; continue; }
+    if (/^ {0,3}>/.test(line)) {
+      const inner: string[] = [];
+      for (; i < lines.length && lines[i].trim() && (/^ {0,3}>/.test(lines[i]) || inner.length); i++) inner.push(lines[i].replace(/^ {0,3}> ?/, ''));
+      out.push(blocks(inner, quote + 1));
+      continue;
+    }
+    const item = LIST_ITEM.exec(line);
+    if (item) {
+      const ordered = /\d/.test(item[2]);
+      const items: string[] = [];
+      while (i < lines.length) {
+        const m = LIST_ITEM.exec(lines[i]);
+        if (!m || /\d/.test(m[2]) !== ordered) break;
+        const width = indentOf(m[0]) || m[0].length;
+        const body = [lines[i].slice(m[0].length)];
+        // Lines indented to the item's text, or a paragraph's lazy continuation, belong to it.
+        for (i++; i < lines.length; i++) {
+          const next = lines[i];
+          if (!next.trim()) {
+            const after = lines.slice(i + 1).find((l) => l.trim());
+            if (after === undefined || indentOf(after) < width) break;
+            body.push('');
+          } else if (indentOf(next) >= width) body.push(next.replace(/^\s+/, (ws) => ' '.repeat(Math.max(0, indentOf(ws) - width))));
+          else if (!LIST_ITEM.test(next) && body[body.length - 1].trim() && !FENCE.test(next) && !HR.test(next) && !/^ {0,3}[#>]/.test(next)) body.push(next);
+          else break;
+        }
+        const task = /^\[([ xX])\][ \t]+/.exec(body[0]);
+        if (task) body[0] = `${task[1] === ' ' ? '☐' : '☒'} ${body[0].slice(task[0].length)}`;
+        items.push(`<li>${blocks(body, 0) || '<p></p>'}</li>`);
+      }
+      const start = ordered ? parseInt(item[2], 10) : 1;
+      out.push(ordered ? `<ol${start !== 1 ? ` start="${start}"` : ''}>${items.join('')}</ol>` : `<ul>${items.join('')}</ul>`);
+      continue;
+    }
+    if (line.includes('|') && i + 1 < lines.length && TABLE_RULE.test(lines[i + 1]) && lines[i + 1].includes('-')) {
+      const align = cells(lines[i + 1]).map((c) => (c.endsWith(':') ? (c.startsWith(':') ? 'center' : 'right') : null));
+      const row = (src: string, tag: string) => `<tr>${align.map((a, k) =>
+        `<${tag}><p${a ? ` style="text-align: ${a}"` : ''}>${inline(cells(src)[k] ?? '')}</p></${tag}>`).join('')}</tr>`;
+      const rows = [row(line, 'th')];
+      for (i += 2; i < lines.length && lines[i].trim() && lines[i].includes('|'); i++) rows.push(row(lines[i], 'td'));
+      out.push(`<table>${rows.join('')}</table>`);
+      continue;
+    }
+    if (indentOf(line) >= 4 && !quote) {
+      const code: string[] = [];
+      for (; i < lines.length && (indentOf(lines[i]) >= 4 || !lines[i].trim()); i++) code.push(lines[i].replace(/^(?: {4}|\t)/, ''));
+      while (code.length && !code[code.length - 1].trim()) code.pop();
+      out.push(`<pre><span style="${MONO}">${esc(code.join('\n'))}</span></pre>`);
+      continue;
+    }
+    const text: string[] = [line.trim()];
+    for (i++; i < lines.length; i++) {
+      const next = lines[i];
+      const setext = /^ {0,3}(=+|-+)[ \t]*$/.exec(next);
+      if (setext) { i++; para(setext[1][0] === '=' ? 'h1' : 'h2', inline(text.join('\n'))); text.length = 0; break; }
+      if (!next.trim() || FENCE.test(next) || HR.test(next) || /^ {0,3}[#>]/.test(next) || LIST_ITEM.test(next)) break;
+      text.push(next.replace(/^\s+/, '').replace(/(\S)[ \t]+$/, (m, c: string) => (m.length > 2 ? `${c}  ` : c)));
+    }
+    if (text.length) para('p', inline(text.join('\n')));
+  }
+  return out.join('');
+}
+
+/** Markdown (CommonMark's blocks with GitHub's tables, strikethrough and task lists) as HTML. */
+export function markdownToHtml(md: string): string {
+  return blocks(md.replace(/\r\n?/g, '\n').split('\n'), 0);
+}
+
+/** The document a text, Markdown or HTML file holds, as the editor's JSON. */
+export function textFileContent(bytes: Uint8Array, format: TextFormat, schema: Schema): Record<string, unknown> {
+  const text = decodeText(bytes);
+  if (format === 'text') {
+    // Every line a paragraph, an empty one too, as both word processors open it.
+    const lines = text.replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n');
+    return schema.nodes.doc.create(null, lines.map((line) => {
+      const clean = line.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '');
+      return schema.nodes.paragraph.create(null, clean ? schema.text(clean) : null);
+    })).toJSON();
+  }
+  const html = localPastedHtml(format === 'markdown' ? markdownToHtml(text) : text);
+  const body = new DOMParser().parseFromString(html, 'text/html').body;
+  const parsed = PMDOMParser.fromSchema(schema).parse(body);
+  const fitted = plainPastedSpaces(unwrapPastedBoxes(new Slice(parsed.content, 0, 0))).content;
+  return schema.nodes.doc.create(null, fitted.childCount ? fitted : Fragment.from(schema.nodes.paragraph.create())).toJSON();
+}

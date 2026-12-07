@@ -1,0 +1,361 @@
+// The document as plain text, Markdown and self-contained HTML: File ▸ Export and the
+// clipboard's text and HTML parts share these, so a copy pasted elsewhere reads as the
+// exported file does.
+
+import { DOMSerializer, Fragment, type Mark, type Node as PMNode } from '@tiptap/pm/model';
+import { defaultBulletChar } from '../utils/bulletListTypes';
+import { effectiveOrderedDef, formatOrdinal, listStart } from '../utils/orderedListTypes';
+
+const isList = (n: PMNode) => n.type.name === 'bulletList' || n.type.name === 'orderedList';
+const isCell = (n: PMNode) => n.type.name === 'tableCell' || n.type.name === 'tableHeader';
+// Struck text recorded as a deletion is no longer the document's text.
+const deleted = (n: PMNode) => n.marks.some((m) => m.type.name === 'deletion');
+
+/** The marker an item of this list shows, its depth counted in lists of its own kind. */
+function marker(list: PMNode, index: number, depth: number): string {
+  if (list.type.name === 'bulletList') return (list.attrs.bulletChar as string | null) || defaultBulletChar(depth);
+  const def = effectiveOrderedDef(list.attrs.listStyleType as string | null, depth);
+  return `${formatOrdinal(listStart(list.attrs.start) + index, def.numFormat)}${def.numSuffix}`;
+}
+
+function inlineText(block: PMNode | Fragment): string {
+  let out = '';
+  block.forEach((n) => {
+    if (deleted(n)) return;
+    if (n.isText) out += n.text;
+    else if (n.type.name === 'hardBreak') out += '\n';
+    else if (n.type.name === 'textBox') out += blocksText(n.content, 0).join('\n');
+    else if (n.type.name === 'note' || n.type.name === 'image') return;
+    else if (n.isLeaf) out += n.type.spec.leafText?.(n) ?? n.textContent;
+    else out += n.textContent;
+  });
+  return out;
+}
+
+function blocksText(content: Fragment, depth: number, lead = ''): string[] {
+  const lines: string[] = [];
+  content.forEach((node) => {
+    if (node.isTextblock) lines.push(lead + inlineText(node));
+    else if (isList(node)) {
+      node.forEach((item, _o, i) => {
+        const mark = `${'\t'.repeat(depth)}${marker(node, i, depth)}\t`;
+        const inner = blocksText(item.content, depth + 1);
+        // A nested list keeps its own markers; only the item's first line takes this one.
+        lines.push(...inner.map((l, k) => (k ? l : mark + l)));
+      });
+    } else if (node.type.name === 'table') {
+      node.forEach((row) => {
+        const cells: string[] = [];
+        row.forEach((cell) => cells.push(blocksText(cell.content, 0).join(' ')));
+        lines.push(cells.join('\t'));
+      });
+    } else if (node.type.name === 'noteSection' || node.type.name === 'note') return;
+    else lines.push(...blocksText(node.content, depth, lead));
+  });
+  return lines;
+}
+
+/** The plain text of blocks, as both word processors save it: a line per paragraph, a list
+ *  item led by its marker and a tab, a table row's cells joined by tabs. */
+export function plainText(content: Fragment): string {
+  if (content.firstChild?.isInline) return inlineText(content);
+  // A selection within one paragraph is that text alone, without its list marker.
+  let blocks = 0;
+  content.descendants((n) => { if (n.isTextblock) blocks++; return blocks < 2 && !n.isTextblock; });
+  if (blocks < 2) {
+    let only: PMNode | null = null;
+    content.descendants((n) => { if (n.isTextblock) only = n; return !only; });
+    if (only || !content.size) return only ? inlineText(only) : '';
+  }
+  return blocksText(content, 0).join('\n');
+}
+
+// Markdown
+
+const MD_ESCAPE = /[\\`*_[\]<>~|]/g;
+const mdText = (s: string) => s.replace(MD_ESCAPE, '\\$&');
+
+const MD_MARKS: Record<string, [string, string] | ((m: Mark) => [string, string])> = {
+  bold: ['**', '**'],
+  italic: ['*', '*'],
+  strike: ['~~', '~~'],
+  underline: ['<u>', '</u>'],
+  subscript: ['<sub>', '</sub>'],
+  superscript: ['<sup>', '</sup>'],
+  link: (m) => ['[', `](${String(m.attrs.href ?? '').replace(/[()\s]/g, (c) => encodeURIComponent(c))})`],
+};
+const MD_ORDER = ['link', 'bold', 'italic', 'strike', 'underline', 'subscript', 'superscript'];
+
+function mdInline(block: PMNode): string {
+  let out = '';
+  const open: Mark[] = [];
+  const delim = (m: Mark) => { const d = MD_MARKS[m.type.name]; return typeof d === 'function' ? d(m) : d; };
+  const closeTo = (keep: number) => { while (open.length > keep) out += delim(open.pop()!)[1]; };
+  block.forEach((n) => {
+    if (deleted(n)) return;
+    let text: string;
+    if (n.isText) text = mdText(n.text!);
+    else if (n.type.name === 'hardBreak') text = '\\\n';
+    else if (n.type.name === 'image') text = `![${mdText(String(n.attrs.alt ?? ''))}](${n.attrs.src})`;
+    else if (n.type.name === 'note') return;
+    else if (n.type.name === 'textBox') text = mdText(n.textBetween(0, n.content.size, ' '));
+    else text = mdText(n.isLeaf ? (n.type.spec.leafText?.(n) ?? n.textContent) : n.textContent);
+    const want = MD_ORDER.flatMap((name) => n.marks.filter((m) => m.type.name === name));
+    let keep = 0;
+    while (keep < open.length && keep < want.length && open[keep].eq(want[keep])) keep++;
+    // Emphasis may not open or close on a space: those spaces stay outside it.
+    const lead = want.length > keep ? text.match(/^\s*/)![0] : '';
+    closeTo(keep);
+    out += lead;
+    text = text.slice(lead.length);
+    for (const m of want.slice(keep)) { out += delim(m)[0]; open.push(m); }
+    const trail = text.match(/\s*$/)![0];
+    out += text.slice(0, text.length - trail.length);
+    if (trail) { closeTo(0); out += trail; }
+  });
+  closeTo(0);
+  return out;
+}
+
+const mdBlockStart = (s: string) => s.replace(/^(\s*)([#>+-]|\d+[.)])(?=\s|$)/, '$1\\$2');
+
+function mdBlocks(content: Fragment, indent: string): string[] {
+  const out: string[] = [];
+  content.forEach((node) => {
+    const name = node.type.name;
+    if (name === 'heading') out.push(`${indent}${'#'.repeat(Math.min(6, Number(node.attrs.level) || 1))} ${mdInline(node)}`);
+    else if (node.isTextblock) {
+      const text = mdInline(node);
+      if (text.trim()) out.push(text.split('\n').map((l) => indent + mdBlockStart(l)).join('\n'));
+    } else if (isList(node)) {
+      const items: string[] = [];
+      node.forEach((item, _o, i) => {
+        const bullet = name === 'orderedList' ? `${listStart(node.attrs.start) + i}.` : '-';
+        const inner = mdBlocks(item.content, ' '.repeat(bullet.length + 1)).join('\n\n');
+        items.push(`${indent}${bullet} ${inner.slice(bullet.length + 1) || ''}`.replace(/\n/g, `\n${indent}`));
+      });
+      out.push(items.join('\n'));
+    } else if (name === 'table') {
+      const rows: string[][] = [];
+      node.forEach((row) => {
+        const cells: string[] = [];
+        row.forEach((cell) => {
+          const text = mdBlocks(cell.content, '').join('<br>').replace(/\n/g, '<br>').replace(/^\\?- /, '');
+          cells.push(text);
+          for (let k = 1; k < (Number(cell.attrs.colspan) || 1); k++) cells.push('');
+        });
+        rows.push(cells);
+      });
+      const width = Math.max(...rows.map((r) => r.length));
+      const line = (r: string[]) => `${indent}| ${Array.from({ length: width }, (_, k) => r[k] ?? '').join(' | ')} |`;
+      out.push([line(rows[0] ?? []), `${indent}|${' --- |'.repeat(width)}`, ...rows.slice(1).map(line)].join('\n'));
+    } else if (name === 'noteSection') return;
+    else out.push(...mdBlocks(node.content, indent));
+  });
+  return out;
+}
+
+/** The document as Markdown (GitHub's dialect: pipe tables, `~~`); pictures as data. */
+export function markdown(content: Fragment): string {
+  return `${mdBlocks(content, '').join('\n\n')}\n`;
+}
+
+// HTML
+
+/** Resolves a CSS custom property the editor's own sheet defines (`--font-mono`), or null. */
+export type VarResolver = (name: string) => string | null;
+
+// `var(--a, fallback)` with the element's own custom properties first, then the sheet's.
+function substitute(value: string, local: Map<string, string>, global: VarResolver, depth = 0): string | null {
+  if (depth > 8) return null;
+  let failed = false;
+  let out = '';
+  let i = 0;
+  while (i < value.length) {
+    const at = value.indexOf('var(', i);
+    if (at < 0) { out += value.slice(i); break; }
+    out += value.slice(i, at);
+    let level = 0, end = at + 3;
+    for (; end < value.length; end++) {
+      if (value[end] === '(') level++;
+      else if (value[end] === ')' && --level === 0) break;
+    }
+    const inner = value.slice(at + 4, end);
+    const comma = inner.indexOf(',');
+    const name = (comma < 0 ? inner : inner.slice(0, comma)).trim();
+    const own = local.get(name) ?? global(name);
+    const picked = own != null && own.trim() !== '' ? own : comma < 0 ? null : inner.slice(comma + 1);
+    const resolved = picked == null ? null : substitute(picked, local, global, depth + 1);
+    if (resolved == null) failed = true;
+    else out += resolved;
+    i = end + 1;
+  }
+  return failed ? null : out;
+}
+
+const PX_PER = { px: 1, pt: 4 / 3, cm: 96 / 2.54, mm: 96 / 25.4, in: 96 } as const;
+// A sum of lengths (what the editor's indents are: an inset, the indent, a hang) as one length.
+function sumCalc(value: string): string {
+  return value.replace(/calc\(([^()]*)\)/g, (whole, body: string) => {
+    let px = 0;
+    for (const term of body.split(/\s+(?=[+-]\s)/)) {
+      const m = /^([+-])?\s*(-?[\d.]+)(px|pt|cm|mm|in)?$/.exec(term.trim());
+      if (!m) return whole;
+      px += (m[1] === '-' ? -1 : 1) * parseFloat(m[2]) * (m[3] ? PX_PER[m[3] as keyof typeof PX_PER] : 1);
+    }
+    return `${+(px / PX_PER.pt).toFixed(2)}pt`;
+  });
+}
+
+const LOGICAL: Record<string, [string, string]> = {
+  'margin-inline-start': ['margin-left', 'margin-right'],
+  'margin-inline-end': ['margin-right', 'margin-left'],
+  'padding-inline-start': ['padding-left', 'padding-right'],
+  'padding-inline-end': ['padding-right', 'padding-left'],
+};
+
+/** An element's style with the editor's custom properties resolved and dropped, its
+ *  logical sides made physical, so an application without them reads the same values. */
+export function resolvedStyle(el: HTMLElement, global: VarResolver): string {
+  const local = new Map<string, string>();
+  const decls: [string, string][] = [];
+  for (let i = 0; i < el.style.length; i++) {
+    const name = el.style[i];
+    const value = el.style.getPropertyValue(name);
+    if (name.startsWith('--')) local.set(name, value);
+    else decls.push([name, value]);
+  }
+  const rtl = el.closest('[dir]')?.getAttribute('dir') === 'rtl';
+  const out: string[] = [];
+  for (const [name, raw] of decls) {
+    let value = raw.includes('var(') ? substitute(raw, local, global) : raw;
+    if (value == null) continue;
+    value = sumCalc(value);
+    if (name === 'font-family') value = value.split(',').map((s) => s.trim()).filter(Boolean).join(', ');
+    if (!value.trim() || /var\(|round\(/.test(value)) continue;
+    const physical = LOGICAL[name]?.[rtl ? 1 : 0] ?? name;
+    if (/^0(?:px|pt)?$/.test(value) && physical !== name) continue;
+    out.push(`${physical}: ${value}`);
+  }
+  return out.join('; ');
+}
+
+export interface HtmlLook {
+  /** The custom properties of the editor's sheet. */
+  vars: VarResolver;
+  /** The body text's font family and size, and per heading level its own, as the page shows them. */
+  body: { fontFamily: string; fontSize: string };
+  headings: Record<number, { fontFamily: string; fontSize: string; fontWeight: string; color: string }>;
+}
+
+const BLOCK_SELECTOR = 'p, h1, h2, h3, h4, h5, h6';
+
+/** Make serialized editor HTML stand on its own: every style resolved, the body font on
+ *  each block that has none. `keep` holds the original style in `data-pm-style`, so the
+ *  editor reads its own copy back unchanged (`ownStyles`). */
+export function selfContained(root: ParentNode, look: HtmlLook, keep: boolean): void {
+  for (const el of Array.from(root.querySelectorAll<HTMLElement>('[style], ' + BLOCK_SELECTOR))) {
+    const original = el.getAttribute('style') ?? '';
+    let style = resolvedStyle(el, look.vars);
+    if (el.matches(BLOCK_SELECTOR) && !el.closest('li li')) {
+      const level = /^H(\d)$/.exec(el.tagName)?.[1];
+      const base = level ? look.headings[+level] : null;
+      const add: string[] = [];
+      const font = base?.fontFamily ?? look.body.fontFamily;
+      const size = base?.fontSize ?? look.body.fontSize;
+      if (font && !/font-family/.test(style)) add.push(`font-family: ${font}`);
+      if (size && !/font-size/.test(style)) add.push(`font-size: ${size}`);
+      if (base?.fontWeight && !/font-weight/.test(style)) add.push(`font-weight: ${base.fontWeight}`);
+      if (base?.color && !/(?:^|;\s*)color/.test(style)) add.push(`color: ${base.color}`);
+      if (!/margin-top/.test(style)) add.push('margin-top: 0');
+      if (!/margin-bottom/.test(style)) add.push('margin-bottom: 0');
+      style = [style, ...add].filter(Boolean).join('; ');
+    }
+    if (style === original) continue;
+    if (keep) el.setAttribute('data-pm-style', original);
+    if (style) el.setAttribute('style', style);
+    else el.removeAttribute('style');
+  }
+}
+
+/** The editor's own HTML back as it copied it (the inverse of `selfContained`'s `keep`). */
+export function ownStyles(root: ParentNode): boolean {
+  const kept = Array.from(root.querySelectorAll<HTMLElement>('[data-pm-style]'));
+  for (const el of kept) {
+    const original = el.getAttribute('data-pm-style')!;
+    if (original) el.setAttribute('style', original);
+    else el.removeAttribute('style');
+    el.removeAttribute('data-pm-style');
+  }
+  return kept.length > 0;
+}
+
+const pt = (px: string) => (/px$/.test(px) ? `${+(parseFloat(px) * 0.75).toFixed(2)}pt` : px);
+
+/** How the live page shows text: the sheet's custom properties, the body font, and each
+ *  heading level present in the page. */
+export function pageLook(page: HTMLElement): HtmlLook {
+  const css = getComputedStyle(page);
+  const headings: HtmlLook['headings'] = {};
+  for (let level = 1; level <= 6; level++) {
+    const h = page.querySelector<HTMLElement>(`h${level}`);
+    if (!h) continue;
+    const s = getComputedStyle(h);
+    headings[level] = { fontFamily: s.fontFamily, fontSize: pt(s.fontSize), fontWeight: s.fontWeight, color: s.color };
+  }
+  return {
+    vars: (name) => css.getPropertyValue(name).trim() || null,
+    body: { fontFamily: css.fontFamily, fontSize: pt(css.fontSize) },
+    headings,
+  };
+}
+
+const escHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/** The document as one HTML file: no stylesheet, script or address it needs, pictures as data. */
+export function htmlDocument(doc: PMNode, look: HtmlLook, meta: { title: string; lang: string; rtl: boolean }): string {
+  const host = document.createElement('div');
+  host.appendChild(DOMSerializer.fromSchema(doc.type.schema).serializeFragment(doc.content, { document }));
+  // Struck recorded deletions are not the document's text; nor are the editor's own handles.
+  for (const el of Array.from(host.querySelectorAll('del[data-deletion], [data-deletion], .ProseMirror-widget'))) el.remove();
+  selfContained(host, look, false);
+  for (const el of Array.from(host.querySelectorAll('*'))) {
+    for (const attr of Array.from(el.attributes)) {
+      if (/^(?:data-|class$|contenteditable$|draggable$)/.test(attr.name)) el.removeAttribute(attr.name);
+    }
+  }
+  for (const table of Array.from(host.querySelectorAll<HTMLElement>('table'))) {
+    table.style.borderCollapse = 'collapse';
+    for (const cell of Array.from(table.querySelectorAll<HTMLElement>('td, th'))) {
+      if (!/border/.test(cell.getAttribute('style') ?? '')) cell.style.border = '0.5pt solid #000';
+      cell.style.verticalAlign ||= 'top';
+    }
+  }
+  const body = `font-family: ${look.body.fontFamily}; font-size: ${look.body.fontSize}`;
+  return `<!DOCTYPE html>
+<html lang="${escHtml(meta.lang)}"${meta.rtl ? ' dir="rtl"' : ''}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escHtml(meta.title)}</title>
+</head>
+<body style="${escHtml(body)}; max-width: 17cm; margin: 2cm auto; padding: 0 1em">
+${host.innerHTML}
+</body>
+</html>
+`;
+}
+
+/** The clipboard's serializer: `base`'s HTML made self-contained for other applications,
+ *  as `page` shows it, its own styles kept for a paste back here. */
+export function selfContainedSerializer(base: DOMSerializer, page: () => HTMLElement | null): DOMSerializer {
+  const serializer = new DOMSerializer(base.nodes, base.marks);
+  const serialize = serializer.serializeFragment.bind(serializer);
+  serializer.serializeFragment = ((fragment, options, target) => {
+    const out = serialize(fragment, options, target as HTMLElement);
+    const root = page();
+    if (root) selfContained(out, pageLook(root), true);
+    return out;
+  }) as DOMSerializer['serializeFragment'];
+  return serializer;
+}

@@ -1775,6 +1775,9 @@ const it: Messages = {
     rasterPdf: 'PDF raster',
     rasterHint: 'Copia esatta dell\'editor',
     vectorPdf: 'PDF vettoriale (beta)',
+    exportText: 'Esporta come testo semplice (.txt)',
+    exportMarkdown: 'Esporta come Markdown (.md)',
+    exportHtml: 'Esporta come pagina web (.html)',
     vectorHint: 'Nitido, ma con problemi nelle tabelle',
     template: 'Modello',
     templateHint: 'come il documento: .ott o .dotx; si apre come nuovo documento',
@@ -1903,9 +1906,6 @@ const it: Messages = {
     unsupportedRtf: 'Questo è un documento RTF, che l’editor non può aprire. Aprilo in Word o LibreOffice, salvalo come .docx o .odt e apri qui quel file.',
     unsupportedPdf: 'Questo è un PDF, che l’editor non può aprire. Per usarne il testo, copialo da un visualizzatore PDF e incollalo in un documento.',
     unsupportedFodt: 'Questo è un file OpenDocument piatto (.fodt), che l’editor non può aprire. Aprilo in LibreOffice, salvalo come .odt e apri qui quel file.',
-    unsupportedHtml: 'Questa è una pagina web (HTML), che l’editor non può aprire come documento. Copiane il contenuto nel browser e incollalo qui, oppure salvala come .docx o .odt in Word o LibreOffice.',
-    unsupportedMarkdown: 'Questo è un file Markdown, che l’editor non può aprire come documento. Copiane il testo e incollalo qui in un documento.',
-    unsupportedText: 'Questo è un file di solo testo, che l’editor non può aprire come documento. Copiane il testo e incollalo qui in un documento.',
   },
 };
 

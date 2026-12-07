@@ -20,7 +20,7 @@ export function stripOdtExtension(name: string): string {
 
 // The document name a file gives it, opened or saved under: its name without the extension.
 export function docNameOfFile(fileName: string): string {
-  return stripOdtExtension(fileName).replace(/\.do[ct]x$/i, '');
+  return stripOdtExtension(fileName).replace(/\.(?:do[ct]x|txt|md|markdown|html?)$/i, '');
 }
 
 type Run = { text?: string; marks?: { type?: string }[] };

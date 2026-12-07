@@ -1778,6 +1778,9 @@ const es: Messages = {
     rasterPdf: 'PDF de mapa de bits',
     rasterHint: 'Copia exacta del editor',
     vectorPdf: 'PDF vectorial (beta)',
+    exportText: 'Exportar como texto sin formato (.txt)',
+    exportMarkdown: 'Exportar como Markdown (.md)',
+    exportHtml: 'Exportar como página web (.html)',
     vectorHint: 'Nítido, pero con problemas en las tablas',
     template: 'Plantilla',
     templateHint: 'como el documento: .ott o .dotx; se abre como documento nuevo',
@@ -1902,9 +1905,6 @@ const es: Messages = {
     unsupportedRtf: 'Este es un documento RTF, que el editor no puede abrir. Ábrelo en Word o LibreOffice, guárdalo como .docx u .odt y abre aquí ese archivo.',
     unsupportedPdf: 'Este es un PDF, que el editor no puede abrir. Para usar su texto, cópialo desde un visor de PDF y pégalo en un documento.',
     unsupportedFodt: 'Este es un archivo OpenDocument plano (.fodt), que el editor no puede abrir. Ábrelo en LibreOffice, guárdalo como .odt y abre aquí ese archivo.',
-    unsupportedHtml: 'Esta es una página web (HTML), que el editor no puede abrir como documento. Copia su contenido en el navegador y pégalo aquí, o guárdala como .docx u .odt en Word o LibreOffice.',
-    unsupportedMarkdown: 'Este es un archivo Markdown, que el editor no puede abrir como documento. Copia su texto y pégalo aquí en un documento.',
-    unsupportedText: 'Este es un archivo de texto sin formato, que el editor no puede abrir como documento. Copia su texto y pégalo aquí en un documento.',
   },
 };
 

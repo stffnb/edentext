@@ -1779,6 +1779,9 @@ const ko: Messages = {
     rasterPdf: '래스터 PDF',
     rasterHint: '편집기 화면을 그대로 복사',
     vectorPdf: '벡터 PDF(베타)',
+    exportText: '일반 텍스트로 내보내기 (.txt)',
+    exportMarkdown: 'Markdown으로 내보내기 (.md)',
+    exportHtml: '웹 페이지로 내보내기 (.html)',
     vectorHint: '선명하지만 표에 문제가 있음',
     template: '서식 파일',
     templateHint: '문서 형식(.ott 또는 .dotx)으로 저장하며, 열면 새 문서가 됩니다',
@@ -1903,9 +1906,6 @@ const ko: Messages = {
     unsupportedRtf: '이 파일은 RTF 문서라 편집기에서 열 수 없습니다. Word나 LibreOffice에서 열어 .docx 또는 .odt로 저장한 뒤 그 파일을 여기서 여세요.',
     unsupportedPdf: '이 파일은 PDF라 편집기에서 열 수 없습니다. 텍스트가 필요하면 PDF 뷰어에서 복사해 문서에 붙여 넣으세요.',
     unsupportedFodt: '이 파일은 플랫 OpenDocument 파일(.fodt)이라 편집기에서 열 수 없습니다. LibreOffice에서 열어 .odt로 저장한 뒤 그 파일을 여기서 여세요.',
-    unsupportedHtml: '이 파일은 웹 페이지(HTML)라 문서로 열 수 없습니다. 브라우저에서 내용을 복사해 여기에 붙여 넣거나 Word나 LibreOffice에서 .docx 또는 .odt로 저장하세요.',
-    unsupportedMarkdown: '이 파일은 Markdown 파일이라 문서로 열 수 없습니다. 텍스트를 복사해 여기서 문서에 붙여 넣으세요.',
-    unsupportedText: '이 파일은 일반 텍스트 파일이라 문서로 열 수 없습니다. 텍스트를 복사해 여기서 문서에 붙여 넣으세요.',
   },
 };
 

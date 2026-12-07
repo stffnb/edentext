@@ -1798,6 +1798,9 @@ const pl: Messages = {
     rasterPdf: 'PDF rastrowy',
     rasterHint: 'Dokładna kopia widoku edytora',
     vectorPdf: 'PDF wektorowy (beta)',
+    exportText: 'Eksportuj jako zwykły tekst (.txt)',
+    exportMarkdown: 'Eksportuj jako Markdown (.md)',
+    exportHtml: 'Eksportuj jako stronę internetową (.html)',
     vectorHint: 'Ostry, ale z problemami w tabelach',
     template: 'Szablon',
     templateHint: 'w formacie dokumentu (.ott lub .dotx); otwiera się jako nowy dokument',
@@ -1924,9 +1927,6 @@ const pl: Messages = {
     unsupportedRtf: 'To dokument RTF, którego edytor nie potrafi otworzyć. Otwórz go w Wordzie lub LibreOffice, zapisz jako .docx lub .odt i otwórz tutaj ten plik.',
     unsupportedPdf: 'To plik PDF, którego edytor nie potrafi otworzyć. Aby użyć jego tekstu, skopiuj go w przeglądarce PDF i wklej do dokumentu.',
     unsupportedFodt: 'To płaski plik OpenDocument (.fodt), którego edytor nie potrafi otworzyć. Otwórz go w LibreOffice, zapisz jako .odt i otwórz tutaj ten plik.',
-    unsupportedHtml: 'To strona internetowa (HTML), której edytor nie otworzy jako dokumentu. Skopiuj jej treść w przeglądarce i wklej tutaj albo zapisz ją jako .docx lub .odt w Wordzie lub LibreOffice.',
-    unsupportedMarkdown: 'To plik Markdown, którego edytor nie otworzy jako dokumentu. Skopiuj jego tekst i wklej go tutaj do dokumentu.',
-    unsupportedText: 'To zwykły plik tekstowy, którego edytor nie otworzy jako dokumentu. Skopiuj jego tekst i wklej go tutaj do dokumentu.',
   },
 };
 

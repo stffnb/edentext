@@ -129,7 +129,8 @@
   import { ltrIsland, withShortcut } from './lib/i18n/shortcut';
   import { DEFAULT_SHORTCUTS, matchesEvent, shortcutHint } from './lib/editor/shortcuts';
   import { localizeImportMessage } from './lib/i18n/importMessages';
-  import { unsupportedType, unsupportedError, OPEN_ACCEPT, isDocumentFile, isPictureFile } from './lib/import/fileType';
+  import type { TextFormat } from './lib/import/textFormats';
+  import { unsupportedType, unsupportedError, textFormatOf, OPEN_ACCEPT, isDocumentFile, isPictureFile } from './lib/import/fileType';
   import { focusInPlace } from './lib/editor/extensions/overlay';
   import { unavailableFonts } from './lib/utils/fontDetect';
   import { registerEmbeddedFonts, clearEmbeddedFonts, embeddedFonts } from './lib/fonts/embeddedFonts';
@@ -1208,7 +1209,7 @@
     let isDocx = name.endsWith('.docx') || name.endsWith('.dotx');
     // A file in a format neither importer reads is named as what it is, not as a broken package.
     const unsupported = unsupportedType(bytes, name);
-    if (unsupported) throw unsupportedError(unsupported);
+    if (unsupported && !textFormatOf(unsupported)) throw unsupportedError(unsupported as Parameters<typeof unsupportedError>[0]);
     // Pre-decode any images in a format the browser can't render (TIFF, …) to PNG.
     // Lazy: the decoder loads only when such an image is present, else this is a no-op.
     const converted = await convertUnsupportedImages(bytes);
@@ -1225,6 +1226,24 @@
     }
   }
 
+  // A text, Markdown or HTML file opens as a new document under the file's name, bound to
+  // no file: saving asks for a format, as the editor writes neither of these back.
+  async function applyTextFile(bytes: Uint8Array, format: TextFormat, sourceName: string, ask: boolean): Promise<boolean> {
+    const { textFileContent } = await import('./lib/import/textFormats');
+    const content = textFileContent(bytes, format, editor!.schema);
+    busyTask = null;
+    if (ask && !(await settleUnsaved())) return false;
+    if (!editor) return false;
+    loadContent(content);
+    documentEpoch++;
+    resetHistory();
+    resetDocumentState();
+    layout.pageRtl = defaultPageRtl(documentLanguage);
+    documentName = docNameOfFile(sourceName);
+    markSaved();
+    return true;
+  }
+
   // The differences to another file, recorded here. Compared, that file is the older one
   // and the changes lead up to this document; merged in, they lead to that file.
   async function compareWith(bytes: Uint8Array, name: string, theirs: boolean) {
@@ -1237,11 +1256,14 @@
       }
       busyTask = 'loading';
       await painted();
-      const { result } = await importBytes(bytes, name.toLowerCase());
+      const textFormat = textFormatOf(unsupportedType(bytes, name.toLowerCase()));
+      const { result } = textFormat
+        ? { result: { content: (await import('./lib/import/textFormats')).textFileContent(bytes, textFormat, editor.schema), props: { author: '' } } }
+        : await importBytes(bytes, name.toLowerCase());
       const { recordDifferences } = await import('./lib/editor/compare');
       const other = settledDoc(editor.schema.nodeFromJSON(repairContent(result.content, editor.schema).content), true);
       const { tr } = editor.state;
-      const differs = recordDifferences(tr, other, theirs ? result.props.author.trim() : userName(), theirs);
+      const differs = recordDifferences(tr, other, theirs ? result.props.author.trim() || userName() : userName(), theirs);
       busyTask = null;
       if (differs) editor.view.dispatch(tr);
       else alert(t().revisions.noDifferences);
@@ -1285,6 +1307,8 @@
       // A template is loaded for its content but never bound as the handle, so the
       // first Save prompts for a new document instead of overwriting the template.
       const isTemplate = templateName !== undefined || name.endsWith('.ott') || name.endsWith('.dotx');
+      const textFormat = textFormatOf(unsupportedType(bytes, name));
+      if (textFormat) return await applyTextFile(bytes, textFormat, sourceName ?? '', !host && !asked);
       const { result, isDocx } = await importBytes(bytes, name);
       const { content, error: bodyError } = repairContent(result.content, editor.schema);
       const zoneErrors: string[] = [];
@@ -1736,6 +1760,30 @@
     forgetRecentFiles();
     recentFiles = [];
     exportMenuOpen = false;
+  }
+
+  // Plain text, Markdown or one HTML file: a copy of the document in that format, never the
+  // file it is bound to, as the editor cannot read its formatting back from them.
+  async function handleExportText(kind: 'txt' | 'md' | 'html') {
+    if (!editor) return;
+    exportMenuOpen = false;
+    try {
+      const json = withPictures(await picturesHere(editor.getJSON() as TiptapNode));
+      const doc = settledDoc(editor.schema.nodeFromJSON(json), true);
+      const { plainText, markdown, htmlDocument, pageLook } = await import('./lib/export/textExport');
+      const lang = exportLanguage();
+      const text = kind === 'txt' ? plainText(doc.content) : kind === 'md' ? markdown(doc.content)
+        : htmlDocument(doc, pageLook(editor.view.dom as HTMLElement), {
+          title: docProps.title.trim() || documentName.trim() || t().app.untitled,
+          lang: lang ? `${lang.language}${lang.country ? `-${lang.country}` : ''}` : '',
+          rtl: layout.pageRtl,
+        });
+      await saveDocument(new TextEncoder().encode(text), `${stripOdtExtension(suggestedFilename(json))}.${kind}`, kind);
+    } catch (err) {
+      if ((err as DOMException)?.name === 'AbortError') return;
+      console.error('[export] Failed:', err);
+      alert(t().dialogs.couldNotSave);
+    }
   }
 
   // Lay the document out into A4 pages (Paged.js) and open the print dialog so the
@@ -2314,6 +2362,7 @@
       onOpenRecent={(id) => { const f = recentFiles.find((r) => r.id === id); if (f) void handleOpenRecent(f); }}
       onForgetRecent={handleForgetRecent}
       onExportPdf={handleExportPdf}
+      onExportText={handleExportText}
       onPrintPdf={handlePrintPdf}
       onPrint={handlePrint}
       onAbout={() => (aboutOpen = true)}
@@ -2450,6 +2499,15 @@
               <button class="theme-option" data-cmd="vectorPdf" onclick={handlePrintPdf} role="menuitem">
                 <span>{t().app.vectorPdf}</span>
                 <span class="theme-option-hint">{t().app.vectorHint}</span>
+              </button>
+              <button class="theme-option" data-cmd="exportText" onclick={() => handleExportText('txt')} role="menuitem">
+                <span>{t().app.exportText}</span>
+              </button>
+              <button class="theme-option" data-cmd="exportMarkdown" onclick={() => handleExportText('md')} role="menuitem">
+                <span>{t().app.exportMarkdown}</span>
+              </button>
+              <button class="theme-option" data-cmd="exportHtml" onclick={() => handleExportText('html')} role="menuitem">
+                <span>{t().app.exportHtml}</span>
               </button>
               {#if !volatile}
                 <button class="theme-option" data-cmd="browserDocuments" onclick={() => { exportMenuOpen = false; browserDocsOpen = true; }} role="menuitem">

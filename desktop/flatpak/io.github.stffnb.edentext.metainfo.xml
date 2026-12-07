@@ -41,6 +41,9 @@
     <mediatype>application/vnd.oasis.opendocument.text-template</mediatype>
     <mediatype>application/vnd.openxmlformats-officedocument.wordprocessingml.document</mediatype>
     <mediatype>application/vnd.openxmlformats-officedocument.wordprocessingml.template</mediatype>
+    <mediatype>text/plain</mediatype>
+    <mediatype>text/markdown</mediatype>
+    <mediatype>text/html</mediatype>
   </provides>
   <categories>
     <category>Office</category>

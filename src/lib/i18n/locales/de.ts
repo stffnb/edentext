@@ -1783,6 +1783,9 @@ const de: Messages = {
     rasterPdf: 'Raster-PDF',
     rasterHint: 'Exaktes Abbild der Editoransicht',
     vectorPdf: 'Vektor-PDF (Beta)',
+    exportText: 'Als Nur-Text exportieren (.txt)',
+    exportMarkdown: 'Als Markdown exportieren (.md)',
+    exportHtml: 'Als Webseite exportieren (.html)',
     vectorHint: 'Scharf, aber Probleme bei Tabellen',
     template: 'Vorlage',
     templateHint: 'im Format des Dokuments (.ott oder .dotx); öffnet sich als neues Dokument',
@@ -1907,9 +1910,6 @@ const de: Messages = {
     unsupportedRtf: 'Das ist ein RTF-Dokument, das der Editor nicht öffnen kann. Am besten in Word oder LibreOffice öffnen, als .docx oder .odt speichern und dann diese Datei hier öffnen.',
     unsupportedPdf: 'Das ist ein PDF, das der Editor nicht öffnen kann. Den Text können Sie in einem PDF-Viewer kopieren und in ein Dokument einfügen.',
     unsupportedFodt: 'Das ist eine flache OpenDocument-Datei (.fodt), die der Editor nicht öffnen kann. Am besten in LibreOffice öffnen, als .odt speichern und dann diese Datei hier öffnen.',
-    unsupportedHtml: 'Das ist eine Webseite (HTML), die der Editor nicht als Dokument öffnen kann. Den Inhalt im Browser kopieren und hier einfügen oder die Seite in Word oder LibreOffice als .docx oder .odt speichern.',
-    unsupportedMarkdown: 'Das ist eine Markdown-Datei, die der Editor nicht als Dokument öffnen kann. Den Text kopieren und hier in ein Dokument einfügen.',
-    unsupportedText: 'Das ist eine reine Textdatei, die der Editor nicht als Dokument öffnen kann. Den Text kopieren und hier in ein Dokument einfügen.',
   },
 };
 

@@ -23,7 +23,10 @@
         "application/vnd.oasis.opendocument.text": [".odt"],
         "application/vnd.oasis.opendocument.text-template": [".ott"],
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [".docx"],
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.template": [".dotx"]
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.template": [".dotx"],
+        "text/plain": [".txt"],
+        "text/markdown": [".md", ".markdown"],
+        "text/html": [".html", ".htm"]
       }
     }
   ]

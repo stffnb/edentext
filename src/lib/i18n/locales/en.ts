@@ -1793,6 +1793,9 @@ const en = {
     rasterPdf: 'Raster PDF',
     rasterHint: 'Exact copy of the editor',
     vectorPdf: 'Vector PDF (beta)',
+    exportText: 'Export as plain text (.txt)',
+    exportMarkdown: 'Export as Markdown (.md)',
+    exportHtml: 'Export as web page (.html)',
     vectorHint: 'Sharp, but problems with tables',
     template: 'Template',
     templateHint: 'in the document’s format (.ott or .dotx); opens as a new document',
@@ -1919,9 +1922,6 @@ const en = {
     unsupportedRtf: 'This is an RTF document, which the editor cannot open. Open it in Word or LibreOffice, save it as .docx or .odt and open that file here.',
     unsupportedPdf: 'This is a PDF, which the editor cannot open. To use its text, copy it from a PDF viewer and paste it into a document.',
     unsupportedFodt: 'This is a flat OpenDocument file (.fodt), which the editor cannot open. Open it in LibreOffice, save it as .odt and open that file here.',
-    unsupportedHtml: 'This is a web page (HTML), which the editor cannot open as a document. Copy its content in the browser and paste it here, or save it as .docx or .odt in Word or LibreOffice.',
-    unsupportedMarkdown: 'This is a Markdown file, which the editor cannot open as a document. Copy its text and paste it into a document here.',
-    unsupportedText: 'This is a plain text file, which the editor cannot open as a document. Copy its text and paste it into a document here.',
   },
 };
 

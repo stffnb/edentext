@@ -92,7 +92,7 @@ async function checkForUpdate(win) {
 
 // Documents the system opened with the app (double-click, Open With). The page may read
 // and write these paths and no others; the list outlives the launch for the recent list.
-const DOC = /\.(odt|ott|docx|dotx)$/i;
+const DOC = /\.(odt|ott|docx|dotx|txt|md|markdown|html?)$/i;
 const grantedFile = () => path.join(app.getPath('userData'), 'opened-files.json');
 let granted = null;
 function isGranted(file) {

@@ -13,7 +13,7 @@ const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingm
 
 const DOTX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.template';
 
-type Kind = 'odt' | 'docx' | 'ott' | 'dotx' | 'pdf';
+type Kind = 'odt' | 'docx' | 'ott' | 'dotx' | 'pdf' | 'txt' | 'md' | 'html';
 
 // One picker type per format, and the format is settled before the bytes are built: the
 // download route cannot read a changed name back from the browser's dialog, and Chrome's
@@ -24,6 +24,9 @@ const FORMATS: Record<Kind, { mime: string; type: { description: string; accept:
   ott: { mime: OTT_MIME, type: { description: 'OpenDocument Text Template', accept: { [OTT_MIME]: ['.ott'] } } },
   dotx: { mime: DOTX_MIME, type: { description: 'Word Template', accept: { [DOTX_MIME]: ['.dotx'] } } },
   pdf: { mime: 'application/pdf', type: { description: 'PDF Document', accept: { 'application/pdf': ['.pdf'] } } },
+  txt: { mime: 'text/plain', type: { description: 'Text', accept: { 'text/plain': ['.txt'] } } },
+  md: { mime: 'text/markdown', type: { description: 'Markdown', accept: { 'text/markdown': ['.md'] } } },
+  html: { mime: 'text/html', type: { description: 'Web Page', accept: { 'text/html': ['.html'] } } },
 };
 
 // The open picker also accepts templates; opening one never binds it as the file.
@@ -32,6 +35,7 @@ const OPEN_PICKER_TYPES = [
   { description: 'Text Document', accept: { [ODT_MIME]: ['.odt'], [OTT_MIME]: ['.ott'], [DOCX_MIME]: ['.docx'], [DOTX_MIME]: ['.dotx'] } },
   { description: 'OpenDocument Text', accept: { [ODT_MIME]: ['.odt'], [OTT_MIME]: ['.ott'] } },
   { description: 'Word Document', accept: { [DOCX_MIME]: ['.docx'], [DOTX_MIME]: ['.dotx'] } },
+  { description: 'Text, Markdown or Web Page', accept: { 'text/plain': ['.txt'], 'text/markdown': ['.md', '.markdown'], 'text/html': ['.html', '.htm'] } },
 ];
 
 // showSaveFilePicker/showOpenFilePicker are not in lib.dom yet; reach them via casts.
