@@ -3504,7 +3504,8 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
       // LibreOffice's content control (loext): ours is a placeholder field, a checkbox,
       // list, date or plain text one a form control; any other is read through.
       if (e.localName === 'content-control' && e.namespaceURI === (NS.loext as string)) {
-        const control = odfControl(e);
+        // The placeholder's tag decides first: a DOCX reader marks it plain text as well.
+        const control = e.getAttributeNS(NS.loext, 'tag') === 'edentext-placeholder' ? null : odfControl(e);
         if (control) {
           const node: Node = { type: 'contentControl', attrs: { kind: control.kind, ...ownControlAttrs(control) } };
           const marks = marksFor(controlProps(e, props, ctx), ctx.resolver, defaults);
