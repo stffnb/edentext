@@ -114,6 +114,31 @@ function frameSpanCm(view: EditorView, block: PMNode, blockPos: number): { left:
   return { left: left / PX_PER_CM, right: right / PX_PER_CM };
 }
 
+// The frame attrs a floating picture hands to the box that frames it with its caption.
+const FRAME_KEYS = ['wrap', 'wrapOffset', 'wrapOffsetY', 'wrapDist', 'wrapAlign', 'inFront', 'zIndex', 'wrapFromPage', 'wrapFromBody'] as const;
+
+// A selected floating picture and its caption go into one borderless box that takes the
+// picture's place and wrap, as LibreOffice frames a figure (Word puts the caption in a box
+// beside it): the two then move and wrap together. Not for a picture already in a box,
+// a page-anchored or a turned one.
+function figureFrame(state: EditorState, category: SeqCategory, caption: Record<string, unknown>[], above: boolean): { from: number; to: number; box: PMNode } | null {
+  const sel = state.selection;
+  const pic = sel instanceof NodeSelection ? sel.node : null;
+  const { textBox, paragraph, image } = state.schema.nodes;
+  if (!pic || pic.type !== image || !textBox || category !== 'figure') return null;
+  const a = pic.attrs;
+  if (!a.wrap || a.wrap === 'inline' || a.anchorPage || a.rotation || typeof a.width !== 'number') return null;
+  for (let d = sel.$from.depth; d > 0; d--) if (sel.$from.node(d).type === textBox) return null;
+  const inner = image.create({ ...a, ...Object.fromEntries(FRAME_KEYS.map((k) => [k, image.spec.attrs?.[k]?.default ?? null])), wrap: 'inline' }, null, pic.marks);
+  const capPara = paragraph.create({ styleName: CAPTION_STYLE }, caption.map((n) => state.schema.nodeFromJSON(n)));
+  const picPara = paragraph.create(null, inner);
+  const box = textBox.create({
+    ...Object.fromEntries(FRAME_KEYS.map((k) => [k, a[k]])),
+    width: a.width, height: null, paddingCm: 0, fillColor: null, strokeColor: null,
+  }, above ? [capPara, picPara] : [picPara, capPara], pic.marks);
+  return { from: sel.from, to: sel.to, box };
+}
+
 export const SequenceField = Node.create({
   name: 'sequenceField',
   group: 'inline',
@@ -161,6 +186,8 @@ export const SequenceField = Node.create({
         ({ category, label, separator, text, above }) =>
         ({ state, chain }) => {
           const { $from } = state.selection;
+          const framed = figureFrame(state, category, content(), above);
+          if (framed) return chain().command(({ tr }) => { tr.replaceWith(framed.from, framed.to, framed.box); return true; }).focus().run();
           // A top-level block selected whole (a table by its move handle) is that block.
           const whole = $from.depth < 1 && state.selection instanceof NodeSelection ? state.selection : null;
           if ($from.depth < 1 && !whole) return false;
@@ -168,11 +195,14 @@ export const SequenceField = Node.create({
           // or the table — never inside it.
           const start = whole ? whole.from : $from.before(1);
           const at = above ? start : whole ? whole.to : $from.after(1);
-          const content: Record<string, unknown>[] = [];
-          if (label) content.push({ type: 'text', text: `${label} ` });
-          content.push({ type: this.name, attrs: { category, format: '1', number: 1 } });
-          const tail = `${separator}${text}`;
-          if (tail) content.push({ type: 'text', text: tail });
+          function content(): Record<string, unknown>[] {
+            const out: Record<string, unknown>[] = [];
+            if (label) out.push({ type: 'text', text: `${label} ` });
+            out.push({ type: 'sequenceField', attrs: { category, format: '1', number: 1 } });
+            const tail = `${separator}${text}`;
+            if (tail) out.push({ type: 'text', text: tail });
+            return out;
+          }
           // A caption stands under its picture, not at the margin. A frame's own span in
           // the column is the caption's box; a block without one only has its alignment.
           const block = whole ? whole.node : $from.node(1);
@@ -189,7 +219,7 @@ export const SequenceField = Node.create({
                 indent: place.indent,
                 indentRight: place.indentRight,
               },
-              content,
+              content: content(),
             })
             .focus()
             .run();

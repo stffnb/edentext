@@ -95,6 +95,40 @@ describe('insertCaption', () => {
   });
 });
 
+// A floating picture and its caption share one borderless box that takes the picture's
+// wrap and place, so the two move together; both formats keep the box with both inside.
+describe('a floating picture\'s caption', () => {
+  it('frames picture and caption together and keeps them framed through both formats', async () => {
+    const { extensions } = await import('../../src/lib/editor/extensions');
+    const { buildDocx } = await import('../../src/lib/export/docx');
+    const { importDocx } = await import('../../src/lib/import/docx');
+    const { buildOdt } = await import('../../src/lib/export/odt');
+    const { importOdt } = await import('../../src/lib/import/odt');
+    const { NodeSelection } = await import('@tiptap/pm/state');
+    (globalThis as { ResizeObserver?: unknown }).ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
+    const src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const editor = new Editor({ element: el, extensions, content: { type: 'doc', content: [{ type: 'paragraph', content: [
+      { type: 'text', text: 'Text ' }, { type: 'image', attrs: { src, width: 200, height: 100, wrap: 'right', wrapOffsetY: 0.5 } }] }] } });
+    editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, 6)));
+    editor.chain().insertCaption({ category: 'figure', label: 'Figure', separator: ': ', text: 'A cat', above: false }).run();
+    const framed = (json: any) => {
+      let box: any = null;
+      const walk = (n: any) => { if (n.type === 'textBox') box ??= n; (n.content ?? []).forEach(walk); };
+      walk(json);
+      const kids = (box?.content ?? []).flatMap((p: any) => (p.content ?? []).map((c: any) => c.type));
+      return { wrap: box?.attrs?.wrap, kids };
+    };
+    const want = { wrap: 'right', kids: expect.arrayContaining(['image', 'sequenceField']) };
+    expect(framed(editor.getJSON())).toMatchObject(want);
+    const doc = editor.getJSON() as never;
+    expect(framed(importDocx(await buildDocx(doc)).content)).toMatchObject(want);
+    expect(framed(importOdt(await buildOdt(doc)).content)).toMatchObject(want);
+    editor.destroy();
+  });
+});
+
 describe('category names', () => {
   it('reads both spellings of the picture counter', () => {
     expect(ODF_SEQ_CATEGORY.Illustration).toBe('figure'); // LibreOffice's
