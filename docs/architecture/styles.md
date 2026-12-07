@@ -30,6 +30,16 @@ a heading style as the second (as LibreOffice does); DOCX writes `w:outlineLvl` 
 a direct one beating the style's on import, and numbers the first with the chapters through its
 own `w:numPr`, as LibreOffice writes it. Not in a cell, list item or note (they carry no style).
 
+**No space between paragraphs of the same style** (ODF `style:contextual-spacing`, DOCX
+`w:contextualSpacing`) is `ParaProps.contextualSpacing` and the block attr of the same name
+(true/false over the style's, null takes it); the paragraph dialog and the style manager set it.
+`paragraphStyle.ts` decorates siblings of one rendered style (`blockStyleName`): `pm-ctx-before`
+on a block whose setting is on and whose predecessor matches, `pm-ctx-after` likewise below;
+`editor.css` zeroes `--space-before`/`--space-after` and the margin there, so pagination measures
+it. Same style means the same named style (ODF automatic styles are looked through). **Limit:** a
+list item's or cell's paragraph carries no style name, so both importers resolve the rule into
+its spacing there, as before, and it is not written back.
+
 Enter at the end of a block opens one in the style's `next` (`applyNextStyle`, run by the split in
 `pageBreak.ts`), a heading if that style has an outline level; no `next` means the style itself,
 as in both formats (ODF `style:next-style-name`, DOCX `w:next`), and a name the sheet lacks means

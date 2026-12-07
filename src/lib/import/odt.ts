@@ -2341,6 +2341,8 @@ function paraPropsFromOdf(props: PropMap, resolver: StyleResolver): ParaProps {
   }
   if (pad) out.borderPadding = snapPt(pad);
   if (props['style:join-border'] === 'false' && (out.borderTop || out.borderRight || out.borderBottom || out.borderLeft)) out.borderJoin = false;
+  const ctxSp = props['style:contextual-spacing'];
+  if (ctxSp === 'true' || ctxSp === 'false') out.contextualSpacing = ctxSp === 'true';
   return out;
 }
 
@@ -2661,7 +2663,12 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   // sits there: a 0.
   if (attrs.breakBefore === 'page' && !master && kind === 'body' && ctx.bodyBlocks > 0 && ctx.breakDropsSpace
     && (lengthToPt(paraProps['fo:margin-top']) ?? 0) > 0) attrs.spaceBefore = 0;
-  if (paraProps['style:contextual-spacing'] === 'true') applyContextualSpacing(el, styleName, attrs);
+  // A body block keeps the flag where it differs from its style's, drawn by paragraphStyle.ts;
+  // anywhere else the block carries no style name, so the rule resolves into its spacing.
+  const ctxOwn = paraProps['style:contextual-spacing'] === 'true';
+  if (kind === 'body') {
+    if (ctxOwn !== (named ? resolver.paraProps(named)['style:contextual-spacing'] === 'true' : false)) attrs.contextualSpacing = ctxOwn;
+  } else if (ctxOwn) applyContextualSpacing(el, styleName, attrs, resolver);
   if (master) {
     // Naming a master *is* a page break, even where the page already uses that one
     // (probed) — which is how a book starts every chapter on a fresh page. Only the
@@ -2886,8 +2893,10 @@ function blockAttrs(paraProps: PropMap, textProps: PropMap, defaults: BlockDefau
 // style:contextual-spacing drops a paragraph's own spacing towards a neighbour of the
 // same style — LibreOffice's List styles carry it. The editor has no such mode, so the
 // suppressed side becomes an explicit 0, as the docx path does for w:contextualSpacing.
-function applyContextualSpacing(el: Element, styleName: string | null, attrs: Record<string, unknown>): void {
-  const same = (sib: Element | null) => !!sib && sib.getAttributeNS(NS.text, 'style-name') === styleName;
+function applyContextualSpacing(el: Element, styleName: string | null, attrs: Record<string, unknown>, resolver: StyleResolver): void {
+  // Same style is the same named style: automatic styles differ by their direct formatting.
+  const own = resolver.namedAncestor(styleName);
+  const same = (sib: Element | null) => !!sib && resolver.namedAncestor(sib.getAttributeNS(NS.text, 'style-name')) === own;
   if (same(flowSibling(el, 'previous'))) attrs.spaceBefore = 0;
   if (same(flowSibling(el, 'next'))) attrs.spaceAfter = 0;
 }

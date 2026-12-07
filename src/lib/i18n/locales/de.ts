@@ -1508,6 +1508,7 @@ const de: Messages = {
     tabsButton: 'Tabstopps…',
     outlineLevel: 'Gliederungsebene',
     outlineBody: 'Textkörper',
+    contextualSpacing: 'Keinen Abstand zwischen Absätzen derselben Vorlage einfügen',
   },
   tabsDialog: {
     clearAll: 'Alle löschen',

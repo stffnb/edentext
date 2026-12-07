@@ -1,6 +1,9 @@
 import { Extension } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { DEFAULT_STYLE, headingStyleName, type StyleSheet } from '../../styles/styleSheet';
+import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import { DEFAULT_STYLE, headingStyleName, resolveStyle, type StyleSheet } from '../../styles/styleSheet';
+import { SHEET_CHANGED } from './listMarker';
 import { DEFAULT_SHORTCUTS } from '../shortcuts';
 import { inNote } from './notes';
 import { UNFORMATTED_MARKS } from './trackChanges';
@@ -15,7 +18,7 @@ import { UNFORMATTED_MARKS } from './trackChanges';
 const DIRECT_ATTRS = [
   'textAlign', 'lineHeight', 'spaceBefore', 'spaceAfter', 'fontSize',
   'indent', 'indentChars', 'indentRight', 'indentRightChars', 'indentFirst', 'indentFirstChars',
-  'backgroundColor', 'borderTop', 'borderRight', 'borderBottom', 'borderLeft',
+  'backgroundColor', 'borderTop', 'borderRight', 'borderBottom', 'borderLeft', 'contextualSpacing',
 ];
 
 // A block in these renders by its level alone and carries no style name, so an outline
@@ -159,7 +162,63 @@ export const ParagraphStyle = Extension.create<{ types: string[]; sheet: () => S
   addKeyboardShortcuts() {
     return { [DEFAULT_SHORTCUTS.clearFormatting]: () => this.editor.commands.clearDirectFormatting() };
   },
+
+  // "No space between paragraphs of the same style": the block's own setting, else its
+  // style's, drops its space above under a like neighbour and below over one.
+  addProseMirrorPlugins() {
+    const types = new Set(this.options.types);
+    const sheet = this.options.sheet;
+    const key = new PluginKey<DecorationSet>('contextualSpacing');
+    return [new Plugin<DecorationSet>({
+      key,
+      state: {
+        init: (_, state) => contextualDecorations(state.doc, types, sheet()),
+        apply: (tr, old) => (tr.docChanged || tr.getMeta(SHEET_CHANGED) ? contextualDecorations(tr.doc, types, sheet()) : old),
+      },
+      props: { decorations: (state) => key.getState(state) },
+    })];
+  },
 });
+
+// Siblings in one parent only: the doc, a columns section, a cell or a frame. A list item's
+// paragraphs carry no style name, so the importers resolve the rule there into the spacing.
+function contextualDecorations(doc: PMNode, types: Set<string>, sheet: StyleSheet): DecorationSet {
+  const byStyle = new Map<string, boolean>();
+  const styled = (name: string) => {
+    let on = byStyle.get(name);
+    if (on === undefined) byStyle.set(name, (on = resolveStyle(sheet, name).para.contextualSpacing === true));
+    return on;
+  };
+  let any = Object.keys(sheet.paragraph).some(styled);
+  if (!any) doc.descendants((n) => {
+    if (types.has(n.type.name) && n.attrs.contextualSpacing === true) any = true;
+    return !any && !n.isTextblock;
+  });
+  if (!any) return DecorationSet.empty;
+  const decos: Decoration[] = [];
+  const walk = (parent: PMNode, start: number) => {
+    let prev: { node: PMNode; style: string } | null = null;
+    parent.forEach((node, offset) => {
+      const pos = start + offset;
+      if (!types.has(node.type.name)) {
+        prev = null;
+        if (!node.isTextblock && !node.isLeaf && node.type.name !== 'listItem') walk(node, pos + 1);
+        return;
+      }
+      const style = blockStyleName(node);
+      const on = (n: PMNode, s: string) => (n.attrs.contextualSpacing as boolean | null) ?? styled(s);
+      if (prev && prev.style === style) {
+        if (on(node, style)) decos.push(Decoration.node(pos, pos + node.nodeSize, { class: 'pm-ctx-before' }));
+        const before = pos - prev.node.nodeSize;
+        if (on(prev.node, style)) decos.push(Decoration.node(before, pos, { class: 'pm-ctx-after' }));
+      }
+      prev = { node, style };
+    });
+  };
+  walk(doc, 0);
+  decos.sort((a, b) => a.from - b.from);
+  return decos.length ? DecorationSet.create(doc, decos) : DecorationSet.empty;
+}
 
 // The style a block renders with: its own, else the heading level's, else Standard.
 export function blockStyleName(node: { type: { name: string }; attrs?: Record<string, unknown> } | null): string {

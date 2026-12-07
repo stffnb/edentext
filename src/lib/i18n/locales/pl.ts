@@ -1523,6 +1523,7 @@ const pl: Messages = {
     tabsButton: 'Tabulatory…',
     outlineLevel: 'Poziom konspektu',
     outlineBody: 'Tekst podstawowy',
+    contextualSpacing: 'Nie dodawaj odstępu między akapitami o tym samym stylu',
   },
   tabsDialog: {
     clearAll: 'Wyczyść wszystko',

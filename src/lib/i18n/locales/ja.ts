@@ -1504,6 +1504,7 @@ const ja: Messages = {
     tabsButton: 'タブ…',
     outlineLevel: 'アウトライン レベル',
     outlineBody: '本文',
+    contextualSpacing: '同じスタイルの段落間にスペースを追加しない',
   },
   tabsDialog: {
     clearAll: 'すべてクリア',

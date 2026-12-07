@@ -1503,6 +1503,7 @@ const es: Messages = {
     tabsButton: 'Tabulaciones…',
     outlineLevel: 'Nivel de esquema',
     outlineBody: 'Texto independiente',
+    contextualSpacing: 'No agregar espacio entre párrafos del mismo estilo',
   },
   tabsDialog: {
     clearAll: 'Eliminar todas',

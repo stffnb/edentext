@@ -1499,6 +1499,7 @@ const id: Messages = {
     tabsButton: 'Tab…',
     outlineLevel: 'Tingkat kerangka',
     outlineBody: 'Teks isi',
+    contextualSpacing: 'Jangan tambahkan spasi di antara paragraf dengan gaya yang sama',
   },
   tabsDialog: {
     clearAll: 'Hapus Semua',

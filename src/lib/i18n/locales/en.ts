@@ -1518,6 +1518,7 @@ const en = {
     tabsButton: 'Tabs…',
     outlineLevel: 'Outline level',
     outlineBody: 'Body text',
+    contextualSpacing: "Don't add space between paragraphs of the same style",
   },
   tabsDialog: {
     clearAll: 'Clear All',

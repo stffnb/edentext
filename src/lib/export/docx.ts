@@ -3432,11 +3432,13 @@ function paragraphProps(node: TiptapNode, opts: ParaOpts): IParagraphPropertiesO
     // w:outlineLvl — the locale- and name-independent heading signal. A heading wearing
     // a style of its own ("Appendix 1") has nothing else that says what level it is.
     // A heading style's paragraph that is body text says so (9), or Word takes the style's level.
-    outlineLevel: node.type === 'heading' ? ((attrs.level as number) ?? 1) - 1
+    // Level 10 has none (9 is body text): its Heading10 style names it.
+    outlineLevel: node.type === 'heading' ? (((attrs.level as number) ?? 1) <= 9 ? ((attrs.level as number) ?? 1) - 1 : undefined)
       : node.type === 'paragraph' && exportSheet.paragraph[styleOf(node)]?.outlineLevel ? 9 : undefined,
     widowControl: attrs.widowControl === false ? false : undefined,
     keepNext: typeof attrs.keepNext === 'boolean' ? attrs.keepNext : undefined,
     keepLines: attrs.keepLines === true || undefined,
+    contextualSpacing: typeof attrs.contextualSpacing === 'boolean' ? attrs.contextualSpacing : undefined,
     // w:bidi — the block's own base direction (textDirection.ts).
     bidirectional: attrs.dir === 'rtl' ? true : attrs.dir === 'ltr' ? false : undefined,
     tabStops: stops.length
@@ -4146,6 +4148,7 @@ function paragraphStyleOf(style: Style, sheet: StyleSheet): IParagraphStyleOptio
     };
   }
   if (style.outlineLevel) paragraph.keepNext = true;
+  if (typeof p.contextualSpacing === 'boolean') paragraph.contextualSpacing = p.contextualSpacing;
   // The style's own colored field and rule lines.
   const shading = paraShadingOf(p);
   if (shading) paragraph.shading = shading;

@@ -1501,6 +1501,7 @@ const pt: Messages = {
     tabsButton: 'Tabulações…',
     outlineLevel: 'Nível de destaque',
     outlineBody: 'Corpo do texto',
+    contextualSpacing: 'Não adicionar espaço entre parágrafos do mesmo estilo',
   },
   tabsDialog: {
     clearAll: 'Limpar tudo',

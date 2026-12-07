@@ -931,6 +931,15 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   margin-bottom: 0 !important;
   padding-bottom: var(--space-after, 0);
 }
+/* No space between paragraphs of the same style (paragraphStyle.ts decorates the pair):
+   zeroed in both spacing models, which read these properties, so pagination measures it. */
+.paper .tiptap .pm-ctx-before {
+  --space-before: 0pt !important;
+}
+.paper .tiptap .pm-ctx-after {
+  --space-after: 0pt !important;
+  margin-bottom: 0 !important;
+}
 /* A heading stays with the text it introduces across a column break, as it does
    across a page break (keep-with-next is implied for headings in both products). */
 .paper .tiptap .columns-node :is(h1, h2, h3, h4, h5, h6, h7, h8, h9, h10) {

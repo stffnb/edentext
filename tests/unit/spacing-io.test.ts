@@ -6,6 +6,9 @@ import { DEFAULT_MARGINS } from '../../src/lib/storage/pageMargins';
 import { importOdt } from '../../src/lib/import/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importDocx } from '../../src/lib/import/docx';
+import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
+import { putStyle } from '../../src/lib/styles/sheet.svelte';
+import { open } from '../trackChangesCases';
 
 type N = any;
 
@@ -75,5 +78,41 @@ describe('spacing at the start of a page', () => {
     const docx = await buildDocx(doc, ...args, ...rest);
     expect(strFromU8(unzipSync(docx)['word/settings.xml'])).toContain('<w:suppressSpBfAfterPgBrk/>');
     expect(importDocx(docx).spacingAtPageStart).toBe(false);
+  });
+});
+
+// "No space between paragraphs of the same style" is a setting of the style or the block,
+// kept in both formats and drawn by dropping the space between like neighbours.
+describe('contextual spacing', () => {
+  const para = (text: string, attrs: N = {}) => ({ type: 'paragraph', attrs, content: [{ type: 'text', text }] });
+  const doc: N = { type: 'doc', content: [
+    para('a', { styleName: 'Quotations', spaceAfter: 6 }), para('b', { styleName: 'Quotations', contextualSpacing: false, spaceBefore: 6 }), para('c'),
+  ] };
+  const ctx = (d: N) => d.content.map((b: N) => [b.attrs?.contextualSpacing ?? null, b.attrs?.spaceBefore ?? null, b.attrs?.spaceAfter ?? null]);
+  const want = [[null, null, 6], [false, 6, null], [null, null, null]];
+  const sheet = builtinStyleSheet();
+  sheet.paragraph['Quotations'].para.contextualSpacing = true;
+  const margins = { top: 2, bottom: 2, left: 2, right: 2 };
+
+  it('round-trips a block and a style setting through ODT and DOCX', async () => {
+    const odt = importOdt(await buildOdt(doc, margins, 'portrait', undefined, null, 'A4', sheet));
+    expect(ctx(odt.content)).toEqual(want);
+    expect(odt.styles.paragraph['Quotations'].para.contextualSpacing).toBe(true);
+    const docx = importDocx(await buildDocx(doc, margins, 'portrait', undefined, null, 'A4', sheet));
+    expect(ctx(docx.content)).toEqual(want);
+    expect(docx.styles!.paragraph['Quotations'].para.contextualSpacing).toBe(true);
+  });
+
+  it('drops the space between like neighbours only', () => {
+    putStyle({ ...sheet.paragraph['Quotations'] });
+    const e = open(doc);
+    const classes = () => Array.from(e.view.dom.children).map((el) => ['pm-ctx-before', 'pm-ctx-after'].filter((c) => el.classList.contains(c)).join(' '));
+    // The second block opted out; the first keeps the style's setting.
+    expect(classes()).toEqual(['pm-ctx-after', '', '']);
+    e.commands.setTextSelection(4);
+    e.commands.updateAttributes('paragraph', { contextualSpacing: null });
+    expect(classes()).toEqual(['pm-ctx-after', 'pm-ctx-before', '']);
+    e.destroy();
+    putStyle({ ...sheet.paragraph['Quotations'], para: { ...sheet.paragraph['Quotations'].para, contextualSpacing: undefined } });
   });
 });

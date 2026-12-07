@@ -1520,6 +1520,7 @@ const ar: Messages = {
     tabsButton: 'علامات الجدولة…',
     outlineLevel: 'مستوى المخطط التفصيلي',
     outlineBody: 'نص أساسي',
+    contextualSpacing: 'عدم إضافة مسافة بين الفقرات ذات النمط نفسه',
   },
   tabsDialog: {
     clearAll: 'مسح الكل',

@@ -1502,6 +1502,7 @@ const zhHans: Messages = {
     tabsButton: '制表位…',
     outlineLevel: '大纲级别',
     outlineBody: '正文文本',
+    contextualSpacing: '不在相同样式的段落间添加间距',
   },
   tabsDialog: {
     clearAll: '全部清除',

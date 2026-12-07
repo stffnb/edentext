@@ -1032,6 +1032,10 @@
           </label>
         </div>
 
+        <label class="check"><input type="checkbox" checked={resolved.para.contextualSpacing === true}
+          onchange={(e) => { const on = e.currentTarget.checked; const parent = style.parent ? resolveStyle(sheet, style.parent, family).para.contextualSpacing === true : false; edit({ para: { contextualSpacing: on === parent ? undefined : on } }); }} />
+          {t().paragraphDialog.contextualSpacing}</label>
+
         <div class="row">
           <label>{withUnit(t().styles.indentFirst)}
             <input type="number" {...lengthAttrs(style.para.indentFirst, -20, 20)}

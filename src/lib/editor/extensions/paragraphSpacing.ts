@@ -46,6 +46,17 @@ export const ParagraphSpacing = Extension.create({
               };
             },
           },
+          // true/false: the block's own "no space between paragraphs of the same style"
+          // (ODF style:contextual-spacing, DOCX w:contextualSpacing); null: its style's.
+          contextualSpacing: {
+            default: null,
+            parseHTML: (element: HTMLElement) => {
+              const v = element.getAttribute('data-contextual-spacing');
+              return v === 'true' ? true : v === 'false' ? false : null;
+            },
+            renderHTML: (attributes: Record<string, unknown>) =>
+              typeof attributes.contextualSpacing === 'boolean' ? { 'data-contextual-spacing': String(attributes.contextualSpacing) } : {},
+          },
           spaceAfter: {
             default: null,
             parseHTML: (element: HTMLElement) =>

@@ -2623,7 +2623,8 @@ function applyEmptyLineFontSizes(odtBytes: Uint8Array): Uint8Array {
 // each the raw value (canonical border '<W>pt <line> #RRGGBB' is a valid fo:border) or '',
 // then a widow flag, the right indent, a keep-with-next flag, the writing mode, a
 // no-hyphenation flag, the paragraph's two language tags, an off-the-grid flag and the
-// first-line and left indents in characters, then the gap to the rules.
+// first-line and left indents in characters, then the gap to the rules, the join flag
+// and the contextual spacing flag.
 // '' when it needs none.
 function paraBoxSpec(attrs: TiptapNode['attrs']): string {
   const s = paraStyleFromAttrs(attrs);
@@ -2641,14 +2642,15 @@ function paraBoxSpec(attrs: TiptapNode['attrs']): string {
   const wm = writingModeOf(s.dir);
   const lang = s.lang ?? '';
   const langAsian = s.langAsian ?? '';
-  if (!s.background && !s.borderTop && !s.borderRight && !s.borderBottom && !s.borderLeft && !noWidow && !right && !keepNext && !keepLines && !wm && !noHyphen && !lang && !langAsian && !noSnap && !chars && !leftChars) return '';
+  const contextual = typeof attrs?.contextualSpacing === 'boolean' ? (attrs.contextualSpacing ? 'c1' : 'c0') : '';
+  if (!s.background && !s.borderTop && !s.borderRight && !s.borderBottom && !s.borderLeft && !noWidow && !right && !keepNext && !keepLines && !wm && !noHyphen && !lang && !langAsian && !noSnap && !chars && !leftChars && !contextual) return '';
   return [s.background, s.borderTop, s.borderRight, s.borderBottom, s.borderLeft]
     .map((v) => v ?? '')
-    .concat(noWidow ? 'w0' : '', right, keepNext ? (attrs?.keepNext ? 'k1' : 'k0') : '', keepLines ? 'g1' : '', wm ?? '', noHyphen ? 'h0' : '', lang, langAsian, noSnap ? 's0' : '', chars ? `${chars}ic` : '', leftChars ? `${leftChars}ic` : '', s.borderPadding != null ? `${s.borderPadding}pt` : '', s.borderJoin === false ? 'j0' : '').join('|');
+    .concat(noWidow ? 'w0' : '', right, keepNext ? (attrs?.keepNext ? 'k1' : 'k0') : '', keepLines ? 'g1' : '', wm ?? '', noHyphen ? 'h0' : '', lang, langAsian, noSnap ? 's0' : '', chars ? `${chars}ic` : '', leftChars ? `${leftChars}ic` : '', s.borderPadding != null ? `${s.borderPadding}pt` : '', s.borderJoin === false ? 'j0' : '', contextual).join('|');
 }
 
 function boxSpecToProps(spec: string): string {
-  const [bg, bt, br, bb, bl, widow, marginRight, keepNext, keepLines, writingMode, , , , snap, firstChars, leftChars, pad, join] = spec.split('|');
+  const [bg, bt, br, bb, bl, widow, marginRight, keepNext, keepLines, writingMode, , , , snap, firstChars, leftChars, pad, join, contextual] = spec.split('|');
   const props: string[] = [];
   if (bg) props.push(`fo:background-color="${bg}"`);
   for (const [v, side] of [[bt, 'top'], [br, 'right'], [bb, 'bottom'], [bl, 'left']] as const) {
@@ -2666,6 +2668,7 @@ function boxSpecToProps(spec: string): string {
   if (snap === 's0') props.push('style:snap-to-layout-grid="false"');
   if (firstChars) props.push(`loext:text-indent="${firstChars}"`);
   if (leftChars) props.push(`loext:margin-left="${leftChars}"`);
+  if (contextual) props.push(`style:contextual-spacing="${contextual === 'c1'}"`);
   return props.join(' ');
 }
 
@@ -2741,6 +2744,8 @@ function ownStyleAttrs(style: { para: Record<string, unknown>; text: Record<stri
     if (p.borderPadding != null) para[`fo:padding-${side}`] = `${p.borderPadding}pt`;
     if (style.para.borderJoin === false) para['style:join-border'] = 'false';
   }
+  const contextual = (style.para as ParaProps).contextualSpacing;
+  if (typeof contextual === 'boolean') para['style:contextual-spacing'] = String(contextual);
   const text: Record<string, string> = {};
   if (t.fontFamily) {
     // The registry holds the on-screen family; the file declares its metric twin.

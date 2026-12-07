@@ -1518,6 +1518,7 @@ const el: Messages = {
     tabsButton: 'Στηλοθέτες…',
     outlineLevel: 'Επίπεδο διάρθρωσης',
     outlineBody: 'Σώμα κειμένου',
+    contextualSpacing: 'Να μην προστίθεται διάστημα μεταξύ παραγράφων του ίδιου στυλ',
   },
   tabsDialog: {
     clearAll: 'Διαγραφή όλων',

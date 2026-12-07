@@ -1517,6 +1517,7 @@ const ru: Messages = {
     tabsButton: 'Табуляция…',
     outlineLevel: 'Уровень структуры',
     outlineBody: 'Основной текст',
+    contextualSpacing: 'Не добавлять интервал между абзацами одного стиля',
   },
   tabsDialog: {
     clearAll: 'Удалить все',

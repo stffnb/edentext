@@ -44,6 +44,8 @@ export type ParaProps = {
   borderPadding?: number;
   // false: like neighbours of the style keep a box each (ODF join-border, DOCX w:between).
   borderJoin?: false;
+  // No space above or below where the neighbour has the same style (both formats' flag).
+  contextualSpacing?: boolean;
 };
 
 export type TextProps = {

@@ -1503,6 +1503,7 @@ const zhHant: Messages = {
     tabsButton: '定位點…',
     outlineLevel: '大綱階層',
     outlineBody: '本文',
+    contextualSpacing: '相同樣式的段落之間不加上間距',
   },
   tabsDialog: {
     clearAll: '全部清除',

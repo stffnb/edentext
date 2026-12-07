@@ -1504,6 +1504,7 @@ const ko: Messages = {
     tabsButton: '탭…',
     outlineLevel: '개요 수준',
     outlineBody: '본문',
+    contextualSpacing: '같은 스타일의 단락 사이에 공백 추가 안 함',
   },
   tabsDialog: {
     clearAll: '모두 지우기',

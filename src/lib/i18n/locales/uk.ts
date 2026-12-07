@@ -1517,6 +1517,7 @@ const uk: Messages = {
     tabsButton: 'Табуляція…',
     outlineLevel: 'Рівень структури',
     outlineBody: 'Основний текст',
+    contextualSpacing: 'Не додавати інтервал між абзацами одного стилю',
   },
   tabsDialog: {
     clearAll: 'Видалити всі',

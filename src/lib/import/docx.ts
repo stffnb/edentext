@@ -1647,6 +1647,8 @@ function collectStyleSheet(ctx: Ctx): StyleSheet {
       para: ownProps(stylePara(ctx, id), stylePara(ctx, parentId)),
       text: ownProps(styleText(ctx, id), styleText(ctx, parentId)),
     };
+    const contextual = ctx.styles.paragraphContextualSpacing(id);
+    if (contextual !== ctx.styles.paragraphContextualSpacing(parentId)) style.para.contextualSpacing = contextual;
     const level = /^Heading (\d+)$/.exec(name);
     if (level) style.outlineLevel = Number(level[1]);
     sheet.paragraph[name] = style;
@@ -1747,7 +1749,7 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
     const def = blockAttrs(null, kind, level, null, ctx.styles.paragraphSpacing(ctx.styles.defaultParagraphStyle()));
     for (const key of ['spaceBefore', 'spaceAfter', 'lineHeight']) if (attrs[key] === def[key]) delete attrs[key];
   }
-  applyContextualSpacing(el, ppr, ctx, styleId, attrs);
+  applyContextualSpacing(el, ppr, ctx, styleId, attrs, kind);
   applyAutoSpacing(el, ppr, ctx, styleId, attrs);
   const hiddenMark = paragraphMarkHidden(ppr, ctx);
   if (hiddenMark != null) attrs.hiddenMark = hiddenMark;
@@ -1908,9 +1910,16 @@ function tableKeepsNext(rows: Node[]): boolean {
 // w:contextualSpacing drops a paragraph's own spacing towards a neighbour of the same
 // style — Word's List Paragraph carries it, which is why list points sit line-tight. The
 // editor has no such mode, so the suppressed side becomes an explicit 0.
-function applyContextualSpacing(el: Element, ppr: Element | null, ctx: Ctx, styleId: string | null, attrs: Record<string, unknown>): void {
+function applyContextualSpacing(el: Element, ppr: Element | null, ctx: Ctx, styleId: string | null, attrs: Record<string, unknown>, kind: BlockKind): void {
   const direct = fc(ppr, 'contextualSpacing');
-  if (!(direct ? onOff(direct) : ctx.styles.paragraphContextualSpacing(styleId))) return;
+  const styled = ctx.styles.paragraphContextualSpacing(styleId);
+  // A body block keeps the flag where it differs from its style's, drawn by paragraphStyle.ts;
+  // anywhere else the block carries no style name, so the rule resolves into its spacing.
+  if (kind === 'body') {
+    if (direct && onOff(direct) !== styled) attrs.contextualSpacing = onOff(direct);
+    return;
+  }
+  if (!(direct ? onOff(direct) : styled)) return;
   const sameStyle = (sib: Element | null) =>
     !!sib && sib.namespaceURI === W && sib.localName === 'p' && styleIdOf(fc(sib, 'pPr'), ctx) === styleId;
   if (sameStyle(el.previousElementSibling)) attrs.spaceBefore = 0;
@@ -2050,8 +2059,9 @@ function headingLevelOf(ppr: Element | null, ctx: Ctx): number | null {
   const olEl = fc(ppr, 'outlineLvl');
   const n = olEl ? parseInt(wVal(olEl) ?? '', 10) : NaN;
   if (Number.isFinite(n) && n >= 0 && n <= 8) return clamp(n + 1);
-  if (n === 9) return null;
   const ps = fc(ppr, 'pStyle');
+  // Earlier exports wrote level 10's heading with a 9 beside its Heading10 style.
+  if (n === 9 && !/^Heading\s?10$/i.test((ps && wVal(ps)) ?? '')) return null;
   const id = ps ? wVal(ps) : null;
   if (id) {
     const m = /^Heading\s?(10|[1-9])$/i.exec(id);

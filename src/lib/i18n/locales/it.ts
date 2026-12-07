@@ -1500,6 +1500,7 @@ const it: Messages = {
     tabsButton: 'Tabulazioni…',
     outlineLevel: 'Livello struttura',
     outlineBody: 'Corpo del testo',
+    contextualSpacing: 'Non aggiungere spazio tra paragrafi dello stesso stile',
   },
   tabsDialog: {
     clearAll: 'Elimina tutte',

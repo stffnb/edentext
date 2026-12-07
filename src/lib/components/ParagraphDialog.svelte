@@ -7,6 +7,9 @@
   import { blockFontSize } from '../utils/fontSize';
   import { atLeastPt, atLeastValue, exactPt } from '../utils/lineSpacing';
   import { MAX_HEADING_LEVEL } from '../styles/headings';
+  import { resolveStyle } from '../styles/styleSheet';
+  import { styleSheet } from '../styles/sheet.svelte';
+  import { blockStyleName } from '../editor/extensions/paragraphStyle';
 
   type Unit = 'cm' | 'chars';
   type Field = 'left' | 'right' | 'first';
@@ -88,6 +91,10 @@
   // A heading's level, '' for body text; a selection's first block answers for it.
   let outlineLevel = $derived(tick >= 0 && editor?.isActive('heading') ? String(editor.getAttributes('heading').level ?? 1) : '');
   const LEVELS = Array.from({ length: MAX_HEADING_LEVEL }, (_, i) => i + 1);
+
+  // The block's own setting, else its style's; one equal to the style's is stored as none.
+  let styleContextual = $derived(tick >= 0 && editor ? resolveStyle(styleSheet(), blockStyleName(editor.state.selection.$from.parent)).para.contextualSpacing === true : false);
+  let contextual = $derived(read<boolean | null>('contextualSpacing', null) ?? styleContextual);
 
   let breakBefore = $derived(read<string | null>('breakBefore', null) === 'page');
   // widowControl is on unless a paragraph turned it off; the other two are off unless set.
@@ -202,6 +209,11 @@
         <label class="row newline"><span>{t().ribbon.spaceBefore}</span><input type="text" inputmode="decimal" value={num(spaceBefore)} onchange={(e) => setNumber('spaceBefore', (e.currentTarget as HTMLInputElement).value)} /><em>pt</em></label>
         <label class="row"><span>{t().ribbon.spaceAfter}</span><input type="text" inputmode="decimal" value={num(spaceAfter)} onchange={(e) => setNumber('spaceAfter', (e.currentTarget as HTMLInputElement).value)} /><em>pt</em></label>
 
+        <label class="check wide">
+          <input type="checkbox" checked={contextual === true} onchange={(e) => { const v = (e.currentTarget as HTMLInputElement).checked; setAttr('contextualSpacing', v === styleContextual ? null : v); }} />
+          <span>{t().paragraphDialog.contextualSpacing}</span>
+        </label>
+
         <label class="row newline">
           <span>{t().toolbarExpanded.lineSpacing}</span>
           <select value={lineKind} onchange={(e) => pickLineKind((e.currentTarget as HTMLSelectElement).value)}>
@@ -309,6 +321,7 @@
 
   .flow { display: flex; flex-direction: column; gap: 8px; }
   .check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .check.wide { grid-column: 1 / -1; }
 
   /* Wraps at the dialog width rather than widening it. */
   .hint { width: 0; min-width: 100%; color: var(--color-text-muted); font-size: 0.78rem; }

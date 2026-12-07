@@ -1511,6 +1511,7 @@ const fr: Messages = {
     tabsButton: 'Tabulations…',
     outlineLevel: 'Niveau hiérarchique',
     outlineBody: 'Corps de texte',
+    contextualSpacing: "Ne pas ajouter d'espace entre les paragraphes du même style",
   },
   tabsDialog: {
     clearAll: 'Tout supprimer',

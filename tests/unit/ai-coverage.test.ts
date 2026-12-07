@@ -90,6 +90,7 @@ const SCHEMA: Record<string, Entry> = {
   'paragraph.borderBottom': same('paragraph.borderTop'),
   'paragraph.borderLeft': same('paragraph.borderTop'),
   'paragraph.borderJoin': IMPORT,
+  'paragraph.contextualSpacing': todo('no space between paragraphs of the same style (the paragraph dialog sets it); the dialect has no token for it'),
   'paragraph.borderPadding': na('the gap to the rule: read from files, a rule drawn here sets one point'),
   'paragraph.fontSize': na('the paragraph mark\'s own font, which follows its text'),
   'paragraph.fontFamily': same('paragraph.fontSize'),
