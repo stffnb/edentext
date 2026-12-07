@@ -2,6 +2,7 @@ import type { ChainedCommands, Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { NodeSelection } from '@tiptap/pm/state';
 import { isInTable } from './extensions/tableSelection';
+import { TABLE_MOVES, TABLE_SELECTS, tableMoveState } from '../components/tableCells';
 import { t } from '../i18n/i18n.svelte';
 import { withShortcut } from '../i18n/shortcut';
 import { shortcutHint } from './shortcuts';
@@ -30,7 +31,7 @@ import { reading } from '../collab/reading.svelte';
 // data + closures — ContextMenu.svelte only renders it.
 export type MenuEntry =
   | { kind: 'sep' }
-  | { kind: 'item'; label: string; hint?: string; disabled?: boolean; strong?: boolean; checked?: boolean; reads?: boolean; run: () => void }
+  | { kind: 'item'; label: string; hint?: string; disabled?: boolean; title?: string; strong?: boolean; checked?: boolean; reads?: boolean; run: () => void }
   | { kind: 'sub'; label: string; items: MenuEntry[]; disabled?: boolean; title?: string };
 
 export interface SpellSection {
@@ -341,6 +342,11 @@ function tableEntries(editor: Editor, body: boolean): MenuEntry[] {
       item(tm.deleteColumn, (c) => c.deleteColumn()),
       item(tm.deleteTable, (c) => c.deleteTable()),
     ] },
+    { kind: 'sub', label: tm.select, items: TABLE_SELECTS.map((s) => item(s.label(), s.cmd, !s.cmd(editor.can().chain()).run())) },
+    { kind: 'sub', label: tm.move, items: TABLE_MOVES.map((mv): MenuEntry => {
+      const { able, title } = tableMoveState(editor, mv);
+      return { ...item(mv.label(), mv.cmd, !able), hint: mv.shortcut ? shortcutHint(mv.shortcut) : undefined, title: able ? undefined : title } as MenuEntry;
+    }) },
     item(tm.mergeCells, (c) => c.mergeCells(), !can.mergeCells()),
   ];
   if (can.splitCell()) entries.push(item(tm.splitCellsAria, (c) => c.splitCell()));

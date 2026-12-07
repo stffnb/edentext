@@ -118,6 +118,13 @@ describe('context menu items', () => {
     expect(item(entries, 'Merge cells')!.disabled).toBe(true);
     item(sub('Insert').items, 'Insert row below')!.run();
     expect(editor.state.doc.firstChild!.childCount).toBe(2);
+    // A move that cannot act is greyed and says why; one that can moves.
+    const moves = sub('Move').items;
+    expect(item(moves, 'Move row up')).toMatchObject({ disabled: true, title: expect.any(String) });
+    item(moves, 'Move row down')!.run();
+    expect(editor.state.doc.firstChild!.lastChild!.textContent).toBe('ab');
+    item(sub('Select').items, 'Select table')!.run();
+    expect(editor.state.selection.toJSON().type).toBe('node');
     item(sub('Delete').items, 'Delete table')!.run();
     expect(editor.state.doc.firstChild!.type.name).not.toBe('table');
     editor.destroy();

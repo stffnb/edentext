@@ -183,7 +183,9 @@
     class:strong={entry.strong}
     role={entry.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
     aria-checked={entry.checked}
-    disabled={entry.disabled}
+    disabled={entry.disabled && !entry.title}
+    aria-disabled={entry.disabled && entry.title ? true : undefined}
+    title={entry.title}
     onpointerenter={onenter}
     onclick={() => activate(entry)}
   >
