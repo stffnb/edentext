@@ -79,8 +79,8 @@
   <div class="im-grid">
     {#each [['wrapOffset', 'posHorizontal', 'x'], ['wrapOffsetY', 'posVertical', 'y']] as const as [key, label, axis]}
       <label class="im-field" data-cmd={`framePos-${axis}`}>
-        <span>{t().image[label]} (cm)</span>
-        <input type="text" inputmode="decimal" value={offsets ? formatDecimal(offsets[axis]) : ''} disabled={!offsets}
+        <span>{t().image[label]} ({unitSymbol()})</span>
+        <input type="text" inputmode="decimal" value={offsets ? formatLength(offsets[axis]) : ''} disabled={!offsets}
           onchange={(e) => setFrameOffset(editor, key, e.currentTarget.value)} />
       </label>
     {/each}

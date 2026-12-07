@@ -5,7 +5,7 @@
   import { activeTabStops, OPEN_TABS_DIALOG_EVENT, type TabAlign, type TabStop } from '../editor/extensions/tabStops';
   import { t } from '../i18n/i18n.svelte';
   import { scaleMarks, snapCm, snapStepCm } from './rulerScale';
-  import { lengthUnit } from '../i18n/lengthUnit.svelte';
+  import { formatLength, lengthUnit } from '../i18n/lengthUnit.svelte';
 
   // Horizontal ruler: the tab stops and indents of the block the cursor is in.
   // Positions are cm from the text margin the block starts at, the attr's own origin:
@@ -257,7 +257,7 @@
           aria-valuemin={0}
           aria-valuemax={Math.round(maxMargin(edge) * 100) / 100}
           aria-valuenow={Math.round(margins[edge] * 100) / 100}
-          aria-valuetext={`${formatDecimal(Math.round(margins[edge] * 100) / 100)} cm`}
+          aria-valuetext={formatLength(margins[edge], true)}
           title={marginLabel(edge)}
           onpointerdown={(e) => grabMargin(e, edge)}
           onkeydown={(e) => marginKey(e, edge)}
