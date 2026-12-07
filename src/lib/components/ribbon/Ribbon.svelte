@@ -94,7 +94,7 @@
     onSelectTheme,
     pdfBusy = false,
     hasPassword = false,
-    onNew, onNewFromTemplate, onOpen, onSave, onSaveAs, onSaveTemplate, onExportPdf, onPdfOptions, onExportText, onPrintPdf, onPrint, onAbout, onSettings, onDocProperties, onCollab, onBrowserDocuments, onVersionHistory, onProtect, onAutoCorrect, onAutoText, onNewComment, onReviewSettings,
+    onNew, onNewFromTemplate, onOpen, onSave, onSaveAs, onSaveCopy, onRename, onSaveTemplate, onExportPdf, onPdfOptions, onExportText, onPrintPdf, onPrint, onAbout, onSettings, onDocProperties, onCollab, onBrowserDocuments, onVersionHistory, onProtect, onAutoCorrect, onAutoText, onNewComment, onReviewSettings,
     navigatorOpen = false, onToggleNavigator,
     aiOpen = false, onToggleAi,
     recentFiles = [], onOpenRecent, onForgetRecent,
@@ -146,6 +146,8 @@
     onOpen?: () => void;
     onSave?: () => void;
     onSaveAs?: (kind: 'odt' | 'docx') => void;
+    onSaveCopy?: (kind: 'odt' | 'docx') => void;
+    onRename?: () => void;
     onSaveTemplate?: () => void;
     recentFiles?: { id: string; name: string }[];
     onOpenRecent?: (id: string) => void;
@@ -333,6 +335,12 @@
             <Icon name="save" size={16} />{t().ribbon.saveAs} (.docx)
             {#if documentFormat === 'docx'}<span class="menu-key">{shortcutHint('saveAs')}</span>{/if}
           </button>
+          <button data-cmd="saveCopyOdt" onclick={() => run(() => onSaveCopy?.('odt'))} disabled={!editor || pdfBusy}>
+            <Icon name="save" size={16} />{t().ribbon.saveCopy} (.odt)
+          </button>
+          <button data-cmd="saveCopyDocx" onclick={() => run(() => onSaveCopy?.('docx'))} disabled={!editor || pdfBusy}>
+            <Icon name="save" size={16} />{t().ribbon.saveCopy} (.docx)
+          </button>
           {/if}
           <hr />
           <button data-cmd="rasterPdf" onclick={() => run(onExportPdf)} disabled={pdfBusy}>
@@ -443,7 +451,7 @@
         placeholder={namePlaceholder}
         title={t().app.documentName}
         onkeydown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()}
-        onblur={() => (documentName = documentName.trim())}
+        onblur={() => (onRename ? onRename() : (documentName = documentName.trim()))}
       />
       <span class="doc-name-ext">.{documentFormat}</span>
     </div>

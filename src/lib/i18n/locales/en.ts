@@ -1827,6 +1827,7 @@ const en = {
       headerFooter: 'Header & Footer',
     },
     saveAs: 'Save as…',
+    saveCopy: 'Save a copy…',
     saveAsHint: 'Turn this on in the browser\'s download settings: "Always ask you where to save files".',
     collapse: 'Collapse the ribbon',
     expand: 'Expand the ribbon',

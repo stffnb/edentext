@@ -1808,6 +1808,7 @@ const id: Messages = {
       headerFooter: 'Header & Footer',
     },
     saveAs: 'Simpan sebagai…',
+    saveCopy: 'Simpan salinan…',
     saveAsHint: 'Aktifkan ini di pengaturan unduhan browser: “Selalu tanyakan lokasi penyimpanan file”.',
     collapse: 'Ciutkan pita',
     expand: 'Perluas pita',

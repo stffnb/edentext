@@ -1809,6 +1809,7 @@ const it: Messages = {
       headerFooter: 'Intestazione e piè di pagina',
     },
     saveAs: 'Salva con nome…',
+    saveCopy: 'Salva una copia…',
     saveAsHint: 'Attiva questa opzione nelle impostazioni di download del browser: “Chiedi dove salvare ciascun file”.',
     collapse: 'Comprimi la barra multifunzione',
     expand: 'Espandi la barra multifunzione',

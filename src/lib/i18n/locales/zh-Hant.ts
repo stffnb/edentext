@@ -1812,6 +1812,7 @@ const zhHant: Messages = {
       headerFooter: '頁首及頁尾',
     },
     saveAs: '另存新檔…',
+    saveCopy: '儲存複本…',
     saveAsHint: '請在瀏覽器的下載設定中開啟「下載每個檔案前先詢問儲存位置」。',
     collapse: '摺疊功能區',
     expand: '展開功能區',

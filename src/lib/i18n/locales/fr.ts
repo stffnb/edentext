@@ -1820,6 +1820,7 @@ const fr: Messages = {
       headerFooter: 'En-tête et pied de page',
     },
     saveAs: 'Enregistrer sous…',
+    saveCopy: 'Enregistrer une copie…',
     saveAsHint: 'Activez cette option dans les paramètres de téléchargement du navigateur : « Toujours demander où enregistrer les fichiers ».',
     collapse: 'Réduire le ruban',
     expand: 'Développer le ruban',

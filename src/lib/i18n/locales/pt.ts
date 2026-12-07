@@ -1810,6 +1810,7 @@ const pt: Messages = {
       headerFooter: 'Cabeçalho e rodapé',
     },
     saveAs: 'Guardar como…',
+    saveCopy: 'Guardar uma cópia…',
     saveAsHint: 'Ative esta opção nas definições de transferências do navegador: «Perguntar sempre onde guardar os ficheiros».',
     collapse: 'Minimizar o friso',
     expand: 'Expandir o friso',

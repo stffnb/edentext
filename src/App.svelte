@@ -914,6 +914,16 @@
     if (h && !fileHandle) { fileHandle = h; fileModified = boundFile.modified; }
   });
 
+  // A name typed over the bound file's is a new file: the next Save asks where to put it,
+  // as Save As does, instead of writing the old file under its old name.
+  function nameCommitted() {
+    documentName = documentName.trim();
+    if (fileHandle && documentName && documentName !== docNameOfFile(fileHandle.name)) {
+      fileHandle = null;
+      saveDocFile(null);
+    }
+  }
+
   // Remember the file just opened or saved for the next reload and the next save's check.
   async function bindFile(): Promise<void> {
     const id = fileHandle && recentFiles[0]?.id;
@@ -1784,6 +1794,25 @@
     }
   }
 
+  // Save a Copy: the file is written, but the document stays bound to its own file, name,
+  // format and saved state, as Word's Save a Copy and LibreOffice's Export do.
+  async function handleSaveCopy(kind: DocumentFormat) {
+    if (!editor) return;
+    exportMenuOpen = false;
+    if (!(await ensurePassword())) return;
+    let json = editor.getJSON() as TiptapNode;
+    const name = kind === 'docx' ? suggestedFilenameDocx(json) : suggestedFilename(json);
+    try {
+      json = await picturesHere(json);
+      await saveDocument(await buildBytes(kind, json), name, kind, null, docPassword);
+      noticeLosses(kind, json);
+    } catch (err) {
+      if ((err as DOMException)?.name === 'AbortError') return;
+      console.error('[save] Failed to save a copy:', err);
+      reportLoadFailure(t().dialogs.couldNotSave, err);
+    }
+  }
+
   // A template in the document's own format (.ott, or .dotx for a .docx document). It
   // is never bound as the current file, exactly as opening one isn't.
   async function handleSaveTemplate() {
@@ -2468,6 +2497,8 @@
       onOpen={handleOpen}
       onSave={handleSave}
       onSaveAs={handleSaveAs}
+      onSaveCopy={handleSaveCopy}
+      onRename={nameCommitted}
       onSaveTemplate={handleSaveTemplate}
       recentFiles={menuRecentFiles}
       onOpenRecent={(id) => { const f = recentFiles.find((r) => r.id === id); if (f) void handleOpenRecent(f); }}
@@ -2534,7 +2565,7 @@
           placeholder={namePlaceholder}
           title={t().app.documentName}
           onkeydown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()}
-          onblur={() => (documentName = documentName.trim())}
+          onblur={nameCommitted}
         />
         <span class="doc-name-ext">.{documentFormat}</span>
         {#if dirty}<span class="doc-dirty">• {t().app.unsavedChanges}</span>{/if}
@@ -2603,6 +2634,12 @@
               </button>
               <button class="theme-option" data-cmd="saveAsDocx" onclick={() => handleSaveAs('docx')} role="menuitem">
                 <span>{t().ribbon.saveAs} (.docx)</span>
+              </button>
+              <button class="theme-option" data-cmd="saveCopyOdt" onclick={() => handleSaveCopy('odt')} role="menuitem">
+                <span>{t().ribbon.saveCopy} (.odt)</span>
+              </button>
+              <button class="theme-option" data-cmd="saveCopyDocx" onclick={() => handleSaveCopy('docx')} role="menuitem">
+                <span>{t().ribbon.saveCopy} (.docx)</span>
               </button>
               {/if}
               <button class="theme-option" data-cmd="rasterPdf" onclick={handleExportPdf} disabled={pdfBusy} role="menuitem">

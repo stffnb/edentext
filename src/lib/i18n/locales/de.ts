@@ -1817,6 +1817,7 @@ const de: Messages = {
       headerFooter: 'Kopf- und Fußzeile',
     },
     saveAs: 'Speichern unter…',
+    saveCopy: 'Kopie speichern…',
     saveAsHint: 'In den Download-Einstellungen des Browsers aktivieren: „Immer nachfragen, wo Dateien gespeichert werden sollen“.',
     collapse: 'Menüband minimieren',
     expand: 'Menüband erweitern',

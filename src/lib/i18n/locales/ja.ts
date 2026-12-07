@@ -1813,6 +1813,7 @@ const ja: Messages = {
       headerFooter: 'ヘッダーとフッター',
     },
     saveAs: '名前を付けて保存…',
+    saveCopy: 'コピーを保存…',
     saveAsHint: 'ブラウザーのダウンロード設定で「ダウンロード前に各ファイルの保存場所を確認する」をオンにしてください。',
     collapse: 'リボンを折りたたむ',
     expand: 'リボンを展開する',

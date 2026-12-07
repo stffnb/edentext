@@ -1812,6 +1812,7 @@ const es: Messages = {
       headerFooter: 'Encabezado y pie',
     },
     saveAs: 'Guardar como…',
+    saveCopy: 'Guardar una copia…',
     saveAsHint: 'Active esto en las opciones de descarga del navegador: «Preguntar dónde guardar cada archivo antes de descargarlo».',
     collapse: 'Contraer la cinta',
     expand: 'Expandir la cinta',

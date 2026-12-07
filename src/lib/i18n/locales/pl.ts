@@ -1832,6 +1832,7 @@ const pl: Messages = {
       headerFooter: 'Nagłówek i stopka',
     },
     saveAs: 'Zapisz jako…',
+    saveCopy: 'Zapisz kopię…',
     saveAsHint: 'Włącz w ustawieniach pobierania przeglądarki opcję „Pytaj, gdzie zapisać każdy plik”.',
     collapse: 'Zwiń wstążkę',
     expand: 'Rozwiń wstążkę',

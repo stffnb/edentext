@@ -1811,6 +1811,7 @@ const zhHans: Messages = {
       headerFooter: '页眉和页脚',
     },
     saveAs: '另存为…',
+    saveCopy: '保存副本…',
     saveAsHint: '请在浏览器的下载设置中打开“下载前询问每个文件的保存位置”。',
     collapse: '折叠功能区',
     expand: '展开功能区',
