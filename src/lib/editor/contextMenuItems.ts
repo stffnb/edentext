@@ -23,6 +23,7 @@ import { OPEN_CROSS_REF_DIALOG_EVENT, hasRefTargets } from './extensions/crossRe
 import { OPEN_THESAURUS_EVENT } from '../spell/thesaurus';
 import { outerOrderedListAt } from './extensions/listStyle';
 import { changesAt } from './extensions/trackChanges';
+import { noteAt } from './extensions/notes';
 import { whenUnlocked } from '../storage/trackChanges.svelte';
 import { aiEnabled, aiHostOff, OPEN_AI_CHAT_EVENT } from '../storage/ai.svelte';
 import { COMMANDS } from '../ai/commands';
@@ -132,7 +133,7 @@ export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; g
     );
   }
 
-  entries.push(...objectEntries(editor, picked, sel.from), ...commentEntries(editor));
+  entries.push(...objectEntries(editor, picked, sel.from), ...noteEntries(editor), ...commentEntries(editor));
 
   const hasSelection = !editor.state.selection.empty;
   entries.push(
@@ -302,6 +303,27 @@ function objectEntries(editor: Editor, node: PMNode | null, pos: number): MenuEn
     default:
       return [];
   }
+}
+
+// A note's anchor picked by the click, or the note the caret is in: the way to the
+// other end, the other class for it or for all of its class, and its removal.
+function noteEntries(editor: Editor): MenuEntry[] {
+  const at = editor.schema.nodes.noteRef ? noteAt(editor.state) : null;
+  if (!at) return [];
+  const m = t().contextMenu;
+  const foot = at.kind === 'footnote';
+  const edit = (run: (c: ChainedCommands) => ChainedCommands) => () => whenUnlocked(() => run(editor.chain().focus()).run());
+  return [
+    {
+      kind: 'item', reads: true, hint: shortcutHint('noteJump'),
+      label: at.inNote ? m.goToNoteAnchor : foot ? m.goToFootnote : m.goToEndnote,
+      run: () => editor.chain().focus().toggleNoteFocus().run(),
+    },
+    { kind: 'item', label: foot ? m.convertToEndnote : m.convertToFootnote, run: edit((c) => c.convertNote({ id: at.id })) },
+    { kind: 'item', label: foot ? m.convertAllToEndnotes : m.convertAllToFootnotes, run: edit((c) => c.convertNote({ all: at.kind })) },
+    { kind: 'item', label: foot ? m.deleteFootnote : m.deleteEndnote, run: edit((c) => c.deleteNote(at.id)) },
+    sep,
+  ];
 }
 
 // The comment the caret or selection lies in, while comments are shown.

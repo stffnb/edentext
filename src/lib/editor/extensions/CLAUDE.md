@@ -68,7 +68,7 @@ A frame's `wrapDist` is a plain number (the text side) or `{top, right, bottom, 
 **What a command refuses, and why** (found by `tests/monkey/`): no note in a text box and no
 text box in a note (neither format holds one there); no table in a note (ProseMirror would
 wrap one in a text box to fit its inline content); no list in a note, and a paragraph style
-picked there goes onto the note itself (a note is its own text block, and fitting it into a
+picked there goes onto the note itself (a note is its own text block, one per paragraph of the note, and fitting it into a
 list or a paragraph dropped its text); Enter over a selection deletes it before TipTap checks
 the split (`pageBreak.ts`), or one ending in an empty block split between blocks and threw; a table ending a columns section keeps a
 paragraph after it, as at the document end; a table inserted in

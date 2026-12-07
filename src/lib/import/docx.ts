@@ -149,7 +149,8 @@ type Ctx = {
   // Bookmark name → note id, for the NOTEREF/PAGEREF fields Word points at a mark
   // inside a note rather than at the anchor in the text.
   noteBookmarks: Map<string, string>;
-  notes: { id: string; kind: NoteKind; label: string | null; text: string; content: Node[]; styleName: string | null }[];
+  // One entry per note; each paragraph of it becomes a `note` block of that id.
+  notes: { id: string; kind: NoteKind; label: string | null; text: string; paragraphs: { content: Node[]; styleName: string | null }[] }[];
   // Converting a header/footer part: page fields, no notes, comments or revisions.
   zone?: boolean;
   // The part is a footer, whose top is where the strip below the body starts.
@@ -401,11 +402,11 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   // The notes the walk collected, in anchor order, as the one section the editor keeps
   // at the document end.
   if (ctx.notes.length) {
-    blocks.push({ type: 'noteSection', content: ctx.notes.map((n) => ({
+    blocks.push({ type: 'noteSection', content: ctx.notes.flatMap((n) => n.paragraphs.map((p, i) => ({
       type: 'note',
-      attrs: { id: n.id, kind: n.kind, label: n.label, text: n.text, styleName: n.styleName },
-      ...(n.content.length ? { content: n.content } : {}),
-    })) });
+      attrs: { id: n.id, kind: n.kind, label: i ? null : n.label, text: i ? '' : n.text, styleName: p.styleName },
+      ...(p.content.length ? { content: p.content } : {}),
+    }))) });
   }
 
   // Odd/even pages: a document-level setting (settings.xml), not a section property.
@@ -2283,20 +2284,32 @@ function stripPlaceholderGray(marks: Mark[]): Mark[] {
 
 // A w:footnoteReference → the anchor node, with the note's own paragraphs collected
 // into ctx for the section the document end gets. Word's numbering is implicit, so the
-// citation is counted here; several paragraphs flatten to hard breaks.
+// citation is counted here.
 function noteRefNode(wid: string | null, kind: NoteKind, ctx: Ctx, baseRun: RunProps, defaults: BlockDefaults, label: string | null = null): Node | null {
   const note = wid == null ? null : ctx.noteParts[kind].get(wid);
   if (!note) return null;
   // A picture or a link in a note is related from the note's own part, not the document's.
   const noteRels = ctx.files[`word/_rels/${kind}s.xml.rels`];
   const noteCtx: Ctx = noteRels ? { ...ctx, rels: parseRels(noteRels) } : ctx;
-  const content: Node[] = [];
-  for (const para of Array.from(note.children)) {
-    if (para.namespaceURI !== W || para.localName !== 'p') continue;
-    const runs = convertInline(para, noteCtx, baseRun, defaults);
-    if (content.length && runs.length) content.push({ type: 'hardBreak' });
-    content.push(...runs);
-  }
+  // The note renders at the file's own size and indent: each paragraph names its style
+  // (Word's FootnoteText), and collectStyleSheet only keeps a style in use. A style that
+  // only re-states the stock look equals a styleName-less note and is suppressed like
+  // any default-equal value.
+  const styleOf = (para: Element): string | null => {
+    const pStyle = fc(fc(para, 'pPr'), 'pStyle');
+    // A note paragraph naming no style is in the default one, as anywhere else (probed).
+    const styleId = pStyle ? wVal(pStyle) : ctx.styles.defaultParagraphStyle();
+    const styleName = styleId && !isStockNoteStyle(ctx, styleId) ? ctx.styleNames.get(styleId) ?? null : null;
+    if (styleId && styleName) ctx.usedStyles.add(styleId);
+    return styleName;
+  };
+  const paragraphs = Array.from(note.children)
+    .filter((para) => para.namespaceURI === W && para.localName === 'p')
+    .map((para) => ({ content: convertInline(para, noteCtx, baseRun, defaults), styleName: styleOf(para) }));
+  // An empty paragraph closing the note is no text of it; one between two paragraphs is.
+  while (paragraphs.length > 1 && !paragraphs[paragraphs.length - 1].content.length) paragraphs.pop();
+  if (!paragraphs.length) paragraphs.push({ content: [], styleName: null });
+  const content = paragraphs[0].content;
   // Word opens the note with its own marker run and a tab; the editor draws both from
   // the note's own indent, so the leading tab would be a second one. Exactly one — both
   // products write one, and a second is the note's own text.
@@ -2320,17 +2333,7 @@ function noteRefNode(wid: string | null, kind: NoteKind, ctx: Ctx, baseRun: RunP
     stripMarkerTab();
   }
   const id = `${kind}${wid}`;
-  // The note renders at the file's own size and indent: its first paragraph names the
-  // style (Word's FootnoteText), and collectStyleSheet only keeps a style in use.
-  // A style that only re-states the stock look (10pt, nothing else changed against the
-  // default) equals a styleName-less note and is suppressed like any default-equal value.
-  const firstPara = Array.from(note.children).find((c) => c.namespaceURI === W && c.localName === 'p');
-  const pStyle = fc(fc(firstPara ?? null, 'pPr'), 'pStyle');
-  // A note paragraph naming no style is in the default one, as anywhere else (probed).
-  const styleId = pStyle ? wVal(pStyle) : ctx.styles.defaultParagraphStyle();
-  const styleName = styleId && !isStockNoteStyle(ctx, styleId) ? ctx.styleNames.get(styleId) ?? null : null;
-  if (styleId && styleName) ctx.usedStyles.add(styleId);
-  ctx.notes.push({ id, kind, label, text, content, styleName });
+  ctx.notes.push({ id, kind, label, text, paragraphs });
   return { type: 'noteRef', attrs: { id, kind, text } };
 }
 

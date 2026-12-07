@@ -239,7 +239,8 @@ type Ctx = {
   openFormats: Map<string, Record<string, unknown>>;
   // Footnotes/endnotes in anchor order: the file stores each note's text at its anchor,
   // the editor keeps them in one section at the document end (notes.ts).
-  notes: { id: string; kind: NoteKind; label: string | null; text: string; content: Node[]; styleName: string | null }[];
+  // One entry per note; each paragraph of it becomes a `note` block of that id.
+  notes: { id: string; kind: NoteKind; label: string | null; text: string; paragraphs: { content: Node[]; styleName: string | null }[] }[];
   // Set when a header carries the export's named fold-mark lines (storage/foldMarks.ts).
   foldMarks: boolean;
   // Converting a header/footer zone: page fields, no notes or comments.
@@ -1415,11 +1416,11 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   // The notes the walk collected, in anchor order, as the section the editor keeps at
   // the document end. Empty when the file has none, so nothing is added.
   if (ctx.notes.length) {
-    blocks.push({ type: 'noteSection', content: ctx.notes.map((n) => ({
+    blocks.push({ type: 'noteSection', content: ctx.notes.flatMap((n) => n.paragraphs.map((p, i) => ({
       type: 'note',
-      attrs: { id: n.id, kind: n.kind, label: n.label, text: n.text, styleName: n.styleName },
-      ...(n.content.length ? { content: n.content } : {}),
-    })) });
+      attrs: { id: n.id, kind: n.kind, label: i ? null : n.label, text: i ? '' : n.text, styleName: p.styleName },
+      ...(p.content.length ? { content: p.content } : {}),
+    }))) });
   }
 
   // The zones are the first section's too; a later section carries its own setup where
@@ -3132,11 +3133,9 @@ function isStockNoteStyle(resolver: StyleResolver, name: string): boolean {
     && ['fo:margin-top', 'fo:margin-bottom', 'fo:margin-right'].every(sameCm);
 }
 
-// The note's paragraph style: the one its own <text:p> names, else the class's
+// A note paragraph's style: the one its own <text:p> names, else the class's
 // configured default. Registered as used, or collectStyleSheet drops it.
-function noteBodyStyle(e: Element, ctx: Ctx, kind: NoteKind): string | null {
-  const body = e.getElementsByTagNameNS(NS.text, 'note-body')[0] ?? null;
-  const own = Array.from(body?.children ?? []).find((c) => c.localName === 'p' || c.localName === 'h');
+function noteBodyStyle(own: Element | undefined, ctx: Ctx, kind: NoteKind): string | null {
   const raw = own?.getAttributeNS(NS.text, 'style-name')
     ?? ctx.resolver.noteSettings()[kind].bodyStyle.replace(/ /g, '_20_');
   const named = ctx.resolver.namedAncestor(raw, 'paragraph');
@@ -3146,8 +3145,7 @@ function noteBodyStyle(e: Element, ctx: Ctx, kind: NoteKind): string | null {
 }
 
 // <text:note> → the anchor node, with the note's own text collected into ctx for the
-// section the document end gets. A body of several paragraphs is flattened to hard
-// breaks — the editor's note holds one paragraph.
+// section the document end gets, paragraph by paragraph.
 function convertNote(e: Element, ctx: Ctx, defaults: BlockDefaults): Node | null {
   const kind: NoteKind = e.getAttributeNS(NS.text, 'note-class') === 'endnote' ? 'endnote' : 'footnote';
   const citation = e.getElementsByTagNameNS(NS.text, 'note-citation')[0] ?? null;
@@ -3155,18 +3153,18 @@ function convertNote(e: Element, ctx: Ctx, defaults: BlockDefaults): Node | null
   const shown = label ?? (citation?.textContent ?? '').trim();
   const body = e.getElementsByTagNameNS(NS.text, 'note-body')[0] ?? null;
 
-  const content: Node[] = [];
-  for (const para of Array.from(body?.children ?? [])) {
-    if (para.localName !== 'p' && para.localName !== 'h') continue;
-    if (content.length) content.push({ type: 'hardBreak' });
-    content.push(...convertInline(para, ctx, {}, defaults).filter((n) => n.type !== REV_BREAK));
-  }
+  const paragraphs = Array.from(body?.children ?? [])
+    .filter((para) => para.localName === 'p' || para.localName === 'h')
+    .map((para) => ({
+      content: convertInline(para, ctx, {}, defaults).filter((n) => n.type !== REV_BREAK),
+      styleName: noteBodyStyle(para, ctx, kind),
+    }));
+  if (!paragraphs.length) paragraphs.push({ content: [], styleName: noteBodyStyle(undefined, ctx, kind) });
   // The file's own id is unique within it, so it is the anchor's id too. The note takes
   // the paragraph style its notes-configuration names, so it renders at the file's own
   // size and indent rather than at LibreOffice's.
   const id = e.getAttributeNS(NS.text, 'id') || `${kind}${ctx.notes.length + 1}`;
-  const styleName = noteBodyStyle(e, ctx, kind);
-  ctx.notes.push({ id, kind, label, text: shown, content, styleName });
+  ctx.notes.push({ id, kind, label, text: shown, paragraphs });
   return { type: 'noteRef', attrs: { id, kind, text: shown } };
 }
 

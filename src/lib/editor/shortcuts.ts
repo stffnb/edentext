@@ -60,6 +60,8 @@ export const DEFAULT_SHORTCUTS = {
   // Mod-Alt-<digit> (see editor/CLAUDE.md).
   footnote: 'Mod-Alt-f',
   endnote: 'Mod-Alt-d',
+  // From an anchor to its note and back; neither word processor has a key for it.
+  noteJump: 'Mod-Alt-g',
   // Both word processors' Update Fields key.
   updateFields: 'F9',
 

@@ -90,7 +90,12 @@
     if (tick < 0 || !editor) return out;
     const doc = editor.state.doc;
     const notes = new Map<string, { marker: string; text: string }>();
-    doc.lastChild?.type.name === 'noteSection' && doc.lastChild.forEach((n) => notes.set(String(n.attrs.id), { marker: String(n.attrs.text ?? ''), text: n.textContent }));
+    doc.lastChild?.type.name === 'noteSection' && doc.lastChild.forEach((n) => {
+      // A note's later paragraphs share its id and add to its text.
+      const known = notes.get(String(n.attrs.id));
+      if (known) known.text += ` ${n.textContent}`;
+      else notes.set(String(n.attrs.id), { marker: String(n.attrs.text ?? ''), text: n.textContent });
+    });
     let link: { href: string; end: number; at: Target } | null = null;
     doc.descendants((node, pos) => {
       const name = node.type.name;

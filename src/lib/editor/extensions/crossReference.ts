@@ -408,7 +408,11 @@ export function hasRefTargets(doc: PMNode): boolean {
 function noteBodies(doc: PMNode): Map<string, string> {
   const out = new Map<string, string>();
   const section = findNoteSection(doc);
-  section?.node.forEach((child) => out.set(String(child.attrs.id ?? ''), liveText(child).trim()));
+  // A note's later paragraphs share its id and add to its text.
+  section?.node.forEach((child) => {
+    const id = String(child.attrs.id ?? '');
+    out.set(id, `${out.get(id) ?? ''} ${liveText(child)}`.trim());
+  });
   return out;
 }
 

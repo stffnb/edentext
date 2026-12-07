@@ -5,6 +5,7 @@ import type { Transaction } from '@tiptap/pm/state';
 import { Fragment, Slice, type Node as PMNode } from '@tiptap/pm/model';
 import { AddMarkStep, AttrStep, RemoveMarkStep, ReplaceAroundStep, ReplaceStep, type Step } from '@tiptap/pm/transform';
 import { DEFAULT_SHORTCUTS } from '../shortcuts';
+import { RECORDING } from './trackChanges';
 import { formatOrdinal } from '../../utils/orderedListTypes';
 import { DEFAULT_NOTE_SETTINGS, type NoteKind, type NoteSettings } from '../../storage/noteSettings';
 
@@ -40,6 +41,15 @@ declare module '@tiptap/core' {
     notes: {
       insertNote: (kind: NoteKind) => ReturnType;
       goToNote: (id: string) => ReturnType;
+      /** From a note back to its anchor in the text; without an id, the note the caret is in. */
+      goToNoteAnchor: (id?: string) => ReturnType;
+      /** Jumps between a note and its anchor, whichever the selection is at. */
+      toggleNoteFocus: () => ReturnType;
+      /** Footnote to endnote or back: the note at the selection (or `id`), or every note of `all`'s class. */
+      convertNote: (options?: { id?: string; all?: NoteKind }) => ReturnType;
+      /** Deletes the anchor, and its note with it. */
+      deleteNote: (id?: string) => ReturnType;
+      splitNote: () => ReturnType;
     };
   }
 }
@@ -219,6 +229,29 @@ function strayRefs(doc: PMNode): number[] {
   return out.sort((a, b) => a - b);
 }
 
+// A note of several paragraphs is a run of `note` blocks sharing one id: the first
+// carries the marker, the rest continue it. Keyed by id, in section order.
+export function noteParagraphs(doc: PMNode): Map<string, PMNode[]> {
+  const out = new Map<string, PMNode[]>();
+  findNoteSection(doc)?.node.forEach((child) => {
+    const id = String(child.attrs.id ?? '');
+    const list = out.get(id);
+    if (list) list.push(child); else out.set(id, [child]);
+  });
+  return out;
+}
+
+/** The note the selection concerns: the one the caret is in, or the one of an anchor selected or beside it. */
+export function noteAt(state: EditorState): { id: string; kind: NoteKind; inNote: boolean } | null {
+  const { $from, empty } = state.selection;
+  for (let d = $from.depth; d > 0; d--) {
+    const node = $from.node(d);
+    if (node.type.name === 'note') return { id: String(node.attrs.id ?? ''), kind: readKind(node.attrs.kind), inNote: true };
+  }
+  const near = [$from.nodeAfter, empty ? $from.nodeBefore : null].find((n) => n?.type.name === 'noteRef');
+  return near ? { id: String(near.attrs.id ?? ''), kind: readKind(near.attrs.kind), inNote: false } : null;
+}
+
 export function inNote(state: EditorState): boolean {
   return inside(state, 'note');
 }
@@ -343,6 +376,76 @@ export const Notes = Extension.create<NotesOptions>({
           dispatch(state.tr.setSelection(TextSelection.near(state.doc.resolve(entry))).scrollIntoView());
           return true;
         },
+
+      goToNoteAnchor:
+        (id) =>
+        ({ state, dispatch }) => {
+          const target = id ?? (inNote(state) ? noteAt(state)?.id : undefined);
+          const ref = target === undefined ? undefined : collectNoteRefs(state.doc).find((r) => r.id === target);
+          if (!ref || !dispatch) return !!ref;
+          dispatch(state.tr.setSelection(TextSelection.create(state.doc, ref.pos + 1)).scrollIntoView());
+          return true;
+        },
+
+      toggleNoteFocus:
+        () =>
+        ({ state, commands }) => {
+          const at = noteAt(state);
+          if (!at) return false;
+          return at.inNote ? commands.goToNoteAnchor(at.id) : commands.goToNote(at.id);
+        },
+
+      // The class is the anchor's and each of its paragraphs'; the section keeps anchor
+      // order across both classes, so nothing moves and the numbering pass relabels.
+      convertNote:
+        (options) =>
+        ({ state, dispatch }) => {
+          const one = options?.all ? null : options?.id ?? noteAt(state)?.id;
+          if (!options?.all && one == null) return false;
+          const hit = (node: PMNode) => (node.type.name === 'noteRef' || node.type.name === 'note')
+            && (options?.all ? readKind(node.attrs.kind) === options.all : String(node.attrs.id ?? '') === one);
+          const tr = state.tr;
+          state.doc.descendants((node, pos) => {
+            if (hit(node)) tr.setNodeAttribute(pos, 'kind', readKind(node.attrs.kind) === 'endnote' ? 'footnote' : 'endnote');
+          });
+          if (!tr.steps.length) return false;
+          if (dispatch) dispatch(tr.setMeta(RESYNC_NOTES, true));
+          return true;
+        },
+
+      deleteNote:
+        (id) =>
+        ({ state, dispatch }) => {
+          const target = id ?? noteAt(state)?.id;
+          const ref = target === undefined ? undefined : collectNoteRefs(state.doc).find((r) => r.id === target);
+          if (!ref) return false;
+          if (dispatch) {
+            const tr = state.tr;
+            // Out of the note first: its paragraphs go with the anchor.
+            if (inNote(state)) tr.setSelection(TextSelection.create(state.doc, ref.pos));
+            dispatch(tr.delete(ref.pos, ref.pos + 1).scrollIntoView());
+          }
+          return true;
+        },
+
+      // Enter in a note opens its next paragraph: a `note` of the same id. The note is
+      // isolating, which the stock split refuses.
+      splitNote:
+        () =>
+        ({ state, dispatch }) => {
+          const { $from } = state.selection;
+          if ($from.parent.type.name !== 'note' || !(state.selection instanceof TextSelection)) return false;
+          if (dispatch) {
+            const tr = state.tr;
+            if (!state.selection.empty) tr.deleteSelection();
+            const pos = tr.mapping.map($from.pos);
+            const parent = tr.doc.resolve(pos).parent;
+            if (parent.type.name !== 'note') return false;
+            tr.split(pos, 1, [{ type: parent.type, attrs: { ...parent.attrs, text: '', label: null } }]);
+            dispatch(tr.scrollIntoView());
+          }
+          return true;
+        },
     };
   },
 
@@ -350,6 +453,19 @@ export const Notes = Extension.create<NotesOptions>({
     return {
       [DEFAULT_SHORTCUTS.footnote]: () => this.editor.commands.insertNote('footnote'),
       [DEFAULT_SHORTCUTS.endnote]: () => this.editor.commands.insertNote('endnote'),
+      [DEFAULT_SHORTCUTS.noteJump]: () => this.editor.commands.toggleNoteFocus(),
+      Enter: () => this.editor.commands.splitNote(),
+      // The stock line break refuses an isolating block, which a note is.
+      'Shift-Enter': () => {
+        const { state, view } = this.editor;
+        const br = state.schema.nodes.hardBreak;
+        if (!br || state.selection.$from.parent.type.name !== 'note') return false;
+        view.dispatch(state.tr.replaceSelectionWith(br.create(), true).scrollIntoView());
+        return true;
+      },
+      // A later paragraph of a note joins the one before it; the note's first stays put.
+      Backspace: () => joinNoteParagraph(this.editor.view, -1),
+      Delete: () => joinNoteParagraph(this.editor.view, 1),
     };
   },
 
@@ -371,13 +487,24 @@ export const Notes = Extension.create<NotesOptions>({
             section.node.forEach((child, offset) => {
               const label = String(child.attrs.text ?? '');
               if (!label) return;
-              decos.push(Decoration.widget(section.pos + offset + 2, () => {
+              const id = String(child.attrs.id ?? '');
+              decos.push(Decoration.widget(section.pos + offset + 2, (view) => {
                 const el = document.createElement('span');
                 el.className = 'note-marker';
                 el.setAttribute('contenteditable', 'false');
                 el.textContent = label;
+                // The way back: a click on the note's number goes to its anchor, as a
+                // click on the anchor comes here.
+                el.addEventListener('mousedown', (e) => {
+                  if (e.button !== 0) return;
+                  e.preventDefault();
+                  const ref = collectNoteRefs(view.state.doc).find((r) => r.id === id);
+                  if (!ref) return;
+                  view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, ref.pos + 1)).scrollIntoView());
+                  view.focus();
+                });
                 return el;
-              }, { side: -1, key: `nm:${child.attrs.id}:${label}` }));
+              }, { side: -1, key: `nm:${id}:${label}` }));
             });
             return DecorationSet.create(state.doc, decos);
           },
@@ -389,9 +516,9 @@ export const Notes = Extension.create<NotesOptions>({
           },
 
           // Clicking an anchor jumps to its note, the way the TOC's rows jump to their
-          // heading. A note's own marker jumps nowhere — it is where you already are.
-          handleClickOn(view, _pos, node) {
-            if (node.type.name !== 'noteRef') return false;
+          // heading; the note's own marker jumps back (its widget, above).
+          handleClickOn(view, _pos, node, _nodePos, event) {
+            if (node.type.name !== 'noteRef' || event.button !== 0) return false;
             const entry = noteEntryPos(view.state.doc, String(node.attrs.id ?? ''));
             if (entry === null) return false;
             view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(entry))).scrollIntoView());
@@ -512,8 +639,7 @@ function syncStructure(state: EditorState): Transaction | null {
 
   const refs = collectNoteRefs(state.doc);
   const section = findNoteSection(state.doc);
-  const existing = new Map<string, PMNode>();
-  section?.node.forEach((child) => existing.set(String(child.attrs.id ?? ''), child));
+  const existing = noteParagraphs(state.doc);
 
   const wanted: PMNode[] = [];
   const reIds: { pos: number; id: string }[] = [];
@@ -523,20 +649,20 @@ function syncStructure(state: EditorState): Transaction | null {
     // A pasted anchor's own note text, for an id this document holds no note of.
     const body = state.doc.nodeAt(ref.pos)?.attrs.body;
     if (body) carried.push(ref.pos);
-    const pasted = () => (body ? noteFromJson(state, String(body)) : null);
+    const pasted = () => (body ? notesFromJson(state, String(body)) : null);
     // The same id twice means an anchor was copied: the copy earns its own note, a
     // clone of the one it was duplicated from.
     if (used.has(ref.id) || !ref.id) {
       const source = existing.get(ref.id) ?? pasted();
       const id = newNoteId();
       reIds.push({ pos: ref.pos, id });
-      wanted.push(noteType.create({ ...(source?.attrs ?? {}), id, kind: ref.kind }, source?.content));
+      for (const p of source ?? [null]) wanted.push(noteType.create({ ...(p?.attrs ?? {}), id, kind: ref.kind }, p?.content));
       used.add(id);
       continue;
     }
     const own = existing.get(ref.id);
-    const source = own ? null : pasted();
-    wanted.push(own ?? noteType.create({ ...(source?.attrs ?? {}), id: ref.id, kind: ref.kind }, source?.content));
+    if (own) wanted.push(...own);
+    else for (const p of pasted() ?? [null]) wanted.push(noteType.create({ ...(p?.attrs ?? {}), id: ref.id, kind: ref.kind }, p?.content));
     used.add(ref.id);
   }
 
@@ -551,7 +677,7 @@ function syncStructure(state: EditorState): Transaction | null {
   if (!sameOrder) {
     if (!wanted.length && section) tr.delete(section.pos, section.pos + section.node.nodeSize);
     else if (!section) tr.insert(tr.doc.content.size, sectionType.create(null, wanted));
-    else placeNotes(tr, section, wanted, existing);
+    else placeNotes(tr, section, wanted);
   }
   return tr;
 }
@@ -563,26 +689,48 @@ function syncStructure(state: EditorState): Transaction | null {
 export function withNoteBodies(slice: Slice, doc: PMNode): Slice {
   const section = findNoteSection(doc);
   if (!section) return slice;
-  const notes = new Map<string, PMNode>();
-  section.node.forEach((n) => notes.set(String(n.attrs.id ?? ''), n));
-  return mapInline(slice, (node) => {
-    const note = node.type.name === 'noteRef' ? notes.get(String(node.attrs.id ?? '')) : undefined;
-    if (!note) return node;
+  const notes = noteParagraphs(doc);
+  const plain = (note: PMNode) => {
     const { id: _id, ...attrs } = note.attrs;
-    return node.type.create({ ...node.attrs, body: JSON.stringify({ attrs, content: note.content.toJSON() }) }, null, node.marks);
+    return { attrs, content: note.content.toJSON() };
+  };
+  return mapInline(slice, (node) => {
+    const paras = node.type.name === 'noteRef' ? notes.get(String(node.attrs.id ?? '')) : undefined;
+    if (!paras) return node;
+    // The first paragraph in the shape a one-paragraph note has, the rest beside it.
+    const body = { ...plain(paras[0]), ...(paras.length > 1 ? { more: paras.slice(1).map(plain) } : {}) };
+    return node.type.create({ ...node.attrs, body: JSON.stringify(body) }, null, node.marks);
   });
 }
 
-// The note a copied anchor carried, or null where its JSON does not fit this schema.
-function noteFromJson(state: EditorState, json: string): PMNode | null {
+// The note paragraphs a copied anchor carried, or null where its JSON does not fit this schema.
+function notesFromJson(state: EditorState, json: string): PMNode[] | null {
   try {
-    const { attrs, content } = JSON.parse(json);
-    const note = state.schema.nodes.note.create(attrs, content ? Fragment.fromJSON(state.schema, content) : null);
-    note.check();
-    return note;
+    const { attrs, content, more } = JSON.parse(json);
+    const all = [{ attrs, content }, ...(Array.isArray(more) ? more : [])];
+    return all.map((p) => {
+      const note = state.schema.nodes.note.create(p.attrs, p.content ? Fragment.fromJSON(state.schema, p.content) : null);
+      note.check();
+      return note;
+    });
   } catch {
     return null;
   }
+}
+
+// Backspace at the start (-1) or Delete at the end (1) of a note paragraph joins it with
+// its neighbour of the same note; the stock join stops at an isolating block.
+function joinNoteParagraph(view: { state: EditorState; dispatch: (tr: Transaction) => void }, dir: -1 | 1): boolean {
+  const { $from, empty } = view.state.selection;
+  if (!empty || $from.parent.type.name !== 'note') return false;
+  if (dir < 0 ? $from.parentOffset > 0 : $from.parentOffset < $from.parent.content.size) return false;
+  const section = $from.node(-1), index = $from.index(-1);
+  const other = section.maybeChild(index + dir);
+  if (!other || other.attrs.id !== $from.parent.attrs.id) return false;
+  // No recorded change: a note's paragraph has no mark to carry one, so the recorder
+  // would refuse the join as a deletion.
+  view.dispatch(view.state.tr.join(dir < 0 ? $from.before() : $from.after()).setMeta(RECORDING, true).scrollIntoView());
+  return true;
 }
 
 // Every inline node of a slice through `f`, its structure kept.
@@ -598,13 +746,13 @@ function mapInline(slice: Slice, f: (node: PMNode) => PMNode): Slice {
 // Puts the section's notes in the wanted order, moving the fewest: the longest run already
 // in order stays, every other note goes and comes back at its place. In a shared doc each
 // note moved is rewritten, and so would be a note typed in at that moment.
-function placeNotes(tr: Transaction, section: { node: PMNode; pos: number }, wanted: PMNode[], existing: Map<string, PMNode>): void {
+function placeNotes(tr: Transaction, section: { node: PMNode; pos: number }, wanted: PMNode[]): void {
   const index = new Map<PMNode, number>();
   wanted.forEach((n, i) => index.set(n, i));
   const at: { node: PMNode; pos: number; rank: number }[] = [];
   section.node.forEach((child, offset) => {
     const rank = index.get(child);
-    at.push({ node: child, pos: section.pos + 1 + offset, rank: rank === undefined || existing.get(String(child.attrs.id ?? '')) !== child ? -1 : rank });
+    at.push({ node: child, pos: section.pos + 1 + offset, rank: rank ?? -1 });
   });
   // Longest increasing run of ranks (patience sorting), the notes that stay.
   const tails: number[] = [], prev: number[] = at.map(() => -1);
@@ -650,8 +798,12 @@ function syncNumbers(state: EditorState, settings: NoteSettings): Transaction | 
     tr.setNodeAttribute(ref.pos, 'text', label);
     changed = true;
   }
+  // The marker stands before a note's first paragraph only.
+  let last: string | null = null;
   section?.node.forEach((child, offset) => {
-    const own = labels.get(String(child.attrs.id ?? '')) ?? '';
+    const id = String(child.attrs.id ?? '');
+    const own = id === last ? '' : labels.get(id) ?? '';
+    last = id;
     if (child.attrs.text === own) return;
     tr.setNodeAttribute(section.pos + 1 + offset, 'text', own);
     changed = true;

@@ -23,8 +23,21 @@ paragraph, the containing block would be that paragraph, whose own `position: re
 way `editor.css` does for a page-anchored frame. It also keeps **endnotes simple**:
 they stay in the flow at the document end.
 
-A note holds one paragraph of inline content. An imported note of several paragraphs is
-flattened to hard breaks.
+**A note of several paragraphs is a run of `note` blocks sharing one id** (`noteParagraphs`):
+the first carries the marker (`text`, `label`), the later ones an empty `text`. The node and
+its attrs are unchanged, so stored documents, snapshots and a shared session's Yjs doc load as
+they are; a client older than this reads the later blocks as doubles and drops them, so a
+session wants every client on one version. Enter splits the block (`splitNote`), Shift+Enter
+sets a line break, Backspace at the start and Delete at the end of a later paragraph join it
+with its neighbour; the stock commands refuse all four in an isolating block. Both importers
+write one block per paragraph with its own style, both exporters one paragraph per block.
+Limits: a note paragraph has no `revMark`, so Enter and a join inside a note are not recorded (the text is); a paste of several blocks into a note still becomes line breaks.
+
+**Ways around a note** (`noteAt`: the note the caret is in, or the anchor selected or beside
+it): a click on the note's marker or `toggleNoteFocus` (Ctrl+Alt+G) goes to the anchor and
+back; `convertNote` swaps the class of one note (anchor and every paragraph) or of all of a
+class, `deleteNote` deletes the anchor. The context menu offers all four on an anchor and
+inside a note.
 
 **The note's own marker is a widget decoration, not generated content.** A CSS `::before`
 draws no text node, so it reaches neither the PDF, the clipboard nor a `Range`
@@ -48,7 +61,7 @@ in anchor order, and renumbers each class. Its passes run one after another — 
 first, numbering after — each on the document the last one left, until nothing changes, in
 one appended transaction (ProseMirror never hands a plugin its own appended transaction).
 Two sections, or one not last, come from two clients editing at once; the passes move as few notes as they can (`collab-conflicts.md`, Repairs). An anchor pasted twice gets a fresh id and a clone of the
-note it was copied from (its parse rule outranks the superscript mark's `sup`); a copied anchor carries its note's text as `body` (`transformCopied` through `withNoteBodies`, `data-note-body`; a drag, and an AutoText entry when it is saved, take the same way), so a cut or a paste into another document brings the note along, and the pass clears it once the note stands; an anchor that ends up *inside* a note is dropped, and inserting
+note it was copied from (its parse rule outranks the superscript mark's `sup`); a copied anchor carries its note's text as `body` (later paragraphs as its `more`) (`transformCopied` through `withNoteBodies`, `data-note-body`; a drag, and an AutoText entry when it is saved, take the same way), so a cut or a paste into another document brings the note along, and the pass clears it once the note stands; an anchor that ends up *inside* a note is dropped, and inserting
 one there is refused (LibreOffice and Word refuse it too). A settings change is no
 document change, so the dialog's path carries the `RESYNC_NOTES` meta.
 A document known to hold no anchor and no notes' section keeps that through every step that
@@ -98,6 +111,8 @@ break the file's own rule that a pass must not read its own last answer:
    frozen layout leaves every footnote on the page it used to belong to, without the
    position an edit above the section leaves the decorations on a stale one.
 
+Each paragraph of a note is a box of its own under the note's id: the anchor claims their summed height, and they stack in order like notes of their own.
+
 **Deliberate ceilings:** a note is never split across pages — a page whose notes outgrow its
 content area keeps one line of body text and lets them overflow, and splitting the note as
 LibreOffice does is the upgrade path. Collected notes take **one** page in anchor order;
@@ -142,8 +157,8 @@ property reads back as the literal `"0.1cm"`. The dialog writes all six onto `:r
 ## ODF (`export/odt.ts`, `import/odt.ts`)
 
 Export follows the text-box hoist: the anchor becomes an `FNT A{i}` sentinel run
-(U+E017) and the note is re-emitted as its own top-level paragraph opening with
-`FNT B{i}`, so its runs ride **every** existing pass — marks, character styles, links,
+(U+E017) and each note paragraph is re-emitted as a top-level paragraph opening with
+`FNT B{i}` (`FNT C{i}` from the note's second on), so its runs ride **every** existing pass — marks, character styles, links,
 bookmarks, fields and formulas included. `applyNotes` runs last of the content.xml passes
 and cuts each region back out into
 
@@ -170,7 +185,8 @@ notes themselves — each class counts from 1, because each has its own part. Im
 `word/footnotes.xml` and `word/endnotes.xml`, **skipping the entries that carry a
 `w:type`**: those are Word's separator and continuation-separator notes, referenced from
 nowhere. Word opens a note with its own marker run and a tab; the leading tab is stripped,
-since the editor draws the marker and the indent from the note's own style.
+since the editor draws the marker and the indent from the note's own style. An empty
+paragraph closing a DOCX note is dropped, one between two paragraphs kept.
 
 Limitation: a comment inside a note is written as Word writes it (the range and the
 `w:commentReference` run in the note's part). Word and the editor read it; LibreOffice refuses

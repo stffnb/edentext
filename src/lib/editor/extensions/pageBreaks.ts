@@ -2951,7 +2951,11 @@ export const PageBreaks = Extension.create({
             return out;
           }
 
-          const placed = placeLeaves(new Map(footnotes.map((n) => [n.id, n.height])), sepSpace);
+          // A note of several paragraphs is one box per paragraph under one id; the anchor
+          // claims the sum.
+          const noteHeights = new Map<string, number>();
+          for (const n of footnotes) noteHeights.set(n.id, (noteHeights.get(n.id) ?? 0) + n.height);
+          const placed = placeLeaves(noteHeights, sepSpace);
           const reserved = reservationFor(placed.anchorPages);
           noteReserves.set(editorView, reserved);
           const {

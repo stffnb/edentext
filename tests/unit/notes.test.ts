@@ -9,6 +9,8 @@ import { unzipSync, strFromU8 } from 'fflate';
 import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importDocx } from '../../src/lib/import/docx';
+import { buildOdt } from '../../src/lib/export/odt';
+import { importOdt } from '../../src/lib/import/odt';
 
 const REF = (id: string, kind: 'footnote' | 'endnote', chapter = 0): NoteRefInfo =>
   ({ id, kind, pos: 0, chapter });
@@ -242,6 +244,190 @@ describe('the notes sync after typing', () => {
     const ids = new Set<string>();
     editor.state.doc.descendants((n) => { if (n.type.name === 'note') ids.add(n.attrs.id); });
     expect(ids.size).toBe(2);
+    editor.destroy();
+  });
+});
+
+// A note of several paragraphs is a run of `note` blocks of one id (docs/architecture/notes.md).
+describe('a note of several paragraphs', () => {
+  const T = (text: string, marks?: unknown[]) => ({ type: 'text', text, ...(marks ? { marks } : {}) });
+  const comment = { type: 'comment', attrs: { id: 'c1', author: 'A', date: '2026-01-01T10:00:00', text: 'Check', resolved: false, replies: [] } };
+  const insertion = { type: 'insertion', attrs: { id: 'r1', author: 'A', date: '2026-01-01T10:00:00' } };
+  const twoParagraphs = (kind: string) => ({
+    type: 'doc',
+    content: [
+      { type: 'paragraph', content: [T('one'), { type: 'noteRef', attrs: { id: 'a', kind, text: '1' } }, T(' two'), { type: 'noteRef', attrs: { id: 'b', kind, text: '2' } }] },
+      { type: 'paragraph', content: [T('target')] },
+      { type: 'noteSection', content: [
+        { type: 'note', attrs: { id: 'a', kind, text: '1' }, content: [T('First '), T('marked', [comment]), { type: 'hardBreak' }, T('line')] },
+        { type: 'note', attrs: { id: 'a', kind, text: '' } },
+        { type: 'note', attrs: { id: 'a', kind, text: '' }, content: [T('Third '), T('added', [insertion])] },
+        { type: 'note', attrs: { id: 'b', kind, text: '2' }, content: [T('Single')] },
+      ] },
+    ],
+  }) as any;
+  const open = (content: unknown) => new Editor({ element: document.createElement('div'), extensions, content: content as any });
+  // Per anchor in order: its class, and what each paragraph of its note says.
+  const shape = (docJson: any) => {
+    const section = (docJson.content as any[]).find((n) => n.type === 'noteSection');
+    const out: { kind: string; marker: string[]; paragraphs: string[] }[] = [];
+    let last: string | null = null;
+    for (const n of section?.content ?? []) {
+      const text = (n.content ?? []).map((c: any) => (c.type === 'hardBreak' ? '\n' : c.text ?? `<${c.type}>`)).join('');
+      if (n.attrs.id !== last) out.push({ kind: n.attrs.kind, marker: [], paragraphs: [] });
+      last = n.attrs.id;
+      out[out.length - 1].marker.push(n.attrs.text);
+      out[out.length - 1].paragraphs.push(text);
+    }
+    return out;
+  };
+  const marksOf = (docJson: any) => {
+    const out: string[] = [];
+    (function walk(n: any) {
+      for (const m of n.marks ?? []) out.push(`${m.type}:${n.text}`);
+      for (const c of n.content ?? []) walk(c);
+    })((docJson.content as any[]).find((n) => n.type === 'noteSection'));
+    return out;
+  };
+
+  it('Enter opens a paragraph, Shift+Enter a line, Backspace and Delete join again', () => {
+    const editor = open('<p>text</p>');
+    editor.commands.setTextSelection(5);
+    editor.commands.insertNote('footnote');
+    editor.commands.insertContent('onetwo');
+    editor.commands.setTextSelection(editor.state.selection.from - 3);
+    expect(editor.commands.keyboardShortcut('Enter')).toBe(true);
+    expect(shape(editor.getJSON())).toEqual([{ kind: 'footnote', marker: ['1', ''], paragraphs: ['one', 'two'] }]);
+    editor.commands.keyboardShortcut('Shift-Enter');
+    expect(shape(editor.getJSON())[0].paragraphs).toEqual(['one', '\ntwo']);
+    editor.commands.deleteRange({ from: editor.state.selection.from - 1, to: editor.state.selection.from });
+    // One anchor, still: the second paragraph is no note of its own.
+    let refs = 0;
+    editor.state.doc.descendants((n) => { if (n.type.name === 'noteRef') refs += 1; });
+    expect(refs).toBe(1);
+    editor.commands.keyboardShortcut('Backspace');
+    expect(shape(editor.getJSON())).toEqual([{ kind: 'footnote', marker: ['1'], paragraphs: ['onetwo'] }]);
+    editor.commands.keyboardShortcut('Enter');
+    editor.commands.setTextSelection(editor.state.selection.from - 2);
+    editor.commands.keyboardShortcut('Delete');
+    expect(shape(editor.getJSON())[0].paragraphs).toEqual(['onetwo']);
+    // The first paragraph stays put: nothing before it to join.
+    editor.commands.setTextSelection(editor.state.selection.from - 3);
+    const before = editor.getJSON();
+    editor.view.someProp('handleKeyDown', (f) => f(editor.view, new KeyboardEvent('keydown', { key: 'Backspace' })));
+    expect(editor.getJSON()).toEqual(before);
+    editor.destroy();
+  });
+
+  it('typing paragraphs while changes are recorded keeps every paragraph and the one anchor', async () => {
+    setRecordChanges(true);
+    try {
+      const editor = open('<p>text</p>');
+      editor.commands.setTextSelection(5);
+      editor.commands.insertNote('footnote');
+      editor.commands.insertContent('one');
+      editor.commands.keyboardShortcut('Enter');
+      editor.commands.insertContent('two');
+      await new Promise((r) => setTimeout(r, 0));
+      expect(shape(editor.getJSON())).toEqual([{ kind: 'footnote', marker: ['1', ''], paragraphs: ['one', 'two'] }]);
+      editor.commands.setTextSelection(editor.state.selection.from - 3);
+      // The key as the view gets it: TipTap's keyboardShortcut replays the steps without their meta.
+      editor.view.someProp('handleKeyDown', (f) => f(editor.view, new KeyboardEvent('keydown', { key: 'Backspace' })));
+      await new Promise((r) => setTimeout(r, 0));
+      expect(shape(editor.getJSON())).toEqual([{ kind: 'footnote', marker: ['1'], paragraphs: ['onetwo'] }]);
+      editor.destroy();
+      await new Promise((r) => setTimeout(r, 0));
+    } finally {
+      setRecordChanges(false);
+    }
+  });
+
+  for (const kind of ['footnote', 'endnote']) {
+    const want = [
+      { kind, marker: ['1', '', ''], paragraphs: ['First marked\nline', '', 'Third added'] },
+      { kind, marker: [kind === 'endnote' ? 'ii' : '2'], paragraphs: ['Single'] },
+    ];
+    it(`loads, numbers and keeps a ${kind} of three paragraphs`, () => {
+      const editor = open(twoParagraphs(kind));
+      editor.commands.insertContentAt(1, 'x');
+      const got = shape(editor.getJSON());
+      expect(got.map((n) => n.paragraphs)).toEqual(want.map((n) => n.paragraphs));
+      expect(got.map((n) => n.marker.slice(1))).toEqual([['', ''], []]);
+      editor.destroy();
+    });
+
+    for (const [fmt, build, read] of [['ODT', buildOdt, importOdt], ['DOCX', buildDocx, importDocx]] as const) {
+      it(`${fmt}: a ${kind} keeps its paragraphs, its comment and its recorded change`, async () => {
+        const back = read(await build(twoParagraphs(kind))).content as any;
+        expect(shape(back).map((n) => ({ kind: n.kind, paragraphs: n.paragraphs }))).toEqual(want.map((n) => ({ kind: n.kind, paragraphs: n.paragraphs })));
+        expect(marksOf(back)).toEqual(expect.arrayContaining(['comment:marked', 'insertion:added']));
+        // And once more: what was read is what is written.
+        const again = read(await build(back)).content as any;
+        expect(shape(again)).toEqual(shape(back));
+      });
+    }
+
+    it(`a ${kind} of three paragraphs cut and pasted, here or elsewhere, keeps them`, () => {
+      const editor = open(twoParagraphs(kind));
+      const slice = () => editor.view.serializeForClipboard(editor.state.doc.slice(2, 6));
+      const c = slice();
+      editor.commands.deleteRange({ from: 2, to: 6 });
+      expect(shape(editor.getJSON()).map((n) => n.paragraphs)).toEqual([['Single']]);
+      let at = 0;
+      editor.state.doc.descendants((n, pos) => { if (n.text === 'target') at = pos + n.nodeSize; });
+      editor.commands.setTextSelection(at);
+      editor.view.pasteHTML(c.dom.innerHTML, new Event('paste') as ClipboardEvent);
+      expect(shape(editor.getJSON()).map((n) => n.paragraphs)).toEqual([['Single'], want[0].paragraphs]);
+      // Pasted again beside itself, the copy is a note of its own with all three.
+      editor.view.pasteHTML(c.dom.innerHTML, new Event('paste') as ClipboardEvent);
+      expect(shape(editor.getJSON()).map((n) => n.paragraphs)).toEqual([['Single'], want[0].paragraphs, want[0].paragraphs]);
+      const other = open('<p>elsewhere</p>');
+      other.commands.setTextSelection(3);
+      other.view.pasteHTML(c.dom.innerHTML, new Event('paste') as ClipboardEvent);
+      expect(shape(other.getJSON()).map((n) => n.paragraphs)).toEqual([want[0].paragraphs]);
+      other.destroy();
+      editor.destroy();
+    });
+  }
+
+  it('a copied anchor written before notes had paragraphs still brings its text', () => {
+    const editor = open({ type: 'doc', content: [{ type: 'paragraph', content: [
+      T('x'), { type: 'noteRef', attrs: { id: 'old', kind: 'footnote', body: JSON.stringify({ attrs: { kind: 'footnote' }, content: [T('kept')] }) } },
+    ] }] });
+    editor.commands.insertContentAt(1, 'y');
+    expect(shape(editor.getJSON())).toEqual([{ kind: 'footnote', marker: ['1'], paragraphs: ['kept'] }]);
+    editor.destroy();
+  });
+
+  it('jumps from the anchor to the note and back, converts one or all, and deletes', () => {
+    const editor = open(twoParagraphs('footnote'));
+    editor.commands.setTextSelection(4);
+    expect(editor.commands.toggleNoteFocus()).toBe(true);
+    expect(editor.state.selection.$from.parent.attrs.id).toBe('a');
+    expect(editor.commands.toggleNoteFocus()).toBe(true);
+    expect(editor.state.selection.from).toBe(5);
+    expect(editor.state.selection.$from.nodeBefore?.type.name).toBe('noteRef');
+
+    // One note: the anchor and all three paragraphs change class, the other note counts on alone.
+    editor.commands.convertNote();
+    expect(shape(editor.getJSON()).map((n) => [n.kind, n.marker[0], n.paragraphs.length])).toEqual([['endnote', 'i', 3], ['footnote', '1', 1]]);
+    const kinds = () => {
+      const out: string[] = [];
+      editor.state.doc.descendants((n) => { if (n.type.name === 'noteRef') out.push(`${n.attrs.kind}:${n.attrs.text}`); });
+      return out;
+    };
+    expect(kinds()).toEqual(['endnote:i', 'footnote:1']);
+    editor.commands.convertNote({ all: 'footnote' });
+    expect(kinds()).toEqual(['endnote:i', 'endnote:ii']);
+    editor.commands.convertNote({ all: 'endnote' });
+    expect(kinds()).toEqual(['footnote:1', 'footnote:2']);
+
+    // From inside the note: it goes with its anchor, and the caret comes back to the text.
+    editor.commands.goToNote('a');
+    expect(editor.commands.deleteNote()).toBe(true);
+    expect(kinds()).toEqual(['footnote:1']);
+    expect(shape(editor.getJSON()).map((n) => n.paragraphs)).toEqual([['Single']]);
+    expect(editor.state.selection.$from.parent.type.name).toBe('paragraph');
     editor.destroy();
   });
 });

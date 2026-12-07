@@ -4175,19 +4175,22 @@ export async function buildDocx(
   const notesByClass: Record<NoteKind, Record<string, { children: Paragraph[] }>> = { footnote: {}, endnote: {} };
   for (const note of noteBlocks) {
     const kind: NoteKind = note.attrs?.kind === 'endnote' ? 'endnote' : 'footnote';
-    const id = Object.keys(notesByClass[kind]).length + 1;
+    const noteId = String(note.attrs?.id ?? '');
+    // A later paragraph of a note already begun: the same id again.
+    const begun = docNoteIds.get(noteId);
+    const id = begun?.id ?? Object.keys(notesByClass[kind]).length + 1;
     const label = typeof note.attrs?.label === 'string' && note.attrs.label ? note.attrs.label : null;
-    docNoteIds.set(String(note.attrs?.id ?? ''), { id, kind, label });
-    notesByClass[kind][String(id)] = {
+    if (!begun) docNoteIds.set(noteId, { id, kind, label });
+    const paragraph = new Paragraph({
+      // The note keeps the paragraph style it names; without one it falls to the
+      // stock note style, which is the 10pt look a styleName-less note renders.
+      style: noteStyleName(note) ? docxStyleId(noteStyleName(note)!) : kind === 'endnote' ? 'EndnoteText' : 'FootnoteText',
       // The tab after the marker jumps to the note style's hanging indent (the gap the
       // editor draws itself); the importer strips it back off.
-      children: [new Paragraph({
-        // The note keeps the paragraph style it names; without one it falls to the
-        // stock note style, which is the 10pt look a styleName-less note renders.
-        style: noteStyleName(note) ? docxStyleId(noteStyleName(note)!) : kind === 'endnote' ? 'EndnoteText' : 'FootnoteText',
-        children: [new TextRun({ children: [new Tab()] }), ...inlineToRuns(note.content ?? [])],
-      })],
-    };
+      children: [...(begun ? [] : [new TextRun({ children: [new Tab()] })]), ...inlineToRuns(note.content ?? [])],
+    });
+    if (begun) notesByClass[begun.kind][String(id)].children.push(paragraph);
+    else notesByClass[kind][String(id)] = { children: [paragraph] };
   }
   const body = (docJson.content ?? []).filter((n) => n.type !== 'noteSection');
   // A section with a paper or margins of its own sizes its tables and indexes to them.

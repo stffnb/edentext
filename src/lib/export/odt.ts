@@ -1613,24 +1613,34 @@ function applyNestedTables(odtBytes: Uint8Array): Uint8Array {
 }
 
 // One footnote/endnote, collected by replaceNotes and emitted by applyNotes.
-type NoteExport = { id: string; kind: 'footnote' | 'endnote'; citation: string; label: string | null; styleName: string | null };
+// `styleNames` holds one entry per paragraph of the note.
+type NoteExport = { id: string; kind: 'footnote' | 'endnote'; citation: string; label: string | null; styleNames: (string | null)[] };
 
 // Anchors become an FNT A{i} sentinel run in the running text; the note section is
-// dissolved and each note re-emitted as its own top-level paragraph opening with an
-// FNT B{i} sentinel. Hoisted like a text box, so the note text rides every existing
-// pass — marks, character styles, links, bookmarks, fields and formulas all included.
+// dissolved and each note paragraph re-emitted as its own top-level paragraph opening
+// with an FNT B{i} sentinel (FNT C{i} for a note's later paragraphs). Hoisted like a text
+// box, so the note text rides every existing pass — marks, character styles, links,
+// bookmarks, fields and formulas all included.
 function replaceNotes(doc: TiptapNode, notes: NoteExport[]): TiptapNode {
-  const bodies = new Map<string, { content: TiptapNode[]; label: string | null; styleName: string | null }>();
+  const bodies = new Map<string, { paragraphs: TiptapNode[][]; label: string | null; styleNames: (string | null)[] }>();
   const body: TiptapNode[] = [];
   for (const child of doc.content ?? []) {
     if (child.type !== 'noteSection') { body.push(child); continue; }
     for (const note of child.content ?? []) {
       const a = note.attrs ?? {};
-      bodies.set(String(a.id ?? ''), {
-        content: note.content ?? [],
-        label: typeof a.label === 'string' && a.label ? a.label : null,
-        styleName: typeof a.styleName === 'string' && a.styleName ? a.styleName : null,
-      });
+      const id = String(a.id ?? '');
+      const styleName = typeof a.styleName === 'string' && a.styleName ? a.styleName : null;
+      const known = bodies.get(id);
+      if (known) {
+        known.paragraphs.push(note.content ?? []);
+        known.styleNames.push(styleName);
+      } else {
+        bodies.set(id, {
+          paragraphs: [note.content ?? []],
+          label: typeof a.label === 'string' && a.label ? a.label : null,
+          styleNames: [styleName],
+        });
+      }
     }
   }
 
@@ -1651,7 +1661,7 @@ function replaceNotes(doc: TiptapNode, notes: NoteExport[]): TiptapNode {
           kind: a.kind === 'endnote' ? 'endnote' : 'footnote',
           citation: String(a.text ?? ''),
           label: bodies.get(id)?.label ?? null,
-          styleName: bodies.get(id)?.styleName ?? null,
+          styleNames: bodies.get(id)?.styleNames ?? [null],
         });
         return { type: 'text', text: `${FNT}A${i}${FNT}`, ...(child.marks?.length ? { marks: child.marks } : {}) };
       }),
@@ -1660,10 +1670,10 @@ function replaceNotes(doc: TiptapNode, notes: NoteExport[]): TiptapNode {
 
   const hoisted = body.map(swapRefs);
   order.forEach((id, i) => {
-    hoisted.push({
+    (bodies.get(id)?.paragraphs ?? [[]]).forEach((content, p) => hoisted.push({
       type: 'paragraph',
-      content: [{ type: 'text', text: `${FNT}B${i}${FNT}` }, ...(bodies.get(id)?.content ?? [])],
-    });
+      content: [{ type: 'text', text: `${FNT}${p ? 'C' : 'B'}${i}${FNT}` }, ...content],
+    }));
   });
   return { ...doc, content: hoisted };
 }
@@ -6201,13 +6211,12 @@ function applyNotes(odtBytes: Uint8Array, notes: NoteExport[]): Uint8Array {
 
   // The note's runs, taken out of the paragraph the hoist gave it. A wrapper span may
   // hold the sentinel, so it is cut by string and the empty remains are swept after.
-  const bodies: string[] = notes.map((_note, i) => {
-    const open = `${FNT}B${i}${FNT}`;
+  const cut = (open: string): string | null => {
     const at = content.indexOf(open);
-    if (at < 0) return '';
+    if (at < 0) return null;
     const start = content.lastIndexOf('<text:p', at);
     const end = closingParagraph(content, at);
-    if (start < 0 || end < 0) return '';
+    if (start < 0 || end < 0) return null;
     const block = content.slice(start, end + '</text:p>'.length);
     content = content.slice(0, start) + content.slice(end + '</text:p>'.length);
     return block
@@ -6215,6 +6224,16 @@ function applyNotes(odtBytes: Uint8Array, notes: NoteExport[]): Uint8Array {
       .replace(/<\/text:p>$/, '')
       .replace(open, '')
       .replace(/<text:span\b[^>]*\/>|<text:span\b[^>]*><\/text:span>/g, '');
+  };
+  // Per note, its paragraphs in order: the opening one, then each later one of its index.
+  const bodies: string[][] = notes.map((note, i) => {
+    const paragraphs = [cut(`${FNT}B${i}${FNT}`) ?? ''];
+    for (let p = 1; p < note.styleNames.length; p++) {
+      const more = cut(`${FNT}C${i}${FNT}`);
+      if (more === null) break;
+      paragraphs.push(more);
+    }
+    return paragraphs;
   });
 
   content = content.replace(new RegExp(`${FNT}A(\\d+)${FNT}`, 'g'), (_m, idx: string) => {
@@ -6225,7 +6244,7 @@ function applyNotes(odtBytes: Uint8Array, notes: NoteExport[]): Uint8Array {
     const label = note.label ? ` text:label="${escapeXml(note.label)}"` : '';
     return `<text:note text:id="${endnote ? 'edn' : 'ftn'}${i + 1}" text:note-class="${note.kind}">`
       + `<text:note-citation${label}>${escapeXml(note.citation)}</text:note-citation>`
-      + `<text:note-body><text:p text:style-name="${odfStyleName(note.styleName ?? (endnote ? 'Endnote' : 'Footnote'))}">${bodies[i]}</text:p></text:note-body>`
+      + `<text:note-body>${bodies[i].map((runs, p) => `<text:p text:style-name="${odfStyleName(note.styleNames[p] ?? (endnote ? 'Endnote' : 'Footnote'))}">${runs}</text:p>`).join('')}</text:note-body>`
       + '</text:note>';
   });
   // Defensive: strip any sentinel the passes above left behind.
