@@ -65,15 +65,43 @@ describe('comparing two documents', () => {
     expect(kept.getJSON()).toEqual(from.getJSON());
   });
 
-  it('leaves the format of what is the same, and text already struck', () => {
-    const e = open('<p><strong>keep</strong> this</p><p>and <span data-deletion="d" data-rev-author="B" data-rev-date="2020-01-01T00:00:00Z">gone </span>that</p>');
-    const { tr } = e.state;
-    recordDifferences(tr, e.schema.nodeFromJSON(open('<p>keep this</p><p>and those</p>').getJSON()), 'Ann', true);
-    e.view.dispatch(tr);
-    const json = JSON.stringify(e.getJSON());
-    expect(json).toContain('"bold"');
-    expect(revisions(e.state.doc).map((r) => [r.kind, r.author, r.text])).toEqual([
-      ['deletion', 'B', 'gone '], ['deletion', 'Ann', 'that'], ['insertion', 'Ann', 'those'],
+  it('leaves text already struck, and records a difference in format alone as a format change', () => {
+    const mine = '<p><strong>keep</strong> this</p><p>and <span data-deletion="d" data-rev-author="B" data-rev-date="2020-01-01T00:00:00Z">gone </span>that</p><h2>title</h2><p>end</p>';
+    const file = '<p>keep this</p><p>and those</p><h2 style="text-align: center">title</h2><p>end</p>';
+    const run = (theirs: boolean) => {
+      const e = open(mine), { tr } = e.state;
+      expect(recordDifferences(tr, e.schema.nodeFromJSON(open(file).getJSON()), 'Ann', theirs)).toBe(true);
+      e.view.dispatch(tr);
+      return e;
+    };
+    const bold = (e: ReturnType<typeof open>) => e.state.doc.child(0).firstChild!.marks.some((m) => m.type.name === 'bold');
+    const centred = (e: ReturnType<typeof open>) => e.state.doc.child(2).attrs.textAlign === 'center';
+    // Merge takes the file's format, recorded: accepting keeps it, rejecting gives this one's.
+    const merged = run(true);
+    expect(revisions(merged.state.doc).map((r) => [r.kind, r.author, r.text]).slice(0, 4)).toEqual([
+      ['formatChange', 'Ann', 'keep'], ['deletion', 'B', 'gone '], ['deletion', 'Ann', 'that'], ['insertion', 'Ann', 'those'],
     ]);
+    expect(merged.state.doc.child(2).attrs.revFormat).toMatchObject({ author: 'Ann' });
+    expect([bold(merged), centred(merged)]).toEqual([false, true]);
+    merged.commands.rejectRevisions(true);
+    expect([bold(merged), centred(merged)]).toEqual([true, false]);
+    // Compare keeps this one's format over the file's: rejecting gives the file's.
+    const compared = run(false);
+    expect([bold(compared), centred(compared)]).toEqual([true, false]);
+    compared.commands.rejectRevisions(true);
+    expect([bold(compared), centred(compared)]).toEqual([false, true]);
+  });
+
+  it('compares the notes\' text, paired in order, whatever the files number them', () => {
+    const doc = (a: string, id: string) => ({ type: 'doc', content: [
+      { type: 'paragraph', content: [{ type: 'text', text: 'body' }, { type: 'noteRef', attrs: { id, kind: 'footnote' } }] },
+      { type: 'noteSection', content: [{ type: 'note', attrs: { id, kind: 'footnote' }, content: [{ type: 'text', text: a }] }] },
+    ] });
+    const e = open(doc('old note', 'n1')), { tr } = e.state;
+    expect(recordDifferences(tr, e.schema.nodeFromJSON(doc('new note', 'n7')), 'Ann', true)).toBe(true);
+    e.view.dispatch(tr);
+    expect(revisions(e.state.doc).map((r) => [r.kind, r.text])).toEqual([['deletion', 'old'], ['insertion', 'new']]);
+    e.commands.acceptRevisions(true);
+    expect(e.state.doc.lastChild!.textContent).toBe('new note');
   });
 });

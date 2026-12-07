@@ -1,12 +1,14 @@
-import { Fragment, Slice, type Node as PMNode } from '@tiptap/pm/model';
-import type { Transaction } from '@tiptap/pm/state';
-import { claimRevisions, trackedReplace } from './extensions/trackChanges';
+import { Fragment, Mark, Slice, type Node as PMNode } from '@tiptap/pm/model';
+import { EditorState, type Transaction } from '@tiptap/pm/state';
+import { blockFormat, claimRevisions, sameBlockFormat, trackedFormat, trackedReplace, UNFORMATTED_ATTRS, UNFORMATTED_MARKS } from './extensions/trackChanges';
 
 // Compare and merge: what separates this document from another, as recorded changes in this
 // one. Blocks are aligned by their text, and those that differ word by word; hunks run from
 // the end, so each still holds the positions of the document as it was.
 
 type Hunk = { from: number; to: number; slice: Slice | null };
+/** Two textblocks of one text, which may still differ in format: `pos` is this one's. */
+type Pair = { pos: number; here: PMNode; there: PMNode };
 type Token = { key: string; from: number; to: number };
 
 // Past this the table costs more than the answer is worth: the stretch is replaced whole.
@@ -35,7 +37,9 @@ function tokens(block: PMNode, start: number): Token[] {
   block.forEach((child, offset) => {
     const at = start + offset;
     if (struck(child)) return;
-    if (!child.isText) { out.push({ key: `\0${child.type.name}:${JSON.stringify(child.attrs)}`, from: at, to: at + child.nodeSize }); return; }
+    // A note anchor is its kind: each file numbers its notes its own way.
+    const attrs = child.type.name === 'noteRef' ? { kind: child.attrs.kind } : child.attrs;
+    if (!child.isText) { out.push({ key: `\0${child.type.name}:${JSON.stringify(attrs)}`, from: at, to: at + child.nodeSize }); return; }
     for (const m of child.text!.matchAll(WORD)) out.push({ key: m[0], from: at + m.index, to: at + m.index + m[0].length });
   });
   return out;
@@ -85,7 +89,7 @@ function comparable(a: PMNode, b: PMNode): boolean {
   return CONTAINERS.has(a.type.name) && (a.type.name !== 'tableRow' || a.childCount === b.childCount);
 }
 
-function diffChildren(parent: PMNode, start: number, other: PMNode, out: Hunk[]): void {
+function diffChildren(parent: PMNode, start: number, other: PMNode, out: Hunk[], same: Pair[]): void {
   const here: { node: PMNode; pos: number }[] = [], there: PMNode[] = [];
   parent.forEach((node, offset) => { here.push({ node, pos: start + offset }); });
   other.forEach((node) => { if (node.type.name !== 'noteSection') there.push(node); });
@@ -97,7 +101,7 @@ function diffChildren(parent: PMNode, start: number, other: PMNode, out: Hunk[])
     while (i < x && j < y && comparable(own[i].node, there[j])) {
       const { node, pos } = own[i];
       if (node.isTextblock) diffText(node, pos + 1, there[j], out);
-      else diffChildren(node, pos + 1, there[j], out);
+      else diffChildren(node, pos + 1, there[j], out, same);
       i++;
       j++;
     }
@@ -108,8 +112,82 @@ function diffChildren(parent: PMNode, start: number, other: PMNode, out: Hunk[])
       else if (to === end && i > 0 && own[i - 1].node.isTextblock && to > from) { from--; to--; }
       if (to > from) out.push({ from, to, slice: null });
     }
+    // The same text: a textblock may differ in format, a container inside.
+    if (x < own.length && y < there.length) {
+      const { node, pos } = own[x];
+      if (node.isTextblock) same.push({ pos, here: node, there: there[y] });
+      else if (comparable(node, there[y])) diffChildren(node, pos + 1, there[y], out, same);
+    }
     i = x + 1;
     j = y + 1;
+  }
+}
+
+// The notes, paired in order where both documents have as many of each kind; else their
+// text is left alone, as a note without its anchor cannot be inserted.
+function diffNotes(doc: PMNode, other: PMNode, out: Hunk[], same: Pair[]): void {
+  const section = (d: PMNode) => (d.lastChild?.type.name === 'noteSection' ? d.lastChild : null);
+  const here = section(doc), there = section(other);
+  if (!here || !there || here.childCount !== there.childCount) return;
+  const start = doc.content.size - here.nodeSize + 1;
+  here.forEach((note, offset, i) => {
+    const theirs = there.child(i);
+    if (theirs.attrs.kind !== note.attrs.kind) return;
+    if (blockKey(note) === blockKey(theirs)) same.push({ pos: start + offset, here: note, there: theirs });
+    else diffText(note, start + offset + 1, theirs, out);
+  });
+}
+
+// Each character and atom shown, with the format marks it carries.
+function shownRuns(block: PMNode, start: number): { from: number; to: number; marks: readonly Mark[] }[] {
+  const out: { from: number; to: number; marks: readonly Mark[] }[] = [];
+  block.forEach((child, offset) => {
+    if (struck(child)) return;
+    const at = start + offset, marks = child.marks.filter((m) => !UNFORMATTED_MARKS.has(m.type.name));
+    if (child.isText) for (let k = 0; k < child.text!.length; k++) out.push({ from: at + k, to: at + k + 1, marks });
+    else out.push({ from: at, to: at + child.nodeSize, marks });
+  });
+  return out;
+}
+
+// The blocks whose own format a change can record; a note's attrs are who it is.
+const BLOCKS = new Set(['paragraph', 'heading']);
+const sameMarks = (a: readonly Mark[], b: readonly Mark[]) => a.length === b.length && a.every((m) => b.some((n) => n.eq(m)));
+
+// Gives the block at `pos` in `tr` the format of `like`: its runs' format marks and its own attrs.
+function restyle(tr: Transaction, pos: number, like: PMNode): void {
+  const block = tr.doc.nodeAt(pos)!, schema = tr.doc.type.schema;
+  const mine = shownRuns(block, pos + 1), theirs = shownRuns(like, 0);
+  mine.forEach((run, k) => {
+    const want = (theirs[k]?.marks ?? []).map((m) => schema.markFromJSON(m.toJSON()));
+    if (sameMarks(run.marks, want)) return;
+    for (const m of run.marks) if (!want.some((w) => w.eq(m))) tr.removeMark(run.from, run.to, m);
+    for (const m of want) tr.addMark(run.from, run.to, m);
+  });
+  if (BLOCKS.has(block.type.name)) for (const [k, v] of Object.entries(like.attrs)) {
+    if (!UNFORMATTED_ATTRS.has(k) && k in block.attrs && JSON.stringify(block.attrs[k]) !== JSON.stringify(v)) tr.setNodeAttribute(pos, k, v);
+  }
+}
+
+// Whether two textblocks of one text differ in format.
+function restyled({ here, there }: Pair): boolean {
+  const a = shownRuns(here, 0), b = shownRuns(there, 0);
+  return (BLOCKS.has(here.type.name) && !sameBlockFormat(blockFormat(here.type.name, here.attrs), blockFormat(there.type.name, there.attrs)))
+    || a.some((run, k) => !sameMarks(run.marks, b[k]?.marks ?? []));
+}
+
+// The format differences, recorded as format changes: `theirs` takes the file's format with
+// this one's as the record; else this one's stays, recorded over the file's.
+function recordFormatDifferences(tr: Transaction, pairs: Pair[], author: string, theirs: boolean): void {
+  // One change per block, as a hunk of text is one: each is accepted or rejected on its own.
+  for (const p of pairs) {
+    const at = tr.mapping.map(p.pos);
+    const before = EditorState.create({ doc: tr.doc }).tr;
+    if (!theirs) restyle(before, at, p.there);
+    const edit = EditorState.create({ doc: before.doc }).tr;
+    restyle(edit, at, theirs ? p.there : p.here);
+    trackedFormat(edit, author);
+    for (const step of [...before.steps, ...edit.steps]) tr.step(step);
   }
 }
 
@@ -121,10 +199,13 @@ const WORKING = '\0compare';
  * accepting keeps it and rejecting gives `other`. Returns whether anything differs.
  */
 export function recordDifferences(tr: Transaction, other: PMNode, author: string, theirs: boolean): boolean {
-  const hunks: Hunk[] = [];
-  diffChildren(tr.doc, 0, other, hunks);
+  const hunks: Hunk[] = [], same: Pair[] = [];
+  diffChildren(tr.doc, 0, other, hunks, same);
+  diffNotes(tr.doc, other, hunks, same);
+  const formats = same.filter(restyled);
   hunks.sort((a, b) => b.from - a.from || b.to - a.to);
   for (const { from, to, slice } of hunks) trackedReplace(tr, from, to, slice, WORKING);
   claimRevisions(tr, WORKING, author, !theirs);
-  return hunks.length > 0;
+  recordFormatDifferences(tr, formats, author, theirs);
+  return hunks.length > 0 || formats.length > 0;
 }
