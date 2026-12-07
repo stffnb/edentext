@@ -52,7 +52,9 @@ percent) and Shadow (`PICTURE_SHADOW`), Text gains the inner margin (`paddingCm`
 sides, clearing a file's own top and bottom) and Grow with text (`fixedHeight` off; on, the
 box keeps its height and clips). A box drawn by its own background casts a `box-shadow`, so
 its text and handles cast none and the raster PDF keeps it; a drawn outline (polygon,
-path, line) still casts the CSS `drop-shadow` filter, which html2canvas does not draw.
+path, line) casts the CSS `drop-shadow` filter, which html2canvas does not draw, so the
+raster path bakes each outline SVG with its shadow into a picture first (`bakeShapeShadow`,
+`pictureLook.ts`, in the box's own axes at twice the resolution); its text casts none there.
 
 ## Drawing a shape
 

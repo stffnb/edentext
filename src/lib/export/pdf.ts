@@ -28,7 +28,7 @@ import globalCss from '../../styles/global.css?inline';
 import editorCss from '../../styles/editor.css?inline';
 import { sectionOpenerEl } from '../utils/sectionOpener';
 import { controlText, type ContentControlAttrs } from '../editor/extensions/contentControl';
-import { bakeFilter } from '../utils/pictureLook';
+import { bakeFilter, bakeShapeShadow } from '../utils/pictureLook';
 import { docInfoText } from '../editor/extensions/docInfoField';
 
 const PAGE_GAP = 20; // must match pageBreaks.ts / editor.css --page-gap
@@ -319,6 +319,9 @@ export async function renderPages(opts: PdfOptions, scale = 2): Promise<{
     // html2canvas draws no CSS filter: a picture's colour mode and levels go into its pixels.
     await Promise.all(Array.from(clone.querySelectorAll<HTMLImageElement>('.image-node img'))
       .filter((img) => img.style.filter && img.style.filter !== 'none').map((img) => bakeFilter(img, img.style.filter)));
+    // A drawn shape's shadow is a drop-shadow filter on its turning box: into pixels too.
+    await Promise.all(Array.from(clone.querySelectorAll<HTMLElement>('.textbox-rotor'))
+      .filter((r) => r.style.filter.includes('drop-shadow')).map(bakeShapeShadow));
     // Nothing hidden paints, yet html2canvas clones and parses it: the editing handles
     // alone can be a third of a picture-heavy document's elements.
     Array.from(clone.querySelectorAll('*'))

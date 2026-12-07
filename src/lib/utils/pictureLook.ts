@@ -93,3 +93,45 @@ export async function bakeFilter(img: HTMLImageElement, filter: string): Promise
     await img.decode();
   } catch { /* the picture prints unfiltered */ }
 }
+
+const SVG_XMLNS = 'http://www.w3.org/2000/svg';
+const BAKE_SCALE = 2; // device pixels per CSS pixel of a baked shape, so it prints sharp
+
+/** A drawn shape's `drop-shadow` filter (`rotor`, its turning box) into pixels, for the
+ *  raster path, which draws no CSS filter: each outline SVG becomes a picture of itself
+ *  and its shadow, drawn in the box's own axes as the filter was; the text casts none. */
+export async function bakeShapeShadow(rotor: HTMLElement): Promise<void> {
+  const filter = rotor.style.filter;
+  const w = rotor.clientWidth, h = rotor.clientHeight;
+  const svgs = Array.from(rotor.children).filter((c): c is SVGSVGElement => c instanceof SVGSVGElement);
+  if (!filter.includes('drop-shadow') || !svgs.length) return;
+  const nums = (filter.match(/-?[\d.]+px/g) ?? []).map((v) => Math.abs(parseFloat(v)));
+  const pad = Math.ceil((nums[0] ?? 0) + (nums[1] ?? 0) + 3 * (nums[2] ?? 0) + 4);
+  const scaled = filter.replace(/(-?[\d.]+)px/g, (_m, v: string) => `${parseFloat(v) * BAKE_SCALE}px`);
+  try {
+    for (const svg of svgs) {
+      const sw = Number(svg.getAttribute('width')) || w, sh = Number(svg.getAttribute('height')) || h;
+      const copy = svg.cloneNode(true) as SVGSVGElement;
+      copy.setAttribute('xmlns', SVG_XMLNS);
+      copy.setAttribute('width', String(sw));
+      copy.setAttribute('height', String(sh));
+      copy.removeAttribute('style');
+      const src = new Image();
+      src.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(copy))}`;
+      await src.decode();
+      const c = document.createElement('canvas');
+      c.width = Math.ceil((sw + 2 * pad) * BAKE_SCALE);
+      c.height = Math.ceil((sh + 2 * pad) * BAKE_SCALE);
+      const ctx = c.getContext('2d');
+      if (!ctx || !('filter' in ctx)) return;
+      ctx.filter = scaled;
+      ctx.drawImage(src, pad * BAKE_SCALE, pad * BAKE_SCALE, sw * BAKE_SCALE, sh * BAKE_SCALE);
+      const img = new Image();
+      img.src = c.toDataURL('image/png');
+      img.style.cssText = `position:absolute;left:${-pad}px;top:${-pad}px;width:${sw + 2 * pad}px;height:${sh + 2 * pad}px;max-width:none;pointer-events:none`;
+      await img.decode();
+      svg.replaceWith(img);
+    }
+    rotor.style.filter = 'none';
+  } catch { /* the shape prints without its shadow */ }
+}
