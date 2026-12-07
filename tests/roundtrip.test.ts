@@ -2263,6 +2263,23 @@ describe('Leg 17: the header row repeats on every page', () => {
     check('attr round-trips', back.content[0].attrs?.repeatHeader === true, back.content[0].attrs);
   });
 
+  it('several leading header rows repeat in both formats', async () => {
+    const two: N = { type: 'doc', content: [
+      { type: 'table', attrs: { repeatHeader: 2 }, content: [
+        ROW(CELL(null, P(null, T('h1')))), ROW(CELL(null, P(null, T('h2')))), ROW(CELL(null, P(null, T('b1')))),
+      ] },
+    ] };
+    const odt = await buildOdt(two, margins, 'portrait');
+    const content = strFromU8(unzipSync(odt)['content.xml']);
+    const wrapped = content.match(/<table:table-header-rows>([\s\S]*?)<\/table:table-header-rows>/)?.[1] ?? '';
+    check('ODT wraps two rows', (wrapped.match(/<table:table-row\b/g) ?? []).length === 2, wrapped);
+    check('ODT count round-trips', importOdt(odt).content.content[0].attrs?.repeatHeader === 2);
+    const docx = await buildDocx(two, margins, 'portrait');
+    const xml = strFromU8(unzipSync(docx)['word/document.xml']);
+    check('DOCX flags two rows', (xml.match(/<w:tblHeader/g) ?? []).length === 2, xml.match(/<w:tblHeader[^>]*>/g));
+    check('DOCX count round-trips', importDocx(docx).content.content[0].attrs?.repeatHeader === 2);
+  });
+
   it('a plain table writes neither', async () => {
     const plain: N = { type: 'doc', content: [{ type: 'table', content: [ROW(CELL(null, P(null, T('x'))))] }] };
     check('no ODF wrapper', !strFromU8(unzipSync(await buildOdt(plain, margins, 'portrait'))['content.xml']).includes('table-header-rows'));

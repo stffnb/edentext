@@ -7,6 +7,7 @@ import { Fragment, Slice, type Mark, type Node as PMNode } from '@tiptap/pm/mode
 import { Mapping } from '@tiptap/pm/transform';
 import { NodeSelection, type Transaction } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
+import { headerRowCount } from '../utils/headerRows';
 import { isPaginating } from '../editor/extensions/pageBreaks';
 import { CellSelection, TableMap } from '@tiptap/pm/tables';
 import { trackedFormat, trackedReplace } from '../editor/extensions/trackChanges';
@@ -567,7 +568,7 @@ function tableChange(ctx: TurnContext, pos: number, at: CellAt, action: string, 
     case 'formula': return ok(into().setCellFormula(String(a.value ?? '').trim() || null).run(), 'the formula cannot be set');
     case 'sort': {
       const table = ed.state.doc.nodeAt(at.tablePos)!;
-      const headerRow = table.firstChild?.firstChild?.type.name === 'tableHeader' || table.attrs.repeatHeader === true;
+      const headerRow = table.firstChild?.firstChild?.type.name === 'tableHeader' || headerRowCount(table.attrs.repeatHeader) > 0;
       return ok(into().sortTable({ keys: [{ column: at.col - 1, descending: /^desc/i.test(String(a.value ?? '')), type: 'auto' }], headerRow }).run(), 'the table cannot be sorted');
     }
     case 'header_row':

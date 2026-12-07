@@ -8,7 +8,7 @@
   import { closeMenu } from './ribbon/menu.svelte';
   import CaptionDialog from './CaptionDialog.svelte';
   import Icon from './ribbon/Icon.svelte';
-  import { CELL_ALIGNS, TABLE_ALIGNS, TEXT_FLOWS, alignCells, cellAlignAt, TABLE_MOVES, TABLE_SELECTS, tableMoveState, cellAttr, cellHAlign, cellPadding, repeatsHeader, rowMayBreak } from './tableCells';
+  import { CELL_ALIGNS, TABLE_ALIGNS, TEXT_FLOWS, alignCells, cellAlignAt, TABLE_MOVES, TABLE_SELECTS, tableMoveState, cellAttr, cellHAlign, cellPadding, repeatsHeader, rowMayBreak, toggleRepeatHeader } from './tableCells';
   import ColorPicker from './ColorPicker.svelte';
   import TableBorderPicker from './TableBorderPicker.svelte';
   import { openTableProperties } from '../editor/extensions/tableProperties';
@@ -279,7 +279,7 @@
           <Icon name="firstColumn" size={16} />{t().styles.regions.firstColumn}{@render check(isHeaderCol)}</button>
         <!-- The structural header: the first row again on every page the table runs on to. -->
         <button role="menuitemcheckbox" aria-checked={repeatHeader} data-cmd="repeatHeaderRow" title={t().ribbon.repeatHeaderRowHint}
-          onclick={() => run((c) => c.setTableAttributes({ repeatHeader: repeatHeader ? null : true }))}>
+          onclick={() => run((c) => toggleRepeatHeader(c, editor!.state))}>
           <Icon name="repeatHeader" size={16} />{t().ribbon.repeatHeaderRow}{@render check(repeatHeader)}</button>
         <button role="menuitemcheckbox" aria-checked={mayBreak} data-cmd="rowBreak" title={t().ribbon.rowBreakHint}
           onclick={() => run((c) => c.setRowAttributes({ cantSplit: mayBreak }))}>

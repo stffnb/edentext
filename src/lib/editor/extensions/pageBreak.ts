@@ -5,6 +5,7 @@ import { AddMarkStep, RemoveMarkStep, ReplaceAroundStep, ReplaceStep } from '@ti
 import { DEFAULT_SHORTCUTS } from '../shortcuts';
 import { changedRanges } from '../changedRanges';
 import { isInTable } from './tableSelection';
+import { headerRowAttr, headerRowCount } from '../../utils/headerRows';
 
 const RANGED = [ReplaceStep, ReplaceAroundStep, AddMarkStep, RemoveMarkStep];
 const LIST_PARTS = ['bulletList', 'orderedList', 'listItem'];
@@ -181,15 +182,17 @@ export const PageBreak = Extension.create({
             renderHTML: (attributes: Record<string, unknown>) =>
               attributes.keepNext === true ? { 'data-keep-next': 'true' } : {},
           },
-          // ODF <table:table-header-rows>, Word w:trPr/w:tblHeader: the first row is
-          // repeated at the top of every page the table continues on. The structural
-          // header, as against the styling one in tableHeaderRow.ts.
+          // ODF <table:table-header-rows>, Word w:trPr/w:tblHeader: the leading rows
+          // repeated at the top of every page the table continues on, `true` for one or
+          // a count (utils/headerRows.ts). The structural header, as against the styling
+          // one in tableHeaderRow.ts.
           repeatHeader: {
             default: null,
-            parseHTML: (element: HTMLElement) =>
-              element.getAttribute('data-repeat-header') === 'true' ? true : null,
-            renderHTML: (attributes: Record<string, unknown>) =>
-              attributes.repeatHeader === true ? { 'data-repeat-header': 'true' } : {},
+            parseHTML: (element: HTMLElement) => headerRowAttr(headerRowCount(element.getAttribute('data-repeat-header'))),
+            renderHTML: (attributes: Record<string, unknown>) => {
+              const n = headerRowCount(attributes.repeatHeader);
+              return n ? { 'data-repeat-header': n === 1 ? 'true' : String(n) } : {};
+            },
           },
         },
       },

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Editor, ChainedCommands } from '@tiptap/core';
   import { isInTable, selectedRect } from '../../../editor/extensions/tableSelection';
-  import { CELL_ALIGNS, TABLE_ALIGNS, TEXT_FLOWS, alignCells, TABLE_MOVES, TABLE_SELECTS, tableMoveState, cellAttr, cellHAlign, cellPadding, repeatsHeader, rowMayBreak } from '../../tableCells';
+  import { CELL_ALIGNS, TABLE_ALIGNS, TEXT_FLOWS, alignCells, TABLE_MOVES, TABLE_SELECTS, tableMoveState, cellAttr, cellHAlign, cellPadding, repeatsHeader, rowMayBreak, toggleRepeatHeader } from '../../tableCells';
   import { cellSideIndex } from '../../../editor/extensions/tableView';
   import { tableGeometry } from '../../../editor/extensions/tableDistribute';
   import { columnWidthOf, openTableProperties, rowHeightOf } from '../../../editor/extensions/tableProperties';
@@ -28,6 +28,7 @@
   import { t } from '../../../i18n/i18n.svelte';
   import { openTableConvert } from '../../../editor/extensions/tableConvert';
   import { shortcutHint } from '../../../editor/shortcuts';
+  import { headerRowCount } from '../../../utils/headerRows';
   import { formatDecimal, parseDecimal } from '../../../i18n/number';
 
   // Word splits the table's contextual tabs in two: Design paints it, Layout
@@ -57,7 +58,7 @@
       columns: rect.map.width,
       column: rect.left,
       headerRow: rect.table.firstChild?.firstChild?.type.name === 'tableHeader'
-        || rect.table.attrs.repeatHeader === true,
+        || headerRowCount(rect.table.attrs.repeatHeader) > 0,
       cell: currentCellName(editor.state),
       formula: currentCellFormula(editor.state) || guessFormula(editor.state),
       format: currentCellFormat(editor.state),
@@ -130,7 +131,7 @@
     </div>
     <label class="check-row repeat" data-cmd="repeatHeaderRow" title={t().ribbon.repeatHeaderRowHint}>
       <input type="checkbox" checked={repeatHeader} disabled={!inTable}
-        onchange={() => run((c) => c.setTableAttributes({ repeatHeader: repeatHeader ? null : true }))} />
+        onchange={() => run((c) => toggleRepeatHeader(c, editor!.state))} />
       {t().ribbon.repeatHeaderRow}
     </label>
   </RibbonGroup>

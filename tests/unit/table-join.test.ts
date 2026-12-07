@@ -188,3 +188,19 @@ describe('convert text and tables', () => {
     expect(editor.can().textToTable('tab')).toBe(false);
   });
 });
+
+describe('repeated header rows', () => {
+  it('repeats the selected leading rows, and the toggle clears them', async () => {
+    const { toggleRepeatHeader } = await import('../../src/lib/components/tableCells');
+    open(T(['a'], ['b'], ['c']));
+    const cellPos = (text: string) => { let at = -1; editor.state.doc.descendants((n, p) => { if (at < 0 && n.type.name === 'tableCell' && n.textContent === text) at = p; }); return at; };
+    editor.view.dispatch(editor.state.tr.setSelection(CellSelection.create(editor.state.doc, cellPos('a'), cellPos('b'))));
+    toggleRepeatHeader(editor.chain(), editor.state).run();
+    expect(tables()[0].attrs.repeatHeader).toBe(2);
+    caretAt('a');
+    toggleRepeatHeader(editor.chain(), editor.state).run();
+    expect(tables()[0].attrs.repeatHeader).toBe(true);
+    toggleRepeatHeader(editor.chain(), editor.state).run();
+    expect(tables()[0].attrs.repeatHeader).toBeNull();
+  });
+});

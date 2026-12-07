@@ -1,5 +1,6 @@
 import { tiptapToOdt, type TiptapNode, type TiptapMark, type TextFormatting, type OdtDocument, type ParagraphBuilder, type TableBuilder, type RowBuilder, type CellBuilder, type CellOptions, type HeaderFooterBuilder } from 'odf-kit';
 import { strFromU8, strToU8 } from 'fflate';
+import { headerRowCount } from '../utils/headerRows';
 import { unzipSync, zipSync } from './zipParts';
 import { DEFAULT_MARGINS, type PageMargins } from '../storage/pageMargins';
 import type { Orientation } from '../storage/pageOrientation';
@@ -2012,7 +2013,7 @@ type CellBlock =
   | { kind: 'heading'; level: number; style: ParaStyle }
   | CellListBlock;
 // A table's own margins in cm (0/0 tables are recorded as null).
-type TableProps = { ml: number; mr: number; mt: number; mb: number; keepRows: boolean; keepNext: boolean; repeatHeader: boolean;
+type TableProps = { ml: number; mr: number; mt: number; mb: number; keepRows: boolean; keepNext: boolean; repeatHeader: number;
   // A table can open a section and break the page in front of it like a paragraph:
   // fo:break-before on its own style, style:master-page-name for the section it opens.
   breakBefore: boolean; sectionIndex: number | null; widthCm: number;
@@ -2194,8 +2195,8 @@ function applyTableProps(odtBytes: Uint8Array, margins: (TableProps | null)[]): 
   return rezipOdt(files);
 }
 
-// <table:table-header-rows> around a table's first row, which is what makes both word
-// processors repeat it at the top of every page the table continues on. The tables come
+// <table:table-header-rows> around a table's leading rows, which is what makes both word
+// processors repeat them at the top of every page the table continues on. The tables come
 // out in document order, the same order applyTableProps walks.
 function applyTableHeaderRows(odtBytes: Uint8Array, tables: (TableProps | null)[]): Uint8Array {
   if (!tables.some(t => t?.repeatHeader)) return odtBytes;
@@ -2210,9 +2211,15 @@ function applyTableHeaderRows(odtBytes: Uint8Array, tables: (TableProps | null)[
     if (!tables[index]?.repeatHeader) return table;
     const open = table.indexOf('<table:table-row');
     if (open < 0) return table;
-    const close = table.indexOf('</table:table-row>', open);
-    if (close < 0) return table;
-    const end = close + '</table:table-row>'.length;
+    // The end of the table's n-th row, rows of a table nested in a cell counted apart.
+    const tags = /<table:table-row\b[^>]*?(\/?)>|<\/table:table-row>/g;
+    tags.lastIndex = open;
+    let depth = 0, rows = 0, end = -1;
+    for (let m; (m = tags.exec(table)) && end < 0;) {
+      if (m[0].startsWith('</')) { if (--depth === 0 && ++rows === tables[index]!.repeatHeader) end = tags.lastIndex; }
+      else if (!m[1]) depth++;
+    }
+    if (end < 0) return table;
     return table.slice(0, open)
       + `<table:table-header-rows>${table.slice(open, end)}</table:table-header-rows>`
       + table.slice(end);
@@ -4849,8 +4856,9 @@ function tablePropsOf(node: TiptapNode, contentWidthCm: number): TableProps | nu
   // A header row is one whether the table asked for the repeat or only the row's own
   // cells say they head it — ODF spells both with the one element (docx.ts does the same).
   const firstRow = (node.content ?? []).find(r => r.type === 'tableRow');
-  const repeatHeader = node.attrs?.repeatHeader === true
-    || (firstRow?.content ?? []).some(c => c.type === 'tableHeader');
+  const rowCount = (node.content ?? []).filter(r => r.type === 'tableRow').length;
+  const repeatHeader = Math.max(headerRowCount(node.attrs?.repeatHeader, rowCount),
+    (firstRow?.content ?? []).some(c => c.type === 'tableHeader') ? 1 : 0);
   const breakBefore = node.attrs?.breakBefore === 'page';
   const si = Number(node.attrs?.sectionIndex);
   const sectionIndex = Number.isInteger(si) && si > 0 ? si : null;

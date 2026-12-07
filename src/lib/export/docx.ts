@@ -12,6 +12,7 @@ import {
 } from 'docx';
 import type { IParagraphPropertiesOptions, IRunOptions } from 'docx';
 import { blockFormat, sameBlockFormat, type RevFormat } from '../editor/extensions/trackChanges';
+import { headerRowCount } from '../utils/headerRows';
 import type { TiptapNode } from 'odf-kit';
 import type {
   IRunStylePropertiesOptions, IFontAttributesProperties, ISpacingProperties, IIndentAttributesProperties,
@@ -3503,8 +3504,8 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
   const colsTwip = colsCm?.map(cmToTwip);
   const totalTwip = colsTwip ? colsTwip.reduce((a, b) => a + b, 0) : cmToTwip(contentWidthCm - ml - mr);
 
-  // w:tblHeader on the first row is what makes Word repeat it on every page.
-  const repeatHeader = node.attrs?.repeatHeader === true;
+  // w:tblHeader on the leading rows is what makes Word repeat them on every page.
+  const headerRows = headerRowCount(node.attrs?.repeatHeader, (node.content ?? []).length);
   // Every cell writes all four sides itself, so the table level adds nothing — and on a
   // styled table its black default shows in Word, whose table borders beat a cell's
   // "none" (only "nil" loses). The editor's base grid still arrives via the cell fallback.
@@ -3557,7 +3558,7 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
       ...(row.attrs?.cantSplit === true ? { cantSplit: true } : {}),
       // The flag marks a header row, whether the table asked for the repeat or only the
       // row's own cells say they head it — ODF spells both with one element.
-      ...((repeatHeader && rowIndex === 0) || (row.content ?? []).some((c) => c.type === 'tableHeader')
+      ...(rowIndex < headerRows || (row.content ?? []).some((c) => c.type === 'tableHeader')
         ? { tableHeader: true } : {}),
       children: cells,
     });

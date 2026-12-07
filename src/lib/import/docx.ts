@@ -1,5 +1,6 @@
 import { UNFORMATTED_MARKS, blockFormat, type RevMark } from '../editor/extensions/trackChanges';
 import { strFromU8 } from 'fflate';
+import { headerRowAttr } from '../utils/headerRows';
 import en from '../i18n/locales/en';
 import { DocxStyles, parseRunProps, mergeRunProps, readNumPr, readSpacing, readTabStops, toggle as onOff, wVal, W, R, WP, A, B, WPS, WPG, MC, VML, O, W10, PKG_REL, type RunProps, type ParaSpacing } from './docxStyles';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/script';
@@ -4624,11 +4625,15 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
   // Cell margins are drawn sides even in a mirrored table, unlike its borders.
   else if (rtl) for (const a of [attrs, ...rows.flatMap((row) => (row.content ?? []).map((cell) => cell.attrs!))]) swapCellPadding(a);
   if (rtl !== ctx.pageRtl) attrs.dir = rtl ? 'rtl' : 'ltr';
-  // w:tblHeader on the first row: Word repeats it at the top of every page the table
-  // continues on. Only a leading run of rows can carry it, so the first one decides.
-  const firstTrPr = fc(fcAll(tbl, 'tr')[0] ?? null, 'trPr');
-  const hdr = fc(firstTrPr, 'tblHeader');
-  if (hdr && onOff(hdr)) attrs.repeatHeader = true;
+  // w:tblHeader: Word repeats the leading run of rows carrying it at the top of every page
+  // the table continues on; a flag on a later row does nothing.
+  let headerRows = 0;
+  for (const tr of fcAll(tbl, 'tr')) {
+    const hdr = fc(fc(tr, 'trPr'), 'tblHeader');
+    if (!hdr || !onOff(hdr)) break;
+    headerRows++;
+  }
+  if (headerRows) attrs.repeatHeader = headerRowAttr(headerRows);
   // Every paragraph kept with the next keeps the table with the block after it, as
   // LibreOffice reads it (probed: such a table moves whole with its caption).
   if (tableKeepsNext(rows)) attrs.keepNext = true;

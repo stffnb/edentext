@@ -10,6 +10,7 @@ import type { CellTextFlow, CellVerticalAlign } from '../editor/extensions/table
 import type { IconName } from './ribbon/icons';
 import { t } from '../i18n/i18n.svelte';
 import { shortcutHint, type ShortcutId } from '../editor/shortcuts';
+import { headerRowAttr, headerRowCount } from '../utils/headerRows';
 
 // What the table chrome reads from the cells under the cursor, for the ribbon's table
 // tabs and the floating table toolbar alike.
@@ -44,9 +45,19 @@ export function cellPadding(state: EditorState): CellPadding | null {
   return parseCellPadding(cellAttr(state, 'cellPadding')) ?? DEFAULT_CELL_PADDING;
 }
 
-/** The structural header: the first row repeated on every page the table continues on. */
+/** The structural header: the leading rows repeated on every page the table continues on. */
 export function repeatsHeader(state: EditorState): boolean {
-  return isInTable(state) && selectedRect(state).table.attrs.repeatHeader === true;
+  return isInTable(state) && headerRowCount(selectedRect(state).table.attrs.repeatHeader) > 0;
+}
+
+/** Repeat Header Rows, as Word's: the selected rows from the first one down repeat (else
+ *  the first row); with them already repeating it is switched off. */
+export function toggleRepeatHeader(c: ChainedCommands, state: EditorState): ChainedCommands {
+  if (!isInTable(state)) return c;
+  const rect = selectedRect(state);
+  const now = headerRowCount(rect.table.attrs.repeatHeader, rect.map.height);
+  const want = rect.top === 0 ? rect.bottom : 1;
+  return c.setTableAttributes({ repeatHeader: now && (now === want || rect.top > 0) ? null : headerRowAttr(want) });
 }
 
 /** Whether the selection's first row may break across pages (no `cantSplit`). */

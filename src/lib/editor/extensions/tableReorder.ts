@@ -6,6 +6,7 @@ import { isInTable, selectedRect } from './tableSelection';
 import { REBUILDING } from './trackChanges';
 import { selectionTableRtl } from './tableView';
 import { closeGroup } from '../undo';
+import { headerRowCount } from '../../utils/headerRows';
 
 // Rows and columns moved past their neighbour, and the table's parts selected whole.
 // A move never cuts a merged cell: the selection's own band must have clean edges, and
@@ -48,7 +49,7 @@ const isHeader = (cell: PMNode | null | undefined) => cell?.type.spec.tableRole 
 function headerFixed(table: PMNode, map: TableMap, axis: Axis): boolean {
   const cellAt = (r: number, c: number) => table.nodeAt(map.map[r * map.width + c]);
   if (axis === 'row') {
-    if (table.attrs.repeatHeader === true) return true;
+    if (headerRowCount(table.attrs.repeatHeader)) return true;
     for (let c = 0; c < map.width; c++) if (!isHeader(cellAt(0, c))) return false;
     return true;
   }

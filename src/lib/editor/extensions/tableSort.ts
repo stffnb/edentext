@@ -3,6 +3,7 @@ import type { CommandProps } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { selectedRect, isInTable, onCellsAll } from './tableSelection';
 import { cellGrid } from './tableFormula';
+import { headerRowCount } from '../../utils/headerRows';
 import { liveText } from './trackChanges';
 import { parseCellNumber, type NumberLocale } from '../../utils/tableFormula';
 import { tableLanguage, tableNumberLocale } from '../../storage/tableOptions.svelte';
@@ -81,7 +82,8 @@ export function sortedRows(
   const grid = cellGrid(table);
   const rows: PMNode[] = [];
   table.forEach((row) => rows.push(row));
-  const first = opts.headerRow ? 1 : 0;
+  // Every repeated header row stays on top, not only the first.
+  const first = opts.headerRow ? Math.max(1, headerRowCount(table.attrs.repeatHeader, rows.length)) : 0;
   const keys = opts.keys.filter((k) => k.column >= 0);
   if (!keys.length) return rows;
   const keyed = rows.slice(first).map((row, i) => ({

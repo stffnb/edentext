@@ -1,4 +1,5 @@
 import type { Node as PMNode } from '@tiptap/pm/model';
+import { headerRowCount } from '../../utils/headerRows';
 import { CELL_PAD_VARS, DEFAULT_CELL_PADDING, parseCellPadding } from './tableCellPadding';
 import type { EditorView, ViewMutationRecord } from '@tiptap/pm/view';
 import { Selection, TextSelection } from '@tiptap/pm/state';
@@ -85,7 +86,8 @@ function applyTableStyleAttr(node: PMNode, table: HTMLElement): void {
   else delete table.dataset.keepRows;
   if (node.attrs.keepNext === true) table.dataset.keepNext = 'true';
   else delete table.dataset.keepNext;
-  if (node.attrs.repeatHeader === true) table.dataset.repeatHeader = 'true';
+  const header = headerRowCount(node.attrs.repeatHeader, node.childCount);
+  if (header) table.dataset.repeatHeader = String(header);
   else delete table.dataset.repeatHeader;
   // A section can open with a table, so it carries the two flags a paragraph does.
   if (node.attrs.breakBefore === 'page') table.dataset.pageBreakBefore = 'page';

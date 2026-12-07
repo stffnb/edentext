@@ -1,4 +1,5 @@
 import { strFromU8 } from 'fflate';
+import { headerRowAttr } from '../utils/headerRows';
 import { markerFormatFromText, pruneImportedMarkers, type MarkerFormat } from '../editor/extensions/listMarker';
 import { ownControlAttrs } from '../editor/extensions/contentControl';
 import en from '../i18n/locales/en';
@@ -4488,10 +4489,11 @@ function convertTable(el: Element, ctx: Ctx): Node | null {
   const tableProps = ctx.resolver.tableProps(el.getAttributeNS(NS.table, 'style-name'));
   if (tableProps['style:may-break-between-rows'] === 'false') attrs.keepRows = true;
   if (tableProps['fo:keep-with-next'] === 'always') attrs.keepNext = true;
-  // <table:table-header-rows> is what makes both word processors repeat the first row
-  // on every page the table continues on.
-  if (Array.from(el.children).some(c => c.namespaceURI === NS.table && c.localName === 'table-header-rows')) {
-    attrs.repeatHeader = true;
+  // <table:table-header-rows> is what makes both word processors repeat its rows on every
+  // page the table continues on.
+  const headerRows = Array.from(el.children).find(c => c.namespaceURI === NS.table && c.localName === 'table-header-rows');
+  if (headerRows) {
+    attrs.repeatHeader = headerRowAttr(Array.from(headerRows.children).filter(r => r.namespaceURI === NS.table && r.localName === 'table-row').length) ?? true;
   }
   if (styleName) {
     attrs.tableStyle = styleName;

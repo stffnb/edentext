@@ -10,6 +10,7 @@ import { PX_PER_CM } from '../../storage/pageMargins';
 import { RESYNC_NOTES, setNoteAnchorPages } from './notes';
 import { coordsAt } from './overlay';
 import { parseBorderAttr } from './tableCellBorders';
+import { headerRowCount } from '../../utils/headerRows';
 
 export type PageBreakDebugSnapshot = {
   timestamp: string;
@@ -920,7 +921,7 @@ const panes = new Set<EditorView>();
 // A table-row spacer: the colspan bridging the row, plus the lines that close the table
 // at the break — LibreOffice draws the row separator the break falls on, or, where the
 // rows carry none, the table's own box (its top border closes, its bottom border opens).
-// `header` is set for a table that repeats its first row (ODF table:table-header-rows,
+// `header` is set for a table that repeats its header rows (ODF table:table-header-rows,
 // Word w:tblHeader): the spacer grows by that row's height and draws a copy of it at the
 // foot of the gap, which is the top of the continuation.
 type RowSpacer = { columns: number; close: string; open: string; header: { html: string; height: number } | null };
@@ -1361,20 +1362,21 @@ export const PageBreaks = Extension.create({
           return Math.max(0, declared - painted / 2);
         }
 
-        // The first row of a table that repeats it, as markup plus its rendered height.
-        // The copy carries the table's own <colgroup>, so the columns line up.
+        // The rows a table repeats, as markup plus their rendered height. The copy
+        // carries the table's own <colgroup>, so the columns line up.
         function repeatedHeader(wrapperEl: HTMLElement): { html: string; height: number } | null {
           const tableEl = wrapperEl.querySelector('table') as HTMLElement | null;
-          if (!tableEl || tableEl.dataset.repeatHeader !== 'true') return null;
-          const first = Array.from(tableEl.querySelectorAll('tr'))
-            .find((r) => !(r as HTMLElement).dataset?.pageBreakSpacer) as HTMLElement | undefined;
-          if (!first) return null;
+          const count = headerRowCount(tableEl?.dataset.repeatHeader);
+          if (!tableEl || !count) return null;
+          const rows = (Array.from(tableEl.children).find((c) => c.tagName === 'TBODY')?.children ?? []) as HTMLCollectionOf<HTMLElement>;
+          const head = Array.from(rows).filter((r) => r.tagName === 'TR' && !r.dataset?.pageBreakSpacer).slice(0, count);
+          if (!head.length) return null;
           const colgroup = tableEl.querySelector('colgroup');
           return {
             html: `<table${tableEl.dir ? ` dir="${tableEl.dir}"` : ''} style="width:100%;table-layout:fixed;border-collapse:collapse">`
               + (colgroup?.outerHTML ?? '')
-              + `<tbody>${first.outerHTML}</tbody></table>`,
-            height: first.offsetHeight,
+              + `<tbody>${head.map((r) => r.outerHTML).join('')}</tbody></table>`,
+            height: head.reduce((sum, r) => sum + r.offsetHeight, 0),
           };
         }
 
@@ -1809,7 +1811,7 @@ export const PageBreaks = Extension.create({
                 .map((c) => (c as HTMLTableCellElement).rowSpan || 1),
               top: naturalTopOf(r),
               height: r.offsetHeight,
-            })), contentHeight, tableEl?.dataset.repeatHeader === 'true' ? 1 : 0);
+            })), contentHeight, headerRowCount(tableEl?.dataset.repeatHeader));
             const groupLeader = new Map<HTMLElement, HTMLElement>();
             leaderIdx.forEach((li, i) => {
               if (li === i) return;
@@ -1817,6 +1819,9 @@ export const PageBreaks = Extension.create({
               groupLeader.set(realRows[li], realRows[li]);
             });
             let seenRealRow = false;
+            // Real rows met so far: the repeated header rows are the first `headerRows`.
+            let realRow = 0;
+            const headerRows = inTableCell ? 0 : headerRowCount(tableEl?.dataset.repeatHeader);
             let openGroup: Leaf | null = null;
             for (const tr of rowEls) {
               if (tr.dataset?.pageBreakSpacer) {
@@ -1833,15 +1838,16 @@ export const PageBreaks = Extension.create({
                 const dy = naturalTopOf(tr) - openGroup.naturalTop;
                 openGroup.refs = [...openGroup.refs ?? [], ...refsWithin(tr).map((r) => ({ ...r, dy: r.dy + dy }))];
                 seenRealRow = true;
+                realRow++;
                 continue;
               }
               openGroup = null;
               // A row may break across pages as its lines fall (LibreOffice and Word, unless
               // the row says no). One with a height of its own, in a span group, the repeated
               // header itself or in a cell's own table moves whole.
-              const repeats = !inTableCell && tableEl?.dataset.repeatHeader === 'true' ? wrapperEl : undefined;
+              const repeats = headerRows ? wrapperEl : undefined;
               const mayBreak = !inTableCell && !leader && tr.dataset.cantSplit !== 'true'
-                && !tr.style.height && !(repeats && !seenRealRow);
+                && !tr.style.height && realRow >= headerRows;
               const rowTop = naturalTopOf(tr);
               // A row taller than a page breaks in its cells; so did one the last pass
               // broke, whose cells hold spacers only their own walk takes back out.
@@ -1886,6 +1892,7 @@ export const PageBreaks = Extension.create({
                 });
               }
               seenRealRow = true;
+              realRow++;
             }
           }
 

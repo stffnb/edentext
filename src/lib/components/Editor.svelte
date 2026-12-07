@@ -76,6 +76,7 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
   import { styleSheet } from '../styles/sheet.svelte';
   import { t, uiRtl } from '../i18n/i18n.svelte';
   import { withShortcut } from '../i18n/shortcut';
+  import { headerRowCount } from '../utils/headerRows';
   import '../../styles/editor.css';
 
   let {
@@ -957,7 +958,7 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
       columns: rect.map.width,
       column: rect.left,
       headerRow: rect.table.firstChild?.firstChild?.type.name === 'tableHeader'
-        || rect.table.attrs.repeatHeader === true,
+        || headerRowCount(rect.table.attrs.repeatHeader) > 0,
       cell: currentCellName(state),
       formula: currentCellFormula(state) || guessFormula(state),
       format: currentCellFormat(state),
