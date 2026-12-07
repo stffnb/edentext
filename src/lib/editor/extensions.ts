@@ -60,6 +60,7 @@ import { SearchReplace } from './extensions/searchReplace';
 import { TableView, selectionTableRtl, tableArrow } from './extensions/tableView';
 import { tableMovePlugin } from './extensions/tableMove';
 import { tableClipboardPlugin } from './extensions/tableClipboard';
+import { tableSelectZonePlugin } from './extensions/tableSelectZone';
 import { TableColumnResize } from './extensions/tableColumnResize';
 import { TableRowResize } from './extensions/tableRowResize';
 import { TableSplit, dropEmptyRows } from './extensions/tableSplit';
@@ -292,7 +293,7 @@ export const extensions = [
   // processors: neither format keeps one in a list item, and the second part counts on.
   Table.extend({
     addProseMirrorPlugins() {
-      return [tableRepair(), tableClipboardPlugin(this.editor), ...(this.parent?.() ?? []), new Plugin({ props: { handleDrop: (_view, _event, slice) => cutsCells(slice) } }), tableMovePlugin()];
+      return [tableRepair(), tableClipboardPlugin(this.editor), ...(this.parent?.() ?? []), new Plugin({ props: { handleDrop: (_view, _event, slice) => cutsCells(slice) } }), tableMovePlugin(), tableSelectZonePlugin()];
     },
     addKeyboardShortcuts() {
       return {

@@ -1,0 +1,105 @@
+import { Plugin, PluginKey } from '@tiptap/pm/state';
+import type { EditorView } from '@tiptap/pm/view';
+import type { ResolvedPos } from '@tiptap/pm/model';
+import { CellSelection, cellAround } from '@tiptap/pm/tables';
+
+// The thin strips outside a table where both word processors' pointer turns into an
+// arrow at the table: beside a row's start border a click selects the row, above the top
+// border the column; a drag along the strip takes more. Outside the cells, so the
+// border drags (which start inside them) and the move handle (above the corner) keep theirs.
+
+export const tableSelectZoneKey = new PluginKey('tableSelectZone');
+
+const ROW_ZONE = 10; // px beside the row's start border
+const COL_ZONE = 6; // px above the top border: a paragraph above the table lies there too
+
+type Zone = { axis: 'row' | 'column'; $cell: ResolvedPos; rtl: boolean; box: DOMRect };
+
+// The cell a strip at (x, y) points at, if the point lies in one of this view's tables' strips.
+function zoneAt(view: EditorView, x: number, y: number): Zone | null {
+  const probe = (px: number, py: number) => {
+    const cell = view.root.elementFromPoint?.(px, py)?.closest('td, th') as HTMLElement | null;
+    const table = cell?.closest('table');
+    return cell && table && view.dom.contains(table) ? { cell, box: table.getBoundingClientRect(), rtl: getComputedStyle(table).direction === 'rtl' } : null;
+  };
+  const resolve = (cell: HTMLElement) => {
+    try { return cellAround(view.state.doc.resolve(view.posAtDOM(cell, 0))); } catch { return null; }
+  };
+  for (const dir of [1, -1]) {
+    const hit = probe(x + dir * ROW_ZONE, y);
+    if (!hit || (dir < 0) !== hit.rtl) continue;
+    const gap = dir > 0 ? hit.box.left - x : x - hit.box.right;
+    if (gap > 0 && gap <= ROW_ZONE) {
+      const $cell = resolve(hit.cell);
+      if ($cell) return { axis: 'row', $cell, rtl: hit.rtl, box: hit.box };
+    }
+  }
+  const hit = probe(x, y + COL_ZONE);
+  const gap = hit ? hit.box.top - y : 0;
+  if (hit && gap > 0 && gap <= COL_ZONE) {
+    const $cell = resolve(hit.cell);
+    if ($cell) return { axis: 'column', $cell, rtl: hit.rtl, box: hit.box };
+  }
+  return null;
+}
+
+const onHandle = (e: MouseEvent) => !!(e.target as Element | null)?.closest?.('.table-move-handle');
+
+function select(view: EditorView, anchor: ResolvedPos, head: ResolvedPos, axis: Zone['axis']) {
+  if (anchor.node(-1) !== head.node(-1)) return;
+  const sel = axis === 'row' ? CellSelection.rowSelection(anchor, head) : CellSelection.colSelection(anchor, head);
+  if (!view.state.selection.eq(sel)) view.dispatch(view.state.tr.setSelection(sel));
+}
+
+export function tableSelectZonePlugin(): Plugin {
+  return new Plugin({
+    key: tableSelectZoneKey,
+    view(view) {
+      const doc = view.dom.ownerDocument;
+      const root = doc.documentElement;
+      let shown: string | null = null;
+      const show = (cls: string | null) => {
+        if (cls === shown) return;
+        if (shown) root.classList.remove(shown);
+        if (cls) root.classList.add(cls);
+        shown = cls;
+      };
+      let drag: Zone | null = null;
+      const onMove = (e: MouseEvent) => {
+        if (drag && drag.$cell.doc !== view.state.doc) drag = null;
+        if (drag) {
+          // Along the strip or over the table, the row (column) under the pointer.
+          const { box } = drag, clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo + 2), hi - 2);
+          const at = view.posAtCoords({ left: clamp(e.clientX, box.left, box.right), top: clamp(e.clientY, box.top, box.bottom) });
+          const $head = at && cellAround(view.state.doc.resolve(at.pos));
+          if ($head) select(view, drag.$cell, $head, drag.axis);
+          return;
+        }
+        const zone = e.buttons || !view.editable || onHandle(e) ? null : zoneAt(view, e.clientX, e.clientY);
+        show(zone ? (zone.axis === 'column' ? 'table-select-column' : zone.rtl ? 'table-select-row-rtl' : 'table-select-row') : null);
+      };
+      const onDown = (e: MouseEvent) => {
+        if (e.button !== 0 || !view.editable || onHandle(e)) return;
+        const zone = zoneAt(view, e.clientX, e.clientY);
+        if (!zone) return;
+        e.preventDefault();
+        e.stopPropagation();
+        view.focus();
+        const $anchor = e.shiftKey && view.state.selection instanceof CellSelection ? view.state.selection.$anchorCell : zone.$cell;
+        drag = { ...zone, $cell: $anchor };
+        select(view, $anchor, zone.$cell, zone.axis);
+        const up = () => { drag = null; doc.removeEventListener('mouseup', up, true); };
+        doc.addEventListener('mouseup', up, true);
+      };
+      doc.addEventListener('mousemove', onMove, { passive: true });
+      doc.addEventListener('mousedown', onDown, true);
+      return {
+        destroy() {
+          doc.removeEventListener('mousemove', onMove);
+          doc.removeEventListener('mousedown', onDown, true);
+          show(null);
+        },
+      };
+    },
+  });
+}

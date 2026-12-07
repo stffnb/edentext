@@ -1452,6 +1452,22 @@ try {
     check(outside && selected === 'table' && moved === want && undone === before,
       `a table dragged by its handle moves ${what}, one undo back (${outside} ${selected}: ${moved}; ${undone})`);
   }
+  // The strip beside a row selects the row, the one above a column the column (tableSelectZone.ts).
+  {
+    const two = { type: 'table', content: [grid('r').content[0], grid('s').content[0]] };
+    await page.evaluate((d) => { const ed = document.querySelector('.tiptap').editor; ed.chain().setMeta('addToHistory', false).setContent(d).run(); }, { type: 'doc', content: [para('A'), two, para('B')] });
+    await settle(page, true);
+    const [first, second] = await page.locator('.tiptap table td').evaluateAll((tds) => tds.slice(1, 3).map((td) => td.getBoundingClientRect().toJSON()));
+    const picked = async (x, y) => {
+      await page.mouse.move(x, y);
+      const cursor = await page.evaluate(() => document.documentElement.className.match(/table-select-\w+/)?.[0]);
+      await page.mouse.click(x, y);
+      return page.evaluate((c) => { const s = document.querySelector('.tiptap').editor.state.selection; return `${c} ${s.ranges.map((r) => s.$from.doc.nodeAt(r.$from.pos).textContent).sort().join(',')}`; }, cursor);
+    };
+    const row = await picked(second.left - 4, (second.top + second.bottom) / 2);
+    const col = await picked((first.left + first.right) / 2, first.top - 3);
+    check(row === 'table-select-row s1,s2' && col === 'table-select-column r2,s2', `the strips beside a row and above a column select them (${row}; ${col})`);
+  }
   // A table selected whole by its handle is all its cells to every table command, nested
   // or not; a stray key or pasted text leaves it, and the alignment buttons place the table.
   const tableOf = (grab) => page.evaluate((g) => {

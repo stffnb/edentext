@@ -317,6 +317,17 @@
   user-select: none;
 }
 
+/* The strips beside a row and above a column (tableSelectZone.ts): an arrow at the table. */
+:root.table-select-column, :root.table-select-column * {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Cpath d='M8 15 3 9h3.5V1h3v8H13z' stroke='%23fff'/%3E%3C/svg%3E") 8 15, s-resize !important;
+}
+:root.table-select-row, :root.table-select-row * {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Cpath d='M15 8 9 3v3.5H1v3h8V13z' stroke='%23fff'/%3E%3C/svg%3E") 15 8, e-resize !important;
+}
+:root.table-select-row-rtl, :root.table-select-row-rtl * {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Cpath d='M1 8 7 3v3.5h8v3H7V13z' stroke='%23fff'/%3E%3C/svg%3E") 1 8, w-resize !important;
+}
+
 /* A table's move handle (tableMove.ts): outside its top corner, over the page, above
    the header/footer layer (22) and an active text box (25) it may poke into. */
 .paper .table-move-handle {
