@@ -90,6 +90,7 @@ parts and XML it cannot emit. Text boxes, shapes, some numbering, embedded fonts
 bibliography sources, and selected fields may require raw package changes. Every added image,
 font, or relationship has a unique id and a matching part, relationship, and content type.
 
+A linked zone (`headerLinked`) names no part of its kind, which is Word's Link to Previous; the import reads a `w:sectPr` without references of a kind as linked, and the ODT import a section whose zones of a kind all equal the previous section's (ODF has no link, every master writes its zones). A section's `w:type` follows how the editor starts it: odd/even from `startsOn`, `nextPage` where its first block breaks the page, its paper differs or it restarts the numbering, else `continuous`. ODF can only start a page there: a section with a set of its own is a master page, one without leaves no mark. Otherwise
 DOCX sections use explicit header/footer references, including empty parts, to prevent Word's
 "Link to Previous" behavior from leaking a prior section's zones. Section page breaks, odd/even
 and first-page variants, mirror margins, right-to-left layout, footnote settings, and page-number

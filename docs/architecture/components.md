@@ -125,7 +125,7 @@ Zones live inside scaled `.paper` but use unscaled document coordinates. Page fi
 patched per page. Keep only a window near the current page for normal editing, then expand it
 for DOM capture and browser printing so every page is present.
 
-Sections own their header/footer set, distances, and first-page variants. The selected zone is
+Sections own their header/footer set, distances, and first-page variants. A zone may be **linked to the previous section's** (`headerLinked`/`footerLinked`, Word's Link to Previous): the set keeps copies equal to it (`linkZones`, an `App.svelte` effect), the zone bar's toggle and the tag show it, and an open linked zone edits the section it comes from (`zoneSource`); unlinking keeps the copy, linking asks before it drops different zones. A section given a page setup first, or opened by a break before later sets (`insertSectionBreak`, which moves them down), gets a linked set copying the page setup it showed (`withSection`), never an empty one. The selected zone is
 the section on the page being edited; a section with different margins must position its zone
 from those margins. The body reach is measured from off-screen rendered zone copies, including
 wrapping and internal spacing, rather than inferred from line counts. A page's header and
