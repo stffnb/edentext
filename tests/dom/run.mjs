@@ -3187,6 +3187,27 @@ try {
     await up.close();
   }
 
+  // With inches chosen, a typed margin is read in inches: the model stays in cm.
+  {
+    const ip = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
+    collectErrors(ip, pageErrors, 'inch: ');
+    await ip.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
+    await ip.evaluate(() => localStorage.setItem('edentext-length-unit', 'in'));
+    await ip.reload({ waitUntil: 'load' });
+    await ip.waitForSelector('.tiptap-host .tiptap', { timeout: 15_000 });
+    await ip.locator('.ribbon-tab', { hasText: 'Layout' }).first().click();
+    await ip.locator('.rb-label', { hasText: 'Margins' }).first().click();
+    const field = ip.locator('.ribbon-menu .margin-grid input').first();
+    const shown = await field.inputValue();
+    await field.fill('1');
+    await field.dispatchEvent('change');
+    const top = await ip.waitForFunction(() => JSON.parse(localStorage.getItem('edentext-page-margins') ?? '{}').top, null, { timeout: 5000 })
+      .then((h) => h.jsonValue(), () => null);
+    check(shown === '0.79' && Math.abs(top - 2.54) < 0.005,
+      `in inch mode the margin field shows 2 cm as ${shown} and a typed 1 is ${top} cm in the model`);
+    await ip.close();
+  }
+
   // A command the selection refuses shows a disabled control, never one that does nothing:
   // no page break in a frame (in a cell it splits the table), no note in a frame, no list or alignment in a note.
   {
