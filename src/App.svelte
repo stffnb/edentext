@@ -63,7 +63,7 @@
   import { setDocInfo } from './lib/editor/extensions/docInfoField';
   import { EDIT_FIELD_EVENT, type EditFieldDetail } from './lib/editor/extensions/fieldEdit';
   import { loadDocProperties, saveDocProperties, EMPTY_DOC_PROPERTIES, type DocProperties } from './lib/storage/docProperties';
-  import { userName, setUserName } from './lib/storage/userName.svelte';
+  import { authorName, userName, setUserName } from './lib/storage/userName.svelte';
   import { uiScale } from './lib/storage/uiScale.svelte';
   import { embedded, attribution, whiteLabel, collabKey } from './lib/embed/mode';
   import CollabDialog, { type CollabNotice } from './lib/components/CollabDialog.svelte';
@@ -2862,7 +2862,7 @@
     balanceSpaces={layout.balanceSpaces}
     justifyShrink={layout.justifyShrink}
     foldMarks={foldMarksOn}
-    commentAuthor={userName()}
+    commentAuthor={authorName()}
     bind:extraHfSections
     {zoom}
     onZoom={setZoom}
@@ -2891,7 +2891,7 @@
     <ChatPane {editor} onClose={() => setChatOpen(false)} />
   {/if}
   {#if commentsInPane() || draftInPane}
-    <CommentsPane {editor} {tick} author={userName()} onClose={() => setShowComments(false)} />
+    <CommentsPane {editor} {tick} author={authorName()} onClose={() => setShowComments(false)} />
   {/if}
   {#if changesInPane()}
     <RevisionsPane {editor} {tick} onClose={() => setShowChanges(false)} />

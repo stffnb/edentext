@@ -1,6 +1,6 @@
 import type { Editor } from '@tiptap/core';
 import { embedded } from '../embed/mode';
-import { setUserName, userName } from '../storage/userName.svelte';
+import { setAuthorFallback, setUserName, userName } from '../storage/userName.svelte';
 import { loadRetention } from '../storage/docScope';
 import { AUTHOR_COLORS, authorColors } from '../editor/authorColors';
 import { relayReady, relayUrl } from './channel';
@@ -36,6 +36,8 @@ let joined = false;
 let watching = false;
 // What this client tells the others: its name, and a colour nobody here had when it came.
 let self: SessionUser = { name: '', color: AUTHOR_COLORS[0], since: 0 };
+// Someone in a session without a name records and comments as the guest the others see.
+setAuthorFallback(() => (session && view ? shownName('', session.me) : ''));
 
 /** Where sessions go; null embedded, without a relay, or until it answered. */
 export function collabRelay(): string | null {

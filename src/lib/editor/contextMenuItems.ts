@@ -17,7 +17,7 @@ import type { WrapMode } from './extensions/image';
 import { ORDERS, ORDER_LABEL, WRAP_CHOICES, flipPicture, rotatePicture, setFrameWrap, wrapChoice, wrapLabel, type FrameKind } from '../components/frameCommands';
 import { askText } from '../components/PromptDialog.svelte';
 import { ensureUserName } from '../components/reviewItems';
-import { userName } from '../storage/userName.svelte';
+import { authorName } from '../storage/userName.svelte';
 import { markupView } from '../storage/markup.svelte';
 import { toDateValue } from '../utils/dateTime';
 import { OPEN_BOOKMARK_DIALOG_EVENT, bookmarkNames } from './extensions/bookmark';
@@ -360,7 +360,7 @@ function commentEntries(editor: Editor): MenuEntry[] {
   const reply = async () => {
     if (!(await ensureUserName())) return;
     const text = (await askText(t().comments.reply))?.trim();
-    if (text) editor.chain().focus().replyToComment(c.id, { author: userName(), text }).run();
+    if (text) editor.chain().focus().replyToComment(c.id, { author: authorName(), text }).run();
   };
   return [
     { kind: 'item', label: m.replyToComment, run: () => void reply() },

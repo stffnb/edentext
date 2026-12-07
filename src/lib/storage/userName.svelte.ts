@@ -8,6 +8,14 @@ let current = $state(localStorage.getItem(KEY) ?? '');
 
 export function userName(): string { return current.trim(); }
 
+// The name a shared session shows for someone without one (a numbered guest), so what
+// they record or comment carries the name the others see them under.
+let fallback: () => string = () => '';
+export function setAuthorFallback(name: () => string): void { fallback = name; }
+
+/** Who comments and recorded changes are by: the user's name, else the session's guest name. */
+export function authorName(): string { return userName() || fallback(); }
+
 /** `keep: false` holds the name for this page only, as an embedding host's does. */
 export function setUserName(name: string, keep = true): void {
   current = name;

@@ -4,7 +4,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Editor } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
 import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
-import { setUserName } from '../../src/lib/storage/userName.svelte';
+import { setAuthorFallback, setUserName } from '../../src/lib/storage/userName.svelte';
 import { revisions } from '../../src/lib/editor/extensions/trackChanges';
 
 const make = (content: string) => new Editor({ element: document.createElement('div'), extensions, content });
@@ -59,6 +59,18 @@ describe('insertDictation', () => {
     ed.commands.setTextSelection(6);
     ed.commands.insertDictation('world', 'en-US');
     expect(revisions(ed.state.doc).map((r) => [r.kind, r.author, r.text])).toEqual([['insertion', 'Ada', ' world']]);
+    ed.destroy();
+  });
+
+  it('is recorded under the guest name a session shows for someone without a name', () => {
+    setUserName('');
+    setAuthorFallback(() => 'Guest 123');
+    setRecordChanges(true);
+    const ed = make('<p>Hello</p>');
+    ed.commands.setTextSelection(6);
+    ed.commands.insertDictation('world', 'en-US');
+    expect(revisions(ed.state.doc).map((r) => r.author)).toEqual(['Guest 123']);
+    setAuthorFallback(() => '');
     ed.destroy();
   });
 
