@@ -89,6 +89,10 @@ const fixture: N = {
     P(null, T('line one'), { type: 'hardBreak' }, T('line two')),
     P(null, T('logo: '), IMGN(100, 50, 'Logo')),
     P(null, T('rotated: '), IMGN(120, 80, 'Rotated', 30)),
+    // A mirrored picture stays one: with no parent style LibreOffice makes it a drawing
+    // shape and loses a vertical mirror.
+    P(null, T('flipped: '), { type: 'image', attrs: { src: PNG, width: 60, height: 30, flipV: true } },
+      { type: 'image', attrs: { src: PNG, width: 60, height: 30, flipH: true, flipV: true } }),
     P(null, T('wrapped '), IMGN(90, 60, 'Float', 0, 'left'), T(' text beside it')),
     { type: 'orderedList', attrs: { listStyleType: 'upper-roman-paren' }, content: [
       LI(P(null, T('first'))),

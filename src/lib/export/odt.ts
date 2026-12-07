@@ -5289,9 +5289,10 @@ function imageGraphicStyle(img: ImageExport, index: number): string {
   const out = style
     ? style.replace('<style:graphic-properties', `<style:graphic-properties${own}`)
     : `<style:style style:name="ImgFr${index + 1}" style:family="graphic"><style:graphic-properties${own}/></style:style>`;
-  // LibreOffice drops a picture's border and shadow from a style with no parent (probed),
-  // and writes its own pictures' styles under "Graphics".
-  return /fo:border=|style:shadow=/.test(img.look) ? out.replace('style:family="graphic"', 'style:family="graphic" style:parent-style-name="Graphics"') : out;
+  // LibreOffice drops a picture's border and shadow from a style with no parent, and reads
+  // a mirrored one as a drawing shape, which loses a vertical mirror (probed, 26.8); it
+  // writes its own pictures' styles under "Graphics".
+  return /fo:border=|style:shadow=/.test(img.look) || img.mirror ? out.replace('style:family="graphic"', 'style:family="graphic" style:parent-style-name="Graphics"') : out;
 }
 
 function frameGraphicStyle(img: ImageExport, index: number): string {
