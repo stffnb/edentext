@@ -2115,6 +2115,7 @@ const es: Messages = {
     imagesRemoved: 'Se han eliminado las imágenes en un formato que el navegador no puede mostrar (p. ej., WMF, EMF)',
     objectsAsPictures: 'Los objetos incrustados (p. ej., hojas de cálculo o ecuaciones de otros programas) se han importado como imágenes; al guardar solo se conserva la imagen',
     formulasSkipped: 'Algunas fórmulas no se han podido leer y se han omitido',
+    protectionKept: 'En Word este archivo solo permite leer, comentar o rellenar formularios. Aquí esa restricción no se aplica, pero se mantiene al guardar como DOCX',
     columnsReduced: 'Las secciones con más de 8 columnas se han reducido a 8 columnas',
     movedOutOfColumns: 'Los cuadros de texto de un diseño de varias columnas se han sacado de las columnas',
     missingFonts: (fonts) => `Estos tipos de letra no están instalados y se han sustituido por otros: ${fonts}`,

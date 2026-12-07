@@ -2120,6 +2120,7 @@ const de: Messages = {
     imagesRemoved: 'Bilder in einem Format, das der Browser nicht anzeigen kann (z. B. WMF, EMF), wurden entfernt',
     objectsAsPictures: 'Eingebettete Objekte (z. B. Tabellenblätter oder Formeln aus anderen Programmen) wurden als Bild übernommen; gespeichert wird nur das Bild',
     formulasSkipped: 'Einige Formeln konnten nicht gelesen werden und wurden übersprungen',
+    protectionKept: 'In Word erlaubt diese Datei nur Lesen, Kommentieren oder das Ausfüllen von Formularen. Hier gilt diese Einschränkung nicht, beim Speichern als DOCX bleibt sie aber erhalten',
     columnsReduced: 'Abschnitte mit mehr als 8 Spalten wurden auf 8 Spalten reduziert',
     movedOutOfColumns: 'Textfelder in einem mehrspaltigen Layout wurden aus den Spalten herausgenommen',
     missingFonts: (fonts) => `Diese Schriftarten sind nicht installiert und wurden durch Ersatzschriften dargestellt: ${fonts}`,

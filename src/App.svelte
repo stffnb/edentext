@@ -1661,7 +1661,7 @@
     return odf && { ...odf, other: documentLanguageOther };
   }
   function exportArgs() {
-    return [layout.pageMargins, layout.pageOrientation, hfOpts(), exportLanguage(), layout.pageFormat, styleSheet(), layout.tabIntervalCm, layout.spacingModel, layout.pageRtl, noteSettings(), docProps, layout.hyphenate, layout.pageNumbering, layout.pageDecor, layout.lineNumbering, recordChanges(), foldMarksOn, layout.spacingAtPageStart, embeddedFonts(), layout.lineGrid, layout.balanceSpaces, recordLock(), layout.justifyShrink, layout.justifyBeforeBreak, layout.docxCompat] as const;
+    return [layout.pageMargins, layout.pageOrientation, hfOpts(), exportLanguage(), layout.pageFormat, styleSheet(), layout.tabIntervalCm, layout.spacingModel, layout.pageRtl, noteSettings(), docProps, layout.hyphenate, layout.pageNumbering, layout.pageDecor, layout.lineNumbering, recordChanges(), foldMarksOn, layout.spacingAtPageStart, embeddedFonts(), layout.lineGrid, layout.balanceSpaces, recordLock(), layout.justifyShrink, layout.justifyBeforeBreak, layout.docxCompat, layout.docxProtection] as const;
   }
 
   // In a session the document names its pictures by key; a file gets the pictures, never a

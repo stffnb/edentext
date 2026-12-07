@@ -108,6 +108,8 @@ export interface OdtImportResult {
   justifyBeforeBreak: boolean;
   // A DOCX's w:compat switches the editor does not model, for the next DOCX save.
   docxCompat?: string[];
+  // A DOCX's w:documentProtection the editor does not enforce, its attributes, for the next DOCX save.
+  docxProtection?: string | null;
   // Fold + punch marks in the left margin (the export's named header lines).
   foldMarks: boolean;
   // Automatic hyphenation (ODF fo:hyphenate on the base style, Word w:autoHyphenation).

@@ -2137,6 +2137,7 @@ const pl: Messages = {
     imagesRemoved: 'Obrazy w formacie, którego przeglądarka nie potrafi wyświetlić (np. WMF, EMF), zostały usunięte',
     objectsAsPictures: 'Osadzone obiekty (np. arkusze kalkulacyjne lub równania z innych programów) zostały zaimportowane jako obrazy; zapisany zostanie tylko obraz',
     formulasSkipped: 'Niektórych równań nie udało się odczytać, więc je pominięto',
+    protectionKept: 'W Wordzie ten plik pozwala tylko na czytanie, komentowanie lub wypełnianie formularzy. Tutaj to ograniczenie nie obowiązuje, ale zapis jako DOCX je zachowuje',
     columnsReduced: 'Liczbę kolumn w sekcjach z więcej niż 8 kolumnami zmniejszono do 8',
     movedOutOfColumns: 'Pola tekstowe w układzie wielokolumnowym zostały przeniesione poza kolumny',
     missingFonts: (fonts) => `Te czcionki nie są zainstalowane, więc tekst jest wyświetlany czcionką zastępczą: ${fonts}`,

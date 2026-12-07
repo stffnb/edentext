@@ -438,6 +438,8 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   // the distance is document-wide, so any section having one is enough.
   const hasHeader = hfSections.some((s) => s.header || (s.differentFirstPage && s.headerFirst) || (s.differentOddEven && s.headerEven));
   const hasFooter = hfSections.some((s) => s.footer || (s.differentFirstPage && s.footerFirst) || (s.differentOddEven && s.footerEven));
+  const protection = docProtection(files);
+  if (protection && /\bw:enforcement="(1|true|on)"/.test(protection) && !/\bw:edit="(none|trackedChanges)"/.test(protection)) warnings.add(WARN.protectionKept);
 
   const result: OdtImportResult = {
     content: foldSeqChapters({ type: 'doc', content: blocks }),
@@ -468,6 +470,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     justifyShrink: ctx.compatMode >= 15,
     justifyBeforeBreak: !docSetting(files, 'doNotExpandShiftReturn'),
     docxCompat: docCompatSwitches(files),
+    docxProtection: protection,
     header: first.header,
     footer: first.footer,
     headerFirst: first.differentFirstPage ? first.headerFirst : null,
@@ -5201,6 +5204,20 @@ function docRecordLock(files: Record<string, Uint8Array>): RecordLock | null {
     if (el?.getAttributeNS(W, 'edit') !== 'trackedChanges' || !/^(1|true|on)$/.test(el.getAttributeNS(W, 'enforcement') ?? '')) return null;
     const hashed = el.hasAttributeNS(W, 'hash') || el.hasAttributeNS(W, 'hashValue');
     return hashed ? { word: Array.from(el.attributes, (a) => ` w:${a.localName}="${a.value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}"`).join('') } : {};
+  } catch {
+    return null;
+  }
+}
+
+// Any other protection (read only, comments, forms, or one not enforced) is not enforced
+// here, but goes back out as read on a DOCX save (storage/docxProtection.ts).
+function docProtection(files: Record<string, Uint8Array>): string | null {
+  const bytes = files['word/settings.xml'];
+  if (!bytes || docRecordLock(files)) return null;
+  try {
+    const el = parseXml(strFromU8(bytes)).getElementsByTagNameNS(W, 'documentProtection')[0];
+    if (!el) return null;
+    return Array.from(el.attributes, (a) => ` w:${a.localName}="${a.value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}"`).join('') || null;
   } catch {
     return null;
   }

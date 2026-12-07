@@ -19,6 +19,7 @@ import { loadBalanceSpaces, saveBalanceSpaces } from './balanceSpaces';
 import { loadJustifyShrink, saveJustifyShrink } from './justifyShrink';
 import { loadJustifyBeforeBreak, saveJustifyBeforeBreak } from './justifyBeforeBreak';
 import { loadDocxCompat, saveDocxCompat } from './docxCompat';
+import { loadDocxProtection, saveDocxProtection } from './docxProtection';
 import { loadFoldMarks, saveFoldMarks } from './foldMarks';
 
 // `blank` gets the value in effect and gives a new document's; `opened` gives undefined
@@ -59,6 +60,7 @@ const FIELDS = {
   justifyShrink: field({ load: loadJustifyShrink, save: saveJustifyShrink, blank: () => false, opened: (f) => f.justifyShrink }),
   justifyBeforeBreak: field({ load: loadJustifyBeforeBreak, save: saveJustifyBeforeBreak, blank: () => true, opened: (f) => f.justifyBeforeBreak }),
   docxCompat: field<string[]>({ load: loadDocxCompat, save: saveDocxCompat, blank: () => [], opened: (f) => f.docxCompat ?? [] }),
+  docxProtection: field<string | null>({ load: loadDocxProtection, save: saveDocxProtection, blank: () => null, opened: (f) => f.docxProtection ?? null }),
   foldMarks: field({ load: loadFoldMarks, save: saveFoldMarks, blank: () => false, opened: (f) => f.foldMarks === true }),
 };
 

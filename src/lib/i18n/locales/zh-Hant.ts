@@ -2113,6 +2113,7 @@ const zhHant: Messages = {
     imagesRemoved: '瀏覽器無法顯示之格式（如 WMF、EMF）的圖片已移除',
     objectsAsPictures: '內嵌物件（如其他程式中的試算表或方程式）已作為圖片匯入；儲存時只保留圖片',
     formulasSkipped: '有些公式無法讀取，已略過',
+    protectionKept: '此檔案在 Word 中僅允許閱讀、註解或填寫表單。此限制在這裡不生效，但儲存為 DOCX 時會保留',
     columnsReduced: '超過 8 欄的節已減為 8 欄',
     movedOutOfColumns: '多欄版面中的文字方塊已移出欄',
     missingFonts: (fonts: string) => `下列字型未安裝，已以替代字型顯示：${fonts}`,

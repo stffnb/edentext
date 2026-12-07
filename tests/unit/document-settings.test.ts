@@ -128,3 +128,20 @@ it('carries a DOCX file\'s compatibility switches through a DOCX save', async ()
     .toEqual(['spaceForUL', 'balanceSingleByteDoubleByteWidth', 'ulTrailSpace', 'doNotExpandShiftReturn']);
   expect(compat.indexOf('compatSetting')).toBeGreaterThan(compat.indexOf('doNotExpandShiftReturn'));
 });
+
+// Editing restrictions the editor does not enforce go back into a DOCX as read; the record
+// lock, the one it does, outranks them, and the reader is told on opening.
+it.each([['readOnly', true], ['comments', true], ['forms', true], ['none', false]])(
+  'carries a DOCX file\'s %s protection through a DOCX save', async (edit, warned) => {
+    const settings = `<w:documentProtection w:edit="${edit}" w:enforcement="1" w:cryptProviderType="rsaAES" w:hashValue="abc+/=" w:saltValue="xyz"/>`;
+    const r = importDocx(docxOf('<w:p><w:r><w:t>x</w:t></w:r></w:p>', { settings })) as N;
+    expect(r.recordLock).toBeNull();
+    expect(r.warnings.some((w: string) => /saving as DOCX keeps it/.test(w))).toBe(warned);
+    const save = (lock: unknown) => (buildDocx as N)(r.content, ...Array(21).fill(undefined), lock, undefined, undefined, undefined, r.docxProtection);
+    const again = importDocx(await save(null)) as N;
+    expect(again.docxProtection).toBe(r.docxProtection);
+    expect(strFromU8(unzipSync(await save(null))['word/settings.xml'])).toContain(`w:edit="${edit}"`);
+    const locked = strFromU8(unzipSync(await save({}))['word/settings.xml']);
+    expect(locked.match(/<w:documentProtection\b/g)).toHaveLength(1);
+    expect(locked).toContain('w:edit="trackedChanges"');
+  });

@@ -2112,6 +2112,7 @@ const zhHans: Messages = {
     imagesRemoved: '浏览器无法显示的格式（如 WMF、EMF）的图片已被移除',
     objectsAsPictures: '嵌入对象（如其他程序中的电子表格或公式）已作为图片导入；保存时只保留图片',
     formulasSkipped: '有些公式无法读取，已跳过',
+    protectionKept: '此文件在 Word 中仅允许阅读、批注或填写窗体。此限制在这里不生效，但另存为 DOCX 时会保留',
     columnsReduced: '超过 8 栏的节已减为 8 栏',
     movedOutOfColumns: '多栏布局中的文本框已移出分栏',
     missingFonts: (fonts: string) => `以下字体未安装，已用替代字体显示：${fonts}`,

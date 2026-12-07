@@ -2116,6 +2116,7 @@ const ja: Messages = {
     imagesRemoved: 'ブラウザーで表示できない形式 (WMF、EMF など) の画像を削除しました',
     objectsAsPictures: '埋め込みオブジェクト (他のプログラムのスプレッドシートや数式など) は画像として読み込まれました。保存されるのは画像のみです',
     formulasSkipped: '一部の数式を読み込めなかったため省略しました',
+    protectionKept: 'このファイルは Word では読み取り、コメント、またはフォーム入力のみに制限されています。ここではその制限は適用されませんが、DOCX で保存すると制限は保持されます',
     columnsReduced: '9 段以上のセクションを 8 段にしました',
     movedOutOfColumns: '段組み内のテキスト ボックスを段の外に移動しました',
     missingFonts: (fonts: string) => `次のフォントはインストールされていないため、代替フォントで表示しています: ${fonts}`,
