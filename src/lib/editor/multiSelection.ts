@@ -58,4 +58,5 @@ class MultiRangeBookmark implements SelectionBookmark {
   }
 }
 
-Selection.jsonID('multiRange', MultiRangeSelection);
+// A module loaded again (hot reload, a test resetting modules) finds the ID taken.
+try { Selection.jsonID('multiRange', MultiRangeSelection); } catch { /* registered by an earlier copy */ }
