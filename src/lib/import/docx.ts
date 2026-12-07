@@ -3257,7 +3257,19 @@ function blipSrc(blip: Element, ctx: Ctx): string | null {
   return loadImageDataUrl(candidates.find((p) => loadImageDataUrl(p, ctx)) ?? candidates[0], ctx);
 }
 
+// A frame's link, DrawingML's a:hlinkClick on its docPr, rides the node as a link mark.
 function convertDrawing(drawing: Element, ctx: Ctx): Node | Node[] | null {
+  const node = drawingNode(drawing, ctx);
+  const root = Array.from(drawing.children).find((c) => c.namespaceURI === WP);
+  const click = root && nsChild(nsChild(root, WP, 'docPr'), A, 'hlinkClick');
+  const rel = click ? ctx.rels.get(click.getAttributeNS(R, 'id') ?? '') : undefined;
+  if (rel?.target && node && !Array.isArray(node) && (node.type === 'image' || node.type === 'textBox')) {
+    node.marks = [...(node.marks ?? []).filter((m) => m.type !== 'link'), { type: 'link', attrs: { href: rel.target } }];
+  }
+  return node;
+}
+
+function drawingNode(drawing: Element, ctx: Ctx): Node | Node[] | null {
   // The drawing's own root, as a direct child: a text box holding a picture nests a
   // second drawing, and a subtree search finds *its* wp:inline first — the box, and
   // the caption in it, are then read as the bare picture.

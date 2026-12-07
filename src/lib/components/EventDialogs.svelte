@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Editor } from '@tiptap/core';
+  import { NodeSelection } from '@tiptap/pm/state';
   import LinkDialog from './LinkDialog.svelte';
   import BookmarkDialog from './BookmarkDialog.svelte';
   import CrossRefDialog from './CrossRefDialog.svelte';
@@ -105,7 +106,8 @@
       }
       const link = state.schema.marks.link.create({ href: place ? `#${name}` : href });
       let { from, to } = tr.selection;
-      const shown = text.trim() ? text : from === to ? (place?.label ?? href) : null;
+      // A selected picture or box takes the link itself; no text replaces it.
+      const shown = tr.selection instanceof NodeSelection ? null : text.trim() ? text : from === to ? (place?.label ?? href) : null;
       if (shown != null && shown !== tr.doc.textBetween(from, to, ' ', ' ')) {
         tr.insertText(shown, from, to);
         to = from + shown.length;

@@ -1943,3 +1943,22 @@ describe('alternative text on frames', () => {
     expect(alts(importDocx(zipSync(files)).content as N)[0]).toBe('A red dot');
   });
 });
+
+describe('links on frames', () => {
+  const link = (href: string) => [{ type: 'link', attrs: { href } }];
+  const doc = {
+    type: 'doc',
+    content: [
+      para([{ type: 'image', attrs: { src: PNG, width: 64, height: 64 }, marks: link('https://example.com/a') }]),
+      para([{ type: 'image', attrs: { src: PNG, width: 64, height: 64, wrap: 'left' }, marks: link('https://example.com/b') }, text('beside')]),
+      para([{ type: 'textBox', attrs: { width: 192, height: 96 }, marks: link('https://example.com/c'), content: [para('box')] }]),
+    ],
+  } as any;
+  const hrefs = (res: N) => [...walk(res, 'image'), ...walk(res, 'textBox')].map((n) => markAttrs(n, 'link')?.href);
+
+  it('survive both formats on pictures and boxes', async () => {
+    const want = ['https://example.com/a', 'https://example.com/b', 'https://example.com/c'];
+    expect(hrefs(importDocx(await buildDocx(doc)).content as N)).toEqual(want);
+    expect(hrefs(importOdt(await buildOdt(doc)).content as N)).toEqual(want);
+  });
+});

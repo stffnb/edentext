@@ -1347,11 +1347,15 @@ function convertDrawElement(e: Element, ctx: Ctx): { inline?: Node; block?: Node
     return group.length ? { group } : null;
   }
   if (e.localName === 'a') {
-    // draw:a wraps a drawing in a hyperlink; the editor has no image link, so unwrap
-    // to the inner drawing (the link is dropped, like other flattened hyperlinks).
+    // draw:a wraps a drawing in a hyperlink: a picture or a box takes it as a link mark.
+    const href = e.getAttributeNS(NS.xlink, 'href');
     for (const child of Array.from(e.children)) {
       if (child.namespaceURI !== NS.draw) continue;
       const conv = convertDrawElement(child, ctx);
+      const node = conv?.inline ?? conv?.block;
+      if (href && node && (node.type === 'image' || node.type === 'textBox')) {
+        node.marks = [...(node.marks ?? []).filter((m) => m.type !== 'link'), { type: 'link', attrs: { href } }];
+      }
       if (conv) return conv;
     }
     return null;

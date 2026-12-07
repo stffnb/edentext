@@ -552,7 +552,7 @@ function replaceSectionBreaks(doc: TiptapNode): TiptapNode {
 // bytes is ArrayBuffer-backed to match fflate's zip entry map. rotationDeg is CW;
 // wrap floats the frame at its anchor paragraph (left/right/top-bottom/run-through).
 type WrapMode = 'inline' | 'left' | 'right' | 'topBottom' | 'through';
-type ImageExport = { path: string; bytes: Uint8Array<ArrayBuffer>; mimeType: string; widthCm: number; heightCm: number; alt: string; rotationDeg: number; wrap: WrapMode; wrapOffsetCm: number | null; wrapOffsetYCm: number | null; wrapDist: WrapGap | null; wrapAlign: string | null; anchorPage: number | null; vAlign: string | null; inFront: boolean; zIndex: number; wrapFromPage: boolean; wrapFromBody: boolean; wrapFromCarrier: boolean; clip: string | null; colorMode: ColorMode | null; mirror: string | null; look: string };
+type ImageExport = { path: string; bytes: Uint8Array<ArrayBuffer>; mimeType: string; widthCm: number; heightCm: number; alt: string; href: string | null; rotationDeg: number; wrap: WrapMode; wrapOffsetCm: number | null; wrapOffsetYCm: number | null; wrapDist: WrapGap | null; wrapAlign: string | null; anchorPage: number | null; vAlign: string | null; inFront: boolean; zIndex: number; wrapFromPage: boolean; wrapFromBody: boolean; wrapFromCarrier: boolean; clip: string | null; colorMode: ColorMode | null; mirror: string | null; look: string };
 
 function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
   const bin = atob(b64);
@@ -593,6 +593,7 @@ function imageDescriptor(node: TiptapNode, index: number, namePrefix = 'image'):
     mimeType,
     widthCm: w > 0 ? pxToCm(w) : 0,
     heightCm: h > 0 ? pxToCm(h) : 0,
+    href: frameHref(node),
     alt: typeof node.attrs?.alt === 'string' ? node.attrs.alt : '',
     rotationDeg: typeof node.attrs?.rotation === 'number' ? node.attrs.rotation : 0,
     wrap,
@@ -1418,6 +1419,7 @@ type TextBoxExport = {
   textVertical: boolean | 'up';
   textVAlign: TextVAlign;
   alt: string;
+  href: string | null;
   fill: string | null;
   stroke: string | null;
   strokeWidthPt: number;
@@ -1480,6 +1482,7 @@ function textBoxDescriptor(node: TiptapNode): TextBoxExport {
     textVertical: a.textVertical === 'up' ? 'up' : a.textVertical === true,
     textVAlign: a.textVAlign === 'middle' || a.textVAlign === 'bottom' ? a.textVAlign : 'top',
     alt: typeof a.alt === 'string' ? a.alt : '',
+    href: frameHref(node),
     fill: typeof a.fillColor === 'string' && a.fillColor ? a.fillColor : null,
     stroke: typeof a.strokeColor === 'string' && a.strokeColor ? a.strokeColor : null,
     strokeWidthPt: typeof a.strokeWidthPt === 'number' && a.strokeWidthPt > 0 ? a.strokeWidthPt : 1,
@@ -5391,7 +5394,7 @@ function applyImages(odtBytes: Uint8Array, images: ImageExport[]): Uint8Array {
   content = content.replace(new RegExp(`${IMG}(\\d+)${IMG}`, 'g'), (_m, idx: string) => {
     const i = Number(idx);
     const img = images[i];
-    return img ? imageFrameXml(img, i) : '';
+    return img ? frameLinked(img.href, imageFrameXml(img, i)) : '';
   });
   // Graphic styles for the floating frames.
   content = injectAutomaticStyles(content, images.map((img, i) => imageGraphicStyle(img, i)).join(''));
@@ -5800,6 +5803,14 @@ const RECTANGLE_GEOMETRY = '<draw:enhanced-geometry svg:viewBox="0 0 21600 21600
 // The drawing element wrapping a box's serialized blocks: a <draw:frame>/<draw:text-box>
 // for plain text boxes (height = fo:min-height, so it grows with content like the
 // editor), or a <draw:custom-shape> with the preset geometry of `utils/shapes.ts`.
+// A frame's link mark is ODF's draw:a around the frame, which LibreOffice reads as the frame's link.
+const frameHref = (node: TiptapNode): string | null => {
+  const href = node.marks?.find((m) => m.type === 'link')?.attrs?.href;
+  return typeof href === 'string' && href ? href : null;
+};
+const frameLinked = (href: string | null, xml: string) =>
+  (href && xml ? `<draw:a xlink:type="simple" xlink:href="${escapeXml(href)}">${xml}</draw:a>` : xml);
+
 // The alt text is the description (svg:desc), which LibreOffice's DOCX writes as Word's descr.
 const altXml = (alt: string | undefined) => (alt ? `<svg:desc>${escapeXml(alt)}</svg:desc>` : '');
 
@@ -5890,7 +5901,7 @@ function applyTextBoxes(odtBytes: Uint8Array, boxes: TextBoxExport[]): Uint8Arra
   content = content.replace(new RegExp(`${TBX}P(\\d+)${TBX}`, 'g'), (_m, idx: string) => {
     const i = Number(idx);
     const box = boxes[i];
-    return box ? textBoxXml(box, inners.get(i) ?? '', i) : '';
+    return box ? frameLinked(box.href, textBoxXml(box, inners.get(i) ?? '', i)) : '';
   });
   content = injectAutomaticStyles(content, boxes.map((b, i) => textBoxGraphicStyle(b, i)).join(''));
   files['content.xml'] = strToU8(content);

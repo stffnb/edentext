@@ -386,6 +386,8 @@ function atomRevisionMarks(node: TiptapNode): [string, string] | null {
 // A picture's outline, shadow, see-through share and levels (utils/pictureLook.ts) ride
 // its name as base64 JSON, for the same pass to write into its blip and pic:spPr.
 const LOOK = '\uE034';
+// Wraps a picture's link target in its name, which the same pass turns into a:hlinkClick.
+const HREF = '\uE035';
 const PICTURE_LOOK_KEYS = ['border', 'opacity', 'brightness', 'contrast', 'shadow'] as const;
 function pictureLookOf(attrs: Record<string, unknown> | undefined): Record<string, unknown> | null {
   const look: Record<string, unknown> = {};
@@ -1370,9 +1372,11 @@ function imageRun(node: TiptapNode): ImageRun | null {
   const crop = cropOf(node.attrs?.crop);
   const mode = colorModeOf(node.attrs?.colorMode);
   const look = pictureLookOf(node.attrs);
-  docPictureMarks ||= !!crop || !!mode || !!look;
+  const href = frameLink(node);
+  docPictureMarks ||= !!crop || !!mode || !!look || !!href;
   const mark = (crop ? `${CROP}${[crop.l, crop.t, crop.r, crop.b].join(',')}${CROP}` : '')
-    + (mode ? `${COLOR}${mode}${COLOR}` : '') + (look ? `${LOOK}${b64(JSON.stringify(look))}${LOOK}` : '');
+    + (mode ? `${COLOR}${mode}${COLOR}` : '') + (look ? `${LOOK}${b64(JSON.stringify(look))}${LOOK}` : '')
+    + (href ? `${HREF}${b64(href)}${HREF}` : '');
   // Word has no page anchor: a frame on a page of its own is placed from that page's
   // corner, out of the text, in the paragraph that holds it.
   const onPage = typeof node.attrs?.anchorPage === 'number' && node.attrs.anchorPage > 0;
@@ -1417,6 +1421,7 @@ type TextBoxDocx = {
   textVertical: boolean | 'up';
   textVAlign: TextVAlign;
   alt: string;
+  href: string | null;
   fill: string | null;
   stroke: string | null;
   strokeWidthPt: number;
@@ -1461,6 +1466,7 @@ function textBoxDocxDescriptor(node: TiptapNode): TextBoxDocx {
     textVertical: a.textVertical === 'up' ? 'up' : a.textVertical === true,
     textVAlign: a.textVAlign === 'middle' || a.textVAlign === 'bottom' ? a.textVAlign : 'top',
     alt: typeof a.alt === 'string' ? a.alt : '',
+    href: frameLink(node),
     fill: typeof a.fillColor === 'string' && a.fillColor ? a.fillColor : null,
     stroke: typeof a.strokeColor === 'string' && a.strokeColor ? a.strokeColor : null,
     strokeWidthPt: typeof a.strokeWidthPt === 'number' && a.strokeWidthPt > 0 ? a.strokeWidthPt : 1,
@@ -1968,7 +1974,13 @@ function textBoxDrawingXml(box: TextBoxDocx, index: number, parts: TxbxParts): s
   const graphic =
     `<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">` +
     `<a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">${wsp}</a:graphicData></a:graphic>`;
-  const docPr = `<wp:docPr id="${9001 + index}" name="TextBox${index + 1}"${box.alt ? ` descr="${escapeXml(box.alt)}"` : ''}/>`;
+  let link = '';
+  if (box.href) {
+    const rid = parts.nextRid();
+    parts.links.push({ rid, href: box.href });
+    link = hlinkClick(rid);
+  }
+  const docPr = `<wp:docPr id="${9001 + index}" name="TextBox${index + 1}"${box.alt ? ` descr="${escapeXml(box.alt)}"` : ''}${link ? `>${link}</wp:docPr>` : '/>'}`;
   const extent = `<wp:extent cx="${cx}" cy="${cy}"/>`;
   if (box.wrap === 'inline') {
     return `<w:drawing><wp:inline ${WP_NS} distT="0" distB="0" distL="0" distR="0">${extent}${docPr}${graphic}</wp:inline></w:drawing>`;
@@ -2013,19 +2025,39 @@ const textParts = (files: Record<string, Uint8Array>): string[] =>
 const relsOf = (part: string) => part.replace(/^word\/(.*)$/, 'word/_rels/$1.rels');
 const EMPTY_RELS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>';
 
+// A frame's link (a picture's or a box's link mark), as a frame carries one: DrawingML's
+// a:hlinkClick names an external target only, so a link to a bookmark stays out.
+function frameLink(node: TiptapNode): string | null {
+  const href = node.marks?.find((m) => m.type === 'link')?.attrs?.href;
+  return typeof href === 'string' && href && !href.startsWith('#') ? href : null;
+}
+const hlinkClick = (rid: string) => `<a:hlinkClick xmlns:a="${A_NS}" r:id="${rid}"/>`;
+
 // Post-pack pass: a picture whose name carries a crop gets it as its a:srcRect, a colour
-// mode as its blip's effect, and the name loses the marks.
+// mode as its blip's effect, a link as its docPr's a:hlinkClick, and the name loses the marks.
 function applyPictureMarksDocx(bytes: Uint8Array): Uint8Array {
   const files = unzipSync(bytes);
   let hit = false;
   const cropMark = new RegExp(`${CROP}([\\d.,e-]+)${CROP}`);
   const colorMark = new RegExp(`${COLOR}([a-z]+)${COLOR}`);
   const lookMark = new RegExp(`${LOOK}([A-Za-z0-9+/=]+)${LOOK}`);
+  const hrefMark = new RegExp(`${HREF}([A-Za-z0-9+/=]+)${HREF}`);
   for (const part of textParts(files)) {
     const xml = strFromU8(files[part]);
-    if (!xml.includes(CROP) && !xml.includes(COLOR) && !xml.includes(LOOK)) continue;
+    if (!xml.includes(CROP) && !xml.includes(COLOR) && !xml.includes(LOOK) && !xml.includes(HREF)) continue;
     hit = true;
+    const relsPath = relsOf(part);
+    const rels = files[relsPath] ? strFromU8(files[relsPath]) : EMPTY_RELS;
+    let nextRid = maxIdIn(rels, /Id="rId(\d+)"/g);
+    const links: string[] = [];
     files[part] = strToU8(xml.replace(/<w:drawing>[\s\S]*?<\/w:drawing>/g, (d) => {
+      const h = hrefMark.exec(d);
+      if (h) {
+        const rid = `rId${++nextRid}`;
+        links.push(`<Relationship Id="${rid}" Type="${R_NS}/hyperlink" Target="${escapeXml(unb64(h[1]))}" TargetMode="External"/>`);
+        d = d.replace(/<wp:docPr\b([^>]*?)\/>/, `<wp:docPr$1>${hlinkClick(rid)}</wp:docPr>`)
+          .replace(/<wp:docPr\b([^>]*?[^/])>(?!<a:hlinkClick)/, `<wp:docPr$1>${hlinkClick(rid)}`);
+      }
       const c = cropMark.exec(d);
       const mode = colorModeOf(colorMark.exec(d)?.[1]);
       if (c) {
@@ -2039,8 +2071,9 @@ function applyPictureMarksDocx(bytes: Uint8Array): Uint8Array {
       const x = pictureLookXml(look, mode);
       if (x.blip) d = d.replace(/<a:blip\b([^>]*?)\/>/, '<a:blip$1></a:blip>').replace('</a:blip>', `${x.blip}</a:blip>`);
       if (x.sp) d = d.replace('</pic:spPr>', `${x.sp}</pic:spPr>`);
-      return d.replace(new RegExp(`${CROP}[\\d.,e-]+${CROP}|${COLOR}[a-z]+${COLOR}|${LOOK}[A-Za-z0-9+/=]*${LOOK}`, 'g'), '');
+      return d.replace(new RegExp(`${CROP}[\\d.,e-]+${CROP}|${COLOR}[a-z]+${COLOR}|${LOOK}[A-Za-z0-9+/=]*${LOOK}|${HREF}[A-Za-z0-9+/=]*${HREF}`, 'g'), '');
     }));
+    if (links.length) files[relsPath] = strToU8(rels.replace('</Relationships>', `${links.join('')}</Relationships>`));
   }
   if (!hit) return bytes;
   const out: Record<string, [Uint8Array, { level: 6 }]> = {};

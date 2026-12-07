@@ -88,3 +88,12 @@ both sides from it; **Reset picture** drops crop, turn, mirror, colour mode and 
 and sets the original size (`resetPicture`, `frameCommands.ts`). A double-click on a
 selected frame (`openFrameProperties`) brings its Format tab to the front, or without the
 ribbon opens the frame toolbar's size (picture) or position (shape) menu.
+
+## A link on a frame
+
+A picture or box carries a link as any inline node does, the link mark on the node (the link
+window, Ctrl+K or the frame's context menu, with the frame selected: no text replaces it).
+ODF writes it as `draw:a` around the frame, DrawingML as `a:hlinkClick` on its `wp:docPr`
+(`frameLink`, a picture's through the name sentinel `HREF`); both importers put the mark back.
+DrawingML names no bookmark there, so a link to one stays out of a `.docx`. LibreOffice reads
+a picture's `a:hlinkClick` but not a text box's (probed; Word reads both).

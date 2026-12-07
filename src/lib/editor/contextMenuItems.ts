@@ -280,6 +280,8 @@ function frameMenu(editor: Editor, node: PMNode, pos: number, body: boolean): Me
   }
   entries.push(sep);
   if (body) entries.push({ kind: 'item', label: `${t().caption.title}…`, run: openCaption });
+  const linked = node.marks.some((mk) => mk.type.name === 'link');
+  entries.push({ kind: 'item', label: linked ? m.editLink : m.insertLink, hint: shortcutHint('link'), run: () => window.dispatchEvent(new CustomEvent(OPEN_LINK_DIALOG_EVENT)) });
   entries.push({ kind: 'item', label: m.editAltText, run: async () => {
     const alt = await askText(t().ribbon.altText, String(node.attrs.alt ?? ''), t().ribbon.altTextHint);
     if (alt == null) return;
