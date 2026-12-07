@@ -395,8 +395,11 @@ try {
       const undone = await calm(cs, c.log);
       if (undone === 'reset') break;
       // Lost: fewer of another's letters and a word's stem nowhere; fewer copies are not,
-      // nor the undoer's text gone beside a word (stems end at the letter, a space or a letter).
-      const gone = before.words.flatMap((ws, i) => (i === c.index || undone.letters[i] >= before.letters[i] ? [] : ws.filter((w) => !undone.blocks.includes(w))));
+      // nor the undoer's text gone beside a word (stems end at the letter, a space or a letter,
+      // and a stem that ends in a word its client typed is cut to that word: typed into another's).
+      const typed = cs.flatMap((x) => x.log).flatMap((o) => (o.type ? [o.type.toLowerCase().split(/\s+/).pop()] : []));
+      const own = (w) => typed.filter((t) => t.length > 1 && w.endsWith(t)).reduce((a, t) => (t.length > a.length ? t : a), '') || w;
+      const gone = before.words.flatMap((ws, i) => (i === c.index || undone.letters[i] >= before.letters[i] ? [] : ws.filter((w) => !undone.blocks.includes(own(w)))));
       if (gone.length) await writeFile(join(tmpdir(), `soak-${seed}-${roundNo}-lost.json`), JSON.stringify({ name: c.name, gone, before: JSON.parse(d0), undone: JSON.parse(await docJson(cs[0])), ops: cs.map((x) => ({ name: x.name, log: x.log })) }));
       if (gone.length) report('lost', `${c.name}'s ${n} undos took others' text: ${gone.slice(0, 4).join(' ')}, letters ${before.letters} → ${undone.letters}`, { ops: cs.flatMap((x) => x.log) });
       if (c.history && undone.letters[c.index] > c.base) report('undo', `${c.name}'s ${n} undos leave ${undone.letters[c.index] - c.base} of its letters`, { ops: cs.flatMap((x) => x.log) });

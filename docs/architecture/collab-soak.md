@@ -24,10 +24,10 @@ stays silent for 3 s; every document passes `doc.check()` and every table is rec
 no page threw. At the end the starter's `.odt` reads back (the monkey run's comparison), and
 each client in turn undoes all its steps and redoes them: no word of another's letters goes,
 its own are gone, and redo gives the document back. A word is its stem: from the letter back
-to a space or any client's letter, as the text after it is someone else's; it is lost where
-it occurs nowhere after the undos (fewer copies are no loss; both documents go to
-`soak-<seed>-<round>-lost.json`). A cycle that leaves more of another's letters is one
-finding, `copied`, with its document diff.
+to a space or any client's letter, as the text after it is someone else's, cut to the longest
+word a client typed that it ends in; it is lost where it occurs nowhere after the undos (fewer
+copies are no loss; both documents go to `soak-<seed>-<round>-lost.json`). A cycle that
+leaves more of another's letters is one finding, `copied`, with its document diff.
 
 A finding that matches an accepted conflict (`collab-conflicts.md`) is printed as `known` and
 the run goes on; anything else fails it. A finding that leaves the clients apart restarts the
@@ -83,11 +83,11 @@ the known ones), a 10-minute one (31–36, the harness fixed below) and short on
   client's undo and redo made of a block two clients rebuilt; no word went. That
   duplication now shows as `copied`, known while two rebuilds of one block leave two copies.
   Seed 4's `lost` (2026-11-11) was one too: the words counted were whitespace tokens, which
-  the undoer's own text beside a word changed (`nipsmβ<textBox>` → `nipsmβostrud`); every
-  stem of the others was still there. Hence the stems. Seed 1's `ipsumaα` (2026-11-12, with a
-  reader, twice, then not in 10 runs) was real: Dan put a footnote into Anna's cell text,
-  Anna's undo and redo made that text a new element, and Dan's undo deleted its copy of the
-  part after the anchor without the original coming back; fixed (`collab-conflicts.md`, Repairs).
+  the undoer's own text beside a word changed (`nipsmβ<textBox>` → `nipsmβostrud`). Hence the
+  stems, cut to a typed word since seed 4's `dolo42δ` (2026-12-07: Dan's `42δ` in Anna's `dolor`,
+  her undos took `dolo`). Seed 1's `ipsumaα` (2026-11-12, with a reader, twice, then not in 10
+  runs) was real: Dan put a footnote into Anna's cell text, Anna's undo and redo made that text a
+  new element, and Dan's undo deleted its copy past the anchor for good; fixed (`collab-conflicts.md`).
 - **Editing paused after an undo** (fixed; seed 3, 2026-11-11): `Invalid content for node
   bulletList: <>` on the undoing client only, as its undos ran in one task and the others
   got the end state. An undo took the last item of a list it had added to, after another
