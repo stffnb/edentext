@@ -87,7 +87,7 @@
 <div
   class="table-toolbar ui-zoom"
   class:below
-  use:keepInView={left}
+  use:keepInView={[left, top]}
   style="top: calc({top}px / var(--zoomed, 1)); left: calc({left}px / var(--zoomed, 1));"
   role="toolbar"
   tabindex="-1"

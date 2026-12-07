@@ -64,6 +64,25 @@ export function categoryOf(tab: Tab): Category | null {
   return isCategory(tab) ? tab : null;
 }
 
+// A frame's toolbar sits above the frame, so one at the top of the pane would hide under
+// its sticky ruler or out of the pane, under the ribbon: it moves down to the first line
+// the pane shows (over the frame's top), probing what lies at its left edge.
+function belowChrome(node: HTMLElement, r: DOMRect): number {
+  const pane = node.closest('.editor');
+  if (!pane || typeof document.elementsFromPoint !== 'function') return 0;
+  const x = Math.max(r.left, 0) + 4;
+  const hidden = (y: number) => {
+    const hit = document.elementsFromPoint(x, y).find((el) => !node.contains(el));
+    return !hit || !pane.contains(hit) || !!hit.closest('.ruler');
+  };
+  let y = r.top;
+  while (y < r.top + 400 && y < window.innerHeight && hidden(y)) y += 2;
+  // Nor over the sticky ruler, which it would cover.
+  const ruler = pane.querySelector('.ruler')?.getBoundingClientRect();
+  if (ruler && ruler.height && y < ruler.bottom && y + r.height > ruler.top && x >= ruler.left && x <= ruler.right) y = ruler.bottom + 2;
+  return y - r.top;
+}
+
 // The island clips its overflow sideways, so a panel near the window's edge would be cut
 // off: it slides back inside, keeping 8px to the edge. A changed parameter places it again.
 export function keepInView(node: HTMLElement, _at?: unknown) {
@@ -72,7 +91,8 @@ export function keepInView(node: HTMLElement, _at?: unknown) {
     const r = node.getBoundingClientRect();
     const over = r.right - (window.innerWidth - 8);
     const shift = over > 0 ? -Math.min(over, Math.max(0, r.left - 8)) : Math.max(0, 8 - r.left);
-    if (shift) node.style.translate = `${shift / zoomOf(node)}px 0`;
+    const down = belowChrome(node, r);
+    if (shift || down) node.style.translate = `${shift / zoomOf(node)}px ${down / zoomOf(node)}px`;
   }
   place();
   window.addEventListener('resize', place);
