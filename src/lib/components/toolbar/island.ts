@@ -43,8 +43,8 @@ export const ISLAND_PLACE: Record<string, { tab: Category | null; via?: string }
 // its Select and Move menus are entries of the toolbar's More menu.
 // A shape's exact size, angle and dash type, and a table's width, indent, row height and
 // column width, are fields the compact frame and table toolbars have no room for (the table
-// properties dialog in the More menu holds the table's).
-export const RIBBON_ONLY = new Set(['tableDelete', 'tableSelect', 'tableMove','shapeWidth', 'shapeHeight', 'shapeRotation', 'borderDash', 'tableWidth', 'tableIndent', 'rowHeight', 'columnWidth']);
+// properties dialog in the More menu holds the table's); a frame's anchor and position too.
+export const RIBBON_ONLY = new Set(['tableDelete', 'tableSelect', 'tableMove','shapeWidth', 'shapeHeight', 'shapeRotation', 'borderDash', 'tableWidth', 'tableIndent', 'rowHeight', 'columnWidth', 'frameAnchor', 'framePos-x', 'framePos-y', 'framePos-from']);
 
 /** The control that opens a command's menu in the island, if it sits in one: a style
  *  in the first row's gallery, an alignment or text direction in the alignment menu. */

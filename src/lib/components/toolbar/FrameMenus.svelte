@@ -4,7 +4,7 @@
   import CaptionDialog from '../CaptionDialog.svelte';
   import Icon from '../ribbon/Icon.svelte';
   import { closeMenu } from '../ribbon/menu.svelte';
-  import { CROP_SIDES, GAP_LABEL, GAP_SIDES, ORDERS, ORDER_ICON, ORDER_LABEL, hasWrapGap, pictureCm, replacePicture, resetPictureSize, selectedPicture, setFrameGap, setPictureCrop, setPictureSize, type FrameKind } from '../frameCommands';
+  import { CROP_SIDES, GAP_LABEL, GAP_SIDES, ORDERS, ORDER_ICON, ORDER_LABEL, flipPicture, hasWrapGap, pictureCm, rotatePicture, setPictureRotation, replacePicture, resetPictureSize, selectedPicture, setFrameGap, setPictureCrop, setPictureSize, type FrameKind } from '../frameCommands';
   import { cropOf, wrapGap, type WrapMode } from '../../editor/extensions/image';
   import { t } from '../../i18n/i18n.svelte';
   import { formatDecimal } from '../../i18n/number';
@@ -73,6 +73,18 @@
     </div>
     <button data-cmd="picture-originalSize" onclick={() => { closeMenu(); resetPictureSize(editor); }}><Icon name="zoomReset" size={16} />{t().image.originalSize}</button>
     <button data-cmd="picture-replace" onclick={() => { closeMenu(); replaceInput?.click(); }}><Icon name="image" size={16} />{t().image.replacePicture}</button>
+    <button data-cmd="picture-cropMode" title={t().image.cropModeHint} onclick={() => { closeMenu(); editor?.chain().focus().toggleCropMode().run(); }}><Icon name="crop" size={16} />{t().image.cropMode}</button>
+    <div class="im-label">{t().image.rotate}</div>
+    <button data-cmd="picture-rotateRight" onclick={() => rotatePicture(editor, 90)}><Icon name="rotateRight" size={16} />{t().image.rotateRight}</button>
+    <button data-cmd="picture-rotateLeft" onclick={() => rotatePicture(editor, -90)}><Icon name="rotateLeft" size={16} />{t().image.rotateLeft}</button>
+    <button data-cmd="picture-flipVertical" onclick={() => flipPicture(editor, 'flipV')}><Icon name="flipVertical" size={16} />{t().image.flipVertical}</button>
+    <button data-cmd="picture-flipHorizontal" onclick={() => flipPicture(editor, 'flipH')}><Icon name="flipHorizontal" size={16} />{t().image.flipHorizontal}</button>
+    <div class="im-grid">
+      <label class="im-field" data-cmd="picture-rotation">
+        <span>{t().textBox.angle}</span>
+        <input type="text" inputmode="decimal" value={formatDecimal((pic?.rotation as number) || 0)} onchange={(e) => setPictureRotation(editor, e.currentTarget.value)} />
+      </label>
+    </div>
   </IslandMenu>
   <input bind:this={replaceInput} type="file" accept="image/*" style="display: none"
     onchange={(e) => { replacePicture(editor, e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} />
