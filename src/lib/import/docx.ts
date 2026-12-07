@@ -41,7 +41,7 @@ import { DEFAULT_NOTE_SETTINGS, type NoteKind, type NoteNumFormat, type NoteSett
 import { EMPTY_DOC_PROPERTIES, type DocProperties } from '../storage/docProperties';
 import { clampPageStart, DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
 import { citationStyleFromDocx, type CitationStyle } from '../utils/citationStyle';
-import { applyUniformRunFont, dropDefaultAsianFont, fromLine, pairAlignedFrames, sinkOffsetFrames, unnestBoxes, type OdtImportResult } from './odt';
+import { applyUniformRunFont, dropDefaultAsianFont, smallestRunStrut, fromLine, pairAlignedFrames, sinkOffsetFrames, unnestBoxes, type OdtImportResult } from './odt';
 import { chartDataUrl } from './chart';
 import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
@@ -1807,13 +1807,17 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
 
   // The block's size is the strut of every line. LibreOffice sets a line with text by its
   // runs alone (probed: a 28pt and a 10pt mark over 12pt text, 4.9mm pitch both), so runs
-  // agreeing on a size set it; the mark's own (w:pPr/w:rPr) only where they do not. A line
-  // holding only in-line objects takes the style's size (probed: a line shape under 5pt and
-  // 24pt marks and runs, 14pt style, 6.9mm both).
+  // agreeing on a size set it, runs of several sizes their smallest (a 12pt mark over 12pt
+  // and 10pt runs, a 10pt line 4.2mm), the mark's own (w:pPr/w:rPr) a block without text. A
+  // line holding only in-line objects takes the style's size (probed: a line shape under 5pt
+  // and 24pt marks and runs, 14pt style, 6.9mm both).
   const runSize = uniformRunSize(content);
   const ownSize = Math.abs(ownSizePt - defaults.fontSizePt) > 0.05 ? `${Math.round(ownSizePt * 10) / 10}pt` : null;
   const objectsOnly = !content.some((n) => n.type === 'text') && content.some((n) => (n.type === 'image' || n.type === 'textBox') && !n.attrs?.wrap);
-  const fs = runSize !== undefined ? runSize ?? ownSize : objectsOnly ? ownSize : paragraphMarkFontSize(ppr, ctx, baseRun, defaults.fontSizePt);
+  const strut = runSize === undefined ? smallestRunStrut(content, `${runDefaults.fontSizePt}pt`) : undefined;
+  const fs = runSize !== undefined ? runSize ?? ownSize
+    : strut !== undefined ? (Math.abs(parseFloat(strut) - runDefaults.fontSizePt) > 0.05 ? strut : ownSize)
+    : objectsOnly ? ownSize : paragraphMarkFontSize(ppr, ctx, baseRun, defaults.fontSizePt);
   if (fs) attrs.fontSize = fs;
   // A run without w:sz keeps its style's size, not the mark's the block now carries.
   if (fs && Math.abs(parseFloat(fs) - runDefaults.fontSizePt) > 0.05) keepRunDefault(content, 'fontSize', `${runDefaults.fontSizePt}pt`);

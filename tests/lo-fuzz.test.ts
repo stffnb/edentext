@@ -9,9 +9,9 @@ import { join } from 'node:path';
 import { buildOdt } from '../src/lib/export/odt';
 import { buildDocx } from '../src/lib/export/docx';
 import { importOdt } from '../src/lib/import/odt';
-import { normalize, stripFontHoist, unhoist, odtEffectFallback } from './normalize';
+import { normalize, smallestStrut, stripFontHoist, unhoist, odtEffectFallback } from './normalize';
 import { mulberry32 } from './fuzzDoc';
-import { genCase, exportArgs, expectedOptions, importedOptions, diffLoose, omit, DOCX_LOSSY, docWideOddEven, type FuzzOptions } from './fuzzOptions';
+import { genCase, exportArgs, expectedOptions, importedOptions, diffLoose, omit, DOCX_LOSSY, docWideOddEven, ownSize, type FuzzOptions } from './fuzzOptions';
 
 type N = any;
 type Fmt = 'odt' | 'docx';
@@ -289,7 +289,7 @@ describe.skipIf(!SOFFICE)('fuzz through LibreOffice (needs soffice on PATH)', ()
         if (!existsSync(f)) { expect.soft(f, `seed ${c.seed}: LibreOffice wrote no file`).toBe(''); continue; }
         const res = importOdt(new Uint8Array(readFileSync(f)));
         const marked = markedTables(c.doc);
-        const want = loContent(odtEffectFallback(structuredClone(c.doc), fmt === 'odt'), fmt, marked), got = loContent(res.content, fmt, marked);
+        const want = loContent(smallestStrut(odtEffectFallback(structuredClone(c.doc), fmt === 'odt'), ownSize(c.opts.styles)), fmt, marked), got = loContent(res.content, fmt, marked);
         const skipContent = fmt === 'docx' && hardForDocx(c.doc);
         // Loose on numbers: a size or padding comes back a thousandth off through cm.
         const diff = skipContent ? null : diffLoose(want, got);

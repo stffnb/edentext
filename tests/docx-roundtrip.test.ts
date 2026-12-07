@@ -768,8 +768,9 @@ describe('DOCX import: empty line keeps its paragraph-mark font size', () => {
   });
 
   it('keeps a run without w:sz at the style size, not the mark size', () => {
-    const plain = doc.content![3].content!.find((t) => t.text === 'plain')!;
-    expect(plain.marks?.find((m) => m.type === 'textStyle')?.attrs?.fontSize).toBe('10pt');
+    const p = doc.content![3];
+    const plain = p.content!.find((t) => t.text === 'plain')!;
+    expect(plain.marks?.find((m) => m.type === 'textStyle')?.attrs?.fontSize ?? p.attrs?.fontSize ?? '10pt').toBe('10pt');
   });
 });
 

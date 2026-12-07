@@ -72,6 +72,12 @@ describe('a paragraph mark whose runs agree on another size', () => {
     expect(p.attrs?.fontSize ?? null).toBeNull();
     expect(marksOf(p).find((m) => m.type === 'textStyle')?.attrs?.fontSize ?? null).toBeNull();
   });
+  it('takes the smallest of runs in several sizes, so a line of only that size is not raised', () => {
+    const p = firstBlock('<w:p><w:pPr><w:rPr><w:sz w:val="28"/></w:rPr></w:pPr><w:r><w:rPr><w:sz w:val="28"/></w:rPr><w:t>big</w:t></w:r>'
+      + '<w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>small</w:t></w:r></w:p>');
+    expect(p.attrs?.fontSize).toBe('12pt');
+    expect(p.content?.map((n: N) => n.marks?.find((m: N) => m.type === 'textStyle')?.attrs?.fontSize)).toEqual(['14pt', '12pt']);
+  });
   it('still sets an empty paragraph', () => {
     expect(firstBlock('<w:p><w:pPr><w:rPr><w:sz w:val="28"/></w:rPr></w:pPr></w:p>').attrs?.fontSize).toBe('14pt');
   });

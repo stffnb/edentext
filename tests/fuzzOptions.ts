@@ -1,7 +1,7 @@
 // The export arguments beside the document — page setup, zones and sections, styles,
 // notes, decor — drawn per seed, and both importers' readings of them reduced to one
 // shape (`expectedOptions`/`importedOptions`) so a round trip compares field by field.
-import { builtinStyleSheet, type StyleSheet, type Style, type ParaProps, type TextProps } from '../src/lib/styles/styleSheet';
+import { builtinStyleSheet, resolveStyle, type StyleSheet, type Style, type ParaProps, type TextProps } from '../src/lib/styles/styleSheet';
 import { DEFAULT_OUTLINE_LEVEL, MAX_OUTLINE_LEVELS, type OutlineNumbering } from '../src/lib/styles/outlineNumbering';
 import { EMPTY_HF_SET, HF_DISTANCE_CM, type HfSet, type HfDoc } from '../src/lib/storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, type NoteSettings } from '../src/lib/storage/noteSettings';
@@ -41,6 +41,11 @@ export function exportArgs(o: FuzzOptions) {
     o.spacingModel, false, o.notes, o.props, o.hyphenate, o.pageNumbering, o.decor,
     o.lineNumbering, o.recordChanges, o.foldMarks, o.spacingAtPageStart] as const;
 }
+
+// A paragraph's own size, which its unsized runs render at: its style's (smallestStrut).
+// Generated headings carry no sized runs.
+export const ownSize = (sheet: StyleSheet) => (b: N): string | null => (b.type === 'heading' ? null
+  : b.attrs?.fontSize ?? `${resolveStyle(sheet, b.attrs?.styleName).text.fontSizePt ?? 12}pt`);
 
 const STYLE_NAMES = ['Merksatz', 'Fuzz Body', 'Größe & <Stil>'] as const;
 

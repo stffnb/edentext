@@ -7,10 +7,11 @@ import { buildOdt } from '../src/lib/export/odt';
 import { importOdt } from '../src/lib/import/odt';
 import { buildDocx } from '../src/lib/export/docx';
 import { importDocx } from '../src/lib/import/docx';
-import { normalize, firstDiff, stripFontHoist, stripBoxGrowth, stripBreakSpace, odtEffectFallback, effectRuns } from './normalize';
+import { normalize, firstDiff, smallestStrut, stripFontHoist, stripBoxGrowth, stripBreakSpace, odtEffectFallback, effectRuns } from './normalize';
 import { mulberry32 } from './fuzzDoc';
-import { genCase, exportArgs, expectedOptions, importedOptions, diffLoose, omit, DOCX_LOSSY, docWideOddEven } from './fuzzOptions';
+import { genCase, exportArgs, expectedOptions, importedOptions, diffLoose, omit, DOCX_LOSSY, docWideOddEven, ownSize } from './fuzzOptions';
 import { hasXmllint, validateOdt, validateDocx } from './schemaValidate';
+
 
 const SEEDS = Number(process.env.FUZZ_SEEDS ?? 50); // FUZZ_SEEDS=500 for a wide sweep
 // The schema leg pays ~0.7s of xmllint per seed, so it takes fewer by default.
@@ -26,7 +27,8 @@ describe('fuzz round-trip: editor → buildOdt → importOdt', () => {
       const { doc, opts } = genCase(mulberry32(seed));
       const res = importOdt(await buildOdt(doc, ...exportArgs(opts)));
       expect.soft(res.warnings, `seed ${seed}: warnings`).toEqual([]);
-      const diff = firstDiff(stripFontHoist(odtEffectFallback(normalize(doc))), stripFontHoist(normalize(res.content)));
+      const expected = normalize(smallestStrut(structuredClone(doc), ownSize(opts.styles)));
+      const diff = firstDiff(stripFontHoist(odtEffectFallback(expected)), stripFontHoist(normalize(res.content)));
       expect.soft(diff, `seed ${seed}: content`).toBeNull();
       const optDiff = diffLoose(omit(expectedOptions(opts), ODT_LOSSY), omit(importedOptions(res, opts), ODT_LOSSY));
       expect.soft(optDiff, `seed ${seed}: options`).toBeNull();

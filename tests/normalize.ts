@@ -214,6 +214,31 @@ export function stripBreakSpace(node: any): any {
   return node;
 }
 
+// Text runs of several sizes come back with their smallest as the block's size (the line
+// strut both word processors use), and the runs and fields that rendered at the block's
+// own size `natural` (null: leave the block) stating it as a mark.
+const FONTLESS = new Set(['hardBreak', 'image', 'textBox', 'formula', 'indexEntry']);
+export function smallestStrut(node: any, natural: (block: any) => string | null): any {
+  const size = (n: any): string | undefined => n.marks?.find((m: any) => m.type === 'textStyle')?.attrs?.fontSize;
+  const own = node.type === 'paragraph' || node.type === 'heading' ? natural(node) : null;
+  const texts = own ? (node.content ?? []).filter((c: any) => c.type === 'text') : [];
+  const pts = texts.map((c: any) => parseFloat(size(c) ?? own));
+  if (own && pts.some((p: number) => Math.abs(p - pts[0]) > 0.05)) {
+    const least = Math.min(...pts);
+    if (Math.abs(least - parseFloat(own)) > 0.05) {
+      node.attrs = { ...node.attrs, fontSize: `${least}pt` };
+      for (const c of node.content) {
+        if (FONTLESS.has(c.type) || size(c)) continue;
+        const ts = (c.marks ??= []).find((m: any) => m.type === 'textStyle');
+        if (ts) ts.attrs = { ...ts.attrs, fontSize: own };
+        else c.marks.push({ type: 'textStyle', attrs: { fontSize: own } });
+      }
+    }
+  }
+  for (const c of node.content ?? []) smallestStrut(c, natural);
+  return node;
+}
+
 // A paragraph whose runs share one font legitimately comes back with that font also
 // on its attrs (the empty-line-height feature hoists it); ignore it on both sides.
 export function stripFontHoist(node: any): any {

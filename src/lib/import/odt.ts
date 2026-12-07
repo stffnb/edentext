@@ -507,6 +507,24 @@ export function applyUniformRunFont(attrs: Record<string, unknown>, content: Inl
   }
 }
 
+// Text runs in several sizes: both word processors set a line by its own runs, so the
+// block's strut is the smallest (`natural` for a run without one), and the runs and
+// fields that rendered at `natural` keep it as a mark. Undefined where the runs agree.
+export function smallestRunStrut(content: InlineJson[], natural: string): string | undefined {
+  const sizeOf = (n: InlineJson) => (n.marks ?? []).find((m) => m.type === 'textStyle')?.attrs?.fontSize as string | undefined;
+  const sizes = content.filter((n) => n.type === 'text').map((n) => sizeOf(n) ?? natural);
+  if (sizes.every((s) => Math.abs(parseFloat(s) - parseFloat(sizes[0])) <= 0.05)) return undefined;
+  const least = sizes.reduce((a, b) => (parseFloat(b) < parseFloat(a) ? b : a));
+  if (Math.abs(parseFloat(least) - parseFloat(natural)) <= 0.05) return natural;
+  for (const n of content) {
+    if (FONTLESS_INLINE.has(n.type) || sizeOf(n) != null) continue;
+    const ts = (n.marks ??= []).find((m) => m.type === 'textStyle');
+    if (ts) ts.attrs = { ...ts.attrs, fontSize: natural };
+    else n.marks.push({ type: 'textStyle', attrs: { fontSize: natural } });
+  }
+  return least;
+}
+
 // Frames whose file counts their vertical offset from the anchor's text, not its top.
 const fromContentTop = new WeakSet<object>();
 // Frames placed from their anchor's line: where the anchor stands in the text matters.
@@ -2583,11 +2601,14 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   };
   const content = convertInline(el, ctx, baseTextProps, runDefaults);
 
-  // The paragraph style's own font size is the block's line-height floor on every
-  // line, not only on an empty one; carry it as a block attr (mirrors the docx
-  // paragraph-mark size), or text smaller than the style keeps the taller strut.
+  // The block's size is the line-height floor of every line: the paragraph's own (as the
+  // docx paragraph mark), but runs of several sizes give it their smallest, or a line of
+  // only smaller text keeps a taller strut than LibreOffice sets.
   const markSize = lengthToPt(baseTextProps['fo:font-size']);
   if (markSize != null && Math.abs(markSize - defaults.fontSizePt) > 0.05) attrs.fontSize = formatPt(markSize);
+  const strut = smallestRunStrut(content, `${markSizePt ?? defaults.fontSizePt}pt`);
+  if (strut && Math.abs(parseFloat(strut) - defaults.fontSizePt) > 0.05) attrs.fontSize = strut;
+  else if (strut) delete attrs.fontSize;
   // Keep with next: a heading does that anyway (pageBreaks.ts). The style's rides the block
   // too, as in the DOCX import: the registry has no keep, so suppressing it would lose it.
   // Only the heading class's own (Title, Subtitle) is the built-in, which the export writes.
