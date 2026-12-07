@@ -10,7 +10,7 @@
   import { MIN_SIZE_PX, cropOf, wrapGap, type WrapGap, type WrapMode } from '../../../editor/extensions/image';
   import { isLineKind, type StrokeDash } from '../../../utils/shapes';
   import { parseDecimal } from '../../../i18n/number';
-  import { CROP_SIDES, GAP_LABEL, GAP_SIDES, ORDERS, ORDER_ICON, ORDER_LABEL, hasWrapGap, pictureCm, replacePicture, resetPictureSize, selectedPicture, setFrameGap, setFrameWrap, setPictureCrop, setPictureSize, wrapChoice, type WrapChoice } from '../../frameCommands';
+  import { CROP_SIDES, GAP_LABEL, GAP_SIDES, ORDERS, ORDER_ICON, ORDER_LABEL, hasWrapGap, pictureCm, flipPicture, replacePicture, resetPictureSize, rotatePicture, selectedPicture, setPictureRotation, setFrameGap, setFrameWrap, setPictureCrop, setPictureSize, wrapChoice, type WrapChoice } from '../../frameCommands';
   import type { ShapeKind, TextVAlign } from '../../../editor/extensions/textBox';
   import { t } from '../../../i18n/i18n.svelte';
 
@@ -122,6 +122,26 @@
     </div>
     <input bind:this={replaceInput} type="file" accept="image/*" style="display: none" data-cmd="picture-replaceFile"
       onchange={(e) => { const input = e.currentTarget as HTMLInputElement; replacePicture(editor, input.files?.[0]); input.value = ''; }} />
+  </RibbonGroup>
+
+  <div class="ribbon-sep"></div>
+
+  <RibbonGroup label={t().image.rotate}>
+    <div class="rb-col">
+      <RibbonButton variant="small" icon="rotateRight" cmd="picture-rotateRight" label={t().image.rotateRight} title={t().image.rotateRight} disabled={!pic} onclick={() => rotatePicture(editor, 90)} />
+      <RibbonButton variant="small" icon="rotateLeft" cmd="picture-rotateLeft" label={t().image.rotateLeft} title={t().image.rotateLeft} disabled={!pic} onclick={() => rotatePicture(editor, -90)} />
+    </div>
+    <div class="rb-col">
+      <RibbonButton variant="small" icon="flipVertical" cmd="picture-flipVertical" label={t().image.flipVertical} title={t().image.flipVertical} active={!!pic?.flipV} disabled={!pic} onclick={() => flipPicture(editor, 'flipV')} />
+      <RibbonButton variant="small" icon="flipHorizontal" cmd="picture-flipHorizontal" label={t().image.flipHorizontal} title={t().image.flipHorizontal} active={!!pic?.flipH} disabled={!pic} onclick={() => flipPicture(editor, 'flipH')} />
+    </div>
+    <div class="gap-grid">
+      <label class="field" data-cmd="picture-rotation">
+        <span>{t().textBox.angle}</span>
+        <input type="number" min="-360" max="360" step="1" value={(pic?.rotation as number) || 0} disabled={!pic}
+          onchange={(e) => setPictureRotation(editor, (e.currentTarget as HTMLInputElement).value)} />
+      </label>
+    </div>
   </RibbonGroup>
 
   <div class="ribbon-sep"></div>

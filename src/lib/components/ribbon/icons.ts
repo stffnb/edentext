@@ -137,6 +137,11 @@ export const STROKED = {
   orderBackward: ['M6 6h8v8H6z'],
   orderFront: ['M1.5 1.5h6v6h-6z', 'M8.5 8.5h6v6h-6z'],
   orderBack: ['M1.5 1.5h6v6h-6z', 'M8.5 8.5h6v6h-6z'],
+  rotateRight: ['M2.5 7.5h6v6h-6z', 'M7 2.5h2.5a4 4 0 0 1 4 4V9', 'M11.5 7.5 13.5 9.5 15.5 7.5'],
+  rotateLeft: ['M7.5 7.5h6v6h-6z', 'M9 2.5H6.5a4 4 0 0 0-4 4V9', 'M.5 7.5 2.5 9.5 4.5 7.5'],
+  flipVertical: ['M1.5 8h13', 'M4 6.5 8 2.5l4 4z', 'M4 9.5 8 13.5l4-4z'],
+  flipHorizontal: ['M8 1.5v13', 'M6.5 4 2.5 8l4 4z', 'M9.5 4l4 4-4 4z'],
+  crop: ['M4.5 1.5v10h10', 'M1.5 4.5h10v10'],
   // A capital T beside an arrow running down: the text sets vertically.
   textDirection: ['M3 3.75h6M6 3.75v8.5', 'M12.5 4v7.5M10.9 10l1.6 1.6 1.6-1.6'],
   textDirectionUp: ['M3 3.75h6M6 3.75v8.5', 'M12.5 11.5V4M10.9 5.6l1.6-1.6 1.6 1.6'],

@@ -643,6 +643,11 @@ function convertFrame(frame: Element, ctx: Ctx): Node | null {
   if (crop) attrs.crop = crop;
   const mode = colorModeOf(gp['draw:color-mode']);
   if (mode) attrs.colorMode = mode;
+  // "horizontal" mirrors left to right, "vertical" top to bottom (probed); the kinds that
+  // mirror on odd or even pages only are not read.
+  const mirror = String(gp['style:mirror'] ?? '').split(/\s+/);
+  if (mirror.includes('horizontal')) attrs.flipH = true;
+  if (mirror.includes('vertical')) attrs.flipV = true;
   applyFrameRotationAndWrap(frame, attrs, gp, ctx.contentWidthCm, ctx.leftMarginCm, ctx);
   pictureAlignX(frame, attrs, gp, ctx.contentWidthCm);
   if (!attrs.wrap || attrs.wrap === 'inline') fitInlineImage(attrs, Math.floor(cmToPx(ctx.contentWidthCm)));

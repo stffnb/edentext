@@ -1310,7 +1310,8 @@ function imageRun(node: TiptapNode): ImageRun | null {
     type: decoded.type,
     data: decoded.bytes,
     altText: alt ? { name: alt + mark, title: alt, description: alt } : mark ? { name: mark } : undefined,
-    transformation: { width, height, rotation: rotation || undefined },
+    transformation: { width, height, rotation: rotation || undefined,
+      flip: node.attrs?.flipH || node.attrs?.flipV ? { horizontal: !!node.attrs.flipH, vertical: !!node.attrs.flipV } : undefined },
     floating: floating && { ...floating, zIndex: relativeHeight(frameRank(node.attrs?.zIndex)) },
   });
 }
@@ -1523,7 +1524,7 @@ function txbxImageXml(node: TiptapNode, parts: TxbxParts): string {
     `<a:graphic xmlns:a="${A_NS}"><a:graphicData uri="${PIC_NS}">` +
     `<pic:pic xmlns:pic="${PIC_NS}"><pic:nvPicPr><pic:cNvPr id="${9000 + n}" name="Picture ${n}"/><pic:cNvPicPr/></pic:nvPicPr>` +
     `<pic:blipFill><a:blip r:embed="${rid}" xmlns:r="${R_NS}">${BLIP_EFFECT[colorModeOf(node.attrs?.colorMode)!] ?? ''}</a:blip>${srcRectXml(cropOf(node.attrs?.crop))}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
-    `<pic:spPr><a:xfrm${typeof node.attrs?.rotation === 'number' && node.attrs.rotation ? ` rot="${Math.round(node.attrs.rotation * 60000)}"` : ''}><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm>` +
+    `<pic:spPr><a:xfrm${typeof node.attrs?.rotation === 'number' && node.attrs.rotation ? ` rot="${Math.round(node.attrs.rotation * 60000)}"` : ''}${node.attrs?.flipH ? ' flipH="1"' : ''}${node.attrs?.flipV ? ' flipV="1"' : ''}><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm>` +
     `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>` +
     `</a:graphicData></a:graphic></wp:inline></w:drawing>`
   );

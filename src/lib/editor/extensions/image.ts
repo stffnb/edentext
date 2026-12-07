@@ -364,6 +364,62 @@ export function startFreeMove(
   win.addEventListener('mouseup', finish);
 }
 
+// The arrow keys nudge a selected frame that is not in the line by its offsets, `dx`/`dy`
+// cm, as both word processors move one; a frame in the line is a character and leaves
+// the keys to the caret. Offsets the frame lacks are read off where it stands.
+// A picture's mirror as a CSS transform, '' for none.
+export function flipCss(a: Record<string, unknown>): string {
+  return a.flipH || a.flipV ? `scale(${a.flipH ? -1 : 1}, ${a.flipV ? -1 : 1})` : '';
+}
+
+// Alt on a Mac, Ctrl elsewhere: the modifier ProseMirror's own drag copies with.
+export const dragCopies = (e: MouseEvent): boolean => (/Mac|iP(hone|ad)/.test(navigator.platform) ? e.altKey : e.ctrlKey);
+
+// A free drag's end: the frame at `pos` takes `attrs`, or with `copy` a copy carrying them
+// lands right after it in its line and is selected, the original staying where it was.
+export function freeMoveTr(state: EditorState, pos: number, attrs: Record<string, unknown>, copy: boolean): Transaction {
+  const node = state.doc.nodeAt(pos)!;
+  if (!copy) return atomAttrTr(state, pos, { ...node.attrs, ...attrs });
+  const at = pos + node.nodeSize;
+  const tr = state.tr.insert(at, node.type.create({ ...node.attrs, ...attrs }, node.content, node.marks));
+  return tr.setSelection(NodeSelection.create(tr.doc, at));
+}
+
+export const NUDGE_CM = 0.1;
+export const NUDGE_FINE_CM = 0.026;
+export function nudgeFrame(view: EditorView, dx: number, dy: number): boolean {
+  const sel = view.state.selection;
+  if (!(sel instanceof NodeSelection) || !view.editable) return false;
+  const node = sel.node, a = node.attrs;
+  if ((node.type.name !== 'image' && node.type.name !== 'textBox') || !a.wrap || a.wrap === 'inline') return false;
+  const el = view.nodeDOM(sel.from);
+  if (!(el instanceof HTMLElement)) return false;
+  const cm = (px: number) => Math.round((px * 2.54 * 1000) / 96) / 1000;
+  const free = a.wrap === 'through' || typeof a.anchorPage === 'number';
+  const w = typeof a.width === 'number' ? a.width : el.offsetWidth;
+  const room = Math.max(0, frameRoomPx(el) - w);
+  let x: number, y: number;
+  if (free) {
+    x = freeDragX(view, el, a.wrapOffset);
+    y = typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY : 0;
+  } else {
+    x = typeof a.wrapOffset === 'number' ? a.wrapOffset
+      : cm(a.wrap === 'right' ? room : a.wrap === 'topBottom' ? room / 2 : 0);
+    if (typeof a.wrapOffsetY === 'number' || a.wrapFromPage || a.wrapFromBody) y = typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY : 0;
+    else {
+      const block = el.parentElement!, box = block.getBoundingClientRect(), scale = box.width / block.offsetWidth || 1;
+      const rotor = el.querySelector<HTMLElement>('.image-rotor, .textbox-rotor');
+      y = cm((el.getBoundingClientRect().top - box.top) / scale + (rotor ? Math.max(0, el.offsetHeight - rotor.offsetHeight) / 2 : 0));
+    }
+    // A float stays in its column and below its paragraph's top: CSS places it no further.
+    x = clamp(x + dx, 0, cm(room)) - dx;
+    if (!a.wrapFromPage && !a.wrapFromBody) y = Math.max(0, y + dy) - dy;
+  }
+  const r = (v: number) => Math.round(v * 1000) / 1000;
+  view.dispatch(atomAttrTr(view.state, sel.from, { ...a, wrapOffset: r(x + dx), wrapOffsetY: r(y + dy) }).scrollIntoView());
+  return true;
+}
+
 // Where an as-char frame sits against the line (ODF style:vertical-pos/-rel, probed
 // against LibreOffice): its bottom on the baseline by default, `text-*` against the
 // character area, `offset` its top wrapOffsetY cm below the baseline.
@@ -576,6 +632,18 @@ export const Image = Node.create({
         parseHTML: el => parsePx((el as HTMLElement).getAttribute('data-rotation')) ?? 0,
         renderHTML: () => ({}),
       },
+      // Mirrored left to right / top to bottom before the rotation turns it, as DrawingML's
+      // a:xfrm flipH/flipV and ODF's style:mirror="horizontal"/"vertical" do (probed).
+      flipH: {
+        default: false,
+        parseHTML: el => (el as HTMLElement).hasAttribute('data-flip-h'),
+        renderHTML: () => ({}),
+      },
+      flipV: {
+        default: false,
+        parseHTML: el => (el as HTMLElement).hasAttribute('data-flip-v'),
+        renderHTML: () => ({}),
+      },
       wrap: {
         default: 'inline',
         parseHTML: el => (el as HTMLElement).getAttribute('data-wrap') ?? 'inline',
@@ -692,10 +760,11 @@ export const Image = Node.create({
     const offsetY = node.attrs.wrapOffsetY as number | null;
     const va = h ? inlineVerticalAlign(node.attrs.vAlign, h, offsetY) : '';
     const crop = cropOf(node.attrs.crop);
+    const flip = flipCss(node.attrs);
     const style = [
       w ? `width:${w}px` : '',
       h ? `height:${h}px` : '',
-      rot ? `transform:rotate(${rot}deg)` : '',
+      rot || flip ? `transform:${[rot ? `rotate(${rot}deg)` : '', flip].filter(Boolean).join(' ')}` : '',
       va ? `vertical-align:${va}` : '',
       // ponytail: object-view-box is Chromium's; the node view clips with a box instead.
       crop ? `object-view-box:inset(${crop.t * 100}% ${crop.r * 100}% ${crop.b * 100}% ${crop.l * 100}%)` : '',
@@ -703,6 +772,8 @@ export const Image = Node.create({
     return ['img', mergeAttributes(HTMLAttributes, {
       ...(style ? { style } : {}),
       ...(rot ? { 'data-rotation': String(rot) } : {}),
+      ...(node.attrs.flipH ? { 'data-flip-h': '' } : {}),
+      ...(node.attrs.flipV ? { 'data-flip-v': '' } : {}),
       ...(crop ? { 'data-crop': [crop.l, crop.t, crop.r, crop.b].join(',') } : {}),
       ...(colorModeOf(node.attrs.colorMode) ? { 'data-color-mode': node.attrs.colorMode } : {}),
       ...(wrap !== 'inline' ? { 'data-wrap': wrap } : {}),
@@ -763,6 +834,19 @@ export const Image = Node.create({
 
       restackFrame: (to) => ({ state, dispatch }) => restackFrame(state, dispatch, to),
     };
+  },
+
+  // A selected picture or box out of the line moves by 0.1cm (LibreOffice's step), with
+  // Alt or Ctrl by a pixel; one in the line leaves the arrows to the caret.
+  addKeyboardShortcuts() {
+    const keys: Record<string, () => boolean> = {};
+    const dirs = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] } as const;
+    for (const [key, [x, y]] of Object.entries(dirs)) {
+      for (const [mod, step] of [['', NUDGE_CM], ['Alt-', NUDGE_FINE_CM], ['Mod-', NUDGE_FINE_CM]] as const) {
+        keys[mod + key] = () => nudgeFrame(this.editor.view, x * step, y * step);
+      }
+    }
+    return keys;
   },
 
   addNodeView() {
@@ -1025,6 +1109,7 @@ class ImageView {
     this.rotor.appendChild(clip);
     this.applyCrop();
     this.applyColorMode();
+    this.applyFlip();
 
     for (const cfg of HANDLES) {
       const h = document.createElement('span');
@@ -1226,6 +1311,8 @@ class ImageView {
 
     let curPos = origPos;
     let firstMove = true;
+    // A copying drag leaves the original and moves a copy, made on the first move.
+    let copy = dragCopies(event);
     const group = {}; // history merges transactions sharing a composition value
     let raf = 0;
     let lastX = event.clientX;
@@ -1259,7 +1346,7 @@ class ImageView {
       if (!node || node.type.name !== 'image') return;
       try {
         const tr = view.state.tr;
-        tr.delete(curPos, curPos + node.nodeSize);
+        if (!copy) tr.delete(curPos, curPos + node.nodeSize);
         const ip = tr.mapping.map(target);
         // A float goes to the line it is dropped on: an offset from its old paragraph's
         // top would hold it there, and one counted from the page says nothing without it.
@@ -1271,6 +1358,7 @@ class ImageView {
         view.dispatch(tr);
         curPos = ip;
         firstMove = false;
+        copy = false;
       } catch { /* target can't hold an inline image — ignore */ }
     };
 
@@ -1303,8 +1391,12 @@ class ImageView {
   // wraps around it, so there is no text position to follow.
   private startFreeDrag(event: MouseEvent): void {
     this.dragX = freeDragX(this.view, this.dom, this.node.attrs.wrapOffset);
+    const copy = dragCopies(event);
     startFreeMove(event, this.dom, { ...this.node.attrs, wrapOffset: this.dragX }, by => { this.dragBy = by; this.applyWrap(); },
-      offsets => { if (offsets) this.commit(offsets); });
+      offsets => {
+        const pos = this.getPos();
+        if (offsets && typeof pos === 'number') this.view.dispatch(freeMoveTr(this.view.state, pos, offsets, copy));
+      });
   }
 
   // A session key whose picture has not arrived shows a grey box of the picture's size,
@@ -1447,6 +1539,7 @@ class ImageView {
     this.applyLayout(this.attrW(), this.attrH(), this.attrRot());
     this.applyCrop();
     this.applyColorMode();
+    this.applyFlip();
     this.applyWrap();
     return true;
   }
@@ -1463,6 +1556,11 @@ class ImageView {
     s.height = c ? `${100 / h}%` : '';
     s.left = c ? `${(-100 * c.l) / w}%` : '';
     s.top = c ? `${(-100 * c.t) / h}%` : '';
+  }
+
+  // The mirror flips the cropped picture inside the rotor, so the handles keep their places.
+  private applyFlip(): void {
+    (this.img.parentElement as HTMLElement).style.transform = flipCss(this.node.attrs);
   }
 
   // editor.css draws the mode from the attribute, which the static HTML carries too.

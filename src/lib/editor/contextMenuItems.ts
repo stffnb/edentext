@@ -13,7 +13,7 @@ import { OPEN_COMMENT_EVENT, commentIdAt, comments } from './extensions/comment'
 import { OPEN_CAPTION_DIALOG_EVENT } from './extensions/caption';
 import { EDIT_FORMULA_EVENT } from './extensions/formula';
 import type { WrapMode } from './extensions/image';
-import { ORDERS, ORDER_LABEL, WRAP_CHOICES, setFrameWrap, wrapChoice, wrapLabel, type FrameKind } from '../components/frameCommands';
+import { ORDERS, ORDER_LABEL, WRAP_CHOICES, flipPicture, rotatePicture, setFrameWrap, wrapChoice, wrapLabel, type FrameKind } from '../components/frameCommands';
 import { askText } from '../components/PromptDialog.svelte';
 import { ensureUserName } from '../components/reviewItems';
 import { userName } from '../storage/userName.svelte';
@@ -265,6 +265,15 @@ function frameMenu(editor: Editor, node: PMNode, pos: number, body: boolean): Me
     // Only free frames overlap, so one in the line of text has no order to change.
     { kind: 'sub', label: t().ribbon.groups.arrange, items: orders, disabled: orders.every((o) => o.kind === 'item' && o.disabled) },
   ];
+  if (kind === 'picture') {
+    const im = t().image;
+    entries.push({ kind: 'sub', label: im.rotate, items: [
+      { kind: 'item', label: im.rotateRight, run: () => rotatePicture(editor, 90) },
+      { kind: 'item', label: im.rotateLeft, run: () => rotatePicture(editor, -90) },
+      { kind: 'item', label: im.flipVertical, checked: !!node.attrs.flipV, run: () => flipPicture(editor, 'flipV') },
+      { kind: 'item', label: im.flipHorizontal, checked: !!node.attrs.flipH, run: () => flipPicture(editor, 'flipH') },
+    ] });
+  }
   if (body || kind === 'picture') entries.push(sep);
   if (body) entries.push({ kind: 'item', label: `${t().caption.title}…`, run: openCaption });
   if (kind === 'picture') {

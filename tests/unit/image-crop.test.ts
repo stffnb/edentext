@@ -90,4 +90,14 @@ describe('picture crop and colour mode', () => {
     expect(imageOf(importDocx(await buildDocx(moded)).content as never).attrs).toMatchObject({ colorMode: mode, crop: expect.anything() });
     expect(imageOf(importOdt(await buildOdt(moded)).content as never).attrs).toMatchObject({ colorMode: mode, crop: expect.anything() });
   });
+
+  // The mirror too: DrawingML's a:xfrm flipH/flipV, ODF's style:mirror, beside a rotation.
+  it.each([[true, false], [false, true], [true, true], [false, false]])('round-trips flipH %s, flipV %s through both formats', async (flipH, flipV) => {
+    const flipped = JSON.parse(JSON.stringify(doc));
+    Object.assign(flipped.content[0].content[0].attrs, { flipH, flipV, rotation: 90 });
+    for (const back of [importDocx(await buildDocx(flipped)), importOdt(await buildOdt(flipped))]) {
+      const a = imageOf(back.content as never).attrs;
+      expect({ flipH: !!a.flipH, flipV: !!a.flipV, rotation: a.rotation, crop: !!a.crop }).toEqual({ flipH, flipV, rotation: 90, crop: true });
+    }
+  });
 });

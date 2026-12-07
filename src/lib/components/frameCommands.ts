@@ -127,3 +127,19 @@ export function setPictureCrop(editor: Editor | null, side: 'l' | 't' | 'r' | 'b
     height: framePx(Math.max(MIN_SIZE_PX, (h * (1 - n.t - n.b)) / (1 - c.t - c.b))),
   }).run();
 }
+
+// Turning and mirroring a picture, as both word processors offer them. A mirror is taken
+// across the page's axis, so a turned picture's angle runs the other way after it.
+const turn = (deg: number) => ((Math.round(deg) % 360) + 360) % 360;
+export function rotatePicture(editor: Editor | null, by: number): void {
+  const a = selectedPicture(editor);
+  if (a) editor?.chain().focus().setImageAttrs({ rotation: turn(((a.rotation as number) || 0) + by) }).run();
+}
+export function setPictureRotation(editor: Editor | null, raw: string): void {
+  const v = parseDecimal(raw);
+  if (!isNaN(v) && selectedPicture(editor)) editor?.chain().focus().setImageAttrs({ rotation: turn(v) }).run();
+}
+export function flipPicture(editor: Editor | null, axis: 'flipH' | 'flipV'): void {
+  const a = selectedPicture(editor);
+  if (a) editor?.chain().focus().setImageAttrs({ [axis]: !a[axis], rotation: turn(-((a.rotation as number) || 0)) }).run();
+}

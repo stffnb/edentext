@@ -3258,6 +3258,8 @@ function convertDrawing(drawing: Element, ctx: Ctx): Node | Node[] | null {
   const xfrm = drawing.getElementsByTagNameNS(A, 'xfrm')[0];
   const rot = xfrm ? parseInt(xfrm.getAttribute('rot') ?? '', 10) : NaN;
   if (Number.isFinite(rot) && rot) attrs.rotation = ((Math.round(rot / 60000) % 360) + 360) % 360;
+  if (xfrm?.getAttribute('flipH') === '1' || xfrm?.getAttribute('flipH') === 'true') attrs.flipH = true;
+  if (xfrm?.getAttribute('flipV') === '1' || xfrm?.getAttribute('flipV') === 'true') attrs.flipV = true;
   // a:srcRect in thousandths of a percent; a negative side pads instead, which is not kept.
   const rect = drawing.getElementsByTagNameNS(A, 'srcRect')[0];
   const side = (k: string) => Math.max(0, intAttr(rect ?? null, '', k) ?? 0) / 100000;
@@ -4134,6 +4136,10 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
     const crop = cropOf({ l: cut('left'), t: cut('top'), r: cut('right'), b: cut('bottom') });
     if (crop) imgAttrs.crop = crop;
     if (rot) imgAttrs.rotation = rot;
+    // VML's `flip: x y` mirrors the picture, as a:xfrm's flipH/flipV.
+    const flip = vmlProp(style, 'flip') ?? '';
+    if (/\bx\b/.test(flip)) imgAttrs.flipH = true;
+    if (/\by\b/.test(flip)) imgAttrs.flipV = true;
     if (anchor) setAnchorAttrs(imgAttrs, anchor, ctx);
     return { type: 'image', attrs: imgAttrs };
   }

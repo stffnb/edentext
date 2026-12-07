@@ -214,6 +214,8 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   ...WRAPS.map(([k, key]) => c(FRAME, `wrap-${k}`, (m) => m.image[key])),
   ...ORDERS.map(([k, key]) => c(FRAME, `order-${k}`, (m) => m.image[key])),
   c('pictureFormat', 'altText', (m) => m.ribbon.altText),
+  ...(['rotateRight', 'rotateLeft', 'flipVertical', 'flipHorizontal'] as const).map((k) => c('pictureFormat', `picture-${k}`, (m) => m.image[k])),
+  c('pictureFormat', 'picture-rotation', (m) => m.textBox.angle),
   c('shapeFormat', 'shape', (m) => m.textBox.shape),
   c('shapeFormat', 'fillColor', (m) => m.textBox.fillColor),
   c('shapeFormat', 'borderColor', (m) => m.textBox.borderColor),

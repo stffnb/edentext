@@ -11,7 +11,7 @@ import type { EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { placeFrameSoon, placeInColumn, placeTogether, freeDragX } from './pageBreaks';
-import { HANDLES, MIN_SIZE_PX, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, clearPagePlace, startFreeMove, droppedFrameAttrs, takeFocus, pickFrame, type WrapMode } from './image';
+import { HANDLES, MIN_SIZE_PX, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, clearPagePlace, startFreeMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, type WrapMode } from './image';
 import { SHAPES, asFillGradient, asOpacity, rgba, gradientCss, gradientLine, type FillGradient, asShapeShadow, shadowCss, type ShapeShadow, asStrokeDash, dashArray, dashBorder, type StrokeDash, shapePath, linePaths, pathHeadPaths, arrowHeadPx, isShapeKind, isLineKind, outlineLayers, shadeColor, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../../utils/shapes';
 import type { ResolvedGeometry } from '../../utils/enhancedGeometry';
 import { cmToPx } from '../../storage/pageMargins';
@@ -1274,8 +1274,12 @@ class TextBoxView {
       // moves the box by its own offsets instead of PM's native node move.
       if (this.attrs().wrap === 'through' || this.inZone()) {
         this.dragX = freeDragX(view, this.dom, this.attrs().wrapOffset);
+        const copy = dragCopies(e);
         startFreeMove(e, this.dom, { ...this.node.attrs, wrapOffset: this.dragX }, by => { this.dragBy = by; this.applyWrap(); },
-          offsets => { if (offsets) this.commit(offsets); });
+          offsets => {
+            const at = this.getPos();
+            if (offsets && typeof at === 'number') this.editor.view.dispatch(freeMoveTr(this.editor.state, at, offsets, copy));
+          });
       }
     } else if (!this.editing(view.state) || !e.isTrusted) {
       // Body click on a box nobody is editing: the frame is not editable yet, so the
