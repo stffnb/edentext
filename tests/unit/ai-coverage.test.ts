@@ -130,6 +130,8 @@ const SCHEMA: Record<string, Entry> = {
   'contentControl.date': same('contentControl'),
   'contentControl.dateFormat': same('contentControl'),
   'contentControl.dateLang': same('contentControl'),
+  'contentControl.legacy': same('contentControl'),
+  'contentControl.legacyProps': same('contentControl'),
   dateTimeField: check(insert('<p><time></time></p>'), (d) => !!first(d, 'dateTimeField')),
   pageNumber: todo('a page number in the body text; {page} reaches only a header or footer'),
   pageCount: todo('a page count in the body text; {pages} reaches only a header or footer'),

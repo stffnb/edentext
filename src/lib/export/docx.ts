@@ -36,7 +36,7 @@ import type { SpacingModel } from '../storage/spacingModel';
 import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, type HfDoc, type HfSet } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { DOCX_SEQ_NAME, seqCategoryOf } from '../editor/extensions/caption';
-import { controlText, showsPlaceholder, type ContentControlAttrs } from '../editor/extensions/contentControl';
+import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type ContentControlAttrs } from '../editor/extensions/contentControl';
 import { sanitizeBookmarkName, stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookmark';
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
 import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind } from '../editor/extensions/tableOfContents';
@@ -2284,6 +2284,7 @@ function applyContentControlsDocx(bytes: Uint8Array, controls: ContentControlAtt
       const a = controls[Number(idx)];
       if (!a) return '';
       const rpr = /<w:rPr>[\s\S]*?<\/w:rPr>/.exec(m)?.[0] ?? '';
+      if (isLegacyField(a)) return legacyFieldDocx(a, rpr);
       return `<w:sdt><w:sdtPr>${contentControlPr(a)}</w:sdtPr><w:sdtContent>`
         + `<w:r>${rpr}<w:t xml:space="preserve">${escapeXml(controlText(a))}</w:t></w:r></w:sdtContent></w:sdt>`;
     },
@@ -2291,6 +2292,40 @@ function applyContentControlsDocx(bytes: Uint8Array, controls: ContentControlAtt
   const out: Record<string, [Uint8Array, { level: 6 }]> = {};
   for (const [path, data] of Object.entries(files)) out[path] = [data, { level: 6 }];
   return zipSync(out);
+}
+
+// A legacy form field: the complex field with its w:ffData, as the word processor's
+// protected forms fill it in. A text field nobody filled shows five en spaces.
+function legacyFieldDocx(a: ContentControlAttrs, rpr: string): string {
+  const val = (v: string) => escapeXml(v);
+  const p = a.legacyProps ?? {};
+  const opt = (name: string, v: string | undefined) => v ? `<w:${name} w:val="${val(v)}"/>` : '';
+  let data: string;
+  let instr: string;
+  let result = '';
+  if (a.kind === 'checkbox') {
+    instr = 'FORMCHECKBOX';
+    data = `<w:checkBox>${p.size ? opt('size', p.size) : '<w:sizeAuto/>'}<w:default w:val="${p.default === '1' ? 1 : 0}"/>`
+      + `<w:checked w:val="${a.checked ? 1 : 0}"/></w:checkBox>`;
+  } else if (a.kind === 'dropdown') {
+    instr = 'FORMDROPDOWN';
+    const at = Math.max(0, (a.items ?? []).findIndex((i) => i.display === a.text));
+    data = `<w:ddList><w:result w:val="${at}"/>${opt('default', p.default)}`
+      + (a.items ?? []).map((i) => `<w:listEntry w:val="${val(i.display)}"/>`).join('') + '</w:ddList>';
+  } else {
+    instr = 'FORMTEXT';
+    data = `<w:textInput>${opt('type', p.type)}${opt('default', a.placeholder)}${opt('maxLength', p.maxLength)}${opt('format', p.format)}</w:textInput>`;
+    result = a.text || EMPTY_FORM_TEXT;
+  }
+  const ff = `<w:ffData>${opt('name', a.tag)}<w:enabled/><w:calcOnExit w:val="0"/>`
+    + (p.help ? `<w:helpText w:type="text" w:val="${val(p.help)}"/>` : '')
+    + (a.alias ? `<w:statusText w:type="text" w:val="${val(a.alias)}"/>` : '') + `${data}</w:ffData>`;
+  const run = (body: string) => `<w:r>${rpr}${body}</w:r>`;
+  return run(`<w:fldChar w:fldCharType="begin">${ff}</w:fldChar>`)
+    + run(`<w:instrText xml:space="preserve"> ${instr} </w:instrText>`)
+    + run('<w:fldChar w:fldCharType="separate"/>')
+    + (result ? run(`<w:t xml:space="preserve">${val(result)}</w:t>`) : '')
+    + run('<w:fldChar w:fldCharType="end"/>');
 }
 
 // The w:sdtPr body of a form control, in the schema's order: alias, tag, the placeholder

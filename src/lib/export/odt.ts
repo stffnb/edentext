@@ -44,7 +44,7 @@ import { normalizeLeader, parseTabStops } from '../editor/extensions/tabStops';
 import { charStyleProps, listMarkerFormat, type MarkerFormat } from '../editor/extensions/listMarker';
 import { orderedTypeDef, effectiveOrderedDef, odfNumFormatAttrs, effectiveOrderedDefAt, childCycle, formatOrdinal, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { ODF_SEQ_NAME, seqCategoryOf, type SeqCategory } from '../editor/extensions/caption';
-import { controlText, showsPlaceholder, type ContentControlAttrs } from '../editor/extensions/contentControl';
+import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type ContentControlAttrs } from '../editor/extensions/contentControl';
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
 import { stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookmark';
 import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind } from '../editor/extensions/tableOfContents';
@@ -697,8 +697,12 @@ function replaceContentControls(node: TiptapNode, controls: ContentControlAttrs[
   const content: TiptapNode[] = [];
   for (const child of node.content) {
     if (child.type === 'contentControl') {
-      controls.push(child.attrs as unknown as ContentControlAttrs);
-      content.push({ type: 'text', text: `${CCT}${controls.length - 1}${CCT}`, marks: child.marks });
+      const a = child.attrs as unknown as ContentControlAttrs;
+      controls.push(a);
+      // A legacy field is a bookmark of its name in ODF itself: one beside it would clash.
+      const marks = isLegacyField(a) && a.tag
+        ? child.marks?.filter((m) => !(m.type === 'bookmark' && m.attrs?.name === a.tag)) : child.marks;
+      content.push({ type: 'text', text: `${CCT}${controls.length - 1}${CCT}`, marks });
       continue;
     }
     content.push(replaceContentControls(child, controls));
@@ -5574,15 +5578,36 @@ function applyContentControls(odtBytes: Uint8Array, controls: ContentControlAttr
   const files = unzipSync(odtBytes);
   const contentBytes = files['content.xml'];
   if (!contentBytes) return odtBytes;
-  const content = strFromU8(contentBytes).replace(new RegExp(`${CCT}(\\d+)${CCT}`, 'g'), (_m, idx: string) => {
+  // A space after an empty fieldmark folds into one before it (LibreOffice, probed): <text:s/>.
+  const content = strFromU8(contentBytes).replace(new RegExp(`${CCT}(\\d+)${CCT}( ?)`, 'g'), (_m, idx: string, space: string) => {
     const a = controls[Number(idx)];
-    return a ? contentControlXml(a) : '';
+    if (!a) return space;
+    return contentControlXml(a) + (space && isLegacyField(a) && a.kind !== 'text' ? '<text:s/>' : space);
   });
   files['content.xml'] = strToU8(content);
   return rezipOdt(files);
 }
 
+// A legacy form field as LibreOffice writes one (probed): a point field:fieldmark for a
+// box or a list, a fieldmark range around a text field's result; settings are params.
+function legacyFieldXml(a: ContentControlAttrs): string {
+  const param = (name: string, v: string) => `<field:param field:name="${name}" field:value="${escapeXml(v)}"/>`;
+  const p = a.legacyProps ?? {};
+  const type = a.kind === 'checkbox' ? 'FORMCHECKBOX' : a.kind === 'dropdown' ? 'FORMDROPDOWN' : 'FORMTEXT';
+  let params = a.kind === 'checkbox' ? param('Checkbox_Checked', String(!!a.checked))
+    : a.kind === 'dropdown' ? (a.items ?? []).map((i) => param('Dropdown_ListEntry', i.display)).join('')
+      + param('Dropdown_Selected', String(Math.max(0, (a.items ?? []).findIndex((i) => i.display === a.text))))
+    : a.placeholder ? param('Content', a.placeholder) : '';
+  if (p.help) params += param('Help', p.help);
+  if (a.alias) params += param('Hint', a.alias);
+  const head = `${a.tag ? ` text:name="${escapeXml(a.tag)}"` : ''} field:type="vnd.oasis.opendocument.field.${type}"`;
+  if (a.kind !== 'text') return `<field:fieldmark${head}>${params}</field:fieldmark>`;
+  return `<field:fieldmark-start${head}>${params}</field:fieldmark-start><field:fieldmark-separator/>`
+    + `${escapeXml(a.text || EMPTY_FORM_TEXT)}<field:fieldmark-end/>`;
+}
+
 function contentControlXml(a: ContentControlAttrs): string {
+  if (isLegacyField(a)) return legacyFieldXml(a);
   const at = (name: string, v: string) => ` loext:${name}="${escapeXml(v)}"`;
   let attrs = '';
   let items = '';
@@ -6588,6 +6613,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
 const EXTENSION_NS: Record<string, string> = {
   loext: 'urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0',
   drawooo: 'http://openoffice.org/2010/draw',
+  field: 'urn:openoffice:names:experimental:ooo-ms-interop:xmlns:field:1.0',
 };
 function declareLoext(odtBytes: Uint8Array): Uint8Array {
   const files = unzipSync(odtBytes);

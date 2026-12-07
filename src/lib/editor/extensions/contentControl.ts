@@ -34,6 +34,12 @@ export interface ContentControlAttrs {
   /** The display picture, in the shared Word/LibreOffice spelling ('dd.MM.yyyy'). */
   dateFormat: string;
   dateLang: string;
+  /** A legacy form field (DOCX FORMCHECKBOX/FORMDROPDOWN/FORMTEXT, ODF field:fieldmark),
+   *  written back as one: `tag` is its name, `alias` its status-bar text. */
+  legacy: boolean;
+  /** The legacy field's settings the control has no slot for: `help`, a text field's
+   *  `maxLength`, `type` and `format`, a box's `default` and `size`, a list's `default`. */
+  legacyProps: Record<string, string>;
 }
 
 export const OPEN_FORM_CONTROL_DIALOG_EVENT = 'odf-form-control-dialog';
@@ -101,6 +107,7 @@ function dataOf(el: HTMLElement): Record<string, unknown> {
 const DEFAULTS: ContentControlAttrs = {
   kind: 'text', alias: '', tag: '', placeholder: '', text: '', checked: false,
   checkedChar: CHECKED_CHAR, uncheckedChar: UNCHECKED_CHAR, items: [], date: '', dateFormat: '', dateLang: '',
+  legacy: false, legacyProps: {},
 };
 
 export const ContentControl = Node.create({
@@ -337,6 +344,14 @@ class ContentControlView {
     this.close();
   }
 }
+
+// Whether the control goes out as a legacy form field: only those three kinds exist as one.
+export function isLegacyField(a: Partial<ContentControlAttrs>): boolean {
+  return !!a.legacy && (a.kind === 'checkbox' || a.kind === 'dropdown' || a.kind === 'text');
+}
+
+// Word's and LibreOffice's result of a text form field nobody filled in: five en spaces.
+export const EMPTY_FORM_TEXT = '\u2002'.repeat(5);
 
 // The attrs that differ from the defaults: what an importer sets and a copy carries.
 export function ownControlAttrs(a: Partial<ContentControlAttrs> | Record<string, unknown>): Record<string, unknown> {

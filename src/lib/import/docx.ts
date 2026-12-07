@@ -2218,6 +2218,50 @@ function sdtControl(sdt: Element): Record<string, unknown> | null {
   return attrs;
 }
 
+// A legacy form field (FORMCHECKBOX, FORMDROPDOWN, FORMTEXT with its w:ffData) as a form
+// control's attrs: its name is the tag, its status-bar text the title; `shown` is the
+// cached result, a text field's default its placeholder.
+function legacyControl(instr: string, ff: Element | null, shown: string): Record<string, unknown> | null {
+  const kind = /^\s*FORM(CHECKBOX|DROPDOWN|TEXT)\b/i.exec(instr)?.[1].toUpperCase();
+  if (!kind || !ff) return null;
+  const wv = (el: Element | null | undefined, name = 'val') => el?.getAttributeNS(W, name) ?? '';
+  const on = (el: Element | null | undefined) => !!el && !['0', 'false', 'off'].includes(wv(el));
+  const props: Record<string, string> = {};
+  const keep = (key: string, v: string) => { if (v) props[key] = v; };
+  keep('help', wv(fc(ff, 'helpText')));
+  const attrs: Record<string, unknown> = { legacy: true, tag: wv(fc(ff, 'name')), alias: wv(fc(ff, 'statusText')) };
+  if (kind === 'CHECKBOX') {
+    const box = fc(ff, 'checkBox');
+    const def = on(fc(box, 'default'));
+    const checked = fc(box, 'checked');
+    Object.assign(attrs, { kind: 'checkbox', checked: checked ? on(checked) : def });
+    if (def) props.default = '1';
+    keep('size', wv(fc(box, 'size')));
+  } else if (kind === 'DROPDOWN') {
+    const list = fc(ff, 'ddList');
+    const entries = (list ? fcAll(list, 'listEntry') : []).map((e) => wv(e));
+    const at = Number(wv(fc(list, 'result')) || wv(fc(list, 'default')) || 0);
+    Object.assign(attrs, { kind: 'dropdown', items: entries.map((e) => ({ display: e, value: e })), text: entries[at] ?? entries[0] ?? '' });
+    keep('default', wv(fc(list, 'default')));
+  } else {
+    const input = fc(ff, 'textInput');
+    Object.assign(attrs, { kind: 'text', placeholder: wv(fc(input, 'default')), text: /^[\s\u2002]*$/.test(shown) ? '' : shown });
+    keep('type', wv(fc(input, 'type')));
+    keep('maxLength', wv(fc(input, 'maxLength')));
+    keep('format', wv(fc(input, 'format')));
+  }
+  if (Object.keys(props).length) attrs.legacyProps = props;
+  return attrs;
+}
+
+function legacyControlNode(instr: string, ff: Element | null, shown: string, marks: Mark[]): Node | null {
+  const attrs = legacyControl(instr, ff, shown);
+  if (!attrs) return null;
+  const node: Node = { type: 'contentControl', attrs: { kind: attrs.kind, ...ownControlAttrs(attrs) } };
+  if (marks.length) node.marks = marks;
+  return node;
+}
+
 function sdtIsPlaceholder(sdt: Element): boolean {
   const pr = fc(sdt, 'sdtPr');
   return !!pr && fc(pr, 'tag')?.getAttributeNS(W, 'val') === PLACEHOLDER_SDT_TAG;
@@ -2312,8 +2356,11 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
     // A live node taking the cached result's place (a date/time, a reference, a citation,
     // a caption's number, a zone's page field): the result runs are collected, not pushed.
     live: Node | null;
-    kind: 'date' | 'seq' | 'shown' | 'zone' | null;
+    kind: 'date' | 'seq' | 'shown' | 'zone' | 'form' | null;
     resultText: string;
+    // A legacy form field's w:ffData, and the marks of its result's first run.
+    ff: Element | null;
+    resultMarks?: Mark[];
     // A GOTOBUTTON's or HYPERLINK's jump, put on the result as a link.
     href?: string;
     button: boolean;
@@ -2486,13 +2533,14 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
           if (t === 'begin') {
             const outer = fields[fields.length - 1];
             if (outer?.mode === 'instr') outer.nested = true;
-            fields.push({ instr: '', mode: 'instr', live: null, kind: null, resultText: '', button: false, nested: false, foreign: false, start: 0, wrapper: null });
+            fields.push({ instr: '', mode: 'instr', live: null, kind: null, resultText: '', ff: fc(child, 'ffData'), button: false, nested: false, foreign: false, start: 0, wrapper: null });
           } else if (t === 'separate') {
             const f = fields[fields.length - 1];
             if (!f || f.mode !== 'instr') break;
             f.mode = 'result';
             const instr = f.instr;
             if (liveField(instr, ctx)) f.kind = 'zone';
+            else if (legacyControl(instr, f.ff, '')) f.kind = 'form';
             else {
               const date = dateTimeFieldFromInstr(instr);
               const seq = date ? null : seqFieldFromInstr(instr);
@@ -2513,7 +2561,8 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
             if (!f) break;
             const instr = f.instr;
             let node: Node | null = null;
-            if (f.mode === 'instr') {
+            if (f.mode === 'instr' && legacyControl(instr, f.ff, '')) node = legacyControlNode(instr, f.ff, '', marks);
+            else if (f.mode === 'instr') {
               const button = buttonFieldFromInstr(instr);
               if (button) {
                 const into = sink();
@@ -2529,6 +2578,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
               // A field with no result (TC, one never updated) stays, showing nothing.
               if (!node && !button && !f.nested && keepsEmpty(instr) && hyperlinkFromInstr(instr) === undefined) node = foreignFieldNode(instr, '', marks);
             } else if (f.kind === 'zone') node = zoneField(instr, marks, f.resultText);
+            else if (f.kind === 'form') node = legacyControlNode(instr, f.ff, f.resultText, f.resultMarks ?? marks);
             else if (f.kind === 'date') node = f.live;
             else if (f.kind === 'seq') node = { ...f.live!, attrs: { ...f.live!.attrs, number: seqNumberOf(f.resultText) } };
             else if (f.kind === 'shown') node = { ...f.live!, attrs: { ...f.live!.attrs, text: f.resultText } };
@@ -2553,6 +2603,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
         case 't': {
           if (customMark !== null && (child.textContent ?? '') === customMark) { customMark = null; break; }
           const into = sink();
+          if (into?.kind === 'form') into.resultMarks ??= marks;
           if (into) sinkText(into, child.textContent ?? '');
           else pushText(child.textContent ?? '', buttonLink() ? runMarks(r, buttonLink()) : marks);
           break;

@@ -32,6 +32,7 @@ export const NS = {
   xlink: 'http://www.w3.org/1999/xlink',
   number: 'urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0',
   loext: 'urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0',
+  field: 'urn:openoffice:names:experimental:ooo-ms-interop:xmlns:field:1.0',
   math: 'http://www.w3.org/1998/Math/MathML',
   dc: 'http://purl.org/dc/elements/1.1/',
   meta: 'urn:oasis:names:tc:opendocument:xmlns:meta:1.0',

@@ -14,6 +14,7 @@ import { HEADER_SHADE } from '../src/lib/editor/extensions/tableHeaderRow';
 import { builtinStyleSheet } from '../src/lib/styles/styleSheet';
 import { buildDocx } from '../src/lib/export/docx';
 import { importDocx } from '../src/lib/import/docx';
+import { docxOf } from './docxFixture';
 import { EMPTY_HF_SET } from '../src/lib/storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS } from '../src/lib/storage/noteSettings';
 import { DEFAULT_PAGE_NUMBERING } from '../src/lib/storage/pageNumbering';
@@ -3000,6 +3001,80 @@ describe('Leg 31b: form controls (ODT + DOCX)', () => {
     check('w14 is declared ignorable', /mc:Ignorable="[^"]*\bw14\b/.test(xml) && xml.includes('xmlns:w14='));
     check('no leftover sentinel', !xml.includes(''));
     same(importDocx(bytes));
+  });
+});
+
+describe('Leg 31c: legacy form fields (ODT + DOCX)', () => {
+  const BM = (name: string): N => ({ type: 'bookmark', attrs: { name } });
+  const CC = (attrs: N, ...marks: N[]): N => ({ type: 'contentControl', attrs: { legacy: true, ...attrs }, ...(marks.length ? { marks } : {}) });
+  const items = [{ display: 'Red', value: 'Red' }, { display: 'Green & <blue>', value: 'Green & <blue>' }];
+  const fields: N[] = [
+    CC({ kind: 'checkbox', checked: true, tag: 'Check1', alias: 'Tick to agree', legacyProps: { help: 'F1 help' } }, BM('Check1')),
+    CC({ kind: 'checkbox', checked: false, tag: 'Check2' }, BM('Check2')),
+    CC({ kind: 'dropdown', items, text: 'Green & <blue>', tag: 'Dropdown1' }, BM('Dropdown1')),
+    CC({ kind: 'text', text: 'Alice', placeholder: 'Your name', tag: 'Text1', legacyProps: { maxLength: '20' } }, { type: 'bold' }, BM('Text1')),
+    CC({ kind: 'text', placeholder: 'Town' }),
+  ];
+  const doc: N = { type: 'doc', content: [P(null, T('Form: '), ...fields.flatMap((f) => [f, T(' ')]))] };
+  const controlsOf = (res: N): N[] => {
+    const out: N[] = [];
+    (function walk(n: N) { if (n.type === 'contentControl') out.push(n); for (const c of n.content ?? []) walk(c); })(res.content);
+    return out;
+  };
+  // Every attr given comes back (one a format has no slot for is named in `lost`), as do the
+  // bookmark of the field's name and the run's look; the spaces between the fields stay.
+  const same = (res: N, lost: string[] = []) => {
+    const back = controlsOf(res);
+    check('every field comes back', back.length === fields.length, back);
+    fields.forEach((want, i) => {
+      for (const [k, v] of Object.entries(want.attrs as N)) {
+        const wanted = k === 'legacyProps' ? Object.fromEntries(Object.entries(v as N).filter(([p]) => !lost.includes(p))) : v;
+        const got = back[i]?.attrs?.[k] ?? (wanted === false ? false : k === 'legacyProps' ? {} : undefined);
+        check(`${want.attrs.kind} ${k}`, JSON.stringify(got) === JSON.stringify(wanted), back[i]?.attrs);
+      }
+      const names = (m: N[] = []) => m.filter((x) => x.type === 'bookmark').map((x) => x.attrs.name).sort().join();
+      check(`${want.attrs.kind} keeps its bookmark`, names(back[i]?.marks) === names(want.marks), back[i]?.marks);
+    });
+    check('the text field keeps its bold', (back[3]?.marks ?? []).some((m: N) => m.type === 'bold'), back[3]?.marks);
+    const between = (res.content.content[0].content as N[]).filter((n) => n.type === 'text' && n.text === ' ');
+    check('the spaces between the fields stay', between.length === fields.length, res.content.content[0].content);
+  };
+
+  it('ODT: writes LibreOffice fieldmarks and reads each kind back', async () => {
+    const bytes = await buildOdt(doc, margins);
+    const content = strFromU8(unzipSync(bytes)['content.xml']);
+    check('emits fieldmarks', (content.match(/<field:fieldmark(?:-start)? /g) ?? []).length === fields.length, content);
+    check('no bookmark beside a field of its name', !/<text:bookmark[^>]*"(Check1|Dropdown1|Text1)"/.test(content), content);
+    same(importOdt(bytes), ['maxLength']);
+  });
+
+  it('DOCX: writes FORM fields with w:ffData and reads each kind back', async () => {
+    const bytes = await buildDocx(doc, margins);
+    const xml = strFromU8(unzipSync(bytes)['word/document.xml']);
+    check('emits form fields', (xml.match(/<w:ffData>/g) ?? []).length === fields.length && !xml.includes('<w:sdt>'), xml);
+    same(importDocx(bytes));
+  });
+
+  it('DOCX: reads the fields as the word processor writes them', () => {
+    const field = (name: string, instr: string, data: string, result: string | null = '') =>
+      `<w:bookmarkStart w:id="${name.length}" w:name="${name}"/><w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:name w:val="${name}"/><w:enabled/>`
+      + `<w:statusText w:type="text" w:val="Hint ${name}"/>${data}</w:ffData></w:fldChar></w:r><w:r><w:instrText xml:space="preserve"> ${instr} </w:instrText></w:r>`
+      + (result === null ? '' : `<w:r><w:fldChar w:fldCharType="separate"/></w:r>${result}`)
+      + `<w:r><w:fldChar w:fldCharType="end"/></w:r><w:bookmarkEnd w:id="${name.length}"/>`;
+    const res = importDocx(docxOf('<w:p><w:r><w:t xml:space="preserve">A </w:t></w:r>'
+      + field('Box', 'FORMCHECKBOX', '<w:checkBox><w:size w:val="20"/><w:default w:val="1"/></w:checkBox>', null)
+      + field('List', 'FORMDROPDOWN', '<w:ddList><w:default w:val="2"/><w:listEntry w:val="a"/><w:listEntry w:val="b"/><w:listEntry w:val="c"/></w:ddList>')
+      + field('Name', 'FORMTEXT', '<w:textInput><w:type w:val="number"/><w:default w:val="0"/><w:format w:val="0.00"/></w:textInput>', '<w:r><w:rPr><w:i/></w:rPr><w:t>4</w:t></w:r><w:r><w:t>2</w:t></w:r>')
+      + field('Empty', 'FORMTEXT', '<w:textInput/>', `<w:r><w:t>${' '.repeat(5)}</w:t></w:r>`)
+      + '</w:p>'));
+    const got = controlsOf(res).map((c) => ({ ...c.attrs, marks: (c.marks ?? []).map((m: N) => m.attrs?.name ?? m.type) }));
+    expect(got).toMatchObject([
+      { kind: 'checkbox', checked: true, tag: 'Box', alias: 'Hint Box', legacy: true, legacyProps: { default: '1', size: '20' }, marks: ['Box'] },
+      { kind: 'dropdown', text: 'c', items: [{ display: 'a' }, { display: 'b' }, { display: 'c' }], legacyProps: { default: '2' }, marks: ['List'] },
+      { kind: 'text', text: '42', placeholder: '0', legacyProps: { type: 'number', format: '0.00' }, marks: ['italic', 'Name'] },
+      { kind: 'text', tag: 'Empty', marks: ['Empty'] },
+    ]);
+    expect(got[3].text ?? '').toBe('');
   });
 });
 

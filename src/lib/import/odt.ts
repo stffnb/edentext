@@ -3220,6 +3220,8 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
   // that mark too, so a reference to a caption's bookmark reads its number. A text box
   // takes the comment only.
   const settled = new WeakSet<Node>();
+  // A legacy text form field open in this paragraph: its result runs from `start` in `out`.
+  let formText: { attrs: Record<string, unknown>; start: number; props: PropMap } | null = null;
   const walk = (el: Element, props: PropMap, linkHref?: string) => {
     let from = out.length, insertion = ctx.openInsertions.values().next().value;
     let commented = [...ctx.openComments.values()], marked = [...ctx.openBookmarks.keys()];
@@ -3518,6 +3520,38 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
           out.push(field);
         } else {
           for (const n of convertInline(e, ctx, props, defaults)) out.push(n);
+        }
+        continue;
+      }
+      // A legacy form field (LibreOffice's fieldmark): a box or a list is a point, a text
+      // field a range whose result becomes the control's text.
+      if (e.namespaceURI === NS.field) {
+        const attrs = e.localName === 'fieldmark' || e.localName === 'fieldmark-start' ? fieldmarkControl(e) : null;
+        // In ODF the field is the bookmark of its name, which every other reader sees.
+        const named = (n: Node, name: string | null) => {
+          if (name && !n.marks?.some((m) => m.type === 'bookmark' && m.attrs?.name === name)) n.marks = [...(n.marks ?? []), { type: 'bookmark', attrs: { name } }];
+          return n;
+        };
+        if (attrs && e.localName === 'fieldmark') {
+          const node: Node = { type: 'contentControl', attrs: { kind: attrs.kind, ...ownControlAttrs(attrs) } };
+          const marks = marksFor(props, ctx.resolver, defaults);
+          if (marks.length) node.marks = marks;
+          out.push(named(node, e.getAttributeNS(NS.text, 'name')));
+        } else if (attrs?.kind === 'text') {
+          formText = { attrs: { ...attrs, name: e.getAttributeNS(NS.text, 'name') }, start: out.length, props };
+        } else if (e.localName === 'fieldmark-separator' && formText) {
+          formText.start = out.length;
+        } else if (e.localName === 'fieldmark-end' && formText) {
+          const { attrs: a, start, props: at } = formText;
+          formText = null;
+          const runs = out.slice(start);
+          if (runs.every((n) => n.type === 'text')) {
+            const shown = runs.map((n) => n.text).join('');
+            const node: Node = { type: 'contentControl', attrs: { kind: 'text', ...ownControlAttrs({ ...a, text: /^[\s\u2002]*$/.test(shown) ? '' : shown }) } };
+            const marks = runs[0]?.marks ?? marksFor(at, ctx.resolver, defaults);
+            if (marks.length) node.marks = marks;
+            out.splice(start, runs.length, named(node, a.name as string | null));
+          }
         }
         continue;
       }
@@ -4605,6 +4639,25 @@ function odfControl(e: Element): Record<string, unknown> | null {
     attrs.dateLang = a('date-rfc-language-tag');
   }
   return attrs;
+}
+
+// A legacy form field's attrs from LibreOffice's fieldmark (FORMCHECKBOX, FORMDROPDOWN,
+// FORMTEXT) and its params; null for any other fieldmark, whose text is read through.
+function fieldmarkControl(e: Element): Record<string, unknown> | null {
+  const type = /\.FORM(CHECKBOX|DROPDOWN|TEXT)$/.exec(e.getAttributeNS(NS.field, 'type') ?? '')?.[1];
+  if (!type) return null;
+  const params = Array.from(e.children).filter((c) => c.localName === 'param')
+    .map((c) => [c.getAttributeNS(NS.field, 'name') ?? '', c.getAttributeNS(NS.field, 'value') ?? ''] as const);
+  const param = (name: string) => params.find(([n]) => n === name)?.[1] ?? '';
+  const attrs: Record<string, unknown> = { legacy: true, tag: e.getAttributeNS(NS.text, 'name') ?? '', alias: param('Hint') };
+  if (param('Help')) attrs.legacyProps = { help: param('Help') };
+  if (type === 'CHECKBOX') return { ...attrs, kind: 'checkbox', checked: param('Checkbox_Checked') === 'true' };
+  if (type === 'DROPDOWN') {
+    const entries = params.filter(([n]) => n === 'Dropdown_ListEntry').map(([, v]) => v);
+    const at = Number(param('Dropdown_Selected')) || 0;
+    return { ...attrs, kind: 'dropdown', items: entries.map((v) => ({ display: v, value: v })), text: entries[at] ?? entries[0] ?? '' };
+  }
+  return { ...attrs, kind: 'text', placeholder: param('Content') };
 }
 
 // A control's run props: LibreOffice puts the span inside the control, so its first
