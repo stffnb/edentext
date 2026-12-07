@@ -7,7 +7,7 @@ import { Extension } from '@tiptap/core';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
-    textDirection: {
+    blockDirection: {
       /** 'ltr'/'rtl' pin the direction; null falls back to the page's. */
       setTextDirection: (dir: 'ltr' | 'rtl' | null) => ReturnType;
     };
@@ -15,7 +15,7 @@ declare module '@tiptap/core' {
 }
 
 export const TextDirection = Extension.create({
-  name: 'textDirection',
+  name: 'blockDirection',
 
   addOptions() {
     return {

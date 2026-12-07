@@ -64,6 +64,23 @@ describe('a right-to-left page', () => {
   });
 });
 
+describe('a block\'s direction', () => {
+  it('is set by its own command, beside TipTap\'s core extensions without a name clash', async () => {
+    const { Editor } = await import('@tiptap/core');
+    const { extensions } = await import('../../src/lib/editor/extensions');
+    const warnings: string[] = [];
+    const warn = console.warn;
+    console.warn = (...a: unknown[]) => { warnings.push(a.join(' ')); };
+    try {
+      const editor = new Editor({ element: document.createElement('div'), extensions, content: '<p>x</p>' });
+      editor.commands.setTextDirection('rtl');
+      expect(editor.state.doc.firstChild!.attrs.dir).toBe('rtl');
+      editor.destroy();
+    } finally { console.warn = warn; }
+    expect(warnings.filter((w) => /Duplicate extension/.test(w))).toEqual([]);
+  });
+});
+
 // The model stores the edge the reader sees. An unset block sits at the edge its direction
 // starts at, so that edge is suppressed on import and the other one kept.
 describe('paragraph alignment and direction', () => {
