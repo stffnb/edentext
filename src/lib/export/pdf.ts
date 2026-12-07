@@ -100,7 +100,8 @@ function buildClone(paper: HTMLElement, pageW: number, markup: boolean): { holde
   // Theme-neutral: white page, black text, real explicit colors (ignore dark/allBlack).
   holder.style.setProperty('--color-page-bg', '#fff');
   holder.style.setProperty('--color-page-text', '#000');
-  holder.style.setProperty('--color-page-border', '#000');
+  // The sheet's edge is the screen's; on paper the page itself is the edge.
+  holder.style.setProperty('--color-page-border', 'transparent');
   holder.appendChild(clone);
 
   const style = document.createElement('style');
