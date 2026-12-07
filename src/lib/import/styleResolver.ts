@@ -742,6 +742,7 @@ export class StyleResolver {
       const cls = out[kind];
       const fmt = el.getAttributeNS(NS.style, 'num-format');
       if (fmt === '1' || fmt === 'a' || fmt === 'A' || fmt === 'i' || fmt === 'I') cls.numFormat = fmt;
+      else if (fmt?.startsWith('*')) cls.numFormat = '*';
       // ODF counts from 0, the dialog from the number the first note shows.
       const start = Number(el.getAttributeNS(NS.text, 'start-value'));
       if (Number.isFinite(start)) cls.startAt = Math.max(1, start + 1);

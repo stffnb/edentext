@@ -10,15 +10,18 @@ export type NoteKind = 'footnote' | 'endnote';
 // Its own union, not a list's: footnotes, page numbers and chapter numbering offer these
 // five, where a list also offers the CJK formats.
 export type NoteNumFormat = '1' | 'a' | 'A' | 'i' | 'I';
-// Where the count starts over. 'chapter' is ODF's own third value; nothing restarts
-// it yet, so it round-trips without changing the numbering.
-export type NoteRestart = 'document' | 'page' | 'chapter';
+// A note also counts in symbols: '*' is the Chicago sequence *, †, ‡, §, then doubled
+// (Word's `chicago`, ODF's `*, †, ‡, §, **, ††, ...`).
+export type NoteFormat = NoteNumFormat | '*';
+// Where the count starts over: at each level-1 heading ('chapter', ODF's value) or at
+// each section break ('section', Word's eachSect; ODF has no such value).
+export type NoteRestart = 'document' | 'page' | 'chapter' | 'section';
 // A footnote sits at the foot of its page or is collected with the endnotes at the
 // end of the document (LibreOffice's "Collect at end of document").
 export type NotePosition = 'page' | 'document';
 
 export type NoteClassSettings = {
-  numFormat: NoteNumFormat;
+  numFormat: NoteFormat;
   // The number of the *first* note. ODF stores it 0-based (text:start-value).
   startAt: number;
   restart: NoteRestart;
@@ -82,15 +85,24 @@ export const DEFAULT_NOTE_SETTINGS: NoteSettings = {
 export const NOTE_FONT_SIZE_PT = 10;
 export const NOTE_INDENT_CM = 0.6;
 
-const NUM_FORMATS: NoteNumFormat[] = ['1', 'a', 'A', 'i', 'I'];
+const NUM_FORMATS: NoteFormat[] = ['1', 'a', 'A', 'i', 'I', '*'];
+const CHICAGO = ['*', '\u2020', '\u2021', '\u00a7'];
+// The ODF spelling of the symbol sequence, as LibreOffice writes and reads it (probed).
+export const ODF_CHICAGO = '*, \u2020, \u2021, \u00a7, **, \u2020\u2020, ...';
+
+// The n-th (1-based) mark of the symbol sequence: *, †, ‡, §, **, ††, ‡‡, §§, ***, …
+export function chicagoMark(n: number): string {
+  if (n < 1) return String(n);
+  return CHICAGO[(n - 1) % 4].repeat(Math.floor((n - 1) / 4) + 1);
+}
 
 function clampClass(raw: unknown, fallback: NoteClassSettings): NoteClassSettings {
   const o = (raw ?? {}) as Partial<NoteClassSettings>;
   const start = Number(o.startAt);
   return {
-    numFormat: NUM_FORMATS.includes(o.numFormat as NoteNumFormat) ? o.numFormat as NoteNumFormat : fallback.numFormat,
+    numFormat: NUM_FORMATS.includes(o.numFormat as NoteFormat) ? o.numFormat as NoteFormat : fallback.numFormat,
     startAt: Number.isFinite(start) ? Math.min(9999, Math.max(1, Math.round(start))) : fallback.startAt,
-    restart: o.restart === 'page' || o.restart === 'chapter' ? o.restart : 'document',
+    restart: o.restart === 'page' || o.restart === 'chapter' || o.restart === 'section' ? o.restart : 'document',
     position: o.position === 'document' ? 'document' : fallback.position,
     prefix: typeof o.prefix === 'string' ? o.prefix.slice(0, 8) : fallback.prefix,
     suffix: typeof o.suffix === 'string' ? o.suffix.slice(0, 8) : fallback.suffix,

@@ -1,6 +1,6 @@
 <script lang="ts">
   import {
-    DEFAULT_NOTE_SETTINGS, type NoteKind, type NoteNumFormat, type NoteRestart, type NoteSettings,
+    DEFAULT_NOTE_SETTINGS, chicagoMark, type NoteFormat, type NoteKind, type NoteRestart, type NoteSettings,
   } from '../storage/noteSettings';
   import { noteSettings, setNoteSettings } from '../storage/notes.svelte';
   import ColorPicker from './ColorPicker.svelte';
@@ -25,14 +25,14 @@
     else if (!open && el.open) el.close();
   });
 
-  const FORMATS: NoteNumFormat[] = ['1', 'i', 'I', 'a', 'A'];
-  const RESTARTS: NoteRestart[] = ['document', 'page', 'chapter'];
+  const FORMATS: NoteFormat[] = ['1', 'i', 'I', 'a', 'A', '*'];
+  const RESTARTS: NoteRestart[] = ['document', 'page', 'chapter', 'section'];
   const ALIGNS = ['left', 'center', 'right'] as const;
 
   const cls = $derived(noteSettings()[kind]);
   const sep = $derived(noteSettings().separator);
   // Three running values, so a format reads as a sequence rather than a letter.
-  const preview = (f: NoteNumFormat) => ltrIsland([0, 1, 2].map((i) => formatOrdinal(i + 1, f)).join(', '));
+  const preview = (f: NoteFormat) => ltrIsland([1, 2, 3].map((n) => (f === '*' ? chicagoMark(n) : formatOrdinal(n, f))).join(', '));
 
   function patch(next: Partial<NoteSettings[NoteKind]>) {
     const s = noteSettings();
@@ -71,7 +71,7 @@
       <legend>{t().notesDialog.numbering}</legend>
       <label class="row">
         <span>{t().notesDialog.format}</span>
-        <select value={cls.numFormat} onchange={(e) => patch({ numFormat: e.currentTarget.value as NoteNumFormat })}>
+        <select value={cls.numFormat} onchange={(e) => patch({ numFormat: e.currentTarget.value as NoteFormat })}>
           {#each FORMATS as f}<option value={f}>{preview(f)}</option>{/each}
         </select>
       </label>
@@ -87,7 +87,8 @@
           <span>{t().notesDialog.restart}</span>
           <select value={cls.restart} onchange={(e) => patch({ restart: e.currentTarget.value as NoteRestart })}>
             {#each RESTARTS as r}
-              <option value={r}>{r === 'page' ? t().notesDialog.restartPage : r === 'chapter' ? t().notesDialog.restartChapter : t().notesDialog.restartDocument}</option>
+              <option value={r}>{r === 'page' ? t().notesDialog.restartPage : r === 'chapter' ? t().notesDialog.restartChapter
+                : r === 'section' ? t().notesDialog.restartSection : t().notesDialog.restartDocument}</option>
             {/each}
           </select>
         </label>

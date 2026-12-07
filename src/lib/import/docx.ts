@@ -40,7 +40,7 @@ import { pageFormatOf, type PageFormat } from '../storage/pageFormat';
 import { clampTabInterval, DOCX_IMPLIED_TAB_CM } from '../storage/tabInterval';
 import { languageFromOdf, mainOfSlots, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
 import { EMPTY_HF_SET, HF_DISTANCE_CM, hfIsEmpty, type HfDistances, type HfDoc, type HfSet } from '../storage/headerFooter';
-import { DEFAULT_NOTE_SETTINGS, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
+import { DEFAULT_NOTE_SETTINGS, type NoteFormat, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { docInfoOfDocx } from '../editor/extensions/docInfoField';
 import { EMPTY_DOC_PROPERTIES, type DocProperties } from '../storage/docProperties';
 import { clampPageStart, DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
@@ -5201,8 +5201,8 @@ function docHasMirrorMargins(files: Record<string, Uint8Array>): boolean {
 
 // Word's "Different Odd & Even Pages" toggle lives in settings.xml, not the sectPr.
 // Word's num-format ids, reversed onto the five ODF ones.
-const NUM_FMT_FROM_DOCX: Record<string, NoteNumFormat> = {
-  decimal: '1', lowerLetter: 'a', upperLetter: 'A', lowerRoman: 'i', upperRoman: 'I',
+const NUM_FMT_FROM_DOCX: Record<string, NoteFormat> = {
+  decimal: '1', lowerLetter: 'a', upperLetter: 'A', lowerRoman: 'i', upperRoman: 'I', chicago: '*',
 };
 
 // The document-wide <w:footnotePr>/<w:endnotePr> in settings.xml. The separator is not
@@ -5228,7 +5228,7 @@ function docNoteSettings(files: Record<string, Uint8Array>): NoteSettings {
       if (Number.isFinite(start) && start > 0) cls.startAt = start;
       const restart = val('numRestart');
       if (restart === 'eachPage') cls.restart = 'page';
-      else if (restart === 'eachSect') cls.restart = 'chapter';
+      else if (restart === 'eachSect') cls.restart = 'section';
       else if (restart === 'continuous') cls.restart = 'document';
       if (kind === 'footnote' && val('pos') === 'docEnd') cls.position = 'document';
     }

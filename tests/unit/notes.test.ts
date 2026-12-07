@@ -12,8 +12,8 @@ import { importDocx } from '../../src/lib/import/docx';
 import { buildOdt } from '../../src/lib/export/odt';
 import { importOdt } from '../../src/lib/import/odt';
 
-const REF = (id: string, kind: 'footnote' | 'endnote', chapter = 0): NoteRefInfo =>
-  ({ id, kind, pos: 0, chapter });
+const REF = (id: string, kind: 'footnote' | 'endnote', chapter = 0, section = 0, custom: string | null = null): NoteRefInfo =>
+  ({ id, kind, pos: 0, chapter, section, custom });
 
 const withFootnote = (over: Partial<NoteSettings['footnote']>): NoteSettings =>
   ({ ...DEFAULT_NOTE_SETTINGS, footnote: { ...DEFAULT_NOTE_SETTINGS.footnote, ...over } });
@@ -76,6 +76,18 @@ describe('note numbering', () => {
   it('restarts per chapter, off the anchor’s own chapter', () => {
     const refs = [REF('a', 'footnote', 1), REF('b', 'footnote', 1), REF('c', 'footnote', 2)];
     expect([...noteLabels(refs, withFootnote({ restart: 'chapter' })).values()]).toEqual(['1', '2', '1']);
+  });
+
+  it('restarts per section, and counts the symbol sequence *, †, ‡, §, **', () => {
+    const refs = [REF('a', 'footnote', 0, 0), REF('b', 'footnote', 0, 1), REF('c', 'footnote', 0, 1)];
+    expect([...noteLabels(refs, withFootnote({ restart: 'section' })).values()]).toEqual(['1', '1', '2']);
+    const sym = withFootnote({ numFormat: '*' });
+    expect([0, 1, 2, 3, 4, 5, 9].map((i) => noteLabel(i, 'footnote', sym))).toEqual(['*', '†', '‡', '§', '**', '††', '†††']);
+  });
+
+  it('gives a note with its own mark no number of the count', () => {
+    const refs = [REF('a', 'footnote'), REF('b', 'footnote', 0, 0, '#'), REF('c', 'footnote')];
+    expect([...noteLabels(refs, DEFAULT_NOTE_SETTINGS).values()]).toEqual(['1', '#', '2']);
   });
 });
 
@@ -420,6 +432,12 @@ describe('a note of several paragraphs', () => {
     editor.commands.convertNote({ all: 'footnote' });
     expect(kinds()).toEqual(['endnote:i', 'endnote:ii']);
     editor.commands.convertNote({ all: 'endnote' });
+    expect(kinds()).toEqual(['footnote:1', 'footnote:2']);
+
+    // A mark of its own replaces the number on both sides and takes none from the count.
+    expect(editor.commands.setNoteLabel('†', 'a')).toBe(true);
+    expect(kinds()).toEqual(['footnote:†', 'footnote:1']);
+    editor.commands.setNoteLabel('', 'a');
     expect(kinds()).toEqual(['footnote:1', 'footnote:2']);
 
     // From inside the note: it goes with its anchor, and the caret comes back to the text.

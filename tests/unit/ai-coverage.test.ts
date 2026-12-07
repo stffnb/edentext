@@ -265,7 +265,7 @@ const SCHEMA: Record<string, Entry> = {
   note: same('noteRef'),
   'note.id': same('noteRef'),
   'note.kind': same('noteRef.kind'),
-  'note.label': IMPORT,
+  'note.label': todo('a note\'s own mark in place of its number; the insert html has no form for one'),
   'note.text': same('noteRef'),
   'note.styleName': IMPORT,
   noteSection: na('the container of the notes'),

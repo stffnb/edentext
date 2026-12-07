@@ -16,12 +16,9 @@ lives in the one `noteSection` at the document end (`Document` is
 | `noteSection` | `note+` | — |
 
 **Why the note text is a top-level block and not inline content of its anchor.** Only
-then does its DOM hang directly under `.tiptap`, which is `position: relative` — the same
-document-px space `pageBreaks.ts` and `.band-layer` already compute in. Inline in the
-paragraph, the containing block would be that paragraph, whose own `position: relative`
-(the line-height shift) would have to be defeated with an `!important` special case, the
-way `editor.css` does for a page-anchored frame. It also keeps **endnotes simple**:
-they stay in the flow at the document end.
+then does its DOM hang directly under `.tiptap` (`position: relative`), the document-px space
+`pageBreaks.ts` and `.band-layer` compute in; inline, the paragraph's own line-height shift
+would need an `!important` override. Endnotes also stay simply in the flow at the end.
 
 **A note of several paragraphs is a run of `note` blocks sharing one id** (`noteParagraphs`):
 the first carries the marker (`text`, `label`), the later ones an empty `text`. The node and
@@ -71,13 +68,17 @@ A note body holds inline content, so a paste of several blocks is flattened to t
 line break per block (`flattenToInline`, `editor/paste.ts`); unflattened, ProseMirror
 wrapped them in a text box, which breaks the ODT's XML, or dropped all but the first.
 
+**Formats**: five numbering ones plus `*`, symbols *, †, ‡, §, **, … (Word `chicago`, ODF `*, †, ‡, §, **, ††, ...`, probed). A note's own mark (`label`; context menu Custom Mark…, `setNoteLabel`) replaces its number on both sides and takes none from the count.
+
 **The affixes stay in the note area.** A configured prefix/suffix wraps the number in
 the note's own `text` only — the anchor keeps the bare number, which is where
 LibreOffice draws its Before/After text too (probed; Word has no such setting, so the
 DOCX carries none anywhere).
 
 **Restarting the count.** `noteLabels` counts within a bucket: the class alone (document-wide),
-its chapter (`collectNoteRefs` counts the level-1 headings above each anchor), or its page —
+its chapter (`collectNoteRefs` counts the level-1 headings above each anchor), its section
+(the section openers above it; Word's `eachSect`, which ODF lacks, so an ODT says `chapter` as
+LibreOffice does for Word's value), or its page —
 footnotes only, as in LibreOffice, since the endnote list has no page of its own. The page is
 the one thing numbering cannot see, so `pageBreaks.ts` publishes its `anchorPages` through
 `setNoteAnchorPages` and fires `RESYNC_NOTES` when the map moves; the renumber may rewrap, so

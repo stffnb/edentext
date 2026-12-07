@@ -7,7 +7,8 @@ import { AddMarkStep, AttrStep, RemoveMarkStep, ReplaceAroundStep, ReplaceStep, 
 import { DEFAULT_SHORTCUTS } from '../shortcuts';
 import { RECORDING } from './trackChanges';
 import { formatOrdinal } from '../../utils/orderedListTypes';
-import { DEFAULT_NOTE_SETTINGS, type NoteKind, type NoteSettings } from '../../storage/noteSettings';
+import { opensSection } from '../../utils/sectionOpener';
+import { DEFAULT_NOTE_SETTINGS, chicagoMark, type NoteKind, type NoteSettings } from '../../storage/noteSettings';
 
 // Footnotes and endnotes. The anchor (`noteRef`) rides the text; the note text itself is
 // a block in the single `noteSection` at the document end, kept in anchor order by the
@@ -32,7 +33,8 @@ export function newNoteId(): string {
 export function noteLabel(index: number, kind: NoteKind, settings: NoteSettings, custom?: string | null, affixes = true): string {
   if (custom) return custom;
   const s = settings[kind];
-  const num = formatOrdinal(s.startAt + index, s.numFormat);
+  const n = s.startAt + index;
+  const num = s.numFormat === '*' ? chicagoMark(n) : formatOrdinal(n, s.numFormat);
   return affixes ? `${s.prefix}${num}${s.suffix}` : num;
 }
 
@@ -49,6 +51,8 @@ declare module '@tiptap/core' {
       convertNote: (options?: { id?: string; all?: NoteKind }) => ReturnType;
       /** Deletes the anchor, and its note with it. */
       deleteNote: (id?: string) => ReturnType;
+      /** Gives a note its own mark (Word's custom mark, LibreOffice's character); empty numbers it again. */
+      setNoteLabel: (label: string | null, id?: string) => ReturnType;
       splitNote: () => ReturnType;
     };
   }
@@ -174,9 +178,10 @@ export const NoteSection = Node.create({
   },
 });
 
-// `chapter` is the running count of top-level level-1 headings above the anchor, which
-// is what a per-chapter restart counts within.
-export type NoteRefInfo = { id: string; kind: NoteKind; pos: number; chapter: number };
+// `chapter` is the running count of top-level level-1 headings above the anchor, `section`
+// that of section breaks: what a per-chapter or per-section restart counts within.
+// `custom` is the note's own mark, which takes no number from the count.
+export type NoteRefInfo = { id: string; kind: NoteKind; pos: number; chapter: number; section: number; custom?: string | null };
 
 // Every anchor in the body, in document order. The note section is skipped: a note's
 // own text may hold an anchor, and that one numbers nothing.
@@ -191,18 +196,25 @@ export function collectNoteRefs(doc: PMNode): NoteRefInfo[] {
 function walkNoteRefs(doc: PMNode): NoteRefInfo[] {
   const out: NoteRefInfo[] = [];
   let chapter = 0;
+  let section = 0;
+  const custom = new Map<string, string>();
   doc.forEach((child, offset) => {
-    if (child.type.name === 'noteSection') return;
+    if (child.type.name === 'noteSection') {
+      child.forEach((n) => { if (n.attrs.label && !custom.has(String(n.attrs.id ?? ''))) custom.set(String(n.attrs.id ?? ''), String(n.attrs.label)); });
+      return;
+    }
     if (child.type.name === 'heading' && child.attrs.level === 1) chapter += 1;
+    if (opensSection(child)) section += 1;
     child.descendants((node, pos) => {
       if (node.type.name === 'noteRef') {
-        out.push({ id: String(node.attrs.id ?? ''), kind: readKind(node.attrs.kind), pos: offset + 1 + pos, chapter });
+        out.push({ id: String(node.attrs.id ?? ''), kind: readKind(node.attrs.kind), pos: offset + 1 + pos, chapter, section });
       }
     });
     if (child.type.name === 'noteRef') {
-      out.push({ id: String(child.attrs.id ?? ''), kind: readKind(child.attrs.kind), pos: offset, chapter });
+      out.push({ id: String(child.attrs.id ?? ''), kind: readKind(child.attrs.kind), pos: offset, chapter, section });
     }
   });
+  if (custom.size) for (const ref of out) ref.custom = custom.get(ref.id) ?? null;
   return out;
 }
 
@@ -303,8 +315,10 @@ export function noteLabels(
   for (const ref of refs) {
     const restart = settings[ref.kind].restart;
     const bucket = restart === 'chapter' ? `${ref.kind}:c${ref.chapter}`
+      : restart === 'section' ? `${ref.kind}:s${ref.section}`
       : restart === 'page' && ref.kind === 'footnote' ? `${ref.kind}:p${pages.get(ref.id) ?? 0}`
       : ref.kind;
+    if (ref.custom) { out.set(ref.id, ref.custom); continue; }
     const index = seen.get(bucket) ?? 0;
     out.set(ref.id, noteLabel(index, ref.kind, settings, null, affixes));
     seen.set(bucket, index + 1);
@@ -425,6 +439,21 @@ export const Notes = Extension.create<NotesOptions>({
             if (inNote(state)) tr.setSelection(TextSelection.create(state.doc, ref.pos));
             dispatch(tr.delete(ref.pos, ref.pos + 1).scrollIntoView());
           }
+          return true;
+        },
+
+      setNoteLabel:
+        (label, id) =>
+        ({ state, dispatch }) => {
+          const target = id ?? noteAt(state)?.id;
+          const section = findNoteSection(state.doc);
+          if (target == null || !section) return false;
+          let at = -1;
+          section.node.forEach((child, offset) => { if (at < 0 && String(child.attrs.id ?? '') === target) at = section.pos + 1 + offset; });
+          if (at < 0) return false;
+          const next = label?.trim() ? label.trim().slice(0, 16) : null;
+          if ((state.doc.nodeAt(at)?.attrs.label ?? null) === next) return true;
+          if (dispatch) dispatch(state.tr.setNodeAttribute(at, 'label', next).setMeta(RESYNC_NOTES, true));
           return true;
         },
 

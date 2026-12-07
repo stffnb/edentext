@@ -26,7 +26,7 @@ import { OPEN_THESAURUS_EVENT } from '../spell/thesaurus';
 import { outerOrderedListAt } from './extensions/listStyle';
 import { askNumberingValue, askNumberFormat } from './numberingValue';
 import { changesAt } from './extensions/trackChanges';
-import { noteAt } from './extensions/notes';
+import { findNoteSection, noteAt } from './extensions/notes';
 import { whenUnlocked } from '../storage/trackChanges.svelte';
 import { aiEnabled, aiHostOff, OPEN_AI_CHAT_EVENT } from '../storage/ai.svelte';
 import { COMMANDS } from '../ai/commands';
@@ -346,8 +346,17 @@ function noteEntries(editor: Editor): MenuEntry[] {
     { kind: 'item', label: foot ? m.convertToEndnote : m.convertToFootnote, run: edit((c) => c.convertNote({ id: at.id })) },
     { kind: 'item', label: foot ? m.convertAllToEndnotes : m.convertAllToFootnotes, run: edit((c) => c.convertNote({ all: at.kind })) },
     { kind: 'item', label: foot ? m.deleteFootnote : m.deleteEndnote, run: edit((c) => c.deleteNote(at.id)) },
+    { kind: 'item', label: m.customNoteMark, run: () => void askNoteLabel(editor, at.id) },
     sep,
   ];
+}
+
+// A note's own mark in place of its number; empty gives the number back.
+async function askNoteLabel(editor: Editor, id: string) {
+  const current = findNoteSection(editor.state.doc)?.node.children.find((n) => String(n.attrs.id ?? '') === id)?.attrs.label;
+  const label = await askText(t().contextMenu.customNoteMark.replace(/…$/, ''), String(current ?? ''), t().contextMenu.customNoteMarkHint);
+  if (label == null) return;
+  whenUnlocked(() => editor.chain().focus().setNoteLabel(label, id).run());
 }
 
 // The comment the caret or selection lies in, while comments are shown.

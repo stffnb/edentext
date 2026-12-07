@@ -97,6 +97,14 @@ describe.each([['ODT', buildOdt, importOdt], ['DOCX', buildDocx, importDocx]] as
       const r = read(await (build as N)(empty, ...args)) as N;
       expect(r.notes.footnote).toMatchObject({ numFormat: 'a', startAt: 3, restart: 'page' });
     });
+
+    // ODF has no per-section restart: it is written as LibreOffice reads Word's eachSect, per chapter.
+    it('keeps the symbol sequence and the per-section restart', async () => {
+      const sym = [...args] as N[];
+      sym[9] = { ...notes, footnote: { ...notes.footnote, numFormat: '*', restart: 'section' } };
+      const r = read(await (build as N)(doc, ...sym)) as N;
+      expect(r.notes.footnote).toMatchObject({ numFormat: '*', restart: name === 'DOCX' ? 'section' : 'chapter' });
+    });
   },
 );
 

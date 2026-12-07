@@ -10,7 +10,7 @@ import type { SpacingModel } from '../storage/spacingModel';
 import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
 import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
 import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, type HfDoc, type HfFrame, type HfFrames, type HfSet, type HfZoneKey } from '../storage/headerFooter';
-import { DEFAULT_NOTE_SETTINGS, NOTE_FONT_SIZE_PT, NOTE_INDENT_CM, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
+import { DEFAULT_NOTE_SETTINGS, ODF_CHICAGO, NOTE_FONT_SIZE_PT, NOTE_INDENT_CM, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { docInfoAsForeign } from '../editor/extensions/docInfoField';
 import { EMPTY_DOC_PROPERTIES, keywordList, type DocProperties } from '../storage/docProperties';
 import { DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
@@ -5984,9 +5984,9 @@ function notesConfiguration(settings: NoteSettings): string {
       + ` text:citation-style-name="${odfStyleName(s.citationStyle)}"`
       + ` text:citation-body-style-name="${foot ? 'Footnote_20_anchor' : 'Endnote_20_anchor'}"`
       + ` text:default-style-name="${odfStyleName(s.bodyStyle)}"`
-      + ` style:num-format="${s.numFormat}"${prefix}${suffix}`
+      + ` style:num-format="${s.numFormat === '*' ? escapeXml(ODF_CHICAGO) : s.numFormat}"${prefix}${suffix}`
       + ` text:start-value="${Math.max(0, s.startAt - 1)}"`
-      + (foot ? ` text:footnotes-position="${s.position}" text:start-numbering-at="${s.restart}"` : '')
+      + (foot ? ` text:footnotes-position="${s.position}" text:start-numbering-at="${s.restart === 'section' ? 'chapter' : s.restart}"` : '')
       + '/>';
   };
   return one('footnote') + one('endnote');

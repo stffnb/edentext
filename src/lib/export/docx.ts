@@ -3018,7 +3018,7 @@ const escapeXmlAttr = (s: string) =>
 
 // Word's num-format ids for the five ODF ones.
 const DOCX_NUM_FMT: Record<string, string> = {
-  '1': 'decimal', a: 'lowerLetter', A: 'upperLetter', i: 'lowerRoman', I: 'upperRoman',
+  '1': 'decimal', a: 'lowerLetter', A: 'upperLetter', i: 'lowerRoman', I: 'upperRoman', '*': 'chicago',
 };
 
 // Post-pack pass: <w:footnotePr>/<w:endnotePr>, which the docx package does not expose.
@@ -3031,8 +3031,9 @@ function applyNotePrDocx(bytes: Uint8Array, notes: NoteSettings): Uint8Array {
   const block = (kind: NoteKind) => {
     const s = notes[kind];
     const tag = kind === 'footnote' ? 'footnotePr' : 'endnotePr';
-    // Word's restart values; ODF's 'chapter' is its 'eachSect'.
-    const restart = s.restart === 'page' ? 'eachPage' : s.restart === 'chapter' ? 'eachSect' : 'continuous';
+    // Word's restart values; it has no per-chapter one, so 'chapter' takes 'eachSect' as
+    // LibreOffice's export does.
+    const restart = s.restart === 'page' ? 'eachPage' : s.restart === 'chapter' || s.restart === 'section' ? 'eachSect' : 'continuous';
     const pos = kind === 'footnote'
       ? `<w:pos w:val="${s.position === 'document' ? 'docEnd' : 'pageBottom'}"/>`
       : '<w:pos w:val="docEnd"/>';
