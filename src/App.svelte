@@ -56,7 +56,7 @@
   import { OPEN_COMPARE_EVENT, OPEN_RECORD_LOCK_EVENT, recordChanges, recordLock, setRecordChanges, setRecordLock } from './lib/storage/trackChanges.svelte';
   import { DEFAULT_NOTE_SETTINGS, type NoteSettings } from './lib/storage/noteSettings';
   import { builtinStyleSheet, setFontClasses, visibleStyles, type StyleFamily, type StyleSheet } from './lib/styles/styleSheet';
-  import { applySetup, mergeSection, setupOf, withSection, type DocSetup, type FirstSection } from './lib/components/sectionSetup';
+  import { applySetup, mergeSection, sectionCount, setupOf, withSection, withSectionProps, type DocSetup, type FirstSection } from './lib/components/sectionSetup';
   import { pageSetup } from './lib/components/pageSetupScope.svelte';
   import { loadHfDoc, saveHfDoc, hfIsEmpty, spreadMargins, HF_ZONE_KEYS, EMPTY_HF_SET, loadExtraHfSections, saveExtraHfSections, loadHfPictures, linkZones, type HfDoc, type HfZone, type HfSet, type HfDistances } from './lib/storage/headerFooter';
   import { loadDocName, saveDocName, loadDocFormat, saveDocFormat, stripOdtExtension, docNameOfFile, sanitizeNameForFile, deriveFilename, filenameFor, loadDocProtected, saveDocProtected, loadDocFile, saveDocFile, type DocumentFormat } from './lib/storage/documentName';
@@ -450,7 +450,29 @@
       else if (zone === 'header') headerDoc = doc;
       else footerDoc = doc;
     },
-    setPage({ format, orientation, margins, start, numberFormat, lineNumbers, hyphenation, foldMarks: fold, decor, properties }) {
+    setPage({ format, orientation, margins, start, numberFormat, lineNumbers, hyphenation, foldMarks: fold, decor, properties, rtl, section, startsOn }) {
+      // One section's page, as the page setup fields set it with their scope on that section.
+      if (section != null) {
+        const count = editor ? sectionCount(editor.state.doc) : 1;
+        if (section > count) throw new Error(`the document has ${count} section${count > 1 ? 's' : ''}`);
+        if (startsOn !== undefined && section > 1) extraHfSections = withSectionProps(extraHfSections, section - 1, { startsOn });
+        if (margins) {
+          const out = applySetup(extraHfSections, docSetup, section - 1, count, 'section', { margins });
+          extraHfSections = out.sections;
+          layout.pageMargins = out.doc.margins;
+        }
+        if (format || orientation) {
+          if (section > 1) extraHfSections = withSectionProps(extraHfSections, section - 1, { ...(format ? { format } : {}), ...(orientation ? { orientation } : {}) });
+          else {
+            // The first section's paper is the document's: the others keep what they show.
+            extraHfSections = withSection(extraHfSections, count - 1).map((s) => ({ ...s, format: s.format ?? layout.pageFormat, orientation: s.orientation ?? layout.pageOrientation }));
+            if (format) layout.pageFormat = format;
+            if (orientation) layout.pageOrientation = orientation;
+          }
+        }
+        return;
+      }
+      if (rtl != null) layout.pageRtl = rtl;
       if (format) layout.pageFormat = format;
       if (orientation) layout.pageOrientation = orientation;
       if (margins) {

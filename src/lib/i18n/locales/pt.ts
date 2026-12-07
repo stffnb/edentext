@@ -183,6 +183,7 @@ const pt: Messages = {
       comment: (n: number) => `Comentário adicionado ao parágrafo ${n}`,
       reply: (n: number) => `Resposta ao comentário C${n}`,
       resolve: (n: number) => `Comentário C${n} resolvido`,
+      deleteComment: (n: number) => `Comentário C${n} excluído`,
       row: (t: number) => `Linha inserida na tabela ${t}`,
       column: (t: number) => `Coluna inserida na tabela ${t}`,
       textColumns: (n: number) => (n > 1 ? `Texto em ${n} colunas` : 'Colunas removidas'),

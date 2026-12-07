@@ -184,6 +184,7 @@ const zhHans: Messages = {
       comment: (n: number) => `已为第 ${n} 段添加批注`,
       reply: (n: number) => `已回复批注 C${n}`,
       resolve: (n: number) => `已解决批注 C${n}`,
+      deleteComment: (n: number) => `已删除批注 C${n}`,
       row: (t: number) => `已在表格 ${t} 中插入行`,
       column: (t: number) => `已在表格 ${t} 中插入列`,
       textColumns: (n: number) => (n > 1 ? `已将正文分为 ${n} 栏` : '已取消分栏'),

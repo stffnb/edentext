@@ -195,6 +195,7 @@ const pl: Messages = {
       comment: (n: number) => `Skomentowano akapit ${n}`,
       reply: (n: number) => `Odpowiedziano na komentarz C${n}`,
       resolve: (n: number) => `Rozwiązano komentarz C${n}`,
+      deleteComment: (n: number) => `Usunięto komentarz C${n}`,
       row: (t: number) => `Wstawiono wiersz w tabeli ${t}`,
       column: (t: number) => `Wstawiono kolumnę w tabeli ${t}`,
       textColumns: (n: number) => (n > 1 ? `Ułożono tekst w ${n} kolumnach` : 'Usunięto kolumny'),

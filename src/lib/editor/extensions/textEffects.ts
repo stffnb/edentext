@@ -423,7 +423,11 @@ export const TextEffects = Extension.create({
           // Pair kerning switched on or off for the run against its paragraph's.
           kerning: {
             default: null,
-            parseHTML: element => { const k = (element as HTMLElement).style.fontKerning; return k === 'none' ? false : k === 'normal' ? true : null; },
+            parseHTML: element => {
+              // Read as written where the engine does not know the property (jsdom).
+              const k = (element as HTMLElement).style.fontKerning || /font-kerning\s*:\s*(none|normal)/i.exec(element.getAttribute('style') ?? '')?.[1];
+              return k === 'none' ? false : k === 'normal' ? true : null;
+            },
             renderHTML: attributes =>
               typeof attributes.kerning === 'boolean' ? { style: `font-kerning: ${attributes.kerning ? 'normal' : 'none'}` } : {},
           },

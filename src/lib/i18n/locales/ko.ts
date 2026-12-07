@@ -185,6 +185,7 @@ const ko: Messages = {
       comment: (n: number) => `${n}번째 단락에 메모 추가`,
       reply: (n: number) => `메모 C${n}에 회신`,
       resolve: (n: number) => `메모 C${n} 해결`,
+      deleteComment: (n: number) => `메모 C${n} 삭제`,
       row: (t: number) => `표 ${t}에 행 삽입`,
       column: (t: number) => `표 ${t}에 열 삽입`,
       textColumns: (n: number) => (n > 1 ? `텍스트를 ${n}단으로 설정` : '단 제거'),

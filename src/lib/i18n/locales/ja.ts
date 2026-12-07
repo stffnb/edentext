@@ -185,6 +185,7 @@ const ja: Messages = {
       comment: (n: number) => `段落 ${n} にコメントを付けました`,
       reply: (n: number) => `コメント C${n} に返信しました`,
       resolve: (n: number) => `コメント C${n} を解決しました`,
+      deleteComment: (n: number) => `コメント C${n} を削除しました`,
       row: (t: number) => `表 ${t} に行を挿入しました`,
       column: (t: number) => `表 ${t} に列を挿入しました`,
       textColumns: (n: number) => (n > 1 ? `本文を ${n} 段組みにしました` : '段組みを解除しました'),

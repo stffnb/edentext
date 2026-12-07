@@ -17,6 +17,7 @@ import { listNumberAt } from '../editor/extensions/listStyle';
 import { pageOfElement, readVerticalMargins, topInEditor } from '../editor/extensions/pageBreaks';
 import { styleSheet } from '../styles/sheet.svelte';
 import { wrapGap } from '../editor/extensions/image';
+import { DEFAULT_COLUMN_GAP_CM } from '../editor/extensions/columns';
 import { styleLabel } from '../i18n/i18n.svelte';
 import { normalizeColor } from '../utils/color';
 import { DEFAULT_DATE_FORMAT, DEFAULT_TIME_FORMAT } from '../utils/dateTime';
@@ -52,8 +53,9 @@ export type Block = {
   map: number[];
   /** Style and direct formatting, ` {bold: "x"; style "Quote"}`, or ''. */
   fmt: string;
-  /** Text columns of the section it is in, 1 outside one. */
+  /** Text columns of the section it is in, 1 outside one, and their gap and rule. */
   columns: number;
+  colNote?: string;
   /** A block without text before or after it, as a table of contents, as a line of its own. */
   before?: string;
   after?: string;
@@ -85,7 +87,9 @@ function atomToken(n: PMNode): string {
     case 'hardBreak': return '\n';
     case 'placeholderField': return `‹${a.text}›`;
     case 'foreignField': return `{field ${JSON.stringify(a.text)}}`;
-    case 'docInfoField': return `{field ${JSON.stringify(docInfoText(a))}}`;
+    case 'docInfoField': return `{${String(a.kind).toLowerCase()} ${JSON.stringify(docInfoText(a))}}`;
+    case 'pageNumber': return '{page}';
+    case 'pageCount': return '{pages}';
     case 'contentControl': return `{${a.kind} ${JSON.stringify(controlText(a as ContentControlAttrs))}}`;
     case 'dateTimeField': return `{${a.kind}${a.fixed && a.value ? ` ${a.value}` : ''}${a.format && a.format !== DEFAULT_DATE_FORMAT && a.format !== DEFAULT_TIME_FORMAT ? ` format ${a.format}` : ''}}`;
     case 'image': return a.alt ? `{image ${JSON.stringify(clip(a.alt, 60))}}` : '{image}';
@@ -109,16 +113,24 @@ export function blockTexts(doc: PMNode, sheet: StyleSheet = styleSheet()): Block
   const tables: number[] = [];
   const headings = headingNumbers(doc, sheet.outline);
   const boxes: number[] = [];
-  let section = { end: -1, count: 1 };
+  let section = { end: -1, count: 1, note: '' };
   let before = '';
   doc.descendants((node, pos, parent, index) => {
     if (node.type.spec.tableRole === 'table') tables.push(pos);
     if (node.type.name === 'textBox') boxes.push(pos);
-    if (node.type.name === 'columns') section = { end: pos + node.nodeSize, count: node.attrs.count };
+    if (node.type.name === 'columns') {
+      const gap = node.attrs.gapCm !== DEFAULT_COLUMN_GAP_CM ? `, gap ${node.attrs.gapCm}cm` : '';
+      section = { end: pos + node.nodeSize, count: node.attrs.count, note: `${gap}${node.attrs.separator ? ', line between' : ''}` };
+    }
     if (node.type.name === 'tableOfContents') {
-      before = `— ${node.attrs.index && node.attrs.index !== 'toc' ? `index of ${node.attrs.index}` : 'table of contents'} —`;
+      const a = node.attrs;
+      const extra = [a.seqCategory ? `category ${a.seqCategory}` : '', a.links === false ? 'links off' : '',
+        a.sourceStyles?.length ? `styles ${a.sourceStyles.map((x: { style: string; level: number }) => `${styleLabel(x.style)}:${x.level}`).join(', ')}` : ''].filter(Boolean);
+      before = `— ${a.index && a.index !== 'toc' ? `index of ${a.index}` : 'table of contents'}${extra.length ? ` (${extra.join('; ')})` : ''} —`;
       return false;
     }
+    // A table's own layout and its rows' breaks, before its first paragraph.
+    if (node.type.spec.tableRole === 'table') { const note = tableNote(node); if (note) before = before ? `${before}\n${note}` : note; }
     if (!node.isTextblock) return true;
     const p = parent?.type.name ?? '';
     // Where it sits (a text box, a cell, both), then what it is: a list item in a cell is both.
@@ -132,7 +144,8 @@ export function blockTexts(doc: PMNode, sheet: StyleSheet = styleSheet()): Block
     // A named list style rides on the outermost list; its first item says so.
     const list = p === 'listItem' && index === 0 ? doc.resolve(pos).node(-1) : null;
     const named = list?.firstChild === parent && list?.attrs.listStyleName ? [`list style "${styleLabel(list.attrs.listStyleName)}"`] : [];
-    out.push({ n: out.length + 1, kind, from: pos + 1, to: pos + 1 + node.content.size, ...blockText(node, pos), fmt: formatNote(node, sheet, named), columns: pos < section.end ? section.count : 1, ...(before ? { before } : {}) });
+    if (list?.firstChild === parent && (list.attrs.numPrefix || list.attrs.numSuffix)) named.push(`number prefix ${JSON.stringify(list.attrs.numPrefix ?? '')} suffix ${JSON.stringify(list.attrs.numSuffix ?? '')}`);
+    out.push({ n: out.length + 1, kind, from: pos + 1, to: pos + 1 + node.content.size, ...blockText(node, pos), fmt: formatNote(node, sheet, named), columns: pos < section.end ? section.count : 1, ...(pos < section.end && section.note ? { colNote: section.note } : {}), ...(before ? { before } : {}) });
     before = '';
     // A text box rides in the text; its paragraphs follow the one it is anchored in.
     let framed = false;
@@ -143,6 +156,20 @@ export function blockTexts(doc: PMNode, sheet: StyleSheet = styleSheet()): Block
   return out;
 }
 
+/** A table's layout beside the page's and its rows' break rules, as a line before it, or ''. */
+function tableNote(table: PMNode): string {
+  const a = table.attrs;
+  const parts = [a.align ? `aligned ${a.align}` : '', a.dir === 'rtl' ? 'right to left' : '',
+    a.marginTop ? `space above ${a.marginTop}cm` : '', a.marginBottom ? `space below ${a.marginBottom}cm` : '',
+    a.keepRows ? 'kept on one page' : '', a.keepNext ? 'kept with next' : ''];
+  table.forEach((row, _, i) => {
+    if (row.attrs.cantSplit) parts.push(`row ${i + 1} not split`);
+    if (row.attrs.fixedHeight && row.attrs.rowHeight) parts.push(`row ${i + 1} exact height`);
+  });
+  const shown = parts.filter(Boolean);
+  return shown.length ? `— table: ${shown.join(', ')} —` : '';
+}
+
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) + '…' : s);
 
 const MARK_LABELS = ['bold', 'italic', 'strike', 'superscript', 'subscript', 'highlight'];
@@ -151,7 +178,8 @@ const MARK_LABELS = ['bold', 'italic', 'strike', 'superscript', 'subscript', 'hi
 function runLabels(child: PMNode, base: ResolvedStyle): string[] {
   const out: string[] = [];
   for (const m of child.marks) {
-    if (MARK_LABELS.includes(m.type.name)) out.push(m.type.name);
+    if (m.type.name === 'strike' && m.attrs.lineStyle) out.push(`strike ${m.attrs.lineStyle}`);
+    else if (MARK_LABELS.includes(m.type.name)) out.push(m.type.name);
     else if (m.type.name === 'underline') out.push(m.attrs.lineStyle ? `underline ${m.attrs.lineStyle}` : 'underline');
     else if (m.type.name === 'link') out.push(`link ${m.attrs.href}`);
     else if (m.type.name === 'bookmark') out.push(`bookmark #${m.attrs.name}`);
@@ -172,6 +200,9 @@ function runLabels(child: PMNode, base: ResolvedStyle): string[] {
       if (m.attrs.textOutline) out.push(`outline ${m.attrs.textOutline.color} ${m.attrs.textOutline.widthPt}pt`);
       if (m.attrs.textShadow) out.push(`shadow ${m.attrs.textShadow.color}`);
       if (m.attrs.textGlow) out.push(`glow ${m.attrs.textGlow.color} ${m.attrs.textGlow.radiusPt}pt`);
+      if (m.attrs.kerning != null) out.push(m.attrs.kerning ? 'kerning' : 'no kerning');
+      if (m.attrs.textScale) out.push(`width ${m.attrs.textScale}%`);
+      if (m.attrs.textBorder) out.push(`box ${m.attrs.textBorder}`);
     }
   }
   return out;
@@ -261,7 +292,27 @@ function frameNote(frame: PMNode): string {
   const from = a.wrapFromPage ? ' from page' : a.wrapFromBody ? ' from margin' : '';
   const at = a.wrap === 'inline' || (a.wrapOffset == null && a.wrapOffsetY == null) ? '' : ` at x ${a.wrapOffset ?? 0} y ${a.wrapOffsetY ?? 0}cm${from}`;
   const turn = a.rotation ? ` rotated ${Math.round(a.rotation)}°` : '';
-  return `${frame.type.name === 'image' ? 'picture' : 'text box'} ${cmOf(a.width)}×${cmOf(a.height)}cm ${wrap}${gap}${at}${turn}`;
+  return `${frame.type.name === 'image' ? 'picture' : 'text box'} ${cmOf(a.width)}×${cmOf(a.height)}cm ${wrap}${gap}${at}${turn}${frameLook(frame)}`;
+}
+
+/** A frame's look as its CSS: mirror, filters, outline, shadow, fill. */
+function frameLook(frame: PMNode): string {
+  const a = frame.attrs;
+  const css: string[] = [];
+  if (frame.type.name === 'image') {
+    if (a.flipH || a.flipV) css.push(`transform: scale(${a.flipH ? -1 : 1}, ${a.flipV ? -1 : 1})`);
+    const filter = [a.colorMode === 'greyscale' ? 'grayscale(1)' : '', a.brightness ? `brightness(${1 + a.brightness / 100})` : '', a.contrast ? `contrast(${1 + a.contrast / 100})` : ''].filter(Boolean);
+    if (filter.length) css.push(`filter: ${filter.join(' ')}`);
+    if (a.colorMode && a.colorMode !== 'greyscale') css.push(`colour mode ${a.colorMode}`);
+    if (a.opacity != null) css.push(`opacity: ${a.opacity}`);
+    if (a.border) css.push(`border: ${a.border.widthPt}pt ${a.border.dash === 'dot' ? 'dotted' : a.border.dash ? 'dashed' : 'solid'} ${a.border.color}`);
+  } else {
+    if (a.fixedHeight) css.push('overflow: hidden');
+    if (a.fillGradient) css.push(`background: linear-gradient(${a.fillGradient.angle}deg, ${a.fillGradient.stops.map((x: { color: string }) => x.color).join(', ')})`);
+    if (a.fillOpacity != null) css.push(`fill opacity ${a.fillOpacity}`);
+  }
+  if (a.shadow) css.push(`box-shadow: ${a.shadow.x}px ${a.shadow.y}px ${a.shadow.blur}px ${a.shadow.color}`);
+  return css.length ? ` (${css.join(', ')})` : '';
 }
 
 /** The cell around the textblock at `pos`; `tables` holds the table positions seen so far. */
@@ -371,7 +422,7 @@ export function serializeDoc(state: EditorState, blocks = blockTexts(state.doc),
   const last = blockAt(blocks, to);
   const pages = layout?.pages;
   const lines = blocks.map((b, i) => (pages && i && pages[i] > pages[i - 1] ? `— page ${pages[i]} —\n` : '')
-    + (b.columns !== (blocks[i - 1]?.columns ?? 1) ? `— ${b.columns > 1 ? `${b.columns} columns` : 'end of columns'} —\n` : '')
+    + (b.columns !== (blocks[i - 1]?.columns ?? 1) || b.colNote !== blocks[i - 1]?.colNote ? `— ${b.columns > 1 ? `${b.columns} columns${b.colNote ?? ''}` : 'end of columns'} —\n` : '')
     + (b.before ? `${b.before}\n` : '') + blockLine(b) + (b.after ? `\n${b.after}` : ''));
   let body: string;
   if (lines.reduce((s, l) => s + l.length + 1, 0) <= budget) body = collapseEmpty(lines).join('\n');
@@ -402,6 +453,13 @@ export function serializeDoc(state: EditorState, blocks = blockTexts(state.doc),
   const format = loadPageFormat();
   body += `\n\nPage: ${isNamedFormat(format) ? format : `${format.replace('x', ' × ')} cm`} ${loadOrientation()}, margins ${[m.top, m.right, m.bottom, m.left].join('/')} cm (top/right/bottom/left)`
     + (pages ? `, ${pages[pages.length - 1]} page${pages[pages.length - 1] > 1 ? 's' : ''}` : '');
+  // A section's own page, where it has one: what set_page's section changes.
+  loadExtraHfSections().forEach((set, i) => {
+    const own = [set.format ? (isNamedFormat(set.format) ? set.format : `${set.format.replace('x', ' × ')} cm`) : '', set.orientation ?? '',
+      set.margins ? `margins ${[set.margins.top, set.margins.right, set.margins.bottom, set.margins.left].join('/')} cm` : '',
+      set.startsOn ? `starts on ${set.startsOn === 'odd' ? 'a right' : 'a left'} page` : ''].filter(Boolean);
+    if (own.length) body += `\nSection ${i + 2} page: ${own.join(', ')}`;
+  });
   const settings = documentSettings();
   if (settings.length) body += `\nSettings: ${settings.join('; ')}`;
   const lang = loadDocumentLanguage();

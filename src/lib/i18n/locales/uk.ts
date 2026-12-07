@@ -187,6 +187,7 @@ const uk: Messages = {
       comment: (n: number) => `Додано коментар до абзацу ${n}`,
       reply: (n: number) => `Відповідь на коментар C${n}`,
       resolve: (n: number) => `Коментар C${n} вирішено`,
+      deleteComment: (n: number) => `Коментар C${n} видалено`,
       row: (t: number) => `Рядок вставлено в таблицю ${t}`,
       column: (t: number) => `Стовпець вставлено в таблицю ${t}`,
       textColumns: (n: number) => (n > 1 ? `Текст розбито на ${n} ${plural(n, 'колонку', 'колонки', 'колонок')}` : 'Колонки прибрано'),

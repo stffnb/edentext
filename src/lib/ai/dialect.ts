@@ -133,19 +133,74 @@ function paragraph(el: HTMLElement, o: DialectOptions, dropped: string[]): void 
   if (stops) el.setAttribute('data-tab-stops', stops);
 }
 
-/** A run's background as a highlight, the only run shading the editor has. */
-// Outline, shadow and relief in the CSS a model writes for them; relief has none, so it
-// is read from the ODF property name as written.
-function runEffects(el: HTMLElement): void {
-  const raw = el.getAttribute('style') ?? '';
-  const stroke = el.style.getPropertyValue('-webkit-text-stroke') || el.style.getPropertyValue('-webkit-text-stroke-width');
-  if (parseFloat(stroke) > 0 || /(?:^|;)\s*text-stroke\s*:/i.test(raw)) el.setAttribute('data-outline', 'true');
-  const shadow = el.style.textShadow;
-  if (shadow && shadow !== 'none') el.setAttribute('data-shadow', 'true');
-  const relief = /(?:^|;)\s*font-relief\s*:\s*(embossed|engraved)/i.exec(raw)?.[1].toLowerCase();
-  if (relief) el.setAttribute('data-relief', relief);
+// Common colour names as hex: the effects keep #rrggbb only.
+const NAMED_HEX: Record<string, string> = {
+  black: '#000000', white: '#FFFFFF', gray: '#808080', grey: '#808080', silver: '#C0C0C0', red: '#FF0000', green: '#008000',
+  blue: '#0000FF', yellow: '#FFFF00', orange: '#FFA500', gold: '#FFD700', purple: '#800080', navy: '#000080', maroon: '#800000',
+};
+
+/** A CSS colour as `#rrggbb` and its alpha (rgba, hsla aside). */
+export function cssColor(v: string): { color: string; alpha: number } | null {
+  const c = normalizeColor(v);
+  const hex = c?.startsWith('#') ? c : c ? NAMED_HEX[c] : undefined;
+  if (!hex) return null;
+  const a = /^rgba?\([^)]*,\s*([\d.]+%?)\s*\)$/i.exec(v.trim())?.[1];
+  const alpha = a == null ? 1 : a.endsWith('%') ? parseFloat(a) / 100 : parseFloat(a);
+  return { color: hex, alpha: Number.isFinite(alpha) ? Math.min(1, Math.max(0, alpha)) : 1 };
 }
 
+/** The first of a shadow list (`text-shadow`, `box-shadow`): offsets and blur in pt, colour. */
+function shadowOf(v: string): { dx: number; dy: number; blur: number; color: string; alpha: number } | null {
+  const first = v.split(/,(?![^(]*\))/)[0]?.trim() ?? '';
+  if (!first || first === 'none') return null;
+  const tokens = first.match(/[^\s(]+(?:\([^)]*\))?/g) ?? [];
+  const lengths = tokens.map((t) => toPt(t)).filter((n): n is number => n != null);
+  const color = tokens.map((t) => cssColor(t)).find(Boolean) ?? { color: '#000000', alpha: 1 };
+  if (lengths.length < 2) return null;
+  return { dx: round(lengths[0]), dy: round(lengths[1]), blur: round(lengths[2] ?? 0), ...color };
+}
+
+// A property the browser may not know (jsdom, Firefox) as written in the style attribute.
+const rawCss = (el: HTMLElement, p: string) => el.style.getPropertyValue(p).trim()
+  || new RegExp(`(?:^|;)\\s*${p}\\s*:([^;]*)`, 'i').exec(el.getAttribute('style') ?? '')?.[1].trim() || '';
+
+const STRETCH: Record<string, number> = { 'ultra-condensed': 50, 'extra-condensed': 62.5, condensed: 75, 'semi-condensed': 87.5, 'semi-expanded': 112.5, expanded: 125, 'extra-expanded': 150, 'ultra-expanded': 200 };
+
+// Outline, shadow, glow and relief in the CSS a model writes for them. A stroke with a
+// colour is a coloured outline, a bare one (or with a clear fill) the hollow letter; a
+// shadow with blur is a soft one, without offset a glow. Relief has no CSS, so it is read
+// from the ODF property name; the glyph width from font-stretch.
+function runEffects(el: HTMLElement): void {
+  const raw = el.getAttribute('style') ?? '';
+  const stroke = rawCss(el, '-webkit-text-stroke') || rawCss(el, 'text-stroke') || rawCss(el, '-webkit-text-stroke-width');
+  if (stroke) {
+    const tokens = stroke.split(/\s+(?![^(]*\))/);
+    const width = tokens.map((t) => toPt(t)).find((n) => n != null);
+    const color = tokens.map((t) => cssColor(t)).find(Boolean);
+    const hollow = /transparent/.test(rawCss(el, '-webkit-text-fill-color') + el.style.color);
+    if (color && width && !hollow) el.setAttribute('data-text-outline', JSON.stringify({ color: color.color, widthPt: round(width) }));
+    else if (!width || width > 0) el.setAttribute('data-outline', 'true');
+  }
+  const shadow = shadowOf(el.style.textShadow || rawCss(el, 'text-shadow'));
+  if (shadow && !shadow.dx && !shadow.dy && shadow.blur) el.setAttribute('data-text-glow', JSON.stringify({ color: shadow.color, alpha: shadow.alpha, radiusPt: shadow.blur }));
+  else if (shadow?.blur) el.setAttribute('data-text-shadow', JSON.stringify({ color: shadow.color, alpha: shadow.alpha, dxPt: shadow.dx, dyPt: shadow.dy, blurPt: shadow.blur }));
+  else if (shadow) el.setAttribute('data-shadow', 'true');
+  const relief = /(?:^|;)\s*font-relief\s*:\s*(embossed|engraved)/i.exec(raw)?.[1].toLowerCase();
+  if (relief) el.setAttribute('data-relief', relief);
+  const stretch = rawCss(el, 'font-stretch').toLowerCase();
+  const scale = /%$/.test(stretch) ? parseFloat(stretch) : STRETCH[stretch];
+  if (scale) el.setAttribute('data-text-scale', String(scale));
+  // A box round the run: its border and the padding to the text.
+  const border = el.style.getPropertyValue('border') || el.style.getPropertyValue('border-top');
+  const box = border ? borderAttr(border) : null;
+  if (box && box !== 'none') {
+    el.setAttribute('data-text-border', box);
+    const pad = toPt(el.style.paddingTop || el.style.padding);
+    if (pad != null) el.setAttribute('data-text-border-pad', String(round(pad, 1)));
+  }
+}
+
+/** A run's background as a highlight, the only run shading the editor has. */
 function runShading(el: HTMLElement): void {
   const bg = normalizeColor(el.style.backgroundColor || el.style.background);
   if (!bg?.startsWith('#')) return;
@@ -250,6 +305,57 @@ export function frameCss(box: HTMLElement, el: HTMLElement): void {
   else if (s.borderRadius) box.setAttribute('data-shape', /50%/.test(s.borderRadius) ? 'ellipse' : 'roundRect');
 }
 
+/**
+ * A frame's look in CSS: a mirror from `transform: scaleX(-1)`, a cast shadow from
+ * box-shadow; a picture's grey, brightness and contrast from `filter`, its see-through from
+ * opacity and its outline from border; a box's clipping from `overflow: hidden`, its two
+ * colour fill from a linear-gradient and a see-through fill from the background's alpha.
+ */
+function frameLook(src: HTMLElement, frame: HTMLElement, picture: boolean): void {
+  const s = src.style;
+  const transform = rawCss(src, 'transform');
+  const scale = /scale\(\s*(-?[\d.]+)\s*(?:,\s*(-?[\d.]+))?\)/.exec(transform);
+  const flipH = /scaleX\(\s*-/.test(transform) || (!!scale && parseFloat(scale[1]) < 0);
+  const flipV = /scaleY\(\s*-/.test(transform) || (!!scale && parseFloat(scale[2] ?? scale[1]) < 0);
+  if (picture && flipH) frame.setAttribute('data-flip-h', '');
+  if (picture && flipV) frame.setAttribute('data-flip-v', '');
+  const shadow = shadowOf(rawCss(src, 'box-shadow'));
+  if (shadow) frame.setAttribute('data-shadow', JSON.stringify({ x: round(shadow.dx / PT_PER.px, 1), y: round(shadow.dy / PT_PER.px, 1), blur: round(shadow.blur / PT_PER.px, 1), color: shadow.color, opacity: shadow.alpha }));
+  if (picture) {
+    const filter = rawCss(src, 'filter');
+    const fn = (name: string) => { const m = new RegExp(`${name}\\(\\s*([\\d.]+)(%?)\\s*\\)`).exec(filter); return m ? parseFloat(m[1]) / (m[2] ? 100 : 1) : null; };
+    if ((fn('grayscale') ?? 0) > 0) frame.setAttribute('data-color-mode', 'greyscale');
+    for (const [name, attr] of [['brightness', 'data-brightness'], ['contrast', 'data-contrast']] as const) {
+      const v = fn(name);
+      if (v != null && v !== 1) frame.setAttribute(attr, String(Math.round(Math.max(-1, Math.min(1, v - 1)) * 100)));
+    }
+    const opacity = parseFloat(s.opacity);
+    if (opacity >= 0 && opacity < 1) frame.setAttribute('data-opacity', String(opacity));
+    const border = s.getPropertyValue('border') && borderAttr(s.getPropertyValue('border'));
+    if (border && border !== 'none') {
+      const [w, line, color] = border.split(' ');
+      frame.setAttribute('data-border', JSON.stringify({ widthPt: parseFloat(w), color, dash: line === 'dotted' ? 'dot' : line === 'dashed' ? 'dash' : null }));
+    }
+    return;
+  }
+  if (/hidden|clip/.test(rawCss(src, 'overflow'))) frame.setAttribute('data-fixed-height', '');
+  const bg = rawCss(src, 'background') || rawCss(src, 'background-image');
+  const gradient = /linear-gradient\((.*)\)/i.exec(bg)?.[1];
+  if (gradient) {
+    const parts = gradient.split(/,(?![^(]*\))/).map((p) => p.trim());
+    const angle = /^(-?[\d.]+)deg$/.exec(parts[0])?.[1];
+    const side: Record<string, number> = { 'to top': 0, 'to right': 90, 'to bottom': 180, 'to left': 270 };
+    const head = angle != null ? parseFloat(angle) : side[parts[0]] ?? null;
+    const stops = (head != null || parts[0].startsWith('to ') ? parts.slice(1) : parts).map((p) => cssColor(p.split(/\s+(?![^(]*\))/)[0])).filter((c) => !!c);
+    if (stops.length >= 2) {
+      frame.setAttribute('data-fill-gradient', JSON.stringify({ angle: head ?? 180, stops: stops.map((c, i) => ({ pos: round(i / (stops.length - 1), 3), color: c!.color })) }));
+      frame.setAttribute('data-fill', stops[0]!.color);
+    }
+  }
+  const fill = cssColor(s.backgroundColor || bg);
+  if (fill && fill.alpha < 1) frame.setAttribute('data-fill-opacity', String(round(fill.alpha, 2)));
+}
+
 /** `<aside>` as a text box, anchored at the start of the paragraph after it. */
 function textBox(el: HTMLElement): void {
   const doc = el.ownerDocument;
@@ -264,6 +370,7 @@ function textBox(el: HTMLElement): void {
   const fill = normalizeColor(s.backgroundColor || s.background);
   box.setAttribute('data-fill', fill ?? '#FFFFFF');
   frameCss(box, el);
+  frameLook(el, box, false);
   const border = s.getPropertyValue('border');
   const stroke = border ? borderAttr(border) : '1pt solid #000000';
   if (stroke && stroke !== 'none') {
@@ -329,9 +436,34 @@ function image(img: HTMLImageElement, dropped: string[]): void {
   img.setAttribute('height', String(h));
   const wrap = WRAPS[s.cssFloat || s.getPropertyValue('float')];
   if (wrap) { img.setAttribute('data-wrap', wrap); setGap(img, img, PICTURE_WRAP_GAP); }
+  frameLook(img, img, true);
 }
 
 const FIELD_TOKEN = /\{(date|time)\}/g;
+// The document's properties as fields: {title}, {author}, …, {filename}.
+const DOC_INFO: Record<string, string> = { title: 'title', author: 'author', subject: 'subject', keywords: 'keywords', description: 'description', filename: 'fileName' };
+const DOC_TOKEN = /\{(title|author|subject|keywords|description|filename)\}/gi;
+
+/**
+ * `<input placeholder>` as a fill-in field; a checkbox, a date input and a `<select>` as
+ * the form control of that kind, a text input with a title as a plain text control.
+ */
+function formControl(el: HTMLInputElement): HTMLElement {
+  const span = el.ownerDocument.createElement('span');
+  const type = el.tagName === 'SELECT' ? 'dropdown' : (el.getAttribute('type') ?? '').toLowerCase();
+  const alias = el.getAttribute('title') ?? el.getAttribute('name') ?? '';
+  const control = (attrs: Record<string, unknown>) => { span.setAttribute('data-content-control', JSON.stringify({ alias, ...attrs })); return span; };
+  if (type === 'checkbox') return control({ kind: 'checkbox', checked: el.hasAttribute('checked') });
+  if (type === 'date') return control({ kind: 'date', date: el.getAttribute('value') ?? '', placeholder: el.getAttribute('placeholder') ?? '' });
+  if (type === 'dropdown') {
+    const items = [...el.querySelectorAll('option')].map((op) => ({ display: op.textContent?.trim() ?? '', value: op.getAttribute('value') ?? op.textContent?.trim() ?? '' }));
+    const picked = el.querySelector('option[selected]')?.textContent?.trim() ?? '';
+    return control({ kind: 'dropdown', items, text: picked });
+  }
+  if (alias && type !== 'hidden') return control({ kind: 'text', placeholder: el.getAttribute('placeholder') ?? '', text: el.getAttribute('value') ?? '' });
+  span.setAttribute('data-placeholder-field', el.getAttribute('placeholder') || el.getAttribute('value') || '…');
+  return span;
+}
 const SEQ_TOKEN = /\{(figure|table|equation|listing)\}/gi;
 // LaTeX between \( \) inline, \[ \] on a line of its own; split keeps the delimiters.
 const FORMULA_TOKEN = /(\\\([\s\S]+?\\\)|\\\[[\s\S]+?\\\])/g;
@@ -428,10 +560,8 @@ export function normalizeAiHtml(body: HTMLElement, o: DialectOptions = {}): { dr
       const next = el.nextElementSibling;
       if (next) next.setAttribute('data-page-break-before', 'page');
       el.remove();
-    } else if (tag === 'INPUT') {
-      const span = doc.createElement('span');
-      span.setAttribute('data-placeholder-field', el.getAttribute('placeholder') || el.getAttribute('value') || '…');
-      el.replaceWith(span);
+    } else if (tag === 'INPUT' || tag === 'SELECT') {
+      el.replaceWith(formControl(el as HTMLInputElement));
     } else if (tag === 'TIME') {
       const when = el.getAttribute('datetime') ?? '';
       const f = field(doc, /^\d\d:\d\d/.test(when) ? 'time' : 'date');
@@ -453,6 +583,10 @@ export function normalizeAiHtml(body: HTMLElement, o: DialectOptions = {}): { dr
       if (n >= 2) {
         const div = doc.createElement('div');
         div.setAttribute('data-columns', String(Math.min(MAX_COLUMN_COUNT, n)));
+        const gap = toCm(rawCss(el, 'column-gap'));
+        if (gap != null) div.setAttribute('data-column-gap', String(gap));
+        const rule = rawCss(el, 'column-rule');
+        if (rule && borderAttr(rule) !== 'none') div.setAttribute('data-column-sep', 'true');
         div.append(...el.childNodes);
         el.replaceWith(div);
       }
@@ -467,6 +601,17 @@ export function normalizeAiHtml(body: HTMLElement, o: DialectOptions = {}): { dr
       if (kind && /^(figures|tables|alphabetical|bibliography)$/.test(kind)) toc.setAttribute('data-toc-index', kind);
       if (el.title) toc.setAttribute('data-toc-title', el.title);
       if (el.getAttribute('levels')) toc.setAttribute('data-toc-levels', el.getAttribute('levels')!);
+      // Further styles feeding a contents, `styles="Title, Subtitle:2"`; links="off"; a figures
+      // index of another caption category, `category="equation"`.
+      const styles = (el.getAttribute('styles') ?? '').split(',').map((x) => x.trim()).filter(Boolean).flatMap((x) => {
+        const [name, level] = x.split(/\s*:\s*/);
+        const style = o.style?.(name);
+        return style ? [{ style, level: Math.max(1, parseInt(level, 10) || 1) }] : [];
+      });
+      if (styles.length) toc.setAttribute('data-toc-source-styles', JSON.stringify(styles));
+      if (/^(off|false|no)$/i.test(el.getAttribute('links') ?? '')) toc.setAttribute('data-toc-links', 'off');
+      const category = el.getAttribute('category')?.trim();
+      if (category) { toc.setAttribute('data-toc-seq', category); toc.setAttribute('data-toc-index', 'figures'); }
       toc.setAttribute('data-entries', 'null');
       el.replaceWith(toc);
     }
@@ -474,6 +619,8 @@ export function normalizeAiHtml(body: HTMLElement, o: DialectOptions = {}): { dr
   // After the tables, so a paragraph inside a box keeps what it was given.
   for (const el of [...body.querySelectorAll('aside')] as HTMLElement[]) textBox(el);
   replaceTokens(body, FIELD_TOKEN, (kind) => field(doc, kind));
+  replaceTokens(body, DOC_TOKEN, (kind) => { const f = doc.createElement('span'); f.setAttribute('data-docinfo-field', DOC_INFO[kind.toLowerCase()]); return f; });
+  pageFields(body, false);
   replaceTokens(body, SEQ_TOKEN, (cat) => { const seq = doc.createElement('span'); seq.setAttribute('data-seq', cat.toLowerCase()); return seq; });
   replaceTokens(body, FORMULA_TOKEN, (tex) => formula(doc, tex));
   const tabs = (body.textContent ?? '').includes('\t');
@@ -508,9 +655,9 @@ export function nameLookup(names: string[], label: (name: string) => string): (n
   return (name) => by.get(name.trim().toLowerCase()) ?? null;
 }
 
-/** `{page}`, `{pages}` and `{chapter}` in a header or footer as their fields. */
-export function pageFields(root: HTMLElement): void {
-  replaceTokens(root, PAGE_TOKEN, (name) => {
+/** `{page}`, `{pages}` and, in a header or footer, `{chapter}` as their fields. */
+export function pageFields(root: HTMLElement, zone = true): void {
+  replaceTokens(root, zone ? PAGE_TOKEN : /\{(page|pages)\}/g, (name) => {
     const span = root.ownerDocument.createElement('span');
     span.setAttribute('data-page-field', PAGE_FIELD[name]);
     return span;

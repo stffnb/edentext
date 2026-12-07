@@ -185,6 +185,7 @@ const el: Messages = {
       comment: (n: number) => `Προστέθηκε σχόλιο στην παράγραφο ${n}`,
       reply: (n: number) => `Δόθηκε απάντηση στο σχόλιο C${n}`,
       resolve: (n: number) => `Επιλύθηκε το σχόλιο C${n}`,
+      deleteComment: (n: number) => `Διαγράφηκε το σχόλιο C${n}`,
       row: (t: number) => `Προστέθηκε γραμμή στον πίνακα ${t}`,
       column: (t: number) => `Προστέθηκε στήλη στον πίνακα ${t}`,
       textColumns: (n: number) => (n > 1 ? `Το κείμενο ορίστηκε σε ${n} στήλες` : 'Καταργήθηκαν οι στήλες'),

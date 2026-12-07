@@ -183,6 +183,7 @@ const id: Messages = {
       comment: (n) => `Mengomentari paragraf ${n}`,
       reply: (n) => `Membalas komentar C${n}`,
       resolve: (n) => `Menyelesaikan komentar C${n}`,
+      deleteComment: (n) => `Menghapus komentar C${n}`,
       row: (t) => `Menyisipkan baris di tabel ${t}`,
       column: (t) => `Menyisipkan kolom di tabel ${t}`,
       textColumns: (n) => (n > 1 ? `Mengatur teks menjadi ${n} kolom` : 'Menghapus kolom'),

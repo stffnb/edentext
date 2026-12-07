@@ -28,13 +28,15 @@ import { styleLabel, t } from '../i18n/i18n.svelte';
 import { docBudget, type AiConfig, type AiMode } from '../storage/ai.svelte';
 import { streamChat, parseArgs, type ChatMessage, type ToolCall, type ToolDef } from './client';
 import { blockLine, blockText, blockTexts, cellAt, trackedChanges, isFrame, htmlToSlice, type CellAt, inlineContent, pageLayout, serializeDoc, stripFences, zoneDocFromHtml, fillNotes, type Block } from './doc';
-import { borderAttr, nameLookup, parseMargins, splitDocumentHtml, type NoteText, type PageSpec } from './dialect';
+import { borderAttr, nameLookup, parseMargins, splitDocumentHtml, toPt, type NoteText, type PageSpec } from './dialect';
+import type { TableSeparator } from '../editor/extensions/tableConvert';
 import { PAGE_FORMAT_CM, sizeSetup, type PageFormat } from '../storage/pageFormat';
 import type { Orientation } from '../storage/pageOrientation';
 import { recordLock } from '../storage/trackChanges.svelte';
 import { selectionTableRtl } from '../editor/extensions/tableView';
+import { sectionAtPos } from '../utils/sectionOpener';
 import type { PageMargins } from '../storage/pageMargins';
-import type { HfDoc, HfVariant, HfZone } from '../storage/headerFooter';
+import type { HfDoc, HfVariant, HfZone, PageSide } from '../storage/headerFooter';
 import { PAGE_NUM_FORMATS } from '../storage/pageNumbering';
 import type { NoteNumFormat } from '../storage/noteSettings';
 import { DEFAULT_PAGE_BORDER, DEFAULT_WATERMARK, type PageDecor } from '../storage/pageDecor';
@@ -82,7 +84,7 @@ const CHAT_LINES = [
 
 const EDIT_LINES = [
   'Change a table with the table tool, never by rebuilding it.',
-  'Formatting meant for every paragraph of a kind (a rule under each heading, a colour, spacing) goes into its style with set_style, not onto each paragraph. Frames (a text box, a picture placeholder) go in with insert_frame or in the HTML, and the frame tool changes, moves, stacks, captions or deletes one listed as frame 1 in its paragraph\'s formatting.',
+  'Formatting meant for every paragraph of a kind (a rule under each heading, spacing) goes into its style with set_style, not onto each paragraph. Frames go in with insert_frame or in the HTML; the frame tool changes, moves, stacks, captions or deletes one listed as frame 1 in its paragraph\'s formatting.',
   'To change the document, call the tools. Paragraph numbers refer to the latest document and stay valid for the whole reply; paragraphs you insert are numbered from the next message on, so give inserted content its formatting in its HTML.',
   'Text and formatting changes become tracked changes the user accepts or rejects. After changing the document, say in one sentence what you did, and say so when you assumed something the document does not state.',
 ];
@@ -106,7 +108,7 @@ export const REWRITE_PRESETS = {
   translate: (language: string) => `Translate it into ${language}.`,
 };
 
-const TABLE_ACTIONS = ['row_above', 'row_below', 'column_left', 'column_right', 'delete_row', 'delete_column', 'delete_table', 'widths', 'merge_right', 'merge_down', 'split', 'shade', 'borders', 'style', 'css', 'formula', 'sort', 'header_row', 'first_column', 'repeat_header'];
+const TABLE_ACTIONS = ['row_above', 'row_below', 'column_left', 'column_right', 'delete_row', 'delete_column', 'delete_table', 'widths', 'merge_right', 'merge_down', 'split', 'shade', 'borders', 'style', 'css', 'formula', 'sort', 'header_row', 'first_column', 'repeat_header', 'keep_together', 'move', 'split_table', 'to_text'];
 
 const num = (description: string) => ({ type: 'integer', description });
 const str = (description: string) => ({ type: 'string', description });
@@ -124,9 +126,9 @@ export const TOOLS: ToolDef[] = [
       type: 'object',
       properties: {
         paragraph: num('Paragraph number'),
-        find: str('Exact text to replace, as it appears in the paragraph'),
+        find: str('Exact text to replace'),
         replace: str('Plain replacement text'),
-        occurrence: num('Which occurrence of find, 1 by default'),
+        occurrence: num('Which occurrence, 1 by default'),
       },
       required: ['paragraph', 'find', 'replace'],
     },
@@ -167,7 +169,7 @@ export const TOOLS: ToolDef[] = [
         link: str('URL, or none'),
         bookmark: str('Names the text as a bookmark, for <a href="#name">'),
         list: { type: 'string', enum: ['bullet', 'number', 'none', 'deeper', 'shallower'] },
-        css: str('Any other formatting as CSS: text-indent, border, break-before: page, page: x (new section), tab-stops: 8cm center, 16cm right dotted, list-style-type, font-relief …; paragraph CSS applies to whole paragraphs'),
+        css: str('Any other formatting as CSS: text-indent, border, break-before: page, page: x (new section), tab-stops: 16cm right dotted, list-style-type, font-relief …; paragraph CSS applies to whole paragraphs'),
         clear: { type: 'boolean', description: 'Removes direct formatting first' },
       },
       required: ['from'],
@@ -192,7 +194,7 @@ export const TOOLS: ToolDef[] = [
         border: str('A rule on all four sides as CSS, 1pt solid #4b5563; none removes it'),
         border_top: str('The rule above, as border'),
         border_bottom: str('The rule below, as border'),
-        heading_numbers: { type: 'string', enum: ['none', '1.1', 'I.'], description: 'Numbering of all heading levels' },
+        heading_numbers: { type: 'string', enum: ['none', '1.1', 'I.'], description: 'Heading numbering' },
       },
       required: ['name'],
     },
@@ -234,7 +236,7 @@ export const TOOLS: ToolDef[] = [
         move_to: num('Anchors it in this paragraph instead'),
         caption: str('A picture\'s caption'),
         alt: str('A picture\'s alternative text'),
-        css: str('A text box\'s background, border, padding, writing-mode, vertical-align, border-radius'),
+        css: str('A box\'s background, border, padding, writing-mode, vertical-align, border-radius; a picture\'s transform, filter, opacity'),
         delete: { type: 'boolean', description: 'Deletes the frame' },
       },
       required: ['paragraph'],
@@ -247,8 +249,8 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'resolve_comment',
-    description: 'Marks a comment thread as resolved.',
-    parameters: { type: 'object', properties: { comment: num('Comment number, as C1 → 1') }, required: ['comment'] },
+    description: 'Marks a comment thread as resolved, or deletes it.',
+    parameters: { type: 'object', properties: { comment: num('Comment number, as C1 → 1'), delete: { type: 'boolean' } }, required: ['comment'] },
   },
   {
     name: 'table',
@@ -258,9 +260,9 @@ export const TOOLS: ToolDef[] = [
       properties: {
         paragraph: num('A paragraph in the cell'),
         action: { type: 'string', enum: TABLE_ACTIONS },
-        cells: { type: 'array', items: { type: 'string' }, description: 'New row or column: its cells as HTML, in order; a cell may hold paragraphs or a list' },
+        cells: { type: 'array', items: { type: 'string' }, description: 'New row or column: its cells as HTML' },
         widths: { type: 'array', items: { type: 'number' }, description: 'widths: one relative width per column, as 25, 75' },
-        value: str('shade: #rrggbb, none; style: its name; formula: =SUM(<A1:A3>); css: vertical-align, writing-mode, padding, height; sort: asc, desc; header_row, first_column, repeat_header: on, off'),
+        value: str('shade: #rrggbb, none; style: its name; formula: =SUM(<A1:A3>); css: cell, row or table CSS; sort: asc, desc; move: up, down, left, right; split_table: page; header_row, first_column, repeat_header, keep_together: on, off'),
         borders: { type: 'string', enum: ['all', 'outer', 'inner', 'none'] },
       },
       required: ['paragraph', 'action'],
@@ -282,12 +284,12 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'set_language',
-    description: 'Sets the language of the document, or of paragraphs from…to; spelling and hyphenation follow it.',
+    description: 'Sets the language of the document, or of paragraphs from…to.',
     parameters: { type: 'object', properties: { language: str('A language name or tag, as English (UK) or en-GB'), from: num('First paragraph, for only some'), to: num('Last paragraph') }, required: ['language'] },
   },
   {
     name: 'set_page',
-    description: 'Changes the page setup and the document\'s settings.',
+    description: 'Changes the page setup and document settings.',
     parameters: {
       type: 'object',
       properties: {
@@ -300,6 +302,8 @@ export const TOOLS: ToolDef[] = [
         line_numbers: { type: 'boolean' },
         hyphenation: { type: 'boolean' },
         fold_marks: { type: 'boolean' },
+        rtl: { type: 'boolean' },
+        section: num('Only this section\'s'),
         border: str('Page border as CSS, or none'),
         background: str('#rrggbb, or none'),
         watermark: str('Text; empty removes it'),
@@ -316,7 +320,7 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'set_columns',
-    description: 'Sets paragraphs from…to in 1 to 8 columns, splitting a section with other columns around them; 1 removes them.',
+    description: 'Sets paragraphs from…to in 1 to 8 columns; 1 removes them.',
     parameters: { type: 'object', properties: { from: num('First paragraph'), to: num('Last paragraph'), count: num('Number of columns, 1–8') }, required: ['from', 'count'] },
   },
   {
@@ -330,7 +334,9 @@ export const TOOLS: ToolDef[] = [
 export type PageSetup = {
   format?: PageFormat; orientation?: Orientation; margins?: Partial<PageMargins>; start?: number;
   numberFormat?: NoteNumFormat; lineNumbers?: boolean; hyphenation?: boolean; foldMarks?: boolean;
-  decor?: Partial<PageDecor>; properties?: Partial<DocProperties>;
+  decor?: Partial<PageDecor>; properties?: Partial<DocProperties>; rtl?: boolean;
+  /** Only this section's (from 1, the document's own) size, orientation and margins, and the page side it opens on. */
+  section?: number; startsOn?: PageSide | null;
 };
 export type AiHost = {
   /** `section` counts from 1, the document's own zones. */
@@ -549,13 +555,20 @@ function tableChange(ctx: TurnContext, pos: number, at: CellAt, action: string, 
     }
     case 'css': {
       // The cell's and its row's CSS as the attrs the table HTML parses to.
-      const probe = htmlToSlice(`<table><tr style="${escapeAttr(String(a.value ?? ''))}"><td style="${escapeAttr(String(a.value ?? ''))}">x</td></tr></table>`, ed.state).content.firstChild;
+      const value = String(a.value ?? '');
+      const probe = htmlToSlice(`<table><tr style="${escapeAttr(value)}"><td style="${escapeAttr(value)}">x</td></tr></table>`, ed.state).content.firstChild;
       const row = probe?.firstChild, cell = row?.firstChild;
       if (!row || !cell) throw new ToolError('the css could not be read');
       const plainRow = row.type.create(), plainCell = cell.type.createAndFill()!;
       const pick = (n: PMNode, plain: PMNode) => Object.entries(n.attrs).filter(([k, v]) => !['colwidth', 'colspan', 'rowspan'].includes(k) && JSON.stringify(v) !== JSON.stringify(plain.attrs[k]));
       const cellAttrs = pick(cell, plainCell), rowAttrs = pick(row, plainRow);
-      if (!cellAttrs.length && !rowAttrs.length) throw new ToolError(`no cell formatting the editor knows in "${String(a.value ?? '')}"`);
+      // The row's breaking and exact height, which no browser CSS of a row states.
+      const decl = (p: string) => new RegExp(`(?:^|;)\\s*(?:page-)?${p}\\s*:\\s*([^;]+)`, 'i').exec(value)?.[1].trim().toLowerCase();
+      const inside = decl('break-inside');
+      if (inside) rowAttrs.push(['cantSplit', /avoid/.test(inside)]);
+      if (decl('overflow')) rowAttrs.push(['fixedHeight', /hidden|clip/.test(decl('overflow')!)]);
+      const done = tableCss(ctx, pos, decl);
+      if (!cellAttrs.length && !rowAttrs.length && !done) throw new ToolError(`no table formatting the editor knows in "${value}"`);
       const $cell = ed.state.doc.resolve(pos);
       dispatch(ctx, (tr) => {
         for (let d = $cell.depth; d > 0; d--) {
@@ -565,6 +578,19 @@ function tableChange(ctx: TurnContext, pos: number, at: CellAt, action: string, 
         }
       });
       return 'ok';
+    }
+    case 'keep_together': return ok(into().setTableAttributes({ keepRows: !/^(off|false|no|0)$/i.test(String(a.value ?? 'on')) || null }).run(), 'the table cannot change that');
+    case 'move': {
+      const side = String(a.value ?? '').toLowerCase();
+      if (!['up', 'down', 'left', 'right'].includes(side)) throw new ToolError('value is up, down, left or right');
+      const moved = side === 'up' || side === 'down' ? into().moveRow(side === 'up' ? -1 : 1).run() : into().moveColumn(side as 'left' | 'right').run();
+      return ok(moved, `the ${side === 'up' || side === 'down' ? 'row' : 'column'} cannot move ${side}`);
+    }
+    case 'split_table': return ok(into().splitTable({ pageBreak: /page/i.test(String(a.value ?? '')) }).run(), 'the table cannot be split above this row');
+    case 'to_text': {
+      const sep = String(a.value ?? 'tab').toLowerCase();
+      if (!['tab', 'semicolon', 'comma', 'paragraph'].includes(sep)) throw new ToolError('value is tab, semicolon, comma or paragraph');
+      return ok(into().tableToText(sep as TableSeparator).run(), 'the table cannot become text');
     }
     case 'formula': return ok(into().setCellFormula(String(a.value ?? '').trim() || null).run(), 'the formula cannot be set');
     case 'sort': {
@@ -622,6 +648,32 @@ function tableChange(ctx: TurnContext, pos: number, at: CellAt, action: string, 
   throw new ToolError(`unknown action "${action}"`);
 }
 
+/**
+ * The table's own layout from the CSS a model writes for a table: `margin: 0 auto` (or a
+ * left or right `auto`) aligns it, margin-top/-bottom space it, direction runs its columns,
+ * `break-after: avoid` keeps it with the next paragraph. Whether any was there.
+ */
+function tableCss(ctx: TurnContext, pos: number, decl: (p: string) => string | undefined): boolean {
+  const ed = ctx.editor;
+  const attrs: Record<string, unknown> = {};
+  const margin = decl('margin')?.split(/\s+/) ?? [];
+  const left = decl('margin-left') ?? margin[3] ?? margin[1], right = decl('margin-right') ?? margin[1];
+  const align = left === 'auto' && right === 'auto' ? 'center' : left === 'auto' ? 'right' : right === 'auto' ? 'left' : null;
+  const cm = (v: string | undefined) => { const pt = v == null ? null : toPt(v); return pt == null ? undefined : Math.round((pt / (72 / 2.54)) * 100) / 100; };
+  const top = cm(decl('margin-top') ?? (margin.length ? margin[0] : undefined)), bottom = cm(decl('margin-bottom') ?? margin[2] ?? (margin.length ? margin[0] : undefined));
+  if (top != null) attrs.marginTop = top;
+  if (bottom != null) attrs.marginBottom = bottom;
+  const dir = decl('direction');
+  if (dir === 'rtl' || dir === 'ltr') attrs.dir = dir;
+  const after = decl('break-after');
+  if (after) attrs.keepNext = /avoid/.test(after) || null;
+  const into = () => ed.chain().setTextSelection(pos + 1);
+  if (Object.keys(attrs).length && !into().setTableAttributes(attrs).run()) throw new ToolError('the table cannot change that');
+  // A table filling its column has no room to move: it keeps the alignment it is given.
+  if (align && !into().setTableAlign(align).run()) into().setTableAttributes({ align: align === 'left' ? null : align }).run();
+  return !!align || !!Object.keys(attrs).length;
+}
+
 // A textStyle mark replaces the run's whole, so its attrs go onto each run's own.
 function addMerged(tr: Transaction, from: number, to: number, mark: Mark): void {
   if (mark.type.name !== 'textStyle') return void tr.addMark(from, to, mark);
@@ -651,6 +703,23 @@ function boxCss(css: string, state: Editor['state']): Record<string, unknown> {
   if (!plain || !styled) throw new ToolError('the css could not be read');
   const out = Object.fromEntries(Object.entries(styled.attrs).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(plain.attrs[k])));
   if (!Object.keys(out).length) throw new ToolError(`nothing a text box takes in "${css}"`);
+  return out;
+}
+
+// What a picture's CSS sets: mirror, filters, see-through, outline, shadow.
+const PICTURE_LOOK = ['flipH', 'flipV', 'colorMode', 'brightness', 'contrast', 'opacity', 'border', 'shadow'];
+
+/** A picture's CSS as the look attrs an `<img>` with it parses to, beside one without. */
+function pictureCss(css: string, state: Editor['state']): Record<string, unknown> {
+  const pic = (style: string) => {
+    let found: PMNode | null = null;
+    htmlToSlice(`<p><img alt="x" width="10" height="10" style="${escapeAttr(style)}"></p>`, state).content.descendants((n) => { found ??= n.type.name === 'image' ? n : null; return !found; });
+    return found as PMNode | null;
+  };
+  const [plain, styled] = [pic(''), pic(css)];
+  if (!plain || !styled) throw new ToolError('the css could not be read');
+  const out = Object.fromEntries(PICTURE_LOOK.filter((k) => JSON.stringify(styled.attrs[k]) !== JSON.stringify(plain.attrs[k])).map((k) => [k, styled.attrs[k]]));
+  if (!Object.keys(out).length) throw new ToolError(`nothing a picture takes in "${css}"; it takes transform, filter, opacity, border and box-shadow`);
   return out;
 }
 
@@ -779,10 +848,17 @@ function run(ctx: TurnContext, call: ToolCall): ToolResult {
       const cssText = typeof a.css === 'string' ? a.css : '';
       const listCss = /list-style-type\s*:\s*([^;]+)/i.exec(cssText)?.[1].trim();
       const startCss = Number(/(?:^|;)\s*start\s*:\s*(\d+)/i.exec(cssText)?.[1]);
-      const rest = cssText.replace(/(^|;)\s*(list-style-type|start)\s*:[^;]*/gi, '');
+      // A list number's text around it, as @counter-style names it: prefix: "("; suffix: ")".
+      const affix = (p: string) => new RegExp(`(?:^|;)\\s*${p}\\s*:\\s*(["'])(.*?)\\1`, 'i').exec(cssText)?.[2];
+      const [prefix, suffix] = [affix('prefix'), affix('suffix')];
+      // A section opening on a right (recto) or left (verso) page.
+      const side = /(?:^|;)\s*(?:page-)?break-before\s*:\s*(right|left|recto|verso)\b/i.exec(cssText)?.[1].toLowerCase();
+      if (side && !ctx.host) throw new ToolError('a section start cannot be set here');
+      const rest = cssText.replace(/(^|;)\s*(list-style-type|start|prefix|suffix)\s*:[^;]*/gi, '').replace(/(^|;)\s*(page-)?break-before\s*:\s*(right|left|recto|verso)\b[^;]*/gi, '');
       const css = rest.trim().replace(/;/g, '') ? cssFormat(rest, ctx.editor.state) : null;
       const link = typeof a.link === 'string' && a.link.trim() ? a.link.trim() : null;
       if (css) Object.assign(block, css.block);
+      if (side) Object.assign(block, { sectionBreak: true, breakBefore: 'page' });
       if (boolArg(a.clear)) {
         const p = current(ctx, fromN), q = current(ctx, toN);
         ctx.editor.chain().setTextSelection({ from: p.pos + 1, to: q.pos + 1 + q.node.content.size }).clearDirectFormatting().run();
@@ -824,6 +900,12 @@ function run(ctx: TurnContext, call: ToolCall): ToolResult {
         if (!done) throw new ToolError(`the list cannot take "${listStyle ?? listCss}"`);
         if (startCss) ctx.editor.chain().setTextSelection(listRange()).updateAttributes('orderedList', { start: startCss }).run();
       }
+      if (prefix != null || suffix != null) {
+        ctx.editor.commands.setTextSelection(listRange());
+        if (!ctx.editor.isActive('orderedList')) throw new ToolError('prefix and suffix go round a list number; set list number first');
+        ctx.editor.chain().setTextSelection(listRange()).updateAttributes('orderedList', { numPrefix: prefix ?? null, numSuffix: suffix ?? null }).run();
+      }
+      if (side) ctx.host!.setPage({ section: sectionAtPos(ctx.editor.state.doc, current(ctx, fromN).pos + 1) + 1, startsOn: /right|recto/.test(side) ? 'odd' : 'even' });
       return { result: 'ok', summary: m.format(fromN, toN) };
     }
     case 'table':
@@ -981,10 +1063,7 @@ function run(ctx: TurnContext, call: ToolCall): ToolResult {
         if (node.type.name !== 'image') throw new ToolError('only a picture has alternative text');
         attrs.alt = a.alt;
       }
-      if (typeof a.css === 'string' && a.css.trim()) {
-        if (node.type.name !== 'textBox') throw new ToolError('css styles a text box; a picture takes wrap, size and position');
-        Object.assign(attrs, boxCss(a.css, ctx.editor.state));
-      }
+      if (typeof a.css === 'string' && a.css.trim()) Object.assign(attrs, node.type.name === 'textBox' ? boxCss(a.css, ctx.editor.state) : pictureCss(a.css, ctx.editor.state));
       const to = a.stack == null || a.stack === '' ? null : String(a.stack).toLowerCase() as 'front' | 'back' | 'forward' | 'backward';
       if (to && !['front', 'back', 'forward', 'backward'].includes(to)) throw new ToolError('stack is front, back, forward or backward');
       if (to && attrs.wrap !== 'through') throw new ToolError('only a frame in front of or behind the text has a stacking order; set wrap to in_front or behind');
@@ -1050,7 +1129,13 @@ function run(ctx: TurnContext, call: ToolCall): ToolResult {
         return String(v) as NoteNumFormat;
       };
       setup.numberFormat = numFormat(a.page_numbers, 'page_numbers');
-      for (const [arg, key] of [['line_numbers', 'lineNumbers'], ['hyphenation', 'hyphenation'], ['fold_marks', 'foldMarks']] as const) setup[key] = boolArg(a[arg]);
+      for (const [arg, key] of [['line_numbers', 'lineNumbers'], ['hyphenation', 'hyphenation'], ['fold_marks', 'foldMarks'], ['rtl', 'rtl']] as const) setup[key] = boolArg(a[arg]);
+      const section = numArg(a.section);
+      if (section != null && section >= 1) {
+        const own = Object.keys(setup).filter((k) => setup[k as keyof PageSetup] !== undefined && !['format', 'orientation', 'margins'].includes(k));
+        if (own.length) throw new ToolError(`only size, orientation and margins_cm are a section's own; leave out section for ${own.join(', ')}`);
+        setup.section = Math.round(section);
+      }
       const decor: Partial<PageDecor> = {};
       if (a.background != null && a.background !== '') decor.background = colorArg(a.background, 'background') ?? null;
       if (typeof a.border === 'string' && a.border.trim()) {
@@ -1092,6 +1177,10 @@ function run(ctx: TurnContext, call: ToolCall): ToolResult {
       const n = Number(a.comment);
       const id = (ctx.commentIds ?? comments(ctx.editor.state.doc).map((c) => c.id))[n - 1];
       if (!id) throw new ToolError(`no comment C${String(a.comment)}`);
+      if (call.name === 'resolve_comment' && boolArg(a.delete)) {
+        if (!ctx.editor.commands.removeComment(id)) throw new ToolError(`comment C${n} no longer exists`);
+        return { result: 'ok', summary: m.deleteComment(n) };
+      }
       const done = call.name === 'reply_comment'
         ? ctx.editor.commands.replyToComment(id, { author: ctx.author, text: String(a.text ?? '') })
         : ctx.editor.commands.updateComment(id, { resolved: true });

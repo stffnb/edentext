@@ -187,6 +187,7 @@ const ru: Messages = {
       comment: (n: number) => `Добавлено примечание к абзацу ${n}`,
       reply: (n: number) => `Ответ на примечание C${n}`,
       resolve: (n: number) => `Примечание C${n} решено`,
+      deleteComment: (n: number) => `Примечание C${n} удалено`,
       row: (t: number) => `Строка вставлена в таблицу ${t}`,
       column: (t: number) => `Столбец вставлен в таблицу ${t}`,
       textColumns: (n: number) => (n > 1 ? `Текст разбит на ${n} ${plural(n, 'колонку', 'колонки', 'колонок')}` : 'Колонки убраны'),

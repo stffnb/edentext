@@ -447,6 +447,10 @@ describe('runTurn', () => {
     expect(runTool(ctx, call('set_page', { size: '21x29.7' })).result).toBe('ok');
     expect(pages.slice(2)).toEqual([{ format: '12.3x20', orientation: 'landscape' }, { format: 'A4', orientation: 'portrait' }]);
     expect(runTool(ctx, call('set_page', { size: '0x20' })).result).toMatch(/unknown page size/);
+    // One section's page: only what a section holds of its own goes with it.
+    expect(runTool(ctx, call('set_page', { section: 2, margins_cm: 1, orientation: 'landscape' })).result).toBe('ok');
+    expect(pages.at(-1)).toEqual({ section: 2, orientation: 'landscape', margins: { top: 1, right: 1, bottom: 1, left: 1 } });
+    expect(runTool(ctx, call('set_page', { section: 2, hyphenation: true })).result).toMatch(/leave out section for hyphenation/);
     expect(JSON.stringify(zones[2][2])).toContain('Letterhead');
     expect(texts(editor)).toEqual(['Body', 'New']);
     expect(runTool(turn(editor), call('set_page', { size: 'A4' })).result).toMatch(/cannot be changed here/);

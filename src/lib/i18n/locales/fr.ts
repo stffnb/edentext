@@ -187,6 +187,7 @@ const fr: Messages = {
       comment: (n: number) => `Commentaire ajouté au paragraphe ${n}`,
       reply: (n: number) => `Réponse ajoutée au commentaire C${n}`,
       resolve: (n: number) => `Commentaire C${n} résolu`,
+      deleteComment: (n: number) => `Commentaire C${n} supprimé`,
       row: (t: number) => `Ligne insérée dans le tableau ${t}`,
       column: (t: number) => `Colonne insérée dans le tableau ${t}`,
       textColumns: (n: number) => (n > 1 ? `Texte mis sur ${n} colonnes` : 'Colonnes supprimées'),

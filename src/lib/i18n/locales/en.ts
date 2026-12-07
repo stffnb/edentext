@@ -184,6 +184,7 @@ const en = {
       comment: (n: number) => `Commented on paragraph ${n}`,
       reply: (n: number) => `Replied to comment C${n}`,
       resolve: (n: number) => `Resolved comment C${n}`,
+      deleteComment: (n: number) => `Deleted comment C${n}`,
       row: (t: number) => `Inserted a row in table ${t}`,
       column: (t: number) => `Inserted a column in table ${t}`,
       textColumns: (n: number) => (n > 1 ? `Set the text in ${n} columns` : 'Removed the columns'),

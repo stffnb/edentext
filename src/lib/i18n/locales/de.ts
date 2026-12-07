@@ -183,6 +183,7 @@ const de: Messages = {
       comment: (n: number) => `Absatz ${n} kommentiert`,
       reply: (n: number) => `Auf Kommentar C${n} geantwortet`,
       resolve: (n: number) => `Kommentar C${n} erledigt`,
+      deleteComment: (n: number) => `Kommentar C${n} gelöscht`,
       row: (t: number) => `Zeile in Tabelle ${t} eingefügt`,
       column: (t: number) => `Spalte in Tabelle ${t} eingefügt`,
       textColumns: (n: number) => (n > 1 ? `Text in ${n} Spalten gesetzt` : 'Spalten aufgehoben'),

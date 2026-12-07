@@ -51,23 +51,31 @@ The assistant as a whole: `docs/architecture/ai.md`.
   confirms (`confirm` in `TurnContext`), since an opened document or attachment can ask the
   model to settle the reviewers' work. Without a way to ask they stay.
 - **`add_comment`** comments as the assistant; **`reply_comment`** answers a thread and
-  **`resolve_comment`** closes it, both directly and undoable.
+  **`resolve_comment`** closes it, or with `delete` removes it.
 - **`table`** (`table_insert` stays as an alias) adds a row or column with the table
   commands and tracks the new cells' text: inline HTML goes into the copied paragraph, a list or
   several paragraphs take its place; deleting rows or columns, `widths` (each cell's
   `colwidth` weights), `merge_right`/`merge_down`, `split`, `delete_table`, `shade`, `borders`,
   `style`, `css` (the cell's and its row's CSS), `formula`, `sort` (by the cell's column) and
-  the `header_row`/`first_column`/`repeat_header` switches apply directly; one `value`
-  carries each action's argument.
+  the `header_row`/`first_column`/`repeat_header`/`keep_together` switches, `move` (up, down,
+  left, right), `split_table` (above the row, `page` with a page break) and `to_text` apply
+  directly; one `value` carries each action's argument. `css` reads a cell's and its row's
+  CSS through the table HTML, `break-inside: avoid` (row not split) and `overflow: hidden`
+  (exact height) as written, and the table's own (`tableCss`): `margin: 0 auto` or a side's
+  `auto` aligns it (kept as `align` where it fills its column), margin-top/-bottom,
+  `direction`, `break-after: avoid`.
 - **`set_columns`** runs `setColumns` over the paragraphs' range, which refuses a bare
   cursor's whole-document case; columns apply directly.
 - **`set_header_footer`**, **`set_page`** and a document-wide **`set_language`** go through the `AiHost` that `App.svelte` hands
   the pane, since zones and page setup are its `$state` (storage would be overwritten by the
   next effect). `set_page` also sets the page number style, line numbers, hyphenation, fold
-  marks, page border, background and watermark and the title, subject and keywords, which
+  marks, page border, background and watermark, the page direction (`rtl`) and the title, subject and keywords, which
   the document message lists as `Settings:` once they differ from a new document's; its
   `footnote_numbers` go straight to `setNoteSettings`. Setting a zone closes an open zone editor first; a first-page or even-page
-  zone switches that variant on; `section` n > 1 writes that section's set (a gap filled
+  zone switches that variant on. `set_page` with `section` changes only that section's size,
+  orientation and margins, as the page setup fields with their scope on it (`applySetup`;
+  section 1's margins leave the others theirs), listed back as `Section 2 page:`; without it
+  the whole document's, every section's own margins too. `set_header_footer`'s `section` n > 1 writes that section's set (a gap filled
   with a copy of section 1's, which it showed), listed back as `Section 2 header:`. A reply's `<header>`, `<footer>` (`data-page`) and `<page>`
   (`splitDocumentHtml`) take the same way from `insert_paragraphs` and from a draft's
   Insert at cursor; the draft preview shows them as a line above and below. Only a draft into
@@ -104,10 +112,19 @@ CSS in `format.css` (paragraph CSS — margins, indents, line height, background
 drops from `el.style` is read from the attribute, the rest the runs, both
 through `htmlToSlice`, so the paste path's CSS parsing is the format vocabulary),
 `frame.css` for a text box (background, border, padding, `writing-mode`,
-`vertical-align`, `border-radius`), `table` action `css` for a cell and its row, and the
+`vertical-align`, `border-radius`, `overflow: hidden`, a `linear-gradient`, an rgba fill,
+`box-shadow`) and a picture (`transform: scaleX(-1)`, `filter: grayscale() brightness()
+contrast()`, opacity, border, `box-shadow`; `frameLook` in the dialect), `table` action `css`, and the
 HTML guide's elements for fields (`\(…\)` formula, `<a id>` bookmark, `<a href="#x">`
 cross-reference, `{figure}`/`{table}` caption numbers, `<dfn>`, `<cite>`,
-`<time datetime format>`). Read and write use the same forms where they can (`\(…\)`,
+`<time datetime format>`, `{title}`/`{author}`/… `{filename}`, a body's `{page}`/`{pages}`,
+`<input type=checkbox|date>`/`<select>` as form controls, `<nav styles links category>`,
+`<section columns style="column-gap; column-rule">`). Run CSS reaches the effects:
+`-webkit-text-stroke` with a colour (without, or over a clear fill, the hollow letter),
+`text-shadow` with blur (no offset: a glow), `display: none`, `font-kerning`,
+`font-stretch: 150%`, a span's `border`/`padding` in the HTML; `prefix`/`suffix` (as
+`@counter-style` names them) frame a list number, and `break-before: right|left` opens a
+section on that page side (its `startsOn` through the host). Read and write use the same forms where they can (`\(…\)`,
 `{figure}`), else a token (`{ref #x page}`, `{footnote}`, `{cite Key}`). A new feature
 should first get a CSS or HTML mapping in `ai/dialect.ts`, then a parameter only if no
 standard form exists.
@@ -116,4 +133,5 @@ standard form exists.
 characters (about 3,900 tokens), so the request stays small enough for a local model. A
 new parameter has to fit it or free room elsewhere.
 
-**Open (todo):** none.
+**Open (todo):** chapter-numbered captions (`sequenceField.chapterLevel`): the dialect has no
+token for the chapter prefix.
