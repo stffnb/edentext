@@ -4,6 +4,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
+import type { NodeSelection } from '@tiptap/pm/state';
 import { CellSelection, TableMap } from '@tiptap/pm/tables';
 import { extensions } from '../../src/lib/editor/extensions';
 import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
@@ -154,6 +155,18 @@ describe('selecting a table\'s parts', () => {
     editor.commands.selectColumn();
     expect(count()).toBe(2);
     editor.commands.selectTable();
+    expect((editor.state.selection as NodeSelection).node?.type.name).toBe('table');
+    // A table selected whole is all its cells to the other table commands.
+    editor.commands.selectRow();
     expect(count()).toBe(4);
+  });
+
+  it('moves a whole selected table past the paragraph before it', () => {
+    open(`<p>x</p><table>${row(td('a'))}</table><p>y</p>`);
+    caretAt('a');
+    editor.commands.selectTable();
+    editor.commands.moveBlock(-1);
+    expect(editor.state.doc.firstChild!.type.name).toBe('table');
+    expect((editor.state.selection as NodeSelection).node?.type.name).toBe('table');
   });
 });

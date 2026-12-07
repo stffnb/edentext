@@ -1,7 +1,8 @@
 import { Extension, type CommandProps } from '@tiptap/core';
 import { Fragment, type Node as PMNode } from '@tiptap/pm/model';
-import { TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
-import { CellSelection, TableMap, isInTable, selectedRect } from '@tiptap/pm/tables';
+import { NodeSelection, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
+import { CellSelection, TableMap } from '@tiptap/pm/tables';
+import { isInTable, selectedRect } from './tableSelection';
 import { REBUILDING } from './trackChanges';
 import { selectionTableRtl } from './tableView';
 import { closeGroup } from '../undo';
@@ -210,7 +211,12 @@ export const TableReorder = Extension.create({
       },
       selectRow: selecting((r) => [r.top, 0, r.bottom, r.map.width]),
       selectColumn: selecting((r) => [0, r.left, r.map.height, r.right]),
-      selectTable: selecting((r) => [0, 0, r.map.height, r.map.width]),
+      // The table as a node, as its move handle selects it: every table command reads it as all its cells.
+      selectTable: () => ({ state, tr, dispatch }) => {
+        if (!isInTable(state)) return false;
+        if (dispatch) tr.setSelection(NodeSelection.create(tr.doc, selectedRect(state).tableStart - 1));
+        return true;
+      },
     };
   },
 });
