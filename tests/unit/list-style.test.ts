@@ -87,6 +87,29 @@ describe('effectiveListLevel (attr ?? style level ?? cycle default)', () => {
   });
 });
 
+// A level's own label text around its number ("Step 3:") lives in the registry and
+// survives both formats; a node's own affixes override it as a pair.
+describe('a named list style\'s label text', () => {
+  const steps: ListStyle = { name: 'Steps', levels: [{ kind: 'number', numType: 'decimal', numPrefix: 'Step ', numSuffix: ':', startAt: 3 }] };
+  it('resolves through effectiveListLevel', () => {
+    expect(effectiveListLevel({}, true, steps, 1)).toMatchObject({ numPrefix: 'Step ', numSuffix: ':' });
+    expect(effectiveListLevel({ numPrefix: '(' }, true, steps, 1)).toMatchObject({ numPrefix: '(', numSuffix: null });
+    expect(listStyleOverridden({ type: 'orderedList', attrs: { listStyleName: 'Steps', numSuffix: ')' } })).toBe(true);
+  });
+  it.each([['odt', buildOdt, importOdt], ['docx', buildDocx, importDocx]] as const)('round-trips through %s', async (_f, build, read) => {
+    const sheet = builtinStyleSheet();
+    sheet.list.Steps = steps;
+    const doc = { type: 'doc', content: [{ type: 'orderedList', attrs: { listStyleName: 'Steps' },
+      content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'one' }] }] }] }] };
+    const res = (read as (b: Uint8Array) => { content: { content?: { attrs?: Record<string, unknown> }[] }; styles: { list: Record<string, ListStyle> } })(
+      await (build as (...a: unknown[]) => Promise<Uint8Array>)(doc, undefined, 'portrait', undefined, null, 'A4', sheet));
+    const name = res.content.content?.[0]?.attrs?.listStyleName as string;
+    const level = res.styles.list[name]?.levels[0];
+    expect(level).toMatchObject({ numPrefix: 'Step ', numSuffix: ':' });
+    expect(effectiveListLevel(res.content.content?.[0]?.attrs, true, res.styles.list[name], 1).startAt ?? res.content.content?.[0]?.attrs?.start).toBe(3);
+  });
+});
+
 describe('listStyleOverridden', () => {
   const li = (...c: unknown[]) => ({ type: 'listItem', content: [{ type: 'paragraph' }, ...c] });
   it('a clean subtree is not overridden; `start` is content, not formatting', () => {

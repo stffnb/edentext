@@ -19,6 +19,10 @@ export type ListLevelStyle = {
   hanging?: number;
   markerSuffix?: 'space' | 'nothing';
   startAt?: number;
+  // A number level's own label text around the number ("Step 1:"); a suffix only where it
+  // is not the type's own, as on a list node.
+  numPrefix?: string;
+  numSuffix?: string;
   // The label's own font, size, weight, slant and colour (ODF's text style and text
   // properties on the level), over the item's first portion as a list's `markerFormat` is.
   marker?: Partial<MarkerFormat>;
@@ -79,6 +83,9 @@ export type EffectiveListLevel = {
   hanging: number | null;
   markerSuffix: 'space' | 'nothing' | null;
   startAt: number | null;
+  // The label text around the number: the node's own, else the style level's; null = the type's.
+  numPrefix: string | null;
+  numSuffix: string | null;
 };
 
 export function effectiveListLevel(
@@ -112,7 +119,15 @@ export function effectiveListLevel(
     hanging: typeof a.hanging === 'number' ? a.hanging : (level?.hanging ?? null),
     markerSuffix: a.markerSuffix === 'space' || a.markerSuffix === 'nothing' ? a.markerSuffix : (level?.markerSuffix ?? null),
     startAt: kind === 'number' && styled ? level?.startAt ?? null : null,
+    ...affixesOf(a, kind === 'number' && styled && !style?.multilevel ? level : null),
   };
+}
+
+// A node's own affixes go as a pair, the one it leaves unset being the type's.
+function affixesOf(a: Record<string, unknown>, level: ListLevelStyle | null): { numPrefix: string | null; numSuffix: string | null } {
+  const str = (v: unknown) => (typeof v === 'string' ? v : null);
+  if (str(a.numPrefix) != null || str(a.numSuffix) != null) return { numPrefix: str(a.numPrefix), numSuffix: str(a.numSuffix) };
+  return { numPrefix: level?.numPrefix ?? null, numSuffix: level?.numSuffix ?? null };
 }
 
 // Absolute left margin of a level (1-based): one 1.27cm step per level plus each
@@ -134,7 +149,7 @@ type JsonNode = { type?: string; attrs?: Record<string, unknown> | null; content
 export function listStyleOverridden(list: JsonNode): boolean {
   if (list.type === 'bulletList' || list.type === 'orderedList') {
     const a = list.attrs ?? {};
-    if (a.bulletChar || a.listStyleType || a.markerAlign || a.markerSuffix || typeof a.hanging === 'number' || (typeof a.indent === 'number' && a.indent !== 0)) return true;
+    if (a.bulletChar || a.listStyleType || a.markerAlign || a.markerSuffix || typeof a.numPrefix === 'string' || typeof a.numSuffix === 'string' || typeof a.hanging === 'number' || (typeof a.indent === 'number' && a.indent !== 0)) return true;
   }
   return (list.content ?? []).some(listStyleOverridden);
 }

@@ -10,6 +10,9 @@ import type { ListStyle as ListStyleDef } from '../../styles/listStyles';
 import type { StyleSheet } from '../../styles/styleSheet';
 import { SHEET_CHANGED, touchesList } from './listMarker';
 
+// A label text as a CSS string value.
+export const cssString = (v: string): string => `"${v.replace(/[\\"]/g, '\\$&').replace(/\n/g, ' ')}"`;
+
 const EMPTY_SHEET: StyleSheet = { paragraph: {}, character: {}, table: {}, list: {} };
 
 // The walk resolving what every list renders: the node's own attrs over its named list
@@ -54,6 +57,14 @@ export function listStyleDecos(doc: ProseMirrorNode, sheet: StyleSheet): Decorat
           else css.push(`counter-reset: list-item ${eff.startAt - 1}`);
         }
         nextMultilevel = type === 'multilevel';
+        // A style level's label text, drawn as orderedList.ts draws a node's own.
+        if (typeof node.attrs.numPrefix !== 'string' && typeof node.attrs.numSuffix !== 'string' && type !== 'multilevel') {
+          for (const [k, data, prop] of [['numPrefix', 'data-num-prefix', '--num-prefix'], ['numSuffix', 'data-num-suffix', '--num-suffix']] as const) {
+            const v = eff[k];
+            if (v != null) { attrs[data] = v; css.push(`${prop}: ${cssString(v)}`); }
+            else if (eff.numPrefix != null || eff.numSuffix != null) css.push(`${prop}: initial`);
+          }
+        }
       } else if (!node.attrs.bulletChar && eff.bulletChar) {
         // data-bullet too: editor.css keys the var()-reading marker rule on it.
         attrs['data-bullet'] = eff.bulletChar;

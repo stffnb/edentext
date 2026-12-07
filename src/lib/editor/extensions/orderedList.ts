@@ -4,7 +4,7 @@ import type { ResolvedPos } from '@tiptap/pm/model';
 import { childCycle, defaultOrderedTypeAt, orderedTypeAttrAt, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../../utils/orderedListTypes';
 import { decimalOutline, MAX_OUTLINE_LEVELS, outlineIsEmpty, type OutlineNumbering } from '../../styles/outlineNumbering';
 import { inNote } from './notes';
-import { keepingListBelow } from './listStyle';
+import { cssString, keepingListBelow } from './listStyle';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -85,7 +85,6 @@ function outlineFor(key: OrderedListType): OutlineNumbering {
   }));
 }
 
-const cssString = (v: string): string => `"${v.replace(/[\\"]/g, '\\$&').replace(/\n/g, ' ')}"`;
 const affixAttr = (name: string, data: string, prop: string) => ({
   default: null,
   parseHTML: (element: HTMLElement) => element.getAttribute(data),

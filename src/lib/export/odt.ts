@@ -3045,13 +3045,13 @@ function effOrderedKey(list: TiptapNode, style: ListStyle | null, depth: number)
 }
 
 function effOrderedFmt(list: TiptapNode, cycle: OrderedCycle, style: ListStyle | null = null, depth = 0): OrderedFmt {
-  const key = effOrderedKey(list, style, depth);
+  const eff = effectiveListLevel(list.attrs ?? {}, list.type === 'orderedList', style, depth);
+  const key = eff.listStyleType;
   const def = effectiveOrderedDefAt(key === 'multilevel' ? 'decimal' : key, cycle);
-  const a = list.attrs ?? {};
   return {
     numFormat: def.numFormat,
-    numSuffix: typeof a.numSuffix === 'string' ? a.numSuffix : def.numSuffix,
-    ...(typeof a.numPrefix === 'string' && a.numPrefix ? { numPrefix: a.numPrefix } : {}),
+    numSuffix: eff.numSuffix ?? def.numSuffix,
+    ...(eff.numPrefix ? { numPrefix: eff.numPrefix } : {}),
   };
 }
 
@@ -3703,7 +3703,8 @@ function buildNamedListStyleXml(style: ListStyle): string {
       const t = orderedTypeDef(style.multilevel ? 'decimal' : def?.numType ?? 'decimal');
       const disp = style.multilevel && level > 1 ? ` text:display-levels="${level}"` : '';
       const start = def?.startAt != null && def.startAt !== 1 ? ` text:start-value="${def.startAt}"` : '';
-      levels += `<text:list-level-style-number text:level="${level}"${labelStyle(level, null).attr} ${odfNumFormatAttrs(t.numFormat)} style:num-suffix="${t.numSuffix}"${disp}${start}>${labelAlign}</text:list-level-style-number>`;
+      const affixes = affixAttrs({ numFormat: t.numFormat, numSuffix: style.multilevel ? t.numSuffix : def?.numSuffix ?? t.numSuffix, ...(!style.multilevel && def?.numPrefix ? { numPrefix: def.numPrefix } : {}) });
+      levels += `<text:list-level-style-number text:level="${level}"${labelStyle(level, null).attr} ${odfNumFormatAttrs(t.numFormat)}${affixes}${disp}${start}>${labelAlign}</text:list-level-style-number>`;
     }
   }
   return `${labels}<text:list-style style:name="${escapeXml(odfStyleName(style.name))}" style:display-name="${escapeXml(style.name)}">${levels}</text:list-style>`;

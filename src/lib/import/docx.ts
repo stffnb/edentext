@@ -1689,6 +1689,8 @@ function listStyleFromDocx(name: string, ctx: Ctx, numId: number, builtin?: bool
       if (((def.lvlText ?? '').match(/%\d/g) ?? []).length > 1) multilevel = true;
       const key = orderedTypeFromFormat(wordFmtChar(def.numFmt), lvlSuffix(def.lvlText));
       level.numType = key === 'multilevel' ? 'decimal' : key;
+      const holder = multilevel ? null : /%\d/.exec(def.lvlText ?? '');
+      if (holder) Object.assign(level, numAffixAttrs(key, def.lvlText!.slice(0, holder.index), def.lvlText!.slice(holder.index + 2)));
       if (def.start != null && def.start !== 1) level.startAt = def.start;
     }
     levels.push(level);

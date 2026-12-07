@@ -71,7 +71,7 @@ import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../storage/lineNumbe
 import { DEFAULT_LINE_GRID, type LineGrid } from '../storage/lineGrid';
 
 // A number level's w:lvlText: the list's own text around the number ("(%1)", "§ %1").
-const lvlTextOf = (attrs: Record<string, unknown> | undefined, def: Parameters<typeof numAffixes>[1], depth: number): string => {
+const lvlTextOf = (attrs: { numPrefix?: unknown; numSuffix?: unknown } | null | undefined, def: Parameters<typeof numAffixes>[1], depth: number): string => {
   const { prefix, suffix } = numAffixes(attrs, def);
   return `${prefix.replace(/%/g, '%%')}%${depth + 1}${suffix.replace(/%/g, '%%')}`;
 };
@@ -530,7 +530,7 @@ class Numbering {
           levels.push({
             level: l,
             format: ORDERED_FORMAT[t.numFormat] ?? LevelFormat.DECIMAL,
-            text: style.multilevel ? Array.from({ length: l + 1 }, (_, i) => `%${i + 1}.`).join('') : `%${l + 1}${t.numSuffix}`,
+            text: style.multilevel ? Array.from({ length: l + 1 }, (_, i) => `%${i + 1}.`).join('') : lvlTextOf(def, t, l),
             alignment, start: def?.startAt ?? 1,
             style: { paragraph: { indent }, ...(textMarkerRun(run) ? { run: textMarkerRun(run) } : {}) }, ...(suffix ? { suffix } : {}),
           });
@@ -615,7 +615,7 @@ class Numbering {
       const attr = eff.listStyleType;
       const def = effectiveOrderedDefAt(attr === 'multilevel' ? 'decimal' : attr, cycle);
       format = ORDERED_FORMAT[def.numFormat] ?? LevelFormat.DECIMAL;
-      text = lvlTextOf(node.attrs, def, depth);
+      text = lvlTextOf(eff, def, depth);
       if (this.mlRefs.has(reference) && !node.attrs?.listStyleType) return reference; // chain member inherits
     } else {
       format = LevelFormat.BULLET;
@@ -651,7 +651,7 @@ class Numbering {
         format: chained ? LevelFormat.DECIMAL : ORDERED_FORMAT[def.numFormat] ?? LevelFormat.DECIMAL,
         text: chained
           ? Array.from({ length: depth + 1 }, (_, i) => `%${i + 1}.`).join('')
-          : lvlTextOf(node.attrs, def, depth),
+          : lvlTextOf(eff, def, depth),
         alignment,
         start: typeof node.attrs?.start === 'number' ? node.attrs.start : eff.startAt ?? 1,
         style: { paragraph: { indent }, run: textMarkerRun(markerRunProps(node, style, depth)) },

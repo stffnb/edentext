@@ -92,6 +92,24 @@ describe('named list styles decide each depth\'s kind', () => {
     expect(l3.style).toContain('counter-reset: list-item 3');
   });
 
+  it('a level\'s label text is drawn as a node\'s own', () => {
+    const s = sheet();
+    s.list['Steps'] = { name: 'Steps', levels: [{ kind: 'number', numType: 'decimal', numPrefix: 'Step ', numSuffix: ':' }] };
+    const d = doc(ol({ listStyleName: 'Steps' }, li(p('1'))), ol({ listStyleName: 'Steps', numPrefix: '§ ' }, li(p('2'))));
+    const set = listStyleDecos(d, s);
+    const out: Record<string, string | undefined>[] = [];
+    d.descendants((node, pos) => {
+      if (node.type.name !== 'orderedList') return;
+      const deco = set.find(pos, pos + 1).find((x) => x.from === pos) as { type?: { attrs?: Record<string, string> } } | undefined;
+      out.push(deco?.type?.attrs ?? {});
+    });
+    expect(out[0]).toMatchObject({ 'data-num-prefix': 'Step ', 'data-num-suffix': ':' });
+    expect(out[0].style).toContain('--num-prefix: "Step "');
+    // The node's own affixes win as a pair; its renderHTML draws them.
+    expect(out[1]['data-num-prefix']).toBeUndefined();
+    expect(out[1]['data-num-suffix']).toBeUndefined();
+  });
+
   it('a bullet level bullets a nested <ol>', () => {
     const s = sheet();
     s.list['Rev'] = { name: 'Rev', levels: [{ kind: 'number', numType: 'decimal' }, { kind: 'bullet', bulletChar: '✓' }] };
