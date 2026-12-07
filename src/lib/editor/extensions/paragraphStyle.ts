@@ -1,5 +1,6 @@
 import { Extension } from '@tiptap/core';
-import { headingStyleName, type StyleSheet } from '../../styles/styleSheet';
+import type { Node as PMNode } from '@tiptap/pm/model';
+import { DEFAULT_STYLE, headingStyleName, type StyleSheet } from '../../styles/styleSheet';
 import { DEFAULT_SHORTCUTS } from '../shortcuts';
 import { inNote } from './notes';
 import { UNFORMATTED_MARKS } from './trackChanges';
@@ -23,6 +24,7 @@ declare module '@tiptap/core' {
     paragraphStyle: {
       setParagraphStyle: (name: string) => ReturnType;
       clearDirectFormatting: () => ReturnType;
+      applyNextStyle: (before: PMNode) => ReturnType;
     };
   }
 }
@@ -67,6 +69,26 @@ export const ParagraphStyle = Extension.create<{ types: string[]; sheet: () => S
           .focus()
           .setNode(heading ? 'heading' : 'paragraph', heading ? { level, styleName: name } : { styleName: name })
           .run();
+      },
+
+      // After Enter at the end of `before`: the new block takes the style `before`'s names
+      // as its next one (none: its own), as both word processors do; a heading style makes
+      // it a heading. A split mid-block keeps the style and never gets here.
+      applyNextStyle: (before: PMNode) => ({ tr, dispatch }) => {
+        if (!this.options.types.includes(before.type.name)) return false;
+        const own = blockStyleName(before);
+        const styles = this.options.sheet().paragraph;
+        const named = styles[own]?.next ?? own;
+        const target = named === own || styles[named] ? named : DEFAULT_STYLE;
+        const $pos = tr.selection.$from;
+        const block = $pos.parent;
+        if (!this.options.types.includes(block.type.name) || blockStyleName(block) === target) return false;
+        const level = styles[target]?.outlineLevel;
+        const type = tr.doc.type.schema.nodes[level ? 'heading' : 'paragraph'];
+        if (!type || !$pos.node(-1).canReplaceWith($pos.index(-1), $pos.index(-1) + 1, type)) return false;
+        const styleName = target === DEFAULT_STYLE && !level ? null : target;
+        if (dispatch) tr.setNodeMarkup($pos.before(), type, { ...block.attrs, styleName, ...(level ? { level } : {}) });
+        return true;
       },
 
       // Word/LibreOffice Ctrl+M: drop hard formatting, keep the style assignment.

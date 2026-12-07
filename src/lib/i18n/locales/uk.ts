@@ -542,6 +542,7 @@ const uk: Messages = {
     inherited: 'успадковано',
     abstract: 'лише батьківський',
     parent: 'Успадковує від',
+    nextStyle: 'Наступний стиль',
     font: 'Шрифт',
     fontAsian: 'Шрифт азійського тексту',
     color: 'Колір',

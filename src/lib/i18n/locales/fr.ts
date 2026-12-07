@@ -543,6 +543,7 @@ const fr: Messages = {
     inherited: 'hérité',
     abstract: 'parent uniquement',
     parent: 'Hérite de',
+    nextStyle: 'Style de suite',
     font: 'Police',
     fontAsian: 'Police de texte asiatique',
     color: 'Couleur',

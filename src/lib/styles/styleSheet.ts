@@ -82,7 +82,7 @@ export type Style = {
   name: string;
   parent: string | null;
   // Style applied to the paragraph created by Enter at its end (ODF next-style-name,
-  // DOCX w:next). Not honored yet — stored so it round-trips.
+  // DOCX w:next); null is the style itself. Applied by applyNextStyle (paragraphStyle.ts).
   next: string | null;
   // 1–5 makes it a heading style: assigning it switches the node type (ODF outline level).
   outlineLevel?: number;

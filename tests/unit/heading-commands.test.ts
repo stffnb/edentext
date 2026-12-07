@@ -9,7 +9,7 @@ import ListItem from '@tiptap/extension-list-item';
 import { extensions } from '../../src/lib/editor/extensions';
 import { outline } from '../../src/lib/editor/extensions/outline';
 import { OrderedList } from '../../src/lib/editor/extensions/orderedList';
-import { setOutline, styleSheet } from '../../src/lib/styles/sheet.svelte';
+import { putStyle, setOutline, styleSheet } from '../../src/lib/styles/sheet.svelte';
 import { decimalOutline, type OutlineNumbering } from '../../src/lib/styles/outlineNumbering';
 
 type N = any;
@@ -53,6 +53,24 @@ describe('heading style name', () => {
     editor.commands.focus('end');
     editor.commands.splitBlock();
     expect(blocks(editor)).toEqual(['heading:2:Heading 2', 'paragraph::']);
+  });
+
+  it('Enter at a block end takes the next style; a split mid-block keeps the style', () => {
+    putStyle({ name: 'Lead', parent: 'Standard', next: 'Heading 3', para: {}, text: {} });
+    putStyle({ name: 'Own Heading', parent: 'Heading', next: null, outlineLevel: 2, para: {}, text: {} });
+    const styled = (styleName: string, level?: number) => ({ type: level ? 'heading' : 'paragraph', attrs: { styleName, level }, content: [{ type: 'text', text: 'Ab' }] });
+    const enterAt = (block: N, at: 'end' | 'mid') => {
+      const editor = makeEditor({ type: 'doc', content: [block] });
+      editor.commands.focus(at === 'end' ? 'end' : 2);
+      editor.commands.splitBlock();
+      return blocks(editor);
+    };
+    expect(enterAt(styled('Title'), 'end')).toEqual(['paragraph::Title', 'paragraph::']);
+    expect(enterAt(styled('Title'), 'mid')).toEqual(['paragraph::Title', 'paragraph::Title']);
+    expect(enterAt(styled('Caption'), 'end')).toEqual(['paragraph::Caption', 'paragraph::Caption']);
+    expect(enterAt(styled('Lead'), 'end')).toEqual(['paragraph::Lead', 'heading:3:Heading 3']);
+    // No next style is the style itself, a heading's included.
+    expect(enterAt(styled('Own Heading', 2), 'end')).toEqual(['heading:2:Own Heading', 'heading:2:Own Heading']);
   });
 
   it('lists two consecutive headings of one level', () => {

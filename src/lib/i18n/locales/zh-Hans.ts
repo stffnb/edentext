@@ -535,6 +535,7 @@ const zhHans: Messages = {
     inherited: '继承',
     abstract: '仅作父级',
     parent: '继承自',
+    nextStyle: '下一样式',
     font: '字体',
     fontAsian: '中文字体',
     color: '颜色',

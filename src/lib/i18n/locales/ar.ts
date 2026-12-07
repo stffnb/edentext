@@ -553,6 +553,7 @@ const ar: Messages = {
     inherited: 'موروث',
     abstract: 'نمط أصل فقط',
     parent: 'يرث من',
+    nextStyle: 'نمط الفقرة التالية',
     font: 'الخط',
     fontAsian: 'خط النص الآسيوي',
     color: 'اللون',

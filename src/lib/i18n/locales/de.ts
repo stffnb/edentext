@@ -533,6 +533,7 @@ const de: Messages = {
     inherited: 'geerbt',
     abstract: 'nur Basisvorlage',
     parent: 'Erbt von',
+    nextStyle: 'Folgevorlage',
     font: 'Schriftart',
     fontAsian: 'Schriftart für asiatischen Text',
     color: 'Farbe',

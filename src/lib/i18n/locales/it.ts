@@ -533,6 +533,7 @@ const it: Messages = {
     inherited: 'ereditato',
     abstract: 'solo come base',
     parent: 'Eredita da',
+    nextStyle: 'Stile successivo',
     font: 'Carattere',
     fontAsian: 'Carattere per testo asiatico',
     color: 'Colore',

@@ -312,10 +312,12 @@ function isHeadingNode(node: TiptapNode): boolean {
 // parent chains.
 function usedStyleNames(doc: TiptapNode, sheet: StyleSheet, tocs: TocExport[] = []): Set<string> {
   const used = new Set<string>();
-  const addChain = (name: string) => {
-    let cur: string | null | undefined = name;
+  // A style's parent chain, and the style it names as the next one, so its reference resolves.
+  const addChain = (name: string | null | undefined) => {
+    let cur = name;
     while (cur && sheet.paragraph[cur] && !used.has(cur)) {
       used.add(cur);
+      addChain(sheet.paragraph[cur].next);
       cur = sheet.paragraph[cur].parent;
     }
   };
@@ -2770,6 +2772,10 @@ function applyNamedStyles(styles: string, sheet: StyleSheet, used: Set<string>, 
       let block = stripManagedProps(existing);
       if (style.parent) block = block.replace(/^<style:style\b[^>]*?(\/?)>/, (tag) =>
         setTagAttrs(tag, { 'style:parent-style-name': odfStyleName(style.parent!) }));
+      // The next style may have been changed since import; none means the style itself.
+      block = block.replace(/^<style:style\b[^>]*?(\/?)>/, (tag) => style.next
+        ? setTagAttrs(tag, { 'style:next-style-name': odfStyleName(style.next) })
+        : tag.replace(/\sstyle:next-style-name="[^"]*"/, ''));
       block = upsertProps(upsertProps(block, 'paragraph', para), 'text', text);
       styles = styles.replace(existing, block);
       continue;

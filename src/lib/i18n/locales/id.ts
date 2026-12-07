@@ -533,6 +533,7 @@ const id: Messages = {
     inherited: 'diwarisi',
     abstract: 'hanya induk',
     parent: 'Mewarisi dari',
+    nextStyle: 'Gaya paragraf berikutnya',
     font: 'Font',
     fontAsian: 'Font teks Asia',
     color: 'Warna',

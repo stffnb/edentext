@@ -1680,9 +1680,12 @@ describe('Leg 11: heading levels 4 and 5', () => {
 describe('Leg 12: named paragraph styles (ODF)', () => {
   const sheet = builtinStyleSheet();
   sheet.paragraph['Merksatz'] = {
-    name: 'Merksatz', parent: 'Standard', next: 'Standard',
+    name: 'Merksatz', parent: 'Standard', next: 'Nachsatz',
     para: { indent: 2, spaceBefore: 6, lineHeight: '1.15' }, text: { bold: true, color: '#0000AA', shadow: true },
   };
+  // Only named as a next style: no block uses it, yet the reference has to resolve.
+  sheet.paragraph['Nachsatz'] = { name: 'Nachsatz', parent: 'Standard', next: null, para: {}, text: { italic: true } };
+  sheet.paragraph['Title'] = { ...sheet.paragraph['Title'], next: 'Merksatz' };
 
   const doc: N = {
     type: 'doc',
@@ -1694,6 +1697,7 @@ describe('Leg 12: named paragraph styles (ODF)', () => {
       P({ styleName: 'Quotations' }, T('zitiert')),
       // A run switching off an effect its style draws.
       P({ styleName: 'Merksatz' }, T('flach', { type: 'textStyle', attrs: { shadow: false } })),
+      P({ styleName: 'Title' }, T('Titel')),
     ],
   };
 
@@ -1724,9 +1728,14 @@ describe('Leg 12: named paragraph styles (ODF)', () => {
     check('a run switches off its style\'s effect', blocks[4]?.content?.[0]?.marks?.[0]?.attrs?.shadow === false, blocks[4]?.content);
     // A style's proportional spacing is a bare factor; the file takes a percentage.
     check('style line spacing round-trips', imported?.para.lineHeight === '1.15', imported?.para);
+    // The next style (Enter at a paragraph's end), a built-in's changed one included.
+    const nexts = (st: typeof res.styles) => [st.paragraph['Merksatz']?.next, st.paragraph['Nachsatz']?.next ?? null, st.paragraph['Title']?.next];
+    check('next styles round-trip', JSON.stringify(nexts(res.styles)) === JSON.stringify(['Nachsatz', null, 'Merksatz']), nexts(res.styles));
     const docx = await buildDocx(doc, margins, 'portrait', undefined, null, 'A4', sheet);
     const docxStyles = strFromU8(unzipSync(docx)['word/styles.xml']);
     check('DOCX style carries the spacing', /w:styleId="Merksatz"[\s\S]*?w:line="276"/.test(docxStyles), docxStyles.slice(0, 200));
+    const fromDocx = importDocx(docx).styles;
+    check('DOCX next styles round-trip', JSON.stringify(nexts(fromDocx)) === JSON.stringify(['Nachsatz', null, 'Merksatz']), nexts(fromDocx));
     // A heading keeps rendering from the registry, not from copied attrs.
     check('heading needs no direct formatting', !blocks[0]?.content?.[0]?.marks, blocks[0]);
   });

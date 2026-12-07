@@ -537,6 +537,7 @@ const ko: Messages = {
     inherited: '상속됨',
     abstract: '상위 전용',
     parent: '기준 스타일',
+    nextStyle: '다음 스타일',
     font: '글꼴',
     fontAsian: '한글 글꼴',
     color: '색',

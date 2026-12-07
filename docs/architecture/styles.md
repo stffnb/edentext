@@ -20,8 +20,14 @@ unstyled headings and must agree with built-in styles, CSS, import/export behavi
 Only top-level paragraphs and headings carry `styleName`. List items and table-cell paragraphs
 use resolved formatting because their style plumbing cannot be applied as a document-level
 named style. `setParagraphStyle` changes block type for an outline style while retaining direct
-formatting. Splitting a heading starts a body paragraph; clearing direct formatting keeps the
-named style and hyperlinks.
+formatting. Clearing direct formatting keeps the named style and hyperlinks.
+
+Enter at the end of a block opens one in the style's `next` (`applyNextStyle`, run by the split in
+`pageBreak.ts`), a heading if that style has an outline level; no `next` means the style itself,
+as in both formats (ODF `style:next-style-name`, DOCX `w:next`), and a name the sheet lacks means
+Standard. A split inside the text keeps the style. The built-in headings, Title, Subtitle and
+Quotations go on in Standard, Caption in Caption. Both exports define the style a used style names
+as its next one, so the reference resolves; the style manager's paragraph tab sets it.
 
 `styleCss` projects resolved styles into document-scoped CSS. Heading fallbacks apply only to
 headings without a style name. A paragraph style's rules (`borderTop`…, `'<W>pt <line> #RRGGBB'`)

@@ -536,6 +536,7 @@ const zhHant: Messages = {
     inherited: '繼承',
     abstract: '僅供繼承',
     parent: '繼承自',
+    nextStyle: '下一個樣式',
     font: '字型',
     fontAsian: '中文字型',
     color: '色彩',

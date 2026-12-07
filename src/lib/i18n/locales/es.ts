@@ -534,6 +534,7 @@ const es: Messages = {
     inherited: 'heredado',
     abstract: 'solo como padre',
     parent: 'Hereda de',
+    nextStyle: 'Estilo siguiente',
     font: 'Tipo de letra',
     fontAsian: 'Tipo de letra para texto asiático',
     color: 'Color',

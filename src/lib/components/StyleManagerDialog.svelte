@@ -371,7 +371,7 @@
     if (!info) return;
     const name = uniqueStyleName(sheet, t().styles.newName);
     const own = styleDelta(info.shown, resolveStyle(sheet, info.current));
-    putStyle({ name, parent: info.current, next: info.current, para: own.para, text: own.text });
+    putStyle({ name, parent: info.current, next: sheet.paragraph[info.current]?.next ?? null, para: own.para, text: own.text });
     // The formatting now lives in the style, so the block drops it (LibreOffice's behavior).
     editor.commands.setParagraphStyle(name);
     editor.commands.clearDirectFormatting();
@@ -816,6 +816,14 @@
             {#each parentOptions as name}<option value={name}>{styleLabel(name)}</option>{/each}
           </select>
         </label>
+        {#if !isChar}
+          <!-- No next style means the style itself, as in both file formats. -->
+          <label>{t().styles.nextStyle}
+            <select value={style.next ?? style.name} onchange={(e) => putStyle({ ...style, next: e.currentTarget.value === style.name ? null : e.currentTarget.value }, family)}>
+              {#each Object.keys(styles) as name}<option value={name}>{styleLabel(name)}</option>{/each}
+            </select>
+          </label>
+        {/if}
         {/if}
 
         <!-- Font, size and colour share one row; the size needs only its value's width. -->

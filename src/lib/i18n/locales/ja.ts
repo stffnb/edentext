@@ -536,6 +536,7 @@ const ja: Messages = {
     inherited: '継承',
     abstract: '親スタイルのみ',
     parent: '継承元',
+    nextStyle: '次のスタイル',
     font: 'フォント',
     fontAsian: '日本語用のフォント',
     color: '色',

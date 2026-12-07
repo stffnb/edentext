@@ -542,6 +542,7 @@ const ru: Messages = {
     inherited: 'унаследовано',
     abstract: 'только родительский',
     parent: 'Наследует от',
+    nextStyle: 'Следующий стиль',
     font: 'Шрифт',
     fontAsian: 'Шрифт азиатского текста',
     color: 'Цвет',

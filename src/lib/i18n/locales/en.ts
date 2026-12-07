@@ -541,6 +541,7 @@ const en = {
     inherited: 'inherited',
     abstract: 'parent only',
     parent: 'Inherits from',
+    nextStyle: 'Style for following paragraph',
     font: 'Font',
     fontAsian: 'Asian text font',
     color: 'Color',

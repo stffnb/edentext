@@ -1,5 +1,5 @@
 import { Extension, commands as core } from '@tiptap/core';
-import { Plugin, TextSelection } from '@tiptap/pm/state';
+import { NodeSelection, Plugin, TextSelection } from '@tiptap/pm/state';
 import { AddMarkStep, RemoveMarkStep, ReplaceAroundStep, ReplaceStep } from '@tiptap/pm/transform';
 import { DEFAULT_SHORTCUTS } from '../shortcuts';
 import { changedRanges } from '../changedRanges';
@@ -46,13 +46,18 @@ declare module '@tiptap/core' {
 // selection only enters whole, and the split then lands between blocks. A plain delete
 // keeps the selection's start where the split goes.
 type SplitProps = Parameters<ReturnType<typeof core.splitBlock>>[0];
+// Enter at a block's end opens the block its style names as the next one (applyNextStyle).
 function splitOverSelection(options: Parameters<typeof core.splitBlock>[0], props: SplitProps): boolean {
   const sel = props.tr.selection;
+  const block = sel.$from.parent;
+  const atEnd = sel.$to.parentOffset === sel.$to.parent.content.size && !(sel instanceof NodeSelection);
   if (props.dispatch && sel instanceof TextSelection && !sel.empty) {
     props.tr.delete(sel.from, sel.to);
     props.tr.setSelection(TextSelection.near(props.tr.doc.resolve(sel.from)));
   }
-  return core.splitBlock(options)(props);
+  const split = core.splitBlock(options)(props);
+  if (split && atEnd && props.dispatch && props.commands.applyNextStyle) props.commands.applyNextStyle(block);
+  return split;
 }
 
 /** The split a zone has of what `PageBreak` does for the body. */

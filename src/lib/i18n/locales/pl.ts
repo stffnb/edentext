@@ -549,6 +549,7 @@ const pl: Messages = {
     inherited: 'dziedziczony',
     abstract: 'tylko nadrzędny',
     parent: 'Oparty na',
+    nextStyle: 'Następny styl',
     font: 'Czcionka',
     fontAsian: 'Czcionka tekstu azjatyckiego',
     color: 'Kolor',

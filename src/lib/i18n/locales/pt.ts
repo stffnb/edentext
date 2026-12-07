@@ -533,6 +533,7 @@ const pt: Messages = {
     inherited: 'herdado',
     abstract: 'apenas base',
     parent: 'Herda de',
+    nextStyle: 'Estilo seguinte',
     font: 'Tipo de letra',
     fontAsian: 'Tipo de letra de texto asiático',
     color: 'Cor',

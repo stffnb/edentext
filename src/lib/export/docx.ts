@@ -3843,10 +3843,12 @@ function noteStyleName(node: TiptapNode): string | null {
 // plus the user styles the document references, each with its parent chain.
 function usedStyleNames(doc: TiptapNode, sheet: StyleSheet): Set<string> {
   const used = new Set<string>();
-  const addChain = (name: string) => {
-    let cur: string | null | undefined = name;
+  // A style's parent chain, and the style it names as the next one, so its reference resolves.
+  const addChain = (name: string | null | undefined) => {
+    let cur = name;
     while (cur && sheet.paragraph[cur] && !used.has(cur)) {
       used.add(cur);
+      addChain(sheet.paragraph[cur].next);
       cur = sheet.paragraph[cur].parent;
     }
   };
