@@ -6,7 +6,7 @@ import { buildDocx } from '../../src/lib/export/docx';
 import { importOdt } from '../../src/lib/import/odt';
 import { importDocx } from '../../src/lib/import/docx';
 import { EMPTY_HF_SET, type HfSet } from '../../src/lib/storage/headerFooter';
-import { applySetup, setupOf, type DocSetup } from '../../src/lib/components/sectionSetup';
+import { applySetup, pinForFirst, setupOf, type DocSetup } from '../../src/lib/components/sectionSetup';
 
 type N = any;
 
@@ -67,6 +67,26 @@ describe('page setup scope', () => {
       expect(s.differentFirstPage).toBe(true);
       expect(read.hfSections?.[0].differentFirstPage).toBe(false);
       expect(s.distances?.header ?? read.headerDistanceCm).toBeCloseTo(0.8, 1);
+    }
+  });
+
+  it('gives the first section its own paper and page-number format, the later ones keeping theirs', async () => {
+    const was = { format: 'A4', orientation: 'portrait', pageNumberFormat: '1' } as const;
+    const sets = pinForFirst([], 3, base, was, { orientation: 'landscape', pageNumberFormat: 'i' });
+    expect(sets.map((s) => [s.orientation, s.pageNumberFormat])).toEqual([['portrait', '1'], ['portrait', '1']]);
+    // A section with its own value keeps it.
+    const own = pinForFirst([{ ...EMPTY_HF_SET, pageNumberFormat: 'A' }], 2, base, was, { pageNumberFormat: 'i' });
+    expect(own[0].pageNumberFormat).toBe('A');
+
+    const doc: N = { type: 'doc', content: [P('front'), P('body', { sectionBreak: true, breakBefore: 'page' })] };
+    const hf = { header: null, footer: null, pageCount: 2, sections: [EMPTY_HF_SET, ...sets.slice(0, 1)] };
+    const numbering = { format: 'i', start: 1 } as const;
+    const odt = await buildOdt(doc, base.margins, 'landscape', hf as never, null, 'A4', undefined, undefined, undefined, undefined, undefined, undefined, undefined, numbering as never);
+    const docx = await buildDocx(doc, base.margins, 'landscape', hf as never, null, 'A4', undefined, undefined, undefined, undefined, undefined, undefined, undefined, numbering as never);
+    for (const read of [importOdt(odt), await importDocx(docx)]) {
+      expect([read.orientation, read.pageNumbering?.format]).toEqual(['landscape', 'i']);
+      const s = read.hfSections?.[1] as HfSet;
+      expect([s.orientation ?? read.orientation, s.pageNumberFormat ?? read.pageNumbering?.format]).toEqual(['portrait', '1']);
     }
   });
 });

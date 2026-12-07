@@ -8,6 +8,7 @@ import type { PageFormat } from '../storage/pageFormat';
 import type { Orientation } from '../storage/pageOrientation';
 import type { PageMargins } from '../storage/pageMargins';
 import type { PageNumbering } from '../storage/pageNumbering';
+import type { NoteNumFormat } from '../storage/noteSettings';
 import { opensSection, sectionAtPos, sectionOpenerIn, sectionOpeners } from '../utils/sectionOpener';
 export { removedSections } from '../utils/sectionOpener';
 
@@ -83,6 +84,22 @@ export function withSectionProps(sections: HfSet[], section: number, props: Part
   const out = withSection(sections, section).slice();
   out[section - 1] = { ...out[section - 1], ...props };
   return out;
+}
+
+/** The first section's paper, orientation and page-number format: the document's own values. */
+export type FirstOwn = { format: PageFormat; orientation: Orientation; pageNumberFormat: NoteNumFormat };
+
+/** Gives the first section a value of its own (`doc` its setup, `was` the document's
+ *  values before the change): every later section that took the document's value for a
+ *  changed key keeps the old one, so only the first section's pages change. The caller
+ *  then sets the document's value. */
+export function pinForFirst(sections: HfSet[], count: number, doc: DocSetup, was: FirstOwn, props: { [K in keyof FirstOwn]?: FirstOwn[K] | null }): HfSet[] {
+  const keys = (Object.keys(props) as (keyof FirstOwn)[]).filter((k) => props[k] != null && props[k] !== was[k]);
+  if (!keys.length || count < 2) return sections;
+  return everySection(sections, count, doc).map((s) => {
+    const pin = Object.fromEntries(keys.filter((k) => s[k] == null).map((k) => [k, was[k]]));
+    return Object.keys(pin).length ? { ...s, ...pin } : s;
+  });
 }
 
 /** Whether a page setup change goes to the cursor's section or to every section. */

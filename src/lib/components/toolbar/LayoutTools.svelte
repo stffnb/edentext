@@ -8,7 +8,7 @@
   import IslandMenu from './IslandMenu.svelte';
   import PageDecorDialog from '../PageDecorDialog.svelte';
   import { closeMenu } from '../ribbon/menu.svelte';
-  import { MARGIN_PRESETS, SECTION_STARTS, MAX_COLUMN_COUNT, columnState, insertSectionBreak, sectionAt, sectionBreakHere, sectionStartLabel, sectionStartOf, sectionValue, setSectionStart, withSectionProps, type SectionStart } from '../sectionSetup';
+  import { MARGIN_PRESETS, SECTION_STARTS, MAX_COLUMN_COUNT, columnState, insertSectionBreak, sectionAt, sectionBreakHere, sectionStartLabel, sectionStartOf, sectionValue, setSectionStart, withSectionProps, pinForFirst, type SectionStart } from '../sectionSetup';
   import { uniformBlockAttr } from '../../utils/selectionFormat';
   import { PAGE_FORMAT_CM, formatDimsCm, isNamedFormat, pageDimsCm, sizeSetup, type NamedPageFormat, type PageFormat } from '../../storage/pageFormat';
   import { DEFAULT_MARGINS, marginAxisLabel, withMirrored, type PageMargins } from '../../storage/pageMargins';
@@ -63,8 +63,11 @@
   // Word's "apply to this section": the section's own page setup, null where it takes the document's.
   // In an open header or footer the section is its page's, not the zone editor's own count.
   let section = $derived(tick >= 0 && editor ? (hfActive ? pageSetup.section : sectionAt(editor.state)) : 0);
-  let sectionFormat = $derived(sectionValue(extraHfSections, section, 'format'));
-  let sectionOrientation = $derived(sectionValue(extraHfSections, section, 'orientation'));
+  // The first section's own values are the document's: with later sections, it can set them alone.
+  let ownSection = $derived(section > 0 || pageSetup.count > 1);
+  let sectionFormat = $derived(section > 0 ? sectionValue(extraHfSections, section, 'format') : pageFormat);
+  let sectionOrientation = $derived(section > 0 ? sectionValue(extraHfSections, section, 'orientation') : pageOrientation);
+  let sectionNumFormat = $derived(section > 0 ? sectionValue(extraHfSections, section, 'pageNumberFormat') : pageNumbering.format);
   let sectionStart = $derived(tick >= 0 && editor && section > 0 ? sectionStartOf(editor.state, extraHfSections, section) : null);
   function addSectionBreak(start: SectionStart): void {
     closeMenu();
@@ -79,7 +82,15 @@
   let sectionPageStart = $derived(sectionValue(extraHfSections, section, 'pageNumberStart'));
 
   function setSectionProp(props: Partial<HfSet>): void {
-    extraHfSections = withSectionProps(extraHfSections, section, props);
+    if (section > 0) {
+      extraHfSections = withSectionProps(extraHfSections, section, props);
+      return;
+    }
+    const was = { format: pageFormat, orientation: pageOrientation, pageNumberFormat: pageNumbering.format };
+    extraHfSections = pinForFirst(extraHfSections, pageSetup.count, pageSetup.shown, was, props);
+    if (props.format) pageFormat = props.format;
+    if (props.orientation) pageOrientation = props.orientation;
+    if (props.pageNumberFormat) pageNumbering = { ...pageNumbering, format: props.pageNumberFormat };
   }
 
   const FORMATS = Object.keys(PAGE_FORMAT_CM) as NamedPageFormat[];
@@ -173,12 +184,14 @@
     {#each (['portrait', 'landscape'] as const) as o}
       <button data-cmd={`orientation-${o}`} class:selected={pageOrientation === o} onclick={() => { closeMenu(); pageOrientation = o; }}>{t().toolbarExpanded[o]}</button>
     {/each}
-    {#if section > 0}
+    {#if ownSection}
       <div class="im-label">{t().ribbon.thisSection}</div>
       {#each (['portrait', 'landscape'] as const) as o}
         <button class:selected={sectionOrientation === o} onclick={() => { closeMenu(); setSectionProp({ orientation: o }); }}>{t().toolbarExpanded[o]}</button>
       {/each}
-      <button class:selected={sectionOrientation === null} onclick={() => { closeMenu(); setSectionProp({ orientation: null }); }}>{t().ribbon.likeDocument}</button>
+      {#if section > 0}
+        <button class:selected={sectionOrientation === null} onclick={() => { closeMenu(); setSectionProp({ orientation: null }); }}>{t().ribbon.likeDocument}</button>
+      {/if}
     {/if}
   </IslandMenu>
 
@@ -208,7 +221,7 @@
         </label>
       {/each}
     </div>
-    {#if section > 0}
+    {#if ownSection}
       <div class="im-label">{t().ribbon.thisSection}</div>
       {#each FORMATS as f}
         <button class:selected={sectionFormat === f} onclick={() => { closeMenu(); setSectionProp({ format: f }); }}>{t().toolbarExpanded.pageFormats[f]}</button>
@@ -216,7 +229,9 @@
       {#if sectionFormat && !isNamedFormat(sectionFormat)}
         <button class="selected" onclick={closeMenu}>{t().toolbarExpanded.pageFormatCustom}</button>
       {/if}
-      <button class:selected={sectionFormat === null} onclick={() => { closeMenu(); setSectionProp({ format: null }); }}>{t().ribbon.likeDocument}</button>
+      {#if section > 0}
+        <button class:selected={sectionFormat === null} onclick={() => { closeMenu(); setSectionProp({ format: null }); }}>{t().ribbon.likeDocument}</button>
+      {/if}
     {/if}
   </IslandMenu>
 
@@ -290,8 +305,15 @@
       <input type="number" min="1" max="9999" value={pageNumbering.start}
         onchange={(e) => (pageNumbering = { ...pageNumbering, start: clampPageStart(Number(e.currentTarget.value)) })} />
     </label>
-    {#if section > 0}
+    {#if ownSection}
       <div class="im-label">{t().ribbon.thisSection}</div>
+      {#each PAGE_NUM_FORMATS as f}
+        <button class:selected={sectionNumFormat === f} onclick={() => setSectionProp({ pageNumberFormat: f })}>
+          <span dir="ltr">{[1, 2, 3].map((n) => formatOrdinal(n, f)).join(', ')}</span>
+        </button>
+      {/each}
+      {#if section > 0}
+      <button class:selected={sectionNumFormat === null} onclick={() => setSectionProp({ pageNumberFormat: null })}>{t().ribbon.likeDocument}</button>
       <label class="im-row">
         <input type="radio" checked={sectionPageStart == null} onchange={() => setSectionProp({ pageNumberStart: null })} />
         {t().ribbon.pageNumberContinue}
@@ -302,6 +324,7 @@
         <input type="number" min="1" max="9999" disabled={sectionPageStart == null} value={sectionPageStart ?? ''}
           onchange={(e) => setSectionProp({ pageNumberStart: clampPageStart(Number(e.currentTarget.value)) })} />
       </label>
+    {/if}
     {/if}
   </IslandMenu>
   <IslandMenu id="lineNum" icon="lineNumbers" cmd="lineNumbers" title={t().lineNumbers.title} active={lineNumbering.on}>

@@ -6,7 +6,7 @@
   import RibbonButton from '../RibbonButton.svelte';
   import { anchored, clickOutside, isMenuOpen, toggleMenu, closeMenu } from '../menu.svelte';
   import { uniformBlockAttr } from '../../../utils/selectionFormat';
-  import { MARGIN_PRESETS, SECTION_STARTS, MAX_COLUMN_COUNT, columnState, insertSectionBreak, sectionAt, sectionBreakHere, sectionStartLabel, sectionStartOf, sectionValue, setSectionStart, withSectionProps, type SectionStart } from '../../sectionSetup';
+  import { MARGIN_PRESETS, SECTION_STARTS, MAX_COLUMN_COUNT, columnState, insertSectionBreak, sectionAt, sectionBreakHere, sectionStartLabel, sectionStartOf, sectionValue, setSectionStart, withSectionProps, pinForFirst, type SectionStart } from '../../sectionSetup';
   import { PAGE_FORMAT_CM, formatDimsCm, isNamedFormat, pageDimsCm, sizeSetup, type NamedPageFormat, type PageFormat } from '../../../storage/pageFormat';
   import { DEFAULT_MARGINS, marginAxisLabel, withMirrored, type PageMargins } from '../../../storage/pageMargins';
   import type { Orientation } from '../../../storage/pageOrientation';
@@ -63,15 +63,26 @@
   let currentSection = $derived(tick >= 0 && editor ? (hfActive ? pageSetup.section : sectionAt(editor.state)) : 0);
   // The paper and orientation the section sets itself — null where it takes the
   // document's, so the menu can mark that row instead of one it never chose.
-  let sectionFormat = $derived(sectionValue(extraHfSections, currentSection, 'format'));
-  let sectionOrientation = $derived(sectionValue(extraHfSections, currentSection, 'orientation'));
+  // The first section's own values are the document's: with later sections, it can set them alone.
+  let ownSection = $derived(currentSection > 0 || pageSetup.count > 1);
+  let sectionFormat = $derived(currentSection > 0 ? sectionValue(extraHfSections, currentSection, 'format') : pageFormat);
+  let sectionOrientation = $derived(currentSection > 0 ? sectionValue(extraHfSections, currentSection, 'orientation') : pageOrientation);
+  let sectionNumFormat = $derived(currentSection > 0 ? sectionValue(extraHfSections, currentSection, 'pageNumberFormat') : pageNumbering.format);
 
   function setSectionOrientation(o: Orientation | null): void {
     setSectionProp({ orientation: o });
   }
 
   function setSectionProp(props: Partial<HfSet>): void {
-    extraHfSections = withSectionProps(extraHfSections, currentSection, props);
+    if (currentSection > 0) {
+      extraHfSections = withSectionProps(extraHfSections, currentSection, props);
+      return;
+    }
+    const was = { format: pageFormat, orientation: pageOrientation, pageNumberFormat: pageNumbering.format };
+    extraHfSections = pinForFirst(extraHfSections, pageSetup.count, pageSetup.shown, was, props);
+    if (props.format) pageFormat = props.format;
+    if (props.orientation) pageOrientation = props.orientation;
+    if (props.pageNumberFormat) pageNumbering = { ...pageNumbering, format: props.pageNumberFormat };
   }
 
   // How this section begins (Word's Layout ▸ Section start): its first block's page break
@@ -204,12 +215,14 @@
         {#each (['portrait', 'landscape'] as const) as o}
           <button data-cmd={`orientation-${o}`} class:selected={pageOrientation === o} onclick={() => { closeMenu(); pageOrientation = o; }}>{t().toolbarExpanded[o]}</button>
         {/each}
-        {#if currentSection > 0}
+        {#if ownSection}
           <div class="rb-menu-label">{t().ribbon.thisSection}</div>
           {#each (['portrait', 'landscape'] as const) as o}
             <button class:selected={sectionOrientation === o} onclick={() => { closeMenu(); setSectionOrientation(o); }}>{t().toolbarExpanded[o]}</button>
           {/each}
-          <button class:selected={sectionOrientation === null} onclick={() => { closeMenu(); setSectionOrientation(null); }}>{t().ribbon.likeDocument}</button>
+          {#if currentSection > 0}
+            <button class:selected={sectionOrientation === null} onclick={() => { closeMenu(); setSectionOrientation(null); }}>{t().ribbon.likeDocument}</button>
+          {/if}
         {/if}
       </div>
     {/if}
@@ -251,7 +264,7 @@
               </label>
             {/each}
           </div>
-          {#if currentSection > 0}
+          {#if ownSection}
             <div class="rb-menu-label">{t().ribbon.thisSection}</div>
             {#each FORMATS as f}
               <button class:selected={sectionFormat === f} onclick={() => { closeMenu(); setSectionProp({ format: f }); }}>
@@ -261,7 +274,9 @@
             {#if sectionFormat && !isNamedFormat(sectionFormat)}
               <button class="selected" onclick={closeMenu}>{t().toolbarExpanded.pageFormatCustom}</button>
             {/if}
-            <button class:selected={sectionFormat === null} onclick={() => { closeMenu(); setSectionProp({ format: null }); }}>{t().ribbon.likeDocument}</button>
+            {#if currentSection > 0}
+              <button class:selected={sectionFormat === null} onclick={() => { closeMenu(); setSectionProp({ format: null }); }}>{t().ribbon.likeDocument}</button>
+            {/if}
           {/if}
         </div>
       </div>
@@ -417,8 +432,15 @@
               onchange={(e) => (pageNumbering = { ...pageNumbering, start: clampPageStart(Number(e.currentTarget.value)) })}
             />
           </label>
-          {#if currentSection > 0}
+          {#if ownSection}
             <div class="rb-menu-label">{t().ribbon.thisSection}</div>
+            {#each PAGE_NUM_FORMATS as f}
+              <button data-cmd={`sectionPageNumberFormat-${f}`} class:selected={sectionNumFormat === f} onclick={() => setSectionProp({ pageNumberFormat: f })}>
+                <span dir="ltr">{[1, 2, 3].map((n) => formatOrdinal(n, f)).join(', ')}</span>
+              </button>
+            {/each}
+            {#if currentSection > 0}
+            <button class:selected={sectionNumFormat === null} onclick={() => setSectionProp({ pageNumberFormat: null })}>{t().ribbon.likeDocument}</button>
             <label class="check-row">
               <input
                 type="radio"
@@ -444,6 +466,7 @@
                 onchange={(e) => setSectionProp({ pageNumberStart: clampPageStart(Number(e.currentTarget.value)) })}
               />
             </label>
+          {/if}
           {/if}
         </div>
       {/if}
