@@ -112,6 +112,8 @@ declare module '@tiptap/core' {
   }
 }
 
+// The attributes a run format is written in without a style (`language.ts`, `textEffects.ts`).
+const RUN_FORMAT_ATTR = /^(?:lang|data-lang-asian|data-text-fx-raw|data-text-border(?:-pad)?|data-(?:outline|shadow|relief|text-outline|text-shadow|text-glow))$/;
 const pxToPt = (size: string): string | null => {
   const px = /^([\d.]+)px$/.exec(size)?.[1];
   return px ? `${Math.round(Number(px) * 0.75 * 10) / 10}pt` : size || null;
@@ -153,7 +155,14 @@ export const extensions = [
   // writes last — so each drops the other instead of stacking with it.
   Subscript.extend({ excludes: 'subscript superscript' }),
   Superscript.extend({ excludes: 'subscript superscript' }),
-  TextStyle,
+  // TipTap reads only a span with a style; a run format written as an attribute alone (a
+  // language, the w14 effects kept for DOCX) comes back from a copy too.
+  TextStyle.extend({
+    parseHTML() {
+      return [...(this.parent?.() ?? []), { tag: 'span:not([style])', consuming: false, getAttrs: (el: HTMLElement) =>
+        el.getAttributeNames().some((n) => RUN_FORMAT_ATTR.test(n)) && null }];
+    },
+  }),
   FontFamily,
   // The browser's own editing and a web page's paste style a size in px; the model, the
   // size box and both formats count in pt.

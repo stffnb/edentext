@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { getSchema } from '@tiptap/core';
-import { DOMParser as PMDOMParser, Fragment, Slice } from '@tiptap/pm/model';
+import { DOMParser as PMDOMParser, DOMSerializer, Fragment, Slice } from '@tiptap/pm/model';
 import { extensions } from '../../src/lib/editor/extensions';
 import { dropRemoteImages, localPastedHtml, PASTE_NOTICE_EVENT, withoutPictureSquares, unwrapPastedBoxes, flattenToInline, plainPastedSpaces } from '../../src/lib/editor/paste';
 
@@ -162,6 +162,22 @@ ${style}
     pasting(rtf, () => expect(pictures(parse(html))).toEqual({ out: ['data:image/png;base64,', 'data:image/png;base64,'], text: 'Before  middle ' }));
     pasting(`{\\rtf1 ${pict}}`, () => expect(pictures(parse(html))).toEqual({ out: [], text: 'Before Pic 1 middle Pic 2' }));
     expect(pictures(parse(html))).toEqual({ out: [], text: 'Before Pic 1 middle Pic 2' });
+  });
+});
+
+describe('a copy pasted back into the editor', () => {
+  it('keeps every run format, one carried only by a data or lang attribute too', () => {
+    const runs: Record<string, unknown>[] = [
+      { textFxRaw: [{ n: 'props3d', a: { extrusionH: '57150' } }] }, { lang: 'en-GB' }, { langAsian: 'ja-JP' },
+      { color: '#C00000' }, { textGlow: { color: '#FFC000', alpha: 0.6, radiusPt: 8 } },
+    ];
+    for (const attrs of runs) {
+      const p = schema.nodes.paragraph.create(null, schema.text('run', [schema.marks.textStyle.create(attrs)]));
+      const dom = document.createElement('div');
+      dom.append(DOMSerializer.fromSchema(schema).serializeFragment(Fragment.from(p)));
+      const back = PMDOMParser.fromSchema(schema).parse(dom).firstChild!.firstChild!;
+      expect([JSON.stringify(attrs), back.marks.map((m) => m.toJSON())]).toEqual([JSON.stringify(attrs), [schema.marks.textStyle.create(attrs).toJSON()]]);
+    }
   });
 });
 
