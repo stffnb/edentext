@@ -1239,6 +1239,8 @@ const ar: Messages = {
     restartNumbering: 'إعادة بدء الترقيم',
     setNumberingValue: 'تعيين قيمة الترقيم…',
     numberingValueLabel: 'الرقم الذي يبدأ به هذا البند',
+    numberFormat: 'تنسيق الرقم…',
+    numberFormatLabel: 'تنسيق الرقم (‎#‎ مكان الرقم، مثل (#) أو § #)',
   },
   about: {
     label: 'حول EdenText',

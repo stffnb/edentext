@@ -119,6 +119,25 @@ export const ORDERED_LIST_TYPES: OrderedTypeDef[] = [
 
 const BY_KEY = new Map<string, OrderedTypeDef>(ORDERED_LIST_TYPES.map(t => [t.key, t]));
 
+// A list's own label text around the number ("(1)", "§ 1"), as the `numPrefix`/`numSuffix`
+// attrs: only what the type's own label does not already say. A script's type keeps its
+// own suffix unless a prefix comes with it, as the importers always did.
+export function numAffixAttrs(key: string, prefix: string | null | undefined, suffix: string | null | undefined): { numPrefix?: string; numSuffix?: string } {
+  const def = orderedTypeDef(key);
+  const out: { numPrefix?: string; numSuffix?: string } = {};
+  if (prefix) out.numPrefix = prefix;
+  if (suffix != null && suffix !== def.numSuffix && (prefix || !def.script) && !def.multilevel) out.numSuffix = suffix;
+  return out;
+}
+
+// The label a list shows around its number: its own affixes, else the type's suffix.
+export function numAffixes(attrs: { numPrefix?: unknown; numSuffix?: unknown } | null | undefined, def: OrderedTypeDef): { prefix: string; suffix: string } {
+  return {
+    prefix: typeof attrs?.numPrefix === 'string' ? attrs.numPrefix : '',
+    suffix: typeof attrs?.numSuffix === 'string' ? attrs.numSuffix : def.numSuffix,
+  };
+}
+
 export function orderedTypeDef(key: string | null | undefined): OrderedTypeDef {
   return BY_KEY.get(key ?? DEFAULT_ORDERED_TYPE) ?? BY_KEY.get(DEFAULT_ORDERED_TYPE)!;
 }

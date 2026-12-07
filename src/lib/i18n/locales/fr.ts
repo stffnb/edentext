@@ -1230,6 +1230,8 @@ const fr: Messages = {
     restartNumbering: 'Recommencer la numérotation',
     setNumberingValue: 'Définir la valeur de numérotation…',
     numberingValueLabel: 'Numéro de cet élément',
+    numberFormat: 'Format de numéro…',
+    numberFormatLabel: 'Format de numéro (# remplace le numéro, par ex. (#) ou § #)',
   },
   about: {
     label: 'À propos d’EdenText',

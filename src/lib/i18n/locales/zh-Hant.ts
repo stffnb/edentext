@@ -1222,6 +1222,8 @@ const zhHant: Messages = {
     restartNumbering: '重新開始編號',
     setNumberingValue: '設定編號值…',
     numberingValueLabel: '此項目的編號',
+    numberFormat: '編號格式…',
+    numberFormatLabel: '編號格式（# 代表編號，例如 (#) 或 第#條）',
   },
   about: {
     label: '關於 EdenText',

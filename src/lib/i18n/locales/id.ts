@@ -1218,6 +1218,8 @@ const id: Messages = {
     restartNumbering: 'Mulai Ulang Penomoran',
     setNumberingValue: 'Atur Nilai Penomoran…',
     numberingValueLabel: 'Nomor untuk butir ini',
+    numberFormat: 'Format nomor…',
+    numberFormatLabel: 'Format nomor (# adalah nomornya, misalnya (#) atau § #)',
   },
   about: {
     label: 'Tentang EdenText',

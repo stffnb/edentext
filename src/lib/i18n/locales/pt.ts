@@ -1220,6 +1220,8 @@ const pt: Messages = {
     restartNumbering: 'Reiniciar numeração',
     setNumberingValue: 'Definir valor de numeração…',
     numberingValueLabel: 'Número deste item',
+    numberFormat: 'Formato do número…',
+    numberFormatLabel: 'Formato do número (# é o número, por exemplo (#) ou § #)',
   },
   about: {
     label: 'Acerca do EdenText',

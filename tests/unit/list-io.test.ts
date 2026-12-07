@@ -50,6 +50,33 @@ describe('a list label', () => {
   });
 });
 
+// A number's own text around it ("(1)", "§ 1"): Word's lvlText, ODF's num-prefix/-suffix.
+describe('a numbering prefix and suffix', () => {
+  const affixes = (doc: N) => {
+    const { listStyleType = null, numPrefix = null, numSuffix = null } = listOf(doc, 'orderedList').attrs ?? {};
+    return { listStyleType, numPrefix, numSuffix };
+  };
+  const docx = (lvlText: string) => imported(numItem('one', NUM()) + numItem('two', NUM()),
+    { numbering: numbering(`<w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="${lvlText}"/><w:lvlJc w:val="left"/>`) }).content;
+  it.each([
+    ['(%1)', { listStyleType: 'decimal-paren', numPrefix: '(', numSuffix: null }],
+    ['§ %1', { listStyleType: null, numPrefix: '§ ', numSuffix: '' }],
+    ['Step %1:', { listStyleType: null, numPrefix: 'Step ', numSuffix: ':' }],
+    ['%1.', { listStyleType: null, numPrefix: null, numSuffix: null }],
+  ])('%s imports and survives DOCX and ODT round trips', async (lvlText, want) => {
+    const doc = docx(lvlText);
+    expect(affixes(doc)).toEqual(want);
+    expect((await roundTrips(doc)).map(affixes)).toEqual([want, want]);
+  });
+  it('reads ODF num-prefix and num-suffix', async () => {
+    const xml = `<office:document-content ${ODF_NS} office:version="1.3"><office:automatic-styles><text:list-style style:name="L1">`
+      + '<text:list-level-style-number text:level="1" style:num-prefix="§ " style:num-suffix="" style:num-format="1"/></text:list-style></office:automatic-styles>'
+      + '<office:body><office:text><text:list text:style-name="L1"><text:list-item><text:p>one</text:p></text:list-item></text:list></office:text></office:body></office:document-content>';
+    const doc = (await importOdt(zipSync({ mimetype: strToU8('application/vnd.oasis.opendocument.text'), 'content.xml': strToU8(xml) }))).content;
+    expect(affixes(doc)).toEqual({ listStyleType: null, numPrefix: '§ ', numSuffix: '' });
+  });
+});
+
 // Word's w:lvl/w:pPr/w:ind w:left and ODF's label-alignment fo:margin-left are absolute;
 // the editor nests one step per level, so the attr is the step past the level above.
 describe('list level indents', () => {

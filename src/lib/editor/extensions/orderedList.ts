@@ -85,6 +85,19 @@ function outlineFor(key: OrderedListType): OutlineNumbering {
   }));
 }
 
+const cssString = (v: string): string => `"${v.replace(/[\\"]/g, '\\$&').replace(/\n/g, ' ')}"`;
+const affixAttr = (name: string, data: string, prop: string) => ({
+  default: null,
+  parseHTML: (element: HTMLElement) => element.getAttribute(data),
+  renderHTML: (attributes: Record<string, unknown>) => {
+    const v = attributes[name];
+    if (typeof v === 'string') return { [data]: v, style: `${prop}: ${cssString(v)}` };
+    // Beside the other affix, the one left unset must not inherit an outer list's.
+    const other = attributes[name === 'numPrefix' ? 'numSuffix' : 'numPrefix'];
+    return typeof other === 'string' ? { style: `${prop}: initial` } : {};
+  },
+});
+
 // OrderedList with a `listStyleType` attr (an ORDERED_LIST_TYPES key; null = the
 // per-depth default cycle 1. → a. → i.), rendered as `data-list-style` on the <ol>:
 // editor.css maps it to the on-screen marker, export/odt.ts to style:num-format.
@@ -114,6 +127,10 @@ export const OrderedList = OrderedListBase.extend<{ headingNumbering: HeadingNum
           return v ? { 'data-list-style': v } : {};
         },
       },
+      // The list's own label text before and after the number ("(1)", "§ 1"); null keeps
+      // the type's. editor.css draws them from --num-prefix/--num-suffix, pdf.ts from the data.
+      numPrefix: affixAttr('numPrefix', 'data-num-prefix', '--num-prefix'),
+      numSuffix: affixAttr('numSuffix', 'data-num-suffix', '--num-suffix'),
     };
   },
 

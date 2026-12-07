@@ -23,7 +23,7 @@ import { OPEN_BOOKMARK_DIALOG_EVENT, bookmarkNames } from './extensions/bookmark
 import { OPEN_CROSS_REF_DIALOG_EVENT, hasRefTargets } from './extensions/crossReference';
 import { OPEN_THESAURUS_EVENT } from '../spell/thesaurus';
 import { outerOrderedListAt } from './extensions/listStyle';
-import { askNumberingValue } from './numberingValue';
+import { askNumberingValue, askNumberFormat } from './numberingValue';
 import { changesAt } from './extensions/trackChanges';
 import { noteAt } from './extensions/notes';
 import { whenUnlocked } from '../storage/trackChanges.svelte';
@@ -159,6 +159,7 @@ export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; g
       { kind: 'item', label: m.continueNumbering, disabled: !canContinue || !!node.attrs.continueNumbering, run: setNumbering(true) },
       { kind: 'item', label: m.restartNumbering, disabled: !node.attrs.continueNumbering && node.attrs.start === 1, run: setNumbering(false) },
       { kind: 'item', label: m.setNumberingValue, run: () => void askNumberingValue(editor) },
+      { kind: 'item', label: m.numberFormat, run: () => void askNumberFormat(editor) },
       { kind: 'sep' },
     );
   }

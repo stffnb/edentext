@@ -1223,6 +1223,8 @@ const ko: Messages = {
     restartNumbering: '1부터 다시 시작',
     setNumberingValue: '번호 매기기 값 설정…',
     numberingValueLabel: '이 항목의 번호',
+    numberFormat: '번호 서식…',
+    numberFormatLabel: '번호 서식(#이 번호 자리입니다. 예: (#), 제#조)',
   },
   about: {
     label: 'EdenText 정보',

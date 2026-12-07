@@ -222,7 +222,9 @@ function listMarkerGlyph(li: HTMLElement, root: HTMLElement): string {
     // orderedList.ts's plugin resolves the effective numbering onto data-eff-list-style
     // (re-anchoring nested defaults); olDepth is only a fallback if it is absent.
     const def = effectiveOrderedDef(parent.getAttribute('data-eff-list-style'), olDepth - 1);
-    return formatOrdinal(liOrdinal(li), def.numFormat) + def.numSuffix;
+    // A list's own label text around the number (orderedList.ts's numPrefix/numSuffix).
+    return (parent.getAttribute('data-num-prefix') ?? '') + formatOrdinal(liOrdinal(li), def.numFormat)
+      + (parent.getAttribute('data-num-suffix') ?? def.numSuffix);
   }
   // Explicit bulletChar attr wins; otherwise the default cycle keyed by the number
   // of <ul> ancestors (matching editor.css's `ul ul …` depth rules).

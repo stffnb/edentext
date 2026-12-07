@@ -1236,6 +1236,8 @@ const uk: Messages = {
     restartNumbering: 'Почати нумерацію заново',
     setNumberingValue: 'Задати початкове значення…',
     numberingValueLabel: 'Номер цього пункту',
+    numberFormat: 'Формат номера…',
+    numberFormatLabel: 'Формат номера (# — це номер, наприклад (#) або § #)',
   },
   about: {
     label: 'Про EdenText',

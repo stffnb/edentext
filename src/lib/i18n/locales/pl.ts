@@ -1241,6 +1241,8 @@ const pl: Messages = {
     restartNumbering: 'Rozpocznij numerowanie od nowa',
     setNumberingValue: 'Ustaw wartość numerowania…',
     numberingValueLabel: 'Numer tego elementu',
+    numberFormat: 'Format numeru…',
+    numberFormatLabel: 'Format numeru (# oznacza numer, np. (#) albo § #)',
   },
   about: {
     label: 'O programie EdenText',

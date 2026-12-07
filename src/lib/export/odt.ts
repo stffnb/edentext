@@ -2989,7 +2989,10 @@ function applyParagraphBoxes(odtBytes: Uint8Array): Uint8Array {
 // odf-kit always emits ordered lists as "1." at every level. This rewrites the
 // matching L# list style per level: the depth-default cycle (1. → a. → i.), explicit
 // listStyleType attrs, or the multilevel chain (decimal + text:display-levels).
-type OrderedFmt = { numFormat: string; numSuffix: string };
+type OrderedFmt = { numFormat: string; numSuffix: string; numPrefix?: string };
+// A level's label text around its number: style:num-prefix only where there is one.
+const affixAttrs = (f: OrderedFmt): string =>
+  `${f.numPrefix ? ` style:num-prefix="${escapeXml(f.numPrefix)}"` : ''} style:num-suffix="${escapeXml(f.numSuffix)}"`;
 type OlStyleFix = { fmts: OrderedFmt[]; multilevel: boolean };
 
 const DEFAULT_ORDERED_FMTS: OrderedFmt[] = Array.from({ length: MAX_LIST_LEVELS }, (_, i) => {
@@ -3017,7 +3020,12 @@ function effOrderedKey(list: TiptapNode, style: ListStyle | null, depth: number)
 function effOrderedFmt(list: TiptapNode, cycle: OrderedCycle, style: ListStyle | null = null, depth = 0): OrderedFmt {
   const key = effOrderedKey(list, style, depth);
   const def = effectiveOrderedDefAt(key === 'multilevel' ? 'decimal' : key, cycle);
-  return { numFormat: def.numFormat, numSuffix: def.numSuffix };
+  const a = list.attrs ?? {};
+  return {
+    numFormat: def.numFormat,
+    numSuffix: typeof a.numSuffix === 'string' ? a.numSuffix : def.numSuffix,
+    ...(typeof a.numPrefix === 'string' && a.numPrefix ? { numPrefix: a.numPrefix } : {}),
+  };
 }
 
 // What a list node at a depth renders under its style — the style's level decides the
@@ -3138,7 +3146,7 @@ function applyListLevelKinds(odtBytes: Uint8Array, kinds: (LevelKindFix | null)[
           if (!fix) return m;
           if (fix.kind === 'number') {
             const disp = fix.displayLevels > 1 ? ` text:display-levels="${fix.displayLevels}"` : '';
-            return `<text:list-level-style-number${lvlAttr} ${odfNumFormatAttrs(fix.fmt.numFormat)} style:num-suffix="${escapeXml(fix.fmt.numSuffix)}"${disp}>${inner}</text:list-level-style-number>`;
+            return `<text:list-level-style-number${lvlAttr} ${odfNumFormatAttrs(fix.fmt.numFormat)}${affixAttrs(fix.fmt)}${disp}>${inner}</text:list-level-style-number>`;
           }
           return `<text:list-level-style-bullet${lvlAttr} text:bullet-char="${escapeXml(fix.char)}">${inner}</text:list-level-style-bullet>`;
         },
@@ -3162,7 +3170,7 @@ function collectOrderedListFormats(node: TiptapNode, result: (OlStyleFix | null)
       } else {
         const vec = orderedFmtVector(child, 1, DEFAULT_ORDERED_FMTS, ROOT_ORDERED_CYCLE, style);
         // odf-kit's own output is all-decimal; only an all-"1." vector needs no rewrite.
-        result.push(vec.every(f => f.numFormat === '1' && f.numSuffix === '.') ? null : { fmts: vec, multilevel: false });
+        result.push(vec.every(f => f.numFormat === '1' && f.numSuffix === '.' && !f.numPrefix) ? null : { fmts: vec, multilevel: false });
       }
     }
   }
@@ -3187,7 +3195,7 @@ function applyOrderedListFormats(odtBytes: Uint8Array, formats: (OlStyleFix | nu
         (_mm, a: string, lvl: string) => {
           const f = fix.fmts[+lvl - 1] ?? DEFAULT_ORDERED_FMTS[+lvl - 1];
           const disp = fix.multilevel && +lvl > 1 ? ` text:display-levels="${lvl}"` : '';
-          return `${a}${lvl}" ${odfNumFormatAttrs(f.numFormat)} style:num-suffix="${f.numSuffix}"${disp}`;
+          return `${a}${lvl}" ${odfNumFormatAttrs(f.numFormat)}${affixAttrs(f)}${disp}`;
         },
       ) +
       close,
@@ -3521,7 +3529,7 @@ function collectNestedListFixes(doc: TiptapNode, result: (ListDef | null)[], rep
       } else {
         const f = effOrderedFmt(list, cycle, style, depth);
         const g = governing.fmts[(depth - 1) % governing.fmts.length];
-        differs = f.numFormat !== g.numFormat || f.numSuffix !== g.numSuffix;
+        differs = f.numFormat !== g.numFormat || f.numSuffix !== g.numSuffix || (f.numPrefix ?? '') !== (g.numPrefix ?? '');
       }
       const def = differs ? listDefOf(list, depth, cycle, governing.bulletChars, governing.fmts, style, governing.kinds) : null;
       result.push(def);
@@ -3563,7 +3571,7 @@ function applyNestedListTypes(odtBytes: Uint8Array, fixes: (ListDef | null)[]): 
   const minted: string[] = [];
   const nameByKey = new Map<string, string>();
   const styleFor = (fix: ListDef): string => {
-    const key = `${fix.kinds.map(k => k[0]).join('')}|${fix.multilevel ? 'M' : ''}|${fix.fmts.map(f => f.numFormat + f.numSuffix).join('')}|${fix.bulletChars.join('')}`;
+    const key = `${fix.kinds.map(k => k[0]).join('')}|${fix.multilevel ? 'M' : ''}|${fix.fmts.map(f => `${f.numPrefix ?? ''}\u0001${f.numFormat}\u0001${f.numSuffix}`).join('\u0002')}|${fix.bulletChars.join('')}`;
     let name = nameByKey.get(key);
     if (!name) {
       name = `NL${nameByKey.size + 1}`;
@@ -3693,7 +3701,7 @@ function buildCellListStyle(
     if (opts.kinds ? opts.kinds[(level - 1) % opts.kinds.length] === 'number' : ordered) {
       const f = fmts[(level - 1) % fmts.length];
       const disp = opts.multilevel && level > 1 ? ` text:display-levels="${level}"` : '';
-      levels += `<text:list-level-style-number text:level="${level}" ${odfNumFormatAttrs(f.numFormat)} style:num-suffix="${f.numSuffix}"${disp}>${labelAlign}</text:list-level-style-number>`;
+      levels += `<text:list-level-style-number text:level="${level}" ${odfNumFormatAttrs(f.numFormat)}${affixAttrs(f)}${disp}>${labelAlign}</text:list-level-style-number>`;
     } else {
       const ch = escapeXml(bulletChars[(level - 1) % bulletChars.length]);
       levels += `<text:list-level-style-bullet text:level="${level}" text:bullet-char="${ch}">${labelAlign}</text:list-level-style-bullet>`;

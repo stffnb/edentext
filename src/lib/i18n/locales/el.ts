@@ -1236,6 +1236,8 @@ const el: Messages = {
     restartNumbering: "Επανεκκίνηση αρίθμησης",
     setNumberingValue: 'Ορισμός τιμής αρίθμησης…',
     numberingValueLabel: 'Αριθμός για αυτό το στοιχείο',
+    numberFormat: 'Μορφή αριθμού…',
+    numberFormatLabel: 'Μορφή αριθμού (το # είναι ο αριθμός, π.χ. (#) ή § #)',
   },
   about: {
     label: "Πληροφορίες για το EdenText",

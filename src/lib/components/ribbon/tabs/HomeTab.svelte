@@ -24,7 +24,7 @@
   import { effectiveOrderedTypeAt, inChapterHeading } from '../../../editor/extensions/orderedList';
   import { outlineIsEmpty } from '../../../styles/outlineNumbering';
   import { listStyleNameAt, numberingAt } from '../../../editor/extensions/listStyle';
-  import { askNumberingValue } from '../../../editor/numberingValue';
+  import { askNumberingValue, askNumberFormat, orderedListAt } from '../../../editor/numberingValue';
   import type { ListStyle } from '../../../styles/listStyles';
   import { isInHeaderCell } from '../../../editor/extensions/tableHeaderRow';
   import { cellRegionText } from '../../../editor/extensions/tableStyle';
@@ -386,6 +386,7 @@
               {/each}
             {/if}
             <button data-cmd="setNumberingValue" disabled={!canSetNumbering} onclick={() => { closeMenu(); if (editor) void askNumberingValue(editor); }}>{t().contextMenu.setNumberingValue}</button>
+            <button data-cmd="numberFormat" disabled={!(tick >= 0 && editor && orderedListAt(editor.state))} onclick={() => { closeMenu(); if (editor) void askNumberFormat(editor); }}>{t().contextMenu.numberFormat}</button>
             <button onclick={() => { closeMenu(); onManageStyles?.('list'); }}>{t().styles.manageListStyles}</button>
           </div>
         {/if}

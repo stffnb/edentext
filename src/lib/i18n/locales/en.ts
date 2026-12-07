@@ -1235,6 +1235,8 @@ const en = {
     restartNumbering: 'Restart Numbering',
     setNumberingValue: 'Set Numbering Value…',
     numberingValueLabel: 'Number for this item',
+    numberFormat: 'Number Format…',
+    numberFormatLabel: 'Number format (# stands for the number, as in (#) or § #)',
   },
   about: {
     label: 'About EdenText',

@@ -1223,6 +1223,8 @@ const ja: Messages = {
     restartNumbering: '番号を振り直す',
     setNumberingValue: '番号の設定…',
     numberingValueLabel: 'この項目の番号',
+    numberFormat: '番号の書式…',
+    numberFormatLabel: '番号の書式（# が番号になります。例: (#)、第#条）',
   },
   about: {
     label: 'EdenText について',

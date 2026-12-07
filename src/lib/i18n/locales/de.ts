@@ -1227,6 +1227,8 @@ const de: Messages = {
     restartNumbering: 'Nummerierung neu beginnen',
     setNumberingValue: 'Nummerierungswert festlegen…',
     numberingValueLabel: 'Nummer für diesen Eintrag',
+    numberFormat: 'Zahlenformat…',
+    numberFormatLabel: 'Zahlenformat (# steht für die Zahl, etwa (#) oder § #)',
   },
   about: {
     label: 'Über EdenText',

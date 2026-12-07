@@ -53,7 +53,7 @@ import { emphasisToWord, isEmphasis, normalizeTextScale, type TextEffectAttrs } 
 import { w14EffectsXml } from '../utils/w14Effects';
 import { firstLineCm, leftCm, rightCm } from '../editor/extensions/indent';
 import { charStyleProps, listMarkerFormat, styleLevelMarker, type MarkerFormat } from '../editor/extensions/listMarker';
-import { effectiveOrderedDefAt, formatOrdinal, childCycle, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
+import { effectiveOrderedDefAt, numAffixes, formatOrdinal, childCycle, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { clampListLevels, DOCX_LIST_LEVELS, effectiveListLevel, listStyleMarginCm, listStyleOverridden, type ListStyle as ListStyleDef } from '../styles/listStyles';
 import { outlineIsEmpty, type OutlineNumbering } from '../styles/outlineNumbering';
 import { defaultBulletChar, isSymbolFont, symbolFontChar } from '../utils/bulletListTypes';
@@ -67,6 +67,12 @@ import { EMPTY_PAGE_DECOR, isEmptyPageDecor, type PageDecor, type Watermark } fr
 import { FOLD_MARK_MM, PUNCH_MARK_MM, MARK_START_MM, FOLD_MARK_LEN_MM, PUNCH_MARK_LEN_MM, FOLD_MARK_NAME } from '../storage/foldMarks';
 import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../storage/lineNumbering';
 import { DEFAULT_LINE_GRID, type LineGrid } from '../storage/lineGrid';
+
+// A number level's w:lvlText: the list's own text around the number ("(%1)", "§ %1").
+const lvlTextOf = (attrs: Record<string, unknown> | undefined, def: Parameters<typeof numAffixes>[1], depth: number): string => {
+  const { prefix, suffix } = numAffixes(attrs, def);
+  return `${prefix.replace(/%/g, '%%')}%${depth + 1}${suffix.replace(/%/g, '%%')}`;
+};
 
 // The five page-number formats both word processors offer → Word's own names.
 const DOCX_PAGE_NUM_FORMAT = {
@@ -569,7 +575,7 @@ class Numbering {
       const attr = eff.listStyleType;
       const def = effectiveOrderedDefAt(attr === 'multilevel' ? 'decimal' : attr, cycle);
       format = ORDERED_FORMAT[def.numFormat] ?? LevelFormat.DECIMAL;
-      text = `%${depth + 1}${def.numSuffix}`;
+      text = lvlTextOf(node.attrs, def, depth);
       if (this.mlRefs.has(reference) && !node.attrs?.listStyleType) return reference; // chain member inherits
     } else {
       format = LevelFormat.BULLET;
@@ -605,7 +611,7 @@ class Numbering {
         format: chained ? LevelFormat.DECIMAL : ORDERED_FORMAT[def.numFormat] ?? LevelFormat.DECIMAL,
         text: chained
           ? Array.from({ length: depth + 1 }, (_, i) => `%${i + 1}.`).join('')
-          : `%${depth + 1}${def.numSuffix}`,
+          : lvlTextOf(node.attrs, def, depth),
         alignment,
         start: typeof node.attrs?.start === 'number' ? node.attrs.start : eff.startAt ?? 1,
         style: { paragraph: { indent }, run: textMarkerRun(markerRunProps(node, style, depth)) },
@@ -1774,7 +1780,7 @@ function txbxLevelXml(node: TiptapNode, depth: number, chained: boolean, cycle: 
     ? bulletCharOf(node, depth)
     : chained
       ? Array.from({ length: depth + 1 }, (_, i) => `%${i + 1}.`).join('')
-      : `%${depth + 1}${def.numSuffix}`;
+      : lvlTextOf(node.attrs, def, depth);
   const start = ordered && typeof node.attrs?.start === 'number' ? node.attrs.start : 1;
   const jc = node.attrs?.markerAlign === 'right' ? 'right' : 'left';
   const suff = node.attrs?.markerSuffix === 'space' || node.attrs?.markerSuffix === 'nothing' ? `<w:suff w:val="${node.attrs.markerSuffix}"/>` : '';

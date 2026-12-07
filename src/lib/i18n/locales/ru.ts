@@ -1236,6 +1236,8 @@ const ru: Messages = {
     restartNumbering: 'Начать нумерацию заново',
     setNumberingValue: 'Задать начальное значение…',
     numberingValueLabel: 'Номер этого пункта',
+    numberFormat: 'Формат номера…',
+    numberFormatLabel: 'Формат номера (# — это номер, например (#) или § #)',
   },
   about: {
     label: 'О программе EdenText',
