@@ -2,8 +2,8 @@
  "chromium/darwin": {
   "docs/showcase/book.docx": {
    "pages": 104,
-   "lines": 3344,
-   "ms": 1100,
+   "lines": 3598,
+   "ms": 2100,
    "starts": [
     "Alice’s Adventures in Wonderland",
     "Contents",
@@ -35,7 +35,7 @@
     "it was the Rabbit coming to look for her",
     "what they’ll do next! As for pulling me ",
     "but I’m a deal too flustered to tell you",
-    "the second thing is to find my way into",
+    "the second thing is to find my way into ",
     "“And yet what a dear little puppy it was",
     "Chapter V",
     "then after that into a butterfly, I shou",
@@ -69,8 +69,8 @@
     "“Would you tell me,” said Alice, a littl",
     "When the procession came opposite to Ali",
     "“May it please your Majesty,” said Two,",
-    "“No, I didn’t,” said Alice: “I don’t thi",
-    "and shouting “Off with his head!” or “Of",
+    "“She boxed the Queen’s ears—” the Rabbit",
+    "Alice began to feel very uneasy: to be s",
     "“Not at all,” said Alice: “she’s so extr",
     "The hedgehog was engaged in a fight with",
     "Alice could think of nothing else to say",
@@ -89,10 +89,10 @@
     "“Of course,” the Mock Turtle said: “adva",
     "will you, won’t you, will you join the d",
     "“The reason is,” said the Gryphon, “that",
-    "“Of course not,” said the Mock Turtle: “",
-    "of the Lobster Quadrille, that she hardl",
-    "[later editions continued as follows The",
-    "“Chorus again!” cried the Gryphon, and t",
+    "“Don’t you mean ‘purpose’?” said Alice.",
+    "“’Tis the voice of the Lobster; I heard",
+    "permitted to pocket the spoon: While the",
+    "“Come on!” cried the Gryphon, and, takin",
     "Chapter XI",
     "“And that’s the jury-box,” thought Alice",
     "On this the White Rabbit blew three blas",
@@ -989,6 +989,34 @@
     "After line 5."
    ]
   },
+  "tests/corpus/34-list-label-keep.odt": {
+   "pages": 2,
+   "lines": 53,
+   "ms": 800,
+   "starts": [
+    "the quick brown fox jumps over a lazy do",
+    "This lead-in keeps with the line below i"
+   ]
+  },
+  "tests/corpus/35-box-last-line.odt": {
+   "pages": 2,
+   "lines": 68,
+   "ms": 200,
+   "starts": [
+    "the quick brown fox jumps over a lazy do",
+    "Row 6:"
+   ]
+  },
+  "tests/corpus/36-hf-first-shared.odt": {
+   "pages": 3,
+   "lines": 112,
+   "ms": 200,
+   "starts": [
+    "Line 1 of the body text",
+    "Line 45 of the body text",
+    "Line 92 of the body text"
+   ]
+  },
   "tests/corpus/word/01-flow.docx": {
    "pages": 2,
    "lines": 120,
@@ -1104,34 +1132,6 @@
    "ms": 100,
    "starts": [
     "Inline in the sentence."
-   ]
-  },
-  "tests/corpus/34-list-label-keep.odt": {
-   "pages": 2,
-   "lines": 53,
-   "ms": 800,
-   "starts": [
-    "the quick brown fox jumps over a lazy do",
-    "This lead-in keeps with the line below i"
-   ]
-  },
-  "tests/corpus/35-box-last-line.odt": {
-   "pages": 2,
-   "lines": 68,
-   "ms": 200,
-   "starts": [
-    "the quick brown fox jumps over a lazy do",
-    "Row 6:"
-   ]
-  },
-  "tests/corpus/36-hf-first-shared.odt": {
-   "pages": 3,
-   "lines": 112,
-   "ms": 200,
-   "starts": [
-    "Line 1 of the body text",
-    "Line 45 of the body text",
-    "Line 92 of the body text"
    ]
   }
  }
