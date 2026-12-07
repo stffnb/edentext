@@ -1,0 +1,86 @@
+// The PDF's navigation (bookmarks, links, info) is an incremental update to the file a
+// writer produced: the bytes must stay a valid PDF whose xref finds every new object,
+// on pages of mixed paper, with titles in any script.
+import { describe, it, expect } from 'vitest';
+import { jsPDF } from 'jspdf';
+import { addPdfNavigation, parsePageRange, pdfText } from '../../src/lib/export/pdfNav';
+
+function samplePdf(): Uint8Array {
+  const doc = new jsPDF({ unit: 'pt', format: [595.28, 841.89], compress: true });
+  doc.text('one', 40, 40);
+  doc.addPage([841.89, 595.28], 'l');
+  doc.text('two', 40, 40);
+  doc.addPage([595.28, 841.89], 'p');
+  return new Uint8Array(doc.output('arraybuffer'));
+}
+
+const str = (b: Uint8Array) => Array.from(b, (c) => String.fromCharCode(c)).join('');
+
+// Every object the last xref section names starts where it says.
+function xrefHolds(text: string): void {
+  const at = Number(/startxref\s+(\d+)\s+%%EOF\s*$/.exec(text)![1]);
+  expect(text.slice(at, at + 4)).toBe('xref');
+  const section = text.slice(at, text.indexOf('trailer', at));
+  let id = 0;
+  for (const line of section.split('\n').slice(1)) {
+    const head = /^(\d+) (\d+)$/.exec(line.trim());
+    if (head) { id = Number(head[1]); continue; }
+    const e = /^(\d{10}) \d{5} n/.exec(line);
+    if (!e) continue;
+    expect(text.slice(Number(e[1]), Number(e[1]) + `${id} 0 obj`.length)).toBe(`${id} 0 obj`);
+    id++;
+  }
+}
+
+describe('PDF navigation', () => {
+  it('adds a nested outline, links and info that the xref finds', () => {
+    const out = addPdfNavigation(samplePdf(), {
+      outline: [
+        { title: 'Einleitung', level: 1, page: 0, y: 100 },
+        { title: 'Ünterpunkt – 日本語', level: 2, page: 1, y: 50 },
+        { title: 'Schluss', level: 1, page: 2, y: 0 },
+        { title: 'Gone', level: 1, page: 9, y: 0 },
+      ],
+      links: [
+        { page: 0, rect: [10, 20, 100, 14], url: 'https://example.org/ä?q=(1)' },
+        { page: 1, rect: [10, 20, 100, 14], dest: { page: 2, y: 30 } },
+      ],
+      info: { title: 'Bericht', author: 'Grüße', lang: 'de-DE' },
+    });
+    const text = str(out);
+    xrefHolds(text);
+    expect(text).toMatch(/\/Outlines \d+ 0 R \/PageMode \/UseOutlines/);
+    // Two top-level entries, the second-level one under the first; the missing page is left out.
+    expect(text).toMatch(/\/Type \/Outlines \/First \d+ 0 R \/Last \d+ 0 R \/Count 3/);
+    expect(text).toContain(`/Title ${pdfText('Ünterpunkt – 日本語')}`);
+    expect(text).not.toContain(pdfText('Gone'));
+    // The landscape page's destination counts from its own height, not the first page's.
+    expect(text).toMatch(/\/Dest \[\d+ 0 R \/XYZ 0 545\.28 null\]/);
+    expect(text).toContain('/URI (https://example.org/%C3%A4?q=\\(1\\))');
+    expect((text.match(/\/Subtype \/Link/g) ?? []).length).toBe(2);
+    expect((text.match(/\/Annots \[/g) ?? []).length).toBe(2);
+    expect(text).toContain(`/Author ${pdfText('Grüße')}`);
+    expect(text).toContain(`/Lang ${pdfText('de-DE')}`);
+    // The page count is the writer's, and a second update chains onto the first.
+    expect(/\/Type \/Pages[^>]*\/Count (\d+)/.exec(text)?.[1]).toBe('3');
+    const again = str(addPdfNavigation(out, { info: { title: 'Zwei' } }));
+    xrefHolds(again);
+    expect(again).toMatch(/\/Prev \d+/);
+  });
+
+  it('leaves a file it has nothing to add to alone', () => {
+    const pdf = samplePdf();
+    expect(addPdfNavigation(pdf, { outline: [], links: [], info: {} })).toBe(pdf);
+  });
+
+  it('reads page ranges', () => {
+    expect(parsePageRange('1-3, 5', 10)).toEqual([0, 1, 2, 4]);
+    expect(parsePageRange('8-', 10)).toEqual([7, 8, 9]);
+    expect(parsePageRange('3; 1', 10)).toEqual([0, 2]);
+    expect(parsePageRange('4-20', 5)).toEqual([3, 4]);
+    expect(parsePageRange('12', 5)).toBeNull();
+    expect(parsePageRange('3-1', 5)).toBeNull();
+    expect(parsePageRange('a', 5)).toBeNull();
+    expect(parsePageRange('', 5)).toBeNull();
+  });
+});
