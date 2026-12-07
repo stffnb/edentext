@@ -15,6 +15,7 @@ import { RECORDING } from './trackChanges';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { readVerticalMargins, placeFrameSoon, placeInColumn, freeDragX, sinkSideFloat, shiftToOffset, liftBand, bandRise } from './pageBreaks';
 import { coordsAt } from './overlay';
+import { asLevel, asPictureBorder, asPictureOpacity, asPictureShadow, borderPx, pictureFilter, pictureLookStyle, pictureOpacityCss, pictureShadowCss } from '../../utils/pictureLook';
 
 // Inline, as-character image, or a floating text-wrapped frame (wrap = flow mode);
 // width/height are doc px @96dpi, rotation CW degrees. Export → cm + ODF
@@ -73,6 +74,9 @@ export function cropOf(v: unknown): Crop | null {
   const ok = [c.l, c.t, c.r, c.b].every((n) => typeof n === 'number' && n >= 0);
   return ok && c.l + c.r < 0.99 && c.t + c.b < 0.99 && (c.l || c.t || c.r || c.b) ? c : null;
 }
+const jsonAttr = (el: unknown, name: string): unknown => {
+  try { return JSON.parse((el as HTMLElement).getAttribute(name) ?? 'null'); } catch { return null; }
+};
 const parseCrop = (v: string | null): Crop | null => {
   const [l, t, r, b] = (v ?? '').split(',').map(Number);
   return cropOf({ l, t, r, b });
@@ -702,6 +706,32 @@ export const Image = Node.create({
         parseHTML: el => colorModeOf((el as HTMLElement).getAttribute('data-color-mode')),
         renderHTML: () => ({}),
       },
+      // The picture's outline, see-through share, levels and cast shadow (utils/pictureLook.ts).
+      border: {
+        default: null,
+        parseHTML: el => asPictureBorder(jsonAttr(el, 'data-border')),
+        renderHTML: () => ({}),
+      },
+      opacity: {
+        default: null,
+        parseHTML: el => asPictureOpacity(parseFloat((el as HTMLElement).getAttribute('data-opacity') ?? '')),
+        renderHTML: () => ({}),
+      },
+      brightness: {
+        default: null,
+        parseHTML: el => asLevel(parseFloat((el as HTMLElement).getAttribute('data-brightness') ?? '')),
+        renderHTML: () => ({}),
+      },
+      contrast: {
+        default: null,
+        parseHTML: el => asLevel(parseFloat((el as HTMLElement).getAttribute('data-contrast') ?? '')),
+        renderHTML: () => ({}),
+      },
+      shadow: {
+        default: null,
+        parseHTML: el => asPictureShadow(jsonAttr(el, 'data-shadow')),
+        renderHTML: () => ({}),
+      },
       // Where an as-char frame sits against the line (see inlineVerticalAlign).
       // null = its bottom on the baseline, which is LibreOffice's and Word's default.
       vAlign: {
@@ -772,7 +802,10 @@ export const Image = Node.create({
       va ? `vertical-align:${va}` : '',
       // ponytail: object-view-box is Chromium's; the node view clips with a box instead.
       crop ? `object-view-box:inset(${crop.t * 100}% ${crop.r * 100}% ${crop.b * 100}% ${crop.l * 100}%)` : '',
+      ...pictureLookStyle(node.attrs),
     ].filter(Boolean).join(';');
+    const border = asPictureBorder(node.attrs.border);
+    const shadow = asPictureShadow(node.attrs.shadow);
     return ['img', mergeAttributes(HTMLAttributes, {
       ...(style ? { style } : {}),
       ...(rot ? { 'data-rotation': String(rot) } : {}),
@@ -780,6 +813,11 @@ export const Image = Node.create({
       ...(node.attrs.flipV ? { 'data-flip-v': '' } : {}),
       ...(crop ? { 'data-crop': [crop.l, crop.t, crop.r, crop.b].join(',') } : {}),
       ...(colorModeOf(node.attrs.colorMode) ? { 'data-color-mode': node.attrs.colorMode } : {}),
+      ...(border ? { 'data-border': JSON.stringify(border) } : {}),
+      ...(asPictureOpacity(node.attrs.opacity) != null ? { 'data-opacity': String(node.attrs.opacity) } : {}),
+      ...(asLevel(node.attrs.brightness) ? { 'data-brightness': String(node.attrs.brightness) } : {}),
+      ...(asLevel(node.attrs.contrast) ? { 'data-contrast': String(node.attrs.contrast) } : {}),
+      ...(shadow ? { 'data-shadow': JSON.stringify(shadow) } : {}),
       ...(wrap !== 'inline' ? { 'data-wrap': wrap } : {}),
       ...(offset != null ? { 'data-wrap-offset': String(offset) } : {}),
       ...(offsetY != null ? { 'data-wrap-offset-y': String(offsetY) } : {}),
@@ -1115,6 +1153,7 @@ class ImageView {
   private rotor: HTMLElement;
   private img: HTMLImageElement;
   private badge: HTMLElement;
+  private border: HTMLElement;
   private node: PMNode;
   private editor: Editor;
   // Handed in with the node: editor.view is not there yet while a saved document builds.
@@ -1150,6 +1189,9 @@ class ImageView {
     clip.className = 'image-crop';
     clip.appendChild(this.img);
     this.rotor.appendChild(clip);
+    this.border = document.createElement('span');
+    this.border.className = 'image-border';
+    this.rotor.appendChild(this.border);
     this.applyCrop();
     this.applyColorMode();
     this.applyFlip();
@@ -1642,11 +1684,23 @@ class ImageView {
     (this.img.parentElement as HTMLElement).style.transform = flipCss(this.node.attrs);
   }
 
-  // editor.css draws the mode from the attribute, which the static HTML carries too.
+  // The colour mode and levels filter the picture; the outline straddles the frame's edge
+  // and the shadow is the frame's, as both formats draw them (utils/pictureLook.ts).
   private applyColorMode(): void {
-    const mode = colorModeOf(this.node.attrs.colorMode);
+    const a = this.node.attrs;
+    const mode = colorModeOf(a.colorMode);
     if (mode) this.img.dataset.colorMode = mode;
     else delete this.img.dataset.colorMode;
+    this.img.style.filter = pictureFilter(a);
+    const op = pictureOpacityCss(a);
+    this.img.style.opacity = op == null ? '' : String(op);
+    const b = asPictureBorder(a.border);
+    const w = borderPx(b);
+    const bs = this.border.style;
+    bs.display = b ? '' : 'none';
+    bs.inset = `${-w / 2}px`;
+    bs.border = b ? `${w}px ${b.dash === 'dot' ? 'dotted' : b.dash ? 'dashed' : 'solid'} ${b.color}` : '';
+    (this.img.parentElement as HTMLElement).style.boxShadow = pictureShadowCss(asPictureShadow(a.shadow), this.attrRot());
   }
 
   selectNode(): void {

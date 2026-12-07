@@ -1,0 +1,44 @@
+# A frame's look: outline, levels, transparency, shadow
+
+Covers `utils/pictureLook.ts` and the look controls of the Picture Format and Shape Format
+tabs (`ribbon/tabs/FrameTabs.svelte`). Placement, wrap and the node views are in `frames.md`.
+
+## Pictures
+
+`image.ts` carries five attrs beside `colorMode`, each null for none:
+
+| Attr | Model | DOCX | ODF |
+|---|---|---|---|
+| `border` | `{ widthPt, color, dash }` | `pic:spPr/a:ln` (width, `a:solidFill`, `a:prstDash`; 0.75pt where `w` is absent) | `fo:border` on the graphic style |
+| `opacity` | 0…1, the share that shows | `a:blip/a:alphaModFix amt` | `draw:image-opacity` |
+| `brightness`, `contrast` | whole percent, −100…100 | `a:blip/a:lum bright/contrast` (read also from Word 2010's `a14:brightnessContrast`) | `draw:luminance`, `draw:contrast` |
+| `shadow` | a `ShapeShadow` (offset px, blur, colour, opacity) | `pic:spPr/a:effectLst/a:outerShdw` | the frame's `style:shadow` (colour and offset) |
+
+A washout is the colour mode `watermark`, which owns `a:lum bright=70000 contrast=−70000`;
+any other `a:lum` reads as levels, and levels on a washout are not written to DOCX. The DOCX
+writer hands the look to the package as a base64 JSON sentinel (`LOOK`, ``) in the
+picture's name, beside the crop and colour mode ones, and `applyPictureMarksDocx` writes it
+into the blip and `pic:spPr`; a picture in a text box gets it directly (`txbxImageXml`).
+Both importers read a picture in a group too (DOCX `convertGroup`).
+
+**Drawing.** The levels follow LibreOffice's adjustment (vcl `Bitmap::Adjust`): contrast is
+a slope about mid grey, luminance an offset of 2.55 per percent. CSS has no offset, so
+`pictureFilter` writes the same line as `contrast(s/(s+2o)) brightness(s+2o)`; the colour
+mode follows (`grayscale`, `contrast(100)`, the washout's `brightness(2)` at 15% opacity).
+The outline is centred on the frame's edge, as DrawingML draws a line: in the node view a
+`.image-border` span over the crop box, in the static HTML (vector PDF, print) an `outline`
+with half its width as negative offset. The shadow is a rectangular `box-shadow` on the crop
+box, its offset turned back against the rotation so it stays on the page's axes.
+
+**PDF.** The vector path builds HTML from `renderHTML`, which carries all of it inline.
+The raster path's html2canvas draws no CSS `filter`, so `renderPages` bakes every filtered
+picture of its copy into a canvas with `ctx.filter` first (`bakeFilter`); an engine without
+`ctx.filter` prints the picture unfiltered. Border, opacity and `box-shadow` it draws itself.
+
+**Limits.** ODF's frame shadow has neither blur nor opacity, so both are lost there; the
+Shadow button casts LibreOffice's default (0.18cm, grey), which both formats keep whole.
+A VML picture's `gain`/`blacklevel` beyond the washout and its `v:stroke` are not read.
+A shadow follows the frame's rectangle, not a see-through picture's outline.
+
+**UI.** Picture Format ▸ Adjust (brightness, contrast, transparency in percent, colour mode)
+and Picture style (outline colour through `ColorPicker`, width, dash, a shadow toggle).

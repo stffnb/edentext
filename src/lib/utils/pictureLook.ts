@@ -1,0 +1,95 @@
+// A picture's look beyond its pixels: its outline, its see-through share, brightness and
+// contrast, its colour mode and its cast shadow (image.ts attrs), and how CSS draws them.
+import { asShapeShadow, asStrokeDash, rgba, type ShapeShadow, type StrokeDash } from './shapes';
+
+export type PictureBorder = { widthPt: number; color: string; dash: StrokeDash | null };
+export function asPictureBorder(v: unknown): PictureBorder | null {
+  const b = v as PictureBorder | null;
+  return b && typeof b === 'object' && Number.isFinite(b.widthPt) && b.widthPt > 0 && /^#[0-9a-f]{6}$/i.test(String(b.color))
+    ? { widthPt: Math.round(b.widthPt * 100) / 100, color: b.color, dash: asStrokeDash(b.dash) } : null;
+}
+
+/** A brightness or contrast in whole percent (−100…100), or null for none. */
+export const asLevel = (v: unknown): number | null => {
+  const n = typeof v === 'number' ? Math.round(Math.max(-100, Math.min(100, v))) : NaN;
+  return Number.isFinite(n) && n !== 0 ? n : null;
+};
+/** A picture's opacity (0…1), null when it is opaque. */
+export const asPictureOpacity = (v: unknown): number | null =>
+  typeof v === 'number' && v >= 0 && v < 1 ? Math.round(v * 1000) / 1000 : null;
+
+export const asPictureShadow = (v: unknown): ShapeShadow | null => asShapeShadow(v);
+// The shadow the Shadow button casts: LibreOffice's default, 0.18cm down and right in grey,
+// which both formats carry whole (ODF's frame shadow has no blur or opacity).
+export const PICTURE_SHADOW: ShapeShadow = { x: 6.8, y: 6.8, blur: 0, color: '#808080', opacity: 1 };
+
+const PX_PER_PT = 96 / 72;
+
+// LibreOffice's adjustment (vcl Bitmap::Adjust): contrast is a slope about mid grey,
+// luminance an offset. CSS has no offset, so a contrast then a brightness step make the same line.
+function levelsCss(bright: number | null, contrast: number | null): string {
+  if (!bright && !contrast) return '';
+  const c = contrast ?? 0;
+  const s = c >= 0 ? 128 / Math.max(0.5, 128 - 1.27 * c) : (128 + 1.27 * c) / 128;
+  const o = (bright ?? 0) / 100 + 0.5 * (1 - s);
+  const top = s + 2 * o;
+  if (top <= 0) return 'brightness(0)';
+  const r = (n: number) => Math.round(n * 1000) / 1000;
+  return `contrast(${r(s / top)}) brightness(${r(top)})`;
+}
+
+const MODE_FILTER: Record<string, string> = { greyscale: 'grayscale(1)', mono: 'grayscale(1) contrast(100)', watermark: 'brightness(2)' };
+
+/** The CSS `filter` of a picture's levels and colour mode, '' for none. */
+export function pictureFilter(a: Record<string, unknown>): string {
+  return [levelsCss(asLevel(a.brightness), asLevel(a.contrast)), MODE_FILTER[String(a.colorMode)] ?? ''].filter(Boolean).join(' ');
+}
+
+/** The CSS opacity of a picture: its own times the watermark's 15%, null for opaque. */
+export function pictureOpacityCss(a: Record<string, unknown>): number | null {
+  const o = (asPictureOpacity(a.opacity) ?? 1) * (a.colorMode === 'watermark' ? 0.15 : 1);
+  return o < 1 ? Math.round(o * 1000) / 1000 : null;
+}
+
+/** The pen width of a picture's outline in px, 0 for none. */
+export const borderPx = (b: PictureBorder | null): number => (b ? b.widthPt * PX_PER_PT : 0);
+
+/** A rectangular cast shadow as a CSS box-shadow, its offset kept on the page's axes. */
+export function pictureShadowCss(s: ShapeShadow | null, rotation = 0): string {
+  if (!s) return '';
+  const r = (-rotation * Math.PI) / 180;
+  const [x, y] = [s.x * Math.cos(r) - s.y * Math.sin(r), s.x * Math.sin(r) + s.y * Math.cos(r)].map((v) => Math.round(v * 100) / 100);
+  return `${x}px ${y}px ${Math.round(s.blur * 100) / 100}px ${rgba(s.color, s.opacity)}`;
+}
+
+/** The look's declarations for the static HTML's `<img>`: its outline straddles the edge. */
+export function pictureLookStyle(a: Record<string, unknown>): string[] {
+  const b = asPictureBorder(a.border);
+  const filter = pictureFilter(a);
+  const op = pictureOpacityCss(a);
+  const shadow = pictureShadowCss(asPictureShadow(a.shadow));
+  const w = Math.round(borderPx(b) * 100) / 100;
+  return [
+    filter ? `filter:${filter}` : '',
+    op != null ? `opacity:${op}` : '',
+    b ? `outline:${w}px ${b.dash === 'dot' ? 'dotted' : b.dash ? 'dashed' : 'solid'} ${b.color};outline-offset:${-w / 2}px` : '',
+    shadow ? `box-shadow:${shadow}` : '',
+  ].filter(Boolean);
+}
+
+/** Draw a picture with its filter baked in, for a capture that cannot apply CSS filters. */
+export async function bakeFilter(img: HTMLImageElement, filter: string): Promise<void> {
+  try {
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth;
+    c.height = img.naturalHeight;
+    const ctx = c.getContext('2d');
+    if (!ctx || !('filter' in ctx) || !c.width || !c.height) return;
+    ctx.filter = filter;
+    ctx.drawImage(img, 0, 0);
+    img.src = c.toDataURL('image/png');
+    img.style.filter = 'none';
+    await img.decode();
+  } catch { /* the picture prints unfiltered */ }
+}

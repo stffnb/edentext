@@ -662,6 +662,12 @@
 img[data-color-mode='greyscale'] { filter: grayscale(1); }
 img[data-color-mode='mono'] { filter: grayscale(1) contrast(100); }
 img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
+/* A picture's outline (image.ts border), centred on the frame's edge. */
+.paper .tiptap .image-border {
+  position: absolute;
+  box-sizing: border-box;
+  pointer-events: none;
+}
 .paper .tiptap .image-node.image-selected .image-crop {
   outline: 2px solid var(--color-primary);
   outline-offset: 1px;

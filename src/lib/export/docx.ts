@@ -24,6 +24,7 @@ import { strFromU8, strToU8 } from 'fflate';
 import { unzipSync, zipSync } from './zipParts';
 import { isSvgDataUrl, svgToPngDataUrl } from '../import/imageFormats';
 import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm, type TextVAlign } from '../editor/extensions/textBox';
+import { asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
 import { colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
 import { SHAPES, shapeAdjust, asStrokeDash, PRST_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, boxHeads, isShapeKind, isLineKind, drawingMlPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
 import { cellFormatCode, isCellFormat } from '../utils/cellFormat';
@@ -374,6 +375,38 @@ function atomRevisionMarks(node: TiptapNode): [string, string] | null {
   const i = docAtomRevisions.length - 1;
   return [`${ARV}o${i}${ARV}`, `${ARV}c${i}${ARV}`];
 }
+// A picture's outline, shadow, see-through share and levels (utils/pictureLook.ts) ride
+// its name as base64 JSON, for the same pass to write into its blip and pic:spPr.
+const LOOK = '\uE034';
+const PICTURE_LOOK_KEYS = ['border', 'opacity', 'brightness', 'contrast', 'shadow'] as const;
+function pictureLookOf(attrs: Record<string, unknown> | undefined): Record<string, unknown> | null {
+  const look: Record<string, unknown> = {};
+  const b = asPictureBorder(attrs?.border), sh = asShapeShadow(attrs?.shadow), o = asPictureOpacity(attrs?.opacity);
+  if (b) look.border = b;
+  if (sh) look.shadow = sh;
+  if (o != null) look.opacity = o;
+  for (const k of ['brightness', 'contrast'] as const) if (asLevel(attrs?.[k])) look[k] = asLevel(attrs?.[k]);
+  return PICTURE_LOOK_KEYS.some((k) => k in look) ? look : null;
+}
+// The look's a:blip children (a watermark's a:lum is its colour mode's) and pic:spPr tail.
+function pictureLookXml(look: Record<string, unknown> | null, mode: ColorMode | null): { blip: string; sp: string } {
+  if (!look) return { blip: '', sp: '' };
+  const o = asPictureOpacity(look.opacity), br = asLevel(look.brightness), ct = asLevel(look.contrast), b = asPictureBorder(look.border);
+  const blip = (o != null ? `<a:alphaModFix amt="${Math.round(o * 100000)}"/>` : '')
+    + ((br || ct) && mode !== 'watermark' ? `<a:lum${br ? ` bright="${br * 1000}"` : ''}${ct ? ` contrast="${ct * 1000}"` : ''}/>` : '');
+  const ln = b ? `<a:ln w="${Math.round(b.widthPt * EMU_PER_PT)}"><a:solidFill><a:srgbClr val="${hexColor(b.color) ?? '000000'}"/></a:solidFill>${b.dash ? `<a:prstDash val="${PRST_DASH[b.dash]}"/>` : ''}</a:ln>` : '';
+  return { blip, sp: ln + effectsXml(asShapeShadow(look.shadow)) };
+}
+// A cast shadow as DrawingML's: its offset as a distance and a direction, clockwise from the x axis.
+function effectsXml(sh: ShapeShadow | null): string {
+  return sh
+    ? `<a:effectLst><a:outerShdw blurRad="${Math.round(sh.blur * EMU_PER_PX)}" dist="${Math.round(Math.hypot(sh.x, sh.y) * EMU_PER_PX)}"`
+      + ` dir="${Math.round(foldAngle((Math.atan2(sh.y, sh.x) * 180) / Math.PI) * 60000) % 21600000}" algn="tl" rotWithShape="0">`
+      + `<a:srgbClr val="${hexColor(sh.color) ?? '000000'}">${sh.opacity < 1 ? `<a:alpha val="${Math.round(sh.opacity * 100000)}"/>` : ''}</a:srgbClr></a:outerShdw></a:effectLst>`
+    : '';
+}
+const b64 = (s: string) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+const unb64 = (s: string) => new TextDecoder().decode(Uint8Array.from(atob(s), (c) => c.charCodeAt(0)));
 let docPictureMarks = false;
 const srcRectXml = (c: Crop | null) => c
   ? `<a:srcRect l="${Math.round(c.l * 100000)}" t="${Math.round(c.t * 100000)}" r="${Math.round(c.r * 100000)}" b="${Math.round(c.b * 100000)}"/>`
@@ -1310,9 +1343,10 @@ function imageRun(node: TiptapNode): ImageRun | null {
   const alt = typeof node.attrs?.alt === 'string' ? node.attrs.alt : '';
   const crop = cropOf(node.attrs?.crop);
   const mode = colorModeOf(node.attrs?.colorMode);
-  docPictureMarks ||= !!crop || !!mode;
+  const look = pictureLookOf(node.attrs);
+  docPictureMarks ||= !!crop || !!mode || !!look;
   const mark = (crop ? `${CROP}${[crop.l, crop.t, crop.r, crop.b].join(',')}${CROP}` : '')
-    + (mode ? `${COLOR}${mode}${COLOR}` : '');
+    + (mode ? `${COLOR}${mode}${COLOR}` : '') + (look ? `${LOOK}${b64(JSON.stringify(look))}${LOOK}` : '');
   // Word has no page anchor: a frame on a page of its own is placed from that page's
   // corner, out of the text, in the paragraph that holds it.
   const onPage = typeof node.attrs?.anchorPage === 'number' && node.attrs.anchorPage > 0;
@@ -1532,14 +1566,15 @@ function txbxImageXml(node: TiptapNode, parts: TxbxParts): string {
   const cx = Math.round((typeof node.attrs?.width === 'number' && node.attrs.width > 0 ? node.attrs.width : 200) * EMU_PER_PX);
   const cy = Math.round((typeof node.attrs?.height === 'number' && node.attrs.height > 0 ? node.attrs.height : 150) * EMU_PER_PX);
   const alt = escapeXml(typeof node.attrs?.alt === 'string' ? node.attrs.alt : '');
+  const look = pictureLookXml(pictureLookOf(node.attrs), colorModeOf(node.attrs?.colorMode));
   return (
     `<w:drawing><wp:inline ${WP_NS} distT="0" distB="0" distL="0" distR="0">` +
     `<wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${9000 + n}" name="Picture ${n}" descr="${alt}"/>` +
     `<a:graphic xmlns:a="${A_NS}"><a:graphicData uri="${PIC_NS}">` +
     `<pic:pic xmlns:pic="${PIC_NS}"><pic:nvPicPr><pic:cNvPr id="${9000 + n}" name="Picture ${n}"/><pic:cNvPicPr/></pic:nvPicPr>` +
-    `<pic:blipFill><a:blip r:embed="${rid}" xmlns:r="${R_NS}">${BLIP_EFFECT[colorModeOf(node.attrs?.colorMode)!] ?? ''}</a:blip>${srcRectXml(cropOf(node.attrs?.crop))}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
+    `<pic:blipFill><a:blip r:embed="${rid}" xmlns:r="${R_NS}">${BLIP_EFFECT[colorModeOf(node.attrs?.colorMode)!] ?? ''}${look.blip}</a:blip>${srcRectXml(cropOf(node.attrs?.crop))}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
     `<pic:spPr><a:xfrm${typeof node.attrs?.rotation === 'number' && node.attrs.rotation ? ` rot="${Math.round(node.attrs.rotation * 60000)}"` : ''}${node.attrs?.flipH ? ' flipH="1"' : ''}${node.attrs?.flipV ? ' flipV="1"' : ''}><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm>` +
-    `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>` +
+    `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${look.sp}</pic:spPr></pic:pic>` +
     `</a:graphicData></a:graphic></wp:inline></w:drawing>`
   );
 }
@@ -1859,12 +1894,7 @@ function textBoxDrawingXml(box: TextBoxDocx, index: number, parts: TxbxParts): s
     ? `<a:ln w="${Math.round(box.strokeWidthPt * EMU_PER_PT)}"><a:solidFill><a:srgbClr val="${hexColor(box.stroke) ?? '000000'}"/></a:solidFill>${box.strokeDash ? `<a:prstDash val="${PRST_DASH[box.strokeDash]}"/>` : ''}${ends}</a:ln>`
     : '<a:ln><a:noFill/></a:ln>';
   // The shadow's offset as a distance and a direction, clockwise from the x axis.
-  const sh = box.shadow;
-  const effects = sh
-    ? `<a:effectLst><a:outerShdw blurRad="${Math.round(sh.blur * EMU_PER_PX)}" dist="${Math.round(Math.hypot(sh.x, sh.y) * EMU_PER_PX)}"`
-      + ` dir="${Math.round(foldAngle((Math.atan2(sh.y, sh.x) * 180) / Math.PI) * 60000) % 21600000}" algn="tl" rotWithShape="0">`
-      + `<a:srgbClr val="${hexColor(sh.color) ?? '000000'}">${sh.opacity < 1 ? `<a:alpha val="${Math.round(sh.opacity * 100000)}"/>` : ''}</a:srgbClr></a:outerShdw></a:effectLst>`
-    : '';
+  const effects = effectsXml(box.shadow);
   const inset = Math.round(box.paddingCm * EMU_PER_CM);
   const insetT = Math.round((box.paddingTopCm ?? box.paddingCm) * EMU_PER_CM);
   const insetB = Math.round((box.paddingBottomCm ?? box.paddingCm) * EMU_PER_CM);
@@ -1956,9 +1986,10 @@ function applyPictureMarksDocx(bytes: Uint8Array): Uint8Array {
   let hit = false;
   const cropMark = new RegExp(`${CROP}([\\d.,e-]+)${CROP}`);
   const colorMark = new RegExp(`${COLOR}([a-z]+)${COLOR}`);
+  const lookMark = new RegExp(`${LOOK}([A-Za-z0-9+/=]+)${LOOK}`);
   for (const part of textParts(files)) {
     const xml = strFromU8(files[part]);
-    if (!xml.includes(CROP) && !xml.includes(COLOR)) continue;
+    if (!xml.includes(CROP) && !xml.includes(COLOR) && !xml.includes(LOOK)) continue;
     hit = true;
     files[part] = strToU8(xml.replace(/<w:drawing>[\s\S]*?<\/w:drawing>/g, (d) => {
       const c = cropMark.exec(d);
@@ -1968,7 +1999,13 @@ function applyPictureMarksDocx(bytes: Uint8Array): Uint8Array {
         d = d.replace('<a:srcRect/>', srcRectXml(cropOf({ l, t, r, b })));
       }
       if (mode) d = d.replace(/<a:blip\b([^>]*?)\/>/, `<a:blip$1>${BLIP_EFFECT[mode]}</a:blip>`);
-      return d.replace(new RegExp(`${CROP}[\\d.,e-]+${CROP}|${COLOR}[a-z]+${COLOR}`, 'g'), '');
+      const l = lookMark.exec(d);
+      let look: Record<string, unknown> | null = null;
+      try { look = l ? JSON.parse(unb64(l[1])) : null; } catch { /* a name typed to look like one */ }
+      const x = pictureLookXml(look, mode);
+      if (x.blip) d = d.replace(/<a:blip\b([^>]*?)\/>/, '<a:blip$1></a:blip>').replace('</a:blip>', `${x.blip}</a:blip>`);
+      if (x.sp) d = d.replace('</pic:spPr>', `${x.sp}</pic:spPr>`);
+      return d.replace(new RegExp(`${CROP}[\\d.,e-]+${CROP}|${COLOR}[a-z]+${COLOR}|${LOOK}[A-Za-z0-9+/=]*${LOOK}`, 'g'), '');
     }));
   }
   if (!hit) return bytes;

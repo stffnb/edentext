@@ -36,6 +36,7 @@ import { BORDER_SIDES, parseBorderAttr } from '../editor/extensions/tableCellBor
 import { parseCellPadding, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { cellTextFlow } from '../editor/extensions/tableCellAlign';
 import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm, type TextVAlign } from '../editor/extensions/textBox';
+import { asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
 import { colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
 import { imageSizeCm } from '../import/imageFormats';
 import { numberLocale, parseCellNumber, toWriterFormula, type CellRef, type NumberLocale } from '../utils/tableFormula';
@@ -550,7 +551,7 @@ function replaceSectionBreaks(doc: TiptapNode): TiptapNode {
 // bytes is ArrayBuffer-backed to match fflate's zip entry map. rotationDeg is CW;
 // wrap floats the frame at its anchor paragraph (left/right/top-bottom/run-through).
 type WrapMode = 'inline' | 'left' | 'right' | 'topBottom' | 'through';
-type ImageExport = { path: string; bytes: Uint8Array<ArrayBuffer>; mimeType: string; widthCm: number; heightCm: number; alt: string; rotationDeg: number; wrap: WrapMode; wrapOffsetCm: number | null; wrapOffsetYCm: number | null; wrapDist: WrapGap | null; wrapAlign: string | null; anchorPage: number | null; vAlign: string | null; inFront: boolean; zIndex: number; wrapFromPage: boolean; wrapFromBody: boolean; wrapFromCarrier: boolean; clip: string | null; colorMode: ColorMode | null; mirror: string | null };
+type ImageExport = { path: string; bytes: Uint8Array<ArrayBuffer>; mimeType: string; widthCm: number; heightCm: number; alt: string; rotationDeg: number; wrap: WrapMode; wrapOffsetCm: number | null; wrapOffsetYCm: number | null; wrapDist: WrapGap | null; wrapAlign: string | null; anchorPage: number | null; vAlign: string | null; inFront: boolean; zIndex: number; wrapFromPage: boolean; wrapFromBody: boolean; wrapFromCarrier: boolean; clip: string | null; colorMode: ColorMode | null; mirror: string | null; look: string };
 
 function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
   const bin = atob(b64);
@@ -608,7 +609,20 @@ function imageDescriptor(node: TiptapNode, index: number, namePrefix = 'image'):
     clip: foClip(cropOf(node.attrs?.crop), bytes),
     colorMode: colorModeOf(node.attrs?.colorMode),
     mirror: [node.attrs?.flipH ? 'horizontal' : '', node.attrs?.flipV ? 'vertical' : ''].filter(Boolean).join(' ') || null,
+    look: pictureLookOdf(node.attrs ?? {}),
   };
+}
+
+// A picture's outline, frame shadow (offset and colour only), see-through share and levels
+// as graphic properties.
+function pictureLookOdf(a: Record<string, unknown>): string {
+  const b = asPictureBorder(a.border), sh = asShapeShadow(a.shadow), o = asPictureOpacity(a.opacity);
+  const br = asLevel(a.brightness), ct = asLevel(a.contrast);
+  const cm = (px: number) => `${Math.round(((px * 2.54) / 96) * 1000) / 1000}cm`;
+  return (b ? ` fo:border="${b.widthPt}pt ${b.dash === 'dashDot' ? 'dash-dot' : dashBorder(b.dash)} ${normalizeColor(b.color) ?? '#000000'}"` : '')
+    + (sh ? ` style:shadow="${normalizeColor(sh.color)} ${cm(sh.x)} ${cm(sh.y)}"` : '')
+    + (o != null ? ` draw:image-opacity="${Math.round(o * 1000) / 10}%"` : '')
+    + (br ? ` draw:luminance="${br}%"` : '') + (ct ? ` draw:contrast="${ct}%"` : '');
 }
 
 // fo:clip="rect(top, right, bottom, left)": the crop as lengths of the picture's own size.
@@ -5257,7 +5271,7 @@ const carrierY = (f: { wrapFromCarrier?: boolean }, y: number | null) => (f.wrap
 function imageGraphicStyle(img: ImageExport, index: number): string {
   const style = frameGraphicStyle(img, index);
   const own = (img.clip ? ` fo:clip="${img.clip}"` : '') + (img.colorMode ? ` draw:color-mode="${img.colorMode}"` : '')
-    + (img.mirror ? ` style:mirror="${img.mirror}"` : '');
+    + (img.mirror ? ` style:mirror="${img.mirror}"` : '') + img.look;
   if (!own) return style;
   return style
     ? style.replace('<style:graphic-properties', `<style:graphic-properties${own}`)
@@ -5318,7 +5332,7 @@ function imageFrameXml(img: ImageExport, index: number): string {
   const anchor = img.anchorPage != null
     ? ` text:anchor-type="page" text:anchor-page-number="${img.anchorPage}"`
     : ` text:anchor-type="${floats ? 'char' : 'as-char'}"`;
-  const named = floats || !!img.clip || !!img.colorMode || !!img.mirror || (img.vAlign != null && img.vAlign in INLINE_VALIGN_ODF) || !!inlineMarginProps(img.wrapDist);
+  const named = floats || !!img.clip || !!img.colorMode || !!img.mirror || !!img.look || (img.vAlign != null && img.vAlign in INLINE_VALIGN_ODF) || !!inlineMarginProps(img.wrapDist);
   const styleName = named ? ` draw:style-name="ImgFr${index + 1}"` : '';
   const xCm = img.wrapOffsetCm != null && floats && !img.wrapAlign ? img.wrapOffsetCm : null;
   // An as-char frame carries svg:y only for the offset alignment, which is what it means.

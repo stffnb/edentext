@@ -26,6 +26,7 @@ import { builtinTableStyles, parseTableLook, resolveTableCell, tableLookAttr } f
 import { formatOrdinal, listStart, numAffixAttrs, knownNumFormat, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { bulletCharAttr, bulletCharFromDocx } from '../utils/bulletListTypes';
 import { DATE_FORMATS, TIME_FORMATS, docxPicture, findFormat, toDateValue } from '../utils/dateTime';
+import { asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
 import { shapeFromPrst, drawnAsKind, dashFromName, foldAngle, type FillGradient, type ShapeShadow, isLineKind, lineKindFor, parseSvgPath, parseVmlPath, fitPath, pathHeadsFor, isOpenOutline, joinOutlineParts, shadeFromDrawingMl, asTextArea, type OutlinePart, type PathCmd, type DrawingMlPreset } from '../utils/shapes';
 import { drawingMlArc, drawingMlGuides, drawingMlValue, type ResolvedGeometry } from '../utils/enhancedGeometry';
 import { isPresetName, presetGeometry } from '../utils/shapePresets';
@@ -3289,6 +3290,7 @@ function convertDrawing(drawing: Element, ctx: Ctx): Node | Node[] | null {
   if (crop) attrs.crop = crop;
   const mode = blipColorMode(blip);
   if (mode) attrs.colorMode = mode;
+  pictureLookAttrs(attrs, blip, drawing.getElementsByTagNameNS(PIC_NS, 'spPr')[0] ?? null, mode, ctx);
 
   if (anchor) {
     setAnchorAttrs(attrs, anchor, ctx);
@@ -3336,6 +3338,28 @@ function atFooterTop(blocks: Node[], frames: Set<Record<string, unknown>>): void
 
 // The blip's colour effect as a colour mode: Word's grayscale and black-and-white, and
 // its washout, which both word processors write as this a:lum pair (probed).
+const PIC_NS = 'http://schemas.openxmlformats.org/drawingml/2006/picture';
+
+// A picture's outline (pic:spPr's a:ln, 0.75pt where it names no width), cast shadow,
+// see-through share (a:alphaModFix) and levels (a:lum, else Word 2010's brightnessContrast).
+function pictureLookAttrs(attrs: Record<string, unknown>, blip: Element | null, spPr: Element | null, mode: ColorMode | null, ctx: Ctx): void {
+  const ln = nsChild(spPr, A, 'ln');
+  const color = ln && !nsChild(ln, A, 'noFill') ? drawingColor(nsChild(ln, A, 'solidFill'), ctx) : undefined;
+  const border = color ? asPictureBorder({ widthPt: (intAttr(ln, '', 'w') ?? 9525) / 12700, color, dash: dashFromName(nsChild(ln, A, 'prstDash')?.getAttribute('val')) }) : null;
+  if (border) attrs.border = border;
+  const shadow = drawingShadow(nsChild(nsChild(spPr, A, 'effectLst'), A, 'outerShdw'), ctx);
+  if (shadow) attrs.shadow = shadow;
+  if (!blip) return;
+  const amt = intAttr(nsChild(blip, A, 'alphaModFix'), '', 'amt');
+  const opacity = amt == null ? null : asPictureOpacity(amt / 100000);
+  if (opacity != null) attrs.opacity = opacity;
+  const lum = mode === 'watermark' ? null : nsChild(blip, A, 'lum')
+    ?? Array.from(blip.getElementsByTagName('*')).find((el) => el.localName === 'brightnessContrast') ?? null;
+  const level = (k: string) => asLevel((intAttr(lum, '', k) ?? 0) / 1000);
+  if (level('bright')) attrs.brightness = level('bright');
+  if (level('contrast')) attrs.contrast = level('contrast');
+}
+
 function blipColorMode(blip: Element): ColorMode | null {
   if (nsChild(blip, A, 'grayscl')) return 'greyscale';
   if (nsChild(blip, A, 'biLevel')) return 'mono';
@@ -3432,6 +3456,11 @@ function convertGroup(wgp: Element, root: Element, anchor: Element | undefined, 
       node = src ? frameNode(src, box, '', anchor, ctx) : null;
       const mode = blip && blipColorMode(blip);
       if (node && mode) node.attrs = { ...node.attrs, colorMode: mode };
+      if (node) {
+        const look: Record<string, unknown> = {};
+        pictureLookAttrs(look, blip ?? null, kid.getElementsByTagNameNS(PIC_NS, 'spPr')[0] ?? null, mode ?? null, ctx);
+        node.attrs = { ...node.attrs, ...look };
+      }
       const rot = Math.round(((leaf.rot % 360) + 360) % 360);
       if (node && rot) node.attrs = { ...node.attrs, rotation: rot };
     } else {

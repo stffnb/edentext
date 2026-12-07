@@ -16,6 +16,7 @@ import { builtinStyleSheet, DEFAULT_STYLE, screenFontName, type ParaProps, type 
 import { DEFAULT_OUTLINE_LEVEL, MAX_OUTLINE_LEVELS, type OutlineLevel, type OutlineNumbering } from '../styles/outlineNumbering';
 import { clampListLevels, LIST_LEVEL_STEP_CM, MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/listStyles';
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
+import { asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
 import { colorModeOf, cropOf, fitInlineImage, framePx, stackRank, wrapGap, wrapGapAttr, type Crop, type WrapGap } from '../editor/extensions/image';
 import { odfChartDataUrl } from './chart';
 import { formatTabStops, normalizeLeader } from '../editor/extensions/tabStops';
@@ -644,6 +645,7 @@ function convertFrame(frame: Element, ctx: Ctx): Node | null {
   if (crop) attrs.crop = crop;
   const mode = colorModeOf(gp['draw:color-mode']);
   if (mode) attrs.colorMode = mode;
+  pictureLook(gp, attrs);
   // "horizontal" mirrors left to right, "vertical" top to bottom (probed); the kinds that
   // mirror on odd or even pages only are not read.
   const mirror = String(gp['style:mirror'] ?? '').split(/\s+/);
@@ -653,6 +655,22 @@ function convertFrame(frame: Element, ctx: Ctx): Node | null {
   pictureAlignX(frame, attrs, gp, ctx.contentWidthCm);
   if (!attrs.wrap || attrs.wrap === 'inline') fitInlineImage(attrs, Math.floor(cmToPx(ctx.contentWidthCm)));
   return { type: 'image', attrs };
+}
+
+// A picture's fo:border, its frame's style:shadow, draw:image-opacity and the levels
+// draw:luminance/draw:contrast (percent).
+function pictureLook(gp: PropMap, attrs: Record<string, unknown>): void {
+  const line = shapeStroke(gp, false);
+  const border = line.color ? asPictureBorder({ widthPt: line.widthPt ?? 0.05, color: line.color, dash: line.dash ?? null }) : null;
+  if (border) attrs.border = border;
+  const shadow = shapeShadow(gp, false);
+  if (shadow) attrs.shadow = shadow;
+  const opacity = gp['draw:image-opacity'] != null ? asPictureOpacity(percentShare(gp['draw:image-opacity'])) : null;
+  if (opacity != null) attrs.opacity = opacity;
+  for (const [k, prop] of [['brightness', 'draw:luminance'], ['contrast', 'draw:contrast']] as const) {
+    const v = asLevel(parseFloat(gp[prop] ?? ''));
+    if (v) attrs[k] = v;
+  }
 }
 
 // fo:clip="rect(top, right, bottom, left)" cuts lengths off the picture at its own size.

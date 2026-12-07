@@ -142,6 +142,7 @@ export const STROKED = {
   flipVertical: ['M1.5 8h13', 'M4 6.5 8 2.5l4 4z', 'M4 9.5 8 13.5l4-4z'],
   flipHorizontal: ['M8 1.5v13', 'M6.5 4 2.5 8l4 4z', 'M9.5 4l4 4-4 4z'],
   crop: ['M4.5 1.5v10h10', 'M1.5 4.5h10v10'],
+  shadow: ['M2.5 2.5h8.5v8.5H2.5z', 'M11 5h2.5v8.5H5V11'],
   // A capital T beside an arrow running down: the text sets vertically.
   textDirection: ['M3 3.75h6M6 3.75v8.5', 'M12.5 4v7.5M10.9 10l1.6 1.6 1.6-1.6'],
   textDirectionUp: ['M3 3.75h6M6 3.75v8.5', 'M12.5 11.5V4M10.9 5.6l1.6-1.6 1.6 1.6'],

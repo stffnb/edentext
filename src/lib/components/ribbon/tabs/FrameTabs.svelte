@@ -9,6 +9,7 @@
   import CaptionDialog from '../../CaptionDialog.svelte';
   import { MIN_SIZE_PX, cropOf, isCropping, wrapGap, type WrapGap, type WrapMode } from '../../../editor/extensions/image';
   import { isLineKind, type StrokeDash } from '../../../utils/shapes';
+  import { asLevel, asPictureBorder, asPictureOpacity, asPictureShadow, PICTURE_SHADOW, type PictureBorder } from '../../../utils/pictureLook';
   import { parseDecimal } from '../../../i18n/number';
   import { CROP_SIDES, GAP_LABEL, GAP_SIDES, ORDERS, ORDER_ICON, ORDER_LABEL, hasWrapGap, pictureCm, flipPicture, frameAnchor, frameFrom, replacePicture, selectedFrame, setFrameAnchor, setFrameFrom, setFrameOffset, shownFrameOffsets, type FrameAnchor, type FrameFrom, resetPictureSize, rotatePicture, selectedPicture, setPictureRotation, setFrameGap, setFrameWrap, setPictureCrop, setPictureSize, wrapChoice, type WrapChoice } from '../../frameCommands';
   import type { ShapeKind, TextVAlign } from '../../../editor/extensions/textBox';
@@ -84,6 +85,22 @@
   let replaceInput = $state<HTMLInputElement | null>(null);
 
   const setWrap = (w: WrapChoice) => setFrameWrap(editor, which, w, wrap);
+
+  // The picture's look (utils/pictureLook.ts): levels and transparency in percent.
+  const setPic = (attrs: Record<string, unknown>) => editor?.chain().focus().setImageAttrs(attrs).run();
+  const look = $derived({
+    border: asPictureBorder(pic?.border), shadow: asPictureShadow(pic?.shadow),
+    brightness: asLevel(pic?.brightness) ?? 0, contrast: asLevel(pic?.contrast) ?? 0,
+    transparency: Math.round((1 - (asPictureOpacity(pic?.opacity) ?? 1)) * 100),
+  });
+  const setLevel = (key: 'brightness' | 'contrast' | 'transparency', raw: string) => {
+    const v = parseDecimal(raw);
+    if (isNaN(v)) return;
+    if (key === 'transparency') setPic({ opacity: asPictureOpacity(1 - Math.max(0, Math.min(100, v)) / 100) });
+    else setPic({ [key]: asLevel(v) });
+  };
+  const setBorder = (b: Partial<PictureBorder> | null) =>
+    setPic({ border: b ? asPictureBorder({ widthPt: 0.75, color: '#000000', dash: null, ...look.border, ...b }) : null });
 
   // The frame's anchor and its offsets as it stands, which a frame in the line has none of.
   const place = $derived(tick >= 0 ? selectedFrame(editor) : null);
@@ -162,6 +179,62 @@
     </div>
     <input bind:this={replaceInput} type="file" accept="image/*" style="display: none" data-cmd="picture-replaceFile"
       onchange={(e) => { const input = e.currentTarget as HTMLInputElement; replacePicture(editor, input.files?.[0]); input.value = ''; }} />
+  </RibbonGroup>
+
+  <div class="ribbon-sep"></div>
+
+  <RibbonGroup label={t().image.adjust}>
+    <div class="gap-grid">
+      {#each ['brightness', 'contrast', 'transparency'] as const as key}
+        <label class="field" data-cmd={`picture-${key}`}>
+          <span>{t().image[key]}</span>
+          <input type="number" min={key === 'transparency' ? 0 : -100} max="100" step="5" value={look[key]} disabled={!pic}
+            onchange={(e) => setLevel(key, (e.currentTarget as HTMLInputElement).value)} />
+        </label>
+      {/each}
+      <label class="field" data-cmd="picture-colorMode">
+        <span>{t().image.colorMode}</span>
+        <select value={pic?.colorMode ?? 'auto'} disabled={!pic}
+          onchange={(e) => { const v = (e.currentTarget as HTMLSelectElement).value; setPic({ colorMode: v === 'auto' ? null : v }); }}>
+          {#each ['auto', 'greyscale', 'mono', 'watermark'] as const as m}<option value={m}>{t().image.colorModes[m]}</option>{/each}
+        </select>
+      </label>
+    </div>
+  </RibbonGroup>
+
+  <div class="ribbon-sep"></div>
+
+  <RibbonGroup label={t().image.pictureStyle}>
+    <div class="rb-captioned" data-cmd="picture-borderColor" use:captionClicks>
+      <ColorPicker
+        {editor}
+        currentColor={look.border?.color ?? null}
+        defaultColor="#000000"
+        title={t().textBox.borderColor}
+        chevronTitle={t().textBox.borderColor}
+        clearLabel={t().textBox.noBorder}
+        onApply={(c) => setBorder({ color: c })}
+        onClear={() => setBorder(null)}
+        icon={pictureStrokeIcon}
+      />
+      <span class="rb-caption">{t().textBox.borderColor}</span>
+    </div>
+    <div class="rb-col">
+      <div class="field" data-cmd="picture-borderWidth">
+        <span>{t().textBox.borderWidth}</span>
+        <BorderWidthBox value={String(look.border?.widthPt ?? 0.75)} presets={[0.75, 1.5, 3, 6]} none={false} style="flex: none; width: 72px; height: 24px"
+          onChange={(w) => setBorder({ widthPt: Number(w) })} />
+      </div>
+      <label class="field" data-cmd="picture-borderDash">
+        <span>{t().textBox.borderDash}</span>
+        <select value={look.border?.dash ?? 'solid'} disabled={!look.border}
+          onchange={(e) => { const v = (e.currentTarget as HTMLSelectElement).value; setBorder({ dash: v === 'solid' ? null : v as StrokeDash }); }}>
+          {#each ['solid', 'dot', 'dash', 'dashDot'] as const as d}<option value={d}>{t().textBox.dashes[d]}</option>{/each}
+        </select>
+      </label>
+    </div>
+    <RibbonButton variant="big" icon="shadow" cmd="picture-shadow" label={t().image.shadow} title={t().image.shadow} active={!!look.shadow} pressed={!!look.shadow} disabled={!pic}
+      onclick={() => setPic({ shadow: look.shadow ? null : PICTURE_SHADOW })} />
   </RibbonGroup>
 
   <div class="ribbon-sep"></div>
@@ -365,6 +438,7 @@
 <CaptionDialog bind:open={captionOpen} {editor} />
 
 {#snippet fillIcon()}<span class="swatch" style="background: {fillColor ?? 'transparent'}"></span>{/snippet}
+{#snippet pictureStrokeIcon()}<span class="swatch outline" style="border-color: {look.border?.color ?? 'currentColor'}"></span>{/snippet}
 {#snippet strokeIcon()}<span class="swatch outline" style="border-color: {strokeColor ?? 'currentColor'}"></span>{/snippet}
 
 <style>

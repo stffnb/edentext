@@ -100,4 +100,18 @@ describe('picture crop and colour mode', () => {
       expect({ flipH: !!a.flipH, flipV: !!a.flipV, rotation: a.rotation, crop: !!a.crop }).toEqual({ flipH, flipV, rotation: 90, crop: true });
     }
   });
+
+  // Outline, see-through share, levels and shadow: DrawingML's a:ln, a:alphaModFix, a:lum and
+  // a:outerShdw, ODF's fo:border, draw:image-opacity, draw:luminance/-contrast and style:shadow.
+  const look = { border: { widthPt: 3, color: '#FF0000', dash: 'dash' }, opacity: 0.6, brightness: 20, contrast: -30,
+    shadow: { x: 3.78, y: 3.78, blur: 0, color: '#808080', opacity: 1 } };
+  it.each([['inline', null], ['square', null], ['inline', 'greyscale']])('round-trips a %s picture\'s look (colour mode %s) through both formats', async (wrap, colorMode) => {
+    const looked = JSON.parse(JSON.stringify(doc));
+    Object.assign(looked.content[0].content[0].attrs, look, { wrap, colorMode });
+    for (const back of [importDocx(await buildDocx(looked)), importOdt(await buildOdt(looked))]) {
+      const a = imageOf(back.content as never).attrs;
+      expect(a).toMatchObject({ ...look, ...(colorMode ? { colorMode } : {}), crop: expect.anything() });
+    }
+  });
 });
+
