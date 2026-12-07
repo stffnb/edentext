@@ -6419,7 +6419,7 @@ export type HfExport = {
 };
 
 // The full document → .odt pipeline, DOM-free; returns the .odt bytes.
-export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAULT_MARGINS, orientation: Orientation = 'portrait', hf?: HfExport, language?: ExportLanguage | null, pageFormat: PageFormat = 'A4', styles: StyleSheet = builtinStyleSheet(), tabIntervalCm: number = DEFAULT_TAB_INTERVAL_CM, spacingModel: SpacingModel = 'add', rtl = false, notesSettings: NoteSettings = DEFAULT_NOTE_SETTINGS, props: DocProperties = EMPTY_DOC_PROPERTIES, hyphenate = false, pageNumbering: PageNumbering = DEFAULT_PAGE_NUMBERING, decor: PageDecor = EMPTY_PAGE_DECOR, lineNumbering: LineNumbering = DEFAULT_LINE_NUMBERING, recordChanges = false, foldMarks = false, spacingAtPageStart = true, fonts: EmbeddedFont[] = [], lineGrid: LineGrid = DEFAULT_LINE_GRID, balanceSpaces = false, recordLock: RecordLock | null = null, justifyShrink = false): Promise<Uint8Array> {
+export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAULT_MARGINS, orientation: Orientation = 'portrait', hf?: HfExport, language?: ExportLanguage | null, pageFormat: PageFormat = 'A4', styles: StyleSheet = builtinStyleSheet(), tabIntervalCm: number = DEFAULT_TAB_INTERVAL_CM, spacingModel: SpacingModel = 'add', rtl = false, notesSettings: NoteSettings = DEFAULT_NOTE_SETTINGS, props: DocProperties = EMPTY_DOC_PROPERTIES, hyphenate = false, pageNumbering: PageNumbering = DEFAULT_PAGE_NUMBERING, decor: PageDecor = EMPTY_PAGE_DECOR, lineNumbering: LineNumbering = DEFAULT_LINE_NUMBERING, recordChanges = false, foldMarks = false, spacingAtPageStart = true, fonts: EmbeddedFont[] = [], lineGrid: LineGrid = DEFAULT_LINE_GRID, balanceSpaces = false, recordLock: RecordLock | null = null, justifyShrink = false, justifyBeforeBreak = true, _docxCompat: readonly string[] = []): Promise<Uint8Array> {
   // Images become IMG sentinels before serialization; applyImages resolves them and writes
   // the Pictures/ + manifest entries. Text boxes and columns hoist after replacePageBreaks
   // (so PGB misses their blocks) and before the inline passes (which then cover them).
@@ -6707,7 +6707,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
     { header: docZones.header, footer: docZones.footer }, { header: headerDist, footer: footerDist }, borderInsetCm(decor), tableMargins);
   const withWatermark = applyFoldMarksOdf(applyWatermarkOdf(withSections, decor.watermark), foldMarks);
   const withFonts = applyEmbeddedFontsOdf(declareReferencedFonts(withWatermark, styles), fonts);
-  return zipFinal(applyLineAtLeast(collapseTableBorders(fillScriptSlots(declareLoext(applyOdfVersion(applyDocProperties(applyPageNumberStart(applySpacingModel(withFonts, spacingModel, spacingAtPageStart, balanceSpaces, recordLock?.key, rowHeights.some((r) => r?.includes('row-height=')), justifyShrink), pageNumbering.start), props)))))));
+  return zipFinal(applyLineAtLeast(collapseTableBorders(fillScriptSlots(declareLoext(applyOdfVersion(applyDocProperties(applyPageNumberStart(applySpacingModel(withFonts, spacingModel, spacingAtPageStart, balanceSpaces, recordLock?.key, rowHeights.some((r) => r?.includes('row-height=')), justifyShrink, justifyBeforeBreak), pageNumbering.start), props)))))));
 }
 
 // A pass that writes a loext: attribute (a character indent) or a drawooo: one (a shape's
@@ -6804,7 +6804,7 @@ function applyDocProperties(odtBytes: Uint8Array, props: DocProperties): Uint8Ar
 // (tableRow.ts; LibreOffice's MinRowHeightInclBorder, whose ODF default counts them in).
 // AddExternalLeading sets lines at the font's full line gap, as the editor and DOCX do:
 // absent, LibreOffice falls back to its legacy default and sets each line 0.5pt (12pt) tighter.
-function applySpacingModel(odtBytes: Uint8Array, model: SpacingModel, atPageStart = true, balanceSpaces = false, recordKey?: string, rowHeights = false, justifyShrink = false): Uint8Array {
+function applySpacingModel(odtBytes: Uint8Array, model: SpacingModel, atPageStart = true, balanceSpaces = false, recordKey?: string, rowHeights = false, justifyShrink = false, justifyBeforeBreak = true): Uint8Array {
   const files = unzipSync(odtBytes);
   const item =
     '<config:config-item-set config:name="ooo:configuration-settings">' +
@@ -6812,6 +6812,7 @@ function applySpacingModel(odtBytes: Uint8Array, model: SpacingModel, atPageStar
     (model === 'max' ? '<config:config-item config:name="AddParaTableSpacing" config:type="boolean">false</config:config-item>' : '') +
     (atPageStart ? '' : '<config:config-item config:name="AddParaTableSpacingAtStart" config:type="boolean">false</config:config-item>') +
     (balanceSpaces ? '<config:config-item config:name="BalanceSpacesAndIdeographicSpaces" config:type="boolean">true</config:config-item>' : '') +
+    (justifyBeforeBreak ? '' : '<config:config-item config:name="DoNotJustifyLinesWithManualBreak" config:type="boolean">true</config:config-item>') +
     (justifyShrink ? '<config:config-item config:name="JustifyLinesWithShrinking" config:type="boolean">true</config:config-item>' : '') +
     (rowHeights ? '<config:config-item config:name="MinRowHeightInclBorder" config:type="boolean">true</config:config-item>' : '') +
     (recordKey ? `<config:config-item config:name="RedlineProtectionKey" config:type="base64Binary">${recordKey}</config:config-item>` : '') +

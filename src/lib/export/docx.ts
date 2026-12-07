@@ -59,6 +59,7 @@ import { clampListLevels, DOCX_LIST_LEVELS, effectiveListLevel, listStyleMarginC
 import { outlineIsEmpty, type OutlineNumbering } from '../styles/outlineNumbering';
 import { defaultBulletChar, isSymbolFont, symbolFontChar } from '../utils/bulletListTypes';
 import { bakeCase, bakeZonesCase } from './bakeCase';
+import { DOCX_COMPAT_MODELLED, orderedCompat } from '../storage/docxCompat';
 import { atLeastPt, exactPt } from '../utils/lineSpacing';
 import { normalizeColor, GENERATOR, mergeJoinedParagraphsJson, twinFontName, frameRank, labelledItems, type HfExport } from './odt';
 import { MAX_HEADING_LEVEL } from '../styles/headings';
@@ -2740,10 +2741,16 @@ function applyCompatDocx(bytes: Uint8Array, flags: string[]): Uint8Array {
   const setBytes = files['word/settings.xml'];
   if (!setBytes) return bytes;
   const xml = strFromU8(setBytes);
-  const els = flags.filter((f) => !xml.includes(`w:${f}`)).map((f) => `<w:${f}/>`).join('');
-  files['word/settings.xml'] = strToU8(/<w:compat\b[^>]*>/.test(xml)
-    ? xml.replace(/(<w:compat\b[^>]*>)/, `$1${els}`)
-    : xml.replace(/(<w:settings\b[^>]*>)/, `$1<w:compat>${els}</w:compat>`));
+  // Merged with the switches already there into one run in CT_Compat's order, ahead of the
+  // w:compatSetting entries.
+  const m = /<w:compat\b[^>]*\/>|<w:compat\b[^>]*>([\s\S]*?)<\/w:compat>/.exec(xml);
+  const inner = m?.[1] ?? '';
+  const there = Array.from(inner.matchAll(/<w:(\w+)\s*\/>/g), (x) => x[1]);
+  const rest = inner.replace(/<w:\w+\s*\/>/g, '');
+  const compat = `<w:compat>${orderedCompat([...there, ...flags]).map((f) => `<w:${f}/>`).join('')}${rest}</w:compat>`;
+  files['word/settings.xml'] = strToU8(m
+    ? xml.slice(0, m.index) + compat + xml.slice(m.index + m[0].length)
+    : xml.replace(/(<w:settings\b[^>]*>)/, `$1${compat}`));
   const out: Record<string, [Uint8Array, { level: 6 }]> = {};
   for (const [path, data] of Object.entries(files)) out[path] = [data, { level: 6 }];
   return zipSync(out);
@@ -4219,6 +4226,8 @@ export async function buildDocx(
   recordLock: RecordLock | null = null,
   // Implied by the compatibilityMode 15 the file is written in.
   _justifyShrink = false,
+  justifyBeforeBreak = true,
+  docxCompat: readonly string[] = [],
 ): Promise<Uint8Array> {
   docLangTag = localeTag(language ? language.language : 'en');
   // Before the walk: every picture the file can hold has to be a raster by then, and
@@ -4525,7 +4534,9 @@ export async function buildDocx(
   const foldMarked = applyFoldMarksDocx(bidi, foldMarks, dims.w * 10);
   // No space above the block opening a page is Word's w:suppressSpBfAfterPgBrk.
   const spaced = applyCompatDocx(foldMarked, [
+    ...docxCompat.filter((f) => !DOCX_COMPAT_MODELLED.has(f)),
     ...(balanceSpaces ? ['balanceSingleByteDoubleByteWidth'] : []),
+    ...(justifyBeforeBreak ? [] : ['doNotExpandShiftReturn']),
     ...(spacingAtPageStart ? [] : ['suppressSpBfAfterPgBrk']),
   ]);
   const marked = applyRecordLockDocx(applySectionMarksDocx(applyEmbeddedFontsDocx(applyFontClassesDocx(spaced, styles), fonts)), recordLock);

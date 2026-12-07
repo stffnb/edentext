@@ -52,6 +52,22 @@ each shrinking line a negative `word-spacing`, which CSS justification then fill
 whose greedy breaks do not match the browser's (a float beside it, a tab, a line break, a word
 split around an inline atom) is left alone; the editor's own pulled last line stays shrunk.
 
+## Justified lines before a manual break
+
+Word and LibreOffice spread a justified line that ends in a manual line break across the
+width, unless the document says not to: Word's `w:doNotExpandShiftReturn`, which LibreOffice
+reads as `DoNotJustifyLinesWithManualBreak` (probed: set from the flag in compatibility mode
+11 and 15 alike, off without it and for a new document). CSS sets that line ragged, as a last
+line. The flag is `justifyBeforeBreak` (`storage/justifyBeforeBreak.ts`, on by default, both
+formats both ways); the same pass in `extensions/justifyShrink.ts` gives the last line of each
+stretch before a break (`measureBreakLines`) a positive `word-spacing`: the slack between its
+words' natural widths and the line width, less half a pixel, over its spaces (no-break ones
+too). Worked out from natural widths, so a line already spread measures the same and the pass
+settles; a stretch whose greedy breaks do not match the browser's is left ragged. Probed in
+Chromium (within 1px) and WebKit (within 2.5px, a nearly full line left alone). The other
+`w:compat` switches the editor does not draw ride along as `docxCompat`
+(`storage/docxCompat.ts`) to the next DOCX save, in CT_Compat's order; ODT has no place for them.
+
 ## Alignment and direction
 
 `textAlign` is the edge the reader sees (`left`/`right` are physical, as CSS renders them); an

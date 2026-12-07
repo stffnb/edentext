@@ -1393,6 +1393,32 @@ try {
     return n;
   });
   check(idleRuns === 0, `exact rows settle: an idle document dispatches nothing (${idleRuns} transactions)`);
+  // A justified line ending in a manual break spreads to the width, as Word and LibreOffice
+  // draw it unless the file says not to (justifyShrink.ts), on its line and settled.
+  await page.evaluate((d) => document.querySelector('.tiptap').editor.commands.setContent(d), { type: 'doc', content: [
+    { type: 'paragraph', attrs: { textAlign: 'justify' }, content: [words('Short words here'), { type: 'hardBreak' }, words('the last line')] },
+    { type: 'paragraph', attrs: { textAlign: 'justify' }, content: [words('the line after them '.repeat(9)), { type: 'hardBreak' }, words('end')] },
+  ] });
+  await settle(page, true);
+  await page.waitForTimeout(1500);
+  const spread = await page.evaluate(async () => {
+    const ed = document.querySelector('.tiptap').editor;
+    let n = 0;
+    const count = () => n++;
+    ed.on('transaction', count);
+    await new Promise((r) => setTimeout(r, 800));
+    ed.off('transaction', count);
+    return { idle: n, lines: Array.from(document.querySelectorAll('.tiptap > p'), (p) => {
+      const r = document.createRange();
+      r.setStart(p, 0);
+      r.setEndBefore(p.querySelector('br'));
+      const rects = Array.from(r.getClientRects());
+      const cs = getComputedStyle(p);
+      return { gap: p.getBoundingClientRect().right - parseFloat(cs.paddingRight) - rects[rects.length - 1].right, tops: new Set(rects.map((x) => Math.round(x.top))).size };
+    }) };
+  });
+  check(spread.idle === 0 && spread.lines.every((l) => l.gap < 3) && spread.lines[0].tops === 1,
+    `a justified line before a manual break spreads to the width and settles (gaps ${spread.lines.map((l) => l.gap.toFixed(1)).join('/')}, ${spread.idle} idle transactions)`);
   // Every cell of a row sits below the widest line on the row's top edge, a thin-topped
   // cell beside a thick-topped one too, as LibreOffice spaces rows (tableCellBorders.ts).
   const edgeCell = (top, lines) => ({ type: 'tableCell', attrs: { borderTop: top },

@@ -2,6 +2,7 @@ import { UNFORMATTED_MARKS, blockFormat, type RevMark } from '../editor/extensio
 import { strFromU8 } from 'fflate';
 import { headerRowAttr } from '../utils/headerRows';
 import en from '../i18n/locales/en';
+import { DOCX_COMPAT_MODELLED, orderedCompat } from '../storage/docxCompat';
 import { DocxStyles, parseRunProps, mergeRunProps, readNumPr, readSpacing, readTabStops, toggle as onOff, wVal, W, R, WP, A, B, WPS, WPG, MC, VML, O, W10, PKG_REL, type RunProps, type ParaSpacing } from './docxStyles';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/script';
 import { AUTO_COLOR } from '../utils/color';
@@ -465,6 +466,8 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     spacingAtPageStart: !docSetting(files, 'suppressSpBfAfterPgBrk'),
     balanceSpaces: docSetting(files, 'balanceSingleByteDoubleByteWidth'),
     justifyShrink: ctx.compatMode >= 15,
+    justifyBeforeBreak: !docSetting(files, 'doNotExpandShiftReturn'),
+    docxCompat: docCompatSwitches(files),
     header: first.header,
     footer: first.footer,
     headerFirst: first.differentFirstPage ? first.headerFirst : null,
@@ -5292,6 +5295,19 @@ function docSetting(files: Record<string, Uint8Array>, name: string): boolean {
     return !!el && onOff(el);
   } catch {
     return false;
+  }
+}
+
+// The w:compat switches that are on and the editor does not model (storage/docxCompat.ts).
+function docCompatSwitches(files: Record<string, Uint8Array>): string[] {
+  const bytes = files['word/settings.xml'];
+  if (!bytes) return [];
+  try {
+    const compat = parseXml(strFromU8(bytes)).getElementsByTagNameNS(W, 'compat')[0];
+    const on = Array.from(compat?.children ?? []).filter((c) => c.namespaceURI === W && !DOCX_COMPAT_MODELLED.has(c.localName) && onOff(c));
+    return orderedCompat(on.map((c) => c.localName));
+  } catch {
+    return [];
   }
 }
 

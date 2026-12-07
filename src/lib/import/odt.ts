@@ -103,6 +103,11 @@ export interface OdtImportResult {
   // Justified lines may shrink their spaces (settings.xml JustifyLinesWithShrinking;
   // a DOCX in compatibilityMode 15).
   justifyShrink: boolean;
+  // A justified line ending in a manual break is justified too (settings.xml
+  // DoNotJustifyLinesWithManualBreak, Word's w:doNotExpandShiftReturn, read the other way).
+  justifyBeforeBreak: boolean;
+  // A DOCX's w:compat switches the editor does not model, for the next DOCX save.
+  docxCompat?: string[];
   // Fold + punch marks in the left margin (the export's named header lines).
   foldMarks: boolean;
   // Automatic hyphenation (ODF fo:hyphenate on the base style, Word w:autoHyphenation).
@@ -1516,6 +1521,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
     spacingAtPageStart: odfSpacingAtPageStart(files),
     balanceSpaces: /BalanceSpacesAndIdeographicSpaces"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''),
     justifyShrink: /JustifyLinesWithShrinking"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''),
+    justifyBeforeBreak: !/DoNotJustifyLinesWithManualBreak"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''),
     header,
     footer,
     headerFirst,
