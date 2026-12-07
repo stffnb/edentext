@@ -86,6 +86,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
   { title: (m) => m.keys.groups.insert, rows: [
     r('link', (m) => m.toolbarExpanded.insertLink),
     r('pageBreak', (m) => m.ribbon.pageBreak),
+    r('splitTable', (m) => m.table.splitTable),
     r('footnote', (m) => m.toolbarExpanded.insertFootnote),
     r('endnote', (m) => m.toolbarExpanded.insertEndnote),
     r('noteJump', (m) => m.contextMenu.goToFootnote),
