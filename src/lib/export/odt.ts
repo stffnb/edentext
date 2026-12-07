@@ -5286,9 +5286,12 @@ function imageGraphicStyle(img: ImageExport, index: number): string {
   const own = (img.clip ? ` fo:clip="${img.clip}"` : '') + (img.colorMode ? ` draw:color-mode="${img.colorMode}"` : '')
     + (img.mirror ? ` style:mirror="${img.mirror}"` : '') + img.look;
   if (!own) return style;
-  return style
+  const out = style
     ? style.replace('<style:graphic-properties', `<style:graphic-properties${own}`)
     : `<style:style style:name="ImgFr${index + 1}" style:family="graphic"><style:graphic-properties${own}/></style:style>`;
+  // LibreOffice drops a picture's border and shadow from a style with no parent (probed),
+  // and writes its own pictures' styles under "Graphics".
+  return /fo:border=|style:shadow=/.test(img.look) ? out.replace('style:family="graphic"', 'style:family="graphic" style:parent-style-name="Graphics"') : out;
 }
 
 function frameGraphicStyle(img: ImageExport, index: number): string {

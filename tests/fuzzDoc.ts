@@ -258,7 +258,8 @@ function pictureLook(img: N): void {
   const l = lookRng;
   if (maybe(l, 0.15)) img.flipH = true;
   if (maybe(l, 0.15)) img.flipV = true;
-  if (maybe(l, 0.15)) img.border = { widthPt: pick(l, [0.75, 2.25]), color: '#C00000', dash: maybe(l, 0.5) ? 'dash' : null };
+  // widths LibreOffice keeps whole (it holds twips and writes cm to three places)
+  if (maybe(l, 0.15)) img.border = { widthPt: pick(l, [1.5, 3]), color: '#C00000', dash: maybe(l, 0.5) ? 'dash' : null };
   if (maybe(l, 0.12)) img.opacity = 0.5;
   if (maybe(l, 0.12)) img.brightness = pick(l, [20, -40]);
   if (maybe(l, 0.12)) img.contrast = pick(l, [30, -20]);
