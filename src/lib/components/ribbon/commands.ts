@@ -31,6 +31,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c(null, 'saveAsDocx', (m) => `${m.ribbon.saveAs} (.docx)`),
   c(null, 'rasterPdf', (m) => m.app.rasterPdf),
   c(null, 'vectorPdf', (m) => m.app.vectorPdf),
+  c(null, 'pdfOptions', (m) => m.app.pdfOptions),
   c(null, 'exportText', (m) => m.app.exportText),
   c(null, 'exportMarkdown', (m) => m.app.exportMarkdown),
   c(null, 'exportHtml', (m) => m.app.exportHtml),

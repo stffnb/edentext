@@ -22,7 +22,7 @@
   import type { TiptapNode } from 'odf-kit';
   import { exportPdf, printPdf, printRaster } from './lib/export/pdf';
   import { supportsFsAccess, saveDocument, openOdt, allowWrite, protect, mimeOf } from './lib/export/saveFile';
-  import { takeOpenedFile } from './lib/storage/desktopFiles';
+  import { desktopPrintToPdf, takeOpenedFile } from './lib/storage/desktopFiles';
   import { IDB_SRC, imageKey, lackedKeys, mapSrcs, showWaitingWith, untilHeld, withHeldImages } from './lib/storage/imageStore';
   import { loadRecentFiles, rememberRecentFile, readRecentFile, forgetRecentFile, forgetRecentFiles, pruneRecentFiles, getHandle, type RecentFile } from './lib/storage/recentFiles';
   import { isProtected, decryptPackage, WRONG_PASSWORD } from './lib/crypto/protect';
@@ -93,6 +93,7 @@
   import TemplateGalleryDialog from './lib/components/TemplateGalleryDialog.svelte';
   import type { TemplateEntry } from './lib/templates/types';
   import DocPropertiesDialog from './lib/components/DocPropertiesDialog.svelte';
+  import PdfExportDialog, { type PdfChoice } from './lib/components/PdfExportDialog.svelte';
   import BrowserDocumentsDialog from './lib/components/BrowserDocumentsDialog.svelte';
   import ResumeCard from './lib/components/ResumeCard.svelte';
   import { volatile } from './lib/storage/docScope';
@@ -337,6 +338,7 @@
   let documentFormat: DocumentFormat = $state(loadDocFormat());
   let docProps: DocProperties = $state(loadDocProperties());
   let docPropsOpen = $state(false);
+  let pdfDialogOpen = $state(false);
   let browserDocsOpen = $state(false);
   let settingsOpen = $state(false);
   let settingsSection = $state<SettingsSection>('general');
@@ -1820,8 +1822,19 @@
     void rasterPdf(false);
   }
 
+  // The PDF's info: the document's properties and its language.
+  function pdfInfo() {
+    const { title, author, subject, keywords } = docProps;
+    return { title, author, subject, keywords, lang: tagForLanguage(documentLanguage) ?? undefined };
+  }
+
+  function exportPdfAs(choice: PdfChoice) {
+    if (choice.kind === 'vector') void handlePrintPdf(choice.bookmarks);
+    else void rasterPdf(false, choice);
+  }
+
   // `toBytes` hands the PDF to an embedding host, which hears of a failure itself.
-  async function rasterPdf(toBytes: boolean): Promise<ArrayBuffer | undefined> {
+  async function rasterPdf(toBytes: boolean, choice?: PdfChoice): Promise<ArrayBuffer | undefined> {
     if (!editor || pdfBusy) {
       if (toBytes) throw new Error('busy');
       return;
@@ -1851,6 +1864,9 @@
         pageFormat: layout.pageFormat,
         numPages,
         pages: pageBoxes,
+        range: choice?.range ?? undefined,
+        bookmarks: choice?.bookmarks ?? true,
+        info: pdfInfo(),
         commentLabels: { heading: t().comments.title, onPage: t().comments.onPage },
         printMarkup: printMarkup(),
         onProgress: (done) => { busyProgress = done; },
@@ -2132,7 +2148,7 @@
 
   // Vector PDF via the browser's print dialog: crisp, tiny, fonts embedded. Tables
   // break natively; header/footer become CSS @page boxes (basic text + page numbers).
-  async function handlePrintPdf() {
+  async function handlePrintPdf(bookmarks = true) {
     if (!editor) return;
     exportMenuOpen = false;
     try {
@@ -2156,6 +2172,8 @@
         commentLabels: { heading: t().comments.title, onPage: t().comments.onPage },
         printMarkup: printMarkup(),
         markupAttrs: markupAttrs(),
+        bookmarks,
+        info: pdfInfo(),
       });
     } catch (err) {
       if ((err as Error)?.name === 'AbortError') return;
@@ -2414,7 +2432,8 @@
       onForgetRecent={handleForgetRecent}
       onExportPdf={handleExportPdf}
       onExportText={handleExportText}
-      onPrintPdf={handlePrintPdf}
+      onPrintPdf={() => void handlePrintPdf()}
+      onPdfOptions={() => (pdfDialogOpen = true)}
       onPrint={handlePrint}
       onAbout={() => (aboutOpen = true)}
       onSettings={() => (settingsOpen = true)}
@@ -2547,9 +2566,12 @@
                 <span>{pdfBusy ? t().app.exporting : t().app.rasterPdf}</span>
                 <span class="theme-option-hint">{t().app.rasterHint}</span>
               </button>
-              <button class="theme-option" data-cmd="vectorPdf" onclick={handlePrintPdf} role="menuitem">
+              <button class="theme-option" data-cmd="vectorPdf" onclick={() => void handlePrintPdf()} role="menuitem">
                 <span>{t().app.vectorPdf}</span>
                 <span class="theme-option-hint">{t().app.vectorHint}</span>
+              </button>
+              <button class="theme-option" data-cmd="pdfOptions" onclick={() => { exportMenuOpen = false; pdfDialogOpen = true; }} disabled={!editor || pdfBusy} role="menuitem">
+                <span>{t().app.pdfOptions}</span>
               </button>
               <button class="theme-option" data-cmd="exportText" onclick={() => handleExportText('txt')} role="menuitem">
                 <span>{t().app.exportText}</span>
@@ -2996,6 +3018,7 @@
   />
   <ResumeCard show={!volatile && tick >= 0 && !!editor && !isDocNonEmpty()} onShowAll={() => (browserDocsOpen = true)} />
   <PromptDialog />
+  <PdfExportDialog bind:open={pdfDialogOpen} {numPages} {currentPage} desktop={!!desktopPrintToPdf} onExport={exportPdfAs} />
   <DocPropertiesDialog bind:open={docPropsOpen} props={docProps} onApply={(p) => { docProps = p; saveDocProperties(p); }} />
   <CollabDialog bind:this={collabDialog} bind:open={collabOpen} bind:asking={collabAsking} bind:opening={collabOpening} bind:notice={collabNotice} bind:naming={collabNaming} view={sessionView}
     onStart={(name) => void startCollab(sessionApp, name)} onNamed={(name) => { collabNamed?.(name); collabNamed = null; }} onLeave={(c) => void leaveSession(c)} />

@@ -138,14 +138,18 @@ handle('desktop:write', async (_e, file, bytes) => {
 // Vector PDF without the print dialog: the page's print HTML, served on the app origin so
 // its fonts and pictures resolve, rendered in a hidden window. Size and margins are @page's.
 const printPages = new Map();
-handle('desktop:print-pdf', async (_e, html) => {
+handle('desktop:print-pdf', async (_e, html, opts) => {
+  const outline = opts?.outline === true;
   const id = randomUUID();
   printPages.set(id, html);
   const win = new BrowserWindow({ show: false });
   try {
     await win.loadURL(`${ORIGIN}/__print/${id}`);
     await win.webContents.executeJavaScript('document.fonts.ready.then(() => true)');
-    return new Uint8Array(await win.webContents.printToPDF({ preferCSSPageSize: true, printBackground: true }));
+    // The engine builds the outline from the tagged structure, so bookmarks need the tags.
+    return new Uint8Array(await win.webContents.printToPDF({
+      preferCSSPageSize: true, printBackground: true, generateTaggedPDF: outline, generateDocumentOutline: outline,
+    }));
   } finally {
     printPages.delete(id);
     win.destroy();

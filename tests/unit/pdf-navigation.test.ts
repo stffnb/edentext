@@ -4,6 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { jsPDF } from 'jspdf';
 import { addPdfNavigation, parsePageRange, pdfText } from '../../src/lib/export/pdfNav';
+import { buildBodyHtml } from '../../src/lib/export/pdf';
 
 function samplePdf(): Uint8Array {
   const doc = new jsPDF({ unit: 'pt', format: [595.28, 841.89], compress: true });
@@ -71,6 +72,24 @@ describe('PDF navigation', () => {
   it('leaves a file it has nothing to add to alone', () => {
     const pdf = samplePdf();
     expect(addPdfNavigation(pdf, { outline: [], links: [], info: {} })).toBe(pdf);
+  });
+
+  // The vector path's print page: the engine makes a jump of every `#id` link whose id exists.
+  it('gives the print page link targets and the index its rows', () => {
+    const T = (text: string, marks?: unknown[]) => ({ type: 'text', text, ...(marks ? { marks } : {}) });
+    const host = document.createElement('div');
+    host.innerHTML = buildBodyHtml({ type: 'doc', content: [
+      { type: 'tableOfContents', attrs: { title: 'Inhalt', entries: [{ text: 'Eins', level: 1, page: 1 }, { text: 'Zwei', level: 2, page: 2 }] } },
+      { type: 'heading', attrs: { level: 1 }, content: [T('Eins')] },
+      { type: 'heading', attrs: { level: 2 }, content: [T('Zwei')] },
+      { type: 'paragraph', content: [T('Ziel', [{ type: 'bookmark', attrs: { name: 'ziel' } }]),
+        { type: 'crossRef', attrs: { name: 'ziel', kind: 'bookmark', format: 'text', text: 'Ziel' } }] },
+    ] });
+    const targets = (sel: string) => Array.from(host.querySelectorAll(sel)).map((a) => host.querySelector(`[id="${a.getAttribute('href')!.slice(1)}"]`)?.textContent);
+    expect(host.querySelector('.toc-title')?.textContent).toBe('Inhalt');
+    expect(targets('.toc-entry')).toEqual(['Eins', 'Zwei']);
+    expect(Array.from(host.querySelectorAll('.toc-page'), (p) => p.textContent)).toEqual(['1', '2']);
+    expect(targets('[data-cross-ref] a')).toEqual(['Ziel']);
   });
 
   it('reads page ranges', () => {

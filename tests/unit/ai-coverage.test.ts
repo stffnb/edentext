@@ -389,7 +389,7 @@ const SCHEMA: Record<string, Entry> = {
 // Ribbon commands: the document features the schema covers point there; the rest says why not.
 const RIBBON: Record<string, Entry> = {
   newDocument: UI, newFromTemplate: UI, open: UI, browserDocuments: UI, save: UI, saveAsOdt: UI, saveAsDocx: UI,
-  rasterPdf: UI, vectorPdf: UI, exportText: UI, exportMarkdown: UI, exportHtml: UI, saveTemplate: UI, print: UI, about: UI,
+  rasterPdf: UI, vectorPdf: UI, pdfOptions: UI, exportText: UI, exportMarkdown: UI, exportHtml: UI, saveTemplate: UI, print: UI, about: UI,
   protect: na('a password is the user\'s to choose; the assistant never sees or sets it'),
   collab: na('sharing a document is the user\'s decision, and its link carries the key'),
   docProperties: check(page({ title: 'Report', keywords: 'a, b' }), () => loadDocProperties().title === 'Report'),

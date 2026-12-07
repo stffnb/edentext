@@ -6,7 +6,8 @@ type Bridge = {
   takeOpenedFile(): Promise<string | null>;
   readFile(path: string): Promise<{ bytes: Uint8Array; modified: number }>;
   writeFile(path: string, bytes: Uint8Array): Promise<void>;
-  printToPdf(html: string): Promise<Uint8Array>;
+  /** `outline`: bookmarks from the headings, which the engine takes from a tagged PDF. */
+  printToPdf(html: string, opts?: { outline?: boolean }): Promise<Uint8Array>;
 };
 
 const bridge = (globalThis as { edentextDesktop?: Bridge }).edentextDesktop;

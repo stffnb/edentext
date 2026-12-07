@@ -20,6 +20,7 @@ import { deriveFilename } from '../storage/documentName';
 import { desktopPrintToPdf } from '../storage/desktopFiles';
 import { saveDocument } from './saveFile';
 import { alignStrip, stripOf, type PageBox } from '../utils/pageStrip';
+import { addPdfNavigation, type PdfInfo, type PdfLink, type PdfOutlineItem, type PdfSpot } from './pdfNav';
 import { BAR_STRIP_CM, commentListHtml, esc, markReviewBlocks, printedComments, reviewPrintCss, type CommentLabels, type PrintedComment } from './reviewPrint';
 
 const DEFAULT_COMMENT_LABELS: CommentLabels = { heading: 'Comments', onPage: (n) => `Page ${n}` };
@@ -55,6 +56,12 @@ export interface PdfOptions {
   toBytes?: boolean;
   /** Every sheet as the editor lays it out: a section's own paper makes its pages differ. */
   pages?: PageBox[];
+  /** The 0-based pages to export, ascending; all when absent. */
+  range?: number[];
+  /** Bookmarks from the headings (default on); links are always made. */
+  bookmarks?: boolean;
+  /** Document properties and language for the PDF's info. */
+  info?: PdfInfo;
 }
 
 type Run = { str: string; x: number; y: number; h: number }; // doc px, relative to .paper top-left
@@ -282,7 +289,7 @@ const STRIP_PX = 32000;
 // each cropped from its own sheet (`PageBox`: a section's paper makes pages differ); the
 // caller invokes cleanup() once done reading `clone`. `scale` = oversampling (2 ≈ 192 dpi).
 export async function renderPages(opts: PdfOptions, scale = 2): Promise<{
-  images: Blob[]; clone: HTMLElement; boxes: PageBox[]; scale: number; cleanup: () => void;
+  images: Blob[]; clone: HTMLElement; boxes: PageBox[]; pagesOut: number[]; scale: number; cleanup: () => void;
 }> {
   const paper = opts.source.closest('.paper') as HTMLElement | null;
   if (!paper) throw new Error('paper element not found');
@@ -312,7 +319,9 @@ export async function renderPages(opts: PdfOptions, scale = 2): Promise<{
       .forEach((el) => el.remove());
     const boxes = given ?? uniformBoxes(
       Math.max(1, opts.numPages ?? Math.round((clone.offsetHeight + PAGE_GAP) / (pageH + PAGE_GAP))), pageW, pageH);
-    const pages = boxes.length;
+    const want = opts.range?.filter((i) => i >= 0 && i < boxes.length) ?? boxes.map((_, i) => i);
+    if (!want.length) throw new Error('no page in the range');
+    const pages = want.length;
     const tallest = Math.max(...boxes.map((b) => b.height));
     const parts = measureParts(clone);
     const perStrip = Math.max(1, Math.floor(STRIP_PX / ((tallest + PAGE_GAP) * scale)));
@@ -323,10 +332,13 @@ export async function renderPages(opts: PdfOptions, scale = 2): Promise<{
     const images: Promise<Blob>[] = [];
     let encoded = 0;
     document.body.appendChild(strip);
-    for (let first = 0; first < pages; first += perStrip) {
-      const n = Math.min(perStrip, pages - first);
+    // A strip spans at most perStrip sheets, from its first wanted page to its last.
+    for (let at = 0; at < pages;) {
+      const first = want[at];
+      let end = at + 1;
+      while (end < pages && want[end] - first < perStrip) end++;
       const top = boxes[first].top;
-      const last = boxes[first + n - 1];
+      const last = boxes[want[end - 1]];
       const bottom = last.top + last.height;
       strip.replaceChildren(pdfStrip(clone, parts, top - tallest / 2, bottom + PAGE_GAP + tallest / 2));
       alignStrip(strip.firstElementChild as HTMLElement);
@@ -341,15 +353,16 @@ export async function renderPages(opts: PdfOptions, scale = 2): Promise<{
         // Only the strip: the live editor and the full copy would be cloned for nothing.
         ignoreElements: (el) => !(strip.contains(el) || el.contains(strip) || document.head.contains(el)),
       });
-      for (let i = first; i < first + n; i++) {
+      for (const i of want.slice(at, end)) {
         images.push(encoder.crop(canvas, { ...boxes[i], top: boxes[i].top - top }, scale).then((b) => {
           opts.onProgress?.(++encoded / pages);
           return b;
         }));
       }
+      at = end;
     }
     strip.remove();
-    return { images: await Promise.all(images), clone, boxes, scale, cleanup };
+    return { images: await Promise.all(images), clone, boxes, pagesOut: want, scale, cleanup };
   } catch (err) {
     cleanup();
     throw err;
@@ -514,15 +527,112 @@ async function renderCommentPages(
   }
 }
 
-// Render the document to A4 pages (raster + invisible text) and download the PDF, or
+const HEADINGS = Array.from({ length: 10 }, (_, i) => `h${i + 1}`).join(', ');
+const squash = (t: string | null | undefined) => (t ?? '').replace(/\s+/g, ' ').trim();
+
+// Bookmarks from the body's headings and the links of every page, located in the page copy
+// the raster comes from. `out` maps a sheet to its page in the file; a target on a page
+// left out of the range takes no link.
+function collectNav(clone: HTMLElement, boxes: PageBox[], out: Map<number, number>, bookmarks: boolean): { outline: PdfOutlineItem[]; links: PdfLink[] } {
+  const base = clone.getBoundingClientRect();
+  const spot = (x: number, y: number): (PdfSpot & { x: number; sheet: number }) | null => {
+    const sheet = boxes.findIndex((b) => y >= b.top - 1 && y < b.top + b.height && x >= b.left - 1 && x < b.left + b.width);
+    const page = out.get(sheet);
+    return page === undefined ? null : { page, sheet, x: (x - boxes[sheet].left) * PT, y: Math.max(0, y - boxes[sheet].top) * PT };
+  };
+  const at = (el: Element) => {
+    const r = el.getBoundingClientRect();
+    return spot(r.left - base.left + 1, r.top - base.top + 1);
+  };
+  const flow = clone.querySelector('.tiptap');
+  const heads = Array.from(flow?.querySelectorAll<HTMLElement>(HEADINGS) ?? [])
+    .filter((h) => !h.closest('td, th, li, .frame-node, [data-toc]') && squash(h.textContent))
+    .map((h) => {
+      let label = '';
+      try { label = JSON.parse(h.style.getPropertyValue('--pdf-outline') || '""'); } catch { /* none */ }
+      const text = squash(h.textContent);
+      return { el: h, text, title: squash(`${label} ${text}`), level: Number(h.tagName.slice(1)) };
+    });
+  const outline: PdfOutlineItem[] = [];
+  if (bookmarks) {
+    for (const h of heads) {
+      const s = at(h.el);
+      if (s) outline.push({ title: h.title, level: h.level, page: s.page, y: s.y });
+    }
+  }
+
+  const links: PdfLink[] = [];
+  const linkOver = (el: Element, target: { url?: string; dest?: PdfSpot } | null) => {
+    if (!target) return;
+    for (const r of Array.from(el.getClientRects())) {
+      if (r.width <= 0 || r.height <= 0) continue;
+      const s = spot(r.left - base.left, r.top - base.top + r.height / 2);
+      if (!s) continue;
+      const top = (r.top - base.top - boxes[s.sheet].top) * PT;
+      links.push({ page: s.page, rect: [s.x, top, r.width * PT, r.height * PT], ...target });
+    }
+  };
+  const toEl = (el: Element | null | undefined) => {
+    const s = el ? at(el) : null;
+    return s ? { dest: { page: s.page, y: s.y } } : null;
+  };
+  const byAttr = (attr: string, value: string) => clone.querySelector(`[${attr}="${CSS.escape(value)}"]`);
+  for (const a of Array.from(clone.querySelectorAll<HTMLAnchorElement>('a[href]'))) {
+    const href = a.getAttribute('href') ?? '';
+    if (href.startsWith('#')) linkOver(a, toEl(byAttr('data-bookmark', safeDecode(href.slice(1)))));
+    else if (/^(https?|mailto|ftp|tel|file):/i.test(href)) linkOver(a, { url: href });
+  }
+  for (const ref of Array.from(clone.querySelectorAll<HTMLElement>('[data-cross-ref]'))) {
+    if (ref.dataset.refLink === 'false') continue;
+    const name = ref.dataset.crossRef ?? '';
+    linkOver(ref, toEl(ref.dataset.refKind === 'note' ? byAttr('data-note-ref', name) : byAttr('data-bookmark', name)));
+  }
+  // A note's anchor leads to its text.
+  for (const anchor of Array.from(clone.querySelectorAll<HTMLElement>('[data-note-ref]'))) {
+    linkOver(anchor, toEl(byAttr('data-note-id', anchor.dataset.noteRef ?? '')));
+  }
+  // A table of contents row leads to the heading it lists: the next one in order reading the same.
+  for (const toc of Array.from(clone.querySelectorAll<HTMLElement>('[data-toc]'))) {
+    if ((toc.dataset.tocIndex ?? 'toc') !== 'toc') continue;
+    let from = 0;
+    for (const row of Array.from(toc.querySelectorAll('.toc-entry'))) {
+      const text = squash(row.querySelector('.toc-text')?.textContent);
+      if (!text) continue;
+      const i = heads.findIndex((h, k) => k >= from && (h.text === text || h.title === text || text.endsWith(` ${h.text}`)));
+      if (i < 0) continue;
+      from = i + 1;
+      linkOver(row, toEl(heads[i].el));
+    }
+  }
+  return { outline, links };
+}
+
+// A plain download, as the export runs long past the click that could open a save picker.
+function downloadBytes(bytes: ArrayBuffer, name: string): void {
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+function safeDecode(s: string): string {
+  try { return decodeURIComponent(s); } catch { return s; }
+}
+
+// Render the document to its pages (raster + invisible text) and download the PDF, or
 // return its bytes with `toBytes`.
 export async function exportPdf(opts: PdfOptions): Promise<ArrayBuffer | undefined> {
-  const { images, clone, boxes, scale, cleanup } = await renderPages(opts);
-  // The comment list follows the last page, on its paper.
+  const { images, clone, boxes, pagesOut, scale, cleanup } = await renderPages(opts);
+  // The comment list follows the last page, on its paper, when the whole document goes out.
   const end = boxes[boxes.length - 1];
   try {
     const runs = collectRuns(clone);
-    const comments = opts.printMarkup === false
+    const nav = collectNav(clone, boxes, new Map(pagesOut.map((sheet, i) => [sheet, i])), opts.bookmarks !== false);
+    const comments = opts.printMarkup === false || pagesOut.length < boxes.length
       ? [] : withAnchorPages(printedComments(opts.source), opts.source, boxes);
     const extra = comments.length
       ? await renderCommentPages(opts, comments, end.width, end.height, scale)
@@ -534,10 +644,11 @@ export async function exportPdf(opts: PdfOptions): Promise<ArrayBuffer | undefin
     const add = (doc: InstanceType<typeof jsPDF>, b: PageBox) =>
       doc.addPage(fmt(b), b.width > b.height ? 'l' : 'p');
     // compress: Flate the streams (e.g. the text layer); page images are JPEG.
-    const doc = new jsPDF({ unit: 'pt', format: fmt(boxes[0]), orientation: boxes[0].width > boxes[0].height ? 'l' : 'p', compress: true });
+    const firstBox = boxes[pagesOut[0]];
+    const doc = new jsPDF({ unit: 'pt', format: fmt(firstBox), orientation: firstBox.width > firstBox.height ? 'l' : 'p', compress: true });
 
-    for (let i = 0; i < boxes.length; i++) {
-      const b = boxes[i];
+    for (let i = 0; i < pagesOut.length; i++) {
+      const b = boxes[pagesOut[i]];
       if (i > 0) add(doc, b);
       doc.addImage(new Uint8Array(await images[i].arrayBuffer()), 'JPEG', 0, 0, b.width * PT, b.height * PT);
 
@@ -561,12 +672,18 @@ export async function exportPdf(opts: PdfOptions): Promise<ArrayBuffer | undefin
       }
     }
 
-    if (opts.toBytes) return doc.output('arraybuffer');
-    // Test seam: the smoke test takes the bytes here — capturing the real doc.save()
-    // download hangs in headless Chromium (docs/headless-testing.md).
-    const sink =(window as { __edentextPdfSink?: (bytes: ArrayBuffer) => void }).__edentextPdfSink;
-    if (sink) sink(doc.output('arraybuffer'));
-    else doc.save((opts.fileName ?? deriveFilename(opts.json)).replace(/\.(odt|pdf)$/i, '') + '.pdf');
+    const title = (opts.fileName ?? deriveFilename(opts.json)).replace(/\.(odt|docx|pdf)$/i, '');
+    doc.setProperties({ creator: 'edentext' });
+    const bytes = addPdfNavigation(new Uint8Array(doc.output('arraybuffer')), {
+      ...nav, info: { ...opts.info, title: opts.info?.title?.trim() || title },
+    });
+    const buffer = bytes.slice().buffer;
+    if (opts.toBytes) return buffer;
+    // Test seam: the smoke test takes the bytes here — capturing the real download
+    // hangs in headless Chromium (docs/headless-testing.md).
+    const sink = (window as { __edentextPdfSink?: (bytes: ArrayBuffer) => void }).__edentextPdfSink;
+    if (sink) sink(buffer);
+    else downloadBytes(buffer, title + '.pdf');
   } finally {
     cleanup();
   }
@@ -667,6 +784,10 @@ export interface PrintPdfOptions {
   printMarkup?: boolean;
   /** The display mode as `.paper` attributes (`storage/markup`): printed as seen. */
   markupAttrs?: string;
+  /** Bookmarks from the headings; only the desktop app's engine can make them (default on). */
+  bookmarks?: boolean;
+  /** Document properties and language: the browser takes the title and language only. */
+  info?: PdfInfo;
 }
 
 // First-row column weights from table JSON (honours colspan); mirrors tableView.
@@ -760,7 +881,77 @@ export function buildBodyHtml(json: Json): string {
   host.querySelectorAll('p, h1, h2, h3, h4, h5').forEach((el) => {
     if (!el.firstChild) el.appendChild(document.createElement('br'));
   });
+  printTargets(host);
   return host.innerHTML;
+}
+
+// The print engine turns `#id` links into jumps inside the PDF: bookmarks, headings and
+// notes get ids, references and note anchors links, and an index its rows, which only
+// its node view draws.
+function printTargets(host: HTMLElement): void {
+  const jump = (el: Element, id: string) => {
+    const a = document.createElement('a');
+    a.href = `#${id}`;
+    a.style.cssText = 'color:inherit;text-decoration:inherit';
+    a.append(...Array.from(el.childNodes));
+    el.appendChild(a);
+  };
+  for (const b of Array.from(host.querySelectorAll<HTMLElement>('[data-bookmark]'))) {
+    const name = b.dataset.bookmark ?? '';
+    if (name && !host.querySelector(`[id="${CSS.escape(name)}"]`)) b.id = name;
+  }
+  for (const ref of Array.from(host.querySelectorAll<HTMLElement>('[data-cross-ref]'))) {
+    if (ref.dataset.refLink === 'false' || ref.closest('a')) continue;
+    const name = ref.dataset.crossRef ?? '';
+    if (name) jump(ref, ref.dataset.refKind === 'note' ? `note-ref-${name}` : name);
+  }
+  for (const note of Array.from(host.querySelectorAll<HTMLElement>('[data-note-id]'))) note.id = `note-${note.dataset.noteId}`;
+  for (const anchor of Array.from(host.querySelectorAll<HTMLElement>('[data-note-ref]'))) {
+    anchor.id = `note-ref-${anchor.dataset.noteRef}`;
+    if (host.querySelector(`[id="note-${CSS.escape(anchor.dataset.noteRef ?? '')}"]`)) jump(anchor, `note-${anchor.dataset.noteRef}`);
+  }
+  const heads = Array.from(host.querySelectorAll<HTMLElement>(HEADINGS))
+    .filter((h) => !h.closest('td, th, li, [data-textbox], [data-toc]') && squash(h.textContent))
+    .map((h, k) => { h.id ||= `heading-${k + 1}`; return { el: h, text: squash(h.textContent) }; });
+  for (const toc of Array.from(host.querySelectorAll<HTMLElement>('div[data-toc]'))) {
+    let entries: { text: string; level: number; page: number; pages?: number[] }[] = [];
+    try { entries = JSON.parse(toc.dataset.entries ?? '[]') ?? []; } catch { /* none cached */ }
+    const kind = toc.dataset.tocIndex ?? 'toc';
+    const noPage = kind === 'bibliography' || toc.dataset.tocPages === 'off';
+    const fill = noPage ? '' : toc.dataset.tocLeader ?? '';
+    toc.classList.add('toc');
+    const titleText = squash(toc.textContent);
+    toc.replaceChildren();
+    if (titleText) toc.appendChild(document.createElement('div')).className = 'toc-title';
+    if (titleText) toc.firstElementChild!.textContent = titleText;
+    let from = 0;
+    for (const e of entries) {
+      const want = squash(e.text);
+      const i = kind === 'toc' ? heads.findIndex((h, k) => k >= from && (h.text === want || want.endsWith(` ${h.text}`))) : -1;
+      const row = document.createElement(i >= 0 ? 'a' : 'div');
+      row.className = `toc-entry toc-level-${e.level}`;
+      if (i >= 0) {
+        from = i + 1;
+        row.setAttribute('href', `#${heads[i].el.id}`);
+        row.style.cssText = 'color:inherit;text-decoration:inherit';
+      }
+      if (toc.dataset.tocStyles) {
+        try { const s = JSON.parse(toc.dataset.tocStyles)?.[e.level - 1]; if (s) row.dataset.style = s; } catch { /* none */ }
+      }
+      const text = row.appendChild(document.createElement('span'));
+      text.className = 'toc-text';
+      text.textContent = e.text;
+      if (!noPage && e.pages?.length !== 0) {
+        const leader = row.appendChild(document.createElement('span'));
+        leader.className = 'toc-leader';
+        leader.textContent = fill.repeat(fill ? 400 : 0);
+        const page = row.appendChild(document.createElement('span'));
+        page.className = 'toc-page';
+        page.textContent = e.pages ? e.pages.join(', ') : String(e.page);
+      }
+      toc.appendChild(row);
+    }
+  }
 }
 
 // Whether anything in `el` is outside hidden text (hiddenText.ts): text, or a leaf element.
@@ -933,8 +1124,10 @@ function printHtml(opts: PrintPdfOptions): { html: string; title: string } {
   // Before the body is read: the section pages tag its blocks.
   const css = printCss(o, review, host);
 
+  // The print engine writes the page title as the PDF's and tags the text in the page's language.
+  const lang = opts.info?.lang ? ` lang="${esc(opts.info.lang)}"` : '';
   const html =
-    `<!doctype html><html data-theme="light"><head><meta charset="utf-8"><title>${esc(title)}</title>` +
+    `<!doctype html><html data-theme="light"${lang}><head><meta charset="utf-8"><title>${esc(opts.info?.title?.trim() || title)}</title>` +
     `<style>${globalCss}\n${editorCss}\n${css}</style></head>` +
     `<body><div class="paper"${o.markupAttrs ?? ''}><div class="tiptap">${host.innerHTML}</div>${list}</div></body></html>`;
   return { html, title };
@@ -942,10 +1135,16 @@ function printHtml(opts: PrintPdfOptions): { html: string; title: string } {
 
 // The desktop app renders the print page to a PDF file directly; a browser can only
 // open its print dialog, where "Save as PDF" gives crisp vector text with fonts embedded.
+// There the engine draws the bookmarks from the headings; the info is added after.
 export async function printPdf(opts: PrintPdfOptions): Promise<void> {
   const { html, title } = printHtml(opts);
   if (desktopPrintToPdf) {
-    const bytes = await desktopPrintToPdf(html);
+    let bytes = await desktopPrintToPdf(html, { outline: opts.bookmarks !== false });
+    try {
+      bytes = addPdfNavigation(bytes, { info: { ...opts.info, lang: undefined } });
+    } catch (err) {
+      console.warn('[pdf] document info not added:', err);
+    }
     const sink = (window as { __edentextPdfSink?: (bytes: ArrayBuffer) => void }).__edentextPdfSink;
     if (sink) sink(bytes.slice().buffer);
     else await saveDocument(bytes, title + '.pdf', 'pdf');

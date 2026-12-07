@@ -6,5 +6,5 @@ contextBridge.exposeInMainWorld('edentextDesktop', {
   takeOpenedFile: () => ipcRenderer.invoke('desktop:take-file'),
   readFile: (path) => ipcRenderer.invoke('desktop:read', path),
   writeFile: (path, bytes) => ipcRenderer.invoke('desktop:write', path, bytes),
-  printToPdf: (html) => ipcRenderer.invoke('desktop:print-pdf', html),
+  printToPdf: (html, opts) => ipcRenderer.invoke('desktop:print-pdf', html, opts),
 });
