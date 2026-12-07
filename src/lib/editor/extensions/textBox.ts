@@ -115,7 +115,7 @@ export interface TextBoxAttrs {
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     textBox: {
-      insertTextBox: () => ReturnType;
+      insertTextBox: (attrs?: Partial<TextBoxAttrs>) => ReturnType;
       setTextBoxAttrs: (attrs: Partial<TextBoxAttrs>) => ReturnType;
       setTextBoxAlign: (align: string | null) => ReturnType;
     };
@@ -517,8 +517,9 @@ export const TextBox = Node.create({
       // Insert a fresh text box at the cursor, cursor inside. A box is a character, so
       // it goes where the caret is — except inside a box, where it would nest: there it
       // follows the block that holds that box, in a paragraph of its own.
+      // With attrs (a drawn shape) the box is inserted selected whole, ready to format.
       insertTextBox:
-        () =>
+        (attrs?: Partial<TextBoxAttrs>) =>
         ({ state, dispatch }) => {
           const type = state.schema.nodes.textBox;
           const paraType = state.schema.nodes.paragraph;
@@ -530,10 +531,10 @@ export const TextBox = Node.create({
           const nested = boxDepthAt($from) >= 0 && $from.depth >= 1;
           const at = nested ? $from.after(1) : state.selection.from;
           if (dispatch) {
-            const box = type.create({ width: DEFAULT_WIDTH_PX, height: DEFAULT_HEIGHT_PX }, para);
+            const box = type.create({ width: DEFAULT_WIDTH_PX, height: DEFAULT_HEIGHT_PX, ...attrs }, para);
             const tr = state.tr.insert(at, nested ? paraType.create(null, box) : box);
             // The box's own first text position: one more where a paragraph wraps it.
-            tr.setSelection(TextSelection.create(tr.doc, at + (nested ? 3 : 2)));
+            tr.setSelection(attrs ? NodeSelection.create(tr.doc, at + (nested ? 1 : 0)) : TextSelection.create(tr.doc, at + (nested ? 3 : 2)));
             dispatch(tr.scrollIntoView());
           }
           return true;

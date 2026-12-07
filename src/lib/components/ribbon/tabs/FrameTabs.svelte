@@ -99,6 +99,15 @@
     if (key === 'transparency') setPic({ opacity: asPictureOpacity(1 - Math.max(0, Math.min(100, v)) / 100) });
     else setPic({ [key]: asLevel(v) });
   };
+  const setBorder = (b: Partial<PictureBorder> | null) =>
+    setPic({ border: b ? asPictureBorder({ widthPt: 0.75, color: '#000000', dash: null, ...look.border, ...b }) : null });
+
+  // The frame's anchor and its offsets as it stands, which a frame in the line has none of.
+  const place = $derived(tick >= 0 ? selectedFrame(editor) : null);
+  const anchor = $derived(place ? frameAnchor(place.node.attrs) : 'char');
+  const offsets = $derived(tick >= 0 && place ? shownFrameOffsets(editor) : null);
+  const fromFree = $derived(!!offsets && anchor !== 'page' && place?.node.attrs.wrap === 'through');
+
   // A box's own fill effects and inner margin, read off the box as the selection stands.
   const box = $derived(which === 'shape' && place?.node.type.name === 'textBox' ? place.node.attrs : null);
   const setBox = (attrs: Record<string, unknown>) => editor?.chain().focus().setTextBoxAttrs(attrs).run();
@@ -116,14 +125,6 @@
     setBox({ fillGradient: box?.fillGradient ? null
       : { angle: 180, stops: [{ pos: 0, color: from }, { pos: 1, color: from === '#FFFFFF' ? '#D9D9D9' : '#FFFFFF' }] } });
   };
-  const setBorder = (b: Partial<PictureBorder> | null) =>
-    setPic({ border: b ? asPictureBorder({ widthPt: 0.75, color: '#000000', dash: null, ...look.border, ...b }) : null });
-
-  // The frame's anchor and its offsets as it stands, which a frame in the line has none of.
-  const place = $derived(tick >= 0 ? selectedFrame(editor) : null);
-  const anchor = $derived(place ? frameAnchor(place.node.attrs) : 'char');
-  const offsets = $derived(tick >= 0 && place ? shownFrameOffsets(editor) : null);
-  const fromFree = $derived(!!offsets && anchor !== 'page' && place?.node.attrs.wrap === 'through');
 </script>
 
 <RibbonGroup label={t().ribbon.groups.arrange}>

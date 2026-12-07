@@ -53,3 +53,16 @@ sides, clearing a file's own top and bottom) and Grow with text (`fixedHeight` o
 box keeps its height and clips). A box drawn by its own background casts a `box-shadow`, so
 its text and handles cast none and the raster PDF keeps it; a drawn outline (polygon,
 path, line) still casts the CSS `drop-shadow` filter, which html2canvas does not draw.
+
+## Drawing a shape
+
+Insert ▸ Shapes (and the island's Insert tools) opens the shape gallery (`ShapePicker`); a
+pick arms `startShapeDraw` (`components/shapeDraw.ts`): a crosshair over the page, a hint at
+the window's top, Esc or a click off the page cancels. The drag's start picks the anchor
+(the paragraph under it, `posAtCoords`) and its rectangle the size; a click without a drag
+puts a 2.5cm shape (a 3cm line) there. The shape is inserted in front of the text
+(`wrap: 'through'`, `inFront`) and selected whole (`insertTextBox(attrs)`), then its offsets
+are shifted by what its drawn place misses the drag by, two frames later; both steps fall
+into one undo step. A line keeps the drag's direction: `flipH` when it runs leftwards,
+`flipV` when it runs upwards, so its head lands where the drag ended. The model has no
+callout kind, so the gallery offers none (callouts and connectors still come only from files).

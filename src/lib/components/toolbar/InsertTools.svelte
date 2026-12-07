@@ -5,6 +5,9 @@
   import IslandMenu from './IslandMenu.svelte';
   import { openTableConvert } from '../../editor/extensions/tableConvert';
   import TablePicker from '../TablePicker.svelte';
+  import ShapePicker from '../ShapePicker.svelte';
+  import { startShapeDraw } from '../shapeDraw';
+  import type { ShapeKind } from '../../utils/shapes';
   import SpecialCharPicker from '../SpecialCharPicker.svelte';
   import DateTimePicker from '../DateTimePicker.svelte';
   import RubyDialog from '../RubyDialog.svelte';
@@ -95,6 +98,7 @@
     closeMenu();
     pageNumberPreset(editor, hfActive, onEditZone, zone, align, pageOfTotal);
   }
+  let lastShape = $state<ShapeKind>('ellipse');
 </script>
 
 <div class="toolbar-group">
@@ -109,6 +113,7 @@
   /></span>
   <IslandButton icon="image" cmd="picture" title={t().toolbarExpanded.insertImage} disabled={!editor} onclick={() => imageInput?.click()} />
   <IslandButton icon="textBox" cmd="textBox" title={t().toolbarExpanded.insertTextBox} disabled={!editor || !canBox} onclick={() => editor?.chain().focus().insertTextBox().run()} />
+  <span class="cmd" data-cmd="shapes" title={t().ribbon.shapes}><ShapePicker compact value={lastShape} onPick={(k) => { lastShape = k; closeMenu(); if (editor && canBox) startShapeDraw(editor, k); }} /></span>
 </div>
 
 <div class="toolbar-separator"></div>

@@ -89,6 +89,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('insert', 'textToTable', (m) => m.table.textToTable, 'table'),
   c('insert', 'picture', (m) => m.ribbon.picture),
   c('insert', 'textBox', (m) => m.ribbon.textBox),
+  c('insert', 'shapes', (m) => m.ribbon.shapes),
   c('insert', 'link', (m) => m.ribbon.link),
   c('insert', 'bookmark', (m) => m.ribbon.bookmark),
   c('insert', 'crossRef', (m) => m.ribbon.crossRef),

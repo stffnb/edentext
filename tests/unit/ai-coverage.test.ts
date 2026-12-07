@@ -505,6 +505,7 @@ const RIBBON: Record<string, Entry> = {
   borderWidth: same('textBox.strokeColor'), borderDash: same('textBox.strokeDash'), verticalText: same('textBox.textVertical'),
   shapeWidth: same('textBox.width'), shapeHeight: same('textBox.height'), shapeRotation: same('textBox.rotation'),
   verticalTextUp: check(box('writing-mode: sideways-lr'), attr('textBox', 'textVertical', 'up')),
+  shapes: same('textBox.shapeKind'),
   shapeGradient: same('textBox.fillGradient'), shapeTransparency: same('textBox.fillOpacity'), shapeShadow: same('textBox.shadow'),
   shapePadding: same('textBox.paddingCm'), shapeGrow: same('textBox.fixedHeight'),
   'textAlign-Top': same('textBox.textVAlign'), 'textAlign-Middle': same('textBox.textVAlign'), 'textAlign-Bottom': same('textBox.textVAlign'),

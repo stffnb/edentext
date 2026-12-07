@@ -1186,3 +1186,30 @@ dialog h2 { cursor: move; user-select: none; touch-action: none; }
 @media (max-width: 600px) {
   dialog > :not(.close) { width: auto !important; min-width: 0 !important; max-width: calc(100vw / var(--zoomed, 1) - 2em) !important; }
 }
+
+/* Drawing a shape (components/shapeDraw.ts): a crosshair over the page, the dragged box
+   and a hint at the window's top. */
+:root.shape-drawing .paper, :root.shape-drawing .paper * { cursor: crosshair !important; }
+.shape-draw-band {
+  position: fixed;
+  z-index: 10000;
+  border: 1px dashed var(--w-accent, #2b579a);
+  background: color-mix(in srgb, var(--w-accent, #2b579a) 8%, transparent);
+  pointer-events: none;
+}
+.shape-draw-hint {
+  position: fixed;
+  z-index: 10000;
+  top: 8px;
+  inset-inline: 0;
+  margin-inline: auto;
+  width: max-content;
+  max-width: 90vw;
+  padding: 4px 10px;
+  border-radius: 4px;
+  background: var(--w-surface, #fff);
+  color: var(--w-text, #222);
+  border: 1px solid var(--w-border-strong, #999);
+  font: 12px var(--w-font, sans-serif);
+  pointer-events: none;
+}

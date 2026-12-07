@@ -5,6 +5,9 @@
   import RibbonButton from '../RibbonButton.svelte';
   import { openTableConvert } from '../../../editor/extensions/tableConvert';
   import TablePicker from '../../TablePicker.svelte';
+  import ShapePicker from '../../ShapePicker.svelte';
+  import { startShapeDraw } from '../../shapeDraw';
+  import type { ShapeKind } from '../../../utils/shapes';
   import SpecialCharPicker from '../../SpecialCharPicker.svelte';
   import DateTimePicker from '../../DateTimePicker.svelte';
   import RubyDialog from '../../RubyDialog.svelte';
@@ -49,6 +52,7 @@
   let controlAt = $derived(tick >= 0 ? selectedControl(editor)?.pos ?? null : null);
 
   let isLink = $derived(tick >= 0 && !!editor?.isActive('link'));
+  let lastShape = $state<ShapeKind>('ellipse');
   let canBox = $derived(tick >= 0 && !!editor?.can().insertTextBox());
   let canBreak = $derived(tick >= 0 && !!editor?.can().insertPageBreak());
   let bmNames = $derived(tick >= 0 && editor ? bookmarkNames(editor.state.doc) : []);
@@ -145,6 +149,11 @@
     disabled={!editor || !canBox}
     onclick={() => editor?.chain().focus().insertTextBox().run()}
   />
+  <!-- A pick waits for a drag over the page, which sets the shape's place and size. -->
+  <div class="rb-captioned" data-cmd="shapes" use:captionClicks>
+    <ShapePicker value={lastShape} onPick={(k) => { lastShape = k; if (editor && canBox) startShapeDraw(editor, k); }} />
+    <span class="rb-caption">{t().ribbon.shapes}</span>
+  </div>
 </RibbonGroup>
 
 <div class="ribbon-sep"></div>
