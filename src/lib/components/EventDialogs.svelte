@@ -8,6 +8,7 @@
   import CaptionDialog from './CaptionDialog.svelte';
   import FormControlDialog from './FormControlDialog.svelte';
   import CharacterDialog from './CharacterDialog.svelte';
+  import TablePropertiesDialog from './TablePropertiesDialog.svelte';
   import { OPEN_LINK_DIALOG_EVENT } from '../editor/extensions/link';
   import { OPEN_BOOKMARK_DIALOG_EVENT, bookmarkNames, findBookmark } from '../editor/extensions/bookmark';
   import { OPEN_CROSS_REF_DIALOG_EVENT } from '../editor/extensions/crossReference';
@@ -16,6 +17,7 @@
   import { OPEN_CAPTION_DIALOG_EVENT } from '../editor/extensions/caption';
   import { OPEN_FORM_CONTROL_DIALOG_EVENT } from '../editor/extensions/contentControl';
   import { OPEN_CHARACTER_DIALOG_EVENT } from '../editor/extensions/textEffects';
+  import { OPEN_TABLE_PROPERTIES_EVENT, type TablePropertiesTab } from '../editor/extensions/tableProperties';
   import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
 
   // The dialogs the toolbar buttons, Ctrl+K, Ctrl+D, the context menu and a double-click on a
@@ -40,6 +42,8 @@
   let controlOpen = $state(false);
   let controlPos = $state<number | null>(null);
   let charOpen = $state(false);
+  let tablePropsOpen = $state(false);
+  let tablePropsTab = $state<TablePropertiesTab>('table');
 
   let hasSelection = $derived(tick >= 0 && !!editor && !editor.state.selection.empty);
   let isLink = $derived(tick >= 0 && !!editor?.isActive('link'));
@@ -107,6 +111,10 @@
     const onTabs = () => (tabsOpen = true);
     const onCaption = () => (captionOpen = true);
     const onChar = () => (charOpen = true);
+    const onTableProps = (e: Event) => {
+      tablePropsTab = (e as CustomEvent<TablePropertiesTab | null>).detail ?? 'table';
+      tablePropsOpen = true;
+    };
     // With a formula's position and source: the double-click on an existing one.
     // Without: a toolbar button, which starts an empty dialog.
     const onFormula = (e: Event) => {
@@ -128,6 +136,7 @@
     };
     window.addEventListener(OPEN_FORM_CONTROL_DIALOG_EVENT, onControl);
     window.addEventListener(OPEN_CHARACTER_DIALOG_EVENT, onChar);
+    window.addEventListener(OPEN_TABLE_PROPERTIES_EVENT, onTableProps);
     return () => {
       window.removeEventListener(OPEN_LINK_DIALOG_EVENT, onLink);
       window.removeEventListener(OPEN_BOOKMARK_DIALOG_EVENT, onBm);
@@ -137,6 +146,7 @@
       window.removeEventListener(OPEN_CAPTION_DIALOG_EVENT, onCaption);
       window.removeEventListener(OPEN_FORM_CONTROL_DIALOG_EVENT, onControl);
       window.removeEventListener(OPEN_CHARACTER_DIALOG_EVENT, onChar);
+      window.removeEventListener(OPEN_TABLE_PROPERTIES_EVENT, onTableProps);
     };
   });
 </script>
@@ -149,3 +159,4 @@
 <CaptionDialog bind:open={captionOpen} {editor} />
 <FormControlDialog bind:open={controlOpen} {editor} pos={controlPos} />
 <CharacterDialog bind:open={charOpen} {editor} {tick} />
+<TablePropertiesDialog bind:open={tablePropsOpen} bind:tab={tablePropsTab} {editor} {tick} />

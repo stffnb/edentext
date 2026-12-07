@@ -2,6 +2,7 @@ import type { ChainedCommands, Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { NodeSelection } from '@tiptap/pm/state';
 import { isInTable } from './extensions/tableSelection';
+import { openTableProperties } from './extensions/tableProperties';
 import { TABLE_MOVES, TABLE_SELECTS, tableMoveState } from '../components/tableCells';
 import { t } from '../i18n/i18n.svelte';
 import { withShortcut } from '../i18n/shortcut';
@@ -351,6 +352,7 @@ function tableEntries(editor: Editor, body: boolean): MenuEntry[] {
   ];
   if (can.splitCell()) entries.push(item(tm.splitCellsAria, (c) => c.splitCell()));
   if (body) entries.push({ kind: 'item', label: `${t().caption.title}…`, run: openCaption });
+  entries.push({ kind: 'item', label: t().tableProps.menu, run: () => openTableProperties() });
   entries.push(sep);
   return entries;
 }

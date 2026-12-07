@@ -58,7 +58,7 @@ export function tableGeometry(state: EditorState, view?: EditorView): { width: n
 }
 
 // One transaction placing the selected table: new margins, alignment and column weights.
-function placeSelected(tr: Transaction, state: EditorState, attrs: Record<string, unknown>, percents?: number[]): void {
+export function placeSelected(tr: Transaction, state: EditorState, attrs: Record<string, unknown>, percents?: number[]): void {
   const { table, tableStart } = selectedRect(state);
   if (percents) setColumnWeights(tr, table, tableStart, percents);
   tr.setNodeMarkup(tableStart - 1, undefined, { ...tr.doc.nodeAt(tableStart - 1)!.attrs, ...attrs });

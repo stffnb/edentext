@@ -1,18 +1,20 @@
 <script lang="ts">
   import { popover } from './ribbon/menu.svelte';
   import type { Editor } from '@tiptap/core';
-  import { activeBorderPresets, type BorderPreset } from '../editor/extensions/tableCellBorders';
+  import { BORDER_LINES, activeBorderPresets, type BorderLine, type BorderPreset } from '../editor/extensions/tableCellBorders';
   import { selectionTableRtl } from '../editor/extensions/tableView';
   import { t } from '../i18n/i18n.svelte';
   import ColorPicker from './ColorPicker.svelte';
   import BorderWidthBox from './BorderWidthBox.svelte';
 
-  let { editor, tick }: { editor: Editor | null; tick: number } = $props();
+  // `inline` draws the panel alone, without its trigger: the table properties dialog's tab.
+  let { editor, tick, inline = false }: { editor: Editor | null; tick: number; inline?: boolean } = $props();
 
   let open = $state(false);
-  // Pen settings: presets apply with the currently chosen width/color.
+  // Pen settings: presets apply with the currently chosen line, width and color.
   let widthPt = $state(0.5);
   let color = $state('#000000');
+  let line = $state<BorderLine>('solid');
 
   const WIDTHS = [0.5, 1, 1.5, 2.25, 3];
   // Preset icons: 6 segments (outer edges + the two inner grid lines); "on" segments
@@ -39,7 +41,7 @@
   // Button states, re-read per transaction (tick) and pen change: a preset
   // is active when its boundaries all render the pen border; 'none' when borderless.
   const active = $derived(
-    tick >= 0 && editor ? activeBorderPresets(editor.state, { widthPt, color }) : null,
+    tick >= 0 && editor ? activeBorderPresets(editor.state, { widthPt, color, line }) : null,
   );
   // The buttons name the side the reader sees; a cell's left faces the column before it,
   // which a right-to-left table draws on the right.
@@ -53,11 +55,72 @@
     if (!editor) return;
     if (id === 'none') editor.chain().focus().setTableBorders('all', null).run();
     else if (active?.[sideOf(id)]) editor.chain().focus().setTableBorders(sideOf(id), null).run();
-    else editor.chain().focus().setTableBorders(sideOf(id), { widthPt, color }).run();
+    else editor.chain().focus().setTableBorders(sideOf(id), { widthPt, color, line }).run();
   }
 
 </script>
 
+{#snippet panel()}
+  <div class="bp-title">{t().borders.title}</div>
+  <div class="bp-presets">
+    {#each PRESETS as preset}
+      <button
+        class="bp-preset"
+        class:active={!!active?.[preset.id === 'none' ? preset.id : sideOf(preset.id)]}
+        title={t().borders[preset.id]}
+        aria-label={t().borders[preset.id]}
+        aria-pressed={!!active?.[preset.id === 'none' ? preset.id : sideOf(preset.id)]}
+        onclick={() => apply(preset.id)}
+      >
+        {#if preset.id === 'none'}
+          <!-- Prohibition sign over a faint grid: unmistakably "remove borders". -->
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+            {#each ALL_SEGS as seg}
+              <path d={SEG_PATH[seg]} stroke="currentColor" stroke-width="1" opacity="0.22" stroke-dasharray="2 1.5"/>
+            {/each}
+            <circle cx="9" cy="9" r="5.5" fill="var(--color-surface)" stroke="currentColor" stroke-width="1.3"/>
+            <path d="M5.2 12.8L12.8 5.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+          </svg>
+        {:else}
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+            {#each ALL_SEGS as seg}
+              {#if !preset.on.includes(seg)}
+                <path d={SEG_PATH[seg]} stroke="currentColor" stroke-width="1" opacity="0.22" stroke-dasharray="2 1.5"/>
+              {/if}
+            {/each}
+            {#each preset.on as seg}
+              <path d={SEG_PATH[seg]} stroke="currentColor" stroke-width="1.7"/>
+            {/each}
+          </svg>
+        {/if}
+      </button>
+    {/each}
+  </div>
+
+  <div class="bp-title">{t().borders.lineStyle}</div>
+  <select class="bp-line" value={line} aria-label={t().borders.lineStyle} onchange={(e) => (line = e.currentTarget.value as BorderLine)}>
+    {#each BORDER_LINES as l}<option value={l}>{t().ribbon.lineStyles[l]}</option>{/each}
+  </select>
+
+  <div class="bp-title">{t().borders.lineWidth}</div>
+  <BorderWidthBox value={String(widthPt)} presets={WIDTHS} none={false} onChange={(w) => (widthPt = Number(w))} />
+
+  <div class="bp-title">{t().borders.lineColor}</div>
+  <ColorPicker
+    editor={null}
+    currentColor={color}
+    defaultColor={color}
+    title={t().borders.lineColor}
+    chevronTitle={t().borders.lineColor}
+    clearLabel={t().color.automatic}
+    onApply={(c) => (color = c)}
+    onClear={() => (color = '#000000')}
+  />
+{/snippet}
+
+{#if inline}
+  <div class="bp-inline">{@render panel()}</div>
+{:else}
 <div class="border-picker" use:popover={() => (open = false)}>
   <button
     class="bp-trigger"
@@ -78,60 +141,10 @@
   </button>
 
   {#if open}
-    <div class="bp-dropdown">
-      <div class="bp-title">{t().borders.title}</div>
-      <div class="bp-presets">
-        {#each PRESETS as preset}
-          <button
-            class="bp-preset"
-            class:active={!!active?.[preset.id === 'none' ? preset.id : sideOf(preset.id)]}
-            title={t().borders[preset.id]}
-            aria-label={t().borders[preset.id]}
-            aria-pressed={!!active?.[preset.id === 'none' ? preset.id : sideOf(preset.id)]}
-            onclick={() => apply(preset.id)}
-          >
-            {#if preset.id === 'none'}
-              <!-- Prohibition sign over a faint grid: unmistakably "remove borders". -->
-              <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-                {#each ALL_SEGS as seg}
-                  <path d={SEG_PATH[seg]} stroke="currentColor" stroke-width="1" opacity="0.22" stroke-dasharray="2 1.5"/>
-                {/each}
-                <circle cx="9" cy="9" r="5.5" fill="var(--color-surface)" stroke="currentColor" stroke-width="1.3"/>
-                <path d="M5.2 12.8L12.8 5.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
-              </svg>
-            {:else}
-              <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-                {#each ALL_SEGS as seg}
-                  {#if !preset.on.includes(seg)}
-                    <path d={SEG_PATH[seg]} stroke="currentColor" stroke-width="1" opacity="0.22" stroke-dasharray="2 1.5"/>
-                  {/if}
-                {/each}
-                {#each preset.on as seg}
-                  <path d={SEG_PATH[seg]} stroke="currentColor" stroke-width="1.7"/>
-                {/each}
-              </svg>
-            {/if}
-          </button>
-        {/each}
-      </div>
-
-      <div class="bp-title">{t().borders.lineWidth}</div>
-      <BorderWidthBox value={String(widthPt)} presets={WIDTHS} none={false} onChange={(w) => (widthPt = Number(w))} />
-
-      <div class="bp-title">{t().borders.lineColor}</div>
-      <ColorPicker
-        editor={null}
-        currentColor={color}
-        defaultColor={color}
-        title={t().borders.lineColor}
-        chevronTitle={t().borders.lineColor}
-        clearLabel={t().color.automatic}
-        onApply={(c) => (color = c)}
-        onClear={() => (color = '#000000')}
-      />
-    </div>
+    <div class="bp-dropdown">{@render panel()}</div>
   {/if}
 </div>
+{/if}
 
 <style>
   .border-picker {
@@ -176,6 +189,19 @@
     border: 1px solid var(--color-border);
     border-radius: var(--radius);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+  }
+
+  .bp-inline { display: flex; flex-direction: column; gap: 4px; width: max-content; }
+
+  .bp-line {
+    height: 26px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    color: var(--color-text);
+    padding: 0 6px;
+    font: inherit;
+    font-family: var(--font-sans);
   }
 
   .bp-title {

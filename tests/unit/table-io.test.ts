@@ -5,7 +5,9 @@ import { buildOdt } from '../../src/lib/export/odt';
 import { importOdt } from '../../src/lib/import/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importDocx } from '../../src/lib/import/docx';
-import { DEFAULT_MARGINS } from '../../src/lib/storage/pageMargins';
+import { DEFAULT_MARGINS, PX_PER_CM } from '../../src/lib/storage/pageMargins';
+import { Editor } from '@tiptap/core';
+import { extensions } from '../../src/lib/editor/extensions';
 import { docxOf } from '../docxFixture';
 
 type N = any;
@@ -158,5 +160,50 @@ describe('a header-shaded cell', () => {
     expect(weights(imported.content)).toEqual([null, 'normal']);
     expect(weights(importDocx(await buildDocx(imported.content as any, DEFAULT_MARGINS, 'portrait')).content)).toEqual([null, 'normal']);
     expect(weights(importOdt(await buildOdt(imported.content as any, DEFAULT_MARGINS, 'portrait')).content)).toEqual([null, 'normal']);
+  });
+});
+
+// What the table properties dialog sets runs through the ribbon's commands and keeps
+// through the formats that can carry it: keep-rows and the spacing above and below are
+// ODF's alone, Word has no such table property.
+describe('the table properties dialog', () => {
+  const run = () => {
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const editor = new Editor({ element: el, extensions, content:
+      '<table><tr><td><p>a</p></td><td><p>b</p></td></tr><tr><td><p>c</p></td><td><p>d</p></td></tr></table><p>after</p>' });
+    editor.commands.setTextSelection(4);
+    // jsdom lays nothing out: the table's drawn width is what a column's width is read against.
+    (editor.view.nodeDOM(0) as HTMLElement).style.width = `${16 * PX_PER_CM}px`;
+    const ok = [
+      editor.commands.setRowHeight(1.2, true),
+      editor.commands.setColumnWidth(4),
+      editor.commands.setTableAttributes({ keepRows: true, keepNext: true, dir: 'rtl', marginTop: 0.5, marginBottom: 0.3 }),
+      editor.commands.setTableBorders('all', { widthPt: 1.5, color: '#FF0000', line: 'dashed' }),
+    ];
+    const doc = editor.getJSON();
+    editor.destroy();
+    return { ok, doc };
+  };
+  const props = (doc: N) => {
+    const table = doc.content.find((n: N) => n.type === 'table');
+    const cells = table.content[0].content;
+    const [w0, w1] = cells.map((c: N) => c.attrs?.colwidth?.[0] ?? 0);
+    return {
+      row: [Math.round((table.content[0].attrs.rowHeight / PX_PER_CM) * 10) / 10, table.content[0].attrs.fixedHeight, table.content[1].attrs?.rowHeight ?? null],
+      share: Math.round((w0 / (w0 + w1)) * 100),
+      table: [table.attrs.keepNext, table.attrs.dir, table.attrs.keepRows ?? null, table.attrs.marginTop ?? null, table.attrs.marginBottom ?? null],
+      border: cells[0].attrs.borderTop,
+    };
+  };
+  it('sets what it shows and keeps it through ODT and DOCX', async () => {
+    const { ok, doc } = run();
+    expect(ok).toEqual([true, true, true, true]);
+    const own = props(doc);
+    // A 4cm first column beside the 8cm second: the table narrows to 12cm.
+    expect(own).toEqual({ row: [1.2, true, null], share: 33, table: [true, 'rtl', true, 0.5, 0.3], border: '1.5pt dashed #FF0000' });
+    expect(props(importOdt(await buildOdt(doc as N)).content)).toEqual(own);
+    const docx = props(importDocx(await buildDocx(doc as N, DEFAULT_MARGINS, 'portrait')).content);
+    expect(docx).toEqual({ ...own, table: [true, 'rtl', null, null, null] });
   });
 });

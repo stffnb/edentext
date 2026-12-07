@@ -4,6 +4,7 @@
   import { CELL_ALIGNS, TABLE_ALIGNS, TEXT_FLOWS, alignCells, TABLE_MOVES, TABLE_SELECTS, tableMoveState, cellAttr, cellHAlign, cellPadding, repeatsHeader, rowMayBreak } from '../../tableCells';
   import { cellSideIndex } from '../../../editor/extensions/tableView';
   import { tableGeometry } from '../../../editor/extensions/tableDistribute';
+  import { columnWidthOf, openTableProperties, rowHeightOf } from '../../../editor/extensions/tableProperties';
   import RibbonGroup from '../RibbonGroup.svelte';
   import RibbonButton from '../RibbonButton.svelte';
   import Icon from '../Icon.svelte';
@@ -75,6 +76,8 @@
   const textFlow = $derived(tick >= 0 && editor ? cellAttr(editor.state, 'textFlow') : null);
   const padding = $derived(tick >= 0 && editor ? cellPadding(editor.state) : null);
   const geometry = $derived(tick >= 0 && editor ? tableGeometry(editor.state, editor.view) : null);
+  const rowHeight = $derived(tick >= 0 && editor ? rowHeightOf(editor.state) : null);
+  const colWidth = $derived(tick >= 0 && editor ? columnWidthOf(editor.state, editor.view) : null);
 
   // Left and right are what the reader sees; a right-to-left table's columns run mirrored.
   const sideIndex = (i: number) => (editor ? cellSideIndex(editor.view, i) : i);
@@ -137,7 +140,7 @@
 
   <div class="ribbon-sep"></div>
 
-  <RibbonGroup label={t().ribbon.groups.tableDecor}>
+  <RibbonGroup label={t().ribbon.groups.tableDecor} onLauncher={() => openTableProperties('borders')} launcherTitle={t().tableProps.title}>
     <div class="rb-captioned" data-cmd="cellShading" use:captionClicks>
       <ColorPicker
         {editor}
@@ -158,6 +161,13 @@
     </div>
   </RibbonGroup>
 {:else}
+  <RibbonGroup label={t().tableProps.tableTab}>
+    <RibbonButton variant="big" icon="tableProperties" cmd="tableProperties" label={t().tableProps.button} title={t().tableProps.title}
+      disabled={!inTable} onclick={() => openTableProperties()} />
+  </RibbonGroup>
+
+  <div class="ribbon-sep"></div>
+
   <RibbonGroup label={t().ribbon.groups.rowsColumns}>
     <div class="rb-menu-wrap" use:clickOutside={'tableDelete'}>
       <RibbonButton
@@ -238,7 +248,7 @@
 
   <div class="ribbon-sep"></div>
 
-  <RibbonGroup label={t().align.section}>
+  <RibbonGroup label={t().align.section} onLauncher={() => openTableProperties('cell')} launcherTitle={t().tableProps.title}>
     <div class="cell-grid">
       {#each CELL_ALIGNS as a (a.cmd)}
         <RibbonButton
@@ -313,7 +323,19 @@
 
   <div class="ribbon-sep"></div>
 
-  <RibbonGroup label={t().ribbon.groups.cellSize}>
+  <RibbonGroup label={t().ribbon.groups.cellSize} onLauncher={() => openTableProperties('row')} launcherTitle={t().tableProps.title}>
+    <div class="gap-grid">
+      <label class="field" data-cmd="rowHeight" title={rowHeight?.exact ? t().tableProps.exactly : t().tableProps.atLeast}>
+        <span>{t().toolbarExpanded.hfField(t().ribbon.rowHeight)}</span>
+        <input type="number" min="0" max="50" step="0.1" value={rowHeight?.cm ?? ''} disabled={!rowHeight}
+          onchange={(e) => { const v = parseFloat((e.currentTarget as HTMLInputElement).value); run((c) => c.setRowHeight(v > 0 ? v : null, !!rowHeight?.exact)); }} />
+      </label>
+      <label class="field" data-cmd="columnWidth">
+        <span>{t().toolbarExpanded.hfField(t().ribbon.columnWidth)}</span>
+        <input type="number" min="0.1" max="100" step="0.1" value={colWidth ?? ''} disabled={colWidth == null}
+          onchange={(e) => { const v = parseFloat((e.currentTarget as HTMLInputElement).value); if (v > 0) run((c) => c.setColumnWidth(v)); }} />
+      </label>
+    </div>
     <div class="rb-col">
       <RibbonButton variant="small" icon="distributeCols" cmd="distributeColumns" label={t().ribbon.distributeColumns} disabled={!inTable} onclick={() => run((c) => c.distributeColumns())} />
       <RibbonButton variant="small" icon="distributeRows" cmd="distributeRows" label={t().ribbon.distributeRows} disabled={!inTable} onclick={() => run((c) => c.distributeRows())} />
@@ -332,7 +354,7 @@
 
   <div class="ribbon-sep"></div>
 
-  <RibbonGroup label={t().ribbon.groups.tableSize}>
+  <RibbonGroup label={t().ribbon.groups.tableSize} onLauncher={() => openTableProperties('table')} launcherTitle={t().tableProps.title}>
     <div class="rb-col">
       {#each TABLE_ALIGNS as a (a.key)}
         <RibbonButton variant="small" icon={a.icon} cmd={`tableAlign-${a.cmd}`} label={a.label()} title={a.label()}

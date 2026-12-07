@@ -11,6 +11,7 @@
   import { CELL_ALIGNS, TABLE_ALIGNS, TEXT_FLOWS, alignCells, cellAlignAt, TABLE_MOVES, TABLE_SELECTS, tableMoveState, cellAttr, cellHAlign, cellPadding, repeatsHeader, rowMayBreak } from './tableCells';
   import ColorPicker from './ColorPicker.svelte';
   import TableBorderPicker from './TableBorderPicker.svelte';
+  import { openTableProperties } from '../editor/extensions/tableProperties';
   import TableStylePicker from './TableStylePicker.svelte';
   import { numberRecognition, setNumberRecognition } from '../storage/tableOptions.svelte';
   import { t } from '../i18n/i18n.svelte';
@@ -292,6 +293,7 @@
       </div>
       <div class="more-col">
         <div class="im-label">{t().ribbon.groups.tableSize}</div>
+        <button data-cmd="tableProperties" onclick={() => { closeMenu(); openTableProperties(); }}><Icon name="tableProperties" size={16} />{t().tableProps.menu}</button>
         <button data-cmd="distributeColumns" onclick={() => run((c) => c.distributeColumns())}><Icon name="distributeCols" size={16} />{t().ribbon.distributeColumns}</button>
         <button data-cmd="distributeRows" onclick={() => run((c) => c.distributeRows())}><Icon name="distributeRows" size={16} />{t().ribbon.distributeRows}</button>
         <button data-cmd="autofitWindow" onclick={() => run((c) => c.autofitWindow())}><Icon name="autofitWindow" size={16} />{t().ribbon.autofitWindow}</button>

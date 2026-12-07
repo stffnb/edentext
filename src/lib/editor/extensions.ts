@@ -69,6 +69,7 @@ import { TableSort } from './extensions/tableSort';
 import { TableReorder } from './extensions/tableReorder';
 import { BlockMove } from './extensions/blockMove';
 import { TableDistribute } from './extensions/tableDistribute';
+import { TableProperties } from './extensions/tableProperties';
 import { TableCellBackground } from './extensions/tableCellBackground';
 import { TableCellAlign } from './extensions/tableCellAlign';
 import { TableCellBorders } from './extensions/tableCellBorders';
@@ -378,6 +379,7 @@ export const extensions = [
   TableSort,
   TableReorder,
   TableDistribute,
+  TableProperties,
   // Cell shading: backgroundColor attr on tableCell/tableHeader (→ fo:background-color).
   TableCellBackground,
   // Cell content set against the middle/bottom of its box (→ style:vertical-align).

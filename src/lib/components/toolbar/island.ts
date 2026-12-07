@@ -26,7 +26,7 @@ export const ISLAND_PLACE: Record<string, { tab: Category | null; via?: string }
   ...Object.fromEntries(['forward', 'backward', 'front', 'back'].map((o) => [`order-${o}`, { tab: null, via: 'orderMenu' }])),
   altText: { tab: null, via: 'altTextMenu' },
   ...Object.fromEntries([
-    'sort', 'tableFormula', 'headerRow', 'firstColumn', 'repeatHeaderRow', 'rowBreak', 'numberRecognition',
+    'tableProperties', 'sort', 'tableFormula', 'headerRow', 'firstColumn', 'repeatHeaderRow', 'rowBreak', 'numberRecognition',
     'distributeColumns', 'distributeRows', 'autofitWindow', 'autofitContent', 'cellTextFlow', 'cellMargins',
     'cellTextFlow-textDirectionNone', 'cellTextFlow-textDirection', 'cellTextFlow-textDirectionUp',
     'tableAlign-Left', 'tableAlign-Center', 'tableAlign-Right',
@@ -38,9 +38,10 @@ export const ISLAND_PLACE: Record<string, { tab: Category | null; via?: string }
 
 // The ribbon's Remove menu: the floating table toolbar shows its three entries as buttons;
 // its Select and Move menus are entries of the toolbar's More menu.
-// A shape's exact size, angle and dash type, and a table's width and indent, are fields
-// the compact frame and table toolbars have no room for.
-export const RIBBON_ONLY = new Set(['tableDelete', 'tableSelect', 'tableMove','shapeWidth', 'shapeHeight', 'shapeRotation', 'borderDash', 'tableWidth', 'tableIndent']);
+// A shape's exact size, angle and dash type, and a table's width, indent, row height and
+// column width, are fields the compact frame and table toolbars have no room for (the table
+// properties dialog in the More menu holds the table's).
+export const RIBBON_ONLY = new Set(['tableDelete', 'tableSelect', 'tableMove','shapeWidth', 'shapeHeight', 'shapeRotation', 'borderDash', 'tableWidth', 'tableIndent', 'rowHeight', 'columnWidth']);
 
 /** The control that opens a command's menu in the island, if it sits in one: a style
  *  in the first row's gallery, an alignment or text direction in the alignment menu. */

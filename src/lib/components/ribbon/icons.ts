@@ -118,6 +118,8 @@ export const STROKED = {
   distributeRows: ['M2 2h12v12H2z', 'M2 6h12M2 10h12', 'M8 3.2v1.6M8 7.2v1.6M8 11.2v1.6'],
   autofitWindow: ['M3 4h10v8H3z', 'M8 4v8', 'M1 8h1.5M13.5 8H15', 'M1 6v4M15 6v4'],
   autofitContent: ['M5 4h6v8H5z', 'M8 4v8', 'M1 8h3M3 6.5 4.5 8 3 9.5', 'M15 8h-3M13 6.5 11.5 8 13 9.5'],
+  // A table beside the lines of its settings.
+  tableProperties: ['M1.5 2.5h9v11h-9z', 'M1.5 6h9M1.5 9.5h9M5.5 2.5v11', 'M12 5.5h2.5M12 8h2.5M12 10.5h2.5'],
   rowBreak: ['M2 2h12v4H2z', 'M2 10h12v4H2z', 'M1 8h2M5 8h2M9 8h2M13 8h2'],
   // The box sits on the text baseline, a line running to it from either side.
   wrapInline: ['M2 3h12', 'M6 5.5h4.5v5.5H6z', 'M2 11h3.5M11 11h3', 'M2 13.5h12'],
