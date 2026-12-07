@@ -87,7 +87,8 @@ export const TableOfContents = Node.create({
   group: 'block',
   atom: true,
   selectable: true,
-  draggable: false,
+  // Dragged by its title or margin once selected; the rows keep their mousedown for the jump.
+  draggable: true,
 
   addAttributes() {
     return {
