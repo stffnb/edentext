@@ -22,12 +22,21 @@ const ORDERED_DEFAULTS: Record<string, unknown> = {
   maxLevel: MAX_HEADING_LEVEL, leader: '.', citationStyle: 'key',
 };
 
+// Schema defaults whose attr name other node types use with another default: the editor
+// spells them out, both importers leave them out.
+const TYPE_DEFAULTS: Record<string, Record<string, unknown>> = {
+  columns: { separator: false },
+  tableOfContents: { pageNumbers: true },
+  crossRef: { kind: 'bookmark', link: true },
+};
+
 // Inline atoms that carry no mark into either file (see normalize below).
 const MARKLESS_ATOMS = new Set(['formula', 'image', 'hardBreak']);
 
 // Mark-attr defaults dropped like ORDERED_DEFAULTS is for node attrs.
 const MARK_DEFAULTS: Record<string, unknown> = {
   plain: false, // link.ts default; the DOCX importer writes it out explicitly
+  target: '_blank', rel: 'noopener noreferrer nofollow', // link.ts defaults, which no file carries
 };
 
 // Note, comment and revision ids are importer-generated (ftn1/footnote1/…, c1 vs w0,
@@ -118,6 +127,7 @@ export function normalize(node: N): N {
   for (const [k, v] of Object.entries(node.attrs ?? {})) {
     if (v == null) continue;
     if (k in ORDERED_DEFAULTS && ORDERED_DEFAULTS[k] === v) continue;
+    if (TYPE_DEFAULTS[node.type]?.[k] === v) continue;
     if (volatileKey(k)) continue;
     if (k === 'zIndex') continue;
     // A list starting at 1 has nothing to count on from, and no style means no space to undo.

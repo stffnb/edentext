@@ -2,6 +2,7 @@
 import {
   DEFAULT_TABLE_LOOK, TABLE_REGIONS, builtinTableStyles, resolveTableCell, tableLookAttr,
 } from '../src/lib/styles/tableStyles';
+import { PICTURE_SHADOW } from '../src/lib/utils/pictureLook';
 
 type N = any;
 export type Rng = () => number;
@@ -111,6 +112,7 @@ function paraAttrs(r: Rng, indents: boolean, top: boolean): N | null {
     attrs.textAlign = pick(r, attrs.dir ? ['left', 'center', 'justify'] : ['left', 'center', 'right', 'justify']);
   }
   if (maybe(r, 0.2)) attrs.lineHeight = pick(r, ['1.5', '2']);
+  else if (maybe(lookRng, 0.06)) attrs.lineHeight = 'min:14pt';
   if (maybe(r, 0.15)) attrs.spaceBefore = pick(r, [6, 12]);
   if (maybe(r, 0.15)) attrs.spaceAfter = pick(r, [12, 18]);
   if (indents && maybe(r, 0.15)) attrs.indent = pick(r, [1.25, 2.5]);
@@ -221,6 +223,7 @@ function paragraph(r: Rng, indents = true, top = false): N {
         : pick(r, ['hm24', 'hms12']),
       fixed: false, value: '2026-08-16T10:30:00' } });
   }
+  if (maybe(lookRng, 0.03)) body.push({ type: 'docInfoField', attrs: { kind: pick(lookRng, ['author', 'subject', 'title']), text: 'Ann & <Bo>' } });
   if (maybe(r, 0.04)) body.push({ type: 'ruby', attrs: { base: '漢字', text: 'かんじ' } });
   // label without leading/trailing space: both importers trim the shown text.
   if (maybe(r, 0.04)) {
@@ -244,9 +247,23 @@ function paragraph(r: Rng, indents = true, top = false): N {
       if (img.wrap !== 'topBottom' && maybe(r, 0.3)) img.wrapDist = img.wrapOffset ? 0.5 : GAP4;
       if (img.wrap === 'topBottom' && maybe(r, 0.3)) img.wrapOffsetY = 1.5;
     }
+    pictureLook(img);
     body.push({ type: 'image', attrs: img });
   }
   return { type: 'paragraph', ...(attrs ? { attrs } : {}), content: body };
+}
+
+// A picture's mirror and look (pictureLook.ts), each on its own stream draw.
+function pictureLook(img: N): void {
+  const l = lookRng;
+  if (maybe(l, 0.15)) img.flipH = true;
+  if (maybe(l, 0.15)) img.flipV = true;
+  if (maybe(l, 0.15)) img.border = { widthPt: pick(l, [0.75, 2.25]), color: '#C00000', dash: maybe(l, 0.5) ? 'dash' : null };
+  if (maybe(l, 0.12)) img.opacity = 0.5;
+  if (maybe(l, 0.12)) img.brightness = pick(l, [20, -40]);
+  if (maybe(l, 0.12)) img.contrast = pick(l, [30, -20]);
+  if (maybe(l, 0.12)) img.shadow = PICTURE_SHADOW;
+  if (maybe(l, 0.1)) img.colorMode = pick(l, ['greyscale', 'mono', 'watermark']);
 }
 
 // px multiples of 48 map to whole-hundredth cm and back without rounding drift.
@@ -321,11 +338,16 @@ function framePair(r: Rng): N {
 // same), so genDoc keeps columns blocks apart like same-type lists.
 function columnsBlock(r: Rng): N {
   const attrs: N = { count: int(r, 2, 3), gapCm: pick(r, [0.5, 1]) };
-  const kids = Array.from({ length: int(r, 1, 3) }, () => {
+  if (maybe(lookRng, 0.2)) attrs.count = pick(lookRng, [4, 8]);
+  if (maybe(lookRng, 0.4)) attrs.separator = true;
+  const kids = Array.from({ length: int(r, 1, 3) }, (_, i) => {
     const roll = r();
     if (roll < 0.15) return { type: 'heading', attrs: { level: int(r, 1, 8) }, content: runs(r, true) };
     if (roll < 0.3) return list(r, pick(r, ['bulletList', 'orderedList']), 0);
-    return paragraph(r); // top=false: breaks, flow flags and tab stops are top-level-only
+    const p = paragraph(r); // top=false: breaks, flow flags and tab stops are top-level-only
+    // a column break, though not opening the section (which it would push to a page)
+    if (i > 0 && maybe(lookRng, 0.25)) p.attrs = { ...p.attrs, breakBefore: 'column' };
+    return p;
   });
   return { type: 'columns', attrs, content: kids };
 }
@@ -382,6 +404,10 @@ function list(r: Rng, kind: 'bulletList' | 'orderedList', depth: number,
     }
     // Never a depth-default bullet (•/◦/▪), which the importers suppress to null.
     if (kind === 'bulletList' && maybe(r, 0.2)) attrs.bulletChar = pick(r, ['❖', '✓', '➢']);
+    // the text around a number, on the plain decimal form (list-io.test.ts has the rest)
+    if (kind === 'orderedList' && depth === 0 && !attrs.listStyleType && maybe(lookRng, 0.2)) {
+      Object.assign(attrs, pick(lookRng, [{ numPrefix: 'Step ', numSuffix: ':' }, { numPrefix: '§ ', numSuffix: '' }]));
+    }
   }
   return { type: kind, ...(Object.keys(attrs).length ? { attrs } : {}), content: items };
 }
@@ -461,6 +487,12 @@ function table(r: Rng): N {
   if (maybe(r, 0.12)) attrs.marginLeft = pick(r, [1.5, 2.25]);
   if (maybe(r, 0.12)) attrs.marginRight = 1.5;
   if (maybe(r, 0.1)) attrs.cellPadding = [0.1, 0.3, 0.1, 0.3];
+  // leading rows repeated on every page: true for one, a count for more (headerRows.ts)
+  // (their cells header cells, as the editor's command makes them and both importers read them)
+  if (!vMerge && maybe(lookRng, 0.15)) {
+    attrs.repeatHeader = nRows >= 2 && maybe(lookRng, 0.5) ? 2 : true;
+    for (const row of rows.slice(0, attrs.repeatHeader === true ? 1 : 2)) for (const c of row.content) c.type = 'tableHeader';
+  }
   return { type: 'table', ...(Object.keys(attrs).length ? { attrs } : {}), content: rows };
 }
 
@@ -470,10 +502,13 @@ const ROMAN = ['i', 'ii', 'iii', 'iv', 'v'] as const;
 // `styleNames` are the sheet's user styles; a styled block may name one of them.
 let fxRng: Rng = mulberry32(1);
 let w14Rng: Rng = mulberry32(1);
+// Attrs added after the seeds were fixed draw from here, so every seed keeps its document.
+let lookRng: Rng = mulberry32(1);
 
 export function genDoc(r: Rng, styleNames: string[] = []): N {
   fxRng = mulberry32(7919);
   w14Rng = mulberry32(104729);
+  lookRng = mulberry32(15485863);
   bmNames = [];
   commentSeq = 0;
   revSeq = 0;

@@ -11,6 +11,13 @@ import { normalize, firstDiff, smallestStrut, stripFontHoist, stripBoxGrowth, st
 import { mulberry32 } from './fuzzDoc';
 import { genCase, exportArgs, expectedOptions, importedOptions, diffLoose, omit, DOCX_LOSSY, docWideOddEven, ownSize } from './fuzzOptions';
 import { hasXmllint, validateOdt, validateDocx } from './schemaValidate';
+import { getSchema } from '@tiptap/core';
+import { extensions } from '../src/lib/editor/extensions';
+
+// The document as the editor holds it, every attr at its schema default spelled out:
+// what a save exports, where the importers leave defaults out (normalize drops both).
+const schema = getSchema(extensions);
+const editorForm = (doc: any) => schema.nodeFromJSON(doc).toJSON();
 
 
 const SEEDS = Number(process.env.FUZZ_SEEDS ?? 50); // FUZZ_SEEDS=500 for a wide sweep
@@ -24,7 +31,8 @@ const ODT_LOSSY: string[] = [];
 describe('fuzz round-trip: editor → buildOdt → importOdt', () => {
   it(`${SEEDS} seeded random documents come back identical`, async () => {
     for (let seed = 1; seed <= SEEDS; seed++) {
-      const { doc, opts } = genCase(mulberry32(seed));
+      const { doc: raw, opts } = genCase(mulberry32(seed));
+      const doc = editorForm(raw);
       const res = importOdt(await buildOdt(doc, ...exportArgs(opts)));
       expect.soft(res.warnings, `seed ${seed}: warnings`).toEqual([]);
       const expected = normalize(smallestStrut(structuredClone(doc), ownSize(opts.styles)));
@@ -50,7 +58,8 @@ describe('fuzz round-trip: editor → buildOdt → importOdt', () => {
   // reading — catches one exporter silently losing what the other keeps.
   it(`${SEEDS} seeded documents survive DOCX and agree with the ODT round-trip`, async () => {
     for (let seed = 1; seed <= SEEDS; seed++) {
-      const { doc, opts } = genCase(mulberry32(seed));
+      const { doc: raw, opts } = genCase(mulberry32(seed));
+      const doc = editorForm(raw);
       const viaOdt = importOdt(await buildOdt(doc, ...exportArgs(opts))).content;
       const res = importDocx(await buildDocx(doc, ...exportArgs(opts)));
       const diff = firstDiff(stripBreakSpace(stripColwidth(stripFontHoist(normalize(viaOdt)))),
