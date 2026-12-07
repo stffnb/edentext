@@ -314,7 +314,7 @@ const SCHEMA: Record<string, Entry> = {
   tableCell: same('table'),
   tableHeader: check(insert('<table><tr><th>h</th></tr><tr><td>c</td></tr></table>'), (d) => !!first(d, 'tableHeader')),
   'tableCell.formula': check(table('formula', { value: '=SUM(<A1:B1>)' }), (d) => !!first(d, 'tableCell')!.attrs.formula, TABLE),
-  'tableCell.cellFormat': IMPORT,
+  'tableCell.cellFormat': todo('a cell\'s number format (the table properties dialog sets it)'),
   'tableCell.textFlow': check(table('css', { value: 'writing-mode: sideways-lr' }), attr('tableCell', 'textFlow', 'btLr'), TABLE),
   'tableCell.backgroundColor': check(table('shade', { color: '#EEEEEE' }), attr('tableCell', 'backgroundColor', '#EEEEEE'), TABLE),
   'tableCell.verticalAlign': check(table('css', { value: 'vertical-align: middle' }), attr('tableCell', 'verticalAlign', 'middle'), TABLE),

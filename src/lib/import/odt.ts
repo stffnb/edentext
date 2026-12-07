@@ -4312,7 +4312,7 @@ export function borderAttrFromOdf(raw: string | null | undefined, treatDefaultAs
   return borderValue(w, c, line);
 }
 
-// A formula cell's number format: its style points at a data style, whose shape is
+// A cell's number format: its style points at a data style, whose shape is
 // all we keep — its family, the decimals and the grouping. A foreign document's own
 // currency symbol and date order give way to the ones the document's language spells.
 function cellNumberFormat(cellEl: Element, ctx: Ctx): CellFormat | null {
@@ -4321,6 +4321,8 @@ function cellNumberFormat(cellEl: Element, ctx: Ctx): CellFormat | null {
   const kind = FORMAT_KINDS[styleEl?.localName ?? ''];
   if (!styleEl || !kind) return null;
   const num = styleEl.getElementsByTagNameNS(NS.number, 'number')[0];
+  // LibreOffice's General is a number style naming no decimals.
+  if (kind === 'number' && !num?.hasAttributeNS(NS.number, 'decimal-places')) return null;
   return cellFormatFromSpec({
     decimals: parseInt(num?.getAttributeNS(NS.number, 'decimal-places') ?? '0', 10) || 0,
     grouping: num?.getAttributeNS(NS.number, 'grouping') === 'true',
@@ -4513,8 +4515,10 @@ function convertTable(el: Element, ctx: Ctx): Node | null {
       // the cached result is the cell's text and needs nothing here.
       const rawFormula = cellEl.getAttributeNS(NS.table, 'formula');
       const formula = rawFormula ? fromWriterFormula(rawFormula) : '';
-      // The number format is on the cell's style, as a reference to a data style.
-      const cellFormat = formula ? cellNumberFormat(cellEl, ctx) : null;
+      // The number format is on the cell's style, as a reference to a data style; a plain
+      // cell has one only where it holds a value (number recognition or Number Format).
+      const valueType = cellEl.getAttributeNS(NS.office, 'value-type');
+      const cellFormat = formula || (valueType && valueType !== 'string') ? cellNumberFormat(cellEl, ctx) : null;
       for (let r = 0; r < repeated; r++) {
         const attrs: Record<string, unknown> = { colspan, rowspan, ...borders };
         if (paint?.regions.length) attrs.region = paint.regions.join(' ');

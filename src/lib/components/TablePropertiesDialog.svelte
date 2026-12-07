@@ -8,6 +8,8 @@
   import { cellSideIndex } from '../editor/extensions/tableView';
   import type { CellPadding } from '../editor/extensions/tableCellPadding';
   import { TEXT_FLOWS, cellAttr, cellPadding, repeatsHeader, rowMayBreak } from './tableCells';
+  import { currentCellFormat } from '../editor/extensions/tableFormula';
+  import { CELL_FORMATS, type CellFormat } from '../utils/cellFormat';
   import ColorPicker from './ColorPicker.svelte';
   import TableBorderPicker from './TableBorderPicker.svelte';
 
@@ -44,6 +46,7 @@
   let flow = $derived(st ? cellAttr(st, 'textFlow') : null);
   let shade = $derived(st ? cellAttr(st, 'backgroundColor') : null);
   let padding = $derived(st ? cellPadding(st) : null);
+  let numFormat = $derived(st ? currentCellFormat(st) ?? 'general' : 'general');
 
   function run(cmd: (c: ChainedCommands) => ChainedCommands) {
     if (editor) cmd(editor.chain().focus()).run();
@@ -162,6 +165,11 @@
           <select value={flow ?? 'none'} onchange={(e) => { const v = e.currentTarget.value; run((c) => c.setCellAttribute('textFlow', v === 'none' ? null : v)); }}>
             {#if flow === ''}<option value="">—</option>{/if}
             {#each TEXT_FLOWS as f (f.icon)}<option value={f.key ?? 'none'}>{f.label()}</option>{/each}
+          </select>
+        </label>
+        <label class="row newline" title={t().tableProps.odtOnly}><span>{t().table.numberFormat}</span>
+          <select value={numFormat} onchange={(e) => { const v = e.currentTarget.value as CellFormat; run((c) => c.setCellNumberFormat(v)); }}>
+            {#each CELL_FORMATS as f}<option value={f}>{t().table.numberFormats[f]}</option>{/each}
           </select>
         </label>
         <div class="sub newline">{t().tableProps.cellMargins}</div>

@@ -9,7 +9,7 @@ import {
   evalFormula, parseCellNumber, formatCellNumber, refName,
   type CellRef, type NumberLocale,
 } from '../../utils/tableFormula';
-import { formatCellValue, isCellFormat, type CellFormat } from '../../utils/cellFormat';
+import { formatCellValue, isCellFormat, parseCellValue, type CellFormat } from '../../utils/cellFormat';
 import { numberRecognition, tableLanguage, tableNumberLocale } from '../../storage/tableOptions.svelte';
 import { t } from '../../i18n/i18n.svelte';
 import { liveText } from './trackChanges';
@@ -22,6 +22,8 @@ declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     tableFormula: {
       setCellFormula: (formula: string | null, format?: CellFormat | null) => ReturnType;
+      /** The selected cells' number format (null or general: the general one). */
+      setCellNumberFormat: (format: CellFormat | null) => ReturnType;
     };
   }
 }
@@ -65,7 +67,7 @@ export function evaluateTable(table: PMNode, loc: NumberLocale, error: string, l
     if (off == null || !node) return null;
     if (cache.has(off)) return cache.get(off) ?? null;
     const formula = node.attrs.formula as string | null;
-    if (!formula) return parseCellNumber(liveText(node), loc);
+    if (!formula) return isCellFormat(node.attrs.cellFormat) ? parseCellValue(liveText(node), loc, lang) : parseCellNumber(liveText(node), loc);
     if (busy.has(off)) return null;
     busy.add(off);
     const value = evalFormula(formula, {
@@ -125,15 +127,23 @@ function formulaEdits(doc: PMNode, loc: NumberLocale, lang: string): Edit[] {
 }
 
 // LibreOffice's number recognition, applied where it applies it: on leaving the cell,
-// a text that reads as a number is rewritten in the document's number format.
-function recognitionEdit(doc: PMNode, cellPos: number, loc: NumberLocale): Edit | null {
+// a text that reads as a number is rewritten in the document's number format, or in the
+// cell's own one.
+function recognitionEdit(doc: PMNode, cellPos: number, loc: NumberLocale, lang: string): Edit | null {
   const cell = doc.nodeAt(cellPos);
   const role = cell?.type.spec.tableRole;
-  if (!cell || (role !== 'cell' && role !== 'header_cell') || cell.attrs.formula || liveText(cell) !== cell.textContent) return null;
-  const value = parseCellNumber(cell.textContent, loc);
+  if (!cell || (role !== 'cell' && role !== 'header_cell') || cell.attrs.formula) return null;
+  return formatEdit(cell, cellPos, isCellFormat(cell.attrs.cellFormat) ? cell.attrs.cellFormat : null, loc, lang);
+}
+
+// A plain cell's number rewritten in `format` (null: the general one); null where its text
+// is no number or recorded changes run through it.
+function formatEdit(cell: PMNode, pos: number, format: CellFormat | null, loc: NumberLocale, lang: string, anyForm = format != null): Edit | null {
+  if (liveText(cell) !== cell.textContent) return null;
+  const value = anyForm ? parseCellValue(cell.textContent, loc, lang) : parseCellNumber(cell.textContent, loc);
   if (value == null) return null;
-  const text = formatCellNumber(value, loc);
-  return text === cell.textContent ? null : { pos: cellPos, cell, text };
+  const text = format ? formatCellValue(value, format, loc, lang) : formatCellNumber(value, loc);
+  return text === cell.textContent ? null : { pos, cell, text };
 }
 
 export const TableFormula = Extension.create({
@@ -181,6 +191,25 @@ export const TableFormula = Extension.create({
           }
           return true;
         },
+      // LibreOffice's Table ▸ Number Format for any cell: a formula prints its result in it,
+      // a plain cell's number is rewritten in it now and whenever recognition reads it.
+      setCellNumberFormat:
+        (format: CellFormat | null) =>
+        ({ state, tr, dispatch }: CommandProps) => {
+          if (!isInTable(state)) return false;
+          if (!dispatch) return true;
+          const rect = selectedRect(state);
+          const loc = tableNumberLocale(), lang = tableLanguage();
+          const cells = rect.map.cellsInRect(rect).map((off) => rect.tableStart + off).sort((a, b) => b - a);
+          for (const pos of cells) {
+            const cell = tr.doc.nodeAt(pos);
+            if (!cell) continue;
+            tr.setNodeMarkup(pos, undefined, { ...cell.attrs, cellFormat: format === 'general' ? null : format });
+            const edit = cell.attrs.formula ? null : formatEdit(cell, pos, format === 'general' ? null : format, loc, lang, true);
+            if (edit) setCellText(tr, pos, tr.doc.nodeAt(pos)!, edit.text);
+          }
+          return true;
+        },
     });
   },
 
@@ -198,7 +227,7 @@ export const TableFormula = Extension.create({
             const now = cellPosOf(newState.selection.$from);
             const moved = left == null ? null : trs.reduce((p, t) => t.mapping.map(p), left);
             if (moved != null && moved !== now) {
-              const edit = recognitionEdit(newState.doc, moved, loc);
+              const edit = recognitionEdit(newState.doc, moved, loc, tableLanguage());
               if (edit) {
                 setCellText(tr, edit.pos, edit.cell, edit.text);
                 recognized = true;

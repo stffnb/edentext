@@ -2,7 +2,7 @@
 // Format, Word's `\#` field switch). The set is the common head of both dialogs'
 // lists — numbers, percentages, the locale's currency and its short date.
 
-import { formatCellNumber, type NumberLocale } from './tableFormula';
+import { formatCellNumber, parseCellNumber, type NumberLocale } from './tableFormula';
 
 export type CellFormat =
   'general' | 'int' | 'dec2' | 'group2' | 'percent' | 'percent2' | 'currency' | 'date';
@@ -153,4 +153,38 @@ export function formatCellValue(n: number, format: CellFormat, loc: NumberLocale
     useGrouping: spec.grouping,
   }).format(value);
   return spec.kind === 'percent' ? `${body}%` : body;
+}
+
+/** A cell's text read back as a value in any of the formats: a plain number, a percentage,
+ *  the language's currency or its short date (as a serial day); null for anything else. */
+export function parseCellValue(text: string, loc: NumberLocale, lang: string): number | null {
+  // The date first: a German 15.03.23 would read as a number with grouping.
+  const date = parseShortDate(text.trim(), lang);
+  if (date != null) return date;
+  const plain = parseCellNumber(text, loc);
+  if (plain != null) return plain;
+  let s = text.split(currencyParts(lang).symbol).join('').trim();
+  const percent = s.endsWith('%');
+  if (percent) s = s.slice(0, -1);
+  // Intl writes a negative amount with the minus sign, not the hyphen.
+  const n = parseCellNumber(s.replace(/−/g, '-'), loc);
+  return n == null ? null : percent ? n / 100 : n;
+}
+
+function parseShortDate(text: string, lang: string): number | null {
+  const order: ('day' | 'month' | 'year')[] = [];
+  const source = datePattern(lang).map((f) => {
+    if (f.kind === 'literal') return f.text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/gu, '\\s*');
+    order.push(f.kind);
+    return '(\\d{1,4})';
+  }).join('');
+  const m = new RegExp(`^${source}$`, 'u').exec(text);
+  if (!m || order.length !== 3) return null;
+  const get = (k: 'day' | 'month' | 'year') => Number(m[order.indexOf(k) + 1]);
+  const year = get('year') < 100 ? 2000 + get('year') : get('year');
+  const month = get('month'), day = get('day');
+  const time = Date.UTC(year, month - 1, day);
+  const d = new Date(time);
+  if (d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) return null;
+  return Math.round((time - DATE_EPOCH) / 86400000);
 }

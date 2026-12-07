@@ -6,7 +6,11 @@ import { buildOdt } from '../../src/lib/export/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importOdt } from '../../src/lib/import/odt';
 import { importDocx } from '../../src/lib/import/docx';
-import { CELL_FORMATS, cellFormatCode, cellFormatFromCode, formatCellValue } from '../../src/lib/utils/cellFormat';
+import { CELL_FORMATS, cellFormatCode, cellFormatFromCode, formatCellValue, parseCellValue } from '../../src/lib/utils/cellFormat';
+import { Editor } from '@tiptap/core';
+import { CellSelection } from '@tiptap/pm/tables';
+import { extensions } from '../../src/lib/editor/extensions';
+import { tableLanguage } from '../../src/lib/storage/tableOptions.svelte';
 import en from '../../src/lib/i18n/locales/en';
 import de from '../../src/lib/i18n/locales/de';
 import es from '../../src/lib/i18n/locales/es';
@@ -167,5 +171,43 @@ describe('the currency and date formats', () => {
     const docx = await buildDocx(cellDoc('date'), margins, 'portrait', undefined, DE);
     expect(strFromU8(unzipSync(docx)['word/document.xml'])).toContain('\\@ &quot;dd.MM.yy&quot;');
     expect(formulaCell(importDocx(docx)).attrs.cellFormat).toBe('date');
+  });
+});
+
+// Any cell, not only a formula's: its number is rewritten in the format, and ODF keeps
+// the format and the value on the cell; DOCX has no format for plain text and keeps the text.
+describe('a plain cell number format', () => {
+  it('reads every format back as its value', () => {
+    for (const f of CELL_FORMATS) {
+      const n = f === 'date' ? 45000 : f.startsWith('percent') ? 0.25 : 1234.5;
+      for (const lang of ['en', 'de']) {
+        const loc = lang === 'de' ? { decimal: ',', group: '.' } : EN;
+        const text = formatCellValue(n, f, loc, lang);
+        const back = parseCellValue(text, loc, lang);
+        expect(formatCellValue(back!, f, loc, lang), `${f} ${lang}`).toBe(text);
+      }
+    }
+    expect(parseCellValue('abc', EN, 'en')).toBeNull();
+  });
+
+  it('rewrites the selected cells and round-trips through ODF', async () => {
+    const editor = new Editor({ element: document.createElement('div'), extensions,
+      content: '<table><tr><td><p>1234.5</p></td><td><p>text</p></td></tr></table>' });
+    let first = -1, last = -1;
+    editor.state.doc.descendants((n, p) => { if (n.type.name === 'tableCell') { if (first < 0) first = p; last = p; } });
+    editor.view.dispatch(editor.state.tr.setSelection(CellSelection.create(editor.state.doc, first, last)));
+    editor.commands.setCellNumberFormat('currency');
+    const cells = () => { const out: N[] = []; editor.state.doc.descendants((n) => { if (n.type.name === 'tableCell') out.push(n); }); return out; };
+    const [num, word] = cells();
+    expect([num.textContent, num.attrs.cellFormat]).toEqual([formatCellValue(1234.5, 'currency', EN, tableLanguage()), 'currency']);
+    expect(word.textContent).toBe('text');
+    const back = importOdt(await buildOdt(editor.getJSON(), margins, 'portrait', undefined, { language: 'en', country: 'US' }));
+    const cellBack = (back.content as N).content.find((n: N) => n.type === 'table').content[0].content[0];
+    expect(cellBack.attrs.cellFormat).toBe('currency');
+    expect(cellBack.attrs.formula ?? null).toBeNull();
+    editor.commands.selectTable();
+    editor.commands.setCellNumberFormat('general');
+    expect([cells()[0].textContent, cells()[0].attrs.cellFormat]).toEqual(['1234.5', null]);
+    editor.destroy();
   });
 });

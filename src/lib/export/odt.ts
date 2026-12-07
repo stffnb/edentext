@@ -55,7 +55,7 @@ import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, tocSour
 import { citationText, isBibType } from '../editor/extensions/bibliographyEntry';
 import { isCitationStyle, rowTemplate, type CitationStyle } from '../utils/citationStyle';
 import { defaultBulletChar, isSymbolFont, symbolFontChar } from '../utils/bulletListTypes';
-import { CELL_FORMAT_SPECS, currencyParts, datePattern, isCellFormat, type CellFormat } from '../utils/cellFormat';
+import { CELL_FORMAT_SPECS, currencyParts, datePattern, isCellFormat, parseCellValue, type CellFormat } from '../utils/cellFormat';
 import { findFormat, renderFormat, odfNumberStyle, toDateValue, localeTag, DEFAULT_DATE_FORMAT, DEFAULT_TIME_FORMAT, type DtFormat } from '../utils/dateTime';
 import { parseLatex } from '../math/latex';
 import { mathmlDocument } from '../math/mathml';
@@ -4984,7 +4984,8 @@ function applyCellFormulas(odtBytes: Uint8Array, cells: (CellFormulaExport | nul
       const styled = cell.format && base
         ? attrs.replace(`table:style-name="${base}"`, `table:style-name="${styleFor(base, cell.format)}"`)
         : attrs;
-      return `<table:table-cell${styled} table:formula="ooow:${escapeXml(cell.formula)}"${value}${selfClose}>`;
+      const formula = cell.formula ? ` table:formula="ooow:${escapeXml(cell.formula)}"` : '';
+      return `<table:table-cell${styled}${formula}${value}${selfClose}>`;
     },
   );
   if (minted.length) content = ensureNumberNamespace(injectAutomaticStyles(content, minted.join('')));
@@ -5076,26 +5077,23 @@ function tableGridJson(rows: TiptapNode[]): CellGridJson {
   };
 }
 
-// The cell's formula in LibreOffice's own language, plus the result it caches.
-function cellFormulaOf(cell: TiptapNode, grid: CellGridJson, loc: NumberLocale): CellFormulaExport | null {
+// The cell's formula in LibreOffice's own language, plus the result it caches; a plain cell
+// with a number format carries the format and its value alone.
+function cellFormulaOf(cell: TiptapNode, grid: CellGridJson, loc: NumberLocale, lang: string): CellFormulaExport | null {
   const formula = typeof cell.attrs?.formula === 'string' ? cell.attrs.formula : '';
+  const format = isCellFormat(cell.attrs?.cellFormat) ? cell.attrs.cellFormat : null;
   const self = grid.at.get(cell);
-  if (!formula || !self) return null;
-  const ctx = {
-    rows: grid.rows, cols: grid.cols, self,
-    valueAt: (ref: CellRef) => parseCellNumber(grid.text(ref), loc),
-  };
-  return {
-    formula: toWriterFormula(formula, ctx),
-    value: parseCellNumber(grid.text(self), loc),
-    format: isCellFormat(cell.attrs?.cellFormat) ? cell.attrs.cellFormat : null,
-  };
+  if ((!formula && !format) || !self) return null;
+  const ctx = { rows: grid.rows, cols: grid.cols, self, valueAt: (ref: CellRef) => parseCellNumber(grid.text(ref), loc) };
+  // A formatted text (a currency, a date) reads back as its value.
+  const value = format ? parseCellValue(grid.text(self), loc, lang) : parseCellNumber(grid.text(self), loc);
+  return { formula: formula ? toWriterFormula(formula, ctx) : '', value, format };
 }
 
 // Build an ODF table from a CUST_TABLE node, bypassing odf-kit's native walkTable to
 // pass an explicit cell border (the native path emits none → invisible). Column widths
 // come from tableColumnWidthsCm; when absent odf-kit distributes columns evenly.
-function exportTable(node: TiptapNode, doc: OdtDocument, contentWidthCm: number, cellBlocks: CellBlock[][], tableMargins: (TableProps | null)[], tableStyleNames: (TableStyleRef | null)[], cellFormulas: (CellFormulaExport | null)[], numberLoc: NumberLocale): void {
+function exportTable(node: TiptapNode, doc: OdtDocument, contentWidthCm: number, cellBlocks: CellBlock[][], tableMargins: (TableProps | null)[], tableStyleNames: (TableStyleRef | null)[], cellFormulas: (CellFormulaExport | null)[], numberLoc: NumberLocale, numberLang: string): void {
   const rows = (node.content ?? []).filter(r => r.type === 'tableRow');
   if (rows.length === 0) return;
   const grid = tableGridJson(rows);
@@ -5151,7 +5149,7 @@ function exportTable(node: TiptapNode, doc: OdtDocument, contentWidthCm: number,
           // (presentational), so bake that onto the runs for Word/LibreOffice.
           const force = regionText(tableStyle, cell.attrs?.region);
           if (bg === HEADER_SHADE) force.bold = true;
-          cellFormulas.push(cellFormulaOf(cell, grid, numberLoc));
+          cellFormulas.push(cellFormulaOf(cell, grid, numberLoc, numberLang));
           r.addCell((c: CellBuilder) => {
             cellBlocks.push(buildCellContent(cell, c, force));
           }, opts);
@@ -6533,7 +6531,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
         return;
       }
       if (node.type === CUST_TABLE) {
-        exportTable(node, doc, contentWidthCm, cellBlocks, tableMargins, tableStyleNames, cellFormulas, numberLoc);
+        exportTable(node, doc, contentWidthCm, cellBlocks, tableMargins, tableStyleNames, cellFormulas, numberLoc, langTag);
         return;
       }
       const opts: {
