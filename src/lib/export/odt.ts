@@ -44,6 +44,7 @@ import { normalizeLeader, parseTabStops } from '../editor/extensions/tabStops';
 import { charStyleProps, listMarkerFormat, type MarkerFormat } from '../editor/extensions/listMarker';
 import { orderedTypeDef, effectiveOrderedDef, odfNumFormatAttrs, effectiveOrderedDefAt, childCycle, formatOrdinal, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { ODF_SEQ_NAME, seqCategoryOf, type SeqCategory } from '../editor/extensions/caption';
+import { controlText, showsPlaceholder, type ContentControlAttrs } from '../editor/extensions/contentControl';
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
 import { stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookmark';
 import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind } from '../editor/extensions/tableOfContents';
@@ -238,6 +239,9 @@ const PLH = '\uE022';
 // Sentinel wrapping a foreign field's index (FRF{i}FRF); applyForeignFields writes the
 // ODF element it came as. U+E033.
 const FRF = '\uE033';
+// Sentinel wrapping a form control's index (CCT{i}CCT); applyContentControls rewrites it
+// to <loext:content-control>. U+E03A.
+const CCT = '\uE03A';
 
 // Sentinel for a table nested in a cell: NTB P{i} NTB is the marker paragraph where it
 // sits, its table is hoisted to top level between NTB S{i}/E{i} marker paragraphs, rides
@@ -680,6 +684,22 @@ function replaceDateTimeFields(node: TiptapNode, fields: DateTimeFieldExport[]):
       continue;
     }
     content.push(replaceDateTimeFields(child, fields));
+  }
+  return { ...node, content };
+}
+
+// Replace every inline `contentControl` node with a CCT-sentinel text run carrying its
+// marks, and collect its attrs.
+function replaceContentControls(node: TiptapNode, controls: ContentControlAttrs[]): TiptapNode {
+  if (!node.content?.length) return node;
+  const content: TiptapNode[] = [];
+  for (const child of node.content) {
+    if (child.type === 'contentControl') {
+      controls.push(child.attrs as unknown as ContentControlAttrs);
+      content.push({ type: 'text', text: `${CCT}${controls.length - 1}${CCT}`, marks: child.marks });
+      continue;
+    }
+    content.push(replaceContentControls(child, controls));
   }
   return { ...node, content };
 }
@@ -5539,6 +5559,44 @@ function applyPlaceholderFields(odtBytes: Uint8Array, labels: string[]): Uint8Ar
   return rezipOdt(files);
 }
 
+// Rewrite each CCT sentinel to LibreOffice's <loext:content-control> (probed: the
+// attributes and list items it writes for a converted DOCX control).
+function applyContentControls(odtBytes: Uint8Array, controls: ContentControlAttrs[]): Uint8Array {
+  if (!controls.length) return odtBytes;
+  const files = unzipSync(odtBytes);
+  const contentBytes = files['content.xml'];
+  if (!contentBytes) return odtBytes;
+  const content = strFromU8(contentBytes).replace(new RegExp(`${CCT}(\\d+)${CCT}`, 'g'), (_m, idx: string) => {
+    const a = controls[Number(idx)];
+    return a ? contentControlXml(a) : '';
+  });
+  files['content.xml'] = strToU8(content);
+  return rezipOdt(files);
+}
+
+function contentControlXml(a: ContentControlAttrs): string {
+  const at = (name: string, v: string) => ` loext:${name}="${escapeXml(v)}"`;
+  let attrs = '';
+  let items = '';
+  if (a.kind === 'checkbox') {
+    attrs = at('checkbox', 'true') + at('checked', String(!!a.checked))
+      + at('checked-state', a.checkedChar || '☒') + at('unchecked-state', a.uncheckedChar || '☐');
+  } else if (a.kind === 'dropdown' || a.kind === 'combobox') {
+    attrs = (a.kind === 'combobox' ? at('combobox', 'true') : '') + at('dropdown', 'true');
+    items = (a.items ?? []).map((i) => `<loext:list-item${at('display-text', i.display)}${at('value', i.value)}/>`).join('');
+  } else if (a.kind === 'date') {
+    attrs = at('date', 'true') + at('date-format', a.dateFormat || 'yyyy-MM-dd')
+      + (a.dateLang ? at('date-rfc-language-tag', a.dateLang) : '')
+      + (/^\d{4}-\d{2}-\d{2}$/.test(a.date) ? at('current-date', `${a.date}T00:00:00Z`) : '');
+  } else {
+    attrs = at('plain-text', 'true');
+  }
+  if (showsPlaceholder(a)) attrs = at('showing-place-holder', 'true') + attrs;
+  if (a.alias) attrs += at('alias', a.alias);
+  if (a.tag) attrs += at('tag', a.tag);
+  return `<loext:content-control${attrs}>${items}${escapeXml(controlText(a))}</loext:content-control>`;
+}
+
 // Graphic style for a text box / shape: fill, stroke, text padding, auto-grow, and —
 // for floating boxes — the same wrap/position props as floating images.
 // A plain text box must chain to the Frame style: that parent is what makes it a
@@ -6242,6 +6300,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const dateFields: DateTimeFieldExport[] = [];
   const placeholderLabels: string[] = [];
   const foreignFields: ForeignFieldExport[] = [];
+  const controls: ContentControlAttrs[] = [];
   const formulas: FormulaExport[] = [];
   const crossRefs: CrossRefExport[] = [];
   const notes: NoteExport[] = [];
@@ -6272,7 +6331,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const contentWidthCm = pageWidthCm - margins.left - margins.right;
 
   const withZones: TiptapNode = physicalTables(splitNestedLists(clampListLevels(zoneBlocks.length ? { ...docJson, content: [...(docJson.content ?? []), ...zoneBlocks] } : docJson, MAX_LIST_LEVELS)));
-  const sentinels = replaceRuby(replaceBibEntries(replaceIndexEntries(replaceRevisions(replaceSequenceFields(replaceComments(replaceBookmarks(replaceFormulas(replacePlaceholderFields(replaceDateTimeFields(replaceImages(replaceTabs(replaceHardBreaks(replaceSectionBreaks(replaceNotes(replaceColumns(replaceTextBoxes(replaceNestedTables(replacePageBreaks(replaceTableOfContents(replacePageFields(startRelativeFrames(withZones, contentWidthCm), hf?.pageCount ?? 1), tocs)), contentWidthCm), textBoxes), columns), notes)))), images), dateFields), placeholderLabels, foreignFields), formulas), crossRefs), commentList), seqFields, seqAnchors), revisionList), indexMarks), bibMarks), rubies);
+  const sentinels = replaceRuby(replaceBibEntries(replaceIndexEntries(replaceRevisions(replaceSequenceFields(replaceComments(replaceBookmarks(replaceFormulas(replaceContentControls(replacePlaceholderFields(replaceDateTimeFields(replaceImages(replaceTabs(replaceHardBreaks(replaceSectionBreaks(replaceNotes(replaceColumns(replaceTextBoxes(replaceNestedTables(replacePageBreaks(replaceTableOfContents(replacePageFields(startRelativeFrames(withZones, contentWidthCm), hf?.pageCount ?? 1), tocs)), contentWidthCm), textBoxes), columns), notes)))), images), dateFields), placeholderLabels, foreignFields), controls), formulas), crossRefs), commentList), seqFields, seqAnchors), revisionList), indexMarks), bibMarks), rubies);
   const unmerged = markTextEffects(bakeListCharStyles(sentinels, styles), DEFAULT_FONT_SIZE_PT, styles);
   const raw = mergeListItemBlocks(unmerged);
   // Section 1's zones, as the Standard master page carries them. With a variant on, page 1
@@ -6483,7 +6542,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const withBreaks = applyInlineSentinels(applyTabLeaders(cleaned));
   const withImages = applyImages(withBreaks, images);
   const withDateFields = applyDateTimeFields(withImages, dateFields, language ?? null);
-  const withPlaceholders = applyPlaceholderFields(withDateFields, placeholderLabels);
+  const withPlaceholders = applyContentControls(applyPlaceholderFields(withDateFields, placeholderLabels), controls);
   const withSequences = applyRuby(applyBibEntries(applyIndexEntries(applyRevisions(applyForeignFields(applySequenceFields(withPlaceholders, seqFields), foreignFields), revisionList, recordChanges), indexMarks), bibMarks), rubies);
   const withFormulas = applyFormulas(withSequences, formulas);
   const withTextBoxes = applyTextBoxes(withFormulas, textBoxes);

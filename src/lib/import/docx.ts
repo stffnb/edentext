@@ -9,6 +9,7 @@ import { lengthToPt, WATERMARK_NAME } from './styleResolver';
 import { normalizeColor, labelledItems } from '../export/odt';
 import { HEADING_STYLE_OVERRIDES, MAX_HEADING_LEVEL } from '../styles/headings';
 import { PLACEHOLDER_SDT_TAG, collapsesInCell } from '../export/docx';
+import { ownControlAttrs } from '../editor/extensions/contentControl';
 import { isAllowedUri } from '@tiptap/extension-link';
 import { FOLD_MARK_NAME } from '../storage/foldMarks';
 import { builtinStyleSheet, DEFAULT_STYLE, nameFontClass, screenFontName, type FontClass, type ParaProps, type Style, type StyleSheet, type TextProps } from '../styles/styleSheet';
@@ -2172,10 +2173,49 @@ function snapPt(v: number): number {
 function inlineChildren(el: Element): Element[] {
   return Array.from(el.children).flatMap((c) => {
     if (c.namespaceURI !== W || c.localName !== 'sdt') return [c];
-    if (sdtIsPlaceholder(c)) return [c];
+    if (sdtIsPlaceholder(c) || sdtControl(c)) return [c];
     const content = fc(c, 'sdtContent');
     return content ? inlineChildren(content) : [];
   });
+}
+
+// A form control's attrs from its w:sdt: a checkbox, drop-down, combo box, date or plain
+// text control whose content is plain runs. Any other kind (rich text, picture, a
+// repeating section, a gallery) is null and read through as ordinary content.
+const SDT_NOT_PLAIN = new Set(['drawing', 'pict', 'object', 'fldChar', 'fldSimple', 'footnoteReference', 'endnoteReference', 'p']);
+function sdtControl(sdt: Element): Record<string, unknown> | null {
+  const pr = fc(sdt, 'sdtPr');
+  if (!pr || sdtIsPlaceholder(sdt)) return null;
+  const box = fcAll(pr, 'checkbox', W14)[0];
+  const list = fc(pr, 'dropDownList') ?? fc(pr, 'comboBox');
+  const date = fc(pr, 'date');
+  const kind = box ? 'checkbox' : list ? (list.localName === 'comboBox' ? 'combobox' : 'dropdown')
+    : date ? 'date' : fc(pr, 'text') ? 'text' : null;
+  if (!kind) return null;
+  const content = fc(sdt, 'sdtContent');
+  if (content && Array.from(content.getElementsByTagName('*')).some((e) => SDT_NOT_PLAIN.has(e.localName))) return null;
+  const shown = content ? Array.from(content.getElementsByTagNameNS(W, 't')).map((t) => t.textContent ?? '').join('') : '';
+  const wv = (el: Element | null | undefined, name = 'val') => el?.getAttributeNS(W, name) ?? '';
+  const placeholder = !!fc(pr, 'showingPlcHdr');
+  const attrs: Record<string, unknown> = { kind, alias: wv(fc(pr, 'alias')), tag: wv(fc(pr, 'tag')) };
+  if (kind === 'checkbox') {
+    const w14 = (name: string) => fcAll(box!, name, W14)[0]?.getAttributeNS(W14, 'val') ?? '';
+    const sym = (hex: string) => /^[0-9a-f]{1,6}$/i.test(hex) ? String.fromCodePoint(parseInt(hex, 16)) : '';
+    attrs.checked = ['1', 'true', 'on'].includes(w14('checked'));
+    attrs.checkedChar = sym(w14('checkedState')) || '☒';
+    attrs.uncheckedChar = sym(w14('uncheckedState')) || '☐';
+    return attrs;
+  }
+  if (placeholder) attrs.placeholder = shown; else attrs.text = shown;
+  if (list) {
+    attrs.items = fcAll(list, 'listItem').map((i) => ({ display: wv(i, 'displayText') || wv(i, 'value'), value: wv(i, 'value') || wv(i, 'displayText') }));
+  }
+  if (date) {
+    attrs.date = /^\d{4}-\d{2}-\d{2}/.exec(wv(date, 'fullDate'))?.[0] ?? '';
+    attrs.dateFormat = wv(fc(date, 'dateFormat'));
+    attrs.dateLang = wv(fc(date, 'lid'));
+  }
+  return attrs;
 }
 
 function sdtIsPlaceholder(sdt: Element): boolean {
@@ -2637,8 +2677,18 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
     switch (el.localName) {
       case 'r': handleRun(el, linkHref); break;
       case 'sdt': {
-        // Only a placeholder-tagged control gets here (inlineChildren unwraps the rest).
+        // Only a placeholder or a form control gets here (inlineChildren unwraps the rest).
         const content = fc(el, 'sdtContent');
+        const control = sdtControl(el);
+        if (control) {
+          const node: Node = { type: 'contentControl', attrs: { kind: control.kind, ...ownControlAttrs(control) } };
+          const first = content ? Array.from(content.getElementsByTagNameNS(W, 'r'))[0] : undefined;
+          const m = first ? runMarks(first) : [];
+          if (m.length) node.marks = m;
+          out.push(node);
+          if (content) trackRanges(content, ctx);
+          break;
+        }
         const pr = fc(el, 'sdtPr');
         const alias = pr ? fc(pr, 'alias')?.getAttributeNS(W, 'val') : null;
         const shown = (content?.textContent ?? '').trim().replace(/^[<‹]/, '').replace(/[>›]$/, '');

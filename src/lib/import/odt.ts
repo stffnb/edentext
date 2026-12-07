@@ -1,5 +1,6 @@
 import { strFromU8 } from 'fflate';
 import { markerFormatFromText, pruneImportedMarkers, type MarkerFormat } from '../editor/extensions/listMarker';
+import { ownControlAttrs } from '../editor/extensions/contentControl';
 import en from '../i18n/locales/en';
 import { StyleResolver, NS, WATERMARK_NAME, lengthToPt, lengthToCm, layerTextProps, collectProps, langTagsOfProps, type PropMap } from './styleResolver';
 import { cjkDocFont, odfFromTag, tagFromOdf } from '../storage/documentLanguage';
@@ -3486,10 +3487,16 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
             continue;
         }
       }
-      // LibreOffice's content control (loext): ours is a placeholder field, any other
-      // is read through, its text kept.
+      // LibreOffice's content control (loext): ours is a placeholder field, a checkbox,
+      // list, date or plain text one a form control; any other is read through.
       if (e.localName === 'content-control' && e.namespaceURI === (NS.loext as string)) {
-        if (e.getAttributeNS(NS.loext, 'tag') === 'edentext-placeholder') {
+        const control = odfControl(e);
+        if (control) {
+          const node: Node = { type: 'contentControl', attrs: { kind: control.kind, ...ownControlAttrs(control) } };
+          const marks = marksFor(controlProps(e, props, ctx), ctx.resolver, defaults);
+          if (marks.length) node.marks = marks;
+          out.push(node);
+        } else if (e.getAttributeNS(NS.loext, 'tag') === 'edentext-placeholder') {
           const field: Node = { type: 'placeholderField', attrs: { text: (e.textContent ?? '').trim() } };
           const marks = marksFor(props, ctx.resolver, defaults);
           if (marks.length) field.marks = marks;
@@ -4542,4 +4549,51 @@ function keepContinuation(out: Node[], list: Node): Node {
   const end = prev ? listStart(prev.attrs?.start) + labelledItems(prev) - 1 : 0;
   if (end + 1 !== list.attrs.start) delete list.attrs.continueNumbering;
   return list;
+}
+
+// A form control's attrs from <loext:content-control>, null for a kind the editor has
+// no control for (rich text, picture), which is read through as text.
+function odfControl(e: Element): Record<string, unknown> | null {
+  const a = (name: string) => e.getAttributeNS(NS.loext, name) ?? '';
+  const on = (name: string) => a(name) === 'true';
+  const kind = on('checkbox') ? 'checkbox' : on('combobox') ? 'combobox' : on('dropdown') ? 'dropdown'
+    : on('date') ? 'date' : on('plain-text') ? 'text' : null;
+  if (!kind || Array.from(e.getElementsByTagName('*')).some((c) => c.namespaceURI === NS.draw || c.localName === 'note')) return null;
+  const items: { display: string; value: string }[] = [];
+  let shown = '';
+  for (const c of Array.from(e.childNodes)) {
+    if (c.nodeType === 1 && (c as Element).localName === 'list-item') {
+      const li = c as Element;
+      const display = li.getAttributeNS(NS.loext, 'display-text') ?? '';
+      const value = li.getAttributeNS(NS.loext, 'value') ?? '';
+      items.push({ display: display || value, value: value || display });
+    } else if (c.nodeType === 1 && (c as Element).localName === 's') {
+      shown += ' '.repeat(Number((c as Element).getAttributeNS(NS.text, 'c')) || 1);
+    } else {
+      shown += c.textContent ?? '';
+    }
+  }
+  const attrs: Record<string, unknown> = { kind, alias: a('alias'), tag: a('tag') };
+  if (kind === 'checkbox') {
+    attrs.checked = on('checked');
+    attrs.checkedChar = a('checked-state') || '☒';
+    attrs.uncheckedChar = a('unchecked-state') || '☐';
+    return attrs;
+  }
+  if (on('showing-place-holder')) attrs.placeholder = shown; else attrs.text = shown;
+  if (items.length) attrs.items = items;
+  if (kind === 'date') {
+    attrs.date = /^\d{4}-\d{2}-\d{2}/.exec(a('current-date'))?.[0] ?? '';
+    attrs.dateFormat = a('date-format');
+    attrs.dateLang = a('date-rfc-language-tag');
+  }
+  return attrs;
+}
+
+// A control's run props: LibreOffice puts the span inside the control, so its first
+// span's style layers over the props around it.
+function controlProps(e: Element, props: PropMap, ctx: Ctx): PropMap {
+  const span = Array.from(e.children).find((c) => c.namespaceURI === NS.text && c.localName === 'span');
+  const style = span?.getAttributeNS(NS.text, 'style-name');
+  return style ? layerTextProps(props, ctx.resolver.spanTextProps(style)) : props;
 }

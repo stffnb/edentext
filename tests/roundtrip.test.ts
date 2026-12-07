@@ -2944,6 +2944,55 @@ describe('Leg 31: placeholder fields (ODT + DOCX)', () => {
   });
 });
 
+describe('Leg 31b: form controls (ODT + DOCX)', () => {
+  const CC = (attrs: N, marks?: N[]): N => ({ type: 'contentControl', attrs, ...(marks ? { marks } : {}) });
+  const items = [{ display: 'Red', value: 'r' }, { display: 'Green & <blue>', value: 'g' }];
+  const controls: N[] = [
+    { kind: 'checkbox', checked: true, alias: 'Agree', tag: 'agree' },
+    { kind: 'checkbox', checked: false },
+    { kind: 'dropdown', items, text: 'Green & <blue>', alias: 'Colour' },
+    { kind: 'combobox', items, text: 'Typed' },
+    { kind: 'date', date: '2024-03-05', dateFormat: 'dd.MM.yyyy', dateLang: 'de-DE', text: '05.03.2024' },
+    { kind: 'text', text: 'Alice', tag: 'name' },
+    { kind: 'text', placeholder: 'Enter text here' },
+  ];
+  const doc: N = { type: 'doc', content: [P(null, T('Form: '), ...controls.map((a, i) => CC(a, i === 5 ? [{ type: 'bold' }] : undefined)), T(' end'))] };
+  const controlsOf = (res: N): N[] => {
+    const out: N[] = [];
+    (function walk(n: N) { if (n.type === 'contentControl') out.push(n); for (const c of n.content ?? []) walk(c); })(res.content);
+    return out;
+  };
+  // What a control must keep: every attr it was given, its marks, and the text around it.
+  const same = (res: N) => {
+    const back = controlsOf(res);
+    check('every control comes back', back.length === controls.length, back);
+    controls.forEach((want, i) => {
+      for (const [k, v] of Object.entries(want)) {
+        // An importer leaves a default value out, as it does for every node.
+        check(`${want.kind} ${k}`, JSON.stringify(back[i]?.attrs?.[k] ?? (v === false ? false : undefined)) === JSON.stringify(v), back[i]?.attrs);
+      }
+    });
+    check('the text field keeps its bold', (back[5]?.marks ?? []).some((m: N) => m.type === 'bold'), back[5]?.marks);
+  };
+
+  it('ODT: writes loext:content-control and reads each kind back', async () => {
+    const bytes = await buildOdt(doc, margins);
+    const content = strFromU8(unzipSync(bytes)['content.xml']);
+    check('emits content controls', (content.match(/<loext:content-control /g) ?? []).length === controls.length, content.slice(0, 200));
+    check('no leftover sentinel', !content.includes(''));
+    same(importOdt(bytes));
+  });
+
+  it('DOCX: writes a w:sdt per control and reads each kind back', async () => {
+    const bytes = await buildDocx(doc, margins);
+    const xml = strFromU8(unzipSync(bytes)['word/document.xml']);
+    check('emits content controls', (xml.match(/<w:sdt>/g) ?? []).length === controls.length, xml.slice(0, 200));
+    check('w14 is declared ignorable', /mc:Ignorable="[^"]*\bw14\b/.test(xml) && xml.includes('xmlns:w14='));
+    check('no leftover sentinel', !xml.includes(''));
+    same(importDocx(bytes));
+  });
+});
+
 describe('Leg 32: fold marks (ODT + DOCX)', () => {
   const doc: N = { type: 'doc', content: [P(null, T('Brieftext'))] };
   const commonTail = [undefined, undefined, 'A4', builtinStyleSheet(), 1.25, 'add', false,

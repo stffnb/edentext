@@ -1,0 +1,339 @@
+import { Node, mergeAttributes, type Editor } from '@tiptap/core';
+import type { Node as PMNode } from '@tiptap/pm/model';
+import { NodeSelection } from '@tiptap/pm/state';
+import { atomAttrTr } from './image';
+import { locale, t } from '../../i18n/i18n.svelte';
+import {
+  defaultDateFormat, docxPicture, findFormat, localeTag, parsePicture, renderFormat,
+} from '../../utils/dateTime';
+
+// An inline form control (Word's content control, LibreOffice's loext:content-control):
+// a checkbox, a drop-down or combo box, a date picker or a plain text field. An atom
+// carrying its value, so a click edits it as one transaction and both files write it
+// as one element. `text` is what the control shows (and prints) for every kind but the
+// checkbox; empty, the control shows its placeholder.
+
+export type ControlKind = 'checkbox' | 'dropdown' | 'combobox' | 'date' | 'text';
+export const CONTROL_KINDS: readonly ControlKind[] = ['checkbox', 'dropdown', 'combobox', 'date', 'text'];
+export type ControlItem = { display: string; value: string };
+
+export interface ContentControlAttrs {
+  kind: ControlKind;
+  /** The title (Word's alias), shown on hover. */
+  alias: string;
+  tag: string;
+  placeholder: string;
+  text: string;
+  checked: boolean;
+  checkedChar: string;
+  uncheckedChar: string;
+  items: ControlItem[];
+  /** ISO calendar date (YYYY-MM-DD) of a date control, '' while none is picked. */
+  date: string;
+  /** The display picture, in the shared Word/LibreOffice spelling ('dd.MM.yyyy'). */
+  dateFormat: string;
+  dateLang: string;
+}
+
+export const OPEN_FORM_CONTROL_DIALOG_EVENT = 'odf-form-control-dialog';
+export const CHECKED_CHAR = '☒';
+export const UNCHECKED_CHAR = '☐';
+
+// What the control shows, and what a print or an export without controls carries.
+export function controlText(a: Partial<ContentControlAttrs>): string {
+  if (a.kind === 'checkbox') return a.checked ? (a.checkedChar || CHECKED_CHAR) : (a.uncheckedChar || UNCHECKED_CHAR);
+  return a.text || a.placeholder || '';
+}
+
+export function showsPlaceholder(a: Partial<ContentControlAttrs>): boolean {
+  return a.kind !== 'checkbox' && !a.text;
+}
+
+// A date in the control's picture; the ISO value itself where the picture names no date.
+export function formatControlDate(iso: string, picture: string, lang: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  if (!m) return '';
+  const tokens = parsePicture(picture || 'yyyy-MM-dd');
+  if (!tokens) return iso.slice(0, 10);
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return renderFormat({ key: '', kind: 'date', tokens }, d, lang || localeTag(locale()));
+}
+
+function defaultPicture(): string {
+  const fmt = findFormat(defaultDateFormat(locale()));
+  return fmt ? docxPicture(fmt) : 'yyyy-MM-dd';
+}
+
+declare module '@tiptap/core' {
+  interface Commands<ReturnType> {
+    contentControl: {
+      insertContentControl: (kind: ControlKind, attrs?: Partial<ContentControlAttrs>) => ReturnType;
+      /** Changes the control at `pos` (the selected one when omitted). */
+      updateContentControl: (attrs: Partial<ContentControlAttrs>, pos?: number) => ReturnType;
+    };
+  }
+}
+
+// The selected control, if the selection is one.
+export function selectedControl(editor: Editor | null): { pos: number; node: PMNode } | null {
+  const sel = editor?.state.selection;
+  return sel instanceof NodeSelection && sel.node.type.name === 'contentControl' ? { pos: sel.from, node: sel.node } : null;
+}
+
+// The attrs one HTML attribute carries, so a copy keeps the whole control.
+const DATA = 'data-content-control';
+function dataOf(el: HTMLElement): Record<string, unknown> {
+  try { return JSON.parse(el.getAttribute(DATA) || '{}') as Record<string, unknown>; } catch { return {}; }
+}
+
+const DEFAULTS: ContentControlAttrs = {
+  kind: 'text', alias: '', tag: '', placeholder: '', text: '', checked: false,
+  checkedChar: CHECKED_CHAR, uncheckedChar: UNCHECKED_CHAR, items: [], date: '', dateFormat: '', dateLang: '',
+};
+
+export const ContentControl = Node.create({
+  name: 'contentControl',
+  group: 'inline',
+  inline: true,
+  atom: true,
+  selectable: true,
+
+  addAttributes() {
+    const attrs: Record<string, { default: unknown; parseHTML: (el: HTMLElement) => unknown; renderHTML: () => Record<string, never> }> = {};
+    for (const [key, def] of Object.entries(DEFAULTS)) {
+      attrs[key] = {
+        default: def,
+        parseHTML: (el) => {
+          const v = dataOf(el)[key];
+          return v === undefined || typeof v !== typeof def ? def : v;
+        },
+        renderHTML: () => ({}),
+      };
+    }
+    return attrs;
+  },
+
+  parseHTML() {
+    return [{ tag: `span[${DATA}]` }];
+  },
+
+  renderHTML({ node, HTMLAttributes }) {
+    const a = node.attrs as ContentControlAttrs;
+    return ['span', mergeAttributes(HTMLAttributes, renderAttrs(a), { class: 'pm-content-control' }), controlText(a)];
+  },
+
+  renderText({ node }) {
+    return controlText(node.attrs as ContentControlAttrs);
+  },
+
+  addCommands() {
+    return {
+      insertContentControl: (kind, attrs = {}) => ({ commands, state }) => {
+        const marks = (state.storedMarks ?? state.selection.$to.marks())
+          .map((m) => ({ type: m.type.name, attrs: m.attrs }));
+        const m = t().formControl;
+        const base: Partial<ContentControlAttrs> = kind === 'checkbox' ? {}
+          : kind === 'date' ? { placeholder: m.datePlaceholder, dateFormat: defaultPicture(), dateLang: localeTag(locale()) }
+          : kind === 'text' ? { placeholder: m.textPlaceholder }
+          : { placeholder: m.listPlaceholder };
+        return commands.insertContent({
+          type: this.name,
+          attrs: { ...base, ...attrs, kind },
+          ...(marks.length ? { marks } : {}),
+        });
+      },
+      updateContentControl: (attrs, at) => ({ state, dispatch }) => {
+        const pos = at ?? (state.selection instanceof NodeSelection ? state.selection.from : -1);
+        const node = pos >= 0 ? state.doc.nodeAt(pos) : null;
+        if (node?.type.name !== this.name) return false;
+        const next = { ...node.attrs, ...attrs } as ContentControlAttrs;
+        // A date control's shown text follows its date and picture.
+        if (next.kind === 'date' && ('date' in attrs || 'dateFormat' in attrs)) {
+          next.text = formatControlDate(next.date, next.dateFormat, next.dateLang);
+        }
+        dispatch?.(atomAttrTr(state, pos, { ...next }, node.marks));
+        return true;
+      },
+    };
+  },
+
+  addKeyboardShortcuts() {
+    return {
+      // Space ticks a selected checkbox; Enter opens a selected control's value editor.
+      Space: () => {
+        const c = selectedControl(this.editor);
+        if (!c || c.node.attrs.kind !== 'checkbox' || !this.editor.isEditable) return false;
+        return this.editor.commands.updateContentControl({ checked: !c.node.attrs.checked }, c.pos);
+      },
+      Enter: () => {
+        const c = selectedControl(this.editor);
+        if (!c || c.node.attrs.kind === 'checkbox' || !this.editor.isEditable) return false;
+        this.editor.view.nodeDOM(c.pos)?.dispatchEvent(new CustomEvent(OPEN_EDITOR));
+        return true;
+      },
+    };
+  },
+
+  addNodeView() {
+    return ({ editor, getPos, node }) => new ContentControlView(editor, getPos as () => number | undefined, node);
+  },
+});
+
+const OPEN_EDITOR = 'cc-open';
+
+class ContentControlView {
+  dom: HTMLElement;
+  private node: PMNode;
+  private popover: HTMLElement | null = null;
+  private closeOnOutside = (e: Event) => {
+    if (this.popover && !this.popover.contains(e.target as globalThis.Node) && !this.dom.contains(e.target as globalThis.Node)) this.close();
+  };
+
+  constructor(private editor: Editor, private getPos: () => number | undefined, node: PMNode) {
+    this.node = node;
+    this.dom = document.createElement('span');
+    this.dom.setAttribute('contenteditable', 'false');
+    this.paint();
+    this.dom.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || !this.editor.isEditable) return;
+      const pos = this.getPos();
+      if (pos === undefined) return;
+      if (this.node.attrs.kind === 'checkbox') {
+        e.preventDefault();
+        this.editor.chain().setNodeSelection(pos).updateContentControl({ checked: !this.node.attrs.checked }, pos).run();
+        return;
+      }
+      e.preventDefault();
+      this.editor.chain().focus().setNodeSelection(pos).run();
+      this.toggle();
+    });
+    this.dom.addEventListener(OPEN_EDITOR, () => this.open());
+  }
+
+  private paint(): void {
+    const a = this.node.attrs as ContentControlAttrs;
+    const shown = renderAttrs(a);
+    for (const name of Array.from(this.dom.attributes)) {
+      if (name.name !== 'contenteditable' && name.name !== 'class') this.dom.removeAttribute(name.name);
+    }
+    for (const [k, v] of Object.entries(shown)) this.dom.setAttribute(k, v);
+    this.dom.className = 'pm-content-control';
+    this.dom.textContent = controlText(a);
+  }
+
+  update(node: PMNode): boolean {
+    if (node.type !== this.node.type) return false;
+    this.node = node;
+    this.paint();
+    if (this.popover) this.open();
+    return true;
+  }
+
+  private toggle(): void {
+    if (this.popover) this.close();
+    else this.open();
+  }
+
+  private set(attrs: Partial<ContentControlAttrs>): void {
+    const pos = this.getPos();
+    if (pos !== undefined) this.editor.chain().focus().updateContentControl(attrs, pos).run();
+  }
+
+  private open(): void {
+    this.close();
+    const a = this.node.attrs as ContentControlAttrs;
+    const m = t().formControl;
+    const pop = document.createElement('div');
+    pop.className = 'cc-popover';
+    pop.setAttribute('role', 'dialog');
+    pop.setAttribute('aria-label', a.alias || m.kinds[a.kind]);
+    const button = (label: string, cls: string, onClick: () => void) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = cls;
+      b.textContent = label;
+      b.addEventListener('click', onClick);
+      return b;
+    };
+    if (a.kind === 'dropdown' || a.kind === 'combobox') {
+      for (const item of a.items) {
+        pop.append(button(item.display, item.display === a.text ? 'cc-item cc-current' : 'cc-item', () => { this.set({ text: item.display }); this.close(); }));
+      }
+      if (!a.items.length) {
+        const empty = document.createElement('div');
+        empty.className = 'cc-empty';
+        empty.textContent = m.noItems;
+        pop.append(empty);
+      }
+    }
+    if (a.kind === 'combobox' || a.kind === 'text') {
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.value = a.text;
+      input.placeholder = a.placeholder;
+      input.setAttribute('aria-label', m.value);
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); this.set({ text: input.value }); this.close(); }
+      });
+      input.addEventListener('change', () => this.set({ text: input.value }));
+      pop.append(input);
+      queueMicrotask(() => input.focus());
+    }
+    if (a.kind === 'date') {
+      const input = document.createElement('input');
+      input.type = 'date';
+      input.value = a.date;
+      input.setAttribute('aria-label', m.value);
+      input.addEventListener('change', () => this.set({ date: input.value }));
+      pop.append(input);
+      queueMicrotask(() => input.focus());
+    }
+    pop.append(button(m.properties, 'cc-props', () => {
+      this.close();
+      window.dispatchEvent(new CustomEvent(OPEN_FORM_CONTROL_DIALOG_EVENT, { detail: { pos: this.getPos() } }));
+    }));
+    pop.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); this.close(); this.editor.commands.focus(); }
+    });
+    const r = this.dom.getBoundingClientRect();
+    pop.style.left = `${Math.round(r.left)}px`;
+    pop.style.top = `${Math.round(r.bottom + 2)}px`;
+    document.body.append(pop);
+    this.popover = pop;
+    document.addEventListener('mousedown', this.closeOnOutside, true);
+  }
+
+  private close(): void {
+    this.popover?.remove();
+    this.popover = null;
+    document.removeEventListener('mousedown', this.closeOnOutside, true);
+  }
+
+  stopEvent(e: Event): boolean {
+    return e.type === 'mousedown';
+  }
+
+  ignoreMutation(): boolean {
+    return true;
+  }
+
+  destroy(): void {
+    this.close();
+  }
+}
+
+// The attrs that differ from the defaults: what an importer sets and a copy carries.
+export function ownControlAttrs(a: Partial<ContentControlAttrs> | Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(a).filter(([k, v]) =>
+    k in DEFAULTS && JSON.stringify(v) !== JSON.stringify(DEFAULTS[k as keyof ContentControlAttrs])));
+}
+
+// The HTML attributes renderHTML writes, for the node view to mirror.
+function renderAttrs(a: ContentControlAttrs): Record<string, string> {
+  return {
+    [DATA]: JSON.stringify(ownControlAttrs(a)),
+    'data-kind': a.kind,
+    ...(showsPlaceholder(a) ? { 'data-showing-placeholder': '' } : {}),
+    ...(a.alias ? { title: a.alias } : {}),
+  };
+}

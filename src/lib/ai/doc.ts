@@ -9,6 +9,7 @@ import type { EditorState } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import { TableMap } from '@tiptap/pm/tables';
 import { fitPastedSlice } from '../editor/paste';
+import { controlText, type ContentControlAttrs } from '../editor/extensions/contentControl';
 import { zoneExtensions } from '../editor/extensions';
 import { comments } from '../editor/extensions/comment';
 import { headingNumbers } from '../editor/extensions/outline';
@@ -83,6 +84,7 @@ function atomToken(n: PMNode): string {
     case 'hardBreak': return '\n';
     case 'placeholderField': return `‹${a.text}›`;
     case 'foreignField': return `{field ${JSON.stringify(a.text)}}`;
+    case 'contentControl': return `{${a.kind} ${JSON.stringify(controlText(a as ContentControlAttrs))}}`;
     case 'dateTimeField': return `{${a.kind}${a.fixed && a.value ? ` ${a.value}` : ''}${a.format && a.format !== DEFAULT_DATE_FORMAT && a.format !== DEFAULT_TIME_FORMAT ? ` format ${a.format}` : ''}}`;
     case 'image': return a.alt ? `{image ${JSON.stringify(clip(a.alt, 60))}}` : '{image}';
     case 'formula': return a.display ? `\\[${a.latex}\\]` : `\\(${a.latex}\\)`;

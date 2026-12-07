@@ -36,6 +36,7 @@ import type { SpacingModel } from '../storage/spacingModel';
 import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, type HfDoc, type HfSet } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { DOCX_SEQ_NAME, seqCategoryOf } from '../editor/extensions/caption';
+import { controlText, showsPlaceholder, type ContentControlAttrs } from '../editor/extensions/contentControl';
 import { sanitizeBookmarkName, stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookmark';
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
 import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind } from '../editor/extensions/tableOfContents';
@@ -231,6 +232,9 @@ const RBY = '\uE021';
 const PLH = '\uE022';
 export const PLACEHOLDER_SDT_TAG = 'edentext-placeholder';
 
+// A form control's sentinel run; applyContentControlsDocx swaps it for its <w:sdt>. U+E03A.
+const CCT = '\uE03A';
+
 // Formulas collected while serializing, in document order (module-level like
 // docLangTag: inlineToRuns is reached from every block path without a collector).
 type FormulaDocx = { latex: string; display: boolean; align?: unknown };
@@ -240,6 +244,7 @@ let docFormulas: FormulaDocx[] = [];
 type RubyDocx = { base: string; text: string };
 let docRubies: RubyDocx[] = [];
 let docPlaceholders: string[] = [];
+let docControls: ContentControlAttrs[] = [];
 // Every list instance a header or footer uses (zoneLists): the package writes
 // numbering.xml before its header parts, so their instances are registered ahead.
 let docZoneLists: { reference: string; instance: number }[] | null = null;
@@ -1092,6 +1097,9 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
       // applyPlaceholdersDocx swaps this run for a tagged <w:sdt> content control.
       docPlaceholders.push(String(node.attrs?.text ?? ''));
       out.push(new TextRun({ text: `${PLH}${docPlaceholders.length - 1}${PLH}`, ...runPropsFromMarks(node.marks) }));
+    } else if (node.type === 'contentControl') {
+      docControls.push(node.attrs as unknown as ContentControlAttrs);
+      out.push(new TextRun({ text: `${CCT}${docControls.length - 1}${CCT}`, ...runPropsFromMarks(node.marks) }));
     } else if (node.type === 'indexEntry') {
       // Word's index entry: a hidden XE field, its term in the instruction. A key files
       // the term under it, "key:term", exactly as LibreOffice's text:key1 does.
@@ -1697,6 +1705,9 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
     } else if (child.type === 'placeholderField') {
       docPlaceholders.push(String(child.attrs?.text ?? ''));
       runs += `<w:r>${runProps(child.marks)}<w:t xml:space="preserve">${PLH}${docPlaceholders.length - 1}${PLH}</w:t></w:r>`;
+    } else if (child.type === 'contentControl') {
+      docControls.push(child.attrs as unknown as ContentControlAttrs);
+      runs += `<w:r>${runProps(child.marks)}<w:t xml:space="preserve">${CCT}${docControls.length - 1}${CCT}</w:t></w:r>`;
     } else if (child.type === 'text' && child.text) {
       // A recorded revision wraps the run; a deletion's text sits in w:delText.
       const rev = revisionOf(child);
@@ -2255,6 +2266,49 @@ function applyPlaceholdersDocx(bytes: Uint8Array, placeholders: string[]): Uint8
   const out: Record<string, [Uint8Array, { level: 6 }]> = {};
   for (const [path, data] of Object.entries(files)) out[path] = [data, { level: 6 }];
   return zipSync(out);
+}
+
+// Post-pack pass: each form control's sentinel run becomes an inline <w:sdt> of its
+// kind, the run (and its <w:rPr>) kept as the control's content. A checkbox is
+// w14:checkbox, which declareW14 makes ignorable for a reader without it.
+function applyContentControlsDocx(bytes: Uint8Array, controls: ContentControlAttrs[]): Uint8Array {
+  if (!controls.length) return bytes;
+  const files = unzipSync(bytes);
+  for (const part of textParts(files)) files[part] = strToU8(strFromU8(files[part]).replace(
+    new RegExp(`<w:r\\b[^>]*?>(?:(?!</?w:r[\\s>])[\\s\\S])*?${CCT}(\\d+)${CCT}(?:(?!</?w:r[\\s>])[\\s\\S])*?</w:r>`, 'g'),
+    (m, idx: string) => {
+      const a = controls[Number(idx)];
+      if (!a) return '';
+      const rpr = /<w:rPr>[\s\S]*?<\/w:rPr>/.exec(m)?.[0] ?? '';
+      return `<w:sdt><w:sdtPr>${contentControlPr(a)}</w:sdtPr><w:sdtContent>`
+        + `<w:r>${rpr}<w:t xml:space="preserve">${escapeXml(controlText(a))}</w:t></w:r></w:sdtContent></w:sdt>`;
+    },
+  ));
+  const out: Record<string, [Uint8Array, { level: 6 }]> = {};
+  for (const [path, data] of Object.entries(files)) out[path] = [data, { level: 6 }];
+  return zipSync(out);
+}
+
+// The w:sdtPr body of a form control, in the schema's order: alias, tag, the placeholder
+// flag, then the element naming its kind.
+function contentControlPr(a: ContentControlAttrs): string {
+  const val = (v: string) => escapeXml(v);
+  const hex = (c: string) => (c.codePointAt(0) ?? 0x2610).toString(16).toUpperCase();
+  const items = (a.items ?? []).map((i) => `<w:listItem w:displayText="${val(i.display)}" w:value="${val(i.value)}"/>`).join('');
+  const kind = a.kind === 'checkbox'
+    ? `<w14:checkbox><w14:checked w14:val="${a.checked ? 1 : 0}"/><w14:checkedState w14:val="${hex(a.checkedChar || '☒')}"/>`
+      + `<w14:uncheckedState w14:val="${hex(a.uncheckedChar || '☐')}"/></w14:checkbox>`
+    : a.kind === 'dropdown' ? `<w:dropDownList>${items}</w:dropDownList>`
+    : a.kind === 'combobox' ? `<w:comboBox>${items}</w:comboBox>`
+    : a.kind === 'date'
+      ? `<w:date${/^\d{4}-\d{2}-\d{2}$/.test(a.date) ? ` w:fullDate="${a.date}T00:00:00Z"` : ''}>`
+        + `<w:dateFormat w:val="${val(a.dateFormat || 'yyyy-MM-dd')}"/>${a.dateLang ? `<w:lid w:val="${val(a.dateLang)}"/>` : ''}`
+        + '<w:storeMappedDataAs w:val="dateTime"/><w:calendar w:val="gregorian"/></w:date>'
+    : '<w:text/>';
+  return (a.alias ? `<w:alias w:val="${val(a.alias)}"/>` : '')
+    + (a.tag ? `<w:tag w:val="${val(a.tag)}"/>` : '')
+    + (showsPlaceholder(a) ? '<w:showingPlcHdr/>' : '')
+    + kind;
 }
 
 const W14_NS = 'http://schemas.microsoft.com/office/word/2010/wordml';
@@ -4054,6 +4108,7 @@ export async function buildDocx(
   docPictureMarks = false;
   frameSeq = 0;
   docPlaceholders = [];
+  docControls = [];
   docSources = [];
   const num = new Numbering();
   // Registered before the body walk, so its abstract keeps a stable place in the config.
@@ -4303,7 +4358,7 @@ export async function buildDocx(
   const linked = applyOutlineNumberingDocx(applyListStylesDocx(styled, num.styleLinks()), outlineIndex);
   const formulas = applyFormulasDocx(applyTextBoxesDocx(linked, docTextBoxes), docFormulas);
   const packed = docPictureMarks ? applyPictureMarksDocx(formulas) : formulas;
-  const cited = applyBibliographyDocx(applyPlaceholdersDocx(applyRubyDocx(packed, docRubies), docPlaceholders), docSources, docCitationStyle(docJson));
+  const cited = applyBibliographyDocx(applyContentControlsDocx(applyPlaceholdersDocx(applyRubyDocx(packed, docRubies), docPlaceholders), docControls), docSources, docCitationStyle(docJson));
   // The note configuration goes out whether or not a note exists yet, as Word keeps its
   // own in settings.xml — a document numbering its first footnote from 3 must still say so.
   const withNotePr = applyNotePrDocx(cited, notesSettings);
