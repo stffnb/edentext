@@ -59,6 +59,7 @@ the tooltips (via `withShortcut`, which localizes Ctrl/Shift/Alt and swaps in �
   collides with zoom; formatting marks use LO's `Ctrl+F10` (Word's `Ctrl+Shift+8` is
   TipTap's bullet list). `Ctrl+N` is unbindable in Chrome and therefore absent.
 - `recordChanges` is LibreOffice's Ctrl+Shift+C; Word's Ctrl+Shift+E is TipTap's centring.
+- `newComment` is Word's Ctrl+Alt+M, in `App.svelte`'s window handler. `matchesEvent` refuses Ctrl+Alt+letter (no Cmd) whose `event.key` is another character: that is AltGr typing one (German µ, Polish ś).
 - `dictate` is Word's Alt+`, matched by `event.code` (`Backquote`): on a Mac Option+` is a dead key.
 - `tests/unit/shortcuts.test.ts` asserts the table has no duplicate combo (the bindings
   are spread over several files, so nothing else can catch a collision) and covers
@@ -76,9 +77,9 @@ window edge; a disabled `sub` keeps its `title` tooltip via `aria-disabled`. An 
 it stays constant-size. `Editor.svelte`'s `openContextMenu` (one `oncontextmenu` on
 `.editor`) picks the caret (keeping a selection the click lands in, as Word does), reads
 `spellErrorAt`, and builds the list. It bails on **Shift+right-click** (the browser menu,
-whose Paste needs no clipboard permission — Firefox does this for page handlers anyway),
-and on images/text boxes (their floating toolbars). In an open header/footer it serves that
-zone's editor, without the comment entry (the zone schema has no comment mark). Cut/copy go through `document.execCommand` so ProseMirror's own
+whose Paste needs no clipboard permission — Firefox does this for page handlers anyway).
+In an open header/footer it serves that zone's editor, without the comment, caption and AI
+entries (the zone schema has no comment mark). Cut/copy go through `document.execCommand` so ProseMirror's own
 copy handler builds the clipboard payload; paste reads `navigator.clipboard` and falls
 back to an alert where the browser blocks it. The menu clamps itself into the viewport
 via transforms, measured from layout offsets so the correction can't feed back into the
@@ -86,4 +87,5 @@ next measurement.
 On a change (the caret in it, or a selection touching it) the menu starts with Accept and Reject.
 In an ordered list it adds Continue/Restart Numbering on the outermost list (`outerOrderedListAt`,
 `listStyle.ts`): `continueNumbering` counts on from the ordered list before it in the same parent.
+A click on a picture or a text box itself (not its `.textbox-content`), an index, a formula or a date field node-selects it (`MENU_OBJECTS`, `nodePosOf` in `Editor.svelte`): a frame gets only its object menu (clipboard, delete, wrap, arrange, caption, alt text via `askText`), the atoms their entries above the text menu (index updates and delete, the formula dialog, updating a fixed date). In a table (`tableSelection.ts`'s `isInTable`, so a table selected whole too) Insert/Delete submenus, merge, split of a merged cell (the grid split is the ribbon's dialog) and a caption; in a shown comment reply, resolve/reopen and delete. New Comment at a bare caret comments the word there (`startCommentDraft`, `wordRangeAt`).
 Screen coordinates of a document position go through `coordsAt` (`extensions/overlay.ts`), never `view.coordsAtPos`: WebKit answers 0,0 at the end of a text node of right-to-left text in a right-to-left block, and `coordsAt` takes the caret's place from the character beside it (`caretBeside`).
