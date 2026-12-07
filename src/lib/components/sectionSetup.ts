@@ -1,7 +1,8 @@
 import type { EditorState } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type { Editor } from '@tiptap/core';
-import { findColumns, DEFAULT_COLUMN_GAP_CM } from '../editor/extensions/columns';
+import { findColumns, DEFAULT_COLUMN_GAP_CM, MAX_COLUMN_COUNT } from '../editor/extensions/columns';
+export { MAX_COLUMN_COUNT };
 import { EMPTY_HF_SET, HF_ZONE_KEYS, type HfDistances, type HfDoc, type HfSet, type HfZoneKey, type PageSide } from '../storage/headerFooter';
 import type { PageFormat } from '../storage/pageFormat';
 import type { Orientation } from '../storage/pageOrientation';
@@ -229,11 +230,11 @@ export const MARGIN_PRESETS: { key: 'normal' | 'narrow' | 'wide'; m: PageMargins
 ];
 
 /** Count and gap of the columns section around the cursor; count 1 outside one. */
-export function columnState(state: EditorState | null): { count: number; gapCm: number; inColumns: boolean } {
+export function columnState(state: EditorState | null): { count: number; gapCm: number; separator: boolean; inColumns: boolean } {
   const found = state && findColumns(state);
   return found
-    ? { count: found.node.attrs.count as number, gapCm: found.node.attrs.gapCm as number, inColumns: true }
-    : { count: 1, gapCm: DEFAULT_COLUMN_GAP_CM, inColumns: false };
+    ? { count: found.node.attrs.count as number, gapCm: found.node.attrs.gapCm as number, separator: !!found.node.attrs.separator, inColumns: true }
+    : { count: 1, gapCm: DEFAULT_COLUMN_GAP_CM, separator: false, inColumns: false };
 }
 
 /** The section starts both chromes offer, in the order of their Breaks menus. */

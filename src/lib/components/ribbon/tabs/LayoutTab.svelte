@@ -5,7 +5,7 @@
   import RibbonButton from '../RibbonButton.svelte';
   import { anchored, clickOutside, isMenuOpen, toggleMenu, closeMenu } from '../menu.svelte';
   import { uniformBlockAttr } from '../../../utils/selectionFormat';
-  import { MARGIN_PRESETS, SECTION_STARTS, columnState, insertSectionBreak, sectionAt, sectionBreakHere, sectionStartLabel, sectionStartOf, sectionValue, setSectionStart, withSectionProps, type SectionStart } from '../../sectionSetup';
+  import { MARGIN_PRESETS, SECTION_STARTS, MAX_COLUMN_COUNT, columnState, insertSectionBreak, sectionAt, sectionBreakHere, sectionStartLabel, sectionStartOf, sectionValue, setSectionStart, withSectionProps, type SectionStart } from '../../sectionSetup';
   import { PAGE_FORMAT_CM, formatDimsCm, isNamedFormat, pageDimsCm, sizeSetup, type NamedPageFormat, type PageFormat } from '../../../storage/pageFormat';
   import { DEFAULT_MARGINS, marginAxisLabel, withMirrored, type PageMargins } from '../../../storage/pageMargins';
   import type { Orientation } from '../../../storage/pageOrientation';
@@ -284,15 +284,39 @@
           </button>
         {/each}
         <hr />
-        <label class="gap-field" title={colState.inColumns ? t().toolbarExpanded.columnGap : t().toolbarExpanded.columnGapNeedsColumns}>
-          <span>{t().toolbarExpanded.columnGap}</span>
+        <div class="col-fields">
+          <label class="gap-field">
+            <span>{t().toolbarExpanded.columnCount}</span>
+            <input
+              type="number"
+              data-cmd="columnCount"
+              min="1"
+              max={MAX_COLUMN_COUNT}
+              step="1"
+              value={colState.count}
+              onchange={(e) => apply((v) => editor?.chain().focus().setColumns(Math.min(MAX_COLUMN_COUNT, Math.max(1, Math.round(v)))).run(), (e.currentTarget as HTMLInputElement).value)}
+            />
+          </label>
+          <label class="gap-field" title={colState.inColumns ? t().toolbarExpanded.columnGap : t().toolbarExpanded.columnGapNeedsColumns}>
+            <span>{t().toolbarExpanded.columnGap}</span>
+            <input
+              type="text"
+              inputmode="decimal"
+              value={fmtCm(colState.gapCm)}
+              disabled={!colState.inColumns}
+              onchange={(e) => apply((v) => editor?.chain().focus().setColumnGap(v).run(), (e.currentTarget as HTMLInputElement).value)}
+            />
+          </label>
+        </div>
+        <label class="check-row" title={colState.inColumns ? undefined : t().toolbarExpanded.columnGapNeedsColumns}>
           <input
-            type="text"
-            inputmode="decimal"
-            value={fmtCm(colState.gapCm)}
+            type="checkbox"
+            data-cmd="columnSeparator"
+            checked={colState.separator}
             disabled={!colState.inColumns}
-            onchange={(e) => apply((v) => editor?.chain().focus().setColumnGap(v).run(), (e.currentTarget as HTMLInputElement).value)}
+            onchange={(e) => editor?.chain().focus().setColumnSeparator(e.currentTarget.checked).run()}
           />
+          {t().toolbarExpanded.columnSeparator}
         </label>
       </div>
     {/if}
@@ -561,6 +585,11 @@
   }
 
   .gap-field { padding: 4px 12px; }
+  /* One grid for the count and the gap, so both boxes line up. */
+  .col-fields { display: grid; grid-template-columns: 1fr auto; }
+  .col-fields .gap-field { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
+  .col-fields input[type='number'] { padding: 0 1px 0 4px; }
+  .col-fields input[type='number']::-webkit-inner-spin-button { opacity: 1; margin-left: 4px; height: 18px; }
 
   .margin-field input, .gap-field input, .field input {
     width: 52px;

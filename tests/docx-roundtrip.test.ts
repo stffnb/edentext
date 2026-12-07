@@ -1203,9 +1203,9 @@ describe('DOCX import of foreign multi-column sections', () => {
     expect(walk(doc.content![2], 'text')[0].text).toBe('outro text');
   });
 
-  it('keeps a text-bearing sectPr paragraph and clamps >3 columns', () => {
+  it('keeps a text-bearing sectPr paragraph and clamps a column count past the maximum', () => {
     const documentXml = `<?xml version="1.0"?><w:document ${W}><w:body>
-      <w:p><w:r><w:t>kept marker text</w:t></w:r><w:pPr><w:sectPr><w:type w:val="continuous"/><w:cols w:num="4" w:space="200"/></w:sectPr></w:pPr></w:p>
+      <w:p><w:r><w:t>kept marker text</w:t></w:r><w:pPr><w:sectPr><w:type w:val="continuous"/><w:cols w:num="12" w:space="200"/></w:sectPr></w:pPr></w:p>
       <w:p><w:r><w:t>tail</w:t></w:r></w:p>
       <w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr>
     </w:body></w:document>`;
@@ -1213,9 +1213,9 @@ describe('DOCX import of foreign multi-column sections', () => {
     const doc = result.content as N;
     const cols = walk(doc, 'columns');
     expect(cols.length).toBe(1);
-    expect(cols[0].attrs.count).toBe(3);
+    expect(cols[0].attrs.count).toBe(8);
     expect(walk(cols[0], 'text')[0].text).toBe('kept marker text');
-    expect(result.warnings).toContain('Sections with more than 3 columns were reduced to 3 columns');
+    expect(result.warnings).toContain('Sections with more than 8 columns were reduced to 8 columns');
   });
 
   it('wraps a whole-document multi-column file (cols on the body-final sectPr only)', () => {

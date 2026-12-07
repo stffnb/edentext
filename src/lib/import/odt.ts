@@ -1,4 +1,5 @@
 import { strFromU8 } from 'fflate';
+import { MAX_COLUMN_COUNT } from '../editor/extensions/columns';
 import { headerRowAttr } from '../utils/headerRows';
 import { markerFormatFromText, pruneImportedMarkers, type MarkerFormat } from '../editor/extensions/listMarker';
 import { ownControlAttrs } from '../editor/extensions/contentControl';
@@ -194,7 +195,7 @@ type Ctx = {
   // The direction of the table being converted, which one nested in it runs in too.
   tableRtl?: boolean;
   // The columns of the section being walked: a table there fills one column.
-  sectionCols?: { count: number; gapCm: number } | null;
+  sectionCols?: { count: number; gapCm: number; separator?: boolean } | null;
   // The section's left page margin: a frame placed against the page is kept against the
   // text column, as the DOCX importer keeps it.
   leftMarginCm: number;
@@ -1756,15 +1757,15 @@ const COLUMNS_ALLOWED = new Set(['paragraph', 'heading', 'bulletList', 'orderedL
 // Wrap a multi-column region's converted blocks into columns nodes: maximal runs of
 // allowed types become one node each; anything else is emitted between the runs at
 // top level — with a warning, except columns nodes (they keep their own layout).
-function pushColumnRuns(inner: Node[], cols: { count: number; gapCm: number }, out: Node[], ctx: Ctx): void {
+function pushColumnRuns(inner: Node[], cols: { count: number; gapCm: number; separator?: boolean }, out: Node[], ctx: Ctx): void {
   let count = cols.count;
-  if (count > 3) {
+  if (count > MAX_COLUMN_COUNT) {
     ctx.warnings.add(WARN.columnsReduced);
-    count = 3;
+    count = MAX_COLUMN_COUNT;
   }
   let run: Node[] = [];
   const flush = () => {
-    if (run.length) out.push({ type: 'columns', attrs: { count, gapCm: cols.gapCm }, content: run });
+    if (run.length) out.push({ type: 'columns', attrs: { count, gapCm: cols.gapCm, ...(cols.separator ? { separator: true } : {}) }, content: run });
     run = [];
   };
   for (const block of inner) {

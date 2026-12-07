@@ -1,4 +1,5 @@
 import { tiptapToOdt, type TiptapNode, type TiptapMark, type TextFormatting, type OdtDocument, type ParagraphBuilder, type TableBuilder, type RowBuilder, type CellBuilder, type CellOptions, type HeaderFooterBuilder } from 'odf-kit';
+import { clampColumnCount, COLUMN_RULE_PT } from '../editor/extensions/columns';
 import { strFromU8, strToU8 } from 'fflate';
 import { headerRowCount } from '../utils/headerRows';
 import { unzipSync, zipSync } from './zipParts';
@@ -1685,14 +1686,14 @@ function replaceNotes(doc: TiptapNode, notes: NoteExport[]): TiptapNode {
 }
 
 // A multi-column section's geometry, collected by replaceColumns.
-type ColumnsExport = { count: number; gapCm: number };
+type ColumnsExport = { count: number; gapCm: number; separator: boolean };
 
 function columnsDescriptor(node: TiptapNode): ColumnsExport {
   const a = node.attrs ?? {};
-  const count = typeof a.count === 'number' ? Math.min(3, Math.max(2, Math.round(a.count))) : 2;
+  const count = typeof a.count === 'number' ? clampColumnCount(a.count) : 2;
   const gapRaw = typeof a.gapCm === 'number' && Number.isFinite(a.gapCm) ? a.gapCm : 0.5;
   const clamped = Math.min(5, Math.max(0, gapRaw));
-  return { count, gapCm: Math.round(clamped * 1000) / 1000 };
+  return { count, gapCm: Math.round(clamped * 1000) / 1000, separator: a.separator === true };
 }
 
 // Re-merge paragraphs and tables split by columnsFlow at a page boundary (the second
@@ -1727,7 +1728,7 @@ function replaceColumns(doc: TiptapNode, cols: ColumnsExport[]): TiptapNode {
       const inner: TiptapNode[] = [...(child.content ?? [])];
       while (c + 1 < children.length && children[c + 1].type === 'columns') {
         const next = columnsDescriptor(children[c + 1]);
-        if (next.count !== desc.count || next.gapCm !== desc.gapCm) break;
+        if (next.count !== desc.count || next.gapCm !== desc.gapCm || next.separator !== desc.separator) break;
         inner.push(...(children[c + 1].content ?? []));
         c++;
       }
@@ -1781,7 +1782,7 @@ function replaceTableOfContents(doc: TiptapNode, tocs: TocExport[]): TiptapNode 
         levelStyles: Array.isArray(child.attrs?.levelStyles) ? (child.attrs!.levelStyles as (string | null)[]) : null,
         citationStyle: isCitationStyle(child.attrs?.citationStyle) ? child.attrs!.citationStyle : 'key',
         columns: Number(child.attrs?.columns) > 1
-          ? { count: Math.min(3, Number(child.attrs!.columns)), gapCm: Number(child.attrs?.columnGapCm) || INDEX_COLUMN_GAP_CM }
+          ? { count: Math.min(3, Number(child.attrs!.columns)), gapCm: Number(child.attrs?.columnGapCm) || INDEX_COLUMN_GAP_CM, separator: false }
           : null,
       });
       // The flow attrs ride the marker paragraph so replacePageBreaks and
@@ -5871,6 +5872,9 @@ function applyTextBoxes(odtBytes: Uint8Array, boxes: TextBoxExport[]): Uint8Arra
   return rezipOdt(files);
 }
 
+// The line between columns as LibreOffice writes it, at the width the editor draws.
+const COLUMN_SEP = `<style:column-sep style:width="${(COLUMN_RULE_PT * 2.54 / 72).toFixed(3)}cm" style:color="#000000" style:height="100%"/>`;
+
 // Section style for a multi-column region: balanced columns with a uniform gap.
 // text:dont-balance-text-columns sits on <style:section-properties> — the only place
 // the schema admits it, and where LibreOffice reads and re-writes it (probed).
@@ -5878,7 +5882,7 @@ function columnsSectionStyle(cols: ColumnsExport, name: string): string {
   return (
     `<style:style style:name="${name}" style:family="section">` +
     `<style:section-properties style:editable="false" text:dont-balance-text-columns="false">` +
-    `<style:columns fo:column-count="${cols.count}" fo:column-gap="${cols.gapCm}cm"/>` +
+    `<style:columns fo:column-count="${cols.count}" fo:column-gap="${cols.gapCm}cm"${cols.separator ? `>${COLUMN_SEP}</style:columns>` : '/>'}` +
     `</style:section-properties></style:style>`
   );
 }

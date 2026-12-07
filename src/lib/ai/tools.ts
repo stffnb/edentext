@@ -2,6 +2,7 @@
 // are tracked changes under the assistant's own author, for the user to accept or reject
 // in the Review pane, formatting too.
 
+import { MAX_COLUMN_COUNT } from '../editor/extensions/columns';
 import type { Editor } from '@tiptap/core';
 import { Fragment, Slice, type Mark, type Node as PMNode } from '@tiptap/pm/model';
 import { Mapping } from '@tiptap/pm/transform';
@@ -315,8 +316,8 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'set_columns',
-    description: 'Sets paragraphs from…to in 1 to 3 columns, splitting a section with other columns around them; 1 removes them.',
-    parameters: { type: 'object', properties: { from: num('First paragraph'), to: num('Last paragraph'), count: num('Number of columns, 1–3') }, required: ['from', 'count'] },
+    description: 'Sets paragraphs from…to in 1 to 8 columns, splitting a section with other columns around them; 1 removes them.',
+    parameters: { type: 'object', properties: { from: num('First paragraph'), to: num('Last paragraph'), count: num('Number of columns, 1–8') }, required: ['from', 'count'] },
   },
   {
     name: 'add_comment',
@@ -869,7 +870,7 @@ function run(ctx: TurnContext, call: ToolCall): ToolResult {
     }
     case 'set_columns': {
       const count = Math.round(Number(a.count));
-      if (!(count >= 1 && count <= 3)) throw new ToolError('count must be 1, 2 or 3');
+      if (!(count >= 1 && count <= MAX_COLUMN_COUNT)) throw new ToolError(`count must be 1 to ${MAX_COLUMN_COUNT}`);
       const p = current(ctx, a.from);
       const q = current(ctx, a.to ?? a.from);
       const [from, to] = [p.pos + 1, q.pos + 1 + q.node.content.size];

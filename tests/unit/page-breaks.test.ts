@@ -370,6 +370,22 @@ describe('column break', () => {
     expect(kinds(importDocx(await buildDocx(source as never)).content)).toEqual(want);
   });
 
+  it('keeps a section\'s column count and the line between its columns in both formats', async () => {
+    const { buildDocx } = await import('../../src/lib/export/docx');
+    const cols = (attrs: N, text: string): N => ({ type: 'columns', attrs, content: [p(text)] });
+    // Two sections of one count that differ only in the line stay two sections.
+    const doc = { type: 'doc', content: [
+      cols({ count: 5, gapCm: 0.5, separator: true }, 'lined'),
+      cols({ count: 5, gapCm: 0.5 }, 'plain'),
+      p('after'),
+      cols({ count: 12, gapCm: 0.5 }, 'many'),
+    ] };
+    const seen = (doc: N) => (doc.content as N[]).filter((n) => n.type === 'columns').map((n) => [n.attrs.count, !!n.attrs.separator, n.content[0].content[0].text]);
+    const want = [[5, true, 'lined'], [5, false, 'plain'], [8, false, 'many']];
+    expect(seen(importOdt(await buildOdt(doc as never)).content)).toEqual(want);
+    expect(seen((await importDocx(await buildDocx(doc as never))).content)).toEqual(want);
+  });
+
   it('reads a break ending a paragraph onto the next one', () => {
     const body = '<w:p><w:r><w:t>one</w:t></w:r><w:r><w:br w:type="column"/></w:r></w:p><w:p><w:r><w:t>two</w:t></w:r></w:p>'
       + '<w:p><w:r><w:t>three</w:t><w:br w:type="column"/><w:t>four</w:t></w:r></w:p>';

@@ -691,7 +691,7 @@ export class StyleResolver {
 
   // A section style's column layout: { count, gapCm } when it declares more than one
   // column, else null.
-  sectionColumns(name: string | null): { count: number; gapCm: number } | null {
+  sectionColumns(name: string | null): { count: number; gapCm: number; separator: boolean } | null {
     const el = name ? this.sectionStyleEls.get(name) : null;
     const props = el?.getElementsByTagNameNS(NS.style, 'section-properties')[0];
     return this.columnsFrom(props ?? null);
@@ -699,14 +699,14 @@ export class StyleResolver {
 
   // Column layout of the master page's page layout — Word-produced files put
   // whole-document columns here instead of in a text:section.
-  pageColumns(): { count: number; gapCm: number } | null {
+  pageColumns(): { count: number; gapCm: number; separator: boolean } | null {
     return this.columnsFrom(this.pageLayoutEl()?.getElementsByTagNameNS(NS.style, 'page-layout-properties')[0] ?? null);
   }
 
   // <style:columns> under a properties element: { count, gapCm } when it declares more
   // than one column, else null. The gap falls back to LibreOffice's per-column indent
   // form (first column's fo:end-indent + second's fo:start-indent).
-  private columnsFrom(props: Element | null): { count: number; gapCm: number } | null {
+  private columnsFrom(props: Element | null): { count: number; gapCm: number; separator: boolean } | null {
     const cols = props?.getElementsByTagNameNS(NS.style, 'columns')[0];
     if (!cols) return null;
     const count = parseInt(cols.getAttributeNS(NS.fo, 'column-count') ?? '', 10);
@@ -721,7 +721,10 @@ export class StyleResolver {
       }
     }
     const gapCm = Math.min(5, Math.max(0, gap ?? 0.5));
-    return { count, gapCm: Math.round(gapCm * 100) / 100 };
+    // LibreOffice writes the line as style:column-sep; a width of zero is its "none".
+    const sep = cols.getElementsByTagNameNS(NS.style, 'column-sep')[0];
+    const separator = !!sep && (lengthToCm(sep.getAttributeNS(NS.style, 'width')) ?? 1) > 0;
+    return { count, gapCm: Math.round(gapCm * 100) / 100, separator };
   }
 
   // <text:notes-configuration> per class, plus <style:footnote-sep> off the page

@@ -10,11 +10,15 @@ import { REBUILDING } from './trackChanges';
 
 export const DEFAULT_COLUMN_GAP_CM = 0.5;
 export const MAX_COLUMN_GAP_CM = 5;
-export const MAX_COLUMN_COUNT = 3;
+export const MAX_COLUMN_COUNT = 8;
+// The line between columns, as wide as Word draws its own.
+export const COLUMN_RULE_PT = 0.75;
 
 export interface ColumnsAttrs {
-  count: number; // 2 or 3; a count-1 columns node never exists (1 unwraps)
+  count: number; // 2 to MAX_COLUMN_COUNT; a count-1 columns node never exists (1 unwraps)
   gapCm: number;
+  /** A line between the columns (Word's `w:sep`, ODF `style:column-sep`). */
+  separator?: boolean;
 }
 
 declare module '@tiptap/core' {
@@ -22,6 +26,7 @@ declare module '@tiptap/core' {
     columns: {
       setColumns: (count: number) => ReturnType;
       setColumnGap: (gapCm: number) => ReturnType;
+      setColumnSeparator: (on: boolean) => ReturnType;
     };
   }
 }
@@ -125,7 +130,7 @@ export function clampColumnGap(g: number): number {
 }
 
 export function sameColumnsAttrs(a: PMNode, b: PMNode): boolean {
-  return a.attrs.count === b.attrs.count && a.attrs.gapCm === b.attrs.gapCm;
+  return a.attrs.count === b.attrs.count && a.attrs.gapCm === b.attrs.gapCm && !!a.attrs.separator === !!b.attrs.separator;
 }
 
 // The columns fragment enclosing the selection (any ancestor of the cursor).
@@ -277,7 +282,7 @@ function applyToSelection(state: EditorState, tr: Transaction, attrs: ColumnsAtt
     return false;
   });
   const same = (a: ColumnsAttrs | null, b: ColumnsAttrs | null) =>
-    a && b ? a.count === b.count && a.gapCm === b.gapCm : a === b;
+    a && b ? a.count === b.count && a.gapCm === b.gapCm && !!a.separator === !!b.separator : a === b;
   let changed = false;
   for (const it of items) {
     if (!it.sel) continue;
@@ -358,6 +363,11 @@ export const Columns = Node.create({
         },
         renderHTML: () => ({}),
       },
+      separator: {
+        default: false,
+        parseHTML: el => (el as HTMLElement).getAttribute('data-column-sep') === 'true',
+        renderHTML: () => ({}),
+      },
       gapCm: {
         default: DEFAULT_COLUMN_GAP_CM,
         parseHTML: el => {
@@ -378,8 +388,10 @@ export const Columns = Node.create({
     return ['div', mergeAttributes(HTMLAttributes, {
       'data-columns': String(a.count),
       'data-column-gap': String(a.gapCm),
+      ...(a.separator ? { 'data-column-sep': 'true' } : {}),
       class: 'columns-node',
-      style: `column-count:${a.count};column-gap:${a.gapCm}cm`,
+      // The rule takes no room, so a section with a line lays out as one without.
+      style: `column-count:${a.count};column-gap:${a.gapCm}cm${a.separator ? `;column-rule:${COLUMN_RULE_PT}pt solid currentColor` : ''}`,
     }), 0];
   },
 
@@ -427,8 +439,9 @@ export const Columns = Node.create({
           if (!empty) {
             if ($from.depth < 1 || $to.depth < 1) return false;
             const gapCm = (found?.node.attrs.gapCm as number | undefined) ?? DEFAULT_COLUMN_GAP_CM;
+            const separator = !!found?.node.attrs.separator;
             const tr = state.tr;
-            if (!applyToSelection(state, tr, count <= 1 ? null : { count: clampColumnCount(count), gapCm })) return false;
+            if (!applyToSelection(state, tr, count <= 1 ? null : { count: clampColumnCount(count), gapCm, separator })) return false;
             if (dispatch) dispatch(tr.setMeta(REBUILDING, true).scrollIntoView());
             return true;
           }
@@ -456,6 +469,19 @@ export const Columns = Node.create({
           if (dispatch) {
             tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min($from.pos, tr.doc.content.size))));
             dispatch(tr.setMeta(REBUILDING, true).scrollIntoView());
+          }
+          return true;
+        },
+
+      setColumnSeparator:
+        (on: boolean) =>
+        ({ state, dispatch }) => {
+          const found = findColumns(state);
+          if (!found) return false;
+          if (dispatch) {
+            const tr = state.tr;
+            for (const f of columnsChain(state, found.pos)) tr.setNodeMarkup(f.pos, undefined, { ...f.node.attrs, separator: !!on });
+            dispatch(tr);
           }
           return true;
         },

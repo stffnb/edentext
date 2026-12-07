@@ -55,7 +55,7 @@ import { bibTypeFromDocx, DOCX_BIB_FIELD, type BibSource } from '../editor/exten
 import { normalizePageDecor, type PageDecor } from '../storage/pageDecor';
 import { DEFAULT_LINE_NUMBERING, normalizeLineNumbering, type LineNumbering } from '../storage/lineNumbering';
 import { DEFAULT_LINE_GRID, normalizeLineGrid, type LineGrid } from '../storage/lineGrid';
-import { clampColumnGap } from '../editor/extensions/columns';
+import { clampColumnGap, MAX_COLUMN_COUNT } from '../editor/extensions/columns';
 import { astToLatex } from '../math/latex';
 import { parseOmml, OMML_NS } from '../math/omml';
 import { borderValue, type BorderLine } from '../editor/extensions/tableCellBorders';
@@ -164,7 +164,7 @@ type Ctx = {
   // and fill it in the next, so it outlives the per-section walk.
   bodyField?: BodyField;
   // The columns of the section being walked, which an index laid out in them takes.
-  sectionCols?: { count: number; gapCm: number } | null;
+  sectionCols?: { count: number; gapCm: number; separator?: boolean } | null;
 };
 
 // The bookmark around a note's own reference mark, mapped to the note — the target a
@@ -4929,16 +4929,16 @@ function sectionStartSide(sectPr: Element | null): 'odd' | 'even' | null {
 }
 
 // A sectPr's w:cols → columns attrs when it declares more than one column.
-function sectPrColumns(sectPr: Element | null, ctx: Ctx): { count: number; gapCm: number } | null {
+function sectPrColumns(sectPr: Element | null, ctx: Ctx): { count: number; gapCm: number; separator?: boolean } | null {
   const cols = fc(sectPr, 'cols');
   if (!cols) return null;
   const colEls = fcAll(cols, 'col');
   const num = intAttr(cols, W, 'num') ?? (colEls.length > 1 ? colEls.length : null);
   if (!num || num <= 1) return null;
   let count = num;
-  if (count > 3) {
+  if (count > MAX_COLUMN_COUNT) {
     ctx.warnings.add(WARN.columnsReduced);
-    count = 3;
+    count = MAX_COLUMN_COUNT;
   }
   const space = intAttr(cols, W, 'space') ?? (colEls[0] ? intAttr(colEls[0], W, 'space') : null) ?? 283;
   // A gap the section's text has no room for is a producer's unit slip — EMU written into
@@ -4946,7 +4946,9 @@ function sectPrColumns(sectPr: Element | null, ctx: Ctx): { count: number; gapCm
   // word. Below that LibreOffice honours the declared value literally (probed).
   const gapCm = round2(twipToCm(space));
   const fits = gapCm > 0 && (count - 1) * gapCm < sectionContentWidthCm(sectPr);
-  return { count, gapCm: fits ? clampColumnGap(gapCm) : 0 };
+  const sep = cols.getAttributeNS(W, 'sep');
+  const separator = sep != null && !/^(0|false|off)$/.test(sep);
+  return { count, gapCm: fits ? clampColumnGap(gapCm) : 0, ...(separator ? { separator } : {}) };
 }
 
 // Block types a columns node can contain (mirrors import/odt.ts).
@@ -4954,10 +4956,10 @@ const COLUMNS_ALLOWED = new Set(['paragraph', 'heading', 'bulletList', 'orderedL
 
 // Wrap a multi-column section's converted blocks into columns nodes: maximal runs of
 // allowed types become one node each; anything else is emitted between them.
-function pushColumnRuns(inner: Node[], cols: { count: number; gapCm: number }, out: Node[], ctx: Ctx): void {
+function pushColumnRuns(inner: Node[], cols: { count: number; gapCm: number; separator?: boolean }, out: Node[], ctx: Ctx): void {
   let run: Node[] = [];
   const flush = () => {
-    if (run.length) out.push({ type: 'columns', attrs: { count: cols.count, gapCm: cols.gapCm }, content: run });
+    if (run.length) out.push({ type: 'columns', attrs: { count: cols.count, gapCm: cols.gapCm, ...(cols.separator ? { separator: true } : {}) }, content: run });
     run = [];
   };
   for (const block of inner) {

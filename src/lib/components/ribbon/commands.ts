@@ -109,6 +109,8 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   ...(Object.keys(PAGE_FORMAT_CM) as NamedPageFormat[]).map((f) => c('layout', `pageSize-${f}`, (m) => m.toolbarExpanded.pageFormats[f], 'pageSize')),
   c('layout', 'columns', (m) => m.toolbarExpanded.columns),
   ...([['1', 'columnsOne'], ['2', 'columnsTwo'], ['3', 'columnsThree']] as const).map(([n, k]) => c('layout', `columns-${n}`, (m) => m.toolbarExpanded[k], 'columns')),
+  c('layout', 'columnCount', (m) => m.toolbarExpanded.columnCount, 'columns'),
+  c('layout', 'columnSeparator', (m) => m.toolbarExpanded.columnSeparator, 'columns'),
   c('layout', 'breaks', (m) => m.ribbon.breaks),
   c('layout', 'columnBreak', (m) => m.ribbon.columnBreak, 'breaks'),
   ...SECTION_STARTS.map((s) => c('layout', `sectionBreak-${s}`, (m) => `${m.ribbon.sectionBreak}: ${sectionStartLabel(m.ribbon, s)}`, 'breaks')),

@@ -1492,7 +1492,7 @@ describe('Leg 9: foreign multi-column sections → importOdt', () => {
   </style:style>
   <style:style style:name="Sect3" style:family="section">
    <style:section-properties>
-    <style:columns fo:column-count="4" fo:column-gap="0.3cm"/>
+    <style:columns fo:column-count="12" fo:column-gap="0.3cm"/>
    </style:section-properties>
   </style:style>
  </office:automatic-styles>
@@ -1538,8 +1538,8 @@ describe('Leg 9: foreign multi-column sections → importOdt', () => {
     check('S2: no move-out warning', !f.warnings.some((w: string) => /moved out of the columns/.test(w)), f.warnings);
 
     const s3 = cols[cols.length - 1];
-    check('S3: count clamped to 3', s3?.attrs?.count === 3 && s3?.attrs?.gapCm === 0.3, s3?.attrs);
-    check('S3: clamp warning reported', f.warnings.includes('Sections with more than 3 columns were reduced to 3 columns'), f.warnings);
+    check('S3: count clamped to 8', s3?.attrs?.count === 8 && s3?.attrs?.gapCm === 0.3, s3?.attrs);
+    check('S3: clamp warning reported', f.warnings.includes('Sections with more than 8 columns were reduced to 8 columns'), f.warnings);
 
     check('style-less section spliced to plain paragraphs',
       c.some((n: N) => n.type === 'paragraph' && n.content?.[0]?.text === 'plain section text'), c.map((n: N) => n.type));

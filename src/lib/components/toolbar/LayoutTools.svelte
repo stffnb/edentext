@@ -7,7 +7,7 @@
   import IslandMenu from './IslandMenu.svelte';
   import PageDecorDialog from '../PageDecorDialog.svelte';
   import { closeMenu } from '../ribbon/menu.svelte';
-  import { MARGIN_PRESETS, SECTION_STARTS, columnState, insertSectionBreak, sectionAt, sectionBreakHere, sectionStartLabel, sectionStartOf, sectionValue, setSectionStart, withSectionProps, type SectionStart } from '../sectionSetup';
+  import { MARGIN_PRESETS, SECTION_STARTS, MAX_COLUMN_COUNT, columnState, insertSectionBreak, sectionAt, sectionBreakHere, sectionStartLabel, sectionStartOf, sectionValue, setSectionStart, withSectionProps, type SectionStart } from '../sectionSetup';
   import { uniformBlockAttr } from '../../utils/selectionFormat';
   import { PAGE_FORMAT_CM, formatDimsCm, isNamedFormat, pageDimsCm, sizeSetup, type NamedPageFormat, type PageFormat } from '../../storage/pageFormat';
   import { DEFAULT_MARGINS, marginAxisLabel, withMirrored, type PageMargins } from '../../storage/pageMargins';
@@ -222,10 +222,22 @@
       </button>
     {/each}
     <hr />
-    <label class="im-row" title={colState.inColumns ? t().toolbarExpanded.columnGap : t().toolbarExpanded.columnGapNeedsColumns}>
-      <span>{t().toolbarExpanded.columnGap} (cm)</span>
-      <input type="text" inputmode="decimal" value={fmtCm(colState.gapCm)} disabled={!colState.inColumns}
-        onchange={(e) => apply((v) => editor?.chain().focus().setColumnGap(v).run(), e.currentTarget.value)} />
+    <div class="im-grid">
+      <label class="im-field">
+        <span>{t().toolbarExpanded.columnCount}</span>
+        <input type="number" data-cmd="columnCount" min="1" max={MAX_COLUMN_COUNT} step="1" value={colState.count}
+          onchange={(e) => apply((v) => editor?.chain().focus().setColumns(Math.min(MAX_COLUMN_COUNT, Math.max(1, Math.round(v)))).run(), e.currentTarget.value)} />
+      </label>
+      <label class="im-field" title={colState.inColumns ? t().toolbarExpanded.columnGap : t().toolbarExpanded.columnGapNeedsColumns}>
+        <span>{t().toolbarExpanded.columnGap}</span>
+        <input type="text" inputmode="decimal" value={fmtCm(colState.gapCm)} disabled={!colState.inColumns}
+          onchange={(e) => apply((v) => editor?.chain().focus().setColumnGap(v).run(), e.currentTarget.value)} />
+      </label>
+    </div>
+    <label class="im-row" title={colState.inColumns ? undefined : t().toolbarExpanded.columnGapNeedsColumns}>
+      <input type="checkbox" data-cmd="columnSeparator" checked={colState.separator} disabled={!colState.inColumns}
+        onchange={(e) => editor?.chain().focus().setColumnSeparator(e.currentTarget.checked).run()} />
+      {t().toolbarExpanded.columnSeparator}
     </label>
   </IslandMenu>
 
@@ -346,3 +358,7 @@
     <path d="M1.5 4.5 3.5 6.5l-2 2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
   </svg>
 {/snippet}
+
+<style>
+  input[data-cmd='columnCount']::-webkit-inner-spin-button { opacity: 1; }
+</style>

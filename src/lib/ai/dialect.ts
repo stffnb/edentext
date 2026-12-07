@@ -3,6 +3,7 @@
 // table widths, text boxes, picture placeholders, fields. A pure DOM pass on the inert
 // document; what it does not know it leaves to the schema, which drops it as before.
 
+import { MAX_COLUMN_COUNT } from '../editor/extensions/columns';
 import { normalizeColor } from '../utils/color';
 import { BOX_WRAP_GAP, PICTURE_WRAP_GAP, wrapGap, wrapGapText, type WrapGap } from '../editor/extensions/image';
 import { isShapeKind } from '../utils/shapes';
@@ -451,7 +452,7 @@ export function normalizeAiHtml(body: HTMLElement, o: DialectOptions = {}): { dr
       const n = parseInt(el.getAttribute('columns') || el.style.columnCount, 10);
       if (n >= 2) {
         const div = doc.createElement('div');
-        div.setAttribute('data-columns', String(Math.min(3, n)));
+        div.setAttribute('data-columns', String(Math.min(MAX_COLUMN_COUNT, n)));
         div.append(...el.childNodes);
         el.replaceWith(div);
       }

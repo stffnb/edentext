@@ -10,6 +10,7 @@ import {
   TableAnchorType, RelativeHorizontalPosition,
   TextWrappingType, TextWrappingSide, TabStopType, LeaderType,
 } from 'docx';
+import { clampColumnCount } from '../editor/extensions/columns';
 import type { IParagraphPropertiesOptions, IRunOptions } from 'docx';
 import { blockFormat, sameBlockFormat, type RevFormat } from '../editor/extensions/trackChanges';
 import { headerRowCount } from '../utils/headerRows';
@@ -3776,7 +3777,7 @@ function indexColumns(node: TiptapNode): { count: number; gapCm: number } | null
 type BodyGroup = {
   // Which header/footer set the group belongs to (index into HfExport.sections).
   section: number;
-  columns: { count: number; gapCm: number } | null;
+  columns: { count: number; gapCm: number; separator?: boolean } | null;
   children: (Paragraph | Table | TableOfContents)[];
 };
 
@@ -3789,7 +3790,7 @@ function bodyGroups(content: TiptapNode[], num: Numbering, widthCm: (section: nu
   let plain: TiptapNode[] = [];
   // Adjacent equal-attr fragments (a columnsFlow page-split chain) = one section;
   // their blocks are collected raw so page-split paragraphs merge before serializing.
-  let cols: { count: number; gapCm: number; blocks: TiptapNode[] } | null = null;
+  let cols: { count: number; gapCm: number; separator: boolean; blocks: TiptapNode[] } | null = null;
   const flushPlain = () => {
     if (!plain.length) return;
     groups.push({ section, columns: null, children: blocksToDocx(plain, num, widthCm(section)) });
@@ -3799,7 +3800,7 @@ function bodyGroups(content: TiptapNode[], num: Numbering, widthCm: (section: nu
     if (!cols) return;
     groups.push({
       section,
-      columns: { count: cols.count, gapCm: cols.gapCm },
+      columns: { count: cols.count, gapCm: cols.gapCm, separator: cols.separator },
       // A table in the section fills one column.
       children: blocksToDocx(mergeJoinedParagraphsJson(cols.blocks), num,
         (widthCm(section) - cols.gapCm * (cols.count - 1)) / cols.count),
@@ -3814,14 +3815,15 @@ function bodyGroups(content: TiptapNode[], num: Numbering, widthCm: (section: nu
     }
     if (node.type === 'columns') {
       const a = node.attrs ?? {};
-      const count = typeof a.count === 'number' ? Math.min(3, Math.max(2, Math.round(a.count))) : 2;
+      const count = typeof a.count === 'number' ? clampColumnCount(a.count) : 2;
       const gapCm = typeof a.gapCm === 'number' && Number.isFinite(a.gapCm) ? Math.min(5, Math.max(0, a.gapCm)) : 0.5;
-      if (cols && cols.count === count && cols.gapCm === gapCm) {
+      const separator = a.separator === true;
+      if (cols && cols.count === count && cols.gapCm === gapCm && cols.separator === separator) {
         cols.blocks.push(...(node.content ?? []));
       } else {
         flushCols();
         flushPlain();
-        cols = { count, gapCm, blocks: [...(node.content ?? [])] };
+        cols = { count, gapCm, separator, blocks: [...(node.content ?? [])] };
       }
     } else if (indexColumns(node)) {
       // An index in columns is a columns section of its own, its title above it.
@@ -4417,7 +4419,7 @@ export async function buildDocx(
               ? {} : { type: SectionType.CONTINUOUS })
           : i > 0 ? { type: SectionType.CONTINUOUS } : {}),
         ...(g.columns
-          ? { column: { count: g.columns.count, space: cmToTwip(g.columns.gapCm), equalWidth: true } }
+          ? { column: { count: g.columns.count, space: cmToTwip(g.columns.gapCm), equalWidth: true, ...(g.columns.separator ? { separate: true } : {}) } }
           : {}),
       },
       ...groupZones[i],
