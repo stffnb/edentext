@@ -57,7 +57,8 @@ prosemirror-tables' cell selection.
 
 Insert Above/Below/Left/Right inserts as many rows (columns) as the selection spans, as
 both word processors do (`insertLines`): each insert lands beside the same band, so all of
-them copy its formatting (`inheritingInsert`). A bare caret inserts one.
+them copy its formatting (`inheritingInsert`). A bare caret inserts one, and so does a table
+selected whole by its move handle: that selects the table as an object, not every line of it.
 
 ## Convert text to table and table to text
 

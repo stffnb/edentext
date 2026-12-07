@@ -139,6 +139,12 @@ describe('several rows and columns at once', () => {
     caretAt('e');
     editor.commands.addRowBefore();
     expect(tables()[0].childCount).toBe(6);
+    // A table selected whole by its handle is an object, not a band of lines: one.
+    let at = -1;
+    editor.state.doc.descendants((n, p) => { if (at < 0 && n.type.name === 'table') at = p; });
+    editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, at)));
+    editor.chain().focus().addColumnRight().addRowAfter().run();
+    expect([tables()[0].childCount, TableMap.get(tables()[0]).width]).toEqual([7, 5]);
   });
 });
 

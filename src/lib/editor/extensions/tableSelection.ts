@@ -30,6 +30,9 @@ export const selectedRect = (state: EditorState) => cellsRect(cellsView(state));
 
 type Command = (props: CommandProps) => boolean;
 
+/** Transaction meta set while `onCells` runs a command over a table selected whole. */
+export const WHOLE_TABLE = 'tableSelectedWhole';
+
 /** Runs a command over all cells of a table selected whole, then selects the table again. */
 export function onCells(command: Command): Command {
   return (props) => {
@@ -40,7 +43,10 @@ export function onCells(command: Command): Command {
     tr.setSelection(allCells(tr.doc, pos));
     // A command's chained state reads the transaction's selection again on `tr`.
     void props.state.tr;
+    const whole = tr.getMeta(WHOLE_TABLE);
+    tr.setMeta(WHOLE_TABLE, true);
     const done = command(props);
+    tr.setMeta(WHOLE_TABLE, whole);
     const at = tr.mapping.slice(steps).map(pos, -1);
     const sel = tr.selection;
     const same = !done || (sel instanceof CellSelection && sel.$anchorCell.before(sel.$anchorCell.depth - 1) === at);

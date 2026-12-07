@@ -1,6 +1,6 @@
 import type { Command, EditorState, Transaction } from '@tiptap/pm/state';
 import { CellSelection, TableMap } from '@tiptap/pm/tables';
-import { selectedRect, selectedTableNode } from './tableSelection';
+import { selectedRect, WHOLE_TABLE } from './tableSelection';
 import { HEADER_SHADE } from './tableHeaderRow';
 
 type PmCommand = (state: EditorState, dispatch?: (tr: Transaction) => void) => boolean;
@@ -23,16 +23,15 @@ export function inheritingInsert(insert: PmCommand, axis: 'row' | 'column', side
 }
 
 /**
- * As many rows (columns) as the selection spans, as both word processors insert: each
- * insert lands beside the same selected band, so all of them copy the line beside it.
+ * As many rows (columns) as a cell selection spans, as both word processors insert: each
+ * insert lands beside the same selected band. A table selected by its handle is an object, not a band: one.
  */
 export function insertLines(insert: PmCommand, axis: 'row' | 'column', side: 'before' | 'after') {
-  return ({ state, dispatch }: { state: EditorState; dispatch?: (tr: Transaction) => void }): boolean => {
+  return ({ state, tr, dispatch }: { state: EditorState; tr: Transaction; dispatch?: (tr: Transaction) => void }): boolean => {
     const one = inheritingInsert(insert, axis, side);
     if (!dispatch || !one(state)) return one(state);
     const rect = selectedRect(state);
-    const count = state.selection instanceof CellSelection || selectedTableNode(state.selection) != null
-      ? (axis === 'row' ? rect.bottom - rect.top : rect.right - rect.left) : 1;
+    const count = state.selection instanceof CellSelection && !tr.getMeta(WHOLE_TABLE) ? (axis === 'row' ? rect.bottom - rect.top : rect.right - rect.left) : 1;
     // A chained state reads the shared transaction, so each pass sees the one before.
     for (let i = 0; i < count; i++) one(state, dispatch);
     return true;
