@@ -1,9 +1,9 @@
 import { Extension, type CommandProps } from '@tiptap/core';
-import type { EditorState } from '@tiptap/pm/state';
+import type { EditorState, Transaction } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import { isInTable, selectedRect, onCellsAll } from './tableSelection';
 import { columnPercents, columnWeightsFromRow } from './tableView';
-import { placeSelected, placeTable, tableGeometry } from './tableDistribute';
+import { contentColumnWidths, placeSelected, placeTable, tableGeometry } from './tableDistribute';
 import { PX_PER_CM } from '../../storage/pageMargins';
 
 // Row height and column width as numbers, as the table properties dialog and the Table
@@ -23,6 +23,8 @@ declare module '@tiptap/core' {
       setRowHeight: (cm: number | null, exact?: boolean) => ReturnType;
       /** The selected columns' width in cm; the table grows or shrinks by the difference. */
       setColumnWidth: (cm: number) => ReturnType;
+      /** Column `col` (grid index) as wide as its longest line, where the column it sits in allows. */
+      fitColumn: (col: number) => ReturnType;
     };
   }
 }
@@ -64,21 +66,36 @@ export const TableProperties = Extension.create({
       setColumnWidth:
         (cm) =>
         ({ state, tr, dispatch, view }: CommandProps) => {
-          const g = tableGeometry(state, view);
-          if (!g?.width || !(cm > 0)) return false;
-          const rect = selectedRect(state);
-          const widths = columnPercents(columnWeightsFromRow(rect.table.firstChild)).map((p) => (p / 100) * g.width);
-          const picked = rect.right - rect.left;
-          const width = Math.min(cm, (g.column - 0.1 * (widths.length - picked)) / picked);
-          let others = 0;
-          widths.forEach((w, i) => { if (i < rect.left || i >= rect.right) others += w; });
-          const room = g.column - width * picked;
-          const shrink = others > room ? room / others : 1;
-          const next = widths.map((w, i) => (i >= rect.left && i < rect.right ? width : w * shrink));
-          const total = next.reduce((a, b) => a + b, 0);
-          if (dispatch) placeSelected(tr, state, placeTable(g.column - total, g.align, g.indent), next.map((w) => (w / total) * 100));
-          return true;
+          const rect = isInTable(state) ? selectedRect(state) : null;
+          return !!rect && widenColumns(state, tr, view, rect.left, rect.right, cm, !!dispatch);
+        },
+      // A double click on a column's border: the column as wide as its longest line, as
+      // both word processors fit it, the table growing or shrinking by the change.
+      fitColumn:
+        (col) =>
+        ({ state, tr, dispatch, view }: CommandProps) => {
+          const widths = isInTable(state) && view ? contentColumnWidths(view, state, true) : null;
+          if (!widths || !(col >= 0 && col < widths.length)) return false;
+          return widenColumns(state, tr, view, col, col + 1, widths[col] / PX_PER_CM, !!dispatch);
         },
     });
   },
 });
+
+// Columns left…right (exclusive) set to `cm` each, the others keeping theirs.
+function widenColumns(state: EditorState, tr: Transaction, view: EditorView | undefined, left: number, right: number, cm: number, apply: boolean): boolean {
+  const g = tableGeometry(state, view);
+  if (!g?.width || !(cm > 0)) return false;
+  const rect = selectedRect(state);
+  const widths = columnPercents(columnWeightsFromRow(rect.table.firstChild)).map((p) => (p / 100) * g.width);
+  const picked = right - left;
+  const width = Math.min(cm, (g.column - 0.1 * (widths.length - picked)) / picked);
+  let others = 0;
+  widths.forEach((w, i) => { if (i < left || i >= right) others += w; });
+  const room = g.column - width * picked;
+  const shrink = others > room ? room / others : 1;
+  const next = widths.map((w, i) => (i >= left && i < right ? width : w * shrink));
+  const total = next.reduce((a, b) => a + b, 0);
+  if (apply) placeSelected(tr, state, placeTable(g.column - total, g.align, g.indent), next.map((w) => (w / total) * 100));
+  return true;
+}

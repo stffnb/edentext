@@ -65,15 +65,16 @@ export function placeSelected(tr: Transaction, state: EditorState, attrs: Record
 }
 
 // Each column's min-content width (px): the table laid out at zero width with automatic
-// layout gives every column the widest unbreakable content of its single-span cells.
-function contentColumnWidths(view: EditorView, state: EditorState): number[] | null {
+// layout gives every column the widest unbreakable content of its single-span cells;
+// `unwrapped` lays it out at max-content instead, each column as wide as its longest line.
+export function contentColumnWidths(view: EditorView, state: EditorState, unwrapped = false): number[] | null {
   const { table, tableStart, map } = selectedRect(state);
   const wrapper = view.nodeDOM(tableStart - 1);
   const dom = wrapper instanceof HTMLElement ? wrapper.querySelector<HTMLElement>(':scope > table') : null;
   if (!dom) return null;
   const cols = Array.from(dom.querySelectorAll<HTMLElement>(':scope > colgroup > col'));
   const kept = [dom.style.width, dom.style.tableLayout, ...cols.map((c) => c.style.width)];
-  dom.style.width = '0';
+  dom.style.width = unwrapped ? 'max-content' : '0';
   dom.style.tableLayout = 'auto';
   cols.forEach((c) => { c.style.width = ''; });
   const widths = new Array<number>(map.width).fill(0);

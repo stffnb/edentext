@@ -1,5 +1,5 @@
-import { Extension } from '@tiptap/core';
-import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Extension, type Editor } from '@tiptap/core';
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
@@ -330,6 +330,20 @@ function handleMouseDown(view: EditorView, event: MouseEvent): boolean {
   return true;
 }
 
+// A double click on a column's border (the right edge too) fits the column before it to
+// its content, as both word processors do; the caret goes into that cell's table first.
+function fitOnDoubleClick(editor: Editor, view: EditorView, event: MouseEvent): boolean {
+  const state = tableColumnResizeKey.getState(view.state);
+  if (event.detail < 2 || !view.editable || !state || state.activeHandle === -1 || state.edge === 'left') return false;
+  const $cell = view.state.doc.resolve(state.activeHandle);
+  const map = TableMap.get($cell.node(-1));
+  const col = map.colCount($cell.pos - $cell.start(-1)) + (($cell.nodeAfter?.attrs.colspan as number) ?? 1) - 1;
+  event.preventDefault();
+  view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(state.activeHandle + 1))));
+  editor.commands.fitColumn(col);
+  return true;
+}
+
 // ─── Decorations: the visible handle at the active column border ─────────────
 
 function handleDecorations(state: EditorState, cell: number, edge: EdgeSide): DecorationSet {
@@ -500,7 +514,7 @@ export const TableColumnResize = Extension.create({
               }
               return false;
             },
-            mousedown: (view, event) => handleMouseDown(view, event as MouseEvent),
+            mousedown: (view, event) => fitOnDoubleClick(this.editor, view, event as MouseEvent) || handleMouseDown(view, event as MouseEvent),
           },
           decorations: (state) => {
             const s = tableColumnResizeKey.getState(state);
