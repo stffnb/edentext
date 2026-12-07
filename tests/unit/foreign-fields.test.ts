@@ -41,7 +41,7 @@ const shown = (doc: N) => inline(doc).map((n) => n.type === 'text' ? n.text : n.
 
 const DOCX_FIELDS: [string, string][] = [
   ['AUTHOR', 'Jane Doe'], ['FILENAME \\p', 'C:\\report.docx'], ['TITLE', 'Annual report'],
-  ['DOCPROPERTY Company \\* MERGEFORMAT', 'ACME'], ['NUMPAGES', '7'], ['PAGE', '3'],
+  ['DOCPROPERTY Company \\* MERGEFORMAT', 'ACME'], ['SECTIONPAGES', '7'],
   ['CREATEDATE \\@ "dd.MM.yyyy"', '01.02.2020'], ['IF 1 = 1 "yes" "no"', 'yes'],
   ['DOCVARIABLE client', 'Smith'], ['SEQ Equation \\* ARABIC', '4'], ['STYLEREF "Heading 1"', 'Introduction'],
   ['ADDIN ZOTERO_ITEM CSL_CITATION {"citationID":"a1"}', '(Doe 2020)'],
@@ -65,8 +65,7 @@ const ODF_FIELDS: [string, string][] = [
   ['<text:title>Annual report</text:title>', 'Annual report'],
   ['<text:subject>Finance</text:subject>', 'Finance'],
   ['<text:user-defined text:name="Company">ACME</text:user-defined>', 'ACME'],
-  ['<text:page-number text:select-page="current">3</text:page-number>', '3'],
-  ['<text:page-count style:num-format="1">7</text:page-count>', '7'],
+  ['<text:page-number text:select-page="next">4</text:page-number>', '4'],
   ['<text:variable-get text:name="v" text:display="value">val</text:variable-get>', 'val'],
   ['<text:user-field-get text:name="uf">ufv</text:user-field-get>', 'ufv'],
   ['<text:conditional-text text:condition="ooow:1==1" text:string-value-if-true="yes" text:string-value-if-false="no" text:current-value="true">yes</text:conditional-text>', 'yes'],
@@ -75,6 +74,23 @@ const ODF_FIELDS: [string, string][] = [
   ['<text:hidden-text text:condition="ooow:x==1" text:string-value="secret" text:is-hidden="false">secret</text:hidden-text>', 'secret'],
   ['<text:hidden-text text:condition="ooow:x==0" text:string-value="secret" text:is-hidden="true">secret</text:hidden-text>', ''],
 ];
+
+// The page number and count are fields the editor keeps live in the body as in a zone,
+// written back as the same field to either format.
+describe('a page number or count in the body', () => {
+  const kinds = (doc: N) => inline(doc).filter((n) => n.type === 'pageNumber' || n.type === 'pageCount').map((n) => n.type);
+  it.each([
+    ['DOCX complex', () => importDocx(docxOf(`<w:p>${t('A ')}${complex('PAGE', '3')}${t(' / ')}${complex('NUMPAGES', '7')}</w:p>`))],
+    ['DOCX simple', () => importDocx(docxOf(`<w:p>${t('A ')}${simple('PAGE \\* MERGEFORMAT', '3')}${t(' / ')}${simple('NUMPAGES', '7')}</w:p>`))],
+    ['ODT', () => importOdt(odtOf('<text:p>A <text:page-number text:select-page="current">3</text:page-number> / <text:page-count>7</text:page-count></text:p>'))],
+  ])('from %s is a live field through both formats', async (_from, read) => {
+    const doc = read().content as N;
+    expect(kinds(doc)).toEqual(['pageNumber', 'pageCount']);
+    expect(fieldsOf(doc)).toEqual([]);
+    expect(kinds(importDocx(await buildDocx(doc)).content)).toEqual(['pageNumber', 'pageCount']);
+    expect(kinds(importOdt(await buildOdt(doc)).content)).toEqual(['pageNumber', 'pageCount']);
+  });
+});
 
 describe('an ODF field the editor has no model for', () => {
   it.each(ODF_FIELDS)('%s stays one field through ODT and shows its result through DOCX', async (el, result) => {
