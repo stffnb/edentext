@@ -576,6 +576,7 @@ const it: Messages = {
     nbsp: 'Spazio unificatore',
     softHyphen: 'Trattino facoltativo',
     tabCharacter: 'Carattere di tabulazione',
+    nbHyphen: 'Trattino unificatore',
     dateField: 'Inserisci data',
     timeField: 'Inserisci ora',
     splitView: 'Dividi la vista',

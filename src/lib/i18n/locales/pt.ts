@@ -576,6 +576,7 @@ const pt: Messages = {
     nbsp: 'Espaço não separável',
     softHyphen: 'Hífen opcional',
     tabCharacter: 'Caractere de tabulação',
+    nbHyphen: 'Hífen não separável',
     dateField: 'Inserir data',
     timeField: 'Inserir hora',
     splitView: 'Dividir a vista',

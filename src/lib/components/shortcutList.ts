@@ -93,6 +93,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     r('nbsp', (m) => m.keys.nbsp),
     r('softHyphen', (m) => m.keys.softHyphen),
     r('tabCharacter', (m) => m.keys.tabCharacter),
+    r('nbHyphen', (m) => m.keys.nbHyphen),
     r('dateField', (m) => m.keys.dateField),
     r('timeField', (m) => m.keys.timeField),
   ] },

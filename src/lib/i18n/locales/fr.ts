@@ -580,6 +580,7 @@ const fr: Messages = {
     nbsp: 'Espace insécable',
     softHyphen: 'Trait d’union conditionnel',
     tabCharacter: 'Caractère de tabulation',
+    nbHyphen: 'Trait d’union insécable',
     dateField: 'Insérer la date',
     timeField: 'Insérer l’heure',
     splitView: 'Fractionner la fenêtre',

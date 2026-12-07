@@ -59,7 +59,9 @@ controls that stand for a window key fire `RUN_SHORTCUT_EVENT` with the id, and
   document on Ctrl+N (Ctrl+Alt+N instead) and **no hanging-indent key** (Word's Ctrl+T /
   Ctrl+Shift+T), and Ctrl+Tab (a tab character in a cell) reaches only the desktop app.
   Firefox on Linux quits on Ctrl+Q before the page sees it.
-- Ctrl+0 stays the zoom reset, so Word's space-before toggle has no key.
+- Ctrl+0 stays the zoom reset, so Word's space-before toggle has no key. Ctrl+- stays the
+  zoom out, so the soft hyphen (Ctrl+- in both word processors) is Ctrl+Alt+- (Cmd+Option+-);
+  their no-break hyphen key, Ctrl+Shift+-, is the same here.
 - Paste special (Ctrl+Alt+V) has no key: a page can read only the clipboard's text and
   HTML after a permission prompt, which the paste menu already offers.
 - No key for inserting a table or a row (Word has none either; LibreOffice's Ctrl+F12

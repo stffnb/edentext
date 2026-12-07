@@ -590,6 +590,7 @@ const pl: Messages = {
     nbsp: 'Spacja nierozdzielająca',
     softHyphen: 'Łącznik opcjonalny',
     tabCharacter: 'Znak tabulacji',
+    nbHyphen: 'Łącznik nierozdzielający',
     dateField: 'Wstaw datę',
     timeField: 'Wstaw godzinę',
     splitView: 'Podziel widok',

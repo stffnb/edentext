@@ -579,6 +579,7 @@ const en = {
     nbsp: 'Non-breaking space',
     softHyphen: 'Optional hyphen',
     tabCharacter: 'Tab character',
+    nbHyphen: 'Non-breaking hyphen',
     dateField: 'Insert date',
     timeField: 'Insert time',
     splitView: 'Split view',

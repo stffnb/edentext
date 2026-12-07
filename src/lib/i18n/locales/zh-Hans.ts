@@ -577,6 +577,7 @@ const zhHans: Messages = {
     nbsp: '不间断空格',
     softHyphen: '可选连字符',
     tabCharacter: '制表符',
+    nbHyphen: '不间断连字符',
     dateField: '插入日期',
     timeField: '插入时间',
     splitView: '拆分视图',

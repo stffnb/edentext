@@ -580,6 +580,7 @@ const el: Messages = {
     nbsp: 'Αδιαίρετο διάστημα',
     softHyphen: 'Προαιρετικό ενωτικό',
     tabCharacter: 'Χαρακτήρας στηλοθέτη',
+    nbHyphen: 'Αδιάσπαστο ενωτικό',
     dateField: 'Εισαγωγή ημερομηνίας',
     timeField: 'Εισαγωγή ώρας',
     splitView: 'Διαίρεση προβολής',

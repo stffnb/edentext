@@ -96,6 +96,7 @@ const BINDINGS: Partial<Record<ShortcutId, Binding>> = {
   nbsp: (e) => typeChar(e, '\u00A0'),
   softHyphen: (e) => typeChar(e, '\u00AD'),
   tabCharacter: (e) => typeChar(e, '\t'),
+  nbHyphen: (e) => typeChar(e, '\u2011'),
   clearFormattingAlt: (e) => e.commands.clearDirectFormatting(),
   lineHeight1: (e) => e.chain().focus().setLineHeight('1').run(),
   lineHeight2: (e) => e.chain().focus().setLineHeight('2').run(),

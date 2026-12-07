@@ -582,6 +582,7 @@ const ru: Messages = {
     nbsp: 'Неразрывный пробел',
     softHyphen: 'Мягкий перенос',
     tabCharacter: 'Символ табуляции',
+    nbHyphen: 'Неразрывный дефис',
     dateField: 'Вставить дату',
     timeField: 'Вставить время',
     splitView: 'Разделить окно',

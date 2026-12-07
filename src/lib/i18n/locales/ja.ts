@@ -578,6 +578,7 @@ const ja: Messages = {
     nbsp: '改行なしスペース',
     softHyphen: '任意指定のハイフン',
     tabCharacter: 'タブ文字',
+    nbHyphen: '改行なしハイフン',
     dateField: '日付を挿入',
     timeField: '時刻を挿入',
     splitView: 'ウィンドウを分割',

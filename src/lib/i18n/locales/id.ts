@@ -576,6 +576,7 @@ const id: Messages = {
     nbsp: 'Spasi tak terputus',
     softHyphen: 'Tanda hubung opsional',
     tabCharacter: 'Karakter tab',
+    nbHyphen: 'Tanda hubung tak terputus',
     dateField: 'Sisipkan tanggal',
     timeField: 'Sisipkan waktu',
     splitView: 'Pisahkan tampilan',

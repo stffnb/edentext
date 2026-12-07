@@ -576,6 +576,7 @@ const de: Messages = {
     nbsp: 'Geschütztes Leerzeichen',
     softHyphen: 'Bedingter Trennstrich',
     tabCharacter: 'Tabulatorzeichen',
+    nbHyphen: 'Geschützter Bindestrich',
     dateField: 'Datum einfügen',
     timeField: 'Uhrzeit einfügen',
     splitView: 'Geteilte Ansicht',

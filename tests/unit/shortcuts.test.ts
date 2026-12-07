@@ -20,7 +20,8 @@ describe('shortcut table', () => {
   it('renders hints in Word/LibreOffice notation', () => {
     expect(shortcutHint('heading1')).toBe('Ctrl+Alt+1');
     expect(shortcutHint('alignCenter')).toBe('Ctrl+E');
-    expect(shortcutHint('softHyphen')).toBe('Ctrl+Shift+-');
+    expect(shortcutHint('softHyphen')).toBe('Ctrl+Alt+-');
+    expect(shortcutHint('nbHyphen')).toBe('Ctrl+Shift+-');
     expect(shortcutHint('textDirRtl')).toBe('Ctrl+Right Shift');
   });
 

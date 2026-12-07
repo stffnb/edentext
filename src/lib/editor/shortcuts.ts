@@ -72,7 +72,10 @@ export const DEFAULT_SHORTCUTS = {
   // Word's Split Table key; Ctrl+Enter in a table splits it with a page break.
   splitTable: 'Mod-Shift-Enter',
   nbsp: 'Mod-Shift-Space',
-  softHyphen: 'Mod-Shift--',
+  // Both word processors' no-break hyphen. Their soft hyphen key, Ctrl+-, stays the zoom
+  // out every browser has, so the soft hyphen takes Option/Alt as well.
+  nbHyphen: 'Mod-Shift--',
+  softHyphen: 'Mod-Alt--',
   // A tab where Tab moves on (a table cell): Word's Ctrl+Tab, which browsers keep for
   // their tabs (it works in the desktop app); a Mac's Word takes Option+Tab.
   tabCharacter: MAC ? 'Alt-Tab' : 'Ctrl-Tab',
