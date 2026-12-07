@@ -4,6 +4,7 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import { AddMarkStep, RemoveMarkStep, ReplaceAroundStep, ReplaceStep } from '@tiptap/pm/transform';
 import { DEFAULT_SHORTCUTS } from '../shortcuts';
 import { changedRanges } from '../changedRanges';
+import { isInTable } from './tableSelection';
 
 const RANGED = [ReplaceStep, ReplaceAroundStep, AddMarkStep, RemoveMarkStep];
 const LIST_PARTS = ['bulletList', 'orderedList', 'listItem'];
@@ -225,7 +226,9 @@ export const PageBreak = Extension.create({
       // Ctrl+Enter: start a new page at the cursor. Splits the block (unless already at its
       // start) and marks the following block. Only where a break reaches the file: a body
       // block, or a list's, where the break opens the next item as Enter would.
-      insertPageBreak: () => ({ state, chain }) => {
+      insertPageBreak: () => ({ state, chain, commands }) => {
+        // In a table the break splits it above the row, as Ctrl+Enter does there.
+        if (isInTable(state)) return commands.splitTable({ pageBreak: true });
         const { $from, empty } = state.selection;
         if ($from.depth < 1 || !this.options.types.includes($from.parent.type.name)) return false;
         for (let d = 1; d < $from.depth; d++) if (!LIST_PARTS.includes($from.node(d).type.name)) return false;

@@ -466,6 +466,8 @@ const RIBBON: Record<string, Entry> = {
   'tableMove-columnLeft': same('tableMove'), 'tableMove-columnRight': same('tableMove'),
   insertAbove: same('tableRow'), insertBelow: same('tableRow'),
   insertLeft: check(table('column_left', { cells: ['x', 'y'] }), (d) => first(d, 'tableRow')!.childCount === 3, TABLE), insertRight: same('insertLeft'),
+  splitTable: todo('split a table above a row, with a page break or without'),
+  textToTable: todo('turn paragraphs into a table at a separator (the assistant writes a new table instead)'), tableToText: todo('turn a table back into paragraphs'),
   mergeCells: same('tableCell.colspan'), splitCells: check([table('merge_right'), table('split')], (d) => first(d, 'tableRow')!.childCount === 2, TABLE),
   ...Object.fromEntries(['Top', 'Middle', 'Bottom'].flatMap((v) => ['Left', 'Center', 'Right'].map((h) => [`cellAlign-${v}${h}`, same('tableCell.verticalAlign')]))),
   cellTextFlow: same('tableCell.textFlow'), 'cellTextFlow-textDirectionNone': same('tableCell.textFlow'),

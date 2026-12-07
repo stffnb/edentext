@@ -84,6 +84,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
 
   c('insert', 'pageBreak', (m) => m.ribbon.pageBreak),
   c('insert', 'table', (m) => m.ribbon.table),
+  c('insert', 'textToTable', (m) => m.table.textToTable, 'table'),
   c('insert', 'picture', (m) => m.ribbon.picture),
   c('insert', 'textBox', (m) => m.ribbon.textBox),
   c('insert', 'link', (m) => m.ribbon.link),
@@ -188,6 +189,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('tableLayout', 'insertRight', (m) => m.ribbon.insertRight),
   c('tableLayout', 'mergeCells', (m) => m.table.mergeCells),
   c('tableLayout', 'splitCells', (m) => m.table.splitCellsAria),
+  c('tableLayout', 'splitTable', (m) => m.table.splitTable),
   ...(['top', 'middle', 'bottom'] as const).flatMap((v) => (['Left', 'Center', 'Right'] as const).map((h) =>
     c('tableLayout', `cellAlign-${v[0].toUpperCase()}${v.slice(1)}${h}`, (m) => m.table.cellAlignGrid[`${v}${h}`]))),
   c('tableLayout', 'cellTextFlow', (m) => m.table.textFlow),
@@ -206,6 +208,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('tableLayout', 'autofitContent', (m) => m.ribbon.autofitContent),
   c('tableLayout', 'sort', (m) => m.table.sortAria),
   c('tableLayout', 'tableFormula', (m) => m.table.formulaAria),
+  c('tableLayout', 'tableToText', (m) => m.table.tableToText),
   c('tableLayout', 'numberRecognition', (m) => m.table.numberRecognition),
 
   ...WRAPS.map(([k, key]) => c(FRAME, `wrap-${k}`, (m) => m.image[key])),

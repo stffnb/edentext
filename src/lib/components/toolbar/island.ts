@@ -29,7 +29,7 @@ export const ISLAND_PLACE: Record<string, { tab: Category | null; via?: string }
   zoomPageWidth: { tab: null, via: 'zoomMenu' },
   zoomWholePage: { tab: null, via: 'zoomMenu' },
   ...Object.fromEntries([
-    'tableProperties', 'sort', 'tableFormula', 'headerRow', 'firstColumn', 'repeatHeaderRow', 'rowBreak', 'numberRecognition',
+    'tableProperties', 'sort', 'tableFormula', 'splitTable', 'tableToText', 'headerRow', 'firstColumn', 'repeatHeaderRow', 'rowBreak', 'numberRecognition',
     'distributeColumns', 'distributeRows', 'autofitWindow', 'autofitContent', 'cellTextFlow', 'cellMargins',
     'cellTextFlow-textDirectionNone', 'cellTextFlow-textDirection', 'cellTextFlow-textDirectionUp',
     'tableAlign-Left', 'tableAlign-Center', 'tableAlign-Right',

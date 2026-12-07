@@ -1,7 +1,7 @@
 # Tables
 
 Covers the `table*.ts` extensions in `src/lib/editor/extensions/` and the table-style family
-(`src/lib/styles/tableStyles.ts`, `components/TableStylePicker.svelte`).
+(`src/lib/styles/tableStyles.ts`, `components/TableStylePicker.svelte`); splitting, joining and converting whole tables is `docs/architecture/table-editing.md`.
 
 ## Table extensions
 

@@ -93,6 +93,8 @@ export const STROKED = {
   deleteTable: ['M2 2.5h12v11H2z', 'M2 6h12M2 10h12M6 2.5v11M10 2.5v11', 'M3 3 13 13'],
   merge: ['M2 3h12v10H2z', 'M2 8h4M10 8h4', 'M6.5 6 8.5 8l-2 2M9.5 6 7.5 8l2 2'],
   split: ['M2 3h12v10H2z', 'M8 3v10', 'M5 6.5 3 8l2 1.5M11 6.5 13 8l-2 1.5'],
+  splitTable: ['M2 1.5h12v5H2z', 'M2 9.5h12v5H2z', 'M2 4h12M2 12h12M8 1.5v5M8 9.5v5'],
+  tableToText: ['M1.5 2.5h6v11h-6z', 'M1.5 6h6M1.5 9.5h6M4.5 2.5v11', 'M10 4h4.5M10 8h4.5M10 12h3'],
   splitView: ['M2 2.25h12v5H2z', 'M2 8.75h12v5H2z'],
   pagesAcross: ['M2.25 2h5v12h-5z', 'M8.75 2h5v12h-5z'],
   headerRow: ['M2 3h12v10H2z', 'M2 6.25h12', 'M3.4 4.6h9.2'],

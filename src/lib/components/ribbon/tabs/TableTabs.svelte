@@ -26,6 +26,8 @@
   import type { CellFormat } from '../../../utils/cellFormat';
   import { numberRecognition, setNumberRecognition } from '../../../storage/tableOptions.svelte';
   import { t } from '../../../i18n/i18n.svelte';
+  import { openTableConvert } from '../../../editor/extensions/tableConvert';
+  import { shortcutHint } from '../../../editor/shortcuts';
   import { formatDecimal, parseDecimal } from '../../../i18n/number';
 
   // Word splits the table's contextual tabs in two: Design paints it, Layout
@@ -43,6 +45,7 @@
     cmd(editor.chain().focus()).run();
   }
 
+  const canSplitTable = $derived(tick >= 0 && !!editor && editor.can().splitTable());
   const canMerge = $derived(tick >= 0 && !!editor && editor.can().mergeCells());
   const inTable = $derived(tick >= 0 && !!editor && isInTable(editor.state));
   // What the sort and formula popovers open on: the grid around the cursor's cell.
@@ -244,6 +247,8 @@
         </div>
       {/if}
     </span>
+    <RibbonButton variant="big" icon="splitTable" cmd="splitTable" label={t().table.splitTable} title={`${t().table.splitTable} (${shortcutHint('splitTable')})`}
+      disabled={!canSplitTable} onclick={() => run((c) => c.splitTable())} />
   </RibbonGroup>
 
   <div class="ribbon-sep"></div>
@@ -414,6 +419,7 @@
         </div>
       {/if}
     </span>
+    <RibbonButton variant="small" icon="tableToText" cmd="tableToText" label={t().table.tableToText} disabled={!inTable} onclick={() => openTableConvert('toText')} />
     <RibbonButton
       variant="small"
       icon="wordCount"

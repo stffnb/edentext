@@ -1,0 +1,79 @@
+# Editing whole tables
+
+Covers `tableJoin.ts` (split, join, the keys beside a table), `tableConvert.ts` (text to
+table and back) and the multi-line inserts of `tableInsert.ts`. The table extensions
+themselves are in `docs/architecture/tables.md`.
+
+## Split and page break
+
+- **Split Table** (`splitTable`, Ctrl/Cmd+Shift+Enter, Word's key; Table Layout ▸ Merge, the
+  floating toolbar's More menu, the context menu, the command search) splits above the first
+  row of the selection: the rows above stay the table, the rest become a second table with
+  the same attrs, an empty paragraph between them takes the caret. The lower part gives up
+  what only a table's start carries (`sectionBreak`, `repeatHeader`). In the first row it
+  only opens a paragraph above the table, as Word does. Refused where a merged cell spans
+  the line (`crossed`, `tableReorder.ts`).
+- **Ctrl/Cmd+Enter in a table** is `insertPageBreak`, which in a table runs
+  `splitTable({ pageBreak: true })`: the same split, the lower table carrying
+  `breakBefore: 'page'`. Word puts a paragraph holding the break between the two parts,
+  so its second part opens the next page; a table's own `breakBefore` is our nearest form
+  and both formats carry it (ODF `fo:break-before` on the table, DOCX `w:pageBreakBefore`
+  on its first paragraph). In the first row the break lands on the table itself, below the
+  new paragraph. Only a table at the body's top level takes a break: in a cell, a frame or
+  a columns section both formats drop one (`pageBreak.ts`), so the key does nothing there.
+  Split Table still works at any depth.
+
+## Joining and the gap between tables
+
+- Delete or Backspace in the **empty paragraph between two tables** joins them when their
+  column counts (`TableMap.width`) agree, as Word does: the lower table's rows follow the
+  upper's, the upper's attrs win, its header cells turn body cells (only a first row may be
+  a header). The caret goes to the seam on the side the key came from. With different
+  counts nothing happens: that paragraph is the only place to type between them.
+- **Two tables touching** (an ODT file, a drag of the move handle) are never a dead end:
+  Enter at the very start of the lower table's first cell opens a paragraph between them,
+  as it does at the document start (`trailingNode.ts`; also after an index).
+
+## Backspace and Delete beside a table or an index
+
+- Backspace at the start of a paragraph after a table, or Delete at the end of one before
+  it, does **nothing** when the paragraph has text: Word never deletes a table from beside
+  it, and a second press used to take the table whole. An empty paragraph there is deleted
+  as before and the caret goes into the table.
+- Beside an **index** (`tableOfContents`) the first press selects it and the second deletes
+  the selection, so it is never lost by one key. An empty paragraph there is deleted and the
+  index selected, which is ProseMirror's own behaviour.
+- A table selected whole (the move handle) is not replaced by typing.
+
+## Shift+arrows across a table
+
+Shift+Up/Down/Left/Right from outside a table moves the head **past the whole table**
+(`extendPast`), so the text before it stays selected; prosemirror-tables would turn a text
+selection reaching a cell's start into one cell's selection, or, extending in a cell, into
+a cell selection without the text before. A selection starting inside the table keeps
+prosemirror-tables' cell selection.
+
+## Several rows or columns
+
+Insert Above/Below/Left/Right inserts as many rows (columns) as the selection spans, as
+both word processors do (`insertLines`): each insert lands beside the same band, so all of
+them copy its formatting (`inheritingInsert`). A bare caret inserts one.
+
+## Convert text to table and table to text
+
+`textToTable(separator, columns)` and `tableToText(separator)`, separator tab, semicolon,
+comma or paragraph, chosen in `TableConvertDialog.svelte` (opened by event,
+`openTableConvert`; Insert ▸ Table's panel, Table Layout ▸ Data, the context menu).
+- Text to table takes the textblocks of the selection's block range: each one a row cut at
+  the separator (its marks kept, the separator dropped, short rows padded with empty cells),
+  or with `paragraph` each block a cell, `columns` to a row. Refused where a table cannot go
+  (a list item) or the range holds anything but textblocks.
+- Table to text makes each row a paragraph, its cells' first blocks joined by the separator;
+  a cell's later paragraphs and nested blocks stay blocks of their own, as in Word.
+- Pasted plain text with tabs stays text: neither word processor converts a paste by itself.
+
+## Recorded changes
+
+Split, join and both conversions are rebuilds (`REBUILDING`, `trackChanges.ts`): they pass
+unrecorded, like merging cells and sorting. Inserted rows and columns are recorded as before,
+each one. Ctrl+Enter's page break rides the split and is not recorded either.

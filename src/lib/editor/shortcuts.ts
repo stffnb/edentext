@@ -69,6 +69,8 @@ export const DEFAULT_SHORTCUTS = {
   // Insert
   link: 'Mod-k',
   pageBreak: 'Mod-Enter',
+  // Word's Split Table key; Ctrl+Enter in a table splits it with a page break.
+  splitTable: 'Mod-Shift-Enter',
   nbsp: 'Mod-Shift-Space',
   softHyphen: 'Mod-Shift--',
   dateField: 'Alt-Shift-d',

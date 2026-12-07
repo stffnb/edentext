@@ -29,7 +29,9 @@ export const TrailingNode = Extension.create({
         // First row, first cell, first block — anything else is a normal Enter.
         for (let d = depth; d < $from.depth; d++) if ($from.index(d) !== 0) return false;
         const tablePos = $from.before(depth);
-        if (editor.state.doc.resolve(tablePos).index() !== 0) return false;
+        // Nor anything to type in before a table that follows a table or an index.
+        const before = editor.state.doc.resolve(tablePos).nodeBefore;
+        if (before && !NEEDS_TRAILING_AFTER.has(before.type.name)) return false;
         return editor
           .chain()
           .insertContentAt(tablePos, { type: 'paragraph' })

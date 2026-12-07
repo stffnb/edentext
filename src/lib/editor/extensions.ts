@@ -32,7 +32,7 @@ import { tableRepair } from './extensions/tableRepair';
 import { addColumnAfter, addColumnBefore, addRowAfter, addRowBefore } from '@tiptap/pm/tables';
 import { isInTable, onCellsAll, selectedRect } from './extensions/tableSelection';
 import { ResizableTableRow } from './extensions/tableRow';
-import { inheritingInsert } from './extensions/tableInsert';
+import { insertLines } from './extensions/tableInsert';
 import History from '@tiptap/extension-history';
 import { undoBackend } from './undo';
 import { StateHistory } from './extensions/stateHistory';
@@ -67,6 +67,8 @@ import { TableSplit, dropEmptyRows } from './extensions/tableSplit';
 import { TableFormula } from './extensions/tableFormula';
 import { TableSort } from './extensions/tableSort';
 import { TableReorder } from './extensions/tableReorder';
+import { TableJoin } from './extensions/tableJoin';
+import { TableConvert } from './extensions/tableConvert';
 import { BlockMove } from './extensions/blockMove';
 import { TableDistribute } from './extensions/tableDistribute';
 import { TableProperties } from './extensions/tableProperties';
@@ -330,10 +332,10 @@ export const extensions = [
           ...parent,
           mergeCells: merging('mergeCells'), splitCell: rebuilding('splitCell'), mergeOrSplit: merging('mergeOrSplit'),
           deleteRow: orTable('deleteRow'), deleteColumn: orTable('deleteColumn'),
-          addRowBefore: () => ({ state, dispatch }) => inheritingInsert(addRowBefore, 'row', 'before')(state, dispatch),
-          addRowAfter: () => ({ state, dispatch }) => inheritingInsert(addRowAfter, 'row', 'after')(state, dispatch),
-          addColumnBefore: () => ({ state, dispatch }) => inheritingInsert(addColumnBefore, 'column', 'before')(state, dispatch),
-          addColumnAfter: () => ({ state, dispatch }) => inheritingInsert(addColumnAfter, 'column', 'after')(state, dispatch),
+          addRowBefore: () => insertLines(addRowBefore, 'row', 'before'),
+          addRowAfter: () => insertLines(addRowAfter, 'row', 'after'),
+          addColumnBefore: () => insertLines(addColumnBefore, 'column', 'before'),
+          addColumnAfter: () => insertLines(addColumnAfter, 'column', 'after'),
           // A side the reader sees: a right-to-left table's columns run mirrored.
           addColumnLeft: () => ({ state, view, commands }) => (selectionTableRtl(view, state.selection.from) ? commands.addColumnAfter() : commands.addColumnBefore()),
           addColumnRight: () => ({ state, view, commands }) => (selectionTableRtl(view, state.selection.from) ? commands.addColumnBefore() : commands.addColumnAfter()),
@@ -378,6 +380,8 @@ export const extensions = [
   TableFormula,
   TableSort,
   TableReorder,
+  TableJoin,
+  TableConvert,
   TableDistribute,
   TableProperties,
   // Cell shading: backgroundColor attr on tableCell/tableHeader (→ fo:background-color).

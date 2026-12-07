@@ -1,6 +1,6 @@
 import type { Command, EditorState, Transaction } from '@tiptap/pm/state';
-import { TableMap } from '@tiptap/pm/tables';
-import { selectedRect } from './tableSelection';
+import { CellSelection, TableMap } from '@tiptap/pm/tables';
+import { selectedRect, selectedTableNode } from './tableSelection';
 import { HEADER_SHADE } from './tableHeaderRow';
 
 type PmCommand = (state: EditorState, dispatch?: (tr: Transaction) => void) => boolean;
@@ -19,6 +19,23 @@ export function inheritingInsert(insert: PmCommand, axis: 'row' | 'column', side
       inherit(tr, rect.tableStart, axis, at, side === 'after' ? at - 1 : at + 1);
       dispatch(tr);
     });
+  };
+}
+
+/**
+ * As many rows (columns) as the selection spans, as both word processors insert: each
+ * insert lands beside the same selected band, so all of them copy the line beside it.
+ */
+export function insertLines(insert: PmCommand, axis: 'row' | 'column', side: 'before' | 'after') {
+  return ({ state, dispatch }: { state: EditorState; dispatch?: (tr: Transaction) => void }): boolean => {
+    const one = inheritingInsert(insert, axis, side);
+    if (!dispatch || !one(state)) return one(state);
+    const rect = selectedRect(state);
+    const count = state.selection instanceof CellSelection || selectedTableNode(state.selection) != null
+      ? (axis === 'row' ? rect.bottom - rect.top : rect.right - rect.left) : 1;
+    // A chained state reads the shared transaction, so each pass sees the one before.
+    for (let i = 0; i < count; i++) one(state, dispatch);
+    return true;
   };
 }
 

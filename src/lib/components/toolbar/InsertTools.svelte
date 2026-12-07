@@ -3,6 +3,7 @@
   import type { Editor } from '@tiptap/core';
   import IslandButton from './IslandButton.svelte';
   import IslandMenu from './IslandMenu.svelte';
+  import { openTableConvert } from '../../editor/extensions/tableConvert';
   import TablePicker from '../TablePicker.svelte';
   import SpecialCharPicker from '../SpecialCharPicker.svelte';
   import DateTimePicker from '../DateTimePicker.svelte';
@@ -102,6 +103,8 @@
     {editor}
     onOpen={closeMenu}
     onInsert={(rows, cols, range) => editor?.chain().focus().setTextSelection(range).insertTable({ rows, cols, withHeaderRow: false }).run()}
+    convertCmd="textToTable"
+    onConvertText={() => openTableConvert('toTable')}
     onManageStyles={onManageTableStyles}
   /></span>
   <IslandButton icon="image" cmd="picture" title={t().toolbarExpanded.insertImage} disabled={!editor} onclick={() => imageInput?.click()} />

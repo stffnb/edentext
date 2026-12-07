@@ -3,6 +3,7 @@
   import type { Editor } from '@tiptap/core';
   import RibbonGroup from '../RibbonGroup.svelte';
   import RibbonButton from '../RibbonButton.svelte';
+  import { openTableConvert } from '../../../editor/extensions/tableConvert';
   import TablePicker from '../../TablePicker.svelte';
   import SpecialCharPicker from '../../SpecialCharPicker.svelte';
   import DateTimePicker from '../../DateTimePicker.svelte';
@@ -123,6 +124,8 @@
       {editor}
       bind:open={tableOpen}
       onInsert={(rows, cols, range) => editor?.chain().focus().setTextSelection(range).insertTable({ rows, cols, withHeaderRow: false }).run()}
+      convertCmd="textToTable"
+      onConvertText={() => openTableConvert('toTable')}
       onManageStyles={() => onManageTableStyles?.('table')}
     />
     <span class="rb-caption">{t().ribbon.table}</span>

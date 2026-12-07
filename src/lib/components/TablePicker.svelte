@@ -8,6 +8,8 @@
     onOpen,
     onInsert,
     onManageStyles,
+    convertCmd,
+    onConvertText,
   }: {
     editor: Editor | null;
     open?: boolean;
@@ -17,6 +19,9 @@
     onInsert: (rows: number, cols: number, range: { from: number; to: number }) => void;
     // Opens the style manager on its table tab (mounted once, in App.svelte).
     onManageStyles?: () => void;
+    // Convert Text to Table…, under the id the command search clicks.
+    convertCmd?: string;
+    onConvertText?: () => void;
   } = $props();
 
   // Quick-pick grid size (like Word/LibreOffice). Hovering selects the top-left
@@ -157,6 +162,15 @@
         <button class="table-insert-btn" onclick={insertFromInputs}>{t().table.insert}</button>
       </div>
 
+      {#if onConvertText}
+        <button class="table-manage" data-cmd={convertCmd} onclick={() => { open = false; onConvertText?.(); }}>
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M2 3.5h5M2 7h5M2 10.5h5M9 7h2.5M10.5 5.5 12 7l-1.5 1.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+            <rect x="12.5" y="2" width="2" height="12" stroke="currentColor" stroke-width="1"/>
+          </svg>
+          <span class="table-manage-label">{t().table.textToTable}…</span>
+        </button>
+      {/if}
       <button
         class="table-manage"
         title={t().table.manageStyles}

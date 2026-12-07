@@ -9,6 +9,7 @@
   import FormControlDialog from './FormControlDialog.svelte';
   import CharacterDialog from './CharacterDialog.svelte';
   import TablePropertiesDialog from './TablePropertiesDialog.svelte';
+  import TableConvertDialog from './TableConvertDialog.svelte';
   import { OPEN_LINK_DIALOG_EVENT } from '../editor/extensions/link';
   import { OPEN_BOOKMARK_DIALOG_EVENT, bookmarkNames, findBookmark } from '../editor/extensions/bookmark';
   import { OPEN_CROSS_REF_DIALOG_EVENT } from '../editor/extensions/crossReference';
@@ -18,6 +19,7 @@
   import { OPEN_FORM_CONTROL_DIALOG_EVENT } from '../editor/extensions/contentControl';
   import { OPEN_CHARACTER_DIALOG_EVENT } from '../editor/extensions/textEffects';
   import { OPEN_TABLE_PROPERTIES_EVENT, type TablePropertiesTab } from '../editor/extensions/tableProperties';
+  import { OPEN_TABLE_CONVERT_EVENT } from '../editor/extensions/tableConvert';
   import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
 
   // The dialogs the toolbar buttons, Ctrl+K, Ctrl+D, the context menu and a double-click on a
@@ -44,6 +46,7 @@
   let charOpen = $state(false);
   let tablePropsOpen = $state(false);
   let tablePropsTab = $state<TablePropertiesTab>('table');
+  let convertMode = $state<'toTable' | 'toText' | null>(null);
 
   let hasSelection = $derived(tick >= 0 && !!editor && !editor.state.selection.empty);
   let isLink = $derived(tick >= 0 && !!editor?.isActive('link'));
@@ -137,7 +140,10 @@
     window.addEventListener(OPEN_FORM_CONTROL_DIALOG_EVENT, onControl);
     window.addEventListener(OPEN_CHARACTER_DIALOG_EVENT, onChar);
     window.addEventListener(OPEN_TABLE_PROPERTIES_EVENT, onTableProps);
+    const onConvert = (e: Event) => (convertMode = (e as CustomEvent<'toTable' | 'toText'>).detail);
+    window.addEventListener(OPEN_TABLE_CONVERT_EVENT, onConvert);
     return () => {
+      window.removeEventListener(OPEN_TABLE_CONVERT_EVENT, onConvert);
       window.removeEventListener(OPEN_LINK_DIALOG_EVENT, onLink);
       window.removeEventListener(OPEN_BOOKMARK_DIALOG_EVENT, onBm);
       window.removeEventListener(OPEN_CROSS_REF_DIALOG_EVENT, onXr);
@@ -157,6 +163,7 @@
 <FormulaDialog bind:open={formulaOpen} initialLatex={formulaLatex} initialDisplay={formulaDisplay} onApply={applyFormula} />
 <TabsDialog bind:open={tabsOpen} {editor} {tick} bind:tabIntervalCm />
 <CaptionDialog bind:open={captionOpen} {editor} />
+<TableConvertDialog bind:mode={convertMode} {editor} />
 <FormControlDialog bind:open={controlOpen} {editor} pos={controlPos} />
 <CharacterDialog bind:open={charOpen} {editor} {tick} />
 <TablePropertiesDialog bind:open={tablePropsOpen} bind:tab={tablePropsTab} {editor} {tick} />

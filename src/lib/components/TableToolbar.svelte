@@ -15,6 +15,7 @@
   import TableStylePicker from './TableStylePicker.svelte';
   import { numberRecognition, setNumberRecognition } from '../storage/tableOptions.svelte';
   import { t } from '../i18n/i18n.svelte';
+  import { openTableConvert } from '../editor/extensions/tableConvert';
   import { formatDecimal, parseDecimal } from '../i18n/number';
   import { keepInView } from './toolbar/island';
 
@@ -266,6 +267,8 @@
         <button data-cmd="sort" onclick={() => { closeMenu(); onDialog('sort'); }}><Icon name="sortRows" size={16} />{t().table.sortAria}…</button>
         <button data-cmd="tableFormula" onclick={() => { closeMenu(); onDialog('formula'); }}><Icon name="formula" size={16} />{t().table.formulaAria}…</button>
         <button onclick={() => { closeMenu(); captionOpen = true; }}><Icon name="caption" size={16} />{t().ribbon.insertCaption}…</button>
+        <button data-cmd="splitTable" disabled={!editor?.can().splitTable()} onclick={() => { closeMenu(); run((c) => c.splitTable()); }}><Icon name="splitTable" size={16} />{t().table.splitTable}</button>
+        <button data-cmd="tableToText" onclick={() => { closeMenu(); openTableConvert('toText'); }}><Icon name="tableToText" size={16} />{t().table.tableToText}</button>
         <button role="menuitemcheckbox" aria-checked={numberRecognition()} data-cmd="numberRecognition" title={t().table.numberRecognitionHint}
           onclick={() => setNumberRecognition(!numberRecognition())}>
           <Icon name="wordCount" size={16} />{t().table.numberRecognition}{@render check(numberRecognition())}</button>
