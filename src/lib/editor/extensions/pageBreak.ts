@@ -231,7 +231,7 @@ export const PageBreak = Extension.create({
       // block, or a list's, where the break opens the next item as Enter would.
       insertPageBreak: () => ({ state, chain, commands }) => {
         // In a table the break splits it above the row, as Ctrl+Enter does there.
-        if (isInTable(state)) return commands.splitTable({ pageBreak: true });
+        if (isInTable(state)) return !!commands.splitTable?.({ pageBreak: true });
         const { $from, empty } = state.selection;
         if ($from.depth < 1 || !this.options.types.includes($from.parent.type.name)) return false;
         for (let d = 1; d < $from.depth; d++) if (!LIST_PARTS.includes($from.node(d).type.name)) return false;

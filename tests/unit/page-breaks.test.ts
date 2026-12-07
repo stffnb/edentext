@@ -10,6 +10,7 @@ import { BulletList, ListItem } from '@tiptap/extension-list';
 import { Table, TableCell, TableHeader } from '@tiptap/extension-table';
 import { ResizableTableRow } from '../../src/lib/editor/extensions/tableRow';
 import { PageBreak } from '../../src/lib/editor/extensions/pageBreak';
+import { TableJoin } from '../../src/lib/editor/extensions/tableJoin';
 import { zipSync, strToU8, unzipSync, strFromU8 } from 'fflate';
 import { importDocx } from '../../src/lib/import/docx';
 import { importOdt } from '../../src/lib/import/odt';
@@ -18,7 +19,7 @@ import { docxOf } from '../docxFixture';
 
 // The break attr survives only where a file can hold it: a body block or a list item.
 type N = any;
-const exts = [Document, Paragraph, Text, BulletList, ListItem, Table, ResizableTableRow, TableCell, TableHeader, PageBreak];
+const exts = [Document, Paragraph, Text, BulletList, ListItem, Table, ResizableTableRow, TableCell, TableHeader, PageBreak, TableJoin];
 const schema = getSchema(exts);
 const P = (text: string): N => ({ type: 'paragraph', attrs: { breakBefore: 'page' }, content: [{ type: 'text', text }] });
 
@@ -126,14 +127,26 @@ describe('where Ctrl+Enter breaks the page', () => {
     ed.destroy();
   });
 
-  it('is refused in a table cell, and the key leaves the cell alone', () => {
+  it('breaks before a body table\'s row; in a nested table the key leaves the cell alone', () => {
     const ed = make();
     at(ed, 'cell', 2);
+    const press = () => {
+      const key = new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true });
+      ed.view.dom.dispatchEvent(key);
+      return key.defaultPrevented;
+    };
+    expect(ed.can().insertPageBreak()).toBe(true);
+    expect(press()).toBe(true);
+    // The first row: a paragraph opens above the table, which starts the new page.
+    const table = ed.state.doc.child(2);
+    expect(ed.state.doc.child(1).type.name).toBe('paragraph');
+    expect(table.attrs.breakBefore).toBe('page');
+    ed.commands.setContent({ type: 'doc', content: [{ type: 'table', content: [{ type: 'tableRow', content: [
+      { type: 'tableCell', content: [{ type: 'table', content: [{ type: 'tableRow', content: [cell('inner')] }] }] }] }] }] });
+    at(ed, 'inner', 2);
     const before = ed.state.doc;
     expect(ed.can().insertPageBreak()).toBe(false);
-    const key = new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true });
-    ed.view.dom.dispatchEvent(key);
-    expect(key.defaultPrevented).toBe(true);
+    expect(press()).toBe(true);
     expect(ed.state.doc.eq(before)).toBe(true);
     ed.destroy();
   });
