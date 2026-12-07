@@ -584,6 +584,7 @@ const ar: Messages = {
     textDirRtl: 'فقرة من اليمين إلى اليسار',
     nbsp: 'مسافة غير منقسمة',
     softHyphen: 'واصلة اختيارية',
+    tabCharacter: 'حرف جدولة',
     dateField: 'إدراج التاريخ',
     timeField: 'إدراج الوقت',
     splitView: 'تقسيم العرض',

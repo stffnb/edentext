@@ -566,6 +566,7 @@ const ja: Messages = {
     textDirRtl: '右から左への段落',
     nbsp: '改行なしスペース',
     softHyphen: '任意指定のハイフン',
+    tabCharacter: 'タブ文字',
     dateField: '日付を挿入',
     timeField: '時刻を挿入',
     splitView: 'ウィンドウを分割',

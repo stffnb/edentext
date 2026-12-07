@@ -92,6 +92,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     r('noteJump', (m) => m.contextMenu.goToFootnote),
     r('nbsp', (m) => m.keys.nbsp),
     r('softHyphen', (m) => m.keys.softHyphen),
+    r('tabCharacter', (m) => m.keys.tabCharacter),
     r('dateField', (m) => m.keys.dateField),
     r('timeField', (m) => m.keys.timeField),
   ] },

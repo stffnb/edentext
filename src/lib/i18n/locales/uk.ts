@@ -570,6 +570,7 @@ const uk: Messages = {
     textDirRtl: 'Абзац справа наліво',
     nbsp: 'Нерозривний пробіл',
     softHyphen: 'М’яке перенесення',
+    tabCharacter: 'Символ табуляції',
     dateField: 'Вставити дату',
     timeField: 'Вставити час',
     splitView: 'Розділити вікно',

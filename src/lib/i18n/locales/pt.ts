@@ -564,6 +564,7 @@ const pt: Messages = {
     textDirRtl: 'Parágrafo da direita para a esquerda',
     nbsp: 'Espaço não separável',
     softHyphen: 'Hífen opcional',
+    tabCharacter: 'Caractere de tabulação',
     dateField: 'Inserir data',
     timeField: 'Inserir hora',
     splitView: 'Dividir a vista',

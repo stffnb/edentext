@@ -570,6 +570,7 @@ const ru: Messages = {
     textDirRtl: 'Абзац справа налево',
     nbsp: 'Неразрывный пробел',
     softHyphen: 'Мягкий перенос',
+    tabCharacter: 'Символ табуляции',
     dateField: 'Вставить дату',
     timeField: 'Вставить время',
     splitView: 'Разделить окно',

@@ -564,6 +564,7 @@ const id: Messages = {
     textDirRtl: 'Paragraf kanan ke kiri',
     nbsp: 'Spasi tak terputus',
     softHyphen: 'Tanda hubung opsional',
+    tabCharacter: 'Karakter tab',
     dateField: 'Sisipkan tanggal',
     timeField: 'Sisipkan waktu',
     splitView: 'Pisahkan tampilan',

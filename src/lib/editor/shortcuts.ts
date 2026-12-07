@@ -73,6 +73,9 @@ export const DEFAULT_SHORTCUTS = {
   splitTable: 'Mod-Shift-Enter',
   nbsp: 'Mod-Shift-Space',
   softHyphen: 'Mod-Shift--',
+  // A tab where Tab moves on (a table cell): Word's Ctrl+Tab, which browsers keep for
+  // their tabs (it works in the desktop app); a Mac's Word takes Option+Tab.
+  tabCharacter: MAC ? 'Alt-Tab' : 'Ctrl-Tab',
   dateField: 'Alt-Shift-d',
   timeField: 'Alt-Shift-t',
   // Word's own note keys. Letters, not digits: the AltGr collision only affects

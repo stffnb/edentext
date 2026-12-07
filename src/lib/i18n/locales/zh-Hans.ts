@@ -565,6 +565,7 @@ const zhHans: Messages = {
     textDirRtl: '从右到左的段落',
     nbsp: '不间断空格',
     softHyphen: '可选连字符',
+    tabCharacter: '制表符',
     dateField: '插入日期',
     timeField: '插入时间',
     splitView: '拆分视图',

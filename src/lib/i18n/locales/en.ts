@@ -567,6 +567,7 @@ const en = {
     textDirRtl: 'Right-to-left paragraph',
     nbsp: 'Non-breaking space',
     softHyphen: 'Optional hyphen',
+    tabCharacter: 'Tab character',
     dateField: 'Insert date',
     timeField: 'Insert time',
     splitView: 'Split view',

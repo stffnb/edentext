@@ -568,6 +568,7 @@ const fr: Messages = {
     textDirRtl: 'Paragraphe de droite à gauche',
     nbsp: 'Espace insécable',
     softHyphen: 'Trait d’union conditionnel',
+    tabCharacter: 'Caractère de tabulation',
     dateField: 'Insérer la date',
     timeField: 'Insérer l’heure',
     splitView: 'Fractionner la fenêtre',

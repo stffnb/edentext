@@ -61,14 +61,14 @@ import { SearchReplace } from './extensions/searchReplace';
 import { TableView, selectionTableRtl, tableArrow } from './extensions/tableView';
 import { tableMovePlugin } from './extensions/tableMove';
 import { tableScalePlugin } from './extensions/tableScale';
-import { tableClipboardPlugin } from './extensions/tableClipboard';
+import { tableClipboardPlugin, cutPart } from './extensions/tableClipboard';
 import { tableSelectZonePlugin } from './extensions/tableSelectZone';
 import { TableColumnResize } from './extensions/tableColumnResize';
 import { TableRowResize } from './extensions/tableRowResize';
 import { TableSplit, dropEmptyRows } from './extensions/tableSplit';
 import { TableFormula } from './extensions/tableFormula';
 import { TableSort } from './extensions/tableSort';
-import { TableReorder } from './extensions/tableReorder';
+import { TableReorder, selectAllStep } from './extensions/tableReorder';
 import { TableJoin } from './extensions/tableJoin';
 import { TableConvert } from './extensions/tableConvert';
 import { BlockMove } from './extensions/blockMove';
@@ -307,8 +307,18 @@ export const extensions = [
       return [tableRepair(), tableClipboardPlugin(this.editor), ...(this.parent?.() ?? []), new Plugin({ props: { handleDrop: (_view, _event, slice) => cutsCells(slice) } }), tableMovePlugin(), tableScalePlugin(), tableSelectZonePlugin()];
     },
     addKeyboardShortcuts() {
+      const parent = this.parent?.() ?? {};
+      // Backspace over whole rows or columns deletes them, as in both word processors;
+      // Delete keeps emptying them (and takes the table when every cell is selected).
+      const lines = () => {
+        const part = cutPart(this.editor.state);
+        return part === 'row' ? this.editor.commands.deleteRow() : part === 'column' ? this.editor.commands.deleteColumn() : false;
+      };
       return {
-        ...this.parent?.(),
+        ...parent,
+        Backspace: (props) => lines() || !!parent.Backspace?.(props),
+        'Mod-Backspace': (props) => lines() || !!parent['Mod-Backspace']?.(props),
+        'Mod-a': () => selectAllStep(this.editor),
         ArrowLeft: ({ editor }) => tableArrow(editor.view, 'left', false),
         ArrowRight: ({ editor }) => tableArrow(editor.view, 'right', false),
         'Shift-ArrowLeft': ({ editor }) => tableArrow(editor.view, 'left', true),

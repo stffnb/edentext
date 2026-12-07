@@ -564,6 +564,7 @@ const es: Messages = {
     textDirRtl: 'Párrafo de derecha a izquierda',
     nbsp: 'Espacio de no separación',
     softHyphen: 'Guion opcional',
+    tabCharacter: 'Carácter de tabulación',
     dateField: 'Insertar fecha',
     timeField: 'Insertar hora',
     splitView: 'Dividir la vista',

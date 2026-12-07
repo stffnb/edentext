@@ -1,6 +1,6 @@
 import type { ChainedCommands, Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { NodeSelection } from '@tiptap/pm/state';
+import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import { isInTable } from './extensions/tableSelection';
 import { openTableProperties } from './extensions/tableProperties';
 import { openTableConvert } from './extensions/tableConvert';
@@ -394,6 +394,8 @@ function tableEntries(editor: Editor, body: boolean): MenuEntry[] {
       item(tm.insertRowBelow, (c) => c.addRowAfter()),
       item(tm.insertColumnLeft, (c) => c.addColumnLeft()),
       item(tm.insertColumnRight, (c) => c.addColumnRight()),
+      // Tab moves to the next cell, and a browser keeps Ctrl+Tab for itself.
+      { ...item(t().keys.tabCharacter, (c) => c.insertContent('\t'), !(editor.state.selection instanceof TextSelection)), hint: shortcutHint('tabCharacter') } as MenuEntry,
     ] },
     { kind: 'sub', label: t().contextMenu.delete, items: [
       item(tm.deleteRow, (c) => c.deleteRow()),

@@ -148,6 +148,47 @@ describe('several rows and columns at once', () => {
   });
 });
 
+describe('whole rows and columns by key, select all in a table', () => {
+  const cellPos = (text: string) => { let at = -1; editor.state.doc.descendants((n, p) => { if (at < 0 && n.type.name === 'tableCell' && n.textContent === text) at = p; }); return at; };
+  const cells = (a: string, b: string) => editor.view.dispatch(editor.state.tr.setSelection(CellSelection.create(editor.state.doc, cellPos(a), cellPos(b))));
+
+  it('Backspace deletes whole rows and columns, Delete only empties them', () => {
+    open(`${T(['a', 'b', 'c'], ['d', 'e', 'f'], ['g', 'h', 'i'])}<p>y</p>`);
+    cells('d', 'f');
+    key('Delete');
+    expect([tables()[0].childCount, tables()[0].child(1).textContent]).toEqual([3, '']);
+    cells('b', 'h');
+    key('Backspace');
+    expect([TableMap.get(tables()[0]).width, tables()[0].textContent]).toEqual([2, 'acgi']);
+    cells('a', 'c');
+    key('Backspace');
+    expect(tables()[0].childCount).toBe(2);
+    // A plain cell range only empties, as before.
+    cells('g', 'g');
+    key('Backspace');
+    expect(tables()[0].textContent).toBe('i');
+  });
+
+  it('Ctrl+A steps from the cell to the table to the document', () => {
+    open(`<p>x</p>${T(['ab', ''], ['c', 'd'])}<p>y</p>`);
+    caretAt('ab');
+    key('a', { ctrlKey: true });
+    expect(editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to)).toBe('ab');
+    key('a', { ctrlKey: true });
+    expect((editor.state.selection as NodeSelection).node?.type.name).toBe('table');
+    key('a', { ctrlKey: true });
+    expect([editor.state.selection.from, editor.state.selection.to]).toEqual([0, editor.state.doc.content.size]);
+    // Ctrl+Tab types a tab in a cell, where Tab moves on.
+    caretAt('c', true);
+    key('Tab', { ctrlKey: true });
+    expect(tables()[0].child(1).child(0).textContent).toBe('c\t');
+    // An empty cell has no text to select first.
+    editor.commands.setTextSelection(cellPos('') + 2);
+    key('a', { ctrlKey: true });
+    expect((editor.state.selection as NodeSelection).node?.type.name).toBe('table');
+  });
+});
+
 describe('Shift+arrows across a table', () => {
   it('extends the text selection past the whole table', () => {
     open(`<p>x</p>${T(['a'], ['c'])}<p>y</p>`);

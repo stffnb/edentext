@@ -564,6 +564,7 @@ const de: Messages = {
     textDirRtl: 'Absatz von rechts nach links',
     nbsp: 'Geschütztes Leerzeichen',
     softHyphen: 'Bedingter Trennstrich',
+    tabCharacter: 'Tabulatorzeichen',
     dateField: 'Datum einfügen',
     timeField: 'Uhrzeit einfügen',
     splitView: 'Geteilte Ansicht',

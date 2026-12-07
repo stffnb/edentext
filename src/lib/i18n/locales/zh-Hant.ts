@@ -566,6 +566,7 @@ const zhHant: Messages = {
     textDirRtl: '由右至左的段落',
     nbsp: '不分行空格',
     softHyphen: '選擇性連字號',
+    tabCharacter: '定位字元',
     dateField: '插入日期',
     timeField: '插入時間',
     splitView: '分割檢視',

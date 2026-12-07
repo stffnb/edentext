@@ -57,7 +57,8 @@ controls that stand for a window key fire `RUN_SHORTCUT_EVENT` with the id, and
 
 - The browser keeps Ctrl+N, Ctrl+T, Ctrl+W (and their Shift forms) for itself: no new
   document on Ctrl+N (Ctrl+Alt+N instead) and **no hanging-indent key** (Word's Ctrl+T /
-  Ctrl+Shift+T). Firefox on Linux quits on Ctrl+Q before the page sees it.
+  Ctrl+Shift+T), and Ctrl+Tab (a tab character in a cell) reaches only the desktop app.
+  Firefox on Linux quits on Ctrl+Q before the page sees it.
 - Ctrl+0 stays the zoom reset, so Word's space-before toggle has no key.
 - Paste special (Ctrl+Alt+V) has no key: a page can read only the clipboard's text and
   HTML after a permission prompt, which the paste menu already offers.

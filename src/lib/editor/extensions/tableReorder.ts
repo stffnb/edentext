@@ -1,7 +1,7 @@
-import { Extension, type CommandProps } from '@tiptap/core';
+import { Extension, type CommandProps, type Editor } from '@tiptap/core';
 import { Fragment, type Node as PMNode } from '@tiptap/pm/model';
 import { NodeSelection, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
-import { CellSelection, TableMap } from '@tiptap/pm/tables';
+import { CellSelection, TableMap, cellAround } from '@tiptap/pm/tables';
 import { isInTable, selectedRect } from './tableSelection';
 import { REBUILDING } from './trackChanges';
 import { selectionTableRtl } from './tableView';
@@ -221,3 +221,19 @@ export const TableReorder = Extension.create({
     };
   },
 });
+
+/** Ctrl/Cmd+A in a table, as LibreOffice steps it: the cell's text, then the table, then
+ *  the document (false: the key's own select-all). An empty cell goes to the table at once. */
+export function selectAllStep(editor: Editor): boolean {
+  const { state } = editor;
+  const sel = state.selection;
+  if (sel instanceof NodeSelection) return false;
+  if (sel instanceof CellSelection) return editor.commands.selectTable();
+  const $cell = cellAround(sel.$from);
+  if (!$cell || cellAround(sel.$to)?.pos !== $cell.pos) return false;
+  const cell = $cell.nodeAfter!;
+  const whole = TextSelection.between(state.doc.resolve($cell.pos + 1), state.doc.resolve($cell.pos + cell.nodeSize - 1));
+  if (!cell.textContent || (sel.from <= whole.from && sel.to >= whole.to)) return editor.commands.selectTable();
+  editor.view.dispatch(state.tr.setSelection(whole));
+  return true;
+}

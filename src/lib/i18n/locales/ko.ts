@@ -566,6 +566,7 @@ const ko: Messages = {
     textDirRtl: '오른쪽에서 왼쪽 단락',
     nbsp: '줄 바꿈 없는 공백',
     softHyphen: '선택적 하이픈',
+    tabCharacter: '탭 문자',
     dateField: '날짜 삽입',
     timeField: '시간 삽입',
     splitView: '창 나누기',

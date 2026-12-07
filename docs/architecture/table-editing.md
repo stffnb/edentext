@@ -78,3 +78,16 @@ comma or paragraph, chosen in `TableConvertDialog.svelte` (opened by event,
 Split, join and both conversions are rebuilds (`REBUILDING`, `trackChanges.ts`): they pass
 unrecorded, like merging cells and sorting. Inserted rows and columns are recorded as before,
 each one. Ctrl+Enter's page break rides the split and is not recorded either.
+
+## Keys inside a table
+
+- **Backspace** over whole rows or columns (a cell selection that `cutPart` reads as rows or
+  columns, `tableClipboard.ts`) deletes them, as in both word processors, recorded as the
+  row/column delete is; **Delete** empties them, and over every cell takes the table
+  (TipTap's own rule, as LibreOffice does). A cell range only empties, either key.
+- **Ctrl/Cmd+A** steps as LibreOffice does (`selectAllStep`, `tableReorder.ts`): the cell's
+  text, then the table (selected whole, as by its move handle), then the document; an empty
+  cell goes to the table at once. Word selects the document at once.
+- **A tab character** in a cell, where Tab moves on: `tabCharacter`, Word's Ctrl+Tab
+  (Option+Tab on a Mac). A browser off the Mac keeps Ctrl+Tab for its tabs, so there the
+  key works in the desktop app only, and the context menu's Insert ▸ Tab character serves.

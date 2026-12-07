@@ -578,6 +578,7 @@ const pl: Messages = {
     textDirRtl: 'Akapit od prawej do lewej',
     nbsp: 'Spacja nierozdzielająca',
     softHyphen: 'Łącznik opcjonalny',
+    tabCharacter: 'Znak tabulacji',
     dateField: 'Wstaw datę',
     timeField: 'Wstaw godzinę',
     splitView: 'Podziel widok',
