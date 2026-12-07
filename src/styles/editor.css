@@ -1636,12 +1636,12 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
    A translucent overlay via the ::after avoids disturbing the cell border. */
 /* A table selected whole (its move handle) tints every cell of its own the same way. */
 .paper .tiptap .selectedCell,
-.paper .tiptap .tableWrapper.ProseMirror-selectednode > table > tbody > tr > :is(td, th) {
+.paper .tiptap .tableWrapper.ProseMirror-selectednode > table > tbody > tr:not([data-page-break-spacer]) > :is(td, th) {
   position: relative;
 }
 
 .paper .tiptap .selectedCell::after,
-.paper .tiptap .tableWrapper.ProseMirror-selectednode > table > tbody > tr > :is(td, th)::after {
+.paper .tiptap .tableWrapper.ProseMirror-selectednode > table > tbody > tr:not([data-page-break-spacer]) > :is(td, th)::after {
   content: '';
   position: absolute;
   inset: 0;

@@ -932,13 +932,26 @@ type RowSpacer = { columns: number; close: string; open: string; header: { html:
 // spacer, moved out to the table's left edge and as wide as the table.
 function headerCopy(h: { html: string; left: number; width: number }): HTMLElement {
   const el = document.createElement('div');
-  el.style.cssText = `position:absolute;left:${h.left}px;width:${h.width}px;bottom:0;pointer-events:none;z-index:1`;
+  // Opaque, so a selected cell's tint under it stays with that cell.
+  el.style.cssText = `position:absolute;left:${h.left}px;width:${h.width}px;bottom:0;pointer-events:none;z-index:1;background:var(--color-page-bg)`;
   el.innerHTML = h.html;
   for (const c of Array.from(el.querySelectorAll('[contenteditable]'))) c.removeAttribute('contenteditable');
   return el;
 }
 
-function spacerKey(p: { height: number; row?: RowSpacer | null }): string {
+// A header row as its copy shows it: what the editing state paints on the row (a cell
+// selection's tint, a selected node, a resize handle) stays with the row itself.
+function headerRowCopy(row: HTMLElement): string {
+  const copy = row.cloneNode(true) as HTMLElement;
+  for (const el of Array.from(copy.querySelectorAll('.column-resize-handle'))) el.remove();
+  for (const el of [copy, ...Array.from(copy.querySelectorAll<HTMLElement>('.selectedCell, .ProseMirror-selectednode'))]) {
+    el.classList.remove('selectedCell', 'ProseMirror-selectednode');
+    if (!el.classList.length) el.removeAttribute('class');
+  }
+  return copy.outerHTML;
+}
+
+function spacerKey(p:{ height: number; row?: RowSpacer | null }): string {
   if (!p.row) return `s${p.height}`;
   return `r${p.height}|${p.row.columns}|${p.row.close}|${p.row.open}|${p.row.header?.html ?? ''}`;
 }
@@ -1375,7 +1388,7 @@ export const PageBreaks = Extension.create({
           return {
             html: `<table${tableEl.dir ? ` dir="${tableEl.dir}"` : ''} style="width:100%;table-layout:fixed;border-collapse:collapse">`
               + (colgroup?.outerHTML ?? '')
-              + `<tbody>${head.map((r) => r.outerHTML).join('')}</tbody></table>`,
+              + `<tbody>${head.map(headerRowCopy).join('')}</tbody></table>`,
             height: head.reduce((sum, r) => sum + r.offsetHeight, 0),
           };
         }
