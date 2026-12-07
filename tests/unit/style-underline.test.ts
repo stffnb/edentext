@@ -67,3 +67,21 @@ describe('a run opting out of its style', () => {
     for (const back of await roundTrips(src.content, src.styles)) expect(looks(back)).toEqual(want);
   });
 });
+
+// The underline menus' colour keeps the line style and, at a bare caret, recolours the whole run.
+describe('underline colour command', () => {
+  it('sets and clears the colour without losing the line style', async () => {
+    const { open, select } = await import('../trackChangesCases');
+    const { setLineStyle, setUnderlineColor } = await import('../../src/lib/components/formatCommands');
+    const e = open('<p>one two</p>');
+    select(e, 1, 4);
+    setLineStyle(e, 'underline', 'wavy');
+    select(e, 2);
+    setUnderlineColor(e, '#FF0000');
+    select(e, 1, 4);
+    expect(e.getAttributes('underline')).toMatchObject({ lineStyle: 'wavy', lineColor: '#FF0000' });
+    setUnderlineColor(e, null);
+    expect(e.getAttributes('underline')).toMatchObject({ lineStyle: 'wavy', lineColor: null });
+    e.destroy();
+  });
+});

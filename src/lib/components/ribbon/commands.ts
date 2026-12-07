@@ -69,6 +69,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('home', 'emphasis', (m) => m.ribbon.emphasis.title),
   c('home', 'highlight', (m) => m.toolbarExpanded.highlightColor),
   c('home', 'fontColor', (m) => m.toolbarExpanded.fontColor),
+  c('home', 'underlineColor', (m) => m.characterDialog.underlineColor, 'underlineMenu'),
   c('home', 'clearFormatting', (m) => m.toolbarExpanded.clearFormatting),
   c('home', 'bulletList', (m) => m.toolbar.bulletList),
   c('home', 'orderedList', (m) => m.toolbar.orderedList),

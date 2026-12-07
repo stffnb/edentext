@@ -423,7 +423,7 @@ const RIBBON: Record<string, Entry> = {
   'textEffects-outline': same('mark:textStyle.textOutline'), 'textEffects-shadow': same('mark:textStyle.textShadow'),
   'textEffects-glow': same('mark:textStyle.textGlow'), 'textEffects-relief': same('mark:textStyle.relief'), 'textEffects-hidden': same('mark:textStyle.hidden'),
   'textEffects-clear': same('clearFormatting'),
-  highlight: same('mark:highlight'), fontColor: same('mark:textStyle.color'),
+  highlight: same('mark:highlight'), fontColor: same('mark:textStyle.color'), underlineColor: same('mark:underline.lineColor'),
   clearFormatting: check([fmt({ bold: true }), fmt({ clear: true })], (d) => !hasMark('bold')(d)),
   bulletList: same('bulletList'), orderedList: same('orderedList'), setNumberingValue: same('orderedList.start'),
   numberFormat: same('orderedList.numPrefix'),

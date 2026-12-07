@@ -8,13 +8,22 @@ export const LINE_STYLES: LineStyle[] = ['solid', 'double', 'dotted', 'dashed', 
 
 /** The mark has to exist before its line style means anything, so this turns it on too. */
 export function setLineStyle(editor: Editor, mark: 'underline' | 'strike', style: LineStyle): void {
+  setLineAttrs(editor, mark, { lineStyle: style });
+}
+
+/** The underline's own colour (null: the text's); like the line style, it turns the line on. */
+export function setUnderlineColor(editor: Editor, color: string | null): void {
+  setLineAttrs(editor, 'underline', { lineColor: color });
+}
+
+function setLineAttrs(editor: Editor, mark: 'underline' | 'strike', attrs: Record<string, unknown>): void {
   const chain = editor.chain().focus();
   // A bare caret inside a line restyles that whole run, not just the next typed text.
   // With no run to extend over (an empty line) the mark is only stored, and moving
   // the selection would drop it.
   const caret = editor.state.selection.empty && editor.isActive(mark) ? editor.state.selection.from : null;
   if (caret !== null) chain.extendMarkRange(mark);
-  chain.setMark(mark, { lineStyle: style });
+  chain.setMark(mark, attrs);
   if (caret !== null) chain.command(({ tr, commands }) => tr.selection.empty || commands.setTextSelection(caret));
   chain.run();
 }

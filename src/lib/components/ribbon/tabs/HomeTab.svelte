@@ -18,7 +18,7 @@
 
   import { clipboardCommand, readClipboard } from '../../../editor/contextMenuItems';
   import { painterClick, painting } from '../../../editor/formatPainter.svelte';
-  import { LINE_STYLES, canChangeIndent, changeIndent as stepIndent, setLineStyle as applyLineStyle } from '../../formatCommands';
+  import { LINE_STYLES, canChangeIndent, changeIndent as stepIndent, setLineStyle as applyLineStyle, setUnderlineColor } from '../../formatCommands';
   import { BULLET_TYPES } from '../../../utils/bulletListTypes';
   import CharGrid from '../../CharGrid.svelte';
   import { orderedTypesFor, sampleDir, type OrderedListType } from '../../../utils/orderedListTypes';
@@ -73,6 +73,7 @@
 
   let isItalic = $derived(tick >= 0 && !!editor?.isActive('italic'));
   let isUnderline = $derived(tick >= 0 && !!editor?.isActive('underline'));
+  let underlineColor = $derived(isUnderline ? ((editor!.getAttributes('underline').lineColor as string | null) ?? null) : null);
   let isStrike = $derived(tick >= 0 && !!editor?.isActive('strike'));
   let asianSelection = $derived(tick >= 0 && !!editor && hasAsianLanguage(editor.state));
   let emphasis = $derived(tick >= 0 ? editor?.getAttributes('textStyle').emphasis ?? null : null);
@@ -268,7 +269,7 @@
       <RibbonButton cmd="bold" content={boldIcon} title={`${t().toolbar.bold} (${withShortcut('Ctrl+B')})`} active={isBold} onclick={toggleBold} />
       <RibbonButton cmd="italic" content={italicIcon} title={`${t().toolbar.italic} (${withShortcut('Ctrl+I')})`} active={isItalic} onclick={() => editor?.chain().focus().toggleItalic().run()} />
       <div class="rb-menu-wrap" use:clickOutside={'underline'}>
-        <RibbonButton cmd="underline" content={underlineIcon} title={`${t().toolbar.underline} (${withShortcut('Ctrl+U')})`} active={isUnderline} caret caretActive={isMenuOpen('underline')} onclick={() => editor?.chain().focus().toggleUnderline().run()} onCaret={() => toggleMenu('underline')} />
+        <RibbonButton cmd="underline" content={underlineIcon} title={`${t().toolbar.underline} (${withShortcut('Ctrl+U')})`} active={isUnderline} caret caretCmd="underlineMenu" caretActive={isMenuOpen('underline')} onclick={() => editor?.chain().focus().toggleUnderline().run()} onCaret={() => toggleMenu('underline')} />
         {#if isMenuOpen('underline')}
           <div class="ribbon-menu line-menu" use:anchored role="menu">
             {#each LINE_STYLES as s}
@@ -276,6 +277,11 @@
                 <span class="line-sample" style="text-decoration: underline; text-decoration-style: {s}">{t().ribbon.lineStyles[s]}</span>
               </button>
             {/each}
+            <div class="line-color" data-cmd="underlineColor">
+              <span>{t().characterDialog.underlineColor}</span>
+              <ColorPicker {editor} currentColor={underlineColor} defaultColor={underlineColor || '#000000'} title={t().characterDialog.underlineColor} chevronTitle={t().characterDialog.underlineColor}
+                onApply={(c) => { closeMenu(); if (editor) setUnderlineColor(editor, c); }} onClear={() => { closeMenu(); if (editor) setUnderlineColor(editor, null); }} />
+            </div>
           </div>
         {/if}
       </div>
@@ -533,6 +539,7 @@
 
   .line-menu button { padding: 5px 12px; }
   .line-sample { text-underline-offset: 3px; }
+  .line-color { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 8px; border-top: 1px solid var(--w-border, #ddd); margin-top: 2px; }
 
   .bullet-menu { min-width: 150px; }
 

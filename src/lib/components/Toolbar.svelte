@@ -28,7 +28,7 @@
   import IslandMenu from './toolbar/IslandMenu.svelte';
   import { clickOutside, closeMenu, isMenuOpen, toggleMenu } from './ribbon/menu.svelte';
   import { uniformMarkColor } from '../utils/selectionFormat';
-  import { LINE_STYLES, setLineStyle } from './formatCommands';
+  import { LINE_STYLES, setLineStyle, setUnderlineColor } from './formatCommands';
 
   // Bullet-marker tooltip by char, with the char itself as fallback.
   function bulletName(char: string): string {
@@ -113,6 +113,7 @@
   let isBold       = $derived(tick >= 0 && (!!editor?.isActive('bold') || (boldByDefault && !hasNormalWeight)));
   let isItalic     = $derived(tick >= 0 && !!editor?.isActive('italic'));
   let isUnderline  = $derived(tick >= 0 && !!editor?.isActive('underline'));
+  let underlineColor = $derived(isUnderline ? ((editor!.getAttributes('underline').lineColor as string | null) ?? null) : null);
   let isStrike     = $derived(tick >= 0 && !!editor?.isActive('strike'));
   let isBulletList = $derived(tick >= 0 && !!editor?.isActive('bulletList'));
   // A note takes no list, nor a table selected whole.
@@ -247,9 +248,14 @@
           </button>
         {/each}
       {/snippet}
-      <IslandMenu id="underline" cmd="underline" content={underlineGlyph} title={`${t().toolbar.underline} (${withShortcut('Ctrl+U')})`}
+      <IslandMenu id="underline" cmd="underline" caretCmd="underlineMenu" content={underlineGlyph} title={`${t().toolbar.underline} (${withShortcut('Ctrl+U')})`}
         active={isUnderline} onclick={() => editor?.chain().focus().toggleUnderline().run()}>
         {@render lineStyles('underline')}
+        <div class="line-color" data-cmd="underlineColor">
+          <span>{t().characterDialog.underlineColor}</span>
+          <ColorPicker {editor} currentColor={underlineColor} defaultColor={underlineColor || '#000000'} title={t().characterDialog.underlineColor} chevronTitle={t().characterDialog.underlineColor}
+            onApply={(c) => { closeMenu(); if (editor) setUnderlineColor(editor, c); }} onClear={() => { closeMenu(); if (editor) setUnderlineColor(editor, null); }} />
+        </div>
       </IslandMenu>
       <IslandMenu id="strike" cmd="strike" content={strikeGlyph} title={`${t().toolbar.strikethrough} (${withShortcut('Ctrl+Shift+S')})`}
         active={isStrike} onclick={() => editor?.chain().focus().toggleStrike().run()}>
@@ -579,6 +585,7 @@
 {#snippet strikeGlyph()}<s>ab</s>{/snippet}
 
 <style>
+  .line-color { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 8px; border-top: 1px solid var(--w-border); margin-top: 2px; }
   /* Sits inside the header island (which paints the frosted background). Not a
      stacking context: its dropdowns (z:200) must join the header's context so they
      paint above the island scrollbar (z:1) while it stays above the island surface. */
