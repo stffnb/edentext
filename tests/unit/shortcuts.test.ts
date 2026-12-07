@@ -99,6 +99,15 @@ describe('matchesEvent', () => {
     expect(matchesEvent(press({ key: ')', code: 'Numpad0', ctrlKey: true }), DEFAULT_SHORTCUTS.zoomReset)).toBe(true);
   });
 
+  it('takes Ctrl+Alt+letter by its key, unless the layout types a character there', () => {
+    expect(matchesEvent(press({ key: 'm', code: 'KeyM', ctrlKey: true, altKey: true }), DEFAULT_SHORTCUTS.newComment)).toBe(true);
+    // macOS: Cmd+Option+M reads as µ, which Cmd rules out as typing.
+    expect(matchesEvent(press({ key: 'µ', code: 'KeyM', metaKey: true, altKey: true }), DEFAULT_SHORTCUTS.newComment)).toBe(true);
+    // Windows AltGr (Ctrl+Alt) types µ on a German layout and ś on a Polish one.
+    expect(matchesEvent(press({ key: 'µ', code: 'KeyM', ctrlKey: true, altKey: true }), DEFAULT_SHORTCUTS.newComment)).toBe(false);
+    expect(matchesEvent(press({ key: 'ś', code: 'KeyS', ctrlKey: true, altKey: true }), DEFAULT_SHORTCUTS.splitView)).toBe(false);
+  });
+
   it('accepts every spelling of the zoom keys', () => {
     for (const init of [{ key: '+' }, { key: '=' }, { key: 'Unidentified', code: 'NumpadAdd' }]) {
       expect(matchesEvent(press({ ...init, ctrlKey: true }), DEFAULT_SHORTCUTS.zoomIn)).toBe(true);

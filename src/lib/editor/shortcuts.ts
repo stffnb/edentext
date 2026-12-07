@@ -69,6 +69,8 @@ export const DEFAULT_SHORTCUTS = {
   zoomReset: 'Mod-0',
   // LibreOffice's key: Word's Ctrl+Shift+E is the centring TipTap binds.
   recordChanges: 'Mod-Shift-c',
+  // Word's key for a new comment, on the selection or the word at the caret.
+  newComment: 'Mod-Alt-m',
   // Word's key for its command search.
   commandSearch: 'Alt-q',
   // Copilot's key for drafting at the cursor.
@@ -110,6 +112,9 @@ export function matchesEvent(e: KeyboardEvent, combo: string): boolean {
   if (/^F\d+$/.test(key) || key === 'Enter' || key === 'Tab') return e.key === key;
   if (key === 'Space') return e.code === 'Space';
   if (key === '`') return e.code === 'Backquote';
+  // Ctrl+Alt is AltGr on Windows: where the layout types a character there (German µ,
+  // Polish ś), the key is that character's, not a shortcut's.
+  if (alt && e.ctrlKey && !e.metaKey && e.key.length === 1 && e.key.toLowerCase() !== key.toLowerCase()) return false;
   // macOS turns Option+letter into another character (Option+Q types œ).
   if (alt && /^[a-z]$/i.test(key) && e.code === `Key${key.toUpperCase()}`) return true;
   return e.key.toLowerCase() === key.toLowerCase();

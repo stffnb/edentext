@@ -1342,7 +1342,7 @@
   // The comment is written beside its text, which stays in view; a second New Comment
   // moves the open card to the new selection and keeps what is typed in it.
   async function addComment() {
-    if (!editor || editor.state.selection.empty || !(await ensureUserName()) || !editor) return;
+    if (!editor || !editor.can().startCommentDraft() || !(await ensureUserName()) || !editor) return;
     const fresh = !commentDraft(editor.state);
     // A comment nobody can see is worse than none: the new one brings its kind back.
     setShowComments(true);
@@ -2096,6 +2096,8 @@
       [DEFAULT_SHORTCUTS.thesaurus, () => (thesaurusOpen = true)],
       [DEFAULT_SHORTCUTS.splitView, () => (splitView = !splitView)],
       [DEFAULT_SHORTCUTS.recordChanges, toggleRecordChanges],
+      // A header or footer takes no comment, and a reader writes none.
+      [DEFAULT_SHORTCUTS.newComment, () => { if (!hfActive && !readingAlong) void addComment(); }],
       [DEFAULT_SHORTCUTS.zoomIn, () => setZoom(zoom + 10)],
       [DEFAULT_SHORTCUTS.zoomOut, () => setZoom(zoom - 10)],
       [DEFAULT_SHORTCUTS.zoomReset, () => setZoom(100)],

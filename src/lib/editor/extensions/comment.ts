@@ -1,9 +1,10 @@
 import { Mark, mergeAttributes } from '@tiptap/core';
 import type { Node as PMNode, Mark as PMMark } from '@tiptap/pm/model';
-import { Plugin, PluginKey, type EditorState, type SelectionBookmark, type Transaction } from '@tiptap/pm/state';
+import { Plugin, PluginKey, TextSelection, type EditorState, type SelectionBookmark, type Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { authorColor, authorColors } from '../authorColors';
 import { highlightPlugin } from './highlights';
+import { wordRangeAt } from './spellCheck';
 
 // A comment: an annotation on a range of text. A mark, like `bookmark` — both formats
 // store a range (ODF office:annotation + office:annotation-end, DOCX
@@ -150,7 +151,7 @@ declare module '@tiptap/core' {
       /** Appends to the comment's thread, as the reply box in either review view does. */
       replyToComment: (id: string, reply: { author: string; text: string }) => ReturnType;
       removeComment: (id: string) => ReturnType;
-      /** Opens a comment on the selection for writing; nothing changes in the document. */
+      /** Opens a comment on the selection, else the caret's word, for writing; nothing changes in the document. */
       startCommentDraft: () => ReturnType;
       cancelCommentDraft: () => ReturnType;
       /** Comments the text the draft was opened on, which has followed every edit since. */
@@ -248,11 +249,17 @@ export const Comment = Mark.create({
           if (dispatch) for (const r of ranges) removeCommentMark(tr, state.doc, r);
           return true;
         },
+      // At a bare caret the word it stands in or touches is commented, and selected.
       startCommentDraft:
         () =>
         ({ tr, state, dispatch }) => {
-          if (state.selection.empty) return false;
-          if (dispatch) tr.setMeta(draftKey, state.selection.getBookmark());
+          let sel = state.selection;
+          if (sel.empty) {
+            const word = wordRangeAt(state, sel.from);
+            if (!word) return false;
+            sel = TextSelection.create(state.doc, word.from, word.to);
+          }
+          if (dispatch) tr.setSelection(sel).setMeta(draftKey, sel.getBookmark());
           return true;
         },
       cancelCommentDraft:

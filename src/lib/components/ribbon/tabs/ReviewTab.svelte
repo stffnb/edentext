@@ -35,7 +35,8 @@
     onReviewSettings?: () => void;
   } = $props();
 
-  let hasSelection = $derived(tick >= 0 && !!editor && !editor.state.selection.empty);
+  // A selection, or a word at the caret, which is what a comment then covers.
+  let canComment = $derived(tick >= 0 && !!editor?.schema.marks.comment && editor.can().startCommentDraft());
   // Accepting a change stays possible even where the view hides it, as it is in Word.
   let anyRevisions = $derived(tick >= 0 && !!editor && hasRevisions(editor));
   let hasComments = $derived(tick >= 0 && !!editor && comments(editor.state.doc).length > 0);
@@ -172,8 +173,8 @@
     icon="comment"
     cmd="newComment"
     label={t().comments.newComment}
-    title={hasSelection ? t().comments.newComment : t().comments.needsSelection}
-    disabled={!editor || !hasSelection}
+    title={canComment ? `${t().comments.newComment} — ${shortcutHint('newComment')}` : t().comments.needsSelection}
+    disabled={!editor || !canComment}
     onclick={() => onNewComment?.()}
   />
   </ReadGate>
