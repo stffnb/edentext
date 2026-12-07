@@ -23,12 +23,15 @@
     editor,
     top,
     left,
+    below = false,
     tick,
     onDialog,
   }: {
     editor: Editor | null;
     top: number;
     left: number;
+    /** Hangs under `top` instead of above it. */
+    below?: boolean;
     tick: number;
     onDialog: (which: 'split' | 'sort' | 'formula') => void;
   } = $props();
@@ -83,6 +86,7 @@
 
 <div
   class="table-toolbar ui-zoom"
+  class:below
   use:keepInView={left}
   style="top: calc({top}px / var(--zoomed, 1)); left: calc({left}px / var(--zoomed, 1));"
   role="toolbar"
@@ -336,6 +340,8 @@
 {#snippet check(on: boolean)}<span class="menu-check">{on ? '✓' : ''}</span>{/snippet}
 
 <style>
+  /* Under the table, where the line above it would be covered (Editor.svelte). */
+  .table-toolbar.below { transform: none; }
   .table-toolbar {
     /* The island's menu triggers take the floating toolbars' button size. */
     --toolbar-btn-size: 1.7rem;

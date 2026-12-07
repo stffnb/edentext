@@ -950,7 +950,7 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
 
   // --- Floating table-editing toolbar ---
   // Shown when the selection is inside a table; positioned just above that table.
-  let tableUi = $state<{ visible: boolean; top: number; left: number; bottom: number }>({ visible: false, top: 0, left: 0, bottom: 0 });
+  let tableUi = $state<{ visible: boolean; top: number; left: number; bottom: number; below?: boolean }>({ visible: false, top: 0, left: 0, bottom: 0 });
   let tableUiRaf = 0;
   // The popover the table toolbar has open, in its place. One at a time.
   let tableDialog = $state<'split' | 'sort' | 'formula' | null>(null);
@@ -981,6 +981,8 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
   let tableDialogTop = $derived.by(() => {
     const c = scrollers[activePane];
     if (!c || !tableDialogH) return tableUi.top;
+    // Under the table, as the bar is: the +dialogH cancels the hang-above transform.
+    if (tableUi.below) return tableUi.top + tableDialogH + 6;
     const pad = parseFloat(getComputedStyle(c).paddingTop) || 0;
     const clamped = c.scrollTop + pad + tableDialogH + 6;
     if (clamped <= tableUi.top) return tableUi.top;
@@ -1027,8 +1029,23 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
     const tRect = dom.getBoundingClientRect();
     const cRect = container.getBoundingClientRect();
     const left = tRect.left - cRect.left - container.clientLeft + container.scrollLeft;
-    // Default: anchor just above the table's top-left corner.
+    // Default: anchor just above the table's top-left corner, or below the table where the
+    // line right above it would be covered and the space below is in view.
     let top = tRect.top - cRect.top + container.scrollTop;
+    let below = false;
+    try {
+      const barH = document.querySelector('.table-toolbar')?.getBoundingClientRect().height || 40;
+      const fromSel = cellsView(ed.state).selection.$from;
+      let d = fromSel.depth;
+      while (d > 0 && fromSel.node(d).type.name !== 'table') d--;
+      const before = d > 0 ? Selection.findFrom(ed.state.doc.resolve(fromSel.before(d)), -1, true) : null;
+      const lineBottom = before ? coordsAt(view, before.head).bottom : -Infinity;
+      const covered = lineBottom > tRect.top - barH - 6 && lineBottom <= tRect.top + 1;
+      if (covered && tRect.bottom + barH + 6 <= cRect.bottom) {
+        below = true;
+        top = tRect.bottom - cRect.top + container.scrollTop + 6;
+      }
+    } catch { /* keep the anchor above */ }
 
     // When a table spans page breaks, keep the toolbar on the cursor's page rather
     // than the table's first page. If the cursor's page differs from the table's start
@@ -1047,11 +1064,12 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
           const pageContentTopDoc = (pageBoxes[cursorPage - 1]?.top ?? 0) + cmToPx(marginsAt(cursorPage).top);
           const tiptapTopInContainer = tiptapRect.top - cRect.top + container.scrollTop;
           top = tiptapTopInContainer + pageContentTopDoc * z;
+          below = false;
         }
       } catch { /* fall back to the table-top anchor */ }
     }
 
-    tableUi = { visible: true, top, left, bottom: tRect.bottom - cRect.top + container.scrollTop };
+    tableUi = { visible: true, top, left, bottom: tRect.bottom - cRect.top + container.scrollTop, below };
   }
 
   // A frame toolbar anchors above the rotate grip (it protrudes above the frame) so it
@@ -2226,6 +2244,7 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
       tick={uiTick}
       top={tableUi.top}
       left={tableUi.left}
+      below={tableUi.below}
       onDialog={(which) => (tableDialog = which)}
     />
   {/if}
