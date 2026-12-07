@@ -588,6 +588,7 @@ const fr: Messages = {
     lineHeight: (n) => `Interligne ${String(n).replace('.', ',')}`,
     styleStandard: 'Style de paragraphe par défaut',
     resetParagraph: 'Rétablir la mise en forme du paragraphe',
+    clearCharFormatting: 'Effacer la mise en forme des caractères',
     textDirLtr: 'Paragraphe de gauche à droite',
     textDirRtl: 'Paragraphe de droite à gauche',
     nbsp: 'Espace insécable',

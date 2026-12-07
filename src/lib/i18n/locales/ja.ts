@@ -586,6 +586,7 @@ const ja: Messages = {
     lineHeight: (n) => `行間 ${n}`,
     styleStandard: '標準の段落スタイル',
     resetParagraph: '段落書式をリセット',
+    clearCharFormatting: '文字書式をクリア',
     textDirLtr: '左から右への段落',
     textDirRtl: '右から左への段落',
     nbsp: '改行なしスペース',

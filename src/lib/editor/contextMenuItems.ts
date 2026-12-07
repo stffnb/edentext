@@ -24,6 +24,8 @@ import { toDateValue } from '../utils/dateTime';
 import { OPEN_BOOKMARK_DIALOG_EVENT, bookmarkNames } from './extensions/bookmark';
 import { OPEN_CROSS_REF_DIALOG_EVENT, hasRefTargets } from './extensions/crossReference';
 import { OPEN_THESAURUS_EVENT } from '../spell/thesaurus';
+import { OPEN_CHARACTER_DIALOG_EVENT } from './extensions/textEffects';
+import { OPEN_PARAGRAPH_DIALOG_EVENT } from './extensions/paragraphStyle';
 import { outerOrderedListAt } from './extensions/listStyle';
 import { askNumberingValue, askNumberFormat } from './numberingValue';
 import { changesAt } from './extensions/trackChanges';
@@ -238,12 +240,10 @@ export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; g
       hint: shortcutHint('thesaurus'),
       run: () => window.dispatchEvent(new CustomEvent(OPEN_THESAURUS_EVENT)),
     },
-    {
-      kind: 'item',
-      label: m.clearFormatting,
-      hint: shortcutHint('clearFormatting'),
-      run: () => editor.commands.clearDirectFormatting(),
-    },
+    { kind: 'sep' },
+    { kind: 'item', label: `${t().characterDialog.title}…`, hint: shortcutHint('characterDialog'), run: () => window.dispatchEvent(new Event(OPEN_CHARACTER_DIALOG_EVENT)) },
+    { kind: 'item', label: `${t().paragraphDialog.title}…`, run: () => window.dispatchEvent(new Event(OPEN_PARAGRAPH_DIALOG_EVENT)) },
+    { kind: 'item', label: m.clearFormatting, hint: shortcutHint('clearFormatting'), run: () => editor.commands.clearDirectFormatting() },
   );
 
   return reading() ? entries.map(readOnly) : entries;

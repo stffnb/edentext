@@ -584,6 +584,7 @@ const it: Messages = {
     lineHeight: (n) => `Interlinea ${String(n).replace('.', ',')}`,
     styleStandard: 'Stile di paragrafo predefinito',
     resetParagraph: 'Ripristina la formattazione del paragrafo',
+    clearCharFormatting: 'Cancella la formattazione dei caratteri',
     textDirLtr: 'Paragrafo da sinistra a destra',
     textDirRtl: 'Paragrafo da destra a sinistra',
     nbsp: 'Spazio unificatore',

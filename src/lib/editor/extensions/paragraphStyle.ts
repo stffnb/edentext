@@ -24,11 +24,15 @@ declare module '@tiptap/core' {
     paragraphStyle: {
       setParagraphStyle: (name: string) => ReturnType;
       clearDirectFormatting: () => ReturnType;
+      clearCharacterFormatting: () => ReturnType;
       clearParagraphFormatting: () => ReturnType;
       applyNextStyle: (before: PMNode) => ReturnType;
     };
   }
 }
+
+// Opens the paragraph dialog of whichever chrome is shown (the context menu's Paragraph…).
+export const OPEN_PARAGRAPH_DIALOG_EVENT = 'odf-open-paragraph-dialog';
 
 export const ParagraphStyle = Extension.create<{ types: string[]; sheet: () => StyleSheet }>({
   name: 'paragraphStyle',
@@ -93,19 +97,20 @@ export const ParagraphStyle = Extension.create<{ types: string[]; sheet: () => S
       },
 
       // Word/LibreOffice Ctrl+M: drop hard formatting, keep the style assignment.
-      // A bare cursor clears the whole block (LibreOffice) — marks need a range —
-      // and the caret is restored afterwards. Links survive: they carry the URL.
-      clearDirectFormatting: () => ({ editor, state, chain }) => {
-        const { from, to } = state.selection;
-        const start = state.selection.$from.start();
-        const end = state.selection.$to.end();
+      clearDirectFormatting: () => ({ chain }) => chain().clearCharacterFormatting().clearParagraphFormatting().run(),
+      // Word's Ctrl+Space: the runs' own formatting goes. A selection clears its own text;
+      // a bare cursor the whole block (LibreOffice), as marks need a range, and the caret
+      // is restored afterwards. Links survive: they carry the URL.
+      clearCharacterFormatting: () => ({ editor, state, chain }) => {
+        const { from, to, empty } = state.selection;
+        const start = empty ? state.selection.$from.start() : from;
+        const end = empty ? state.selection.$to.end() : to;
         const run = chain().focus().setTextSelection({ from: start, to: end });
         // Formatting only: a link, a bookmark, a comment and a tracked change are content,
         // not formatting, and neither word processor drops them here.
         for (const mark of Object.keys(editor.schema.marks)) {
           if (!UNFORMATTED_MARKS.has(mark)) run.unsetMark(mark);
         }
-        for (const type of this.options.types) run.resetAttributes(type, DIRECT_ATTRS);
         if (start !== end) run.setTextSelection({ from, to });
         return run.run();
       },

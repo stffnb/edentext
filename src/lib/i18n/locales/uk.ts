@@ -590,6 +590,7 @@ const uk: Messages = {
     lineHeight: (n) => `Міжрядковий інтервал ${String(n).replace('.', ',')}`,
     styleStandard: 'Типовий стиль абзацу',
     resetParagraph: 'Скинути формат абзацу',
+    clearCharFormatting: 'Очистити формат символів',
     textDirLtr: 'Абзац зліва направо',
     textDirRtl: 'Абзац справа наліво',
     nbsp: 'Нерозривний пробіл',

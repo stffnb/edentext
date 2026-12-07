@@ -22,7 +22,8 @@ export const DEFAULT_SHORTCUTS = {
   // Word's key: cycles the selection (the word at the caret) through the cases it rewrites.
   changeCase: 'Shift-F3',
   clearFormatting: 'Mod-m',
-  clearFormattingAlt: 'Mod-Space',
+  // Word's Ctrl+Space: the character formatting alone (Ctrl+Q the paragraph's).
+  clearCharFormatting: 'Mod-Space',
   // Word's keys for all caps, small caps, double underline and a size step of 1 pt.
   allCaps: 'Mod-Shift-a',
   smallCaps: 'Mod-Shift-k',

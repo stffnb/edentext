@@ -598,6 +598,7 @@ const pl: Messages = {
     lineHeight: (n) => `Interlinia ${String(n).replace('.', ',')}`,
     styleStandard: 'Domyślny styl akapitu',
     resetParagraph: 'Przywróć formatowanie akapitu',
+    clearCharFormatting: 'Wyczyść formatowanie znaków',
     textDirLtr: 'Akapit od lewej do prawej',
     textDirRtl: 'Akapit od prawej do lewej',
     nbsp: 'Spacja nierozdzielająca',

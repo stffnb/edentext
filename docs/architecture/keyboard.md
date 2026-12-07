@@ -38,7 +38,8 @@ action with `setRepeatAction`. Relative steps repeat as the absolute value they 
 
 Ctrl+Shift+A/K (all caps, small caps, a toggle on the first run's `caps`), Ctrl+Shift+D
 (double underline), Ctrl+] / Ctrl+[ (1 pt, 1–400), Ctrl+Q (paragraph's direct
-formatting: `clearParagraphFormatting`, Control+Q on a Mac where Cmd+Q quits), F12 (Save
+formatting: `clearParagraphFormatting`, Control+Q on a Mac where Cmd+Q quits), Ctrl+Space
+(the runs' alone: `clearCharacterFormatting`; Ctrl+M clears both; a selection its own text), F12 (Save
 As in the document's format), Ctrl+Alt+N (new document), Ctrl+G (go to page: a number or
 +n/−n, also a click on the status bar's page; Cmd+Option+G on a Mac, whose Cmd+G is find
 next), F7 (next misspelt word: selected, its suggestions in the context menu with Ignore

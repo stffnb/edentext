@@ -587,6 +587,7 @@ const en = {
     lineHeight: (n: number) => `Line spacing ${n}`,
     styleStandard: 'Default paragraph style',
     resetParagraph: 'Reset paragraph formatting',
+    clearCharFormatting: 'Clear character formatting',
     textDirLtr: 'Left-to-right paragraph',
     textDirRtl: 'Right-to-left paragraph',
     nbsp: 'Non-breaking space',

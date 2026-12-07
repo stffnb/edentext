@@ -584,6 +584,7 @@ const es: Messages = {
     lineHeight: (n) => `Interlineado ${String(n).replace('.', ',')}`,
     styleStandard: 'Estilo de párrafo predeterminado',
     resetParagraph: 'Restablecer el formato de párrafo',
+    clearCharFormatting: 'Borrar el formato de caracteres',
     textDirLtr: 'Párrafo de izquierda a derecha',
     textDirRtl: 'Párrafo de derecha a izquierda',
     nbsp: 'Espacio de no separación',

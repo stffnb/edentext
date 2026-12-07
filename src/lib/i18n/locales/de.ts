@@ -584,6 +584,7 @@ const de: Messages = {
     lineHeight: (n) => `Zeilenabstand ${String(n).replace('.', ',')}`,
     styleStandard: 'Standard-Absatzvorlage',
     resetParagraph: 'Absatzformat zurücksetzen',
+    clearCharFormatting: 'Zeichenformat löschen',
     textDirLtr: 'Absatz von links nach rechts',
     textDirRtl: 'Absatz von rechts nach links',
     nbsp: 'Geschütztes Leerzeichen',

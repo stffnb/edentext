@@ -604,6 +604,7 @@ const ar: Messages = {
     lineHeight: (n) => `تباعد الأسطر ${String(n).replace('.', '٫')}`,
     styleStandard: 'نمط الفقرة الافتراضي',
     resetParagraph: 'إعادة تعيين تنسيق الفقرة',
+    clearCharFormatting: 'مسح تنسيق الأحرف',
     textDirLtr: 'فقرة من اليسار إلى اليمين',
     textDirRtl: 'فقرة من اليمين إلى اليسار',
     nbsp: 'مسافة غير منقسمة',

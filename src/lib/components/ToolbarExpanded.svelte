@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { OPEN_PARAGRAPH_DIALOG_EVENT } from '../editor/extensions/paragraphStyle';
   import ReadGate from './ReadGate.svelte';
   import type { Editor } from '@tiptap/core';
   import HomeTools from './toolbar/HomeTools.svelte';
@@ -7,7 +8,6 @@
   import ReferenceTools from './toolbar/ReferenceTools.svelte';
   import ReviewTools from './toolbar/ReviewTools.svelte';
   import ViewTools from './toolbar/ViewTools.svelte';
-  import ParagraphDialog from './ParagraphDialog.svelte';
   import { OPEN_TABS_DIALOG_EVENT } from '../editor/extensions/tabStops';
   import { CATEGORIES, type Category } from './toolbar/island';
   import { closeMenu } from './ribbon/menu.svelte';
@@ -96,7 +96,7 @@
     onToggleNavigator?: () => void;
   } = $props();
 
-  let paragraphDialogOpen = $state(false);
+  const openParagraph = () => window.dispatchEvent(new Event(OPEN_PARAGRAPH_DIALOG_EVENT));
   const openTabs = () => window.dispatchEvent(new CustomEvent(OPEN_TABS_DIALOG_EVENT));
 </script>
 
@@ -118,7 +118,7 @@
 
   {#if editor}
     {#if category === 'home'}
-      <HomeTools {editor} {tick} {asianDocument} bind:showFormattingMarks {onFind} onParagraphDialog={() => (paragraphDialogOpen = true)} />
+      <HomeTools {editor} {tick} {asianDocument} bind:showFormattingMarks {onFind} onParagraphDialog={openParagraph} />
     {:else if category === 'insert'}
       <ReadGate>
       <InsertTools {editor} {tick} {hfActive} {pageMargins} {pageOrientation} {pageFormat} bind:hfDistances bind:differentFirstPage bind:differentOddEven
@@ -127,7 +127,7 @@
     {:else if category === 'layout'}
       <ReadGate>
       <LayoutTools {editor} {tick} {hfActive} bind:pageMargins bind:pageOrientation bind:pageFormat bind:extraHfSections bind:hyphenate bind:pageRtl
-        bind:pageNumbering bind:pageDecor bind:lineNumbering bind:foldMarks onParagraphDialog={() => (paragraphDialogOpen = true)} />
+        bind:pageNumbering bind:pageDecor bind:lineNumbering bind:foldMarks onParagraphDialog={openParagraph} />
       </ReadGate>
     {:else if category === 'references'}
       <ReadGate>
@@ -140,8 +140,6 @@
     {/if}
   {/if}
 </div>
-
-<ParagraphDialog bind:open={paragraphDialogOpen} {editor} {tick} onTabs={openTabs} />
 
 <style>
   /* Inner content of the second toolbar row; the surrounding .toolbar-secondary

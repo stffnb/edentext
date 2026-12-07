@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { OPEN_PARAGRAPH_DIALOG_EVENT } from '../../editor/extensions/paragraphStyle';
   import type { Editor } from '@tiptap/core';
   import { NodeSelection } from '@tiptap/pm/state';
   import Icon from './Icon.svelte';
@@ -17,7 +18,6 @@
   import HeaderFooterTab from './tabs/HeaderFooterTab.svelte';
   import FrameTabs from './tabs/FrameTabs.svelte';
   import UiLanguagePicker from '../UiLanguagePicker.svelte';
-  import ParagraphDialog from '../ParagraphDialog.svelte';
   import { OPEN_TABS_DIALOG_EVENT } from '../../editor/extensions/tabStops';
   import CommandSearch from './CommandSearch.svelte';
   import { runShortcut } from '../shortcutList';
@@ -212,7 +212,7 @@
   });
 
   let docNameSizerWidth = $state(0);
-  let paragraphDialogOpen = $state(false);
+  const openParagraph = () => window.dispatchEvent(new Event(OPEN_PARAGRAPH_DIALOG_EVENT));
   const openTabs = () => window.dispatchEvent(new CustomEvent(OPEN_TABS_DIALOG_EVENT));
 
   let collapsed = $state(loadRibbonCollapsed());
@@ -509,11 +509,11 @@
   {#if !collapsed}
   <div class="ribbon-body" id="ribbon-panel" role="tabpanel" aria-labelledby="ribbon-tab-{tab}" use:pinPanels>
     {#if tab === 'home'}
-      <HomeTab {editor} {tick} asianDocument={isAsianTag(tagForLanguage(documentLanguage) ?? '') || isAsianTag(locale())} scripts={numberingScripts(documentLanguage, documentLanguageOther, locale())} bind:showFormattingMarks {onManageStyles} {onFind} onParagraphDialog={() => (paragraphDialogOpen = true)} />
+      <HomeTab {editor} {tick} asianDocument={isAsianTag(tagForLanguage(documentLanguage) ?? '') || isAsianTag(locale())} scripts={numberingScripts(documentLanguage, documentLanguageOther, locale())} bind:showFormattingMarks {onManageStyles} {onFind} onParagraphDialog={openParagraph} />
     {:else if tab === 'insert'}
       <InsertTab {editor} {tick} {hfActive} {pageMargins} {pageOrientation} {pageFormat} bind:hfDistances bind:differentFirstPage bind:differentOddEven {onEditZone} {onManageTableStyles} {onAutoText} />
     {:else if tab === 'layout'}
-      <LayoutTab {editor} {tick} {hfActive} bind:pageMargins bind:pageOrientation bind:pageFormat bind:extraHfSections bind:hyphenate bind:pageRtl bind:pageNumbering bind:pageDecor bind:lineNumbering bind:foldMarks onParagraphDialog={() => (paragraphDialogOpen = true)} />
+      <LayoutTab {editor} {tick} {hfActive} bind:pageMargins bind:pageOrientation bind:pageFormat bind:extraHfSections bind:hyphenate bind:pageRtl bind:pageNumbering bind:pageDecor bind:lineNumbering bind:foldMarks onParagraphDialog={openParagraph} />
     {:else if tab === 'references'}
       <ReferencesTab {editor} {tick} {hfActive} {onNoteOptions} {onHeadingNumbering} />
     {:else if tab === 'review'}
@@ -556,8 +556,6 @@
     {/if}
   </div>
   {/if}
-
-  <ParagraphDialog bind:open={paragraphDialogOpen} {editor} {tick} onTabs={openTabs} />
 </div>
 
 <style>

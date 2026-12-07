@@ -71,7 +71,7 @@ the tooltips (via `withShortcut`, which localizes Ctrl/Shift/Alt and swaps in �
 
 ## Right-click context menu (`contextMenuItems.ts`, `components/ContextMenu.svelte`)
 
-Word's text context menu: clipboard, link, clear formatting — with the spelling
+Word's text context menu: clipboard, link, Character… and Paragraph… (`OPEN_PARAGRAPH_DIALOG_EVENT`, both dialogs in `EventDialogs.svelte`), clear formatting — with the spelling
 suggestions merged in as the first section (the old `SpellContextMenu.svelte`).
 One level of submenu (`sub`, used for AI), opening on hover or →, flipping left/up at the
 window edge; a disabled `sub` keeps its `title` tooltip via `aria-disabled`. An item with `checked` is a `menuitemcheckbox`; its panel keeps a tick column (the navigator's options).

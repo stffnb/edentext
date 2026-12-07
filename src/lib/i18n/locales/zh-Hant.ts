@@ -586,6 +586,7 @@ const zhHant: Messages = {
     lineHeight: (n) => `行距 ${n}`,
     styleStandard: '預設段落樣式',
     resetParagraph: '重設段落格式',
+    clearCharFormatting: '清除字元格式',
     textDirLtr: '由左至右的段落',
     textDirRtl: '由右至左的段落',
     nbsp: '不分行空格',

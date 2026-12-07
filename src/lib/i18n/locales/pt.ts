@@ -584,6 +584,7 @@ const pt: Messages = {
     lineHeight: (n) => `Espaçamento ${String(n).replace('.', ',')}`,
     styleStandard: 'Estilo de parágrafo predefinido',
     resetParagraph: 'Repor a formatação do parágrafo',
+    clearCharFormatting: 'Limpar a formatação de caracteres',
     textDirLtr: 'Parágrafo da esquerda para a direita',
     textDirRtl: 'Parágrafo da direita para a esquerda',
     nbsp: 'Espaço não separável',

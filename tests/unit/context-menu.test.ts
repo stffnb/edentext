@@ -70,6 +70,7 @@ describe('context menu items', () => {
     const editor = makeEditor(para('Hello'));
     editor.commands.setTextSelection({ from: 1, to: 6 });
     editor.commands.setFontSize('20pt');
+    expect(labels(buildContextMenu(editor))).toEqual(expect.arrayContaining(['Character…', 'Paragraph…']));
     item(buildContextMenu(editor), 'Clear Formatting')!.run();
     expect(JSON.stringify(editor.getJSON())).not.toContain('20pt');
     editor.destroy();

@@ -9,6 +9,8 @@
   import CaptionDialog from './CaptionDialog.svelte';
   import FormControlDialog from './FormControlDialog.svelte';
   import CharacterDialog from './CharacterDialog.svelte';
+  import ParagraphDialog from './ParagraphDialog.svelte';
+  import { OPEN_PARAGRAPH_DIALOG_EVENT } from '../editor/extensions/paragraphStyle';
   import TablePropertiesDialog from './TablePropertiesDialog.svelte';
   import TableConvertDialog from './TableConvertDialog.svelte';
   import DateFieldDialog from './DateFieldDialog.svelte';
@@ -54,6 +56,7 @@
   let controlOpen = $state(false);
   let controlPos = $state<number | null>(null);
   let charOpen = $state(false);
+  let paraOpen = $state(false);
   let tablePropsOpen = $state(false);
   let tablePropsTab = $state<TablePropertiesTab>('table');
   let convertMode = $state<'toTable' | 'toText' | null>(null);
@@ -153,6 +156,7 @@
     const onTabs = () => (tabsOpen = true);
     const onCaption = () => (captionOpen = true);
     const onChar = () => (charOpen = true);
+    const onPara = () => (paraOpen = true);
     const onTableProps = (e: Event) => {
       tablePropsTab = (e as CustomEvent<TablePropertiesTab | null>).detail ?? 'table';
       tablePropsOpen = true;
@@ -178,6 +182,7 @@
     };
     window.addEventListener(OPEN_FORM_CONTROL_DIALOG_EVENT, onControl);
     window.addEventListener(OPEN_CHARACTER_DIALOG_EVENT, onChar);
+    window.addEventListener(OPEN_PARAGRAPH_DIALOG_EVENT, onPara);
     window.addEventListener(OPEN_TABLE_PROPERTIES_EVENT, onTableProps);
     const onConvert = (e: Event) => (convertMode = (e as CustomEvent<'toTable' | 'toText'>).detail);
     window.addEventListener(OPEN_TABLE_CONVERT_EVENT, onConvert);
@@ -201,6 +206,7 @@
       window.removeEventListener(OPEN_CAPTION_DIALOG_EVENT, onCaption);
       window.removeEventListener(OPEN_FORM_CONTROL_DIALOG_EVENT, onControl);
       window.removeEventListener(OPEN_CHARACTER_DIALOG_EVENT, onChar);
+      window.removeEventListener(OPEN_PARAGRAPH_DIALOG_EVENT, onPara);
       window.removeEventListener(OPEN_TABLE_PROPERTIES_EVENT, onTableProps);
     };
   });
@@ -218,4 +224,5 @@
 <TableConvertDialog bind:mode={convertMode} {editor} />
 <FormControlDialog bind:open={controlOpen} {editor} pos={controlPos} />
 <CharacterDialog bind:open={charOpen} {editor} {tick} />
+<ParagraphDialog bind:open={paraOpen} {editor} {tick} onTabs={() => (tabsOpen = true)} />
 <TablePropertiesDialog bind:open={tablePropsOpen} bind:tab={tablePropsTab} {editor} {tick} />

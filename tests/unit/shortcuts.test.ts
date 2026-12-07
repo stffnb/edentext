@@ -43,7 +43,7 @@ describe('keyboard overview', () => {
     const rows = SHORTCUT_GROUPS.flatMap((g) => g.rows);
     const ids = rows.flatMap((r) => (r.id ? [r.id] : []));
     expect(ids.sort()).toEqual(Object.keys(DEFAULT_SHORTCUTS).sort());
-    const combos = rows.map(rowCombo).filter((c, i) => rows[i].id !== 'clearFormattingAlt');
+    const combos = rows.map(rowCombo);
     expect(new Set(combos).size).toBe(combos.length);
   });
 });
@@ -89,6 +89,27 @@ describe('repeat last action', () => {
     editor.commands.keyboardShortcut('Mod-y');
     expect(editor.isActive('italic')).toBe(true);
     expect(repeatLast(open('<p>x</p>'))).toBe(false);
+    editor.destroy();
+  });
+});
+
+// Ctrl+M clears both, Ctrl+Space the runs' formatting, Ctrl+Q the paragraph's; a selection
+// clears its own text, a bare caret the whole block.
+describe('clearing direct formatting', () => {
+  const html = '<p style="text-align: center"><strong>abc</strong> <strong>def</strong></p>';
+  const bold = (editor: ReturnType<typeof open>, from: number, to: number) => editor.state.doc.rangeHasMark(from, to, editor.schema.marks.bold);
+  it.each([
+    ['clearFormatting', 1, 4, false, null],
+    ['clearCharFormatting', 1, 4, false, 'center'],
+    ['clearCharFormatting', 1, undefined, false, 'center'],
+    ['resetParagraph', 1, 4, true, null],
+  ] as const)('%s from %i to %s', (id, from, to, keepsFirst, align) => {
+    const editor = open(html);
+    select(editor, from, to);
+    editor.commands.keyboardShortcut(DEFAULT_SHORTCUTS[id]);
+    expect(bold(editor, 1, 4)).toBe(keepsFirst);
+    expect(bold(editor, 5, 8)).toBe(keepsFirst || to !== undefined);
+    expect(editor.state.doc.child(0).attrs.textAlign ?? null).toBe(align);
     editor.destroy();
   });
 });

@@ -60,7 +60,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     r('fontShrink1', (m) => m.keys.fontShrink1),
     r('characterDialog', (m) => m.characterDialog.title),
     r('clearFormatting', (m) => m.toolbarExpanded.clearFormatting),
-    r('clearFormattingAlt', (m) => m.toolbarExpanded.clearFormatting),
+    r('clearCharFormatting', (m) => m.keys.clearCharFormatting),
   ] },
   { title: (m) => m.keys.groups.paragraph, rows: [
     r('alignLeft', (m) => m.align.alignTo(m.align.left)),

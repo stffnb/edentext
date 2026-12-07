@@ -586,6 +586,7 @@ const ko: Messages = {
     lineHeight: (n) => `줄 간격 ${n}`,
     styleStandard: '기본 단락 스타일',
     resetParagraph: '단락 서식 초기화',
+    clearCharFormatting: '문자 서식 지우기',
     textDirLtr: '왼쪽에서 오른쪽 단락',
     textDirRtl: '오른쪽에서 왼쪽 단락',
     nbsp: '줄 바꿈 없는 공백',

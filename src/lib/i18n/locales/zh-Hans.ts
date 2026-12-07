@@ -585,6 +585,7 @@ const zhHans: Messages = {
     lineHeight: (n) => `行距 ${n}`,
     styleStandard: '默认段落样式',
     resetParagraph: '重置段落格式',
+    clearCharFormatting: '清除字符格式',
     textDirLtr: '从左到右的段落',
     textDirRtl: '从右到左的段落',
     nbsp: '不间断空格',

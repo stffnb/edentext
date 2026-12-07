@@ -588,6 +588,7 @@ const el: Messages = {
     lineHeight: (n) => `Διάστιχο ${String(n).replace('.', ',')}`,
     styleStandard: 'Προεπιλεγμένο στυλ παραγράφου',
     resetParagraph: 'Επαναφορά μορφοποίησης παραγράφου',
+    clearCharFormatting: 'Απαλοιφή μορφοποίησης χαρακτήρων',
     textDirLtr: 'Παράγραφος από αριστερά προς τα δεξιά',
     textDirRtl: 'Παράγραφος από δεξιά προς τα αριστερά',
     nbsp: 'Αδιαίρετο διάστημα',

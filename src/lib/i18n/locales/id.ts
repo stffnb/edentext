@@ -584,6 +584,7 @@ const id: Messages = {
     lineHeight: (n) => `Spasi baris ${String(n).replace('.', ',')}`,
     styleStandard: 'Gaya paragraf bawaan',
     resetParagraph: 'Atur ulang format paragraf',
+    clearCharFormatting: 'Hapus format karakter',
     textDirLtr: 'Paragraf kiri ke kanan',
     textDirRtl: 'Paragraf kanan ke kiri',
     nbsp: 'Spasi tak terputus',

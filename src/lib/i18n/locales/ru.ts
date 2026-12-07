@@ -590,6 +590,7 @@ const ru: Messages = {
     lineHeight: (n) => `Межстрочный интервал ${String(n).replace('.', ',')}`,
     styleStandard: 'Стиль абзаца по умолчанию',
     resetParagraph: 'Сбросить формат абзаца',
+    clearCharFormatting: 'Очистить формат символов',
     textDirLtr: 'Абзац слева направо',
     textDirRtl: 'Абзац справа налево',
     nbsp: 'Неразрывный пробел',
