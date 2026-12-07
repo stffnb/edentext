@@ -173,7 +173,7 @@ ships with both Windows and macOS, and the default of current Japanese Office.
 Tables preserve spans, widths, margins, borders, shading, header rows, formulas, number formats,
 and list content; see `tables.md`. Frames preserve inline versus floating anchoring, geometry,
 wrap, captions, and shape semantics; see `frames.md`. Formulas, bookmarks, cross-references,
-captions, indexes, bibliography, ruby, placeholders, revisions, and notes retain their semantic
+captions, indexes, bibliography, ruby, placeholders, form controls, revisions, and notes retain their semantic
 nodes where the format supports them; their focused documents define fallback behavior.
 
 List levels: DOCX numbers nine (`w:ilvl` 0–8), ODF ten. The editor indents to the ninth
