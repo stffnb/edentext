@@ -5,11 +5,11 @@
   import RibbonButton from '../RibbonButton.svelte';
   import { anchored, clickOutside, isMenuOpen, toggleMenu, closeMenu } from '../menu.svelte';
   import { uniformBlockAttr } from '../../../utils/selectionFormat';
-  import { MARGIN_PRESETS, columnState, sectionAt, sectionValue, withSectionProps } from '../../sectionSetup';
+  import { MARGIN_PRESETS, SECTION_STARTS, columnState, insertSectionBreak, sectionAt, sectionStartLabel, sectionStartOf, sectionValue, setSectionStart, withSectionProps, type SectionStart } from '../../sectionSetup';
   import { PAGE_FORMAT_CM, formatDimsCm, isNamedFormat, pageDimsCm, sizeSetup, type NamedPageFormat, type PageFormat } from '../../../storage/pageFormat';
   import { DEFAULT_MARGINS, marginAxisLabel, withMirrored, type PageMargins } from '../../../storage/pageMargins';
   import type { Orientation } from '../../../storage/pageOrientation';
-  import { spreadMargins, type HfSet, type HfZone, type PageSide } from '../../../storage/headerFooter';
+  import { spreadMargins, type HfSet, type HfZone } from '../../../storage/headerFooter';
   import { DEFAULT_PAGE_NUMBERING, PAGE_NUM_FORMATS, clampPageStart, type PageNumbering } from '../../../storage/pageNumbering';
   import { EMPTY_PAGE_DECOR, type PageDecor } from '../../../storage/pageDecor';
   import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../../../storage/lineNumbering';
@@ -70,8 +70,19 @@
     extraHfSections = withSectionProps(extraHfSections, currentSection, props);
   }
 
-  // The side this section must open on, if it must (Word's Layout ▸ Section start).
-  let sectionStartsOn = $derived(sectionValue(extraHfSections, currentSection, 'startsOn'));
+  // How this section begins (Word's Layout ▸ Section start): its first block's page break
+  // and the side it must open on.
+  let sectionStart = $derived(tick >= 0 && editor && currentSection > 0 ? sectionStartOf(editor.state, extraHfSections, currentSection) : null);
+  function addSectionBreak(start: SectionStart): void {
+    closeMenu();
+    const out = editor ? insertSectionBreak(editor, extraHfSections, start) : null;
+    if (out) extraHfSections = out;
+    editor?.commands.focus();
+  }
+  function changeSectionStart(start: SectionStart): void {
+    const out = editor ? setSectionStart(editor, extraHfSections, currentSection, start) : null;
+    if (out) extraHfSections = out;
+  }
   // Where this section restarts the numbering, if it does (Word's "Start at").
   let sectionPageStart = $derived(sectionValue(extraHfSections, currentSection, 'pageNumberStart'));
 
@@ -298,21 +309,20 @@
           {t().ribbon.pageBreak}
           <span class="menu-key">{shortcutHint('pageBreak')}</span>
         </button>
-        <button data-cmd="sectionBreak" onclick={() => { closeMenu(); editor?.chain().focus().updateAttributes('paragraph', { sectionBreak: true }).run(); }}>
-          {t().ribbon.sectionBreak}
-          <span class="menu-sub">{t().ribbon.sectionBreakHint}</span>
-        </button>
+        <hr />
+        <div class="rb-menu-label">{t().ribbon.sectionBreak}</div>
+        {#each SECTION_STARTS as start, i}
+          <button data-cmd={i === 0 ? 'sectionBreak' : `sectionBreak-${start}`} title={start === 'odd' || start === 'even' ? t().ribbon.startsOnHint : undefined} onclick={() => addSectionBreak(start)}>
+            {sectionStartLabel(t().ribbon, start)}
+          </button>
+        {/each}
         {#if currentSection > 0}
           <hr />
           <div class="rb-menu-label">{t().ribbon.thisSection}</div>
-          {#each [[null, t().ribbon.startsOnAny], ['odd', t().ribbon.startsOnOdd], ['even', t().ribbon.startsOnEven]] as [side, label]}
-            <label class="check-row" title={t().ribbon.startsOnHint}>
-              <input
-                type="radio"
-                checked={sectionStartsOn === side}
-                onchange={() => setSectionProp({ startsOn: side as PageSide | null })}
-              />
-              {label}
+          {#each SECTION_STARTS as start}
+            <label class="check-row" title={start === 'odd' || start === 'even' ? t().ribbon.startsOnHint : undefined}>
+              <input type="radio" data-cmd={`sectionStart-${start}`} checked={sectionStart === start} onchange={() => changeSectionStart(start)} />
+              {sectionStartLabel(t().ribbon, start)}
             </label>
           {/each}
         {/if}

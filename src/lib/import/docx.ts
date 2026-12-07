@@ -5256,6 +5256,9 @@ function sectionHfSets(
       headerEven: oddEven ? zone('header', 'even', prev.headerEven) : null,
       footerEven: oddEven ? zone('footer', 'even', prev.footerEven) : null,
       differentOddEven: oddEven,
+      // Naming no part of a kind at all is "Link to Previous" for all of them.
+      ...(out.length && !(sect && fcAll(sect, 'headerReference').length) ? { headerLinked: true } : {}),
+      ...(out.length && !(sect && fcAll(sect, 'footerReference').length) ? { footerLinked: true } : {}),
     });
   }
   return out.length ? out : [{ ...EMPTY_HF_SET }];

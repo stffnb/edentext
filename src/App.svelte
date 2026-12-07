@@ -56,7 +56,8 @@
   import { OPEN_COMPARE_EVENT, OPEN_RECORD_LOCK_EVENT, recordChanges, recordLock, setRecordChanges, setRecordLock } from './lib/storage/trackChanges.svelte';
   import { DEFAULT_NOTE_SETTINGS, type NoteSettings } from './lib/storage/noteSettings';
   import { builtinStyleSheet, setFontClasses, visibleStyles, type StyleFamily, type StyleSheet } from './lib/styles/styleSheet';
-  import { loadHfDoc, saveHfDoc, hfIsEmpty, spreadMargins, HF_ZONE_KEYS, EMPTY_HF_SET, loadExtraHfSections, saveExtraHfSections, loadHfPictures, type HfDoc, type HfZone, type HfSet } from './lib/storage/headerFooter';
+  import { withSection } from './lib/components/sectionSetup';
+  import { loadHfDoc, saveHfDoc, hfIsEmpty, spreadMargins, HF_ZONE_KEYS, EMPTY_HF_SET, loadExtraHfSections, saveExtraHfSections, loadHfPictures, linkZones, type HfDoc, type HfZone, type HfSet } from './lib/storage/headerFooter';
   import { loadDocName, saveDocName, loadDocFormat, saveDocFormat, stripOdtExtension, docNameOfFile, sanitizeNameForFile, deriveFilename, filenameFor, loadDocProtected, saveDocProtected, loadDocFile, saveDocFile, type DocumentFormat } from './lib/storage/documentName';
   import { loadDocProperties, saveDocProperties, EMPTY_DOC_PROPERTIES, type DocProperties } from './lib/storage/docProperties';
   import { userName, setUserName } from './lib/storage/userName.svelte';
@@ -365,11 +366,11 @@
       if (holder) throw new Error(`${holder.name} is editing this ${zone} in the shared session; try again once they are done`);
       hfActive = null;
       if (section > 1) {
-        // A section without its own set shows section 1's, so a gap is filled with a copy.
-        const out = extraHfSections.slice();
-        while (out.length < section - 1) out.push({ ...EMPTY_HF_SET, ...hfSetOfState() });
+        // A gap is filled with sets linked to the one before; the section set here gets
+        // zones of its own, as unlinking does.
+        const out = withSection(extraHfSections, section - 1).slice();
         const key = `${zone}${variant === 'first' ? 'First' : variant === 'even' ? 'Even' : ''}` as const;
-        out[section - 2] = { ...out[section - 2], [key]: doc,
+        out[section - 2] = { ...out[section - 2], [key]: doc, [`${zone}Linked`]: false,
           ...(variant === 'first' ? { differentFirstPage: true } : variant === 'even' ? { differentOddEven: true } : {}) };
         extraHfSections = out;
         return;
@@ -557,6 +558,14 @@
 
   $effect(() => {
     saveExtraHfSections(extraHfSections);
+  });
+
+  // A section linked to the one before keeps copies of its zones, so every reader (layers,
+  // pagination, both exports) sees the zones the page shows.
+  $effect(() => {
+    const all = [hfSetOfState(), ...extraHfSections];
+    const linked = linkZones(all);
+    if (linked !== all) extraHfSections = linked.slice(1);
   });
 
   $effect(() => {

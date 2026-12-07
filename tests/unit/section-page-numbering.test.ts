@@ -43,9 +43,11 @@ describe('per-section page numbering', () => {
     const bytes = await buildDocx(doc, margins, 'portrait', hf as never);
     const xml = strFromU8(unzipSync(bytes)['word/document.xml']);
     expect(xml).toContain('<w:pgNumType w:start="1"');
-    // Every section begins a page, as naming a master page does in ODF; a continuous
-    // break is a columns group's, and both word processors ignore a start on one (probed).
-    expect(xml.match(/<w:type w:val="continuous"\/>/g)).toBeNull();
+    // The body flows on from the front matter as the editor lays it out; the appendix
+    // restarts, so it begins a page: both word processors ignore a start on a continuous
+    // section (probed).
+    const types = xml.match(/<w:sectPr\b[\s\S]*?<\/w:sectPr>/g)!.map((x) => /<w:type w:val="(\w+)"/.exec(x)?.[1] ?? 'nextPage');
+    expect(types).toEqual(['nextPage', 'continuous', 'nextPage']);
     expect(starts(importDocx(bytes))).toEqual([null, null, 1]);
   });
 });

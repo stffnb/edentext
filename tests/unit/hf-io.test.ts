@@ -6,7 +6,8 @@ import { buildOdt } from '../../src/lib/export/odt';
 import { importOdt } from '../../src/lib/import/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importDocx } from '../../src/lib/import/docx';
-import { EMPTY_HF_SET, type HfSet } from '../../src/lib/storage/headerFooter';
+import { EMPTY_HF_SET, linkZones, type HfSet } from '../../src/lib/storage/headerFooter';
+import { withSectionProps } from '../../src/lib/components/sectionSetup';
 import { zoneDefaultStops } from '../../src/lib/editor/extensions/tabStops';
 import { docxOf, W_NS } from '../docxFixture';
 
@@ -138,6 +139,28 @@ describe('per-section header/footer', () => {
     expect(zoneText(back.hfSections[1].header)).toBe('Second header');
     expect(zoneText(back.hfSections[1].footer)).toBe('Second footer');
     expect(((back.content as N).content ?? []).filter((b: N) => b.attrs?.sectionBreak).length).toBe(1);
+  });
+  // Word's "Link to previous" is a sectPr naming no part of that kind; ODF has none, so a
+  // section whose zones are all the previous one's reads as linked.
+  it.each(FORMATS)('keeps a header linked to the previous section through %s', async (name, roundTrip) => {
+    const linked = { ...hf, sections: [sections[0], { ...sections[1], header: sections[0].header, headerLinked: true }] };
+    if (name === 'DOCX') {
+      const last = strFromU8(unzipSync(await buildDocx(doc, MARGINS, 'portrait', linked))['word/document.xml']).match(/<w:sectPr\b[\s\S]*?<\/w:sectPr>/g)!.at(-1)!;
+      expect([last.includes('w:headerReference'), last.includes('w:footerReference')]).toEqual([false, true]);
+    }
+    const back = await roundTrip(doc, linked);
+    expect([!!back.hfSections[1].headerLinked, !!back.hfSections[1].footerLinked]).toEqual([true, false]);
+    expect([zoneText(back.hfSections[1].header), zoneText(back.hfSections[1].footer)]).toEqual(['First header', 'Second footer']);
+  });
+  // A page setting on a section that has no set yet links it, so its zones stay as shown.
+  it('keeps the zones a section shows when it first gets a page setup of its own', () => {
+    const extra = withSectionProps([], 2, { orientation: 'landscape' });
+    const all = linkZones([sections[0], ...extra]);
+    expect(all.map((s) => zoneText(s.header))).toEqual(['First header', 'First header', 'First header']);
+    expect(all[2].orientation).toBe('landscape');
+    // Unlinked, a section keeps the copy and an edit there stays its own.
+    const own = linkZones([sections[0], ...withSectionProps(all.slice(1), 2, { headerLinked: false, header: zone(p(t('Own'))) })]);
+    expect(own.map((s) => zoneText(s.header))).toEqual(['First header', 'First header', 'Own']);
   });
   it('carries a section-only edge distance through both formats', async () => {
     // A header that starts 4cm down, in a body whose own starts at 1.25.

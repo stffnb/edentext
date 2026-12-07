@@ -5,12 +5,12 @@
   import IslandMenu from './IslandMenu.svelte';
   import PageDecorDialog from '../PageDecorDialog.svelte';
   import { closeMenu } from '../ribbon/menu.svelte';
-  import { MARGIN_PRESETS, columnState, sectionAt, sectionValue, withSectionProps } from '../sectionSetup';
+  import { MARGIN_PRESETS, SECTION_STARTS, columnState, insertSectionBreak, sectionAt, sectionStartLabel, sectionStartOf, sectionValue, setSectionStart, withSectionProps, type SectionStart } from '../sectionSetup';
   import { uniformBlockAttr } from '../../utils/selectionFormat';
   import { PAGE_FORMAT_CM, formatDimsCm, isNamedFormat, pageDimsCm, sizeSetup, type NamedPageFormat, type PageFormat } from '../../storage/pageFormat';
   import { DEFAULT_MARGINS, marginAxisLabel, withMirrored, type PageMargins } from '../../storage/pageMargins';
   import type { Orientation } from '../../storage/pageOrientation';
-  import { spreadMargins, type HfSet, type HfZone, type PageSide } from '../../storage/headerFooter';
+  import { spreadMargins, type HfSet, type HfZone } from '../../storage/headerFooter';
   import { DEFAULT_PAGE_NUMBERING, PAGE_NUM_FORMATS, clampPageStart, type PageNumbering } from '../../storage/pageNumbering';
   import { EMPTY_PAGE_DECOR, type PageDecor } from '../../storage/pageDecor';
   import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../../storage/lineNumbering';
@@ -61,7 +61,17 @@
   let section = $derived(tick >= 0 && editor ? sectionAt(editor.state) : 0);
   let sectionFormat = $derived(sectionValue(extraHfSections, section, 'format'));
   let sectionOrientation = $derived(sectionValue(extraHfSections, section, 'orientation'));
-  let sectionStartsOn = $derived(sectionValue(extraHfSections, section, 'startsOn'));
+  let sectionStart = $derived(tick >= 0 && editor && section > 0 ? sectionStartOf(editor.state, extraHfSections, section) : null);
+  function addSectionBreak(start: SectionStart): void {
+    closeMenu();
+    const out = editor ? insertSectionBreak(editor, extraHfSections, start) : null;
+    if (out) extraHfSections = out;
+    editor?.commands.focus();
+  }
+  function changeSectionStart(start: SectionStart): void {
+    const out = editor ? setSectionStart(editor, extraHfSections, section, start) : null;
+    if (out) extraHfSections = out;
+  }
   let sectionPageStart = $derived(sectionValue(extraHfSections, section, 'pageNumberStart'));
 
   function setSectionProp(props: Partial<HfSet>): void {
@@ -216,16 +226,20 @@
     <button disabled={!canBreak} title={canBreak ? undefined : t().toolbarExpanded.pageBreakNotHere} onclick={() => { closeMenu(); editor?.chain().focus().insertPageBreak().run(); }}>
       {t().ribbon.pageBreak}<span class="menu-key">{shortcutHint('pageBreak')}</span>
     </button>
-    <button data-cmd="sectionBreak" onclick={() => { closeMenu(); editor?.chain().focus().updateAttributes('paragraph', { sectionBreak: true }).run(); }}>
-      {t().ribbon.sectionBreak}<span class="menu-sub">{t().ribbon.sectionBreakHint}</span>
-    </button>
+    <hr />
+    <div class="im-label">{t().ribbon.sectionBreak}</div>
+    {#each SECTION_STARTS as start, i}
+      <button data-cmd={i === 0 ? 'sectionBreak' : `sectionBreak-${start}`} title={start === 'odd' || start === 'even' ? t().ribbon.startsOnHint : undefined} onclick={() => addSectionBreak(start)}>
+        {sectionStartLabel(t().ribbon, start)}
+      </button>
+    {/each}
     {#if section > 0}
       <hr />
       <div class="im-label">{t().ribbon.thisSection}</div>
-      {#each [[null, t().ribbon.startsOnAny], ['odd', t().ribbon.startsOnOdd], ['even', t().ribbon.startsOnEven]] as [side, label]}
-        <label class="im-row" title={t().ribbon.startsOnHint}>
-          <input type="radio" checked={sectionStartsOn === side} onchange={() => setSectionProp({ startsOn: side as PageSide | null })} />
-          {label}
+      {#each SECTION_STARTS as start}
+        <label class="im-row" title={start === 'odd' || start === 'even' ? t().ribbon.startsOnHint : undefined}>
+          <input type="radio" data-cmd={`sectionStart-${start}`} checked={sectionStart === start} onchange={() => changeSectionStart(start)} />
+          {sectionStartLabel(t().ribbon, start)}
         </label>
       {/each}
     {/if}

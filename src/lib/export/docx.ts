@@ -4157,6 +4157,13 @@ export async function buildDocx(
     return pageDimsCm(s.format ?? pageFormat, s.orientation ?? orientation).w - m.left - m.right;
   };
   const groups = bodyGroups(body, num, sectionWidthCm);
+  // Whether each section's first block breaks the page: the section then begins one.
+  const opensPage: boolean[] = [false];
+  for (const node of body) {
+    if (!startsSection(node)) continue;
+    const opener = node.type === 'columns' ? node.content?.[0] : node;
+    opensPage.push(opener?.attrs?.breakBefore === 'page');
+  }
 
   // The index fields carry the editor's rows as their cached result; still ask the
   // reader to update fields on open, so a capable one repaginates + hyperlinks them.
@@ -4267,8 +4274,20 @@ export async function buildDocx(
   // set carries them; a later columns group links to them ("Link to Previous"): a
   // reference of its own makes LibreOffice switch page styles there, which breaks the
   // page as a continuous break never may.
+  // A section linked to the one before names no part of that kind either, which is how
+  // Word stores "Link to Previous" — where the parts it inherits are the zones it shows.
+  const inherits = (i: number, zone: 'header' | 'footer') => {
+    const s = setAt(i), prev = setAt(i - 1);
+    return i > 0 && i < hfSets.length && !!s[`${zone}Linked`]
+      && (!s.differentFirstPage || prev.differentFirstPage || hfIsEmpty(s[`${zone}First`]));
+  };
+  const paperKey = (i: number) => {
+    const s = setAt(i);
+    return `${s.format ?? pageFormat}:${s.orientation ?? orientation}`;
+  };
   const groupZones = groups.map((g, i) => (groups.findIndex((x) => x.section === g.section) === i
-    ? { headers: mkHeaders(g.section), footers: mkFooters(g.section) } : { headers: undefined, footers: undefined }));
+    ? { headers: inherits(g.section, 'header') ? undefined : mkHeaders(g.section), footers: inherits(g.section, 'footer') ? undefined : mkFooters(g.section) }
+    : { headers: undefined, footers: undefined }));
   // Styles the zones name count as used, as the body's do.
   // A box's tables go after the body's last block, for applyTextBoxesDocx to move.
   const marker = (text: string) => new Paragraph({ children: [new TextRun({ text })] });
@@ -4331,13 +4350,14 @@ export async function buildDocx(
         // its header set carries titlePg; later groups of the set must not repeat it.
         ...(setAt(g.section).differentFirstPage && g.section < hfSets.length
           && groups.findIndex((x) => x.section === g.section) === i ? { titlePage: true } : {}),
-        // A section that must open on a right or left page says so here. One with zones
-        // or a page setup of its own begins a page, as its master page does in ODF; one
-        // with neither flows on, as the editor lays it out — like a columns group does.
+        // How a section begins, as the editor lays it out: on a right or left page, on a
+        // new page where its first block breaks one, its paper differs or it restarts the
+        // numbering (see above), else on the same page — like a columns group does.
         ...(i > 0 && groups.findIndex((x) => x.section === g.section) === i
           ? (setAt(g.section).startsOn
             ? { type: setAt(g.section).startsOn === 'odd' ? SectionType.ODD_PAGE : SectionType.EVEN_PAGE }
-            : g.section < hfSets.length ? {} : { type: SectionType.CONTINUOUS })
+            : opensPage[g.section] || setAt(g.section).pageNumberStart != null || paperKey(g.section) !== paperKey(g.section - 1)
+              ? {} : { type: SectionType.CONTINUOUS })
           : i > 0 ? { type: SectionType.CONTINUOUS } : {}),
         ...(g.columns
           ? { column: { count: g.columns.count, space: cmToTwip(g.columns.gapCm), equalWidth: true } }

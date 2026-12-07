@@ -41,7 +41,7 @@ import type { RecordLock } from '../storage/trackChanges.svelte';
 import type { SpacingModel } from '../storage/spacingModel';
 import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
 import { languageFromOdf, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
-import { hfIsEmpty, type HfDistances, type HfDoc, type HfFrame, type HfFrames, type HfSet } from '../storage/headerFooter';
+import { hfIsEmpty, type HfDistances, type HfDoc, type HfFrame, type HfFrames, type HfSet, type HfZoneKey } from '../storage/headerFooter';
 import { NOTE_FONT_SIZE_PT, NOTE_INDENT_CM, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { EMPTY_DOC_PROPERTIES, type DocProperties } from '../storage/docProperties';
 import { clampPageStart, type PageNumbering } from '../storage/pageNumbering';
@@ -1471,10 +1471,10 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
     headerEven,
     footerEven,
     differentOddEven,
-    hfSections: [
+    hfSections: linkedSections([
       { header, footer, headerFirst, footerFirst, differentFirstPage, headerEven, footerEven, differentOddEven, ...hfFramesOf(resolver, first, hf.restPage) },
       ...sections,
-    ],
+    ]),
     headerDistanceCm: hasHeader ? edge?.top ?? null : null,
     footerDistanceCm: hasFooter ? edge?.bottom ?? null : null,
     language,
@@ -1487,6 +1487,20 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   };
   pruneImportedMarkers(result as unknown as Parameters<typeof pruneImportedMarkers>[0]);
   return result;
+}
+
+// ODF has no "Link to previous": every master page holds its zones. A section whose
+// headers (footers) are all the previous section's, and not all empty, reads as linked,
+// which is how its own export wrote it and how the next edit should treat it.
+function linkedSections(sets: HfSet[]): HfSet[] {
+  const same = (a: HfSet, b: HfSet, keys: readonly HfZoneKey[]) =>
+    keys.some((k) => !hfIsEmpty(a[k])) && keys.every((k) => JSON.stringify(a[k] ?? null) === JSON.stringify(b[k] ?? null));
+  return sets.map((s, i) => {
+    if (!i) return s;
+    const header = same(s, sets[i - 1], ['header', 'headerFirst', 'headerEven']);
+    const footer = same(s, sets[i - 1], ['footer', 'footerFirst', 'footerEven']);
+    return header || footer ? { ...s, ...(header ? { headerLinked: true } : {}), ...(footer ? { footerLinked: true } : {}) } : s;
+  });
 }
 
 // The zones of a named master page — what a section past the first switches to.

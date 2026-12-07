@@ -71,3 +71,54 @@ describe('the side a section opens on', () => {
     expect((back.content as N).content.at(-1).attrs.sectionBreak).toBe(true);
   });
 });
+
+// How a section begins — on the same page, the next one, a right or left one — is its first
+// block's page break plus the side above; Word writes it as w:type, ODF as a master page.
+describe('how a section begins', () => {
+  const two = (attrs: N): N => ({ type: 'doc', content: [P('front'), P('next', { sectionBreak: true, ...attrs })] });
+  const setsOf = (second: N) => ({ header: null, footer: null, pageCount: 2, sections: [{ ...EMPTY_HF_SET }, { ...EMPTY_HF_SET, ...second }] });
+  const typeOf = async (d: N, second: N) =>
+    // The body's last sectPr is section 2's, and w:type there is how it begins.
+    strFromU8(unzipSync(await buildDocx(d, margins, 'portrait', setsOf(second) as never))['word/document.xml'])
+      .match(/<w:sectPr\b[\s\S]*?<\/w:sectPr>/g)!.at(-1)!.match(/<w:type w:val="(\w+)"/)?.[1] ?? 'nextPage';
+
+  it.each([
+    ['continuous', {}, {}, 'continuous'],
+    ['next page', { breakBefore: 'page' }, {}, 'nextPage'],
+    ['a right page', { breakBefore: 'page' }, { startsOn: 'odd' }, 'oddPage'],
+    // Other paper always begins a page, as both word processors break there.
+    ['other paper', {}, { orientation: 'landscape' }, 'nextPage'],
+  ])('writes a section starting on %s as Word’s w:type', async (_name, attrs, second, type) => {
+    expect(await typeOf(two(attrs), second)).toBe(type);
+  });
+
+  it.each([['continuous', {}, null], ['next page', { breakBefore: 'page' }, 'page']])('reads a %s section back from DOCX', async (_name, attrs, brk) => {
+    const back = importDocx(await buildDocx(two(attrs), margins, 'portrait', setsOf({ margins: { ...margins, left: 3 } }) as never));
+    const opener = (back.content as N).content.find((b: N) => b.attrs?.sectionBreak);
+    expect(opener?.attrs?.breakBefore ?? null).toBe(brk);
+  });
+
+  it('inserts and changes a section break at the cursor, the sets after it moving down', async () => {
+    const { Editor } = await import('@tiptap/core');
+    const { default: Document } = await import('@tiptap/extension-document');
+    const { default: Paragraph } = await import('@tiptap/extension-paragraph');
+    const { default: Text } = await import('@tiptap/extension-text');
+    const { PageBreak } = await import('../../src/lib/editor/extensions/pageBreak');
+    const { insertSectionBreak, setSectionStart, sectionStartOf } = await import('../../src/lib/components/sectionSetup');
+    const editor = new Editor({ element: document.createElement('div'), extensions: [Document, Paragraph, Text, PageBreak],
+      content: { type: 'doc', content: [P('a'), P('b'), P('c', { sectionBreak: true, breakBefore: 'page' })] } });
+    const landscape = { ...EMPTY_HF_SET, orientation: 'landscape' as const };
+    editor.commands.setTextSelection(4);
+    const sets = insertSectionBreak(editor, [landscape], 'continuous')!;
+    // The new section 2 is linked to section 1 and takes its page setup; section 3 keeps its own.
+    expect(sets.map((s) => [s.orientation, !!s.headerLinked])).toEqual([[null, true], ['landscape', false]]);
+    expect(sectionStartOf(editor.state, sets, 1)).toBe('continuous');
+    expect(sectionStartOf(editor.state, sets, 2)).toBe('nextPage');
+    const even = setSectionStart(editor, sets, 1, 'even')!;
+    expect([sectionStartOf(editor.state, even, 1), even[0].startsOn]).toEqual(['even', 'even']);
+    // The first block cannot open a section: section 1 would be empty.
+    editor.commands.setTextSelection(1);
+    expect(insertSectionBreak(editor, even, 'nextPage')).toBeNull();
+    editor.destroy();
+  });
+});

@@ -13,7 +13,7 @@
   import { TextSelection, type Transaction } from '@tiptap/pm/state';
   import { dropOrphanPictures, fillPastedPictures, localPastedHtml, plainPastedSpaces, unwrapPastedBoxes } from '../editor/paste';
   import { readClickCaret } from '../editor/clickCaret';
-  import { hfIsEmpty, DEFAULT_HF_DISTANCES, HF_ZONE_KEYS, NO_HF_FRAMES, type HfSetFrames, type HfFrame, type HfDoc, type HfZone, type HfVariant, type HfDistances, type HfSet, type HfZoneKey, type PageZones } from '../storage/headerFooter';
+  import { hfIsEmpty, linkZones, zoneSource, DEFAULT_HF_DISTANCES, HF_ZONE_KEYS, NO_HF_FRAMES, type HfSetFrames, type HfFrame, type HfDoc, type HfZone, type HfVariant, type HfDistances, type HfSet, type HfZoneKey, type PageZones } from '../storage/headerFooter';
   import { cmToPx, PX_PER_CM, type PageMargins } from '../storage/pageMargins';
   import { type Orientation } from '../storage/pageOrientation';
   import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
@@ -26,6 +26,7 @@
   import { allPagesDrawn } from './pageWindow.svelte';
   import { claimZone, heldZones, yieldsZone, zoneHolder } from '../collab/zones.svelte';
   import { reading } from '../collab/reading.svelte';
+  import { withSection, withSectionProps } from './sectionSetup';
 
   let {
     headerDoc = $bindable(),
@@ -563,6 +564,39 @@
     }
     return Math.min(i, sets.length - 1);
   }
+  // The section a page is in, also past the last one with a set of its own.
+  function ownSectionOf(page: number): number {
+    let i = 0;
+    for (const start of sectionStartPages) {
+      if (page >= start) i++;
+      else break;
+    }
+    return i;
+  }
+  // Whether a page's zone is the previous section's: a section without a set of its own
+  // shows the last one there is, which is the same.
+  function zoneLinked(zone: HfZone, page: number): boolean {
+    const own = ownSectionOf(page);
+    return own > 0 && (own >= sets.length || !!sets[own][zone === 'header' ? 'headerLinked' : 'footerLinked']);
+  }
+  // Link to previous: linking drops the section's own zones for the previous one's (after
+  // asking, where they differ); unlinking keeps a copy of those as its own. The zone reopens
+  // on the same page, now editing where it comes from.
+  async function toggleLink(zone: HfZone): Promise<void> {
+    const page = editingPage, own = ownSectionOf(page);
+    if (own < 1) return;
+    const linked = zoneLinked(zone, page);
+    const keys = zone === 'header' ? ['header', 'headerFirst', 'headerEven'] as const : ['footer', 'footerFirst', 'footerEven'] as const;
+    if (!linked && keys.some((k) => !hfIsEmpty(sets[own][k]) && JSON.stringify(sets[own][k]) !== JSON.stringify(sets[own - 1][k]))
+      && !confirm(zone === 'header' ? t().hf.linkHeaderConfirm : t().hf.linkFooterConfirm)) return;
+    hfActive = null;
+    await tick();
+    const flag = zone === 'header' ? 'headerLinked' : 'footerLinked';
+    const filled = linkZones([sets[0], ...withSection(extraHfSections, own)]).slice(1);
+    extraHfSections = linkZones([sets[0], ...withSectionProps(filled, own, { [flag]: !linked })]).slice(1);
+    await tick();
+    startEdit(zone, page);
+  }
   function sectionFirstPage(index: number): number {
     return index === 0 ? 1 : sectionStartPages[index - 1] ?? 1;
   }
@@ -750,7 +784,7 @@
     }
     // In a session a zone someone else has open stays shut; its tag says who (below).
     const page = pendingPage ?? currentPage, at = sectionOf(page);
-    const target = `hf:${at}:${zoneKey(zone, variantFor(page, at))}`;
+    const target = `hf:${zoneSource(sets, at, zone)}:${zoneKey(zone, variantFor(page, at))}`;
     // Reading along, no zone opens.
     if (untrack(reading)) {
       pendingPage = null;
@@ -771,8 +805,10 @@
     // Which section and variant this edit session targets — fixed for its lifetime.
     const editingIndex = sectionOf(editingPage);
     const editingVariant = variantFor(editingPage, editingIndex);
+    // A zone linked to the previous section's is that zone: it is edited where it comes from.
+    const sourceIndex = zoneSource(sets, editingIndex, zone);
     liveKey = `${editingIndex}:${editingVariant}`;
-    liveId = `hf:${editingIndex}:${zoneKey(zone, editingVariant)}`;
+    liveId = `hf:${sourceIndex}:${zoneKey(zone, editingVariant)}`;
     const ed = new Editor({
       element: mount,
       extensions: [
@@ -793,7 +829,7 @@
       onCreate: ({ editor }) => { fillPastedPictures(editor.view); dropOrphanPictures(editor.view); },
       onUpdate: ({ editor }) => {
         fillPastedPictures(editor.view);
-        writeZone(editingIndex, zoneKey(zone, editingVariant), editor.getJSON() as HfDoc);
+        writeZone(sourceIndex, zoneKey(zone, editingVariant), editor.getJSON() as HfDoc);
       },
       editorProps: {
         // As in the body: a size-less box a foreign paste wraps blocks in is spilled back.
@@ -1020,16 +1056,22 @@
     <div class="hf-tag ui-dir" style="top: {box.top}px; left: {box.left}px;">
       {hfActive === 'header'
         ? (variant === 'first' ? t().hf.firstPageHeader : variant === 'even' ? t().hf.evenPageHeader : t().hf.headerLabel)
-        : (variant === 'first' ? t().hf.firstPageFooter : variant === 'even' ? t().hf.evenPageFooter : t().hf.footerLabel)}{sets.length >
-      1
-        ? ` · ${t().hf.section} ${index + 1}`
-        : ''}
+        : (variant === 'first' ? t().hf.firstPageFooter : variant === 'even' ? t().hf.evenPageFooter : t().hf.footerLabel)}{sets.length > 1 || sectionStartPages.length
+        ? ` · ${t().hf.section} ${ownSectionOf(editingPage) + 1}`
+        : ''}{zoneLinked(hfActive, editingPage) ? ` · ${t().hf.sameAsPrevious}` : ''}
     </div>
     <div class="hf-bar ui-dir" style="top: {box.top}px; left: {box.left + box.width}px;">
       <span class="hf-bar-label">{t().hf.insert}</span>
       <button class="hf-bar-btn" title={t().hf.pageNumberTitle} onmousedown={(e) => e.preventDefault()} onclick={() => insertField('pageNumber')}>{t().hf.pageNumber}</button>
       <button class="hf-bar-btn" data-cmd="hfPageCount" title={t().hf.pageCountTitle} onmousedown={(e) => e.preventDefault()} onclick={() => insertField('pageCount')}>{t().hf.pageCount}</button>
       <button class="hf-bar-btn" data-cmd="hfChapter" title={t().hf.chapterTitle} onmousedown={(e) => e.preventDefault()} onclick={() => insertField('chapterField')}>{t().hf.chapter}</button>
+      {#if ownSectionOf(editingPage) > 0}
+        {@const linked = zoneLinked(hfActive, editingPage)}
+        <span class="hf-bar-sep"></span>
+        <button class="hf-bar-btn" class:hf-bar-on={linked} data-cmd="hfLinkPrevious" aria-pressed={linked}
+          title={hfActive === 'header' ? t().hf.linkHeaderTitle : t().hf.linkFooterTitle}
+          onmousedown={(e) => e.preventDefault()} onclick={() => toggleLink(hfActive!)}>{t().hf.linkToPrevious}</button>
+      {/if}
       <span class="hf-bar-sep"></span>
       <button class="hf-bar-btn hf-bar-done" data-cmd="closeHf" title={t().hf.doneTitle} onmousedown={(e) => e.preventDefault()} onclick={() => (hfActive = null)}>{t().hf.done}</button>
     </div>
@@ -1309,6 +1351,10 @@
   }
   .hf-bar-btn:hover {
     background: var(--color-btn-hover);
+  }
+  .hf-bar-on {
+    background: var(--color-btn-hover);
+    color: var(--color-primary);
   }
   .hf-bar-done {
     color: var(--color-primary);

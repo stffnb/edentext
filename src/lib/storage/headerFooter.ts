@@ -53,6 +53,11 @@ export type HfSet = {
   // The zones' area boxes (ODF only), and its first page's where that hands over.
   frames?: HfFrames | null;
   framesFirst?: HfFrames | null;
+  // "Link to previous" (Word's: a sectPr naming no reference of that kind): the section's
+  // headers (footers), all three variants, are the previous section's. Its own copies are
+  // kept equal to those (`linkZones`), so every reader of a set sees what the page shows.
+  headerLinked?: boolean;
+  footerLinked?: boolean;
 };
 
 // A zone's area as ODF's style:header-footer-properties draws it: per-side borders
@@ -98,6 +103,32 @@ export function spreadMargins(sections: HfSet[], prev: PageMargins, next: PageMa
   const apply = (m: PageMargins | null | undefined) => m && withMirrored(
     { ...m, ...Object.fromEntries(keys.map((k) => [k, next[k]])) }, mirror ? !!next.mirrored : !!m.mirrored);
   return sections.map((s) => ({ ...s, margins: apply(s.margins), marginsFirst: apply(s.marginsFirst) }));
+}
+
+const LINKED_KEYS = [['headerLinked', ['header', 'headerFirst', 'headerEven']], ['footerLinked', ['footer', 'footerFirst', 'footerEven']]] as const;
+const sameDoc = (a: HfDoc, b: HfDoc) => a === b || JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/** Every set, section 1 first, with each linked zone the previous section's; the same
+ *  array where nothing differs, so an effect running it settles. */
+export function linkZones(sets: HfSet[]): HfSet[] {
+  let out = sets;
+  for (let i = 1; i < out.length; i++) {
+    const prev = out[i - 1];
+    let s = out[i];
+    for (const [flag, keys] of LINKED_KEYS) {
+      if (!s[flag]) continue;
+      for (const k of keys) if (!sameDoc(s[k], prev[k])) s = { ...s, [k]: prev[k] };
+    }
+    if (s !== out[i]) { if (out === sets) out = sets.slice(); out[i] = s; }
+  }
+  return out;
+}
+
+/** The section a zone of section `index` is edited in: the first one up the chain that
+ *  is not linked to the one before it. */
+export function zoneSource(sets: HfSet[], index: number, zone: HfZone): number {
+  while (index > 0 && sets[index]?.[zone === 'header' ? 'headerLinked' : 'footerLinked']) index--;
+  return index;
 }
 
 export function hfSetIsEmpty(s: HfSet): boolean {

@@ -233,7 +233,7 @@ export function kitchenSinkDoc(): N {
     p([t('Nach einem Seitenumbruch.')], { breakBefore: 'page' }),
     // ODF has no section that does not also break the page: naming a master page is
     // one, so a section start carries both here.
-    p([t('Nach einem Abschnittswechsel.')], { sectionBreak: true }),
+    p([t('Nach einem Abschnittswechsel.')], { sectionBreak: true, breakBefore: 'page' }),
     h(2, 'Unterkapitel'),
     h(3, 'Tiefer'),
     p([t('Word 与中文', { type: 'textStyle', attrs: { fontFamily: 'Arial', fontFamilyAsian: 'SimHei', lang: 'en-GB', langAsian: 'ja-JP' } }), t(' '),
