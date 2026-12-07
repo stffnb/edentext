@@ -3336,10 +3336,13 @@ try {
     check(word.blocks.startsWith('bulletList:OneTwo') && word.src === 'data:image/png',
       `a paste from Word keeps its list and its picture (${JSON.stringify(word)})`);
     const doc = await drop('.tiptap-host .tiptap', '05-breaks.odt', '', odt);
+    // Over the pasted work it asks as File ▸ Open does.
+    const asked = await dp.waitForSelector('dialog.unsaved-dialog[open]', { timeout: 5000 }).then(() => true, () => false);
+    if (asked) await dp.click('dialog.unsaved-dialog[open] [data-choice="discard"]');
     await dp.waitForFunction(() => (document.querySelector('.tiptap')?.textContent ?? '').length > 200, null, { timeout: 30_000 }).catch(() => {});
     const opened = await dp.evaluate(() => ({ text: (document.querySelector('.tiptap')?.textContent ?? '').length, url: location.href }));
-    check(doc.taken && opened.text > 200 && opened.url === `http://localhost:${PORT}/`,
-      `a document dropped on the page opens as File ▸ Open does, the app stays (${JSON.stringify({ ...doc, ...opened })})`);
+    check(asked && doc.taken && opened.text > 200 && opened.url === `http://localhost:${PORT}/`,
+      `a document dropped on the page opens as File ▸ Open does, the app stays (${JSON.stringify({ asked, ...doc, ...opened })})`);
     await dp.close();
   }
 
