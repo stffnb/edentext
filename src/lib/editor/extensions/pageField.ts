@@ -1,8 +1,14 @@
-import { Node } from '@tiptap/core';
+import { Node, type Editor } from '@tiptap/core';
+import type { Node as PMNode } from '@tiptap/pm/model';
+import type { Transaction } from '@tiptap/pm/state';
+import type { EditorView } from '@tiptap/pm/view';
+import { FORCE_PAGE_RECALC, isSplitPane, pageOfElement, scheduleFieldRound, type VMargins } from './pageBreaks';
 
-// Inline atom fields for header/footer: current page number and total page count. The
+// Inline atom fields: current page number and total page count. In a header/footer the
 // DOM text is a placeholder — HeaderFooterLayer.svelte patches each [data-page-field]
-// span per page. Round-trips to ODF <text:page-number>/<text:page-count>.
+// span per page; in the body (`BodyPageNumber`/`BodyPageCount`) a node view shows the
+// page it sits on. Round-trips to ODF <text:page-number>/<text:page-count> and Word's
+// PAGE/NUMPAGES.
 
 function pageFieldNode(name: string, kind: 'number' | 'count') {
   return Node.create({
@@ -23,6 +29,116 @@ function pageFieldNode(name: string, kind: 'number' | 'count') {
 
 export const PageNumber = pageFieldNode('pageNumber', 'number');
 export const PageCount = pageFieldNode('pageCount', 'count');
+
+// An insert picked outside the header or footer it goes into (Insert ▸ Page Number): it
+// runs once HeaderFooterLayer has opened that zone's editor, and is dropped by any other.
+let zoneRequest: { zone: string; run: (editor: Editor) => void } | null = null;
+
+export function whenZoneOpens(zone: string, run: (editor: Editor) => void): void {
+  zoneRequest = { zone, run };
+}
+
+export function zoneOpened(zone: string, editor: Editor): void {
+  const request = zoneRequest;
+  zoneRequest = null;
+  if (request?.zone === zone) request.run(editor);
+}
+
+// The label each sheet prints (its section's format and restart), as HeaderFooterLayer
+// resolves it for the zones; the body's fields show the same.
+let sheetLabels: string[] = [];
+
+export function setPageLabels(labels: string[]): void {
+  if (labels.length === sheetLabels.length && labels.every((l, i) => l === sheetLabels[i])) return;
+  sheetLabels = labels;
+  for (const batch of bodyBatches) batch.schedule();
+}
+
+const bodyBatches = new Set<PageFieldBatch>();
+const batchOf = new WeakMap<EditorView, PageFieldBatch>();
+
+// Every body page field of one view resolves in the shared field round, on each layout
+// that differs (pm-pagecount) and whenever one is added or the labels change. Only its
+// DOM changes; a changed width asks for a layout pass, not a document change.
+class PageFieldBatch {
+  views = new Set<BodyPageFieldView>();
+  private pages = 0;
+
+  constructor(private view: EditorView) {
+    view.dom.addEventListener('pm-pagecount', (e) => {
+      this.pages = Number((e as CustomEvent).detail?.numPages) || this.pages;
+      this.schedule();
+    });
+  }
+
+  schedule(): void {
+    if (!this.views.size) return;
+    scheduleFieldRound(this.view, this, (vm) => this.measure(vm));
+  }
+
+  private measure(vm: VMargins) {
+    if (isSplitPane(this.view)) return;
+    const total = String(sheetLabels.length || this.pages || 1);
+    const jobs: [BodyPageFieldView, string][] = [];
+    for (const field of this.views) {
+      if (!field.dom.isConnected) continue;
+      if (field.kind === 'count') { jobs.push([field, total]); continue; }
+      const page = pageOfElement(this.view, field.dom, vm.grid);
+      jobs.push([field, sheetLabels[page - 1] ?? String(page)]);
+    }
+    return (tr: Transaction) => {
+      let changed = false;
+      for (const [field, text] of jobs) changed = field.show(text) || changed;
+      if (changed) tr.setMeta(FORCE_PAGE_RECALC, true);
+    };
+  }
+}
+
+class BodyPageFieldView {
+  dom: HTMLElement;
+  private batch: PageFieldBatch;
+
+  constructor(view: EditorView, readonly kind: 'number' | 'count') {
+    this.dom = document.createElement('span');
+    this.dom.dataset.pageField = kind;
+    this.dom.setAttribute('contenteditable', 'false');
+    this.dom.textContent = kind === 'count' ? String(sheetLabels.length || 1) : '1';
+    let batch = batchOf.get(view);
+    if (!batch) {
+      batchOf.set(view, (batch = new PageFieldBatch(view)));
+      bodyBatches.add(batch);
+    }
+    this.batch = batch;
+    batch.views.add(this);
+    batch.schedule();
+  }
+
+  show(text: string): boolean {
+    if (this.dom.textContent === text) return false;
+    this.dom.textContent = text;
+    return true;
+  }
+
+  update(node: PMNode): boolean {
+    return node.type.name === (this.kind === 'count' ? 'pageCount' : 'pageNumber');
+  }
+
+  ignoreMutation(): boolean {
+    return true;
+  }
+
+  destroy(): void {
+    this.batch.views.delete(this);
+  }
+}
+
+// The body's variants: the same nodes, drawn per page by the view above.
+export const BodyPageNumber = PageNumber.extend({
+  addNodeView: () => ({ view }) => new BodyPageFieldView(view, 'number'),
+});
+export const BodyPageCount = PageCount.extend({
+  addNodeView: () => ({ view }) => new BodyPageFieldView(view, 'count'),
+});
 
 // The chapter heading in force on the page — the running head every manual has (in a
 // header the chapter at the page's top, in a footer the last begun on it, as

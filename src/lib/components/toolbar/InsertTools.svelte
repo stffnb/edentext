@@ -17,6 +17,7 @@
   import { clampHfDistance, DEFAULT_HF_DISTANCES, type HfDistances, type HfZone } from '../../storage/headerFooter';
   import { t } from '../../i18n/i18n.svelte';
   import { shortcutHint } from '../../editor/shortcuts';
+  import { PAGE_NUMBER_ALIGNS, insertPageField, pageNumberPreset, type PageNumberAlign } from './pageNumber';
 
   // The Insert category, as the ribbon's Insert tab.
   let {
@@ -84,11 +85,11 @@
   // The dialogs live in EventDialogs.svelte, which hears Ctrl+K and the context menu too.
   const open = (name: string) => () => window.dispatchEvent(new CustomEvent(name));
 
-  // A page field only means anything inside a zone, so open the footer first.
-  function insertPageField(type: 'pageNumber' | 'pageCount') {
+  // Insert ▸ Page Number: a preset into the header or footer, or a field at the cursor.
+  let pageOfTotal = $state(false);
+  function pagePreset(zone: HfZone, align: PageNumberAlign) {
     closeMenu();
-    if (!hfActive) return void onEditZone?.('footer');
-    editor?.chain().focus().insertContent({ type }).run();
+    pageNumberPreset(editor, hfActive, onEditZone, zone, align, pageOfTotal);
   }
 </script>
 
@@ -118,8 +119,23 @@
   <IslandButton icon="header" cmd="header" title={t().toolbarExpanded.editHeader} active={hfActive === 'header'} disabled={!editor} onclick={() => onEditZone?.('header')} />
   <IslandButton icon="footer" cmd="footer" title={t().toolbarExpanded.editFooter} active={hfActive === 'footer'} disabled={!editor} onclick={() => onEditZone?.('footer')} />
   <IslandMenu id="pageField" icon="pageNumber" cmd="pageNumber" title={t().ribbon.pageNumber} disabled={!editor}>
-    <button onclick={() => insertPageField('pageNumber')}>{t().hf.pageNumber}</button>
-    <button onclick={() => insertPageField('pageCount')}>{t().hf.pageCount}</button>
+    {#each ['header', 'footer'] as const as zone}
+      <div class="im-label">{zone === 'header' ? t().hf.pageTop : t().hf.pageBottom}</div>
+      <div class="page-aligns">
+        {#each PAGE_NUMBER_ALIGNS as align}
+          <button data-cmd={`pageNumber-${zone}-${align}`} onclick={() => pagePreset(zone, align)}>
+            {align === 'left' ? t().hf.pageLeft : align === 'center' ? t().hf.pageCenter : t().hf.pageRight}
+          </button>
+        {/each}
+      </div>
+    {/each}
+    <label class="im-row">
+      <input type="checkbox" bind:checked={pageOfTotal} />
+      {t().hf.pageOfTotal}
+    </label>
+    <div class="im-label">{t().hf.pageAtCursor}</div>
+    <button data-cmd="pageNumber-field" title={t().hf.pageNumberTitle} onclick={() => { closeMenu(); insertPageField(editor, 'pageNumber'); }}>{t().hf.pageNumber}</button>
+    <button data-cmd="pageCount-field" title={t().hf.pageCountTitle} onclick={() => { closeMenu(); insertPageField(editor, 'pageCount'); }}>{t().hf.pageCount}</button>
   </IslandMenu>
   <IslandMenu id="hfOptions" icon="settings" cmd="hfOptions" title={t().toolbarExpanded.headerFooter} minWidth={220}>
     <label class="im-row" data-cmd="differentFirstPage" title={t().toolbarExpanded.differentFirstPageHint}>
@@ -180,3 +196,9 @@
     <path d="M4 3h7M4 3l4 5-4 5M4 13h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
   </svg>
 {/snippet}
+
+<style>
+  /* Left, centre and right side by side, as they sit on the page. */
+  .page-aligns { display: flex; gap: 2px; padding: 0 6px 4px; }
+  .page-aligns button { flex: 1; justify-content: center; }
+</style>

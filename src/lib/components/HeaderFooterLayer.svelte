@@ -3,6 +3,7 @@
   import { Editor, type Content } from '@tiptap/core';
   import { layOutZoneTabs, zoneDefaultStops } from '../editor/extensions/tabStops';
   import { FORCE_PAGE_RECALC, placeZoneFrames } from '../editor/extensions/pageBreaks';
+  import { setPageLabels, zoneOpened } from '../editor/extensions/pageField';
   import { zoneExtensions } from '../editor/extensions';
   import { StateStep, ZoneHistory } from '../editor/extensions/stateHistory';
   import { RECORDING } from '../editor/extensions/trackChanges';
@@ -624,6 +625,11 @@
     return formatOrdinal(pageNumberAt(page), sets[sectionOf(page)]?.pageNumberFormat ?? pageNumbering.format);
   }
 
+  // A page field in the body prints the label the zones do (pageField.ts).
+  $effect(() => {
+    setPageLabels(Array.from({ length: Math.max(1, numPages) }, (_, i) => pageLabel(i + 1)));
+  });
+
   function chapterText(el: Element, page: number, zone: HfZone): string {
     return chapterOn(chapterStarts, page, Number(el.getAttribute('data-level')) || 1, zone,
       (el.getAttribute('data-display') as ChapterDisplay | null) ?? 'name');
@@ -805,6 +811,7 @@
     });
     ed.commands.focus('end', { scrollIntoView: false });
     hfEditor = ed;
+    zoneOpened(zone, ed);
   });
 
   // Claimed while open, also when a session starts under it. Two who opened it at once

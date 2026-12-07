@@ -118,6 +118,8 @@ const SCHEMA: Record<string, Entry> = {
   'foreignField.decl': same('foreignField'),
   'foreignField.text': same('foreignField'),
   dateTimeField: check(insert('<p><time></time></p>'), (d) => !!first(d, 'dateTimeField')),
+  pageNumber: todo('a page number in the body text; {page} reaches only a header or footer'),
+  pageCount: todo('a page count in the body text; {pages} reaches only a header or footer'),
   'dateTimeField.kind': same('dateTimeField'),
   'dateTimeField.format': check(insert('<p><time format="d MMMM yyyy"></time></p>'), attr('dateTimeField', 'format', 'd MMMM yyyy')),
   'dateTimeField.fixed': check(insert('<p><time datetime="2026-01-31"></time></p>'), attr('dateTimeField', 'fixed', true)),

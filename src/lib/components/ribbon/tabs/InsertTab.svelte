@@ -19,6 +19,7 @@
   import type { StyleFamily } from '../../../styles/styleSheet';
   import { t } from '../../../i18n/i18n.svelte';
   import { shortcutHint } from '../../../editor/shortcuts';
+  import { PAGE_NUMBER_ALIGNS, insertPageField, pageNumberPreset, type PageNumberAlign } from '../../toolbar/pageNumber';
 
   let {
     editor, tick, hfActive = null, pageMargins, pageOrientation, pageFormat,
@@ -91,11 +92,11 @@
   // would miss Ctrl+K, the context menu and the double-click on a formula. Same events.
   const open = (name: string) => () => window.dispatchEvent(new CustomEvent(name));
 
-  // A page field only means anything inside a zone, so open the footer first.
-  function insertPageField(type: 'pageNumber' | 'pageCount') {
+  // Insert ▸ Page Number: a preset into the header or footer, or a field at the cursor.
+  let pageOfTotal = $state(false);
+  function pagePreset(zone: HfZone, align: PageNumberAlign) {
     closeMenu();
-    if (!hfActive) return void onEditZone?.('footer');
-    editor?.chain().focus().insertContent({ type }).run();
+    pageNumberPreset(editor, hfActive, onEditZone, zone, align, pageOfTotal);
   }
 </script>
 
@@ -159,8 +160,23 @@
     <RibbonButton variant="big" icon="pageNumber" cmd="pageNumber" label={t().ribbon.pageNumber} title={t().ribbon.pageNumber} caret active={isMenuOpen('pageField')} onclick={() => toggleMenu('pageField')} />
     {#if isMenuOpen('pageField')}
       <div class="ribbon-menu" use:anchored role="menu">
-        <button onclick={() => insertPageField('pageNumber')}>{t().hf.pageNumber}</button>
-        <button onclick={() => insertPageField('pageCount')}>{t().hf.pageCount}</button>
+        {#each ['header', 'footer'] as const as zone}
+          <div class="rb-menu-label">{zone === 'header' ? t().hf.pageTop : t().hf.pageBottom}</div>
+          <div class="page-aligns">
+            {#each PAGE_NUMBER_ALIGNS as align}
+              <button data-cmd={`pageNumber-${zone}-${align}`} onclick={() => pagePreset(zone, align)}>
+                {align === 'left' ? t().hf.pageLeft : align === 'center' ? t().hf.pageCenter : t().hf.pageRight}
+              </button>
+            {/each}
+          </div>
+        {/each}
+        <label class="check-row">
+          <input type="checkbox" bind:checked={pageOfTotal} />
+          {t().hf.pageOfTotal}
+        </label>
+        <div class="rb-menu-label">{t().hf.pageAtCursor}</div>
+        <button data-cmd="pageNumber-field" title={t().hf.pageNumberTitle} onclick={() => { closeMenu(); insertPageField(editor, 'pageNumber'); }}>{t().hf.pageNumber}</button>
+        <button data-cmd="pageCount-field" title={t().hf.pageCountTitle} onclick={() => { closeMenu(); insertPageField(editor, 'pageCount'); }}>{t().hf.pageCount}</button>
       </div>
     {/if}
   </div>
@@ -260,6 +276,9 @@
 {/snippet}
 
 <style>
+  /* Left, centre and right side by side, as they sit on the page. */
+  .page-aligns { display: flex; gap: 2px; padding: 0 6px 4px; }
+  .page-aligns button { flex: 1; justify-content: center; }
   .rb-col {
     display: flex;
     flex-direction: column;

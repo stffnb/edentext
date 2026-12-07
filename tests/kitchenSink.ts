@@ -206,6 +206,7 @@ export function kitchenSinkDoc(): N {
         fields: { author: 'Knuth, Donald', title: 'Art & <of> "CS"', year: '1986' }, text: '' } }, t('.')]),
     p([t('Heute: '), { type: 'dateTimeField', attrs: { kind: 'date', format: 'dmy_dots', fixed: false, value: '2026-08-16T10:30:00' } },
       t(' um '), { type: 'dateTimeField', attrs: { kind: 'time', format: 'hm24', fixed: false, value: '2026-08-16T10:30:00' } }]),
+    p([t('Diese Seite: '), { type: 'pageNumber' }, t(' von '), { type: 'pageCount' }]),
     p([t('An '), { type: 'placeholderField', attrs: { text: 'Empfängername' } }, t(', '),
       { type: 'ruby', attrs: { base: '漢字', text: 'かんじ' } }]),
     { type: 'tableOfContents', attrs: { entries: [], title: '', index: 'toc',

@@ -3386,9 +3386,11 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
             continue;
           }
           default:
-            // In headers/footers, page fields stay live fields (pageField.ts). The atom
+            // Page fields stay live fields (pageField.ts), in a zone and in the body alike;
+            // a neighbouring page's number in the body (text:select-page) keeps its shown text. The atom
             // carries the run's marks so its digits render in the run's font/size.
-            if (ctx.zone && (e.localName === 'page-number' || e.localName === 'page-count')) {
+            if (e.localName === 'page-count'
+              || (e.localName === 'page-number' && (ctx.zone || (e.getAttributeNS(NS.text, 'select-page') ?? 'current') === 'current'))) {
               const field: Node = { type: e.localName === 'page-count' ? 'pageCount' : 'pageNumber' };
               const marks = marksFor(props, ctx.resolver, defaults);
               if (marks.length) field.marks = marks;

@@ -92,7 +92,7 @@ import { TableOfContents } from './extensions/tableOfContents';
 import { Outline } from './extensions/outline';
 import { Note, NoteRef, NoteSection, Notes } from './extensions/notes';
 import { Shortcuts } from './extensions/shortcuts';
-import { PageNumber, PageCount, ChapterField } from './extensions/pageField';
+import { PageNumber, PageCount, ChapterField, BodyPageNumber, BodyPageCount } from './extensions/pageField';
 import { AutoCorrect } from './extensions/autoCorrect';
 import { WordCompletion } from './extensions/wordCompletion';
 import { Dictation } from './extensions/dictation';
@@ -211,6 +211,10 @@ export const extensions = [
   // Inline reference to a bookmark, showing its text or its page; kept live by its
   // node view. Round-trips to ODF <text:bookmark-ref> and DOCX REF/PAGEREF fields.
   CrossReference,
+  // The page number and count at a place in the text, drawn per page by their node view;
+  // a header or footer takes the plain nodes, which its layer fills in.
+  BodyPageNumber,
+  BodyPageCount,
   // F9: every index, cross-reference and automatic date/time renewed at once.
   UpdateFields,
   // A reading printed over its base text; round-trips to ODF <text:ruby> and DOCX w:ruby.
@@ -434,7 +438,7 @@ export const extensions = [
 // comments, and the typing aids that watch the body.
 const BODY_ONLY = new Set([
   'doc', 'placeholder', 'noteRef', 'note', 'noteSection', 'notes', 'pageBreak', 'pageBreaks',
-  'columns', 'columnsFlow', 'tableOfContents', 'outline', 'comment', 'searchReplace', 'autoText', 'wordCompletion', 'autoCorrect', 'spellCheck', 'grammarCheck',
+  'pageNumber', 'pageCount', 'columns', 'columnsFlow', 'tableOfContents', 'outline', 'comment', 'searchReplace', 'autoText', 'wordCompletion', 'autoCorrect', 'spellCheck', 'grammarCheck',
   // A zone's live editor undoes on the body's stack (stateHistory.ts).
   'undoRedo', 'stateHistory',
 ]);

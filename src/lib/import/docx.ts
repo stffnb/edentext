@@ -2452,7 +2452,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
             if (!f || f.mode !== 'instr') break;
             f.mode = 'result';
             const instr = f.instr;
-            if (ctx.zone && zoneField(instr)) f.kind = 'zone';
+            if (liveField(instr, ctx)) f.kind = 'zone';
             else {
               const date = dateTimeFieldFromInstr(instr);
               const seq = date ? null : seqFieldFromInstr(instr);
@@ -2485,7 +2485,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
               // when the bookmark is still there.
               node = crossRefFromInstr(instr, ctx) ?? citationFromInstr(instr, ctx);
               if (node && marks.length) node.marks = marks;
-              node ??= ctx.zone ? zoneField(instr, marks) : indexEntryFromInstr(instr);
+              node ??= liveField(instr, ctx, marks) ?? (ctx.zone ? null : indexEntryFromInstr(instr));
               // A field with no result (TC, one never updated) stays, showing nothing.
               if (!node && !button && !f.nested && keepsEmpty(instr) && hyperlinkFromInstr(instr) === undefined) node = foreignFieldNode(instr, '', marks);
             } else if (f.kind === 'zone') node = zoneField(instr, marks, f.resultText);
@@ -2571,7 +2571,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
   const fieldNode = (el: Element): Node | null => {
     const instr = el.getAttributeNS(W, 'instr') ?? '';
     const first = fcAll(el, 'r')[0];
-    const zf = ctx.zone && zoneField(instr, first ? runMarks(first) : [], el.textContent ?? '');
+    const zf = liveField(instr, ctx, first ? runMarks(first) : [], el.textContent ?? '');
     if (zf) return zf;
     const xref = crossRefFromInstr(instr, ctx);
     if (xref) {
@@ -2716,6 +2716,13 @@ function formulaNode(el: Element, ctx: Ctx): Node | null {
   const latex = astToLatex(ast);
   if (!latex.trim()) { ctx.warnings.add(WARN.formulasSkipped); return null; }
   return { type: 'formula', attrs: { latex, display } };
+}
+
+// A field kept live: in a zone every page field, in the body the page number and count
+// (a running head means nothing outside a header or footer).
+function liveField(instr: string, ctx: Ctx, marks: Mark[] = [], cached = ''): Node | null {
+  const field = zoneField(instr, marks, cached);
+  return field && (ctx.zone || field.type !== 'chapterField') ? field : null;
 }
 
 // A header/footer's page field: the page number, the page count or Word's running head
