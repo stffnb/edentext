@@ -58,6 +58,7 @@ import { clampColumnGap } from '../editor/extensions/columns';
 import { astToLatex } from '../math/latex';
 import { parseOmml, OMML_NS } from '../math/omml';
 import { borderValue, type BorderLine } from '../editor/extensions/tableCellBorders';
+import { atLeastValue } from '../utils/lineSpacing';
 
 // Warnings are the English catalog text; localizeImportMessage maps them at display time.
 const WARN = en.importWarn;
@@ -1396,10 +1397,11 @@ function tocLevelStyles(ctx: Ctx, maxLevel: number, kind: IndexKind = 'toc'): (s
 }
 
 // w:spacing's line as the model spells it: a factor of the single line (240) under
-// "auto", a fixed height in pt under "exact". "atLeast" has no model value yet.
+// "auto", a fixed height in pt under "exact", a least one under "atLeast".
 function lineSpacing(line: number | null, rule: string | null): string | null {
   if (line == null) return null;
   if (!rule || rule === 'auto') return String(round2(line / 240));
+  if (rule === 'atLeast') return line > 0 ? atLeastValue(snapPt(twipToPt(line))) : '1';
   return rule === 'exact' && line > 0 ? `${snapPt(twipToPt(line))}pt` : null;
 }
 

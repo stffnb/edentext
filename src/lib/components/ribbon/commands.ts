@@ -70,6 +70,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('home', 'indentMore', (m) => m.toolbarExpanded.increaseIndent),
   c('home', 'formattingMarks', (m) => m.toolbarExpanded.formattingMarks),
   c('home', 'lineSpacing', (m) => m.toolbarExpanded.lineSpacing),
+  c('home', 'lineSpacingOptions', (m) => m.toolbarExpanded.lineSpacingOptions, 'lineSpacing'),
   ...(['left', 'center', 'right', 'justify'] as const).map((a) => c('home', `align-${a}`, (m) => m.align.alignTo(m.align[a]))),
   c('home', 'textDir-ltr', (m) => `${m.paragraphDialog.textDirection}: ${m.paragraphDialog.dirLtr}`, 'textDir'),
   c('home', 'textDir-rtl', (m) => `${m.paragraphDialog.textDirection}: ${m.paragraphDialog.dirRtl}`, 'textDir'),

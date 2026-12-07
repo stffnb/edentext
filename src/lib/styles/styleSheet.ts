@@ -14,7 +14,7 @@ const MAX_STYLE_NAME_LENGTH = 256;
 // A style's values reach a <style> in the page, so each passes a shape check first:
 // a stored or imported sheet must not end a rule or load a URL.
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-const LINE_SPACING = /^\d+(\.\d+)?(pt)?$/;
+const LINE_SPACING = /^(min:)?\d+(\.\d+)?(pt)?$/;
 const ALIGNS = new Set(['left', 'center', 'right', 'justify']);
 const CAPS = new Set(['uppercase', 'lowercase', 'capitalize', 'smallCaps']);
 
@@ -466,13 +466,15 @@ function measuredLine(name: string): number {
   return v;
 }
 
-// A line spacing as editor.css reads it: a factor of the font's natural line, or a fixed
-// height in pt (Word's "exactly", ODF's fo:line-height length). Each clears the other,
-// so a paragraph's own spacing beats its style's of either kind.
+// A line spacing as editor.css reads it: a factor of the font's natural line, a fixed
+// height in pt (Word's "exactly", ODF's fo:line-height length) or a least one (`min:`,
+// utils/lineSpacing.ts). Each clears the others, so a paragraph's own spacing beats its
+// style's of any kind.
 export function lineSpacingDeclarations(value: string): string[] {
+  if (value.startsWith('min:')) return [`--line-min: ${value.slice(4)}`, '--line-factor: 1', '--line-fixed: initial', '--marker-line: initial'];
   return /pt$/.test(value)
-    ? [`--line-fixed: ${value}`, '--line-factor: 1', '--marker-line: 0']
-    : [`--line-factor: ${value}`, '--line-fixed: initial', '--marker-line: initial'];
+    ? [`--line-fixed: ${value}`, '--line-factor: 1', '--line-min: initial', '--marker-line: 0']
+    : [`--line-factor: ${value}`, '--line-fixed: initial', '--line-min: initial', '--marker-line: initial'];
 }
 
 // The text half of a rule, shared with the table-style family (tableStyles.ts). A block

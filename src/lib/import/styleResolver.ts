@@ -122,8 +122,13 @@ export function layerTextProps(base: PropMap, over: PropMap): PropMap {
 // paragraph style's value (probed on heading margins).
 const VERTICAL_MARGINS = ['fo:margin-top', 'fo:margin-bottom'] as const;
 
+// A proportional or fixed, a least and a leading line spacing are one property in ODF.
+const LINE_SPACINGS = ['fo:line-height', 'style:line-height-at-least', 'style:line-spacing'] as const;
+
 export function layerParaProps(base: PropMap, over: PropMap, poolDefaults: PropMap): PropMap {
-  const out = Object.assign({}, base, over);
+  const out = Object.assign({}, base);
+  if (LINE_SPACINGS.some((k) => k in over)) for (const k of LINE_SPACINGS) delete out[k];
+  Object.assign(out, over);
   if (VERTICAL_MARGINS.some((k) => k in over)) {
     for (const k of VERTICAL_MARGINS) if (!(k in over)) out[k] = poolDefaults[k] ?? '0cm';
   }

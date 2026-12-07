@@ -56,6 +56,7 @@ import { clampListLevels, DOCX_LIST_LEVELS, effectiveListLevel, listStyleMarginC
 import { outlineIsEmpty, type OutlineNumbering } from '../styles/outlineNumbering';
 import { defaultBulletChar, isSymbolFont, symbolFontChar } from '../utils/bulletListTypes';
 import { bakeCase, bakeZonesCase } from './bakeCase';
+import { atLeastPt, exactPt } from '../utils/lineSpacing';
 import { normalizeColor, GENERATOR, mergeJoinedParagraphsJson, twinFontName, frameRank, labelledItems, type HfExport } from './odt';
 import { MAX_HEADING_LEVEL } from '../styles/headings';
 import { EMPTY_DOC_PROPERTIES, type DocProperties } from '../storage/docProperties';
@@ -1553,7 +1554,7 @@ function txbxPPrXml(attrs: TiptapNode['attrs'], indentTwip: number, pt: number):
   if (s) {
     out.push(`<w:spacing${s.before != null ? ` w:before="${s.before}"` : ''}`
       + `${s.after != null ? ` w:after="${s.after}"` : ''}`
-      + `${s.line != null ? ` w:line="${s.line}" w:lineRule="${s.lineRule === LineRuleType.EXACT ? 'exact' : 'auto'}"` : ''}/>`);
+      + `${s.line != null ? ` w:line="${s.line}" w:lineRule="${s.lineRule ?? 'auto'}"` : ''}/>`);
   }
   const ind: string[] = [];
   const left = leftCm(attrs, pt);
@@ -3194,7 +3195,11 @@ function spacingOf(attrs: TiptapNode['attrs']): ISpacingProperties | undefined {
   if (typeof attrs?.spaceBefore === 'number') s.before = ptToTwip(attrs.spaceBefore);
   if (typeof attrs?.spaceAfter === 'number') s.after = ptToTwip(attrs.spaceAfter);
   const lh = attrs?.lineHeight;
-  if (lh != null) {
+  const least = atLeastPt(lh);
+  if (least != null) {
+    s.line = ptToTwip(least);
+    s.lineRule = LineRuleType.AT_LEAST;
+  } else if (lh != null) {
     const n = parseFloat(String(lh));
     if (Number.isFinite(n) && !/pt|px/.test(String(lh))) {
       s.line = Math.round(n * 240);
@@ -3946,11 +3951,13 @@ function paragraphStyleOf(style: Style): IParagraphStyleOptions {
   if (p.spaceAfter != null) spacing.after = ptToTwip(p.spaceAfter);
   // A proportional spacing is a factor of the single line (240 twips), a fixed one pt.
   const factor = Number(p.lineHeight);
-  const fixedPt = /pt$/.test(p.lineHeight ?? '') ? parseFloat(p.lineHeight!) : NaN;
+  const fixedPt = exactPt(p.lineHeight) ?? NaN;
+  const leastPt = atLeastPt(p.lineHeight) ?? NaN;
   if (Number.isFinite(factor) && factor > 0 && factor !== 1) spacing.line = Math.round(factor * 240);
   else if (fixedPt > 0) spacing.line = ptToTwip(fixedPt);
+  else if (leastPt > 0) spacing.line = ptToTwip(leastPt);
   const paragraph: Record<string, unknown> = {};
-  const lineRule = fixedPt > 0 ? LineRuleType.EXACT : LineRuleType.AUTO;
+  const lineRule = fixedPt > 0 ? LineRuleType.EXACT : leastPt > 0 ? LineRuleType.AT_LEAST : LineRuleType.AUTO;
   if (Object.keys(spacing).length) paragraph.spacing = { ...spacing, ...(spacing.line ? { lineRule } : {}) };
   if (p.textAlign) paragraph.alignment = alignOf({ textAlign: p.textAlign }, exportPageRtl);
   const first = typeof p.indentFirst === 'number' ? p.indentFirst : null;

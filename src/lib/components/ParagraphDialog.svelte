@@ -4,6 +4,7 @@
   import { shownAlign, uniformBlockAttr } from '../utils/selectionFormat';
   import { t } from '../i18n/i18n.svelte';
   import { blockFontSize } from '../utils/fontSize';
+  import { atLeastPt, atLeastValue, exactPt } from '../utils/lineSpacing';
 
   type Unit = 'cm' | 'chars';
   type Field = 'left' | 'right' | 'first';
@@ -59,9 +60,28 @@
   let spaceBefore = $derived(read('spaceBefore', 0));
   let spaceAfter = $derived(read('spaceAfter', 0));
   let lineHeight = $derived(read('lineHeight', '1'));
-  // A fixed spacing is a height in pt ('28pt'), the presets are factors.
-  let fixedLine = $derived(/pt$/.test(String(lineHeight)));
+  // A fixed spacing is a height in pt ('28pt'), a least one 'min:28pt', the rest factors:
+  // a preset, or any multiple typed in.
   const LINE_FACTORS = ['1', '1.15', '1.5', '2', '2.5', '3'];
+  let multiplePicked = $state(false);
+  let lineKind = $derived(exactPt(lineHeight) != null ? 'fixed' : atLeastPt(lineHeight) != null ? 'atLeast'
+    : multiplePicked || !LINE_FACTORS.includes(String(lineHeight)) ? 'multiple' : String(lineHeight));
+  let linePt = $derived(exactPt(lineHeight) ?? atLeastPt(lineHeight) ?? 12);
+
+  function pickLineKind(v: string) {
+    multiplePicked = v === 'multiple';
+    const factor = Number(lineHeight);
+    const value = v === 'fixed' ? `${linePt}pt` : v === 'atLeast' ? atLeastValue(linePt)
+      : v === 'multiple' ? (Number.isFinite(factor) && factor > 0 ? String(lineHeight) : '1') : v;
+    editor?.chain().focus().setLineHeight(value).run();
+  }
+
+  function setLineAmount(raw: string) {
+    const v = parseDecimal(raw);
+    if (!(v > 0)) return;
+    const value = lineKind === 'fixed' ? `${v}pt` : lineKind === 'atLeast' ? atLeastValue(v) : String(Math.min(v, 10));
+    editor?.chain().focus().setLineHeight(value).run();
+  }
 
   let breakBefore = $derived(read<string | null>('breakBefore', null) === 'page');
   // widowControl is on unless a paragraph turned it off; the other two are off unless set.
@@ -167,15 +187,17 @@
 
         <label class="row newline">
           <span>{t().toolbarExpanded.lineSpacing}</span>
-          <select value={fixedLine ? 'fixed' : String(lineHeight)} onchange={(e) => { const v = (e.currentTarget as HTMLSelectElement).value; editor?.chain().focus().setLineHeight(v === 'fixed' ? '12pt' : v).run(); }}>
-            {#each LINE_FACTORS as h}<option value={h}>{h === '1' ? t().toolbarExpanded.lineSingle : h === '2' ? t().toolbarExpanded.lineDouble : h}</option>{/each}
-            <!-- An imported factor off the list still shows, rather than a blank select. -->
-            {#if !fixedLine && !LINE_FACTORS.includes(String(lineHeight))}<option value={String(lineHeight)}>{lineHeight}</option>{/if}
+          <select value={lineKind} onchange={(e) => pickLineKind((e.currentTarget as HTMLSelectElement).value)}>
+            {#each LINE_FACTORS as h}<option value={h}>{h === '1' ? t().toolbarExpanded.lineSingle : h === '2' ? t().toolbarExpanded.lineDouble : num(Number(h))}</option>{/each}
+            <option value="multiple">{t().toolbarExpanded.lineMultiple}</option>
+            <option value="atLeast">{t().toolbarExpanded.lineAtLeast}</option>
             <option value="fixed">{t().toolbarExpanded.lineFixed}</option>
           </select>
         </label>
-        {#if fixedLine}
-          <label class="row"><span></span><input type="text" inputmode="decimal" value={num(parseFloat(String(lineHeight)))} onchange={(e) => { const v = parseDecimal((e.currentTarget as HTMLInputElement).value); if (v > 0) editor?.chain().focus().setLineHeight(`${v}pt`).run(); }} /><em>pt</em></label>
+        {#if lineKind === 'fixed' || lineKind === 'atLeast'}
+          <label class="row"><span>{t().toolbarExpanded.lineAmount}</span><input type="text" inputmode="decimal" value={num(linePt)} onchange={(e) => setLineAmount((e.currentTarget as HTMLInputElement).value)} /><em>pt</em></label>
+        {:else if lineKind === 'multiple'}
+          <label class="row"><span>{t().toolbarExpanded.lineAmount}</span><input type="text" inputmode="decimal" value={num(Number(lineHeight) || 1)} onchange={(e) => setLineAmount((e.currentTarget as HTMLInputElement).value)} /><em>×</em></label>
         {/if}
       </div>
       <div class="flow" class:off={pane !== 'breaks'}>

@@ -3930,6 +3930,20 @@ function collapseTableBorders(odtBytes: Uint8Array): Uint8Array {
   return rezipOdt(files);
 }
 
+// A least line height ('min:12pt', utils/lineSpacing.ts) rides every path as an
+// fo:line-height value and is ODF's own attribute only here, in every part at once.
+function applyLineAtLeast(odtBytes: Uint8Array): Uint8Array {
+  const files = unzipSync(odtBytes);
+  let changed = false;
+  for (const name of ['content.xml', 'styles.xml']) {
+    const xml = files[name] && strFromU8(files[name]);
+    if (!xml?.includes('fo:line-height="min:')) continue;
+    files[name] = strToU8(xml.replace(/fo:line-height="min:([^"]+)"/g, 'style:line-height-at-least="$1"'));
+    changed = true;
+  }
+  return changed ? rezipOdt(files) : odtBytes;
+}
+
 // The returned .odt: mimetype first and stored (ODF requirement), already-compressed
 // picture formats stored (svg/bmp still deflate well), everything else deflated once.
 function zipFinal(odtBytes: Uint8Array): Uint8Array {
@@ -6624,7 +6638,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
     { header: docZones.header, footer: docZones.footer }, { header: headerDist, footer: footerDist }, borderInsetCm(decor), tableMargins);
   const withWatermark = applyFoldMarksOdf(applyWatermarkOdf(withSections, decor.watermark), foldMarks);
   const withFonts = applyEmbeddedFontsOdf(declareReferencedFonts(withWatermark, styles), fonts);
-  return zipFinal(collapseTableBorders(fillScriptSlots(declareLoext(applyOdfVersion(applyDocProperties(applyPageNumberStart(applySpacingModel(withFonts, spacingModel, spacingAtPageStart, balanceSpaces, recordLock?.key, rowHeights.some((r) => r?.includes('row-height=')), justifyShrink), pageNumbering.start), props))))));
+  return zipFinal(applyLineAtLeast(collapseTableBorders(fillScriptSlots(declareLoext(applyOdfVersion(applyDocProperties(applyPageNumberStart(applySpacingModel(withFonts, spacingModel, spacingAtPageStart, balanceSpaces, recordLock?.key, rowHeights.some((r) => r?.includes('row-height=')), justifyShrink), pageNumbering.start), props)))))));
 }
 
 // A pass that writes a loext: attribute (a character indent) or a drawooo: one (a shape's

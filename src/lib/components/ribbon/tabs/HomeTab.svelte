@@ -428,6 +428,8 @@
                 {#if LH_SHORTCUTS[h]}<span class="menu-key">{shortcutHint(LH_SHORTCUTS[h]!)}</span>{/if}
               </button>
             {/each}
+            <hr />
+            <button data-cmd="lineSpacingOptions" onclick={() => { closeMenu(); onParagraphDialog?.(); }}>{t().toolbarExpanded.lineSpacingOptions}</button>
           </div>
         {/if}
       </div>

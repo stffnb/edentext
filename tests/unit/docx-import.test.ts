@@ -184,6 +184,11 @@ describe('the paragraph style chain', () => {
       style('Deep', 'Normal', '<w:ind w:left="1948"/>'),
       styled('Deep', '<w:ind w:left="0"/>') + styled('Deep'),
       attr('indent'), [0, null]],
+    ['line spacing of each kind, in a style and on a paragraph',
+      style('Least', 'Normal', '<w:spacing w:line="320" w:lineRule="atLeast"/>'),
+      styled('Least') + styled('Least', '<w:spacing w:line="312" w:lineRule="auto"/>') + para('x', '<w:spacing w:line="280" w:lineRule="exact"/>')
+        + para('x', '<w:spacing w:line="300" w:lineRule="atLeast"/>'),
+      (r: N) => [r.styles.paragraph.Least?.para?.lineHeight, ...attr('lineHeight')(r)], ['min:16pt', null, '1.3', '14pt', 'min:15pt']],
   ])('%s', async (_name, styles, body, pick, want) => {
     const imported = importDocx(docxOf(body, { styles: NORMAL + styles }));
     expect(pick(imported)).toEqual(want);

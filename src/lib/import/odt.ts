@@ -61,6 +61,7 @@ import { DEFAULT_BORDER_WIDTH_PT, borderLineOf, borderValue, parseBorderAttr } f
 import { fromWriterFormula } from '../utils/tableFormula';
 import { cellFormatFromSpec, type CellFormat, type FormatKind } from '../utils/cellFormat';
 import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm } from '../editor/extensions/textBox';
+import { atLeastValue } from '../utils/lineSpacing';
 
 // Warnings are the English catalog text; localizeImportMessage maps them at display time.
 const WARN = en.importWarn;
@@ -2135,6 +2136,16 @@ function withFont(set: Set<string>, family: string | null | undefined): Set<stri
 
 // fo:line-height as the model spells it: a factor ('1.5') for a percentage, a fixed
 // height ('28pt') for a length; null for `normal` or anything unreadable.
+// The paragraph properties' line spacing: fo:line-height, else a least height.
+function lineSpacingOf(props: PropMap): string | null {
+  const least = props['style:line-height-at-least'];
+  if (least && !props['fo:line-height']) {
+    const pt = lengthToPt(least);
+    return pt != null && pt > 0 ? atLeastValue(snapPt(pt)) : pt === 0 ? '1' : null;
+  }
+  return lineSpacing(props['fo:line-height']);
+}
+
 function lineSpacing(lh: string | undefined): string | null {
   if (!lh || lh === 'normal') return null;
   if (lh.endsWith('%')) {
@@ -2192,7 +2203,7 @@ function blockDefaults(resolver: StyleResolver, named: string | null, headingLev
     marginTopPt: lengthToPt(para['fo:margin-top']) ?? 0,
     marginBottomPt: lengthToPt(para['fo:margin-bottom']) ?? 0,
     indentPt: lengthToPt(para['fo:margin-left']) ?? 0,
-    lineHeight: lineSpacing(para['fo:line-height']) ?? '1',
+    lineHeight: lineSpacingOf(para) ?? '1',
     textAlign: resolver.textAlign(para) === startEdge(resolver, para) ? null : resolver.textAlign(para),
     boldByDefault: weight ? weight === 'bold' || parseInt(weight, 10) >= 600 : fallback.boldByDefault,
     fonts,
@@ -2241,7 +2252,7 @@ function paraPropsFromOdf(props: PropMap, resolver: StyleResolver): ParaProps {
   if (ti != null) out.indentFirst = Math.round(ti * 100) / 100;
   // The ODF percentage itself, or a fixed height, as everywhere else in the model
   // (blockAttrs, both DOCX paths, and the export, which writes either straight back).
-  const lh = lineSpacing(props['fo:line-height']);
+  const lh = lineSpacingOf(props);
   if (lh) out.lineHeight = lh;
   const bg = props['fo:background-color'];
   if (bg && bg !== 'transparent') out.backgroundColor = normalizeColor(bg) ?? undefined;
@@ -2740,7 +2751,7 @@ function blockAttrs(paraProps: PropMap, textProps: PropMap, defaults: BlockDefau
 
   // A header/footer's proportional spacing is left out: LibreOffice lays the band out at
   // single height (measured: a 10pt header in a 115% style reserves one plain line).
-  const lh = lineSpacing(paraProps['fo:line-height']);
+  const lh = lineSpacingOf(paraProps);
   const widened = kind === 'zone' && lh != null && !lh.endsWith('pt') && Number(lh) > 1;
   if (lh != null && lh !== defaults.lineHeight && !widened) attrs.lineHeight = lh;
   if (paraProps['style:snap-to-layout-grid'] === 'false') attrs.snapToGrid = false;

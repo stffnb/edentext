@@ -405,7 +405,7 @@ const RIBBON: Record<string, Entry> = {
   clearFormatting: check([fmt({ bold: true }), fmt({ clear: true })], (d) => !hasMark('bold')(d)),
   bulletList: same('bulletList'), orderedList: same('orderedList'),
   indentMore: check(fmt({ from: 3, list: 'deeper' }), (d) => !!first(first(d, 'listItem')!, 'bulletList'), LIST), indentLess: check([fmt({ from: 3, list: 'deeper' }), fmt({ from: 3, list: 'shallower' })], (d) => !first(first(d, 'listItem')!, 'bulletList'), LIST),
-  formattingMarks: UI, lineSpacing: same('paragraph.lineHeight'),
+  formattingMarks: UI, lineSpacing: same('paragraph.lineHeight'), lineSpacingOptions: same('paragraph.lineHeight'),
   'align-left': same('paragraph.textAlign'), 'align-center': same('paragraph.textAlign'), 'align-right': same('paragraph.textAlign'), 'align-justify': same('paragraph.textAlign'),
   'textDir-ltr': same('paragraph.dir'), 'textDir-rtl': same('paragraph.dir'),
   paragraphShading: same('paragraph.backgroundColor'), paragraphBorders: same('paragraph.borderTop'),
