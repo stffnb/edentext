@@ -92,6 +92,19 @@ describe('how a section begins', () => {
     expect(await typeOf(two(attrs), second)).toBe(type);
   });
 
+  // A column break is the page break's sentinel doubled: the section marker must still
+  // land on the opener. A section is a master page in ODF, which always begins a page.
+  it.each([['continuous', {}], ['other margins', { margins: { ...margins, left: 3 } }]])('keeps a %s section opening with a column break through ODF', async (_name, second) => {
+    const d = two({ breakBefore: 'column' });
+    const xml = strFromU8(unzipSync(await buildOdt(d, margins, 'portrait', setsOf(second) as never))['content.xml']);
+    expect(xml).not.toMatch(/[-]/);
+    const back = importOdt(await buildOdt(d, margins, 'portrait', setsOf(second) as never));
+    const blocks = (back.content as N).content;
+    const opener = blocks.find((b: N) => b.attrs?.sectionBreak);
+    expect([opener?.content?.[0]?.text, opener?.attrs?.breakBefore ?? null]).toEqual(['next', 'page']);
+    expect(blocks.map((b: N) => b.content?.map((c: N) => c.text).join(''))).toEqual(['front', 'next']);
+  });
+
   it.each([['continuous', {}, null], ['next page', { breakBefore: 'page' }, 'page']])('reads a %s section back from DOCX', async (_name, attrs, brk) => {
     const back = importDocx(await buildDocx(two(attrs), margins, 'portrait', setsOf({ margins: { ...margins, left: 3 } }) as never));
     const opener = (back.content as N).content.find((b: N) => b.attrs?.sectionBreak);
