@@ -1007,6 +1007,10 @@ const de: Messages = {
     rightIndent: 'Rechter Einzug',
     topMargin: 'Oberer Seitenrand',
     bottomMargin: 'Unterer Seitenrand',
+    leftMargin: 'Linker Seitenrand',
+    rightMargin: 'Rechter Seitenrand',
+    innerMargin: 'Innerer Seitenrand',
+    outerMargin: 'Äußerer Seitenrand',
     tabType: {
       left: 'Linker Tabstopp',
       center: 'Zentrierter Tabstopp',

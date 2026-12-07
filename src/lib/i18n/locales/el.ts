@@ -1016,6 +1016,10 @@ const el: Messages = {
     rightIndent: 'Δεξιά εσοχή',
     topMargin: 'Επάνω περιθώριο',
     bottomMargin: 'Κάτω περιθώριο',
+    leftMargin: 'Αριστερό περιθώριο',
+    rightMargin: 'Δεξί περιθώριο',
+    innerMargin: 'Εσωτερικό περιθώριο',
+    outerMargin: 'Εξωτερικό περιθώριο',
     tabType: {
       left: "Αριστερός στηλοθέτης",
       center: "Κεντρικός στηλοθέτης",

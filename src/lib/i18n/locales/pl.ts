@@ -1021,6 +1021,10 @@ const pl: Messages = {
     rightIndent: 'Wcięcie z prawej',
     topMargin: 'Górny margines',
     bottomMargin: 'Dolny margines',
+    leftMargin: 'Lewy margines',
+    rightMargin: 'Prawy margines',
+    innerMargin: 'Margines wewnętrzny',
+    outerMargin: 'Margines zewnętrzny',
     tabType: {
       left: 'Tabulator lewy',
       center: 'Tabulator środkowy',

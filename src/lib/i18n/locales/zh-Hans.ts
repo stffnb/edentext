@@ -1006,6 +1006,10 @@ const zhHans: Messages = {
     rightIndent: '右缩进',
     topMargin: '上边距',
     bottomMargin: '下边距',
+    leftMargin: '左边距',
+    rightMargin: '右边距',
+    innerMargin: '内侧边距',
+    outerMargin: '外侧边距',
     tabType: {
       left: '左对齐制表位',
       center: '居中制表位',

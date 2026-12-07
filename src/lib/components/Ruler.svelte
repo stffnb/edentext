@@ -1,9 +1,10 @@
 <script lang="ts">
   import type { Editor } from '@tiptap/core';
-  import { PX_PER_CM, type PageMargins } from '../storage/pageMargins';
+  import { MIN_CONTENT_CM, PX_PER_CM, type PageMargins } from '../storage/pageMargins';
+  import { formatDecimal } from '../i18n/number';
   import { activeTabStops, OPEN_TABS_DIALOG_EVENT, type TabAlign, type TabStop } from '../editor/extensions/tabStops';
   import { t } from '../i18n/i18n.svelte';
-  import { scaleMarks, snapCm } from './rulerScale';
+  import { scaleMarks, snapCm, snapStepCm } from './rulerScale';
   import { lengthUnit } from '../i18n/lengthUnit.svelte';
 
   // Horizontal ruler: the tab stops and indents of the block the cursor is in.
@@ -11,14 +12,17 @@
   // the left one, or the right one of a right-to-left block, where the ruler runs mirrored.
   // A section on other paper than the widest is centred on the sheet, so `page` places the
   // measured page on it: unscaled px from the sheet's left edge, its width and own margins.
-  let { editor, tick, zoom, width, page, gutter = 0, pageRtl = false }: {
+  let { editor, tick, zoom, width, page, gutter = 0, pageRtl = false, editable = false, onMargin }: {
     editor: Editor | null;
     tick: number;
     zoom: number;
     width: number; // the sheet's SCALED width in px (.paper-scaler's)
-    page: { left: number; width: number; margins: PageMargins };
+    // `inner`: the side a mirrored page's inner margin is shown on.
+    page: { left: number; width: number; margins: PageMargins; inner?: 'left' | 'right' | null };
     gutter?: number; // the balloon strip .paper-scaler reserves beside the page
     pageRtl?: boolean;
+    editable?: boolean;
+    onMargin?: (edge: 'left' | 'right', cm: number) => void; // the page's sides as shown
   } = $props();
 
   const TYPES: TabAlign[] = ['left', 'center', 'right', 'decimal'];
@@ -28,7 +32,10 @@
   let strip: HTMLDivElement;
 
   const scale = $derived(zoom / 100);
-  const margins = $derived(page.margins);
+  type Side = 'left' | 'right';
+  // A page margin being dragged: the ruler measures from where it will be.
+  let marginDrag = $state<{ edge: Side; cm: number; from: number; grab: number } | null>(null);
+  const margins = $derived(marginDrag ? { ...page.margins, [marginDrag.edge]: marginDrag.cm } : page.margins);
   const pageCm = $derived(page.width / PX_PER_CM);
   // Scaled px the page stands in from the sheet's edges: the strip spans the page alone.
   const before = $derived(page.left * scale);
@@ -97,14 +104,14 @@
   }
 
   function move(event: PointerEvent) {
-    if (!drag) return;
+    if (moveMargin(event) || !drag) return;
     const rect = strip.getBoundingClientRect();
     const off = event.clientY < rect.top - DRAG_OFF_PX || event.clientY > rect.bottom + DRAG_OFF_PX;
     drag = { ...drag, cm: cmAt(event.clientX), off: drag.target.kind === 'stop' && off };
   }
 
   function end(event: PointerEvent) {
-    if (!drag || !info) return;
+    if (endMargin(event) || !drag || !info) return;
     const { target, cm, from, off } = drag;
     drag = null;
     strip.releasePointerCapture(event.pointerId);
@@ -138,6 +145,55 @@
     event.preventDefault();
     apply([...info.stops, { pos: cm, align: type }]);
   }
+
+  // The page margins, dragged at the shading's edge as the vertical ruler's: each keeps the
+  // other plus a strip of text clear, at most the page setup fields' 10 cm.
+  const MAX_MARGIN_CM = 10;
+  const otherSide = (edge: Side): Side => (edge === 'left' ? 'right' : 'left');
+  const maxMargin = (edge: Side) =>
+    Math.max(0, Math.min(MAX_MARGIN_CM, pageCm - page.margins[otherSide(edge)] - MIN_CONTENT_CM));
+  const clampMargin = (edge: Side, cm: number) =>
+    Math.round(snapCm(Math.min(maxMargin(edge), Math.max(0, cm))) * 100) / 100;
+  const pageCmAt = (clientX: number) => (clientX - strip.getBoundingClientRect().left) / scale / PX_PER_CM;
+  const marginLabel = (edge: Side) => (page.inner
+    ? (edge === page.inner ? t().ruler.innerMargin : t().ruler.outerMargin)
+    : edge === 'left' ? t().ruler.leftMargin : t().ruler.rightMargin);
+
+  function grabMargin(event: PointerEvent, edge: Side) {
+    if (!editable || !onMargin || event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation(); // no tab stop where the press lands
+    strip.setPointerCapture(event.pointerId);
+    const from = page.margins[edge];
+    marginDrag = { edge, cm: from, from, grab: pageCmAt(event.clientX) };
+  }
+
+  function moveMargin(event: PointerEvent): boolean {
+    if (!marginDrag) return false;
+    const travel = pageCmAt(event.clientX) - marginDrag.grab;
+    const { edge, from } = marginDrag;
+    marginDrag = { ...marginDrag, cm: clampMargin(edge, from + (edge === 'left' ? travel : -travel)) };
+    return true;
+  }
+
+  function endMargin(event: PointerEvent): boolean {
+    if (!marginDrag) return false;
+    const { edge, cm, from } = marginDrag;
+    marginDrag = null;
+    strip.releasePointerCapture(event.pointerId);
+    if (cm !== from) onMargin?.(edge, cm);
+    return true;
+  }
+
+  // The arrow moves the boundary the way it points, one snap step at a time.
+  function marginKey(event: KeyboardEvent, edge: Side) {
+    if (!editable || !onMargin || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
+    event.preventDefault();
+    const right = event.key === 'ArrowRight' ? 1 : -1;
+    const next = clampMargin(edge, page.margins[edge] + (edge === 'left' ? right : -right) * snapStepCm());
+    if (next !== page.margins[edge]) onMargin(edge, next);
+  }
+  const marginX = (edge: Side) => (edge === 'left' ? margins.left : pageCm - margins.right) * PX_PER_CM * scale;
 
   const preview = $derived(drag && !drag.off ? drag.cm : null);
 
@@ -186,6 +242,29 @@
       {/if}
     {/each}
 
+    {#if onMargin}
+      {#each ['left', 'right'] as const as edge (edge)}
+        <div
+          class="page-margin"
+          class:dragging={marginDrag?.edge === edge}
+          class:locked={!editable}
+          style="left: {marginX(edge)}px"
+          role="slider"
+          tabindex={editable ? 0 : -1}
+          aria-orientation="horizontal"
+          aria-label={marginLabel(edge)}
+          aria-disabled={!editable}
+          aria-valuemin={0}
+          aria-valuemax={Math.round(maxMargin(edge) * 100) / 100}
+          aria-valuenow={Math.round(margins[edge] * 100) / 100}
+          aria-valuetext={`${formatDecimal(Math.round(margins[edge] * 100) / 100)} cm`}
+          title={marginLabel(edge)}
+          onpointerdown={(e) => grabMargin(e, edge)}
+          onkeydown={(e) => marginKey(e, edge)}
+        ></div>
+      {/each}
+    {/if}
+
     {#if info}
       {#each info.stops as stop, i (i)}
         <div
@@ -223,6 +302,10 @@
       ></div>
     {/if}
   </div>
+  {#if marginDrag}
+    <!-- Where the text column will begin or end, down the page. -->
+    <div class="ruler-guide" style="left: {before + marginX(marginDrag.edge)}px"></div>
+  {/if}
 </div>
 
 <style>
@@ -365,6 +448,35 @@
 
   /* Indent handles: first line points down from the top edge, the block's left
      indent points up from the bottom edge. */
+  /* A page margin's edge: a band across the strip under the markers, which win a press
+     where they overlap it. */
+  .page-margin {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 7px;
+    margin-left: -3.5px;
+    cursor: ew-resize;
+    touch-action: none;
+  }
+
+  .page-margin.locked {
+    cursor: default;
+  }
+
+  .page-margin:focus-visible {
+    outline: 2px solid var(--w-accent);
+    outline-offset: -1px;
+  }
+
+  .ruler-guide {
+    position: absolute;
+    top: 100%;
+    height: 100vh;
+    border-left: 1px dashed var(--w-accent);
+    pointer-events: none;
+  }
+
   .indent {
     position: absolute;
     width: 0;

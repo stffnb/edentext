@@ -1005,6 +1005,10 @@ const it: Messages = {
     rightIndent: 'Rientro destro',
     topMargin: 'Margine superiore',
     bottomMargin: 'Margine inferiore',
+    leftMargin: 'Margine sinistro',
+    rightMargin: 'Margine destro',
+    innerMargin: 'Margine interno',
+    outerMargin: 'Margine esterno',
     tabType: {
       left: 'Tabulazione sinistra',
       center: 'Tabulazione centrata',

@@ -1004,6 +1004,10 @@ const id: Messages = {
     rightIndent: 'Inden kanan',
     topMargin: 'Margin atas',
     bottomMargin: 'Margin bawah',
+    leftMargin: 'Margin kiri',
+    rightMargin: 'Margin kanan',
+    innerMargin: 'Margin dalam',
+    outerMargin: 'Margin luar',
     tabType: {
       left: 'Tab kiri',
       center: 'Tab tengah',

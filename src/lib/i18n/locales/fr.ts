@@ -1015,6 +1015,10 @@ const fr: Messages = {
     rightIndent: 'Retrait à droite',
     topMargin: 'Marge du haut',
     bottomMargin: 'Marge du bas',
+    leftMargin: 'Marge de gauche',
+    rightMargin: 'Marge de droite',
+    innerMargin: 'Marge intérieure',
+    outerMargin: 'Marge extérieure',
     tabType: {
       left: 'Tabulation gauche',
       center: 'Tabulation centrée',

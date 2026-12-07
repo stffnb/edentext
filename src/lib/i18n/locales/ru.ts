@@ -1016,6 +1016,10 @@ const ru: Messages = {
     rightIndent: 'Отступ справа',
     topMargin: 'Верхнее поле',
     bottomMargin: 'Нижнее поле',
+    leftMargin: 'Левое поле',
+    rightMargin: 'Правое поле',
+    innerMargin: 'Внутреннее поле',
+    outerMargin: 'Внешнее поле',
     tabType: {
       left: 'Табуляция по левому краю',
       center: 'Табуляция по центру',

@@ -66,7 +66,7 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
   import { RESYNC_NOTES } from '../editor/extensions/notes';
   import { applyPageSizeVars, pageDimsCm, type PageFormat } from '../storage/pageFormat';
   import { MAX_PAGE_COLUMNS } from '../storage/theme';
-  import { DEFAULT_HF_DISTANCES, HF_ZONE_KEYS, NO_HF_FRAMES, hfIsEmpty, hfUsesChapterField, spreadMargins, type HfSetFrames, type HfDoc, type HfZone, type HfDistances, type HfSet, type HfZoneKey, type PageZones } from '../storage/headerFooter';
+  import { DEFAULT_HF_DISTANCES, HF_ZONE_KEYS, NO_HF_FRAMES, hfIsEmpty, hfUsesChapterField, type HfSetFrames, type HfDoc, type HfZone, type HfDistances, type HfSet, type HfZoneKey, type PageZones } from '../storage/headerFooter';
   import { pageStartBlock, type PageBox } from '../utils/pageStrip';
   import { FORCE_PAGE_RECALC, PAGE_GAP, pageOfElement, readVerticalMargins, topInEditor, type TableBreakBand } from '../editor/extensions/pageBreaks';
   import { SHEET_CHANGED } from '../editor/extensions/listMarker';
@@ -83,7 +83,7 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
 
   let {
     editor = $bindable(), tick = $bindable(0), currentPage = $bindable(1), numPages = $bindable(1),
-    zoom = 100, onZoom, zoomFit = 'none', onFitZoom, onDocumentLost, onPageMargins, onSectionsRemoved, showFormattingMarks = false, showFieldShading = true, showPageLabels = true, showRuler = true, splitView = false, pageColumns = 1, pageMargins = DEFAULT_MARGINS, orientation = 'portrait',
+    zoom = 100, onZoom, zoomFit = 'none', onFitZoom, onDocumentLost, onSectionsRemoved, showFormattingMarks = false, showFieldShading = true, showPageLabels = true, showRuler = true, splitView = false, pageColumns = 1, pageMargins = DEFAULT_MARGINS, orientation = 'portrait',
     pageFormat = 'A4', tabIntervalCm = DEFAULT_TAB_INTERVAL_CM, spacingModel = 'add', spacingAtPageStart = true, documentEpoch = 0, pageRtl = false, hyphenate = false, documentLanguage = 'en', pageNumbering = DEFAULT_PAGE_NUMBERING, pageDecor = EMPTY_PAGE_DECOR, lineNumbering = DEFAULT_LINE_NUMBERING, lineGrid = DEFAULT_LINE_GRID, balanceSpaces = false, justifyShrink = false, foldMarks = false, commentAuthor = '',
     headerDoc = $bindable(null), footerDoc = $bindable(null), hfDistances = DEFAULT_HF_DISTANCES, hfFrames = NO_HF_FRAMES,
     headerFirstDoc = $bindable(null), footerFirstDoc = $bindable(null), differentFirstPage = false,
@@ -100,8 +100,6 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
     onFitZoom?: (zoom: number) => void;
     /** The stored document was given up at startup; the editor starts empty. */
     onDocumentLost?: () => void;
-    /** The document's page margins, set from the vertical ruler. */
-    onPageMargins?: (margins: PageMargins) => void;
     onSectionsRemoved?: (sections: number[]) => Step[];
     showFormattingMarks?: boolean; showFieldShading?: boolean; showPageLabels?: boolean; showRuler?: boolean; pageMargins?: PageMargins; orientation?: Orientation; pageFormat?: PageFormat; tabIntervalCm?: number; spacingModel?: SpacingModel; spacingAtPageStart?: boolean;
     /** Two panes onto this document, scrolled on their own (Word's View ▸ Split). */
@@ -476,8 +474,10 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
   let rulerGeometry = $derived.by(() => {
     const box = pageBoxes[rulerPage - 1];
     const m = marginsAt(rulerPage);
-    const margins = m.mirrored && leftPageAt(rulerPage) ? { ...m, left: m.right, right: m.left } : m;
-    return { left: box?.left ?? 0, width: box?.width ?? paperWidth, margins };
+    const even = !!m.mirrored && leftPageAt(rulerPage);
+    const margins = even ? { ...m, left: m.right, right: m.left } : m;
+    const inner: 'left' | 'right' | null = m.mirrored ? (even ? 'right' : 'left') : null;
+    return { left: box?.left ?? 0, width: box?.width ?? paperWidth, margins, inner };
   });
   // The same page for the vertical ruler: its box, and its zones as the zone layer lays them.
   let hfLayers = $state<(HeaderFooterLayer | undefined)[]>([]);
@@ -486,21 +486,21 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
     const bands = hfLayers[0]?.rulerBands(rulerPage) ?? { header: null, footer: null };
     return { top: box.top, left: box.left, width: box.width, height: box.height, margins: rulerGeometry.margins, ...bands, editing: hfActive };
   });
-  // A margin dragged on the vertical ruler: the measured page's section where it has margins
-  // of its own, else the document's, spread to the sections as the page setup fields do.
-  function setRulerMargin(edge: 'top' | 'bottom', cm: number): void {
+  // A margin dragged on either ruler goes where the page setup fields' scope sends it (the
+  // cursor's section, or every one); a section's own first-page margins take it alone on
+  // that page. A mirrored even page shows its sides swapped, so its left edge is the right.
+  function setRulerMargin(shown: keyof Omit<PageMargins, 'mirrored'>, cm: number): void {
+    const m = marginsAt(rulerPage);
+    const edge = m.mirrored && leftPageAt(rulerPage) && (shown === 'left' || shown === 'right')
+      ? (shown === 'left' ? 'right' : 'left') : shown;
     const i = pageBoxes[rulerPage - 1]?.section ?? 0;
     const s = i > 0 ? extraHfSections[i - 1] : null;
     const first = i === 0 ? 1 : sectionStartPages[i - 1] ?? 1;
-    const field = rulerPage === first && s?.marginsFirst ? 'marginsFirst' : s?.margins ? 'margins' : null;
-    const own = field ? s?.[field] : null;
-    if (field && own) {
-      extraHfSections = withSectionProps(extraHfSections, i, { [field]: { ...own, [edge]: cm } });
+    if (rulerPage === first && s?.marginsFirst) {
+      extraHfSections = withSectionProps(extraHfSections, i, { marginsFirst: { ...s.marginsFirst, [edge]: cm } });
       return;
     }
-    const next = { ...pageMargins, [edge]: cm };
-    extraHfSections = spreadMargins(extraHfSections, pageMargins, next);
-    onPageMargins?.(next);
+    pageSetup.apply({ margins: { [edge]: cm } });
   }
 
   // The names the formatting marks give a break (editor.css), in the UI language.
@@ -2122,7 +2122,7 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
   <!-- Follows the edited header/footer zone: its stops are what a left/centre/right
        running head rides on, and the zone spans the same text column as the body. -->
   {#if vRuler}
-    <Ruler editor={hfActive ? hfEditor : editor} tick={hfActive ? hfTick : tick} zoom={appliedZoom} width={scaledWidth} page={rulerGeometry} gutter={scaledCanvasWidth - scaledWidth} {pageRtl} />
+    <Ruler editor={hfActive ? hfEditor : editor} tick={hfActive ? hfTick : tick} zoom={appliedZoom} width={scaledWidth} page={rulerGeometry} gutter={scaledCanvasWidth - scaledWidth} {pageRtl} editable={!reading() && tick >= 0 && !!editor?.isEditable} onMargin={setRulerMargin} />
   {/if}
   <!-- Reserves the scaled scroll footprint; the transform on .paper reserves none.
        Before the first measure (size 0) it's left unsized so .paper isn't clipped. -->

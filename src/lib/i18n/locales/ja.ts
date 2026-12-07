@@ -1008,6 +1008,10 @@ const ja: Messages = {
     rightIndent: '右インデント',
     topMargin: '上余白',
     bottomMargin: '下余白',
+    leftMargin: '左余白',
+    rightMargin: '右余白',
+    innerMargin: '内側の余白',
+    outerMargin: '外側の余白',
     tabType: {
       left: '左揃えタブ',
       center: '中央揃えタブ',

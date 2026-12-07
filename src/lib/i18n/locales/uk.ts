@@ -1016,6 +1016,10 @@ const uk: Messages = {
     rightIndent: 'Відступ праворуч',
     topMargin: 'Верхнє поле',
     bottomMargin: 'Нижнє поле',
+    leftMargin: 'Ліве поле',
+    rightMargin: 'Праве поле',
+    innerMargin: 'Внутрішнє поле',
+    outerMargin: 'Зовнішнє поле',
     tabType: {
       left: 'Табуляція за лівим краєм',
       center: 'Табуляція по центру',

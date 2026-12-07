@@ -1015,6 +1015,10 @@ const en = {
     rightIndent: 'Right indent',
     topMargin: 'Top margin',
     bottomMargin: 'Bottom margin',
+    leftMargin: 'Left margin',
+    rightMargin: 'Right margin',
+    innerMargin: 'Inner margin',
+    outerMargin: 'Outer margin',
     tabType: {
       left: 'Left tab',
       center: 'Center tab',

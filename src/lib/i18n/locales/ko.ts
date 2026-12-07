@@ -1009,6 +1009,10 @@ const ko: Messages = {
     rightIndent: '오른쪽 들여쓰기',
     topMargin: '위쪽 여백',
     bottomMargin: '아래쪽 여백',
+    leftMargin: '왼쪽 여백',
+    rightMargin: '오른쪽 여백',
+    innerMargin: '안쪽 여백',
+    outerMargin: '바깥쪽 여백',
     tabType: {
       left: '왼쪽 탭',
       center: '가운데 탭',

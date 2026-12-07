@@ -1007,6 +1007,10 @@ const zhHant: Messages = {
     rightIndent: '右邊縮排',
     topMargin: '上邊界',
     bottomMargin: '下邊界',
+    leftMargin: '左邊界',
+    rightMargin: '右邊界',
+    innerMargin: '內側邊界',
+    outerMargin: '外側邊界',
     tabType: {
       left: '靠左定位點',
       center: '置中定位點',

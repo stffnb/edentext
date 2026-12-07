@@ -1025,6 +1025,10 @@ const ar: Messages = {
     rightIndent: 'المسافة البادئة اليمنى',
     topMargin: 'الهامش العلوي',
     bottomMargin: 'الهامش السفلي',
+    leftMargin: 'الهامش الأيسر',
+    rightMargin: 'الهامش الأيمن',
+    innerMargin: 'الهامش الداخلي',
+    outerMargin: 'الهامش الخارجي',
     tabType: {
       left: 'علامة جدولة يسرى',
       center: 'علامة جدولة وسطى',

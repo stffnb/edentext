@@ -1005,6 +1005,10 @@ const pt: Messages = {
     rightIndent: 'Avanço à direita',
     topMargin: 'Margem superior',
     bottomMargin: 'Margem inferior',
+    leftMargin: 'Margem esquerda',
+    rightMargin: 'Margem direita',
+    innerMargin: 'Margem interna',
+    outerMargin: 'Margem externa',
     tabType: {
       left: 'Tabulação à esquerda',
       center: 'Tabulação centrada',

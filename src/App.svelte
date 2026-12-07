@@ -2868,7 +2868,6 @@
     onZoom={setZoom}
     {zoomFit}
     onFitZoom={(z) => setZoom(z, true)}
-    onPageMargins={(m) => (layout.pageMargins = m)}
     onSectionsRemoved={mergeSections}
     {showFormattingMarks}
     {showFieldShading}

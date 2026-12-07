@@ -1006,6 +1006,10 @@ const es: Messages = {
     rightIndent: 'Sangría derecha',
     topMargin: 'Margen superior',
     bottomMargin: 'Margen inferior',
+    leftMargin: 'Margen izquierdo',
+    rightMargin: 'Margen derecho',
+    innerMargin: 'Margen interior',
+    outerMargin: 'Margen exterior',
     tabType: {
       left: 'Tabulación izquierda',
       center: 'Tabulación centrada',
