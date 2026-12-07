@@ -46,7 +46,7 @@ and classifies. Further: `SOAK_SEED`, `SOAK_CLIENTS` (4), `SOAK_READERS` (0; by 
 round), `SOAK_DOC`, and for the long run `SOAK_RUNS` seeds within `SOAK_MINUTES`. A seed
 fixes every client's ops and the disruptions, not their timing, so a failing seed shows the
 same ops but may not fail again. Diverged documents and the ops of the round go to the OS
-temp dir (`soak-<seed>-<round>-*.json`).
+temp dir (`soak-<seed>-<round>-*.json`); a page count apart writes the doc, the starter's stores and each client's spacers and top-level blocks as drawn (offset, height, HTML), so a stale layout tells itself from a block one client draws taller.
 
 ### Findings (2026-11-10, Chromium)
 

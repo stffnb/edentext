@@ -234,8 +234,11 @@ async function calm(cs, ops) {
     // Every client's spacers beside the doc and stores, to load into one tab and compare.
     const spacers = await Promise.all(cs.map((c) => c.page.evaluate(() => [...document.querySelectorAll('.tiptap-host .tiptap [data-page-break-spacer]')]
       .map((s) => `${Math.round(s.offsetTop)}+${Math.round(s.offsetHeight)}`).join())));
+    // Each client's blocks as drawn, to tell a stale layout from a stale rendering.
+    const blocks = await Promise.all(cs.map((c) => c.page.evaluate(() => [...document.querySelector('.tiptap-host .tiptap').children]
+      .map((b) => ({ at: `${b.offsetTop}+${b.offsetHeight}`, html: b.outerHTML })))));
     const file = join(tmpdir(), `soak-${seed}-${roundNo}-pages.json`);
-    await writeFile(file, JSON.stringify({ doc: JSON.parse(await docJson(cs[0])), storage: await cs[0].page.evaluate(() => ({ ...localStorage })), spacers }));
+    await writeFile(file, JSON.stringify({ doc: JSON.parse(await docJson(cs[0])), storage: await cs[0].page.evaluate(() => ({ ...localStorage })), spacers, blocks }));
     report('pages', `${desc} (${file})`, { ops });
   }
   const sent = states.map((s) => s.sent);
