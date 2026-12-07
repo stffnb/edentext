@@ -39,6 +39,14 @@ the affected runs. Suppress underline or strike only when its shape and colour m
 style. Language is direct formatting only when it differs from the surrounding paragraph or
 document language.
 
+The block's `fontSize` is every line's CSS strut, while both word processors set a line with text
+by its runs: runs agreeing on a size give it theirs, runs of several sizes their smallest
+(`smallestRunStrut`, both formats; probed: a 12pt mark over 12pt and 10pt runs sets a 10pt-only
+line 4.2mm, not 5.0mm), runs and fields at the paragraph's own size keeping it as a mark. Only a
+block without text keeps the mark's size. **Limit:** one size per paragraph, so where runs differ
+from the mark its size is lost and the export writes the strut: an empty line after a closing
+break, text typed at the end, and in Word a list label whose level states no size, take it.
+
 ## ODF compatibility
 
 ODF paragraph vertical margins resolve as a pair: when a style names one side, the other may
