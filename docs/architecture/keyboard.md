@@ -44,6 +44,11 @@ As in the document's format), Ctrl+Alt+N (new document), Ctrl+G (go to page: a n
 next), F7 (next misspelt word: selected, its suggestions in the context menu with Ignore
 All, Add to Dictionary and Next; replacing or ignoring walks on, wrapping at the end),
 Ctrl+/ (the overview). Shift+Tab outside a list already steps the indent back.
+Insert switches overwrite mode (`extensions/overwrite.ts`, one switch for the app in
+`editor/overwrite.svelte.ts`): a typed character first deletes as many characters after the
+caret as it has, within that text node (never a line break, field or the paragraph's end),
+then runs as typing does, AutoCorrect included. The status bar says so while it is on, and
+a click there switches it off. A Mac keyboard has no Insert key, so there it stays off.
 
 ## Overview (`ShortcutsDialog.svelte`, `components/shortcutList.ts`)
 

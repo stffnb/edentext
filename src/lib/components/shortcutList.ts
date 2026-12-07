@@ -28,6 +28,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     own('Mod-y', (m) => m.history.redo),
     r('repeat', (m) => m.keys.repeat),
     r('pastePlain', (m) => m.contextMenu.pasteWithoutFormatting),
+    r('overwriteMode', (m) => m.keys.overwrite),
     r('find', (m) => m.ribbon.find),
     r('replace', (m) => m.ribbon.replace),
     r('findNext', (m) => m.keys.findNext),

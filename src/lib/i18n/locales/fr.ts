@@ -565,6 +565,7 @@ const fr: Messages = {
     shiftRight: 'Maj droite',
   },
   keys: {
+    overwrite: 'Mode refrappe',
     title: 'Raccourcis clavier',
     ribbonTabs: 'Onglets du ruban',
     heading: (n) => `Titre ${n}`,
@@ -2030,6 +2031,8 @@ const fr: Messages = {
     hideExtraTools: 'Masquer les outils supplémentaires',
   },
   status: {
+    overwrite: 'Refrappe',
+    overwriteHint: 'La saisie remplace le texte après le curseur. Cliquez ou appuyez sur Inser pour la désactiver.',
     busy: { loading: 'Chargement du document…', updating: 'Mise à jour du document…', pdf: 'Création du PDF…', print: 'Préparation de l’impression…' },
     pageOf: (current, total) => `Page ${current} sur ${total}`,
     words: (n) => `${n.toLocaleString('fr-FR')} ${n < 2 ? 'mot' : 'mots'}`,

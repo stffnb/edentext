@@ -567,6 +567,7 @@ const uk: Messages = {
     shiftRight: 'правий Shift',
   },
   keys: {
+    overwrite: 'Режим заміни',
     title: 'Сполучення клавіш',
     ribbonTabs: 'Вкладки стрічки',
     heading: (n) => `Заголовок ${n}`,
@@ -2036,6 +2037,8 @@ const uk: Messages = {
     hideExtraTools: 'Сховати додаткові інструменти',
   },
   status: {
+    overwrite: 'Заміна',
+    overwriteHint: 'Введений текст замінює текст після курсора. Щоб вимкнути, клацніть або натисніть Insert.',
     busy: { loading: 'Завантаження документа…', updating: 'Оновлення документа…', pdf: 'Створення PDF…', print: 'Підготовка до друку…' },
     pageOf: (current, total) => `Сторінка ${current} з ${total}`,
     words: (n) => `${n.toLocaleString('uk-UA')} ${plural(n, 'слово', 'слова', 'слів')}`,

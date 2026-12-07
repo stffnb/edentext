@@ -564,6 +564,7 @@ const en = {
     shiftRight: 'Right Shift',
   },
   keys: {
+    overwrite: 'Overwrite mode',
     title: 'Keyboard shortcuts',
     ribbonTabs: 'Ribbon tabs',
     heading: (n: number) => `Heading ${n}`,
@@ -2037,6 +2038,8 @@ const en = {
     hideExtraTools: 'Hide extra tools',
   },
   status: {
+    overwrite: 'Overwrite',
+    overwriteHint: 'Typing replaces the text after the cursor. Click or press Insert to switch it off.',
     busy: { loading: 'Loading document…', updating: 'Updating document…', pdf: 'Creating PDF…', print: 'Preparing print…' },
     pageOf: (current: number, total: number) => `Page ${current} of ${total}`,
     words: (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'Word' : 'Words'}`,

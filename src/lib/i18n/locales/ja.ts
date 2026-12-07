@@ -563,6 +563,7 @@ const ja: Messages = {
     shiftRight: '右Shift',
   },
   keys: {
+    overwrite: '上書きモード',
     title: 'キーボード ショートカット',
     ribbonTabs: 'リボンのタブ',
     heading: (n) => `見出し ${n}`,
@@ -2023,6 +2024,8 @@ const ja: Messages = {
     hideExtraTools: '追加ツールを隠す',
   },
   status: {
+    overwrite: '上書き',
+    overwriteHint: '入力した文字がカーソルの後ろの文字を置き換えます。クリックするか Insert キーで解除します。',
     busy: { loading: '文書を読み込んでいます…', updating: '文書を更新しています…', pdf: 'PDF を作成しています…', print: '印刷を準備しています…' },
     pageOf: (current: number, total: number) => `${current}/${total} ページ`,
     words: (n: number) => `${n.toLocaleString('ja-JP')} 語`,

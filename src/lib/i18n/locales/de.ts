@@ -561,6 +561,7 @@ const de: Messages = {
     shiftRight: 'Umschalt rechts',
   },
   keys: {
+    overwrite: 'Überschreibmodus',
     title: 'Tastenkürzel',
     ribbonTabs: 'Menüband-Reiter',
     heading: (n) => `Überschrift ${n}`,
@@ -2027,6 +2028,8 @@ const de: Messages = {
     hideExtraTools: 'Weitere Werkzeuge ausblenden',
   },
   status: {
+    overwrite: 'Überschreiben',
+    overwriteHint: 'Was du tippst, ersetzt den Text nach dem Cursor. Klicken oder Einfg drücken, um es auszuschalten.',
     busy: { loading: 'Dokument wird geladen…', updating: 'Dokument wird aktualisiert…', pdf: 'PDF wird erstellt…', print: 'Druck wird vorbereitet…' },
     pageOf: (current, total) => `Seite ${current} von ${total}`,
     words: (n) => `${n.toLocaleString('de-DE')} ${n === 1 ? 'Wort' : 'Wörter'}`,

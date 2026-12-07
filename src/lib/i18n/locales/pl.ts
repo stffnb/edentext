@@ -575,6 +575,7 @@ const pl: Messages = {
     shiftRight: 'prawy Shift',
   },
   keys: {
+    overwrite: 'Tryb zastępowania',
     title: 'Skróty klawiszowe',
     ribbonTabs: 'Karty wstążki',
     heading: (n) => `Nagłówek ${n}`,
@@ -2042,6 +2043,8 @@ const pl: Messages = {
     hideExtraTools: 'Ukryj dodatkowe narzędzia',
   },
   status: {
+    overwrite: 'Zastępowanie',
+    overwriteHint: 'Wpisywany tekst zastępuje tekst za kursorem. Kliknij lub naciśnij Insert, aby to wyłączyć.',
     busy: { loading: 'Wczytywanie dokumentu…', updating: 'Aktualizowanie dokumentu…', pdf: 'Tworzenie pliku PDF…', print: 'Przygotowywanie wydruku…' },
     pageOf: (current, total) => `Strona ${current} z ${total}`,
     words: (n) => `${n.toLocaleString('pl-PL')} ${plural(n, 'wyraz', 'wyrazy', 'wyrazów')}`,

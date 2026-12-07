@@ -565,6 +565,7 @@ const el: Messages = {
     shiftRight: 'Δεξί Shift',
   },
   keys: {
+    overwrite: 'Λειτουργία αντικατάστασης',
     title: 'Συντομεύσεις πληκτρολογίου',
     ribbonTabs: 'Καρτέλες κορδέλας',
     heading: (n) => `Επικεφαλίδα ${n}`,
@@ -2037,6 +2038,8 @@ const el: Messages = {
     hideExtraTools: 'Απόκρυψη πρόσθετων εργαλείων',
   },
   status: {
+    overwrite: 'Αντικατάσταση',
+    overwriteHint: 'Ό,τι πληκτρολογείτε αντικαθιστά το κείμενο μετά τον δρομέα. Κάντε κλικ ή πατήστε Insert για απενεργοποίηση.',
     busy: { loading: 'Φόρτωση εγγράφου…', updating: 'Ενημέρωση εγγράφου…', pdf: 'Δημιουργία PDF…', print: 'Προετοιμασία εκτύπωσης…' },
     pageOf: (current: number, total: number) => `Σελίδα ${current} από ${total}`,
     words: (n: number) => `${n.toLocaleString('el-GR')} ${n === 1 ? 'λέξη' : 'λέξεις'}`,

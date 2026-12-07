@@ -82,6 +82,7 @@ import { TableHeaderRow } from './extensions/tableHeaderRow';
 import { TableStyle } from './extensions/tableStyle';
 import { TrailingNode } from './extensions/trailingNode';
 import { AutoList, emphasisRules } from './extensions/autoList';
+import { Overwrite } from './extensions/overwrite';
 import { Image } from './extensions/image';
 import { DateTimeField } from './extensions/dateTimeField';
 import { PlaceholderField } from './extensions/placeholderField';
@@ -289,6 +290,7 @@ export const extensions = [
   // Typed markers make a list on Enter (`autoList.ts`), not as soon as the space is typed.
   BulletList.extend({ addInputRules: () => [] }),
   AutoList,
+  Overwrite,
   OrderedList.extend({ addInputRules: () => [] }).configure({ headingNumbering: { get: () => styleSheet().outline, set: setOutline } }),
   // The tail is narrower than `block*`: neither file keeps a table (or a table of
   // contents) in a list item, and a list toggle over one would wrap it in silently.

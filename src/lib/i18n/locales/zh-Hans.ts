@@ -562,6 +562,7 @@ const zhHans: Messages = {
     shiftRight: '右 Shift',
   },
   keys: {
+    overwrite: '改写模式',
     title: '键盘快捷键',
     ribbonTabs: '功能区选项卡',
     heading: (n) => `标题 ${n}`,
@@ -2021,6 +2022,8 @@ const zhHans: Messages = {
     hideExtraTools: '隐藏更多工具',
   },
   status: {
+    overwrite: '改写',
+    overwriteHint: '输入的文字会替换光标后的文字。单击或按 Insert 键关闭。',
     busy: { loading: '正在加载文档…', updating: '正在更新文档…', pdf: '正在创建 PDF…', print: '正在准备打印…' },
     pageOf: (current: number, total: number) => `第 ${current} 页，共 ${total} 页`,
     words: (n: number) => `${n.toLocaleString('zh-CN')} 个字词`,

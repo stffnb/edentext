@@ -561,6 +561,7 @@ const pt: Messages = {
     shiftRight: 'Shift direito',
   },
   keys: {
+    overwrite: 'Modo de substituição',
     title: 'Atalhos de teclado',
     ribbonTabs: 'Separadores do friso',
     heading: (n) => `Título ${n}`,
@@ -2020,6 +2021,8 @@ const pt: Messages = {
     hideExtraTools: 'Ocultar ferramentas adicionais',
   },
   status: {
+    overwrite: 'Substituir',
+    overwriteHint: 'O que escreve substitui o texto depois do cursor. Clique ou prima Insert para desativar.',
     busy: { loading: 'A carregar o documento…', updating: 'A atualizar o documento…', pdf: 'A criar o PDF…', print: 'A preparar a impressão…' },
     pageOf: (current, total) => `Página ${current} de ${total}`,
     words: (n) => `${n.toLocaleString('pt-PT')} ${n === 1 ? 'palavra' : 'palavras'}`,

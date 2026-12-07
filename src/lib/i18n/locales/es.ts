@@ -561,6 +561,7 @@ const es: Messages = {
     shiftRight: 'Mayús derecha',
   },
   keys: {
+    overwrite: 'Modo de sobrescritura',
     title: 'Atajos de teclado',
     ribbonTabs: 'Pestañas de la cinta',
     heading: (n) => `Título ${n}`,
@@ -2022,6 +2023,8 @@ const es: Messages = {
     hideExtraTools: 'Ocultar las herramientas adicionales',
   },
   status: {
+    overwrite: 'Sobrescribir',
+    overwriteHint: 'Lo que escribes reemplaza el texto que sigue al cursor. Haz clic o pulsa Insert para desactivarlo.',
     busy: { loading: 'Cargando documento…', updating: 'Actualizando documento…', pdf: 'Creando PDF…', print: 'Preparando la impresión…' },
     pageOf: (current, total) => `Página ${current} de ${total}`,
     words: (n) => `${n.toLocaleString('es-ES')} ${n === 1 ? 'palabra' : 'palabras'}`,

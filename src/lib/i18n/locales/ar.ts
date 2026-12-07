@@ -581,6 +581,7 @@ const ar: Messages = {
     shiftRight: 'Shift الأيمن',
   },
   keys: {
+    overwrite: 'وضع الكتابة الفوقية',
     title: 'اختصارات لوحة المفاتيح',
     ribbonTabs: 'علامات تبويب الشريط',
     heading: (n) => `عنوان ${n}`,
@@ -2039,6 +2040,8 @@ const ar: Messages = {
     hideExtraTools: 'إخفاء الأدوات الإضافية',
   },
   status: {
+    overwrite: 'كتابة فوقية',
+    overwriteHint: 'ما تكتبه يحل محل النص بعد المؤشر. انقر أو اضغط Insert لإيقافه.',
     busy: { loading: 'جارٍ تحميل المستند…', updating: 'جارٍ تحديث المستند…', pdf: 'جارٍ إنشاء PDF…', print: 'جارٍ التحضير للطباعة…' },
     pageOf: (current, total) => `الصفحة ${current} من ${total}`,
     words: (n) => plural(n, 'كلمة واحدة', 'كلمتان', 'كلمات', 'كلمة', 'كلمة', '0 كلمة'),

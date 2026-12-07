@@ -135,6 +135,7 @@
   import { isLocale } from './lib/i18n/config';
   import { fnv1a } from './lib/utils/hash';
   import { ltrIsland, withShortcut } from './lib/i18n/shortcut';
+  import { overwriteOn, setOverwrite } from './lib/editor/overwrite.svelte';
   import { DEFAULT_SHORTCUTS, matchesEvent, shortcutHint, type ShortcutId } from './lib/editor/shortcuts';
   import { localizeImportMessage } from './lib/i18n/importMessages';
   import type { TextFormat } from './lib/import/textFormats';
@@ -2930,6 +2931,9 @@
   {/if}
   <footer class="statusbar ui-zoom" class:w-chrome={chromeMode === 'ribbon'} use:statusStrip>
     <div class="sb-left">
+      {#if overwriteOn()}
+        <button class="sb-overwrite" onclick={() => setOverwrite(false)} title={t().status.overwriteHint}>{t().status.overwrite}</button>
+      {/if}
       <button class="sb-page" data-cmd="goToPage" onclick={() => void goToPage()} title={`${t().keys.goToPage} (${shortcutHint('goToPage')})`}><span class="sb-long">{t().status.pageOf(currentPage, numPages)}</span><span class="sb-short" data-short="{currentPage}/{numPages}"></span></button>
       <div class="wordcount-wrap" use:wordCountClickOutside>
         <button
@@ -3869,7 +3873,7 @@
     pointer-events: none;
   }
 
-  .wordcount-btn, .sb-page {
+  .wordcount-btn, .sb-page, .sb-overwrite {
     border: none;
     background: transparent;
     color: var(--color-text);
@@ -3882,9 +3886,10 @@
     transition: background 0.1s;
   }
 
-  .wordcount-btn:hover, .sb-page:hover {
+  .wordcount-btn:hover, .sb-page:hover, .sb-overwrite:hover {
     background: var(--color-btn-hover);
   }
+  .sb-overwrite { font-weight: 600; color: var(--color-primary); }
 
   /* Opens upward from the status bar; mirrors the theme/export dropdown styling. */
   .zoom-pct-wrap { position: relative; }

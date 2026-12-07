@@ -7,6 +7,7 @@ import { UndoRedo } from '@tiptap/extensions';
 import { AutoCorrect, autoCorrectFix, quoteLang } from '../../src/lib/editor/extensions/autoCorrect';
 import { DEFAULT_AUTOCORRECT, type AutoCorrectOptions } from '../../src/lib/storage/autoCorrect';
 import { setAutoCorrect } from '../../src/lib/storage/autoCorrect.svelte';
+import { setOverwrite, toggleOverwrite } from '../../src/lib/editor/overwrite.svelte';
 import { extensions } from '../../src/lib/editor/extensions';
 
 // `before` is the block text up to and including the character just typed; the fix is
@@ -177,6 +178,19 @@ describe('typed lists and emphasis', () => {
     expect(bullets.state.doc.firstChild!.type.name).toBe('bulletList');
     expect(bullets.state.doc.firstChild!.childCount).toBe(3);
     bullets.destroy();
+  });
+
+  it('overwrites the text after the caret in overwrite mode, never past its paragraph', () => {
+    const ed = make('<p>abcd</p><p>next</p>');
+    ed.commands.setTextSelection(2);
+    toggleOverwrite();
+    try {
+      type(ed, 'XYZW');
+      expect(shape(ed)).toEqual(['paragraph:aXYZW', 'paragraph:next']);
+    } finally { setOverwrite(false); }
+    type(ed, '1');
+    expect(shape(ed)[0]).toBe('paragraph:aXYZW1');
+    ed.destroy();
   });
 
   it('draws the same horizontal line from --- and from the insert command', () => {

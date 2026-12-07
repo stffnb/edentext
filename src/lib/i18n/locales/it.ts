@@ -561,6 +561,7 @@ const it: Messages = {
     shiftRight: 'Maiusc destro',
   },
   keys: {
+    overwrite: 'Modalità sovrascrittura',
     title: 'Scorciatoie da tastiera',
     ribbonTabs: 'Schede della barra multifunzione',
     heading: (n) => `Titolo ${n}`,
@@ -2019,6 +2020,8 @@ const it: Messages = {
     hideExtraTools: 'Nascondi altri strumenti',
   },
   status: {
+    overwrite: 'Sovrascrivi',
+    overwriteHint: 'Quello che digiti sostituisce il testo dopo il cursore. Fai clic o premi Ins per disattivarla.',
     busy: { loading: 'Caricamento del documento…', updating: 'Aggiornamento del documento…', pdf: 'Creazione del PDF…', print: 'Preparazione della stampa…' },
     pageOf: (current: number, total: number) => `Pagina ${current} di ${total}`,
     words: (n: number) => `${n.toLocaleString('it-IT')} ${n === 1 ? 'parola' : 'parole'}`,

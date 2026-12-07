@@ -563,6 +563,7 @@ const zhHant: Messages = {
     shiftRight: '右 Shift',
   },
   keys: {
+    overwrite: '取代模式',
     title: '鍵盤快速鍵',
     ribbonTabs: '功能區索引標籤',
     heading: (n) => `標題 ${n}`,
@@ -2022,6 +2023,8 @@ const zhHant: Messages = {
     hideExtraTools: '隱藏更多工具',
   },
   status: {
+    overwrite: '取代',
+    overwriteHint: '輸入的文字會取代游標後的文字。按一下或按 Insert 鍵關閉。',
     busy: { loading: '正在載入文件…', updating: '正在更新文件…', pdf: '正在建立 PDF…', print: '正在準備列印…' },
     pageOf: (current: number, total: number) => `第 ${current} 頁，共 ${total} 頁`,
     words: (n: number) => `${n.toLocaleString('zh-TW')} 個字詞`,

@@ -561,6 +561,7 @@ const id: Messages = {
     shiftRight: 'Shift kanan',
   },
   keys: {
+    overwrite: 'Mode timpa',
     title: 'Pintasan keyboard',
     ribbonTabs: 'Tab pita',
     heading: (n) => `Judul ${n}`,
@@ -2018,6 +2019,8 @@ const id: Messages = {
     hideExtraTools: 'Sembunyikan alat tambahan',
   },
   status: {
+    overwrite: 'Timpa',
+    overwriteHint: 'Ketikan menggantikan teks setelah kursor. Klik atau tekan Insert untuk mematikannya.',
     busy: { loading: 'Memuat dokumen…', updating: 'Memperbarui dokumen…', pdf: 'Membuat PDF…', print: 'Menyiapkan pencetakan…' },
     pageOf: (current, total) => `Halaman ${current} dari ${total}`,
     words: (n) => `${n.toLocaleString('id-ID')} kata`,

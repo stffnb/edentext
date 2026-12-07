@@ -8,6 +8,7 @@ import { defaultDateFormat, DEFAULT_TIME_FORMAT } from '../../utils/dateTime';
 import { locale } from '../../i18n/i18n.svelte';
 import { selectedTableNode } from './tableSelection';
 import { applyCase } from '../changeCase';
+import { toggleOverwrite } from '../overwrite.svelte';
 import type { CapsMode } from './textEffects';
 import { repeatLast, repeatPlugin, wrapRepeatedCommands } from '../repeat';
 
@@ -109,6 +110,7 @@ const BINDINGS: Partial<Record<ShortcutId, Binding>> = {
   dateField: (e) =>
     e.chain().focus().insertDateTimeField({ kind: 'date', format: defaultDateFormat(locale()), fixed: false }).run(),
   updateFields: (e) => e.commands.updateFields(),
+  overwriteMode: () => toggleOverwrite(),
   pastePlain: (e) => {
     if (!IS_MAC || !navigator.clipboard?.readText) return false;
     const view = e.view;

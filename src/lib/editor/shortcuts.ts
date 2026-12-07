@@ -62,6 +62,9 @@ export const DEFAULT_SHORTCUTS = {
   outlinePromote: `${OUTLINE}-ArrowLeft`,
   outlineDemote: `${OUTLINE}-ArrowRight`,
 
+  // Both word processors' Insert key: typing replaces the text after the caret.
+  overwriteMode: 'Insert',
+
   // Paste without formatting: native in Chromium and Firefox off the Mac as Ctrl+Shift+V,
   // where it stays unbound; a Mac browser has no such key, so the editor reads the clipboard.
   pastePlain: 'Mod-Shift-v',

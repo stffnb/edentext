@@ -563,6 +563,7 @@ const ko: Messages = {
     shiftRight: '오른쪽 Shift',
   },
   keys: {
+    overwrite: '겹쳐쓰기 모드',
     title: '바로 가기 키',
     ribbonTabs: '리본 탭',
     heading: (n) => `제목 ${n}`,
@@ -2023,6 +2024,8 @@ const ko: Messages = {
     hideExtraTools: '추가 도구 숨기기',
   },
   status: {
+    overwrite: '겹쳐쓰기',
+    overwriteHint: '입력한 글자가 커서 뒤의 텍스트를 바꿉니다. 끄려면 클릭하거나 Insert 키를 누르세요.',
     busy: { loading: '문서를 불러오는 중…', updating: '문서를 업데이트하는 중…', pdf: 'PDF를 만드는 중…', print: '인쇄를 준비하는 중…' },
     pageOf: (current: number, total: number) => `${current}/${total} 페이지`,
     words: (n: number) => `단어 ${n.toLocaleString('ko-KR')}개`,

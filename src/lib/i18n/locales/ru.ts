@@ -567,6 +567,7 @@ const ru: Messages = {
     shiftRight: 'правый Shift',
   },
   keys: {
+    overwrite: 'Режим замены',
     title: 'Сочетания клавиш',
     ribbonTabs: 'Вкладки ленты',
     heading: (n) => `Заголовок ${n}`,
@@ -2036,6 +2037,8 @@ const ru: Messages = {
     hideExtraTools: 'Скрыть дополнительные инструменты',
   },
   status: {
+    overwrite: 'Замена',
+    overwriteHint: 'Вводимый текст заменяет текст после курсора. Чтобы выключить, щёлкните или нажмите Insert.',
     busy: { loading: 'Загрузка документа…', updating: 'Обновление документа…', pdf: 'Создание PDF…', print: 'Подготовка к печати…' },
     pageOf: (current, total) => `Страница ${current} из ${total}`,
     words: (n) => `${n.toLocaleString('ru-RU')} ${plural(n, 'слово', 'слова', 'слов')}`,
