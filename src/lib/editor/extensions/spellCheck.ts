@@ -139,6 +139,15 @@ export function spellErrorAt(state: EditorState, pos: number): { from: number; t
   return found.length ? { from: found[0].from, to: found[0].to } : null;
 }
 
+// The first misspelt word starting at or after `pos`, else the document's first (F7).
+export function nextSpellError(state: EditorState, pos: number): { from: number; to: number } | null {
+  const set = spellCheckKey.getState(state)?.set;
+  if (!set) return null;
+  const all = set.find().sort((a, b) => a.from - b.from);
+  const hit = all.find((d) => d.from >= pos) ?? all[0];
+  return hit ? { from: hit.from, to: hit.to } : null;
+}
+
 // The dictionary in force at `pos` — the run's language, else the block's, else the
 // document's. Used by the context menu and the grammar check.
 export function spellLangAt(state: EditorState, pos: number): DocumentLanguage | undefined {

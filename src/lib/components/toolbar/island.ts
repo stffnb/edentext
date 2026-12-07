@@ -25,6 +25,9 @@ export const ISLAND_PLACE: Record<string, { tab: Category | null; via?: string }
   rejectAll: { tab: 'review', via: 'rejectMenu' },
   ...Object.fromEntries(['forward', 'backward', 'front', 'back'].map((o) => [`order-${o}`, { tab: null, via: 'orderMenu' }])),
   altText: { tab: null, via: 'altTextMenu' },
+  // The fit modes sit in the status bar's zoom menu.
+  zoomPageWidth: { tab: null, via: 'zoomMenu' },
+  zoomWholePage: { tab: null, via: 'zoomMenu' },
   ...Object.fromEntries([
     'tableProperties', 'sort', 'tableFormula', 'headerRow', 'firstColumn', 'repeatHeaderRow', 'rowBreak', 'numberRecognition',
     'distributeColumns', 'distributeRows', 'autofitWindow', 'autofitContent', 'cellTextFlow', 'cellMargins',

@@ -3,6 +3,8 @@ import { DEFAULT_SHORTCUTS, matchesEvent, shortcutHint } from '../../src/lib/edi
 import { open, select } from '../trackChangesCases';
 import { setLocale } from '../../src/lib/i18n/i18n.svelte';
 import { LOCALES, isRtlLocale } from '../../src/lib/i18n/config';
+import { SHORTCUT_GROUPS, rowCombo } from '../../src/lib/components/shortcutList';
+import { repeatLast } from '../../src/lib/editor/repeat';
 
 // Two ids on one combo means one of them silently never fires — the table is the only
 // place that can catch it, since the bindings are spread over extensions and App.svelte.
@@ -32,6 +34,52 @@ describe('shortcut table', () => {
       expect(shortcutHint('alignCenter').replace(/^\u2066(.*)\u2069$/, rtl ? '$1' : '$&'), l).toMatch(/^\S+\+E$/);
     }
     await setLocale('en', false);
+  });
+});
+
+describe('keyboard overview', () => {
+  it('lists every bound key once, none on a key another takes', () => {
+    const rows = SHORTCUT_GROUPS.flatMap((g) => g.rows);
+    const ids = rows.flatMap((r) => (r.id ? [r.id] : []));
+    expect(ids.sort()).toEqual(Object.keys(DEFAULT_SHORTCUTS).sort());
+    const combos = rows.map(rowCombo).filter((c, i) => rows[i].id !== 'clearFormattingAlt');
+    expect(new Set(combos).size).toBe(combos.length);
+  });
+});
+
+// F4 (and Ctrl+Y with nothing to redo) applies the last formatting again where the
+// selection now is, whatever control set it.
+describe('repeat last action', () => {
+  it.each([
+    ['bold', (e: ReturnType<typeof open>) => e.chain().toggleBold().run(), (e: ReturnType<typeof open>) => e.isActive('bold')],
+    ['all caps', (e: ReturnType<typeof open>) => e.commands.keyboardShortcut(DEFAULT_SHORTCUTS.allCaps), (e: ReturnType<typeof open>) => e.getAttributes('textStyle').caps === 'uppercase'],
+    ['double underline', (e: ReturnType<typeof open>) => e.commands.keyboardShortcut(DEFAULT_SHORTCUTS.doubleUnderline), (e: ReturnType<typeof open>) => e.isActive('underline', { lineStyle: 'double' })],
+    ['alignment', (e: ReturnType<typeof open>) => e.chain().setTextAlign('center').run(), (e: ReturnType<typeof open>) => e.state.selection.$from.parent.attrs.textAlign === 'center'],
+  ] as const)('%s', (_name, act, holds) => {
+    const editor = open('<p><span style="font-size: 14pt">abc</span></p><p>def</p>');
+    select(editor, 1, 4);
+    act(editor);
+    select(editor, 6, 9);
+    expect(holds(editor)).toBe(false);
+    expect(editor.commands.keyboardShortcut('F4')).toBe(true);
+    expect(holds(editor)).toBe(true);
+    // The first run's size is not part of the action.
+    expect(editor.getAttributes('textStyle').fontSize ?? null).toBe(null);
+    editor.commands.undo();
+    select(editor, 6, 9);
+    expect(holds(editor)).toBe(false);
+    editor.destroy();
+  });
+
+  it('runs from Ctrl+Y only where there is nothing to redo', () => {
+    const editor = open('<p>abc</p><p>def</p>');
+    select(editor, 1, 4);
+    editor.chain().toggleItalic().run();
+    select(editor, 6, 9);
+    editor.commands.keyboardShortcut('Mod-y');
+    expect(editor.isActive('italic')).toBe(true);
+    expect(repeatLast(open('<p>x</p>'))).toBe(false);
+    editor.destroy();
   });
 });
 

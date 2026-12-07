@@ -20,6 +20,8 @@
   import ParagraphDialog from '../ParagraphDialog.svelte';
   import { OPEN_TABS_DIALOG_EVENT } from '../../editor/extensions/tabStops';
   import CommandSearch from './CommandSearch.svelte';
+  import { runShortcut } from '../shortcutList';
+  import type { ZoomFit } from '../../utils/zoom';
   import { clickOutside, isMenuOpen, pinPanels, toggleMenu, closeMenu, showMenu } from './menu.svelte';
   import { RIBBON_COMMANDS, TABS, actOnCommand, searchableCommands, styleCommands, tabOf, type RibbonCommand, type Tab } from './commands';
   import { contextualTabs, inTextBox } from './contextTabs';
@@ -63,6 +65,8 @@
     onLanguage,
     zoom = 100,
     onZoom,
+    zoomFit = 'none',
+    onZoomFit,
     onDebugDump,
     pageMargins = $bindable(DEFAULT_MARGINS),
     pageOrientation = $bindable<Orientation>('portrait'),
@@ -109,6 +113,8 @@
     onLanguage: (code: DocumentLanguage) => void;
     zoom?: number;
     onZoom?: (value: number) => void;
+    zoomFit?: ZoomFit;
+    onZoomFit?: (fit: ZoomFit) => void;
     onDebugDump?: () => void;
     pageMargins?: PageMargins;
     pageOrientation?: Orientation;
@@ -226,6 +232,33 @@
     }
     act(c.id);
   }
+  // The tab strip is one stop for Tab: arrows walk the tabs (mirrored right to left) and
+  // open each, Home/End go to the ends, Tab or Down enters the open tab's controls.
+  async function tabKeys(e: KeyboardEvent) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const i = shown.indexOf(tab);
+    const rtl = getComputedStyle(e.currentTarget as Element).direction === 'rtl';
+    const step = e.key === 'ArrowRight' ? (rtl ? -1 : 1) : e.key === 'ArrowLeft' ? (rtl ? 1 : -1) : 0;
+    let next: Tab | undefined;
+    if (step) next = shown[(i + step + shown.length) % shown.length];
+    else if (e.key === 'Home') next = shown[0];
+    else if (e.key === 'End') next = shown[shown.length - 1];
+    else if ((e.key === 'Tab' && !e.shiftKey) || e.key === 'ArrowDown') {
+      collapsed = false;
+      await settled();
+      const first = [...document.querySelectorAll<HTMLElement>('#ribbon-panel button:not([disabled]), #ribbon-panel input:not([disabled]), #ribbon-panel select:not([disabled]), #ribbon-panel [tabindex="0"]')]
+        .find((el) => !el.closest('fieldset[disabled]') && el.getClientRects().length);
+      if (!first) return;
+      e.preventDefault();
+      first.focus();
+      return;
+    }
+    if (!next) return;
+    e.preventDefault();
+    tab = next;
+    await settled();
+    document.getElementById(`ribbon-tab-${next}`)?.focus();
+  }
   const THEME_ICON = { light: 'themeLight', dark: 'themeDark', allBlack: 'themeAllBlack', auto: 'themeAuto' } as const;
 </script>
 
@@ -247,6 +280,7 @@
           {#if !embedded}
           <button data-cmd="newDocument" onclick={() => run(onNew)} disabled={!editor}>
             <Icon name="newDoc" size={16} />{t().app.newDocument}
+            <span class="menu-key">{shortcutHint('newDocument')}</span>
           </button>
           {/if}
           <!-- The installation decides which templates there are, and an embedding host whether. -->
@@ -276,9 +310,11 @@
           {#if !embedded}
           <button data-cmd="saveAsOdt" onclick={() => run(() => onSaveAs?.('odt'))} disabled={!editor || pdfBusy}>
             <Icon name="save" size={16} />{t().ribbon.saveAs} (.odt)
+            {#if documentFormat !== 'docx'}<span class="menu-key">{shortcutHint('saveAs')}</span>{/if}
           </button>
           <button data-cmd="saveAsDocx" onclick={() => run(() => onSaveAs?.('docx'))} disabled={!editor || pdfBusy}>
             <Icon name="save" size={16} />{t().ribbon.saveAs} (.docx)
+            {#if documentFormat === 'docx'}<span class="menu-key">{shortcutHint('saveAs')}</span>{/if}
           </button>
           {/if}
           <hr />
@@ -333,6 +369,10 @@
               <Icon name="people" size={16} />{t().collab.menu}
             </button>
           {/if}
+          <button data-cmd="shortcutsHelp" onclick={() => run(() => runShortcut('shortcutsHelp'))}>
+            <Icon name="settings" size={16} />{t().keys.title}
+            <span class="menu-key">{shortcutHint('shortcutsHelp')}</span>
+          </button>
           <button data-cmd="about" onclick={() => run(onAbout)}>
             <Icon name="info" size={16} />{t().about.label}
           </button>
@@ -349,9 +389,15 @@
     </ReadGate>
     <span class="qa-sep"></span>
 
+    <div class="ribbon-tablist" role="tablist" aria-label={t().keys.ribbonTabs} tabindex="-1" onkeydown={tabKeys}>
     {#each shown as id}
       <button
         class="ribbon-tab"
+        role="tab"
+        id="ribbon-tab-{id}"
+        aria-selected={tab === id}
+        aria-controls="ribbon-panel"
+        tabindex={tab === id ? 0 : -1}
         data-tab={id}
         class:active={tab === id}
         class:contextual={!(TABS as readonly string[]).includes(id)}
@@ -360,6 +406,7 @@
         {t().ribbon.tabs[id]}
       </button>
     {/each}
+    </div>
 
     <span class="ribbon-tabs-spacer"></span>
 
@@ -440,7 +487,7 @@
   </div>
 
   {#if !collapsed}
-  <div class="ribbon-body" use:pinPanels>
+  <div class="ribbon-body" id="ribbon-panel" role="tabpanel" aria-labelledby="ribbon-tab-{tab}" use:pinPanels>
     {#if tab === 'home'}
       <HomeTab {editor} {tick} asianDocument={isAsianTag(tagForLanguage(documentLanguage) ?? '') || isAsianTag(locale())} scripts={numberingScripts(documentLanguage, documentLanguageOther, locale())} bind:showFormattingMarks {onManageStyles} {onFind} onParagraphDialog={() => (paragraphDialogOpen = true)} />
     {:else if tab === 'insert'}
@@ -452,7 +499,7 @@
     {:else if tab === 'review'}
       <ReviewTab {editor} {tick} {documentLanguage} {documentLanguageOther} {onLanguage} {onAutoCorrect} {onNewComment} {onReviewSettings} />
     {:else if tab === 'view'}
-      <ViewTab bind:showRuler bind:showFormattingMarks bind:showFieldShading bind:splitView bind:pageColumns {zoom} {onZoom} {onDebugDump} {navigatorOpen} {onToggleNavigator} />
+      <ViewTab bind:showRuler bind:showFormattingMarks bind:showFieldShading bind:splitView bind:pageColumns {zoom} {onZoom} {zoomFit} {onZoomFit} {onDebugDump} {navigatorOpen} {onToggleNavigator} />
     {:else if tab === 'headerFooter'}
       <HeaderFooterTab {editor} {hfActive} bind:hfDistances bind:differentFirstPage bind:differentOddEven {onEditZone} onTabsDialog={openTabs} />
     {:else if tab === 'tableDesign' || tab === 'tableLayout'}
@@ -565,6 +612,7 @@
     scrollbar-width: none;
   }
   .ribbon-tabs > :global(*) { flex-shrink: 0; }
+  .ribbon-tablist { display: contents; }
 
   /* The active tab's underline hangs below its box, onto the band: the padding keeps
      it inside the scroller, the negative margin lays it over the band's top edge.

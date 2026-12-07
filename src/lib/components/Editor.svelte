@@ -5,7 +5,7 @@
   import { Editor } from '@tiptap/core';
   import { extensions } from '../editor/extensions';
   import { buildContextMenu, type MenuEntry, type SpellSection, type GrammarSection } from '../editor/contextMenuItems';
-  import { spellErrorAt, spellLangAt } from '../editor/extensions/spellCheck';
+  import { nextSpellError, spellErrorAt, spellLangAt } from '../editor/extensions/spellCheck';
   import { grammarErrorAt, grammarFix } from '../editor/extensions/grammarCheck';
   import { ignoreGrammar, type GrammarFix } from '../spell/grammar.svelte';
   import { spellController, personalDictionary } from '../spell/controller';
@@ -71,7 +71,7 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
   import { HIDDEN_SHOWN } from '../editor/extensions/hiddenText';
   import { goToTarget } from '../editor/extensions/bookmark';
   import { recordTransaction, resetHistoryLog } from '../utils/historyLog.svelte';
-  import { fitPagesZoom, wheelZoomFactor } from '../utils/zoom';
+  import { clampZoom, fitPagesZoom, wheelZoomFactor, type ZoomFit } from '../utils/zoom';
   import { styleCss, naturalLinePt, fauxBold } from '../styles/styleSheet';
   import { styleSheet } from '../styles/sheet.svelte';
   import { t, uiRtl } from '../i18n/i18n.svelte';
@@ -80,7 +80,7 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
 
   let {
     editor = $bindable(), tick = $bindable(0), currentPage = $bindable(1), numPages = $bindable(1),
-    zoom = 100, onZoom, onDocumentLost, onPageMargins, onSectionsRemoved, showFormattingMarks = false, showFieldShading = true, showPageLabels = true, showRuler = true, splitView = false, pageColumns = 1, pageMargins = DEFAULT_MARGINS, orientation = 'portrait',
+    zoom = 100, onZoom, zoomFit = 'none', onFitZoom, onDocumentLost, onPageMargins, onSectionsRemoved, showFormattingMarks = false, showFieldShading = true, showPageLabels = true, showRuler = true, splitView = false, pageColumns = 1, pageMargins = DEFAULT_MARGINS, orientation = 'portrait',
     pageFormat = 'A4', tabIntervalCm = DEFAULT_TAB_INTERVAL_CM, spacingModel = 'add', spacingAtPageStart = true, documentEpoch = 0, pageRtl = false, hyphenate = false, documentLanguage = 'en', pageNumbering = DEFAULT_PAGE_NUMBERING, pageDecor = EMPTY_PAGE_DECOR, lineNumbering = DEFAULT_LINE_NUMBERING, lineGrid = DEFAULT_LINE_GRID, balanceSpaces = false, justifyShrink = false, foldMarks = false, commentAuthor = '',
     headerDoc = $bindable(null), footerDoc = $bindable(null), hfDistances = DEFAULT_HF_DISTANCES, hfFrames = NO_HF_FRAMES,
     headerFirstDoc = $bindable(null), footerFirstDoc = $bindable(null), differentFirstPage = false,
@@ -92,6 +92,9 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
     /** The sheet of every page in document px, for the navigator's thumbnails. */
     pages?: PageBox[];
     onZoom?: (zoom: number) => void;
+    /** Page width or whole page: the zoom follows the window while set (`onFitZoom`). */
+    zoomFit?: ZoomFit;
+    onFitZoom?: (zoom: number) => void;
     /** The stored document was given up at startup; the editor starts empty. */
     onDocumentLost?: () => void;
     /** The document's page margins, set from the vertical ruler. */
@@ -784,6 +787,7 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
     }
 
     spellTarget = null;
+    spellWalk = false;
     let spell: SpellSection | undefined;
     const range = coords && objectPos == null && spellController.isEnabled() ? spellErrorAt(view.state, coords.pos) : null;
     if (range) {
@@ -819,6 +823,47 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
       items: buildContextMenu(ed, { spell, grammar }),
     };
   }
+
+  // F7: the next misspelt word after the selection (from the top past the end), selected,
+  // with the context menu's suggestions under it; replacing, ignoring or adding walks on.
+  let spellWalk = false;
+  export function nextSpellingError(): boolean {
+    const view = editor?.view;
+    const container = paneScroller();
+    if (!view || !container || !spellController.isEnabled()) return false;
+    const range = nextSpellError(view.state, view.state.selection.to);
+    ctxMenu = null;
+    spellWalk = false;
+    if (!range) {
+      alert(t().keys.noSpellingErrors);
+      view.focus();
+      return false;
+    }
+    view.focus();
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, range.from, range.to)).scrollIntoView());
+    const word = view.state.doc.textBetween(range.from, range.to);
+    spellTarget = { ...range, word };
+    spellWalk = true;
+    requestAnimationFrame(() => {
+      if (view.isDestroyed) return;
+      const at = coordsAt(view, range.from);
+      const cRect = container.getBoundingClientRect();
+      ctxMenu = {
+        top: at.bottom - cRect.top + container.scrollTop + 2,
+        left: at.left - cRect.left - container.clientLeft + container.scrollLeft,
+        items: buildContextMenu(editor!, { spell: {
+          suggestions: spellController.suggest(word, spellLangAt(view.state, range.from)).slice(0, 6),
+          onReplace: (w) => { replaceSpellWord(w); walkOn(); },
+          onAdd: personalDictionary ? () => { addSpellWord(); walkOn(); } : undefined,
+          onIgnore: () => { ignoreSpellWord(); walkOn(); },
+          onNext: () => { nextSpellingError(); },
+        } }),
+      };
+    });
+    return true;
+  }
+  // The word just handled is behind the selection, so the next search starts past it.
+  const walkOn = () => { if (spellWalk) queueMicrotask(() => nextSpellingError()); };
 
   function applyGrammarFix(index: number) {
     const ed = editor;
@@ -1949,6 +1994,25 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
       { width: pageStride, cycle: firstCycle },
       n,
     ));
+  });
+
+  // Page width and whole page re-fit on every resize of the page area while they are on.
+  let fitArea = $state(0);
+  $effect(() => {
+    const box = panesEl;
+    if (!box) return;
+    const ro = new ResizeObserver(() => (fitArea = box.clientWidth * 10000 + box.clientHeight));
+    ro.observe(box);
+    return () => ro.disconnect();
+  });
+  $effect(() => {
+    const pane = scrollers[0];
+    if (zoomFit === 'none' || multiPage || !pane || !onFitZoom || !fitArea) return;
+    const pad = (side: string) => parseFloat(getComputedStyle(pane).getPropertyValue(`padding-${side}`)) || 0;
+    // The vertical ruler's room is in the padding (`.with-vruler`).
+    const width = (pane.clientWidth - pad('left') - pad('right')) / paperWidth;
+    const height = (pane.clientHeight - pad('top') - pad('bottom') / 2) / (firstCycle - PAGE_GAP);
+    untrack(() => onFitZoom(clampZoom(Math.floor((zoomFit === 'pageWidth' ? width : Math.min(width, height)) * 100))));
   });
 
   // Where the divider sits, in percent of the pane area (both word processors drag one).

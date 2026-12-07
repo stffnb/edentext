@@ -3,6 +3,8 @@
 
 export const MIN_ZOOM = 20;
 export const MAX_ZOOM = 300;
+// Both word processors' fit modes; while one is on, the zoom follows the window.
+export type ZoomFit = 'none' | 'pageWidth' | 'wholePage';
 
 export function clampZoom(value: number): number {
   return Math.round(Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, value)));

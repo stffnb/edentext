@@ -3,7 +3,8 @@ import { t } from '../i18n/i18n.svelte';
 
 // A Mac takes Option+Shift+arrow for selecting by word and paragraph, so the outline keys
 // move to Control there, as the Mac's own word processors have them.
-const OUTLINE = typeof navigator !== 'undefined' && /Mac|iP(hone|ad)/.test(navigator.platform) ? 'Ctrl-Shift' : 'Alt-Shift';
+const MAC = typeof navigator !== 'undefined' && /Mac|iP(hone|ad)/.test(navigator.platform);
+const OUTLINE = MAC ? 'Ctrl-Shift' : 'Alt-Shift';
 
 // Every shortcut this app binds itself, in ProseMirror keymap syntax ('Mod' = Ctrl/Cmd).
 // Ids are stable so a later remapping UI only overrides this map. TipTap's own defaults
@@ -22,6 +23,14 @@ export const DEFAULT_SHORTCUTS = {
   changeCase: 'Shift-F3',
   clearFormatting: 'Mod-m',
   clearFormattingAlt: 'Mod-Space',
+  // Word's keys for all caps, small caps, double underline and a size step of 1 pt.
+  allCaps: 'Mod-Shift-a',
+  smallCaps: 'Mod-Shift-k',
+  doubleUnderline: 'Mod-Shift-d',
+  fontGrow1: 'Mod-]',
+  fontShrink1: 'Mod-[',
+  // Word's F4; Ctrl+Y does it too where there is nothing to redo (stateHistory.ts).
+  repeat: 'F4',
 
   // Paragraph
   alignLeft: 'Mod-l',
@@ -38,6 +47,8 @@ export const DEFAULT_SHORTCUTS = {
   heading5: 'Mod-Alt-5',
   heading6: 'Mod-Alt-6',
   styleStandard: 'Mod-Shift-n',
+  // Word's Ctrl+Q; a Mac quits the browser on Cmd+Q, so there it is Control+Q.
+  resetParagraph: MAC ? 'Ctrl-q' : 'Mod-q',
   indentMore: 'Tab',
   indentLess: 'Shift-Tab',
   // Word's keys: Ctrl with one Shift key alone, released, runs the paragraph from that side.
@@ -67,19 +78,33 @@ export const DEFAULT_SHORTCUTS = {
   footnote: 'Mod-Alt-f',
   endnote: 'Mod-Alt-d',
   // From an anchor to its note and back; neither word processor has a key for it.
-  noteJump: 'Mod-Alt-g',
+  noteJump: 'Mod-Alt-Shift-g',
   // Both word processors' Update Fields key.
   updateFields: 'F9',
 
   // Application (window keydown in App.svelte)
   open: 'Mod-o',
+  // Browsers keep Ctrl+N for a new window, so a new document takes Ctrl+Alt+N.
+  newDocument: 'Mod-Alt-n',
   save: 'Mod-s',
+  // Word's Save As key; Ctrl+Shift+S is strikethrough here.
+  saveAs: 'F12',
   print: 'Mod-p',
   find: 'Mod-f',
   replace: 'Mod-h',
   findNext: 'F3',
   // Shift+F3 is Change Case; the find bar also takes Shift+Enter, as LibreOffice's does.
   findPrevious: 'Mod-Shift-g',
+  // Word's Go To; a Mac's Cmd+G is find next, so there it takes Option as well.
+  goToPage: MAC ? 'Mod-Alt-g' : 'Mod-g',
+  // Both word processors' spelling key: the next misspelt word and its suggestions.
+  nextSpellingError: 'F7',
+  // Region keys (components/regions.ts): F6 cycles, F10 and a lone Alt reach the ribbon.
+  nextRegion: 'F6',
+  previousRegion: 'Shift-F6',
+  focusRibbon: 'F10',
+  // The overview of these keys.
+  shortcutsHelp: 'Mod-/',
   formattingMarks: 'Mod-F10',
   // LibreOffice's Navigator key; Word has none for its Navigation pane.
   navigator: 'F5',
@@ -144,7 +169,7 @@ export function matchesEvent(e: KeyboardEvent, combo: string): boolean {
 }
 
 const ARROWS: Record<string, string> = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' };
-const IS_MAC = OUTLINE === 'Ctrl-Shift';
+const IS_MAC = MAC;
 
 const SHIFT_SIDE: Record<string, 'shiftLeft' | 'shiftRight'> = { ShiftLeft: 'shiftLeft', ShiftRight: 'shiftRight' };
 
@@ -152,7 +177,11 @@ const SHIFT_SIDE: Record<string, 'shiftLeft' | 'shiftRight'> = { ShiftLeft: 'shi
 export function shortcutHint(id: ShortcutId): string {
   // Callers build ids from a level or a style name, so an unbound one is ordinary.
   const combo0 = DEFAULT_SHORTCUTS[id];
-  if (!combo0) return '';
+  return combo0 ? comboHint(combo0) : '';
+}
+
+/** The hint for any combo in keymap syntax, TipTap's own included. */
+export function comboHint(combo0: string): string {
   const parts = combo0.split(/-(?!$)/);
   const key = parts.pop() ?? '';
   const side = SHIFT_SIDE[key];

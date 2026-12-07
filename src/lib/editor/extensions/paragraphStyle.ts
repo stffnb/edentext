@@ -24,6 +24,7 @@ declare module '@tiptap/core' {
     paragraphStyle: {
       setParagraphStyle: (name: string) => ReturnType;
       clearDirectFormatting: () => ReturnType;
+      clearParagraphFormatting: () => ReturnType;
       applyNextStyle: (before: PMNode) => ReturnType;
     };
   }
@@ -106,6 +107,12 @@ export const ParagraphStyle = Extension.create<{ types: string[]; sheet: () => S
         }
         for (const type of this.options.types) run.resetAttributes(type, DIRECT_ATTRS);
         if (start !== end) run.setTextSelection({ from, to });
+        return run.run();
+      },
+      // Word's Ctrl+Q: the paragraphs' own formatting goes, their text keeps its own.
+      clearParagraphFormatting: () => ({ chain }) => {
+        const run = chain().focus();
+        for (const type of this.options.types) run.resetAttributes(type, DIRECT_ATTRS);
         return run.run();
       },
     };

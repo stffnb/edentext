@@ -34,7 +34,7 @@ write one block per paragraph with its own style, both exporters one paragraph p
 Limits: a note paragraph has no `revMark`, so Enter and a join inside a note are not recorded (the text is); a paste of several blocks into a note still becomes line breaks.
 
 **Ways around a note** (`noteAt`: the note the caret is in, or the anchor selected or beside
-it): a click on the note's marker or `toggleNoteFocus` (Ctrl+Alt+G) goes to the anchor and
+it): a click on the note's marker or `toggleNoteFocus` (Ctrl+Alt+Shift+G) goes to the anchor and
 back; `convertNote` swaps the class of one note (anchor and every paragraph) or of all of a
 class, `deleteNote` deletes the anchor. The context menu offers all four on an anchor and
 inside a note.

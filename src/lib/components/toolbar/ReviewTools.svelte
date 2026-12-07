@@ -2,6 +2,7 @@
   import ReadGate from '../ReadGate.svelte';
   import type { Editor } from '@tiptap/core';
   import IslandButton from './IslandButton.svelte';
+  import { runShortcut } from '../shortcutList';
   import IslandMenu from './IslandMenu.svelte';
   import LanguagePicker from '../LanguagePicker.svelte';
   import GrammarToggle from '../GrammarToggle.svelte';
@@ -91,6 +92,7 @@
 
 <div class="toolbar-group">
   <ReadGate>
+  <IslandButton icon="check" cmd="nextSpellingError" title={`${t().keys.nextSpellingError} (${shortcutHint('nextSpellingError')})`} onclick={() => runShortcut('nextSpellingError')} />
   <IslandButton icon="thesaurus" cmd="thesaurus" title={`${t().thesaurus.hint} — ${shortcutHint('thesaurus')}`} onclick={() => window.dispatchEvent(new CustomEvent(OPEN_THESAURUS_EVENT))} />
   </ReadGate>
   <IslandMenu id="wordCount" icon="wordCount" cmd="wordCount" title={t().status.statistics} minWidth={240}>

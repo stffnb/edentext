@@ -16,7 +16,7 @@
   import Icon from './lib/components/ribbon/Icon.svelte';
   import { RIBBON_COMMANDS, TABS, actOnCommand, searchableCommands, styleCommands, tabOf, type RibbonCommand, type Tab } from './lib/components/ribbon/commands';
   import { contextualTabs } from './lib/components/ribbon/contextTabs';
-  import { closeMenu } from './lib/components/ribbon/menu.svelte';
+  import { closeMenu, popover } from './lib/components/ribbon/menu.svelte';
   import { ISLAND_PLACE, RIBBON_ONLY, categoryOf, isCategory, islandVia, type Category } from './lib/components/toolbar/island';
   import FindReplaceBar from './lib/components/FindReplaceBar.svelte';
   import type { TiptapNode } from 'odf-kit';
@@ -44,7 +44,7 @@
   import type { TextStats } from './lib/utils/wordCount';
   import { ensureUserName, shownStats, toggleRecordChanges } from './lib/components/reviewItems';
   import type { Node as PmNode } from 'prosemirror-model';
-  import { clampZoom, wheelZoomFactor, MIN_ZOOM, MAX_ZOOM } from './lib/utils/zoom';
+  import { clampZoom, wheelZoomFactor, MIN_ZOOM, MAX_ZOOM, type ZoomFit } from './lib/utils/zoom';
   import { loadTheme, saveTheme, applyTheme, loadToolbarExpanded, saveToolbarExpanded, loadToolbarCategory, saveToolbarCategory, loadChromeMode, saveChromeMode, loadFormattingMarks, saveFormattingMarks, loadFieldShading, saveFieldShading, loadPageLabels, savePageLabels, loadRuler, saveRuler, loadSplitView, saveSplitView, loadPageColumns, savePageColumns, ACCENTS, parseAccentHex, applyAccent, type Accent, type ThemeMode, type ChromeMode } from './lib/storage/theme';
   import { fitMargins } from './lib/storage/pageMargins';
   import { applyTabIntervalVar } from './lib/storage/tabInterval';
@@ -84,6 +84,10 @@
   import GrammarToggle from './lib/components/GrammarToggle.svelte';
   import UiLanguagePicker from './lib/components/UiLanguagePicker.svelte';
   import AboutDialog from './lib/components/AboutDialog.svelte';
+  import ShortcutsDialog from './lib/components/ShortcutsDialog.svelte';
+  import { askText } from './lib/components/PromptDialog.svelte';
+  import { bindRegionKeys } from './lib/components/regions';
+  import { RUN_SHORTCUT_EVENT } from './lib/components/shortcutList';
   import PoweredBy from './lib/components/PoweredBy.svelte';
   import SettingsDialog, { type Section as SettingsSection } from './lib/components/SettingsDialog.svelte';
   import TemplateGalleryDialog from './lib/components/TemplateGalleryDialog.svelte';
@@ -127,7 +131,7 @@
   import { isLocale } from './lib/i18n/config';
   import { fnv1a } from './lib/utils/hash';
   import { ltrIsland, withShortcut } from './lib/i18n/shortcut';
-  import { DEFAULT_SHORTCUTS, matchesEvent, shortcutHint } from './lib/editor/shortcuts';
+  import { DEFAULT_SHORTCUTS, matchesEvent, shortcutHint, type ShortcutId } from './lib/editor/shortcuts';
   import { localizeImportMessage } from './lib/i18n/importMessages';
   import type { TextFormat } from './lib/import/textFormats';
   import { unsupportedType, unsupportedError, textFormatOf, OPEN_ACCEPT, isDocumentFile, isPictureFile } from './lib/import/fileType';
@@ -149,6 +153,7 @@
   let currentPage: number = $state(1);
   let numPages: number = $state(1);
   let aboutOpen = $state(false);
+  let shortcutsOpen = $state(false);
   let styleManagerOpen = $state(false);
   let styleManagerFamily = $state<StyleFamily | 'outline'>('paragraph');
   let noteOptionsOpen = $state(false);
@@ -619,10 +624,18 @@
     saveDocProtected(docProtected);
   });
 
-  function setZoom(value: number) {
+  function setZoom(value: number, keepFit = false) {
+    if (!keepFit) setZoomFit('none');
     zoom = clampZoom(value);
     localStorage.setItem('edentext-zoom', String(zoom));
   }
+  // Page width and whole page follow the window until another zoom is chosen.
+  let zoomFit = $state<ZoomFit>((['pageWidth', 'wholePage'] as ZoomFit[]).find((f) => f === localStorage.getItem('edentext-zoom-fit')) ?? 'none');
+  function setZoomFit(fit: ZoomFit) {
+    zoomFit = fit;
+    localStorage.setItem('edentext-zoom-fit', fit);
+  }
+  let zoomMenuOpen = $state(false);
 
   function selectTheme(m: ThemeMode, keep = true) {
     themeMode = m;
@@ -2208,6 +2221,11 @@
       [DEFAULT_SHORTCUTS.zoomOut, () => setZoom(zoom - 10)],
       [DEFAULT_SHORTCUTS.zoomReset, () => setZoom(100)],
       [DEFAULT_SHORTCUTS.commandSearch, () => window.dispatchEvent(new Event(OPEN_COMMAND_SEARCH_EVENT))],
+      [DEFAULT_SHORTCUTS.newDocument, () => void handleNew()],
+      [DEFAULT_SHORTCUTS.saveAs, () => void handleSaveAs(documentFormat)],
+      [DEFAULT_SHORTCUTS.goToPage, () => void goToPage()],
+      [DEFAULT_SHORTCUTS.nextSpellingError, () => { if (!hfActive && !readingAlong) editorView?.nextSpellingError(); }],
+      [DEFAULT_SHORTCUTS.shortcutsHelp, () => (shortcutsOpen = true)],
       [DEFAULT_SHORTCUTS.characterDialog, () => (activeEditor as Editor | null)?.isEditable && window.dispatchEvent(new Event(OPEN_CHARACTER_DIALOG_EVENT))],
     ];
 
@@ -2239,6 +2257,9 @@
       // Escape closes the bar (when it isn't handled inside an input).
       if (e.key === 'Escape' && findOpen) closeFind();
     }
+    // A ribbon control that stands for one of these keys (shortcutList.ts).
+    const onRunShortcut = (e: Event) => appActions.find(([combo]) => combo === DEFAULT_SHORTCUTS[(e as CustomEvent<ShortcutId>).detail])?.[1]();
+    window.addEventListener(RUN_SHORTCUT_EVENT, onRunShortcut);
     window.addEventListener('keydown', onKeydown);
     window.addEventListener(OPEN_RECORD_LOCK_EVENT, openRecordLock);
     const onCompare = (e: Event) => void pickToCompare((e as CustomEvent<boolean>).detail);
@@ -2246,9 +2267,22 @@
     return () => {
       window.removeEventListener(OPEN_COMPARE_EVENT, onCompare);
       window.removeEventListener('keydown', onKeydown);
+      window.removeEventListener(RUN_SHORTCUT_EVENT, onRunShortcut);
       window.removeEventListener(OPEN_RECORD_LOCK_EVENT, openRecordLock);
     };
   });
+
+  // Word's Go To for pages: a number, or +n/-n from the current page.
+  async function goToPage() {
+    const typed = await askText(t().keys.goToPrompt(numPages), String(currentPage), t().keys.goToHint);
+    const m = typed && /^\s*([+-]?)\s*(\d+)\s*$/.exec(typed);
+    if (!m) return;
+    const n = Number(m[2]);
+    const page = m[1] === '+' ? currentPage + n : m[1] === '-' ? currentPage - n : n;
+    editorView?.showPage(Math.min(numPages, Math.max(1, page)));
+  }
+
+  onMount(() => bindRegionKeys(() => (activeEditor as Editor | null)?.view));
 
   function handleDebugDump() {
     if (!editor) return;
@@ -2327,6 +2361,8 @@
       onLanguage={setDocumentLanguage}
       {zoom}
       onZoom={setZoom}
+      {zoomFit}
+      onZoomFit={setZoomFit}
       onDebugDump={import.meta.env.DEV ? handleDebugDump : undefined}
       bind:pageMargins={layout.pageMargins}
       bind:pageOrientation={layout.pageOrientation}
@@ -2544,6 +2580,10 @@
                   <span>{t().collab.menu}</span>
                 </button>
               {/if}
+              <button class="theme-option" data-cmd="shortcutsHelp" onclick={() => { exportMenuOpen = false; shortcutsOpen = true; }} role="menuitem">
+                <span>{t().keys.title}</span>
+                <span class="theme-option-hint">{shortcutHint('shortcutsHelp')}</span>
+              </button>
               {#if whiteLabel}
                 <button class="theme-option" data-cmd="about" onclick={() => { exportMenuOpen = false; aboutOpen = true; }} role="menuitem">
                   <span>{t().about.label}</span>
@@ -2766,6 +2806,8 @@
     bind:extraHfSections
     {zoom}
     onZoom={setZoom}
+    {zoomFit}
+    onFitZoom={(z) => setZoom(z, true)}
     onPageMargins={(m) => (layout.pageMargins = m)}
     onSectionsRemoved={mergeSections}
     {showFormattingMarks}
@@ -2806,7 +2848,7 @@
   {/if}
   <footer class="statusbar ui-zoom" class:w-chrome={chromeMode === 'ribbon'} use:statusStrip>
     <div class="sb-left">
-      <span title={t().status.pageOf(currentPage, numPages)}><span class="sb-long">{t().status.pageOf(currentPage, numPages)}</span><span class="sb-short" data-short="{currentPage}/{numPages}"></span></span>
+      <button class="sb-page" data-cmd="goToPage" onclick={() => void goToPage()} title={`${t().keys.goToPage} (${shortcutHint('goToPage')})`}><span class="sb-long">{t().status.pageOf(currentPage, numPages)}</span><span class="sb-short" data-short="{currentPage}/{numPages}"></span></button>
       <div class="wordcount-wrap" use:wordCountClickOutside>
         <button
           class="wordcount-btn"
@@ -2891,12 +2933,29 @@
         title={t().status.zoom}
       />
       <button class="zoom-btn" onclick={() => setZoom(zoom + 10)} disabled={zoom >= MAX_ZOOM} title={t().status.zoomIn}>+</button>
-      <button class="zoom-pct" onclick={() => setZoom(100)} title={t().status.resetZoom}>{zoom}%</button>
+      <div class="zoom-pct-wrap">
+        <button class="zoom-pct" data-cmd="zoomMenu" onclick={() => (zoomMenuOpen = !zoomMenuOpen)} title={t().status.zoom} aria-haspopup="dialog" aria-expanded={zoomMenuOpen}>{zoom}%</button>
+        {#if zoomMenuOpen}
+          <div class="zoom-menu" role="dialog" aria-label={t().status.zoom} use:popover={() => (zoomMenuOpen = false)}>
+            <label class="zoom-field">
+              <span>{t().keys.zoomPercent}</span>
+              <!-- svelte-ignore a11y_autofocus -->
+              <input type="number" min={MIN_ZOOM} max={MAX_ZOOM} step="10" value={zoom} autofocus
+                onchange={(e) => { const v = parseInt((e.currentTarget as HTMLInputElement).value, 10); if (Number.isFinite(v)) setZoom(v); }}
+                onkeydown={(e) => { if (e.key === 'Enter') { (e.currentTarget as HTMLInputElement).blur(); zoomMenuOpen = false; } }} />
+            </label>
+            <button class:selected={zoom === 100 && zoomFit === 'none'} onclick={() => { setZoom(100); zoomMenuOpen = false; }}>{t().status.resetZoom}</button>
+            <button class:selected={zoomFit === 'pageWidth'} data-cmd="zoomPageWidth" onclick={() => { setZoomFit('pageWidth'); zoomMenuOpen = false; }}>{t().keys.pageWidth}</button>
+            <button class:selected={zoomFit === 'wholePage'} data-cmd="zoomWholePage" onclick={() => { setZoomFit('wholePage'); zoomMenuOpen = false; }}>{t().keys.wholePage}</button>
+          </div>
+        {/if}
+      </div>
     </div>
     </div>
   </footer>
 
   <AboutDialog bind:open={aboutOpen} />
+  <ShortcutsDialog bind:open={shortcutsOpen} />
   <TemplateGalleryDialog bind:open={templateGalleryOpen} onPick={applyTemplate} onPickHost={applyHostTemplate} />
   <AutoCorrectDialog bind:open={autoCorrectOpen} />
   <DictationConsent />
@@ -3726,7 +3785,7 @@
     pointer-events: none;
   }
 
-  .wordcount-btn {
+  .wordcount-btn, .sb-page {
     border: none;
     background: transparent;
     color: var(--color-text);
@@ -3739,11 +3798,32 @@
     transition: background 0.1s;
   }
 
-  .wordcount-btn:hover {
+  .wordcount-btn:hover, .sb-page:hover {
     background: var(--color-btn-hover);
   }
 
   /* Opens upward from the status bar; mirrors the theme/export dropdown styling. */
+  .zoom-pct-wrap { position: relative; }
+  .zoom-menu {
+    position: absolute;
+    bottom: calc(100% + 6px);
+    inset-inline-end: 0;
+    display: flex;
+    flex-direction: column;
+    min-width: 180px;
+    padding: 0.35rem 0;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+    z-index: 300;
+    font-size: 0.78rem;
+  }
+  .zoom-menu button { border: none; background: transparent; color: var(--color-text); text-align: start; padding: 0.3rem 0.75rem; cursor: pointer; font: inherit; }
+  .zoom-menu button:hover, .zoom-menu button.selected { background: var(--color-hover, rgba(0, 0, 0, 0.06)); }
+  .zoom-field { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.2rem 0.75rem 0.4rem; }
+  .zoom-field input { width: 4.5rem; }
+
   .wordcount-popup {
     position: absolute;
     bottom: calc(100% + 6px);

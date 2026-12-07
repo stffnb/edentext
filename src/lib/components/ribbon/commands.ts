@@ -229,6 +229,11 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('headerFooter', 'differentOddEven', (m) => m.toolbarExpanded.differentOddEven),
   c('headerFooter', 'hfTabs', (m) => m.paragraphDialog.tabsButton),
   c('headerFooter', 'closeHf', (m) => m.ribbon.closeHf),
+  c(null, 'shortcutsHelp', (m) => m.keys.title),
+  c('home', 'goToPage', (m) => m.keys.goToPage),
+  c('review', 'nextSpellingError', (m) => m.keys.nextSpellingError),
+  c('view', 'zoomPageWidth', (m) => `${m.status.zoom}: ${m.keys.pageWidth}`),
+  c('view', 'zoomWholePage', (m) => `${m.status.zoom}: ${m.keys.wholePage}`),
 ];
 
 /** The shown tab a command lives on: null for the File menu, undefined while none of its

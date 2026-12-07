@@ -5,6 +5,7 @@ import { Plugin, type Transaction } from '@tiptap/pm/state';
 import { Step, StepMap, StepResult } from '@tiptap/pm/transform';
 import { untrack } from 'svelte';
 import { isUndoRedo } from '../undo';
+import { repeatLast } from '../repeat';
 
 // A change to what the document holds beside its text, carried on the body's undo stack:
 // the value before and after, under an id ("hf:section:zoneKey" for a header/footer,
@@ -37,10 +38,11 @@ export function addPending(commit: () => void): void { pending.add(commit); }
 export function removePending(commit: () => void): void { pending.delete(commit); }
 export function flushPending(): void { for (const commit of pending) commit(); }
 
-const undoKeys = (run: (dir: 'undo' | 'redo') => boolean) => ({
+// Ctrl+Y with nothing to redo repeats the last action, as in Word.
+const undoKeys = (run: (dir: 'undo' | 'redo') => boolean, repeat: () => boolean) => ({
   'Mod-z': () => run('undo'),
   'Shift-Mod-z': () => run('redo'),
-  'Mod-y': () => run('redo'),
+  'Mod-y': () => run('redo') || repeat(),
   'Mod-я': () => run('undo'),
   'Shift-Mod-я': () => run('redo'),
 });
@@ -168,7 +170,7 @@ export const StateHistory = Extension.create({
     return undoKeys((dir) => {
       flushPending();
       return this.editor.commands[dir]();
-    });
+    }, () => repeatLast(this.editor));
   },
 });
 
@@ -226,7 +228,7 @@ export const ZoneHistory = Extension.create<Options, Storage>({
   },
 
   addKeyboardShortcuts() {
-    return undoKeys((dir) => this.editor.commands[dir]());
+    return undoKeys((dir) => this.editor.commands[dir](), () => repeatLast(this.editor));
   },
 });
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { runShortcut } from '../../shortcutList';
   import type { Editor } from '@tiptap/core';
   import type { Snippet } from 'svelte';
   import RibbonGroup from '../RibbonGroup.svelte';
@@ -88,6 +89,7 @@
     onclick={() => window.dispatchEvent(new CustomEvent(OPEN_THESAURUS_EVENT))}
   />
   </ReadGate>
+  <ReadGate><RibbonButton variant="big" icon="check" cmd="nextSpellingError" label={t().keys.spelling} title={`${t().keys.nextSpellingError} (${shortcutHint('nextSpellingError')})`} onclick={() => runShortcut('nextSpellingError')} /></ReadGate>
   <div class="rb-menu-wrap" use:clickOutside={'wordCount'}>
     <RibbonButton
       variant="big"

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { runShortcut } from '../../shortcutList';
   import type { Editor } from '@tiptap/core';
   import RibbonGroup from '../RibbonGroup.svelte';
   import RibbonButton from '../RibbonButton.svelte';
@@ -465,6 +466,7 @@
   <div class="rb-col">
     <RibbonButton variant="small" icon="find" cmd="find" label={t().ribbon.find} title={`${t().ribbon.find} (${shortcutHint('find')})`} onclick={() => onFind?.('find')} />
     <ReadGate><RibbonButton variant="small" icon="replace" cmd="replace" label={t().ribbon.replace} title={`${t().ribbon.replace} (${shortcutHint('replace')})`} onclick={() => onFind?.('replace')} /></ReadGate>
+    <RibbonButton variant="small" icon="pageNumber" cmd="goToPage" label={t().keys.goToPage} title={`${t().keys.goToPage} (${shortcutHint('goToPage')})`} onclick={() => runShortcut('goToPage')} />
   </div>
   <ReadGate><DictationButton variant="ribbon" cmd="dictate" disabled={!editor} /></ReadGate>
 </RibbonGroup>

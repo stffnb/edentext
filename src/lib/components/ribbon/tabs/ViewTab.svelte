@@ -2,7 +2,7 @@
   import RibbonGroup from '../RibbonGroup.svelte';
   import RibbonButton from '../RibbonButton.svelte';
   import { anchored, clickOutside, isMenuOpen, toggleMenu, closeMenu } from '../menu.svelte';
-  import { MIN_ZOOM, MAX_ZOOM } from '../../../utils/zoom';
+  import { MIN_ZOOM, MAX_ZOOM, type ZoomFit } from '../../../utils/zoom';
   import { MAX_PAGE_COLUMNS } from '../../../storage/theme';
   import { t } from '../../../i18n/i18n.svelte';
   import { shortcutHint } from '../../../editor/shortcuts';
@@ -17,6 +17,8 @@
     showFieldShading = $bindable(true),
     zoom = 100,
     onZoom,
+    zoomFit = 'none',
+    onZoomFit,
     onDebugDump,
     navigatorOpen = false,
     onToggleNavigator,
@@ -28,6 +30,8 @@
     showFieldShading?: boolean;
     zoom?: number;
     onZoom?: (value: number) => void;
+    zoomFit?: ZoomFit;
+    onZoomFit?: (fit: ZoomFit) => void;
     onDebugDump?: () => void;
     navigatorOpen?: boolean;
     onToggleNavigator?: () => void;
@@ -87,6 +91,10 @@
   <RibbonButton variant="big" icon="zoomOut" cmd="zoomOut" label={t().status.zoomOut} title={`${t().status.zoomOut} (${shortcutHint('zoomOut')})`} disabled={zoom <= MIN_ZOOM} onclick={() => onZoom?.(zoom - 10)} />
   <RibbonButton variant="big" icon="zoomReset" cmd="zoomReset" label={`${zoom}%`} title={`${t().status.resetZoom} (${shortcutHint('zoomReset')})`} onclick={() => onZoom?.(100)} />
   <RibbonButton variant="big" icon="zoomIn" cmd="zoomIn" label={t().status.zoomIn} title={`${t().status.zoomIn} (${shortcutHint('zoomIn')})`} disabled={zoom >= MAX_ZOOM} onclick={() => onZoom?.(zoom + 10)} />
+  <div class="rb-col">
+    <RibbonButton variant="small" icon="pagesAcross" cmd="zoomPageWidth" label={t().keys.pageWidth} active={zoomFit === 'pageWidth'} onclick={() => onZoomFit?.('pageWidth')} />
+    <RibbonButton variant="small" icon="doc" cmd="zoomWholePage" label={t().keys.wholePage} active={zoomFit === 'wholePage'} onclick={() => onZoomFit?.('wholePage')} />
+  </div>
 </RibbonGroup>
 
 {#if onDebugDump}

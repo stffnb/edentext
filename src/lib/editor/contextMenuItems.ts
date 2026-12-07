@@ -43,6 +43,8 @@ export interface SpellSection {
   /** Absent while there is no personal dictionary. */
   onAdd?: () => void;
   onIgnore: () => void;
+  /** The next misspelt word (F7). */
+  onNext?: () => void;
 }
 
 export interface GrammarSection {
@@ -98,7 +100,7 @@ export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; g
   }
 
   if (opts.spell) {
-    const { suggestions, onReplace, onAdd, onIgnore } = opts.spell;
+    const { suggestions, onReplace, onAdd, onIgnore, onNext } = opts.spell;
     if (suggestions.length) {
       for (const s of suggestions) entries.push({ kind: 'item', label: s, strong: true, run: () => onReplace(s) });
     } else {
@@ -107,6 +109,7 @@ export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; g
     entries.push({ kind: 'sep' });
     entries.push({ kind: 'item', label: t().spell.ignoreAll, run: onIgnore });
     if (onAdd) entries.push({ kind: 'item', label: t().spell.addToDictionary, run: onAdd });
+    if (onNext) entries.push({ kind: 'item', label: t().keys.nextSpellingError, hint: shortcutHint('nextSpellingError'), run: onNext });
     entries.push({ kind: 'sep' });
   }
 

@@ -8,6 +8,8 @@ import { defaultDateFormat, DEFAULT_TIME_FORMAT } from '../../utils/dateTime';
 import { locale } from '../../i18n/i18n.svelte';
 import { selectedTableNode } from './tableSelection';
 import { applyCase } from '../changeCase';
+import type { CapsMode } from './textEffects';
+import { repeatLast, repeatPlugin } from '../repeat';
 
 // The Word/LibreOffice shortcuts that aren't already a TipTap default, bound from
 // the central table. priority 1000 so Mod-Shift-b beats Bold's Mod-B alias.
@@ -41,6 +43,16 @@ export function stepFontSize(editor: Editor, dir: 1 | -1): boolean {
   const ladder = dir > 0 ? FONT_SIZES : [...FONT_SIZES].reverse();
   const next = ladder.find((s) => (dir > 0 ? s > cur : s < cur));
   if (next === undefined) return false;
+  return applySize(editor, next);
+}
+
+// Word's Ctrl+] / Ctrl+[: one point up or down, within the size box's 1–400 pt.
+function nudgeFontSize(editor: Editor, delta: 1 | -1): boolean {
+  const next = Math.min(400, Math.max(1, Math.round(currentSizePt(editor)) + delta));
+  return applySize(editor, next);
+}
+
+function applySize(editor: Editor, next: number): boolean {
   const { from, to } = editor.state.selection;
   const chain = editor.chain().focus().setFontSize(`${next}pt`);
   if ('setBlockFontSize' in editor.commands && coversWholeBlock(editor.state.doc, from, to)) {
@@ -55,7 +67,22 @@ const IS_MAC = typeof navigator !== 'undefined' && /Mac|iP(hone|ad)/.test(naviga
 const tableWhole = (e: Editor) => selectedTableNode(e.state.selection) != null;
 const typeChar = (e: Editor, text: string) => tableWhole(e) || e.chain().focus().insertContent(text).run();
 
+// All caps and small caps switch off where the selection's first run already has them.
+const toggleCaps = (e: Editor, mode: CapsMode) =>
+  e.chain().focus().setMark('textStyle', { caps: e.getAttributes('textStyle').caps === mode ? null : mode }).run();
+const toggleDoubleUnderline = (e: Editor) =>
+  e.isActive('underline', { lineStyle: 'double' })
+    ? e.chain().focus().unsetMark('underline').run()
+    : e.chain().focus().setMark('underline', { lineStyle: 'double' }).run();
+
 const BINDINGS: Partial<Record<ShortcutId, Binding>> = {
+  allCaps: (e) => toggleCaps(e, 'uppercase'),
+  smallCaps: (e) => toggleCaps(e, 'smallCaps'),
+  doubleUnderline: toggleDoubleUnderline,
+  fontGrow1: (e) => nudgeFontSize(e, 1),
+  fontShrink1: (e) => nudgeFontSize(e, -1),
+  repeat: (e) => repeatLast(e),
+  resetParagraph: (e) => e.commands.clearParagraphFormatting(),
   alignLeft: (e) => e.chain().focus().setTextAlign('left').run(),
   alignCenter: (e) => e.chain().focus().setTextAlign('center').run(),
   alignRight: (e) => e.chain().focus().setTextAlign('right').run(),
@@ -123,6 +150,7 @@ export const Shortcuts = Extension.create({
     const MODIFIERS = ['Shift', 'Control', 'Meta'];
     const CHORDS: Record<string, 'ltr' | 'rtl'> = { [DEFAULT_SHORTCUTS.textDirLtr]: 'ltr', [DEFAULT_SHORTCUTS.textDirRtl]: 'rtl' };
     return [
+      repeatPlugin(),
       new Plugin({
         props: {
           handleDOMEvents: {
