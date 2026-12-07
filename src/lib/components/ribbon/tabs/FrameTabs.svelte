@@ -340,19 +340,11 @@
 
 <!-- A picture's is filled in from the file name on insert; a box or shape starts without. -->
 <RibbonGroup label={t().ribbon.groups.accessibility}>
-  <label class="field alt" data-cmd={which === 'picture' ? 'altText' : 'shapeAltText'}>
-    <span>{t().ribbon.altText}</span>
-    <input
-      type="text"
-      value={alt}
-      placeholder={t().ribbon.altTextHint}
-      onchange={(e) => {
-        const value = (e.currentTarget as HTMLInputElement).value.trim();
-        if (which === 'picture') editor?.chain().focus().updateAttributes('image', { alt: value }).run();
-        else editor?.chain().focus().setTextBoxAttrs({ alt: value }).run();
-      }}
-    />
-  </label>
+  {#if which === 'picture'}
+    <label class="field alt" data-cmd="altText">{@render altField()}</label>
+  {:else}
+    <label class="field alt" data-cmd="shapeAltText">{@render altField()}</label>
+  {/if}
 </RibbonGroup>
 
 {#if which === 'shape'}
@@ -503,6 +495,19 @@
 
 <CaptionDialog bind:open={captionOpen} {editor} />
 
+{#snippet altField()}
+    <span>{t().ribbon.altText}</span>
+    <input
+      type="text"
+      value={alt}
+      placeholder={t().ribbon.altTextHint}
+      onchange={(e) => {
+        const value = (e.currentTarget as HTMLInputElement).value.trim();
+        if (which === 'picture') editor?.chain().focus().updateAttributes('image', { alt: value }).run();
+        else editor?.chain().focus().setTextBoxAttrs({ alt: value }).run();
+      }}
+    />
+{/snippet}
 {#snippet fillIcon()}<span class="swatch" style="background: {fillColor ?? 'transparent'}"></span>{/snippet}
 {#snippet pictureStrokeIcon()}<span class="swatch outline" style="border-color: {look.border?.color ?? 'currentColor'}"></span>{/snippet}
 {#snippet strokeIcon()}<span class="swatch outline" style="border-color: {strokeColor ?? 'currentColor'}"></span>{/snippet}
