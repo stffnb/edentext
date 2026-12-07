@@ -229,8 +229,8 @@
     </button>
     <hr />
     <div class="im-label">{t().ribbon.sectionBreak}</div>
-    {#each SECTION_STARTS as start, i}
-      <button data-cmd={i === 0 ? 'sectionBreak' : `sectionBreak-${start}`} disabled={!canSection} title={!canSection ? t().toolbarExpanded.sectionBreakNotHere : start === 'odd' || start === 'even' ? t().ribbon.startsOnHint : undefined} onclick={() => addSectionBreak(start)}>
+    {#each SECTION_STARTS as start}
+      <button data-cmd={`sectionBreak-${start}`} disabled={!canSection} title={!canSection ? t().toolbarExpanded.sectionBreakNotHere : start === 'odd' || start === 'even' ? t().ribbon.startsOnHint : undefined} onclick={() => addSectionBreak(start)}>
         {sectionStartLabel(t().ribbon, start)}
       </button>
     {/each}

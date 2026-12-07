@@ -1,5 +1,6 @@
 import en, { type Messages } from '../../i18n/locales/en';
 import { PAGE_FORMAT_CM, type NamedPageFormat } from '../../storage/pageFormat';
+import { SECTION_STARTS, sectionStartLabel } from '../sectionSetup';
 
 export const TABS = ['home', 'insert', 'layout', 'references', 'review', 'view'] as const;
 export const CONTEXTUAL = ['tableDesign', 'tableLayout', 'pictureFormat', 'shapeFormat', 'headerFooter'] as const;
@@ -104,7 +105,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('layout', 'columns', (m) => m.toolbarExpanded.columns),
   ...([['1', 'columnsOne'], ['2', 'columnsTwo'], ['3', 'columnsThree']] as const).map(([n, k]) => c('layout', `columns-${n}`, (m) => m.toolbarExpanded[k], 'columns')),
   c('layout', 'breaks', (m) => m.ribbon.breaks),
-  c('layout', 'sectionBreak', (m) => m.ribbon.sectionBreak, 'breaks'),
+  ...SECTION_STARTS.map((s) => c('layout', `sectionBreak-${s}`, (m) => `${m.ribbon.sectionBreak}: ${sectionStartLabel(m.ribbon, s)}`, 'breaks')),
   c('layout', 'hyphenation', (m) => m.ribbon.hyphenation),
   c('layout', 'pageRtl', (m) => m.ribbon.pageRtlHint),
   c('layout', 'pageNumberFormat', (m) => m.ribbon.pageNumberFormat),
