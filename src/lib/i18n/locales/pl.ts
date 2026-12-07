@@ -225,6 +225,11 @@ const pl: Messages = {
     description: 'Komentarze',
     clear: 'Wyczyść wszystko',
   },
+  fields: {
+    menu: 'Pole',
+    hint: 'Wstaw tytuł, autora lub nazwę pliku; pole zmienia się razem z nimi',
+    fileName: 'Nazwa pliku',
+  },
   collab: {
     menu: 'Współpraca…',
     cue: 'Uczestnicy, czat i sesja: wszystko tutaj',

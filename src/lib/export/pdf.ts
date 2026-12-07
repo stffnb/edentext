@@ -29,6 +29,7 @@ import editorCss from '../../styles/editor.css?inline';
 import { sectionOpenerEl } from '../utils/sectionOpener';
 import { controlText, type ContentControlAttrs } from '../editor/extensions/contentControl';
 import { bakeFilter } from '../utils/pictureLook';
+import { docInfoText } from '../editor/extensions/docInfoField';
 
 const PAGE_GAP = 20; // must match pageBreaks.ts / editor.css --page-gap
 const PT = 72 / 96;  // CSS px @96dpi → PDF points
@@ -990,6 +991,7 @@ function hfContent(doc: HfDoc): { content: string; align: 'left' | 'center' | 'r
     else if (n.type === 'pageCount') parts.push('counter(pages)');
     // Chrome's print engine has no named strings, so the chapter stays its cached name.
     else if (n.type === 'chapterField' || n.type === 'foreignField') parts.push(cssStr(String(n.attrs?.text ?? '')));
+    else if (n.type === 'docInfoField') parts.push(cssStr(docInfoText(n.attrs ?? {})));
     else if (n.type === 'contentControl') parts.push(cssStr(controlText(n.attrs as ContentControlAttrs)));
     else if (n.type === 'hardBreak') parts.push('"\\A0 "');
     for (const c of (n.content ?? []) as Json[]) walk(c);

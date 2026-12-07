@@ -35,6 +35,7 @@ import { loadPageRtl } from '../storage/writingMode';
 import { loadFoldMarks } from '../storage/foldMarks';
 import { loadPageDecor } from '../storage/pageDecor';
 import { loadDocProperties } from '../storage/docProperties';
+import { docInfoText } from '../editor/extensions/docInfoField';
 import { noteSettings } from '../storage/notes.svelte';
 import { loadDifferentFirstPage, loadDifferentOddEven, loadExtraHfSections, loadHfDoc, type HfDoc, type HfZone, type HfVariant } from '../storage/headerFooter';
 import { headingStyleName, resolveStyle, type ResolvedStyle, type StyleSheet } from '../styles/styleSheet';
@@ -84,6 +85,7 @@ function atomToken(n: PMNode): string {
     case 'hardBreak': return '\n';
     case 'placeholderField': return `‹${a.text}›`;
     case 'foreignField': return `{field ${JSON.stringify(a.text)}}`;
+    case 'docInfoField': return `{field ${JSON.stringify(docInfoText(a))}}`;
     case 'contentControl': return `{${a.kind} ${JSON.stringify(controlText(a as ContentControlAttrs))}}`;
     case 'dateTimeField': return `{${a.kind}${a.fixed && a.value ? ` ${a.value}` : ''}${a.format && a.format !== DEFAULT_DATE_FORMAT && a.format !== DEFAULT_TIME_FORMAT ? ` format ${a.format}` : ''}}`;
     case 'image': return a.alt ? `{image ${JSON.stringify(clip(a.alt, 60))}}` : '{image}';

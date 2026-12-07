@@ -11,6 +11,7 @@ import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
 import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
 import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, type HfDoc, type HfFrame, type HfFrames, type HfSet, type HfZoneKey } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, NOTE_FONT_SIZE_PT, NOTE_INDENT_CM, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
+import { docInfoAsForeign } from '../editor/extensions/docInfoField';
 import { EMPTY_DOC_PROPERTIES, keywordList, type DocProperties } from '../storage/docProperties';
 import { DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
 import { EMPTY_PAGE_DECOR, type PageDecor, type Watermark } from '../storage/pageDecor';
@@ -737,7 +738,8 @@ function replaceContentControls(node: TiptapNode, controls: ContentControlAttrs[
 function replacePlaceholderFields(node: TiptapNode, labels: string[], foreign: ForeignFieldExport[]): TiptapNode {
   if (!node.content?.length) return node;
   const content: TiptapNode[] = [];
-  for (const child of node.content) {
+  for (const raw of node.content) {
+    const child = raw.type === 'docInfoField' ? docInfoAsForeign(raw, 'odf') as TiptapNode : raw;
     if (child.type === 'placeholderField') {
       labels.push(typeof child.attrs?.text === 'string' ? child.attrs.text : '');
       content.push({ type: 'text', text: `${PLH}${labels.length - 1}${PLH}`, marks: child.marks });

@@ -215,6 +215,11 @@ const zhHant: Messages = {
     description: '備註',
     clear: '全部清除',
   },
+  fields: {
+    menu: '欄位',
+    hint: '插入標題、作者或檔案名稱；它們變更時欄位也會跟著更新',
+    fileName: '檔案名稱',
+  },
   collab: {
     menu: '共同編輯…',
     cue: '參與者、聊天和工作階段：都在這裡',

@@ -17,6 +17,8 @@
   import { OPEN_CROSS_REF_DIALOG_EVENT, hasRefTargets } from '../../../editor/extensions/crossReference';
   import { styleSheet } from '../../../styles/sheet.svelte';
   import { EDIT_FORMULA_EVENT } from '../../../editor/extensions/formula';
+  import { DOC_INFO_KINDS } from '../../../editor/extensions/docInfoField';
+  import { docInfoLabel } from '../../toolbar/docInfoLabel';
   import { CONTROL_KINDS, insertFormControl, openControlProperties, selectedControl } from '../../../editor/extensions/contentControl';
   import { pageDimsCm, type PageFormat } from '../../../storage/pageFormat';
   import { cmToPx, type PageMargins } from '../../../storage/pageMargins';
@@ -257,6 +259,16 @@
         {/each}
         <hr />
         <button role="menuitem" disabled={controlAt === null} onclick={() => { closeMenu(); if (controlAt !== null) openControlProperties(controlAt); }}>{t().formControl.properties}</button>
+      </div>
+    {/if}
+  </div>
+  <div class="rb-menu-wrap" use:clickOutside={'docInfoField'}>
+    <RibbonButton variant="big" icon="docInfoField" cmd="docInfoField" label={t().fields.menu} title={t().fields.hint} caret disabled={!editor} active={isMenuOpen('docInfoField')} onclick={() => toggleMenu('docInfoField')} />
+    {#if isMenuOpen('docInfoField')}
+      <div class="ribbon-menu" use:anchored role="menu">
+        {#each DOC_INFO_KINDS as kind (kind)}
+          <button role="menuitem" data-cmd={`docInfo-${kind}`} onclick={() => { closeMenu(); editor?.chain().focus().insertDocInfoField(kind).run(); }}>{docInfoLabel(kind)}</button>
+        {/each}
       </div>
     {/if}
   </div>

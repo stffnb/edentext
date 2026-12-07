@@ -213,6 +213,11 @@ const it: Messages = {
     description: 'Commenti',
     clear: 'Cancella tutto',
   },
+  fields: {
+    menu: 'Campo',
+    hint: 'Inserisci titolo, autore o nome del file; il campo si aggiorna quando cambiano',
+    fileName: 'Nome del file',
+  },
   collab: {
     menu: 'Collabora…',
     cue: 'Partecipanti, chat e sessione: tutto qui',

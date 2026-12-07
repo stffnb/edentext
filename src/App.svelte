@@ -60,6 +60,7 @@
   import { pageSetup } from './lib/components/pageSetupScope.svelte';
   import { loadHfDoc, saveHfDoc, hfIsEmpty, spreadMargins, HF_ZONE_KEYS, EMPTY_HF_SET, loadExtraHfSections, saveExtraHfSections, loadHfPictures, linkZones, type HfDoc, type HfZone, type HfSet, type HfDistances } from './lib/storage/headerFooter';
   import { loadDocName, saveDocName, loadDocFormat, saveDocFormat, stripOdtExtension, docNameOfFile, sanitizeNameForFile, deriveFilename, filenameFor, loadDocProtected, saveDocProtected, loadDocFile, saveDocFile, type DocumentFormat } from './lib/storage/documentName';
+  import { setDocInfo } from './lib/editor/extensions/docInfoField';
   import { loadDocProperties, saveDocProperties, EMPTY_DOC_PROPERTIES, type DocProperties } from './lib/storage/docProperties';
   import { userName, setUserName } from './lib/storage/userName.svelte';
   import { uiScale } from './lib/storage/uiScale.svelte';
@@ -638,6 +639,13 @@
     saveDocName(documentName);
     saveDocFormat(documentFormat);
     saveDocProtected(docProtected);
+  });
+
+  // The title, author and file name fields show the document's values as they change.
+  $effect(() => {
+    const name = documentName.trim();
+    const { title, author, subject, keywords, description } = docProps;
+    setDocInfo({ title, author, subject, keywords, description, fileName: name ? `${name}.${documentFormat}` : '' }, editor);
   });
 
   function setZoom(value: number, keepFit = false) {

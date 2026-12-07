@@ -40,7 +40,7 @@ const fieldsOf = (doc: N) => inline(doc).filter((n) => n.type === 'foreignField'
 const shown = (doc: N) => inline(doc).map((n) => n.type === 'text' ? n.text : n.attrs?.text ?? '').join('');
 
 const DOCX_FIELDS: [string, string][] = [
-  ['AUTHOR', 'Jane Doe'], ['FILENAME \\p', 'C:\\report.docx'], ['TITLE', 'Annual report'],
+  ['AUTHOR "Jane Doe"', 'Jane Doe'], ['FILENAME \\p', 'C:\\report.docx'], ['TITLE "Annual report"', 'Annual report'],
   ['DOCPROPERTY Company \\* MERGEFORMAT', 'ACME'], ['SECTIONPAGES', '7'],
   ['CREATEDATE \\@ "dd.MM.yyyy"', '01.02.2020'], ['IF 1 = 1 "yes" "no"', 'yes'],
   ['DOCVARIABLE client', 'Smith'], ['SEQ Equation \\* ARABIC', '4'], ['STYLEREF "Heading 1"', 'Introduction'],
@@ -61,9 +61,7 @@ describe.each([['complex', complex], ['simple', simple]] as const)('a DOCX %s fi
 
 const ODF_FIELDS: [string, string][] = [
   ['<text:author-name text:fixed="false">Jane Doe</text:author-name>', 'Jane Doe'],
-  ['<text:file-name text:display="name-and-extension">report.odt</text:file-name>', 'report.odt'],
-  ['<text:title>Annual report</text:title>', 'Annual report'],
-  ['<text:subject>Finance</text:subject>', 'Finance'],
+  ['<text:file-name text:display="path">/home/a/</text:file-name>', '/home/a/'],
   ['<text:user-defined text:name="Company">ACME</text:user-defined>', 'ACME'],
   ['<text:page-number text:select-page="next">4</text:page-number>', '4'],
   ['<text:variable-get text:name="v" text:display="value">val</text:variable-get>', 'val'],
@@ -74,6 +72,37 @@ const ODF_FIELDS: [string, string][] = [
   ['<text:hidden-text text:condition="ooow:x==1" text:string-value="secret" text:is-hidden="false">secret</text:hidden-text>', 'secret'],
   ['<text:hidden-text text:condition="ooow:x==0" text:string-value="secret" text:is-hidden="true">secret</text:hidden-text>', ''],
 ];
+
+// Title, author, file name, …: a live field of its own, written as the same field to either
+// format; with no document values known (outside the app) it shows the file's cached one.
+const DOC_INFO: [string, string, string, string][] = [
+  ['title', 'TITLE', '<text:title>Annual report</text:title>', 'Annual report'],
+  ['author', 'AUTHOR \\* MERGEFORMAT', '<text:initial-creator>Jane Doe</text:initial-creator>', 'Jane Doe'],
+  ['subject', 'SUBJECT', '<text:subject>Finance</text:subject>', 'Finance'],
+  ['keywords', 'KEYWORDS', '<text:keywords>a, b</text:keywords>', 'a, b'],
+  ['description', 'COMMENTS', '<text:description>Draft</text:description>', 'Draft'],
+  ['fileName', 'FILENAME', '<text:file-name text:display="name-and-extension">report.odt</text:file-name>', 'report.odt'],
+];
+const infoOf = (doc: N) => inline(doc).filter((n) => n.type === 'docInfoField').map((n) => [n.attrs.kind, n.attrs.text]);
+
+describe('a document information field', () => {
+  it.each(DOC_INFO)('%s is read from both formats and written back as a field to either', async (kind, instr, el, value) => {
+    const fromDocx = importDocx(docxOf(`<w:p>${t('A ')}${complex(instr, value)}${t(' B')}</w:p>`)).content as N;
+    const fromOdt = importOdt(odtOf(`<text:p>A ${el} B</text:p>`)).content as N;
+    for (const doc of [fromDocx, fromOdt]) {
+      expect(infoOf(doc)).toEqual([[kind, value]]);
+      expect(fieldsOf(doc)).toEqual([]);
+      expect(infoOf(importDocx(await buildDocx(doc)).content)).toEqual([[kind, value]]);
+      expect(infoOf(importOdt(await buildOdt(doc)).content)).toEqual([[kind, value]]);
+    }
+  });
+
+  it('keeps a file name without its extension as such through ODT', async () => {
+    const doc = importOdt(odtOf('<text:p><text:file-name text:display="name">report</text:file-name></text:p>')).content as N;
+    const back = importOdt(await buildOdt(doc)).content as N;
+    expect(inline(back).find((n) => n.type === 'docInfoField')?.attrs).toMatchObject({ kind: 'fileName', display: 'name' });
+  });
+});
 
 // The page number and count are fields the editor keeps live in the body as in a zone,
 // written back as the same field to either format.
@@ -107,9 +136,9 @@ describe('an ODF field the editor has no model for', () => {
   it.skipIf(!hasXmllint)('writes schema-valid parts in both formats', async () => {
     const decls = '<text:variable-decls><text:variable-decl office:value-type="string" text:name="v"/></text:variable-decls>'
       + '<text:user-field-decls><text:user-field-decl office:value-type="string" office:string-value="ufv" text:name="uf"/></text:user-field-decls>';
-    const odf = importOdt(odtOf(`${decls}<text:p>${ODF_FIELDS.map(([el]) => el).join(' ')}</text:p>`)).content as N;
+    const odf = importOdt(odtOf(`${decls}<text:p>${[...ODF_FIELDS.map(([el]) => el), ...DOC_INFO.map((d) => d[2])].join(' ')}</text:p>`)).content as N;
     expect(validateOdt(unzipSync(await buildOdt(odf))).join('\n\n')).toBe('');
-    const docx = importDocx(docxOf(`<w:p>${DOCX_FIELDS.map(([i, res]) => complex(i, res)).join('')}</w:p>`)).content as N;
+    const docx = importDocx(docxOf(`<w:p>${[...DOCX_FIELDS, ...DOC_INFO.map((d) => [d[1], d[3]])].map(([i, res]) => complex(i, res)).join('')}</w:p>`)).content as N;
     expect(validateDocx(unzipSync(await buildDocx(docx))).join('\n\n')).toBe('');
   });
 
@@ -208,7 +237,7 @@ describe('a DOCX field among others', () => {
     expect(run.marks).toContainEqual(expect.objectContaining({ type: 'link', attrs: expect.objectContaining({ href: 'https://example.org#part' }) }));
   });
   it('keeps a recorded insertion on the field through DOCX', async () => {
-    const doc = read(`<w:p>${t('A ')}<w:ins w:id="1" w:author="Ann" w:date="2020-01-01T00:00:00Z">${complex('AUTHOR', 'Jane')}</w:ins></w:p>`);
+    const doc = read(`<w:p>${t('A ')}<w:ins w:id="1" w:author="Ann" w:date="2020-01-01T00:00:00Z">${complex('DOCPROPERTY Company', 'Jane')}</w:ins></w:p>`);
     const marked = (d: N) => fieldsOf(d)[0]?.marks?.find((m: N) => m.type === 'insertion')?.attrs?.author;
     expect(marked(doc)).toBe('Ann');
     expect(marked(importDocx(await buildDocx(doc)).content)).toBe('Ann');
@@ -217,7 +246,7 @@ describe('a DOCX field among others', () => {
 
 // A field in a cell, a note and a header goes back to its own format the same way.
 describe.each([
-  ['DOCX', { format: 'docx', code: 'AUTHOR', text: 'Jane' }, async (d: N, hf?: N) => importDocx(await buildDocx(d, undefined, 'portrait', hf))],
+  ['DOCX', { format: 'docx', code: 'DOCPROPERTY Company', text: 'Jane' }, async (d: N, hf?: N) => importDocx(await buildDocx(d, undefined, 'portrait', hf))],
   ['ODT', { format: 'odf', code: '<text:author-name>Jane</text:author-name>', text: 'Jane' }, async (d: N, hf?: N) => importOdt(await buildOdt(d, undefined, 'portrait', hf))],
 ] as const)('a foreign field through %s', (_name, attrs, roundTrip) => {
   const field = { type: 'foreignField', attrs };

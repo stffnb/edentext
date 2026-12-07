@@ -236,6 +236,8 @@ export const STROKED = {
   formControl: ['M2 4.5h5v5H2z', 'M3.2 7 4.3 8.1 6 5.6', 'M9 7h5', 'M2 12.5h12'],
   // A page with one saved block picked out of its text: the stored entry.
   quickParts: ['M3 1.75h10v12.5H3z', 'M5.2 4.4h5.6v3H5.2z', 'M5.2 9.9h5.6M5.2 12h3.4'],
+  // A shaded slot in a line of text, braces round it: a field the document fills in.
+  docInfoField: ['M1.5 8h2.5M12 8h2.5', 'M6 4.5c-1 0-1.2.6-1.2 1.5v.9c0 .7-.4 1.1-1 1.1.6 0 1 .4 1 1.1v.9c0 .9.2 1.5 1.2 1.5', 'M10 4.5c1 0 1.2.6 1.2 1.5v.9c0 .7.4 1.1 1 1.1-.6 0-1 .4-1 1.1v.9c0 .9-.2 1.5-1.2 1.5', 'M7 8h2'],
 } as const;
 
 export const FILLED = {

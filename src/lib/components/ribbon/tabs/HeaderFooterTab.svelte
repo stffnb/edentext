@@ -4,7 +4,9 @@
   import RibbonGroup from '../RibbonGroup.svelte';
   import RibbonButton from '../RibbonButton.svelte';
   import DateTimePicker from '../../DateTimePicker.svelte';
-  import { captionClicks } from '../menu.svelte';
+  import { anchored, captionClicks, clickOutside, closeMenu, isMenuOpen, toggleMenu } from '../menu.svelte';
+  import { DOC_INFO_KINDS } from '../../../editor/extensions/docInfoField';
+  import { docInfoLabel } from '../../toolbar/docInfoLabel';
   import { clampHfDistance, DEFAULT_HF_DISTANCES, type HfDistances, type HfZone } from '../../../storage/headerFooter';
   import { t } from '../../../i18n/i18n.svelte';
 
@@ -45,6 +47,16 @@
   <RibbonButton variant="big" icon="pageNumber" label={t().hf.pageNumber} title={t().hf.pageNumberTitle} disabled={!editor} onclick={() => insertField('pageNumber')} />
   <RibbonButton variant="big" icon="pageCount" cmd="hfPageCount" label={t().hf.pageCount} title={t().hf.pageCountTitle} disabled={!editor} onclick={() => insertField('pageCount')} />
   <RibbonButton variant="big" icon="toc" cmd="hfChapter" label={t().hf.chapter} title={t().hf.chapterTitle} disabled={!editor} onclick={() => insertField('chapterField')} />
+  <div class="rb-menu-wrap" use:clickOutside={'hfDocInfo'}>
+    <RibbonButton variant="big" icon="docInfoField" label={t().fields.menu} title={t().fields.hint} caret disabled={!editor} active={isMenuOpen('hfDocInfo')} onclick={() => toggleMenu('hfDocInfo')} />
+    {#if isMenuOpen('hfDocInfo')}
+      <div class="ribbon-menu" use:anchored role="menu">
+        {#each DOC_INFO_KINDS as kind (kind)}
+          <button role="menuitem" onclick={() => { closeMenu(); editor?.chain().focus().insertDocInfoField(kind).run(); }}>{docInfoLabel(kind)}</button>
+        {/each}
+      </div>
+    {/if}
+  </div>
   <div class="rb-captioned" use:captionClicks>
     <DateTimePicker
       bind:open={dateOpen}
@@ -103,6 +115,7 @@
 </RibbonGroup>
 
 <style>
+  .rb-menu-wrap { position: relative; }
   /* Two rows in the band's height, as the small buttons stack elsewhere. */
   .hf-checks, .hf-fields { display: flex; flex-direction: column; justify-content: center; gap: 6px; height: 100%; }
 

@@ -213,6 +213,11 @@ const id: Messages = {
     description: 'Komentar',
     clear: 'Hapus semua',
   },
+  fields: {
+    menu: 'Bidang',
+    hint: 'Sisipkan judul, penulis, atau nama berkas; bidang ikut berubah bila nilainya berubah',
+    fileName: 'Nama berkas',
+  },
   collab: {
     menu: 'Kolaborasi…',
     cue: 'Peserta, obrolan, dan sesi: semuanya di sini',

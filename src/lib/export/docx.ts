@@ -62,6 +62,7 @@ import { bakeCase, bakeZonesCase } from './bakeCase';
 import { atLeastPt, exactPt } from '../utils/lineSpacing';
 import { normalizeColor, GENERATOR, mergeJoinedParagraphsJson, twinFontName, frameRank, labelledItems, type HfExport } from './odt';
 import { MAX_HEADING_LEVEL } from '../styles/headings';
+import { docInfoAsForeign } from '../editor/extensions/docInfoField';
 import { EMPTY_DOC_PROPERTIES, type DocProperties } from '../storage/docProperties';
 import { DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
 import { EMPTY_PAGE_DECOR, isEmptyPageDecor, type PageDecor, type Watermark } from '../storage/pageDecor';
@@ -1078,7 +1079,8 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
   };
 
   let closeAtom: string | null = null;
-  for (const node of content) {
+  for (const raw of content) {
+    const node = raw.type === 'docInfoField' ? docInfoAsForeign(raw, 'docx') as typeof raw : raw;
     if (closeAtom) out.push(new TextRun({ text: closeAtom }));
     commentsAt(commentIdsOf(node));
     edgesAt(node);
@@ -1696,7 +1698,8 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
       if (e.last && id != null) ends.push(id);
     }
   };
-  for (const child of node.content ?? []) {
+  for (const raw of node.content ?? []) {
+    const child = raw.type === 'docInfoField' ? docInfoAsForeign(raw, 'docx') as typeof raw : raw;
     commentsAt(commentIdsOf(child));
     edgesAt(child);
     const atom = atomRevisionMarks(child);

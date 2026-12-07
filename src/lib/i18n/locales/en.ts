@@ -214,6 +214,11 @@ const en = {
     description: 'Comments',
     clear: 'Clear all',
   },
+  fields: {
+    menu: 'Field',
+    hint: 'Insert the title, author or file name; it changes when they do',
+    fileName: 'File name',
+  },
   collab: {
     menu: 'Collaborate…',
     cue: 'People, chat and the session: all here',

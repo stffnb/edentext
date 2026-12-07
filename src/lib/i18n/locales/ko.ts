@@ -215,6 +215,11 @@ const ko: Messages = {
     description: '설명',
     clear: '모두 지우기',
   },
+  fields: {
+    menu: '필드',
+    hint: '제목, 작성자, 파일 이름을 삽입합니다. 값이 바뀌면 필드도 바뀝니다',
+    fileName: '파일 이름',
+  },
   collab: {
     menu: '공동 작업…',
     cue: '참가자, 채팅, 세션: 모두 여기에 있습니다',

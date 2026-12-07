@@ -16,6 +16,8 @@
   import { OPEN_BOOKMARK_DIALOG_EVENT } from '../../editor/extensions/bookmark';
   import { OPEN_CROSS_REF_DIALOG_EVENT, hasRefTargets } from '../../editor/extensions/crossReference';
   import { EDIT_FORMULA_EVENT } from '../../editor/extensions/formula';
+  import { DOC_INFO_KINDS } from '../../editor/extensions/docInfoField';
+  import { docInfoLabel } from './docInfoLabel';
   import { CONTROL_KINDS, insertFormControl, openControlProperties, selectedControl } from '../../editor/extensions/contentControl';
   import { pageDimsCm, type PageFormat } from '../../storage/pageFormat';
   import { cmToPx, type PageMargins } from '../../storage/pageMargins';
@@ -188,6 +190,11 @@
       <button onclick={() => { closeMenu(); insertFormControl(editor, kind); }}>{t().formControl.kinds[kind]}</button>
     {/each}
     <button disabled={controlAt === null} onclick={() => { closeMenu(); if (controlAt !== null) openControlProperties(controlAt); }}>{t().formControl.properties}</button>
+  </IslandMenu>
+  <IslandMenu id="docInfoField" icon="docInfoField" cmd="docInfoField" title={t().fields.hint} disabled={!editor}>
+    {#each DOC_INFO_KINDS as kind (kind)}
+      <button data-cmd={`docInfo-${kind}`} onclick={() => { closeMenu(); editor?.chain().focus().insertDocInfoField(kind).run(); }}>{docInfoLabel(kind)}</button>
+    {/each}
   </IslandMenu>
   <IslandButton icon="ruby" cmd="ruby" title={t().ruby.title} disabled={!editor} onclick={() => (rubyOpen = true)} />
   <span class="cmd" data-cmd="dateTime"><DateTimePicker

@@ -217,6 +217,11 @@ const fr: Messages = {
     description: 'Commentaires',
     clear: 'Tout effacer',
   },
+  fields: {
+    menu: 'Champ',
+    hint: 'Insérer le titre, l’auteur ou le nom du fichier ; le champ suit leurs changements',
+    fileName: 'Nom du fichier',
+  },
   collab: {
     menu: 'Collaborer…',
     cue: 'Participants, discussion et session : tout est ici',

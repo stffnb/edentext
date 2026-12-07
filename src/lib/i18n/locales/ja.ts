@@ -215,6 +215,11 @@ const ja: Messages = {
     description: 'コメント',
     clear: 'すべてクリア',
   },
+  fields: {
+    menu: 'フィールド',
+    hint: 'タイトル、作成者、ファイル名を挿入します。値が変わるとフィールドも変わります',
+    fileName: 'ファイル名',
+  },
   collab: {
     menu: '共同編集…',
     cue: '参加者、チャット、セッション：すべてここにあります',

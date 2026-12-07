@@ -1,10 +1,12 @@
 import { Extension } from '@tiptap/core';
 import type { EditorView } from '@tiptap/pm/view';
 import { refreshCrossRefs } from './crossReference';
+import { refreshDocInfo } from './docInfoField';
 import { dateTimeFieldText, type DateTimeFieldAttrs } from './dateTimeField';
 
 // Update Fields (F9, References ▸ Update all fields): every index regenerates, every
-// cross-reference resolves again and every automatic date/time shows the moment now.
+// cross-reference resolves again, every automatic date/time shows the moment now and
+// every title, author or file name field the document's current value.
 // Nothing is written where nothing changed, so it is safe to press at any time.
 
 declare module '@tiptap/core' {
@@ -43,6 +45,7 @@ export const UpdateFields = Extension.create({
             if ('updateIndexes' in editor.commands) editor.commands.updateIndexes('all');
             refreshCrossRefs(editor);
             renewDateTimes(editor.view);
+            refreshDocInfo(editor);
           });
           return true;
         },

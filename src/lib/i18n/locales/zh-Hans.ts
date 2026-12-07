@@ -214,6 +214,11 @@ const zhHans: Messages = {
     description: '备注',
     clear: '全部清除',
   },
+  fields: {
+    menu: '域',
+    hint: '插入标题、作者或文件名；它们变化时域也随之更新',
+    fileName: '文件名',
+  },
   collab: {
     menu: '协作…',
     cue: '参与者、聊天和会话：都在这里',

@@ -1,6 +1,7 @@
 import en, { type Messages } from '../../i18n/locales/en';
 import { PAGE_FORMAT_CM, type NamedPageFormat } from '../../storage/pageFormat';
 import { SECTION_STARTS, sectionStartLabel } from '../sectionSetup';
+import { docInfoName } from '../toolbar/docInfoLabel';
 
 export const TABS = ['home', 'insert', 'layout', 'references', 'review', 'view'] as const;
 export const CONTEXTUAL = ['tableDesign', 'tableLayout', 'pictureFormat', 'shapeFormat', 'headerFooter'] as const;
@@ -101,6 +102,9 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('insert', 'ruby', (m) => m.ruby.title),
   c('insert', 'formControl', (m) => m.formControl.title),
   c('insert', 'dateTime', (m) => m.ribbon.dateTime),
+  c('insert', 'docInfoField', (m) => m.fields.menu),
+  ...(['title', 'author', 'subject', 'keywords', 'description', 'fileName'] as const).map((k) =>
+    c('insert', `docInfo-${k}`, (m) => `${m.fields.menu}: ${docInfoName(m, k)}`, 'docInfoField')),
   c('insert', 'symbol', (m) => m.ribbon.symbol),
   c('insert', 'equation', (m) => m.ribbon.equation),
 

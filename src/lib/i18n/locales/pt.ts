@@ -213,6 +213,11 @@ const pt: Messages = {
     description: 'Comentários',
     clear: 'Limpar tudo',
   },
+  fields: {
+    menu: 'Campo',
+    hint: 'Inserir o título, o autor ou o nome do ficheiro; o campo acompanha as alterações',
+    fileName: 'Nome do ficheiro',
+  },
   collab: {
     menu: 'Colaborar…',
     cue: 'Participantes, chat e sessão: tudo aqui',

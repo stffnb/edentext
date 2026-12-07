@@ -83,6 +83,7 @@ import { Image } from './extensions/image';
 import { DateTimeField } from './extensions/dateTimeField';
 import { PlaceholderField } from './extensions/placeholderField';
 import { ForeignField } from './extensions/foreignField';
+import { DocInfoField } from './extensions/docInfoField';
 import { ContentControl } from './extensions/contentControl';
 import { SequenceField } from './extensions/caption';
 import { IndexEntry } from './extensions/indexEntry';
@@ -205,6 +206,8 @@ export const extensions = [
   // A file's field the editor has no model for, showing its cached result; written back
   // as it came to its own format (foreignField.ts).
   ForeignField,
+  // Title, author, file name, … of the document, live (docInfoField.ts).
+  DocInfoField,
   // A form control (checkbox, list, date, text); round-trips to a DOCX w:sdt and an
   // ODF loext:content-control.
   ContentControl,

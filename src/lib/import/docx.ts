@@ -40,6 +40,7 @@ import { clampTabInterval, DOCX_IMPLIED_TAB_CM } from '../storage/tabInterval';
 import { languageFromOdf, mainOfSlots, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
 import { EMPTY_HF_SET, HF_DISTANCE_CM, hfIsEmpty, type HfDistances, type HfDoc, type HfSet } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
+import { docInfoOfDocx } from '../editor/extensions/docInfoField';
 import { EMPTY_DOC_PROPERTIES, type DocProperties } from '../storage/docProperties';
 import { clampPageStart, DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
 import { citationStyleFromDocx, type CitationStyle } from '../utils/citationStyle';
@@ -2954,7 +2955,9 @@ function buttonFieldFromInstr(instr: string): { href?: string; text: string } | 
 const FIELD_FRAME_MARKS = new Set(['insertion', 'deletion', 'formatChange', 'comment', 'bookmark', 'link']);
 
 function foreignFieldNode(instr: string, text: string, marks: Mark[]): Node {
-  const node: Node = { type: 'foreignField', attrs: { format: 'docx', code: instr.trim(), text } };
+  const info = docInfoOfDocx(instr);
+  const node: Node = info ? { type: 'docInfoField', attrs: { kind: info, text } }
+    : { type: 'foreignField', attrs: { format: 'docx', code: instr.trim(), text } };
   if (marks.length) node.marks = marks;
   return node;
 }

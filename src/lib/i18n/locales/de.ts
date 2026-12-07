@@ -213,6 +213,11 @@ const de: Messages = {
     description: 'Kommentare',
     clear: 'Alle löschen',
   },
+  fields: {
+    menu: 'Feld',
+    hint: 'Titel, Autor oder Dateinamen einfügen; das Feld ändert sich mit ihnen',
+    fileName: 'Dateiname',
+  },
   collab: {
     menu: 'Zusammenarbeiten…',
     cue: 'Teilnehmende, Chat und Sitzung: alles hier',

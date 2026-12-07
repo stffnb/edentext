@@ -46,6 +46,7 @@ import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
 import { languageFromOdf, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
 import { hfIsEmpty, type HfDistances, type HfDoc, type HfFrame, type HfFrames, type HfSet, type HfZoneKey } from '../storage/headerFooter';
 import { NOTE_FONT_SIZE_PT, NOTE_INDENT_CM, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
+import { docInfoOfOdf } from '../editor/extensions/docInfoField';
 import { EMPTY_DOC_PROPERTIES, type DocProperties } from '../storage/docProperties';
 import { clampPageStart, type PageNumbering } from '../storage/pageNumbering';
 import { newCommentId } from '../editor/extensions/comment';
@@ -3118,6 +3119,8 @@ function foreignFieldOf(e: Element, ctx: Ctx, hidden = false): Node | null {
     else if ((c as Element).localName === 'tab') text += '\t';
     else text += ' '.repeat(boundedInt((c as Element).getAttributeNS(NS.text, 'c') ?? '1', 1, IMPORT_LIMITS.textRunChars) ?? 1);
   }
+  const info = hidden ? null : docInfoOfOdf(e.localName, e.getAttributeNS(NS.text, 'display'));
+  if (info) return { type: 'docInfoField', attrs: { kind: info.kind, text, ...(info.display ? { display: info.display } : {}) } };
   const kind = FIELD_DECL_KIND[e.localName];
   const name = e.getAttributeNS(NS.text, 'name') ?? e.getAttributeNS(NS.office, 'name');
   const decl = kind && name ? ctx.fieldDecls.get(`${kind}:${name}`) : undefined;
