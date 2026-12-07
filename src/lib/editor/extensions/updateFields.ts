@@ -2,6 +2,7 @@ import { Extension } from '@tiptap/core';
 import type { EditorView } from '@tiptap/pm/view';
 import { refreshCrossRefs } from './crossReference';
 import { refreshDocInfo } from './docInfoField';
+import { renumberCaptions } from './caption';
 import { dateTimeFieldText, type DateTimeFieldAttrs } from './dateTimeField';
 
 // Update Fields (F9, References ▸ Update all fields): every index regenerates, every
@@ -42,6 +43,7 @@ export const UpdateFields = Extension.create({
           // Deferred: the index update dispatches through its node views, outside this command.
           queueMicrotask(() => {
             if (editor.isDestroyed) return;
+            renumberCaptions(editor.view);
             if ('updateIndexes' in editor.commands) editor.commands.updateIndexes('all');
             refreshCrossRefs(editor);
             renewDateTimes(editor.view);

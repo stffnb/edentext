@@ -5,7 +5,8 @@ import Document from '@tiptap/extension-document';
 import Paragraph from '@tiptap/extension-paragraph';
 import Text from '@tiptap/extension-text';
 import TextAlign from '@tiptap/extension-text-align';
-import { sequenceFields, ODF_SEQ_CATEGORY, seqCategoryOf, SequenceField, captionPlacement } from '../../src/lib/editor/extensions/caption';
+import { sequenceFields, seqCategoryFromName, seqCategoryOf, SequenceField, captionPlacement, sequenceFieldText } from '../../src/lib/editor/extensions/caption';
+import { decimalOutline } from '../../src/lib/styles/outlineNumbering';
 
 // The numbering rule both word processors apply: one counter per category, in document
 // order. A schema of its own keeps the check off the editor's full extension list.
@@ -13,16 +14,18 @@ const schema = new Schema({
   nodes: {
     doc: { content: 'block+' },
     paragraph: { group: 'block', content: 'inline*', toDOM: () => ['p', 0] },
+    heading: { group: 'block', content: 'inline*', attrs: { level: { default: 1 } }, toDOM: () => ['h1', 0] },
     text: { group: 'inline' },
     sequenceField: {
       group: 'inline', inline: true, atom: true,
-      attrs: { category: { default: 'figure' }, number: { default: 1 } },
+      attrs: { category: { default: 'figure' }, number: { default: 1 }, chapterLevel: { default: 0 }, chapter: { default: '' } },
       toDOM: () => ['span'],
     },
   },
 });
 
-const seq = (category: string, number = 1) => schema.nodes.sequenceField.create({ category, number });
+const seq = (category: string, number = 1, chapterLevel = 0) => schema.nodes.sequenceField.create({ category, number, chapterLevel });
+const heading = (level: number) => schema.nodes.heading.create({ level }, schema.text('H'));
 const para = (...content: ReturnType<typeof seq>[]) => schema.nodes.paragraph.create(null, content);
 
 describe('sequenceFields', () => {
@@ -37,6 +40,17 @@ describe('sequenceFields', () => {
   it('numbers two fields in one paragraph left to right', () => {
     const doc = schema.nodes.doc.create(null, [para(seq('figure'), seq('figure'))]);
     expect(sequenceFields(doc).map((f) => f.number)).toEqual([1, 2]);
+  });
+
+  it('counts afresh in each chapter where the field shows its chapter number', () => {
+    const doc = schema.nodes.doc.create(null, [
+      heading(1), para(seq('equation', 1, 1)), heading(2), para(seq('equation', 1, 1)),
+      heading(1), para(seq('equation', 1, 1)), para(seq('equation')), heading(2), para(seq('equation', 1, 2)),
+    ]);
+    const fields = sequenceFields(doc, decimalOutline());
+    expect(fields.map((f) => f.number)).toEqual([1, 2, 1, 2, 1]);
+    expect(fields.map((f) => sequenceFieldText({ attrs: { ...f.node.attrs, number: f.number, chapter: f.chapter } })))
+      .toEqual(['1.1', '1.2', '2.1', '2', '2.1.1']);
   });
 
   it('reports the stale cached number, which is what triggers a renumber', () => {
@@ -130,16 +144,57 @@ describe('a floating picture\'s caption', () => {
 });
 
 describe('category names', () => {
-  it('reads both spellings of the picture counter', () => {
-    expect(ODF_SEQ_CATEGORY.Illustration).toBe('figure'); // LibreOffice's
-    expect(ODF_SEQ_CATEGORY.Figure).toBe('figure'); // Word's
-    expect(ODF_SEQ_CATEGORY.Table).toBe('table');
-    expect(ODF_SEQ_CATEGORY.Drawing).toBeUndefined();
+  it('reads both spellings of the picture counter, and any other name as its own', () => {
+    expect(seqCategoryFromName('Illustration')).toBe('figure'); // LibreOffice's
+    expect(seqCategoryFromName('Figure')).toBe('figure'); // Word's
+    expect(seqCategoryFromName('Table')).toBe('table');
+    expect(seqCategoryFromName('Equation')).toBe('equation');
+    expect(seqCategoryFromName('Drawing')).toBe('Drawing');
+    expect(seqCategoryFromName('')).toBeNull();
   });
 
   it('falls back to the picture category', () => {
     expect(seqCategoryOf('table')).toBe('table');
     expect(seqCategoryOf(null)).toBe('figure');
-    expect(seqCategoryOf('nonsense')).toBe('figure');
+  });
+});
+
+// Every category, number format and chapter prefix is a real sequence field in both
+// formats, and an index lists the category it names.
+describe('caption categories through both formats', () => {
+  const field = (category: string, format: string, chapterLevel: number, chapterSep: string, chapter: string, number: number) =>
+    ({ type: 'sequenceField', attrs: { category, format, number, chapterLevel, chapterSep, chapter } });
+  const doc = {
+    type: 'doc',
+    content: [
+      { type: 'paragraph', content: [{ type: 'text', text: 'Equation ' }, field('equation', '1', 1, '-', '2', 3)] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Map ' }, field('Map', 'i', 0, '.', '', 1)] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Listing ' }, field('listing', 'A', 2, '.', '1.4', 1)] },
+      { type: 'tableOfContents', attrs: { index: 'figures', seqCategory: 'equation', entries: [] } },
+    ],
+  };
+  const seqs = (json: any) => {
+    const out: any[] = [];
+    const walk = (n: any) => { if (n.type === 'sequenceField') out.push(n.attrs); (n.content ?? []).forEach(walk); };
+    walk(json);
+    return out.map((a) => ({ category: a.category, format: a.format ?? '1', number: a.number, chapterLevel: a.chapterLevel ?? 0,
+      ...(a.chapterLevel ? { chapterSep: a.chapterSep, chapter: a.chapter } : {}) }));
+  };
+  const index = (json: any) => json.content.find((n: any) => n.type === 'tableOfContents')?.attrs;
+  const want = [
+    { category: 'equation', format: '1', number: 3, chapterLevel: 1, chapterSep: '-', chapter: '2' },
+    { category: 'Map', format: 'i', number: 1, chapterLevel: 0 },
+    { category: 'listing', format: 'A', number: 1, chapterLevel: 2, chapterSep: '.', chapter: '1.4' },
+  ];
+
+  it('round-trips through DOCX and ODT', async () => {
+    const { buildDocx } = await import('../../src/lib/export/docx');
+    const { importDocx } = await import('../../src/lib/import/docx');
+    const { buildOdt } = await import('../../src/lib/export/odt');
+    const { importOdt } = await import('../../src/lib/import/odt');
+    for (const back of [importDocx(await buildDocx(doc as never)).content, importOdt(await buildOdt(doc as never)).content]) {
+      expect(seqs(back)).toEqual(want);
+      expect(index(back)).toMatchObject({ index: 'figures', seqCategory: 'equation' });
+    }
   });
 });

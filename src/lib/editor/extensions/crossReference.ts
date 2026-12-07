@@ -8,7 +8,7 @@ import { LAYOUT_ANSWER, pageOfElement, scheduleFieldRound, type FieldWrite, type
 import { blockText, headingNumbers, inCellOrItem, inlineText, type HeadingNumber } from './outline';
 import { listNumberAt } from './listStyle';
 import { liveText } from './trackChanges';
-import { seqCategoryOf, sequenceFields, type SeqCategory } from './caption';
+import { docSeqCategories, seqCategoryOf, sequenceFields, type SeqCategory } from './caption';
 import { collectNoteRefs, findNoteSection, noteLabels, type NoteKind } from './notes';
 import { styleSheet } from '../../styles/sheet.svelte';
 import { t } from '../../i18n/i18n.svelte';
@@ -255,10 +255,21 @@ function rangeText(doc: PMNode, from: number, to: number): string {
 // --- What a reference can point at ------------------------------------------------
 
 // The dialog's "reference type", in the order Word lists them.
-export type RefTargetKind = 'heading' | 'numbered' | 'bookmark' | 'figure' | 'table' | 'footnote' | 'endnote';
+// `seq:<category>` is the captions of any other category (equations, a user's own).
+export type RefTargetKind = 'heading' | 'numbered' | 'bookmark' | 'figure' | 'table' | 'footnote' | 'endnote' | `seq:${string}`;
 
 export const REF_TARGET_KINDS: readonly RefTargetKind[] =
   ['heading', 'numbered', 'bookmark', 'figure', 'table', 'footnote', 'endnote'];
+
+// The types a document offers: the fixed ones plus one per further caption category.
+export function refTargetKinds(doc: PMNode): RefTargetKind[] {
+  const extra = docSeqCategories(doc).filter((c) => c !== 'figure' && c !== 'table').map((c) => `seq:${c}` as const);
+  const at = REF_TARGET_KINDS.indexOf('table') + 1;
+  return [...REF_TARGET_KINDS.slice(0, at), ...extra, ...REF_TARGET_KINDS.slice(at)];
+}
+
+const captionKind = (kind: RefTargetKind): SeqCategory | null =>
+  kind === 'figure' || kind === 'table' ? kind : kind.startsWith('seq:') ? kind.slice(4) : null;
 
 export type RefTarget = {
   /** Which element the file writes for it. */
@@ -348,8 +359,8 @@ export function refTargets(
     });
     return out;
   }
-  if (kind === 'figure' || kind === 'table') {
-    const category: SeqCategory = kind === 'table' ? 'table' : 'figure';
+  const category = captionKind(kind);
+  if (category) {
     for (const field of sequenceFields(doc)) {
       if (seqCategoryOf(field.node.attrs.category as string) !== category) continue;
       const $at = doc.resolve(field.pos);
@@ -465,7 +476,7 @@ function captionPart(doc: PMNode, pos: number, format: CrossRefFormat): string |
 // Which formats a reference type offers, in the order Word's "Insert reference to"
 // lists them. A caption has its own three; everything else shares the general set.
 export function refFormats(kind: RefTargetKind): CrossRefFormat[] {
-  if (kind === 'figure' || kind === 'table') return ['text', 'category-and-value', 'caption', 'page'];
+  if (captionKind(kind)) return ['text', 'category-and-value', 'caption', 'page'];
   if (kind === 'footnote' || kind === 'endnote') return ['text', 'page'];
   if (kind === 'numbered') return ['number', 'number-no-superior', 'number-all-superior', 'text', 'page'];
   return ['text', 'page', 'number', 'number-no-superior', 'number-all-superior'];

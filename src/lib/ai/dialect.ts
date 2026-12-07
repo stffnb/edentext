@@ -332,7 +332,7 @@ function image(img: HTMLImageElement, dropped: string[]): void {
 }
 
 const FIELD_TOKEN = /\{(date|time)\}/g;
-const SEQ_TOKEN = /\{(figure|table)\}/gi;
+const SEQ_TOKEN = /\{(figure|table|equation|listing)\}/gi;
 // LaTeX between \( \) inline, \[ \] on a line of its own; split keeps the delimiters.
 const FORMULA_TOKEN = /(\\\([\s\S]+?\\\)|\\\[[\s\S]+?\\\])/g;
 

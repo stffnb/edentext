@@ -2,6 +2,7 @@
   import type { Editor } from '@tiptap/core';
   import { indexTitle } from '../editor/extensions/tableOfContents';
   import { setIndexAttrs } from './referenceState';
+  import { SEQ_CATEGORIES, docSeqCategories, indexSeqCategory } from '../editor/extensions/caption';
   import { t } from '../i18n/i18n.svelte';
 
   // Edit Field on an index (a double-click on it, its context menu, the ribbon's options):
@@ -17,6 +18,10 @@
   let maxLevel = $state(5);
   let pageNumbers = $state(true);
   let leader = $state<string>('.');
+  // A list of captions picks its category: figures, tables, equations, a user's own.
+  let seqCategory = $state('figure');
+  let categories = $state<string[]>([]);
+  const nameOf = (c: string) => (t().caption.categories as Record<string, string>)[c] ?? c;
 
   $effect(() => {
     const el = dialogEl;
@@ -35,6 +40,9 @@
     maxLevel = Number(node.attrs.maxLevel) || 5;
     pageNumbers = node.attrs.pageNumbers !== false;
     leader = node.attrs.leader ?? '';
+    seqCategory = indexSeqCategory(family, node.attrs.seqCategory);
+    const own = docSeqCategories(editor.state.doc);
+    categories = [...SEQ_CATEGORIES, ...own.filter((c) => !SEQ_CATEGORIES.includes(c))];
   });
 
   function apply() {
@@ -42,6 +50,12 @@
     const attrs: Record<string, unknown> = { title: title.trim() };
     if (kind === 'toc') attrs.maxLevel = Math.min(10, Math.max(1, Math.round(maxLevel) || 1));
     if (kind !== 'bibliography') Object.assign(attrs, { pageNumbers, leader: leader || null });
+    // A table's captions are the tables family (ODF's table index); every other counter
+    // is a figures index naming its own.
+    if (kind === 'figures' || kind === 'tables') {
+      attrs.index = seqCategory === 'table' ? 'tables' : 'figures';
+      attrs.seqCategory = seqCategory === 'table' || seqCategory === 'figure' ? null : seqCategory;
+    }
     setIndexAttrs(editor, pos, attrs);
     open = false;
   }
@@ -59,6 +73,14 @@
       <span>{t().indexDialog.heading}</span>
       <input bind:value={title} placeholder={t().indexDialog.noHeading} />
     </label>
+    {#if kind === 'figures' || kind === 'tables'}
+      <label class="row">
+        <span>{t().caption.category}</span>
+        <select bind:value={seqCategory}>
+          {#each categories as c (c)}<option value={c}>{nameOf(c)}</option>{/each}
+        </select>
+      </label>
+    {/if}
     {#if kind === 'toc'}
       <label class="row">
         <span>{t().ribbon.tocMaxLevel}</span>

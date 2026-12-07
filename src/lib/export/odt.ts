@@ -47,7 +47,7 @@ import { SHAPES, asStrokeDash, dashBorder, ODF_DASH, asFillGradient, asOpacity, 
 import { normalizeLeader, parseTabStops } from '../editor/extensions/tabStops';
 import { charStyleProps, listMarkerFormat, type MarkerFormat } from '../editor/extensions/listMarker';
 import { orderedTypeDef, effectiveOrderedDef, odfNumFormatAttrs, effectiveOrderedDefAt, childCycle, formatOrdinal, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
-import { ODF_SEQ_NAME, seqCategoryOf, type SeqCategory } from '../editor/extensions/caption';
+import { indexSeqCategory, odfSeqName, seqCategoryOf, sequenceFieldText, type SeqCategory } from '../editor/extensions/caption';
 import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type ContentControlAttrs } from '../editor/extensions/contentControl';
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
 import { stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookmark';
@@ -1104,7 +1104,7 @@ function ensureDcNamespace(content: string): string {
 
 // One caption sequence field, collected by replaceSequenceFields and emitted by
 // applySequenceFields. `number` is the rank the editor resolved; both formats cache it.
-type SequenceExport = { category: SeqCategory; format: string; number: number };
+type SequenceExport = { category: SeqCategory; format: string; number: number; chapterLevel: number; chapterSep: string; shown: string };
 
 // Replace every inline `sequenceField` node with a SEQ-sentinel text run, as
 // replaceDateTimeFields does, so it rides every odf-kit path.
@@ -1125,6 +1125,9 @@ function replaceSequenceFields(node: TiptapNode, fields: SequenceExport[], ancho
         category: seqCategoryOf(a.category as string),
         format: typeof a.format === 'string' && a.format ? a.format : '1',
         number: typeof a.number === 'number' && a.number > 0 ? a.number : 1,
+        chapterLevel: Number(a.chapterLevel) > 0 ? Math.min(10, Math.round(Number(a.chapterLevel))) : 0,
+        chapterSep: typeof a.chapterSep === 'string' ? a.chapterSep : '.',
+        shown: sequenceFieldText(child),
       });
       content.push({ type: 'text', text: `${SEQ}${fields.length - 1}${SEQ}`, marks: child.marks });
       continue;
@@ -1148,15 +1151,20 @@ function applySequenceFields(odtBytes: Uint8Array, fields: SequenceExport[]): Ui
   content = content.replace(new RegExp(`${SEQ}(\\d+)${SEQ}`, 'g'), (_m, idx: string) => {
     const f = fields[Number(idx)];
     if (!f) return '';
-    const name = ODF_SEQ_NAME[f.category];
-    const display = escapeXml(formatOrdinal(f.number, f.format as NoteNumFormat));
+    const name = escapeXml(odfSeqName(f.category));
+    const display = escapeXml(f.shown);
+    // The chapter number is the declaration's (one per counter); a field repeats the level.
+    const level = f.chapterLevel ? ` text:display-outline-level="${f.chapterLevel}"` : '';
     return `<text:sequence text:ref-name="ref${name}${idx}" text:name="${name}"`
-      + ` text:formula="ooow:${name}+1" style:num-format="${f.format}">${display}</text:sequence>`;
+      + ` text:formula="ooow:${name}+1" style:num-format="${f.format}"${level}>${display}</text:sequence>`;
   });
 
-  // Every sequence needs its variable declared, as LibreOffice writes them.
-  const used = [...new Set(fields.map((f) => ODF_SEQ_NAME[f.category]))];
-  const decls = used.map((n) => `<text:sequence-decl text:display-outline-level="0" text:name="${n}"/>`).join('');
+  // Every sequence needs its variable declared, as LibreOffice writes them; the first
+  // field of a counter decides its chapter level and separator.
+  const used = new Map<string, SequenceExport>();
+  for (const f of fields) if (!used.has(odfSeqName(f.category))) used.set(odfSeqName(f.category), f);
+  const decls = [...used].map(([n, f]) => `<text:sequence-decl text:display-outline-level="${f.chapterLevel}" text:name="${escapeXml(n)}"`
+    + `${f.chapterLevel ? ` text:separator="${escapeXml(f.chapterSep)}"` : ''}/>`).join('');
   content = /<text:sequence-decls>/.test(content)
     ? content.replace('<text:sequence-decls>', `<text:sequence-decls>${decls}`)
     : content.replace('<office:text>', `<office:text><text:sequence-decls>${decls}</text:sequence-decls>`);
@@ -1762,7 +1770,7 @@ function replaceColumns(doc: TiptapNode, cols: ColumnsExport[]): TiptapNode {
 // One generated table of contents, collected by replaceTableOfContents and emitted by
 // applyToc. Entries are the cached heading→page rows (the node view keeps them current).
 type TocEntry = { text: string; level: number; page: number; pages?: number[] };
-type TocExport = { kind: IndexKind; entries: TocEntry[]; title: string | null; maxLevel: number; leader: string | null; tabPosCm: number | null; pageNumbers: boolean; levelStyles: (string | null)[] | null; citationStyle: CitationStyle; columns: ColumnsExport | null };
+type TocExport = { kind: IndexKind; entries: TocEntry[]; title: string | null; maxLevel: number; leader: string | null; tabPosCm: number | null; pageNumbers: boolean; levelStyles: (string | null)[] | null; citationStyle: CitationStyle; columns: ColumnsExport | null; seqCategory: string | null };
 
 // Swap each top-level tableOfContents node for a marker paragraph carrying the TOC
 // sentinel and collect its cached entries. Top-level only (like replacePageBreaks): a
@@ -1797,6 +1805,7 @@ function replaceTableOfContents(doc: TiptapNode, tocs: TocExport[]): TiptapNode 
         pageNumbers: child.attrs?.pageNumbers !== false,
         levelStyles: Array.isArray(child.attrs?.levelStyles) ? (child.attrs!.levelStyles as (string | null)[]) : null,
         citationStyle: isCitationStyle(child.attrs?.citationStyle) ? child.attrs!.citationStyle : 'key',
+        seqCategory: typeof child.attrs?.seqCategory === 'string' && child.attrs.seqCategory ? child.attrs.seqCategory : null,
         columns: Number(child.attrs?.columns) > 1
           ? { count: Math.min(3, Number(child.attrs!.columns)), gapCm: Number(child.attrs?.columnGapCm) || INDEX_COLUMN_GAP_CM, separator: false }
           : null,
@@ -6064,7 +6073,7 @@ function tocXml(toc: TocExport, index: number, bibTypes: string[]): string {
     : toc.kind === 'alphabetical'
     ? ' text:combine-entries="true" text:ignore-case="true"'
     : spec.seq
-      ? ` text:use-caption="true" text:caption-sequence-name="${spec.seq}" text:caption-sequence-format="category-and-value"`
+      ? ` text:use-caption="true" text:caption-sequence-name="${escapeXml(odfSeqName(indexSeqCategory(toc.kind, toc.seqCategory)))}" text:caption-sequence-format="category-and-value"`
       : ` text:outline-level="${toc.maxLevel}" text:use-index-marks="false" text:use-index-source-styles="false"`;
   const templates = toc.kind === 'bibliography'
     ? bibEntryTemplates(tocLevelStyle(toc, 1), bibTypes, toc.citationStyle)
@@ -6143,7 +6152,7 @@ function referenceField(
     const idx = seqAnchors.get(ref.name);
     const field = idx == null ? null : seqFields[idx];
     if (field) {
-      const name = `ref${ODF_SEQ_NAME[field.category]}${idx}`;
+      const name = `ref${escapeXml(odfSeqName(field.category))}${idx}`;
       return `<text:sequence-ref text:reference-format="${fmt(SEQUENCE_FORMATS)}" text:ref-name="${name}">${shown}</text:sequence-ref>`;
     }
   }

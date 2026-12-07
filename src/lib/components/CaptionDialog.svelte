@@ -1,6 +1,9 @@
 <script lang="ts">
   import type { Editor } from '@tiptap/core';
-  import { SEQ_CATEGORIES, type SeqCategory } from '../editor/extensions/caption';
+  import { SEQ_CATEGORIES, docSeqCategories, type SeqCategory } from '../editor/extensions/caption';
+  import { formatOrdinal } from '../utils/orderedListTypes';
+  import type { NoteNumFormat } from '../storage/noteSettings';
+  import { MAX_HEADING_LEVEL } from '../styles/headings';
   import { t } from '../i18n/i18n.svelte';
 
   // LibreOffice's Insert ▸ Caption: a category label, the running number, a separator
@@ -16,7 +19,18 @@
   // The label is the category's name in the UI language until the user overrides it —
   // LibreOffice's own categories are localized and travel as plain caption text.
   let label = $state<string | null>(null);
-  const shownLabel = $derived(label ?? t().caption.categories[category]);
+  // A built-in category is named in the UI language; a user's own by its name.
+  const nameOf = (c: string) => (t().caption.categories as Record<string, string>)[c] ?? c;
+  const shownLabel = $derived(label ?? nameOf(category));
+  // Word's "New Label…", LibreOffice's free category: the typed name is the counter.
+  const NEW = '\u0000new';
+  let newName = $state('');
+  let format = $state<NoteNumFormat>('1');
+  let chapterLevel = $state(0);
+  let chapterSep = $state('.');
+  let categories = $state<string[]>([...SEQ_CATEGORIES]);
+  const FORMATS: NoteNumFormat[] = ['1', 'a', 'A', 'i', 'I'];
+  const counter = $derived(category === NEW ? newName.trim() : category);
 
   $effect(() => {
     const el = dialogEl;
@@ -34,11 +48,16 @@
     above = inTable;
     label = null;
     text = '';
+    newName = '';
+    const own = docSeqCategories(editor.state.doc).filter((c) => !SEQ_CATEGORIES.includes(c));
+    categories = [...SEQ_CATEGORIES, ...own];
   });
 
   function insert() {
-    editor?.chain().focus().insertCaption({ category, label: shownLabel, separator, text, above }).run();
+    if (!counter) return;
+    const shown = category === NEW ? (label ?? counter) : shownLabel;
     open = false;
+    editor?.chain().focus().insertCaption({ category: counter, label: shown, separator, text, above, format, chapterLevel, chapterSep }).run();
   }
 </script>
 
@@ -54,14 +73,44 @@
     <label class="row">
       <span>{t().caption.category}</span>
       <select value={category} onchange={(e) => { category = e.currentTarget.value as SeqCategory; label = null; }}>
-        {#each SEQ_CATEGORIES as c}<option value={c}>{t().caption.categories[c]}</option>{/each}
+        {#each categories as c}<option value={c}>{nameOf(c)}</option>{/each}
+        <option value={NEW}>{t().caption.newCategory}</option>
+      </select>
+    </label>
+
+    {#if category === NEW}
+      <label class="row">
+        <span>{t().caption.categoryName}</span>
+        <input bind:value={newName} />
+      </label>
+    {/if}
+
+    <label class="row">
+      <span>{t().caption.label}</span>
+      <input value={category === NEW ? (label ?? newName) : shownLabel} oninput={(e) => (label = e.currentTarget.value)} />
+    </label>
+
+    <label class="row">
+      <span>{t().caption.numbering}</span>
+      <select bind:value={format}>
+        {#each FORMATS as f (f)}<option value={f}>{formatOrdinal(1, f)}, {formatOrdinal(2, f)}, {formatOrdinal(3, f)}</option>{/each}
       </select>
     </label>
 
     <label class="row">
-      <span>{t().caption.label}</span>
-      <input value={shownLabel} oninput={(e) => (label = e.currentTarget.value)} />
+      <span>{t().caption.chapter}</span>
+      <select value={String(chapterLevel)} onchange={(e) => (chapterLevel = Number(e.currentTarget.value))}>
+        <option value="0">{t().caption.noChapter}</option>
+        {#each Array.from({ length: MAX_HEADING_LEVEL }, (_, i) => i + 1) as l (l)}<option value={String(l)}>{t().caption.chapterLevel(l)}</option>{/each}
+      </select>
     </label>
+
+    {#if chapterLevel}
+      <label class="row">
+        <span>{t().caption.chapterSep}</span>
+        <input class="short" bind:value={chapterSep} />
+      </label>
+    {/if}
 
     <label class="row">
       <span>{t().caption.separator}</span>
@@ -84,12 +133,12 @@
       </select>
     </label>
 
-    <p class="preview">{shownLabel} 1{separator}{text}</p>
+    <p class="preview">{category === NEW ? (label ?? newName) : shownLabel} {chapterLevel ? `1${chapterSep}` : ''}{formatOrdinal(1, format)}{separator}{text}</p>
 
     <div class="actions">
       <span class="spacer"></span>
       <button onclick={() => (open = false)}>{t().common.cancel}</button>
-      <button class="primary" onclick={insert}>{t().common.ok}</button>
+      <button class="primary" onclick={insert} disabled={!counter}>{t().common.ok}</button>
     </div>
   </div>
 </dialog>

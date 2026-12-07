@@ -38,7 +38,7 @@ import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
 import type { SpacingModel } from '../storage/spacingModel';
 import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, type HfDoc, type HfSet } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
-import { DOCX_SEQ_NAME, seqCategoryOf } from '../editor/extensions/caption';
+import { docxSeqName, indexSeqCategory, seqCategoryOf } from '../editor/extensions/caption';
 import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type ContentControlAttrs } from '../editor/extensions/contentControl';
 import { sanitizeBookmarkName, stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookmark';
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
@@ -970,17 +970,28 @@ const DOCX_SEQ_SWITCH: Record<NoteNumFormat, string> = {
 
 // A caption's running number: a SEQ field whose cached result is the rank the editor
 // resolved, so Word and LibreOffice show it before anyone updates fields.
-function sequenceFieldParts(node: TiptapNode): { instr: string; text: string } {
+// With a chapter number Word's own caption is `STYLEREF 1 \s`, the separator as text and
+// the SEQ restarting at that heading level (`\s 1`): `chapter` holds those two parts.
+function sequenceFieldParts(node: TiptapNode): { instr: string; text: string; chapter: { instr: string; text: string; sep: string } | null } {
   const a = node.attrs ?? {};
   const format = (typeof a.format === 'string' && a.format ? a.format : '1') as NoteNumFormat;
   const number = typeof a.number === 'number' && a.number > 0 ? a.number : 1;
-  const name = DOCX_SEQ_NAME[seqCategoryOf(a.category as string)];
-  return { instr: `SEQ ${name} \\* ${DOCX_SEQ_SWITCH[format] ?? 'ARABIC'}`, text: formatOrdinal(number, format) };
+  const name = docxSeqName(seqCategoryOf(a.category as string));
+  const level = Number(a.chapterLevel) > 0 ? Math.min(9, Math.round(Number(a.chapterLevel))) : 0;
+  return {
+    instr: `SEQ ${name} \\* ${DOCX_SEQ_SWITCH[format] ?? 'ARABIC'}${level ? ` \\s ${level}` : ''}`,
+    text: formatOrdinal(number, format),
+    chapter: level ? { instr: `STYLEREF ${level} \\s`, text: String(a.chapter ?? ''), sep: typeof a.chapterSep === 'string' ? a.chapterSep : '.' } : null,
+  };
 }
 
-function sequenceField(node: TiptapNode): SimpleField {
-  const { instr, text } = sequenceFieldParts(node);
-  return new SimpleField(instr, text);
+function sequenceField(node: TiptapNode): Inline[] {
+  const { instr, text, chapter } = sequenceFieldParts(node);
+  if (!chapter) return [new SimpleField(instr, text)];
+  const out: Inline[] = [new StyledField(chapter.instr, chapter.text, node.marks)];
+  if (chapter.sep) out.push(new TextRun({ text: chapter.sep, ...runPropsFromMarks(node.marks) }));
+  out.push(new SimpleField(instr, text));
+  return out;
 }
 
 // A cross-reference: a REF/PAGEREF/NOTEREF field with the resolved text as its cached
@@ -1134,7 +1145,7 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
     } else if (node.type === 'dateTimeField') {
       out.push(dateTimeRun(node));
     } else if (node.type === 'sequenceField') {
-      out.push(sequenceField(node));
+      out.push(...sequenceField(node));
     } else if (node.type === 'foreignField') {
       // A field this format brought goes back with its own instruction and cached result;
       // an ODF one is its result's text. One without a result is a marker, as it came.
@@ -1709,7 +1720,11 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
       if (drawing) runs += `<w:r>${drawing}</w:r>`;
     } else if (child.type === 'sequenceField') {
       // A caption inside a frame keeps its running number as a field, like any other.
-      const { instr, text } = sequenceFieldParts(child);
+      const { instr, text, chapter } = sequenceFieldParts(child);
+      if (chapter) {
+        runs += `<w:fldSimple w:instr="${escapeXml(chapter.instr)}"><w:r>${runProps(child.marks)}<w:t xml:space="preserve">${escapeXml(chapter.text)}</w:t></w:r></w:fldSimple>`;
+        if (chapter.sep) runs += `<w:r>${runProps(child.marks)}<w:t xml:space="preserve">${escapeXml(chapter.sep)}</w:t></w:r>`;
+      }
       runs += `<w:fldSimple w:instr="${escapeXml(instr)}"><w:r>` +
         `${runProps(child.marks)}<w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:fldSimple>`;
     } else if (child.type === 'foreignField') {
@@ -3663,7 +3678,7 @@ function indexFieldParagraphs(node: TiptapNode, kind: IndexKind, maxLevel: numbe
     : kind === 'toc' ? `TOC \\h \\o "1-${maxLevel}"${noPages ? ` \\n 1-${maxLevel}` : ''}`
     // `\c`, not `\a`: Word's own Insert Table of Figures keeps the label and number
     // in the entry, which is what the editor's cached entries already read.
-    : `TOC \\h \\c "${DOCX_SEQ_NAME[kind === 'tables' ? 'table' : 'figure']}"${noPages ? ' \\n' : ''}`;
+    : `TOC \\h \\c "${docxSeqName(indexSeqCategory(kind, a.seqCategory))}"${noPages ? ' \\n' : ''}`;
   const raw = Array.isArray(a.entries) ? (a.entries as { text?: unknown; level?: unknown; page?: unknown; pages?: unknown }[]) : [];
   const entries = raw.map((e) => ({
     text: typeof e.text === 'string' ? e.text : '',

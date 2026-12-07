@@ -2,7 +2,9 @@ import { Node, mergeAttributes } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { NodeSelection, Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
-import { blockText } from './outline';
+import { blockText, headingNumbers, inCellOrItem } from './outline';
+import { styleSheet } from '../../styles/sheet.svelte';
+import type { OutlineNumbering } from '../../styles/outlineNumbering';
 import { formatOrdinal } from '../../utils/orderedListTypes';
 import { PX_PER_CM } from '../../storage/pageMargins';
 import type { NoteNumFormat } from '../../storage/noteSettings';
@@ -19,39 +21,122 @@ export const CAPTION_STYLE = 'Caption';
 // Fired by the context menu; EventDialogs.svelte opens the caption dialog.
 export const OPEN_CAPTION_DIALOG_EVENT = 'odf-open-caption-dialog';
 
-export type SeqCategory = 'figure' | 'table';
-export const SEQ_CATEGORIES: SeqCategory[] = ['figure', 'table'];
+// The built-in categories, by a key the UI names in its own language; any other value is
+// a user-defined counter whose name is the label typed in the caption dialog.
+export type SeqCategory = string;
+export const SEQ_CATEGORIES: SeqCategory[] = ['figure', 'table', 'equation', 'listing'];
 
 // The counter's name in each format. ODF keeps LibreOffice's own "Illustration"; Word
 // names it after the label, and an index that asks for another name finds nothing.
-export const ODF_SEQ_NAME: Record<SeqCategory, string> = { figure: 'Illustration', table: 'Table' };
-export const DOCX_SEQ_NAME: Record<SeqCategory, string> = { figure: 'Figure', table: 'Table' };
+const ODF_BUILTIN: Record<string, string> = { figure: 'Illustration', table: 'Table', equation: 'Equation', listing: 'Listing' };
+const DOCX_BUILTIN: Record<string, string> = { figure: 'Figure', table: 'Table', equation: 'Equation', listing: 'Listing' };
+export const odfSeqName = (category: string): string => ODF_BUILTIN[category] ?? (category || 'Illustration');
+// A Word SEQ identifier is one word: spaces in a user label become underscores.
+export const docxSeqName = (category: string): string =>
+  DOCX_BUILTIN[category] ?? (category.replace(/\s+/g, '_') || 'Figure');
 
 // A file's counter name → the category the editor counts. Both spellings of the picture
 // counter turn up: LibreOffice writes "Illustration", Word "Figure", and each keeps the
-// other's name when it converts. A counter under any other name is not a caption.
-export const ODF_SEQ_CATEGORY: Record<string, SeqCategory | undefined> = {
-  Illustration: 'figure', Figure: 'figure', Table: 'table',
+// other's name when it converts. Any other name is a user's own category.
+const BUILTIN_OF: Record<string, SeqCategory> = {
+  Illustration: 'figure', Figure: 'figure', Table: 'table', Equation: 'equation', Listing: 'listing',
 };
-
-export function seqCategoryOf(value: string | null | undefined): SeqCategory {
-  return value === 'table' ? 'table' : 'figure';
+export function seqCategoryFromName(name: string): SeqCategory | null {
+  const n = name.trim();
+  if (!n || !/^[\p{L}\p{N}_ -]+$/u.test(n)) return null;
+  return BUILTIN_OF[n] ?? n;
 }
 
+export function seqCategoryOf(value: string | null | undefined): SeqCategory {
+  return value ? String(value) : 'figure';
+}
+
+// `chapter` is the chapter-number part ("3" of "Figure 3.2"): the outline number of the
+// heading in force at the field's level, as both word processors show it.
+export type SequenceInfo = { pos: number; node: PMNode; number: number; chapter: string };
+
 // Every sequence field in document order, per category — what the numbering and the
-// indexes both read. The number is the field's 1-based rank within its own category.
-export function sequenceFields(doc: PMNode): { pos: number; node: PMNode; number: number }[] {
-  const out: { pos: number; node: PMNode; number: number }[] = [];
+// indexes both read. The number is the field's 1-based rank within its own category,
+// counted afresh in each chapter where a field shows its chapter number.
+export function sequenceFields(doc: PMNode, numbering?: OutlineNumbering | null): SequenceInfo[] {
+  const out: SequenceInfo[] = [];
   const counts = new Map<string, number>();
+  const chapters = new Map<string, string>();
+  const numbers = numbering === undefined ? null : headingNumbers(doc, numbering);
+  // Headings met so far per level, and the latest one's number parts per level.
+  const seen: number[] = [];
+  const parts: (string[] | undefined)[] = [];
   doc.descendants((node, pos) => {
+    if (node.type.name === 'heading') {
+      if (inCellOrItem(doc, pos)) return false;
+      const level = Math.max(1, Number(node.attrs.level) || 1);
+      seen[level - 1] = (seen[level - 1] ?? 0) + 1;
+      seen.length = level;
+      parts[level - 1] = numbers?.get(pos)?.parts ?? [];
+      parts.length = level;
+      return false;
+    }
     if (node.type.name !== 'sequenceField') return true;
     const cat = seqCategoryOf(node.attrs.category as string);
+    const level = Math.max(0, Number(node.attrs.chapterLevel) || 0);
+    // One counter per category, reset where a field's chapter differs from the one the
+    // counter last counted in — Word's `SEQ \s`, LibreOffice's display-outline-level.
+    const chapterKey = Array.from({ length: level }, (_, i) => seen[i] ?? 0).join('.');
+    if (level && chapters.get(cat) !== `${level}:${chapterKey}`) counts.set(cat, 0);
+    if (level) chapters.set(cat, `${level}:${chapterKey}`);
     const number = (counts.get(cat) ?? 0) + 1;
     counts.set(cat, number);
-    out.push({ pos, node, number });
+    let chapter = String(node.attrs.chapter ?? '');
+    if (numbers) {
+      // The deepest heading at or above the level gives the chapter number.
+      let at: string[] | undefined;
+      for (let l = Math.min(level, parts.length); l >= 1 && !at; l--) at = parts[l - 1];
+      chapter = level && at?.length ? at.slice(0, level).join('.') : '';
+    }
+    out.push({ pos, node, number, chapter });
     return false;
   });
   return out;
+}
+
+// The counter a caption index lists: its own `seqCategory`, else its family's.
+export function indexSeqCategory(kind: unknown, category: unknown): SeqCategory {
+  return typeof category === 'string' && category ? category : kind === 'tables' ? 'table' : 'figure';
+}
+
+type JsonNode = { type?: string; text?: string; attrs?: Record<string, unknown> | null; content?: JsonNode[] };
+
+// Word writes a chapter caption as `STYLEREF 1 \s`, the separator and `SEQ … \s 1`; an
+// imported body folds the first two into the sequence field that restarts per chapter.
+export function foldSeqChapters<T extends JsonNode>(node: T): T {
+  const list = node.content;
+  if (!list?.length) return node;
+  const out: JsonNode[] = [];
+  for (const child of list) {
+    const seq = child.type === 'sequenceField' && Number(child.attrs?.chapterLevel) > 0;
+    if (seq) {
+      const last = out[out.length - 1];
+      const sepNode = last?.type === 'text' && (last.text ?? '').length <= 3 ? last : null;
+      const ref = out[out.length - (sepNode ? 2 : 1)];
+      if (ref?.type === 'foreignField' && /^\s*STYLEREF\b/i.test(String(ref.attrs?.code ?? ''))) {
+        out.length -= sepNode ? 2 : 1;
+        out.push({ ...child, attrs: { ...child.attrs, chapter: String(ref.attrs?.text ?? ''), chapterSep: sepNode?.text ?? '' } });
+        continue;
+      }
+    }
+    out.push(foldSeqChapters(child));
+  }
+  return { ...node, content: out };
+}
+
+// The categories the document counts, built-ins first, in their order.
+export function docSeqCategories(doc: PMNode): SeqCategory[] {
+  const own = new Set<string>();
+  doc.descendants((node) => {
+    if (node.type.name === 'sequenceField') own.add(seqCategoryOf(node.attrs.category as string));
+    return node.type.name !== 'sequenceField';
+  });
+  return [...SEQ_CATEGORIES.filter((c) => own.has(c)), ...[...own].filter((c) => !SEQ_CATEGORIES.includes(c))];
 }
 
 const key = new PluginKey('sequenceFieldNumbers');
@@ -62,6 +147,7 @@ declare module '@tiptap/core' {
       /** A caption paragraph above or below the block the caret is in. */
       insertCaption: (opts: {
         category: SeqCategory; label: string; separator: string; text: string; above: boolean;
+        format?: NoteNumFormat; chapterLevel?: number; chapterSep?: string;
       }) => ReturnType;
     };
   }
@@ -165,6 +251,24 @@ export const SequenceField = Node.create({
         parseHTML: (el: HTMLElement) => Number(el.getAttribute('data-seq-number')) || 1,
         renderHTML: (attrs) => ({ 'data-seq-number': String(attrs.number ?? 1) }),
       },
+      // The outline level whose chapter number leads the number ("3.2"), 0 for none, and
+      // what stands between them. Counting restarts in each such chapter.
+      chapterLevel: {
+        default: 0,
+        parseHTML: (el: HTMLElement) => Number(el.getAttribute('data-seq-chapter-level')) || 0,
+        renderHTML: (attrs) => (attrs.chapterLevel ? { 'data-seq-chapter-level': String(attrs.chapterLevel) } : {}),
+      },
+      chapterSep: {
+        default: '.',
+        parseHTML: (el: HTMLElement) => el.getAttribute('data-seq-chapter-sep') ?? '.',
+        renderHTML: (attrs) => (attrs.chapterSep !== '.' ? { 'data-seq-chapter-sep': String(attrs.chapterSep ?? '') } : {}),
+      },
+      // The chapter number last resolved, cached like `number`.
+      chapter: {
+        default: '',
+        parseHTML: (el: HTMLElement) => el.getAttribute('data-seq-chapter') ?? '',
+        renderHTML: (attrs) => (attrs.chapter ? { 'data-seq-chapter': String(attrs.chapter) } : {}),
+      },
     };
   },
 
@@ -183,9 +287,10 @@ export const SequenceField = Node.create({
   addCommands() {
     return {
       insertCaption:
-        ({ category, label, separator, text, above }) =>
+        ({ category, label, separator, text, above, format = '1', chapterLevel = 0, chapterSep = '.' }) =>
         ({ state, chain }) => {
           const { $from } = state.selection;
+          const seqAttrs = { category, format, number: 1, chapterLevel, chapterSep };
           const framed = figureFrame(state, category, content(), above);
           if (framed) return chain().command(({ tr }) => { tr.replaceWith(framed.from, framed.to, framed.box); return true; }).focus().run();
           // A top-level block selected whole (a table by its move handle) is that block.
@@ -198,7 +303,7 @@ export const SequenceField = Node.create({
           function content(): Record<string, unknown>[] {
             const out: Record<string, unknown>[] = [];
             if (label) out.push({ type: 'text', text: `${label} ` });
-            out.push({ type: 'sequenceField', attrs: { category, format: '1', number: 1 } });
+            out.push({ type: 'sequenceField', attrs: seqAttrs });
             const tail = `${separator}${text}`;
             if (tail) out.push({ type: 'text', text: tail });
             return out;
@@ -250,15 +355,26 @@ export const SequenceField = Node.create({
 // The transaction that brings every field's cached rank up to date, or null when they
 // all already agree.
 function renumberTr(state: EditorState): Transaction | null {
-  const stale = sequenceFields(state.doc).filter((f) => f.node.attrs.number !== f.number);
+  const stale = sequenceFields(state.doc, styleSheet().outline ?? null)
+    .filter((f) => f.node.attrs.number !== f.number || (f.node.attrs.chapter ?? '') !== f.chapter);
   if (!stale.length) return null;
   const tr = state.tr;
-  for (const f of stale) tr.setNodeAttribute(f.pos, 'number', f.number);
+  for (const f of stale) tr.setNodeMarkup(f.pos, null, { ...f.node.attrs, number: f.number, chapter: f.chapter });
   return tr.setMeta('addToHistory', false);
 }
 
-export function sequenceFieldText(node: PMNode): string {
-  return formatOrdinal(Number(node.attrs.number) || 1, (node.attrs.format as NoteNumFormat) ?? '1');
+export function sequenceFieldText(node: PMNode | { attrs?: Record<string, unknown> | null }): string {
+  const a = node.attrs ?? {};
+  const n = formatOrdinal(Number(a.number) || 1, ((a.format as NoteNumFormat) || '1'));
+  const chapter = Number(a.chapterLevel) > 0 ? String(a.chapter ?? '') : '';
+  return chapter ? `${chapter}${String(a.chapterSep ?? '.')}${n}` : n;
+}
+
+// Renumber every caption: what F9 and a changed chapter numbering ask for, which no edit
+// of the fields themselves announces.
+export function renumberCaptions(view: EditorView): void {
+  const tr = renumberTr(view.state);
+  if (tr) view.dispatch(tr);
 }
 
 

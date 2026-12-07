@@ -6,7 +6,7 @@
   import { styleSheet } from '../styles/sheet.svelte';
   import { noteSettings } from '../storage/notes.svelte';
   import {
-    REF_TARGET_KINDS, refFormats, refRange, refTargets,
+    refFormats, refRange, refTargetKinds, refTargets,
     type CrossRefFormat, type RefTarget, type RefTargetKind,
   } from '../editor/extensions/crossReference';
 
@@ -39,10 +39,14 @@
     const sheet = styleSheet();
     const notes = noteSettings();
     const out = {} as Record<RefTargetKind, RefTarget[]>;
-    for (const k of REF_TARGET_KINDS) out[k] = refTargets(doc, k, sheet, notes);
+    for (const k of refTargetKinds(doc)) out[k] = refTargets(doc, k, sheet, notes);
     return out;
   });
-  const kinds = $derived(all ? REF_TARGET_KINDS.filter((k) => all[k].length) : []);
+  const kinds = $derived(all ? (Object.keys(all) as RefTargetKind[]).filter((k) => all[k].length) : []);
+  // A further caption category is named as the caption dialog names it.
+  const kindLabel = (k: RefTargetKind): string => k.startsWith('seq:')
+    ? (t().caption.categories as Record<string, string>)[k.slice(4)] ?? k.slice(4)
+    : t().crossRef.kinds[k as keyof ReturnType<typeof t>['crossRef']['kinds']];
   const targets = $derived<RefTarget[]>(all?.[kind] ?? []);
   const formats = $derived(refFormats(kind));
   const target = $derived(targets[Math.min(picked, targets.length - 1)] ?? null);
@@ -67,7 +71,7 @@
     filledFor = editPos;
     const node = doc.nodeAt(editPos);
     if (node?.type.name !== 'crossRef') return;
-    for (const k of REF_TARGET_KINDS) {
+    for (const k of Object.keys(all) as RefTargetKind[]) {
       const i = all[k].findIndex((x) => x.name === node.attrs.name);
       if (i < 0) continue;
       kind = k;
@@ -162,7 +166,7 @@
         <label>
           {t().crossRef.type}
           <select bind:value={kind}>
-            {#each kinds as k (k)}<option value={k}>{t().crossRef.kinds[k]}</option>{/each}
+            {#each kinds as k (k)}<option value={k}>{kindLabel(k)}</option>{/each}
           </select>
         </label>
         <label>

@@ -50,7 +50,7 @@ import { docInfoOfOdf } from '../editor/extensions/docInfoField';
 import { EMPTY_DOC_PROPERTIES, type DocProperties } from '../storage/docProperties';
 import { clampPageStart, type PageNumbering } from '../storage/pageNumbering';
 import { newCommentId } from '../editor/extensions/comment';
-import { ODF_SEQ_CATEGORY } from '../editor/extensions/caption';
+import { seqCategoryFromName } from '../editor/extensions/caption';
 import { isCrossRefFormat } from '../editor/extensions/crossReference';
 import type { IndexKind, TocEntry } from '../editor/extensions/tableOfContents';
 import { isBibType } from '../editor/extensions/bibliographyEntry';
@@ -1999,7 +1999,11 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
   // The attr defaults stay implicit, as everywhere else: '.' is the leader a fresh index
   // has, and a null stop is the end of the column. `leader: null` is not the default — it
   // is an index whose rows deliberately have no fill.
-  const attrs: Record<string, unknown> = { entries: null, title, maxLevel, index: indexKind, ...flow,
+  // A caption index lists the counter it names; only another than its family's is kept.
+  const seqName = source?.getAttributeNS(NS.text, 'caption-sequence-name');
+  const seqCat = seqName ? seqCategoryFromName(seqName) : null;
+  const seqOwn = seqCat && seqCat !== (indexKind === 'tables' ? 'table' : 'figure') && indexKind !== 'toc' ? { seqCategory: seqCat } : {};
+  const attrs: Record<string, unknown> = { entries: null, title, maxLevel, index: indexKind, ...flow, ...seqOwn,
     ...(leader === '.' ? {} : { leader }), ...(tabPosCm != null ? { tabPosCm } : {}) };
   // A template that names no page number is an index of text alone (Word's TOC \n). A
   // bibliography row never has one, so its own template says nothing about this.
@@ -3139,18 +3143,32 @@ function sequenceRefNames(body: Element): Set<string> {
 // <text:sequence> → a caption's running number. The counter's name is the category
 // (LibreOffice's "Illustration"/"Table"); the element text is the file's cached value,
 // which the editor's own numbering overwrites on the first edit.
+// A counter the editor does not count as a caption (one set to a value, counting by
+// another step) stays the field's text. The chapter level and separator are the
+// declaration's, which every field of the counter shares.
 function convertSequenceField(e: Element): Node | null {
   const name = e.getAttributeNS(NS.text, 'name') ?? '';
-  const category = ODF_SEQ_CATEGORY[name];
+  const category = seqCategoryFromName(name);
   if (!category) return null;
+  const formula = e.getAttributeNS(NS.text, 'formula');
+  if (formula && formula.replace(/^ooow:/, '').replace(/\s/g, '') !== `${name.replace(/\s/g, '')}+1`) return null;
+  const decl = Array.from(e.ownerDocument.getElementsByTagNameNS(NS.text, 'sequence-decl'))
+    .find((d) => d.getAttributeNS(NS.text, 'name') === name);
+  const chapterLevel = Math.min(10, Number(e.getAttributeNS(NS.text, 'display-outline-level')
+    ?? decl?.getAttributeNS(NS.text, 'display-outline-level')) || 0);
+  const chapterSep = decl?.getAttributeNS(NS.text, 'separator') ?? '.';
   const format = e.getAttributeNS(NS.style, 'num-format');
-  const number = parseInt((e.textContent ?? '').replace(/\D/g, ''), 10);
+  // With a chapter number the cached text is "3.2": the rank is its last part.
+  const shown = (e.textContent ?? '').trim();
+  const tail = chapterLevel && chapterSep && shown.includes(chapterSep) ? shown.slice(shown.lastIndexOf(chapterSep) + chapterSep.length) : shown;
+  const number = parseInt(tail.replace(/\D/g, ''), 10);
   return {
     type: 'sequenceField',
     attrs: {
       category,
       format: format && '1aAiI'.includes(format) ? format : '1',
       number: Number.isFinite(number) && number > 0 ? number : 1,
+      ...(chapterLevel ? { chapterLevel, chapterSep, chapter: shown.slice(0, shown.length - tail.length - chapterSep.length) } : {}),
     },
   };
 }

@@ -4,7 +4,7 @@ import { styleSheet } from '../../styles/sheet.svelte';
 import type { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { MAX_HEADING_LEVEL } from '../../styles/headings';
-import { seqCategoryOf, type SeqCategory } from './caption';
+import { indexSeqCategory, seqCategoryOf } from './caption';
 import { blockText, headingNumbers } from './outline';
 import { indexEntries, indexRows } from './indexEntry';
 import { bibliographyEntries, bibliographyRows } from './bibliographyEntry';
@@ -138,6 +138,13 @@ export const TableOfContents = Node.create({
           catch { return null; }
         },
         renderHTML: attrs => (attrs.levelStyles ? { 'data-toc-styles': JSON.stringify(attrs.levelStyles) } : {}),
+      },
+      // The caption counter a figures/tables index lists, when it is not the family's own
+      // (an index of equations, of a user's category); ODF text:caption-sequence-name.
+      seqCategory: {
+        default: null as string | null,
+        parseHTML: el => (el as HTMLElement).getAttribute('data-toc-seq') || null,
+        renderHTML: attrs => (attrs.seqCategory ? { 'data-toc-seq': String(attrs.seqCategory) } : {}),
       },
       // Which family of index this is. Absent = a table of contents, so a stored
       // document from before the other two reads as one.
@@ -342,7 +349,7 @@ class TocView {
       return out;
     }
     if (kind !== 'toc') {
-      const category: SeqCategory = kind === 'tables' ? 'table' : 'figure';
+      const category = indexSeqCategory(kind, this.node()?.attrs?.seqCategory);
       this.editor.state.doc.descendants((node, pos) => {
         if (!node.isTextblock) return true;
         let has = false;

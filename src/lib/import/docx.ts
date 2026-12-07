@@ -50,7 +50,7 @@ import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { fromWriterFormula } from '../utils/tableFormula';
 import { cellFormatFromCode, type CellFormat } from '../utils/cellFormat';
-import { ODF_SEQ_CATEGORY } from '../editor/extensions/caption';
+import { foldSeqChapters, seqCategoryFromName } from '../editor/extensions/caption';
 import type { CrossRefFormat } from '../editor/extensions/crossReference';
 import type { IndexKind, TocEntry } from '../editor/extensions/tableOfContents';
 import { bibTypeFromDocx, DOCX_BIB_FIELD, type BibSource } from '../editor/extensions/bibliographyEntry';
@@ -439,7 +439,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   const hasFooter = hfSections.some((s) => s.footer || (s.differentFirstPage && s.footerFirst) || (s.differentOddEven && s.footerEven));
 
   const result: OdtImportResult = {
-    content: { type: 'doc', content: blocks },
+    content: foldSeqChapters({ type: 'doc', content: blocks }),
     styles: collectStyleSheet(ctx),
     notes: docNoteSettings(files),
     margins: withMirror(first.margins ?? sect.margins, mirrored),
@@ -614,9 +614,20 @@ function tocIndexKind(instr: string): IndexKind {
   // fields differing by \\c.
   if (/\bBIBLIOGRAPHY\b/.test(instr)) return 'bibliography';
   if (/\bINDEX\b/.test(instr)) return 'alphabetical';
+  const cat = tocCaptionLabel(instr);
+  return cat === 'table' ? 'tables' : cat ? 'figures' : 'toc';
+}
+
+const tocCaptionLabel = (instr: string): string | null => {
   const m = /\\c\s+"?([^"\\]+)/.exec(instr);
-  const cat = m ? ODF_SEQ_CATEGORY[m[1].trim()] : undefined;
-  return cat === 'table' ? 'tables' : cat === 'figure' ? 'figures' : 'toc';
+  return m ? seqCategoryFromName(m[1]) : null;
+};
+
+// The index attrs the TOC field's switches carry beyond its family: the caption counter
+// of a list of anything but figures or tables.
+function tocSwitchAttrs(instr: string): Record<string, unknown> {
+  const cat = tocCaptionLabel(instr);
+  return cat && cat !== 'table' && cat !== 'figure' && !/\b(INDEX|BIBLIOGRAPHY)\b/.test(instr) ? { seqCategory: cat } : {};
 }
 
 // A recorded deletion keeps a field's instruction in w:delInstrText, read the same.
@@ -891,7 +902,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
         const levels = index === 'bibliography' ? null : tocMaxLevel(instr);
         const levelStyles = levels == null ? null : tocLevelStyles(ctx, levels, index);
         const pageNumbers = tocPageNumbers(instr);
-        const node: Node = { type: 'tableOfContents', attrs: { entries: [], title: '', index, ...pageNumbers,
+        const node: Node = { type: 'tableOfContents', attrs: { entries: [], title: '', index, ...pageNumbers, ...tocSwitchAttrs(instr),
           ...tocRowTab(el, ctx),
           ...(index === 'alphabetical' ? indexColumns(instr) : {}),
           ...(levels == null ? {} : { maxLevel: levels }),
@@ -1031,6 +1042,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
             maxLevel,
             index: sdtKind,
             ...tocPageNumbers(instr),
+            ...tocSwitchAttrs(instr),
             ...(levelStyles ? { levelStyles } : {}),
           } });
         }
@@ -3043,15 +3055,17 @@ const DOCX_SEQ_FORMAT: Record<string, NoteNumFormat> = {
   alphabetic: 'a', ALPHABETIC: 'A', roman: 'i', ROMAN: 'I',
 };
 
-// `SEQ Figure \* ARABIC` → a caption's running number. A counter under a name the
-// editor doesn't count (a footnote sequence, a user's own) stays the field's text.
+// `SEQ Figure \* ARABIC` → a caption's running number; `\s 1` restarts it at each
+// level-1 heading, the chapter number before it being a STYLEREF (`foldSeqChapters`).
+// A counter that resets, repeats or hides (`\r`, `\c`, `\h`) is no caption: its text.
 function seqFieldFromInstr(instr: string): Node | null {
   const m = /^\s*SEQ\s+("[^"]*"|\S+)/i.exec(instr);
   if (!m) return null;
-  const category = ODF_SEQ_CATEGORY[m[1].replace(/"/g, '')];
-  if (!category) return null;
+  const category = seqCategoryFromName(m[1].replace(/"/g, ''));
+  if (!category || /\\[rch]\b/.test(instr)) return null;
   const sw = /\\\*\s*(\w+)/.exec(instr)?.[1] ?? '';
-  return { type: 'sequenceField', attrs: { category, format: DOCX_SEQ_FORMAT[sw] ?? '1', number: 1 } };
+  const level = Number(/\\s\s+(\d)/.exec(instr)?.[1]) || 0;
+  return { type: 'sequenceField', attrs: { category, format: DOCX_SEQ_FORMAT[sw] ?? '1', number: 1, ...(level ? { chapterLevel: level } : {}) } };
 }
 
 // The rank a field cached, from its result text. Only an arabic one reads back; the
