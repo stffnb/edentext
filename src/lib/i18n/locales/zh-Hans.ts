@@ -563,6 +563,7 @@ const zhHans: Messages = {
   },
   keys: {
     overwrite: '改写模式',
+    selectObject: '选择下一张图片或框',
     title: '键盘快捷键',
     ribbonTabs: '功能区选项卡',
     heading: (n) => `标题 ${n}`,

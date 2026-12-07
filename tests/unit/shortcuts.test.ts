@@ -106,6 +106,32 @@ describe('Delete', () => {
   });
 });
 
+// A frame out of the text has no caret position to arrow to: Shift+F4 selects the next one
+// and, with one selected, Tab and Shift+Tab go round them all.
+describe('selecting a frame by keyboard', () => {
+  const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwaDgAAAKEAYEml6crAAAAAElFTkSuQmCC';
+  it('reaches every picture in turn', () => {
+    // jsdom lays nothing out; the selection's scroll asks for rectangles.
+    const rect = { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) };
+    Range.prototype.getClientRects ??= () => [rect] as unknown as DOMRectList;
+    Range.prototype.getBoundingClientRect ??= () => rect as DOMRect;
+    const editor = open(`<p>a <img src="${PNG}" alt="one"> b</p><p>c</p><p><img src="${PNG}" alt="two"></p>`);
+    select(editor, 1);
+    const picked = () => (editor.state.selection as unknown as { node?: { attrs: { alt: string } } }).node?.attrs.alt;
+    // Real key events: the keyboardShortcut command keeps a handler's steps, not its selection.
+    const key = (k: string, shiftKey = false) => editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: k, shiftKey, bubbles: true, cancelable: true }));
+    key('F4', true);
+    expect(picked()).toBe('one');
+    key('Tab');
+    expect(picked()).toBe('two');
+    key('Tab');
+    expect(picked()).toBe('one');
+    key('Tab', true);
+    expect(picked()).toBe('two');
+    editor.destroy();
+  });
+});
+
 // Ctrl with one Shift key, pressed and released alone, sets the paragraph's direction;
 // any other key in between makes it that key's shortcut instead.
 describe('text direction chord', () => {

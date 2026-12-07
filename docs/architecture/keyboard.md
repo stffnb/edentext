@@ -81,3 +81,12 @@ the zoom from the scroller's inner width (the vertical ruler's room is its paddi
 first page's height. Any other zoom (buttons, keys, slider, wheel, the page grid's own fit)
 turns it off. It is kept per browser. A first start in a window narrower than the page
 starts in page width; otherwise a page wider than the window scrolls sideways.
+
+## Reaching a picture or a box
+
+A frame out of the text has no caret position to arrow to. **Shift+F4** (LibreOffice's key)
+selects the next picture or box after the caret, round the document's end, and while one is
+selected **Tab** and **Shift+Tab** go on to the next or previous one (`editor/frameSelect.ts`),
+where they would otherwise put a tab in its place. The navigator's Objects tab selects a
+picture or box it lists rather than putting the caret beside it, so its Format tab and the
+arrow keys (`nudgeFrame`) act on it at once.

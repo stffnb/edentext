@@ -582,6 +582,7 @@ const ar: Messages = {
   },
   keys: {
     overwrite: 'وضع الكتابة الفوقية',
+    selectObject: 'تحديد الصورة أو المربع التالي',
     title: 'اختصارات لوحة المفاتيح',
     ribbonTabs: 'علامات تبويب الشريط',
     heading: (n) => `عنوان ${n}`,

@@ -564,6 +564,7 @@ const zhHant: Messages = {
   },
   keys: {
     overwrite: '取代模式',
+    selectObject: '選取下一張圖片或方塊',
     title: '鍵盤快速鍵',
     ribbonTabs: '功能區索引標籤',
     heading: (n) => `標題 ${n}`,

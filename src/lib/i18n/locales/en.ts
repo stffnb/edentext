@@ -565,6 +565,7 @@ const en = {
   },
   keys: {
     overwrite: 'Overwrite mode',
+    selectObject: 'Select the next picture or box',
     title: 'Keyboard shortcuts',
     ribbonTabs: 'Ribbon tabs',
     heading: (n: number) => `Heading ${n}`,

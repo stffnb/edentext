@@ -562,6 +562,7 @@ const es: Messages = {
   },
   keys: {
     overwrite: 'Modo de sobrescritura',
+    selectObject: 'Seleccionar la siguiente imagen o cuadro',
     title: 'Atajos de teclado',
     ribbonTabs: 'Pestañas de la cinta',
     heading: (n) => `Título ${n}`,

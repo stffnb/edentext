@@ -11,6 +11,7 @@ import { applyCase } from '../changeCase';
 import { toggleOverwrite } from '../overwrite.svelte';
 import type { CapsMode } from './textEffects';
 import { repeatLast, repeatPlugin, wrapRepeatedCommands } from '../repeat';
+import { selectFrame, tabFrame } from '../frameSelect';
 
 // The Word/LibreOffice shortcuts that aren't already a TipTap default, bound from
 // the central table. priority 1000 so Mod-Shift-b beats Bold's Mod-B alias.
@@ -83,6 +84,7 @@ const BINDINGS: Partial<Record<ShortcutId, Binding>> = {
   fontGrow1: (e) => nudgeFontSize(e, 1),
   fontShrink1: (e) => nudgeFontSize(e, -1),
   repeat: (e) => repeatLast(e),
+  selectObject: (e) => selectFrame(e, 1),
   resetParagraph: (e) => e.commands.clearParagraphFormatting(),
   alignLeft: (e) => e.chain().focus().setTextAlign('left').run(),
   alignCenter: (e) => e.chain().focus().setTextAlign('center').run(),
@@ -139,6 +141,8 @@ export const Shortcuts = Extension.create({
         ]),
       ),
       'Shift-Enter': ({ editor }) => tableWhole(editor),
+      Tab: ({ editor }) => tabFrame(editor, 1),
+      'Shift-Tab': ({ editor }) => tabFrame(editor, -1),
       // TipTap deletes the empty block the caret is in, but alone in its parent it comes back
       // as a fresh one without its attrs. A list item goes whole; elsewhere it stays.
       Delete: ({ editor }) => {

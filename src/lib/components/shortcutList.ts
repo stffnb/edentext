@@ -104,6 +104,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     r('zoomReset', (m) => m.status.resetZoom),
     r('formattingMarks', (m) => m.toolbarExpanded.formattingMarks),
     r('navigator', (m) => m.navigator.title),
+    r('selectObject', (m) => m.keys.selectObject),
     r('splitView', (m) => m.keys.splitView),
     r('nextRegion', (m) => m.keys.nextRegion),
     r('previousRegion', (m) => m.keys.previousRegion),

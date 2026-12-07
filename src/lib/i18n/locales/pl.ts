@@ -576,6 +576,7 @@ const pl: Messages = {
   },
   keys: {
     overwrite: 'Tryb zastępowania',
+    selectObject: 'Zaznacz następny obraz lub pole',
     title: 'Skróty klawiszowe',
     ribbonTabs: 'Karty wstążki',
     heading: (n) => `Nagłówek ${n}`,

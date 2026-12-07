@@ -562,6 +562,7 @@ const pt: Messages = {
   },
   keys: {
     overwrite: 'Modo de substituição',
+    selectObject: 'Selecionar a imagem ou caixa seguinte',
     title: 'Atalhos de teclado',
     ribbonTabs: 'Separadores do friso',
     heading: (n) => `Título ${n}`,

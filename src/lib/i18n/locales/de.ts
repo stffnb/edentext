@@ -562,6 +562,7 @@ const de: Messages = {
   },
   keys: {
     overwrite: 'Überschreibmodus',
+    selectObject: 'Nächstes Bild oder Textfeld auswählen',
     title: 'Tastenkürzel',
     ribbonTabs: 'Menüband-Reiter',
     heading: (n) => `Überschrift ${n}`,

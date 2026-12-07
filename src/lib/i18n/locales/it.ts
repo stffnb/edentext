@@ -562,6 +562,7 @@ const it: Messages = {
   },
   keys: {
     overwrite: 'Modalità sovrascrittura',
+    selectObject: 'Seleziona l’immagine o la casella successiva',
     title: 'Scorciatoie da tastiera',
     ribbonTabs: 'Schede della barra multifunzione',
     heading: (n) => `Titolo ${n}`,

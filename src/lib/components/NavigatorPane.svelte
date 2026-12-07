@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Editor } from '@tiptap/core';
+  import { selectFrameAt } from '../editor/frameSelect';
   import { tick as settle } from 'svelte';
   import { chapterMoveTo, headingNumbers, outline, type OutlineEntry } from '../editor/extensions/outline';
   import { comments } from '../editor/extensions/comment';
@@ -79,7 +80,7 @@
   }
   const foldBelow = (level: number) => setFolded(rows.filter((r) => r.parent && r.level >= level).map((r) => r.key));
 
-  type Target = { pos: number; label: string; title?: string };
+  type Target = { pos: number; label: string; title?: string; frame?: boolean };
   type Objects = Record<'tables' | 'images' | 'textBoxes' | 'footnotes' | 'endnotes' | 'comments' | 'links', Target[]>;
   const clip = (text: string, n = 60) => (text.length > n ? `${text.slice(0, n).trimEnd()}…` : text);
 
@@ -101,8 +102,8 @@
       const name = node.type.name;
       if (name === 'noteSection') return false;
       if (name === 'table') out.tables.push({ pos, label: t().navigator.tableN(out.tables.length + 1) });
-      else if (name === 'image') out.images.push({ pos, label: String(node.attrs.alt || t().navigator.imageN(out.images.length + 1)) });
-      else if (name === 'textBox') out.textBoxes.push({ pos, label: clip(node.textContent.trim()) || t().navigator.textBoxN(out.textBoxes.length + 1) });
+      else if (name === 'image') out.images.push({ pos, frame: true, label: String(node.attrs.alt || t().navigator.imageN(out.images.length + 1)) });
+      else if (name === 'textBox') out.textBoxes.push({ pos, frame: true, label: clip(node.textContent.trim()) || t().navigator.textBoxN(out.textBoxes.length + 1) });
       else if (name === 'noteRef') {
         const note = notes.get(String(node.attrs.id));
         const list = node.attrs.kind === 'endnote' ? out.endnotes : out.footnotes;
@@ -412,7 +413,7 @@
           <div class="group">{group.label}</div>
           <ul>
             {#each group.items as o, i (i)}
-              <li><button class="jump doc-quote" dir="auto" onclick={() => jumpTo(o.pos)} title={o.title ?? o.label}>{o.label}</button></li>
+              <li><button class="jump doc-quote" dir="auto" onclick={() => (o.frame && editor ? selectFrameAt(editor, o.pos) : jumpTo(o.pos))} title={o.title ?? o.label}>{o.label}</button></li>
             {/each}
           </ul>
         {/if}
