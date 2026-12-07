@@ -975,7 +975,7 @@ fieldset.read-gate:disabled label { opacity: 0.4; cursor: default; }
   font: inherit;
   font-size: 0.8rem;
 }
-.island-menu .im-field input { width: 100%; }
+.island-menu .im-field input:is([type='text'], [type='number']) { width: 100%; }
 .island-menu input:focus { outline: none; border-color: var(--color-primary); }
 
   [data-theme="light"] {

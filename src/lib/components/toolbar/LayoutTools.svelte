@@ -130,7 +130,7 @@
       </button>
     {/each}
     <hr />
-    <div class="im-label">{t().toolbarExpanded.pageMargins} (cm)</div>
+    <div class="im-label">{t().toolbarExpanded.pageMargins}</div>
     <div class="im-grid">
       {#each EDGES as edge}
         <label class="im-field">
