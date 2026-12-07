@@ -1063,6 +1063,7 @@ const fr: Messages = {
   table: {
     editing: 'Modification du tableau',
     moveHandle: 'Cliquez pour sélectionner le tableau, faites-le glisser pour le déplacer',
+    scaleHandle: 'Faites glisser pour redimensionner le tableau ; Maj conserve les proportions',
     insertRowAbove: 'Insérer une ligne au-dessus',
     insertRowBelow: 'Insérer une ligne en dessous',
     insertColumnLeft: 'Insérer une colonne à gauche',

@@ -1056,6 +1056,7 @@ const ko: Messages = {
   table: {
     editing: '표 편집',
     moveHandle: '클릭하면 표가 선택되고, 끌면 표가 이동합니다',
+    scaleHandle: '끌어서 표 크기를 조정합니다. Shift를 누르면 비율이 유지됩니다',
     insertRowAbove: '위에 행 삽입',
     insertRowBelow: '아래에 행 삽입',
     insertColumnLeft: '왼쪽에 열 삽입',

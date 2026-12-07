@@ -2,7 +2,10 @@
 // column gives up width, every other gridline stays put, and the edge stops at the
 // text margin / the column minimum.
 import { describe, it, expect } from 'vitest';
-import { generateHTML } from '@tiptap/core';
+import { generateHTML, getSchema } from '@tiptap/core';
+import { EditorState } from '@tiptap/pm/state';
+import { ResizableTableRow } from '../../src/lib/editor/extensions/tableRow';
+import { scaleTable } from '../../src/lib/editor/extensions/tableScale';
 import Document from '@tiptap/extension-document';
 import Paragraph from '@tiptap/extension-paragraph';
 import Text from '@tiptap/extension-text';
@@ -90,5 +93,35 @@ describe('placeTable', () => {
     ['right', 9, 2, { marginLeft: 9, marginRight: 0 }],
   ] as const)('%s with %scm free, indent %s', (align, free, ml, want) => {
     expect(placeTable(free, align, ml)).toEqual(want);
+  });
+});
+
+// The corner handle's scale (tableScale.ts): the width moves the margin across from the
+// handle, within the text column; only rows with a set height scale down the page.
+describe('scaleTable', () => {
+  const schema = getSchema([Document, Paragraph, Text, Table, ResizableTableRow, TableCell, TableHeader, TableColumnResize]);
+  const cell = { type: 'tableCell', content: [{ type: 'paragraph' }] };
+  const doc = (attrs: Record<string, unknown>) => schema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', attrs, content: [
+    { type: 'tableRow', attrs: { rowHeight: 40 }, content: [cell] },
+    { type: 'tableRow', content: [cell] },
+  ] }] });
+  const scaled = (attrs: Record<string, unknown>, width: number, fx: number, fy: number, rtl = false) => {
+    const state = EditorState.create({ doc: doc(attrs) });
+    const out = scaleTable(state.tr, 0, width, fx, fy, rtl).doc.firstChild!;
+    return { ml: out.attrs.marginLeft, mr: out.attrs.marginRight, rows: [out.child(0).attrs.rowHeight, out.child(1).attrs.rowHeight] };
+  };
+
+  it.each([
+    ['shrinks from the right', { marginLeft: 1, marginRight: 0 }, 10, 0.5, false, { ml: 1, mr: 5 }],
+    ['grows no further than the text column', { marginLeft: 1, marginRight: 2 }, 10, 2, false, { ml: 1, mr: 0 }],
+    ['right to left keeps the right edge', { marginLeft: 0, marginRight: 1 }, 10, 0.5, true, { ml: 5, mr: 1 }],
+    ['centred grows both ways', { marginLeft: 2, marginRight: 2, align: 'center' }, 10, 1.2, false, { ml: 1, mr: 1 }],
+  ] as const)('%s', (_name, attrs, width, fx, rtl, want) => {
+    const r = scaled(attrs, width, fx, 1, rtl);
+    expect({ ml: r.ml, mr: r.mr }).toEqual(want);
+  });
+
+  it('scales set row heights and leaves automatic ones automatic', () => {
+    expect(scaled({ marginLeft: 0, marginRight: 0 }, 10, 1, 1.5).rows).toEqual([60, null]);
   });
 });

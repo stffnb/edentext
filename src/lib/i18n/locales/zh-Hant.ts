@@ -1055,6 +1055,7 @@ const zhHant: Messages = {
   table: {
     editing: '表格編輯',
     moveHandle: '按一下選取表格，拖曳即可移動表格',
+    scaleHandle: '拖曳以調整表格大小；按住 Shift 可保持比例',
     insertRowAbove: '在上方插入列',
     insertRowBelow: '在下方插入列',
     insertColumnLeft: '在左方插入欄',

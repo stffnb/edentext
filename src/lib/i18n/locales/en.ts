@@ -1063,6 +1063,7 @@ const en = {
   table: {
     editing: 'Table editing',
     moveHandle: 'Click to select the table, drag to move it',
+    scaleHandle: 'Drag to resize the table; Shift keeps its proportions',
     insertRowAbove: 'Insert row above',
     insertRowBelow: 'Insert row below',
     insertColumnLeft: 'Insert column left',

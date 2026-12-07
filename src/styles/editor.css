@@ -357,6 +357,27 @@
 .paper .table-move-handle.rtl {
   translate: 0 -100%;
 }
+/* The scale handle (tableScale.ts): a small square outside the bottom end corner, and the
+   dashed box the table will take while it is dragged. */
+.paper .table-scale-handle {
+  width: 7px;
+  height: 7px;
+  border: 1px solid #8a8a8a;
+  background: var(--color-page-bg, #fff);
+  cursor: nwse-resize;
+  touch-action: none;
+  z-index: 26;
+}
+.paper .table-scale-handle.rtl {
+  translate: -100% 0;
+  cursor: nesw-resize;
+}
+.paper .table-scale-outline {
+  box-sizing: border-box;
+  border: 1px dashed var(--color-primary, #4a7bd0);
+  pointer-events: none;
+  z-index: 26;
+}
 .paper .table-move-handle svg {
   width: 12px;
   height: 12px;

@@ -1072,6 +1072,7 @@ const ar: Messages = {
   table: {
     editing: 'تحرير الجدول',
     moveHandle: 'انقر لتحديد الجدول، واسحبه لنقله',
+    scaleHandle: 'اسحب لتغيير حجم الجدول، ومع Shift تبقى النسب كما هي',
     insertRowAbove: 'إدراج صف لأعلى',
     insertRowBelow: 'إدراج صف لأسفل',
     insertColumnLeft: 'إدراج عمود لليسار',

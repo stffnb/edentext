@@ -1056,6 +1056,7 @@ const ja: Messages = {
   table: {
     editing: '表の編集',
     moveHandle: 'クリックで表を選択、ドラッグで移動します',
+    scaleHandle: 'ドラッグで表のサイズを変更します。Shift で縦横比を保ちます',
     insertRowAbove: '上に行を挿入',
     insertRowBelow: '下に行を挿入',
     insertColumnLeft: '左に列を挿入',

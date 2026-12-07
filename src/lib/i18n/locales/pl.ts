@@ -1069,6 +1069,7 @@ const pl: Messages = {
   table: {
     editing: 'Edytowanie tabeli',
     moveHandle: 'Kliknij, aby zaznaczyć tabelę, przeciągnij, aby ją przenieść',
+    scaleHandle: 'Przeciągnij, aby zmienić rozmiar tabeli; z Shift zachowuje proporcje',
     insertRowAbove: 'Wstaw wiersz powyżej',
     insertRowBelow: 'Wstaw wiersz poniżej',
     insertColumnLeft: 'Wstaw kolumnę z lewej',

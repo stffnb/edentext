@@ -1051,6 +1051,7 @@ const id: Messages = {
   table: {
     editing: 'Pengeditan tabel',
     moveHandle: 'Klik untuk memilih tabel, seret untuk memindahkannya',
+    scaleHandle: 'Seret untuk mengubah ukuran tabel; Shift mempertahankan proporsinya',
     insertRowAbove: 'Sisipkan baris di atas',
     insertRowBelow: 'Sisipkan baris di bawah',
     insertColumnLeft: 'Sisipkan kolom di kiri',

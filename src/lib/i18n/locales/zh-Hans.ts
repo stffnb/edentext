@@ -1054,6 +1054,7 @@ const zhHans: Messages = {
   table: {
     editing: '表格编辑',
     moveHandle: '单击选中表格，拖动可移动表格',
+    scaleHandle: '拖动可调整表格大小；按住 Shift 保持比例',
     insertRowAbove: '在上方插入行',
     insertRowBelow: '在下方插入行',
     insertColumnLeft: '在左侧插入列',

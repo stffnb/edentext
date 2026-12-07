@@ -15,7 +15,7 @@ const ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1 5.5 3.5h
 
 // The table a rendered element belongs to, as the position before it; copies a page
 // break draws of a header row are no node and give none.
-function tableOf(view: EditorView, el: Element | null): number | null {
+export function tableOf(view: EditorView, el: Element | null): number | null {
   const wrapper = el?.closest('.tableWrapper');
   const body = wrapper?.querySelector(':scope > table > tbody');
   if (!wrapper || !body || !view.dom.contains(wrapper)) return null;
@@ -29,7 +29,7 @@ function tableOf(view: EditorView, el: Element | null): number | null {
 }
 
 // The innermost table the selection lies in, or the table it selects.
-function selectedTable(view: EditorView): number | null {
+export function selectedTable(view: EditorView): number | null {
   const sel = view.state.selection;
   if (sel instanceof NodeSelection && sel.node.type.name === 'table') return sel.from;
   const { $from } = sel;

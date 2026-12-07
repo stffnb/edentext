@@ -1053,6 +1053,7 @@ const pt: Messages = {
   table: {
     editing: 'Edição de tabela',
     moveHandle: 'Clique para selecionar a tabela ou arraste-a para movê-la',
+    scaleHandle: 'Arraste para redimensionar a tabela; com Shift mantém as proporções',
     insertRowAbove: 'Inserir linha acima',
     insertRowBelow: 'Inserir linha abaixo',
     insertColumnLeft: 'Inserir coluna à esquerda',

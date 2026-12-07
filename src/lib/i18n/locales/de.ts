@@ -1055,6 +1055,7 @@ const de: Messages = {
   table: {
     editing: 'Tabelle bearbeiten',
     moveHandle: 'Klicken markiert die Tabelle, Ziehen verschiebt sie',
+    scaleHandle: 'Ziehen ändert die Größe der Tabelle, mit Umschalt bleiben die Proportionen',
     insertRowAbove: 'Zeile oberhalb einfügen',
     insertRowBelow: 'Zeile unterhalb einfügen',
     insertColumnLeft: 'Spalte links einfügen',

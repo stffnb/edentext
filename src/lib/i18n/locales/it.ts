@@ -1052,6 +1052,7 @@ const it: Messages = {
   table: {
     editing: 'Modifica tabella',
     moveHandle: 'Fai clic per selezionare la tabella, trascinala per spostarla',
+    scaleHandle: 'Trascina per ridimensionare la tabella; con Maiusc mantiene le proporzioni',
     insertRowAbove: 'Inserisci riga sopra',
     insertRowBelow: 'Inserisci riga sotto',
     insertColumnLeft: 'Inserisci colonna a sinistra',

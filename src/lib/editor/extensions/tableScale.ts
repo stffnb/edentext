@@ -1,0 +1,147 @@
+import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
+import type { Node as PMNode } from '@tiptap/pm/model';
+import type { EditorView } from '@tiptap/pm/view';
+import { placeOver } from './overlay';
+import { selectedTable, tableOf } from './tableMove';
+import { PX_PER_CM } from '../../storage/pageMargins';
+import { t } from '../../i18n/i18n.svelte';
+
+// The scale handle at a table's bottom end corner, as Word draws it: a drag scales the
+// table's width (its margins, the columns keeping their shares) and every row with a set
+// height by the same factor; a row of automatic height stays automatic. Shift keeps the
+// proportions. One transaction, so one undo step. Not on a table nested in a cell.
+
+export const tableScaleKey = new PluginKey('tableScale');
+
+const MIN_WIDTH_CM = 1;
+const MIN_ROW_PX = 16; // as tableRowResize.ts's drag
+const round3 = (v: number) => Math.round(v * 1000) / 1000;
+
+/** Scales the table at `pos` (rendered `widthCm` wide) by `fx` across and `fy` down: the
+ *  edge across from the handle stays, a centred table grows both ways. No room is taken
+ *  past the text column, past a margin the table already hangs into. */
+export function scaleTable(tr: Transaction, pos: number, widthCm: number, fx: number, fy: number, rtl: boolean): Transaction {
+  const table = tr.doc.nodeAt(pos);
+  if (table?.type.name !== 'table' || !(widthCm > 0)) return tr;
+  const ml = Number(table.attrs.marginLeft) || 0, mr = Number(table.attrs.marginRight) || 0;
+  const roomL = ml - Math.min(0, ml), roomR = mr - Math.min(0, mr);
+  const centred = table.attrs.align === 'center';
+  const room = centred ? 2 * Math.min(roomL, roomR) : rtl ? roomL : roomR;
+  const width = Math.max(Math.min(MIN_WIDTH_CM, widthCm), Math.min(widthCm + room, widthCm * fx));
+  const grow = width - widthCm;
+  const attrs = centred ? { marginLeft: round3(ml - grow / 2), marginRight: round3(mr - grow / 2) }
+    : rtl ? { marginLeft: round3(ml - grow) } : { marginRight: round3(mr - grow) };
+  if (Math.abs(grow) > 0.001) tr.setNodeMarkup(pos, undefined, { ...table.attrs, ...attrs });
+  if (Math.abs(fy - 1) > 0.001) {
+    table.forEach((row: PMNode, offset: number) => {
+      const h = Number(row.attrs.rowHeight) || 0;
+      if (!h) return;
+      const next = Math.max(MIN_ROW_PX, Math.round(h * fy * 100) / 100);
+      tr.setNodeMarkup(pos + 1 + offset, undefined, { ...row.attrs, rowHeight: next });
+    });
+  }
+  return tr;
+}
+
+// A table inside a cell has none: its width belongs to the cell.
+function nested(view: EditorView, pos: number): boolean {
+  const $pos = view.state.doc.resolve(pos);
+  for (let d = $pos.depth; d > 0; d--) if ($pos.node(d).type.name === 'tableCell' || $pos.node(d).type.name === 'tableHeader') return true;
+  return false;
+}
+
+export function tableScalePlugin(): Plugin {
+  return new Plugin({
+    key: tableScaleKey,
+    view(view) {
+      const handle = document.createElement('div');
+      handle.className = 'table-scale-handle';
+      const outline = document.createElement('div');
+      outline.className = 'table-scale-outline';
+      let hovered: number | null = null;
+      let shown: number | null = null;
+      let drag: { pos: number; box: DOMRect; widthCm: number; k: number; rtl: boolean; x: number; y: number; fx: number; fy: number } | null = null;
+
+      const tableEl = (pos: number) => (view.nodeDOM(pos) as HTMLElement | null)?.querySelector<HTMLElement>(':scope > table') ?? null;
+      const place = () => {
+        if (drag) return;
+        const at = view.editable ? hovered ?? selectedTable(view) : null;
+        shown = at != null && !nested(view, at) ? at : null;
+        const table = shown == null ? null : tableEl(shown);
+        const box = table?.getBoundingClientRect();
+        if (!table || !box?.height) { handle.remove(); return; }
+        const rtl = getComputedStyle(table).direction === 'rtl';
+        if (!placeOver(view, handle, { left: rtl ? box.left : box.right, top: box.bottom, bottom: box.bottom })) { handle.remove(); return; }
+        handle.classList.toggle('rtl', rtl);
+        handle.style.height = '';
+        handle.title = t().table.scaleHandle;
+      };
+      const hover = (e: MouseEvent) => {
+        const at = tableOf(view, e.target as Element);
+        if (at !== hovered) { hovered = at; place(); }
+      };
+      const leave = (e: MouseEvent) => {
+        const to = e.relatedTarget as Node | null;
+        if (drag || (to && (handle.contains(to) || view.dom.contains(to)))) return;
+        if (hovered != null) { hovered = null; place(); }
+      };
+      const down = (e: PointerEvent) => {
+        if (e.button !== 0 || shown == null) return;
+        const table = tableEl(shown);
+        const wrapper = view.nodeDOM(shown) as HTMLElement | null;
+        if (!table || !wrapper) return;
+        e.preventDefault();
+        e.stopPropagation();
+        handle.setPointerCapture(e.pointerId);
+        const box = table.getBoundingClientRect();
+        // The zoom scales the page: its factor turns screen px back into layout px.
+        const k = table.offsetWidth ? box.width / table.offsetWidth : 1;
+        const widthCm = (parseFloat(getComputedStyle(wrapper).width) || 0) / PX_PER_CM;
+        drag = { pos: shown, box, widthCm, k, rtl: getComputedStyle(table).direction === 'rtl', x: e.clientX, y: e.clientY, fx: 1, fy: 1 };
+        move(e);
+      };
+      const move = (e: PointerEvent) => {
+        if (!drag) return;
+        const { box, rtl } = drag;
+        const dx = (e.clientX - drag.x) * (rtl ? -1 : 1);
+        drag.fx = Math.max(0.05, (box.width + dx) / box.width);
+        drag.fy = Math.max(0.05, (box.height + e.clientY - drag.y) / box.height);
+        if (e.shiftKey) drag.fx = drag.fy = Math.max(drag.fx, drag.fy);
+        const w = box.width * drag.fx, h = box.height * drag.fy;
+        const left = rtl ? box.right - w : box.left;
+        placeOver(view, outline, { left, right: left + w, top: box.top, bottom: box.top + h });
+      };
+      const up = (e: PointerEvent) => {
+        if (!drag) return;
+        const { pos, widthCm, fx, fy, rtl } = drag;
+        drag = null;
+        outline.remove();
+        if (handle.hasPointerCapture(e.pointerId)) handle.releasePointerCapture(e.pointerId);
+        if (e.type === 'pointerup' && (Math.abs(fx - 1) > 0.001 || Math.abs(fy - 1) > 0.001)) {
+          const tr = scaleTable(view.state.tr, pos, widthCm, fx, fy, rtl);
+          if (tr.docChanged) view.dispatch(tr);
+        }
+        place();
+      };
+      view.dom.addEventListener('mousemove', hover);
+      view.dom.addEventListener('mouseleave', leave);
+      handle.addEventListener('mouseleave', leave);
+      handle.addEventListener('pointerdown', down);
+      handle.addEventListener('pointermove', move);
+      handle.addEventListener('pointerup', up);
+      handle.addEventListener('pointercancel', up);
+      return {
+        update(_view, prev) {
+          if (hovered != null && !view.state.doc.eq(prev.doc)) hovered = null;
+          place();
+        },
+        destroy() {
+          view.dom.removeEventListener('mousemove', hover);
+          view.dom.removeEventListener('mouseleave', leave);
+          handle.remove();
+          outline.remove();
+        },
+      };
+    },
+  });
+}
