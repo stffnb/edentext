@@ -12,16 +12,34 @@ function isEnabled(domRoot: HTMLElement | null): boolean {
   return !!domRoot?.closest('.paper')?.classList.contains('show-formatting-marks');
 }
 
-function buildDecorations(doc: PmNode): DecorationSet {
+// The class each marked character gets: space, tab, the no-break spaces, soft hyphen and
+// no-break hyphen (`editor.css` draws ·, →, °, ¬ and the grey shading of the last ones).
+const MARKED: Record<number, string> = {
+  0x20: 'pm-space-mark', 0x09: 'pm-tab-mark', 0xa0: 'pm-nbsp-mark', 0x202f: 'pm-nbsp-mark',
+  0xad: 'pm-shy-mark', 0x2011: 'pm-nbhyphen-mark',
+};
+
+// A line break's ↵, a zero-width widget before the `<br>`, which draws nothing itself.
+function breakMark(): HTMLElement {
+  const el = document.createElement('span');
+  el.className = 'pm-break-mark';
+  return el;
+}
+
+export function buildDecorations(doc: PmNode): DecorationSet {
   const decos: Decoration[] = [];
   doc.descendants((node, pos) => {
+    if (node.type.name === 'hardBreak') {
+      decos.push(Decoration.widget(pos, breakMark, { side: -1, key: 'br', marks: [] }));
+      return;
+    }
     if (!node.isText) return;
     const text = node.text ?? '';
     for (let i = 0; i < text.length; i++) {
-      const code = text.charCodeAt(i);
-      if (code !== 32 && code !== 9) continue;
+      const cls = MARKED[text.charCodeAt(i)];
+      if (!cls) continue;
       const from = pos + i;
-      decos.push(Decoration.inline(from, from + 1, { class: code === 9 ? 'pm-tab-mark' : 'pm-space-mark' }));
+      decos.push(Decoration.inline(from, from + 1, { class: cls }));
     }
   });
   return decos.length ? DecorationSet.create(doc, decos) : DecorationSet.empty;

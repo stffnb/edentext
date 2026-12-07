@@ -1909,6 +1909,39 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   user-select: none;
 }
 
+/* No-break space (°, Word's mark) and no-break hyphen on LibreOffice's grey field shading;
+   a soft hyphen as ¬ over its place, a line break as ↵ before it. All out of flow or
+   background only, so no line moves. */
+.paper.show-formatting-marks .tiptap :is(.pm-nbsp-mark, .pm-nbhyphen-mark) {
+  position: relative;
+  background: rgba(128, 128, 128, 0.25);
+}
+.paper.show-formatting-marks .tiptap :is(.pm-nbsp-mark, .pm-shy-mark, .pm-break-mark)::before {
+  position: absolute;
+  color: var(--color-primary);
+  opacity: 0.55;
+  pointer-events: none;
+  user-select: none;
+}
+.paper.show-formatting-marks .tiptap .pm-nbsp-mark::before {
+  content: '°';
+  inset: 0;
+  text-align: center;
+}
+.paper.show-formatting-marks .tiptap :is(.pm-shy-mark, .pm-break-mark) {
+  position: relative;
+}
+.paper.show-formatting-marks .tiptap .pm-shy-mark::before {
+  content: '¬';
+  top: 0;
+  inset-inline-start: -0.3em;
+}
+.paper.show-formatting-marks .tiptap .pm-break-mark::before {
+  content: '↵';
+  top: 0;
+  inset-inline-start: 0.05em;
+}
+
 /* Tab marks: a → arrow overlaid at the start of the tab's width (the tab char
    itself supplies the gap), mirroring Word/LibreOffice. */
 .paper.show-formatting-marks .tiptap .pm-tab-mark {
@@ -2187,8 +2220,12 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
      them changes nothing). The ¶ stays reserved but transparent so print pagination
      matches the screen — removing it would reflow paragraphs it shares a full line with. */
   .paper.show-formatting-marks .tiptap .pm-space-mark::before,
-  .paper.show-formatting-marks .tiptap .pm-tab-mark::before {
+  .paper.show-formatting-marks .tiptap .pm-tab-mark::before,
+  .paper.show-formatting-marks .tiptap :is(.pm-nbsp-mark, .pm-shy-mark, .pm-break-mark)::before {
     content: none;
+  }
+  .paper.show-formatting-marks .tiptap :is(.pm-nbsp-mark, .pm-nbhyphen-mark) {
+    background: none;
   }
 
   /* Hidden text never prints, whatever the screen shows. */
