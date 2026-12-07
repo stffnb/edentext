@@ -90,6 +90,19 @@ export function collectErrors(page, errors, label = '') {
   });
 }
 
+// Every page this browser opens shows lengths in cm unless a test picks a unit itself: the
+// en-US locale would default the fields and rulers to inches (i18n/lengthUnit.svelte.ts).
+export function pinLengthUnit(browser) {
+  const pin = (target) => target.addInitScript(() => {
+    try { if (!localStorage.getItem('edentext-length-unit')) localStorage.setItem('edentext-length-unit', 'cm'); } catch {}
+  }).then(() => target);
+  const newPage = browser.newPage.bind(browser);
+  const newContext = browser.newContext.bind(browser);
+  browser.newPage = async (...a) => pin(await newPage(...a));
+  browser.newContext = async (...a) => pin(await newContext(...a));
+  return browser;
+}
+
 // BROWSER=chromium|firefox|webkit picks the engine (Chromium by default). Fixed locale,
 // so the UI labels a test clicks are deterministic across machines.
 export async function openApp(port, opts = {}) {
@@ -97,7 +110,7 @@ export async function openApp(port, opts = {}) {
   const engine = playwright[name];
   if (!engine) throw new Error(`unknown BROWSER "${name}": chromium, firefox or webkit`);
   const args = name === 'chromium' ? ['--no-sandbox'] : [];
-  const browser = await engine.launch({ executablePath: engine.executablePath(), args });
+  const browser = pinLengthUnit(await engine.launch({ executablePath: engine.executablePath(), args }));
   console.log(`engine: ${name} ${browser.version()}`);
   // No service worker: under one, WebKit's page.route misses the page's cross-origin fetches.
   const page = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block', ...opts });
