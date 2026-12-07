@@ -1417,12 +1417,16 @@ try {
       : n.isTextblock ? n.textContent : n.type.name === 'paragraph' ? '' : `${n.type.name}(${n.content.content.map(walk).join(',')})`);
     return document.querySelector('.tiptap').editor.state.doc.content.content.map(walk).filter(Boolean).join(' ');
   });
-  for (const [what, content, grab, onto, want] of [
+  // `aim`: the lower half of the target line (below it), its upper half past a short
+  // line's end (above it), or the top margin over the first block, a table (above it).
+  for (const [what, content, grab, onto, want, aim = 'below'] of [
     ['further down', [para('A'), grid('a'), para('B'), para('C')], 'a1', 'C', 'A B C Ta1'],
     ['out of its cell', [para('A'), grid('o', [grid('n')]), para('B')], 'n1', 'B', 'A To1 B Tn1'],
     ['into a list, cutting it', [{ type: 'bulletList', content: ['one', 'two'].map((t) => ({ type: 'listItem', content: [para(t)] })) }, grid('l'), para('B')], 'l1', 'one',
       'bulletList(listItem(one)) Tl1 bulletList(listItem(two)) B'],
     ['out of a text box', [para('A'), { type: 'paragraph', content: [{ type: 'text', text: 'x' }, { type: 'textBox', attrs: { width: 300, height: 120 }, content: [para('boxed'), grid('b')] }] }, para('B')], 'b1', 'B', 'A xboxed B Tb1'],
+    ['just under a table', [para('A'), grid('u'), para('B'), grid('d'), para('C')], 'd1', 'B', 'A Tu1 Td1 B C', 'above'],
+    ['above the first table', [grid('f'), para('B'), grid('m'), para('C')], 'm1', 'f1', 'Tm1 Tf1 B C', 'top'],
   ]) {
     await page.evaluate((d) => { const ed = document.querySelector('.tiptap').editor; ed.chain().setMeta('addToHistory', false).setContent(d).run(); }, { type: 'doc', content });
     await settle(page, true);
@@ -1433,24 +1437,39 @@ try {
     const outside = await page.evaluate(() => !document.querySelector('.tiptap .table-move-handle'));
     await handle.click();
     const selected = await page.evaluate(() => document.querySelector('.tiptap').editor.state.selection.node?.type.name);
-    const to = await page.evaluate((t) => {
+    // The block aimed at: the paragraph, or for `top` the table it is in.
+    await page.evaluate(() => { window.__dropTarget = (t, aim) => {
+      const p = [...document.querySelectorAll('.tiptap p')].find((q) => q.textContent === t);
+      return aim === 'top' ? p.closest('.tableWrapper') : p;
+    }; });
+    const to = await page.evaluate(([t, aim]) => {
+      const p = window.__dropTarget(t, aim), box = p.getBoundingClientRect();
+      if (aim === 'top') return { x: box.left + 20, y: box.top - 8 };
+      if (aim === 'above') return { x: box.right - 20, y: box.top + 2 };
       const r = document.createRange();
-      r.selectNodeContents([...document.querySelectorAll('.tiptap p')].find((p) => p.textContent === t));
+      r.selectNodeContents(p);
       const rects = r.getClientRects(), last = rects[rects.length - 1];
-      return { x: last.right - 1, y: (last.top + last.bottom) / 2 };
-    }, onto);
+      return { x: last.right - 1, y: last.top + (last.bottom - last.top) * 0.75 };
+    }, [onto, aim]);
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
     await page.mouse.move(box.x + 20, box.y + 20, { steps: 4 });
     await page.mouse.move(to.x, to.y, { steps: 12 });
+    await page.mouse.move(to.x - 1, to.y); // a dragover at the very spot: the engine samples them
+    // The drop cursor's bar shows where it lands: at that edge of the block aimed at.
+    const bar = await page.evaluate(([t, aim]) => {
+      const b = document.querySelector('.prosemirror-dropcursor-block')?.getBoundingClientRect();
+      const p = window.__dropTarget(t, aim).getBoundingClientRect();
+      return b ? Math.abs(b.top + b.height / 2 - (aim === 'below' ? p.bottom : p.top)) < 6 : 'none';
+    }, [onto, aim]);
     await page.mouse.up();
     await settle(page, true);
     const moved = await outline();
     await page.keyboard.press(`${MOD}+z`);
     await settle(page, true);
     const undone = await outline();
-    check(outside && selected === 'table' && moved === want && undone === before,
-      `a table dragged by its handle moves ${what}, one undo back (${outside} ${selected}: ${moved}; ${undone})`);
+    check(outside && selected === 'table' && bar === true && moved === want && undone === before,
+      `a table dragged by its handle moves ${what}, one undo back (${outside} ${selected} bar ${bar}: ${moved}; ${undone})`);
   }
   // The strip beside a row selects the row, the one above a column the column (tableSelectZone.ts).
   {

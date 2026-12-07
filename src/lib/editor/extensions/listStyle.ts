@@ -150,20 +150,9 @@ const isListNode = (n: ProseMirrorNode) => n.type.name === 'bulletList' || n.typ
  * it now opens with (listStarts).
  */
 export function splitListAt(tr: Transaction, $from: ResolvedPos, itemDepth: number): number | null {
-  let top = itemDepth - 1;
-  while (top > 1 && $from.node(top - 1).type.name === 'listItem') top -= 2;
-  // A columns section holds no table.
-  const after = $from.index(top - 1) + 1;
-  if (!$from.node(top - 1).canReplaceWith(after, after, tr.doc.type.schema.nodes.table)) return null;
-  // The item's further paragraphs stay with it: a part opening with one would number it.
-  const item = $from.node(itemDepth);
-  let index = $from.index(itemDepth) + 1;
-  while (index < item.childCount && item.child(index).isTextblock) index++;
-  let pos = $from.start(itemDepth);
-  for (let i = 0; i < index; i++) pos += item.child(i).nodeSize;
-  // Nothing after the cut at a level: it moves out to the next.
-  let depth = itemDepth;
-  while (depth >= top && pos === $from.end(depth)) pos = $from.after(depth--);
+  const cut = listCut($from, itemDepth);
+  if (!cut) return null;
+  const { pos, depth, top } = cut;
   if (depth < top) return pos;
   const typesAfter = [];
   for (let d = top; d <= depth; d++) {
@@ -177,6 +166,26 @@ export function splitListAt(tr: Transaction, $from: ResolvedPos, itemDepth: numb
   }
   tr.split(pos, depth - top + 1, typesAfter);
   return pos + depth - top + 1;
+}
+
+/** Where `splitListAt` cuts, before it does (the drop cursor shows it there): the
+ *  position behind the item's text, the deepest level left to split and the outermost list. */
+export function listCut($from: ResolvedPos, itemDepth: number): { pos: number; depth: number; top: number } | null {
+  let top = itemDepth - 1;
+  while (top > 1 && $from.node(top - 1).type.name === 'listItem') top -= 2;
+  // A columns section holds no table.
+  const after = $from.index(top - 1) + 1;
+  if (!$from.node(top - 1).canReplaceWith(after, after, $from.doc.type.schema.nodes.table)) return null;
+  // The item's further paragraphs stay with it: a part opening with one would number it.
+  const item = $from.node(itemDepth);
+  let index = $from.index(itemDepth) + 1;
+  while (index < item.childCount && item.child(index).isTextblock) index++;
+  let pos = $from.start(itemDepth);
+  for (let i = 0; i < index; i++) pos += item.child(i).nodeSize;
+  // Nothing after the cut at a level: it moves out to the next.
+  let depth = itemDepth;
+  while (depth >= top && pos === $from.end(depth)) pos = $from.after(depth--);
+  return { pos, depth, top };
 }
 
 // The levels the lists below `node` reach down, 0 for none.

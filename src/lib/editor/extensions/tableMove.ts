@@ -1,8 +1,8 @@
-import { NodeSelection, Plugin, PluginKey, Selection } from '@tiptap/pm/state';
+import { NodeSelection, Plugin, PluginKey, Selection, type PluginView } from '@tiptap/pm/state';
 import { selectedTableNode } from './tableSelection';
 import type { EditorView } from '@tiptap/pm/view';
 import { focusInPlace, placeOver } from './overlay';
-import { splitListAt } from './listStyle';
+import { listCut, splitListAt } from './listStyle';
 import { t } from '../../i18n/i18n.svelte';
 
 // The move handle at a table's top corner, the one both word processors draw: a click
@@ -10,6 +10,47 @@ import { t } from '../../i18n/i18n.svelte';
 // overlay (`overlay.ts`), so it is no part of the document, its lines or its PDF strips.
 
 export const tableMoveKey = new PluginKey('tableMove');
+
+// Over a paragraph of the body a dragged table goes above or below it by the pointer's
+// height on it; ProseMirror's drop goes by text position, so a drop just under a table
+// past a short line's end landed after that line. null where the rule does not apply.
+function besideParagraph(view: EditorView, pos: number, clientY: number): number | null {
+  const $drop = view.state.doc.resolve(pos);
+  if ($drop.depth !== 1 || !$drop.parent.isTextblock) return null;
+  const r = (view.nodeDOM($drop.before(1)) as HTMLElement | null)?.getBoundingClientRect();
+  return r ? (clientY < r.top + r.height / 2 ? $drop.before(1) : $drop.after(1)) : null;
+}
+
+// In a list item: where the drop cuts the list (`splitListAt`), behind the item's text.
+function inListCut(view: EditorView, pos: number): number | null {
+  const $pos = view.state.doc.resolve(pos);
+  for (let d = $pos.depth; d > 0; d--) if ($pos.node(d).type.name === 'listItem') return listCut($pos, d)?.pos ?? null;
+  return null;
+}
+
+const draggingTable = (view: EditorView): boolean => {
+  const slice = view.dragging?.slice;
+  return !!slice && slice.openStart === 0 && slice.content.childCount === 1 && slice.content.firstChild!.type.name === 'table';
+};
+
+/** The drop cursor's bar where a dragged table will land (`besideParagraph`), not where
+ *  the text position puts it. Wraps prosemirror-dropcursor's `computeTarget`. */
+export function withTableDropBar(plugin: Plugin): Plugin {
+  const make = plugin.spec.view;
+  if (!make) return plugin;
+  (plugin.spec as { view: typeof make }).view = (view) => {
+    const cursor = make(view) as PluginView & { computeTarget?: (e: DragEvent) => number | null };
+    const own = cursor.computeTarget?.bind(cursor);
+    if (own) {
+      cursor.computeTarget = (e) => {
+        const at = draggingTable(view) ? view.posAtCoords({ left: e.clientX, top: e.clientY }) : null;
+        return (at && (besideParagraph(view, at.pos, e.clientY) ?? inListCut(view, at.pos))) ?? own(e);
+      };
+    }
+    return cursor;
+  };
+  return plugin;
+}
 
 const ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1 5.5 3.5h1.75v3.75H3.5V5.5L1 8l2.5 2.5V8.75h3.75v3.75H5.5L8 15l2.5-2.5H8.75V8.75h3.75v1.75L15 8l-2.5-2.5v1.75H8.75V3.5h1.75z"/></svg>';
 
@@ -85,15 +126,7 @@ export function tableMovePlugin(): Plugin {
         if (table?.type.name !== 'table') return false;
         const tr = view.state.tr;
         if (moved) node instanceof NodeSelection ? node.replace(tr) : tr.deleteSelection();
-        // Over a paragraph of the body it goes above or below that paragraph by the
-        // pointer's height on it; ProseMirror's own drop goes by the text position, so a
-        // drop under a table past a short line's end landed after that line.
-        const $drop = view.state.doc.resolve(at.pos);
-        let beside: number | null = null;
-        if ($drop.depth === 1 && $drop.parent.isTextblock) {
-          const r = (view.nodeDOM($drop.before(1)) as HTMLElement | null)?.getBoundingClientRect();
-          if (r) beside = event.clientY < r.top + r.height / 2 ? $drop.before(1) : $drop.after(1);
-        }
+        const beside = besideParagraph(view, at.pos, event.clientY);
         const $at = tr.doc.resolve(tr.mapping.map(beside ?? at.pos));
         let item = 0;
         for (let d = $at.depth; d > 0 && !item; d--) if ($at.node(d).type.name === 'listItem') item = d;
