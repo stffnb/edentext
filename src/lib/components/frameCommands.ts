@@ -9,6 +9,7 @@ import { parseDecimal } from '../i18n/number';
 import { parseLength } from '../i18n/lengthUnit.svelte';
 import { openMenu, toggleMenu } from './ribbon/menu.svelte';
 import { readPicture } from '../utils/pictureData';
+import { boxHeads, isLineKind, isOpenOutline, isShapeKind, lineKindFor, pathHeadsFor, type PathHeads, type ShapeKind } from '../utils/shapes';
 
 // Wrap, stacking and text gap of a picture or a shape, for the ribbon's frame tabs and
 // the floating frame toolbars alike.
@@ -247,4 +248,22 @@ export function setFrameAnchor(editor: Editor | null, to: FrameAnchor): void {
     anchorPage: page, wrap: 'through', inFront: f.node.attrs.wrap === 'through' ? f.node.attrs.inFront : true,
     wrapOffset: cm(x - grid.leftOf(page)), wrapOffsetY: cm(y - grid.topOf(page)), wrapFromPage: false, wrapFromBody: false, wrapFromCarrier: false,
   });
+}
+
+// A line's or an open outline's arrow heads. A line's are its kind (its head is always at
+// its end, and mirroring it moves that end); an open outline's ride `arrowHeads`.
+export type HeadChoice = 'none' | 'start' | 'end' | 'both';
+export function shapeHeadChoices(a: Record<string, unknown> | null): HeadChoice[] {
+  if (!a || !isShapeKind(a.shapeKind)) return [];
+  if (isLineKind(a.shapeKind)) return ['none', 'end', 'both'];
+  return typeof a.shapePath === 'string' && isOpenOutline(a.shapePath) ? ['none', 'start', 'end', 'both'] : [];
+}
+export function shapeHeads(a: Record<string, unknown>): HeadChoice {
+  const { start, end } = boxHeads(a.shapeKind as ShapeKind, (a.arrowHeads as PathHeads | null) ?? null, (a.shapePath as string | null) ?? null);
+  return start && end ? 'both' : start ? 'start' : end ? 'end' : 'none';
+}
+export function setShapeHeads(editor: Editor | null, a: Record<string, unknown>, to: HeadChoice): void {
+  const [start, end] = [to === 'start' || to === 'both', to === 'end' || to === 'both'];
+  const attrs = isLineKind(a.shapeKind as ShapeKind) ? { shapeKind: lineKindFor(start, end) } : { arrowHeads: pathHeadsFor(start, end) };
+  editor?.chain().focus().setTextBoxAttrs(attrs).run();
 }

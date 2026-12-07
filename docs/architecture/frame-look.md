@@ -97,3 +97,11 @@ ODF writes it as `draw:a` around the frame, DrawingML as `a:hlinkClick` on its `
 (`frameLink`, a picture's through the name sentinel `HREF`); both importers put the mark back.
 DrawingML names no bookmark there, so a link to one stays out of a `.docx`. LibreOffice reads
 a picture's `a:hlinkClick` but not a text box's (probed; Word reads both).
+
+## Mirroring a line, arrow heads
+
+The Shape Format tab's Size group mirrors a **line** (`flipH`/`flipV`, which is all the model
+can mirror: every other kind draws from its outline, and the buttons say so), and picks its
+arrow heads (`setShapeHeads`, `frameCommands.ts`): a line's are its kind (none, at the end,
+both; mirroring moves the end), an open outline's (a connector, a curve) its `arrowHeads`,
+at either end. Gradient, transparency and shadow sit in the same tab's Fill group.

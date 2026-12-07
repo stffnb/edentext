@@ -13,7 +13,7 @@
   import { parseDecimal } from '../../../i18n/number';
   import { lengthAttrs, parseLength, withUnit } from '../../../i18n/lengthUnit.svelte';
   import { savePicture } from '../../pictureFile';
-  import { CROP_SIDES, GAP_LABEL, GAP_SIDES, ORDERS, ORDER_ICON, ORDER_LABEL, hasWrapGap, pictureCm, flipPicture, frameAnchor, frameFrom, replacePicture, selectedFrame, setFrameAnchor, setFrameFrom, setFrameOffset, shownFrameOffsets, type FrameAnchor, type FrameFrom, resetPictureSize, resetPicture, pictureScale, setPictureScale, rotatePicture, selectedPicture, setPictureRotation, setFrameGap, setFrameWrap, setPictureCrop, setPictureSize, wrapChoice, type WrapChoice } from '../../frameCommands';
+  import { CROP_SIDES, GAP_LABEL, GAP_SIDES, ORDERS, ORDER_ICON, ORDER_LABEL, hasWrapGap, pictureCm, flipPicture, frameAnchor, frameFrom, replacePicture, selectedFrame, setFrameAnchor, setFrameFrom, setFrameOffset, shownFrameOffsets, type FrameAnchor, type FrameFrom, resetPictureSize, resetPicture, pictureScale, setPictureScale, rotatePicture, selectedPicture, setPictureRotation, setFrameGap, setFrameWrap, setPictureCrop, setPictureSize, wrapChoice, type WrapChoice, shapeHeadChoices, shapeHeads, setShapeHeads, type HeadChoice } from '../../frameCommands';
   import type { ShapeKind, TextVAlign } from '../../../editor/extensions/textBox';
   import { t } from '../../../i18n/i18n.svelte';
 
@@ -113,6 +113,7 @@
   // A box's own fill effects and inner margin, read off the box as the selection stands.
   const box = $derived(which === 'shape' && place?.node.type.name === 'textBox' ? place.node.attrs : null);
   const setBox = (attrs: Record<string, unknown>) => editor?.chain().focus().setTextBoxAttrs(attrs).run();
+  const headChoices = $derived(shapeHeadChoices(box));
   const boxTransparency = $derived(Math.round((1 - (asOpacity(box?.fillOpacity) ?? 1)) * 100));
   const setBoxNumber = (key: 'padding' | 'transparency', raw: string) => {
     const v = key === 'padding' ? parseLength(raw) : parseDecimal(raw);
@@ -480,6 +481,23 @@
         <input type="number" {...lengthAttrs(cm(height), 0, 100)} onchange={(e) => setSize('height', (e.currentTarget as HTMLInputElement).value)} />
       </label>
     </div>
+    <div class="rb-col">
+      {#each [['flipVertical', 'flipV'], ['flipHorizontal', 'flipH']] as const as [key, attr]}
+        <RibbonButton variant="small" icon={key} cmd={`shape-${key}`} label={t().image[key]}
+          title={box && isLineKind(box.shapeKind as ShapeKind) ? t().image[key] : t().textBox.flipLinesOnly}
+          active={!!box?.[attr]} disabled={!box || !isLineKind(box.shapeKind as ShapeKind)}
+          onclick={() => setBox({ [attr]: !box?.[attr] })} />
+      {/each}
+    </div>
+    {#if headChoices.length}
+      <label class="field" data-cmd="shapeArrows">
+        <span>{t().textBox.arrowHeads}</span>
+        <select value={box ? shapeHeads(box) : 'none'}
+          onchange={(e) => box && setShapeHeads(editor, box, (e.currentTarget as HTMLSelectElement).value as HeadChoice)}>
+          {#each headChoices as h}<option value={h}>{t().textBox.heads[h]}</option>{/each}
+        </select>
+      </label>
+    {/if}
   </RibbonGroup>
 {/if}
 
