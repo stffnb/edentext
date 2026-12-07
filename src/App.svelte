@@ -2703,7 +2703,7 @@
                 </button>
               {/if}
               <button class="theme-option" data-cmd="shortcutsHelp" onclick={() => { exportMenuOpen = false; shortcutsOpen = true; }} role="menuitem">
-                <span>{t().keys.title}</span>
+                <span>{t().keys.helpMenu}</span>
                 <span class="theme-option-hint">{shortcutHint('shortcutsHelp')}</span>
               </button>
               {#if whiteLabel}

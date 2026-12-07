@@ -55,7 +55,8 @@ a click there switches it off. A Mac keyboard has no Insert key, so there it sta
 
 Every id of `DEFAULT_SHORTCUTS` sits in one group beside TipTap's own keys (bold, undo,
 lists, highlight); `tests/unit/shortcuts.test.ts` fails when an id is missing or two rows
-share a key. Opened by Ctrl+/, File ▸ Keyboard shortcuts and the command search. Ribbon
+share a key. Opened by Ctrl+/, File ▸ Help and keyboard shortcuts and the command search;
+above the keys it names the command search, the context menu and (not embedded) the issue tracker. Ribbon
 controls that stand for a window key fire `RUN_SHORTCUT_EVENT` with the id, and
 `App.svelte` runs the same entry of its key table.
 

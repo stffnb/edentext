@@ -398,7 +398,7 @@
             </button>
           {/if}
           <button data-cmd="shortcutsHelp" onclick={() => run(() => runShortcut('shortcutsHelp'))}>
-            <Icon name="settings" size={16} />{t().keys.title}
+            <Icon name="settings" size={16} />{t().keys.helpMenu}
             <span class="menu-key">{shortcutHint('shortcutsHelp')}</span>
           </button>
           <button data-cmd="about" onclick={() => run(onAbout)}>
