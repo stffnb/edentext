@@ -332,6 +332,7 @@ const es: Messages = {
       invalid: 'Este enlace está incompleto. Pídalo de nuevo.',
       closed: 'Sesión finalizada',
     },
+    limitsHint: 'Un enlace no se puede retirar y no es posible expulsar a nadie de la sesión: ambos enlaces funcionan hasta que se va la última persona. Para dejar fuera a alguien, inicie una sesión nueva y envíe enlaces nuevos.',
   },
   autoCorrect: {
     title: 'Corrección automática al escribir',

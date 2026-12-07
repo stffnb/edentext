@@ -155,6 +155,7 @@
           {/each}
         </div>
         {#if !view.reading}<p class="muted">{t().collab.linksHint}</p>{/if}
+        {#if !view.reading}<p class="muted" data-hint="limits">{t().collab.limitsHint}</p>{/if}
       {/if}
       <section class="peers">
         <h3><Icon name="people" size={14} />{t().collab.here}</h3>

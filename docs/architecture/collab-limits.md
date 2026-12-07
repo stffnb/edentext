@@ -51,7 +51,7 @@ By design or for later:
 
 - A reader can fill the room with connections of its own, as `MAX_PEERS` counts readers too; the relay's limits per address (`MAX_CONNS_PER_IP`, `DIALS_PER_MIN`) soften that.
 - Attributes inside a Yjs update are not checked one by one; what protects is the checks when rendering and the page's Content-Security-Policy.
-- A link holds as long as the session runs; locking someone out means starting a new session.
+- A session is ephemeral and its links final, by design: the relay stores nothing, so a session ends when the last tab leaves and cannot be reopened; both links hold as long as it runs, neither can be revoked or turned into the other, and nobody can be removed, since every writer holds the one signing key and every participant the read key. Locking someone out means leaving, starting a new session and sending new links; the share dialog says so under the links (`limitsHint`). Removing someone would take new keys for everyone else (a re-key frame sealed per remaining client), which needs clients told apart by keys of their own; outliving its participants would take a relay that stores, which is the reason against Yjs in `collab.md`.
 - The relay is trusted with the order of frames and the sender id it stamps; it can neither read nor forge their content.
 - A reader may replay a writer's signed frames, which pass their check: each costs the receiver a check and a no-op apply, unlimited so far.
 - Half-received frames at the relay count toward no budget: up to `MAX_CONNS` × `MAX_FRAME` (`relay/CLAUDE.md`).

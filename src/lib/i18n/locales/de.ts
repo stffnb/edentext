@@ -332,6 +332,7 @@ const de: Messages = {
       invalid: 'Dieser Link ist unvollständig. Bitte noch einmal anfordern.',
       closed: 'Sitzung beendet',
     },
+    limitsHint: 'Ein Link lässt sich nicht zurückziehen, und niemand kann aus der Sitzung entfernt werden: Beide Links gelten, bis die letzte Person gegangen ist. Wer jemanden aussperren will, startet eine neue Sitzung und verschickt neue Links.',
   },
   autoCorrect: {
     title: 'AutoKorrektur w\u00E4hrend der Eingabe',

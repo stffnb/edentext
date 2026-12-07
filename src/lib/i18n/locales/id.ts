@@ -332,6 +332,7 @@ const id: Messages = {
       invalid: 'Tautan ini tidak lengkap. Mintalah tautannya lagi.',
       closed: 'Sesi berakhir',
     },
+    limitsHint: 'Tautan tidak dapat ditarik kembali dan tidak ada yang dapat dikeluarkan dari sesi: kedua tautan berlaku sampai orang terakhir keluar. Untuk menutup akses seseorang, mulai sesi baru dan kirim tautan baru.',
   },
   autoCorrect: {
     title: 'Koreksi Otomatis saat mengetik',

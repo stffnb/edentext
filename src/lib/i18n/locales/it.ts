@@ -332,6 +332,7 @@ const it: Messages = {
       invalid: 'Questo link è incompleto. Richiedilo di nuovo.',
       closed: 'Sessione terminata',
     },
+    limitsHint: 'Un link non si può revocare e nessuno può essere rimosso dalla sessione: entrambi i link funzionano finché l\'ultima persona non è uscita. Per escludere qualcuno, avvia una nuova sessione e invia nuovi link.',
   },
   autoCorrect: {
     title: 'Correzione automatica durante la digitazione',

@@ -344,6 +344,7 @@ const pl: Messages = {
       invalid: 'Ten link jest niekompletny. Poproś o niego ponownie.',
       closed: 'Sesja zakończona',
     },
+    limitsHint: 'Linku nie można wycofać ani nikogo usunąć z sesji: oba linki działają, dopóki nie wyjdzie ostatnia osoba. Aby kogoś wykluczyć, rozpocznij nową sesję i wyślij nowe linki.',
   },
   autoCorrect: {
     title: 'Autokorekta podczas pisania',

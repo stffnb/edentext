@@ -336,6 +336,7 @@ const fr: Messages = {
       invalid: 'Ce lien est incomplet. Demandez-le à nouveau.',
       closed: 'Session terminée',
     },
+    limitsHint: 'Un lien ne peut pas être révoqué et personne ne peut être retiré de la session : les deux liens fonctionnent jusqu\'au départ de la dernière personne. Pour écarter quelqu\'un, démarrez une nouvelle session et envoyez de nouveaux liens.',
   },
   autoCorrect: {
     title: 'AutoCorrection pendant la saisie',

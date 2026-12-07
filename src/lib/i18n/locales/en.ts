@@ -333,6 +333,7 @@ const en = {
       invalid: 'This link is incomplete. Ask for it again.',
       closed: 'Session ended',
     },
+    limitsHint: 'A link cannot be taken back, and nobody can be removed from the session: both links work until the last person has left. To shut someone out, start a new session and send new links.',
   },
   autoCorrect: {
     title: 'AutoCorrect while typing',

@@ -332,6 +332,7 @@ const pt: Messages = {
       invalid: 'Esta ligação está incompleta. Peça-a novamente.',
       closed: 'Sessão terminada',
     },
+    limitsHint: 'Uma ligação não pode ser revogada e ninguém pode ser removido da sessão: ambas as ligações funcionam até a última pessoa sair. Para excluir alguém, inicie uma nova sessão e envie novas ligações.',
   },
   autoCorrect: {
     title: 'Correção automática ao escrever',
