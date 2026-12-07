@@ -664,6 +664,7 @@ const ko: Messages = {
     indentStep: '들여쓰기 단계(cm)',
     markerRight: '번호를 오른쪽에 맞춤',
     startAt: '시작 번호',
+    numberFormat: '번호 서식',
     multilevelAll: '다단계 번호 매기기(1, 1.1, 1.2.1)',
     numberingFromMultilevel: '다단계 번호 매기기에서 설정됨',
     headingParentStays: '모든 제목 스타일이 이 스타일을 기준으로 하므로 제거할 수 없습니다',

@@ -670,6 +670,7 @@ const en = {
     indentStep: 'Indent step (cm)',
     markerRight: 'Right-align label',
     startAt: 'Start at',
+    numberFormat: 'Number format',
     multilevelAll: 'Multilevel numbering (1, 1.1, 1.2.1)',
     numberingFromMultilevel: 'Set by the multilevel numbering',
     headingParentStays: 'All headings build on this style, so it cannot be removed',

@@ -671,6 +671,7 @@ const uk: Messages = {
     indentStep: 'Крок відступу (см)',
     markerRight: 'Вирівнювати номер за правим краєм',
     startAt: 'Почати з',
+    numberFormat: 'Формат номера',
     multilevelAll: 'Багаторівнева нумерація (1, 1.1, 1.2.1)',
     numberingFromMultilevel: 'Задається багаторівневою нумерацією',
     headingParentStays: 'На цьому стилі базуються всі заголовки, тому видалити його не можна',

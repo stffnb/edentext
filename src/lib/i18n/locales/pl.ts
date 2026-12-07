@@ -676,6 +676,7 @@ const pl: Messages = {
     indentStep: 'Krok wcięcia (cm)',
     markerRight: 'Wyrównaj etykietę do prawej',
     startAt: 'Rozpocznij od',
+    numberFormat: 'Format numeru',
     multilevelAll: 'Numerowanie wielopoziomowe (1, 1.1, 1.2.1)',
     numberingFromMultilevel: 'Ustalane przez numerowanie wielopoziomowe',
     headingParentStays: 'Wszystkie nagłówki są oparte na tym stylu, więc nie można go usunąć',

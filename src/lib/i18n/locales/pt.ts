@@ -660,6 +660,7 @@ const pt: Messages = {
     indentStep: 'Incremento do avanço (cm)',
     markerRight: 'Alinhar marca ou número à direita',
     startAt: 'Iniciar em',
+    numberFormat: 'Formato do número',
     multilevelAll: 'Numeração multinível (1, 1.1, 1.2.1)',
     numberingFromMultilevel: 'Definido pela numeração multinível',
     headingParentStays: 'Todos os títulos se baseiam neste estilo, por isso não pode ser removido',

@@ -20,12 +20,12 @@
   import { painterClick, painting } from '../../../editor/formatPainter.svelte';
   import { LINE_STYLES, canChangeIndent, changeIndent as stepIndent, setLineStyle as applyLineStyle } from '../../formatCommands';
   import { BULLET_TYPES } from '../../../utils/bulletListTypes';
-  import { formatOrdinal, orderedTypeDef, orderedTypesFor, sampleDir, type OrderedListType } from '../../../utils/orderedListTypes';
+  import { orderedTypesFor, sampleDir, type OrderedListType } from '../../../utils/orderedListTypes';
   import { effectiveOrderedTypeAt, inChapterHeading } from '../../../editor/extensions/orderedList';
   import { outlineIsEmpty } from '../../../styles/outlineNumbering';
   import { listStyleNameAt, numberingAt } from '../../../editor/extensions/listStyle';
   import { askNumberingValue, askNumberFormat, orderedListAt } from '../../../editor/numberingValue';
-  import type { ListStyle } from '../../../styles/listStyles';
+  import { listLevelMarker, type ListStyle } from '../../../styles/listStyles';
   import { isInHeaderCell } from '../../../editor/extensions/tableHeaderRow';
   import { cellRegionText } from '../../../editor/extensions/tableStyle';
   import { styleSheet } from '../../../styles/sheet.svelte';
@@ -186,11 +186,7 @@
   });
 
   function listStylePreview(s: ListStyle): string {
-    const def = s.levels[0];
-    if (def?.kind === 'bullet') return def.bulletChar ?? '•';
-    if (s.multilevel) return '1.1.';
-    const type = orderedTypeDef(def?.numType ?? 'decimal');
-    return formatOrdinal(def?.startAt ?? 1, type.numFormat) + type.numSuffix;
+    return s.multilevel ? '1.1.' : listLevelMarker(s, 1);
   }
 
   function applyListStyle(s: ListStyle, kind: 'bulletList' | 'orderedList') {

@@ -16,7 +16,7 @@ import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
 import { BulletList } from '../../src/lib/editor/extensions/bulletList';
 import { Indent } from '../../src/lib/editor/extensions/indent';
 import {
-  builtinListStyles, effectiveListLevel, listStyleMarginCm, listStyleOverridden,
+  builtinListStyles, effectiveListLevel, listLevelMarker, listStyleMarginCm, listStyleOverridden,
   MAX_LIST_LEVELS, type ListStyle,
 } from '../../src/lib/styles/listStyles';
 
@@ -95,6 +95,10 @@ describe('a named list style\'s label text', () => {
     expect(effectiveListLevel({}, true, steps, 1)).toMatchObject({ numPrefix: 'Step ', numSuffix: ':' });
     expect(effectiveListLevel({ numPrefix: '(' }, true, steps, 1)).toMatchObject({ numPrefix: '(', numSuffix: null });
     expect(listStyleOverridden({ type: 'orderedList', attrs: { listStyleName: 'Steps', numSuffix: ')' } })).toBe(true);
+  });
+  it('shows in the previews and pickers', () => {
+    expect(listLevelMarker(steps, 1)).toBe('Step 3:');
+    expect(listLevelMarker({ name: 'P', levels: [{ kind: 'number', numType: 'decimal', numPrefix: '(' }] }, 1)).toBe('(1.');
   });
   it.each([['odt', buildOdt, importOdt], ['docx', buildDocx, importDocx]] as const)('round-trips through %s', async (_f, build, read) => {
     const sheet = builtinStyleSheet();

@@ -662,6 +662,7 @@ const zhHans: Messages = {
     indentStep: '缩进步长（厘米）',
     markerRight: '编号右对齐',
     startAt: '起始编号',
+    numberFormat: '编号格式',
     multilevelAll: '多级编号（1、1.1、1.2.1）',
     numberingFromMultilevel: '由多级编号决定',
     headingParentStays: '所有标题都基于此样式，因此无法删除',

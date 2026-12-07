@@ -662,6 +662,7 @@ const de: Messages = {
     indentStep: 'Einzugsschritt (cm)',
     markerRight: 'Nummer rechtsbündig',
     startAt: 'Beginnen bei',
+    numberFormat: 'Zahlenformat',
     multilevelAll: 'Mehrstufige Nummerierung (1, 1.1, 1.2.1)',
     numberingFromMultilevel: 'Wird von der mehrstufigen Nummerierung vorgegeben',
     headingParentStays: 'Alle Überschriften bauen auf dieser Vorlage auf, deshalb lässt sie sich nicht entfernen',

@@ -670,6 +670,7 @@ const fr: Messages = {
     indentStep: 'Incrément de retrait (cm)',
     markerRight: 'Aligner l’étiquette à droite',
     startAt: 'Commencer à',
+    numberFormat: 'Format de numéro',
     multilevelAll: 'Numérotation à plusieurs niveaux (1, 1.1, 1.2.1)',
     numberingFromMultilevel: 'Défini par la numérotation à plusieurs niveaux',
     headingParentStays: 'Tous les titres reposent sur ce style : il ne peut pas être supprimé',

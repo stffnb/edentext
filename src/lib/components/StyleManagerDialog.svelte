@@ -15,9 +15,9 @@
     type OutlineFormat, type OutlineLevel,
   } from '../styles/outlineNumbering';
   import { formatLength, lengthAttrs, parseLength, withUnit } from '../i18n/lengthUnit.svelte';
-  import { listStyleMarginCm, MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/listStyles';
+  import { listLevelMarker, listStyleMarginCm, MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/listStyles';
   import { listStyleNameAt } from '../editor/extensions/listStyle';
-  import { formatOrdinal, orderedTypeDef, orderedTypesFor, sampleDir } from '../utils/orderedListTypes';
+  import { formatOrdinal, numAffixes, orderedTypeDef, orderedTypesFor, sampleDir } from '../utils/orderedListTypes';
   import { ltrIsland } from '../i18n/shortcut';
   import { BULLET_TYPES } from '../utils/bulletListTypes';
   import {
@@ -140,12 +140,20 @@
   }
 
   // The marker one item of a level shows — the preview's and the level picker's label.
-  function levelMarker(s: ListStyle, depth: number): string {
-    const def = s.levels[depth - 1];
-    if (def?.kind === 'bullet') return def.bulletChar ?? '•';
-    if (s.multilevel) return `${Array.from({ length: depth }, () => '1').join('.')}.`;
-    const type = orderedTypeDef(def?.numType ?? 'decimal');
-    return formatOrdinal(def?.startAt ?? 1, type.numFormat) + type.numSuffix;
+  const levelMarker = listLevelMarker;
+
+  // A number level's label as a format with `#` for the number, and back; the type's own
+  // suffix and no prefix stay unset, so a plain level keeps no affixes.
+  function levelFormat(def: ListLevelStyle): string {
+    const { prefix, suffix } = numAffixes(def, orderedTypeDef(def.numType ?? 'decimal'));
+    return `${prefix}#${suffix}`;
+  }
+  function setLevelFormat(def: ListLevelStyle, raw: string) {
+    const i = raw.indexOf('#');
+    if (i < 0 || raw.indexOf('#', i + 1) >= 0) return;
+    const prefix = raw.slice(0, i);
+    const suffix = raw.slice(i + 1);
+    editLevel({ numPrefix: prefix || undefined, numSuffix: suffix === orderedTypeDef(def.numType ?? 'decimal').numSuffix ? undefined : suffix });
   }
 
   // ---- chapter numbering: one document-wide definition, a level at a time.
@@ -752,6 +760,12 @@
                   onchange={(e) => editLevel({ startAt: num(e.currentTarget.value) })} />
               </label>
             </div>
+            {#if !lStyle.multilevel}
+              <label class="field" title={t().contextMenu.numberFormatLabel}>{t().styles.numberFormat}
+                <input dir="ltr" value={levelFormat(lLevel)} placeholder="#"
+                  onchange={(e) => setLevelFormat(lLevel, e.currentTarget.value)} />
+              </label>
+            {/if}
           {/if}
 
           <div class="row">

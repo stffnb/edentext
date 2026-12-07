@@ -9,8 +9,8 @@
   import { outlineIsEmpty } from '../styles/outlineNumbering';
   import { listStyleNameAt, numberingAt } from '../editor/extensions/listStyle';
   import { askNumberingValue, askNumberFormat, orderedListAt } from '../editor/numberingValue';
-  import { formatOrdinal, orderedTypeDef, sampleDir } from '../utils/orderedListTypes';
-  import type { ListStyle } from '../styles/listStyles';
+  import { sampleDir } from '../utils/orderedListTypes';
+  import { listLevelMarker, type ListStyle } from '../styles/listStyles';
   import { isInHeaderCell } from '../editor/extensions/tableHeaderRow';
   import { cellRegionText } from '../editor/extensions/tableStyle';
   import { blockStyleName } from '../editor/extensions/paragraphStyle';
@@ -140,11 +140,7 @@
 
   // The style's level-1 marker as the menu preview.
   function listStylePreview(s: ListStyle): string {
-    const def = s.levels[0];
-    if (def?.kind === 'bullet') return def.bulletChar ?? '•';
-    if (s.multilevel) return '1.1.';
-    const type = orderedTypeDef(def?.numType ?? 'decimal');
-    return formatOrdinal(def?.startAt ?? 1, type.numFormat) + type.numSuffix;
+    return s.multilevel ? '1.1.' : listLevelMarker(s, 1);
   }
 
   // Assign a named list style (clicking the active one clears it); creates the list

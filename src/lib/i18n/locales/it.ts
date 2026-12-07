@@ -660,6 +660,7 @@ const it: Messages = {
     indentStep: 'Passo del rientro (cm)',
     markerRight: 'Allinea il numero a destra',
     startAt: 'Inizia da',
+    numberFormat: 'Formato numero',
     multilevelAll: 'Numerazione a più livelli (1, 1.1, 1.2.1)',
     numberingFromMultilevel: 'Impostata dalla numerazione a più livelli',
     headingParentStays: 'Tutti i titoli si basano su questo stile, quindi non può essere rimosso',

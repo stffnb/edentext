@@ -660,6 +660,7 @@ const id: Messages = {
     indentStep: 'Langkah inden (cm)',
     markerRight: 'Label rata kanan',
     startAt: 'Mulai dari',
+    numberFormat: 'Format nomor',
     multilevelAll: 'Penomoran multitingkat (1, 1.1, 1.2.1)',
     numberingFromMultilevel: 'Ditentukan oleh penomoran multitingkat',
     headingParentStays: 'Semua judul dibangun dari gaya ini, sehingga tidak dapat dihapus',

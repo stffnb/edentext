@@ -663,6 +663,7 @@ const ja: Messages = {
     indentStep: 'インデント幅 (cm)',
     markerRight: '番号を右揃え',
     startAt: '開始番号',
+    numberFormat: '番号の書式',
     multilevelAll: 'アウトライン番号 (1, 1.1, 1.2.1)',
     numberingFromMultilevel: 'アウトライン番号で決まります',
     headingParentStays: 'すべての見出しがこのスタイルに基づいているため、削除できません',

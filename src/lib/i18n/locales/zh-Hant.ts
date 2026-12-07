@@ -663,6 +663,7 @@ const zhHant: Messages = {
     indentStep: '縮排間距（公分）',
     markerRight: '編號靠右對齊',
     startAt: '起始編號',
+    numberFormat: '編號格式',
     multilevelAll: '多階層編號（1、1.1、1.2.1）',
     numberingFromMultilevel: '由多階層編號決定',
     headingParentStays: '所有標題都以此樣式為基礎，因此無法移除',

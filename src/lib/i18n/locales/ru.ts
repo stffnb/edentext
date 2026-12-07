@@ -671,6 +671,7 @@ const ru: Messages = {
     indentStep: 'Шаг отступа (см)',
     markerRight: 'Выравнивать номер по правому краю',
     startAt: 'Начать с',
+    numberFormat: 'Формат номера',
     multilevelAll: 'Многоуровневая нумерация (1, 1.1, 1.2.1)',
     numberingFromMultilevel: 'Задаётся многоуровневой нумерацией',
     headingParentStays: 'На этом стиле основаны все заголовки, поэтому удалить его нельзя',

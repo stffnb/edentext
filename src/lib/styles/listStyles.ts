@@ -4,7 +4,7 @@
 // override its level.
 
 import { defaultBulletChar } from '../utils/bulletListTypes';
-import type { OrderedListType } from '../utils/orderedListTypes';
+import { formatOrdinal, numAffixes, orderedTypeDef, type OrderedListType } from '../utils/orderedListTypes';
 import type { MarkerFormat } from '../editor/extensions/listMarker';
 
 // One level. `indentCm` is this level's extra step past the level above (signed),
@@ -35,6 +35,17 @@ export type ListStyle = {
   multilevel?: boolean;
   levels: ListLevelStyle[]; // levels[0] = depth 1
 };
+
+/** The label one item of a level (1-based depth) shows: the previews' and pickers' text,
+ *  with the level's own text around the number. */
+export function listLevelMarker(s: ListStyle, depth: number): string {
+  const def = s.levels[depth - 1];
+  if (def?.kind === 'bullet') return def.bulletChar ?? '\u2022';
+  if (s.multilevel) return `${Array.from({ length: depth }, () => '1').join('.')}.`;
+  const type = orderedTypeDef(def?.numType ?? 'decimal');
+  const { prefix, suffix } = numAffixes(def, type);
+  return prefix + formatOrdinal(def?.startAt ?? 1, type.numFormat) + suffix;
+}
 
 export const MAX_LIST_LEVELS = 10; // ODF's ceiling; the DOCX writer emits the first 9
 // The deepest level a .docx numbers (w:ilvl 0–8), and so the deepest the editor indents to.

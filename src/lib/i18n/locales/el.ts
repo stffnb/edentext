@@ -671,6 +671,7 @@ const el: Messages = {
     indentStep: 'Βήμα εσοχής (cm)',
     markerRight: 'Δεξιά στοίχιση ετικέτας',
     startAt: 'Έναρξη από',
+    numberFormat: 'Μορφή αριθμού',
     multilevelAll: 'Αρίθμηση πολλών επιπέδων (1, 1.1, 1.2.1)',
     numberingFromMultilevel: 'Καθορίζεται από την αρίθμηση πολλών επιπέδων',
     headingParentStays: 'Όλες οι επικεφαλίδες βασίζονται σε αυτό το στυλ, γι’ αυτό δεν μπορεί να αφαιρεθεί',

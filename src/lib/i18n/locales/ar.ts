@@ -680,6 +680,7 @@ const ar: Messages = {
     indentStep: 'مقدار المسافة البادئة لكل مستوى (cm)',
     markerRight: 'محاذاة الترقيم إلى اليمين',
     startAt: 'البدء من',
+    numberFormat: 'تنسيق الرقم',
     multilevelAll: 'ترقيم متعدد المستويات (1، 1.1، 1.2.1)',
     numberingFromMultilevel: 'يحدده الترقيم متعدد المستويات',
     headingParentStays: 'كل العناوين مبنية على هذا النمط، لذا لا يمكن إزالته',

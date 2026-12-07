@@ -661,6 +661,7 @@ const es: Messages = {
     indentStep: 'Paso de sangría (cm)',
     markerRight: 'Alinear la etiqueta a la derecha',
     startAt: 'Iniciar en',
+    numberFormat: 'Formato de número',
     multilevelAll: 'Numeración multinivel (1, 1.1, 1.2.1)',
     numberingFromMultilevel: 'Lo determina la numeración multinivel',
     headingParentStays: 'Todos los títulos se basan en este estilo, por lo que no se puede quitar',
