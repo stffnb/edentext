@@ -55,6 +55,7 @@ import { effectiveOrderedDefAt, formatOrdinal, childCycle, orderedTypeDef, ROOT_
 import { clampListLevels, DOCX_LIST_LEVELS, effectiveListLevel, listStyleMarginCm, listStyleOverridden, type ListStyle as ListStyleDef } from '../styles/listStyles';
 import { outlineIsEmpty, type OutlineNumbering } from '../styles/outlineNumbering';
 import { defaultBulletChar, isSymbolFont, symbolFontChar } from '../utils/bulletListTypes';
+import { bakeCase, bakeZonesCase } from './bakeCase';
 import { normalizeColor, GENERATOR, mergeJoinedParagraphsJson, twinFontName, frameRank, labelledItems, type HfExport } from './odt';
 import { MAX_HEADING_LEVEL } from '../styles/headings';
 import { EMPTY_DOC_PROPERTIES, type DocProperties } from '../storage/docProperties';
@@ -4138,7 +4139,8 @@ export async function buildDocx(
   docJson = await rasterizeSvgImages(docJson);
   exportSheet = styles;
   exportPageRtl = rtl;
-  docJson = throughAtIndent(stampBookmarkEdges(alignDisplayFormulas(clampListLevels(docJson, DOCX_LIST_LEVELS))));
+  docJson = bakeCase(throughAtIndent(stampBookmarkEdges(alignDisplayFormulas(clampListLevels(docJson, DOCX_LIST_LEVELS)))));
+  if (hf) hf = bakeZonesCase(hf);
   exportSpacingModel = spacingModel;
   docFormulas = [];
   nextBookmarkId = 0;

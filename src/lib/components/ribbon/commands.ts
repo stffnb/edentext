@@ -16,8 +16,7 @@ export type RibbonCommand = { id: string; tab: Tab | Tab[] | null; label: (m: Me
 
 const c = (tab: Tab | Tab[] | null, id: string, label: (m: Messages) => string, via?: string): RibbonCommand => ({ id, tab, label, via });
 const FRAME: Tab[] = ['pictureFormat', 'shapeFormat'];
-const CASES = ['none', 'upper', 'lower', 'capitalize', 'smallCaps'] as const;
-const CASE_MODE = { none: 'none', upper: 'uppercase', lower: 'lowercase', capitalize: 'capitalize', smallCaps: 'smallCaps' } as const;
+const CASES = ['sentence', 'lower', 'upper', 'capitalize', 'toggle'] as const;
 const WRAPS = [['inline', 'wrapInline'], ['left', 'wrapLeft'], ['right', 'wrapRight'], ['topBottom', 'wrapTopBottom'], ['behind', 'wrapBehind'], ['front', 'wrapFront']] as const;
 const ORDERS = [['forward', 'orderForward'], ['backward', 'orderBackward'], ['front', 'orderFront'], ['back', 'orderBack']] as const;
 const INDEX_KINDS = ['toc', 'figures', 'tables', 'alphabetical', 'bibliography'] as const;
@@ -54,7 +53,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('home', 'changeCase', (m) => m.ribbon.case.title),
   c('home', 'textEffects', (m) => m.ribbon.textEffects.title),
   ...(['outline', 'shadow', 'glow', 'relief', 'hidden', 'clear'] as const).map((k) => c('home', `textEffects-${k}`, (m) => m.ribbon.textEffects[k], 'textEffects')),
-  ...CASES.map((k) => c('home', `case-${CASE_MODE[k]}`, (m) => m.ribbon.case[k], 'changeCase')),
+  ...CASES.map((k) => c('home', `case-${k}`, (m) => m.ribbon.case[k], 'changeCase')),
   c('home', 'bold', (m) => m.toolbar.bold),
   c('home', 'italic', (m) => m.toolbar.italic),
   c('home', 'underline', (m) => m.toolbar.underline),

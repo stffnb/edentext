@@ -11,7 +11,8 @@
   import { clipboardCommand, readClipboard } from '../../editor/contextMenuItems';
   import { painterClick, painting } from '../../editor/formatPainter.svelte';
   import { stepFontSize } from '../../editor/extensions/shortcuts';
-  import { OPEN_CHARACTER_DIALOG_EVENT, emphasisCss, hasTextEffect, type CapsMode, type Emphasis } from '../../editor/extensions/textEffects';
+  import { OPEN_CHARACTER_DIALOG_EVENT, emphasisCss, hasTextEffect, type Emphasis } from '../../editor/extensions/textEffects';
+  import { CASE_CHANGES, applyCase, type CaseChange } from '../../editor/changeCase';
   import TextEffectsMenu from './TextEffectsMenu.svelte';
   import TextEffectsIcon from './TextEffectsIcon.svelte';
   import { hasAsianLanguage, uniformBlockAttr } from '../../utils/selectionFormat';
@@ -46,13 +47,10 @@
     if (editor) void readClipboard(editor, plainOnly);
   }
 
-  const CASES: { mode: CapsMode | null; key: 'none' | 'upper' | 'lower' | 'capitalize' | 'smallCaps' }[] = [
-    { mode: null, key: 'none' },
-    { mode: 'uppercase', key: 'upper' },
-    { mode: 'lowercase', key: 'lower' },
-    { mode: 'capitalize', key: 'capitalize' },
-    { mode: 'smallCaps', key: 'smallCaps' },
-  ];
+  function setCase(mode: CaseChange) {
+    closeMenu();
+    if (editor) applyCase(editor, mode);
+  }
 
   // Chinese sets its emphasis dots below the characters, so that is the button's own.
   const EMPHASES: { mode: Emphasis | null; key: 'none' | 'dotBelow' | 'dotAbove' | 'circle' | 'disc' | 'accent' }[] = [
@@ -108,9 +106,9 @@
 <div class="toolbar-group">
   <IslandButton content={growIcon} cmd="growFont" title={`${t().toolbarExpanded.growFont} (${shortcutHint('fontGrow')})`} onclick={() => editor && stepFontSize(editor, 1)} />
   <IslandButton content={shrinkIcon} cmd="shrinkFont" title={`${t().toolbarExpanded.shrinkFont} (${shortcutHint('fontShrink')})`} onclick={() => editor && stepFontSize(editor, -1)} />
-  <IslandMenu id="case" icon="changeCase" cmd="changeCase" title={t().ribbon.case.title}>
-    {#each CASES as c}
-      <button data-cmd={`case-${c.mode ?? 'none'}`} onclick={() => setTextStyle({ caps: c.mode })}>{t().ribbon.case[c.key]}</button>
+  <IslandMenu id="case" icon="changeCase" cmd="changeCase" title={`${t().ribbon.case.title} (${shortcutHint('changeCase')})`}>
+    {#each CASE_CHANGES as c}
+      <button data-cmd={`case-${c}`} onclick={() => setCase(c)}>{t().ribbon.case[c]}</button>
     {/each}
   </IslandMenu>
   <IslandMenu id="textEffects" content={effectsIcon} cmd="textEffects" title={t().ribbon.textEffects.title}

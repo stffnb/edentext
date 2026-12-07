@@ -47,6 +47,8 @@
   let scale = $derived(typeof ts.textScale === 'number' ? ts.textScale : 100);
   let kerning = $derived(ts.kerning !== false);
   let hidden = $derived(ts.hidden === true);
+  // The case as a look (LibreOffice's Case box); Change Case rewrites the letters instead.
+  let caps = $derived(typeof ts.caps === 'string' ? ts.caps : '');
   let box = $derived.by(() => { const b = parseBorderAttr(ts.textBorder as string | null); return b && b !== 'none' ? b : null; });
   let padding = $derived(typeof ts.textBorderPadding === 'number' ? ts.textBorderPadding : 0);
 
@@ -148,6 +150,15 @@
           <ColorPicker editor={null} disabled={underline === 'none'} currentColor={underlineColor} defaultColor={underlineColor || '#000000'} title={t().characterDialog.underlineColor} chevronTitle={t().characterDialog.underlineColor}
             clearLabel={t().toolbarExpanded.noColor} onApply={(c) => editor && chain().setMark('underline', { lineColor: c }).run()} onClear={() => editor && chain().setMark('underline', { lineColor: null }).run()} icon={lineIcon} />
         </div>
+        <label class="row newline"><span>{t().characterDialog.caseLabel}</span>
+          <select value={caps} onchange={(e) => setRun({ caps: e.currentTarget.value || null })}>
+            <option value="">{t().characterDialog.caseNone}</option>
+            <option value="uppercase">{t().characterDialog.caseUpper}</option>
+            <option value="lowercase">{t().characterDialog.caseLower}</option>
+            <option value="capitalize">{t().characterDialog.caseCapitalize}</option>
+            <option value="smallCaps">{t().characterDialog.caseSmallCaps}</option>
+          </select>
+        </label>
       </div>
 
       <div class="grid" class:off={pane !== 'position'}>

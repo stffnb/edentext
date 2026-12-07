@@ -91,7 +91,8 @@ describe('matchesEvent', () => {
   it('distinguishes F3 from Shift+F3', () => {
     expect(matchesEvent(press({ key: 'F3' }), DEFAULT_SHORTCUTS.findNext)).toBe(true);
     expect(matchesEvent(press({ key: 'F3', shiftKey: true }), DEFAULT_SHORTCUTS.findNext)).toBe(false);
-    expect(matchesEvent(press({ key: 'F3', shiftKey: true }), DEFAULT_SHORTCUTS.findPrevious)).toBe(true);
+    expect(matchesEvent(press({ key: 'F3', shiftKey: true }), DEFAULT_SHORTCUTS.changeCase)).toBe(true);
+    expect(matchesEvent(press({ key: 'G', metaKey: true, shiftKey: true }), DEFAULT_SHORTCUTS.findPrevious)).toBe(true);
   });
 
   it('matches digits by code, so keyboard layouts cannot break zoom reset', () => {

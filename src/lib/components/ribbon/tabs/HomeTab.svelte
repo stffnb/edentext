@@ -27,7 +27,8 @@
   import { isInHeaderCell } from '../../../editor/extensions/tableHeaderRow';
   import { cellRegionText } from '../../../editor/extensions/tableStyle';
   import { styleSheet } from '../../../styles/sheet.svelte';
-  import { OPEN_CHARACTER_DIALOG_EVENT, emphasisCss, hasTextEffect, type CapsMode, type Emphasis, type LineStyle } from '../../../editor/extensions/textEffects';
+  import { OPEN_CHARACTER_DIALOG_EVENT, emphasisCss, hasTextEffect, type Emphasis, type LineStyle } from '../../../editor/extensions/textEffects';
+  import { CASE_CHANGES, applyCase, type CaseChange } from '../../../editor/changeCase';
   import TextEffectsMenu from '../../toolbar/TextEffectsMenu.svelte';
   import TextEffectsIcon from '../../toolbar/TextEffectsIcon.svelte';
   import type { StyleFamily } from '../../../styles/styleSheet';
@@ -102,17 +103,9 @@
   const toggleSuper = () => editor?.chain().focus().unsetSubscript().toggleSuperscript().run();
   const toggleSub = () => editor?.chain().focus().unsetSuperscript().toggleSubscript().run();
 
-  const CASES: { mode: CapsMode | null; label: string }[] = $derived([
-    { mode: null, label: t().ribbon.case.none },
-    { mode: 'uppercase', label: t().ribbon.case.upper },
-    { mode: 'lowercase', label: t().ribbon.case.lower },
-    { mode: 'capitalize', label: t().ribbon.case.capitalize },
-    { mode: 'smallCaps', label: t().ribbon.case.smallCaps },
-  ]);
-
-  function setCase(mode: CapsMode | null) {
+  function setCase(mode: CaseChange) {
     closeMenu();
-    editor?.chain().focus().setMark('textStyle', { caps: mode }).run();
+    if (editor) applyCase(editor, mode);
   }
 
   // Chinese sets its emphasis dots below the characters, so that is the button's own.
@@ -252,11 +245,11 @@
       <RibbonButton cmd="growFont" title={t().toolbarExpanded.growFont} content={growIcon} onclick={() => editor && stepFontSize(editor, 1)} />
       <RibbonButton cmd="shrinkFont" title={t().toolbarExpanded.shrinkFont} content={shrinkIcon} onclick={() => editor && stepFontSize(editor, -1)} />
       <div class="rb-menu-wrap" use:clickOutside={'case'}>
-        <RibbonButton cmd="changeCase" icon="changeCase" title={t().ribbon.case.title} active={isMenuOpen('case')} caret onclick={() => toggleMenu('case')} />
+        <RibbonButton cmd="changeCase" icon="changeCase" title={`${t().ribbon.case.title} (${shortcutHint('changeCase')})`} active={isMenuOpen('case')} caret onclick={() => toggleMenu('case')} />
         {#if isMenuOpen('case')}
           <div class="ribbon-menu" use:anchored role="menu">
-            {#each CASES as c}
-              <button data-cmd={`case-${c.mode ?? 'none'}`} onclick={() => setCase(c.mode)}>{c.label}</button>
+            {#each CASE_CHANGES as c}
+              <button data-cmd={`case-${c}`} onclick={() => setCase(c)}>{t().ribbon.case[c]}</button>
             {/each}
           </div>
         {/if}

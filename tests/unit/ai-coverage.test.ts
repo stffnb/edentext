@@ -393,8 +393,8 @@ const RIBBON: Record<string, Entry> = {
   paste: same('text'), cut: same('mark:deletion'), copy: UI, formatPainter: UI, pastePlain: same('text'),
   growFont: same('mark:textStyle.fontSize'), shrinkFont: same('mark:textStyle.fontSize'),
   fontFamily: same('mark:textStyle.fontFamily'), fontSize: same('mark:textStyle.fontSize'),
-  changeCase: same('mark:textStyle.caps'), 'case-none': same('mark:textStyle.caps'), 'case-uppercase': same('mark:textStyle.caps'),
-  'case-lowercase': same('mark:textStyle.caps'), 'case-capitalize': same('mark:textStyle.caps'), 'case-smallCaps': same('mark:textStyle.caps'),
+  ...Object.fromEntries(['changeCase', 'case-sentence', 'case-lower', 'case-upper', 'case-capitalize', 'case-toggle']
+    .map((id) => [id, na('rewrites the letters themselves; the model writes text in the case it wants')])),
   bold: same('mark:bold'), italic: same('mark:italic'), underline: same('mark:underline'), strike: same('mark:strike'),
   subscript: same('mark:subscript'), superscript: same('mark:superscript'), emphasis: same('mark:textStyle.emphasis'),
   textEffects: same('mark:textStyle.shadow'),

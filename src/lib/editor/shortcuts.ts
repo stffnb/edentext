@@ -18,6 +18,8 @@ export const DEFAULT_SHORTCUTS = {
   characterDialog: 'Mod-d',
   fontGrow: 'Mod-Shift-.',
   fontShrink: 'Mod-Shift-,',
+  // Word's key: cycles the selection (the word at the caret) through the cases it rewrites.
+  changeCase: 'Shift-F3',
   clearFormatting: 'Mod-m',
   clearFormattingAlt: 'Mod-Space',
 
@@ -76,7 +78,8 @@ export const DEFAULT_SHORTCUTS = {
   find: 'Mod-f',
   replace: 'Mod-h',
   findNext: 'F3',
-  findPrevious: 'Shift-F3',
+  // Shift+F3 is Change Case; the find bar also takes Shift+Enter, as LibreOffice's does.
+  findPrevious: 'Mod-Shift-g',
   formattingMarks: 'Mod-F10',
   // LibreOffice's Navigator key; Word has none for its Navigation pane.
   navigator: 'F5',

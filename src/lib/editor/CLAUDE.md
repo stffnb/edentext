@@ -59,6 +59,7 @@ the tooltips (via `withShortcut`, which localizes Ctrl/Shift/Alt and swaps in �
   collides with zoom; formatting marks use LO's `Ctrl+F10` (Word's `Ctrl+Shift+8` is
   TipTap's bullet list). `Ctrl+N` is unbindable in Chrome and therefore absent.
 - `updateFields` is F9 in both word processors: every index, cross-reference and automatic date/time (`extensions/updateFields.ts`).
+- `changeCase` is Word's Shift+F3 (`changeCase.ts`), so find previous is Ctrl/Cmd+Shift+G, beside Shift+Enter in the find bar.
 - `recordChanges` is LibreOffice's Ctrl+Shift+C; Word's Ctrl+Shift+E is TipTap's centring.
 - `newComment` is Word's Ctrl+Alt+M, in `App.svelte`'s window handler. `matchesEvent` refuses Ctrl+Alt+letter (no Cmd) whose `event.key` is another character: that is AltGr typing one (German µ, Polish ś).
 - `moveBlockUp/Down` and `outlinePromote/Demote` are Word's Alt+Shift+arrows, Ctrl+Shift+arrows on a Mac (`OUTLINE`), where Option+Shift+arrows select by word and paragraph; `shortcutHint` shows a Mac's literal Ctrl as ⌃ and arrows as ↑↓←→.
