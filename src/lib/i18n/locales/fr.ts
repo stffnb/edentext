@@ -58,6 +58,8 @@ const fr: Messages = {
     grammar: 'Vérification grammaticale',
     spellLanguageHint: 'Pour tout le document ; enregistrée avec le fichier',
     autoCorrectHint: 'Guillemets, tirets, majuscules et table de remplacement',
+    defaultFont: 'Police par défaut des nouveaux documents',
+    defaultFontHint: 'Le style de paragraphe par défaut de chaque nouveau document utilise cette police. Laissez vide pour Liberation Serif 12 pt.',
     open: 'Ouvrir…',
     rulerHint: 'Retraits et tabulations au-dessus de la page, marges sur le côté',
     formattingMarksHint: 'Marques de paragraphe, espaces et tabulations à l’écran',

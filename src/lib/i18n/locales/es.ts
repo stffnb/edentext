@@ -54,6 +54,8 @@ const es: Messages = {
     grammar: 'Revisión gramatical',
     spellLanguageHint: 'Para todo el documento; se guarda con el archivo',
     autoCorrectHint: 'Comillas, guiones, mayúsculas y la tabla de sustituciones',
+    defaultFont: 'Fuente predeterminada para documentos nuevos',
+    defaultFontHint: 'El estilo de párrafo predeterminado de cada documento nuevo empieza con esta fuente. Déjelo vacío para usar Liberation Serif 12 pt.',
     open: 'Abrir…',
     rulerHint: 'Sangrías y tabulaciones encima de la página, márgenes al lado',
     formattingMarksHint: 'Marcas de párrafo, espacios y tabulaciones en pantalla',

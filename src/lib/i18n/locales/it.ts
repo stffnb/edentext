@@ -54,6 +54,8 @@ const it: Messages = {
     grammar: 'Controllo grammaticale',
     spellLanguageHint: 'Per tutto il documento; viene salvata nel file',
     autoCorrectHint: 'Virgolette, trattini, maiuscole e tabella delle sostituzioni',
+    defaultFont: 'Carattere predefinito per i nuovi documenti',
+    defaultFontHint: 'Lo stile di paragrafo predefinito di ogni nuovo documento parte con questo carattere. Lascia vuoto per Liberation Serif 12 pt.',
     open: 'Apri…',
     rulerHint: 'Rientri e tabulazioni sopra la pagina, margini a lato',
     formattingMarksHint: 'Segni di paragrafo, spazi e tabulazioni sullo schermo',

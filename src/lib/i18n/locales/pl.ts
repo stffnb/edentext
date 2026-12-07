@@ -66,6 +66,8 @@ const pl: Messages = {
     grammar: 'Sprawdzanie gramatyki',
     spellLanguageHint: 'Dla całego dokumentu; zapisywany razem z plikiem',
     autoCorrectHint: 'Cudzysłowy, myślniki, wielkie litery i tabela zamian',
+    defaultFont: 'Domyślna czcionka nowych dokumentów',
+    defaultFontHint: 'Domyślny styl akapitu każdego nowego dokumentu używa tej czcionki. Pozostaw puste, aby użyć Liberation Serif 12 pt.',
     open: 'Otwórz…',
     rulerHint: 'Wcięcia i tabulatory nad stroną, marginesy z boku',
     formattingMarksHint: 'Znaki akapitu, spacje i tabulatory na ekranie',

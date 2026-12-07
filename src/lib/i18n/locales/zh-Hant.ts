@@ -56,6 +56,8 @@ const zhHant: Messages = {
     grammar: '文法檢查',
     spellLanguageHint: '套用於整份文件，隨檔案一併儲存',
     autoCorrectHint: '引號、破折號、大寫和取代表',
+    defaultFont: '新文件的預設字型',
+    defaultFontHint: '每份新文件的預設段落樣式都使用此字型。留空則使用 Liberation Serif 12 點。',
     open: '開啟…',
     rulerHint: '頁面上方顯示縮排和定位點，側邊顯示邊界',
     formattingMarksHint: '螢幕上的段落標記、空格和定位字元',

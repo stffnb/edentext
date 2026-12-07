@@ -54,6 +54,8 @@ const id: Messages = {
     grammar: 'Pemeriksaan tata bahasa',
     spellLanguageHint: 'Untuk seluruh dokumen; disimpan bersama file',
     autoCorrectHint: 'Tanda kutip, tanda pisah, huruf kapital, dan tabel penggantian',
+    defaultFont: 'Font bawaan untuk dokumen baru',
+    defaultFontHint: 'Gaya paragraf bawaan setiap dokumen baru memakai font ini. Kosongkan untuk Liberation Serif 12 pt.',
     open: 'Buka…',
     rulerHint: 'Inden dan penghentian tab di atas halaman, margin di sampingnya',
     formattingMarksHint: 'Tanda paragraf, spasi, dan tab di layar',

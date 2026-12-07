@@ -55,7 +55,7 @@
   import { noteSettings, setNoteSettings } from './lib/storage/notes.svelte';
   import { OPEN_COMPARE_EVENT, OPEN_RECORD_LOCK_EVENT, recordChanges, recordLock, setRecordChanges, setRecordLock } from './lib/storage/trackChanges.svelte';
   import { DEFAULT_NOTE_SETTINGS, type NoteSettings } from './lib/storage/noteSettings';
-  import { builtinStyleSheet, setFontClasses, visibleStyles, type StyleFamily, type StyleSheet } from './lib/styles/styleSheet';
+  import { setFontClasses, visibleStyles, type StyleFamily, type StyleSheet } from './lib/styles/styleSheet';
   import { applySetup, mergeSection, sectionCount, setupOf, withSection, withSectionProps, type DocSetup, type FirstSection } from './lib/components/sectionSetup';
   import { pageSetup } from './lib/components/pageSetupScope.svelte';
   import { loadHfDoc, saveHfDoc, hfIsEmpty, spreadMargins, HF_ZONE_KEYS, EMPTY_HF_SET, loadExtraHfSections, saveExtraHfSections, loadHfPictures, linkZones, type HfDoc, type HfZone, type HfSet, type HfDistances } from './lib/storage/headerFooter';
@@ -147,6 +147,7 @@
   import { noteEmbeddedFonts } from './lib/components/ribbon/fontList.svelte';
   import { OPEN_COMMAND_SEARCH_EVENT } from './lib/components/ribbon/commands';
   import { OPEN_CHARACTER_DIALOG_EVENT } from './lib/editor/extensions/textEffects';
+  import { newDocumentStyleSheet } from './lib/storage/defaultFont.svelte';
 
   // launchQueue is not in lib.dom yet; reach it through this shape.
   type WithLaunchQueue = Window & {
@@ -1074,7 +1075,8 @@
     passwordLost = false;
     lossNoticed = false;
     // Styles and note settings live in the document, so a new one starts from the built-ins
-    setStyleSheet(builtinStyleSheet());
+    // (the default style in the font Settings names; a file or template replaces the sheet).
+    setStyleSheet(newDocumentStyleSheet());
     setNoteSettings(DEFAULT_NOTE_SETTINGS);
   }
 

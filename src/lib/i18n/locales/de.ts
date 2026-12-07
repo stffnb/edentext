@@ -54,6 +54,8 @@ const de: Messages = {
     grammar: 'Grammatikprüfung',
     spellLanguageHint: 'Für das ganze Dokument; wird mit der Datei gespeichert',
     autoCorrectHint: 'Anführungszeichen, Striche, Großschreibung und die Ersetzungstabelle',
+    defaultFont: 'Standardschrift für neue Dokumente',
+    defaultFontHint: 'Die Standard-Absatzvorlage jedes neuen Dokuments beginnt mit dieser Schrift. Leer lassen für Liberation Serif 12 pt.',
     open: 'Öffnen…',
     rulerHint: 'Einzüge und Tabstopps über der Seite, Ränder daneben',
     formattingMarksHint: 'Absatzmarken, Leerzeichen und Tabulatoren am Bildschirm',

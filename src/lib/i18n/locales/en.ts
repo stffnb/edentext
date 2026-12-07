@@ -55,6 +55,8 @@ const en = {
     grammar: 'Grammar check',
     spellLanguageHint: 'For the whole document; saved with the file',
     autoCorrectHint: 'Quotes, dashes, capitals and the replacement table',
+    defaultFont: 'Default font for new documents',
+    defaultFontHint: 'The default paragraph style of every new document starts in this font. Leave it empty for Liberation Serif 12 pt.',
     open: 'Open…',
     rulerHint: 'Indents and tab stops above the page, margins beside it',
     formattingMarksHint: 'Paragraph marks, spaces and tabs on screen',

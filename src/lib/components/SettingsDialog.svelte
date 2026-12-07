@@ -9,6 +9,8 @@
   import { grammarEnabled, setGrammarEnabled } from '../spell/grammar.svelte';
   import { autoLanguage, setAutoLanguage } from '../spell/detect.svelte';
   import { numberRecognition, setNumberRecognition } from '../storage/tableOptions.svelte';
+  import { defaultFont, setDefaultFont } from '../storage/defaultFont.svelte';
+  import { recentFonts, WEB_SAFE_FONTS } from './ribbon/fontList.svelte';
   import { dictationHostOff, dictationSettings, setDictation, type DictationService } from '../storage/dictation.svelte';
   import { inDesktopApp } from '../storage/desktopFiles';
   import { dictationServer, dictationService, dictationServices, dictationSupported } from '../dictation/session.svelte';
@@ -386,6 +388,20 @@
           {/if}
           {/if}
           <div class="row">
+            <div class="info"><div class="name">{t().settings.defaultFont}</div><div class="desc">{t().settings.defaultFontHint}</div></div>
+            <div class="pair">
+              <input class="field short" type="text" dir="ltr" spellcheck="false" list="settings-default-fonts" placeholder="Liberation Serif"
+                aria-label={t().toolbarExpanded.fontName} value={defaultFont().fontFamily ?? ''}
+                onchange={(e) => setDefaultFont({ ...defaultFont(), fontFamily: e.currentTarget.value })} />
+              <datalist id="settings-default-fonts">
+                {#each [...new Set([...recentFonts(), ...WEB_SAFE_FONTS])] as f (f)}<option value={f}></option>{/each}
+              </datalist>
+              <input class="num" type="number" min="1" max="400" step="0.5" placeholder="12" aria-label={t().toolbarExpanded.fontSize}
+                value={defaultFont().fontSizePt ?? ''}
+                onchange={(e) => setDefaultFont({ ...defaultFont(), fontSizePt: Number(e.currentTarget.value) || undefined })} />
+            </div>
+          </div>
+          <div class="row">
             <div class="info"><div class="name">{t().table.numberRecognition}</div><div class="desc">{t().table.numberRecognitionHint}</div></div>
             <Toggle label={t().table.numberRecognition} checked={numberRecognition()} onchange={setNumberRecognition} />
           </div>
@@ -673,6 +689,8 @@
   .num { width: 64px; padding: 5px 8px; }
   .field { width: 230px; padding: 5px 8px; }
   .field.short { width: 100px; }
+  .pair { display: flex; gap: 6px; flex-shrink: 0; }
+  .pair .field.short { width: 150px; }
   .field:disabled, select:disabled { opacity: 0.45; cursor: default; }
   .desc.ok { color: var(--w-accent); font-weight: 600; }
   .command { display: grid; grid-template-columns: 150px 1fr auto; gap: 6px; align-items: start; }

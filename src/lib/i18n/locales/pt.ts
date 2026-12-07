@@ -54,6 +54,8 @@ const pt: Messages = {
     grammar: 'Verificação gramatical',
     spellLanguageHint: 'Para todo o documento; guardado com o ficheiro',
     autoCorrectHint: 'Aspas, travessões, maiúsculas e a tabela de substituições',
+    defaultFont: 'Tipo de letra predefinido para novos documentos',
+    defaultFontHint: 'O estilo de parágrafo predefinido de cada novo documento começa com este tipo de letra. Deixe vazio para Liberation Serif 12 pt.',
     open: 'Abrir…',
     rulerHint: 'Avanços e tabulações acima da página, margens ao lado',
     formattingMarksHint: 'Marcas de parágrafo, espaços e tabulações no ecrã',

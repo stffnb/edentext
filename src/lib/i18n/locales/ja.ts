@@ -56,6 +56,8 @@ const ja: Messages = {
     grammar: '文法チェック',
     spellLanguageHint: '文書全体に適用され、ファイルと一緒に保存されます',
     autoCorrectHint: '引用符、ダッシュ、大文字、置換テーブル',
+    defaultFont: '新規文書の既定のフォント',
+    defaultFontHint: '新しい文書の既定の段落スタイルはこのフォントで始まります。空欄にすると Liberation Serif 12 pt になります。',
     open: '開く…',
     rulerHint: 'ページの上にインデントとタブ位置、横に余白',
     formattingMarksHint: '画面上の段落記号、スペース、タブ',

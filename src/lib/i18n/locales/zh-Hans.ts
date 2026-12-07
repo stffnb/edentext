@@ -55,6 +55,8 @@ const zhHans: Messages = {
     grammar: '语法检查',
     spellLanguageHint: '适用于整个文档，随文件一起保存',
     autoCorrectHint: '引号、破折号、大写和替换表',
+    defaultFont: '新文档的默认字体',
+    defaultFontHint: '每个新文档的默认段落样式都使用此字体。留空则使用 Liberation Serif 12 磅。',
     open: '打开…',
     rulerHint: '页面上方显示缩进和制表位，侧边显示页边距',
     formattingMarksHint: '屏幕上的段落标记、空格和制表符',

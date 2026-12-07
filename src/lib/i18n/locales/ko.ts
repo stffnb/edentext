@@ -56,6 +56,8 @@ const ko: Messages = {
     grammar: '문법 검사',
     spellLanguageHint: '문서 전체에 적용되며 파일과 함께 저장됩니다',
     autoCorrectHint: '따옴표, 대시, 대문자 및 바꾸기 목록',
+    defaultFont: '새 문서의 기본 글꼴',
+    defaultFontHint: '새 문서마다 기본 단락 스타일이 이 글꼴로 시작합니다. 비워 두면 Liberation Serif 12pt가 사용됩니다.',
     open: '열기…',
     rulerHint: '페이지 위에는 들여쓰기와 탭 위치, 옆에는 여백',
     formattingMarksHint: '화면에 단락 기호, 공백 및 탭 표시',
