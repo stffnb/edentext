@@ -1268,6 +1268,8 @@ export async function runTurn(opts: {
   context?: string;
   /** Tools chat mode offers beyond reading, as a comment's question needs reply_comment. */
   allow?: string[];
+  /** Called as a round's tools start (true) and once they are done (false), awaited. */
+  onTools?: (running: boolean) => void | Promise<void>;
 }): Promise<string> {
   const { editor } = opts;
   const chat = opts.cfg.mode === 'chat';
@@ -1283,7 +1285,10 @@ export async function runTurn(opts: {
     setLanguage: h.setLanguage && ((c) => { reflowed = true; h.setLanguage!(c); }),
   };
   const ctx: TurnContext = { editor, blocks, mapping: new Mapping(), author: opts.author, commentIds: comments(editor.state.doc).map((c) => c.id), changeIds: trackedChanges(editor.state.doc).map((r) => r.id), host, allowed, confirm: (msg) => window.confirm(msg) };
-  const track = ({ transaction }: { transaction: Transaction }) => ctx.mapping.appendMapping(transaction.mapping);
+  // A plugin's appended repair moves positions too.
+  const track = ({ transaction, appendedTransactions }: { transaction: Transaction; appendedTransactions?: Transaction[] }) => {
+    for (const tr of [transaction, ...(appendedTransactions ?? [])]) ctx.mapping.appendMapping(tr.mapping);
+  };
   editor.on('transaction', track);
   const preface = opts.context ? `${opts.context}\n\n---\n\n` : '';
   const turn: ChatMessage[] = [{ role: 'user', content: `${serializeDoc(editor.state, blocks, docBudget(opts.cfg), pageLayout(editor.view, blocks))}\n\n---\n\n${preface}${opts.question}` }];
@@ -1297,13 +1302,18 @@ export async function runTurn(opts: {
       if (!res.toolCalls.length) break;
       const before = editor.state.doc;
       reflowed = false;
-      for (const call of res.toolCalls) {
-        if (opts.signal.aborted) break;
-        const r = runTool(ctx, call);
-        // A style changes the layout without touching the document.
-        if (call.name === 'set_style' && r.result.startsWith('ok')) reflowed = true;
-        if (r.summary) opts.onTool(r.summary);
-        turn.push({ role: 'tool', id: call.id, content: r.result });
+      await opts.onTools?.(true);
+      try {
+        for (const call of res.toolCalls) {
+          if (opts.signal.aborted) break;
+          const r = runTool(ctx, call);
+          // A style changes the layout without touching the document.
+          if (call.name === 'set_style' && r.result.startsWith('ok')) reflowed = true;
+          if (r.summary) opts.onTool(r.summary);
+          turn.push({ role: 'tool', id: call.id, content: r.result });
+        }
+      } finally {
+        await opts.onTools?.(false);
       }
       // After a round that changed the text or the page, the settled layout tells the
       // model how long the document now is, so "two pages" is something it can check.

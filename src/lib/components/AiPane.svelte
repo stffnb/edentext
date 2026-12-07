@@ -8,8 +8,9 @@
   type Proposal = { kind: Command['kind']; target: Target; applied: boolean };
   // `historyAt`: the history's length when a question was sent, so editing or regenerating
   // it cuts the history there; `revs`: the tracked changes a reply made; `files` and
-  // `context`: the files a question came with and their text, which is never stored.
-  type Entry = { role: 'user' | 'assistant'; text: string; tools: string[]; error: string; proposal?: Proposal; historyAt?: number; revs?: string[]; files?: string[]; context?: string };
+  // `context`: the files a question came with and their text, which is never stored;
+  // `direct`: the key of what the reply changed directly (`TurnChanges`), held while the pane is open.
+  type Entry = { role: 'user' | 'assistant'; text: string; tools: string[]; error: string; proposal?: Proposal; historyAt?: number; revs?: string[]; direct?: string; files?: string[]; context?: string };
 
   // The conversation outlives the pane being closed and a reload: it is kept with the document.
   const stored = loadAiChat<{ entries: Entry[]; history: ChatMessage[] }>();
@@ -34,7 +35,7 @@
 
 <script lang="ts">
   import type { Editor } from '@tiptap/core';
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { t } from '../i18n/i18n.svelte';
   import { aiConfig, aiSettings, docBudget, setAi } from '../storage/ai.svelte';
   import { showChanges, setShowChanges } from '../storage/markup.svelte';
@@ -46,6 +47,9 @@
   import { splitDocumentHtml } from '../ai/dialect';
   import { COMMANDS, captureTarget, commandLabel, commandName, commandRequest, expandCustom, insertAtCursor, insertBelowTarget, parseCommand, replaceTarget, uiLanguage } from '../ai/commands';
   import { runTurn, startRequest, endRequest, type AiHost } from '../ai/tools';
+  import { TurnChanges } from '../ai/turnChanges';
+  import { flushPending } from '../editor/extensions/stateHistory';
+  import { RECORDING } from '../editor/extensions/trackChanges';
   import { readSource, sourcesBlock, SOURCE_ACCEPT, type Source } from '../ai/sources';
   import { LANGUAGES } from '../storage/documentLanguage';
   import Icon from './ribbon/Icon.svelte';
@@ -184,6 +188,14 @@
           onTool: (s) => reply.tools.push(s),
           signal: mine.signal,
           takeQueued: () => { const q = queued; queued = []; if (q.length) reply = startReply(); return q; },
+          // A round's direct changes are the reply's; the stores' steps land before it ends.
+          onTools: async (running) => {
+            if (running) return void changes?.begin(reply.direct ??= `d${Date.now()}-${++directSeq}`);
+            await tick();
+            flushPending();
+            changes?.end();
+            heldVersion++;
+          },
         });
       } catch (e) {
         if (!isAbort(e)) reply.error = aiErrorText(e, t().ai.errors, cfg.endpoint);
@@ -245,12 +257,37 @@
   });
   const pending = (e: Entry) => e.revs?.filter((id) => pendingIds.has(id)) ?? [];
 
+  // What the replies changed directly, which Undo takes back with their revisions.
+  let changes: TurnChanges | null = null;
+  let directSeq = 0;
+  let heldVersion = $state(0);
+  $effect(() => {
+    const ed = editor;
+    if (!ed) return;
+    const held = new TurnChanges(ed);
+    changes = held;
+    return () => { held.destroy(); if (changes === held) changes = null; };
+  });
+  const direct = (e: Entry) => { void heldVersion; return e.direct ? changes?.count(e.direct) ?? 0 : 0; };
+  const unsettled = (e: Entry) => pending(e).length + direct(e);
+
   // Keep or discard everything one reply changed, in one undoable step.
   function settle(e: Entry, accept: boolean) {
     const ids = pending(e);
-    if (!editor || !ids.length) return;
+    const key = e.direct;
+    if (!editor || (!ids.length && !direct(e))) return;
     const ready = editor;
-    whenUnlocked(() => (accept ? ready.commands.acceptRevision(ids) : ready.commands.rejectRevision(ids)));
+    whenUnlocked(() => {
+      if (accept) {
+        if (ids.length) ready.commands.acceptRevision(ids);
+        if (key) changes?.keep(key);
+      } else {
+        let chain = ready.chain();
+        if (ids.length) chain = chain.rejectRevision(ids);
+        chain.command(({ tr }) => { if (key) changes?.undo(key, tr); tr.setMeta(RECORDING, true); return true; }).run();
+      }
+      heldVersion++;
+    });
   }
 
   // Sends question i again, as typed or edited: the replies after it go, and with them
@@ -473,9 +510,9 @@
           {#each e.tools as line, k (k)}<div class="tool">✓ {line}</div>{/each}
           {#if e.error}<div class="error" role="alert">{e.error}</div>{/if}
           {#if busy && i === replying}<div class="working" role="status"><span class="spinner" aria-hidden="true"></span>{t().ai.working}</div>{/if}
-          {#if pending(e).length && !(busy && i === replying)}
+          {#if unsettled(e) && !(busy && i === replying)}
             <div class="acts round">
-              <span class="tool">{t().ai.pendingChanges(pending(e).length)}</span>
+              <span class="tool">{t().ai.pendingChanges(unsettled(e))}</span>
               <button class="act primary" onclick={() => settle(e, true)}>{t().ai.keepChanges}</button>
               <button class="act" onclick={() => settle(e, false)}>{t().ai.undoChanges}</button>
             </div>

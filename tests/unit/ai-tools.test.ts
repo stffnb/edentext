@@ -12,6 +12,7 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import { comments } from '../../src/lib/editor/extensions/comment';
 import { answerComment, mentionsAi, runTool, runTurn, type AiHost, type PageSetup, type TurnContext } from '../../src/lib/ai/tools';
 import type { ToolCall } from '../../src/lib/ai/client';
+import { TurnChanges } from '../../src/lib/ai/turnChanges';
 
 const AI = 'AI';
 
@@ -570,6 +571,33 @@ describe('runTurn', () => {
     editor.state.doc.descendants((n) => { note ??= n.type.name === 'note' ? n : null; return !note; });
     expect(note!.textContent).toBe('Source, 2024.');
     expect(texts(editor)).toContain('Claim{footnote} here.');
+    editor.destroy();
+  });
+});
+
+describe('a reply\'s direct changes', () => {
+  it('takes back table actions, cleared formatting and comments, past a later edit', () => {
+    const editor = makeEditor('<p><strong>Bold</strong> text</p><table><tr><td><p>a</p></td><td><p>b</p></td></tr></table>');
+    const changes = new TurnChanges(editor);
+    changes.begin('r1');
+    const ctx = turn(editor);
+    for (const [name, args] of [['table', { paragraph: 2, action: 'delete_column' }], ['format', { from: 1, clear: true }], ['add_comment', { paragraph: 1, text: 'Why?' }]] as const) {
+      expect(runTool(ctx, call(name, args)).result).toBe('ok');
+    }
+    changes.end();
+    expect(changes.count('r1')).toBeGreaterThan(0);
+    // The user types at the start afterwards; Undo keeps that.
+    editor.commands.insertContentAt(1, 'New ');
+    const tr = editor.state.tr;
+    changes.undo('r1', tr);
+    editor.view.dispatch(tr);
+    expect(texts(editor).filter(Boolean)).toEqual(['New Bold text', 'a', 'b']);
+    let bold = false;
+    editor.state.doc.descendants((n) => { bold ||= n.marks.some((m) => m.type.name === 'bold'); });
+    expect(bold).toBe(true);
+    expect(comments(editor.state.doc)).toEqual([]);
+    expect(changes.count('r1')).toBe(0);
+    changes.destroy();
     editor.destroy();
   });
 });

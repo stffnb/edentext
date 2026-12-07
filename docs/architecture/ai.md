@@ -130,9 +130,9 @@ The tools, how each edit lands, and the coverage matrix with its prompt budget:
 - **Regenerate** (last reply) and **edit** (any question) go through `resend`: the entries from
   that question on go, the tracked changes they left pending are rejected, and the history is
   cut to the question's `historyAt`; a command keeps the selection it was first sent with.
-- **Keep / Undo** under a reply accept or reject the tracked changes that turn made (`revs`,
-  the assistant's revision ids new after `runTurn`) in one step, the `format` tool's run formatting too (`trackedFormat`).
-  Its `clear` argument and table actions are no revisions, so Undo leaves them; Ctrl+Z takes them back.
+- **Keep / Undo** under a reply settle in one step its tracked changes (`revs`, run formatting too) and what it changed directly
+  (`ai/turnChanges.ts`, recorded between `runTurn`'s `onTools` calls: table structure, cleared formatting, comments, frames, and the page setup, style and language steps the stores land) as inverted steps beside a log of every step
+  since; Undo maps each past later edits, as a selective undo, skipping one they made impossible. Held while the pane is open; zones stay.
 
 ## Attached files
 
