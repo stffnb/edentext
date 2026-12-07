@@ -1944,12 +1944,19 @@ function textBoxDrawingXml(box: TextBoxDocx, index: number, parts: TxbxParts): s
   // Word draws the `line` preset down the frame's diagonal and flips it to reach the
   // other one; a line carries no fill and no text body.
   const flip = ((line && box.flipH) || preset?.flipH ? ' flipH="1"' : '') + ((line && box.flipV) || preset?.flipV ? ' flipV="1"' : '');
-  const body = line
-    ? ''
-    : `<wps:txbx><w:txbxContent>${txbxContentXml(box.content, parts)}</w:txbxContent></wps:txbx>`;
+  // A shape without text (a filled bar, a rule) has no text body: an empty one is a line's
+  // height plus the insets to a reader that grows a box round its text. Only a plain box
+  // with text is a text box (txBox); a shape with text keeps it in its own body.
+  // A lone empty paragraph that sets nothing of its own (every attr at its null default,
+  // joinPrev's being false) is no text; one with an alignment or widow control off is.
+  const bare = (b: TiptapNode) => b.type === 'paragraph' && !b.content?.length
+    && Object.entries(b.attrs ?? {}).every(([k, v]) => v == null || (k === 'joinPrev' && v === false));
+  const text = !line && !(box.content.length === 1 && bare(box.content[0]));
+  const body = text ? `<wps:txbx><w:txbxContent>${txbxContentXml(box.content, parts)}</w:txbxContent></wps:txbx>` : '';
+  const plainBox = box.shapeKind === 'textbox' && !box.shapePath && !preset;
   const wsp =
     `<wps:wsp xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">` +
-    `<wps:cNvSpPr txBox="1"/>` +
+    `<wps:cNvSpPr${text && plainBox ? ' txBox="1"' : ''}/>` +
     `<wps:spPr><a:xfrm${rot}${flip}><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm>` +
     `${geom}${line ? '<a:noFill/>' : fill}${ln}${effects}</wps:spPr>` +
     body +

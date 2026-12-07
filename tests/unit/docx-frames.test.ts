@@ -5,8 +5,9 @@ import { getSchema } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
 import { importDocx } from '../../src/lib/import/docx';
 import { importOdt } from '../../src/lib/import/odt';
+import { buildDocx } from '../../src/lib/export/docx';
 import { convertUnsupportedImages } from '../../src/lib/import/imageFormats';
-import { strToU8, zipSync } from 'fflate';
+import { strToU8, zipSync, unzipSync, strFromU8 } from 'fflate';
 import { docxOf, roundTrips, W_NS } from '../docxFixture';
 
 type N = any;
@@ -66,6 +67,23 @@ describe('a DrawingML shape', () => {
   it('mirrors a custom outline by its flips', () => {
     expect(boxes[1].rotation).toBe(180);
     expect(boxes[1].shapePath.replace(/\s+/g, ' ')).toMatch(/^M 100 0 L 0 0 L 100 60 Z/);
+  });
+  // A shape without text goes back without a text body: one would be a line's height plus the
+  // insets to a reader growing a box round its text, a 0.08mm rule a thick bar. A text box
+  // with text stays one, and a line is no text box.
+  it('writes no text body for a shape without text, a text box with text as one', async () => {
+    const box = (content: N[], shapeKind?: string) => ({ type: 'textBox', attrs: { width: 302, height: 0.3, fixedHeight: true, fillColor: '#000000', ...(shapeKind ? { shapeKind } : {}) }, content });
+    const doc = { type: 'doc', content: [{ type: 'paragraph', content: [
+      box([{ type: 'paragraph' }]), box([{ type: 'paragraph', content: [{ type: 'text', text: 'In it' }] }]), box([{ type: 'paragraph' }], 'line'),
+      box([{ type: 'paragraph' }], 'ellipse'),
+    ] }] };
+    const xml = strFromU8(unzipSync(await buildDocx(doc as N))['word/document.xml']);
+    const shapes = xml.match(/<wps:wsp\b[\s\S]*?<\/wps:wsp>/g)!;
+    expect(shapes.map((w) => [/txBox="1"/.test(w), w.includes('<wps:txbx>')])).toEqual([[false, false], [true, true], [false, false], [false, false]]);
+    // Read back, each is the box it was.
+    const back = collect(importDocx(await buildDocx(doc as N)).content, 'textBox');
+    expect(back.map((b) => [b.attrs.shapeKind ?? 'textbox', b.content.map((p: N) => p.content?.[0]?.text ?? '').join('')]))
+      .toEqual([['textbox', ''], ['textbox', 'In it'], ['line', ''], ['ellipse', '']]);
   });
 });
 
