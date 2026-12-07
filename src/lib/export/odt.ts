@@ -29,7 +29,7 @@ import { outlineIsEmpty, type OutlineLevel, type OutlineNumbering } from '../sty
 // Options), collected by exportTable in document order.
 type TableStyleRef = { name: string; look: TableLook };
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
-import { effectsToOdf, isEmphasis } from '../editor/extensions/textEffects';
+import { effectsToOdf, isEmphasis, normalizeTextScale } from '../editor/extensions/textEffects';
 import { BORDER_SIDES, parseBorderAttr } from '../editor/extensions/tableCellBorders';
 import { parseCellPadding, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { cellTextFlow } from '../editor/extensions/tableCellAlign';
@@ -4433,6 +4433,8 @@ export function odfExtraTextProps(marks: TiptapNode['marks'] = [], baseSizePt = 
   const spacing = ts?.letterSpacing;
   if (typeof spacing === 'number') a.push(`fo:letter-spacing="${spacing ? `${spacing}pt` : 'normal'}"`);
   if (typeof ts?.kerning === 'boolean') a.push(`style:letter-kerning="${ts.kerning}"`);
+  const scale = normalizeTextScale(ts?.textScale);
+  if (scale) a.push(`style:text-scale="${scale}%"`);
   // ODF places a raised run in percent of its font size, Word and the editor in pt.
   const pos = marks.find(m => m.type === 'textStyle')?.attrs?.textPosition;
   if (typeof pos === 'number' && pos) {

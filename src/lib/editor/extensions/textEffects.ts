@@ -233,6 +233,15 @@ function capsFromStyle(el: HTMLElement): CapsMode | null {
 }
 
 // A CSS letter-spacing in pt; `normal` is 0, so a run can switch off its style's spacing.
+// Both formats' range (DOCX ST_TextScale 1–600); 100 is no scaling and stays unset.
+export const TEXT_SCALE = { min: 1, max: 600 };
+export function normalizeTextScale(v: unknown): number | null {
+  const n = typeof v === 'number' ? v : parseFloat(String(v ?? ''));
+  if (!Number.isFinite(n)) return null;
+  const r = Math.round(Math.min(TEXT_SCALE.max, Math.max(TEXT_SCALE.min, n)));
+  return r === 100 ? null : r;
+}
+
 export function letterSpacingFromCss(v: string): number | null {
   if (v === 'normal') return 0;
   const n = parseFloat(v);
@@ -414,6 +423,15 @@ export const TextEffects = Extension.create({
             parseHTML: element => { const k = (element as HTMLElement).style.fontKerning; return k === 'none' ? false : k === 'normal' ? true : null; },
             renderHTML: attributes =>
               typeof attributes.kerning === 'boolean' ? { style: `font-kerning: ${attributes.kerning ? 'normal' : 'none'}` } : {},
+          },
+          // Glyph width in percent (ODF style:text-scale, DOCX w:w); editor.css draws it.
+          textScale: {
+            default: null,
+            parseHTML: element => normalizeTextScale(element.getAttribute('data-text-scale')),
+            renderHTML: attributes => {
+              const s = normalizeTextScale(attributes.textScale);
+              return s ? { 'data-text-scale': String(s), style: `--text-scale: ${s / 100}` } : {};
+            },
           },
           // A box round the run (canonical border value) and its gap to the text in pt,
           // on every side, as LibreOffice draws DOCX w:bdr and ODF text borders.

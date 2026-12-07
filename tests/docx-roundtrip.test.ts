@@ -64,6 +64,7 @@ describe('DOCX export → import round trip', () => {
         text('lit ', [{ type: 'textStyle', attrs: { textGlow: { color: '#70AD47', alpha: 1, radiusPt: 1.5 } } }]),
         text('spaced ', [{ type: 'textStyle', attrs: { letterSpacing: 1.5 } }]),
         text('unkerned ', [{ type: 'textStyle', attrs: { kerning: false } }]),
+        text('narrow ', [{ type: 'textStyle', attrs: { textScale: 66 } }]),
         text('boxed ', [{ type: 'textStyle', attrs: { textBorder: '1.5pt solid #FF0000', textBorderPadding: 4 } }]),
         text('raised', [{ type: 'textStyle', attrs: { fontSize: '14pt', textPosition: 3 } }]),
       ]),
@@ -352,6 +353,7 @@ describe('DOCX export → import round trip', () => {
     expect(attrs('raised', 'textStyle').textPosition).toBe(3);
     expect(attrs('spaced ', 'textStyle').letterSpacing).toBe(1.5);
     expect(attrs('unkerned ', 'textStyle').kerning).toBe(false);
+    expect(attrs('narrow ', 'textStyle').textScale).toBe(66);
     expect(attrs('boxed ', 'textStyle')).toMatchObject({ textBorder: '1.5pt solid #FF0000', textBorderPadding: 4 });
     expect(documentXml).toMatch(/<w:em w:val="underDot"\/>/);
     expect(attrs('stressed ', 'textStyle').emphasis).toBe('dot below');

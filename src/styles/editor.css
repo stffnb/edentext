@@ -1788,6 +1788,18 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   opacity: 1;
 }
 
+/* Scaled glyph width (textScale, textEffects.ts): zoom takes the run's advance to the scaled
+   width, scaleY gives the height back about the baseline (Liberation's ascent/descent), and the
+   line height is divided out so the run does not grow its line. The run wraps as one piece. */
+[data-text-scale] {
+  display: inline-block;
+  zoom: var(--text-scale);
+  line-height: calc(1.15 / var(--text-scale));
+  transform: scaleY(calc(1 / var(--text-scale)));
+  transform-origin: 0 calc(50% + var(--text-scale) * 29.35%);
+  text-indent: 0;
+}
+
 /* A highlight repaints its text in its own colour, not in -webkit-text-fill-color, and outside
    Chromium without the text's shadows: an outline, shadow or relief (textEffects.ts) lends it
    both, the shadows only outside Chromium, which keeps its own (highlights.ts sets the flag). */

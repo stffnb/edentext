@@ -17,7 +17,7 @@ import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
 import { colorModeOf, cropOf, fitInlineImage, framePx, stackRank, wrapGap, wrapGapAttr, type Crop, type WrapGap } from '../editor/extensions/image';
 import { odfChartDataUrl } from './chart';
 import { formatTabStops, normalizeLeader } from '../editor/extensions/tabStops';
-import { isEmphasis, type CapsMode, type LineStyle, type Relief } from '../editor/extensions/textEffects';
+import { isEmphasis, normalizeTextScale, type CapsMode, type LineStyle, type Relief } from '../editor/extensions/textEffects';
 import {
   TABLE_REGIONS, builtinTableStyles, parseTableLook, resolveTableCell, tableLookAttr,
   type TableLook, type TableRegion,
@@ -3782,6 +3782,8 @@ function marksFor(props: PropMap, resolver: StyleResolver, defaults: BlockDefaul
   if (caps && caps !== defaults.caps) textStyle.caps = caps;
   const spacing = letterSpacingOf(props) ?? 0;
   if (spacing !== defaults.letterSpacingPt) textStyle.letterSpacing = spacing;
+  const scale = normalizeTextScale(props['style:text-scale']);
+  if (scale) textStyle.textScale = scale;
   // Unstated, the editor kerns as LibreOffice's default style does.
   const kerning = kerningOf(props);
   if (kerning != null && kerning !== (defaults.kerning ?? true)) textStyle.kerning = kerning;

@@ -20,7 +20,7 @@ import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
 import { cropOf, fitInlineImage, framePx, stackRank, wrapGap, wrapGapAttr, type ColorMode, type WrapGap } from '../editor/extensions/image';
 import { TEXTBOX_PADDING_CM, boxTextWidthCm } from '../editor/extensions/textBox';
 import { formatTabStops } from '../editor/extensions/tabStops';
-import type { CapsMode, LineStyle, Relief } from '../editor/extensions/textEffects';
+import { normalizeTextScale, type CapsMode, type LineStyle, type Relief } from '../editor/extensions/textEffects';
 import { builtinTableStyles, parseTableLook, resolveTableCell, tableLookAttr } from '../styles/tableStyles';
 import { formatOrdinal, listStart, knownNumFormat, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { bulletCharAttr, bulletCharFromDocx } from '../utils/bulletListTypes';
@@ -3053,6 +3053,8 @@ function marksFor(props: RunProps, defaults: BlockDefaults, inLink: boolean): Ma
 
   if (props.caps && props.caps !== defaults.caps) textStyle.caps = props.caps;
   if (props.positionPt) textStyle.textPosition = props.positionPt;
+  const scale = normalizeTextScale(props.scalePct);
+  if (scale) textStyle.textScale = scale;
   const spacing = (props.spacingTwip ?? 0) / 20;
   // A style's box is not drawn by its CSS, so every run in one carries it.
   const box = paraBorderAttr(props.bdr ?? null);

@@ -47,7 +47,7 @@ import { parseBorderAttr, type BorderLine, type BorderSide } from '../editor/ext
 import { parseCellPadding, DEFAULT_CELL_PADDING } from '../editor/extensions/tableCellPadding';
 import { cellTextFlow } from '../editor/extensions/tableCellAlign';
 import { parseTabStops, type TabAlign } from '../editor/extensions/tabStops';
-import { emphasisToWord, isEmphasis, type TextEffectAttrs } from '../editor/extensions/textEffects';
+import { emphasisToWord, isEmphasis, normalizeTextScale, type TextEffectAttrs } from '../editor/extensions/textEffects';
 import { w14EffectsXml } from '../utils/w14Effects';
 import { firstLineCm, leftCm, rightCm } from '../editor/extensions/indent';
 import { charStyleProps, listMarkerFormat, styleLevelMarker, type MarkerFormat } from '../editor/extensions/listMarker';
@@ -685,6 +685,8 @@ function runPropsFromMarks(marks: TiptapNode['marks'] = [], force: TextProps = {
   const spacing = ts?.attrs?.letterSpacing;
   if (typeof spacing === 'number') props.characterSpacing = docxSpacing(spacing);
   if (typeof ts?.attrs?.kerning === 'boolean') props.kern = ts.attrs.kerning ? 1 : '0pt';
+  const scale = normalizeTextScale(ts?.attrs?.textScale);
+  if (scale) props.scale = scale;
   const box = runBorderOf(ts?.attrs);
   if (box) props.border = box;
   const em = ts?.attrs?.emphasis;
@@ -1441,6 +1443,8 @@ function txbxRunPropsXml(marks: TiptapNode['marks'] = [], blockLangs: unknown[] 
   const pos = ts?.attrs?.textPosition;
   const spacing = ts?.attrs?.letterSpacing;
   if (typeof spacing === 'number') parts.push(`<w:spacing w:val="${Math.round(spacing * 20)}"/>`);
+  const scale = normalizeTextScale(ts?.attrs?.textScale);
+  if (scale) parts.push(`<w:w w:val="${scale}"/>`);
   if (typeof ts?.attrs?.kerning === 'boolean') parts.push(`<w:kern w:val="${ts.attrs.kerning ? 2 : 0}"/>`);
   const box = runBorderOf(ts?.attrs);
   if (box) parts.push(`<w:bdr w:val="${box.style}" w:sz="${box.size}" w:space="${box.space}" w:color="${box.color}"/>`);
