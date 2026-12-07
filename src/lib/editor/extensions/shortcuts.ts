@@ -69,6 +69,10 @@ const BINDINGS: Partial<Record<ShortcutId, Binding>> = {
   lineHeight2: (e) => e.chain().focus().setLineHeight('2').run(),
   lineHeight15: (e) => e.chain().focus().setLineHeight('1.5').run(),
   styleStandard: (e) => e.commands.setParagraphStyle('Standard'),
+  moveBlockUp: (e) => e.commands.moveBlock(-1),
+  moveBlockDown: (e) => e.commands.moveBlock(1),
+  outlinePromote: (e) => e.commands.shiftOutlineLevel(-1),
+  outlineDemote: (e) => e.commands.shiftOutlineLevel(1),
   dateField: (e) =>
     e.chain().focus().insertDateTimeField({ kind: 'date', format: defaultDateFormat(locale()), fixed: false }).run(),
   timeField: (e) =>

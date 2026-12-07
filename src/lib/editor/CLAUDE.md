@@ -60,6 +60,7 @@ the tooltips (via `withShortcut`, which localizes Ctrl/Shift/Alt and swaps in �
   TipTap's bullet list). `Ctrl+N` is unbindable in Chrome and therefore absent.
 - `recordChanges` is LibreOffice's Ctrl+Shift+C; Word's Ctrl+Shift+E is TipTap's centring.
 - `newComment` is Word's Ctrl+Alt+M, in `App.svelte`'s window handler. `matchesEvent` refuses Ctrl+Alt+letter (no Cmd) whose `event.key` is another character: that is AltGr typing one (German µ, Polish ś).
+- `moveBlockUp/Down` and `outlinePromote/Demote` are Word's Alt+Shift+arrows, Ctrl+Shift+arrows on a Mac (`OUTLINE`), where Option+Shift+arrows select by word and paragraph; `shortcutHint` shows a Mac's literal Ctrl as ⌃ and arrows as ↑↓←→.
 - `dictate` is Word's Alt+`, matched by `event.code` (`Backquote`): on a Mac Option+` is a dead key.
 - `tests/unit/shortcuts.test.ts` asserts the table has no duplicate combo (the bindings
   are spread over several files, so nothing else can catch a collision) and covers

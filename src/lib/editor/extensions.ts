@@ -64,6 +64,8 @@ import { TableRowResize } from './extensions/tableRowResize';
 import { TableSplit, dropEmptyRows } from './extensions/tableSplit';
 import { TableFormula } from './extensions/tableFormula';
 import { TableSort } from './extensions/tableSort';
+import { TableReorder } from './extensions/tableReorder';
+import { BlockMove } from './extensions/blockMove';
 import { TableDistribute } from './extensions/tableDistribute';
 import { TableCellBackground } from './extensions/tableCellBackground';
 import { TableCellAlign } from './extensions/tableCellAlign';
@@ -227,6 +229,7 @@ export const extensions = [
   // The document's chapters for the Navigator pane, plus LibreOffice's move and
   // promote/demote of a whole chapter.
   Outline.configure({ maxLevel: MAX_HEADING_LEVEL }),
+  BlockMove.configure({ maxLevel: MAX_HEADING_LEVEL }),
   // Footnotes and endnotes: the anchor rides the text, the note text lives in the one
   // noteSection at the document end. pageBreaks.ts lifts a footnote to the foot of its
   // anchor's page. Round-trips to ODF <text:note> and DOCX word/footnotes.xml.
@@ -360,6 +363,7 @@ export const extensions = [
   TableSplit,
   TableFormula,
   TableSort,
+  TableReorder,
   TableDistribute,
   // Cell shading: backgroundColor attr on tableCell/tableHeader (→ fo:background-color).
   TableCellBackground,

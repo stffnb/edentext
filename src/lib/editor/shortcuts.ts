@@ -1,6 +1,10 @@
 import { withShortcut } from '../i18n/shortcut';
 import { t } from '../i18n/i18n.svelte';
 
+// A Mac takes Option+Shift+arrow for selecting by word and paragraph, so the outline keys
+// move to Control there, as the Mac's own word processors have them.
+const OUTLINE = typeof navigator !== 'undefined' && /Mac|iP(hone|ad)/.test(navigator.platform) ? 'Ctrl-Shift' : 'Alt-Shift';
+
 // Every shortcut this app binds itself, in ProseMirror keymap syntax ('Mod' = Ctrl/Cmd).
 // Ids are stable so a later remapping UI only overrides this map. TipTap's own defaults
 // (Mod-b/i/u, Mod-Shift-s/h, Mod-z, Mod-Shift-7/8, …) are not ours to bind and not listed.
@@ -36,6 +40,12 @@ export const DEFAULT_SHORTCUTS = {
   // No keymap can bind a modifier, so the Shortcuts extension watches the chord itself.
   textDirLtr: 'Mod-ShiftLeft',
   textDirRtl: 'Mod-ShiftRight',
+  // The paragraphs, list items or table rows past the block before/after; headings and
+  // list items a level up or down.
+  moveBlockUp: `${OUTLINE}-ArrowUp`,
+  moveBlockDown: `${OUTLINE}-ArrowDown`,
+  outlinePromote: `${OUTLINE}-ArrowLeft`,
+  outlineDemote: `${OUTLINE}-ArrowRight`,
 
   // Insert
   link: 'Mod-k',
@@ -120,6 +130,9 @@ export function matchesEvent(e: KeyboardEvent, combo: string): boolean {
   return e.key.toLowerCase() === key.toLowerCase();
 }
 
+const ARROWS: Record<string, string> = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' };
+const IS_MAC = OUTLINE === 'Ctrl-Shift';
+
 const SHIFT_SIDE: Record<string, 'shiftLeft' | 'shiftRight'> = { ShiftLeft: 'shiftLeft', ShiftRight: 'shiftRight' };
 
 // Tooltip hint: 'Mod-Alt-1' → 'Strg+Alt+1' (or '⌘+⌥+1' on Mac).
@@ -132,8 +145,9 @@ export function shortcutHint(id: ShortcutId): string {
   const side = SHIFT_SIDE[key];
   if (side) return withShortcut(`Ctrl+${t().shortcut[side]}`);
   const combo = [
-    ...parts.map((p) => (p === 'Mod' ? 'Ctrl' : p)),
-    key.length === 1 ? key.toUpperCase() : key,
+    // A literal Control on a Mac is ⌃, its Command (Mod) being what reads as Ctrl here.
+    ...parts.map((p) => (p === 'Mod' ? 'Ctrl' : p === 'Ctrl' && IS_MAC ? '⌃' : p)),
+    ARROWS[key] ?? (key.length === 1 ? key.toUpperCase() : key),
   ].join('+');
   return withShortcut(combo);
 }
