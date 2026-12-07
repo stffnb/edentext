@@ -1905,6 +1905,7 @@ const ru: Messages = {
       wavy: 'Волнистая',
     },
     pageBreak: 'Разрыв страницы',
+    horizontalLine: 'Горизонтальная линия',
     columnBreak: 'Разрыв колонки',
     picture: 'Рисунок',
     textBox: 'Надпись',

@@ -1911,6 +1911,7 @@ const pl: Messages = {
       wavy: 'Falista',
     },
     pageBreak: 'Podział strony',
+    horizontalLine: 'Linia pozioma',
     columnBreak: 'Podział kolumny',
     picture: 'Obraz',
     textBox: 'Pole tekstowe',

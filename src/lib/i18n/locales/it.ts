@@ -1888,6 +1888,7 @@ const it: Messages = {
       wavy: 'Ondulata',
     },
     pageBreak: 'Interruzione di pagina',
+    horizontalLine: 'Linea orizzontale',
     columnBreak: 'Interruzione di colonna',
     picture: 'Immagine',
     textBox: 'Casella di testo',

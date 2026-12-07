@@ -1906,6 +1906,7 @@ const el: Messages = {
       wavy: "Κυματιστή",
     },
     pageBreak: 'Αλλαγή σελίδας',
+    horizontalLine: 'Οριζόντια γραμμή',
     columnBreak: 'Αλλαγή στήλης',
     picture: 'Εικόνα',
     textBox: 'Πλαίσιο κειμένου',

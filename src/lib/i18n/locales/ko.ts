@@ -1892,6 +1892,7 @@ const ko: Messages = {
       wavy: '물결선',
     },
     pageBreak: '페이지 나누기',
+    horizontalLine: '가로줄',
     columnBreak: '단 나누기',
     picture: '그림',
     textBox: '텍스트 상자',

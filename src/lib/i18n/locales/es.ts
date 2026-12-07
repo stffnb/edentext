@@ -1891,6 +1891,7 @@ const es: Messages = {
       wavy: 'Ondulada',
     },
     pageBreak: 'Salto de página',
+    horizontalLine: 'Línea horizontal',
     columnBreak: 'Salto de columna',
     picture: 'Imagen',
     textBox: 'Cuadro de texto',

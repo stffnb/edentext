@@ -179,6 +179,19 @@ describe('typed lists and emphasis', () => {
     bullets.destroy();
   });
 
+  it('draws the same horizontal line from --- and from the insert command', () => {
+    const rules = (ed: Editor) => ed.state.doc.content.content.map((n) => `${n.textContent}|${n.attrs.borderBottom ?? ''}`);
+    const typedLine = make('<p></p>');
+    type(typedLine, '---');
+    const inserted = make('<p>text</p>');
+    inserted.commands.insertHorizontalLine();
+    type(inserted, 'after');
+    expect(rules(typedLine)).toEqual(['|0.5pt solid #000000']);
+    expect(rules(inserted)).toEqual(['text|', '|0.5pt solid #000000', 'after|']);
+    typedLine.destroy();
+    inserted.destroy();
+  });
+
   it('sets *x* bold and _x_ italic, and leaves both and the lists alone when switched off', () => {
     const ed = make('<p></p>');
     type(ed, 'a *b* _c_ ');

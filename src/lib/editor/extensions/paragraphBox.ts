@@ -1,6 +1,6 @@
 import { Extension, InputRule } from '@tiptap/core';
 import type { CommandProps } from '@tiptap/core';
-import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
+import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { borderValue, cssBorder, parseBorderAttr, type BorderSpec } from './tableCellBorders';
@@ -38,11 +38,15 @@ export function paraBorderValue(spec: BorderSpec): string | null {
   return spec ? borderValue(spec.widthPt, spec.color, spec.line) : null;
 }
 
+const HORIZONTAL_LINE = '0.5pt solid #000000';
+
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     paragraphBox: {
       setParagraphBackground: (color: string | null) => ReturnType;
       setParagraphBorders: (preset: ParaBorderPreset, spec: BorderSpec) => ReturnType;
+      /** An empty paragraph ruled below, after the caret's paragraph (LibreOffice's Horizontal Line). */
+      insertHorizontalLine: () => ReturnType;
     };
   }
 }
@@ -192,6 +196,28 @@ export const ParagraphBox = Extension.create({
           }
           return true;
         },
+      // The same line the `---` AutoCorrect draws. An empty paragraph at the caret takes the
+      // rule itself; else a ruled paragraph goes after the caret's, and the caret below it.
+      insertHorizontalLine:
+        () =>
+        ({ state, tr, dispatch }: CommandProps): boolean => {
+          const { $from, empty } = state.selection;
+          const para = $from.parent;
+          if (!empty || para.type.name !== 'paragraph') return false;
+          const rule = { borderBottom: HORIZONTAL_LINE, borderPadding: 1 };
+          const type = state.schema.nodes.paragraph;
+          if (!dispatch) return true;
+          if (!para.content.size) {
+            tr.setNodeMarkup($from.before(), undefined, { ...para.attrs, ...rule });
+            tr.insert($from.after(), type.create());
+          } else {
+            tr.insert($from.after(), [type.create(rule), type.create()]);
+          }
+          // Both inserts land at the paragraph's end, so the new empty one opens there or 2 later.
+          const caret = $from.after() + (para.content.size ? 3 : 1);
+          dispatch(tr.setSelection(TextSelection.create(tr.doc, caret)).scrollIntoView());
+          return true;
+        },
     };
   },
 
@@ -204,7 +230,7 @@ export const ParagraphBox = Extension.create({
       new InputRule({
         find: /^(-{3,}|_{3,}|={3,})$/,
         handler: ({ state, range, match }) => {
-          const value = `${WIDTH_PT[match[1][0]] ?? 0.5}pt solid #000000`;
+          const value = match[1][0] === '-' ? HORIZONTAL_LINE : `${WIDTH_PT[match[1][0]] ?? 0.5}pt solid #000000`;
           const $start = state.doc.resolve(range.from);
           const node = $start.parent;
           if (!types.includes(node.type.name)) return null;

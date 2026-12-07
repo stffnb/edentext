@@ -1890,6 +1890,7 @@ const zhHans: Messages = {
       wavy: '波浪线',
     },
     pageBreak: '分页符',
+    horizontalLine: '水平线',
     columnBreak: '分栏符',
     picture: '图片',
     textBox: '文本框',

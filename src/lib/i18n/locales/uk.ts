@@ -1905,6 +1905,7 @@ const uk: Messages = {
       wavy: 'Хвиляста',
     },
     pageBreak: 'Розрив сторінки',
+    horizontalLine: 'Горизонтальна лінія',
     columnBreak: 'Розрив колонки',
     picture: 'Зображення',
     textBox: 'Текстове поле',

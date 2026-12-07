@@ -1887,6 +1887,7 @@ const id: Messages = {
       wavy: 'Bergelombang',
     },
     pageBreak: 'Hentian halaman',
+    horizontalLine: 'Garis horizontal',
     columnBreak: 'Pemisah kolom',
     picture: 'Gambar',
     textBox: 'Kotak teks',

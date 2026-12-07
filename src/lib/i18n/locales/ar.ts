@@ -1908,6 +1908,7 @@ const ar: Messages = {
       wavy: 'متموّج',
     },
     pageBreak: 'فاصل صفحات',
+    horizontalLine: 'خط أفقي',
     columnBreak: 'فاصل أعمدة',
     picture: 'صورة',
     textBox: 'مربع نص',

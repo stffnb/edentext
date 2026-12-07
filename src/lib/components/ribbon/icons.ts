@@ -235,6 +235,8 @@ export const STROKED = {
   pageCount: ['M2.25 4.5h8v9.75h-8z', 'M4.75 4.5V1.75h9v9.75h-3.5'],
   pageBreak: ['M2 2.5h12M2 13.5h12', 'M8 5.5v5.2', 'M6.2 8.9 8 10.7l1.8-1.8'],
   blankPage: ['M3.5 1.5h6l3 3v10h-9z', 'M9.5 1.5v3h3'],
+  // Text above and below a full-width rule.
+  horizontalLine: ['M3 3.5h10M3 5.8h7', 'M1.5 8.5h13', 'M3 11.2h10M3 13.5h7'],
   // A big glyph with its small reading over it: what the annotation prints.
   ruby: ['M4.5 13.2V6.6M4.5 6.6h4.2M8.7 6.6v6.6', 'M11 4.6h3.2M12.6 4.6v-2.4'],
   // A ticked box beside a field's line: the controls a form is filled in with.

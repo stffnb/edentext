@@ -1892,6 +1892,7 @@ const ja: Messages = {
       wavy: '波線',
     },
     pageBreak: '改ページ',
+    horizontalLine: '横線',
     columnBreak: '段区切り',
     picture: '画像',
     textBox: 'テキスト ボックス',

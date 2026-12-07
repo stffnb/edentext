@@ -89,6 +89,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
 
   c('insert', 'pageBreak', (m) => m.ribbon.pageBreak),
   c('insert', 'blankPage', (m) => m.ribbon.blankPage),
+  c('insert', 'horizontalLine', (m) => m.ribbon.horizontalLine),
   c('insert', 'table', (m) => m.ribbon.table),
   c('insert', 'textToTable', (m) => m.table.textToTable, 'table'),
   c('insert', 'picture', (m) => m.ribbon.picture),

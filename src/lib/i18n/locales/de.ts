@@ -1896,6 +1896,7 @@ const de: Messages = {
       wavy: 'Wellenlinie',
     },
     pageBreak: 'Seitenumbruch',
+    horizontalLine: 'Horizontale Linie',
     columnBreak: 'Spaltenumbruch',
     picture: 'Bild',
     textBox: 'Textfeld',

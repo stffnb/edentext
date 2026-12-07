@@ -1899,6 +1899,7 @@ const fr: Messages = {
       wavy: 'Ondulé',
     },
     pageBreak: 'Saut de page',
+    horizontalLine: 'Ligne horizontale',
     columnBreak: 'Saut de colonne',
     picture: 'Image',
     textBox: 'Zone de texte',

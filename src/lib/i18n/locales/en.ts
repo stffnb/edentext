@@ -1906,6 +1906,7 @@ const en = {
       wavy: 'Wavy',
     },
     pageBreak: 'Page break',
+    horizontalLine: 'Horizontal line',
     columnBreak: 'Column break',
     picture: 'Picture',
     textBox: 'Text box',

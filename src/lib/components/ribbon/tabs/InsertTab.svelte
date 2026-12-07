@@ -131,6 +131,14 @@
     disabled={!editor || !!hfActive || !canBlank}
     onclick={() => editor?.chain().focus().insertBlankPage().run()}
   />
+  <RibbonButton
+    icon="horizontalLine"
+    cmd="horizontalLine"
+    label={t().ribbon.horizontalLine}
+    title={t().ribbon.horizontalLine}
+    disabled={!editor}
+    onclick={() => editor?.chain().focus().insertHorizontalLine().run()}
+  />
 </RibbonGroup>
 
 <div class="ribbon-sep"></div>
