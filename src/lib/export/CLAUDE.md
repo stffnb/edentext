@@ -46,3 +46,5 @@ The vector PDF (`printPdf`) builds one print page; a browser opens its print dia
 Every page goes out on its own section's paper with its own zones (`docs/architecture/export.md`); the smoke leg checks each page's MediaBox and header text through the `__edentextPdfSink`/`__edentextPrintSink` seams (`tests/smoke/pdfSections.mjs`).
 
 Everything a save loads (ODT with odf-kit's lazy chunk, DOCX, templates, encryption) is loaded once the editor is idle (`App.svelte`): a deploy deletes the build's lazy chunks, and saving must still work in a tab opened before it. The Pages deploy keeps earlier assets for 30 days (`assets.txt`) for everything else.
+
+`textExport.ts` writes plain text, Markdown and self-contained HTML, for File ▸ Export and the clipboard's text and HTML parts alike (`docs/architecture/text-formats.md`).

@@ -1,0 +1,95 @@
+# Text, Markdown and HTML; the clipboard
+
+Plain text, Markdown and HTML are read and written beside ODT and DOCX, and the clipboard
+shares the writers, so a copy pasted into another application reads as the exported file.
+
+## Opening (`import/textFormats.ts`)
+
+`fileType.ts`'s `unsupportedType` names a file by its content; `textFormatOf` picks the three
+the editor reads (`text`, `markdown` by the `.md`/`.markdown` extension, `html` by its tags).
+RTF, `.doc`, PDF and flat ODT keep their message naming the format and how to convert it.
+The open dialog, the file input, a dropped file, the manifest's `file_handlers` and the
+desktop associations list the three, and RTF/`.doc` too, so opening one gives that message.
+
+- **Encoding** (`decodeText`): a byte order mark (UTF-8, UTF-16 LE/BE) decides; else UTF-8 if
+  it decodes; else a page's `<meta charset>`; else Windows-1252. `fileType.ts` reads a sample
+  that is no UTF-8 as Windows-1252 too where it has no control bytes, so such a file is text.
+- **Text**: one paragraph per line, an empty line an empty paragraph, tabs kept (both word
+  processors open it so). Control characters other than tab are dropped.
+- **Markdown** (`markdownToHtml`, own parser, CommonMark blocks with GitHub's tables,
+  strikethrough and task lists): ATX and setext headings, paragraphs (two trailing spaces or
+  a backslash is a line break), `-*+` and `1.`/`1)` lists nested by indentation (an ordered
+  list keeps its start), fenced and indented code (one paragraph with line breaks in
+  Liberation Mono), inline code (the same font), emphasis, links, autolinks, pictures,
+  pipe tables (the separator's colons align the cells), block quotes (indented 1.25 cm per
+  level, the schema has no quote). Task items show ☐/☒.
+- **HTML** and the Markdown's HTML go through the paste path's clean-up (`localPastedHtml`)
+  and the schema's parser, then `unwrapPastedBoxes`/`plainPastedSpaces` as a paste does.
+  A picture with a web address is dropped to its alt text (no fetch on open); one carried
+  as `data:` stays.
+- The document opens like New (`applyTextFile` in `App.svelte`: every side-car at its
+  default) under the file's name, bound to **no file**: Save asks for ODT or DOCX, as the
+  editor would lose its formatting writing the file back. So it counts as unsaved work, and
+  opening another file first asks whether to save it. Compare and merge take the three too.
+
+Limits: a thematic break (`---`) becomes an empty paragraph; reference-style links,
+footnotes and raw HTML in Markdown are not read (raw HTML stays text, `<br>` excepted);
+an HTML page's `<style>` block is not applied, only inline styles and `<font>`.
+
+## Exporting (`export/textExport.ts`)
+
+File ▸ Save/Export and the command search offer `.txt`, `.md` and `.html`
+(`handleExportText`). The document is exported with every recorded change accepted
+(`settledDoc`), pictures waited for as for any save; the file is a copy, never bound.
+
+- **Plain text** (`plainText`): a line per paragraph; a list item led by its marker (the
+  bullet character, or the number in the list's numbering and suffix) and a tab, one tab of
+  indentation per nesting level; a table row's cells joined by tabs. Notes and pictures are
+  left out, a text box's text stands in its line.
+- **Markdown** (`markdown`): headings `#`, emphasis, strike, links, `<u>`/`<sub>`/`<sup>`,
+  `-`/`1.` lists, GitHub pipe tables (the first row is the header; a merged cell spans
+  empty ones), pictures as `data:` addresses. What Markdown cannot say (fonts, colours,
+  sizes, alignment) is dropped. Its text is escaped, so it reads back as the same blocks
+  (`tests/unit/text-formats.test.ts` round-trips a sample).
+- **HTML** (`htmlDocument`): one file needing nothing else: the editor's own serializer,
+  every style resolved by `selfContained` (below), editor attributes and recorded deletions
+  removed, tables collapsed with a 0.5 pt grid, the body in the page's font. Headers, footers,
+  notes and comments are not part of it.
+
+RTF and EPUB are not written.
+
+## The clipboard
+
+`Editor.svelte` and `HeaderFooterLayer.svelte` set ProseMirror's `clipboardSerializer` and
+`clipboardTextSerializer` (direct props, so they win over `textBox.ts`'s plugin serializer,
+which the body's wraps).
+
+- **Text part**: `plainText` of the slice, so list markers and tab-separated cells reach a
+  plain-text target. A selection inside one paragraph is that text alone.
+- **HTML part** (`selfContainedSerializer`): real `ul`/`ol`/`table` as before, but each
+  style attribute is resolved (`resolvedStyle`): the element's own custom properties and the
+  sheet's (`getComputedStyle` of the editor root, `pageLook`) are substituted into `var()`,
+  sums of lengths in `calc()` become one `pt` value, logical sides become physical ones,
+  font stacks name each family once, and what still needs a custom property is dropped.
+  Every paragraph and heading gets the font, size (and a heading's weight and colour) the
+  page shows, and zero margins, so a word processor does not apply its own.
+- **Back into the editor**: the original style rides `data-pm-style`; `localPastedHtml`
+  (`ownStyles`) puts it back before the schema reads the HTML, so a copy pasted here is the
+  same content as before (the test asserts node equality).
+
+## Pasting from LibreOffice
+
+LibreOffice's clipboard HTML carries a run's font, colour and size in `<font face color
+size>` (its exact size again in the tag's own `style`). `fontTags` in `paste.ts` turns each
+into the `span` the schema reads (size steps 1–7 as 8–36 pt). Its `<style>` block holds the
+paragraph styles' defaults and is not applied: that would make the document default direct
+formatting on every paragraph.
+
+## Paste without formatting
+
+Chromium and Firefox paste plain text natively on Ctrl+Shift+V off the Mac, which stays
+unbound there. A Mac browser has no such key (Chrome's is ⌥⇧⌘V), so `pastePlain`
+(`Mod-Shift-v`, `editor/shortcuts.ts`) reads `navigator.clipboard.readText()` and pastes it
+on a Mac only; the browser may ask for clipboard permission the first time. Probed in
+Chromium: ⌘⇧V pastes the text without its bold, ⌘V keeps it. No paste-options button after
+a paste (Word's keep source / merge / text only) yet.

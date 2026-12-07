@@ -13,7 +13,7 @@ before it allocates an image buffer; unsupported images retain the importer's pl
 
 ODF is parsed directly from `content.xml` and `styles.xml`; the library reader loses
 structures the editor needs. Choose the importer from the extension, but retry the other
-format after a failed parse so renamed files still open. A file that is no package at all (.doc, RTF, PDF, HTML, text) is named by its content first (`fileType.ts`), with how to convert it. Return unsupported content as
+format after a failed parse so renamed files still open. A file that is no package at all is named by its content first (`fileType.ts`): text, Markdown and HTML open as a new unbound document (`textFormats.ts`, `docs/architecture/text-formats.md`), .doc, RTF and PDF get a message with how to convert them. Return unsupported content as
 warnings where it can be safely flattened or omitted.
 
 `StyleResolver` resolves named and automatic ODF styles through their parent chains;

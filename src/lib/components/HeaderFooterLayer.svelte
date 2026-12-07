@@ -12,7 +12,8 @@
   import { isUndoRedo } from '../editor/undo';
   import { TextSelection, type Transaction } from '@tiptap/pm/state';
   import { dropOrphanPictures, fillPastedPictures, localPastedHtml, plainPastedSpaces, unwrapPastedBoxes } from '../editor/paste';
-  import { plainText } from '../export/textExport';
+  import { plainText, selfContainedSerializer } from '../export/textExport';
+  import { DOMSerializer } from '@tiptap/pm/model';
   import { readClickCaret } from '../editor/clickCaret';
   import { hfIsEmpty, linkZones, zoneSource, DEFAULT_HF_DISTANCES, HF_ZONE_KEYS, NO_HF_FRAMES, type HfSetFrames, type HfFrame, type HfDoc, type HfZone, type HfVariant, type HfDistances, type HfSet, type HfZoneKey, type PageZones } from '../storage/headerFooter';
   import { cmToPx, PX_PER_CM, type PageMargins } from '../storage/pageMargins';
@@ -810,6 +811,11 @@
     const sourceIndex = zoneSource(sets, editingIndex, zone);
     liveKey = `${editingIndex}:${editingVariant}`;
     liveId = `hf:${sourceIndex}:${zoneKey(zone, editingVariant)}`;
+    // As in the body: other applications get resolved styles, built on the first copy.
+    let clipSerializer: DOMSerializer | null = null;
+    const clipboardHtml = { serializeFragment: (...args: Parameters<DOMSerializer['serializeFragment']>) =>
+      (clipSerializer ??= selfContainedSerializer(DOMSerializer.fromSchema(ed.schema), () => ed.view.dom)).serializeFragment(...args),
+    } as DOMSerializer;
     const ed = new Editor({
       element: mount,
       extensions: [
@@ -836,6 +842,7 @@
         // As in the body: a size-less box a foreign paste wraps blocks in is spilled back.
         transformPastedHTML: (html, view) => localPastedHtml(html, { view: () => view }),
         transformPasted: (slice) => unwrapPastedBoxes(plainPastedSpaces(slice)),
+        clipboardSerializer: clipboardHtml,
         clipboardTextSerializer: (slice) => plainText(slice.content),
         handleDOMEvents: { mousedown: readClickCaret },
         handleKeyDown: (_view, event) => {
