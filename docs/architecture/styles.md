@@ -122,3 +122,13 @@ The gap's side is LibreOffice's per platform, not per version or font file: 26.2
 26.8.1.1 on Linux above with Ubuntu's Liberation fonts and with its bundled ones alike.
 Linux, which CI runs, is the reference; `LAYOUT_LO=docker` gives other platforms its counts.
 A face loaded from the system without an `@font-face` of ours keeps the split.
+
+## Load styles from a file
+
+The style manager's Load styles… (`loadStyles.ts`, `mergeLoadedStyles`) reads an `.odt`,
+`.ott`, `.docx` or `.dotx` by content and takes its paragraph, character, table and list
+styles, replacing those of the same name (LibreOffice's Load Styles with Overwrite, Word's
+Organizer). A built-in the file leaves at its default does not count as the file's: the
+importers add every built-in, so this document keeps its own edit of it. The chapter
+numbering and page styles stay this document's. Limit: a file that spells a built-in
+exactly as the default cannot reset this document's edit of it.

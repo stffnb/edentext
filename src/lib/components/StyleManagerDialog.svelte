@@ -5,11 +5,12 @@
   import { styleLabel, t } from '../i18n/i18n.svelte';
   import {
     DEFAULT_STYLE, HEADING_PARENT, isAbstractStyle, propsFromBlock, resolveStyle, styleDelta,
-    styleOrder, uniqueStyleName, type Style, type StyleFamily,
+    styleOrder, uniqueStyleName, mergeLoadedStyles, type Style, type StyleFamily,
   } from '../styles/styleSheet';
+  import { stylesOfFile } from '../styles/loadStyles';
   import {
     deleteCharacterStyle, deleteListStyle, deleteStyle, deleteTableStyle, putListStyle,
-    putStyle, putTableStyle, renameStyle, resetStyle, setOutline, styleSheet,
+    putStyle, putTableStyle, renameStyle, resetStyle, setOutline, setStyleSheet, styleSheet,
   } from '../styles/sheet.svelte';
   import {
     chapterOutline, decimalOutline, DEFAULT_OUTLINE_LEVEL, romanOutline, MAX_OUTLINE_LEVELS, outlineIsEmpty, outlineLabel,
@@ -49,6 +50,20 @@
   const indentRem = (depth: number) => 0.6 + Math.min(depth, MAX_INDENT_DEPTH) * 0.8;
 
   let dialogEl: HTMLDialogElement | null = $state(null);
+  let styleFile: HTMLInputElement | null = $state(null);
+
+  // Load Styles: another document's styles join this one's, replacing those of their name.
+  async function loadStyles(file: File | undefined) {
+    if (!file) return;
+    try {
+      const { sheet, count } = mergeLoadedStyles(styleSheet(), await stylesOfFile(new Uint8Array(await file.arrayBuffer()), file.name));
+      if (count) setStyleSheet(sheet);
+      else alert(t().styles.noneLoaded);
+    } catch (err) {
+      console.error('[styles] Could not load styles:', err);
+      alert(t().dialogs.couldNotOpen);
+    }
+  }
   // The tab to land on; the $effect below takes it from the caller on every open, so
   // each entry point (styles gallery vs. table menu) lands where it should.
   let family = $state<StyleFamily>('paragraph');
@@ -1059,6 +1074,9 @@
     </div>
 
     <footer>
+      <button onclick={() => styleFile?.click()} title={t().styles.loadFromFileHint}>{t().styles.loadFromFile}</button>
+      <input bind:this={styleFile} type="file" hidden accept=".odt,.ott,.docx,.dotx"
+        onchange={(e) => { void loadStyles(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} />
       {#if outlineTab}
         <button onclick={() => setOutline(decimalOutline())}>{t().styles.outline.decimal}</button>
         <button onclick={() => setOutline(romanOutline())}>I, A, 1, a)</button>

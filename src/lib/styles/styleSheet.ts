@@ -183,6 +183,27 @@ export function mergeStoredSheet(stored: unknown): StyleSheet {
   return sheet;
 }
 
+// Another document's styles over this one's (LibreOffice's Load Styles with Overwrite, Word's
+// Organizer): each style the file has replaces the one of its name, or joins. A built-in
+// the file left at its default is not the file's, so this document keeps its own version.
+// The chapter numbering stays this document's.
+export function mergeLoadedStyles(into: StyleSheet, from: StyleSheet): { sheet: StyleSheet; count: number } {
+  const base = builtinStyleSheet();
+  const sheet: StyleSheet = { ...into, paragraph: { ...into.paragraph }, character: { ...into.character }, table: { ...into.table }, list: { ...into.list } };
+  let count = 0;
+  for (const family of ['paragraph', 'character', 'table', 'list'] as const) {
+    const own = sheet[family] as Record<string, unknown>;
+    const builtin = base[family] as Record<string, unknown>;
+    for (const [name, style] of Object.entries(from[family] as Record<string, unknown>)) {
+      if (builtin[name] && JSON.stringify(builtin[name]) === JSON.stringify(style)) continue;
+      own[name] = structuredClone(style);
+      count++;
+    }
+  }
+  if (from.fontClasses) sheet.fontClasses = { ...into.fontClasses, ...from.fontClasses };
+  return { sheet, count };
+}
+
 export function builtinStyleSheet(): StyleSheet {
   const paragraph: Record<string, Style> = {};
   for (const s of BUILTINS) paragraph[s.name] = structuredClone(s);
