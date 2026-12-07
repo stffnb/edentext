@@ -8,7 +8,7 @@
   import BorderWidthBox from '../../BorderWidthBox.svelte';
   import CaptionDialog from '../../CaptionDialog.svelte';
   import { MIN_SIZE_PX, cropOf, isCropping, wrapGap, type WrapGap, type WrapMode } from '../../../editor/extensions/image';
-  import { isLineKind, type StrokeDash } from '../../../utils/shapes';
+  import { asOpacity, isLineKind, type StrokeDash } from '../../../utils/shapes';
   import { asLevel, asPictureBorder, asPictureOpacity, asPictureShadow, PICTURE_SHADOW, type PictureBorder } from '../../../utils/pictureLook';
   import { parseDecimal } from '../../../i18n/number';
   import { CROP_SIDES, GAP_LABEL, GAP_SIDES, ORDERS, ORDER_ICON, ORDER_LABEL, hasWrapGap, pictureCm, flipPicture, frameAnchor, frameFrom, replacePicture, selectedFrame, setFrameAnchor, setFrameFrom, setFrameOffset, shownFrameOffsets, type FrameAnchor, type FrameFrom, resetPictureSize, rotatePicture, selectedPicture, setPictureRotation, setFrameGap, setFrameWrap, setPictureCrop, setPictureSize, wrapChoice, type WrapChoice } from '../../frameCommands';
@@ -98,6 +98,23 @@
     if (isNaN(v)) return;
     if (key === 'transparency') setPic({ opacity: asPictureOpacity(1 - Math.max(0, Math.min(100, v)) / 100) });
     else setPic({ [key]: asLevel(v) });
+  };
+  // A box's own fill effects and inner margin, read off the box as the selection stands.
+  const box = $derived(which === 'shape' && place?.node.type.name === 'textBox' ? place.node.attrs : null);
+  const setBox = (attrs: Record<string, unknown>) => editor?.chain().focus().setTextBoxAttrs(attrs).run();
+  const boxTransparency = $derived(Math.round((1 - (asOpacity(box?.fillOpacity) ?? 1)) * 100));
+  const setBoxNumber = (key: 'padding' | 'transparency', raw: string) => {
+    const v = parseDecimal(raw);
+    if (isNaN(v)) return;
+    if (key === 'padding') setBox({ paddingCm: Math.round(Math.max(0, Math.min(5, v)) * 1000) / 1000, paddingTopCm: null, paddingBottomCm: null });
+    else setBox({ fillOpacity: asOpacity(1 - Math.max(0, Math.min(100, v)) / 100) });
+  };
+  // A two-colour fill from the box's colour down to white (a white box to light grey);
+  // off keeps the colour.
+  const toggleGradient = () => {
+    const from = (fillColor ?? '#FFFFFF').toUpperCase();
+    setBox({ fillGradient: box?.fillGradient ? null
+      : { angle: 180, stops: [{ pos: 0, color: from }, { pos: 1, color: from === '#FFFFFF' ? '#D9D9D9' : '#FFFFFF' }] } });
   };
   const setBorder = (b: Partial<PictureBorder> | null) =>
     setPic({ border: b ? asPictureBorder({ widthPt: 0.75, color: '#000000', dash: null, ...look.border, ...b }) : null });
@@ -381,6 +398,17 @@
         {#each ['solid', 'dot', 'dash', 'dashDot'] as const as d}<option value={d}>{t().textBox.dashes[d]}</option>{/each}
       </select>
     </label>
+  <RibbonButton variant="big" icon="gradient" cmd="shapeGradient" label={t().textBox.gradient} title={t().textBox.gradient} active={!!box?.fillGradient} pressed={!!box?.fillGradient} disabled={!box || !fillColor}
+      onclick={toggleGradient} />
+    <div class="gap-grid">
+      <label class="field" data-cmd="shapeTransparency">
+        <span>{t().image.transparency}</span>
+        <input type="number" min="0" max="100" step="5" value={boxTransparency} disabled={!box || !fillColor}
+          onchange={(e) => setBoxNumber('transparency', (e.currentTarget as HTMLInputElement).value)} />
+      </label>
+    </div>
+    <RibbonButton variant="big" icon="shadow" cmd="shapeShadow" label={t().image.shadow} title={t().image.shadow} active={!!box?.shadow} pressed={!!box?.shadow} disabled={!box}
+      onclick={() => setBox({ shadow: box?.shadow ? null : PICTURE_SHADOW })} />
   </RibbonGroup>
 
   <div class="ribbon-sep"></div>
@@ -404,6 +432,18 @@
       active={textVertical === 'up'}
       onclick={() => editor?.chain().focus().setTextBoxAttrs({ textVertical: textVertical === 'up' ? false : 'up' }).run()}
     />
+    <div class="gap-grid">
+      <label class="field" data-cmd="shapePadding">
+        <span>{t().toolbarExpanded.hfField(t().textBox.padding)}</span>
+        <input type="number" min="0" max="5" step="0.05" value={box ? Math.round(Number(box.paddingCm) * 100) / 100 : ''} disabled={!box}
+          onchange={(e) => setBoxNumber('padding', (e.currentTarget as HTMLInputElement).value)} />
+      </label>
+      <label class="keep" data-cmd="shapeGrow">
+        <input type="checkbox" checked={!box?.fixedHeight} disabled={!box || (!!shapeKind && isLineKind(shapeKind))}
+          onchange={(e) => setBox({ fixedHeight: !(e.currentTarget as HTMLInputElement).checked })} />
+        <span>{t().textBox.growWithText}</span>
+      </label>
+    </div>
     {#each VALIGNS as v}
       <RibbonButton
         cmd={`textAlign-${v.icon.slice(5)}`}

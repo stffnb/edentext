@@ -12,6 +12,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { placeFrameSoon, placeInColumn, placeTogether, freeDragX } from './pageBreaks';
 import { HANDLES, MIN_SIZE_PX, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, clearPagePlace, startFreeMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, type WrapMode } from './image';
+import { pictureShadowCss } from '../../utils/pictureLook';
 import { SHAPES, asFillGradient, asOpacity, rgba, gradientCss, gradientLine, type FillGradient, asShapeShadow, shadowCss, type ShapeShadow, asStrokeDash, dashArray, dashBorder, type StrokeDash, shapePath, linePaths, pathHeadPaths, arrowHeadPx, isShapeKind, isLineKind, outlineLayers, shadeColor, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../../utils/shapes';
 import type { ResolvedGeometry } from '../../utils/enhancedGeometry';
 import { cmToPx } from '../../storage/pageMargins';
@@ -473,7 +474,7 @@ export const TextBox = Node.create({
         ? `border:${a.strokeWidthPt * PX_PER_PT}px ${dashBorder(a.strokeDash)} ${stroke}` : '',
       a.shapeKind !== 'textbox' ? `border-radius:${shapeRadius(a.shapeKind, a.width || DEFAULT_WIDTH_PX, a.height || DEFAULT_HEIGHT_PX)}` : '',
       a.rotation ? `transform:rotate(${a.rotation}deg)` : '',
-      a.shadow ? `filter:${shadowCss(a.shadow, a.rotation)}` : '',
+      a.shadow ? (isDrawnShape(a) ? `filter:${shadowCss(a.shadow, a.rotation)}` : `box-shadow:${pictureShadowCss(a.shadow, a.rotation)}`) : '',
       `padding:${ringCss(a)}`,
       a.textVAlign !== 'top'
         ? `display:flex;flex-direction:column;justify-content:${a.textVAlign === 'middle' ? 'safe center' : 'safe flex-end'}` : '',
@@ -902,7 +903,11 @@ class TextBoxView {
       : 'none';
     this.rotor.style.borderRadius = shapeRadius(a.shapeKind, a.width || DEFAULT_WIDTH_PX, a.height || DEFAULT_HEIGHT_PX);
     this.rotor.style.transform = `translate(-50%, -50%) rotate(${a.rotation}deg)`;
-    this.rotor.style.filter = a.shadow ? shadowCss(a.shadow, a.rotation) : '';
+    // A box drawn by its own background casts a box-shadow, which spares its text and handles
+    // (and which html2canvas draws); a drawn outline casts the filter's.
+    const boxed = !poly && !line;
+    this.rotor.style.filter = a.shadow && !boxed ? shadowCss(a.shadow, a.rotation) : '';
+    this.rotor.style.boxShadow = a.shadow && boxed ? pictureShadowCss(a.shadow, a.rotation) : '';
     // A line holds no text: the paragraph the schema requires stays in the document
     // (and in both exports' anchor), it just takes no room.
     this.contentDOM.style.display = line ? 'none' : '';

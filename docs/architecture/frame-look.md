@@ -42,3 +42,14 @@ A shadow follows the frame's rectangle, not a see-through picture's outline.
 
 **UI.** Picture Format ▸ Adjust (brightness, contrast, transparency in percent, colour mode)
 and Picture style (outline colour through `ColorPicker`, width, dash, a shadow toggle).
+
+## Text boxes and shapes
+
+The box's model already carried what both formats write (`frames.md`, Shapes); Shape
+Format now reaches it: Shape Styles gains Gradient (the box's colour down to white, a white
+box down to light grey, top to bottom; off keeps the colour), Transparency (`fillOpacity`,
+percent) and Shadow (`PICTURE_SHADOW`), Text gains the inner margin (`paddingCm` on all
+sides, clearing a file's own top and bottom) and Grow with text (`fixedHeight` off; on, the
+box keeps its height and clips). A box drawn by its own background casts a `box-shadow`, so
+its text and handles cast none and the raster PDF keeps it; a drawn outline (polygon,
+path, line) still casts the CSS `drop-shadow` filter, which html2canvas does not draw.
