@@ -32,8 +32,14 @@ export type CommentRange = {
 // Fired by the context menu; App.svelte owns the prompt and the pane.
 export const OPEN_COMMENT_EVENT = 'odf-new-comment';
 
+// Comments made in one millisecond share a date, and the pane orders those by id: the
+// counter keeps them in the order they were made, the random tail apart across clients.
+let lastIdMs = 0, idSeq = 0;
 export function newCommentId(): string {
-  return `c${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`;
+  const now = Date.now();
+  idSeq = now === lastIdMs ? idSeq + 1 : 0;
+  lastIdMs = now;
+  return `c${now.toString(36)}${idSeq.toString(36).padStart(3, '0')}${Math.floor(Math.random() * 1e4).toString(36)}`;
 }
 
 // A comment still being written: only where it will go, so it is outside the document
