@@ -138,7 +138,7 @@ browser ──AES-256-GCM(kind byte + Yjs update / state vector / awareness / pi
   (`attachYjsUndo`). A tab opened from the link waits for a peer and refuses another
   version. It loads that file through `applyImport` (fonts, layout, styles, zones,
   properties), binds the body to the received fragment, and applies the stores already in
-  the map `state` (`applyState`); later store changes travel through that map.
+  the map `state` (`applyState`); later store changes travel through that map. **Recording** is the document's (`collab/recording.svelte.ts`): the map `review` holds the switch (`record`) and the protection (`lock`, the password's hash as a file keeps it), filled by the starter, taken over by everyone on binding and on each change, and written by whichever writer switches or protects, so all record or none and a lock holds for all; set at once on two sides, the last write stands, and a lock always means recording. The map is outside the undo manager: no undo stops recording or lifts a lock. It travels in signed updates, so a reader follows and cannot change it. What the lock is worth: `collab-limits.md`; `node tests/collab/recording.mjs` checks it.
 - **Pictures** (`collab/pictures.ts`, `collab-pictures.md`) over 4 kB lie in the shared doc
   and its stores (headers, footers) as their key, `idb:<key>` as in autosave, the bytes in
   memory (`imageStore.ts`): the start file carries none, a new one goes to all as bytes

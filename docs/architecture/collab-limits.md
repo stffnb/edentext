@@ -55,3 +55,39 @@ By design or for later:
 - The relay is trusted with the order of frames and the sender id it stamps; it can neither read nor forge their content.
 - A reader may replay a writer's signed frames, which pass their check: each costs the receiver a check and a no-op apply, unlimited so far.
 - Half-received frames at the relay count toward no budget: up to `MAX_CONNS` × `MAX_FRAME` (`relay/CLAUDE.md`).
+
+## Recording and its protection
+
+Probed 2026-12-07 with a starter, two joiners and a reader on a relay of their own: the switch
+and the lock reach everyone, a joiner's typing arrives recorded under its name, a late joiner
+comes in locked, an undo leaves both alone, a reader's own change reaches nobody, idle nothing
+is sent.
+
+- The protection guards against mistakes, as in a file (`review.md`): every honest client
+  refuses to stop recording, to accept and to reject until the password is given. A patched
+  client holding the **write** link can clear `lock` or write unrecorded, exactly as anyone
+  holding the file can strip the lock from it; nothing checks an update against the recorder.
+  A **read** link cannot: the map changes only through signed updates.
+- The password's unsalted SHA-256 reaches everyone in the session, readers too, as it already
+  did inside the start file; a weak password can be guessed from it offline.
+- Everyone in a session runs the starter's app version (a joiner of another is refused), so no
+  client is there that does not know the map.
+
+## Roles between reading and writing (not built)
+
+Read-only is enforced by keys, not by the interface: a reader has no signing key, and every
+writer drops what is unsigned. All writers share one key, and no receiver checks what a signed
+update changes. A "comment only" or "recorded only" link that merely greyed controls would be
+weaker than every role there is, so none was added. What a sound one needs:
+
+- **Comment only.** A third key between the two: W gives C, C gives R, so three links. A
+  commenter stays a reader of the doc and sends a request frame (new comment on a range as Yjs
+  relative positions, reply, resolve), authenticated under C, bounded in length and rate as
+  `SAY` is; one writer (the repairer) writes the mark under the commenter's listed name.
+  Missing: the key chain, the frame kinds and their limits, the repairer's handler, a reader
+  interface whose comment controls send requests, and the checks in `session.mjs`.
+- **Recorded only.** Needs every receiver to check a suggester's update: applied to a copy,
+  rejecting that author's changes must give the document from before. That is a check per
+  update over the touched blocks, with its own key tier; until then shared recording under a
+  lock is the honest-client form of it.
+

@@ -1,3 +1,4 @@
+import { bindRecording } from './recording.svelte';
 import type { Editor } from '@tiptap/core';
 import * as Y from 'yjs';
 import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness';
@@ -200,6 +201,7 @@ function connect(editor: Editor, keys: SessionKeys, host: SessionHost, ydoc: Y.D
   let paused = false;
   let dropped = 0;
   let joining = join;
+  let unbindRecording = () => {};
   // The others' carets and selections (`carets.ts`) and the pictures put in from now on;
   // one registration, as each rebuilds every plugin view. The cursor plugin only publishes
   // this client's selection. Each caret carries the name the lists show and its client.
@@ -220,6 +222,7 @@ function connect(editor: Editor, keys: SessionKeys, host: SessionHost, ydoc: Y.D
     b.onPause((p) => { paused = p; changed(); });
     b.onDrop(() => { dropped++; changed(); });
     editor.registerPlugin(yCursorPlugin(awareness, { awarenessStateFilter: () => false }), (p, plugins) => [...plugins, p, caretsPlugin(awareness, look), pictures.plugin, ...(reading ? [readOnlyFilter()] : [])]);
+    unbindRecording = bindRecording(ydoc, { write: !reading, fill: !join });
   };
 
   const keeps = !join;
@@ -715,6 +718,7 @@ function connect(editor: Editor, keys: SessionKeys, host: SessionHost, ydoc: Y.D
       ydoc.off('update', onUpdate);
       if (binding) editor.unregisterPlugin([yCursorPluginKey, caretsKey, picturesKey, ...(reading ? [readingKey] : [])]);
       if (reading) setReading(editor, false);
+      unbindRecording();
       binding?.detach();
       // Alone again, the document holds its pictures itself.
       const tr = binding && unkeyPictures(editor.state);

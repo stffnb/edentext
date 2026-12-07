@@ -1,0 +1,120 @@
+// Recording in a session is the document's: one writer's switch and protection hold for
+// everyone, a late joiner and a reader included, no undo lifts them, and a reader's own
+// change reaches nobody. Real relay and dev server; any engine (BROWSER).
+import { checker, collectErrors, devServer, openApp, until, answerUnsaved, MOD } from '../browser.mjs';
+import { startRelay } from '../../relay/server.mjs';
+
+const PORT = +(process.env.RECORDING_PORT ?? 4988);
+const RELAY_PORT = +(process.env.RECORDING_RELAY_PORT ?? 4989);
+process.env.RELAY_PORT = String(RELAY_PORT);
+const { check, failures } = checker();
+const relay = await startRelay({ port: RELAY_PORT });
+const server = await devServer(PORT);
+const { browser, page: a, pageErrors } = await openApp(PORT);
+const URL0 = `http://localhost:${PORT}/`;
+async function client(name) {
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
+  await ctx.addInitScript((n) => { if (!localStorage.getItem('edentext-user-name')) localStorage.setItem('edentext-user-name', n); }, name);
+  const page = await ctx.newPage();
+  collectErrors(page, pageErrors, `${name}: `);
+  page.on('dialog', (d) => d.accept().catch(() => {}));
+  await answerUnsaved(page);
+  return page;
+}
+const ED = '.tiptap-host .tiptap';
+const ready = (page) => page.waitForFunction((q) => document.querySelector(q)?.editor, ED, { timeout: 30_000 });
+const live = (page) => page.waitForFunction(() => window.__collab?.view()?.status === 'live', null, { timeout: 20_000 });
+const TC = '/src/lib/storage/trackChanges.svelte.ts';
+const state = (page) => page.evaluate(async (u) => { const m = await import(u); return `${m.recordChanges() ? 'on' : 'off'}/${m.recordLock() ? 'locked' : 'open'}`; }, TC);
+const set = (page, fn, arg) => page.evaluate(async ([u, f, x]) => (0, eval)(f)(await import(u), x), [TC, fn.toString(), arg]);
+const marks = (page) => page.evaluate((q) => { const out = []; document.querySelector(q).editor.state.doc.descendants((n) => { for (const m of n.marks) if (m.type.name === 'insertion') out.push(`${m.attrs.author}:${n.text}`); }); return out.join('|'); }, ED);
+const text = (page) => page.evaluate((q) => document.querySelector(q).editor.state.doc.textContent, ED);
+const all = async (pages, want) => { let got; const ok = await until(async () => { got = await Promise.all(pages.map(state)); return got.every((g) => g === want); }, 8000).then((r) => r !== false, () => false); return [ok && got.every((g) => g === want), got.join(' ')]; };
+try {
+  await a.goto(URL0, { waitUntil: 'load' });
+  await a.evaluate(() => { localStorage.clear(); localStorage.setItem('edentext-user-name', 'Anna'); });
+  await a.reload({ waitUntil: 'load' });
+  await ready(a);
+  await a.click(ED);
+  await a.keyboard.type('Start. ');
+  await a.click('.ribbon [data-cmd="share"]');
+  await a.click('dialog[open] [data-cmd="collabStart"]');
+  await live(a);
+  const link = await a.inputValue('dialog[open] [data-link="edit"] input');
+  const viewLink = await a.inputValue('dialog[open] [data-link="view"] input');
+  await a.click('dialog[open] .actions .primary');
+  const b = await client('Ben');
+  await b.goto(link, { waitUntil: 'load' }); await ready(b); await live(b);
+  const c = await client('Rea');
+  await c.goto(viewLink, { waitUntil: 'load' }); await ready(c); await live(c);
+  let [ok, got] = await all([a, b, c], 'off/open');
+  check(ok, `everyone starts not recording (${got})`);
+
+  // A switches recording on through the ribbon: everyone records.
+  await a.click('.ribbon-tab:has-text("Review")');
+  await a.click('.ribbon [data-cmd="trackChanges"]');
+  [ok, got] = await all([a, b, c], 'on/open');
+  check(ok, `A's switch turns recording on for the joiner and the reader (${got})`);
+  await b.click(ED);
+  await b.keyboard.press(`${MOD}+ArrowDown`);
+  await b.keyboard.type('Ben writes.');
+  await b.waitForTimeout(1200);
+  check((await marks(a)).includes('Ben:Ben writes.'), `the joiner's typing arrives recorded under its name (${await marks(a)})`);
+
+  // A's undo takes back A's typing, never the switch.
+  await a.click(ED);
+  await a.keyboard.press(`${MOD}+z`);
+  await a.waitForTimeout(600);
+  check(await state(a) === 'on/open' && await state(b) === 'on/open', `an undo leaves recording on (${await state(a)})`);
+
+  // The joiner protects the changes: locked for all; nobody honest can switch off or accept.
+  await set(b, (m) => { m.setRecordLock({ key: 'n4bQgYhMfWWaL+qgxVrQFaO/TxsrC4Is0V1sFbDwCgg=' }); m.setRecordChanges(true); });
+  [ok, got] = await all([a, b, c], 'on/locked');
+  check(ok, `the joiner's protection locks everyone (${got})`);
+  await set(a, (m) => m.setRecordChanges(false));
+  const acc = await a.evaluate((q) => document.querySelector(q).editor.commands.acceptRevisions(true), ED);
+  await a.waitForTimeout(500);
+  check(await state(a) === 'on/locked' && !acc && (await marks(b)).includes('Ben writes.'), `locked, A can neither stop recording nor accept (${await state(a)}, accept ${acc})`);
+  check(await a.isDisabled('.ribbon [data-cmd="trackChanges"]'), 'A\'s recording button is greyed under the lock');
+
+  // A late joiner comes into the locked, recording session.
+  const d = await client('Dora');
+  await d.goto(link, { waitUntil: 'load' }); await ready(d); await live(d);
+  [ok, got] = await all([d], 'on/locked');
+  check(ok, `a late joiner is locked and recording (${got})`);
+  await d.click(ED);
+  await d.keyboard.press(`${MOD}+ArrowDown`);
+  await d.keyboard.type(' Dora too.');
+  await d.waitForTimeout(1200);
+  check((await marks(a)).includes('Dora: Dora too.'), `its typing is recorded (${await marks(a)})`);
+
+  // A reader lifting the lock in its own tab changes nobody else's.
+  await set(c, (m) => { m.setRecordLock(null); m.setRecordChanges(false); });
+  await c.waitForTimeout(1500);
+  check(await state(a) === 'on/locked' && await state(b) === 'on/locked' && await state(d) === 'on/locked', `a reader's own change reaches no writer (${await state(a)} ${await state(b)} ${await state(d)})`);
+
+  // Lifted by one writer (who knew the password), it is lifted for all; then off for all.
+  await set(d, (m) => m.setRecordLock(null));
+  [ok, got] = await all([a, b, d], 'on/open');
+  check(ok, `lifting the protection lifts it for every writer (${got})`);
+  await set(a, (m) => m.setRecordChanges(false));
+  [ok, got] = await all([a, b, d], 'off/open');
+  check(ok, `switching off stops recording for all (${got})`);
+  await b.keyboard.type(' Plain.');
+  await b.waitForTimeout(1000);
+  check(!(await marks(a)).includes('Plain') && (await text(a)).includes('Plain.'), `typing is plain again (${await marks(a)})`);
+
+  // Idle: nothing is sent.
+  const sent = (page) => page.evaluate(() => window.__collab.session.stats.sent.join());
+  const s0 = [await sent(a), await sent(b)];
+  await a.waitForTimeout(3000);
+  const s1 = [await sent(a), await sent(b)];
+  check(s0[0] === s1[0] && s0[1] === s1[1], `idle, the binding sends nothing (${s0[0] === s1[0]}, ${s0[1] === s1[1]})`);
+  check(pageErrors.length === 0, `no page errors ${pageErrors.join('|').slice(0, 400)}`);
+} finally {
+  await browser.close();
+  if (server) try { process.kill(-server.pid); } catch {}
+  await relay.close();
+}
+console.log(failures.length ? `FAILED ${failures.length}` : 'all ok');
+process.exit(failures.length ? 1 : 0);
