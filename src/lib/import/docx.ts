@@ -4188,7 +4188,8 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
 
   // A v:imagedata is a legacy picture (no text box) → an image node.
   const imagedata = shape.getElementsByTagNameNS(VML, 'imagedata')[0];
-  const imgRel = imagedata ? ctx.rels.get(imagedata.getAttributeNS(R, 'id') ?? '') : undefined;
+  // The part is r:id, or o:relid where older VML names it so.
+  const imgRel = imagedata ? ctx.rels.get(imagedata.getAttributeNS(R, 'id') || (imagedata.getAttributeNS(O, 'relid') ?? '')) : undefined;
   if (imagedata && imgRel && !imgRel.external) {
     const path = `word/${imgRel.target.replace(/^\/+/, '')}`;
     let src = loadImageDataUrl(path, ctx);

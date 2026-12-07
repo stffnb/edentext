@@ -188,6 +188,9 @@ describe('an embedded object', () => {
     ['as the fallback of alternate content', para(`<mc:AlternateContent><mc:Choice Requires="w14"><w:unknown/></mc:Choice><mc:Fallback>${object()}</mc:Fallback></mc:AlternateContent>`),
       [[true, 192, 96, 'inline']]],
     ['without a picture, as a placeholder of its size', para(object('width:144pt;height:72pt', '')), [[false, 192, 96, 'inline']]],
+    ['with its picture named by o:relid', para(object(undefined, '<v:imagedata o:relid="rIdImg" o:title=""/>')), [[true, 192, 96, 'inline']]],
+    ['as the result of its EMBED field', '<w:p><w:r><w:t xml:space="preserve">before </w:t></w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> EMBED Excel.Sheet.12 </w:instrText></w:r>'
+      + `<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r>${object()}</w:r><w:r><w:fldChar w:fldCharType="end"/></w:r><w:r><w:t xml:space="preserve"> after</w:t></w:r></w:p>`, [[true, 192, 96, 'inline']]],
   ])('%s', (_name, body, want) => {
     const res = read(body);
     expect(imgs(res.content)).toEqual(want);
