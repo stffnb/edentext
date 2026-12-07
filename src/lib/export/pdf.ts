@@ -8,7 +8,7 @@ import { allPagesDrawn } from '../components/pageWindow.svelte';
 import { type Orientation } from '../storage/pageOrientation';
 import { DEFAULT_MARGINS, PX_PER_CM, type PageMargins } from '../storage/pageMargins';
 import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
-import { hfIsEmpty, type HfDoc } from '../storage/headerFooter';
+import { hfIsEmpty, type HfDoc, type HfSet } from '../storage/headerFooter';
 import { extensions } from '../editor/extensions';
 import { paraHides, runHidden } from '../editor/extensions/hiddenText';
 import { columnPercents } from '../editor/extensions/tableView';
@@ -19,7 +19,7 @@ import { outlineLabel } from '../styles/outlineNumbering';
 import { deriveFilename } from '../storage/documentName';
 import { desktopPrintToPdf } from '../storage/desktopFiles';
 import { saveDocument } from './saveFile';
-import { alignStrip, stripOf } from '../utils/pageStrip';
+import { alignStrip, stripOf, type PageBox } from '../utils/pageStrip';
 import { BAR_STRIP_CM, commentListHtml, esc, markReviewBlocks, printedComments, reviewPrintCss, type CommentLabels, type PrintedComment } from './reviewPrint';
 
 const DEFAULT_COMMENT_LABELS: CommentLabels = { heading: 'Comments', onPage: (n) => `Page ${n}` };
@@ -32,6 +32,10 @@ const PT = 72 / 96;  // CSS px @96dpi → PDF points
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Json = any;
+
+// Test seam: the smoke test takes a print page's HTML here and prints it itself, since no
+// headless browser can drive a print dialog (docs/headless-testing.md).
+const printSink = () => (window as { __edentextPrintSink?: (html: string) => void }).__edentextPrintSink;
 
 export interface PdfOptions {
   source: HTMLElement; // the live `.tiptap` element (editor.view.dom)
@@ -48,6 +52,8 @@ export interface PdfOptions {
   onProgress?: (done: number) => void;
   /** Hand the bytes back instead of downloading them (an embedding host saves them). */
   toBytes?: boolean;
+  /** Every sheet as the editor lays it out: a section's own paper makes its pages differ. */
+  pages?: PageBox[];
 }
 
 type Run = { str: string; x: number; y: number; h: number }; // doc px, relative to .paper top-left
@@ -120,6 +126,8 @@ function collectRuns(root: HTMLElement): Run[] {
     const tn = node as Text;
     const text = tn.data;
     if (!text.trim()) continue;
+    // Hidden text (the zones' measuring copies) paints nothing, so it is no page's text.
+    if (tn.parentElement && getComputedStyle(tn.parentElement).visibility !== 'visible') continue;
     range.selectNodeContents(tn);
     const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0 && r.height > 0);
     if (!rects.length) continue;
@@ -269,23 +277,22 @@ function materializeOutlineLabels(root: HTMLElement): void {
 // every engine's limit and comes out blank (Firefox caps a side at 32767).
 const STRIP_PX = 32000;
 
-// The live .paper's pages as page-sized JPEGs, rastered off screen at scale 1 in
-// strips of pages (page i occupies [i*cycle, i*cycle+pageH]); the caller invokes cleanup()
-// once done reading `clone`. `scale` = oversampling @ A4 (2 ≈ 192 dpi, 3 ≈ 288 dpi).
+// The live .paper's pages as JPEGs, rastered off screen at scale 1 in strips of pages,
+// each cropped from its own sheet (`PageBox`: a section's paper makes pages differ); the
+// caller invokes cleanup() once done reading `clone`. `scale` = oversampling (2 ≈ 192 dpi).
 export async function renderPages(opts: PdfOptions, scale = 2): Promise<{
-  images: Blob[]; clone: HTMLElement; pages: number;
-  pageW: number; pageH: number; cycle: number; scale: number; cleanup: () => void;
+  images: Blob[]; clone: HTMLElement; boxes: PageBox[]; scale: number; cleanup: () => void;
 }> {
   const paper = opts.source.closest('.paper') as HTMLElement | null;
   if (!paper) throw new Error('paper element not found');
-  const orientation: Orientation = opts.orientation ?? 'portrait';
-  const { pageW, pageH } = pageDims(opts.pageFormat ?? 'A4', orientation);
-  const cycle = pageH + PAGE_GAP;
+  const { pageW, pageH } = pageDims(opts.pageFormat ?? 'A4', opts.orientation ?? 'portrait');
+  const given = opts.pages?.length ? opts.pages : null;
+  const paperW = given ? Math.max(...given.map((b) => b.left + b.width)) : pageW;
 
   // The header/footer layer draws a window of pages; the capture takes them all.
   allPagesDrawn.on = true;
   await tick();
-  const { holder, clone, style } = buildClone(paper, pageW, opts.printMarkup !== false);
+  const { holder, clone, style } = buildClone(paper, paperW, opts.printMarkup !== false);
   allPagesDrawn.on = false;
   document.head.appendChild(style);
   document.body.appendChild(holder);
@@ -302,9 +309,12 @@ export async function renderPages(opts: PdfOptions, scale = 2): Promise<{
     Array.from(clone.querySelectorAll('*'))
       .filter((el) => el instanceof HTMLElement && el.tagName !== 'STYLE' && getComputedStyle(el).display === 'none')
       .forEach((el) => el.remove());
-    const pages = Math.max(1, opts.numPages ?? Math.round((clone.offsetHeight + PAGE_GAP) / cycle));
+    const boxes = given ?? uniformBoxes(
+      Math.max(1, opts.numPages ?? Math.round((clone.offsetHeight + PAGE_GAP) / (pageH + PAGE_GAP))), pageW, pageH);
+    const pages = boxes.length;
+    const tallest = Math.max(...boxes.map((b) => b.height));
     const parts = measureParts(clone);
-    const perStrip = Math.max(1, Math.floor(STRIP_PX / (cycle * scale)));
+    const perStrip = Math.max(1, Math.floor(STRIP_PX / ((tallest + PAGE_GAP) * scale)));
     const html2canvas = (await import('html2canvas')).default;
     opts.onProgress?.(0);
     // Encoded off the main thread where the engine can, while the next strip renders.
@@ -314,34 +324,42 @@ export async function renderPages(opts: PdfOptions, scale = 2): Promise<{
     document.body.appendChild(strip);
     for (let first = 0; first < pages; first += perStrip) {
       const n = Math.min(perStrip, pages - first);
-      strip.replaceChildren(pdfStrip(clone, parts, first * cycle - pageH / 2, (first + n) * cycle + pageH / 2));
+      const top = boxes[first].top;
+      const last = boxes[first + n - 1];
+      const bottom = last.top + last.height;
+      strip.replaceChildren(pdfStrip(clone, parts, top - tallest / 2, bottom + PAGE_GAP + tallest / 2));
       alignStrip(strip.firstElementChild as HTMLElement);
       const canvas = await html2canvas(strip.firstElementChild as HTMLElement, {
         scale,
         backgroundColor: '#ffffff',
-        y: first * cycle,
-        width: pageW,
-        height: n * cycle,
-        windowWidth: pageW,
+        y: top,
+        width: paperW,
+        height: bottom - top,
+        windowWidth: paperW,
         logging: false,
         // Only the strip: the live editor and the full copy would be cloned for nothing.
         ignoreElements: (el) => !(strip.contains(el) || el.contains(strip) || document.head.contains(el)),
       });
-      for (let i = 0; i < n; i++) {
-        images.push(encoder.crop(canvas, i, pageW, pageH, cycle, scale).then((b) => {
+      for (let i = first; i < first + n; i++) {
+        images.push(encoder.crop(canvas, { ...boxes[i], top: boxes[i].top - top }, scale).then((b) => {
           opts.onProgress?.(++encoded / pages);
           return b;
         }));
       }
     }
     strip.remove();
-    return { images: await Promise.all(images), clone, pages, pageW, pageH, cycle, scale, cleanup };
+    return { images: await Promise.all(images), clone, boxes, scale, cleanup };
   } catch (err) {
     cleanup();
     throw err;
   } finally {
     encoder?.close();
   }
+}
+
+// Every page alike, one below the other: the sheets of a caller without the editor's boxes.
+function uniformBoxes(n: number, pageW: number, pageH: number): PageBox[] {
+  return Array.from({ length: n }, (_, i) => ({ top: i * (pageH + PAGE_GAP), left: 0, width: pageW, height: pageH, section: 0 }));
 }
 
 interface Part { top: number; bottom: number; absolute: boolean }
@@ -401,10 +419,11 @@ function pageEncoder() {
   }
   let next = 0;
   return {
-    crop(canvas: HTMLCanvasElement, i: number, pageW: number, pageH: number, cycle: number, scale: number): Promise<Blob> {
-      if (!n) return cropPage(canvas, i, pageW, pageH, cycle, scale);
+    crop(canvas: HTMLCanvasElement, box: PageBox, scale: number): Promise<Blob> {
+      if (!n) return cropPage(canvas, box, scale);
       const id = next++;
-      return createImageBitmap(canvas, 0, Math.round(i * cycle * scale), Math.round(pageW * scale), Math.round(pageH * scale))
+      return createImageBitmap(canvas, Math.round(box.left * scale), Math.round(box.top * scale),
+        Math.round(box.width * scale), Math.round(box.height * scale))
         .then((bitmap) => new Promise<Blob>((resolve, reject) => {
           pending.set(id, { resolve, reject });
           workers[id % n].postMessage({ id, bitmap }, [bitmap]);
@@ -414,33 +433,31 @@ function pageEncoder() {
   };
 }
 
-// Crop page i's surface [i*cycle, i*cycle+pageH] out of a strip starting at page 0 of it.
-function cropPage(
-  canvas: HTMLCanvasElement, i: number,
-  pageW: number, pageH: number, cycle: number, scale: number,
-): Promise<Blob> {
+// Crop one page's sheet out of a strip; `box` is in strip px.
+function cropPage(canvas: HTMLCanvasElement, box: PageBox, scale: number): Promise<Blob> {
   const tmp = document.createElement('canvas');
-  tmp.width = Math.round(pageW * scale);
-  tmp.height = Math.round(pageH * scale);
+  tmp.width = Math.round(box.width * scale);
+  tmp.height = Math.round(box.height * scale);
   const ctx = tmp.getContext('2d')!;
   // JPEG (DCTDecode) keeps the file small; q0.92 @2× scale stays visually crisp.
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, tmp.width, tmp.height);
-  ctx.drawImage(canvas, 0, i * cycle * scale, pageW * scale, pageH * scale, 0, 0, pageW * scale, pageH * scale);
+  ctx.drawImage(canvas, box.left * scale, box.top * scale, box.width * scale, box.height * scale,
+    0, 0, box.width * scale, box.height * scale);
   return new Promise((resolve, reject) => tmp.toBlob(
     (b) => (b ? resolve(b) : reject(new Error('page image could not be encoded'))), 'image/jpeg', 0.92));
 }
 
 // The page each comment sits on. Only the raster paths can say: they print the editor's
 // own pagination, while the vector path re-paginates in the browser.
-function withAnchorPages(list: PrintedComment[], source: HTMLElement, cycle: number): PrintedComment[] {
+function withAnchorPages(list: PrintedComment[], source: HTMLElement, boxes: PageBox[]): PrintedComment[] {
   const base = source.getBoundingClientRect();
   const scale = source.offsetWidth ? base.width / source.offsetWidth : 1;
   return list.map((c) => {
     const el = source.querySelector(`[data-comment="${CSS.escape(c.id)}"]`);
     if (!el) return c;
     const top = (el.getBoundingClientRect().top - base.top) / scale;
-    return { ...c, page: Math.max(1, Math.floor(top / cycle) + 1) };
+    return { ...c, page: Math.max(1, boxes.filter((b) => b.top <= top).length) };
   });
 }
 
@@ -499,37 +516,43 @@ async function renderCommentPages(
 // Render the document to A4 pages (raster + invisible text) and download the PDF, or
 // return its bytes with `toBytes`.
 export async function exportPdf(opts: PdfOptions): Promise<ArrayBuffer | undefined> {
-  const { images, clone, pages, pageW, pageH, cycle, scale, cleanup } = await renderPages(opts);
-  const landscape = (opts.orientation ?? 'portrait') === 'landscape';
+  const { images, clone, boxes, scale, cleanup } = await renderPages(opts);
+  // The comment list follows the last page, on its paper.
+  const end = boxes[boxes.length - 1];
   try {
     const runs = collectRuns(clone);
     const comments = opts.printMarkup === false
-      ? [] : withAnchorPages(printedComments(opts.source), opts.source, cycle);
+      ? [] : withAnchorPages(printedComments(opts.source), opts.source, boxes);
     const extra = comments.length
-      ? await renderCommentPages(opts, comments, pageW, pageH, scale)
+      ? await renderCommentPages(opts, comments, end.width, end.height, scale)
       : { images: [], runs: [] };
     const { jsPDF } = await import('jspdf');
-    const fmt: [number, number] = [pageW * PT, pageH * PT];
+    // Each page its own sheet; the orientation follows it, since jsPDF swaps the sides of
+    // a format that disagrees with the orientation it is given.
+    const fmt = (b: PageBox): [number, number] => [b.width * PT, b.height * PT];
+    const add = (doc: InstanceType<typeof jsPDF>, b: PageBox) =>
+      doc.addPage(fmt(b), b.width > b.height ? 'l' : 'p');
     // compress: Flate the streams (e.g. the text layer); page images are JPEG.
-    const doc = new jsPDF({ unit: 'pt', format: fmt, orientation: landscape ? 'l' : 'p', compress: true });
+    const doc = new jsPDF({ unit: 'pt', format: fmt(boxes[0]), orientation: boxes[0].width > boxes[0].height ? 'l' : 'p', compress: true });
 
-    for (let i = 0; i < pages; i++) {
-      if (i > 0) doc.addPage(fmt, landscape ? 'l' : 'p');
-      doc.addImage(new Uint8Array(await images[i].arrayBuffer()), 'JPEG', 0, 0, pageW * PT, pageH * PT);
+    for (let i = 0; i < boxes.length; i++) {
+      const b = boxes[i];
+      if (i > 0) add(doc, b);
+      doc.addImage(new Uint8Array(await images[i].arrayBuffer()), 'JPEG', 0, 0, b.width * PT, b.height * PT);
 
       // Invisible selectable text for this page.
-      const top = i * cycle, bottom = i * cycle + pageH;
+      const top = b.top, bottom = b.top + b.height;
       for (const r of runs) {
         if (r.y < top || r.y >= bottom - 1) continue;
         const fs = Math.max(1, r.h * PT);
         doc.setFontSize(fs);
-        doc.text(r.str, r.x * PT, (r.y - top) * PT + fs * 0.8, { renderingMode: 'invisible', baseline: 'alphabetic' });
+        doc.text(r.str, (r.x - b.left) * PT, (r.y - top) * PT + fs * 0.8, { renderingMode: 'invisible', baseline: 'alphabetic' });
       }
     }
 
     for (let i = 0; i < extra.images.length; i++) {
-      doc.addPage(fmt, landscape ? 'l' : 'p');
-      doc.addImage(extra.images[i], 'JPEG', 0, 0, pageW * PT, pageH * PT);
+      add(doc, end);
+      doc.addImage(extra.images[i], 'JPEG', 0, 0, end.width * PT, end.height * PT);
       for (const r of extra.runs[i]) {
         const fs = Math.max(1, r.h * PT);
         doc.setFontSize(fs);
@@ -554,25 +577,41 @@ export async function exportPdf(opts: PdfOptions): Promise<ArrayBuffer | undefin
 export async function printRaster(opts: PdfOptions): Promise<void> {
   // scale 3 (~288 dpi) for print: near typical printer resolution, sharper on paper
   // than the download's scale-2 raster — at no cost for printing (no file is kept).
-  const { images, pageW, pageH, cycle, scale, cleanup } = await renderPages(opts, 3);
+  const { images, boxes, scale, cleanup } = await renderPages(opts, 3);
   cleanup();
   const urls = images.map((b) => URL.createObjectURL(b));
   let imgs = urls;
+  const sheets = [...boxes];
+  const end = boxes[boxes.length - 1];
   const comments = opts.printMarkup === false
-    ? [] : withAnchorPages(printedComments(opts.source), opts.source, cycle);
-  if (comments.length) imgs = imgs.concat((await renderCommentPages(opts, comments, pageW, pageH, scale)).images);
+    ? [] : withAnchorPages(printedComments(opts.source), opts.source, boxes);
+  if (comments.length) {
+    const extra = (await renderCommentPages(opts, comments, end.width, end.height, scale)).images;
+    imgs = imgs.concat(extra);
+    sheets.push(...extra.map(() => end));
+  }
 
   const title = (opts.fileName ?? deriveFilename(opts.json)).replace(/\.(odt|pdf)$/i, '');
-  // Explicit cm size (orientation baked into w/h) works for any format, unlike a CSS
-  // size keyword. Explicit pt image dims pin each image to exactly one page.
-  const dims = pageDimsCm(opts.pageFormat ?? 'A4', opts.orientation ?? 'portrait');
+  // Each paper size is a named page: an image takes its sheet's (`page`), which needs a
+  // print engine with named pages (Chromium); others print every page on the first one.
+  // Explicit cm sizes work for any format; explicit pt image dims pin one image a page.
+  const sizeOf = (b: PageBox) => `${b.width / PX_PER_CM}cm ${b.height / PX_PER_CM}cm`;
+  const sizes = [...new Set(sheets.map(sizeOf))];
   const css = `
-@page { size: ${dims.w}cm ${dims.h}cm; margin: 0; }
+@page { size: ${sizes[0]}; margin: 0; }
+${sizes.map((size, i) => `@page sheet${i} { size: ${size}; margin: 0; }`).join('\n')}
 html, body { margin: 0; padding: 0; background: #fff; }
-img.pg { display: block; width: ${pageW * PT}pt; height: ${pageH * PT}pt; break-after: page; page-break-after: always; }
+img.pg { display: block; break-after: page; page-break-after: always; }
 img.pg:last-child { break-after: auto; page-break-after: auto; }
 `;
-  const body = imgs.map((src) => `<img class="pg" src="${src}">`).join('');
+  const body = imgs.map((src, i) => {
+    const b = sheets[i];
+    return `<img class="pg" src="${src}" style="page: sheet${sizes.indexOf(sizeOf(b))};width: ${b.width * PT}pt; height: ${b.height * PT}pt">`;
+  }).join('');
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title>` +
+    `<style>${css}</style></head><body>${body}</body></html>`;
+  const sink = printSink();
+  if (sink) return sink(html);
 
   const iframe = document.createElement('iframe');
   iframe.setAttribute('aria-hidden', 'true');
@@ -581,10 +620,7 @@ img.pg:last-child { break-after: auto; page-break-after: auto; }
 
   const idoc = iframe.contentDocument!;
   idoc.open();
-  idoc.write(
-    `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title>` +
-    `<style>${css}</style></head><body>${body}</body></html>`,
-  );
+  idoc.write(html);
   idoc.close();
 
   const cleanupFrame = () => { iframe.remove(); urls.forEach((u) => URL.revokeObjectURL(u)); };
@@ -622,6 +658,8 @@ export interface PrintPdfOptions {
   headerEvenDoc?: HfDoc;
   footerEvenDoc?: HfDoc;
   differentOddEven?: boolean;
+  /** The sections past the first, each opened by a block carrying `sectionBreak`. */
+  sections?: HfSet[];
   /** Labels of the printed comment list; this module has no i18n of its own. */
   commentLabels?: CommentLabels;
   /** Whether the review markup prints at all (`storage/printMarkup`); default on. */
@@ -778,10 +816,10 @@ function marginBoxes(headerDoc: HfDoc, footerDoc: HfDoc): string {
   return box('top', headerDoc) + '\n' + box('bottom', footerDoc);
 }
 
-// First-page @page :first boxes: set the first-page zone's box and clear the other
-// alignment boxes on that edge, so page 1 fully overrides the default @page boxes
-// (an empty first-page zone leaves the first page blank there).
-function marginBoxesFirst(headerDoc: HfDoc, footerDoc: HfDoc): string {
+// Boxes that replace the default @page's (:first, :left, a section's named page): the
+// zone's box is set and the other alignment boxes on its edge cleared, so an empty zone
+// leaves that edge blank.
+function replacingBoxes(headerDoc: HfDoc, footerDoc: HfDoc): string {
   const edge = (e: 'top' | 'bottom', doc: HfDoc): string => {
     const hf = hfContent(doc);
     return (['left', 'center', 'right'] as const)
@@ -791,7 +829,41 @@ function marginBoxesFirst(headerDoc: HfDoc, footerDoc: HfDoc): string {
   return edge('top', headerDoc) + '\n' + edge('bottom', footerDoc);
 }
 
-function printCss(o: PrintPdfOptions, review: boolean): string {
+// A later section prints on a named page of its own (paper, margins, zones), set on its
+// top-level blocks; one opening mid-page keeps the page before it unless its paper differs,
+// as a new name breaks the page. `:first` matches no section's first page but the document's.
+function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number): string {
+  const sets = o.sections ?? [];
+  if (!sets.length) return '';
+  const paperOf = (s: HfSet | null) => {
+    const d = pageDimsCm(s?.format ?? o.pageFormat ?? 'A4', s?.orientation ?? o.orientation);
+    const m = s?.margins ?? o.margins;
+    return { size: `${d.w}cm ${d.h}cm`, margin: `${m.top}cm ${m.right}cm ${m.bottom}cm ${m.left - Math.min(strip, m.left)}cm` };
+  };
+  const rules: string[] = [];
+  let paper = paperOf(null);
+  let index = 0;
+  let name = '';
+  for (const el of Array.from(host.children) as HTMLElement[]) {
+    const head = el.matches('[data-section-break="true"]') ? el : el.querySelector<HTMLElement>(':scope > [data-section-break="true"]:first-child');
+    if (head && index < sets.length) {
+      const set = sets[index++];
+      const own = paperOf(set);
+      const breaks = head.dataset.pageBreakBefore === 'page' || el.dataset.pageBreakBefore === 'page';
+      if (breaks || own.size !== paper.size || own.margin !== paper.margin) {
+        name = `section${index}`;
+        rules.push(`@page ${name} {\n  size: ${own.size};\n  margin: ${own.margin};\n  ${replacingBoxes(set.header, set.footer)}\n}`);
+        if (set.differentOddEven) rules.push(`@page ${name}:left {\n  ${replacingBoxes(set.headerEven, set.footerEven)}\n}`);
+        rules.push(`[data-print-page="${name}"] { page: ${name}; }`);
+        paper = own;
+      }
+    }
+    if (name) el.dataset.printPage = name;
+  }
+  return rules.join('\n');
+}
+
+function printCss(o: PrintPdfOptions, review: boolean, host: HTMLElement): string {
   const m = o.margins;
   // Explicit cm size (orientation baked into w/h) works for any format, unlike a CSS
   // size keyword such as A4/letter.
@@ -807,8 +879,9 @@ function printCss(o: PrintPdfOptions, review: boolean): string {
   margin: ${m.top}cm ${m.right}cm ${m.bottom}cm ${m.left - strip}cm;
   ${marginBoxes(o.headerDoc, o.footerDoc)}
 }
-${o.differentOddEven ? `@page :left {\n  ${marginBoxesFirst(o.headerEvenDoc ?? null, o.footerEvenDoc ?? null)}\n}` : ''}
-${o.differentFirstPage ? `@page :first {\n  ${marginBoxesFirst(o.headerFirstDoc ?? null, o.footerFirstDoc ?? null)}\n}` : ''}
+${o.differentOddEven ? `@page :left {\n  ${replacingBoxes(o.headerEvenDoc ?? null, o.footerEvenDoc ?? null)}\n}` : ''}
+${o.differentFirstPage ? `@page :first {\n  ${replacingBoxes(o.headerFirstDoc ?? null, o.footerFirstDoc ?? null)}\n}` : ''}
+${sectionPages(host, o, strip)}
 html, body { margin: 0; padding: 0; background: #fff; }
 .paper { width: auto !important; padding-left: ${strip}cm !important; transform: none !important; box-shadow: none !important; background: #fff !important; }
 .paper .tiptap { padding: 0 !important; min-height: 0 !important; background: none !important; box-shadow: none !important; color: #000 !important; }
@@ -821,6 +894,8 @@ ${review ? reviewPrintCss() : ''}
 .paper .tiptap > [data-page-break-before="page"] { break-before: page; }
 .paper .tiptap > [data-page-break-before="page"]:first-child { break-before: auto; }
 .column-resize-handle, .row-resize-handle, .is-editor-empty::before { display: none !important; }
+/* The transparent ¶ is out of flow (in flow only in a columns section), yet a PDF keeps it as text. */
+.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not(.columns-node *)::after { content: none !important; }
 `;
 }
 
@@ -840,6 +915,7 @@ function printHtml(opts: PrintPdfOptions): { html: string; title: string } {
     headerEvenDoc: opts.headerEvenDoc ?? null,
     footerEvenDoc: opts.footerEvenDoc ?? null,
     differentOddEven: opts.differentOddEven ?? false,
+    sections: opts.sections ?? [],
     commentLabels: opts.commentLabels,
     printMarkup: opts.printMarkup,
     markupAttrs: opts.markupAttrs,
@@ -853,10 +929,12 @@ function printHtml(opts: PrintPdfOptions): { html: string; title: string } {
   const comments = markup ? printedComments(host) : [];
   const review = markup && markReviewBlocks(host);
   const list = comments.length ? commentListHtml(comments, o.commentLabels ?? DEFAULT_COMMENT_LABELS) : '';
+  // Before the body is read: the section pages tag its blocks.
+  const css = printCss(o, review, host);
 
   const html =
     `<!doctype html><html data-theme="light"><head><meta charset="utf-8"><title>${esc(title)}</title>` +
-    `<style>${globalCss}\n${editorCss}\n${printCss(o, review)}</style></head>` +
+    `<style>${globalCss}\n${editorCss}\n${css}</style></head>` +
     `<body><div class="paper"${o.markupAttrs ?? ''}><div class="tiptap">${host.innerHTML}</div>${list}</div></body></html>`;
   return { html, title };
 }
@@ -872,6 +950,8 @@ export async function printPdf(opts: PrintPdfOptions): Promise<void> {
     else await saveDocument(bytes, title + '.pdf', 'pdf');
     return;
   }
+  const sink = printSink();
+  if (sink) return sink(html);
 
   const iframe = document.createElement('iframe');
   iframe.setAttribute('aria-hidden', 'true');
