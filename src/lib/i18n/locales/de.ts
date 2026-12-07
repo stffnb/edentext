@@ -2025,7 +2025,7 @@ const de: Messages = {
     couldNotOpen: 'Diese Datei konnte nicht geöffnet werden.',
     dropHint: 'Ein Dokument hier ablegen, um es zu öffnen, oder ein Bild auf der Seite, um es einzufügen.',
     dropPictureOnPage: 'Das Bild auf der Seite ablegen, um es dort einzufügen.',
-    dropRefused: 'Diese Datei lässt sich hier nicht öffnen. Abgelegt werden können .odt- und .docx-Dokumente sowie Bilder.',
+    dropRefused: 'Diese Datei lässt sich hier nicht öffnen. Ablegen lassen sich Dokumente (.odt, .docx, Text, Markdown oder HTML) und Bilder.',
     chooseFormat: 'In welchem Format speichern?',
     saveDocument: 'Dokument speichern',
     couldNotSave: 'Diese Datei konnte nicht gespeichert werden.',

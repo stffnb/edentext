@@ -2020,7 +2020,7 @@ const zhHant: Messages = {
     couldNotOpen: '無法開啟此檔案。',
     dropHint: '將文件拖放到此處即可開啟，將圖片拖放到頁面上即可插入。',
     dropPictureOnPage: '請將圖片拖放到頁面上以插入。',
-    dropRefused: '無法在此開啟該檔案。請拖放 .odt 或 .docx 文件，或圖片。',
+    dropRefused: '無法在此開啟該檔案。請拖放文件（.odt、.docx、純文字、Markdown 或 HTML）或圖片。',
     chooseFormat: '要儲存為哪種格式？',
     saveDocument: '儲存文件',
     couldNotSave: '無法儲存此檔案。',

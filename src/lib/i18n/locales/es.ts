@@ -2020,7 +2020,7 @@ const es: Messages = {
     couldNotOpen: 'No se ha podido abrir este archivo.',
     dropHint: 'Suelte aquí un documento para abrirlo, o una imagen sobre la página para insertarla.',
     dropPictureOnPage: 'Suelte la imagen sobre la página para insertarla allí.',
-    dropRefused: 'Este archivo no se puede abrir aquí. Suelte un documento .odt o .docx, o una imagen.',
+    dropRefused: 'Este archivo no se puede abrir aquí. Suelte un documento (.odt, .docx, texto, Markdown o HTML) o una imagen.',
     chooseFormat: '¿En qué formato quiere guardarlo?',
     saveDocument: 'Guardar documento',
     couldNotSave: 'No se ha podido guardar este archivo.',

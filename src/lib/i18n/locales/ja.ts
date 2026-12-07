@@ -2021,7 +2021,7 @@ const ja: Messages = {
     couldNotOpen: 'このファイルを開けませんでした。',
     dropHint: 'ドキュメントはここにドロップすると開き、画像はページ上にドロップすると挿入されます。',
     dropPictureOnPage: '画像を挿入するには、ページ上にドロップしてください。',
-    dropRefused: 'このファイルはここでは開けません。.odt または .docx のドキュメントか、画像をドロップしてください。',
+    dropRefused: 'このファイルはここでは開けません。ドキュメント（.odt、.docx、テキスト、Markdown、HTML）か画像をドロップしてください。',
     chooseFormat: 'どの形式で保存しますか?',
     saveDocument: '文書を保存',
     couldNotSave: 'このファイルを保存できませんでした。',

@@ -2040,7 +2040,7 @@ const pl: Messages = {
     couldNotOpen: 'Nie można otworzyć tego pliku.',
     dropHint: 'Upuść tutaj dokument, aby go otworzyć, lub obraz na stronie, aby go wstawić.',
     dropPictureOnPage: 'Upuść obraz na stronie, aby go tam wstawić.',
-    dropRefused: 'Tego pliku nie można tu otworzyć. Upuść dokument .odt lub .docx albo obraz.',
+    dropRefused: 'Tego pliku nie można tu otworzyć. Upuść dokument (.odt, .docx, tekst, Markdown lub HTML) albo obraz.',
     chooseFormat: 'W jakim formacie zapisać?',
     saveDocument: 'Zapisz dokument',
     couldNotSave: 'Nie można zapisać tego pliku.',

@@ -2028,7 +2028,7 @@ const fr: Messages = {
     couldNotOpen: 'Impossible d’ouvrir ce fichier.',
     dropHint: 'Déposez un document ici pour l’ouvrir, ou une image sur la page pour l’insérer.',
     dropPictureOnPage: 'Déposez l’image sur la page pour l’y insérer.',
-    dropRefused: 'Ce fichier ne peut pas être ouvert ici. Déposez un document .odt ou .docx, ou une image.',
+    dropRefused: 'Ce fichier ne peut pas être ouvert ici. Déposez un document (.odt, .docx, texte, Markdown ou HTML) ou une image.',
     chooseFormat: 'Dans quel format enregistrer ?',
     saveDocument: 'Enregistrer le document',
     couldNotSave: 'Impossible d’enregistrer ce fichier.',

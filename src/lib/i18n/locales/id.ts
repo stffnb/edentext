@@ -2016,7 +2016,7 @@ const id: Messages = {
     couldNotOpen: 'File ini tidak dapat dibuka.',
     dropHint: 'Lepaskan dokumen di sini untuk membukanya, atau gambar di halaman untuk menyisipkannya.',
     dropPictureOnPage: 'Lepaskan gambar di halaman untuk menyisipkannya di sana.',
-    dropRefused: 'File ini tidak dapat dibuka di sini. Lepaskan dokumen .odt atau .docx, atau gambar.',
+    dropRefused: 'File ini tidak dapat dibuka di sini. Lepaskan dokumen (.odt, .docx, teks, Markdown, atau HTML) atau gambar.',
     chooseFormat: 'Simpan dalam format apa?',
     saveDocument: 'Simpan dokumen',
     couldNotSave: 'File ini tidak dapat disimpan.',

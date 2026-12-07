@@ -2021,7 +2021,7 @@ const ko: Messages = {
     couldNotOpen: '이 파일을 열 수 없습니다.',
     dropHint: '문서를 여기에 놓으면 열리고, 그림을 페이지에 놓으면 삽입됩니다.',
     dropPictureOnPage: '그림을 삽입하려면 페이지 위에 놓으세요.',
-    dropRefused: '이 파일은 여기에서 열 수 없습니다. .odt 또는 .docx 문서나 그림을 놓으세요.',
+    dropRefused: '이 파일은 여기에서 열 수 없습니다. 문서(.odt, .docx, 텍스트, Markdown, HTML)나 그림을 놓으세요.',
     chooseFormat: '어떤 형식으로 저장하시겠습니까?',
     saveDocument: '문서 저장',
     couldNotSave: '이 파일을 저장할 수 없습니다.',

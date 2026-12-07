@@ -2035,7 +2035,7 @@ const en = {
     couldNotOpen: 'Could not open this file.',
     dropHint: 'Drop a document here to open it, or a picture onto the page to insert it.',
     dropPictureOnPage: 'Drop the picture onto the page to insert it there.',
-    dropRefused: 'This file cannot be opened here. Drop an .odt or .docx document, or a picture.',
+    dropRefused: 'This file cannot be opened here. Drop a document (.odt, .docx, text, Markdown or HTML) or a picture.',
     chooseFormat: 'Save in which format?',
     saveDocument: 'Save document',
     couldNotSave: 'Could not save this file.',

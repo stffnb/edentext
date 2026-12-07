@@ -2017,7 +2017,7 @@ const it: Messages = {
     couldNotOpen: 'Impossibile aprire questo file.',
     dropHint: 'Rilascia qui un documento per aprirlo, o un’immagine sulla pagina per inserirla.',
     dropPictureOnPage: 'Rilascia l’immagine sulla pagina per inserirla lì.',
-    dropRefused: 'Questo file non può essere aperto qui. Rilascia un documento .odt o .docx, oppure un’immagine.',
+    dropRefused: 'Questo file non può essere aperto qui. Rilascia un documento (.odt, .docx, testo, Markdown o HTML) oppure un’immagine.',
     chooseFormat: 'In quale formato salvare?',
     saveDocument: 'Salva documento',
     couldNotSave: 'Impossibile salvare questo file.',

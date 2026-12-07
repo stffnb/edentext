@@ -2036,7 +2036,7 @@ const ar: Messages = {
     couldNotOpen: 'تعذّر فتح هذا الملف.',
     dropHint: 'أفلت مستندًا هنا لفتحه، أو صورة على الصفحة لإدراجها.',
     dropPictureOnPage: 'أفلت الصورة على الصفحة لإدراجها هناك.',
-    dropRefused: 'لا يمكن فتح هذا الملف هنا. أفلت مستند ODT أو DOCX، أو صورة.',
+    dropRefused: 'لا يمكن فتح هذا الملف هنا. أفلت مستندًا (ODT أو DOCX أو نصًا أو Markdown أو HTML) أو صورة.',
     chooseFormat: 'بأي تنسيق تريد الحفظ؟',
     saveDocument: 'حفظ المستند',
     couldNotSave: 'تعذّر حفظ هذا الملف.',
