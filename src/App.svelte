@@ -127,7 +127,7 @@
   import { ltrIsland, withShortcut } from './lib/i18n/shortcut';
   import { DEFAULT_SHORTCUTS, matchesEvent, shortcutHint } from './lib/editor/shortcuts';
   import { localizeImportMessage } from './lib/i18n/importMessages';
-  import { unsupportedType, unsupportedError } from './lib/import/fileType';
+  import { unsupportedType, unsupportedError, OPEN_ACCEPT, isDocumentFile, isPictureFile } from './lib/import/fileType';
   import { focusInPlace } from './lib/editor/extensions/overlay';
   import { unavailableFonts } from './lib/utils/fontDetect';
   import { registerEmbeddedFonts, clearEmbeddedFonts, embeddedFonts } from './lib/fonts/embeddedFonts';
@@ -1394,6 +1394,49 @@
     return () => window.removeEventListener(PASTE_NOTICE_EVENT, note);
   });
 
+  // A file dragged over the window is caught here, so the browser never opens it in place of
+  // the app. A picture on the page is the editor's (`drop` in Editor.svelte), which takes the
+  // event first; a document opens as File ▸ Open does. `dragover` repeats while it hovers.
+  let fileDragging = $state(false);
+  $effect(() => {
+    let hide: ReturnType<typeof setTimeout> | undefined;
+    const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files');
+    const over = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      fileDragging = true;
+      clearTimeout(hide);
+      hide = setTimeout(() => (fileDragging = false), 200);
+    };
+    const drop = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      fileDragging = false;
+      clearTimeout(hide);
+      if (e.defaultPrevented) return;
+      e.preventDefault();
+      void openDropped(Array.from(e.dataTransfer!.files));
+    };
+    window.addEventListener('dragover', over);
+    window.addEventListener('drop', drop);
+    return () => {
+      clearTimeout(hide);
+      window.removeEventListener('dragover', over);
+      window.removeEventListener('drop', drop);
+    };
+  });
+
+  async function openDropped(files: File[]) {
+    const doc = files.find(isDocumentFile);
+    if (doc && !embedded) {
+      try {
+        await applyImport(new Uint8Array(await doc.arrayBuffer()), null, doc.name);
+      } catch (err) {
+        console.error('[open] Failed to open a dropped file:', err);
+        alert(t().dialogs.couldNotOpen);
+      }
+    } else lossNotice = files.some(isPictureFile) && !doc ? t().dialogs.dropPictureOnPage : t().dialogs.dropRefused;
+  }
+
   // The context menu and both chromes' Thesaurus entries open the one dialog here.
   $effect(() => {
     const open = () => (thesaurusOpen = true);
@@ -2554,12 +2597,13 @@
   {/if}
   <EventDialogs editor={activeEditor} tick={activeTick} bind:tabIntervalCm={layout.tabIntervalCm} />
   {#if lossNotice}<SaveNotice message={lossNotice} onClose={() => (lossNotice = null)} />{/if}
+  {#if fileDragging}<div class="drop-hint" aria-hidden="true"><span>{t().dialogs.dropHint}</span></div>{/if}
   <!-- Outside the chrome fork: `handleOpen` clicks it wherever the File System
        Access API is missing, and both chromes reach that path. -->
   <input
     bind:this={fileInput}
     type="file"
-    accept=".odt,.ott,.docx,.dotx,application/vnd.oasis.opendocument.text,application/vnd.oasis.opendocument.text-template,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.wordprocessingml.template"
+    accept={OPEN_ACCEPT}
     class="file-input"
     onchange={handleImportFile}
   />
@@ -3361,6 +3405,29 @@
 
   .file-input {
     display: none;
+  }
+
+  /* Lets every drag event through to what lies under it, so the page still places a picture. */
+  .drop-hint {
+    position: fixed;
+    inset: 0;
+    z-index: 450;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 3px dashed var(--w-accent);
+    background: color-mix(in srgb, var(--w-accent) 8%, transparent);
+  }
+  .drop-hint span {
+    max-width: 32em;
+    padding: 10px 16px;
+    border-radius: 6px;
+    background: var(--w-surface);
+    color: var(--w-text);
+    font: 14px var(--w-font);
+    text-align: center;
+    box-shadow: 0 2px 10px rgb(0 0 0 / 0.2);
   }
 
   .statusbar {

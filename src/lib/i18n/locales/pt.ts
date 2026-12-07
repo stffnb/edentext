@@ -1690,6 +1690,9 @@ const pt: Messages = {
     openedWithLimitations: (list) => `Aberto com limitações:
 • ${list}`,
     couldNotOpen: 'Não foi possível abrir este ficheiro.',
+    dropHint: 'Largue aqui um documento para o abrir, ou uma imagem na página para a inserir.',
+    dropPictureOnPage: 'Largue a imagem na página para a inserir aí.',
+    dropRefused: 'Não é possível abrir este ficheiro aqui. Largue um documento .odt ou .docx, ou uma imagem.',
     chooseFormat: 'Em que formato guardar?',
     saveDocument: 'Guardar documento',
     couldNotSave: 'Não foi possível guardar este ficheiro.',

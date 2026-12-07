@@ -48,3 +48,23 @@ export function unsupportedType(bytes: Uint8Array, name = ''): UnsupportedType |
 export function unsupportedError(type: UnsupportedType): Error {
   return new Error(MESSAGES[type]);
 }
+
+// What File ▸ Open takes: the file input's `accept` and a dropped file's test.
+const DOCUMENT_EXTENSIONS = ['.odt', '.ott', '.docx', '.dotx'];
+const DOCUMENT_MIMES = [
+  'application/vnd.oasis.opendocument.text',
+  'application/vnd.oasis.opendocument.text-template',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.template',
+];
+
+export const OPEN_ACCEPT = [...DOCUMENT_EXTENSIONS, ...DOCUMENT_MIMES].join(',');
+
+export function isDocumentFile(file: { name: string; type: string }): boolean {
+  const name = file.name.toLowerCase();
+  return DOCUMENT_EXTENSIONS.some((ext) => name.endsWith(ext)) || DOCUMENT_MIMES.includes(file.type);
+}
+
+export function isPictureFile(file: { type: string }): boolean {
+  return file.type.startsWith('image/');
+}

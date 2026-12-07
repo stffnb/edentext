@@ -3262,6 +3262,66 @@ try {
     await fp.close();
   }
 
+  // A file dragged onto the window: a hint shows while it hovers, a document opens as
+  // File ▸ Open does, a picture lands on the page where it is dropped, anything else is
+  // refused with a notice, and the browser opens none of them in place of the app.
+  {
+    const dp = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
+    collectErrors(dp, pageErrors, 'drop: ');
+    dp.on('dialog', (d) => d.accept().catch(() => {}));
+    await dp.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
+    await dp.waitForSelector('.tiptap-host .tiptap', { timeout: 15_000 });
+    const odt = [...await readFile(join(ROOT, 'tests/corpus/05-breaks.odt'))];
+    // One file dropped on the element under `sel`; whether the page or the window took it.
+    const drop = (sel, name, type, bytes) => dp.evaluate(async ({ sel, name, type, bytes }) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([new Uint8Array(bytes)], name, { type }));
+      const el = document.querySelector(sel);
+      const r = el.getBoundingClientRect();
+      const at = { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + 40, clientY: r.top + 20 };
+      const over = new DragEvent('dragover', at);
+      el.dispatchEvent(over);
+      await new Promise(requestAnimationFrame);
+      const hint = !!document.querySelector('.drop-hint');
+      const ev = new DragEvent('drop', at);
+      el.dispatchEvent(ev);
+      await new Promise(requestAnimationFrame);
+      return { hint, overTaken: over.defaultPrevented, taken: ev.defaultPrevented, hintAfter: !!document.querySelector('.drop-hint') };
+    }, { sel, name, type, bytes });
+    const textDrag = await dp.evaluate(() => {
+      const dt = new DataTransfer();
+      dt.setData('text/plain', 'moved');
+      const ev = new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt });
+      document.body.dispatchEvent(ev);
+      return { taken: ev.defaultPrevented, hint: !!document.querySelector('.drop-hint') };
+    });
+    check(!textDrag.taken && !textDrag.hint, `dragging text is left to the editor, with no hint (${JSON.stringify(textDrag)})`);
+    const notice = () => dp.evaluate(() => document.querySelector('.save-notice')?.textContent ?? '');
+    const refused = await drop('.statusbar', 'notes.txt', 'text/plain', [104, 105]);
+    await dp.waitForTimeout(100);
+    check(refused.hint && refused.overTaken && refused.taken && !refused.hintAfter && /cannot be opened here/.test(await notice()),
+      `a file of another kind shows the hint while it hovers and is refused with a notice (${JSON.stringify({ ...refused, notice: await notice() })})`);
+    const canvas = await dp.evaluate(() => {
+      const c = Object.assign(document.createElement('canvas'), { width: 60, height: 30 });
+      c.getContext('2d').fillRect(0, 0, 60, 30);
+      return [...atob(c.toDataURL().split(',')[1])].map((ch) => ch.charCodeAt(0));
+    });
+    const before = await dp.evaluate(() => JSON.stringify(document.querySelector('.tiptap-host .tiptap').editor.getJSON()).split('"type":"image"').length - 1);
+    const pictureOnPage = await drop('.tiptap-host .tiptap', 'dot.png', 'image/png', canvas);
+    await dp.waitForFunction((n) => JSON.stringify(document.querySelector('.tiptap-host .tiptap').editor.getJSON()).split('"type":"image"').length - 1 > n, before, { timeout: 5_000 }).catch(() => {});
+    const pictures = await dp.evaluate(() => JSON.stringify(document.querySelector('.tiptap-host .tiptap').editor.getJSON()).split('"type":"image"').length - 1) - before;
+    check(pictureOnPage.taken && pictures === 1, `a picture dropped on the page is inserted there (${JSON.stringify({ ...pictureOnPage, pictures })})`);
+    const pictureOff = await drop('.statusbar', 'dot.png', 'image/png', canvas);
+    await dp.waitForTimeout(100);
+    check(pictureOff.taken && /onto the page/.test(await notice()), `a picture dropped beside the page says where it goes (${await notice()})`);
+    const doc = await drop('.tiptap-host .tiptap', '05-breaks.odt', '', odt);
+    await dp.waitForFunction(() => (document.querySelector('.tiptap')?.textContent ?? '').length > 200, null, { timeout: 30_000 }).catch(() => {});
+    const opened = await dp.evaluate(() => ({ text: (document.querySelector('.tiptap')?.textContent ?? '').length, url: location.href }));
+    check(doc.taken && opened.text > 200 && opened.url === `http://localhost:${PORT}/`,
+      `a document dropped on the page opens as File ▸ Open does, the app stays (${JSON.stringify({ ...doc, ...opened })})`);
+    await dp.close();
+  }
+
 } catch (err) {
   const at = (err.stack ?? '').split('\n').filter((l) => l.includes('dom/run.mjs')).map((l) => l.trim().replace(/^at /, '')).join(' ← ');
   check(false, `dom run threw: ${err.message ?? err}${at ? ` (at ${at})` : ''}`);
