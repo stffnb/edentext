@@ -4076,7 +4076,8 @@ function convertWpsShape(wsp: Element, root: Element, isAnchor: boolean, ctx: Ct
 // A VML group's members in pt from its corner: each member's left/top/width/height are in the
 // space coordorigin/coordsize spans over the group's box, a nested group's through both, then
 // turned about the box's centre by the group's rotation (flip is not applied, as in LibreOffice).
-type VmlLeaf = { el: Element; x: number; y: number; w: number; h: number; rot: number };
+// A line, curve or polyline member also carries its points, in pt from its own corner.
+type VmlLeaf = { el: Element; x: number; y: number; w: number; h: number; rot: number; pts?: [number, number][] };
 function vmlGroupLeaves(group: Element, box: { x: number; y: number; w: number; h: number }): VmlLeaf[] {
   const pair = (name: string, d: number) => {
     const [a, b] = (group.getAttribute(name) ?? '').split(',').map((v) => parseFloat(v));
@@ -4093,6 +4094,14 @@ function vmlGroupLeaves(group: Element, box: { x: number; y: number; w: number; 
       w: (vmlPt(st, 'width') * box.w) / (cw || 1), h: (vmlPt(st, 'height') * box.h) / (ch || 1) };
     if (kid.localName === 'group') out.push(...vmlGroupLeaves(kid, b));
     else if (['shape', 'rect', 'oval', 'roundrect'].includes(kid.localName)) out.push({ el: kid, ...b, rot: vmlRotation(st) });
+    else if (['line', 'polyline', 'curve'].includes(kid.localName)) {
+      const abs = vmlSpanPoints(kid).map(([x, y]): [number, number] =>
+        [box.x + ((x + at('left') - ox) * box.w) / (cw || 1), box.y + ((y + at('top') - oy) * box.h) / (ch || 1)]);
+      if (!abs.length) continue;
+      const [x0, y0] = [Math.min(...abs.map((p) => p[0])), Math.min(...abs.map((p) => p[1]))];
+      out.push({ el: kid, x: x0, y: y0, w: Math.max(...abs.map((p) => p[0])) - x0, h: Math.max(...abs.map((p) => p[1])) - y0,
+        rot: vmlRotation(st), pts: abs.map(([x, y]): [number, number] => [x - x0, y - y0]) });
+    }
   }
   const turn = (vmlRotation(group.getAttribute('style') ?? '') * Math.PI) / 180;
   if (!turn) return out;
@@ -4116,6 +4125,7 @@ function convertVmlGroup(group: Element, ctx: Ctx): Node[] {
   for (const leaf of vmlGroupLeaves(group, { x: 0, y: 0, w: vmlPt(style, 'width'), h: vmlPt(style, 'height') })) {
     const el = leaf.el.cloneNode(true) as Element;
     el.setAttribute('style', [...place, `width:${leaf.w}pt`, `height:${leaf.h}pt`, `rotation:${leaf.rot}`].join(';'));
+    if (leaf.pts) setVmlSpanPoints(el, leaf.pts);
     for (const own of Array.from(el.children)) if (own.localName === 'wrap' && own.namespaceURI === W10) el.removeChild(own);
     if (wrap) el.appendChild(wrap.cloneNode(true));
     const pict = group.ownerDocument.createElementNS(W, 'w:pict');
@@ -4124,6 +4134,83 @@ function convertVmlGroup(group: Element, ctx: Ctx): Node[] {
     if (node && !Array.isArray(node)) members.push({ node, box: { x: px(leaf.x), y: px(leaf.y), w: framePx(px(leaf.w)), h: framePx(px(leaf.h)) } });
   }
   return stackGroup(members, { w: framePx(px(vmlPt(style, 'width'))), h: framePx(px(vmlPt(style, 'height'))) }, anchor, ctx);
+}
+
+// The points a line, a curve or a polyline is drawn through, and how to write them back.
+const VML_SPAN_KEYS: Record<string, string[]> = { line: ['from', 'to'], curve: ['from', 'control1', 'control2', 'to'] };
+function vmlSpanPoints(el: Element): [number, number][] {
+  const keys = VML_SPAN_KEYS[el.localName];
+  if (!keys) return vmlPoints(el.getAttribute('points'));
+  return keys.map((k) => vmlPoints(el.getAttribute(k))[0] ?? (k === 'to' && el.localName === 'line' ? [10, 10] : [0, 0]));
+}
+function setVmlSpanPoints(el: Element, pts: [number, number][]): void {
+  const keys = VML_SPAN_KEYS[el.localName];
+  if (!keys) el.setAttribute('points', pts.map(([x, y]) => `${x}pt,${y}pt`).join(','));
+  else keys.forEach((k, i) => el.setAttribute(k, `${pts[i][0]}pt,${pts[i][1]}pt`));
+}
+
+// A VML point list (`from="0,0"`, `points="0,0,72pt,36pt"`) as [x, y] pairs in pt.
+function vmlPoints(v: string | null): [number, number][] {
+  const n = (v ?? '').split(/[\s,]+/).filter(Boolean).map((s) => vmlPt(`x:${s}`, 'x'));
+  const out: [number, number][] = [];
+  for (let i = 0; i + 1 < n.length; i += 2) out.push([n[i], n[i + 1]]);
+  return out;
+}
+
+// The endpoints' frame of a line, a polyline or a curve, as the style a sized shape has:
+// its corner moved by the points' least x and y, so the anchor reads it as any shape's.
+function vmlSpanStyle(style: string, pts: [number, number][]): string {
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const keep = style.split(';').filter((p) => p.trim() && !/^\s*(width|height|left|top|margin-left|margin-top)\s*:/.test(p));
+  return [...keep, `margin-left:${vmlPt(style, 'margin-left') + vmlPt(style, 'left') + Math.min(...xs)}pt`,
+    `margin-top:${vmlPt(style, 'margin-top') + vmlPt(style, 'top') + Math.min(...ys)}pt`,
+    `width:${Math.max(...xs) - Math.min(...xs)}pt`, `height:${Math.max(...ys) - Math.min(...ys)}pt`].join(';');
+}
+
+// v:line → the line kind DrawingML's line and ODF's draw:line come in as: the frame its
+// endpoints span, the diagonal they run along, the heads its v:stroke names.
+function convertVmlLine(line: Element, ctx: Ctx): Node {
+  const [[x1, y1], [x2, y2]] = vmlSpanPoints(line);
+  const style = vmlSpanStyle(line.getAttribute('style') ?? '', [[x1, y1], [x2, y2]]);
+  const stroke = nsChild(line, VML, 'stroke');
+  const head = (end: string) => !!stroke && (stroke.getAttribute(end) ?? 'none') !== 'none';
+  const [start, end] = [head('startarrow'), head('endarrow')];
+  const attrs: Record<string, unknown> = { shapeKind: lineKindFor(start, end) };
+  const [w, h] = [vmlStylePx(style, 'width'), vmlStylePx(style, 'height')];
+  if (w) attrs.width = w;
+  if (h) attrs.height = h;
+  // The editor's one head is the end's: a line with the start's alone runs back.
+  const back = start && !end;
+  if ((y2 < y1) !== back) attrs.flipV = true;
+  if ((x2 < x1) !== back) attrs.flipH = true;
+  const rot = Math.round(((vmlRotation(style) % 360) + 360) % 360);
+  if (rot) attrs.rotation = rot;
+  const anchor = vmlAnchor(line, style);
+  if (anchor) setBoxAnchorAttrs(attrs, anchor, ctx);
+  const stroked = line.getAttribute('stroked');
+  const color = stroked === 'f' || stroked === 'false' ? null : vmlColor(line.getAttribute('strokecolor')) ?? '#000000';
+  const swm = /^([\d.]+)\s*(pt)?$/.exec(line.getAttribute('strokeweight') ?? '');
+  setShapeStyleAttrs(attrs, null, color, swm ? parseFloat(swm[1]) : null);
+  const dash = color ? dashFromName(stroke?.getAttribute('dashstyle')) : null;
+  if (dash) attrs.strokeDash = dash;
+  return { type: 'textBox', attrs, content: [{ type: 'paragraph' }] };
+}
+
+// v:polyline and v:curve are freeforms: rewritten as the v:shape with a path over the
+// frame its points span, they read as one, fill, stroke, heads and placement alike.
+function vmlFreeformShape(el: Element): Element | null {
+  const pts = vmlSpanPoints(el);
+  if (pts.length < 2) return null;
+  const [x0, y0] = [Math.min(...pts.map((p) => p[0])), Math.min(...pts.map((p) => p[1]))];
+  const at = pts.map(([x, y]) => `${Math.round((x - x0) * 100)},${Math.round((y - y0) * 100)}`);
+  const style = vmlSpanStyle(el.getAttribute('style') ?? '', pts);
+  const shape = el.ownerDocument.createElementNS(VML, 'v:shape');
+  for (const a of Array.from(el.attributes)) if (!['points', 'from', 'control1', 'control2', 'to'].includes(a.localName)) shape.setAttributeNode(a.cloneNode() as Attr);
+  shape.setAttribute('style', style);
+  shape.setAttribute('coordsize', `${Math.max(1, Math.round(vmlPt(style, 'width') * 100))},${Math.max(1, Math.round(vmlPt(style, 'height') * 100))}`);
+  shape.setAttribute('path', el.localName === 'polyline' ? `m${at[0]}l${at.slice(1).join(',')}e` : `m${at[0]}c${at.slice(1).join(',')}e`);
+  for (const c of Array.from(el.children)) shape.appendChild(c.cloneNode(true));
+  return shape;
 }
 
 // A length in a VML style attribute (`width:144pt`), in px; unitless is points.
@@ -4173,6 +4260,14 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
   // Fold-mark lines ride the flag (storage/foldMarks.ts), never the zone's content.
   const vmlLine = Array.from(pict.children).find((c) => c.namespaceURI === VML && c.localName === 'line');
   if (vmlLine?.getAttribute('id')?.startsWith(FOLD_MARK_NAME)) return null;
+  if (!shape && vmlLine) return convertVmlLine(vmlLine, ctx);
+  const free = shape ? null : Array.from(pict.children).find((c) => c.namespaceURI === VML && (c.localName === 'polyline' || c.localName === 'curve'));
+  const freeShape = free ? vmlFreeformShape(free) : null;
+  if (freeShape) {
+    const wrapped = pict.ownerDocument.createElementNS(W, 'w:pict');
+    wrapped.appendChild(freeShape);
+    return convertPict(wrapped, ctx);
+  }
   if (!shape) { ctx.warnings.add(WARN.drawingsRemoved); return null; }
   // The watermark rides the page decoration (storage/pageDecor.ts), not the header's
   // content, so it must not also arrive here as a shape.

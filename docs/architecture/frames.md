@@ -146,6 +146,8 @@ An open outline is **stroked only**, whatever fill its style declares, as both p
   `draw:connector`, which carries the resolved elbow beside its endpoints), a
   `non-primitive` `draw:enhanced-path`, DrawingML's `a:custGeom` path list, and VML's
   `path` — whose cases are SVG's the other way round (`parseVmlPath`).
+  A `v:polyline` or `v:curve` becomes that `v:shape` path over its points' frame (`vmlFreeformShape`);
+  a `v:line` the line kind its `from`/`to` and heads give (`convertVmlLine`), in a `v:group` too.
 - A geometry of **formulas and arcs** is resolved once, for the shape's size, into a
   plain outline (`utils/enhancedGeometry.ts`): ODF's `draw:equation`s, `$N` modifiers
   and every path command, arcs as cubics (`arcBeziers`, quarter turns at most).

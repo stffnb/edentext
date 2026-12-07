@@ -348,3 +348,40 @@ describe('a DOCX shape group', () => {
     expect(shapes(r).map((n: N) => [n.attrs.wrap, ...place(n).slice(0, 3)])).toEqual([['through', 2, 1, 2], ['through', 8, 3, 2]]);
   });
 });
+
+// Legacy VML drawings (a document in compatibility mode 11): a line comes in as the line kind,
+// a polyline and a curve as freeforms, each at the frame its points span, in a group too.
+describe('a VML line, polyline and curve', () => {
+  const pos = 'position:absolute;z-index:1;mso-position-horizontal-relative:text;mso-position-vertical-relative:text';
+  const read = (pict: string) => importDocx(zipSync({
+    'word/document.xml': strToU8(`<?xml version="1.0"?><w:document xmlns:w="${W}" xmlns:v="${VML}" xmlns:w10="urn:schemas-microsoft-com:office:word">`
+      + `<w:body><w:p><w:r><w:t>x</w:t></w:r><w:r><w:pict>${pict}</w:pict></w:r></w:p></w:body></w:document>`),
+  }));
+  const cm = (px: number) => Math.round(px / 3.78) / 10;
+  const look = (n: N) => [n.attrs.shapeKind ?? n.attrs.shapePath ?? 'box', cm(n.attrs.width ?? 0), cm(n.attrs.height ?? 0),
+    !!n.attrs.flipH, !!n.attrs.flipV, n.attrs.wrapOffset ?? 0, n.attrs.wrapOffsetY ?? 0];
+
+  it.each([
+    // From (72pt, 36pt) back to (0, 108pt): a 1-inch square at the column's edge, 0.5in down, run right to left.
+    ['a line, with its head and pen', `<v:line style="${pos}" from="72pt,36pt" to="0,108pt" strokecolor="red" strokeweight="2pt"><v:stroke endarrow="block"/></v:line>`,
+      [['lineArrow', 2.5, 2.5, true, false, 0, 1.27]]],
+    ['a polyline', `<v:polyline style="${pos}" points="0,0,72pt,36pt,144pt,0" filled="f"/>`, [['M 0 0 L 50 100 L 100 0', 5.1, 1.3, false, false, 0, 0]]],
+    ['a curve', `<v:curve style="${pos}" from="0,0" control1="36pt,72pt" control2="108pt,72pt" to="144pt,0" filled="f"/>`,
+      [['M 0 0 C 25 100 75 100 100 0', 5.1, 2.5, false, false, 0, 0]]],
+    // A 2in × 1in group at 0.5in spanning 2000 × 1000: its line runs from 1000,0 to 2000,1000.
+    ['a line in a group', `<v:group style="${pos};margin-left:36pt;width:144pt;height:72pt" coordsize="2000,1000">`
+      + '<v:rect style="position:absolute;left:0;top:0;width:1000;height:1000" fillcolor="red"/><v:line from="1000,0" to="2000,1000"/></v:group>',
+      [['box', 2.5, 2.5, false, false, 1.27, 0], ['line', 2.5, 2.5, false, false, 3.81, 0]]],
+  ])('reads %s, and DOCX keeps it', async (_, pict, want) => {
+    const r = read(pict);
+    expect([...r.warnings]).toEqual([]);
+    expect(shapes(r).map(look)).toEqual(want);
+    expect(shapes(importDocx(await buildDocx(r.content as N))).map(look)).toEqual(want);
+  });
+
+  it('takes the pen of a line', () => {
+    const a = shape(read(`<v:line style="${pos}" from="0,0" to="72pt,0" strokecolor="red" strokeweight="2pt"/>`)).attrs;
+    expect(a.strokeColor).toBe('#FF0000');
+    expect(a.fillColor ?? null).toBeNull();
+  });
+});
