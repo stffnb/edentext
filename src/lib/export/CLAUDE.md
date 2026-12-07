@@ -41,5 +41,6 @@ A strip clones only the parts it keeps (`utils/pageStrip.ts`, also the navigator
 `pageWorker.ts` workers while the next strip renders.
 
 The vector PDF (`printPdf`) builds one print page; a browser opens its print dialog on it, the desktop app turns it into the PDF file directly (`desktopPrintToPdf`).
+Every page goes out on its own section's paper with its own zones (`docs/architecture/export.md`); the smoke leg checks each page's MediaBox and header text through the `__edentextPdfSink`/`__edentextPrintSink` seams (`tests/smoke/pdfSections.mjs`).
 
 Everything a save loads (ODT with odf-kit's lazy chunk, DOCX, templates, encryption) is loaded once the editor is idle (`App.svelte`): a deploy deletes the build's lazy chunks, and saving must still work in a tab opened before it. The Pages deploy keeps earlier assets for 30 days (`assets.txt`) for everything else.

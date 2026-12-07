@@ -1071,3 +1071,13 @@ merely unimplemented belongs in the list above, not here.
   where typed keys and pasted text leave the table alone. Root cause: a
   composition cannot be refused, the browser writes it into the selection's DOM.
   Noted 2026-12-07.
+- A document whose **sections differ in paper** (a landscape section among
+  portrait ones) prints and saves as vector PDF on each section's own paper
+  in Chromium-based browsers and the desktop app (checked); a browser without
+  CSS named pages puts every page on the first section's. In the vector PDF, a later section's
+  different **first page** shows that section's regular header and footer, and
+  a section starting mid-page keeps the page setup of the one before it. The
+  raster PDF has neither limit. Root cause: the print engine takes paper and
+  margin boxes from CSS named pages, `:first` matches only the document's
+  first page, and a change of named page always starts a new page.
+  Noted 2026-12-07.

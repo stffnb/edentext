@@ -188,6 +188,7 @@ so `extendKitListLevels` adds the other four before the per-level passes rewrite
 Review printing renders the visible markup mode consistently. Raster paths clone live paper;
 the vector path rebuilds document markup. Comment bodies print as a final list when markup
 printing is enabled, while resolved comments do not print. See `reviewPrint.ts` for layout detail.
+**Per-section paper in PDF and print** (`pdf.ts`): the raster paths crop each page from its own `PageBox` and give it that sheet (jsPDF page, a named `@page` per paper size); the vector path puts a later section on a named page with its paper, margins and zones. Named pages take a print engine that has them (Chromium, the desktop app); a page rule there matches no section's first page (probed: Chromium 159 applies neither `:first` nor `:nth()` to a named page), so a later section's first-page zones fall back to its regular ones, and one opening mid-page stays on the page before it, since a new name breaks the page.
 
 ## Validation
 
