@@ -30,7 +30,7 @@ type Axis = 'row' | 'column';
 type Rect = ReturnType<typeof selectedRect>;
 
 // Whether a merged cell crosses the grid line before row (column) `line`.
-function crossed(map: TableMap, axis: Axis, line: number): boolean {
+export function crossed(map: TableMap, axis: Axis, line: number): boolean {
   const n = axis === 'row' ? map.height : map.width;
   if (line <= 0 || line >= n) return false;
   const across = axis === 'row' ? map.width : map.height;

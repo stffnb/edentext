@@ -1,0 +1,85 @@
+import type { Editor } from '@tiptap/core';
+import { Fragment, type Slice } from '@tiptap/pm/model';
+import { NodeSelection, Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
+import type { EditorView } from '@tiptap/pm/view';
+import { CellSelection, TableMap, cellAround } from '@tiptap/pm/tables';
+import { selectedRect } from './tableSelection';
+import { crossed } from './tableReorder';
+
+// Whole rows and columns on the clipboard, as both word processors treat them: Cut takes
+// them out of the table, and rows pasted at a caret go in above its row. A cell range
+// keeps prosemirror-tables' own handling: Cut empties it, a paste overwrites it.
+
+export const tableClipboardKey = new PluginKey('tableClipboard');
+
+type CutPart = 'row' | 'column' | 'table';
+
+/** What a Cut takes out whole: the selected rows, columns or table; null where only the
+ *  cells empty (a cell range, or a merged cell crossing the selection's edge). */
+export function cutPart(state: EditorState): CutPart | null {
+  const sel = state.selection;
+  if (!(sel instanceof CellSelection)) return null;
+  const rows = sel.isRowSelection(), cols = sel.isColSelection();
+  if (rows && cols) return 'table';
+  if (!rows && !cols) return null;
+  const rect = selectedRect(state);
+  const axis = rows ? 'row' : 'column';
+  const [lo, hi] = rows ? [rect.top, rect.bottom] : [rect.left, rect.right];
+  return crossed(rect.map, axis, lo) || crossed(rect.map, axis, hi) ? null : axis;
+}
+
+// The pasted rows when the slice is nothing but whole rows (or one whole table).
+function pastedRows(slice: Slice): Fragment | null {
+  let { content } = slice;
+  const first = content.firstChild;
+  if (content.childCount === 1 && first?.type.spec.tableRole === 'table') content = first.content;
+  else if (slice.openStart > 1 || slice.openEnd > 1) return null;
+  let rows = content.childCount > 0;
+  content.forEach((n) => { if (n.type.spec.tableRole !== 'row') rows = false; });
+  return rows ? content : null;
+}
+
+function cut(editor: Editor, view: EditorView, event: ClipboardEvent): boolean {
+  const part = view.editable ? cutPart(view.state) : null;
+  const data = event.clipboardData;
+  if (!part || !data) return false;
+  const { dom, text } = view.serializeForClipboard(view.state.selection.content());
+  event.preventDefault();
+  data.clearData();
+  data.setData('text/html', dom.innerHTML);
+  data.setData('text/plain', text);
+  const chain = editor.chain().command(({ tr }) => { tr.setMeta('uiEvent', 'cut'); return true; });
+  (part === 'row' ? chain.deleteRow() : part === 'column' ? chain.deleteColumn() : chain.deleteTable()).scrollIntoView().run();
+  return true;
+}
+
+// Rows pasted at a caret in a table as wide as they are go in above the caret's row. With
+// a merged cell crossing that line the paste is refused: rows put there would split it.
+function paste(view: EditorView, slice: Slice): boolean {
+  const { state } = view;
+  const sel = state.selection;
+  if (sel instanceof CellSelection || sel instanceof NodeSelection) return false;
+  const rows = pastedRows(slice);
+  const $cell = rows && cellAround(sel.$from);
+  if (!rows || !$cell || cellAround(sel.$to)?.pos !== $cell.pos) return false;
+  const table = $cell.node(-1), tableStart = $cell.start(-1);
+  const map = TableMap.get(table);
+  const pasted = TableMap.get(table.type.create(table.attrs, rows));
+  if (pasted.width !== map.width || pasted.problems) return false;
+  const row = map.findCell($cell.pos - tableStart).top;
+  if (crossed(map, 'row', row)) return true;
+  let pos = tableStart;
+  for (let r = 0; r < row; r++) pos += table.child(r).nodeSize;
+  view.dispatch(state.tr.insert(pos, rows).scrollIntoView().setMeta('paste', true).setMeta('uiEvent', 'paste'));
+  return true;
+}
+
+export function tableClipboardPlugin(editor: Editor): Plugin {
+  return new Plugin({
+    key: tableClipboardKey,
+    props: {
+      handlePaste: (view, _event, slice) => paste(view, slice),
+      handleDOMEvents: { cut: (view, event) => cut(editor, view, event) },
+    },
+  });
+}

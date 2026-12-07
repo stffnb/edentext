@@ -170,3 +170,84 @@ describe('selecting a table\'s parts', () => {
     expect((editor.state.selection as NodeSelection).node?.type.name).toBe('table');
   });
 });
+
+describe('whole rows and columns on the clipboard', () => {
+  // jsdom has no ClipboardEvent: a cut event with a stand-in clipboard.
+  const cut = () => {
+    const store: Record<string, string> = {};
+    const event = Object.assign(new Event('cut', { bubbles: true, cancelable: true }), {
+      clipboardData: { clearData: () => {}, setData: (type: string, value: string) => { store[type] = value; } },
+    });
+    editor.view.dom.dispatchEvent(event);
+    return store['text/html'] ?? '';
+  };
+  const paste = (html: string) => editor.view.pasteHTML(html, new Event('paste') as ClipboardEvent);
+  const tables = () => { let n = 0; editor.state.doc.descendants((x) => { if (x.type.name === 'table') n++; }); return n; };
+  const three = `<table>${row(td('a'), td('b'))}${row(td('c'), td('d'))}${row(td('e'), td('f'))}</table><p>z</p>`;
+
+  it('cuts whole rows out, pastes them above the caret\'s row, one undo step each', () => {
+    open(three);
+    caretAt('c');
+    editor.commands.selectRow();
+    const html = cut();
+    expect(grid()).toEqual(['ab', 'ef']);
+    caretAt('a');
+    paste(html);
+    expect(grid()).toEqual(['cd', 'ab', 'ef']);
+    editor.commands.undo();
+    expect(grid()).toEqual(['ab', 'ef']);
+    editor.commands.undo();
+    expect(grid()).toEqual(['ab', 'cd', 'ef']);
+  });
+
+  it('cuts whole columns and whole tables, and only empties a cell range', () => {
+    open(three);
+    caretAt('b');
+    editor.commands.selectColumn();
+    cut();
+    expect(grid()).toEqual(['a', 'c', 'e']);
+    editor.commands.selectTable();
+    editor.commands.selectRow();
+    cut();
+    expect(tables()).toBe(0);
+    open(three);
+    caretAt('a');
+    editor.commands.selectCell();
+    cut();
+    expect(grid()).toEqual(['b', 'cd', 'ef']);
+  });
+
+  it('overwrites a selected range, and refuses where the width or a merged cell is in the way', () => {
+    open(three);
+    caretAt('a');
+    editor.commands.selectRow();
+    const { dom } = editor.view.serializeForClipboard(editor.state.selection.content());
+    caretAt('e');
+    editor.commands.selectRow();
+    paste(dom.innerHTML);
+    expect(grid()).toEqual(['ab', 'cd', 'ab']);
+    open(`<table>${row(td('x'), td('y'), td('w'))}</table>`);
+    caretAt('x');
+    paste(dom.innerHTML);
+    expect(editor.state.doc.firstChild!.childCount).toBe(1);
+    open(`<table>${row(td('m', ' rowspan="2"'), td('p'))}${row(td('q'))}</table>`);
+    caretAt('q');
+    paste(dom.innerHTML);
+    expect(grid()).toEqual(['mp', 'mq']);
+  });
+
+  it('records cut and pasted rows as table changes', async () => {
+    setRecordChanges(true);
+    open(three);
+    caretAt('c');
+    editor.commands.selectRow();
+    const html = cut();
+    await Promise.resolve();
+    expect(grid()).toEqual(['ab', 'cd', 'ef']);
+    caretAt('a');
+    paste(html);
+    await Promise.resolve();
+    expect(grid()).toEqual(['cd', 'ab', 'cd', 'ef']);
+    expect(revisions(editor.state.doc).length).toBeGreaterThan(1);
+  });
+});
