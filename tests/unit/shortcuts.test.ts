@@ -114,6 +114,23 @@ describe('clearing direct formatting', () => {
   });
 });
 
+// Ctrl+click selects the sentence under the pointer, its trailing space included.
+describe('sentence selection', () => {
+  it.each([
+    [3, 'One two. '],
+    [12, 'Three four? '],
+    [24, 'Five'],
+  ])('at %i', (pos, sentence) => {
+    const editor = open('<p>One two. Three four? Five</p>');
+    const click = (init: MouseEventInit) => editor.view.someProp('handleClick', (f) => f(editor.view, pos, new MouseEvent('click', init)));
+    expect(click({})).toBeFalsy();
+    expect(click({ ctrlKey: true })).toBe(true);
+    const { from, to } = editor.state.selection;
+    expect(editor.state.doc.textBetween(from, to)).toBe(sentence);
+    editor.destroy();
+  });
+});
+
 describe('Delete', () => {
   it.each([
     ['in a cell', '<table><tr><td><p style="text-align: center"></p></td></tr></table>', 3],

@@ -51,6 +51,10 @@ caret as it has, within that text node (never a line break, field or the paragra
 then runs as typing does, AutoCorrect included. The status bar says so while it is on, and
 a click there switches it off. A Mac keyboard has no Insert key, so there it stays off.
 
+Ctrl+click (Cmd+click on a Mac) selects the sentence, its trailing spaces included
+(`extensions/sentenceSelect.ts`, `Intl.Segmenter` in the block's language), where ProseMirror
+would node-select the paragraph; a link, a cross-reference or an object keeps its own click.
+
 ## Overview (`ShortcutsDialog.svelte`, `components/shortcutList.ts`)
 
 Every id of `DEFAULT_SHORTCUTS` sits in one group beside TipTap's own keys (bold, undo,
@@ -74,6 +78,9 @@ controls that stand for a window key fire `RUN_SHORTCUT_EVENT` with the id, and
 - No key for inserting a table or a row (Word has none either; LibreOffice's Ctrl+F12
   opens its dialog); table commands are the table tabs' and the context menu's.
 - A Mac's Chrome takes Cmd+Shift+A (tab search) before the page in some versions.
+- No block (column) selection by Alt+drag: a ProseMirror selection is one range per
+  textblock run, and every command reads it so; it would need a multi-range selection
+  built from rendered line boxes for every edit command.
 
 ## Zoom fit (`utils/zoom.ts`, `Editor.svelte`)
 
