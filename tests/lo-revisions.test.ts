@@ -28,9 +28,11 @@ const soffice = (args: string, env: Record<string, string> = {}) => execSync(
   { stdio: 'ignore', timeout: 300000, env: { ...process.env, ...env } },
 );
 
+// A page field shows LibreOffice's value on the one page these documents have.
+const shown = (leaf: { type: { name: string } }) => /^page(Number|Count)$/.test(leaf.type.name) ? '1' : '';
 const paragraphs = (e: Editor) => {
   const out: string[] = [];
-  e.state.doc.descendants((n) => { if (n.isTextblock) out.push(n.textContent); return !n.isTextblock; });
+  e.state.doc.descendants((n) => { if (n.isTextblock) out.push(n.textBetween(0, n.content.size, '', shown)); return !n.isTextblock; });
   return out;
 };
 
