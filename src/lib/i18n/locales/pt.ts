@@ -599,6 +599,7 @@ const pt: Messages = {
     bulletList: 'Lista com marcas',
     bulletSymbol: 'Símbolo da marca',
     bulletDefault: 'Predefinição (conforme o nível)',
+    moreBullets: 'Mais símbolos…',
     orderedList: 'Lista numerada',
     numberingStyle: 'Estilo de numeração',
     numbering: 'Numeração',

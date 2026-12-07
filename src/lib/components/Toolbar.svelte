@@ -5,6 +5,7 @@
   import AlignButton from './AlignButton.svelte';
   import { orderedTypesFor, type OrderedListType } from '../utils/orderedListTypes';
   import { BULLET_TYPES } from '../utils/bulletListTypes';
+  import CharGrid from './CharGrid.svelte';
   import { effectiveOrderedTypeAt, inChapterHeading } from '../editor/extensions/orderedList';
   import { outlineIsEmpty } from '../styles/outlineNumbering';
   import { listStyleNameAt, numberingAt } from '../editor/extensions/listStyle';
@@ -176,6 +177,7 @@
 
   // Apply a marker char to the innermost list level (null = default); creates the
   // list first if the selection isn't in one.
+  let moreBullets = $state(false);
   function applyBulletChar(char: string | null) {
     if (!editor) return;
     closeMenu();
@@ -449,7 +451,15 @@
                   aria-checked={currentBulletChar === b.char}
                 >{b.char}</button>
               {/each}
+              {#if currentBulletChar && !BULLET_TYPES.some((b) => b.char === currentBulletChar)}
+                <button class="bl-tile active" role="menuitemradio" aria-checked="true" onclick={() => applyBulletChar(currentBulletChar)}>{currentBulletChar}</button>
+              {/if}
             </div>
+            <button class="ol-option" aria-expanded={moreBullets} onclick={() => (moreBullets = !moreBullets)}>
+              <span class="ol-option-preview">Ω</span>
+              <span class="ol-option-label">{t().toolbar.moreBullets}</span>
+            </button>
+            {#if moreBullets}<div class="bl-more"><CharGrid onPick={(c) => { moreBullets = false; applyBulletChar(c); }} /></div>{/if}
             {#if bulletListStyles.length}
               <div class="ol-section-label">{t().styles.listStyles}</div>
               {#each bulletListStyles as s (s.name)}
@@ -836,6 +846,8 @@
     min-width: 130px;
   }
 
+  /* The symbol table inside the bullet menu: its own width, scrolling within. */
+  .bl-more { width: 300px; padding: 4px 6px; }
   .bl-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);

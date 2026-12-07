@@ -606,6 +606,7 @@ const el: Messages = {
     bulletList: 'Λίστα με κουκκίδες',
     bulletSymbol: 'Σύμβολο κουκκίδας',
     bulletDefault: 'Προεπιλογή (ανά επίπεδο)',
+    moreBullets: 'Περισσότερα σύμβολα…',
     orderedList: 'Αριθμημένη λίστα',
     numberingStyle: 'Στυλ αρίθμησης',
     numbering: 'Αρίθμηση',

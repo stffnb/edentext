@@ -607,6 +607,7 @@ const ru: Messages = {
     bulletList: 'Маркированный список',
     bulletSymbol: 'Символ маркера',
     bulletDefault: 'По умолчанию (по уровню)',
+    moreBullets: 'Другие символы…',
     orderedList: 'Нумерованный список',
     numberingStyle: 'Стиль нумерации',
     numbering: 'Нумерация',

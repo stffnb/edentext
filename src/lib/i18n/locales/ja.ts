@@ -602,6 +602,7 @@ const ja: Messages = {
     bulletList: '箇条書き',
     bulletSymbol: '行頭文字',
     bulletDefault: '既定 (レベル別)',
+    moreBullets: 'その他の記号…',
     orderedList: '段落番号',
     numberingStyle: '番号書式',
     numbering: '番号付け',

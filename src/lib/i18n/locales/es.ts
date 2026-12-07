@@ -600,6 +600,7 @@ const es: Messages = {
     bulletList: 'Lista con viñetas',
     bulletSymbol: 'Símbolo de viñeta',
     bulletDefault: 'Predeterminado (por nivel)',
+    moreBullets: 'Más símbolos…',
     orderedList: 'Lista numerada',
     numberingStyle: 'Estilo de numeración',
     numbering: 'Numeración',

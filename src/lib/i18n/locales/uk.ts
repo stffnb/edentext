@@ -607,6 +607,7 @@ const uk: Messages = {
     bulletList: 'Маркований список',
     bulletSymbol: 'Символ маркера',
     bulletDefault: 'Типовий (за рівнем)',
+    moreBullets: 'Інші символи…',
     orderedList: 'Нумерований список',
     numberingStyle: 'Стиль нумерації',
     numbering: 'Нумерація',

@@ -20,6 +20,7 @@
   import { painterClick, painting } from '../../../editor/formatPainter.svelte';
   import { LINE_STYLES, canChangeIndent, changeIndent as stepIndent, setLineStyle as applyLineStyle } from '../../formatCommands';
   import { BULLET_TYPES } from '../../../utils/bulletListTypes';
+  import CharGrid from '../../CharGrid.svelte';
   import { orderedTypesFor, sampleDir, type OrderedListType } from '../../../utils/orderedListTypes';
   import { effectiveOrderedTypeAt, inChapterHeading } from '../../../editor/extensions/orderedList';
   import { outlineIsEmpty } from '../../../styles/outlineNumbering';
@@ -157,6 +158,7 @@
   });
 
   // Both markers create the list first when the selection isn't in one.
+  let moreBullets = $state(false);
   function applyBulletChar(char: string | null) {
     closeMenu();
     if (!editor) return;
@@ -350,7 +352,12 @@
               {#each BULLET_TYPES as b}
                 <button class="bullet-tile" class:selected={currentBulletChar === b.char} title={bulletName(b.char)} onclick={() => applyBulletChar(b.char)}>{b.char}</button>
               {/each}
+              {#if currentBulletChar && !BULLET_TYPES.some((b) => b.char === currentBulletChar)}
+                <button class="bullet-tile selected" onclick={() => applyBulletChar(currentBulletChar)}>{currentBulletChar}</button>
+              {/if}
             </div>
+            <button aria-expanded={moreBullets} onclick={() => (moreBullets = !moreBullets)}><span class="marker">Ω</span>{t().toolbar.moreBullets}</button>
+            {#if moreBullets}<div class="bullet-more"><CharGrid onPick={(c) => { moreBullets = false; applyBulletChar(c); }} /></div>{/if}
             {#if bulletListStyles.length}
               <div class="rb-menu-label">{t().styles.listStyles}</div>
               {#each bulletListStyles as s (s.name)}
@@ -529,6 +536,8 @@
 
   .bullet-menu { min-width: 150px; }
 
+  /* The symbol table inside the bullet menu: its own width, scrolling within. */
+  .bullet-more { width: 300px; padding: 4px 6px; }
   .bullet-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);

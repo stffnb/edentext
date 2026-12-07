@@ -605,6 +605,7 @@ const en = {
     bulletList: 'Bullet list',
     bulletSymbol: 'Bullet symbol',
     bulletDefault: 'Default (by level)',
+    moreBullets: 'More symbols…',
     orderedList: 'Ordered list',
     numberingStyle: 'Numbering style',
     numbering: 'Numbering',

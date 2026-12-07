@@ -601,6 +601,7 @@ const zhHans: Messages = {
     bulletList: '项目符号列表',
     bulletSymbol: '项目符号',
     bulletDefault: '默认（按级别）',
+    moreBullets: '更多符号…',
     orderedList: '编号列表',
     numberingStyle: '编号样式',
     numbering: '编号',

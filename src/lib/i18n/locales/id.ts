@@ -599,6 +599,7 @@ const id: Messages = {
     bulletList: 'Daftar berpoin',
     bulletSymbol: 'Simbol poin',
     bulletDefault: 'Default (menurut tingkat)',
+    moreBullets: 'Simbol lainnya…',
     orderedList: 'Daftar bernomor',
     numberingStyle: 'Gaya penomoran',
     numbering: 'Penomoran',

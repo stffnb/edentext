@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CharGrid from './CharGrid.svelte';
   import { untrack } from 'svelte';
   import type { Editor } from '@tiptap/core';
   import { styleLabel, t } from '../i18n/i18n.svelte';
@@ -138,6 +139,8 @@
     selectedList = name;
     level = 0;
   }
+
+  let moreBullets = $state(false);
 
   // The marker one item of a level shows — the preview's and the level picker's label.
   const levelMarker = listLevelMarker;
@@ -739,7 +742,12 @@
                     title={b.label}
                   >{b.char}</button>
                 {/each}
+                {#if lLevel.bulletChar && !BULLET_TYPES.some((b) => b.char === lLevel.bulletChar)}
+                  <button class="lp-tile active">{lLevel.bulletChar}</button>
+                {/if}
+                <button class="lp-tile" title={t().toolbar.moreBullets} aria-expanded={moreBullets} onclick={() => (moreBullets = !moreBullets)}>…</button>
               </div>
+              {#if moreBullets}<CharGrid onPick={(c) => { moreBullets = false; editLevel({ bulletChar: c }); }} />{/if}
             </div>
           {:else}
             <div class="row">

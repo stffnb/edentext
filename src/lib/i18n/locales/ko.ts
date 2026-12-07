@@ -603,6 +603,7 @@ const ko: Messages = {
     bulletList: '글머리 기호',
     bulletSymbol: '글머리 기호 모양',
     bulletDefault: '기본값(수준별)',
+    moreBullets: '기타 기호…',
     orderedList: '번호 매기기',
     numberingStyle: '번호 스타일',
     numbering: '번호 매기기',

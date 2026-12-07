@@ -615,6 +615,7 @@ const pl: Messages = {
     bulletList: 'Punktory',
     bulletSymbol: 'Symbol punktora',
     bulletDefault: 'Domyślny (według poziomu)',
+    moreBullets: 'Więcej symboli…',
     orderedList: 'Numerowanie',
     numberingStyle: 'Styl numerowania',
     numbering: 'Numerowanie',

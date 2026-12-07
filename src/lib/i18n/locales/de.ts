@@ -599,6 +599,7 @@ const de: Messages = {
     bulletList: 'Aufzählung',
     bulletSymbol: 'Aufzählungszeichen',
     bulletDefault: 'Standard (nach Ebene)',
+    moreBullets: 'Weitere Symbole…',
     orderedList: 'Nummerierte Liste',
     numberingStyle: 'Nummerierungsstil',
     numbering: 'Nummerierung',
