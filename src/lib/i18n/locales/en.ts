@@ -605,6 +605,7 @@ const en = {
     spaceBefore: 'Space above (pt)',
     spaceAfter: 'Space below (pt)',
     indent: 'Indent (cm)',
+    indentFirst: 'First line (cm)',
     borderPadding: 'Space to text (pt)',
     newFromSelection: 'New from selection',
     updateFromSelection: 'Update from selection',

@@ -597,6 +597,7 @@ const de: Messages = {
     spaceBefore: 'Abstand oben (pt)',
     spaceAfter: 'Abstand unten (pt)',
     indent: 'Einzug (cm)',
+    indentFirst: 'Erste Zeile (cm)',
     borderPadding: 'Abstand zum Text (pt)',
     newFromSelection: 'Neu aus Auswahl',
     updateFromSelection: 'Aus Auswahl aktualisieren',

@@ -33,6 +33,7 @@
   import ColorPicker from './ColorPicker.svelte';
   import BorderWidthBox from './BorderWidthBox.svelte';
   import FontSizeField from './FontSizeField.svelte';
+  import { atLeastPt, atLeastValue, exactPt } from '../utils/lineSpacing';
 
   // LibreOffice's style manager: pick a style, edit its properties, or make a new one
   // from the cursor's formatting. Edits apply live — every block using the style follows.
@@ -313,6 +314,28 @@
 
   // A field left empty clears the style's own value, so it inherits again.
   const num = (v: string) => (v.trim() === '' ? undefined : Number(v));
+
+  // Line spacing as the paragraph dialog sets it: a factor, 'min:14pt' (at least) or
+  // '14pt' (exactly); none of the style's own inherits the parent's.
+  const LINE_FACTORS = ['1', '1.15', '1.5', '2'];
+  let lineMultiple = $state(false);
+  let ownLine = $derived(style?.para?.lineHeight ?? '');
+  let lineKind = $derived(!ownLine ? '' : exactPt(ownLine) != null ? 'fixed' : atLeastPt(ownLine) != null ? 'atLeast'
+    : lineMultiple || !LINE_FACTORS.includes(ownLine) ? 'multiple' : ownLine);
+  let linePt = $derived(exactPt(ownLine || resolved.para.lineHeight) ?? atLeastPt(ownLine || resolved.para.lineHeight) ?? 12);
+  function pickLineKind(kind: string) {
+    lineMultiple = kind === 'multiple';
+    const factor = Number(ownLine || resolved.para.lineHeight || 1);
+    edit({ para: { lineHeight: !kind ? undefined : kind === 'fixed' ? `${linePt}pt` : kind === 'atLeast' ? atLeastValue(linePt)
+      : kind === 'multiple' ? String(Number.isFinite(factor) && factor > 0 ? factor : 1) : kind } });
+  }
+  function setLineAmount(raw: string) {
+    const v = Number(raw);
+    if (!(v > 0)) return;
+    edit({ para: { lineHeight: lineKind === 'fixed' ? `${v}pt` : lineKind === 'atLeast' ? atLeastValue(v) : String(Math.min(v, 10)) } });
+  }
+  const lineLabel = (h: string) => (h === '1' ? t().toolbarExpanded.lineSingle : h === '2' ? t().toolbarExpanded.lineDouble
+    : exactPt(h) != null ? `${exactPt(h)} pt` : atLeastPt(h) != null ? `≥ ${atLeastPt(h)} pt` : `${h} ×`);
 
   // An empty field shows what the parent chain provides, marked as inherited so it can't
   // be mistaken for this style's own value.
@@ -967,6 +990,32 @@
               placeholder={inherited(resolved.para.indent ?? 0)}
               onchange={(e) => edit({ para: { indent: num(e.currentTarget.value) } })} />
           </label>
+        </div>
+
+        <div class="row">
+          <label>{t().styles.indentFirst}
+            <input type="number" min="-20" max="20" step="0.25" value={style.para.indentFirst ?? ''}
+              placeholder={inherited(resolved.para.indentFirst ?? 0)}
+              onchange={(e) => edit({ para: { indentFirst: num(e.currentTarget.value) } })} />
+          </label>
+          <label>{t().toolbarExpanded.lineSpacing}
+            <select value={lineKind} onchange={(e) => pickLineKind(e.currentTarget.value)}>
+              <option value="">{inherited(resolved.para.lineHeight ? lineLabel(resolved.para.lineHeight) : t().toolbarExpanded.lineSingle)}</option>
+              {#each LINE_FACTORS as h}<option value={h}>{lineLabel(h)}</option>{/each}
+              <option value="multiple">{t().toolbarExpanded.lineMultiple}</option>
+              <option value="atLeast">{t().toolbarExpanded.lineAtLeast}</option>
+              <option value="fixed">{t().toolbarExpanded.lineFixed}</option>
+            </select>
+          </label>
+          {#if lineKind === 'fixed' || lineKind === 'atLeast'}
+            <label>{t().toolbarExpanded.lineAmount} (pt)
+              <input type="number" min="1" max="999" step="0.5" value={linePt} onchange={(e) => setLineAmount(e.currentTarget.value)} />
+            </label>
+          {:else if lineKind === 'multiple'}
+            <label>{t().toolbarExpanded.lineAmount} (×)
+              <input type="number" min="0.25" max="10" step="0.05" value={Number(ownLine) || 1} onchange={(e) => setLineAmount(e.currentTarget.value)} />
+            </label>
+          {/if}
         </div>
 
         <div class="border-grid">

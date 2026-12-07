@@ -39,3 +39,5 @@ renders bold there while LibreOffice sets it regular; CSS cannot refuse a name t
 Missing Office faces render as bundled metric twins (`global.css`): Liberation for Times New Roman, Arial and Courier New,
 Carlito for Calibri, Caladea for Cambria, Gelasio for Georgia (with Georgia's ascent and descent). LibreOffice without the
 face substitutes what fontconfig offers (Noto Serif for Georgia: about 18% more pages), so its count there is not the file's.
+
+The style manager (`StyleManagerDialog.svelte`) edits what both formats carry for a paragraph style: alignment, spacing, left and first-line indent, line spacing (factor, `min:…pt` at least, `…pt` exactly; `utils/lineSpacing.ts`), borders and the next style. Not offered, as the registry or a format has no place for them yet: right indent, text flow (keep with next, keep together, page break before, widows and orphans: those ride each block, see `import/CLAUDE.md`), tabs, and language (`text.lang` is never written into a style by either export).

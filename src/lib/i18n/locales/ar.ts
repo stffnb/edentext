@@ -617,6 +617,7 @@ const ar: Messages = {
     spaceBefore: 'التباعد قبل (pt)',
     spaceAfter: 'التباعد بعد (pt)',
     indent: 'المسافة البادئة (cm)',
+    indentFirst: 'السطر الأول (سم)',
     borderPadding: 'المسافة من النص (pt)',
     newFromSelection: 'جديد من التحديد',
     updateFromSelection: 'تحديث من التحديد',

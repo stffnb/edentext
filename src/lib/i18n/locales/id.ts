@@ -597,6 +597,7 @@ const id: Messages = {
     spaceBefore: 'Jarak di atas (pt)',
     spaceAfter: 'Jarak di bawah (pt)',
     indent: 'Inden (cm)',
+    indentFirst: 'Baris pertama (cm)',
     borderPadding: 'Jarak ke teks (pt)',
     newFromSelection: 'Baru dari pilihan',
     updateFromSelection: 'Perbarui dari pilihan',

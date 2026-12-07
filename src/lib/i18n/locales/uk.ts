@@ -606,6 +606,7 @@ const uk: Messages = {
     spaceBefore: 'Інтервал перед (пт)',
     spaceAfter: 'Інтервал після (пт)',
     indent: 'Відступ (см)',
+    indentFirst: 'Перший рядок (см)',
     borderPadding: 'Відступ від тексту (пт)',
     newFromSelection: 'Створити з виділення',
     updateFromSelection: 'Оновити за виділенням',

@@ -598,6 +598,7 @@ const es: Messages = {
     spaceBefore: 'Espacio encima (pt)',
     spaceAfter: 'Espacio debajo (pt)',
     indent: 'Sangría (cm)',
+    indentFirst: 'Primera línea (cm)',
     borderPadding: 'Distancia al texto (pt)',
     newFromSelection: 'Nuevo a partir de la selección',
     updateFromSelection: 'Actualizar desde la selección',

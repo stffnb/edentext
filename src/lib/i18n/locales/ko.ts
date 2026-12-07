@@ -601,6 +601,7 @@ const ko: Messages = {
     spaceBefore: '단락 앞 간격(pt)',
     spaceAfter: '단락 뒤 간격(pt)',
     indent: '들여쓰기(cm)',
+    indentFirst: '첫 줄 (cm)',
     borderPadding: '텍스트와의 간격(pt)',
     newFromSelection: '선택 영역으로 새로 만들기',
     updateFromSelection: '선택 영역에 맞게 업데이트',

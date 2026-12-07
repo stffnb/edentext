@@ -607,6 +607,7 @@ const fr: Messages = {
     spaceBefore: 'Espace au-dessus (pt)',
     spaceAfter: 'Espace en dessous (pt)',
     indent: 'Retrait (cm)',
+    indentFirst: 'Première ligne (cm)',
     borderPadding: 'Distance du texte (pt)',
     newFromSelection: 'Créer à partir de la sélection',
     updateFromSelection: 'Mettre à jour à partir de la sélection',

@@ -1741,6 +1741,20 @@ describe('Leg 12: named paragraph styles (ODF)', () => {
     // A heading keeps rendering from the registry, not from copied attrs.
     check('heading needs no direct formatting', !blocks[0]?.content?.[0]?.marks, blocks[0]);
   });
+
+  // What the style manager sets beside spacing: each kind of line spacing and a first-line
+  // indent, through both formats.
+  it.each(['min:14pt', '18pt', '1.3'])('keeps line spacing %s and a first-line indent', async (lineHeight) => {
+    const s = builtinStyleSheet();
+    s.paragraph['Merksatz'] = { name: 'Merksatz', parent: 'Standard', next: null, para: { lineHeight, indentFirst: -0.5 }, text: {} };
+    const d: N = { type: 'doc', content: [P({ styleName: 'Merksatz' }, T('gemerkt'))] };
+    const want = { lineHeight, indentFirst: -0.5 };
+    for (const st of [importOdt(await buildOdt(d, margins, 'portrait', undefined, null, 'A4', s)).styles,
+      importDocx(await buildDocx(d, margins, 'portrait', undefined, null, 'A4', s)).styles]) {
+      const got = st.paragraph['Merksatz'];
+      expect({ lineHeight: got?.para.lineHeight, indentFirst: got?.para.indentFirst }).toEqual(want);
+    }
+  });
 });
 
 describe('Leg 13: named character styles (ODF)', () => {

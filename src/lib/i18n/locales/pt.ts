@@ -597,6 +597,7 @@ const pt: Messages = {
     spaceBefore: 'Espaço acima (pt)',
     spaceAfter: 'Espaço abaixo (pt)',
     indent: 'Avanço (cm)',
+    indentFirst: 'Primeira linha (cm)',
     borderPadding: 'Espaço até ao texto (pt)',
     newFromSelection: 'Criar a partir da seleção',
     updateFromSelection: 'Atualizar a partir da seleção',

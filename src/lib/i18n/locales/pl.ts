@@ -613,6 +613,7 @@ const pl: Messages = {
     spaceBefore: 'Odstęp przed (pt)',
     spaceAfter: 'Odstęp po (pt)',
     indent: 'Wcięcie (cm)',
+    indentFirst: 'Pierwszy wiersz (cm)',
     borderPadding: 'Odstęp od tekstu (pt)',
     newFromSelection: 'Nowy z zaznaczenia',
     updateFromSelection: 'Aktualizuj według zaznaczenia',
