@@ -124,6 +124,24 @@ function commitWatch(w: Watch): void {
 
 const sameRefs = (a: unknown[], b: unknown[]) => a.length === b.length && a.every((v, i) => v === b[i]);
 
+/** The watched stores' changes not yet on the stack, as steps for a transaction that
+ *  rides the text change they belong to (an appended one). */
+export function takeStateSteps(): StateStep[] {
+  const out: StateStep[] = [];
+  for (const w of watches.values()) {
+    if (w.from !== null) continue;
+    const fields = untrack(w.read);
+    const refs = Object.values(fields);
+    if (sameRefs(refs, w.seen)) continue;
+    w.seen = refs;
+    const now = w.json(fields);
+    if (now === w.base) continue;
+    out.push(new StateStep(w.id, JSON.parse(w.base), JSON.parse(now)));
+    w.base = now;
+  }
+  return out;
+}
+
 // The body's undo keys, ahead of UndoRedo's: pending changes land before the step back.
 // Typing lands them first too, and a store set in the same task as a text change (a
 // renamed style and its retagged paragraphs) joins that change's step.
@@ -137,18 +155,10 @@ export const StateHistory = Extension.create({
       props: { handleDOMEvents: { keydown: flush, beforeinput: flush, paste: flush, drop: flush } },
       appendTransaction(trs, _old, state) {
         if (!trs.some((tr) => tr.docChanged && tr.getMeta('addToHistory') !== false && !isUndoRedo(tr))) return null;
-        let out: Transaction | null = null;
-        for (const w of watches.values()) {
-          if (w.from !== null) continue;
-          const fields = untrack(w.read);
-          const refs = Object.values(fields);
-          if (sameRefs(refs, w.seen)) continue;
-          w.seen = refs;
-          const now = w.json(fields);
-          if (now === w.base) continue;
-          (out ??= state.tr).step(new StateStep(w.id, JSON.parse(w.base), JSON.parse(now)));
-          w.base = now;
-        }
+        const steps = takeStateSteps();
+        if (!steps.length) return null;
+        const out = state.tr;
+        for (const step of steps) out.step(step);
         return out;
       },
     })];

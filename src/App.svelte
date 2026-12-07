@@ -4,7 +4,7 @@
   import { cubicOut } from 'svelte/easing';
   import type { Content, Editor } from '@tiptap/core';
   import { EditorState, Selection } from '@tiptap/pm/state';
-  import { watchState, noteState, rebaseStates } from './lib/editor/extensions/stateHistory';
+  import { StateStep, watchState, noteState, rebaseStates } from './lib/editor/extensions/stateHistory';
   import EditorComponent from './lib/components/Editor.svelte';
   import Toolbar from './lib/components/Toolbar.svelte';
   import ToolbarExpanded from './lib/components/ToolbarExpanded.svelte';
@@ -387,25 +387,38 @@
 
   // Section breaks deleted in the text: each merged section takes the page setup of the
   // one that followed the break (sectionSetup.ts `mergeSection`), last break first.
-  function mergeSections(removed: number[]): void {
+  // Returns the zones it changed as steps for the edit's own undo step; the page setup
+  // rides it through the layout watch.
+  function mergeSections(removed: number[]): StateStep[] {
     const zones = (): FirstSection['zones'] => ({
       header: headerDoc, footer: footerDoc, headerFirst: headerFirstDoc, footerFirst: footerFirstDoc,
       headerEven: headerEvenDoc, footerEven: footerEvenDoc,
     });
-    const was: FirstSection = { ...docSetup, format: layout.pageFormat, orientation: layout.pageOrientation, zones: zones() };
+    const was: FirstSection = { ...docSetup, format: layout.pageFormat, orientation: layout.pageOrientation, numbering: layout.pageNumbering, zones: zones() };
     let out = { sections: extraHfSections, first: was };
     for (const k of removed.slice().sort((a, b) => b - a)) out = mergeSection(out.sections, out.first, k);
-    if (out.sections === extraHfSections) return;
-    hfActive = null;
+    if (out.sections === extraHfSections) return [];
+    // The zone editor commits what it holds as it closes, which must not land mid-dispatch.
+    queueMicrotask(() => { hfActive = null; });
+    const before = [was.zones, ...extraHfSections], after = [out.first.zones, ...out.sections];
+    const steps: StateStep[] = [];
+    for (let i = 0; i < before.length; i++) {
+      for (const key of HF_ZONE_KEYS) {
+        const from = before[i][key] ?? null, to = after[i]?.[key] ?? null;
+        if (JSON.stringify(from) !== JSON.stringify(to)) steps.push(new StateStep(`hf:${i}:${key}`, from, to));
+      }
+    }
     extraHfSections = out.sections;
     const f = out.first;
-    if (f === was) return;
+    if (f === was) return steps;
+    if (f.numbering.start !== was.numbering.start || f.numbering.format !== was.numbering.format) layout.pageNumbering = f.numbering;
     layout.pageMargins = f.margins; layout.hfDistances = f.distances;
     layout.differentFirstPage = f.differentFirstPage; layout.differentOddEven = f.differentOddEven;
     layout.pageFormat = f.format; layout.pageOrientation = f.orientation;
     headerDoc = f.zones.header; footerDoc = f.zones.footer;
     headerFirstDoc = f.zones.headerFirst; footerFirstDoc = f.zones.footerFirst;
     headerEvenDoc = f.zones.headerEven; footerEvenDoc = f.zones.footerEven;
+    return steps;
   }
 
   // What the assistant may set beside the text. An open zone editor keeps its own copy,

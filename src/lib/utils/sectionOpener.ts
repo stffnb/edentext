@@ -1,4 +1,5 @@
 import type { Node as PMNode } from '@tiptap/pm/model';
+import type { Transaction } from '@tiptap/pm/state';
 
 // Which block opens a section, for every reader: the cursor's section, the page setup,
 // the pagination pass and the exports. A top-level block opens one when it carries
@@ -69,6 +70,25 @@ export function sectionOpeners(doc: PMNode): { pos: number; node: PMNode; top: n
     if (o) out.push({ ...o, top: pos });
   });
   return out;
+}
+
+/** The sections (1 = the first one past the document's own) whose opener an edit took
+ *  away: deleted, or joined into or moved behind another block, where it opens nothing.
+ *  Not a document replaced whole, and not an opener wrapped into a list it begins. */
+export function removedSections(tr: Transaction): number[] {
+  if (!tr.docChanged) return [];
+  const before = tr.before;
+  const whole = tr.steps.some((st) => {
+    const r = st as unknown as { from?: number; to?: number };
+    return r.from === 0 && r.to === before.content.size;
+  });
+  if (whole) return [];
+  const after = new Set(sectionOpeners(tr.doc).map((o) => o.pos));
+  const gone: number[] = [];
+  sectionOpeners(before).forEach((o, i) => {
+    if (!after.has(tr.mapping.map(o.pos, 1))) gone.push(i + 1);
+  });
+  return gone.length && sectionOpeners(before).length - after.size === gone.length ? gone : [];
 }
 
 /** The section a document position is in: 0 is the document's own first section. */

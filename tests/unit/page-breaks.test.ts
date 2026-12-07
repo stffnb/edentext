@@ -285,11 +285,11 @@ describe('removing a break', () => {
     const first = {
       margins: { top: 2, bottom: 2, left: 2, right: 2 }, distances: { header: 1.25, footer: 1.25 },
       differentFirstPage: false, differentOddEven: false, format: 'A4' as const, orientation: 'portrait' as const,
-      zones: { ...none, header: zone('h1') },
+      numbering: { start: 1, format: 'i' as const }, zones: { ...none, header: zone('h1') },
     };
     const wide = { top: 2, bottom: 2, left: 4, right: 4 };
     const sets = [
-      { ...EMPTY_HF_SET, header: zone('h1'), headerLinked: true, footerLinked: true, margins: wide, startsOn: 'odd' as const },
+      { ...EMPTY_HF_SET, header: zone('h1'), headerLinked: true, footerLinked: true, margins: wide, startsOn: 'odd' as const, pageNumberStart: 5, pageNumberFormat: '1' as const },
       { ...EMPTY_HF_SET, header: zone('h3'), orientation: 'landscape' as const },
     ];
     // The break between sections 2 and 3: the merged one is landscape, shows section 3's
@@ -304,6 +304,42 @@ describe('removing a break', () => {
     expect(early.first).toMatchObject({ margins: wide, orientation: 'portrait', zones: { header: zone('h1') } });
     expect(early.sections).toHaveLength(1);
     expect(early.sections[0]).toMatchObject({ orientation: 'landscape', margins: first.margins });
+    // Its page numbers too; section 3 counted in the document's format and keeps it.
+    expect(early.first.numbering).toEqual({ start: 5, format: '1' });
+    expect(early.sections[0].pageNumberFormat).toBe('i');
+  });
+
+  it('undoes a deleted section break in one step, page setup and zones included', async () => {
+    const { SectionMerge } = await import('../../src/lib/editor/extensions/sectionMerge');
+    const { StateStep, watchState } = await import('../../src/lib/editor/extensions/stateHistory');
+    const { isUndoRedo } = await import('../../src/lib/editor/undo');
+    const store = { sections: 2, zone: 'h2' };
+    let ed: Editor | null = null;
+    watchState('layout', () => ed, () => ({ sections: store.sections }), (to) => { store.sections = to.sections as number; });
+    ed = new Editor({
+      element: document.body.appendChild(document.createElement('div')),
+      extensions: [...(await import('../../src/lib/editor/extensions')).extensions, SectionMerge.configure({ onRemoved: (gone) => {
+        store.sections -= gone.length;
+        const was = store.zone;
+        store.zone = '';
+        return [new StateStep('hf:1:header', was, null)];
+      } })],
+      content: { type: 'doc', content: [P2('one'), P2('two', { sectionBreak: true })] },
+    });
+    ed.on('transaction', ({ transaction }) => {
+      if (!isUndoRedo(transaction)) return;
+      for (const st of transaction.steps) if (st instanceof StateStep && st.id === 'hf:1:header') store.zone = (st.to as string) ?? '';
+    });
+    const before = ed.getJSON();
+    ed.commands.setTextSelection(6);
+    press(ed, 'Backspace');
+    expect(store).toEqual({ sections: 1, zone: '' });
+    ed.commands.undo();
+    expect(ed.getJSON()).toEqual(before);
+    expect(store).toEqual({ sections: 2, zone: 'h2' });
+    ed.commands.redo();
+    expect(store).toEqual({ sections: 1, zone: '' });
+    ed.destroy();
   });
 });
 

@@ -1,4 +1,4 @@
-import type { EditorState, Transaction } from '@tiptap/pm/state';
+import type { EditorState } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type { Editor } from '@tiptap/core';
 import { findColumns, DEFAULT_COLUMN_GAP_CM } from '../editor/extensions/columns';
@@ -6,7 +6,9 @@ import { EMPTY_HF_SET, HF_ZONE_KEYS, type HfDistances, type HfDoc, type HfSet, t
 import type { PageFormat } from '../storage/pageFormat';
 import type { Orientation } from '../storage/pageOrientation';
 import type { PageMargins } from '../storage/pageMargins';
+import type { PageNumbering } from '../storage/pageNumbering';
 import { opensSection, sectionAtPos, sectionOpeners } from '../utils/sectionOpener';
+export { removedSections } from '../utils/sectionOpener';
 
 // Page setup both chromes edit: the section the cursor is in, its own page setup, the
 // margin presets and the columns around the cursor.
@@ -17,27 +19,8 @@ export function sectionAt(state: EditorState): number {
   return sectionAtPos(state.doc, state.selection.from);
 }
 
-/** The sections (1 = the first one past the document's own) whose opener an edit took
- *  away: deleted, or joined into or moved behind another block, where it opens nothing.
- *  Not a document replaced whole, and not an opener wrapped into a list it begins. */
-export function removedSections(tr: Transaction): number[] {
-  if (!tr.docChanged) return [];
-  const before = tr.before;
-  const whole = tr.steps.some((st) => {
-    const r = st as unknown as { from?: number; to?: number };
-    return r.from === 0 && r.to === before.content.size;
-  });
-  if (whole) return [];
-  const after = new Set(sectionOpeners(tr.doc).map((o) => o.pos));
-  const gone: number[] = [];
-  sectionOpeners(before).forEach((o, i) => {
-    if (!after.has(tr.mapping.map(o.pos, 1))) gone.push(i + 1);
-  });
-  return gone.length && sectionCount(before) - sectionCount(tr.doc) === gone.length ? gone : [];
-}
-
 /** The first section's page setup, which the app holds outside the sets. */
-export type FirstSection = DocSetup & { format: PageFormat; orientation: Orientation; zones: Record<HfZoneKey, HfDoc> };
+export type FirstSection = DocSetup & { format: PageFormat; orientation: Orientation; numbering: PageNumbering; zones: Record<HfZoneKey, HfDoc> };
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -61,12 +44,15 @@ export function mergeSection(sections: HfSet[], first: FirstSection, k: number):
     margins: s.margins ?? first.margins, distances: s.distances ?? first.distances,
     differentFirstPage: s.differentFirstPage, differentOddEven: s.differentOddEven,
     format: s.format ?? first.format, orientation: s.orientation ?? first.orientation, zones,
+    // Its page numbers too: a start or format of its own, else it counts on as before.
+    numbering: { start: s.pageNumberStart ?? first.numbering.start, format: s.pageNumberFormat ?? first.numbering.format },
   };
   // A later section that took the document's value keeps it as its own.
   const keys = (['margins', 'distances', 'format', 'orientation'] as const).filter((key) => !same(next[key], first[key]));
   const rest = sections.slice(1).map((r) => {
     const pin = Object.fromEntries(keys.filter((key) => r[key] == null).map((key) => [key, first[key]]));
-    return keys.length ? { ...r, ...pin } : r;
+    const format = r.pageNumberFormat == null && next.numbering.format !== first.numbering.format ? { pageNumberFormat: first.numbering.format } : null;
+    return keys.length || format ? { ...r, ...pin, ...format } : r;
   });
   return { sections: rest, first: next };
 }

@@ -3,6 +3,8 @@
   import { caretBeside, coordsAt } from '../editor/extensions/overlay';
   import { onMount, onDestroy, untrack, flushSync } from 'svelte';
   import { Editor } from '@tiptap/core';
+  import type { Step } from '@tiptap/pm/transform';
+  import { SectionMerge } from '../editor/extensions/sectionMerge';
   import { extensions } from '../editor/extensions';
   import { buildContextMenu, type MenuEntry, type SpellSection, type GrammarSection } from '../editor/contextMenuItems';
   import { nextSpellError, spellErrorAt, spellLangAt } from '../editor/extensions/spellCheck';
@@ -46,7 +48,7 @@ import { DEFAULT_LINE_GRID, type LineGrid } from '../storage/lineGrid';
 import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
   import Ruler from './Ruler.svelte';
   import VerticalRuler from './VerticalRuler.svelte';
-  import { removedSections, sectionAt, sectionCount, withSectionProps } from './sectionSetup';
+  import { sectionAt, sectionCount, withSectionProps } from './sectionSetup';
   import { ySyncPluginKey } from '@tiptap/y-tiptap';
   import { isUndoRedo } from '../editor/undo';
   import { pageSetup } from './pageSetupScope.svelte';
@@ -100,7 +102,7 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
     onDocumentLost?: () => void;
     /** The document's page margins, set from the vertical ruler. */
     onPageMargins?: (margins: PageMargins) => void;
-    onSectionsRemoved?: (sections: number[]) => void;
+    onSectionsRemoved?: (sections: number[]) => Step[];
     showFormattingMarks?: boolean; showFieldShading?: boolean; showPageLabels?: boolean; showRuler?: boolean; pageMargins?: PageMargins; orientation?: Orientation; pageFormat?: PageFormat; tabIntervalCm?: number; spacingModel?: SpacingModel; spacingAtPageStart?: boolean;
     /** Two panes onto this document, scrolled on their own (Word's View ▸ Split). */
     splitView?: boolean;
@@ -1513,7 +1515,7 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
 
     editor = new Editor({
       element: hosts[0],
-      extensions,
+      extensions: [...extensions, SectionMerge.configure({ onRemoved: (gone) => onSectionsRemoved?.(gone) ?? [] })],
       content: saved || undefined,
       // Nothing listens for TipTap's delete events, and computing them is quadratic in a
       // transaction's steps: seconds after a format change across a long document.
@@ -1591,11 +1593,6 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
         // history dropdowns. e.state is the POST-transaction state, so the history
         // depths recordTransaction reads already reflect this transaction.
         recordTransaction(e.state, transaction);
-        // A section break deleted by this client's own edit: its page setup goes with it.
-        if (transaction.docChanged && !isUndoRedo(transaction) && !transaction.getMeta(ySyncPluginKey)) {
-          const gone = removedSections(transaction);
-          if (gone.length) queueMicrotask(() => onSectionsRemoved?.(gone));
-        }
         // Covers both doc and selection changes (entering/leaving a table,
         // adding/removing rows or columns).
         scheduleTableUi();
