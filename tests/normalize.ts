@@ -26,7 +26,8 @@ const ORDERED_DEFAULTS: Record<string, unknown> = {
 // spells them out, both importers leave them out.
 const TYPE_DEFAULTS: Record<string, Record<string, unknown>> = {
   columns: { separator: false },
-  tableOfContents: { pageNumbers: true },
+  tableOfContents: { pageNumbers: true, links: true },
+  sequenceField: { format: '1', chapterLevel: 0, chapterSep: '.', chapter: '' },
   crossRef: { kind: 'bookmark', link: true },
 };
 
