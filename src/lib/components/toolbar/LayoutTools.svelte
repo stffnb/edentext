@@ -60,7 +60,8 @@
   const foldMarksFit = $derived(pageFormat === 'A4' && pageOrientation === 'portrait');
 
   // Word's "apply to this section": the section's own page setup, null where it takes the document's.
-  let section = $derived(tick >= 0 && editor ? sectionAt(editor.state) : 0);
+  // In an open header or footer the section is its page's, not the zone editor's own count.
+  let section = $derived(tick >= 0 && editor ? (hfActive ? pageSetup.section : sectionAt(editor.state)) : 0);
   let sectionFormat = $derived(sectionValue(extraHfSections, section, 'format'));
   let sectionOrientation = $derived(sectionValue(extraHfSections, section, 'orientation'));
   let sectionStart = $derived(tick >= 0 && editor && section > 0 ? sectionStartOf(editor.state, extraHfSections, section) : null);

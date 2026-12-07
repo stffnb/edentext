@@ -58,7 +58,8 @@
   // and export on the same condition.
   const foldMarksFit = $derived(pageFormat === 'A4' && pageOrientation === 'portrait');
 
-  let currentSection = $derived(tick >= 0 && editor ? sectionAt(editor.state) : 0);
+  // In an open header or footer the section is its page's, not the zone editor's own count.
+  let currentSection = $derived(tick >= 0 && editor ? (hfActive ? pageSetup.section : sectionAt(editor.state)) : 0);
   // The paper and orientation the section sets itself — null where it takes the
   // document's, so the menu can mark that row instead of one it never chose.
   let sectionFormat = $derived(sectionValue(extraHfSections, currentSection, 'format'));
