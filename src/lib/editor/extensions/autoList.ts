@@ -1,7 +1,8 @@
 import { Extension, InputRule, markInputRule, type Editor } from '@tiptap/core';
-import type { MarkType } from '@tiptap/pm/model';
+import type { MarkType, Node as PMNode } from '@tiptap/pm/model';
 import { findWrapping } from '@tiptap/pm/transform';
 import { autoCorrect } from '../../storage/autoCorrect.svelte';
+import { recordChanges } from '../../storage/trackChanges.svelte';
 
 // The two AutoCorrect options TipTap's own input rules would otherwise apply unasked:
 // typed emphasis and typed list markers (`storage/autoCorrect.ts`, `emphasis`/`lists`).
@@ -37,8 +38,11 @@ export function autoListOnEnter(editor: Editor): boolean {
   const para = $from.parent;
   if (para.type.name !== 'paragraph') return false;
   for (let d = $from.depth - 1; d > 0; d--) if (NO_LIST_IN.has($from.node(d).type.name)) return false;
-  const m = LIST_MARKER.exec(para.textBetween(0, para.content.size, undefined, '￼'));
+  const m = LIST_MARKER.exec(para.textBetween(0, para.content.size, undefined, '\ufffc'));
   if (!m || $from.parentOffset < m[0].length) return false;
+  // While recording, only a marker typed as new text: a list stands outside the review,
+  // so rejecting would leave one round text that was there (as the input rules do).
+  if (recordChanges() && !allInserted(state.doc, $from.start(), $from.start() + m[0].length)) return false;
   const ordered = m[1] != null;
   const start = ordered ? Number(m[1]) : 1;
   const listType = state.schema.nodes[ordered ? 'orderedList' : 'bulletList'];
@@ -53,6 +57,15 @@ export function autoListOnEnter(editor: Editor): boolean {
   editor.view.dispatch(tr);
   editor.commands.splitListItem('listItem');
   return true;
+}
+
+function allInserted(doc: PMNode, from: number, to: number): boolean {
+  let all = true;
+  doc.nodesBetween(from, to, (node) => {
+    if (node.isInline) all &&= node.marks.some((mk) => mk.type.name === 'insertion');
+    return !node.isInline;
+  });
+  return all;
 }
 
 export const AutoList = Extension.create({

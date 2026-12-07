@@ -514,14 +514,16 @@ describe('recording keeps its promise', () => {
   });
 
   it.each([
-    ['struck text', '<p>1. text</p>', (e: Editor) => { select(e, 1, 3); e.commands.deleteSelection(); }, 3],
-    ['text that was there', '<p>1.</p>', () => {}, 3],
-  ])('an input rule leaves alone %s', async (_name, html, before, at) => {
+    ['struck text', '<p>1. text</p>', (e: Editor) => { select(e, 1, 3); e.commands.deleteSelection(); }, 3, ' '],
+    // A typed list marker waits for Enter (autoList.ts); the rule line's rule is one still typed.
+    ['text that was there', '<p>--</p>', () => {}, 3, '-'],
+  ])('an input rule leaves alone %s', async (_name, html, before, at, typed) => {
     setRecordChanges(true);
     const e = open(html);
-    await edit(e, [before, (x) => select(x, at), (x) => x.view.someProp('handleTextInput', (f) => f(x.view, at, at, ' '))]);
+    await edit(e, [before, (x) => select(x, at), (x) => x.view.someProp('handleTextInput', (f) => f(x.view, at, at, typed))]);
     expect(e.state.doc.firstChild!.type.name).toBe('paragraph');
-    expect(e.getText()).toContain(' ');
+    expect(e.state.doc.firstChild!.attrs.borderBottom).toBeNull();
+    expect(e.getText()).toContain(typed === ' ' ? ' ' : '---');
     e.commands.rejectRevisions(true);
     expect(e.getJSON()).toEqual(open(html).getJSON());
   });
