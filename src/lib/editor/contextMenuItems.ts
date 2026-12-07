@@ -16,6 +16,7 @@ import { editField } from './extensions/fieldEdit';
 import type { WrapMode } from './extensions/image';
 import { ORDERS, ORDER_LABEL, WRAP_CHOICES, flipPicture, rotatePicture, setFrameWrap, wrapChoice, wrapLabel, type FrameKind } from '../components/frameCommands';
 import { askText } from '../components/PromptDialog.svelte';
+import { savePicture } from '../components/pictureFile';
 import { ensureUserName } from '../components/reviewItems';
 import { authorName } from '../storage/userName.svelte';
 import { markupView } from '../storage/markup.svelte';
@@ -275,6 +276,7 @@ function frameMenu(editor: Editor, node: PMNode, pos: number, body: boolean): Me
       { kind: 'item', label: im.flipVertical, checked: !!node.attrs.flipV, run: () => flipPicture(editor, 'flipV') },
       { kind: 'item', label: im.flipHorizontal, checked: !!node.attrs.flipH, run: () => flipPicture(editor, 'flipH') },
     ] });
+    entries.push({ kind: 'item', label: im.savePicture, run: () => void savePicture(editor) });
   }
   entries.push(sep);
   if (body) entries.push({ kind: 'item', label: `${t().caption.title}…`, run: openCaption });

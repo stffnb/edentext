@@ -27,6 +27,8 @@
   import { t } from '../../i18n/i18n.svelte';
   import { shortcutHint } from '../../editor/shortcuts';
   import { PAGE_NUMBER_ALIGNS, insertPageField, pageNumberPreset, type PageNumberAlign } from './pageNumber';
+  import { readPicture } from '../../utils/pictureData';
+  import { insertPictureFromUrl } from '../pictureFile';
 
   // The Insert category, as the ribbon's Insert tab.
   let {
@@ -76,21 +78,16 @@
     const file = input.files?.[0];
     input.value = ''; // so the same file can be picked again
     if (!file || !editor) return; // editor = activeEditor (body or the active zone)
-    const reader = new FileReader();
-    reader.onload = () => {
-      const src = reader.result as string;
-      const probe = document.createElement('img');
-      probe.onload = () => {
-        let w = probe.naturalWidth || 1;
-        let h = probe.naturalHeight || 1;
-        const { maxW, maxH } = contentBoxPx();
-        if (w > maxW) { h = (h * maxW) / w; w = maxW; }
-        if (h > maxH) { w = (w * maxH) / h; h = maxH; }
-        editor!.chain().focus().setImage({ src, alt: file.name, width: Math.round(w), height: Math.round(h) }).run();
-      };
-      probe.src = src;
-    };
-    reader.readAsDataURL(file);
+    void readPicture(file).then((pic) => {
+      if (pic) editor!.chain().focus().setImage({ src: pic.src, alt: file.name, ...fitToPage(pic.width, pic.height) }).run();
+    });
+  }
+
+  function fitToPage(w: number, h: number): { width: number; height: number } {
+    const { maxW, maxH } = contentBoxPx();
+    if (w > maxW) { h = (h * maxW) / w; w = maxW; }
+    if (h > maxH) { w = (w * maxH) / h; h = maxH; }
+    return { width: Math.round(w), height: Math.round(h) };
   }
 
   // The dialogs live in EventDialogs.svelte, which hears Ctrl+K and the context menu too.
@@ -118,6 +115,7 @@
     onManageStyles={onManageTableStyles}
   /></span>
   <IslandButton icon="image" cmd="picture" title={t().toolbarExpanded.insertImage} disabled={!editor} onclick={() => imageInput?.click()} />
+  <IslandButton icon="link" cmd="pictureFromUrl" title={t().image.fromUrl} disabled={!editor} onclick={() => insertPictureFromUrl(editor, fitToPage)} />
   <IslandButton icon="textBox" cmd="textBox" title={t().toolbarExpanded.insertTextBox} disabled={!editor || !canBox} onclick={() => editor?.chain().focus().insertTextBox().run()} />
   <span class="cmd" data-cmd="shapes" title={t().ribbon.shapes}><ShapePicker compact value={lastShape} onPick={(k) => { lastShape = k; closeMenu(); if (editor && canBox) startShapeDraw(editor, k); }} /></span>
 </div>

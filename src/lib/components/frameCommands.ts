@@ -7,11 +7,28 @@ import { MIN_SIZE_PX, cropOf, droppedFrameAttrs, frameOffsets, framePx, frameRoo
 import { t } from '../i18n/i18n.svelte';
 import { parseDecimal } from '../i18n/number';
 import { parseLength } from '../i18n/lengthUnit.svelte';
+import { openMenu, toggleMenu } from './ribbon/menu.svelte';
+import { readPicture } from '../utils/pictureData';
 
 // Wrap, stacking and text gap of a picture or a shape, for the ribbon's frame tabs and
 // the floating frame toolbars alike.
 
 export type FrameKind = 'picture' | 'shape';
+
+// A double-click on a selected frame: the ribbon opens its Format tab and takes the event;
+// without a ribbon the frame toolbar opens its size or position menu.
+export const OPEN_FRAME_PROPERTIES_EVENT = 'edentext-frame-properties';
+
+export function openFrameProperties(editor: Editor | null, target: EventTarget | null): boolean {
+  const sel = editor?.state.selection;
+  if (!editor || !(sel instanceof NodeSelection) || !(target instanceof Node)) return false;
+  const kind: FrameKind | null = sel.node.type.name === 'image' ? 'picture' : sel.node.type.name === 'textBox' ? 'shape' : null;
+  if (!kind || !editor.view.nodeDOM(sel.from)?.contains(target)) return false;
+  const e = new CustomEvent<FrameKind>(OPEN_FRAME_PROPERTIES_EVENT, { detail: kind, cancelable: true });
+  const menu = kind === 'picture' ? 'picture-size' : 'shape-position';
+  if (window.dispatchEvent(e) && openMenu() !== menu) toggleMenu(menu);
+  return true;
+}
 
 // The two run-through entries are one mode, told apart by which side of the text the
 // frame lands on — as in Word's layout options, whose "tight" no browser can draw.
@@ -87,32 +104,57 @@ export function setPictureSize(editor: Editor | null, side: 'width' | 'height', 
   editor?.chain().focus().setImageAttrs(next).run();
 }
 
-// The size the picture's own pixels give its kept part at 96dpi, fitted like an inserted one.
-export function resetPictureSize(editor: Editor | null): void {
-  const a = selectedPicture(editor);
-  const dom = a && editor ? editor.view.nodeDOM(editor.state.selection.from) : null;
+// The selected picture's node view and the size its own pixels give the part a crop keeps, at 96dpi.
+function pictureNatural(editor: Editor | null, crop: unknown): { dom: HTMLElement; w: number; h: number } | null {
+  const dom = editor && selectedPicture(editor) ? editor.view.nodeDOM(editor.state.selection.from) : null;
   const img = dom instanceof HTMLElement ? dom.querySelector('img') : null;
-  if (!a || !img?.naturalWidth || !img.naturalHeight) return;
-  const c = cropOf(a.crop) ?? { l: 0, t: 0, r: 0, b: 0 };
-  const w = img.naturalWidth * (1 - c.l - c.r), h = img.naturalHeight * (1 - c.t - c.b);
-  const fit = Math.min(1, frameRoomPx(dom as HTMLElement) / w, pageContentHeightPx(dom as HTMLElement) / h);
-  editor?.chain().focus().setImageAttrs({ width: Math.max(MIN_SIZE_PX, Math.round(w * fit)), height: Math.max(MIN_SIZE_PX, Math.round(h * fit)) }).run();
+  if (!img?.naturalWidth || !img.naturalHeight) return null;
+  const c = cropOf(crop) ?? { l: 0, t: 0, r: 0, b: 0 };
+  return { dom: dom as HTMLElement, w: img.naturalWidth * (1 - c.l - c.r), h: img.naturalHeight * (1 - c.t - c.b) };
+}
+
+// That size fitted to the cell, box or column, as an inserted picture is.
+function originalSize(editor: Editor | null, crop: unknown): { width: number; height: number } | null {
+  const n = pictureNatural(editor, crop);
+  if (!n) return null;
+  const fit = Math.min(1, frameRoomPx(n.dom) / n.w, pageContentHeightPx(n.dom) / n.h);
+  return { width: Math.max(MIN_SIZE_PX, Math.round(n.w * fit)), height: Math.max(MIN_SIZE_PX, Math.round(n.h * fit)) };
+}
+
+export function resetPictureSize(editor: Editor | null): void {
+  const size = originalSize(editor, selectedPicture(editor)?.crop);
+  if (size) editor?.chain().focus().setImageAttrs(size).run();
+}
+
+/** The width as a share of the picture's own size, in percent, as both word processors scale. */
+export function pictureScale(editor: Editor | null): number | null {
+  const a = selectedPicture(editor), n = pictureNatural(editor, a?.crop);
+  return n && typeof a?.width === 'number' ? Math.round((a.width / n.w) * 1000) / 10 : null;
+}
+export function setPictureScale(editor: Editor | null, raw: string): void {
+  const pct = parseDecimal(raw), n = pictureNatural(editor, selectedPicture(editor)?.crop);
+  if (isNaN(pct) || pct <= 0 || !n) return;
+  const f = Math.min(pct, 1000) / 100;
+  editor?.chain().focus().setImageAttrs({ width: framePx(Math.max(MIN_SIZE_PX, n.w * f)), height: framePx(Math.max(MIN_SIZE_PX, n.h * f)) }).run();
+}
+
+/** Back to the picture as its file has it: no crop, turn, mirror or effect, at its own size. */
+export function resetPicture(editor: Editor | null): void {
+  if (!selectedPicture(editor)) return;
+  editor?.chain().focus().setImageAttrs({
+    crop: null, rotation: 0, flipH: false, flipV: false, colorMode: null,
+    border: null, opacity: null, brightness: null, contrast: null, shadow: null, ...originalSize(editor, null),
+  }).run();
 }
 
 /** Another file in the same frame: place, width and wrap stay, the height follows the new ratio. */
 export function replacePicture(editor: Editor | null, file: File | undefined): void {
   if (!file || !selectedPicture(editor)) return;
-  const reader = new FileReader();
-  reader.onload = () => {
-    const src = reader.result as string, probe = new Image();
-    probe.onload = () => {
-      const w = selectedPicture(editor)?.width;
-      if (typeof w !== 'number' || !probe.naturalWidth) return;
-      editor?.chain().focus().setImageAttrs({ src, alt: file.name, crop: null, height: framePx(Math.max(MIN_SIZE_PX, (w * probe.naturalHeight) / probe.naturalWidth)) }).run();
-    };
-    probe.src = src;
-  };
-  reader.readAsDataURL(file);
+  void readPicture(file).then((pic) => {
+    const w = selectedPicture(editor)?.width;
+    if (!pic || typeof w !== 'number') return;
+    editor?.chain().focus().setImageAttrs({ src: pic.src, alt: file.name, crop: null, height: framePx(Math.max(MIN_SIZE_PX, (w * pic.height) / pic.width)) }).run();
+  });
 }
 
 // The share cut off each side, typed in percent of the picture; the frame shrinks or grows

@@ -68,3 +68,23 @@ are shifted by what its drawn place misses the drag by, two frames later; both s
 into one undo step. A line keeps the drag's direction: `flipH` when it runs leftwards,
 `flipV` when it runs upwards, so its head lands where the drag ended. The model has no
 callout kind, so the gallery offers none (callouts and connectors still come only from files).
+
+## A picture's file, scale and properties
+
+A picture file is read through `readPicture` (`utils/pictureData.ts`) on every insert (file,
+paste, drop, replace, web address): a JPEG, PNG, WebP or BMP longer than 3000 px on a side
+(`PICTURE_MAX_SIDE`, 300 dpi over 25 cm) is resampled to that, ratio kept, as the same type
+(BMP as PNG), and kept only where the result is shorter; GIF and SVG stay as they are. A
+picture pasted as HTML from the web (`fillPastedPictures`) is not resampled.
+Insert ▸ Picture from web address (`insertPictureFromUrl`, `components/pictureFile.ts`)
+fetches once as a pasted web picture is (`fetchPictureBlob`); a site that withholds it from
+other pages (CORS) or an address that is no picture gets a message. Save Picture As (Picture
+Format tab, size menu, context menu) downloads the picture's own data, named after its alt
+text where that is a file name. Copying a picture alone writes, after the event's own copy,
+the same HTML plus a PNG through the async clipboard (`copyPictureBitmap`); a paste whose
+HTML is our own (`data-pm-slice`) takes the HTML, not the bitmap, so every attribute stays.
+**Scale** is the width against the kept part's own pixels at 96 dpi (`pictureScale`) and sets
+both sides from it; **Reset picture** drops crop, turn, mirror, colour mode and every effect
+and sets the original size (`resetPicture`, `frameCommands.ts`). A double-click on a
+selected frame (`openFrameProperties`) brings its Format tab to the front, or without the
+ribbon opens the frame toolbar's size (picture) or position (shape) menu.

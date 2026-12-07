@@ -3,6 +3,8 @@ import { zipSync } from 'fflate';
 import { displayableImageMime, imageDataUrl, imageExtOf, isConvertibleImage, unzipArchive } from '../../src/lib/import/imageFormats';
 import { boundedInt, IMPORT_LIMITS, parseImportXml } from '../../src/lib/import/importLimits';
 import { decryptOdf } from '../../src/lib/crypto/odf';
+import { PICTURE_MAX_SIDE, downscaledSize } from '../../src/lib/utils/pictureData';
+import { pictureFileName } from '../../src/lib/components/pictureFile';
 
 const bytesOf = (...b: number[]) => new Uint8Array(b);
 const PNG = bytesOf(0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0);
@@ -144,5 +146,22 @@ describe('unzipArchive', () => {
     const once = unzipArchive(zip);
     expect(unzipArchive(zip)).toBe(once);
     expect(unzipArchive(zipSync({ 'content.xml': new Uint8Array([1, 2, 3]) }))).not.toBe(once);
+  });
+});
+
+describe('a picture entering or leaving the document', () => {
+  it('keeps its longest side within the limit and its ratio', () => {
+    expect(downscaledSize(1200, 800)).toEqual({ width: 1200, height: 800 });
+    const big = downscaledSize(6000, 4000);
+    expect(Math.max(big.width, big.height)).toBe(PICTURE_MAX_SIDE);
+    expect(big.width / big.height).toBeCloseTo(1.5, 3);
+    expect(downscaledSize(400, 9000).height).toBe(PICTURE_MAX_SIDE);
+  });
+
+  it('is saved under its alt text where that names a file', () => {
+    expect(pictureFileName('holiday.jpg', 'image/jpeg')).toBe('holiday.jpg');
+    expect(pictureFileName('scan.png', 'image/jpeg')).toBe('scan.jpg');
+    expect(pictureFileName('A red / blue logo', 'image/png')).toBe('A red _ blue logo.png');
+    expect(pictureFileName('', 'image/svg+xml')).toBe('picture.svg');
   });
 });

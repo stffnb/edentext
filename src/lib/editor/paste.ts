@@ -75,6 +75,16 @@ function webUrl(src: string, base: string | null): string | null {
 // One request without cookies or referrer, read up to the size cap; null for anything
 // that is no picture, too large, refused (CORS) or too slow.
 async function fetchPicture(url: string): Promise<string | null> {
+  const blob = await fetchPictureBlob(url);
+  return blob && await new Promise((resolve) => {
+    const file = new FileReader();
+    file.onload = () => resolve(file.result as string);
+    file.onerror = () => resolve(null);
+    file.readAsDataURL(blob);
+  });
+}
+
+export async function fetchPictureBlob(url: string): Promise<Blob | null> {
   try {
     const res = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(FETCH_MS) });
     const type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
@@ -87,12 +97,7 @@ async function fetchPicture(url: string): Promise<string | null> {
       if ((size += value.length) > MAX_PICTURE_BYTES) { void reader.cancel(); return null; }
       parts.push(value);
     }
-    return await new Promise((resolve) => {
-      const file = new FileReader();
-      file.onload = () => resolve(file.result as string);
-      file.onerror = () => resolve(null);
-      file.readAsDataURL(new Blob(parts, { type }));
-    });
+    return new Blob(parts, { type });
   } catch { return null; }
 }
 

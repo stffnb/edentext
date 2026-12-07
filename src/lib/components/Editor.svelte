@@ -20,6 +20,9 @@
   import TableSortDialog from './TableSortDialog.svelte';
   import TableFormulaDialog from './TableFormulaDialog.svelte';
   import ImageToolbar from './ImageToolbar.svelte';
+  import { openFrameProperties } from './frameCommands';
+  import { copyPictureBitmap } from './pictureFile';
+  import { readPicture } from '../utils/pictureData';
   import TextBoxToolbar from './TextBoxToolbar.svelte';
   import type { WrapMode } from '../editor/extensions/image';
   import { boxClipboardSerializer, findTextBox, type ShapeKind, type TextVAlign } from '../editor/extensions/textBox';
@@ -1451,16 +1454,13 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
   function insertImageFile(file: File, pos: number | null): void {
     const ed = editor;
     if (!ed) return;
-    const reader = new FileReader();
-    reader.onload = async () => {
-      const src = reader.result as string;
-      const size = await fittedSize(src);
-      if (!size) return;
-      const attrs = { src, alt: file.name, ...size };
+    void readPicture(file).then(async (pic) => {
+      const size = pic && await fittedSize(pic.src);
+      if (!pic || !size) return;
+      const attrs = { src: pic.src, alt: file.name, ...size };
       if (pos == null) ed.chain().focus().setImage(attrs).run();
       else ed.chain().focus().setTextSelection(pos).setImage(attrs).run();
-    };
-    reader.readAsDataURL(file);
+    });
   }
 
   // A pagination pass measures the DOM the previous one changed, so a freshly opened
@@ -1574,10 +1574,13 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
             for (const f of files) insertImageFile(f, at?.pos ?? null);
             return true;
           },
+          copy: (view) => { copyPictureBitmap(view); return false; },
           paste: (view, event) => {
             const e = event as ClipboardEvent;
-            // Word processors add a picture of copied text; the text itself wins.
+            // Word processors add a picture of copied text; the text itself wins, and our own
+            // copy of a picture (HTML beside its bitmap) keeps every attribute.
             if (e.clipboardData?.getData('text/plain').trim()) return false;
+            if (e.clipboardData?.getData('text/html').includes('data-pm-slice')) return false;
             const files = imageFilesFrom(e.clipboardData);
             if (!files.length) return false;
             e.preventDefault();
@@ -2136,6 +2139,7 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
   use:paneEvents={i}
   onwheel={(e) => onWheel(e, i)}
   oncontextmenu={(e) => openContextMenu(e, i)}
+  ondblclick={(e) => openFrameProperties(uiEditor, e.target)}
   onpointerdown={() => (activePane = i)}
   onfocusin={() => onPaneFocus(i)}
   role="none"

@@ -29,6 +29,8 @@
   import { t } from '../../../i18n/i18n.svelte';
   import { shortcutHint } from '../../../editor/shortcuts';
   import { PAGE_NUMBER_ALIGNS, insertPageField, pageNumberPreset, type PageNumberAlign } from '../../toolbar/pageNumber';
+  import { readPicture } from '../../../utils/pictureData';
+  import { insertPictureFromUrl } from '../../pictureFile';
 
   let {
     editor, tick, hfActive = null, pageMargins, pageOrientation, pageFormat,
@@ -83,21 +85,16 @@
     const file = input.files?.[0];
     input.value = ''; // so the same file can be picked again
     if (!file || !editor) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const src = reader.result as string;
-      const probe = document.createElement('img');
-      probe.onload = () => {
-        let w = probe.naturalWidth || 1;
-        let h = probe.naturalHeight || 1;
-        const { maxW, maxH } = contentBoxPx();
-        if (w > maxW) { h = (h * maxW) / w; w = maxW; }
-        if (h > maxH) { w = (w * maxH) / h; h = maxH; }
-        editor!.chain().focus().setImage({ src, alt: file.name, width: Math.round(w), height: Math.round(h) }).run();
-      };
-      probe.src = src;
-    };
-    reader.readAsDataURL(file);
+    void readPicture(file).then((pic) => {
+      if (pic) editor!.chain().focus().setImage({ src: pic.src, alt: file.name, ...fitToPage(pic.width, pic.height) }).run();
+    });
+  }
+
+  function fitToPage(w: number, h: number): { width: number; height: number } {
+    const { maxW, maxH } = contentBoxPx();
+    if (w > maxW) { h = (h * maxW) / w; w = maxW; }
+    if (h > maxH) { w = (w * maxH) / h; h = maxH; }
+    return { width: Math.round(w), height: Math.round(h) };
   }
 
   // The dialogs live in EventDialogs.svelte — only the open tab is mounted, so one in here
@@ -161,6 +158,7 @@
 
 <RibbonGroup label={t().ribbon.groups.illustrations}>
   <RibbonButton variant="big" icon="image" cmd="picture" label={t().ribbon.picture} title={t().toolbarExpanded.insertImage} disabled={!editor} onclick={() => imageInput?.click()} />
+  <RibbonButton variant="big" icon="link" cmd="pictureFromUrl" label={t().image.fromUrl} title={t().image.fromUrl} disabled={!editor} onclick={() => insertPictureFromUrl(editor, fitToPage)} />
   <RibbonButton
     variant="big"
     icon="textBox"

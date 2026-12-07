@@ -12,7 +12,8 @@
   import { asLevel, asPictureBorder, asPictureOpacity, asPictureShadow, PICTURE_SHADOW, type PictureBorder } from '../../../utils/pictureLook';
   import { parseDecimal } from '../../../i18n/number';
   import { lengthAttrs, parseLength, withUnit } from '../../../i18n/lengthUnit.svelte';
-  import { CROP_SIDES, GAP_LABEL, GAP_SIDES, ORDERS, ORDER_ICON, ORDER_LABEL, hasWrapGap, pictureCm, flipPicture, frameAnchor, frameFrom, replacePicture, selectedFrame, setFrameAnchor, setFrameFrom, setFrameOffset, shownFrameOffsets, type FrameAnchor, type FrameFrom, resetPictureSize, rotatePicture, selectedPicture, setPictureRotation, setFrameGap, setFrameWrap, setPictureCrop, setPictureSize, wrapChoice, type WrapChoice } from '../../frameCommands';
+  import { savePicture } from '../../pictureFile';
+  import { CROP_SIDES, GAP_LABEL, GAP_SIDES, ORDERS, ORDER_ICON, ORDER_LABEL, hasWrapGap, pictureCm, flipPicture, frameAnchor, frameFrom, replacePicture, selectedFrame, setFrameAnchor, setFrameFrom, setFrameOffset, shownFrameOffsets, type FrameAnchor, type FrameFrom, resetPictureSize, resetPicture, pictureScale, setPictureScale, rotatePicture, selectedPicture, setPictureRotation, setFrameGap, setFrameWrap, setPictureCrop, setPictureSize, wrapChoice, type WrapChoice } from '../../frameCommands';
   import type { ShapeKind, TextVAlign } from '../../../editor/extensions/textBox';
   import { t } from '../../../i18n/i18n.svelte';
 
@@ -187,6 +188,11 @@
             onchange={(e) => setPictureSize(editor, side, (e.currentTarget as HTMLInputElement).value, keepRatio)} />
         </label>
       {/each}
+      <label class="field" data-cmd="picture-scale">
+        <span>{t().image.scale} (%)</span>
+        <input type="number" min="1" max="1000" step="5" value={pic ? pictureScale(editor) : null} disabled={!pic}
+          onchange={(e) => setPictureScale(editor, (e.currentTarget as HTMLInputElement).value)} />
+      </label>
       <label class="keep" data-cmd="picture-keepRatio">
         <input type="checkbox" bind:checked={keepRatio} />
         <span>{t().image.keepRatio}</span>
@@ -195,6 +201,8 @@
     <div class="rb-col">
       <RibbonButton variant="small" icon="zoomReset" cmd="picture-originalSize" label={t().image.originalSize} title={t().image.originalSize} disabled={!pic} onclick={() => resetPictureSize(editor)} />
       <RibbonButton variant="small" icon="image" cmd="picture-replace" label={t().image.replacePicture} title={t().image.replacePicture} disabled={!pic} onclick={() => replaceInput?.click()} />
+      <RibbonButton variant="small" icon="update" cmd="picture-reset" label={t().image.resetPicture} title={t().image.resetPicture} disabled={!pic} onclick={() => resetPicture(editor)} />
+      <RibbonButton variant="small" icon="save" cmd="picture-save" label={t().image.savePicture} title={t().image.savePicture} disabled={!pic} onclick={() => void savePicture(editor)} />
     </div>
     <input bind:this={replaceInput} type="file" accept="image/*" style="display: none" data-cmd="picture-replaceFile"
       onchange={(e) => { const input = e.currentTarget as HTMLInputElement; replacePicture(editor, input.files?.[0]); input.value = ''; }} />
@@ -331,7 +339,7 @@
 
 <!-- A picture's is filled in from the file name on insert; a box or shape starts without. -->
 <RibbonGroup label={t().ribbon.groups.accessibility}>
-  <label class="field alt" data-cmd="altText">
+  <label class="field alt" data-cmd={which === 'picture' ? 'altText' : 'shapeAltText'}>
     <span>{t().ribbon.altText}</span>
     <input
       type="text"

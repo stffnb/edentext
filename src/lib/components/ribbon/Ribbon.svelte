@@ -32,6 +32,7 @@
   import { withShortcut } from '../../i18n/shortcut';
   import { shortcutHint } from '../../editor/shortcuts';
   import { findTextBox } from '../../editor/extensions/textBox';
+  import { OPEN_FRAME_PROPERTIES_EVENT, type FrameKind } from '../frameCommands';
   import { loadRibbonCollapsed, saveRibbonCollapsed, type ThemeMode } from '../../storage/theme';
   import type { StyleFamily } from '../../styles/styleSheet';
   import { DEFAULT_MARGINS, type PageMargins } from '../../storage/pageMargins';
@@ -197,6 +198,17 @@
 
   $effect(() => {
     if (!shown.includes(tab)) tab = 'home';
+  });
+
+  // A double-click on a frame brings its Format tab to the front (`openFrameProperties`).
+  $effect(() => {
+    const open = (e: Event) => {
+      e.preventDefault();
+      tab = (e as CustomEvent<FrameKind>).detail === 'picture' ? 'pictureFormat' : 'shapeFormat';
+      collapsed = false;
+    };
+    window.addEventListener(OPEN_FRAME_PROPERTIES_EVENT, open);
+    return () => window.removeEventListener(OPEN_FRAME_PROPERTIES_EVENT, open);
   });
 
   let docNameSizerWidth = $state(0);
