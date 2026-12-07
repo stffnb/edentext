@@ -123,6 +123,8 @@ export function normalize(node: N): N {
   const volatileKey = (k: string) =>
     (node.type === 'dateTimeField' && k === 'value' && node.attrs?.fixed !== true)
     || (node.type === 'bibliographyEntry' && k === 'text')
+    // a document information field's cached text: LibreOffice refills it from the properties
+    || (node.type === 'docInfoField' && k === 'text')
     || (node.type === 'textBox' && node.attrs?.shapePreset && (k === 'shapePath' || k === 'shapeTextArea'));
   for (const [k, v] of Object.entries(node.attrs ?? {})) {
     if (v == null) continue;
