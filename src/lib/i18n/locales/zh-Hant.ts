@@ -931,6 +931,10 @@ const zhHant: Messages = {
     },
   },
   link: {
+    text: '要顯示的文字',
+    address: '網址',
+    place: '或本文件中的位置',
+    none: '無',
     dialogLabel: '插入連結',
     openHint: (mod: string) => `${mod}+按一下即可開啟連結`,
   },

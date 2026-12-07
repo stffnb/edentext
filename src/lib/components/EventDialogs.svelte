@@ -16,7 +16,10 @@
   import { EDIT_FIELD_EVENT, type EditFieldDetail } from '../editor/extensions/fieldEdit';
   import { OPEN_LINK_DIALOG_EVENT } from '../editor/extensions/link';
   import { OPEN_BOOKMARK_DIALOG_EVENT, bookmarkNames, findBookmark } from '../editor/extensions/bookmark';
-  import { OPEN_CROSS_REF_DIALOG_EVENT } from '../editor/extensions/crossReference';
+  import { OPEN_CROSS_REF_DIALOG_EVENT, freshRefName, refRange, refTargets, type RefTarget } from '../editor/extensions/crossReference';
+  import { getMarkRange } from '@tiptap/core';
+  import { styleSheet } from '../styles/sheet.svelte';
+  import { noteSettings } from '../storage/notes.svelte';
   import { EDIT_FORMULA_EVENT } from '../editor/extensions/formula';
   import { OPEN_TABS_DIALOG_EVENT } from '../editor/extensions/tabStops';
   import { OPEN_CAPTION_DIALOG_EVENT } from '../editor/extensions/caption';
@@ -37,6 +40,8 @@
 
   let linkOpen = $state(false);
   let linkUrl = $state('');
+  let linkText = $state('');
+  let linkPlaces = $state<RefTarget[]>([]);
   let bookmarkOpen = $state(false);
   let crossRefOpen = $state(false);
   let formulaOpen = $state(false);
@@ -66,6 +71,11 @@
   function openLink() {
     if (!editor) return;
     linkUrl = (editor.getAttributes('link').href as string) ?? '';
+    const { state } = editor;
+    const { from, to } = state.selection;
+    const range = getMarkRange(state.selection.$from, state.schema.marks.link) ?? { from, to };
+    linkText = state.doc.textBetween(range.from, range.to, ' ', ' ');
+    linkPlaces = ['heading', 'bookmark'].flatMap((k) => refTargets(state.doc, k as 'heading' | 'bookmark', styleSheet(), noteSettings()));
     linkOpen = true;
   }
 
@@ -78,15 +88,30 @@
     return `https://${s}`;
   }
 
-  function applyLink(raw: string) {
+  // The address, or a heading or bookmark of the document (a heading gets a bookmark to
+  // be linked by, as in both formats); a text given replaces the link's text.
+  function applyLink(raw: string, text: string, place: RefTarget | null) {
     linkOpen = false;
     if (!editor) return;
-    const href = normalizeUrl(raw);
-    if (!href) return;
-    // With nothing selected outside a link, the URL becomes its own link text.
-    if (editor.state.selection.empty && !editor.isActive('link')) {
-      editor.chain().focus().insertContent({ type: 'text', text: href, marks: [{ type: 'link', attrs: { href } }] }).run();
-    } else editor.chain().focus().extendMarkRange('link').setLink({ href }).run();
+    let name = place?.name ?? '';
+    const href = place ? '' : normalizeUrl(raw);
+    if (!place && !href) return;
+    editor.chain().focus().extendMarkRange('link').command(({ tr, state }) => {
+      if (place && !name) {
+        name = freshRefName(state.doc);
+        const r = refRange(state.doc, place, 'text');
+        tr.addMark(r.from, r.to, state.schema.marks.bookmark.create({ name }));
+      }
+      const link = state.schema.marks.link.create({ href: place ? `#${name}` : href });
+      let { from, to } = tr.selection;
+      const shown = text.trim() ? text : from === to ? (place?.label ?? href) : null;
+      if (shown != null && shown !== tr.doc.textBetween(from, to, ' ', ' ')) {
+        tr.insertText(shown, from, to);
+        to = from + shown.length;
+      }
+      tr.removeMark(from, to, state.schema.marks.link).addMark(from, to, link);
+      return true;
+    }).run();
   }
 
   // Without a selection too: the list is where a bookmark is found, renamed and dropped.
@@ -178,7 +203,7 @@
   });
 </script>
 
-<LinkDialog open={linkOpen} initialUrl={linkUrl} canRemove={isLink} onApply={applyLink} onRemove={() => { linkOpen = false; editor?.chain().focus().extendMarkRange('link').unsetLink().run(); }} onClose={() => (linkOpen = false)} />
+<LinkDialog open={linkOpen} initialUrl={linkUrl} initialText={linkText} places={linkPlaces} canRemove={isLink} onApply={applyLink} onRemove={() => { linkOpen = false; editor?.chain().focus().extendMarkRange('link').unsetLink().run(); }} onClose={() => (linkOpen = false)} />
 <BookmarkDialog open={bookmarkOpen} names={bmNames} canApply={hasSelection} onApply={(n) => { bookmarkOpen = false; editor?.chain().focus().setBookmark(n).run(); }} onRemove={(n) => editor?.chain().focus().removeBookmark(n).run()} onRename={(from, to) => !!editor?.chain().focus().renameBookmark(from, to).run()} onGoTo={goToBookmark} onClose={() => (bookmarkOpen = false)} />
 <CrossRefDialog open={crossRefOpen} {editor} {tick} editPos={crossRefPos} onClose={() => { crossRefOpen = false; crossRefPos = null; }} />
 <DateFieldDialog bind:open={dateOpen} {editor} pos={fieldPos} />

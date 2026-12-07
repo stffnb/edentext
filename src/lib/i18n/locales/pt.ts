@@ -929,6 +929,10 @@ const pt: Messages = {
     },
   },
   link: {
+    text: 'Texto a apresentar',
+    address: 'Endereço',
+    place: 'Ou um local neste documento',
+    none: 'Nenhum',
     dialogLabel: 'Inserir ligação',
     openHint: (mod) => `${mod}+clique para abrir a ligação`,
   },

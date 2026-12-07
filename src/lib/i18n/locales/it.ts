@@ -929,6 +929,10 @@ const it: Messages = {
     },
   },
   link: {
+    text: 'Testo da visualizzare',
+    address: 'Indirizzo',
+    place: 'Oppure un punto di questo documento',
+    none: 'Nessuno',
     dialogLabel: 'Inserisci collegamento',
     openHint: (mod: string) => `${mod}+clic per aprire il collegamento`,
   },

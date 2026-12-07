@@ -939,6 +939,10 @@ const fr: Messages = {
     },
   },
   link: {
+    text: 'Texte à afficher',
+    address: 'Adresse',
+    place: 'Ou un emplacement dans ce document',
+    none: 'Aucun',
     dialogLabel: 'Insérer un lien',
     openHint: (mod) => `${mod}+clic pour ouvrir le lien`,
   },

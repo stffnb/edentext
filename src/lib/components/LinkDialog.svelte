@@ -1,13 +1,17 @@
 <script lang="ts">
   import { t } from '../i18n/i18n.svelte';
+  import type { RefTarget } from '../editor/extensions/crossReference';
   import { dragWindow } from '../utils/dragWindow';
   // The link window: enter or edit a hyperlink URL. A top-layer popover dragged by its
   // title bar, like the bookmark and cross-reference windows — anchored under the button
   // it landed in a corner and covered the text it works on. The parent owns `open` and
-  // decides how to apply the URL (insert vs. set vs. extend); this just collects it.
+  // decides how to apply the URL (insert vs. set vs. extend); this just collects it, the
+  // text to show, or a heading or bookmark of the document as the target.
   let {
     open,
     initialUrl = '',
+    initialText = '',
+    places = [],
     canRemove = false,
     onApply,
     onRemove,
@@ -15,13 +19,21 @@
   }: {
     open: boolean;
     initialUrl?: string;
+    initialText?: string;
+    places?: RefTarget[];
     canRemove?: boolean;
-    onApply: (url: string) => void;
+    onApply: (url: string, text: string, place: RefTarget | null) => void;
     onRemove: () => void;
     onClose: () => void;
   } = $props();
 
   let url = $state('');
+  let text = $state('');
+  // The index of the picked place in `places`; -1 is an address.
+  let place = $state(-1);
+  const headings = $derived(places.map((p, i) => [p, i] as const).filter(([p]) => p.kind !== 'bookmark'));
+  const marks = $derived(places.map((p, i) => [p, i] as const).filter(([p]) => p.kind === 'bookmark'));
+  const apply = () => onApply(url, text, places[place] ?? null);
   let input = $state<HTMLInputElement | null>(null);
   let win = $state<HTMLElement | null>(null);
   let pos = $state<{ left: number; top: number } | null>(null);
@@ -38,12 +50,14 @@
   $effect(() => {
     if (open) {
       url = initialUrl;
+      text = initialText;
+      place = initialUrl.startsWith('#') ? places.findIndex((p) => p.name === initialUrl.slice(1)) : -1;
       queueMicrotask(() => { input?.focus(); input?.select(); });
     }
   });
 
   function onKeydown(e: KeyboardEvent) {
-    if (e.key === 'Enter') { e.preventDefault(); onApply(url); }
+    if (e.key === 'Enter' && (url.trim() || place >= 0)) { e.preventDefault(); apply(); }
     else if (e.key === 'Escape') { e.preventDefault(); onClose(); }
   }
 </script>
@@ -66,15 +80,41 @@
   </div>
 
   <div class="lk-body">
-    <input
-      bind:this={input}
-      bind:value={url}
-      type="text"
-      dir="ltr"
-      placeholder="https://example.com"
-      spellcheck="false"
-      autocomplete="off"
-    />
+    <label class="lk-field">
+      <span>{t().link.address}</span>
+      <input
+        bind:this={input}
+        bind:value={url}
+        oninput={() => (place = -1)}
+        type="text"
+        dir="ltr"
+        placeholder="https://example.com"
+        spellcheck="false"
+        autocomplete="off"
+      />
+    </label>
+    {#if places.length}
+      <label class="lk-field">
+        <span>{t().link.place}</span>
+        <select bind:value={place} onchange={() => (url = place >= 0 ? `#${places[place].name ?? places[place].label}` : '')}>
+          <option value={-1}>{t().link.none}</option>
+          {#if headings.length}
+            <optgroup label={t().crossRef.kinds.heading}>
+              {#each headings as [p, i] (i)}<option class="doc-quote" dir="auto" value={i}>{p.label}</option>{/each}
+            </optgroup>
+          {/if}
+          {#if marks.length}
+            <optgroup label={t().crossRef.kinds.bookmark}>
+              {#each marks as [p, i] (i)}<option dir="auto" value={i}>{p.label}</option>{/each}
+            </optgroup>
+          {/if}
+        </select>
+      </label>
+    {/if}
+    <label class="lk-field">
+      <span>{t().link.text}</span>
+      <input bind:value={text} type="text" dir="auto" autocomplete="off" />
+    </label>
   </div>
 
   <div class="lk-actions">
@@ -83,11 +123,13 @@
     {/if}
     <span class="lk-spacer"></span>
     <button onclick={onClose}>{t().common.close}</button>
-    <button class="lk-apply" onclick={() => onApply(url)} disabled={!url.trim()}>{t().common.apply}</button>
+    <button class="lk-apply" onclick={apply} disabled={!url.trim() && place < 0}>{t().common.apply}</button>
   </div>
 </div>
 
 <style>
+  .lk-field { display: flex; flex-direction: column; gap: 2px; font-size: 0.75rem; color: var(--color-text-muted); }
+  .lk-field + .lk-field { margin-top: 6px; }
   .lk {
     position: fixed;
     /* The popover's own inset: 0 would stretch it across the viewport. */
@@ -128,7 +170,7 @@
 
   .lk-body { padding: 0.7rem; }
 
-  input {
+  input, select {
     width: 100%;
     box-sizing: border-box;
     padding: 0.4rem 0.5rem;

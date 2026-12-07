@@ -933,6 +933,10 @@ const ko: Messages = {
     },
   },
   link: {
+    text: '표시할 텍스트',
+    address: '주소',
+    place: '또는 이 문서의 위치',
+    none: '없음',
     dialogLabel: '링크 삽입',
     openHint: (mod: string) => `${mod}+클릭하여 링크 열기`,
   },

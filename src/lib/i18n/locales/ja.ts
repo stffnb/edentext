@@ -932,6 +932,10 @@ const ja: Messages = {
     },
   },
   link: {
+    text: '表示文字列',
+    address: 'アドレス',
+    place: 'またはこの文書内の場所',
+    none: 'なし',
     dialogLabel: 'リンクの挿入',
     openHint: (mod: string) => `${mod}+クリックでリンクを開く`,
   },

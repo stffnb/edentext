@@ -931,6 +931,10 @@ const de: Messages = {
     },
   },
   link: {
+    text: 'Anzuzeigender Text',
+    address: 'Adresse',
+    place: 'Oder eine Stelle in diesem Dokument',
+    none: 'Keine',
     dialogLabel: 'Link einfügen',
     openHint: (mod) => `${mod}+Klick, um den Link zu öffnen`,
   },

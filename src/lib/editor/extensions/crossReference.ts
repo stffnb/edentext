@@ -231,7 +231,7 @@ export function adoptableBookmark(doc: PMNode, range: { from: number; to: number
 
 // A name no bookmark in the document carries yet. Word mints `_Ref` + a number for
 // every target a cross-reference dialog makes up, and hides them from its own list.
-function freshRefName(doc: PMNode): string {
+export function freshRefName(doc: PMNode): string {
   const used = new Set(bookmarks(doc).map((b) => b.name));
   let n = 1;
   while (used.has(`_Ref${n}`)) n += 1;

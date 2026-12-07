@@ -930,6 +930,10 @@ const zhHans: Messages = {
     },
   },
   link: {
+    text: '要显示的文字',
+    address: '地址',
+    place: '或本文档中的位置',
+    none: '无',
     dialogLabel: '插入链接',
     openHint: (mod: string) => `${mod}+单击打开链接`,
   },

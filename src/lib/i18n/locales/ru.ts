@@ -940,6 +940,10 @@ const ru: Messages = {
     },
   },
   link: {
+    text: 'Отображаемый текст',
+    address: 'Адрес',
+    place: 'Или место в этом документе',
+    none: 'Нет',
     dialogLabel: 'Вставить ссылку',
     openHint: (mod) => `${mod}+щелчок — открыть ссылку`,
   },

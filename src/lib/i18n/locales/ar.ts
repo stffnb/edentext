@@ -949,6 +949,10 @@ const ar: Messages = {
     },
   },
   link: {
+    text: 'النص المعروض',
+    address: 'العنوان',
+    place: 'أو موضع في هذا المستند',
+    none: 'لا شيء',
     dialogLabel: 'إدراج ارتباط',
     openHint: (mod) => `اضغط ${mod} مع النقر لفتح الارتباط`,
   },

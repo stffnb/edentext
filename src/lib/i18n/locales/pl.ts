@@ -945,6 +945,10 @@ const pl: Messages = {
     },
   },
   link: {
+    text: 'Tekst do wyświetlenia',
+    address: 'Adres',
+    place: 'Albo miejsce w tym dokumencie',
+    none: 'Brak',
     dialogLabel: 'Wstaw link',
     openHint: (mod: string) => `${mod}+kliknięcie, aby otworzyć link`,
   },

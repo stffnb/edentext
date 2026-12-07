@@ -930,6 +930,10 @@ const es: Messages = {
     },
   },
   link: {
+    text: 'Texto que se mostrará',
+    address: 'Dirección',
+    place: 'O un lugar de este documento',
+    none: 'Ninguno',
     dialogLabel: 'Insertar enlace',
     openHint: (mod) => `${mod}+clic para abrir el enlace`,
   },

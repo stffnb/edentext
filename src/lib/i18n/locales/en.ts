@@ -939,6 +939,10 @@ const en = {
     },
   },
   link: {
+    text: 'Text to display',
+    address: 'Address',
+    place: 'Or a place in this document',
+    none: 'None',
     dialogLabel: 'Insert link',
     openHint: (mod: string) => `${mod}+Click to open link`,
   },

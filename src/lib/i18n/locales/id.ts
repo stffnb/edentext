@@ -928,6 +928,10 @@ const id: Messages = {
     },
   },
   link: {
+    text: 'Teks yang ditampilkan',
+    address: 'Alamat',
+    place: 'Atau tempat di dokumen ini',
+    none: 'Tidak ada',
     dialogLabel: 'Sisipkan tautan',
     openHint: (mod) => `${mod}+Klik untuk membuka tautan`,
   },
