@@ -11,7 +11,7 @@
   import { clipboardCommand, readClipboard } from '../../editor/contextMenuItems';
   import { painterClick, painting } from '../../editor/formatPainter.svelte';
   import { stepFontSize } from '../../editor/extensions/shortcuts';
-  import { emphasisCss, hasTextEffect, type CapsMode, type Emphasis } from '../../editor/extensions/textEffects';
+  import { OPEN_CHARACTER_DIALOG_EVENT, emphasisCss, hasTextEffect, type CapsMode, type Emphasis } from '../../editor/extensions/textEffects';
   import TextEffectsMenu from './TextEffectsMenu.svelte';
   import TextEffectsIcon from './TextEffectsIcon.svelte';
   import { hasAsianLanguage, uniformBlockAttr } from '../../utils/selectionFormat';
@@ -130,6 +130,7 @@
   {/if}
   <IslandButton content={superIcon} cmd="superscript" title={`${t().toolbarExpanded.superscript} (${shortcutHint('superscript')})`} active={isSuper} onclick={() => editor?.chain().focus().unsetSubscript().toggleSuperscript().run()} />
   <IslandButton content={subIcon} cmd="subscript" title={`${t().toolbarExpanded.subscript} (${shortcutHint('subscript')})`} active={isSub} onclick={() => editor?.chain().focus().unsetSuperscript().toggleSubscript().run()} />
+  <IslandButton content={launcherIcon} title={`${t().characterDialog.title} (${shortcutHint('characterDialog')})`} disabled={!editor} onclick={() => window.dispatchEvent(new Event(OPEN_CHARACTER_DIALOG_EVENT))} />
 </div>
 
 <div class="toolbar-separator"></div>

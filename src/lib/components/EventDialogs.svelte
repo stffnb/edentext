@@ -7,6 +7,7 @@
   import TabsDialog from './TabsDialog.svelte';
   import CaptionDialog from './CaptionDialog.svelte';
   import FormControlDialog from './FormControlDialog.svelte';
+  import CharacterDialog from './CharacterDialog.svelte';
   import { OPEN_LINK_DIALOG_EVENT } from '../editor/extensions/link';
   import { OPEN_BOOKMARK_DIALOG_EVENT, bookmarkNames, findBookmark } from '../editor/extensions/bookmark';
   import { OPEN_CROSS_REF_DIALOG_EVENT } from '../editor/extensions/crossReference';
@@ -14,9 +15,10 @@
   import { OPEN_TABS_DIALOG_EVENT } from '../editor/extensions/tabStops';
   import { OPEN_CAPTION_DIALOG_EVENT } from '../editor/extensions/caption';
   import { OPEN_FORM_CONTROL_DIALOG_EVENT } from '../editor/extensions/contentControl';
+  import { OPEN_CHARACTER_DIALOG_EVENT } from '../editor/extensions/textEffects';
   import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
 
-  // The dialogs the toolbar buttons, Ctrl+K, the context menu and a double-click on a
+  // The dialogs the toolbar buttons, Ctrl+K, Ctrl+D, the context menu and a double-click on a
   // formula or a ruler's tab stop all open by event. Mounted once in App.svelte, outside the chrome: a
   // dialog inside a chrome part that is not mounted would hear nothing.
   let { editor, tick, tabIntervalCm = $bindable(DEFAULT_TAB_INTERVAL_CM) }: {
@@ -37,6 +39,7 @@
   let captionOpen = $state(false);
   let controlOpen = $state(false);
   let controlPos = $state<number | null>(null);
+  let charOpen = $state(false);
 
   let hasSelection = $derived(tick >= 0 && !!editor && !editor.state.selection.empty);
   let isLink = $derived(tick >= 0 && !!editor?.isActive('link'));
@@ -103,6 +106,7 @@
     const onXr = () => openCrossRef();
     const onTabs = () => (tabsOpen = true);
     const onCaption = () => (captionOpen = true);
+    const onChar = () => (charOpen = true);
     // With a formula's position and source: the double-click on an existing one.
     // Without: a toolbar button, which starts an empty dialog.
     const onFormula = (e: Event) => {
@@ -123,6 +127,7 @@
       controlOpen = controlPos !== null;
     };
     window.addEventListener(OPEN_FORM_CONTROL_DIALOG_EVENT, onControl);
+    window.addEventListener(OPEN_CHARACTER_DIALOG_EVENT, onChar);
     return () => {
       window.removeEventListener(OPEN_LINK_DIALOG_EVENT, onLink);
       window.removeEventListener(OPEN_BOOKMARK_DIALOG_EVENT, onBm);
@@ -131,6 +136,7 @@
       window.removeEventListener(OPEN_TABS_DIALOG_EVENT, onTabs);
       window.removeEventListener(OPEN_CAPTION_DIALOG_EVENT, onCaption);
       window.removeEventListener(OPEN_FORM_CONTROL_DIALOG_EVENT, onControl);
+      window.removeEventListener(OPEN_CHARACTER_DIALOG_EVENT, onChar);
     };
   });
 </script>
@@ -142,3 +148,4 @@
 <TabsDialog bind:open={tabsOpen} {editor} {tick} bind:tabIntervalCm />
 <CaptionDialog bind:open={captionOpen} {editor} />
 <FormControlDialog bind:open={controlOpen} {editor} pos={controlPos} />
+<CharacterDialog bind:open={charOpen} {editor} {tick} />

@@ -233,6 +233,9 @@ function capsFromStyle(el: HTMLElement): CapsMode | null {
 }
 
 // A CSS letter-spacing in pt; `normal` is 0, so a run can switch off its style's spacing.
+// Opens the character dialog (EventDialogs.svelte): the ribbon's Font launcher, the island, Ctrl+D.
+export const OPEN_CHARACTER_DIALOG_EVENT = 'odf-open-character-dialog';
+
 // Both formats' range (DOCX ST_TextScale 1–600); 100 is no scaling and stays unset.
 export const TEXT_SCALE = { min: 1, max: 600 };
 export function normalizeTextScale(v: unknown): number | null {

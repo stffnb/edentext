@@ -27,7 +27,7 @@
   import { isInHeaderCell } from '../../../editor/extensions/tableHeaderRow';
   import { cellRegionText } from '../../../editor/extensions/tableStyle';
   import { styleSheet } from '../../../styles/sheet.svelte';
-  import { emphasisCss, hasTextEffect, type CapsMode, type Emphasis, type LineStyle } from '../../../editor/extensions/textEffects';
+  import { OPEN_CHARACTER_DIALOG_EVENT, emphasisCss, hasTextEffect, type CapsMode, type Emphasis, type LineStyle } from '../../../editor/extensions/textEffects';
   import TextEffectsMenu from '../../toolbar/TextEffectsMenu.svelte';
   import TextEffectsIcon from '../../toolbar/TextEffectsIcon.svelte';
   import type { StyleFamily } from '../../../styles/styleSheet';
@@ -244,7 +244,7 @@
 
 <div class="ribbon-sep"></div>
 
-<RibbonGroup label={t().ribbon.groups.font}>
+<RibbonGroup label={t().ribbon.groups.font} onLauncher={() => window.dispatchEvent(new Event(OPEN_CHARACTER_DIALOG_EVENT))} launcherTitle={`${t().characterDialog.title} (${shortcutHint('characterDialog')})`}>
   <div class="rb-rows">
     <div class="rb-row">
       <span class="rb-cmd" data-cmd="fontFamily"><FontFamilyBox {editor} {tick} /></span>

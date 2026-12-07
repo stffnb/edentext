@@ -14,6 +14,8 @@ export const DEFAULT_SHORTCUTS = {
   // would collide with zoom. Mod-Shift-b deliberately shadows TipTap's Mod-B bold alias.
   superscript: 'Mod-Shift-p',
   subscript: 'Mod-Shift-b',
+  // Word's Font dialog key; LibreOffice's double underline (window keydown in App.svelte).
+  characterDialog: 'Mod-d',
   fontGrow: 'Mod-Shift-.',
   fontShrink: 'Mod-Shift-,',
   clearFormatting: 'Mod-m',

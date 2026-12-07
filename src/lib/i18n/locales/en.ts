@@ -1211,6 +1211,22 @@ const en = {
     // Tag on a header or footer someone else in a shared session has open.
     heldBy: (name: string) => `${name} is editing`,
   },
+  characterDialog: {
+    title: 'Character',
+    fontTab: 'Font',
+    positionTab: 'Position and spacing',
+    noUnderline: 'None',
+    underlineColor: 'Underline color',
+    position: 'Position',
+    normal: 'Normal',
+    raiseLower: 'Raise or lower by',
+    letterSpacing: 'Letter spacing',
+    scale: 'Width',
+    kerning: 'Pair kerning',
+    border: 'Border',
+    borderColor: 'Border color',
+    borderPadding: 'Space to text',
+  },
   paragraphDialog: {
     title: 'Paragraph',
     indentsTab: 'Indents and spacing',

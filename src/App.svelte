@@ -135,6 +135,7 @@
   import { saveEmbeddedFonts, loadEmbeddedFonts, clearEmbeddedFontStore } from './lib/storage/embeddedFontStore';
   import { noteEmbeddedFonts } from './lib/components/ribbon/fontList.svelte';
   import { OPEN_COMMAND_SEARCH_EVENT } from './lib/components/ribbon/commands';
+  import { OPEN_CHARACTER_DIALOG_EVENT } from './lib/editor/extensions/textEffects';
 
   // launchQueue is not in lib.dom yet; reach it through this shape.
   type WithLaunchQueue = Window & {
@@ -2116,6 +2117,7 @@
       [DEFAULT_SHORTCUTS.zoomOut, () => setZoom(zoom - 10)],
       [DEFAULT_SHORTCUTS.zoomReset, () => setZoom(100)],
       [DEFAULT_SHORTCUTS.commandSearch, () => window.dispatchEvent(new Event(OPEN_COMMAND_SEARCH_EVENT))],
+      [DEFAULT_SHORTCUTS.characterDialog, () => (activeEditor as Editor | null)?.isEditable && window.dispatchEvent(new Event(OPEN_CHARACTER_DIALOG_EVENT))],
     ];
 
     function onKeydown(e: KeyboardEvent) {

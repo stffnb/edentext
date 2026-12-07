@@ -1,0 +1,273 @@
+<script lang="ts">
+  import type { Editor } from '@tiptap/core';
+  import { t } from '../i18n/i18n.svelte';
+  import { uniformFont, uniformFontSize, uniformMarkColor } from '../utils/selectionFormat';
+  import { WEB_SAFE_FONTS, fontLabel, isAsianFont, noteFontUse, otherFonts } from './ribbon/fontList.svelte';
+  import { LINE_STYLES } from './formatCommands';
+  import { TEXT_SCALE, type LineStyle } from '../editor/extensions/textEffects';
+  import { borderAttrValue, parseBorderAttr } from '../editor/extensions/tableCellBorders';
+  import ColorPicker from './ColorPicker.svelte';
+  import FontSizeField from './FontSizeField.svelte';
+  import BorderWidthBox from './BorderWidthBox.svelte';
+
+  // Word's Font / LibreOffice's Character dialog: everything a run carries in one place,
+  // applied live to the selection (a bare caret: to what is typed next), as the paragraph
+  // dialog is. The second tab holds what no toolbar sets: position, spacing, width, box.
+  let { open = $bindable(false), editor, tick }: { open?: boolean; editor: Editor | null; tick: number } = $props();
+
+  let dialogEl = $state<HTMLDialogElement | null>(null);
+  let pane = $state<'font' | 'position'>('font');
+
+  $effect(() => {
+    const el = dialogEl;
+    if (!el) return;
+    if (open && !el.open) el.showModal();
+    else if (!open && el.open) el.close();
+  });
+
+  // A new state per transaction: every value below reads it, so each follows the selection.
+  let st = $derived(tick >= 0 && editor ? editor.state : null);
+  let ts = $derived(st ? (editor!.getAttributes('textStyle') as Record<string, unknown>) : {});
+  let font = $derived(st ? uniformFont(st) : '');
+  let sizePt = $derived(st ? parseFloat(uniformFontSize(st)) || undefined : undefined);
+  let fonts = $derived.by(() => {
+    const list = [...new Set([...WEB_SAFE_FONTS, ...otherFonts()])].sort((a, b) => a.localeCompare(b));
+    return font && !list.includes(font) ? [font, ...list] : list;
+  });
+  let color = $derived(st ? uniformMarkColor(st, 'textStyle') : null);
+  let highlight = $derived(st ? uniformMarkColor(st, 'highlight') : null);
+  const on = (name: string) => !!st && editor!.isActive(name);
+  let underline = $derived(on('underline') ? ((editor!.getAttributes('underline').lineStyle as LineStyle | null) ?? 'solid') : 'none');
+  let underlineColor = $derived(on('underline') ? ((editor!.getAttributes('underline').lineColor as string | null) ?? null) : null);
+
+  // Raised or lowered by a share of the run's size, as both dialogs state it; the model keeps pt.
+  let position = $derived(on('superscript') ? 'super' : on('subscript') ? 'sub' : typeof ts.textPosition === 'number' && ts.textPosition ? 'raised' : 'normal');
+  let raisePct = $derived(typeof ts.textPosition === 'number' ? Math.round((ts.textPosition / (sizePt ?? 12)) * 1000) / 10 : 0);
+  let spacing = $derived(typeof ts.letterSpacing === 'number' ? ts.letterSpacing : 0);
+  let scale = $derived(typeof ts.textScale === 'number' ? ts.textScale : 100);
+  let kerning = $derived(ts.kerning !== false);
+  let hidden = $derived(ts.hidden === true);
+  let box = $derived.by(() => { const b = parseBorderAttr(ts.textBorder as string | null); return b && b !== 'none' ? b : null; });
+  let padding = $derived(typeof ts.textBorderPadding === 'number' ? ts.textBorderPadding : 0);
+
+  function chain() {
+    return editor!.chain().focus();
+  }
+  // Attributes of the shared TextStyle mark; null clears one, and an emptied mark goes.
+  function setRun(attrs: Record<string, unknown>) {
+    if (editor) chain().setMark('textStyle', attrs).removeEmptyTextStyle().run();
+  }
+  const numberOf = (e: Event) => parseFloat((e.currentTarget as HTMLInputElement).value);
+
+  function setFont(name: string) {
+    if (!editor || !name) return;
+    (isAsianFont(name) ? chain().setFontFamilyAsian(name) : chain().setFontFamily(name)).run();
+    noteFontUse(name);
+  }
+
+  function setUnderline(style: string) {
+    if (!editor) return;
+    if (style === 'none') chain().unsetUnderline().run();
+    else chain().setMark('underline', { lineStyle: style === 'solid' ? null : style }).run();
+  }
+
+  function setPosition(kind: string) {
+    if (!editor) return;
+    const c = chain().unsetSuperscript().unsetSubscript();
+    if (kind === 'super') c.setSuperscript();
+    else if (kind === 'sub') c.setSubscript();
+    c.setMark('textStyle', { textPosition: kind === 'raised' ? Math.round((sizePt ?? 12) * 0.33 * 10) / 10 : null }).removeEmptyTextStyle().run();
+  }
+
+  function setRaise(pct: number) {
+    if (Number.isFinite(pct)) setRun({ textPosition: Math.round((pct / 100) * (sizePt ?? 12) * 10) / 10 || null });
+  }
+
+  function setBox(width: string, color: string) {
+    const spec = width === 'none' ? null : { widthPt: parseFloat(width), color, line: box?.line ?? 'solid' as const };
+    setRun(spec ? { textBorder: borderAttrValue(spec), textBorderPadding: padding || null } : { textBorder: null, textBorderPadding: null });
+  }
+</script>
+
+{#snippet fontColorIcon()}
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <text x="8" y="14" text-anchor="middle" font-size="15" font-family="sans-serif" fill="currentColor">A</text>
+  </svg>
+{/snippet}
+{#snippet lineIcon()}
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 13h12" stroke="currentColor" stroke-width="2"/></svg>
+{/snippet}
+{#snippet markerIcon()}
+  <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M4 13l5-9 5 9z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>
+{/snippet}
+
+<dialog bind:this={dialogEl} onclose={() => !dialogEl?.open && (open = false)} onclick={(e) => e.target === dialogEl && (open = false)} aria-label={t().characterDialog.title}>
+  <div class="body">
+    <h2>{t().characterDialog.title}</h2>
+
+    <div class="tabs" role="tablist">
+      <button role="tab" class:active={pane === 'font'} aria-selected={pane === 'font'} onclick={() => (pane = 'font')}>{t().characterDialog.fontTab}</button>
+      <button role="tab" class:active={pane === 'position'} aria-selected={pane === 'position'} onclick={() => (pane = 'position')}>{t().characterDialog.positionTab}</button>
+    </div>
+
+    <div class="panes">
+      <div class="grid" class:off={pane !== 'font'}>
+        <label class="row wide"><span>{t().styles.font}</span>
+          <select class="font" dir="ltr" value={font} onchange={(e) => setFont(e.currentTarget.value)}>
+            {#if !font}<option value="">—</option>{/if}
+            {#each fonts as f}<option value={f} style="font-family: '{f}'">{fontLabel(f)}</option>{/each}
+          </select>
+        </label>
+        <div class="row"><span>{t().toolbarExpanded.fontSize}</span>
+          <FontSizeField value={sizePt} onChange={(pt) => editor && (pt ? chain().setFontSize(`${pt}pt`).run() : chain().unsetFontSize().run())} />
+        </div>
+
+        <div class="checks newline">
+          <label class="check"><input type="checkbox" checked={on('bold')} onchange={() => editor && chain().toggleBold().run()} /><span>{t().toolbar.bold}</span></label>
+          <label class="check"><input type="checkbox" checked={on('italic')} onchange={() => editor && chain().toggleItalic().run()} /><span>{t().toolbar.italic}</span></label>
+          <label class="check"><input type="checkbox" checked={on('strike')} onchange={() => editor && chain().toggleStrike().run()} /><span>{t().toolbar.strikethrough}</span></label>
+          <label class="check"><input type="checkbox" checked={hidden} onchange={(e) => setRun({ hidden: e.currentTarget.checked || null })} /><span>{t().ribbon.textEffects.hidden}</span></label>
+        </div>
+
+        <div class="row newline"><span>{t().toolbarExpanded.fontColor}</span>
+          <ColorPicker editor={null} currentColor={color} defaultColor={color || '#C00000'} title={t().toolbarExpanded.fontColor} chevronTitle={t().toolbarExpanded.chooseFontColor}
+            clearLabel={t().toolbarExpanded.noColor} onApply={(c) => editor && chain().setColor(c).run()} onClear={() => editor && chain().unsetColor().run()} icon={fontColorIcon} />
+        </div>
+        <div class="row"><span>{t().toolbarExpanded.highlightColor}</span>
+          <ColorPicker editor={null} currentColor={highlight} defaultColor={highlight || '#FFFF00'} title={t().toolbarExpanded.highlightColor} chevronTitle={t().toolbarExpanded.chooseHighlightColor}
+            clearLabel={t().toolbarExpanded.noColor} onApply={(c) => editor && chain().setHighlight({ color: c }).run()} onClear={() => editor && chain().unsetHighlight().run()} icon={markerIcon} />
+        </div>
+
+        <label class="row newline"><span>{t().toolbar.underline}</span>
+          <select value={underline} onchange={(e) => setUnderline(e.currentTarget.value)}>
+            <option value="none">{t().characterDialog.noUnderline}</option>
+            {#each LINE_STYLES as s}<option value={s}>{t().ribbon.lineStyles[s]}</option>{/each}
+          </select>
+        </label>
+        <div class="row"><span>{t().characterDialog.underlineColor}</span>
+          <ColorPicker editor={null} disabled={underline === 'none'} currentColor={underlineColor} defaultColor={underlineColor || '#000000'} title={t().characterDialog.underlineColor} chevronTitle={t().characterDialog.underlineColor}
+            clearLabel={t().toolbarExpanded.noColor} onApply={(c) => editor && chain().setMark('underline', { lineColor: c }).run()} onClear={() => editor && chain().setMark('underline', { lineColor: null }).run()} icon={lineIcon} />
+        </div>
+      </div>
+
+      <div class="grid" class:off={pane !== 'position'}>
+        <label class="row"><span>{t().characterDialog.position}</span>
+          <select value={position} onchange={(e) => setPosition(e.currentTarget.value)}>
+            <option value="normal">{t().characterDialog.normal}</option>
+            <option value="super">{t().toolbarExpanded.superscript}</option>
+            <option value="sub">{t().toolbarExpanded.subscript}</option>
+            <option value="raised">{t().characterDialog.raiseLower}</option>
+          </select>
+        </label>
+        <label class="row"><span>{t().characterDialog.raiseLower}</span>
+          <input type="number" min="-100" max="100" step="1" disabled={position !== 'raised'} value={raisePct} onchange={(e) => setRaise(numberOf(e))} /><em>%</em>
+        </label>
+
+        <label class="row newline"><span>{t().characterDialog.letterSpacing}</span>
+          <input type="number" min="-20" max="100" step="0.1" value={spacing} onchange={(e) => { const v = numberOf(e); if (Number.isFinite(v)) setRun({ letterSpacing: v || null }); }} /><em>pt</em>
+        </label>
+        <label class="row"><span>{t().characterDialog.scale}</span>
+          <input type="number" min={TEXT_SCALE.min} max={TEXT_SCALE.max} step="1" value={scale} onchange={(e) => { const v = numberOf(e); if (Number.isFinite(v)) setRun({ textScale: v === 100 ? null : v }); }} /><em>%</em>
+        </label>
+        <label class="check newline"><input type="checkbox" checked={kerning} onchange={(e) => setRun({ kerning: e.currentTarget.checked ? null : false })} /><span>{t().characterDialog.kerning}</span></label>
+
+        <div class="row newline"><span>{t().characterDialog.border}</span>
+          <BorderWidthBox style="width: calc(72px + 2em + 8px)" value={box ? String(box.widthPt) : 'none'} onChange={(w) => setBox(w, box?.color ?? '#000000')} />
+        </div>
+        <div class="row"><span>{t().characterDialog.borderColor}</span>
+          <ColorPicker editor={null} disabled={!box} currentColor={box?.color ?? null} defaultColor={box?.color ?? '#000000'} title={t().characterDialog.borderColor} chevronTitle={t().characterDialog.borderColor}
+            onApply={(c) => setBox(String(box?.widthPt ?? 0.5), c)} onClear={() => setBox(String(box?.widthPt ?? 0.5), '#000000')} icon={lineIcon} />
+        </div>
+        <label class="row newline"><span>{t().characterDialog.borderPadding}</span>
+          <input type="number" min="0" max="30" step="0.5" disabled={!box} value={padding} onchange={(e) => { const v = numberOf(e); if (Number.isFinite(v)) setRun({ textBorderPadding: v || null }); }} /><em>pt</em>
+        </label>
+      </div>
+    </div>
+
+    <div class="actions">
+      <span class="spacer"></span>
+      <button class="primary" onclick={() => (open = false)}>{t().common.close}</button>
+    </div>
+  </div>
+</dialog>
+
+<style>
+  .body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: max-content;
+    min-width: 560px;
+    padding: 18px 20px 16px;
+    font-family: var(--font-sans);
+    font-size: 0.85rem;
+  }
+
+  h2 { font-size: 1rem; }
+
+  .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--color-border); }
+  .tabs button {
+    border: none;
+    background: none;
+    padding: 6px 12px;
+    border-bottom: 2px solid transparent;
+    color: var(--color-text-muted);
+    font: inherit;
+    cursor: pointer;
+  }
+  .tabs button.active { color: var(--color-text); border-bottom-color: var(--color-primary); }
+
+  /* Both panes share one cell, so switching tabs never resizes the dialog. */
+  .panes { display: grid; }
+  .panes > * { grid-area: 1 / 1; }
+  .off { visibility: hidden; }
+
+  /* One grid of two equal columns: every field ends on the same edge (ParagraphDialog). */
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 20px; align-content: start; }
+  .newline { grid-column: 1; }
+  .wide { grid-column: 1; }
+
+  .row { display: flex; align-items: center; gap: 8px; }
+  .row > span { flex: 1; white-space: nowrap; color: var(--color-text-muted); }
+  .row em { width: 2em; font-style: normal; color: var(--color-text-muted); }
+
+  @media (max-width: 600px) {
+    .grid { grid-template-columns: 1fr; }
+    .row > span { white-space: normal; }
+  }
+
+  .row input, .row select {
+    width: 72px;
+    height: 26px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    color: var(--color-text);
+    padding: 0 6px;
+    font: inherit;
+  }
+  .row select { width: calc(72px + 2em + 8px); }
+  .row select.font { width: 180px; }
+  .row input { text-align: right; }
+  /* The spin buttons stay in view, as in the other dialogs' number fields. */
+  .row input::-webkit-inner-spin-button { opacity: 1; }
+
+  .checks { display: flex; flex-wrap: wrap; gap: 6px 16px; grid-column: 1 / -1; }
+  .check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+
+  .actions { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+  .spacer { flex: 1; }
+
+  .actions button {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    color: var(--color-text);
+    padding: 5px 14px;
+    font: inherit;
+    cursor: pointer;
+  }
+  .actions button:hover { background: var(--color-btn-hover); }
+  .actions .primary { background: var(--color-primary); border-color: var(--color-primary); color: #fff; }
+  .actions .primary:hover { background: color-mix(in srgb, var(--color-primary) 85%, #000); color: #fff; }
+</style>
