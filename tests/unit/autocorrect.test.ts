@@ -6,6 +6,8 @@ import Text from '@tiptap/extension-text';
 import { UndoRedo } from '@tiptap/extensions';
 import { AutoCorrect, autoCorrectFix, quoteLang } from '../../src/lib/editor/extensions/autoCorrect';
 import { DEFAULT_AUTOCORRECT, type AutoCorrectOptions } from '../../src/lib/storage/autoCorrect';
+import { setAutoCorrect } from '../../src/lib/storage/autoCorrect.svelte';
+import { extensions } from '../../src/lib/editor/extensions';
 
 // `before` is the block text up to and including the character just typed; the fix is
 // applied to it, so a case reads as "type this, get that".
@@ -27,6 +29,20 @@ describe('autoCorrectFix', () => {
     expect(typed('x (tm)')).toBe('x ™');
     expect(typed('and...')).toBe('and…');
     expect(typed('+/-')).toBe('±');
+    expect(typed('a ->')).toBe('a →');
+    expect(typed('1/2 ')).toBe('½ ');
+    expect(typed('take 3/4.')).toBe('take ¾.');
+    expect(typed('1/25 ')).toBe('1/25 ');
+  });
+
+  it('applies the user\'s own entries once the word is finished', () => {
+    const own = (before: string) => {
+      const fix = autoCorrectFix(before, DEFAULT_AUTOCORRECT, 'en', [{ from: 'mfg', to: 'Mit freundlichen Grüßen' }]);
+      return fix ? before.slice(0, fix.offset) + fix.text + before.slice(fix.offset + fix.length) : before;
+    };
+    expect(own('Bis bald, mfg')).toBe('Bis bald, mfg');
+    expect(own('Bis bald, mfg.')).toBe('Bis bald, Mit freundlichen Grüßen.');
+    expect(own('mfgx ')).toBe('Mfgx ');
   });
 
   it('replaces dashes the way LibreOffice does', () => {
@@ -127,6 +143,56 @@ describe('quote language', () => {
     expect(quoteLang('"', '', undefined, undefined, de)).toBe('de-DE');
     expect(quoteLang('中"', '', { langAsian: 'ja-JP' }, block, de)).toBe('ja-JP');
     expect(quoteLang('中"', '', undefined, undefined, de)).toBe('en');
+  });
+});
+
+describe('typed lists and emphasis', () => {
+  const make = (html: string) => {
+    const ed = new Editor({ element: document.createElement('div'), extensions, content: html });
+    ed.commands.setTextSelection(ed.state.doc.content.size - 1);
+    return ed;
+  };
+  const type = (ed: Editor, text: string) => {
+    for (const ch of text) {
+      const at = ed.state.selection.from;
+      if (!ed.view.someProp('handleTextInput', (f) => f(ed.view, at, at, ch, () => ed.state.tr.insertText(ch, at, at)))) ed.commands.insertContent(ch);
+    }
+  };
+  const enter = (ed: Editor) => {
+    const event = new KeyboardEvent('keydown', { key: 'Enter' });
+    if (!ed.view.someProp('handleKeyDown', (f) => f(ed.view, event))) ed.commands.splitBlock();
+  };
+  const shape = (ed: Editor) => ed.state.doc.content.content.map((n) => `${n.type.name}:${n.textContent}`);
+
+  it('makes a list of a typed marker on Enter only, and goes on with the list before', () => {
+    const ed = make('<p>1. Januar</p>');
+    expect(shape(ed)).toEqual(['paragraph:1. Januar']);
+    enter(ed);
+    expect(shape(ed)).toEqual(['orderedList:Januar']);
+    type(ed, 'Februar');
+    expect(ed.state.doc.firstChild!.childCount).toBe(2);
+    ed.destroy();
+    const bullets = make('<ul><li><p>a</p></li></ul><p>- b</p>');
+    enter(bullets);
+    expect(bullets.state.doc.firstChild!.type.name).toBe('bulletList');
+    expect(bullets.state.doc.firstChild!.childCount).toBe(3);
+    bullets.destroy();
+  });
+
+  it('sets *x* bold and _x_ italic, and leaves both and the lists alone when switched off', () => {
+    const ed = make('<p></p>');
+    type(ed, 'a *b* _c_ ');
+    const marks = (name: string) => { let t = ''; ed.state.doc.descendants((n) => { if (n.isText && n.marks.some((m) => m.type.name === name)) t += n.text; }); return t; };
+    expect([marks('bold'), marks('italic')]).toEqual(['b', 'c']);
+    ed.destroy();
+    setAutoCorrect({ ...DEFAULT_AUTOCORRECT, emphasis: false, lists: false });
+    try {
+      const off = make('<p>1. X</p>');
+      type(off, ' *b*');
+      enter(off);
+      expect(shape(off)).toEqual(['paragraph:1. X *b*', 'paragraph:']);
+      off.destroy();
+    } finally { setAutoCorrect({ ...DEFAULT_AUTOCORRECT }); }
   });
 });
 

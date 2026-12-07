@@ -361,6 +361,13 @@ const ko: Messages = {
     capitalize: '문장의 첫 글자를 대문자로',
     twoInitials: '처음 두 글자가 대문자이면 둘째 글자를 소문자로',
     urls: 'URL 인식',
+    lists: '자동 번호 매기기 및 글머리 기호',
+    emphasis: '*굵게* 및 _기울임꼴_',
+    entries: '사용자 바꾸기 항목',
+    entryFrom: '바꿀 내용',
+    entryTo: '바꿀 값',
+    addEntry: '추가',
+    removeEntry: '제거',
     reset: '기본값 복원',
     examples: {
       quotes: '"a" → “a”',
@@ -369,6 +376,8 @@ const ko: Messages = {
       capitalize: '',
       twoInitials: 'WOrd → Word',
       urls: '',
+      lists: '1. 텍스트 + Enter',
+      emphasis: '*a* → 𝐚, _a_ → 𝑎',
     },
   },
   ruby: {

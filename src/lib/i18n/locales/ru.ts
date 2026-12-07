@@ -363,6 +363,13 @@ const ru: Messages = {
     capitalize: 'Делать первые буквы предложений прописными',
     twoInitials: 'Исправлять ДВе ПРописные буквы в начале слова',
     urls: 'Распознавать адреса в интернете',
+    lists: 'Автоматические нумерованные и маркированные списки',
+    emphasis: '*Жирный* и _курсив_',
+    entries: 'Ваши замены',
+    entryFrom: 'Заменить',
+    entryTo: 'На',
+    addEntry: 'Добавить',
+    removeEntry: 'Удалить',
     reset: 'Восстановить значения по умолчанию',
     examples: {
       quotes: '"а" → «а»',
@@ -371,6 +378,8 @@ const ru: Messages = {
       capitalize: '',
       twoInitials: 'СЛово → Слово',
       urls: '',
+      lists: '1. текст + Enter',
+      emphasis: '*a* → 𝐚, _a_ → 𝑎',
     },
   },
   // Word and LibreOffice call this the (Asian) phonetic guide and hide it unless an

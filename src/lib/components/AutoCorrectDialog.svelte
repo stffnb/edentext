@@ -1,6 +1,6 @@
 <script lang="ts">
   import { AUTOCORRECT_KEYS, DEFAULT_AUTOCORRECT, type AutoCorrectOptions } from '../storage/autoCorrect';
-  import { autoCorrect, setAutoCorrect } from '../storage/autoCorrect.svelte';
+  import { autoCorrect, autoCorrectEntries, setAutoCorrect, setAutoCorrectEntries } from '../storage/autoCorrect.svelte';
   import { DEFAULT_WORD_COMPLETION } from '../storage/wordCompletion';
   import { wordCompletion, setWordCompletion } from '../storage/wordCompletion.svelte';
   import { volatile } from '../storage/docScope';
@@ -22,6 +22,17 @@
   function toggle(key: keyof AutoCorrectOptions, on: boolean) {
     setAutoCorrect({ ...autoCorrect(), [key]: on });
   }
+
+  // The user's own replacements: a new pair replaces an entry for the same text.
+  let from = $state('');
+  let to = $state('');
+  function addEntry() {
+    const f = from.trim();
+    if (!f || !to) return;
+    setAutoCorrectEntries([...autoCorrectEntries().filter((e) => e.from !== f), { from: f, to }]);
+    from = '';
+    to = '';
+  }
 </script>
 
 <dialog
@@ -42,6 +53,21 @@
         </span>
       </label>
     {/each}
+
+    <h3>{t().autoCorrect.entries}</h3>
+    <div class="entries">
+      <span class="head">{t().autoCorrect.entryFrom}</span>
+      <span class="head">{t().autoCorrect.entryTo}</span>
+      <span></span>
+      {#each autoCorrectEntries() as entry (entry.from)}
+        <span class="cell">{entry.from}</span>
+        <span class="cell">{entry.to}</span>
+        <button class="link" onclick={() => setAutoCorrectEntries(autoCorrectEntries().filter((e) => e !== entry))}>{t().autoCorrect.removeEntry}</button>
+      {/each}
+      <input class="text" bind:value={from} aria-label={t().autoCorrect.entryFrom} onkeydown={(e) => e.key === 'Enter' && addEntry()} />
+      <input class="text" bind:value={to} aria-label={t().autoCorrect.entryTo} onkeydown={(e) => e.key === 'Enter' && addEntry()} />
+      <button class="link" disabled={!from.trim() || !to} onclick={addEntry}>{t().autoCorrect.addEntry}</button>
+    </div>
 
     <h3>{t().wordCompletion.title}</h3>
     <label class="row">
@@ -113,6 +139,19 @@
 
   .row { display: flex; align-items: baseline; gap: 8px; cursor: pointer; }
   .row em { color: var(--color-text-muted); font-style: normal; }
+
+  .entries { display: grid; grid-template-columns: 1fr 2fr auto; gap: 4px 8px; align-items: center; }
+  .entries .head { color: var(--color-text-muted); }
+  .entries .cell { overflow-wrap: anywhere; }
+  .text {
+    min-width: 0;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    color: var(--color-text);
+    padding: 2px 4px;
+    font: inherit;
+  }
 
   .num {
     width: 3.4rem;

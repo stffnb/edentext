@@ -361,6 +361,13 @@ const el: Messages = {
     capitalize: 'Κεφαλαίο το πρώτο γράμμα κάθε πρότασης',
     twoInitials: 'Διόρθωση ΔΥο ΑΡχικών ΚΕφαλαίων',
     urls: 'Αναγνώριση διευθύνσεων URL',
+    lists: 'Αυτόματες αριθμημένες λίστες και κουκκίδες',
+    emphasis: '*Έντονα* και _πλάγια_',
+    entries: 'Οι αντικαταστάσεις σας',
+    entryFrom: 'Αντικατάσταση',
+    entryTo: 'Με',
+    addEntry: 'Προσθήκη',
+    removeEntry: 'Αφαίρεση',
     reset: 'Επαναφορά προεπιλογών',
     examples: {
       quotes: '"a" \u2192 \u201Ca\u201D',
@@ -369,6 +376,8 @@ const el: Messages = {
       capitalize: '',
       twoInitials: 'WOrd \u2192 Word',
       urls: '',
+      lists: '1. κείμενο + Enter',
+      emphasis: '*a* → 𝐚, _a_ → 𝑎',
     },
   },
   // Word and LibreOffice call this the (Asian) phonetic guide and hide it unless an

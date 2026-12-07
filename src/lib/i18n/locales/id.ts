@@ -359,6 +359,13 @@ const id: Messages = {
     capitalize: 'Kapitalkan huruf pertama setiap kalimat',
     twoInitials: 'Koreksi DUa HUruf KApital AWal',
     urls: 'Pengenalan URL',
+    lists: 'Daftar bernomor dan berpoin otomatis',
+    emphasis: '*Tebal* dan _miring_',
+    entries: 'Penggantian Anda',
+    entryFrom: 'Ganti',
+    entryTo: 'Dengan',
+    addEntry: 'Tambah',
+    removeEntry: 'Hapus',
     reset: 'Pulihkan default',
     examples: {
       quotes: '"a" → “a”',
@@ -367,6 +374,8 @@ const id: Messages = {
       capitalize: '',
       twoInitials: 'KAta → Kata',
       urls: '',
+      lists: '1. teks + Enter',
+      emphasis: '*a* → 𝐚, _a_ → 𝑎',
     },
   },
   ruby: {

@@ -81,6 +81,7 @@ import { TableCellPadding } from './extensions/tableCellPadding';
 import { TableHeaderRow } from './extensions/tableHeaderRow';
 import { TableStyle } from './extensions/tableStyle';
 import { TrailingNode } from './extensions/trailingNode';
+import { AutoList, emphasisRules } from './extensions/autoList';
 import { Image } from './extensions/image';
 import { DateTimeField } from './extensions/dateTimeField';
 import { PlaceholderField } from './extensions/placeholderField';
@@ -153,8 +154,9 @@ export const extensions = [
   }),
   Paragraph,
   Text,
-  Bold,
-  Italic,
+  // Typed emphasis follows the AutoCorrect option: `*bold*` as in Word, `_italic_`.
+  Bold.extend({ addInputRules() { return emphasisRules('bold', this.type); } }),
+  Italic.extend({ addInputRules() { return emphasisRules('italic', this.type); } }),
   UnderlineStyled,
   StrikeStyled,
   Link,
@@ -284,8 +286,10 @@ export const extensions = [
   // addProseMirrorPlugins, so it would beat the code-based binding in shortcuts.ts
   // and set the level without the heading's named style.
   Heading.extend({ addKeyboardShortcuts: () => ({}) }).configure({ levels: HEADING_LEVELS as Level[] }),
-  BulletList,
-  OrderedList.configure({ headingNumbering: { get: () => styleSheet().outline, set: setOutline } }),
+  // Typed markers make a list on Enter (`autoList.ts`), not as soon as the space is typed.
+  BulletList.extend({ addInputRules: () => [] }),
+  AutoList,
+  OrderedList.extend({ addInputRules: () => [] }).configure({ headingNumbering: { get: () => styleSheet().outline, set: setOutline } }),
   // The tail is narrower than `block*`: neither file keeps a table (or a table of
   // contents) in a list item, and a list toggle over one would wrap it in silently.
   // Indenting stops at the ninth level, as at any other limit: deeper has no .docx form.

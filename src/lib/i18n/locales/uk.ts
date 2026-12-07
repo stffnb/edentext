@@ -363,6 +363,13 @@ const uk: Messages = {
     capitalize: 'Починати речення з великої літери',
     twoInitials: 'Виправляти ДВі ВЕликі літери на початку слова',
     urls: 'Розпізнавати інтернет-адреси',
+    lists: 'Автоматичні нумеровані та марковані списки',
+    emphasis: '*Жирний* і _курсив_',
+    entries: 'Ваші заміни',
+    entryFrom: 'Замінити',
+    entryTo: 'На',
+    addEntry: 'Додати',
+    removeEntry: 'Видалити',
     reset: 'Відновити типові значення',
     examples: {
       quotes: '"а" → «а»',
@@ -371,6 +378,8 @@ const uk: Messages = {
       capitalize: '',
       twoInitials: 'СЛово → Слово',
       urls: '',
+      lists: '1. текст + Enter',
+      emphasis: '*a* → 𝐚, _a_ → 𝑎',
     },
   },
   // Word and LibreOffice call this the (Asian) phonetic guide and hide it unless an

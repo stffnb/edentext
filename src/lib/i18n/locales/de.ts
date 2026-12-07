@@ -359,6 +359,13 @@ const de: Messages = {
     capitalize: 'Jeden Satz mit einem Gro\u00DFbuchstaben beginnen',
     twoInitials: 'ZWei GRo\u00DFbuchstaben am WOrtanfang korrigieren',
     urls: 'URL-Erkennung',
+    lists: 'Automatische Nummerierung und Aufzählung',
+    emphasis: '*Fett* und _kursiv_',
+    entries: 'Eigene Ersetzungen',
+    entryFrom: 'Ersetzen',
+    entryTo: 'Durch',
+    addEntry: 'Hinzufügen',
+    removeEntry: 'Entfernen',
     reset: 'Standard wiederherstellen',
     examples: {
       quotes: '"a" \u2192 \u201Ea\u201C',
@@ -367,6 +374,8 @@ const de: Messages = {
       capitalize: '',
       twoInitials: 'WOrt \u2192 Wort',
       urls: '',
+      lists: '1. Text + Eingabe',
+      emphasis: '*a* → 𝐚, _a_ → 𝑎',
     },
   },
   ruby: {

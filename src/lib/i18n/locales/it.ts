@@ -359,6 +359,13 @@ const it: Messages = {
     capitalize: 'Maiuscola all\'inizio di ogni frase',
     twoInitials: 'Correggi DUe INiziali MAiuscole',
     urls: 'Riconoscimento URL',
+    lists: 'Elenchi numerati e puntati automatici',
+    emphasis: '*Grassetto* e _corsivo_',
+    entries: 'Le tue sostituzioni',
+    entryFrom: 'Sostituisci',
+    entryTo: 'Con',
+    addEntry: 'Aggiungi',
+    removeEntry: 'Rimuovi',
     reset: 'Ripristina valori predefiniti',
     examples: {
       quotes: '"a" → “a”',
@@ -367,6 +374,8 @@ const it: Messages = {
       capitalize: '',
       twoInitials: 'PArola → Parola',
       urls: '',
+      lists: '1. testo + Invio',
+      emphasis: '*a* → 𝐚, _a_ → 𝑎',
     },
   },
   ruby: {

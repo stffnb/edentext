@@ -371,6 +371,13 @@ const pl: Messages = {
     capitalize: 'Rozpoczynaj każde zdanie wielką literą',
     twoInitials: 'Poprawiaj DWa POczątkowe WErsaliki',
     urls: 'Rozpoznawanie adresów URL',
+    lists: 'Automatyczne listy numerowane i punktowane',
+    emphasis: '*Pogrubienie* i _kursywa_',
+    entries: 'Własne zamiany',
+    entryFrom: 'Zamień',
+    entryTo: 'Na',
+    addEntry: 'Dodaj',
+    removeEntry: 'Usuń',
     reset: 'Przywróć ustawienia domyślne',
     examples: {
       quotes: '"a" → „a”',
@@ -379,6 +386,8 @@ const pl: Messages = {
       capitalize: '',
       twoInitials: 'WYraz → Wyraz',
       urls: '',
+      lists: '1. tekst + Enter',
+      emphasis: '*a* → 𝐚, _a_ → 𝑎',
     },
   },
   // Word names the command "Przewodnik fonetyczny"; LibreOffice calls the text above the

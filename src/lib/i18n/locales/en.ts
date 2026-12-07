@@ -360,6 +360,13 @@ const en = {
     capitalize: 'Capitalize first letter of every sentence',
     twoInitials: 'Correct TWo INitial CApitals',
     urls: 'URL recognition',
+    lists: 'Automatic numbered and bulleted lists',
+    emphasis: '*Bold* and _italic_',
+    entries: 'Your replacements',
+    entryFrom: 'Replace',
+    entryTo: 'With',
+    addEntry: 'Add',
+    removeEntry: 'Remove',
     reset: 'Restore defaults',
     examples: {
       quotes: '"a" \u2192 \u201Ca\u201D',
@@ -368,6 +375,8 @@ const en = {
       capitalize: '',
       twoInitials: 'WOrd \u2192 Word',
       urls: '',
+      lists: '1. text + Enter',
+      emphasis: '*a* → 𝐚, _a_ → 𝑎',
     },
   },
   // Word and LibreOffice call this the (Asian) phonetic guide and hide it unless an

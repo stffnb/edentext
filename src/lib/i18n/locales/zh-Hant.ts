@@ -361,6 +361,13 @@ const zhHant: Messages = {
     capitalize: '句首字母大寫',
     twoInitials: '校正前兩個字母連續大寫',
     urls: '網址辨識',
+    lists: '自動編號與項目符號清單',
+    emphasis: '*粗體* 與 _斜體_',
+    entries: '自訂取代',
+    entryFrom: '取代',
+    entryTo: '取代為',
+    addEntry: '新增',
+    removeEntry: '移除',
     reset: '還原預設值',
     examples: {
       quotes: '"a" → “a”',
@@ -369,6 +376,8 @@ const zhHant: Messages = {
       capitalize: '',
       twoInitials: 'WOrd → Word',
       urls: '',
+      lists: '1. 文字 + Enter',
+      emphasis: '*a* → 𝐚, _a_ → 𝑎',
     },
   },
   ruby: {

@@ -379,6 +379,13 @@ const ar: Messages = {
     capitalize: 'كتابة الحرف الأول من كل جملة بحرف كبير',
     twoInitials: 'تصحيح الحرفين الكبيرين في بداية الكلمة',
     urls: 'التعرّف على عناوين URL',
+    lists: 'قوائم مرقمة ونقطية تلقائية',
+    emphasis: '*غامق* و_مائل_',
+    entries: 'استبدالاتك',
+    entryFrom: 'استبدال',
+    entryTo: 'بـ',
+    addEntry: 'إضافة',
+    removeEntry: 'إزالة',
     reset: 'استعادة الإعدادات الافتراضية',
     examples: {
       quotes: '"a" → “a”',
@@ -387,6 +394,8 @@ const ar: Messages = {
       capitalize: '',
       twoInitials: 'WOrd → Word',
       urls: '',
+      lists: '1. نص + Enter',
+      emphasis: '*a* → 𝐚, _a_ → 𝑎',
     },
   },
   ruby: {

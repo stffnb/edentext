@@ -361,6 +361,13 @@ const ja: Messages = {
     capitalize: '文頭を大文字にする',
     twoInitials: '2 文字目を小文字にする',
     urls: 'URL を認識',
+    lists: '自動の段落番号と箇条書き',
+    emphasis: '*太字* と _斜体_',
+    entries: '独自の置換',
+    entryFrom: '置換前',
+    entryTo: '置換後',
+    addEntry: '追加',
+    removeEntry: '削除',
     reset: '既定の設定に戻す',
     examples: {
       quotes: '"a" → 「a」',
@@ -369,6 +376,8 @@ const ja: Messages = {
       capitalize: '',
       twoInitials: 'WOrd → Word',
       urls: '',
+      lists: '1. 文字 + Enter',
+      emphasis: '*a* → 𝐚, _a_ → 𝑎',
     },
   },
   ruby: {

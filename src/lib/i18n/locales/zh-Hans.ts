@@ -360,6 +360,13 @@ const zhHans: Messages = {
     capitalize: '句首字母大写',
     twoInitials: '更正前两个字母连续大写',
     urls: '网址识别',
+    lists: '自动编号和项目符号列表',
+    emphasis: '*粗体* 和 _斜体_',
+    entries: '自定义替换',
+    entryFrom: '替换',
+    entryTo: '替换为',
+    addEntry: '添加',
+    removeEntry: '删除',
     reset: '恢复默认值',
     examples: {
       quotes: '"a" → “a”',
@@ -368,6 +375,8 @@ const zhHans: Messages = {
       capitalize: '',
       twoInitials: 'WOrd → Word',
       urls: '',
+      lists: '1. 文字 + 回车',
+      emphasis: '*a* → 𝐚, _a_ → 𝑎',
     },
   },
   ruby: {
