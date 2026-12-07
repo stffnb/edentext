@@ -12,7 +12,7 @@ import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
 import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, type HfDoc, type HfFrame, type HfFrames, type HfSet, type HfZoneKey } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, ODF_CHICAGO, NOTE_FONT_SIZE_PT, NOTE_INDENT_CM, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { docInfoAsForeign } from '../editor/extensions/docInfoField';
-import { EMPTY_DOC_PROPERTIES, keywordList, type DocProperties } from '../storage/docProperties';
+import { EMPTY_DOC_PROPERTIES, customPropsOdf, keywordList, type DocProperties } from '../storage/docProperties';
 import { DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
 import { EMPTY_PAGE_DECOR, type PageDecor, type Watermark } from '../storage/pageDecor';
 import { FOLD_MARK_MM, PUNCH_MARK_MM, MARK_START_MM, FOLD_MARK_LEN_MM, PUNCH_MARK_LEN_MM, FOLD_MARK_NAME } from '../storage/foldMarks';
@@ -6787,7 +6787,7 @@ function applyDocProperties(odtBytes: Uint8Array, props: DocProperties): Uint8Ar
     + el('dc:description', props.description)
     + keywordList(props.keywords).map(k => `<meta:keyword>${escapeXml(k)}</meta:keyword>`).join('')
     + (author ? el('meta:initial-creator', author) + el('dc:creator', author) : '')
-    + `<dc:date>${new Date().toISOString()}</dc:date>`;
+    + `<dc:date>${new Date().toISOString()}</dc:date>` + customPropsOdf(props.custom);
   files['meta.xml'] = strToU8(strFromU8(metaBytes)
     .replace('<meta:generator>odf-kit</meta:generator>', `<meta:generator>${GENERATOR}</meta:generator>`)
     .replace('</office:meta>', `${fields}</office:meta>`));

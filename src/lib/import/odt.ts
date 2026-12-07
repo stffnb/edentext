@@ -47,7 +47,7 @@ import { languageFromOdf, NO_LANGUAGE, type DocumentLanguage } from '../storage/
 import { hfIsEmpty, type HfDistances, type HfDoc, type HfFrame, type HfFrames, type HfSet, type HfZoneKey } from '../storage/headerFooter';
 import { NOTE_FONT_SIZE_PT, NOTE_INDENT_CM, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { docInfoOfOdf } from '../editor/extensions/docInfoField';
-import { EMPTY_DOC_PROPERTIES, type DocProperties } from '../storage/docProperties';
+import { EMPTY_DOC_PROPERTIES, customPropFromOdf, withCustom, type DocProperties } from '../storage/docProperties';
 import { clampPageStart, type PageNumbering } from '../storage/pageNumbering';
 import { newCommentId } from '../editor/extensions/comment';
 import { seqCategoryFromName } from '../editor/extensions/caption';
@@ -1756,6 +1756,8 @@ function odfDocProperties(files: Record<string, Uint8Array>): DocProperties {
     keywords: Array.from(doc.getElementsByTagNameNS(NS.meta, 'keyword'))
       .map(k => k.textContent?.trim() ?? '').filter(Boolean).join(', '),
     description: text(NS.dc, 'description'),
+    ...withCustom(Array.from(doc.getElementsByTagNameNS(NS.meta, 'user-defined')).map((e) =>
+      customPropFromOdf(e.getAttributeNS(NS.meta, 'name') ?? '', e.getAttributeNS(NS.meta, 'value-type'), e.textContent ?? ''))),
   };
 }
 

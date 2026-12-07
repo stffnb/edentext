@@ -64,7 +64,7 @@ import { atLeastPt, exactPt } from '../utils/lineSpacing';
 import { normalizeColor, GENERATOR, mergeJoinedParagraphsJson, twinFontName, frameRank, labelledItems, type HfExport } from './odt';
 import { MAX_HEADING_LEVEL } from '../styles/headings';
 import { docInfoAsForeign } from '../editor/extensions/docInfoField';
-import { EMPTY_DOC_PROPERTIES, type DocProperties } from '../storage/docProperties';
+import { EMPTY_DOC_PROPERTIES, customPropsDocx, type DocProperties } from '../storage/docProperties';
 import { DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
 import { EMPTY_PAGE_DECOR, isEmptyPageDecor, type PageDecor, type Watermark } from '../storage/pageDecor';
 import { FOLD_MARK_MM, PUNCH_MARK_MM, MARK_START_MM, FOLD_MARK_LEN_MM, PUNCH_MARK_LEN_MM, FOLD_MARK_NAME } from '../storage/foldMarks';
@@ -2809,6 +2809,16 @@ function applyEndnoteImagesDocx(bytes: Uint8Array): Uint8Array {
   return zipSync(out);
 }
 
+// Post-pack pass: docProps/custom.xml with each custom property's own value type, where
+// the library writes every one as a string.
+function applyCustomPropsDocx(bytes: Uint8Array, props: DocProperties): Uint8Array {
+  if (!props.custom?.length) return bytes;
+  const files = unzipSync(bytes);
+  if (!files['docProps/custom.xml']) return bytes;
+  files['docProps/custom.xml'] = strToU8(customPropsDocx(props.custom));
+  return zipSync(files);
+}
+
 // Post-pack pass: a sans or mono class the document declares for a family goes into the
 // font table, which LibreOffice substitutes a missing family by; serif is its default.
 function applyFontClassesDocx(bytes: Uint8Array, sheet: StyleSheet): Uint8Array {
@@ -4479,6 +4489,8 @@ export async function buildDocx(
     ...(props.subject.trim() ? { subject: props.subject.trim() } : {}),
     ...(props.keywords.trim() ? { keywords: props.keywords.trim() } : {}),
     ...(props.description.trim() ? { description: props.description.trim() } : {}),
+    // Only to register the part; applyCustomPropsDocx writes it with each value's type.
+    ...(props.custom?.length ? { customProperties: props.custom.map((p) => ({ name: p.name, value: p.value })) } : {}),
     defaultTabStop: cmToTwip(tabIntervalCm),
     // Word's Layout > Hyphenation (w:autoHyphenation in settings.xml).
     ...(hyphenate ? { hyphenation: { autoHyphenation: true } } : {}),
@@ -4554,7 +4566,7 @@ export async function buildDocx(
   const cited = applyBibliographyDocx(applyContentControlsDocx(applyPlaceholdersDocx(applyRubyDocx(packed, docRubies), docPlaceholders), docControls), docSources, docCitationStyle(docJson));
   // The note configuration goes out whether or not a note exists yet, as Word keeps its
   // own in settings.xml — a document numbering its first footnote from 3 must still say so.
-  const withNotePr = applyNotePrDocx(cited, notesSettings);
+  const withNotePr = applyNotePrDocx(applyCustomPropsDocx(cited, props), notesSettings);
   const withNotes = docNoteIds.size ? applyEndnoteImagesDocx(applyNoteMarksDocx(applyNoteBookmarksDocx(withNotePr))) : withNotePr;
   const threaded = applyMovesDocx(applyStackedRevisionsDocx(applyAtomRevisionsDocx(applyCommentsExtendedDocx(withNotes))), withZones);
   // Word mirrors the whole document or nothing: any mirrored section mirrors it.

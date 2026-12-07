@@ -12,7 +12,15 @@ export type DocProperties = {
   keywords: string;
   // LibreOffice calls it Comments, Word Comments too (dc:description).
   description: string;
+  // LibreOffice's Custom Properties, Word's Advanced ▸ Custom: ODF meta:user-defined,
+  // DOCX docProps/custom.xml. Absent when there are none.
+  custom?: CustomProperty[];
 };
+
+// A value is kept as text: a number in JavaScript form, `true`/`false`, a date as ISO.
+export type CustomPropertyType = 'text' | 'number' | 'boolean' | 'date';
+export type CustomProperty = { name: string; type: CustomPropertyType; value: string };
+export const CUSTOM_PROPERTY_TYPES: CustomPropertyType[] = ['text', 'number', 'boolean', 'date'];
 
 const KEY = docKey('edentext-doc-properties');
 
@@ -37,16 +45,85 @@ export function saveDocProperties(props: DocProperties): void {
 }
 
 export function isEmptyDocProperties(props: DocProperties): boolean {
-  return Object.values(props).every(v => !v.trim());
+  return !props.custom?.length && (Object.keys(EMPTY_DOC_PROPERTIES) as (keyof DocProperties)[]).every((k) => !String(props[k] ?? '').trim());
 }
 
 // Keeps a file's own values from landing as `undefined` or a number.
 function pickStrings(data: Partial<DocProperties>): Partial<DocProperties> {
   const out: Partial<DocProperties> = {};
   for (const key of Object.keys(EMPTY_DOC_PROPERTIES) as (keyof DocProperties)[]) {
-    if (typeof data[key] === 'string') out[key] = data[key];
+    if (typeof data[key] === 'string') (out as Record<string, string>)[key] = data[key] as string;
+  }
+  const custom = cleanCustom(data.custom);
+  if (custom.length) out.custom = custom;
+  return out;
+}
+
+/** The custom properties worth keeping: named, of a known type, each name once. */
+export function cleanCustom(list: unknown): CustomProperty[] {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set<string>();
+  const out: CustomProperty[] = [];
+  for (const p of list) {
+    const name = typeof p?.name === 'string' ? p.name.trim() : '';
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    const type = CUSTOM_PROPERTY_TYPES.includes(p.type) ? p.type as CustomPropertyType : 'text';
+    out.push({ name, type, value: typeof p.value === 'string' ? p.value : String(p.value ?? '') });
   }
   return out;
+}
+
+const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const numberOf = (v: string) => (v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : 0);
+const dateOf = (v: string) => (/^\d{4}-\d{2}-\d{2}/.test(v) ? v : new Date().toISOString().slice(0, 10));
+
+/** `{ custom }` where a file holds any, else nothing, so a document without keeps no key. */
+export function withCustom(list: CustomProperty[]): { custom?: CustomProperty[] } {
+  const custom = cleanCustom(list);
+  return custom.length ? { custom } : {};
+}
+
+/** ODF meta.xml's meta:user-defined elements. */
+export function customPropsOdf(list: CustomProperty[] = []): string {
+  const odfType = { text: 'string', number: 'float', boolean: 'boolean', date: 'date' } as const;
+  const value = (p: CustomProperty) => p.type === 'number' ? String(numberOf(p.value))
+    : p.type === 'boolean' ? String(p.value === 'true') : p.type === 'date' ? dateOf(p.value) : p.value;
+  return list.map((p) => `<meta:user-defined meta:name="${esc(p.name)}" meta:value-type="${odfType[p.type]}">${esc(value(p))}</meta:user-defined>`).join('');
+}
+
+/** A meta:user-defined element read back. */
+export function customPropFromOdf(name: string, valueType: string | null, text: string): CustomProperty {
+  const type: CustomPropertyType = valueType === 'float' || valueType === 'percentage' ? 'number'
+    : valueType === 'boolean' ? 'boolean' : valueType === 'date' ? 'date' : 'text';
+  return { name, type, value: text };
+}
+
+const VT_NUMBER = /^(?:i[1248]|ui[1248]|int|uint|r[48]|decimal)$/;
+
+/** DOCX docProps/custom.xml, whole. */
+export function customPropsDocx(list: CustomProperty[] = []): string {
+  const vt = (p: CustomProperty) => {
+    if (p.type === 'number') {
+      const n = numberOf(p.value);
+      return Number.isInteger(n) && Math.abs(n) < 2 ** 31 ? `<vt:i4>${n}</vt:i4>` : `<vt:r8>${n}</vt:r8>`;
+    }
+    if (p.type === 'boolean') return `<vt:bool>${p.value === 'true'}</vt:bool>`;
+    if (p.type === 'date') { const d = dateOf(p.value); return `<vt:filetime>${d.length === 10 ? `${d}T00:00:00Z` : d}</vt:filetime>`; }
+    return `<vt:lpwstr>${esc(p.value)}</vt:lpwstr>`;
+  };
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    + '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">'
+    + list.map((p, i) => `<property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="${i + 2}" name="${esc(p.name)}">${vt(p)}</property>`).join('')
+    + '</Properties>';
+}
+
+/** A custom.xml property read back from its value element's local name and text. */
+export function customPropFromDocx(name: string, vtName: string, text: string): CustomProperty {
+  if (VT_NUMBER.test(vtName)) return { name, type: 'number', value: text.trim() };
+  if (vtName === 'bool') return { name, type: 'boolean', value: String(text.trim() === 'true' || text.trim() === '1') };
+  if (vtName === 'filetime' || vtName === 'date') return { name, type: 'date', value: text.trim().replace(/T00:00:00Z$/, '') };
+  return { name, type: 'text', value: text };
 }
 
 // ODF keeps one meta:keyword per keyword, Word one comma-separated string.

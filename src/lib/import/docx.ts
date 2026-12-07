@@ -42,7 +42,7 @@ import { languageFromOdf, mainOfSlots, NO_LANGUAGE, type DocumentLanguage } from
 import { EMPTY_HF_SET, HF_DISTANCE_CM, hfIsEmpty, type HfDistances, type HfDoc, type HfSet } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, type NoteFormat, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { docInfoOfDocx } from '../editor/extensions/docInfoField';
-import { EMPTY_DOC_PROPERTIES, type DocProperties } from '../storage/docProperties';
+import { EMPTY_DOC_PROPERTIES, customPropFromDocx, withCustom, type CustomProperty, type DocProperties } from '../storage/docProperties';
 import { clampPageStart, DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
 import { citationStyleFromDocx, type CitationStyle } from '../utils/citationStyle';
 import { applyUniformRunFont, dropDefaultAsianFont, smallestRunStrut, fromLine, pairAlignedFrames, sinkOffsetFrames, unnestBoxes, type OdtImportResult } from './odt';
@@ -5380,7 +5380,7 @@ const CP_NS = 'http://schemas.openxmlformats.org/package/2006/metadata/core-prop
 
 function docxDocProperties(files: Record<string, Uint8Array>): DocProperties {
   const bytes = files['docProps/core.xml'];
-  if (!bytes) return { ...EMPTY_DOC_PROPERTIES };
+  if (!bytes) return { ...EMPTY_DOC_PROPERTIES, ...withCustom(docxCustomProperties(files['docProps/custom.xml'])) };
   let doc: Document;
   try { doc = parseXml(strFromU8(bytes)); } catch { return { ...EMPTY_DOC_PROPERTIES }; }
   const text = (ns: string, name: string) =>
@@ -5391,7 +5391,19 @@ function docxDocProperties(files: Record<string, Uint8Array>): DocProperties {
     author: text(DC_NS, 'creator'),
     keywords: text(CP_NS, 'keywords'),
     description: text(DC_NS, 'description'),
+    ...withCustom(docxCustomProperties(files['docProps/custom.xml'])),
   };
+}
+
+// docProps/custom.xml → Word's custom properties, each value by its vt: element.
+function docxCustomProperties(bytes: Uint8Array | undefined): CustomProperty[] {
+  if (!bytes) return [];
+  let doc: Document;
+  try { doc = parseXml(strFromU8(bytes)); } catch { return []; }
+  return Array.from(doc.getElementsByTagName('*')).filter((e) => e.localName === 'property').flatMap((e) => {
+    const value = Array.from(e.children)[0];
+    return value ? [customPropFromDocx(e.getAttribute('name') ?? '', value.localName, value.textContent ?? '')] : [];
+  });
 }
 
 // A section's paper (w:pgSz). A box wider than it is tall is landscape even where the

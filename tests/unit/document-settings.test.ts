@@ -32,7 +32,10 @@ const hf: N = {
 };
 const margins = { top: 3, bottom: 3.5, left: 2.5, right: 1.5 };
 const notes = { ...DEFAULT_NOTE_SETTINGS, footnote: { ...DEFAULT_NOTE_SETTINGS.footnote, numFormat: 'a' as const, startAt: 3, restart: 'page' as const } };
-const props = { title: 'T', subject: 'S', author: 'A', keywords: 'K', description: 'D' };
+const props = { title: 'T', subject: 'S', author: 'A', keywords: 'K', description: 'D', custom: [
+  { name: 'Client & Co', type: 'text', value: 'Acme <1>' }, { name: 'Rev', type: 'number', value: '3.5' },
+  { name: 'Approved', type: 'boolean', value: 'true' }, { name: 'Due', type: 'date', value: '2026-12-24' },
+] };
 const decor = { background: '#eeddcc', border: { widthPt: 1.5, color: '#123456', paddingCm: 0.3 },
   watermark: { text: 'DRAFT', font: 'Liberation Sans', color: '#c0c0c0', angle: 30, transparency: 40 } };
 const lineNumbering = { on: true, interval: 3, distanceCm: 0.8, restart: 'page' as const, countEmpty: true };
