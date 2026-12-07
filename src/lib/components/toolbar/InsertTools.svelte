@@ -11,6 +11,7 @@
   import { OPEN_BOOKMARK_DIALOG_EVENT } from '../../editor/extensions/bookmark';
   import { OPEN_CROSS_REF_DIALOG_EVENT, hasRefTargets } from '../../editor/extensions/crossReference';
   import { EDIT_FORMULA_EVENT } from '../../editor/extensions/formula';
+  import { CONTROL_KINDS, insertFormControl, openControlProperties, selectedControl } from '../../editor/extensions/contentControl';
   import { pageDimsCm, type PageFormat } from '../../storage/pageFormat';
   import { cmToPx, type PageMargins } from '../../storage/pageMargins';
   import type { Orientation } from '../../storage/pageOrientation';
@@ -43,6 +44,7 @@
   } = $props();
 
   let rubyOpen = $state(false);
+  let controlAt = $derived(tick >= 0 ? selectedControl(editor)?.pos ?? null : null);
   let isLink = $derived(tick >= 0 && !!editor?.isActive('link'));
   let canBox = $derived(tick >= 0 && !!editor?.can().insertTextBox());
   let canBreak = $derived(tick >= 0 && !!editor?.can().insertPageBreak());
@@ -171,6 +173,12 @@
 
 <div class="toolbar-group">
   <IslandButton icon="quickParts" cmd="autoText" title={t().autoText.title} disabled={!editor || !onAutoText} onclick={() => onAutoText?.()} />
+  <IslandMenu id="formControl" icon="formControl" cmd="formControl" title={t().formControl.title} disabled={!editor}>
+    {#each CONTROL_KINDS as kind (kind)}
+      <button onclick={() => { closeMenu(); insertFormControl(editor, kind); }}>{t().formControl.kinds[kind]}</button>
+    {/each}
+    <button disabled={controlAt === null} onclick={() => { closeMenu(); if (controlAt !== null) openControlProperties(controlAt); }}>{t().formControl.properties}</button>
+  </IslandMenu>
   <IslandButton icon="ruby" cmd="ruby" title={t().ruby.title} disabled={!editor} onclick={() => (rubyOpen = true)} />
   <span class="cmd" data-cmd="dateTime"><DateTimePicker
     {editor}

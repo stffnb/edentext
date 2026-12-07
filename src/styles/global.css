@@ -1141,6 +1141,43 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
   box-shadow: var(--w-window-shadow);
 }
 
+/* A form control's value editor (contentControl.ts), opened under the control. */
+.cc-popover {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 160px;
+  max-height: 50vh;
+  overflow: auto;
+  padding: 5px;
+  font-family: var(--w-font);
+  font-size: 0.85rem;
+}
+.cc-popover button {
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  padding: 4px 8px;
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+}
+.cc-popover button:hover, .cc-popover .cc-current { background: var(--color-btn-hover); }
+.cc-popover .cc-props { border-top: 1px solid var(--w-border); border-radius: 0; margin-top: 2px; opacity: 0.85; }
+.cc-popover input {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  padding: 4px 6px;
+  font: inherit;
+}
+.cc-popover .cc-empty { padding: 4px 8px; opacity: 0.7; }
+
 /* A modal dialog moves by its title (utils/dragWindow.ts). */
 dialog h2 { cursor: move; user-select: none; touch-action: none; }
 

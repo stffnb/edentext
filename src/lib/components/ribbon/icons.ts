@@ -221,6 +221,8 @@ export const STROKED = {
   pageBreak: ['M2 2.5h12M2 13.5h12', 'M8 5.5v5.2', 'M6.2 8.9 8 10.7l1.8-1.8'],
   // A big glyph with its small reading over it: what the annotation prints.
   ruby: ['M4.5 13.2V6.6M4.5 6.6h4.2M8.7 6.6v6.6', 'M11 4.6h3.2M12.6 4.6v-2.4'],
+  // A ticked box beside a field's line: the controls a form is filled in with.
+  formControl: ['M2 4.5h5v5H2z', 'M3.2 7 4.3 8.1 6 5.6', 'M9 7h5', 'M2 12.5h12'],
   // A page with one saved block picked out of its text: the stored entry.
   quickParts: ['M3 1.75h10v12.5H3z', 'M5.2 4.4h5.6v3H5.2z', 'M5.2 9.9h5.6M5.2 12h3.4'],
 } as const;

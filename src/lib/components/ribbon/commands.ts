@@ -90,6 +90,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('insert', 'hfOptions', (m) => m.ribbon.hfOptions),
   c('insert', 'autoText', (m) => m.autoText.title),
   c('insert', 'ruby', (m) => m.ruby.title),
+  c('insert', 'formControl', (m) => m.formControl.title),
   c('insert', 'dateTime', (m) => m.ribbon.dateTime),
   c('insert', 'symbol', (m) => m.ribbon.symbol),
   c('insert', 'equation', (m) => m.ribbon.equation),

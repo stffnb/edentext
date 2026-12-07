@@ -2,6 +2,7 @@ import { Node, mergeAttributes, type Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { NodeSelection } from '@tiptap/pm/state';
 import { atomAttrTr } from './image';
+import { zoomOf } from '../../storage/uiScale.svelte';
 import { locale, t } from '../../i18n/i18n.svelte';
 import {
   defaultDateFormat, docxPicture, findFormat, localeTag, parsePicture, renderFormat,
@@ -78,6 +79,17 @@ declare module '@tiptap/core' {
 export function selectedControl(editor: Editor | null): { pos: number; node: PMNode } | null {
   const sel = editor?.state.selection;
   return sel instanceof NodeSelection && sel.node.type.name === 'contentControl' ? { pos: sel.from, node: sel.node } : null;
+}
+
+// Opens the properties dialog (EventDialogs.svelte) for the control at `pos`.
+export function openControlProperties(pos: number): void {
+  window.dispatchEvent(new CustomEvent(OPEN_FORM_CONTROL_DIALOG_EVENT, { detail: { pos } }));
+}
+
+// The Insert menus' entry: a list starts empty, so its items are asked for at once.
+export function insertFormControl(editor: Editor | null, kind: ControlKind): void {
+  if (!editor?.chain().focus().insertContentControl(kind).run()) return;
+  if (kind === 'dropdown' || kind === 'combobox') openControlProperties(editor.state.selection.from - 1);
 }
 
 // The attrs one HTML attribute carries, so a copy keeps the whole control.
@@ -225,7 +237,6 @@ class ContentControlView {
     if (node.type !== this.node.type) return false;
     this.node = node;
     this.paint();
-    if (this.popover) this.open();
     return true;
   }
 
@@ -295,10 +306,15 @@ class ContentControlView {
     pop.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { e.preventDefault(); this.close(); this.editor.commands.focus(); }
     });
-    const r = this.dom.getBoundingClientRect();
-    pop.style.left = `${Math.round(r.left)}px`;
-    pop.style.top = `${Math.round(r.bottom + 2)}px`;
+    // A manual popover: the top layer gives it the window frame and the interface zoom,
+    // so the viewport coordinates are divided by that zoom.
+    pop.setAttribute('popover', 'manual');
     document.body.append(pop);
+    pop.showPopover?.();
+    const r = this.dom.getBoundingClientRect();
+    const z = zoomOf(pop);
+    pop.style.left = `${Math.round(r.left / z)}px`;
+    pop.style.top = `${Math.round((r.bottom + 2) / z)}px`;
     this.popover = pop;
     document.addEventListener('mousedown', this.closeOnOutside, true);
   }

@@ -12,6 +12,7 @@
   import { OPEN_CROSS_REF_DIALOG_EVENT, hasRefTargets } from '../../../editor/extensions/crossReference';
   import { styleSheet } from '../../../styles/sheet.svelte';
   import { EDIT_FORMULA_EVENT } from '../../../editor/extensions/formula';
+  import { CONTROL_KINDS, insertFormControl, openControlProperties, selectedControl } from '../../../editor/extensions/contentControl';
   import { pageDimsCm, type PageFormat } from '../../../storage/pageFormat';
   import { cmToPx, type PageMargins } from '../../../storage/pageMargins';
   import type { Orientation } from '../../../storage/pageOrientation';
@@ -43,6 +44,7 @@
   } = $props();
 
   let rubyOpen = $state(false);
+  let controlAt = $derived(tick >= 0 ? selectedControl(editor)?.pos ?? null : null);
 
   let isLink = $derived(tick >= 0 && !!editor?.isActive('link'));
   let canBox = $derived(tick >= 0 && !!editor?.can().insertTextBox());
@@ -232,6 +234,18 @@
     disabled={!editor}
     onclick={() => (rubyOpen = true)}
   />
+  <div class="rb-menu-wrap" use:clickOutside={'formControl'}>
+    <RibbonButton variant="big" icon="formControl" cmd="formControl" label={t().formControl.title} title={t().formControl.title} caret disabled={!editor} active={isMenuOpen('formControl')} onclick={() => toggleMenu('formControl')} />
+    {#if isMenuOpen('formControl')}
+      <div class="ribbon-menu" use:anchored role="menu">
+        {#each CONTROL_KINDS as kind (kind)}
+          <button role="menuitem" onclick={() => { closeMenu(); insertFormControl(editor, kind); }}>{t().formControl.kinds[kind]}</button>
+        {/each}
+        <hr />
+        <button role="menuitem" disabled={controlAt === null} onclick={() => { closeMenu(); if (controlAt !== null) openControlProperties(controlAt); }}>{t().formControl.properties}</button>
+      </div>
+    {/if}
+  </div>
   <div class="rb-captioned" data-cmd="dateTime" use:captionClicks>
     <DateTimePicker
       bind:open={dateOpen}

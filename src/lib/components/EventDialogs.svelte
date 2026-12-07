@@ -6,12 +6,14 @@
   import FormulaDialog from './FormulaDialog.svelte';
   import TabsDialog from './TabsDialog.svelte';
   import CaptionDialog from './CaptionDialog.svelte';
+  import FormControlDialog from './FormControlDialog.svelte';
   import { OPEN_LINK_DIALOG_EVENT } from '../editor/extensions/link';
   import { OPEN_BOOKMARK_DIALOG_EVENT, bookmarkNames, findBookmark } from '../editor/extensions/bookmark';
   import { OPEN_CROSS_REF_DIALOG_EVENT } from '../editor/extensions/crossReference';
   import { EDIT_FORMULA_EVENT } from '../editor/extensions/formula';
   import { OPEN_TABS_DIALOG_EVENT } from '../editor/extensions/tabStops';
   import { OPEN_CAPTION_DIALOG_EVENT } from '../editor/extensions/caption';
+  import { OPEN_FORM_CONTROL_DIALOG_EVENT } from '../editor/extensions/contentControl';
   import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
 
   // The dialogs the toolbar buttons, Ctrl+K, the context menu and a double-click on a
@@ -33,6 +35,8 @@
   let formulaPos = $state<number | null>(null);
   let tabsOpen = $state(false);
   let captionOpen = $state(false);
+  let controlOpen = $state(false);
+  let controlPos = $state<number | null>(null);
 
   let hasSelection = $derived(tick >= 0 && !!editor && !editor.state.selection.empty);
   let isLink = $derived(tick >= 0 && !!editor?.isActive('link'));
@@ -114,6 +118,11 @@
     window.addEventListener(EDIT_FORMULA_EVENT, onFormula);
     window.addEventListener(OPEN_TABS_DIALOG_EVENT, onTabs);
     window.addEventListener(OPEN_CAPTION_DIALOG_EVENT, onCaption);
+    const onControl = (e: Event) => {
+      controlPos = (e as CustomEvent<{ pos: number }>).detail?.pos ?? null;
+      controlOpen = controlPos !== null;
+    };
+    window.addEventListener(OPEN_FORM_CONTROL_DIALOG_EVENT, onControl);
     return () => {
       window.removeEventListener(OPEN_LINK_DIALOG_EVENT, onLink);
       window.removeEventListener(OPEN_BOOKMARK_DIALOG_EVENT, onBm);
@@ -121,6 +130,7 @@
       window.removeEventListener(EDIT_FORMULA_EVENT, onFormula);
       window.removeEventListener(OPEN_TABS_DIALOG_EVENT, onTabs);
       window.removeEventListener(OPEN_CAPTION_DIALOG_EVENT, onCaption);
+      window.removeEventListener(OPEN_FORM_CONTROL_DIALOG_EVENT, onControl);
     };
   });
 </script>
@@ -131,3 +141,4 @@
 <FormulaDialog bind:open={formulaOpen} initialLatex={formulaLatex} initialDisplay={formulaDisplay} onApply={applyFormula} />
 <TabsDialog bind:open={tabsOpen} {editor} {tick} bind:tabIntervalCm />
 <CaptionDialog bind:open={captionOpen} {editor} />
+<FormControlDialog bind:open={controlOpen} {editor} pos={controlPos} />
