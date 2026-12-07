@@ -1757,6 +1757,9 @@ const pt: Messages = {
     acceptShown: 'Aceitar as mostradas',
     rejectShown: 'Rejeitar as mostradas',
     formatted: 'Formatado',
+    showInsDel: 'Inserções e exclusões',
+    showFormatting: 'Formatação',
+    allReviewers: 'Todos os revisores',
   },
   notesDialog: {
     title: 'Notas de rodapé e notas de fim',

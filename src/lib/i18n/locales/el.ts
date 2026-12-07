@@ -1774,6 +1774,9 @@ const el: Messages = {
     acceptShown: 'Αποδοχή εμφανιζόμενων',
     rejectShown: 'Απόρριψη εμφανιζόμενων',
     formatted: 'Μορφοποιήθηκε',
+    showInsDel: 'Εισαγωγές και διαγραφές',
+    showFormatting: 'Μορφοποίηση',
+    allReviewers: 'Όλοι οι αναθεωρητές',
   },
   notesDialog: {
     title: 'Υποσημειώσεις και σημειώσεις τέλους',

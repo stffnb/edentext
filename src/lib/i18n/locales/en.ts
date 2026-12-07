@@ -1774,6 +1774,9 @@ const en = {
     acceptShown: 'Accept shown',
     rejectShown: 'Reject shown',
     formatted: 'Formatted',
+    showInsDel: 'Insertions and deletions',
+    showFormatting: 'Formatting',
+    allReviewers: 'All reviewers',
   },
   notesDialog: {
     title: 'Footnotes and Endnotes',

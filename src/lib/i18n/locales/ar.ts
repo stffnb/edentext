@@ -1776,6 +1776,9 @@ const ar: Messages = {
     acceptShown: 'قبول المعروض',
     rejectShown: 'رفض المعروض',
     formatted: 'مُنسَّق',
+    showInsDel: 'الإدراجات والحذوفات',
+    showFormatting: 'التنسيق',
+    allReviewers: 'كل المراجعين',
   },
   notesDialog: {
     title: 'الحواشي السفلية والتعليقات الختامية',

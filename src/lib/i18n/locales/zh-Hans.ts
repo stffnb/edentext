@@ -1758,6 +1758,9 @@ const zhHans: Messages = {
     acceptShown: '接受所显示的',
     rejectShown: '拒绝所显示的',
     formatted: '格式更改',
+    showInsDel: '插入和删除',
+    showFormatting: '格式',
+    allReviewers: '所有审阅者',
   },
   notesDialog: {
     title: '脚注和尾注',

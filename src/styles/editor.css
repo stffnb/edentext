@@ -2141,6 +2141,10 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 .paper[data-hide-deletions] .tiptap .pm-deletion,
 .paper[data-hide-insertions] .tiptap .pm-insertion { display: none; }
 
+/* A change the view filter leaves out (Show markup: a reviewer or a kind) reads as accepted. */
+.tiptap .pm-off-del { display: none; }
+.tiptap .pm-insertion:has(.pm-off-ins) { color: inherit; }
+
 /* A block, row or cell with nothing left in such a view goes too, with a list item holding only it. */
 .paper[data-hide-deletions] .tiptap .pm-gone-deletion,
 .paper[data-hide-insertions] .tiptap .pm-gone-insertion,

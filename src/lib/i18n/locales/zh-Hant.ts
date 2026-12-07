@@ -1759,6 +1759,9 @@ const zhHant: Messages = {
     acceptShown: '接受所顯示的',
     rejectShown: '拒絕所顯示的',
     formatted: '已設定格式',
+    showInsDel: '插入與刪除',
+    showFormatting: '格式設定',
+    allReviewers: '所有校閱者',
   },
   notesDialog: {
     title: '註腳與章節附註',

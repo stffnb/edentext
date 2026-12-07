@@ -1764,6 +1764,9 @@ const de: Messages = {
     acceptShown: 'Angezeigte annehmen',
     rejectShown: 'Angezeigte ablehnen',
     formatted: 'Formatiert',
+    showInsDel: 'Einfügungen und Löschungen',
+    showFormatting: 'Formatierung',
+    allReviewers: 'Alle Bearbeiter',
   },
   notesDialog: {
     title: 'Fuß- und Endnoten',

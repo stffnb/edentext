@@ -6,7 +6,7 @@ import { changesAt, revisions, settledRange, type Revision, type RevisionKind } 
 import { countText, type TextStats } from '../utils/wordCount';
 import { flushPending } from '../editor/extensions/stateHistory';
 import { bodyEditor, commentZones, liveZone, openZone, settleZones, zoneRevisions } from '../editor/zoneReview';
-import { markupView, showResolved } from '../storage/markup.svelte';
+import { markupView, revisionShown, showResolved } from '../storage/markup.svelte';
 import { recordChanges, recordLock, setRecordChanges, whenUnlocked } from '../storage/trackChanges.svelte';
 import { setUserName, userName } from '../storage/userName.svelte';
 import { t } from '../i18n/i18n.svelte';
@@ -75,7 +75,7 @@ export function visibleCommentRanges(doc: PMNode): CommentRange[] {
 }
 
 export function visibleRevisions(doc: PMNode): Revision[] {
-  return markupView().changes ? revisions(doc) : [];
+  return markupView().changes ? revisions(doc).filter(revisionShown) : [];
 }
 
 /** The statistics of a range as the view reads: what it hides does not count. */
@@ -88,7 +88,12 @@ export function shownStats(doc: PMNode, from = 0, to = doc.content.size): TextSt
 
 /** What the pane lists: the body's changes, then the headers' and footers'. */
 export function listedRevisions(doc: PMNode): Revision[] {
-  return markupView().changes ? [...revisions(doc), ...zoneRevisions()] : [];
+  return markupView().changes ? [...revisions(doc), ...zoneRevisions()].filter(revisionShown) : [];
+}
+
+/** Everyone with a change in the body or a zone, in order of first appearance. */
+export function revisionAuthors(editor: Editor): string[] {
+  return [...new Set([...revisions((bodyEditor() ?? editor).state.doc), ...zoneRevisions()].map((r) => r.author))];
 }
 
 /** Whether the document holds a change, wherever `editor` is working. */

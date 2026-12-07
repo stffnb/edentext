@@ -1759,6 +1759,9 @@ const es: Messages = {
     acceptShown: 'Aceptar los mostrados',
     rejectShown: 'Rechazar los mostrados',
     formatted: 'Con formato',
+    showInsDel: 'Inserciones y eliminaciones',
+    showFormatting: 'Formato',
+    allReviewers: 'Todos los revisores',
   },
   notesDialog: {
     title: 'Notas al pie y notas finales',

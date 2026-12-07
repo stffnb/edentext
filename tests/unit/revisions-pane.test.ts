@@ -10,9 +10,9 @@ import Text from '@tiptap/extension-text';
 import { TrackChanges, Insertion, Deletion, revisions } from '../../src/lib/editor/extensions/trackChanges';
 import { Comment, commentIdAt, comments } from '../../src/lib/editor/extensions/comment';
 import { authorColors } from '../../src/lib/editor/authorColors';
-import { allComments, deleteComments, filterComments, filterRevisions, resolveComments, goToMarkup, selectRange, settleRevisions, shownStats } from '../../src/lib/components/reviewItems';
+import { visibleRevisions, allComments, deleteComments, filterComments, filterRevisions, resolveComments, goToMarkup, selectRange, settleRevisions, shownStats } from '../../src/lib/components/reviewItems';
 import { blockText } from '../../src/lib/editor/extensions/outline';
-import { setMarkupMode, type MarkupMode } from '../../src/lib/storage/markup.svelte';
+import { markupFilterKey, revisionShown, setKindShown, setMarkupMode, setReviewerShown, showAllReviewers, type MarkupMode } from '../../src/lib/storage/markup.svelte';
 
 type N = any;
 
@@ -165,6 +165,33 @@ describe('revisions for the reviewing pane', () => {
       setMarkupMode('all');
       editor.destroy();
     });
+
+  it('leaves the reviewers and kinds the view filter hides off the page, the bars and the pane', () => {
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const editor = new Editor({ element: el, content: doc, extensions: [Document, Paragraph, Text, Insertion, Deletion, Comment,
+      TrackChanges.configure({ shown: revisionShown, filterKey: markupFilterKey })] });
+    const redraw = () => editor.view.dispatch(editor.state.tr);
+    const ids = () => [...new Set(visibleRevisions(editor.state.doc).map((r) => r.id))];
+    expect(ids()).toEqual(['r1', 'r2']);
+    setReviewerShown('Grace', false);
+    redraw();
+    expect(ids()).toEqual(['r1']);
+    expect([...el.querySelectorAll('.pm-off-del')].map((n) => n.textContent)).toEqual(['gone']);
+    expect(el.querySelector('.pm-rev-ins')).not.toBeNull();
+    setKindShown('insDel', false);
+    redraw();
+    expect(ids()).toEqual([]);
+    expect(el.querySelector('.pm-rev-ins')).toBeNull();
+    expect(el.querySelectorAll('.pm-off-ins')).toHaveLength(2);
+    // Accepting and rejecting all still reach what the view hides.
+    expect(new Set(revisions(editor.state.doc).map((r) => r.id)).size).toBe(2);
+    setKindShown('insDel', true);
+    showAllReviewers();
+    redraw();
+    expect(el.querySelector('.pm-off-del, .pm-off-ins')).toBeNull();
+    editor.destroy();
+  });
 
   it('rejects a change by id: an insertion goes, a deletion comes back', () => {
     const editor = makeEditor(doc);

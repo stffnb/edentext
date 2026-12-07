@@ -1760,6 +1760,9 @@ const ko: Messages = {
     acceptShown: '표시된 항목 적용',
     rejectShown: '표시된 항목 거부',
     formatted: '서식 변경됨',
+    showInsDel: '삽입 및 삭제',
+    showFormatting: '서식',
+    allReviewers: '모든 검토자',
   },
   notesDialog: {
     title: '각주 및 미주',

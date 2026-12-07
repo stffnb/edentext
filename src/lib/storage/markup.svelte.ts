@@ -91,6 +91,41 @@ export function setShowResolved(on: boolean): void {
   store(RESOLVED_KEY, 'false', on);
 }
 
+// Which changes the page marks up (Word's Show Markup: specific people, insertions and
+// deletions, formatting). A view of this session, never stored: names are per document.
+// A change left out reads as accepted, as in Word; the pane and the bars skip it too.
+export type MarkupKind = 'insDel' | 'format';
+let hiddenAuthors = $state<string[]>([]);
+let hiddenKinds = $state<MarkupKind[]>([]);
+
+export function reviewerShown(author: string): boolean { return !hiddenAuthors.includes(author); }
+
+export function setReviewerShown(author: string, on: boolean): void {
+  hiddenAuthors = on ? hiddenAuthors.filter((a) => a !== author) : [...hiddenAuthors.filter((a) => a !== author), author];
+}
+
+/** Every reviewer shown again: Word's All Reviewers. */
+export function showAllReviewers(): void { hiddenAuthors = []; }
+
+/** Whether some reviewer is left out. */
+export function reviewersFiltered(): boolean { return hiddenAuthors.length > 0; }
+
+export function kindShown(kind: MarkupKind): boolean { return !hiddenKinds.includes(kind); }
+
+export function setKindShown(kind: MarkupKind, on: boolean): void {
+  hiddenKinds = on ? hiddenKinds.filter((k) => k !== kind) : [...hiddenKinds.filter((k) => k !== kind), kind];
+}
+
+/** Whether the page marks this change up; `plain` views mark none up anyway. */
+export function revisionShown(r: { author: string; kind: string }): boolean {
+  return reviewerShown(r.author) && kindShown(r.kind === 'formatChange' ? 'format' : 'insDel');
+}
+
+/** Changes whenever `revisionShown` may answer otherwise, for a cache keyed on it. */
+export function markupFilterKey(): string {
+  return hiddenKinds.length || hiddenAuthors.length ? `${hiddenKinds.join()}|${hiddenAuthors.join('\n')}` : '';
+}
+
 // Through markupView, so a stored flag can never outvote the mode that hides its kind.
 export const commentsInMargin = (): boolean => markupView().comments && commentAt === 'balloons';
 export const changesInMargin = (): boolean => markupView().changes && changeAt === 'balloons';

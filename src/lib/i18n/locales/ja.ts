@@ -1760,6 +1760,9 @@ const ja: Messages = {
     acceptShown: '表示中の変更を反映',
     rejectShown: '表示中の変更を元に戻す',
     formatted: '書式変更',
+    showInsDel: '挿入と削除',
+    showFormatting: '書式',
+    allReviewers: 'すべての校閲者',
   },
   notesDialog: {
     title: '脚注と文末脚注',

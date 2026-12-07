@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MarkupFilterItems from '../../MarkupFilterItems.svelte';
   import { runShortcut } from '../../shortcutList';
   import type { Editor } from '@tiptap/core';
   import type { Snippet } from 'svelte';
@@ -268,6 +269,7 @@
             {MODE_LABEL[m]().label}<span class="menu-sub">{MODE_LABEL[m]().hint}</span>
           </button>
         {/each}
+        <MarkupFilterItems {editor} {tick} />
       </div>
     {/if}
   </div>

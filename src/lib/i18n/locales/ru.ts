@@ -1773,6 +1773,9 @@ const ru: Messages = {
     acceptShown: 'Принять показанные',
     rejectShown: 'Отклонить показанные',
     formatted: 'Отформатировано',
+    showInsDel: 'Вставки и удаления',
+    showFormatting: 'Форматирование',
+    allReviewers: 'Все рецензенты',
   },
   notesDialog: {
     title: 'Сноски и концевые сноски',

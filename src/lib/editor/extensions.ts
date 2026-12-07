@@ -114,7 +114,7 @@ import { HEADING_LEVELS, MAX_HEADING_LEVEL } from '../styles/headings';
 import { setOutline, styleSheet } from '../styles/sheet.svelte';
 import { noteSettings } from '../storage/notes.svelte';
 import { recordChanges, recordLock } from '../storage/trackChanges.svelte';
-import { markupView } from '../storage/markup.svelte';
+import { markupFilterKey, markupView, revisionShown } from '../storage/markup.svelte';
 import { authorName } from '../storage/userName.svelte';
 import { Insertion, Deletion, FormatChange, REBUILDING, TrackChanges } from './extensions/trackChanges';
 
@@ -457,6 +457,8 @@ export const extensions = [
     author: authorName,
     plain: () => markupView().plainRevisions,
     locked: () => !!recordLock(),
+    shown: revisionShown,
+    filterKey: markupFilterKey,
   }),
   AutoCorrect,
   WordCompletion,

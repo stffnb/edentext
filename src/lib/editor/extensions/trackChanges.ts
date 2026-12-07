@@ -669,11 +669,11 @@ function removeTableLine(tr: Transaction, pos: number, line: 'row' | 'column', u
   else removeColumn(tr, rect, map.colCount(pos - tableStart));
 }
 
-export const TrackChanges = Extension.create<{ recording: () => boolean; author: () => string; plain: () => boolean; locked: () => boolean }>({
+export const TrackChanges = Extension.create<{ recording: () => boolean; author: () => string; plain: () => boolean; locked: () => boolean; shown: (r: Revision) => boolean; filterKey: () => string }>({
   name: 'trackChanges',
 
   addOptions() {
-    return { recording: () => false, author: () => '', plain: () => false, locked: () => false };
+    return { recording: () => false, author: () => '', plain: () => false, locked: () => false, shown: () => true, filterKey: () => '' };
   },
 
   addGlobalAttributes() {
@@ -734,7 +734,7 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
     // The mark cannot know the document's other authors, so the colour is a decoration
     // (`authorColors`). Cached on the doc — the walk is the whole document, and this runs
     // on every view update.
-    let cache: { doc: PMNode; plain: boolean; palette: string; set: DecorationSet } | null = null;
+    let cache: { doc: PMNode; plain: boolean; palette: string; filter: string; set: DecorationSet } | null = null;
     // An IME composes over a selection in place: that composition's steps (ProseMirror's
     // `composition` meta) pass unrecorded, and once it ends what it took out of the selection
     // (`kept` is the rest) goes back struck through, in the same history event.
@@ -769,10 +769,14 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
             // `plain` and the palette are in the key: a display mode, or an author elsewhere
             // in the document, changes what this draws without touching this doc.
             const plain = options.plain(), colors = authorColors(state.doc), palette = [...colors.keys()].join('\n');
-            if (cache?.doc === state.doc && cache.plain === plain && cache.palette === palette) return cache.set;
+            const filter = options.filterKey();
+            if (cache?.doc === state.doc && cache.plain === plain && cache.palette === palette && cache.filter === filter) return cache.set;
             const list = plain ? [] : revisions(state.doc);
             const gone = goneBlocks(state.doc).map(({ pos, size, kind }) => Decoration.node(pos, pos + size, { class: `pm-gone-${kind}` }));
             const set = DecorationSet.create(state.doc, gone.concat(list.flatMap((r) => {
+              // A change the view filter leaves out reads as accepted: its insertion plain, its deletion gone.
+              if (filter && !options.shown(r)) return r.kind === 'formatChange' ? []
+                : r.spans.map(([from, to]) => Decoration.inline(from, to, { class: r.kind === 'insertion' ? 'pm-off-ins' : 'pm-off-del' }));
               const cls = `pm-rev-${r.kind === 'insertion' ? 'ins' : 'del'}${r.moved ? ' pm-rev-move' : ''}`, color = authorColor(colors, r.author);
               if (r.kind === 'formatChange') return [
                 ...r.spans.map(([from, to]) => Decoration.inline(from, to, { class: 'pm-rev-format', style: `--rev-color: ${color}` })),
@@ -789,7 +793,7 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
                 }, { side: -1, ignoreSelection: true, key: `${r.kind}${pos}${color}` }))),
               ];
             })));
-            cache = { doc: state.doc, plain, palette, set };
+            cache = { doc: state.doc, plain, palette, filter, set };
             return set;
           },
         },

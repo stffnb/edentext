@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MarkupFilterItems from '../MarkupFilterItems.svelte';
   import ReadGate from '../ReadGate.svelte';
   import type { Editor } from '@tiptap/core';
   import IslandButton from './IslandButton.svelte';
@@ -145,6 +146,7 @@
         {MODE_LABEL[m]().label}<span class="menu-sub">{MODE_LABEL[m]().hint}</span>
       </button>
     {/each}
+    <MarkupFilterItems {editor} {tick} />
   </IslandMenu>
   {@render showKind('changePlace', t().revisions.showPane, showChanges(), () => setShowChanges(!showChanges()), changePlace(), setChangePlace, false)}
   <ReadGate>

@@ -1773,6 +1773,9 @@ const uk: Messages = {
     acceptShown: 'Прийняти показані',
     rejectShown: 'Відхилити показані',
     formatted: 'Відформатовано',
+    showInsDel: 'Вставлення й видалення',
+    showFormatting: 'Форматування',
+    allReviewers: 'Усі рецензенти',
   },
   notesDialog: {
     title: 'Виноски й кінцеві виноски',

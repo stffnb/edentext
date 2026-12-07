@@ -1755,6 +1755,9 @@ const id: Messages = {
     acceptShown: 'Terima yang ditampilkan',
     rejectShown: 'Tolak yang ditampilkan',
     formatted: 'Diformat',
+    showInsDel: 'Sisipan dan hapusan',
+    showFormatting: 'Pemformatan',
+    allReviewers: 'Semua peninjau',
   },
   notesDialog: {
     title: 'Catatan Kaki dan Catatan Akhir',

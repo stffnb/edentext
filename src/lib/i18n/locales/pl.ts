@@ -1779,6 +1779,9 @@ const pl: Messages = {
     acceptShown: 'Zaakceptuj wyświetlane',
     rejectShown: 'Odrzuć wyświetlane',
     formatted: 'Sformatowano',
+    showInsDel: 'Wstawienia i usunięcia',
+    showFormatting: 'Formatowanie',
+    allReviewers: 'Wszyscy recenzenci',
   },
   notesDialog: {
     title: 'Przypisy dolne i końcowe',

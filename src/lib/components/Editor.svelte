@@ -45,7 +45,8 @@ import ChangeBarLayer from './ChangeBarLayer.svelte';
   import PageLabelLayer from './PageLabelLayer.svelte';
   import { visibleComments, visibleRevisions } from './reviewItems';
   import { commentDraft, commentIdAt } from '../editor/extensions/comment';
-  import { changesInMargin, commentsInMargin, markupView } from '../storage/markup.svelte';
+  import { changesInMargin, commentsInMargin, markupFilterKey, markupMode, markupView, showChanges } from '../storage/markup.svelte';
+  import { formatMoment } from '../storage/dateFormat.svelte';
 import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../storage/lineNumbering';
 import { DEFAULT_LINE_GRID, type LineGrid } from '../storage/lineGrid';
 import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
@@ -652,6 +653,7 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
   let markup = $derived(markupView());
   $effect(() => {
     markup;
+    markupFilterKey();
     const ed = editor;
     if (!ed) return;
     requestAnimationFrame(() => {
@@ -914,7 +916,29 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
   // Ctrl/Cmd+click (handleClick in editorProps), so a plain click can edit the text. A
   // cross-reference jumps on the same click and gets the hint alone, having no URL.
   const HINTED = 'a[href], .cross-ref';
-  let linkTip = $state<{ top: number; left: number; href: string; pane: number } | null>(null);
+  let linkTip = $state<{ top: number; left: number; href: string; pane: number; rev?: { who: string; what: string; note: string } } | null>(null);
+  // A recorded change names its author, date and kind on hover, as both word processors
+  // do: the only place it shows under simple markup or with the cards out of sight.
+  const REV_HINTED = '.pm-insertion, .pm-deletion, .pm-formatChange';
+
+  function showRevTip(el: HTMLElement, container: HTMLElement, pane: number, e: MouseEvent) {
+    const rects = [...el.getClientRects()];
+    const rect = rects.find((r) => r.top <= e.clientY && e.clientY <= r.bottom && r.left <= e.clientX && e.clientX <= r.right) ?? rects[0];
+    if (!rect) return;
+    const cRect = container.getBoundingClientRect();
+    const tr = t().revisions;
+    const what = el.matches('.pm-formatChange') ? tr.formatted
+      : el.hasAttribute('data-rev-move') ? tr.moved
+      : el.matches('.pm-insertion') ? tr.inserted : tr.deleted;
+    const date = el.getAttribute('data-rev-date') ?? '';
+    linkTip = {
+      top: rect.top - cRect.top + container.scrollTop,
+      left: rect.left - cRect.left - container.clientLeft + container.scrollLeft,
+      href: '',
+      pane,
+      rev: { who: [el.getAttribute('data-rev-author') || tr.unknownAuthor, date ? formatMoment(date) : ''].filter(Boolean).join(', '), what, note: el.getAttribute('data-rev-comment') ?? '' },
+    };
+  }
 
   function showLinkTip(el: HTMLElement, container: HTMLElement, pane: number) {
     const rect = el.getBoundingClientRect();
@@ -930,11 +954,14 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
   function onEditorPointerOver(e: MouseEvent, pane: number) {
     const container = scrollers[pane];
     const el = (e.target as HTMLElement | null)?.closest?.(HINTED) as HTMLElement | null;
-    if (el && container?.contains(el)) showLinkTip(el, container, pane);
+    if (el && container?.contains(el)) { showLinkTip(el, container, pane); return; }
+    const rev = (e.target as HTMLElement | null)?.closest?.(REV_HINTED) as HTMLElement | null;
+    const mode = markupMode();
+    if (rev && container?.contains(rev) && showChanges() && (mode === 'all' || mode === 'simple')) showRevTip(rev, container, pane, e);
   }
 
   function onEditorPointerOut(e: MouseEvent) {
-    const el = (e.target as HTMLElement | null)?.closest?.(HINTED) as HTMLElement | null;
+    const el = (e.target as HTMLElement | null)?.closest?.(`${HINTED}, ${REV_HINTED}`) as HTMLElement | null;
     if (!el) return;
     const to = e.relatedTarget as Node | null;
     if (to && el.contains(to)) return; // moving within the same link
@@ -2321,10 +2348,16 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
   <!-- The grid has one scroller, so its hint is placed there whichever cell it is over. -->
   {#if linkTip && (multiPage || linkTip.pane === i)}
     <div class="link-tooltip ui-zoom" style="top: calc({linkTip.top}px / var(--zoomed, 1)); left: calc({linkTip.left}px / var(--zoomed, 1));">
-      {#if linkTip.href}<span class="link-tooltip-url" dir="ltr">{linkTip.href}</span>{/if}
-      <span class="link-tooltip-hint">
-        {linkTip.href ? t().link.openHint(withShortcut('Ctrl')) : t().bookmark.openHint(withShortcut('Ctrl'))}
-      </span>
+      {#if linkTip.rev}
+        <span class="link-tooltip-url"><bdi>{linkTip.rev.who}</bdi></span>
+        <span>{linkTip.rev.what}</span>
+        {#if linkTip.rev.note}<span class="link-tooltip-hint" dir="auto">{linkTip.rev.note}</span>{/if}
+      {:else}
+        {#if linkTip.href}<span class="link-tooltip-url" dir="ltr">{linkTip.href}</span>{/if}
+        <span class="link-tooltip-hint">
+          {linkTip.href ? t().link.openHint(withShortcut('Ctrl')) : t().bookmark.openHint(withShortcut('Ctrl'))}
+        </span>
+      {/if}
     </div>
   {/if}
 {/snippet}
