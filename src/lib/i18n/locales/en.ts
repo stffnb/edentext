@@ -699,6 +699,7 @@ const en = {
     noteNotInHf: 'Footnotes and endnotes are not available in headers/footers',
     breaksNotInHf: 'Breaks are not available in headers/footers',
     pageBreakNotHere: 'A page break can only go in body text or a list',
+    sectionBreakNotHere: 'A section starts at a body paragraph, heading, table or index, not at the first one',
     captionNotInHf: 'Captions are not available in headers/footers',
     citationNotInHf: 'Citations are not available in headers/footers',
     bookmarkNotInHf: 'Bookmarks are not available in headers/footers',

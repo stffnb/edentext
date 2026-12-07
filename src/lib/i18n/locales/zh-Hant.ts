@@ -691,6 +691,7 @@ const zhHant: Messages = {
     noteNotInHf: '頁首/頁尾中無法使用附註',
     breaksNotInHf: '頁首/頁尾中無法使用分隔設定',
     pageBreakNotHere: '分頁符號只能放在內文或清單中',
+    sectionBreakNotHere: '分節只能從本文中的段落、標題、表格或目錄開始，且不能是第一個',
     captionNotInHf: '頁首/頁尾中無法使用標號',
     citationNotInHf: '頁首/頁尾中無法使用引文',
     bookmarkNotInHf: '頁首/頁尾中無法使用書籤',

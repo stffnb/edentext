@@ -689,6 +689,7 @@ const it: Messages = {
     noteNotInHf: 'Le note non sono disponibili in intestazioni e piè di pagina',
     breaksNotInHf: 'Le interruzioni non sono disponibili in intestazioni e piè di pagina',
     pageBreakNotHere: 'Un’interruzione di pagina può stare solo nel testo o in un elenco',
+    sectionBreakNotHere: 'Una sezione inizia da un paragrafo, titolo, tabella o indice del testo, non dal primo',
     captionNotInHf: 'Le didascalie non sono disponibili in intestazioni e piè di pagina',
     citationNotInHf: 'Le citazioni non sono disponibili in intestazioni e piè di pagina',
     bookmarkNotInHf: 'I segnalibri non sono disponibili in intestazioni e piè di pagina',

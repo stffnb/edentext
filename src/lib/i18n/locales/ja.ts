@@ -692,6 +692,7 @@ const ja: Messages = {
     noteNotInHf: 'ヘッダー/フッターでは脚注を使えません',
     breaksNotInHf: 'ヘッダー/フッターでは区切りを使えません',
     pageBreakNotHere: '改ページを入れられるのは本文かリストの中だけです',
+    sectionBreakNotHere: 'セクションは本文の段落・見出し・表・目次から始まります。最初のものからは始められません',
     captionNotInHf: 'ヘッダー/フッターでは図表番号を使えません',
     citationNotInHf: 'ヘッダー/フッターでは引用文献を使えません',
     bookmarkNotInHf: 'ヘッダー/フッターではブックマークを使えません',

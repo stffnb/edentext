@@ -705,6 +705,7 @@ const pl: Messages = {
     noteNotInHf: 'Przypisy dolne i końcowe nie są dostępne w nagłówkach ani stopkach',
     breaksNotInHf: 'Znaki podziału nie są dostępne w nagłówkach ani stopkach',
     pageBreakNotHere: 'Podział strony można wstawić tylko w tekście głównym lub na liście',
+    sectionBreakNotHere: 'Sekcja zaczyna się od akapitu, nagłówka, tabeli lub spisu w treści, ale nie od pierwszego',
     captionNotInHf: 'Podpisy nie są dostępne w nagłówkach ani stopkach',
     citationNotInHf: 'Cytaty nie są dostępne w nagłówkach ani stopkach',
     bookmarkNotInHf: 'Zakładki nie są dostępne w nagłówkach ani stopkach',

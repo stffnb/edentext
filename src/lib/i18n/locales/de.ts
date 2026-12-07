@@ -691,6 +691,7 @@ const de: Messages = {
     noteNotInHf: 'Fuß- und Endnoten sind in Kopf-/Fußzeilen nicht verfügbar',
     breaksNotInHf: 'Umbrüche sind in Kopf-/Fußzeilen nicht verfügbar',
     pageBreakNotHere: 'Ein Seitenumbruch geht nur im Fließtext oder in einer Liste',
+    sectionBreakNotHere: 'Ein Abschnitt beginnt an einem Absatz, einer Überschrift, Tabelle oder einem Verzeichnis im Fließtext, nicht am ersten',
     captionNotInHf: 'Beschriftungen sind in Kopf-/Fußzeilen nicht verfügbar',
     citationNotInHf: 'Zitate sind in Kopf-/Fußzeilen nicht verfügbar',
     bookmarkNotInHf: 'Textmarken sind in Kopf-/Fußzeilen nicht verfügbar',

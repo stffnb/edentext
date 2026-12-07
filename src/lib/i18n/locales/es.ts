@@ -690,6 +690,7 @@ const es: Messages = {
     noteNotInHf: 'Las notas no están disponibles en encabezados ni pies',
     breaksNotInHf: 'Los saltos no están disponibles en encabezados ni pies',
     pageBreakNotHere: 'Un salto de página solo puede ir en el cuerpo del texto o en una lista',
+    sectionBreakNotHere: 'Una sección empieza en un párrafo, título, tabla o índice del cuerpo, no en el primero',
     captionNotInHf: 'Las leyendas no están disponibles en encabezados ni pies',
     citationNotInHf: 'Las citas no están disponibles en encabezados ni pies',
     bookmarkNotInHf: 'Los marcadores no están disponibles en encabezados ni pies',

@@ -85,13 +85,20 @@ export function setSectionStart(editor: Editor, sections: HfSet[], index: number
 /** Opens a section at the cursor's top-level block. The sets of the sections after it move
  *  down one and the new one is linked to the section it was split from, as in both word
  *  processors. Returns the sets, or null where the block cannot open a section. */
-export function insertSectionBreak(editor: Editor, sections: HfSet[], start: SectionStart): HfSet[] | null {
-  const { state } = editor;
+/** The top-level block at the cursor that can open a new section: never the first. */
+export function sectionBreakHere(state: EditorState): { pos: number; node: PMNode } | null {
   const $from = state.selection.$from;
   if ($from.depth < 1) return null;
   const pos = $from.before(1);
   const node = state.doc.nodeAt(pos);
-  if (!node || !CARRIERS.has(node.type.name) || node.attrs.sectionBreak === true || pos === 0) return null;
+  return node && pos > 0 && CARRIERS.has(node.type.name) && node.attrs.sectionBreak !== true ? { pos, node } : null;
+}
+
+export function insertSectionBreak(editor: Editor, sections: HfSet[], start: SectionStart): HfSet[] | null {
+  const { state } = editor;
+  const here = sectionBreakHere(state);
+  if (!here) return null;
+  const { pos, node } = here;
   const index = sectionAt(state) + 1;
   editor.view.dispatch(state.tr.setNodeMarkup(pos, undefined, {
     ...node.attrs, sectionBreak: true, breakBefore: start === 'continuous' ? null : 'page',

@@ -690,6 +690,7 @@ const zhHans: Messages = {
     noteNotInHf: '页眉/页脚中不能使用脚注和尾注',
     breaksNotInHf: '页眉/页脚中不能使用分隔符',
     pageBreakNotHere: '分页符只能放在正文或列表中',
+    sectionBreakNotHere: '分节只能从正文中的段落、标题、表格或目录开始，且不能是第一个',
     captionNotInHf: '页眉/页脚中不能使用题注',
     citationNotInHf: '页眉/页脚中不能使用引文',
     bookmarkNotInHf: '页眉/页脚中不能使用书签',

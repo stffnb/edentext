@@ -5,7 +5,7 @@
   import IslandMenu from './IslandMenu.svelte';
   import PageDecorDialog from '../PageDecorDialog.svelte';
   import { closeMenu } from '../ribbon/menu.svelte';
-  import { MARGIN_PRESETS, SECTION_STARTS, columnState, insertSectionBreak, sectionAt, sectionStartLabel, sectionStartOf, sectionValue, setSectionStart, withSectionProps, type SectionStart } from '../sectionSetup';
+  import { MARGIN_PRESETS, SECTION_STARTS, columnState, insertSectionBreak, sectionAt, sectionBreakHere, sectionStartLabel, sectionStartOf, sectionValue, setSectionStart, withSectionProps, type SectionStart } from '../sectionSetup';
   import { uniformBlockAttr } from '../../utils/selectionFormat';
   import { PAGE_FORMAT_CM, formatDimsCm, isNamedFormat, pageDimsCm, sizeSetup, type NamedPageFormat, type PageFormat } from '../../storage/pageFormat';
   import { DEFAULT_MARGINS, marginAxisLabel, withMirrored, type PageMargins } from '../../storage/pageMargins';
@@ -107,6 +107,7 @@
 
   let colState = $derived(columnState(tick >= 0 && editor ? editor.state : null));
   let canBreak = $derived(tick >= 0 && !!editor?.can().insertPageBreak());
+  let canSection = $derived(tick >= 0 && !!editor && !!sectionBreakHere(editor.state));
 
   // An indent counted in characters shows here in cm, at the cursor block's size.
   let indentLeft = $derived.by(() => {
@@ -229,7 +230,7 @@
     <hr />
     <div class="im-label">{t().ribbon.sectionBreak}</div>
     {#each SECTION_STARTS as start, i}
-      <button data-cmd={i === 0 ? 'sectionBreak' : `sectionBreak-${start}`} title={start === 'odd' || start === 'even' ? t().ribbon.startsOnHint : undefined} onclick={() => addSectionBreak(start)}>
+      <button data-cmd={i === 0 ? 'sectionBreak' : `sectionBreak-${start}`} disabled={!canSection} title={!canSection ? t().toolbarExpanded.sectionBreakNotHere : start === 'odd' || start === 'even' ? t().ribbon.startsOnHint : undefined} onclick={() => addSectionBreak(start)}>
         {sectionStartLabel(t().ribbon, start)}
       </button>
     {/each}

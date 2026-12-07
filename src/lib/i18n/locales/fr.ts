@@ -699,6 +699,7 @@ const fr: Messages = {
     noteNotInHf: 'Les notes ne sont pas disponibles dans les en-têtes et pieds de page',
     breaksNotInHf: 'Les sauts ne sont pas disponibles dans les en-têtes et pieds de page',
     pageBreakNotHere: 'Un saut de page ne peut se placer que dans le corps du texte ou dans une liste',
+    sectionBreakNotHere: 'Une section commence à un paragraphe, un titre, un tableau ou une table du corps du texte, pas au premier',
     captionNotInHf: 'Les légendes ne sont pas disponibles dans les en-têtes et pieds de page',
     citationNotInHf: 'Les citations ne sont pas disponibles dans les en-têtes et pieds de page',
     bookmarkNotInHf: 'Les signets ne sont pas disponibles dans les en-têtes et pieds de page',

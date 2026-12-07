@@ -693,6 +693,7 @@ const ko: Messages = {
     noteNotInHf: '머리글/바닥글에는 각주와 미주를 넣을 수 없습니다',
     breaksNotInHf: '머리글/바닥글에는 나누기를 넣을 수 없습니다',
     pageBreakNotHere: '페이지 나누기는 본문이나 목록에만 넣을 수 있습니다',
+    sectionBreakNotHere: '구역은 본문의 단락, 제목, 표 또는 목차에서 시작하며 첫 번째에서는 시작할 수 없습니다',
     captionNotInHf: '머리글/바닥글에는 캡션을 넣을 수 없습니다',
     citationNotInHf: '머리글/바닥글에는 인용을 넣을 수 없습니다',
     bookmarkNotInHf: '머리글/바닥글에는 책갈피를 넣을 수 없습니다',

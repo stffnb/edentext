@@ -688,6 +688,7 @@ const id: Messages = {
     noteNotInHf: 'Catatan kaki dan catatan akhir tidak tersedia di header/footer',
     breaksNotInHf: 'Hentian tidak tersedia di header/footer',
     pageBreakNotHere: 'Hentian halaman hanya bisa di teks utama atau di daftar',
+    sectionBreakNotHere: 'Bagian dimulai pada paragraf, judul, tabel, atau indeks di isi dokumen, bukan pada yang pertama',
     captionNotInHf: 'Keterangan tidak tersedia di header/footer',
     citationNotInHf: 'Kutipan tidak tersedia di header/footer',
     bookmarkNotInHf: 'Bookmark tidak tersedia di header/footer',
