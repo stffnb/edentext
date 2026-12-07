@@ -97,6 +97,74 @@ describe('localPastedHtml', () => {
   });
 });
 
+// Clipboard HTML and RTF as Microsoft Word writes them, cut down to what matters.
+describe('a paste from Word', () => {
+  const marker = (font: string, text: string) => `<!--[if !supportLists]--><span style='font-family:${font}'><span style='mso-list:Ignore'>${text}<span style='font:7.0pt "Times New Roman"'>&nbsp;&nbsp;&nbsp; </span></span></span><!--[endif]-->`;
+  const item = (list: string, level: number, mark: string, text: string, cls = 'MsoListParagraphCxSpMiddle') =>
+    `<p class=${cls} style='margin-left:${36 * level}.0pt;mso-add-space:auto;text-indent:-18.0pt;mso-list:${list} level${level} lfo1'>${mark}<span lang=EN-US>${text}<o:p></o:p></span></p>`;
+  const page = (style: string, body: string) => `<html xmlns:o="urn:schemas-microsoft-com:office:office"><head><meta name=Generator content="Microsoft Word 15"><style><!--
+p.MsoListParagraph {margin-left:36.0pt;}
+${style}
+--></style></head><body lang=EN-US><!--StartFragment-->${body}<!--EndFragment--></body></html>`;
+  const parse = (html: string) => PMDOMParser.fromSchema(schema).parse(new DOMParser().parseFromString(localPastedHtml(html), 'text/html').body);
+  const lists = (doc: ReturnType<typeof parse>) => {
+    const out: string[] = [];
+    doc.forEach(function walk(n) {
+      if (n.type.name === 'bulletList' || n.type.name === 'orderedList') {
+        out.push(`${n.type.name}${n.attrs.start > 1 ? `@${n.attrs.start}` : ''}${n.attrs.listStyleType ? `:${n.attrs.listStyleType}` : ''}[`);
+        n.forEach((li) => { out.push(li.firstChild!.textContent); li.forEach((c, _o, i) => { if (i) walk(c); }); });
+        out.push(']');
+      } else out.push(n.textContent);
+    });
+    return out.join(' ');
+  };
+
+  it('turns its list paragraphs into lists by the kind, level and count each list defines', () => {
+    const style = `@list l0:level1 {mso-level-number-format:bullet;mso-level-text:\\F0B7;font-family:Symbol;}
+@list l0:level2 {mso-level-number-format:bullet;mso-level-text:o;font-family:"Courier New";}
+@list l1:level1 {mso-level-tab-stop:none;text-indent:-18.0pt;}
+@list l1:level2 {mso-level-number-format:alpha-lower;}
+@list l2:level1 {mso-level-number-format:roman-upper;mso-level-text:"%1\\)";}`;
+    const doc = parse(page(style, item('l0', 1, marker('Symbol', '·'), 'Apples', 'MsoListParagraphCxSpFirst')
+      + item('l0', 2, marker('"Courier New"', 'o'), 'Green') + item('l0', 1, marker('Symbol', '·'), 'Pears', 'MsoListParagraphCxSpLast')
+      + '<p class=MsoNormal>Between</p>'
+      + item('l1', 1, marker('Calibri', '1.'), 'First') + item('l1', 2, marker('Calibri', 'a.'), 'Sub') + item('l1', 1, marker('Calibri', '2.'), 'Second')
+      + item('l2', 1, marker('Calibri', 'I)'), 'Roman')
+      + '<p class=MsoNormal>Again</p>' + item('l1', 1, marker('Calibri', '3.'), 'Third')));
+    expect(lists(doc)).toBe('bulletList[ Apples bulletList[ Green ] Pears ] Between orderedList[ First orderedList[ Sub ] Second ]'
+      + ' orderedList:upper-roman-paren[ Roman ] Again orderedList@3[ Third ]');
+  });
+
+  it('reads the kind off the marker where the style block is missing', () => {
+    const doc = parse(`<body>${item('l3', 1, marker('Symbol', '·'), 'Dot')}${item('l3', 1, marker('Symbol', '·'), 'Dash')}<p>x</p>${item('l4', 1, marker('Calibri', 'a)'), 'Letter')}</body>`);
+    expect(lists(doc)).toBe('bulletList[ Dot Dash ] x orderedList:lower-alpha-paren[ Letter ]');
+  });
+
+  // A 1x1 PNG, as RTF writes picture bytes: hex beside the picture's own control words.
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+  const hex = Buffer.from(png, 'base64').toString('hex').replace(/(.{64})/g, '$1\r\n');
+  const pict = `{\\*\\shppict{\\pict{\\*\\picprop\\shplid1025{\\sp{\\sn shapeType}{\\sv 75}}}\\picscalex100\\picscaley100\\picw26\\pich26\\picwgoal15\\pichgoal15\\pngblip\\bliptag-1460232473{\\*\\blipuid a8f5b4e7c0c3e8d1a8f5b4e7c0c3e8d1}${hex}}}`
+    + '{\\nonshppict{\\pict\\picscalex100\\picw26\\pich26\\wmetafile8 010009000003}}';
+  const rtf = `{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\pard Before ${pict} middle ${pict}\\par}`;
+  const img = (n: number) => `<!--[if gte vml 1]><v:shape id="Picture_x0020_${n}"><v:imagedata src="file:///C:/Users/x/AppData/Local/Temp/msohtmlclip1/01/clip_image00${n}.png" o:title=""/></v:shape><![endif]--><!--[if !vml]--><img width=20 height=20 src="file:///C:/Users/x/AppData/Local/Temp/msohtmlclip1/01/clip_image00${n}.png" alt="Pic ${n}" v:shapes="Picture_x0020_${n}"><!--[endif]-->`;
+  const html = page('', `<p class=MsoNormal>Before ${img(1)} middle ${img(2)}</p>`);
+  const pasting = (data: string, run: () => void) => {
+    window.dispatchEvent(Object.assign(new Event('paste'), { clipboardData: { getData: (t: string) => (t === 'text/rtf' ? data : '') } }));
+    run();
+  };
+  const pictures = (doc: ReturnType<typeof parse>) => {
+    const out: string[] = [];
+    doc.descendants((n) => { if (n.type.name === 'image') out.push(n.attrs.src.slice(0, 22)); });
+    return { out, text: doc.textContent };
+  };
+
+  it('takes its pictures from the clipboard RTF in order, and leaves the alt text where that cannot be matched', () => {
+    pasting(rtf, () => expect(pictures(parse(html))).toEqual({ out: ['data:image/png;base64,', 'data:image/png;base64,'], text: 'Before  middle ' }));
+    pasting(`{\\rtf1 ${pict}}`, () => expect(pictures(parse(html))).toEqual({ out: [], text: 'Before Pic 1 middle Pic 2' }));
+    expect(pictures(parse(html))).toEqual({ out: [], text: 'Before Pic 1 middle Pic 2' });
+  });
+});
+
 describe('plainPastedSpaces', () => {
   it('gives a block joined only by no-break spaces plain ones', () => {
     const out = plainPastedSpaces(slice(para('the\u00a0the\u00a0end'), para('10\u00a0ms and more')));

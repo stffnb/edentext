@@ -5,6 +5,7 @@ import { Transform } from '@tiptap/pm/transform';
 import type { EditorView } from '@tiptap/pm/view';
 import { inNote } from './extensions/notes';
 import { RECORDING } from './extensions/trackChanges';
+import { wordLists, wordPictures } from './wordPaste';
 
 const LOCAL_IMAGE_SRC = /^(?:data:|idb:)/i;
 
@@ -237,14 +238,18 @@ export const holdsPictureSquare = (doc: PMNode): boolean => {
  * Clipboard HTML ready for the schema. A web picture becomes a grey square while `target`'s
  * client fetches it once; with no target, or no address to fetch, its alt text stands in
  * and the wrappers it alone filled go. Failures ride `PASTE_NOTICE_EVENT`, once per paste.
+ * Word's lists and pictures are first put in a browser's shape (`wordPaste.ts`).
  */
 export function localPastedHtml(html: string, target?: PasteTarget): string {
-  if (!/<img\b|\balign=/i.test(html)) return html;
+  if (!/<img\b|\balign=|mso-list:/i.test(html)) return html;
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const base = doc.querySelector('base[href]')?.getAttribute('href') ?? null;
+  const lists = wordLists(doc);
   let dropped = 0;
   const ids: string[] = [];
-  for (const img of Array.from(doc.querySelectorAll('img'))) {
+  const imgs = Array.from(doc.querySelectorAll('img'));
+  const recovered = wordPictures(imgs);
+  for (const img of imgs) {
     const src = img.getAttribute('src')?.trim() ?? '';
     if (LOCAL_IMAGE_SRC.test(src)) continue;
     const url = target ? webUrl(src, base) : null;
@@ -277,7 +282,7 @@ export function localPastedHtml(html: string, target?: PasteTarget): string {
   const aligned = Array.from(doc.querySelectorAll<HTMLElement>(ALIGNED)).filter((el) => !el.style.textAlign
     && /^(?:left|center|right|justify)$/i.test(el.getAttribute('align') ?? ''));
   for (const el of aligned) el.style.textAlign = el.getAttribute('align')!.toLowerCase();
-  if (!dropped && !aligned.length && !ids.length) return html;
+  if (!dropped && !aligned.length && !ids.length && !lists && !recovered) return html;
   if (!ids.length) notify(dropped);
   else void Promise.all(ids.map(async (id) => {
     const data = await fetchPicture(pending.get(id)!.url);
