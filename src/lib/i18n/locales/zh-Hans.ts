@@ -1500,6 +1500,8 @@ const zhHans: Messages = {
     chars: '字符',
     flowHint: '这些选项决定段落可以在哪里跨页断开。',
     tabsButton: '制表位…',
+    outlineLevel: '大纲级别',
+    outlineBody: '正文文本',
   },
   tabsDialog: {
     clearAll: '全部清除',

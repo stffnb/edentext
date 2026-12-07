@@ -6,6 +6,7 @@
   import { t } from '../i18n/i18n.svelte';
   import { blockFontSize } from '../utils/fontSize';
   import { atLeastPt, atLeastValue, exactPt } from '../utils/lineSpacing';
+  import { MAX_HEADING_LEVEL } from '../styles/headings';
 
   type Unit = 'cm' | 'chars';
   type Field = 'left' | 'right' | 'first';
@@ -83,6 +84,10 @@
     const value = lineKind === 'fixed' ? `${v}pt` : lineKind === 'atLeast' ? atLeastValue(v) : String(Math.min(v, 10));
     editor?.chain().focus().setLineHeight(value).run();
   }
+
+  // A heading's level, '' for body text; a selection's first block answers for it.
+  let outlineLevel = $derived(tick >= 0 && editor?.isActive('heading') ? String(editor.getAttributes('heading').level ?? 1) : '');
+  const LEVELS = Array.from({ length: MAX_HEADING_LEVEL }, (_, i) => i + 1);
 
   let breakBefore = $derived(read<string | null>('breakBefore', null) === 'page');
   // widowControl is on unless a paragraph turned it off; the other two are off unless set.
@@ -179,6 +184,14 @@
             <option value="">{t().paragraphDialog.dirPage}</option>
             <option value="ltr">{t().paragraphDialog.dirLtr}</option>
             <option value="rtl">{t().paragraphDialog.dirRtl}</option>
+          </select>
+        </label>
+
+        <label class="row">
+          <span>{t().paragraphDialog.outlineLevel}</span>
+          <select value={outlineLevel} onchange={(e) => { const v = (e.currentTarget as HTMLSelectElement).value; editor?.chain().focus().setOutlineLevel(v ? Number(v) : null).run(); }}>
+            <option value="">{t().paragraphDialog.outlineBody}</option>
+            {#each LEVELS as l}<option value={String(l)}>{t().navigator.levelN(l)}</option>{/each}
           </select>
         </label>
 

@@ -1498,6 +1498,8 @@ const it: Messages = {
     chars: 'car.',
     flowHint: 'Queste opzioni stabiliscono dove il paragrafo può essere diviso tra le pagine.',
     tabsButton: 'Tabulazioni…',
+    outlineLevel: 'Livello struttura',
+    outlineBody: 'Corpo del testo',
   },
   tabsDialog: {
     clearAll: 'Elimina tutte',

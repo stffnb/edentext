@@ -97,6 +97,8 @@ let docLangTag = 'en-US';
 // table style without threading it through every helper (mirrors odt.ts).
 let exportSheet: StyleSheet = builtinStyleSheet();
 let exportSpacingModel: SpacingModel = 'add';
+// Whether the export in flight has chapter numbering (`num-outline`).
+let exportOutline = false;
 // The page's direction, which the document defaults carry as w:bidi: a block is
 // right-to-left by its own `dir`, else by the page.
 let exportPageRtl = false;
@@ -3389,6 +3391,16 @@ function paraBordersOf(attrs: TiptapNode['attrs']) {
   return Object.keys(out).length ? out : undefined;
 }
 
+// A heading in a style outside the chapter numbering (an outline level set on body text)
+// is still numbered with the chapters, as the editor and LibreOffice number it; the
+// numbering's style binding cannot reach it, so it names the list itself.
+function outlineItemOf(node: TiptapNode, opts: ParaOpts): ParaOpts['numbering'] {
+  if (!exportOutline || opts.inCell || node.type !== 'heading') return undefined;
+  const style = node.attrs?.styleName;
+  if (typeof style !== 'string' || !style || exportSheet.paragraph[style]?.outlineLevel) return undefined;
+  return { reference: 'num-outline', level: Math.min(9, Number(node.attrs?.level) || 1) - 1 };
+}
+
 // A block's w:pPr; a recorded format change writes the earlier one with the same builder.
 function paragraphProps(node: TiptapNode, opts: ParaOpts): IParagraphPropertiesOptions {
   const attrs = node.attrs ?? {};
@@ -3419,7 +3431,9 @@ function paragraphProps(node: TiptapNode, opts: ParaOpts): IParagraphPropertiesO
     pageBreakBefore: attrs.breakBefore === 'page' || undefined,
     // w:outlineLvl — the locale- and name-independent heading signal. A heading wearing
     // a style of its own ("Appendix 1") has nothing else that says what level it is.
-    outlineLevel: node.type === 'heading' ? ((attrs.level as number) ?? 1) - 1 : undefined,
+    // A heading style's paragraph that is body text says so (9), or Word takes the style's level.
+    outlineLevel: node.type === 'heading' ? ((attrs.level as number) ?? 1) - 1
+      : node.type === 'paragraph' && exportSheet.paragraph[styleOf(node)]?.outlineLevel ? 9 : undefined,
     widowControl: attrs.widowControl === false ? false : undefined,
     keepNext: typeof attrs.keepNext === 'boolean' ? attrs.keepNext : undefined,
     keepLines: attrs.keepLines === true || undefined,
@@ -3428,7 +3442,7 @@ function paragraphProps(node: TiptapNode, opts: ParaOpts): IParagraphPropertiesO
     tabStops: stops.length
       ? stops.map((s) => ({ type: DOCX_TAB_TYPE[s.align], position: cmToTwip(s.pos), leader: DOCX_LEADER[s.leader ?? ''] }))
       : undefined,
-    numbering: opts.numbering,
+    numbering: opts.numbering ?? outlineItemOf(node, opts),
     shading: paraShadingOf(attrs),
     border: paraBordersOf(attrs),
   };
@@ -4331,6 +4345,7 @@ export async function buildDocx(
   const num = new Numbering();
   // Registered before the body walk, so its abstract keeps a stable place in the config.
   const outlineIndex = outlineIsEmpty(styles.outline) ? -1 : num.outlineRef(styles.outline!);
+  exportOutline = outlineIndex >= 0;
   const { w: pageWidthCm, h: pageHeightCm } = pageDimsCm(pageFormat, orientation);
   const contentWidthCm = pageWidthCm - margins.left - margins.right;
 

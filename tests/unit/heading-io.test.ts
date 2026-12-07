@@ -285,3 +285,28 @@ describe('a list on a heading', () => {
     expect(back.styles?.outline ?? null).toBeNull();
   });
 });
+
+// An outline level is set on any paragraph by making it a heading in its own style; a
+// heading style's paragraph taken out of the outline stays a paragraph in that style.
+describe('outline level apart from the style', () => {
+  const sheet = builtinStyleSheet();
+  sheet.outline = decimalOutline();
+  const doc: N = { type: 'doc', content: [
+    { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Chapter' }] },
+    { type: 'heading', attrs: { level: 2, styleName: 'Quotations' }, content: [{ type: 'text', text: 'Quote with level' }] },
+    { type: 'paragraph', attrs: { styleName: 'Heading 1' }, content: [{ type: 'text', text: 'Heading style, body text' }] },
+  ] };
+  const blocks = (d: N) => d.content.map((b: N) => [b.type, b.attrs?.level ?? null, b.attrs?.styleName ?? null]);
+  const want = [['heading', 1, null], ['heading', 2, 'Quotations'], ['paragraph', null, 'Heading 1']];
+
+  it('round-trips through ODT and DOCX', async () => {
+    expect(blocks(importOdt(await buildOdt(doc, undefined, undefined, undefined, undefined, undefined, sheet)).content)).toEqual(want);
+    const docx = await buildDocx(doc, margins, 'portrait', undefined, null, 'A4', sheet);
+    expect(blocks(importDocx(docx).content)).toEqual(want);
+    // Word numbers the level-2 quote with the chapters, as the editor does.
+    const xml = strFromU8(unzipSync(docx)['word/document.xml']);
+    const quote = /<w:p\b(?:(?!<\/w:p>).)*Quote with level/s.exec(xml)![0];
+    expect(quote).toMatch(/<w:numPr><w:ilvl w:val="1"\/>/);
+    expect(/<w:p\b(?:(?!<\/w:p>).)*Heading style, body text/s.exec(xml)![0]).toMatch(/<w:outlineLvl w:val="9"\/>/);
+  });
+});

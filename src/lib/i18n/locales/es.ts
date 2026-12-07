@@ -1501,6 +1501,8 @@ const es: Messages = {
     chars: 'car.',
     flowHint: 'Estas opciones determinan dónde puede dividirse el párrafo entre páginas.',
     tabsButton: 'Tabulaciones…',
+    outlineLevel: 'Nivel de esquema',
+    outlineBody: 'Texto independiente',
   },
   tabsDialog: {
     clearAll: 'Eliminar todas',

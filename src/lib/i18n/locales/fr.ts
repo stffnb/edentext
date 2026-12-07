@@ -1509,6 +1509,8 @@ const fr: Messages = {
     chars: 'car.',
     flowHint: 'Ces options déterminent où le paragraphe peut être coupé entre les pages.',
     tabsButton: 'Tabulations…',
+    outlineLevel: 'Niveau hiérarchique',
+    outlineBody: 'Corps de texte',
   },
   tabsDialog: {
     clearAll: 'Tout supprimer',

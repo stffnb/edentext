@@ -1502,6 +1502,8 @@ const ko: Messages = {
     chars: '글자',
     flowHint: '단락이 페이지 사이에서 나뉠 수 있는 위치를 지정합니다.',
     tabsButton: '탭…',
+    outlineLevel: '개요 수준',
+    outlineBody: '본문',
   },
   tabsDialog: {
     clearAll: '모두 지우기',

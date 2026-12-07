@@ -1134,7 +1134,11 @@ function paragraphNum(el: Element, ctx: Ctx): { numId: number; ilvl: number } | 
     if (!ctx.headingNumPr.has(level)) ctx.headingNumPr.set(level, np);
     return null;
   }
-  np ??= styleNp;
+  // A heading style's paragraph taken out of the outline (direct w:outlineLvl 9) is not
+  // its chapter numbering's item; only a list the paragraph names itself counts.
+  const sid = ps ? wVal(ps) : null;
+  const styleOl = sid ? ctx.styles.styleOutlineLvl(sid) : null;
+  if (!(sid && (/^Heading\s?(10|[1-9])$/i.test(sid) || (styleOl != null && styleOl >= 0 && styleOl <= 8)))) np ??= styleNp;
   return np && np.numId !== 0 ? np : null; // numId 0 = "no list"
 }
 
@@ -2035,12 +2039,18 @@ function paragraphMarkFont(ppr: Element | null, ctx: Ctx, baseRun: RunProps, def
   };
 }
 
-// Heading + clamped level. Detect via the paragraph style id (fast path for our own
-// files / English Word), then the style's resolved outline level (locale-independent,
-// catches LibreOffice/localized heading styles), then a direct paragraph outline level.
+// Heading + clamped level. Detect via a direct paragraph outline level, then the
+// paragraph style id (fast path for our own files / English Word), then the style's
+// resolved outline level (locale-independent, catches LibreOffice/localized heading styles).
 function headingLevelOf(ppr: Element | null, ctx: Ctx): number | null {
   const clamp = (n: number) => Math.min(MAX_HEADING_LEVEL, Math.max(1, n));
   if (!ppr) return null;
+  // A direct level beats the style's: 9 is body text, a heading style's paragraph taken
+  // out of the outline (LibreOffice writes it for a `text:p` in a heading style).
+  const olEl = fc(ppr, 'outlineLvl');
+  const n = olEl ? parseInt(wVal(olEl) ?? '', 10) : NaN;
+  if (Number.isFinite(n) && n >= 0 && n <= 8) return clamp(n + 1);
+  if (n === 9) return null;
   const ps = fc(ppr, 'pStyle');
   const id = ps ? wVal(ps) : null;
   if (id) {
@@ -2049,9 +2059,6 @@ function headingLevelOf(ppr: Element | null, ctx: Ctx): number | null {
     const ol = ctx.styles.styleOutlineLvl(id);
     if (ol != null && ol >= 0 && ol <= 8) return clamp(ol + 1);
   }
-  const olEl = fc(ppr, 'outlineLvl');
-  const n = olEl ? parseInt(wVal(olEl) ?? '', 10) : NaN;
-  if (Number.isFinite(n) && n >= 0 && n <= 8) return clamp(n + 1);
   return null;
 }
 

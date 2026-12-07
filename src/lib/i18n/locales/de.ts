@@ -1506,6 +1506,8 @@ const de: Messages = {
     chars: 'Zchn',
     flowHint: 'Diese Optionen bestimmen, wo der Absatz am Seitenende umbrochen werden darf.',
     tabsButton: 'Tabstopps…',
+    outlineLevel: 'Gliederungsebene',
+    outlineBody: 'Textkörper',
   },
   tabsDialog: {
     clearAll: 'Alle löschen',

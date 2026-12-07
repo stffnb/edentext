@@ -1515,6 +1515,8 @@ const uk: Messages = {
     chars: 'симв.',
     flowHint: 'Тут задається, де абзац можна розірвати між сторінками.',
     tabsButton: 'Табуляція…',
+    outlineLevel: 'Рівень структури',
+    outlineBody: 'Основний текст',
   },
   tabsDialog: {
     clearAll: 'Видалити всі',

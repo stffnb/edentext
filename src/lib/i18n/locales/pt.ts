@@ -1499,6 +1499,8 @@ const pt: Messages = {
     chars: 'car.',
     flowHint: 'Estas opções determinam onde o parágrafo pode ser dividido entre páginas.',
     tabsButton: 'Tabulações…',
+    outlineLevel: 'Nível de destaque',
+    outlineBody: 'Corpo do texto',
   },
   tabsDialog: {
     clearAll: 'Limpar tudo',

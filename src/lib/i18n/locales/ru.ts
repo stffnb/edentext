@@ -1515,6 +1515,8 @@ const ru: Messages = {
     chars: 'симв.',
     flowHint: 'Здесь задаётся, где абзац можно разорвать между страницами.',
     tabsButton: 'Табуляция…',
+    outlineLevel: 'Уровень структуры',
+    outlineBody: 'Основной текст',
   },
   tabsDialog: {
     clearAll: 'Удалить все',

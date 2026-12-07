@@ -18,6 +18,9 @@ const DIRECT_ATTRS = [
   'backgroundColor', 'borderTop', 'borderRight', 'borderBottom', 'borderLeft',
 ];
 
+// A block in these renders by its level alone and carries no style name, so an outline
+// level would change how it looks; notes and zones are no part of the outline.
+const OUTLINE_FREE = new Set(['tableCell', 'tableHeader', 'listItem', 'note']);
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -27,6 +30,8 @@ declare module '@tiptap/core' {
       clearCharacterFormatting: () => ReturnType;
       clearParagraphFormatting: () => ReturnType;
       applyNextStyle: (before: PMNode) => ReturnType;
+      /** An outline level (1–10) for the selected blocks, null for body text; the style stays. */
+      setOutlineLevel: (level: number | null) => ReturnType;
     };
   }
 }
@@ -94,6 +99,34 @@ export const ParagraphStyle = Extension.create<{ types: string[]; sheet: () => S
         const styleName = target === DEFAULT_STYLE && !level ? null : target;
         if (dispatch) tr.setNodeMarkup($pos.before(), type, { ...block.attrs, styleName, ...(level ? { level } : {}) });
         return true;
+      },
+
+      // A block with an outline level is a heading, whatever its style; it keeps the
+      // style it shows (a heading without one shows its level's), and keep with next,
+      // a heading's default, stays what it was.
+      setOutlineLevel: (level: number | null) => ({ tr, dispatch, state }) => {
+        const { heading, paragraph } = state.schema.nodes;
+        if (!heading || !paragraph) return false;
+        const { from, to } = state.selection;
+        let changed = false;
+        state.doc.nodesBetween(from, to, (node, pos) => {
+          if (node.type !== heading && node.type !== paragraph) return true;
+          const $pos = state.doc.resolve(pos);
+          for (let d = $pos.depth; d > 0; d--) if (OUTLINE_FREE.has($pos.node(d).type.name)) return false;
+          const a = node.attrs;
+          const was = node.type === heading ? Number(a.level) || 1 : null;
+          if (was === level) return false;
+          const named = a.styleName ?? (was != null ? headingStyleName(was) : DEFAULT_STYLE);
+          const styleName = level == null && named === DEFAULT_STYLE ? null : named;
+          const attrs = level == null
+            ? { ...a, styleName, keepNext: a.keepNext === false ? null : true }
+            : was == null ? { ...a, styleName, level, keepNext: a.keepNext === true ? null : false } : { ...a, styleName, level };
+          tr.setNodeMarkup(pos, level == null ? paragraph : heading, attrs);
+          changed = true;
+          return false;
+        });
+        if (changed && dispatch) dispatch(tr);
+        return changed;
       },
 
       // Word/LibreOffice Ctrl+M: drop hard formatting, keep the style assignment.

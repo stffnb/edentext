@@ -1516,6 +1516,8 @@ const en = {
     chars: 'chars',
     flowHint: 'These control where the paragraph may be split across pages.',
     tabsButton: 'Tabs…',
+    outlineLevel: 'Outline level',
+    outlineBody: 'Body text',
   },
   tabsDialog: {
     clearAll: 'Clear All',

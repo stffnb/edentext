@@ -1518,6 +1518,8 @@ const ar: Messages = {
     chars: 'حرف',
     flowHint: 'تتحكم هذه الخيارات في المواضع التي يجوز فيها تقسيم الفقرة بين الصفحات.',
     tabsButton: 'علامات الجدولة…',
+    outlineLevel: 'مستوى المخطط التفصيلي',
+    outlineBody: 'نص أساسي',
   },
   tabsDialog: {
     clearAll: 'مسح الكل',

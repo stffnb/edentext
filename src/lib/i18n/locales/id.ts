@@ -1497,6 +1497,8 @@ const id: Messages = {
     chars: 'karakter',
     flowHint: 'Opsi ini mengatur di mana paragraf boleh terpisah antarhalaman.',
     tabsButton: 'Tab…',
+    outlineLevel: 'Tingkat kerangka',
+    outlineBody: 'Teks isi',
   },
   tabsDialog: {
     clearAll: 'Hapus Semua',

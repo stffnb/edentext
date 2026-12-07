@@ -1502,6 +1502,8 @@ const ja: Messages = {
     chars: '字',
     flowHint: '段落をページ間で分割できる位置を指定します。',
     tabsButton: 'タブ…',
+    outlineLevel: 'アウトライン レベル',
+    outlineBody: '本文',
   },
   tabsDialog: {
     clearAll: 'すべてクリア',

@@ -22,6 +22,14 @@ use resolved formatting because their style plumbing cannot be applied as a docu
 named style. `setParagraphStyle` changes block type for an outline style while retaining direct
 formatting. Clearing direct formatting keeps the named style and hyperlinks.
 
+An **outline level apart from the style** (the paragraph dialog's Outline level, `setOutlineLevel`)
+is a `heading` node in a non-outline style, so the navigator, the indexes and the chapter numbering
+take it; body text is a `paragraph` in a heading style. Each keeps the style it showed, and keep
+with next stays as it was. ODF writes the first as `text:h` in its own style and reads a `text:p` in
+a heading style as the second (as LibreOffice does); DOCX writes `w:outlineLvl` (9 for body text),
+a direct one beating the style's on import, and numbers the first with the chapters through its
+own `w:numPr`, as LibreOffice writes it. Not in a cell, list item or note (they carry no style).
+
 Enter at the end of a block opens one in the style's `next` (`applyNextStyle`, run by the split in
 `pageBreak.ts`), a heading if that style has an outline level; no `next` means the style itself,
 as in both formats (ODF `style:next-style-name`, DOCX `w:next`), and a name the sheet lacks means

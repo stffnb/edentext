@@ -73,6 +73,26 @@ describe('heading style name', () => {
     expect(enterAt(styled('Own Heading', 2), 'end')).toEqual(['heading:2:Own Heading', 'heading:2:Own Heading']);
   });
 
+  it('sets an outline level apart from the style, and takes it back', () => {
+    const editor = makeEditor({ type: 'doc', content: [
+      { type: 'paragraph', content: [{ type: 'text', text: 'Ab' }] },
+      { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Cd' }] },
+    ] });
+    editor.commands.setTextSelection(2);
+    expect(editor.commands.setOutlineLevel(3)).toBe(true);
+    editor.commands.setTextSelection(6);
+    editor.commands.setOutlineLevel(null);
+    expect(blocks(editor)).toEqual(['heading:3:Standard', 'paragraph::Heading 1']);
+    expect(outline(editor.state.doc).map((e) => `${e.level}:${e.text}`)).toEqual(['3:Ab']);
+    // A split mid-block keeps both halves in the outline and in the style.
+    editor.commands.setTextSelection(2);
+    editor.commands.splitBlock();
+    expect(blocks(editor).slice(0, 2)).toEqual(['heading:3:Standard', 'heading:3:Standard']);
+    editor.commands.setTextSelection({ from: 1, to: 8 });
+    editor.commands.setOutlineLevel(null);
+    expect(blocks(editor)).toEqual(['paragraph::', 'paragraph::', 'paragraph::Heading 1']);
+  });
+
   it('lists two consecutive headings of one level', () => {
     const editor = makeEditor({ type: 'doc', content: [p('x')] });
     editor.commands.focus('end');

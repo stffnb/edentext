@@ -1516,6 +1516,8 @@ const el: Messages = {
     chars: 'χαρ.',
     flowHint: 'Αυτές οι επιλογές καθορίζουν πού μπορεί να διαιρεθεί η παράγραφος μεταξύ σελίδων.',
     tabsButton: 'Στηλοθέτες…',
+    outlineLevel: 'Επίπεδο διάρθρωσης',
+    outlineBody: 'Σώμα κειμένου',
   },
   tabsDialog: {
     clearAll: 'Διαγραφή όλων',

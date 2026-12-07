@@ -1501,6 +1501,8 @@ const zhHant: Messages = {
     chars: '字元',
     flowHint: '這些選項決定段落可以在哪裡跨頁斷開。',
     tabsButton: '定位點…',
+    outlineLevel: '大綱階層',
+    outlineBody: '本文',
   },
   tabsDialog: {
     clearAll: '全部清除',

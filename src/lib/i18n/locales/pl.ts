@@ -1521,6 +1521,8 @@ const pl: Messages = {
     chars: 'zn.',
     flowHint: 'Te opcje określają, gdzie akapit może zostać podzielony między strony.',
     tabsButton: 'Tabulatory…',
+    outlineLevel: 'Poziom konspektu',
+    outlineBody: 'Tekst podstawowy',
   },
   tabsDialog: {
     clearAll: 'Wyczyść wszystko',
