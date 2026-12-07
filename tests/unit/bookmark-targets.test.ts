@@ -239,4 +239,13 @@ describe('editing a bookmark', () => {
     editor.chain().setTextSelection({ from: rest, to: rest + 4 }).setBookmark('Old').run();
     expect(bookmarks(editor.state.doc).map((b) => [b.name, b.text])).toEqual([['Old', 'rest']]);
   });
+
+  it('takes the word at a bare caret, and refuses an empty paragraph', () => {
+    const editor = make();
+    const rest = bookmarks(editor.state.doc)[0].to + 3;
+    expect(editor.chain().setTextSelection(rest).setBookmark('Here').run()).toBe(true);
+    expect(bookmarks(editor.state.doc).find((b) => b.name === 'Here')?.text).toBe('rest');
+    editor.chain().setTextSelection(editor.state.doc.content.size).insertContent({ type: 'paragraph' }).run();
+    expect(editor.can().setBookmark('None')).toBe(false);
+  });
 });

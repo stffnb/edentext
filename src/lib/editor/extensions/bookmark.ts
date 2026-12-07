@@ -4,6 +4,8 @@ import { TextSelection } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import { inlineText } from './outline';
 import { liveText } from './trackChanges';
+import { wordRangeAt } from './spellCheck';
+import type { EditorState } from '@tiptap/pm/state';
 
 // A bookmark: a named range of text, the target a cross-reference or internal link points
 // at. A mark, not a point node — both formats store a range (ODF text:bookmark-start/-end,
@@ -182,6 +184,17 @@ export function goToTarget(view: EditorView, ref: string): boolean {
 }
 
 // Unique names, document order — the pick list of both dialogs.
+// Where a bookmark set at a bare caret goes: the word there, else the character beside it.
+// The model holds a range, so a point is the smallest one a file can bracket.
+export function bookmarkPlace(state: EditorState): { from: number; to: number } | null {
+  const { $from, from } = state.selection;
+  const word = wordRangeAt(state, from);
+  if (word) return word;
+  if ($from.nodeAfter?.isText) return { from, to: from + 1 };
+  if ($from.nodeBefore?.isText) return { from: from - 1, to: from };
+  return null;
+}
+
 export function bookmarkNames(doc: PMNode): string[] {
   return [...new Set(bookmarks(doc).map((b) => b.name))];
 }
@@ -229,11 +242,18 @@ export const Bookmark = Mark.create({
       // under one name are a single bookmark to both formats.
       setBookmark:
         (name) =>
-        ({ commands }) => {
+        ({ commands, state, tr, dispatch }) => {
           const clean = sanitizeBookmarkName(name);
           if (!clean) return false;
+          if (!state.selection.empty) {
+            commands.removeBookmark(clean);
+            return commands.setMark(this.name, { name: clean });
+          }
+          const at = bookmarkPlace(state);
+          if (!at) return false;
           commands.removeBookmark(clean);
-          return commands.setMark(this.name, { name: clean });
+          if (dispatch) tr.addMark(at.from, at.to, state.schema.marks.bookmark.create({ name: clean }));
+          return true;
         },
       unsetBookmark:
         () =>

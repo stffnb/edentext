@@ -15,7 +15,7 @@
   import IndexDialog from './IndexDialog.svelte';
   import { EDIT_FIELD_EVENT, type EditFieldDetail } from '../editor/extensions/fieldEdit';
   import { OPEN_LINK_DIALOG_EVENT } from '../editor/extensions/link';
-  import { OPEN_BOOKMARK_DIALOG_EVENT, bookmarkNames, findBookmark } from '../editor/extensions/bookmark';
+  import { OPEN_BOOKMARK_DIALOG_EVENT, bookmarkNames, bookmarkPlace, findBookmark } from '../editor/extensions/bookmark';
   import { OPEN_CROSS_REF_DIALOG_EVENT, freshRefName, refRange, refTargets, type RefTarget } from '../editor/extensions/crossReference';
   import { getMarkRange } from '@tiptap/core';
   import { styleSheet } from '../styles/sheet.svelte';
@@ -63,7 +63,8 @@
   let citationOpen = $state(false);
   let indexOpen = $state(false);
 
-  let hasSelection = $derived(tick >= 0 && !!editor && !editor.state.selection.empty);
+  // A bare caret takes the bookmark on the word there (`bookmarkPlace`); an empty paragraph cannot hold one.
+  let canBookmark = $derived(tick >= 0 && !!editor && (!editor.state.selection.empty || !!bookmarkPlace(editor.state)));
   let isLink = $derived(tick >= 0 && !!editor?.isActive('link'));
   // Read for the open dialog only: the names take a walk over the whole document.
   let bmNames = $derived(bookmarkOpen && tick >= 0 && editor ? bookmarkNames(editor.state.doc) : []);
@@ -204,7 +205,7 @@
 </script>
 
 <LinkDialog open={linkOpen} initialUrl={linkUrl} initialText={linkText} places={linkPlaces} canRemove={isLink} onApply={applyLink} onRemove={() => { linkOpen = false; editor?.chain().focus().extendMarkRange('link').unsetLink().run(); }} onClose={() => (linkOpen = false)} />
-<BookmarkDialog open={bookmarkOpen} names={bmNames} canApply={hasSelection} onApply={(n) => { bookmarkOpen = false; editor?.chain().focus().setBookmark(n).run(); }} onRemove={(n) => editor?.chain().focus().removeBookmark(n).run()} onRename={(from, to) => !!editor?.chain().focus().renameBookmark(from, to).run()} onGoTo={goToBookmark} onClose={() => (bookmarkOpen = false)} />
+<BookmarkDialog open={bookmarkOpen} names={bmNames} canApply={canBookmark} onApply={(n) => { bookmarkOpen = false; editor?.chain().focus().setBookmark(n).run(); }} onRemove={(n) => editor?.chain().focus().removeBookmark(n).run()} onRename={(from, to) => !!editor?.chain().focus().renameBookmark(from, to).run()} onGoTo={goToBookmark} onClose={() => (bookmarkOpen = false)} />
 <CrossRefDialog open={crossRefOpen} {editor} {tick} editPos={crossRefPos} onClose={() => { crossRefOpen = false; crossRefPos = null; }} />
 <DateFieldDialog bind:open={dateOpen} {editor} pos={fieldPos} />
 <BibliographyDialog bind:open={citationOpen} {editor} editPos={fieldPos} />
