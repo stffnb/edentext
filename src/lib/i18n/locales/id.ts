@@ -1658,6 +1658,8 @@ const id: Messages = {
     indexEntryPrompt: 'Entri indeks — kata yang dicantumkan di indeks:',
     indexEntryNeedsSelection: 'Pilih kata yang akan dimasukkan ke indeks',
     thisSection: 'Bagian ini',
+    breakMarkSection: 'Hentian bagian (bersambung)',
+    breakMarkSectionPage: 'Hentian bagian (halaman berikutnya)',
     applyTo: 'Terapkan pada',
     wholeDocument: 'Seluruh dokumen',
     likeDocument: 'Seperti dokumen',

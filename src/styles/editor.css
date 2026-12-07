@@ -1667,6 +1667,33 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   color: var(--color-primary);
 }
 
+/* A break before a top-level paragraph or heading shows as a dotted line with its name,
+   lifted above the block and out of flow, so no line moves. Not in a list item (its
+   ::before is the marker) and not inside columns (see the next rule). */
+.paper.show-formatting-marks .tiptap > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):is([data-page-break-before], [data-section-break])::before {
+  content: var(--break-mark-page);
+  display: block;
+  position: absolute;
+  transform: translateY(-100%);
+  min-width: 45%;
+  border-bottom: 1px dotted var(--color-primary);
+  color: var(--color-primary);
+  font: 400 10px/14px var(--font-sans);
+  letter-spacing: 0;
+  text-indent: 0;
+  text-align: center;
+  text-transform: none;
+  white-space: nowrap;
+  user-select: none;
+  pointer-events: none;
+}
+.paper.show-formatting-marks .tiptap > [data-section-break]::before {
+  content: var(--break-mark-section);
+}
+.paper.show-formatting-marks .tiptap > [data-section-break][data-page-break-before]::before {
+  content: var(--break-mark-section-page);
+}
+
 /* In a columns section the mark stays in flow: an out-of-flow pseudo whose containing
    block sits inside a multicol makes Chromium give up balancing it (probed) — the whole
    section then fills like one column. Zero width, so line breaking is unchanged. */

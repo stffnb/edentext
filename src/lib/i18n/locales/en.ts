@@ -1677,6 +1677,8 @@ const en = {
     indexEntryPrompt: 'Index entry — the word the index lists:',
     indexEntryNeedsSelection: 'Select the word to file in the index',
     thisSection: 'This section',
+    breakMarkSection: 'Section break (continuous)',
+    breakMarkSectionPage: 'Section break (next page)',
     applyTo: 'Apply to',
     wholeDocument: 'Whole document',
     likeDocument: 'Like the document',

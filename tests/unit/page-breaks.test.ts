@@ -195,3 +195,69 @@ describe('ODF page break export', () => {
     expect(content).toContain(`<text:p text:style-name="${name}">two`);
   });
 });
+
+// Backspace before a break (Delete from the block above) takes the break and leaves the
+// two paragraphs apart; the section whose break went merges by Word's rule.
+describe('removing a break', () => {
+  const P2 = (text: string, attrs?: N): N => ({ type: 'paragraph', ...(attrs ? { attrs } : {}), content: [{ type: 'text', text }] });
+  const make = async (...content: N[]) => new Editor({
+    element: document.body.appendChild(document.createElement('div')),
+    extensions: (await import('../../src/lib/editor/extensions')).extensions,
+    content: { type: 'doc', content },
+  });
+  const press = (ed: Editor, key: string) =>
+    ed.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  const shape = (ed: Editor) => (ed.getJSON().content as N[]).map((n) => [n.content?.[0]?.text, n.attrs?.breakBefore ?? null, n.attrs?.sectionBreak ?? null]);
+
+  it('Backspace and Delete remove the break without joining the paragraphs', async () => {
+    for (const key of ['Backspace', 'Delete']) {
+      const ed = await make(P2('one'), P2('two', { breakBefore: 'page', sectionBreak: true }));
+      ed.commands.setTextSelection(key === 'Backspace' ? 6 : 4);
+      press(ed, key);
+      expect(shape(ed)).toEqual([['one', null, null], ['two', null, null]]);
+      ed.destroy();
+    }
+  });
+
+  it('reports the section whose break an edit took, not one that only changed', async () => {
+    const { removedSections } = await import('../../src/lib/components/sectionSetup');
+    const ed = await make(P2('one'), P2('two', { sectionBreak: true }), P2('three', { sectionBreak: true, breakBefore: 'page' }));
+    const st = ed.state;
+    expect(removedSections(st.tr.setNodeAttribute(10, 'breakBefore', null))).toEqual([]);
+    expect(removedSections(st.tr.insertText('x', 2))).toEqual([]);
+    expect(removedSections(st.tr.setNodeAttribute(10, 'sectionBreak', null))).toEqual([2]);
+    expect(removedSections(st.tr.join(5))).toEqual([1]);
+    expect(removedSections(st.tr.delete(2, 13))).toEqual([1, 2]);
+    expect(removedSections(st.tr.replaceWith(0, st.doc.content.size, st.schema.nodes.paragraph.create()))).toEqual([]);
+    ed.destroy();
+  });
+
+  it('gives the merged section the setup of the section after the break', async () => {
+    const { mergeSection } = await import('../../src/lib/components/sectionSetup');
+    const { EMPTY_HF_SET } = await import('../../src/lib/storage/headerFooter');
+    const zone = (t: string): N => ({ type: 'doc', content: [P2(t)] });
+    const none = { header: null, footer: null, headerFirst: null, footerFirst: null, headerEven: null, footerEven: null };
+    const first = {
+      margins: { top: 2, bottom: 2, left: 2, right: 2 }, distances: { header: 1.25, footer: 1.25 },
+      differentFirstPage: false, differentOddEven: false, format: 'A4' as const, orientation: 'portrait' as const,
+      zones: { ...none, header: zone('h1') },
+    };
+    const wide = { top: 2, bottom: 2, left: 4, right: 4 };
+    const sets = [
+      { ...EMPTY_HF_SET, header: zone('h1'), headerLinked: true, footerLinked: true, margins: wide, startsOn: 'odd' as const },
+      { ...EMPTY_HF_SET, header: zone('h3'), orientation: 'landscape' as const },
+    ];
+    // The break between sections 2 and 3: the merged one is landscape, shows section 3's
+    // header and still opens on an odd page.
+    const late = mergeSection(sets, first, 2);
+    expect(late.sections).toHaveLength(1);
+    expect(late.sections[0]).toMatchObject({ orientation: 'landscape', header: zone('h3'), startsOn: 'odd', margins: null });
+    expect(late.first).toBe(first);
+    // The break after the first section: the document takes section 2's margins and keeps
+    // its header (section 2 was linked); section 3 keeps the margins it showed.
+    const early = mergeSection(sets, first, 1);
+    expect(early.first).toMatchObject({ margins: wide, orientation: 'portrait', zones: { header: zone('h1') } });
+    expect(early.sections).toHaveLength(1);
+    expect(early.sections[0]).toMatchObject({ orientation: 'landscape', margins: first.margins });
+  });
+});

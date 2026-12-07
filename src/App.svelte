@@ -56,7 +56,7 @@
   import { OPEN_COMPARE_EVENT, OPEN_RECORD_LOCK_EVENT, recordChanges, recordLock, setRecordChanges, setRecordLock } from './lib/storage/trackChanges.svelte';
   import { DEFAULT_NOTE_SETTINGS, type NoteSettings } from './lib/storage/noteSettings';
   import { builtinStyleSheet, setFontClasses, visibleStyles, type StyleFamily, type StyleSheet } from './lib/styles/styleSheet';
-  import { applySetup, setupOf, withSection, type DocSetup } from './lib/components/sectionSetup';
+  import { applySetup, mergeSection, setupOf, withSection, type DocSetup, type FirstSection } from './lib/components/sectionSetup';
   import { pageSetup } from './lib/components/pageSetupScope.svelte';
   import { loadHfDoc, saveHfDoc, hfIsEmpty, spreadMargins, HF_ZONE_KEYS, EMPTY_HF_SET, loadExtraHfSections, saveExtraHfSections, loadHfPictures, linkZones, type HfDoc, type HfZone, type HfSet, type HfDistances } from './lib/storage/headerFooter';
   import { loadDocName, saveDocName, loadDocFormat, saveDocFormat, stripOdtExtension, docNameOfFile, sanitizeNameForFile, deriveFilename, filenameFor, loadDocProtected, saveDocProtected, loadDocFile, saveDocFile, type DocumentFormat } from './lib/storage/documentName';
@@ -378,6 +378,29 @@
     layout.differentFirstPage = out.doc.differentFirstPage;
     layout.differentOddEven = out.doc.differentOddEven;
   };
+
+  // Section breaks deleted in the text: each merged section takes the page setup of the
+  // one that followed the break (sectionSetup.ts `mergeSection`), last break first.
+  function mergeSections(removed: number[]): void {
+    const zones = (): FirstSection['zones'] => ({
+      header: headerDoc, footer: footerDoc, headerFirst: headerFirstDoc, footerFirst: footerFirstDoc,
+      headerEven: headerEvenDoc, footerEven: footerEvenDoc,
+    });
+    const was: FirstSection = { ...docSetup, format: layout.pageFormat, orientation: layout.pageOrientation, zones: zones() };
+    let out = { sections: extraHfSections, first: was };
+    for (const k of removed.slice().sort((a, b) => b - a)) out = mergeSection(out.sections, out.first, k);
+    if (out.sections === extraHfSections) return;
+    hfActive = null;
+    extraHfSections = out.sections;
+    const f = out.first;
+    if (f === was) return;
+    layout.pageMargins = f.margins; layout.hfDistances = f.distances;
+    layout.differentFirstPage = f.differentFirstPage; layout.differentOddEven = f.differentOddEven;
+    layout.pageFormat = f.format; layout.pageOrientation = f.orientation;
+    headerDoc = f.zones.header; footerDoc = f.zones.footer;
+    headerFirstDoc = f.zones.headerFirst; footerFirstDoc = f.zones.footerFirst;
+    headerEvenDoc = f.zones.headerEven; footerEvenDoc = f.zones.footerEven;
+  }
 
   // What the assistant may set beside the text. An open zone editor keeps its own copy,
   // so it closes first; a first-page or even-page zone switches its variant on.
@@ -2686,6 +2709,7 @@
     {zoom}
     onZoom={setZoom}
     onPageMargins={(m) => (layout.pageMargins = m)}
+    onSectionsRemoved={mergeSections}
     {showFormattingMarks}
     {showFieldShading}
     {showPageLabels}

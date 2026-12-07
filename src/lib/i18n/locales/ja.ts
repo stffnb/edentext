@@ -1663,6 +1663,8 @@ const ja: Messages = {
     indexEntryPrompt: '索引項目 (索引に載せる語):',
     indexEntryNeedsSelection: '索引に登録する語を選択してください',
     thisSection: 'このセクション',
+    breakMarkSection: 'セクション区切り (現在の位置から開始)',
+    breakMarkSectionPage: 'セクション区切り (次のページから開始)',
     applyTo: '適用先',
     wholeDocument: '文書全体',
     likeDocument: '文書と同じ',

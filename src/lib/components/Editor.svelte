@@ -44,7 +44,9 @@ import { DEFAULT_LINE_GRID, type LineGrid } from '../storage/lineGrid';
 import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
   import Ruler from './Ruler.svelte';
   import VerticalRuler from './VerticalRuler.svelte';
-  import { sectionAt, sectionCount, withSectionProps } from './sectionSetup';
+  import { removedSections, sectionAt, sectionCount, withSectionProps } from './sectionSetup';
+  import { ySyncPluginKey } from '@tiptap/y-tiptap';
+  import { isUndoRedo } from '../editor/undo';
   import { pageSetup } from './pageSetupScope.svelte';
   import { reading } from '../collab/reading.svelte';
   import { saveDocument, loadDocument, markDocumentLoaded, docWithoutDefaults } from '../storage/autosave';
@@ -76,7 +78,7 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
 
   let {
     editor = $bindable(), tick = $bindable(0), currentPage = $bindable(1), numPages = $bindable(1),
-    zoom = 100, onZoom, onDocumentLost, onPageMargins, showFormattingMarks = false, showFieldShading = true, showPageLabels = true, showRuler = true, splitView = false, pageColumns = 1, pageMargins = DEFAULT_MARGINS, orientation = 'portrait',
+    zoom = 100, onZoom, onDocumentLost, onPageMargins, onSectionsRemoved, showFormattingMarks = false, showFieldShading = true, showPageLabels = true, showRuler = true, splitView = false, pageColumns = 1, pageMargins = DEFAULT_MARGINS, orientation = 'portrait',
     pageFormat = 'A4', tabIntervalCm = DEFAULT_TAB_INTERVAL_CM, spacingModel = 'add', spacingAtPageStart = true, documentEpoch = 0, pageRtl = false, hyphenate = false, documentLanguage = 'en', pageNumbering = DEFAULT_PAGE_NUMBERING, pageDecor = EMPTY_PAGE_DECOR, lineNumbering = DEFAULT_LINE_NUMBERING, lineGrid = DEFAULT_LINE_GRID, balanceSpaces = false, justifyShrink = false, foldMarks = false, commentAuthor = '',
     headerDoc = $bindable(null), footerDoc = $bindable(null), hfDistances = DEFAULT_HF_DISTANCES, hfFrames = NO_HF_FRAMES,
     headerFirstDoc = $bindable(null), footerFirstDoc = $bindable(null), differentFirstPage = false,
@@ -92,6 +94,7 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
     onDocumentLost?: () => void;
     /** The document's page margins, set from the vertical ruler. */
     onPageMargins?: (margins: PageMargins) => void;
+    onSectionsRemoved?: (sections: number[]) => void;
     showFormattingMarks?: boolean; showFieldShading?: boolean; showPageLabels?: boolean; showRuler?: boolean; pageMargins?: PageMargins; orientation?: Orientation; pageFormat?: PageFormat; tabIntervalCm?: number; spacingModel?: SpacingModel; spacingAtPageStart?: boolean;
     /** Two panes onto this document, scrolled on their own (Word's View ▸ Split). */
     splitView?: boolean;
@@ -491,6 +494,15 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
     extraHfSections = spreadMargins(extraHfSections, pageMargins, next);
     onPageMargins?.(next);
   }
+
+  // The names the formatting marks give a break (editor.css), in the UI language.
+  $effect(() => {
+    const s = document.documentElement.style;
+    const r = t().ribbon;
+    s.setProperty('--break-mark-page', JSON.stringify(r.pageBreak));
+    s.setProperty('--break-mark-section', JSON.stringify(r.breakMarkSection));
+    s.setProperty('--break-mark-section-page', JSON.stringify(r.breakMarkSectionPage));
+  });
 
   $effect(() => {
     const s = document.documentElement.style;
@@ -1521,6 +1533,11 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
         // history dropdowns. e.state is the POST-transaction state, so the history
         // depths recordTransaction reads already reflect this transaction.
         recordTransaction(e.state, transaction);
+        // A section break deleted by this client's own edit: its page setup goes with it.
+        if (transaction.docChanged && !isUndoRedo(transaction) && !transaction.getMeta(ySyncPluginKey)) {
+          const gone = removedSections(transaction);
+          if (gone.length) queueMicrotask(() => onSectionsRemoved?.(gone));
+        }
         // Covers both doc and selection changes (entering/leaving a table,
         // adding/removing rows or columns).
         scheduleTableUi();

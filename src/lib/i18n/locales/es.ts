@@ -1662,6 +1662,8 @@ const es: Messages = {
     indexEntryPrompt: 'Entrada de índice (la palabra que recoge el índice):',
     indexEntryNeedsSelection: 'Seleccione la palabra que debe ir al índice',
     thisSection: 'Esta sección',
+    breakMarkSection: 'Salto de sección (continuo)',
+    breakMarkSectionPage: 'Salto de sección (página siguiente)',
     applyTo: 'Aplicar a',
     wholeDocument: 'Todo el documento',
     likeDocument: 'Como el documento',

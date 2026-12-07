@@ -1660,6 +1660,8 @@ const pt: Messages = {
     indexEntryPrompt: 'Entrada de índice — a palavra que o índice remissivo lista:',
     indexEntryNeedsSelection: 'Selecione a palavra a incluir no índice remissivo',
     thisSection: 'Esta secção',
+    breakMarkSection: 'Quebra de secção (contínua)',
+    breakMarkSectionPage: 'Quebra de secção (página seguinte)',
     applyTo: 'Aplicar a',
     wholeDocument: 'Todo o documento',
     likeDocument: 'Como o documento',

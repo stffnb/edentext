@@ -1,5 +1,6 @@
 import { Extension, commands as core } from '@tiptap/core';
-import { NodeSelection, Plugin, TextSelection } from '@tiptap/pm/state';
+import { NodeSelection, Plugin, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
+import type { Node as PMNode } from '@tiptap/pm/model';
 import { AddMarkStep, RemoveMarkStep, ReplaceAroundStep, ReplaceStep } from '@tiptap/pm/transform';
 import { DEFAULT_SHORTCUTS } from '../shortcuts';
 import { changedRanges } from '../changedRanges';
@@ -58,6 +59,31 @@ function splitOverSelection(options: Parameters<typeof core.splitBlock>[0], prop
   const split = core.splitBlock(options)(props);
   if (split && atEnd && props.dispatch && props.commands.applyNextStyle) props.commands.applyNextStyle(block);
   return split;
+}
+
+const carriesBreak = (node: PMNode | null | undefined): boolean =>
+  !!node && (node.attrs.breakBefore === 'page' || node.attrs.sectionBreak === true);
+
+// Backspace at the start of a block a break stands before, or Delete at the end of the
+// block before it, takes the break (a page break, a section break or both) and leaves
+// the two blocks apart: the break is what sits between them, so it goes first.
+function removeBreak(state: EditorState, dispatch: ((tr: Transaction) => void) | undefined, forward: boolean): boolean {
+  const { $from, empty } = state.selection;
+  if (!empty || !$from.parent.isTextblock) return false;
+  let pos: number, node: PMNode | null;
+  if (!forward) {
+    if ($from.parentOffset !== 0) return false;
+    pos = $from.before();
+    node = $from.parent;
+  } else {
+    if ($from.parentOffset !== $from.parent.content.size) return false;
+    pos = $from.after();
+    node = state.doc.resolve(pos).nodeAfter;
+    while (node && !carriesBreak(node) && LIST_PARTS.includes(node.type.name)) { node = node.firstChild; pos++; }
+  }
+  if (!node || !carriesBreak(node)) return false;
+  dispatch?.(state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, breakBefore: null, sectionBreak: null }).scrollIntoView());
+  return true;
 }
 
 /** The split a zone has of what `PageBreak` does for the body. */
@@ -219,6 +245,8 @@ export const PageBreak = Extension.create({
     return {
       // Where no break can go (a cell, a frame, a note) the key does nothing, not a line break.
       [DEFAULT_SHORTCUTS.pageBreak]: () => this.editor.commands.insertPageBreak() || true,
+      Backspace: () => removeBreak(this.editor.state, this.editor.view.dispatch, false),
+      Delete: () => removeBreak(this.editor.state, this.editor.view.dispatch, true),
     };
   },
 

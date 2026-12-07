@@ -1676,6 +1676,8 @@ const ru: Messages = {
     indexEntryPrompt: 'Элемент указателя — слово, которое попадёт в указатель:',
     indexEntryNeedsSelection: 'Выделите слово для указателя',
     thisSection: 'Этот раздел',
+    breakMarkSection: 'Разрыв раздела (на текущей странице)',
+    breakMarkSectionPage: 'Разрыв раздела (со следующей страницы)',
     applyTo: 'Применить к',
     wholeDocument: 'Весь документ',
     likeDocument: 'Как в документе',

@@ -1659,6 +1659,8 @@ const it: Messages = {
     indexEntryPrompt: 'Voce di indice, cioè la parola che l\'indice riporta:',
     indexEntryNeedsSelection: 'Seleziona la parola da inserire nell\'indice',
     thisSection: 'Questa sezione',
+    breakMarkSection: 'Interruzione di sezione (continua)',
+    breakMarkSectionPage: 'Interruzione di sezione (pagina successiva)',
     applyTo: 'Applica a',
     wholeDocument: 'Intero documento',
     likeDocument: 'Come il documento',

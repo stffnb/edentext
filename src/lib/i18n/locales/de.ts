@@ -1680,6 +1680,8 @@ const de: Messages = {
     indexEntryPrompt: 'Stichwort, wie es im Verzeichnis stehen soll:',
     indexEntryNeedsSelection: 'Zuerst das Wort markieren, das ins Stichwortverzeichnis soll',
     thisSection: 'Dieser Abschnitt',
+    breakMarkSection: 'Abschnittsumbruch (fortlaufend)',
+    breakMarkSectionPage: 'Abschnittsumbruch (nächste Seite)',
     applyTo: 'Anwenden auf',
     wholeDocument: 'Gesamtes Dokument',
     likeDocument: 'Wie das Dokument',
