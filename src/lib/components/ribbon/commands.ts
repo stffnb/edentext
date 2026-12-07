@@ -168,6 +168,12 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('tableDesign', 'repeatHeaderRow', (m) => m.ribbon.repeatHeaderRow),
   c('tableLayout', 'tableDelete', (m) => m.common.remove),
   ...(['deleteRow', 'deleteColumn', 'deleteTable'] as const).map((k) => c('tableLayout', `tableDelete-${k}`, (m) => m.table[k], 'tableDelete')),
+  c('tableLayout', 'tableSelect', (m) => m.table.select),
+  ...([['cell', 'selectCell'], ['row', 'selectRow'], ['column', 'selectColumn'], ['table', 'selectTable']] as const)
+    .map(([k, key]) => c('tableLayout', `tableSelect-${k}`, (m) => m.table[key], 'tableSelect')),
+  c('tableLayout', 'tableMove', (m) => m.table.move),
+  ...([['rowUp', 'moveRowUp'], ['rowDown', 'moveRowDown'], ['columnLeft', 'moveColumnLeft'], ['columnRight', 'moveColumnRight']] as const)
+    .map(([k, key]) => c('tableLayout', `tableMove-${k}`, (m) => m.table[key], 'tableMove')),
   c('tableLayout', 'insertAbove', (m) => m.ribbon.insertAbove),
   c('tableLayout', 'insertBelow', (m) => m.ribbon.insertBelow),
   c('tableLayout', 'insertLeft', (m) => m.ribbon.insertLeft),

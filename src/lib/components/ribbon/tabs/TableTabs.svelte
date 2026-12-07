@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Editor, ChainedCommands } from '@tiptap/core';
   import { isInTable, selectedRect } from '../../../editor/extensions/tableSelection';
-  import { CELL_ALIGNS, TABLE_ALIGNS, TEXT_FLOWS, alignCells, cellAttr, cellHAlign, cellPadding, repeatsHeader, rowMayBreak } from '../../tableCells';
+  import { CELL_ALIGNS, TABLE_ALIGNS, TEXT_FLOWS, alignCells, TABLE_MOVES, TABLE_SELECTS, tableMoveState, cellAttr, cellHAlign, cellPadding, repeatsHeader, rowMayBreak } from '../../tableCells';
   import { cellSideIndex } from '../../../editor/extensions/tableView';
   import { tableGeometry } from '../../../editor/extensions/tableDistribute';
   import RibbonGroup from '../RibbonGroup.svelte';
@@ -175,6 +175,34 @@
           {#each DELETES as d}
             <button role="menuitem" data-cmd={`tableDelete-${d.key}`} onclick={() => { closeMenu(); run(d.cmd); }}>
               <Icon name={d.icon} size={16} />{d.label()}
+            </button>
+          {/each}
+        </div>
+      {/if}
+    </div>
+    <div class="rb-menu-wrap" use:clickOutside={'tableSelect'}>
+      <RibbonButton variant="big" icon="selectTable" cmd="tableSelect" label={t().table.select} title={t().table.select}
+        caret disabled={!inTable} active={isMenuOpen('tableSelect')} onclick={() => toggleMenu('tableSelect')} />
+      {#if isMenuOpen('tableSelect')}
+        <div class="ribbon-menu" use:anchored role="menu">
+          {#each TABLE_SELECTS as s}
+            <button role="menuitem" data-cmd={`tableSelect-${s.key}`} onclick={() => { closeMenu(); run(s.cmd); }}>
+              <Icon name={s.icon} size={16} />{s.label()}
+            </button>
+          {/each}
+        </div>
+      {/if}
+    </div>
+    <div class="rb-menu-wrap" use:clickOutside={'tableMove'}>
+      <RibbonButton variant="big" icon="moveRowUp" cmd="tableMove" label={t().table.move} title={t().table.move}
+        caret disabled={!inTable} active={isMenuOpen('tableMove')} onclick={() => toggleMenu('tableMove')} />
+      {#if isMenuOpen('tableMove')}
+        <div class="ribbon-menu" use:anchored role="menu">
+          {#each TABLE_MOVES as m}
+            {@const move = tableMoveState(editor, m)}
+            <button role="menuitem" data-cmd={`tableMove-${m.key}`} disabled={!move.able} title={move.title}
+              onclick={() => { closeMenu(); run(m.cmd); }}>
+              <Icon name={m.icon} size={16} />{m.label()}
             </button>
           {/each}
         </div>

@@ -1,4 +1,4 @@
-import type { Editor } from '@tiptap/core';
+import type { ChainedCommands, Editor } from '@tiptap/core';
 import type { EditorState } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
@@ -9,6 +9,7 @@ import type { TableAlign } from '../editor/extensions/tableDistribute';
 import type { CellTextFlow, CellVerticalAlign } from '../editor/extensions/tableCellAlign';
 import type { IconName } from './ribbon/icons';
 import { t } from '../i18n/i18n.svelte';
+import { shortcutHint, type ShortcutId } from '../editor/shortcuts';
 
 // What the table chrome reads from the cells under the cursor, for the ribbon's table
 // tabs and the floating table toolbar alike.
@@ -114,3 +115,27 @@ export const TEXT_FLOWS: { key: CellTextFlow | null; icon: IconName; label: () =
   { key: 'tbRl', icon: 'textDirection', label: () => t().table.textFlowDown },
   { key: 'btLr', icon: 'textDirectionUp', label: () => t().table.textFlowUp },
 ];
+
+type TableCommand = { key: string; icon: IconName; label: () => string; cmd: (c: ChainedCommands) => ChainedCommands; shortcut?: ShortcutId };
+
+/** The Select menu: the cursor's cell, its rows, its columns, the whole table. */
+export const TABLE_SELECTS: TableCommand[] = [
+  { key: 'cell', icon: 'selectCell', label: () => t().table.selectCell, cmd: (c) => c.selectCell() },
+  { key: 'row', icon: 'selectRow', label: () => t().table.selectRow, cmd: (c) => c.selectRow() },
+  { key: 'column', icon: 'selectColumn', label: () => t().table.selectColumn, cmd: (c) => c.selectColumn() },
+  { key: 'table', icon: 'selectTable', label: () => t().table.selectTable, cmd: (c) => c.selectTable() },
+];
+
+/** The selection's rows or columns past their neighbours (`tableReorder.ts`). */
+export const TABLE_MOVES: TableCommand[] = [
+  { key: 'rowUp', icon: 'moveRowUp', label: () => t().table.moveRowUp, cmd: (c) => c.moveRow(-1), shortcut: 'moveBlockUp' },
+  { key: 'rowDown', icon: 'moveRowDown', label: () => t().table.moveRowDown, cmd: (c) => c.moveRow(1), shortcut: 'moveBlockDown' },
+  { key: 'columnLeft', icon: 'moveColLeft', label: () => t().table.moveColumnLeft, cmd: (c) => c.moveColumn('left') },
+  { key: 'columnRight', icon: 'moveColRight', label: () => t().table.moveColumnRight, cmd: (c) => c.moveColumn('right') },
+];
+
+/** Whether a move can run here; its tooltip names its key, or what stands in the way. */
+export function tableMoveState(editor: Editor | null, m: TableCommand): { able: boolean; title: string } {
+  if (!editor || !m.cmd(editor.can().chain()).run()) return { able: false, title: t().table.moveBlocked };
+  return { able: true, title: m.shortcut ? `${m.label()} (${shortcutHint(m.shortcut)})` : m.label() };
+}

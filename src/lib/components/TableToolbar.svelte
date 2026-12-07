@@ -8,7 +8,7 @@
   import { closeMenu } from './ribbon/menu.svelte';
   import CaptionDialog from './CaptionDialog.svelte';
   import Icon from './ribbon/Icon.svelte';
-  import { CELL_ALIGNS, TABLE_ALIGNS, TEXT_FLOWS, alignCells, cellAlignAt, cellAttr, cellHAlign, cellPadding, repeatsHeader, rowMayBreak } from './tableCells';
+  import { CELL_ALIGNS, TABLE_ALIGNS, TEXT_FLOWS, alignCells, cellAlignAt, TABLE_MOVES, TABLE_SELECTS, tableMoveState, cellAttr, cellHAlign, cellPadding, repeatsHeader, rowMayBreak } from './tableCells';
   import ColorPicker from './ColorPicker.svelte';
   import TableBorderPicker from './TableBorderPicker.svelte';
   import TableStylePicker from './TableStylePicker.svelte';
@@ -280,6 +280,15 @@
         <button role="menuitemcheckbox" aria-checked={mayBreak} data-cmd="rowBreak" title={t().ribbon.rowBreakHint}
           onclick={() => run((c) => c.setRowAttributes({ cantSplit: mayBreak }))}>
           <Icon name="rowBreak" size={16} />{t().ribbon.rowBreak}{@render check(mayBreak)}</button>
+        {#each TABLE_MOVES as m}
+          {@const move = tableMoveState(editor, m)}
+          <button data-cmd={`tableMove-${m.key}`} disabled={!move.able} title={move.title}
+            onclick={() => { closeMenu(); run(m.cmd); }}><Icon name={m.icon} size={16} />{m.label()}</button>
+        {/each}
+        <div class="im-label">{t().table.select}</div>
+        {#each TABLE_SELECTS as s}
+          <button data-cmd={`tableSelect-${s.key}`} onclick={() => { closeMenu(); run(s.cmd); }}><Icon name={s.icon} size={16} />{s.label()}</button>
+        {/each}
       </div>
       <div class="more-col">
         <div class="im-label">{t().ribbon.groups.tableSize}</div>
