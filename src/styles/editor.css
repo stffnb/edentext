@@ -678,6 +678,12 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 .paper .tiptap .textbox-node.textbox-active .image-rotate-handle {
   display: block;
 }
+/* Crop mode (image.ts cropModePlugin): black bars crop, as both word processors draw them. */
+.paper .tiptap .image-node.image-cropping .image-resize-handle {
+  background: #000;
+  border-radius: 0;
+}
+.paper .tiptap .image-node.image-cropping .image-rotate-handle { display: none; }
 /* A line shows its two ends instead of a box: no frame, no box handles, no rotation. */
 .paper .tiptap .textbox-node:not(.textbox-is-line) .textbox-line-end,
 .paper .tiptap .textbox-node.textbox-is-line .image-resize-handle:not(.textbox-line-end),

@@ -487,7 +487,7 @@ const RIBBON: Record<string, Entry> = {
   'order-forward': same('image.zIndex'), 'order-backward': same('image.zIndex'), 'order-front': same('image.zIndex'), 'order-back': same('image.zIndex'),
   frameAnchor: same('image.anchorPage'), 'framePos-x': same('image.wrapOffset'), 'framePos-y': same('image.wrapOffsetY'), 'framePos-from': same('image.wrapFromPage'),
   'picture-rotateRight': same('image.rotation'), 'picture-rotateLeft': same('image.rotation'), 'picture-rotation': same('image.rotation'),
-  'picture-flipVertical': same('image.flipH'), 'picture-flipHorizontal': same('image.flipH'),
+  'picture-cropMode': same('image.crop'), 'picture-flipVertical': same('image.flipH'), 'picture-flipHorizontal': same('image.flipH'),
   altText: same('image.alt'), shape: same('textBox.shapeKind'), fillColor: same('textBox.fillColor'), borderColor: same('textBox.strokeColor'),
   borderWidth: same('textBox.strokeColor'), borderDash: same('textBox.strokeDash'), verticalText: same('textBox.textVertical'),
   shapeWidth: same('textBox.width'), shapeHeight: same('textBox.height'), shapeRotation: same('textBox.rotation'),

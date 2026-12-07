@@ -32,6 +32,7 @@ declare module '@tiptap/core' {
       setImageWrap: (wrap: WrapMode, inFront?: boolean) => ReturnType;
       setImageAttrs: (attrs: Record<string, unknown>) => ReturnType;
       restackFrame: (to: 'forward' | 'backward' | 'front' | 'back') => ReturnType;
+      toggleCropMode: () => ReturnType;
     };
   }
 }
@@ -836,6 +837,14 @@ export const Image = Node.create({
         },
 
       restackFrame: (to) => ({ state, dispatch }) => restackFrame(state, dispatch, to),
+
+      // The selected picture's handles crop instead of scaling, until Enter, Escape or another selection.
+      toggleCropMode: () => ({ state, dispatch }) => {
+        const sel = state.selection;
+        if (!(sel instanceof NodeSelection) || sel.node.type.name !== this.name) return false;
+        if (dispatch) dispatch(state.tr.setMeta(cropModeKey, cropModeKey.getState(state) === sel.from ? null : sel.from));
+        return true;
+      },
     };
   },
 
@@ -859,9 +868,40 @@ export const Image = Node.create({
   // The drop cursor paints a caret where a dragged-in image *file* lands; moving an
   // existing image uses the node view's live re-anchor drag, not PM's native node move.
   addProseMirrorPlugins() {
-    return [dropCursor({ color: '#3b82f6', width: 2 }), imageLinePlugin(), behindTextPlugin(), leadBandsPlugin()];
+    return [dropCursor({ color: '#3b82f6', width: 2 }), imageLinePlugin(), behindTextPlugin(), leadBandsPlugin(), cropModePlugin()];
   },
 });
+
+// Crop mode: the position of the picture whose handles crop (`image-cropping`), or null. It
+// ends when the picture is no longer the selection, and on Enter or Escape.
+export const cropModeKey = new PluginKey<number | null>('cropMode');
+export const isCropping = (state: EditorState): boolean => cropModeKey.getState(state) != null;
+function cropModePlugin(): Plugin<number | null> {
+  return new Plugin<number | null>({
+    key: cropModeKey,
+    state: {
+      init: () => null,
+      apply(tr, pos, _old, state) {
+        const meta = tr.getMeta(cropModeKey);
+        const at = meta !== undefined ? meta : pos == null ? null : tr.mapping.map(pos);
+        const sel = state.selection;
+        return at != null && sel instanceof NodeSelection && sel.from === at && sel.node.type.name === 'image' ? at : null;
+      },
+    },
+    props: {
+      decorations(state) {
+        const at = cropModeKey.getState(state);
+        const node = at == null ? null : state.doc.nodeAt(at);
+        return node ? DecorationSet.create(state.doc, [Decoration.node(at!, at! + node.nodeSize, { class: 'image-cropping' })]) : null;
+      },
+      handleKeyDown(view, event) {
+        if (!isCropping(view.state) || (event.key !== 'Enter' && event.key !== 'Escape')) return false;
+        view.dispatch(view.state.tr.setMeta(cropModeKey, null));
+        return true;
+      },
+    },
+  });
+}
 
 // A band set at an offset counts from its paragraph's top wherever its anchor stands, so an
 // edit that leaves text before one (typing, a drop) moves it to the block's front, bands top
@@ -1448,6 +1488,7 @@ class ImageView {
     const startW = this.rotor.offsetWidth;
     const startH = this.rotor.offsetHeight;
     if (!startW || !startH) return;
+    if (this.dom.classList.contains('image-cropping')) { this.startCrop(event, cfg, startW, startH); return; }
     const aspect = startW / startH;
     const deg = this.attrRot();
     const th = (deg * Math.PI) / 180;
@@ -1492,6 +1533,41 @@ class ImageView {
       win.removeEventListener('mouseup', finish);
       this.badge.style.display = 'none';
       if (moved) this.commit({ width: lastW, height: lastH });
+    };
+    win.addEventListener('mousemove', move);
+    win.addEventListener('mouseup', finish);
+  }
+
+  // In crop mode a handle moves its edge over the picture, which keeps its scale and place:
+  // the share cut off that side follows, and the frame grows or shrinks with the kept part.
+  private startCrop(event: MouseEvent, cfg: typeof HANDLES[number], startW: number, startH: number): void {
+    const c0 = cropOf(this.node.attrs.crop) ?? { l: 0, t: 0, r: 0, b: 0 };
+    const fullW = startW / (1 - c0.l - c0.r), fullH = startH / (1 - c0.t - c0.b);
+    const th = (this.attrRot() * Math.PI) / 180;
+    const zoom = this.dom.getBoundingClientRect().width / this.dom.offsetWidth || 1;
+    const sx = event.clientX, sy = event.clientY;
+    const win = this.dom.ownerDocument.defaultView ?? window;
+    let last: { crop: Crop | null; width: number; height: number } | null = null;
+    // A side's share moves by the drag, from none to what leaves the other side and a handle's room.
+    const share = (from: number, by: number, other: number, full: number) => clamp(from + by / full, 0, 1 - other - MIN_SIZE_PX / full);
+    const move = (e: MouseEvent): void => {
+      if (!e.buttons) { finish(); return; }
+      const dx = (e.clientX - sx) / zoom, dy = (e.clientY - sy) / zoom;
+      const lx = dx * Math.cos(th) + dy * Math.sin(th), ly = -dx * Math.sin(th) + dy * Math.cos(th);
+      const c = { ...c0 };
+      if (cfg.x < 0) c.l = share(c0.l, lx, c0.r, fullW);
+      if (cfg.x > 0) c.r = share(c0.r, -lx, c0.l, fullW);
+      if (cfg.y < 0) c.t = share(c0.t, ly, c0.b, fullH);
+      if (cfg.y > 0) c.b = share(c0.b, -ly, c0.t, fullH);
+      last = { crop: cropOf(c), width: framePx(fullW * (1 - c.l - c.r)), height: framePx(fullH * (1 - c.t - c.b)) };
+      this.applyCrop(last.crop);
+      this.applyLayout(last.width, last.height, this.attrRot());
+      this.applyWrap();
+    };
+    const finish = (): void => {
+      win.removeEventListener('mousemove', move);
+      win.removeEventListener('mouseup', finish);
+      if (last) this.commit(last);
     };
     win.addEventListener('mousemove', move);
     win.addEventListener('mouseup', finish);
@@ -1550,8 +1626,8 @@ class ImageView {
   // The kept part fills the frame: the picture is drawn that much larger and shifted,
   // and the crop box cuts off the rest (a box, not object-view-box: every engine and
   // the raster PDF's html2canvas clip an overflow).
-  private applyCrop(): void {
-    const c = cropOf(this.node.attrs.crop);
+  private applyCrop(crop: unknown = this.node.attrs.crop): void {
+    const c = cropOf(crop);
     const s = this.img.style;
     const w = c ? 1 - c.l - c.r : 1, h = c ? 1 - c.t - c.b : 1;
     s.position = c ? 'relative' : '';

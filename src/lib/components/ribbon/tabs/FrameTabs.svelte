@@ -7,7 +7,7 @@
   import ShapePicker from '../../ShapePicker.svelte';
   import BorderWidthBox from '../../BorderWidthBox.svelte';
   import CaptionDialog from '../../CaptionDialog.svelte';
-  import { MIN_SIZE_PX, cropOf, wrapGap, type WrapGap, type WrapMode } from '../../../editor/extensions/image';
+  import { MIN_SIZE_PX, cropOf, isCropping, wrapGap, type WrapGap, type WrapMode } from '../../../editor/extensions/image';
   import { isLineKind, type StrokeDash } from '../../../utils/shapes';
   import { parseDecimal } from '../../../i18n/number';
   import { CROP_SIDES, GAP_LABEL, GAP_SIDES, ORDERS, ORDER_ICON, ORDER_LABEL, hasWrapGap, pictureCm, flipPicture, frameAnchor, frameFrom, replacePicture, selectedFrame, setFrameAnchor, setFrameFrom, setFrameOffset, shownFrameOffsets, type FrameAnchor, type FrameFrom, resetPictureSize, rotatePicture, selectedPicture, setPictureRotation, setFrameGap, setFrameWrap, setPictureCrop, setPictureSize, wrapChoice, type WrapChoice } from '../../frameCommands';
@@ -80,6 +80,7 @@
   const crop = $derived(cropOf(pic?.crop) ?? { l: 0, t: 0, r: 0, b: 0 });
   const percent = (share: number) => Math.round(share * 1000) / 10;
   let keepRatio = $state(true);
+  const cropping = $derived(tick >= 0 && !!editor && isCropping(editor.state));
   let replaceInput = $state<HTMLInputElement | null>(null);
 
   const setWrap = (w: WrapChoice) => setFrameWrap(editor, which, w, wrap);
@@ -186,6 +187,8 @@
   <div class="ribbon-sep"></div>
 
   <RibbonGroup label={`${t().image.crop} (%)`}>
+    <RibbonButton variant="big" icon="crop" cmd="picture-cropMode" label={t().image.cropMode} title={t().image.cropModeHint} pressed={cropping} active={cropping} disabled={!pic}
+      onclick={() => editor?.chain().focus().toggleCropMode().run()} />
     <div class="gap-grid">
       {#each CROP_SIDES as [key, name]}
         <label class="field" data-cmd={`crop-${name}`}>
