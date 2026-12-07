@@ -791,6 +791,7 @@ const pl: Messages = {
     posHorizontal: 'W poziomie',
     posVertical: 'W pionie',
     posFrom: 'Względem',
+    posFromNeedsFree: 'Tylko dla obiektu za tekstem lub przed nim',
     fromParagraph: 'Akapit',
     fromMargin: 'Margines',
     fromPage: 'Strona',

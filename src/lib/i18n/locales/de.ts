@@ -777,6 +777,7 @@ const de: Messages = {
     posHorizontal: 'Horizontal',
     posVertical: 'Vertikal',
     posFrom: 'Gemessen ab',
+    posFromNeedsFree: 'Nur für Objekte hinter oder vor dem Text',
     fromParagraph: 'Absatz',
     fromMargin: 'Seitenrand',
     fromPage: 'Seite',

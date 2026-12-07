@@ -49,6 +49,21 @@ describe.each([
   });
 });
 
+// A picture on a page of its own keeps its place from the page's corner: ODF as the page
+// anchor, DOCX (which has none) as a frame placed from the page, its x against the column.
+describe('a picture anchored to its page', () => {
+  const onPage: N = { type: 'doc', content: [{ type: 'paragraph', content: [
+    { type: 'text', text: 'Body' },
+    { type: 'image', attrs: { src: PNG, width: 100, height: 50, wrap: 'through', inFront: true, anchorPage: 1, wrapOffset: 5, wrapOffsetY: 7 } },
+  ] }] };
+  it.each([
+    ['ODF', async (d: N) => importOdt(await buildOdt(d)).content as N, { anchorPage: 1, wrapOffset: 5, wrapOffsetY: 7 }],
+    ['DOCX', async (d: N) => importDocx(await buildDocx(d)).content as N, { wrap: 'through', wrapFromPage: true, wrapOffset: 3, wrapOffsetY: 7 }],
+  ])('through %s', async (_, trip, want) => {
+    expect(find(await trip(onPage), 'image').attrs).toMatchObject(want);
+  });
+});
+
 // LibreOffice lays a floating frame that only states fo:min-width at the width its anchor
 // leaves it; as a character it stays at its minimum.
 describe('a text box that grows with its text', () => {

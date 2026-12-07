@@ -1,6 +1,9 @@
 import type { Editor } from '@tiptap/core';
 import { NodeSelection } from '@tiptap/pm/state';
-import { MIN_SIZE_PX, cropOf, droppedFrameAttrs, framePx, frameRoomPx, pageContentHeightPx, wrapGap, wrapGapAttr, type WrapGap, type WrapMode } from '../editor/extensions/image';
+import type { Node as PMNode } from '@tiptap/pm/model';
+import { findTextBox } from '../editor/extensions/textBox';
+import { readVerticalMargins } from '../editor/extensions/pageBreaks';
+import { MIN_SIZE_PX, cropOf, droppedFrameAttrs, frameOffsets, framePx, frameRoomPx, pageContentHeightPx, wrapGap, wrapGapAttr, type WrapGap, type WrapMode } from '../editor/extensions/image';
 import { t } from '../i18n/i18n.svelte';
 import { parseDecimal } from '../i18n/number';
 
@@ -142,4 +145,63 @@ export function setPictureRotation(editor: Editor | null, raw: string): void {
 export function flipPicture(editor: Editor | null, axis: 'flipH' | 'flipV'): void {
   const a = selectedPicture(editor);
   if (a) editor?.chain().focus().setImageAttrs({ [axis]: !a[axis], rotation: turn(-((a.rotation as number) || 0)) }).run();
+}
+
+// Where a frame is placed: as a character in the line, against its paragraph (it moves with
+// the text), or on a page of its own (it stays there whatever the text does; pictures only,
+// as LibreOffice's page anchor, `anchorPage`). Offsets in cm, read off the frame as it stands.
+export type FrameAnchor = 'char' | 'paragraph' | 'page';
+export type FrameFrom = 'paragraph' | 'margin' | 'page';
+export function selectedFrame(editor: Editor | null): { pos: number; node: PMNode } | null {
+  if (!editor) return null;
+  const sel = editor.state.selection;
+  if (sel instanceof NodeSelection && sel.node.type.name === 'image') return { pos: sel.from, node: sel.node };
+  return findTextBox(editor.state);
+}
+export function frameAnchor(a: Record<string, unknown>): FrameAnchor {
+  return typeof a.anchorPage === 'number' ? 'page' : a.wrap === 'inline' || !a.wrap ? 'char' : 'paragraph';
+}
+export function frameFrom(a: Record<string, unknown>): FrameFrom {
+  return a.wrapFromPage ? 'page' : a.wrapFromBody ? 'margin' : 'paragraph';
+}
+export function shownFrameOffsets(editor: Editor | null): { x: number; y: number } | null {
+  const f = selectedFrame(editor);
+  return f && editor ? frameOffsets(editor.view, f.pos) : null;
+}
+function setFrameAttrs(editor: Editor | null, attrs: Record<string, unknown>): void {
+  const f = selectedFrame(editor);
+  if (!f) return;
+  if (f.node.type.name === 'image') editor?.chain().focus().setImageAttrs(attrs).run();
+  else editor?.chain().focus().setTextBoxAttrs(attrs).run();
+}
+export function setFrameOffset(editor: Editor | null, axis: 'wrapOffset' | 'wrapOffsetY', raw: string): void {
+  const v = parseDecimal(raw);
+  if (!isNaN(v) && selectedFrame(editor)) setFrameAttrs(editor, { [axis]: Math.round(Math.max(-100, Math.min(100, v)) * 1000) / 1000 });
+}
+export function setFrameFrom(editor: Editor | null, from: FrameFrom): void {
+  setFrameAttrs(editor, { wrapFromPage: from === 'page', wrapFromBody: from === 'margin' });
+}
+export function setFrameAnchor(editor: Editor | null, to: FrameAnchor): void {
+  const f = selectedFrame(editor), view = editor?.view;
+  if (!f || !view || frameAnchor(f.node.attrs) === to) return;
+  const kind: FrameKind = f.node.type.name === 'image' ? 'picture' : 'shape';
+  if (to === 'char') { setFrameWrap(editor, kind, 'inline', f.node.attrs.wrap as WrapMode); return; }
+  if (to === 'paragraph') {
+    // Off its page the frame stands at its anchor; out of the line it wraps on the left, as a new float does.
+    if (typeof f.node.attrs.anchorPage === 'number') setFrameAttrs(editor, { anchorPage: null, wrapOffset: null, wrapOffsetY: null });
+    else setFrameWrap(editor, kind, 'left', f.node.attrs.wrap as WrapMode);
+    return;
+  }
+  const el = view.nodeDOM(f.pos);
+  if (kind !== 'picture' || !(el instanceof HTMLElement)) return;
+  // On the page it shows on, at the place it shows at, counted from that page's corner.
+  const host = view.dom as HTMLElement, r = el.getBoundingClientRect(), h = host.getBoundingClientRect();
+  const zoom = h.width / host.offsetWidth || 1;
+  const x = (r.left - h.left) / zoom, y = (r.top - h.top) / zoom;
+  const grid = readVerticalMargins(host).grid, page = grid.pageAt(y);
+  const cm = (px: number) => Math.round((px * 2.54 * 1000) / 96) / 1000;
+  setFrameAttrs(editor, {
+    anchorPage: page, wrap: 'through', inFront: f.node.attrs.wrap === 'through' ? f.node.attrs.inFront : true,
+    wrapOffset: cm(x - grid.leftOf(page)), wrapOffsetY: cm(y - grid.topOf(page)), wrapFromPage: false, wrapFromBody: false, wrapFromCarrier: false,
+  });
 }

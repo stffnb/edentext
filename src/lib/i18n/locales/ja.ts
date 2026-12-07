@@ -778,6 +778,7 @@ const ja: Messages = {
     posHorizontal: '水平',
     posVertical: '垂直',
     posFrom: '基準',
+    posFromNeedsFree: 'テキストの背面または前面にあるオブジェクトのみ',
     fromParagraph: '段落',
     fromMargin: '余白',
     fromPage: 'ページ',

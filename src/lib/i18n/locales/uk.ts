@@ -786,6 +786,7 @@ const uk: Messages = {
     posHorizontal: 'По горизонталі',
     posVertical: 'По вертикалі',
     posFrom: 'Від',
+    posFromNeedsFree: 'Лише для об’єкта за текстом або перед ним',
     fromParagraph: 'Абзац',
     fromMargin: 'Поле',
     fromPage: 'Сторінка',

@@ -390,34 +390,37 @@ export const NUDGE_FINE_CM = 0.026;
 export function nudgeFrame(view: EditorView, dx: number, dy: number): boolean {
   const sel = view.state.selection;
   if (!(sel instanceof NodeSelection) || !view.editable) return false;
-  const node = sel.node, a = node.attrs;
-  if ((node.type.name !== 'image' && node.type.name !== 'textBox') || !a.wrap || a.wrap === 'inline') return false;
-  const el = view.nodeDOM(sel.from);
-  if (!(el instanceof HTMLElement)) return false;
-  const cm = (px: number) => Math.round((px * 2.54 * 1000) / 96) / 1000;
-  const free = a.wrap === 'through' || typeof a.anchorPage === 'number';
-  const w = typeof a.width === 'number' ? a.width : el.offsetWidth;
-  const room = Math.max(0, frameRoomPx(el) - w);
-  let x: number, y: number;
-  if (free) {
-    x = freeDragX(view, el, a.wrapOffset);
-    y = typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY : 0;
-  } else {
-    x = typeof a.wrapOffset === 'number' ? a.wrapOffset
-      : cm(a.wrap === 'right' ? room : a.wrap === 'topBottom' ? room / 2 : 0);
-    if (typeof a.wrapOffsetY === 'number' || a.wrapFromPage || a.wrapFromBody) y = typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY : 0;
-    else {
-      const block = el.parentElement!, box = block.getBoundingClientRect(), scale = box.width / block.offsetWidth || 1;
-      const rotor = el.querySelector<HTMLElement>('.image-rotor, .textbox-rotor');
-      y = cm((el.getBoundingClientRect().top - box.top) / scale + (rotor ? Math.max(0, el.offsetHeight - rotor.offsetHeight) / 2 : 0));
-    }
-    // A float stays in its column and below its paragraph's top: CSS places it no further.
-    x = clamp(x + dx, 0, cm(room)) - dx;
+  const at = frameOffsets(view, sel.from);
+  if (!at) return false;
+  const a = sel.node.attrs;
+  let { x, y } = at;
+  // A float stays in its column and below its paragraph's top: CSS places it no further.
+  if (!at.free) {
+    x = clamp(x + dx, 0, at.room) - dx;
     if (!a.wrapFromPage && !a.wrapFromBody) y = Math.max(0, y + dy) - dy;
   }
   const r = (v: number) => Math.round(v * 1000) / 1000;
   view.dispatch(atomAttrTr(view.state, sel.from, { ...a, wrapOffset: r(x + dx), wrapOffsetY: r(y + dy) }).scrollIntoView());
   return true;
+}
+
+// The offsets (cm) of the frame at `pos` that is not in the line, as it stands: its own,
+// or where it shows without them. `room` is how far right a float can go in its column.
+export function frameOffsets(view: EditorView, pos: number): { x: number; y: number; room: number; free: boolean } | null {
+  const node = view.state.doc.nodeAt(pos), a = node?.attrs;
+  if (!node || !a || (node.type.name !== 'image' && node.type.name !== 'textBox') || !a.wrap || a.wrap === 'inline') return null;
+  const el = view.nodeDOM(pos);
+  if (!(el instanceof HTMLElement)) return null;
+  const cm = (px: number) => Math.round((px * 2.54 * 1000) / 96) / 1000;
+  const free = a.wrap === 'through' || typeof a.anchorPage === 'number';
+  const w = typeof a.width === 'number' ? a.width : el.offsetWidth;
+  const room = cm(Math.max(0, frameRoomPx(el) - w));
+  if (free) return { x: freeDragX(view, el, a.wrapOffset), y: typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY : 0, room, free };
+  const x = typeof a.wrapOffset === 'number' ? a.wrapOffset : a.wrap === 'right' ? room : a.wrap === 'topBottom' ? cm(cmToPx(room) / 2) : 0;
+  if (typeof a.wrapOffsetY === 'number' || a.wrapFromPage || a.wrapFromBody) return { x, y: typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY : 0, room, free };
+  const block = el.parentElement!, box = block.getBoundingClientRect(), scale = box.width / block.offsetWidth || 1;
+  const rotor = el.querySelector<HTMLElement>('.image-rotor, .textbox-rotor');
+  return { x, y: cm((el.getBoundingClientRect().top - box.top) / scale + (rotor ? Math.max(0, el.offsetHeight - rotor.offsetHeight) / 2 : 0)), room, free };
 }
 
 // Where an as-char frame sits against the line (ODF style:vertical-pos/-rel, probed

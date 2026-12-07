@@ -777,6 +777,7 @@ const zhHant: Messages = {
     posHorizontal: '水平',
     posVertical: '垂直',
     posFrom: '相對於',
+    posFromNeedsFree: '僅適用於文字後方或前方的物件',
     fromParagraph: '段落',
     fromMargin: '邊界',
     fromPage: '頁面',

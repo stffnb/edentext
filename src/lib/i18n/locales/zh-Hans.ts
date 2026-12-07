@@ -776,6 +776,7 @@ const zhHans: Messages = {
     posHorizontal: '水平',
     posVertical: '垂直',
     posFrom: '相对于',
+    posFromNeedsFree: '仅适用于衬于文字下方或浮于文字上方的对象',
     fromParagraph: '段落',
     fromMargin: '边距',
     fromPage: '页面',

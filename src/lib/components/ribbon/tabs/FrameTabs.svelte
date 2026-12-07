@@ -10,7 +10,7 @@
   import { MIN_SIZE_PX, cropOf, wrapGap, type WrapGap, type WrapMode } from '../../../editor/extensions/image';
   import { isLineKind, type StrokeDash } from '../../../utils/shapes';
   import { parseDecimal } from '../../../i18n/number';
-  import { CROP_SIDES, GAP_LABEL, GAP_SIDES, ORDERS, ORDER_ICON, ORDER_LABEL, hasWrapGap, pictureCm, flipPicture, replacePicture, resetPictureSize, rotatePicture, selectedPicture, setPictureRotation, setFrameGap, setFrameWrap, setPictureCrop, setPictureSize, wrapChoice, type WrapChoice } from '../../frameCommands';
+  import { CROP_SIDES, GAP_LABEL, GAP_SIDES, ORDERS, ORDER_ICON, ORDER_LABEL, hasWrapGap, pictureCm, flipPicture, frameAnchor, frameFrom, replacePicture, selectedFrame, setFrameAnchor, setFrameFrom, setFrameOffset, shownFrameOffsets, type FrameAnchor, type FrameFrom, resetPictureSize, rotatePicture, selectedPicture, setPictureRotation, setFrameGap, setFrameWrap, setPictureCrop, setPictureSize, wrapChoice, type WrapChoice } from '../../frameCommands';
   import type { ShapeKind, TextVAlign } from '../../../editor/extensions/textBox';
   import { t } from '../../../i18n/i18n.svelte';
 
@@ -83,6 +83,12 @@
   let replaceInput = $state<HTMLInputElement | null>(null);
 
   const setWrap = (w: WrapChoice) => setFrameWrap(editor, which, w, wrap);
+
+  // The frame's anchor and its offsets as it stands, which a frame in the line has none of.
+  const place = $derived(tick >= 0 ? selectedFrame(editor) : null);
+  const anchor = $derived(place ? frameAnchor(place.node.attrs) : 'char');
+  const offsets = $derived(tick >= 0 && place ? shownFrameOffsets(editor) : null);
+  const fromFree = $derived(!!offsets && anchor !== 'page' && place?.node.attrs.wrap === 'through');
 </script>
 
 <RibbonGroup label={t().ribbon.groups.arrange}>
@@ -96,6 +102,39 @@
       {/each}
     </div>
   {/each}
+</RibbonGroup>
+
+<div class="ribbon-sep"></div>
+
+<RibbonGroup label={t().image.position}>
+  <div class="gap-grid">
+    <label class="field" data-cmd="frameAnchor">
+      <span>{t().image.anchor}</span>
+      <select value={place ? frameAnchor(place.node.attrs) : 'char'} disabled={!place}
+        onchange={(e) => setFrameAnchor(editor, (e.currentTarget as HTMLSelectElement).value as FrameAnchor)}>
+        <option value="char">{t().image.anchorChar}</option>
+        <option value="paragraph">{t().image.anchorPara}</option>
+        {#if which === 'picture'}<option value="page">{t().image.anchorPage}</option>{/if}
+      </select>
+    </label>
+    <!-- A float stands in its text's flow, which places it below its anchor's line whatever a page offset says. -->
+    <label class="field" data-cmd="framePos-from" title={fromFree ? undefined : t().image.posFromNeedsFree}>
+      <span>{t().image.posFrom}</span>
+      <select value={place ? frameFrom(place.node.attrs) : 'paragraph'} disabled={!fromFree}
+        onchange={(e) => setFrameFrom(editor, (e.currentTarget as HTMLSelectElement).value as FrameFrom)}>
+        <option value="paragraph">{t().image.fromParagraph}</option>
+        <option value="margin">{t().image.fromMargin}</option>
+        <option value="page">{t().image.fromPage}</option>
+      </select>
+    </label>
+    {#each [['wrapOffset', 'posHorizontal', 'x'], ['wrapOffsetY', 'posVertical', 'y']] as const as [key, label, axis]}
+      <label class="field" data-cmd={`framePos-${axis}`}>
+        <span>{t().toolbarExpanded.hfField(t().image[label])}</span>
+        <input type="number" min="-100" max="100" step="0.1" value={offsets ? offsets[axis] : ''} disabled={!offsets}
+          onchange={(e) => setFrameOffset(editor, key, (e.currentTarget as HTMLInputElement).value)} />
+      </label>
+    {/each}
+  </div>
 </RibbonGroup>
 
 <!-- Ahead of the gap, caption and alt text: a narrow window scrolls those out first. -->

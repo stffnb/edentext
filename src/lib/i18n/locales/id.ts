@@ -774,6 +774,7 @@ const id: Messages = {
     posHorizontal: 'Horizontal',
     posVertical: 'Vertikal',
     posFrom: 'Dari',
+    posFromNeedsFree: 'Hanya untuk objek di belakang atau di depan teks',
     fromParagraph: 'Paragraf',
     fromMargin: 'Margin',
     fromPage: 'Halaman',

@@ -795,6 +795,7 @@ const ar: Messages = {
     posHorizontal: 'أفقي',
     posVertical: 'رأسي',
     posFrom: 'من',
+    posFromNeedsFree: 'فقط لكائن خلف النص أو أمامه',
     fromParagraph: 'الفقرة',
     fromMargin: 'الهامش',
     fromPage: 'الصفحة',

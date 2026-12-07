@@ -779,6 +779,7 @@ const ko: Messages = {
     posHorizontal: '가로',
     posVertical: '세로',
     posFrom: '기준',
+    posFromNeedsFree: '텍스트 뒤나 앞에 있는 개체에만 해당',
     fromParagraph: '단락',
     fromMargin: '여백',
     fromPage: '페이지',

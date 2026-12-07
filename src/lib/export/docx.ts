@@ -1305,7 +1305,13 @@ function imageRun(node: TiptapNode): ImageRun | null {
   docPictureMarks ||= !!crop || !!mode;
   const mark = (crop ? `${CROP}${[crop.l, crop.t, crop.r, crop.b].join(',')}${CROP}` : '')
     + (mode ? `${COLOR}${mode}${COLOR}` : '');
-  const floating = floatingFor(wrap, offsetCm, offsetYCm, node.attrs?.wrapAlign as string | null, node.attrs?.wrapDist, node.attrs?.inFront === true, node.attrs?.wrapFromPage === true, node.attrs?.wrapFromBody === true, wrap === 'through' && node.attrs?.wrapFromCarrier === true);
+  // Word has no page anchor: a frame on a page of its own is placed from that page's
+  // corner, out of the text, in the paragraph that holds it.
+  const onPage = typeof node.attrs?.anchorPage === 'number' && node.attrs.anchorPage > 0;
+  const placed = onPage
+    ? floatingFor('through', null, offsetYCm, null, node.attrs?.wrapDist, node.attrs?.inFront === true, true)
+    : floatingFor(wrap, offsetCm, offsetYCm, node.attrs?.wrapAlign as string | null, node.attrs?.wrapDist, node.attrs?.inFront === true, node.attrs?.wrapFromPage === true, node.attrs?.wrapFromBody === true, wrap === 'through' && node.attrs?.wrapFromCarrier === true);
+  const floating = onPage && placed ? { ...placed, horizontalPosition: { relative: HorizontalPositionRelativeFrom.PAGE, offset: Math.round((offsetCm ?? 0) * 360000) } } : placed;
   return new ImageRun({
     type: decoded.type,
     data: decoded.bytes,

@@ -786,6 +786,7 @@ const ru: Messages = {
     posHorizontal: 'По горизонтали',
     posVertical: 'По вертикали',
     posFrom: 'От',
+    posFromNeedsFree: 'Только для объекта за текстом или перед ним',
     fromParagraph: 'Абзац',
     fromMargin: 'Поле',
     fromPage: 'Страница',
