@@ -1744,6 +1744,7 @@ const zhHant: Messages = {
       wavy: '波浪線',
     },
     pageBreak: '分頁符號',
+    columnBreak: '分欄符號',
     picture: '圖片',
     textBox: '文字方塊',
     crossRef: '交互參照',

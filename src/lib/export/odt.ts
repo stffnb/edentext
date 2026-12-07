@@ -455,12 +455,16 @@ function replacePageBreaks(doc: TiptapNode): TiptapNode {
   return {
     ...doc,
     content: doc.content.map(child => {
-      if ((child.type === 'paragraph' || child.type === 'heading') && child.attrs?.breakBefore === 'page') {
-        return { ...child, content: [{ type: 'text', text: PGB }, ...(child.content ?? [])] };
-      }
-      return child;
+      return withBreakSentinel(child);
     }),
   };
+}
+
+// A column break (fo:break-before="column") rides the sentinel doubled.
+function withBreakSentinel(block: TiptapNode): TiptapNode {
+  const kind = block.attrs?.breakBefore;
+  if ((block.type !== 'paragraph' && block.type !== 'heading') || (kind !== 'page' && kind !== 'column')) return block;
+  return { ...block, content: [{ type: 'text', text: kind === 'column' ? PGB + PGB : PGB }, ...(block.content ?? [])] };
 }
 
 // An item's sub-lists after its first each open an item of their own, from the blocks
@@ -1728,7 +1732,8 @@ function replaceColumns(doc: TiptapNode, cols: ColumnsExport[]): TiptapNode {
         c++;
       }
       content.push({ type: 'paragraph', content: [{ type: 'text', text: `${COL}S${i}${COL}` }] });
-      content.push(...mergeJoinedParagraphsJson(inner));
+      // A section's blocks carry only column breaks (columns.ts drops a page break).
+      content.push(...mergeJoinedParagraphsJson(inner).map((b) => (b.attrs?.breakBefore === 'column' ? withBreakSentinel(b) : b)));
       content.push({ type: 'paragraph', content: [{ type: 'text', text: `${COL}E${i}${COL}` }] });
       continue;
     }
@@ -2419,18 +2424,18 @@ function findAutoStyle(content: string, name: string): string | null {
 // Clone a <style:style> definition under newName, ensuring its paragraph-properties
 // carry fo:break-before="page" (paragraph-properties precedes text-properties in ODF, so
 // a freshly inserted one stays first child).
-function cloneStyleWithBreak(def: string, newName: string): string {
+function cloneStyleWithBreak(def: string, newName: string, kind = 'page'): string {
   const s = def.replace(/style:name="[^"]*"/, `style:name="${newName}"`);
-  if (/fo:break-before=/.test(s)) return s;
-  const pp = '<style:paragraph-properties fo:break-before="page"/>';
+  if (/fo:break-before=/.test(s)) return s.replace(/fo:break-before="[^"]*"/, `fo:break-before="${kind}"`);
+  const pp = `<style:paragraph-properties fo:break-before="${kind}"/>`;
   if (/^<style:style\b[^>]*\/>\s*$/.test(s)) {
     return s.replace(/\/>\s*$/, `>${pp}</style:style>`);
   }
   if (/<style:paragraph-properties\b[^>]*\/>/.test(s)) {
-    return s.replace(/<style:paragraph-properties\b([^>]*?)\s*\/>/, '<style:paragraph-properties$1 fo:break-before="page"/>');
+    return s.replace(/<style:paragraph-properties\b([^>]*?)\s*\/>/, `<style:paragraph-properties$1 fo:break-before="${kind}"/>`);
   }
   if (/<style:paragraph-properties\b/.test(s)) {
-    return s.replace(/<style:paragraph-properties\b([^>]*)>/, '<style:paragraph-properties$1 fo:break-before="page">');
+    return s.replace(/<style:paragraph-properties\b([^>]*)>/, `<style:paragraph-properties$1 fo:break-before="${kind}">`);
   }
   return s.replace(/(<style:style\b[^>]*[^/]>)/, `$1${pp}`);
 }
@@ -2450,17 +2455,18 @@ function applyPageBreaks(odtBytes: Uint8Array): Uint8Array {
   const nameBySource = new Map<string, string>();
   let counter = 0;
 
-  const breakStyleFor = (source: string): string => {
-    const existing = nameBySource.get(source);
+  const breakStyleFor = (source: string, kind: string): string => {
+    const key = `${kind}|${source}`;
+    const existing = nameBySource.get(key);
     if (existing) return existing;
     // PBK, not PB: applyParagraphBoxes mints PB names, and a duplicate style:name
     // makes the importer resolve both paragraphs to whichever definition it finds.
     const name = `PBK${++counter}`;
-    nameBySource.set(source, name);
+    nameBySource.set(key, name);
     const def = source ? findAutoStyle(content, source) : null;
     minted.push(def
-      ? cloneStyleWithBreak(def, name)
-      : `<style:style style:name="${name}" style:family="paragraph" style:parent-style-name="${source || 'Standard'}"><style:paragraph-properties fo:break-before="page"/></style:style>`,
+      ? cloneStyleWithBreak(def, name, kind)
+      : `<style:style style:name="${name}" style:family="paragraph" style:parent-style-name="${source || 'Standard'}"><style:paragraph-properties fo:break-before="${kind}"/></style:style>`,
     );
     return name;
   };
@@ -2472,7 +2478,7 @@ function applyPageBreaks(odtBytes: Uint8Array): Uint8Array {
     (m, tag: string, attrs: string, inner: string) => {
       if (!inner.includes(PGB)) return m;
       const sm = /text:style-name="([^"]*)"/.exec(attrs);
-      const name = breakStyleFor(sm ? sm[1] : '');
+      const name = breakStyleFor(sm ? sm[1] : '', inner.includes(PGB + PGB) ? 'column' : 'page');
       const newAttrs = sm
         ? attrs.replace(/text:style-name="[^"]*"/, `text:style-name="${name}"`)
         : ` text:style-name="${name}"${attrs}`;

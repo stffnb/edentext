@@ -232,6 +232,9 @@
     <button disabled={!canBreak} title={canBreak ? undefined : t().toolbarExpanded.pageBreakNotHere} onclick={() => { closeMenu(); editor?.chain().focus().insertPageBreak().run(); }}>
       {t().ribbon.pageBreak}<span class="menu-key">{shortcutHint('pageBreak')}</span>
     </button>
+    <button data-cmd="columnBreak" disabled={!canBreak} title={canBreak ? undefined : t().toolbarExpanded.pageBreakNotHere} onclick={() => { closeMenu(); editor?.chain().focus().insertColumnBreak().run(); }}>
+      {t().ribbon.columnBreak}<span class="menu-key">{shortcutHint('splitTable')}</span>
+    </button>
     <hr />
     <div class="im-label">{t().ribbon.sectionBreak}</div>
     {#each SECTION_STARTS as start}

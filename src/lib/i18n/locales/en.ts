@@ -1759,6 +1759,7 @@ const en = {
       wavy: 'Wavy',
     },
     pageBreak: 'Page break',
+    columnBreak: 'Column break',
     picture: 'Picture',
     textBox: 'Text box',
     crossRef: 'Cross-reference',

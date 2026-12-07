@@ -1742,6 +1742,7 @@ const pt: Messages = {
       wavy: 'Ondulado',
     },
     pageBreak: 'Quebra de página',
+    columnBreak: 'Quebra de coluna',
     picture: 'Imagem',
     textBox: 'Caixa de texto',
     crossRef: 'Referência cruzada',

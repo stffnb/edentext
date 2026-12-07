@@ -75,10 +75,16 @@ function blockHeightPx(el: Element, scale: number): number {
   return h / scale;
 }
 
+const isColumnBreak = (el: Element | null | undefined): boolean =>
+  (el as HTMLElement | null)?.dataset?.pageBreakBefore === 'column';
+const nextColumnTop = (flowPx: number, columnPx: number): number =>
+  Math.ceil((flowPx - 0.5) / columnPx) * columnPx;
+
 // Where each block starts and ends in the flow as poured into one column: block rects
 // plus the collapsed inter-block margins (computed style, unscaled). The split counts
 // blocks by the same measure the overflow test uses, or it leaves one block too many.
-function flowSpans(children: Element[], scale: number): { start: number[]; end: number[] } {
+// A column break starts its block at the next multiple of `columnPx`, the next column's top.
+function flowSpans(children: Element[], scale: number, columnPx = 0): { start: number[]; end: number[] } {
   const start: number[] = [];
   const end: number[] = [];
   let sum = 0;
@@ -88,6 +94,7 @@ function flowSpans(children: Element[], scale: number): { start: number[]; end: 
     const mt = parseFloat(cs.marginTop) || 0;
     const mb = parseFloat(cs.marginBottom) || 0;
     if (i > 0) sum += Math.max(prevMb, mt);
+    if (i > 0 && columnPx > 0 && isColumnBreak(children[i])) sum = nextColumnTop(sum, columnPx);
     start.push(sum);
     sum += blockHeightPx(children[i], scale);
     end.push(sum);
@@ -452,7 +459,7 @@ export const ColumnsFlow = Extension.create({
             if (children.length !== node.childCount) continue;
             // The rendered box height is our own decoration, so overflow and room
             // are judged from the content itself (per-column share of the flow).
-            const spans = flowSpans(children, scale);
+            const spans = flowSpans(children, scale, available - SAFETY_PX);
             const usedPerColumn = (spans.end[spans.end.length - 1] ?? 0) / count;
 
             // The estimate averages the flow over the columns, but each column ends on
@@ -512,7 +519,11 @@ export const ColumnsFlow = Extension.create({
               const joinPos = pos + node.nodeSize;
               if (splitAt.has(joinPos)) continue; // this budget split here; see splitAt
               const { headIsJoinPrev, need } = headNeed(node, next, nextFirst, count, scale);
-              if (usedPerColumn + need <= available - HYSTERESIS_PX && canJoin(editorView.state.doc, joinPos)) {
+              // A head that breaks the column needs a column still free on this page.
+              const used = isColumnBreak(nextFirst)
+                ? nextColumnTop(usedPerColumn * count, available - SAFETY_PX) / count
+                : usedPerColumn;
+              if (used + need <= available - HYSTERESIS_PX && canJoin(editorView.state.doc, joinPos)) {
                 // Depth 2 rejoins the split paragraph in the same step.
                 const tr = editorView.state.tr;
                 try {

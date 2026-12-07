@@ -274,3 +274,48 @@ describe('removing a break', () => {
     expect(early.sections[0]).toMatchObject({ orientation: 'landscape', margins: first.margins });
   });
 });
+
+// A column break: the same attr with the value 'column', inside a columns section and
+// in the body, where it opens a page.
+describe('column break', () => {
+  const p = (text: string, breakBefore?: string): N => ({ type: 'paragraph', ...(breakBefore ? { attrs: { breakBefore } } : {}), content: [{ type: 'text', text }] });
+  const source = { type: 'doc', content: [
+    p('lead'),
+    { type: 'columns', attrs: { count: 2, gapCm: 0.5 }, content: [p('left'), p('right', 'column'), p('more')] },
+    p('between'),
+    p('alone', 'column'),
+  ] };
+  const kinds = (doc: N): Record<string, string | null> => {
+    const out: Record<string, string | null> = {};
+    const walk = (n: N) => {
+      if (n.type === 'paragraph' && n.content?.length) out[n.content.map((c: N) => c.text ?? '').join('')] = n.attrs?.breakBefore ?? null;
+      else (n.content ?? []).forEach(walk);
+    };
+    walk(doc);
+    return out;
+  };
+  const want = { lead: null, left: null, right: 'column', more: null, between: null, alone: 'column' };
+
+  it('survives both formats, in a columns section and outside one', async () => {
+    const { buildDocx } = await import('../../src/lib/export/docx');
+    expect(kinds(importOdt(await buildOdt(source as never)).content)).toEqual(want);
+    expect(kinds(importDocx(await buildDocx(source as never)).content)).toEqual(want);
+  });
+
+  it('reads a break ending a paragraph onto the next one', () => {
+    const body = '<w:p><w:r><w:t>one</w:t></w:r><w:r><w:br w:type="column"/></w:r></w:p><w:p><w:r><w:t>two</w:t></w:r></w:p>'
+      + '<w:p><w:r><w:t>three</w:t><w:br w:type="column"/><w:t>four</w:t></w:r></w:p>';
+    expect(kinds(importDocx(docxOf(body)).content)).toEqual({ one: null, two: 'column', three: null, four: 'column' });
+  });
+
+  it('is set at the cursor and not handed on by Enter', () => {
+    const editor = makeEditor();
+    editor.commands.setTextSelection(3);
+    expect(editor.commands.insertColumnBreak()).toBe(true);
+    expect(breaks(editor)).toEqual([null, 'column', 'page']);
+    editor.commands.setTextSelection(6);
+    editor.commands.splitBlock();
+    expect(breaks(editor)).toEqual([null, 'column', null, 'page']);
+    editor.destroy();
+  });
+});

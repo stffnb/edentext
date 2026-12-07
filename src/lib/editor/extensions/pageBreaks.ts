@@ -1752,7 +1752,7 @@ export const PageBreaks = Extension.create({
             const t = wrapperEl.tagName === 'TABLE' ? wrapperEl : wrapperEl.querySelector('table');
             const leaf = leaves[first];
             if (!leaf || inTableCell || !(t instanceof HTMLElement)) return;
-            if (t.dataset.pageBreakBefore === 'page') leaf.forceBreakBefore = true;
+            if (t.dataset.pageBreakBefore) leaf.forceBreakBefore = true;
             if (t.dataset.sectionBreak === 'true') leaf.sectionStart = true;
           }
 
@@ -2013,7 +2013,7 @@ export const PageBreaks = Extension.create({
                   inTableCell,
                   // An index can open a section and break the page in front of it
                   // (pageBreak.ts), like a paragraph or a table.
-                  forceBreakBefore: !inTableCell && child.dataset?.pageBreakBefore === 'page',
+                  forceBreakBefore: !inTableCell && !!child.dataset?.pageBreakBefore,
                   sectionStart: !inTableCell && child.dataset?.sectionBreak === 'true',
                 });
                 continue;
@@ -2111,8 +2111,9 @@ export const PageBreaks = Extension.create({
                   hang,
                   inTableCell,
                   // A manual page break is honored for top-level blocks only (not in
-                  // a table cell, where the table breaks atomically between rows).
-                  forceBreakBefore: !inTableCell && child.dataset?.pageBreakBefore === 'page',
+                  // a table cell, where the table breaks atomically between rows). A
+                  // column break outside a columns section opens a page as well.
+                  forceBreakBefore: !inTableCell && !!child.dataset?.pageBreakBefore,
                   // A heading keeps with the next block in both Word and LibreOffice,
                   // unless the file's own heading style drops it (`false`).
                   keepNext: !inTableCell && (child.dataset?.keepNext === 'true'

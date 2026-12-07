@@ -1752,6 +1752,7 @@ const fr: Messages = {
       wavy: 'Ondulé',
     },
     pageBreak: 'Saut de page',
+    columnBreak: 'Saut de colonne',
     picture: 'Image',
     textBox: 'Zone de texte',
     crossRef: 'Renvoi',

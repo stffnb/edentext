@@ -1889,11 +1889,12 @@ function convertBlocks(elements: Element[], ctx: Ctx, kind: BlockKind, boldByDef
   // break, and the only one the editor stores. A trailing one has nothing left to break,
   // and only a paragraph, heading or table carries the attr (pageBreak.ts).
   for (let i = 0; i < out.length; i++) {
-    if (out[i].attrs?.breakAfter !== 'page') continue;
+    const after = out[i].attrs?.breakAfter;
+    if (after !== 'page' && after !== 'column') continue;
     delete out[i].attrs!.breakAfter;
     const next = out[i + 1];
-    if (next && (next.type === 'paragraph' || next.type === 'heading' || next.type === 'table')) {
-      next.attrs = { ...next.attrs, breakBefore: 'page' };
+    if (next && (next.type === 'paragraph' || next.type === 'heading' || (next.type === 'table' && after === 'page'))) {
+      next.attrs = { ...next.attrs, breakBefore: after };
     }
   }
   return out;
@@ -2793,12 +2794,13 @@ function blockAttrs(paraProps: PropMap, textProps: PropMap, defaults: BlockDefau
   if (rightChars > 0) attrs.indentRightChars = rightChars;
   else if (mr != null && Math.abs(mr) > 0.02) attrs.indentRight = Math.round(mr * 100) / 100;
 
-  // Manual page break (fo:break-before); the editor has no column breaks, so only
-  // "page". A cell block can't carry one — LibreOffice ignores it inside a table.
+  // Manual page or column break (fo:break-before). A cell block can't carry one —
+  // LibreOffice ignores it inside a table.
   if (kind !== 'cell' && paraProps['fo:break-before'] === 'page') attrs.breakBefore = 'page';
+  if (kind === 'body' && paraProps['fo:break-before'] === 'column') attrs.breakBefore = 'column';
   // fo:break-after is the same break seen from the block above; convertBlocks moves it
   // onto the next block, which is what the editor can express.
-  if (kind === 'body' && paraProps['fo:break-after'] === 'page') attrs.breakAfter = 'page';
+  if (kind === 'body' && (paraProps['fo:break-after'] === 'page' || paraProps['fo:break-after'] === 'column')) attrs.breakAfter = paraProps['fo:break-after'];
 
   // Widow-orphan control: LibreOffice writes 0 for "off", and a file declaring neither
   // anywhere in the chain has none either (probed: a lone last line goes over).

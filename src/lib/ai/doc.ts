@@ -188,6 +188,7 @@ export function formatNote(node: PMNode, sheet: StyleSheet = styleSheet(), parts
   if (align && !['left', 'start'].includes(align) && align !== base.para.textAlign) parts.push(`align ${align}`);
   // Paragraph formatting that moves text: a page break or extra space explains a page the model can't see.
   if (a.breakBefore === 'page') parts.push('page break before');
+  if (a.breakBefore === 'column') parts.push('column break before');
   if (a.sectionBreak) parts.push('new section');
   if (a.spaceBefore != null && a.spaceBefore !== (base.para.spaceBefore ?? 0)) parts.push(`space before ${a.spaceBefore}pt`);
   if (a.spaceAfter != null && a.spaceAfter !== (base.para.spaceAfter ?? 0)) parts.push(`space after ${a.spaceAfter}pt`);

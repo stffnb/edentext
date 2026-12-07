@@ -1693,11 +1693,27 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   user-select: none;
   pointer-events: none;
 }
+.paper.show-formatting-marks .tiptap > [data-page-break-before='column']::before {
+  content: var(--break-mark-column);
+}
 .paper.show-formatting-marks .tiptap > [data-section-break]::before {
   content: var(--break-mark-section);
 }
 .paper.show-formatting-marks .tiptap > [data-section-break][data-page-break-before]::before {
   content: var(--break-mark-section-page);
+}
+
+/* A column break opens the next column. As a section's first block it breaks nothing:
+   the column it would leave is empty. */
+.paper .tiptap .columns-node > [data-page-break-before='column']:not(:first-child) {
+  break-before: column;
+}
+/* Its mark is a dotted line atop the column it opens: a background, since a pseudo
+   would be out of flow (next rule) or move the lines. */
+.paper.show-formatting-marks .tiptap .columns-node > [data-page-break-before='column'] {
+  background-image: repeating-linear-gradient(90deg, var(--color-primary) 0 2px, transparent 2px 4px);
+  background-size: 100% 1px;
+  background-repeat: no-repeat;
 }
 
 /* In a columns section the mark stays in flow: an out-of-flow pseudo whose containing

@@ -110,6 +110,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('layout', 'columns', (m) => m.toolbarExpanded.columns),
   ...([['1', 'columnsOne'], ['2', 'columnsTwo'], ['3', 'columnsThree']] as const).map(([n, k]) => c('layout', `columns-${n}`, (m) => m.toolbarExpanded[k], 'columns')),
   c('layout', 'breaks', (m) => m.ribbon.breaks),
+  c('layout', 'columnBreak', (m) => m.ribbon.columnBreak, 'breaks'),
   ...SECTION_STARTS.map((s) => c('layout', `sectionBreak-${s}`, (m) => `${m.ribbon.sectionBreak}: ${sectionStartLabel(m.ribbon, s)}`, 'breaks')),
   c('layout', 'hyphenation', (m) => m.ribbon.hyphenation),
   c('layout', 'pageRtl', (m) => m.ribbon.pageRtlHint),

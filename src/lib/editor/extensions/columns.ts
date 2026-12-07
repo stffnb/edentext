@@ -167,9 +167,9 @@ export function columnsChain(state: EditorState, pos: number): Fragment[] {
 const WRAPPABLE = new Set(['paragraph', 'heading', 'bulletList', 'orderedList', 'table']);
 
 // Pagination breaks a columns fragment as a whole, so a manual page break inside one is
-// honoured by nothing — the blocks lose theirs on the way in.
+// honoured by nothing — the blocks lose theirs on the way in. A column break stays.
 function withoutPageBreaks(blocks: PMNode[]): PMNode[] {
-  return blocks.map((b) => (b.attrs?.breakBefore ? b.type.create({ ...b.attrs, breakBefore: null }, b.content, b.marks) : b));
+  return blocks.map((b) => (b.attrs?.breakBefore === 'page' ? b.type.create({ ...b.attrs, breakBefore: null }, b.content, b.marks) : b));
 }
 
 function childArray(n: PMNode): PMNode[] {

@@ -1740,6 +1740,7 @@ const id: Messages = {
       wavy: 'Bergelombang',
     },
     pageBreak: 'Hentian halaman',
+    columnBreak: 'Pemisah kolom',
     picture: 'Gambar',
     textBox: 'Kotak teks',
     crossRef: 'Referensi silang',

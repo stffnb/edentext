@@ -1741,6 +1741,7 @@ const it: Messages = {
       wavy: 'Ondulata',
     },
     pageBreak: 'Interruzione di pagina',
+    columnBreak: 'Interruzione di colonna',
     picture: 'Immagine',
     textBox: 'Casella di testo',
     crossRef: 'Riferimento incrociato',

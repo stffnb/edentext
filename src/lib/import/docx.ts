@@ -823,6 +823,8 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
   // A page break ending one paragraph moves the next block to a new page (breakBefore).
   // Only SECTION_CARRIERS hold it; any other block kind clears it (break dropped).
   let breakPending = false;
+  // A column break ending a paragraph moves the next one; any other block drops it.
+  let columnPending = false;
   const applyBreakBefore = (node: Node | undefined) => {
     if (node && SECTION_CARRIERS.has(node.type)) {
       node.attrs = { ...(node.attrs ?? {}), breakBefore: 'page', ...breakCharSpace(node) };
@@ -960,8 +962,10 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
         items[items.length - 1].content!.push(...splitParaAtPageBreaks(convertParagraph(src, ctx, 'list', boldByDefault), 'list').blocks);
       } else {
         flush();
-        const { blocks, trailingBreak } = splitParaAtPageBreaks(convertParagraph(src, ctx, kind, boldByDefault), kind);
+        const { blocks, trailingBreak, trailingColumn } = splitParaAtPageBreaks(convertParagraph(src, ctx, kind, boldByDefault), kind);
         if (breakPending) { applyBreakBefore(blocks[0]); breakPending = false; }
+        else if (columnPending && blocks[0] && !blocks[0].attrs?.breakBefore) blocks[0].attrs = { ...(blocks[0].attrs ?? {}), breakBefore: 'column' };
+        columnPending = !!trailingColumn;
         out.push(...blocks);
         breakPending = trailingBreak;
       }
@@ -1248,7 +1252,7 @@ function breakCharSpace(node: Node): Record<string, number> {
 // Split a converted body paragraph at run-level page breaks (PB_MARKER): each break
 // starts a new block via breakBefore: 'page'. A break at the paragraph's end reports
 // trailingBreak so the caller moves the NEXT block. Cells/lists just strip the markers.
-function splitParaAtPageBreaks(para: Node, kind: BlockKind): { blocks: Node[]; trailingBreak: boolean } {
+function splitParaAtPageBreaks(para: Node, kind: BlockKind): { blocks: Node[]; trailingBreak: boolean; trailingColumn?: boolean } {
   const content = para.content ?? [];
   if (!content.some((n) => n.type === PB_MARKER)) return { blocks: [para], trailingBreak: false };
   if (kind !== 'body') {
@@ -1256,22 +1260,32 @@ function splitParaAtPageBreaks(para: Node, kind: BlockKind): { blocks: Node[]; t
     if (kept.length) para.content = kept; else delete para.content;
     return { blocks: [para], trailingBreak: false };
   }
+  // A column break (w:br w:type="column") splits the same way; `kinds` tells them apart.
   const segs: Node[][] = [[]];
+  const kinds: ('page' | 'column')[] = ['page'];
   for (const n of content) {
-    if (n.type === PB_MARKER) segs.push([]);
+    if (n.type === PB_MARKER) { segs.push([]); kinds.push(n.attrs?.column ? 'column' : 'page'); }
     else segs[segs.length - 1].push(n);
   }
+  // A column break opening the paragraph marks the paragraph itself, as the export writes it.
+  let leadingColumn = false;
+  if (segs.length > 1 && segs[0].length === 0 && kinds[1] === 'column') { segs.shift(); kinds.shift(); leadingColumn = true; }
   let trailingBreak = false;
-  if (segs.length > 1 && segs[segs.length - 1].length === 0) { segs.pop(); trailingBreak = true; }
+  let trailingColumn = false;
+  if (segs.length > 1 && segs[segs.length - 1].length === 0) {
+    segs.pop();
+    if (kinds.pop() === 'column') trailingColumn = true; else trailingBreak = true;
+  }
   const blocks = segs.map((seg, i) => {
     const node: Node = { type: para.type };
     const attrs = { ...(para.attrs ?? {}) };
-    if (i > 0) Object.assign(attrs, { breakBefore: 'page' }, breakCharSpace(node));
+    if ((i > 0 || leadingColumn) && kinds[i] === 'column') attrs.breakBefore = 'column';
+    else if (i > 0) Object.assign(attrs, { breakBefore: 'page' }, breakCharSpace(node));
     if (Object.keys(attrs).length) node.attrs = attrs;
     if (seg.length) node.content = seg;
     return node;
   });
-  return { blocks, trailingBreak };
+  return { blocks, trailingBreak, trailingColumn };
 }
 
 // What a block's named style already provides — the yardstick for "is this direct
@@ -2631,7 +2645,11 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
         // a soft one. Dropping them loses a character the line is measured with.
         case 'noBreakHyphen': if (!skipResult()) pushText('\u2011', marks); break;
         case 'softHyphen': if (!skipResult()) pushText('\u00ad', marks); break;
-        case 'br': out.push(child.getAttributeNS(W, 'type') === 'page' ? { type: PB_MARKER } : hardBreakNode(marks)); break;
+        case 'br': {
+          const type = child.getAttributeNS(W, 'type');
+          out.push(type === 'page' ? { type: PB_MARKER } : type === 'column' ? { type: PB_MARKER, attrs: { column: true } } : hardBreakNode(marks));
+          break;
+        }
         case 'cr': out.push(hardBreakNode(marks)); break;
         case 'drawing': drawn(child, convertDrawing); break;
         case 'pict': drawn(child, convertPict); break;

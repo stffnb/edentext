@@ -1749,6 +1749,7 @@ const de: Messages = {
       wavy: 'Wellenlinie',
     },
     pageBreak: 'Seitenumbruch',
+    columnBreak: 'Spaltenumbruch',
     picture: 'Bild',
     textBox: 'Textfeld',
     crossRef: 'Querverweis',

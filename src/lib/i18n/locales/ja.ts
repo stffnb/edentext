@@ -1745,6 +1745,7 @@ const ja: Messages = {
       wavy: '波線',
     },
     pageBreak: '改ページ',
+    columnBreak: '段区切り',
     picture: '画像',
     textBox: 'テキスト ボックス',
     crossRef: '相互参照',

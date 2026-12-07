@@ -1761,6 +1761,7 @@ const ar: Messages = {
       wavy: 'متموّج',
     },
     pageBreak: 'فاصل صفحات',
+    columnBreak: 'فاصل أعمدة',
     picture: 'صورة',
     textBox: 'مربع نص',
     crossRef: 'إسناد ترافقي',

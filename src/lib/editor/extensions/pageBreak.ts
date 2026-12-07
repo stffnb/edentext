@@ -1,4 +1,4 @@
-import { Extension, commands as core } from '@tiptap/core';
+import { Extension, commands as core, type CommandProps } from '@tiptap/core';
 import { NodeSelection, Plugin, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { AddMarkStep, RemoveMarkStep, ReplaceAroundStep, ReplaceStep } from '@tiptap/pm/transform';
@@ -18,12 +18,17 @@ const LIST_PARTS = ['bulletList', 'orderedList', 'listItem'];
 
 // The two attrs a table shares with a paragraph, so a section opening with a table is
 // one — ODF puts both on its table style, Word ends the section above it either way.
+// 'column' (w:br w:type="column", fo:break-before="column") opens the next column of a
+// columns section; outside one it opens a page, as in both word processors.
+const breakKind = (v: unknown): 'page' | 'column' | null => (v === 'page' || v === 'column' ? v : null);
 const breakBefore = {
   default: null,
   parseHTML: (element: HTMLElement) =>
-    element.getAttribute('data-page-break-before') === 'page' ? 'page' : null,
-  renderHTML: (attributes: Record<string, unknown>) =>
-    attributes.breakBefore === 'page' ? { 'data-page-break-before': 'page' } : {},
+    breakKind(element.getAttribute('data-page-break-before')),
+  renderHTML: (attributes: Record<string, unknown>) => {
+    const kind = breakKind(attributes.breakBefore);
+    return kind ? { 'data-page-break-before': kind } : {};
+  },
 };
 const sectionBreak = {
   default: null,
@@ -41,6 +46,7 @@ declare module '@tiptap/core' {
       unsetPageBreakBefore: () => ReturnType;
       togglePageBreakBefore: () => ReturnType;
       insertPageBreak: () => ReturnType;
+      insertColumnBreak: () => ReturnType;
     };
   }
 }
@@ -64,7 +70,7 @@ function splitOverSelection(options: Parameters<typeof core.splitBlock>[0], prop
 }
 
 const carriesBreak = (node: PMNode | null | undefined): boolean =>
-  !!node && (node.attrs.breakBefore === 'page' || node.attrs.sectionBreak === true);
+  !!node && (!!breakKind(node.attrs.breakBefore) || node.attrs.sectionBreak === true);
 
 // Backspace at the start of a block a break stands before, or Delete at the end of the
 // block before it, takes the break (a page break, a section break or both) and leaves
@@ -95,6 +101,24 @@ export const ZoneSplit = Extension.create({
     return { splitBlock: (options) => (props) => splitOverSelection(options, props) };
   },
 });
+
+// Starts a page or a column at the cursor: splits the block (unless already at its start)
+// and marks the following one. Only where a break reaches the file: a body block, or a
+// list's, where the break opens the next item as Enter would.
+function insertBreak({ state, chain }: CommandProps, kind: 'page' | 'column'): boolean {
+  const types = ['paragraph', 'heading'];
+  const { $from, empty } = state.selection;
+  if ($from.depth < 1 || !types.includes($from.parent.type.name)) return false;
+  for (let d = 1; d < $from.depth; d++) if (![...LIST_PARTS, 'columns'].includes($from.node(d).type.name)) return false;
+  const atBlockStart = empty && $from.parentOffset === 0;
+  const c = chain();
+  // A later paragraph of an item splits only itself: it carries no label to repeat.
+  if (!atBlockStart) {
+    if ($from.node(-1).type.name === 'listItem' && $from.index(-1) === 0) c.splitListItem('listItem');
+    else c.splitBlock();
+  }
+  return c.command(({ commands }) => types.map((type) => commands.updateAttributes(type, { breakBefore: kind })).some((r) => r)).run();
+}
 
 export const PageBreak = Extension.create({
   name: 'pageBreak',
@@ -221,7 +245,7 @@ export const PageBreak = Extension.create({
       // block it cuts in two across both halves. A break is the break itself, not
       // formatting a successor inherits, so the block below the cut gives it up again.
       splitBlock: (options) => (props) => {
-        const carried = props.state.selection.$from.parent.attrs?.breakBefore === 'page';
+        const carried = !!breakKind(props.state.selection.$from.parent.attrs?.breakBefore);
         const split = splitOverSelection(options, props);
         if (carried && split) props.commands.unsetPageBreakBefore();
         return split;
@@ -229,28 +253,21 @@ export const PageBreak = Extension.create({
       // Ctrl+Enter: start a new page at the cursor. Splits the block (unless already at its
       // start) and marks the following block. Only where a break reaches the file: a body
       // block, or a list's, where the break opens the next item as Enter would.
-      insertPageBreak: () => ({ state, chain, commands }) => {
+      insertPageBreak: () => (props) => {
         // In a table the break splits it above the row, as Ctrl+Enter does there.
-        if (isInTable(state)) return !!commands.splitTable?.({ pageBreak: true });
-        const { $from, empty } = state.selection;
-        if ($from.depth < 1 || !this.options.types.includes($from.parent.type.name)) return false;
-        for (let d = 1; d < $from.depth; d++) if (!LIST_PARTS.includes($from.node(d).type.name)) return false;
-        const atBlockStart = empty && $from.parentOffset === 0;
-        const c = chain();
-        // A later paragraph of an item splits only itself: it carries no label to repeat.
-        if (!atBlockStart) {
-          if ($from.depth > 1 && $from.index(-1) === 0) c.splitListItem('listItem');
-          else c.splitBlock();
-        }
-        return c.setPageBreakBefore().run();
+        if (isInTable(props.state)) return !!props.commands.splitTable?.({ pageBreak: true });
+        return insertBreak(props, 'page');
       },
+      // Ctrl+Shift+Enter outside a table: the next column starts at the cursor.
+      insertColumnBreak: () => (props) => !isInTable(props.state) && insertBreak(props, 'column'),
     };
   },
-
   addKeyboardShortcuts() {
     return {
       // Where no break can go (a cell, a frame, a note) the key does nothing, not a line break.
       [DEFAULT_SHORTCUTS.pageBreak]: () => this.editor.commands.insertPageBreak() || true,
+      // In a table the key stays the table's own (split table).
+      [DEFAULT_SHORTCUTS.splitTable]: () => !isInTable(this.editor.state) && (this.editor.commands.insertColumnBreak() || true),
       Backspace: () => removeBreak(this.editor.state, this.editor.view.dispatch, false),
       Delete: () => removeBreak(this.editor.state, this.editor.view.dispatch, true),
     };
@@ -278,7 +295,7 @@ export const PageBreak = Extension.create({
         }
         state.doc.nodesBetween(from, to, (node, pos) => {
           if (node.isText) return false; // a text box holds blocks, so only a run is a dead end
-          if (node.attrs.breakBefore !== 'page') return;
+          if (!node.attrs.breakBefore) return;
           const $pos = state.doc.resolve(pos);
           for (let d = $pos.depth; d >= 0; d--) {
             if (carriers.includes($pos.node(d).type.name)) continue;

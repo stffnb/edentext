@@ -1758,6 +1758,7 @@ const uk: Messages = {
       wavy: 'Хвиляста',
     },
     pageBreak: 'Розрив сторінки',
+    columnBreak: 'Розрив колонки',
     picture: 'Зображення',
     textBox: 'Текстове поле',
     crossRef: 'Перехресне посилання',

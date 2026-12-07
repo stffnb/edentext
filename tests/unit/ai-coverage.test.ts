@@ -429,6 +429,7 @@ const RIBBON: Record<string, Entry> = {
   pageSize: check(['set_page', { size: 'A5' }], () => true),
   columns: same('columns'), 'columns-1': same('columns'), 'columns-2': same('columns'), 'columns-3': same('columns'),
   breaks: same('paragraph.breakBefore'),
+  columnBreak: check(['format', { from: 2, css: 'break-before: column' }], (d) => d.child(1).attrs.breakBefore === 'column', '<p>x</p><p>y</p>'),
   'sectionBreak-nextPage': same('paragraph.sectionBreak'), 'sectionBreak-continuous': same('paragraph.sectionBreak'),
   'sectionBreak-odd': todo('a section that starts on a right page'), 'sectionBreak-even': todo('a section that starts on a left page'),
   hyphenation: check(page({ hyphenation: true }), () => loadHyphenation()),

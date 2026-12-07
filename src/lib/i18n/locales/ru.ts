@@ -1758,6 +1758,7 @@ const ru: Messages = {
       wavy: 'Волнистая',
     },
     pageBreak: 'Разрыв страницы',
+    columnBreak: 'Разрыв колонки',
     picture: 'Рисунок',
     textBox: 'Надпись',
     crossRef: 'Перекрёстная ссылка',

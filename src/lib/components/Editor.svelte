@@ -506,6 +506,7 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
     const s = document.documentElement.style;
     const r = t().ribbon;
     s.setProperty('--break-mark-page', JSON.stringify(r.pageBreak));
+    s.setProperty('--break-mark-column', JSON.stringify(r.columnBreak));
     s.setProperty('--break-mark-section', JSON.stringify(r.breakMarkSection));
     s.setProperty('--break-mark-section-page', JSON.stringify(r.breakMarkSectionPage));
   });

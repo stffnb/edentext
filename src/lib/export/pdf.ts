@@ -891,8 +891,8 @@ ${review ? reviewPrintCss() : ''}
 .paper .tiptap tr { break-inside: avoid; }
 .paper .tiptap [data-color] { color: var(--font-color, currentColor) !important; }
 /* Manual page break (breakBefore) → native page break; never on the first block (no blank leading page). */
-.paper .tiptap > [data-page-break-before="page"] { break-before: page; }
-.paper .tiptap > [data-page-break-before="page"]:first-child { break-before: auto; }
+.paper .tiptap > [data-page-break-before] { break-before: page; }
+.paper .tiptap > [data-page-break-before]:first-child { break-before: auto; }
 .column-resize-handle, .row-resize-handle, .is-editor-empty::before { display: none !important; }
 /* The transparent ¶ is out of flow (in flow only in a columns section), yet a PDF keeps it as text. */
 .paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not(.columns-node *)::after { content: none !important; }

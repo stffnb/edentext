@@ -1759,6 +1759,7 @@ const el: Messages = {
       wavy: "Κυματιστή",
     },
     pageBreak: "Αλλαγή σελίδας",
+    columnBreak: 'Αλλαγή στήλης',
     picture: "Εικόνα",
     textBox: "Πλαίσιο κειμένου",
     crossRef: "Παραπομπή",

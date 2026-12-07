@@ -116,6 +116,7 @@ function paragraph(el: HTMLElement, o: DialectOptions, dropped: string[]): void 
     el.append(span);
   }
   if (/always|page/.test(s.pageBreakBefore + s.breakBefore)) el.setAttribute('data-page-break-before', 'page');
+  else if (s.breakBefore === 'column') el.setAttribute('data-page-break-before', 'column');
   // A property the browser does not know (tab-stops; widows in Firefox) is not in
   // el.style, so it is read from the attribute as written.
   const css = (p: string) => s.getPropertyValue(p).trim()
