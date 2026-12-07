@@ -85,10 +85,19 @@ export function tableMovePlugin(): Plugin {
         if (table?.type.name !== 'table') return false;
         const tr = view.state.tr;
         if (moved) node instanceof NodeSelection ? node.replace(tr) : tr.deleteSelection();
-        const $at = tr.doc.resolve(tr.mapping.map(at.pos));
+        // Over a paragraph of the body it goes above or below that paragraph by the
+        // pointer's height on it; ProseMirror's own drop goes by the text position, so a
+        // drop under a table past a short line's end landed after that line.
+        const $drop = view.state.doc.resolve(at.pos);
+        let beside: number | null = null;
+        if ($drop.depth === 1 && $drop.parent.isTextblock) {
+          const r = (view.nodeDOM($drop.before(1)) as HTMLElement | null)?.getBoundingClientRect();
+          if (r) beside = event.clientY < r.top + r.height / 2 ? $drop.before(1) : $drop.after(1);
+        }
+        const $at = tr.doc.resolve(tr.mapping.map(beside ?? at.pos));
         let item = 0;
         for (let d = $at.depth; d > 0 && !item; d--) if ($at.node(d).type.name === 'listItem') item = d;
-        const pos = item ? splitListAt(tr, $at, item) : null;
+        const pos = item ? splitListAt(tr, $at, item) : beside != null ? $at.pos : null;
         if (pos == null) return false;
         tr.insert(pos, table).setSelection(NodeSelection.create(tr.doc, pos));
         view.focus();
@@ -101,6 +110,8 @@ export function tableMovePlugin(): Plugin {
       handle.className = 'table-move-handle';
       handle.draggable = true;
       handle.innerHTML = ICON;
+      handle.tabIndex = 0;
+      handle.setAttribute('role', 'button');
       let hovered: number | null = null;
       let shown: number | null = null;
 
@@ -119,6 +130,7 @@ export function tableMovePlugin(): Plugin {
         handle.classList.toggle('rtl', rtl);
         handle.style.height = '';
         handle.title = t().table.moveHandle;
+        handle.setAttribute('aria-label', t().table.moveHandle);
       };
       const hover = (e: MouseEvent) => {
         const at = tableOf(view, e.target as Element);
@@ -146,19 +158,30 @@ export function tableMovePlugin(): Plugin {
         e.dataTransfer.effectAllowed = 'copyMove';
         const table = (view.nodeDOM(shown) as HTMLElement | null)?.querySelector(':scope > table');
         if (table) e.dataTransfer.setDragImage(table, 0, 0);
+        // The header zone lies over the first page's top margin: let a drop through to the page.
+        document.documentElement.classList.add('table-dragging');
         // ProseMirror's drop deletes `node` for a move, wherever the selection is by then.
         dragging = view.dragging = { slice, move: !dragCopies(e), node: sel } as EditorView['dragging'];
       };
       const dragEnd = () => {
+        document.documentElement.classList.remove('table-dragging');
         const was = dragging;
         setTimeout(() => { if (view.dragging === was) view.dragging = null; }, 50);
       };
       const click = () => focusInPlace(view);
+      // Enter or Space on the focused handle selects the table, as its click does.
+      const key = (e: KeyboardEvent) => {
+        if ((e.key !== 'Enter' && e.key !== ' ') || shown == null) return;
+        e.preventDefault();
+        view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, shown)));
+        focusInPlace(view);
+      };
       view.dom.addEventListener('mousemove', hover);
       view.dom.addEventListener('mouseleave', leave);
       handle.addEventListener('mouseleave', leave);
       handle.addEventListener('mousedown', select);
       handle.addEventListener('click', click);
+      handle.addEventListener('keydown', key);
       handle.addEventListener('dragstart', dragStart);
       handle.addEventListener('dragend', dragEnd);
       return {

@@ -336,6 +336,9 @@
 
 /* A table's move handle (tableMove.ts): outside its top corner, over the page, above
    the header/footer layer (22) and an active text box (25) it may poke into. */
+/* A table on the move (tableMove.ts) drops through the header zone onto the page under it. */
+:root.table-dragging .hf-zone { pointer-events: none; }
+.paper .table-move-handle:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
 .paper .table-move-handle {
   width: 14px;
   height: 14px;
