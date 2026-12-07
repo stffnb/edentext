@@ -1010,6 +1010,10 @@ const ar: Messages = {
   },
   ruler: {
     show: 'المسطرة',
+    unit: 'وحدة القياس',
+    unitHint: 'تستخدمها المساطر وكل حقول الأطوال',
+    units: { cm: 'cm', mm: 'mm', in: 'in', pt: 'pt', pc: 'pc' },
+    unitNames: { cm: 'سنتيمتر', mm: 'مليمتر', in: 'بوصة', pt: 'نقطة', pc: 'بيكا' },
     firstLineIndent: 'المسافة البادئة للسطر الأول',
     leftIndent: 'المسافة البادئة اليسرى',
     rightIndent: 'المسافة البادئة اليمنى',

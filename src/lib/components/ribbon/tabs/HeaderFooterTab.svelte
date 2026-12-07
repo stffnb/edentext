@@ -8,6 +8,7 @@
   import { DOC_INFO_KINDS } from '../../../editor/extensions/docInfoField';
   import { docInfoLabel } from '../../toolbar/docInfoLabel';
   import { clampHfDistance, DEFAULT_HF_DISTANCES, type HfDistances, type HfZone } from '../../../storage/headerFooter';
+  import { lengthAttrs, readLength, withUnit } from '../../../i18n/lengthUnit.svelte';
   import { t } from '../../../i18n/i18n.svelte';
 
   // Word's Header & Footer tab: what a zone can do, gathered while one is open. The
@@ -87,18 +88,15 @@
 
 <div class="ribbon-sep"></div>
 
-<RibbonGroup label={t().toolbarExpanded.position}>
+<RibbonGroup label={withUnit(t().toolbarExpanded.position)}>
   <div class="hf-fields">
     {#each ['header', 'footer'] as const as axis}
       <label class="field">
         <span>{t().toolbarExpanded.hfDist[axis]}</span>
         <input
           type="number"
-          min="0"
-          max="10"
-          step="0.1"
-          value={hfDistances[axis]}
-          onchange={(e) => (hfDistances = { ...hfDistances, [axis]: clampHfDistance(Number(e.currentTarget.value)) })}
+          {...lengthAttrs(hfDistances[axis], 0, 10)}
+          onchange={(e) => (hfDistances = { ...hfDistances, [axis]: clampHfDistance(readLength(e.currentTarget)) })}
         />
       </label>
     {/each}

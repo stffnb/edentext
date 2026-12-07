@@ -1,3 +1,5 @@
+import { t } from '../../i18n/i18n.svelte';
+import { formatLength } from '../../i18n/lengthUnit.svelte';
 import { Node, mergeAttributes } from '@tiptap/core';
 import type { Editor } from '@tiptap/core';
 import type { Mark, Node as PMNode } from '@tiptap/pm/model';
@@ -1222,8 +1224,8 @@ class ImageView {
   }
 
   private showBadge(w: number, h: number): void {
-    const cm = (px: number) => ((px * 2.54) / 96).toFixed(2);
-    this.badge.textContent = `Width ${cm(w)} cm × Height ${cm(h)} cm`;
+    const len = (px: number) => formatLength((px * 2.54) / 96, true);
+    this.badge.textContent = `${t().image.width} ${len(w)} × ${t().image.height} ${len(h)}`;
     this.badge.style.display = 'block';
   }
 

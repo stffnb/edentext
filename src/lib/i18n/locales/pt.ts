@@ -990,6 +990,10 @@ const pt: Messages = {
   },
   ruler: {
     show: 'Régua',
+    unit: 'Unidade de medida',
+    unitHint: 'Usada pelas réguas e por todos os campos de comprimento',
+    units: { cm: 'cm', mm: 'mm', in: 'pol', pt: 'pt', pc: 'pc' },
+    unitNames: { cm: 'Centímetros', mm: 'Milímetros', in: 'Polegadas', pt: 'Pontos', pc: 'Paicas' },
     firstLineIndent: 'Avanço da primeira linha',
     leftIndent: 'Avanço à esquerda',
     rightIndent: 'Avanço à direita',

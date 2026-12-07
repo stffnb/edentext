@@ -14,6 +14,7 @@
     chapterOutline, decimalOutline, DEFAULT_OUTLINE_LEVEL, romanOutline, MAX_OUTLINE_LEVELS, outlineIsEmpty, outlineLabel,
     type OutlineFormat, type OutlineLevel,
   } from '../styles/outlineNumbering';
+  import { formatLength, lengthAttrs, parseLength, withUnit } from '../i18n/lengthUnit.svelte';
   import { listStyleMarginCm, MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/listStyles';
   import { listStyleNameAt } from '../editor/extensions/listStyle';
   import { formatOrdinal, orderedTypeDef, orderedTypesFor, sampleDir } from '../utils/orderedListTypes';
@@ -314,6 +315,8 @@
 
   // A field left empty clears the style's own value, so it inherits again.
   const num = (v: string) => (v.trim() === '' ? undefined : Number(v));
+  // A length field: empty inherits, else cm from the typed value in the chosen unit.
+  const len = (v: string) => (v.trim() === '' ? undefined : parseLength(v));
 
   // Line spacing as the paragraph dialog sets it: a factor, 'min:14pt' (at least) or
   // '14pt' (exactly); none of the style's own inherits the parent's.
@@ -675,10 +678,10 @@
                 disabled={oLevel.format === 'none'}
                 onchange={(e) => editOutline({ displayLevels: Math.min(outlineIdx + 1, Math.max(1, num(e.currentTarget.value) ?? 1)) })} />
             </label>
-            <label>{t().styles.outline.indent}
-              <input type="number" min="0" max="10" step="0.05" value={oLevel.indentCm ?? ''}
+            <label>{withUnit(t().styles.outline.indent)}
+              <input type="number" {...lengthAttrs(oLevel.indentCm, 0, 10)}
                 placeholder="0" disabled={oLevel.format === 'none'}
-                onchange={(e) => outlineIndent(num(e.currentTarget.value))} />
+                onchange={(e) => outlineIndent(len(e.currentTarget.value))} />
             </label>
           </div>
         {:else if isList}
@@ -752,10 +755,10 @@
           {/if}
 
           <div class="row">
-            <label>{t().styles.indentStep}
-              <input type="number" min="-1.27" max="10" step="0.05" value={lLevel.indentCm ?? ''}
+            <label>{withUnit(t().styles.indentStep)}
+              <input type="number" {...lengthAttrs(lLevel.indentCm, -1.27, 10)}
                 placeholder="0"
-                onchange={(e) => editLevel({ indentCm: num(e.currentTarget.value) })} />
+                onchange={(e) => editLevel({ indentCm: len(e.currentTarget.value) })} />
             </label>
             <label class="check"><input type="checkbox" checked={lLevel.markerAlign === 'right'}
               onchange={(e) => editLevel({ markerAlign: e.currentTarget.checked ? 'right' : undefined })} />{t().styles.markerRight}</label>
@@ -985,18 +988,18 @@
               placeholder={inherited(resolved.para.spaceAfter ?? 0)}
               onchange={(e) => edit({ para: { spaceAfter: num(e.currentTarget.value) } })} />
           </label>
-          <label>{t().styles.indent}
-            <input type="number" min="0" max="20" step="0.25" value={style.para.indent ?? ''}
-              placeholder={inherited(resolved.para.indent ?? 0)}
-              onchange={(e) => edit({ para: { indent: num(e.currentTarget.value) } })} />
+          <label>{withUnit(t().styles.indent)}
+            <input type="number" {...lengthAttrs(style.para.indent, 0, 20)}
+              placeholder={inherited(formatLength(resolved.para.indent ?? 0))}
+              onchange={(e) => edit({ para: { indent: len(e.currentTarget.value) } })} />
           </label>
         </div>
 
         <div class="row">
-          <label>{t().styles.indentFirst}
-            <input type="number" min="-20" max="20" step="0.25" value={style.para.indentFirst ?? ''}
-              placeholder={inherited(resolved.para.indentFirst ?? 0)}
-              onchange={(e) => edit({ para: { indentFirst: num(e.currentTarget.value) } })} />
+          <label>{withUnit(t().styles.indentFirst)}
+            <input type="number" {...lengthAttrs(style.para.indentFirst, -20, 20)}
+              placeholder={inherited(formatLength(resolved.para.indentFirst ?? 0))}
+              onchange={(e) => edit({ para: { indentFirst: len(e.currentTarget.value) } })} />
           </label>
           <label>{t().toolbarExpanded.lineSpacing}
             <select value={lineKind} onchange={(e) => pickLineKind(e.currentTarget.value)}>

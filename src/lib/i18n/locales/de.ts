@@ -992,6 +992,10 @@ const de: Messages = {
   },
   ruler: {
     show: 'Lineal',
+    unit: 'Maßeinheit',
+    unitHint: 'Gilt für die Lineale und alle Längenangaben',
+    units: { cm: 'cm', mm: 'mm', in: 'Zoll', pt: 'pt', pc: 'pc' },
+    unitNames: { cm: 'Zentimeter', mm: 'Millimeter', in: 'Zoll', pt: 'Punkt', pc: 'Pica' },
     firstLineIndent: 'Erstzeileneinzug',
     leftIndent: 'Linker Einzug',
     rightIndent: 'Rechter Einzug',

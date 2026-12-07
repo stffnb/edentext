@@ -1,3 +1,4 @@
+import { withUnit } from '../../i18n/lengthUnit.svelte';
 import en, { type Messages } from '../../i18n/locales/en';
 import { PAGE_FORMAT_CM, type NamedPageFormat } from '../../storage/pageFormat';
 import { SECTION_STARTS, sectionStartLabel } from '../sectionSetup';
@@ -178,6 +179,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('view', 'navigator', (m) => m.navigator.title),
   c('view', 'ruler', (m) => m.ruler.show),
   c('view', 'fieldShadings', (m) => m.view.fieldShadings),
+  c('view', 'lengthUnit', (m) => m.ruler.unit),
   c('view', 'splitView', (m) => m.view.split),
   c('view', 'pagesAcross', (m) => m.view.pagesAcross),
   c('view', 'zoomOut', (m) => m.status.zoomOut),
@@ -218,7 +220,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('tableLayout', 'rowHeight', (m) => m.ribbon.rowHeight),
   c('tableLayout', 'columnWidth', (m) => m.ribbon.columnWidth),
   ...(['Left', 'Center', 'Right'] as const).map((k) => c('tableLayout', `tableAlign-${k}`, (m) => m.table[`table${k}`])),
-  c('tableLayout', 'tableWidth', (m) => m.toolbarExpanded.hfField(m.image.width)),
+  c('tableLayout', 'tableWidth', (m) => withUnit(m.toolbarExpanded.hfField(m.image.width))),
   c('tableLayout', 'tableIndent', (m) => m.ribbon.indentLeft),
   c('tableLayout', 'autofitWindow', (m) => m.ribbon.autofitWindow),
   c('tableLayout', 'autofitContent', (m) => m.ribbon.autofitContent),
@@ -251,10 +253,10 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('shapeFormat', 'shapeGradient', (m) => m.textBox.gradient),
   c('shapeFormat', 'shapeTransparency', (m) => m.image.transparency),
   c('shapeFormat', 'shapeShadow', (m) => m.image.shadow),
-  c('shapeFormat', 'shapePadding', (m) => m.toolbarExpanded.hfField(m.textBox.padding)),
+  c('shapeFormat', 'shapePadding', (m) => withUnit(m.toolbarExpanded.hfField(m.textBox.padding))),
   c('shapeFormat', 'shapeGrow', (m) => m.textBox.growWithText),
-  c('shapeFormat', 'shapeWidth', (m) => m.toolbarExpanded.hfField(m.image.width)),
-  c('shapeFormat', 'shapeHeight', (m) => m.toolbarExpanded.hfField(m.image.height)),
+  c('shapeFormat', 'shapeWidth', (m) => withUnit(m.toolbarExpanded.hfField(m.image.width))),
+  c('shapeFormat', 'shapeHeight', (m) => withUnit(m.toolbarExpanded.hfField(m.image.height))),
   c('shapeFormat', 'shapeRotation', (m) => m.textBox.angle),
   c('shapeFormat', 'verticalText', (m) => m.textBox.verticalText),
   c('shapeFormat', 'verticalTextUp', (m) => m.textBox.verticalTextUp),

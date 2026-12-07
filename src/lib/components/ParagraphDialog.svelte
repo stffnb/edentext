@@ -1,5 +1,6 @@
 <script lang="ts">
   import { formatDecimal, parseDecimal } from '../i18n/number';
+  import { formatLength, parseLength, unitSymbol } from '../i18n/lengthUnit.svelte';
   import type { Editor } from '@tiptap/core';
   import { shownAlign, uniformBlockAttr } from '../utils/selectionFormat';
   import { t } from '../i18n/i18n.svelte';
@@ -114,8 +115,11 @@
   }
 
   // Through the commands, so a field's two units replace each other.
+  // A length field reads its unit suffix or the chosen unit; a character count is a plain number.
   function setIndentIn(field: Field, raw: string, unit: Unit) {
-    const v = parseDecimal(raw);
+    applyIndent(field, unit === 'chars' ? parseDecimal(raw) : parseLength(raw), unit);
+  }
+  function applyIndent(field: Field, v: number, unit: Unit) {
     if (isNaN(v) || !editor) return;
     const c = editor.chain().focus();
     if (field === 'left') (unit === 'chars' ? c.setIndentChars(v) : c.setIndent(v)).run();
@@ -130,7 +134,7 @@
     if (!editor || !current) return;
     const cmPerChar = parseFloat(blockFontSize(editor.state.selection.$from.parent)) / 72 * 2.54;
     const next = unit === 'chars' ? current / cmPerChar : current * cmPerChar;
-    setIndentIn(field, String(Math.round(next * 100) / 100), unit);
+    applyIndent(field, Math.round(next * 1000) / 1000, unit);
   }
 
   const num = (v: number | '') => (v === '' ? '' : formatDecimal(v as number));
@@ -145,9 +149,9 @@
 </script>
 
 {#snippet indentField(field: Field)}
-  <input type="text" inputmode="decimal" value={num(values[field])} onchange={(e) => setIndentIn(field, (e.currentTarget as HTMLInputElement).value, units[field])} />
+  <input type="text" inputmode="decimal" value={units[field] === 'chars' ? num(values[field]) : formatLength(values[field])} onchange={(e) => setIndentIn(field, (e.currentTarget as HTMLInputElement).value, units[field])} />
   <select class="unit" value={units[field]} onchange={(e) => switchUnit(field, (e.currentTarget as HTMLSelectElement).value as Unit)}>
-    <option value="cm">cm</option><option value="chars">{t().paragraphDialog.chars}</option>
+    <option value="cm">{unitSymbol()}</option><option value="chars">{t().paragraphDialog.chars}</option>
   </select>
 {/snippet}
 

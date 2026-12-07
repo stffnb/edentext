@@ -1006,6 +1006,10 @@ const pl: Messages = {
   },
   ruler: {
     show: 'Linijka',
+    unit: 'Jednostka miary',
+    unitHint: 'Dla linijek i wszystkich pól z wymiarami',
+    units: { cm: 'cm', mm: 'mm', in: 'cal', pt: 'pt', pc: 'pc' },
+    unitNames: { cm: 'Centymetry', mm: 'Milimetry', in: 'Cale', pt: 'Punkty', pc: 'Pica' },
     firstLineIndent: 'Wcięcie pierwszego wiersza',
     leftIndent: 'Wcięcie z lewej',
     rightIndent: 'Wcięcie z prawej',

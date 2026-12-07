@@ -29,7 +29,7 @@
   import { openTableConvert } from '../../../editor/extensions/tableConvert';
   import { shortcutHint } from '../../../editor/shortcuts';
   import { headerRowCount } from '../../../utils/headerRows';
-  import { formatDecimal, parseDecimal } from '../../../i18n/number';
+  import { formatLength, lengthAttrs, parseLength, readLength, unitSymbol, withUnit } from '../../../i18n/lengthUnit.svelte';
 
   // Word splits the table's contextual tabs in two: Design paints it, Layout
   // changes its shape.
@@ -305,7 +305,7 @@
       />
       {#if isMenuOpen('cellMargins') && padding}
         <div class="ribbon-menu margin-menu" use:anchored role="menu">
-          <div class="rb-menu-label">{t().ribbon.cellMargins}</div>
+          <div class="rb-menu-label">{t().ribbon.cellMargins} ({unitSymbol()})</div>
           <div class="margin-grid">
             {#each (['top', 'right', 'bottom', 'left'] as const) as edge, i}
               <label class="margin-field">
@@ -313,9 +313,9 @@
                 <input
                   type="text"
                   inputmode="decimal"
-                  value={formatDecimal(padding[sideIndex(i)])}
+                  value={formatLength(padding[sideIndex(i)])}
                   onchange={(e) => {
-                    const v = parseDecimal((e.currentTarget as HTMLInputElement).value);
+                    const v = parseLength((e.currentTarget as HTMLInputElement).value);
                     if (!isNaN(v)) setPaddingEdge(sideIndex(i), Math.max(0, v));
                   }}
                 />
@@ -332,14 +332,14 @@
   <RibbonGroup label={t().ribbon.groups.cellSize} onLauncher={() => openTableProperties('row')} launcherTitle={t().tableProps.title}>
     <div class="gap-grid">
       <label class="field" data-cmd="rowHeight" title={rowHeight?.exact ? t().tableProps.exactly : t().tableProps.atLeast}>
-        <span>{t().toolbarExpanded.hfField(t().ribbon.rowHeight)}</span>
-        <input type="number" min="0" max="50" step="0.1" value={rowHeight?.cm ?? ''} disabled={!rowHeight}
-          onchange={(e) => { const v = parseFloat((e.currentTarget as HTMLInputElement).value); run((c) => c.setRowHeight(v > 0 ? v : null, !!rowHeight?.exact)); }} />
+        <span>{withUnit(t().toolbarExpanded.hfField(t().ribbon.rowHeight))}</span>
+        <input type="number" {...lengthAttrs(rowHeight?.cm, 0, 50)} disabled={!rowHeight}
+          onchange={(e) => { const v = readLength(e.currentTarget); run((c) => c.setRowHeight(v > 0 ? v : null, !!rowHeight?.exact)); }} />
       </label>
       <label class="field" data-cmd="columnWidth">
-        <span>{t().toolbarExpanded.hfField(t().ribbon.columnWidth)}</span>
-        <input type="number" min="0.1" max="100" step="0.1" value={colWidth ?? ''} disabled={colWidth == null}
-          onchange={(e) => { const v = parseFloat((e.currentTarget as HTMLInputElement).value); if (v > 0) run((c) => c.setColumnWidth(v)); }} />
+        <span>{withUnit(t().toolbarExpanded.hfField(t().ribbon.columnWidth))}</span>
+        <input type="number" {...lengthAttrs(colWidth, 0.1, 100)} disabled={colWidth == null}
+          onchange={(e) => { const v = readLength(e.currentTarget); if (v > 0) run((c) => c.setColumnWidth(v)); }} />
       </label>
     </div>
     <div class="rb-col">
@@ -369,14 +369,14 @@
     </div>
     <div class="gap-grid">
       <label class="field" data-cmd="tableWidth">
-        <span>{t().toolbarExpanded.hfField(t().image.width)}</span>
-        <input type="number" min="1" max="100" step="0.1" value={geometry ? geometry.width.toFixed(2) : ''} disabled={!geometry?.width}
-          onchange={(e) => run((c) => c.setTableWidth(parseFloat((e.currentTarget as HTMLInputElement).value)))} />
+        <span>{withUnit(t().toolbarExpanded.hfField(t().image.width))}</span>
+        <input type="number" {...lengthAttrs(geometry?.width, 1, 100)} disabled={!geometry?.width}
+          onchange={(e) => run((c) => c.setTableWidth(readLength(e.currentTarget)))} />
       </label>
-      <label class="field" data-cmd="tableIndent">
+      <label class="field" data-cmd="tableIndent" title={`${t().ribbon.indentLeft} (${unitSymbol()})`}>
         <span>{t().ribbon.indentLeft}</span>
-        <input type="number" min="-10" max="100" step="0.1" value={geometry ? geometry.indent.toFixed(2) : ''} disabled={!geometry?.width}
-          onchange={(e) => run((c) => c.setTableIndent(parseFloat((e.currentTarget as HTMLInputElement).value)))} />
+        <input type="number" {...lengthAttrs(geometry?.indent, -10, 100)} disabled={!geometry?.width}
+          onchange={(e) => run((c) => c.setTableIndent(readLength(e.currentTarget)))} />
       </label>
     </div>
     <div class="rb-col">

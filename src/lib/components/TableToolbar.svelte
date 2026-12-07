@@ -16,7 +16,7 @@
   import { numberRecognition, setNumberRecognition } from '../storage/tableOptions.svelte';
   import { t } from '../i18n/i18n.svelte';
   import { openTableConvert } from '../editor/extensions/tableConvert';
-  import { formatDecimal, parseDecimal } from '../i18n/number';
+  import { formatLength, parseLength, unitSymbol } from '../i18n/lengthUnit.svelte';
   import { keepInView } from './toolbar/island';
 
   let {
@@ -66,7 +66,7 @@
 
 
   function setPaddingEdge(i: number, raw: string) {
-    const v = parseDecimal(raw);
+    const v = parseLength(raw);
     if (!editor || !padding || isNaN(v)) return;
     const next = [...padding] as CellPadding;
     next[i] = Math.max(0, v);
@@ -316,12 +316,12 @@
           {/each}
         </div>
         {#if padding}
-          <div class="im-label" data-cmd="cellMargins">{t().ribbon.cellMargins} (cm)</div>
+          <div class="im-label" data-cmd="cellMargins">{t().ribbon.cellMargins} ({unitSymbol()})</div>
           <div class="im-grid">
             {#each (['top', 'right', 'bottom', 'left'] as const) as edge, i}
               <label class="im-field">
                 <span>{t().toolbarExpanded.margins[edge]}</span>
-                <input type="text" inputmode="decimal" value={formatDecimal(padding[sideIndex(i)])} onchange={(e) => setPaddingEdge(sideIndex(i), e.currentTarget.value)} />
+                <input type="text" inputmode="decimal" value={formatLength(padding[sideIndex(i)])} onchange={(e) => setPaddingEdge(sideIndex(i), e.currentTarget.value)} />
               </label>
             {/each}
           </div>

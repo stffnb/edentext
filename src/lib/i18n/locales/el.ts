@@ -1001,6 +1001,10 @@ const el: Messages = {
   },
   ruler: {
     show: 'Χάρακας',
+    unit: 'Μονάδα μέτρησης',
+    unitHint: 'Ισχύει για τους χάρακες και όλα τα πεδία μήκους',
+    units: { cm: 'cm', mm: 'mm', in: 'in', pt: 'pt', pc: 'pc' },
+    unitNames: { cm: 'Εκατοστά', mm: 'Χιλιοστά', in: 'Ίντσες', pt: 'Στιγμές', pc: 'Πίκα' },
     firstLineIndent: 'Εσοχή πρώτης γραμμής',
     leftIndent: 'Αριστερή εσοχή',
     rightIndent: 'Δεξιά εσοχή',

@@ -4,6 +4,7 @@
   import { activeTabStops, OPEN_TABS_DIALOG_EVENT, type TabAlign, type TabStop } from '../editor/extensions/tabStops';
   import { t } from '../i18n/i18n.svelte';
   import { scaleMarks, snapCm } from './rulerScale';
+  import { lengthUnit } from '../i18n/lengthUnit.svelte';
 
   // Horizontal ruler: the tab stops and indents of the block the cursor is in.
   // Positions are cm from the text margin the block starts at, the attr's own origin:
@@ -53,7 +54,7 @@
   const onPage = (cm: number) => cm >= -startMargin && cm <= pageCm - startMargin;
 
   const textCm = $derived(Math.max(0, pageCm - margins.left - margins.right));
-  const { ticks, subTicks, labelEvery } = $derived(scaleMarks(startMargin, pageCm, scale));
+  const { ticks, subTicks } = $derived(scaleMarks(startMargin, pageCm, scale, lengthUnit()));
 
   // Marker glyphs in a shared 10×10 box: L / ⊥ / ⅃, plus ⊥ with a dot for decimal. The
   // stem is the stop's own position, so it stays centred in the box and the foot's
@@ -172,16 +173,16 @@
     <div class="margin" style="left: 0; width: {Math.min(px(0), px(textCm))}px"></div>
     <div class="margin" style="left: {Math.max(px(0), px(textCm))}px"></div>
 
-    {#each ticks as cm (cm)}
+    {#each ticks as { cm, label } (cm)}
       {#if onPage(cm)}
         <div class="tick" style="left: {px(cm)}px">
-          {#if cm > 0 && cm < textCm && cm % labelEvery === 0}<span>{cm}</span>{/if}
+          {#if cm > 0 && cm < textCm && label}<span>{label}</span>{/if}
         </div>
       {/if}
     {/each}
-    {#each subTicks as cm (cm)}
+    {#each subTicks as { cm, half } (cm)}
       {#if onPage(cm)}
-        <div class="sub" class:half={Math.abs(cm % 1) === 0.5} style="left: {px(cm)}px"></div>
+        <div class="sub" class:half style="left: {px(cm)}px"></div>
       {/if}
     {/each}
 

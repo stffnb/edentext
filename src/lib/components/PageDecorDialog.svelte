@@ -5,6 +5,7 @@
   } from '../storage/pageDecor';
   import { t } from '../i18n/i18n.svelte';
   import { parseDecimal } from '../i18n/number';
+  import { lengthAttrs, readLength, withUnit } from '../i18n/lengthUnit.svelte';
   import ColorPicker from './ColorPicker.svelte';
 
   // LibreOffice's Format ▸ Page Style ▸ Area and Borders plus its Format ▸ Watermark,
@@ -96,9 +97,9 @@
           value={decor.border?.widthPt ?? DEFAULT_PAGE_BORDER.widthPt} onchange={(e) => patchBorder({ widthPt: num(e) })} />
       </label>
       <label class="row">
-        <span class="grow">{t().pageDecor.borderPadding}</span>
-        <input type="number" min="0" max="5" step="0.05" disabled={!decor.border}
-          value={decor.border?.paddingCm ?? DEFAULT_PAGE_BORDER.paddingCm} onchange={(e) => patchBorder({ paddingCm: num(e) })} />
+        <span class="grow">{withUnit(t().pageDecor.borderPadding)}</span>
+        <input type="number" {...lengthAttrs(decor.border?.paddingCm ?? DEFAULT_PAGE_BORDER.paddingCm, 0, 5)} disabled={!decor.border}
+          onchange={(e) => { const v = readLength(e.currentTarget); if (v >= 0) patchBorder({ paddingCm: v }); }} />
       </label>
     </fieldset>
 

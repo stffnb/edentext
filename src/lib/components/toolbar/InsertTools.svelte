@@ -23,6 +23,7 @@
   import { cmToPx, type PageMargins } from '../../storage/pageMargins';
   import type { Orientation } from '../../storage/pageOrientation';
   import { clampHfDistance, DEFAULT_HF_DISTANCES, type HfDistances, type HfZone } from '../../storage/headerFooter';
+  import { lengthAttrs, readLength, withUnit } from '../../i18n/lengthUnit.svelte';
   import { t } from '../../i18n/i18n.svelte';
   import { shortcutHint } from '../../editor/shortcuts';
   import { PAGE_NUMBER_ALIGNS, insertPageField, pageNumberPreset, type PageNumberAlign } from './pageNumber';
@@ -160,18 +161,15 @@
       <input type="checkbox" bind:checked={differentOddEven} />
       {t().toolbarExpanded.differentOddEven}
     </label>
-    <div class="im-label">{t().toolbarExpanded.position}</div>
+    <div class="im-label">{withUnit(t().toolbarExpanded.position)}</div>
     <div class="im-grid">
       {#each ['header', 'footer'] as const as axis}
         <label class="im-field">
           <span>{t().toolbarExpanded.hfDist[axis]}</span>
           <input
             type="number"
-            min="0"
-            max="10"
-            step="0.1"
-            value={hfDistances[axis]}
-            onchange={(e) => (hfDistances = { ...hfDistances, [axis]: clampHfDistance(Number(e.currentTarget.value)) })}
+            {...lengthAttrs(hfDistances[axis], 0, 10)}
+            onchange={(e) => (hfDistances = { ...hfDistances, [axis]: clampHfDistance(readLength(e.currentTarget)) })}
           />
         </label>
       {/each}

@@ -1,5 +1,6 @@
 <script lang="ts">
   import IslandButton from './IslandButton.svelte';
+  import { LENGTH_UNITS, lengthUnit, setLengthUnit } from '../../i18n/lengthUnit.svelte';
   import IslandMenu from './IslandMenu.svelte';
   import { closeMenu } from '../ribbon/menu.svelte';
   import { MIN_ZOOM, MAX_ZOOM } from '../../utils/zoom';
@@ -54,6 +55,11 @@
     <IslandButton icon="chat" cmd="chat" title={chatUnread() ? `${t().collab.chat.title} · ${t().collab.chat.unread(chatUnread())}` : t().collab.chat.title} active={chatOpen()} onclick={() => setChatOpen(!chatOpen())} />
   {/if}
   <IslandButton icon="ruler" cmd="ruler" title={t().ruler.show} active={showRuler} onclick={() => (showRuler = !showRuler)} />
+  <IslandMenu id="lengthUnit" icon="ruler" cmd="lengthUnit" title={`${t().ruler.unit}: ${t().ruler.unitNames[lengthUnit()]}`}>
+    {#each LENGTH_UNITS as u (u)}
+      <button class:selected={lengthUnit() === u} onclick={() => { closeMenu(); setLengthUnit(u); }}>{t().ruler.unitNames[u]}</button>
+    {/each}
+  </IslandMenu>
   <IslandButton icon="pilcrow" title={`${t().toolbarExpanded.formattingMarks} (${shortcutHint('formattingMarks')})`} active={showFormattingMarks} onclick={() => (showFormattingMarks = !showFormattingMarks)} />
   <IslandButton icon="shading" cmd="fieldShadings" title={t().view.fieldShadingsTitle} active={showFieldShading} onclick={() => (showFieldShading = !showFieldShading)} />
 </div>

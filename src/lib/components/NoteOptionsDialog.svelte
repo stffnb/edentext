@@ -9,6 +9,7 @@
   import { ltrIsland } from '../i18n/shortcut';
   import { styleLabel, t } from '../i18n/i18n.svelte';
   import { parseDecimal } from '../i18n/number';
+  import { lengthAttrs, readLength, withUnit } from '../i18n/lengthUnit.svelte';
 
   // LibreOffice's Tools ▸ Footnotes and Endnotes. Everything here round-trips to ODF's
   // text:notes-configuration + style:footnote-sep and to Word's w:footnotePr.
@@ -140,14 +141,14 @@
             onchange={(e) => { const v = num(e); if (v >= 0) patchSep({ weightPt: v }); }} />
         </label>
         <label class="row">
-          <span>{t().notesDialog.sepAbove}</span>
-          <input type="number" min="0" max="5" step="0.05" value={sep.spaceAboveCm}
-            onchange={(e) => { const v = num(e); if (v >= 0) patchSep({ spaceAboveCm: v }); }} />
+          <span>{withUnit(t().notesDialog.sepAbove)}</span>
+          <input type="number" {...lengthAttrs(sep.spaceAboveCm, 0, 5)}
+            onchange={(e) => { const v = readLength(e.currentTarget); if (v >= 0) patchSep({ spaceAboveCm: v }); }} />
         </label>
         <label class="row">
-          <span>{t().notesDialog.sepBelow}</span>
-          <input type="number" min="0" max="5" step="0.05" value={sep.spaceBelowCm}
-            onchange={(e) => { const v = num(e); if (v >= 0) patchSep({ spaceBelowCm: v }); }} />
+          <span>{withUnit(t().notesDialog.sepBelow)}</span>
+          <input type="number" {...lengthAttrs(sep.spaceBelowCm, 0, 5)}
+            onchange={(e) => { const v = readLength(e.currentTarget); if (v >= 0) patchSep({ spaceBelowCm: v }); }} />
         </label>
         <label class="row">
           <span>{t().notesDialog.sepAlign}</span>

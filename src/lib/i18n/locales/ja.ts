@@ -993,6 +993,10 @@ const ja: Messages = {
   },
   ruler: {
     show: 'ルーラー',
+    unit: '単位',
+    unitHint: 'ルーラーと長さを入力するすべての欄で使います',
+    units: { cm: 'cm', mm: 'mm', in: 'インチ', pt: 'pt', pc: 'pc' },
+    unitNames: { cm: 'センチメートル', mm: 'ミリメートル', in: 'インチ', pt: 'ポイント', pc: 'パイカ' },
     firstLineIndent: '1 行目のインデント',
     leftIndent: '左インデント',
     rightIndent: '右インデント',

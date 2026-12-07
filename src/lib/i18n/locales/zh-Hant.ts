@@ -992,6 +992,10 @@ const zhHant: Messages = {
   },
   ruler: {
     show: '尺規',
+    unit: '度量單位',
+    unitHint: '用於尺規和所有長度欄位',
+    units: { cm: '公分', mm: '公釐', in: '英吋', pt: '點', pc: '派卡' },
+    unitNames: { cm: '公分', mm: '公釐', in: '英吋', pt: '點', pc: '派卡' },
     firstLineIndent: '第一行縮排',
     leftIndent: '左邊縮排',
     rightIndent: '右邊縮排',

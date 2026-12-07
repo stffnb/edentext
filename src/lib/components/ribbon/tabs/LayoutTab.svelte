@@ -1,5 +1,6 @@
 <script lang="ts">
   import { formatDecimal, parseDecimal } from '../../../i18n/number';
+  import { formatLength, parseLength, unitSymbol, withUnit } from '../../../i18n/lengthUnit.svelte';
   import type { Editor } from '@tiptap/core';
   import RibbonGroup from '../RibbonGroup.svelte';
   import RibbonButton from '../RibbonButton.svelte';
@@ -92,7 +93,7 @@
   const FORMATS = Object.keys(PAGE_FORMAT_CM) as NamedPageFormat[];
   const EDGES = ['top', 'bottom', 'left', 'right'] as const;
 
-  const fmtCm = (v: number) => formatDecimal(v);
+  const fmtCm = (v: number) => formatLength(v);
   // The margins of the section the cursor is in, which the fields show and edit.
   let shownMargins = $derived(pageSetup.shown.margins);
 
@@ -100,14 +101,14 @@
   const mLabel = (edge: (typeof EDGES)[number]) => t().toolbarExpanded.margins[marginAxisLabel(edge, shownMargins)];
 
   function setMargin(edge: (typeof EDGES)[number], raw: string) {
-    const v = parseDecimal(raw);
+    const v = parseLength(raw);
     if (isNaN(v)) return;
     pageSetup.apply({ margins: { [edge]: Math.min(10, Math.max(0, v)) } });
   }
   // A typed width or height: the page takes the box, its orientation following the sides.
   function setPageSize(side: 'w' | 'h', input: HTMLInputElement) {
     const cur = pageDimsCm(pageFormat, pageOrientation);
-    const v = parseDecimal(input.value);
+    const v = parseLength(input.value);
     const next = sizeSetup(side === 'w' ? v : cur.w, side === 'h' ? v : cur.h);
     if (!next) { input.value = fmtCm(cur[side]); return; }
     pageFormat = next.format;
@@ -150,22 +151,26 @@
     const v = parseDecimal(raw);
     if (!isNaN(v)) fn(v);
   }
+  function applyLength(fn: (cm: number) => void, raw: string) {
+    const v = parseLength(raw);
+    if (!isNaN(v)) fn(v);
+  }
 </script>
 
 <RibbonGroup label={t().ribbon.groups.pageSetup}>
   <div class="rb-menu-wrap" use:clickOutside={'margins'}>
-    <RibbonButton variant="big" icon="margins" cmd="margins" label={t().ribbon.margins} title={t().toolbarExpanded.pageMargins} caret active={isMenuOpen('margins')} onclick={() => toggleMenu('margins')} />
+    <RibbonButton variant="big" icon="margins" cmd="margins" label={t().ribbon.margins} title={withUnit(t().toolbarExpanded.pageMargins)} caret active={isMenuOpen('margins')} onclick={() => toggleMenu('margins')} />
     {#if isMenuOpen('margins')}
       <div class="ribbon-menu margin-menu" use:anchored role="menu">
         {#each MARGIN_PRESETS as p}
           <button data-cmd={`margins-${p.key}`} onclick={() => { closeMenu(); pageSetup.apply({ margins: p.m }); }}>
             {t().ribbon.marginPresets[p.key]}
-            <span class="menu-sub">{fmtCm(p.m.top)} / {fmtCm(p.m.left)} cm</span>
+            <span class="menu-sub">{fmtCm(p.m.top)} / {formatLength(p.m.left, true)}</span>
           </button>
         {/each}
         <hr />
         <SetupScopeChoice />
-        <div class="rb-menu-label">{t().toolbarExpanded.pageMargins}</div>
+        <div class="rb-menu-label">{withUnit(t().toolbarExpanded.pageMargins)}</div>
         <div class="margin-grid">
           {#each EDGES as edge}
             <label class="margin-field">
@@ -174,7 +179,7 @@
                 type="text"
                 inputmode="decimal"
                 value={fmtCm(shownMargins[edge])}
-                title={t().toolbarExpanded.marginField(mLabel(edge))}
+                title={withUnit(t().toolbarExpanded.marginField(mLabel(edge)))}
                 onchange={(e) => setMargin(edge, (e.currentTarget as HTMLInputElement).value)}
               />
             </label>
@@ -218,18 +223,18 @@
           {#each FORMATS as f}
             <button data-cmd={`pageSize-${f}`} class:selected={pageFormat === f} onclick={() => { closeMenu(); pageFormat = f; }}>
               {t().toolbarExpanded.pageFormats[f]}
-              <span class="menu-sub">{fmtCm(PAGE_FORMAT_CM[f].w)} × {fmtCm(PAGE_FORMAT_CM[f].h)} cm</span>
+              <span class="menu-sub">{fmtCm(PAGE_FORMAT_CM[f].w)} × {formatLength(PAGE_FORMAT_CM[f].h, true)}</span>
             </button>
           {/each}
           {#if !isNamedFormat(pageFormat)}
             {@const d = formatDimsCm(pageFormat)}
             <button class="selected" onclick={closeMenu}>
               {t().toolbarExpanded.pageFormatCustom}
-              <span class="menu-sub">{fmtCm(d.w)} × {fmtCm(d.h)} cm</span>
+              <span class="menu-sub">{fmtCm(d.w)} × {formatLength(d.h, true)}</span>
             </button>
           {/if}
           <hr />
-          <div class="rb-menu-label">{t().toolbarExpanded.pageSizeCustom}</div>
+          <div class="rb-menu-label">{withUnit(t().toolbarExpanded.pageSizeCustom)}</div>
           <div class="margin-grid">
             {#each (['w', 'h'] as const) as side}
               {@const label = side === 'w' ? t().toolbarExpanded.pageWidth : t().toolbarExpanded.pageHeight}
@@ -297,14 +302,14 @@
               onchange={(e) => apply((v) => editor?.chain().focus().setColumns(Math.min(MAX_COLUMN_COUNT, Math.max(1, Math.round(v)))).run(), (e.currentTarget as HTMLInputElement).value)}
             />
           </label>
-          <label class="gap-field" title={colState.inColumns ? t().toolbarExpanded.columnGap : t().toolbarExpanded.columnGapNeedsColumns}>
-            <span>{t().toolbarExpanded.columnGap}</span>
+          <label class="gap-field" title={colState.inColumns ? withUnit(t().toolbarExpanded.columnGap) : t().toolbarExpanded.columnGapNeedsColumns}>
+            <span>{withUnit(t().toolbarExpanded.columnGap)}</span>
             <input
               type="text"
               inputmode="decimal"
               value={fmtCm(colState.gapCm)}
               disabled={!colState.inColumns}
-              onchange={(e) => apply((v) => editor?.chain().focus().setColumnGap(v).run(), (e.currentTarget as HTMLInputElement).value)}
+              onchange={(e) => applyLength((v) => editor?.chain().focus().setColumnGap(v).run(), (e.currentTarget as HTMLInputElement).value)}
             />
           </label>
         </div>
@@ -513,20 +518,20 @@
      value be typed. -->
 <RibbonGroup label={t().ribbon.groups.paragraph} onLauncher={onParagraphDialog} launcherTitle={t().paragraphDialog.title}>
   <div class="field-grid">
-    <label class="field" data-cmd="indentLeft">
+    <label class="field" data-cmd="indentLeft" title={`${t().ribbon.indentLeft} (${unitSymbol()})`}>
       <span>{t().ribbon.indentLeft}</span>
-      <input type="text" inputmode="decimal" value={num(indentLeft)} disabled={!editor}
-        onchange={(e) => apply((v) => editor?.chain().focus().setIndent(v).run(), (e.currentTarget as HTMLInputElement).value)} />
+      <input type="text" inputmode="decimal" value={formatLength(indentLeft)} disabled={!editor}
+        onchange={(e) => applyLength((v) => editor?.chain().focus().setIndent(v).run(), (e.currentTarget as HTMLInputElement).value)} />
     </label>
     <label class="field" data-cmd="spaceBefore">
       <span>{t().ribbon.spaceBefore}</span>
       <input type="text" inputmode="decimal" value={num(spaceBefore)} disabled={!editor}
         onchange={(e) => apply((v) => editor?.chain().focus().setSpaceBefore(v).run(), (e.currentTarget as HTMLInputElement).value)} />
     </label>
-    <label class="field" data-cmd="indentRight">
+    <label class="field" data-cmd="indentRight" title={`${t().ribbon.indentRight} (${unitSymbol()})`}>
       <span>{t().ribbon.indentRight}</span>
-      <input type="text" inputmode="decimal" value={num(indentRight)} disabled={!editor}
-        onchange={(e) => apply((v) => editor?.chain().focus().setIndentRight(v).run(), (e.currentTarget as HTMLInputElement).value)} />
+      <input type="text" inputmode="decimal" value={formatLength(indentRight)} disabled={!editor}
+        onchange={(e) => applyLength((v) => editor?.chain().focus().setIndentRight(v).run(), (e.currentTarget as HTMLInputElement).value)} />
     </label>
     <label class="field" data-cmd="spaceAfter">
       <span>{t().ribbon.spaceAfter}</span>

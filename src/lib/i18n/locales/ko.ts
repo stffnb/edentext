@@ -994,6 +994,10 @@ const ko: Messages = {
   },
   ruler: {
     show: '눈금자',
+    unit: '측정 단위',
+    unitHint: '눈금자와 모든 길이 입력란에 적용됩니다',
+    units: { cm: 'cm', mm: 'mm', in: '인치', pt: 'pt', pc: 'pc' },
+    unitNames: { cm: '센티미터', mm: '밀리미터', in: '인치', pt: '포인트', pc: '파이카' },
     firstLineIndent: '첫 줄 들여쓰기',
     leftIndent: '왼쪽 들여쓰기',
     rightIndent: '오른쪽 들여쓰기',

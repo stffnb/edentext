@@ -989,6 +989,10 @@ const id: Messages = {
   },
   ruler: {
     show: 'Penggaris',
+    unit: 'Satuan ukuran',
+    unitHint: 'Dipakai penggaris dan semua kolom ukuran',
+    units: { cm: 'cm', mm: 'mm', in: 'inci', pt: 'pt', pc: 'pc' },
+    unitNames: { cm: 'Sentimeter', mm: 'Milimeter', in: 'Inci', pt: 'Poin', pc: 'Pika' },
     firstLineIndent: 'Inden baris pertama',
     leftIndent: 'Inden kiri',
     rightIndent: 'Inden kanan',

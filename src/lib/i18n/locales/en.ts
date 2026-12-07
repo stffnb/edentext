@@ -1000,6 +1000,10 @@ const en = {
   },
   ruler: {
     show: 'Ruler',
+    unit: 'Unit of measurement',
+    unitHint: 'Used by the rulers and every length field',
+    units: { cm: 'cm', mm: 'mm', in: 'in', pt: 'pt', pc: 'pc' },
+    unitNames: { cm: 'Centimetres', mm: 'Millimetres', in: 'Inches', pt: 'Points', pc: 'Picas' },
     firstLineIndent: 'First line indent',
     leftIndent: 'Left indent',
     rightIndent: 'Right indent',

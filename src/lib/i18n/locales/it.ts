@@ -990,6 +990,10 @@ const it: Messages = {
   },
   ruler: {
     show: 'Righello',
+    unit: 'Unità di misura',
+    unitHint: 'Vale per i righelli e per tutti i campi di lunghezza',
+    units: { cm: 'cm', mm: 'mm', in: 'pollici', pt: 'pt', pc: 'pc' },
+    unitNames: { cm: 'Centimetri', mm: 'Millimetri', in: 'Pollici', pt: 'Punti', pc: 'Pica' },
     firstLineIndent: 'Rientro prima riga',
     leftIndent: 'Rientro sinistro',
     rightIndent: 'Rientro destro',

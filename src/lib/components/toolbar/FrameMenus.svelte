@@ -4,6 +4,7 @@
   import CaptionDialog from '../CaptionDialog.svelte';
   import Icon from '../ribbon/Icon.svelte';
   import { closeMenu } from '../ribbon/menu.svelte';
+  import { formatLength, unitSymbol } from '../../i18n/lengthUnit.svelte';
   import { CROP_SIDES, GAP_LABEL, GAP_SIDES, ORDERS, ORDER_ICON, ORDER_LABEL, flipPicture, hasWrapGap, pictureCm, rotatePicture, setPictureRotation, replacePicture, resetPictureSize, selectedPicture, setFrameGap, setPictureCrop, setPictureSize, type FrameKind } from '../frameCommands';
   import { cropOf, wrapGap, type WrapMode } from '../../editor/extensions/image';
   import { t } from '../../i18n/i18n.svelte';
@@ -39,12 +40,12 @@
 </IslandMenu>
 
 <IslandMenu id={`${kind}-gap`} icon="margins" title={hasWrapGap(wrap) ? t().image.wrapGap : t().image.wrapGapNeedsWrap} disabled={!hasWrapGap(wrap)} minWidth={200}>
-  <div class="im-label">{t().image.wrapGap} (cm)</div>
+  <div class="im-label">{t().image.wrapGap} ({unitSymbol()})</div>
   <div class="im-grid">
     {#each GAP_SIDES as side}
       <label class="im-field" data-cmd={`wrapGap-${side}`}>
         <span>{GAP_LABEL[side]()}</span>
-        <input type="text" inputmode="decimal" value={formatDecimal(gap[side])} onchange={(e) => setFrameGap(editor, kind, wrapDist, side, e.currentTarget.value)} />
+        <input type="text" inputmode="decimal" value={formatLength(gap[side])} onchange={(e) => setFrameGap(editor, kind, wrapDist, side, e.currentTarget.value)} />
       </label>
     {/each}
   </div>
@@ -52,12 +53,12 @@
 
 {#if kind === 'picture'}
   <IslandMenu id="picture-size" icon="zoomReset" cmd="pictureSizeMenu" title={t().image.size} minWidth={220}>
-    <div class="im-label">{t().image.size} (cm)</div>
+    <div class="im-label">{t().image.size} ({unitSymbol()})</div>
     <div class="im-grid">
       {#each ['width', 'height'] as const as side}
         <label class="im-field" data-cmd={`picture-${side}`}>
           <span>{t().image[side]}</span>
-          <input type="text" inputmode="decimal" value={formatDecimal(pictureCm(pic?.[side]))} onchange={(e) => setPictureSize(editor, side, e.currentTarget.value, keepRatio)} />
+          <input type="text" inputmode="decimal" value={formatLength(pic ? pictureCm(pic[side]) : null)} onchange={(e) => setPictureSize(editor, side, e.currentTarget.value, keepRatio)} />
         </label>
       {/each}
     </div>

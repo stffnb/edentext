@@ -1001,6 +1001,10 @@ const ru: Messages = {
   },
   ruler: {
     show: 'Линейка',
+    unit: 'Единица измерения',
+    unitHint: 'Для линеек и всех полей с размерами',
+    units: { cm: 'см', mm: 'мм', in: 'дюйм', pt: 'пт', pc: 'пика' },
+    unitNames: { cm: 'Сантиметры', mm: 'Миллиметры', in: 'Дюймы', pt: 'Пункты', pc: 'Пики' },
     firstLineIndent: 'Отступ первой строки',
     leftIndent: 'Отступ слева',
     rightIndent: 'Отступ справа',

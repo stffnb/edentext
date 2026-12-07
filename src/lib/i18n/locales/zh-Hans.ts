@@ -991,6 +991,10 @@ const zhHans: Messages = {
   },
   ruler: {
     show: '标尺',
+    unit: '度量单位',
+    unitHint: '用于标尺和所有长度字段',
+    units: { cm: '厘米', mm: '毫米', in: '英寸', pt: '磅', pc: '派卡' },
+    unitNames: { cm: '厘米', mm: '毫米', in: '英寸', pt: '磅', pc: '派卡' },
     firstLineIndent: '首行缩进',
     leftIndent: '左缩进',
     rightIndent: '右缩进',

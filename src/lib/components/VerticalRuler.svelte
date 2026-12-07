@@ -1,8 +1,8 @@
 <script lang="ts">
   import { MIN_CONTENT_CM, PX_PER_CM } from '../storage/pageMargins';
-  import { formatDecimal } from '../i18n/number';
   import { t } from '../i18n/i18n.svelte';
-  import { scaleMarks, snapCm, SNAP_CM } from './rulerScale';
+  import { scaleMarks, snapCm, snapStepCm } from './rulerScale';
+  import { formatLength, lengthUnit } from '../i18n/lengthUnit.svelte';
 
   type Band = { top: number; height: number } | null;
   // Vertical ruler: the measured page's height beside it, top and bottom margin shaded and
@@ -44,14 +44,14 @@
   const textCm = $derived(span.to - span.from);
   // cm from the page top → px down the strip.
   const y = (cm: number) => cm * PX_PER_CM * scale;
-  const { ticks, subTicks, labelEvery } = $derived(scaleMarks(originCm, pageCm, scale));
+  const { ticks, subTicks } = $derived(scaleMarks(originCm, pageCm, scale, lengthUnit()));
   const onPage = (cm: number) => cm >= -originCm && cm <= pageCm - originCm;
 
   // Each margin keeps the other plus a strip of text clear, as the page setup does.
   const maxOf = (edge: Edge) =>
     Math.max(0, Math.min(MAX_MARGIN_CM, pageCm - page.margins[edge === 'top' ? 'bottom' : 'top'] - MIN_CONTENT_CM));
   // Rounded to the hundredth, so a stored margin never carries the snap's float noise.
-  const clamp = (edge: Edge, cm: number) => Math.round(snapCm(Math.min(maxOf(edge), Math.max(0, cm))) * 100) / 100;
+  const clamp = (edge: Edge, cm: number) => Math.round(snapCm(Math.min(maxOf(edge), Math.max(0, cm))) * 1000) / 1000;
   const handleCm = (edge: Edge) => (edge === 'top' ? marginOf('top') : pageCm - marginOf('bottom'));
   const pointerCm = (clientY: number) => (clientY - strip!.getBoundingClientRect().top) / scale / PX_PER_CM;
 
@@ -82,7 +82,7 @@
     if (!editable || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
     event.preventDefault();
     const down = event.key === 'ArrowDown' ? 1 : -1;
-    const next = clamp(edge, page.margins[edge] + (edge === 'top' ? down : -down) * SNAP_CM);
+    const next = clamp(edge, page.margins[edge] + (edge === 'top' ? down : -down) * snapStepCm());
     if (next !== page.margins[edge]) onMargin(edge, next);
   }
 
@@ -111,16 +111,16 @@
         {/if}
       {/each}
 
-      {#each ticks as cm (cm)}
+      {#each ticks as { cm, label } (cm)}
         {#if onPage(cm)}
           <div class="tick" style="top: {y(originCm + cm)}px">
-            {#if cm > 0 && y(textCm - cm) >= LABEL_CLEAR_PX && cm % labelEvery === 0}<span>{cm}</span>{/if}
+            {#if cm > 0 && y(textCm - cm) >= LABEL_CLEAR_PX && label}<span>{label}</span>{/if}
           </div>
         {/if}
       {/each}
-      {#each subTicks as cm (cm)}
+      {#each subTicks as { cm, half } (cm)}
         {#if onPage(cm)}
-          <div class="sub" class:half={Math.abs(cm % 1) === 0.5} style="top: {y(originCm + cm)}px"></div>
+          <div class="sub" class:half style="top: {y(originCm + cm)}px"></div>
         {/if}
       {/each}
 
@@ -139,7 +139,7 @@
             aria-valuemin={0}
             aria-valuemax={Math.round(maxOf(edge) * 100) / 100}
             aria-valuenow={Math.round(marginOf(edge) * 100) / 100}
-            aria-valuetext={`${formatDecimal(Math.round(marginOf(edge) * 100) / 100)} cm`}
+            aria-valuetext={formatLength(marginOf(edge), true)}
             title={label(edge)}
             onpointerdown={(e) => start(e, edge)}
             onkeydown={(e) => key(e, edge)}

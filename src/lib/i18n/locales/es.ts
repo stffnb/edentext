@@ -991,6 +991,10 @@ const es: Messages = {
   },
   ruler: {
     show: 'Regla',
+    unit: 'Unidad de medida',
+    unitHint: 'La usan las reglas y todos los campos de longitud',
+    units: { cm: 'cm', mm: 'mm', in: 'pulg', pt: 'pt', pc: 'pc' },
+    unitNames: { cm: 'Centímetros', mm: 'Milímetros', in: 'Pulgadas', pt: 'Puntos', pc: 'Picas' },
     firstLineIndent: 'Sangría de primera línea',
     leftIndent: 'Sangría izquierda',
     rightIndent: 'Sangría derecha',

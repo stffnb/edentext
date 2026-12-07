@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatDecimal, parseDecimal } from '../i18n/number';
+  import { formatLength, parseLength, unitSymbol } from '../i18n/lengthUnit.svelte';
   import type { Editor } from '@tiptap/core';
   import { activeTabStops, LEADER_CHARS, type TabAlign, type TabStop } from '../editor/extensions/tabStops';
   import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
@@ -38,13 +38,13 @@
   }
 
   function add() {
-    const pos = parseDecimal(newPos);
+    const pos = Math.round(parseLength(newPos) * 1000) / 1000;
     if (isNaN(pos) || pos <= 0) return;
     write([...stops.filter((s) => s.pos !== pos), { pos, align: newAlign, leader: newLeader || null }]);
     newPos = '';
   }
 
-  const fmt = (v: number) => formatDecimal(v);
+  const fmt = (v: number) => formatLength(v);
 </script>
 
 <dialog bind:this={dialogEl} onclose={() => !dialogEl?.open && (open = false)} onclick={(e) => e.target === dialogEl && (open = false)} aria-label={t().tabsDialog.title}>
@@ -57,7 +57,7 @@
       {/if}
       {#each stops as s (s.pos)}
         <div class="stop" role="listitem">
-          <span class="pos">{fmt(s.pos)} cm</span>
+          <span class="pos">{formatLength(s.pos, true)}</span>
           <select value={s.align} onchange={(e) => write(stops.map((x) => (x.pos === s.pos ? { ...x, align: (e.currentTarget as HTMLSelectElement).value as TabAlign } : x)))}>
             {#each ALIGNS as a}<option value={a}>{t().ruler.tabType[a]}</option>{/each}
           </select>
@@ -87,11 +87,11 @@
         inputmode="decimal"
         value={fmt(tabIntervalCm)}
         onchange={(e) => {
-          const v = parseDecimal((e.currentTarget as HTMLInputElement).value);
+          const v = parseLength((e.currentTarget as HTMLInputElement).value);
           if (!isNaN(v) && v >= 0.05 && v <= 10) tabIntervalCm = v;
         }}
       />
-      <em>cm</em>
+      <em>{unitSymbol()}</em>
     </label>
 
     <div class="actions">

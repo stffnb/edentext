@@ -26,6 +26,7 @@
   import { localeTag } from '../utils/dateTime';
   import { userName, setUserName } from '../storage/userName.svelte';
   import { UI_SCALES, uiScale, setUiScale } from '../storage/uiScale.svelte';
+  import { LENGTH_UNITS, lengthUnit, setLengthUnit, type LengthUnit } from '../i18n/lengthUnit.svelte';
   import { CHAT_PREVIEWS, collabSettings, setCollabSettings, type ChatPreviews } from '../storage/collab.svelte';
   import { collabRelay, collabView, renameCollab } from '../collab/appSession.svelte';
   import Icon from './ribbon/Icon.svelte';
@@ -397,6 +398,12 @@
           <div class="row">
             <div class="info"><div class="name">{t().ruler.show}</div><div class="desc">{t().settings.rulerHint}</div></div>
             <Toggle label={t().ruler.show} checked={showRuler} onchange={(on) => (showRuler = on)} />
+          </div>
+          <div class="row">
+            <div class="info"><div class="name">{t().ruler.unit}</div><div class="desc">{t().ruler.unitHint}</div></div>
+            <select value={lengthUnit()} aria-label={t().ruler.unit} onchange={(e) => setLengthUnit(e.currentTarget.value as LengthUnit)}>
+              {#each LENGTH_UNITS as u (u)}<option value={u}>{t().ruler.unitNames[u]}</option>{/each}
+            </select>
           </div>
           <div class="row">
             <div class="info"><div class="name">{t().toolbarExpanded.formattingMarks}</div><div class="desc">{t().settings.formattingMarksHint}</div></div>

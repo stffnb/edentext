@@ -11,6 +11,7 @@
   import { asOpacity, isLineKind, type StrokeDash } from '../../../utils/shapes';
   import { asLevel, asPictureBorder, asPictureOpacity, asPictureShadow, PICTURE_SHADOW, type PictureBorder } from '../../../utils/pictureLook';
   import { parseDecimal } from '../../../i18n/number';
+  import { lengthAttrs, parseLength, withUnit } from '../../../i18n/lengthUnit.svelte';
   import { CROP_SIDES, GAP_LABEL, GAP_SIDES, ORDERS, ORDER_ICON, ORDER_LABEL, hasWrapGap, pictureCm, flipPicture, frameAnchor, frameFrom, replacePicture, selectedFrame, setFrameAnchor, setFrameFrom, setFrameOffset, shownFrameOffsets, type FrameAnchor, type FrameFrom, resetPictureSize, rotatePicture, selectedPicture, setPictureRotation, setFrameGap, setFrameWrap, setPictureCrop, setPictureSize, wrapChoice, type WrapChoice } from '../../frameCommands';
   import type { ShapeKind, TextVAlign } from '../../../editor/extensions/textBox';
   import { t } from '../../../i18n/i18n.svelte';
@@ -62,9 +63,9 @@
 
   // A shape's exact size in cm and its angle; a line may be flat either way.
   const PX_PER_CM = 96 / 2.54;
-  const cm = (px: number | null) => (px == null ? '' : String(Math.round((px / PX_PER_CM) * 100) / 100));
+  const cm = (px: number | null) => (px == null ? null : px / PX_PER_CM);
   const setSize = (side: 'width' | 'height', raw: string) => {
-    const v = parseDecimal(raw);
+    const v = parseLength(raw);
     if (isNaN(v)) return;
     const min = shapeKind && isLineKind(shapeKind) ? 0 : MIN_SIZE_PX;
     editor?.chain().focus().setTextBoxAttrs({ [side]: Math.round(Math.max(min, Math.min(100 * PX_PER_CM, v * PX_PER_CM)) * 100) / 100 }).run();
@@ -113,7 +114,7 @@
   const setBox = (attrs: Record<string, unknown>) => editor?.chain().focus().setTextBoxAttrs(attrs).run();
   const boxTransparency = $derived(Math.round((1 - (asOpacity(box?.fillOpacity) ?? 1)) * 100));
   const setBoxNumber = (key: 'padding' | 'transparency', raw: string) => {
-    const v = parseDecimal(raw);
+    const v = key === 'padding' ? parseLength(raw) : parseDecimal(raw);
     if (isNaN(v)) return;
     if (key === 'padding') setBox({ paddingCm: Math.round(Math.max(0, Math.min(5, v)) * 1000) / 1000, paddingTopCm: null, paddingBottomCm: null });
     else setBox({ fillOpacity: asOpacity(1 - Math.max(0, Math.min(100, v)) / 100) });
@@ -165,8 +166,8 @@
     </label>
     {#each [['wrapOffset', 'posHorizontal', 'x'], ['wrapOffsetY', 'posVertical', 'y']] as const as [key, label, axis]}
       <label class="field" data-cmd={`framePos-${axis}`}>
-        <span>{t().toolbarExpanded.hfField(t().image[label])}</span>
-        <input type="number" min="-100" max="100" step="0.1" value={offsets ? offsets[axis] : ''} disabled={!offsets}
+        <span>{withUnit(t().toolbarExpanded.hfField(t().image[label]))}</span>
+        <input type="number" {...lengthAttrs(offsets ? offsets[axis] : null, -100, 100)} disabled={!offsets}
           onchange={(e) => setFrameOffset(editor, key, (e.currentTarget as HTMLInputElement).value)} />
       </label>
     {/each}
@@ -181,8 +182,8 @@
     <div class="gap-grid">
       {#each ['width', 'height'] as const as side}
         <label class="field" data-cmd={`picture-${side}`}>
-          <span>{t().toolbarExpanded.hfField(t().image[side])}</span>
-          <input type="number" min="0.6" max="200" step="0.1" value={pictureCm(pic?.[side])} disabled={!pic}
+          <span>{withUnit(t().toolbarExpanded.hfField(t().image[side]))}</span>
+          <input type="number" {...lengthAttrs(pic ? pictureCm(pic[side]) : null, 0.6, 200)} disabled={!pic}
             onchange={(e) => setPictureSize(editor, side, (e.currentTarget as HTMLInputElement).value, keepRatio)} />
         </label>
       {/each}
@@ -299,13 +300,10 @@
     {#each [0, 2, 1, 3] as i}
       {@const side = GAPS[i]}
       <label class="field" data-cmd={`wrapGap-${side.key}`} title={hasWrapGap(wrap) ? undefined : t().image.wrapGapNeedsWrap}>
-        <span>{t().toolbarExpanded.hfField(side.label())}</span>
+        <span>{withUnit(t().toolbarExpanded.hfField(side.label()))}</span>
         <input
           type="number"
-          min="0"
-          max="10"
-          step="0.1"
-          value={gap[side.key]}
+          {...lengthAttrs(gap[side.key], 0, 10)}
           disabled={!hasWrapGap(wrap)}
           onchange={(e) => setGap(side.key, (e.currentTarget as HTMLInputElement).value)}
         />
@@ -435,8 +433,8 @@
     />
     <div class="gap-grid">
       <label class="field" data-cmd="shapePadding">
-        <span>{t().toolbarExpanded.hfField(t().textBox.padding)}</span>
-        <input type="number" min="0" max="5" step="0.05" value={box ? Math.round(Number(box.paddingCm) * 100) / 100 : ''} disabled={!box}
+        <span>{withUnit(t().toolbarExpanded.hfField(t().textBox.padding))}</span>
+        <input type="number" {...lengthAttrs(box ? Number(box.paddingCm) : null, 0, 5)} disabled={!box}
           onchange={(e) => setBoxNumber('padding', (e.currentTarget as HTMLInputElement).value)} />
       </label>
       <label class="keep" data-cmd="shapeGrow">
@@ -461,16 +459,16 @@
   <RibbonGroup label={t().ribbon.size}>
     <div class="gap-grid">
       <label class="field" data-cmd="shapeWidth">
-        <span>{t().toolbarExpanded.hfField(t().image.width)}</span>
-        <input type="number" min="0" max="100" step="0.1" value={cm(width)} onchange={(e) => setSize('width', (e.currentTarget as HTMLInputElement).value)} />
+        <span>{withUnit(t().toolbarExpanded.hfField(t().image.width))}</span>
+        <input type="number" {...lengthAttrs(cm(width), 0, 100)} onchange={(e) => setSize('width', (e.currentTarget as HTMLInputElement).value)} />
       </label>
       <label class="field" data-cmd="shapeRotation">
         <span>{t().textBox.angle}</span>
         <input type="number" min="-360" max="360" step="1" value={rotation} disabled={!!shapeKind && isLineKind(shapeKind)} onchange={(e) => setRotation((e.currentTarget as HTMLInputElement).value)} />
       </label>
       <label class="field" data-cmd="shapeHeight">
-        <span>{t().toolbarExpanded.hfField(t().image.height)}</span>
-        <input type="number" min="0" max="100" step="0.1" value={cm(height)} onchange={(e) => setSize('height', (e.currentTarget as HTMLInputElement).value)} />
+        <span>{withUnit(t().toolbarExpanded.hfField(t().image.height))}</span>
+        <input type="number" {...lengthAttrs(cm(height), 0, 100)} onchange={(e) => setSize('height', (e.currentTarget as HTMLInputElement).value)} />
       </label>
     </div>
   </RibbonGroup>

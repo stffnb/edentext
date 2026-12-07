@@ -1000,6 +1000,10 @@ const fr: Messages = {
   },
   ruler: {
     show: 'Règle',
+    unit: 'Unité de mesure',
+    unitHint: 'Utilisée par les règles et tous les champs de longueur',
+    units: { cm: 'cm', mm: 'mm', in: 'po', pt: 'pt', pc: 'pc' },
+    unitNames: { cm: 'Centimètres', mm: 'Millimètres', in: 'Pouces', pt: 'Points', pc: 'Picas' },
     firstLineIndent: 'Retrait de première ligne',
     leftIndent: 'Retrait à gauche',
     rightIndent: 'Retrait à droite',

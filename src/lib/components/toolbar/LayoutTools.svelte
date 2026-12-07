@@ -2,6 +2,7 @@
   import SetupScopeChoice from '../SetupScopeChoice.svelte';
   import { pageSetup } from '../pageSetupScope.svelte';
   import { formatDecimal, parseDecimal } from '../../i18n/number';
+  import { formatLength, parseLength, unitSymbol, withUnit } from '../../i18n/lengthUnit.svelte';
   import type { Editor } from '@tiptap/core';
   import IslandButton from './IslandButton.svelte';
   import IslandMenu from './IslandMenu.svelte';
@@ -84,7 +85,7 @@
   const FORMATS = Object.keys(PAGE_FORMAT_CM) as NamedPageFormat[];
   const EDGES = ['top', 'bottom', 'left', 'right'] as const;
 
-  const fmtCm = (v: number) => formatDecimal(v);
+  const fmtCm = (v: number) => formatLength(v);
   // The margins of the section the cursor is in, which the fields show and edit.
   let shownMargins = $derived(pageSetup.shown.margins);
   // Mirrored, the left/right fields are the inner/outer pair and say so.
@@ -96,14 +97,14 @@
   }
 
   function setMargin(edge: (typeof EDGES)[number], raw: string) {
-    const v = parseDecimal(raw);
+    const v = parseLength(raw);
     if (!isNaN(v)) pageSetup.apply({ margins: { [edge]: Math.min(10, Math.max(0, v)) } });
   }
 
   // A typed width or height: the page takes the box, its orientation following the sides.
   function setPageSize(side: 'w' | 'h', input: HTMLInputElement) {
     const cur = pageDimsCm(pageFormat, pageOrientation);
-    const v = parseDecimal(input.value);
+    const v = parseLength(input.value);
     const next = sizeSetup(side === 'w' ? v : cur.w, side === 'h' ? v : cur.h);
     if (!next) { input.value = fmtCm(cur[side]); return; }
     pageFormat = next.format;
@@ -132,6 +133,10 @@
 
   const num = (v: number | '') => (v === '' ? '' : formatDecimal(v));
 
+  function applyLength(fn: (cm: number) => void, raw: string) {
+    const v = parseLength(raw);
+    if (!isNaN(v)) fn(v);
+  }
   function apply(fn: (v: number) => void, raw: string) {
     const v = parseDecimal(raw);
     if (!isNaN(v)) fn(v);
@@ -139,21 +144,21 @@
 </script>
 
 <div class="toolbar-group">
-  <IslandMenu id="margins" icon="margins" cmd="margins" title={t().toolbarExpanded.pageMargins} minWidth={230}>
+  <IslandMenu id="margins" icon="margins" cmd="margins" title={withUnit(t().toolbarExpanded.pageMargins)} minWidth={230}>
     {#each MARGIN_PRESETS as p}
       <button data-cmd={`margins-${p.key}`} onclick={() => { closeMenu(); pageSetup.apply({ margins: p.m }); }}>
         {t().ribbon.marginPresets[p.key]}
-        <span class="menu-sub">{fmtCm(p.m.top)} / {fmtCm(p.m.left)} cm</span>
+        <span class="menu-sub">{fmtCm(p.m.top)} / {formatLength(p.m.left, true)}</span>
       </button>
     {/each}
     <hr />
     <SetupScopeChoice />
-    <div class="im-label">{t().toolbarExpanded.pageMargins}</div>
+    <div class="im-label">{withUnit(t().toolbarExpanded.pageMargins)}</div>
     <div class="im-grid">
       {#each EDGES as edge}
         <label class="im-field">
           <span>{mLabel(edge)}</span>
-          <input type="text" inputmode="decimal" value={fmtCm(shownMargins[edge])} title={t().toolbarExpanded.marginField(mLabel(edge))}
+          <input type="text" inputmode="decimal" value={fmtCm(shownMargins[edge])} title={withUnit(t().toolbarExpanded.marginField(mLabel(edge)))}
             onchange={(e) => setMargin(edge, e.currentTarget.value)} />
         </label>
       {/each}
@@ -181,18 +186,18 @@
     {#each FORMATS as f}
       <button data-cmd={`pageSize-${f}`} class:selected={pageFormat === f} onclick={() => { closeMenu(); pageFormat = f; }}>
         {t().toolbarExpanded.pageFormats[f]}
-        <span class="menu-sub">{fmtCm(PAGE_FORMAT_CM[f].w)} × {fmtCm(PAGE_FORMAT_CM[f].h)} cm</span>
+        <span class="menu-sub">{fmtCm(PAGE_FORMAT_CM[f].w)} × {formatLength(PAGE_FORMAT_CM[f].h, true)}</span>
       </button>
     {/each}
     {#if !isNamedFormat(pageFormat)}
       {@const d = formatDimsCm(pageFormat)}
       <button class="selected" onclick={closeMenu}>
         {t().toolbarExpanded.pageFormatCustom}
-        <span class="menu-sub">{fmtCm(d.w)} × {fmtCm(d.h)} cm</span>
+        <span class="menu-sub">{fmtCm(d.w)} × {formatLength(d.h, true)}</span>
       </button>
     {/if}
     <hr />
-    <div class="im-label">{t().toolbarExpanded.pageSizeCustom}</div>
+    <div class="im-label">{withUnit(t().toolbarExpanded.pageSizeCustom)}</div>
     <div class="im-grid">
       {#each (['w', 'h'] as const) as side}
         {@const label = side === 'w' ? t().toolbarExpanded.pageWidth : t().toolbarExpanded.pageHeight}
@@ -228,10 +233,10 @@
         <input type="number" data-cmd="columnCount" min="1" max={MAX_COLUMN_COUNT} step="1" value={colState.count}
           onchange={(e) => apply((v) => editor?.chain().focus().setColumns(Math.min(MAX_COLUMN_COUNT, Math.max(1, Math.round(v)))).run(), e.currentTarget.value)} />
       </label>
-      <label class="im-field" title={colState.inColumns ? t().toolbarExpanded.columnGap : t().toolbarExpanded.columnGapNeedsColumns}>
-        <span>{t().toolbarExpanded.columnGap}</span>
+      <label class="im-field" title={colState.inColumns ? withUnit(t().toolbarExpanded.columnGap) : t().toolbarExpanded.columnGapNeedsColumns}>
+        <span>{withUnit(t().toolbarExpanded.columnGap)}</span>
         <input type="text" inputmode="decimal" value={fmtCm(colState.gapCm)} disabled={!colState.inColumns}
-          onchange={(e) => apply((v) => editor?.chain().focus().setColumnGap(v).run(), e.currentTarget.value)} />
+          onchange={(e) => applyLength((v) => editor?.chain().focus().setColumnGap(v).run(), e.currentTarget.value)} />
       </label>
     </div>
     <label class="im-row" title={colState.inColumns ? undefined : t().toolbarExpanded.columnGapNeedsColumns}>
@@ -324,20 +329,20 @@
 <div class="toolbar-group">
   <IslandMenu id="paragraphFields" content={indentIcon} cmd="paragraphFields" title={t().ribbon.groups.paragraph} disabled={!editor} minWidth={240}>
     <div class="im-grid">
-      <label class="im-field" data-cmd="indentLeft">
+      <label class="im-field" data-cmd="indentLeft" title={`${t().ribbon.indentLeft} (${unitSymbol()})`}>
         <span>{t().ribbon.indentLeft}</span>
-        <input type="text" inputmode="decimal" value={num(indentLeft)}
-          onchange={(e) => apply((v) => editor?.chain().focus().setIndent(v).run(), e.currentTarget.value)} />
+        <input type="text" inputmode="decimal" value={formatLength(indentLeft)}
+          onchange={(e) => applyLength((v) => editor?.chain().focus().setIndent(v).run(), e.currentTarget.value)} />
       </label>
       <label class="im-field" data-cmd="spaceBefore">
         <span>{t().ribbon.spaceBefore}</span>
         <input type="text" inputmode="decimal" value={num(spaceBefore)}
           onchange={(e) => apply((v) => editor?.chain().focus().setSpaceBefore(v).run(), e.currentTarget.value)} />
       </label>
-      <label class="im-field" data-cmd="indentRight">
+      <label class="im-field" data-cmd="indentRight" title={`${t().ribbon.indentRight} (${unitSymbol()})`}>
         <span>{t().ribbon.indentRight}</span>
-        <input type="text" inputmode="decimal" value={num(indentRight)}
-          onchange={(e) => apply((v) => editor?.chain().focus().setIndentRight(v).run(), e.currentTarget.value)} />
+        <input type="text" inputmode="decimal" value={formatLength(indentRight)}
+          onchange={(e) => applyLength((v) => editor?.chain().focus().setIndentRight(v).run(), e.currentTarget.value)} />
       </label>
       <label class="im-field" data-cmd="spaceAfter">
         <span>{t().ribbon.spaceAfter}</span>

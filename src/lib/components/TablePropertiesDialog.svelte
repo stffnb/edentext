@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Editor, ChainedCommands } from '@tiptap/core';
   import { t } from '../i18n/i18n.svelte';
-  import { formatDecimal, parseDecimal } from '../i18n/number';
+  import { formatLength, parseLength, unitSymbol } from '../i18n/lengthUnit.svelte';
   import { isInTable, selectedRect } from '../editor/extensions/tableSelection';
   import { tableGeometry, type TableAlign } from '../editor/extensions/tableDistribute';
   import { columnWidthOf, rowHeightOf, type TablePropertiesTab } from '../editor/extensions/tableProperties';
@@ -48,10 +48,10 @@
   function run(cmd: (c: ChainedCommands) => ChainedCommands) {
     if (editor) cmd(editor.chain().focus()).run();
   }
-  const num = (v: number | null | undefined) => (v == null ? '' : formatDecimal(Math.round(v * 100) / 100));
+  const num = (v: number | null | undefined) => formatLength(v);
   // A typed length in cm, or null for an empty or unreadable field.
   const cmOf = (e: Event) => {
-    const v = parseDecimal((e.currentTarget as HTMLInputElement).value);
+    const v = parseLength((e.currentTarget as HTMLInputElement).value);
     return Number.isFinite(v) ? v : null;
   };
   // Left and right as the reader sees them; a right-to-left table's cells run mirrored.
@@ -85,7 +85,7 @@
       <div class="grid" class:off={tab !== 'table'}>
         <label class="row"><span>{t().tableProps.width}</span>
           <input type="text" inputmode="decimal" disabled={!geometry?.width} value={num(geometry?.width)}
-            onchange={(e) => { const v = cmOf(e); if (v != null) run((c) => c.setTableWidth(v)); }} /><em>cm</em>
+            onchange={(e) => { const v = cmOf(e); if (v != null) run((c) => c.setTableWidth(v)); }} /><em>{unitSymbol()}</em>
         </label>
         <label class="row"><span>{t().tableProps.alignment}</span>
           <select value={geometry?.align ?? 'left'} disabled={fills} title={fills ? t().tableProps.fillsWidth : undefined}
@@ -97,7 +97,7 @@
         </label>
         <label class="row newline"><span>{t().tableProps.indent}</span>
           <input type="text" inputmode="decimal" disabled={!geometry?.width} value={num(geometry?.indent)}
-            onchange={(e) => { const v = cmOf(e); if (v != null) run((c) => c.setTableIndent(v)); }} /><em>cm</em>
+            onchange={(e) => { const v = cmOf(e); if (v != null) run((c) => c.setTableIndent(v)); }} /><em>{unitSymbol()}</em>
         </label>
         <label class="row"><span>{t().paragraphDialog.textDirection}</span>
           <select value={table?.attrs.dir ?? ''} onchange={(e) => { const d = e.currentTarget.value || null; run((c) => c.setTableAttributes({ dir: d })); }}>
@@ -108,11 +108,11 @@
         </label>
         <label class="row newline" title={t().tableProps.odtOnly}><span>{t().tableProps.spaceAbove}</span>
           <input type="text" inputmode="decimal" value={num(Number(table?.attrs.marginTop) || 0)}
-            onchange={(e) => { const v = cmOf(e); if (v != null) run((c) => c.setTableAttributes({ marginTop: v > 0 ? v : null })); }} /><em>cm</em>
+            onchange={(e) => { const v = cmOf(e); if (v != null) run((c) => c.setTableAttributes({ marginTop: v > 0 ? v : null })); }} /><em>{unitSymbol()}</em>
         </label>
         <label class="row" title={t().tableProps.odtOnly}><span>{t().tableProps.spaceBelow}</span>
           <input type="text" inputmode="decimal" value={num(Number(table?.attrs.marginBottom) || 0)}
-            onchange={(e) => { const v = cmOf(e); if (v != null) run((c) => c.setTableAttributes({ marginBottom: v > 0 ? v : null })); }} /><em>cm</em>
+            onchange={(e) => { const v = cmOf(e); if (v != null) run((c) => c.setTableAttributes({ marginBottom: v > 0 ? v : null })); }} /><em>{unitSymbol()}</em>
         </label>
         <div class="checks">
           <label class="check" title={t().tableProps.odtOnly}><input type="checkbox" checked={table?.attrs.keepRows !== true}
@@ -132,7 +132,7 @@
         </label>
         <label class="row"><span>{t().tableProps.rowHeight}</span>
           <input type="text" inputmode="decimal" disabled={rule === 'auto'} value={num(row?.cm)}
-            onchange={(e) => { const v = cmOf(e); if (v != null && v > 0) run((c) => c.setRowHeight(v, rule === 'exact')); }} /><em>cm</em>
+            onchange={(e) => { const v = cmOf(e); if (v != null && v > 0) run((c) => c.setRowHeight(v, rule === 'exact')); }} /><em>{unitSymbol()}</em>
         </label>
         <div class="checks">
           <label class="check"><input type="checkbox" checked={!!st && rowMayBreak(st)}
@@ -145,7 +145,7 @@
       <div class="grid" class:off={tab !== 'column'}>
         <label class="row"><span>{t().tableProps.columnWidth}</span>
           <input type="text" inputmode="decimal" disabled={colWidth == null} value={num(colWidth)}
-            onchange={(e) => { const v = cmOf(e); if (v != null && v > 0) run((c) => c.setColumnWidth(v)); }} /><em>cm</em>
+            onchange={(e) => { const v = cmOf(e); if (v != null && v > 0) run((c) => c.setColumnWidth(v)); }} /><em>{unitSymbol()}</em>
         </label>
       </div>
 
@@ -169,7 +169,7 @@
           {@const i = ['top', 'right', 'bottom', 'left'].indexOf(edge)}
           <label class="row" class:newline={edge === 'top' || edge === 'left'}><span>{t().toolbarExpanded.margins[edge]}</span>
             <input type="text" inputmode="decimal" disabled={!padding} value={padding ? num(padding[sideIndex(i)]) : ''}
-              onchange={(e) => setPadding(i, cmOf(e))} /><em>cm</em>
+              onchange={(e) => setPadding(i, cmOf(e))} /><em>{unitSymbol()}</em>
           </label>
         {/each}
         <div class="row newline"><span>{t().tableProps.shading}</span>

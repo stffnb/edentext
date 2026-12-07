@@ -6,6 +6,7 @@ import { readVerticalMargins } from '../editor/extensions/pageBreaks';
 import { MIN_SIZE_PX, cropOf, droppedFrameAttrs, frameOffsets, framePx, frameRoomPx, pageContentHeightPx, wrapGap, wrapGapAttr, type WrapGap, type WrapMode } from '../editor/extensions/image';
 import { t } from '../i18n/i18n.svelte';
 import { parseDecimal } from '../i18n/number';
+import { parseLength } from '../i18n/lengthUnit.svelte';
 
 // Wrap, stacking and text gap of a picture or a shape, for the ribbon's frame tabs and
 // the floating frame toolbars alike.
@@ -59,7 +60,7 @@ export function hasWrapGap(wrap: WrapMode): boolean {
 }
 
 export function setFrameGap(editor: Editor | null, kind: FrameKind, wrapDist: unknown, side: keyof WrapGap, raw: string): void {
-  const v = parseDecimal(raw);
+  const v = parseLength(raw);
   if (isNaN(v)) return;
   const next = wrapGapAttr({ ...wrapGap(wrapDist), [side]: Math.max(0, Math.min(10, v)) });
   if (kind === 'picture') editor?.chain().focus().setImageAttrs({ wrapDist: next }).run();
@@ -75,9 +76,9 @@ export function selectedPicture(editor: Editor | null): Record<string, unknown> 
 const PX_PER_CM = 96 / 2.54;
 export const pictureCm = (px: unknown): number => (typeof px === 'number' ? Math.round((px / PX_PER_CM) * 100) / 100 : 0);
 
-/** One side typed in cm; with `keep` the other follows at the frame's ratio. */
+/** One side typed as a length; with `keep` the other follows at the frame's ratio. */
 export function setPictureSize(editor: Editor | null, side: 'width' | 'height', raw: string, keep: boolean): void {
-  const a = selectedPicture(editor), cm = parseDecimal(raw);
+  const a = selectedPicture(editor), cm = parseLength(raw);
   const w = a?.width, h = a?.height;
   if (isNaN(cm) || typeof w !== 'number' || typeof h !== 'number') return;
   const px = framePx(Math.max(MIN_SIZE_PX, Math.min(200, cm) * PX_PER_CM));
@@ -175,7 +176,7 @@ function setFrameAttrs(editor: Editor | null, attrs: Record<string, unknown>): v
   else editor?.chain().focus().setTextBoxAttrs(attrs).run();
 }
 export function setFrameOffset(editor: Editor | null, axis: 'wrapOffset' | 'wrapOffsetY', raw: string): void {
-  const v = parseDecimal(raw);
+  const v = parseLength(raw);
   if (!isNaN(v) && selectedFrame(editor)) setFrameAttrs(editor, { [axis]: Math.round(Math.max(-100, Math.min(100, v)) * 1000) / 1000 });
 }
 export function setFrameFrom(editor: Editor | null, from: FrameFrom): void {
