@@ -55,6 +55,9 @@ export type TextProps = {
   // Pair kerning. Both states are stored: a style inherits its parent's, so a heading
   // whose file kerns needs an explicit `true` to overrule a document that does not.
   kerning?: boolean;
+  // The size kerning starts at, where a Word file names one (w:kern, in half-points there):
+  // carried back to DOCX only, the editor kerns by `kerning`, decided at the style's size.
+  kernFromPt?: number;
   bold?: boolean;
   italic?: boolean;
   underline?: boolean;

@@ -1544,6 +1544,7 @@ function runTextProps(run: RunProps): TextProps {
   if (run.sizeHalfPt != null) out.fontSizePt = Math.round((run.sizeHalfPt / 2) * 10) / 10;
   if (run.spacingTwip != null) out.letterSpacingPt = Math.round((run.spacingTwip / 20) * 100) / 100;
   out.kerning = kernsAt(run);
+  if (run.kernHalfPt) out.kernFromPt = run.kernHalfPt / 2;
   if (run.bold != null) out.bold = run.bold;
   if (run.italic != null) out.italic = run.italic;
   if (run.underline != null) out.underline = run.underline;

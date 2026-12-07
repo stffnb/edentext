@@ -2717,7 +2717,7 @@ function patchPackedXml(bytes: Uint8Array): Uint8Array {
   for (const [path, data] of Object.entries(files)) {
     if (!/^word\/.*\.xml$/.test(path)) continue;
     const xml = strFromU8(data);
-    const sorted = declareW14(placeEffectToggles(arabicIndicLevels(xml))).replace(/<w:pBdr>([\s\S]*?)<\/w:pBdr>/g, (_m, inner: string) => {
+    const sorted = declareW14(placeEffectToggles(arabicIndicLevels(xml))).replaceAll('<w:kern w:val="0pt"/>', '<w:kern w:val="0"/>').replace(/<w:pBdr>([\s\S]*?)<\/w:pBdr>/g, (_m, inner: string) => {
       const sides = inner.match(/<w:(?:top|left|bottom|right|between|bar)\b[^>]*\/>/g) ?? [];
       if (sides.join('') !== inner) return _m;
       const rank = (s: string) => PBDR_ORDER.indexOf(/^<(w:\w+)/.exec(s)![1]);
@@ -4012,7 +4012,27 @@ function docxSpacing(pt: number): number {
 }
 
 // One registry style → a Word paragraph style with its parent chain.
-function paragraphStyleOf(style: Style): IParagraphStyleOptions {
+// A style's kerning as the editor draws it — its own statement, else its parent's, else on —
+// with the size it starts at and the style's font size, where the chain names them.
+type StyleKern = { on: boolean; fromPt: number | null; sizePt: number | null };
+function styleKern(sheet: StyleSheet, name: string | null | undefined, seen = new Set<string>()): StyleKern {
+  const st = name ? sheet.paragraph[name] : undefined;
+  if (!st || seen.has(st.name)) return { on: true, fromPt: null, sizePt: null };
+  seen.add(st.name);
+  const up = styleKern(sheet, st.parent, seen);
+  return { on: st.text.kerning ?? up.on, fromPt: st.text.kernFromPt ?? up.fromPt, sizePt: st.text.fontSizePt ?? up.sizePt };
+}
+
+// Word's w:kern for that: the file's own starting size where it gives the same answer at the
+// style's size, else every run (half a point) or none.
+function kernHalfPts(k: StyleKern): number {
+  const from = k.fromPt != null ? Math.round(k.fromPt * 2) : null;
+  const size = (k.sizePt ?? 12) * 2; // the 12pt docDefaults buildStyles writes
+  if (from && (from <= size) === k.on) return from;
+  return k.on ? 1 : 0;
+}
+
+function paragraphStyleOf(style: Style, sheet: StyleSheet): IParagraphStyleOptions {
   const p = style.para;
   const t = style.text;
   const run: Writable<IRunStylePropertiesOptions> = {};
@@ -4021,9 +4041,12 @@ function paragraphStyleOf(style: Style): IParagraphStyleOptions {
   if (font) run.font = font;
   if (t.fontSizePt != null) run.size = Math.round(t.fontSizePt * 2);
   if (t.letterSpacingPt != null) run.characterSpacing = docxSpacing(t.letterSpacingPt);
-  // Word kerns nothing unless a size to start at is named: on is half a point, i.e. every
-  // run; off is written too, as 0 (the package skips a numeric 0), against a kerned parent.
-  run.kern = t.kerning === false ? '0pt' : 1;
+  // Word kerns nothing unless a size to start at is named; written only where it differs from
+  // what Word inherits through basedOn (no parent: the docDefaults, which kern nothing). Off
+  // goes out as '0pt', the package skipping a numeric 0, and `patchPackedXml` makes it 0.
+  const kern = kernHalfPts(styleKern(sheet, style.name));
+  const inherited = style.parent && sheet.paragraph[style.parent] ? kernHalfPts(styleKern(sheet, style.parent)) : 0;
+  if (kern !== inherited) run.kern = kern || '0pt';
   if (t.bold != null) run.bold = t.bold;
   if (t.italic != null) run.italics = t.italic;
   if (t.underline) run.underline = {};
@@ -4079,7 +4102,7 @@ function runPropsOf(t: TextProps): Writable<IRunStylePropertiesOptions> {
   if (t.fontSizePt != null) run.size = Math.round(t.fontSizePt * 2);
   if (t.letterSpacingPt != null) run.characterSpacing = docxSpacing(t.letterSpacingPt);
   // Only a state the style states: unset, its runs keep the paragraph's kerning.
-  if (t.kerning != null) run.kern = t.kerning ? 1 : '0pt';
+  if (t.kerning != null) run.kern = t.kerning ? Math.max(1, Math.round((t.kernFromPt ?? 0.5) * 2)) : '0pt';
   if (t.bold != null) run.bold = t.bold;
   if (t.italic != null) run.italics = t.italic;
   if (t.underline) run.underline = {};
@@ -4172,7 +4195,7 @@ function buildStyles(sheet: StyleSheet, used: Set<string>, language?: ExportLang
   }
   const slotted: Record<string, Omit<IParagraphStyleOptions, 'id' | 'name'>> = {};
   const paragraphStyles = Object.values(sheet.paragraph)
-    .filter(st => used.has(st.name)).map(paragraphStyleOf)
+    .filter(st => used.has(st.name)).map((st) => paragraphStyleOf(st, sheet))
     .filter((st) => {
       const slot = FACTORY_SLOTS[st.id];
       if (!slot) return true;

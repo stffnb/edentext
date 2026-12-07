@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { zipSync, strToU8 } from 'fflate';
+import { zipSync, strToU8, unzipSync, strFromU8 } from 'fflate';
 import { styleCss, builtinStyleSheet, resolveStyle, type StyleSheet } from '../../src/lib/styles/styleSheet';
 import { importDocx } from '../../src/lib/import/docx';
 import { buildDocx } from '../../src/lib/export/docx';
@@ -90,5 +90,15 @@ describe('a Word style’s own w:kern', () => {
     const doc = importDocx(docx());
     const out = await buildDocx(doc.content as never, undefined, 'portrait', undefined, null, 'A4', doc.styles);
     expect(states(importDocx(out).styles!)).toEqual(want);
+  });
+
+  // The file's own sizes go back as they came, half-points; a style that kerns nothing under
+  // docDefaults that kern nothing says nothing, and off is a plain 0.
+  it('writes each style\'s w:kern back as the file had it', async () => {
+    const doc = importDocx(docx());
+    const xml = strFromU8(unzipSync(await buildDocx(doc.content as never, undefined, 'portrait', undefined, null, 'A4', doc.styles))['word/styles.xml']);
+    const kern = (id: string) => /<w:kern w:val="([^"]*)"\/>/.exec(new RegExp(`<w:style [^>]*w:styleId="${id}"[\\s\\S]*?</w:style>`).exec(xml)?.[0] ?? '')?.[1] ?? null;
+    expect(['Normal', 'Title', 'Small', 'TitleFlat', 'KernOn', 'KernOff'].map(kern)).toEqual([null, '28', '28', '0', '2', '0']);
+    expect(xml).not.toContain('0pt');
   });
 });
