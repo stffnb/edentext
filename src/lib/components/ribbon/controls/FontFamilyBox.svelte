@@ -51,8 +51,10 @@
     if (e.key === 'Enter') {
       e.preventDefault();
       const known = [...recentFonts(), ...WEB_SAFE_FONTS, ...otherFonts()];
-      const hit = fontFromLabel(value.trim(), known);
-      if (hit) pick(hit);
+      // A name in no list is applied as typed, as both word processors do: the font may
+      // be installed only where the document is read.
+      const typed = value.trim();
+      if (typed) pick(fontFromLabel(typed, known) ?? typed);
       else closeMenu();
       (e.currentTarget as HTMLInputElement).blur();
     } else if (e.key === 'Escape') {
