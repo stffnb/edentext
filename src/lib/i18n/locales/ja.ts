@@ -1391,6 +1391,8 @@ const ja: Messages = {
     },
   },
   hf: {
+    removeHeader: 'ヘッダーの削除',
+    removeFooter: 'フッターの削除',
     addHeaderHint: 'ダブルクリックでヘッダーを追加',
     addFooterHint: 'ダブルクリックでフッターを追加',
     headerPlaceholder: 'ヘッダー…',
@@ -1766,6 +1768,8 @@ const ja: Messages = {
     reset: 'LibreOffice の既定値に戻す',
   },
   ribbon: {
+    blankPage: '空白のページ',
+    blankPageHint: 'カーソル位置に空白のページを挿入します',
     tabs: {
       file: 'ファイル',
       home: 'ホーム',

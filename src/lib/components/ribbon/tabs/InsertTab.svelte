@@ -58,6 +58,7 @@
   let lastShape = $state<ShapeKind>('ellipse');
   let canBox = $derived(tick >= 0 && !!editor?.can().insertTextBox());
   let canBreak = $derived(tick >= 0 && !!editor?.can().insertPageBreak());
+  let canBlank = $derived(tick >= 0 && !!editor?.can().insertBlankPage());
   let bmNames = $derived(tick >= 0 && editor ? bookmarkNames(editor.state.doc) : []);
   let hasRefs = $derived(tick >= 0 && !!editor && hasRefTargets(editor.state.doc));
 
@@ -120,6 +121,15 @@
     title={hfActive ? t().toolbarExpanded.breaksNotInHf : canBreak ? `${t().ribbon.pageBreak} (${shortcutHint('pageBreak')})` : t().toolbarExpanded.pageBreakNotHere}
     disabled={!editor || !!hfActive || !canBreak}
     onclick={() => editor?.chain().focus().insertPageBreak().run()}
+  />
+  <RibbonButton
+    variant="big"
+    icon="blankPage"
+    cmd="blankPage"
+    label={t().ribbon.blankPage}
+    title={hfActive ? t().toolbarExpanded.breaksNotInHf : canBlank ? t().ribbon.blankPageHint : t().toolbarExpanded.pageBreakNotHere}
+    disabled={!editor || !!hfActive || !canBlank}
+    onclick={() => editor?.chain().focus().insertBlankPage().run()}
   />
 </RibbonGroup>
 

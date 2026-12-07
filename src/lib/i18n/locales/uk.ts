@@ -1404,6 +1404,8 @@ const uk: Messages = {
     },
   },
   hf: {
+    removeHeader: 'Видалити верхній колонтитул',
+    removeFooter: 'Видалити нижній колонтитул',
     addHeaderHint: 'Двічі клацніть, щоб додати верхній колонтитул',
     addFooterHint: 'Двічі клацніть, щоб додати нижній колонтитул',
     headerPlaceholder: 'Верхній колонтитул…',
@@ -1779,6 +1781,8 @@ const uk: Messages = {
     reset: 'Відновити типові значення LibreOffice',
   },
   ribbon: {
+    blankPage: 'Порожня сторінка',
+    blankPageHint: 'Вставити порожню сторінку в позиції курсора',
     tabs: {
       file: 'Файл',
       home: 'Основне',

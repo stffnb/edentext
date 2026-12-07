@@ -40,6 +40,7 @@
 <RibbonGroup label={t().ribbon.groups.headerFooter}>
   <RibbonButton variant="big" icon="header" label={t().ribbon.header} title={t().toolbarExpanded.editHeader} active={hfActive === 'header'} disabled={!editor} onclick={() => onEditZone?.('header')} />
   <RibbonButton variant="big" icon="footer" label={t().ribbon.footer} title={t().toolbarExpanded.editFooter} active={hfActive === 'footer'} disabled={!editor} onclick={() => onEditZone?.('footer')} />
+  <RibbonButton variant="big" icon="trash" cmd="hfRemove" label={hfActive === 'footer' ? t().hf.removeFooter : t().hf.removeHeader} title={hfActive === 'footer' ? t().hf.removeFooter : t().hf.removeHeader} disabled={!editor || !hfActive} onclick={() => { editor?.commands.clearContent(true); onEditZone?.(null); }} />
 </RibbonGroup>
 
 <div class="ribbon-sep"></div>

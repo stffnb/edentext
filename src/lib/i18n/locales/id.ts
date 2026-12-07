@@ -1386,6 +1386,8 @@ const id: Messages = {
     },
   },
   hf: {
+    removeHeader: 'Hapus header',
+    removeFooter: 'Hapus footer',
     addHeaderHint: 'Klik dua kali untuk menambahkan header',
     addFooterHint: 'Klik dua kali untuk menambahkan footer',
     headerPlaceholder: 'Header…',
@@ -1761,6 +1763,8 @@ const id: Messages = {
     reset: 'Kembalikan ke default LibreOffice',
   },
   ribbon: {
+    blankPage: 'Halaman kosong',
+    blankPageHint: 'Sisipkan halaman kosong di posisi kursor',
     tabs: {
       file: 'File',
       home: 'Beranda',

@@ -1391,6 +1391,8 @@ const ko: Messages = {
     },
   },
   hf: {
+    removeHeader: '머리글 제거',
+    removeFooter: '바닥글 제거',
     addHeaderHint: '두 번 클릭하여 머리글 추가',
     addFooterHint: '두 번 클릭하여 바닥글 추가',
     headerPlaceholder: '머리글…',
@@ -1766,6 +1768,8 @@ const ko: Messages = {
     reset: 'LibreOffice 기본값으로 되돌리기',
   },
   ribbon: {
+    blankPage: '빈 페이지',
+    blankPageHint: '커서 위치에 빈 페이지 삽입',
     tabs: {
       file: '파일',
       home: '홈',

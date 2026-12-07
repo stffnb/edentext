@@ -56,6 +56,7 @@
   let isLink = $derived(tick >= 0 && !!editor?.isActive('link'));
   let canBox = $derived(tick >= 0 && !!editor?.can().insertTextBox());
   let canBreak = $derived(tick >= 0 && !!editor?.can().insertPageBreak());
+  let canBlank = $derived(tick >= 0 && !!editor?.can().insertBlankPage());
   let hasRefs = $derived(tick >= 0 && !!editor && hasRefTargets(editor.state.doc));
 
   // The page text box in px, so an inserted image never starts wider or taller than
@@ -106,6 +107,7 @@
 
 <div class="toolbar-group">
   <IslandButton icon="pageBreak" cmd="pageBreak" title={hfActive ? t().toolbarExpanded.breaksNotInHf : canBreak ? `${t().ribbon.pageBreak} (${shortcutHint('pageBreak')})` : t().toolbarExpanded.pageBreakNotHere} disabled={!editor || !!hfActive || !canBreak} onclick={() => editor?.chain().focus().insertPageBreak().run()} />
+  <IslandButton icon="blankPage" cmd="blankPage" title={hfActive ? t().toolbarExpanded.breaksNotInHf : canBlank ? t().ribbon.blankPageHint : t().toolbarExpanded.pageBreakNotHere} disabled={!editor || !!hfActive || !canBlank} onclick={() => editor?.chain().focus().insertBlankPage().run()} />
   <span class="cmd" data-cmd="table"><TablePicker
     {editor}
     onOpen={closeMenu}

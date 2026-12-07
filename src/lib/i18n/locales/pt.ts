@@ -1388,6 +1388,8 @@ const pt: Messages = {
     },
   },
   hf: {
+    removeHeader: 'Remover cabeçalho',
+    removeFooter: 'Remover rodapé',
     addHeaderHint: 'Clique duas vezes para adicionar um cabeçalho',
     addFooterHint: 'Clique duas vezes para adicionar um rodapé',
     headerPlaceholder: 'Cabeçalho…',
@@ -1763,6 +1765,8 @@ const pt: Messages = {
     reset: 'Repor as predefinições do LibreOffice',
   },
   ribbon: {
+    blankPage: 'Página em branco',
+    blankPageHint: 'Insere uma página vazia no cursor',
     tabs: {
       file: 'Ficheiro',
       home: 'Base',

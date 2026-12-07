@@ -1389,6 +1389,8 @@ const zhHans: Messages = {
     },
   },
   hf: {
+    removeHeader: '删除页眉',
+    removeFooter: '删除页脚',
     addHeaderHint: '双击以添加页眉',
     addFooterHint: '双击以添加页脚',
     headerPlaceholder: '页眉…',
@@ -1764,6 +1766,8 @@ const zhHans: Messages = {
     reset: '重置为 LibreOffice 默认值',
   },
   ribbon: {
+    blankPage: '空白页',
+    blankPageHint: '在光标处插入一个空白页',
     tabs: {
       file: '文件',
       home: '开始',

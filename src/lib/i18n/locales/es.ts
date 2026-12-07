@@ -1390,6 +1390,8 @@ const es: Messages = {
     },
   },
   hf: {
+    removeHeader: 'Quitar encabezado',
+    removeFooter: 'Quitar pie de página',
     addHeaderHint: 'Haga doble clic para añadir un encabezado',
     addFooterHint: 'Haga doble clic para añadir un pie de página',
     headerPlaceholder: 'Encabezado…',
@@ -1765,6 +1767,8 @@ const es: Messages = {
     reset: 'Restablecer los valores de LibreOffice',
   },
   ribbon: {
+    blankPage: 'Página en blanco',
+    blankPageHint: 'Inserta una página vacía en el cursor',
     tabs: {
       file: 'Archivo',
       home: 'Inicio',

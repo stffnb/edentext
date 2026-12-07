@@ -1404,6 +1404,8 @@ const ru: Messages = {
     },
   },
   hf: {
+    removeHeader: 'Удалить верхний колонтитул',
+    removeFooter: 'Удалить нижний колонтитул',
     addHeaderHint: 'Дважды щёлкните, чтобы добавить верхний колонтитул',
     addFooterHint: 'Дважды щёлкните, чтобы добавить нижний колонтитул',
     headerPlaceholder: 'Верхний колонтитул…',
@@ -1779,6 +1781,8 @@ const ru: Messages = {
     reset: 'Восстановить значения по умолчанию LibreOffice',
   },
   ribbon: {
+    blankPage: 'Пустая страница',
+    blankPageHint: 'Вставить пустую страницу в позиции курсора',
     tabs: {
       file: 'Файл',
       home: 'Главная',

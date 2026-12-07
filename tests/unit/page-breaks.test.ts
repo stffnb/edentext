@@ -94,6 +94,15 @@ describe('page break before is not inherited on split', () => {
     expect(breaks(editor)).toEqual([null, 'page', 'page']);
     editor.destroy();
   });
+  it('a blank page is an empty paragraph between two breaks, the caret on it', () => {
+    const editor = makeEditor();
+    editor.commands.setTextSelection(11);
+    expect(editor.commands.insertBlankPage()).toBe(true);
+    expect(breaks(editor)).toEqual([null, 'page', 'page', 'page']);
+    expect(editor.state.doc.child(2).textContent).toBe('');
+    expect(editor.state.selection.$from.parent).toBe(editor.state.doc.child(2));
+    editor.destroy();
+  });
 });
 
 // Ctrl+Enter acts only where a break reaches the file; elsewhere it is refused (the

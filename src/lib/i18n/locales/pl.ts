@@ -1409,6 +1409,8 @@ const pl: Messages = {
     },
   },
   hf: {
+    removeHeader: 'Usuń nagłówek',
+    removeFooter: 'Usuń stopkę',
     addHeaderHint: 'Kliknij dwukrotnie, aby dodać nagłówek',
     addFooterHint: 'Kliknij dwukrotnie, aby dodać stopkę',
     headerPlaceholder: 'Nagłówek…',
@@ -1785,6 +1787,8 @@ const pl: Messages = {
     reset: 'Przywróć ustawienia domyślne LibreOffice',
   },
   ribbon: {
+    blankPage: 'Pusta strona',
+    blankPageHint: 'Wstawia pustą stronę w miejscu kursora',
     tabs: {
       file: 'Plik',
       home: 'Narzędzia główne',

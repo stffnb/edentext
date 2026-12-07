@@ -1398,6 +1398,8 @@ const fr: Messages = {
     },
   },
   hf: {
+    removeHeader: 'Supprimer l’en-tête',
+    removeFooter: 'Supprimer le pied de page',
     addHeaderHint: 'Double-cliquez pour ajouter un en-tête',
     addFooterHint: 'Double-cliquez pour ajouter un pied de page',
     headerPlaceholder: 'En-tête…',
@@ -1773,6 +1775,8 @@ const fr: Messages = {
     reset: 'Rétablir les valeurs par défaut de LibreOffice',
   },
   ribbon: {
+    blankPage: 'Page vierge',
+    blankPageHint: 'Insère une page vide à l’emplacement du curseur',
     tabs: {
       file: 'Fichier',
       home: 'Accueil',

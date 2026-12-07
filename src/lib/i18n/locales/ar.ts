@@ -1407,6 +1407,8 @@ const ar: Messages = {
     },
   },
   hf: {
+    removeHeader: 'إزالة الرأس',
+    removeFooter: 'إزالة التذييل',
     addHeaderHint: 'انقر نقرًا مزدوجًا لإضافة رأس الصفحة',
     addFooterHint: 'انقر نقرًا مزدوجًا لإضافة تذييل الصفحة',
     headerPlaceholder: 'رأس الصفحة…',
@@ -1782,6 +1784,8 @@ const ar: Messages = {
     reset: 'استعادة إعدادات LibreOffice الافتراضية',
   },
   ribbon: {
+    blankPage: 'صفحة فارغة',
+    blankPageHint: 'إدراج صفحة فارغة عند المؤشر',
     tabs: {
       file: 'ملف',
       home: 'الشريط الرئيسي',

@@ -47,6 +47,7 @@ declare module '@tiptap/core' {
       unsetPageBreakBefore: () => ReturnType;
       togglePageBreakBefore: () => ReturnType;
       insertPageBreak: () => ReturnType;
+      insertBlankPage: () => ReturnType;
       insertColumnBreak: () => ReturnType;
     };
   }
@@ -258,6 +259,18 @@ export const PageBreak = Extension.create({
         // In a table the break splits it above the row, as Ctrl+Enter does there.
         if (isInTable(props.state)) return !!props.commands.splitTable?.({ pageBreak: true });
         return insertBreak(props, 'page');
+      },
+      // Word's Insert ▸ Blank Page: a page break, an empty paragraph opening a page of its
+      // own and a page break after it; the caret lands on the blank page. Body blocks only.
+      insertBlankPage: () => ({ state, chain }) => {
+        const { $from } = state.selection;
+        if ($from.depth !== 1 || !['paragraph', 'heading'].includes($from.parent.type.name)) return false;
+        return chain().insertPageBreak().command(({ tr }) => {
+          const at = tr.selection.$from.before(1);
+          tr.insert(at, state.schema.nodes.paragraph.create({ breakBefore: 'page' }));
+          tr.setSelection(TextSelection.create(tr.doc, at + 1));
+          return true;
+        }).run();
       },
       // Ctrl+Shift+Enter outside a table: the next column starts at the cursor.
       insertColumnBreak: () => (props) => !isInTable(props.state) && insertBreak(props, 'column'),

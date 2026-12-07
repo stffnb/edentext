@@ -1390,6 +1390,8 @@ const zhHant: Messages = {
     },
   },
   hf: {
+    removeHeader: '移除頁首',
+    removeFooter: '移除頁尾',
     addHeaderHint: '按兩下即可新增頁首',
     addFooterHint: '按兩下即可新增頁尾',
     headerPlaceholder: '頁首…',
@@ -1765,6 +1767,8 @@ const zhHant: Messages = {
     reset: '重設為 LibreOffice 預設值',
   },
   ribbon: {
+    blankPage: '空白頁',
+    blankPageHint: '在游標處插入空白頁',
     tabs: {
       file: '檔案',
       home: '常用',

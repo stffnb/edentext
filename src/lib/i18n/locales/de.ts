@@ -1395,6 +1395,8 @@ const de: Messages = {
     },
   },
   hf: {
+    removeHeader: 'Kopfzeile entfernen',
+    removeFooter: 'Fußzeile entfernen',
     addHeaderHint: 'Zum Hinzufügen einer Kopfzeile doppelklicken',
     addFooterHint: 'Zum Hinzufügen einer Fußzeile doppelklicken',
     headerPlaceholder: 'Kopfzeile…',
@@ -1770,6 +1772,8 @@ const de: Messages = {
     reset: 'Auf LibreOffice-Standard zurücksetzen',
   },
   ribbon: {
+    blankPage: 'Leere Seite',
+    blankPageHint: 'Fügt an der Cursorposition eine leere Seite ein',
     tabs: {
       file: 'Datei',
       home: 'Start',

@@ -88,6 +88,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('home', 'aiPane', (m) => m.ai.name),
 
   c('insert', 'pageBreak', (m) => m.ribbon.pageBreak),
+  c('insert', 'blankPage', (m) => m.ribbon.blankPage),
   c('insert', 'table', (m) => m.ribbon.table),
   c('insert', 'textToTable', (m) => m.table.textToTable, 'table'),
   c('insert', 'picture', (m) => m.ribbon.picture),
@@ -270,6 +271,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('headerFooter', 'differentOddEven', (m) => m.toolbarExpanded.differentOddEven),
   c('headerFooter', 'hfTabs', (m) => m.paragraphDialog.tabsButton),
   c('headerFooter', 'closeHf', (m) => m.ribbon.closeHf),
+  c('headerFooter', 'hfRemove', (m) => `${m.hf.removeHeader} / ${m.hf.removeFooter}`),
   c(null, 'shortcutsHelp', (m) => m.keys.title),
   c('home', 'goToPage', (m) => m.keys.goToPage),
   c('review', 'nextSpellingError', (m) => m.keys.nextSpellingError),

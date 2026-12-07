@@ -1387,6 +1387,8 @@ const it: Messages = {
     },
   },
   hf: {
+    removeHeader: 'Rimuovi intestazione',
+    removeFooter: 'Rimuovi piè di pagina',
     addHeaderHint: 'Fai doppio clic per aggiungere un\'intestazione',
     addFooterHint: 'Fai doppio clic per aggiungere un piè di pagina',
     headerPlaceholder: 'Intestazione…',
@@ -1762,6 +1764,8 @@ const it: Messages = {
     reset: 'Ripristina i valori predefiniti di LibreOffice',
   },
   ribbon: {
+    blankPage: 'Pagina vuota',
+    blankPageHint: 'Inserisce una pagina vuota nella posizione del cursore',
     tabs: {
       file: 'File',
       home: 'Home',

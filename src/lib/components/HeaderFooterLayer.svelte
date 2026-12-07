@@ -974,6 +974,12 @@
   function insertField(kind: 'pageNumber' | 'pageCount' | 'chapterField') {
     hfEditor?.chain().focus().insertContent({ type: kind }).run();
   }
+
+  // Word's Remove Header/Footer: the open zone emptied, one undo step, and closed.
+  function removeZone() {
+    hfEditor?.commands.clearContent(true);
+    hfActive = null;
+  }
 </script>
 
 <!-- Only the measuring pane runs it: every pane renders the same zones, and a second
@@ -1082,6 +1088,7 @@
           onmousedown={(e) => e.preventDefault()} onclick={() => toggleLink(hfActive!)}>{t().hf.linkToPrevious}</button>
       {/if}
       <span class="hf-bar-sep"></span>
+      <button class="hf-bar-btn" data-cmd="hfRemove" onmousedown={(e) => e.preventDefault()} onclick={removeZone}>{hfActive === 'header' ? t().hf.removeHeader : t().hf.removeFooter}</button>
       <button class="hf-bar-btn hf-bar-done" data-cmd="closeHf" title={t().hf.doneTitle} onmousedown={(e) => e.preventDefault()} onclick={() => (hfActive = null)}>{t().hf.done}</button>
     </div>
   {/if}

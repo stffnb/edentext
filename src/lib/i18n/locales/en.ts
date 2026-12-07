@@ -1403,6 +1403,8 @@ const en = {
     },
   },
   hf: {
+    removeHeader: 'Remove header',
+    removeFooter: 'Remove footer',
     addHeaderHint: 'Double-click to add a header',
     addFooterHint: 'Double-click to add a footer',
     headerPlaceholder: 'Header…',
@@ -1780,6 +1782,8 @@ const en = {
     reset: 'Reset to LibreOffice defaults',
   },
   ribbon: {
+    blankPage: 'Blank page',
+    blankPageHint: 'Insert an empty page at the cursor',
     tabs: {
       file: 'File',
       home: 'Home',

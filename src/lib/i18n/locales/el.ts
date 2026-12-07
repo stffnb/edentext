@@ -1404,6 +1404,8 @@ const el: Messages = {
     },
   },
   hf: {
+    removeHeader: 'Κατάργηση κεφαλίδας',
+    removeFooter: 'Κατάργηση υποσέλιδου',
     addHeaderHint: 'Κάντε διπλό κλικ για να προσθέσετε κεφαλίδα',
     addFooterHint: 'Κάντε διπλό κλικ για να προσθέσετε υποσέλιδο',
     headerPlaceholder: 'Κεφαλίδα…',
@@ -1780,6 +1782,8 @@ const el: Messages = {
     reset: 'Επαναφορά στις προεπιλογές του LibreOffice',
   },
   ribbon: {
+    blankPage: 'Κενή σελίδα',
+    blankPageHint: 'Εισαγωγή κενής σελίδας στη θέση του δρομέα',
     tabs: {
       file: "Αρχείο",
       home: "Κεντρική",
