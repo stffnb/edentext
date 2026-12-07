@@ -7,6 +7,7 @@ import { inNote } from './extensions/notes';
 import { RECORDING } from './extensions/trackChanges';
 import { wordLists, wordPictures } from './wordPaste';
 import { ownStyles } from '../export/textExport';
+import { normalizeColor } from '../utils/color';
 
 const LOCAL_IMAGE_SRC = /^(?:data:|idb:)/i;
 
@@ -258,6 +259,64 @@ function fontTags(doc: Document): boolean {
   return fonts.length > 0;
 }
 
+const CM_PER = { px: 2.54 / 96, pt: 2.54 / 72, pc: 2.54 / 6, in: 2.54, cm: 1, mm: 0.1, em: 12 * 2.54 / 72, rem: 12 * 2.54 / 72 } as Record<string, number>;
+const cssCm = (value: string): number => {
+  const m = /^(-?[\d.]+)(px|pt|pc|in|cm|mm|em|rem)$/i.exec(value.trim());
+  return m ? Number(m[1]) * CM_PER[m[2].toLowerCase()] : 0;
+};
+const QUOTE_CM = 1;
+const MONO = `'Liberation Mono', 'Courier New', monospace`;
+const TEXT_BLOCKS = 'p, h1, h2, h3, h4, h5, h6, pre';
+const INLINE = 'span, a, b, strong, i, em, u, s, strike, sub, sup, code, kbd, samp, tt, font';
+
+/** A web page's block layout and inline code as the schema reads them: a block's
+ *  `margin-left`/`text-indent` as its indent, a quote's blocks in the Quotations style (1 cm
+ *  further per nested quote), `pre` and inline code in the monospaced font. True = any. */
+function webBlocks(doc: Document): boolean {
+  let changed = false;
+  for (const el of Array.from(doc.querySelectorAll<HTMLElement>(TEXT_BLOCKS))) {
+    // A list item's margin is its level's, which the list already gives it.
+    if (el.closest('li')) continue;
+    let quotes = 0;
+    for (let up = el.parentElement; up && up !== doc.body; up = up.parentElement) if (up.tagName === 'BLOCKQUOTE') quotes++;
+    const own = cssCm(el.style.marginLeft);
+    const styled = quotes > 0 && el.tagName === 'P' && !el.hasAttribute('data-style');
+    if (styled) el.setAttribute('data-style', 'Quotations');
+    if (!el.hasAttribute('data-indent') && (quotes || own > 0)) {
+      const cm = Math.round((quotes * QUOTE_CM + Math.max(0, own)) * 1000) / 1000;
+      if (!styled || cm !== QUOTE_CM) el.setAttribute('data-indent', String(cm));
+      changed = true;
+    }
+    const first = cssCm(el.style.textIndent);
+    if (first && !el.hasAttribute('data-indent-first')) { el.setAttribute('data-indent-first', String(Math.round(first * 1000) / 1000)); changed = true; }
+  }
+  for (const el of Array.from(doc.querySelectorAll<HTMLElement>('pre, code, kbd, samp, tt'))) {
+    if (el.style.fontFamily || el.closest('pre') !== el && el.closest('pre')) continue;
+    const span = doc.createElement('span');
+    span.style.fontFamily = MONO;
+    span.append(...Array.from(el.childNodes));
+    el.append(span);
+    changed = true;
+  }
+  return changed;
+}
+
+/** A run's background colour (a web page's or Word's highlight) as the highlight mark. */
+function highlightRuns(doc: Document): boolean {
+  let changed = false;
+  for (const el of Array.from(doc.querySelectorAll<HTMLElement>(INLINE))) {
+    const color = normalizeColor(el.style.backgroundColor);
+    if (!color || color === 'transparent' || el.closest('mark')) continue;
+    const mark = doc.createElement('mark');
+    mark.setAttribute('data-color', color);
+    mark.append(...Array.from(el.childNodes));
+    el.append(mark);
+    el.style.backgroundColor = '';
+    changed = true;
+  }
+  return changed;
+}
+
 /**
  * Clipboard HTML ready for the schema. A web picture becomes a grey square while `target`'s
  * client fetches it once; with no target, or no address to fetch, its alt text stands in
@@ -265,11 +324,14 @@ function fontTags(doc: Document): boolean {
  * Word's lists and pictures are first put in a browser's shape (`wordPaste.ts`).
  */
 export function localPastedHtml(html: string, target?: PasteTarget): string {
-  if (!/<img\b|\balign=|mso-list:|<font\b|data-pm-style/i.test(html)) return html;
+  if (!/<img\b|\balign=|mso-list:|<font\b|data-pm-style|<blockquote|<pre\b|<code\b|<kbd\b|<samp\b|<tt\b|margin-left|text-indent|background/i.test(html)) return html;
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const base = doc.querySelector('base[href]')?.getAttribute('href') ?? null;
   const lists = wordLists(doc);
-  const restyled = ownStyles(doc) || fontTags(doc);
+  // The editor's own copy carries every style it had; the rest reads foreign markup.
+  const own = ownStyles(doc);
+  const foreign = own ? [] : [fontTags(doc), highlightRuns(doc), webBlocks(doc)];
+  const restyled = own || foreign.includes(true);
   let dropped = 0;
   const ids: string[] = [];
   const imgs = Array.from(doc.querySelectorAll('img'));

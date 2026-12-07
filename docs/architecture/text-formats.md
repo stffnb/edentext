@@ -81,9 +81,18 @@ which the body's wraps).
 
 LibreOffice's clipboard HTML carries a run's font, colour and size in `<font face color
 size>` (its exact size again in the tag's own `style`). `fontTags` in `paste.ts` turns each
-into the `span` the schema reads (size steps 1–7 as 8–36 pt). Its `<style>` block holds the
-paragraph styles' defaults and is not applied: that would make the document default direct
-formatting on every paragraph.
+into the `span` the schema reads (size steps 1–7 as 8–36 pt). A paragraph or character
+style's own font and colour come as `<font>` tags too (probed with LibreOffice 26.8); its
+`<style>` block holds only the default paragraph's and the headings' look and is not
+applied: that would make the style defaults direct formatting on every paragraph.
+
+## Pasting from the web
+
+`localPastedHtml` reads what a page states inline (`highlightRuns`, `webBlocks`): a run's
+`background-color` is the highlight, a block's `margin-left` and `text-indent` its indents,
+a `blockquote`'s paragraphs take the Quotations style (1 cm), each nested quote 1 cm more,
+and `pre`, `code`, `kbd`, `samp`, `tt` the monospaced font. A CSS colour name becomes hex
+(`normalizeColor`), as neither format takes a name. The editor's own copy skips all this.
 
 ## Paste without formatting
 

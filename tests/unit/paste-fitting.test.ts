@@ -165,6 +165,33 @@ ${style}
   });
 });
 
+describe('a paste from a web page', () => {
+  const doc = (html: string) => PMDOMParser.fromSchema(schema)
+    .parse(new DOMParser().parseFromString(localPastedHtml(html), 'text/html').body);
+  const runs = (html: string) => {
+    const out: Record<string, unknown>[] = [];
+    doc(html).descendants((n) => {
+      if (!n.isText) return;
+      const ts = n.marks.find((m) => m.type.name === 'textStyle')?.attrs ?? {};
+      out.push({ text: n.text, highlight: n.marks.find((m) => m.type.name === 'highlight')?.attrs.color, color: ts.color ?? undefined, font: ts.fontFamily ?? undefined });
+    });
+    return out.filter((r) => r.text!.toString().trim());
+  };
+
+  it('keeps a run\'s background as its highlight and a named colour as hex', () => {
+    expect(runs('<p><span style="background-color: yellow">a</span> <span style="background: rgb(0, 255, 0); color: red">b</span> <span style="background-color: transparent">c</span></p>'))
+      .toEqual([{ text: 'a', highlight: '#FFFF00' }, { text: 'b', highlight: '#00FF00', color: '#FF0000' }, { text: 'c' }]);
+  });
+
+  it('indents a quote and a margin, and sets code in the monospaced font', () => {
+    const blocks: Record<string, unknown>[] = [];
+    doc('<blockquote><p>q</p><blockquote><p>qq</p></blockquote></blockquote><p style="margin-left: 72pt; text-indent: -36pt">m</p><pre>x\ny</pre>')
+      .forEach((n) => blocks.push({ style: n.attrs.styleName ?? undefined, indent: n.attrs.indent ?? undefined, first: n.attrs.indentFirst ?? undefined }));
+    expect(blocks).toEqual([{ style: 'Quotations' }, { style: 'Quotations', indent: 2 }, { indent: 2.54, first: -1.27 }, {}]);
+    expect(runs('<pre>x</pre><p>a <code>b</code></p>').map((r) => r.font)).toEqual(['Liberation Mono', undefined, 'Liberation Mono']);
+  });
+});
+
 describe('a copy pasted back into the editor', () => {
   it('keeps every run format, one carried only by a data or lang attribute too', () => {
     const runs: Record<string, unknown>[] = [

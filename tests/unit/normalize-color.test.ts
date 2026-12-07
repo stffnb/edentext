@@ -38,7 +38,9 @@ describe('normalizeColor', () => {
     expect(normalizeColor('   ')).toBeUndefined();
   });
 
-  it('passes named colors through unchanged', () => {
-    expect(normalizeColor('red')).toBe('red');
+  it('turns CSS color names into hex, as ODF and DOCX need, and passes other names through', () => {
+    expect(normalizeColor('Red')).toBe('#FF0000');
+    expect(normalizeColor('lightgoldenrodyellow')).toBe('#FAFAD2');
+    expect(normalizeColor('auto')).toBe('auto');
   });
 });
