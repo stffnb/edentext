@@ -3229,6 +3229,15 @@ function noteBodyStyle(own: Element | undefined, ctx: Ctx, kind: NoteKind): stri
   return ctx.styleNames.get(named) ?? decodeStyleName(named);
 }
 
+// A note paragraph's runs are measured against its own style, never the anchor's paragraph:
+// that one's spacing or slant would otherwise come back as direct formatting on the note.
+function noteDefaults(para: Element, ctx: Ctx, kind: NoteKind, anchor: BlockDefaults): BlockDefaults {
+  const raw = para.getAttributeNS(NS.text, 'style-name') ?? ctx.resolver.noteSettings()[kind].bodyStyle.replace(/ /g, '_20_');
+  const out = blockDefaults(ctx.resolver, ctx.resolver.namedAncestor(raw, 'paragraph'), null, false);
+  out.shadeBold = anchor.shadeBold;
+  return out;
+}
+
 // <text:note> → the anchor node, with the note's own text collected into ctx for the
 // section the document end gets, paragraph by paragraph.
 function convertNote(e: Element, ctx: Ctx, defaults: BlockDefaults): Node | null {
@@ -3241,7 +3250,7 @@ function convertNote(e: Element, ctx: Ctx, defaults: BlockDefaults): Node | null
   const paragraphs = Array.from(body?.children ?? [])
     .filter((para) => para.localName === 'p' || para.localName === 'h')
     .map((para) => ({
-      content: convertInline(para, ctx, {}, defaults).filter((n) => n.type !== REV_BREAK),
+      content: convertInline(para, ctx, {}, noteDefaults(para, ctx, kind, defaults)).filter((n) => n.type !== REV_BREAK),
       styleName: noteBodyStyle(para, ctx, kind),
     }));
   if (!paragraphs.length) paragraphs.push({ content: [], styleName: noteBodyStyle(undefined, ctx, kind) });

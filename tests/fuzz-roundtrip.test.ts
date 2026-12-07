@@ -21,6 +21,8 @@ const editorForm = (doc: any) => schema.nodeFromJSON(doc).toJSON();
 
 
 const SEEDS = Number(process.env.FUZZ_SEEDS ?? 50); // FUZZ_SEEDS=500 for a wide sweep
+// FUZZ_FROM=291 FUZZ_SEEDS=291 runs that seed alone.
+const FROM = Number(process.env.FUZZ_FROM ?? 1);
 // The schema leg pays ~0.7s of xmllint per seed, so it takes fewer by default.
 const SCHEMA_SEEDS = Number(process.env.SCHEMA_SEEDS ?? Math.min(SEEDS, 20));
 
@@ -30,7 +32,7 @@ const ODT_LOSSY: string[] = [];
 
 describe('fuzz round-trip: editor → buildOdt → importOdt', () => {
   it(`${SEEDS} seeded random documents come back identical`, async () => {
-    for (let seed = 1; seed <= SEEDS; seed++) {
+    for (let seed = FROM; seed <= SEEDS; seed++) {
       const { doc: raw, opts } = genCase(mulberry32(seed));
       const doc = editorForm(raw);
       const res = importOdt(await buildOdt(doc, ...exportArgs(opts)));
@@ -57,7 +59,7 @@ describe('fuzz round-trip: editor → buildOdt → importOdt', () => {
   // The DOCX leg: its options against what went out, and its content against the ODT
   // reading — catches one exporter silently losing what the other keeps.
   it(`${SEEDS} seeded documents survive DOCX and agree with the ODT round-trip`, async () => {
-    for (let seed = 1; seed <= SEEDS; seed++) {
+    for (let seed = FROM; seed <= SEEDS; seed++) {
       const { doc: raw, opts } = genCase(mulberry32(seed));
       const doc = editorForm(raw);
       const viaOdt = importOdt(await buildOdt(doc, ...exportArgs(opts))).content;
@@ -75,7 +77,7 @@ describe('fuzz round-trip: editor → buildOdt → importOdt', () => {
 
 describe.skipIf(!hasXmllint)('fuzz: every export validates against the format schemas', () => {
   it(`${SCHEMA_SEEDS} seeded documents are schema-valid as ODT and as DOCX`, async () => {
-    for (let seed = 1; seed <= SCHEMA_SEEDS; seed++) {
+    for (let seed = FROM; seed <= SCHEMA_SEEDS; seed++) {
       const { doc, opts } = genCase(mulberry32(seed));
       const failures = [
         ...validateOdt(unzipSync(await buildOdt(doc, ...exportArgs(opts)))),

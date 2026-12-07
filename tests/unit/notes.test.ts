@@ -11,6 +11,7 @@ import { buildDocx } from '../../src/lib/export/docx';
 import { importDocx } from '../../src/lib/import/docx';
 import { buildOdt } from '../../src/lib/export/odt';
 import { importOdt } from '../../src/lib/import/odt';
+import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
 
 const REF = (id: string, kind: 'footnote' | 'endnote', chapter = 0, section = 0, custom: string | null = null): NoteRefInfo =>
   ({ id, kind, pos: 0, chapter, section, custom });
@@ -138,6 +139,22 @@ describe.each(['footnote', 'endnote'] as const)('a picture in a %s', (kind) => {
     const bytes = await buildDocx(doc(kind));
     const back = JSON.stringify(importDocx(bytes).content);
     expect(back).toContain('data:image/png');
+  });
+});
+
+describe('a note under a styled anchor paragraph', () => {
+  // The anchor's style spaces and slants its letters; the note's own style does neither.
+  it.each(['footnote', 'endnote'] as const)('a %s keeps its text plain in both formats', async (kind) => {
+    const sheet = builtinStyleSheet();
+    sheet.paragraph['Wide'] = { name: 'Wide', parent: 'Standard', next: 'Wide', para: {}, text: { letterSpacingPt: 0.5, italic: true } } as never;
+    const d = doc(kind);
+    d.content[0].attrs = { styleName: 'Wide' };
+    d.content[1].content[0].content = [{ type: 'text', text: 'x' }];
+    const args = [undefined, undefined, undefined, null, 'A4', sheet] as const;
+    for (const read of [importOdt(await buildOdt(d, ...args)), importDocx(await buildDocx(d, ...args))]) {
+      const note = read.content.content.find((n: any) => n.type === 'noteSection').content[0];
+      expect(note.content[0].marks ?? []).toEqual([]);
+    }
   });
 });
 
