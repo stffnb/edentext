@@ -3193,11 +3193,12 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
   // An atom met inside a recorded insertion takes its mark as text does (pushText). Each
   // child's nodes are settled by the innermost walk that pushed them, under the insertion
   // open while it did; a note anchor takes no marks and a box is no single character.
-  // A leaf atom (picture, formula, field) inside a comment's range takes its comment too.
+  // A leaf atom (picture, formula, field) inside a comment's or a bookmark's range takes
+  // that mark too, so a reference to a caption's bookmark reads its number.
   const settled = new WeakSet<Node>();
   const walk = (el: Element, props: PropMap, linkHref?: string) => {
     let from = out.length, insertion = ctx.openInsertions.values().next().value;
-    let commented = [...ctx.openComments.values()];
+    let commented = [...ctx.openComments.values()], marked = [...ctx.openBookmarks.keys()];
     const settle = () => {
       for (const n of out.slice(from)) {
         if (settled.has(n)) continue;
@@ -3205,13 +3206,19 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
         if (insertion && !n.marks?.some((m) => m.type === 'insertion')) {
           n.marks = [...(n.marks ?? []), { type: 'insertion', attrs: insertion }];
         }
-        if (commented.length && n.type !== 'text' && n.type !== 'noteRef' && !n.content) {
-          n.marks = [...(n.marks ?? []), ...commented.map((attrs) => ({ type: 'comment', attrs }))];
+        if (n.type === 'text' || n.type === 'noteRef' || n.content) continue;
+        if (commented.length) n.marks = [...(n.marks ?? []), ...commented.map((attrs) => ({ type: 'comment', attrs }))];
+        for (const name of marked) {
+          if (n.marks?.some((m) => m.type === 'bookmark' && m.attrs?.name === name)) continue;
+          n.marks = [...(n.marks ?? []), { type: 'bookmark', attrs: { name } }];
+          if (ctx.openBookmarks.has(name)) ctx.openBookmarks.set(name, true);
+          else ctx.pointBookmarks.delete(name);
         }
       }
       from = out.length;
       insertion = ctx.openInsertions.values().next().value;
       commented = [...ctx.openComments.values()];
+      marked = [...ctx.openBookmarks.keys()];
     };
     for (const child of Array.from(el.childNodes)) {
       settle();

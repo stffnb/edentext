@@ -2588,17 +2588,24 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
     return null;
   };
 
-  // A leaf atom (picture, formula, field) inside a comment's range takes its comment as a
-  // run of text does (pushText); the innermost call that pushed it decides which.
+  // A leaf atom (picture, formula, field) inside a comment's or a bookmark's range takes
+  // that mark as a run of text does (pushText); the innermost call that pushed it decides.
   const commented = new WeakSet<Node>();
   const handleInline = (el: Element, linkHref?: string) => {
     const from = out.length;
-    const open = openCommentMarks(ctx);
+    const open = openCommentMarks(ctx), ranges = [...ctx.openBookmarks.values()];
     handleInlineIn(el, linkHref);
     for (const n of out.slice(from)) {
       if (commented.has(n)) continue;
       commented.add(n);
-      if (open.length && n.type !== 'text' && n.type !== 'noteRef' && !n.content) n.marks = [...(n.marks ?? []), ...open];
+      if (n.type === 'text' || n.type === 'noteRef' || n.content) continue;
+      if (open.length) n.marks = [...(n.marks ?? []), ...open];
+      for (const range of ranges) {
+        if (n.marks?.some((m) => m.type === 'bookmark' && m.attrs?.name === range.name)) continue;
+        if (!range.used) ctx.pointBookmarks.delete(range.name);
+        range.used = true;
+        n.marks = [...(n.marks ?? []), { type: 'bookmark', attrs: { name: range.name } }];
+      }
     }
   };
   const handleInlineIn = (el: Element, linkHref?: string) => {

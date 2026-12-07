@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { unzipSync, strFromU8 } from 'fflate';
+import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
 import { buildOdt } from '../../src/lib/export/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importOdt } from '../../src/lib/import/odt';
@@ -107,5 +107,26 @@ describe('bookmarks and cross-references round trip', () => {
     expect(xml.match(end)?.length).toBe(1);
     const back = PMNode.fromJSON(schema, (read as (b: Uint8Array) => { content: unknown })(bytes).content);
     expect(bookmarks(back).map((b) => [b.name, b.text])).toEqual([['Span', 'one two three']]);
+  });
+
+  // A caption's bookmark closes after its number field: the field is in the range, or a
+  // reference to it reads "Figure " without the number.
+  const seqMark = [{ type: 'bookmark', attrs: { name: 'Cap' } }];
+  const caption: N = {
+    type: 'doc',
+    content: [para(bm('Figure ', 'Cap'), { type: 'sequenceField', attrs: { category: 'figure', number: 1 }, marks: seqMark }, { type: 'text', text: ': a map' })],
+  };
+  it.each([
+    ['ODF', async () => {
+      // The ODF export brackets text runs only, so the file is LibreOffice's shape by hand.
+      const files = unzipSync(await buildOdt(caption as any, DEFAULT_MARGINS, 'portrait'));
+      const xml = strFromU8(files['content.xml']).replace(/(<text:bookmark-end text:name="Cap"\/>)(.*?<\/text:sequence>)/, '$2$1');
+      expect(xml).toMatch(/<\/text:sequence>(<\/text:span>)?<text:bookmark-end/);
+      return zipSync({ ...files, 'content.xml': strToU8(xml) });
+    }, importOdt],
+    ['DOCX', () => buildDocx(caption as any, DEFAULT_MARGINS, 'portrait'), importDocx],
+  ] as const)('keeps a field inside a bookmark through %s', async (_f, build, read) => {
+    const back = PMNode.fromJSON(schema, (read as (b: Uint8Array) => { content: unknown })(await build()).content);
+    expect(bookmarks(back).map((b) => [b.name, b.text])).toEqual([['Cap', 'Figure 1']]);
   });
 });
