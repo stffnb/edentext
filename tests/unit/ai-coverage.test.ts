@@ -434,7 +434,7 @@ const RIBBON: Record<string, Entry> = {
   hfOptions: check(['set_header_footer', { zone: 'header', pages: 'first', html: '<p>Title page</p>' }], () => true),
   autoText: na('the user\'s saved snippets; the model writes text itself'),
   formControl: same('contentControl'),
-  docInfoField: same('docInfoField'), 'docInfo-title': same('docInfoField'), 'docInfo-author': same('docInfoField'), 'docInfo-subject': same('docInfoField'),
+  docInfoField: same('docInfoField'), indexOptions: same('tableOfContents.title'), 'docInfo-title': same('docInfoField'), 'docInfo-author': same('docInfoField'), 'docInfo-subject': same('docInfoField'),
   'docInfo-keywords': same('docInfoField'), 'docInfo-description': same('docInfoField'), 'docInfo-fileName': same('docInfoField'),
   ruby: same('ruby'), dateTime: same('dateTimeField'), symbol: same('text'), equation: same('formula'),
   margins: check(['set_page', { margins_cm: 3 }], () => loadPageMargins().top === 3),

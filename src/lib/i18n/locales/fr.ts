@@ -218,9 +218,18 @@ const fr: Messages = {
     clear: 'Tout effacer',
   },
   fields: {
+    edit: 'Modifier le champ…',
     menu: 'Champ',
     hint: 'Insérer le titre, l’auteur ou le nom du fichier ; le champ suit leurs changements',
     fileName: 'Nom du fichier',
+  },
+  indexDialog: {
+    title: 'Options de la table',
+    heading: 'Titre',
+    noHeading: 'Sans titre',
+    leader: 'Caractère de remplissage',
+    more: 'Plus d’options…',
+    leaders: { none: 'Aucun', dots: 'Points', dashes: 'Tirets', line: 'Trait' },
   },
   collab: {
     menu: 'Collaborer…',
@@ -1427,6 +1436,10 @@ const fr: Messages = {
     below: 'En dessous de l’élément',
   },
   bibliography: {
+    editTitle: 'Modifier la citation',
+    source: 'Source',
+    newSource: 'Nouvelle source',
+    sharedHint: 'Toutes les citations de cette source changent avec elle',
     style: 'Style de citation',
     styleNeedsIndex: 'Insérez d’abord une bibliographie : elle définit le style',
     styles: { key: 'Nom abrégé [clé]', numbered: 'Numéroté [1]', apa: 'APA', mla: 'MLA', chicago: 'Chicago' },

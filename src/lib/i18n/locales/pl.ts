@@ -226,9 +226,18 @@ const pl: Messages = {
     clear: 'Wyczyść wszystko',
   },
   fields: {
+    edit: 'Edytuj pole…',
     menu: 'Pole',
     hint: 'Wstaw tytuł, autora lub nazwę pliku; pole zmienia się razem z nimi',
     fileName: 'Nazwa pliku',
+  },
+  indexDialog: {
+    title: 'Opcje spisu',
+    heading: 'Tytuł',
+    noHeading: 'Bez tytułu',
+    leader: 'Znak wypełnienia',
+    more: 'Więcej opcji…',
+    leaders: { none: 'Brak', dots: 'Kropki', dashes: 'Kreski', line: 'Linia' },
   },
   collab: {
     menu: 'Współpraca…',
@@ -1439,6 +1448,10 @@ const pl: Messages = {
     below: 'Pod elementem',
   },
   bibliography: {
+    editTitle: 'Edytuj cytat',
+    source: 'Źródło',
+    newSource: 'Nowe źródło',
+    sharedHint: 'Wszystkie cytaty z tego źródła zmienią się razem z nim',
     style: 'Styl cytatów',
     styleNeedsIndex: 'Najpierw wstaw bibliografię – to ona określa styl',
     styles: { key: 'Skrót [klucz]', numbered: 'Numerowany [1]', apa: 'APA', mla: 'MLA', chicago: 'Chicago' },

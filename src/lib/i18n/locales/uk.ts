@@ -218,9 +218,18 @@ const uk: Messages = {
     clear: 'Очистити все',
   },
   fields: {
+    edit: 'Змінити поле…',
     menu: 'Поле',
     hint: 'Вставити назву, автора або ім’я файлу; поле змінюється разом із ними',
     fileName: 'Ім’я файлу',
+  },
+  indexDialog: {
+    title: 'Параметри покажчика',
+    heading: 'Заголовок',
+    noHeading: 'Без заголовка',
+    leader: 'Заповнювач',
+    more: 'Інші параметри…',
+    leaders: { none: 'Немає', dots: 'Крапки', dashes: 'Дефіси', line: 'Лінія' },
   },
   collab: {
     menu: 'Спільна робота…',
@@ -1433,6 +1442,10 @@ const uk: Messages = {
     below: 'Під об’єктом',
   },
   bibliography: {
+    editTitle: 'Змінити посилання',
+    source: 'Джерело',
+    newSource: 'Нове джерело',
+    sharedHint: 'Усі посилання на це джерело зміняться разом із ним',
     style: 'Стиль посилань',
     styleNeedsIndex: 'Спочатку вставте список літератури — стиль зберігається в ньому',
     styles: { key: 'Коротка назва [ключ]', numbered: 'Нумерований [1]', apa: 'APA', mla: 'MLA', chicago: 'Chicago' },

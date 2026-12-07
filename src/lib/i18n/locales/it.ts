@@ -214,9 +214,18 @@ const it: Messages = {
     clear: 'Cancella tutto',
   },
   fields: {
+    edit: 'Modifica campo…',
     menu: 'Campo',
     hint: 'Inserisci titolo, autore o nome del file; il campo si aggiorna quando cambiano',
     fileName: 'Nome del file',
+  },
+  indexDialog: {
+    title: 'Opzioni indice',
+    heading: 'Titolo',
+    noHeading: 'Senza titolo',
+    leader: 'Carattere di riempimento',
+    more: 'Altre opzioni…',
+    leaders: { none: 'Nessuno', dots: 'Punti', dashes: 'Trattini', line: 'Linea' },
   },
   collab: {
     menu: 'Collabora…',
@@ -1416,6 +1425,10 @@ const it: Messages = {
     below: 'Sotto l\'elemento',
   },
   bibliography: {
+    editTitle: 'Modifica citazione',
+    source: 'Fonte',
+    newSource: 'Nuova fonte',
+    sharedHint: 'Tutte le citazioni di questa fonte cambiano con essa',
     style: 'Stile citazioni',
     styleNeedsIndex: 'Inserisci prima una bibliografia: è la bibliografia a definire lo stile',
     styles: { key: 'Nome breve [chiave]', numbered: 'Numerato [1]', apa: 'APA', mla: 'MLA', chicago: 'Chicago' },

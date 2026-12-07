@@ -1,0 +1,124 @@
+<script lang="ts">
+  import type { Editor } from '@tiptap/core';
+  import { indexTitle } from '../editor/extensions/tableOfContents';
+  import { setIndexAttrs } from './referenceState';
+  import { t } from '../i18n/i18n.svelte';
+
+  // Edit Field on an index (a double-click on it, its context menu, the ribbon's options):
+  // its title, the levels a table of contents lists, the page numbers and the character
+  // filling the gap to them — for the index at `pos`, whichever of several it is.
+  let { open = $bindable(false), editor, pos }: { open?: boolean; editor: Editor | null; pos: number | null } = $props();
+
+  const LEADERS = ['.', '-', '_', ''] as const;
+
+  let dialogEl = $state<HTMLDialogElement | null>(null);
+  let kind = $state('toc');
+  let title = $state('');
+  let maxLevel = $state(5);
+  let pageNumbers = $state(true);
+  let leader = $state<string>('.');
+
+  $effect(() => {
+    const el = dialogEl;
+    if (!el) return;
+    if (open && !el.open) el.showModal();
+    else if (!open && el.open) el.close();
+  });
+
+  $effect(() => {
+    if (!open || !editor || pos === null) return;
+    const node = editor.state.doc.nodeAt(pos);
+    if (node?.type.name !== 'tableOfContents') { open = false; return; }
+    const family = String(node.attrs.index ?? 'toc');
+    kind = family;
+    title = node.attrs.title ?? indexTitle(family as Parameters<typeof indexTitle>[0]);
+    maxLevel = Number(node.attrs.maxLevel) || 5;
+    pageNumbers = node.attrs.pageNumbers !== false;
+    leader = node.attrs.leader ?? '';
+  });
+
+  function apply() {
+    if (!editor || pos === null || editor.state.doc.nodeAt(pos)?.type.name !== 'tableOfContents') return;
+    const attrs: Record<string, unknown> = { title: title.trim() };
+    if (kind === 'toc') attrs.maxLevel = Math.min(10, Math.max(1, Math.round(maxLevel) || 1));
+    if (kind !== 'bibliography') Object.assign(attrs, { pageNumbers, leader: leader || null });
+    setIndexAttrs(editor, pos, attrs);
+    open = false;
+  }
+</script>
+
+<dialog
+  bind:this={dialogEl}
+  onclose={() => !dialogEl?.open && (open = false)}
+  onclick={(e) => e.target === dialogEl && (open = false)}
+  aria-label={t().indexDialog.title}
+>
+  <div class="body">
+    <h2>{t().indexDialog.title}</h2>
+    <label class="row">
+      <span>{t().indexDialog.heading}</span>
+      <input bind:value={title} placeholder={t().indexDialog.noHeading} />
+    </label>
+    {#if kind === 'toc'}
+      <label class="row">
+        <span>{t().ribbon.tocMaxLevel}</span>
+        <input class="num" type="number" min="1" max="10" step="1" bind:value={maxLevel} />
+      </label>
+    {/if}
+    {#if kind !== 'bibliography'}
+      <label class="check"><input type="checkbox" bind:checked={pageNumbers} />{t().ribbon.tocPageNumbers}</label>
+      <label class="row">
+        <span>{t().indexDialog.leader}</span>
+        <select bind:value={leader} disabled={!pageNumbers}>
+          {#each LEADERS as l (l)}<option value={l}>{t().indexDialog.leaders[l === '.' ? 'dots' : l === '-' ? 'dashes' : l === '_' ? 'line' : 'none']}</option>{/each}
+        </select>
+      </label>
+    {/if}
+    <div class="actions">
+      <span class="spacer"></span>
+      <button onclick={() => (open = false)}>{t().common.cancel}</button>
+      <button class="primary" onclick={apply}>{t().common.ok}</button>
+    </div>
+  </div>
+</dialog>
+
+<style>
+  .body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 380px;
+    padding: 18px 20px 16px;
+    font-family: var(--font-sans);
+    font-size: 0.85rem;
+  }
+  h2 { font-size: 1rem; margin-bottom: 4px; }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .row > span { flex: 1; color: var(--color-text-muted); }
+  .check { display: flex; align-items: center; gap: 6px; }
+  input:not([type='checkbox']), select {
+    height: 26px;
+    width: 200px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    color: var(--color-text);
+    padding: 0 6px;
+    font: inherit;
+  }
+  input.num { width: 72px; }
+  .actions { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+  .spacer { flex: 1; }
+  .actions button {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    color: var(--color-text);
+    padding: 5px 14px;
+    font: inherit;
+    cursor: pointer;
+  }
+  .actions button:hover { background: var(--color-btn-hover); }
+  .actions .primary { border-color: var(--color-primary); background: var(--color-primary); color: #fff; }
+  .actions .primary:hover { background: color-mix(in srgb, var(--color-primary) 85%, #000); color: #fff; }
+</style>

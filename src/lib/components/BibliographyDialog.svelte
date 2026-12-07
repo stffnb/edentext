@@ -1,16 +1,23 @@
 <script lang="ts">
   import type { Editor } from '@tiptap/core';
-  import { BIB_COMMON_TYPES, BIB_FIELDS, bibRowText } from '../editor/extensions/bibliographyEntry';
+  import { BIB_COMMON_TYPES, BIB_FIELDS, bibRowText, bibSources, bibliographyEntries, type BibSource } from '../editor/extensions/bibliographyEntry';
+  import { untrack } from 'svelte';
   import { t } from '../i18n/i18n.svelte';
 
   // LibreOffice's Insert ▸ Bibliography Entry: a short name identifying the source, its
-  // type and its fields. The record rides the citation itself, so there is no database.
-  let { open = $bindable(false), editor }: { open?: boolean; editor: Editor | null } = $props();
+  // type and its fields. The record rides the citation itself, so there is no database:
+  // the sources offered are the ones the document cites, and a source changed here
+  // changes in every citation of it. With `editPos` the citation there is edited.
+  let { open = $bindable(false), editor, editPos = null }: { open?: boolean; editor: Editor | null; editPos?: number | null } = $props();
 
   let dialogEl = $state<HTMLDialogElement | null>(null);
   let identifier = $state('');
   let type = $state<string>('book');
   let fields = $state<Record<string, string>>({});
+  let sources = $state<BibSource[]>([]);
+  // The source picked from the list, by its short name; '' is a new one.
+  let picked = $state('');
+  let edited = $state<string | null>(null);
 
   $effect(() => {
     const el = dialogEl;
@@ -21,16 +28,37 @@
 
   $effect(() => {
     if (!open) return;
-    identifier = '';
-    type = 'book';
-    fields = {};
+    const ed = editor, at = editPos;
+    untrack(() => {
+      sources = ed ? bibSources(bibliographyEntries(ed.state.doc)) : [];
+      const node = at !== null ? ed?.state.doc.nodeAt(at) : null;
+      edited = node?.type.name === 'bibliographyEntry' ? String(node.attrs.identifier ?? '').trim() : null;
+      pick(edited ?? '');
+    });
   });
 
+  function pick(id: string) {
+    picked = id;
+    const source = sources.find((s) => s.identifier === id);
+    identifier = source?.identifier ?? '';
+    type = source?.type ?? 'book';
+    fields = { ...(source?.fields ?? {}) };
+  }
+
   const preview = $derived(bibRowText({ identifier: identifier || '…', type, fields }));
+  // A short name the document already cites: the new citation cites that source.
+  const known = $derived(sources.some((s) => s.identifier === identifier.trim()));
 
   function insert() {
-    if (!identifier.trim()) return;
-    editor?.chain().focus().insertBibliographyEntry({ identifier, type, fields: { ...fields } }).run();
+    if (!editor || !identifier.trim()) return;
+    const source = { identifier: identifier.trim(), type, fields: { ...fields } };
+    const chain = editor.chain().focus();
+    if (edited !== null) chain.updateBibSource(edited, source);
+    else {
+      if (known) chain.updateBibSource(source.identifier, source);
+      chain.insertBibliographyEntry(source);
+    }
+    chain.run();
     open = false;
   }
 </script>
@@ -39,10 +67,20 @@
   bind:this={dialogEl}
   onclose={() => !dialogEl?.open && (open = false)}
   onclick={(e) => e.target === dialogEl && (open = false)}
-  aria-label={t().bibliography.title}
+  aria-label={edited !== null ? t().bibliography.editTitle : t().bibliography.title}
 >
   <div class="body">
-    <h2>{t().bibliography.title}</h2>
+    <h2>{edited !== null ? t().bibliography.editTitle : t().bibliography.title}</h2>
+
+    {#if edited === null && sources.length}
+      <label class="row">
+        <span>{t().bibliography.source}</span>
+        <select value={picked} onchange={(e) => pick(e.currentTarget.value)}>
+          <option value="">{t().bibliography.newSource}</option>
+          {#each sources as s (s.identifier)}<option value={s.identifier}>{s.identifier}</option>{/each}
+        </select>
+      </label>
+    {/if}
 
     <label class="row">
       <span>{t().bibliography.identifier}</span>
@@ -68,6 +106,7 @@
     {/each}
 
     <p class="preview">{preview}</p>
+    {#if edited !== null || known}<p class="hint">{t().bibliography.sharedHint}</p>{/if}
 
     <div class="actions">
       <span class="spacer"></span>
@@ -111,6 +150,8 @@
     color: var(--color-text-muted);
     font-style: italic;
   }
+
+  .hint { color: var(--color-text-muted); font-size: 0.8rem; }
 
   .actions { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
   .spacer { flex: 1; }

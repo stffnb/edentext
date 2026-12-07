@@ -13,10 +13,13 @@
   // The cross-reference window, modelled on Word's: reference type × what to insert,
   // over the list of targets. Modeless so the document stays readable and scrollable
   // while a target is picked, and draggable by its bar.
-  let { open, editor, tick = 0, onClose }: {
+  // With `editPos`, the reference there is edited: its target and format picked, Apply
+  // puts a new reference in its place.
+  let { open, editor, tick = 0, editPos = null, onClose }: {
     open: boolean;
     editor: Editor | null;
     tick?: number;
+    editPos?: number | null;
     onClose: () => void;
   } = $props();
 
@@ -56,6 +59,26 @@
   $effect(() => {
     if (picked >= targets.length) picked = 0;
   });
+  // Once per edit: the edited reference's own target, kind and format.
+  let filledFor: number | null = null;
+  $effect(() => {
+    if (!open || editPos === null) { filledFor = null; return; }
+    if (!all || !doc || filledFor === editPos) return;
+    filledFor = editPos;
+    const node = doc.nodeAt(editPos);
+    if (node?.type.name !== 'crossRef') return;
+    for (const k of REF_TARGET_KINDS) {
+      const i = all[k].findIndex((x) => x.name === node.attrs.name);
+      if (i < 0) continue;
+      kind = k;
+      picked = i;
+      break;
+    }
+    if (refFormats(kind).includes(node.attrs.format)) format = node.attrs.format;
+    useSep = !!node.attrs.sep;
+    if (node.attrs.sep) sep = node.attrs.sep;
+    withDirection = false;
+  });
   // A top-layer popover, not a <dialog>: `position: fixed` resolves against a transformed
   // ancestor, and the island chrome's toolbar stack is one, so a plain window landed
   // beside the viewport there. "manual": a click in the document must not dismiss it.
@@ -87,10 +110,15 @@
 
   function insert() {
     if (!editor || !target || !doc) return;
-    const range = refRange(doc, target, format);
+    const at = editPos !== null && doc.nodeAt(editPos)?.type.name === 'crossRef' ? editPos : null;
+    // The edited reference goes first, so a target behind it moves back by its one place.
+    const found = refRange(doc, target, format);
+    const range = at === null ? found : { from: found.from - (found.from > at ? 1 : 0), to: found.to - (found.to > at ? 1 : 0) };
     // No scrolling on focus: the window is modeless so the view can be parked on the
     // target, and restoring focus must not pull it back to the caret on every insert.
-    editor.chain().insertCrossRef({
+    const chain = editor.chain();
+    if (at !== null) chain.setNodeSelection(at).deleteSelection();
+    chain.insertCrossRef({
       name: target.name,
       from: range.from,
       to: range.to,
@@ -100,6 +128,7 @@
       withDirection,
     }).run();
     focusInPlace(editor.view);
+    if (at !== null) onClose();
   }
 
   function onKeydown(e: KeyboardEvent) {
@@ -162,7 +191,7 @@
 
   <div class="xr-actions">
     <button onclick={onClose}>{t().common.close}</button>
-    <button class="xr-apply" onclick={insert} disabled={!target}>{t().common.insert}</button>
+    <button class="xr-apply" onclick={insert} disabled={!target}>{editPos !== null ? t().common.apply : t().common.insert}</button>
   </div>
 </div>
 

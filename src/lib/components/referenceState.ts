@@ -1,23 +1,36 @@
 import type { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
+import { NodeSelection, type Selection } from '@tiptap/pm/state';
 import { isCitationStyle, type CitationStyle } from '../utils/citationStyle';
 import { shownRange } from '../editor/extensions/trackChanges';
 import { askText } from './PromptDialog.svelte';
 import { t } from '../i18n/i18n.svelte';
 
-// The indexes both chromes read and set: the document holds at most one table of
-// contents and one bibliography, so the first hit is it.
+// The indexes both chromes read and set: of several, the one selected, else the last
+// one before the caret, else the first, so each of them can be set in turn.
 
 export type TocInfo = { pos: number; maxLevel: number; pageNumbers: boolean };
 
-/** The table of contents: a caption index has one level, so only this one has levels. */
-export function findToc(doc: PMNode): TocInfo | null {
-  let found: TocInfo | null = null;
+function indexAt(doc: PMNode, sel: Selection | null, kind: string): { pos: number; node: PMNode } | null {
+  let first: { pos: number; node: PMNode } | null = null;
+  let before: { pos: number; node: PMNode } | null = null;
   doc.descendants((node, pos) => {
-    if (found || node.type.name !== 'tableOfContents' || node.attrs.index !== 'toc') return;
-    found = { pos, maxLevel: (node.attrs.maxLevel ?? 5) as number, pageNumbers: node.attrs.pageNumbers !== false };
+    if (node.type.name !== 'tableOfContents') return true;
+    if (node.attrs.index === kind) {
+      first ??= { pos, node };
+      if (sel && pos < sel.from) before = { pos, node };
+    }
+    return false;
   });
-  return found;
+  const picked = sel instanceof NodeSelection && sel.node.type.name === 'tableOfContents' && sel.node.attrs.index === kind
+    ? { pos: sel.from, node: sel.node } : null;
+  return picked ?? before ?? first;
+}
+
+/** The table of contents: a caption index has one level, so only this one has levels. */
+export function findToc(doc: PMNode, sel: Selection | null = null): TocInfo | null {
+  const hit = indexAt(doc, sel, 'toc');
+  return hit && { pos: hit.pos, maxLevel: (hit.node.attrs.maxLevel ?? 5) as number, pageNumbers: hit.node.attrs.pageNumbers !== false };
 }
 
 export function hasIndex(doc: PMNode): boolean {
@@ -28,13 +41,9 @@ export function hasIndex(doc: PMNode): boolean {
 
 /** The bibliography holds the citation style in both formats, so without one citations
  *  read by key and there is no style to pick. */
-export function findBibliography(doc: PMNode): { pos: number; style: CitationStyle } | null {
-  let found: { pos: number; style: CitationStyle } | null = null;
-  doc.descendants((node, pos) => {
-    if (found || node.type.name !== 'tableOfContents' || node.attrs.index !== 'bibliography') return;
-    found = { pos, style: isCitationStyle(node.attrs.citationStyle) ? node.attrs.citationStyle : 'key' };
-  });
-  return found;
+export function findBibliography(doc: PMNode, sel: Selection | null = null): { pos: number; style: CitationStyle } | null {
+  const hit = indexAt(doc, sel, 'bibliography');
+  return hit && { pos: hit.pos, style: isCitationStyle(hit.node.attrs.citationStyle) ? hit.node.attrs.citationStyle : 'key' };
 }
 
 /** Sets an attribute of the index node at `pos`. */

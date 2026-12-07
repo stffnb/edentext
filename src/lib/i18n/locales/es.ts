@@ -214,9 +214,18 @@ const es: Messages = {
     clear: 'Borrar todo',
   },
   fields: {
+    edit: 'Editar campo…',
     menu: 'Campo',
     hint: 'Insertar el título, el autor o el nombre del archivo; el campo se actualiza cuando cambian',
     fileName: 'Nombre del archivo',
+  },
+  indexDialog: {
+    title: 'Opciones del índice',
+    heading: 'Título',
+    noHeading: 'Sin título',
+    leader: 'Carácter de relleno',
+    more: 'Más opciones…',
+    leaders: { none: 'Ninguno', dots: 'Puntos', dashes: 'Guiones', line: 'Línea' },
   },
   collab: {
     menu: 'Colaborar…',
@@ -1419,6 +1428,10 @@ const es: Messages = {
     below: 'Debajo del objeto',
   },
   bibliography: {
+    editTitle: 'Editar cita',
+    source: 'Fuente',
+    newSource: 'Fuente nueva',
+    sharedHint: 'Todas las citas de esta fuente cambian con ella',
     style: 'Estilo de cita',
     styleNeedsIndex: 'Inserte primero una bibliografía: esta determina el estilo.',
     styles: { key: 'Nombre abreviado [clave]', numbered: 'Numerado [1]', apa: 'APA', mla: 'MLA', chicago: 'Chicago' },

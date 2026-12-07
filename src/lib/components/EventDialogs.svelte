@@ -10,6 +10,10 @@
   import CharacterDialog from './CharacterDialog.svelte';
   import TablePropertiesDialog from './TablePropertiesDialog.svelte';
   import TableConvertDialog from './TableConvertDialog.svelte';
+  import DateFieldDialog from './DateFieldDialog.svelte';
+  import BibliographyDialog from './BibliographyDialog.svelte';
+  import IndexDialog from './IndexDialog.svelte';
+  import { EDIT_FIELD_EVENT, type EditFieldDetail } from '../editor/extensions/fieldEdit';
   import { OPEN_LINK_DIALOG_EVENT } from '../editor/extensions/link';
   import { OPEN_BOOKMARK_DIALOG_EVENT, bookmarkNames, findBookmark } from '../editor/extensions/bookmark';
   import { OPEN_CROSS_REF_DIALOG_EVENT } from '../editor/extensions/crossReference';
@@ -47,6 +51,12 @@
   let tablePropsOpen = $state(false);
   let tablePropsTab = $state<TablePropertiesTab>('table');
   let convertMode = $state<'toTable' | 'toText' | null>(null);
+  // Edit Field: the dialog of the field at `fieldPos`; a cross-reference reuses its window.
+  let fieldPos = $state<number | null>(null);
+  let crossRefPos = $state<number | null>(null);
+  let dateOpen = $state(false);
+  let citationOpen = $state(false);
+  let indexOpen = $state(false);
 
   let hasSelection = $derived(tick >= 0 && !!editor && !editor.state.selection.empty);
   let isLink = $derived(tick >= 0 && !!editor?.isActive('link'));
@@ -86,8 +96,9 @@
     bookmarkOpen = true;
   }
 
-  function openCrossRef() {
+  function openCrossRef(editPos: number | null = null) {
     if (!editor) return;
+    crossRefPos = editPos;
     bookmarkOpen = false;
     crossRefOpen = true;
   }
@@ -142,7 +153,17 @@
     window.addEventListener(OPEN_TABLE_PROPERTIES_EVENT, onTableProps);
     const onConvert = (e: Event) => (convertMode = (e as CustomEvent<'toTable' | 'toText'>).detail);
     window.addEventListener(OPEN_TABLE_CONVERT_EVENT, onConvert);
+    const onEditField = (e: Event) => {
+      const { pos, type } = (e as CustomEvent<EditFieldDetail>).detail;
+      fieldPos = pos;
+      if (type === 'dateTimeField') dateOpen = true;
+      else if (type === 'crossRef') openCrossRef(pos);
+      else if (type === 'bibliographyEntry') citationOpen = true;
+      else if (type === 'tableOfContents') indexOpen = true;
+    };
+    window.addEventListener(EDIT_FIELD_EVENT, onEditField);
     return () => {
+      window.removeEventListener(EDIT_FIELD_EVENT, onEditField);
       window.removeEventListener(OPEN_TABLE_CONVERT_EVENT, onConvert);
       window.removeEventListener(OPEN_LINK_DIALOG_EVENT, onLink);
       window.removeEventListener(OPEN_BOOKMARK_DIALOG_EVENT, onBm);
@@ -159,7 +180,10 @@
 
 <LinkDialog open={linkOpen} initialUrl={linkUrl} canRemove={isLink} onApply={applyLink} onRemove={() => { linkOpen = false; editor?.chain().focus().extendMarkRange('link').unsetLink().run(); }} onClose={() => (linkOpen = false)} />
 <BookmarkDialog open={bookmarkOpen} names={bmNames} canApply={hasSelection} onApply={(n) => { bookmarkOpen = false; editor?.chain().focus().setBookmark(n).run(); }} onRemove={(n) => editor?.chain().focus().removeBookmark(n).run()} onRename={(from, to) => !!editor?.chain().focus().renameBookmark(from, to).run()} onGoTo={goToBookmark} onClose={() => (bookmarkOpen = false)} />
-<CrossRefDialog open={crossRefOpen} {editor} {tick} onClose={() => (crossRefOpen = false)} />
+<CrossRefDialog open={crossRefOpen} {editor} {tick} editPos={crossRefPos} onClose={() => { crossRefOpen = false; crossRefPos = null; }} />
+<DateFieldDialog bind:open={dateOpen} {editor} pos={fieldPos} />
+<BibliographyDialog bind:open={citationOpen} {editor} editPos={fieldPos} />
+<IndexDialog bind:open={indexOpen} {editor} pos={fieldPos} />
 <FormulaDialog bind:open={formulaOpen} initialLatex={formulaLatex} initialDisplay={formulaDisplay} onApply={applyFormula} />
 <TabsDialog bind:open={tabsOpen} {editor} {tick} bind:tabIntervalCm />
 <CaptionDialog bind:open={captionOpen} {editor} />

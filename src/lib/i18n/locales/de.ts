@@ -214,9 +214,18 @@ const de: Messages = {
     clear: 'Alle löschen',
   },
   fields: {
+    edit: 'Feld bearbeiten…',
     menu: 'Feld',
     hint: 'Titel, Autor oder Dateinamen einfügen; das Feld ändert sich mit ihnen',
     fileName: 'Dateiname',
+  },
+  indexDialog: {
+    title: 'Verzeichnisoptionen',
+    heading: 'Titel',
+    noHeading: 'Kein Titel',
+    leader: 'Füllzeichen',
+    more: 'Weitere Optionen…',
+    leaders: { none: 'Keines', dots: 'Punkte', dashes: 'Striche', line: 'Linie' },
   },
   collab: {
     menu: 'Zusammenarbeiten…',
@@ -1424,6 +1433,10 @@ const de: Messages = {
     below: 'Unter dem Objekt',
   },
   bibliography: {
+    editTitle: 'Literaturangabe bearbeiten',
+    source: 'Quelle',
+    newSource: 'Neue Quelle',
+    sharedHint: 'Alle Angaben dieser Quelle ändern sich mit',
     style: 'Zitierstil',
     styleNeedsIndex: 'Zuerst ein Literaturverzeichnis einfügen; der Zitierstil wird dort gespeichert',
     styles: { key: 'Kurzname [Schlüssel]', numbered: 'Nummeriert [1]', apa: 'APA', mla: 'MLA', chicago: 'Chicago' },

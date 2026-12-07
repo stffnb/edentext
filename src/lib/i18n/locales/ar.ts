@@ -234,9 +234,18 @@ const ar: Messages = {
     clear: 'مسح الكل',
   },
   fields: {
+    edit: 'تحرير الحقل…',
     menu: 'حقل',
     hint: 'إدراج العنوان أو المؤلف أو اسم الملف؛ يتغير الحقل بتغيرها',
     fileName: 'اسم الملف',
+  },
+  indexDialog: {
+    title: 'خيارات الفهرس',
+    heading: 'العنوان',
+    noHeading: 'بلا عنوان',
+    leader: 'حرف التعبئة',
+    more: 'خيارات أخرى…',
+    leaders: { none: 'بلا', dots: 'نقاط', dashes: 'شرطات', line: 'خط' },
   },
   collab: {
     menu: 'التعاون…',
@@ -1436,6 +1445,10 @@ const ar: Messages = {
     below: 'أسفل العنصر',
   },
   bibliography: {
+    editTitle: 'تحرير الاقتباس',
+    source: 'المصدر',
+    newSource: 'مصدر جديد',
+    sharedHint: 'تتغير كل اقتباسات هذا المصدر معه',
     style: 'نمط الاقتباس',
     styleNeedsIndex: 'أدرج قائمة مراجع أولًا، فهي التي تحمل النمط',
     styles: { key: 'الاسم المختصر [key]', numbered: 'مرقّم [1]', apa: 'APA', mla: 'MLA', chicago: 'Chicago' },

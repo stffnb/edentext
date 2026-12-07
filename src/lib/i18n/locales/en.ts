@@ -215,9 +215,18 @@ const en = {
     clear: 'Clear all',
   },
   fields: {
+    edit: 'Edit Field…',
     menu: 'Field',
     hint: 'Insert the title, author or file name; it changes when they do',
     fileName: 'File name',
+  },
+  indexDialog: {
+    title: 'Index Options',
+    heading: 'Title',
+    noHeading: 'No title',
+    leader: 'Fill character',
+    more: 'More options…',
+    leaders: { none: 'None', dots: 'Dots', dashes: 'Dashes', line: 'Line' },
   },
   collab: {
     menu: 'Collaborate…',
@@ -1434,6 +1443,10 @@ const en = {
     below: 'Below the item',
   },
   bibliography: {
+    editTitle: 'Edit Citation',
+    source: 'Source',
+    newSource: 'New source',
+    sharedHint: 'Every citation of this source changes with it',
     style: 'Citation style',
     styleNeedsIndex: 'Insert a bibliography first — it carries the style',
     styles: { key: 'Short name [key]', numbered: 'Numbered [1]', apa: 'APA', mla: 'MLA', chicago: 'Chicago' },

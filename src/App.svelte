@@ -61,6 +61,7 @@
   import { loadHfDoc, saveHfDoc, hfIsEmpty, spreadMargins, HF_ZONE_KEYS, EMPTY_HF_SET, loadExtraHfSections, saveExtraHfSections, loadHfPictures, linkZones, type HfDoc, type HfZone, type HfSet, type HfDistances } from './lib/storage/headerFooter';
   import { loadDocName, saveDocName, loadDocFormat, saveDocFormat, stripOdtExtension, docNameOfFile, sanitizeNameForFile, deriveFilename, filenameFor, loadDocProtected, saveDocProtected, loadDocFile, saveDocFile, type DocumentFormat } from './lib/storage/documentName';
   import { setDocInfo } from './lib/editor/extensions/docInfoField';
+  import { EDIT_FIELD_EVENT, type EditFieldDetail } from './lib/editor/extensions/fieldEdit';
   import { loadDocProperties, saveDocProperties, EMPTY_DOC_PROPERTIES, type DocProperties } from './lib/storage/docProperties';
   import { userName, setUserName } from './lib/storage/userName.svelte';
   import { uiScale } from './lib/storage/uiScale.svelte';
@@ -639,6 +640,13 @@
     saveDocName(documentName);
     saveDocFormat(documentFormat);
     saveDocProtected(docProtected);
+  });
+
+  // Edit Field on a title, author or file name: the values are the document's properties.
+  $effect(() => {
+    const onEdit = (e: Event) => { if ((e as CustomEvent<EditFieldDetail>).detail.type === 'docInfoField') docPropsOpen = true; };
+    window.addEventListener(EDIT_FIELD_EVENT, onEdit);
+    return () => window.removeEventListener(EDIT_FIELD_EVENT, onEdit);
   });
 
   // The title, author and file name fields show the document's values as they change.

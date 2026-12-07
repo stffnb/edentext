@@ -135,6 +135,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('references', 'toc', (m) => m.ribbon.toc),
   ...INDEX_KINDS.map((k) => c('references', `toc-${k}`, (m) => m.ribbon.indexes[k], 'toc')),
   c('references', 'tocOptions', (m) => m.ribbon.tocOptions),
+  c('references', 'indexOptions', (m) => m.indexDialog.title, 'tocOptions'),
   c('references', 'tocUpdate', (m) => m.ribbon.tocUpdate),
   c('references', 'updateFields', (m) => m.ribbon.updateFieldsTitle),
   c('references', 'headingNumbering', (m) => m.ribbon.headingNumbering),

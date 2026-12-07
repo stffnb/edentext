@@ -216,9 +216,18 @@ const ja: Messages = {
     clear: 'すべてクリア',
   },
   fields: {
+    edit: 'フィールドの編集…',
     menu: 'フィールド',
     hint: 'タイトル、作成者、ファイル名を挿入します。値が変わるとフィールドも変わります',
     fileName: 'ファイル名',
+  },
+  indexDialog: {
+    title: '索引のオプション',
+    heading: 'タイトル',
+    noHeading: 'タイトルなし',
+    leader: 'リーダー',
+    more: 'その他のオプション…',
+    leaders: { none: 'なし', dots: '点線', dashes: '破線', line: '実線' },
   },
   collab: {
     menu: '共同編集…',
@@ -1420,6 +1429,10 @@ const ja: Messages = {
     below: '選択した項目の下',
   },
   bibliography: {
+    editTitle: '引用文献の編集',
+    source: '資料',
+    newSource: '新しい資料',
+    sharedHint: 'この資料の引用はすべて一緒に変わります',
     style: '引用文献のスタイル',
     styleNeedsIndex: '先に文献目録を挿入してください。スタイルは文献目録に保存されます',
     styles: { key: '略称 [key]', numbered: '番号 [1]', apa: 'APA', mla: 'MLA', chicago: 'Chicago' },

@@ -216,9 +216,18 @@ const zhHant: Messages = {
     clear: '全部清除',
   },
   fields: {
+    edit: '編輯欄位…',
     menu: '欄位',
     hint: '插入標題、作者或檔案名稱；它們變更時欄位也會跟著更新',
     fileName: '檔案名稱',
+  },
+  indexDialog: {
+    title: '索引選項',
+    heading: '標題',
+    noHeading: '無標題',
+    leader: '前置字元',
+    more: '更多選項…',
+    leaders: { none: '無', dots: '點', dashes: '虛線', line: '實線' },
   },
   collab: {
     menu: '共同編輯…',
@@ -1419,6 +1428,10 @@ const zhHant: Messages = {
     below: '項目下方',
   },
   bibliography: {
+    editTitle: '編輯引文',
+    source: '來源',
+    newSource: '新增來源',
+    sharedHint: '此來源的所有引文都會隨之變更',
     style: '引文樣式',
     styleNeedsIndex: '請先插入參考書目——樣式由它決定',
     styles: { key: '簡稱 [key]', numbered: '編號 [1]', apa: 'APA', mla: 'MLA', chicago: '芝加哥' },

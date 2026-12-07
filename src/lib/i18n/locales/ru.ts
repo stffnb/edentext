@@ -218,9 +218,18 @@ const ru: Messages = {
     clear: 'Очистить всё',
   },
   fields: {
+    edit: 'Изменить поле…',
     menu: 'Поле',
     hint: 'Вставить название, автора или имя файла; поле меняется вместе с ними',
     fileName: 'Имя файла',
+  },
+  indexDialog: {
+    title: 'Параметры указателя',
+    heading: 'Заголовок',
+    noHeading: 'Без заголовка',
+    leader: 'Заполнитель',
+    more: 'Другие параметры…',
+    leaders: { none: 'Нет', dots: 'Точки', dashes: 'Дефисы', line: 'Линия' },
   },
   collab: {
     menu: 'Совместная работа…',
@@ -1433,6 +1442,10 @@ const ru: Messages = {
     below: 'Под объектом',
   },
   bibliography: {
+    editTitle: 'Изменить ссылку',
+    source: 'Источник',
+    newSource: 'Новый источник',
+    sharedHint: 'Все ссылки на этот источник изменятся вместе с ним',
     style: 'Стиль ссылок',
     styleNeedsIndex: 'Сначала вставьте список литературы — стиль хранится в нём',
     styles: { key: 'Краткое имя [ключ]', numbered: 'Нумерованный [1]', apa: 'APA', mla: 'MLA', chicago: 'Chicago' },

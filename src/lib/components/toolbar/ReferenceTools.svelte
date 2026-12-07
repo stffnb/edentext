@@ -6,6 +6,7 @@
   import BibliographyDialog from '../BibliographyDialog.svelte';
   import IndexUpdateDialog from '../IndexUpdateDialog.svelte';
   import { closeMenu } from '../ribbon/menu.svelte';
+  import { editField } from '../../editor/extensions/fieldEdit';
   import { findBibliography, findToc, hasIndex, markIndexEntry, setIndexAttrs } from '../referenceState';
   import type { IndexKind } from '../../editor/extensions/tableOfContents';
   import type { HfZone } from '../../storage/headerFooter';
@@ -24,10 +25,10 @@
   } = $props();
 
   const INDEX_KINDS: IndexKind[] = ['toc', 'figures', 'tables', 'alphabetical', 'bibliography'];
-  let toc = $derived(tick >= 0 && editor ? findToc(editor.state.doc) : null);
+  let toc = $derived(tick >= 0 && editor ? findToc(editor.state.doc, editor.state.selection) : null);
   let canNote = $derived(tick >= 0 && !!editor?.can().insertNote('footnote'));
   let anyIndex = $derived(tick >= 0 && !!editor && hasIndex(editor.state.doc));
-  let bibliography = $derived(tick >= 0 && editor ? findBibliography(editor.state.doc) : null);
+  let bibliography = $derived(tick >= 0 && editor ? findBibliography(editor.state.doc, editor.state.selection) : null);
   let hasSelection = $derived(tick >= 0 && !!editor && !editor.state.selection.empty);
 
   let captionOpen = $state(false);
@@ -53,6 +54,7 @@
       <input type="checkbox" checked={toc?.pageNumbers} onchange={(e) => editor && toc && setIndexAttrs(editor, toc.pos, { pageNumbers: e.currentTarget.checked })} />
       {t().ribbon.tocPageNumbers}
     </label>
+    <button data-cmd="indexOptions" onclick={() => { closeMenu(); if (toc) editField(toc.pos, 'tableOfContents'); }}>{t().indexDialog.more}</button>
   </IslandMenu>
   <IslandButton icon="update" cmd="tocUpdate" title={anyIndex ? t().ribbon.tocUpdateTitle : t().ribbon.tocUpdateNeedsIndex} disabled={!anyIndex} onclick={() => (updateOpen = true)} />
   <IslandButton icon="updateFields" cmd="updateFields" title={`${t().ribbon.updateFieldsTitle} (${shortcutHint('updateFields')})`} disabled={!editor} onclick={() => editor?.chain().focus().updateFields().run()} />

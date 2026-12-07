@@ -216,9 +216,18 @@ const ko: Messages = {
     clear: '모두 지우기',
   },
   fields: {
+    edit: '필드 편집…',
     menu: '필드',
     hint: '제목, 작성자, 파일 이름을 삽입합니다. 값이 바뀌면 필드도 바뀝니다',
     fileName: '파일 이름',
+  },
+  indexDialog: {
+    title: '목차 옵션',
+    heading: '제목',
+    noHeading: '제목 없음',
+    leader: '채움 문자',
+    more: '추가 옵션…',
+    leaders: { none: '없음', dots: '점', dashes: '줄표', line: '선' },
   },
   collab: {
     menu: '공동 작업…',
@@ -1420,6 +1429,10 @@ const ko: Messages = {
     below: '항목 아래',
   },
   bibliography: {
+    editTitle: '인용 편집',
+    source: '출처',
+    newSource: '새 출처',
+    sharedHint: '이 출처의 모든 인용이 함께 바뀝니다',
     style: '인용 스타일',
     styleNeedsIndex: '먼저 참고 문헌을 삽입하십시오. 스타일은 참고 문헌에 저장됩니다',
     styles: { key: '약칭 [키]', numbered: '번호 [1]', apa: 'APA', mla: 'MLA', chicago: 'Chicago' },

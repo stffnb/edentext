@@ -84,6 +84,7 @@ import { DateTimeField } from './extensions/dateTimeField';
 import { PlaceholderField } from './extensions/placeholderField';
 import { ForeignField } from './extensions/foreignField';
 import { DocInfoField } from './extensions/docInfoField';
+import { FieldEdit } from './extensions/fieldEdit';
 import { ContentControl } from './extensions/contentControl';
 import { SequenceField } from './extensions/caption';
 import { IndexEntry } from './extensions/indexEntry';
@@ -208,6 +209,8 @@ export const extensions = [
   ForeignField,
   // Title, author, file name, … of the document, live (docInfoField.ts).
   DocInfoField,
+  // A double-click on a field or an index opens its dialog (fieldEdit.ts).
+  FieldEdit,
   // A form control (checkbox, list, date, text); round-trips to a DOCX w:sdt and an
   // ODF loext:content-control.
   ContentControl,

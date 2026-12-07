@@ -215,9 +215,18 @@ const zhHans: Messages = {
     clear: '全部清除',
   },
   fields: {
+    edit: '编辑域…',
     menu: '域',
     hint: '插入标题、作者或文件名；它们变化时域也随之更新',
     fileName: '文件名',
+  },
+  indexDialog: {
+    title: '目录选项',
+    heading: '标题',
+    noHeading: '无标题',
+    leader: '前导符',
+    more: '更多选项…',
+    leaders: { none: '无', dots: '点', dashes: '短划线', line: '实线' },
   },
   collab: {
     menu: '协作…',
@@ -1418,6 +1427,10 @@ const zhHans: Messages = {
     below: '项目下方',
   },
   bibliography: {
+    editTitle: '编辑引文',
+    source: '源',
+    newSource: '新建源',
+    sharedHint: '此源的所有引文都会随之更改',
     style: '引文样式',
     styleNeedsIndex: '请先插入书目——样式由它决定',
     styles: { key: '简称 [key]', numbered: '编号 [1]', apa: 'APA', mla: 'MLA', chicago: 'Chicago' },

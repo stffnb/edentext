@@ -12,6 +12,7 @@
   import { shortcutHint } from '../../../editor/shortcuts';
   import { HEADING_LEVELS } from '../../../styles/headings';
   import { CITATION_STYLES, type CitationStyle } from '../../../utils/citationStyle';
+  import { editField } from '../../../editor/extensions/fieldEdit';
   import { findBibliography, findToc, hasIndex as hasAnyIndex, markIndexEntry, setIndexAttrs } from '../../referenceState';
 
   let { editor, tick, hfActive = null, onNoteOptions, onHeadingNumbering }: {
@@ -23,7 +24,7 @@
   } = $props();
 
   // The levels button drives a table of contents only — a caption index has one level.
-  let toc = $derived(tick >= 0 && editor ? findToc(editor.state.doc) : null);
+  let toc = $derived(tick >= 0 && editor ? findToc(editor.state.doc, editor.state.selection) : null);
   let canNote = $derived(tick >= 0 && !!editor?.can().insertNote('footnote'));
   let hasIndex = $derived(tick >= 0 && !!editor && hasAnyIndex(editor.state.doc));
   const LEVELS = HEADING_LEVELS;
@@ -45,7 +46,7 @@
   }
 
   // Without a bibliography a document cites by key, and the button stays disabled.
-  let bibliography = $derived(tick >= 0 && editor ? findBibliography(editor.state.doc) : null);
+  let bibliography = $derived(tick >= 0 && editor ? findBibliography(editor.state.doc, editor.state.selection) : null);
 
   function setCitationStyle(style: CitationStyle) {
     closeMenu();
@@ -102,6 +103,7 @@
             onchange={(e) => setPageNumbers(e.currentTarget.checked)} />
           {t().ribbon.tocPageNumbers}
         </label>
+        <button data-cmd="indexOptions" onclick={() => { closeMenu(); if (toc) editField(toc.pos, 'tableOfContents'); }}>{t().indexDialog.more}</button>
       </div>
     {/if}
   </div>

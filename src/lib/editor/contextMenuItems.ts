@@ -12,6 +12,7 @@ import { OPEN_LINK_DIALOG_EVENT } from './extensions/link';
 import { OPEN_COMMENT_EVENT, commentIdAt, comments } from './extensions/comment';
 import { OPEN_CAPTION_DIALOG_EVENT } from './extensions/caption';
 import { EDIT_FORMULA_EVENT } from './extensions/formula';
+import { editField } from './extensions/fieldEdit';
 import type { WrapMode } from './extensions/image';
 import { ORDERS, ORDER_LABEL, WRAP_CHOICES, flipPicture, rotatePicture, setFrameWrap, wrapChoice, wrapLabel, type FrameKind } from '../components/frameCommands';
 import { askText } from '../components/PromptDialog.svelte';
@@ -292,6 +293,8 @@ function frameMenu(editor: Editor, node: PMNode, pos: number, body: boolean): Me
   return entries;
 }
 
+const editEntry = (pos: number, node: PMNode): MenuEntry => ({ kind: 'item', label: t().fields.edit, run: () => editField(pos, node.type.name) });
+
 // An index, a formula or a field picked by the click (Editor.svelte selects the atom).
 function objectEntries(editor: Editor, node: PMNode | null, pos: number): MenuEntry[] {
   const m = t().contextMenu;
@@ -299,6 +302,7 @@ function objectEntries(editor: Editor, node: PMNode | null, pos: number): MenuEn
     case 'tableOfContents': {
       const r = t().ribbon;
       return [
+        { kind: 'item', label: t().indexDialog.title + '…', run: () => editField(pos, 'tableOfContents') },
         { kind: 'item', label: r.tocUpdateAll, run: () => editor.chain().focus().updateIndexes('all').run() },
         { kind: 'item', label: r.tocUpdatePages, run: () => editor.chain().focus().updateIndexes('pages').run() },
         { kind: 'item', label: m.deleteIndex, run: () => editor.chain().focus().deleteSelection().run() },
@@ -311,11 +315,15 @@ function objectEntries(editor: Editor, node: PMNode | null, pos: number): MenuEn
       })) }, sep];
     // A fixed date or time keeps its moment until updated; the others are always current.
     case 'dateTimeField':
-      return node.attrs.fixed ? [{ kind: 'item', label: m.updateField, run: () => editor.chain().focus().command(({ tr }) => {
+      return [editEntry(pos, node), ...(node.attrs.fixed ? [{ kind: 'item', label: m.updateField, run: () => editor.chain().focus().command(({ tr }) => {
         if (tr.doc.nodeAt(pos)?.type.name !== 'dateTimeField') return false;
         tr.setNodeAttribute(pos, 'value', toDateValue(new Date()));
         return true;
-      }).run() }, sep] : [];
+      }).run() } as MenuEntry] : []), sep];
+    case 'crossRef':
+    case 'bibliographyEntry':
+    case 'docInfoField':
+      return [editEntry(pos, node), sep];
     default:
       return [];
   }

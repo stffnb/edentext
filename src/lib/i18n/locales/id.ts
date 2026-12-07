@@ -214,9 +214,18 @@ const id: Messages = {
     clear: 'Hapus semua',
   },
   fields: {
+    edit: 'Edit bidang…',
     menu: 'Bidang',
     hint: 'Sisipkan judul, penulis, atau nama berkas; bidang ikut berubah bila nilainya berubah',
     fileName: 'Nama berkas',
+  },
+  indexDialog: {
+    title: 'Opsi indeks',
+    heading: 'Judul',
+    noHeading: 'Tanpa judul',
+    leader: 'Karakter pengisi',
+    more: 'Opsi lainnya…',
+    leaders: { none: 'Tidak ada', dots: 'Titik', dashes: 'Tanda hubung', line: 'Garis' },
   },
   collab: {
     menu: 'Kolaborasi…',
@@ -1415,6 +1424,10 @@ const id: Messages = {
     below: 'Di bawah item',
   },
   bibliography: {
+    editTitle: 'Edit kutipan',
+    source: 'Sumber',
+    newSource: 'Sumber baru',
+    sharedHint: 'Semua kutipan dari sumber ini ikut berubah',
     style: 'Gaya kutipan',
     styleNeedsIndex: 'Sisipkan bibliografi terlebih dahulu — gayanya tersimpan di sana',
     styles: { key: 'Nama pendek [kunci]', numbered: 'Bernomor [1]', apa: 'APA', mla: 'MLA', chicago: 'Chicago' },
