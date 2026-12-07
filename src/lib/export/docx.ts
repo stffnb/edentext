@@ -1342,6 +1342,18 @@ async function rasterizeSvgImages(node: TiptapNode): Promise<TiptapNode> {
   return { ...node, content: await Promise.all(node.content.map(rasterizeSvgImages)) };
 }
 
+// The same for every header and footer, of every section: a letterhead logo is often a
+// WMF, and an SVG left in a zone would be skipped by the emitters — the logo lost.
+async function rasterizeZoneImages<T extends object>(hf: T): Promise<T> {
+  const one = async (v: unknown): Promise<unknown> =>
+    Array.isArray(v) ? Promise.all(v.map(one))
+      : v && typeof v === 'object' && (v as TiptapNode).type === 'doc' ? rasterizeSvgImages(v as TiptapNode)
+        : v && Object.getPrototypeOf(v) === Object.prototype && !(v as TiptapNode).type
+          ? Object.fromEntries(await Promise.all(Object.entries(v).map(async ([k, x]) => [k, await one(x)])))
+          : v;
+  return (await one(hf)) as T;
+}
+
 function imageRun(node: TiptapNode): ImageRun | null {
   const src = node.attrs?.src;
   if (typeof src !== 'string' || !src.startsWith('data:')) return null;
@@ -4212,6 +4224,7 @@ export async function buildDocx(
   // Before the walk: every picture the file can hold has to be a raster by then, and
   // rasterizing is async where the emitters that place them are not.
   docJson = await rasterizeSvgImages(docJson);
+  if (hf) hf = await rasterizeZoneImages(hf);
   exportSheet = styles;
   exportPageRtl = rtl;
   docJson = bakeCase(throughAtIndent(stampBookmarkEdges(alignDisplayFormulas(clampListLevels(docJson, DOCX_LIST_LEVELS)))));

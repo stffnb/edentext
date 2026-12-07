@@ -1,5 +1,12 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { zipSync, strToU8, unzipSync, strFromU8 } from 'fflate';
+
+// jsdom has no canvas: a test that needs an SVG drawn to PNG sets `canvas.png`.
+const canvas = vi.hoisted(() => ({ png: null as string | null }));
+vi.mock('../src/lib/import/imageFormats', async (orig) => {
+  const m = await orig<typeof import('../src/lib/import/imageFormats')>();
+  return { ...m, svgToPngDataUrl: async (...a: Parameters<typeof m.svgToPngDataUrl>) => canvas.png ?? m.svgToPngDataUrl(...a) };
+});
 import { buildDocx } from '../src/lib/export/docx';
 import { importDocx } from '../src/lib/import/docx';
 import { buildOdt } from '../src/lib/export/odt';
@@ -1870,6 +1877,24 @@ describe('the look a document carries', () => {
     // jsdom has an Image whose onload never fires; the rasterizer must not await it.
     const bytes = await buildDocx(doc);
     expect(bytes.length).toBeGreaterThan(0);
+  });
+
+  // A metafile is imported as an SVG; a letterhead logo in a header must survive the save.
+  it('writes an SVG picture as a raster wherever it sits: body, header, a section footer', async () => {
+    const img = (w: number) => para([{ type: 'image', attrs: { src: SVG, width: w, height: 8 } }]);
+    const doc = { type: 'doc', content: [img(8)] } as any;
+    const hf = {
+      header: { type: 'doc', content: [img(9)] }, footer: null, pageCount: 1,
+      sections: [{ header: { type: 'doc', content: [img(9)] }, footer: { type: 'doc', content: [img(10)] } }],
+    } as any;
+    canvas.png = PNG;
+    const files = unzipSync(await buildDocx(doc, undefined, undefined, hf)).valueOf() as Record<string, Uint8Array>;
+    canvas.png = null;
+    const xmlOf = (re: RegExp) => Object.keys(files).filter((k) => re.test(k)).map((k) => strFromU8(files[k])).join('');
+    for (const part of [/^word\/document\.xml$/, /^word\/header\d+\.xml$/, /^word\/footer\d+\.xml$/]) {
+      expect(xmlOf(part)).toMatch(/<a:blip r:embed=/);
+    }
+    expect(Object.keys(files).filter((k) => k.startsWith('word/media/')).every((k) => k.endsWith('.png'))).toBe(true);
   });
 });
 
