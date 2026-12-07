@@ -227,6 +227,8 @@ const fr: Messages = {
     clear: 'Tout effacer',
   },
   fields: {
+    placeholder: 'Espace réservé…',
+    placeholderPrompt: 'Texte affiché dans l’espace réservé',
     edit: 'Modifier le champ…',
     menu: 'Champ',
     hint: 'Insérer le titre, l’auteur ou le nom du fichier ; le champ suit leurs changements',

@@ -107,6 +107,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('insert', 'docInfoField', (m) => m.fields.menu),
   ...(['title', 'author', 'subject', 'keywords', 'description', 'fileName'] as const).map((k) =>
     c('insert', `docInfo-${k}`, (m) => `${m.fields.menu}: ${docInfoName(m, k)}`, 'docInfoField')),
+  c('insert', 'placeholderField', (m) => `${m.fields.menu}: ${m.fields.placeholder}`, 'docInfoField'),
   c('insert', 'symbol', (m) => m.ribbon.symbol),
   c('insert', 'equation', (m) => m.ribbon.equation),
 

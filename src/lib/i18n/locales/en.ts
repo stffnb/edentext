@@ -224,6 +224,8 @@ const en = {
     clear: 'Clear all',
   },
   fields: {
+    placeholder: 'Placeholder…',
+    placeholderPrompt: 'Text the placeholder shows',
     edit: 'Edit Field…',
     menu: 'Field',
     hint: 'Insert the title, author or file name; it changes when they do',

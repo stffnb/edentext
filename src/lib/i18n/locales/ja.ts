@@ -225,6 +225,8 @@ const ja: Messages = {
     clear: 'すべてクリア',
   },
   fields: {
+    placeholder: 'プレースホルダー…',
+    placeholderPrompt: 'プレースホルダーに表示するテキスト',
     edit: 'フィールドの編集…',
     menu: 'フィールド',
     hint: 'タイトル、作成者、ファイル名を挿入します。値が変わるとフィールドも変わります',

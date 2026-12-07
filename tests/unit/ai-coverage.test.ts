@@ -441,7 +441,7 @@ const RIBBON: Record<string, Entry> = {
   autoText: na('the user\'s saved snippets; the model writes text itself'),
   formControl: same('contentControl'),
   docInfoField: same('docInfoField'), indexOptions: same('tableOfContents.title'), 'docInfo-title': same('docInfoField'), 'docInfo-author': same('docInfoField'), 'docInfo-subject': same('docInfoField'),
-  'docInfo-keywords': same('docInfoField'), 'docInfo-description': same('docInfoField'), 'docInfo-fileName': same('docInfoField'),
+  'docInfo-keywords': same('docInfoField'), 'docInfo-description': same('docInfoField'), 'docInfo-fileName': same('docInfoField'), placeholderField: same('placeholderField'),
   ruby: same('ruby'), dateTime: same('dateTimeField'), symbol: same('text'), equation: same('formula'),
   margins: check(['set_page', { margins_cm: 3 }], () => loadPageMargins().top === 3),
   'margins-normal': same('margins'), 'margins-narrow': same('margins'), 'margins-wide': same('margins'),

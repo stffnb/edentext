@@ -223,6 +223,8 @@ const de: Messages = {
     clear: 'Alle löschen',
   },
   fields: {
+    placeholder: 'Platzhalter…',
+    placeholderPrompt: 'Text des Platzhalters',
     edit: 'Feld bearbeiten…',
     menu: 'Feld',
     hint: 'Titel, Autor oder Dateinamen einfügen; das Feld ändert sich mit ihnen',

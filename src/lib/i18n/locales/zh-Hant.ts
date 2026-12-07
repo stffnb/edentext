@@ -225,6 +225,8 @@ const zhHant: Messages = {
     clear: '全部清除',
   },
   fields: {
+    placeholder: '預留位置…',
+    placeholderPrompt: '預留位置顯示的文字',
     edit: '編輯欄位…',
     menu: '欄位',
     hint: '插入標題、作者或檔案名稱；它們變更時欄位也會跟著更新',

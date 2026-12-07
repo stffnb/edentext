@@ -223,6 +223,8 @@ const id: Messages = {
     clear: 'Hapus semua',
   },
   fields: {
+    placeholder: 'Placeholder…',
+    placeholderPrompt: 'Teks yang ditampilkan placeholder',
     edit: 'Edit bidang…',
     menu: 'Bidang',
     hint: 'Sisipkan judul, penulis, atau nama berkas; bidang ikut berubah bila nilainya berubah',

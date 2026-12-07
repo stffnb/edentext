@@ -18,7 +18,7 @@
   import { styleSheet } from '../../../styles/sheet.svelte';
   import { EDIT_FORMULA_EVENT } from '../../../editor/extensions/formula';
   import { DOC_INFO_KINDS } from '../../../editor/extensions/docInfoField';
-  import { docInfoLabel } from '../../toolbar/docInfoLabel';
+  import { docInfoLabel, insertPlaceholder } from '../../toolbar/docInfoLabel';
   import { CONTROL_KINDS, insertFormControl, openControlProperties, selectedControl } from '../../../editor/extensions/contentControl';
   import { pageDimsCm, type PageFormat } from '../../../storage/pageFormat';
   import { cmToPx, type PageMargins } from '../../../storage/pageMargins';
@@ -267,6 +267,8 @@
         {#each DOC_INFO_KINDS as kind (kind)}
           <button role="menuitem" data-cmd={`docInfo-${kind}`} onclick={() => { closeMenu(); editor?.chain().focus().insertDocInfoField(kind).run(); }}>{docInfoLabel(kind)}</button>
         {/each}
+        <hr />
+        <button role="menuitem" data-cmd="placeholderField" onclick={() => { closeMenu(); void insertPlaceholder(editor); }}>{t().fields.placeholder}</button>
       </div>
     {/if}
   </div>

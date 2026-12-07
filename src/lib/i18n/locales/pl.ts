@@ -235,6 +235,8 @@ const pl: Messages = {
     clear: 'Wyczyść wszystko',
   },
   fields: {
+    placeholder: 'Symbol zastępczy…',
+    placeholderPrompt: 'Tekst symbolu zastępczego',
     edit: 'Edytuj pole…',
     menu: 'Pole',
     hint: 'Wstaw tytuł, autora lub nazwę pliku; pole zmienia się razem z nimi',

@@ -223,6 +223,8 @@ const it: Messages = {
     clear: 'Cancella tutto',
   },
   fields: {
+    placeholder: 'Segnaposto…',
+    placeholderPrompt: 'Testo del segnaposto',
     edit: 'Modifica campo…',
     menu: 'Campo',
     hint: 'Inserisci titolo, autore o nome del file; il campo si aggiorna quando cambiano',

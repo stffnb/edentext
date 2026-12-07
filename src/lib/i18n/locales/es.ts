@@ -223,6 +223,8 @@ const es: Messages = {
     clear: 'Borrar todo',
   },
   fields: {
+    placeholder: 'Marcador de posición…',
+    placeholderPrompt: 'Texto que muestra el marcador',
     edit: 'Editar campo…',
     menu: 'Campo',
     hint: 'Insertar el título, el autor o el nombre del archivo; el campo se actualiza cuando cambian',

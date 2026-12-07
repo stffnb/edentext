@@ -224,6 +224,8 @@ const zhHans: Messages = {
     clear: '全部清除',
   },
   fields: {
+    placeholder: '占位符…',
+    placeholderPrompt: '占位符显示的文字',
     edit: '编辑域…',
     menu: '域',
     hint: '插入标题、作者或文件名；它们变化时域也随之更新',

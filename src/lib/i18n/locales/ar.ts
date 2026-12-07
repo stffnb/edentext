@@ -243,6 +243,8 @@ const ar: Messages = {
     clear: 'مسح الكل',
   },
   fields: {
+    placeholder: 'عنصر نائب…',
+    placeholderPrompt: 'النص الذي يعرضه العنصر النائب',
     edit: 'تحرير الحقل…',
     menu: 'حقل',
     hint: 'إدراج العنوان أو المؤلف أو اسم الملف؛ يتغير الحقل بتغيرها',

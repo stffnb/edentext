@@ -223,6 +223,8 @@ const pt: Messages = {
     clear: 'Limpar tudo',
   },
   fields: {
+    placeholder: 'Espaço reservado…',
+    placeholderPrompt: 'Texto mostrado no espaço reservado',
     edit: 'Editar campo…',
     menu: 'Campo',
     hint: 'Inserir o título, o autor ou o nome do ficheiro; o campo acompanha as alterações',

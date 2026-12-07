@@ -225,6 +225,8 @@ const ko: Messages = {
     clear: '모두 지우기',
   },
   fields: {
+    placeholder: '자리 표시자…',
+    placeholderPrompt: '자리 표시자에 표시할 텍스트',
     edit: '필드 편집…',
     menu: '필드',
     hint: '제목, 작성자, 파일 이름을 삽입합니다. 값이 바뀌면 필드도 바뀝니다',
