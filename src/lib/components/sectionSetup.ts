@@ -8,7 +8,7 @@ import type { PageFormat } from '../storage/pageFormat';
 import type { Orientation } from '../storage/pageOrientation';
 import type { PageMargins } from '../storage/pageMargins';
 import type { PageNumbering } from '../storage/pageNumbering';
-import { opensSection, sectionAtPos, sectionOpeners } from '../utils/sectionOpener';
+import { opensSection, sectionAtPos, sectionOpenerIn, sectionOpeners } from '../utils/sectionOpener';
 export { removedSections } from '../utils/sectionOpener';
 
 // Page setup both chromes edit: the section the cursor is in, its own page setup, the
@@ -193,25 +193,47 @@ export function setSectionStart(editor: Editor, sections: HfSet[], index: number
   return startsOn || sectionValue(sections, index, 'startsOn') ? withSectionProps(sections, index, { startsOn }) : sections;
 }
 
-/** Opens a section at the cursor's top-level block. The sets of the sections after it move
- *  down one and the new one is linked to the section it was split from, as in both word
- *  processors. Returns the sets, or null where the block cannot open a section. */
-/** The top-level block at the cursor that can open a new section: never the first. */
-export function sectionBreakHere(state: EditorState): { pos: number; node: PMNode } | null {
+/** The top-level block at the cursor that can open a new section: never the first. In a
+ *  list it is the cursor's outermost item (`item`, its index), which a split makes the first
+ *  of a list of its own, since a section opens at a list's first block. */
+export function sectionBreakHere(state: EditorState): { pos: number; node: PMNode; item?: number } | null {
   const $from = state.selection.$from;
   if ($from.depth < 1) return null;
   const pos = $from.before(1);
   const node = state.doc.nodeAt(pos);
+  if (node && LISTS.has(node.type.name) && $from.depth > 2) {
+    const item = $from.index(1);
+    if (item === 0 && (pos === 0 || sectionOpenerIn(node, pos))) return null;
+    const block = node.child(item).firstChild;
+    return block && CARRIERS.has(block.type.name) && block.attrs.sectionBreak !== true ? { pos, node, item } : null;
+  }
   return node && pos > 0 && CARRIERS.has(node.type.name) && node.attrs.sectionBreak !== true ? { pos, node } : null;
 }
+const LISTS = new Set(['bulletList', 'orderedList']);
 
+/** Opens a section at the cursor's top-level block. The sets of the sections after it move
+ *  down one and the new one is linked to the section it was split from, as in both word
+ *  processors. Returns the sets, or null where the block cannot open a section. */
 export function insertSectionBreak(editor: Editor, sections: HfSet[], start: SectionStart): HfSet[] | null {
   const { state } = editor;
   const here = sectionBreakHere(state);
   if (!here) return null;
-  const { pos, node } = here;
   const index = sectionAt(state) + 1;
-  editor.view.dispatch(state.tr.setNodeMarkup(pos, undefined, {
+  const tr = state.tr;
+  let { pos } = here;
+  if (here.item != null) {
+    // Split before the item: the list after it counts on, as one list across a section break does.
+    if (here.item > 0) {
+      let at = pos + 1;
+      for (let i = 0; i < here.item; i++) at += here.node.child(i).nodeSize;
+      tr.split(at, 1);
+      pos = at + 1;
+      if (here.node.type.name === 'orderedList') tr.setNodeMarkup(pos, undefined, { ...tr.doc.nodeAt(pos)!.attrs, continueNumbering: true });
+    }
+    pos += 2; // the list, then its first item: the item's first block
+  }
+  const node = tr.doc.nodeAt(pos)!;
+  editor.view.dispatch(tr.setNodeMarkup(pos, undefined, {
     ...node.attrs, sectionBreak: true, breakBefore: start === 'continuous' ? null : 'page',
   }));
   let out = sections;

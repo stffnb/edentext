@@ -121,4 +121,33 @@ describe('how a section begins', () => {
     expect(insertSectionBreak(editor, even, 'nextPage')).toBeNull();
     editor.destroy();
   });
+
+  it('opens a section in a list at the cursor’s item, the list counting on past it', async () => {
+    const { Editor } = await import('@tiptap/core');
+    const { default: Document } = await import('@tiptap/extension-document');
+    const { default: Paragraph } = await import('@tiptap/extension-paragraph');
+    const { default: Text } = await import('@tiptap/extension-text');
+    const { ListItem } = await import('@tiptap/extension-list');
+    const { PageBreak } = await import('../../src/lib/editor/extensions/pageBreak');
+    const { OrderedList } = await import('../../src/lib/editor/extensions/orderedList');
+    const { insertSectionBreak, sectionBreakHere, sectionCount } = await import('../../src/lib/components/sectionSetup');
+    const { sectionOpeners } = await import('../../src/lib/utils/sectionOpener');
+    const item = (text: string) => ({ type: 'listItem', content: [P(text)] });
+    const editor = new Editor({ element: document.createElement('div'), extensions: [Document, Paragraph, Text, ListItem, OrderedList, PageBreak],
+      content: { type: 'doc', content: [P('a'), { type: 'orderedList', content: [item('one'), item('two'), item('three')] }] } });
+    const at = (text: string) => { let pos = 0; editor.state.doc.descendants((n, p) => { if (n.isText && n.text === text) pos = p + 1; }); return pos; };
+    editor.commands.setTextSelection(at('two'));
+    expect(insertSectionBreak(editor, [], 'nextPage')).not.toBeNull();
+    const doc = editor.state.doc;
+    expect(sectionCount(doc)).toBe(2);
+    expect(doc.childCount).toBe(3);
+    expect([doc.child(1).childCount, doc.child(2).childCount, doc.child(2).attrs.continueNumbering]).toEqual([1, 2, true]);
+    expect([sectionOpeners(doc)[0].node.textContent, sectionOpeners(doc)[0].node.attrs.breakBefore]).toEqual(['two', 'page']);
+    // A list's first item opens one by marking its block; the item already opening one, none.
+    editor.commands.setTextSelection(at('one'));
+    expect(sectionBreakHere(editor.state)).not.toBeNull();
+    editor.commands.setTextSelection(at('two'));
+    expect(sectionBreakHere(editor.state)).toBeNull();
+    editor.destroy();
+  });
 });
