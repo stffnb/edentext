@@ -800,6 +800,7 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
 
     spellTarget = null;
     spellWalk = false;
+    menuZone = hfActive && hfEditor ? hfEditor : null;
     let spell: SpellSection | undefined;
     const range = coords && objectPos == null && spellController.isEnabled() ? spellErrorAt(view.state, coords.pos) : null;
     if (range) {
@@ -877,8 +878,12 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
   // The word just handled is behind the selection, so the next search starts past it.
   const walkOn = () => { if (spellWalk) queueMicrotask(() => nextSpellingError()); };
 
+  // The editor the context menu was opened in: an open header or footer checks its own text.
+  let menuZone: Editor | null = null;
+  const spellEditor = () => (spellWalk ? editor : menuZone ?? editor);
+
   function applyGrammarFix(index: number) {
-    const ed = editor;
+    const ed = spellEditor();
     const fix = grammarTarget?.fixes[index];
     if (!ed || !grammarTarget || !fix) return;
     ed.view.dispatch(grammarFix(ed.view.state, grammarTarget, fix));
@@ -887,12 +892,12 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
 
   function ignoreGrammarFinding() {
     if (grammarTarget) ignoreGrammar(grammarTarget.message, grammarTarget.text);
-    editor?.view.focus();
+    spellEditor()?.view.focus();
   }
 
   // Replace the misspelled range, preserving the word's marks (font/bold/etc.).
   function replaceSpellWord(replacement: string) {
-    const ed = editor;
+    const ed = spellEditor();
     if (!ed || !spellTarget) return;
     const { from, to } = spellTarget;
     const { state } = ed.view;
@@ -903,12 +908,12 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
 
   function addSpellWord() {
     if (spellTarget) spellController.addWord(spellTarget.word);
-    editor?.view.focus();
+    spellEditor()?.view.focus();
   }
 
   function ignoreSpellWord() {
     if (spellTarget) spellController.ignoreWord(spellTarget.word);
-    editor?.view.focus();
+    spellEditor()?.view.focus();
   }
 
   // --- Link hover hint (Word/LibreOffice style) ---

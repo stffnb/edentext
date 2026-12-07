@@ -27,6 +27,11 @@ describe('the zone schema', () => {
     expect(zone.marks.comment).toBeUndefined();
     expect(Object.keys(body.nodes).filter((n) => !zone.nodes[n]).sort()).toEqual(['columns', 'note', 'noteRef', 'noteSection', 'tableOfContents']);
   });
+  it('checks and corrects only the zone being edited', () => {
+    const names = (live: boolean) => zoneExtensions('', live).map((e) => e.name);
+    for (const n of ['spellCheck', 'grammarCheck', 'autoCorrect', 'searchReplace']) expect(names(true), n).toContain(n);
+    for (const n of ['spellCheck', 'grammarCheck', 'autoCorrect']) expect(names(false), n).not.toContain(n);
+  });
 });
 
 describe('zone helpers over every block', () => {

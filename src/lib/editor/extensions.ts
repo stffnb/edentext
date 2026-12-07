@@ -481,6 +481,8 @@ const BODY_ONLY = new Set([
   // A zone's live editor undoes on the body's stack (stateHistory.ts).
   'undoRedo', 'stateHistory',
 ]);
+// Typing aids the zone being edited does have: a stored zone is only drawn, never typed in.
+const LIVE_ZONE = new Set(['autoCorrect', 'spellCheck', 'grammarCheck']);
 
 // A header or footer is a text area like the body, with the page fields on top.
 // Only a zone being edited records: the others show a stored zone, never an edit of it,
@@ -488,7 +490,7 @@ const BODY_ONLY = new Set([
 export function zoneExtensions(placeholder = '', live = false) {
   return [
     Document.extend({ content: 'block+' }),
-    ...extensions.filter((e) => !BODY_ONLY.has(e.name) && (live || e.name !== 'trailingNode')).map((e) => (e.name === 'trackChanges' && !live ? (e as typeof TrackChanges).configure({ recording: () => false }) : e)),
+    ...extensions.filter((e) => (live ? !BODY_ONLY.has(e.name) || LIVE_ZONE.has(e.name) : !BODY_ONLY.has(e.name) && e.name !== 'trailingNode')).map((e) => (e.name === 'trackChanges' && !live ? (e as typeof TrackChanges).configure({ recording: () => false }) : e)),
     ZoneSplit,
     PageNumber,
     PageCount,
