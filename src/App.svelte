@@ -630,7 +630,9 @@
     localStorage.setItem('edentext-zoom', String(zoom));
   }
   // Page width and whole page follow the window until another zoom is chosen.
-  let zoomFit = $state<ZoomFit>((['pageWidth', 'wholePage'] as ZoomFit[]).find((f) => f === localStorage.getItem('edentext-zoom-fit')) ?? 'none');
+  // A first start in a window narrower than the page fits its width rather than cutting it.
+  let zoomFit = $state<ZoomFit>((['pageWidth', 'wholePage'] as ZoomFit[]).find((f) => f === localStorage.getItem('edentext-zoom-fit'))
+    ?? (localStorage.getItem('edentext-zoom') === null && innerWidth < 860 ? 'pageWidth' : 'none'));
   function setZoomFit(fit: ZoomFit) {
     zoomFit = fit;
     localStorage.setItem('edentext-zoom-fit', fit);

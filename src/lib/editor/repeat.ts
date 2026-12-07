@@ -78,8 +78,25 @@ export function setRepeatAction(editor: Editor, run: (editor: Editor) => boolean
   editor.view.dispatch(editor.state.tr.setMeta(META, { kind: 'action', run }).setMeta('addToHistory', false));
 }
 
-export function canRepeat(editor: Editor): boolean {
-  return !!key.getState(editor.state);
+// Commands that are no formatting but repeat well (Word repeats an inserted row or column):
+// each is wrapped so a run that did something leaves itself, with its arguments, as the action.
+const REPEATED_COMMANDS = ['addRowBefore', 'addRowAfter', 'addColumnBefore', 'addColumnAfter', 'deleteRow', 'deleteColumn'];
+type RawCommand = (...args: unknown[]) => (props: { tr: Transaction; dispatch?: unknown }) => boolean;
+
+export function wrapRepeatedCommands(editor: Editor): void {
+  const raw = (editor as unknown as { commandManager?: { rawCommands: Record<string, RawCommand> } }).commandManager?.rawCommands;
+  for (const name of REPEATED_COMMANDS) {
+    const command = raw?.[name];
+    if (!command) continue;
+    raw[name] = (...args) => (props) => {
+      const ok = command(...args)(props);
+      if (ok && props.dispatch) {
+        const run = (e: Editor) => (e.chain().focus() as unknown as Record<string, (...a: unknown[]) => { run: () => boolean }>)[name](...args).run();
+        props.tr.setMeta(META, { kind: 'action', run } satisfies Recipe);
+      }
+      return ok;
+    };
+  }
 }
 
 /** Applies the last action again at the current selection. */

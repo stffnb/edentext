@@ -1,0 +1,75 @@
+# Keyboard: regions, repeat, overview, browser limits
+
+The shortcut table is `editor/shortcuts.ts` (`src/lib/editor/CLAUDE.md`). This file covers
+what sits around it.
+
+## Regions (`components/regions.ts`)
+
+- **F6 / Shift+F6** cycle document → ribbon (the island's toolbar in the modern chrome) →
+  every open side pane (`.editor-row > aside`, in DOM order) → status bar → document. A
+  region with nothing focusable is skipped. Not while a modal `<dialog>` is open.
+- **F10** focuses the ribbon's active tab. A **lone Alt** (pressed and released with no
+  other key, no click between) does the same off the Mac and returns to the text when the
+  focus is already in the chrome; Alt combinations are untouched, since another key disarms
+  it. On a Mac Option is a typing modifier, so it does nothing there.
+- **Escape** in the ribbon, a pane or the status bar puts the keys back into the active
+  editor at its old selection (`focusInPlace`). It is read in the capture phase, so an open
+  menu (`openMenu()`, a trigger with `aria-haspopup` and `aria-expanded="true"`) closes
+  first and only the next Escape leaves.
+- The ribbon's tab strip is a `tablist` with a roving `tabindex` (`Ribbon.svelte`,
+  `tabKeys`): left/right (mirrored right to left) open the neighbouring tab, Home/End the
+  ends, Tab or Down enters the first enabled control of the open tab (`#ribbon-panel`,
+  a `tabpanel`), from where Tab walks the controls in order.
+
+## Repeat last action (`editor/repeat.ts`)
+
+F4, and Ctrl+Y where there is nothing to redo (`stateHistory.ts`), as Word has it.
+The plugin reads each transaction's steps: one made only of mark and node-attribute steps
+(`AddMarkStep`, `RemoveMarkStep`, `AttrStep`, a `ReplaceAroundStep` that keeps type and
+content) becomes the recipe, as the *difference* each step made, so the first run's other
+attributes (its size or font) do not travel. Repeating applies it through `setMark`,
+`unsetMark` and `updateAttributes` on the current selection. Any other edit (typing, a
+paste) clears it; undo, redo, remote edits, appended transactions and off-history ones
+leave it alone. A command whose steps are no formatting (a table row) hands in its own
+action with `setRepeatAction`. Relative steps repeat as the absolute value they set
+(an indent step sets the first paragraph's new indent). Typing is not repeated.
+
+## Keys added for Word habits
+
+Ctrl+Shift+A/K (all caps, small caps, a toggle on the first run's `caps`), Ctrl+Shift+D
+(double underline), Ctrl+] / Ctrl+[ (1 pt, 1–400), Ctrl+Q (paragraph's direct
+formatting: `clearParagraphFormatting`, Control+Q on a Mac where Cmd+Q quits), F12 (Save
+As in the document's format), Ctrl+Alt+N (new document), Ctrl+G (go to page: a number or
++n/−n, also a click on the status bar's page; Cmd+Option+G on a Mac, whose Cmd+G is find
+next), F7 (next misspelt word: selected, its suggestions in the context menu with Ignore
+All, Add to Dictionary and Next; replacing or ignoring walks on, wrapping at the end),
+Ctrl+/ (the overview). Shift+Tab outside a list already steps the indent back.
+
+## Overview (`ShortcutsDialog.svelte`, `components/shortcutList.ts`)
+
+Every id of `DEFAULT_SHORTCUTS` sits in one group beside TipTap's own keys (bold, undo,
+lists, highlight); `tests/unit/shortcuts.test.ts` fails when an id is missing or two rows
+share a key. Opened by Ctrl+/, File ▸ Keyboard shortcuts and the command search. Ribbon
+controls that stand for a window key fire `RUN_SHORTCUT_EVENT` with the id, and
+`App.svelte` runs the same entry of its key table.
+
+## Limits
+
+- The browser keeps Ctrl+N, Ctrl+T, Ctrl+W (and their Shift forms) for itself: no new
+  document on Ctrl+N (Ctrl+Alt+N instead) and **no hanging-indent key** (Word's Ctrl+T /
+  Ctrl+Shift+T). Firefox on Linux quits on Ctrl+Q before the page sees it.
+- Ctrl+0 stays the zoom reset, so Word's space-before toggle has no key.
+- Paste special (Ctrl+Alt+V) has no key: a page can read only the clipboard's text and
+  HTML after a permission prompt, which the paste menu already offers.
+- No key for inserting a table or a row (Word has none either; LibreOffice's Ctrl+F12
+  opens its dialog); table commands are the table tabs' and the context menu's.
+- A Mac's Chrome takes Cmd+Shift+A (tab search) before the page in some versions.
+
+## Zoom fit (`utils/zoom.ts`, `Editor.svelte`)
+
+Page width and whole page (View ▸ Zoom and the status bar's zoom menu, which also holds a
+percent field) set `zoomFit`; while it is on, a `ResizeObserver` on the pane area re-fits
+the zoom from the scroller's inner width (the vertical ruler's room is its padding) and the
+first page's height. Any other zoom (buttons, keys, slider, wheel, the page grid's own fit)
+turns it off. It is kept per browser. A first start in a window narrower than the page
+starts in page width; otherwise a page wider than the window scrolls sideways.

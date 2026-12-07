@@ -54,10 +54,11 @@ the tooltips (via `withShortcut`, which localizes Ctrl/Shift/Alt and swaps in âŒ
 - **F3 is shared**: AutoText expands a shortcut at the caret (both word processors' key), and the app's find-next runs only where it did not â€” the window handler bails on `defaultPrevented`, which the editor's keymap sets when a binding took the key.
 - Deliberate resolutions: `Mod-m` stays LibreOffice's *clear formatting* (Word's
   increase-indent is Tab); `Ctrl+1/2/5` are Word's **line spacing**, so headings are
-  Ctrl+Alt+N only; `Mod-Shift-s` stays strikethrough, so there's no Save-As key;
+  Ctrl+Alt+N only; `Mod-Shift-s` stays strikethrough;
   sub/superscript follow LO (`Mod-Shift-b`/`Mod-Shift-p`) because Word's `Ctrl+=` pair
   collides with zoom; formatting marks use LO's `Ctrl+F10` (Word's `Ctrl+Shift+8` is
-  TipTap's bullet list). `Ctrl+N` is unbindable in Chrome and therefore absent.
+  TipTap's bullet list). Save As is Word's F12. What the browser keeps (`Ctrl+N/T/W`), the
+  overview, repeat (F4), F6/F10 and F7 are in `docs/architecture/keyboard.md`.
 - `updateFields` is F9 in both word processors: every index, cross-reference and automatic date/time (`extensions/updateFields.ts`).
 - `changeCase` is Word's Shift+F3 (`changeCase.ts`), so find previous is Ctrl/Cmd+Shift+G, beside Shift+Enter in the find bar.
 - `recordChanges` is LibreOffice's Ctrl+Shift+C; Word's Ctrl+Shift+E is TipTap's centring.

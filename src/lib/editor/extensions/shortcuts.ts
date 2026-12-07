@@ -9,7 +9,7 @@ import { locale } from '../../i18n/i18n.svelte';
 import { selectedTableNode } from './tableSelection';
 import { applyCase } from '../changeCase';
 import type { CapsMode } from './textEffects';
-import { repeatLast, repeatPlugin } from '../repeat';
+import { repeatLast, repeatPlugin, wrapRepeatedCommands } from '../repeat';
 
 // The Word/LibreOffice shortcuts that aren't already a TipTap default, bound from
 // the central table. priority 1000 so Mod-Shift-b beats Bold's Mod-B alias.
@@ -120,6 +120,11 @@ const BINDINGS: Partial<Record<ShortcutId, Binding>> = {
 export const Shortcuts = Extension.create({
   name: 'shortcuts',
   priority: 1000,
+
+  // Before 'create', which TipTap emits a task late, so the first command is wrapped too.
+  onBeforeCreate() {
+    wrapRepeatedCommands(this.editor);
+  },
 
   addKeyboardShortcuts() {
     return {

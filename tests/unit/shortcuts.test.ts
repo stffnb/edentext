@@ -71,6 +71,15 @@ describe('repeat last action', () => {
     editor.destroy();
   });
 
+  it('repeats an inserted table row', () => {
+    const editor = open('<table><tr><td><p>a</p></td></tr></table>');
+    select(editor, 3);
+    editor.chain().addRowAfter().run();
+    editor.commands.keyboardShortcut('F4');
+    expect(editor.state.doc.child(0).childCount).toBe(3);
+    editor.destroy();
+  });
+
   it('runs from Ctrl+Y only where there is nothing to redo', () => {
     const editor = open('<p>abc</p><p>def</p>');
     select(editor, 1, 4);
