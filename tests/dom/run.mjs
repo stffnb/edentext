@@ -3314,6 +3314,27 @@ try {
     const pictureOff = await drop('.statusbar', 'dot.png', 'image/png', canvas);
     await dp.waitForTimeout(100);
     check(pictureOff.taken && /onto the page/.test(await notice()), `a picture dropped beside the page says where it goes (${await notice()})`);
+    // A paste from Word: list paragraphs become a list, a picture comes out of the RTF flavour.
+    const word = await dp.evaluate((bytes) => {
+      const editor = document.querySelector('.tiptap-host .tiptap').editor;
+      editor.commands.setContent('<p></p>');
+      editor.commands.focus('start');
+      const hex = bytes.map((b) => b.toString(16).padStart(2, '0')).join('');
+      const item = (text) => `<p class=MsoListParagraph style='text-indent:-18.0pt;mso-list:l0 level1 lfo1'><!--[if !supportLists]--><span style='font-family:Symbol'><span style='mso-list:Ignore'>·<span>&nbsp; </span></span></span><!--[endif]-->${text}</p>`;
+      const dt = new DataTransfer();
+      dt.setData('text/plain', 'One Two');
+      dt.setData('text/html', `<html><head><style><!-- @list l0:level1 {mso-level-number-format:bullet;} --></style></head><body>${item('One')}${item('Two')}`
+        + `<p class=MsoNormal><img width=60 height=30 src="file:///C:/Temp/msohtmlclip1/01/clip_image001.png" alt="Dot"></p></body></html>`);
+      dt.setData('text/rtf', `{\\rtf1 {\\*\\shppict{\\pict\\picw60\\pich30\\pngblip ${hex}}}{\\nonshppict{\\pict\\wmetafile8 0100}}\\par}`);
+      editor.view.dom.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+      const out = [];
+      editor.state.doc.forEach((n) => out.push(`${n.type.name}:${n.textContent}`));
+      let src = '';
+      editor.state.doc.descendants((n) => { if (n.type.name === 'image') src = n.attrs.src.slice(0, 14); });
+      return { blocks: out.join(' | '), src };
+    }, canvas);
+    check(word.blocks.startsWith('bulletList:OneTwo') && word.src === 'data:image/png',
+      `a paste from Word keeps its list and its picture (${JSON.stringify(word)})`);
     const doc = await drop('.tiptap-host .tiptap', '05-breaks.odt', '', odt);
     await dp.waitForFunction(() => (document.querySelector('.tiptap')?.textContent ?? '').length > 200, null, { timeout: 30_000 }).catch(() => {});
     const opened = await dp.evaluate(() => ({ text: (document.querySelector('.tiptap')?.textContent ?? '').length, url: location.href }));
