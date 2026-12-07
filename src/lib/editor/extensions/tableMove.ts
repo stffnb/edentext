@@ -28,6 +28,14 @@ function inListCut(view: EditorView, pos: number): number | null {
   return null;
 }
 
+// Over the gap between two list items the pointer finds a position in the list itself,
+// where nothing can go: read it as the end of the item above, so the cut follows that item.
+function outOfListGap(view: EditorView, pos: number): number {
+  const $pos = view.state.doc.resolve(pos);
+  if ($pos.parent.firstChild?.type.name !== 'listItem' || $pos.index() === 0) return pos;
+  return Selection.findFrom($pos, -1, true)?.head ?? pos;
+}
+
 const draggingTable = (view: EditorView): boolean => {
   const slice = view.dragging?.slice;
   return !!slice && slice.openStart === 0 && slice.content.childCount === 1 && slice.content.firstChild!.type.name === 'table';
@@ -43,8 +51,9 @@ export function withTableDropBar(plugin: Plugin): Plugin {
     const own = cursor.computeTarget?.bind(cursor);
     if (own) {
       cursor.computeTarget = (e) => {
-        const at = draggingTable(view) ? view.posAtCoords({ left: e.clientX, top: e.clientY }) : null;
-        return (at && (besideParagraph(view, at.pos, e.clientY) ?? inListCut(view, at.pos))) ?? own(e);
+        const found = draggingTable(view) ? view.posAtCoords({ left: e.clientX, top: e.clientY }) : null;
+        const at = found && outOfListGap(view, found.pos);
+        return (at == null ? null : besideParagraph(view, at, e.clientY) ?? inListCut(view, at)) ?? own(e);
       };
     }
     return cursor;
@@ -126,8 +135,9 @@ export function tableMovePlugin(): Plugin {
         if (table?.type.name !== 'table') return false;
         const tr = view.state.tr;
         if (moved) node instanceof NodeSelection ? node.replace(tr) : tr.deleteSelection();
-        const beside = besideParagraph(view, at.pos, event.clientY);
-        const $at = tr.doc.resolve(tr.mapping.map(beside ?? at.pos));
+        const over = outOfListGap(view, at.pos);
+        const beside = besideParagraph(view, over, event.clientY);
+        const $at = tr.doc.resolve(tr.mapping.map(beside ?? over));
         let item = 0;
         for (let d = $at.depth; d > 0 && !item; d--) if ($at.node(d).type.name === 'listItem') item = d;
         const pos = item ? splitListAt(tr, $at, item) : beside != null ? $at.pos : null;
