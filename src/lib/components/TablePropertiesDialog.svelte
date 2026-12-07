@@ -237,7 +237,7 @@
   }
 
   .row input, .row select {
-    width: 72px;
+    width: 96px;
     height: 26px;
     border: 1px solid var(--color-border);
     border-radius: var(--radius);
@@ -246,7 +246,7 @@
     padding: 0 6px;
     font: inherit;
   }
-  .row select { width: calc(72px + 2em + 8px); }
+  .row select { width: calc(96px + 2em + 8px); }
   .row input { text-align: right; }
   .row :disabled { opacity: 0.5; }
 
