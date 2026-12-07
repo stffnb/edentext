@@ -4,7 +4,7 @@
   import type { ShapeKind, TextBoxAttrs, TextVAlign } from '../editor/extensions/textBox';
   import FrameMenus from './toolbar/FrameMenus.svelte';
   import Icon from './ribbon/Icon.svelte';
-  import { WRAP_CHOICES, setFrameWrap, wrapChoice, type WrapChoice } from './frameCommands';
+  import { WRAP_CHOICES, setFrameWrap, wrapChoice, wrapLabel, type WrapChoice } from './frameCommands';
   import ColorPicker from './ColorPicker.svelte';
   import ShapePicker from './ShapePicker.svelte';
   import BorderWidthBox from './BorderWidthBox.svelte';
@@ -60,14 +60,7 @@
   const wrapModes = WRAP_CHOICES;
   const activeWrap = $derived(wrapChoice(wrap, inFront));
   const setWrap = (m: WrapChoice) => setFrameWrap(editor, 'shape', m, wrap);
-  function wrapTitle(m: WrapChoice): string {
-    return m === 'inline' ? t().textBox.wrapInline
-      : m === 'left' ? t().textBox.wrapLeft
-      : m === 'right' ? t().textBox.wrapRight
-      : m === 'behind' ? t().textBox.wrapBehind
-      : m === 'front' ? t().textBox.wrapFront
-      : t().textBox.wrapTopBottom;
-  }
+  const wrapTitle = (m: WrapChoice) => wrapLabel('shape', m);
 
   // Where the box sits across the band it spans. Only a band-wrapped box has such a
   // choice of its own: a side wrap names the side, and a box in the line is a character

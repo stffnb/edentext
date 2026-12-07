@@ -2,7 +2,7 @@
   import type { Editor } from '@tiptap/core';
   import type { WrapMode } from '../editor/extensions/image';
   import FrameMenus from './toolbar/FrameMenus.svelte';
-  import { WRAP_CHOICES, setFrameWrap, wrapChoice, type WrapChoice } from './frameCommands';
+  import { WRAP_CHOICES, setFrameWrap, wrapChoice, wrapLabel, type WrapChoice } from './frameCommands';
   import { t } from '../i18n/i18n.svelte';
   import { keepInView } from './toolbar/island';
 
@@ -34,14 +34,7 @@
   // a contour).
   const modes = WRAP_CHOICES;
   const active = $derived(wrapChoice(wrap, inFront));
-  function wrapTitle(m: WrapChoice): string {
-    return m === 'inline' ? t().image.wrapInline
-      : m === 'left' ? t().image.wrapLeft
-      : m === 'right' ? t().image.wrapRight
-      : m === 'behind' ? t().image.wrapBehind
-      : m === 'front' ? t().image.wrapFront
-      : t().image.wrapTopBottom;
-  }
+  const wrapTitle = (m: WrapChoice) => wrapLabel('picture', m);
 </script>
 
 <div

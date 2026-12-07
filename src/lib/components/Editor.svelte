@@ -727,6 +727,15 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
   // The grammar finding the open menu's fixes belong to.
   let grammarTarget: { from: number; to: number; message: string; text: string; fixes: GrammarFix[] } | null = null;
 
+  // The atoms the context menu has entries for (contextMenuItems.ts).
+  const MENU_OBJECTS = new Set(['tableOfContents', 'formula', 'dateTimeField']);
+  // A node view's document position, from its outer element.
+  function nodePosOf(view: EditorView, el: HTMLElement): number | null {
+    const at = view.posAtDOM(el, 0);
+    for (const pos of [at, at - 1]) if (pos >= 0 && view.nodeDOM(pos) === el) return pos;
+    return null;
+  }
+
   function openContextMenu(event: MouseEvent, pane: number) {
     const ed = uiEditor;
     activePane = pane;
@@ -737,19 +746,24 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
     const view = uiView();
     const target = event.target as HTMLElement | null;
     if (!view || !target || !view.dom.contains(target)) return;
-    if (target.closest('.image-node, .textbox-node')) return; // own floating toolbars
     event.preventDefault();
 
     const coords = view.posAtCoords({ left: event.clientX, top: event.clientY });
     const sel = view.state.selection;
-    // A selection the click lands inside is kept, otherwise the caret moves.
-    if (coords && (sel.empty || coords.pos < sel.from || coords.pos > sel.to)) {
+    // A picture or a box itself (not the text in a box), an index, a formula or a date
+    // field is selected whole and gets its own entries; elsewhere a selection the click
+    // lands inside is kept, otherwise the caret moves.
+    const frame = target.closest('.textbox-content') ? null : target.closest<HTMLElement>('.image-node, .textbox-node');
+    const objectPos = frame ? nodePosOf(view, frame) : coords && coords.inside >= 0 && MENU_OBJECTS.has(view.state.doc.nodeAt(coords.inside)?.type.name ?? '') ? coords.inside : null;
+    if (objectPos != null) {
+      if (!(sel instanceof NodeSelection && sel.from === objectPos)) view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, objectPos)));
+    } else if (coords && (sel.empty || coords.pos < sel.from || coords.pos > sel.to)) {
       view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(coords.pos))));
     }
 
     spellTarget = null;
     let spell: SpellSection | undefined;
-    const range = coords && spellController.isEnabled() ? spellErrorAt(view.state, coords.pos) : null;
+    const range = coords && objectPos == null && spellController.isEnabled() ? spellErrorAt(view.state, coords.pos) : null;
     if (range) {
       const word = view.state.doc.textBetween(range.from, range.to);
       spellTarget = { ...range, word };
@@ -765,7 +779,7 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
     // word processors.
     grammarTarget = null;
     let grammar: GrammarSection | undefined;
-    const found = !range && coords ? grammarErrorAt(view.state, coords.pos) : null;
+    const found = !range && coords && objectPos == null ? grammarErrorAt(view.state, coords.pos) : null;
     if (found) {
       grammarTarget = found;
       grammar = {

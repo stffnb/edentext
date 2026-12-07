@@ -92,6 +92,94 @@ describe('context menu items', () => {
     }
   });
 
+  it('comments the word at a bare caret, and only where there is one', () => {
+    const editor = makeEditor(para('Hello world'));
+    editor.commands.setTextSelection(9);
+    expect(item(buildContextMenu(editor), 'Comment…')!.disabled).toBe(false);
+    editor.commands.startCommentDraft();
+    expect(editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to)).toBe('world');
+    const blank = makeEditor({ type: 'doc', content: [{ type: 'paragraph' }] });
+    expect(item(buildContextMenu(blank), 'Comment…')!.disabled).toBe(true);
+    editor.destroy();
+    blank.destroy();
+  });
+
+  it('offers the table commands in a table, and they act', () => {
+    const cell = (text: string): N => ({ type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
+    const editor = makeEditor({ type: 'doc', content: [
+      { type: 'table', content: [{ type: 'tableRow', content: [cell('a'), cell('b')] }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'after' }] },
+    ] });
+    editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+    expect(buildContextMenu(editor).some((e) => e.kind === 'sub' && e.label === 'Insert')).toBe(false);
+    editor.commands.setTextSelection(4);
+    const entries = buildContextMenu(editor);
+    const sub = (label: string) => entries.find((e): e is Extract<MenuEntry, { kind: 'sub' }> => e.kind === 'sub' && e.label === label)!;
+    expect(item(entries, 'Merge cells')!.disabled).toBe(true);
+    item(sub('Insert').items, 'Insert row below')!.run();
+    expect(editor.state.doc.firstChild!.childCount).toBe(2);
+    item(sub('Delete').items, 'Delete table')!.run();
+    expect(editor.state.doc.firstChild!.type.name).not.toBe('table');
+    editor.destroy();
+  });
+
+  it('gives a picture its object menu, not the text menu', () => {
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const editor = makeEditor({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'image', attrs: { src: png, wrap: 'inline' } }] }] });
+    editor.commands.setNodeSelection(1);
+    const entries = buildContextMenu(editor);
+    const wrap = entries.find((e): e is Extract<MenuEntry, { kind: 'sub' }> => e.kind === 'sub' && e.label === 'Wrap Text')!;
+    expect(wrap.items.find((e) => e.kind === 'item' && e.checked)).toMatchObject({ label: 'In line with text' });
+    expect(labels(entries)).toEqual(expect.arrayContaining(['Delete', 'Insert Caption…', 'Edit Alt Text…']));
+    expect(labels(entries)).not.toContain('Paste');
+    item(wrap.items, 'Behind text')!.run();
+    expect(editor.state.doc.nodeAt(1)!.attrs.wrap).toBe('through');
+    item(entries, 'Delete')!.run();
+    expect(editor.state.doc.textContent).toBe('');
+    editor.destroy();
+  });
+
+  it('offers the index, formula and field commands on the picked object', () => {
+    const editor = makeEditor({ type: 'doc', content: [
+      { type: 'tableOfContents', attrs: { index: 'toc' } },
+      { type: 'paragraph', content: [
+        { type: 'formula', attrs: { latex: 'x^2', display: false } },
+        { type: 'dateTimeField', attrs: { kind: 'date', fixed: true, value: '2000-01-01T00:00:00' } },
+      ] },
+    ] });
+    const at = (name: string) => { let pos = -1; editor.state.doc.descendants((n, p) => { if (n.type.name === name) pos = p; }); return pos; };
+    editor.commands.setNodeSelection(at('tableOfContents'));
+    expect(labels(buildContextMenu(editor))).toEqual(expect.arrayContaining(['Update entire index', 'Update page numbers only', 'Delete Index']));
+    editor.commands.setNodeSelection(at('formula'));
+    let sent: unknown = null;
+    const listen = (e: Event) => (sent = (e as CustomEvent).detail);
+    window.addEventListener('odf-edit-formula', listen);
+    item(buildContextMenu(editor), 'Edit Formula…')!.run();
+    window.removeEventListener('odf-edit-formula', listen);
+    expect(sent).toMatchObject({ pos: at('formula'), latex: 'x^2' });
+    editor.commands.setNodeSelection(at('dateTimeField'));
+    item(buildContextMenu(editor), 'Update Field')!.run();
+    expect(editor.state.doc.nodeAt(at('dateTimeField'))!.attrs.value).not.toBe('2000-01-01T00:00:00');
+    editor.destroy();
+  });
+
+  it('resolves and deletes the comment under the caret', () => {
+    const comment = { type: 'comment', attrs: { id: 'c1', author: 'A', date: '2020-01-01T00:00:00Z', text: 'note' } };
+    const editor = makeEditor({ type: 'doc', content: [{ type: 'paragraph', content: [
+      { type: 'text', text: 'plain ' }, { type: 'text', text: 'noted', marks: [comment] },
+    ] }] });
+    editor.commands.setTextSelection(2);
+    expect(labels(buildContextMenu(editor))).not.toContain('Resolve Comment');
+    editor.commands.setTextSelection(9);
+    item(buildContextMenu(editor), 'Resolve Comment')!.run();
+    expect(JSON.stringify(editor.getJSON())).toContain('"resolved":true');
+    editor.commands.setTextSelection(9);
+    expect(labels(buildContextMenu(editor))).toContain('Reopen Comment');
+    item(buildContextMenu(editor), 'Delete Comment')!.run();
+    expect(JSON.stringify(editor.getJSON())).not.toContain('"comment"');
+    editor.destroy();
+  });
+
   it('leaves the assistant out of a header or footer', () => {
     const el = document.body.appendChild(document.createElement('div'));
     const zone = new Editor({ element: el, extensions: zoneExtensions(''), content: para('Hello') });

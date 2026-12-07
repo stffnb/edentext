@@ -18,6 +18,12 @@ export function wrapChoice(wrap: WrapMode, inFront: boolean): WrapChoice {
   return wrap === 'through' ? (inFront ? 'front' : 'behind') : wrap;
 }
 
+const WRAP_KEY = { inline: 'wrapInline', left: 'wrapLeft', right: 'wrapRight', topBottom: 'wrapTopBottom', behind: 'wrapBehind', front: 'wrapFront' } as const;
+/** A wrap choice's name; a side wrap names what stands at the side, a picture or a box. */
+export function wrapLabel(kind: FrameKind, choice: WrapChoice): string {
+  return (kind === 'picture' ? t().image : t().textBox)[WRAP_KEY[choice as keyof typeof WRAP_KEY] ?? 'wrapTopBottom'];
+}
+
 /** Picking a mode by hand drops the offsets of the one it replaces. */
 export function setFrameWrap(editor: Editor | null, kind: FrameKind, choice: WrapChoice, current: WrapMode): void {
   const mode: WrapMode = choice === 'behind' || choice === 'front' ? 'through' : choice;

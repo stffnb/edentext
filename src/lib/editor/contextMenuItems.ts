@@ -1,9 +1,21 @@
-import type { Editor } from '@tiptap/core';
+import type { ChainedCommands, Editor } from '@tiptap/core';
+import type { Node as PMNode } from '@tiptap/pm/model';
+import { NodeSelection } from '@tiptap/pm/state';
+import { isInTable } from '@tiptap/pm/tables';
 import { t } from '../i18n/i18n.svelte';
 import { withShortcut } from '../i18n/shortcut';
 import { shortcutHint } from './shortcuts';
 import { OPEN_LINK_DIALOG_EVENT } from './extensions/link';
-import { OPEN_COMMENT_EVENT } from './extensions/comment';
+import { OPEN_COMMENT_EVENT, commentIdAt, comments } from './extensions/comment';
+import { OPEN_CAPTION_DIALOG_EVENT } from './extensions/caption';
+import { EDIT_FORMULA_EVENT } from './extensions/formula';
+import type { WrapMode } from './extensions/image';
+import { ORDERS, ORDER_LABEL, WRAP_CHOICES, setFrameWrap, wrapChoice, wrapLabel, type FrameKind } from '../components/frameCommands';
+import { askText } from '../components/PromptDialog.svelte';
+import { ensureUserName } from '../components/reviewItems';
+import { userName } from '../storage/userName.svelte';
+import { markupView } from '../storage/markup.svelte';
+import { toDateValue } from '../utils/dateTime';
 import { OPEN_BOOKMARK_DIALOG_EVENT, bookmarkNames } from './extensions/bookmark';
 import { OPEN_CROSS_REF_DIALOG_EVENT, hasRefTargets } from './extensions/crossReference';
 import { OPEN_THESAURUS_EVENT } from '../spell/thesaurus';
@@ -72,6 +84,14 @@ export async function readClipboard(editor: Editor, plainOnly: boolean) {
 export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; grammar?: GrammarSection } = {}): MenuEntry[] {
   const m = t().contextMenu;
   const entries: MenuEntry[] = [];
+  const sel = editor.state.selection;
+  const picked = sel instanceof NodeSelection ? sel.node : null;
+  // Only the body has captions, comments and the assistant (a zone's schema has no comment mark).
+  const body = !!editor.schema.marks.comment;
+  if (picked && (picked.type.name === 'image' || picked.type.name === 'textBox')) {
+    const frame = frameMenu(editor, picked, sel.from, body);
+    return reading() ? frame.map(readOnly) : frame;
+  }
 
   if (opts.spell) {
     const { suggestions, onReplace, onAdd, onIgnore } = opts.spell;
@@ -110,6 +130,8 @@ export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; g
     );
   }
 
+  entries.push(...objectEntries(editor, picked, sel.from), ...commentEntries(editor));
+
   const hasSelection = !editor.state.selection.empty;
   entries.push(
     { kind: 'item', label: m.cut, hint: withShortcut('Ctrl+X'), disabled: !hasSelection, run: () => clipboardCommand(editor, 'cut') },
@@ -132,10 +154,12 @@ export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; g
     );
   }
 
+  if (isInTable(editor.state)) entries.push(...tableEntries(editor, body));
+
   // The body only: the assistant does not work in a header or footer, whose schema has no
   // comment mark. Greyed while the user has it off, so the way back is findable; gone
   // while an embedding host has, since then there is no way back.
-  if (editor.schema.marks.comment && !aiHostOff()) {
+  if (body && !aiHostOff()) {
     const ai = t().ai;
     const chat = (prefill: string, send = false) => () => window.dispatchEvent(new CustomEvent(OPEN_AI_CHAT_EVENT, { detail: { prefill, send } }));
     entries.push(
@@ -177,12 +201,13 @@ export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; g
       run: () => window.dispatchEvent(new CustomEvent(OPEN_BOOKMARK_DIALOG_EVENT)),
     });
   }
-  // A header or footer takes no comment (its schema has no such mark).
-  if (editor.schema.marks.comment) {
+  // A header or footer takes no comment. At a bare caret it covers the caret's word.
+  if (body) {
     entries.push({
       kind: 'item',
       label: m.newComment,
-      disabled: !hasSelection,
+      hint: shortcutHint('newComment'),
+      disabled: !editor.can().startCommentDraft(),
       run: () => window.dispatchEvent(new CustomEvent(OPEN_COMMENT_EVENT)),
     });
   }
@@ -210,6 +235,118 @@ export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; g
   );
 
   return reading() ? entries.map(readOnly) : entries;
+}
+
+const sep: MenuEntry = { kind: 'sep' };
+const openCaption = () => window.dispatchEvent(new CustomEvent(OPEN_CAPTION_DIALOG_EVENT));
+
+// A picture or a text box itself (not the text in a box): what its toolbars offer.
+function frameMenu(editor: Editor, node: PMNode, pos: number, body: boolean): MenuEntry[] {
+  const m = t().contextMenu;
+  const kind: FrameKind = node.type.name === 'image' ? 'picture' : 'shape';
+  const wrap = node.attrs.wrap as WrapMode;
+  const active = wrapChoice(wrap, node.attrs.inFront === true);
+  const orders = ORDERS.map((o): MenuEntry => ({ kind: 'item', label: ORDER_LABEL[o](), disabled: !editor.can().restackFrame(o), run: () => editor.chain().focus().restackFrame(o).run() }));
+  const entries: MenuEntry[] = [
+    { kind: 'item', label: m.cut, hint: withShortcut('Ctrl+X'), run: () => clipboardCommand(editor, 'cut') },
+    { kind: 'item', label: m.copy, hint: withShortcut('Ctrl+C'), reads: true, run: () => clipboardCommand(editor, 'copy') },
+    { kind: 'item', label: m.delete, run: () => editor.chain().focus().deleteSelection().run() },
+    sep,
+    { kind: 'sub', label: m.wrapText, items: WRAP_CHOICES.map((c): MenuEntry => ({ kind: 'item', label: wrapLabel(kind, c), checked: c === active, run: () => setFrameWrap(editor, kind, c, wrap) })) },
+    // Only free frames overlap, so one in the line of text has no order to change.
+    { kind: 'sub', label: t().ribbon.groups.arrange, items: orders, disabled: orders.every((o) => o.kind === 'item' && o.disabled) },
+  ];
+  if (body || kind === 'picture') entries.push(sep);
+  if (body) entries.push({ kind: 'item', label: `${t().caption.title}…`, run: openCaption });
+  if (kind === 'picture') {
+    entries.push({ kind: 'item', label: m.editAltText, run: async () => {
+      const alt = await askText(t().ribbon.altText, String(node.attrs.alt ?? ''), t().ribbon.altTextHint);
+      if (alt == null) return;
+      // By place, as the dialog took the focus: only while the picture is still there.
+      editor.chain().focus().command(({ tr }) => {
+        if (tr.doc.nodeAt(pos)?.type.name !== 'image') return false;
+        tr.setNodeAttribute(pos, 'alt', alt.trim());
+        return true;
+      }).run();
+    } });
+  }
+  return entries;
+}
+
+// An index, a formula or a field picked by the click (Editor.svelte selects the atom).
+function objectEntries(editor: Editor, node: PMNode | null, pos: number): MenuEntry[] {
+  const m = t().contextMenu;
+  switch (node?.type.name) {
+    case 'tableOfContents': {
+      const r = t().ribbon;
+      return [
+        { kind: 'item', label: r.tocUpdateAll, run: () => editor.chain().focus().updateIndexes('all').run() },
+        { kind: 'item', label: r.tocUpdatePages, run: () => editor.chain().focus().updateIndexes('pages').run() },
+        { kind: 'item', label: m.deleteIndex, run: () => editor.chain().focus().deleteSelection().run() },
+        sep,
+      ];
+    }
+    case 'formula':
+      return [{ kind: 'item', label: m.editFormula, run: () => window.dispatchEvent(new CustomEvent(EDIT_FORMULA_EVENT, {
+        detail: { pos, latex: node.attrs.latex, display: node.attrs.display },
+      })) }, sep];
+    // A fixed date or time keeps its moment until updated; the others are always current.
+    case 'dateTimeField':
+      return node.attrs.fixed ? [{ kind: 'item', label: m.updateField, run: () => editor.chain().focus().command(({ tr }) => {
+        if (tr.doc.nodeAt(pos)?.type.name !== 'dateTimeField') return false;
+        tr.setNodeAttribute(pos, 'value', toDateValue(new Date()));
+        return true;
+      }).run() }, sep] : [];
+    default:
+      return [];
+  }
+}
+
+// The comment the caret or selection lies in, while comments are shown.
+function commentEntries(editor: Editor): MenuEntry[] {
+  if (!editor.schema.marks.comment || !markupView().comments) return [];
+  const id = commentIdAt(editor.state);
+  const c = id ? comments(editor.state.doc).find((x) => x.id === id) : null;
+  if (!c) return [];
+  const m = t().contextMenu;
+  const reply = async () => {
+    if (!(await ensureUserName())) return;
+    const text = (await askText(t().comments.reply))?.trim();
+    if (text) editor.chain().focus().replyToComment(c.id, { author: userName(), text }).run();
+  };
+  return [
+    { kind: 'item', label: m.replyToComment, run: () => void reply() },
+    { kind: 'item', label: c.resolved ? m.reopenComment : m.resolveComment, run: () => editor.chain().focus().updateComment(c.id, { resolved: !c.resolved }).run() },
+    { kind: 'item', label: m.deleteComment, run: () => editor.chain().focus().removeComment(c.id).run() },
+    sep,
+  ];
+}
+
+// The table commands of the ribbon's Layout tab; Split only undoes a merge here, the
+// split into a chosen grid being the ribbon's dialog.
+function tableEntries(editor: Editor, body: boolean): MenuEntry[] {
+  const tm = t().table;
+  const can = editor.can();
+  const item = (label: string, cmd: (c: ChainedCommands) => ChainedCommands, disabled = false): MenuEntry =>
+    ({ kind: 'item', label, disabled, run: () => cmd(editor.chain().focus()).run() });
+  const entries: MenuEntry[] = [
+    { kind: 'sub', label: tm.insert, items: [
+      item(tm.insertRowAbove, (c) => c.addRowBefore()),
+      item(tm.insertRowBelow, (c) => c.addRowAfter()),
+      item(tm.insertColumnLeft, (c) => c.addColumnLeft()),
+      item(tm.insertColumnRight, (c) => c.addColumnRight()),
+    ] },
+    { kind: 'sub', label: t().contextMenu.delete, items: [
+      item(tm.deleteRow, (c) => c.deleteRow()),
+      item(tm.deleteColumn, (c) => c.deleteColumn()),
+      item(tm.deleteTable, (c) => c.deleteTable()),
+    ] },
+    item(tm.mergeCells, (c) => c.mergeCells(), !can.mergeCells()),
+  ];
+  if (can.splitCell()) entries.push(item(tm.splitCellsAria, (c) => c.splitCell()));
+  if (body) entries.push({ kind: 'item', label: `${t().caption.title}…`, run: openCaption });
+  entries.push(sep);
+  return entries;
 }
 
 // A reader's tab greys every entry that would edit; only those marked `reads` stay.

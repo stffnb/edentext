@@ -5,11 +5,13 @@
   import CrossRefDialog from './CrossRefDialog.svelte';
   import FormulaDialog from './FormulaDialog.svelte';
   import TabsDialog from './TabsDialog.svelte';
+  import CaptionDialog from './CaptionDialog.svelte';
   import { OPEN_LINK_DIALOG_EVENT } from '../editor/extensions/link';
   import { OPEN_BOOKMARK_DIALOG_EVENT, bookmarkNames, findBookmark } from '../editor/extensions/bookmark';
   import { OPEN_CROSS_REF_DIALOG_EVENT } from '../editor/extensions/crossReference';
   import { EDIT_FORMULA_EVENT } from '../editor/extensions/formula';
   import { OPEN_TABS_DIALOG_EVENT } from '../editor/extensions/tabStops';
+  import { OPEN_CAPTION_DIALOG_EVENT } from '../editor/extensions/caption';
   import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
 
   // The dialogs the toolbar buttons, Ctrl+K, the context menu and a double-click on a
@@ -30,6 +32,7 @@
   let formulaDisplay = $state(false);
   let formulaPos = $state<number | null>(null);
   let tabsOpen = $state(false);
+  let captionOpen = $state(false);
 
   let hasSelection = $derived(tick >= 0 && !!editor && !editor.state.selection.empty);
   let isLink = $derived(tick >= 0 && !!editor?.isActive('link'));
@@ -95,6 +98,7 @@
     const onBm = () => openBookmark();
     const onXr = () => openCrossRef();
     const onTabs = () => (tabsOpen = true);
+    const onCaption = () => (captionOpen = true);
     // With a formula's position and source: the double-click on an existing one.
     // Without: a toolbar button, which starts an empty dialog.
     const onFormula = (e: Event) => {
@@ -109,12 +113,14 @@
     window.addEventListener(OPEN_CROSS_REF_DIALOG_EVENT, onXr);
     window.addEventListener(EDIT_FORMULA_EVENT, onFormula);
     window.addEventListener(OPEN_TABS_DIALOG_EVENT, onTabs);
+    window.addEventListener(OPEN_CAPTION_DIALOG_EVENT, onCaption);
     return () => {
       window.removeEventListener(OPEN_LINK_DIALOG_EVENT, onLink);
       window.removeEventListener(OPEN_BOOKMARK_DIALOG_EVENT, onBm);
       window.removeEventListener(OPEN_CROSS_REF_DIALOG_EVENT, onXr);
       window.removeEventListener(EDIT_FORMULA_EVENT, onFormula);
       window.removeEventListener(OPEN_TABS_DIALOG_EVENT, onTabs);
+      window.removeEventListener(OPEN_CAPTION_DIALOG_EVENT, onCaption);
     };
   });
 </script>
@@ -124,3 +130,4 @@
 <CrossRefDialog open={crossRefOpen} {editor} {tick} onClose={() => (crossRefOpen = false)} />
 <FormulaDialog bind:open={formulaOpen} initialLatex={formulaLatex} initialDisplay={formulaDisplay} onApply={applyFormula} />
 <TabsDialog bind:open={tabsOpen} {editor} {tick} bind:tabIntervalCm />
+<CaptionDialog bind:open={captionOpen} {editor} />

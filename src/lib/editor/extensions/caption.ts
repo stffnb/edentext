@@ -16,6 +16,9 @@ import type { NoteNumFormat } from '../../storage/noteSettings';
 // ones (Figure/Table/Illustration/Drawing) — 10pt italic, 0.212cm above and below.
 export const CAPTION_STYLE = 'Caption';
 
+// Fired by the context menu; EventDialogs.svelte opens the caption dialog.
+export const OPEN_CAPTION_DIALOG_EVENT = 'odf-open-caption-dialog';
+
 export type SeqCategory = 'figure' | 'table';
 export const SEQ_CATEGORIES: SeqCategory[] = ['figure', 'table'];
 

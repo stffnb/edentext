@@ -2554,6 +2554,56 @@ try {
   const prefill = await page.locator('.ai-pane textarea').inputValue().catch(() => null);
   check(prefill === '/draft ', `Alt+I opens the chat with /draft (${JSON.stringify(prefill)})`);
 
+  // The right-click menu on objects: a picture and a text box itself get their object menu,
+  // the text in a box the text menu, a cell the table commands, a formula and an index theirs;
+  // Ctrl+Alt+M comments the word at the caret.
+  await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
+  await page.evaluate(() => { localStorage.clear(); localStorage.setItem('edentext-user-name', 'Test Autor'); });
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('.tiptap');
+  await page.evaluate(() => {
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const p = (text) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+    const cell = (text) => ({ type: 'tableCell', content: [p(text)] });
+    document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content: [
+      { type: 'paragraph', content: [{ type: 'text', text: 'Picture ' }, { type: 'image', attrs: { src: png, width: 120, height: 80 } }] },
+      { type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 240, height: 90 }, content: [p('Boxed words')] }] },
+      { type: 'table', content: [{ type: 'tableRow', content: [cell('one'), cell('two')] }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Formula ' }, { type: 'formula', attrs: { latex: 'x^2', display: false } }] },
+      { type: 'tableOfContents', attrs: { index: 'toc' } },
+    ] });
+  });
+  const menuOn = async (selector, position) => {
+    await page.keyboard.press('Escape');
+    await page.click(selector, { button: 'right', ...(position ? { position } : {}) });
+    await page.waitForSelector('.cm-menu', { timeout: 5_000 }).catch(() => {});
+    return page.$$eval('.cm-menu > .cm-item .cm-label, .cm-menu > .cm-subwrap > .cm-item .cm-label', (l) => l.map((e) => e.textContent));
+  };
+  const onPicture = await menuOn('.tiptap .image-node img');
+  const onBox = await menuOn('.tiptap .textbox-node', { x: 2, y: 2 });
+  const inBox = await menuOn('.tiptap .textbox-content p');
+  const inCell = await menuOn('.tiptap td p');
+  const onFormula = await menuOn('.tiptap .formula');
+  const onIndex = await menuOn('.tiptap .toc');
+  await page.keyboard.press('Escape');
+  check(onPicture.includes('Wrap Text') && onPicture.includes('Edit Alt Text…') && !onPicture.includes('Paste'),
+    `a picture's right-click opens its object menu (${onPicture.join(', ')})`);
+  check(onBox.includes('Wrap Text') && !onBox.includes('Edit Alt Text…'), `a text box's frame opens its object menu (${onBox.join(', ')})`);
+  check(inBox.includes('Paste') && !inBox.includes('Wrap Text'), `the text in a box opens the text menu (${inBox.join(', ')})`);
+  check(inCell.includes('Insert') && inCell.includes('Merge cells'), `a table cell's menu has the table commands (${inCell.join(', ')})`);
+  check(onFormula.includes('Edit Formula…'), `a formula's menu offers to edit it (${onFormula.join(', ')})`);
+  check(onIndex.includes('Update entire index') && onIndex.includes('Delete Index'), `an index's menu offers to update and delete it (${onIndex.join(', ')})`);
+  await page.evaluate(() => {
+    const ed = document.querySelector('.tiptap').editor;
+    let at = 0;
+    ed.state.doc.descendants((n, pos) => { if (n.text === 'one') at = pos + 3; });
+    ed.commands.focus(at);
+  });
+  await page.keyboard.press(`${MOD}+Alt+m`);
+  const quoted = await page.waitForSelector('.quote', { timeout: 5_000 }).then((q) => q.textContent()).catch(() => null);
+  check(quoted?.trim() === 'one', `Ctrl+Alt+M at the caret comments the word there (${JSON.stringify(quoted)})`);
+  await page.keyboard.press('Escape');
+
   // A view showing a finished text drops a block nothing is left of; a recorded mark shows.
   await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
   await page.waitForSelector('.tiptap');
