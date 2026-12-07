@@ -84,7 +84,7 @@ Read directory-level `CLAUDE.md` files when touching that directory; read archit
 | Components, data flow, zoom, header/footer, debug dump | `src/lib/components/CLAUDE.md`, `docs/architecture/components.md` |
 | Extensions, shortcuts, context menu, recorded changes | `src/lib/editor/CLAUDE.md`, `src/lib/editor/extensions/CLAUDE.md`, `docs/architecture/review.md` |
 | ODF/DOCX export and sentinels | `src/lib/export/CLAUDE.md`, `docs/architecture/export.md` |
-| ODF/DOCX import and images | `src/lib/import/CLAUDE.md`, `docs/architecture/import.md` |
+| ODF/DOCX import and images | `src/lib/import/CLAUDE.md`, `docs/architecture/import.md`, `docs/architecture/import-media.md` |
 | Styles | `src/lib/styles/CLAUDE.md`, `docs/architecture/styles.md` |
 | localStorage, margins, themes | `src/lib/storage/CLAUDE.md` |
 | UI languages and catalogs | `src/lib/i18n/CLAUDE.md` |
