@@ -17,6 +17,7 @@ type N = any;
 type Fmt = 'odt' | 'docx';
 
 const SEEDS = Number(process.env.LO_SEEDS ?? 10); // LO_SEEDS=100 for a wide sweep
+const ONLY = process.env.LO_ONLY?.split(',').map(Number); // LO_ONLY=23,26: just those seeds
 const DUMP = process.env.LO_DUMP; // a path: every diff of every seed, for triage
 const SOFFICE = (() => { try { execSync('command -v soffice', { stdio: 'ignore' }); return true; } catch { return false; } })();
 
@@ -80,6 +81,14 @@ function loNoise(node: N, fmt: Fmt): N {
   if (fmt === 'docx' && node.type === 'columns') {
     const last = node.content?.[node.content.length - 1];
     if (last?.attrs) delete last.attrs.spaceAfter;
+  }
+  // Its DOCX reader makes a vertically flipped picture a drawing shape, flipped left to
+  // right and turned half round: the same picture, so both compare in that form.
+  if (fmt === 'docx' && node.type === 'image' && a.flipV) {
+    delete a.flipV;
+    if (a.flipH) delete a.flipH; else a.flipH = true;
+    const rot = ((a.rotation ?? 0) + 180) % 360;
+    if (rot) a.rotation = rot; else delete a.rotation;
   }
   if (node.type === 'table') canonicalGrid(node);
   if (node.type === 'tableOfContents' && fmt === 'docx' && ['tables', 'figures'].includes(a.index)) { node.attrs = undefined; delete node.content; node.type = 'paragraph'; }
@@ -167,6 +176,26 @@ function canonicalGrid(table: N): void {
     if (n === cs) continue;
     if (n > 1) cell.attrs.colspan = n; else delete cell.attrs.colspan;
   }
+}
+
+// LibreOffice's DOCX reader makes every numbering a named list style ("WWNum1"), whose
+// levels hold a list's start and label text: a list compares with those taken onto it.
+function foldListStyles(node: N, list: Record<string, N>, style: N = null, depth = 0): N {
+  if (isList(node)) {
+    style = depth === 0 ? list[node.attrs?.listStyleName] ?? null : style;
+    const level = style && !style.multilevel ? style.levels?.[depth] : null;
+    if (level?.kind === 'number' && node.type === 'orderedList') {
+      const a = (node.attrs ??= {});
+      if (a.start == null && level.startAt != null) a.start = level.startAt;
+      if (a.numPrefix == null && a.numSuffix == null) {
+        if (level.numPrefix != null) a.numPrefix = level.numPrefix;
+        if (level.numSuffix != null) a.numSuffix = level.numSuffix;
+      }
+    }
+    depth++;
+  }
+  for (const c of node.content ?? []) foldListStyles(c, list, style, depth);
+  return node;
 }
 
 // A table style is its look baked into the cells on LibreOffice's side, and a formula
@@ -270,11 +299,11 @@ const hardForDocx = (doc: N) => adjacentTables(doc) || emptyIndex(doc) || listIn
 
 describe.skipIf(!SOFFICE)('fuzz through LibreOffice (needs soffice on PATH)', () => {
   const work = mkdtempSync(join(tmpdir(), 'lo-fuzz-'));
-  const cases = Array.from({ length: SEEDS }, (_, i) => ({ seed: i + 1, ...genCase(mulberry32(i + 1)) }));
+  const cases = (ONLY ?? Array.from({ length: SEEDS }, (_, i) => i + 1)).map((seed) => ({ seed, ...genCase(mulberry32(seed)) }));
   const dump: string[] = [];
 
   for (const [fmt, build] of [['odt', buildOdt], ['docx', buildDocx]] as const) {
-    it(`${SEEDS} seeds as ${fmt.toUpperCase()}: LibreOffice reads them as they were written`, async () => {
+    it(`${cases.length} seeds as ${fmt.toUpperCase()}: LibreOffice reads them as they were written`, async () => {
       const dir = join(work, fmt);
       mkdirSync(dir, { recursive: true });
       const files: string[] = [];
@@ -289,7 +318,7 @@ describe.skipIf(!SOFFICE)('fuzz through LibreOffice (needs soffice on PATH)', ()
         if (!existsSync(f)) { expect.soft(f, `seed ${c.seed}: LibreOffice wrote no file`).toBe(''); continue; }
         const res = importOdt(new Uint8Array(readFileSync(f)));
         const marked = markedTables(c.doc);
-        const want = loContent(smallestStrut(odtEffectFallback(structuredClone(c.doc), fmt === 'odt'), ownSize(c.opts.styles)), fmt, marked), got = loContent(res.content, fmt, marked);
+        const want = loContent(smallestStrut(odtEffectFallback(structuredClone(c.doc), fmt === 'odt'), ownSize(c.opts.styles)), fmt, marked), got = loContent(foldListStyles(res.content, res.styles?.list ?? {}), fmt, marked);
         const skipContent = fmt === 'docx' && hardForDocx(c.doc);
         // Loose on numbers: a size or padding comes back a thousandth off through cm.
         const diff = skipContent ? null : diffLoose(want, got);
