@@ -105,3 +105,13 @@ can mirror: every other kind draws from its outline, and the buttons say so), an
 arrow heads (`setShapeHeads`, `frameCommands.ts`): a line's are its kind (none, at the end,
 both; mirroring moves the end), an open outline's (a connector, a curve) its `arrowHeads`,
 at either end. Gradient, transparency and shadow sit in the same tab's Fill group.
+
+## Pressing and leaving a box
+
+A press on a box's ring selects it and may go straight on into a drag (a box in the text
+moves natively, one out of the flow by its offsets); a press that drags nothing leaves it
+selected (`keepPicked`). Up from a box's first line and down from its last go on to the
+text it is anchored in, as does an arrow on a box in the line selected whole; one out of
+the line moves by the arrows instead (`nudgeFrame`). A frame's floating toolbar sits above
+it, moved down over its top where the ribbon or the sticky ruler would cover it
+(`belowChrome`, `toolbar/island.ts`).

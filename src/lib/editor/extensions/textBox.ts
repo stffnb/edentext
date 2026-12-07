@@ -13,7 +13,7 @@ import type { EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { placeFrameSoon, placeInColumn, placeTogether, freeDragX } from './pageBreaks';
-import { HANDLES, MIN_SIZE_PX, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, clearPagePlace, startFreeMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, type WrapMode } from './image';
+import { HANDLES, MIN_SIZE_PX, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, clearPagePlace, startFreeMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, type WrapMode } from './image';
 import { pictureShadowCss } from '../../utils/pictureLook';
 import { SHAPES, asFillGradient, asOpacity, rgba, gradientCss, gradientLine, type FillGradient, asShapeShadow, shadowCss, type ShapeShadow, asStrokeDash, dashArray, dashBorder, type StrokeDash, shapePath, linePaths, pathHeadPaths, arrowHeadPx, isShapeKind, isLineKind, outlineLayers, shadeColor, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../../utils/shapes';
 import type { ResolvedGeometry } from '../../utils/enhancedGeometry';
@@ -631,7 +631,30 @@ export const TextBox = Node.create({
       const d = sel instanceof NodeSelection ? -1 : boxDepthAt(sel.$from);
       return d >= 0 && this.editor.commands.setNodeSelection(sel.$from.before(d));
     };
-    return { ArrowLeft: escape(-1), ArrowRight: escape(1), 'Mod-a': selectAll, Escape: selectFrame };
+    // Down from the frame's last line (or from the frame selected) goes on to the text it is
+    // anchored in, up from its first line to before it; the browser would stop at its edge.
+    const leave = (dir: -1 | 1) => () => {
+      const { state, view } = this.editor;
+      const sel = state.selection;
+      let at: number;
+      if (sel instanceof NodeSelection) {
+        // A frame out of the line moves by the arrows instead (`nudgeFrame`).
+        if (sel.node.type.name !== 'textBox' || frameOffsets(view, sel.from)) return false;
+        at = dir < 0 ? sel.from : sel.to;
+      } else {
+        const d = boxDepthAt(sel.$head);
+        if (d < 0 || !sel.empty || !view.endOfTextblock(dir < 0 ? 'up' : 'down')) return false;
+        const $c = sel.$head;
+        const box = $c.node(d);
+        // Only from the box's first (last) textblock.
+        const edge = $c.start(d) + (dir < 0 ? Selection.atStart(box).from : Selection.atEnd(box).to);
+        if (edge !== (dir < 0 ? $c.start() : $c.end())) return false;
+        at = dir < 0 ? $c.before(d) : $c.after(d);
+      }
+      view.dispatch(state.tr.setSelection(Selection.near(state.doc.resolve(at), dir)).scrollIntoView());
+      return true;
+    };
+    return { ArrowLeft: escape(-1), ArrowRight: escape(1), ArrowUp: leave(-1), ArrowDown: leave(1), 'Mod-a': selectAll, Escape: selectFrame };
   },
 
   addNodeView() {
@@ -713,6 +736,23 @@ export const TextBox = Node.create({
     ];
   },
 });
+
+// After a press on a box's ring that started no drag, the box is selected again.
+function keepPicked(view: EditorView, pos: () => number | undefined): void {
+  let dragged = false;
+  const drag = () => { dragged = true; };
+  const up = () => {
+    window.removeEventListener('dragstart', drag, true);
+    setTimeout(() => {
+      const at = pos();
+      const sel = view.state.selection;
+      if (dragged || typeof at !== 'number' || (sel instanceof NodeSelection && sel.from === at)) return;
+      if (view.state.doc.nodeAt(at)?.type.name === 'textBox') view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, at)));
+    });
+  };
+  window.addEventListener('dragstart', drag, true);
+  window.addEventListener('mouseup', up, { capture: true, once: true });
+}
 
 const boxSelected = (state: EditorState) => state.selection instanceof NodeSelection && state.selection.node.type.name === 'textBox';
 
@@ -1280,15 +1320,15 @@ class TextBoxView {
     const view = this.view;
     const already = view.state.selection instanceof NodeSelection && view.state.selection.from === pos;
     if (this.isFrameHit(e)) {
-      // First ring click: block the native caret so the NodeSelection sticks. Once selected
-      // the box is draggable, so a later ring drag still moves it natively; either way the
-      // press moves no focus by itself.
+      // The selected box is draggable, so the same press may start a native drag; one that
+      // ends without a drag gets the selection back, which the browser's caret took.
+      // Out of the flow the box moves by its own offsets, so its press is ours alone.
+      const free = this.attrs().wrap === 'through' || this.inZone();
       view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, pos)));
-      if (!already) e.preventDefault();
+      if (!already && free) e.preventDefault();
+      else if (!already) keepPicked(view, () => this.getPos());
       takeFocus(view);
-      // Out of the flow there is no text position to re-anchor to, so the ring drag
-      // moves the box by its own offsets instead of PM's native node move.
-      if (this.attrs().wrap === 'through' || this.inZone()) {
+      if (free) {
         this.dragX = freeDragX(view, this.dom, this.attrs().wrapOffset);
         const copy = dragCopies(e);
         startFreeMove(e, this.dom, { ...this.node.attrs, wrapOffset: this.dragX }, by => { this.dragBy = by; this.applyWrap(); },
