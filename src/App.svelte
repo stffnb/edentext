@@ -2098,6 +2098,8 @@
       [DEFAULT_SHORTCUTS.recordChanges, toggleRecordChanges],
       // A header or footer takes no comment, and a reader writes none.
       [DEFAULT_SHORTCUTS.newComment, () => { if (!hfActive && !readingAlong) void addComment(); }],
+      // The body's fields with the focus outside it; inside an editor its keymap took the key.
+      [DEFAULT_SHORTCUTS.updateFields, () => editor?.commands.updateFields()],
       [DEFAULT_SHORTCUTS.zoomIn, () => setZoom(zoom + 10)],
       [DEFAULT_SHORTCUTS.zoomOut, () => setZoom(zoom - 10)],
       [DEFAULT_SHORTCUTS.zoomReset, () => setZoom(100)],

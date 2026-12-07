@@ -55,6 +55,7 @@
     </label>
   </IslandMenu>
   <IslandButton icon="update" cmd="tocUpdate" title={anyIndex ? t().ribbon.tocUpdateTitle : t().ribbon.tocUpdateNeedsIndex} disabled={!anyIndex} onclick={() => (updateOpen = true)} />
+  <IslandButton icon="updateFields" cmd="updateFields" title={`${t().ribbon.updateFieldsTitle} (${shortcutHint('updateFields')})`} disabled={!editor} onclick={() => editor?.chain().focus().updateFields().run()} />
   <IslandButton icon="headingNumbering" cmd="headingNumbering" title={t().ribbon.headingNumbering} disabled={!onHeadingNumbering} onclick={() => onHeadingNumbering?.()} />
 </div>
 

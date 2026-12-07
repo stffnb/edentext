@@ -1630,6 +1630,8 @@ const fr: Messages = {
     tocUpdateChoose: 'Choisissez l’une des options suivantes :',
     tocUpdatePages: 'Mettre à jour les numéros de page uniquement',
     tocUpdateAll: 'Mettre à jour toute la table',
+    updateFields: 'Mettre à jour les champs',
+    updateFieldsTitle: 'Mettre à jour tous les champs',
     tocMaxLevel: 'Dernier niveau affiché',
     tocPageNumbers: 'Afficher les numéros de page',
     noteOptions: 'Options',

@@ -82,6 +82,7 @@ import { SequenceField } from './extensions/caption';
 import { IndexEntry } from './extensions/indexEntry';
 import { BibliographyEntry } from './extensions/bibliographyEntry';
 import { CrossReference } from './extensions/crossReference';
+import { UpdateFields } from './extensions/updateFields';
 import { Ruby } from './extensions/ruby';
 import { Formula } from './extensions/formula';
 import { TextBox, TextAlignInFrames } from './extensions/textBox';
@@ -210,6 +211,8 @@ export const extensions = [
   // Inline reference to a bookmark, showing its text or its page; kept live by its
   // node view. Round-trips to ODF <text:bookmark-ref> and DOCX REF/PAGEREF fields.
   CrossReference,
+  // F9: every index, cross-reference and automatic date/time renewed at once.
+  UpdateFields,
   // A reading printed over its base text; round-trips to ODF <text:ruby> and DOCX w:ruby.
   Ruby,
   // Mathematical formula; stores LaTeX, renders native MathML, round-trips to an ODF

@@ -116,6 +116,16 @@
     disabled={!hasIndex}
     onclick={() => (updateOpen = true)}
   />
+  <!-- Every field at once, without the dialog: indexes, cross-references, dates (F9). -->
+  <RibbonButton
+    variant="big"
+    icon="updateFields"
+    cmd="updateFields"
+    label={t().ribbon.updateFields}
+    title={`${t().ribbon.updateFieldsTitle} (${shortcutHint('updateFields')})`}
+    disabled={!editor}
+    onclick={() => editor?.chain().focus().updateFields().run()}
+  />
   <RibbonButton
     variant="big"
     icon="headingNumbering"

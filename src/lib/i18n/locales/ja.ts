@@ -1623,6 +1623,8 @@ const ja: Messages = {
     tocUpdateChoose: '次のいずれかを選択してください:',
     tocUpdatePages: 'ページ番号だけを更新する',
     tocUpdateAll: '目次をすべて更新する',
+    updateFields: 'フィールド更新',
+    updateFieldsTitle: 'すべてのフィールドを更新',
     tocMaxLevel: '表示する最下位レベル',
     tocPageNumbers: 'ページ番号を表示',
     noteOptions: 'オプション',

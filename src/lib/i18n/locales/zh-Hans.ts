@@ -1621,6 +1621,8 @@ const zhHans: Messages = {
     tocUpdateChoose: '请选择以下选项之一：',
     tocUpdatePages: '只更新页码',
     tocUpdateAll: '更新整个目录',
+    updateFields: '更新域',
+    updateFieldsTitle: '更新所有域',
     tocMaxLevel: '显示级别',
     tocPageNumbers: '显示页码',
     noteOptions: '选项',

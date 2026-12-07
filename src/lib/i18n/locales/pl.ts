@@ -1642,6 +1642,8 @@ const pl: Messages = {
     tocUpdateChoose: 'Wybierz jedną z następujących opcji:',
     tocUpdatePages: 'Aktualizuj tylko numery stron',
     tocUpdateAll: 'Aktualizuj cały spis',
+    updateFields: 'Aktualizuj pola',
+    updateFieldsTitle: 'Aktualizuj wszystkie pola',
     tocMaxLevel: 'Najniższy wyświetlany poziom',
     tocPageNumbers: 'Pokaż numery stron',
     noteOptions: 'Opcje',

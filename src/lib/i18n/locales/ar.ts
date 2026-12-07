@@ -1639,6 +1639,8 @@ const ar: Messages = {
     tocUpdateChoose: 'اختر أحد الخيارات التالية:',
     tocUpdatePages: 'تحديث أرقام الصفحات فقط',
     tocUpdateAll: 'تحديث الفهرس بأكمله',
+    updateFields: 'تحديث الحقول',
+    updateFieldsTitle: 'تحديث كل الحقول',
     tocMaxLevel: 'أعمق مستوى معروض',
     tocPageNumbers: 'إظهار أرقام الصفحات',
     noteOptions: 'الخيارات',

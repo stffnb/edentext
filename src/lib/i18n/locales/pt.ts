@@ -1620,6 +1620,8 @@ const pt: Messages = {
     tocUpdateChoose: 'Escolha uma das seguintes opções:',
     tocUpdatePages: 'Atualizar apenas os números de página',
     tocUpdateAll: 'Atualizar todo o índice',
+    updateFields: 'Atualizar campos',
+    updateFieldsTitle: 'Atualizar todos os campos',
     tocMaxLevel: 'Nível mais profundo mostrado',
     tocPageNumbers: 'Mostrar números de página',
     noteOptions: 'Opções',

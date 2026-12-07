@@ -1618,6 +1618,8 @@ const id: Messages = {
     tocUpdateChoose: 'Pilih salah satu opsi berikut:',
     tocUpdatePages: 'Perbarui nomor halaman saja',
     tocUpdateAll: 'Perbarui seluruh indeks',
+    updateFields: 'Perbarui bidang',
+    updateFieldsTitle: 'Perbarui semua bidang',
     tocMaxLevel: 'Tingkat terdalam yang ditampilkan',
     tocPageNumbers: 'Tampilkan nomor halaman',
     noteOptions: 'Opsi',

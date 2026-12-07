@@ -2,9 +2,9 @@ import { Node, mergeAttributes } from '@tiptap/core';
 import type { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type { EditorView } from '@tiptap/pm/view';
-import { TextSelection } from '@tiptap/pm/state';
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { bookmarks, findBookmark, goToTarget, type BookmarkRef } from './bookmark';
-import { pageOfElement, scheduleFieldRound, type FieldWrite, type PageGrid, type VMargins } from './pageBreaks';
+import { LAYOUT_ANSWER, pageOfElement, scheduleFieldRound, type FieldWrite, type PageGrid, type VMargins } from './pageBreaks';
 import { blockText, headingNumbers, inCellOrItem, inlineText, type HeadingNumber } from './outline';
 import { listNumberAt } from './listStyle';
 import { liveText } from './trackChanges';
@@ -180,7 +180,45 @@ export const CrossReference = Node.create({
   addNodeView() {
     return ({ editor, getPos }) => new CrossRefView(editor, getPos as () => number);
   },
+
+  // A reference follows its target as other fields do: an edit anywhere (a heading renamed,
+  // a caption inserted before) resolves every reference again once typing pauses. The
+  // round's own write is no such edit, and a round that finds nothing new writes nothing.
+  addProseMirrorPlugins() {
+    const editor = this.editor;
+    return [new Plugin<number>({
+      key: crossRefEdits,
+      state: {
+        init: () => 0,
+        apply: (tr, n) => (tr.docChanged && !tr.getMeta(LAYOUT_ANSWER) ? n + 1 : n),
+      },
+      view: () => {
+        let timer: ReturnType<typeof setTimeout> | null = null;
+        return {
+          update(view, prev) {
+            if (crossRefEdits.getState(view.state) === crossRefEdits.getState(prev)) return;
+            const batch = batches.get(editor);
+            if (!batch?.size) return;
+            if (timer) clearTimeout(timer);
+            timer = setTimeout(() => { timer = null; batch.schedule(); }, REF_REFRESH_MS);
+          },
+          destroy() {
+            if (timer) clearTimeout(timer);
+          },
+        };
+      },
+    })];
+  },
 });
+
+const crossRefEdits = new PluginKey<number>('crossRefEdits');
+// The pause after an edit before references resolve again: one walk per pause, not per key.
+const REF_REFRESH_MS = 300;
+
+// Resolves every reference of the editor now — the Update Fields command.
+export function refreshCrossRefs(editor: Editor): void {
+  batches.get(editor)?.schedule();
+}
 
 // The bookmark a reference may adopt for a range: one that covers it exactly and whose
 // name means nothing else in the document. A name over a longer range or several pieces
@@ -458,7 +496,7 @@ function resolveText(view: EditorView, node: PMNode, pos: number, target: Bookma
 }
 
 // Every reference of one editor resolves in one go, on each pagination settle
-// (pm-pagecount) and on a change to any of them: one bookmark scan, and every page read
+// (pm-pagecount), after an edit anywhere and on a change to any of them: one bookmark scan, and every page read
 // in the field round's measuring phase, before any text of the round is written.
 class CrossRefBatch {
   private views = new Set<CrossRefView>();
@@ -473,6 +511,10 @@ class CrossRefBatch {
 
   remove(view: CrossRefView): void {
     this.views.delete(view);
+  }
+
+  get size(): number {
+    return this.views.size;
   }
 
   schedule(): void {

@@ -75,6 +75,7 @@ const BINDINGS: Partial<Record<ShortcutId, Binding>> = {
   outlineDemote: (e) => e.commands.shiftOutlineLevel(1),
   dateField: (e) =>
     e.chain().focus().insertDateTimeField({ kind: 'date', format: defaultDateFormat(locale()), fixed: false }).run(),
+  updateFields: (e) => e.commands.updateFields(),
   timeField: (e) =>
     e.chain().focus().insertDateTimeField({ kind: 'time', format: DEFAULT_TIME_FORMAT, fixed: false }).run(),
 };

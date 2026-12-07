@@ -1622,6 +1622,8 @@ const zhHant: Messages = {
     tocUpdateChoose: '請選擇下列其中一個選項：',
     tocUpdatePages: '只更新頁碼',
     tocUpdateAll: '更新整個目錄',
+    updateFields: '更新功能變數',
+    updateFieldsTitle: '更新所有功能變數',
     tocMaxLevel: '顯示的最低階層',
     tocPageNumbers: '顯示頁碼',
     noteOptions: '選項',

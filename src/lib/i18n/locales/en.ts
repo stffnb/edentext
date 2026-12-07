@@ -1637,6 +1637,8 @@ const en = {
     tocUpdateChoose: 'Choose one of the following options:',
     tocUpdatePages: 'Update page numbers only',
     tocUpdateAll: 'Update entire index',
+    updateFields: 'Update fields',
+    updateFieldsTitle: 'Update all fields',
     tocMaxLevel: 'Deepest level shown',
     tocPageNumbers: 'Show page numbers',
     noteOptions: 'Options',

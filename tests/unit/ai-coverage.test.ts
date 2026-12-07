@@ -418,7 +418,7 @@ const RIBBON: Record<string, Entry> = {
   spaceBefore: same('paragraph.spaceBefore'), spaceAfter: same('paragraph.spaceAfter'),
   toc: same('tableOfContents'), 'toc-toc': same('tableOfContents'), 'toc-figures': same('tableOfContents.index'), 'toc-tables': same('tableOfContents.index'),
   'toc-alphabetical': same('tableOfContents.index'), 'toc-bibliography': same('tableOfContents.index'),
-  tocOptions: same('tableOfContents.title'), tocUpdate: na('indexes update with the document'),
+  tocOptions: same('tableOfContents.title'), tocUpdate: na('indexes update with the document'), updateFields: na('fields update with the document'),
   headingNumbering: check(['set_style', { name: 'Heading 1', heading_numbers: '1.1' }], () => true, '<h1>Title</h1>'),
   footnote: same('noteRef'), endnote: same('noteRef.kind'), noteOptions: check(page({ footnote_numbers: 'a' }), () => noteSettings().footnote.numFormat === 'a'),
   citation: same('bibliographyEntry'), citationStyle: same('bibliographyEntry'),

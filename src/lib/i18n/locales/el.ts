@@ -1637,6 +1637,8 @@ const el: Messages = {
     tocUpdateChoose: "Επιλέξτε μία από τις ακόλουθες επιλογές:",
     tocUpdatePages: "Ενημέρωση μόνο των αριθμών σελίδας",
     tocUpdateAll: "Ενημέρωση ολόκληρου του ευρετηρίου",
+    updateFields: 'Ενημέρωση πεδίων',
+    updateFieldsTitle: 'Ενημέρωση όλων των πεδίων',
     tocMaxLevel: "Βαθύτερο επίπεδο που εμφανίζεται",
     tocPageNumbers: "Εμφάνιση αριθμών σελίδας",
     noteOptions: "Επιλογές",

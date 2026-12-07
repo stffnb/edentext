@@ -1619,6 +1619,8 @@ const de: Messages = {
     tocUpdateChoose: 'Wählen Sie eine der folgenden Optionen aus:',
     tocUpdatePages: 'Nur Seitenzahlen aktualisieren',
     tocUpdateAll: 'Ganzes Verzeichnis aktualisieren',
+    updateFields: 'Felder aktualisieren',
+    updateFieldsTitle: 'Alle Felder aktualisieren',
     tocMaxLevel: 'Tiefste angezeigte Ebene',
     tocPageNumbers: 'Seitenzahlen anzeigen',
     insertCaption: 'Beschriftung',

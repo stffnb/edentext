@@ -58,6 +58,8 @@ export const DEFAULT_SHORTCUTS = {
   // Mod-Alt-<digit> (see editor/CLAUDE.md).
   footnote: 'Mod-Alt-f',
   endnote: 'Mod-Alt-d',
+  // Both word processors' Update Fields key.
+  updateFields: 'F9',
 
   // Application (window keydown in App.svelte)
   open: 'Mod-o',

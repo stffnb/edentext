@@ -1636,6 +1636,8 @@ const uk: Messages = {
     tocUpdateChoose: 'Виберіть один із таких варіантів:',
     tocUpdatePages: 'Оновити лише номери сторінок',
     tocUpdateAll: 'Оновити повністю',
+    updateFields: 'Оновити поля',
+    updateFieldsTitle: 'Оновити всі поля',
     tocMaxLevel: 'Найглибший рівень',
     tocPageNumbers: 'Показувати номери сторінок',
     noteOptions: 'Параметри',

@@ -141,6 +141,12 @@ export const STROKED = {
   headingNumbering: ['M2 3.5h1.5M3.5 7.5h2.5M5 11.5h3.5', 'M5.5 3.5h8M8 7.5h5.5M10.5 11.5h3'],
   // A turning arrow whose head sits on the end of its arc.
   update: ['M14 8a6 6 0 1 1-6-6c1.68 0 3.29.67 4.49 1.83L14 5.33', 'M14 2v3.33h-3.33'],
+  // A field's braces round the same turning arrow, small.
+  updateFields: [
+    'M5 2.5c-1.2 0-1.5.6-1.5 1.5v2c0 .8-.4 1.5-1.5 2 1.1.5 1.5 1.2 1.5 2v2c0 .9.3 1.5 1.5 1.5',
+    'M11 2.5c1.2 0 1.5.6 1.5 1.5v2c0 .8.4 1.5 1.5 2-1.1.5-1.5 1.2-1.5 2v2c0 .9-.3 1.5-1.5 1.5',
+    'M10 8.5a2 2 0 1 1-.6-1.4L10 7.6', 'M10 6v1.6H8.4',
+  ],
   caption: ['M2 2.5h12v7.5H2z', 'M2 13h7'],
   // A citation as it is set: a short reference between square brackets.
   citation: ['M6 3.5H4v9h2', 'M10 3.5h2v9h-2', 'M6.5 8h3'],

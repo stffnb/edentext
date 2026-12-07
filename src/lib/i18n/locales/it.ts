@@ -1619,6 +1619,8 @@ const it: Messages = {
     tocUpdateChoose: 'Scegli una delle opzioni seguenti:',
     tocUpdatePages: 'Aggiorna solo i numeri di pagina',
     tocUpdateAll: 'Aggiorna l\'intero indice',
+    updateFields: 'Aggiorna campi',
+    updateFieldsTitle: 'Aggiorna tutti i campi',
     tocMaxLevel: 'Livello più basso visualizzato',
     tocPageNumbers: 'Mostra i numeri di pagina',
     noteOptions: 'Opzioni',

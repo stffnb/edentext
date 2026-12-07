@@ -1623,6 +1623,8 @@ const ko: Messages = {
     tocUpdateChoose: '다음 중 하나를 선택하십시오.',
     tocUpdatePages: '페이지 번호만 업데이트',
     tocUpdateAll: '목차 전체 업데이트',
+    updateFields: '필드 업데이트',
+    updateFieldsTitle: '모든 필드 업데이트',
     tocMaxLevel: '표시할 최하위 수준',
     tocPageNumbers: '페이지 번호 표시',
     noteOptions: '옵션',

@@ -1636,6 +1636,8 @@ const ru: Messages = {
     tocUpdateChoose: 'Выберите один из следующих вариантов:',
     tocUpdatePages: 'Обновить только номера страниц',
     tocUpdateAll: 'Обновить целиком',
+    updateFields: 'Обновить поля',
+    updateFieldsTitle: 'Обновить все поля',
     tocMaxLevel: 'Самый глубокий уровень',
     tocPageNumbers: 'Показывать номера страниц',
     noteOptions: 'Параметры',

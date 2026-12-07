@@ -72,3 +72,35 @@ describe('inserting a cross-reference', () => {
     editor.destroy();
   });
 });
+
+// A reference follows its target once typing pauses, as the other live fields do, and a
+// pass that finds nothing new writes nothing — or every client of a session would echo it.
+describe('a cross-reference stays live', () => {
+  const settle = () => new Promise((r) => setTimeout(r, 450));
+  const heading: N = { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Intro text', marks: [{ type: 'bookmark', attrs: { name: 'h' } }] }] };
+  const ref = (format: string, name: string, text: string): N => ({ type: 'paragraph', content: [{ type: 'crossRef', attrs: { name, format, text } }] });
+
+  it('takes a renamed heading and a renumbered caption along, then goes quiet', async () => {
+    const editor = makeEditor(doc(ref('text', 'h', 'Intro text'), heading, { type: 'paragraph' }, caption));
+    const [target] = refTargets(editor.state.doc, 'figure', builtinStyleSheet(), DEFAULT_NOTE_SETTINGS);
+    editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+    editor.commands.insertCrossRef({ ...refRange(editor.state.doc, target, 'category-and-value'), format: 'category-and-value', kind: target.kind });
+    await settle();
+    expect(refs(editor)).toEqual([['text', 'Intro text'], ['category-and-value', 'Figure 1']]);
+
+    // Retitle the heading inside its bookmark, and put a new caption before the referenced one.
+    editor.commands.insertContentAt(9, ' to the');
+    let at = 0;
+    editor.state.doc.forEach((n, pos) => { if (n.type.name === 'paragraph' && !n.content.size && !at) at = pos; });
+    editor.commands.insertContentAt(at, caption);
+    await settle();
+    expect(refs(editor)).toEqual([['text', 'Intro to the text'], ['category-and-value', 'Figure 2']]);
+
+    let writes = 0;
+    editor.on('transaction', ({ transaction }) => { if (transaction.docChanged) writes++; });
+    editor.commands.updateFields();
+    await settle();
+    expect(writes).toBe(0);
+    editor.destroy();
+  });
+});
