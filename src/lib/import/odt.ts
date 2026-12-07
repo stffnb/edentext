@@ -508,19 +508,26 @@ export function applyUniformRunFont(attrs: Record<string, unknown>, content: Inl
 }
 
 // Text runs in several sizes: both word processors set a line by its own runs, so the
-// block's strut is the smallest (`natural` for a run without one), and the runs and
-// fields that rendered at `natural` keep it as a mark. Undefined where the runs agree.
-export function smallestRunStrut(content: InlineJson[], natural: string): string | undefined {
+// block's strut is the smallest (`natural` for a run without one). Every run and field then
+// states its size, unless block and run sit at `base` (the style's): one form however read.
+export function smallestRunStrut(content: InlineJson[], natural: string, base = natural): string | undefined {
+  const same = (a: string, b: string) => Math.abs(parseFloat(a) - parseFloat(b)) <= 0.05;
   const sizeOf = (n: InlineJson) => (n.marks ?? []).find((m) => m.type === 'textStyle')?.attrs?.fontSize as string | undefined;
   const sizes = content.filter((n) => n.type === 'text').map((n) => sizeOf(n) ?? natural);
-  if (sizes.every((s) => Math.abs(parseFloat(s) - parseFloat(sizes[0])) <= 0.05)) return undefined;
+  if (sizes.every((s) => same(s, sizes[0]))) return undefined;
   const least = sizes.reduce((a, b) => (parseFloat(b) < parseFloat(a) ? b : a));
-  if (Math.abs(parseFloat(least) - parseFloat(natural)) <= 0.05) return natural;
   for (const n of content) {
-    if (FONTLESS_INLINE.has(n.type) || sizeOf(n) != null) continue;
-    const ts = (n.marks ??= []).find((m) => m.type === 'textStyle');
-    if (ts) ts.attrs = { ...ts.attrs, fontSize: natural };
-    else n.marks.push({ type: 'textStyle', attrs: { fontSize: natural } });
+    if (FONTLESS_INLINE.has(n.type)) continue;
+    const size = sizeOf(n) ?? natural;
+    const ts = n.marks?.find((m) => m.type === 'textStyle');
+    if (!same(least, base) || !same(size, base)) {
+      if (ts) ts.attrs = { ...ts.attrs, fontSize: size };
+      else (n.marks ??= []).push({ type: 'textStyle', attrs: { fontSize: size } });
+    } else if (ts?.attrs?.fontSize != null) {
+      const { fontSize: _, ...rest } = ts.attrs;
+      if (Object.keys(rest).length) ts.attrs = rest;
+      else if (!(n.marks = n.marks!.filter((m) => m !== ts)).length) delete n.marks;
+    }
   }
   return least;
 }
@@ -2606,7 +2613,7 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   // only smaller text keeps a taller strut than LibreOffice sets.
   const markSize = lengthToPt(baseTextProps['fo:font-size']);
   if (markSize != null && Math.abs(markSize - defaults.fontSizePt) > 0.05) attrs.fontSize = formatPt(markSize);
-  const strut = smallestRunStrut(content, `${markSizePt ?? defaults.fontSizePt}pt`);
+  const strut = smallestRunStrut(content, `${markSizePt ?? defaults.fontSizePt}pt`, `${defaults.fontSizePt}pt`);
   if (strut && Math.abs(parseFloat(strut) - defaults.fontSizePt) > 0.05) attrs.fontSize = strut;
   else if (strut) delete attrs.fontSize;
   // Keep with next: a heading does that anyway (pageBreaks.ts). The style's rides the block

@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { zipSync, strToU8 } from 'fflate';
 import { importOdt } from '../../src/lib/import/odt';
+import { buildOdt } from '../../src/lib/export/odt';
+import { buildDocx } from '../../src/lib/export/docx';
+import { importDocx } from '../../src/lib/import/docx';
 
 // A footer paragraph whose style says 11pt but whose runs all say 10pt is a 10pt line,
 // as it is in the body: its style's size must not stay on the block as a floor. Runs of
@@ -43,5 +46,24 @@ describe('a paragraph whose runs differ in size', () => {
     const p = (read().content as any).content[1];
     expect(p.attrs?.fontSize).toBe('10pt');
     expect(p.content.map((n: any) => n.marks?.find((m: any) => m.type === 'textStyle')?.attrs?.fontSize)).toEqual(['14pt', '10pt']);
+  });
+});
+
+// The editor's own zone of mixed sizes: the first reading pins the unsized run at its own
+// size; reading that one's export again gives the same zone, in both formats.
+describe('a zone paragraph whose runs differ in size', () => {
+  const margins = { top: 2, bottom: 2, left: 2, right: 2 };
+  const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Body' }] }] };
+  const hfOf = (header: unknown) => ({ header, footer: null, headerFirst: null, footerFirst: null, differentFirstPage: false,
+    headerEven: null, footerEven: null, differentOddEven: false, sections: [], pageCount: 1 });
+  const header = { type: 'doc', content: [{ type: 'paragraph', content: [
+    { type: 'text', text: 'plain ' }, { type: 'text', text: 'small', marks: [{ type: 'textStyle', attrs: { fontSize: '10pt' } }] }] }] };
+  const size = (n: any) => n.marks?.find((m: any) => m.type === 'textStyle')?.attrs?.fontSize;
+  it.each([['odt', buildOdt, importOdt], ['docx', buildDocx, importDocx]] as const)('reads back stable through %s', async (_f, build, read) => {
+    const once = (read as any)(await (build as any)(doc, margins, 'portrait', hfOf(header))).header;
+    expect(once.content[0].attrs?.fontSize).toBe('10pt');
+    expect(once.content[0].content.map(size)).toEqual(['12pt', '10pt']);
+    const twice = (read as any)(await (build as any)(doc, margins, 'portrait', hfOf(once))).header;
+    expect(twice).toEqual(once);
   });
 });

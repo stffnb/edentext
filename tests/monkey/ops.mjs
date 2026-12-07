@@ -122,7 +122,7 @@ export function monkeyOn(page) {
   // The file the app saved, read back by the app's importer against the editor's document
   // (its paragraphs joined across a column or page merged, as the export merges them).
   const roundTrip = (bytes, ext) => ed(async ({ b64, ext }) => {
-    const [{ importOdt }, { importDocx }, { mergeJoinedParagraphsJson }, { normalize, firstDiff, stripFontHoist, stripBoxGrowth, stripBreakSpace, odtEffectFallback }, hfStore, { effectiveListLevel, defaultLevelBullet }, { withRenderedBoxHeights }] = await Promise.all([
+    const [{ importOdt }, { importDocx }, { mergeJoinedParagraphsJson }, { normalize, firstDiff, smallestStrut, stripFontHoist, stripBoxGrowth, stripBreakSpace, odtEffectFallback }, hfStore, { effectiveListLevel, defaultLevelBullet }, { withRenderedBoxHeights }] = await Promise.all([
       import('/src/lib/import/odt.ts'), import('/src/lib/import/docx.ts'), import('/src/lib/export/odt.ts'), import('/tests/normalize.ts'),
       import('/src/lib/storage/headerFooter.ts'), import('/src/lib/styles/listStyles.ts'), import('/src/lib/editor/extensions/textBox.ts')]);
     const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
@@ -264,19 +264,24 @@ export function monkeyOn(page) {
       headerFirst: loadHfDoc('header', 'first'), footerFirst: loadHfDoc('footer', 'first'),
       headerEven: loadHfDoc('header', 'even'), footerEven: loadHfDoc('footer', 'even'),
       differentFirstPage: loadDifferentFirstPage(), differentOddEven: loadDifferentOddEven() }, ...loadExtraHfSections()];
-    const zoneOf = (d) => (hfIsEmpty(d) ? null : stripFontHoist(normalize(structuredClone(d))));
+    // A held zone paragraph of several run sizes reads back as the importers read one
+    // (smallestStrut): its unsized runs state the size they rendered at.
+    const ownSize = (b) => (b.type === 'heading' ? null : b.attrs?.fontSize ?? `${resolveStyle(sheet, b.attrs?.styleName).text.fontSizePt ?? 12}pt`);
+    const zoneOfAs = (d, held) => (hfIsEmpty(d) ? null
+      : stripFontHoist(normalize(held ? smallestStrut(structuredClone(d), ownSize) : structuredClone(d))));
     // Only the variants a set's flags put in play: the file carries them nowhere else.
-    const zonesOf = (s) => {
+    const zonesOf = (s, held = false) => {
+      const zoneOf = (d) => zoneOfAs(d, held);
       const out = { header: zoneOf(s.header), footer: zoneOf(s.footer),
         differentFirstPage: !!s.differentFirstPage, differentOddEven: !!s.differentOddEven };
       if (out.differentFirstPage) { out.headerFirst = zoneOf(s.headerFirst); out.footerFirst = zoneOf(s.footerFirst); }
       if (out.differentOddEven) { out.headerEven = zoneOf(s.headerEven); out.footerEven = zoneOf(s.footerEven); }
       return out;
     };
-    const hfDiff = firstDiff(heldSets.map(zonesOf), (res.hfSections ?? []).map(zonesOf));
+    const hfDiff = firstDiff(heldSets.map((s) => zonesOf(s, true)), (res.hfSections ?? []).map((s) => zonesOf(s)));
     return { diff: firstDiff(heldFlat, flat(effListKinds(styled(res.content)))), hfDiff, warnings: res.warnings,
       held: JSON.stringify(held), read: JSON.stringify(res.content),
-      hfHeld: JSON.stringify(heldSets.map(zonesOf)), hfRead: JSON.stringify((res.hfSections ?? []).map(zonesOf)) };
+      hfHeld: JSON.stringify(heldSets.map((s) => zonesOf(s, true))), hfRead: JSON.stringify((res.hfSections ?? []).map((s) => zonesOf(s))) };
   }, { b64: Buffer.from(bytes).toString('base64'), ext });
   return { runCmd, docCheck, saveAs, roundTrip };
 }
