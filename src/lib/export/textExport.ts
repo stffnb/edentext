@@ -207,6 +207,15 @@ function sumCalc(value: string): string {
   });
 }
 
+// A font stack once per family: the editor's stacks repeat their fallbacks.
+function fontList(value: string): string {
+  const seen = new Set<string>();
+  return value.split(',').map((s) => s.trim()).filter((f) => {
+    const key = f.replace(/^["']|["']$/g, '').toLowerCase();
+    return f && !seen.has(key) && seen.add(key);
+  }).join(', ');
+}
+
 const LOGICAL: Record<string, [string, string]> = {
   'margin-inline-start': ['margin-left', 'margin-right'],
   'margin-inline-end': ['margin-right', 'margin-left'],
@@ -231,7 +240,7 @@ export function resolvedStyle(el: HTMLElement, global: VarResolver): string {
     let value = raw.includes('var(') ? substitute(raw, local, global) : raw;
     if (value == null) continue;
     value = sumCalc(value);
-    if (name === 'font-family') value = value.split(',').map((s) => s.trim()).filter(Boolean).join(', ');
+    if (name === 'font-family') value = fontList(value);
     if (!value.trim() || /var\(|round\(/.test(value)) continue;
     const physical = LOGICAL[name]?.[rtl ? 1 : 0] ?? name;
     if (/^0(?:px|pt)?$/.test(value) && physical !== name) continue;
@@ -261,7 +270,7 @@ export function selfContained(root: ParentNode, look: HtmlLook, keep: boolean): 
       const level = /^H(\d)$/.exec(el.tagName)?.[1];
       const base = level ? look.headings[+level] : null;
       const add: string[] = [];
-      const font = base?.fontFamily ?? look.body.fontFamily;
+      const font = fontList(base?.fontFamily ?? look.body.fontFamily);
       const size = base?.fontSize ?? look.body.fontSize;
       if (font && !/font-family/.test(style)) add.push(`font-family: ${font}`);
       if (size && !/font-size/.test(style)) add.push(`font-size: ${size}`);
@@ -331,7 +340,7 @@ export function htmlDocument(doc: PMNode, look: HtmlLook, meta: { title: string;
       cell.style.verticalAlign ||= 'top';
     }
   }
-  const body = `font-family: ${look.body.fontFamily}; font-size: ${look.body.fontSize}`;
+  const body = `font-family: ${fontList(look.body.fontFamily)}; font-size: ${look.body.fontSize}`;
   return `<!DOCTYPE html>
 <html lang="${escHtml(meta.lang)}"${meta.rtl ? ' dir="rtl"' : ''}>
 <head>

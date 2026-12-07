@@ -48,6 +48,8 @@ export function stepFontSize(editor: Editor, dir: 1 | -1): boolean {
   return chain.run();
 }
 
+const IS_MAC = typeof navigator !== 'undefined' && /Mac|iP(hone|ad)/.test(navigator.platform);
+
 // Text typed over a table selected whole leaves it, as a typed character does (tableMove.ts).
 const tableWhole = (e: Editor) => selectedTableNode(e.state.selection) != null;
 const typeChar = (e: Editor, text: string) => tableWhole(e) || e.chain().focus().insertContent(text).run();
@@ -76,6 +78,12 @@ const BINDINGS: Partial<Record<ShortcutId, Binding>> = {
   dateField: (e) =>
     e.chain().focus().insertDateTimeField({ kind: 'date', format: defaultDateFormat(locale()), fixed: false }).run(),
   updateFields: (e) => e.commands.updateFields(),
+  pastePlain: (e) => {
+    if (!IS_MAC || !navigator.clipboard?.readText) return false;
+    const view = e.view;
+    void navigator.clipboard.readText().then((text) => text && view.pasteText(text), () => {});
+    return true;
+  },
   timeField: (e) =>
     e.chain().focus().insertDateTimeField({ kind: 'time', format: DEFAULT_TIME_FORMAT, fixed: false }).run(),
 };

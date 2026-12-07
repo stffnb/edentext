@@ -49,6 +49,10 @@ export const DEFAULT_SHORTCUTS = {
   outlinePromote: `${OUTLINE}-ArrowLeft`,
   outlineDemote: `${OUTLINE}-ArrowRight`,
 
+  // Paste without formatting: native in Chromium and Firefox off the Mac as Ctrl+Shift+V,
+  // where it stays unbound; a Mac browser has no such key, so the editor reads the clipboard.
+  pastePlain: 'Mod-Shift-v',
+
   // Insert
   link: 'Mod-k',
   pageBreak: 'Mod-Enter',
