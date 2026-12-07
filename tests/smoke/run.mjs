@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { ROOT, MOD, checker, collectErrors, previewServer, openApp, answerUnsaved } from '../browser.mjs';
+import { checkSectionPdfs } from './pdfSections.mjs';
 
 const PORT = +(process.env.SMOKE_PORT ?? 4180);
 const { check, failures } = checker();
@@ -84,6 +85,8 @@ try {
   const pdf = await page.evaluate(() => ({ head: window.__pdfHead, size: window.__pdfSize }));
   check(pdf.head === '%PDF-' && pdf.size > 20_000,
     `PDF export produces a PDF (${Math.round(pdf.size / 1024)} KB)`);
+  // Each page on its own section's paper and with its zones; only Chromium prints to PDF.
+  if ((process.env.BROWSER ?? 'chromium') === 'chromium') await checkSectionPdfs({ browser, page, port: PORT, check });
 
   // Margin balloons: every card's content stays inside its box and the column inside the
   // page. An unwrapped button row once pushed "Edit" clean out of the balloon, and a
