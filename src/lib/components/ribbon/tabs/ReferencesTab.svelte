@@ -4,6 +4,7 @@
   import RibbonButton from '../RibbonButton.svelte';
   import CaptionDialog from '../../CaptionDialog.svelte';
   import BibliographyDialog from '../../BibliographyDialog.svelte';
+  import ManageSourcesDialog from '../../ManageSourcesDialog.svelte';
   import IndexUpdateDialog from '../../IndexUpdateDialog.svelte';
   import type { IndexKind } from '../../../editor/extensions/tableOfContents';
   import { anchored, clickOutside, isMenuOpen, toggleMenu, closeMenu } from '../menu.svelte';
@@ -31,6 +32,7 @@
   const INDEX_KINDS: IndexKind[] = ['toc', 'figures', 'tables', 'alphabetical', 'bibliography'];
   let captionOpen = $state(false);
   let citationOpen = $state(false);
+  let sourcesOpen = $state(false);
   let updateOpen = $state(false);
   let hasSelection = $derived(tick >= 0 && !!editor && !editor.state.selection.empty);
 
@@ -185,6 +187,14 @@
     disabled={!editor || !!hfActive}
     onclick={() => (citationOpen = true)}
   />
+  <RibbonButton
+    variant="small"
+    icon="sources"
+    cmd="manageSources"
+    label={t().bibliography.manage}
+    disabled={!editor || !!hfActive}
+    onclick={() => (sourcesOpen = true)}
+  />
   <div class="rb-menu-wrap" use:clickOutside={'citeStyle'}>
     <RibbonButton
       variant="small"
@@ -239,6 +249,7 @@
 
 <CaptionDialog bind:open={captionOpen} {editor} />
 <BibliographyDialog bind:open={citationOpen} {editor} />
+<ManageSourcesDialog bind:open={sourcesOpen} {editor} />
 <IndexUpdateDialog bind:open={updateOpen} onPick={(mode) => editor?.chain().focus().updateIndexes(mode).run()} />
 
 <style>

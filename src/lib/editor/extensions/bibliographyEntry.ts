@@ -83,6 +83,8 @@ declare module '@tiptap/core' {
       insertBibliographyEntry: (source: BibSource) => ReturnType;
       /** The source `identifier` names gets this record in every citation of it. */
       updateBibSource: (identifier: string, source: BibSource) => ReturnType;
+      /** Every citation of the source `identifier` names goes. */
+      deleteBibSource: (identifier: string) => ReturnType;
     };
   }
 }
@@ -171,6 +173,12 @@ export const BibliographyEntry = Node.create({
             if (node) tr.setNodeMarkup(e.pos, undefined, { ...node.attrs, identifier: next, type: source.type, fields: { ...source.fields } });
           }
         }
+        return hits.length > 0;
+      },
+      // A source is only on its citations, so deleting it deletes every one of them.
+      deleteBibSource: (identifier) => ({ tr, dispatch }) => {
+        const hits = bibliographyEntries(tr.doc).filter((e) => e.identifier === identifier.trim());
+        if (dispatch) for (const e of [...hits].reverse()) tr.delete(tr.mapping.map(e.pos), tr.mapping.map(e.pos + 1));
         return hits.length > 0;
       },
     };

@@ -161,6 +161,8 @@ export const STROKED = {
   caption: ['M2 2.5h12v7.5H2z', 'M2 13h7'],
   // A citation as it is set: a short reference between square brackets.
   citation: ['M6 3.5H4v9h2', 'M10 3.5h2v9h-2', 'M6.5 8h3'],
+  // A card of a source with a second one behind it: the document's source list.
+  sources: ['M3 3.5h7.5v9.5H3z', 'M5 6.5h3.5M5 9h3.5', 'M12.5 5.5v9H5'],
   // Lines shortening under a downward arrow, and a sigma for the formula.
   sortRows: ['M2 3.5h8M2 8h5.5M2 12.5h3', 'M12.5 4v9M10.4 10.9 12.5 13l2.1-2.1'],
   formula: ['M12 3H5l3.7 5.2L5 13h7'],

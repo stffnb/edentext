@@ -146,6 +146,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('references', 'noteOptions', (m) => m.ribbon.noteOptions),
   c('references', 'citation', (m) => m.ribbon.citation),
   c('references', 'citationStyle', (m) => m.bibliography.style),
+  c('references', 'manageSources', (m) => m.bibliography.manage),
   c('references', 'caption', (m) => m.ribbon.insertCaption),
   c('references', 'indexEntry', (m) => m.ribbon.indexEntry),
 

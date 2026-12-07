@@ -51,6 +51,14 @@ describe('bibliography', () => {
     editor.destroy();
   });
 
+  it('deletes a source with every citation of it', () => {
+    const editor = new Editor({ extensions, content: doc.toJSON() });
+    expect(editor.commands.deleteBibSource('KAF01')).toBe(true);
+    expect(bibliographyEntries(editor.state.doc).map((e) => e.identifier)).toEqual(['MEY99']);
+    expect(editor.commands.deleteBibSource('KAF01')).toBe(false);
+    editor.destroy();
+  });
+
   it('leaves out a field the source has not got', () => {
     expect(bibRowText({ identifier: 'X', type: 'misc', fields: { title: 'Nur ein Titel' } }))
       .toBe('X: Nur ein Titel');

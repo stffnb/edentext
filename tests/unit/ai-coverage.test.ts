@@ -464,7 +464,7 @@ const RIBBON: Record<string, Entry> = {
   tocOptions: same('tableOfContents.title'), tocUpdate: na('indexes update with the document'), updateFields: na('fields update with the document'),
   headingNumbering: check(['set_style', { name: 'Heading 1', heading_numbers: '1.1' }], () => true, '<h1>Title</h1>'),
   footnote: same('noteRef'), endnote: same('noteRef.kind'), noteOptions: check(page({ footnote_numbers: 'a' }), () => noteSettings().footnote.numFormat === 'a'),
-  citation: same('bibliographyEntry'), citationStyle: same('bibliographyEntry'),
+  citation: same('bibliographyEntry'), citationStyle: same('bibliographyEntry'), manageSources: same('bibliographyEntry'),
   caption: same('sequenceField'), indexEntry: same('indexEntry'),
   thesaurus: na('the model knows synonyms itself'), wordCount: na('the model reads the text and the page count'),
   autoCorrect: UI, newComment: same('mark:comment'), commentPlace: UI, prevComment: UI, nextComment: UI,

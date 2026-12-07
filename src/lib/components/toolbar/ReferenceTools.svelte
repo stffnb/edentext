@@ -4,6 +4,7 @@
   import IslandMenu from './IslandMenu.svelte';
   import CaptionDialog from '../CaptionDialog.svelte';
   import BibliographyDialog from '../BibliographyDialog.svelte';
+  import ManageSourcesDialog from '../ManageSourcesDialog.svelte';
   import IndexUpdateDialog from '../IndexUpdateDialog.svelte';
   import { closeMenu } from '../ribbon/menu.svelte';
   import { editField } from '../../editor/extensions/fieldEdit';
@@ -33,6 +34,7 @@
 
   let captionOpen = $state(false);
   let citationOpen = $state(false);
+  let sourcesOpen = $state(false);
   let updateOpen = $state(false);
 </script>
 
@@ -73,6 +75,7 @@
 
 <div class="toolbar-group">
   <IslandButton icon="citation" cmd="citation" title={hfActive ? t().toolbarExpanded.citationNotInHf : t().bibliography.title} disabled={!editor || !!hfActive} onclick={() => (citationOpen = true)} />
+  <IslandButton icon="sources" cmd="manageSources" title={t().bibliography.manage} disabled={!editor || !!hfActive} onclick={() => (sourcesOpen = true)} />
   <IslandMenu id="citeStyle" label={t().bibliography.style} cmd="citationStyle" title={bibliography ? t().bibliography.style : t().bibliography.styleNeedsIndex} disabled={!editor || !bibliography}>
     {#each CITATION_STYLES as cs}
       <button class:selected={bibliography?.style === cs} onclick={() => { closeMenu(); if (editor && bibliography) setIndexAttrs(editor, bibliography.pos, { citationStyle: cs }); }}>
@@ -91,6 +94,7 @@
 
 <CaptionDialog bind:open={captionOpen} {editor} />
 <BibliographyDialog bind:open={citationOpen} {editor} />
+<ManageSourcesDialog bind:open={sourcesOpen} {editor} />
 <IndexUpdateDialog bind:open={updateOpen} onPick={(mode) => editor?.chain().focus().updateIndexes(mode).run()} />
 
 <style>
