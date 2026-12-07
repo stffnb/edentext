@@ -1146,6 +1146,8 @@ const fr: Messages = {
     clearFormatting: 'Effacer la mise en forme',
     continueNumbering: 'Continuer la numérotation',
     restartNumbering: 'Recommencer la numérotation',
+    setNumberingValue: 'Définir la valeur de numérotation…',
+    numberingValueLabel: 'Numéro de cet élément',
   },
   about: {
     label: 'À propos d’EdenText',

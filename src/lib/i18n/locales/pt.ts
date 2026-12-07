@@ -1136,6 +1136,8 @@ const pt: Messages = {
     clearFormatting: 'Limpar formatação',
     continueNumbering: 'Continuar numeração',
     restartNumbering: 'Reiniciar numeração',
+    setNumberingValue: 'Definir valor de numeração…',
+    numberingValueLabel: 'Número deste item',
   },
   about: {
     label: 'Acerca do EdenText',

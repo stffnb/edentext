@@ -278,6 +278,29 @@ export function outerOrderedListAt(state: EditorState): { pos: number; node: Pro
   return null;
 }
 
+/** The outer ordered list's item at the caret and the number it shows, for Set Numbering Value. */
+export function numberingAt(state: EditorState): { listPos: number; list: ProseMirrorNode; index: number; value: number } | null {
+  const at = outerOrderedListAt(state);
+  if (!at) return null;
+  const $at = state.doc.resolve(at.pos + 1);
+  const index = state.selection.$from.index($at.depth);
+  const start = typeof at.node.attrs.start === 'number' ? at.node.attrs.start : 1;
+  return { listPos: at.pos, list: at.node, index, value: start + index };
+}
+
+/** Word's Set Numbering Value (LibreOffice's Restart At): the item at the caret shows
+ *  `value`. On the first item the list starts there; a later item starts a new list. */
+export function setNumberingValue(state: EditorState, value: number): Transaction | null {
+  const at = numberingAt(state);
+  if (!at || !Number.isInteger(value) || value < 0) return null;
+  const attrs = { ...at.list.attrs, start: value, continueNumbering: false };
+  const tr = state.tr;
+  if (at.index === 0) return tr.setNodeMarkup(at.listPos, undefined, attrs);
+  let itemPos = at.listPos + 1;
+  for (let i = 0; i < at.index; i++) itemPos += at.list.child(i).nodeSize;
+  return tr.split(itemPos, 1, [{ type: at.list.type, attrs }]);
+}
+
 // The named style governing the cursor's list (the outermost list's), for the
 // dropdowns' active state; null = none or not in a list.
 // A block made a list joins the list after it, and a join keeps the first list's attrs:

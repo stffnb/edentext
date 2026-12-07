@@ -66,6 +66,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('home', 'clearFormatting', (m) => m.toolbarExpanded.clearFormatting),
   c('home', 'bulletList', (m) => m.toolbar.bulletList),
   c('home', 'orderedList', (m) => m.toolbar.orderedList),
+  c('home', 'setNumberingValue', (m) => m.contextMenu.setNumberingValue, 'numberingMenu'),
   c('home', 'indentLess', (m) => m.toolbarExpanded.decreaseIndent),
   c('home', 'indentMore', (m) => m.toolbarExpanded.increaseIndent),
   c('home', 'formattingMarks', (m) => m.toolbarExpanded.formattingMarks),

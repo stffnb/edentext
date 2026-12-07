@@ -1157,6 +1157,8 @@ const pl: Messages = {
     clearFormatting: 'Wyczyść formatowanie',
     continueNumbering: 'Kontynuuj numerowanie',
     restartNumbering: 'Rozpocznij numerowanie od nowa',
+    setNumberingValue: 'Ustaw wartość numerowania…',
+    numberingValueLabel: 'Numer tego elementu',
   },
   about: {
     label: 'O programie EdenText',

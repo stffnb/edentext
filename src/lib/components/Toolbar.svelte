@@ -7,7 +7,8 @@
   import { BULLET_TYPES } from '../utils/bulletListTypes';
   import { effectiveOrderedTypeAt, inChapterHeading } from '../editor/extensions/orderedList';
   import { outlineIsEmpty } from '../styles/outlineNumbering';
-  import { listStyleNameAt } from '../editor/extensions/listStyle';
+  import { listStyleNameAt, numberingAt } from '../editor/extensions/listStyle';
+  import { askNumberingValue } from '../editor/numberingValue';
   import { formatOrdinal, orderedTypeDef, sampleDir } from '../utils/orderedListTypes';
   import type { ListStyle } from '../styles/listStyles';
   import { isInHeaderCell } from '../editor/extensions/tableHeaderRow';
@@ -495,6 +496,7 @@
           </button>
           <button
             class="ol-chevron"
+            data-cmd="numberingMenu"
             class:active={isOrderedList}
             onclick={() => toggleMenu('numbering')}
             title={t().toolbar.numberingStyle}
@@ -537,6 +539,9 @@
                 </button>
               {/each}
             {/if}
+            <button class="ol-option" data-cmd="setNumberingValue" disabled={!(tick >= 0 && editor && numberingAt(editor.state))} onclick={() => { closeMenu(); if (editor) void askNumberingValue(editor); }} role="menuitem">
+              <span class="ol-option-label">{t().contextMenu.setNumberingValue}</span>
+            </button>
             <button class="ol-option" onclick={manageListStyles} role="menuitem">
               <span class="ol-option-label">{t().styles.manageListStyles}</span>
             </button>

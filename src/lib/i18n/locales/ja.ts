@@ -1139,6 +1139,8 @@ const ja: Messages = {
     clearFormatting: '書式のクリア',
     continueNumbering: '番号を継続',
     restartNumbering: '番号を振り直す',
+    setNumberingValue: '番号の設定…',
+    numberingValueLabel: 'この項目の番号',
   },
   about: {
     label: 'EdenText について',

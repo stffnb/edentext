@@ -7,7 +7,11 @@ import ListItem from '@tiptap/extension-list-item';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { OrderedList } from '../../src/lib/editor/extensions/orderedList';
 import { extensions as fullExtensions } from '../../src/lib/editor/extensions';
-import { listNumberAt } from '../../src/lib/editor/extensions/listStyle';
+import { listNumberAt, setNumberingValue } from '../../src/lib/editor/extensions/listStyle';
+import { buildDocx } from '../../src/lib/export/docx';
+import { buildOdt } from '../../src/lib/export/odt';
+import { importDocx } from '../../src/lib/import/docx';
+import { importOdt } from '../../src/lib/import/odt';
 import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
 import { BulletList } from '../../src/lib/editor/extensions/bulletList';
 import { Indent } from '../../src/lib/editor/extensions/indent';
@@ -197,6 +201,22 @@ describe('a table inserted in a list', () => {
     expect(numberOf(ed, 'three')).toBe('4');
     ed.commands.undo();
     expect(numberOf(ed, 'three')).toBe('3');
+  });
+
+  // Word's Set Numbering Value: the first item restarts the list, a later one starts a new
+  // list there, and the value survives both formats.
+  it('sets the numbering value at the caret\'s item', async () => {
+    const ed = open([ol(li(p('one')), li(p('two')), li(p('three')))]);
+    caretIn(ed, 'one');
+    ed.view.dispatch(setNumberingValue(ed.state, 5)!);
+    caretIn(ed, 'three');
+    ed.view.dispatch(setNumberingValue(ed.state, 20)!);
+    expect(['one', 'two', 'three'].map((t) => numberOf(ed, t))).toEqual(['5', '6', '20']);
+    const starts = (doc: { content?: { type: string; attrs?: { start?: number } }[] }) =>
+      (doc.content ?? []).filter((n) => n.type === 'orderedList').map((n) => n.attrs?.start);
+    const json = ed.getJSON() as never;
+    expect(starts(importDocx(await buildDocx(json)).content as never)).toEqual([5, 20]);
+    expect(starts(importOdt(await buildOdt(json)).content as never)).toEqual([5, 20]);
   });
 
   it('cut below the first level, counts both levels on through an item without a label', () => {

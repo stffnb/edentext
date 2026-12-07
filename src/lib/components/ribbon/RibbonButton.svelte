@@ -21,6 +21,7 @@
     caretPrimary = false,
     onclick,
     onCaret,
+    caretCmd,
   }: {
     icon?: IconName;
     // The command search clicks the control by this id; see commands.ts.
@@ -40,6 +41,8 @@
     caretPrimary?: boolean;
     onclick?: (e: MouseEvent) => void;
     onCaret?: () => void;
+    // The command search's id for a split button's menu half, for a `via`.
+    caretCmd?: string;
   } = $props();
 
   const ICON_SIZE = { big: 28, small: 14, icon: 20 } as const;
@@ -74,6 +77,7 @@
       title={caretTitle ?? title}
       aria-haspopup="menu"
       aria-expanded={caretActive}
+      data-cmd={caretCmd}
       onclick={onCaret}
     >
       <Icon name="chevronDown" size={caretPrimary ? 16 : 10} />

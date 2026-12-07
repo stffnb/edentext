@@ -1152,6 +1152,8 @@ const ru: Messages = {
     clearFormatting: 'Очистить форматирование',
     continueNumbering: 'Продолжить нумерацию',
     restartNumbering: 'Начать нумерацию заново',
+    setNumberingValue: 'Задать начальное значение…',
+    numberingValueLabel: 'Номер этого пункта',
   },
   about: {
     label: 'О программе EdenText',

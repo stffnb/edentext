@@ -1152,6 +1152,8 @@ const el: Messages = {
     clearFormatting: "Απαλοιφή μορφοποίησης",
     continueNumbering: "Συνέχιση αρίθμησης",
     restartNumbering: "Επανεκκίνηση αρίθμησης",
+    setNumberingValue: 'Ορισμός τιμής αρίθμησης…',
+    numberingValueLabel: 'Αριθμός για αυτό το στοιχείο',
   },
   about: {
     label: "Πληροφορίες για το EdenText",

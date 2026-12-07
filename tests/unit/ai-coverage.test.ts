@@ -403,7 +403,7 @@ const RIBBON: Record<string, Entry> = {
   'textEffects-clear': same('clearFormatting'),
   highlight: same('mark:highlight'), fontColor: same('mark:textStyle.color'),
   clearFormatting: check([fmt({ bold: true }), fmt({ clear: true })], (d) => !hasMark('bold')(d)),
-  bulletList: same('bulletList'), orderedList: same('orderedList'),
+  bulletList: same('bulletList'), orderedList: same('orderedList'), setNumberingValue: same('orderedList.start'),
   indentMore: check(fmt({ from: 3, list: 'deeper' }), (d) => !!first(first(d, 'listItem')!, 'bulletList'), LIST), indentLess: check([fmt({ from: 3, list: 'deeper' }), fmt({ from: 3, list: 'shallower' })], (d) => !first(first(d, 'listItem')!, 'bulletList'), LIST),
   formattingMarks: UI, lineSpacing: same('paragraph.lineHeight'), lineSpacingOptions: same('paragraph.lineHeight'),
   'align-left': same('paragraph.textAlign'), 'align-center': same('paragraph.textAlign'), 'align-right': same('paragraph.textAlign'), 'align-justify': same('paragraph.textAlign'),

@@ -1138,6 +1138,8 @@ const zhHant: Messages = {
     clearFormatting: '清除格式',
     continueNumbering: '繼續編號',
     restartNumbering: '重新開始編號',
+    setNumberingValue: '設定編號值…',
+    numberingValueLabel: '此項目的編號',
   },
   about: {
     label: '關於 EdenText',

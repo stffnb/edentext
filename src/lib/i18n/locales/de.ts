@@ -1143,6 +1143,8 @@ const de: Messages = {
     clearFormatting: 'Formatierung löschen',
     continueNumbering: 'Nummerierung fortsetzen',
     restartNumbering: 'Nummerierung neu beginnen',
+    setNumberingValue: 'Nummerierungswert festlegen…',
+    numberingValueLabel: 'Nummer für diesen Eintrag',
   },
   about: {
     label: 'Über EdenText',

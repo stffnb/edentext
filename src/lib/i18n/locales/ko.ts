@@ -1139,6 +1139,8 @@ const ko: Messages = {
     clearFormatting: '모든 서식 지우기',
     continueNumbering: '번호 매기기 계속',
     restartNumbering: '1부터 다시 시작',
+    setNumberingValue: '번호 매기기 값 설정…',
+    numberingValueLabel: '이 항목의 번호',
   },
   about: {
     label: 'EdenText 정보',

@@ -1151,6 +1151,8 @@ const en = {
     clearFormatting: 'Clear Formatting',
     continueNumbering: 'Continue Numbering',
     restartNumbering: 'Restart Numbering',
+    setNumberingValue: 'Set Numbering Value…',
+    numberingValueLabel: 'Number for this item',
   },
   about: {
     label: 'About EdenText',

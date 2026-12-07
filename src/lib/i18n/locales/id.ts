@@ -1134,6 +1134,8 @@ const id: Messages = {
     clearFormatting: 'Hapus Pemformatan',
     continueNumbering: 'Lanjutkan Penomoran',
     restartNumbering: 'Mulai Ulang Penomoran',
+    setNumberingValue: 'Atur Nilai Penomoran…',
+    numberingValueLabel: 'Nomor untuk butir ini',
   },
   about: {
     label: 'Tentang EdenText',

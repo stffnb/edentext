@@ -1152,6 +1152,8 @@ const uk: Messages = {
     clearFormatting: 'Очистити форматування',
     continueNumbering: 'Продовжити нумерацію',
     restartNumbering: 'Почати нумерацію заново',
+    setNumberingValue: 'Задати початкове значення…',
+    numberingValueLabel: 'Номер цього пункту',
   },
   about: {
     label: 'Про EdenText',

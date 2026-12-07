@@ -1155,6 +1155,8 @@ const ar: Messages = {
     clearFormatting: 'مسح التنسيق',
     continueNumbering: 'متابعة الترقيم',
     restartNumbering: 'إعادة بدء الترقيم',
+    setNumberingValue: 'تعيين قيمة الترقيم…',
+    numberingValueLabel: 'الرقم الذي يبدأ به هذا البند',
   },
   about: {
     label: 'حول EdenText',

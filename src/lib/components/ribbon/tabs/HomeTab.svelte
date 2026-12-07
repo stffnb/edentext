@@ -22,7 +22,8 @@
   import { formatOrdinal, orderedTypeDef, orderedTypesFor, sampleDir, type OrderedListType } from '../../../utils/orderedListTypes';
   import { effectiveOrderedTypeAt, inChapterHeading } from '../../../editor/extensions/orderedList';
   import { outlineIsEmpty } from '../../../styles/outlineNumbering';
-  import { listStyleNameAt } from '../../../editor/extensions/listStyle';
+  import { listStyleNameAt, numberingAt } from '../../../editor/extensions/listStyle';
+  import { askNumberingValue } from '../../../editor/numberingValue';
   import type { ListStyle } from '../../../styles/listStyles';
   import { isInHeaderCell } from '../../../editor/extensions/tableHeaderRow';
   import { cellRegionText } from '../../../editor/extensions/tableStyle';
@@ -81,6 +82,7 @@
   let isOrderedList = $derived(tick >= 0 && !!editor
     && (editor.isActive('orderedList') || (inChapterHeading(editor.state) && !outlineIsEmpty(sheet.outline))));
   let align = $derived(tick >= 0 && editor ? shownAlign(editor.view) : '');
+  let canSetNumbering = $derived(tick >= 0 && !!editor && !!numberingAt(editor.state));
   // What the selection takes (a note has no alignment and no list, a selected table no list).
   let can = $derived(tick >= 0 && editor ? {
     bullet: editor.can().toggleBulletList(), ordered: editor.can().toggleOrderedList(),
@@ -365,7 +367,7 @@
         {/if}
       </div>
       <div class="rb-menu-wrap" use:clickOutside={'numbering'}>
-        <RibbonButton cmd="orderedList" icon="orderedList" title={t().toolbar.orderedList} active={isOrderedList} disabled={!can?.ordered} caret caretActive={isMenuOpen('numbering')} onclick={() => editor?.chain().focus().toggleOrderedList().run()} onCaret={() => toggleMenu('numbering')} />
+        <RibbonButton cmd="orderedList" caretCmd="numberingMenu" icon="orderedList" title={t().toolbar.orderedList} active={isOrderedList} disabled={!can?.ordered} caret caretActive={isMenuOpen('numbering')} onclick={() => editor?.chain().focus().toggleOrderedList().run()} onCaret={() => toggleMenu('numbering')} />
         {#if isMenuOpen('numbering')}
           <div class="ribbon-menu" use:anchored role="menu">
             <div class="rb-menu-label">{t().toolbar.numbering}</div>
@@ -382,6 +384,7 @@
                 </button>
               {/each}
             {/if}
+            <button data-cmd="setNumberingValue" disabled={!canSetNumbering} onclick={() => { closeMenu(); if (editor) void askNumberingValue(editor); }}>{t().contextMenu.setNumberingValue}</button>
             <button onclick={() => { closeMenu(); onManageStyles?.('list'); }}>{t().styles.manageListStyles}</button>
           </div>
         {/if}

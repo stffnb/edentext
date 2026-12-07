@@ -1137,6 +1137,8 @@ const zhHans: Messages = {
     clearFormatting: '清除格式',
     continueNumbering: '继续编号',
     restartNumbering: '重新开始编号',
+    setNumberingValue: '设置编号值…',
+    numberingValueLabel: '此项的编号',
   },
   about: {
     label: '关于 EdenText',
