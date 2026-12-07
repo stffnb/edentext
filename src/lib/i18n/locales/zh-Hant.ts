@@ -526,6 +526,8 @@ const zhHant: Messages = {
     empty: '尚無註解。選取一段文字即可新增。',
     reply: '回覆',
     edit: '編輯',
+    editReply: '編輯回覆',
+    removeReply: '刪除回覆',
     resolve: '標示為已解決',
     reopen: '重新開啟',
     showResolved: '顯示已解決',

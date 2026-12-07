@@ -528,6 +528,8 @@ const fr: Messages = {
     empty: 'Aucun commentaire pour le moment. Sélectionnez du texte et ajoutez-en un.',
     reply: 'Répondre',
     edit: 'Modifier',
+    editReply: 'Modifier la réponse',
+    removeReply: 'Supprimer la réponse',
     resolve: 'Résoudre',
     reopen: 'Rouvrir',
     showResolved: 'Afficher les résolus',

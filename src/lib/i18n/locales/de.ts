@@ -524,6 +524,8 @@ const de: Messages = {
     empty: 'Noch keine Kommentare. Text markieren und einen hinzufügen.',
     reply: 'Antworten',
     edit: 'Bearbeiten',
+    editReply: 'Antwort bearbeiten',
+    removeReply: 'Antwort löschen',
     resolve: 'Erledigt',
     reopen: 'Wieder öffnen',
     showResolved: 'Erledigte anzeigen',

@@ -527,6 +527,8 @@ const en = {
     empty: 'No comments yet. Select some text and add one.',
     reply: 'Reply',
     edit: 'Edit',
+    editReply: 'Edit reply',
+    removeReply: 'Delete reply',
     resolve: 'Resolve',
     reopen: 'Reopen',
     showResolved: 'Show resolved',

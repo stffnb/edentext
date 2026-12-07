@@ -538,6 +538,8 @@ const pl: Messages = {
     empty: 'Brak komentarzy. Zaznacz fragment tekstu i dodaj komentarz.',
     reply: 'Odpowiedz',
     edit: 'Edytuj',
+    editReply: 'Edytuj odpowiedź',
+    removeReply: 'Usuń odpowiedź',
     resolve: 'Rozwiąż',
     reopen: 'Otwórz ponownie',
     showResolved: 'Pokaż rozwiązane',

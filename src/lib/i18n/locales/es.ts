@@ -524,6 +524,8 @@ const es: Messages = {
     empty: 'Todavía no hay comentarios. Seleccione un texto y añada uno.',
     reply: 'Responder',
     edit: 'Editar',
+    editReply: 'Editar respuesta',
+    removeReply: 'Eliminar respuesta',
     resolve: 'Resolver',
     reopen: 'Reabrir',
     showResolved: 'Mostrar resueltos',

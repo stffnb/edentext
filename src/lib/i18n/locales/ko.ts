@@ -526,6 +526,8 @@ const ko: Messages = {
     empty: '메모가 없습니다. 텍스트를 선택한 다음 메모를 추가하십시오.',
     reply: '회신',
     edit: '편집',
+    editReply: '답글 편집',
+    removeReply: '답글 삭제',
     resolve: '해결',
     reopen: '다시 열기',
     showResolved: '해결된 메모 표시',

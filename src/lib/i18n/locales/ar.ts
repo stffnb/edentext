@@ -544,6 +544,8 @@ const ar: Messages = {
     empty: 'لا توجد تعليقات بعد. حدّد نصًا وأضف تعليقًا.',
     reply: 'رد',
     edit: 'تحرير',
+    editReply: 'تعديل الرد',
+    removeReply: 'حذف الرد',
     resolve: 'حل',
     reopen: 'إعادة فتح',
     showResolved: 'إظهار التعليقات التي تم حلها',

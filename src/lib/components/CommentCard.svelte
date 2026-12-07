@@ -31,20 +31,41 @@
   let replying = $state(false);
   let reply = $state('');
   let replyBox = $state<HTMLTextAreaElement | null>(null);
+  // The answer being rewritten, by its place in the thread; -1 for none.
+  let editingReply = $state(-1);
+  let replyDraft = $state('');
   // Anything being done in the card shows all of it; a resolved one not in use only its
   // head and first line, as both word processors fold a handled comment.
-  let full = $derived(!compact || editing || replying);
+  let full = $derived(!compact || editing || replying || editingReply >= 0);
   let folded = $derived(!full && c.resolved);
 
   function toggleEdit() {
     draft = c.text;
     editing = !editing;
+    editingReply = -1;
+  }
+
+  function toggleReplyEdit(i: number) {
+    replyDraft = c.replies[i]?.text ?? '';
+    editingReply = editingReply === i ? -1 : i;
+    editing = false;
+  }
+
+  function commitReply() {
+    if (editor) { editor.chain().editCommentReply(c.id, editingReply, replyDraft).run(); focusInPlace(editor.view); }
+    editingReply = -1;
+  }
+
+  function removeReply(i: number) {
+    if (editor) { editor.chain().removeCommentReply(c.id, i).run(); focusInPlace(editor.view); }
+    editingReply = -1;
   }
 
   // Leaving the card's box without a change hands the keys back to the text, as a change does.
   function stopEditing() {
     editing = false;
     replying = false;
+    editingReply = -1;
     reply = '';
     if (editor) focusInPlace(editor.view);
   }
@@ -126,8 +147,38 @@
 {#if full}
   {#each c.replies as r, i (i)}
     <div class="reply">
-      <div class="meta"><b style:color={authorColor(colors, r.author)}>{r.author || t().revisions.unknownAuthor}</b><span>{formatMoment(r.date)}</span></div>
-      <p class="body doc-quote" dir="auto">{r.text}</p>
+      <div class="head">
+        <div class="meta"><b style:color={authorColor(colors, r.author)}>{r.author || t().revisions.unknownAuthor}</b><span>{formatMoment(r.date)}</span></div>
+        <button
+          class="tool edit"
+          class:on={editingReply === i}
+          aria-label={t().comments.editReply}
+          title={t().comments.editReply}
+          aria-pressed={editingReply === i}
+          onclick={() => toggleReplyEdit(i)}
+        ><Icon name="pencil" size={14} /></button>
+        <button
+          class="tool remove"
+          aria-label={t().comments.removeReply}
+          title={t().comments.removeReply}
+          onclick={() => removeReply(i)}
+        ><Icon name="trash" size={14} /></button>
+      </div>
+      {#if editingReply === i}
+        <textarea
+          rows="1"
+          use:focus
+          use:autosize={replyDraft}
+          bind:value={replyDraft}
+          onkeydown={(e) => { if (e.key === 'Escape') stopEditing(); else if (isSubmitKey(e)) commitReply(); }}
+        ></textarea>
+        <div class="actions">
+          <button onclick={stopEditing}>{t().common.cancel}</button>
+          <button class="primary" onclick={commitReply}>{t().common.ok}</button>
+        </div>
+      {:else}
+        <p class="body doc-quote" dir="auto">{r.text}</p>
+      {/if}
     </div>
   {/each}
 {:else if c.replies.length}
@@ -159,7 +210,7 @@
     <button onclick={stopEditing}>{t().common.cancel}</button>
     <button class="primary" onclick={sendReply}>{t().comments.reply}</button>
   </div>
-{:else if !editing && !folded}
+{:else if !editing && editingReply < 0 && !folded}
   <div class="actions">
     <button onclick={async () => (replying = await ensureUserName())}>{t().comments.reply}</button>
   </div>
@@ -171,7 +222,7 @@
   .spinner { width: 10px; height: 10px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
   .head { display: flex; align-items: flex-start; gap: 2px; }
-  .head .card { flex: 1; min-width: 0; }
+  .head .card, .head .meta { flex: 1; min-width: 0; }
 
   .card {
     display: block;

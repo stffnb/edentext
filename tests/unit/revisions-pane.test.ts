@@ -73,6 +73,17 @@ describe('revisions for the reviewing pane', () => {
 
     editor.commands.replyToComment(first.id, { author: 'Grace', text: 'yes' });
     expect(shown()).toEqual([['around', 'one word here', 0], ['first', 'word', 1], ['second', 'word', 0]]);
+    // An answer is rewritten or taken out alone, keeping its author, date and the others.
+    editor.commands.replyToComment(first.id, { author: 'Ada', text: 'no' });
+    const thread = () => comments(editor.state.doc).find((c) => c.id === first.id)!.replies;
+    const date = thread()[0].date;
+    editor.commands.editCommentReply(first.id, 0, ' yes, surely ');
+    expect(thread()).toEqual([{ author: 'Grace', date, text: 'yes, surely' }, expect.objectContaining({ author: 'Ada', text: 'no' })]);
+    editor.commands.removeCommentReply(first.id, 1);
+    expect(thread().map((r) => r.text)).toEqual(['yes, surely']);
+    editor.commands.editCommentReply(first.id, 0, '  ');
+    expect(thread()).toEqual([]);
+    editor.commands.replyToComment(first.id, { author: 'Grace', text: 'yes' });
     editor.commands.removeComment(first.id);
     expect(shown()).toEqual([['around', 'one word here', 0], ['second', 'word', 0]]);
     editor.destroy();

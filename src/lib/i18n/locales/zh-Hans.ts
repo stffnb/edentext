@@ -525,6 +525,8 @@ const zhHans: Messages = {
     empty: '还没有批注。选中一段文字即可添加。',
     reply: '回复',
     edit: '编辑',
+    editReply: '编辑回复',
+    removeReply: '删除回复',
     resolve: '标记为已解决',
     reopen: '重新打开',
     showResolved: '显示已解决',

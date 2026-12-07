@@ -156,6 +156,10 @@ declare module '@tiptap/core' {
       updateComment: (id: string, patch: { text?: string; resolved?: boolean; replies?: CommentReply[] }) => ReturnType;
       /** Appends to the comment's thread, as the reply box in either review view does. */
       replyToComment: (id: string, reply: { author: string; text: string }) => ReturnType;
+      /** Rewrites answer `index` of the thread, keeping its author and date; empty text removes it. */
+      editCommentReply: (id: string, index: number, text: string) => ReturnType;
+      /** Takes answer `index` out of the thread; the comment and the other answers stay. */
+      removeCommentReply: (id: string, index: number) => ReturnType;
       removeComment: (id: string) => ReturnType;
       /** Marks these comments handled, or open again, as one step. */
       resolveComments: (ids: string[], resolved: boolean) => ReturnType;
@@ -250,6 +254,23 @@ export const Comment = Mark.create({
           return commands.updateComment(id, {
             replies: [...c.replies, { author: reply.author, text: reply.text.trim(), date: new Date().toISOString() }],
           });
+        },
+      editCommentReply:
+        (id, index, text) =>
+        ({ state, commands }) => {
+          const c = commentRanges(state.doc).find((r) => r.id === id);
+          const old = c?.replies[index];
+          if (!c || !old) return false;
+          if (!text.trim()) return commands.removeCommentReply(id, index);
+          if (text.trim() === old.text) return false;
+          return commands.updateComment(id, { replies: c.replies.map((r, i) => (i === index ? { ...r, text: text.trim() } : r)) });
+        },
+      removeCommentReply:
+        (id, index) =>
+        ({ state, commands }) => {
+          const c = commentRanges(state.doc).find((r) => r.id === id);
+          if (!c?.replies[index]) return false;
+          return commands.updateComment(id, { replies: c.replies.filter((_r, i) => i !== index) });
         },
       removeComment:
         (id) =>

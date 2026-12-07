@@ -524,6 +524,8 @@ const id: Messages = {
     empty: 'Belum ada komentar. Pilih teks, lalu tambahkan komentar.',
     reply: 'Balas',
     edit: 'Edit',
+    editReply: 'Edit balasan',
+    removeReply: 'Hapus balasan',
     resolve: 'Selesaikan',
     reopen: 'Buka kembali',
     showResolved: 'Tampilkan yang diselesaikan',

@@ -526,6 +526,8 @@ const ja: Messages = {
     empty: 'まだコメントがありません。テキストを選択して追加してください。',
     reply: '返信',
     edit: '編集',
+    editReply: '返信を編集',
+    removeReply: '返信を削除',
     resolve: '解決',
     reopen: 'もう一度開く',
     showResolved: '解決済みを表示',
