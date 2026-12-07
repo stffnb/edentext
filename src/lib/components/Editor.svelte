@@ -44,7 +44,8 @@ import { DEFAULT_LINE_GRID, type LineGrid } from '../storage/lineGrid';
 import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
   import Ruler from './Ruler.svelte';
   import VerticalRuler from './VerticalRuler.svelte';
-  import { withSectionProps } from './sectionSetup';
+  import { sectionAt, sectionCount, withSectionProps } from './sectionSetup';
+  import { pageSetup } from './pageSetupScope.svelte';
   import { reading } from '../collab/reading.svelte';
   import { saveDocument, loadDocument, markDocumentLoaded, docWithoutDefaults } from '../storage/autosave';
   import { IDB_SRC } from '../storage/imageStore';
@@ -430,6 +431,12 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
   // has scrolled to, so they change only when the caret moves to another page.
   let hfEditingPage = $state(1);
   let caretPage = $state(1);
+  // The section the page setup controls speak of: the edited zone's page's, else the caret's.
+  $effect(() => {
+    if (tick < 0 || !editor) return;
+    pageSetup.count = sectionCount(editor.state.doc);
+    pageSetup.section = hfActive ? pageBoxes[hfEditingPage - 1]?.section ?? 0 : sectionAt(editor.state);
+  });
 
   // Leaving a zone (Escape, its close button, the ribbon) hands the keys back to the body:
   // the caret where it was if that is on the zone's page, else at that page's start.

@@ -1670,6 +1670,8 @@ const fr: Messages = {
     indexEntryPrompt: 'Entrée d’index — le mot répertorié dans l’index :',
     indexEntryNeedsSelection: 'Sélectionnez le mot à placer dans l’index',
     thisSection: 'Cette section',
+    applyTo: 'Appliquer à',
+    wholeDocument: 'Tout le document',
     likeDocument: 'Comme le document',
     citation: 'Citation',
     tocOptions: 'Options',

@@ -2,7 +2,7 @@ import type { EditorState } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type { Editor } from '@tiptap/core';
 import { findColumns, DEFAULT_COLUMN_GAP_CM } from '../editor/extensions/columns';
-import { EMPTY_HF_SET, type HfSet, type PageSide } from '../storage/headerFooter';
+import { EMPTY_HF_SET, type HfDistances, type HfSet, type PageSide } from '../storage/headerFooter';
 import type { PageMargins } from '../storage/pageMargins';
 
 // Page setup both chromes edit: the section the cursor is in, its own page setup, the
@@ -44,6 +44,83 @@ export function withSectionProps(sections: HfSet[], section: number, props: Part
   const out = withSection(sections, section).slice();
   out[section - 1] = { ...out[section - 1], ...props };
   return out;
+}
+
+/** Whether a page setup change goes to the cursor's section or to every section. */
+export type SetupScope = 'document' | 'section';
+
+/** How many sections the body has: one more than its blocks carrying `sectionBreak`. */
+export function sectionCount(doc: PMNode): number {
+  let n = 1;
+  doc.forEach((node) => { if (node.attrs?.sectionBreak === true) n++; });
+  return n;
+}
+
+/** The set whose page setup section `section` (past the first) shows: its own, else the
+ *  last one there is, as the layers and the pass clamp. */
+export function shownSet(sections: HfSet[], section: number): HfSet | null {
+  return section > 0 && sections.length ? sections[Math.min(section, sections.length) - 1] : null;
+}
+
+/** The page setup the first section holds outside the sets, as far as a scope can split it. */
+export type DocSetup = { margins: PageMargins; distances: HfDistances; differentFirstPage: boolean; differentOddEven: boolean };
+export type SetupPatch = { margins?: Partial<PageMargins>; distances?: Partial<HfDistances>; differentFirstPage?: boolean; differentOddEven?: boolean };
+
+/** What section `section` shows of the scoped page setup. */
+export function setupOf(sections: HfSet[], section: number, doc: DocSetup): DocSetup {
+  const s = shownSet(sections, section);
+  if (!s) return doc;
+  return {
+    margins: s.margins ?? doc.margins, distances: s.distances ?? doc.distances,
+    differentFirstPage: s.differentFirstPage, differentOddEven: s.differentOddEven,
+  };
+}
+
+// A set for each of `count` sections, so a change to one never reaches a section that
+// only showed its set; the first made takes the document's flags, as its pages did.
+function everySection(sections: HfSet[], count: number, doc: DocSetup): HfSet[] {
+  if (sections.length >= count - 1) return sections;
+  const out = sections.slice();
+  if (!out.length) out.push({ ...linkedAfter(undefined), differentFirstPage: doc.differentFirstPage, differentOddEven: doc.differentOddEven });
+  return withSection(out, count - 1);
+}
+
+const patchSet = (s: HfSet, doc: DocSetup, p: SetupPatch, own: boolean): HfSet => {
+  const out = { ...s };
+  if (p.margins) {
+    if (own || s.margins) out.margins = { ...(s.margins ?? doc.margins), ...p.margins };
+    if (s.marginsFirst) out.marginsFirst = { ...s.marginsFirst, ...p.margins };
+  }
+  if (p.distances) {
+    if (own || s.distances) out.distances = { ...(s.distances ?? doc.distances), ...p.distances };
+    if (s.distancesFirst) out.distancesFirst = { ...s.distancesFirst, ...p.distances };
+  }
+  if (p.differentFirstPage != null) out.differentFirstPage = p.differentFirstPage;
+  if (p.differentOddEven != null) out.differentOddEven = p.differentOddEven;
+  return out;
+};
+
+/** Applies a page setup change to section `section` of `count`, or to all of them. A
+ *  section left out keeps what its pages show: where it took the document's value and the
+ *  first section changes, it gets that value as its own. */
+export function applySetup(sections: HfSet[], doc: DocSetup, section: number, count: number, scope: SetupScope, patch: SetupPatch): { sections: HfSet[]; doc: DocSetup } {
+  const nextDoc: DocSetup = {
+    margins: patch.margins ? { ...doc.margins, ...patch.margins } : doc.margins,
+    distances: patch.distances ? { ...doc.distances, ...patch.distances } : doc.distances,
+    differentFirstPage: patch.differentFirstPage ?? doc.differentFirstPage,
+    differentOddEven: patch.differentOddEven ?? doc.differentOddEven,
+  };
+  if (scope === 'document' || count < 2) {
+    return { sections: sections.map((s) => patchSet(s, doc, patch, false)), doc: nextDoc };
+  }
+  const all = everySection(sections, count, doc).slice();
+  if (section > 0) {
+    const i = Math.min(section, all.length) - 1;
+    all[i] = patchSet(all[i], doc, patch, true);
+    return { sections: all, doc };
+  }
+  const keep: SetupPatch = { ...(patch.margins ? { margins: {} } : {}), ...(patch.distances ? { distances: {} } : {}) };
+  return { sections: all.map((s) => patchSet(s, doc, keep, true)), doc: nextDoc };
 }
 
 /** How a section begins: on the same page, the next one, or the next right or left one. */

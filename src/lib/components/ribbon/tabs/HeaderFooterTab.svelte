@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SetupScopeChoice from '../../SetupScopeChoice.svelte';
   import type { Editor } from '@tiptap/core';
   import RibbonGroup from '../RibbonGroup.svelte';
   import RibbonButton from '../RibbonButton.svelte';
@@ -60,6 +61,7 @@
      editing depends on them, so they are read as often as they are set. -->
 <RibbonGroup label={t().ribbon.hfOptions}>
   <div class="hf-checks">
+    <SetupScopeChoice />
     <label class="check-row" data-cmd="differentFirstPage" title={t().toolbarExpanded.differentFirstPageHint}>
       <input type="checkbox" bind:checked={differentFirstPage} />
       {t().toolbarExpanded.differentFirstPage}

@@ -1663,6 +1663,8 @@ const ko: Messages = {
     indexEntryPrompt: '색인 항목(색인에 표시할 단어):',
     indexEntryNeedsSelection: '색인에 넣을 단어를 선택하십시오',
     thisSection: '현재 구역',
+    applyTo: '적용 대상',
+    wholeDocument: '문서 전체',
     likeDocument: '문서와 같게',
     citation: '인용',
     tocOptions: '옵션',

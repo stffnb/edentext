@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SetupScopeChoice from '../../SetupScopeChoice.svelte';
   import type { Editor } from '@tiptap/core';
   import RibbonGroup from '../RibbonGroup.svelte';
   import RibbonButton from '../RibbonButton.svelte';
@@ -186,6 +187,7 @@
     <RibbonButton variant="big" icon="settings" cmd="hfOptions" label={t().ribbon.hfOptions} title={t().toolbarExpanded.headerFooter} caret active={isMenuOpen('hfOptions')} onclick={() => toggleMenu('hfOptions')} />
     {#if isMenuOpen('hfOptions')}
       <div class="ribbon-menu" use:anchored role="menu">
+        <SetupScopeChoice />
         <label class="check-row" title={t().toolbarExpanded.differentFirstPageHint}>
           <input type="checkbox" bind:checked={differentFirstPage} />
           {t().toolbarExpanded.differentFirstPage}

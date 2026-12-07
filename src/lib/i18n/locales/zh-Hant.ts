@@ -1662,6 +1662,8 @@ const zhHant: Messages = {
     indexEntryPrompt: '索引項目——要列入索引的字詞：',
     indexEntryNeedsSelection: '請選取要列入索引的字詞',
     thisSection: '本節',
+    applyTo: '套用至',
+    wholeDocument: '整份文件',
     likeDocument: '與文件相同',
     citation: '引文',
     tocOptions: '選項',

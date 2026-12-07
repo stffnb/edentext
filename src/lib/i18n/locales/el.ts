@@ -1677,6 +1677,8 @@ const el: Messages = {
     indexEntryPrompt: "Καταχώρηση ευρετηρίου — η λέξη που θα εμφανίζεται στο ευρετήριο:",
     indexEntryNeedsSelection: "Επιλέξτε τη λέξη που θα καταχωρηθεί στο ευρετήριο",
     thisSection: "Αυτή η ενότητα",
+    applyTo: 'Εφαρμογή σε',
+    wholeDocument: 'Ολόκληρο το έγγραφο',
     likeDocument: "Όπως το έγγραφο",
     citation: "Παραπομπή",
     tocOptions: "Επιλογές",

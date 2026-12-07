@@ -1658,6 +1658,8 @@ const id: Messages = {
     indexEntryPrompt: 'Entri indeks — kata yang dicantumkan di indeks:',
     indexEntryNeedsSelection: 'Pilih kata yang akan dimasukkan ke indeks',
     thisSection: 'Bagian ini',
+    applyTo: 'Terapkan pada',
+    wholeDocument: 'Seluruh dokumen',
     likeDocument: 'Seperti dokumen',
     citation: 'Kutipan',
     tocOptions: 'Opsi',

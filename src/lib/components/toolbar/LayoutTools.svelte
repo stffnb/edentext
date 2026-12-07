@@ -1,4 +1,6 @@
 <script lang="ts">
+  import SetupScopeChoice from '../SetupScopeChoice.svelte';
+  import { pageSetup } from '../pageSetupScope.svelte';
   import { formatDecimal, parseDecimal } from '../../i18n/number';
   import type { Editor } from '@tiptap/core';
   import IslandButton from './IslandButton.svelte';
@@ -82,8 +84,10 @@
   const EDGES = ['top', 'bottom', 'left', 'right'] as const;
 
   const fmtCm = (v: number) => formatDecimal(v);
+  // The margins of the section the cursor is in, which the fields show and edit.
+  let shownMargins = $derived(pageSetup.shown.margins);
   // Mirrored, the left/right fields are the inner/outer pair and say so.
-  const mLabel = (edge: (typeof EDGES)[number]) => t().toolbarExpanded.margins[marginAxisLabel(edge, pageMargins)];
+  const mLabel = (edge: (typeof EDGES)[number]) => t().toolbarExpanded.margins[marginAxisLabel(edge, shownMargins)];
 
   function setMargins(next: PageMargins) {
     extraHfSections = spreadMargins(extraHfSections, pageMargins, next);
@@ -92,7 +96,7 @@
 
   function setMargin(edge: (typeof EDGES)[number], raw: string) {
     const v = parseDecimal(raw);
-    if (!isNaN(v)) setMargins({ ...pageMargins, [edge]: Math.min(10, Math.max(0, v)) });
+    if (!isNaN(v)) pageSetup.apply({ margins: { [edge]: Math.min(10, Math.max(0, v)) } });
   }
 
   // A typed width or height: the page takes the box, its orientation following the sides.
@@ -136,18 +140,19 @@
 <div class="toolbar-group">
   <IslandMenu id="margins" icon="margins" cmd="margins" title={t().toolbarExpanded.pageMargins} minWidth={230}>
     {#each MARGIN_PRESETS as p}
-      <button data-cmd={`margins-${p.key}`} onclick={() => { closeMenu(); setMargins(withMirrored(p.m, pageMargins.mirrored === true)); }}>
+      <button data-cmd={`margins-${p.key}`} onclick={() => { closeMenu(); pageSetup.apply({ margins: p.m }); }}>
         {t().ribbon.marginPresets[p.key]}
         <span class="menu-sub">{fmtCm(p.m.top)} / {fmtCm(p.m.left)} cm</span>
       </button>
     {/each}
     <hr />
+    <SetupScopeChoice />
     <div class="im-label">{t().toolbarExpanded.pageMargins}</div>
     <div class="im-grid">
       {#each EDGES as edge}
         <label class="im-field">
           <span>{mLabel(edge)}</span>
-          <input type="text" inputmode="decimal" value={fmtCm(pageMargins[edge])} title={t().toolbarExpanded.marginField(mLabel(edge))}
+          <input type="text" inputmode="decimal" value={fmtCm(shownMargins[edge])} title={t().toolbarExpanded.marginField(mLabel(edge))}
             onchange={(e) => setMargin(edge, e.currentTarget.value)} />
         </label>
       {/each}

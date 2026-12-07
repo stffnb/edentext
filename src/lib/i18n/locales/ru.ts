@@ -1676,6 +1676,8 @@ const ru: Messages = {
     indexEntryPrompt: 'Элемент указателя — слово, которое попадёт в указатель:',
     indexEntryNeedsSelection: 'Выделите слово для указателя',
     thisSection: 'Этот раздел',
+    applyTo: 'Применить к',
+    wholeDocument: 'Весь документ',
     likeDocument: 'Как в документе',
     citation: 'Ссылка на источник',
     tocOptions: 'Параметры',

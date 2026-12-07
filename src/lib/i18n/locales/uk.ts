@@ -1676,6 +1676,8 @@ const uk: Messages = {
     indexEntryPrompt: 'Елемент покажчика — слово, яке потрапить до покажчика:',
     indexEntryNeedsSelection: 'Виділіть слово для покажчика',
     thisSection: 'Цей розділ',
+    applyTo: 'Застосувати до',
+    wholeDocument: 'Весь документ',
     likeDocument: 'Як у документі',
     citation: 'Посилання на джерело',
     tocOptions: 'Параметри',

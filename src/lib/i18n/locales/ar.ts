@@ -1679,6 +1679,8 @@ const ar: Messages = {
     indexEntryPrompt: 'إدخال الفهرس، أي الكلمة التي ترد في الفهرس:',
     indexEntryNeedsSelection: 'حدّد الكلمة المراد إدراجها في الفهرس',
     thisSection: 'هذا المقطع',
+    applyTo: 'تطبيق على',
+    wholeDocument: 'المستند كله',
     likeDocument: 'مثل المستند',
     citation: 'اقتباس',
     tocOptions: 'الخيارات',

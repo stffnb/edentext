@@ -1682,6 +1682,8 @@ const pl: Messages = {
     indexEntryPrompt: 'Wpis indeksu – wyraz, który ma się znaleźć w indeksie:',
     indexEntryNeedsSelection: 'Zaznacz wyraz, który ma trafić do indeksu',
     thisSection: 'Ta sekcja',
+    applyTo: 'Zastosuj do',
+    wholeDocument: 'Cały dokument',
     likeDocument: 'Jak dokument',
     citation: 'Cytat',
     tocOptions: 'Opcje',

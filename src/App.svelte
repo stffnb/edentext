@@ -56,8 +56,9 @@
   import { OPEN_COMPARE_EVENT, OPEN_RECORD_LOCK_EVENT, recordChanges, recordLock, setRecordChanges, setRecordLock } from './lib/storage/trackChanges.svelte';
   import { DEFAULT_NOTE_SETTINGS, type NoteSettings } from './lib/storage/noteSettings';
   import { builtinStyleSheet, setFontClasses, visibleStyles, type StyleFamily, type StyleSheet } from './lib/styles/styleSheet';
-  import { withSection } from './lib/components/sectionSetup';
-  import { loadHfDoc, saveHfDoc, hfIsEmpty, spreadMargins, HF_ZONE_KEYS, EMPTY_HF_SET, loadExtraHfSections, saveExtraHfSections, loadHfPictures, linkZones, type HfDoc, type HfZone, type HfSet } from './lib/storage/headerFooter';
+  import { applySetup, setupOf, withSection, type DocSetup } from './lib/components/sectionSetup';
+  import { pageSetup } from './lib/components/pageSetupScope.svelte';
+  import { loadHfDoc, saveHfDoc, hfIsEmpty, spreadMargins, HF_ZONE_KEYS, EMPTY_HF_SET, loadExtraHfSections, saveExtraHfSections, loadHfPictures, linkZones, type HfDoc, type HfZone, type HfSet, type HfDistances } from './lib/storage/headerFooter';
   import { loadDocName, saveDocName, loadDocFormat, saveDocFormat, stripOdtExtension, docNameOfFile, sanitizeNameForFile, deriveFilename, filenameFor, loadDocProtected, saveDocProtected, loadDocFile, saveDocFile, type DocumentFormat } from './lib/storage/documentName';
   import { loadDocProperties, saveDocProperties, EMPTY_DOC_PROPERTIES, type DocProperties } from './lib/storage/docProperties';
   import { userName, setUserName } from './lib/storage/userName.svelte';
@@ -358,6 +359,25 @@
     documentLanguageOther = to.other as string | null;
   });
   for (const w of [layoutWatch, styleWatch, noteWatch, languageWatch]) $effect(() => noteState(w));
+
+  // The scoped page setup (margins, zone distances, first-page and odd/even zones): what
+  // the section in question shows, and a change going to it alone or to every section.
+  const docSetup = $derived<DocSetup>({
+    margins: layout.pageMargins, distances: layout.hfDistances,
+    differentFirstPage: layout.differentFirstPage, differentOddEven: layout.differentOddEven,
+  });
+  $effect(() => { pageSetup.shown = setupOf(extraHfSections, pageSetup.section, docSetup); });
+  // A distance field hands over both values; only the one that changed is the change.
+  const changedDistances = (v: HfDistances): Partial<HfDistances> =>
+    Object.fromEntries((['header', 'footer'] as const).filter((k) => v[k] !== pageSetup.shown.distances[k]).map((k) => [k, v[k]]));
+  pageSetup.apply = (patch) => {
+    const out = applySetup(extraHfSections, docSetup, pageSetup.section, pageSetup.count, pageSetup.scope, patch);
+    extraHfSections = out.sections;
+    if (patch.margins) layout.pageMargins = out.doc.margins;
+    if (patch.distances) layout.hfDistances = out.doc.distances;
+    layout.differentFirstPage = out.doc.differentFirstPage;
+    layout.differentOddEven = out.doc.differentOddEven;
+  };
 
   // What the assistant may set beside the text. An open zone editor keeps its own copy,
   // so it closes first; a first-page or even-page zone switches its variant on.
@@ -2241,9 +2261,9 @@
       bind:pageOrientation={layout.pageOrientation}
       bind:pageFormat={layout.pageFormat}
       bind:extraHfSections
-      bind:hfDistances={layout.hfDistances}
-      bind:differentFirstPage={layout.differentFirstPage}
-      bind:differentOddEven={layout.differentOddEven}
+      bind:hfDistances={() => pageSetup.shown.distances, (v) => pageSetup.apply({ distances: changedDistances(v) })}
+      bind:differentFirstPage={() => pageSetup.shown.differentFirstPage, (v) => pageSetup.apply({ differentFirstPage: v })}
+      bind:differentOddEven={() => pageSetup.shown.differentOddEven, (v) => pageSetup.apply({ differentOddEven: v })}
       bind:hyphenate={layout.hyphenate}
       bind:pageRtl={layout.pageRtl}
       bind:pageNumbering={layout.pageNumbering}
@@ -2576,9 +2596,9 @@
           bind:pageOrientation={layout.pageOrientation}
           bind:pageFormat={layout.pageFormat}
           bind:extraHfSections
-          bind:hfDistances={layout.hfDistances}
-          bind:differentFirstPage={layout.differentFirstPage}
-          bind:differentOddEven={layout.differentOddEven}
+          bind:hfDistances={() => pageSetup.shown.distances, (v) => pageSetup.apply({ distances: changedDistances(v) })}
+          bind:differentFirstPage={() => pageSetup.shown.differentFirstPage, (v) => pageSetup.apply({ differentFirstPage: v })}
+          bind:differentOddEven={() => pageSetup.shown.differentOddEven, (v) => pageSetup.apply({ differentOddEven: v })}
           bind:hyphenate={layout.hyphenate}
           bind:pageRtl={layout.pageRtl}
           bind:pageNumbering={layout.pageNumbering}

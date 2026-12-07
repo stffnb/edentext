@@ -14,6 +14,8 @@
   import { EMPTY_PAGE_DECOR, type PageDecor } from '../../../storage/pageDecor';
   import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../../../storage/lineNumbering';
   import PageDecorDialog from '../../PageDecorDialog.svelte';
+  import SetupScopeChoice from '../../SetupScopeChoice.svelte';
+  import { pageSetup } from '../../pageSetupScope.svelte';
   import { formatOrdinal } from '../../../utils/orderedListTypes';
   import { t } from '../../../i18n/i18n.svelte';
   import { shortcutHint } from '../../../editor/shortcuts';
@@ -90,14 +92,16 @@
   const EDGES = ['top', 'bottom', 'left', 'right'] as const;
 
   const fmtCm = (v: number) => formatDecimal(v);
+  // The margins of the section the cursor is in, which the fields show and edit.
+  let shownMargins = $derived(pageSetup.shown.margins);
 
   // Mirrored, the left/right fields are the inner/outer pair and say so.
-  const mLabel = (edge: (typeof EDGES)[number]) => t().toolbarExpanded.margins[marginAxisLabel(edge, pageMargins)];
+  const mLabel = (edge: (typeof EDGES)[number]) => t().toolbarExpanded.margins[marginAxisLabel(edge, shownMargins)];
 
   function setMargin(edge: (typeof EDGES)[number], raw: string) {
     const v = parseDecimal(raw);
     if (isNaN(v)) return;
-    setMargins({ ...pageMargins, [edge]: Math.min(10, Math.max(0, v)) });
+    pageSetup.apply({ margins: { [edge]: Math.min(10, Math.max(0, v)) } });
   }
   // A typed width or height: the page takes the box, its orientation following the sides.
   function setPageSize(side: 'w' | 'h', input: HTMLInputElement) {
@@ -153,12 +157,13 @@
     {#if isMenuOpen('margins')}
       <div class="ribbon-menu margin-menu" use:anchored role="menu">
         {#each MARGIN_PRESETS as p}
-          <button data-cmd={`margins-${p.key}`} onclick={() => { closeMenu(); setMargins(withMirrored(p.m, pageMargins.mirrored === true)); }}>
+          <button data-cmd={`margins-${p.key}`} onclick={() => { closeMenu(); pageSetup.apply({ margins: p.m }); }}>
             {t().ribbon.marginPresets[p.key]}
             <span class="menu-sub">{fmtCm(p.m.top)} / {fmtCm(p.m.left)} cm</span>
           </button>
         {/each}
         <hr />
+        <SetupScopeChoice />
         <div class="rb-menu-label">{t().toolbarExpanded.pageMargins}</div>
         <div class="margin-grid">
           {#each EDGES as edge}
@@ -167,7 +172,7 @@
               <input
                 type="text"
                 inputmode="decimal"
-                value={fmtCm(pageMargins[edge])}
+                value={fmtCm(shownMargins[edge])}
                 title={t().toolbarExpanded.marginField(mLabel(edge))}
                 onchange={(e) => setMargin(edge, (e.currentTarget as HTMLInputElement).value)}
               />

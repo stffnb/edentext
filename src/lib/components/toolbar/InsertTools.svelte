@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SetupScopeChoice from '../SetupScopeChoice.svelte';
   import type { Editor } from '@tiptap/core';
   import IslandButton from './IslandButton.svelte';
   import IslandMenu from './IslandMenu.svelte';
@@ -140,6 +141,7 @@
     <button data-cmd="pageCount-field" title={t().hf.pageCountTitle} onclick={() => { closeMenu(); insertPageField(editor, 'pageCount'); }}>{t().hf.pageCount}</button>
   </IslandMenu>
   <IslandMenu id="hfOptions" icon="settings" cmd="hfOptions" title={t().toolbarExpanded.headerFooter} minWidth={220}>
+    <SetupScopeChoice />
     <label class="im-row" data-cmd="differentFirstPage" title={t().toolbarExpanded.differentFirstPageHint}>
       <input type="checkbox" bind:checked={differentFirstPage} />
       {t().toolbarExpanded.differentFirstPage}
