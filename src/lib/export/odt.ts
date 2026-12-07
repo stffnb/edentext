@@ -56,6 +56,7 @@ import { CELL_FORMAT_SPECS, currencyParts, datePattern, isCellFormat, type CellF
 import { findFormat, renderFormat, odfNumberStyle, toDateValue, localeTag, DEFAULT_DATE_FORMAT, DEFAULT_TIME_FORMAT, type DtFormat } from '../utils/dateTime';
 import { parseLatex } from '../math/latex';
 import { mathmlDocument } from '../math/mathml';
+import { mapFirstBlockJson, opensSectionJson } from '../utils/sectionOpener';
 export { normalizeColor } from '../utils/color';
 import { AUTO_COLOR, normalizeColor } from '../utils/color';
 
@@ -531,8 +532,7 @@ function replaceSectionBreaks(doc: TiptapNode): TiptapNode {
   let index = 0;
   return {
     ...doc,
-    content: doc.content.map(child => {
-      if (child.attrs?.sectionBreak !== true) return child;
+    content: doc.content.map(top => !opensSectionJson(top) ? top : mapFirstBlockJson(top, (child) => {
       // A table holds no sentinel run, so it takes the resolved index as an attr and
       // applySectionMasterPages puts the master page on its own style instead.
       if (child.type === 'table') return { ...child, attrs: { ...child.attrs, sectionIndex: ++index } };
@@ -541,7 +541,7 @@ function replaceSectionBreaks(doc: TiptapNode): TiptapNode {
       const at = inner[0]?.type === 'text' && inner[0].text === PGB ? 1 : 0;
       const mark: TiptapNode = { type: 'text', text: `${SEC}${++index}${SEC}` };
       return { ...child, content: [...inner.slice(0, at), mark, ...inner.slice(at)] };
-    }),
+    })),
   };
 }
 

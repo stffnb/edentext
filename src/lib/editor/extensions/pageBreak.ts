@@ -4,6 +4,7 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import { AddMarkStep, RemoveMarkStep, ReplaceAroundStep, ReplaceStep } from '@tiptap/pm/transform';
 import { DEFAULT_SHORTCUTS } from '../shortcuts';
 import { changedRanges } from '../changedRanges';
+import { canOpenSection } from '../../utils/sectionOpener';
 import { isInTable } from './tableSelection';
 import { headerRowAttr, headerRowCount } from '../../utils/headerRows';
 
@@ -295,6 +296,12 @@ export const PageBreak = Extension.create({
         }
         state.doc.nodesBetween(from, to, (node, pos) => {
           if (node.isText) return false; // a text box holds blocks, so only a run is a dead end
+          // A section marker stands only where it opens one (utils/sectionOpener.ts), so
+          // the cursor's section, the pass and the exports count the same sections.
+          if (node.attrs.sectionBreak === true && !canOpenSection(state.doc, pos)) {
+            tr.setNodeMarkup(pos, undefined, { ...node.attrs, sectionBreak: null });
+            return;
+          }
           if (!node.attrs.breakBefore) return;
           const $pos = state.doc.resolve(pos);
           for (let d = $pos.depth; d >= 0; d--) {

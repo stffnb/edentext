@@ -16,6 +16,7 @@ import { importDocx } from '../../src/lib/import/docx';
 import { importOdt } from '../../src/lib/import/odt';
 import { buildOdt } from '../../src/lib/export/odt';
 import { docxOf } from '../docxFixture';
+import { EMPTY_HF_SET } from '../../src/lib/storage/headerFooter';
 
 // The break attr survives only where a file can hold it: a body block or a list item.
 type N = any;
@@ -242,6 +243,37 @@ describe('removing a break', () => {
     expect(removedSections(st.tr.join(5))).toEqual([1]);
     expect(removedSections(st.tr.delete(2, 13))).toEqual([1, 2]);
     expect(removedSections(st.tr.replaceWith(0, st.doc.content.size, st.schema.nodes.paragraph.create()))).toEqual([]);
+    ed.destroy();
+  });
+
+  it('counts the same sections for the cursor, the page setup and both files once an opener is in a list', async () => {
+    const { removedSections, sectionAt, sectionCount } = await import('../../src/lib/components/sectionSetup');
+    const { buildDocx } = await import('../../src/lib/export/docx');
+    const ed = await make(P2('one'), P2('two', { sectionBreak: true }), P2('three'));
+    // The opener becomes a list's first item: still section 1's opener, for every reader.
+    ed.commands.setTextSelection(7);
+    const before = ed.state;
+    let wrap: N = null;
+    ed.on('transaction', ({ transaction }) => { wrap ??= transaction; });
+    ed.commands.toggleBulletList();
+    expect(ed.getJSON().content?.[1].type).toBe('bulletList');
+    expect(removedSections(wrap)).toEqual([]);
+    expect(sectionCount(ed.state.doc)).toBe(sectionCount(before.doc));
+    ed.commands.setTextSelection(ed.state.doc.content.size - 2);
+    expect(sectionAt(ed.state)).toBe(1);
+    const sets = [EMPTY_HF_SET, { ...EMPTY_HF_SET, margins: { top: 3, bottom: 3, left: 4, right: 4 } }];
+    const hf = { header: null, footer: null, pageCount: 1, sections: sets };
+    const m = { top: 2, bottom: 2, left: 2, right: 2 };
+    for (const read of [importOdt(await buildOdt(ed.getJSON() as N, m, 'portrait', hf as never)), await importDocx(await buildDocx(ed.getJSON() as N, m, 'portrait', hf as never))]) {
+      expect(sectionCount(ed.schema.nodeFromJSON(read.content))).toBe(2);
+      expect(read.hfSections?.at(-1)?.margins?.left).toBeCloseTo(4, 1);
+    }
+    // A marker behind another item opens nothing, so it does not stay in the document.
+    const item = (text: string, attrs?: N): N => ({ type: 'listItem', content: [P2(text, attrs)] });
+    ed.commands.setContent({ type: 'doc', content: [P2('one'), { type: 'bulletList', content: [item('a'), item('b', { sectionBreak: true })] }] });
+    ed.commands.insertContentAt(1, 'x');
+    expect(JSON.stringify(ed.getJSON())).not.toContain('sectionBreak":true');
+    expect(sectionCount(ed.state.doc)).toBe(1);
     ed.destroy();
   });
 

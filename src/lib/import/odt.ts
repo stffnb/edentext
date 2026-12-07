@@ -2576,7 +2576,7 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   // A style:master-page-name switches the page master, which is how ODF gives a section
   // its own header/footer; the block that does it opens that section, and from it on
   // the blocks measure against that master's text width.
-  const master = kind === 'body' ? resolver.masterPageOf(styleName) : null;
+  const master = kind === 'body' || (kind === 'list' && leadsBodyList(el)) ? resolver.masterPageOf(styleName) : null;
   const opensSection = !!master && opensMaster(master, ctx);
   if (opensSection) {
     ctx.masterPages.push(master!);
@@ -4285,6 +4285,17 @@ function unbakeRegionColor(nodes: Node[], color: string): void {
 // Naming another master opens a section; naming the current one again does only where
 // that restarts something — its first page hands over, or it demands a side (probed:
 // every chapter reopening LibreOffice's Chapter Intro opens headless on a right page).
+// Whether a list paragraph is the first block of a list standing in the body: there it
+// can open a section with its list (utils/sectionOpener.ts), anywhere else it cannot.
+function leadsBodyList(el: Element): boolean {
+  let n: Element = el;
+  for (let up = n.parentElement; up; n = up, up = n.parentElement) {
+    if (up.localName === 'text' || up.localName === 'section') return n.localName === 'list';
+    if ((up.localName !== 'list' && up.localName !== 'list-item') || up.firstElementChild !== n) return false;
+  }
+  return false;
+}
+
 function opensMaster(master: string, ctx: Ctx): boolean {
   const current = ctx.masterPages[ctx.masterPages.length - 1] ?? ctx.leadingMaster;
   if (master !== current) return true;

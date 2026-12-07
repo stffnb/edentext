@@ -6,29 +6,20 @@ import { EMPTY_HF_SET, HF_ZONE_KEYS, type HfDistances, type HfDoc, type HfSet, t
 import type { PageFormat } from '../storage/pageFormat';
 import type { Orientation } from '../storage/pageOrientation';
 import type { PageMargins } from '../storage/pageMargins';
+import { opensSection, sectionAtPos, sectionOpeners } from '../utils/sectionOpener';
 
 // Page setup both chromes edit: the section the cursor is in, its own page setup, the
 // margin presets and the columns around the cursor.
 
-// A top-level block opens a section by carrying `sectionBreak`; an imported columns block
-// does through its first block, as the export and the pass count it.
-const opensSection = (node: PMNode): boolean =>
-  node.attrs?.sectionBreak === true || (node.type.name === 'columns' && node.firstChild?.attrs?.sectionBreak === true);
-
-/** The section the cursor is in: every top-level block opening one starts the next.
+/** The section the cursor is in (`utils/sectionOpener.ts` says what opens one).
  *  0 is the document's own first section, which has no HfSet of its own. */
 export function sectionAt(state: EditorState): number {
-  const at = state.selection.from;
-  let n = 0;
-  state.doc.forEach((node, pos) => {
-    if (pos < at && opensSection(node)) n++;
-  });
-  return n;
+  return sectionAtPos(state.doc, state.selection.from);
 }
 
 /** The sections (1 = the first one past the document's own) whose opener an edit took
- *  away: joined into the block before it or deleted. Not a document replaced whole, and
- *  not an opener that only moved into a list, where its marker stays. */
+ *  away: deleted, or joined into or moved behind another block, where it opens nothing.
+ *  Not a document replaced whole, and not an opener wrapped into a list it begins. */
 export function removedSections(tr: Transaction): number[] {
   if (!tr.docChanged) return [];
   const before = tr.before;
@@ -37,16 +28,12 @@ export function removedSections(tr: Transaction): number[] {
     return r.from === 0 && r.to === before.content.size;
   });
   if (whole) return [];
-  const marked = (doc: PMNode) => { let n = 0; doc.descendants((node) => { if (node.attrs?.sectionBreak === true) n++; }); return n; };
+  const after = new Set(sectionOpeners(tr.doc).map((o) => o.pos));
   const gone: number[] = [];
-  let i = 0;
-  before.forEach((node, pos) => {
-    if (!opensSection(node)) return;
-    i++;
-    const $at = tr.doc.resolve(tr.mapping.map(pos, 1));
-    if ($at.depth > 0 || !$at.nodeAfter || !opensSection($at.nodeAfter)) gone.push(i);
+  sectionOpeners(before).forEach((o, i) => {
+    if (!after.has(tr.mapping.map(o.pos, 1))) gone.push(i + 1);
   });
-  return gone.length && marked(before) - marked(tr.doc) === gone.length ? gone : [];
+  return gone.length && sectionCount(before) - sectionCount(tr.doc) === gone.length ? gone : [];
 }
 
 /** The first section's page setup, which the app holds outside the sets. */
@@ -114,7 +101,7 @@ export function withSectionProps(sections: HfSet[], section: number, props: Part
 /** Whether a page setup change goes to the cursor's section or to every section. */
 export type SetupScope = 'document' | 'section';
 
-/** How many sections the body has: one more than its blocks carrying `sectionBreak`. */
+/** How many sections the body has: one more than its openers. */
 export function sectionCount(doc: PMNode): number {
   let n = 1;
   doc.forEach((node) => { if (opensSection(node)) n++; });
@@ -194,14 +181,9 @@ export type SectionStart = 'continuous' | 'nextPage' | 'odd' | 'even';
 // The blocks that can open a section (pageBreak.ts gives them the attrs), top level only.
 const CARRIERS = new Set(['paragraph', 'heading', 'table', 'tableOfContents']);
 
-/** Where section `index` opens: the top-level block carrying its marker. */
+/** Where section `index` opens: the block carrying its marker. */
 function sectionOpener(state: EditorState, index: number): { pos: number; node: PMNode } | null {
-  let n = 0, found: { pos: number; node: PMNode } | null = null;
-  state.doc.forEach((node, pos) => {
-    if (found || !opensSection(node)) return;
-    if (++n === index) found = { pos, node };
-  });
-  return found;
+  return sectionOpeners(state.doc)[index - 1] ?? null;
 }
 
 /** How section `index` (past the first) begins. */

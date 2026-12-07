@@ -60,6 +60,7 @@ import { astToLatex } from '../math/latex';
 import { parseOmml, OMML_NS } from '../math/omml';
 import { borderValue, type BorderLine } from '../editor/extensions/tableCellBorders';
 import { atLeastValue } from '../utils/lineSpacing';
+import { firstBlockJson } from '../utils/sectionOpener';
 
 // Warnings are the English catalog text; localizeImportMessage maps them at display time.
 const WARN = en.importWarn;
@@ -388,7 +389,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
       // so a section opening with anything else is not modelled as one and keeps the
       // previous section's page setup. Marking a later block instead would break the page
       // inside the section and leave two sections on one page, which the grid cannot draw.
-      const first = inner[0];
+      const first = firstBlockJson(inner[0]);
       if (first && SECTION_CARRIERS.has(first.type)) {
         first.attrs = { ...(first.attrs ?? {}), sectionBreak: true };
         if (sectionStartsNewPage(sect)) first.attrs.breakBefore = 'page';

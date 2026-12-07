@@ -25,6 +25,7 @@ import { BAR_STRIP_CM, commentListHtml, esc, markReviewBlocks, printedComments, 
 const DEFAULT_COMMENT_LABELS: CommentLabels = { heading: 'Comments', onPage: (n) => `Page ${n}` };
 import globalCss from '../../styles/global.css?inline';
 import editorCss from '../../styles/editor.css?inline';
+import { sectionOpenerEl } from '../utils/sectionOpener';
 import { controlText, type ContentControlAttrs } from '../editor/extensions/contentControl';
 
 const PAGE_GAP = 20; // must match pageBreaks.ts / editor.css --page-gap
@@ -845,7 +846,7 @@ function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number): str
   let index = 0;
   let name = '';
   for (const el of Array.from(host.children) as HTMLElement[]) {
-    const head = el.matches('[data-section-break="true"]') ? el : el.querySelector<HTMLElement>(':scope > [data-section-break="true"]:first-child');
+    const head = sectionOpenerEl(el);
     if (head && index < sets.length) {
       const set = sets[index++];
       const own = paperOf(set);

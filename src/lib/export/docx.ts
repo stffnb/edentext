@@ -76,6 +76,7 @@ import { builtinStyleSheet, DEFAULT_STYLE, fontClass, resolveStyle, type Style, 
 import { parseTableLook, regionText, type TableStyle } from '../styles/tableStyles';
 import { findFormat, renderFormat, docxPicture, localeTag, DEFAULT_DATE_FORMAT, DEFAULT_TIME_FORMAT } from '../utils/dateTime';
 import { parseLatex } from '../math/latex';
+import { firstBlockJson, opensSectionJson } from '../utils/sectionOpener';
 import { ommlDocument, OMML_NS } from '../math/omml';
 import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
 
@@ -3779,12 +3780,7 @@ type BodyGroup = {
   children: (Paragraph | Table | TableOfContents)[];
 };
 
-// A block carrying `sectionBreak` opens the next section — on import it may already sit
-// inside a columns node, so its first child counts too.
-function startsSection(node: TiptapNode): boolean {
-  if (node.attrs?.sectionBreak === true) return true;
-  return node.type === 'columns' && node.content?.[0]?.attrs?.sectionBreak === true;
-}
+const startsSection = (node: TiptapNode): boolean => opensSectionJson(node);
 
 // `widthCm(section)`: the text width the section's blocks are sized against.
 function bodyGroups(content: TiptapNode[], num: Numbering, widthCm: (section: number) => number): BodyGroup[] {
@@ -4223,8 +4219,7 @@ export async function buildDocx(
   const opensPage: boolean[] = [false];
   for (const node of body) {
     if (!startsSection(node)) continue;
-    const opener = node.type === 'columns' ? node.content?.[0] : node;
-    opensPage.push(opener?.attrs?.breakBefore === 'page');
+    opensPage.push(firstBlockJson(node)?.attrs?.breakBefore === 'page');
   }
 
   // The index fields carry the editor's rows as their cached result; still ask the
