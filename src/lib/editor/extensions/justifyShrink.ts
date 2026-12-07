@@ -198,8 +198,11 @@ export const JustifyShrink = Extension.create({
     let rafId: number | null = null;
     let forced = 0;
     let seenForced = 0;
-    // A block's spans hold while the block and the layout widths do.
-    let cache = new WeakMap<PmNode, Span[]>();
+    // A block's spans hold while the block and its width do: pagination insets a section's
+    // blocks after they were measured (mirrored or section margins), so the width is checked.
+    let cache = new WeakMap<PmNode, { spans: Span[]; width: number | null }>();
+    let placed = 0;
+    let seenPlaced = 0;
     // Which of the two the spans were measured for.
     let mode = '';
     return [
@@ -211,6 +214,7 @@ export const JustifyShrink = Extension.create({
             const next = tr.getMeta(justifyShrinkKey) as DecorationSet | undefined;
             if (next) return next;
             if (tr.getMeta(FORCE_PAGE_RECALC) && !tr.getMeta(LAYOUT_ANSWER)) forced++;
+            if (tr.getMeta(pageBreakKey)) placed++;
             return old.map(decoMapping(tr), tr.doc);
           },
         },
@@ -236,22 +240,34 @@ export const JustifyShrink = Extension.create({
             const scale = dom.offsetWidth ? dom.getBoundingClientRect().width / dom.offsetWidth : 1;
             if (!scale) return;
             const decos: Decoration[] = [];
+            // A block measured under its own stale spacing (set for another width, its lines
+            // wrapped by it) reads again once that spacing is gone, in the next frame.
+            let retry = false;
             try {
               view.state.doc.descendants((node, pos) => {
                 if (!node.isTextblock) return true;
-                let spans = cache.get(node);
-                if (!spans) {
+                let hit = cache.get(node);
+                const el = hit?.width == null ? null : view.nodeDOM(pos);
+                const width = el instanceof HTMLElement ? Math.round(el.getBoundingClientRect().width / scale * 100) : null;
+                if (hit && hit.width !== width) hit = undefined;
+                if (!hit) {
                   const el = view.nodeDOM(pos);
                   if (!(el instanceof HTMLElement)) return false;
                   const cs = getComputedStyle(el);
-                  if (cs.textAlign !== 'justify' || cs.direction === 'rtl') return false;
+                  if (cs.textAlign !== 'justify' || cs.direction === 'rtl') {
+                    cache.set(node, { spans: [], width: null });
+                    return false;
+                  }
                   let broken = false;
                   node.forEach((c) => { if (c.type.name === 'hardBreak') broken = true; });
-                  spans = broken ? (breaks ? measureBreakLines(view, node, pos, el, scale) : [])
-                    : on ? measureBlock(view, node, pos, el, scale, live.find(pos, pos + node.nodeSize).length > 0) : [];
-                  cache.set(node, spans);
+                  const own = live.find(pos, pos + node.nodeSize).length > 0;
+                  const spans = broken ? (breaks ? measureBreakLines(view, node, pos, el, scale) : [])
+                    : on ? measureBlock(view, node, pos, el, scale, own) : [];
+                  hit = { spans, width: Math.round(el.getBoundingClientRect().width / scale * 100) };
+                  if (broken && own && !spans.length) retry = true;
+                  else cache.set(node, hit);
                 }
-                for (const [f, t, px] of spans) decos.push(Decoration.inline(pos + f, pos + t, { style: `word-spacing:${px}px` }, { px }));
+                for (const [f, t, px] of hit.spans) decos.push(Decoration.inline(pos + f, pos + t, { style: `word-spacing:${px}px` }, { px }));
                 return false;
               });
             } catch { return; }
@@ -263,6 +279,7 @@ export const JustifyShrink = Extension.create({
               .setMeta(FORCE_PAGE_RECALC, true)
               .setMeta(LAYOUT_ANSWER, true)
               .setMeta('addToHistory', false));
+            if (retry) schedule();
           };
           const schedule = () => {
             if (rafId !== null) cancelAnimationFrame(rafId);
@@ -271,9 +288,10 @@ export const JustifyShrink = Extension.create({
           schedule();
           return {
             update(_v, prev) {
-              if (prev.doc === view.state.doc && forced === seenForced) return;
+              if (prev.doc === view.state.doc && forced === seenForced && placed === seenPlaced) return;
               if (forced !== seenForced) cache = new WeakMap();
               seenForced = forced;
+              seenPlaced = placed;
               schedule();
             },
             destroy() {
