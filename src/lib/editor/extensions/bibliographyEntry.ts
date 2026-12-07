@@ -81,6 +81,8 @@ declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     bibliographyEntry: {
       insertBibliographyEntry: (source: BibSource) => ReturnType;
+      /** The source `identifier` names gets this record in every citation of it. */
+      updateBibSource: (identifier: string, source: BibSource) => ReturnType;
     };
   }
 }
@@ -159,6 +161,18 @@ export const BibliographyEntry = Node.create({
           attrs: { identifier, type: source.type, fields: source.fields },
         });
       },
+      updateBibSource: (identifier, source) => ({ tr, dispatch }) => {
+        const next = source.identifier.trim();
+        if (!next) return false;
+        const hits = bibliographyEntries(tr.doc).filter((e) => e.identifier === identifier.trim());
+        if (dispatch) {
+          for (const e of hits) {
+            const node = tr.doc.nodeAt(e.pos);
+            if (node) tr.setNodeMarkup(e.pos, undefined, { ...node.attrs, identifier: next, type: source.type, fields: { ...source.fields } });
+          }
+        }
+        return hits.length > 0;
+      },
     };
   },
 });
@@ -211,14 +225,20 @@ export function bibliographyEntries(doc: PMNode): BibEntry[] {
  */
 export function bibliographyRows(entries: BibSource[], style: CitationStyle = 'key'): { identifier: string; text: string }[] {
   const rank = sourceRanks(entries);
-  const seen = new Set<string>();
-  const out: { identifier: string; text: string }[] = [];
+  return bibSources(entries).map((e) => ({ identifier: e.identifier, text: formatBibRow(e, style, rank.get(e.identifier) ?? 0) }));
+}
+
+const filled = (s: BibSource): number => Object.values(s.fields ?? {}).filter((v) => String(v ?? '').trim()).length;
+
+/** One record per source, in the order first cited: the fullest of its citations, so a
+ *  citation that names only the short name never empties the source's row. */
+export function bibSources<T extends BibSource>(entries: T[]): T[] {
+  const best = new Map<string, T>();
   for (const e of entries) {
-    if (seen.has(e.identifier)) continue;
-    seen.add(e.identifier);
-    out.push({ identifier: e.identifier, text: formatBibRow(e, style, rank.get(e.identifier) ?? 0) });
+    const had = best.get(e.identifier);
+    if (!had || filled(e) > filled(had)) best.set(e.identifier, e);
   }
-  return out;
+  return [...best.values()];
 }
 
 export function bibRowText(source: BibSource, style: CitationStyle = 'key'): string {

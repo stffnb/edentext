@@ -43,7 +43,7 @@ import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type Con
 import { sanitizeBookmarkName, stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookmark';
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
 import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind } from '../editor/extensions/tableOfContents';
-import { citationText, DOCX_BIB_FIELD, DOCX_SOURCE_TYPE, type BibSource } from '../editor/extensions/bibliographyEntry';
+import { bibSources, citationText, DOCX_BIB_FIELD, DOCX_SOURCE_TYPE, type BibSource } from '../editor/extensions/bibliographyEntry';
 import { DOCX_STYLE_NAME, isCitationStyle, type CitationStyle } from '../utils/citationStyle';
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
 import { parseBorderAttr, type BorderLine, type BorderSide } from '../editor/extensions/tableCellBorders';
@@ -265,6 +265,12 @@ let docZoneLists: { reference: string; instance: number }[] | null = null;
 // The sources cited, one per tag in document order — Word keeps them in a custom-XML
 // part and the CITATION fields only name the tag. Module-level like docFormulas.
 let docSources: BibSource[] = [];
+// A source cited more than once keeps the fullest record its citations carry.
+const addDocSource = (source: BibSource): void => {
+  const i = docSources.findIndex((s) => s.identifier === source.identifier);
+  if (i < 0) docSources.push(source);
+  else docSources[i] = bibSources([docSources[i], source])[0];
+};
 
 // The document's citation style: its bibliography index carries it, as in both formats.
 function docCitationStyle(node: TiptapNode): CitationStyle {
@@ -1158,13 +1164,7 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
       // text the reader sees. applyBibliographyDocx writes the source itself.
       const identifier = String(node.attrs?.identifier ?? '').trim();
       if (identifier) {
-        if (!docSources.some(s => s.identifier === identifier)) {
-          docSources.push({
-            identifier,
-            type: String(node.attrs?.type ?? 'misc'),
-            fields: (node.attrs?.fields ?? {}) as Record<string, string>,
-          });
-        }
+        addDocSource({ identifier, type: String(node.attrs?.type ?? 'misc'), fields: (node.attrs?.fields ?? {}) as Record<string, string> });
         const shown = String(node.attrs?.text || citationText(identifier));
         out.push(new SimpleField(`CITATION "${docxTag(identifier)}"`, shown));
       }
@@ -1728,13 +1728,7 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
       // applyBibliographyDocx (running after the boxes are packed) writes out.
       const identifier = String(child.attrs?.identifier ?? '').trim();
       if (identifier) {
-        if (!docSources.some(s => s.identifier === identifier)) {
-          docSources.push({
-            identifier,
-            type: String(child.attrs?.type ?? 'misc'),
-            fields: (child.attrs?.fields ?? {}) as Record<string, string>,
-          });
-        }
+        addDocSource({ identifier, type: String(child.attrs?.type ?? 'misc'), fields: (child.attrs?.fields ?? {}) as Record<string, string> });
         const shown = String(child.attrs?.text || citationText(identifier));
         runs += `<w:fldSimple w:instr="${escapeXml(`CITATION "${docxTag(identifier)}"`)}"><w:r>` +
           `${runProps(child.marks)}<w:t xml:space="preserve">${escapeXml(shown)}</w:t></w:r></w:fldSimple>`;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getSchema } from '@tiptap/core';
+import { Editor, getSchema } from '@tiptap/core';
 import { Node as PMNode } from '@tiptap/pm/model';
 import { zipSync, strToU8 } from 'fflate';
 import { extensions } from '../../src/lib/editor/extensions';
@@ -34,6 +34,21 @@ describe('bibliography', () => {
       { identifier: 'KAF01', text: 'KAF01: Kafka, Franz, Der Process, 1925' },
       { identifier: 'MEY99', text: 'MEY99: Meyer, Anna, Zur Sache, 1999' },
     ]);
+  });
+
+  it('takes a source\'s fullest record, not a bare citation before it', () => {
+    const bare = PMNode.fromJSON(schema, { type: 'doc', content: [
+      { type: 'paragraph', content: [cite('KAF01', 'book', {}), cite('KAF01', 'book', KAF)] },
+    ] });
+    expect(bibliographyRows(bibliographyEntries(bare))).toEqual([{ identifier: 'KAF01', text: 'KAF01: Kafka, Franz, Der Process, 1925' }]);
+  });
+
+  it('changes a source in every citation of it', () => {
+    const editor = new Editor({ extensions, content: doc.toJSON() });
+    editor.commands.updateBibSource('KAF01', { identifier: 'KAF25', type: 'book', fields: { ...KAF, year: '1926' } });
+    const entries = bibliographyEntries(editor.state.doc);
+    expect(entries.map((e) => [e.identifier, e.fields.year])).toEqual([['KAF25', '1926'], ['MEY99', '1999'], ['KAF25', '1926']]);
+    editor.destroy();
   });
 
   it('leaves out a field the source has not got', () => {
