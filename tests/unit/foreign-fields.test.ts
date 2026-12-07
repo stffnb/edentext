@@ -43,7 +43,7 @@ const DOCX_FIELDS: [string, string][] = [
   ['AUTHOR "Jane Doe"', 'Jane Doe'], ['FILENAME \\p', 'C:\\report.docx'], ['TITLE "Annual report"', 'Annual report'],
   ['DOCPROPERTY Company \\* MERGEFORMAT', 'ACME'], ['SECTIONPAGES', '7'],
   ['CREATEDATE \\@ "dd.MM.yyyy"', '01.02.2020'], ['IF 1 = 1 "yes" "no"', 'yes'],
-  ['DOCVARIABLE client', 'Smith'], ['SEQ Equation \\* ARABIC', '4'], ['STYLEREF "Heading 1"', 'Introduction'],
+  ['DOCVARIABLE client', 'Smith'], ['SEQ Equation \\r 4', '4'], ['STYLEREF "Heading 1"', 'Introduction'],
   ['ADDIN ZOTERO_ITEM CSL_CITATION {"citationID":"a1"}', '(Doe 2020)'],
 ];
 
@@ -68,7 +68,7 @@ const ODF_FIELDS: [string, string][] = [
   ['<text:user-field-get text:name="uf">ufv</text:user-field-get>', 'ufv'],
   ['<text:conditional-text text:condition="ooow:1==1" text:string-value-if-true="yes" text:string-value-if-false="no" text:current-value="true">yes</text:conditional-text>', 'yes'],
   ['<text:chapter text:display="name" text:outline-level="1">Introduction</text:chapter>', 'Introduction'],
-  ['<text:sequence text:name="Equation" text:formula="ooow:Equation+1" style:num-format="1">4</text:sequence>', '4'],
+  ['<text:sequence text:name="Equation" text:formula="ooow:Equation+2" style:num-format="1">4</text:sequence>', '4'],
   ['<text:hidden-text text:condition="ooow:x==1" text:string-value="secret" text:is-hidden="false">secret</text:hidden-text>', 'secret'],
   ['<text:hidden-text text:condition="ooow:x==0" text:string-value="secret" text:is-hidden="true">secret</text:hidden-text>', ''],
 ];
