@@ -28,6 +28,16 @@ const settled = async (want) => {
   return pageCount();
 };
 // The status bar's spell-check language: 'sel' is the text at the cursor, 'doc' all text.
+// A document for the next load. The reload's pagehide writes an edit still waiting for the
+// autosave over it, so it is staged in sessionStorage too and put back before the app reads.
+await page.addInitScript(() => {
+  const d = sessionStorage.getItem('dom-staged-doc');
+  if (d !== null) { localStorage.setItem('edentext-doc', d); sessionStorage.removeItem('dom-staged-doc'); }
+});
+const storeDoc = (d) => page.evaluate((d) => {
+  localStorage.setItem('edentext-doc', JSON.stringify(d));
+  sessionStorage.setItem('dom-staged-doc', JSON.stringify(d));
+}, d);
 const pickSpellLanguage = async (scope, label) => {
   await page.click('.statusbar .lang-picker');
   const layer = page.locator('.statusbar .menu-layer');
@@ -490,7 +500,7 @@ try {
     for (let k = i; s.length < 300; k++) s += LOREM[k % LOREM.length] + ' ';
     long.content.push({ type: 'paragraph', content: [{ type: 'text', text: s.trim() }] });
   }
-  await page.evaluate((d) => localStorage.setItem('edentext-doc', JSON.stringify(d)), long);
+  await storeDoc(long);
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('.tiptap', { timeout: 15_000 });
   await settle(page, true);
@@ -564,7 +574,7 @@ try {
   const words = (t) => ({ type: 'text', text: t });
   // Out of the autosave, as a reload builds it: the anchored frame is placed while the
   // view is still being built.
-  await page.evaluate((d) => localStorage.setItem('edentext-doc', JSON.stringify(d)), { type: 'doc', content: [
+  await storeDoc({ type: 'doc', content: [
     block(words('above')), block(words('with '), frame({ wrap: 'topBottom' })), block(words('below')),
     block(frame({ wrap: 'topBottom', anchorPage: 1 })), block(words('after anchored')),
     block(frame({ wrap: 'topBottom' })), block(frame({ wrap: 'topBottom' })), block(words('after two')),
@@ -580,8 +590,7 @@ try {
 
   // Another client's lines (y-sync's meta) added above a flowing break and taken back: the
   // layout of two passes before returns, and is placed again rather than taken for a ping-pong.
-  await page.evaluate((d) => localStorage.setItem('edentext-doc', JSON.stringify(d)),
-    { type: 'doc', content: Array.from({ length: 70 }, (_, i) => block(words(`line ${i + 1}`))) });
+  await storeDoc({ type: 'doc', content: Array.from({ length: 70 }, (_, i) => block(words(`line ${i + 1}`))) });
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('.tiptap', { timeout: 15_000 });
   await settle(page, true);
@@ -612,8 +621,7 @@ try {
     const spacer = [...document.querySelectorAll('.tiptap-host .tiptap > [data-page-break-spacer]')].find((s) => s.offsetHeight > 100);
     return ps.indexOf(spacer?.nextElementSibling);
   });
-  await page.evaluate((d) => localStorage.setItem('edentext-doc', JSON.stringify(d)),
-    { type: 'doc', content: Array.from({ length: firstOnPage2 + 1 }, (_, i) => block(words(`line ${i + 1}`))) });
+  await storeDoc({ type: 'doc', content: Array.from({ length: firstOnPage2 + 1 }, (_, i) => block(words(`line ${i + 1}`))) });
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('.tiptap', { timeout: 15_000 });
   await settle(page, true);
@@ -860,7 +868,7 @@ try {
   }
 
   // A row that may not break and is taller than a page starts on a fresh one.
-  await page.evaluate((d) => localStorage.setItem('edentext-doc', JSON.stringify(d)), { type: 'doc', content: [
+  await storeDoc({ type: 'doc', content: [
     ...Array.from({ length: 5 }, (_, i) => block(words(`before ${i + 1}`))),
     { type: 'table', content: [{ type: 'tableRow', attrs: { cantSplit: true }, content: [{ type: 'tableCell', content:
       Array.from({ length: 70 }, (_, i) => block(words(`kept line ${i + 1}`))) }] }] }] });
@@ -878,7 +886,7 @@ try {
   // A paragraph split while its lines broke elsewhere (a font arriving late) is split again
   // where its lines break now: the old spacer would hold a word or two alone above it.
   const longPara = Array.from({ length: 60 }, (_, i) => `word${i} alpha beta gamma`).join(' ');
-  await page.evaluate((d) => localStorage.setItem('edentext-doc', JSON.stringify(d)), { type: 'doc', content: [
+  await storeDoc({ type: 'doc', content: [
     ...Array.from({ length: 38 }, (_, i) => block(words(`line ${i + 1}`))), block(words(longPara))] });
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('.tiptap', { timeout: 15_000 });
@@ -907,7 +915,7 @@ try {
   // A columns section cut while its lines broke elsewhere is cut again from its start: a
   // cut is only joined back with room to spare, so the earlier one would stand.
   const columnPara = (i) => block(words(Array.from({ length: 40 + (i % 4) * 9 }, (_, j) => `col${i} word${j}`).join(' ')));
-  await page.evaluate((d) => localStorage.setItem('edentext-doc', JSON.stringify(d)), { type: 'doc', content: [
+  await storeDoc({ type: 'doc', content: [
     block(words('above the columns')),
     { type: 'columns', attrs: { count: 2, gapCm: 0.5 }, content: Array.from({ length: 30 }, (_, i) => columnPara(i)) },
     block(words('below the columns'))] });
@@ -953,7 +961,7 @@ try {
 
   // Two left floats in one paragraph each sit at their own x: the later one, set left of
   // where CSS queues it, is pulled back; its gap is cut at the column's edge.
-  await page.evaluate((d) => localStorage.setItem('edentext-doc', JSON.stringify(d)), { type: 'doc', content: [
+  await storeDoc({ type: 'doc', content: [
     block(frame({ wrap: 'left', wrapOffset: 5 }), frame({ wrap: 'left', wrapOffset: 0.5 }), words('text')),
   ] });
   await page.reload({ waitUntil: 'load' });
@@ -970,7 +978,7 @@ try {
   // A float reaching down from an earlier block is overlapped at the next one's own x and
   // line, not queued beside or below it; an x counts from the column, not a list's indent.
   const item = (...content) => ({ type: 'listItem', content: [block(...content)] });
-  await page.evaluate((d) => localStorage.setItem('edentext-doc', JSON.stringify(d)), { type: 'doc', content: [
+  await storeDoc({ type: 'doc', content: [
     block(frame({ wrap: 'right', wrapOffset: 10, height: 80 }), words('head')),
     { type: 'bulletList', content: [item(frame({ wrap: 'right', wrapOffset: 9, width: 200 }), words('right')),
       item(frame({ wrap: 'left', wrapOffset: 1 }), words('left'))] },
@@ -989,7 +997,7 @@ try {
     `side floats overlap an earlier block's at their own x from the column (${overlap.join(' | ')})`);
 
   // A text box's paragraphs take nothing from the centred, bold heading holding it.
-  await page.evaluate((d) => localStorage.setItem('edentext-doc', JSON.stringify(d)), { type: 'doc', content: [
+  await storeDoc({ type: 'doc', content: [
     { type: 'heading', attrs: { level: 1, textAlign: 'center' }, content: [words('Head '),
       { type: 'textBox', attrs: { width: 300, height: 80 }, content: [block(words('boxed'))] }] }] });
   await page.reload({ waitUntil: 'load' });
@@ -1021,7 +1029,7 @@ try {
 
   // An index shows the rows it saved, as both word processors do, until it is updated.
   const heading = (t) => ({ type: 'heading', attrs: { level: 1 }, content: [words(t)] });
-  await page.evaluate((d) => localStorage.setItem('edentext-doc', JSON.stringify(d)), { type: 'doc', content: [
+  await storeDoc({ type: 'doc', content: [
     { type: 'tableOfContents', attrs: { title: '', entries: [{ text: 'Two', level: 1, page: 9 }, { text: 'Gone', level: 1, page: 7 }] } },
     heading('One'), heading('Two'),
   ] });
@@ -1048,7 +1056,7 @@ try {
   for (let i = 0; i < 300; i++) {
     lines.push({ type: 'paragraph', attrs: { spaceAfter: 6 }, content: [words(`Line ${i + 1}: ${LOREM.slice(0, 5 + (i % 5)).join(' ')}`)] });
   }
-  await page.evaluate((d) => localStorage.setItem('edentext-doc', JSON.stringify(d)), { type: 'doc', content: [
+  await storeDoc({ type: 'doc', content: [
     block(words('before the section')), { type: 'columns', attrs: { count: 2 }, content: lines }, block(words('after the section')),
   ] });
   await page.addInitScript(() => {
@@ -1066,7 +1074,7 @@ try {
   // above, followed by more than empty paragraphs, balances its columns; so does the last
   // one while the caret is not in it.
   const prose = (n) => block(words(Array.from({ length: n }, () => LOREM.join(' ')).join(' ')));
-  await page.evaluate((d) => localStorage.setItem('edentext-doc', JSON.stringify(d)), { type: 'doc', content: [
+  await storeDoc({ type: 'doc', content: [
     { type: 'columns', attrs: { count: 3 }, content: [prose(26)] }, block(),
     { type: 'columns', attrs: { count: 2 }, content: [prose(100)] },
   ] });
@@ -1113,7 +1121,7 @@ try {
 
   // A click on a heading in the navigator takes the page there, though the click took
   // the editor's focus, which a transaction's own scroll needs.
-  await page.evaluate((d) => localStorage.setItem('edentext-doc', JSON.stringify(d)), { type: 'doc', content:
+  await storeDoc({ type: 'doc', content:
     Array.from({ length: 40 }, (_, i) => [
       { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: `Chapter ${i + 1}` }] },
       ...Array.from({ length: 6 }, () => block(words('A paragraph of the chapter to fill its page. '.repeat(4)))),
@@ -1330,7 +1338,7 @@ try {
 
   // A repeated header row never stays alone at a page foot: it goes down with the row
   // after it, or its copy would open the next page above that same row a second time.
-  await page.evaluate((d) => localStorage.setItem('edentext-doc', JSON.stringify(d)), { type: 'doc', content: [
+  await storeDoc({ type: 'doc', content: [
     ...Array.from({ length: 45 }, (_, i) => block(words(`line ${i}`))),
     { type: 'table', attrs: { repeatHeader: true }, content: [
       { type: 'tableRow', content: [{ type: 'tableHeader', content: [block(words('head'))] }] },
@@ -1562,7 +1570,7 @@ try {
   check(typedOver.join() === 'textBox:1:false,image:0:true', `typing keeps a selected frame and replaces a selected picture (${typedOver.join()})`);
   // Behind the text: the frame leaves the flow (so the paragraph loses its height again)
   // and is then moved by its own offsets, since there is no text position to re-anchor to.
-  await page.evaluate((d) => localStorage.setItem('edentext-doc', JSON.stringify(d)), { type: 'doc', content: [
+  await storeDoc({ type: 'doc', content: [
     block(words('before '), frame({}), words(' after the picture')),
   ] });
   await page.reload({ waitUntil: 'load' });
@@ -1666,7 +1674,7 @@ try {
   // is ProseMirror's node move, which would re-anchor it instead. Past the autosave's
   // debounce, or its write puts the dragged picture back in the text box's place.
   await page.waitForTimeout(1500);
-  await page.evaluate((d) => localStorage.setItem('edentext-doc', JSON.stringify(d)), { type: 'doc', content: [
+  await storeDoc({ type: 'doc', content: [
     block(words('before the box '), { type: 'textBox', attrs: { width: 200, height: 80, wrap: 'through' },
       content: [block(words('in the box'))] }, words(' after it')),
   ] });
