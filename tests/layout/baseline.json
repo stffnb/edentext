@@ -370,10 +370,10 @@
   },
   "fuzz/seed-6.odt": {
    "pages": 1,
-   "lines": 33,
+   "lines": 36,
    "ms": 200,
    "starts": [
-    "Lorem a&b fünf fünf <tag>"
+    "Lorem a&b fünf fünf <tag> Finanzen"
    ]
   },
   "fuzz/seed-7.odt": {
