@@ -1278,6 +1278,7 @@ const fr: Messages = {
     insertBookmark: 'Signet…',
     insertCrossRef: 'Renvoi…',
     editFormula: 'Modifier la formule…',
+    numberEquation: 'Numéroter la formule',
     updateField: 'Mettre à jour le champ',
     deleteIndex: 'Supprimer l’index',
     goToFootnote: 'Aller à la note de bas de page',

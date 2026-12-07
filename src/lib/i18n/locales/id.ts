@@ -1266,6 +1266,7 @@ const id: Messages = {
     insertBookmark: 'Bookmark…',
     insertCrossRef: 'Referensi Silang…',
     editFormula: 'Edit Rumus…',
+    numberEquation: 'Beri nomor persamaan',
     updateField: 'Perbarui Bidang',
     deleteIndex: 'Hapus Indeks',
     goToFootnote: 'Ke Catatan Kaki',

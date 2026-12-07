@@ -1269,6 +1269,7 @@ const zhHans: Messages = {
     insertBookmark: '书签…',
     insertCrossRef: '交叉引用…',
     editFormula: '编辑公式…',
+    numberEquation: '为公式编号',
     updateField: '更新域',
     deleteIndex: '删除索引',
     goToFootnote: '转到脚注',

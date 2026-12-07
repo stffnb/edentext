@@ -1287,6 +1287,7 @@ const ar: Messages = {
     insertBookmark: 'إشارة مرجعية…',
     insertCrossRef: 'إسناد ترافقي…',
     editFormula: 'تحرير المعادلة…',
+    numberEquation: 'ترقيم المعادلة',
     updateField: 'تحديث الحقل',
     deleteIndex: 'حذف الفهرس',
     goToFootnote: 'الانتقال إلى الحاشية السفلية',

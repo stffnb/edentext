@@ -1270,6 +1270,7 @@ const es: Messages = {
     insertBookmark: 'Marcador…',
     insertCrossRef: 'Referencia cruzada…',
     editFormula: 'Editar fórmula…',
+    numberEquation: 'Numerar la ecuación',
     updateField: 'Actualizar campo',
     deleteIndex: 'Eliminar índice',
     goToFootnote: 'Ir a la nota al pie',

@@ -1284,6 +1284,7 @@ const el: Messages = {
     insertBookmark: 'Σελιδοδείκτης…',
     insertCrossRef: 'Παραπομπή…',
     editFormula: 'Επεξεργασία τύπου…',
+    numberEquation: 'Αρίθμηση εξίσωσης',
     updateField: 'Ενημέρωση πεδίου',
     deleteIndex: 'Διαγραφή ευρετηρίου',
     goToFootnote: 'Μετάβαση στην υποσημείωση',

@@ -1271,6 +1271,7 @@ const ko: Messages = {
     insertBookmark: '책갈피…',
     insertCrossRef: '상호 참조…',
     editFormula: '수식 편집…',
+    numberEquation: '수식 번호 매기기',
     updateField: '필드 업데이트',
     deleteIndex: '색인 삭제',
     goToFootnote: '각주로 이동',

@@ -1284,6 +1284,7 @@ const uk: Messages = {
     insertBookmark: 'Закладка…',
     insertCrossRef: 'Перехресне посилання…',
     editFormula: 'Змінити формулу…',
+    numberEquation: 'Пронумерувати формулу',
     updateField: 'Оновити поле',
     deleteIndex: 'Видалити покажчик',
     goToFootnote: 'Перейти до виноски',

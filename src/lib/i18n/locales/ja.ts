@@ -1271,6 +1271,7 @@ const ja: Messages = {
     insertBookmark: 'ブックマーク…',
     insertCrossRef: '相互参照…',
     editFormula: '数式の編集…',
+    numberEquation: '数式に番号を付ける',
     updateField: 'フィールド更新',
     deleteIndex: '索引の削除',
     goToFootnote: '脚注へ移動',

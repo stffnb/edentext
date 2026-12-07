@@ -312,7 +312,9 @@ function objectEntries(editor: Editor, node: PMNode | null, pos: number): MenuEn
     case 'formula':
       return [{ kind: 'item', label: m.editFormula, run: () => window.dispatchEvent(new CustomEvent(EDIT_FORMULA_EVENT, {
         detail: { pos, latex: node.attrs.latex, display: node.attrs.display },
-      })) }, sep];
+      })) },
+      ...(editor.can().numberEquation() ? [{ kind: 'item', label: m.numberEquation, run: () => whenUnlocked(() => editor.chain().focus().numberEquation().run()) } as MenuEntry] : []),
+      sep];
     // A fixed date or time keeps its moment until updated; the others are always current.
     case 'dateTimeField':
       return [editEntry(pos, node), ...(node.attrs.fixed ? [{ kind: 'item', label: m.updateField, run: () => editor.chain().focus().command(({ tr }) => {

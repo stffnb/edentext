@@ -1283,6 +1283,7 @@ const en = {
     insertBookmark: 'Bookmark…',
     insertCrossRef: 'Cross-reference…',
     editFormula: 'Edit Formula…',
+    numberEquation: 'Number Equation',
     updateField: 'Update Field',
     deleteIndex: 'Delete Index',
     goToFootnote: 'Go to Footnote',

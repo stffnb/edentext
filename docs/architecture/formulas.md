@@ -114,6 +114,12 @@ cell. `editor.css` takes the shim after every formula out of the flow, as for an
 its line. Measured without it: a table row holding only a formula 37.5px against LibreOffice's
 19.1px (`23-formula-rows` holds it), rows of one inline formula per cell 44px against 27px.
 
+**Numbered equations** (`numberEquation` in `caption.ts`, the formula's context menu): a
+paragraph holding one formula alone becomes tab, formula, tab, `(`equation sequence field`)`
+on a centre stop at half the column and a right stop at its edge — LibreOffice's numbered
+formula and Word's tab-stop recipe — so both files keep it as text, tabs and a sequence field.
+The formula turns inline: it no longer stands alone, which is what the importers read display off.
+
 ## A pasted formula is a picture, not a formula
 
 Real documents mix both: one will carry OMML formulas *and* equations its author pasted

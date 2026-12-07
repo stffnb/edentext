@@ -143,6 +143,36 @@ describe('a floating picture\'s caption', () => {
   });
 });
 
+describe('a numbered equation', () => {
+  it('centres the formula on a tab, counts (n) at the right edge and keeps both through both formats', async () => {
+    const { extensions } = await import('../../src/lib/editor/extensions');
+    const { buildDocx } = await import('../../src/lib/export/docx');
+    const { importDocx } = await import('../../src/lib/import/docx');
+    const { buildOdt } = await import('../../src/lib/export/odt');
+    const { importOdt } = await import('../../src/lib/import/odt');
+    (globalThis as { ResizeObserver?: unknown }).ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
+    const eq = (latex: string) => ({ type: 'paragraph', attrs: { textAlign: 'center' }, content: [{ type: 'formula', attrs: { latex, display: true } }] });
+    const editor = new Editor({ element: document.createElement('div'), extensions, content: { type: 'doc', content: [eq('a^2'), eq('b^2')] } });
+    editor.commands.setTextSelection(1);
+    expect(editor.commands.numberEquation()).toBe(true);
+    editor.commands.setTextSelection(editor.state.doc.child(0).nodeSize + 1);
+    expect(editor.commands.numberEquation()).toBe(true);
+    // A numbered one is no longer alone in its paragraph.
+    editor.commands.setTextSelection(1);
+    expect(editor.can().numberEquation()).toBe(false);
+    const read = (json: any) => (json.content as any[]).map((p) => ({
+      stops: p.attrs?.tabStops,
+      text: (p.content ?? []).map((c: any) => c.type === 'text' ? c.text : c.type === 'sequenceField' ? `#${c.attrs.category}${c.attrs.number}` : `[${c.type}]`).join(''),
+    }));
+    const want = [{ stops: '8.5c;17r', text: '\t[formula]\t(#equation1)' }, { stops: '8.5c;17r', text: '\t[formula]\t(#equation2)' }];
+    expect(read(editor.getJSON())).toEqual(want);
+    const doc = editor.getJSON() as never;
+    expect(read(importDocx(await buildDocx(doc)).content)).toEqual(want);
+    expect(read(importOdt(await buildOdt(doc)).content)).toEqual(want);
+    editor.destroy();
+  });
+});
+
 describe('category names', () => {
   it('reads both spellings of the picture counter, and any other name as its own', () => {
     expect(seqCategoryFromName('Illustration')).toBe('figure'); // LibreOffice's

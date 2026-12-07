@@ -1268,6 +1268,7 @@ const pt: Messages = {
     insertBookmark: 'Marcador…',
     insertCrossRef: 'Referência cruzada…',
     editFormula: 'Editar fórmula…',
+    numberEquation: 'Numerar a equação',
     updateField: 'Atualizar campo',
     deleteIndex: 'Eliminar índice',
     goToFootnote: 'Ir para a nota de rodapé',

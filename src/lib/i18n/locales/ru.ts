@@ -1284,6 +1284,7 @@ const ru: Messages = {
     insertBookmark: 'Закладка…',
     insertCrossRef: 'Перекрёстная ссылка…',
     editFormula: 'Изменить формулу…',
+    numberEquation: 'Пронумеровать формулу',
     updateField: 'Обновить поле',
     deleteIndex: 'Удалить указатель',
     goToFootnote: 'Перейти к сноске',

@@ -8,6 +8,7 @@ import type { OutlineNumbering } from '../../styles/outlineNumbering';
 import { formatOrdinal } from '../../utils/orderedListTypes';
 import { PX_PER_CM } from '../../storage/pageMargins';
 import type { NoteNumFormat } from '../../storage/noteSettings';
+import { formatTabStops } from './tabStops';
 
 // A caption is an ordinary paragraph in the `Caption` style carrying one inline atom:
 // its running number (LibreOffice's sequence variable, Word's SEQ field). One counter
@@ -149,8 +150,25 @@ declare module '@tiptap/core' {
         category: SeqCategory; label: string; separator: string; text: string; above: boolean;
         format?: NoteNumFormat; chapterLevel?: number; chapterSep?: string;
       }) => ReturnType;
+      /** Numbers the formula alone in the caret's paragraph: centred on a tab, its number
+       *  `(n)` at the right edge, counted in the equation sequence. */
+      numberEquation: () => ReturnType;
     };
   }
+}
+
+// The paragraph at the caret holding one formula and nothing else but spaces, unnumbered.
+function equationParagraph(state: EditorState): { pos: number; node: PMNode; formula: PMNode } | null {
+  const $from = state.selection instanceof NodeSelection ? state.doc.resolve(state.selection.from + 1) : state.selection.$from;
+  const node = $from.parent;
+  if (!node.isTextblock || !('tabStops' in node.attrs) || $from.depth < 1) return null;
+  let formula: PMNode | null = null;
+  let other = false;
+  node.forEach((child) => {
+    if (child.type.name === 'formula' && !formula) formula = child;
+    else if (!(child.isText && !child.text!.trim())) other = true;
+  });
+  return formula && !other ? { pos: $from.before(), node, formula } : null;
 }
 
 export type CaptionPlacement = { textAlign: string | null; indent: number | null; indentRight: number | null };
@@ -328,6 +346,30 @@ export const SequenceField = Node.create({
             })
             .focus()
             .run();
+        },
+
+      numberEquation:
+        () =>
+        ({ state, dispatch }) => {
+          const at = equationParagraph(state);
+          if (!at) return false;
+          if (dispatch) {
+            const { schema } = state;
+            const dom = this.editor.view.nodeDOM(at.pos);
+            const px = dom instanceof HTMLElement ? dom.clientWidth : 0;
+            // The text column's width; a view that measures nothing gets A4's 17 cm.
+            const width = px > 0 ? Math.round((px / PX_PER_CM) * 100) / 100 : 17;
+            const content = [
+              schema.text('\t'),
+              schema.nodes.formula.create({ ...at.formula.attrs, display: false }),
+              schema.text('\t('),
+              schema.nodes.sequenceField.create({ category: 'equation', format: '1', number: 1, chapterLevel: 0, chapterSep: '.' }),
+              schema.text(')'),
+            ];
+            const attrs = { ...at.node.attrs, textAlign: null, tabStops: formatTabStops([{ pos: width / 2, align: 'center' }, { pos: width, align: 'right' }]) };
+            dispatch(state.tr.replaceWith(at.pos, at.pos + at.node.nodeSize, at.node.type.create(attrs, content)).scrollIntoView());
+          }
+          return true;
         },
     };
   },

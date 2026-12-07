@@ -1267,6 +1267,7 @@ const it: Messages = {
     insertBookmark: 'Segnalibro…',
     insertCrossRef: 'Riferimento incrociato…',
     editFormula: 'Modifica formula…',
+    numberEquation: 'Numera la formula',
     updateField: 'Aggiorna campo',
     deleteIndex: 'Elimina indice',
     goToFootnote: 'Vai alla nota a piè di pagina',

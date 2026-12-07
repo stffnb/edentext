@@ -1289,6 +1289,7 @@ const pl: Messages = {
     insertBookmark: 'Zakładka…',
     insertCrossRef: 'Odsyłacz…',
     editFormula: 'Edytuj równanie…',
+    numberEquation: 'Numeruj równanie',
     updateField: 'Aktualizuj pole',
     deleteIndex: 'Usuń indeks',
     goToFootnote: 'Przejdź do przypisu dolnego',

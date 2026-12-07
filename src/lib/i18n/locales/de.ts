@@ -1275,6 +1275,7 @@ const de: Messages = {
     insertBookmark: 'Textmarke…',
     insertCrossRef: 'Querverweis…',
     editFormula: 'Formel bearbeiten…',
+    numberEquation: 'Formel nummerieren',
     updateField: 'Feld aktualisieren',
     deleteIndex: 'Verzeichnis löschen',
     goToFootnote: 'Zur Fußnote',

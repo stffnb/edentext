@@ -1270,6 +1270,7 @@ const zhHant: Messages = {
     insertBookmark: '書籤…',
     insertCrossRef: '交互參照…',
     editFormula: '編輯公式…',
+    numberEquation: '為方程式編號',
     updateField: '更新欄位',
     deleteIndex: '刪除索引',
     goToFootnote: '移至註腳',
