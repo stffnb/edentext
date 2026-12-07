@@ -151,6 +151,10 @@ declare module '@tiptap/core' {
       /** Appends to the comment's thread, as the reply box in either review view does. */
       replyToComment: (id: string, reply: { author: string; text: string }) => ReturnType;
       removeComment: (id: string) => ReturnType;
+      /** Marks these comments handled, or open again, as one step. */
+      resolveComments: (ids: string[], resolved: boolean) => ReturnType;
+      /** Takes these comments off their text as one step. */
+      removeComments: (ids: string[]) => ReturnType;
       /** Opens a comment on the selection, else the caret's word, for writing; nothing changes in the document. */
       startCommentDraft: () => ReturnType;
       cancelCommentDraft: () => ReturnType;
@@ -245,6 +249,29 @@ export const Comment = Mark.create({
         (id) =>
         ({ tr, state, dispatch }) => {
           const ranges = commentRanges(state.doc).filter((c) => c.id === id);
+          if (!ranges.length) return false;
+          if (dispatch) for (const r of ranges) removeCommentMark(tr, state.doc, r);
+          return true;
+        },
+      resolveComments:
+        (ids, resolved) =>
+        ({ tr, state, dispatch }) => {
+          const ranges = commentRanges(state.doc).filter((c) => ids.includes(c.id) && c.resolved !== resolved);
+          if (!ranges.length) return false;
+          if (dispatch) {
+            for (const r of ranges) {
+              removeCommentMark(tr, state.doc, r);
+              tr.addMark(r.from, r.to, state.schema.marks.comment.create({
+                id: r.id, author: r.author, date: r.date, text: r.text, replies: r.replies, resolved,
+              }));
+            }
+          }
+          return true;
+        },
+      removeComments:
+        (ids) =>
+        ({ tr, state, dispatch }) => {
+          const ranges = commentRanges(state.doc).filter((c) => ids.includes(c.id));
           if (!ranges.length) return false;
           if (dispatch) for (const r of ranges) removeCommentMark(tr, state.doc, r);
           return true;

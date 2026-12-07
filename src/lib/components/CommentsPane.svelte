@@ -2,7 +2,9 @@
   import { unseenMentions } from '../collab/mentions.svelte';
   import type { Editor } from '@tiptap/core';
   import { commentDraft, commentIdAt, type CommentRange } from '../editor/extensions/comment';
-  import { selectRange, visibleComments } from './reviewItems';
+  import { deleteComments, filterComments, resolveComments, selectRange, type CommentFilter } from './reviewItems';
+  import { comments } from '../editor/extensions/comment';
+  import { reading } from '../collab/reading.svelte';
   import CommentCard from './CommentCard.svelte';
   import CommentComposer from './CommentComposer.svelte';
   import { authorColor, authorColors } from '../editor/authorColors';
@@ -36,10 +38,18 @@
     return commentIdAt(editor.state);
   });
 
+  let filter = $state<CommentFilter>({ author: null, state: null });
+  let filtered = $derived(filter.author != null || filter.state != null);
+
+  let all = $derived.by<CommentRange[]>(() => (tick < 0 || !editor ? [] : comments(editor.state.doc)));
+  // The author asked for stays an option after their last comment went.
+  let authors = $derived([...new Set([...all.map((c) => c.author), ...(filter.author == null ? [] : [filter.author])])]);
+
   let list = $derived.by<CommentRange[]>(() => {
     if (tick < 0 || !editor) return [];
-    return visibleComments(editor.state.doc, activeId);
+    return filterComments(editor.state.doc, filter, activeId);
   });
+  let open = $derived(list.filter((c) => !c.resolved));
 
   let draft = $derived(tick < 0 || !editor ? null : commentDraft(editor.state));
 
@@ -66,9 +76,33 @@
     </button>
   </header>
 
+  {#if all.length || filtered}
+    <div class="filter">
+      <label>{t().comments.filterState}
+        <select bind:value={filter.state}>
+          <option value={null}>{t().revisions.filterAny}</option>
+          <option value="open">{t().comments.filterOpen}</option>
+          <option value="resolved">{t().comments.filterResolved}</option>
+        </select>
+      </label>
+      <label>{t().revisions.filterAuthor}
+        <select bind:value={filter.author}>
+          <option value={null}>{t().revisions.filterAny}</option>
+          {#each authors as a}<option value={a}>{a || t().revisions.unknownAuthor}</option>{/each}
+        </select>
+      </label>
+      {#if list.length && !reading()}
+        <div class="settle">
+          <button disabled={!open.length} onclick={() => editor && resolveComments(editor, open)}>{filtered ? t().comments.resolveShown : t().comments.resolveAll}</button>
+          <button onclick={() => editor && deleteComments(editor, list)}>{filtered ? t().comments.deleteShown : t().comments.deleteAll}</button>
+        </div>
+      {/if}
+    </div>
+  {/if}
+
   <div class="body">
   {#if !list.length && !draft}
-    <p class="empty">{t().comments.empty}</p>
+    <p class="empty">{filtered ? t().comments.noMatch : t().comments.empty}</p>
   {/if}
 
   <ul>
@@ -130,6 +164,22 @@
     cursor: pointer;
   }
   .close:hover { background: var(--color-btn-hover); color: var(--color-text); }
+
+  .filter { display: grid; gap: 4px; font-size: var(--pane-text); padding: 8px 10px; border-bottom: 1px solid var(--color-border); }
+  .filter label { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); align-items: center; color: var(--color-text-muted); }
+  .filter select { min-width: 0; font: inherit; }
+  .settle { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+  .settle button {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: none;
+    color: inherit;
+    padding: 2px 6px;
+    font: inherit;
+    cursor: pointer;
+  }
+  .settle button:hover:not(:disabled) { background: var(--color-btn-hover); }
+  .settle button:disabled { opacity: 0.5; cursor: default; }
 
   .empty { padding: 12px 10px; color: var(--color-text-muted); }
 

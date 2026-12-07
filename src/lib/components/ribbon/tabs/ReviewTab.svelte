@@ -19,8 +19,7 @@
     commentPlace, setCommentPlace, changePlace, setChangePlace, showResolved, setShowResolved,
     type MarkupMode, type MarkupPlace,
   } from '../../../storage/markup.svelte';
-  import { comments } from '../../../editor/extensions/comment';
-  import { goToMarkup, hasRevisions, settleAll, settleHere, shownStats, toggleRecordChanges } from '../../reviewItems';
+  import { allComments, deleteComments, resolveComments, goToMarkup, hasRevisions, settleAll, settleHere, shownStats, toggleRecordChanges } from '../../reviewItems';
   import { OPEN_THESAURUS_EVENT } from '../../../spell/thesaurus';
   import { shortcutHint } from '../../../editor/shortcuts';
   import { t } from '../../../i18n/i18n.svelte';
@@ -40,7 +39,9 @@
   let canComment = $derived(tick >= 0 && !!editor?.schema.marks.comment && editor.can().startCommentDraft());
   // Accepting a change stays possible even where the view hides it, as it is in Word.
   let anyRevisions = $derived(tick >= 0 && !!editor && hasRevisions(editor));
-  let hasComments = $derived(tick >= 0 && !!editor && comments(editor.state.doc).length > 0);
+  let hasComments = $derived(tick >= 0 && !!editor && allComments(editor).length > 0);
+  let hasResolvedComments = $derived(tick >= 0 && !!editor && allComments(editor, true).length > 0);
+  let hasOpenComments = $derived(tick >= 0 && !!editor && allComments(editor).some((c) => !c.resolved));
 
   const PLACE_LABEL: Record<MarkupPlace, () => string> = {
     balloons: () => t().revisions.placeBalloons,
@@ -199,6 +200,29 @@
       disabled={!hasComments}
       onclick={() => go('comment', 1)}
     />
+  </div>
+  <div class="rb-col">
+    <ReadGate>
+    <div class="rb-menu-wrap" use:clickOutside={'commentsAll'}>
+      <RibbonButton
+        variant="small"
+        icon="trash"
+        cmd="commentsAll"
+        label={t().comments.allMenu}
+        caret
+        disabled={!hasComments}
+        active={isMenuOpen('commentsAll')}
+        onclick={() => toggleMenu('commentsAll')}
+      />
+      {#if isMenuOpen('commentsAll')}
+        <div class="ribbon-menu" use:anchored role="menu">
+          <button role="menuitem" data-cmd="resolveAllComments" disabled={!hasOpenComments} onclick={() => { closeMenu(); editor && resolveComments(editor, allComments(editor)); }}>{t().comments.resolveAll}</button>
+          <button role="menuitem" data-cmd="deleteResolvedComments" disabled={!hasResolvedComments} onclick={() => { closeMenu(); editor && deleteComments(editor, allComments(editor, true)); }}>{t().comments.deleteResolved}</button>
+          <button role="menuitem" data-cmd="deleteAllComments" onclick={() => { closeMenu(); editor && deleteComments(editor, allComments(editor)); }}>{t().comments.deleteAll}</button>
+        </div>
+      {/if}
+    </div>
+    </ReadGate>
     <!-- Here, not at the tab's end: on a usual window that end lies past the ribbon's edge. -->
     <RibbonButton
       variant="small"

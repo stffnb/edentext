@@ -7,7 +7,7 @@
   import LanguagePicker from '../LanguagePicker.svelte';
   import GrammarToggle from '../GrammarToggle.svelte';
   import { closeMenu } from '../ribbon/menu.svelte';
-  import { goToMarkup, hasRevisions, settleAll, settleHere, shownStats, toggleRecordChanges } from '../reviewItems';
+  import { allComments, deleteComments, resolveComments, goToMarkup, hasRevisions, settleAll, settleHere, shownStats, toggleRecordChanges } from '../reviewItems';
   import type { TextStats } from '../../utils/wordCount';
   import type { DocumentLanguage } from '../../storage/documentLanguage';
   import { OPEN_COMPARE_EVENT, OPEN_RECORD_LOCK_EVENT, recordChanges, recordLock } from '../../storage/trackChanges.svelte';
@@ -18,7 +18,6 @@
     commentPlace, setCommentPlace, changePlace, setChangePlace, showResolved, setShowResolved,
     type MarkupMode, type MarkupPlace,
   } from '../../storage/markup.svelte';
-  import { comments } from '../../editor/extensions/comment';
   import { OPEN_THESAURUS_EVENT } from '../../spell/thesaurus';
   import { shortcutHint } from '../../editor/shortcuts';
   import { t } from '../../i18n/i18n.svelte';
@@ -39,7 +38,9 @@
   let canComment = $derived(tick >= 0 && !!editor?.schema.marks.comment && editor.can().startCommentDraft());
   // Accepting a change stays possible even where the view hides it, as it is in Word.
   let anyRevisions = $derived(tick >= 0 && !!editor && hasRevisions(editor));
-  let hasComments = $derived(tick >= 0 && !!editor && comments(editor.state.doc).length > 0);
+  let hasComments = $derived(tick >= 0 && !!editor && allComments(editor).length > 0);
+  let hasResolvedComments = $derived(tick >= 0 && !!editor && allComments(editor, true).length > 0);
+  let hasOpenComments = $derived(tick >= 0 && !!editor && allComments(editor).some((c) => !c.resolved));
 
   const PLACE_LABEL: Record<MarkupPlace, () => string> = {
     balloons: () => t().revisions.placeBalloons,
@@ -119,6 +120,13 @@
   {@render showKind('commentPlace', t().comments.showPane, showComments(), () => setShowComments(!showComments()), commentPlace(), setCommentPlace, true)}
   <IslandButton icon="chevronLeft" cmd="prevComment" title={`${t().comments.title}: ${t().revisions.prev}`} disabled={!hasComments} onclick={() => go('comment', -1)} />
   <IslandButton icon="chevronRight" cmd="nextComment" title={`${t().comments.title}: ${t().revisions.next}`} disabled={!hasComments} onclick={() => go('comment', 1)} />
+  <ReadGate>
+  <IslandMenu id="commentsAll" icon="trash" cmd="commentsAll" title={t().comments.allMenu} disabled={!hasComments}>
+    <button data-cmd="resolveAllComments" disabled={!hasOpenComments} onclick={() => { closeMenu(); editor && resolveComments(editor, allComments(editor)); }}>{t().comments.resolveAll}</button>
+    <button data-cmd="deleteResolvedComments" disabled={!hasResolvedComments} onclick={() => { closeMenu(); editor && deleteComments(editor, allComments(editor, true)); }}>{t().comments.deleteResolved}</button>
+    <button data-cmd="deleteAllComments" onclick={() => { closeMenu(); editor && deleteComments(editor, allComments(editor)); }}>{t().comments.deleteAll}</button>
+  </IslandMenu>
+  </ReadGate>
   <IslandButton icon="settings" cmd="reviewSettings" title={`${t().settings.title}: ${t().settings.sections.review}`} onclick={() => onReviewSettings?.()} />
 </div>
 

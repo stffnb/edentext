@@ -464,6 +464,8 @@ const RIBBON: Record<string, Entry> = {
   caption: same('sequenceField'), indexEntry: same('indexEntry'),
   thesaurus: na('the model knows synonyms itself'), wordCount: na('the model reads the text and the page count'),
   autoCorrect: UI, newComment: same('mark:comment'), commentPlace: UI, prevComment: UI, nextComment: UI,
+  commentsAll: UI, resolveAllComments: same('mark:comment.resolved'),
+  deleteAllComments: todo('a tool that deletes a comment; the assistant can only resolve one'), deleteResolvedComments: same('deleteAllComments'),
   changePlace: UI, prevChange: UI, nextChange: UI,
   trackChanges: na('recording is the user\'s; the assistant\'s own edits are tracked always'), markupDisplay: UI,
   protectChanges: same('protect'),

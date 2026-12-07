@@ -10,7 +10,7 @@ import Text from '@tiptap/extension-text';
 import { TrackChanges, Insertion, Deletion, revisions } from '../../src/lib/editor/extensions/trackChanges';
 import { Comment, commentIdAt, comments } from '../../src/lib/editor/extensions/comment';
 import { authorColors } from '../../src/lib/editor/authorColors';
-import { filterRevisions, goToMarkup, selectRange, settleRevisions, shownStats } from '../../src/lib/components/reviewItems';
+import { allComments, deleteComments, filterComments, filterRevisions, resolveComments, goToMarkup, selectRange, settleRevisions, shownStats } from '../../src/lib/components/reviewItems';
 import { blockText } from '../../src/lib/editor/extensions/outline';
 import { setMarkupMode, type MarkupMode } from '../../src/lib/storage/markup.svelte';
 
@@ -75,6 +75,41 @@ describe('revisions for the reviewing pane', () => {
     expect(shown()).toEqual([['around', 'one word here', 0], ['first', 'word', 1], ['second', 'word', 0]]);
     editor.commands.removeComment(first.id);
     expect(shown()).toEqual([['around', 'one word here', 0], ['second', 'word', 0]]);
+    editor.destroy();
+  });
+
+  it('resolves and deletes comments in bulk, by what the filter shows', () => {
+    const editor = makeEditor({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'one word here' }] }] });
+    editor.view.scrollToSelection = () => {};
+    const add = (from: number, to: number, author: string, text: string) =>
+      editor.chain().setTextSelection({ from, to }).addComment({ author, text }).run();
+    add(1, 4, 'Ada', 'a1');
+    add(5, 9, 'Grace', 'g1');
+    add(5, 9, 'Ada', 'a2');
+    const texts = (list: { text: string }[]) => list.map((c) => c.text);
+    const shown = (author: string | null, state: 'open' | 'resolved' | null) => texts(filterComments(editor.state.doc, { author, state }));
+
+    resolveComments(editor, filterComments(editor.state.doc, { author: 'Ada', state: null }));
+    expect(shown(null, 'resolved')).toEqual(['a1', 'a2']);
+    expect(shown(null, 'open')).toEqual(['g1']);
+    expect(shown('Grace', 'resolved')).toEqual([]);
+    // The quote and the other comment on the same text are untouched.
+    expect(comments(editor.state.doc).map((c) => c.quote)).toEqual(['one', 'word', 'word']);
+
+    const asked: string[] = [];
+    const answer = { yes: false };
+    globalThis.confirm = (m?: string) => { asked.push(String(m)); return answer.yes; };
+    deleteComments(editor, allComments(editor, true));
+    expect(asked.length).toBe(1);
+    expect(texts(allComments(editor))).toEqual(['a1', 'g1', 'a2']);
+    answer.yes = true;
+    deleteComments(editor, allComments(editor, true));
+    expect(texts(allComments(editor))).toEqual(['g1']);
+    deleteComments(editor, allComments(editor));
+    expect(allComments(editor)).toEqual([]);
+    expect(editor.state.doc.textContent).toBe('one word here');
+    deleteComments(editor, []);
+    expect(asked.length).toBe(3);
     editor.destroy();
   });
 

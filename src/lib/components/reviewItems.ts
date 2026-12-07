@@ -24,6 +24,39 @@ export function visibleComments(doc: PMNode, activeId: string | null = null): Co
   return showResolved() ? all : all.filter((c) => !c.resolved || c.id === activeId);
 }
 
+/** What the comments pane's filter asks for; null asks for nothing. */
+export type CommentFilter = { author: string | null; state: 'open' | 'resolved' | null };
+
+/** The comments the pane lists: a filter naming a state shows resolved ones whatever the view's switch says. */
+export function filterComments(doc: PMNode, { author, state }: CommentFilter, activeId: string | null = null): CommentRange[] {
+  if (!markupView().comments) return [];
+  const list = state == null ? visibleComments(doc, activeId) : comments(doc).filter((c) => c.resolved === (state === 'resolved'));
+  return author == null ? list : list.filter((c) => c.author === author);
+}
+
+// Comments live in the body alone, also while a header or footer is being edited.
+function commentChain(editor: Editor) {
+  const body = bodyEditor() ?? editor;
+  return body === editor ? body.chain().focus(null, { scrollIntoView: false }) : body.chain();
+}
+
+/** Marks these comments handled in one undo step. */
+export function resolveComments(editor: Editor, list: CommentRange[]): void {
+  commentChain(editor).resolveComments(list.map((c) => c.id), true).run();
+}
+
+/** Deletes these comments in one undo step, once the user said yes. */
+export function deleteComments(editor: Editor, list: CommentRange[]): void {
+  if (!list.length || !confirm(t().comments.confirmDelete(list.length))) return;
+  commentChain(editor).removeComments(list.map((c) => c.id)).run();
+}
+
+/** Every comment, or every resolved one, whatever the view shows. */
+export function allComments(editor: Editor, resolvedOnly = false): CommentRange[] {
+  const all = comments((bodyEditor() ?? editor).state.doc);
+  return resolvedOnly ? all.filter((c) => c.resolved) : all;
+}
+
 /** Asks for the name first where there is none: what is recorded keeps it for good.
  *  False when it was not given, and the caller leaves what it was about to do. */
 export async function ensureUserName(): Promise<boolean> {
