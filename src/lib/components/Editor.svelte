@@ -493,6 +493,7 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
     s.setProperty('--pb-space-at-page-start', spacingAtPageStart ? '1' : '0');
     s.setProperty('--pb-section-mirror', sectionMirror);
     s.setProperty('--pb-section-page', sectionPaper.map((p) => p.h).join(','));
+    s.setProperty('--pb-section-page-w', sectionPaper.map((p) => p.w).join(','));
     s.setProperty('--pb-paper-width', `${paperWidth}px`);
     // The grid the last pass laid out, one run per section, so every consumer resolves a
     // page against the same one pageBreaks placed against: its page corner, which for a

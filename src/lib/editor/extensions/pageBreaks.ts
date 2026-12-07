@@ -2219,6 +2219,16 @@ export const PageBreaks = Extension.create({
 
           const scale = getScaleFactor();
           const collected = collectLeaves(CONTENT_HEIGHT, scale);
+          // A section on other paper than the one before begins a page, however it was
+          // inserted: no page holds two sizes, and both word processors break there.
+          const paperW = csRoot.getPropertyValue('--pb-section-page-w').split(',').map(Number);
+          const paperKeyAt = (i: number) => `${paperAt(i)}x${paperW[Math.min(i, paperW.length - 1)] ?? ''}`;
+          let opened = 0;
+          for (const leaf of collected) {
+            if (!leaf.sectionStart) continue;
+            opened++;
+            if (paperKeyAt(opened) !== paperKeyAt(opened - 1)) leaf.forceBreakBefore = true;
+          }
 
           // One placement of every leaf against a given per-page note reservation. It
           // owns all its accumulators, so the note fixed-point below can simply run it
