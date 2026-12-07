@@ -327,23 +327,24 @@
   />
 </RibbonGroup>
 
-{#if which === 'picture'}
-  <div class="ribbon-sep"></div>
+<div class="ribbon-sep"></div>
 
-  <!-- The alt text has always ridden along in both formats, filled in from the
-       file name and never editable. -->
-  <RibbonGroup label={t().ribbon.groups.accessibility}>
-    <label class="field alt" data-cmd="altText">
-      <span>{t().ribbon.altText}</span>
-      <input
-        type="text"
-        value={alt}
-        placeholder={t().ribbon.altTextHint}
-        onchange={(e) => editor?.chain().focus().updateAttributes('image', { alt: (e.currentTarget as HTMLInputElement).value }).run()}
-      />
-    </label>
-  </RibbonGroup>
-{/if}
+<!-- A picture's is filled in from the file name on insert; a box or shape starts without. -->
+<RibbonGroup label={t().ribbon.groups.accessibility}>
+  <label class="field alt" data-cmd="altText">
+    <span>{t().ribbon.altText}</span>
+    <input
+      type="text"
+      value={alt}
+      placeholder={t().ribbon.altTextHint}
+      onchange={(e) => {
+        const value = (e.currentTarget as HTMLInputElement).value.trim();
+        if (which === 'picture') editor?.chain().focus().updateAttributes('image', { alt: value }).run();
+        else editor?.chain().focus().setTextBoxAttrs({ alt: value }).run();
+      }}
+    />
+  </label>
+</RibbonGroup>
 
 {#if which === 'shape'}
   <div class="ribbon-sep"></div>

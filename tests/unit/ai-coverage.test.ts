@@ -173,6 +173,7 @@ const SCHEMA: Record<string, Entry> = {
   textBox: check(['insert_frame', { paragraph: 1, kind: 'text_box', html: '<p>Box</p>' }], (d) => !!first(d, 'textBox')),
   'textBox.width': check([['insert_frame', { paragraph: 1, kind: 'text_box' }], ['frame', { paragraph: 1, width_cm: 3 }]], (d) => first(d, 'textBox')!.attrs.width === 113),
   'textBox.height': same('textBox.width'),
+  'textBox.alt': check([['insert_frame', { paragraph: 1, kind: 'text_box' }], ['frame', { paragraph: 1, alt: 'Note' }]], attr('textBox', 'alt', 'Note')),
   'textBox.rotation': check([['insert_frame', { paragraph: 1, kind: 'text_box' }], ['frame', { paragraph: 1, rotation: 90 }]], attr('textBox', 'rotation', 90)),
   'textBox.wrap': same('image.wrap'),
   'textBox.wrapOffset': same('image.wrapOffset'),

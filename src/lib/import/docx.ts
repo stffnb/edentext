@@ -3310,7 +3310,8 @@ function convertDrawing(drawing: Element, ctx: Ctx): Node | Node[] | null {
   if (cx) attrs.width = framePx(emuToPx(cx));
   if (cy) attrs.height = framePx(emuToPx(cy));
   const docPr = root.getElementsByTagNameNS(WP, 'docPr')[0];
-  const alt = docPr?.getAttribute('title') || docPr?.getAttribute('descr');
+  // Word's alt text field is descr; its title is only a short name beside it.
+  const alt = docPr?.getAttribute('descr') || docPr?.getAttribute('title');
   if (alt) attrs.alt = alt;
   const xfrm = drawing.getElementsByTagNameNS(A, 'xfrm')[0];
   const rot = xfrm ? parseInt(xfrm.getAttribute('rot') ?? '', 10) : NaN;
@@ -4073,9 +4074,14 @@ function convertWpsShape(wsp: Element, root: Element, isAnchor: boolean, ctx: Ct
   // Only a:spAutoFit grows the shape with its text; without it, or without text, the box
   // keeps its extent and clips what overflows, in Word as in LibreOffice (probed).
   if (attrs.height && !(txbxContent && nsChild(bodyPr, A, 'spAutoFit'))) attrs.fixedHeight = true;
+  // A group member names its own in its cNvPr; the group's docPr is the whole group's.
+  const altEl = box ? nsChild(wsp, WPS, 'cNvPr') : root.getElementsByTagNameNS(WP, 'docPr')[0];
+  const alt = altEl?.getAttribute('descr') || altEl?.getAttribute('title');
+  if (alt) attrs.alt = alt;
   const blocks = txbxContent ? boxBlocks(txbxContent, ctx, attrs) : [];
   return { type: 'textBox', attrs, content: blocks.length ? blocks : [{ type: 'paragraph' }] };
 }
+
 
 // A VML group's members in pt from its corner: each member's left/top/width/height are in the
 // space coordorigin/coordsize spans over the group's box, a nested group's through both, then

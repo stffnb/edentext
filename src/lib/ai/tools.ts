@@ -235,7 +235,7 @@ export const TOOLS: ToolDef[] = [
         stack: { type: 'string', enum: ['front', 'back', 'forward', 'backward'] },
         move_to: num('Anchors it in this paragraph instead'),
         caption: str('A picture\'s caption'),
-        alt: str('A picture\'s alternative text'),
+        alt: str('Alternative text'),
         css: str('A box\'s background, border, padding, writing-mode, vertical-align, border-radius; a picture\'s transform, filter, opacity'),
         delete: { type: 'boolean', description: 'Deletes the frame' },
       },
@@ -1059,10 +1059,7 @@ function run(ctx: TurnContext, call: ToolCall): ToolResult {
         Object.assign(attrs, { wrapFromPage: from.startsWith('page'), wrapFromBody: from.startsWith('margin') || from.startsWith('text'), anchorPage: null });
       }
       if (turn != null) attrs.rotation = ((turn % 360) + 360) % 360;
-      if (typeof a.alt === 'string') {
-        if (node.type.name !== 'image') throw new ToolError('only a picture has alternative text');
-        attrs.alt = a.alt;
-      }
+      if (typeof a.alt === 'string') attrs.alt = a.alt;
       if (typeof a.css === 'string' && a.css.trim()) Object.assign(attrs, node.type.name === 'textBox' ? boxCss(a.css, ctx.editor.state) : pictureCss(a.css, ctx.editor.state));
       const to = a.stack == null || a.stack === '' ? null : String(a.stack).toLowerCase() as 'front' | 'back' | 'forward' | 'backward';
       if (to && !['front', 'back', 'forward', 'backward'].includes(to)) throw new ToolError('stack is front, back, forward or backward');

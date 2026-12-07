@@ -1917,3 +1917,29 @@ describe('DOCX import: automatic paragraph spacing', () => {
     expect([of('Two').spaceBefore ?? 0, of('Two').spaceAfter]).toEqual([0, 14]);
   });
 });
+
+describe('alternative text on frames', () => {
+  const doc = {
+    type: 'doc',
+    content: [
+      para([{ type: 'image', attrs: { src: PNG, width: 64, height: 64, alt: 'A red dot' } }]),
+      para([{ type: 'textBox', attrs: { width: 192, height: 96, alt: 'A boxed note' }, content: [para('box')] }]),
+      para([{ type: 'textBox', attrs: { width: 192, height: 96, shapeKind: 'ellipse', alt: 'An oval' }, content: [para('oval')] }]),
+      para([{ type: 'textBox', attrs: { width: 192, height: 96, shapeKind: 'lineArrow', alt: 'An arrow' }, content: [{ type: 'paragraph' }] }]),
+    ],
+  } as any;
+  const alts = (res: N) => [...walk(res, 'image'), ...walk(res, 'textBox')].map((n) => n.attrs.alt);
+
+  it('survives both formats on pictures, boxes, shapes and lines', async () => {
+    const want = ['A red dot', 'A boxed note', 'An oval', 'An arrow'];
+    expect(alts(importDocx(await buildDocx(doc)).content as N)).toEqual(want);
+    expect(alts(importOdt(await buildOdt(doc)).content as N)).toEqual(want);
+  });
+
+  it('reads the description before the title', async () => {
+    const files = unzipSync(await buildDocx(doc));
+    const xml = strFromU8(files['word/document.xml']).replace('title="A red dot"', 'title="Short name"');
+    files['word/document.xml'] = strToU8(xml);
+    expect(alts(importDocx(zipSync(files)).content as N)[0]).toBe('A red dot');
+  });
+});

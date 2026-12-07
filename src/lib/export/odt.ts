@@ -1417,6 +1417,7 @@ type TextBoxExport = {
   flipH: boolean;
   textVertical: boolean | 'up';
   textVAlign: TextVAlign;
+  alt: string;
   fill: string | null;
   stroke: string | null;
   strokeWidthPt: number;
@@ -1478,6 +1479,7 @@ function textBoxDescriptor(node: TiptapNode): TextBoxExport {
     flipH: a.flipH === true,
     textVertical: a.textVertical === 'up' ? 'up' : a.textVertical === true,
     textVAlign: a.textVAlign === 'middle' || a.textVAlign === 'bottom' ? a.textVAlign : 'top',
+    alt: typeof a.alt === 'string' ? a.alt : '',
     fill: typeof a.fillColor === 'string' && a.fillColor ? a.fillColor : null,
     stroke: typeof a.strokeColor === 'string' && a.strokeColor ? a.strokeColor : null,
     strokeWidthPt: typeof a.strokeWidthPt === 'number' && a.strokeWidthPt > 0 ? a.strokeWidthPt : 1,
@@ -5342,8 +5344,7 @@ function imageFrameXml(img: ImageExport, index: number): string {
   const dims =
     (img.widthCm ? ` svg:width="${img.widthCm}cm"` : '') +
     (img.heightCm ? ` svg:height="${img.heightCm}cm"` : '');
-  const title = img.alt ? `<svg:title>${escapeXml(img.alt)}</svg:title>` : '';
-  const inner = `<draw:image xlink:href="${img.path}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>${title}`;
+  const inner = `<draw:image xlink:href="${img.path}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>${altXml(img.alt)}`;
   const floats = img.anchorPage != null || img.wrap !== 'inline';
   const anchor = img.anchorPage != null
     ? ` text:anchor-type="page" text:anchor-page-number="${img.anchorPage}"`
@@ -5799,6 +5800,9 @@ const RECTANGLE_GEOMETRY = '<draw:enhanced-geometry svg:viewBox="0 0 21600 21600
 // The drawing element wrapping a box's serialized blocks: a <draw:frame>/<draw:text-box>
 // for plain text boxes (height = fo:min-height, so it grows with content like the
 // editor), or a <draw:custom-shape> with the preset geometry of `utils/shapes.ts`.
+// The alt text is the description (svg:desc), which LibreOffice's DOCX writes as Word's descr.
+const altXml = (alt: string | undefined) => (alt ? `<svg:desc>${escapeXml(alt)}</svg:desc>` : '');
+
 function textBoxXml(box: TextBoxExport, inner: string, index: number): string {
   const n = index + 1;
   const anchor = box.wrap === 'inline' ? 'as-char' : 'char';
@@ -5825,7 +5829,7 @@ function textBoxXml(box: TextBoxExport, inner: string, index: number): string {
     const [x1, x2] = (box.flipH ? [box.widthCm, 0] : [0, box.widthCm]).map((v) => r3(v + (xCm ?? 0)));
     return (
       `<draw:line draw:name="Line${n}"${common.replace(/ svg:(width|x|y)="[^"]*"/g, '')}` +
-      ` svg:x1="${x1}cm" svg:y1="${y1}cm" svg:x2="${x2}cm" svg:y2="${y2}cm"/>`
+      ` svg:x1="${x1}cm" svg:y1="${y1}cm" svg:x2="${x2}cm" svg:y2="${y2}cm"${box.alt ? `>${altXml(box.alt)}</draw:line>` : '/>'}`
     );
   }
   if (box.isFrame) {
@@ -5835,7 +5839,7 @@ function textBoxXml(box: TextBoxExport, inner: string, index: number): string {
     const grow = box.fixedHeight ? '' : ` fo:min-height="${box.heightCm}cm"`;
     return (
       `<draw:frame draw:name="TextBox${n}"${common} svg:height="${box.heightCm}cm"${transform}>` +
-      `<draw:text-box${grow}>${inner}</draw:text-box></draw:frame>`
+      `<draw:text-box${grow}>${inner}</draw:text-box>${altXml(box.alt)}</draw:frame>`
     );
   }
   // A freeform is its own outline rather than a preset's: `non-primitive` plus the
@@ -5851,7 +5855,7 @@ function textBoxXml(box: TextBoxExport, inner: string, index: number): string {
     : odfEnhancedGeometry(box.shapeKind) ?? RECTANGLE_GEOMETRY);
   return (
     `<draw:custom-shape draw:name="Shape${n}"${common} svg:height="${heightCm}cm"${transform}>` +
-    `${shapeLinks(inner)}${geometry}</draw:custom-shape>`
+    `${altXml(box.alt)}${shapeLinks(inner)}${geometry}</draw:custom-shape>`
   );
 }
 

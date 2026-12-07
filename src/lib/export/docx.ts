@@ -1416,6 +1416,7 @@ type TextBoxDocx = {
   flipH: boolean;
   textVertical: boolean | 'up';
   textVAlign: TextVAlign;
+  alt: string;
   fill: string | null;
   stroke: string | null;
   strokeWidthPt: number;
@@ -1459,6 +1460,7 @@ function textBoxDocxDescriptor(node: TiptapNode): TextBoxDocx {
     flipH: a.flipH === true,
     textVertical: a.textVertical === 'up' ? 'up' : a.textVertical === true,
     textVAlign: a.textVAlign === 'middle' || a.textVAlign === 'bottom' ? a.textVAlign : 'top',
+    alt: typeof a.alt === 'string' ? a.alt : '',
     fill: typeof a.fillColor === 'string' && a.fillColor ? a.fillColor : null,
     stroke: typeof a.strokeColor === 'string' && a.strokeColor ? a.strokeColor : null,
     strokeWidthPt: typeof a.strokeWidthPt === 'number' && a.strokeWidthPt > 0 ? a.strokeWidthPt : 1,
@@ -1966,7 +1968,7 @@ function textBoxDrawingXml(box: TextBoxDocx, index: number, parts: TxbxParts): s
   const graphic =
     `<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">` +
     `<a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">${wsp}</a:graphicData></a:graphic>`;
-  const docPr = `<wp:docPr id="${9001 + index}" name="TextBox${index + 1}"/>`;
+  const docPr = `<wp:docPr id="${9001 + index}" name="TextBox${index + 1}"${box.alt ? ` descr="${escapeXml(box.alt)}"` : ''}/>`;
   const extent = `<wp:extent cx="${cx}" cy="${cy}"/>`;
   if (box.wrap === 'inline') {
     return `<w:drawing><wp:inline ${WP_NS} distT="0" distB="0" distL="0" distR="0">${extent}${docPr}${graphic}</wp:inline></w:drawing>`;

@@ -643,8 +643,7 @@ function convertFrame(frame: Element, ctx: Ctx): Node | null {
   const attrs: Record<string, unknown> = { src };
   if (wCm != null) attrs.width = framePx(cmToPx(wCm));
   if (hCm != null) attrs.height = framePx(cmToPx(hCm));
-  const title = frame.getElementsByTagNameNS(NS.svg, 'title')[0]?.textContent;
-  if (title) attrs.alt = title;
+  frameAlt(frame, attrs);
   const gp = ctx.resolver.frameGraphicProps(frame.getAttributeNS(NS.draw, 'style-name'));
   // The clip is measured against the frame's own picture, which a fallback only replaces.
   const crop = clipCrop(gp['fo:clip'], ctx.files[hrefs[0]], ctx.files[href]);
@@ -916,6 +915,7 @@ function textBoxNode(frame: Element, textBoxEl: Element, ctx: Ctx): Node {
   if (attrs.fillColor === null && !(parseFloat(gp['draw:opacity'] ?? '100') < 100)
     && ctx.resolver.hasCommonGraphicStyle(style)) delete attrs.fillColor;
   boxTextFlow(frame, ctx, attrs);
+  frameAlt(frame, attrs);
   return { type: 'textBox', attrs, content: textBoxContent(anchorBoxFrames(Array.from(textBoxEl.children)), ctx, wCm, attrs) };
 }
 
@@ -1096,7 +1096,16 @@ function convertShape(el: Element, ctx: Ctx): Node | null {
   shapeStyleAttrs(gp, attrs, true, ctx.resolver);
   if (path) outlineHeads(gp, attrs);
   boxTextFlow(el, ctx, attrs);
+  frameAlt(el, attrs);
   return { type: 'textBox', attrs, content: textBoxContent(Array.from(el.children), ctx, wCm, attrs) };
+}
+
+// The alt text is the description (svg:desc, what LibreOffice's DOCX writes as Word's descr),
+// else the title; a frame's own children only, not a nested object's.
+function frameAlt(el: Element, attrs: Record<string, unknown>): void {
+  const own = (name: string) => Array.from(el.children).find((c) => c.namespaceURI === NS.svg && c.localName === name)?.textContent?.trim();
+  const alt = own('desc') || own('title');
+  if (alt) attrs.alt = alt;
 }
 
 // A `<draw:enhanced-geometry>` no preset matches, read as its own outline: its
@@ -1155,6 +1164,7 @@ function convertFreeform(el: Element, ctx: Ctx): Node | null {
   boxWrapAlign(gp, attrs);
   shapeStyleAttrs(gp, attrs, true, ctx.resolver);
   outlineHeads(gp, attrs);
+  frameAlt(el, attrs);
   return { type: 'textBox', attrs, content: [{ type: 'paragraph' }] };
 }
 
@@ -1186,6 +1196,7 @@ function convertLine(el: Element, ctx: Ctx): Node | null {
   applyFrameRotationAndWrap(el, attrs, gp, ctx.contentWidthCm, ctx.leftMarginCm, ctx);
   boxWrapAlign(gp, attrs);
   shapeStyleAttrs(gp, attrs, true, ctx.resolver);
+  frameAlt(el, attrs);
   return { type: 'textBox', attrs, content: [{ type: 'paragraph' }] };
 }
 

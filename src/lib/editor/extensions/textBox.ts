@@ -82,6 +82,7 @@ export interface TextBoxAttrs {
   width: number | null;
   height: number | null;
   rotation: number;
+  alt: string;
   wrap: WrapMode;
   wrapOffset: number | null;  // cm from the text column's left edge
   wrapOffsetY: number | null; // cm below the anchor paragraph
@@ -245,6 +246,12 @@ export const TextBox = Node.create({
       rotation: {
         default: 0,
         parseHTML: el => parsePx((el as HTMLElement).getAttribute('data-rotation')) ?? 0,
+        renderHTML: () => ({}),
+      },
+      // The description a screen reader gives (DOCX docPr descr, ODF svg:desc), as a picture's.
+      alt: {
+        default: '',
+        parseHTML: el => (el as HTMLElement).getAttribute('aria-label') ?? '',
         renderHTML: () => ({}),
       },
       wrap: {
@@ -485,6 +492,7 @@ export const TextBox = Node.create({
       'data-textbox': '',
       style,
       ...(a.rotation ? { 'data-rotation': String(a.rotation) } : {}),
+      ...(a.alt ? { role: 'img', 'aria-label': a.alt } : {}),
       ...(a.wrap !== 'inline' ? { 'data-wrap': a.wrap } : {}),
       ...(a.inFront ? { 'data-in-front': '' } : {}),
       ...(a.zIndex ? { 'data-z-index': String(a.zIndex) } : {}),

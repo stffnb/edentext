@@ -276,20 +276,18 @@ function frameMenu(editor: Editor, node: PMNode, pos: number, body: boolean): Me
       { kind: 'item', label: im.flipHorizontal, checked: !!node.attrs.flipH, run: () => flipPicture(editor, 'flipH') },
     ] });
   }
-  if (body || kind === 'picture') entries.push(sep);
+  entries.push(sep);
   if (body) entries.push({ kind: 'item', label: `${t().caption.title}…`, run: openCaption });
-  if (kind === 'picture') {
-    entries.push({ kind: 'item', label: m.editAltText, run: async () => {
-      const alt = await askText(t().ribbon.altText, String(node.attrs.alt ?? ''), t().ribbon.altTextHint);
-      if (alt == null) return;
-      // By place, as the dialog took the focus: only while the picture is still there.
-      editor.chain().focus().command(({ tr }) => {
-        if (tr.doc.nodeAt(pos)?.type.name !== 'image') return false;
-        tr.setNodeAttribute(pos, 'alt', alt.trim());
-        return true;
-      }).run();
-    } });
-  }
+  entries.push({ kind: 'item', label: m.editAltText, run: async () => {
+    const alt = await askText(t().ribbon.altText, String(node.attrs.alt ?? ''), t().ribbon.altTextHint);
+    if (alt == null) return;
+    // By place, as the dialog took the focus: only while the frame is still there.
+    editor.chain().focus().command(({ tr }) => {
+      if (tr.doc.nodeAt(pos)?.type !== node.type) return false;
+      tr.setNodeAttribute(pos, 'alt', alt.trim());
+      return true;
+    }).run();
+  } });
   return entries;
 }
 
