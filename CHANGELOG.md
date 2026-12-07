@@ -933,7 +933,7 @@ The gap against Word/LibreOffice, most valuable first. Reviewed 2026-09-13.
 - Digital signatures
 
 **Out of scope for now**
-- Mail merge, data sources, and the legacy DOCX form fields (`FORMCHECKBOX`, `FORMDROPDOWN`, `FORMTEXT`): they open as their shown text. Inline form controls (checkbox, drop-down, combo box, date, plain text) are supported in both formats; a rich-text, picture or repeating-section control opens as its content
+- Mail merge and data sources. Inline form controls (checkbox, drop-down, combo box, date, plain text) are supported in both formats, the legacy form fields (DOCX `FORMCHECKBOX`, `FORMDROPDOWN`, `FORMTEXT`, ODF `field:fieldmark`) too, written back as such; a text field's length limit, number/date type and format survive only the DOCX leg (LibreOffice drops them as well), and a rich-text, picture or repeating-section control opens as its content
 - Master documents
 - Macros / scripting
 
