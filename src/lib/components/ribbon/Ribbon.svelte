@@ -93,7 +93,7 @@
     onSelectTheme,
     pdfBusy = false,
     hasPassword = false,
-    onNew, onNewFromTemplate, onOpen, onSave, onSaveAs, onSaveTemplate, onExportPdf, onPdfOptions, onExportText, onPrintPdf, onPrint, onAbout, onSettings, onDocProperties, onCollab, onBrowserDocuments, onProtect, onAutoCorrect, onAutoText, onNewComment, onReviewSettings,
+    onNew, onNewFromTemplate, onOpen, onSave, onSaveAs, onSaveTemplate, onExportPdf, onPdfOptions, onExportText, onPrintPdf, onPrint, onAbout, onSettings, onDocProperties, onCollab, onBrowserDocuments, onVersionHistory, onProtect, onAutoCorrect, onAutoText, onNewComment, onReviewSettings,
     navigatorOpen = false, onToggleNavigator,
     aiOpen = false, onToggleAi,
     recentFiles = [], onOpenRecent, onForgetRecent,
@@ -160,6 +160,7 @@
     /** Absent where no relay serves sessions (`collab/channel.ts`). */
     onCollab?: () => void;
     onBrowserDocuments?: () => void;
+    onVersionHistory?: () => void;
     onProtect?: () => void;
     hasPassword?: boolean;
     onAutoCorrect?: () => void;
@@ -300,6 +301,9 @@
           {#if !volatile}
             <button data-cmd="browserDocuments" onclick={() => run(onBrowserDocuments)}>
               <Icon name="folder" size={16} />{t().browserDocs.title}
+            </button>
+            <button data-cmd="versionHistory" onclick={() => run(onVersionHistory)}>
+              <Icon name="folder" size={16} />{t().browserDocs.versionsTitle}
             </button>
           {/if}
           <hr />

@@ -7,10 +7,33 @@ import { docKey } from './docScope';
 // header/footer belong to the open document and are left where they are.
 const DB_NAME = docKey('edentext-snapshots');
 const STORE = 'snapshots';
-// Three is what a session is worth; each holds the pictures inline, unlike the
-// localStorage copy, so the store pays for them.
-const KEEP = 3;
+// Each version holds the pictures inline, unlike the localStorage copy, so the store pays
+// for them: as many as fit BUDGET at the document's current weight, never under MIN_KEEP
+// (what a failed load needs) nor over MAX_KEEP (a text-only document costs little).
+const MIN_KEEP = 3;
+const MAX_KEEP = 12;
+const BUDGET = 32 * 1024 * 1024;
 const EVERY_MS = 5 * 60_000;
+const HOUR_MS = 60 * 60_000;
+
+/** How many versions a document of `weight` characters of JSON, pictures included, keeps. */
+export function versionLimit(weight: number): number {
+  return Math.max(MIN_KEEP, Math.min(MAX_KEEP, Math.floor(BUDGET / Math.max(1, weight))));
+}
+
+/**
+ * Which of `times` stay when `limit` may: the newest half as taken, behind them the
+ * newest that lie an hour apart, so the list reaches back hours rather than minutes.
+ */
+export function versionsToKeep(times: number[], limit: number): number[] {
+  const all = [...times].sort((a, b) => b - a);
+  const recent = all.slice(0, Math.ceil(limit / 2));
+  const spaced: number[] = [];
+  for (const at of all.slice(recent.length).reverse()) {
+    if (!spaced.length || at - spaced[spaced.length - 1] >= HOUR_MS) spaced.push(at);
+  }
+  return [...recent, ...spaced.reverse().slice(0, limit - recent.length)];
+}
 
 let lastAt = 0;
 
@@ -30,15 +53,16 @@ function keys(db: IDBDatabase): Promise<IDBValidKey[]> {
   return idbRequest<IDBValidKey[]>(db, STORE, 'readonly', (s) => s.getAllKeys());
 }
 
-/** Take one, at most every EVERY_MS, and drop everything past the newest KEEP. */
-export async function keepSnapshot(json: object): Promise<void> {
+/** Take one, at most every EVERY_MS, and thin the older ones (`versionsToKeep`). */
+export async function keepSnapshot(json: object, weigh: () => number = () => 0): Promise<void> {
   const at = Date.now();
   if (at - lastAt < EVERY_MS) return;
   lastAt = at;
   await withDb(async (db) => {
     await idbRequest(db, STORE, 'readwrite', (s) => s.put(json, at));
-    const all = (await keys(db)).map(Number).sort((a, b) => b - a);
-    for (const old of all.slice(KEEP)) await idbRequest(db, STORE, 'readwrite', (s) => s.delete(old));
+    const all = (await keys(db)).map(Number);
+    const keep = new Set(versionsToKeep(all, versionLimit(weigh())));
+    for (const old of all) if (!keep.has(old)) await idbRequest(db, STORE, 'readwrite', (s) => s.delete(old));
   });
 }
 

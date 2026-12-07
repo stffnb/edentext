@@ -43,8 +43,20 @@ export function keepReplacedCopy(editor: Editor): Promise<boolean> {
   return volatile ? Promise.resolve(false) : keepCopy(editor, false).catch(() => false);
 }
 
+/**
+ * An earlier version of this document (`storage/snapshots.ts`) as a closed document of
+ * this browser, under this one's page setup, styles and zones; its id, or null when it did not fit.
+ */
+export function keepVersionCopy(doc: object): Promise<string | null> {
+  return keepDoc(doc, false).catch(() => null);
+}
+
 async function keepCopy(editor: Editor, open: boolean): Promise<boolean> {
-  const values: [string, string][] = [['edentext-doc', JSON.stringify(withoutDefaults(withHeldImages(editor.getJSON()).json, editor.schema))]];
+  return (await keepDoc(withoutDefaults(withHeldImages(editor.getJSON()).json, editor.schema), open)) !== null;
+}
+
+async function keepDoc(doc: object, open: boolean): Promise<string | null> {
+  const values: [string, string][] = [['edentext-doc', JSON.stringify(doc)]];
   // A session's stores hold this document alone; the browser's hold every document's.
   const stored = volatile ? Array.from({ length: docStore.length }, (_, i): [string, string] => [docStore.key(i)!, docStore.getItem(docStore.key(i)!)!]) : documentEntries();
   for (const [name, value] of stored) if (!SKIP.has(name)) values.push([name, value]);
@@ -56,9 +68,8 @@ async function keepCopy(editor: Editor, open: boolean): Promise<boolean> {
   // Pinned, not swept: no stored document names them until the keys below are written.
   const stashed = !blobs.size || await putImages(blobs, false);
   const id = keepAsNewDocument(stashed ? slim : values, open);
-  if (id === null) return false;
-  await keepEmbeddedFonts(id);
-  return true;
+  if (id !== null) await keepEmbeddedFonts(id);
+  return id;
 }
 
 /** Reloads this tab without the session link: into the kept copy, the tab's own document, or with `fresh` a new one. */

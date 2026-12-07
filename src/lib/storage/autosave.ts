@@ -83,7 +83,11 @@ async function write(): Promise<void> {
   store(stashed ? slim : json);
   // Every few minutes one version is kept whole, pictures included — the store the
   // localStorage copy is swept against holds only what the open document still uses.
-  void keepSnapshot(json);
+  void keepSnapshot(json, () => {
+    let weight = JSON.stringify(slim).length;
+    for (const data of blobs.values()) weight += data.length;
+    return weight;
+  });
   // Pending until stored, so a flush during the round trip still has it; a newer
   // document handed in meanwhile stays pending for the write queued behind.
   if (pending === take) pending = null;

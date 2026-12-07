@@ -97,6 +97,7 @@
   import DocPropertiesDialog from './lib/components/DocPropertiesDialog.svelte';
   import PdfExportDialog, { type PdfChoice } from './lib/components/PdfExportDialog.svelte';
   import BrowserDocumentsDialog from './lib/components/BrowserDocumentsDialog.svelte';
+  import VersionHistoryDialog from './lib/components/VersionHistoryDialog.svelte';
   import ResumeCard from './lib/components/ResumeCard.svelte';
   import { volatile } from './lib/storage/docScope';
   import PasswordDialog from './lib/components/PasswordDialog.svelte';
@@ -343,6 +344,7 @@
   let docPropsOpen = $state(false);
   let pdfDialogOpen = $state(false);
   let browserDocsOpen = $state(false);
+  let versionsOpen = $state(false);
   let settingsOpen = $state(false);
   let settingsSection = $state<SettingsSection>('general');
   // The switch keeps the user's wish; only A4 portrait, the paper DIN 5008 describes,
@@ -2457,6 +2459,7 @@
       onDocProperties={() => (docPropsOpen = true)}
       onCollab={collabOffered ? () => (collabOpen = true) : undefined}
       onBrowserDocuments={() => (browserDocsOpen = true)}
+      onVersionHistory={() => (versionsOpen = true)}
       onProtect={() => (passwordSetOpen = true)}
       hasPassword={docProtected}
       onAutoCorrect={() => (autoCorrectOpen = true)}
@@ -2602,6 +2605,9 @@
               {#if !volatile}
                 <button class="theme-option" data-cmd="browserDocuments" onclick={() => { exportMenuOpen = false; browserDocsOpen = true; }} role="menuitem">
                   <span>{t().browserDocs.title}</span>
+                </button>
+                <button class="theme-option" data-cmd="versionHistory" onclick={() => { exportMenuOpen = false; versionsOpen = true; }} role="menuitem">
+                  <span>{t().browserDocs.versionsTitle}</span>
                 </button>
               {/if}
               {#if templateOffer().save}
@@ -3016,6 +3022,7 @@
   <AutoTextDialog bind:open={autoTextOpen} editor={activeEditor} />
   <ThesaurusDialog bind:open={thesaurusOpen} editor={activeEditor} />
   <BrowserDocumentsDialog bind:open={browserDocsOpen} />
+  <VersionHistoryDialog bind:open={versionsOpen} editor={editor} shared={inSession} />
   <SettingsDialog
     bind:open={settingsOpen}
     onCollabOff={collabOff}
