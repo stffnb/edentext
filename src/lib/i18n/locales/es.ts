@@ -801,6 +801,7 @@ const es: Messages = {
     formatPainterHint: 'Haga doble clic para aplicarlo en varios lugares',
   },
   image: {
+    anchorMark: "Ancla: el párrafo con el que se mueve el objeto",
     wrapToolbar: 'Ajuste del texto alrededor de la imagen',
     wrapInline: 'En línea con el texto',
     wrapLeft: 'Ajustar texto: imagen a la izquierda',

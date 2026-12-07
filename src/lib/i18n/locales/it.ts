@@ -800,6 +800,7 @@ const it: Messages = {
     formatPainterHint: 'Doppio clic per applicarlo in più punti',
   },
   image: {
+    anchorMark: "Ancoraggio: il paragrafo con cui si sposta l'oggetto",
     wrapToolbar: 'Disposizione testo per l\'immagine',
     wrapInline: 'In linea con il testo',
     wrapLeft: 'Testo attorno, immagine a sinistra',

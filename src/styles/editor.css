@@ -357,6 +357,26 @@
 .paper .table-move-handle.rtl {
   translate: 0 -100%;
 }
+/* The selected floating frame's anchor (frameAnchor.ts): beside its paragraph's first
+   line in the start margin, only with the formatting marks on. */
+.paper .frame-anchor-mark {
+  width: 12px;
+  height: 12px;
+  translate: calc(-100% - 4px) 2px;
+  color: var(--color-primary, #4a7bd0);
+  pointer-events: none;
+  z-index: 26;
+}
+.paper .frame-anchor-mark.rtl { translate: 4px 2px; }
+.paper:not(.show-formatting-marks) .frame-anchor-mark { display: none; }
+.paper .frame-anchor-mark svg {
+  display: block;
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2;
+}
 /* The scale handle (tableScale.ts): a small square outside the bottom end corner, and the
    dashed box the table will take while it is dragged. */
 .paper .table-scale-handle {

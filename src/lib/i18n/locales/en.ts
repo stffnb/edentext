@@ -810,6 +810,7 @@ const en = {
     formatPainterHint: 'Double-click to apply it to several places',
   },
   image: {
+    anchorMark: "Anchor: the paragraph this object moves with",
     wrapToolbar: 'Image text wrap',
     wrapInline: 'In line with text',
     wrapLeft: 'Wrap text — image left',

@@ -799,6 +799,7 @@ const id: Messages = {
     formatPainterHint: 'Klik dua kali untuk menerapkannya di beberapa tempat',
   },
   image: {
+    anchorMark: "Jangkar: paragraf yang membawa objek ini",
     wrapToolbar: 'Pembungkusan teks gambar',
     wrapInline: 'Sejajar dengan teks',
     wrapLeft: 'Bungkus teks — gambar di kiri',

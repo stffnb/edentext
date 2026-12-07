@@ -810,6 +810,7 @@ const fr: Messages = {
     formatPainterHint: 'Double-cliquez pour l’appliquer à plusieurs endroits',
   },
   image: {
+    anchorMark: "Ancre : le paragraphe avec lequel l'objet se déplace",
     wrapToolbar: 'Habillage de l’image',
     wrapInline: 'Aligné sur le texte',
     wrapLeft: 'Habillage du texte — image à gauche',

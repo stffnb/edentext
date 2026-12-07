@@ -801,6 +801,7 @@ const zhHans: Messages = {
     formatPainterHint: '双击可连续应用到多处',
   },
   image: {
+    anchorMark: "锚点：此对象随之移动的段落",
     wrapToolbar: '图片文字环绕',
     wrapInline: '嵌入型',
     wrapLeft: '文字环绕——图片居左',

@@ -802,6 +802,7 @@ const zhHant: Messages = {
     formatPainterHint: '按兩下可連續套用到多處',
   },
   image: {
+    anchorMark: "錨點：此物件隨之移動的段落",
     wrapToolbar: '圖片文繞圖',
     wrapInline: '與文字排列',
     wrapLeft: '文繞圖——圖片靠左',

@@ -800,6 +800,7 @@ const pt: Messages = {
     formatPainterHint: 'Faça duplo clique para aplicar em vários locais',
   },
   image: {
+    anchorMark: "Âncora: o parágrafo com que o objeto se move",
     wrapToolbar: 'Moldar texto à volta da imagem',
     wrapInline: 'Em linha com o texto',
     wrapLeft: 'Moldar texto — imagem à esquerda',

@@ -5,7 +5,7 @@
   import Icon from '../ribbon/Icon.svelte';
   import { closeMenu } from '../ribbon/menu.svelte';
   import { formatLength, unitSymbol } from '../../i18n/lengthUnit.svelte';
-  import { CROP_SIDES, GAP_LABEL, GAP_SIDES, ORDERS, ORDER_ICON, ORDER_LABEL, flipPicture, hasWrapGap, pictureCm, rotatePicture, setPictureRotation, replacePicture, resetPictureSize, selectedPicture, setFrameGap, setPictureCrop, setPictureSize, type FrameKind } from '../frameCommands';
+  import { CROP_SIDES, GAP_LABEL, GAP_SIDES, ORDERS, ORDER_ICON, ORDER_LABEL, flipPicture, hasWrapGap, pictureCm, rotatePicture, setPictureRotation, replacePicture, resetPictureSize, selectedPicture, setFrameGap, setPictureCrop, setPictureSize, type FrameKind, frameAnchor, frameFrom, selectedFrame, setFrameAnchor, setFrameFrom, setFrameOffset, shownFrameOffsets, type FrameAnchor, type FrameFrom } from '../frameCommands';
   import { cropOf, wrapGap, type WrapMode } from '../../editor/extensions/image';
   import { t } from '../../i18n/i18n.svelte';
   import { formatDecimal } from '../../i18n/number';
@@ -29,6 +29,12 @@
   const crop = $derived(cropOf(pic?.crop) ?? { l: 0, t: 0, r: 0, b: 0 });
   let keepRatio = $state(true);
   let replaceInput = $state<HTMLInputElement | null>(null);
+
+  // The anchor and the offsets, as the ribbon's Position group sets them.
+  const place = $derived(tick >= 0 ? selectedFrame(editor) : null);
+  const anchor = $derived(place ? frameAnchor(place.node.attrs) : 'char');
+  const offsets = $derived(tick >= 0 && place ? shownFrameOffsets(editor) : null);
+  const fromFree = $derived(!!offsets && anchor !== 'page' && place?.node.attrs.wrap === 'through');
 </script>
 
 <IslandMenu id={`${kind}-order`} icon="orderFront" cmd="orderMenu" title={t().ribbon.groups.arrange}>
@@ -46,6 +52,36 @@
       <label class="im-field" data-cmd={`wrapGap-${side}`}>
         <span>{GAP_LABEL[side]()}</span>
         <input type="text" inputmode="decimal" value={formatLength(gap[side])} onchange={(e) => setFrameGap(editor, kind, wrapDist, side, e.currentTarget.value)} />
+      </label>
+    {/each}
+  </div>
+</IslandMenu>
+
+<IslandMenu id={`${kind}-position`} icon="anchor" cmd="framePositionMenu" title={t().image.position} minWidth={220}>
+  <label class="im-field im-wide" data-cmd="frameAnchor">
+    <span>{t().image.anchor}</span>
+    <select value={anchor} disabled={!place}
+      onchange={(e) => setFrameAnchor(editor, e.currentTarget.value as FrameAnchor)}>
+      <option value="char">{t().image.anchorChar}</option>
+      <option value="paragraph">{t().image.anchorPara}</option>
+      {#if kind === 'picture'}<option value="page">{t().image.anchorPage}</option>{/if}
+    </select>
+  </label>
+  <label class="im-field im-wide" data-cmd="framePos-from" title={fromFree ? undefined : t().image.posFromNeedsFree}>
+    <span>{t().image.posFrom}</span>
+    <select value={place ? frameFrom(place.node.attrs) : 'paragraph'} disabled={!fromFree}
+      onchange={(e) => setFrameFrom(editor, e.currentTarget.value as FrameFrom)}>
+      <option value="paragraph">{t().image.fromParagraph}</option>
+      <option value="margin">{t().image.fromMargin}</option>
+      <option value="page">{t().image.fromPage}</option>
+    </select>
+  </label>
+  <div class="im-grid">
+    {#each [['wrapOffset', 'posHorizontal', 'x'], ['wrapOffsetY', 'posVertical', 'y']] as const as [key, label, axis]}
+      <label class="im-field" data-cmd={`framePos-${axis}`}>
+        <span>{t().image[label]} (cm)</span>
+        <input type="text" inputmode="decimal" value={offsets ? formatDecimal(offsets[axis]) : ''} disabled={!offsets}
+          onchange={(e) => setFrameOffset(editor, key, e.currentTarget.value)} />
       </label>
     {/each}
   </div>
@@ -109,6 +145,8 @@
 
 <style>
   .alt { padding: 4px 6px; }
+  .im-wide { padding: 4px 6px; }
+  .im-wide select { height: 1.6rem; font: inherit; font-size: 0.8rem; }
   .im-check { display: flex; align-items: center; gap: 6px; padding: 4px 8px; font-size: 0.8rem; }
 
   .alt-glyph {

@@ -802,6 +802,7 @@ const de: Messages = {
     formatPainterHint: 'Doppelklick, um es auf mehrere Stellen zu übertragen',
   },
   image: {
+    anchorMark: "Anker: der Absatz, mit dem sich das Objekt verschiebt",
     wrapToolbar: 'Textumbruch um das Bild',
     wrapInline: 'Mit Text in Zeile',
     wrapLeft: 'Textumbruch – Bild links',

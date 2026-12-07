@@ -816,6 +816,7 @@ const pl: Messages = {
     formatPainterHint: 'Kliknij dwukrotnie, aby zastosować w kilku miejscach',
   },
   image: {
+    anchorMark: "Zakotwiczenie: akapit, z którym przesuwa się obiekt",
     wrapToolbar: 'Zawijanie tekstu wokół obrazu',
     wrapInline: 'Równo z tekstem',
     wrapLeft: 'Zawijaj tekst – obraz z lewej',

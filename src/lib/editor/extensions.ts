@@ -54,6 +54,7 @@ import { Indent } from './extensions/indent';
 import { TabStops } from './extensions/tabStops';
 import { JustifyShrink } from './extensions/justifyShrink';
 import { FormattingMarks } from './extensions/formattingMarks';
+import { FrameAnchor } from './extensions/frameAnchor';
 import { SpellCheck } from './extensions/spellCheck';
 import { GrammarCheck } from './extensions/grammarCheck';
 import { SearchReplace } from './extensions/searchReplace';
@@ -426,6 +427,7 @@ export const extensions = [
   }),
   PageBreaks,
   FormattingMarks,
+  FrameAnchor,
   SpellCheck,
   GrammarCheck,
   // Last of the typing extensions: its handleTextInput runs after every input rule.

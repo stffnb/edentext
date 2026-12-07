@@ -803,6 +803,7 @@ const ja: Messages = {
     formatPainterHint: 'ダブルクリックすると複数の箇所に続けて適用できます',
   },
   image: {
+    anchorMark: "アンカー: このオブジェクトと一緒に移動する段落",
     wrapToolbar: '画像の文字列の折り返し',
     wrapInline: '行内',
     wrapLeft: '折り返し (画像を左に)',

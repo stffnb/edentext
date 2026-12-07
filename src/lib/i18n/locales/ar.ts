@@ -820,6 +820,7 @@ const ar: Messages = {
     formatPainterHint: 'انقر نقرًا مزدوجًا لتطبيقه على عدة مواضع',
   },
   image: {
+    anchorMark: "المرساة: الفقرة التي يتحرك معها هذا الكائن",
     wrapToolbar: 'التفاف النص حول الصورة',
     wrapInline: 'سطري مع النص',
     wrapLeft: 'التفاف النص: الصورة إلى اليسار',

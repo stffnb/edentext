@@ -804,6 +804,7 @@ const ko: Messages = {
     formatPainterHint: '두 번 클릭하면 여러 곳에 적용할 수 있습니다',
   },
   image: {
+    anchorMark: "앵커: 이 개체와 함께 움직이는 단락",
     wrapToolbar: '그림 텍스트 줄 바꿈',
     wrapInline: '텍스트 줄 안',
     wrapLeft: '텍스트 줄 바꿈(그림 왼쪽)',
