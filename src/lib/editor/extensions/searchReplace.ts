@@ -10,6 +10,7 @@ import { highlightPlugin } from './highlights';
 import { HIDDEN_SHOWN, hiddenTextShown, paraHides, runHidden } from './hiddenText';
 import { scrollPosIntoView } from './overlay';
 import type { StyleSheet } from '../../styles/styleSheet';
+import { MultiRangeSelection } from '../multiSelection';
 
 // Find & Replace: highlights all matches (CSS highlights, highlights.ts), navigates and
 // replaces via commands.
@@ -23,6 +24,8 @@ export type FormatSpec = {
   italic?: boolean;
   underline?: boolean;
   style?: string;
+  /** A character style the run carries (the `charStyle` mark). */
+  charStyle?: string;
   /** The three TextStyle attrs, the rest of what LibreOffice's Format… dialog sets. */
   font?: string;
   sizePt?: number;
@@ -43,7 +46,11 @@ function textStyleAttrs(f?: FormatSpec): Record<string, string> {
 }
 
 export const hasFormat = (f?: FormatSpec): boolean =>
-  !!f && (!!f.style || markNames(f).length > 0 || Object.keys(textStyleAttrs(f)).length > 0);
+  !!f && (!!f.style || !!f.charStyle || markNames(f).length > 0 || Object.keys(textStyleAttrs(f)).length > 0);
+
+// What narrows a search to runs, as against the paragraph style, which takes whole blocks.
+const runFormat = (f?: FormatSpec): boolean =>
+  !!f && (!!f.charStyle || markNames(f).length > 0 || Object.keys(textStyleAttrs(f)).length > 0);
 
 const ptOf = (v: unknown): number | null => {
   const m = /^(-?[\d.]+)\s*(pt|px)?$/.exec(String(v ?? '').trim());
@@ -59,6 +66,7 @@ const sameColor = (a: unknown, b: string): boolean =>
 // attrs compared by value rather than by string (12pt and 12.0pt are one size).
 function runMatches(marks: readonly { type: { name: string }; attrs: Record<string, unknown> }[], f: FormatSpec, wanted: string[]): boolean {
   if (!wanted.every((m) => marks.some((k) => k.type.name === m))) return false;
+  if (f.charStyle && !marks.some((m) => m.type.name === 'charStyle' && m.attrs.name === f.charStyle)) return false;
   const ts = marks.find((m) => m.type.name === 'textStyle')?.attrs ?? {};
   // A font matches either half of the run's pair.
   if (f.font && ![ts.fontFamily, ts.fontFamilyAsian].some((v) => String(v ?? '').toLowerCase() === f.font!.toLowerCase())) return false;
@@ -76,6 +84,8 @@ export interface SearchOptions {
   wholeWord: boolean;
   useRegex: boolean;
   format?: FormatSpec;
+  /** Search only the text selected when this was first set (kept, mapped, while it stays on). */
+  inSelection?: boolean;
 }
 // `groups` is the match's captures, so a regex replacement can expand $1…$9 (LibreOffice's
 // syntax; Word has no such thing).
@@ -83,6 +93,7 @@ interface Match { from: number; to: number; groups: string[] }
 interface SearchState extends SearchOptions {
   matches: Match[];
   current: number; // index into matches, or -1
+  scope: { from: number; to: number } | null;
   deco: DecorationSet;
   currentDeco: DecorationSet;
 }
@@ -90,6 +101,15 @@ interface SearchState extends SearchOptions {
 export const searchKey = new PluginKey<SearchState>('searchReplace');
 const SET_SEARCH = 'searchReplace/setSearch';
 const SET_CURRENT = 'searchReplace/setCurrent';
+
+// Word's special characters, typed in both fields or picked from the bar's menu: ^p a paragraph
+// mark, ^l a line break, ^t a tab, ^^ a caret. A pattern takes them too, so an anchor before
+// one of those letters is written ^[p].
+export const PARA_MARK = '\u2029';
+export const LINE_BREAK = '\u000b';
+export function expandSpecials(s: string): string {
+  return s.replace(/\^([plt^])/g, (_, k: string) => ({ p: PARA_MARK, l: LINE_BREAK, t: '\t', '^': '^' })[k]!);
+}
 
 function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -111,7 +131,7 @@ export function buildSearchRegex(term: string, matchCase: boolean, wholeWord: bo
   if (!term) return null;
   // A user pattern is wrapped, not escaped — the whole-word guard then bounds it.
   const pat = useRegex ? (wholeWord ? `(?:${term})` : term) : escapeRegExp(foldSearchText(term) || term);
-  const flags = matchCase ? 'g' : 'gi';
+  const flags = (matchCase ? 'g' : 'gi') + (useRegex ? 'm' : '');
   if (!wholeWord) { try { return new RegExp(pat, flags); } catch { return null; } }
   // \b is ASCII-defined and bounds no Cyrillic or accented word; the lookarounds are its
   // Unicode equivalent (a combining mark continues a word), which needs the u flag.
@@ -140,11 +160,11 @@ export function regexRanges(text: string, re: RegExp): [number, number, string[]
   return out;
 }
 
-// Matches within each textblock, mapped to doc positions. Matches span runs/marks but
-// never block boundaries (each textblock is searched on its own concatenated text).
-// A format narrows a text search to the runs carrying it; without a term, those runs —
-// or, where only a style is asked for, the whole paragraph — are the matches.
-function findMatches(doc: PmNode, re: RegExp | null, format?: FormatSpec, fold = false): Match[] {
+// Matches mapped to doc positions. Every textblock is searched on its own concatenated text,
+// so matches span runs/marks; only a term holding a paragraph mark (^p) is matched over the
+// whole text, the blocks joined by PARA_MARK. A format narrows a text search to the runs
+// carrying it; without a term, those runs (or, for a style alone, whole paragraphs) match.
+function findMatches(doc: PmNode, re: RegExp | null, format?: FormatSpec, fold = false, crossing = false): Match[] {
   const wanted = markNames(format);
   if (!re && !hasFormat(format)) return [];
   // Struck text is no text to find or replace, unless the view shows the original.
@@ -152,41 +172,52 @@ function findMatches(doc: PmNode, re: RegExp | null, format?: FormatSpec, fold =
   // Hidden text is found only while the formatting marks show it (hiddenText.ts).
   const skipHidden = !hiddenTextShown();
   const matches: Match[] = [];
+  let text = '';
+  const map: number[] = []; // map[i] = doc position of char i
+  const ends: number[] = []; // ends[i] = doc position after char i and the marks it carries
+  const ok: boolean[] = []; // ok[i] = char i carries every mark the search asks for
+  const run = (s: number, e: number) => {
+    const part = text.slice(s, e);
+    for (const [a, b, groups] of regexRanges(part, re!)) {
+      if (ok.slice(s + a, s + b).some((v) => !v)) continue;
+      matches.push({ from: map[s + a], to: ends[s + b - 1], groups });
+    }
+  };
+  let prevEnd = -1;
   doc.descendants((node, pos) => {
     if (!node.isTextblock) return true;
-    if (format?.style && blockStyleName(node) !== format.style) return false;
-    let text = '';
-    const map: number[] = []; // map[i] = doc position of char i
-    const ends: number[] = []; // ends[i] = doc position after char i and the marks it carries
-    const ok: boolean[] = []; // ok[i] = char i carries every mark the search asks for
+    const styled = !format?.style || blockStyleName(node) === format.style;
+    if (!styled && !crossing) return false;
+    // The paragraph mark between this block and the one before: from its end to this start.
+    if (crossing && prevEnd >= 0) { text += PARA_MARK; map.push(prevEnd); ends.push(pos + 1); ok.push(true); }
+    prevEnd = pos + 1 + node.content.size;
+    const start = text.length;
     const para = skipHidden && paraHides(node);
     node.forEach((child, offset) => {
       if (child.marks.some((m) => m.type.name === unread)) return;
       if (skipHidden && runHidden(child.marks, para)) return;
-      const marked = !format || runMatches(child.marks, format, wanted);
+      const marked = styled && (!format || runMatches(child.marks, format, wanted));
       if (child.isText) {
         const t = child.text ?? '';
         for (let k = 0; k < t.length; k++) {
           const at = pos + 1 + offset + k;
           // A skipped mark belongs to the letter before it, so a match takes it along.
-          if (fold && searchSkips(t[k])) { if (ends.length) ends[ends.length - 1] = at + 1; continue; }
-          text += t[k]; map.push(at); ends.push(at + 1); ok.push(marked);
+          if (fold && searchSkips(t[k])) { if (ends.length > start) ends[ends.length - 1] = at + 1; continue; }
+          text += fold ? t[k].replace(ALEF_FORMS, '\u0627') : t[k]; map.push(at); ends.push(at + 1); ok.push(marked);
         }
       } else {
-        text += '￿'; // inline atom (image/hardBreak): one non-matching slot
+        // A line break is ^l; any other inline atom (picture, field) one non-matching slot.
+        const br = child.type.name === 'hardBreak';
+        text += br ? LINE_BREAK : '\uffff';
         map.push(pos + 1 + offset);
         ends.push(pos + 2 + offset);
-        ok.push(false);
+        ok.push(br && marked);
       }
     });
-    if (fold) text = text.replace(ALEF_FORMS, '\u0627');
-    if (re) {
-      for (const [s, e, groups] of regexRanges(text, re)) {
-        if (ok.slice(s, e).some((v) => !v)) continue;
-        matches.push({ from: map[s], to: ends[e - 1], groups });
-      }
-    } else if (wanted.length || Object.keys(textStyleAttrs(format)).length) {
-      for (let i = 0; i < ok.length; i++) {
+    if (crossing) return false;
+    if (re) run(start, text.length);
+    else if (runFormat(format)) {
+      for (let i = start; i < ok.length; i++) {
         if (!ok[i]) continue;
         let j = i;
         while (j < ok.length && ok[j]) j++;
@@ -195,11 +226,19 @@ function findMatches(doc: PmNode, re: RegExp | null, format?: FormatSpec, fold =
       }
     } else {
       // Style alone: the paragraph itself is the match, empty ones included.
-      matches.push({ from: pos + 1, to: pos + 1 + node.content.size, groups: [text] });
+      matches.push({ from: pos + 1, to: pos + 1 + node.content.size, groups: [text.slice(start)] });
     }
     return false;
   });
+  if (crossing && re) run(0, text.length);
   return matches;
+}
+
+// The search the options ask for, limited to the scope when there is one.
+function search(doc: PmNode, o: SearchOptions, scope: { from: number; to: number } | null): Match[] {
+  const term = expandSpecials(o.term);
+  const found = findMatches(doc, buildSearchRegex(term, o.matchCase, o.wholeWord, o.useRegex), o.format, folds(o), term.includes(PARA_MARK));
+  return scope ? found.filter((m) => m.from >= scope.from && m.to <= scope.to) : found;
 }
 
 // A replacement's own formatting, applied over the range it landed in.
@@ -258,7 +297,7 @@ function pickCurrent(matches: Match[], selFrom: number): number {
   return i === -1 ? 0 : i;
 }
 
-const EMPTY: SearchState = { term: '', matchCase: false, wholeWord: false, useRegex: false, format: {}, matches: [], current: -1, deco: DecorationSet.empty, currentDeco: DecorationSet.empty };
+const EMPTY: SearchState = { term: '', matchCase: false, wholeWord: false, useRegex: false, format: {}, matches: [], current: -1, scope: null, deco: DecorationSet.empty, currentDeco: DecorationSet.empty };
 
 // Match count + current index for the toolbar UI (FindReplaceBar.svelte).
 export function getSearchState(state: EditorState): { count: number; current: number; term: string } {
@@ -310,18 +349,33 @@ function replaceOne(
   format: FormatSpec | undefined,
   sheet: StyleSheet,
 ): number {
-  const out = useRegex ? expandGroups(text, m.groups) : text;
-  let to = m.to;
+  const expanded = expandSpecials(text);
+  const out = useRegex ? expandGroups(expanded, m.groups) : expanded;
+  // The match as it stands in `tr` (an earlier replacement may have split blocks before it).
+  const from = tr.mapping.map(m.from, 1);
+  let to = tr.mapping.map(m.to, -1);
   if (out || !hasFormat(format)) {
     // Marks of the first matched char (resolving at m.from would read the
     // boundary before the match, i.e. the preceding run's formatting).
     const marks = state.doc.resolve(Math.min(m.from + 1, m.to)).marks();
-    if (out) tr.replaceWith(m.from, m.to, state.schema.text(out, marks));
-    else tr.delete(m.from, m.to);
-    to = m.from + out.length;
+    tr.delete(from, to);
+    to = insertSpecial(tr, state.schema, from, out, marks);
   }
-  if (format) applyFormat(tr, state.schema, m.from, to, format, sheet);
+  if (format) applyFormat(tr, state.schema, from, to, format, sheet);
   return to;
+}
+
+// Text with paragraph marks and line breaks inserted at `pos`: a mark splits the block, a line
+// break is a hardBreak. Returns the position after it.
+function insertSpecial(tr: Transaction, schema: Schema, pos: number, out: string, marks: readonly import('@tiptap/pm/model').Mark[]): number {
+  for (const piece of out.split(/(\u2029|\u000b)/)) {
+    if (piece === PARA_MARK) { tr.split(pos); pos += 2; }
+    else if (piece === LINE_BREAK) {
+      const br = schema.nodes.hardBreak;
+      if (br) { tr.insert(pos, br.create()); pos += 1; }
+    } else if (piece) { tr.insert(pos, schema.text(piece, marks)); pos += piece.length; }
+  }
+  return pos;
 }
 
 declare module '@tiptap/core' {
@@ -331,6 +385,7 @@ declare module '@tiptap/core' {
       findNext: () => ReturnType;
       findPrevious: () => ReturnType;
       goToMatch: (index: number) => ReturnType;
+      selectAllMatches: () => ReturnType;
       scrollToCurrent: () => ReturnType;
       replaceCurrent: (text: string, format?: FormatSpec) => ReturnType;
       replaceAll: (text: string, format?: FormatSpec) => ReturnType;
@@ -355,23 +410,35 @@ export const SearchReplace = Extension.create<{ sheet: () => StyleSheet }>({
           apply(tr: Transaction, old: SearchState, _oldState: EditorState, newState: EditorState): SearchState {
             const set = tr.getMeta(SET_SEARCH) as SearchOptions | undefined;
             if (set) {
-              const matches = findMatches(newState.doc, buildSearchRegex(set.term, set.matchCase, set.wholeWord, set.useRegex), set.format, folds(set));
+              // The scope is the selection when "in selection" is switched on, kept after that.
+              const sel = newState.selection;
+              const scope = !set.inSelection ? null : old.scope ?? (sel.empty ? null : { from: sel.from, to: sel.to });
+              const matches = search(newState.doc, set, scope);
               const current = pickCurrent(matches, newState.selection.from);
-              return { ...set, matches, current, deco: buildDeco(newState.doc, matches), currentDeco: currentDeco(newState.doc, matches, current) };
+              return { ...set, scope, matches, current, deco: buildDeco(newState.doc, matches), currentDeco: currentDeco(newState.doc, matches, current) };
             }
             const cur = tr.getMeta(SET_CURRENT) as number | undefined;
             if (cur !== undefined) return { ...old, current: cur, currentDeco: currentDeco(newState.doc, old.matches, cur) };
             if ((tr.docChanged || tr.getMeta(HIDDEN_SHOWN)) && (old.term || hasFormat(old.format))) {
-              const matches = findMatches(newState.doc, buildSearchRegex(old.term, old.matchCase, old.wholeWord, old.useRegex), old.format, folds(old));
+              const scope = old.scope && { from: tr.mapping.map(old.scope.from, -1), to: tr.mapping.map(old.scope.to, 1) };
+              const matches = search(newState.doc, old, scope);
               const current = pickCurrent(matches, newState.selection.from);
-              return { ...old, matches, current, deco: buildDeco(newState.doc, matches), currentDeco: currentDeco(newState.doc, matches, current) };
+              return { ...old, scope, matches, current, deco: buildDeco(newState.doc, matches), currentDeco: currentDeco(newState.doc, matches, current) };
             }
+            if (tr.docChanged && old.scope) return { ...old, scope: { from: tr.mapping.map(old.scope.from, -1), to: tr.mapping.map(old.scope.to, 1) } };
             return old;
           },
         },
       }),
       highlightPlugin('search-match', (state) => searchKey.getState(state)?.deco),
       highlightPlugin('search-match-current', (state) => searchKey.getState(state)?.currentDeco, 1),
+      // Select All's ranges, whose DOM selection is hidden (multiSelection.ts).
+      highlightPlugin('search-selected', (state) => {
+        const sel = state.selection;
+        return sel instanceof MultiRangeSelection
+          ? DecorationSet.create(state.doc, sel.ranges.map((r) => Decoration.inline(r.$from.pos, r.$to.pos, { class: 'search-selected' })))
+          : null;
+      }, 2),
     ];
   },
 
@@ -384,6 +451,17 @@ export const SearchReplace = Extension.create<{ sheet: () => StyleSheet }>({
       findNext: () => ({ state, dispatch, view }) => moveCurrent(state, dispatch, view, 1),
       findPrevious: () => ({ state, dispatch, view }) => moveCurrent(state, dispatch, view, -1),
       goToMatch: (index: number) => ({ state, dispatch, view }) => goToMatch(state, dispatch, view, index),
+      // Every match selected at once, so a format applied next lands on each of them.
+      selectAllMatches: () => ({ state, dispatch, view }) => {
+        const s = searchKey.getState(state);
+        const sel = s && MultiRangeSelection.of(state.doc, s.matches.map((m) => [m.from, m.to] as const));
+        if (!sel) return false;
+        if (dispatch) {
+          dispatch(state.tr.setSelection(sel));
+          scrollTo(view, sel.from);
+        }
+        return true;
+      },
       scrollToCurrent: () => ({ state, dispatch, view }) => {
         const s = searchKey.getState(state);
         if (!s || s.current < 0) return false;
@@ -424,7 +502,7 @@ export const SearchReplace = Extension.create<{ sheet: () => StyleSheet }>({
       },
       clearSearch: () => ({ state, dispatch }) => {
         const s = searchKey.getState(state);
-        if (dispatch) dispatch(state.tr.setMeta(SET_SEARCH, { term: '', matchCase: s?.matchCase ?? false, wholeWord: s?.wholeWord ?? false, useRegex: s?.useRegex ?? false }));
+        if (dispatch) dispatch(state.tr.setMeta(SET_SEARCH, { term: '', inSelection: false, matchCase: s?.matchCase ?? false, wholeWord: s?.wholeWord ?? false, useRegex: s?.useRegex ?? false }));
         return true;
       },
     };

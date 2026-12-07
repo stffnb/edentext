@@ -211,6 +211,7 @@
   function closeFind() {
     findOpen = false;
     editor?.commands.clearSearch();
+    if (hfEditor && !hfEditor.isDestroyed) hfEditor.commands.clearSearch();
   }
 
   // Word/character counts for the status-bar counter. A selection-only transaction
@@ -2239,8 +2240,8 @@
       [DEFAULT_SHORTCUTS.find, () => openFind('find')],
       [DEFAULT_SHORTCUTS.replace, () => openFind('replace')],
       // Closing the bar clears the search, so F3 with no bar starts one.
-      [DEFAULT_SHORTCUTS.findNext, () => (findOpen ? editor?.commands.findNext() : openFind('find'))],
-      [DEFAULT_SHORTCUTS.findPrevious, () => (findOpen ? editor?.commands.findPrevious() : openFind('find'))],
+      [DEFAULT_SHORTCUTS.findNext, () => (findOpen ? (activeEditor as Editor | null)?.commands.findNext() : openFind('find'))],
+      [DEFAULT_SHORTCUTS.findPrevious, () => (findOpen ? (activeEditor as Editor | null)?.commands.findPrevious() : openFind('find'))],
       [DEFAULT_SHORTCUTS.formattingMarks, () => (showFormattingMarks = !showFormattingMarks)],
       [DEFAULT_SHORTCUTS.navigator, toggleNavigator],
       [DEFAULT_SHORTCUTS.thesaurus, () => (thesaurusOpen = true)],
@@ -2880,7 +2881,7 @@
   </div>
   {#if findOpen && editor}
     <div class="find-bar-anchor" style="top: {toolbarRegionPx + 8}px;">
-      <FindReplaceBar {editor} {tick} mode={findMode} focusNonce={findNonce} onClose={closeFind} />
+      <FindReplaceBar editor={activeEditor as Editor | null} tick={activeTick} mode={findMode} focusNonce={findNonce} onClose={closeFind} />
     </div>
   {/if}
   <footer class="statusbar ui-zoom" class:w-chrome={chromeMode === 'ribbon'} use:statusStrip>

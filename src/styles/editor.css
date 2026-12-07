@@ -297,6 +297,12 @@
 :root::highlight(search-match-current), :root[data-highlight-shadows] ::highlight(search-match-current) {
   background-color: rgba(255, 145, 0, 0.8);
 }
+/* Find & Replace's Select All: the ranges of a hidden multi-range selection (multiSelection.ts). */
+.paper .tiptap .search-selected,
+:root::highlight(search-selected), :root[data-highlight-shadows] ::highlight(search-selected) {
+  background-color: Highlight;
+  color: HighlightText;
+}
 
 /* A ruby annotation (ruby.ts). The reading sits above its base at half its size,
    which is what both word processors print and what `w:hps` says. */
@@ -1868,6 +1874,7 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 :is([data-outline], [data-relief], [data-text-outline], [data-shadow], [data-text-shadow], [data-text-glow], [data-char-style], [data-style])::highlight(search-match), :root[data-highlight-shadows] ::highlight(search-match),
 :is([data-outline], [data-relief], [data-text-outline], [data-shadow], [data-text-shadow], [data-text-glow], [data-char-style], [data-style])::highlight(search-match-thumb), :root[data-highlight-shadows] ::highlight(search-match-thumb),
 :is([data-outline], [data-relief], [data-text-outline], [data-shadow], [data-text-shadow], [data-text-glow], [data-char-style], [data-style])::highlight(search-match-current), :root[data-highlight-shadows] ::highlight(search-match-current),
+:is([data-outline], [data-relief], [data-text-outline], [data-shadow], [data-text-shadow], [data-text-glow], [data-char-style], [data-style])::highlight(search-selected), :root[data-highlight-shadows] ::highlight(search-selected),
 :is([data-outline], [data-relief], [data-text-outline], [data-shadow], [data-text-shadow], [data-text-glow], [data-char-style], [data-style])::highlight(comment-draft), :root[data-highlight-shadows] ::highlight(comment-draft) {
   color: var(--fx-fill, currentcolor);
 }
@@ -1910,6 +1917,7 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 .pm-highlight-cover[data-highlight='grammar-error'] { background-color: #2b6cb0; }
 .pm-highlight-cover[data-highlight='search-match'] { background-color: rgba(255, 213, 0, 0.45); }
 .pm-highlight-cover[data-highlight='search-match-current'] { background-color: rgba(255, 145, 0, 0.8); }
+.pm-highlight-cover[data-highlight='search-selected'] { background-color: Highlight; }
 .pm-highlight-cover[data-highlight='comment-draft'] {
   box-sizing: border-box;
   background-color: color-mix(in srgb, #c69200 42%, transparent);

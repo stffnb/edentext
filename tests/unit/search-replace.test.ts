@@ -4,6 +4,7 @@ import Document from '@tiptap/extension-document';
 import Paragraph from '@tiptap/extension-paragraph';
 import Text from '@tiptap/extension-text';
 import Bold from '@tiptap/extension-bold';
+import HardBreak from '@tiptap/extension-hard-break';
 import { buildSearchRegex, expandGroups, regexRanges, searchMatches, SearchReplace } from '../../src/lib/editor/extensions/searchReplace';
 
 function ranges(text: string, term: string, matchCase = false, wholeWord = false, useRegex = false): [number, number][] {
@@ -91,6 +92,63 @@ function found(html: string, term: string, wholeWord = false, useRegex = false):
   const hits = searchMatches(editor.state).matches.map((m) => editor.state.doc.textBetween(m.from, m.to));
   return { hits, editor };
 }
+
+describe('special characters, scope and Select All', () => {
+  const make = (html: string) => {
+    const editor = new Editor({ extensions: [Document, Paragraph, Text, Bold, HardBreak, SearchReplace], content: html });
+    editors.push(editor);
+    return editor;
+  };
+  const paras = (e: Editor) => e.getJSON().content!.map((p) => (p.content ?? []).map((n) => n.text ?? '\n').join(''));
+  const find = (e: Editor, term: string, useRegex = false, inSelection = false) =>
+    e.commands.setSearch({ term, matchCase: false, wholeWord: false, useRegex, inSelection });
+  const texts = (e: Editor) => searchMatches(e.state).matches.map((m) => e.state.doc.textBetween(m.from, m.to));
+
+  it('finds and replaces paragraph marks, line breaks and tabs', () => {
+    const e = make('<p>one</p><p></p><p>two</p><p>three</p>');
+    find(e, '^p^p');
+    expect(searchMatches(e.state).matches).toHaveLength(1);
+    e.commands.replaceAll('^p');
+    expect(paras(e)).toEqual(['one', 'two', 'three']);
+    find(e, 'two^pthree');
+    e.commands.replaceAll('two^tthree');
+    expect(paras(e)).toEqual(['one', 'two\tthree']);
+    find(e, '^t');
+    e.commands.replaceAll('^l');
+    expect(paras(e)).toEqual(['one', 'two\nthree']);
+    find(e, '^l');
+    e.commands.replaceAll('^p');
+    expect(paras(e)).toEqual(['one', 'two', 'three']);
+    // A pattern anchors per paragraph and takes ^p too.
+    find(e, '^[t]\\w+', true);
+    expect(texts(e)).toEqual(['two', 'three']);
+    find(e, '(\\w+)^p', true);
+    e.commands.replaceAll('$1 ');
+    expect(paras(e)).toEqual(['one two three']);
+  });
+
+  it('searches only the selection while asked to', () => {
+    const e = make('<p>a b a b a</p>');
+    e.commands.setTextSelection({ from: 3, to: 8 });
+    find(e, 'a', false, true);
+    expect(texts(e)).toEqual(['a']);
+    e.commands.replaceAll('xx');
+    find(e, 'b', false, true);
+    expect(texts(e)).toEqual(['b', 'b']);
+    find(e, 'a');
+    expect(texts(e)).toEqual(['a', 'a']);
+  });
+
+  it('selects every match, and a format then lands on each', () => {
+    const e = make('<p>cat dog cat</p><p>cat</p>');
+    find(e, 'cat');
+    expect(e.commands.selectAllMatches()).toBe(true);
+    expect(e.state.selection.ranges).toHaveLength(3);
+    e.commands.toggleBold();
+    e.commands.setSearch({ term: '', matchCase: false, wholeWord: false, useRegex: false, format: { bold: true } });
+    expect(texts(e)).toEqual(['cat', 'cat', 'cat']);
+  });
+});
 
 describe('Arabic text', () => {
   it('looks through harakat, tatweel and the alef forms on both sides, a pattern excepted', () => {

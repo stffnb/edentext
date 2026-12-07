@@ -10,6 +10,7 @@
   import { withShortcut } from '../i18n/shortcut';
   import FontSizeField from './FontSizeField.svelte';
   import ColorPicker from './ColorPicker.svelte';
+  import { popover } from './ribbon/menu.svelte';
 
   let { editor, tick, mode, focusNonce, onClose }:
     { editor: Editor | null; tick: number; mode: 'find' | 'replace'; focusNonce: number; onClose: () => void } = $props();
@@ -23,9 +24,14 @@
   let showFormat = $state(false);
   let findFormat = $state<FormatSpec>({});
   let replaceFormat = $state<FormatSpec>({});
+  let inSelection = $state(false);
   let findInput = $state<HTMLInputElement | null>(null);
+  let replaceInput = $state<HTMLInputElement | null>(null);
+  let specialFor = $state<'find' | 'replace' | null>(null);
+  const SPECIALS = [['^p', () => t().findReplace.paraMark], ['^l', () => t().findReplace.lineBreak], ['^t', () => t().findReplace.tab]] as const;
 
   let paraStyles = $derived(styleOrder(styleSheet()));
+  let charStyles = $derived(styleOrder(styleSheet(), false, 'character'));
   const markLabel: Record<string, () => string> = {
     bold: () => t().toolbar.bold, italic: () => t().toolbar.italic, underline: () => t().toolbar.underline,
   };
@@ -37,7 +43,7 @@
   });
 
   function applySearch() {
-    editor?.commands.setSearch({ term: findText, matchCase, wholeWord, useRegex, format: { ...findFormat } });
+    editor?.commands.setSearch({ term: findText, matchCase, wholeWord, useRegex, inSelection, format: { ...findFormat } });
     editor?.commands.scrollToCurrent();
   }
 
@@ -45,6 +51,19 @@
   function prev() { editor?.commands.findPrevious(); }
   function replaceOne() { editor?.commands.replaceCurrent(replaceText, { ...replaceFormat }); }
   function replaceEvery() { editor?.commands.replaceAll(replaceText, { ...replaceFormat }); }
+  // Every match selected, the focus handed to the page so a format command acts on them.
+  function selectAll() { if (editor?.commands.selectAllMatches()) editor.view.focus(); }
+
+  // A special character typed into a field at its caret, as Word's Special menu does.
+  function insertSpecial(code: string) {
+    const field = specialFor === 'replace' ? replaceInput : findInput;
+    specialFor = null;
+    if (!field) return;
+    const at = field.selectionStart ?? field.value.length;
+    const next = field.value.slice(0, at) + code + field.value.slice(field.selectionEnd ?? at);
+    if (field === findInput) { findText = next; applySearch(); } else replaceText = next;
+    queueMicrotask(() => { field.focus(); field.setSelectionRange(at + code.length, at + code.length); });
+  }
 
   function setFormat(find: boolean, patch: FormatSpec) {
     if (find) { findFormat = { ...findFormat, ...patch }; applySearch(); }
@@ -66,6 +85,16 @@
   function toggleCase() { matchCase = !matchCase; applySearch(); }
   function toggleWord() { wholeWord = !wholeWord; applySearch(); }
   function toggleRegex() { useRegex = !useRegex; applySearch(); }
+  function toggleInSelection() { inSelection = !inSelection; applySearch(); }
+
+  // The bar searches the editor that has the keys: the body, or an open header or footer.
+  let searched: Editor | null = null;
+  $effect(() => {
+    if (editor === searched) return;
+    if (searched && !searched.isDestroyed) searched.commands.clearSearch();
+    searched = editor;
+    applySearch();
+  });
 
   // Prefill from the current selection (single line) on first open.
   onMount(() => {
@@ -86,6 +115,19 @@
     queueMicrotask(() => { findInput?.focus(); findInput?.select(); });
   });
 </script>
+
+{#snippet specialMenu(field: 'find' | 'replace')}
+  <span class="fb-special">
+    <button class="fb-opt" onclick={() => (specialFor = specialFor === field ? null : field)} title={t().findReplace.special} aria-label={t().findReplace.special} aria-haspopup="menu" aria-expanded={specialFor === field}>^</button>
+    {#if specialFor === field}
+      <div class="fb-special-menu" role="menu" use:popover={() => (specialFor = null)}>
+        {#each SPECIALS as [code, label]}
+          <button role="menuitem" onclick={() => insertSpecial(code)}><span>{label()}</span><kbd>{code}</kbd></button>
+        {/each}
+      </div>
+    {/if}
+  </span>
+{/snippet}
 
 <div class="find-bar ui-zoom" role="dialog" aria-label={t().findReplace.dialogLabel}>
   <button class="fb-expand" onclick={() => (showReplace = !showReplace)} title={showReplace ? t().findReplace.hideReplace : t().findReplace.showReplace} aria-label={t().findReplace.toggleReplace}>
@@ -116,6 +158,10 @@
         <span>W</span>
       </button>
       <button class="fb-opt" class:on={useRegex} onclick={toggleRegex} title={t().findReplace.regex} aria-pressed={useRegex} dir="ltr">.*</button>
+      <button class="fb-opt" class:on={inSelection} onclick={toggleInSelection} title={t().findReplace.inSelection} aria-pressed={inSelection}>
+        <svg width="14" height="12" viewBox="0 0 14 12" fill="none" aria-hidden="true"><path d="M1 2h12M1 6h12M1 10h12" stroke="currentColor" stroke-width="1" opacity="0.45"/><rect x="3" y="4" width="8" height="4" stroke="currentColor" stroke-width="1.3"/></svg>
+      </button>
+      {@render specialMenu('find')}
       <button class="fb-opt" class:on={showFormat} onclick={() => (showFormat = !showFormat)} title={t().findReplace.format} aria-pressed={showFormat}>¶</button>
       <button class="fb-nav" onclick={prev} disabled={!results.count} title={`${t().findReplace.previous} (${withShortcut('Shift+Enter')})`} aria-label={t().findReplace.previousAria}>
         <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 7.5L6 4l3.5 3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -123,6 +169,7 @@
       <button class="fb-nav" onclick={next} disabled={!results.count} title={`${t().findReplace.next} (Enter)`} aria-label={t().findReplace.nextAria}>
         <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
+      <button class="fb-text-btn" onclick={selectAll} disabled={results.count < 1} title={t().findReplace.selectAllTitle}>{t().findReplace.selectAll}</button>
       <button class="fb-close" onclick={onClose} title={`${t().common.close} (Esc)`} aria-label={t().common.close}>
         <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
       </button>
@@ -131,6 +178,7 @@
     {#if showReplace}
       <ReadGate><div class="fb-row">
         <input
+          bind:this={replaceInput}
           bind:value={replaceText}
           onkeydown={onReplaceKeydown}
           type="text"
@@ -138,6 +186,7 @@
           spellcheck="false"
           autocomplete="off"
         />
+        {@render specialMenu('replace')}
         <button class="fb-text-btn" onclick={replaceOne} disabled={!results.count} title={t().findReplace.replaceCurrent}>{t().findReplace.replace}</button>
         <button class="fb-text-btn" onclick={replaceEvery} disabled={!results.count} title={t().findReplace.replaceAllTitle}>{t().findReplace.all}</button>
       </div></ReadGate>
@@ -165,6 +214,14 @@
           >
             <option value="">{t().findReplace.anyStyle}</option>
             {#each paraStyles as s}<option value={s.name}>{styleLabel(s.name)}</option>{/each}
+          </select>
+          <select
+            value={spec(find).charStyle ?? ''}
+            onchange={(e) => setFormat(find, { charStyle: e.currentTarget.value || undefined })}
+            aria-label={t().findReplace.characterStyle}
+          >
+            <option value="">{t().findReplace.anyCharacterStyle}</option>
+            {#each charStyles as s}<option value={s.name}>{styleLabel(s.name)}</option>{/each}
           </select>
           <input
             class="fb-font"
@@ -277,6 +334,23 @@
   }
 
   .fb-word span { text-decoration: underline; }
+  .fb-special { position: relative; }
+  .fb-special-menu {
+    position: absolute;
+    top: 100%;
+    inset-inline-end: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    min-width: 11rem;
+    padding: 0.25rem;
+    background: var(--color-toolbar-bg, #fff);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+  }
+  .fb-special-menu button { justify-content: space-between; gap: 1rem; font-weight: normal; }
+  .fb-special-menu kbd { font-family: var(--font-mono, monospace); color: var(--color-text-muted, #6b7280); }
   .fb-text-btn { min-width: auto; padding: 0 0.6rem; border-color: var(--color-border); }
   .fb-expand { min-width: 1.2rem; width: 1.2rem; align-self: center; }
   /* Outranks the generic button hover, which would leave white text on a light fill. */
