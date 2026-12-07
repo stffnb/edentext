@@ -3169,7 +3169,7 @@ try {
   }
 
   // A command the selection refuses shows a disabled control, never one that does nothing:
-  // no page break in a cell or a frame, no note in a frame, no list or alignment in a note.
+  // no page break in a frame (in a cell it splits the table), no note in a frame, no list or alignment in a note.
   {
     const dp = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
     collectErrors(dp, pageErrors, 'disabled: ');
@@ -3195,11 +3195,11 @@ try {
     };
     const got = {};
     for (const [where, tab, want] of [
-      ['body', 'Insert', []], ['item', 'Insert', []], ['cell', 'Insert', ['pageBreak']], ['boxed', 'Insert', ['pageBreak']],
+      ['body', 'Insert', []], ['item', 'Insert', []], ['cell', 'Insert', []], ['boxed', 'Insert', ['pageBreak']],
       ['boxed', 'References', ['footnote', 'endnote']], ['note', 'Home', ['bulletList', 'orderedList', 'align-left', 'align-center', 'align-right', 'align-justify']],
     ]) {
       const disabled = await off(where, tab);
-      const wrong = want.filter((c) => !disabled.includes(c)).concat(where === 'body' || where === 'item' ? disabled.filter((c) => c === 'pageBreak' || c === 'textBox') : []);
+      const wrong = want.filter((c) => !disabled.includes(c)).concat(where === 'body' || where === 'item' ? disabled.filter((c) => c === 'pageBreak' || c === 'textBox') : where === 'cell' ? disabled.filter((c) => c === 'pageBreak') : []);
       if (wrong.length) got[`${where}/${tab}`] = wrong;
     }
     check(!Object.keys(got).length, `a command the selection refuses has a disabled button (${JSON.stringify(got)})`);
@@ -3371,7 +3371,7 @@ try {
     });
     check(!textDrag.taken && !textDrag.hint, `dragging text is left to the editor, with no hint (${JSON.stringify(textDrag)})`);
     const notice = () => dp.evaluate(() => document.querySelector('.save-notice')?.textContent ?? '');
-    const refused = await drop('.statusbar', 'notes.txt', 'text/plain', [104, 105]);
+    const refused = await drop('.statusbar', 'notes.zip', 'application/zip', [80, 75]);
     await dp.waitForTimeout(100);
     check(refused.hint && refused.overTaken && refused.taken && !refused.hintAfter && /cannot be opened here/.test(await notice()),
       `a file of another kind shows the hint while it hovers and is refused with a notice (${JSON.stringify({ ...refused, notice: await notice() })})`);
