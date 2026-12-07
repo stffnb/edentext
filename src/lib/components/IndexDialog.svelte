@@ -1,9 +1,11 @@
 <script lang="ts">
   import type { Editor } from '@tiptap/core';
-  import { indexTitle } from '../editor/extensions/tableOfContents';
+  import { indexTitle, tocSourceStyles } from '../editor/extensions/tableOfContents';
+  import { styleSheet } from '../styles/sheet.svelte';
+  import { MAX_HEADING_LEVEL } from '../styles/headings';
   import { setIndexAttrs } from './referenceState';
   import { SEQ_CATEGORIES, docSeqCategories, indexSeqCategory } from '../editor/extensions/caption';
-  import { t } from '../i18n/i18n.svelte';
+  import { styleLabel, t } from '../i18n/i18n.svelte';
 
   // Edit Field on an index (a double-click on it, its context menu, the ribbon's options):
   // its title, the levels a table of contents lists, the page numbers and the character
@@ -18,6 +20,10 @@
   let maxLevel = $state(5);
   let pageNumbers = $state(true);
   let leader = $state<string>('.');
+  // A contents' links and its additional styles, each feeding entries at its level.
+  let links = $state(true);
+  let sourceStyles = $state<{ style: string; level: number }[]>([]);
+  const paraStyles = $derived(Object.keys(styleSheet().paragraph).filter((n) => !/^Heading \d+$/.test(n)));
   // A list of captions picks its category: figures, tables, equations, a user's own.
   let seqCategory = $state('figure');
   let categories = $state<string[]>([]);
@@ -40,6 +46,8 @@
     maxLevel = Number(node.attrs.maxLevel) || 5;
     pageNumbers = node.attrs.pageNumbers !== false;
     leader = node.attrs.leader ?? '';
+    links = node.attrs.links !== false;
+    sourceStyles = tocSourceStyles(node.attrs.sourceStyles);
     seqCategory = indexSeqCategory(family, node.attrs.seqCategory);
     const own = docSeqCategories(editor.state.doc);
     categories = [...SEQ_CATEGORIES, ...own.filter((c) => !SEQ_CATEGORIES.includes(c))];
@@ -48,7 +56,12 @@
   function apply() {
     if (!editor || pos === null || editor.state.doc.nodeAt(pos)?.type.name !== 'tableOfContents') return;
     const attrs: Record<string, unknown> = { title: title.trim() };
-    if (kind === 'toc') attrs.maxLevel = Math.min(10, Math.max(1, Math.round(maxLevel) || 1));
+    if (kind === 'toc') {
+      attrs.maxLevel = Math.min(10, Math.max(1, Math.round(maxLevel) || 1));
+      attrs.links = links;
+      const styles = tocSourceStyles(sourceStyles);
+      attrs.sourceStyles = styles.length ? styles : null;
+    }
     if (kind !== 'bibliography') Object.assign(attrs, { pageNumbers, leader: leader || null });
     // A table's captions are the tables family (ODF's table index); every other counter
     // is a figures index naming its own.
@@ -86,6 +99,21 @@
         <span>{t().ribbon.tocMaxLevel}</span>
         <input class="num" type="number" min="1" max="10" step="1" bind:value={maxLevel} />
       </label>
+      <label class="check"><input type="checkbox" bind:checked={links} />{t().indexDialog.links}</label>
+      <div class="styles">
+        <span class="muted">{t().indexDialog.moreStyles}</span>
+        {#each sourceStyles as s, i (i)}
+          <div class="style-row">
+            <select bind:value={s.style} aria-label={t().indexDialog.style}>
+              {#each paraStyles as name (name)}<option value={name}>{styleLabel(name)}</option>{/each}
+              {#if !paraStyles.includes(s.style)}<option value={s.style}>{s.style}</option>{/if}
+            </select>
+            <input class="num" type="number" min="1" max={MAX_HEADING_LEVEL} step="1" bind:value={s.level} aria-label={t().indexDialog.styleLevel} />
+            <button class="remove" title={t().indexDialog.removeStyle} aria-label={t().indexDialog.removeStyle} onclick={() => (sourceStyles = sourceStyles.filter((_, j) => j !== i))}>×</button>
+          </div>
+        {/each}
+        <button class="add" disabled={!paraStyles.length} onclick={() => (sourceStyles = [...sourceStyles, { style: paraStyles[0], level: 1 }])}>+ {t().indexDialog.addStyle}</button>
+      </div>
     {/if}
     {#if kind !== 'bibliography'}
       <label class="check"><input type="checkbox" bind:checked={pageNumbers} />{t().ribbon.tocPageNumbers}</label>
@@ -129,6 +157,13 @@
     font: inherit;
   }
   input.num { width: 72px; }
+  .styles { display: flex; flex-direction: column; gap: 4px; }
+  .muted { color: var(--color-text-muted); }
+  .style-row { display: flex; align-items: center; gap: 6px; }
+  .style-row select { flex: 1; width: auto; }
+  .styles button { border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); color: var(--color-text); font: inherit; cursor: pointer; }
+  .styles .remove { width: 26px; height: 26px; }
+  .styles .add { align-self: flex-start; padding: 3px 10px; }
   .actions { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
   .spacer { flex: 1; }
   .actions button {

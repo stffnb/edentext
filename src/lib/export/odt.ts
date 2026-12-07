@@ -51,7 +51,7 @@ import { indexSeqCategory, odfSeqName, seqCategoryOf, sequenceFieldText, type Se
 import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type ContentControlAttrs } from '../editor/extensions/contentControl';
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
 import { stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookmark';
-import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind } from '../editor/extensions/tableOfContents';
+import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, tocSourceStyles } from '../editor/extensions/tableOfContents';
 import { citationText, isBibType } from '../editor/extensions/bibliographyEntry';
 import { isCitationStyle, rowTemplate, type CitationStyle } from '../utils/citationStyle';
 import { defaultBulletChar, isSymbolFont, symbolFontChar } from '../utils/bulletListTypes';
@@ -1770,7 +1770,7 @@ function replaceColumns(doc: TiptapNode, cols: ColumnsExport[]): TiptapNode {
 // One generated table of contents, collected by replaceTableOfContents and emitted by
 // applyToc. Entries are the cached heading→page rows (the node view keeps them current).
 type TocEntry = { text: string; level: number; page: number; pages?: number[] };
-type TocExport = { kind: IndexKind; entries: TocEntry[]; title: string | null; maxLevel: number; leader: string | null; tabPosCm: number | null; pageNumbers: boolean; levelStyles: (string | null)[] | null; citationStyle: CitationStyle; columns: ColumnsExport | null; seqCategory: string | null };
+type TocExport = { kind: IndexKind; entries: TocEntry[]; title: string | null; maxLevel: number; leader: string | null; tabPosCm: number | null; pageNumbers: boolean; levelStyles: (string | null)[] | null; citationStyle: CitationStyle; columns: ColumnsExport | null; seqCategory: string | null; sourceStyles: { style: string; level: number }[]; links: boolean };
 
 // Swap each top-level tableOfContents node for a marker paragraph carrying the TOC
 // sentinel and collect its cached entries. Top-level only (like replacePageBreaks): a
@@ -1806,6 +1806,8 @@ function replaceTableOfContents(doc: TiptapNode, tocs: TocExport[]): TiptapNode 
         levelStyles: Array.isArray(child.attrs?.levelStyles) ? (child.attrs!.levelStyles as (string | null)[]) : null,
         citationStyle: isCitationStyle(child.attrs?.citationStyle) ? child.attrs!.citationStyle : 'key',
         seqCategory: typeof child.attrs?.seqCategory === 'string' && child.attrs.seqCategory ? child.attrs.seqCategory : null,
+        sourceStyles: tocSourceStyles(child.attrs?.sourceStyles),
+        links: child.attrs?.links !== false,
         columns: Number(child.attrs?.columns) > 1
           ? { count: Math.min(3, Number(child.attrs!.columns)), gapCm: Number(child.attrs?.columnGapCm) || INDEX_COLUMN_GAP_CM, separator: false }
           : null,
@@ -6045,6 +6047,14 @@ function bibEntryTemplates(style: string, types: string[], cite: CitationStyle):
     .join('');
 }
 
+// The additional styles feeding a table of contents, grouped per level as ODF wants them.
+function indexSourceStylesXml(styles: { style: string; level: number }[]): string {
+  const levels = [...new Set(styles.map((s) => s.level))].sort((a, b) => a - b);
+  return levels.map((l) => `<text:index-source-styles text:outline-level="${l}">`
+    + styles.filter((s) => s.level === l).map((s) => `<text:index-source-style text:style-name="${odfStyleName(s.style)}"/>`).join('')
+    + '</text:index-source-styles>').join('');
+}
+
 function tocXml(toc: TocExport, index: number, bibTypes: string[]): string {
   const spec = ODF_INDEX[toc.kind];
   const title = toc.title ?? INDEX_TITLES[toc.kind];
@@ -6058,7 +6068,7 @@ function tocXml(toc: TocExport, index: number, bibTypes: string[]): string {
   const pageCol = toc.pageNumbers ? `${stop}<text:index-entry-page-number/>` : '';
   // index-entry-link-start/-end are admitted in table-of-content templates only —
   // in the figure/table/alphabetical templates they are a schema violation.
-  const links = toc.kind === 'toc';
+  const links = toc.kind === 'toc' && toc.links;
   const entry = (levelAttr: string, style: string) =>
     `<text:${spec.el}-entry-template${levelAttr} text:style-name="${style}">` +
     `${links ? '<text:index-entry-link-start/>' : ''}<text:index-entry-text/>${pageCol}` +
@@ -6074,7 +6084,7 @@ function tocXml(toc: TocExport, index: number, bibTypes: string[]): string {
     ? ' text:combine-entries="true" text:ignore-case="true"'
     : spec.seq
       ? ` text:use-caption="true" text:caption-sequence-name="${escapeXml(odfSeqName(indexSeqCategory(toc.kind, toc.seqCategory)))}" text:caption-sequence-format="category-and-value"`
-      : ` text:outline-level="${toc.maxLevel}" text:use-index-marks="false" text:use-index-source-styles="false"`;
+      : ` text:outline-level="${toc.maxLevel}" text:use-index-marks="false" text:use-index-source-styles="${toc.sourceStyles.length ? 'true' : 'false'}"`;
   const templates = toc.kind === 'bibliography'
     ? bibEntryTemplates(tocLevelStyle(toc, 1), bibTypes, toc.citationStyle)
     : spec.seq
@@ -6088,6 +6098,7 @@ function tocXml(toc: TocExport, index: number, bibTypes: string[]): string {
     `<text:${spec.el}-source${sourceAttrs}>` +
     (title ? `<text:index-title-template text:style-name="${spec.heading}">${escapeXml(title)}</text:index-title-template>` : '') +
     templates +
+    (toc.kind === 'toc' ? indexSourceStylesXml(toc.sourceStyles) : '') +
     `</text:${spec.el}-source>`;
   const body =
     `<text:index-body>` +

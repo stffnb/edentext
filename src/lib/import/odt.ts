@@ -2003,7 +2003,26 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
   const seqName = source?.getAttributeNS(NS.text, 'caption-sequence-name');
   const seqCat = seqName ? seqCategoryFromName(seqName) : null;
   const seqOwn = seqCat && seqCat !== (indexKind === 'tables' ? 'table' : 'figure') && indexKind !== 'toc' ? { seqCategory: seqCat } : {};
-  const attrs: Record<string, unknown> = { entries: null, title, maxLevel, index: indexKind, ...flow, ...seqOwn,
+  // A contents' additional styles, each group at its level, and whether entries link.
+  const tocOwn: Record<string, unknown> = {};
+  if (indexKind === 'toc' && source) {
+    if (source.getAttributeNS(NS.text, 'use-index-source-styles') === 'true') {
+      const styles: { style: string; level: number }[] = [];
+      for (const g of Array.from(source.getElementsByTagNameNS(NS.text, 'index-source-styles'))) {
+        const level = Number(g.getAttributeNS(NS.text, 'outline-level')) || 1;
+        for (const st of Array.from(g.getElementsByTagNameNS(NS.text, 'index-source-style'))) {
+          const raw = st.getAttributeNS(NS.text, 'style-name');
+          if (!raw) continue;
+          const named = ctx.resolver.namedAncestor(raw) ?? raw;
+          ctx.usedStyles.add(named);
+          styles.push({ style: ctx.styleNames.get(named) ?? named, level });
+        }
+      }
+      if (styles.length) tocOwn.sourceStyles = styles;
+    }
+    if (template && !template.getElementsByTagNameNS(NS.text, 'index-entry-link-start')[0]) tocOwn.links = false;
+  }
+  const attrs: Record<string, unknown> = { entries: null, title, maxLevel, index: indexKind, ...flow, ...seqOwn, ...tocOwn,
     ...(leader === '.' ? {} : { leader }), ...(tabPosCm != null ? { tabPosCm } : {}) };
   // A template that names no page number is an index of text alone (Word's TOC \n). A
   // bibliography row never has one, so its own template says nothing about this.

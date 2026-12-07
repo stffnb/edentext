@@ -229,6 +229,12 @@ const de: Messages = {
     fileName: 'Dateiname',
   },
   indexDialog: {
+    links: "Einträge als Hyperlinks",
+    moreStyles: "Weitere Vorlagen",
+    style: "Absatzvorlage",
+    styleLevel: "Ebene",
+    addStyle: "Vorlage hinzufügen",
+    removeStyle: "Vorlage entfernen",
     title: 'Verzeichnisoptionen',
     heading: 'Titel',
     noHeading: 'Kein Titel',

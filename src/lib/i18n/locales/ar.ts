@@ -249,6 +249,12 @@ const ar: Messages = {
     fileName: 'اسم الملف',
   },
   indexDialog: {
+    links: "تربط المدخلات بعناوينها",
+    moreStyles: "أنماط إضافية",
+    style: "نمط الفقرة",
+    styleLevel: "المستوى",
+    addStyle: "إضافة نمط",
+    removeStyle: "إزالة النمط",
     title: 'خيارات الفهرس',
     heading: 'العنوان',
     noHeading: 'بلا عنوان',

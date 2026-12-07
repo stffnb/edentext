@@ -233,6 +233,12 @@ const fr: Messages = {
     fileName: 'Nom du fichier',
   },
   indexDialog: {
+    links: "Les entrées renvoient à leurs titres",
+    moreStyles: "Styles supplémentaires",
+    style: "Style de paragraphe",
+    styleLevel: "Niveau",
+    addStyle: "Ajouter un style",
+    removeStyle: "Retirer le style",
     title: 'Options de la table',
     heading: 'Titre',
     noHeading: 'Sans titre',

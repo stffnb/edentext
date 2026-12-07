@@ -74,6 +74,14 @@ declare module '@tiptap/core' {
   }
 }
 
+// The additional styles of a table of contents, cleaned: a name and a level 1…10 each.
+export function tocSourceStyles(value: unknown): { style: string; level: number }[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((s): s is { style: string; level: number } => !!s && typeof s.style === 'string' && !!s.style.trim())
+    .map((s) => ({ style: s.style, level: Math.min(MAX_HEADING_LEVEL, Math.max(1, Math.round(Number(s.level)) || 1)) }));
+}
+
 export const TableOfContents = Node.create({
   name: 'tableOfContents',
   group: 'block',
@@ -138,6 +146,23 @@ export const TableOfContents = Node.create({
           catch { return null; }
         },
         renderHTML: attrs => (attrs.levelStyles ? { 'data-toc-styles': JSON.stringify(attrs.levelStyles) } : {}),
+      },
+      // Paragraph styles that feed a table of contents beside the headings, each at its
+      // level (Word's `TOC \t`, ODF text:index-source-styles); null = headings only.
+      sourceStyles: {
+        default: null as { style: string; level: number }[] | null,
+        parseHTML: el => {
+          try { return JSON.parse((el as HTMLElement).getAttribute('data-toc-source-styles') ?? 'null'); }
+          catch { return null; }
+        },
+        renderHTML: attrs => (attrs.sourceStyles?.length ? { 'data-toc-source-styles': JSON.stringify(attrs.sourceStyles) } : {}),
+      },
+      // Whether a contents entry is a link to its heading in the saved file (Word's
+      // `TOC \h`, ODF index-entry-link-start/-end); a click in the editor jumps either way.
+      links: {
+        default: true,
+        parseHTML: el => (el as HTMLElement).getAttribute('data-toc-links') !== 'off',
+        renderHTML: attrs => (attrs.links === false ? { 'data-toc-links': 'off' } : {}),
       },
       // The caption counter a figures/tables index lists, when it is not the family's own
       // (an index of equations, of a user's category); ODF text:caption-sequence-name.
@@ -367,11 +392,15 @@ class TocView {
     // read — a contents row carries the same label, counted the same way.
     const doc = this.editor.state.doc;
     const numbers = headingNumbers(doc, styleSheet().outline);
+    const extra = new Map(tocSourceStyles(this.node()?.attrs?.sourceStyles).map((s) => [s.style, s.level]));
     doc.descendants((node, pos) => {
       if (node.type.name === 'heading') {
         const text = blockText(node);
         const level = Math.min(MAX_HEADING_LEVEL, (node.attrs.level as number) ?? 1);
         if (text && level <= max) out.push({ text: (numbers.get(pos)?.label ?? '') + text, level, pos });
+      } else if (node.type.name === 'paragraph' && extra.has(node.attrs.styleName)) {
+        const text = blockText(node);
+        if (text) out.push({ text, level: extra.get(node.attrs.styleName)!, pos });
       }
     });
     return out;

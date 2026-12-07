@@ -231,6 +231,12 @@ const el: Messages = {
     fileName: 'Όνομα αρχείου',
   },
   indexDialog: {
+    links: "Οι καταχωρίσεις συνδέονται με τις επικεφαλίδες",
+    moreStyles: "Πρόσθετα στυλ",
+    style: "Στυλ παραγράφου",
+    styleLevel: "Επίπεδο",
+    addStyle: "Προσθήκη στυλ",
+    removeStyle: "Αφαίρεση στυλ",
     title: 'Επιλογές ευρετηρίου',
     heading: 'Τίτλος',
     noHeading: 'Χωρίς τίτλο',

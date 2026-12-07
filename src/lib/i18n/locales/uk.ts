@@ -233,6 +233,12 @@ const uk: Messages = {
     fileName: 'Ім’я файлу',
   },
   indexDialog: {
+    links: "Записи посилаються на заголовки",
+    moreStyles: "Додаткові стилі",
+    style: "Стиль абзацу",
+    styleLevel: "Рівень",
+    addStyle: "Додати стиль",
+    removeStyle: "Вилучити стиль",
     title: 'Параметри покажчика',
     heading: 'Заголовок',
     noHeading: 'Без заголовка',

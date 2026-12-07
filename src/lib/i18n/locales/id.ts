@@ -229,6 +229,12 @@ const id: Messages = {
     fileName: 'Nama berkas',
   },
   indexDialog: {
+    links: "Entri menautkan ke judulnya",
+    moreStyles: "Gaya tambahan",
+    style: "Gaya paragraf",
+    styleLevel: "Tingkat",
+    addStyle: "Tambah gaya",
+    removeStyle: "Hapus gaya",
     title: 'Opsi indeks',
     heading: 'Judul',
     noHeading: 'Tanpa judul',

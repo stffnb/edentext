@@ -42,7 +42,7 @@ import { docxSeqName, indexSeqCategory, seqCategoryOf } from '../editor/extensio
 import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type ContentControlAttrs } from '../editor/extensions/contentControl';
 import { sanitizeBookmarkName, stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookmark';
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
-import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind } from '../editor/extensions/tableOfContents';
+import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, tocSourceStyles } from '../editor/extensions/tableOfContents';
 import { bibSources, citationText, DOCX_BIB_FIELD, DOCX_SOURCE_TYPE, type BibSource } from '../editor/extensions/bibliographyEntry';
 import { DOCX_STYLE_NAME, isCitationStyle, type CitationStyle } from '../utils/citationStyle';
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
@@ -3662,6 +3662,12 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
   });
 }
 
+// `\t "Style,1,Other,2"`: the additional styles, by the name the file's styles carry.
+function tocStyleSwitch(value: unknown): string {
+  const styles = tocSourceStyles(value);
+  return styles.length ? ` \\t "${styles.map((s) => `${s.style.replace(/[",]/g, '')},${s.level}`).join(',')}"` : '';
+}
+
 // An index (TOC/INDEX/BIBLIOGRAPHY) as a complex field whose result is the editor's
 // cached rows: Word shows them as saved — Word for Mac never updates fields on open —
 // and a field update regenerates them.
@@ -3675,7 +3681,7 @@ function indexFieldParagraphs(node: TiptapNode, kind: IndexKind, maxLevel: numbe
     : kind === 'bibliography' ? 'BIBLIOGRAPHY'
     // `\n` over the whole range: Word's switch takes levels, the editor's index is
     // all-or-nothing.
-    : kind === 'toc' ? `TOC \\h \\o "1-${maxLevel}"${noPages ? ` \\n 1-${maxLevel}` : ''}`
+    : kind === 'toc' ? `TOC ${a.links === false ? '' : '\\h '}\\o "1-${maxLevel}"${tocStyleSwitch(a.sourceStyles)}${noPages ? ` \\n 1-${maxLevel}` : ''}`
     // `\c`, not `\a`: Word's own Insert Table of Figures keeps the label and number
     // in the entry, which is what the editor's cached entries already read.
     : `TOC \\h \\c "${docxSeqName(indexSeqCategory(kind, a.seqCategory))}"${noPages ? ' \\n' : ''}`;

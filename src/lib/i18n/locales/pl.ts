@@ -241,6 +241,12 @@ const pl: Messages = {
     fileName: 'Nazwa pliku',
   },
   indexDialog: {
+    links: "Wpisy jako hiperłącza do nagłówków",
+    moreStyles: "Dodatkowe style",
+    style: "Styl akapitu",
+    styleLevel: "Poziom",
+    addStyle: "Dodaj styl",
+    removeStyle: "Usuń styl",
     title: 'Opcje spisu',
     heading: 'Tytuł',
     noHeading: 'Bez tytułu',

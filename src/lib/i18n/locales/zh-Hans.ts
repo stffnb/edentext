@@ -230,6 +230,12 @@ const zhHans: Messages = {
     fileName: '文件名',
   },
   indexDialog: {
+    links: "条目链接到对应标题",
+    moreStyles: "其他样式",
+    style: "段落样式",
+    styleLevel: "级别",
+    addStyle: "添加样式",
+    removeStyle: "移除样式",
     title: '目录选项',
     heading: '标题',
     noHeading: '无标题',

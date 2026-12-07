@@ -231,6 +231,12 @@ const ja: Messages = {
     fileName: 'ファイル名',
   },
   indexDialog: {
+    links: "項目を見出しへのリンクにする",
+    moreStyles: "追加のスタイル",
+    style: "段落スタイル",
+    styleLevel: "レベル",
+    addStyle: "スタイルを追加",
+    removeStyle: "スタイルを削除",
     title: '索引のオプション',
     heading: 'タイトル',
     noHeading: 'タイトルなし',

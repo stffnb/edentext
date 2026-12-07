@@ -625,9 +625,20 @@ const tocCaptionLabel = (instr: string): string | null => {
 
 // The index attrs the TOC field's switches carry beyond its family: the caption counter
 // of a list of anything but figures or tables.
+// of a list of anything but figures or tables, and a contents' additional styles (`\t`)
+// and whether its entries link (`\h`).
 function tocSwitchAttrs(instr: string): Record<string, unknown> {
+  if (/\b(INDEX|BIBLIOGRAPHY)\b/.test(instr)) return {};
   const cat = tocCaptionLabel(instr);
-  return cat && cat !== 'table' && cat !== 'figure' && !/\b(INDEX|BIBLIOGRAPHY)\b/.test(instr) ? { seqCategory: cat } : {};
+  if (cat) return cat !== 'table' && cat !== 'figure' ? { seqCategory: cat } : {};
+  const out: Record<string, unknown> = {};
+  if (!/\\h\b/.test(instr)) out.links = false;
+  const t = /\\t\s+"([^"]*)"/.exec(instr)?.[1];
+  const parts = t ? t.split(/[,;]/).map((p) => p.trim()) : [];
+  const styles: { style: string; level: number }[] = [];
+  for (let i = 0; i + 1 < parts.length; i += 2) if (parts[i]) styles.push({ style: parts[i], level: Number(parts[i + 1]) || 1 });
+  if (styles.length) out.sourceStyles = styles;
+  return out;
 }
 
 // A recorded deletion keeps a field's instruction in w:delInstrText, read the same.

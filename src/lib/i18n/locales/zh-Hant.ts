@@ -231,6 +231,12 @@ const zhHant: Messages = {
     fileName: '檔案名稱',
   },
   indexDialog: {
+    links: "項目連結到對應標題",
+    moreStyles: "其他樣式",
+    style: "段落樣式",
+    styleLevel: "層級",
+    addStyle: "新增樣式",
+    removeStyle: "移除樣式",
     title: '索引選項',
     heading: '標題',
     noHeading: '無標題',

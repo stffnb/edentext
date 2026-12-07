@@ -108,3 +108,21 @@ describe('updating page numbers only', () => {
       .toEqual([1, 0, 2, -1, 3]);
   });
 });
+
+// A contents' additional styles and its links ride both formats' own switches.
+describe('contents options', () => {
+  it('keeps the additional styles and the link switch through DOCX and ODT', async () => {
+    const sourceStyles = [{ style: 'Abstract', level: 1 }, { style: 'Appendix', level: 2 }];
+    for (const links of [true, false]) {
+      const doc = { type: 'doc', content: [
+        { type: 'tableOfContents', attrs: { index: 'toc', entries: [], links, sourceStyles } },
+        { type: 'paragraph', content: [{ type: 'text', text: 'Body' }] },
+      ] } as never;
+      for (const back of [importDocx(await buildDocx(doc)).content, importOdt(await buildOdt(doc)).content]) {
+        const attrs = (back as any).content.find((n: any) => n.type === 'tableOfContents').attrs;
+        expect(attrs.sourceStyles).toEqual(sourceStyles);
+        expect(attrs.links ?? true).toBe(links);
+      }
+    }
+  });
+});

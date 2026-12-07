@@ -229,6 +229,12 @@ const it: Messages = {
     fileName: 'Nome del file',
   },
   indexDialog: {
+    links: "Le voci rimandano ai titoli",
+    moreStyles: "Stili aggiuntivi",
+    style: "Stile di paragrafo",
+    styleLevel: "Livello",
+    addStyle: "Aggiungi stile",
+    removeStyle: "Rimuovi stile",
     title: 'Opzioni indice',
     heading: 'Titolo',
     noHeading: 'Senza titolo',

@@ -229,6 +229,12 @@ const es: Messages = {
     fileName: 'Nombre del archivo',
   },
   indexDialog: {
+    links: "Las entradas enlazan con sus títulos",
+    moreStyles: "Estilos adicionales",
+    style: "Estilo de párrafo",
+    styleLevel: "Nivel",
+    addStyle: "Añadir estilo",
+    removeStyle: "Quitar estilo",
     title: 'Opciones del índice',
     heading: 'Título',
     noHeading: 'Sin título',

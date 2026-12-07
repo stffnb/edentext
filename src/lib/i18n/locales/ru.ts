@@ -233,6 +233,12 @@ const ru: Messages = {
     fileName: 'Имя файла',
   },
   indexDialog: {
+    links: "Элементы ссылаются на заголовки",
+    moreStyles: "Дополнительные стили",
+    style: "Стиль абзаца",
+    styleLevel: "Уровень",
+    addStyle: "Добавить стиль",
+    removeStyle: "Убрать стиль",
     title: 'Параметры указателя',
     heading: 'Заголовок',
     noHeading: 'Без заголовка',

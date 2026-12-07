@@ -247,6 +247,8 @@ const SCHEMA: Record<string, Entry> = {
   'tableOfContents.breakBefore': same('paragraph.breakBefore'),
   'tableOfContents.sectionBreak': same('paragraph.sectionBreak'),
   'tableOfContents.leader': IMPORT,
+  'tableOfContents.sourceStyles': todo('additional styles feeding the contents: no <nav> attribute for them yet'),
+  'tableOfContents.links': todo('whether contents entries link: no <nav> attribute for it yet'),
   'tableOfContents.seqCategory': todo('a list of equations or a user category: the <nav> dialect names only figures and tables'),
   'tableOfContents.tabPosCm': IMPORT,
   'tableOfContents.columns': IMPORT,

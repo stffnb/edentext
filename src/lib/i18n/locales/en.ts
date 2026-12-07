@@ -230,6 +230,12 @@ const en = {
     fileName: 'File name',
   },
   indexDialog: {
+    links: "Entries link to their headings",
+    moreStyles: "Additional styles",
+    style: "Paragraph style",
+    styleLevel: "Level",
+    addStyle: "Add style",
+    removeStyle: "Remove style",
     title: 'Index Options',
     heading: 'Title',
     noHeading: 'No title',

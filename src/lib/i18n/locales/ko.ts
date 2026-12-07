@@ -231,6 +231,12 @@ const ko: Messages = {
     fileName: '파일 이름',
   },
   indexDialog: {
+    links: "항목을 제목에 연결",
+    moreStyles: "추가 스타일",
+    style: "단락 스타일",
+    styleLevel: "수준",
+    addStyle: "스타일 추가",
+    removeStyle: "스타일 제거",
     title: '목차 옵션',
     heading: '제목',
     noHeading: '제목 없음',
