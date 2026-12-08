@@ -2063,6 +2063,8 @@ const ar: Messages = {
     exportText: 'تصدير كنص عادي (.txt)',
     exportMarkdown: 'تصدير بتنسيق Markdown (.md)',
     exportHtml: 'تصدير كصفحة ويب (.html)',
+    exportRtf: 'تصدير بتنسيق RTF (.rtf)',
+    exportEpub: 'تصدير ككتاب إلكتروني (.epub)',
     vectorHint: 'واضح الحواف، لكن فيه مشكلات مع الجداول',
     template: 'قالب',
     templateHint: 'بتنسيق المستند (.ott أو .dotx)؛ يُفتح كمستند جديد',

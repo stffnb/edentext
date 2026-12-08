@@ -11,6 +11,10 @@ import { buildOdt } from '../src/lib/export/odt';
 import { importOdt } from '../src/lib/import/odt';
 import { builtinStyleSheet } from '../src/lib/styles/styleSheet';
 import { DEFAULT_OUTLINE_LEVEL } from '../src/lib/styles/outlineNumbering';
+import { getSchema } from '@tiptap/core';
+import { extensions } from '../src/lib/editor/extensions';
+import { rtfDocument } from '../src/lib/export/rtf';
+import { kitchenSinkDoc } from './kitchenSink';
 
 type N = any;
 
@@ -748,5 +752,47 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     check('LO: the flag comes back', /<text:tracked-changes[^>]*text:track-changes="true"/.test(xml),
       xml.match(/<text:tracked-changes[^>]*>/g));
     check('LO: and the importer reads it', importOdt(resaved).recordChanges === true);
+  });
+  it('opens our RTF with its text, formatting, lists, table, picture and notes', { timeout: 240000 }, async () => {
+    const schema = getSchema(extensions);
+    const cellP = (text: string, type = 'tableCell', attrs: N = {}): N => ({ type, attrs, content: [P(null, T(text))] });
+    const doc: N = { type: 'doc', content: [
+      { type: 'heading', attrs: { level: 1 }, content: [T('Überschrift', { type: 'bookmark', attrs: { name: 'oben' } })] },
+      P(null, T('nach oben', { type: 'link', attrs: { href: '#oben' } })),
+      P({ textAlign: 'center' }, T('fett', { type: 'bold' }), T(' und '),
+        T('rot', { type: 'textStyle', attrs: { color: '#FF0000', fontFamily: 'Courier New', fontSize: '16pt' } }),
+        T(' Link', { type: 'link', attrs: { href: 'https://example.org/' } }),
+        { type: 'noteRef', attrs: { id: 'a', kind: 'footnote', text: '1' } }, T(' 日本 😀')),
+      { type: 'bulletList', content: [LI(P(null, T('eins')), { type: 'orderedList', content: [LI(P(null, T('innen')))] }), LI(P(null, T('zwei')))] },
+      { type: 'table', content: [
+        { type: 'tableRow', content: [cellP('A', 'tableHeader', { rowspan: 2 }), cellP('B', 'tableHeader')] },
+        { type: 'tableRow', content: [cellP('C', 'tableCell', { backgroundColor: '#00FF00' })] },
+      ] },
+      P(null, T('Bild '), IMGN(96, 48)),
+      { type: 'noteSection', content: [{ type: 'note', attrs: { id: 'a', kind: 'footnote', text: '1' }, content: [T('Die Fußnote.')] }] },
+    ] };
+    const page = { widthCm: 21, heightCm: 29.7, margins };
+    mkdirSync(RT, { recursive: true });
+    writeFileSync(`${RT}/ours.rtf`, rtfDocument(schema.nodeFromJSON(doc), page, { title: 'RTF' }));
+    writeFileSync(`${RT}/sink.rtf`, rtfDocument(schema.nodeFromJSON(kitchenSinkDoc()), page, { title: 'Sink' }));
+    execSync(`soffice --headless --convert-to odt --outdir ${RT}/rtfout ${RT}/ours.rtf ${RT}/sink.rtf`, { stdio: 'pipe', timeout: 180000 });
+    const files = unzipSync(new Uint8Array(readFileSync(`${RT}/rtfout/ours.odt`)));
+    const xml = strFromU8(files['content.xml']);
+    const res = importOdt(new Uint8Array(readFileSync(`${RT}/rtfout/ours.odt`)));
+    const json = JSON.stringify(res.content);
+    for (const text of ['Überschrift', 'fett', 'rot', 'Link', '日本 😀', 'eins', 'innen', 'zwei', 'A', 'B', 'C', 'Die Fußnote.']) {
+      check(`LO RTF: "${text}" comes back`, json.includes(`"${text}`) || json.includes(text), text);
+    }
+    const blocks: N[] = res.content.content ?? [];
+    check('LO RTF: the heading stays a level-1 heading', blocks[0]?.type === 'heading' && blocks[0]?.attrs?.level === 1, blocks[0]);
+    check('LO RTF: bold, colour, font, size and link survive', /"bold"/.test(json) && /#ff0000/i.test(json) && /Courier New/.test(json) && /16pt/.test(json) && /example\.org/.test(json));
+    check('LO RTF: the bookmark and the link to it survive', /text:bookmark(-start)? text:name="oben"/.test(xml) && /xlink:href="#oben"/.test(xml));
+    check('LO RTF: the lists nest', /<text:list [^>]*>[\s\S]*<text:list>[\s\S]*innen/.test(xml));
+    check('LO RTF: the table keeps its merged cell and shading', /table:number-rows-spanned="2"/.test(xml) && /#00ff00/i.test(strFromU8(files['content.xml'])));
+    check('LO RTF: the picture is embedded', Object.keys(files).some((f) => f.startsWith('Pictures/')));
+    check('LO RTF: the footnote is one', /text:note-class="footnote"/.test(xml));
+    check('LO RTF: the page margins hold', /fo:margin-left="2\.5\d*cm"/.test(strFromU8(files['styles.xml'])) || /fo:margin-left="2\.49\d*cm"/.test(strFromU8(files['styles.xml'])));
+    const sink = JSON.stringify(importOdt(new Uint8Array(readFileSync(`${RT}/rtfout/sink.odt`))).content);
+    check('LO RTF: the kitchen sink opens with its headings', ['Zeichenformatierung', 'Alle Funktionen'].every((s) => sink.includes(s)));
   });
 });

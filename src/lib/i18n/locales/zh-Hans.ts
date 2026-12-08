@@ -2045,6 +2045,8 @@ const zhHans: Messages = {
     exportText: '导出为纯文本 (.txt)',
     exportMarkdown: '导出为 Markdown (.md)',
     exportHtml: '导出为网页 (.html)',
+    exportRtf: '导出为 RTF (.rtf)',
+    exportEpub: '导出为电子书 (.epub)',
     vectorHint: '清晰，但表格可能有问题',
     template: '模板',
     templateHint: '格式随文档：.ott 或 .dotx——打开时新建文档',

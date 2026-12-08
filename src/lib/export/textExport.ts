@@ -208,7 +208,7 @@ function sumCalc(value: string): string {
 }
 
 // A font stack once per family: the editor's stacks repeat their fallbacks.
-function fontList(value: string): string {
+export function fontList(value: string): string {
   const seen = new Set<string>();
   return value.split(',').map((s) => s.trim()).filter((f) => {
     const key = f.replace(/^["']|["']$/g, '').toLowerCase();
@@ -319,15 +319,48 @@ export function pageLook(page: HTMLElement): HtmlLook {
   };
 }
 
-const escHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+export const escHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-/** The document as one HTML file: no stylesheet, script or address it needs, pictures as data. */
-export function htmlDocument(doc: PMNode, look: HtmlLook, meta: { title: string; lang: string; rtl: boolean }): string {
+// The page draws a note's number as a decoration: here each anchor links to its note at the
+// end, which leads with its number linking back, below a rule. A bookmark becomes an id.
+function anchors(host: HTMLElement): void {
+  for (const span of Array.from(host.querySelectorAll<HTMLElement>('span[data-bookmark]'))) {
+    const name = span.getAttribute('data-bookmark') ?? '';
+    if (name && !/\s/.test(name) && !host.querySelector(`[id="${CSS.escape(name)}"]`)) span.id = name;
+  }
+  const key = (id: string | null) => (id ?? '').replace(/[^\w-]/g, '_');
+  for (const sup of Array.from(host.querySelectorAll<HTMLElement>('sup[data-note-ref]'))) {
+    const a = document.createElement('a');
+    a.href = `#note-${key(sup.getAttribute('data-note-ref'))}`;
+    a.id = `ref-${key(sup.getAttribute('data-note-ref'))}`;
+    sup.replaceWith(a);
+    a.appendChild(sup);
+  }
+  const seen = new Set<string>();
+  for (const note of Array.from(host.querySelectorAll<HTMLElement>('div[data-note-id]'))) {
+    const id = key(note.getAttribute('data-note-id'));
+    if (seen.has(id)) continue;
+    seen.add(id);
+    note.id = `note-${id}`;
+    const back = document.createElement('a');
+    back.href = `#ref-${id}`;
+    back.textContent = note.getAttribute('data-note-label') || note.getAttribute('data-note-num') || '*';
+    const sup = document.createElement('sup');
+    sup.appendChild(back);
+    note.prepend(sup, ' ');
+  }
+  host.querySelector('div[data-notes]')?.before(document.createElement('hr'));
+}
+
+/** The document's blocks as standalone HTML (every style resolved, the editor's own
+ *  attributes and recorded deletions removed), in a detached `div`. */
+export function htmlBody(doc: PMNode, look: HtmlLook): HTMLElement {
   const host = document.createElement('div');
   host.appendChild(DOMSerializer.fromSchema(doc.type.schema).serializeFragment(doc.content, { document }));
   // Struck recorded deletions are not the document's text; nor are the editor's own handles.
   for (const el of Array.from(host.querySelectorAll('del[data-deletion], [data-deletion], .ProseMirror-widget'))) el.remove();
   selfContained(host, look, false);
+  anchors(host);
   for (const el of Array.from(host.querySelectorAll('*'))) {
     for (const attr of Array.from(el.attributes)) {
       if (/^(?:data-|class$|contenteditable$|draggable$)/.test(attr.name)) el.removeAttribute(attr.name);
@@ -340,6 +373,12 @@ export function htmlDocument(doc: PMNode, look: HtmlLook, meta: { title: string;
       cell.style.verticalAlign ||= 'top';
     }
   }
+  return host;
+}
+
+/** The document as one HTML file: no stylesheet, script or address it needs, pictures as data. */
+export function htmlDocument(doc: PMNode, look: HtmlLook, meta: { title: string; lang: string; rtl: boolean }): string {
+  const host = htmlBody(doc, look);
   const body = `font-family: ${fontList(look.body.fontFamily)}; font-size: ${look.body.fontSize}`;
   return `<!DOCTYPE html>
 <html lang="${escHtml(meta.lang)}"${meta.rtl ? ' dir="rtl"' : ''}>

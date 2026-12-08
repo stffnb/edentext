@@ -2066,6 +2066,8 @@ const pl: Messages = {
     exportText: 'Eksportuj jako zwykły tekst (.txt)',
     exportMarkdown: 'Eksportuj jako Markdown (.md)',
     exportHtml: 'Eksportuj jako stronę internetową (.html)',
+    exportRtf: 'Eksportuj jako RTF (.rtf)',
+    exportEpub: 'Eksportuj jako e-book (.epub)',
     vectorHint: 'Ostry, ale z problemami w tabelach',
     template: 'Szablon',
     templateHint: 'w formacie dokumentu (.ott lub .dotx); otwiera się jako nowy dokument',

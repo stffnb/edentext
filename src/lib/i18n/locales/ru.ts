@@ -2060,6 +2060,8 @@ const ru: Messages = {
     exportText: 'Экспорт в обычный текст (.txt)',
     exportMarkdown: 'Экспорт в Markdown (.md)',
     exportHtml: 'Экспорт в веб-страницу (.html)',
+    exportRtf: 'Экспорт в RTF (.rtf)',
+    exportEpub: 'Экспорт в электронную книгу (.epub)',
     vectorHint: 'Чётко, но есть проблемы с таблицами',
     template: 'Шаблон',
     templateHint: 'в формате документа: .ott или .dotx; открывается как новый документ',

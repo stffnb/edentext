@@ -38,7 +38,7 @@ an HTML page's `<style>` block is not applied, only inline styles and `<font>`.
 
 ## Exporting (`export/textExport.ts`)
 
-File ▸ Save/Export and the command search offer `.txt`, `.md` and `.html`
+File ▸ Save/Export and the command search offer `.txt`, `.md`, `.html`, `.rtf` and `.epub`
 (`handleExportText`). The document is exported with every recorded change accepted
 (`settledDoc`), pictures waited for as for any save; the file is a copy, never bound.
 
@@ -53,10 +53,32 @@ File ▸ Save/Export and the command search offer `.txt`, `.md` and `.html`
   (`tests/unit/text-formats.test.ts` round-trips a sample).
 - **HTML** (`htmlDocument`): one file needing nothing else: the editor's own serializer,
   every style resolved by `selfContained` (below), editor attributes and recorded deletions
-  removed, tables collapsed with a 0.5 pt grid, the body in the page's font. Headers, footers,
-  notes and comments are not part of it.
-
-RTF and EPUB are not written.
+  removed, tables collapsed with a 0.5 pt grid, the body in the page's font. A note anchor
+  links to its note below a rule at the end, which leads with its number linking back; a
+  bookmark is an `id`, so a link within the document lands. Headers, footers and comments
+  are not part of it.
+- **RTF** (`export/rtf.ts`, `rtfDocument`, DOM-free): the page's paper and margins, a
+  stylesheet with `heading 1`–`9` (outline levels, the editor's heading font and sizes),
+  paragraph alignment, indents, spacing, line spacing, page breaks, a block's font and size;
+  runs with bold, italic, underline kinds, strike, sub/superscript, highlight (`\chcbpat`),
+  font, size, colour, caps, spacing, hidden, raised; links (`HYPERLINK`, `\l` to a bookmark),
+  bookmarks; lists in `\listtable` (a definition per top-level list, its levels from the
+  nested lists, `\listtext` as fallback); tables with column widths, merged cells both ways,
+  shading, header cells bold; PNG/JPEG pictures as `\pict`; footnotes and endnotes
+  (`\footnote`, `\ftnalt`) with their text. `tests/lo-roundtrip.test.ts` has LibreOffice
+  open one and checks text, formatting, lists, table, picture, note, bookmark, margins.
+  Limits: other picture formats leave their alt text; a table inside a cell goes out as its
+  rows' text; a script's own numbering counts in digits; text boxes are their text inline;
+  headers, footers and comments are not written. RTF is not read (opening gives the message).
+- **EPUB 3** (`export/epub.ts`, `epubPackage`): `htmlBody` (the HTML export's blocks) split
+  into one XHTML file per top-level level-1 heading (what precedes the first is a chapter
+  too), serialized as XML; pictures carried as data become files under `images/`, a web
+  address its alt text; `nav.xhtml` lists the chapters and their level-2 headings; a link
+  into another chapter names its file. `mimetype` is stored first, then `container.xml`, the
+  OPF (title, language, author, a fresh `urn:uuid`, modified time, spine in reading order,
+  `rtl` progression for a right-to-left page) and `style.css` (the body font). The unit test
+  checks the package (mimetype stored first, manifest equal to the files, every XHTML well
+  formed); no EPUB validator runs here (epubcheck needs Java).
 
 ## The clipboard
 

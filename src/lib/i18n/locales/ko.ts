@@ -2047,6 +2047,8 @@ const ko: Messages = {
     exportText: '일반 텍스트로 내보내기 (.txt)',
     exportMarkdown: 'Markdown으로 내보내기 (.md)',
     exportHtml: '웹 페이지로 내보내기 (.html)',
+    exportRtf: 'RTF로 내보내기 (.rtf)',
+    exportEpub: '전자책으로 내보내기 (.epub)',
     vectorHint: '선명하지만 표에 문제가 있음',
     template: '서식 파일',
     templateHint: '문서 형식(.ott 또는 .dotx)으로 저장하며, 열면 새 문서가 됩니다',

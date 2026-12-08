@@ -153,7 +153,7 @@
     onOpenRecent?: (id: string) => void;
     onForgetRecent?: () => void;
     onExportPdf?: () => void;
-    onExportText?: (kind: 'txt' | 'md' | 'html') => void;
+    onExportText?: (kind: 'txt' | 'md' | 'html' | 'rtf' | 'epub') => void;
     onPrintPdf?: () => void;
     onPdfOptions?: () => void;
     onPrint?: () => void;
@@ -362,6 +362,12 @@
           </button>
           <button data-cmd="exportHtml" onclick={() => run(() => onExportText?.('html'))} disabled={!editor}>
             <Icon name="export" size={16} />{t().app.exportHtml}
+          </button>
+          <button data-cmd="exportRtf" onclick={() => run(() => onExportText?.('rtf'))} disabled={!editor}>
+            <Icon name="export" size={16} />{t().app.exportRtf}
+          </button>
+          <button data-cmd="exportEpub" onclick={() => run(() => onExportText?.('epub'))} disabled={!editor}>
+            <Icon name="export" size={16} />{t().app.exportEpub}
           </button>
           {#if templateOffer().save}
           <button data-cmd="saveTemplate" onclick={() => run(onSaveTemplate)}>

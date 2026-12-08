@@ -2061,6 +2061,8 @@ const el: Messages = {
     exportText: 'Εξαγωγή ως απλό κείμενο (.txt)',
     exportMarkdown: 'Εξαγωγή ως Markdown (.md)',
     exportHtml: 'Εξαγωγή ως ιστοσελίδα (.html)',
+    exportRtf: 'Εξαγωγή ως RTF (.rtf)',
+    exportEpub: 'Εξαγωγή ως ηλεκτρονικό βιβλίο (.epub)',
     vectorHint: 'Ευκρινές, αλλά ενδέχεται να υπάρχουν προβλήματα με πίνακες',
     template: 'Πρότυπο',
     templateHint: 'όπως το έγγραφο: .ott ή .dotx — ανοίγει ως νέο έγγραφο',

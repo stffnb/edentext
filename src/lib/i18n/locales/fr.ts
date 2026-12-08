@@ -2054,6 +2054,8 @@ const fr: Messages = {
     exportText: 'Exporter en texte brut (.txt)',
     exportMarkdown: 'Exporter en Markdown (.md)',
     exportHtml: 'Exporter en page web (.html)',
+    exportRtf: 'Exporter en RTF (.rtf)',
+    exportEpub: 'Exporter en livre numérique (.epub)',
     vectorHint: 'Net, mais des problèmes avec les tableaux',
     template: 'Modèle',
     templateHint: 'au format du document : .ott ou .dotx — s’ouvre comme nouveau document',

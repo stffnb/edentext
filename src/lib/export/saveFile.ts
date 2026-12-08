@@ -13,7 +13,7 @@ const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingm
 
 const DOTX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.template';
 
-type Kind = 'odt' | 'docx' | 'ott' | 'dotx' | 'pdf' | 'txt' | 'md' | 'html';
+type Kind = 'odt' | 'docx' | 'ott' | 'dotx' | 'pdf' | 'txt' | 'md' | 'html' | 'rtf' | 'epub';
 
 // One picker type per format, and the format is settled before the bytes are built: the
 // download route cannot read a changed name back from the browser's dialog, and Chrome's
@@ -27,6 +27,8 @@ const FORMATS: Record<Kind, { mime: string; type: { description: string; accept:
   txt: { mime: 'text/plain', type: { description: 'Text', accept: { 'text/plain': ['.txt'] } } },
   md: { mime: 'text/markdown', type: { description: 'Markdown', accept: { 'text/markdown': ['.md'] } } },
   html: { mime: 'text/html', type: { description: 'Web Page', accept: { 'text/html': ['.html'] } } },
+  rtf: { mime: 'application/rtf', type: { description: 'Rich Text Format', accept: { 'application/rtf': ['.rtf'] } } },
+  epub: { mime: 'application/epub+zip', type: { description: 'EPUB', accept: { 'application/epub+zip': ['.epub'] } } },
 };
 
 // The open picker also accepts templates; opening one never binds it as the file.

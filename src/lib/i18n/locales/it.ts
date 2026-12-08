@@ -2043,6 +2043,8 @@ const it: Messages = {
     exportText: 'Esporta come testo semplice (.txt)',
     exportMarkdown: 'Esporta come Markdown (.md)',
     exportHtml: 'Esporta come pagina web (.html)',
+    exportRtf: 'Esporta come RTF (.rtf)',
+    exportEpub: 'Esporta come e-book (.epub)',
     vectorHint: 'Nitido, ma con problemi nelle tabelle',
     template: 'Modello',
     templateHint: 'come il documento: .ott o .dotx; si apre come nuovo documento',

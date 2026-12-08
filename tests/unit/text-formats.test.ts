@@ -6,6 +6,9 @@ import { localPastedHtml } from '../../src/lib/editor/paste';
 import { textFileContent } from '../../src/lib/import/textFormats';
 import { unsupportedType, textFormatOf } from '../../src/lib/import/fileType';
 import { htmlDocument, markdown, plainText, selfContainedSerializer, type HtmlLook } from '../../src/lib/export/textExport';
+import { rtfDocument } from '../../src/lib/export/rtf';
+import { epubPackage } from '../../src/lib/export/epub';
+import { unzipSync, strFromU8 } from 'fflate';
 
 const schema = getSchema(extensions);
 const utf8 = (s: string) => new TextEncoder().encode(s);
@@ -113,6 +116,66 @@ describe('exporting text, Markdown and HTML', () => {
     expect(html).not.toMatch(/var\(|data-|class=/);
     expect(html).toMatch(/<ul>[\s\S]*<ol[\s\S]*<table/);
     expect(outline(open(utf8(html), 'back.html'))).toEqual(outline(doc));
+  });
+});
+
+describe('exporting RTF and EPUB', () => {
+  const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwaDgAAAKEAYEml6crAAAAAElFTkSuQmCC';
+  const doc = fromHtml(`<h1>One</h1><p>Some <strong>bold</strong> text<sup data-note-ref="n1" data-note-kind="footnote" data-text="1">1</sup> and <a href="#later">a link on</a>.</p>
+    <ul><li><p>item</p><ol><li><p>inner</p></li></ol></li></ul><h2>Part</h2><p><img src="${PNG}" alt="dot" width="40" height="40"></p>
+    <h1>Two</h1><h2><span data-bookmark="later">Later</span></h2><table><tr><td><p>x</p></td><td><p>y</p></td></tr></table>
+    <div data-notes="true"><div data-note-id="n1" data-note-kind="footnote" data-note-num="1">The note.</div></div>`);
+
+  it('writes RTF whose groups balance and that holds every block, picture and note', () => {
+    const rtf = rtfDocument(doc, { widthCm: 21, heightCm: 29.7, margins: { top: 2, bottom: 2, left: 2, right: 2 } }, { title: 'T' });
+    // Every brace that is not escaped opens or closes a group, and they balance.
+    let depth = 0;
+    for (const m of rtf.matchAll(/\\[{}\\]|[{}]/g)) if (m[0] === '{') depth++; else if (m[0] === '}') { depth--; expect(depth).toBeGreaterThanOrEqual(0); }
+    expect(depth).toBe(0);
+    expect(rtf).toMatch(/^\{\\rtf1/);
+    for (const text of ['One', 'bold', 'item', 'inner', 'Part', 'Two', 'x', 'y', 'The note.']) expect(rtf).toContain(text);
+    expect(rtf).toMatch(/\\s1\\outlinelevel0/);
+    expect(rtf).toMatch(/\{\\b bold\}/);
+    expect(rtf).toMatch(/\\pngblip/);
+    expect(rtf).toMatch(/\{\\footnote/);
+    expect(rtf).toMatch(/\\ls1\\ilvl1/);
+    expect(rtf).toMatch(/\\cellx\d+[\s\S]*\\row/);
+    expect(rtf).toMatch(/\\paperw11906\\paperh16838/);
+    expect(rtf).toMatch(/HYPERLINK \\\\l "later"[\s\S]*\\bkmkstart later\}Later\{\\\*\\bkmkend later/);
+  });
+
+  it('writes a valid EPUB 3 package with a chapter per level-1 heading', () => {
+    const bytes = epubPackage(doc, look, { title: 'Book', lang: 'en', rtl: false, id: 'urn:uuid:1', modified: new Date(0) });
+    // mimetype first and stored: its name at offset 30, its content right after.
+    expect(strFromU8(bytes.slice(30, 38))).toBe('mimetype');
+    expect(bytes[8] | (bytes[9] << 8)).toBe(0);
+    expect(strFromU8(bytes.slice(38, 58))).toBe('application/epub+zip');
+    const files = unzipSync(bytes);
+    const container = strFromU8(files['META-INF/container.xml']);
+    const opfPath = /full-path="([^"]+)"/.exec(container)![1];
+    const opf = new DOMParser().parseFromString(strFromU8(files[opfPath]), 'application/xml');
+    expect(opf.querySelector('parsererror')).toBeNull();
+    const base = opfPath.replace(/[^/]+$/, '');
+    const items = Array.from(opf.getElementsByTagName('item'));
+    // Every manifest item is in the package, and every file but the container's is listed.
+    for (const item of items) expect(files[base + item.getAttribute('href')]).toBeDefined();
+    const listed = new Set(items.map((i) => base + i.getAttribute('href')));
+    expect(Object.keys(files).filter((f) => f !== 'mimetype' && f !== opfPath && !f.startsWith('META-INF/') && !listed.has(f))).toEqual([]);
+    expect(items.filter((i) => i.getAttribute('properties') === 'nav')).toHaveLength(1);
+    expect(opf.getElementsByTagName('dc:language')[0].textContent).toBe('en');
+    const spine = Array.from(opf.getElementsByTagName('itemref')).map((r) => items.find((i) => i.getAttribute('id') === r.getAttribute('idref'))!.getAttribute('href')!);
+    expect(spine).toHaveLength(2);
+    const pages = spine.map((href) => new DOMParser().parseFromString(strFromU8(files[base + href]), 'application/xhtml+xml'));
+    for (const page of pages) expect(page.querySelector('parsererror')).toBeNull();
+    expect(pages.map((p) => p.querySelector('h1')?.textContent)).toEqual(['One', 'Two']);
+    // The picture is a file of the book; a link into the other chapter names its file.
+    const img = pages[0].querySelector('img')!;
+    expect(files[base + img.getAttribute('src')]).toBeDefined();
+    expect(pages[0].querySelector('a[href$="#later"]')!.getAttribute('href')).toBe(`${spine[1]}#later`);
+    expect(pages[1].body.textContent).toContain('The note.');
+    const nav = new DOMParser().parseFromString(strFromU8(files[base + 'nav.xhtml']), 'application/xhtml+xml');
+    expect(nav.querySelector('parsererror')).toBeNull();
+    expect(Array.from(nav.querySelectorAll('nav li > a')).map((a) => a.textContent)).toEqual(['One', 'Part', 'Two', 'Later']);
   });
 });
 

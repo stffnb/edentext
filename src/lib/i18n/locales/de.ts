@@ -2051,6 +2051,8 @@ const de: Messages = {
     exportText: 'Als Nur-Text exportieren (.txt)',
     exportMarkdown: 'Als Markdown exportieren (.md)',
     exportHtml: 'Als Webseite exportieren (.html)',
+    exportRtf: 'Als Rich Text exportieren (.rtf)',
+    exportEpub: 'Als E-Book exportieren (.epub)',
     vectorHint: 'Scharf, aber Probleme bei Tabellen',
     template: 'Vorlage',
     templateHint: 'im Format des Dokuments (.ott oder .dotx); öffnet sich als neues Dokument',

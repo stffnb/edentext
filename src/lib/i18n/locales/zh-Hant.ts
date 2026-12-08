@@ -2046,6 +2046,8 @@ const zhHant: Messages = {
     exportText: '匯出為純文字 (.txt)',
     exportMarkdown: '匯出為 Markdown (.md)',
     exportHtml: '匯出為網頁 (.html)',
+    exportRtf: '匯出為 RTF (.rtf)',
+    exportEpub: '匯出為電子書 (.epub)',
     vectorHint: '清晰，但表格可能有問題',
     template: '範本',
     templateHint: '依文件格式存為 .ott 或 .dotx——開啟時會建立新文件',

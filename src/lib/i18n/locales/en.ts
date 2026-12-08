@@ -2061,6 +2061,8 @@ const en = {
     exportText: 'Export as plain text (.txt)',
     exportMarkdown: 'Export as Markdown (.md)',
     exportHtml: 'Export as web page (.html)',
+    exportRtf: 'Export as Rich Text (.rtf)',
+    exportEpub: 'Export as e-book (.epub)',
     vectorHint: 'Sharp, but problems with tables',
     template: 'Template',
     templateHint: 'in the document’s format (.ott or .dotx); opens as a new document',

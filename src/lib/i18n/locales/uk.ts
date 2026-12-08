@@ -2060,6 +2060,8 @@ const uk: Messages = {
     exportText: 'Експорт у звичайний текст (.txt)',
     exportMarkdown: 'Експорт у Markdown (.md)',
     exportHtml: 'Експорт у вебсторінку (.html)',
+    exportRtf: 'Експорт у RTF (.rtf)',
+    exportEpub: 'Експорт в електронну книгу (.epub)',
     vectorHint: 'Чітко, але є проблеми з таблицями',
     template: 'Шаблон',
     templateHint: 'у форматі документа: .ott або .dotx — відкривається як новий документ',

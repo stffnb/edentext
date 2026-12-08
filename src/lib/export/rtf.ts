@@ -1,0 +1,466 @@
+// The document as Rich Text Format: paragraphs and headings with their styles, character
+// formatting, fonts and colours, lists, tables, PNG/JPEG pictures, notes and the page.
+// DOM-free, so it runs in a unit test as in the app (docs/architecture/text-formats.md).
+
+import type { Mark, Node as PMNode } from '@tiptap/pm/model';
+import { HEADING_FONT, HEADING_STYLE_OVERRIDES } from '../styles/headings';
+import { defaultBulletChar } from '../utils/bulletListTypes';
+import { effectiveOrderedDef, formatOrdinal, listStart } from '../utils/orderedListTypes';
+
+export interface RtfPage {
+  /** Paper in cm, as laid out (landscape already swapped). */
+  widthCm: number;
+  heightCm: number;
+  margins: { top: number; bottom: number; left: number; right: number };
+}
+
+const BODY_FONT = 'Liberation Serif';
+const TWIPS_PER_CM = 1440 / 2.54;
+const twips = (cm: number) => Math.round(cm * TWIPS_PER_CM);
+const isList = (n: PMNode) => n.type.name === 'bulletList' || n.type.name === 'orderedList';
+
+/** Text with RTF's three specials escaped and everything past ASCII as `\uN?`. */
+export function rtfText(s: string): string {
+  let out = '';
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    const c = s.charCodeAt(i);
+    if (ch === '\\' || ch === '{' || ch === '}') out += `\\${ch}`;
+    else if (ch === '\t') out += '\\tab ';
+    else if (ch === '\n') out += '\\line ';
+    else if (c < 0x20) continue;
+    else if (c < 0x80) out += ch;
+    // UTF-16 units, signed, a surrogate pair as two: what RTF readers expect.
+    else out += `\\u${c > 32767 ? c - 65536 : c}?`;
+  }
+  return out;
+}
+
+/** A size such as `14pt`, `16px` or a number of points, in points. */
+function points(v: unknown): number | null {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v !== 'string') return null;
+  const n = parseFloat(v);
+  if (!Number.isFinite(n)) return null;
+  return v.endsWith('px') ? n * 0.75 : v.endsWith('cm') ? (n / 2.54) * 72 : n;
+}
+
+function hexColor(v: unknown): string | null {
+  if (typeof v !== 'string') return null;
+  const s = v.trim().toLowerCase();
+  let m = /^#([0-9a-f]{6})$/.exec(s);
+  if (m) return m[1];
+  m = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/.exec(s);
+  if (m) return m[1] + m[1] + m[2] + m[2] + m[3] + m[3];
+  const rgb = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/.exec(s);
+  if (rgb) return rgb.slice(1, 4).map((x) => Math.min(255, +x).toString(16).padStart(2, '0')).join('');
+  return null;
+}
+
+const firstFamily = (v: string) => v.split(',')[0].trim().replace(/^["']|["']$/g, '');
+
+function base64Bytes(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+const HEX = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'));
+function hexLines(bytes: Uint8Array): string {
+  const lines: string[] = [];
+  for (let i = 0; i < bytes.length; i += 64) {
+    let line = '';
+    for (let k = i; k < Math.min(bytes.length, i + 64); k++) line += HEX[bytes[k]];
+    lines.push(line);
+  }
+  return lines.join('\n');
+}
+
+/** A PNG's or JPEG's size in pixels from its header, or null. */
+export function pictureSize(bytes: Uint8Array, kind: 'png' | 'jpeg'): { w: number; h: number } | null {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (kind === 'png') return bytes.length > 24 ? { w: v.getUint32(16), h: v.getUint32(20) } : null;
+  for (let i = 2; i + 9 < bytes.length;) {
+    if (bytes[i] !== 0xff) return null;
+    const marker = bytes[i + 1];
+    const len = v.getUint16(i + 2);
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      return { h: v.getUint16(i + 5), w: v.getUint16(i + 7) };
+    }
+    i += 2 + len;
+  }
+  return null;
+}
+
+// The numbering formats RTF names (\levelnfc); any other script counts in digits.
+const NFC: Record<string, number> = { '1': 0, I: 1, i: 2, A: 3, a: 4 };
+
+interface ListDef { id: number; levels: (PMNode | null)[] }
+
+class RtfWriter {
+  private fonts = new Map<string, number>([[BODY_FONT, 0], [HEADING_FONT, 1]]);
+  private colors = new Map<string, number>();
+  readonly lists: ListDef[] = [];
+  private notes = new Map<string, PMNode[]>();
+
+  constructor(doc: PMNode) {
+    doc.descendants((n) => {
+      if (n.type.name !== 'note') return true;
+      const id = String(n.attrs.id ?? '');
+      this.notes.set(id, [...(this.notes.get(id) ?? []), n]);
+      return false;
+    });
+  }
+
+  font(name: string): number {
+    const family = firstFamily(name);
+    if (!this.fonts.has(family)) this.fonts.set(family, this.fonts.size);
+    return this.fonts.get(family)!;
+  }
+
+  color(hex: string): number {
+    if (!this.colors.has(hex)) this.colors.set(hex, this.colors.size + 1);
+    return this.colors.get(hex)!;
+  }
+
+  fontTable(): string {
+    const entries = [...this.fonts].map(([name, i]) => {
+      const family = i === 0 ? '\\froman' : /sans|arial|helvetica|calibri|verdana/i.test(name) ? '\\fswiss' : /mono|courier/i.test(name) ? '\\fmodern' : '\\fnil';
+      return `{\\f${i}${family}\\fcharset0 ${rtfText(name)};}`;
+    });
+    return `{\\fonttbl${entries.join('')}}`;
+  }
+
+  colorTable(): string {
+    const rgb = [...this.colors.keys()].map((h) => `\\red${parseInt(h.slice(0, 2), 16)}\\green${parseInt(h.slice(2, 4), 16)}\\blue${parseInt(h.slice(4, 6), 16)};`);
+    return `{\\colortbl;${rgb.join('')}}`;
+  }
+
+  // ---- characters ----------------------------------------------------------
+
+  runProps(marks: readonly Mark[]): string {
+    let out = '';
+    for (const m of marks) {
+      const a = m.attrs;
+      switch (m.type.name) {
+        case 'bold': out += '\\b'; break;
+        case 'italic': out += '\\i'; break;
+        case 'underline':
+          out += ({ double: '\\uldb', dotted: '\\uld', dashed: '\\uldash', wavy: '\\ulwave' } as Record<string, string>)[a.lineStyle as string] ?? '\\ul';
+          if (hexColor(a.lineColor)) out += `\\ulc${this.color(hexColor(a.lineColor)!)}`;
+          break;
+        case 'strike': out += a.lineStyle === 'double' ? '\\striked1' : '\\strike'; break;
+        case 'subscript': out += '\\sub'; break;
+        case 'superscript': out += '\\super'; break;
+        case 'highlight': {
+          const c = hexColor(a.color) ?? 'ffff00';
+          out += `\\chcbpat${this.color(c)}`;
+          break;
+        }
+        case 'textStyle': {
+          if (typeof a.fontFamily === 'string' && a.fontFamily) out += `\\f${this.font(a.fontFamily)}`;
+          const size = points(a.fontSize);
+          if (size) out += `\\fs${Math.round(size * 2)}`;
+          if (a.fontWeight === 'bold' || Number(a.fontWeight) >= 600) out += '\\b';
+          if (a.fontStyle === 'italic' || a.fontStyle === 'oblique') out += '\\i';
+          if (hexColor(a.color)) out += `\\cf${this.color(hexColor(a.color)!)}`;
+          if (a.caps === 'uppercase') out += '\\caps';
+          else if (a.caps === 'smallCaps') out += '\\scaps';
+          const spacing = points(a.letterSpacing);
+          if (spacing) out += `\\expndtw${Math.round(spacing * 20)}`;
+          if (a.hidden) out += '\\v';
+          const up = points(a.textPosition);
+          if (up) out += up > 0 ? `\\up${Math.round(up * 2)}` : `\\dn${Math.round(-up * 2)}`;
+          break;
+        }
+      }
+    }
+    return out;
+  }
+
+  picture(node: PMNode): string {
+    const src = String(node.attrs.src ?? '');
+    const m = /^data:image\/(png|jpe?g);base64,(.*)$/s.exec(src);
+    if (!m) return node.attrs.alt ? rtfText(String(node.attrs.alt)) : '';
+    const kind = m[1] === 'png' ? 'png' : 'jpeg';
+    const bytes = base64Bytes(m[2].replace(/\s+/g, ''));
+    const size = pictureSize(bytes, kind) ?? { w: 100, h: 100 };
+    // The node's size is in CSS px at 96 dpi; a twip is 1/1440 inch, so 15 per px.
+    const w = typeof node.attrs.width === 'number' ? node.attrs.width : size.w;
+    const h = typeof node.attrs.height === 'number' ? node.attrs.height : (w * size.h) / (size.w || 1);
+    return `{\\pict\\${kind}blip\\picw${size.w}\\pich${size.h}\\picwgoal${Math.round(w * 15)}\\pichgoal${Math.round(h * 15)}\n${hexLines(bytes)}\n}`;
+  }
+
+  note(ref: PMNode): string {
+    const endnote = ref.attrs.kind === 'endnote';
+    const blocks = this.notes.get(String(ref.attrs.id ?? '')) ?? [];
+    const label = String(blocks[0]?.attrs.label ?? '');
+    const mark = label ? rtfText(label) : '\\chftn';
+    const paras = blocks.map((b, i) => `\\pard\\plain\\fs20 ${i ? '' : `{\\super ${mark}}`}${this.inline(b)}`);
+    return `{\\super ${mark}}{\\footnote${endnote ? '\\ftnalt' : ''} ${(paras.length ? paras : [`\\pard\\plain\\fs20 {\\super ${mark}}`]).join('\\par\n')}}`;
+  }
+
+  inlineLeaf(n: PMNode): string {
+    switch (n.type.name) {
+      case 'hardBreak': return '\\line ';
+      case 'image': return this.picture(n);
+      case 'noteRef': return this.note(n);
+      case 'pageNumber': return '{\\field{\\*\\fldinst PAGE}{\\fldrslt 1}}';
+      case 'pageCount': return '{\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 1}}';
+      case 'textBox': {
+        const lines: string[] = [];
+        n.descendants((b) => { if (b.isTextblock) { lines.push(this.inline(b)); return false; } return true; });
+        return lines.join('\\line ');
+      }
+    }
+    return rtfText(n.isLeaf ? (n.type.spec.leafText?.(n) ?? n.textContent) : n.textContent);
+  }
+
+  inline(block: PMNode): string {
+    let out = '';
+    let link: string | null = null;
+    let linked = '';
+    const flush = () => {
+      if (link == null) return;
+      // A link within the document is to a bookmark: the switch \l, its backslash escaped.
+      const target = link.startsWith('#') ? `\\\\l "${rtfText(link.slice(1))}"` : `"${rtfText(link.replace(/"/g, '%22'))}"`;
+      out += `{\\field{\\*\\fldinst{HYPERLINK ${target}}}{\\fldrslt{\\ul\\cf${this.color('0563c1')} ${linked}}}}`;
+      link = null;
+      linked = '';
+    };
+    let open: string[] = [];
+    const bookmarks = (names: string[]) => {
+      let tags = open.filter((b) => !names.includes(b)).map((b) => `{\\*\\bkmkend ${rtfText(b)}}`).join('');
+      tags += names.filter((b) => !open.includes(b)).map((b) => `{\\*\\bkmkstart ${rtfText(b)}}`).join('');
+      open = names;
+      return tags;
+    };
+    block.forEach((n) => {
+      if (n.marks.some((m) => m.type.name === 'deletion')) return;
+      const href = n.marks.find((m) => m.type.name === 'link')?.attrs.href as string | undefined;
+      if ((href ?? null) !== link) flush();
+      const body = n.isText ? rtfText(n.text!) : this.inlineLeaf(n);
+      const props = this.runProps(n.marks);
+      const run = bookmarks(n.marks.filter((m) => m.type.name === 'bookmark').map((m) => String(m.attrs.name ?? '')).filter(Boolean))
+        + (props ? `{${props} ${body}}` : body);
+      if (href != null) { link = href; linked += run; } else out += run;
+    });
+    flush();
+    return out + bookmarks([]);
+  }
+
+  // ---- paragraphs ----------------------------------------------------------
+
+  paraProps(n: PMNode): string {
+    const a = n.attrs;
+    let out = '';
+    const align = ({ center: '\\qc', right: '\\qr', end: '\\qr', justify: '\\qj' } as Record<string, string>)[a.textAlign as string];
+    if (align) out += align;
+    if (typeof a.indent === 'number' && a.indent) out += `\\li${twips(a.indent)}`;
+    if (typeof a.indentRight === 'number' && a.indentRight) out += `\\ri${twips(a.indentRight)}`;
+    if (typeof a.indentFirst === 'number' && a.indentFirst) out += `\\fi${twips(a.indentFirst)}`;
+    const before = points(a.spaceBefore), after = points(a.spaceAfter);
+    if (before != null) out += `\\sb${Math.round(before * 20)}`;
+    if (after != null) out += `\\sa${Math.round(after * 20)}`;
+    if (typeof a.lineHeight === 'string' && a.lineHeight) {
+      const lh = a.lineHeight;
+      if (lh.startsWith('min:')) out += `\\sl${Math.round((points(lh.slice(4)) ?? 12) * 20)}\\slmult0`;
+      else if (/pt$/.test(lh)) out += `\\sl-${Math.round((points(lh) ?? 12) * 20)}\\slmult0`;
+      else if (parseFloat(lh) > 0) out += `\\sl${Math.round(parseFloat(lh) * 240)}\\slmult1`;
+    }
+    if (a.breakBefore === 'page') out += '\\pagebb';
+    if (a.keepNext) out += '\\keepn';
+    if (a.keepLines) out += '\\keep';
+    if (a.dir === 'rtl') out += '\\rtlpar';
+    if (hexColor(a.backgroundColor)) out += `\\cbpat${this.color(hexColor(a.backgroundColor)!)}`;
+    // The block's own font and size render its unmarked text: they open its runs.
+    if (typeof a.fontFamily === 'string' && a.fontFamily) out += `\\f${this.font(a.fontFamily)}`;
+    const size = points(a.fontSize);
+    if (size) out += `\\fs${Math.round(size * 2)}`;
+    return out;
+  }
+
+  paragraph(n: PMNode, lead = '', extra = ''): string {
+    let style = '\\s0';
+    if (n.type.name === 'heading') {
+      const level = Math.min(9, Math.max(1, Number(n.attrs.level) || 1));
+      const h = HEADING_STYLE_OVERRIDES[level - 1];
+      style = `\\s${level}\\outlinelevel${level - 1}\\keepn\\sb240\\sa120\\f1\\fs${Math.round(parseFloat(h.fontSize) * 2)}\\b${h.italic ? '\\i' : ''}`;
+    }
+    return `\\pard\\plain${style}${extra}${this.paraProps(n)} ${lead}${this.inline(n)}`;
+  }
+
+  stylesheet(): string {
+    const heads = HEADING_STYLE_OVERRIDES.slice(0, 9).map((h, i) =>
+      `{\\s${i + 1}\\outlinelevel${i}\\keepn\\sb240\\sa120\\sbasedon0\\snext0\\f1\\fs${Math.round(parseFloat(h.fontSize) * 2)}\\b${h.italic ? '\\i' : ''} heading ${i + 1};}`);
+    return `{\\stylesheet{\\s0\\f0\\fs24 Normal;}${heads.join('')}}`;
+  }
+
+  // ---- lists ---------------------------------------------------------------
+
+  private listDef(top: PMNode): ListDef {
+    const levels: (PMNode | null)[] = Array(9).fill(null);
+    const walk = (list: PMNode, d: number) => {
+      if (d > 8) return;
+      levels[d] ??= list;
+      list.forEach((item) => item.forEach((c) => { if (isList(c)) walk(c, d + 1); }));
+    };
+    walk(top, 0);
+    const def = { id: this.lists.length + 1, levels };
+    this.lists.push(def);
+    return def;
+  }
+
+  listTables(): string {
+    if (!this.lists.length) return '';
+    const level = (list: PMNode | null, d: number, ordered: boolean) => {
+      const li = `\\fi-360\\li${720 * (d + 1)}`;
+      if (list ? list.type.name === 'bulletList' : !ordered) {
+        const ch = (list?.attrs.bulletChar as string | null) || defaultBulletChar(d);
+        return `{\\listlevel\\levelnfc23\\levelnfcn23\\leveljc0\\leveljcn0\\levelfollow0\\levelstartat1{\\leveltext\\'01${rtfText(ch)};}{\\levelnumbers;}${li}}`;
+      }
+      const def = effectiveOrderedDef(list?.attrs.listStyleType as string | null, d);
+      const nfc = NFC[def.numFormat] ?? 0;
+      const suffix = def.numSuffix === '、' ? '.' : def.numSuffix;
+      const start = list ? listStart(list.attrs.start) : 1;
+      const len = (1 + suffix.length).toString(16).padStart(2, '0');
+      return `{\\listlevel\\levelnfc${nfc}\\levelnfcn${nfc}\\leveljc0\\leveljcn0\\levelfollow0\\levelstartat${start}{\\leveltext\\'${len}\\'0${d}${rtfText(suffix)};}{\\levelnumbers\\'01;}${li}}`;
+    };
+    const defs = this.lists.map((l) => {
+      const ordered = l.levels[0]?.type.name === 'orderedList';
+      return `{\\list\\listtemplateid${l.id}\\listhybrid${l.levels.map((n, d) => level(n, d, ordered)).join('')}{\\listname ;}\\listid${l.id}}`;
+    });
+    const overrides = this.lists.map((l) => `{\\listoverride\\listid${l.id}\\listoverridecount0\\ls${l.id}}`);
+    return `{\\*\\listtable${defs.join('')}}{\\*\\listoverridetable${overrides.join('')}}`;
+  }
+
+  private listItems(list: PMNode, def: ListDef, depth: number, cell: string): string[] {
+    const out: string[] = [];
+    list.forEach((item, _o, i) => {
+      let first = true;
+      item.forEach((child) => {
+        if (isList(child)) { out.push(...this.listItems(child, def, depth + 1, cell)); return; }
+        if (!child.isTextblock) { out.push(...this.blocks(child.content, cell)); return; }
+        const indent = `\\li${720 * (depth + 1)}`;
+        if (first) {
+          const marker = list.type.name === 'bulletList'
+            ? (list.attrs.bulletChar as string | null) || defaultBulletChar(depth)
+            : (() => { const d = effectiveOrderedDef(list.attrs.listStyleType as string | null, depth); return `${formatOrdinal(listStart(list.attrs.start) + i, d.numFormat)}${d.numSuffix}`; })();
+          out.push(this.paragraph(child, `{\\listtext\\pard\\plain ${rtfText(marker)}\\tab}`, `${cell}\\ls${def.id}\\ilvl${Math.min(depth, 8)}${indent}\\fi-360`));
+          first = false;
+        } else out.push(this.paragraph(child, '', `${cell}${indent}`));
+      });
+    });
+    return out;
+  }
+
+  // ---- tables --------------------------------------------------------------
+
+  table(table: PMNode, textWidth: number): string {
+    const first = table.firstChild;
+    const weights: number[] = [];
+    first?.forEach((c) => {
+      const cw = c.attrs.colwidth as number[] | null;
+      for (let k = 0; k < (Number(c.attrs.colspan) || 1); k++) weights.push(cw?.[k] || 0);
+    });
+    const known = weights.filter(Boolean);
+    const avg = known.length ? known.reduce((s, w) => s + w, 0) / known.length : 1;
+    const filled = weights.map((w) => w || avg);
+    const total = filled.reduce((s, w) => s + w, 0) || 1;
+    const edges: number[] = [];
+    let x = 0;
+    for (const w of filled) edges.push(Math.round((x += w) / total * textWidth));
+    const border = '\\brdrs\\brdrw10';
+    // A cell spanning rows opens in its first (\clvmgf) and continues in the rows below (\clvmrg).
+    const carry: { rows: number; span: number }[] = [];
+    let out = '';
+    table.forEach((row) => {
+      let defs = '\\trowd\\trgaph108\\trleft0';
+      let cells = '';
+      const cellsIn: PMNode[] = [];
+      row.forEach((c) => cellsIn.push(c));
+      let col = 0;
+      while (col < edges.length) {
+        const below = carry[col];
+        let span: number;
+        let props = `\\clbrdrt${border}\\clbrdrl${border}\\clbrdrb${border}\\clbrdrr${border}`;
+        if (below && below.rows > 0) {
+          below.rows--;
+          span = below.span;
+          defs += `\\clvmrg${props}\\cellx${edges[Math.min(edges.length, col + span) - 1]}`;
+          cells += '\\pard\\intbl\\plain \\cell ';
+          col += span;
+          continue;
+        }
+        const cell = cellsIn.shift();
+        if (!cell) break;
+        span = Number(cell.attrs.colspan) || 1;
+        const rows = Number(cell.attrs.rowspan) || 1;
+        if (rows > 1) { carry[col] = { rows: rows - 1, span }; props = `\\clvmgf${props}`; }
+        const bg = hexColor(cell.attrs.backgroundColor);
+        if (bg) props += `\\clcbpat${this.color(bg)}`;
+        const va = ({ middle: '\\clvertalc', bottom: '\\clvertalb' } as Record<string, string>)[cell.attrs.verticalAlign as string];
+        if (va) props += va;
+        defs += `${props}\\cellx${edges[Math.min(edges.length, col + span) - 1]}`;
+        const paras = this.blocks(cell.content, cell.type.name === 'tableHeader' ? '\\intbl\\b' : '\\intbl');
+        cells += `${(paras.length ? paras : ['\\pard\\intbl\\plain ']).join('\\par\n')}\\cell\n`;
+        col += span;
+      }
+      out += `${defs}\n${cells}\\row\n`;
+    });
+    return `${out}\\pard\\plain`;
+  }
+
+  textWidth = twips(17);
+
+  /** Each block as its paragraphs (without the closing `\par`); a table as itself. */
+  blocks(content: PMNode['content'], cell = ''): string[] {
+    const out: string[] = [];
+    content.forEach((node) => {
+      const name = node.type.name;
+      if (node.isTextblock) out.push(this.paragraph(node, '', cell));
+      else if (isList(node)) out.push(...this.listItems(node, this.listDef(node), 0, cell));
+      else if (name === 'table') {
+        // RTF nests tables with \itap; a table inside a cell goes out as its cells' text.
+        if (cell) node.forEach((row) => out.push(`\\pard\\plain${cell} ${row.content.content.map((c) => rtfText(c.textContent)).join('\\tab ')}`));
+        else out.push(`${this.table(node, this.textWidth)}\u0000`);
+      } else if (name === 'noteSection' || name === 'note') return;
+      else if (name === 'tableOfContents') {
+        const toc = node.attrs as { title?: string; entries?: { text: string; level: number; page: number }[] | null };
+        if (toc.title) out.push(`\\pard\\plain\\s0${cell}\\b ${rtfText(toc.title)}`);
+        for (const e of toc.entries ?? []) out.push(`\\pard\\plain\\s0${cell}\\li${360 * Math.max(0, e.level - 1)} ${rtfText(e.text)}\\tab ${e.page}`);
+      } else if (node.isLeaf) {
+        const text = node.type.spec.leafText?.(node) ?? node.textContent;
+        if (text) out.push(`\\pard\\plain\\s0${cell} ${rtfText(text)}`);
+      } else out.push(...this.blocks(node.content, cell));
+    });
+    return out;
+  }
+}
+
+/** The document as one RTF file, every recorded change taken as it stands in `doc`. */
+export function rtfDocument(doc: PMNode, page: RtfPage, meta: { title: string }): string {
+  const w = new RtfWriter(doc);
+  const { margins } = page;
+  w.textWidth = twips(page.widthCm - margins.left - margins.right);
+  // A table ends with \row and carries a NUL mark: the next paragraph needs no \par before it.
+  const parts = w.blocks(doc.content);
+  let body = '';
+  parts.forEach((p, i) => {
+    if (p.endsWith('\u0000')) body += `${p.slice(0, -1)}\n`;
+    else body += `${p}${i < parts.length - 1 ? '\\par' : ''}\n`;
+  });
+  if (!parts.length || parts[parts.length - 1].endsWith('\u0000')) body += '\\pard\\plain\\s0 \n';
+  const landscape = page.widthCm > page.heightCm ? '\\landscape' : '';
+  return `{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1\\deflang1024
+${w.fontTable()}
+${w.colorTable()}
+${w.stylesheet()}
+${w.listTables()}
+{\\info{\\title ${rtfText(meta.title)}}}
+\\paperw${twips(page.widthCm)}\\paperh${twips(page.heightCm)}\\margl${twips(margins.left)}\\margr${twips(margins.right)}\\margt${twips(margins.top)}\\margb${twips(margins.bottom)}${landscape}\\fet2\\aenddoc
+\\sectd${landscape ? '\\lndscpsxn' : ''}
+${body}}
+`;
+}

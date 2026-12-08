@@ -48,4 +48,4 @@ Every page goes out on its own section's paper with its own zones (`docs/archite
 
 Everything a save loads (ODT with odf-kit's lazy chunk, DOCX, templates, encryption) is loaded once the editor is idle (`App.svelte`): a deploy deletes the build's lazy chunks, and saving must still work in a tab opened before it. The Pages deploy keeps earlier assets for 30 days (`assets.txt`) for everything else.
 
-`textExport.ts` writes plain text, Markdown and self-contained HTML, for File ▸ Export and the clipboard's text and HTML parts alike (`docs/architecture/text-formats.md`).
+`textExport.ts` writes plain text, Markdown and self-contained HTML, for File ▸ Export and the clipboard's text and HTML parts alike; `rtf.ts` and `epub.ts` write RTF and EPUB 3 (`docs/architecture/text-formats.md`).

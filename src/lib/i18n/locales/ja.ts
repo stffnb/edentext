@@ -2047,6 +2047,8 @@ const ja: Messages = {
     exportText: 'テキスト形式でエクスポート (.txt)',
     exportMarkdown: 'Markdown 形式でエクスポート (.md)',
     exportHtml: 'Web ページとしてエクスポート (.html)',
+    exportRtf: 'RTF 形式でエクスポート (.rtf)',
+    exportEpub: '電子書籍としてエクスポート (.epub)',
     vectorHint: '鮮明ですが、表で問題が起きることがあります',
     template: 'テンプレート',
     templateHint: '文書と同じ形式 (.ott または .dotx)。新しい文書として開かれます',

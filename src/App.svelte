@@ -1874,23 +1874,31 @@
     exportMenuOpen = false;
   }
 
-  // Plain text, Markdown or one HTML file: a copy of the document in that format, never the
-  // file it is bound to, as the editor cannot read its formatting back from them.
-  async function handleExportText(kind: 'txt' | 'md' | 'html') {
+  // Plain text, Markdown, one HTML file, RTF or an EPUB book: a copy of the document in that
+  // format, never the file it is bound to, as the editor cannot read its formatting back.
+  async function handleExportText(kind: 'txt' | 'md' | 'html' | 'rtf' | 'epub') {
     if (!editor) return;
     exportMenuOpen = false;
     try {
       const json = withPictures(await picturesHere(editor.getJSON() as TiptapNode));
       const doc = settledDoc(editor.schema.nodeFromJSON(json), true);
-      const { plainText, markdown, htmlDocument, pageLook } = await import('./lib/export/textExport');
       const lang = exportLanguage();
-      const text = kind === 'txt' ? plainText(doc.content) : kind === 'md' ? markdown(doc.content)
-        : htmlDocument(doc, pageLook(editor.view.dom as HTMLElement), {
-          title: docProps.title.trim() || documentName.trim() || t().app.untitled,
-          lang: lang ? `${lang.language}${lang.country ? `-${lang.country}` : ''}` : '',
-          rtl: layout.pageRtl,
-        });
-      await saveDocument(new TextEncoder().encode(text), `${stripOdtExtension(suggestedFilename(json))}.${kind}`, kind);
+      const title = docProps.title.trim() || documentName.trim() || t().app.untitled;
+      const meta = { title, lang: lang ? `${lang.language}${lang.country ? `-${lang.country}` : ''}` : '', rtl: layout.pageRtl };
+      let bytes: Uint8Array;
+      if (kind === 'rtf') {
+        const { rtfDocument } = await import('./lib/export/rtf');
+        const dims = pageDimsCm(layout.pageFormat, layout.pageOrientation);
+        bytes = new TextEncoder().encode(rtfDocument(doc, { widthCm: dims.w, heightCm: dims.h, margins: layout.pageMargins }, { title }));
+      } else if (kind === 'epub') {
+        const [{ epubPackage }, { pageLook }] = await Promise.all([import('./lib/export/epub'), import('./lib/export/textExport')]);
+        bytes = epubPackage(doc, pageLook(editor.view.dom as HTMLElement), { ...meta, author: docProps.author.trim() || undefined });
+      } else {
+        const { plainText, markdown, htmlDocument, pageLook } = await import('./lib/export/textExport');
+        bytes = new TextEncoder().encode(kind === 'txt' ? plainText(doc.content) : kind === 'md' ? markdown(doc.content)
+          : htmlDocument(doc, pageLook(editor.view.dom as HTMLElement), meta));
+      }
+      await saveDocument(bytes, `${stripOdtExtension(suggestedFilename(json))}.${kind}`, kind);
     } catch (err) {
       if ((err as DOMException)?.name === 'AbortError') return;
       console.error('[export] Failed:', err);
@@ -2287,6 +2295,7 @@
     const preloadSave = () => void Promise.all([
       buildBytes('odt', { type: 'doc', content: [{ type: 'paragraph' }] }),
       import('./lib/export/docx'), import('./lib/export/template'), import('./lib/crypto/odf'), import('./lib/crypto/ooxml'),
+      import('./lib/export/rtf'), import('./lib/export/epub'),
     ]).catch(() => {});
     if (typeof requestIdleCallback === 'function') requestIdleCallback(preloadSave, { timeout: 5000 });
     else setTimeout(preloadSave, 2000);
@@ -2672,6 +2681,12 @@
               </button>
               <button class="theme-option" data-cmd="exportHtml" onclick={() => handleExportText('html')} role="menuitem">
                 <span>{t().app.exportHtml}</span>
+              </button>
+              <button class="theme-option" data-cmd="exportRtf" onclick={() => handleExportText('rtf')} role="menuitem">
+                <span>{t().app.exportRtf}</span>
+              </button>
+              <button class="theme-option" data-cmd="exportEpub" onclick={() => handleExportText('epub')} role="menuitem">
+                <span>{t().app.exportEpub}</span>
               </button>
               {#if !volatile}
                 <button class="theme-option" data-cmd="browserDocuments" onclick={() => { exportMenuOpen = false; browserDocsOpen = true; }} role="menuitem">

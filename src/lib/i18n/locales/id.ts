@@ -2042,6 +2042,8 @@ const id: Messages = {
     exportText: 'Ekspor sebagai teks biasa (.txt)',
     exportMarkdown: 'Ekspor sebagai Markdown (.md)',
     exportHtml: 'Ekspor sebagai halaman web (.html)',
+    exportRtf: 'Ekspor sebagai RTF (.rtf)',
+    exportEpub: 'Ekspor sebagai e-book (.epub)',
     vectorHint: 'Tajam, tetapi bermasalah dengan tabel',
     template: 'Templat',
     templateHint: 'dalam format dokumen (.ott atau .dotx); terbuka sebagai dokumen baru',
