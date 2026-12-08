@@ -65,6 +65,7 @@ import { mathmlDocument } from '../math/mathml';
 import { mapFirstBlockJson, opensSectionJson } from '../utils/sectionOpener';
 export { normalizeColor } from '../utils/color';
 import { AUTO_COLOR, normalizeColor } from '../utils/color';
+import { joinFontName, normalizeFeatures, splitFontName } from '../utils/fontFeatures';
 import { chartObjectFor } from '../utils/chartData';
 import { asEmbeddedObject, writeOdtObject, type EmbeddedObject } from '../utils/embeddedObject';
 import { CLEAR_PICTURE, FRAME_PLACEMENT } from '../utils/frameGroups';
@@ -4792,9 +4793,19 @@ function charFormatting(sheet: StyleSheet, name: string): Record<string, unknown
 
 // Prefix the sentinel on every run carrying such an effect, wherever it sits — odf-kit
 // reads marks itself on its native paths, so the pre-pass is what reaches all of them.
-function markTextEffects(node: TiptapNode, baseSizePt = DEFAULT_FONT_SIZE_PT, sheet?: StyleSheet): TiptapNode {
+function markTextEffects(node: TiptapNode, baseSizePt = DEFAULT_FONT_SIZE_PT, sheet?: StyleSheet, baseFont = ODFKIT_DEFAULT_FONT): TiptapNode {
   if (node.type === 'text') {
     let extra = odfExtraTextProps(node.marks, baseSizePt);
+    // LibreOffice keeps OpenType features in the font name, so the run names its family.
+    const feats = node.marks?.find((m) => m.type === 'textStyle')?.attrs?.fontFeatures;
+    if (normalizeFeatures(feats)) {
+      const csName = sheet && charStyleOf(node.marks);
+      const own = node.marks?.find((m) => m.type === 'textStyle')?.attrs?.fontFamily;
+      const family = own ? directFontName(String(own))
+        : twinFontName(String((csName && resolveStyle(sheet!, csName, 'character').text.fontFamily) || baseFont));
+      const name = joinFontName(family, feats).replace(/"/g, "'");
+      extra = `${extra} style:font-name="${name}" fo:font-family="'${name}'"`.trim();
+    }
     // A character style's automatic colour mints no span of its own: the extra props do.
     const cs = sheet && charStyleOf(node.marks);
     if (cs && resolveStyle(sheet, cs, 'character').text.color === AUTO_COLOR && !/use-window-font-color/.test(extra)
@@ -4820,10 +4831,15 @@ function markTextEffects(node: TiptapNode, baseSizePt = DEFAULT_FONT_SIZE_PT, sh
   // -2pt is a smaller share of its 28pt); import resolves against the same chain.
   const named = sheet && typeof node.attrs?.styleName === 'string'
     ? resolveStyle(sheet, node.attrs.styleName, 'paragraph').text.fontSizePt : null;
-  const base = node.type === 'heading' || node.type === CUST_H
+  const heading = node.type === 'heading' || node.type === CUST_H;
+  const base = heading
     ? parseFloat(HEADING_STYLE_OVERRIDES[Math.min(Math.max(Number(node.attrs?.level) || 1, 1), HEADING_STYLE_OVERRIDES.length) - 1].fontSize)
     : named ?? baseSizePt;
-  return { ...node, content: node.content.map((c) => markTextEffects(c, base, sheet)) };
+  const styleName = typeof node.attrs?.styleName === 'string' ? node.attrs.styleName : heading ? `Heading ${Number(node.attrs?.level) || 1}` : null;
+  const font = (typeof node.attrs?.fontFamily === 'string' && node.attrs.fontFamily)
+    || (sheet && styleName && sheet.paragraph[styleName] ? resolveStyle(sheet, styleName, 'paragraph').text.fontFamily : null)
+    || (heading ? 'Liberation Sans' : baseFont);
+  return { ...node, content: node.content.map((c) => markTextEffects(c, base, sheet, font)) };
 }
 
 // odf-kit's list builder reads a run's marks itself and knows nothing about charStyle,
@@ -5701,7 +5717,7 @@ function declareReferencedFonts(odtBytes: Uint8Array, sheet: StyleSheet): Uint8A
         : xml.replace(/<office:automatic-styles\b/, `<office:font-face-decls>${decls}</office:font-face-decls>$&`);
     }
     xml = xml.replace(/<style:font-face style:name="([^"]*)"([^>]*?)(\/?>)/g, (_, name: string, attrs: string, end: string) => {
-      const [generic, pitch] = FACE_CLASS[fontClass(unescapeXml(name), sheet.fontClasses)];
+      const [generic, pitch] = FACE_CLASS[fontClass(splitFontName(unescapeXml(name)).family, sheet.fontClasses)];
       const rest = attrs.replace(/ style:font-(?:family-generic|pitch)="[^"]*"/g, '');
       return `<style:font-face style:name="${name}"${rest} style:font-family-generic="${generic}" style:font-pitch="${pitch}"${end}`;
     });

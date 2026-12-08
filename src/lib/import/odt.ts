@@ -4071,8 +4071,10 @@ function marksFor(props: PropMap, resolver: StyleResolver, defaults: BlockDefaul
   const scale = normalizeTextScale(props['style:text-scale']);
   if (scale) textStyle.textScale = scale;
   // Unstated, the editor kerns as LibreOffice's default style does.
-  const kerning = kerningOf(props);
+  const named = resolver.fontFeaturesOf(props);
+  const kerning = kerningOf(props) ?? named.kerning;
   if (kerning != null && kerning !== (defaults.kerning ?? true)) textStyle.kerning = kerning;
+  if (named.features) textStyle.fontFeatures = named.features;
   // LibreOffice writes a run's box as loext:, and reads fo: as well (probed).
   const box = borderAttrFromOdf(props['loext:border'] ?? props['fo:border'], false);
   if (box && box !== 'none') {

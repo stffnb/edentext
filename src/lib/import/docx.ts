@@ -1695,8 +1695,8 @@ function runTextProps(run: RunProps): TextProps {
 }
 
 // The w14 effects (utils/w14Effects.ts); a run has no way to switch a style's off.
-type W14Key = 'textOutline' | 'textShadow' | 'textGlow' | 'textFxRaw';
-const W14_KEYS: W14Key[] = ['textOutline', 'textShadow', 'textGlow', 'textFxRaw'];
+type W14Key = 'textOutline' | 'textShadow' | 'textGlow' | 'textFxRaw' | 'fontFeatures';
+const W14_KEYS: W14Key[] = ['textOutline', 'textShadow', 'textGlow', 'textFxRaw', 'fontFeatures'];
 
 // The document's style registry: the built-ins with the file's own definitions merged
 // over them — only the styles blocks reference, plus their parent chains.

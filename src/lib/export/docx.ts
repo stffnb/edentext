@@ -54,6 +54,7 @@ import { parseTabStops, type TabAlign } from '../editor/extensions/tabStops';
 import { dropCapChars, normalizeDropCap } from '../editor/extensions/dropCap';
 import { emphasisToWord, isEmphasis, normalizeTextScale, type TextEffectAttrs } from '../editor/extensions/textEffects';
 import { w14EffectsXml } from '../utils/w14Effects';
+import { parseFeatures } from '../utils/fontFeatures';
 import { firstLineCm, leftCm, rightCm } from '../editor/extensions/indent';
 import { charStyleProps, listMarkerFormat, styleLevelMarker, type MarkerFormat } from '../editor/extensions/listMarker';
 import { effectiveOrderedDefAt, numAffixes, formatOrdinal, childCycle, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
@@ -759,7 +760,8 @@ function runPropsFromMarks(marks: TiptapNode['marks'] = [], force: TextProps = {
   const language = langProp(force.lang, force.langAsian, ts?.attrs?.lang, ts?.attrs?.langAsian);
   if (language) props.language = language;
 
-  const caps = ts?.attrs?.caps;
+  // A font's own small capitals (smcp) have no DOCX element: Word draws its small caps.
+  const caps = ts?.attrs?.caps ?? (parseFeatures(ts?.attrs?.fontFeatures).get('smcp') ? 'smallCaps' : null);
   if (caps === 'smallCaps') props.smallCaps = true;
   else if (caps === 'uppercase') props.allCaps = true;
   const pos = ts?.attrs?.textPosition;
@@ -1576,7 +1578,7 @@ function txbxRunPropsXml(marks: TiptapNode['marks'] = [], blockLangs: unknown[] 
   else if (ts?.attrs?.fontStyle === 'normal') parts.push('<w:i w:val="0"/><w:iCs w:val="0"/>');
   const st = marks.find((m) => m.type === 'strike');
   if (st) parts.push(st.attrs?.lineStyle === 'double' ? '<w:dstrike/>' : '<w:strike/>');
-  const caps = ts?.attrs?.caps;
+  const caps = ts?.attrs?.caps ?? (parseFeatures(ts?.attrs?.fontFeatures).get('smcp') ? 'smallCaps' : null);
   if (caps === 'smallCaps') parts.push('<w:smallCaps/>');
   else if (caps === 'uppercase') parts.push('<w:caps/>');
   const pos = ts?.attrs?.textPosition;

@@ -10,6 +10,7 @@ import { DEFAULT_LINE_NUMBERING, normalizeLineNumbering, type LineNumbering } fr
 import { DEFAULT_LINE_GRID, normalizeLineGrid, type LineGrid } from '../storage/lineGrid';
 import { mainOfSlots, tagFromOdf } from '../storage/documentLanguage';
 import { nameFontClass, type FontClass } from '../styles/styleSheet';
+import { splitFontName } from '../utils/fontFeatures';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/script';
 
 // LibreOffice's (and Word's) name for the watermark shape — what tells it apart from an
@@ -538,10 +539,22 @@ export class StyleResolver {
     return this.fontOf(props['style:font-family-asian'], props['style:font-name-asian']);
   }
 
+  // LibreOffice's OpenType features ride the name after a colon (fontFeaturesOf).
   private fontOf(family: string | undefined, name: string | undefined): string | null {
+    const raw = this.rawFontOf(family, name);
+    return raw ? splitFontName(raw).family || null : null;
+  }
+
+  private rawFontOf(family: string | undefined, name: string | undefined): string | null {
     if (family) return family.split(',')[0].trim().replace(/^['"]|['"]$/g, '') || null;
     if (name) return this.fontFaces.get(name) ?? name;
     return null;
+  }
+
+  // The western font name's features and kerning switch ("Liberation Serif:onum&-kern").
+  fontFeaturesOf(props: PropMap): { features: string | null; kerning: boolean | null } {
+    const raw = this.rawFontOf(props['fo:font-family'], props['style:font-name']);
+    return raw ? splitFontName(raw) : { features: null, kerning: null };
   }
 
   // A table style's raw <style:table-properties> (style:width, fo:margin-*, table:align).

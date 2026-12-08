@@ -5,6 +5,7 @@ import {
   normalizeTextFxRaw, normalizeTextGlow, normalizeTextOutline, normalizeTextShadow,
   type TextEffectAttrs, type TextGlow, type TextOutline, type TextShadow, type W14El,
 } from '../editor/extensions/textEffects';
+import { featuresFromW14, featuresToW14, type W14Typography } from './fontFeatures';
 
 export const W14 = 'http://schemas.microsoft.com/office/word/2010/wordml';
 
@@ -18,7 +19,11 @@ export const W14_UNITS = {
 export const W14_ORDER = ['glow', 'shadow', 'reflection', 'textOutline', 'textFill', 'scene3d', 'props3d',
   'ligatures', 'numForm', 'numSpacing', 'stylisticSets', 'cntxtAlts'];
 
-export type W14Effects = { textOutline?: TextOutline; textShadow?: TextShadow; textGlow?: TextGlow; textFxRaw?: W14El[] };
+export type W14Effects = { textOutline?: TextOutline; textShadow?: TextShadow; textGlow?: TextGlow; textFxRaw?: W14El[]; fontFeatures?: string };
+
+// The typography elements, read as OpenType features (utils/fontFeatures.ts).
+const TYPO = new Set(['ligatures', 'numForm', 'numSpacing', 'stylisticSets', 'cntxtAlts']);
+const isOn = (v: string | null) => v == null || !['0', 'false', 'off'].includes(v);
 
 const COLOR_ELS = new Set(['srgbClr', 'schemeClr', 'prstClr', 'sysClr', 'scrgbClr', 'hslClr']);
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -54,8 +59,20 @@ const isAbsentOr = (el: Element, name: string, ...ok: string[]) => { const v = a
 export function readW14Effects(rPr: Element, colorOf: (holder: Element) => string | undefined): W14Effects {
   const out: W14Effects = {};
   const raw: W14El[] = [];
+  const typo: W14Typography = {};
   for (const el of w14Kids(rPr)) {
     let exact = false;
+    if (TYPO.has(el.localName)) {
+      const v = attr(el, 'val');
+      if (el.localName === 'ligatures' && v) typo.ligatures = v;
+      else if (el.localName === 'numForm' && v) typo.numForm = v;
+      else if (el.localName === 'numSpacing' && v) typo.numSpacing = v;
+      else if (el.localName === 'cntxtAlts') typo.cntxtAlts = isOn(v);
+      else if (el.localName === 'stylisticSets') {
+        typo.stylisticSets = w14Kids(el).filter((k) => k.localName === 'styleSet' && isOn(attr(k, 'val'))).map((k) => Number(attr(k, 'id')));
+      }
+      continue;
+    }
     if (el.localName === 'glow') {
       const c = colorIn(el, colorOf), rad = pt(attr(el, 'rad'));
       const g = c && rad != null ? normalizeTextGlow({ color: c.color, alpha: c.alpha, radiusPt: rad }) : null;
@@ -92,6 +109,8 @@ export function readW14Effects(rPr: Element, colorOf: (holder: Element) => strin
   }
   const kept = normalizeTextFxRaw(raw);
   if (kept) out.textFxRaw = kept;
+  const features = featuresFromW14(typo);
+  if (features) out.fontFeatures = features;
   return out;
 }
 
@@ -125,6 +144,12 @@ export function w14EffectsXml(a: TextEffectAttrs): string {
     els.set('textOutline', `<w14:textOutline w14:w="${emu(outline.widthPt)}" w14:cap="flat" w14:cmpd="sng" w14:algn="ctr">`
       + `<w14:solidFill>${srgb(outline.color)}</w14:solidFill><w14:prstDash w14:val="solid"/><w14:round/></w14:textOutline>`);
   }
+  const typo = featuresToW14(a.fontFeatures);
+  if (typo.ligatures) els.set('ligatures', `<w14:ligatures w14:val="${typo.ligatures}"/>`);
+  if (typo.numForm) els.set('numForm', `<w14:numForm w14:val="${typo.numForm}"/>`);
+  if (typo.numSpacing) els.set('numSpacing', `<w14:numSpacing w14:val="${typo.numSpacing}"/>`);
+  if (typo.stylisticSets) els.set('stylisticSets', `<w14:stylisticSets>${typo.stylisticSets.map((n) => `<w14:styleSet w14:id="${n}"/>`).join('')}</w14:stylisticSets>`);
+  if (typo.cntxtAlts != null) els.set('cntxtAlts', typo.cntxtAlts ? '<w14:cntxtAlts/>' : '<w14:cntxtAlts w14:val="0"/>');
   const rank = (n: string) => { const i = W14_ORDER.indexOf(n); return i < 0 ? W14_ORDER.length : i; };
   return [...els.keys()].sort((x, y) => rank(x) - rank(y)).map((k) => els.get(k)).join('');
 }

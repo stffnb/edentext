@@ -94,6 +94,8 @@ const fixture: N = {
       T('engraved ', { type: 'textStyle', attrs: { relief: 'engraved' } }),
       T('spaced ', { type: 'textStyle', attrs: { letterSpacing: 1.5 } }),
       T('unkerned ', { type: 'textStyle', attrs: { kerning: false } }),
+      T('figures 1234 ', { type: 'textStyle', attrs: { fontFeatures: '-liga&dlig&onum&tnum&smcp&ss03' } }),
+      T('fancy ', { type: 'textStyle', attrs: { fontFamily: 'Arial', fontFeatures: 'ss01&salt=2' } }),
       T('narrow ', { type: 'textStyle', attrs: { textScale: 66 } }),
       T('boxed ', { type: 'textStyle', attrs: { textBorder: '1.5pt solid #FF0000', textBorderPadding: 4 } }),
       T('raised', { type: 'textStyle', attrs: { fontSize: '14pt', textPosition: 3 } }),

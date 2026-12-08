@@ -201,6 +201,7 @@ function runLabels(child: PMNode, base: ResolvedStyle): string[] {
       if (m.attrs.textShadow) out.push(`shadow ${m.attrs.textShadow.color}`);
       if (m.attrs.textGlow) out.push(`glow ${m.attrs.textGlow.color} ${m.attrs.textGlow.radiusPt}pt`);
       if (m.attrs.kerning != null) out.push(m.attrs.kerning ? 'kerning' : 'no kerning');
+      if (m.attrs.fontFeatures) out.push(`font features ${m.attrs.fontFeatures}`);
       if (m.attrs.textScale) out.push(`width ${m.attrs.textScale}%`);
       if (m.attrs.textBorder) out.push(`box ${m.attrs.textBorder}`);
     }

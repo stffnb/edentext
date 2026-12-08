@@ -1,6 +1,7 @@
 import type { TabAlign, TabStop } from '../editor/extensions/tabStops';
 import { emphasisFromWord, RAW_OF, type CapsMode, type Emphasis, type Relief, type TextGlow, type TextOutline, type TextShadow, type W14El } from '../editor/extensions/textEffects';
 import { readW14Effects, W14 } from '../utils/w14Effects';
+import { mergeFeatures } from '../utils/fontFeatures';
 import { lengthToPt } from './styleResolver';
 import { boundedInt } from './importLimits';
 
@@ -57,6 +58,7 @@ export type RunProps = {
   textShadow?: TextShadow;   // w14:shadow
   textGlow?: TextGlow;       // w14:glow
   textFxRaw?: W14El[];       // the w14 elements the editor does not draw, one per name
+  fontFeatures?: string;     // w14:ligatures, numForm, numSpacing, stylisticSets, cntxtAlts
   lang?: string;           // w:lang w:val, the run's western language tag
   langEastAsia?: string;   // w:lang w:eastAsia, its asian one
   // The complex-script set, which Hebrew, Arabic, Indic and Thai text is set from.
@@ -231,6 +233,7 @@ export function mergeRunProps(base: RunProps, over: RunProps): RunProps {
     if (!('font' in over)) delete out.font;
     if (!('fontTheme' in over)) delete out.fontTheme;
   }
+  if (base.fontFeatures && over.fontFeatures) out.fontFeatures = mergeFeatures(base.fontFeatures, over.fontFeatures) ?? undefined;
   // w14 elements override one by one; a drawn effect replaces the kept tree of its kind.
   if (base.textFxRaw && (over.textFxRaw || over.textOutline || over.textShadow || over.textGlow)) {
     const replaced = new Set([...(over.textFxRaw ?? []).map((e) => e.n),

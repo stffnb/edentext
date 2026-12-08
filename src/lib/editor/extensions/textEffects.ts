@@ -4,6 +4,7 @@ import { Extension, type ChainedCommands, type Command } from '@tiptap/core';
 import '@tiptap/extension-text-style';
 import { normalizeColor } from '../../utils/color';
 import { cssBorder } from './tableCellBorders';
+import { featuresCss, featuresFromCss } from '../../utils/fontFeatures';
 
 // The character effects beyond bold/italic that both Word and LibreOffice carry and
 // CSS can draw: letter case, a raised or lowered run, emphasis marks, outline, shadow,
@@ -79,6 +80,7 @@ export type TextEffectAttrs = {
   textGlow?: TextGlow | null;
   textFxRaw?: W14El[] | null;
   hidden?: boolean | null; // hiddenText.ts; false = a run showing what its style hides
+  fontFeatures?: string | null; // utils/fontFeatures.ts
 };
 export const isRelief = (v: unknown): v is Relief | 'none' => v === 'embossed' || v === 'engraved' || v === 'none';
 
@@ -430,6 +432,15 @@ export const TextEffects = Extension.create({
             },
             renderHTML: attributes =>
               typeof attributes.kerning === 'boolean' ? { style: `font-kerning: ${attributes.kerning ? 'normal' : 'none'}` } : {},
+          },
+          // OpenType features in LibreOffice's spelling (utils/fontFeatures.ts).
+          fontFeatures: {
+            default: null,
+            parseHTML: element => featuresFromCss(element.getAttribute('style') ?? ''),
+            renderHTML: attributes => {
+              const css = featuresCss(attributes.fontFeatures);
+              return css ? { style: css } : {};
+            },
           },
           // Glyph width in percent (ODF style:text-scale, DOCX w:w); editor.css draws it.
           textScale: {
