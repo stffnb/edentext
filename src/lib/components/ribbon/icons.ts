@@ -201,6 +201,8 @@ export const STROKED = {
   thesaurus: ['M8 4.5C6.5 3.4 4.4 3.1 2.2 3.3v9c2.2-.2 4.3.1 5.8 1.2 1.5-1.1 3.6-1.4 5.8-1.2v-9c-2.2-.2-4.3.1-5.8 1.2z', 'M8 4.5v9'],
   // A speech bubble with its tail, the shape both word processors use for a comment.
   comment: ['M2 3.25h12v7.5H7.5L4.5 13.5v-2.75H2z', 'M4.75 6h6.5M4.75 8.25h4'],
+  // The bubble with a plus inside, for a new one.
+  newComment: ['M2 3.25h12v7.5H7.5L4.5 13.5v-2.75H2z', 'M8 4.75v4M6 6.75h4'],
   // Two speech bubbles, one behind the other: a conversation, not a note on the text.
   chat: ['M1.75 2.25h8.5v5.5H5.5L3.25 9.75v-2H1.75z', 'M12.25 5.75h2v5.5h-1.5v2l-2.25-2H7v-1.5'],
   // A word broken at a hyphen: two stubs with the dash between them.
@@ -364,6 +366,7 @@ export const TINTS: Partial<Record<IconName, Tint>> = {
   accessibility: { of: 'review', stroke: [1, 2, 3] },
   lock: { of: 'protect', stroke: [0] },
   newDoc: { of: 'add', stroke: [2] },
+  newComment: { of: 'add', stroke: [1] },
   header: { of: 'page', fill: [0] },
   footer: { of: 'page', fill: [0] },
   pageBreak: { of: 'page', stroke: [1, 2] },

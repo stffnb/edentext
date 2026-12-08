@@ -196,7 +196,7 @@
   <ReadGate comments>
   <RibbonButton
     variant="big"
-    icon="comment"
+    icon="newComment"
     cmd="newComment"
     label={t().comments.newComment}
     title={canComment ? `${t().comments.newComment} — ${shortcutHint('newComment')}` : t().comments.needsSelection}

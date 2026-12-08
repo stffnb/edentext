@@ -130,7 +130,7 @@
 
 <div class="toolbar-group">
   <ReadGate comments>
-  <IslandButton content={newCommentIcon} cmd="newComment" title={canComment ? `${t().comments.newComment} — ${shortcutHint('newComment')}` : t().comments.needsSelection} disabled={!editor || !canComment} onclick={() => onNewComment?.()} />
+  <IslandButton icon="newComment" cmd="newComment" title={canComment ? `${t().comments.newComment} — ${shortcutHint('newComment')}` : t().comments.needsSelection} disabled={!editor || !canComment} onclick={() => onNewComment?.()} />
   </ReadGate>
   {@render showKind('commentPlace', t().comments.showPane, showComments(), () => setShowComments(!showComments()), commentPlace(), setCommentPlace, true)}
   <IslandButton icon="chevronLeft" cmd="prevComment" title={`${t().comments.title}: ${t().revisions.prev}`} disabled={!hasComments} onclick={() => go('comment', -1)} />
@@ -200,12 +200,6 @@
   <GrammarToggle value={documentLanguage} other={documentLanguageOther} {editor} {tick} />
 </div>
 
-{#snippet newCommentIcon()}
-  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-    <path d="M2.5 3.5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H7l-3 2.5v-2.5h-.5a1 1 0 0 1-1-1z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
-    <path d="M8 4.75v4M6 6.75h4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
-  </svg>
-{/snippet}
 
 <style>
   .stat {
