@@ -145,7 +145,7 @@
     <div class="rb-menu-wrap" use:clickOutside={menu}>
       <RibbonButton variant="big" icon={LAYER_ICON[dir]} cmd={`order-${dir}`} label={LAYER_LABEL[dir]()} title={LAYER_LABEL[dir]()}
         disabled={!steps?.[dir]} caretDisabled={!editor} onclick={() => applyLayerStep(editor, which, dir)}
-        caret caretCmd={`layerMenu-${dir}`} caretTitle={LAYER_LABEL[dir]()} caretActive={isMenuOpen(menu)} onCaret={() => toggleMenu(menu)} />
+        caret caretPrimary caretCmd={`layerMenu-${dir}`} caretTitle={LAYER_LABEL[dir]()} caretActive={isMenuOpen(menu)} onCaret={() => toggleMenu(menu)} />
       {#if isMenuOpen(menu)}
         <div class="ribbon-menu" use:anchored role="menu">
           {#each LAYER_MENUS[dir] as step (step)}
