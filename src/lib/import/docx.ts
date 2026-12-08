@@ -48,6 +48,7 @@ import { clampPageStart, DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../s
 import { citationStyleFromDocx, type CitationStyle } from '../utils/citationStyle';
 import { applyUniformRunFont, dropDefaultAsianFont, smallestRunStrut, fromLine, pairAlignedFrames, sinkOffsetFrames, unnestBoxes, type OdtImportResult } from './odt';
 import { chartDataUrl } from './chart';
+import { readDocxObject, resolvePart, type EmbeddedObject } from '../utils/embeddedObject';
 import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { fromWriterFormula } from '../utils/tableFormula';
@@ -3448,13 +3449,16 @@ function drawingNode(drawing: Element, ctx: Ctx): Node | Node[] | null {
     if (boxPx.w > 0 && boxPx.h > 0) {
       // A chart is drawn from its own part as a picture; anything else the editor
       // cannot draw still occupies its box, as a placeholder of that size.
-      const drawn = chartImage(drawing, boxPx, ctx);
+      // The chart's parts ride the node, so a DOCX save writes the chart back.
+      const part = chartPart(drawing, ctx);
+      const object = part ? readDocxObject(ctx.files, part) : null;
+      const drawn = part && ctx.files[part] ? chartDataUrl(strFromU8(ctx.files[part]), boxPx.w, boxPx.h, ctx.accents) : null;
       if (drawn) {
-        ctx.warnings.add(WARN.chartsAsPictures);
-        return frameNode(drawn, boxPx, 'Chart', anchor, ctx);
+        if (!object) ctx.warnings.add(WARN.chartsAsPictures);
+        return frameNode(drawn, boxPx, 'Chart', anchor, ctx, object);
       }
       ctx.warnings.add(WARN.chartsReplaced);
-      return frameNode(placeholderImage('Chart', boxPx.w, boxPx.h), boxPx, 'Chart', anchor, ctx);
+      return frameNode(placeholderImage('Chart', boxPx.w, boxPx.h), boxPx, 'Chart', anchor, ctx, object);
     }
     ctx.warnings.add(WARN.drawingsRemoved);
     return null;
@@ -3790,19 +3794,17 @@ function themeAccents(theme: Document | null): string[] {
   }).filter(Boolean);
 }
 
-// <c:chart r:id> → the chart part, drawn as a picture of the frame's own size.
-function chartImage(drawing: Element, box: { w: number; h: number }, ctx: Ctx): string | null {
+// <c:chart r:id> → the path of the chart part it names.
+function chartPart(drawing: Element, ctx: Ctx): string | null {
   const ref = Array.from(drawing.getElementsByTagName('*')).find((e) => e.localName === 'chart' && e.getAttributeNS(R, 'id'));
   const rel = ref ? ctx.rels.get(ref.getAttributeNS(R, 'id')!) : undefined;
-  if (!rel || rel.external) return null;
-  const bytes = ctx.files[`word/${rel.target.replace(/^\/+/, '')}`];
-  return bytes ? chartDataUrl(strFromU8(bytes), box.w, box.h, ctx.accents) : null;
+  return rel && !rel.external ? resolvePart('word/', rel.target) : null;
 }
 
 // A frame the editor draws itself (a chart) or cannot draw at all, as an image node of
 // the same size, wrapped like the real one.
-function frameNode(src: string, box: { w: number; h: number }, label: string, anchor: Element | undefined, ctx: Ctx): Node {
-  const attrs: Record<string, unknown> = { src, width: box.w, height: box.h, alt: label };
+function frameNode(src: string, box: { w: number; h: number }, label: string, anchor: Element | undefined, ctx: Ctx, object?: EmbeddedObject | null): Node {
+  const attrs: Record<string, unknown> = { src, width: box.w, height: box.h, alt: label, ...(object ? { object } : {}) };
   if (anchor) {
     setAnchorAttrs(attrs, anchor, ctx);
   } else {

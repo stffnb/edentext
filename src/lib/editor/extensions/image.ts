@@ -682,6 +682,9 @@ export const Image = Node.create({
       // clipboard and the vector PDF get the picture.
       src: { default: null, renderHTML: (a) => (a.src == null ? {} : { src: shownSrc(a.src) }) },
       alt: { default: '' },
+      // A chart kept whole for its own format, the picture being what the editor shows
+      // (utils/embeddedObject.ts). Not in the HTML: a copy through the clipboard is the picture.
+      object: { default: null, parseHTML: () => null, renderHTML: () => ({}) },
       // px @96dpi and CW degrees; kept off the width/height attrs (rendered via
       // inline style / data-rotation) so one place drives the node view.
       width: {

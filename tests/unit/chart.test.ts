@@ -1,10 +1,14 @@
 // A DrawingML chart part drawn as an SVG picture (import/chart.ts): series values,
 // the file's own axis bounds, and the 1..n categories a chart without any gets.
 import { describe, it, expect } from 'vitest';
-import { strToU8, zipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { chartDataUrl, odfChartDataUrl } from '../../src/lib/import/chart';
 import { importDocx } from '../../src/lib/import/docx';
 import { importOdt } from '../../src/lib/import/odt';
+import { buildDocx } from '../../src/lib/export/docx';
+import { buildOdt } from '../../src/lib/export/odt';
+import { formatLosses } from '../../src/lib/export/formatLosses';
+import { resolvePart } from '../../src/lib/utils/embeddedObject';
 import en from '../../src/lib/i18n/locales/en';
 import { docxOf } from '../docxFixture';
 
@@ -118,37 +122,105 @@ describe('an ODF chart object', () => {
   });
 });
 
-// A chart the importer draws becomes a picture for good once saved, and the import says so;
-// one it cannot draw is a placeholder under its own warning, never both.
+// A chart is drawn as a picture and its parts ride the node: a save in its own format
+// writes them back unchanged, the other format gets the picture and the app says so.
 describe('a chart in an imported document', () => {
   const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const PKG = 'http://schemas.openxmlformats.org/package/2006/relationships';
+  const workbook = new Uint8Array([0x50, 0x4b, 3, 4, 1, 2, 3, 250]);
   const docx = (plot: string) => docxOf(
     '<w:p><w:r><w:drawing><wp:inline><wp:extent cx="3810000" cy="2286000"/>'
     + '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">'
     + '<c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rIdC"/></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>',
     { files: {
-      'word/_rels/document.xml.rels': `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdC" Type="${REL}/chart" Target="charts/chart1.xml"/></Relationships>`,
+      '[Content_Types].xml': '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        + '<Default Extension="xlsx" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"/>'
+        + '<Override PartName="/word/charts/chart1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/></Types>',
+      'word/_rels/document.xml.rels': `<Relationships xmlns="${PKG}"><Relationship Id="rIdC" Type="${REL}/chart" Target="charts/chart1.xml"/></Relationships>`,
       'word/charts/chart1.xml': chartXml(plot),
+      'word/charts/_rels/chart1.xml.rels': `<Relationships xmlns="${PKG}"><Relationship Id="rId1" Type="${REL}/package" Target="../embeddings/Microsoft_Excel_Worksheet.xlsx"/></Relationships>`,
+      'word/embeddings/Microsoft_Excel_Worksheet.xlsx': workbook,
     } });
+  const objectStyles = '<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"/>';
   const odt = (cls: string) => zipSync({
     mimetype: strToU8('application/vnd.oasis.opendocument.text'),
+    'META-INF/manifest.xml': strToU8('<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0">'
+      + '<manifest:file-entry manifest:full-path="Object 1/" manifest:media-type="application/vnd.oasis.opendocument.chart"/></manifest:manifest>'),
     'Object 1/content.xml': strToU8(odfChart(cls)),
+    'Object 1/styles.xml': strToU8(objectStyles),
     'content.xml': strToU8(`<?xml version="1.0"?><office:document-content ${NSDECL} xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"`
       + ' xmlns:xlink="http://www.w3.org/1999/xlink"><office:body><office:text><text:p><draw:frame text:anchor-type="as-char" svg:width="10cm" svg:height="6cm">'
       + '<draw:object xlink:href="./Object 1"/></draw:frame></text:p></office:text></office:body></office:document-content>'),
   });
   const warns = (res: { warnings: Iterable<string> }) => [...res.warnings].filter((w) => /chart/i.test(w));
+  const images = (doc: unknown): any[] => {
+    const out: any[] = [];
+    const walk = (n: any) => { if (n?.type === 'image') out.push(n); n?.content?.forEach(walk); };
+    walk(doc);
+    return out;
+  };
+  const text = (b?: Uint8Array) => (b ? strFromU8(b) : '');
 
   it.each([
-    ['DOCX', () => importDocx(docx('c:barChart'))],
-    ['ODT', () => importOdt(odt('chart:bar'))],
-  ])('%s: drawn as a picture, with a warning', (_f, read) => {
+    ['DOCX', () => importDocx(docx('c:barChart')), 'docx'],
+    ['ODT', () => importOdt(odt('chart:bar')), 'odt'],
+  ])('%s: drawn as a picture that keeps the chart, without a warning', (_f, read, format) => {
     const res = read();
-    expect(JSON.stringify(res.content)).toContain('data:image/svg+xml');
-    expect(warns(res)).toEqual([en.importWarn.chartsAsPictures]);
+    const [img] = images(res.content);
+    expect(img.attrs.src).toMatch(/^data:image\/svg\+xml/);
+    expect(img.attrs.object.format).toBe(format);
+    expect(warns(res)).toEqual([]);
   });
 
-  it('DOCX: one it cannot draw is a placeholder, under the placeholder warning only', () => {
-    expect(warns(importDocx(docx('c:surfaceChart')))).toEqual([en.importWarn.chartsReplaced]);
+  it('DOCX: one it cannot draw is a placeholder, under the placeholder warning only, and still kept', () => {
+    const res = importDocx(docx('c:surfaceChart'));
+    expect(warns(res)).toEqual([en.importWarn.chartsReplaced]);
+    expect(images(res.content)[0].attrs.object.format).toBe('docx');
+  });
+
+  it('DOCX: a save writes the chart part and its workbook back, and they read back as the chart', async () => {
+    const doc = importDocx(docx('c:barChart')).content;
+    const files = unzipSync(await buildDocx(doc as never));
+    const rels = text(files['word/_rels/document.xml.rels']);
+    const target = /Type="[^"]*\/chart" Target="([^"]+)"/.exec(rels)?.[1];
+    expect(target).toBeTruthy();
+    const part = `word/${target}`;
+    expect(text(files[part])).toBe(chartXml('c:barChart'));
+    expect(text(files['[Content_Types].xml'])).toContain(`PartName="/${part}"`);
+    const chartRels = text(files[part.replace(/([^/]+)$/, '_rels/$1.rels')]);
+    const xlsx = /Target="([^"]+)"/.exec(chartRels)![1];
+    expect(files[resolvePart(part.replace(/[^/]+$/, ''), xlsx)]).toEqual(workbook);
+    expect(text(files['word/document.xml'])).toMatch(/<c:chart [^>]*r:id="/);
+    const again = images(importDocx(await buildDocx(doc as never)).content)[0];
+    expect(again.attrs.object.parts.find((p: any) => p.path.endsWith('.xlsx'))).toBeTruthy();
+    expect(formatLosses(doc as never, 'docx')).toEqual([]);
+  });
+
+  it('ODT: a save writes the object directory back beside its replacement picture', async () => {
+    const doc = importOdt(odt('chart:bar')).content;
+    const files = unzipSync(await buildOdt(doc as never));
+    const content = text(files['content.xml']);
+    const dir = /<draw:object xlink:href="\.\/([^"]+)"/.exec(content)?.[1];
+    expect(dir).toBeTruthy();
+    expect(content).toMatch(/<draw:object [^>]*\/><draw:image /);
+    expect(text(files[`${dir}/content.xml`])).toBe(odfChart('chart:bar'));
+    expect(text(files[`${dir}/styles.xml`])).toBe(objectStyles);
+    expect(text(files['META-INF/manifest.xml'])).toContain(`manifest:full-path="${dir}/" manifest:media-type="application/vnd.oasis.opendocument.chart"`);
+    const res = importOdt(await buildOdt(doc as never));
+    expect(images(res.content)[0].attrs.object.format).toBe('odt');
+    expect(warns(res)).toEqual([]);
+    expect(formatLosses(doc as never, 'odt')).toEqual([]);
+  });
+
+  it.each([
+    ['DOCX → ODT', () => importDocx(docx('c:barChart')).content, 'odt'],
+    ['ODT → DOCX', () => importOdt(odt('chart:bar')).content, 'docx'],
+  ])('%s: the other format gets the picture, and the save says so', async (_f, read, format) => {
+    const doc = read();
+    expect(formatLosses(doc as never, format)).toEqual(['charts']);
+    const files = unzipSync(format === 'odt' ? await buildOdt(doc as never) : await buildDocx(doc as never));
+    expect(Object.keys(files).some((p) => /^Object \d|charts\//.test(p))).toBe(false);
+    // DOCX draws the SVG picture to PNG, which needs a canvas the tests have not.
+    if (format === 'odt') expect(Object.keys(files).some((p) => p.startsWith('Pictures/'))).toBe(true);
   });
 });

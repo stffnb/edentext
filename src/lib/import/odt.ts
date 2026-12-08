@@ -19,6 +19,7 @@ import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
 import { asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
 import { colorModeOf, cropOf, fitInlineImage, framePx, stackRank, wrapGap, wrapGapAttr, type Crop, type WrapGap } from '../editor/extensions/image';
 import { odfChartDataUrl } from './chart';
+import { readOdtObject, type EmbeddedObject } from '../utils/embeddedObject';
 import { formatTabStops, normalizeLeader } from '../editor/extensions/tabStops';
 import { normalizeDropCap } from '../editor/extensions/dropCap';
 import { isEmphasis, normalizeTextScale, type CapsMode, type LineStyle, type Relief } from '../editor/extensions/textEffects';
@@ -650,9 +651,12 @@ function convertFrame(frame: Element, ctx: Ctx): Node | null {
     .filter(Boolean);
   // An embedded object comes in as its replacement picture, or a placeholder without one;
   // the object itself is not kept, which the import reports.
-  const object = !!frameObject(frame);
+  const objEl = frameObject(frame);
+  const object = !!objEl;
   if (!hrefs.length && !object) return null;
-  if (object) ctx.warnings.add(WARN.objectsAsPictures);
+  // A chart the editor cannot draw keeps its parts for an ODT save, under its replacement.
+  const kept = chartObject(objEl, ctx);
+  if (object && !kept) ctx.warnings.add(WARN.objectsAsPictures);
   const href = hrefs.find(h => loadImageDataUrl(h, ctx)) ?? hrefs[0];
   let src = href ? loadImageDataUrl(href, ctx) : null;
   const wCm = lengthToCm(frame.getAttributeNS(NS.svg, 'width'));
@@ -668,6 +672,7 @@ function convertFrame(frame: Element, ctx: Ctx): Node | null {
     src = placeholderImage(href ? 'Image' : 'Object', cmToPx(wCm), cmToPx(hCm));
   }
   const attrs: Record<string, unknown> = { src };
+  if (kept) attrs.object = kept;
   if (wCm != null) attrs.width = framePx(cmToPx(wCm));
   if (hCm != null) attrs.height = framePx(cmToPx(hCm));
   frameAlt(frame, attrs);
@@ -993,9 +998,18 @@ function formulaFrameBox(frame: Element, ctx: Ctx): Record<string, number> {
   return {};
 }
 
+// The directory of a chart object, kept whole so an ODT save writes the chart back; null
+// for any other object (a spreadsheet, a formula) or one whose parts are missing.
+function chartObject(obj: Element | undefined, ctx: Ctx): EmbeddedObject | null {
+  if (obj?.localName !== 'object') return null;
+  const dir = (obj.getAttributeNS(NS.xlink, 'href') ?? '').replace(/^\.\//, '').replace(/\/$/, '');
+  const content = dir ? ctx.files[`${dir}/content.xml`] : undefined;
+  return content && strFromU8(content).includes('<office:chart') ? readOdtObject(ctx.files, dir) : null;
+}
+
 // A <draw:frame> holding a chart object → an image node drawing it, at the frame's own
-// size. Read-only, like the DOCX leg: the editor has no chart object, so a re-export
-// carries the picture (see import/chart.ts), which the import reports.
+// size. The editor cannot edit it: the object's parts ride the node for an ODT save,
+// and DOCX gets the picture (see import/chart.ts).
 function convertChartFrame(frame: Element, ctx: Ctx): Node | null {
   const obj = frameObject(frame);
   const wCm = lengthToCm(frame.getAttributeNS(NS.svg, 'width'));
@@ -1004,8 +1018,9 @@ function convertChartFrame(frame: Element, ctx: Ctx): Node | null {
   const doc = loadObjectDoc(obj.getAttributeNS(NS.xlink, 'href'), ctx);
   const src = doc && odfChartDataUrl(doc, cmToPx(wCm), cmToPx(hCm));
   if (!src) return null;
-  ctx.warnings.add(WARN.chartsAsPictures);
-  const attrs: Record<string, unknown> = { src, width: framePx(cmToPx(wCm)), height: framePx(cmToPx(hCm)), alt: 'Chart' };
+  const object = chartObject(obj, ctx);
+  if (!object) ctx.warnings.add(WARN.chartsAsPictures);
+  const attrs: Record<string, unknown> = { src, width: framePx(cmToPx(wCm)), height: framePx(cmToPx(hCm)), alt: 'Chart', ...(object ? { object } : {}) };
   const gp = ctx.resolver.frameGraphicProps(frame.getAttributeNS(NS.draw, 'style-name'));
   applyFrameRotationAndWrap(frame, attrs, gp, ctx.contentWidthCm, ctx.leftMarginCm, ctx);
   pictureAlignX(frame, attrs, gp, ctx.contentWidthCm);

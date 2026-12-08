@@ -64,6 +64,7 @@ import { mathmlDocument } from '../math/mathml';
 import { mapFirstBlockJson, opensSectionJson } from '../utils/sectionOpener';
 export { normalizeColor } from '../utils/color';
 import { AUTO_COLOR, normalizeColor } from '../utils/color';
+import { asEmbeddedObject, writeOdtObject, type EmbeddedObject } from '../utils/embeddedObject';
 
 type AlignValue = 'left' | 'center' | 'right' | 'justify';
 
@@ -557,7 +558,7 @@ function replaceSectionBreaks(doc: TiptapNode): TiptapNode {
 // bytes is ArrayBuffer-backed to match fflate's zip entry map. rotationDeg is CW;
 // wrap floats the frame at its anchor paragraph (left/right/top-bottom/run-through).
 type WrapMode = 'inline' | 'left' | 'right' | 'topBottom' | 'through';
-type ImageExport = { path: string; bytes: Uint8Array<ArrayBuffer>; mimeType: string; widthCm: number; heightCm: number; alt: string; href: string | null; rotationDeg: number; wrap: WrapMode; wrapOffsetCm: number | null; wrapOffsetYCm: number | null; wrapDist: WrapGap | null; wrapAlign: string | null; anchorPage: number | null; vAlign: string | null; inFront: boolean; zIndex: number; wrapFromPage: boolean; wrapFromBody: boolean; wrapFromCarrier: boolean; clip: string | null; colorMode: ColorMode | null; mirror: string | null; look: string };
+type ImageExport = { path: string; bytes: Uint8Array<ArrayBuffer>; mimeType: string; widthCm: number; heightCm: number; alt: string; href: string | null; rotationDeg: number; wrap: WrapMode; wrapOffsetCm: number | null; wrapOffsetYCm: number | null; wrapDist: WrapGap | null; wrapAlign: string | null; anchorPage: number | null; vAlign: string | null; inFront: boolean; zIndex: number; wrapFromPage: boolean; wrapFromBody: boolean; wrapFromCarrier: boolean; clip: string | null; colorMode: ColorMode | null; mirror: string | null; look: string; object: EmbeddedObject | null; objectDir?: string };
 
 function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
   const bin = atob(b64);
@@ -617,6 +618,7 @@ function imageDescriptor(node: TiptapNode, index: number, namePrefix = 'image'):
     colorMode: colorModeOf(node.attrs?.colorMode),
     mirror: [node.attrs?.flipH ? 'horizontal' : '', node.attrs?.flipV ? 'vertical' : ''].filter(Boolean).join(' ') || null,
     look: pictureLookOdf(node.attrs ?? {}),
+    object: asEmbeddedObject(node.attrs?.object)?.format === 'odt' ? asEmbeddedObject(node.attrs?.object) : null,
   };
 }
 
@@ -5475,7 +5477,9 @@ function imageFrameXml(img: ImageExport, index: number): string {
   const dims =
     (img.widthCm ? ` svg:width="${img.widthCm}cm"` : '') +
     (img.heightCm ? ` svg:height="${img.heightCm}cm"` : '');
-  const inner = `<draw:image xlink:href="${img.path}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>${altXml(img.alt)}`;
+  // A kept chart goes first, the picture after it as its replacement.
+  const object = img.objectDir ? `<draw:object xlink:href="./${img.objectDir}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>` : '';
+  const inner = `${object}<draw:image xlink:href="${img.path}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>${altXml(img.alt)}`;
   const floats = img.anchorPage != null || img.wrap !== 'inline';
   const anchor = img.anchorPage != null
     ? ` text:anchor-type="page" text:anchor-page-number="${img.anchorPage}"`
@@ -5518,6 +5522,8 @@ function applyImages(odtBytes: Uint8Array, images: ImageExport[]): Uint8Array {
   const contentBytes = files['content.xml'];
   if (!contentBytes) return odtBytes;
 
+  // Each kept chart gets an "Object N" directory of its own, manifest entries included.
+  for (const img of images) if (img.object) img.objectDir = writeOdtObject(files, img.object);
   let content = strFromU8(contentBytes);
   content = content.replace(new RegExp(`${IMG}(\\d+)${IMG}`, 'g'), (_m, idx: string) => {
     const i = Number(idx);

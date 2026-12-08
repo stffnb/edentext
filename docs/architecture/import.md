@@ -155,11 +155,10 @@ shapes, charts, formulas, bookmarks, cross-references, ruby, bibliography, revis
 and placeholders have focused mappings in their architecture documents.
 
 Page-anchored frames are out of flow and require page-relative positioning. Floating frames
-without free-position support collapse to the nearest supported wrap mode. Charts become static
-SVG images because the editor has no chart model; the import says so (`chartsAsPictures`), as a
-save keeps only the picture. One it cannot draw is a placeholder under `chartsReplaced` (DOCX)
-or its replacement picture under `objectsAsPictures` (ODT) instead, so a chart is reported
-once. Unknown hyperlinks flatten only with warnings.
+without free-position support collapse to the nearest supported wrap mode. A chart is an SVG
+picture that keeps the chart's own parts for a save in its format (`charts.md`); one it cannot
+draw is a placeholder under `chartsReplaced` (DOCX) or its replacement picture (ODT).
+Unknown hyperlinks flatten only with warnings.
 
 Known limits of fields kept as a `foreignField` (one atom, one set of marks): a DOCX field
 whose result runs differ in formatting is that one atom only where the runs share their
@@ -172,8 +171,8 @@ inline content of its own. An embedded object — DOCX `w:object` (in a run or e
 branch), a `w:pict` beside an `o:OLEObject`, an ODF `draw:object`/`draw:object-ole` that is
 no formula or readable chart — comes in as its preview picture at its place and size, or a
 placeholder of the object's size without one, with the `objectsAsPictures` warning: no part
-is kept for re-export, so a save writes the picture only. A hard limit: the object's binary parts
-would need an opaque carrier through the stored document and a shared session, which neither has. An `Equation.3` object stays its picture.
+is kept for re-export, so a save writes the picture only; the carrier charts use (`charts.md`)
+would hold them too. An `Equation.3` object stays its picture.
 
 **Live collections in jsdom.** Every `length` read of an `HTMLCollection` scans the whole
 collection there (a named-property lookup), so `Array.from`/`for…of` over one is quadratic in

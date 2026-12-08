@@ -22,7 +22,7 @@ import type {
 } from 'docx';
 import { strFromU8, strToU8 } from 'fflate';
 import { unzipSync, zipSync } from './zipParts';
-import { isSvgDataUrl, svgToPngDataUrl } from '../import/imageFormats';
+import { isSvgDataUrl, svgToPngDataUrl, SPACER_IMAGE } from '../import/imageFormats';
 import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm, type TextVAlign } from '../editor/extensions/textBox';
 import { asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
 import { colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
@@ -91,6 +91,7 @@ import { parseLatex } from '../math/latex';
 import { firstBlockJson, opensSectionJson } from '../utils/sectionOpener';
 import { ommlDocument, OMML_NS } from '../math/omml';
 import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
+import { asEmbeddedObject, writeDocxObject, DOCX_CHART_REL, DOCX_CHART_URI, type EmbeddedObject } from '../utils/embeddedObject';
 
 // BCP-47 tag for rendering a fixed field's cached text; set at buildDocx start from
 // the document language (Word recomputes an auto field on open using its own locale).
@@ -410,6 +411,10 @@ function atomRevisionMarks(node: TiptapNode): [string, string] | null {
 const LOOK = '\uE034';
 // Wraps a picture's link target in its name, which the same pass turns into a:hlinkClick.
 const HREF = '\uE035';
+// Wraps the index of a chart kept from a DOCX file (utils/embeddedObject.ts) in its
+// picture's name; applyChartsDocx writes the chart's parts and points the frame at them.
+const CHART = '\uE036';
+let docCharts: EmbeddedObject[] = [];
 const PICTURE_LOOK_KEYS = ['border', 'opacity', 'brightness', 'contrast', 'shadow'] as const;
 function pictureLookOf(attrs: Record<string, unknown> | undefined): Record<string, unknown> | null {
   const look: Record<string, unknown> = {};
@@ -1382,7 +1387,11 @@ async function rasterizeZoneImages<T extends object>(hf: T): Promise<T> {
 }
 
 function imageRun(node: TiptapNode): ImageRun | null {
-  const src = node.attrs?.src;
+  const kept = asEmbeddedObject(node.attrs?.object);
+  const chart = kept?.format === 'docx' ? kept : null;
+  // A kept chart goes out even where its picture cannot (an SVG no canvas drew): the
+  // picture is only the frame the chart replaces.
+  const src = typeof node.attrs?.src === 'string' && (!chart || decodeDataUri(node.attrs.src)) ? node.attrs.src : chart ? SPACER_IMAGE : null;
   if (typeof src !== 'string' || !src.startsWith('data:')) return null;
   const decoded = decodeDataUri(src);
   if (!decoded) return null;
@@ -1400,7 +1409,8 @@ function imageRun(node: TiptapNode): ImageRun | null {
   docPictureMarks ||= !!crop || !!mode || !!look || !!href;
   const mark = (crop ? `${CROP}${[crop.l, crop.t, crop.r, crop.b].join(',')}${CROP}` : '')
     + (mode ? `${COLOR}${mode}${COLOR}` : '') + (look ? `${LOOK}${b64(JSON.stringify(look))}${LOOK}` : '')
-    + (href ? `${HREF}${b64(href)}${HREF}` : '');
+    + (href ? `${HREF}${b64(href)}${HREF}` : '')
+    + (chart ? `${CHART}${docCharts.push(chart) - 1}${CHART}` : '');
   // Word has no page anchor: a frame on a page of its own is placed from that page's
   // corner, out of the text, in the paragraph that holds it.
   const onPage = typeof node.attrs?.anchorPage === 'number' && node.attrs.anchorPage > 0;
@@ -2101,6 +2111,38 @@ function applyPictureMarksDocx(bytes: Uint8Array): Uint8Array {
     if (links.length) files[relsPath] = strToU8(rels.replace('</Relationships>', `${links.join('')}</Relationships>`));
   }
   if (!hit) return bytes;
+  const out: Record<string, [Uint8Array, { level: 6 }]> = {};
+  for (const [path, data] of Object.entries(files)) out[path] = [data, { level: 6 }];
+  return zipSync(out);
+}
+
+// Post-pack pass: a picture naming a kept chart becomes that chart, its parts written
+// afresh and related from the part holding it; the picture stays in the package unused.
+function applyChartsDocx(bytes: Uint8Array, charts: EmbeddedObject[]): Uint8Array {
+  if (!charts.length) return bytes;
+  const files = unzipSync(bytes);
+  const mark = new RegExp(`${CHART}(\\d+)${CHART}`, 'g');
+  for (const part of textParts(files)) {
+    const xml = strFromU8(files[part]);
+    if (!xml.includes(CHART)) continue;
+    const relsPath = relsOf(part);
+    const rels = openRels(files[relsPath] && strFromU8(files[relsPath]));
+    let nextRid = maxIdIn(rels, /Id="rId(\d+)"/g);
+    const added: string[] = [];
+    files[part] = strToU8(xml.replace(/<w:drawing>[\s\S]*?<\/w:drawing>/g, (d) => {
+      const i = new RegExp(`${CHART}(\\d+)${CHART}`).exec(d)?.[1];
+      const chart = i != null ? charts[Number(i)] : undefined;
+      d = d.replace(mark, '');
+      if (!chart) return d;
+      const target = writeDocxObject(files, chart).replace(/^word\//, '');
+      const rid = `rId${++nextRid}`;
+      added.push(`<Relationship Id="${rid}" Type="${DOCX_CHART_REL}" Target="${escapeXml(target)}"/>`);
+      return d.replace(/<a:graphicData\b[^>]*>[\s\S]*<\/a:graphicData>/,
+        `<a:graphicData uri="${DOCX_CHART_URI}"><c:chart xmlns:c="${DOCX_CHART_URI}" xmlns:r="${R_NS}" r:id="${rid}"/></a:graphicData>`)
+        .replace(/<a:graphicFrameLocks\b[^>]*\/>/, '');
+    }));
+    if (added.length) files[relsPath] = strToU8(rels.replace('</Relationships>', `${added.join('')}</Relationships>`));
+  }
   const out: Record<string, [Uint8Array, { level: 6 }]> = {};
   for (const [path, data] of Object.entries(files)) out[path] = [data, { level: 6 }];
   return zipSync(out);
@@ -4578,6 +4620,7 @@ export async function buildDocx(
   docNoteIds = new Map();
   docNoteBookmarks = new Map();
   docTextBoxes = [];
+  docCharts = [];
   docBoxTables = [];
   docComments = [];
   docCommentIds = new Map();
@@ -4844,7 +4887,7 @@ export async function buildDocx(
       .map((st) => [docxStyleId(st.name), styleFlowXml(st, styles)])));
   const linked = applyOutlineNumberingDocx(applyListStylesDocx(styled, num.styleLinks()), outlineIndex);
   const formulas = applyFormulasDocx(applyTextBoxesDocx(linked, docTextBoxes), docFormulas);
-  const packed = docPictureMarks ? applyPictureMarksDocx(formulas) : formulas;
+  const packed = applyChartsDocx(docPictureMarks ? applyPictureMarksDocx(formulas) : formulas, docCharts);
   const cited = applyBibliographyDocx(applyContentControlsDocx(applyPlaceholdersDocx(applyRubyDocx(packed, docRubies), docPlaceholders), docControls), docSources, docCitationStyle(docJson));
   // The note configuration goes out whether or not a note exists yet, as Word keeps its
   // own in settings.xml — a document numbering its first footnote from 3 must still say so.
