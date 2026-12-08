@@ -4373,7 +4373,7 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
   if (!shape) { ctx.warnings.add(WARN.drawingsRemoved); return null; }
   // The watermark rides the page decoration (storage/pageDecor.ts), not the header's
   // content, so it must not also arrive here as a shape.
-  if (shape.getAttribute('id') === WATERMARK_NAME) return null;
+  if (shape.getAttribute('id') === WATERMARK_NAME || shape.getAttribute('id')?.startsWith(PICTURE_MARK_NAME)) return null;
   // A horizontal line rides its paragraph as a bottom rule (convertParagraph), not a shape.
   if (isHrRect(shape)) return null;
 
@@ -5094,7 +5094,36 @@ function docxPageDecor(
           paddingCm: Math.round(((intAttr(top, W, 'space') ?? 0) / 72) * 2.54 * 100) / 100 }
       : null,
     watermark: docxWatermark(files, headers),
+    picture: docxPictureMark(files, headers),
   });
+}
+
+// Word's picture watermark: the VML picture it names WordPictureWatermark<n> in a header
+// part, read at 100 % of the size it was drawn at (the shape's style).
+const PICTURE_MARK_NAME = 'WordPictureWatermark';
+const VML_UNIT_PT: Record<string, number> = { pt: 1, in: 72, cm: 72 / 2.54, mm: 72 / 25.4, px: 0.75 };
+function docxPictureMark(files: Record<string, Uint8Array>, headers: Set<string>): unknown {
+  for (const path of headers) {
+    if (!files[path]) continue;
+    const xml = strFromU8(files[path]);
+    const i = xml.indexOf(`id="${PICTURE_MARK_NAME}`);
+    if (i < 0) continue;
+    const shape = xml.slice(i, xml.indexOf('</v:shape>', i));
+    const rid = /<v:imagedata\b[^>]*\br:id="([^"]+)"/.exec(shape)?.[1];
+    const rels = files[path.replace(/^word\/(.*)$/, 'word/_rels/$1.rels')];
+    const rel = rid && rels ? Array.from(strFromU8(rels).matchAll(/<Relationship\b[^>]*>/g)).find((r) => r[0].includes(`Id="${rid}"`))?.[0] : null;
+    const target = rel ? /\bTarget="([^"]+)"/.exec(rel)?.[1] : null;
+    const media = target ? (target.startsWith('/') ? target.slice(1) : `word/${target}`) : null;
+    const src = media && files[media] ? imageDataUrl(files[media], media) : null;
+    if (!src) continue;
+    const style = /\bstyle="([^"]*)"/.exec(shape)?.[1] ?? '';
+    const pt = (key: string) => {
+      const m = new RegExp(`(?:^|;)\\s*${key}:\\s*([\\d.]+)(pt|in|cm|mm|px)?`).exec(style);
+      return m ? parseFloat(m[1]) * (VML_UNIT_PT[m[2] ?? 'pt'] ?? 1) : 0;
+    };
+    return { src, widthPt: pt('width'), heightPt: pt('height'), scale: 100, washout: /\bgain="/.test(shape) && /\bblacklevel="/.test(shape) };
+  }
+  return null;
 }
 
 // The export's named fold-mark lines, in whichever header part carries them.

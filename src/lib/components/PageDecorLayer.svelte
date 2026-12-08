@@ -1,6 +1,6 @@
 <script lang="ts">
   import { cmToPx, type PageMargins } from '../storage/pageMargins';
-  import type { PageDecor } from '../storage/pageDecor';
+  import { pictureMarkSize, type PageDecor } from '../storage/pageDecor';
 
   // The page's border and watermark, one box per page — the background itself is a
   // custom property on .paper, which already paints the sheet. Geometry is unscaled
@@ -42,6 +42,18 @@
   // The watermark spans its own page's text width, a landscape section's wider one too.
   const markWidthOf = (box: { width: number }, page: number) =>
     box.width - cmToPx(marginsAt(page).left) - cmToPx(marginsAt(page).right);
+
+  // A picture watermark is centred on its page's text area, at its own size or (Auto) as
+  // large as fits it — where Word sets it, relative to the margins.
+  const pictureBox = (box: { top: number; left: number; width: number; height: number }, page: number) => {
+    const m = marginsAt(page);
+    const swap = m.mirrored === true && isLeft(page);
+    const area = { left: cmToPx(swap ? m.right : m.left), top: cmToPx(m.top) };
+    const aw = box.width - cmToPx(m.left) - cmToPx(m.right), ah = box.height - cmToPx(m.top) - cmToPx(m.bottom);
+    const pt = pictureMarkSize(decor.picture!, aw * 0.75, ah * 0.75);
+    const w = pt.w / 0.75, h = pt.h / 0.75;
+    return { left: box.left + area.left + (aw - w) / 2, top: box.top + area.top + (ah - h) / 2, w, h };
+  };
 </script>
 
 <div class="page-decor-layer" aria-hidden="true">
@@ -57,6 +69,11 @@
                height: {box.height - ring.top - ring.bottom}px;
                border: {decor.border.line === 'double' ? Math.max(decor.border.widthPt, 2.25) : decor.border.widthPt}pt {decor.border.line ?? 'solid'} {decor.border.color};"
       ></div>
+    {/if}
+    {#if decor.picture && !blank}
+      {@const pic = pictureBox(box, p)}
+      <img class="picture-mark" class:washout={decor.picture.washout} src={decor.picture.src} alt=""
+        style="top: {pic.top}px; left: {pic.left}px; width: {pic.w}px; height: {pic.h}px;" />
     {/if}
     {#if decor.watermark && !blank}
       {@const markWidth = markWidthOf(box, p)}
@@ -112,7 +129,17 @@
     overflow: hidden;
   }
 
-  .watermark svg {
+.picture-mark {
+    position: absolute;
+    object-fit: fill;
+  }
+
+  /* Word's washout: contrast to 30 %, then lifted towards white. */
+  .picture-mark.washout {
+    filter: contrast(0.3) brightness(1.55);
+  }
+
+    .watermark svg {
     overflow: visible;
   }
 </style>

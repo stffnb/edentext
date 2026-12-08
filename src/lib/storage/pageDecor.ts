@@ -1,4 +1,5 @@
 import { docKey, docStore } from './docScope';
+import { warnStorageFull } from './autosave';
 import { BORDER_LINES, type BorderLine } from '../editor/extensions/tableCellBorders';
 
 // The page's own decoration: LibreOffice's Format ▸ Page Style ▸ Area and Borders, and
@@ -25,13 +26,30 @@ export type Watermark = {
   transparency: number;
 };
 
+// Word's picture watermark (Design ▸ Watermark ▸ Picture): centred on the text area behind
+// the text of every page. `widthPt`/`heightPt` are its size at 100 %; `scale` is a percent of
+// that, 0 being Word's Auto (as large as fits the text area). `washout` pales it.
+export type PictureMark = { src: string; widthPt: number; heightPt: number; scale: number; washout: boolean };
+
 export type PageDecor = {
   background: string | null;
   border: PageBorder | null;
   watermark: Watermark | null;
+  /** Shown instead of a text watermark: a page has one watermark or the other. */
+  picture?: PictureMark | null;
 };
 
 export const EMPTY_PAGE_DECOR: PageDecor = { background: null, border: null, watermark: null };
+
+// Word's scale choices; 0 is Auto.
+export const PICTURE_MARK_SCALES = [0, 500, 200, 150, 100, 50] as const;
+
+/** The size (pt) a picture watermark is drawn at on a text area of `areaW` × `areaH` pt. */
+export function pictureMarkSize(p: PictureMark, areaW: number, areaH: number): { w: number; h: number } {
+  if (p.scale > 0) return { w: (p.widthPt * p.scale) / 100, h: (p.heightPt * p.scale) / 100 };
+  const k = Math.min(areaW / p.widthPt, areaH / p.heightPt);
+  return { w: p.widthPt * k, h: p.heightPt * k };
+}
 
 // LibreOffice's own defaults for a freshly switched-on border and watermark.
 export const DEFAULT_PAGE_BORDER: PageBorder = { widthPt: 0.5, color: '#000000', paddingCm: 0.05 };
@@ -72,18 +90,33 @@ function readWatermark(raw: unknown): Watermark | null {
   };
 }
 
+function readPicture(raw: unknown): PictureMark | null {
+  const p = raw as Partial<PictureMark> | null | undefined;
+  if (!p || typeof p !== 'object' || typeof p.src !== 'string' || !/^(data:image\/|idb:)/.test(p.src)) return null;
+  const w = Number(p.widthPt), h = Number(p.heightPt);
+  if (!(w > 0) || !(h > 0)) return null;
+  return {
+    // To 0.1pt: a size read back through ODF's cm comes within a hundredth of a point.
+    src: p.src, widthPt: Math.round(clamp(w, 1, 5000) * 10) / 10, heightPt: Math.round(clamp(h, 1, 5000) * 10) / 10,
+    scale: Math.round(clamp(Number(p.scale) || 0, 0, 500)), washout: p.washout === true,
+  };
+}
+
 export function normalizePageDecor(raw: unknown): PageDecor {
   const d = raw as Partial<PageDecor> | null | undefined;
   if (!d || typeof d !== 'object') return EMPTY_PAGE_DECOR;
+  const picture = readPicture(d.picture);
   return {
     background: hex(d.background, null),
     border: readBorder(d.border),
-    watermark: readWatermark(d.watermark),
+    // One watermark a page: the picture wins, as it is the one set last in either dialog.
+    watermark: picture ? null : readWatermark(d.watermark),
+    ...(picture ? { picture } : {}),
   };
 }
 
 export function isEmptyPageDecor(d: PageDecor): boolean {
-  return !d.background && !d.border && !d.watermark;
+  return !d.background && !d.border && !d.watermark && !d.picture;
 }
 
 export function loadPageDecor(): PageDecor {
@@ -97,5 +130,8 @@ export function loadPageDecor(): PageDecor {
 
 export function savePageDecor(decor: PageDecor): void {
   if (isEmptyPageDecor(decor)) docStore.removeItem(KEY);
-  else docStore.setItem(KEY, JSON.stringify(decor));
+  else {
+    // A picture watermark is inline data: one too big for the quota is kept for the session only.
+    try { docStore.setItem(KEY, JSON.stringify(decor)); } catch (err) { warnStorageFull(KEY, err); }
+  }
 }

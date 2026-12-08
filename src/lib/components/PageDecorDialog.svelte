@@ -1,7 +1,7 @@
 <script lang="ts">
   import {
-    DEFAULT_PAGE_BORDER, DEFAULT_WATERMARK, EMPTY_PAGE_DECOR,
-    type PageBorder, type PageDecor, type Watermark,
+    DEFAULT_PAGE_BORDER, DEFAULT_WATERMARK, EMPTY_PAGE_DECOR, PICTURE_MARK_SCALES,
+    type PageBorder, type PageDecor, type PictureMark, type Watermark,
   } from '../storage/pageDecor';
   import { t } from '../i18n/i18n.svelte';
   import { parseDecimal } from '../i18n/number';
@@ -33,8 +33,36 @@
   }
 
   function patchWatermark(next: Partial<Watermark>) {
-    decor = { ...decor, watermark: { ...(decor.watermark ?? DEFAULT_WATERMARK), ...next } };
+    decor = { ...decor, watermark: { ...(decor.watermark ?? DEFAULT_WATERMARK), ...next }, picture: null };
   }
+
+  // A page has one watermark: a picture replaces the text one and the other way round.
+  function patchPicture(next: Partial<PictureMark>) {
+    if (decor.picture) decor = { ...decor, picture: { ...decor.picture, ...next } };
+  }
+
+  // Read at its own size (96 dpi, as the browser draws it), Auto scale and washed out:
+  // Word's defaults for a new picture watermark.
+  function pickPicture(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const src = String(reader.result);
+      const img = new Image();
+      img.onload = () => {
+        if (!img.naturalWidth || !img.naturalHeight) return;
+        decor = { ...decor, watermark: null, picture: {
+          src, widthPt: img.naturalWidth * 0.75, heightPt: img.naturalHeight * 0.75, scale: 0, washout: true,
+        } };
+      };
+      img.src = src;
+    };
+    reader.readAsDataURL(file);
+  }
+  const scaleLabel = (s: number) => (s ? `${s} %` : t().pageDecor.pictureScaleAuto);
 </script>
 
 <dialog
@@ -113,7 +141,7 @@
           placeholder={t().pageDecor.watermarkHint}
           oninput={(e) => {
             const text = e.currentTarget.value;
-            decor = text ? { ...decor, watermark: { ...(decor.watermark ?? DEFAULT_WATERMARK), text } } : { ...decor, watermark: null };
+            decor = text ? { ...decor, watermark: { ...(decor.watermark ?? DEFAULT_WATERMARK), text }, picture: null } : { ...decor, watermark: null };
           }}
         />
       </label>
@@ -139,6 +167,32 @@
         <span class="grow">{t().pageDecor.watermarkTransparency}</span>
         <input type="number" min="0" max="100" step="5" disabled={!decor.watermark}
           value={decor.watermark?.transparency ?? DEFAULT_WATERMARK.transparency} onchange={(e) => patchWatermark({ transparency: num(e) })} />
+      </label>
+    </fieldset>
+
+    <fieldset>
+      <legend>{t().pageDecor.pictureMark}</legend>
+      <div class="row">
+        <span class="grow">{decor.picture ? t().pageDecor.pictureChosen : t().pageDecor.pictureNone}</span>
+        <label class="pick">
+          {t().pageDecor.pictureChoose}
+          <input type="file" accept="image/png,image/jpeg,image/gif" onchange={pickPicture} />
+        </label>
+        <button class="pick" disabled={!decor.picture} onclick={() => (decor = { ...decor, picture: null })}>{t().pageDecor.pictureRemove}</button>
+      </div>
+      <label class="row">
+        <span class="grow">{t().pageDecor.pictureScale}</span>
+        <select disabled={!decor.picture} value={decor.picture?.scale ?? 0}
+          onchange={(e) => patchPicture({ scale: Number(e.currentTarget.value) })}>
+          {#each PICTURE_MARK_SCALES as s}
+            <option value={s}>{scaleLabel(s)}</option>
+          {/each}
+        </select>
+      </label>
+      <label class="row">
+        <input type="checkbox" disabled={!decor.picture} checked={decor.picture?.washout ?? true}
+          onchange={(e) => patchPicture({ washout: e.currentTarget.checked })} />
+        <span class="grow">{t().pageDecor.pictureWashout}</span>
       </label>
     </fieldset>
 
@@ -181,7 +235,27 @@
     padding: 0 6px;
     font: inherit;
   }
-  input:disabled { opacity: 0.5; }
+  select {
+    height: 26px;
+    width: 130px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font: inherit;
+  }
+  .pick {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    color: var(--color-text);
+    padding: 3px 10px;
+    font: inherit;
+    cursor: pointer;
+  }
+  .pick:hover:not(:disabled) { background: var(--color-btn-hover); }
+  .pick input[type='file'] { display: none; }
+  input:disabled, select:disabled, .pick:disabled { opacity: 0.5; }
 
   .actions { display: flex; align-items: center; gap: 8px; }
   .spacer { flex: 1; }

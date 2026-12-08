@@ -14,7 +14,7 @@ import { DEFAULT_NOTE_SETTINGS, ODF_CHICAGO, NOTE_FONT_SIZE_PT, NOTE_INDENT_CM, 
 import { docInfoAsForeign } from '../editor/extensions/docInfoField';
 import { EMPTY_DOC_PROPERTIES, customPropsOdf, keywordList, type DocProperties } from '../storage/docProperties';
 import { DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
-import { EMPTY_PAGE_DECOR, type PageDecor, type Watermark } from '../storage/pageDecor';
+import { EMPTY_PAGE_DECOR, pictureMarkSize, type PageDecor, type PictureMark, type Watermark } from '../storage/pageDecor';
 import { FOLD_MARK_MM, PUNCH_MARK_MM, MARK_START_MM, FOLD_MARK_LEN_MM, PUNCH_MARK_LEN_MM, FOLD_MARK_NAME } from '../storage/foldMarks';
 import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../storage/lineNumbering';
 import { DEFAULT_LINE_GRID, type LineGrid } from '../storage/lineGrid';
@@ -4113,6 +4113,41 @@ function applyWatermarkOdf(odtBytes: Uint8Array, wm: Watermark | null): Uint8Arr
   return rezipOdt(files);
 }
 
+// Word's picture watermark as LibreOffice converts it (probed): a picture frame named
+// WordPictureWatermark in the master page's header, centred on the text area behind the
+// text, a washout as the `watermark` colour mode.
+const PICTURE_MARK_NAME = 'WordPictureWatermark';
+function applyPictureMarkOdf(odtBytes: Uint8Array, pic: PictureMark | null | undefined): Uint8Array {
+  const m = pic && /^data:(image\/[a-z+]+);base64,(.*)$/i.exec(pic.src);
+  if (!pic || !m) return odtBytes;
+  const files = unzipSync(odtBytes);
+  const stylesBytes = files['styles.xml'];
+  if (!stylesBytes) return odtBytes;
+  const styles = strFromU8(stylesBytes);
+  const num = (attr: string) => parseFloat(new RegExp(`${attr}="([\\d.]+)cm"`).exec(styles)?.[1] ?? '0');
+  const areaH = (num('fo:page-height') || 29.7) - num('fo:margin-top') - num('fo:margin-bottom');
+  const pt = (cm: number) => (cm / 2.54) * 72, cm = (v: number) => `${Math.round((v / 72) * 2.54 * 1000) / 1000}cm`;
+  const size = pictureMarkSize(pic, pt(Math.max(1, lengthOfPageLayout(styles))), pt(Math.max(1, areaH)));
+  const ext = m[1].toLowerCase() === 'image/jpeg' ? 'jpg' : m[1].toLowerCase().slice(6).replace('+xml', '');
+  const path = `Pictures/edenPictureMark.${ext}`;
+  files[path] = Uint8Array.from(atob(m[2]), (c) => c.charCodeAt(0));
+  const manifest = files['META-INF/manifest.xml'];
+  if (manifest) {
+    files['META-INF/manifest.xml'] = strToU8(strFromU8(manifest).replace('</manifest:manifest>',
+      `<manifest:file-entry manifest:full-path="${path}" manifest:media-type="${m[1].toLowerCase()}"/></manifest:manifest>`));
+  }
+  const minted = '<style:style style:name="WmkPic1" style:family="graphic"><style:graphic-properties'
+    + ` draw:stroke="none" draw:fill="none" draw:color-mode="${pic.washout ? 'watermark' : 'standard'}"`
+    + ' style:run-through="background" style:wrap="run-through" style:number-wrapped-paragraphs="no-limit"'
+    + ' style:vertical-pos="middle" style:vertical-rel="page-content"'
+    + ' style:horizontal-pos="center" style:horizontal-rel="page-content" style:flow-with-text="false"/></style:style>';
+  const frame = `<draw:frame text:anchor-type="char" draw:z-index="0" draw:name="${PICTURE_MARK_NAME}1" draw:style-name="WmkPic1"`
+    + ` svg:width="${cm(size.w)}" svg:height="${cm(size.h)}"><draw:image xlink:href="${path}" xlink:type="simple"`
+    + ` xlink:show="embed" xlink:actuate="onLoad" draw:mime-type="${m[1].toLowerCase()}"/></draw:frame>`;
+  files['styles.xml'] = strToU8(injectIntoHeaderZones(injectAutomaticStyles(ensureDrawNamespaces(styles), minted), frame));
+  return rezipOdt(files);
+}
+
 // Splice out-of-flow decor shapes into EVERY header zone of the master page — the
 // first-page and even-page variants show them too, so a zone left out would blank the
 // decor on those pages. A zone with no paragraph gets one that reserves no band: a
@@ -6759,7 +6794,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   // into every master's header after that, so the section pages show it too.
   const withSections = applySectionMasterPages(withHf, hf?.sections ?? [], zoneXmlOf, margins, pageFormat, orientation,
     { header: docZones.header, footer: docZones.footer }, { header: headerDist, footer: footerDist }, borderInsetCm(decor), tableMargins);
-  const withWatermark = applyFoldMarksOdf(applyWatermarkOdf(withSections, decor.watermark), foldMarks);
+  const withWatermark = applyFoldMarksOdf(applyPictureMarkOdf(applyWatermarkOdf(withSections, decor.watermark), decor.picture), foldMarks);
   const withFonts = applyEmbeddedFontsOdf(declareReferencedFonts(withWatermark, styles), fonts);
   return zipFinal(applyLineAtLeast(collapseTableBorders(fillScriptSlots(declareLoext(applyOdfVersion(applyDocProperties(applyPageNumberStart(applySpacingModel(withFonts, spacingModel, spacingAtPageStart, balanceSpaces, recordLock?.key, rowHeights.some((r) => r?.includes('row-height=')), justifyShrink, justifyBeforeBreak), pageNumbering.start), props)))))));
 }

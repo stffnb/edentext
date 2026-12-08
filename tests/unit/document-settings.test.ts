@@ -38,6 +38,8 @@ const props = { title: 'T', subject: 'S', author: 'A', keywords: 'K', descriptio
 ] };
 const decor = { background: '#eeddcc', border: { widthPt: 1.5, color: '#123456', paddingCm: 0.3 },
   watermark: { text: 'DRAFT', font: 'Liberation Sans', color: '#c0c0c0', angle: 30, transparency: 40 } };
+// A 2×1 red PNG.
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEElEQVR4nGP4z8DwHwQZAB7PA/0FU8QzAAAAAElFTkSuQmCC';
 const lineNumbering = { on: true, interval: 3, distanceCm: 0.8, restart: 'page' as const, countEmpty: true };
 
 const args = [margins, 'landscape', hf, { language: 'de', country: 'DE' }, 'letter', builtinStyleSheet(),
@@ -85,6 +87,22 @@ describe.each([['ODT', buildOdt, importOdt], ['DOCX', buildDocx, importDocx]] as
       expect(r.decor.border).toMatchObject({ widthPt: 1.5, color: '#123456' });
       // Word's w:pgBorders/@w:space counts whole points, so the padding lands nearby.
       expect(r.decor.border.paddingCm).toBeCloseTo(0.3, 1);
+    });
+
+    // Word's picture watermark, which takes the text one's place; never a picture in the zone.
+    it('keeps a picture watermark', async () => {
+      const picture = { src: PNG, widthPt: 120, heightPt: 60, scale: 100, washout: true };
+      const withPicture = [...args] as N[];
+      withPicture[13] = { ...decor, watermark: null, picture };
+      const bytes = await (build as N)(doc, ...withPicture);
+      if (process.env.DUMP_MARK) (await import('node:fs')).writeFileSync(`${process.env.DUMP_MARK}.${name.toLowerCase()}`, bytes);
+      const r = read(bytes) as N;
+      expect(r.decor.watermark).toBeNull();
+      expect(r.decor.picture).toMatchObject({ widthPt: 120, heightPt: 60, scale: 100, washout: true });
+      expect(r.decor.picture.src).toMatch(/^data:image\/png;base64,/);
+      expect(JSON.stringify([r.header, r.headerFirst, r.headerEven])).not.toContain('"image"');
+      withPicture[13] = { ...decor, watermark: null, picture: { ...picture, washout: false } };
+      expect((read(await (build as N)(doc, ...withPicture)) as N).decor.picture.washout).toBe(false);
     });
 
     it('keeps the note configuration and the document properties', async () => {

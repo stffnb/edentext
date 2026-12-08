@@ -67,7 +67,7 @@ import { MAX_HEADING_LEVEL } from '../styles/headings';
 import { docInfoAsForeign } from '../editor/extensions/docInfoField';
 import { EMPTY_DOC_PROPERTIES, customPropsDocx, type DocProperties } from '../storage/docProperties';
 import { DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
-import { EMPTY_PAGE_DECOR, isEmptyPageDecor, type PageDecor, type Watermark } from '../storage/pageDecor';
+import { EMPTY_PAGE_DECOR, isEmptyPageDecor, pictureMarkSize, type PageDecor, type PictureMark, type Watermark } from '../storage/pageDecor';
 import { FOLD_MARK_MM, PUNCH_MARK_MM, MARK_START_MM, FOLD_MARK_LEN_MM, PUNCH_MARK_LEN_MM, FOLD_MARK_NAME } from '../storage/foldMarks';
 import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../storage/lineNumbering';
 import { DEFAULT_LINE_GRID, type LineGrid } from '../storage/lineGrid';
@@ -2027,6 +2027,9 @@ const textParts = (files: Record<string, Uint8Array>): string[] =>
   Object.keys(files).filter((p) => /^word\/(document|footnotes|endnotes|header\d*|footer\d*)\.xml$/.test(p));
 const relsOf = (part: string) => part.replace(/^word\/(.*)$/, 'word/_rels/$1.rels');
 const EMPTY_RELS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>';
+// A part's relationships, opened for appending: the package writes an empty list self-closed,
+// where a `</Relationships>` replace finds nothing and the new relationship is lost.
+const openRels = (rels: string | null | undefined) => (rels ? rels.replace(/<Relationships\b([^>]*?)\s*\/>/, '<Relationships$1></Relationships>') : EMPTY_RELS);
 
 // A frame's link (a picture's or a box's link mark), as a frame carries one: DrawingML's
 // a:hlinkClick names an external target only, so a link to a bookmark stays out.
@@ -2050,7 +2053,7 @@ function applyPictureMarksDocx(bytes: Uint8Array): Uint8Array {
     if (!xml.includes(CROP) && !xml.includes(COLOR) && !xml.includes(LOOK) && !xml.includes(HREF)) continue;
     hit = true;
     const relsPath = relsOf(part);
-    const rels = files[relsPath] ? strFromU8(files[relsPath]) : EMPTY_RELS;
+    const rels = openRels(files[relsPath] && strFromU8(files[relsPath]));
     let nextRid = maxIdIn(rels, /Id="rId(\d+)"/g);
     const links: string[] = [];
     files[part] = strToU8(xml.replace(/<w:drawing>[\s\S]*?<\/w:drawing>/g, (d) => {
@@ -2109,7 +2112,7 @@ function applyTextBoxesDocx(bytes: Uint8Array, boxes: TextBoxDocx[]): Uint8Array
     let xml = strFromU8(files[part]);
     if (!xml.includes(TBX)) continue;
     const relsPath = relsOf(part);
-    const rels = files[relsPath] ? strFromU8(files[relsPath]) : EMPTY_RELS;
+    const rels = openRels(files[relsPath] && strFromU8(files[relsPath]));
     let nextRid = maxIdIn(rels, /Id="rId(\d+)"/g);
     const from = media.length;
     const parts: TxbxParts = { media, nums, links: [], nextRid: () => `rId${++nextRid}`, nextBookmarkId: () => ++nextBm, tables };
@@ -3004,9 +3007,51 @@ function applyPageDecorDocx(bytes: Uint8Array, decor: PageDecor, widthPt: number
     }
   }
 
+  if (decor.picture) addPictureMarkDocx(files, decor.picture, widthPt, heightPt);
+
   const out: Record<string, [Uint8Array, { level: 6 }]> = {};
   for (const [path, data] of Object.entries(files)) out[path] = [data, { level: 6 }];
   return zipSync(out);
+}
+
+// Word's picture watermark: a VML picture named WordPictureWatermark in every header part,
+// centred on the margins behind the text; a washout is gain 0.3 over black level 0.35.
+const PICTURE_MARK_NAME = 'WordPictureWatermark';
+function addPictureMarkDocx(files: Record<string, Uint8Array>, pic: PictureMark, widthPt: number, heightPt: number): void {
+  const m = /^data:image\/([a-z+]+);base64,(.*)$/i.exec(pic.src);
+  if (!m) return;
+  const ext = m[1].toLowerCase() === 'jpeg' ? 'jpg' : m[1].toLowerCase().replace('+xml', '');
+  const media = `media/edenPictureMark.${ext}`;
+  files[`word/${media}`] = Uint8Array.from(atob(m[2]), (c) => c.charCodeAt(0));
+  const types = files['[Content_Types].xml'] ? strFromU8(files['[Content_Types].xml']) : '';
+  if (types && !new RegExp(`Extension="${ext}"`, 'i').test(types)) {
+    files['[Content_Types].xml'] = strToU8(types.replace('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">',
+      (open) => `${open}<Default Extension="${ext}" ContentType="image/${m[1].toLowerCase()}"/>`));
+  }
+  const size = pictureMarkSize(pic, widthPt, heightPt);
+  const round = (v: number) => Math.round(v * 10) / 10;
+  const shape = (rid: string, n: number) => '<w:pict>'
+    + '<v:shapetype id="_x0000_t75" coordsize="21600,21600" o:spt="75" o:preferrelative="t" filled="f" stroked="f"><o:lock v:ext="edit" aspectratio="t"/></v:shapetype>'
+    + `<v:shape id="${PICTURE_MARK_NAME}${n}" o:spid="_x0000_s${3000 + n}" type="#_x0000_t75" style="position:absolute;margin-left:0;margin-top:0;`
+    + `width:${round(size.w)}pt;height:${round(size.h)}pt;z-index:-251657216;mso-position-horizontal:center;mso-position-horizontal-relative:margin;`
+    + 'mso-position-vertical:center;mso-position-vertical-relative:margin" o:allowincell="f">'
+    + `<v:imagedata r:id="${rid}" o:title=""${pic.washout ? ' gain="19661f" blacklevel="22938f"' : ''}/></v:shape></w:pict>`;
+  let n = 0;
+  for (const path of Object.keys(files)) {
+    const part = /^word\/(header\d*\.xml)$/.exec(path);
+    if (!part) continue;
+    const xml = strFromU8(files[path]);
+    if (xml.includes(PICTURE_MARK_NAME)) continue;
+    const relsPath = `word/_rels/${part[1]}.rels`;
+    const rels = openRels(files[relsPath] && strFromU8(files[relsPath]));
+    const rid = 'rIdEdenMark';
+    files[relsPath] = strToU8(rels.replace('</Relationships>',
+      `<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${media}"/></Relationships>`));
+    const run = `<w:r>${shape(rid, ++n)}</w:r>`;
+    // Inside a paragraph, as the text watermark: a pict hung off w:hdr is dropped.
+    files[path] = strToU8(xml.replace(/<w:p\b[^>]*\/>|(<w:p\b[^>]*>(?:<w:pPr>.*?<\/w:pPr>)?)/,
+      (_whole, opening: string | undefined) => (opening ? `${opening}${run}` : `<w:p>${run}</w:p>`)));
+  }
 }
 
 // Post-pack pass: fold + punch marks as named VML lines in every header part — the one
@@ -4572,7 +4617,7 @@ export async function buildDocx(
     // A watermark (and the fold marks) lives in a header part, so every page variant
     // needs one — empty where the zone has no text — for the post-passes to inject
     // into; a variant without its own part would blank the decor on those pages.
-    const decorated = Boolean(decor.watermark?.text) || foldMarks;
+    const decorated = Boolean(decor.watermark?.text) || Boolean(decor.picture) || foldMarks;
     // A section past the first says what it has, blank included: a zone naming no part
     // of its own is Word's "Link to Previous" and repeats the section above it — which
     // put a chapter's running head on the pages a blank one was meant for.

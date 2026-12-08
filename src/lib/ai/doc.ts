@@ -491,6 +491,7 @@ function documentSettings(): string[] {
   if (decor.background) out.push(`background ${decor.background}`);
   if (decor.border) out.push(`border ${decor.border.widthPt}pt ${decor.border.line ?? 'solid'} ${decor.border.color}`);
   if (decor.watermark) out.push(`watermark ${JSON.stringify(decor.watermark.text)}`);
+  if (decor.picture) out.push(`picture watermark${decor.picture.washout ? ' (washout)' : ''}`);
   const props = loadDocProperties();
   for (const k of ['title', 'subject', 'keywords'] as const) if (props[k]) out.push(`${k} ${JSON.stringify(props[k])}`);
   return out;

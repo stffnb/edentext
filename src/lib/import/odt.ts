@@ -56,7 +56,7 @@ import type { IndexKind, TocEntry } from '../editor/extensions/tableOfContents';
 import { cleanIndexEntry, EDENTEXT_NS, parseIndexPages } from '../editor/extensions/indexEntry';
 import { isBibType } from '../editor/extensions/bibliographyEntry';
 import { citationStyleFromTemplate } from '../utils/citationStyle';
-import type { PageDecor } from '../storage/pageDecor';
+import { normalizePageDecor, type PageDecor } from '../storage/pageDecor';
 import { FOLD_MARK_NAME } from '../storage/foldMarks';
 import type { LineNumbering } from '../storage/lineNumbering';
 import type { LineGrid } from '../storage/lineGrid';
@@ -262,6 +262,29 @@ type Ctx = {
 
 // Read a Pictures/ entry into a base64 data-URI; null when it's missing or in a format
 // the browser can't display (the caller distinguishes the two for its warning).
+// Word's picture watermark as LibreOffice keeps it: a picture frame named
+// WordPictureWatermark in a master page's header (the DOCX export's form, and LibreOffice's
+// conversion of Word's). Read at 100 % of its frame; the `watermark` colour mode is a washout.
+const PICTURE_MARK_NAME = 'WordPictureWatermark';
+function pictureMarkFrame(e: Element): boolean {
+  return e.localName === 'frame' && !!e.getAttributeNS(NS.draw, 'name')?.startsWith(PICTURE_MARK_NAME);
+}
+function withPictureMark(decor: PageDecor, stylesDoc: Document | null, resolver: StyleResolver, ctx: Ctx): PageDecor {
+  const masters = stylesDoc?.getElementsByTagNameNS(NS.style, 'master-page') ?? [];
+  for (const master of Array.from(masters)) {
+    const frame = Array.from(master.getElementsByTagNameNS(NS.draw, 'frame')).find(pictureMarkFrame);
+    const href = frame?.getElementsByTagNameNS(NS.draw, 'image')[0]?.getAttributeNS(NS.xlink, 'href');
+    const src = href ? loadImageDataUrl(href.replace(/^\.\//, ''), ctx) : null;
+    if (!frame || !src) continue;
+    const mode = resolver.graphicProps(frame.getAttributeNS(NS.draw, 'style-name'))['draw:color-mode'];
+    return normalizePageDecor({ ...decor, picture: {
+      src, scale: 100, washout: mode === 'watermark',
+      widthPt: lengthToPt(frame.getAttributeNS(NS.svg, 'width')) ?? 0, heightPt: lengthToPt(frame.getAttributeNS(NS.svg, 'height')) ?? 0,
+    } });
+  }
+  return decor;
+}
+
 function loadImageDataUrl(href: string, ctx: Ctx): string | null {
   const cached = ctx.imageCache.get(href);
   if (cached) return cached;
@@ -1310,7 +1333,7 @@ function convertDrawGroup(g: Element, ctx: Ctx): Node[] {
 function convertDrawElement(e: Element, ctx: Ctx): { inline?: Node; block?: Node; group?: Node[] } | null {
   // The watermark is not a drawing: it rides the page decoration instead
   // (storage/pageDecor.ts), so it must not also arrive as a shape in the header.
-  if (e.getAttributeNS(NS.draw, 'name')?.startsWith(WATERMARK_NAME)) return null;
+  if (e.getAttributeNS(NS.draw, 'name')?.startsWith(WATERMARK_NAME) || pictureMarkFrame(e)) return null;
   // Fold marks ride the flag (storage/foldMarks.ts), not the document, same rule.
   if (e.getAttributeNS(NS.draw, 'name')?.startsWith(FOLD_MARK_NAME)) {
     ctx.foldMarks = true;
@@ -1526,7 +1549,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
     orientation: geometry?.orientation ?? null,
     format: geometry?.format ?? null,
     rtl: geometry?.rtl ?? false,
-    decor: resolver.pageDecor(first),
+    decor: withPictureMark(resolver.pageDecor(first), stylesDoc, resolver, ctx),
     lineNumbering: resolver.lineNumbering(),
     lineGrid: resolver.lineGrid(),
     foldMarks: ctx.foldMarks,
