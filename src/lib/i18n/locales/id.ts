@@ -2223,6 +2223,7 @@ const id: Messages = {
     commentsRemoved: 'Komentar telah dihapus',
     nestedTablesFlattened: 'Tabel di dalam sel tabel diganti dengan teksnya',
     sectionsMerged: 'Bagian-bagian dokumen digabung: semua halaman memakai pengaturan halaman, header, dan footer bagian pertama',
+    changesAccepted: 'Perubahan yang direkam telah diterima',
     missingFonts: (fonts) => `Font berikut tidak terinstal dan ditampilkan dengan font pengganti: ${fonts}`,
   },
   password: {

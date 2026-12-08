@@ -14,6 +14,7 @@ import { wmfToSvg } from './wmf';
 import { emfToSvg } from './emf';
 import { groupEnd } from '../editor/wordPaste';
 import { pageFormatOf } from '../storage/pageFormat';
+import { headerRowAttr } from '../utils/headerRows';
 import { EMPTY_PAGE_DECOR } from '../storage/pageDecor';
 import { DEFAULT_LINE_NUMBERING } from '../storage/lineNumbering';
 import { DEFAULT_LINE_GRID } from '../storage/lineGrid';
@@ -61,6 +62,8 @@ type Underline = 'single' | 'double' | 'dotted' | 'dashed' | 'wavy';
 interface Chars {
   b: boolean; i: boolean; ul: Underline | null; strike: 0 | 1 | 2; vert: 'super' | 'sub' | null;
   f: number; fs: number; cf: number; hl: number; caps: 'uppercase' | 'smallCaps' | null; v: boolean; up: number; expnd: number;
+  // Text a recorded change deleted: left out, as accepting the changes would.
+  del: boolean;
 }
 interface Pn { level: number; bullet: boolean; fmt: string; start: number; before: string; after: string; font: number }
 interface Para {
@@ -68,7 +71,7 @@ interface Para {
   pagebb: boolean; keepn: boolean; keep: boolean; rtl: boolean; cbpat: number; intbl: boolean;
   ls: number; ilvl: number; s: number; tabs: TabStop[]; tabAlign: TabAlign; tabLeader: string | null; pn: Pn | null;
 }
-const plainChars = (f: number): Chars => ({ b: false, i: false, ul: null, strike: 0, vert: null, f, fs: 24, cf: 0, hl: 0, caps: null, v: false, up: 0, expnd: 0 });
+const plainChars = (f: number): Chars => ({ b: false, i: false, ul: null, strike: 0, vert: null, f, fs: 24, cf: 0, hl: 0, caps: null, v: false, up: 0, expnd: 0, del: false });
 const plainPara = (): Para => ({
   align: null, li: 0, ri: 0, fi: 0, sb: 0, sa: 0, sl: 0, slmult: false, pagebb: false, keepn: false, keep: false, rtl: false,
   cbpat: 0, intbl: false, ls: 0, ilvl: 0, s: 0, tabs: [], tabAlign: 'left', tabLeader: null, pn: null,
@@ -95,7 +98,7 @@ const NFC_FORMAT: Record<number, string> = { 0: '1', 1: 'I', 2: 'i', 3: 'A', 4: 
 class Sink {
   entries: Entry[] = [];
   inline: Json[] = [];
-  rows: { cells: Entry[][]; defs: CellDef[] }[] = [];
+  rows: { cells: Entry[][]; defs: CellDef[]; header: boolean }[] = [];
   cells: Entry[][] = [];
   cell: Entry[] = [];
   breakNext = false;
@@ -119,6 +122,7 @@ class Reader {
   private lists = new Map<number, ListLevel[]>();
   private overrides = new Map<number, number>();
   private rowDefs: CellDef[] = [];
+  private rowHeader = false;
   private cellDef: Omit<CellDef, 'right'> = { vmerge: null, hmerge: null, bg: 0, valign: null };
   private openBookmarks: string[] = [];
   private listEnds = new Map<string, number>();
@@ -391,6 +395,8 @@ class Reader {
       case 'caps': c.caps = on ? 'uppercase' : null; return;
       case 'scaps': c.caps = on ? 'smallCaps' : null; return;
       case 'v': c.v = on; return;
+      case 'deleted': c.del = on; return;
+      case 'revised': this.warnings.add(en.importWarn.changesAccepted); return;
       case 'expndtw': c.expnd = n / 20; return;
       case 'expnd': c.expnd = n / 4; return;
       // special characters
@@ -408,7 +414,8 @@ class Reader {
       case 'zwnj': this.text('\u200c'); return;
       case 'chpgn': this.inline({ type: 'pageNumber' }); return;
       // tables
-      case 'trowd': this.rowDefs = []; this.cellDef = { vmerge: null, hmerge: null, bg: 0, valign: null }; return;
+      case 'trhdr': this.rowHeader = true; return;
+      case 'trowd': this.rowDefs = []; this.rowHeader = false; this.cellDef = { vmerge: null, hmerge: null, bg: 0, valign: null }; return;
       case 'clvmgf': this.cellDef.vmerge = 'first'; return;
       case 'clvmrg': this.cellDef.vmerge = 'cont'; return;
       case 'clmgf': this.cellDef.hmerge = 'first'; return;
@@ -708,6 +715,7 @@ class Reader {
     this.settleDefaults();
     const g = this.g;
     if (g.dest === 'pict') return;
+    if (g.chars.del && node.type !== 'noteRef') { this.warnings.add(en.importWarn.changesAccepted); return; }
     const marks = this.marks(node.type === 'text' || node.type === 'hardBreak');
     if (marks.length && node.type !== 'noteRef') node.marks = marks;
     const sink = g.sink;
@@ -887,13 +895,13 @@ class Reader {
   private endRow(): void {
     const sink = this.g.sink;
     if (sink.cell.length) { sink.cells.push(sink.cell); sink.cell = []; }
-    sink.rows.push({ cells: sink.cells, defs: this.rowDefs });
+    sink.rows.push({ cells: sink.cells, defs: this.rowDefs, header: this.rowHeader });
     sink.cells = [];
   }
 
   closeTable(sink: Sink): void {
     if (sink.cell.length) { sink.cells.push(sink.cell); sink.cell = []; }
-    if (sink.cells.length) { sink.rows.push({ cells: sink.cells, defs: this.rowDefs }); sink.cells = []; }
+    if (sink.cells.length) { sink.rows.push({ cells: sink.cells, defs: this.rowDefs, header: false }); sink.cells = []; }
     if (!sink.rows.length) return;
     const rows = sink.rows;
     sink.rows = [];
@@ -943,7 +951,10 @@ class Reader {
       });
       if (cells.length) out.push({ type: 'tableRow', content: cells });
     }
-    if (out.length) sink.entries.push({ table: { type: 'table', content: out } });
+    // Leading rows marked \trhdr repeat on every page.
+    const header = rows.findIndex((r) => !r.header);
+    const repeat = headerRowAttr(header < 0 ? rows.length : header);
+    if (out.length) sink.entries.push({ table: { type: 'table', ...(repeat ? { attrs: { repeatHeader: repeat } } : {}), content: out } });
   }
 }
 

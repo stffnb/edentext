@@ -2228,6 +2228,7 @@ const ja: Messages = {
     commentsRemoved: 'コメントを削除しました',
     nestedTablesFlattened: '表のセル内の表をその文字列に置き換えました',
     sectionsMerged: '文書のセクションを 1 つにまとめました: すべてのページで最初のセクションのページ設定、ヘッダー、フッターを使います',
+    changesAccepted: '記録された変更を承諾しました',
     missingFonts: (fonts: string) => `次のフォントはインストールされていないため、代替フォントで表示しています: ${fonts}`,
   },
   password: {

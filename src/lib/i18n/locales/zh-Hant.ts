@@ -2225,6 +2225,7 @@ const zhHant: Messages = {
     commentsRemoved: '註解已移除',
     nestedTablesFlattened: '表格儲存格中的表格已改為其文字',
     sectionsMerged: '文件的各節已合併：所有頁面都使用第一節的版面設定、頁首和頁尾',
+    changesAccepted: '已接受記錄的修訂',
     missingFonts: (fonts: string) => `下列字型未安裝，已以替代字型顯示：${fonts}`,
   },
   password: {

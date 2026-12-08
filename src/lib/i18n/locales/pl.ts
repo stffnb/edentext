@@ -2249,6 +2249,7 @@ const pl: Messages = {
     commentsRemoved: 'Komentarze zostały usunięte',
     nestedTablesFlattened: 'Tabele wewnątrz komórek tabeli zostały zastąpione swoim tekstem',
     sectionsMerged: 'Sekcje dokumentu zostały scalone: wszystkie strony mają ustawienia strony, nagłówki i stopki pierwszej sekcji',
+    changesAccepted: 'Zarejestrowane zmiany zostały zaakceptowane',
     missingFonts: (fonts) => `Te czcionki nie są zainstalowane, więc tekst jest wyświetlany czcionką zastępczą: ${fonts}`,
   },
   password: {

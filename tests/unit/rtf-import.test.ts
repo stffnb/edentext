@@ -95,11 +95,12 @@ describe('reading RTF', () => {
   });
 
   it('reads tables with widths, shading and merged cells', () => {
-    const row1 = '\\trowd\\clmgf\\cellx1500\\clmrg\\cellx3000\\clvmgf\\clcbpat1\\cellx4500\\pard\\intbl ab\\cell\\pard\\intbl\\cell\\pard\\intbl c\\cell\\row';
+    const row1 = '\\trowd\\trhdr\\clmgf\\cellx1500\\clmrg\\cellx3000\\clvmgf\\clcbpat1\\cellx4500\\pard\\intbl ab\\cell\\pard\\intbl\\cell\\pard\\intbl c\\cell\\row';
     const row2 = '\\trowd\\cellx1500\\cellx3000\\clvmrg\\cellx4500\\pard\\intbl d\\par e\\cell\\pard\\intbl f\\cell\\pard\\intbl\\cell\\row';
     const { doc } = read(`${row1}${row2}\\pard after\\par`);
     const table = doc.child(0);
     expect(table.type.name).toBe('table');
+    expect(table.attrs.repeatHeader).toBe(true);
     const a = table.child(0).child(0), c = table.child(0).child(1);
     expect([a.attrs.colspan, a.attrs.colwidth]).toEqual([2, [100, 100]]);
     expect([c.attrs.rowspan, c.attrs.backgroundColor]).toEqual([2, '#FF0000']);
@@ -162,8 +163,11 @@ describe('reading RTF', () => {
   });
 
   it('warns about what it leaves out', () => {
-    const { result } = read('\\pard a{\\*\\annotation x}\\par\\sect\\sectd b\\par{\\shp{\\*\\shpinst{\\sp{\\sn x}{\\sv 1}}}}\\pard\\intbl\\itap2 n\\nestcell\\par');
-    expect(result.warnings).toEqual(expect.arrayContaining([en.importWarn.commentsRemoved, en.importWarn.sectionsMerged, en.importWarn.drawingsRemoved, en.importWarn.nestedTablesFlattened]));
+    const { doc, result } = read('\\pard a{\\*\\annotation x}{\\deleted gone}{\\revised new}\\par\\sect\\sectd b\\par{\\shp{\\*\\shpinst{\\sp{\\sn x}{\\sv 1}}}}\\pard\\intbl\\itap2 n\\nestcell\\par');
+    expect(doc.child(0).textContent).toBe('anew');
+    expect(doc.child(1).attrs.breakBefore).toBe('page');
+    expect(result.warnings).toEqual(expect.arrayContaining([en.importWarn.commentsRemoved, en.importWarn.sectionsMerged,
+      en.importWarn.drawingsRemoved, en.importWarn.nestedTablesFlattened, en.importWarn.changesAccepted]));
   });
 });
 
@@ -174,7 +178,7 @@ describe('our RTF export read back', () => {
     <span style="color: #c9211e; font-family: Arial; font-size: 16pt">red</span> and <a href="https://example.org/">a link</a>.</p>
     <ul><li><p>item</p><ol><li><p>inner</p></li><li><p>more</p></li></ol></li><li><p>last</p></li></ul>
     <h2>Part</h2><p><img src="${PNG}" alt="dot" width="40" height="40"></p>
-    <table><tr><td><p>x</p></td><td><p>y</p></td></tr><tr><td><p>z</p></td><td><p>w</p></td></tr></table><p>end ünïcödé — ✓</p>`, 'text/html').body);
+    <table data-repeat-header="true"><tr><td><p>x</p></td><td><p>y</p></td></tr><tr><td><p>z</p></td><td><p>w</p></td></tr></table><p>end ünïcödé — ✓</p>`, 'text/html').body);
 
   it('keeps the blocks, the formatting and the picture', () => {
     const rtf = rtfDocument(doc, { widthCm: 21, heightCm: 29.7, margins: { top: 2, bottom: 2, left: 2, right: 2 } }, { title: 'T' });
@@ -185,6 +189,9 @@ describe('our RTF export read back', () => {
     const keyed = (d: PMNode) => runs(d).filter(([t]) => t.trim()).map(([t, m]) => `${t}|${m.join(',')}`);
     expect(keyed(back)).toEqual(keyed(doc));
     expect(back.child(1).attrs.textAlign).toBe('center');
+    let table: PMNode | null = null;
+    back.forEach((n) => { if (n.type.name === 'table') table = n; });
+    expect((table as PMNode | null)?.attrs.repeatHeader).toBe(true);
     let img: PMNode | null = null;
     back.descendants((n) => { if (n.type.name === 'image') img = n; return true; });
     expect((img as PMNode | null)?.attrs).toMatchObject({ src: PNG, width: 40, height: 40 });

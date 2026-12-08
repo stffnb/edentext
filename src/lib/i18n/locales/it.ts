@@ -2228,6 +2228,7 @@ const it: Messages = {
     commentsRemoved: 'I commenti sono stati rimossi',
     nestedTablesFlattened: 'Le tabelle all’interno delle celle sono state sostituite dal loro testo',
     sectionsMerged: 'Le sezioni del documento sono state unite: tutte le pagine usano l’impostazione di pagina, le intestazioni e i piè di pagina della prima sezione',
+    changesAccepted: 'Le modifiche registrate sono state accettate',
     missingFonts: (fonts: string) => `Questi caratteri non sono installati e sono stati sostituiti: ${fonts}`,
   },
   password: {

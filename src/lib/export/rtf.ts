@@ -6,6 +6,7 @@ import type { Mark, Node as PMNode } from '@tiptap/pm/model';
 import { HEADING_FONT, HEADING_STYLE_OVERRIDES } from '../styles/headings';
 import { defaultBulletChar } from '../utils/bulletListTypes';
 import { effectiveOrderedDef, formatOrdinal, listStart } from '../utils/orderedListTypes';
+import { headerRowCount } from '../utils/headerRows';
 
 export interface RtfPage {
   /** Paper in cm, as laid out (landscape already swapped). */
@@ -380,8 +381,9 @@ class RtfWriter {
     // A cell spanning rows opens in its first (\clvmgf) and continues in the rows below (\clvmrg).
     const carry: { rows: number; span: number }[] = [];
     let out = '';
-    table.forEach((row) => {
-      let defs = '\\trowd\\trgaph108\\trleft0';
+    const header = headerRowCount(table.attrs.repeatHeader, table.childCount);
+    table.forEach((row, _o, r) => {
+      let defs = `\\trowd\\trgaph108\\trleft0${r < header ? '\\trhdr' : ''}`;
       let cells = '';
       const cellsIn: PMNode[] = [];
       row.forEach((c) => cellsIn.push(c));

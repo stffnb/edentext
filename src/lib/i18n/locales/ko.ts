@@ -2228,6 +2228,7 @@ const ko: Messages = {
     commentsRemoved: '메모를 제거했습니다',
     nestedTablesFlattened: '표 셀 안의 표를 텍스트로 바꿨습니다',
     sectionsMerged: '문서의 구역을 하나로 합쳤습니다. 모든 페이지에 첫 구역의 페이지 설정, 머리글, 바닥글이 적용됩니다',
+    changesAccepted: '기록된 변경 내용을 적용했습니다',
     missingFonts: (fonts: string) => `다음 글꼴이 설치되어 있지 않아 대체 글꼴로 표시했습니다: ${fonts}`,
   },
   password: {

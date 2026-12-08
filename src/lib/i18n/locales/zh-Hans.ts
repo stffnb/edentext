@@ -2224,6 +2224,7 @@ const zhHans: Messages = {
     commentsRemoved: '批注已被移除',
     nestedTablesFlattened: '表格单元格中的表格已替换为其文字',
     sectionsMerged: '文档的各节已合并：所有页面都使用第一节的页面设置、页眉和页脚',
+    changesAccepted: '已接受记录的修订',
     missingFonts: (fonts: string) => `以下字体未安装，已用替代字体显示：${fonts}`,
   },
   password: {

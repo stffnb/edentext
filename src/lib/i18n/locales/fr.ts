@@ -2235,6 +2235,7 @@ const fr: Messages = {
     commentsRemoved: 'Les commentaires ont été supprimés',
     nestedTablesFlattened: 'Les tableaux placés dans des cellules de tableau ont été remplacés par leur texte',
     sectionsMerged: 'Les sections du document ont été fusionnées : toutes les pages reprennent la mise en page, les en-têtes et les pieds de page de la première section',
+    changesAccepted: 'Les modifications enregistrées ont été acceptées',
     missingFonts: (fonts) => `Ces polices ne sont pas installées et ont été affichées avec une police de remplacement : ${fonts}`,
   },
   password: {

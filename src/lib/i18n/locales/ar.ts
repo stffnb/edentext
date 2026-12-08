@@ -2243,6 +2243,7 @@ const ar: Messages = {
     commentsRemoved: 'أُزيلت التعليقات',
     nestedTablesFlattened: 'استُبدلت الجداول الموجودة داخل خلايا الجداول بنصّها',
     sectionsMerged: 'دُمجت أقسام المستند: تستخدم كل الصفحات إعداد الصفحة والرؤوس والتذييلات الخاصة بالقسم الأول',
+    changesAccepted: 'قُبلت التغييرات المسجّلة',
     missingFonts: (fonts) => `هذه الخطوط غير مثبّتة فعُرض نصها بخط بديل: ${fonts}`,
   },
   password: {

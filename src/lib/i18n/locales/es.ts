@@ -2227,6 +2227,7 @@ const es: Messages = {
     commentsRemoved: 'Se han eliminado los comentarios',
     nestedTablesFlattened: 'Las tablas dentro de celdas de tabla se han sustituido por su texto',
     sectionsMerged: 'Se han unido las secciones del documento: todas las páginas usan la configuración de página, los encabezados y los pies de página de la primera sección',
+    changesAccepted: 'Se han aceptado los cambios registrados',
     missingFonts: (fonts) => `Estos tipos de letra no están instalados y se han sustituido por otros: ${fonts}`,
   },
   password: {

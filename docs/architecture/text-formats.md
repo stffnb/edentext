@@ -58,7 +58,8 @@ bound to no file, as a template is: Save asks for ODT or DOCX. Compare and merge
   prefix and suffix from `\leveltext`, the bullet), and Word 6's `\pn`; `\listtext` and
   `\pntext` are skipped. A list met again after other blocks counts on (`start`).
 - **Tables**: rows from `\trowd`…`\row`, the grid from every row's `\cellx`, widths in px,
-  `\clmgf`/`\clmrg` and `\clvmgf`/`\clvmrg` as spans, shading and vertical alignment.
+  `\clmgf`/`\clmrg` and `\clvmgf`/`\clvmrg` as spans, shading, vertical alignment, and
+  leading `\trhdr` rows as repeated header rows.
 - **Pictures**: `\pngblip`/`\jpegblip` with `\picwgoal`×`\picscalex`; WMF and EMF drawn by
   `wmf.ts`/`emf.ts`; other formats a placeholder (`imagesPlaceholder`). `\shppict` is read,
   `\nonshppict` skipped; a shape's `\shprslt` and an object's `\result` are read as text.
@@ -68,7 +69,8 @@ bound to no file, as a template is: Save asks for ODT or DOCX. Compare and merge
   headers and footers (`\titlepg` first page, `\facingp` left pages).
 - **Warnings** (`importWarn`): comments removed, drawings without a result, nested tables
   flattened to their text (`\itap` > 1), several sections merged (each later one starts on
-  a new page with the first one's page setup and zones), embedded objects as pictures.
+  a new page with the first one's page setup and zones), embedded objects as pictures,
+  recorded changes accepted (`\deleted` text left out, `\revised` kept).
 
 `tests/unit/rtf-import.test.ts` covers each feature and reads our own export back.
 The clipboard's RTF keeps its own scanner (`rtfPictures` in `editor/wordPaste.ts`, only the
@@ -104,7 +106,7 @@ File ▸ Save/Export and the command search offer `.txt`, `.md`, `.html`, `.rtf`
   font, size, colour, caps, spacing, hidden, raised; links (`HYPERLINK`, `\l` to a bookmark),
   bookmarks; lists in `\listtable` (a definition per top-level list, its levels from the
   nested lists, `\listtext` as fallback); tables with column widths, merged cells both ways,
-  shading, header cells bold; PNG/JPEG pictures as `\pict`; footnotes and endnotes
+  shading, header cells bold, repeated header rows (`\trhdr`); PNG/JPEG pictures as `\pict`; footnotes and endnotes
   (`\footnote`, `\ftnalt`) with their text. `tests/lo-roundtrip.test.ts` has LibreOffice
   open one and checks text, formatting, lists, table, picture, note, bookmark, margins.
   Limits: other picture formats leave their alt text; a table inside a cell goes out as its
