@@ -1317,6 +1317,8 @@ import type { PageVAlign } from '../storage/pageVAlign';
   let paneWidths = $state<number[]>([]);
   // Web view's sheet: the scroller's width less its padding and the balloons, at 100%.
   let webWidth = $derived(Math.max(320, Math.floor(((paneWidths[0] ?? 0) - 32) * 100 / appliedZoom - reviewArea)));
+  // Without pages the balloons stand beside one sheet as tall as the text.
+  let flatBox = $derived({ top: 0, left: 0, width: viewMode === 'web' ? webWidth : paperWidth, height: Math.round(scaledHeight * 100 / appliedZoom) });
 
   let zoomRaf: number | null = null;
 
@@ -2253,7 +2255,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
       <PageLabelLayer {pageBoxes} zoom={appliedZoom} width={scaledCanvasWidth + Math.max(16, ((paneWidths[i] ?? 0) - scaledCanvasWidth) / 2)} />
     {/if}
     {#if hasReviewMarkup}
-      <ReviewMarginLayer {editor} {tick} {pageBoxes} {paperWidth} zoom={appliedZoom} author={commentAuthor} activePane={i === activePane} />
+      <ReviewMarginLayer {editor} {tick} pageBoxes={pageless ? [flatBox] : pageBoxes} paperWidth={pageless ? flatBox.width : paperWidth} zoom={appliedZoom} author={commentAuthor} activePane={i === activePane} />
     {/if}
   </div>
   {@render chrome(i)}

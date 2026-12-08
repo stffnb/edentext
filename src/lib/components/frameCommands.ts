@@ -2,7 +2,7 @@ import type { Editor } from '@tiptap/core';
 import { NodeSelection } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { findTextBox } from '../editor/extensions/textBox';
-import { readVerticalMargins } from '../editor/extensions/pageBreaks';
+import { isPageless, readVerticalMargins } from '../editor/extensions/pageBreaks';
 import { MIN_SIZE_PX, cropOf, droppedFrameAttrs, frameOffsets, framePx, frameRoomPx, pageContentHeightPx, wrapGap, wrapGapAttr, type WrapGap, type WrapMode } from '../editor/extensions/image';
 import { t } from '../i18n/i18n.svelte';
 import { parseDecimal } from '../i18n/number';
@@ -251,7 +251,8 @@ export function setFrameAnchor(editor: Editor | null, to: FrameAnchor): void {
     return;
   }
   const el = view.nodeDOM(f.pos);
-  if (kind !== 'picture' || !(el instanceof HTMLElement)) return;
+  // Web and draft view show no page to anchor to.
+  if (kind !== 'picture' || !(el instanceof HTMLElement) || isPageless(view)) return;
   // On the page it shows on, at the place it shows at, counted from that page's corner.
   const host = view.dom as HTMLElement, r = el.getBoundingClientRect(), h = host.getBoundingClientRect();
   const zoom = h.width / host.offsetWidth || 1;
