@@ -46,6 +46,17 @@ describe('cross-reference formats in ODF', () => {
     expect(walk(back, 'crossRef').map((r) => r.attrs.format)).toEqual([...FORMATS]);
   });
 
+  it('keeps a run effect on references, a paragraph of such runs after them intact', async () => {
+    const ls = (pt: number) => ({ type: 'textStyle', attrs: { letterSpacing: pt } });
+    const doc: N = { type: 'doc', content: [headingDoc.content![0],
+      P(T('see ', ls(-0.1)), ...['number', 'text'].map((format) => ({ ...ref({ name: 'Head1', format }), marks: [ls(-0.1)] }))),
+      P(T('a'), T(' ', ls(-0.5)), T('b'), T(' ', ls(-0.7)), T('c'))] };
+    const back = importOdt(await buildOdt(doc as any, DEFAULT_MARGINS, 'portrait')).content as unknown as N;
+    const spacing = (n: N) => n.marks?.find((m) => m.type === 'textStyle')?.attrs?.letterSpacing;
+    expect(walk(back, 'crossRef').map((r) => [r.attrs.format, spacing(r)])).toEqual([['number', -0.1], ['text', -0.1]]);
+    expect(back.content![2].content!.map((r) => `${r.text}${spacing(r) ?? ''}`)).toEqual(['a', ' -0.5', 'b', ' -0.7', 'c']);
+  });
+
   it("writes a caption reference as LibreOffice's own sequence field", async () => {
     const doc: N = {
       type: 'doc',
