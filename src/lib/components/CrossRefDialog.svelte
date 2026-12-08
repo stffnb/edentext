@@ -88,7 +88,9 @@
   // beside the viewport there. "manual": a click in the document must not dismiss it.
   $effect(() => {
     if (!win) return;
-    if (open && !win.matches(':popover-open')) win.showPopover();
+    // The keys go to the window as it opens, as the bookmark window's field takes them,
+    // so Escape closes it whatever was clicked to open it.
+    if (open && !win.matches(':popover-open')) { win.showPopover(); win.focus({ preventScroll: true }); }
     else if (!open && win.matches(':popover-open')) win.hidePopover();
   });
 
