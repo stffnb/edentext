@@ -30,6 +30,8 @@ export const ISLAND_PLACE: Record<string, { tab: Category | null; via?: string }
   ...Object.fromEntries(['forward', 'backward', 'front', 'back'].map((o) => [`order-${o}`, { tab: null, via: 'orderMenu' }])),
   altText: { tab: null, via: 'altTextMenu' },
   'picture-originalSize': { tab: null, via: 'pictureSizeMenu' },
+  // The picture's floating toolbar turns left with a button of its own.
+  'picture-rotateLeft': { tab: null },
   // The fit modes sit in the status bar's zoom menu.
   zoomPageWidth: { tab: null, via: 'zoomMenu' },
   zoomWholePage: { tab: null, via: 'zoomMenu' },
