@@ -352,7 +352,7 @@
   <div class="rb-rows">
     <div class="rb-row">
       <div class="rb-menu-wrap" use:clickOutside={'bullets'}>
-        <RibbonButton cmd="bulletList" icon="bulletList" title={t().toolbar.bulletList} active={isBulletList} disabled={!can?.bullet} caret caretActive={isMenuOpen('bullets')} onclick={() => editor?.chain().focus().toggleBulletList().run()} onCaret={() => toggleMenu('bullets')} />
+        <RibbonButton cmd="bulletList" caretCmd="bulletsMenu" icon="bulletList" title={t().toolbar.bulletList} active={isBulletList} disabled={!can?.bullet} caret caretActive={isMenuOpen('bullets')} onclick={() => editor?.chain().focus().toggleBulletList().run()} onCaret={() => toggleMenu('bullets')} />
         {#if isMenuOpen('bullets')}
           <div class="ribbon-menu bullet-menu" use:anchored role="menu">
             <div class="rb-menu-label">{t().toolbar.bulletSymbol}</div>
@@ -370,6 +370,7 @@
             <button aria-expanded={moreBullets} onclick={() => (moreBullets = !moreBullets)}><span class="marker">Ω</span>{t().toolbar.moreBullets}</button>
             {#if moreBullets}<div class="bullet-more"><CharGrid onPick={(c) => { moreBullets = false; applyBulletChar(c); }} /></div>{/if}
             <button class:selected={hasBulletImage} onclick={() => { closeMenu(); if (editor) pickPictureBullet(editor); }}><span class="marker">▣</span>{t().toolbar.pictureBullet}</button>
+            <button data-cmd="checklist" class:selected={isChecklist} disabled={!canChecklist} onclick={() => { closeMenu(); editor?.chain().focus().toggleChecklist().run(); }}><span class="marker"><Icon name="checklist" size={14} /></span>{t().toolbar.checklist}</button>
             {#if bulletListStyles.length}
               <div class="rb-menu-label">{t().styles.listStyles}</div>
               {#each bulletListStyles as s (s.name)}
@@ -406,7 +407,6 @@
           </div>
         {/if}
       </div>
-      <RibbonButton cmd="checklist" icon="checklist" title={t().toolbar.checklist} active={isChecklist} disabled={!canChecklist} onclick={() => editor?.chain().focus().toggleChecklist().run()} />
       <span class="rb-mini-sep"></span>
       <RibbonButton cmd="indentLess" icon="indentLess" title={t().toolbarExpanded.decreaseIndent} disabled={!can?.less} onclick={() => changeIndent(-1)} />
       <RibbonButton cmd="indentMore" icon="indentMore" title={t().toolbarExpanded.increaseIndent} disabled={!can?.more} onclick={() => changeIndent(1)} />

@@ -429,6 +429,7 @@
           <button
             class="ol-chevron"
             class:active={isBulletList}
+            data-cmd="bulletsMenu"
             onclick={() => toggleMenu('bullets')}
             title={t().toolbar.bulletSymbol}
             aria-haspopup="menu"
@@ -475,6 +476,18 @@
             <button class="ol-option" class:active={hasBulletImage} onclick={() => { closeMenu(); if (editor) pickPictureBullet(editor); }}>
               <span class="ol-option-preview">▣</span>
               <span class="ol-option-label">{t().toolbar.pictureBullet}</span>
+            </button>
+            <button
+              class="ol-option"
+              class:active={isChecklist}
+              data-cmd="checklist"
+              disabled={!canChecklist}
+              onclick={() => { closeMenu(); editor?.chain().focus().toggleChecklist().run(); }}
+              role="menuitemcheckbox"
+              aria-checked={isChecklist}
+            >
+              <span class="ol-option-preview"><Icon name="checklist" size={14} /></span>
+              <span class="ol-option-label">{t().toolbar.checklist}</span>
             </button>
             {#if bulletListStyles.length}
               <div class="ol-section-label">{t().styles.listStyles}</div>
@@ -573,15 +586,6 @@
           </div>
         {/if}
       </div>
-      <button
-        class:active={isChecklist}
-        data-cmd="checklist"
-        disabled={!canChecklist}
-        onclick={() => editor?.chain().focus().toggleChecklist().run()}
-        title={t().toolbar.checklist}
-      >
-        <Icon name="checklist" size={16} />
-      </button>
     </div>
 
     <div class="toolbar-separator"></div>
