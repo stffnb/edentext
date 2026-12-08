@@ -3,7 +3,7 @@ import { NodeSelection } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { findTextBox } from '../editor/extensions/textBox';
 import { isPageless, readVerticalMargins } from '../editor/extensions/pageBreaks';
-import { MIN_SIZE_PX, cropOf, droppedFrameAttrs, frameOffsets, framePx, frameRoomPx, pageContentHeightPx, wrapGap, wrapGapAttr, type WrapGap, type WrapMode } from '../editor/extensions/image';
+import { MIN_SIZE_PX, cropOf, cropOffsets, droppedFrameAttrs, frameOffsets, framePx, frameRoomPx, pageContentHeightPx, wrapGap, wrapGapAttr, type WrapGap, type WrapMode } from '../editor/extensions/image';
 import { t } from '../i18n/i18n.svelte';
 import { parseDecimal } from '../i18n/number';
 import { lengthAttrs, parseLength, withUnit } from '../i18n/lengthUnit.svelte';
@@ -236,11 +236,12 @@ export function setPictureCrop(editor: Editor | null, side: 'l' | 't' | 'r' | 'b
   const c = cropOf(a!.crop) ?? { l: 0, t: 0, r: 0, b: 0 };
   const n = { ...c, [side]: Math.max(0, Math.min(90, pct)) / 100 };
   if (n.l + n.r > 0.95 || n.t + n.b > 0.95) return;
-  editor?.chain().focus().setImageAttrs({
-    crop: cropOf(n),
-    width: framePx(Math.max(MIN_SIZE_PX, (w * (1 - n.l - n.r)) / (1 - c.l - c.r))),
-    height: framePx(Math.max(MIN_SIZE_PX, (h * (1 - n.t - n.b)) / (1 - c.t - c.b))),
-  }).run();
+  const crop = cropOf(n);
+  const width = framePx(Math.max(MIN_SIZE_PX, (w * (1 - n.l - n.r)) / (1 - c.l - c.r)));
+  const height = framePx(Math.max(MIN_SIZE_PX, (h * (1 - n.t - n.b)) / (1 - c.t - c.b)));
+  // The kept part stays where it stood: a placed picture's offsets follow the cut edge.
+  const offsets = cropOffsets(editor!.view, editor!.state.selection.from, crop, width, height);
+  editor?.chain().focus().setImageAttrs({ crop, width, height, ...offsets }).run();
 }
 
 // Turning and mirroring a picture, as both word processors offer them. A mirror is taken

@@ -4,6 +4,7 @@ import { importDocx } from '../../src/lib/import/docx';
 import { buildOdt } from '../../src/lib/export/odt';
 import { importOdt } from '../../src/lib/import/odt';
 import { convertUnsupportedImages, imageSizeCm } from '../../src/lib/import/imageFormats';
+import { cropShift } from '../../src/lib/editor/extensions/image';
 import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
 
 // A PNG header only (676×422 px, pHYs 4330 px/m = 110dpi): the size is all a crop reads.
@@ -81,6 +82,35 @@ describe('picture crop and colour mode', () => {
   it('round-trips through ODT as fo:clip', async () => {
     const got = imageOf(importOdt(await buildOdt(doc)).content as never).attrs.crop as typeof crop;
     for (const k of ['l', 't', 'r', 'b'] as const) expect(got[k]).toBeCloseTo(crop[k], 3);
+  });
+
+  // Cropping a placed picture's top or left moves its offsets so the kept part stays on the
+  // page (cropShift): the whole picture's middle, turned and mirrored, stays where it was,
+  // and the moved offsets come back from both formats with the crop.
+  it.each([[0, false, false], [30, true, false], [90, false, true], [200, true, true]])('keeps the kept part in place at %s° (flipH %s, flipV %s) and round-trips it', async (rotation, flipH, flipV) => {
+    const a = { src: dataUrl(png(676, 422, 4330)), width: 300, height: 200, wrap: 'through', inFront: true, wrapOffset: 3, wrapOffsetY: 2, rotation, flipH, flipV };
+    const c1 = { l: 0.2, t: 0.25, r: 0.1, b: 0 }, none = { l: 0, t: 0, r: 0, b: 0 };
+    const w1 = 300 * 0.7, h1 = 200 * 0.75, by = cropShift(a, none, c1, w1, h1, false);
+    // The whole picture's middle on the page: the frame's middle less the kept part's own offset in it.
+    const middle = (x: number, y: number, w: number, h: number, c: typeof c1) => {
+      let u = (-(300 * (c.l - c.r))) / 2, v = (-(200 * (c.t - c.b))) / 2;
+      if (flipH) u = -u;
+      if (flipV) v = -v;
+      const th = (rotation * Math.PI) / 180;
+      return [x + w / 2 + u * Math.cos(th) - v * Math.sin(th), y + h / 2 + u * Math.sin(th) + v * Math.cos(th)];
+    };
+    const before = middle(0, 0, 300, 200, none), after = middle(by.x, by.y, w1, h1, c1);
+    expect(after[0]).toBeCloseTo(before[0], 6);
+    expect(after[1]).toBeCloseTo(before[1], 6);
+    const cm = (v: number, px: number) => Math.round((v + (px * 2.54) / 96) * 1000) / 1000;
+    const attrs = { ...a, crop: c1, width: w1, height: h1, wrapOffset: cm(3, by.x), wrapOffsetY: cm(2, by.y) };
+    const cropped = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'image', attrs }] }] } as never;
+    for (const back of [importDocx(await buildDocx(cropped)), importOdt(await buildOdt(cropped))]) {
+      const got = imageOf(back.content as never).attrs;
+      expect(got.wrapOffset as number).toBeCloseTo(attrs.wrapOffset, 2);
+      expect(got.wrapOffsetY as number).toBeCloseTo(attrs.wrapOffsetY, 2);
+      for (const k of ['l', 't', 'r'] as const) expect((got.crop as typeof c1)[k]).toBeCloseTo(c1[k], 3);
+    }
   });
 
   // A colour mode rides the same picture properties: ODF's draw:color-mode, Word's blip effect.

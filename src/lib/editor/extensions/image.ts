@@ -409,6 +409,38 @@ export function flipCss(a: Record<string, unknown>): string {
   return a.flipH || a.flipV ? `scale(${a.flipH ? -1 : 1}, ${a.flipV ? -1 : 1})` : '';
 }
 
+// How far (px, page axes) a frame's offsets move so the part a crop from `c0` to `c1` keeps
+// stays where it stood on the page, the frame becoming `w1`×`h1`: the kept part's middle
+// moves through the mirror and the turn. A side float's x places its turned bounding box.
+export function cropShift(a: Record<string, unknown>, c0: Crop, c1: Crop, w1: number, h1: number, sideFloat: boolean): { x: number; y: number } {
+  const w0 = a.width as number, h0 = a.height as number;
+  const fullW = w0 / (1 - c0.l - c0.r), fullH = h0 / (1 - c0.t - c0.b);
+  let du = (fullW * (c1.l - c0.l - (c1.r - c0.r))) / 2, dv = (fullH * (c1.t - c0.t - (c1.b - c0.b))) / 2;
+  if (a.flipH) du = -du;
+  if (a.flipV) dv = -dv;
+  const th = ((Number(a.rotation) || 0) * Math.PI) / 180, cos = Math.cos(th), sin = Math.sin(th);
+  const bw = (w: number, h: number) => (sideFloat ? Math.abs(w * cos) + Math.abs(h * sin) : w);
+  return { x: du * cos - dv * sin - (bw(w1, h1) - bw(w0, h0)) / 2, y: du * sin + dv * cos - (h1 - h0) / 2 };
+}
+
+// The offsets a crop sets on the picture at `pos` (cropShift), only on an axis the picture
+// is placed by: a picture in the line, set against its column's edge or aligned keeps its place.
+export function cropOffsets(view: EditorView, pos: number, c1: Crop | null, w1: number, h1: number, x0?: number): { wrapOffset?: number; wrapOffsetY?: number } {
+  const a = view.state.doc.nodeAt(pos)?.attrs, el = view.nodeDOM(pos);
+  if (!a || !a.wrap || a.wrap === 'inline' || typeof a.width !== 'number' || typeof a.height !== 'number' || !(el instanceof HTMLElement)) return {};
+  const none = { l: 0, t: 0, r: 0, b: 0 };
+  const page = typeof a.anchorPage === 'number', free = a.wrap === 'through' || page || !!(view.dom as HTMLElement).closest('.hf-zone');
+  const by = cropShift(a, cropOf(a.crop) ?? none, c1 ?? none, w1, h1, !free && (a.wrap === 'left' || a.wrap === 'right'));
+  const cm = (v: number, px: number) => Math.round((v + (px * 2.54) / 96) * 1000) / 1000;
+  const out: { wrapOffset?: number; wrapOffsetY?: number } = {};
+  if (typeof a.wrapOffset === 'number' && !(a.wrap === 'topBottom' && a.wrapAlign)) out.wrapOffset = cm(a.wrapOffset, by.x);
+  else if (a.wrap === 'through' || page) out.wrapOffset = cm(x0 ?? freeDragX(view, el, a.wrapOffset), by.x);
+  if (typeof a.wrapOffsetY === 'number' || a.wrapFromPage || a.wrapFromBody || a.wrap === 'through' || page) {
+    out.wrapOffsetY = cm(typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY : 0, by.y);
+  }
+  return out;
+}
+
 // Alt on a Mac, Ctrl elsewhere: the modifier ProseMirror's own drag copies with.
 export const dragCopies = (e: MouseEvent): boolean => (/Mac|iP(hone|ad)/.test(navigator.platform) ? e.altKey : e.ctrlKey);
 
@@ -1768,7 +1800,8 @@ export class ImageView {
     const zoom = this.dom.getBoundingClientRect().width / this.dom.offsetWidth || 1;
     const sx = event.clientX, sy = event.clientY;
     const win = this.dom.ownerDocument.defaultView ?? window;
-    let last: { crop: Crop | null; width: number; height: number } | null = null;
+    let last: { crop: Crop | null; width: number; height: number; wrapOffset?: number; wrapOffsetY?: number } | null = null;
+    const x0 = freeDragX(this.view, this.dom, this.node.attrs.wrapOffset);
     // A side's share moves by the drag, from none to what leaves the other side and a handle's room.
     const share = (from: number, by: number, other: number, full: number) => clamp(from + by / full, 0, 1 - other - MIN_SIZE_PX / full);
     const move = (e: MouseEvent): void => {
@@ -1780,14 +1813,22 @@ export class ImageView {
       if (cfg.x > 0) c.r = share(c0.r, -lx, c0.l, fullW);
       if (cfg.y < 0) c.t = share(c0.t, ly, c0.b, fullH);
       if (cfg.y > 0) c.b = share(c0.b, -ly, c0.t, fullH);
-      last = { crop: cropOf(c), width: framePx(fullW * (1 - c.l - c.r)), height: framePx(fullH * (1 - c.t - c.b)) };
-      this.applyCrop(last.crop);
-      this.applyLayout(last.width, last.height, this.attrRot());
+      const crop = cropOf(c), width = framePx(fullW * (1 - c.l - c.r)), height = framePx(fullH * (1 - c.t - c.b));
+      const pos = this.getPos();
+      // The kept part stays put: the offsets follow the cut edge (cropOffsets), shown meanwhile as a shift.
+      const offsets = typeof pos === 'number' ? cropOffsets(this.view, pos, crop, width, height, x0) : {};
+      last = { crop, width, height, ...offsets };
+      this.applyCrop(crop);
+      this.applyLayout(width, height, this.attrRot());
       this.applyWrap();
+      const a = this.node.attrs, px = (v: number | undefined, from: unknown) => (v == null ? 0 : cmToPx(v - (typeof from === 'number' ? from : 0)));
+      const sx0 = offsets.wrapOffset == null ? 0 : px(offsets.wrapOffset, x0), sy0 = px(offsets.wrapOffsetY, a.wrapOffsetY);
+      this.dom.style.translate = sx0 || sy0 ? `${sx0}px ${sy0}px` : '';
     };
     const finish = (): void => {
       win.removeEventListener('mousemove', move);
       win.removeEventListener('mouseup', finish);
+      this.dom.style.translate = '';
       if (last) this.commit(last);
     };
     win.addEventListener('mousemove', move);

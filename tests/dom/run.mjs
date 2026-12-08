@@ -1708,6 +1708,30 @@ try {
   const behindTurned = await behindAttrs();
   check(behindCropped.crop > 0.1 && behindCropped.off === behindStart.off && behindTurned.rot !== 0 && behindTurned.off === behindStart.off,
     `a behind-text picture's handles crop and rotate it in place (crop ${behindCropped.crop}, ${behindTurned.rot}°, ${behindStart.off} → ${behindTurned.off})`);
+  // Cropping an in-front picture's top edge moves its offset down by the cut: the rest stays
+  // on the page, and one undo takes crop and offset back.
+  await page.evaluate(() => {
+    const ed = document.querySelector('.tiptap').editor;
+    let at = -1;
+    ed.state.doc.descendants((n, p) => { if (at < 0 && n.type.name === 'image') at = p; });
+    const a = ed.state.doc.nodeAt(at).attrs;
+    ed.view.dispatch(ed.state.tr.setNodeMarkup(at, undefined, { ...a, inFront: true, rotation: 0, crop: null, width: 160, height: 100 }));
+  });
+  await settle(page, true);
+  await pickBehind(true);
+  const keptBox = () => page.evaluate(() => {
+    const r = document.querySelector('.image-node .image-rotor').getBoundingClientRect();
+    return { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+  });
+  const frontStart = await behindAttrs(), keptBefore = await keptBox();
+  await handleDrag('.image-resize-n', { x: 0, y: 25 });
+  const keptAfter = await keptBox(), frontCropped = await behindAttrs();
+  await page.evaluate(() => document.querySelector('.tiptap').editor.commands.undo());
+  const frontUndone = await behindAttrs();
+  const keptShift = ['top', 'bottom', 'left', 'right'].map((k) => Math.round(keptAfter[k] - keptBefore[k]));
+  check(keptShift[0] > 15 && Math.abs(keptAfter.bottom - keptBefore.bottom) <= 1 && Math.abs(keptShift[2]) <= 1 && Math.abs(keptShift[3]) <= 1
+    && frontCropped.off !== frontStart.off && JSON.stringify(frontUndone) === JSON.stringify(frontStart),
+  `cropping an in-front picture's top keeps the rest in place, one undo back (moved ${keptShift.join('/')}, ${frontStart.off} → ${frontCropped.off} → ${frontUndone.off})`);
 
   // A side float re-anchors on every line it is dragged across, and one undo takes the
   // whole drag back: a move kept out of the history left a copy at both ends.
