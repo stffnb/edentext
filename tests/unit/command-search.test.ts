@@ -40,8 +40,8 @@ describe('command search', () => {
     const tabs = readdirSync(dir + 'tabs').map((f) => `${dir}tabs/${f}`);
     // A panel both chromes share lives in toolbar/ and is imported by the tab.
     const shared = tabs.flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/from '\.\.\/\.\.\/toolbar\/(\w+\.svelte)'/g)].map((m) => `src/lib/components/toolbar/${m[1]}`));
-    // A dialog a tab mounts may hold a command too (Manage Sources' Import).
-    const dialogs = tabs.flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/from '\.\.\/\.\.\/(\w+Dialog\.svelte)'/g)].map((m) => `src/lib/components/${m[1]}`));
+    // A dialog or picker a tab mounts may hold a command too (Manage Sources' Import, the borders' horizontal line).
+    const dialogs = tabs.flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/from '\.\.\/\.\.\/([A-Z]\w+\.svelte)'/g)].map((m) => `src/lib/components/${m[1]}`));
     const has = carries([dir + 'Ribbon.svelte', ...tabs, ...shared, ...dialogs]);
     const missing = RIBBON_COMMANDS.filter((c) => !has(c.id) || (c.via && !has(c.via))).map((c) => c.id);
     expect(missing).toEqual([]);
@@ -56,7 +56,7 @@ describe('command search', () => {
         .map((f) => `${dir}${f}.svelte`),
       ...readdirSync(dir + 'toolbar').filter((f) => f.endsWith('.svelte')).map((f) => `${dir}toolbar/${f}`),
       ...readdirSync(dir + 'toolbar').filter((f) => f.endsWith('.svelte'))
-        .flatMap((f) => [...readFileSync(`${dir}toolbar/${f}`, 'utf8').matchAll(/from '\.\.\/(\w+Dialog\.svelte)'/g)].map((m) => `${dir}${m[1]}`)),
+        .flatMap((f) => [...readFileSync(`${dir}toolbar/${f}`, 'utf8').matchAll(/from '\.\.\/([A-Z]\w+\.svelte)'/g)].map((m) => `${dir}${m[1]}`)),
     ]);
     const shown = RIBBON_COMMANDS.filter((c) => !RIBBON_ONLY.has(c.id));
     const missing = shown.filter((c) => !has(c.id) || (islandVia(c) && !has(islandVia(c)!))).map((c) => c.id);

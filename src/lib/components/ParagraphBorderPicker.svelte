@@ -4,6 +4,7 @@
   import { activeParagraphBorderPresets, type ParaBorderPreset } from '../editor/extensions/paragraphBox';
   import { t } from '../i18n/i18n.svelte';
   import BorderWidthBox from './BorderWidthBox.svelte';
+  import Icon from './ribbon/Icon.svelte';
 
   let { editor, tick }: { editor: Editor | null; tick: number } = $props();
 
@@ -101,6 +102,10 @@
           </button>
         {/each}
       </div>
+      <!-- A rule between paragraphs is an insert, not a border, but lives here as in the usual word processors. -->
+      <button class="bp-item" data-cmd="horizontalLine" onclick={() => { open = false; editor?.chain().focus().insertHorizontalLine().run(); }}>
+        <Icon name="horizontalLine" size={16} />{t().ribbon.horizontalLine}
+      </button>
 
       <div class="bp-title">{t().borders.lineWidth}</div>
       <BorderWidthBox value={String(widthPt)} presets={WIDTHS} none={false} onChange={(w) => (widthPt = Number(w))} />
@@ -205,6 +210,25 @@
   }
 
   .bp-preset:hover {
+    background: var(--color-btn-hover);
+  }
+
+  .bp-item {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.3rem 0.35rem;
+    border: none;
+    border-radius: calc(var(--radius) - 2px);
+    background: transparent;
+    color: var(--color-text);
+    font: inherit;
+    font-size: 0.8rem;
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .bp-item:hover {
     background: var(--color-btn-hover);
   }
 
