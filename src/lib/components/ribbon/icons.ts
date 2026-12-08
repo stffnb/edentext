@@ -335,7 +335,8 @@ export type TintKind = keyof typeof TINT_OF;
 // The one part of a glyph that takes its kind's colour, by path index: `stroke` colours an
 // outline, `fill` a FILLED path, `wash` lays a pale fill under an outline that stays as it is.
 // Forced colours, a disabled button and a pressed island button keep currentColor (global.css).
-export interface Tint { of: TintKind; stroke?: readonly number[]; fill?: readonly number[]; wash?: readonly number[] }
+export interface Tint { of: TintKind; stroke?: readonly number[]; fill?: readonly number[]; wash?: readonly number[]; also?: Omit<Tint, 'also'> }
+// `also` colours a few more parts in a second kind's colour, for a glyph that shows several.
 export const TINTS: Partial<Record<IconName, Tint>> = {
   layerForward: { of: 'arrange', fill: [0] },
   layerBackward: { of: 'arrange', fill: [0] },
@@ -352,7 +353,7 @@ export const TINTS: Partial<Record<IconName, Tint>> = {
   textBox: { of: 'shape', stroke: [0] },
   image: { of: 'picture', stroke: [0] },
   pictureCorrections: { of: 'picture', stroke: [0], wash: [1] },
-  pictureColor: { of: 'picture', stroke: [1, 2, 3], wash: [1, 2, 3] },
+  pictureColor: { of: 'picture', stroke: [1, 3], wash: [1, 3], also: { of: 'arrange', stroke: [2], wash: [2] } },
   pictureTransparency: { of: 'picture', wash: [0] },
   chart: { of: 'chart', stroke: [0, 1, 2] },
   headerRow: { of: 'table', stroke: [2] },
@@ -398,7 +399,8 @@ export const TINTS: Partial<Record<IconName, Tint>> = {
 
 /** The class list a tinted part takes (`tint-s`/`-f`/`-w` and its colour), or none. */
 export function tintClass(tint: Tint | undefined, part: 'stroke' | 'fill' | 'wash', i: number): string | undefined {
-  return tint?.[part]?.includes(i) ? `tint-${part[0]} tint-${TINT_OF[tint.of]}` : undefined;
+  const t = tint?.also?.[part]?.includes(i) ? tint.also : tint;
+  return t?.[part]?.includes(i) ? `tint-${part[0]} tint-${TINT_OF[t.of]}` : undefined;
 }
 
 // Constant painted stroke rather than proportional scaling: a 1-unit stroke would

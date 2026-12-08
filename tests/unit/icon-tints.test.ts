@@ -10,10 +10,12 @@ describe('glyph accents', () => {
     for (const [name, tint] of Object.entries(TINTS) as [IconName, NonNullable<(typeof TINTS)[IconName]>][]) {
       const stroked = (STROKED as Record<string, readonly string[]>)[name] ?? [];
       const filled = (FILLED as Record<string, readonly string[]>)[name] ?? [];
-      const parts = [...(tint.stroke ?? []), ...(tint.wash ?? []), ...(tint.fill ?? [])];
-      expect(parts.length, name).toBeGreaterThan(0);
-      for (const i of [...(tint.stroke ?? []), ...(tint.wash ?? [])]) expect(i, name).toBeLessThan(stroked.length);
-      for (const i of tint.fill ?? []) expect(i, name).toBeLessThan(filled.length);
+      for (const t of [tint, tint.also ?? tint]) {
+        const parts = [...(t.stroke ?? []), ...(t.wash ?? []), ...(t.fill ?? [])];
+        expect(parts.length, name).toBeGreaterThan(0);
+        for (const i of [...(t.stroke ?? []), ...(t.wash ?? [])]) expect(i, name).toBeLessThan(stroked.length);
+        for (const i of t.fill ?? []) expect(i, name).toBeLessThan(filled.length);
+      }
     }
   });
 
