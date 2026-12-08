@@ -1034,6 +1034,7 @@ const zhHant: Messages = {
     posVertical: '垂直',
     posFrom: '相對於',
     posFromNeedsFree: '僅適用於文字後方或前方的物件',
+    posNeedsFloat: '與文字排列的物件隨文字移動，沒有單獨的位置',
     fromParagraph: '段落',
     fromMargin: '邊界',
     fromPage: '頁面',

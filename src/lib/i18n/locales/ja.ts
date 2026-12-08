@@ -1035,6 +1035,7 @@ const ja: Messages = {
     posVertical: '垂直',
     posFrom: '基準',
     posFromNeedsFree: 'テキストの背面または前面にあるオブジェクトのみ',
+    posNeedsFloat: '行内に配置されたオブジェクトは文字と一緒に動くため、位置を指定できません',
     fromParagraph: '段落',
     fromMargin: '余白',
     fromPage: 'ページ',

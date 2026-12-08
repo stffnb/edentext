@@ -31,7 +31,7 @@ describe('command search', () => {
   // number fields come from a list in frameCommands.ts (`MenuFields.svelte` renders it).
   const carries = (files: string[]) => {
     const src = [...files, 'src/lib/components/frameCommands.ts'].map((f) => readFileSync(f, 'utf8')).join('\n');
-    return (id: string) => src.includes(`cmd="${id}"`) || src.includes(`Cmd="${id}"`) || src.includes(`showKind('${id}'`)
+    return (id: string) => src.includes(`cmd="${id}"`) || src.includes(`Cmd="${id}"`) || src.includes(`cmd: '${id}'`) || src.includes(`showKind('${id}'`)
       || (id.includes('-') && (src.includes(`md={\`${id.split('-')[0]}-`) || src.includes(`cmd: \`${id.split('-')[0]}-`)));
   };
 

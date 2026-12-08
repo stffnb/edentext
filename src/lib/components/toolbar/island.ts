@@ -43,9 +43,9 @@ export const ISLAND_PLACE: Record<string, { tab: Category | null; via?: string }
 // its Select and Move menus are entries of the toolbar's More menu.
 // A shape's exact size, angle and dash type, and a table's width, indent, row height and
 // column width, are fields the compact frame and table toolbars have no room for (the table
-// properties dialog in the More menu holds the table's); a frame's anchor and position too.
+// properties dialog in the More menu holds the table's).
 // In front of or behind the text is the frame toolbar's wrap menu there, not its order menu.
-export const RIBBON_ONLY = new Set(['order-textFront', 'order-textBehind', 'tableDelete', 'tableSelect', 'tableMove','shapeWidth', 'shapeHeight', 'shapeRotation', 'borderDash', 'tableWidth', 'tableIndent', 'rowHeight', 'columnWidth', 'frameAnchor', 'framePos-x', 'framePos-y', 'framePos-from',
+export const RIBBON_ONLY = new Set(['order-textFront', 'order-textBehind', 'tableDelete', 'tableSelect', 'tableMove','shapeWidth', 'shapeHeight', 'shapeRotation', 'borderDash', 'tableWidth', 'tableIndent', 'rowHeight', 'columnWidth',
   'picture-brightness', 'picture-contrast', 'picture-transparency', 'picture-colorMode', 'picture-borderColor', 'picture-borderWidth', 'picture-borderDash', 'picture-shadow',
   'shapeGradient', 'shapeAltText', 'shape-flipVertical', 'shape-flipHorizontal', 'shapeArrows', 'shapeTransparency', 'shapeShadow', 'shapePadding', 'shapeGrow']);
 

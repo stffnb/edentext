@@ -1033,6 +1033,7 @@ const es: Messages = {
     posVertical: 'Vertical',
     posFrom: 'Desde',
     posFromNeedsFree: 'Solo para objetos detrás o delante del texto',
+    posNeedsFloat: 'En línea con el texto se mueve con él y no tiene posición propia',
     fromParagraph: 'Párrafo',
     fromMargin: 'Margen',
     fromPage: 'Página',

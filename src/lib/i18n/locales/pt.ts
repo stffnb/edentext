@@ -1032,6 +1032,7 @@ const pt: Messages = {
     posVertical: 'Vertical',
     posFrom: 'A partir de',
     posFromNeedsFree: 'Só para objetos atrás ou à frente do texto',
+    posNeedsFloat: 'Alinhado com o texto, o objeto acompanha o texto e não tem posição própria',
     fromParagraph: 'Parágrafo',
     fromMargin: 'Margem',
     fromPage: 'Página',

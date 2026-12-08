@@ -119,8 +119,12 @@ export function hasWrapGap(wrap: WrapMode): boolean {
   return wrap !== 'inline' && wrap !== 'through';
 }
 
-// A number field in the wrap and crop menus (toolbar/MenuFields.svelte).
-export type MenuField = { cmd: string; label: string; value: number | string; step?: number | string; min?: number | string; max?: number | string; set: (raw: string) => void };
+// A field in the wrap, crop and position menus (toolbar/MenuFields.svelte): a number field,
+// or a list with `options` ([value, label]); `hint` says why it is `disabled`.
+export type MenuField = {
+  cmd: string; label: string; value: number | string; step?: number | string; min?: number | string; max?: number | string;
+  options?: [string, string][]; disabled?: boolean; hint?: string; set: (raw: string) => void;
+};
 
 // The four sides in two columns: top over bottom, then left over right.
 const GRID_SIDES = ['top', 'left', 'bottom', 'right'] as const;
@@ -280,6 +284,30 @@ export function frameFrom(a: Record<string, unknown>): FrameFrom {
 export function shownFrameOffsets(editor: Editor | null): { x: number; y: number } | null {
   const f = selectedFrame(editor);
   return f && editor ? frameOffsets(editor.view, f.pos) : null;
+}
+// The Position menu: anchor and reference over the two offsets, in one grid (toolbar/MenuFields.svelte).
+// A frame in the line has no offsets; only one behind or in front of the text picks its reference,
+// since a float stands in its text's flow, below its anchor's line whatever a page offset says.
+export function positionFields(editor: Editor | null, kind: FrameKind): MenuField[] {
+  const place = selectedFrame(editor);
+  const anchor = place ? frameAnchor(place.node.attrs) : 'char';
+  const offsets = place ? shownFrameOffsets(editor) : null;
+  const fromFree = !!offsets && anchor !== 'page' && place?.node.attrs.wrap === 'through';
+  const offset = (axis: 'x' | 'y', key: 'wrapOffset' | 'wrapOffsetY', label: string): MenuField => ({
+    cmd: `framePos-${axis}`, label: withUnit(t().toolbarExpanded.hfField(label)),
+    ...lengthAttrs(offsets ? offsets[axis] : null, -100, 100), disabled: !offsets, hint: place ? t().image.posNeedsFloat : undefined,
+    set: (raw: string) => setFrameOffset(editor, key, raw),
+  });
+  return [
+    { cmd: 'frameAnchor', label: t().image.anchor, value: anchor, disabled: !place,
+      options: [['char', t().image.anchorChar], ['paragraph', t().image.anchorPara], ...(kind === 'picture' ? [['page', t().image.anchorPage]] as [string, string][] : [])],
+      set: (v: string) => setFrameAnchor(editor, v as FrameAnchor) },
+    { cmd: 'framePos-from', label: t().image.posFrom, value: place ? frameFrom(place.node.attrs) : 'paragraph', disabled: !fromFree, hint: t().image.posFromNeedsFree,
+      options: [['paragraph', t().image.fromParagraph], ['margin', t().image.fromMargin], ['page', t().image.fromPage]],
+      set: (v: string) => setFrameFrom(editor, v as FrameFrom) },
+    offset('x', 'wrapOffset', t().image.posHorizontal),
+    offset('y', 'wrapOffsetY', t().image.posVertical),
+  ];
 }
 function setFrameAttrs(editor: Editor | null, attrs: Record<string, unknown>): void {
   const f = selectedFrame(editor);

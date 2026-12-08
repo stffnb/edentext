@@ -16,7 +16,7 @@
   import { parseDecimal } from '../../../i18n/number';
   import { lengthAttrs, parseLength, withUnit } from '../../../i18n/lengthUnit.svelte';
   import { savePicture } from '../../pictureFile';
-  import { LAYER_MENUS, LAYER_ICON, LAYER_LABEL, layerSteps, applyLayerStep, hasWrapGap, pictureCm, flipPicture, frameAnchor, frameFrom, replacePicture, selectedFrame, setFrameAnchor, setFrameFrom, setFrameOffset, shownFrameOffsets, type FrameAnchor, type FrameFrom, resetPictureSize, resetPicture, pictureScale, setPictureScale, rotatePicture, selectedPicture, setPictureRotation, gapFields, setFrameWrap, cropFields, setPictureSize, WRAP_CHOICES, wrapChoice, wrapIcon, wrapLabel, type WrapChoice, shapeHeadChoices, shapeHeads, setShapeHeads, type HeadChoice } from '../../frameCommands';
+  import { LAYER_MENUS, LAYER_ICON, LAYER_LABEL, layerSteps, applyLayerStep, hasWrapGap, pictureCm, flipPicture, positionFields, replacePicture, selectedFrame, resetPictureSize, resetPicture, pictureScale, setPictureScale, rotatePicture, selectedPicture, setPictureRotation, gapFields, setFrameWrap, cropFields, setPictureSize, WRAP_CHOICES, wrapChoice, wrapIcon, wrapLabel, type WrapChoice, shapeHeadChoices, shapeHeads, setShapeHeads, type HeadChoice } from '../../frameCommands';
   import type { ShapeKind, TextVAlign } from '../../../editor/extensions/textBox';
   import { t } from '../../../i18n/i18n.svelte';
 
@@ -93,11 +93,8 @@
   const setBorder = (b: Partial<PictureBorder> | null) =>
     setPic({ border: b ? asPictureBorder({ widthPt: 0.75, color: '#000000', dash: null, ...look.border, ...b }) : null });
 
-  // The frame's anchor and its offsets as it stands, which a frame in the line has none of.
+  // The selected frame, for the Position menu and a box's own attrs.
   const place = $derived(tick >= 0 ? selectedFrame(editor) : null);
-  const anchor = $derived(place ? frameAnchor(place.node.attrs) : 'char');
-  const offsets = $derived(tick >= 0 && place ? shownFrameOffsets(editor) : null);
-  const fromFree = $derived(!!offsets && anchor !== 'page' && place?.node.attrs.wrap === 'through');
 
   // A box's own fill effects and inner margin, read off the box as the selection stands.
   const box = $derived(which === 'shape' && place?.node.type.name === 'textBox' ? place.node.attrs : null);
@@ -158,38 +155,15 @@
       {/if}
     </div>
   {/each}
-</RibbonGroup>
-
-<div class="ribbon-sep"></div>
-
-<RibbonGroup label={t().image.position}>
-  <div class="gap-grid">
-    <label class="field" data-cmd="frameAnchor">
-      <span>{t().image.anchor}</span>
-      <select value={place ? frameAnchor(place.node.attrs) : 'char'} disabled={!place}
-        onchange={(e) => setFrameAnchor(editor, (e.currentTarget as HTMLSelectElement).value as FrameAnchor)}>
-        <option value="char">{t().image.anchorChar}</option>
-        <option value="paragraph">{t().image.anchorPara}</option>
-        {#if which === 'picture'}<option value="page">{t().image.anchorPage}</option>{/if}
-      </select>
-    </label>
-    <!-- A float stands in its text's flow, which places it below its anchor's line whatever a page offset says. -->
-    <label class="field" data-cmd="framePos-from" title={fromFree ? undefined : t().image.posFromNeedsFree}>
-      <span>{t().image.posFrom}</span>
-      <select value={place ? frameFrom(place.node.attrs) : 'paragraph'} disabled={!fromFree}
-        onchange={(e) => setFrameFrom(editor, (e.currentTarget as HTMLSelectElement).value as FrameFrom)}>
-        <option value="paragraph">{t().image.fromParagraph}</option>
-        <option value="margin">{t().image.fromMargin}</option>
-        <option value="page">{t().image.fromPage}</option>
-      </select>
-    </label>
-    {#each [['wrapOffset', 'posHorizontal', 'x'], ['wrapOffsetY', 'posVertical', 'y']] as const as [key, label, axis]}
-      <label class="field" data-cmd={`framePos-${axis}`}>
-        <span>{withUnit(t().toolbarExpanded.hfField(t().image[label]))}</span>
-        <input type="number" {...lengthAttrs(offsets ? offsets[axis] : null, -100, 100)} disabled={!offsets}
-          onchange={(e) => setFrameOffset(editor, key, (e.currentTarget as HTMLInputElement).value)} />
-      </label>
-    {/each}
+  <!-- Anchor, reference and offsets: rarely set, so a menu keeps them out of the strip. -->
+  <div class="rb-menu-wrap" use:clickOutside={'positionMenu'}>
+    <RibbonButton variant="big" icon="anchor" cmd="positionMenu" label={t().image.position} title={t().image.position}
+      disabled={!place} caret active={isMenuOpen('positionMenu')} onclick={() => toggleMenu('positionMenu')} />
+    {#if isMenuOpen('positionMenu')}
+      <div class="ribbon-menu" use:anchored role="menu">
+        <MenuFields fields={tick >= 0 ? positionFields(editor, which) : []} />
+      </div>
+    {/if}
   </div>
 </RibbonGroup>
 
