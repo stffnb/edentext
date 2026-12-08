@@ -34,9 +34,16 @@
   function onWindowClick(e: MouseEvent) {
     if (open && host && !host.contains(e.target as HTMLElement)) open = false;
   }
+  // Escape anywhere: WebKit does not focus a clicked button, so the keys may be in the page.
+  function onKeydown(e: KeyboardEvent) {
+    if (e.key !== 'Escape' || !open) return;
+    const inside = !!host?.contains(document.activeElement);
+    open = false;
+    if (inside) btn?.focus();
+  }
 </script>
 
-<svelte:window onclick={onWindowClick} />
+<svelte:window onclick={onWindowClick} onkeydown={onKeydown} />
 
 <div class="shape-picker" bind:this={host}>
   <button

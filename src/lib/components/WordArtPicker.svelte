@@ -37,15 +37,19 @@
   function onWindowClick(e: MouseEvent) {
     if (open && host && !e.composedPath().includes(host)) close();
   }
+  // Escape anywhere: WebKit does not focus a clicked button, so the keys may be in the page.
   function onKeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape' && open) { e.stopPropagation(); close(); btn?.focus(); }
+    if (e.key !== 'Escape' || !open) return;
+    const inside = !!host?.contains(document.activeElement);
+    e.stopPropagation();
+    close();
+    if (inside) btn?.focus();
   }
 </script>
 
-<svelte:window onclick={onWindowClick} />
+<svelte:window onclick={onWindowClick} onkeydown={onKeydown} />
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="wordart-picker" bind:this={host} onkeydown={onKeydown}>
+<div class="wordart-picker" bind:this={host}>
   <button class="wordart-btn" class:compact bind:this={btn} disabled={!editor} title={t().ribbon.wordArtTip} aria-label={t().ribbon.wordArtTip}
     aria-haspopup="true" aria-expanded={open} onclick={() => { if (open) close(); else { open = true; place(); } }}>
     <span class="wordart-icon" aria-hidden="true">A</span>
