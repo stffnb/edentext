@@ -81,18 +81,22 @@ function canonNoteIds(doc: N): void {
 
 // A frame's stacking rank compares as its place in the stack: LibreOffice numbers every
 // object afresh on save, ties in document order, which is how the editor breaks them.
-// An inline frame overlaps nothing, and DOCX gives it no rank at all.
+// An inline frame overlaps nothing, and DOCX gives it no rank at all. The importers keep the
+// order only among frames a few paragraphs apart (stackRank), so it is ranked per top-level block.
 let frameRanks = new WeakMap<object, number>();
 function canonFrameOrder(doc: N): void {
-  const frames: N[] = [];
-  (function walk(n: N) {
-    if ((n.type === 'image' || n.type === 'textBox' || n.type === 'frameGroup') && (n.attrs?.wrap ?? 'inline') !== 'inline') frames.push(n);
-    // A group's members stack within it, as one frame among the others.
-    if (n.type !== 'frameGroup') for (const c of n.content ?? []) walk(c);
-  })(doc);
+  frameRanks = new WeakMap();
   const z = (n: N) => Number(n.attrs?.zIndex) || 0;
-  frameRanks = new WeakMap(frames.map((n, i) => ({ n, i })).sort((a, b) => z(a.n) - z(b.n) || a.i - b.i)
-    .map(({ n }, k) => [n, k]));
+  for (const block of doc.content ?? []) {
+    const frames: N[] = [];
+    (function walk(n: N) {
+      if ((n.type === 'image' || n.type === 'textBox' || n.type === 'frameGroup') && (n.attrs?.wrap ?? 'inline') !== 'inline') frames.push(n);
+      // A group's members stack within it, as one frame among the others.
+      if (n.type !== 'frameGroup') for (const c of n.content ?? []) walk(c);
+    })(block);
+    frames.map((n, i) => ({ n, i })).sort((a, b) => z(a.n) - z(b.n) || a.i - b.i)
+      .forEach(({ n }, k) => frameRanks.set(n, k));
+  }
 }
 
 export function normalize(node: N): N {
