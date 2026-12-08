@@ -277,9 +277,20 @@
   <div class="ribbon-sep"></div>
 
   <RibbonGroup label={t().image.rotate}>
-    <div class="rb-col">
-      <RibbonButton variant="small" icon="rotateRight" cmd="picture-rotateRight" label={t().image.rotateRight} title={t().image.rotateRight} disabled={!pic} onclick={() => rotatePicture(editor, 90)} />
-      <RibbonButton variant="small" icon="rotateLeft" cmd="picture-rotateLeft" label={t().image.rotateLeft} title={t().image.rotateLeft} disabled={!pic} onclick={() => rotatePicture(editor, -90)} />
+    <!-- Split: the button turns right a quarter, its menu either way. -->
+    <div class="rb-menu-wrap" use:clickOutside={'rotateMenu'}>
+      <RibbonButton variant="big" icon="rotateRight" cmd="picture-rotateRight" label={t().image.rotate} title={t().image.rotateRight} disabled={!pic} onclick={() => rotatePicture(editor, 90)}
+        caret caretPrimary caretCmd="rotateMenu" caretTitle={t().image.rotate} caretActive={isMenuOpen('rotateMenu')} onCaret={() => toggleMenu('rotateMenu')} />
+      {#if isMenuOpen('rotateMenu')}
+        <div class="ribbon-menu" use:anchored role="menu">
+          <button role="menuitem" disabled={!pic} onclick={() => { closeMenu(); rotatePicture(editor, 90); }}>
+            <Icon name="rotateRight" size={16} />{t().image.rotateRight}
+          </button>
+          <button role="menuitem" data-cmd="picture-rotateLeft" disabled={!pic} onclick={() => { closeMenu(); rotatePicture(editor, -90); }}>
+            <Icon name="rotateLeft" size={16} />{t().image.rotateLeft}
+          </button>
+        </div>
+      {/if}
     </div>
     <div class="rb-col">
       <RibbonButton variant="small" icon="flipVertical" cmd="picture-flipVertical" label={t().image.flipVertical} title={t().image.flipVertical} active={!!pic?.flipV} disabled={!pic} onclick={() => flipPicture(editor, 'flipV')} />
