@@ -30,6 +30,15 @@ export const BIB_COMMON_TYPES = [
 // `fields` record untouched, so a round trip keeps them.
 export const BIB_FIELDS = ['author', 'title', 'year', 'publisher', 'journal', 'pages', 'url'] as const;
 
+// Every field ODF has an attribute for (text:bibliography-mark): what an imported record
+// may carry, since the ODT export writes each field as an attribute of its own name.
+export const ODF_BIB_FIELDS = [
+  'address', 'annote', 'author', 'booktitle', 'chapter', 'edition', 'editor', 'howpublished',
+  'institution', 'journal', 'month', 'note', 'number', 'organizations', 'pages', 'publisher',
+  'school', 'series', 'title', 'report-type', 'volume', 'year', 'url', 'isbn', 'issn',
+  'custom1', 'custom2', 'custom3', 'custom4', 'custom5',
+] as const;
+
 // ODF field name → the <b:Source> child Word writes for it. Word has no slot for the
 // rest, which therefore only survive the ODF leg.
 export const DOCX_BIB_FIELD: Record<string, string> = {
