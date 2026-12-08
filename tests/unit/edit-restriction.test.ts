@@ -53,6 +53,25 @@ describe('Restrict Editing round trip', () => {
     expect(settings.match(/<w:documentProtection\b/g)).toHaveLength(1);
   });
 
+  // Converting back and forth keeps each protection and its DOCX hash, so the password still
+  // opens it; our own key only lives in ODT. A carried protection only lives in DOCX.
+  const lockWord = ` w:edit="trackedChanges" w:enforcement="1"${word}`;
+  it.each([
+    ...restrictions.map((r) => ({ restriction: r, lock: null })),
+    { restriction: null, lock: { key: 'a2V5a2V5a2V5a2V5a2V5a2V5a2V5', word: lockWord } },
+    { restriction: null, lock: { word: lockWord } },
+  ])('keeps $restriction.mode $lock through ODT → DOCX → ODT → DOCX', async ({ restriction, lock }) => {
+    let r: N = { content: doc, recordLock: lock, editRestriction: restriction, docxProtection: null };
+    for (const fmt of ['odt', 'docx', 'odt', 'docx']) {
+      const args = [r.content, ...Array(21).fill(undefined), r.recordLock, undefined, undefined, undefined, r.docxProtection, r.editRestriction];
+      r = fmt === 'odt' ? importOdt(await (buildOdt as N)(...args)) : importDocx(await (buildDocx as N)(...args));
+      expect(r.editRestriction?.mode).toBe(restriction?.mode);
+      expect(r.editRestriction?.word).toBe(restriction?.word);
+      expect(r.recordLock ? r.recordLock.word : null).toBe(lock ? lock.word : null);
+      expect(r.docxProtection).toBeFalsy();
+    }
+  });
+
   // LibreOffice's own forms of two of the modes (probed: its reading of a DOCX's).
   it('reads LibreOffice\'s form protection and "open read-only"', async () => {
     const plain = await (buildOdt as N)(doc);

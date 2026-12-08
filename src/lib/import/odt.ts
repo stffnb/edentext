@@ -3193,9 +3193,14 @@ function convertDateTimeField(e: Element, ctx: Ctx): Node | null {
 }
 
 // A key too short for a hash is what LibreOffice stands in for a DOCX protection without one.
+// Our own item keeps a DOCX file's hash (w:documentProtection), which LibreOffice ignores.
 function odfRecordLock(files: Record<string, Uint8Array>): RecordLock | null {
-  const key = /RedlineProtectionKey"[^>]*>([^<]+)</.exec(files['settings.xml'] ? strFromU8(files['settings.xml']) : '')?.[1];
-  return key ? (atob(key).length >= 20 ? { key } : {}) : null;
+  const xml = files['settings.xml'] ? strFromU8(files['settings.xml']) : '';
+  const key = /RedlineProtectionKey"[^>]*>([^<]+)</.exec(xml)?.[1];
+  const word = /EdentextRecordLockWord"[^>]*>([^<]+)</.exec(xml)?.[1]?.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
+  const own = word && /^( w:\w+="[^"<]*")+$/.test(word) ? { word } : {};
+  if (!key) return word ? own : null;
+  return atob(key).length >= 20 ? { key, ...own } : own;
 }
 
 // Our own items name the mode and its password; else LibreOffice's form protection and

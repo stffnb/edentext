@@ -63,6 +63,8 @@ protection (probed; it drops comments and the hash) — plus our own items, whic
 ignores: `EdentextEditRestriction` (the mode), `EdentextEditRestrictionKey` and
 `EdentextEditRestrictionWord`. A file without ours reads `ProtectForm` as forms and
 `LoadReadonly` as read only, both without a password.
+A record lock's DOCX hash goes into `EdentextRecordLockWord` beside `RedlineProtectionKey`, so a
+password set here or read from a DOCX still opens it after a trip through ODT.
 
 ## Not modelled
 
