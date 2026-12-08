@@ -7,7 +7,7 @@
   import IslandMenu from './IslandMenu.svelte';
   import LanguagePicker from '../LanguagePicker.svelte';
   import GrammarToggle from '../GrammarToggle.svelte';
-  import { closeMenu } from '../ribbon/menu.svelte';
+  import { closeMenu, isMenuOpen } from '../ribbon/menu.svelte';
   import { allComments, deleteComments, resolveComments, goToMarkup, hasRevisions, settleAll, settleHere, shownStats, toggleRecordChanges } from '../reviewItems';
   import type { TextStats } from '../../utils/wordCount';
   import type { DocumentLanguage } from '../../storage/documentLanguage';
@@ -22,6 +22,8 @@
   import { OPEN_THESAURUS_EVENT } from '../../spell/thesaurus';
   import { shortcutHint } from '../../editor/shortcuts';
   import { t } from '../../i18n/i18n.svelte';
+  import { readabilityRows } from '../readabilityRows';
+  import { accessibilityOpen, setAccessibilityOpen } from '../accessibilityCheck.svelte';
 
   // The Review category, as the ribbon's Review tab.
   let { editor, tick, documentLanguage, documentLanguageOther, onLanguage, onAutoCorrect, onNewComment, onReviewSettings }: {
@@ -68,6 +70,9 @@
     return empty ? null : shownStats(editor.state.doc, from, to);
   });
 
+  // Worked out only while the panel is open: it reads every paragraph.
+  let readRows = $derived(tick >= 0 && editor && isMenuOpen('wordCount') ? readabilityRows(editor.state.doc, documentLanguage) : []);
+
   const ROWS = (s: TextStats) => [
     { label: t().status.wordsLabel, value: s.words },
     { label: t().status.charsWithSpaces, value: s.charsWithSpaces },
@@ -108,7 +113,14 @@
     {#each ROWS(stats) as r}
       <div class="stat"><span>{r.label}</span><b>{t().status.num(r.value)}</b></div>
     {/each}
+    {#if readRows.length}
+      <div class="im-label">{t().status.readability}</div>
+      {#each readRows as r}
+        <div class="stat" title={r.hint}><span>{r.label}</span><b>{r.value}</b></div>
+      {/each}
+    {/if}
   </IslandMenu>
+  <IslandButton icon="accessibility" cmd="accessibilityCheck" title={t().accessibility.check} active={accessibilityOpen()} onclick={() => setAccessibilityOpen(!accessibilityOpen())} />
   <IslandButton icon="autoCorrect" cmd="autoCorrect" title={t().autoCorrect.title} disabled={!onAutoCorrect} onclick={() => onAutoCorrect?.()} />
 </div>
 

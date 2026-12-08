@@ -501,6 +501,7 @@ const RIBBON: Record<string, Entry> = {
   citation: same('bibliographyEntry'), citationStyle: same('bibliographyEntry'), manageSources: same('bibliographyEntry'),
   caption: same('sequenceField'), indexEntry: same('indexEntry'),
   thesaurus: na('the model knows synonyms itself'), wordCount: na('the model reads the text and the page count'),
+  accessibilityCheck: todo('the accessibility check (utils/accessibility.ts); no tool reads its findings yet, the model sees alt text, headings and tables itself'),
   autoCorrect: UI, newComment: same('mark:comment'), commentPlace: UI, prevComment: UI, nextComment: UI,
   commentsAll: UI, resolveAllComments: same('mark:comment.resolved'),
   deleteAllComments: check([['add_comment', { paragraph: 1, text: 'A' }], ['add_comment', { paragraph: 1, find: 'world', text: 'B' }], ['resolve_comment', { comment: 1, delete: true }]],

@@ -177,6 +177,8 @@ export const STROKED = {
   lineNumbers: ['M6 3h8.5M6 6.5h8.5M6 10h8.5M6 13.5h8.5', 'M2 2.2h1.1v3.3M1.6 5.5h1.9', 'M1.5 9.6c.2-.4.6-.5 1-.4.5.1.6.6.3 1L1.6 11.6h1.9'],
   foldMarks: ['M4.5 2h9v12h-9z', 'M1.5 5h2M1.5 8.2h2.8M1.5 11.4h2'],
   wordCount: ['M2.5 2.5h11v11h-11z', 'M5 6h6M5 9h4'],
+  // A figure in a ring, the accessibility check's glyph in both word processors.
+  accessibility: ['M8 14.5A6.5 6.5 0 1 0 8 1.5a6.5 6.5 0 0 0 0 13z', 'M8 5.1a.85.85 0 1 0 0-1.7.85.85 0 0 0 0 1.7z', 'M4.75 6.4 8 7.1l3.25-.7', 'M8 7.1v2.4l-1.9 3M8 9.5l1.9 3'],
   // An open book, the glyph both word processors give the thesaurus.
   thesaurus: ['M8 4.5C6.5 3.4 4.4 3.1 2.2 3.3v9c2.2-.2 4.3.1 5.8 1.2 1.5-1.1 3.6-1.4 5.8-1.2v-9c-2.2-.2-4.3.1-5.8 1.2z', 'M8 4.5v9'],
   // A speech bubble with its tail, the shape both word processors use for a comment.

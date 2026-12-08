@@ -24,6 +24,8 @@
   import { OPEN_THESAURUS_EVENT } from '../../../spell/thesaurus';
   import { shortcutHint } from '../../../editor/shortcuts';
   import { t } from '../../../i18n/i18n.svelte';
+  import { accessibilityOpen, setAccessibilityOpen } from '../../accessibilityCheck.svelte';
+  import { readabilityRows } from '../../readabilityRows';
 
   let { editor, tick, documentLanguage, documentLanguageOther, onLanguage, onAutoCorrect, onNewComment, onReviewSettings }: {
     editor: Editor | null;
@@ -72,6 +74,9 @@
     return empty ? null : shownStats(editor.state.doc, from, to);
   });
 
+  // Worked out only while the panel is open: it reads every paragraph.
+  let readRows = $derived(tick >= 0 && editor && isMenuOpen('wordCount') ? readabilityRows(editor.state.doc, documentLanguage) : []);
+
   const ROWS = (s: TextStats) => [
     { label: t().status.wordsLabel, value: s.words },
     { label: t().status.charsWithSpaces, value: s.charsWithSpaces },
@@ -114,9 +119,24 @@
         {#each ROWS(stats) as r}
           <div class="stat"><span>{r.label}</span><b>{t().status.num(r.value)}</b></div>
         {/each}
+        {#if readRows.length}
+          <div class="rb-menu-label">{t().status.readability}</div>
+          {#each readRows as r}
+            <div class="stat" title={r.hint}><span>{r.label}</span><b>{r.value}</b></div>
+          {/each}
+        {/if}
       </div>
     {/if}
   </div>
+  <RibbonButton
+    variant="big"
+    icon="accessibility"
+    cmd="accessibilityCheck"
+    label={t().accessibility.check}
+    title={t().accessibility.checkHint}
+    active={accessibilityOpen()}
+    onclick={() => setAccessibilityOpen(!accessibilityOpen())}
+  />
   <RibbonButton
     variant="big"
     icon="autoCorrect"

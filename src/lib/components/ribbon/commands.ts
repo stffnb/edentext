@@ -177,6 +177,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
 
   c('review', 'thesaurus', (m) => m.thesaurus.title),
   c('review', 'wordCount', (m) => m.status.statistics),
+  c('review', 'accessibilityCheck', (m) => m.accessibility.check),
   c('review', 'autoCorrect', (m) => m.ribbon.autoCorrect),
   c('review', 'newComment', (m) => m.comments.newComment),
   c('review', 'commentPlace', (m) => m.comments.showPane),

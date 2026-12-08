@@ -110,6 +110,9 @@
   import { collabSettings } from './lib/storage/collab.svelte';
   import { statusStrip } from './lib/components/statusStrip';
   import RevisionsPane from './lib/components/RevisionsPane.svelte';
+  import AccessibilityPane from './lib/components/AccessibilityPane.svelte';
+  import { readabilityRows } from './lib/components/readabilityRows';
+  import { accessibilityOpen, setAccessibilityOpen } from './lib/components/accessibilityCheck.svelte';
   import ConnectorLayer from './lib/components/ConnectorLayer.svelte';
   import NavigatorPane from './lib/components/NavigatorPane.svelte';
   import type { PageBox } from './lib/utils/pageStrip';
@@ -333,6 +336,8 @@
   // below persists it and switches the shared spell controller (loads the dict).
   let documentLanguage: DocumentLanguage = $state(loadDocumentLanguage());
   let documentLanguageOther: string | null = $state(loadDocumentLanguageOther());
+  // Worked out only while the word count panel is open: it reads every paragraph.
+  let readRows = $derived.by(() => (tick >= 0 && editor && wordCountOpen ? readabilityRows(editor.state.doc, documentLanguage) : []));
   function setDocumentLanguage(code: DocumentLanguage) {
     ({ main: documentLanguage, other: documentLanguageOther } = pickDocumentLanguage(documentLanguage, documentLanguageOther, code));
   }
@@ -2984,6 +2989,9 @@
   {#if inSession && chatOpen()}
     <ChatPane {editor} onClose={() => setChatOpen(false)} />
   {/if}
+  {#if accessibilityOpen()}
+    <AccessibilityPane {editor} {tick} title={docProps.title} language={documentLanguage} onProperties={() => (docPropsOpen = true)} onClose={() => setAccessibilityOpen(false)} />
+  {/if}
   {#if commentsInPane() || draftInPane}
     <CommentsPane {editor} {tick} author={authorName()} onClose={() => setShowComments(false)} />
   {/if}
@@ -3035,6 +3043,13 @@
             <div class="wc-row"><span>{t().status.charsNoSpaces}</span><span>{t().status.num(docStats.charsNoSpaces)}</span></div>
             <div class="wc-row"><span>{t().status.paragraphs}</span><span>{t().status.num(docStats.paragraphs)}</span></div>
             <div class="wc-row"><span>{t().status.pages}</span><span>{t().status.num(numPages)}</span></div>
+            {#if readRows.length}
+              <div class="wc-divider"></div>
+              <div class="wc-section">{t().status.readability}</div>
+              {#each readRows as r}
+                <div class="wc-row" title={r.hint}><span>{r.label}</span><span>{r.value}</span></div>
+              {/each}
+            {/if}
           </div>
         {/if}
       </div>
