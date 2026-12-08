@@ -68,12 +68,17 @@ describe('a numbering prefix and suffix', () => {
     expect(affixes(doc)).toEqual(want);
     expect((await roundTrips(doc)).map(affixes)).toEqual([want, want]);
   });
-  it('reads ODF num-prefix and num-suffix', async () => {
+  // LibreOffice leaves an empty suffix out, which ODF reads as none.
+  it.each([
+    ['style:num-suffix="" style:num-format="1"', null],
+    ['style:num-format="1"', null],
+    ['style:num-format="a"', 'lower-alpha'],
+  ])('reads ODF num-prefix and num-suffix: %s', async (attrs, listStyleType) => {
     const xml = `<office:document-content ${ODF_NS} office:version="1.3"><office:automatic-styles><text:list-style style:name="L1">`
-      + '<text:list-level-style-number text:level="1" style:num-prefix="§ " style:num-suffix="" style:num-format="1"/></text:list-style></office:automatic-styles>'
+      + `<text:list-level-style-number text:level="1" style:num-prefix="§ " ${attrs}/></text:list-style></office:automatic-styles>`
       + '<office:body><office:text><text:list text:style-name="L1"><text:list-item><text:p>one</text:p></text:list-item></text:list></office:text></office:body></office:document-content>';
     const doc = (await importOdt(zipSync({ mimetype: strToU8('application/vnd.oasis.opendocument.text'), 'content.xml': strToU8(xml) }))).content;
-    expect(affixes(doc)).toEqual({ listStyleType: null, numPrefix: '§ ', numSuffix: '' });
+    expect(affixes(doc)).toEqual({ listStyleType, numPrefix: '§ ', numSuffix: '' });
   });
 });
 

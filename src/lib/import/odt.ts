@@ -2701,7 +2701,7 @@ function listStyleFromOdf(name: string, el: Element, builtin?: boolean, resolver
       if (parseInt(def.getAttributeNS(NS.text, 'display-levels') ?? '1', 10) > 1) multilevel = true;
       const key = orderedTypeFromFormat(odfNumFormatOf(def), def.getAttributeNS(NS.style, 'num-suffix'));
       level.numType = key === 'multilevel' ? 'decimal' : key;
-      if (key !== 'multilevel') Object.assign(level, numAffixAttrs(key, def.getAttributeNS(NS.style, 'num-prefix'), def.getAttributeNS(NS.style, 'num-suffix')));
+      if (key !== 'multilevel') Object.assign(level, numAffixAttrs(key, def.getAttributeNS(NS.style, 'num-prefix'), def.getAttributeNS(NS.style, 'num-suffix') ?? ''));
       const sv = parseInt(def.getAttributeNS(NS.text, 'start-value') ?? '', 10);
       if (Number.isFinite(sv) && sv >= 0 && sv !== 1) level.startAt = sv;
     } else {
@@ -4474,7 +4474,7 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
     if (indent != null) attrs.indent = indent;
     if (listLevelRightAligned(levelDef)) attrs.markerAlign = 'right';
     Object.assign(attrs, listLevelLabel(levelDef, depth), listLevelMarker(levelDef, ctx.resolver));
-    if (renderedKey) Object.assign(attrs, numAffixAttrs(renderedKey, levelDef!.getAttributeNS(NS.style, 'num-prefix'), levelDef!.getAttributeNS(NS.style, 'num-suffix')));
+    if (renderedKey) Object.assign(attrs, numAffixAttrs(renderedKey, levelDef!.getAttributeNS(NS.style, 'num-prefix'), levelDef!.getAttributeNS(NS.style, 'num-suffix') ?? ''));
   }
   // Each restart opens a list of its own, the same but for its start.
   const { start: _s, continueNumbering: _c, ...rest } = attrs;

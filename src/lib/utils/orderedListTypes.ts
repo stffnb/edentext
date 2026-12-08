@@ -356,7 +356,8 @@ export function orderedTypeFromFormat(numFormat: string | null, numSuffix: strin
   // Each CJK format has exactly one entry, so its own suffix stands whatever the file
   // writes around the marker; the western ones come in a dot and a paren variant.
   if (byFormat.length === 1) return byFormat[0].key;
-  return byFormat.find(t => t.numSuffix === (numSuffix ?? '.'))?.key ?? DEFAULT_ORDERED_TYPE;
+  // Another suffix still keeps the format's slot; the affix attrs carry the suffix itself.
+  return (byFormat.find(t => t.numSuffix === (numSuffix ?? '.')) ?? byFormat[0])?.key ?? DEFAULT_ORDERED_TYPE;
 }
 
 const STYLE_NS = 'urn:oasis:names:tc:opendocument:xmlns:style:1.0';
