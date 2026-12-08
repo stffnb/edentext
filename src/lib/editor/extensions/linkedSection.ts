@@ -20,3 +20,14 @@ export const LinkedSection = Extension.create({
     }];
   },
 });
+
+/** Asks the app to refresh the linked section at the caret from its source. */
+export const UPDATE_LINK_EVENT = 'edentext:update-link';
+
+/** The source of the linked section the caret's top-level block belongs to, else null. */
+export function linkAtCaret(state: { selection: { $from: { depth: number; node: (d: number) => { attrs: Record<string, unknown> } } } }): string | null {
+  const { $from } = state.selection;
+  if ($from.depth < 1) return null;
+  const href = $from.node(1).attrs.linkSource;
+  return typeof href === 'string' && href ? href : null;
+}

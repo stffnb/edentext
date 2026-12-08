@@ -119,6 +119,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('insert', 'pageNumber', (m) => m.ribbon.pageNumber),
   c('insert', 'hfOptions', (m) => m.ribbon.hfOptions),
   c('insert', 'autoText', (m) => m.autoText.title),
+  c('insert', 'insertTextFromFile', (m) => m.insertFile.title),
   c('insert', 'ruby', (m) => m.ruby.title),
   c('insert', 'dropCap', (m) => m.ribbon.dropCap.title),
   c('insert', 'dropCap-none', (m) => `${m.ribbon.dropCap.title}: ${m.ribbon.dropCap.none}`, 'dropCap'),

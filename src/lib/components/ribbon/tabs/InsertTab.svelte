@@ -44,7 +44,7 @@
     hfDistances = $bindable(DEFAULT_HF_DISTANCES),
     differentFirstPage = $bindable(false),
     differentOddEven = $bindable(false),
-    onEditZone, onManageTableStyles, onAutoText,
+    onEditZone, onManageTableStyles, onAutoText, onInsertFile,
   }: {
     editor: Editor | null;
     tick: number;
@@ -58,6 +58,7 @@
     onEditZone?: (zone: HfZone) => void;
     onManageTableStyles?: (family: StyleFamily) => void;
     onAutoText?: () => void;
+    onInsertFile?: () => void;
   } = $props();
 
   let rubyOpen = $state(false);
@@ -283,6 +284,15 @@
     title={t().autoText.title}
     disabled={!editor || !onAutoText}
     onclick={() => onAutoText?.()}
+  />
+  <RibbonButton
+    variant="big"
+    icon="doc"
+    cmd="insertTextFromFile"
+    label={t().insertFile.menu}
+    title={t().insertFile.title}
+    disabled={!editor || !onInsertFile}
+    onclick={() => onInsertFile?.()}
   />
   <RibbonButton
     variant="big"

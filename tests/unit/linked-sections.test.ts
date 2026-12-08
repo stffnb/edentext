@@ -6,6 +6,8 @@ import { importOdt } from '../../src/lib/import/odt';
 import { importDocx } from '../../src/lib/import/docx';
 import { DEFAULT_MARGINS } from '../../src/lib/storage/pageMargins';
 import { linkDocName } from '../../src/lib/utils/linkedSections';
+import { insertableBlocks, linkedRunAround, mergeStylesByName } from '../../src/lib/utils/insertDocument';
+import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
 
 type N = { type: string; attrs?: Record<string, unknown>; content?: N[]; text?: string };
 const p = (text: string, linkSource?: string): N => ({ type: 'paragraph', ...(linkSource ? { attrs: { linkSource } } : {}), content: [{ type: 'text', text }] });
@@ -55,5 +57,25 @@ describe('linked sections (master documents)', () => {
     expect(links(back)).toEqual([['Cached part', '../part1.odt'], ['Master', null]]);
     expect(linkDocName('../part1.odt')).toBe('part1');
     expect(linkDocName('C:\\docs\\Chapter%201.docx')).toBe('Chapter 1');
+  });
+
+  it('inserts another document as a copy or a link, merging its styles by name', () => {
+    const mine = builtinStyleSheet();
+    const theirs = builtinStyleSheet();
+    const own = Object.keys(mine.paragraph)[0];
+    theirs.paragraph = { ...theirs.paragraph, [own]: { ...theirs.paragraph[own], text: { fontSizePt: 30 } } as never, Quote2: theirs.paragraph[own] };
+    const merged = mergeStylesByName(mine, theirs);
+    expect(merged.paragraph[own]).toEqual(mine.paragraph[own]);
+    expect(merged.paragraph.Quote2).toBeTruthy();
+
+    const source = [{ type: 'paragraph', attrs: { sectionBreak: true } }, { type: 'table' }, { type: 'noteSection' }];
+    const copy = insertableBlocks(source as never, null);
+    expect(copy.map((b) => b.type)).toEqual(['paragraph', 'table']);
+    expect(copy[0].attrs).not.toHaveProperty('sectionBreak');
+    const linked = insertableBlocks(source as never, 'a.odt');
+    expect(linked.map((b) => b.attrs?.linkSource)).toEqual(['a.odt', 'a.odt']);
+    const around = [{ type: 'paragraph' }, ...linked, { type: 'paragraph' }];
+    expect(linkedRunAround(around as never, 2)).toEqual({ from: 1, to: 3, href: 'a.odt' });
+    expect(linkedRunAround(around as never, 0)).toBeNull();
   });
 });

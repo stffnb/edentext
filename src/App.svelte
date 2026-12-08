@@ -25,7 +25,7 @@
   import { exportPdf, printPdf, printRaster } from './lib/export/pdf';
   import { supportsFsAccess, saveDocument, openOdt, allowWrite, protect, mimeOf } from './lib/export/saveFile';
   import { desktopPrintToPdf, takeOpenedFile } from './lib/storage/desktopFiles';
-  import { IDB_SRC, imageKey, lackedKeys, mapSrcs, showWaitingWith, untilHeld, withHeldImages } from './lib/storage/imageStore';
+  import { IDB_SRC, imageKey, lackedKeys, mapSrcs, restoreImages, showWaitingWith, untilHeld, withHeldImages } from './lib/storage/imageStore';
   import { loadRecentFiles, rememberRecentFile, readRecentFile, forgetRecentFile, forgetRecentFiles, pruneRecentFiles, getHandle, type RecentFile } from './lib/storage/recentFiles';
   import { isProtected, decryptPackage, WRONG_PASSWORD } from './lib/crypto/protect';
   import { convertUnsupportedImages } from './lib/import/imageFormats';
@@ -60,7 +60,7 @@
   import { RESTRICTION_BYPASS, stepToControl } from './lib/editor/extensions/editRestriction';
   import RestrictEditingDialog from './lib/components/RestrictEditingDialog.svelte';
   import { DEFAULT_NOTE_SETTINGS, type NoteSettings } from './lib/storage/noteSettings';
-  import { setFontClasses, visibleStyles, type StyleFamily, type StyleSheet } from './lib/styles/styleSheet';
+  import { mergeStoredSheet, setFontClasses, visibleStyles, type StyleFamily, type StyleSheet } from './lib/styles/styleSheet';
   import { applySetup, mergeSection, sectionCount, setupOf, withSection, withSectionProps, type DocSetup, type FirstSection } from './lib/components/sectionSetup';
   import { pageSetup } from './lib/components/pageSetupScope.svelte';
   import { loadHfDoc, saveHfDoc, hfIsEmpty, spreadMargins, HF_ZONE_KEYS, EMPTY_HF_SET, loadExtraHfSections, saveExtraHfSections, loadHfPictures, linkZones, type HfDoc, type HfZone, type HfSet, type HfZoneKey, type HfDistances } from './lib/storage/headerFooter';
@@ -110,7 +110,7 @@
   import BrowserDocumentsDialog from './lib/components/BrowserDocumentsDialog.svelte';
   import VersionHistoryDialog from './lib/components/VersionHistoryDialog.svelte';
   import ResumeCard from './lib/components/ResumeCard.svelte';
-  import { volatile } from './lib/storage/docScope';
+  import { volatile, listDocuments, storedDocument, type BrowserDocument } from './lib/storage/docScope';
   import PasswordDialog from './lib/components/PasswordDialog.svelte';
   import PromptDialog from './lib/components/PromptDialog.svelte';
   import { askComposer } from './lib/components/CommentComposer.svelte';
@@ -138,6 +138,10 @@
   import { commentDraft, OPEN_COMMENT_EVENT } from './lib/editor/extensions/comment';
   import AutoCorrectDialog from './lib/components/AutoCorrectDialog.svelte';
   import AutoTextDialog from './lib/components/AutoTextDialog.svelte';
+  import InsertFileDialog from './lib/components/InsertFileDialog.svelte';
+  import { UPDATE_LINK_EVENT } from './lib/editor/extensions/linkedSection';
+  import { insertableBlocks, linkedRunAround, mergeStylesByName } from './lib/utils/insertDocument';
+  import { linkDocName } from './lib/utils/linkedSections';
   import ThesaurusDialog from './lib/components/ThesaurusDialog.svelte';
   import { OPEN_THESAURUS_EVENT } from './lib/spell/thesaurus';
   import { OPEN_DICTATION_SETTINGS_EVENT } from './lib/storage/dictation.svelte';
@@ -531,6 +535,7 @@
   let templateGalleryOpen = $state(false);
   let autoCorrectOpen = $state(false);
   let autoTextOpen = $state(false);
+  let insertFileOpen = $state(false);
   let thesaurusOpen = $state(false);
   // Kept per browser, so the pane is back after a reload, as in both word processors.
   const navigatorOpen = $derived(navigatorSettings().open);
@@ -2077,6 +2082,97 @@
     }
   }
 
+  // Insert ▸ Text from File (utils/insertDocument.ts): another document's body and styles.
+  type Inserted = { content: TiptapNode; styles: StyleSheet | null };
+  async function documentOfFile(bytes: Uint8Array, name: string): Promise<Inserted | null> {
+    if (!editor) return null;
+    if (isProtected(bytes)) {
+      const opened = await unprotect(bytes);
+      if (!opened) return null;
+      bytes = opened.bytes;
+    }
+    const lower = name.toLowerCase();
+    const textFormat = textFormatOf(unsupportedType(bytes, lower));
+    if (textFormat) return { content: (await import('./lib/import/textFormats')).textFileContent(bytes, textFormat, editor.schema) as unknown as TiptapNode, styles: null };
+    const { result } = await importBytes(bytes, lower);
+    return { content: result.content as TiptapNode, styles: result.styles };
+  }
+  async function documentOfStore(id: string): Promise<Inserted | null> {
+    const stored = storedDocument(id);
+    if (!stored) return null;
+    await restoreImages(stored.doc);
+    return { content: stored.doc as TiptapNode, styles: stored.styles ? mergeStoredSheet(stored.styles) : null };
+  }
+  // The blocks to put in, linked to `href` or not, with the source's styles merged in by name.
+  function insertedBlocks(source: Inserted, href: string | null): TiptapNode[] {
+    if (source.styles) setStyleSheet(mergeStylesByName(styleSheet(), source.styles));
+    const { content } = repairContent(source.content as never, editor!.schema);
+    return insertableBlocks(((content as TiptapNode).content ?? []) as never, href) as TiptapNode[];
+  }
+  async function insertDocument(load: () => Promise<Inserted | null>, href: string | null) {
+    const target = editor;
+    if (!target) return;
+    try {
+      busyTask = 'loading';
+      await painted();
+      const source = await load();
+      busyTask = null;
+      if (!source) return;
+      // A link is a run of top-level blocks: inside a table or a list the text goes in as a copy.
+      const top = target.state.selection.$from.depth === 1;
+      target.chain().focus().insertContent(insertedBlocks(source, top ? href : null)).run();
+    } catch (err) {
+      busyTask = null;
+      console.error('[insert] Failed to read the file:', err);
+      alert(err instanceof Error ? localizeImportMessage(err.message) : t().dialogs.couldNotOpen);
+    }
+  }
+  const insertFromFile = (file: File, link: boolean) =>
+    insertDocument(async () => documentOfFile(new Uint8Array(await file.arrayBuffer()), file.name), link ? file.name : null);
+  const insertFromStored = (doc: BrowserDocument, link: boolean) =>
+    insertDocument(() => documentOfStore(doc.id), link ? `${doc.label}.odt` : null);
+
+  // A linked section's source: a file of that name in the recent list, else a document of
+  // that name this browser keeps.
+  async function linkSource(href: string): Promise<Inserted | null> {
+    const name = linkDocName(href).toLowerCase();
+    for (const entry of recentFiles) {
+      if (docNameOfFile(entry.name).toLowerCase() !== name) continue;
+      const r = await readRecentFile(entry.id);
+      if (r !== 'gone' && r !== 'denied') return documentOfFile(r.bytes, r.name);
+    }
+    const doc = (await listDocuments()).find((d) => !d.mine && d.label.trim().toLowerCase() === name);
+    return doc ? documentOfStore(doc.id) : null;
+  }
+  async function updateLink() {
+    const target = editor;
+    if (!target) return;
+    const { doc } = target.state;
+    const blocks = (doc.toJSON().content ?? []) as TiptapNode[];
+    const run = linkedRunAround(blocks as never, target.state.selection.$from.index(0));
+    if (!run) return;
+    try {
+      const source = await linkSource(run.href);
+      if (!source) return alert(t().insertFile.missing(linkDocName(run.href)));
+      let from = 0;
+      for (let i = 0; i < run.from; i++) from += doc.child(i).nodeSize;
+      let to = from;
+      for (let i = run.from; i < run.to; i++) to += doc.child(i).nodeSize;
+      // The source's text, as a copy of it now; the editor's undo takes it back in one step.
+      if (target.state.doc !== doc) return;
+      const nodes = insertedBlocks(source, run.href).map((b) => target.schema.nodeFromJSON(b));
+      target.view.dispatch(target.state.tr.replaceWith(from, to, nodes));
+    } catch (err) {
+      console.error('[link] Failed to update:', err);
+      alert(err instanceof Error ? localizeImportMessage(err.message) : t().dialogs.couldNotOpen);
+    }
+  }
+  $effect(() => {
+    const onUpdate = () => void updateLink();
+    window.addEventListener(UPDATE_LINK_EVENT, onUpdate);
+    return () => window.removeEventListener(UPDATE_LINK_EVENT, onUpdate);
+  });
+
   // Reopen a file from the recent list. Only a file that is really gone drops the
   // entry; a permission prompt declined or dismissed keeps it for the next try.
   async function handleOpenRecent(entry: RecentFile) {
@@ -2820,6 +2916,7 @@
       hasPassword={docProtected}
       onAutoCorrect={() => (autoCorrectOpen = true)}
       onAutoText={() => (autoTextOpen = true)}
+      onInsertFile={() => (insertFileOpen = true)}
       onNewComment={addComment}
       onReviewSettings={openReviewSettings}
       {navigatorOpen}
@@ -3179,6 +3276,7 @@
           onFind={openFind}
           onAutoCorrect={() => (autoCorrectOpen = true)}
           onAutoText={() => (autoTextOpen = true)}
+          onInsertFile={() => (insertFileOpen = true)}
           onNewComment={addComment}
           onReviewSettings={openReviewSettings}
         />
@@ -3415,6 +3513,7 @@
   <AutoCorrectDialog bind:open={autoCorrectOpen} />
   <DictationConsent />
   <AutoTextDialog bind:open={autoTextOpen} editor={activeEditor} />
+  <InsertFileDialog bind:open={insertFileOpen} onFile={(file, link) => void insertFromFile(file, link)} onDocument={(doc, link) => void insertFromStored(doc, link)} />
   <ThesaurusDialog bind:open={thesaurusOpen} editor={activeEditor} />
   <BrowserDocumentsDialog bind:open={browserDocsOpen} />
   <VersionHistoryDialog bind:open={versionsOpen} editor={editor} shared={inSession} />

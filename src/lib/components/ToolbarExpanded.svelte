@@ -56,7 +56,7 @@
     zoom = 100,
     navigatorOpen = false,
     onLanguage, onZoom, onEditZone, onDebugDump, onManageTableStyles, onNoteOptions, onHeadingNumbering,
-    onFind, onAutoCorrect, onAutoText, onNewComment, onReviewSettings, onToggleNavigator,
+    onFind, onAutoCorrect, onAutoText, onInsertFile, onNewComment, onReviewSettings, onToggleNavigator,
   }: {
     editor: Editor | null;
     tick: number;
@@ -98,6 +98,7 @@
     onFind?: (mode: 'find' | 'replace') => void;
     onAutoCorrect?: () => void;
     onAutoText?: () => void;
+    onInsertFile?: () => void;
     onNewComment?: () => void;
     onReviewSettings?: () => void;
     onToggleNavigator?: () => void;
@@ -129,7 +130,7 @@
     {:else if category === 'insert'}
       <ReadGate>
       <InsertTools {editor} {tick} {hfActive} {pageMargins} {pageOrientation} {pageFormat} bind:hfDistances bind:differentFirstPage bind:differentOddEven
-        {onEditZone} onManageTableStyles={() => onManageTableStyles?.('table')} {onAutoText} onTabsDialog={openTabs} />
+        {onEditZone} onManageTableStyles={() => onManageTableStyles?.('table')} {onAutoText} {onInsertFile} onTabsDialog={openTabs} />
       </ReadGate>
     {:else if category === 'layout'}
       <ReadGate>

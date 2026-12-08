@@ -42,7 +42,7 @@
     hfDistances = $bindable(DEFAULT_HF_DISTANCES),
     differentFirstPage = $bindable(false),
     differentOddEven = $bindable(false),
-    onEditZone, onManageTableStyles, onAutoText, onTabsDialog,
+    onEditZone, onManageTableStyles, onAutoText, onInsertFile, onTabsDialog,
   }: {
     editor: Editor | null;
     tick: number;
@@ -56,6 +56,7 @@
     onEditZone?: (zone: HfZone) => void;
     onManageTableStyles?: () => void;
     onAutoText?: () => void;
+    onInsertFile?: () => void;
     onTabsDialog?: () => void;
   } = $props();
 
@@ -198,6 +199,7 @@
 
 <div class="toolbar-group">
   <IslandButton icon="quickParts" cmd="autoText" title={t().autoText.title} disabled={!editor || !onAutoText} onclick={() => onAutoText?.()} />
+  <IslandButton icon="doc" cmd="insertTextFromFile" title={t().insertFile.menu} disabled={!editor || !onInsertFile} onclick={() => onInsertFile?.()} />
   <IslandMenu id="dropCap" icon="dropCap" cmd="dropCap" title={t().ribbon.dropCap.title} disabled={!editor}>
     <button data-cmd="dropCap-none" class:selected={!hasDropCap} onclick={() => { closeMenu(); editor?.chain().focus().setDropCap(null).run(); }}>{t().ribbon.dropCap.none}</button>
     <button data-cmd="dropCap-dropped" class:selected={hasDropCap} onclick={() => { closeMenu(); editor?.chain().focus().setDropCap({}).run(); }}>{t().ribbon.dropCap.dropped}</button>

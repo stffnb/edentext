@@ -80,6 +80,10 @@ const SCHEMA: Record<string, Entry> = {
   'paragraph.revMark': same('mark:insertion'),
   'paragraph.revFormat': check(fmt({ align: 'center' }), (doc) => !!doc.firstChild?.attrs.revFormat),
   'table.joinPrev': IMPORT,
+  // A linked section's source: set by Insert ▸ Text from File or read from a file, never written by the model.
+  'paragraph.linkSource': IMPORT,
+  'bulletList.linkSource': same('paragraph.linkSource'),
+  'table.linkSource': same('paragraph.linkSource'),
   'paragraph.lineHeight': check(css('line-height: 1.5'), para('lineHeight', '1.5')),
   'paragraph.snapToGrid': ASIAN,
   'paragraph.spaceBefore': check(css('margin-top: 6pt'), para('spaceBefore', 6)),
@@ -480,6 +484,7 @@ const RIBBON: Record<string, Entry> = {
   pageNumber: check(['set_header_footer', { zone: 'footer', html: '<p>{page} / {pages}</p>' }], () => true),
   hfOptions: check(['set_header_footer', { zone: 'header', pages: 'first', html: '<p>Title page</p>' }], () => true),
   autoText: na('the user\'s saved snippets; the model writes text itself'),
+  insertTextFromFile: na('reads a file or a stored document the user picks; the model has no access to either'),
   formControl: same('contentControl'),
   dropCap: same('paragraph.dropCap'), 'dropCap-none': same('paragraph.dropCap'), 'dropCap-dropped': same('paragraph.dropCap'), 'dropCap-options': same('paragraph.dropCap'),
   docInfoField: same('docInfoField'), indexOptions: same('tableOfContents.title'), 'docInfo-title': same('docInfoField'), 'docInfo-author': same('docInfoField'), 'docInfo-subject': same('docInfoField'),

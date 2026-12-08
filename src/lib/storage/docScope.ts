@@ -252,6 +252,15 @@ export async function listDocuments(): Promise<BrowserDocument[]> {
     .filter((d) => d.mine || d.held || !isEmpty(d.id));
 }
 
+/** Another stored document's body and its raw style sheet (Insert ▸ Text from File). */
+export function storedDocument(id: string): { doc: Json; styles: unknown } | null {
+  const doc = storedDoc(id);
+  if (!doc) return null;
+  let styles: unknown = null;
+  try { styles = JSON.parse(localStorage.getItem(keyOf(id, 'edentext-styles')) ?? 'null'); } catch { /* the built-ins then */ }
+  return { doc, styles };
+}
+
 /** This tab's document as stored, by the names `docKey` has resolved. */
 export function documentEntries(): [string, string][] {
   return [...scopedNames].flatMap((name): [string, string][] => {

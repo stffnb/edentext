@@ -36,3 +36,35 @@ a hole anyway, so macros are **carried, never executed** (`export/macros.ts`).
 Limits: a shared session does not hand macros to the others, and a `keepAsNewDocument` copy
 goes without them. Macro buttons in the text (`MACROBUTTON`) only show their text
 (`src/lib/import/CLAUDE.md`). A converted `.doc`'s VBA never arrives here.
+
+## Master documents: Insert ▸ Text from File
+
+`InsertFileDialog.svelte` (Insert tab, the island's Insert tools, command search) takes a file
+(any format File ▸ Open reads) or one of the documents this browser keeps
+(`docScope.storedDocument`, pictures back from the image store), and `App.svelte` puts its
+body in at the caret (`utils/insertDocument.ts`): section marks and the note section are
+dropped (the marks index the target's header/footer sets), and the source's styles are merged
+by name as Word does, a name both have keeping this document's (`mergeStylesByName`).
+
+- **As a link** the inserted top-level blocks carry `linkSource` (`extensions/linkedSection.ts`,
+  `utils/linkedSections.ts`): a run of blocks naming one source is one linked section, shown by
+  a thin bar in the left margin, which takes no room. Inside a table or list the text goes in
+  as a copy. A file is linked by its name, a stored document as `<its name>.odt`.
+- **Update Link** (context menu, in a linked section) looks the source up by its name without
+  folder or extension (`linkDocName`): a file of that name in the recent list (its handle),
+  else a stored document of that name; it replaces the run in one undo step, else says the
+  source is not among the documents.
+- **ODT**: a `<text:section text:name="Link<n>">` with `<text:section-source xlink:href>`
+  first (`replaceLinkedSections`/`applyLinkedSections`, sentinel U+E05A, after the columns
+  pass); the importer reads any section with a source onto its blocks (`sectionSource`).
+  An ODF master document (`.odm`, its subdocuments as such sections) opens with their cached
+  text, unbound like a template; Save asks for a format and an `.odt` keeps the links.
+- **DOCX**: an INCLUDETEXT field opening before the run's first paragraph's text and closing
+  after its last one's (`markLinkedSections`/`applyLinkedSectionsDocx`); the importer finds
+  outermost INCLUDETEXT fields across body elements (`includeTextSpans`) and converts each run
+  apart. One inside a single paragraph arrives as a foreign field, whose result goes back in
+  as plain text (`unwrapIncludeText`).
+
+Limits: the cached text is all the editor shows; nothing is reloaded on open. A link whose
+run starts or ends with a table or a list has its DOCX field around the paragraphs only, and
+one without any paragraph has none. Notes of an inserted document are not carried over.

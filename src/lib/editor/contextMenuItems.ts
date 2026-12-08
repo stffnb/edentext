@@ -39,6 +39,7 @@ import { aiEnabled, aiHostOff, OPEN_AI_CHAT_EVENT } from '../storage/ai.svelte';
 import { COMMANDS } from '../ai/commands';
 import { reading } from '../collab/reading.svelte';
 import { restrictionMode } from '../storage/editRestriction.svelte';
+import { UPDATE_LINK_EVENT, linkAtCaret } from './extensions/linkedSection';
 
 // The right-click menu's contents, the usual text menu mapped onto this editor. Pure
 // data + closures — ContextMenu.svelte only renders it.
@@ -243,6 +244,10 @@ export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; g
       disabled: !editor.can().startCommentDraft(),
       run: () => window.dispatchEvent(new CustomEvent(OPEN_COMMENT_EVENT)),
     });
+  }
+  // In a linked section (Insert ▸ Text from File), its text again from the source.
+  if (body && linkAtCaret(editor.state)) {
+    entries.push({ kind: 'item', label: t().insertFile.updateLink, run: () => window.dispatchEvent(new CustomEvent(UPDATE_LINK_EVENT)) });
   }
   entries.push({
     kind: 'item',
