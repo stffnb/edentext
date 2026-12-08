@@ -1,56 +1,97 @@
 # Charts
 
-The editor has no chart model. An imported chart is an `image` node: the picture is what
-the page shows, prints and copies, and the chart itself rides the node's `object`
-attribute (`utils/embeddedObject.ts`) so a save in its own format writes it back.
+A chart is an `image` node: the picture is what the page shows, prints and copies. Two
+attributes make it a chart. `object` (`utils/embeddedObject.ts`) holds the parts of a chart
+imported from a file, kept as they came so a save in that format writes them back. `chart`
+(`utils/chartData.ts`) holds the chart's table: kind (column, bar, line, area, pie), stacked,
+title, legend, categories and series (name, colour, values, `null` a gap). A chart the editor
+made has only `chart`; one imported has `object`, and `chart` too where its data can be read.
+
+## Insert and edit
+
+- Insert ▸ Chart (ribbon, island, command search) opens `ChartDialog.svelte` (mounted by
+  `EventDialogs.svelte`, `OPEN_CHART_DIALOG_EVENT`, `editor/chart.ts`): type, title, legend,
+  stacked, a grid of categories (rows) by series (columns) with add/remove, a colour per
+  series through `ColorPicker`, and a live preview. A new chart starts from a sample table
+  (`sampleChart`), 12 × 7.5 cm, in the line at the selection.
+- A double-click on the picture (`ImageView`) or Edit Chart… in its context menu reopens the
+  dialog on it. Applying redraws the picture at the frame's size from the table and drops
+  `object`: the file's parts no longer match, so the export builds the chart afresh.
+- A value is read with a comma or a point as decimal mark; anything else is a gap. A pie
+  draws the first series only (the dialog says so), its slices in the accent cycle.
+- The table travels in the clipboard HTML (`data-chart`), so a pasted chart stays editable.
 
 ## Import
 
 - **Picture.** DOCX `c:chart` and ODF chart objects are drawn as SVG (`import/chart.ts`:
-  bars, lines, pies, the file's colours and axis bounds). One it cannot draw is a placeholder
-  (DOCX, `chartsReplaced`) or the object's replacement picture (ODT).
+  columns, bars on their side, lines, areas, pies, the file's colours and axis bounds). One
+  it cannot draw is a placeholder (DOCX, `chartsReplaced`) or the object's replacement
+  picture (ODT). A pie's legend names its slices, any other chart's its series.
 - **Parts.** DOCX: the chart part and every part its relationships reach (embedded
   workbook, `chartStyle`/`colors`, a `userShapes` drawing), each with its `.rels` and its
   content type, base64, chart part first. ODT: every file of the object's directory
   (`Object 1/content.xml`, `styles.xml`, …) with its manifest media type, recognised as a
-  chart by `<office:chart` in its content. Nothing is parsed beyond that; the bytes are
-  kept as they came.
-- A chart kept so raises no import warning: nothing is lost in its own format.
-  `chartsAsPictures` stays for one whose parts could not be read.
+  chart by `<office:chart` in its content.
+- **Table.** `docxChartData` reads the series' caches (`c:strCache`/`c:numCache`; a series
+  name from its `c:tx` cache too), `odfChartData` the local table through the series'
+  cell ranges. Only a chart of one plot of the five kinds gives a table; a scatter, a
+  combination (`mixed`), a surface or any other stays a kept picture without `chart`.
+- A chart kept so raises no import warning. `chartsAsPictures` stays for one whose parts
+  could not be read.
 
 ## Export
 
-- **Same format.** DOCX: `imageRun` marks the picture's name (`CHART` sentinel) and
-  `applyChartsDocx` writes the parts afresh under free names (a copied chart gets `_2`),
-  rewrites the chart's relationship targets, adds content type overrides and a `chart`
-  relationship from the part holding the frame (body, header, footer, note), and swaps
-  the frame's `pic:pic` for `c:chart`. The picture stays in the package unreferenced. A
-  chart whose picture cannot be drawn to PNG (an SVG without canvas) still goes out, over a
-  spacer picture. ODT: `applyImages` writes the directory as a free `Object N` with its
-  manifest entries and puts `draw:object` before the frame's `draw:image`, which becomes
-  the replacement picture LibreOffice shows until it renders the chart.
-- **Other format.** DOCX ↔ ODT writes the picture only. `formatLosses` reports `charts`, so
-  the app says once per document, after the save, that charts become pictures there
-  (`dialogs.chartsSavedAsPictures`).
+- `chartObjectFor` (both exports) picks what a picture writes as its chart: the kept
+  `object` while it is of the target format, else one built from `chart`, else none.
+- **DOCX.** `imageRun` marks the picture's name (`CHART` sentinel) and `applyChartsDocx`
+  writes the parts under free names (a copied chart gets `_2`), rewrites the chart's
+  relationship targets, adds content type overrides and a `chart` relationship from the
+  part holding the frame (body, header, footer, note), and swaps the frame's `pic:pic` for
+  `c:chart`. The picture stays in the package unreferenced. A chart whose picture cannot be
+  drawn to PNG (an SVG without canvas) still goes out, over a spacer picture.
+- **Built DOCX chart.** `c:chartSpace` with one plot (`barChart` with `barDir` col/bar,
+  `lineChart` without markers, `areaChart`, `pieChart` with a `c:dPt` per slice), each series
+  with `c:tx`/`c:cat` string caches and a `c:val` number cache whose formulas point at
+  `Sheet1`, explicit `srgbClr` fills, both axes, gridlines, title or `autoTitleDeleted`,
+  a bottom legend. An embedded one-sheet workbook (`Microsoft_Excel_Worksheet.xlsx`,
+  inline strings, written with `fflate`) holds the same table, so Edit Data finds it.
+- **ODT.** `applyImages` writes the directory as a free `Object N` with its manifest entries
+  and puts `draw:object` before the frame's `draw:image`, which becomes the replacement
+  picture LibreOffice shows until it renders the chart.
+- **Built ODF chart.** `content.xml` with `chart:chart` of the class (`bar`, `line`, `area`,
+  `circle`), the plot area's `chart:vertical`/`chart:stacked`, a style per series (fill and
+  stroke colour), per slice for a pie, axes whose style shows their labels (without
+  `chart:display-label` LibreOffice draws none), a borderless wall, the title, a bottom
+  legend, and the `local-table` (header row of series names, a row per category, `float`
+  cells). `styles.xml` is an empty `office:document-styles`.
+- `formatLosses` reports `charts` only for a kept chart without a table going to the other
+  format (it gets the picture, `dialogs.chartsSavedAsPictures`). With a table it is a real
+  chart in both formats, and reading it back gives the table again (`tests/unit/chart.test.ts`).
 - Frame size, wrap, place, rotation and alt text are the picture's and go out as for any
   picture; resizing the picture resizes the chart.
 
+## Probed
+
+- LibreOffice 26.2 opens both built forms as charts (headless PDF of each kind checked):
+  DOCX with axis labels, legend and slice colours; ODT the same once the axis style asks
+  for labels.
+
 ## Limits
 
-- The chart cannot be edited; its picture is not redrawn from the kept data, and a change
-  made in the other product shows only after the next import.
-- The clipboard carries the picture only (`object` has no HTML form), so a chart pasted, or
-  rewritten by the assistant, is a picture from then on. A drag within the document keeps it.
+- The table has no axis titles, axis bounds, data labels, markers, 3-D or per-point
+  colours (a pie's slices take the accent cycle). An imported chart that had them keeps
+  them while unedited in its own format; an edit, or a save to the other format, builds the
+  chart from the table and drops them.
+- Resizing a chart scales its picture; it is redrawn at the new size only on the next edit
+  or import.
+- LibreOffice turns a pie from an ODF file counter-clockwise (its ODF default), where the
+  picture and DOCX run clockwise.
+- An imported chart without a readable table cannot be edited; its picture is not redrawn
+  from the kept data, and a change made in the other product shows only after the next import.
+- The assistant does not build or edit charts (`ai-coverage.test.ts`: `image.chart` todo);
+  a chart it rewrites keeps only what its HTML carries.
 - A chart inside a text box goes out as its picture (the box writes its own drawings).
 - Other embedded objects (an ODF spreadsheet, a DOCX `w:object`) keep only their picture,
   under `objectsAsPictures` (`import.md`); the same carrier would hold them.
 - In a shared session the parts travel in the node's attribute, not through the picture
   lane: a chart with a large workbook makes the shared document that much larger.
-
-## A later stage: inserting a chart
-
-Not started. A simple insert (bar, line, pie from a small data table) would need: a dialog
-with a grid of categories × series and a type; a writer for both formats from that table
-(`c:chartSpace` with `c:strCache`/`c:numCache` and an embedded workbook Word can open, and
-an ODF chart object with its `local-table`); and the same SVG renderer for the picture, fed
-from the table instead of a file. Editing would keep the table on the node and rebuild both.
