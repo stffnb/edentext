@@ -1,6 +1,6 @@
 # Password protection
 
-Protecting recorded changes is another lock: `docs/architecture/review.md`.
+Protecting recorded changes is another lock: `docs/architecture/review.md`; Restrict Editing (forms, comments, read only) is `docs/architecture/protection.md`.
 
 `src/lib/crypto/` encrypts the saved file and decrypts an opened one. Everything below was
 probed against LibreOffice 25.2 rather than read off a specification — the two places where

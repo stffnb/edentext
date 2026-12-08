@@ -96,5 +96,5 @@ Read directory-level `CLAUDE.md` files when touching that directory; read archit
 | Formatting; variables and conditional text | `docs/architecture/formatting.md`, `docs/architecture/fields.md` |
 | Formulas | `docs/architecture/formulas.md` |
 | Footnotes and endnotes | `docs/architecture/notes.md` |
-| Password protection, shared sessions | `docs/architecture/encryption.md`, `docs/architecture/collab.md`, `docs/architecture/collab-relay.md` |
+| Password protection, Restrict Editing, shared sessions | `docs/architecture/encryption.md`, `docs/architecture/protection.md`, `docs/architecture/collab.md`, `docs/architecture/collab-relay.md` |
 | Headless testing, performance baselines | `docs/headless-testing.md`, `docs/architecture/perf.md` |

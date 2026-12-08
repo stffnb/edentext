@@ -1,8 +1,8 @@
 import { docKey, docStore } from './docScope';
 
-// A DOCX's w:documentProtection of a kind the editor does not enforce (read only, comments,
-// forms, or one switched off), its attributes as read, carried to the next DOCX save so the
-// file stays protected in Word. The editor itself lets the document be edited.
+// A DOCX's w:documentProtection the editor does not enforce (one switched off, or a kind it
+// has no mode for), its attributes as read, carried to the next DOCX save. Forms, comments
+// and read only are enforced (editRestriction.svelte.ts).
 
 /** The kind a carried protection names (`w:edit`), or null when none is carried. */
 export function docxProtectionKind(attrs: string | null): string | null {
