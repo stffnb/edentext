@@ -30,6 +30,7 @@ const TYPE_DEFAULTS: Record<string, Record<string, unknown>> = {
   sequenceField: { format: '1', chapterLevel: 0, chapterSep: '.', chapter: '' },
   crossRef: { kind: 'bookmark', link: true },
   indexEntry: { key1: '', key2: '', seeAlso: '' },
+  contentControl: { alias: '', tag: '', placeholder: '', text: '', checked: false, checkedChar: '☒', uncheckedChar: '☐', date: '', dateFormat: '', dateLang: '', legacy: false },
 };
 
 // Inline atoms that carry no mark into either file (see normalize below).
@@ -133,6 +134,8 @@ export function normalize(node: N): N {
     if (v == null) continue;
     if (k in ORDERED_DEFAULTS && ORDERED_DEFAULTS[k] === v) continue;
     if (TYPE_DEFAULTS[node.type]?.[k] === v) continue;
+    // A form control's empty item list and legacy properties are its defaults too.
+    if (node.type === 'contentControl' && (k === 'items' || k === 'legacyProps') && !Object.keys(v as object).length) continue;
     if (volatileKey(k)) continue;
     if (k === 'zIndex') continue;
     // A list starting at 1 has nothing to count on from, and no style means no space to undo.
