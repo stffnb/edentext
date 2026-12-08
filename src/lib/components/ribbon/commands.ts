@@ -300,6 +300,8 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('shapeFormat', 'shapeAltText', (m) => m.ribbon.altText),
   c('pictureFormat', 'picture-scale', (m) => m.image.scale),
   c('pictureFormat', 'picture-reset', (m) => m.image.resetPicture),
+  c('pictureFormat', 'picture-originalSize', (m) => m.image.resetPictureSize, 'pictureResetMenu'),
+  c('pictureFormat', 'picture-replace', (m) => m.image.replacePicture),
   c('pictureFormat', 'picture-save', (m) => m.image.savePicture),
   ...(['rotateRight', 'rotateLeft', 'flipVertical', 'flipHorizontal'] as const).map((k) => c('pictureFormat', `picture-${k}`, (m) => m.image[k])),
   c('pictureFormat', 'picture-rotation', (m) => m.textBox.angle),

@@ -6,7 +6,7 @@
   import { closeMenu } from '../ribbon/menu.svelte';
   import { formatLength, unitSymbol } from '../../i18n/lengthUnit.svelte';
   import { savePicture } from '../pictureFile';
-  import { ORDERS, ORDER_ICON, ORDER_LABEL, pictureCm, setPictureRotation, replacePicture, resetPictureSize, resetPicture, pictureScale, setPictureScale, selectedPicture, setPictureSize, type FrameKind, positionFields } from '../frameCommands';
+  import { ORDERS, ORDER_ICON, ORDER_LABEL, pictureCm, setPictureRotation, replacePicture, resetPicture, pictureScale, setPictureScale, selectedPicture, setPictureSize, type FrameKind, positionFields } from '../frameCommands';
   import MenuFields from './MenuFields.svelte';
   import { t } from '../../i18n/i18n.svelte';
   import { formatDecimal } from '../../i18n/number';
@@ -56,7 +56,7 @@
       </label>
     </div>
     <label class="im-check"><input type="checkbox" bind:checked={keepRatio} />{t().image.keepRatio}</label>
-    <button data-cmd="picture-originalSize" onclick={() => { closeMenu(); resetPictureSize(editor); }}><Icon name="zoomReset" size={16} />{t().image.originalSize}</button>
+    <button data-cmd="picture-originalSize" onclick={() => { closeMenu(); resetPicture(editor, true); }}><Icon name="zoomReset" size={16} />{t().image.resetPictureSize}</button>
     <button data-cmd="picture-replace" onclick={() => { closeMenu(); replaceInput?.click(); }}><Icon name="image" size={16} />{t().image.replacePicture}</button>
     <button data-cmd="picture-reset" onclick={() => { closeMenu(); resetPicture(editor); }}><Icon name="update" size={16} />{t().image.resetPicture}</button>
     <button data-cmd="picture-save" onclick={() => { closeMenu(); void savePicture(editor); }}><Icon name="save" size={16} />{t().image.savePicture}</button>

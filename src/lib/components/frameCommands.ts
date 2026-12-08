@@ -183,11 +183,6 @@ function originalSize(editor: Editor | null, crop: unknown): { width: number; he
   return { width: Math.max(MIN_SIZE_PX, Math.round(n.w * fit)), height: Math.max(MIN_SIZE_PX, Math.round(n.h * fit)) };
 }
 
-export function resetPictureSize(editor: Editor | null): void {
-  const size = originalSize(editor, selectedPicture(editor)?.crop);
-  if (size) editor?.chain().focus().setImageAttrs(size).run();
-}
-
 /** The width as a share of the picture's own size, in percent, as both word processors scale. */
 export function pictureScale(editor: Editor | null): number | null {
   const a = selectedPicture(editor), n = pictureNatural(editor, a?.crop);
@@ -200,12 +195,16 @@ export function setPictureScale(editor: Editor | null, raw: string): void {
   editor?.chain().focus().setImageAttrs({ width: framePx(Math.max(MIN_SIZE_PX, n.w * f)), height: framePx(Math.max(MIN_SIZE_PX, n.h * f)) }).run();
 }
 
-/** Back to the picture as its file has it: no crop, turn, mirror or effect, at its own size. */
-export function resetPicture(editor: Editor | null): void {
-  if (!selectedPicture(editor)) return;
+/** Back to the picture as its file has it: no crop, turn, mirror or effect. `withSize` also
+ *  restores its own size; without, it keeps its width and an uncropped one its file's ratio. */
+export function resetPicture(editor: Editor | null, withSize = false): void {
+  const pic = selectedPicture(editor), n = pictureNatural(editor, null);
+  if (!pic) return;
+  const size = withSize ? originalSize(editor, null)
+    : cropOf(pic.crop) && n && typeof pic.width === 'number' ? { height: framePx(Math.max(MIN_SIZE_PX, (pic.width * n.h) / n.w)) } : null;
   editor?.chain().focus().setImageAttrs({
     crop: null, rotation: 0, flipH: false, flipV: false, colorMode: null,
-    border: null, opacity: null, brightness: null, contrast: null, shadow: null, ...originalSize(editor, null),
+    border: null, opacity: null, brightness: null, contrast: null, shadow: null, ...size,
   }).run();
 }
 

@@ -16,7 +16,7 @@
   import { parseDecimal } from '../../../i18n/number';
   import { lengthAttrs, parseLength, withUnit } from '../../../i18n/lengthUnit.svelte';
   import { savePicture } from '../../pictureFile';
-  import { LAYER_MENUS, LAYER_ICON, LAYER_LABEL, layerSteps, applyLayerStep, hasWrapGap, pictureCm, flipPicture, positionFields, replacePicture, selectedFrame, resetPictureSize, resetPicture, pictureScale, setPictureScale, rotatePicture, selectedPicture, setPictureRotation, gapFields, setFrameWrap, cropFields, setPictureSize, WRAP_CHOICES, wrapChoice, wrapIcon, wrapLabel, type WrapChoice, shapeHeadChoices, shapeHeads, setShapeHeads, type HeadChoice } from '../../frameCommands';
+  import { LAYER_MENUS, LAYER_ICON, LAYER_LABEL, layerSteps, applyLayerStep, hasWrapGap, pictureCm, flipPicture, positionFields, replacePicture, selectedFrame, resetPicture, pictureScale, setPictureScale, rotatePicture, selectedPicture, setPictureRotation, gapFields, setFrameWrap, cropFields, setPictureSize, WRAP_CHOICES, wrapChoice, wrapIcon, wrapLabel, type WrapChoice, shapeHeadChoices, shapeHeads, setShapeHeads, type HeadChoice } from '../../frameCommands';
   import type { ShapeKind, TextVAlign } from '../../../editor/extensions/textBox';
   import { t } from '../../../i18n/i18n.svelte';
 
@@ -171,33 +171,29 @@
 {#if which === 'picture'}
   <div class="ribbon-sep"></div>
 
+  <!-- Width over height in the first column, scale over the ratio lock in the second. -->
   <RibbonGroup label={t().image.size}>
-    <div class="gap-grid">
-      {#each ['width', 'height'] as const as side}
-        <label class="field" data-cmd={`picture-${side}`}>
-          <span>{withUnit(t().toolbarExpanded.hfField(t().image[side]))}</span>
-          <input type="number" {...lengthAttrs(pic ? pictureCm(pic[side]) : null, 0.6, 200)} disabled={!pic}
-            onchange={(e) => setPictureSize(editor, side, (e.currentTarget as HTMLInputElement).value, keepRatio)} />
-        </label>
-      {/each}
+    <div class="gap-grid size-grid">
+      <label class="field" data-cmd="picture-width">
+        <span>{withUnit(t().toolbarExpanded.hfField(t().image.width))}</span>
+        <input type="number" {...lengthAttrs(pic ? pictureCm(pic.width) : null, 0.6, 200)} disabled={!pic}
+          onchange={(e) => setPictureSize(editor, 'width', (e.currentTarget as HTMLInputElement).value, keepRatio)} />
+      </label>
       <label class="field" data-cmd="picture-scale">
         <span>{t().image.scale} (%)</span>
         <input type="number" min="1" max="1000" step="5" value={pic ? pictureScale(editor) : null} disabled={!pic}
           onchange={(e) => setPictureScale(editor, (e.currentTarget as HTMLInputElement).value)} />
+      </label>
+      <label class="field" data-cmd="picture-height">
+        <span>{withUnit(t().toolbarExpanded.hfField(t().image.height))}</span>
+        <input type="number" {...lengthAttrs(pic ? pictureCm(pic.height) : null, 0.6, 200)} disabled={!pic}
+          onchange={(e) => setPictureSize(editor, 'height', (e.currentTarget as HTMLInputElement).value, keepRatio)} />
       </label>
       <label class="keep" data-cmd="picture-keepRatio">
         <input type="checkbox" bind:checked={keepRatio} />
         <span>{t().image.keepRatio}</span>
       </label>
     </div>
-    <div class="rb-col">
-      <RibbonButton variant="small" icon="zoomReset" cmd="picture-originalSize" label={t().image.originalSize} title={t().image.originalSize} disabled={!pic} onclick={() => resetPictureSize(editor)} />
-      <RibbonButton variant="small" icon="image" cmd="picture-replace" label={t().image.replacePicture} title={t().image.replacePicture} disabled={!pic} onclick={() => replaceInput?.click()} />
-      <RibbonButton variant="small" icon="update" cmd="picture-reset" label={t().image.resetPicture} title={t().image.resetPicture} disabled={!pic} onclick={() => resetPicture(editor)} />
-      <RibbonButton variant="small" icon="save" cmd="picture-save" label={t().image.savePicture} title={t().image.savePicture} disabled={!pic} onclick={() => void savePicture(editor)} />
-    </div>
-    <input bind:this={replaceInput} type="file" accept="image/*" style="display: none" data-cmd="picture-replaceFile"
-      onchange={(e) => { const input = e.currentTarget as HTMLInputElement; replacePicture(editor, input.files?.[0]); input.value = ''; }} />
   </RibbonGroup>
 
   <div class="ribbon-sep"></div>
@@ -219,6 +215,28 @@
         </select>
       </label>
     </div>
+    <!-- Word's column beside the adjustments; saving the picture is in its context menu. -->
+    <div class="rb-col">
+      <RibbonButton variant="small" icon="image" cmd="picture-replace" label={t().image.replacePicture} title={t().image.replacePicture} disabled={!pic} onclick={() => replaceInput?.click()} />
+      <div class="rb-menu-wrap" use:clickOutside={'pictureResetMenu'}>
+        <RibbonButton variant="small" icon="update" cmd="picture-reset" label={t().image.resetPicture} title={t().image.resetPicture} disabled={!pic} onclick={() => resetPicture(editor)}
+          caret caretCmd="pictureResetMenu" caretTitle={t().image.resetPicture} caretActive={isMenuOpen('pictureResetMenu')} onCaret={() => toggleMenu('pictureResetMenu')} />
+        {#if isMenuOpen('pictureResetMenu')}
+          <div class="ribbon-menu" use:anchored role="menu">
+            <button role="menuitem" disabled={!pic} onclick={() => { closeMenu(); resetPicture(editor); }}>
+              <Icon name="update" size={16} />{t().image.resetPicture}
+            </button>
+            <button role="menuitem" data-cmd="picture-originalSize" disabled={!pic} onclick={() => { closeMenu(); resetPicture(editor, true); }}>
+              <Icon name="zoomReset" size={16} />{t().image.resetPictureSize}
+            </button>
+          </div>
+        {/if}
+      </div>
+    </div>
+    <!-- Not shown, as in Word: the command search clicks it, the context menu has its own. -->
+    <button hidden data-cmd="picture-save" disabled={!pic} onclick={() => void savePicture(editor)}>{t().image.savePicture}</button>
+    <input bind:this={replaceInput} type="file" accept="image/*" style="display: none" data-cmd="picture-replaceFile"
+      onchange={(e) => { const input = e.currentTarget as HTMLInputElement; replacePicture(editor, input.files?.[0]); input.value = ''; }} />
   </RibbonGroup>
 
   <div class="ribbon-sep"></div>
@@ -541,4 +559,8 @@
   .gap-grid .field input { width: 54px; height: 22px; padding: 0 1px 0 4px; }
   .gap-grid .field input::-webkit-inner-spin-button { opacity: 1; margin-left: 4px; height: 18px; }
   .field input:disabled { opacity: 0.5; }
+  /* Room for a length in pt or mm and a scale in the thousands beside the spin buttons. */
+  .size-grid .field input { width: 72px; }
+  .size-grid .keep { grid-column: auto; }
+  .rb-menu-wrap { position: relative; }
 </style>
