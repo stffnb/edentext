@@ -5052,6 +5052,12 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
   // Every paragraph kept with the next keeps the table with the block after it, as
   // LibreOffice reads it (probed: such a table moves whole with its caption).
   if (tableKeepsNext(rows)) attrs.keepNext = true;
+  // Only a declared w:tblLayout="autofit" is kept as a lasting autofit (tableAutofit.ts):
+  // Word's implicit one, on nearly every table, would re-lay a file's columns on any edit.
+  const layout = fc(fc(tbl, 'tblPr'), 'tblLayout');
+  if (layout && layout.getAttributeNS(W, 'type') === 'autofit') {
+    attrs.autofit = (tblWidthFraction(fc(fc(tbl, 'tblPr'), 'tblW')) ?? 0) >= 0.995 ? 'window' : 'content';
+  }
   if (named) {
     attrs.tableStyle = named;
     // '' is a declared all-off look — dropping it would revert to the default look.

@@ -75,6 +75,8 @@ import { TableConvert } from './extensions/tableConvert';
 import { BlockMove } from './extensions/blockMove';
 import { TableDistribute } from './extensions/tableDistribute';
 import { TableProperties } from './extensions/tableProperties';
+import { TableAutofit } from './extensions/tableAutofit';
+import { TableFloat } from './extensions/tableFloat';
 import { TableCellBackground } from './extensions/tableCellBackground';
 import { TableCellAlign } from './extensions/tableCellAlign';
 import { TableCellBorders } from './extensions/tableCellBorders';
@@ -434,6 +436,8 @@ export const extensions = [
   TableConvert,
   TableDistribute,
   TableProperties,
+  TableAutofit,
+  TableFloat,
   // Cell shading: backgroundColor attr on tableCell/tableHeader (→ fo:background-color).
   TableCellBackground,
   // Cell content set against the middle/bottom of its box (→ style:vertical-align).

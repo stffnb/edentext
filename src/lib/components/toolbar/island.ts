@@ -30,7 +30,7 @@ export const ISLAND_PLACE: Record<string, { tab: Category | null; via?: string }
   zoomWholePage: { tab: null, via: 'zoomMenu' },
   ...Object.fromEntries([
     'tableProperties', 'sort', 'tableFormula', 'splitTable', 'tableToText', 'headerRow', 'firstColumn', 'repeatHeaderRow', 'rowBreak', 'numberRecognition',
-    'distributeColumns', 'distributeRows', 'autofitWindow', 'autofitContent', 'cellTextFlow', 'cellMargins',
+    'distributeColumns', 'distributeRows', 'autofitWindow', 'autofitContent', 'fixedColumnWidth', 'cellTextFlow', 'cellMargins',
     'cellTextFlow-textDirectionNone', 'cellTextFlow-textDirection', 'cellTextFlow-textDirectionUp',
     'tableAlign-Left', 'tableAlign-Center', 'tableAlign-Right',
     ...['rowUp', 'rowDown', 'columnLeft', 'columnRight'].map((k) => `tableMove-${k}`),

@@ -31,7 +31,8 @@ export function scaleTable(tr: Transaction, pos: number, widthCm: number, fx: nu
   const grow = width - widthCm;
   const attrs = centred ? { marginLeft: round3(ml - grow / 2), marginRight: round3(mr - grow / 2) }
     : rtl ? { marginLeft: round3(ml - grow) } : { marginRight: round3(mr - grow) };
-  if (Math.abs(grow) > 0.001) tr.setNodeMarkup(pos, undefined, { ...table.attrs, ...attrs });
+  // A width dragged out is a fixed one (tableAutofit.ts).
+  if (Math.abs(grow) > 0.001) tr.setNodeMarkup(pos, undefined, { ...table.attrs, ...attrs, autofit: null });
   if (Math.abs(fy - 1) > 0.001) {
     table.forEach((row: PMNode, offset: number) => {
       const h = Number(row.attrs.rowHeight) || 0;

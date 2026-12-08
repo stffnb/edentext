@@ -305,6 +305,7 @@
         <button data-cmd="distributeRows" onclick={() => run((c) => c.distributeRows())}><Icon name="distributeRows" size={16} />{t().ribbon.distributeRows}</button>
         <button data-cmd="autofitWindow" onclick={() => run((c) => c.autofitWindow())}><Icon name="autofitWindow" size={16} />{t().ribbon.autofitWindow}</button>
         <button data-cmd="autofitContent" onclick={() => run((c) => c.autofitContent())}><Icon name="autofitContent" size={16} />{t().ribbon.autofitContent}</button>
+        <button data-cmd="fixedColumnWidth" onclick={() => run((c) => c.fixedColumnWidth())}><Icon name="fixedColumnWidth" size={16} />{t().ribbon.fixedColumnWidth}</button>
         <div class="im-label" data-cmd="cellTextFlow">{t().table.textFlow}</div>
         <div class="icon-row">
           {#each TEXT_FLOWS as f (f.icon)}

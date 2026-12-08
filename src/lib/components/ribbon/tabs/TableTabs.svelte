@@ -4,6 +4,7 @@
   import { CELL_ALIGNS, TABLE_ALIGNS, TEXT_FLOWS, alignCells, TABLE_MOVES, TABLE_SELECTS, tableMoveState, cellAttr, cellHAlign, cellPadding, repeatsHeader, rowMayBreak, toggleRepeatHeader } from '../../tableCells';
   import { cellSideIndex } from '../../../editor/extensions/tableView';
   import { tableGeometry } from '../../../editor/extensions/tableDistribute';
+  import { autofitOf } from '../../../editor/extensions/tableAutofit';
   import { columnWidthOf, openTableProperties, rowHeightOf } from '../../../editor/extensions/tableProperties';
   import RibbonGroup from '../RibbonGroup.svelte';
   import RibbonButton from '../RibbonButton.svelte';
@@ -49,6 +50,7 @@
   const canSplitTable = $derived(tick >= 0 && !!editor && editor.can().splitTable());
   const canMerge = $derived(tick >= 0 && !!editor && editor.can().mergeCells());
   const inTable = $derived(tick >= 0 && !!editor && isInTable(editor.state));
+  const autofit = $derived(inTable && editor ? autofitOf(selectedRect(editor.state).table) : null);
   // What the sort and formula popovers open on: the grid around the cursor's cell.
   const NO_TABLE = { columns: 1, column: 0, headerRow: false, cell: null as string | null, formula: '=SUM(ABOVE)', format: null as CellFormat | null };
   const grid = $derived.by(() => {
@@ -380,8 +382,9 @@
       </label>
     </div>
     <div class="rb-col">
-      <RibbonButton variant="small" icon="autofitWindow" cmd="autofitWindow" label={t().ribbon.autofitWindow} disabled={!inTable} onclick={() => run((c) => c.autofitWindow())} />
-      <RibbonButton variant="small" icon="autofitContent" cmd="autofitContent" label={t().ribbon.autofitContent} disabled={!inTable} onclick={() => run((c) => c.autofitContent())} />
+      <RibbonButton variant="small" icon="autofitContent" cmd="autofitContent" label={t().ribbon.autofitContent} title={t().ribbon.autofitContentTip} disabled={!inTable} pressed={autofit === 'content'} onclick={() => run((c) => c.autofitContent())} />
+      <RibbonButton variant="small" icon="autofitWindow" cmd="autofitWindow" label={t().ribbon.autofitWindow} title={t().ribbon.autofitWindowTip} disabled={!inTable} pressed={autofit === 'window'} onclick={() => run((c) => c.autofitWindow())} />
+      <RibbonButton variant="small" icon="fixedColumnWidth" cmd="fixedColumnWidth" label={t().ribbon.fixedColumnWidth} title={t().ribbon.fixedColumnWidthTip} disabled={!inTable} pressed={inTable && !autofit} onclick={() => run((c) => c.fixedColumnWidth())} />
     </div>
   </RibbonGroup>
 

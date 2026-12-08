@@ -153,8 +153,10 @@ export function edgeResize(
 }
 
 // Write per-column percentages into every cell's `colwidth` attribute as weights.
-export function setColumnWeights(tr: Transaction, table: PMNode, start: number, percents: number[]): void {
+export function setColumnWeights(tr: Transaction, table: PMNode, start: number, percents: number[], keepAutofit = false): void {
   const map = TableMap.get(table);
+  // Widths set by hand are fixed ones (tableAutofit.ts), or the next edit would fit them away.
+  if (!keepAutofit && table.attrs.autofit) tr.setNodeMarkup(start - 1, undefined, { ...tr.doc.nodeAt(start - 1)!.attrs, autofit: null });
   const weights = percents.map((p) => Math.max(1, Math.round(p * WEIGHT_SCALE)));
   for (const pos of new Set(map.map)) {
     const cellNode = table.nodeAt(pos);

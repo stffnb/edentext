@@ -2178,7 +2178,9 @@ type TableProps = { ml: number; mr: number; mt: number; mb: number; keepRows: bo
   // style:writing-mode of a table running against what it stands in (physicalTables).
   mode: string | null;
   // table:align where the table states one (`align` attr), in place of odf-kit's "margins".
-  align: 'center' | 'right' | null };
+  align: 'center' | 'right' | null;
+  // A lasting autofit (tableAutofit.ts): ODF has none, so it rides our own namespace.
+  autofit?: 'content' | 'window' | null };
 
 // Collect the alignment + paragraph spacing of each listItem's first paragraph, and in
 // `extras` the same for its further blocks, in DFS order — matching the order odf-kit
@@ -2362,6 +2364,17 @@ function applyTableProps(odtBytes: Uint8Array, margins: (TableProps | null)[]): 
         + (m.align ? rest.replace(/table:align="[^"]*"/, `table:align="${m.align}"`) : rest),
     );
   });
+  // Lookahead, not \b, as in applyTableStyleNames: <table:table-row> is no table.
+  if (margins.some(m => m?.autofit)) {
+    let nth = 0;
+    content = content.replace(/<table:table(?=[\s>])/g, (tag) => {
+      const m = margins[nth++];
+      return m?.autofit ? `${tag} edentext:autofit="${m.autofit}"` : tag;
+    });
+    if (!content.includes('xmlns:edentext=')) {
+      content = content.replace('<office:document-content ', `<office:document-content xmlns:edentext="${EDENTEXT_NS}" `);
+    }
+  }
 
   files['content.xml'] = strToU8(content);
   return rezipOdt(files);
@@ -5191,8 +5204,9 @@ function tablePropsOf(node: TiptapNode, contentWidthCm: number): TableProps | nu
   if (ml + mr > contentWidthCm - 1) ml = mr = 0;
   const mode = typeof node.attrs?.odtWritingMode === 'string' ? node.attrs.odtWritingMode : null;
   const align = node.attrs?.align === 'center' || node.attrs?.align === 'right' ? node.attrs.align : null;
-  if (!ml && !mr && !mt && !mb && !keepRows && !keepNext && !repeatHeader && !breakBefore && sectionIndex == null && !mode && !align) return null;
-  return { ml: round3(ml), mr: round3(mr), mt: round3(mt), mb: round3(mb), keepRows, keepNext, repeatHeader, breakBefore, sectionIndex, widthCm: contentWidthCm, mode, align };
+  const autofit = node.attrs?.autofit === 'content' || node.attrs?.autofit === 'window' ? node.attrs.autofit : null;
+  if (!ml && !mr && !mt && !mb && !keepRows && !keepNext && !repeatHeader && !breakBefore && sectionIndex == null && !mode && !align && !autofit) return null;
+  return { ml: round3(ml), mr: round3(mr), mt: round3(mt), mb: round3(mb), keepRows, keepNext, repeatHeader, breakBefore, sectionIndex, widthCm: contentWidthCm, mode, align, autofit };
 }
 
 // ODF's sides are the drawn ones, where a cell's left faces the column before it: a

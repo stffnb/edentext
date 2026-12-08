@@ -103,3 +103,37 @@ pen over the selected cells (`setCellDiagonal`). ODF writes `style:diagonal-tl-b
 `w:tl2br`/`w:tr2bl` in `w:tcBorders`; both are read back, DOCX from the cell's own borders
 only (a table style's diagonals are not read). A diagonal is physical: a right-to-left
 table does not mirror it.
+
+## AutoFit
+
+Word's AutoFit menu is a lasting table property, `autofit` on `table` (`tableAutofit.ts`):
+`content` (AutoFit Contents), `window` (AutoFit Window), null for fixed column widths, the
+editor's own layout and the default. Set by the Table Layout tab's three buttons (lit for the
+current mode), the floating toolbar's More menu and the properties dialog's Column widths.
+`measureAutofit` lays the live table out once with `table-layout: auto` (at `width: auto`
+beside its indent, or `100%`), reads each column off its single-span cells, puts the DOM back
+and writes the shares as weights, plus the margins for `content` by the alignment. Edits
+inside an autofit table mark it dirty (mapped plugin state) and the fit runs 400 ms after
+typing stops, off the undo stack, and only where a share moved by more than 0.3 %; remote and
+other off-history steps mark nothing. A width set by hand (column drag, Column width, Table
+width, the scale handle, Distribute) makes the table fixed again (`setColumnWeights`).
+DOCX writes `w:tblLayout w:type="autofit"` with `w:tblW` auto (content) or 100 % (window),
+the grid the widths last laid out; only a declared `autofit` is read back, since Word's
+implicit one sits on nearly every table and would re-lay a file's columns on any edit.
+ODF has no autofit: it rides `edentext:autofit` on `table:table`, which LibreOffice drops on
+a re-save (its tables are always fixed). Limits: LibreOffice lays an autofit DOCX out by
+its grid; in a shared session each client fits on its own edits only.
+
+## Text wrap
+
+A table with text wrapped around it is the shape both formats keep a floating table in: a
+frame holding nothing but the table (`docs/architecture/frames.md`, A floating table), no
+padding, outline or fill. Table Properties ▸ Text wrapping (`setTableWrap`, `tableFloat.ts`)
+puts a body table into such a frame anchored at the start of the block after it (a new
+paragraph at the end), at the width it had, against its alignment side or at its indent,
+0.32cm from the text at the sides (Word's default); None takes it back out before its anchor,
+its place turned into margins and the alignment. While it floats the dialog shows the
+frame's horizontal place (left, right or from the margin), vertical offset from the
+paragraph or the page and the two distances, all frame attrs; Width sizes the frame. Both
+exports already write the frame as `w:tblpPr` and `draw:frame`/`draw:text-box`. Only a table
+directly in the body floats (not in a cell, a frame or a columns section).

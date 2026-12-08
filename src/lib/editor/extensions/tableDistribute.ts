@@ -11,7 +11,7 @@ import { rowTopBorderPt } from './tableRow';
 
 // Distribute Columns / Rows Evenly, as both word processors offer it: over the selected
 // cells' columns or rows, and over the whole table from a caret. Beside them the table's
-// own geometry: alignment, exact width and indent, and the two autofits.
+// own geometry: alignment, exact width and indent (the autofits are tableAutofit.ts).
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -21,8 +21,6 @@ declare module '@tiptap/core' {
       setTableAlign: (align: TableAlign) => ReturnType;
       setTableWidth: (cm: number) => ReturnType;
       setTableIndent: (cm: number) => ReturnType;
-      autofitWindow: () => ReturnType;
-      autofitContent: () => ReturnType;
       setTableAttributes: (attrs: Record<string, unknown>) => ReturnType;
       setRowAttributes: (attrs: Record<string, unknown>) => ReturnType;
     };
@@ -196,7 +194,8 @@ export const TableDistribute = Extension.create({
           const g = tableGeometry(state, view);
           if (!g || !g.width || !(cm > 0)) return false;
           const width = Math.max(1, Math.min(g.column, cm));
-          if (dispatch) placeSelected(tr, state, placeTable(g.column - width, g.align, g.indent));
+          // A width typed in is a fixed one: an autofit table would fit it away again.
+          if (dispatch) placeSelected(tr, state, { ...placeTable(g.column - width, g.align, g.indent), autofit: null });
           return true;
         },
       // A left indent makes the table left-aligned, as in both word processors' dialogs.
@@ -208,25 +207,6 @@ export const TableDistribute = Extension.create({
           const indent = Math.min(cm, g.column - 1);
           const right = Math.max(0, g.column - g.width - indent);
           if (dispatch) placeSelected(tr, state, { marginLeft: round3(indent), marginRight: round3(right), align: null });
-          return true;
-        },
-      // Column weights are proportions, so the full width keeps them.
-      autofitWindow:
-        () =>
-        ({ state, tr, dispatch }: CommandProps) => {
-          if (!isInTable(state)) return false;
-          if (dispatch) placeSelected(tr, state, { marginLeft: 0, marginRight: 0, align: null });
-          return true;
-        },
-      autofitContent:
-        () =>
-        ({ state, tr, dispatch, view }: CommandProps) => {
-          const g = tableGeometry(state, view);
-          const widths = g?.width ? contentColumnWidths(view, state) : null;
-          if (!g || !widths) return false;
-          const sum = widths.reduce((a, b) => a + b, 0);
-          const width = Math.min(g.column, sum / PX_PER_CM);
-          if (dispatch) placeSelected(tr, state, placeTable(g.column - width, g.align, g.indent), widths.map((w) => (w / sum) * 100));
           return true;
         },
     });

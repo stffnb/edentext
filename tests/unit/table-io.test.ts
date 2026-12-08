@@ -230,3 +230,34 @@ describe('diagonal cell borders', () => {
     expect(diagonals(importDocx(await buildDocx(doc as N, DEFAULT_MARGINS, 'portrait')).content)).toEqual(want);
   });
 });
+
+// Word's AutoFit as a lasting table property: w:tblLayout in DOCX, our own namespace in
+// ODF, which has none. A width set by hand makes the table a fixed one again.
+describe('a lasting autofit', () => {
+  const twoByTwo = '<table><tr><td><p>a</p></td><td><p>b</p></td></tr><tr><td><p>c</p></td><td><p>d</p></td></tr></table><p>after</p>';
+  const tableOf = (doc: N) => doc.content.find((n: N) => n.type === 'table');
+  it('is set by the AutoFit commands and cleared by a width set by hand', () => {
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const editor = new Editor({ element: el, extensions, content: twoByTwo });
+    editor.commands.setTextSelection(4);
+    (editor.view.nodeDOM(0) as HTMLElement).style.width = `${16 * PX_PER_CM}px`;
+    const modes: unknown[] = [];
+    for (const run of [() => editor.commands.autofitContent(), () => editor.commands.autofitWindow(), () => editor.commands.fixedColumnWidth(),
+      () => editor.commands.autofitContent(), () => editor.commands.setColumnWidth(4)]) {
+      expect(run()).toBe(true);
+      modes.push(tableOf(editor.getJSON()).attrs.autofit);
+    }
+    editor.destroy();
+    expect(modes).toEqual(['content', 'window', null, 'content', null]);
+  });
+  it('round-trips through ODT and DOCX', async () => {
+    for (const autofit of ['content', 'window', null]) {
+      const doc = { type: 'doc', content: [{ type: 'table', attrs: { autofit }, content: [0, 1].map((r) => ({ type: 'tableRow', content: [cell(`a${r}`), cell(`b${r}`)] })) }] } as N;
+      const docx = await buildDocx(doc);
+      expect(strFromU8(unzipSync(docx)['word/document.xml'])).toContain(`<w:tblLayout w:type="${autofit ? 'autofit' : 'fixed'}"/>`);
+      expect(tableOf(importDocx(docx).content).attrs?.autofit ?? null).toBe(autofit);
+      expect(tableOf(importOdt(await buildOdt(doc)).content).attrs?.autofit ?? null).toBe(autofit);
+    }
+  });
+});

@@ -4,6 +4,10 @@
   import { formatLength, parseLength, unitSymbol } from '../i18n/lengthUnit.svelte';
   import { isInTable, selectedRect } from '../editor/extensions/tableSelection';
   import { tableGeometry, type TableAlign } from '../editor/extensions/tableDistribute';
+  import { autofitOf } from '../editor/extensions/tableAutofit';
+  import { floatingFrameOf } from '../editor/extensions/tableFloat';
+  import { wrapGap } from '../editor/extensions/image';
+  import { PX_PER_CM } from '../storage/pageMargins';
   import { columnWidthOf, rowHeightOf, type TablePropertiesTab } from '../editor/extensions/tableProperties';
   import { cellSideIndex } from '../editor/extensions/tableView';
   import type { CellPadding } from '../editor/extensions/tableCellPadding';
@@ -46,6 +50,9 @@
   let flow = $derived(st ? cellAttr(st, 'textFlow') : null);
   let shade = $derived(st ? cellAttr(st, 'backgroundColor') : null);
   let padding = $derived(st ? cellPadding(st) : null);
+  let frame = $derived(st ? floatingFrameOf(st) : null);
+  let gap = $derived(frame ? wrapGap(frame.node.attrs.wrapDist) : null);
+  let canFloat = $derived(!!editor && tick >= 0 && editor.can().setTableWrap(true));
   let numFormat = $derived(st ? currentCellFormat(st) ?? 'general' : 'general');
 
   function run(cmd: (c: ChainedCommands) => ChainedCommands) {
@@ -88,7 +95,7 @@
       <div class="grid" class:off={tab !== 'table'}>
         <label class="row"><span>{t().tableProps.width}</span>
           <input type="text" inputmode="decimal" disabled={!geometry?.width} value={num(geometry?.width)}
-            onchange={(e) => { const v = cmOf(e); if (v != null) run((c) => c.setTableWidth(v)); }} /><em>{unitSymbol()}</em>
+            onchange={(e) => { const v = cmOf(e); if (v != null && v > 0) run((c) => frame ? c.setTextBoxAttrs({ width: Math.round(v * PX_PER_CM * 100) / 100 }) : c.setTableWidth(v)); }} /><em>{unitSymbol()}</em>
         </label>
         <label class="row"><span>{t().tableProps.alignment}</span>
           <select value={geometry?.align ?? 'left'} disabled={fills} title={fills ? t().tableProps.fillsWidth : undefined}
@@ -109,11 +116,18 @@
             <option value="rtl">{t().paragraphDialog.dirRtl}</option>
           </select>
         </label>
-        <label class="row newline" title={t().tableProps.odtOnly}><span>{t().tableProps.spaceAbove}</span>
+        <label class="row newline"><span>{t().tableProps.columnLayout}</span>
+          <select value={autofitOf(table) ?? 'fixed'} onchange={(e) => { const v = e.currentTarget.value; run((c) => v === 'content' ? c.autofitContent() : v === 'window' ? c.autofitWindow() : c.fixedColumnWidth()); }}>
+            <option value="fixed">{t().ribbon.fixedColumnWidth}</option>
+            <option value="content">{t().ribbon.autofitContent}</option>
+            <option value="window">{t().ribbon.autofitWindow}</option>
+          </select>
+        </label>
+        <label class="row" title={t().tableProps.odtOnly}><span>{t().tableProps.spaceAbove}</span>
           <input type="text" inputmode="decimal" value={num(Number(table?.attrs.marginTop) || 0)}
             onchange={(e) => { const v = cmOf(e); if (v != null) run((c) => c.setTableAttributes({ marginTop: v > 0 ? v : null })); }} /><em>{unitSymbol()}</em>
         </label>
-        <label class="row" title={t().tableProps.odtOnly}><span>{t().tableProps.spaceBelow}</span>
+        <label class="row newline" title={t().tableProps.odtOnly}><span>{t().tableProps.spaceBelow}</span>
           <input type="text" inputmode="decimal" value={num(Number(table?.attrs.marginBottom) || 0)}
             onchange={(e) => { const v = cmOf(e); if (v != null) run((c) => c.setTableAttributes({ marginBottom: v > 0 ? v : null })); }} /><em>{unitSymbol()}</em>
         </label>
@@ -123,6 +137,47 @@
           <label class="check"><input type="checkbox" checked={table?.attrs.keepNext === true}
             onchange={(e) => { const on = e.currentTarget.checked; run((c) => c.setTableAttributes({ keepNext: on || null })); }} /><span>{t().tableProps.keepNext}</span></label>
         </div>
+        <div class="sub newline">{t().tableProps.wrapping}</div>
+        <label class="row newline"><span>{t().tableProps.wrapping}</span>
+          <select value={frame ? 'around' : 'none'} disabled={!frame && !canFloat} title={!frame && !canFloat ? t().tableProps.wrapBodyOnly : undefined}
+            onchange={(e) => { const on = e.currentTarget.value === 'around'; run((c) => c.setTableWrap(on)); }}>
+            <option value="none">{t().tableProps.wrapNone}</option>
+            <option value="around">{t().tableProps.wrapAround}</option>
+          </select>
+        </label>
+        {#if frame}
+          <label class="row"><span>{t().tableProps.horizontal}</span>
+            <select value={frame.node.attrs.wrapOffset != null ? 'offset' : frame.node.attrs.wrap === 'right' ? 'right' : 'left'}
+              onchange={(e) => { const v = e.currentTarget.value; run((c) => c.setTextBoxAttrs(v === 'offset' ? { wrapOffset: 0, wrap: 'left' } : { wrapOffset: null, wrap: v as 'left' | 'right' })); }}>
+              <option value="left">{t().tableProps.left}</option>
+              <option value="right">{t().tableProps.right}</option>
+              <option value="offset">{t().tableProps.fromMargin}</option>
+            </select>
+          </label>
+          <label class="row newline"><span>{t().tableProps.fromMargin}</span>
+            <input type="text" inputmode="decimal" value={num(frame.node.attrs.wrapOffset ?? 0)}
+              onchange={(e) => { const v = cmOf(e); if (v != null) run((c) => c.setTextBoxAttrs({ wrapOffset: v, wrap: 'left' })); }} /><em>{unitSymbol()}</em>
+          </label>
+          <label class="row"><span>{t().tableProps.vertical}</span>
+            <input type="text" inputmode="decimal" value={num(frame.node.attrs.wrapOffsetY ?? 0)}
+              onchange={(e) => { const v = cmOf(e); if (v != null) run((c) => c.setTextBoxAttrs({ wrapOffsetY: v || null })); }} /><em>{unitSymbol()}</em>
+          </label>
+          <label class="row newline"><span>{t().tableProps.measuredFrom}</span>
+            <select value={frame.node.attrs.wrapFromPage ? 'page' : 'paragraph'}
+              onchange={(e) => { const page = e.currentTarget.value === 'page'; run((c) => c.setTextBoxAttrs({ wrapFromPage: page, wrapFromBody: false })); }}>
+              <option value="paragraph">{t().tableProps.fromParagraph}</option>
+              <option value="page">{t().tableProps.fromPage}</option>
+            </select>
+          </label>
+          <label class="row"><span>{t().tableProps.distanceSides}</span>
+            <input type="text" inputmode="decimal" value={num(gap?.left ?? 0)}
+              onchange={(e) => { const v = cmOf(e); if (v != null && gap) run((c) => c.setTextBoxAttrs({ wrapDist: { ...gap, left: Math.max(0, v), right: Math.max(0, v) } })); }} /><em>{unitSymbol()}</em>
+          </label>
+          <label class="row newline"><span>{t().tableProps.distanceAbove}</span>
+            <input type="text" inputmode="decimal" value={num(gap?.top ?? 0)}
+              onchange={(e) => { const v = cmOf(e); if (v != null && gap) run((c) => c.setTextBoxAttrs({ wrapDist: { ...gap, top: Math.max(0, v), bottom: Math.max(0, v) } })); }} /><em>{unitSymbol()}</em>
+          </label>
+        {/if}
       </div>
 
       <div class="grid" class:off={tab !== 'row'}>

@@ -273,6 +273,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('tableLayout', 'tableIndent', (m) => m.ribbon.indentLeft),
   c('tableLayout', 'autofitWindow', (m) => m.ribbon.autofitWindow),
   c('tableLayout', 'autofitContent', (m) => m.ribbon.autofitContent),
+  c('tableLayout', 'fixedColumnWidth', (m) => m.ribbon.fixedColumnWidth),
   c('tableLayout', 'sort', (m) => m.table.sortAria),
   c('tableLayout', 'tableFormula', (m) => m.table.formulaAria),
   c('tableLayout', 'tableToText', (m) => m.table.tableToText),

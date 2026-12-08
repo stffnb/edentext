@@ -4808,6 +4808,8 @@ function convertTable(el: Element, ctx: Ctx): Node | null {
   const tableProps = ctx.resolver.tableProps(el.getAttributeNS(NS.table, 'style-name'));
   if (tableProps['style:may-break-between-rows'] === 'false') attrs.keepRows = true;
   if (tableProps['fo:keep-with-next'] === 'always') attrs.keepNext = true;
+  const autofit = el.getAttributeNS(EDENTEXT_NS, 'autofit');
+  if (autofit === 'content' || autofit === 'window') attrs.autofit = autofit;
   // <table:table-header-rows> is what makes both word processors repeat its rows on every
   // page the table continues on.
   const headerRows = Array.from(el.children).find(c => c.namespaceURI === NS.table && c.localName === 'table-header-rows');

@@ -1,0 +1,208 @@
+import { Extension } from '@tiptap/core';
+import type { CommandProps } from '@tiptap/core';
+import type { Node as PMNode } from '@tiptap/pm/model';
+import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state';
+import type { EditorView } from '@tiptap/pm/view';
+import { TableMap } from '@tiptap/pm/tables';
+import { isInTable, selectedRect, onCellsAll } from './tableSelection';
+import { PX_PER_CM } from '../../storage/pageMargins';
+import { columnPercents, columnWeightsFromRow } from './tableView';
+import { setColumnWeights } from './tableColumnResize';
+import { placeTable, type TableAlign } from './tableDistribute';
+import { changedRanges } from '../changedRanges';
+
+// Word's AutoFit menu as a lasting table property (`w:tblLayout`): a table set to fit its
+// contents or the window lays its columns out again from the content after every edit of
+// it; Fixed Column Width keeps the widths it has. null = fixed, the editor's own layout.
+
+export type TableAutofitMode = 'content' | 'window';
+
+declare module '@tiptap/core' {
+  interface Commands<ReturnType> {
+    tableAutofit: {
+      autofitWindow: () => ReturnType;
+      autofitContent: () => ReturnType;
+      fixedColumnWidth: () => ReturnType;
+    };
+  }
+}
+
+export const autofitKey = new PluginKey<Set<number>>('tableAutofit');
+const round3 = (v: number) => Math.round(v * 1000) / 1000;
+
+export function autofitOf(table: PMNode | null | undefined): TableAutofitMode | null {
+  const v = table?.attrs.autofit;
+  return v === 'content' || v === 'window' ? v : null;
+}
+
+type Fit = { percents: number[]; marginLeft: number; marginRight: number };
+
+/** The browser's automatic table layout of the table at `pos` (its node position): every
+ *  column as its content asks, the table as wide as that (content) or its column (window),
+ *  never past the column. Read off the live view, then put back as it was. */
+export function measureAutofit(view: EditorView, pos: number, mode: TableAutofitMode): Fit | null {
+  const table = view.state.doc.nodeAt(pos);
+  const wrapper = view.nodeDOM(pos);
+  const dom = wrapper instanceof HTMLElement ? wrapper.querySelector<HTMLElement>(':scope > table') : null;
+  if (!table || table.type.name !== 'table' || !(wrapper instanceof HTMLElement) || !dom) return null;
+  const map = TableMap.get(table);
+  const ml = Number(table.attrs.marginLeft) || 0, mr = Number(table.attrs.marginRight) || 0;
+  const columnPx = (parseFloat(getComputedStyle(dom).width) || 0) + (ml + mr) * PX_PER_CM;
+  if (!(columnPx > 0)) return null;
+  const cols = Array.from(dom.querySelectorAll<HTMLElement>(':scope > colgroup > col'));
+  const kept = [wrapper.style.marginLeft, wrapper.style.marginRight, dom.style.width, dom.style.tableLayout, ...cols.map((c) => c.style.width)];
+  const indent = mode === 'window' ? 0 : Math.max(0, ml);
+  wrapper.style.marginLeft = `calc(var(--sec-inset-left, 0px) + ${indent}cm)`;
+  wrapper.style.marginRight = 'var(--sec-inset-right, 0px)';
+  dom.style.width = mode === 'window' ? '100%' : 'auto';
+  dom.style.tableLayout = 'auto';
+  cols.forEach((c) => { c.style.width = ''; });
+  const scale = dom.getBoundingClientRect().width / (dom.offsetWidth || 1) || 1;
+  const widths = new Array<number>(map.width).fill(0);
+  for (const at of new Set(map.map)) {
+    const cell = table.nodeAt(at), el = view.nodeDOM(pos + 1 + at);
+    if (cell?.attrs.colspan === 1 && el instanceof HTMLElement) {
+      const c = map.colCount(at);
+      widths[c] = Math.max(widths[c], el.getBoundingClientRect().width / scale);
+    }
+  }
+  const tablePx = parseFloat(getComputedStyle(dom).width) || 0;
+  [wrapper.style.marginLeft, wrapper.style.marginRight, dom.style.width, dom.style.tableLayout] = kept;
+  cols.forEach((c, i) => { c.style.width = kept[i + 4]; });
+  if (!(tablePx > 0)) return null;
+  // A column only spanned cells reach keeps its share of what the measured ones leave.
+  const fallback = columnPercents(columnWeightsFromRow(table.firstChild));
+  const sum = widths.reduce((a, b) => a + b, 0);
+  const rest = fallback.reduce((a, p, i) => a + (widths[i] ? 0 : p), 0);
+  const measuredShare = 100 - rest;
+  const percents = sum > 0
+    ? widths.map((w, i) => (w ? (w / sum) * measuredShare : fallback[i]))
+    : fallback;
+  if (mode === 'window') return { percents, marginLeft: 0, marginRight: 0 };
+  const column = columnPx / PX_PER_CM;
+  const width = Math.min(column - indent, tablePx / PX_PER_CM);
+  const align = (table.attrs.align as TableAlign | null) ?? 'left';
+  return { percents, ...placeTable(column - width, align, indent) };
+}
+
+// Writes a fit where it differs from what the table has; false where nothing changed.
+function applyFit(tr: Transaction, pos: number, fit: Fit, attrs: Record<string, unknown> = {}): boolean {
+  const table = tr.doc.nodeAt(pos);
+  if (!table) return false;
+  const now = columnPercents(columnWeightsFromRow(table.firstChild));
+  const moved = fit.percents.some((p, i) => Math.abs(p - (now[i] ?? 0)) > 0.3);
+  const placed = Math.abs((Number(table.attrs.marginLeft) || 0) - fit.marginLeft) > 0.02
+    || Math.abs((Number(table.attrs.marginRight) || 0) - fit.marginRight) > 0.02;
+  const own = Object.entries(attrs).some(([k, v]) => table.attrs[k] !== v);
+  if (!moved && !placed && !own) return false;
+  if (moved) setColumnWeights(tr, table, pos + 1, fit.percents, true);
+  tr.setNodeMarkup(pos, undefined, { ...tr.doc.nodeAt(pos)!.attrs, marginLeft: round3(fit.marginLeft), marginRight: round3(fit.marginRight), ...attrs });
+  return true;
+}
+
+function setMode(mode: TableAutofitMode) {
+  return ({ state, tr, dispatch, view }: CommandProps) => {
+    if (!isInTable(state)) return false;
+    const pos = selectedRect(state).tableStart - 1;
+    const fit = view ? measureAutofit(view, pos, mode) : null;
+    if (dispatch) {
+      const attrs = { autofit: mode, ...(mode === 'window' ? { align: null } : {}) };
+      if (!fit || !applyFit(tr, pos, fit, attrs)) tr.setNodeMarkup(pos, undefined, { ...tr.doc.nodeAt(pos)!.attrs, ...attrs });
+    }
+    return true;
+  };
+}
+
+// The autofit tables around each changed range, as node positions.
+function autofitTablesIn(state: EditorState, tr: Transaction): number[] {
+  const out: number[] = [];
+  for (const { from, to } of changedRanges(tr)) {
+    for (const at of [from, to]) {
+      if (at > state.doc.content.size) continue;
+      const $at = state.doc.resolve(at);
+      for (let d = $at.depth; d > 0; d--) {
+        if ($at.node(d).type.name === 'table' && autofitOf($at.node(d))) out.push($at.before(d));
+      }
+    }
+  }
+  return out;
+}
+
+export const TableAutofit = Extension.create({
+  name: 'tableAutofit',
+
+  addGlobalAttributes() {
+    return [{
+      types: ['table'],
+      attributes: {
+        autofit: {
+          default: null,
+          parseHTML: (el: HTMLElement) => {
+            const v = el.getAttribute('data-autofit');
+            return v === 'content' || v === 'window' ? v : null;
+          },
+          renderHTML: (attrs: Record<string, unknown>) => (attrs.autofit ? { 'data-autofit': attrs.autofit } : {}),
+        },
+      },
+    }];
+  },
+
+  addCommands() {
+    return onCellsAll({
+      autofitWindow: () => setMode('window'),
+      autofitContent: () => setMode('content'),
+      // The widths stay what they are now; only edits stop moving them.
+      fixedColumnWidth:
+        () =>
+        ({ state, tr, dispatch }: CommandProps) => {
+          if (!isInTable(state)) return false;
+          const pos = selectedRect(state).tableStart - 1;
+          if (dispatch) tr.setNodeMarkup(pos, undefined, { ...tr.doc.nodeAt(pos)!.attrs, autofit: null });
+          return true;
+        },
+    });
+  },
+
+  // A table's edits are collected (mapped through later ones) and fitted once typing
+  // pauses, off the undo stack: the fit follows the text, as a word processor's does.
+  addProseMirrorPlugins() {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    return [new Plugin<Set<number>>({
+      key: autofitKey,
+      state: {
+        init: () => new Set(),
+        apply(tr, set, _old, state) {
+          if (tr.getMeta(autofitKey)) return new Set();
+          if (!tr.docChanged) return set;
+          const next = new Set<number>();
+          for (const p of set) {
+            const r = tr.mapping.mapResult(p, 1);
+            if (!r.deleted) next.add(r.pos);
+          }
+          if (tr.getMeta('addToHistory') !== false) for (const p of autofitTablesIn(state, tr)) next.add(p);
+          return next;
+        },
+      },
+      view: () => ({
+        update(view) {
+          if (!autofitKey.getState(view.state)?.size) return;
+          if (timer) clearTimeout(timer);
+          timer = setTimeout(() => {
+            timer = null;
+            const dirty = autofitKey.getState(view.state);
+            if (!dirty?.size || view.isDestroyed) return;
+            const tr = view.state.tr.setMeta(autofitKey, true).setMeta('addToHistory', false);
+            // Innermost first: a nested table's width is part of its cell's content.
+            for (const pos of [...dirty].sort((a, b) => b - a)) {
+              const mode = autofitOf(tr.doc.nodeAt(pos));
+              const fit = mode ? measureAutofit(view, pos, mode) : null;
+              if (fit) applyFit(tr, pos, fit);
+            }
+            view.dispatch(tr);
+          }, 400);
+        },
+        destroy() { if (timer) clearTimeout(timer); timer = null; },
+      }),
+    })];
+  },
+});

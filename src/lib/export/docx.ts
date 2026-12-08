@@ -4030,6 +4030,7 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
   const styleName = typeof node.attrs?.tableStyle === 'string' ? node.attrs.tableStyle : null;
   const tableStyle = styleName ? exportSheet.table?.[styleName] : undefined;
   const look = parseTableLook(node.attrs?.tableLook);
+  const autofit = node.attrs?.autofit === 'content' || node.attrs?.autofit === 'window' ? node.attrs.autofit : null;
   // A dragged table edge (tableColumnResize.ts) → w:tblInd + the narrower grid.
   let ml = Number(node.attrs?.marginLeft) || 0;
   let mr = Number(node.attrs?.marginRight) || 0;
@@ -4120,14 +4121,17 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
     } : {}),
     rows: tableRows,
     columnWidths: colsTwip,
-    width: { size: totalTwip, type: WidthType.DXA },
+    // An autofit table (tableAutofit.ts) is Word's AutoFit: to its contents with no width of
+    // its own, to the window at 100%; the grid stays the widths it was laid out at.
+    width: autofit === 'content' ? { size: 0, type: WidthType.AUTO }
+      : autofit === 'window' ? { size: 100, type: WidthType.PERCENTAGE } : { size: totalTwip, type: WidthType.DXA },
     // The table's own leading edge (the right one of a right-to-left table), negative
     // where it hangs into the page margin: what we write declares Word 2013
     // compatibility, where w:tblInd means exactly that.
     indent: (rtl ? mr : ml) ? { size: cmToTwip(rtl ? mr : ml), type: WidthType.DXA } : undefined,
     ...(node.attrs?.align === 'center' ? { alignment: AlignmentType.CENTER }
       : node.attrs?.align === 'right' ? { alignment: AlignmentType.RIGHT } : {}),
-    layout: TableLayoutType.FIXED,
+    layout: autofit ? TableLayoutType.AUTOFIT : TableLayoutType.FIXED,
     margins: { marginUnitType: WidthType.DXA, top: cmToTwip(pad[0]), right: cmToTwip(pad[1]), bottom: cmToTwip(pad[2]), left: cmToTwip(pad[3]) },
     borders: {
       top: tableBorder, bottom: tableBorder, left: tableBorder, right: tableBorder,
