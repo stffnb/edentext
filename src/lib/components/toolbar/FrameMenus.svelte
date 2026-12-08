@@ -6,8 +6,7 @@
   import { closeMenu } from '../ribbon/menu.svelte';
   import { formatLength, unitSymbol } from '../../i18n/lengthUnit.svelte';
   import { savePicture } from '../pictureFile';
-  import { CROP_SIDES, GAP_LABEL, ORDERS, ORDER_ICON, ORDER_LABEL, pictureCm, setPictureRotation, replacePicture, resetPictureSize, resetPicture, pictureScale, setPictureScale, selectedPicture, setPictureCrop, setPictureSize, type FrameKind, frameAnchor, frameFrom, selectedFrame, setFrameAnchor, setFrameFrom, setFrameOffset, shownFrameOffsets, type FrameAnchor, type FrameFrom } from '../frameCommands';
-  import { cropOf } from '../../editor/extensions/image';
+  import { ORDERS, ORDER_ICON, ORDER_LABEL, pictureCm, setPictureRotation, replacePicture, resetPictureSize, resetPicture, pictureScale, setPictureScale, selectedPicture, setPictureSize, type FrameKind, frameAnchor, frameFrom, selectedFrame, setFrameAnchor, setFrameFrom, setFrameOffset, shownFrameOffsets, type FrameAnchor, type FrameFrom } from '../frameCommands';
   import { t } from '../../i18n/i18n.svelte';
   import { formatDecimal } from '../../i18n/number';
 
@@ -24,7 +23,6 @@
   let captionOpen = $state(false);
 
   const pic = $derived(tick >= 0 && kind === 'picture' ? selectedPicture(editor) : null);
-  const crop = $derived(cropOf(pic?.crop) ?? { l: 0, t: 0, r: 0, b: 0 });
   let keepRatio = $state(true);
   let replaceInput = $state<HTMLInputElement | null>(null);
 
@@ -89,15 +87,6 @@
       </label>
     </div>
     <label class="im-check"><input type="checkbox" bind:checked={keepRatio} />{t().image.keepRatio}</label>
-    <div class="im-label">{t().image.crop} (%)</div>
-    <div class="im-grid">
-      {#each CROP_SIDES as [key, name]}
-        <label class="im-field" data-cmd={`crop-${name}`}>
-          <span>{GAP_LABEL[name]()}</span>
-          <input type="text" inputmode="decimal" value={formatDecimal(Math.round(crop[key] * 1000) / 10)} onchange={(e) => setPictureCrop(editor, key, e.currentTarget.value)} />
-        </label>
-      {/each}
-    </div>
     <button data-cmd="picture-originalSize" onclick={() => { closeMenu(); resetPictureSize(editor); }}><Icon name="zoomReset" size={16} />{t().image.originalSize}</button>
     <button data-cmd="picture-replace" onclick={() => { closeMenu(); replaceInput?.click(); }}><Icon name="image" size={16} />{t().image.replacePicture}</button>
     <button data-cmd="picture-reset" onclick={() => { closeMenu(); resetPicture(editor); }}><Icon name="update" size={16} />{t().image.resetPicture}</button>

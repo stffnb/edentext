@@ -67,7 +67,7 @@
 
 {#if caret && onCaret}
   <span class="rb-split" class:caret-primary={caretPrimary} class:rb-split-active={active || caretActive}>
-    <button class="rb rb-{variant}" class:active {disabled} {title} data-cmd={cmd} {onclick}>
+    <button class="rb rb-{variant}" class:active {disabled} {title} aria-pressed={pressed} data-cmd={cmd} {onclick}>
       {@render face()}
     </button>
     <button

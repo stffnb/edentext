@@ -9,14 +9,14 @@
   import BorderWidthBox from '../../BorderWidthBox.svelte';
   import CaptionDialog from '../../CaptionDialog.svelte';
   import MenuFields from '../../toolbar/MenuFields.svelte';
-  import { MIN_SIZE_PX, cropOf, isCropping, type WrapMode } from '../../../editor/extensions/image';
+  import { MIN_SIZE_PX, isCropping, type WrapMode } from '../../../editor/extensions/image';
   import { asOpacity, isLineKind, type StrokeDash } from '../../../utils/shapes';
   import { DRAWN_WARPS, isDrawnWarp, warpBoxAttrs, type TextWarp } from '../../../utils/textWarp';
   import { asLevel, asPictureBorder, asPictureOpacity, asPictureShadow, PICTURE_SHADOW, type PictureBorder } from '../../../utils/pictureLook';
   import { parseDecimal } from '../../../i18n/number';
   import { lengthAttrs, parseLength, withUnit } from '../../../i18n/lengthUnit.svelte';
   import { savePicture } from '../../pictureFile';
-  import { CROP_SIDES, GAP_LABEL, ORDERS, ORDER_ICON, ORDER_LABEL, hasWrapGap, pictureCm, flipPicture, frameAnchor, frameFrom, replacePicture, selectedFrame, setFrameAnchor, setFrameFrom, setFrameOffset, shownFrameOffsets, type FrameAnchor, type FrameFrom, resetPictureSize, resetPicture, pictureScale, setPictureScale, rotatePicture, selectedPicture, setPictureRotation, gapFields, setFrameWrap, setPictureCrop, setPictureSize, WRAP_CHOICES, wrapChoice, wrapIcon, wrapLabel, type WrapChoice, shapeHeadChoices, shapeHeads, setShapeHeads, type HeadChoice } from '../../frameCommands';
+  import { ORDERS, ORDER_ICON, ORDER_LABEL, hasWrapGap, pictureCm, flipPicture, frameAnchor, frameFrom, replacePicture, selectedFrame, setFrameAnchor, setFrameFrom, setFrameOffset, shownFrameOffsets, type FrameAnchor, type FrameFrom, resetPictureSize, resetPicture, pictureScale, setPictureScale, rotatePicture, selectedPicture, setPictureRotation, gapFields, setFrameWrap, cropFields, setPictureSize, WRAP_CHOICES, wrapChoice, wrapIcon, wrapLabel, type WrapChoice, shapeHeadChoices, shapeHeads, setShapeHeads, type HeadChoice } from '../../frameCommands';
   import type { ShapeKind, TextVAlign } from '../../../editor/extensions/textBox';
   import { t } from '../../../i18n/i18n.svelte';
 
@@ -72,8 +72,6 @@
 
   // The picture's own size and crop, read off the selection on every transaction.
   const pic = $derived(tick >= 0 && which === 'picture' ? selectedPicture(editor) : null);
-  const crop = $derived(cropOf(pic?.crop) ?? { l: 0, t: 0, r: 0, b: 0 });
-  const percent = (share: number) => Math.round(share * 1000) / 10;
   let keepRatio = $state(true);
   const cropping = $derived(tick >= 0 && !!editor && isCropping(editor.state));
   let replaceInput = $state<HTMLInputElement | null>(null);
@@ -295,17 +293,18 @@
 
   <div class="ribbon-sep"></div>
 
-  <RibbonGroup label={`${t().image.crop} (%)`}>
-    <RibbonButton variant="big" icon="crop" cmd="picture-cropMode" label={t().image.cropMode} title={t().image.cropModeHint} pressed={cropping} active={cropping} disabled={!pic}
-      onclick={() => editor?.chain().focus().toggleCropMode().run()} />
-    <div class="gap-grid">
-      {#each CROP_SIDES as [key, name]}
-        <label class="field" data-cmd={`crop-${name}`}>
-          <span>{GAP_LABEL[name]()}</span>
-          <input type="number" min="0" max="90" step="1" value={percent(crop[key])} disabled={!pic}
-            onchange={(e) => setPictureCrop(editor, key, (e.currentTarget as HTMLInputElement).value)} />
-        </label>
-      {/each}
+  <RibbonGroup label={t().image.crop}>
+    <!-- Split: the button crops with the handles, its menu takes each side in percent. -->
+    <div class="rb-menu-wrap" use:clickOutside={'cropMenu'}>
+      <RibbonButton variant="big" icon="crop" cmd="picture-cropMode" label={t().image.cropMode} title={t().image.cropModeHint} pressed={cropping} active={cropping} disabled={!pic}
+        onclick={() => editor?.chain().focus().toggleCropMode().run()}
+        caret caretCmd="cropMenu" caretTitle={`${t().image.crop} (%)`} caretActive={isMenuOpen('cropMenu')} onCaret={() => toggleMenu('cropMenu')} />
+      {#if isMenuOpen('cropMenu')}
+        <div class="ribbon-menu" use:anchored role="menu">
+          <div class="rb-menu-label">{t().image.crop} (%)</div>
+          <MenuFields fields={cropFields(editor, pic)} disabled={!pic} />
+        </div>
+      {/if}
     </div>
   </RibbonGroup>
 {/if}

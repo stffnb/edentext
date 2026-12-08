@@ -4,7 +4,9 @@
   import FrameMenus from './toolbar/FrameMenus.svelte';
   import WrapMenu from './toolbar/WrapMenu.svelte';
   import IslandButton from './toolbar/IslandButton.svelte';
-  import { flipPicture, rotatePicture, selectedPicture } from './frameCommands';
+  import IslandMenu from './toolbar/IslandMenu.svelte';
+  import MenuFields from './toolbar/MenuFields.svelte';
+  import { cropFields, flipPicture, rotatePicture, selectedPicture } from './frameCommands';
   import { isCropping } from '../editor/extensions/image';
   import { t } from '../i18n/i18n.svelte';
   import { keepInView } from './toolbar/island';
@@ -44,8 +46,11 @@
 >
   <WrapMenu {editor} kind="picture" {wrap} {inFront} {wrapDist} />
   <span class="it-sep"></span>
-  <IslandButton icon="crop" cmd="picture-cropMode" title={`${t().image.cropMode}: ${t().image.cropModeHint}`} active={cropping}
-    onclick={() => editor?.chain().focus().toggleCropMode().run()} />
+  <IslandMenu id="picture-crop" icon="crop" cmd="picture-cropMode" caretCmd="cropMenu" title={`${t().image.cropMode}: ${t().image.cropModeHint}`}
+    caretTitle={`${t().image.crop} (%)`} active={cropping} onclick={() => editor?.chain().focus().toggleCropMode().run()}>
+    <div class="im-label">{t().image.crop} (%)</div>
+    <MenuFields island fields={cropFields(editor, pic)} disabled={!pic} />
+  </IslandMenu>
   <IslandButton icon="rotateLeft" cmd="picture-rotateLeft" title={t().image.rotateLeft} onclick={() => rotatePicture(editor, -90)} />
   <IslandButton icon="rotateRight" cmd="picture-rotateRight" title={t().image.rotateRight} onclick={() => rotatePicture(editor, 90)} />
   <IslandButton icon="flipHorizontal" cmd="picture-flipHorizontal" title={t().image.flipHorizontal} active={!!pic?.flipH} onclick={() => flipPicture(editor, 'flipH')} />

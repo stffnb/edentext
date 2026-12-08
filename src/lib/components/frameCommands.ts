@@ -194,6 +194,17 @@ export function replacePicture(editor: Editor | null, file: File | undefined): v
 // The share cut off each side, typed in percent of the picture; the frame shrinks or grows
 // with the kept part, so the picture keeps its scale, as both word processors crop.
 export const CROP_SIDES = [['t', 'top'], ['b', 'bottom'], ['l', 'left'], ['r', 'right']] as const;
+// The crop per side in percent of the picture, for the Crop menu of both chromes.
+export function cropFields(editor: Editor | null, pic: Record<string, unknown> | null): MenuField[] {
+  const c = cropOf(pic?.crop) ?? { l: 0, t: 0, r: 0, b: 0 };
+  return GRID_SIDES.map((name) => CROP_SIDES.find((s) => s[1] === name)!).map(([key, name]) => ({
+    cmd: `crop-${name}`,
+    label: GAP_LABEL[name](),
+    value: pic ? Math.round(c[key] * 1000) / 10 : '',
+    step: 1, min: 0, max: 90,
+    set: (raw: string) => setPictureCrop(editor, key, raw),
+  }));
+}
 export function setPictureCrop(editor: Editor | null, side: 'l' | 't' | 'r' | 'b', raw: string): void {
   const a = selectedPicture(editor), pct = parseDecimal(raw);
   const w = a?.width, h = a?.height;
