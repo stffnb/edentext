@@ -258,6 +258,14 @@ export function stackZ(inFront: boolean, rank: unknown, picture: boolean): strin
 // anchored within STACK_REACH paragraphs, so the few frames that can overlap keep their
 // order under stackZ's caps however many the part holds. Both importers read it this way.
 const STACK_REACH = 3;
+// A DOCX drop cap's framed letters (w:pPr/w:framePr w:dropCap) belong to the paragraph
+// after them, which the import makes them part of: they count as no paragraph of their own.
+const dropCapFrame = (p: Element): boolean => {
+  const pPr = p.firstElementChild;
+  if (pPr?.localName !== 'pPr') return false;
+  for (const c of Array.from(pPr.children)) if (c.localName === 'framePr') return !!c.getAttributeNS(c.namespaceURI, 'dropCap');
+  return false;
+};
 const partRanks = new WeakMap<Document, Map<Element, number>>();
 export function stackRank(el: Element, ns: string | null, attr: string): number {
   const doc = el.ownerDocument;
@@ -269,7 +277,7 @@ export function stackRank(el: Element, ns: string | null, attr: string): number 
       // A paragraph inside a frame's text counts as its anchor's.
       let p: Element | null = e.parentElement;
       while (p && !paras.has(p)) p = p.parentElement;
-      if (!p && (e.localName === 'p' || e.localName === 'h')) paras.set(e, paras.size);
+      if (!p && (e.localName === 'p' || e.localName === 'h') && !dropCapFrame(e)) paras.set(e, paras.size);
       const v = Number(e.getAttributeNS(ns, attr) ?? NaN);
       if (Number.isFinite(v)) frames.push({ el: e, v, at: p ? paras.get(p)! : paras.size });
     }
