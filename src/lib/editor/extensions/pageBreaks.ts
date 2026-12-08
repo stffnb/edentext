@@ -433,6 +433,8 @@ export function placeFromPage(view: EditorView, el: HTMLElement, grid?: PageGrid
 function pagePlace(view: EditorView, el: HTMLElement, grid?: PageGrid): (() => void) | void {
   // A header/footer zone has no page grid of its own: its layer places the frame by CSS.
   if ((view.dom as HTMLElement).closest('.hf-zone')) return;
+  // A group's member stands at its offsets from the group's corner (frameGroup.ts).
+  if (el.parentElement?.classList.contains('frame-members')) return;
   const g = grid ?? readVerticalMargins(view.dom as HTMLElement).grid;
   const top = topInEditor(view, el) - (parseFloat(el.style.marginTop) || 0);
   const left = leftInEditor(view, el) - (parseFloat(el.style.marginLeft) || 0);
@@ -475,7 +477,7 @@ function columnPlace(view: EditorView, el: HTMLElement): (() => void) | void {
   // A note is a textblock of its own, so a picture in one is anchored to it.
   const blockOf = (e: HTMLElement) => e.parentElement?.closest<HTMLElement>('p, h1, h2, h3, h4, h5, h6, .note');
   const block = blockOf(el);
-  if (!el.isConnected || !block || el.dataset.columnY == null) return;
+  if (!el.isConnected || !block || el.dataset.columnY == null || el.parentElement?.classList.contains('frame-members')) return;
   const side = el.dataset.columnSide, cs = getComputedStyle(block);
   const left = leftInEditor(view, el) - (parseFloat(el.style.marginLeft) || 0);
   // Against the column's far edge or in its middle, or at its own x from the near one.

@@ -25,6 +25,7 @@ function inlineText(block: PMNode | Fragment): string {
     if (n.isText) out += n.text;
     else if (n.type.name === 'hardBreak') out += '\n';
     else if (n.type.name === 'textBox') out += blocksText(n.content, 0).join('\n');
+    else if (n.type.name === 'frameGroup') out += inlineText(n.content);
     else if (n.type.name === 'note' || n.type.name === 'image') return;
     else if (n.isLeaf) out += n.type.spec.leafText?.(n) ?? n.textContent;
     else out += n.textContent;
@@ -98,7 +99,7 @@ function mdInline(block: PMNode): string {
     else if (n.type.name === 'hardBreak') text = '\\\n';
     else if (n.type.name === 'image') text = `![${mdText(String(n.attrs.alt ?? ''))}](${n.attrs.src})`;
     else if (n.type.name === 'note') return;
-    else if (n.type.name === 'textBox') text = mdText(n.textBetween(0, n.content.size, ' '));
+    else if (n.type.name === 'textBox' || n.type.name === 'frameGroup') text = mdText(n.textBetween(0, n.content.size, ' '));
     else text = mdText(n.isLeaf ? (n.type.spec.leafText?.(n) ?? n.textContent) : n.textContent);
     const want = MD_ORDER.flatMap((name) => n.marks.filter((m) => m.type.name === name));
     let keep = 0;

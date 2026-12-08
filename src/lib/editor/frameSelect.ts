@@ -4,14 +4,15 @@ import { NodeSelection } from '@tiptap/pm/state';
 // Reaching a picture or a box by keyboard, as LibreOffice's Shift+F4 and its Tab between
 // objects do: one floating out of the text has no caret position to arrow to.
 
-const FRAMES = new Set(['image', 'textBox']);
+const FRAMES = new Set(['image', 'textBox', 'frameGroup']);
 
 /** Every picture and box in document order, by position. */
 export function framePositions(doc: Editor['state']['doc']): number[] {
   const out: number[] = [];
   doc.descendants((node, pos) => {
     if (FRAMES.has(node.type.name)) out.push(pos);
-    return true;
+    // A group is reached whole, as a click first picks it.
+    return node.type.name !== 'frameGroup';
   });
   return out;
 }

@@ -17,7 +17,7 @@ import { RECORDING } from './trackChanges';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { readVerticalMargins, placeFrameSoon, placeInColumn, freeDragX, sinkSideFloat, shiftToOffset, liftBand, bandRise } from './pageBreaks';
 import { coordsAt } from './overlay';
-import { arrangeMoves, frameSelectionPlugin, selectedFrames, shiftPickFrame, FrameSelection, type Box, type FrameAlign, type FrameSpread } from '../frameSelection';
+import { arrangeMoves, frameSelectionPlugin, selectedFrames, shiftPickFrame, FrameSelection, deferToGroup, isGroupEvent, type Box, type FrameAlign, type FrameSpread } from '../frameSelection';
 import { withTableDropBar } from './tableMove';
 import { asChartData } from '../../utils/chartData';
 import { openChartDialog } from '../chart';
@@ -287,9 +287,12 @@ export function stackRank(el: Element, ns: string | null, attr: string): number 
   return ranks.get(el) ?? 0;
 }
 
+// A picture, a text box or shape, or a group of them: what is placed as one frame.
+const isFrame = (type: string | undefined) => type === 'image' || type === 'textBox' || type === 'frameGroup';
+
 // Whether a frame is out of the flow, where frames overlap and their order shows.
 const isFreeFrame = (n: PMNode): boolean =>
-  (n.type.name === 'image' || n.type.name === 'textBox') && (n.attrs.wrap === 'through' || typeof n.attrs.anchorPage === 'number');
+  isFrame(n.type.name) && (n.attrs.wrap === 'through' || typeof n.attrs.anchorPage === 'number');
 
 // One step past the next free frame in its layer (stackZ), or to that layer's end, as
 // both word processors move one; every free frame is then renumbered from 0. Shared
@@ -474,7 +477,7 @@ export function arrangeFrames(view: EditorView | null, how: FrameAlign | FrameSp
 // or where it shows without them. `room` is how far right a float can go in its column.
 export function frameOffsets(view: EditorView, pos: number): { x: number; y: number; room: number; free: boolean } | null {
   const node = view.state.doc.nodeAt(pos), a = node?.attrs;
-  if (!node || !a || (node.type.name !== 'image' && node.type.name !== 'textBox') || !a.wrap || a.wrap === 'inline') return null;
+  if (!node || !a || !isFrame(node.type.name) || !a.wrap || a.wrap === 'inline') return null;
   const el = view.nodeDOM(pos);
   if (!(el instanceof HTMLElement)) return null;
   const cm = (px: number) => Math.round((px * 2.54 * 1000) / 96) / 1000;
@@ -580,7 +583,6 @@ export function takeFocus(view: EditorView): void {
 // The document's JSON with each side-wrapped picture or box standing below where its wrapOffsetY
 // puts it carrying that distance from its paragraph's top, which is what a file places a
 // frame by. Rounded up, or the line ending at the frame's top would wrap beside it too.
-const isFrame = (type: string | undefined) => type === 'image' || type === 'textBox';
 type JsonNode = { type?: string; attrs?: Record<string, unknown>; content?: JsonNode[] };
 export function withFloatOffsets<T extends JsonNode>(view: EditorView, json: T): T {
   const offsets: (number | null)[] = [];
@@ -598,7 +600,7 @@ export function withFloatOffsets<T extends JsonNode>(view: EditorView, json: T):
       if (px >= 1 + (typeof a.wrapOffsetY === 'number' ? Math.max(0, cmToPx(a.wrapOffsetY)) : 0)) cm = Math.ceil((px * 2.54 * 1000) / 96) / 1000;
     }
     offsets.push(cm);
-    return node.type.name === 'textBox';
+    return node.type.name !== 'image';
   });
   if (!offsets.some((o) => o != null)) return json;
   let i = 0, sized = true;
@@ -929,12 +931,12 @@ export const Image = Node.create({
           return true;
         },
 
-      // Set the wrap mode on the selected image.
+      // Set the wrap mode on the selected image, or group of frames (frameGroup.ts).
       setImageWrap:
         (wrap: WrapMode, inFront = false) =>
         ({ state, dispatch }) => {
           const sel = state.selection;
-          if (!(sel instanceof NodeSelection) || sel.node.type.name !== this.name) return false;
+          if (!(sel instanceof NodeSelection) || (sel.node.type.name !== this.name && sel.node.type.name !== 'frameGroup')) return false;
           // Picking a side means "put it there", so the imported offset goes with it.
           // A frame the file never floated has no distance either; give it a new one's.
           const wrapDist = wrap === 'inline' ? sel.node.attrs.wrapDist : sel.node.attrs.wrapDist ?? PICTURE_WRAP_GAP;
@@ -1018,7 +1020,7 @@ function cropModePlugin(): Plugin<number | null> {
 // edit that leaves text before one (typing, a drop) moves it to the block's front, bands top
 // to bottom, where the importers set it (sinkOffsetFrames). Loads and remote steps pass.
 function leadBandsPlugin(): Plugin {
-  const placed = (n: PMNode) => (n.type.name === 'image' || n.type.name === 'textBox')
+  const placed = (n: PMNode) => isFrame(n.type.name)
     && !n.attrs.wrapFromPage && !n.attrs.wrapFromBody && typeof n.attrs.anchorPage !== 'number';
   const leads = (n: PMNode) => placed(n) && ['left', 'right', 'topBottom'].includes(n.attrs.wrap);
   const band = (n: PMNode) => placed(n) && n.attrs.wrap === 'topBottom' && typeof n.attrs.wrapOffsetY === 'number';
@@ -1152,7 +1154,7 @@ function blockImageLines(node: PMNode, pos: number, decos: Decoration[]): void {
   node.forEach((child, offset) => {
     if ((child.attrs.wrap ?? 'inline') === 'inline' && (!child.isText || child.text?.trim())) lineless = false;
     if (child.type.name === 'hardBreak') flush();
-    else if (child.type.name === 'image' || child.type.name === 'textBox') {
+    else if (isFrame(child.type.name)) {
       const a = child.attrs, wrap = a.wrap ?? 'inline';
       if (wrap === 'left' || wrap === 'right' || a.wrapAlign) sideOrPair = true;
       // A box in the line is a frame like a picture: alone there it hangs no descent (probed).
@@ -1216,13 +1218,18 @@ function imageLinePlugin(): Plugin {
   });
 }
 
+// What a group of frames shows of its own: nothing, over its whole box (frameGroup.ts).
+const CLEAR_SRC = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 const WAITING_SRC = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1" preserveAspectRatio="none"><rect width="1" height="1" fill="#e5e7eb"/></svg>')}`;
 
 // Node view: a bounding-box wrapper (reserves the rotated footprint for text flow)
 // holds a centered, rotated "rotor" with the <img>, eight resize handles (corners
 // aspect-locked, edges single-axis) and a rotate grip — all rotating with the image.
-class ImageView {
+// A group of frames (frameGroup.ts) is this view over a clear picture of the group's box,
+// placed and wrapped like one, with the members' own views in `contentDOM` over it.
+export class ImageView {
   dom: HTMLElement;
+  contentDOM: HTMLElement | null = null;
   private picked: HTMLElement | null = null;
   private rotor: HTMLElement;
   private img: HTMLImageElement;
@@ -1246,6 +1253,12 @@ class ImageView {
 
     this.dom = document.createElement('span');
     this.dom.className = 'image-node';
+    const group = node.type.name === 'frameGroup';
+    if (group) {
+      this.dom.classList.add('frame-group');
+      this.contentDOM = document.createElement('span');
+      this.contentDOM.className = 'frame-members';
+    }
 
     this.rotor = document.createElement('span');
     this.rotor.className = 'image-rotor';
@@ -1258,7 +1271,9 @@ class ImageView {
     this.img.onload = () => this.adoptNaturalSize();
     // Dragging an image live re-anchors it to the text position under the cursor so the
     // surrounding text reflows in real time — inline and floating alike.
-    this.img.addEventListener('mousedown', e => this.startReposition(e as MouseEvent));
+    // A group's press may come from a member a first click does not reach (deferToGroup).
+    if (group) this.dom.addEventListener('mousedown', (e) => { if (!this.contentDOM!.contains(e.target as globalThis.Node) || isGroupEvent(e)) this.startReposition(e); });
+    else this.img.addEventListener('mousedown', e => this.startReposition(e as MouseEvent));
     // A chart reopens its dialog on a double-click (editor/chart.ts).
     this.img.addEventListener('dblclick', (e) => {
       if (!asChartData(this.node.attrs.chart) || !this.editor.isEditable) return;
@@ -1288,6 +1303,7 @@ class ImageView {
     this.rotor.appendChild(rot);
 
     this.dom.appendChild(this.rotor);
+    if (this.contentDOM) this.dom.appendChild(this.contentDOM);
 
     // Live "Width … × Height …" readout shown while resizing (on the axis-aligned
     // wrapper so it stays upright even when the image is rotated).
@@ -1309,7 +1325,7 @@ class ImageView {
 
   private attrW(): number | null { const w = this.node.attrs.width; return typeof w === 'number' ? w : null; }
   private attrH(): number | null { const h = this.node.attrs.height; return typeof h === 'number' ? h : null; }
-  private attrRot(): number { return (this.node.attrs.rotation as number) || 0; }
+  private attrRot(): number { return this.contentDOM ? 0 : (this.node.attrs.rotation as number) || 0; }
   private attrWrap(): WrapMode { const w = this.node.attrs.wrap; return w === 'left' || w === 'right' || w === 'topBottom' || w === 'through' ? w : 'inline'; }
   // The wrapper's reserved (rotated) width, which applyLayout has just written.
   private boxWidth(): number { return parseFloat(this.dom.style.width) || this.attrW() || 0; }
@@ -1464,6 +1480,7 @@ class ImageView {
   private startReposition(event: MouseEvent): void {
     if (!this.editor.isEditable) return;
     const pos = this.getPos();
+    if (typeof pos === 'number' && deferToGroup(this.view, pos, event)) return;
     if (typeof pos === 'number' && shiftPickFrame(this.view, pos, event)) return;
     const sel = this.view.state.selection;
     if (this.isFree() && typeof pos === 'number' && sel instanceof FrameSelection && sel.positions.includes(pos)) {
@@ -1515,7 +1532,7 @@ class ImageView {
         if (curY != null && tgtY != null && Math.abs(curY - tgtY) < 6) return;
       }
       const node = view.state.doc.nodeAt(curPos);
-      if (!node || node.type.name !== 'image') return;
+      if (!node || node.type !== this.node.type) return;
       try {
         const tr = view.state.tr;
         if (!copy) tr.delete(curPos, curPos + node.nodeSize);
@@ -1523,7 +1540,7 @@ class ImageView {
         // A float goes to the line it is dropped on: an offset from its old paragraph's
         // top would hold it there, and one counted from the page says nothing without it.
         const a = node.attrs, placed = this.attrWrap() !== 'inline' && (a.wrapOffsetY != null || a.wrapFromPage || a.wrapFromBody);
-        tr.insert(ip, placed ? node.type.create({ ...a, wrapOffsetY: null, wrapFromPage: false, wrapFromBody: false, wrapFromCarrier: false }, null, node.marks) : node);
+        tr.insert(ip, placed ? node.type.create({ ...a, wrapOffsetY: null, wrapFromPage: false, wrapFromBody: false, wrapFromCarrier: false }, node.content, node.marks) : node);
         tr.setSelection(NodeSelection.create(tr.doc, ip));
         tr.setMeta('composition', group);
         if (firstMove) closeGroup(tr);
@@ -1579,7 +1596,7 @@ class ImageView {
     const shown = shownSrc(this.node.attrs.src);
     const waiting = shown.startsWith(IDB_SRC);
     this.dom.classList.toggle('image-waiting', waiting);
-    const url = waiting ? WAITING_SRC : shown;
+    const url = this.contentDOM ? CLEAR_SRC : waiting ? WAITING_SRC : shown;
     if (this.img.getAttribute('src') !== url) this.img.src = url;
     if (waiting) this.unwait = awaitImage(shown.slice(IDB_SRC.length), () => { this.unwait = null; this.showSrc(); }, this.dom);
   }
@@ -1800,14 +1817,15 @@ class ImageView {
     this.picked = pickFrame(this.picked, false);
   }
 
-  ignoreMutation(): boolean {
-    return true;
+  ignoreMutation(m: MutationRecord | { type: 'selection'; target: globalThis.Node }): boolean {
+    return !this.contentDOM || m.type === 'selection' || m.type === 'attributes' || !this.contentDOM.contains(m.target);
   }
 
   // Keep ProseMirror out of all mouse handling on the image: startReposition owns the
   // drag (live re-anchor) for inline and floating images alike, and the resize/rotate
   // handles own theirs. Non-mouse events (keyboard, etc.) pass through to PM.
   stopEvent(event: Event): boolean {
+    if (this.contentDOM?.contains(event.target as globalThis.Node) && !isGroupEvent(event)) return false;
     return event.type.startsWith('mouse');
   }
 }

@@ -14,7 +14,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { placeFrameSoon, placeInColumn, placeTogether, freeDragX } from './pageBreaks';
 import { HANDLES, MIN_SIZE_PX, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, clearPagePlace, startFreeMove, startGroupMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, type WrapMode } from './image';
-import { FrameSelection, shiftPickFrame } from '../frameSelection';
+import { FrameSelection, deferToGroup, shiftPickFrame } from '../frameSelection';
 import { pictureShadowCss } from '../../utils/pictureLook';
 import { SHAPES, asFillGradient, asOpacity, rgba, gradientCss, gradientLine, type FillGradient, asShapeShadow, shadowCss, type ShapeShadow, asStrokeDash, dashArray, dashBorder, type StrokeDash, shapePath, linePaths, pathHeadPaths, arrowHeadPx, isShapeKind, isLineKind, outlineLayers, shadeColor, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../../utils/shapes';
 import type { ResolvedGeometry } from '../../utils/enhancedGeometry';
@@ -1319,6 +1319,7 @@ class TextBoxView {
     const pos = this.getPos();
     if (typeof pos !== 'number') return;
     const view = this.view;
+    if (deferToGroup(view, pos, e)) return;
     const already = view.state.selection instanceof NodeSelection && view.state.selection.from === pos;
     if (this.isFrameHit(e)) {
       if (shiftPickFrame(view, pos, e)) return;

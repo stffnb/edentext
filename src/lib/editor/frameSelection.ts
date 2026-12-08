@@ -8,7 +8,8 @@ import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 // one frame left is a plain NodeSelection. The DOM selection is hidden and the frames are
 // outlined by a node decoration (`frame-multi`).
 
-export const isFrame = (n: PmNode | null | undefined): boolean => n?.type.name === 'image' || n?.type.name === 'textBox';
+export const isFrame = (n: PmNode | null | undefined): boolean =>
+  n?.type.name === 'image' || n?.type.name === 'textBox' || n?.type.name === 'frameGroup';
 
 export class FrameSelection extends Selection {
   readonly positions: number[];
@@ -91,6 +92,19 @@ export function shiftPickFrame(view: EditorView, pos: number, e: MouseEvent): bo
   const next = have.includes(pos) ? have.filter((p) => p !== pos) : [...have, pos];
   view.dispatch(view.state.tr.setSelection(FrameSelection.of(view.state.doc, next) ?? TextSelection.near(view.state.doc.resolve(pos))));
   if (!view.hasFocus()) view.focus();
+  return true;
+}
+
+// A press on a member of a group that is not selected, nor one of its members, picks the
+// group (a first click), and the group's own view takes the event (`isGroupEvent`).
+const groupEvents = new WeakSet<Event>();
+export const isGroupEvent = (e: Event): boolean => groupEvents.has(e);
+export function deferToGroup(view: EditorView, pos: number, e: MouseEvent): boolean {
+  const $pos = view.state.doc.resolve(pos);
+  if ($pos.parent.type.name !== 'frameGroup') return false;
+  const start = $pos.before(), end = $pos.after(), sel = view.state.selection;
+  if (sel.from > start && sel.to < end) return false;
+  groupEvents.add(e);
   return true;
 }
 

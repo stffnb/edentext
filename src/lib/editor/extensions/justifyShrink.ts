@@ -80,7 +80,7 @@ function segmentsOf(node: PmNode, pos: number): Word[][] | null {
       if (child.type.name === 'tab') ok = false;
       if (child.type.name === 'hardBreak') { if (cur) out.push(cur); cur = null; segs.push(out = []); return; }
       // A picture or a text box stands beside the text, not in a word.
-      if (child.type.name === 'image' || child.type.name === 'textBox') { if (cur) out.push(cur); cur = null; return; }
+      if (child.type.name === 'image' || child.type.name === 'textBox' || child.type.name === 'frameGroup') { if (cur) out.push(cur); cur = null; return; }
       if (cur) cur.to = at + child.nodeSize; else cur = { from: at, to: at + child.nodeSize, blanks: 0 };
       return;
     }

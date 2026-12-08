@@ -30,6 +30,7 @@ import { sectionOpenerEl } from '../utils/sectionOpener';
 import { controlText, type ContentControlAttrs } from '../editor/extensions/contentControl';
 import { bakeFilter, bakeShapeShadow } from '../utils/pictureLook';
 import { docInfoText } from '../editor/extensions/docInfoField';
+import { withoutGroups } from '../utils/frameGroups';
 
 const PAGE_GAP = 20; // must match pageBreaks.ts / editor.css --page-gap
 const PT = 72 / 96;  // CSS px @96dpi → PDF points
@@ -855,7 +856,8 @@ function bakeStyleHidden(n: Json): Json {
 
 export function buildBodyHtml(json: Json): string {
   const host = document.createElement('div');
-  host.innerHTML = generateHTML(hoistTextBoxes(bakeStyleHidden(json)), extensions);
+  // A group prints as its members placed on their own, as the static page has no group view.
+  host.innerHTML = generateHTML(hoistTextBoxes(bakeStyleHidden(withoutGroups(json))), extensions);
   // The two empty paragraphs the split above leaves around each box. A blank line the
   // reader wrote sits one further out, so immediate adjacency picks only the artifacts.
   for (const box of Array.from(host.querySelectorAll('div[data-textbox]'))) {

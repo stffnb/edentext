@@ -9,6 +9,7 @@ import { buildDocx } from '../../src/lib/export/docx';
 import { importDocx } from '../../src/lib/import/docx';
 import { presetGeometry } from '../../src/lib/utils/shapePresets';
 import { pathHeadPaths } from '../../src/lib/utils/shapes';
+import { withoutGroups } from '../../src/lib/utils/frameGroups';
 
 type N = any;
 
@@ -42,7 +43,7 @@ const docx = (body: string): Uint8Array => zipSync({
 
 const shape = (r: N): N => {
   const find = (n: N): N => n?.type === 'textBox' ? n : (n?.content ?? []).map(find).find(Boolean);
-  return find((r.content as N));
+  return find((withoutGroups(r.content) as N));
 };
 const margins = { top: 2, bottom: 2, left: 2, right: 2 };
 
@@ -141,7 +142,8 @@ describe('a freeform drawing', () => {
 const shapes = (r: N): N[] => {
   const out: N[] = [];
   const walk = (n: N) => { if (n?.type === 'textBox') out.push(n); (n?.content ?? []).forEach(walk); };
-  walk(r.content);
+  // A group opens as one node; dissolved, its members stand where they did as frames.
+  walk(withoutGroups(r.content));
   return out;
 };
 
@@ -227,7 +229,7 @@ describe('an ODF shape group', () => {
       + '<draw:rect draw:style-name="gr1" svg:x="0cm" svg:y="0cm" svg:width="2cm" svg:height="1cm"><text:p/></draw:rect>'
       + '<draw:line draw:style-name="gr1" svg:x1="1cm" svg:y1="0.5cm" svg:x2="3cm" svg:y2="2cm"><text:p/></draw:line>'
       + '</draw:g></text:p>', group));
-    const para = (r.content as N).content[0];
+    const para = (withoutGroups(r.content) as N).content[0];
     // The members' union box, 3cm by 2cm, is the group's place in the line: no member
     // fills it, so a picture holds it and both run through over it from its corner.
     const [rect, line] = para.content.filter((n: N) => n.type === 'textBox');
@@ -242,7 +244,7 @@ describe('an ODF shape group', () => {
       + '<draw:rect draw:style-name="gr1" svg:x="2cm" svg:y="1cm" svg:width="2cm" svg:height="1cm"><text:p/></draw:rect>'
       + '<draw:rect draw:style-name="gr1" svg:x="8cm" svg:y="3cm" svg:width="2cm" svg:height="2cm"><text:p/></draw:rect>'
       + '</draw:g>a</text:p>', group.replace('run-through', 'parallel')));
-    const held = (r.content as N).content[0].content.filter((n: N) => n.type === 'image');
+    const held = (withoutGroups(r.content) as N).content[0].content.filter((n: N) => n.type === 'image');
     expect(held.map((n: N) => [n.attrs.wrap, n.attrs.wrapOffset, n.attrs.wrapOffsetY, Math.round(n.attrs.width / 37.8)]))
       .toEqual([[expect.not.stringMatching('through'), 2, 1, 8]]);
     expect(shapes(r).map((n: N) => [n.attrs.wrap, n.attrs.wrapOffset, n.attrs.wrapOffsetY])).toEqual([['through', 2, 1], ['through', 8, 3]]);
@@ -330,7 +332,9 @@ describe('a DOCX shape group', () => {
     ['DrawingML', () => open('', '', '0', '', true)],
     ['VML', () => vml('', '', true)],
   ])('counts an in-line %s group\'s members from the picture holding its box in the line', (_, read) => {
-    const para = (read().content as N).content[0].content;
+    const doc = read().content as N;
+    expect(doc.content[0].content.map((n: N) => n.type)).toEqual(['frameGroup']);
+    const para = (withoutGroups(doc) as N).content[0].content;
     expect(para.map((n: N) => n.type)).toEqual(['textBox', 'textBox', 'image']);
     expect(shapes({ content: { content: para } } as N).map((n: N) => [n.attrs.wrapFromCarrier, ...place(n).slice(0, 3)]))
       .toEqual([[true, 0, 0, 2], [true, 6, 2, 2]]);
@@ -342,7 +346,7 @@ describe('a DOCX shape group', () => {
     ['VML', () => vml('<w10:wrap type="square"/>')],
   ])('wraps text round a %s group\'s whole box, every member running over it', (_, read) => {
     const r = read();
-    const held = (r.content as N).content[0].content.filter((n: N) => n.type === 'image');
+    const held = (withoutGroups(r.content) as N).content[0].content.filter((n: N) => n.type === 'image');
     expect(held.map((n: N) => [n.attrs.wrap, n.attrs.wrapOffset, n.attrs.wrapOffsetY, Math.round(n.attrs.width / 3.78) / 10]))
       .toEqual([[expect.not.stringMatching('through'), 2, 1, 8]]);
     expect(shapes(r).map((n: N) => [n.attrs.wrap, ...place(n).slice(0, 3)])).toEqual([['through', 2, 1, 2], ['through', 8, 3, 2]]);
@@ -376,12 +380,51 @@ describe('a VML line, polyline and curve', () => {
     const r = read(pict);
     expect([...r.warnings]).toEqual([]);
     expect(shapes(r).map(look)).toEqual(want);
-    expect(shapes(importDocx(await buildDocx(r.content as N))).map(look)).toEqual(want);
+    expect(shapes(importDocx(await buildDocx(withoutGroups(r.content) as N))).map(look)).toEqual(want);
   });
 
   it('takes the pen of a line', () => {
     const a = shape(read(`<v:line style="${pos}" from="0,0" to="72pt,0" strokecolor="red" strokeweight="2pt"/>`)).attrs;
     expect(a.strokeColor).toBe('#FF0000');
     expect(a.fillColor ?? null).toBeNull();
+  });
+});
+
+describe('a group of frames', () => {
+  const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNgAAIAAAUAAen63NgAAAAASUVORK5CYII=';
+  const px = (cm: number) => Math.round((cm * 96 / 2.54) * 1000) / 1000;
+  const box = { type: 'textBox', attrs: { width: px(3), height: px(2), wrap: 'through', inFront: true, wrapOffset: 0, wrapOffsetY: 0, fillColor: '#FF0000' },
+    content: [{ type: 'paragraph', content: [{ type: 'text', text: 'in the group' }] }] };
+  const pic = { type: 'image', attrs: { src: PNG, width: px(2), height: px(1), wrap: 'through', inFront: true, wrapOffset: 3, wrapOffsetY: 2 } };
+  const doc = (place: Record<string, unknown>) => ({ type: 'doc', content: [{ type: 'paragraph', content: [
+    { type: 'text', text: 'before ' }, { type: 'frameGroup', attrs: { ...place, width: px(5), height: px(3) }, content: [box, pic] }, { type: 'text', text: ' after' }] }] });
+  const toOdt = async (d: N) => importOdt(await buildOdt(d, margins, 'portrait')).content as N;
+  const toDocx = async (d: N) => importDocx(await buildDocx(d, margins, 'portrait')).content as N;
+  const groupsOf = (d: N): N[] => {
+    const out: N[] = [];
+    const walk = (n: N) => { if (n?.type === 'frameGroup') out.push(n); else (n?.content ?? []).forEach(walk); };
+    walk(d);
+    return out;
+  };
+  const r1 = (v: unknown) => Math.round(((v as number) ?? 0) * 10) / 10;
+  const shape = (g: N) => ({
+    place: [g.attrs.wrap ?? 'inline', g.attrs.wrap ? r1(g.attrs.wrapOffset) : null, g.attrs.wrap ? r1(g.attrs.wrapOffsetY) : null, r1(g.attrs.width / 37.795), r1(g.attrs.height / 37.795)],
+    members: g.content.map((m: N) => [m.type, r1(m.attrs.wrapOffset), r1(m.attrs.wrapOffsetY), r1(m.attrs.width / 37.795), r1(m.attrs.height / 37.795)]),
+  });
+  const want = (place: unknown[]) => ({ place: [...place, 5, 3], members: [['textBox', 0, 0, 3, 2], ['image', 3, 2, 2, 1]] });
+
+  it.each([
+    ['in front of the text', { wrap: 'through', inFront: true, wrapOffset: 2, wrapOffsetY: 1 }, ['through', 2, 1]],
+    ['in the line', {}, ['inline', null, null]],
+    ['with the text round it', { wrap: 'left', wrapOffset: 1, wrapOffsetY: 0.5, wrapDist: 0.3 }, ['left', 1, 0.5]],
+  ])('keeps a group %s through ODT, DOCX and across', async (_, place, at) => {
+    const d = doc(place);
+    const trips: [string, (x: N) => Promise<N>][] = [['odt', toOdt], ['docx', toDocx],
+      ['odt-docx', async (x) => toDocx(await toOdt(x))], ['docx-odt', async (x) => toOdt(await toDocx(x))]];
+    for (const [name, trip] of trips) {
+      const groups = groupsOf(await trip(d));
+      expect({ name, groups: groups.map(shape) }).toEqual({ name, groups: [want(at)] });
+      expect(groups[0].content[0].content[0].content[0].text).toBe('in the group');
+    }
   });
 });

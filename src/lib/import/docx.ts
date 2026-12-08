@@ -34,6 +34,7 @@ import { shapeFromPrst, drawnAsKind, dashFromName, foldAngle, type FillGradient,
 import { drawingMlArc, drawingMlGuides, drawingMlValue, type ResolvedGeometry } from '../utils/enhancedGeometry';
 import { isPresetName, presetGeometry } from '../utils/shapePresets';
 import { imageDataUrl, placeholderImage, SPACER_IMAGE, unzipArchive, type ConvertedImages } from './imageFormats';
+import { groupJson, memberJson } from '../utils/frameGroups';
 import { parseImportXml } from './importLimits';
 import { PX_PER_CM, cmToPx, fitMargins, type PageMargins } from '../storage/pageMargins';
 import type { Orientation } from '../storage/pageOrientation';
@@ -3678,8 +3679,7 @@ function placedMember(l: GroupLeaf): Element {
   return el;
 }
 
-// A drawing group (wpg:wgp): the editor has no group node, so each member becomes a frame
-// of its own at the place groupLeaves gives it, stacked by stackGroup.
+// A drawing group (wpg:wgp): each member at the place groupLeaves gives it, in one group node.
 function convertGroup(wgp: Element, root: Element, anchor: Element | undefined, ctx: Ctx): Node[] {
   const xfrm = nsChild(nsChild(wgp, WPG, 'grpSpPr'), A, 'xfrm');
   const origin = (axis: string) => intAttr(nsChild(xfrm, A, 'off'), '', axis) ?? 0;
@@ -3712,51 +3712,22 @@ function convertGroup(wgp: Element, root: Element, anchor: Element | undefined, 
 
 type GroupMember = { node: Node; box: { x: number; y: number; w: number; h: number } };
 
-// A dissolved group's members (px, from the group's corner; anchored ones carrying the group's
-// placement) as frames: one carrier holds the group's place and wrap — the first member where
-// it fills the box or the group wraps no text, else a see-through picture — the rest run over it.
+// A group's members (px, from the group's corner) as one group node (utils/frameGroups.ts):
+// an anchored group's anchor places its box, an in-line one sits in the line.
 function stackGroup(members: GroupMember[], size: { w: number; h: number }, anchor: Element | undefined, ctx: Ctx): Node[] {
-  const carrier: Node[] = [];
-  const over: Node[] = [];
-  const whole = { x: 0, y: 0, ...size };
-  // An anchored group's alignment places its box, which each member then offsets.
-  const at: Record<string, unknown> = anchor ? frameNode(SPACER_IMAGE, whole, '', anchor, ctx).attrs ?? {} : {};
-  let first: { x: number; y: number; w: number; h: number } | null = null;
-  for (const { node, box } of members) {
-    const attrs = { ...node.attrs, width: box.w, height: box.h } as Record<string, unknown>;
-    const base = (k: string) => typeof at[k] === 'number' ? at[k] as number : typeof node.attrs?.[k] === 'number' ? node.attrs[k] as number : 0;
-    const off = (k: string, d: number) => round2(base(k) + d / PX_PER_CM);
-    if (typeof at.wrapOffset === 'number') delete attrs.wrapAlign;
-    if (!first) {
-      const fills = [box.x, box.y, box.w - whole.w, box.h - whole.h].every((d) => Math.abs(d) < 0.5);
-      if ((anchor && attrs.wrap === 'through') || fills || !whole.w || !whole.h) {
-        // Anchored, the group's offsets place its box, so the first stands its own place below that.
-        if (anchor) {
-          if (Math.abs(box.x) >= 0.5 || typeof at.wrapOffset === 'number') attrs.wrapOffset = off('wrapOffset', box.x);
-          if (Math.abs(box.y) >= 0.5 || typeof at.wrapOffsetY === 'number') attrs.wrapOffsetY = off('wrapOffsetY', box.y);
-        }
-        first = anchor ? whole : box;
-        carrier.push({ ...node, attrs });
-        continue;
-      }
-      first = whole;
-      carrier.push(anchor ? frameNode(SPACER_IMAGE, whole, '', anchor, ctx)
-        : { type: 'image', attrs: { src: SPACER_IMAGE, width: whole.w, height: whole.h } });
-    }
-    // Every other member runs through the text over the carrier, offset by its place in
-    // the group: an in-line group's from the carrier, which the line places.
-    attrs.wrap = 'through';
-    if (!anchor) attrs.wrapFromCarrier = true;
-    attrs.inFront = anchor?.getAttribute('behindDoc') !== '1';
-    for (const k of ['wrapDist', 'wrapAlign']) delete attrs[k];
-    attrs.wrapOffset = off('wrapOffset', box.x - first.x);
-    attrs.wrapOffsetY = off('wrapOffsetY', box.y - first.y);
-    over.push({ ...node, attrs });
+  // A group holds pictures and boxes; anything else follows it on its own.
+  const kept = members.filter(({ node }) => node.type === 'image' || node.type === 'textBox');
+  const others = members.filter((m) => !kept.includes(m)).map((m) => m.node);
+  if (!kept.length) {
+    if (!others.length) ctx.warnings.add(WARN.drawingsRemoved);
+    return others;
   }
-  if (!carrier.length) ctx.warnings.add(WARN.drawingsRemoved);
-  // An inline carrier is what the line reserves the group's box with, and the frames
-  // over it count from it — the next in-line frame after them.
-  return anchor ? [...carrier, ...over] : [...over, ...carrier];
+  const whole = { x: 0, y: 0, ...size };
+  const place: Record<string, unknown> = anchor ? { ...frameNode(SPACER_IMAGE, whole, '', anchor, ctx).attrs } : { width: size.w, height: size.h };
+  const inFront = anchor?.getAttribute('behindDoc') !== '1';
+  const group = groupJson(place, kept.map(({ node, box }) =>
+    memberJson({ ...node, attrs: { ...node.attrs, width: box.w, height: box.h } }, box.x / PX_PER_CM, box.y / PX_PER_CM, inFront)));
+  return [group as Node, ...others];
 }
 
 

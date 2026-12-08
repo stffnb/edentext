@@ -10,7 +10,7 @@ import { t } from '../../i18n/i18n.svelte';
 // with the formatting marks on.
 
 const ICON = '<svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="2" r="1.3"/><path d="M6 3.3V11M3.5 5h5M1.5 7.5q.5 3.5 4.5 3.5t4.5-3.5"/></svg>';
-const FRAMES = new Set(['image', 'textBox']);
+const FRAMES = new Set(['image', 'textBox', 'frameGroup']);
 
 /** Position of the textblock the selected (or edited) floating frame is anchored in. */
 export function frameAnchorAt(state: EditorState): number | null {

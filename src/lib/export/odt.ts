@@ -67,6 +67,7 @@ export { normalizeColor } from '../utils/color';
 import { AUTO_COLOR, normalizeColor } from '../utils/color';
 import { chartObjectFor } from '../utils/chartData';
 import { asEmbeddedObject, writeOdtObject, type EmbeddedObject } from '../utils/embeddedObject';
+import { CLEAR_PICTURE, FRAME_PLACEMENT } from '../utils/frameGroups';
 
 type AlignValue = 'left' | 'center' | 'right' | 'justify';
 
@@ -1541,6 +1542,73 @@ function startRelativeFrames(node: TiptapNode, columnCm: number): TiptapNode {
     return startRelativeFrames({ ...c, attrs: { ...a, wrapOffset: columnCm - a.wrapOffset - (w * 2.54) / 96 } }, columnCm);
   });
   return { ...node, content };
+}
+
+// A group (frameGroup.ts) goes out as its members, each placed in the group's space, between
+// GRP marks and before a clear picture placed as the group: applyGroups makes that picture's
+// frame the draw:g round them, as ODF has no group transform and LibreOffice reads each
+// member's own svg:x/y. U+E045.
+const GRP = '\uE045';
+function replaceGroups(node: TiptapNode, count = { n: 0 }): TiptapNode {
+  if (!node.content?.length) return node;
+  const content: TiptapNode[] = [];
+  for (const child of node.content) {
+    if (child.type !== 'frameGroup') { content.push(replaceGroups(child, count)); continue; }
+    const a = child.attrs ?? {};
+    const out = !!a.wrap && a.wrap !== 'inline' || typeof a.anchorPage === 'number';
+    const at = (k: string) => (out && !a.wrapAlign && typeof a[k] === 'number' ? a[k] as number : 0);
+    const i = count.n++;
+    const r3 = (v: number) => Math.round(v * 1000) / 1000;
+    const members = (child.content ?? []).map((m) => {
+      const ma = { ...m.attrs };
+      for (const k of FRAME_PLACEMENT) delete ma[k];
+      return replaceGroups({ ...m, attrs: { ...ma, wrap: 'through',
+        wrapOffset: r3(at('wrapOffset') + (typeof m.attrs?.wrapOffset === 'number' ? m.attrs.wrapOffset : 0)),
+        wrapOffsetY: r3(at('wrapOffsetY') + (typeof m.attrs?.wrapOffsetY === 'number' ? m.attrs.wrapOffsetY : 0)),
+        wrapFromPage: a.wrapFromPage === true, wrapFromBody: a.wrapFromBody === true,
+        ...(m.type === 'image' && typeof a.anchorPage === 'number' ? { anchorPage: a.anchorPage } : {}) } }, count);
+    });
+    content.push({ type: 'text', text: `${GRP}S${i}${GRP}` }, ...members, { type: 'text', text: `${GRP}E${i}${GRP}` },
+      { type: 'image', attrs: { ...a, src: CLEAR_PICTURE }, ...(child.marks?.length ? { marks: child.marks } : {}) });
+  }
+  return { ...node, content };
+}
+
+// A group's members take its anchor, so their own outermost elements name none; a frame
+// anchored inside a member's text keeps its own.
+function unanchored(xml: string): string {
+  let depth = 0;
+  return xml.replace(/<(\/?)([\w:-]+)([^>]*?)(\/?)>/g, (tag, close: string, _name: string, _attrs: string, self: string) => {
+    if (close) { depth--; return tag; }
+    const out = depth === 0 ? tag.replace(/ text:anchor-type="[^"]*"/, '') : tag;
+    if (!self) depth++;
+    return out;
+  });
+}
+
+// Each group's members between their marks, wrapped in a draw:g that takes the anchor, style
+// and stacking of the clear picture after them, which goes with its file.
+function applyGroups(odtBytes: Uint8Array): Uint8Array {
+  const files = unzipSync(odtBytes);
+  const contentBytes = files['content.xml'];
+  if (!contentBytes) return odtBytes;
+  let content = strFromU8(contentBytes);
+  if (!content.includes(GRP)) return odtBytes;
+  const gone: string[] = [];
+  const re = new RegExp(`${GRP}S(\\d+)${GRP}([\\s\\S]*?)${GRP}E\\1${GRP}((?:<[^>]*>)*?)(<draw:frame\\b[^>]*>)([\\s\\S]*?)</draw:frame>`, 'g');
+  content = content.replace(re, (_m, i: string, members: string, between: string, frame: string, inner: string) => {
+    const keep = (name: string) => { const m = new RegExp(` ${name}="[^"]*"`).exec(frame); return m ? m[0] : ''; };
+    const pic = /xlink:href="([^"]*)"/.exec(inner)?.[1];
+    if (pic) gone.push(pic);
+    return `${between}<draw:g draw:name="Group${Number(i) + 1}"${keep('draw:style-name')}${keep('text:anchor-type')}${keep('text:anchor-page-number')}${keep('draw:z-index')}>${unanchored(members)}</draw:g>`;
+  });
+  files['content.xml'] = strToU8(content);
+  for (const path of gone) delete files[path];
+  const manifest = files['META-INF/manifest.xml'];
+  if (manifest && gone.length) {
+    files['META-INF/manifest.xml'] = strToU8(strFromU8(manifest).replace(/<manifest:file-entry\b[^>]*manifest:full-path="([^"]*)"[^>]*\/>/g, (m, path: string) => (gone.includes(path) ? '' : m)));
+  }
+  return rezipOdt(files);
 }
 
 function replaceTextBoxes(doc: TiptapNode, boxes: TextBoxExport[]): TiptapNode {
@@ -6662,7 +6730,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const contentWidthCm = pageWidthCm - margins.left - margins.right;
 
   const withZones: TiptapNode = physicalTables(splitNestedLists(clampListLevels(zoneBlocks.length ? { ...docJson, content: [...(docJson.content ?? []), ...zoneBlocks] } : docJson, MAX_LIST_LEVELS)));
-  const sentinels = replaceRuby(replaceBibEntries(replaceIndexEntries(replaceRevisions(replaceSequenceFields(replaceComments(replaceBookmarks(replaceFormulas(replaceContentControls(replacePlaceholderFields(replaceDateTimeFields(replaceImages(replaceTabs(replaceHardBreaks(replaceSectionBreaks(replaceNotes(replaceColumns(replaceTextBoxes(replaceNestedTables(replacePageBreaks(replaceTableOfContents(replacePageFields(startRelativeFrames(withZones, contentWidthCm), hf?.pageCount ?? 1), tocs)), contentWidthCm), textBoxes), columns), notes)))), images), dateFields), placeholderLabels, foreignFields), controls), formulas), crossRefs), commentList), seqFields, seqAnchors), revisionList), indexMarks), bibMarks), rubies);
+  const sentinels = replaceRuby(replaceBibEntries(replaceIndexEntries(replaceRevisions(replaceSequenceFields(replaceComments(replaceBookmarks(replaceFormulas(replaceContentControls(replacePlaceholderFields(replaceDateTimeFields(replaceImages(replaceTabs(replaceHardBreaks(replaceSectionBreaks(replaceNotes(replaceColumns(replaceTextBoxes(replaceNestedTables(replacePageBreaks(replaceTableOfContents(replacePageFields(startRelativeFrames(replaceGroups(withZones), contentWidthCm), hf?.pageCount ?? 1), tocs)), contentWidthCm), textBoxes), columns), notes)))), images), dateFields), placeholderLabels, foreignFields), controls), formulas), crossRefs), commentList), seqFields, seqAnchors), revisionList), indexMarks), bibMarks), rubies);
   const unmerged = markTextEffects(bakeListCharStyles(sentinels, styles), DEFAULT_FONT_SIZE_PT, styles);
   const raw = mergeListItemBlocks(unmerged);
   // Section 1's zones, as the Standard master page carries them. With a variant on, page 1
@@ -6880,7 +6948,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const withSequences = applyRuby(applyBibEntries(applyIndexEntries(applyRevisions(applyForeignFields(applySequenceFields(withPlaceholders, seqFields), foreignFields), revisionList, recordChanges), indexMarks), bibMarks), rubies);
   const withFormulas = applyFormulas(withSequences, formulas);
   const withTextBoxes = applyTextBoxes(withFormulas, textBoxes);
-  const withColumns = applyColumns(withTextBoxes, columns);
+  const withColumns = applyColumns(applyGroups(withTextBoxes), columns);
   const withBookmarks = applyComments(applyBookmarks(withColumns, crossRefs, seqAnchors, seqFields, notes), commentList);
   // After every other content.xml pass: the note's own runs are hoisted into the body,
   // so they must be fully resolved before they are cut out and moved into <text:note>.

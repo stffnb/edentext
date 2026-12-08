@@ -1168,6 +1168,10 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
       // `docx` package has no API for.
       docTextBoxes.push(textBoxDocxDescriptor(node));
       out.push(new TextRun({ text: `${TBX}${docTextBoxes.length - 1}${TBX}` }));
+    } else if (node.type === 'frameGroup') {
+      // A group goes out as a box marker too, placed as one, its members in a wpg:wgp.
+      docTextBoxes.push(groupDocxDescriptor(node));
+      out.push(new TextRun({ text: `${TBX}${docTextBoxes.length - 1}${TBX}` }));
     } else if (node.type === 'pageNumber') {
       out.push(new TextRun({ children: [PageNumber.CURRENT], ...runPropsFromMarks(node.marks) }));
     } else if (node.type === 'pageCount') {
@@ -1469,7 +1473,20 @@ type TextBoxDocx = {
   paddingTopCm: number | null;
   paddingBottomCm: number | null;
   content: TiptapNode[];
+  // A group's members (frameGroup.ts), at EMU offsets from its corner: a box or a picture.
+  group?: { x: number; y: number; box?: TextBoxDocx; pic?: TiptapNode }[];
 };
+
+// A group: its placement as a box's, its members each a shape or a picture.
+function groupDocxDescriptor(node: TiptapNode): TextBoxDocx {
+  const emu = (cm: unknown) => Math.round((typeof cm === 'number' ? cm : 0) * EMU_PER_CM);
+  const desc = textBoxDocxDescriptor({ type: 'textBox', attrs: { ...node.attrs, shapeKind: 'textbox' }, marks: node.marks, content: [] });
+  desc.group = (node.content ?? []).filter((m) => m.type === 'textBox' || m.type === 'image').map((m) => ({
+    x: emu(m.attrs?.wrapOffset), y: emu(m.attrs?.wrapOffsetY),
+    ...(m.type === 'textBox' ? { box: textBoxDocxDescriptor(m) } : { pic: m }),
+  }));
+  return desc;
+}
 
 function textBoxDocxDescriptor(node: TiptapNode): TextBoxDocx {
   const a = node.attrs ?? {};
@@ -1944,6 +1961,52 @@ function txbxContentXml(blocks: TiptapNode[], parts: TxbxParts): string {
 function textBoxDrawingXml(box: TextBoxDocx, index: number, parts: TxbxParts): string {
   const cx = Math.round(box.widthPx * EMU_PER_PX);
   const cy = Math.round(box.heightPx * EMU_PER_PX);
+  const graphic =
+    `<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">` + (box.group
+      ? `<a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup">${groupXml(box, index, parts)}</a:graphicData></a:graphic>`
+      : `<a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">${wspXml(box, parts)}</a:graphicData></a:graphic>`);
+  return anchoredDrawingXml(box, index, parts, cx, cy, graphic);
+}
+
+// A group's wpg:wgp: its child space is its own extent, so each member's a:off is its EMU
+// offset from the group's corner; a shape is a wps:wsp, a picture a pic:pic.
+function groupXml(box: TextBoxDocx, index: number, parts: TxbxParts): string {
+  const cx = Math.round(box.widthPx * EMU_PER_PX);
+  const cy = Math.round(box.heightPx * EMU_PER_PX);
+  const members = (box.group ?? []).map((m, i) => {
+    const id = (index + 1) * 100 + i + 1;
+    if (m.box) return wspXml(m.box, parts, m.x, m.y).replace('<wps:cNvSpPr', `<wps:cNvPr id="${id}" name="Shape ${id}"/><wps:cNvSpPr`);
+    return groupPicXml(m.pic!, parts, id, m.x, m.y);
+  }).join('');
+  return `<wpg:wgp xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup"><wpg:cNvGrpSpPr/><wpg:grpSpPr>`
+    + `<a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/><a:chOff x="0" y="0"/><a:chExt cx="${cx}" cy="${cy}"/></a:xfrm>`
+    + `</wpg:grpSpPr>${members}</wpg:wgp>`;
+}
+
+// A picture in a group, its part's own media relationship minted as a box's picture's is.
+function groupPicXml(node: TiptapNode, parts: TxbxParts, id: number, x: number, y: number): string {
+  const decoded = typeof node.attrs?.src === 'string' ? decodeDataUri(node.attrs.src) : null;
+  if (!decoded) return '';
+  const n = parts.media.length + 1;
+  const ext = decoded.type === 'jpg' ? 'jpeg' : decoded.type;
+  const rid = parts.nextRid();
+  parts.media.push({ path: `word/media/tbx${n}.${ext}`, bytes: decoded.bytes, rid, type: ext });
+  const a = node.attrs ?? {};
+  const cx = Math.round((typeof a.width === 'number' && a.width > 0 ? a.width : 200) * EMU_PER_PX);
+  const cy = Math.round((typeof a.height === 'number' && a.height > 0 ? a.height : 150) * EMU_PER_PX);
+  const mode = colorModeOf(a.colorMode);
+  const look = pictureLookXml(pictureLookOf(a), mode);
+  const alt = escapeXml(typeof a.alt === 'string' ? a.alt : '');
+  return `<pic:pic xmlns:pic="${PIC_NS}"><pic:nvPicPr><pic:cNvPr id="${id}" name="Picture ${id}" descr="${alt}"/><pic:cNvPicPr/></pic:nvPicPr>`
+    + `<pic:blipFill><a:blip r:embed="${rid}" xmlns:r="${R_NS}">${BLIP_EFFECT[mode!] ?? ''}${look.blip}</a:blip>${srcRectXml(cropOf(a.crop))}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>`
+    + `<pic:spPr><a:xfrm${typeof a.rotation === 'number' && a.rotation ? ` rot="${Math.round(a.rotation * 60000)}"` : ''}${a.flipH ? ' flipH="1"' : ''}${a.flipV ? ' flipV="1"' : ''}>`
+    + `<a:off x="${x}" y="${y}"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${look.sp}</pic:spPr></pic:pic>`;
+}
+
+// One shape's wps:wsp, at `x`/`y` EMU in a group's child space (0 on its own).
+function wspXml(box: TextBoxDocx, parts: TxbxParts, x = 0, y = 0): string {
+  const cx = Math.round(box.widthPx * EMU_PER_PX);
+  const cy = Math.round(box.heightPx * EMU_PER_PX);
   const rot = box.rotationDeg ? ` rot="${Math.round(box.rotationDeg * 60000)}"` : '';
   // DrawingML's gradient angle runs clockwise from left-to-right.
   const alpha = box.fillOpacity != null ? `<a:alpha val="${Math.round(box.fillOpacity * 100000)}"/>` : '';
@@ -1999,22 +2062,24 @@ function textBoxDrawingXml(box: TextBoxDocx, index: number, parts: TxbxParts): s
   const wsp =
     `<wps:wsp xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">` +
     `<wps:cNvSpPr${text && plainBox ? ' txBox="1"' : ''}/>` +
-    `<wps:spPr><a:xfrm${rot}${flip}><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm>` +
+    `<wps:spPr><a:xfrm${rot}${flip}><a:off x="${x}" y="${y}"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm>` +
     `${geom}${line ? '<a:noFill/>' : fill}${ln}${effects}</wps:spPr>` +
     body +
     `<wps:bodyPr rot="0" vert="${box.textVertical === 'up' ? 'vert270' : box.textVertical ? 'vert' : 'horz'}" wrap="square"` +
     ` lIns="${inset}" tIns="${insetT}" rIns="${inset}" bIns="${insetB}" anchor="${box.textVAlign === 'middle' ? 'ctr' : box.textVAlign === 'bottom' ? 'b' : 't'}">${autofit}</wps:bodyPr>` +
     `</wps:wsp>`;
-  const graphic =
-    `<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">` +
-    `<a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">${wsp}</a:graphicData></a:graphic>`;
+  return wsp;
+}
+
+// The drawing placing `graphic` as `box` says: in the line, or anchored with its wrap.
+function anchoredDrawingXml(box: TextBoxDocx, index: number, parts: TxbxParts, cx: number, cy: number, graphic: string): string {
   let link = '';
   if (box.href) {
     const rid = parts.nextRid();
     parts.links.push({ rid, href: box.href });
     link = hlinkClick(rid);
   }
-  const docPr = `<wp:docPr id="${9001 + index}" name="TextBox${index + 1}"${box.alt ? ` descr="${escapeXml(box.alt)}"` : ''}${link ? `>${link}</wp:docPr>` : '/>'}`;
+  const docPr = `<wp:docPr id="${9001 + index}" name="${box.group ? 'Group' : 'TextBox'}${index + 1}"${box.alt ? ` descr="${escapeXml(box.alt)}"` : ''}${link ? `>${link}</wp:docPr>` : '/>'}`;
   const extent = `<wp:extent cx="${cx}" cy="${cy}"/>`;
   if (box.wrap === 'inline') {
     return `<w:drawing><wp:inline ${WP_NS} distT="0" distB="0" distL="0" distR="0">${extent}${docPr}${graphic}</wp:inline></w:drawing>`;

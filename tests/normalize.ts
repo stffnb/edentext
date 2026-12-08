@@ -81,8 +81,9 @@ let frameRanks = new WeakMap<object, number>();
 function canonFrameOrder(doc: N): void {
   const frames: N[] = [];
   (function walk(n: N) {
-    if ((n.type === 'image' || n.type === 'textBox') && (n.attrs?.wrap ?? 'inline') !== 'inline') frames.push(n);
-    for (const c of n.content ?? []) walk(c);
+    if ((n.type === 'image' || n.type === 'textBox' || n.type === 'frameGroup') && (n.attrs?.wrap ?? 'inline') !== 'inline') frames.push(n);
+    // A group's members stack within it, as one frame among the others.
+    if (n.type !== 'frameGroup') for (const c of n.content ?? []) walk(c);
   })(doc);
   const z = (n: N) => Number(n.attrs?.zIndex) || 0;
   frameRanks = new WeakMap(frames.map((n, i) => ({ n, i })).sort((a, b) => z(a.n) - z(b.n) || a.i - b.i)

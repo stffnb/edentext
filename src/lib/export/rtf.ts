@@ -208,6 +208,11 @@ class RtfWriter {
       case 'noteRef': return this.note(n);
       case 'pageNumber': return '{\\field{\\*\\fldinst PAGE}{\\fldrslt 1}}';
       case 'pageCount': return '{\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 1}}';
+      case 'frameGroup': {
+        let out = '';
+        n.forEach((m) => { out += this.inlineLeaf(m); });
+        return out;
+      }
       case 'textBox': {
         const lines: string[] = [];
         n.descendants((b) => { if (b.isTextblock) { lines.push(this.inline(b)); return false; } return true; });

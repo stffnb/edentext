@@ -729,6 +729,26 @@
   top: 50%;
   transform: translate(-50%, -50%);
 }
+/* A group of frames (frameGroup.ts): a clear picture of its box, which is placed and
+   wrapped as one frame, and over it the members at their offsets from its corner; their
+   stacking stays inside it. It is moved and wrapped whole, never resized or turned. */
+.paper .tiptap .image-node.frame-group {
+  isolation: isolate;
+  line-height: inherit;
+}
+.paper .tiptap .frame-members {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.paper .tiptap .frame-members > :is(.image-node, .textbox-node) {
+  pointer-events: auto;
+  left: 0 !important;
+  top: 0 !important;
+}
+.paper .tiptap .frame-group > .image-rotor :is(.image-resize-handle, .image-rotate-handle) {
+  display: none !important;
+}
 .paper .tiptap .image-crop {
   position: absolute;
   inset: 0;

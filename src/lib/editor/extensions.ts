@@ -101,6 +101,7 @@ import { FieldCodes } from './extensions/fieldCodes';
 import { Ruby } from './extensions/ruby';
 import { Formula } from './extensions/formula';
 import { TextBox, TextAlignInFrames } from './extensions/textBox';
+import { FrameGroup } from './extensions/frameGroup';
 import { Columns } from './extensions/columns';
 import { ColumnsFlow } from './extensions/columnsFlow';
 import { TableOfContents } from './extensions/tableOfContents';
@@ -252,6 +253,7 @@ export const extensions = [
   // Inline text box / basic shape with editable block content; round-trips to ODF
   // draw:frame/draw:text-box + draw:custom-shape and DOCX wps:wsp/wps:txbx.
   TextBox,
+  FrameGroup,
   // Multi-column (newspaper) section; round-trips to ODF <text:section> +
   // style:columns and DOCX continuous sections with w:cols. ColumnsFlow splits a
   // section into per-page fragments so the text flows across page breaks.

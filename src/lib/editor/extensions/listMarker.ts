@@ -169,7 +169,7 @@ export function listMarkerDecos(doc: ProseMirrorNode, charProps?: CharStyleProps
     // the top of a line the frame makes tall, where both set it on the text's baseline.
     let framed = false;
     node.firstChild?.forEach((c) => {
-      if ((c.type.name === 'image' || c.type.name === 'textBox') && (c.attrs.wrap ?? 'inline') === 'inline') framed = true;
+      if ((c.type.name === 'image' || c.type.name === 'textBox' || c.type.name === 'frameGroup') && (c.attrs.wrap ?? 'inline') === 'inline') framed = true;
     });
     const cls = [own?.fontSize && 'marker-sized', own?.fontFamily && 'marker-font', framed && 'marker-inline'].filter(Boolean).join(' ');
     decos.push(Decoration.node(pos, pos + node.nodeSize, { style: markerStyle(format), ...(cls ? { class: cls } : {}) }));

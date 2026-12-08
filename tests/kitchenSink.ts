@@ -172,6 +172,10 @@ export function kitchenSinkDoc(): N {
     p([{ type: 'textBox', attrs: { width: 144, height: 72, shapeKind: 'ellipse', strokeColor: '#C00000', strokeWidthPt: 1.5, strokeDash: 'dash' }, content: [p([t('gestrichelt')])] }]),
     p([{ type: 'textBox', attrs: { width: 144, height: 72, rotation: 30, fixedHeight: true }, content: [p([t('gedreht, fest')])] },
       { type: 'textBox', attrs: { width: 144, height: 72, rotation: 300 }, content: [p([t('gedreht, wachsend')])] }]),
+    p([t('Gruppe: '), { type: 'frameGroup', attrs: { width: 240, height: 120 }, content: [
+      { type: 'textBox', attrs: { width: 144, height: 72, wrap: 'through', inFront: true, wrapOffset: 0, wrapOffsetY: 0, fillColor: '#DDEEFF' }, content: [p([t('in der Gruppe')])] },
+      { type: 'image', attrs: { src: PNG, width: 96, height: 48, wrap: 'through', inFront: true, wrapOffset: 3.81, wrapOffsetY: 1.905 } },
+    ] }]),
 
     h(1, 'Formeln'),
     p([t('Inline: '), { type: 'formula', attrs: { latex: 'x^{2}+1', display: false } }, t(' im Satz.')]),

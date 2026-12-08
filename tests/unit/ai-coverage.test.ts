@@ -189,6 +189,11 @@ const SCHEMA: Record<string, Entry> = {
   'textBox.wrapFromBody': same('image.wrapFromBody'),
   'image.wrapFromCarrier': IMPORT,
   'textBox.wrapFromCarrier': same('image.wrapFromCarrier'),
+  frameGroup: todo('a group of frames (Group/Ungroup in the Arrange menu); the dialect lists frames one by one and has no group token'),
+  // A group is placed as a picture is: its attrs are the picture's, reached once the group is.
+  ...Object.fromEntries(['src', 'alt', 'width', 'height', 'rotation', 'flipH', 'flipV', 'wrap', 'wrapOffset', 'wrapOffsetY', 'wrapDist',
+    'anchorPage', 'wrapAlign', 'crop', 'colorMode', 'border', 'opacity', 'brightness', 'contrast', 'shadow', 'vAlign', 'wrapFromPage',
+    'wrapFromBody', 'wrapFromCarrier', 'zIndex', 'inFront'].map((k) => [`frameGroup.${k}`, na('a group\'s placement, a picture\'s attrs; see frameGroup')])),
   'textBox.wrapDist': same('image.wrapDist'),
   'textBox.wrapAlign': same('image.wrapAlign'),
   'textBox.paddingCm': check(box('padding: 0.5cm'), attr('textBox', 'paddingCm', 0.5)),

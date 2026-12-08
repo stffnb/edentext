@@ -15,6 +15,8 @@ const MC_NS = 'http://schemas.openxmlformats.org/markup-compatibility/2006';
 // markup Word accepts natively; no ECMA schema covers it, so it is stripped like an
 // ignorable — its inner w:p content is exercised by the body paragraphs instead.
 const WPS_NS = 'http://schemas.microsoft.com/office/word/2010/wordprocessingShape';
+// A group of them (wpg:wgp) is the same kind of markup.
+const WPG_NS = 'http://schemas.microsoft.com/office/word/2010/wordprocessingGroup';
 
 // The namespaces the ODF 1.2 schema defines. Anything else (loext, …) is a foreign
 // element/attribute an "extended conforming" consumer removes before validating.
@@ -86,6 +88,7 @@ function mceIgnorable(xml: string): Set<string> {
     if (uri) out.add(uri);
   }
   out.add(WPS_NS);
+  out.add(WPG_NS);
   return out;
 }
 
