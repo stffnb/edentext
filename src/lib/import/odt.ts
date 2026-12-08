@@ -2240,6 +2240,7 @@ type BlockDefaults = {
   marginBottomPt: number;
   indentPt: number;
   indentRightCm: number;
+  indentFirstCm: number;
   // The named style's line spacing as an ODF factor; a block declaring the same one adds
   // nothing, but a block that declares 100% under a 115% style is direct formatting.
   lineHeight: string;
@@ -2333,6 +2334,7 @@ function blockDefaults(resolver: StyleResolver, named: string | null, headingLev
     marginBottomPt: hdef ? hdef.marginBottomPt : 0,
     indentPt: 0,
     indentRightCm: 0,
+    indentFirstCm: 0,
     lineHeight: '1',
     textAlign: null,
     // A heading is bold by default only where the registry keeps the bold built-in: a
@@ -2373,6 +2375,7 @@ function blockDefaults(resolver: StyleResolver, named: string | null, headingLev
     marginBottomPt: lengthToPt(para['fo:margin-bottom']) ?? 0,
     indentPt: lengthToPt(para['fo:margin-left']) ?? 0,
     indentRightCm: lengthToCm(para['fo:margin-right']) ?? 0,
+    indentFirstCm: lengthToCm(para['fo:text-indent']) ?? 0,
     lineHeight: lineSpacingOf(para) ?? '1',
     textAlign: resolver.textAlign(para) === startEdge(resolver, para) ? null : resolver.textAlign(para),
     boldByDefault: weight ? weight === 'bold' || parseInt(weight, 10) >= 600 : fallback.boldByDefault,
@@ -3009,7 +3012,7 @@ function blockAttrs(paraProps: PropMap, textProps: PropMap, defaults: BlockDefau
     const chars = ic(paraProps['loext:text-indent']);
     const ti = lengthToCm(paraProps['fo:text-indent']);
     if (chars) attrs.indentFirstChars = chars;
-    else if (ti != null && Math.abs(ti) > 0.02) attrs.indentFirst = Math.round(ti * 100) / 100;
+    else if (ti != null && Math.abs(ti) > 0.02 && Math.abs(ti - defaults.indentFirstCm) > 0.02) attrs.indentFirst = Math.round(ti * 100) / 100;
   }
   const mr = lengthToCm(paraProps['fo:margin-right']);
   const rightChars = ic(paraProps['loext:margin-right']);
