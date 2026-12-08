@@ -122,7 +122,8 @@ export function customPropsOdf(list: CustomProperty[] = []): string {
 export function customPropFromOdf(name: string, valueType: string | null, text: string): CustomProperty {
   const type: CustomPropertyType = valueType === 'float' || valueType === 'percentage' ? 'number'
     : valueType === 'boolean' ? 'boolean' : valueType === 'date' ? 'date' : 'text';
-  return { name, type, value: text };
+  // Midnight is a plain date: LibreOffice writes a DOCX date property back with a time.
+  return { name, type, value: type === 'date' ? text.trim().replace(/T00:00:00(?:\.0+)?Z?$/, '') : text };
 }
 
 const VT_NUMBER = /^(?:i[1248]|ui[1248]|int|uint|r[48]|decimal)$/;
@@ -148,7 +149,8 @@ export function customPropsDocx(list: CustomProperty[] = []): string {
 export function customPropFromDocx(name: string, vtName: string, text: string): CustomProperty {
   if (VT_NUMBER.test(vtName)) return { name, type: 'number', value: text.trim() };
   if (vtName === 'bool') return { name, type: 'boolean', value: String(text.trim() === 'true' || text.trim() === '1') };
-  if (vtName === 'filetime' || vtName === 'date') return { name, type: 'date', value: text.trim().replace(/T00:00:00Z$/, '') };
+  // Midnight is a plain date, however the writer spells it.
+  if (vtName === 'filetime' || vtName === 'date') return { name, type: 'date', value: text.trim().replace(/T00:00:00(?:\.0+)?Z?$/, '') };
   return { name, type: 'text', value: text };
 }
 
