@@ -375,9 +375,11 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   const groupCols = groups.map((g) => sectPrColumns(g.sectPr ?? finalSectPr, ctx));
   // A continuous break where the column setup changes only encodes a columns region
   // (the export splits there without opening a section): no section break, and the
-  // group shares the previous one's header/footer set.
+  // group shares the previous one's header/footer set. One naming zones of its own opens one.
+  const ownZones = (sect: Element | null | undefined) => !!sect
+    && (fcAll(sect, 'headerReference').length > 0 || fcAll(sect, 'footerReference').length > 0);
   const colsOnly = groups.map((g, gi) => gi > 0
-    && !sectionStartsNewPage(g.sectPr ?? finalSectPr)
+    && !sectionStartsNewPage(g.sectPr ?? finalSectPr) && !ownZones(g.sectPr ?? finalSectPr)
     && JSON.stringify(groupCols[gi]) !== JSON.stringify(groupCols[gi - 1]));
   // Whether each group could be marked. The marker is ordinal — the editor counts the
   // blocks carrying it to index the header/footer sets — so a group that carries none
