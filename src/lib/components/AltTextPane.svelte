@@ -54,12 +54,13 @@
     };
   }
 
-  /** Writes what was typed onto the frame described, if it differs from what the frame has. */
+  /** Writes what was typed onto the frame described, if it differs from what the frame has.
+   *  Nothing typed, nothing written: the frame may have taken an alt text from elsewhere. */
   function flush() {
     clearTimeout(timer);
     timer = undefined;
     const tg = target;
-    if (!tg || tg.ed.isDestroyed || locked) return;
+    if (!tg || tg.ed.isDestroyed || locked || text === written) return;
     const node = tg.ed.state.doc.nodeAt(tg.pos);
     const value = text.trim();
     if (!node || !('alt' in node.attrs) || value === altOf(node)) return;
