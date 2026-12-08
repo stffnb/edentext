@@ -23,6 +23,8 @@ export const ISLAND_PLACE: Record<string, { tab: Category | null; via?: string }
   hfTabs: { tab: 'insert', via: 'hfOptions' },
   // The island keeps emphasis marks as a button of their own, not in the text effects menu.
   emphasis: { tab: 'home' },
+  // The island keeps dimming as a button of its own, not in the Focus button's menu.
+  focusDim: { tab: 'view' },
   acceptAll: { tab: 'review', via: 'acceptMenu' },
   rejectAll: { tab: 'review', via: 'rejectMenu' },
   ...Object.fromEntries(['forward', 'backward', 'front', 'back'].map((o) => [`order-${o}`, { tab: null, via: 'orderMenu' }])),

@@ -69,9 +69,18 @@
   {#each VIEW_MODES as mode (mode)}
     <RibbonButton variant="big" icon={viewModeIcon(mode)} cmd={`view-${mode}`} label={viewModeLabel(mode)} title={viewModeTitle(mode)} active={viewMode === mode} onclick={() => (viewMode = mode)} />
   {/each}
-  <RibbonButton variant="big" icon="focusMode" cmd="focusMode" label={t().view.focus} title={t().view.focusTitle} active={focusMode} onclick={() => (focusMode = !focusMode)} />
-  <div class="rb-col">
-    <RibbonButton variant="small" icon="focusDim" cmd="focusDim" label={t().view.focusDim} title={t().view.focusDimTitle} active={focusDim} onclick={() => (focusDim = !focusDim)} />
+  <div class="rb-menu-wrap" use:clickOutside={'focusMenu'}>
+    <RibbonButton variant="big" icon="focusMode" cmd="focusMode" label={t().view.focus} title={t().view.focusTitle} active={focusMode}
+      onclick={() => (focusMode = !focusMode)}
+      caret caretPrimary caretCmd="focusMenu" caretTitle={t().view.focusDim} caretActive={isMenuOpen('focusMenu')} onCaret={() => toggleMenu('focusMenu')} />
+    {#if isMenuOpen('focusMenu')}
+      <div class="ribbon-menu" use:anchored role="menu">
+        <button role="menuitemcheckbox" aria-checked={focusDim} data-cmd="focusDim" title={t().view.focusDimTitle}
+          onclick={() => { closeMenu(); focusDim = !focusDim; }}>
+          <span class="menu-check">{focusDim ? '✓' : ''}</span>{t().view.focusDim}
+        </button>
+      </div>
+    {/if}
   </div>
 </RibbonGroup>
 
@@ -121,13 +130,13 @@
 <div class="ribbon-sep"></div>
 
 <RibbonGroup label={t().status.zoom} reads>
-  <RibbonButton variant="big" icon="zoomOut" cmd="zoomOut" label={t().status.zoomOut} title={`${t().status.zoomOut} (${shortcutHint('zoomOut')})`} disabled={zoom <= MIN_ZOOM} onclick={() => onZoom?.(zoom - 10)} />
-  <RibbonButton variant="big" icon="zoomReset" cmd="zoomReset" label={`${zoom}%`} title={`${t().status.resetZoom} (${shortcutHint('zoomReset')})`} onclick={() => onZoom?.(100)} />
-  <RibbonButton variant="big" icon="zoomIn" cmd="zoomIn" label={t().status.zoomIn} title={`${t().status.zoomIn} (${shortcutHint('zoomIn')})`} disabled={zoom >= MAX_ZOOM} onclick={() => onZoom?.(zoom + 10)} />
   <div class="rb-col">
-    <RibbonButton variant="small" icon="pagesAcross" cmd="zoomPageWidth" label={t().keys.pageWidth} active={zoomFit === 'pageWidth'} onclick={() => onZoomFit?.('pageWidth')} />
-    <RibbonButton variant="small" icon="doc" cmd="zoomWholePage" label={t().keys.wholePage} active={zoomFit === 'wholePage'} onclick={() => onZoomFit?.('wholePage')} />
+    <RibbonButton variant="small" icon="zoomIn" cmd="zoomIn" label={t().status.zoomIn} title={`${t().status.zoomIn} (${shortcutHint('zoomIn')})`} disabled={zoom >= MAX_ZOOM} onclick={() => onZoom?.(zoom + 10)} />
+    <RibbonButton variant="small" icon="zoomOut" cmd="zoomOut" label={t().status.zoomOut} title={`${t().status.zoomOut} (${shortcutHint('zoomOut')})`} disabled={zoom <= MIN_ZOOM} onclick={() => onZoom?.(zoom - 10)} />
+    <RibbonButton variant="small" icon="zoomReset" cmd="zoomReset" label={`${zoom}%`} title={`${t().status.resetZoom} (${shortcutHint('zoomReset')})`} onclick={() => onZoom?.(100)} />
   </div>
+  <RibbonButton variant="big" icon="zoomWholePage" cmd="zoomWholePage" label={t().keys.wholePage} active={zoomFit === 'wholePage'} onclick={() => onZoomFit?.('wholePage')} />
+  <RibbonButton variant="big" icon="zoomPageWidth" cmd="zoomPageWidth" label={t().keys.pageWidth} active={zoomFit === 'pageWidth'} onclick={() => onZoomFit?.('pageWidth')} />
 </RibbonGroup>
 
 {#if onDebugDump}
