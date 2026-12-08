@@ -28,6 +28,7 @@
   import { allPagesDrawn } from './pageWindow.svelte';
   import { claimZone, heldZones, yieldsZone, zoneHolder } from '../collab/zones.svelte';
   import { reading } from '../collab/reading.svelte';
+  import { restrictionMode } from '../storage/editRestriction.svelte';
   import { withSection, withSectionProps } from './sectionSetup';
 
   let {
@@ -787,8 +788,8 @@
     // In a session a zone someone else has open stays shut; its tag says who (below).
     const page = pendingPage ?? currentPage, at = sectionOf(page);
     const target = `hf:${zoneSource(sets, at, zone)}:${zoneKey(zone, variantFor(page, at))}`;
-    // Reading along, no zone opens.
-    if (untrack(reading)) {
+    // Reading along or under Restrict Editing, no zone opens.
+    if (untrack(reading) || untrack(restrictionMode)) {
       pendingPage = null;
       hfActive = null;
       return;

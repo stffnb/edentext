@@ -10,6 +10,10 @@ import { extensions } from '../../src/lib/editor/extensions';
 import { RESTRICTION_BYPASS, controlPositions, stepToControl } from '../../src/lib/editor/extensions/editRestriction';
 import { setEditRestriction, type EditRestriction } from '../../src/lib/storage/editRestriction.svelte';
 
+import { Mapping } from '@tiptap/pm/transform';
+import { runTool, type TurnContext } from '../../src/lib/ai/tools';
+import { blockTexts } from '../../src/lib/ai/doc';
+
 type N = any;
 
 describe('DOCX protection hash', () => {
@@ -92,6 +96,22 @@ describe('Restrict Editing enforcement', () => {
         ed.view.dispatch(stepToControl(ed.state, 1)!);
         expect(ed.state.selection.from).toBe(first);
       }
+    } finally {
+      setEditRestriction(null);
+      ed.destroy();
+    }
+  });
+
+  // The assistant's edits are refused under protection; comments stay where comments are allowed.
+  it.each(['forms', 'comments', 'readOnly'] as const)('refuses the assistant\'s edits under %s', (mode) => {
+    const ed = make();
+    const ctx: TurnContext = { editor: ed, blocks: blockTexts(ed.state.doc), mapping: new Mapping(), author: 'AI' };
+    const run = (name: string, args: unknown) => runTool(ctx, { id: name, name, args: JSON.stringify(args) }).result;
+    setEditRestriction({ mode });
+    try {
+      expect(run('delete_paragraphs', { from: 1, to: 1 })).toMatch(/^error: the document is protected/);
+      expect(run('read_paragraphs', { from: 1, to: 1 })).not.toMatch(/^error/);
+      expect(run('add_comment', { paragraph: 1, text: 'A' }).startsWith('error')).toBe(mode !== 'comments');
     } finally {
       setEditRestriction(null);
       ed.destroy();

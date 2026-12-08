@@ -13,6 +13,8 @@
   import type { TextStats } from '../../../utils/wordCount';
   import type { DocumentLanguage } from '../../../storage/documentLanguage';
   import { OPEN_COMPARE_EVENT, OPEN_RECORD_LOCK_EVENT, recordChanges, recordLock } from '../../../storage/trackChanges.svelte';
+  import { OPEN_RESTRICT_EDITING_EVENT, editRestriction } from '../../../storage/editRestriction.svelte';
+  import { reading } from '../../../collab/reading.svelte';
   import { printMarkup, setPrintMarkup } from '../../../storage/printMarkup.svelte';
   import {
     MARKUP_MODES, MARKUP_PLACES, markupMode, setMarkupMode,
@@ -191,7 +193,7 @@
 {/snippet}
 
 <RibbonGroup label={t().comments.title} reads>
-  <ReadGate>
+  <ReadGate comments>
   <RibbonButton
     variant="big"
     icon="comment"
@@ -223,7 +225,7 @@
     />
   </div>
   <div class="rb-col">
-    <ReadGate>
+    <ReadGate comments>
     <div class="rb-menu-wrap" use:clickOutside={'commentsAll'}>
       <RibbonButton
         variant="small"
@@ -404,6 +406,22 @@
     />
     {t().revisions.printMarkup}
   </label>
+</RibbonGroup>
+
+<div class="ribbon-sep"></div>
+
+<!-- Its own group, so it stays at hand while the protection greys the others. -->
+<RibbonGroup label={t().restrict.group} reads>
+  <RibbonButton
+    variant="big"
+    icon="lock"
+    cmd="restrictEditing"
+    label={t().restrict.title}
+    title={t().restrict.hint}
+    active={!!editRestriction() || !!recordLock()}
+    disabled={reading()}
+    onclick={() => window.dispatchEvent(new Event(OPEN_RESTRICT_EDITING_EVENT))}
+  />
 </RibbonGroup>
 
 <div class="ribbon-sep"></div>

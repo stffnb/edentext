@@ -55,8 +55,9 @@
   import { setStyleSheet, showAllStyles, styleSheet } from './lib/styles/sheet.svelte';
   import { noteSettings, setNoteSettings } from './lib/storage/notes.svelte';
   import { OPEN_COMPARE_EVENT, OPEN_RECORD_LOCK_EVENT, recordChanges, recordLock, setRecordChanges, setRecordLock } from './lib/storage/trackChanges.svelte';
-  import { OPEN_RESTRICT_EDITING_EVENT, editRestriction, setEditRestriction } from './lib/storage/editRestriction.svelte';
-  import { RESTRICTION_BYPASS } from './lib/editor/extensions/editRestriction';
+  import { OPEN_RESTRICT_EDITING_EVENT, editRestriction, hasPassword, restrictionMode, setEditRestriction, type RestrictKind } from './lib/storage/editRestriction.svelte';
+  import { RESTRICTION_BYPASS, stepToControl } from './lib/editor/extensions/editRestriction';
+  import RestrictEditingDialog from './lib/components/RestrictEditingDialog.svelte';
   import { DEFAULT_NOTE_SETTINGS, type NoteSettings } from './lib/storage/noteSettings';
   import { setFontClasses, visibleStyles, type StyleFamily, type StyleSheet } from './lib/styles/styleSheet';
   import { applySetup, mergeSection, sectionCount, setupOf, withSection, withSectionProps, type DocSetup, type FirstSection } from './lib/components/sectionSetup';
@@ -1306,7 +1307,7 @@
   async function openRecordLock(e: Event): Promise<void> {
     afterUnlock = (e as CustomEvent<(() => void) | null>).detail ?? null;
     const lock = recordLock();
-    if (lock && !lock.key) { setRecordLock(null); afterUnlock?.(); return; }
+    if (lock && !hasPassword(lock)) { setRecordLock(null); afterUnlock?.(); return; }
     if (!lock && !(await ensureUserName())) return;
     recordLockWrong = false;
     recordLockOpen = true;
@@ -1315,11 +1316,11 @@
   async function applyRecordLock(password: string | null): Promise<void> {
     if (password == null) return;
     const lock = recordLock();
-    const { recordKey, recordKeyMatches } = await import('./lib/crypto/protect');
+    const { recordKey, protectionOpens } = await import('./lib/crypto/protect');
     if (!lock) {
-      setRecordLock({ key: await recordKey(password) });
+      setRecordLock(await lockWith(password, 'trackedChanges'));
       setRecordChanges(true);
-    } else if (await recordKeyMatches(lock.key!, password)) {
+    } else if (await protectionOpens(lock, password)) {
       setRecordLock(null);
       afterUnlock?.();
     } else {
@@ -1327,6 +1328,62 @@
       recordLockOpen = true;
     }
   }
+
+  // The key LibreOffice checks and the hash a DOCX gives Word, both from the one password.
+  async function lockWith(password: string, edit: string): Promise<{ key: string; word: string }> {
+    const [{ recordKey }, { wordProtectionAttrs }] = await Promise.all([import('./lib/crypto/protect'), import('./lib/crypto/wordProtection')]);
+    const word = wordProtectionAttrs(password);
+    return { key: await recordKey(password), word: edit === 'trackedChanges' ? ` w:edit="trackedChanges" w:enforcement="1"${word}` : word };
+  }
+
+  // Review ▸ Restrict Editing: recording under the record lock is one of its kinds.
+  let restrictOpen = $state(false);
+  let restrictWrong = $state(false);
+  const restrictActive = $derived<RestrictKind | null>(editRestriction()?.mode ?? (recordLock() ? 'tracked' : null));
+  const restrictNeedsPassword = $derived.by(() => {
+    const p = editRestriction() ?? recordLock();
+    return !!p && hasPassword(p);
+  });
+
+  function openRestrictEditing(): void {
+    restrictWrong = false;
+    restrictOpen = true;
+  }
+
+  async function startRestriction(kind: RestrictKind, password: string | null): Promise<void> {
+    if (kind === 'tracked') {
+      if (!(await ensureUserName())) return;
+      setRecordLock(password ? await lockWith(password, 'trackedChanges') : {});
+      setRecordChanges(true);
+      return;
+    }
+    setEditRestriction({ mode: kind, ...(password ? await lockWith(password, kind) : {}) });
+    // The caret goes to the first form control, as it can stand nowhere else.
+    if (kind === 'forms' && editor) {
+      const tr = stepToControl(editor.state, 1);
+      if (tr) editor.view.dispatch(tr);
+      editor.commands.focus();
+    }
+  }
+
+  async function stopRestriction(password: string): Promise<void> {
+    const { protectionOpens } = await import('./lib/crypto/protect');
+    const current = editRestriction() ?? recordLock();
+    if (!current) return;
+    if (hasPassword(current) && !(await protectionOpens(current, password))) {
+      restrictWrong = true;
+      restrictOpen = true;
+      return;
+    }
+    if (editRestriction()) setEditRestriction(null);
+    else setRecordLock(null);
+  }
+
+  // The view reads whether it is editable on its next update.
+  $effect(() => {
+    restrictionMode();
+    untrack(() => editor?.view.dispatch(editor.state.tr));
+  });
 
   function settleAsk(password: string | null): void {
     const resolve = askResolve;
@@ -2516,6 +2573,7 @@
     window.addEventListener(RUN_SHORTCUT_EVENT, onRunShortcut);
     window.addEventListener('keydown', onKeydown);
     window.addEventListener(OPEN_RECORD_LOCK_EVENT, openRecordLock);
+    window.addEventListener(OPEN_RESTRICT_EDITING_EVENT, openRestrictEditing);
     const onCompare = (e: Event) => void pickToCompare((e as CustomEvent<boolean>).detail);
     window.addEventListener(OPEN_COMPARE_EVENT, onCompare);
     return () => {
@@ -2523,6 +2581,7 @@
       window.removeEventListener('keydown', onKeydown);
       window.removeEventListener(RUN_SHORTCUT_EVENT, onRunShortcut);
       window.removeEventListener(OPEN_RECORD_LOCK_EVENT, openRecordLock);
+      window.removeEventListener(OPEN_RESTRICT_EDITING_EVENT, openRestrictEditing);
     };
   });
 
@@ -3316,6 +3375,14 @@
     note={t().revisions.protectNote}
     wrong={recordLockWrong}
     onApply={applyRecordLock}
+  />
+  <RestrictEditingDialog
+    bind:open={restrictOpen}
+    active={restrictActive}
+    needsPassword={restrictNeedsPassword}
+    wrong={restrictWrong}
+    onStart={startRestriction}
+    onStop={stopRestriction}
   />
   <!-- One instance for every entry point (styles gallery, insert-table menu): the
        callers only say which family to land on. -->

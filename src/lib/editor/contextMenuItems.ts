@@ -38,6 +38,7 @@ import { whenUnlocked } from '../storage/trackChanges.svelte';
 import { aiEnabled, aiHostOff, OPEN_AI_CHAT_EVENT } from '../storage/ai.svelte';
 import { COMMANDS } from '../ai/commands';
 import { reading } from '../collab/reading.svelte';
+import { restrictionMode } from '../storage/editRestriction.svelte';
 
 // The right-click menu's contents, the usual text menu mapped onto this editor. Pure
 // data + closures — ContextMenu.svelte only renders it.
@@ -115,11 +116,11 @@ export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; g
       ]) },
       { kind: 'item', label: t().image.groupFrames, disabled: !editor.can().groupFrames(), run: () => editor.chain().groupFrames().focus().run() },
     ];
-    return reading() ? several.map(readOnly) : several;
+    return readsOnly() ? several.map(readOnly) : several;
   }
   if (picked && (picked.type.name === 'image' || picked.type.name === 'textBox' || picked.type.name === 'frameGroup')) {
     const frame = frameMenu(editor, picked, sel.from, body);
-    return reading() ? frame.map(readOnly) : frame;
+    return readsOnly() ? frame.map(readOnly) : frame;
   }
 
   if (opts.spell) {
@@ -264,7 +265,7 @@ export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; g
     { kind: 'item', label: m.clearFormatting, hint: shortcutHint('clearFormatting'), run: () => editor.commands.clearDirectFormatting() },
   );
 
-  return reading() ? entries.map(readOnly) : entries;
+  return readsOnly() ? entries.map(readOnly) : entries;
 }
 
 const sep: MenuEntry = { kind: 'sep' };
@@ -455,6 +456,9 @@ function tableEntries(editor: Editor, body: boolean): MenuEntry[] {
 }
 
 // A reader's tab greys every entry that would edit; only those marked `reads` stay.
+// A reader along, or a document only for reading or its forms: copying is all the menu offers.
+const readsOnly = () => reading() || restrictionMode() === 'readOnly' || restrictionMode() === 'forms';
+
 function readOnly(entry: MenuEntry): MenuEntry {
   if (entry.kind === 'sub') return { ...entry, items: entry.items.map(readOnly) };
   return entry.kind === 'item' && !entry.reads ? { ...entry, disabled: true } : entry;

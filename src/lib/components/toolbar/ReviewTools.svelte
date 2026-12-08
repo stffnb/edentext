@@ -13,6 +13,8 @@
   import type { DocumentLanguage } from '../../storage/documentLanguage';
   import { OPEN_COMPARE_EVENT, OPEN_RECORD_LOCK_EVENT, recordChanges, recordLock } from '../../storage/trackChanges.svelte';
   import { printMarkup, setPrintMarkup } from '../../storage/printMarkup.svelte';
+  import { OPEN_RESTRICT_EDITING_EVENT, editRestriction } from '../../storage/editRestriction.svelte';
+  import { reading } from '../../collab/reading.svelte';
   import {
     MARKUP_MODES, MARKUP_PLACES, markupMode, setMarkupMode,
     showChanges, setShowChanges, showComments, setShowComments,
@@ -127,13 +129,13 @@
 <div class="toolbar-separator"></div>
 
 <div class="toolbar-group">
-  <ReadGate>
+  <ReadGate comments>
   <IslandButton content={newCommentIcon} cmd="newComment" title={canComment ? `${t().comments.newComment} — ${shortcutHint('newComment')}` : t().comments.needsSelection} disabled={!editor || !canComment} onclick={() => onNewComment?.()} />
   </ReadGate>
   {@render showKind('commentPlace', t().comments.showPane, showComments(), () => setShowComments(!showComments()), commentPlace(), setCommentPlace, true)}
   <IslandButton icon="chevronLeft" cmd="prevComment" title={`${t().comments.title}: ${t().revisions.prev}`} disabled={!hasComments} onclick={() => go('comment', -1)} />
   <IslandButton icon="chevronRight" cmd="nextComment" title={`${t().comments.title}: ${t().revisions.next}`} disabled={!hasComments} onclick={() => go('comment', 1)} />
-  <ReadGate>
+  <ReadGate comments>
   <IslandMenu id="commentsAll" icon="trash" cmd="commentsAll" title={t().comments.allMenu} disabled={!hasComments}>
     <button data-cmd="resolveAllComments" disabled={!hasOpenComments} onclick={() => { closeMenu(); editor && resolveComments(editor, allComments(editor)); }}>{t().comments.resolveAll}</button>
     <button data-cmd="deleteResolvedComments" disabled={!hasResolvedComments} onclick={() => { closeMenu(); editor && deleteComments(editor, allComments(editor, true)); }}>{t().comments.deleteResolved}</button>
@@ -152,6 +154,7 @@
   <ReadGate>
   <IslandButton icon="lock" cmd="protectChanges" title={recordLock() ? t().revisions.protectOff : t().revisions.protect} active={!!recordLock()} onclick={() => window.dispatchEvent(new Event(OPEN_RECORD_LOCK_EVENT))} />
   </ReadGate>
+  <IslandButton icon="lock" cmd="restrictEditing" title={`${t().restrict.title}: ${t().restrict.hint}`} active={!!editRestriction() || !!recordLock()} disabled={reading()} onclick={() => window.dispatchEvent(new Event(OPEN_RESTRICT_EDITING_EVENT))} />
   <IslandMenu id="markupDisplay" label={MODE_LABEL[markupMode()]().label} cmd="markupDisplay" title={t().revisions.display}>
     {#each MARKUP_MODES as m}
       <button class:selected={markupMode() === m} onclick={() => { closeMenu(); setMarkupMode(m); }}>

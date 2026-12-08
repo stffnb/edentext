@@ -98,3 +98,11 @@ export async function recordKeyMatches(key: string, password: string): Promise<b
   }));
   return [new TextEncoder().encode(password), utf16(0), utf16(1)].some((bytes) => base64(sha1(bytes)) === key);
 }
+
+/** Whether `password` lifts a protection: its own key, else a DOCX hash; one with neither needs none. */
+export async function protectionOpens(p: { key?: string; word?: string }, password: string): Promise<boolean> {
+  if (p.key) return recordKeyMatches(p.key, password);
+  const { wordHasHash, wordPasswordMatches } = await import('./wordProtection');
+  return !p.word || !wordHasHash(p.word) || wordPasswordMatches(p.word, password);
+}
+

@@ -5,6 +5,8 @@ import { docKey, docStore } from './docScope';
 // (trackChanges.svelte.ts). docs/architecture/protection.md.
 
 export type RestrictionMode = 'readOnly' | 'comments' | 'forms';
+/** What the Restrict Editing dialog offers: the modes plus recording under the record lock. */
+export type RestrictKind = RestrictionMode | 'tracked';
 export const RESTRICTION_MODES: readonly RestrictionMode[] = ['forms', 'comments', 'readOnly'];
 
 /** `key` is the password's SHA-256 (base64), as for the record lock; `word` a DOCX hash
@@ -46,4 +48,9 @@ export function setEditRestriction(next: EditRestriction | null): void {
   current = next;
   if (next) docStore.setItem(KEY, JSON.stringify(next));
   else docStore.removeItem(KEY);
+}
+
+/** Whether a protection (this one or the record lock) asks for a password to lift it. */
+export function hasPassword(p: { key?: string; word?: string }): boolean {
+  return !!p.key || /\bw:(hash|hashValue)="[^"]+"/.test(p.word ?? '');
 }

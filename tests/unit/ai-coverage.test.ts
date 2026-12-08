@@ -529,7 +529,7 @@ const RIBBON: Record<string, Entry> = {
     (d) => hasMark('comment', (a) => a.text === 'B')(d) && !hasMark('comment', (a) => a.text === 'A')(d)), deleteResolvedComments: same('deleteAllComments'),
   changePlace: UI, prevChange: UI, nextChange: UI,
   trackChanges: na('recording is the user\'s; the assistant\'s own edits are tracked always'), markupDisplay: UI,
-  protectChanges: same('protect'),
+  protectChanges: same('protect'), restrictEditing: same('protect'),
   compareDocument: UI, mergeDocument: UI,
   accept: check(['review', { accept: true, author: 'Ada' }], (d) => d.textContent === 'Hello Ada world', '<p>Hello <span data-insertion="r1" data-rev-author="Ada">Ada </span>world</p>'), acceptAll: same('accept'), reject: same('accept'), rejectAll: same('accept'),
   printMarkup: UI, reviewSettings: UI, spellLanguage: same('paragraph.lang'),

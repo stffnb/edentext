@@ -206,6 +206,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('review', 'nextChange', (m) => `${m.ribbon.groups.revisions}: ${m.revisions.next}`),
   c('review', 'trackChanges', (m) => m.revisions.record),
   c('review', 'protectChanges', (m) => m.revisions.protect),
+  c('review', 'restrictEditing', (m) => m.restrict.title),
   c('review', 'compareDocument', (m) => m.revisions.compare),
   c('review', 'mergeDocument', (m) => m.revisions.merge),
   c('review', 'markupDisplay', (m) => m.revisions.display),
