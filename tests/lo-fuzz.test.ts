@@ -53,7 +53,17 @@ function loNoise(node: N, fmt: Fmt): N {
     }
     // 24.2 stores a shape's line width in 1/100 mm and hands 2pt back as 2.02.
     else if (k === 'strokeWidthPt' && typeof v === 'number') a[k] = Math.round(v * 4) / 4;
-    else if (k.startsWith('border') && typeof v === 'string') a[k] = v.replace(/^([\d.]+)pt/, (_m, w) => `${Math.round(Number(w) * 4) / 4}pt`);
+    else if ((k.startsWith('border') || k === 'textBorder') && typeof v === 'string') a[k] = v.replace(/^([\d.]+)pt/, (_m, w) => `${Math.round(Number(w) * 4) / 4}pt`);
+    // A picture bullet's size goes through 1/100 mm.
+    else if (k === 'bulletImage' && v) a[k] = { ...(v as N), width: Math.round((v as N).width), height: Math.round((v as N).height) };
+    // An index entry's cross-reference rides our own namespace, which LibreOffice drops.
+    else if (k === 'seeAlso' && fmt === 'odt') delete a[k];
+    // Its DOCX reader keeps no field lock, and counts a drop cap of a word in letters.
+    else if (k === 'locked' && fmt === 'docx') delete a[k];
+    else if (k === 'dropCap' && fmt === 'docx' && (v as N)?.length === 0) {
+      const word = /^\s*\S+/u.exec(node.content?.[0]?.text ?? '');
+      a[k] = { ...(v as N), length: word ? [...word[0]].length : 0 };
+    }
     else if (k === 'latex' && fmt === 'docx') a.latex = String(v).replace(/\\text\{(.)\}/g, '$1');
     else if ((k === 'listStyleName' || k === 'listStyleType') && fmt === 'docx') delete a[k];
     else if ((k === 'styleName' || k === 'name') && typeof v === 'string') a[k] = v.replace(/ \(WW\)$/, '');
@@ -112,6 +122,8 @@ function loNoise(node: N, fmt: Fmt): N {
     node.marks = node.marks.filter((m: N) => ['deletion', 'insertion', 'link'].includes(m.type));
   }
   for (const m of node.marks ?? []) if (typeof m.attrs?.textPosition === 'number') m.attrs.textPosition = Math.round(m.attrs.textPosition * 2) / 2;
+  // A run's box width goes through twips or 1/100 mm.
+  for (const m of node.marks ?? []) if (typeof m.attrs?.textBorder === 'string') m.attrs.textBorder = m.attrs.textBorder.replace(/^([\d.]+)pt/, (_m: string, w: string) => `${Math.round(Number(w) * 4) / 4}pt`);
   if (node.marks?.some((m: N) => m.type === 'charStyle')) for (const m of node.marks) if (m.type === 'textStyle' && m.attrs) delete m.attrs.fontFamily;
   if (node.marks) {
     node.marks = node.marks.filter((m: N) => m.type !== 'textStyle' || Object.keys(m.attrs ?? {}).length);
@@ -142,6 +154,13 @@ function loNoise(node: N, fmt: Fmt): N {
     const ruby = node.content.some((c: N) => c.type === 'ruby'), mark = node.content.some((c: N) => c.type === 'indexEntry');
     node.content = node.content.filter((c: N) => !((fmt === 'docx' || ruby) && c.type === 'indexEntry'))
       .map((c: N) => (fmt === 'odt' && ruby && mark && c.type === 'ruby' ? { type: 'text', text: c.attrs.base } : loNoise(c, fmt)));
+    // Its DOCX reader puts a drop cap's page break on an empty paragraph of its own.
+    if (fmt === 'docx') node.content = node.content.filter((c: N, i: number) => {
+      const next = node.content[i + 1];
+      if (c.type !== 'paragraph' || c.content || c.attrs?.breakBefore !== 'page' || Object.keys(c.attrs).length > 1 || !next?.attrs?.dropCap) return true;
+      next.attrs.breakBefore = 'page';
+      return false;
+    });
     // A document may not end on a table in Writer, so one gets a paragraph after it
     // (ahead of the notes, which the model keeps last).
     const end = node.content.length - (node.content[node.content.length - 1]?.type === 'noteSection' ? 2 : 1);
@@ -263,6 +282,8 @@ function loOptions(canon: N, fmt: Fmt, opts: FuzzOptions, authored: boolean): N 
     }
     for (const k of ['header', 'footer', 'headerFirst', 'footerFirst', 'headerEven', 'footerEven']) zoneFix(s[k]);
   }
+  // Custom properties come back sorted by name.
+  if (canon.props?.custom) canon.props.custom = [...canon.props.custom].sort((x: N, y: N) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0));
   const out = fmt === 'docx' && authored ? docWideOddEven(canon) : canon;
   // Odd/even is document-wide in DOCX, but a section with no zone at all has nothing to
   // tell the two pages apart, so LibreOffice writes none back for it.
@@ -295,7 +316,9 @@ const floatInList = (doc: N) => has(doc, (n) => n.type === 'listItem' && floatin
   || (doc.content ?? []).some((b: N, i: number) => isList(b) && doc.content[i + 1] && floating(doc.content[i + 1]));
 const isList = (n: N) => /List$/.test(n.type);
 const deepList = (doc: N) => has(doc, (n) => isList(n) && (n.content ?? []).some((li: N) => (li.content ?? []).some((x: N) => isList(x) && (x.content ?? []).some((li2: N) => (li2.content ?? []).some(isList)))));
-const hardForDocx = (doc: N) => adjacentTables(doc) || emptyIndex(doc) || listInCell(doc) || floatInList(doc) || deepList(doc);
+// It also moves the paragraphs before a drop cap in a table cell into the next cell.
+const capInCell = (doc: N) => has(doc, (n) => n.type === 'tableCell' && has(n, (x) => !!x.attrs?.dropCap));
+const hardForDocx = (doc: N) => adjacentTables(doc) || emptyIndex(doc) || listInCell(doc) || floatInList(doc) || deepList(doc) || capInCell(doc);
 
 describe.skipIf(!SOFFICE)('fuzz through LibreOffice (needs soffice on PATH)', () => {
   const work = mkdtempSync(join(tmpdir(), 'lo-fuzz-'));
