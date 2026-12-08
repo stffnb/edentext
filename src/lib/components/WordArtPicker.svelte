@@ -48,7 +48,7 @@
         {@const attrs = presetAttrs(style)}
         <button class="wordart-tile" role="menuitem" data-cmd={`wordArt-${i + 1}`} title={t().ribbon.wordArtStyle(i + 1)} aria-label={t().ribbon.wordArtStyle(i + 1)}
           onclick={() => { open = false; onPick(style); }}>
-          <span style="color: {style.color}; {effectCss(attrs)}">A</span>
+          <span class="fx-sample" style="color: {style.color}; {effectCss(attrs)}">A</span>
         </button>
       {/each}
     </div>

@@ -2506,7 +2506,7 @@ try {
     };
     const out = [];
     // The column previews' page frame is a hairline on purpose, in every theme, and a text
-    // effect's sample letter is in the colours the effect gives the document's text.
+    // effect's sample letter (also a WordArt tile's) is in the colours the effect gives the document's text.
     for (const el of document.querySelectorAll('body *:not(.paper *, .col-preview > rect:first-child, .fx-sample)')) {
       if (!shown(el)) continue;
       let fg;
