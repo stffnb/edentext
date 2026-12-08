@@ -281,6 +281,10 @@ const id: Messages = {
     },
   },
   userFields: {
+    hiddenParagraphLoss: "Dalam format ini, paragraf yang disembunyikan oleh syarat selalu tampil.",
+    hiddenParagraph: "Paragraf Tersembunyi…",
+    hiddenParagraphTitle: "Paragraf Tersembunyi",
+    hiddenParagraphHint: "Menyembunyikan paragraf ini selama syaratnya terpenuhi. Kosongkan syarat agar paragraf selalu tampil.",
     variables: "Variabel…",
     conditional: "Teks Bersyarat…",
     variablesTitle: "Variabel",

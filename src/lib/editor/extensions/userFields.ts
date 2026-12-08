@@ -1,4 +1,8 @@
 import { Node, mergeAttributes, type Editor, type JSONContent } from '@tiptap/core';
+import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import type { Node as PMNode } from '@tiptap/pm/model';
+import { ReplaceStep, ReplaceAroundStep } from '@tiptap/pm/transform';
 import { FORCE_PAGE_RECALC } from './pageBreaks';
 import { conditionVars, docVariableInstr, evalCondition, formatCondition, parseCondition, wordIfField, type WordField } from '../../utils/fieldCondition';
 
@@ -6,15 +10,17 @@ import { conditionVars, docVariableInstr, evalCondition, formatCondition, parseC
 // reading them: `variableField` shows a variable's value, `conditionalText` one of two
 // texts as its condition over the variables holds. The values live in the document's
 // properties (`DocProperties.variables`); `text` is the result the file cached, shown
-// where a variable is not defined. See docs/architecture/fields.md.
+// where a variable is not defined. `hiddenParagraph` hides the paragraph holding it while
+// its condition holds (ODF text:hidden-paragraph). See docs/architecture/fields.md.
 
 export type UserVariable = { name: string; value: string };
 
 // Insert ▸ Field ▸ Variables… and Conditional Text…: App.svelte opens the dialogs.
 export const OPEN_VARIABLES_EVENT = 'odf-open-variables';
 export const OPEN_CONDITIONAL_TEXT_EVENT = 'odf-open-conditional-text';
-export const openUserFieldDialog = (kind: 'variables' | 'conditional'): void => {
-  window.dispatchEvent(new CustomEvent(kind === 'variables' ? OPEN_VARIABLES_EVENT : OPEN_CONDITIONAL_TEXT_EVENT));
+export const OPEN_HIDDEN_PARAGRAPH_EVENT = 'odf-open-hidden-paragraph';
+export const openUserFieldDialog = (kind: 'variables' | 'conditional' | 'hidden'): void => {
+  window.dispatchEvent(new CustomEvent(kind === 'variables' ? OPEN_VARIABLES_EVENT : kind === 'hidden' ? OPEN_HIDDEN_PARAGRAPH_EVENT : OPEN_CONDITIONAL_TEXT_EVENT));
 };
 
 let current = new Map<string, string>();
@@ -53,8 +59,42 @@ export function refreshUserFields(editor?: Editor | null): void {
       : conditionalResult({ condition: d.conditionalText, then: d.then ?? '', else: d.else ?? '', text: el.textContent ?? '' });
     if (el.textContent !== text) { el.textContent = text; changed = true; }
   }
-  if (changed && editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(FORCE_PAGE_RECALC, true).setMeta('addToHistory', false));
+  if (!editor || editor.isDestroyed) return;
+  // The hidden paragraphs read the variables again; a layout pass where anything moved.
+  const hides = hiddenKey.getState(editor.state)?.find().length;
+  const tr = editor.state.tr.setMeta(hiddenKey, true).setMeta('addToHistory', false);
+  editor.view.dispatch(changed || hides ? tr.setMeta(FORCE_PAGE_RECALC, true) : tr);
 }
+
+/** Whether a hidden paragraph's condition hides it now; not where it cannot tell. */
+export const paragraphHidden = (attrs: Record<string, unknown>, vars: ReadonlyMap<string, string> = current): boolean => {
+  const c = parseCondition(String(attrs.condition ?? ''));
+  return !!c && evalCondition(c, vars) === true;
+};
+
+const hiddenKey = new PluginKey<DecorationSet>('conditionalParagraphs');
+
+// The textblock of every hidden paragraph whose condition holds, as `pm-hidden-block`
+// (hidden text's collapse, editor.css).
+function hiddenParagraphs(doc: PMNode): DecorationSet {
+  const decos: Decoration[] = [];
+  doc.descendants((node, pos) => {
+    if (!node.isTextblock) return true;
+    let hide = false;
+    node.forEach((child) => { if (child.type.name === 'hiddenParagraph' && paragraphHidden(child.attrs)) hide = true; });
+    if (hide) decos.push(Decoration.node(pos, pos + node.nodeSize, { class: 'pm-hidden-block' }));
+    return false;
+  });
+  return DecorationSet.create(doc, decos);
+}
+
+// Whether a step brings a hidden paragraph in: only then does an edit walk the document.
+const bringsHidden = (steps: readonly unknown[]): boolean => steps.some((s) => {
+  if (!(s instanceof ReplaceStep || s instanceof ReplaceAroundStep)) return false;
+  let found = false;
+  s.slice.content.descendants((n) => { if (n.type.name === 'hiddenParagraph') found = true; return !found; });
+  return found;
+});
 
 const xmlEsc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const numeric = (v: string) => /^\s*-?\d+(?:\.\d+)?\s*$/.test(v);
@@ -95,6 +135,13 @@ export function userFieldAsForeign(node: { type: string; attrs?: Record<string, 
       ...marks,
     };
   }
+  if (node.type === 'hiddenParagraph') {
+    // DOCX has no paragraph a condition hides: the paragraph stays, shown.
+    const c = parseCondition(String(a.condition ?? ''));
+    if (format === 'docx' || !c) return null;
+    const code = `<text:hidden-paragraph text:condition="${xmlEsc(formatCondition(c, 'odf'))}" text:is-hidden="${evalCondition(c, vars) === true}"/>`;
+    return { type: 'foreignField', attrs: { format, code, text: '' }, ...marks };
+  }
   const text = conditionalResult(a, vars);
   const c = parseCondition(String(a.condition ?? ''));
   const then = String(a.then ?? ''), otherwise = String(a.else ?? '');
@@ -106,7 +153,7 @@ export function userFieldAsForeign(node: { type: string; attrs?: Record<string, 
   return { type: 'foreignField', attrs: { format, code, text }, ...marks };
 }
 
-export const isUserField = (type: string | undefined): boolean => type === 'variableField' || type === 'conditionalText';
+export const isUserField = (type: string | undefined): boolean => type === 'variableField' || type === 'conditionalText' || type === 'hiddenParagraph';
 
 /** The condition in the editor's spelling, or null where it is none the editor reads. */
 export function normalCondition(src: string): string | null {
@@ -127,6 +174,7 @@ declare module '@tiptap/core' {
       insertVariableField: (name: string) => ReturnType;
       insertConditionalText: (attrs: { condition: string; then: string; else: string }) => ReturnType;
       updateConditionalText: (pos: number, attrs: { condition: string; then: string; else: string }) => ReturnType;
+      setHiddenParagraph: (condition: string | null) => ReturnType;
     };
   }
 }
@@ -231,5 +279,70 @@ export const ConditionalText = Node.create({
         return true;
       },
     };
+  },
+});
+
+// The paragraph's condition for hiding it: an empty atom at its start, which the formatting
+// marks show as a small mark. setHiddenParagraph replaces one there, or removes it (null).
+export const HiddenParagraph = Node.create({
+  name: 'hiddenParagraph',
+  group: 'inline',
+  inline: true,
+  atom: true,
+
+  addAttributes() {
+    return {
+      condition: {
+        default: '',
+        parseHTML: (el) => el.getAttribute('data-hidden-paragraph') ?? '',
+        renderHTML: (attrs) => ({ 'data-hidden-paragraph': attrs.condition }),
+      },
+    };
+  },
+
+  parseHTML() {
+    return [{ tag: 'span[data-hidden-paragraph]' }];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return ['span', mergeAttributes(HTMLAttributes)];
+  },
+
+  renderText() {
+    return '';
+  },
+
+  addCommands() {
+    return {
+      setHiddenParagraph: (condition) => ({ tr, state, dispatch }) => {
+        const normal = condition === null ? null : normalCondition(condition);
+        if (condition !== null && normal === null) return false;
+        const $from = state.selection.$from;
+        if (!$from.parent.isTextblock) return false;
+        if (!dispatch) return true;
+        const start = $from.start();
+        const own: number[] = [];
+        $from.parent.forEach((child, offset) => { if (child.type.name === this.name) own.push(start + offset); });
+        for (const at of own.reverse()) tr.delete(at, at + 1);
+        if (normal !== null) tr.insert(start, this.type.create({ condition: normal }));
+        dispatch(tr);
+        return true;
+      },
+    };
+  },
+
+  addProseMirrorPlugins() {
+    return [new Plugin<DecorationSet>({
+      key: hiddenKey,
+      state: {
+        init: (_, state) => hiddenParagraphs(state.doc),
+        apply: (tr, set) => {
+          if (tr.getMeta(hiddenKey)) return hiddenParagraphs(tr.doc);
+          if (!tr.docChanged) return set;
+          return set.find().length || bringsHidden(tr.steps) ? hiddenParagraphs(tr.doc) : set.map(tr.mapping, tr.doc);
+        },
+      },
+      props: { decorations: (state) => hiddenKey.getState(state) },
+    })];
   },
 });

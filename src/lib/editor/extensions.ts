@@ -89,7 +89,7 @@ import { DateTimeField } from './extensions/dateTimeField';
 import { PlaceholderField } from './extensions/placeholderField';
 import { ForeignField } from './extensions/foreignField';
 import { DocInfoField } from './extensions/docInfoField';
-import { VariableField, ConditionalText } from './extensions/userFields';
+import { VariableField, ConditionalText, HiddenParagraph } from './extensions/userFields';
 import { FieldEdit } from './extensions/fieldEdit';
 import { ContentControl } from './extensions/contentControl';
 import { Checklist } from './extensions/checklist';
@@ -226,6 +226,7 @@ export const extensions = [
   // User variables and conditional text over them (docs/architecture/fields.md).
   VariableField,
   ConditionalText,
+  HiddenParagraph,
   // A double-click on a field or an index opens its dialog (fieldEdit.ts).
   FieldEdit,
   // A form control (checkbox, list, date, text); round-trips to a DOCX w:sdt and an

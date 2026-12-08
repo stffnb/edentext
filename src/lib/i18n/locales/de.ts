@@ -281,6 +281,10 @@ const de: Messages = {
     },
   },
   userFields: {
+    hiddenParagraphLoss: "Absätze, die eine Bedingung ausblendet, sind in diesem Format immer zu sehen.",
+    hiddenParagraph: "Ausgeblendeter Absatz…",
+    hiddenParagraphTitle: "Ausgeblendeter Absatz",
+    hiddenParagraphHint: "Blendet diesen Absatz aus, solange die Bedingung erfüllt ist. Ohne Bedingung ist er immer zu sehen.",
     variables: "Variablen…",
     conditional: "Bedingter Text…",
     variablesTitle: "Variablen",

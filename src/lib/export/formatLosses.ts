@@ -5,7 +5,7 @@ import { featuresBeyondDocx } from '../utils/fontFeatures';
 
 // What a save format cannot carry of a document, so the app can say so once. Each
 // feature is one rule: the formats that lose it and the run formatting or node that shows it.
-export type FormatLoss = 'textEffects' | 'charts' | 'fontFeatures';
+export type FormatLoss = 'textEffects' | 'charts' | 'fontFeatures' | 'hiddenParagraphs';
 type Attrs = Record<string, unknown>;
 type Json = { type?: string; attrs?: Attrs; marks?: { type: string; attrs?: Attrs }[]; content?: Json[] };
 
@@ -20,6 +20,8 @@ const RULES: { key: FormatLoss; formats: string[]; text?: (a: Attrs | TextProps)
   { key: 'charts', formats: ['docx', 'dotx'], node: keptChart('odt') },
   // w14 has ligatures, figures, stylistic sets and contextual alternates only.
   { key: 'fontFeatures', formats: ['docx', 'dotx'], text: (a) => featuresBeyondDocx((a as Attrs).fontFeatures).length > 0 },
+  // DOCX has no paragraph a condition hides (userFields.ts).
+  { key: 'hiddenParagraphs', formats: ['docx', 'dotx'], node: (n) => n.type === 'hiddenParagraph' },
 ];
 
 /** The features of `doc` (and its styles) that a file of `format` drops, in rule order. */

@@ -285,6 +285,10 @@ const ru: Messages = {
     },
   },
   userFields: {
+    hiddenParagraphLoss: "В этом формате абзацы, скрытые по условию, видны всегда.",
+    hiddenParagraph: "Скрытый абзац…",
+    hiddenParagraphTitle: "Скрытый абзац",
+    hiddenParagraphHint: "Скрывает этот абзац, пока условие выполняется. Без условия абзац виден всегда.",
     variables: "Переменные…",
     conditional: "Условный текст…",
     variablesTitle: "Переменные",

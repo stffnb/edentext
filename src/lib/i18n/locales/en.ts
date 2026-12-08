@@ -282,6 +282,10 @@ const en = {
     },
   },
   userFields: {
+    hiddenParagraphLoss: "Paragraphs hidden by a condition always show in this format.",
+    hiddenParagraph: "Hidden Paragraph…",
+    hiddenParagraphTitle: "Hidden Paragraph",
+    hiddenParagraphHint: "Hides this paragraph while the condition is true. Leave the condition empty to show it always.",
     variables: "Variables…",
     conditional: "Conditional Text…",
     variablesTitle: "Variables",

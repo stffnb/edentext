@@ -285,6 +285,10 @@ const uk: Messages = {
     },
   },
   userFields: {
+    hiddenParagraphLoss: "У цьому форматі абзаци, приховані за умовою, видно завжди.",
+    hiddenParagraph: "Прихований абзац…",
+    hiddenParagraphTitle: "Прихований абзац",
+    hiddenParagraphHint: "Приховує цей абзац, поки умова виконується. Без умови абзац видно завжди.",
     variables: "Змінні…",
     conditional: "Умовний текст…",
     variablesTitle: "Змінні",

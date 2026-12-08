@@ -91,6 +91,7 @@ function atomToken(n: PMNode): string {
     case 'docInfoField': return `{${String(a.kind).toLowerCase()} ${JSON.stringify(docInfoText(a))}}`;
     case 'variableField': return `{field ${JSON.stringify(variableText(a))}}`;
     case 'conditionalText': return `{field ${JSON.stringify(conditionalResult(a))}}`;
+    case 'hiddenParagraph': return '';
     case 'pageNumber': return '{page}';
     case 'pageCount': return '{pages}';
     case 'contentControl': return `{${a.kind} ${JSON.stringify(controlText(a as ContentControlAttrs))}}`;

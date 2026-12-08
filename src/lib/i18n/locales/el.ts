@@ -283,6 +283,10 @@ const el: Messages = {
     },
   },
   userFields: {
+    hiddenParagraphLoss: "Σε αυτή τη μορφή οι παράγραφοι που κρύβει μια συνθήκη εμφανίζονται πάντα.",
+    hiddenParagraph: "Κρυφή παράγραφος…",
+    hiddenParagraphTitle: "Κρυφή παράγραφος",
+    hiddenParagraphHint: "Κρύβει αυτή την παράγραφο όσο ισχύει η συνθήκη. Χωρίς συνθήκη φαίνεται πάντα.",
     variables: "Μεταβλητές…",
     conditional: "Κείμενο υπό συνθήκη…",
     variablesTitle: "Μεταβλητές",

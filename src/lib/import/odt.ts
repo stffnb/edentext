@@ -3317,10 +3317,11 @@ function userFieldOf(e: Element, text: string, ctx: Ctx): Node | null {
     const name = e.getAttributeNS(NS.text, 'name');
     return name && ctx.userVars.has(name) ? { type: 'variableField', attrs: { name, text } } : null;
   }
-  if (e.localName !== 'conditional-text') return null;
+  if (e.localName !== 'conditional-text' && e.localName !== 'hidden-paragraph') return null;
   const raw = e.getAttributeNS(NS.text, 'condition') ?? '';
   const condition = normalCondition(raw);
   if (condition === null || !conditionKnown(raw, new Set(ctx.userVars.keys()))) return null;
+  if (e.localName === 'hidden-paragraph') return { type: 'hiddenParagraph', attrs: { condition } };
   return {
     type: 'conditionalText',
     attrs: { condition, then: e.getAttributeNS(NS.text, 'string-value-if-true') ?? '', else: e.getAttributeNS(NS.text, 'string-value-if-false') ?? '', text },
@@ -3446,7 +3447,9 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
   // A paragraph its text:hidden-paragraph field hides: its runs become hidden text, the
   // field (with its condition) a foreignField, so it collapses and goes back as it came.
   const hides = Array.from(root.children).find((c) => c.namespaceURI === NS.text && c.localName === 'hidden-paragraph');
-  if (hides?.getAttributeNS(NS.text, 'is-hidden') === 'true') baseProps = { ...baseProps, 'text:display': 'none' };
+  // One whose condition reads only user fields is the editor's own, which hides it live.
+  const live = !!hides && conditionKnown(hides.getAttributeNS(NS.text, 'condition') ?? '', new Set(ctx.userVars.keys()));
+  if (!live && hides?.getAttributeNS(NS.text, 'is-hidden') === 'true') baseProps = { ...baseProps, 'text:display': 'none' };
   // Point comments, with the run index they were seen at — resolved after the walk.
   const points: { at: number; attrs: Record<string, unknown> }[] = [];
 

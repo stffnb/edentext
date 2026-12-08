@@ -281,6 +281,10 @@ const it: Messages = {
     },
   },
   userFields: {
+    hiddenParagraphLoss: "In questo formato i paragrafi nascosti da una condizione restano sempre visibili.",
+    hiddenParagraph: "Paragrafo nascosto…",
+    hiddenParagraphTitle: "Paragrafo nascosto",
+    hiddenParagraphHint: "Nasconde questo paragrafo finché la condizione è vera. Lascia la condizione vuota per mostrarlo sempre.",
     variables: "Variabili…",
     conditional: "Testo condizionale…",
     variablesTitle: "Variabili",

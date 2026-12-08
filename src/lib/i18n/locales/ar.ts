@@ -301,6 +301,10 @@ const ar: Messages = {
     },
   },
   userFields: {
+    hiddenParagraphLoss: "في هذا التنسيق تظهر دائمًا الفقرات التي يخفيها شرط.",
+    hiddenParagraph: "فقرة مخفية…",
+    hiddenParagraphTitle: "فقرة مخفية",
+    hiddenParagraphHint: "تُخفي هذه الفقرة ما دام الشرط متحققًا. اترك الشرط فارغًا لتظهر دائمًا.",
     variables: "المتغيرات…",
     conditional: "نص شرطي…",
     variablesTitle: "المتغيرات",

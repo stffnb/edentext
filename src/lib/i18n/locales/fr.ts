@@ -285,6 +285,10 @@ const fr: Messages = {
     },
   },
   userFields: {
+    hiddenParagraphLoss: "Dans ce format, les paragraphes masqués par une condition sont toujours affichés.",
+    hiddenParagraph: "Paragraphe masqué…",
+    hiddenParagraphTitle: "Paragraphe masqué",
+    hiddenParagraphHint: "Masque ce paragraphe tant que la condition est vraie. Laissez la condition vide pour toujours l’afficher.",
     variables: "Variables…",
     conditional: "Texte conditionnel…",
     variablesTitle: "Variables",

@@ -282,6 +282,10 @@ const zhHans: Messages = {
     },
   },
   userFields: {
+    hiddenParagraphLoss: "在此格式中，按条件隐藏的段落始终会显示。",
+    hiddenParagraph: "隐藏段落…",
+    hiddenParagraphTitle: "隐藏段落",
+    hiddenParagraphHint: "条件成立时隐藏此段落。条件留空则始终显示。",
     variables: "变量…",
     conditional: "条件文本…",
     variablesTitle: "变量",

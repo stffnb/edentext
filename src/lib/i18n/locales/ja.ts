@@ -283,6 +283,10 @@ const ja: Messages = {
     },
   },
   userFields: {
+    hiddenParagraphLoss: "この形式では、条件で非表示にした段落は常に表示されます。",
+    hiddenParagraph: "非表示段落…",
+    hiddenParagraphTitle: "非表示段落",
+    hiddenParagraphHint: "条件が真の間、この段落を非表示にします。条件を空にすると常に表示されます。",
     variables: "変数…",
     conditional: "条件付きテキスト…",
     variablesTitle: "変数",

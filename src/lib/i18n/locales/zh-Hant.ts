@@ -283,6 +283,10 @@ const zhHant: Messages = {
     },
   },
   userFields: {
+    hiddenParagraphLoss: "在此格式中，依條件隱藏的段落一律會顯示。",
+    hiddenParagraph: "隱藏段落…",
+    hiddenParagraphTitle: "隱藏段落",
+    hiddenParagraphHint: "條件成立時隱藏此段落。條件留空則一律顯示。",
     variables: "變數…",
     conditional: "條件文字…",
     variablesTitle: "變數",

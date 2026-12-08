@@ -281,6 +281,10 @@ const es: Messages = {
     },
   },
   userFields: {
+    hiddenParagraphLoss: "En este formato, los párrafos ocultos por una condición se muestran siempre.",
+    hiddenParagraph: "Párrafo oculto…",
+    hiddenParagraphTitle: "Párrafo oculto",
+    hiddenParagraphHint: "Oculta este párrafo mientras se cumpla la condición. Deje la condición vacía para mostrarlo siempre.",
     variables: "Variables…",
     conditional: "Texto condicional…",
     variablesTitle: "Variables",

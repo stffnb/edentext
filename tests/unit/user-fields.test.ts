@@ -104,6 +104,42 @@ describe('ODF user fields and conditional text', () => {
   });
 });
 
+describe('a paragraph a condition hides', () => {
+  const decl = '<text:user-field-decls><text:user-field-decl office:value-type="string" office:string-value="Smith" text:name="client"/></text:user-field-decls>';
+  const para = (cond: string) => `<text:p><text:hidden-paragraph text:condition="${cond}" text:is-hidden="true"/>Only for others</text:p>`;
+  const hides = (doc: N) => inline(doc).filter((n) => n.type === 'hiddenParagraph').map((n) => n.attrs.condition);
+
+  it('reads as the editor\'s own over user fields, survives ODF and is dropped by DOCX', async () => {
+    const res = importOdt(odtOf(decl + para('ooow:client == &quot;Smith&quot;')));
+    expect(hides(res.content)).toEqual(['client == "Smith"']);
+    // Hidden live, not by its runs.
+    expect(JSON.stringify(res.content)).not.toContain('"hidden"');
+    const { viaOdt, viaDocx } = await roundTrip(res.content, res.props);
+    expect(hides(viaOdt.content)).toEqual(['client == "Smith"']);
+    expect(hides(viaDocx.content)).toEqual([]);
+    expect(inline(viaDocx.content).map((n) => n.text ?? '').join('')).toBe('Only for others');
+  });
+
+  it('over anything else stays the file\'s own field', () => {
+    expect(hides(importOdt(odtOf(para('ooow:page &gt; 1'))).content)).toEqual([]);
+  });
+
+  it('hides its paragraph in the editor while the condition holds', () => {
+    const editor = new Editor({ extensions, content: '<p>one</p><p>two</p>' });
+    setVariables([{ name: 'client', value: 'Smith' }], editor);
+    editor.commands.setTextSelection(7);
+    expect(editor.commands.setHiddenParagraph('client == "Smith"')).toBe(true);
+    const hidden = () => [...editor.view.dom.querySelectorAll('p')].map((p) => p.classList.contains('pm-hidden-block'));
+    expect(hidden()).toEqual([false, true]);
+    setVariables([{ name: 'client', value: 'Jones' }], editor);
+    expect(hidden()).toEqual([false, false]);
+    editor.commands.setHiddenParagraph(null);
+    expect(editor.getJSON().content?.[1].content?.some((n) => n.type === 'hiddenParagraph')).toBe(false);
+    setVariables([], editor);
+    editor.destroy();
+  });
+});
+
 describe('DOCX document variables and IF fields', () => {
   const settings = '<w:docVars><w:docVar w:name="client" w:val="Smith"/><w:docVar w:name="count" w:val="3"/></w:docVars>';
   const ifOne = field(instr(' IF ') + docvar('client', 'Smith') + instr(' = "Smith" "welcome back" "hello" '), 'welcome back');

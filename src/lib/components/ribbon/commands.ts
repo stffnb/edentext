@@ -128,6 +128,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('insert', 'placeholderField', (m) => `${m.fields.menu}: ${m.fields.placeholder}`, 'docInfoField'),
   c('insert', 'userVariables', (m) => `${m.fields.menu}: ${m.userFields.variables}`, 'docInfoField'),
   c('insert', 'conditionalText', (m) => `${m.fields.menu}: ${m.userFields.conditional}`, 'docInfoField'),
+  c('insert', 'hiddenParagraph', (m) => `${m.fields.menu}: ${m.userFields.hiddenParagraph}`, 'docInfoField'),
   c('insert', 'symbol', (m) => m.ribbon.symbol),
   c('insert', 'equation', (m) => m.ribbon.equation),
 

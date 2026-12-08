@@ -5,11 +5,14 @@
 
   // Conditional text: a condition over the user variables and the two texts it chooses
   // between. A new field, or (`initial` given) the one double-clicked; App.svelte applies.
+  // As `hidden`, the condition that hides the paragraph at the caret: no texts, and an
+  // empty condition shows the paragraph always.
   type Fields = { condition: string; then: string; else: string };
-  let { open = $bindable(false), variables, initial = null, onApply }: {
+  let { open = $bindable(false), variables, initial = null, hidden = false, onApply }: {
     open?: boolean;
     variables: UserVariable[];
     initial?: Fields | null;
+    hidden?: boolean;
     onApply: (fields: Fields) => void;
   } = $props();
 
@@ -27,8 +30,10 @@
   const unknown = $derived(parsed ? conditionVars(parsed).filter((n) => !variables.some((v) => v.name === n)) : []);
   const held = $derived(parsed ? evalCondition(parsed, new Map(variables.map((v) => [v.name, v.value]))) : null);
 
+  const ready = $derived(!!parsed || (hidden && !draft.condition.trim()));
+
   function apply() {
-    if (!parsed) return;
+    if (!ready) return;
     onApply({ ...draft });
     open = false;
   }
@@ -38,14 +43,16 @@
   bind:this={dialogEl}
   onclose={() => !dialogEl?.open && (open = false)}
   onclick={(e) => e.target === dialogEl && (open = false)}
-  aria-label={t().userFields.conditionalTitle}
+  aria-label={hidden ? t().userFields.hiddenParagraphTitle : t().userFields.conditionalTitle}
 >
   <div class="body">
-    <h2>{t().userFields.conditionalTitle}</h2>
+    <h2>{hidden ? t().userFields.hiddenParagraphTitle : t().userFields.conditionalTitle}</h2>
+    {#if hidden}<p class="note">{t().userFields.hiddenParagraphHint}</p>{/if}
     <label class="row">
       <span>{t().userFields.condition}</span>
       <input dir="ltr" value={draft.condition} placeholder={t().userFields.conditionHint} oninput={(e) => (draft.condition = e.currentTarget.value)} />
     </label>
+    {#if !hidden}
     <label class="row">
       <span>{t().userFields.then}</span>
       <input value={draft.then} oninput={(e) => (draft.then = e.currentTarget.value)} />
@@ -54,6 +61,7 @@
       <span>{t().userFields.else}</span>
       <input value={draft.else} oninput={(e) => (draft.else = e.currentTarget.value)} />
     </label>
+    {/if}
     {#if draft.condition.trim() && !parsed}
       <p class="error" role="alert">{t().userFields.badCondition}</p>
     {:else if unknown.length}
@@ -67,7 +75,7 @@
     <div class="actions">
       <span class="spacer"></span>
       <button onclick={() => (open = false)}>{t().common.cancel}</button>
-      <button class="primary" disabled={!parsed} onclick={apply}>{t().common.ok}</button>
+      <button class="primary" disabled={!ready} onclick={apply}>{t().common.ok}</button>
     </div>
   </div>
 </dialog>

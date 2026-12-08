@@ -62,7 +62,7 @@
   import { loadHfDoc, saveHfDoc, hfIsEmpty, spreadMargins, HF_ZONE_KEYS, EMPTY_HF_SET, loadExtraHfSections, saveExtraHfSections, loadHfPictures, linkZones, type HfDoc, type HfZone, type HfSet, type HfZoneKey, type HfDistances } from './lib/storage/headerFooter';
   import { loadDocName, saveDocName, loadDocFormat, saveDocFormat, stripOdtExtension, docNameOfFile, sanitizeNameForFile, deriveFilename, filenameFor, loadDocProtected, saveDocProtected, loadDocFile, saveDocFile, type DocumentFormat } from './lib/storage/documentName';
   import { setDocInfo } from './lib/editor/extensions/docInfoField';
-  import { OPEN_CONDITIONAL_TEXT_EVENT, OPEN_VARIABLES_EVENT, setVariables, type UserVariable } from './lib/editor/extensions/userFields';
+  import { OPEN_CONDITIONAL_TEXT_EVENT, OPEN_HIDDEN_PARAGRAPH_EVENT, OPEN_VARIABLES_EVENT, setVariables, type UserVariable } from './lib/editor/extensions/userFields';
   import { EDIT_FIELD_EVENT, type EditFieldDetail } from './lib/editor/extensions/fieldEdit';
   import { loadDocProperties, saveDocProperties, EMPTY_DOC_PROPERTIES, type DocProperties } from './lib/storage/docProperties';
   import { authorName, userName, setUserName } from './lib/storage/userName.svelte';
@@ -361,6 +361,8 @@
   let docPropsOpen = $state(false);
   let variablesOpen = $state(false);
   let conditionalOpen = $state(false);
+  let hiddenParagraphOpen = $state(false);
+  let hiddenParagraphCondition = $state('');
   // The conditional text being edited (its position and fields), null for a new one.
   let conditionalEdit: { pos: number; editor: Editor; fields: { condition: string; then: string; else: string } } | null = $state(null);
   let pdfDialogOpen = $state(false);
@@ -705,13 +707,22 @@
     };
     const onVariables = () => (variablesOpen = true);
     const onConditional = () => openConditional(null);
+    const onHidden = () => {
+      const from = (activeEditor as Editor | null)?.state.selection.$from;
+      let condition = '';
+      from?.parent.forEach((c) => { if (c.type.name === 'hiddenParagraph') condition = c.attrs.condition; });
+      hiddenParagraphCondition = condition;
+      hiddenParagraphOpen = true;
+    };
     window.addEventListener(EDIT_FIELD_EVENT, onEdit);
     window.addEventListener(OPEN_VARIABLES_EVENT, onVariables);
     window.addEventListener(OPEN_CONDITIONAL_TEXT_EVENT, onConditional);
+    window.addEventListener(OPEN_HIDDEN_PARAGRAPH_EVENT, onHidden);
     return () => {
       window.removeEventListener(EDIT_FIELD_EVENT, onEdit);
       window.removeEventListener(OPEN_VARIABLES_EVENT, onVariables);
       window.removeEventListener(OPEN_CONDITIONAL_TEXT_EVENT, onConditional);
+      window.removeEventListener(OPEN_HIDDEN_PARAGRAPH_EVENT, onHidden);
     };
   });
 
@@ -1847,7 +1858,7 @@
     const losses = formatLosses(json as never, format, styleSheet());
     if (!losses.length) return;
     lossNoticed = true;
-    const text = { textEffects: t().ribbon.textEffects.odtLoss, charts: t().dialogs.chartsSavedAsPictures, fontFeatures: t().characterDialog.featDocxLoss };
+    const text = { textEffects: t().ribbon.textEffects.odtLoss, charts: t().dialogs.chartsSavedAsPictures, fontFeatures: t().characterDialog.featDocxLoss, hiddenParagraphs: t().userFields.hiddenParagraphLoss };
     lossNotice = losses.map((k) => text[k]).join(' ');
   }
 
@@ -3267,6 +3278,8 @@
   <VariablesDialog bind:open={variablesOpen} variables={docProps.variables ?? []} onApply={applyVariables}
     onInsert={(name) => (activeEditor as Editor | null)?.chain().focus().insertVariableField(name).run()} />
   <ConditionalTextDialog bind:open={conditionalOpen} variables={docProps.variables ?? []} initial={conditionalEdit?.fields ?? null} onApply={applyConditional} />
+  <ConditionalTextDialog bind:open={hiddenParagraphOpen} hidden variables={docProps.variables ?? []} initial={{ condition: hiddenParagraphCondition, then: '', else: '' }}
+    onApply={(f) => (activeEditor as Editor | null)?.chain().focus().setHiddenParagraph(f.condition.trim() ? f.condition : null).run()} />
   <DocPropertiesDialog bind:open={docPropsOpen} props={docProps} stats={docPropsOpen && editor ? { ...countText(editor.state.doc, 0, editor.state.doc.content.size), pages: numPages } : null} onApply={(p) => { docProps = p; saveDocProperties(p); }} />
   <CollabDialog bind:this={collabDialog} bind:open={collabOpen} bind:asking={collabAsking} bind:opening={collabOpening} bind:notice={collabNotice} bind:naming={collabNaming} view={sessionView}
     onStart={(name) => void startCollab(sessionApp, name)} onNamed={(name) => { collabNamed?.(name); collabNamed = null; }} onLeave={(c) => void leaveSession(c)} />

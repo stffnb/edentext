@@ -283,6 +283,10 @@ const ko: Messages = {
     },
   },
   userFields: {
+    hiddenParagraphLoss: "이 형식에서는 조건으로 숨긴 단락이 항상 표시됩니다.",
+    hiddenParagraph: "숨긴 단락…",
+    hiddenParagraphTitle: "숨긴 단락",
+    hiddenParagraphHint: "조건이 참인 동안 이 단락을 숨깁니다. 조건을 비워 두면 항상 표시됩니다.",
     variables: "변수…",
     conditional: "조건부 텍스트…",
     variablesTitle: "변수",

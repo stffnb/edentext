@@ -65,9 +65,9 @@ export const ForeignField = Node.create({
   },
 });
 
-// Conditional text choosing an empty text is one too.
+// Conditional text choosing an empty text is one too, and a hidden paragraph's condition.
 const isEmptyField = (n: PMNode | null | undefined): boolean =>
-  (n?.type.name === 'foreignField' && !n.attrs.text) || (n?.type.name === 'conditionalText' && !conditionalResult(n.attrs));
+  (n?.type.name === 'foreignField' && !n.attrs.text) || (n?.type.name === 'conditionalText' && !conditionalResult(n.attrs)) || n?.type.name === 'hiddenParagraph';
 
 // Moves the caret past the empty fields it is about to step or delete into, then lets the
 // key run on, so an invisible field is neither a dead keystroke nor deleted unseen.

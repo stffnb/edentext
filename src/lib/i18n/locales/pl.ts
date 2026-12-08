@@ -293,6 +293,10 @@ const pl: Messages = {
     },
   },
   userFields: {
+    hiddenParagraphLoss: "W tym formacie akapity ukrywane przez warunek są zawsze widoczne.",
+    hiddenParagraph: "Ukryty akapit…",
+    hiddenParagraphTitle: "Ukryty akapit",
+    hiddenParagraphHint: "Ukrywa ten akapit, dopóki warunek jest spełniony. Bez warunku akapit jest zawsze widoczny.",
     variables: "Zmienne…",
     conditional: "Tekst warunkowy…",
     variablesTitle: "Zmienne",
