@@ -660,6 +660,7 @@ const uk: Messages = {
     bulletSymbol: 'Символ маркера',
     bulletDefault: 'Типовий (за рівнем)',
     moreBullets: 'Інші символи…',
+    pictureBullet: 'Зображення…',
     orderedList: 'Нумерований список',
     numberingStyle: 'Стиль нумерації',
     numbering: 'Нумерація',

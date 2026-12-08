@@ -660,6 +660,7 @@ const ru: Messages = {
     bulletSymbol: 'Символ маркера',
     bulletDefault: 'По умолчанию (по уровню)',
     moreBullets: 'Другие символы…',
+    pictureBullet: 'Рисунок…',
     orderedList: 'Нумерованный список',
     numberingStyle: 'Стиль нумерации',
     numbering: 'Нумерация',

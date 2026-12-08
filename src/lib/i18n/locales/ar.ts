@@ -672,6 +672,7 @@ const ar: Messages = {
     bulletSymbol: 'رمز التعداد النقطي',
     bulletDefault: 'افتراضي (حسب المستوى)',
     moreBullets: 'رموز أخرى…',
+    pictureBullet: 'صورة…',
     orderedList: 'ترقيم',
     numberingStyle: 'نمط الترقيم',
     numbering: 'الترقيم',

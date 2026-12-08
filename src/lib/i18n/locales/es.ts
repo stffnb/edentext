@@ -653,6 +653,7 @@ const es: Messages = {
     bulletSymbol: 'Símbolo de viñeta',
     bulletDefault: 'Predeterminado (por nivel)',
     moreBullets: 'Más símbolos…',
+    pictureBullet: 'Imagen…',
     orderedList: 'Lista numerada',
     numberingStyle: 'Estilo de numeración',
     numbering: 'Numeración',

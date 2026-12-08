@@ -22,6 +22,7 @@
   import { LINE_STYLES, canChangeIndent, changeIndent as stepIndent, setLineStyle as applyLineStyle, setUnderlineColor } from '../../formatCommands';
   import { BULLET_TYPES } from '../../../utils/bulletListTypes';
   import CharGrid from '../../CharGrid.svelte';
+  import { pickPictureBullet } from '../../pickPictureBullet';
   import { orderedTypesFor, sampleDir, type OrderedListType } from '../../../utils/orderedListTypes';
   import { effectiveOrderedTypeAt, inChapterHeading } from '../../../editor/extensions/orderedList';
   import { outlineIsEmpty } from '../../../styles/outlineNumbering';
@@ -151,6 +152,7 @@
     return formatDecimal(Number(v));
   }
 
+  let hasBulletImage = $derived(tick >= 0 && !!editor?.isActive('bulletList') && !!editor.getAttributes('bulletList').bulletImage);
   let currentBulletChar = $derived.by<string | null>(() => {
     if (tick < 0 || !editor || !editor.isActive('bulletList')) return null;
     return (editor.getAttributes('bulletList').bulletChar ?? null) as string | null;
@@ -354,7 +356,7 @@
         {#if isMenuOpen('bullets')}
           <div class="ribbon-menu bullet-menu" use:anchored role="menu">
             <div class="rb-menu-label">{t().toolbar.bulletSymbol}</div>
-            <button class:selected={isBulletList && currentBulletChar === null} onclick={() => applyBulletChar(null)}>
+            <button class:selected={isBulletList && currentBulletChar === null && !hasBulletImage} onclick={() => applyBulletChar(null)}>
               <span class="marker">•</span>{t().toolbar.bulletDefault}
             </button>
             <div class="bullet-grid">
@@ -367,6 +369,7 @@
             </div>
             <button aria-expanded={moreBullets} onclick={() => (moreBullets = !moreBullets)}><span class="marker">Ω</span>{t().toolbar.moreBullets}</button>
             {#if moreBullets}<div class="bullet-more"><CharGrid onPick={(c) => { moreBullets = false; applyBulletChar(c); }} /></div>{/if}
+            <button class:selected={hasBulletImage} onclick={() => { closeMenu(); if (editor) pickPictureBullet(editor); }}><span class="marker">▣</span>{t().toolbar.pictureBullet}</button>
             {#if bulletListStyles.length}
               <div class="rb-menu-label">{t().styles.listStyles}</div>
               {#each bulletListStyles as s (s.name)}

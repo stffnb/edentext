@@ -1,0 +1,24 @@
+import type { Editor } from '@tiptap/core';
+import { readPicture } from '../utils/pictureData';
+
+// Both bullet menus' Picture…: a picture file becomes the innermost bullet list's marker
+// (made first where the cursor is in none), as tall as the text there, its width to scale.
+export function pickPictureBullet(editor: Editor): void {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'image/*';
+  input.onchange = async () => {
+    const file = input.files?.[0];
+    const pic = file && (await readPicture(file));
+    if (!pic || editor.isDestroyed) return;
+    const at = editor.view.domAtPos(editor.state.selection.from).node;
+    const el = at instanceof Element ? at : at.parentElement;
+    const px = el ? parseFloat(getComputedStyle(el).fontSize) : NaN;
+    const height = Math.round((Number.isFinite(px) && px > 0 ? px * 0.75 : 12) * 10) / 10;
+    const width = Math.round((height * pic.width) / pic.height * 10) / 10;
+    const chain = editor.chain().focus();
+    if (!editor.isActive('bulletList')) chain.toggleBulletList();
+    chain.setBulletImage({ src: pic.src, width, height }).run();
+  };
+  input.click();
+}

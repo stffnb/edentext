@@ -655,6 +655,7 @@ const zhHant: Messages = {
     bulletSymbol: '項目符號',
     bulletDefault: '預設（依階層）',
     moreBullets: '更多符號…',
+    pictureBullet: '圖片…',
     orderedList: '編號清單',
     numberingStyle: '編號樣式',
     numbering: '編號',

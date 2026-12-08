@@ -652,6 +652,7 @@ const it: Messages = {
     bulletSymbol: 'Simbolo elenco puntato',
     bulletDefault: 'Predefinito (per livello)',
     moreBullets: 'Altri simboli…',
+    pictureBullet: 'Immagine…',
     orderedList: 'Elenco numerato',
     numberingStyle: 'Stile numerazione',
     numbering: 'Numerazione',

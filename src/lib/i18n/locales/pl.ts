@@ -668,6 +668,7 @@ const pl: Messages = {
     bulletSymbol: 'Symbol punktora',
     bulletDefault: 'Domyślny (według poziomu)',
     moreBullets: 'Więcej symboli…',
+    pictureBullet: 'Obraz…',
     orderedList: 'Numerowanie',
     numberingStyle: 'Styl numerowania',
     numbering: 'Numerowanie',

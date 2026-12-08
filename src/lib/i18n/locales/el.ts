@@ -659,6 +659,7 @@ const el: Messages = {
     bulletSymbol: 'Σύμβολο κουκκίδας',
     bulletDefault: 'Προεπιλογή (ανά επίπεδο)',
     moreBullets: 'Περισσότερα σύμβολα…',
+    pictureBullet: 'Εικόνα…',
     orderedList: 'Αριθμημένη λίστα',
     numberingStyle: 'Στυλ αρίθμησης',
     numbering: 'Αρίθμηση',

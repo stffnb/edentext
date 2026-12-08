@@ -662,6 +662,7 @@ const fr: Messages = {
     bulletSymbol: 'Symbole de puce',
     bulletDefault: 'Par défaut (selon le niveau)',
     moreBullets: 'Autres symboles…',
+    pictureBullet: 'Image…',
     orderedList: 'Liste numérotée',
     numberingStyle: 'Style de numérotation',
     numbering: 'Numérotation',

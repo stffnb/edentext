@@ -8,6 +8,7 @@
   import { orderedTypesFor, type OrderedListType } from '../utils/orderedListTypes';
   import { BULLET_TYPES } from '../utils/bulletListTypes';
   import CharGrid from './CharGrid.svelte';
+  import { pickPictureBullet } from './pickPictureBullet';
   import { effectiveOrderedTypeAt, inChapterHeading } from '../editor/extensions/orderedList';
   import { outlineIsEmpty } from '../styles/outlineNumbering';
   import { listStyleNameAt, numberingAt } from '../editor/extensions/listStyle';
@@ -169,6 +170,7 @@
 
   // Marker char of the innermost bullet list at the cursor (null = default cycle
   // or not in a bullet list).
+  let hasBulletImage = $derived(tick >= 0 && !!editor?.isActive('bulletList') && !!editor.getAttributes('bulletList').bulletImage);
   let currentBulletChar = $derived.by<string | null>(() => {
     if (tick < 0 || !editor || !editor.isActive('bulletList')) return null;
     return (editor.getAttributes('bulletList').bulletChar ?? null) as string | null;
@@ -442,10 +444,10 @@
             <div class="ol-section-label">{t().toolbar.bulletSymbol}</div>
             <button
               class="ol-option"
-              class:active={isBulletList && currentBulletChar === null}
+              class:active={isBulletList && currentBulletChar === null && !hasBulletImage}
               onclick={() => applyBulletChar(null)}
               role="menuitemradio"
-              aria-checked={isBulletList && currentBulletChar === null}
+              aria-checked={isBulletList && currentBulletChar === null && !hasBulletImage}
             >
               <span class="ol-option-preview">•</span>
               <span class="ol-option-label">{t().toolbar.bulletDefault}</span>
@@ -470,6 +472,10 @@
               <span class="ol-option-label">{t().toolbar.moreBullets}</span>
             </button>
             {#if moreBullets}<div class="bl-more"><CharGrid onPick={(c) => { moreBullets = false; applyBulletChar(c); }} /></div>{/if}
+            <button class="ol-option" class:active={hasBulletImage} onclick={() => { closeMenu(); if (editor) pickPictureBullet(editor); }}>
+              <span class="ol-option-preview">▣</span>
+              <span class="ol-option-label">{t().toolbar.pictureBullet}</span>
+            </button>
             {#if bulletListStyles.length}
               <div class="ol-section-label">{t().styles.listStyles}</div>
               {#each bulletListStyles as s (s.name)}

@@ -658,6 +658,7 @@ const en = {
     bulletSymbol: 'Bullet symbol',
     bulletDefault: 'Default (by level)',
     moreBullets: 'More symbols…',
+    pictureBullet: 'Picture…',
     orderedList: 'Ordered list',
     numberingStyle: 'Numbering style',
     numbering: 'Numbering',
