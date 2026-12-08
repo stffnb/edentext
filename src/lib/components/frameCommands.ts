@@ -274,6 +274,20 @@ export function selectedFrame(editor: Editor | null): { pos: number; node: PMNod
   if (sel instanceof NodeSelection && sel.node.type.name === 'image') return { pos: sel.from, node: sel.node };
   return findTextBox(editor.state);
 }
+
+// The alt text dialog (AltTextDialog.svelte, mounted by EventDialogs): on the frame at `pos`, else the selected one.
+export const OPEN_ALT_TEXT_EVENT = 'edentext-open-alt-text';
+export function openAltText(pos: number | null = null): void {
+  window.dispatchEvent(new CustomEvent(OPEN_ALT_TEXT_EVENT, { detail: pos == null ? null : { pos } }));
+}
+/** Where the alt text belongs: a selected picture, group or box, else the box around the caret. */
+export function altTextTarget(editor: Editor | null): number | null {
+  if (!editor) return null;
+  const sel = editor.state.selection;
+  if (sel instanceof NodeSelection && 'alt' in sel.node.attrs) return sel.from;
+  return findTextBox(editor.state)?.pos ?? null;
+}
+
 export function frameAnchor(a: Record<string, unknown>): FrameAnchor {
   return typeof a.anchorPage === 'number' ? 'page' : a.wrap === 'inline' || !a.wrap ? 'char' : 'paragraph';
 }

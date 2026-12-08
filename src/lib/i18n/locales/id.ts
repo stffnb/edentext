@@ -2277,6 +2277,7 @@ const id: Messages = {
     columnWidth: 'Lebar kolom',
     altText: 'Teks alternatif',
     altTextHint: 'Deskripsikan gambar',
+    altTextGuide: 'Jelaskan dalam satu atau dua kalimat apa yang ditampilkan dan mengapa penting di sini. Tidak perlu diawali “Gambar…”: pembaca layar sudah menyebutkannya.',
     chrome: {
       title: 'Gaya bilah alat',
       ribbon: 'Klasik',
@@ -2360,8 +2361,6 @@ const id: Messages = {
       headerRow: 'Jadikan baris pertama judul',
       blankParagraphs: 'Hapus baris berlebih',
     },
-    altPrompt: 'Teks alternatif',
-    altPromptHint: 'Jelaskan singkat apa yang terlihat.',
   },
   status: {
     overwrite: 'Timpa',

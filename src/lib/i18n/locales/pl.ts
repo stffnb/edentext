@@ -2301,6 +2301,7 @@ const pl: Messages = {
     columnWidth: 'Szerokość kolumny',
     altText: 'Tekst alternatywny',
     altTextHint: 'Opisz obraz',
+    altTextGuide: 'Opisz w jednym–dwóch zdaniach, co widać i po co to tutaj jest. Nie zaczynaj od „Obraz przedstawiający…” – czytnik ekranu sam to zapowiada.',
     chrome: {
       title: 'Styl paska narzędzi',
       ribbon: 'Klasyczny',
@@ -2384,8 +2385,6 @@ const pl: Messages = {
       headerRow: 'Pierwszy wiersz jako nagłówek',
       blankParagraphs: 'Usuń zbędne wiersze',
     },
-    altPrompt: 'Tekst alternatywny',
-    altPromptHint: 'Krótko opisz, co widać.',
   },
   status: {
     overwrite: 'Zastępowanie',

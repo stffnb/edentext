@@ -3,7 +3,7 @@
   import type { Node as PmNode } from '@tiptap/pm/model';
   import { checkAccessibility, fixTransaction, SEVERITY_ORDER, type A11yFinding } from '../utils/accessibility';
   import { selectRange } from './reviewItems';
-  import { askText } from './PromptDialog.svelte';
+  import { openAltText } from './frameCommands';
   import PaneResize from './PaneResize.svelte';
   import PaneOptions, { layoutItems } from './PaneOptions.svelte';
   import { styleSheet } from '../styles/sheet.svelte';
@@ -69,16 +69,11 @@
     if (editor && f.to > f.from) selectRange(editor, f.from, f.to);
   }
 
-  async function fix(f: A11yFinding) {
+  function fix(f: A11yFinding) {
     if (!editor) return;
     if (f.fix === 'title') { onProperties(); return; }
-    let value: string | undefined;
-    if (f.fix === 'altText') {
-      const typed = await askText(a().altPrompt, '', a().altPromptHint);
-      if (!typed?.trim()) return;
-      value = typed;
-    }
-    const tr = fixTransaction(editor.state, f, value);
+    if (f.fix === 'altText') { openAltText(f.from); return; }
+    const tr = fixTransaction(editor.state, f);
     if (tr) editor.view.dispatch(tr);
     run();
   }

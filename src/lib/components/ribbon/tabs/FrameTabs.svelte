@@ -16,7 +16,7 @@
   import { parseDecimal } from '../../../i18n/number';
   import { lengthAttrs, parseLength, withUnit } from '../../../i18n/lengthUnit.svelte';
   import { savePicture } from '../../pictureFile';
-  import { LAYER_MENUS, LAYER_ICON, LAYER_LABEL, layerSteps, applyLayerStep, hasWrapGap, pictureCm, flipPicture, positionFields, replacePicture, selectedFrame, resetPicture, pictureScale, setPictureScale, rotatePicture, selectedPicture, setPictureRotation, gapFields, setFrameWrap, cropFields, setPictureSize, WRAP_CHOICES, wrapChoice, wrapIcon, wrapLabel, type WrapChoice, shapeHeadChoices, shapeHeads, setShapeHeads, type HeadChoice } from '../../frameCommands';
+  import { LAYER_MENUS, LAYER_ICON, LAYER_LABEL, layerSteps, applyLayerStep, hasWrapGap, pictureCm, flipPicture, positionFields, replacePicture, selectedFrame, resetPicture, pictureScale, setPictureScale, rotatePicture, selectedPicture, setPictureRotation, gapFields, setFrameWrap, cropFields, setPictureSize, WRAP_CHOICES, wrapChoice, wrapIcon, wrapLabel, type WrapChoice, shapeHeadChoices, shapeHeads, setShapeHeads, type HeadChoice, openAltText } from '../../frameCommands';
   import type { ShapeKind, TextVAlign } from '../../../editor/extensions/textBox';
   import { t } from '../../../i18n/i18n.svelte';
 
@@ -68,6 +68,7 @@
   };
 
   let captionOpen = $state(false);
+  const altTitle = $derived(alt ? `${t().ribbon.altText}: ${alt}` : t().ribbon.altText);
 
   // The picture's own size and crop, read off the selection on every transaction.
   const pic = $derived(tick >= 0 && which === 'picture' ? selectedPicture(editor) : null);
@@ -344,9 +345,9 @@
 <!-- A picture's is filled in from the file name on insert; a box or shape starts without. -->
 <RibbonGroup label={t().ribbon.groups.accessibility}>
   {#if which === 'picture'}
-    <label class="field alt" data-cmd="altText">{@render altField()}</label>
+    <RibbonButton variant="big" icon="accessibility" cmd="altText" label={t().ribbon.altText} title={altTitle} disabled={!editor} onclick={() => openAltText()} />
   {:else}
-    <label class="field alt" data-cmd="shapeAltText">{@render altField()}</label>
+    <RibbonButton variant="big" icon="accessibility" cmd="shapeAltText" label={t().ribbon.altText} title={altTitle} disabled={!editor} onclick={() => openAltText()} />
   {/if}
 </RibbonGroup>
 
@@ -506,19 +507,6 @@
 
 <CaptionDialog bind:open={captionOpen} {editor} />
 
-{#snippet altField()}
-    <span>{t().ribbon.altText}</span>
-    <input
-      type="text"
-      value={alt}
-      placeholder={t().ribbon.altTextHint}
-      onchange={(e) => {
-        const value = (e.currentTarget as HTMLInputElement).value.trim();
-        if (which === 'picture') editor?.chain().focus().updateAttributes('image', { alt: value }).run();
-        else editor?.chain().focus().setTextBoxAttrs({ alt: value }).run();
-      }}
-    />
-{/snippet}
 {#snippet fillIcon()}<span class="swatch" style="background: {fillColor ?? 'transparent'}"></span>{/snippet}
 {#snippet pictureStrokeIcon()}<span class="swatch outline" style="border-color: {look.border?.color ?? 'currentColor'}"></span>{/snippet}
 {#snippet strokeIcon()}<span class="swatch outline" style="border-color: {strokeColor ?? 'currentColor'}"></span>{/snippet}
@@ -563,7 +551,6 @@
   .field input:focus, .field select:focus { outline: none; border-color: var(--w-accent); }
   .field select { height: 24px; border: 1px solid var(--w-border-strong); border-radius: 3px; background: var(--w-surface); color: var(--w-text); font: inherit; }
 
-  .alt input { width: 150px; text-align: start; }
   .keep { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; font: 12px var(--w-font); color: var(--w-text-dim); white-space: nowrap; }
   /* One grid, so both columns' boxes share their rows and line up on each column's right edge. */
   .gap-grid { display: grid; grid-template-columns: auto auto; align-content: center; gap: 3px 12px; }

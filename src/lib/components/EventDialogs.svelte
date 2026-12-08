@@ -14,6 +14,8 @@
   import TablePropertiesDialog from './TablePropertiesDialog.svelte';
   import TableConvertDialog from './TableConvertDialog.svelte';
   import ChartDialog from './ChartDialog.svelte';
+  import AltTextDialog from './AltTextDialog.svelte';
+  import { OPEN_ALT_TEXT_EVENT } from './frameCommands';
   import { OPEN_CHART_DIALOG_EVENT } from '../editor/chart';
   import DateFieldDialog from './DateFieldDialog.svelte';
   import BibliographyDialog from './BibliographyDialog.svelte';
@@ -77,6 +79,9 @@
   // The chart dialog: on the chart at `chartPos`, or a new chart where that is null.
   let chartOpen = $state(false);
   let chartPos = $state<number | null>(null);
+  // The alt text dialog: on the frame at `altPos`, or the selected one where that is null.
+  let altOpen = $state(false);
+  let altPos = $state<number | null>(null);
 
   // A bare caret takes the bookmark on the word there (`bookmarkPlace`); an empty paragraph cannot hold one.
   let canBookmark = $derived(tick >= 0 && !!editor && (!editor.state.selection.empty || !!bookmarkPlace(editor.state)));
@@ -212,7 +217,10 @@
     window.addEventListener(OPEN_INDEX_ENTRY_EVENT, onIndexEntry);
     const onChart = (e: Event) => { chartPos = (e as CustomEvent<{ pos: number } | null>).detail?.pos ?? null; chartOpen = true; };
     window.addEventListener(OPEN_CHART_DIALOG_EVENT, onChart);
+    const onAlt = (e: Event) => { altPos = (e as CustomEvent<{ pos: number } | null>).detail?.pos ?? null; altOpen = true; };
+    window.addEventListener(OPEN_ALT_TEXT_EVENT, onAlt);
     return () => {
+      window.removeEventListener(OPEN_ALT_TEXT_EVENT, onAlt);
       window.removeEventListener(OPEN_CHART_DIALOG_EVENT, onChart);
       window.removeEventListener(EDIT_FIELD_EVENT, onEditField);
       window.removeEventListener(OPEN_INDEX_ENTRY_EVENT, onIndexEntry);
@@ -243,6 +251,7 @@
 <CaptionDialog bind:open={captionOpen} {editor} />
 <TableConvertDialog bind:mode={convertMode} {editor} />
 <ChartDialog bind:open={chartOpen} {editor} pos={chartPos} />
+<AltTextDialog bind:open={altOpen} {editor} pos={altPos} />
 <FormControlDialog bind:open={controlOpen} {editor} pos={controlPos} />
 <CharacterDialog bind:open={charOpen} {editor} {tick} />
 <ParagraphDialog bind:open={paraOpen} bind:pane={paraPane} {editor} {tick} onTabs={() => (tabsOpen = true)} />

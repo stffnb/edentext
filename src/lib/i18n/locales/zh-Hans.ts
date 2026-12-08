@@ -2280,6 +2280,7 @@ const zhHans: Messages = {
     columnWidth: '列宽',
     altText: '替代文字',
     altTextHint: '描述这张图片',
+    altTextGuide: '用一两句话说明它展示了什么、在这里起什么作用。不必以“……的图片”开头，屏幕阅读器会自行说明。',
     chrome: {
       title: '工具栏样式',
       ribbon: '经典',
@@ -2363,8 +2364,6 @@ const zhHans: Messages = {
       headerRow: '将首行设为标题行',
       blankParagraphs: '删除多余空行',
     },
-    altPrompt: '替代文字',
-    altPromptHint: '简要描述其中显示的内容。',
   },
   status: {
     overwrite: '改写',

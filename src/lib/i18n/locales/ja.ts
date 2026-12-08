@@ -2282,6 +2282,7 @@ const ja: Messages = {
     columnWidth: '列の幅',
     altText: '代替テキスト',
     altTextHint: '画像の説明',
+    altTextGuide: '何が写っていて、ここでどんな意味があるかを 1～2 文で書きます。「～の画像」と書く必要はありません。スクリーン リーダーが自動で伝えます。',
     chrome: {
       title: 'ツールバーのスタイル',
       ribbon: 'クラシック',
@@ -2365,8 +2366,6 @@ const ja: Messages = {
       headerRow: '1 行目を見出し行にする',
       blankParagraphs: '余分な空行を削除',
     },
-    altPrompt: '代替テキスト',
-    altPromptHint: '何が写っているかを簡潔に書いてください。',
   },
   status: {
     overwrite: '上書き',

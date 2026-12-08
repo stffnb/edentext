@@ -18,7 +18,7 @@ import { EDIT_FORMULA_EVENT } from './extensions/formula';
 import { editField } from './extensions/fieldEdit';
 import { fieldLocked } from './extensions/fieldCodes';
 import type { WrapMode } from './extensions/image';
-import { ARRANGES, ARRANGE_LABEL, ORDERS, ORDER_LABEL, WRAP_CHOICES, flipPicture, rotatePicture, setFrameWrap, wrapChoice, wrapLabel, type FrameKind } from '../components/frameCommands';
+import { ARRANGES, ARRANGE_LABEL, ORDERS, ORDER_LABEL, WRAP_CHOICES, flipPicture, rotatePicture, setFrameWrap, wrapChoice, wrapLabel, openAltText, type FrameKind } from '../components/frameCommands';
 import { askText } from '../components/PromptDialog.svelte';
 import { savePicture } from '../components/pictureFile';
 import { ensureUserName } from '../components/reviewItems';
@@ -313,16 +313,7 @@ function frameMenu(editor: Editor, node: PMNode, pos: number, body: boolean): Me
   if (body) entries.push({ kind: 'item', label: `${t().caption.title}…`, run: openCaption });
   const linked = node.marks.some((mk) => mk.type.name === 'link');
   entries.push({ kind: 'item', label: linked ? m.editLink : m.insertLink, hint: shortcutHint('link'), run: () => window.dispatchEvent(new CustomEvent(OPEN_LINK_DIALOG_EVENT)) });
-  entries.push({ kind: 'item', label: m.editAltText, run: async () => {
-    const alt = await askText(t().ribbon.altText, String(node.attrs.alt ?? ''), t().ribbon.altTextHint);
-    if (alt == null) return;
-    // By place, as the dialog took the focus: only while the frame is still there.
-    editor.chain().focus().command(({ tr }) => {
-      if (tr.doc.nodeAt(pos)?.type !== node.type) return false;
-      tr.setNodeAttribute(pos, 'alt', alt.trim());
-      return true;
-    }).run();
-  } });
+  entries.push({ kind: 'item', label: m.editAltText, run: () => openAltText(pos) });
   return entries;
 }
 

@@ -2281,6 +2281,7 @@ const es: Messages = {
     columnWidth: 'Ancho de columna',
     altText: 'Texto alternativo',
     altTextHint: 'Describa la imagen',
+    altTextGuide: 'Describa en una o dos frases lo que se ve y por qué importa aquí. No hace falta empezar con «Imagen de…»: el lector de pantalla ya lo anuncia.',
     chrome: {
       title: 'Estilo de la barra de herramientas',
       ribbon: 'Clásico',
@@ -2364,8 +2365,6 @@ const es: Messages = {
       headerRow: 'Usar la primera fila como encabezado',
       blankParagraphs: 'Quitar las líneas sobrantes',
     },
-    altPrompt: 'Texto alternativo',
-    altPromptHint: 'Describa brevemente lo que se ve.',
   },
   status: {
     overwrite: 'Sobrescribir',

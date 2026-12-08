@@ -6,7 +6,7 @@
   import { closeMenu } from '../ribbon/menu.svelte';
   import { formatLength, unitSymbol } from '../../i18n/lengthUnit.svelte';
   import { savePicture } from '../pictureFile';
-  import { ORDERS, ORDER_ICON, ORDER_LABEL, pictureCm, setPictureRotation, replacePicture, resetPicture, pictureScale, setPictureScale, selectedPicture, setPictureSize, type FrameKind, positionFields } from '../frameCommands';
+  import { ORDERS, ORDER_ICON, ORDER_LABEL, pictureCm, setPictureRotation, replacePicture, resetPicture, pictureScale, setPictureScale, selectedPicture, setPictureSize, type FrameKind, positionFields, openAltText } from '../frameCommands';
   import MenuFields from './MenuFields.svelte';
   import { t } from '../../i18n/i18n.svelte';
   import { formatDecimal } from '../../i18n/number';
@@ -77,6 +77,7 @@
       <input type="text" value={alt} placeholder={t().ribbon.altTextHint}
         onchange={(e) => editor?.chain().focus().updateAttributes('image', { alt: e.currentTarget.value }).run()} />
     </label>
+    <button onclick={() => { closeMenu(); openAltText(); }}><Icon name="accessibility" size={16} />{t().contextMenu.editAltText}</button>
   </IslandMenu>
 {/if}
 

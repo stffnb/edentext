@@ -2289,6 +2289,7 @@ const fr: Messages = {
     columnWidth: 'Largeur de colonne',
     altText: 'Texte de remplacement',
     altTextHint: 'Décrivez l’image',
+    altTextGuide: 'Décrivez en une ou deux phrases ce qu’on y voit et son rôle ici. Inutile de commencer par « Image de… » : le lecteur d’écran l’annonce déjà.',
     chrome: {
       title: 'Style de la barre d’outils',
       ribbon: 'Classique',
@@ -2372,8 +2373,6 @@ const fr: Messages = {
       headerRow: 'Première ligne en en-tête',
       blankParagraphs: 'Supprimer les lignes en trop',
     },
-    altPrompt: 'Texte de remplacement',
-    altPromptHint: 'Décrivez brièvement ce qu’on y voit.',
   },
   status: {
     overwrite: 'Refrappe',

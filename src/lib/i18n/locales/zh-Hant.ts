@@ -2281,6 +2281,7 @@ const zhHant: Messages = {
     columnWidth: '欄寬',
     altText: '替代文字',
     altTextHint: '描述這張圖片',
+    altTextGuide: '用一兩句話說明它呈現了什麼、在這裡有什麼作用。不必以「……的圖片」開頭，螢幕閱讀程式會自行說明。',
     chrome: {
       title: '工具列樣式',
       ribbon: '傳統',
@@ -2364,8 +2365,6 @@ const zhHant: Messages = {
       headerRow: '將第一列設為標題列',
       blankParagraphs: '刪除多餘空行',
     },
-    altPrompt: '替代文字',
-    altPromptHint: '簡要描述其中顯示的內容。',
   },
   status: {
     overwrite: '取代',

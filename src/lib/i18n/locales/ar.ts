@@ -2298,6 +2298,7 @@ const ar: Messages = {
     columnWidth: 'عرض العمود',
     altText: 'النص البديل',
     altTextHint: 'وصف الصورة',
+    altTextGuide: 'صِف في جملة أو جملتين ما يظهر ولماذا يهم هنا. لا داعي للبدء بـ«صورة لـ…»، فقارئ الشاشة يعلن ذلك بنفسه.',
     chrome: {
       title: 'نمط شريط الأدوات',
       ribbon: 'كلاسيكي',
@@ -2381,8 +2382,6 @@ const ar: Messages = {
       headerRow: 'جعل الصف الأول رأسًا',
       blankParagraphs: 'حذف الأسطر الزائدة',
     },
-    altPrompt: 'النص البديل',
-    altPromptHint: 'صف باختصار ما يظهر.',
   },
   status: {
     overwrite: 'كتابة فوقية',

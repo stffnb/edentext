@@ -2296,6 +2296,7 @@ const en = {
     columnWidth: 'Column width',
     altText: 'Alt text',
     altTextHint: 'Describe the image',
+    altTextGuide: 'Describe what it shows and why it matters here, in a sentence or two. Skip “Picture of…”: a screen reader announces that by itself.',
     chrome: {
       title: 'Toolbar style',
       ribbon: 'Classic',
@@ -2379,8 +2380,6 @@ const en = {
       headerRow: 'Use first row as header',
       blankParagraphs: 'Remove extra lines',
     },
-    altPrompt: 'Alternative text',
-    altPromptHint: 'Describe briefly what it shows.',
   },
   status: {
     overwrite: 'Overwrite',

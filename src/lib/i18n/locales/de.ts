@@ -2286,6 +2286,7 @@ const de: Messages = {
     columnWidth: 'Spaltenbreite',
     altText: 'Alternativtext',
     altTextHint: 'Das Bild beschreiben',
+    altTextGuide: 'In ein, zwei Sätzen beschreiben, was zu sehen ist und wofür es hier steht. „Bild von …“ kann wegfallen, das sagt der Screenreader selbst.',
     chrome: {
       title: 'Symbolleisten-Stil',
       ribbon: 'Klassisch',
@@ -2369,8 +2370,6 @@ const de: Messages = {
       headerRow: 'Erste Zeile als Kopfzeile',
       blankParagraphs: 'Überzählige entfernen',
     },
-    altPrompt: 'Alternativtext',
-    altPromptHint: 'Kurz beschreiben, was zu sehen ist.',
   },
   status: {
     overwrite: 'Überschreiben',

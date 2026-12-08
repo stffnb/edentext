@@ -2278,6 +2278,7 @@ const it: Messages = {
     columnWidth: 'Larghezza colonna',
     altText: 'Testo alternativo',
     altTextHint: 'Descrivi l\'immagine',
+    altTextGuide: 'Descrivi in una o due frasi cosa mostra e perché conta qui. Non serve iniziare con «Immagine di…»: lo screen reader lo annuncia già.',
     chrome: {
       title: 'Stile della barra degli strumenti',
       ribbon: 'Classico',
@@ -2361,8 +2362,6 @@ const it: Messages = {
       headerRow: 'Usa la prima riga come intestazione',
       blankParagraphs: 'Togli le righe in più',
     },
-    altPrompt: 'Testo alternativo',
-    altPromptHint: 'Descrivi in breve cosa mostra.',
   },
   status: {
     overwrite: 'Sovrascrivi',
