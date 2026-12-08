@@ -1554,6 +1554,7 @@ function stylePara(ctx: Ctx, id: string | null): ParaProps {
   out.keepNext = ctx.styles.paragraphKeepNext(id);
   if (!/^Heading \d+$/.test(ctx.styleNames.get(id) ?? '')) out.keepLines = ctx.styles.paragraphKeepLines(id);
   out.widowControl = ctx.styles.paragraphWidowControl(id);
+  out.pageBreakBefore = ctx.styles.paragraphPageBreakBefore(id);
   // The style's own rule lines and colored field — a Title's rule lives here, not on the
   // block, so every paragraph the style governs draws it (styleCss).
   const shd = ctx.styles.paragraphShading(id);
@@ -1713,7 +1714,7 @@ function collectStyleSheet(ctx: Ctx): StyleSheet {
     };
     // A root style states only flow that differs from the editor's default; a heading
     // style states its keep, as the editor's heading default is to keep.
-    const flowDefault = { keepNext: /^Heading \d+$/.test(name), keepLines: false, widowControl: true };
+    const flowDefault = { keepNext: /^Heading \d+$/.test(name), keepLines: false, widowControl: true, pageBreakBefore: false };
     for (const [k, v] of Object.entries(flowDefault) as [keyof typeof flowDefault, boolean][]) {
       const resolved = stylePara(ctx, id)[k];
       if (!parentId && style.para[k] === v) delete style.para[k];
@@ -1890,8 +1891,16 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   const directKl = fc(ppr, 'keepLines');
   const styleKl = !level && ctx.styles.paragraphKeepLines(styleId);
   if (directKl ? onOff(directKl) && !(styled && styleKl) : styleKl && !styled) attrs.keepLines = true;
-  // A direct w:pageBreakBefore is read in blockAttrs; the style's rides the block too.
-  if ((kind === 'body' || kind === 'list') && !fc(ppr, 'pageBreakBefore') && ctx.styles.paragraphPageBreakBefore(styleId)) attrs.breakBefore = 'page';
+  // A direct w:pageBreakBefore is read in blockAttrs. A body block's style lends its own
+  // (paragraphStyle.ts), so the block says only a difference: 'none' for a direct off.
+  // A list item carries no style name, so the style's rides it.
+  const directPb = fc(ppr, 'pageBreakBefore');
+  const stylePb = (kind === 'body' || kind === 'list') && ctx.styles.paragraphPageBreakBefore(styleId);
+  const breaks = attrs.breakBefore === 'page' || (stylePb && !directPb);
+  if (stylePb && styled) {
+    if (directPb && onOff(directPb)) { if (attrs.breakBefore === 'page') delete attrs.breakBefore; }
+    else if (directPb && attrs.breakBefore == null) attrs.breakBefore = 'none';
+  } else if (stylePb && !directPb) attrs.breakBefore = 'page';
   // Word 2013's layout (compatibilityMode 15) opens the page a paragraph breaks itself onto
   // without its space above; 14 keeps it, as a section start always does (all probed in
   // LibreOffice). The block always sits at that page top, so this is an explicit 0.
@@ -1899,7 +1908,7 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   while (prev && prev.localName !== 'p' && prev.localName !== 'tbl') prev = prev.previousElementSibling;
   // The document's first block keeps it, and so does one opening a section.
   const opensSection = !prev || (prev.localName === 'p' && !!fc(fc(prev, 'pPr'), 'sectPr'));
-  if ((kind === 'body' || kind === 'list') && attrs.breakBefore === 'page' && ctx.compatMode >= 15 && !opensSection
+  if ((kind === 'body' || kind === 'list') && breaks && ctx.compatMode >= 15 && !opensSection
     && ((attrs.spaceBefore as number | undefined) ?? ctx.styles.paragraphSpacing(styleId).before ?? 0) > 0) attrs.spaceBefore = 0;
   // "Don't hyphenate this paragraph" — only formatting where the document hyphenates
   // at all; below that switch it says what is already true.

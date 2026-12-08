@@ -1,0 +1,70 @@
+// What a paragraph style lends its blocks beyond CSS (paragraphStyle.ts): page break
+// before, tab stops and language, each overruled by the block's own.
+import { describe, it, expect, afterEach } from 'vitest';
+import { Editor } from '@tiptap/core';
+import { extensions } from '../../src/lib/editor/extensions';
+import { putStyle, resetStyle, styleSheet } from '../../src/lib/styles/sheet.svelte';
+import { breaksBefore } from '../../src/lib/editor/extensions/paragraphStyle';
+import { buildOdt } from '../../src/lib/export/odt';
+import { buildDocx } from '../../src/lib/export/docx';
+import { importOdt } from '../../src/lib/import/odt';
+import { importDocx } from '../../src/lib/import/docx';
+import type { Style } from '../../src/lib/styles/styleSheet';
+
+type N = any;
+
+const editors: Editor[] = [];
+afterEach(() => {
+  while (editors.length) editors.pop()!.destroy();
+  for (const name of Object.keys(styleSheet().paragraph)) if (name.startsWith('Lent ')) resetStyle(name);
+});
+
+function makeEditor(content: N) {
+  const el = document.createElement('div');
+  document.body.appendChild(el);
+  const editor = new Editor({ element: el, extensions, content });
+  editors.push(editor);
+  return editor;
+}
+
+const style = (name: string, para: Style['para'], text: Style['text'] = {}): Style =>
+  ({ name, parent: 'Standard', next: null, para, text });
+const p = (text: string, attrs: Record<string, unknown> = {}) => ({ type: 'paragraph', attrs, content: [{ type: 'text', text }] });
+const doc = (...content: N[]) => ({ type: 'doc', content });
+
+describe('page break before in a style', () => {
+  it('lends the break to a block without its own, and a block says none over it', () => {
+    putStyle(style('Lent Chapter', { pageBreakBefore: true }));
+    const editor = makeEditor(doc(p('a'), p('b', { styleName: 'Lent Chapter' }), p('c', { styleName: 'Lent Chapter', breakBefore: 'none' })));
+    const blocks = [...editor.view.dom.children] as HTMLElement[];
+    expect(blocks.map((b) => b.dataset.pageBreakBefore ?? null)).toEqual([null, 'page', null]);
+    expect(blocks[2].hasAttribute('data-no-page-break')).toBe(true);
+    const nodes: N[] = [];
+    editor.state.doc.forEach((n) => nodes.push(n));
+    expect(nodes.map(breaksBefore)).toEqual([false, true, false]);
+  });
+
+  it('toggles against the break the block shows', () => {
+    putStyle(style('Lent Chapter', { pageBreakBefore: true }));
+    const editor = makeEditor(doc(p('b', { styleName: 'Lent Chapter' })));
+    editor.commands.setTextSelection(1);
+    editor.commands.togglePageBreakBefore();
+    expect(editor.state.doc.firstChild!.attrs.breakBefore).toBe('none');
+    editor.commands.togglePageBreakBefore();
+    expect(editor.state.doc.firstChild!.attrs.breakBefore).toBe(null);
+  });
+
+  it('survives ODT and DOCX', async () => {
+    const sheet = JSON.parse(JSON.stringify(styleSheet()));
+    sheet.paragraph['Lent Chapter'] = style('Lent Chapter', { pageBreakBefore: true });
+    sheet.paragraph['Lent Plain'] = { ...style('Lent Plain', { pageBreakBefore: false }), parent: 'Lent Chapter' };
+    const content = doc(p('a'), p('b', { styleName: 'Lent Chapter' }), p('c', { styleName: 'Lent Chapter', breakBefore: 'none' }), p('d', { styleName: 'Lent Plain' }));
+    const pick = (r: N) => [r.styles.paragraph['Lent Chapter']?.para.pageBreakBefore, r.styles.paragraph['Lent Plain']?.para.pageBreakBefore,
+      ...r.content.content.map((b: N) => b.attrs?.breakBefore ?? null)];
+    const want = [true, false, null, null, 'none', null];
+    const odt = importOdt(await buildOdt(content, undefined, 'portrait', undefined, null, 'A4', sheet));
+    expect(pick(odt), 'ODT').toEqual(want);
+    const docx = importDocx(await buildDocx(content, undefined, 'portrait', undefined, null, 'A4', sheet));
+    expect(pick(docx), 'DOCX').toEqual(want);
+  });
+});

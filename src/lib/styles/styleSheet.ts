@@ -53,6 +53,12 @@ export type ParaProps = {
   keepNext?: boolean;
   keepLines?: boolean;
   widowControl?: boolean;
+  // Page break before (ODF fo:break-before="page", DOCX w:pageBreakBefore); false overrules
+  // a parent's, and a block says 'none' to overrule its style's (pageBreak.ts).
+  pageBreakBefore?: boolean;
+  // Tab stops in the block attr's form ('6c;12r.'); a block's own set replaces them
+  // (as in ODF; the DOCX export clears the style's it lacks). Lent to blocks without own.
+  tabStops?: string;
 };
 
 export type TextProps = {

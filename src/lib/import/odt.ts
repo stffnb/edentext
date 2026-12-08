@@ -2389,11 +2389,12 @@ function paraPropsFromOdf(props: PropMap, resolver: StyleResolver): ParaProps {
   out.keepNext = props['fo:keep-with-next'] === 'always';
   out.keepLines = props['fo:keep-together'] === 'always';
   out.widowControl = Number(props['fo:widows'] ?? 0) > 0 && Number(props['fo:orphans'] ?? 0) > 0;
+  out.pageBreakBefore = props['fo:break-before'] === 'page';
   return out;
 }
 
 // What a style without a parent compares its flow with: the editor's defaults.
-const FLOW_ROOT: ParaProps = { keepNext: false, keepLines: false, widowControl: true };
+const FLOW_ROOT: ParaProps = { keepNext: false, keepLines: false, widowControl: true, pageBreakBefore: false };
 
 function textPropsFromOdf(props: PropMap, resolver: StyleResolver): TextProps {
   const out: TextProps = {};
@@ -2731,6 +2732,11 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
     // document's first block has nothing above it to break from.
     if (ctx.bodyBlocks) attrs.breakBefore = 'page';
     if (opensSection) attrs.sectionBreak = true;
+  } else if (kind === 'body' && named && resolver.paraProps(named)['fo:break-before'] === 'page') {
+    // The named style's page break before is the registry's (paragraphStyle.ts lends it);
+    // a block whose own style says auto keeps that as 'none'.
+    if (attrs.breakBefore === 'page') delete attrs.breakBefore;
+    else if (attrs.breakBefore == null) attrs.breakBefore = 'none';
   }
   if (kind === 'body') ctx.bodyBlocks++;
   // Tab stops live in a child element of the paragraph properties, so they come from

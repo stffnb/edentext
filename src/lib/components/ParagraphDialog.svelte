@@ -100,13 +100,23 @@
   let styleContextual = $derived(tick >= 0 && editor ? resolveStyle(styleSheet(), blockStyleName(editor.state.selection.$from.parent)).para.contextualSpacing === true : false);
   let contextual = $derived(read<boolean | null>('contextualSpacing', null) ?? styleContextual);
 
-  let breakBefore = $derived(read<string | null>('breakBefore', null) === 'page');
-  // widowControl is on unless a paragraph turned it off; the other two are off unless set.
-  let widowControl = $derived(read<boolean | null>('widowControl', null) !== false);
+  // The flow the block's style lends where the block says nothing (paragraphStyle.ts).
+  let styleFlow = $derived(tick >= 0 && editor ? resolveStyle(styleSheet(), blockStyleName(editor.state.selection.$from.parent)).para : {});
+  // A page break before: the block's own, else its style's unless the block says 'none'.
+  let styleBreak = $derived(styleFlow.pageBreakBefore === true);
+  let breakBefore = $derived.by(() => {
+    const own = read<string | null>('breakBefore', null);
+    return own === 'page' || own === 'column' || (own !== 'none' && styleBreak);
+  });
+  // widowControl is on unless a paragraph or its style turned it off; the keeps are off unless set.
+  let widowControl = $derived(read<boolean | null>('widowControl', null) !== false && styleFlow.widowControl !== false);
   // A heading keeps with next unless it opted out, so there the stored value is `false`.
   let inHeading = $derived(tick >= 0 && !!editor?.isActive('heading'));
-  let keepNext = $derived(inHeading ? read<boolean | null>('keepNext', null) !== false : read<boolean | null>('keepNext', null) === true);
-  let keepLines = $derived(read<boolean | null>('keepLines', null) === true);
+  let keepNext = $derived.by(() => {
+    const own = read<boolean | null>('keepNext', null);
+    return typeof own === 'boolean' ? own : styleFlow.keepNext ?? inHeading;
+  });
+  let keepLines = $derived(read<boolean | null>('keepLines', null) === true || styleFlow.keepLines === true);
   // LibreOffice's Hyphenation checkbox: on unless this paragraph opted out.
   let hyphenate = $derived(read<boolean | null>('noHyphenation', null) !== true);
 
@@ -165,10 +175,10 @@
 
   const FLOW: { attr: string; on: () => boolean; label: () => string; set: (v: boolean) => void }[] = [
     { attr: 'widowControl', on: () => widowControl, label: () => t().paragraphDialog.widowControl, set: (v) => setAttr('widowControl', v ? null : false) },
-    { attr: 'keepNext', on: () => keepNext, label: () => t().paragraphDialog.keepNext, set: (v) => setAttr('keepNext', v || null, v ? null : false) },
+    { attr: 'keepNext', on: () => keepNext, label: () => t().paragraphDialog.keepNext, set: (v) => setAttr('keepNext', v === (styleFlow.keepNext ?? false) ? null : v, v === (styleFlow.keepNext ?? true) ? null : v) },
     { attr: 'keepLines', on: () => keepLines, label: () => t().paragraphDialog.keepLines, set: (v) => setAttr('keepLines', v || null) },
     { attr: 'noHyphenation', on: () => hyphenate, label: () => t().paragraphDialog.hyphenate, set: (v) => setAttr('noHyphenation', v ? null : true) },
-    { attr: 'breakBefore', on: () => breakBefore, label: () => t().paragraphDialog.pageBreakBefore, set: (v) => setAttr('breakBefore', v ? 'page' : null) },
+    { attr: 'breakBefore', on: () => breakBefore, label: () => t().paragraphDialog.pageBreakBefore, set: (v) => setAttr('breakBefore', v === styleBreak ? null : v ? 'page' : 'none') },
   ];
 </script>
 

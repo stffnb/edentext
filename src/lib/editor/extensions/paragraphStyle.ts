@@ -2,7 +2,7 @@ import { Extension } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
-import { DEFAULT_STYLE, headingStyleName, resolveStyle, type StyleSheet } from '../../styles/styleSheet';
+import { DEFAULT_STYLE, headingStyleName, resolveStyle, type ResolvedStyle, type StyleSheet } from '../../styles/styleSheet';
 import { SHEET_CHANGED } from './listMarker';
 import { DEFAULT_SHORTCUTS } from '../shortcuts';
 import { inNote } from './notes';
@@ -169,6 +169,7 @@ export const ParagraphStyle = Extension.create<{ types: string[]; sheet: () => S
   addProseMirrorPlugins() {
     const types = new Set(this.options.types);
     const sheet = this.options.sheet;
+    activeSheet = sheet;
     const key = new PluginKey<DecorationSet>('contextualSpacing');
     return [new Plugin<DecorationSet>({
       key,
@@ -181,16 +182,38 @@ export const ParagraphStyle = Extension.create<{ types: string[]; sheet: () => S
   },
 });
 
-// A style's text flow (keep with next, keep together, widow control)
-// reaches pagination as the same data attrs a block's own setting renders, lent to every
-// block of the style that has none of its own.
+// The sheet of the editor last set up, for code that meets a block without its editor:
+// the tab layout, spell check and the page break commands ask it for the block's style.
+let activeSheet: () => StyleSheet = () => ({ paragraph: {}, character: {}, table: {}, list: {} });
+export function blockStyleOf(node: PMNode): ResolvedStyle {
+  return resolveStyle(activeSheet(), blockStyleName(node));
+}
+
+// Whether a page break stands before the block: its own 'page'/'column', else its style's
+// unless it says 'none'.
+export function breaksBefore(node: PMNode): boolean {
+  const own = node.attrs.breakBefore;
+  if (own === 'page' || own === 'column') return true;
+  return own !== 'none' && blockStyleOf(node).para.pageBreakBefore === true;
+}
+
+// What a block of the style takes from it beyond CSS: text flow (keep with next, keep
+// together, widow control) and page break before reach pagination as the same data attrs a
+// block's own setting renders, the tab stops the tab layout as `data-tab-stops`, the
+// language spell check and hyphenation as `lang`; each lent to every block of the style
+// that has none of its own.
 type Flow = Record<string, string>;
+const LENT: (keyof ResolvedStyle['para'])[] = ['keepNext', 'keepLines', 'widowControl', 'pageBreakBefore', 'tabStops'];
 function styleFlow(sheet: StyleSheet, name: string, heading: boolean): Flow {
-  const p = resolveStyle(sheet, name).para;
+  const { para: p, text } = resolveStyle(sheet, name);
   const out: Flow = {};
   if (p.keepNext === !heading) out['data-keep-next'] = String(p.keepNext);
   if (p.keepLines === true) out['data-keep-lines'] = 'true';
   if (p.widowControl === false) out['data-widow-control'] = 'false';
+  if (p.pageBreakBefore === true) out['data-page-break-before'] = 'page';
+  if (typeof p.tabStops === 'string' && p.tabStops) out['data-tab-stops'] = p.tabStops;
+  const lang = text.lang || text.langAsian;
+  if (typeof lang === 'string' && /^[A-Za-z0-9-]{1,35}$/.test(lang)) out.lang = lang;
   return out;
 }
 
@@ -207,7 +230,7 @@ function flowPlugin(types: Set<string>, sheet: () => StyleSheet): Plugin<Decorat
       if (!f) byStyle.set(k, (f = styleFlow(s, blockStyleName(node), node.type.name === 'heading')));
       return f;
     };
-    if (!Object.values(s.paragraph).some((st) => ['keepNext', 'keepLines', 'widowControl'].some((k) => k in st.para))) return DecorationSet.empty;
+    if (!Object.values(s.paragraph).some((st) => LENT.some((k) => k in st.para) || st.text.lang || st.text.langAsian)) return DecorationSet.empty;
     const decos = blockDecorations(doc, cache, (block) => {
       const out: BlockDeco[] = [];
       const lend = (node: PMNode, from: number) => {
@@ -217,6 +240,9 @@ function flowPlugin(types: Set<string>, sheet: () => StyleSheet): Plugin<Decorat
         if (f['data-keep-next'] && a.keepNext == null) attrs['data-keep-next'] = f['data-keep-next'];
         if (f['data-keep-lines'] && a.keepLines !== true) attrs['data-keep-lines'] = 'true';
         if (f['data-widow-control'] && a.widowControl !== false) attrs['data-widow-control'] = 'false';
+        if (f['data-page-break-before'] && a.breakBefore == null) attrs['data-page-break-before'] = 'page';
+        if (f['data-tab-stops'] && !a.tabStops) attrs['data-tab-stops'] = f['data-tab-stops'];
+        if (f.lang && !a.lang && !a.langAsian) attrs.lang = f.lang;
         if (Object.keys(attrs).length) out.push({ from, to: from + node.nodeSize, attrs });
       };
       if (types.has(block.type.name)) lend(block, 0);

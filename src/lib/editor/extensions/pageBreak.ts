@@ -7,6 +7,7 @@ import { changedRanges } from '../changedRanges';
 import { canOpenSection } from '../../utils/sectionOpener';
 import { isInTable } from './tableSelection';
 import { headerRowAttr, headerRowCount } from '../../utils/headerRows';
+import { blockStyleOf, breaksBefore } from './paragraphStyle';
 
 const RANGED = [ReplaceStep, ReplaceAroundStep, AddMarkStep, RemoveMarkStep];
 const LIST_PARTS = ['bulletList', 'orderedList', 'listItem'];
@@ -21,14 +22,17 @@ const LIST_PARTS = ['bulletList', 'orderedList', 'listItem'];
 // one — ODF puts both on its table style, Word ends the section above it either way.
 // 'column' (w:br w:type="column", fo:break-before="column") opens the next column of a
 // columns section; outside one it opens a page, as in both word processors.
+// 'none' says no break over a style's page break before (ODF fo:break-before="auto",
+// DOCX w:pageBreakBefore w:val="0"); it renders apart, as pagination reads any
+// data-page-break-before as a break.
 const breakKind = (v: unknown): 'page' | 'column' | null => (v === 'page' || v === 'column' ? v : null);
 const breakBefore = {
   default: null,
   parseHTML: (element: HTMLElement) =>
-    breakKind(element.getAttribute('data-page-break-before')),
+    breakKind(element.getAttribute('data-page-break-before')) ?? (element.hasAttribute('data-no-page-break') ? 'none' : null),
   renderHTML: (attributes: Record<string, unknown>) => {
     const kind = breakKind(attributes.breakBefore);
-    return kind ? { 'data-page-break-before': kind } : {};
+    return kind ? { 'data-page-break-before': kind } : attributes.breakBefore === 'none' ? { 'data-no-page-break': '' } : {};
   },
 };
 const sectionBreak = {
@@ -235,10 +239,12 @@ export const PageBreak = Extension.create({
         this.options.types
           .map((type) => commands.updateAttributes(type, { breakBefore: null }))
           .some((r) => r),
-      togglePageBreakBefore: () => ({ editor, commands }) => {
-        const current =
-          editor.getAttributes('paragraph').breakBefore ?? editor.getAttributes('heading').breakBefore;
-        const next = current === 'page' ? null : 'page';
+      // Against the break the block shows, its style's included: off over a style that
+      // breaks is 'none', on where the style breaks is the style's again.
+      togglePageBreakBefore: () => ({ state, commands }) => {
+        const block = state.selection.$from.parent;
+        const styled = blockStyleOf(block).para.pageBreakBefore === true;
+        const next = breaksBefore(block) ? (styled ? 'none' : null) : styled ? null : 'page';
         return this.options.types
           .map((type) => commands.updateAttributes(type, { breakBefore: next }))
           .some((r) => r);

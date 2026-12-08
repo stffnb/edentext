@@ -471,8 +471,9 @@ function replacePageBreaks(doc: TiptapNode): TiptapNode {
 // A column break (fo:break-before="column") rides the sentinel doubled.
 function withBreakSentinel(block: TiptapNode): TiptapNode {
   const kind = block.attrs?.breakBefore;
-  if ((block.type !== 'paragraph' && block.type !== 'heading') || (kind !== 'page' && kind !== 'column')) return block;
-  return { ...block, content: [{ type: 'text', text: kind === 'column' ? PGB + PGB : PGB }, ...(block.content ?? [])] };
+  if ((block.type !== 'paragraph' && block.type !== 'heading') || (kind !== 'page' && kind !== 'column' && kind !== 'none')) return block;
+  // 'none' (no break over its style's, fo:break-before="auto") rides it tripled.
+  return { ...block, content: [{ type: 'text', text: kind === 'column' ? PGB + PGB : kind === 'none' ? PGB + PGB + PGB : PGB }, ...(block.content ?? [])] };
 }
 
 // An item's sub-lists after its first each open an item of their own, from the blocks
@@ -2541,7 +2542,7 @@ function applyPageBreaks(odtBytes: Uint8Array): Uint8Array {
     (m, tag: string, attrs: string, inner: string) => {
       if (!inner.includes(PGB)) return m;
       const sm = /text:style-name="([^"]*)"/.exec(attrs);
-      const name = breakStyleFor(sm ? sm[1] : '', inner.includes(PGB + PGB) ? 'column' : 'page');
+      const name = breakStyleFor(sm ? sm[1] : '', inner.includes(PGB + PGB + PGB) ? 'auto' : inner.includes(PGB + PGB) ? 'column' : 'page');
       const newAttrs = sm
         ? attrs.replace(/text:style-name="[^"]*"/, `text:style-name="${name}"`)
         : ` text:style-name="${name}"${attrs}`;
@@ -2805,6 +2806,7 @@ function ownStyleAttrs(style: { para: Record<string, unknown>; text: Record<stri
   if (typeof own.keepNext === 'boolean') para['fo:keep-with-next'] = own.keepNext ? 'always' : 'auto';
   if (typeof own.keepLines === 'boolean') para['fo:keep-together'] = own.keepLines ? 'always' : 'auto';
   if (typeof own.widowControl === 'boolean') para['fo:widows'] = para['fo:orphans'] = own.widowControl ? '2' : '0';
+  if (typeof own.pageBreakBefore === 'boolean') para['fo:break-before'] = own.pageBreakBefore ? 'page' : 'auto';
   const text: Record<string, string> = {};
   if (t.fontFamily) {
     // The registry holds the on-screen family; the file declares its metric twin.
@@ -2838,7 +2840,7 @@ function ownStyleAttrs(style: { para: Record<string, unknown>; text: Record<stri
 // Attributes the style model owns: dropped from a producer's block before the style's
 // own values go in, so anything the style leaves open really comes from its parent.
 const MANAGED_STYLE_ATTRS = [
-  'fo:margin-top', 'fo:margin-bottom', 'fo:margin-left', 'fo:margin-right', 'fo:text-align', 'fo:line-height',
+  'fo:margin-top', 'fo:margin-bottom', 'fo:margin-left', 'fo:margin-right', 'fo:text-align', 'fo:line-height', 'fo:break-before',
   'fo:background-color', 'fo:border-top', 'fo:border-right', 'fo:border-bottom', 'fo:border-left',
   'fo:font-size', 'style:font-size-asian', 'style:font-size-complex',
   'fo:font-weight', 'style:font-weight-asian', 'style:font-weight-complex',

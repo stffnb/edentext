@@ -313,8 +313,8 @@
 
   // Text flow, as the paragraph dialog's breaks tab shows it: widow control is on and a
   // heading keeps with the next block unless a style says otherwise.
-  type FlowKey = 'keepNext' | 'keepLines' | 'widowControl';
-  const FLOW_KEYS: FlowKey[] = ['widowControl', 'keepNext', 'keepLines'];
+  type FlowKey = 'keepNext' | 'keepLines' | 'widowControl' | 'pageBreakBefore';
+  const FLOW_KEYS: FlowKey[] = ['widowControl', 'keepNext', 'keepLines', 'pageBreakBefore'];
   const flowOn = (p: Style['para'], key: FlowKey): boolean =>
     p[key] ?? (key === 'widowControl' || (key === 'keepNext' && !!style.outlineLevel));
   function setFlow(key: FlowKey, on: boolean) {

@@ -367,6 +367,8 @@ const NOSNAP = '\uE023';
 const INDC = '\uE025';
 // Wraps a drop cap paragraph's w:framePr attributes, written by the same pass.
 const DCAP = '\uE040';
+// Marks a paragraph that turns its style's page break before off: <w:pageBreakBefore w:val="0"/>.
+const NOPGB = '\uE041';
 
 // Wraps a picture's crop in its name (docPr); the docx package writes an empty
 // <a:srcRect/>, which a post-pack pass fills from it. Its colour mode rides the same way.
@@ -3244,6 +3246,8 @@ const PPR_FLAGS = [
   { mark: NOHYP, xml: '<w:suppressAutoHyphens/>',
     before: new RegExp(`<w:(kinsoku|wordWrap|overflowPunct|topLinePunct|autoSpace|bidi|adjustRightInd|snapToGrid|${PPR_TAIL})\\b`) },
   { mark: NOSNAP, xml: '<w:snapToGrid w:val="0"/>', before: new RegExp(`<w:(${PPR_TAIL})\\b`) },
+  { mark: NOPGB, xml: '<w:pageBreakBefore w:val="0"/>',
+    before: new RegExp(`<w:(framePr|widowControl|numPr|suppressLineNumbers|pBdr|shd|tabs|suppressAutoHyphens|kinsoku|wordWrap|overflowPunct|topLinePunct|autoSpace|bidi|adjustRightInd|snapToGrid|${PPR_TAIL})\\b`) },
 ];
 
 // Post-pack pass: the paragraph carries a marker run per flag instead; this drops the
@@ -3560,6 +3564,7 @@ function paragraphToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph {
     children: [
       ...(attrs.noHyphenation === true ? [new TextRun(NOHYP)] : []),
       ...(attrs.snapToGrid === false ? [new TextRun(NOSNAP)] : []),
+      ...(attrs.breakBefore === 'none' ? [new TextRun(NOPGB)] : []),
       ...(indChars ? [new TextRun(`${INDC}${indChars}${INDC}`)] : []),
       ...(typeof attrs.dropCapFrame === 'string' ? [new TextRun(`${DCAP}${attrs.dropCapFrame}${DCAP}`)] : []),
       ...(attrs.breakBefore === 'column' ? [new ColumnBreak()] : []),
@@ -4317,6 +4322,7 @@ function paragraphStyleOf(style: Style, sheet: StyleSheet): IParagraphStyleOptio
   // A false flag and widow control go in post-pack (styleFlowXml).
   if (style.outlineLevel ? resolveStyle(sheet, style.name).para.keepNext !== false : p.keepNext) paragraph.keepNext = true;
   if (p.keepLines) paragraph.keepLines = true;
+  if (p.pageBreakBefore) paragraph.pageBreakBefore = true;
   if (typeof p.contextualSpacing === 'boolean') paragraph.contextualSpacing = p.contextualSpacing;
   // The style's own colored field and rule lines.
   const shading = paraShadingOf(p);
@@ -4407,6 +4413,7 @@ function styleFlowXml(style: Style, sheet: StyleSheet): string {
   if (keepNext) out.push('<w:keepNext/>');
   else if (p.keepNext === false || heading) out.push('<w:keepNext w:val="0"/>');
   if (p.keepLines != null) out.push(p.keepLines ? '<w:keepLines/>' : '<w:keepLines w:val="0"/>');
+  if (p.pageBreakBefore != null) out.push(p.pageBreakBefore ? '<w:pageBreakBefore/>' : '<w:pageBreakBefore w:val="0"/>');
   if (p.widowControl != null) out.push(p.widowControl ? '<w:widowControl/>' : '<w:widowControl w:val="0"/>');
   return out.join('');
 }
@@ -4819,7 +4826,7 @@ export async function buildDocx(
     ...indexLevelStylesXml(withZones, ownStyles),
   ], ownStyles, new Map(
     Object.values(styles.paragraph)
-      .filter((st) => st.para.keepNext === false || st.para.keepLines === false || st.para.widowControl != null)
+      .filter((st) => st.para.keepNext === false || st.para.keepLines === false || st.para.widowControl != null || st.para.pageBreakBefore === false)
       .map((st) => [docxStyleId(st.name), styleFlowXml(st, styles)])));
   const linked = applyOutlineNumberingDocx(applyListStylesDocx(styled, num.styleLinks()), outlineIndex);
   const formulas = applyFormulasDocx(applyTextBoxesDocx(linked, docTextBoxes), docFormulas);
