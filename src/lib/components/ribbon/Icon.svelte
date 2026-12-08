@@ -1,11 +1,14 @@
 <script lang="ts">
-  import { STROKED, FILLED, MIRRORED, TINTED, UPRIGHT, pinnedStroke, type IconName } from './icons';
+  import { STROKED, FILLED, MIRRORED, TINTS, UPRIGHT, pinnedStroke, tintClass, type IconName } from './icons';
 
   let { name, size = 20 }: { name: IconName; size?: number } = $props();
 
   let stroked = $derived((STROKED as Record<string, readonly string[]>)[name] ?? []);
   let upright = $derived(UPRIGHT[name] ?? []);
   let filled = $derived((FILLED as Record<string, readonly string[]>)[name] ?? []);
+  let tint = $derived(TINTS[name]);
+  const strokeClass = (i: number) =>
+    [upright.includes(i) && 'icon-keep', tintClass(tint, 'stroke', i), tintClass(tint, 'wash', i)].filter(Boolean).join(' ') || undefined;
 </script>
 
 <svg
@@ -20,13 +23,6 @@
   stroke-linejoin="round"
   aria-hidden="true"
 >
-  {#each stroked as d, i}<path {d} class:icon-keep={upright.includes(i)} />{/each}
-  {#each filled as d}<path {d} class:icon-tint={TINTED.has(name)} fill="currentColor" stroke="none" />{/each}
+  {#each stroked as d, i}<path {d} class={strokeClass(i)} />{/each}
+  {#each filled as d, i}<path {d} class={tintClass(tint, 'fill', i)} fill="currentColor" stroke="none" />{/each}
 </svg>
-
-<style>
-  .icon-tint { fill: var(--w-icon-layer, currentColor); }
-  @media (forced-colors: active) {
-    .icon-tint { fill: currentColor; }
-  }
-</style>

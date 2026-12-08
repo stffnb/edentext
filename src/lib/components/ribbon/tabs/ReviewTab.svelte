@@ -98,7 +98,7 @@
     onclick={() => window.dispatchEvent(new CustomEvent(OPEN_THESAURUS_EVENT))}
   />
   </ReadGate>
-  <ReadGate><RibbonButton variant="big" icon="check" cmd="nextSpellingError" label={t().keys.spelling} title={`${t().keys.nextSpellingError} (${shortcutHint('nextSpellingError')})`} onclick={() => runShortcut('nextSpellingError')} /></ReadGate>
+  <ReadGate><RibbonButton variant="big" icon="spellCheck" cmd="nextSpellingError" label={t().keys.spelling} title={`${t().keys.nextSpellingError} (${shortcutHint('nextSpellingError')})`} onclick={() => runShortcut('nextSpellingError')} /></ReadGate>
   <div class="rb-menu-wrap" use:clickOutside={'wordCount'}>
     <RibbonButton
       variant="big"
@@ -302,7 +302,7 @@
   <div class="rb-col">
     <RibbonButton
       variant="small"
-      icon="check"
+      icon="accept"
       cmd="accept"
       label={t().revisions.accept}
       title={t().revisions.acceptHint}
@@ -311,7 +311,7 @@
     />
     <RibbonButton
       variant="small"
-      icon="check"
+      icon="accept"
       cmd="acceptAll"
       label={t().revisions.acceptAll}
       disabled={!anyRevisions}
@@ -323,7 +323,7 @@
   <div class="rb-col">
     <RibbonButton
       variant="small"
-      icon="close"
+      icon="reject"
       cmd="reject"
       label={t().revisions.reject}
       title={t().revisions.rejectHint}
@@ -332,7 +332,7 @@
     />
     <RibbonButton
       variant="small"
-      icon="close"
+      icon="reject"
       cmd="rejectAll"
       label={t().revisions.rejectAll}
       disabled={!anyRevisions}

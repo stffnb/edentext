@@ -101,7 +101,7 @@
 
 <div class="toolbar-group">
   <ReadGate>
-  <IslandButton icon="check" cmd="nextSpellingError" title={`${t().keys.nextSpellingError} (${shortcutHint('nextSpellingError')})`} onclick={() => runShortcut('nextSpellingError')} />
+  <IslandButton icon="spellCheck" cmd="nextSpellingError" title={`${t().keys.nextSpellingError} (${shortcutHint('nextSpellingError')})`} onclick={() => runShortcut('nextSpellingError')} />
   <IslandButton icon="thesaurus" cmd="thesaurus" title={`${t().thesaurus.hint} — ${shortcutHint('thesaurus')}`} onclick={() => window.dispatchEvent(new CustomEvent(OPEN_THESAURUS_EVENT))} />
   </ReadGate>
   <IslandMenu id="wordCount" icon="wordCount" cmd="wordCount" title={t().status.statistics} minWidth={240}>
@@ -165,13 +165,13 @@
   </IslandMenu>
   {@render showKind('changePlace', t().revisions.showPane, showChanges(), () => setShowChanges(!showChanges()), changePlace(), setChangePlace, false)}
   <ReadGate>
-  <IslandMenu id="accept" icon="check" cmd="accept" caretCmd="acceptMenu" title={t().revisions.acceptHint} disabled={!anyRevisions} onclick={() => editor && settleHere(editor, true)}>
+  <IslandMenu id="accept" icon="accept" cmd="accept" caretCmd="acceptMenu" title={t().revisions.acceptHint} disabled={!anyRevisions} onclick={() => editor && settleHere(editor, true)}>
     <button onclick={() => { closeMenu(); editor && settleHere(editor, true); }}>{t().revisions.accept}</button>
     <button data-cmd="acceptAll" onclick={() => { closeMenu(); editor && settleAll(editor, true); }}>{t().revisions.acceptAll}</button>
   </IslandMenu>
   </ReadGate>
   <ReadGate>
-  <IslandMenu id="reject" icon="close" cmd="reject" caretCmd="rejectMenu" title={t().revisions.rejectHint} disabled={!anyRevisions} onclick={() => editor && settleHere(editor, false)}>
+  <IslandMenu id="reject" icon="reject" cmd="reject" caretCmd="rejectMenu" title={t().revisions.rejectHint} disabled={!anyRevisions} onclick={() => editor && settleHere(editor, false)}>
     <button onclick={() => { closeMenu(); editor && settleHere(editor, false); }}>{t().revisions.reject}</button>
     <button data-cmd="rejectAll" onclick={() => { closeMenu(); editor && settleAll(editor, false); }}>{t().revisions.rejectAll}</button>
   </IslandMenu>

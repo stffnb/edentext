@@ -3,6 +3,9 @@
 
 export type IconName = keyof typeof STROKED | keyof typeof FILLED;
 
+const CHECK = ['M3.5 8.5 6.5 11.5 12.5 5'];
+const CROSS = ['M3.5 3.5 12.5 12.5M12.5 3.5 3.5 12.5'];
+
 const DOC_OUTLINE = [
   'M9 1.75H4.5A1.25 1.25 0 0 0 3.25 3v10A1.25 1.25 0 0 0 4.5 14.25h7A1.25 1.25 0 0 0 12.75 13V5.5L9 1.75z',
   'M9 1.75V5.5h3.75',
@@ -12,7 +15,11 @@ export const STROKED = {
   chevronDown: ['M3.5 6 8 10.5 12.5 6'],
   chevronRight: ['M6 3.5 10.5 8 6 12.5'],
   chevronLeft: ['M10 3.5 5.5 8 10 12.5'],
-  check: ['M3.5 8.5 6.5 11.5 12.5 5'],
+  check: CHECK,
+  // A tick and a cross of their own, so only these commands take a colour (TINTS).
+  accept: CHECK,
+  reject: CROSS,
+  spellCheck: CHECK,
   doc: DOC_OUTLINE,
   newDoc: [...DOC_OUTLINE, 'M8 8v3.5M6.25 9.75h3.5'],
   folder: ['M1.75 12.5V4a1 1 0 0 1 1-1h3.2a1 1 0 0 1 .8.4l.7.95a1 1 0 0 0 .8.4h4.2a1 1 0 0 1 1 1v6.75a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1z'],
@@ -146,7 +153,7 @@ export const STROKED = {
   orderBackward: ['M6 6h8v8H6z'],
   orderFront: ['M1.5 1.5h6v6h-6z', 'M8.5 8.5h6v6h-6z'],
   orderBack: ['M1.5 1.5h6v6h-6z', 'M8.5 8.5h6v6h-6z'],
-  // The ribbon's Bring Forward and Send Backward: the step's glyphs, the moved one tinted (TINTED).
+  // The ribbon's Bring Forward and Send Backward: the step's glyphs, the moved one tinted (TINTS).
   layerForward: ['M2 2h8v8H2z'],
   layerBackward: ['M6 6h8v8H6z'],
   // Two objects lined up on one left edge.
@@ -184,7 +191,7 @@ export const STROKED = {
   formula: ['M12 3H5l3.7 5.2L5 13h7'],
   watermark: ['M2.5 2h11v12h-11z', 'M4.5 11.5 11.5 4.5'],
   trackChanges: ['M2 4h12M2 8h7', 'M9.5 13.5 14 9l-1.6-1.6L7.9 12z', 'M7.9 12 7.4 14.1l2.1-.6'],
-  close: ['M3.5 3.5 12.5 12.5M12.5 3.5 3.5 12.5'],
+  close: CROSS,
   lineNumbers: ['M6 3h8.5M6 6.5h8.5M6 10h8.5M6 13.5h8.5', 'M2 2.2h1.1v3.3M1.6 5.5h1.9', 'M1.5 9.6c.2-.4.6-.5 1-.4.5.1.6.6.3 1L1.6 11.6h1.9'],
   foldMarks: ['M4.5 2h9v12h-9z', 'M1.5 5h2M1.5 8.2h2.8M1.5 11.4h2'],
   wordCount: ['M2.5 2.5h11v11h-11z', 'M5 6h6M5 9h4'],
@@ -293,9 +300,76 @@ export const FILLED = {
   layerBackward: ['M2 2h8v4H6v4H2z'],
 } as const;
 
-// Glyphs whose filled part takes a colour of its own (`--w-icon-layer`), as Office paints
-// the moved object; forced colours and a theme without the token keep currentColor.
-export const TINTED: ReadonlySet<IconName> = new Set<IconName>(['layerForward', 'layerBackward']);
+// The accent colours, one per kind of object, so a picture or a comment looks the same in
+// every glyph and both chromes. Each is a `--w-icon-<colour>` token in global.css.
+export type TintColor = 'orange' | 'blue' | 'green' | 'red' | 'purple' | 'yellow';
+export const TINT_OF = {
+  shape: 'orange', // shapes, text boxes, the moved object in the layer glyphs
+  picture: 'blue', table: 'blue', chart: 'blue', link: 'blue', page: 'blue', file: 'blue', list: 'blue',
+  add: 'green', accept: 'green', proofing: 'green',
+  remove: 'red', reject: 'red', change: 'red',
+  comment: 'yellow', folder: 'yellow', clipboard: 'yellow',
+  reference: 'purple', field: 'purple',
+} as const satisfies Record<string, TintColor>;
+export type TintKind = keyof typeof TINT_OF;
+
+// The one part of a glyph that takes its kind's colour, by path index: `stroke` colours an
+// outline, `fill` a FILLED path, `wash` lays a pale fill under an outline that stays as it is.
+// Forced colours, a disabled button and a pressed island button keep currentColor (global.css).
+export interface Tint { of: TintKind; stroke?: readonly number[]; fill?: readonly number[]; wash?: readonly number[] }
+export const TINTS: Partial<Record<IconName, Tint>> = {
+  layerForward: { of: 'shape', fill: [0] },
+  layerBackward: { of: 'shape', fill: [0] },
+  orderForward: { of: 'shape', fill: [0] },
+  orderBackward: { of: 'shape', fill: [0] },
+  orderFront: { of: 'shape', fill: [0] },
+  orderBack: { of: 'shape', fill: [0] },
+  textBox: { of: 'shape', stroke: [0] },
+  image: { of: 'picture', stroke: [1] },
+  chart: { of: 'chart', stroke: [1, 2, 3] },
+  headerRow: { of: 'table', stroke: [2] },
+  firstColumn: { of: 'table', stroke: [2] },
+  repeatHeader: { of: 'table', wash: [0] },
+  tableProperties: { of: 'table', wash: [0] },
+  rowAbove: { of: 'add', stroke: [2] },
+  rowBelow: { of: 'add', stroke: [2] },
+  colLeft: { of: 'add', stroke: [2] },
+  colRight: { of: 'add', stroke: [2] },
+  deleteRow: { of: 'remove', stroke: [1] },
+  deleteCol: { of: 'remove', stroke: [1] },
+  deleteTable: { of: 'remove', stroke: [2] },
+  trash: { of: 'remove', stroke: [0, 1, 2, 3] },
+  link: { of: 'link', stroke: [0, 1, 2] },
+  bookmark: { of: 'reference', wash: [0] },
+  crossRef: { of: 'reference', stroke: [1] },
+  footnote: { of: 'reference', stroke: [3] },
+  endnote: { of: 'reference', stroke: [2] },
+  citation: { of: 'reference', stroke: [2] },
+  docInfoField: { of: 'field', stroke: [1, 2] },
+  updateFields: { of: 'field', stroke: [0, 1] },
+  comment: { of: 'comment', wash: [0] },
+  accept: { of: 'accept', stroke: [0] },
+  spellCheck: { of: 'proofing', stroke: [0] },
+  autoCorrect: { of: 'proofing', stroke: [2] },
+  reject: { of: 'reject', stroke: [0] },
+  trackChanges: { of: 'change', stroke: [1, 2] },
+  newDoc: { of: 'add', stroke: [2] },
+  folder: { of: 'folder', wash: [0] },
+  save: { of: 'file', stroke: [1] },
+  print: { of: 'file', stroke: [2] },
+  paste: { of: 'clipboard', wash: [1] },
+  header: { of: 'page', fill: [0] },
+  footer: { of: 'page', fill: [0] },
+  pageBreak: { of: 'page', stroke: [1, 2] },
+  coverPage: { of: 'page', wash: [0] },
+  bulletList: { of: 'list', stroke: [1, 2, 3] },
+  orderedList: { of: 'list', stroke: [1, 2, 3] },
+};
+
+/** The class list a tinted part takes (`tint-s`/`-f`/`-w` and its colour), or none. */
+export function tintClass(tint: Tint | undefined, part: 'stroke' | 'fill' | 'wash', i: number): string | undefined {
+  return tint?.[part]?.includes(i) ? `tint-${part[0]} tint-${TINT_OF[tint.of]}` : undefined;
+}
 
 // Constant painted stroke rather than proportional scaling: a 1-unit stroke would
 // paint 1.75px at 28px and a hairline at 14px. Units = painted px × 16 / rendered px.

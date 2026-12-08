@@ -101,6 +101,7 @@
 <div class="table-picker" use:tablePickerClickOutside>
   <button class="table-trigger" onclick={openPicker} title={t().table.insertTable} aria-pressed={open}>
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path class="tint-w tint-blue" d="M1.5 5.5V2.5a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1v3z"/>
       <rect x="1.5" y="1.5" width="13" height="13" rx="1" stroke="currentColor" stroke-width="1.5"/>
       <line x1="1.5" y1="5.5" x2="14.5" y2="5.5" stroke="currentColor" stroke-width="1"/>
       <line x1="1.5" y1="9.5" x2="14.5" y2="9.5" stroke="currentColor" stroke-width="1"/>

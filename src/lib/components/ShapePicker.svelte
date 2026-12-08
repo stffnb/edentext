@@ -49,7 +49,7 @@
     bind:this={btn}
     onclick={() => { open = !open; if (open) place(); }}
   >
-    {@render tile(value)}
+    {@render tile(value, true)}
     <svg class="chevron" width="8" height="8" viewBox="0 0 8 8" fill="none" aria-hidden="true">
       <path d="M1 2.5l3 3 3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
     </svg>
@@ -73,24 +73,26 @@
     </div>
   {/if}
 </div>
+<!-- The button's own tile takes the shapes' accent (TINT_OF in ribbon/icons.ts). -->
 
-{#snippet tile(k: ShapeKind)}
+{#snippet tile(k: ShapeKind, tinted = false)}
+  {@const line = tinted ? 'tint-s tint-orange' : undefined}
   <svg viewBox="0 0 100 100" fill="none" aria-hidden="true">
     {#if isLineKind(k)}
       <!-- The tile's box is square, so the heads keep their shape as drawn. -->
       {@const p = linePaths(k, 76, 76, true, 26)}
-      <path d={p?.line} stroke="currentColor" stroke-width="7" transform="translate(12,12)" />
+      <path class={line} d={p?.line} stroke="currentColor" stroke-width="7" transform="translate(12,12)" />
       {#each p?.heads ?? [] as d}
-        <path {d} fill="currentColor" transform="translate(12,12)" />
+        <path class={tinted ? 'tint-f tint-orange' : undefined} {d} fill="currentColor" transform="translate(12,12)" />
       {/each}
     {:else if k === 'ellipse'}
-      <ellipse cx="50" cy="50" rx="45" ry="35" stroke="currentColor" stroke-width="7" />
+      <ellipse class={line} cx="50" cy="50" rx="45" ry="35" stroke="currentColor" stroke-width="7" />
     {:else if k === 'roundRect'}
-      <rect x="5" y="15" width="90" height="70" rx="18" stroke="currentColor" stroke-width="7" />
+      <rect class={line} x="5" y="15" width="90" height="70" rx="18" stroke="currentColor" stroke-width="7" />
     {:else if k === 'textbox'}
-      <rect x="5" y="15" width="90" height="70" stroke="currentColor" stroke-width="7" />
+      <rect class={line} x="5" y="15" width="90" height="70" stroke="currentColor" stroke-width="7" />
     {:else}
-      <path d={shapePath(k)} stroke="currentColor" stroke-width="7" stroke-linejoin="round" />
+      <path class={line} d={shapePath(k)} stroke="currentColor" stroke-width="7" stroke-linejoin="round" />
     {/if}
   </svg>
 {/snippet}

@@ -47,8 +47,17 @@ Word's Black theme (`#0f0f0f`), since the app's AllBlack canvas is darker than i
 
 That lightened accent cannot also carry white text, so a **second** pair exists for the one place
 the accent is a surface rather than a line: `--w-accent-fill` / `-fill-open`, on the File pill and
-on `--color-primary` for the pickers. In light mode both equal `--w-accent` / `--w-accent-dark`,
-so the split is invisible there.
+on `--color-primary` for the pickers (both equal the accent pair in light mode).
+
+**Glyph accents.** Glyphs stay line icons; as in Office, about 50 give one part a colour
+(`TINTS` in `icons.ts`, by path index: an outline, a solid part, or a 30 % wash under an outline).
+`TINT_OF` names the colour per kind of object, once for both chromes: shapes, text boxes and the
+moved frame orange; pictures, tables, charts, links, page parts, files and list markers blue;
+add, accept and proofing green; delete, reject and tracked changes red; comments, folders and the
+clipboard yellow; references and fields purple. `--w-icon-*` (`global.css`) clear 3:1 on chrome,
+hover and island in both themes; inline glyphs (island lists, table toolbar, pickers) take the
+same `tint-s|f|w tint-<colour>` classes. A colour that is state (font colour, highlight) is no
+accent; disabled or pressed island buttons and forced colours keep `currentColor`.
 
 ## Layout
 
@@ -61,22 +70,16 @@ Ribbon.svelte
 ```
 
 The band's height never changes: it scrolls horizontally with a hidden scrollbar instead of
-collapsing groups into popovers the way Word does when the window narrows. This is the main
-simplification here, and the reason two things below are necessary.
-
-84px is the tallest control in any tab — Table Layout's two-line `Insert above`, 65px — plus the
+collapsing groups into popovers the way Word does when the window narrows (the main
+simplification here, and the reason for the two things below). 84px is the tallest control in any tab — Table Layout's two-line `Insert above`, 65px — plus the
 group footer and the band's padding, so no tab carries dead space above its buttons. Every metric
 feeding that sum is pinned in px, line-heights included: a ratio hands the band's height to
 whatever font resolves, and the group footers then hang out of the band.
 
-A chevron in the tab strip drops the band entirely, leaving the strip (`edentext-ribbon-collapsed`).
-Clicking any tab brings it back — Word instead floats it over the document until the next click
-lands in the text, which is the part not built.
-
-Word puts that chevron in the band's bottom-right corner, and this one did too. Both ways of
-reserving that corner failed: as a layer it covered whichever group's dialog launcher reached the
-edge, and since the band scrolls, which one that is varies; in the flow it cost the band a column
-at every height. A flex row cannot reserve width in part of its height, so it moved to the strip.
+A chevron in the tab strip drops the band, leaving the strip (`edentext-ribbon-collapsed`); any
+tab brings it back (Word floats it over the document until the next click, not built). In the
+band's corner, as Word has it, the chevron covered whichever launcher reached the scrolling edge
+as a layer, and cost a column in the flow, so it moved to the strip.
 
 - **A menu must leave the flow.** `.ribbon-body` clips its own overflow, so the `anchored` action
   (`ribbon/menu.svelte.ts`) switches a panel to `position: fixed` and pins it under its wrapper,
@@ -91,13 +94,11 @@ at every height. A flex row cannot reserve width in part of its height, so it mo
   the style of the whole document, and the band rebuilds its galleries whenever a document is
   opened — 300 ms there, for 40 buttons and no panel — so records are classified at once only
   within a second of a click or key in the band, and a task later otherwise.
-- **Insert caption sits in three tabs**: References, where both products keep it, plus the
-  picture/shape and Table Layout contextual tabs, which are open anyway when you caption
-  something. Each mounts its own `CaptionDialog`; it reads the caret for its category, so the
-  copies need no props of their own.
-- **Heading Numbering sits in the table-of-contents group** (LibreOffice keeps it under
-  Tools): it opens the style manager on its Chapters tab, since the numbering is part of
-  the document's style sheet.
+- **Insert caption sits in three tabs**: References, as in both products, and the picture/shape
+  and Table Layout tabs, open anyway when you caption something. Each mounts its own
+  `CaptionDialog`, which reads the caret for its category, so the copies need no props.
+- **Heading Numbering sits in the table-of-contents group** (LibreOffice: Tools): it opens the
+  style manager's Chapters tab, the numbering being part of the document's style sheet.
 - **Each wrapper names the menu it owns.** One shared open-menu id means every `clickOutside`
   sees every mousedown; without the id each wrapper would close a sibling's open menu, and the
   click on one of its rows would never land. Where the ribbon and a floating toolbar both
@@ -136,7 +137,7 @@ returning the shared value or `''` when the selection mixes two.
 Fixed: **File** (a menu, not a backstage) · **Home** · **Insert** · **Layout** · **References** ·
 **Review** · **View**. Contextual, shown while the caret is in the object: **Table Design**,
 **Table Layout**, **Picture Format**, **Shape Format**, **Header & Footer** — a tab that
-disappears hands the strip back to Home. Picture and Shape Format keep the wrap modes in one Wrap Text menu, its icon the current mode's, with the space to text below the modes; Crop is a split button, its menu the four sides. Bring Forward and Send Backward are splits as Word's (one step; the menu adds the layer's end and in front of or behind the text, the wrap's `inFront`), their main half disabled where the step cannot run while the menu stays open (`caretDisabled`); their glyphs' moved square is tinted `--w-icon-layer` (`TINTED`, `currentColor` under forced colours). The floating toolbar keeps its four-entry order menu. Beside them the Position button (anchor icon) drops the anchor, the reference and both offsets in one aligned grid (`positionFields`, `toolbar/MenuFields.svelte`, which also draws a list), shared with the frame toolbars' Position menu; a field applies on Enter, blur or choice and leaves the menu open, and a greyed one says why in its title (in the line: no position).
+disappears hands the strip back to Home. Picture and Shape Format keep the wrap modes in one Wrap Text menu, its icon the current mode's, with the space to text below the modes; Crop is a split button, its menu the four sides. Bring Forward and Send Backward are splits as Word's (one step; the menu adds the layer's end and in front of or behind the text, the wrap's `inFront`), their main half disabled where the step cannot run while the menu stays open (`caretDisabled`); their glyphs' moved square takes the shapes' orange. The floating toolbar keeps its four-entry order menu. Beside them the Position button (anchor icon) drops the anchor, the reference and both offsets in one aligned grid (`positionFields`, `toolbar/MenuFields.svelte`, which also draws a list), shared with the frame toolbars' Position menu; a field applies on Enter, blur or choice and leaves the menu open, and a greyed one says why in its title (in the line: no position).
 
 **Header & Footer** is the one that opens itself: a zone is entered to work on the zone, so
 `hfActive` both shows the tab and selects it. It carries what a zone can do — the jump between
@@ -194,7 +195,6 @@ they belong.
 
 ## What retiring the modern chrome would free
 
-Recorded so the option stays visible, not as a plan: `Toolbar.svelte`, `ToolbarExpanded.svelte`
-and `toolbar/`, the overlay island and its hand-rolled horizontal scrollbar in `App.svelte`, the
-`pointer-events` opt-ins, `--toolbar-overlay-h`, `loadToolbarExpanded`/`loadToolbarCategory`
-and their savers. The shared modules and `EventDialogs.svelte` would stay.
+Not a plan: `Toolbar.svelte`, `ToolbarExpanded.svelte`, `toolbar/`, the overlay island and its
+scrollbar in `App.svelte`, the `pointer-events` opt-ins, `--toolbar-overlay-h` and the toolbar
+prefs. The shared modules and `EventDialogs.svelte` would stay.
