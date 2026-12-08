@@ -54,6 +54,13 @@ describe('autoCorrectFix', () => {
     expect(typed('A - B')).toBe('A - B'); // not until the word is finished
   });
 
+  it('leaves a web or mail address and a path as typed, quotes round it aside', () => {
+    for (const s of ['see http://x.org/a--b ', 'mail a--b@x.org ', 'go www.x.org/1/2 ', 'at C:\\a--b ', 'see <https://x.org/(c)>'])
+      expect(typed(s)).toBe(s);
+    expect(typed('visit "www.x.org"')).toBe('visit "www.x.org”');
+    expect(typed('a--b ')).toBe('a—b ');
+  });
+
   it('opens and closes quotes per language', () => {
     expect(typed('"')).toBe('“');
     expect(typed('say "')).toBe('say “');

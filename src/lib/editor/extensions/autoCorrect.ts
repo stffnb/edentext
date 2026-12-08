@@ -144,6 +144,14 @@ const OWN_WORD = /(?:^|[\s([{"'„“‚‘«])([^\s([{"'„“‚‘«]+?)[\s.,
  * `before` is the block's text from its start up to and including that character;
  * `offset` is an index into it.
  */
+// A web or mail address or a file path is typed as it must stand: a dash or symbol
+// put into one would no longer lead anywhere.
+const ADDRESS = /^[(<"'“‘]?(?:[a-z][\w+.-]*:\/\/|www\.|mailto:|[^\s@]+@[^\s@]+\.|[a-z]:\\)/i;
+function inAddress(before: string, at: number): boolean {
+  const start = Math.max(before.lastIndexOf(' ', at - 1), before.lastIndexOf('\t', at - 1), before.lastIndexOf('\n', at - 1)) + 1;
+  return ADDRESS.test(before.slice(start));
+}
+
 export function autoCorrectFix(
   before: string, opts: AutoCorrectOptions, lang = 'en', entries: AutoCorrectEntry[] = [],
   lists: AutoCorrectLists = DEFAULT_AUTOCORRECT_LISTS,
@@ -167,6 +175,7 @@ export function autoCorrectFix(
     if (text.startsWith('\0')) text = quotesFor(lang)[text.slice(1) as keyof ReturnType<typeof quotesFor>];
     if (rule.text === '\0closeOne' && APOSTROPHE_LANGS.test(lang) && isApostrophe(before.slice(0, span[0]), quotesFor(lang))) text = '’';
     if (rule.option === 'capitalize' && afterAbbreviation(before, m.indices[0]![0], lists.abbreviations)) continue;
+    if (!(typeof rule.text === 'string' && rule.text.startsWith('\0')) && inAddress(before, span[0])) continue;
     if (text === before.slice(span[0], span[1])) continue;
     return { offset: span[0], length: span[1] - span[0], text };
   }
