@@ -128,6 +128,10 @@ function loNoise(node: N, fmt: Fmt): N {
   }
   // Its DOCX reader spells a heading paragraph's zero spacing out.
   if (fmt === 'docx' && node.type === 'paragraph') { if (a.spaceAfter === 0) delete a.spaceAfter; if (a.spaceBefore === 0) delete a.spaceBefore; }
+  // A column break is a w:br opening the paragraph: Word sets the space above on the line
+  // before it, so the reader zeroes it, and the column top shows none either way (the editor
+  // truncates a margin there).
+  if (fmt === 'docx' && a.breakBefore === 'column') delete a.spaceBefore;
   // A columns section ends in the empty paragraph carrying its w:sectPr, and its reader
   // folds that terminator into the block before it — which loses its own space below
   // (measured: w:after="240" comes back fo:margin-bottom="0cm").
