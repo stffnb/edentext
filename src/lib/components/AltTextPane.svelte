@@ -103,7 +103,10 @@
     const ed = editor;
     if (!ed) return;
     const onTr = ({ transaction }: { transaction: Transaction }) => {
-      if (target?.ed === ed && transaction.docChanged) target = { ed, pos: transaction.mapping.map(target.pos, 1) };
+      if (target?.ed !== ed || !transaction.docChanged) return;
+      // A frame deleted takes its target along, so no text meant for it lands on the next one.
+      const at = transaction.mapping.mapResult(target.pos, 1);
+      target = at.deletedAfter ? null : { ed, pos: at.pos };
     };
     ed.on('transaction', onTr);
     return () => { ed.off('transaction', onTr); };

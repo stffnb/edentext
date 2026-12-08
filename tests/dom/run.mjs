@@ -3606,6 +3606,59 @@ try {
     await rp.close();
   }
 
+  // The alt text pane: opened on a picture it takes the keys, Escape writes the text and
+  // gives them back to the page, one undo takes it back; text typed for a picture deleted
+  // meanwhile lands on no other picture.
+  {
+    const ap = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
+    collectErrors(ap, pageErrors, 'alt: ');
+    await ap.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
+    await ap.waitForFunction(() => document.querySelector('.tiptap-host .tiptap')?.editor, null, { timeout: 15_000 });
+    const alts = () => ap.evaluate(() => {
+      const out = [];
+      document.querySelector('.tiptap-host .tiptap').editor.state.doc.descendants((n) => { if (n.type.name === 'image') out.push(n.attrs.alt ?? ''); });
+      return out;
+    });
+    const pick = (i) => ap.evaluate((i) => {
+      const ed = document.querySelector('.tiptap-host .tiptap').editor;
+      const at = [];
+      ed.state.doc.descendants((n, p) => { if (n.type.name === 'image') at.push(p); });
+      ed.chain().focus().setNodeSelection(at[i]).run();
+    }, i);
+    await ap.evaluate(() => {
+      const src = 'data:image/svg+xml;base64,' + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="40" height="30" fill="#4a8"/></svg>');
+      const img = { type: 'image', attrs: { src, width: 40, height: 30 } };
+      document.querySelector('.tiptap-host .tiptap').editor.commands.setContent({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'One ' }, img, img, { type: 'text', text: ' two.' }] }] });
+    });
+    await pick(0);
+    await ap.locator('.ribbon-tab.contextual').first().click();
+    await ap.click('.ribbon [data-cmd="altText"]');
+    const area = ap.locator('.alt-text-pane textarea');
+    await area.waitFor({ timeout: 5000 });
+    const focused = await area.evaluate((el) => el === document.activeElement);
+    await ap.keyboard.type('A green box');
+    await ap.keyboard.press('Escape');
+    const written = await alts();
+    const back = await ap.evaluate(() => !!document.activeElement?.closest('.tiptap-host'));
+    await ap.keyboard.press(`${MOD}+z`);
+    await ap.waitForTimeout(300);
+    const undone = [await alts(), await area.inputValue()];
+    // Typed, then the picture goes before the pause writes it.
+    await area.click();
+    await ap.keyboard.type('Gone');
+    await ap.evaluate(() => {
+      const ed = document.querySelector('.tiptap-host .tiptap').editor;
+      let at = -1;
+      ed.state.doc.descendants((n, p) => { if (at < 0 && n.type.name === 'image') at = p; });
+      ed.view.dispatch(ed.state.tr.delete(at, at + 1));
+    });
+    await ap.waitForTimeout(1200);
+    const left = await alts();
+    check(focused && written.join('|') === 'A green box|' && back && undone[0].join('|') === '|' && undone[1] === '' && left.join('|') === '',
+      `the alt text pane takes the keys, writes on Escape and gives them back, one undo takes it back, and a deleted picture's text lands on no other (${JSON.stringify({ focused, written, back, undone, left })})`);
+    await ap.close();
+  }
+
   // The chrome sweep (chrome.mjs), on a dev server of its own beside the preview: every
   // control, menu entry and window in each selection context, and the hidden features.
   await sweepChrome({ port: PORT + 1, check });
