@@ -4918,9 +4918,10 @@ function markTextEffects(node: TiptapNode, baseSizePt = DEFAULT_FONT_SIZE_PT, sh
   const named = sheet && typeof node.attrs?.styleName === 'string'
     ? resolveStyle(sheet, node.attrs.styleName, 'paragraph').text.fontSizePt : null;
   const heading = node.type === 'heading' || node.type === CUST_H;
-  const base = heading
+  // A heading in a style of its own (an outline level on body text) is that style's size.
+  const base = named ?? (heading
     ? parseFloat(HEADING_STYLE_OVERRIDES[Math.min(Math.max(Number(node.attrs?.level) || 1, 1), HEADING_STYLE_OVERRIDES.length) - 1].fontSize)
-    : named ?? baseSizePt;
+    : baseSizePt);
   const styleName = typeof node.attrs?.styleName === 'string' ? node.attrs.styleName : heading ? `Heading ${Number(node.attrs?.level) || 1}` : null;
   const font = (typeof node.attrs?.fontFamily === 'string' && node.attrs.fontFamily)
     || (sheet && styleName && sheet.paragraph[styleName] ? resolveStyle(sheet, styleName, 'paragraph').text.fontFamily : null)
