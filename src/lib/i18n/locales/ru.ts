@@ -1125,6 +1125,7 @@ const ru: Messages = {
     borderWidth: 'Толщина границы',
     borderDash: 'Тип штриха',
     shapeOutline: 'Контур фигуры',
+    noOutline: 'Без контура',
     alignText: 'Выравнивание текста',
     dashes: { solid: 'Сплошная', dot: 'Точечная', dash: 'Штриховая', dashDot: 'Штрихпунктирная' },
   },

@@ -1116,6 +1116,7 @@ const zhHant: Messages = {
     borderWidth: '框線寬度',
     borderDash: '線型',
     shapeOutline: '圖案外框',
+    noOutline: '無外框',
     alignText: '對齊文字',
     dashes: { solid: '實線', dot: '點線', dash: '虛線', dashDot: '點劃線' },
   },

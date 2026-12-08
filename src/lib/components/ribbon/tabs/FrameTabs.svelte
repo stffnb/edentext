@@ -422,7 +422,7 @@
         defaultColor="#2F5496"
         title={t().textBox.shapeOutline}
         chevronTitle={t().textBox.shapeOutline}
-        clearLabel={t().textBox.noBorder}
+        clearLabel={t().textBox.noOutline}
         onApply={(c) => editor?.chain().focus().setTextBoxAttrs({ strokeColor: c }).run()}
         onClear={() => editor?.chain().focus().setTextBoxAttrs({ strokeColor: null }).run()}
         icon={strokeIcon}

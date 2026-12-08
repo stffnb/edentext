@@ -1134,6 +1134,7 @@ const ar: Messages = {
     borderWidth: 'عرض الحد',
     borderDash: 'نوع الخط',
     shapeOutline: 'مخطط الشكل',
+    noOutline: 'بلا مخطط',
     alignText: 'محاذاة النص',
     dashes: { solid: 'متصل', dot: 'منقط', dash: 'متقطع', dashDot: 'شرطة ونقطة' },
   },

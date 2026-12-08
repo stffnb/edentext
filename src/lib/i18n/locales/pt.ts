@@ -1114,6 +1114,7 @@ const pt: Messages = {
     borderWidth: 'Espessura do limite',
     borderDash: 'Tipo de traço',
     shapeOutline: 'Contorno da forma',
+    noOutline: 'Sem contorno',
     alignText: 'Alinhar texto',
     dashes: { solid: 'Sólido', dot: 'Pontilhado', dash: 'Tracejado', dashDot: 'Traço-ponto' },
   },

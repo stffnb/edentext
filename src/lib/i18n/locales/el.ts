@@ -1125,6 +1125,7 @@ const el: Messages = {
     borderWidth: 'Πάχος περιγράμματος',
     borderDash: 'Τύπος παύλας',
     shapeOutline: 'Περίγραμμα σχήματος',
+    noOutline: 'Χωρίς περίγραμμα',
     alignText: 'Στοίχιση κειμένου',
     dashes: { solid: "Συνεχής", dot: "Κουκκίδες", dash: "Διακεκομμένη", dashDot: "Παύλα-τελεία" },
   },

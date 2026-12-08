@@ -1130,6 +1130,7 @@ const pl: Messages = {
     borderWidth: 'Grubość obramowania',
     borderDash: 'Typ kreski',
     shapeOutline: 'Kontur kształtu',
+    noOutline: 'Brak konturu',
     alignText: 'Wyrównaj tekst',
     dashes: { solid: 'Ciągła', dot: 'Kropkowana', dash: 'Kreskowana', dashDot: 'Kreska-kropka' },
   },

@@ -1124,6 +1124,7 @@ const fr: Messages = {
     borderWidth: 'Épaisseur de bordure',
     borderDash: 'Type de trait',
     shapeOutline: 'Contour de forme',
+    noOutline: 'Aucun contour',
     alignText: 'Aligner le texte',
     dashes: { solid: 'Continu', dot: 'Pointillé', dash: 'Tirets', dashDot: 'Tiret-point' },
   },

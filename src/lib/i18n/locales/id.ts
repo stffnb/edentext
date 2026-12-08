@@ -1113,6 +1113,7 @@ const id: Messages = {
     borderWidth: 'Lebar batas',
     borderDash: 'Jenis garis',
     shapeOutline: 'Kerangka bentuk',
+    noOutline: 'Tanpa kerangka',
     alignText: 'Ratakan teks',
     dashes: { solid: 'Padat', dot: 'Titik-titik', dash: 'Putus-putus', dashDot: 'Garis-titik' },
   },
