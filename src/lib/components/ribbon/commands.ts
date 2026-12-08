@@ -284,7 +284,8 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('tableLayout', 'tableToText', (m) => m.table.tableToText),
   c('tableLayout', 'numberRecognition', (m) => m.table.numberRecognition),
 
-  ...WRAPS.map(([k, key]) => c(FRAME, `wrap-${k}`, (m) => m.image[key])),
+  c(FRAME, 'wrapMenu', (m) => m.contextMenu.wrapText),
+  ...WRAPS.map(([k, key]) => c(FRAME, `wrap-${k}`, (m) => m.image[key], 'wrapMenu')),
   ...ORDERS.map(([k, key]) => c(FRAME, `order-${k}`, (m) => m.image[key])),
   c(FRAME, 'frameAnchor', (m) => m.image.anchor),
   c(FRAME, 'framePos-x', (m) => `${m.image.position}: ${m.image.posHorizontal}`),

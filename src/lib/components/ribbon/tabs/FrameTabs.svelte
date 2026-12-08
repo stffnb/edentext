@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { captionClicks } from '../menu.svelte';
+  import { captionClicks, anchored, clickOutside, isMenuOpen, toggleMenu, closeMenu } from '../menu.svelte';
+  import Icon from '../Icon.svelte';
   import type { Editor } from '@tiptap/core';
   import RibbonGroup from '../RibbonGroup.svelte';
   import RibbonButton from '../RibbonButton.svelte';
@@ -14,7 +15,7 @@
   import { parseDecimal } from '../../../i18n/number';
   import { lengthAttrs, parseLength, withUnit } from '../../../i18n/lengthUnit.svelte';
   import { savePicture } from '../../pictureFile';
-  import { CROP_SIDES, GAP_LABEL, GAP_SIDES, ORDERS, ORDER_ICON, ORDER_LABEL, hasWrapGap, pictureCm, flipPicture, frameAnchor, frameFrom, replacePicture, selectedFrame, setFrameAnchor, setFrameFrom, setFrameOffset, shownFrameOffsets, type FrameAnchor, type FrameFrom, resetPictureSize, resetPicture, pictureScale, setPictureScale, rotatePicture, selectedPicture, setPictureRotation, setFrameGap, setFrameWrap, setPictureCrop, setPictureSize, wrapChoice, type WrapChoice, shapeHeadChoices, shapeHeads, setShapeHeads, type HeadChoice } from '../../frameCommands';
+  import { CROP_SIDES, GAP_LABEL, GAP_SIDES, ORDERS, ORDER_ICON, ORDER_LABEL, hasWrapGap, pictureCm, flipPicture, frameAnchor, frameFrom, replacePicture, selectedFrame, setFrameAnchor, setFrameFrom, setFrameOffset, shownFrameOffsets, type FrameAnchor, type FrameFrom, resetPictureSize, resetPicture, pictureScale, setPictureScale, rotatePicture, selectedPicture, setPictureRotation, setFrameGap, setFrameWrap, setPictureCrop, setPictureSize, WRAP_CHOICES, wrapChoice, wrapIcon, wrapLabel, type WrapChoice, shapeHeadChoices, shapeHeads, setShapeHeads, type HeadChoice } from '../../frameCommands';
   import type { ShapeKind, TextVAlign } from '../../../editor/extensions/textBox';
   import { t } from '../../../i18n/i18n.svelte';
 
@@ -40,14 +41,6 @@
     rotation?: number;
   } = $props();
 
-  const WRAPS: { key: WrapChoice; icon: 'wrapInline' | 'wrapLeft' | 'wrapRight' | 'wrapTopBottom' | 'wrapBehind' | 'wrapFront'; label: () => string }[] = [
-    { key: 'inline', icon: 'wrapInline', label: () => t().image.wrapInline },
-    { key: 'left', icon: 'wrapLeft', label: () => t().image.wrapLeft },
-    { key: 'right', icon: 'wrapRight', label: () => t().image.wrapRight },
-    { key: 'topBottom', icon: 'wrapTopBottom', label: () => t().image.wrapTopBottom },
-    { key: 'behind', icon: 'wrapBehind', label: () => t().image.wrapBehind },
-    { key: 'front', icon: 'wrapFront', label: () => t().image.wrapFront },
-  ];
   const active = $derived(wrapChoice(wrap, inFront));
 
   const VALIGNS: { key: TextVAlign; icon: 'alignTop' | 'alignMiddle' | 'alignBottom'; label: () => string }[] = [
@@ -133,9 +126,21 @@
 </script>
 
 <RibbonGroup label={t().ribbon.groups.arrange}>
-  {#each WRAPS as w}
-    <RibbonButton variant="big" icon={w.icon} cmd={`wrap-${w.key}`} label={w.label()} title={w.label()} active={active === w.key} onclick={() => setWrap(w.key)} />
-  {/each}
+  <!-- One dropdown for the wrap modes, as Word's Wrap Text: its icon is the current mode's. -->
+  <div class="rb-menu-wrap" use:clickOutside={'wrapMenu'}>
+    <RibbonButton variant="big" icon={wrapIcon(active)} cmd="wrapMenu" label={t().contextMenu.wrapText} title={`${t().contextMenu.wrapText}: ${wrapLabel(which, active)}`}
+      disabled={!editor} caret active={isMenuOpen('wrapMenu')} onclick={() => toggleMenu('wrapMenu')} />
+    {#if isMenuOpen('wrapMenu')}
+      <div class="ribbon-menu" use:anchored role="menu">
+        {#each WRAP_CHOICES as w (w)}
+          <button role="menuitemradio" aria-checked={active === w} class:selected={active === w} data-cmd={`wrap-${w}`}
+            onclick={() => { closeMenu(); setWrap(w); }}>
+            <Icon name={wrapIcon(w)} size={16} />{wrapLabel(which, w)}
+          </button>
+        {/each}
+      </div>
+    {/if}
+  </div>
   {#each [ORDER_ITEMS.slice(0, 2), ORDER_ITEMS.slice(2)] as col}
     <div class="rb-col">
       {#each col as o}

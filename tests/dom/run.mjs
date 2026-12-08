@@ -1653,7 +1653,8 @@ try {
   const inlineHeight = await paraHeight();
   await page.click('.tiptap img');
   await page.waitForSelector('.image-toolbar', { timeout: 10_000 });
-  await page.locator('.image-toolbar .it-btn').nth(4).click();
+  await page.click('.image-toolbar [data-cmd="wrapMenu"]');
+  await page.click('.image-toolbar [data-cmd="wrap-behind"]');
   await settle(page, true);
   const behindBox = await frameBox();
   check(behindBox.wrap === 'through' && Number(behindBox.z) < -1 && await paraHeight() < inlineHeight,

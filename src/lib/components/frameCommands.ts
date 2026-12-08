@@ -43,7 +43,11 @@ export function wrapChoice(wrap: WrapMode, inFront: boolean): WrapChoice {
 const WRAP_KEY = { inline: 'wrapInline', left: 'wrapLeft', right: 'wrapRight', topBottom: 'wrapTopBottom', behind: 'wrapBehind', front: 'wrapFront' } as const;
 /** A wrap choice's name; a side wrap names what stands at the side, a picture or a box. */
 export function wrapLabel(kind: FrameKind, choice: WrapChoice): string {
-  return (kind === 'picture' ? t().image : t().textBox)[WRAP_KEY[choice as keyof typeof WRAP_KEY] ?? 'wrapTopBottom'];
+  return (kind === 'picture' ? t().image : t().textBox)[wrapIcon(choice)];
+}
+/** A wrap choice's icon, named as its label's key. */
+export function wrapIcon(choice: WrapChoice): (typeof WRAP_KEY)[keyof typeof WRAP_KEY] {
+  return WRAP_KEY[choice as keyof typeof WRAP_KEY] ?? 'wrapTopBottom';
 }
 
 /** Picking a mode by hand drops the offsets of the one it replaces. */

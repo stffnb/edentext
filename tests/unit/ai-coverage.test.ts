@@ -571,7 +571,7 @@ const RIBBON: Record<string, Entry> = {
   tableWidth: same('table.marginRight'), tableIndent: same('table.marginLeft'),
   autofitWindow: same('table.autofit'), autofitContent: same('table.autofit'), fixedColumnWidth: same('table.autofit'),
   numberRecognition: UI,
-  'wrap-inline': same('image.wrap'), 'wrap-left': same('image.wrap'), 'wrap-right': same('image.wrap'), 'wrap-topBottom': same('image.wrap'),
+  wrapMenu: same('image.wrap'), 'wrap-inline': same('image.wrap'), 'wrap-left': same('image.wrap'), 'wrap-right': same('image.wrap'), 'wrap-topBottom': same('image.wrap'),
   'wrap-behind': same('image.inFront'), 'wrap-front': same('image.inFront'),
   'order-forward': same('image.zIndex'), 'order-backward': same('image.zIndex'), 'order-front': same('image.zIndex'), 'order-back': same('image.zIndex'),
   frameAnchor: same('image.anchorPage'), 'framePos-x': same('image.wrapOffset'), 'framePos-y': same('image.wrapOffsetY'), 'framePos-from': same('image.wrapFromPage'),
