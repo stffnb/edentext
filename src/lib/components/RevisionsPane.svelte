@@ -166,7 +166,15 @@
 
   .filter { display: grid; gap: 4px; font-size: var(--pane-text); padding: 8px 10px; border-bottom: 1px solid var(--color-border); }
   .filter label { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); align-items: center; color: var(--color-text-muted); }
-  .filter select, .filter input { min-width: 0; font: inherit; }
+  .filter select, .filter input {
+    min-width: 0;
+    padding: 2px 6px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background-color: var(--color-surface);
+    color: var(--color-text);
+    font: inherit;
+  }
   .settle { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
   .settle button {
     border: 1px solid var(--color-border);

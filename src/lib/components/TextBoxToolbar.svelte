@@ -215,7 +215,16 @@
 </div>
 
 <style>
-  .tb-warp { max-width: 9em; font: inherit; font-size: 12px; }
+  .tb-warp {
+    max-width: 9em;
+    padding: 2px 6px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background-color: var(--color-surface);
+    color: var(--color-text);
+    font: inherit;
+    font-size: 12px;
+  }
   .tb-toolbar {
     --toolbar-btn-size: 1.7rem;
     position: absolute;
