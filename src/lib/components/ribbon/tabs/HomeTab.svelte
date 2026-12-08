@@ -230,7 +230,7 @@
           {t().contextMenu.paste}<span class="menu-key">{withShortcut('Ctrl+V')}</span>
         </button>
         <button data-cmd="pastePlain" onclick={() => paste(true)}>
-          {t().contextMenu.pasteWithoutFormatting}<span class="menu-key">{withShortcut('Ctrl+Shift+V')}</span>
+          {t().contextMenu.pasteWithoutFormatting}<span class="menu-key">{shortcutHint('pastePlain')}</span>
         </button>
       </div>
     {/if}

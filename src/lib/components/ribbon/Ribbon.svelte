@@ -29,7 +29,6 @@
   import { showAllStyles, styleSheet } from '../../styles/sheet.svelte';
   import { tick as settled } from 'svelte';
   import { locale, t } from '../../i18n/i18n.svelte';
-  import { withShortcut } from '../../i18n/shortcut';
   import { shortcutHint } from '../../editor/shortcuts';
   import { findTextBox } from '../../editor/extensions/textBox';
   import { OPEN_FRAME_PROPERTIES_EVENT, type FrameKind } from '../frameCommands';
@@ -324,7 +323,7 @@
           {/if}
           <button data-cmd="save" onclick={() => run(onSave)} disabled={!editor || pdfBusy}>
             <Icon name="save" size={16} />{t().app.save}
-            <span class="menu-key">{withShortcut('Ctrl+S')}</span>
+            <span class="menu-key">{shortcutHint('save')}</span>
           </button>
           {#if !embedded}
           <button data-cmd="saveAsOdt" onclick={() => run(() => onSaveAs?.('odt'))} disabled={!editor || pdfBusy}>
@@ -389,7 +388,7 @@
           <hr />
           <button data-cmd="print" onclick={() => run(onPrint)} disabled={!editor || pdfBusy}>
             <Icon name="print" size={16} />{t().app.print}
-            <span class="menu-key">{withShortcut('Ctrl+P')}</span>
+            <span class="menu-key">{shortcutHint('print')}</span>
           </button>
           <button data-cmd="protect" onclick={() => run(onProtect)}>
             <Icon name="lock" size={16} />{t().password.menu}
@@ -414,7 +413,7 @@
       {/if}
     </div>
 
-    <button class="qa-btn" onclick={onSave} disabled={!editor || pdfBusy} title={`${t().app.save} (${withShortcut('Ctrl+S')})`}>
+    <button class="qa-btn" onclick={onSave} disabled={!editor || pdfBusy} title={`${t().app.save} (${shortcutHint('save')})`}>
       <Icon name="save" size={16} />
     </button>
     <ReadGate>

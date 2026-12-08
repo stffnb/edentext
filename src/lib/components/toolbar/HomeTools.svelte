@@ -92,7 +92,7 @@
   <IslandMenu id="paste" icon="paste" cmd="paste" title={`${t().contextMenu.paste} (${withShortcut('Ctrl+V')})`} disabled={!editor}>
     <!-- The engine reads the clipboard either as HTML or as text, so there is no third choice. -->
     <button onclick={() => paste(false)}>{t().contextMenu.paste}<span class="menu-key">{withShortcut('Ctrl+V')}</span></button>
-    <button data-cmd="pastePlain" onclick={() => paste(true)}>{t().contextMenu.pasteWithoutFormatting}<span class="menu-key">{withShortcut('Ctrl+Shift+V')}</span></button>
+    <button data-cmd="pastePlain" onclick={() => paste(true)}>{t().contextMenu.pasteWithoutFormatting}<span class="menu-key">{shortcutHint('pastePlain')}</span></button>
   </IslandMenu>
   <IslandButton icon="cut" cmd="cut" title={`${t().contextMenu.cut} (${withShortcut('Ctrl+X')})`} disabled={!hasSelection} onclick={() => editor && clipboardCommand(editor, 'cut')} />
   </ReadGate>

@@ -1,5 +1,5 @@
 import type { Messages } from '../i18n/locales/en';
-import { shortcut, type ShortcutId } from '../editor/shortcuts';
+import { sameKeys, shortcut, type ShortcutId } from '../editor/shortcuts';
 
 // The keyboard overview (Ctrl+/): every id of DEFAULT_SHORTCUTS under one group, beside
 // TipTap's own keys, which the table does not hold. `tests/unit/shortcuts.test.ts`
@@ -120,3 +120,8 @@ export const RUN_SHORTCUT_EVENT = 'odf-run-shortcut';
 export const runShortcut = (id: ShortcutId) => window.dispatchEvent(new CustomEvent(RUN_SHORTCUT_EVENT, { detail: id }));
 
 export const rowCombo = (row: ShortcutRow): string => row.combo ?? shortcut(row.id!);
+
+const ROWS = SHORTCUT_GROUPS.flatMap((g) => g.rows);
+export const shortcutLabel = (id: ShortcutId, m: Messages): string => ROWS.find((r) => r.id === id)?.label(m) ?? id;
+/** What the editor's own key on `combo` does (bold, undo), where it has one. */
+export const ownKeyLabel = (combo: string, m: Messages): string | undefined => ROWS.find((r) => r.combo && sameKeys(r.combo, combo))?.label(m);

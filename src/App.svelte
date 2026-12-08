@@ -138,7 +138,7 @@
   import { t, locale, setLocale, uiRtl } from './lib/i18n/i18n.svelte';
   import { isLocale } from './lib/i18n/config';
   import { fnv1a } from './lib/utils/hash';
-  import { ltrIsland, withShortcut } from './lib/i18n/shortcut';
+  import { ltrIsland } from './lib/i18n/shortcut';
   import { overwriteOn, setOverwrite } from './lib/editor/overwrite.svelte';
   import { matchesEvent, shortcut, shortcutHint, type ShortcutId } from './lib/editor/shortcuts';
   import { localizeImportMessage } from './lib/i18n/importMessages';
@@ -2636,7 +2636,7 @@
         <!-- Single Save / Export button → ODT, Raster PDF, or Vector PDF (beta). -->
         <div class="save-split" use:exportMenuClickOutside>
           <div class="save-control">
-            <button class="file-action-btn save-main" data-cmd="save" onclick={handleSave} disabled={!editor || pdfBusy} title={`${t().app.save} (${withShortcut('Ctrl+S')})`}>
+            <button class="file-action-btn save-main" data-cmd="save" onclick={handleSave} disabled={!editor || pdfBusy} title={`${t().app.save} (${shortcutHint('save')})`}>
               {@render saveIcon()}
             </button>
             <button
@@ -2749,7 +2749,7 @@
             </div>
           {/if}
         </div>
-        <button class="file-action-btn" data-cmd="print" onclick={handlePrint} disabled={!editor || pdfBusy} title={`${t().app.print} (${withShortcut('Ctrl+P')})`}>
+        <button class="file-action-btn" data-cmd="print" onclick={handlePrint} disabled={!editor || pdfBusy} title={`${t().app.print} (${shortcutHint('print')})`}>
           <!-- Printer -->
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path d="M4.5 6V2.25h7V6" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>

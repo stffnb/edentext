@@ -167,7 +167,7 @@ export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; g
     { kind: 'item', label: m.cut, hint: withShortcut('Ctrl+X'), disabled: !hasSelection, run: () => clipboardCommand(editor, 'cut') },
     { kind: 'item', label: m.copy, hint: withShortcut('Ctrl+C'), disabled: !hasSelection, reads: true, run: () => clipboardCommand(editor, 'copy') },
     { kind: 'item', label: m.paste, hint: withShortcut('Ctrl+V'), run: () => void readClipboard(editor, false) },
-    { kind: 'item', label: m.pasteWithoutFormatting, hint: withShortcut('Ctrl+Shift+V'), run: () => void readClipboard(editor, true) },
+    { kind: 'item', label: m.pasteWithoutFormatting, hint: shortcutHint('pastePlain'), run: () => void readClipboard(editor, true) },
     { kind: 'sep' },
   );
 
