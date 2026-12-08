@@ -39,6 +39,7 @@ import { parseImportXml } from './importLimits';
 import { PX_PER_CM, cmToPx, fitMargins, type PageMargins } from '../storage/pageMargins';
 import type { Orientation } from '../storage/pageOrientation';
 import type { RecordLock } from '../storage/trackChanges.svelte';
+import type { EditRestriction, RestrictionMode } from '../storage/editRestriction.svelte';
 import { pageFormatOf, type PageFormat } from '../storage/pageFormat';
 import { clampTabInterval, DOCX_IMPLIED_TAB_CM } from '../storage/tabInterval';
 import { languageFromOdf, mainOfSlots, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
@@ -447,7 +448,6 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   const hasHeader = hfSections.some((s) => s.header || (s.differentFirstPage && s.headerFirst) || (s.differentOddEven && s.headerEven));
   const hasFooter = hfSections.some((s) => s.footer || (s.differentFirstPage && s.footerFirst) || (s.differentOddEven && s.footerEven));
   const protection = docProtection(files);
-  if (protection && /\bw:enforcement="(1|true|on)"/.test(protection) && !/\bw:edit="(none|trackedChanges)"/.test(protection)) warnings.add(WARN.protectionKept);
 
   const result: OdtImportResult = {
     content: foldSeqChapters({ type: 'doc', content: blocks }),
@@ -465,6 +465,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     hyphenate: docSetting(files, 'autoHyphenation'),
     recordChanges: docRecordsChanges(files),
     recordLock: docRecordLock(files),
+    editRestriction: docEditRestriction(files),
     pageNumbering: docNumbering,
     orientation: docPaper.orientation,
     format: docPaper.format,
@@ -5461,18 +5462,34 @@ function docRecordLock(files: Record<string, Uint8Array>): RecordLock | null {
   }
 }
 
-// Any other protection (read only, comments, forms, or one not enforced) is not enforced
-// here, but goes back out as read on a DOCX save (storage/docxProtection.ts).
-function docProtection(files: Record<string, Uint8Array>): string | null {
+const protectionAttrs = (el: Element, skip: RegExp = /^$/) => Array.from(el.attributes).filter((a) => !skip.test(a.localName))
+  .map((a) => ` w:${a.localName}="${a.value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}"`).join('');
+
+function protectionOf(files: Record<string, Uint8Array>): Element | null {
   const bytes = files['word/settings.xml'];
-  if (!bytes || docRecordLock(files)) return null;
+  if (!bytes) return null;
   try {
-    const el = parseXml(strFromU8(bytes)).getElementsByTagNameNS(W, 'documentProtection')[0];
-    if (!el) return null;
-    return Array.from(el.attributes, (a) => ` w:${a.localName}="${a.value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}"`).join('') || null;
+    return parseXml(strFromU8(bytes)).getElementsByTagNameNS(W, 'documentProtection')[0] ?? null;
   } catch {
     return null;
   }
+}
+
+// Read only, comments or forms, enforced: the editor enforces it too, its hash kept for the
+// password (docs/architecture/protection.md).
+function docEditRestriction(files: Record<string, Uint8Array>): EditRestriction | null {
+  const el = protectionOf(files);
+  const mode = el?.getAttributeNS(W, 'edit') as RestrictionMode | null;
+  if (!el || !mode || !['readOnly', 'comments', 'forms'].includes(mode) || !/^(1|true|on)$/.test(el.getAttributeNS(W, 'enforcement') ?? '')) return null;
+  const word = protectionAttrs(el, /^(edit|enforcement|formatting)$/);
+  return /\bw:(hash|hashValue)=/.test(word) ? { mode, word } : { mode };
+}
+
+// A protection not enforced goes back out as read on a DOCX save (storage/docxProtection.ts).
+function docProtection(files: Record<string, Uint8Array>): string | null {
+  const el = protectionOf(files);
+  if (!el || docRecordLock(files) || docEditRestriction(files)) return null;
+  return protectionAttrs(el) || null;
 }
 
 function docHasMirrorMargins(files: Record<string, Uint8Array>): boolean {

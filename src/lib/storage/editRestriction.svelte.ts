@@ -1,0 +1,49 @@
+import { docKey, docStore } from './docScope';
+
+// What the document lets a reader change (Review ▸ Restrict Editing): nothing, comments, or
+// the form controls alone. Recording changes under protection is the record lock
+// (trackChanges.svelte.ts). docs/architecture/protection.md.
+
+export type RestrictionMode = 'readOnly' | 'comments' | 'forms';
+export const RESTRICTION_MODES: readonly RestrictionMode[] = ['forms', 'comments', 'readOnly'];
+
+/** `key` is the password's SHA-256 (base64), as for the record lock; `word` a DOCX hash
+ *  (`w:hash`, `w:salt`, … as written), read from a file or made with the key. */
+export type EditRestriction = { mode: RestrictionMode; key?: string; word?: string };
+
+/** Asks the app to open the Restrict Editing dialog. */
+export const OPEN_RESTRICT_EDITING_EVENT = 'edentext-open-restrict-editing';
+
+const KEY = docKey('edentext-edit-restriction');
+
+export function isRestriction(v: unknown): v is EditRestriction {
+  const r = v as EditRestriction | null;
+  return !!r && typeof r === 'object' && RESTRICTION_MODES.includes(r.mode)
+    && (r.key === undefined || typeof r.key === 'string') && (r.word === undefined || /^( w:\w+="[^"<]*")*$/.test(r.word));
+}
+
+function stored(): EditRestriction | null {
+  try {
+    const v = JSON.parse(docStore.getItem(KEY) ?? 'null');
+    return isRestriction(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+let current = $state<EditRestriction | null>(stored());
+
+export function editRestriction(): EditRestriction | null {
+  return current;
+}
+
+/** The mode in force, or null. */
+export function restrictionMode(): RestrictionMode | null {
+  return current?.mode ?? null;
+}
+
+export function setEditRestriction(next: EditRestriction | null): void {
+  current = next;
+  if (next) docStore.setItem(KEY, JSON.stringify(next));
+  else docStore.removeItem(KEY);
+}

@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
+import { Editor } from '@tiptap/core';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { legacyKey, wordPasswordMatches, wordProtectionAttrs } from '../../src/lib/crypto/wordProtection';
+import { buildOdt } from '../../src/lib/export/odt';
+import { buildDocx } from '../../src/lib/export/docx';
+import { importOdt } from '../../src/lib/import/odt';
+import { importDocx } from '../../src/lib/import/docx';
+import { extensions } from '../../src/lib/editor/extensions';
+import { RESTRICTION_BYPASS, controlPositions, stepToControl } from '../../src/lib/editor/extensions/editRestriction';
+import { setEditRestriction, type EditRestriction } from '../../src/lib/storage/editRestriction.svelte';
+
+type N = any;
 
 describe('DOCX protection hash', () => {
   // ECMA-376 Part 4's own example: "Example" gives the key 0x64CEED7E.
@@ -19,5 +30,83 @@ describe('DOCX protection hash', () => {
     // Only the first fifteen characters count.
     const long = wordProtectionAttrs('abcdefghijklmnopq');
     expect(wordPasswordMatches(long, 'abcdefghijklmnoXYZ')).toBe(true);
+  });
+});
+
+describe('Restrict Editing round trip', () => {
+  const doc: N = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x' }] }] };
+  const word = ' w:cryptProviderType="rsaAES" w:cryptAlgorithmSid="14" w:cryptSpinCount="10" w:hash="abc+/=" w:salt="xyz"';
+  const restrictions: EditRestriction[] = [{ mode: 'forms', key: 'a2V5', word }, { mode: 'comments' }, { mode: 'readOnly', word }];
+
+  it.each(restrictions)('keeps $mode protection through both formats', async (r) => {
+    const odt = await (buildOdt as N)(doc, ...Array(26).fill(undefined), r);
+    expect(importOdt(odt).editRestriction).toEqual(r);
+    const docx = await (buildDocx as N)(doc, ...Array(26).fill(undefined), r);
+    // DOCX keeps the hash, not our own key.
+    const { key: _key, ...inDocx } = r;
+    expect((importDocx(docx) as N).editRestriction).toEqual(inDocx);
+    const settings = strFromU8(unzipSync(docx)['word/settings.xml']);
+    expect(settings.match(/<w:documentProtection\b/g)).toHaveLength(1);
+  });
+
+  // LibreOffice's own forms of two of the modes (probed: its reading of a DOCX's).
+  it('reads LibreOffice\'s form protection and "open read-only"', async () => {
+    const plain = await (buildOdt as N)(doc);
+    const withItem = (item: string) => {
+      const files = unzipSync(plain);
+      files['settings.xml'] = strToU8(strFromU8(files['settings.xml']).replace('</office:settings>',
+        `<config:config-item-set config:name="ooo:configuration-settings"><config:config-item config:name="${item}" config:type="boolean">true</config:config-item></config:config-item-set></office:settings>`));
+      return zipSync(files);
+    };
+    expect(importOdt(withItem('ProtectForm')).editRestriction).toEqual({ mode: 'forms' });
+    expect(importOdt(withItem('LoadReadonly')).editRestriction).toEqual({ mode: 'readOnly' });
+    expect(importOdt(plain).editRestriction).toBeNull();
+  });
+});
+
+describe('Restrict Editing enforcement', () => {
+  const control = (text: string) => ({ type: 'contentControl', attrs: { kind: 'text', text } });
+  const content: N = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Name: ' }, control(''), { type: 'text', text: ' Ort: ' }, control('')] }] };
+  const make = () => new Editor({ element: document.createElement('div'), extensions, content });
+
+  it.each(['forms', 'comments', 'readOnly'] as const)('lets only what %s allows through', (mode) => {
+    const ed = make();
+    setEditRestriction({ mode });
+    try {
+      const before = ed.state.doc;
+      ed.commands.insertContentAt(1, 'typed');
+      expect(ed.state.doc.eq(before)).toBe(true);
+      const [first, second] = controlPositions(ed.state.doc);
+      ed.commands.updateContentControl({ text: 'Ada' }, first);
+      expect(ed.state.doc.nodeAt(first)!.attrs.text).toBe(mode === 'forms' ? 'Ada' : '');
+      ed.view.dispatch(ed.state.tr.addMark(1, 5, ed.schema.marks.comment.create({ id: 'c1', author: 'A', date: '', text: 'note' })));
+      expect(ed.state.doc.rangeHasMark(1, 5, ed.schema.marks.comment)).toBe(mode === 'comments');
+      ed.view.dispatch(ed.state.tr);
+      expect(ed.isEditable).toBe(mode !== 'readOnly');
+      // Tab steps from control to control, wrapping round.
+      if (mode === 'forms') {
+        ed.view.dispatch(stepToControl(ed.state, 1)!);
+        expect(ed.state.selection.from).toBe(first);
+        ed.view.dispatch(stepToControl(ed.state, 1)!);
+        expect(ed.state.selection.from).toBe(second);
+        ed.view.dispatch(stepToControl(ed.state, 1)!);
+        expect(ed.state.selection.from).toBe(first);
+      }
+    } finally {
+      setEditRestriction(null);
+      ed.destroy();
+    }
+  });
+
+  it('lets a document load through', () => {
+    const ed = make();
+    setEditRestriction({ mode: 'readOnly' });
+    try {
+      ed.chain().setMeta(RESTRICTION_BYPASS, true).setContent({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'new' }] }] }).run();
+      expect(ed.state.doc.textContent).toBe('new');
+    } finally {
+      setEditRestriction(null);
+      ed.destroy();
+    }
   });
 });

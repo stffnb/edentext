@@ -2424,7 +2424,6 @@ const fr: Messages = {
     imagesRemoved: 'Les images dans un format que le navigateur ne peut pas afficher (p. ex. WMF, EMF) ont été supprimées',
     objectsAsPictures: 'Les objets incorporés (p. ex. feuilles de calcul ou équations d’autres programmes) ont été importés comme images ; seule l’image est enregistrée',
     formulasSkipped: 'Certaines formules n’ont pas pu être lues et ont été ignorées',
-    protectionKept: 'Dans Word, ce fichier n’autorise que la lecture, les commentaires ou le remplissage de formulaires. Cette restriction ne s’applique pas ici, mais l’enregistrement en DOCX la conserve',
     columnsReduced: 'Les sections de plus de 8 colonnes ont été réduites à 8 colonnes',
     movedOutOfColumns: 'Les zones de texte d’une mise en page à plusieurs colonnes ont été sorties des colonnes',
     commentsRemoved: 'Les commentaires ont été supprimés',

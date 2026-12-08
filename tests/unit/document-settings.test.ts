@@ -147,14 +147,14 @@ it('carries a DOCX file\'s compatibility switches through a DOCX save', async ()
   expect(compat.indexOf('compatSetting')).toBeGreaterThan(compat.indexOf('doNotExpandShiftReturn'));
 });
 
-// Editing restrictions the editor does not enforce go back into a DOCX as read; the record
-// lock, the one it does, outranks them, and the reader is told on opening.
-it.each([['readOnly', true], ['comments', true], ['forms', true], ['none', false]])(
-  'carries a DOCX file\'s %s protection through a DOCX save', async (edit, warned) => {
+// A protection switched off goes back into a DOCX as read; the record lock outranks it.
+// Read only, comments and forms are enforced (edit-restriction.test.ts).
+it.each([['none']])(
+  'carries a DOCX file\'s %s protection through a DOCX save', async (edit) => {
     const settings = `<w:documentProtection w:edit="${edit}" w:enforcement="1" w:cryptProviderType="rsaAES" w:hashValue="abc+/=" w:saltValue="xyz"/>`;
     const r = importDocx(docxOf('<w:p><w:r><w:t>x</w:t></w:r></w:p>', { settings })) as N;
     expect(r.recordLock).toBeNull();
-    expect(r.warnings.some((w: string) => /saving as DOCX keeps it/.test(w))).toBe(warned);
+    expect(r.editRestriction).toBeNull();
     const save = (lock: unknown) => (buildDocx as N)(r.content, ...Array(21).fill(undefined), lock, undefined, undefined, undefined, r.docxProtection);
     const again = importDocx(await save(null)) as N;
     expect(again.docxProtection).toBe(r.docxProtection);

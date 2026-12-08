@@ -33,6 +33,7 @@ import { cjkDocFont, langSlot, type ExportLanguage } from '../storage/documentLa
 import { DEFAULT_MARGINS, gutterOf, type PageMargins } from '../storage/pageMargins';
 import type { Orientation } from '../storage/pageOrientation';
 import type { RecordLock } from '../storage/trackChanges.svelte';
+import type { EditRestriction } from '../storage/editRestriction.svelte';
 import { pageDimsCm, formatDimsCm, type PageFormat } from '../storage/pageFormat';
 import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
 import type { SpacingModel } from '../storage/spacingModel';
@@ -2809,11 +2810,12 @@ const SETTINGS_ORDER = ['writeProtection', 'view', 'zoom', 'removePersonalInform
   'listSeparator'];
 
 // LibreOffice's form has no hash; a file of another program keeps its own. The file holds
-// one protection: a lock set here outranks one carried from the file read.
-function applyRecordLockDocx(bytes: Uint8Array, lock: RecordLock | null, carried: string | null = null): Uint8Array {
-  if (!lock && !carried) return bytes;
+// one protection: a restriction outranks a record lock, which outranks one carried from the file read.
+function applyRecordLockDocx(bytes: Uint8Array, lock: RecordLock | null, carried: string | null = null, restriction: EditRestriction | null = null): Uint8Array {
+  if (!lock && !carried && !restriction) return bytes;
   const files = unzipSync(bytes);
-  const attrs = lock ? lock.word ?? ' w:edit="trackedChanges" w:enforcement="1"' : carried;
+  const attrs = restriction ? ` w:edit="${restriction.mode}" w:enforcement="1"${restriction.word ?? ''}`
+    : lock ? lock.word ?? ' w:edit="trackedChanges" w:enforcement="1"' : carried;
   files['word/settings.xml'] = strToU8(strFromU8(files['word/settings.xml']).replace('</w:settings>', `<w:documentProtection${attrs}/></w:settings>`));
   return zipSync(files);
 }
@@ -4773,6 +4775,7 @@ export async function buildDocx(
   justifyBeforeBreak = true,
   docxCompat: readonly string[] = [],
   docxProtection: string | null = null,
+  restriction: EditRestriction | null = null,
 ): Promise<Uint8Array> {
   docLangTag = localeTag(language ? language.language : 'en');
   // Before the walk: every picture the file can hold has to be a raster by then, and
@@ -5098,7 +5101,7 @@ export async function buildDocx(
     ...(justifyBeforeBreak ? [] : ['doNotExpandShiftReturn']),
     ...(spacingAtPageStart ? [] : ['suppressSpBfAfterPgBrk']),
   ]);
-  const marked = applyRecordLockDocx(applySectionMarksDocx(applyEmbeddedFontsDocx(applyFontClassesDocx(spaced, styles), fonts)), recordLock, docxProtection);
+  const marked = applyRecordLockDocx(applySectionMarksDocx(applyEmbeddedFontsDocx(applyFontClassesDocx(spaced, styles), fonts)), recordLock, docxProtection, restriction);
   if (isEmptyPageDecor(decor)) return patchPackedXml(orderDocxSettings(marked));
   const pt = (cm: number) => (cm / 2.54) * 72;
   return patchPackedXml(orderDocxSettings(applyPageDecorDocx(marked, decor,

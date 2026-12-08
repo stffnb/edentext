@@ -2415,7 +2415,6 @@ const pt: Messages = {
     imagesRemoved: 'As imagens num formato que o navegador não consegue apresentar (p. ex., WMF, EMF) foram removidas',
     objectsAsPictures: 'Os objetos incorporados (p. ex., folhas de cálculo ou equações de outros programas) foram importados como imagens; ao guardar, só fica a imagem',
     formulasSkipped: 'Não foi possível ler algumas fórmulas, que foram ignoradas',
-    protectionKept: 'No Word este arquivo só permite leitura, comentários ou preenchimento de formulários. Aqui essa restrição não vale, mas salvar como DOCX a mantém',
     columnsReduced: 'As secções com mais de 8 colunas foram reduzidas a 8 colunas',
     movedOutOfColumns: 'As caixas de texto num esquema de várias colunas foram retiradas das colunas',
     commentsRemoved: 'Os comentários foram removidos',

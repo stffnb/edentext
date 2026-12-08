@@ -45,6 +45,7 @@ import { parseMathml } from '../math/mathml';
 import { PX_PER_CM, cmToPx, type PageMargins } from '../storage/pageMargins';
 import type { Orientation } from '../storage/pageOrientation';
 import type { RecordLock } from '../storage/trackChanges.svelte';
+import type { EditRestriction, RestrictionMode } from '../storage/editRestriction.svelte';
 import type { SpacingModel } from '../storage/spacingModel';
 import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
 import { languageFromOdf, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
@@ -125,6 +126,8 @@ export interface OdtImportResult {
   recordChanges: boolean;
   // What guards that against being turned off (settings.xml RedlineProtectionKey, Word w:documentProtection).
   recordLock: RecordLock | null;
+  // What the document lets a reader change (Restrict Editing; ODF settings.xml, DOCX w:documentProtection).
+  editRestriction?: EditRestriction | null;
   // How the page-number field counts (ODF style:num-format + style:page-number, Word w:pgNumType).
   pageNumbering: PageNumbering;
   // The grid every tab past the last custom stop falls on; the format's own fallback
@@ -1555,6 +1558,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
     hyphenate: resolver.documentHyphenation(),
     recordChanges: odfRecordChanges(body),
     recordLock: odfRecordLock(files),
+    editRestriction: odfEditRestriction(files),
     pageNumbering: { format: docNumFormat, start: odfPageNumberStart(resolver, body) },
     tabIntervalCm: resolver.defaultTabInterval(),
     spacingModel: odfSpacingModel(files),
@@ -3149,6 +3153,20 @@ function convertDateTimeField(e: Element, ctx: Ctx): Node | null {
 function odfRecordLock(files: Record<string, Uint8Array>): RecordLock | null {
   const key = /RedlineProtectionKey"[^>]*>([^<]+)</.exec(files['settings.xml'] ? strFromU8(files['settings.xml']) : '')?.[1];
   return key ? (atob(key).length >= 20 ? { key } : {}) : null;
+}
+
+// Our own items name the mode and its password; else LibreOffice's form protection and
+// "open read-only" are the nearest (probed: its reading of a DOCX's forms and read only).
+function odfEditRestriction(files: Record<string, Uint8Array>): EditRestriction | null {
+  const xml = files['settings.xml'] ? strFromU8(files['settings.xml']) : '';
+  const item = (name: string) => new RegExp(`config:name="${name}"[^>]*>([^<]*)<`).exec(xml)?.[1];
+  const own = item('EdentextEditRestriction');
+  const mode = (own && ['readOnly', 'comments', 'forms'].includes(own) ? own
+    : item('ProtectForm') === 'true' ? 'forms' : item('LoadReadonly') === 'true' ? 'readOnly' : null) as RestrictionMode | null;
+  if (!mode) return null;
+  const key = item('EdentextEditRestrictionKey');
+  const word = item('EdentextEditRestrictionWord')?.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
+  return { mode, ...(key ? { key } : {}), ...(word && /^( w:\w+="[^"<]*")+$/.test(word) ? { word } : {}) };
 }
 
 // Whether the document records revisions: the registry's own flag, which ODF defaults

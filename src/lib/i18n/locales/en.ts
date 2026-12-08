@@ -2433,7 +2433,6 @@ const en = {
     imagesRemoved: 'Images in a format the browser can’t display (e.g. WMF, EMF) were removed',
     objectsAsPictures: 'Embedded objects (e.g. spreadsheets or equations from other programs) were imported as pictures; saving keeps only the picture',
     formulasSkipped: 'Some formulas could not be read and were skipped',
-    protectionKept: 'In Word this file only allows reading, comments or form filling. That restriction does not apply here, but saving as DOCX keeps it',
     columnsReduced: 'Sections with more than 8 columns were reduced to 8 columns',
     movedOutOfColumns: 'Text boxes inside a multi-column layout were moved out of the columns',
     commentsRemoved: 'Comments were removed',

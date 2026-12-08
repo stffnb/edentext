@@ -2417,7 +2417,6 @@ const ko: Messages = {
     imagesRemoved: '브라우저에서 표시할 수 없는 형식(예: WMF, EMF)의 그림을 제거했습니다',
     objectsAsPictures: '포함된 개체(예: 다른 프로그램의 스프레드시트나 수식)는 그림으로 가져왔습니다. 저장할 때는 그림만 남습니다',
     formulasSkipped: '일부 수식을 읽을 수 없어 건너뛰었습니다',
-    protectionKept: '이 파일은 Word에서 읽기, 메모 또는 양식 입력만 허용합니다. 여기서는 이 제한이 적용되지 않지만 DOCX로 저장하면 유지됩니다',
     columnsReduced: '9단 이상인 구역을 8단으로 줄였습니다',
     movedOutOfColumns: '다단 레이아웃 안의 텍스트 상자를 단 밖으로 옮겼습니다',
     commentsRemoved: '메모를 제거했습니다',

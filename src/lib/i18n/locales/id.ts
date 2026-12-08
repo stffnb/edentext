@@ -2412,7 +2412,6 @@ const id: Messages = {
     imagesRemoved: 'Gambar dalam format yang tidak dapat ditampilkan browser (mis. WMF, EMF) telah dihapus',
     objectsAsPictures: 'Objek tersemat (mis. lembar kerja atau persamaan dari program lain) diimpor sebagai gambar; saat disimpan, hanya gambarnya yang tersimpan',
     formulasSkipped: 'Beberapa rumus tidak dapat dibaca dan dilewati',
-    protectionKept: 'Di Word, file ini hanya mengizinkan membaca, berkomentar, atau mengisi formulir. Batasan itu tidak berlaku di sini, tetapi tetap tersimpan saat disimpan sebagai DOCX',
     columnsReduced: 'Bagian dengan lebih dari 8 kolom dikurangi menjadi 8 kolom',
     movedOutOfColumns: 'Kotak teks di dalam tata letak multikolom dipindahkan ke luar kolom',
     commentsRemoved: 'Komentar telah dihapus',

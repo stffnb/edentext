@@ -55,6 +55,8 @@
   import { setStyleSheet, showAllStyles, styleSheet } from './lib/styles/sheet.svelte';
   import { noteSettings, setNoteSettings } from './lib/storage/notes.svelte';
   import { OPEN_COMPARE_EVENT, OPEN_RECORD_LOCK_EVENT, recordChanges, recordLock, setRecordChanges, setRecordLock } from './lib/storage/trackChanges.svelte';
+  import { OPEN_RESTRICT_EDITING_EVENT, editRestriction, setEditRestriction } from './lib/storage/editRestriction.svelte';
+  import { RESTRICTION_BYPASS } from './lib/editor/extensions/editRestriction';
   import { DEFAULT_NOTE_SETTINGS, type NoteSettings } from './lib/storage/noteSettings';
   import { setFontClasses, visibleStyles, type StyleFamily, type StyleSheet } from './lib/styles/styleSheet';
   import { applySetup, mergeSection, sectionCount, setupOf, withSection, withSectionProps, type DocSetup, type FirstSection } from './lib/components/sectionSetup';
@@ -1109,7 +1111,7 @@
   // A new document opens at its start: the old caret and scroll offset would drop the
   // reader deep into a document that has not paginated yet.
   function loadContent(content: Content): void {
-    editor?.chain().setMeta(RECORDING, true).cancelCommentDraft().setContent(wrapLooseTextBoxes(content))
+    editor?.chain().setMeta(RECORDING, true).setMeta(RESTRICTION_BYPASS, true).cancelCommentDraft().setContent(wrapLooseTextBoxes(content))
       .command(({ tr }) => { tr.setSelection(Selection.atStart(tr.doc)); return true; }).run();
     dropOrphanPictures(editor?.view ?? null);
     editor?.view.dom.closest('.editor')?.scrollTo({ top: 0 });
@@ -1146,6 +1148,7 @@
     // Recording belongs to the document, so a new one starts off, as it does in both.
     setRecordLock(null);
     setRecordChanges(false);
+    setEditRestriction(null);
     docProps = { ...EMPTY_DOC_PROPERTIES };
     saveDocProperties(docProps);
     fileHandle = null;
@@ -1527,6 +1530,7 @@
       // The file says whether it goes on recording; ours is not the setting that counts.
       setRecordLock(result.recordLock);
       setRecordChanges(result.recordChanges);
+      setEditRestriction(result.editRestriction ?? null);
       if (result.recordChanges) void ensureUserName();
       // Adopt the document's spell-check language (the $effect switches the
       // controller + loads its dictionary). null = file declared none: the default.
@@ -1770,7 +1774,7 @@
     return odf && { ...odf, other: documentLanguageOther };
   }
   function exportArgs() {
-    return [layout.pageMargins, layout.pageOrientation, hfOpts(), exportLanguage(), layout.pageFormat, styleSheet(), layout.tabIntervalCm, layout.spacingModel, layout.pageRtl, noteSettings(), docProps, layout.hyphenate, layout.pageNumbering, layout.pageDecor, layout.lineNumbering, recordChanges(), foldMarksOn, layout.spacingAtPageStart, embeddedFonts(), layout.lineGrid, layout.balanceSpaces, recordLock(), layout.justifyShrink, layout.justifyBeforeBreak, layout.docxCompat, layout.docxProtection] as const;
+    return [layout.pageMargins, layout.pageOrientation, hfOpts(), exportLanguage(), layout.pageFormat, styleSheet(), layout.tabIntervalCm, layout.spacingModel, layout.pageRtl, noteSettings(), docProps, layout.hyphenate, layout.pageNumbering, layout.pageDecor, layout.lineNumbering, recordChanges(), foldMarksOn, layout.spacingAtPageStart, embeddedFonts(), layout.lineGrid, layout.balanceSpaces, recordLock(), layout.justifyShrink, layout.justifyBeforeBreak, layout.docxCompat, layout.docxProtection, editRestriction()] as const;
   }
 
   // In a session the document names its pictures by key; a file gets the pictures, never a
