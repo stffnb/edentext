@@ -1123,14 +1123,15 @@ function cropModePlugin(): Plugin<number | null> {
   });
 }
 
-// A band set at an offset counts from its paragraph's top wherever its anchor stands, so an
-// edit that leaves text before one (typing, a drop) moves it to the block's front, bands top
-// to bottom, where the importers set it (sinkOffsetFrames). Loads and remote steps pass.
+// A band counts from its paragraph's top wherever its anchor stands (no offset is its top), so
+// an edit that leaves text before one (typing, a drop, a wrap set) moves it to the block's front,
+// bands top to bottom, where the importers set it (sinkOffsetFrames). Loads and remote steps pass.
 function leadBandsPlugin(): Plugin {
   const placed = (n: PMNode) => isFrame(n.type.name)
     && !n.attrs.wrapFromPage && !n.attrs.wrapFromBody && typeof n.attrs.anchorPage !== 'number';
   const leads = (n: PMNode) => placed(n) && ['left', 'right', 'topBottom'].includes(n.attrs.wrap);
-  const band = (n: PMNode) => placed(n) && n.attrs.wrap === 'topBottom' && typeof n.attrs.wrapOffsetY === 'number';
+  const band = (n: PMNode) => placed(n) && n.attrs.wrap === 'topBottom';
+  const bandY = (n: PMNode) => (typeof n.attrs.wrapOffsetY === 'number' ? n.attrs.wrapOffsetY : 0);
   return new Plugin({
     appendTransaction(trs, _old, state) {
       let ranges: Range[] = [];
@@ -1158,7 +1159,7 @@ function leadBandsPlugin(): Plugin {
           let at = pos + 1;
           for (let i = 0, cur = tr.doc.nodeAt(pos)!; i < cur.childCount; i++) {
             const k = cur.child(i);
-            if (!leads(k) || (band(k) && k.attrs.wrapOffsetY > c.attrs.wrapOffsetY)) break;
+            if (!leads(k) || (band(k) && bandY(k) > bandY(c))) break;
             at += k.nodeSize;
           }
           tr.insert(at, c);

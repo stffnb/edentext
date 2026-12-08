@@ -168,11 +168,14 @@ export function normalize(node: N): N {
   if (node.content?.length) {
     // merge adjacent identical text nodes so run-splitting differences don't matter
     const kids: N[] = [];
-    // A file's side-wrapped picture or box counts from its paragraph's top wherever its
-    // anchor stands in the text, so an import leads the block with it (sinkOffsetFrames).
-    const leads = (c: N) => (c.type === 'image' || c.type === 'textBox') && (c.attrs?.wrap === 'left' || c.attrs?.wrap === 'right')
-      && !c.attrs.wrapFromPage && !c.attrs.wrapFromBody && typeof c.attrs.anchorPage !== 'number';
-    for (const c of node.content.map(normalize).sort((a: N, b: N) => Number(leads(b)) - Number(leads(a)))) {
+    // A file's side-wrapped or band picture or box counts from its paragraph's top wherever its
+    // anchor stands in the text, so an import leads the block with it, sides first, then bands
+    // top to bottom (sinkOffsetFrames, as an edit does: leadBandsPlugin).
+    const placed = (c: N) => (c.type === 'image' || c.type === 'textBox')
+      && !c.attrs?.wrapFromPage && !c.attrs?.wrapFromBody && typeof c.attrs?.anchorPage !== 'number';
+    const rank = (c: N) => !placed(c) ? Infinity : c.attrs?.wrap === 'left' || c.attrs?.wrap === 'right' ? -Infinity
+      : c.attrs?.wrap === 'topBottom' ? c.attrs.wrapOffsetY ?? 0 : Infinity;
+    for (const c of node.content.map(normalize).sort((a: N, b: N) => rank(a) - rank(b) || 0)) {
       const prev = kids[kids.length - 1];
       if (prev && prev.type === 'text' && c.type === 'text' &&
           JSON.stringify(prev.marks ?? null) === JSON.stringify(c.marks ?? null)) {

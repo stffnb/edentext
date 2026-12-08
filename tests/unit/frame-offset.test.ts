@@ -76,7 +76,7 @@ describe('a top-and-bottom frame’s offsets', () => {
       IMG({ wrap: 'topBottom', wrapOffsetY: 2 }), { type: 'text', text: 'body' }, IMG({ wrap: 'topBottom' })] }] } });
     edit(ed);
     const kids = ed.getJSON().content![0].content!;
-    expect(kids.map((n: N) => n.type === 'image' ? n.attrs.wrapOffsetY ?? 'line' : 'text')).toEqual(at ? [0.5, 2, 'text', 'line'] : [2, 'text', 'line']);
+    expect(kids.map((n: N) => n.type === 'image' ? n.attrs.wrapOffsetY ?? 'top' : 'text')).toEqual(at ? ['top', 0.5, 2, 'text'] : ['top', 2, 'text']);
     ed.destroy();
   });
 });
