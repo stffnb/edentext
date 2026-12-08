@@ -680,6 +680,8 @@ const zhHant: Messages = {
     newStyle: '新增',
     custom: '自訂',
     inherited: '繼承',
+    language: '語言',
+    languageOfDocument: '文件語言',
     abstract: '僅供繼承',
     parent: '繼承自',
     nextStyle: '下一個樣式',

@@ -678,6 +678,8 @@ const es: Messages = {
     newStyle: 'Nuevo',
     custom: 'propio',
     inherited: 'heredado',
+    language: 'Idioma',
+    languageOfDocument: 'Idioma del documento',
     abstract: 'solo como padre',
     parent: 'Hereda de',
     nextStyle: 'Estilo siguiente',

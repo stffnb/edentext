@@ -2500,6 +2500,12 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
       para: ownProps(paraPropsFromOdf(resolver.paraProps(odfName), resolver), def.parent ? paraPropsFromOdf(resolver.paraProps(def.parent), resolver) : { ...paraPropsFromOdf(rootBase, resolver), ...FLOW_ROOT }),
       text: ownProps(textPropsFromOdf(resolver.paraTextProps(odfName), resolver), textPropsFromOdf(def.parent ? resolver.paraTextProps(def.parent) : {}, resolver)),
     };
+    // The style's languages where they differ from its parent's, at the root from the
+    // document's; a block states only a language other than its style's.
+    const langs = langTagsOfProps(resolver.paraTextProps(odfName));
+    const above = def.parent ? langTagsOfProps(resolver.paraTextProps(def.parent)) : resolver.documentLanguage();
+    if (langs.west && langs.west !== above.west) style.text.lang = langs.west;
+    if (langs.asian && langs.asian !== above.asian) style.text.langAsian = langs.asian;
     // Tab stops sit in a child element, so they come from the resolver's walk; 'none' is a
     // style clearing its parent's.
     const tabs = formatTabStops(resolver.tabStops(odfName)) ?? 'none';

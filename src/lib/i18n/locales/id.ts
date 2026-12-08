@@ -677,6 +677,8 @@ const id: Messages = {
     newStyle: 'Baru',
     custom: 'buatan sendiri',
     inherited: 'diwarisi',
+    language: 'Bahasa',
+    languageOfDocument: 'Bahasa dokumen',
     abstract: 'hanya induk',
     parent: 'Mewarisi dari',
     nextStyle: 'Gaya paragraf berikutnya',

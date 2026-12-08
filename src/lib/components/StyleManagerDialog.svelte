@@ -1,5 +1,6 @@
 <script lang="ts">
   import TabStopList from './TabStopList.svelte';
+  import { LANGUAGES, isAsianTag, tagForLanguage } from '../storage/documentLanguage';
   import { formatTabStops, parseTabStops, type TabStop } from '../editor/extensions/tabStops';
   import CharGrid from './CharGrid.svelte';
   import { untrack } from 'svelte';
@@ -322,6 +323,16 @@
   function setFlow(key: FlowKey, on: boolean) {
     const parent = style.parent ? resolveStyle(sheet, style.parent, family).para : {};
     edit({ para: { [key]: on === flowOn(parent, key) ? undefined : on } });
+  }
+
+  // A style's language, in the slot of its script; none takes the parent's (at the root
+  // the document's). Spell check and hyphenation read it for every block of the style.
+  let parentLang = $derived(style.parent ? (resolveStyle(sheet, style.parent, family).text.lang ?? resolveStyle(sheet, style.parent, family).text.langAsian) : undefined);
+  const languageName = (tag: string) => LANGUAGES.find((l) => tagForLanguage(l.code) === tag)?.label ?? tag;
+  function setStyleLang(tag: string) {
+    if (!tag) edit({ text: { lang: undefined, langAsian: undefined } });
+    else if (isAsianTag(tag)) edit({ text: { langAsian: tag, lang: undefined } });
+    else edit({ text: { lang: tag, langAsian: undefined } });
   }
 
   // A style's stops replace its parent's; the parent's set again inherits.
@@ -1069,6 +1080,16 @@
           <legend>{t().tabsDialog.title}</legend>
           <TabStopList stops={parseTabStops(resolved.para.tabStops)} onchange={setTabs} />
         </fieldset>
+
+        <label class="field"><span class="field-label">{t().styles.language}</span>
+          <select value={style.text.lang ?? style.text.langAsian ?? ''} onchange={(e) => setStyleLang(e.currentTarget.value)}>
+            <option value="">{inherited(parentLang ? languageName(parentLang) : t().styles.languageOfDocument)}</option>
+            {#each LANGUAGES as l}
+              {@const tag = tagForLanguage(l.code)}
+              {#if tag}<option value={tag}>{l.label}</option>{/if}
+            {/each}
+          </select>
+        </label>
 
         <div class="row">
           <label>{withUnit(t().styles.indentFirst)}

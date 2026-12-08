@@ -686,6 +686,8 @@ const ru: Messages = {
     newStyle: 'Создать',
     custom: 'свой',
     inherited: 'унаследовано',
+    language: 'Язык',
+    languageOfDocument: 'Язык документа',
     abstract: 'только родительский',
     parent: 'Наследует от',
     nextStyle: 'Следующий стиль',

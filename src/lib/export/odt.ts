@@ -2825,6 +2825,8 @@ function ownStyleAttrs(style: { para: Record<string, unknown>; text: Record<stri
   if (typeof own.widowControl === 'boolean') para['fo:widows'] = para['fo:orphans'] = own.widowControl ? '2' : '0';
   if (typeof own.pageBreakBefore === 'boolean') para['fo:break-before'] = own.pageBreakBefore ? 'page' : 'auto';
   const text: Record<string, string> = {};
+  // A style's own languages (both slots); a block in another states its own.
+  if (t.lang || t.langAsian) Object.assign(text, langPairAttrs({ lang: t.lang, langAsian: t.langAsian }));
   if (t.fontFamily) {
     // The registry holds the on-screen family; the file declares its metric twin.
     const font = escapeXml(twinFontName(String(t.fontFamily)));

@@ -687,6 +687,8 @@ const fr: Messages = {
     newStyle: 'Nouveau',
     custom: 'personnalisé',
     inherited: 'hérité',
+    language: 'Langue',
+    languageOfDocument: 'Langue du document',
     abstract: 'parent uniquement',
     parent: 'Hérite de',
     nextStyle: 'Style de suite',

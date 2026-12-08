@@ -677,6 +677,8 @@ const pt: Messages = {
     newStyle: 'Novo',
     custom: 'personalizado',
     inherited: 'herdado',
+    language: 'Idioma',
+    languageOfDocument: 'Idioma do documento',
     abstract: 'apenas base',
     parent: 'Herda de',
     nextStyle: 'Estilo seguinte',

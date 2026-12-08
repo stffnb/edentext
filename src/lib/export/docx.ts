@@ -4292,6 +4292,7 @@ function paragraphStyleOf(style: Style, sheet: StyleSheet): IParagraphStyleOptio
   if (font) run.font = font;
   if (t.fontSizePt != null) run.size = Math.round(t.fontSizePt * 2);
   if (t.letterSpacingPt != null) run.characterSpacing = docxSpacing(t.letterSpacingPt);
+  if (t.lang || t.langAsian) run.language = { ...(t.lang ? { value: t.lang } : {}), ...(t.langAsian ? { eastAsia: t.langAsian } : {}) };
   // Word kerns nothing unless a size to start at is named; written only where it differs from
   // what Word inherits through basedOn (no parent: the docDefaults, which kern nothing). Off
   // goes out as '0pt', the package skipping a numeric 0, and `patchPackedXml` makes it 0.

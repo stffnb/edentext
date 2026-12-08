@@ -697,6 +697,8 @@ const ar: Messages = {
     newStyle: 'جديد',
     custom: 'مخصص',
     inherited: 'موروث',
+    language: 'اللغة',
+    languageOfDocument: 'لغة المستند',
     abstract: 'نمط أصل فقط',
     parent: 'يرث من',
     nextStyle: 'نمط الفقرة التالية',

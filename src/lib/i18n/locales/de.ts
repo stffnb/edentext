@@ -677,6 +677,8 @@ const de: Messages = {
     newStyle: 'Neu',
     custom: 'eigen',
     inherited: 'geerbt',
+    language: 'Sprache',
+    languageOfDocument: 'Sprache des Dokuments',
     abstract: 'nur Basisvorlage',
     parent: 'Erbt von',
     nextStyle: 'Folgevorlage',

@@ -1600,7 +1600,13 @@ function styleText(ctx: Ctx, id: string | null, own = false): TextProps {
   // majorHAnsi for headings) — the family single line spacing is measured against.
   const run = ctx.styles.paragraphRun(id);
   const font = run.font ?? ctx.styles.themeFont(run.fontTheme ?? 'minor');
-  return runTextProps(font ? { ...run, font } : run);
+  const out = runTextProps(font ? { ...run, font } : run);
+  // Its languages where they are not the document's (the default style's), which the
+  // caller's ownProps narrows to those differing from the parent's.
+  const doc = ctx.styles.paragraphRun(null);
+  if (run.lang && run.lang !== doc.lang) out.lang = run.lang;
+  if (run.langEastAsia && run.langEastAsia !== doc.langEastAsia) out.langAsian = run.langEastAsia;
+  return out;
 }
 
 // Word kerns nothing unless w:kern names the size to start at, and a document that

@@ -685,6 +685,8 @@ const en = {
     newStyle: 'New',
     custom: 'own',
     inherited: 'inherited',
+    language: 'Language',
+    languageOfDocument: 'Document language',
     abstract: 'parent only',
     parent: 'Inherits from',
     nextStyle: 'Style for following paragraph',

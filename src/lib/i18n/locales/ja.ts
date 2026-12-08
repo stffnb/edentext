@@ -680,6 +680,8 @@ const ja: Messages = {
     newStyle: '新規',
     custom: 'ユーザー定義',
     inherited: '継承',
+    language: '言語',
+    languageOfDocument: '文書の言語',
     abstract: '親スタイルのみ',
     parent: '継承元',
     nextStyle: '次のスタイル',

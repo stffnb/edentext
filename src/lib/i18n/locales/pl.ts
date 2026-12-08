@@ -693,6 +693,8 @@ const pl: Messages = {
     newStyle: 'Nowy',
     custom: 'własny',
     inherited: 'dziedziczony',
+    language: 'Język',
+    languageOfDocument: 'Język dokumentu',
     abstract: 'tylko nadrzędny',
     parent: 'Oparty na',
     nextStyle: 'Następny styl',

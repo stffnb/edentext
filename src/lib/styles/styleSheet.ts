@@ -90,8 +90,8 @@ export type TextProps = {
   textFxRaw?: W14El[];
   // Hidden text (hiddenText.ts); false shows what a parent style hides.
   hidden?: boolean;
-  // Language tags ('en-US'), western and asian. Carried here so a paragraph's languages
-  // can be baked onto its runs, which is the only place Word reads one from.
+  // Language tags ('en-US'), western and asian: a paragraph style's is lent to its blocks
+  // without their own (paragraphStyle.ts), for spell check and hyphenation.
   lang?: string;
   langAsian?: string;
 };

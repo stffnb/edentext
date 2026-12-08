@@ -5,6 +5,7 @@ import { Editor } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
 import { putStyle, resetStyle, styleSheet } from '../../src/lib/styles/sheet.svelte';
 import { breaksBefore } from '../../src/lib/editor/extensions/paragraphStyle';
+import { blockLangOf } from '../../src/lib/editor/extensions/spellCheck';
 import { buildOdt } from '../../src/lib/export/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importOdt } from '../../src/lib/import/odt';
@@ -93,6 +94,32 @@ describe('tab stops in a style', () => {
     const pick = (r: N) => [...['Lent Tabs', 'Lent Bare', 'Lent More'].map((n) => r.styles.paragraph[n]?.para.tabStops),
       ...r.content.content.map((b: N) => b.attrs?.tabStops ?? null)];
     const want = ['3c;8r.', 'none', '8r.;12d', null, '5l', 'none', null, null, '2l'];
+    const odt = importOdt(await buildOdt(content, undefined, 'portrait', undefined, null, 'A4', sheet));
+    expect(pick(odt), 'ODT').toEqual(want);
+    const docx = importDocx(await buildDocx(content, undefined, 'portrait', undefined, null, 'A4', sheet));
+    expect(pick(docx), 'DOCX').toEqual(want);
+  });
+});
+
+describe('language in a style', () => {
+  it('is the language spell check and hyphenation read for a block without its own', () => {
+    putStyle(style('Lent German', {}, { lang: 'de-DE' }));
+    const editor = makeEditor(doc(p('Haus', { styleName: 'Lent German' }), p('house', { styleName: 'Lent German', lang: 'en-GB' })));
+    const blocks = [...editor.view.dom.children] as HTMLElement[];
+    expect(blocks.map((b) => b.getAttribute('lang'))).toEqual(['de-DE', 'en-GB']);
+    const nodes: N[] = [];
+    editor.state.doc.forEach((n) => nodes.push(n));
+    expect(nodes.map((n) => blockLangOf(n))).toEqual(['de', 'en-GB']);
+  });
+
+  it('survives ODT and DOCX, a block in another language keeping its own', async () => {
+    const sheet = JSON.parse(JSON.stringify(styleSheet()));
+    sheet.paragraph['Lent German'] = style('Lent German', {}, { lang: 'de-DE' });
+    sheet.paragraph['Lent Korean'] = style('Lent Korean', {}, { langAsian: 'ko-KR' });
+    const content = doc(p('a', { styleName: 'Lent German' }), p('b', { styleName: 'Lent German', lang: 'fr-FR' }), p('c', { styleName: 'Lent Korean' }), p('d'));
+    const pick = (r: N) => [r.styles.paragraph['Lent German']?.text.lang, r.styles.paragraph['Lent Korean']?.text.langAsian, r.styles.paragraph.Standard?.text.lang,
+      ...r.content.content.map((b: N) => b.attrs?.lang ?? null)];
+    const want = ['de-DE', 'ko-KR', undefined, null, 'fr-FR', null, null];
     const odt = importOdt(await buildOdt(content, undefined, 'portrait', undefined, null, 'A4', sheet));
     expect(pick(odt), 'ODT').toEqual(want);
     const docx = importDocx(await buildDocx(content, undefined, 'portrait', undefined, null, 'A4', sheet));

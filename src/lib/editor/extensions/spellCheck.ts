@@ -11,6 +11,7 @@ import { isPaginating } from './pageBreaks';
 import { highlightPlugin } from './highlights';
 import { ASIAN_SCRIPT_RE, HANGUL_WORD_RE } from '../../utils/script';
 import { detectLanguage } from '../../spell/detect.svelte';
+import { blockLangs, styleLangsKey } from './paragraphStyle';
 
 export { changedRanges, type Range };
 // dirty: what the edits since the last check touched, in the current document's positions.
@@ -42,8 +43,10 @@ export function langOf(node: PmNode, blockLang: DocumentLanguage | undefined, as
   return codeOf(node.marks.find((m) => m.type.name === 'textStyle')?.attrs, asian) ?? blockLang;
 }
 
+// The block's own language, else its paragraph style's (a block with either own slot set
+// is in its own language).
 export function blockLangOf(node: PmNode, asian = false): DocumentLanguage | undefined {
-  return codeOf(node.attrs, asian);
+  return codeOf(blockLangs(node), asian);
 }
 
 // What a textblock is checked in: its own language, else the one it is detected in.
@@ -237,9 +240,13 @@ export const SpellCheck = Extension.create({
           // Initial pass in case the checker is already loaded at mount.
           recheckAll();
 
+          // A paragraph style's language changes the dictionary of its blocks.
+          let langs = styleLangsKey();
           return {
             update(view, prevState) {
               if (!view.state.doc.eq(prevState.doc)) scheduleRecheck();
+              const now = styleLangsKey();
+              if (now !== langs) { langs = now; recheckAll(); }
             },
             destroy() {
               if (timer !== undefined) clearTimeout(timer);

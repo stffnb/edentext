@@ -686,6 +686,8 @@ const uk: Messages = {
     newStyle: 'Створити',
     custom: 'власний',
     inherited: 'успадковано',
+    language: 'Мова',
+    languageOfDocument: 'Мова документа',
     abstract: 'лише батьківський',
     parent: 'Успадковує від',
     nextStyle: 'Наступний стиль',

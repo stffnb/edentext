@@ -686,6 +686,8 @@ const el: Messages = {
     newStyle: 'Νέο',
     custom: 'προσαρμοσμένο',
     inherited: 'κληρονομείται',
+    language: 'Γλώσσα',
+    languageOfDocument: 'Γλώσσα εγγράφου',
     abstract: 'μόνο γονικό',
     parent: 'Βασίζεται σε',
     nextStyle: 'Στυλ επόμενης παραγράφου',

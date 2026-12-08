@@ -50,7 +50,21 @@ own as the same `data-keep-next`/`data-keep-lines`/`data-widow-control` (node de
 per top-level block, rebuilt on a sheet change). A heading keeps with the next block unless its
 style says `false`; both importers write that `false` for a heading style the file leaves without
 it. **Limits:** a block cannot turn keep-together or widow control back on over its style (the
-attrs hold only one state); page break before is not a style property yet.
+attrs hold only one state).
+
+**Lent properties.** Beyond CSS the same plugin lends a style's page break before
+(`pageBreakBefore`, ODF `fo:break-before`, DOCX `w:pageBreakBefore`) as `data-page-break-before`,
+its tab stops (`tabStops`, in the block attr's form) as `data-tab-stops` and its language
+(`text.lang`/`langAsian`, ODF `fo:language`, DOCX `w:lang`) as `lang`, which hyphenation reads.
+Code that meets a node without its editor asks `blockStyleOf` (the sheet of the editor last set
+up): the tab layout and ruler (`blockStops`), spell and grammar check and the status bar's
+language (`blockLangs`; a style's language change re-checks), `breaksBefore` for the toggle
+and the paragraph dialog. A block overrules with its own value: `breakBefore: 'none'` (ODF
+`fo:break-before="auto"`, DOCX `w:pageBreakBefore w:val="0"`), its own stop set, which replaces the
+style's as in ODF (`'none'` is an empty one; DOCX clears each inherited stop it lacks, the DOCX
+import adds and clears `w:tabs` along the chain as Word does), its own language. A style's
+`tabStops: 'none'` clears its parent's. **Limit:** an ODT `'none'` break or stop set is written
+on top-level blocks only; list items and cells carry the resolved values.
 
 Enter at the end of a block opens one in the style's `next` (`applyNextStyle`, run by the split in
 `pageBreak.ts`), a heading if that style has an outline level; no `next` means the style itself,

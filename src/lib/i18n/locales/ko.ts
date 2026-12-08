@@ -681,6 +681,8 @@ const ko: Messages = {
     newStyle: '새로 만들기',
     custom: '사용자 지정',
     inherited: '상속됨',
+    language: '언어',
+    languageOfDocument: '문서 언어',
     abstract: '상위 전용',
     parent: '기준 스타일',
     nextStyle: '다음 스타일',

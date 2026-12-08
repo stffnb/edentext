@@ -679,6 +679,8 @@ const zhHans: Messages = {
     newStyle: '新建',
     custom: '自定义',
     inherited: '继承',
+    language: '语言',
+    languageOfDocument: '文档语言',
     abstract: '仅作父级',
     parent: '继承自',
     nextStyle: '下一样式',

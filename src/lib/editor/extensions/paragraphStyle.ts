@@ -189,6 +189,19 @@ export function blockStyleOf(node: PMNode): ResolvedStyle {
   return resolveStyle(activeSheet(), blockStyleName(node));
 }
 
+// The paragraph styles' languages as one string, so a check that reads them knows when
+// the sheet changed them.
+export function styleLangsKey(): string {
+  return Object.values(activeSheet().paragraph).map((st) => `${st.name}\0${st.text.lang ?? ''}\0${st.text.langAsian ?? ''}`).join('\n');
+}
+
+// The languages a block is in: its own where it names one, else its paragraph style's.
+export function blockLangs(node: PMNode): Record<string, unknown> {
+  if (node.attrs.lang || node.attrs.langAsian || !node.isTextblock) return node.attrs;
+  const { lang, langAsian } = blockStyleOf(node).text;
+  return { lang: lang ?? null, langAsian: langAsian ?? null };
+}
+
 // Whether a page break stands before the block: its own 'page'/'column', else its style's
 // unless it says 'none'.
 export function breaksBefore(node: PMNode): boolean {

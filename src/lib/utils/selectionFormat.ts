@@ -7,7 +7,7 @@ import type { EditorView } from '@tiptap/pm/view';
 import { blockFontSize, DEFAULT_FONT_SIZE, type SizedBlock } from './fontSize';
 import { resolveStyle } from '../styles/styleSheet';
 import { styleSheet } from '../styles/sheet.svelte';
-import { blockStyleName } from '../editor/extensions/paragraphStyle';
+import { blockLangs, blockStyleName } from '../editor/extensions/paragraphStyle';
 import { ASIAN_SCRIPT_RE } from './script';
 import { asianLang, westLang } from '../storage/documentLanguage';
 
@@ -170,15 +170,15 @@ export function uniformLanguage(state: EditorState, doc: { west: string | null; 
   const { from, to, empty, $head } = state.selection;
   if (empty) {
     const run = (state.storedMarks ?? $head.marks()).find((m) => m.type.name === 'textStyle')?.attrs;
-    return ASIAN_SCRIPT_RE.test($head.nodeBefore?.text?.slice(-1) ?? '') ? asian(run, $head.parent.attrs) : west(run, $head.parent.attrs);
+    return ASIAN_SCRIPT_RE.test($head.nodeBefore?.text?.slice(-1) ?? '') ? asian(run, blockLangs($head.parent)) : west(run, blockLangs($head.parent));
   }
   const langs = new Set<string | null>();
   state.doc.nodesBetween(from, to, (node, pos, parent) => {
     if (!bearsMark(node as unknown as MarkedNode, 'textStyle')) return;
     const run = node.marks.find((m) => m.type.name === 'textStyle')?.attrs;
     const text = node.text?.slice(Math.max(0, from - pos), to - pos) ?? '';
-    if (!node.isText || /[^\s]/u.test(text.replace(new RegExp(ASIAN_SCRIPT_RE.source, 'gu'), ''))) langs.add(west(run, parent?.attrs));
-    if (ASIAN_SCRIPT_RE.test(text)) langs.add(asian(run, parent?.attrs));
+    if (!node.isText || /[^\s]/u.test(text.replace(new RegExp(ASIAN_SCRIPT_RE.source, 'gu'), ''))) langs.add(west(run, parent ? blockLangs(parent) : undefined));
+    if (ASIAN_SCRIPT_RE.test(text)) langs.add(asian(run, parent ? blockLangs(parent) : undefined));
   });
   return langs.size > 1 ? '' : langs.size ? [...langs][0] : doc.west;
 }
