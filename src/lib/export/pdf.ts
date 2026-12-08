@@ -31,6 +31,8 @@ import { controlText, type ContentControlAttrs } from '../editor/extensions/cont
 import { bakeFilter, bakeShapeShadow } from '../utils/pictureLook';
 import { docInfoText } from '../editor/extensions/docInfoField';
 import { withoutGroups } from '../utils/frameGroups';
+import { resolveStyle } from '../styles/styleSheet';
+import { fitInCell, keepHiddenText, sheetGroups, sheetLayout, type PerSheet } from './printLayout';
 
 const PAGE_GAP = 20; // must match pageBreaks.ts / editor.css --page-gap
 const PT = 72 / 96;  // CSS px @96dpi → PDF points
@@ -65,6 +67,8 @@ export interface PdfOptions {
   bookmarks?: boolean;
   /** Document properties and language for the PDF's info. */
   info?: PdfInfo;
+  /** Hidden text prints where the page shows it (formatting marks on); else it never does. */
+  hiddenText?: boolean;
 }
 
 type Run = { str: string; x: number; y: number; h: number }; // doc px, relative to .paper top-left
@@ -76,8 +80,9 @@ function pageDims(format: PageFormat, orientation: Orientation): { pageW: number
 
 // Off-screen, scale-1, theme-neutral copy of the live .paper. Rendered identically to
 // the editor (no print re-layout), so the raster + measured text positions agree.
-function buildClone(paper: HTMLElement, pageW: number, markup: boolean): { holder: HTMLElement; clone: HTMLElement; style: HTMLStyleElement } {
+function buildClone(paper: HTMLElement, pageW: number, markup: boolean, hidden = false): { holder: HTMLElement; clone: HTMLElement; style: HTMLStyleElement } {
   const clone = paper.cloneNode(true) as HTMLElement;
+  if (hidden && paper.classList.contains('show-formatting-marks')) keepHiddenText(clone, hidingStyles());
   clone.style.transform = 'none';
   clone.style.width = `${pageW}px`; // pin width so capture geometry can't drift on var inheritance
   clone.classList.remove('show-formatting-marks', 'field-shading', 'hf-editing');
@@ -309,7 +314,7 @@ export async function renderPages(opts: PdfOptions, scale = 2): Promise<{
   // The header/footer layer draws a window of pages; the capture takes them all.
   allPagesDrawn.on = true;
   await tick();
-  const { holder, clone, style } = buildClone(paper, paperW, opts.printMarkup !== false);
+  const { holder, clone, style } = buildClone(paper, paperW, opts.printMarkup !== false, opts.hiddenText);
   allPagesDrawn.on = false;
   document.head.appendChild(style);
   document.body.appendChild(holder);
@@ -704,42 +709,75 @@ export async function exportPdf(opts: PdfOptions): Promise<ArrayBuffer | undefin
   }
 }
 
-// Raster the document to A4 pages exactly as the editor renders them (tables, header/
+/** The named styles that hide their text, for a copy that prints hidden text. */
+export function hidingStyles(): { paragraph: string[]; character: string[] } {
+  const sheet = styleSheet();
+  const hiding = (names: string[], family: 'paragraph' | 'character') =>
+    names.filter((n) => resolveStyle(sheet, n, family).text.hidden === true);
+  return {
+    paragraph: hiding(Object.keys(sheet.paragraph), 'paragraph'),
+    character: hiding(Object.keys(sheet.character ?? {}), 'character'),
+  };
+}
+
+/** How File ▸ Print lays the chosen pages out (`printLayout.ts`). */
+export interface PrintSheets {
+  perSheet?: PerSheet;
+  /** The stack comes out last sheet first. */
+  reverse?: boolean;
+  grayscale?: boolean;
+}
+
+// Raster the document to its pages exactly as the editor renders them (tables, header/
 // footer, band masks included) and open the browser's print dialog — print or "Save as
-// PDF". Unlike the vector path it never re-paginates, so tables print intact.
-export async function printRaster(opts: PdfOptions): Promise<void> {
+// PDF". Unlike the vector path it never re-paginates, so tables print intact. `range`
+// picks the pages; the comment list follows only a print of every page.
+export async function printRaster(opts: PdfOptions & { sheets?: PrintSheets }): Promise<void> {
   // scale 3 (~288 dpi) for print: near typical printer resolution, sharper on paper
   // than the download's scale-2 raster — at no cost for printing (no file is kept).
-  const { images, boxes, scale, cleanup } = await renderPages(opts, 3);
+  const { images, boxes, pagesOut, scale, cleanup } = await renderPages(opts, 3);
   cleanup();
   const urls = images.map((b) => URL.createObjectURL(b));
   let imgs = urls;
-  const sheets = [...boxes];
+  const pages = pagesOut.map((i) => boxes[i]);
   const end = boxes[boxes.length - 1];
-  const comments = opts.printMarkup === false
+  const comments = opts.printMarkup === false || pagesOut.length < boxes.length
     ? [] : withAnchorPages(printedComments(opts.source), opts.source, boxes);
   if (comments.length) {
     const extra = (await renderCommentPages(opts, comments, end.width, end.height, scale)).images;
     imgs = imgs.concat(extra);
-    sheets.push(...extra.map(() => end));
+    pages.push(...extra.map(() => end));
   }
 
   const title = (opts.fileName ?? deriveFilename(opts.json)).replace(/\.(odt|pdf)$/i, '');
-  // Each paper size is a named page: an image takes its sheet's (`page`), which needs a
-  // print engine with named pages (Chromium); others print every page on the first one.
-  // Explicit cm sizes work for any format; explicit pt image dims pin one image a page.
-  const sizeOf = (b: PageBox) => `${b.width / PX_PER_CM}cm ${b.height / PX_PER_CM}cm`;
+  const perSheet = opts.sheets?.perSheet ?? 1;
+  const groups = sheetGroups(imgs.length, perSheet, opts.sheets?.reverse ?? false);
+  // Several pages to a sheet: the sheet is the first page's paper, each page fitted into its cell.
+  const multi = perSheet > 1 ? sheetLayout(pages[0], perSheet) : null;
+  const sheets = groups.map((g) => multi ?? pages[g[0]]);
+  // Each paper size is a named page: a sheet takes its own (`page`), which needs a
+  // print engine with named pages (Chromium); others print every sheet on the first one.
+  // Explicit cm sizes work for any format; explicit pt dims pin one sheet a page.
+  const sizeOf = (b: { width: number; height: number }) => `${b.width / PX_PER_CM}cm ${b.height / PX_PER_CM}cm`;
   const sizes = [...new Set(sheets.map(sizeOf))];
   const css = `
 @page { size: ${sizes[0]}; margin: 0; }
 ${sizes.map((size, i) => `@page sheet${i} { size: ${size}; margin: 0; }`).join('\n')}
 html, body { margin: 0; padding: 0; background: #fff; }
-img.pg { display: block; break-after: page; page-break-after: always; }
-img.pg:last-child { break-after: auto; page-break-after: auto; }
+.pg { display: block; position: relative; overflow: hidden; break-after: page; page-break-after: always; }
+.pg:last-child { break-after: auto; page-break-after: auto; }
+div.pg img { position: absolute; display: block; }
+${opts.sheets?.grayscale ? 'img { filter: grayscale(1); }' : ''}
 `;
-  const body = imgs.map((src, i) => {
-    const b = sheets[i];
-    return `<img class="pg" src="${src}" style="page: sheet${sizes.indexOf(sizeOf(b))};width: ${b.width * PT}pt; height: ${b.height * PT}pt">`;
+  const body = groups.map((g, k) => {
+    const b = sheets[k];
+    const frame = `page: sheet${sizes.indexOf(sizeOf(b))}; width: ${b.width * PT}pt; height: ${b.height * PT}pt`;
+    if (!multi) return `<img class="pg" src="${imgs[g[0]]}" style="${frame}">`;
+    const cells = g.map((i, c) => {
+      const r = fitInCell(pages[i], multi.cells[c]);
+      return `<img src="${imgs[i]}" style="left: ${r.x * PT}pt; top: ${r.y * PT}pt; width: ${r.width * PT}pt; height: ${r.height * PT}pt">`;
+    }).join('');
+    return `<div class="pg" style="${frame}">${cells}</div>`;
   }).join('');
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title>` +
     `<style>${css}</style></head><body>${body}</body></html>`;
