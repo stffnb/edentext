@@ -1594,7 +1594,8 @@
       const textFormat = textFormatOf(unsupportedType(bytes, name));
       if (textFormat) return await applyTextFile(bytes, textFormat, sourceName ?? '', !host && !asked);
       const { result, isDocx, isRtf } = await importBytes(bytes, name);
-      const macros = isRtf ? null : (await import('./lib/export/macros')).readMacros(bytes);
+      // With the feature hidden a file's macros are dropped, as before it (`features.ts`).
+      const macros = isRtf || !featureOn('macros') ? null : (await import('./lib/export/macros')).readMacros(bytes);
       if (macros) result.warnings.push(en.importWarn.macrosKept);
       const { content, error: bodyError } = repairContent(result.content, editor.schema);
       const zoneErrors: string[] = [];
@@ -1627,7 +1628,7 @@
       documentEpoch++;
       resetHistory();
       resetDocumentSettings();
-      if (!isRtf) void checkSignatures(bytes, documentEpoch);
+      if (!isRtf && featureOn('signatures')) void checkSignatures(bytes, documentEpoch);
       // Adopt the opened file's name as the document name (drives the save filename).
       if (templateName !== undefined) documentName = templateName;
       else if (sourceName) documentName = docNameOfFile(sourceName);
@@ -2700,7 +2701,7 @@
     // Re-register the restored document's embedded fonts so it renders in the right face;
     // registering sends 'loadingdone', which Editor.svelte re-paginates on. A file opened
     // while the store was still reading has its own, and registering would replace them.
-    void loadMacros().then((macros) => { docMacros ??= macros; });
+    if (featureOn('macros')) void loadMacros().then((macros) => { docMacros ??= macros; });
     void loadEmbeddedFonts().then((fonts) => {
       if (embeddedFonts().length) return;
       noteEmbeddedFonts(fonts.map((f) => f.family));
@@ -3102,9 +3103,11 @@
                 <button class="theme-option" data-cmd="browserDocuments" onclick={() => { exportMenuOpen = false; browserDocsOpen = true; }} role="menuitem">
                   <span>{t().browserDocs.title}</span>
                 </button>
+                {#if featureOn('versionHistory')}
                 <button class="theme-option" data-cmd="versionHistory" onclick={() => { exportMenuOpen = false; versionsOpen = true; }} role="menuitem">
                   <span>{t().browserDocs.versionsTitle}</span>
                 </button>
+                {/if}
               {/if}
               {#if templateOffer().save}
               <button class="theme-option" data-cmd="saveTemplate" onclick={handleSaveTemplate} role="menuitem">

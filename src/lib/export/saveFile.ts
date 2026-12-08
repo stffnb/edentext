@@ -48,9 +48,9 @@ const OPEN_PICKER_TYPES = [
   { description: 'Rich Text Format', accept: { 'application/rtf': ['.rtf'] } },
 ];
 
-// A master document (.odm) only while that feature shows (`features.ts`).
-const openPickerTypes = () => (featureOn('masterDocs') ? OPEN_PICKER_TYPES
-  : OPEN_PICKER_TYPES.map((p) => ({ ...p, accept: Object.fromEntries(Object.entries(p.accept).filter(([mime]) => mime !== ODM_MIME)) })));
+// A master document (.odm) and a macro-enabled one only while their feature shows (`features.ts`).
+const openPickerTypes = () => OPEN_PICKER_TYPES.map((p) => ({ ...p, accept: Object.fromEntries(Object.entries(p.accept)
+  .filter(([mime]) => (mime !== ODM_MIME || featureOn('masterDocs')) && ((mime !== DOCM_MIME && mime !== DOTM_MIME) || featureOn('macros')))) }));
 
 // showSaveFilePicker/showOpenFilePicker are not in lib.dom yet; reach them via casts.
 type WinFs = Window & {

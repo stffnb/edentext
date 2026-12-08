@@ -24,6 +24,7 @@
   import { LOCALES, LOCALE_LABELS, isLocale } from '../i18n/config';
   import { dockSide } from '../storage/panes.svelte';
   import { t, locale, setLocale } from '../i18n/i18n.svelte';
+  import { featureOn } from '../features';
   import { DATE_FORMATS, dateFormat, formatMoment, setDateFormat, type DateFormat } from '../storage/dateFormat.svelte';
   import { localeTag } from '../utils/dateTime';
   import { userName, setUserName } from '../storage/userName.svelte';
@@ -349,6 +350,7 @@
             <Toggle label={t().settings.grammar} checked={grammarEnabled()} onchange={setGrammarEnabled} />
           </div>
           <!-- A LanguageTool server for the other languages: the installation's, else one the user enters. -->
+          {#if featureOn('languageTool')}
           {#if grammarHost.server && (grammarHost.locked || !grammarServerSettings().server)}
             <div class="row sub">
               <div class="info"><div class="name">{t().grammar.server}</div><div class="desc">{t().grammar.fromHost(grammarHost.server, !!grammarHost.locked)}</div></div>
@@ -369,6 +371,7 @@
             <div class="row sub">
               <div class="info"><div class="desc" role="note">{t().grammar.serverNotice(grammarServerHost())}</div></div>
             </div>
+          {/if}
           {/if}
           {#if !dictationHostOff()}
           {@const service = dictationService()}

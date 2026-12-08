@@ -6,6 +6,8 @@ export const FEATURES = [
   'charts', 'shapes', 'wordArt', 'multiFrame',
   'mailMerge', 'masterDocs', 'variables', 'restrictEditing',
   'sourceLibrary', 'drawTable', 'fontFeatures', 'exportFormats',
+  'coverPage', 'versionHistory', 'signatures', 'macros',
+  'languageTool', 'blockSelect', 'printOptions',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 
@@ -26,6 +28,13 @@ export const FEATURE_COMMANDS: Record<Feature, readonly string[]> = {
   drawTable: ['drawTable', 'tableEraser'],
   fontFeatures: [],
   exportFormats: ['exportRtf', 'exportEpub'],
+  coverPage: ['coverPage'],
+  versionHistory: ['versionHistory'],
+  signatures: [],
+  macros: ['saveAsDocm'],
+  languageTool: [],
+  blockSelect: [],
+  printOptions: [],
 };
 
 /** CSS the assistant may write only while its feature is on (`ai/dialect.ts` strips it). */

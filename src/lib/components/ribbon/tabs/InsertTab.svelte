@@ -125,6 +125,7 @@
 </script>
 
 <RibbonGroup label={t().ribbon.groups.pages}>
+  {#if featureOn('coverPage')}
   <div class="rb-menu-wrap" use:clickOutside={'coverPage'}>
     <RibbonButton variant="big" icon="coverPage" cmd="coverPage" label={t().coverPage.title} title={hfActive ? t().toolbarExpanded.breaksNotInHf : t().coverPage.hint} caret disabled={!editor || !!hfActive} active={isMenuOpen('coverPage')} onclick={() => toggleMenu('coverPage')} />
     {#if isMenuOpen('coverPage')}
@@ -133,6 +134,7 @@
       </div>
     {/if}
   </div>
+  {/if}
   <RibbonButton
     variant="big"
     icon="pageBreak"

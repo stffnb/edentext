@@ -6,6 +6,7 @@
 import { hasGrammar, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
 import { hostGrammar } from '../storage/hostConfig.svelte';
 import { embedded } from '../embed/mode';
+import { featureOn } from '../features';
 import { reportLoadFailure } from '../utils/loadFailure';
 import { t } from '../i18n/i18n.svelte';
 import { GrammarServerError, LanguageToolClient, ltLanguage } from './languageTool';
@@ -148,6 +149,8 @@ export function grammarReady(): boolean {
 
 /** The LanguageTool server in use: the installation's when it locks it, else the user's own, else the installation's. */
 export function grammarServer(): { address: string; installation: boolean } | null {
+  // Hidden, English is checked by Harper alone (`features.ts`).
+  if (!featureOn('languageTool')) return null;
   const host = hostGrammar();
   const own = serverSettings.server.trim();
   if (own && !host.locked) return { address: own, installation: false };

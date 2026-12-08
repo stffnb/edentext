@@ -33,6 +33,13 @@ through the same generic controls as before.
 | `drawTable` | Draw Table and Eraser in the table picker |
 | `fontFeatures` | The character dialog's Font Features tab; the assistant's `font-feature-settings` |
 | `exportFormats` | RTF and EPUB in both File menus, PDF/A in the PDF dialog |
+| `coverPage` | Insert ▸ Cover Page (both chromes); a cover page in a document stays |
+| `versionHistory` | Version History in both File menus; the versions are still kept |
+| `signatures` | The signature check on open: no status, notice or save warning |
+| `macros` | Keeping macros: a file's macros are not read, so every save drops them as before the feature; `.docm`/`.dotm` leave the open dialogs |
+| `languageTool` | The LanguageTool server (Settings rows and its use, `grammarServer()` is null); English grammar stays Harper's |
+| `blockSelect` | Alt+drag block selection and its overview row; Alt+drag on a frame keeps its own drag |
+| `printOptions` | The print preview's page choice, pages per sheet, hidden text, grayscale and reverse; the preview itself, the only print path, stays and prints every page as laid out |
 
 Command ids per flag are `FEATURE_COMMANDS`, which `searchableCommands` drops; CSS per flag
 is `FEATURE_CSS`, which `normalizeAiHtml` strips from the model's HTML and CSS and

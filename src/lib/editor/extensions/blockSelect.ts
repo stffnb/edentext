@@ -4,6 +4,7 @@ import type { Node as PmNode } from '@tiptap/pm/model';
 import type { Mappable } from '@tiptap/pm/transform';
 import type { EditorView } from '@tiptap/pm/view';
 import { MultiRangeSelection } from '../multiSelection';
+import { featureOn } from '../../features';
 
 // Block (column) selection, Alt+drag (Option+drag on a Mac) as in both word processors: the
 // rectangle dragged takes, on every rendered line it crosses, the text between its two
@@ -114,7 +115,7 @@ export const BlockSelect = Extension.create({
         },
         handleDOMEvents: {
           mousedown(view, event) {
-            if (event.button !== 0 || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false;
+            if (event.button !== 0 || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !featureOn('blockSelect')) return false;
             // A picture, a box or a field keeps its own Alt/Option drag (a copy on a Mac).
             if ((event.target as HTMLElement | null)?.closest?.('[contenteditable="false"], img')) return false;
             const x0 = event.clientX, y0 = event.clientY;

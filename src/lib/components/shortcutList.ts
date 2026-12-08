@@ -1,12 +1,14 @@
 import type { Messages } from '../i18n/locales/en';
 import { sameKeys, shortcut, type ShortcutId } from '../editor/shortcuts';
+import type { Feature } from '../features';
 
 // The keyboard overview (Ctrl+/): every id of DEFAULT_SHORTCUTS under one group, beside
 // TipTap's own keys, which the table does not hold. `tests/unit/shortcuts.test.ts`
 // checks that no id is left out.
 
 type Label = (m: Messages) => string;
-export type ShortcutRow = { label: Label; id?: ShortcutId; combo?: string };
+/** `feature`: listed only while that hidden feature is on (`features.ts`). */
+export type ShortcutRow = { label: Label; id?: ShortcutId; combo?: string; feature?: Feature };
 export type ShortcutGroup = { title: Label; rows: ShortcutRow[] };
 
 const r = (id: ShortcutId, label: Label): ShortcutRow => ({ id, label });
@@ -29,7 +31,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     r('repeat', (m) => m.keys.repeat),
     r('pastePlain', (m) => m.contextMenu.pasteWithoutFormatting),
     r('overwriteMode', (m) => m.keys.overwrite),
-    own('Alt', (m) => m.keys.blockSelect),
+    { ...own('Alt', (m) => m.keys.blockSelect), feature: 'blockSelect' },
     r('find', (m) => m.ribbon.find),
     r('replace', (m) => m.ribbon.replace),
     r('findNext', (m) => m.keys.findNext),

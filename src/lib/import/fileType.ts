@@ -4,7 +4,7 @@
 import { cfbStreamNames } from '../crypto/protect';
 import en from '../i18n/locales/en';
 import type { TextFormat } from './textFormats';
-import { featureOn } from '../features';
+import { featureOn, type Feature } from '../features';
 
 export type UnsupportedType = 'doc' | 'office' | 'rtf' | 'pdf' | 'fodt' | 'html' | 'markdown' | 'text';
 
@@ -66,9 +66,13 @@ const DOCUMENT_MIMES = [
   'text/plain', 'text/markdown', 'text/html', 'application/rtf', 'text/rtf', 'application/msword',
 ];
 
-// A master document (.odm) only while that feature shows (`features.ts`).
-const MASTER = new Set(['.odm', 'application/vnd.oasis.opendocument.text-master']);
-const offered = (list: string[]) => (featureOn('masterDocs') ? list : list.filter((x) => !MASTER.has(x)));
+// A master document (.odm) and a macro-enabled one (.docm, .dotm) only while their feature
+// shows (`features.ts`): without it a .docm's macros would be dropped under its name.
+const GATED: Record<string, Feature> = {
+  '.odm': 'masterDocs', 'application/vnd.oasis.opendocument.text-master': 'masterDocs',
+  '.docm': 'macros', '.dotm': 'macros', 'application/vnd.ms-word.document.macroEnabled.12': 'macros', 'application/vnd.ms-word.template.macroEnabled.12': 'macros',
+};
+const offered = (list: string[]) => list.filter((x) => !(x in GATED) || featureOn(GATED[x]));
 
 export function openAccept(): string {
   return [...offered(DOCUMENT_EXTENSIONS), ...offered(DOCUMENT_MIMES)].join(',');

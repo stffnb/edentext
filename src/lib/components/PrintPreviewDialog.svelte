@@ -2,6 +2,7 @@
   import type { Editor } from '@tiptap/core';
   import { onDestroy, untrack } from 'svelte';
   import { t } from '../i18n/i18n.svelte';
+  import { featureOn } from '../features';
   import { isPaginating } from '../editor/extensions/pageBreaks';
   import { alignStrip, type PageBox } from '../utils/pageStrip';
   import { chapterLabels, copyPage } from './pageCopy';
@@ -162,6 +163,8 @@
         <button type="submit" class="primary go" data-print-go disabled={!chosen || busy}>{t().printPreview.print}</button>
         <p class="hint">{t().printPreview.dialogHint}</p>
 
+        <!-- Page choice and the sheet options are a hidden feature (`features.ts`): then every page prints as laid out. -->
+        {#if featureOn('printOptions')}
         <fieldset>
           <legend>{t().pdfExport.pages}</legend>
           <label><input type="radio" name="print-pages" value="all" bind:group={s.pages} onchange={() => (sheet = 0)} /> {t().pdfExport.all}</label>
@@ -179,23 +182,28 @@
           {#if badList}<p class="error" role="alert">{t().pdfExport.badRange(count)}</p>
           {:else if !chosen}<p class="error" role="alert">{t().printPreview.nothing}</p>{/if}
         </fieldset>
+        {/if}
 
         <fieldset>
           <legend>{t().printPreview.settings}</legend>
+          {#if featureOn('printOptions')}
           <label class="row">{t().printPreview.perSheet}
             <select bind:value={s.perSheet} onchange={() => (sheet = 0)} data-print-per-sheet>
               {#each PER_SHEET as n}<option value={n}>{t().printPreview.perSheetN(n)}</option>{/each}
             </select>
           </label>
+          {/if}
           <label class="row">{t().printPreview.markup}
             <select value={markupMode()} onchange={(e) => setMarkupMode((e.currentTarget as HTMLSelectElement).value as MarkupMode)}>
               {#each MARKUP_MODES as m}<option value={m}>{MODE_LABEL[m]()}</option>{/each}
             </select>
           </label>
           <label title={t().revisions.printMarkupHint}><input type="checkbox" checked={printMarkup()} onchange={(e) => setPrintMarkup((e.currentTarget as HTMLInputElement).checked)} /> {t().revisions.printMarkup}</label>
+          {#if featureOn('printOptions')}
           <label><input type="checkbox" bind:checked={s.hiddenText} data-print-hidden /> {t().printPreview.hiddenText}</label>
           <label><input type="checkbox" bind:checked={s.grayscale} data-print-gray /> {t().printPreview.grayscale}</label>
           <label><input type="checkbox" bind:checked={s.reverse} data-print-reverse /> {t().printPreview.reverse}</label>
+          {/if}
         </fieldset>
         {#if commentsFollow}<p class="hint">{t().printPreview.commentsAfter}</p>{/if}
         <span class="spacer"></span>

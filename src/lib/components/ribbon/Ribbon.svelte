@@ -325,9 +325,11 @@
             <button data-cmd="browserDocuments" onclick={() => run(onBrowserDocuments)}>
               <Icon name="folder" size={16} />{t().browserDocs.title}
             </button>
+            {#if featureOn('versionHistory')}
             <button data-cmd="versionHistory" onclick={() => run(onVersionHistory)}>
               <Icon name="folder" size={16} />{t().browserDocs.versionsTitle}
             </button>
+            {/if}
           {/if}
           <hr />
           {/if}
