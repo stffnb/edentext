@@ -1134,7 +1134,7 @@ dialog, [popover][role='dialog'] {
 }
 
 /* Docked side panes and the rulers too, on the chrome colour the ribbon and status bar share. */
-.ai-pane, .navigator-pane, .comments-pane, .revisions-pane, .ruler, .vruler {
+.ai-pane, .navigator-pane, .comments-pane, .revisions-pane, .a11y-pane, .chat-pane, .ruler, .vruler {
   --color-surface: var(--w-chrome);
   --color-toolbar-bg: var(--w-chrome);
   --color-border: var(--w-border);
