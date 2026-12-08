@@ -3,7 +3,7 @@
 // shape (`expectedOptions`/`importedOptions`) so a round trip compares field by field.
 import { builtinStyleSheet, resolveStyle, type StyleSheet, type Style, type ParaProps, type TextProps } from '../src/lib/styles/styleSheet';
 import { DEFAULT_OUTLINE_LEVEL, MAX_OUTLINE_LEVELS, type OutlineNumbering } from '../src/lib/styles/outlineNumbering';
-import { EMPTY_HF_SET, HF_DISTANCE_CM, type HfSet, type HfDoc } from '../src/lib/storage/headerFooter';
+import { EMPTY_HF_SET, HF_DISTANCE_CM, linkZones, type HfSet, type HfDoc } from '../src/lib/storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, type NoteSettings } from '../src/lib/storage/noteSettings';
 import { EMPTY_PAGE_DECOR, type PageDecor } from '../src/lib/storage/pageDecor';
 import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../src/lib/storage/lineNumbering';
@@ -16,7 +16,7 @@ import type { Orientation } from '../src/lib/storage/pageOrientation';
 import type { SpacingModel } from '../src/lib/storage/spacingModel';
 import type { HfExport } from '../src/lib/export/odt';
 import type { OdtImportResult } from '../src/lib/import/odt';
-import { genDoc, featureRng, pick, int, maybe, type Rng } from './fuzzDoc';
+import { genDoc, featureRng, pick, int, maybe, mulberry32, type Rng } from './fuzzDoc';
 import { normalize } from './normalize';
 
 const odfOf = (code: string) => LANGUAGES.find((l) => l.code === code)!.odf;
@@ -164,7 +164,18 @@ function section(r: Rng): HfSet {
   if (maybe(r, 0.15)) s.pageNumberFormat = pick(r, ['i', 'I', 'a', 'A']);
   if (maybe(r, 0.15)) s.distances = { header: pick(r, [0.6, 1]), footer: pick(r, [0.6, 1]) };
   if (maybe(r, 0.15)) s.startsOn = pick(r, ['odd', 'even']);
+  sectionLook(s);
   return s;
+}
+
+// Drawn after the fixed seeds' options: vertical alignment, Link to previous, a gutter.
+let secRng: Rng = () => 0.5;
+function sectionLook(s: HfSet): void {
+  const g = secRng;
+  if (maybe(g, 0.2)) s.vAlign = pick(g, ['center', 'bottom', 'both'] as const);
+  if (maybe(g, 0.2)) s.headerLinked = true;
+  if (maybe(g, 0.2)) s.footerLinked = true;
+  if (s.margins && maybe(g, 0.3)) s.margins = { ...s.margins, left: s.margins.left + 1, gutter: 1 };
 }
 
 function genHf(r: Rng, nSections: number): HfExport | undefined {
@@ -179,7 +190,7 @@ function genHf(r: Rng, nSections: number): HfExport | undefined {
   // Distances stay under the smallest margin (the export clamps them there).
   if (top.header && maybe(r, 0.4)) hf.headerDistanceCm = pick(r, [0.8, 1]);
   if (top.footer && maybe(r, 0.4)) hf.footerDistanceCm = pick(r, [0.8, 1]);
-  if (nSections > 1) hf.sections = [top, ...Array.from({ length: nSections - 1 }, () => section(r))];
+  if (nSections > 1) hf.sections = linkZones([top, ...Array.from({ length: nSections - 1 }, () => section(r))]);
   return hf;
 }
 
@@ -262,12 +273,17 @@ function usedStyles(doc: N, sheet: StyleSheet, names: string[]): string[] {
 }
 
 export function genCase(r: Rng): { doc: N; opts: FuzzOptions } {
+  secRng = mulberry32(49979687);
   const { sheet, names } = genStyles(r);
   const doc = genDoc(r, names);
   styleExtras(sheet, names, featureRng());
   const nSections = 1 + doc.content.filter((b: N) => b.attrs?.sectionBreak).length;
   const carrier = doc.content.some((b: N) => b.type === 'paragraph' || b.type === 'heading');
   const opts = genOptions(r, sheet, nSections, carrier);
+  // a section opening on a side opens a page (setSectionStart), never continuous
+  doc.content.filter((b: N) => b.attrs?.sectionBreak).forEach((b: N, i: number) => {
+    if (opts.hf?.sections?.[i + 1]?.startsOn) b.attrs.breakBefore = 'page';
+  });
   return { doc, opts: { ...opts, userStyles: usedStyles(doc, sheet, names) } };
 }
 
@@ -283,7 +299,8 @@ const noColwidth = (n: N): N => {
 };
 const zoneDoc = (d: HfDoc | undefined): N => (d ? normalize(noColwidth(structuredClone(d))) : null);
 const marginsOf = (m: PageMargins | null | undefined): N =>
-  m ? { top: m.top, bottom: m.bottom, left: m.left, right: m.right, ...(m.mirrored ? { mirrored: true } : {}) } : null;
+  m ? { top: m.top, bottom: m.bottom, left: m.left, right: m.right, ...(m.mirrored ? { mirrored: true } : {}),
+    ...(m.gutter ? { gutter: m.gutter } : {}) } : null;
 
 // The document's page setup, which fills whatever a section has none of its own.
 type DocSetup = {
@@ -300,7 +317,10 @@ function hfSet(s: Partial<HfSet> | undefined, index: number, doc: DocSetup): N {
     differentFirstPage: !!z.differentFirstPage, differentOddEven: !!z.differentOddEven };
   if (out.differentFirstPage) { out.headerFirst = zoneDoc(z.headerFirst); out.footerFirst = zoneDoc(z.footerFirst); }
   if (out.differentOddEven) { out.headerEven = zoneDoc(z.headerEven); out.footerEven = zoneDoc(z.footerEven); }
-  const has = { header: !!(z.header || z.headerFirst || z.headerEven), footer: !!(z.footer || z.footerFirst || z.footerEven) };
+  // a variant counts where its flag shows it (a linked set holds the previous one's too)
+  const first = z.differentFirstPage, even = z.differentOddEven;
+  const has = { header: !!(z.header || (first && z.headerFirst) || (even && z.headerEven)),
+    footer: !!(z.footer || (first && z.footerFirst) || (even && z.footerEven)) };
   // Mirroring is the document's, whichever margins a section has of its own.
   const margins = z.margins ?? doc.margins;
   Object.assign(out, {
@@ -311,6 +331,8 @@ function hfSet(s: Partial<HfSet> | undefined, index: number, doc: DocSetup): N {
     footerDist: has.footer ? z.distances?.footer ?? doc.footerDist : null,
     pageNumberStart: index > 0 ? z.pageNumberStart ?? null : null,
     startsOn: index > 0 ? z.startsOn ?? null : null,
+    vAlign: z.vAlign ?? null,
+    headerLinked: index > 0 && !!z.headerLinked, footerLinked: index > 0 && !!z.footerLinked,
   });
   return out;
 }
@@ -397,6 +419,65 @@ export function docWideOddEven(canon: N): N {
   }
   return canon;
 }
+
+// ODF has no "Link to previous": the import reads a section whose headers (footers) all
+// equal the previous section's, not all empty, as linked (import/odt.ts linkedSections).
+export function odtLinks(canon: N): N {
+  const kinds = [['headerLinked', ['header', 'headerFirst', 'headerEven']], ['footerLinked', ['footer', 'footerFirst', 'footerEven']]] as const;
+  canon.sections.forEach((s: N, i: number) => {
+    if (!i) return;
+    const prev = canon.sections[i - 1];
+    for (const [flag, keys] of kinds) {
+      s[flag] = keys.some((k) => prev[k] != null) && keys.every((k) => JSON.stringify(s[k] ?? null) === JSON.stringify(prev[k] ?? null));
+    }
+  });
+  return canon;
+}
+
+// A linked section's zones are the previous section's as the file shows them, once
+// docWideOddEven gave that one its even pages.
+export function relink(canon: N): N {
+  canon.sections.forEach((s: N, i: number) => {
+    if (!i) return;
+    const prev = canon.sections[i - 1];
+    if (s.headerLinked) for (const k of ['header', 'headerFirst', 'headerEven']) if (k in s) s[k] = prev[k] ?? null;
+    if (s.footerLinked) for (const k of ['footer', 'footerFirst', 'footerEven']) if (k in s) s[k] = prev[k] ?? null;
+    // a zone the link brought along is set off the edge as the section sets its own
+    for (const z of ['header', 'footer']) {
+      const dist = `${z}Dist`;
+      if (s[dist] == null && [z, `${z}First`, `${z}Even`].some((k) => s[k] != null)) s[dist] = prev[dist];
+    }
+  });
+  return canon;
+}
+
+// Each top-level block opening a section, with how it starts.
+const openers = (doc: N): N[] => (doc.content ?? []).filter((b: N) => b.attrs?.sectionBreak);
+// ODF starts a page wherever a section switches master pages: a continuous opener comes
+// back as a page break there (export.md). Takes that reading into `expected`.
+export function odtOpeners(expected: N, imported: N): N {
+  const got = openers(imported);
+  openers(expected).forEach((b, i) => {
+    if (!b.attrs.breakBefore && got[i]?.attrs?.breakBefore === 'page') b.attrs.breakBefore = 'page';
+  });
+  return expected;
+}
+// Every opener a page start, for comparing two readings that differ only there.
+export function pageOpeners(doc: N): N {
+  for (const b of openers(doc)) b.attrs.breakBefore = 'page';
+  return doc;
+}
+// How a DOCX section opens (export/docx.ts): on a new page where its first block breaks
+// one, it opens on a side, restarts the numbering or changes the paper; else continuous.
+export function docxOpenerStarts(doc: N, o: FuzzOptions): string[] {
+  const sets = o.hf?.sections ?? [];
+  const paper = (i: number) => `${sets[i]?.format ?? o.pageFormat}/${sets[i]?.orientation ?? o.orientation}`;
+  return openers(doc).map((b, k) => {
+    const s = sets[k + 1];
+    return b.attrs.breakBefore === 'page' || s?.startsOn || s?.pageNumberStart != null || paper(k + 1) !== paper(k) ? 'page' : '-';
+  });
+}
+export const openerStarts = (doc: N): string[] => openers(doc).map((b) => (b.attrs.breakBefore === 'page' ? 'page' : '-'));
 
 // Drops the paths a format cannot carry (`a.b`, `sections.*.c`) from a canonical reading.
 export function omit(canon: N, paths: readonly string[]): N {

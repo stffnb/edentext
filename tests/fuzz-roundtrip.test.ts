@@ -7,9 +7,10 @@ import { buildOdt } from '../src/lib/export/odt';
 import { importOdt } from '../src/lib/import/odt';
 import { buildDocx } from '../src/lib/export/docx';
 import { importDocx } from '../src/lib/import/docx';
-import { normalize, firstDiff, smallestStrut, stripFontHoist, stripBoxGrowth, stripBreakSpace, odtEffectFallback, effectRuns } from './normalize';
+import { normalize, firstDiff, smallestStrut, stripFontHoist, stripBoxGrowth, stripBreakSpace, odtEffectFallback, effectRuns, stripPlainCellFormat, stripShapeGrowth } from './normalize';
 import { mulberry32 } from './fuzzDoc';
-import { genCase, exportArgs, expectedOptions, importedOptions, diffLoose, omit, DOCX_LOSSY, docWideOddEven, ownSize } from './fuzzOptions';
+import { genCase, exportArgs, expectedOptions, importedOptions, diffLoose, omit, DOCX_LOSSY, docWideOddEven, ownSize,
+  odtLinks, relink, odtOpeners, pageOpeners, docxOpenerStarts, openerStarts } from './fuzzOptions';
 import { hasXmllint, validateOdt, validateDocx } from './schemaValidate';
 import { getSchema } from '@tiptap/core';
 import { extensions } from '../src/lib/editor/extensions';
@@ -27,9 +28,9 @@ const FROM = Number(process.env.FUZZ_FROM ?? 1);
 // The schema leg pays ~0.7s of xmllint per seed, so it takes fewer by default.
 const SCHEMA_SEEDS = Number(process.env.SCHEMA_SEEDS ?? Math.min(SEEDS, 20));
 
-// What ODT has no place for among the options: nothing so far (DOCX_LOSSY lists Word's);
-// its content losses are odtEffectFallback's.
-const ODT_LOSSY: string[] = [];
+// What ODT has no place for among the options: a section's vertical alignment
+// (LibreOffice keeps none; DOCX_LOSSY lists Word's); its content losses are odtEffectFallback's.
+const ODT_LOSSY: string[] = ['sections.*.vAlign'];
 
 describe('fuzz round-trip: editor → buildOdt → importOdt', () => {
   it(`${SEEDS} seeded random documents come back identical`, async () => {
@@ -38,10 +39,11 @@ describe('fuzz round-trip: editor → buildOdt → importOdt', () => {
       const doc = editorForm(raw);
       const res = importOdt(await buildOdt(doc, ...exportArgs(opts)));
       expect.soft(res.warnings, `seed ${seed}: warnings`).toEqual([]);
-      const expected = normalize(smallestStrut(structuredClone(doc), ownSize(opts.styles)));
-      const diff = firstDiff(stripFontHoist(odtEffectFallback(expected)), stripFontHoist(normalize(res.content)));
+      const got = normalize(res.content);
+      const expected = odtOpeners(stripShapeGrowth(normalize(smallestStrut(structuredClone(doc), ownSize(opts.styles)))), got);
+      const diff = firstDiff(stripFontHoist(odtEffectFallback(expected)), stripFontHoist(got));
       expect.soft(diff, `seed ${seed}: content`).toBeNull();
-      const optDiff = diffLoose(omit(expectedOptions(opts), ODT_LOSSY), omit(importedOptions(res, opts), ODT_LOSSY));
+      const optDiff = diffLoose(odtLinks(omit(expectedOptions(opts), ODT_LOSSY)), omit(importedOptions(res, opts), ODT_LOSSY));
       expect.soft(optDiff, `seed ${seed}: options`).toBeNull();
     }
   }, 600_000);
@@ -66,11 +68,13 @@ describe('fuzz round-trip: editor → buildOdt → importOdt', () => {
       const viaOdt = importOdt(await buildOdt(doc, ...exportArgs(opts))).content;
       const res = importDocx(await buildDocx(doc, ...exportArgs(opts)));
       const styleBreaks = (name: string) => resolveStyle(opts.styles, name).para.pageBreakBefore === true;
-      const diff = firstDiff(stripBreakSpace(stripColwidth(stripFontHoist(normalize(viaOdt))), styleBreaks),
-        stripBreakSpace(stripBoxGrowth(stripColwidth(stripFontHoist(odtEffectFallback(normalize(res.content))))), styleBreaks));
+      // where the two start a section's page is held against each format's own rule
+      const diff = firstDiff(pageOpeners(stripPlainCellFormat(stripBreakSpace(stripBoxGrowth(stripColwidth(stripFontHoist(normalize(viaOdt)))), styleBreaks))),
+        pageOpeners(stripBreakSpace(stripBoxGrowth(stripColwidth(stripFontHoist(odtEffectFallback(normalize(res.content))))), styleBreaks)));
       expect.soft(diff, `seed ${seed}: ODT vs DOCX import`).toBeNull();
+      expect.soft(openerStarts(res.content), `seed ${seed}: DOCX section starts`).toEqual(docxOpenerStarts(doc, opts));
       expect.soft(firstDiff(effectRuns(normalize(doc)), effectRuns(normalize(res.content))), `seed ${seed}: DOCX text effects`).toBeNull();
-      const optDiff = diffLoose(docWideOddEven(omit(expectedOptions(opts), DOCX_LOSSY)),
+      const optDiff = diffLoose(relink(docWideOddEven(omit(expectedOptions(opts), DOCX_LOSSY))),
         omit(importedOptions(res, opts), DOCX_LOSSY));
       expect.soft(optDiff, `seed ${seed}: DOCX options`).toBeNull();
     }

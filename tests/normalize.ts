@@ -219,6 +219,28 @@ export function stripBoxGrowth(node: any): any {
   return node;
 }
 
+// Word has no number format for a plain cell, only a formula field's picture: a .docx
+// keeps such a cell's text alone. DOCX legs compare without it.
+export function stripPlainCellFormat(node: any): any {
+  if (node?.attrs?.cellFormat && !node.attrs.formula) {
+    delete node.attrs.cellFormat;
+    if (!Object.keys(node.attrs).length) delete node.attrs;
+  }
+  for (const c of node?.content ?? []) stripPlainCellFormat(c);
+  return node;
+}
+
+// ODF says whether a drawn shape grows only for a plain rectangle: any other outline is
+// written and read back growing (LibreOffice grows none, and writes a zero minimum on all).
+export function stripShapeGrowth(node: any): any {
+  const a = node?.attrs;
+  if (node?.type === 'textBox' && a?.fixedHeight && (a.shapePath || a.shapePreset || (a.shapeKind && a.shapeKind !== 'textbox'))) {
+    delete a.fixedHeight;
+  }
+  for (const c of node?.content ?? []) stripShapeGrowth(c);
+  return node;
+}
+
 // The editor writes Word's 2013 layout, which opens a page a paragraph breaks itself onto
 // without its space above; the import reads that back as a 0. DOCX legs compare without it.
 // `styleBreaks` names the paragraph styles that break the page themselves.

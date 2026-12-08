@@ -144,7 +144,12 @@ function paraAttrs(r: Rng, indents: boolean, top: boolean): N | null {
   if (top && maybe(r, 0.05)) attrs.breakBefore = 'page';
   // A section break is a page break as well: naming a master page breaks the page in
   // ODF, and the DOCX sectPr is a nextPage one.
-  if (top && maybe(r, 0.06)) { attrs.sectionBreak = true; attrs.breakBefore = 'page'; }
+  if (top && maybe(r, 0.06)) {
+    attrs.sectionBreak = true;
+    // a continuous section opens on the page it falls on
+    attrs.breakBefore = maybe(geoRng, 0.3) ? null : 'page';
+    if (!attrs.breakBefore) delete attrs.breakBefore;
+  }
   // Paragraph box: shading and/or rule lines (ParaStyle carries them into cells/lists).
   if (maybe(r, 0.08)) {
     if (maybe(r, 0.6)) attrs.backgroundColor = pick(r, ['#CCFFFF', '#FFE0E0']);
@@ -293,6 +298,7 @@ function paragraph(r: Rng, indents = true, top = false): N {
       if (img.wrap === 'topBottom' && maybe(r, 0.3)) img.wrapOffsetY = 1.5;
     }
     pictureLook(img);
+    pictureGeometry(img, top);
     body.push({ type: 'image', attrs: img });
   }
   return { type: 'paragraph', ...(attrs ? { attrs } : {}), content: body };
@@ -310,6 +316,24 @@ function pictureLook(img: N): void {
   if (maybe(l, 0.12)) img.contrast = pick(l, [30, -20]);
   if (maybe(l, 0.12)) img.shadow = PICTURE_SHADOW;
   if (maybe(l, 0.1)) img.colorMode = pick(l, ['greyscale', 'mono', 'watermark']);
+}
+
+// A picture's crop, free angle and run-through placement (Position, crop fields), on a
+// stream of their own. Crop shares on a hundredth grid; angles whole degrees.
+function pictureGeometry(img: N, top: boolean): void {
+  const g = geoRng;
+  if (maybe(g, 0.15)) {
+    img.crop = pick(g, [{ l: 0.1, t: 0, r: 0.2, b: 0 }, { l: 0, t: 0.25, r: 0, b: 0.05 }, { l: 0.05, t: 0.1, r: 0.15, b: 0.2 }]);
+    img.src = PNG_1CM; // fo:clip is a length of the picture's own size, kept to 0.01mm
+  }
+  if (maybe(g, 0.1)) img.rotation = pick(g, [30, 315, 12]);
+  // in front of or behind the text, placed by its offsets from the column and paragraph
+  if (top && !img.wrap && maybe(g, 0.12)) {
+    img.wrap = 'through';
+    img.inFront = maybe(g, 0.5);
+    img.wrapOffset = pick(g, [1.5, 4.25]);
+    img.wrapOffsetY = pick(g, [0.5, 2]);
+  }
 }
 
 // px multiples of 48 map to whole-hundredth cm and back without rounding drift.
@@ -334,6 +358,7 @@ function textBox(r: Rng): N {
     if (maybe(r, 0.5)) attrs.strokeWidthPt = 2;
   }
   if (maybe(r, 0.12)) attrs.textVertical = true;
+  boxLook(attrs);
   // floats like an image; dist beside a side wrap only (as there)
   if (maybe(r, 0.3)) {
     attrs.wrap = pick(r, ['left', 'right', 'topBottom']);
@@ -346,6 +371,20 @@ function textBox(r: Rng): N {
   for (const k of kids) if (k.attrs?.dropCap) delete k.attrs.dropCap;
   // A box is inline, so it rides a paragraph of its own.
   return { type: 'paragraph', content: [{ type: 'textBox', attrs, content: kids }] };
+}
+
+// A box's look as Shape Format sets it: gradient, transparency, shadow, inner margin,
+// grow with text and a dashed outline.
+function boxLook(attrs: N): void {
+  const g = geoRng;
+  if (attrs.fillColor && maybe(g, 0.2)) {
+    attrs.fillGradient = { angle: 180, stops: [{ pos: 0, color: attrs.fillColor }, { pos: 1, color: '#FFFFFF' }] };
+  }
+  if (attrs.fillColor && maybe(g, 0.15)) attrs.fillOpacity = pick(g, [0.5, 0.25]);
+  if (maybe(g, 0.15)) attrs.shadow = PICTURE_SHADOW;
+  if (maybe(g, 0.15)) attrs.paddingCm = pick(g, [0, 0.5]);
+  if (maybe(g, 0.15)) attrs.fixedHeight = true;
+  if (attrs.strokeColor && maybe(g, 0.15)) attrs.strokeDash = pick(g, ['dot', 'dash', 'dashDot']);
 }
 
 // A generated index. Both importers return an empty entry cache (the node view refills
@@ -480,6 +519,9 @@ function list(r: Rng, kind: 'bulletList' | 'orderedList', depth: number,
 // A tiny valid PNG; only its bytes matter for the round-trip (no image decoding).
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwaDgAAAKEAYEml6crAAAAAElFTkSuQmCC';
 
+// 100 px at 100 px/cm (pHYs): one centimetre square, so a crop share is a whole length.
+const PNG_1CM = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGQAAABkCAIAAAD/gAIDAAAACXBIWXMAACcQAAAnEAGUaVEZAAAAoUlEQVR42u3QMQ0AAAgDsAmb/yALC3w8TaqgmZajKJAlS5YsWbIUyJIlS5YsWQpkyZIlS5YsBbJkyZIlS5YCWbJkyZIlS4EsWbJkyZKlQJYsWbJkyVIgS5YsWbJkKZAlS5YsWbIUyJIlS5YsWQpkyZIlS5YsBbJkyZIlS5YCWbJkyZIlS4EsWbJkyZKlQJYsWbJkyVIgS5YsWbJkKZAl69sCV9fW0Q6QbmMAAAAASUVORK5CYII=';
+
 // A styled table as the editor authors it: name + look on the table, the style's fill,
 // borders and `region` materialized onto the cells (paintTable). Both importers
 // re-derive the regions and suppress the baked region text against them.
@@ -543,15 +585,28 @@ function table(r: Rng): N {
         return { type: 'tableCell', attrs,
           content: [{ type: 'paragraph', content: [{ type: 'text', text: String(int(r, 1, 99)) }] }] };
       }
+      cellLook(attrs);
+      if (maybe(geoRng, 0.06)) {
+        // a number format on a plain number cell (Table Properties' Number format), its
+        // text as the format shows the value in any language the case picks
+        attrs.cellFormat = pick(geoRng, ['int', 'percent']);
+        const n = int(geoRng, 1, 999);
+        return { type: 'tableCell', attrs,
+          content: [{ type: 'paragraph', content: [{ type: 'text', text: attrs.cellFormat === 'percent' ? `${n}%` : String(n) }] }] };
+      }
       return { type: 'tableCell', attrs, content: [paragraph(r)] };
     });
     const rowAttrs: N | null = maybe(r, 0.1) ? { rowHeight: pick(r, [40, 64]) } : null;
+    if (rowAttrs && maybe(geoRng, 0.4)) rowAttrs.fixedHeight = true;
     return { type: 'tableRow', ...(rowAttrs ? { attrs: rowAttrs } : {}), content: cells };
   });
   const attrs: N = {};
   if (maybe(r, 0.12)) attrs.marginLeft = pick(r, [1.5, 2.25]);
   if (maybe(r, 0.12)) attrs.marginRight = 1.5;
   if (maybe(r, 0.1)) attrs.cellPadding = [0.1, 0.3, 0.1, 0.3];
+  if (maybe(geoRng, 0.12)) attrs.autofit = pick(geoRng, ['content', 'window']);
+  // fitting the window takes the table to the column's edges (measureAutofit)
+  if (attrs.autofit === 'window') { delete attrs.marginLeft; delete attrs.marginRight; }
   // leading rows repeated on every page: true for one, a count for more (headerRows.ts)
   // (their cells header cells, as the editor's command makes them and both importers read them)
   if (!vMerge && maybe(lookRng, 0.15)) {
@@ -559,6 +614,14 @@ function table(r: Rng): N {
     for (const row of rows.slice(0, attrs.repeatHeader === true ? 1 : 2)) for (const c of row.content) c.type = 'tableHeader';
   }
   return { type: 'table', ...(Object.keys(attrs).length ? { attrs } : {}), content: rows };
+}
+
+// A cell's diagonal lines and a side in another line style (Table Properties ▸ Borders).
+function cellLook(attrs: N): void {
+  const g = geoRng;
+  if (maybe(g, 0.06)) attrs.diagonalDown = '0.5pt solid #000000';
+  if (maybe(g, 0.04)) attrs.diagonalUp = '1pt dashed #FF0000';
+  if (maybe(g, 0.08)) attrs.borderLeft = pick(g, ['1pt dotted #0070C0', '2.25pt double #000000', '1.5pt dashed #00B050']);
 }
 
 // Roman labels for endnotes match the importer's default numbering.
@@ -572,12 +635,15 @@ let lookRng: Rng = mulberry32(1);
 let featRng: Rng = mulberry32(1);
 // The feature stream where genDoc left it: options drawn after the seeds were fixed.
 export const featureRng = (): Rng => featRng;
+// Frame geometry, box and table looks, section starts: drawn after lookRng's attrs.
+let geoRng: Rng = mulberry32(1);
 
 export function genDoc(r: Rng, styleNames: string[] = []): N {
   fxRng = mulberry32(7919);
   w14Rng = mulberry32(104729);
   lookRng = mulberry32(15485863);
   featRng = mulberry32(32452843);
+  geoRng = mulberry32(67867967);
   bmNames = [];
   commentSeq = 0;
   revSeq = 0;

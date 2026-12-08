@@ -9,9 +9,9 @@ import { join } from 'node:path';
 import { buildOdt } from '../src/lib/export/odt';
 import { buildDocx } from '../src/lib/export/docx';
 import { importOdt } from '../src/lib/import/odt';
-import { normalize, smallestStrut, stripFontHoist, unhoist, odtEffectFallback } from './normalize';
+import { normalize, smallestStrut, stripFontHoist, unhoist, odtEffectFallback, stripShapeGrowth } from './normalize';
 import { mulberry32 } from './fuzzDoc';
-import { genCase, exportArgs, expectedOptions, importedOptions, diffLoose, omit, DOCX_LOSSY, docWideOddEven, ownSize, type FuzzOptions } from './fuzzOptions';
+import { genCase, exportArgs, expectedOptions, importedOptions, diffLoose, omit, DOCX_LOSSY, docWideOddEven, ownSize, odtLinks, odtOpeners, relink, type FuzzOptions } from './fuzzOptions';
 
 type N = any;
 type Fmt = 'odt' | 'docx';
@@ -23,7 +23,8 @@ const SOFFICE = (() => { try { execSync('command -v soffice', { stdio: 'ignore' 
 
 // What LibreOffice's DOCX reader has no place for beyond Word's own list: fold marks are
 // our construct, and heading numbering comes back as list styles on the heading styles.
-const LOSSY: Record<Fmt, string[]> = { odt: [], docx: [...DOCX_LOSSY, 'foldMarks', 'outline', 'spacingAtPageStart'] };
+// Neither keeps a section's vertical alignment.
+const LOSSY: Record<Fmt, string[]> = { odt: ['sections.*.vAlign'], docx: [...DOCX_LOSSY, 'foldMarks', 'outline', 'spacingAtPageStart', 'sections.*.vAlign'] };
 
 // One soffice call per batch: a cold start costs seconds, a document milliseconds. Its
 // own profile, so a LibreOffice the user has open does not swallow the call.
@@ -64,9 +65,20 @@ function loNoise(node: N, fmt: Fmt): N {
       const word = /^\s*\S+/u.exec(node.content?.[0]?.text ?? '');
       a[k] = { ...(v as N), length: word ? [...word[0]].length : 0 };
     }
+    // a lasting autofit rides our own namespace; its DOCX reader keeps no diagonal line or
+    // picture transparency (not even its own), reads every box as growing and a plain cell
+    // without a number format (Word has none); a shadow's offset comes back through 1/100 mm
+    else if (k === 'autofit' || (fmt === 'docx' && (k === 'diagonalDown' || k === 'diagonalUp' || k === 'fixedHeight'
+      || (k === 'opacity' && node.type === 'image') || (k === 'cellFormat' && !a.formula)))) delete a[k];
+    else if (k === 'shadow' && v && typeof v === 'object') a[k] = { ...(v as N), x: Math.round((v as N).x * 4) / 4, y: Math.round((v as N).y * 4) / 4 };
     else if (k === 'latex' && fmt === 'docx') a.latex = String(v).replace(/\\text\{(.)\}/g, '$1');
     else if ((k === 'listStyleName' || k === 'listStyleType') && fmt === 'docx') delete a[k];
     else if ((k === 'styleName' || k === 'name') && typeof v === 'string') a[k] = v.replace(/ \(WW\)$/, '');
+  }
+  // Its DOCX reader repeats no header that is the whole table, keeping its rows together instead.
+  if (fmt === 'docx' && node.type === 'table' && a.repeatHeader && (node.content ?? []).every((r: N) => r.content?.every((c: N) => c.type === 'tableHeader'))) {
+    delete a.repeatHeader; a.keepRows = true;
+    for (const r of node.content) for (const c of r.content) c.type = 'tableCell';
   }
   // A note's label and a citation's fields are recomputed on its side; a table style is
   // its look baked into the cells there, so a styled table compares by its text alone.
@@ -245,7 +257,7 @@ function bareTables(doc: N, marked: Marked, fmt: Fmt): N {
   });
   return doc;
 }
-const loContent = (doc: N, fmt: Fmt, marked: Marked) => bareTables(loNoise(stripFontHoist(normalize(unhoist(structuredClone(doc)))), fmt), marked, fmt);
+const loContent = (doc: N, fmt: Fmt, marked: Marked) => bareTables(loNoise(stripShapeGrowth(stripFontHoist(normalize(unhoist(structuredClone(doc))))), fmt), marked, fmt);
 
 // The canonical options as LibreOffice hands them back: a chapter field's cached name is
 // recomputed (and via DOCX, a STYLEREF field is not read at all).
@@ -284,7 +296,14 @@ function loOptions(canon: N, fmt: Fmt, opts: FuzzOptions, authored: boolean): N 
   }
   // Custom properties come back sorted by name.
   if (canon.props?.custom) canon.props.custom = [...canon.props.custom].sort((x: N, y: N) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0));
-  const out = fmt === 'docx' && authored ? docWideOddEven(canon) : canon;
+    const out = fmt === 'docx' && authored ? relink(docWideOddEven(canon)) : canon;
+  // A linked section's first page with none before it to inherit: its DOCX reader shows the
+  // running zone there (Word's own reading is unprobed).
+  if (fmt === 'docx' && authored) {
+    for (const s of out.sections) for (const z of ['header', 'footer']) {
+      if (s[`${z}Linked`] && s.differentFirstPage && s[`${z}First`] == null) s[`${z}First`] = s[z];
+    }
+  }
   // Odd/even is document-wide in DOCX, but a section with no zone at all has nothing to
   // tell the two pages apart, so LibreOffice writes none back for it.
   const zones = ['header', 'footer', 'headerFirst', 'footerFirst', 'headerEven', 'footerEven'];
@@ -318,7 +337,10 @@ const isList = (n: N) => /List$/.test(n.type);
 const deepList = (doc: N) => has(doc, (n) => isList(n) && (n.content ?? []).some((li: N) => (li.content ?? []).some((x: N) => isList(x) && (x.content ?? []).some((li2: N) => (li2.content ?? []).some(isList)))));
 // It also moves the paragraphs before a drop cap in a table cell into the next cell.
 const capInCell = (doc: N) => has(doc, (n) => n.type === 'tableCell' && has(n, (x) => !!x.attrs?.dropCap));
-const hardForDocx = (doc: N) => adjacentTables(doc) || emptyIndex(doc) || listInCell(doc) || floatInList(doc) || deepList(doc) || capInCell(doc);
+// Its DOCX reader folds a continuous section into the one before (its page style changes
+// only at a page break), with the zones and setup the section brought.
+const continuousSection = (doc: N) => (doc.content ?? []).some((b: N) => b.attrs?.sectionBreak && b.attrs.breakBefore !== 'page');
+const hardForDocx = (doc: N) => adjacentTables(doc) || emptyIndex(doc) || listInCell(doc) || floatInList(doc) || deepList(doc) || capInCell(doc) || continuousSection(doc);
 
 describe.skipIf(!SOFFICE)('fuzz through LibreOffice (needs soffice on PATH)', () => {
   const work = mkdtempSync(join(tmpdir(), 'lo-fuzz-'));
@@ -341,16 +363,19 @@ describe.skipIf(!SOFFICE)('fuzz through LibreOffice (needs soffice on PATH)', ()
         if (!existsSync(f)) { expect.soft(f, `seed ${c.seed}: LibreOffice wrote no file`).toBe(''); continue; }
         const res = importOdt(new Uint8Array(readFileSync(f)));
         const marked = markedTables(c.doc);
-        const want = loContent(smallestStrut(odtEffectFallback(structuredClone(c.doc), fmt === 'odt'), ownSize(c.opts.styles)), fmt, marked), got = loContent(foldListStyles(res.content, res.styles?.list ?? {}), fmt, marked);
+        const got = loContent(foldListStyles(res.content, res.styles?.list ?? {}), fmt, marked);
+        const want = odtOpeners(loContent(smallestStrut(odtEffectFallback(structuredClone(c.doc), fmt === 'odt'), ownSize(c.opts.styles)), fmt, marked), got);
         const skipContent = fmt === 'docx' && hardForDocx(c.doc);
         // Loose on numbers: a size or padding comes back a thousandth off through cm.
         const diff = skipContent ? null : diffLoose(want, got);
         expect.soft(diff, `seed ${c.seed}: content via ${fmt}`).toBeNull();
-        const exp = omit(loOptions(expectedOptions(c.opts), fmt, c.opts, true), LOSSY[fmt]);
+        // LibreOffice's own file holds no link: a section whose zones equal the previous one's reads as linked
+        const exp = odtLinks(omit(loOptions(expectedOptions(c.opts), fmt, c.opts, true), LOSSY[fmt]));
         const imp = omit(loOptions(importedOptions(res, c.opts), fmt, c.opts, false), LOSSY[fmt]);
         // A file naming no language gets LibreOffice's own; via DOCX a page-number start
         // needs a leading paragraph to ride on.
         if (exp.language == null) { delete exp.language; delete imp.language; }
+        if (fmt === 'docx' && continuousSection(c.doc)) { delete exp.sections; delete imp.sections; }
         if (fmt === 'docx' && !['paragraph', 'heading'].includes(c.doc.content?.[0]?.type)) { delete exp.pageNumberStart; delete imp.pageNumberStart; }
         const optDiff = diffLoose(exp, imp);
         expect.soft(optDiff, `seed ${c.seed}: options via ${fmt}`).toBeNull();
