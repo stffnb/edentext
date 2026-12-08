@@ -5,6 +5,7 @@ import { extensions } from '../../src/lib/editor/extensions';
 import { importRtf } from '../../src/lib/import/rtf';
 import { rtfDocument } from '../../src/lib/export/rtf';
 import en from '../../src/lib/i18n/locales/en';
+import { docNameOfFile } from '../../src/lib/storage/documentName';
 
 const schema = getSchema(extensions);
 const bytes = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0));
@@ -160,6 +161,10 @@ describe('reading RTF', () => {
     expect(result.differentFirstPage).toBe(true);
     expect(schema.nodeFromJSON(result.footerFirst!).textContent).toBe('first foot');
     expect(result.props).toMatchObject({ title: 'The title', author: 'Someone' });
+  });
+
+  it('names the document after the file, without its extension', () => {
+    expect(docNameOfFile('Letter.rtf')).toBe('Letter');
   });
 
   it('warns about what it leaves out', () => {
