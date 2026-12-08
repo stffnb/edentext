@@ -2717,11 +2717,13 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   // sits there: a 0.
   if (attrs.breakBefore === 'page' && !master && kind === 'body' && ctx.bodyBlocks > 0 && ctx.breakDropsSpace
     && (lengthToPt(paraProps['fo:margin-top']) ?? 0) > 0) attrs.spaceBefore = 0;
-  // A body block keeps the flag where it differs from its style's, drawn by paragraphStyle.ts;
-  // anywhere else the block carries no style name, so the rule resolves into its spacing.
+  // A body block keeps the flag where it differs from its style's, drawn by paragraphStyle.ts
+  // between body siblings; beside a list item, and anywhere else, where the block carries no
+  // style name, the rule resolves into its spacing.
   const ctxOwn = paraProps['style:contextual-spacing'] === 'true';
   if (kind === 'body') {
     if (ctxOwn !== (named ? resolver.paraProps(named)['style:contextual-spacing'] === 'true' : false)) attrs.contextualSpacing = ctxOwn;
+    if (ctxOwn) applyContextualSpacing(el, styleName, attrs, resolver, true);
   } else if (ctxOwn) applyContextualSpacing(el, styleName, attrs, resolver);
   if (master) {
     // Naming a master *is* a page break, even where the page already uses that one
@@ -2958,10 +2960,13 @@ function blockAttrs(paraProps: PropMap, textProps: PropMap, defaults: BlockDefau
 // style:contextual-spacing drops a paragraph's own spacing towards a neighbour of the
 // same style — LibreOffice's List styles carry it. The editor has no such mode, so the
 // suppressed side becomes an explicit 0, as the docx path does for w:contextualSpacing.
-function applyContextualSpacing(el: Element, styleName: string | null, attrs: Record<string, unknown>, resolver: StyleResolver): void {
+function applyContextualSpacing(el: Element, styleName: string | null, attrs: Record<string, unknown>, resolver: StyleResolver, listedOnly = false): void {
   // Same style is the same named style: automatic styles differ by their direct formatting.
   const own = resolver.namedAncestor(styleName);
-  const same = (sib: Element | null) => !!sib && resolver.namedAncestor(sib.getAttributeNS(NS.text, 'style-name')) === own;
+  const listed = (sib: Element) => sib.parentElement?.namespaceURI === NS.text
+    && ['list-item', 'list-header'].includes(sib.parentElement.localName);
+  const same = (sib: Element | null) => !!sib && (!listedOnly || listed(sib))
+    && resolver.namedAncestor(sib.getAttributeNS(NS.text, 'style-name')) === own;
   if (same(flowSibling(el, 'previous'))) attrs.spaceBefore = 0;
   if (same(flowSibling(el, 'next'))) attrs.spaceAfter = 0;
 }

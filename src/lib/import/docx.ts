@@ -1999,15 +1999,19 @@ function tableKeepsNext(rows: Node[]): boolean {
 function applyContextualSpacing(el: Element, ppr: Element | null, ctx: Ctx, styleId: string | null, attrs: Record<string, unknown>, kind: BlockKind): void {
   const direct = fc(ppr, 'contextualSpacing');
   const styled = ctx.styles.paragraphContextualSpacing(styleId);
-  // A body block keeps the flag where it differs from its style's, drawn by paragraphStyle.ts;
-  // anywhere else the block carries no style name, so the rule resolves into its spacing.
-  if (kind === 'body') {
-    if (direct && onOff(direct) !== styled) attrs.contextualSpacing = onOff(direct);
-    return;
-  }
-  if (!(direct ? onOff(direct) : styled)) return;
+  const on = direct ? onOff(direct) : styled;
   const sameStyle = (sib: Element | null) =>
     !!sib && sib.namespaceURI === W && sib.localName === 'p' && styleIdOf(fc(sib, 'pPr'), ctx) === styleId;
+  // A body block keeps the flag where it differs from its style's, drawn by paragraphStyle.ts
+  // between body siblings; beside a list item (no style name there) the side resolves to 0.
+  if (kind === 'body') {
+    if (direct && onOff(direct) !== styled) attrs.contextualSpacing = onOff(direct);
+    const listed = (sib: Element | null) => sameStyle(sib) && !!paragraphNum(sib!, ctx);
+    if (on && listed(el.previousElementSibling)) attrs.spaceBefore = 0;
+    if (on && listed(el.nextElementSibling)) attrs.spaceAfter = 0;
+    return;
+  }
+  if (!on) return;
   if (sameStyle(el.previousElementSibling)) attrs.spaceBefore = 0;
   if (sameStyle(el.nextElementSibling)) attrs.spaceAfter = 0;
 }

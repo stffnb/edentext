@@ -38,7 +38,8 @@ on a block whose setting is on and whose predecessor matches, `pm-ctx-after` lik
 `editor.css` zeroes `--space-before`/`--space-after` and the margin there, so pagination measures
 it. Same style means the same named style (ODF automatic styles are looked through). **Limit:** a
 list item's or cell's paragraph carries no style name, so both importers resolve the rule into
-its spacing there, as before, and it is not written back.
+its spacing there, as before, and it is not written back. A body block beside a list item of
+its style gets that side as an explicit 0 too, since the decoration sees no style on the item.
 
 **Text flow and right indent of a style**: `ParaProps.keepNext`, `keepLines`, `widowControl`
 (ODF `fo:keep-with-next`, `fo:keep-together`, `fo:widows`/`fo:orphans` 0 or 2; DOCX `w:keepNext`,

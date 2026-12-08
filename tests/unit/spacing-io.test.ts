@@ -1,6 +1,7 @@
 // Paragraph spacing settings through import and export: the default, the model and page starts.
 import { describe, it, expect } from 'vitest';
-import { unzipSync, strFromU8 } from 'fflate';
+import { unzipSync, strFromU8, zipSync, strToU8 } from 'fflate';
+import { blocksOf } from '../docxFixture';
 import { buildOdt } from '../../src/lib/export/odt';
 import { DEFAULT_MARGINS } from '../../src/lib/storage/pageMargins';
 import { importOdt } from '../../src/lib/import/odt';
@@ -102,6 +103,34 @@ describe('contextual spacing', () => {
     const docx = importDocx(await buildDocx(doc, margins, 'portrait', undefined, null, 'A4', sheet));
     expect(ctx(docx.content)).toEqual(want);
     expect(docx.styles!.paragraph['Quotations'].para.contextualSpacing).toBe(true);
+  });
+
+  // The decoration sees no style on a list item, so the importers zero that side themselves.
+  it('drops the space between a body block and a list item of its style', () => {
+    const lp = '<w:pPr><w:pStyle w:val="LP"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>';
+    const blocks = blocksOf(`<w:p>${lp}<w:r><w:t>a</w:t></w:r></w:p><w:p><w:pPr><w:pStyle w:val="LP"/></w:pPr><w:r><w:t>b</w:t></w:r></w:p>`
+      + `<w:p>${lp}<w:r><w:t>c</w:t></w:r></w:p>`, {
+      styles: '<w:style w:type="paragraph" w:styleId="LP"><w:name w:val="List Paragraph"/><w:pPr><w:spacing w:after="200"/><w:contextualSpacing/></w:pPr></w:style>',
+      numbering: '<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/><w:lvlText w:val="•"/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>',
+    });
+    const body = blocks.find((b: N) => b.type === 'paragraph');
+    expect([body.attrs.spaceBefore, body.attrs.spaceAfter]).toEqual([0, 0]);
+
+    const NS = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"'
+      + ' xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
+    // Automatic styles of one named style count as that style.
+    const item = (t: string) => `<text:list><text:list-item><text:p text:style-name="P1">${t}</text:p></text:list-item></text:list>`;
+    const content = `<?xml version="1.0" encoding="UTF-8"?><office:document-content ${NS} office:version="1.3"><office:automatic-styles>`
+      + '<style:style style:name="P1" style:family="paragraph" style:parent-style-name="LP"/><style:style style:name="P2" style:family="paragraph" style:parent-style-name="LP"/>'
+      + `</office:automatic-styles><office:body><office:text>${item('a')}<text:p text:style-name="P2">b</text:p>${item('c')}</office:text></office:body></office:document-content>`;
+    const styles = `<?xml version="1.0" encoding="UTF-8"?><office:document-styles ${NS} office:version="1.3"><office:styles>`
+      + '<style:style style:name="LP" style:family="paragraph"><style:paragraph-properties fo:margin-bottom="0.5cm" style:contextual-spacing="true"/></style:style>'
+      + '</office:styles></office:document-styles>';
+    const odt = importOdt(zipSync({ mimetype: strToU8('application/vnd.oasis.opendocument.text'), 'content.xml': strToU8(content), 'styles.xml': strToU8(styles) }));
+    const odtBody = (odt.content as N).content.find((b: N) => b.type === 'paragraph');
+    const odtItem = (odt.content as N).content[0].content[0].content[0];
+    expect([odtBody.attrs.spaceBefore ?? 0, odtBody.attrs.spaceAfter]).toEqual([0, 0]);
+    expect(odtItem.attrs.spaceAfter).toBe(0);
   });
 
   it('drops the space between like neighbours only', () => {
