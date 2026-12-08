@@ -44,12 +44,23 @@ export async function rememberRecentFile(name: string, handle: FileSystemFileHan
   // A file name tells of its content, so nothing is recorded while nothing is to be stored.
   if (!handle || volatile) return list;
   const existing = (await findByHandle(list, handle)) ?? list.find((f) => f.name === name);
-  const id = existing?.id ?? `f${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`;
+  const id = existing?.id ?? newId(list);
   const next = [{ id, name, at: Date.now() }, ...list.filter((f) => f.id !== id)].slice(0, MAX);
   write(next);
   await putHandle(id, handle);
   await sweepHandles(next);
   return next;
+}
+
+// Two files remembered within one millisecond must not share an id — the second
+// would replace the first. A session counter keeps them apart; the check against
+// the list covers ids from earlier sessions.
+let seq = 0;
+function newId(list: RecentFile[]): string {
+  let id: string;
+  do id = `f${Date.now().toString(36)}${(seq++).toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`;
+  while (list.some((f) => f.id === id));
+  return id;
 }
 
 /** Drop one entry (a dead one, on a failed reopen) and its stored handle. */
