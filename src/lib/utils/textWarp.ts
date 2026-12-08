@@ -80,3 +80,11 @@ export function warpPath(warp: DrawnWarp, w: number, h: number, fs: number): str
     case 'textCurveDown': return `M ${r(p)} ${r(Math.min(h - p, p + fs))} Q ${r(w * 0.4)} ${r(h - p)} ${r(w - p)} ${r(h - p)}`;
   }
 }
+
+/** The attrs that set `warp`: an arch or a circle grows a box flatter than its own proportion
+ *  (half its width, a circle all of it), as both word processors' presets come. */
+export function warpBoxAttrs(warp: TextWarp | null, width: unknown, height: unknown): { textWarp: TextWarp | null; height?: number } {
+  const wide = typeof width === 'number' ? width : 0, high = typeof height === 'number' ? height : 0;
+  const ratio = warp === 'textCircle' ? 1 : warp && fontworkScale(warp) === 'shape' ? 0.5 : 0;
+  return { textWarp: warp, ...(ratio && high < wide * ratio ? { height: Math.round(wide * ratio) } : {}) };
+}
