@@ -1,0 +1,52 @@
+import type { Editor } from '@tiptap/core';
+import { headingNumbers } from '../editor/extensions/outline';
+import { styleSheet } from '../styles/sheet.svelte';
+import { flowRange, stripOf, type PageBox } from '../utils/pageStrip';
+
+// A live page's small copy, for the navigator's thumbnails and the print preview: only the
+// page's own blocks, sheet, header/footer and decoration layers, positioned so the page
+// sits at the copy's top left. The caller places it and runs `alignStrip` once attached.
+
+/** The chapter labels of the whole document by heading position, as text a copy can show. */
+export function chapterLabels(editor: Editor): Map<number, string> {
+  const labels = new Map<number, string>();
+  for (const [pos, n] of headingNumbers(editor.state.doc, styleSheet().outline)) {
+    if (n.label) labels.set(pos, JSON.stringify(n.label.replace(/ /g, ' ')));
+  }
+  return labels;
+}
+
+export function copyPage(
+  editor: Editor, pages: PageBox[], page: number, labels: Map<number, string>,
+): { el: HTMLElement; blocks: HTMLElement[] } | null {
+  const paper = editor.view.dom.closest<HTMLElement>('.paper');
+  const box = pages[page - 1];
+  if (!paper || !box) return null;
+  const top = box.top, bottom = box.top + box.height;
+  const { blocks, firstTop } = flowRange(paper, top, bottom);
+  const keep = new Set<Node>(blocks);
+  const holders = new Set<Node | null>([editor.view.dom]);
+  const sheets = paper.querySelector(':scope > .page-sheet-layer');
+  if (sheets?.children[page - 1]) { holders.add(sheets); keep.add(sheets.children[page - 1]); }
+  for (const layer of paper.querySelectorAll<HTMLElement>(':scope > .hf-layer, :scope > .hf-bg-layer, :scope > .page-decor-layer')) {
+    holders.add(layer);
+    for (const el of layer.children as HTMLCollectionOf<HTMLElement>) {
+      if (el.offsetTop < bottom && el.offsetTop + el.offsetHeight > top) keep.add(el);
+    }
+  }
+  const copy = stripOf(paper, holders, keep, blocks[0] ?? null, firstTop, false);
+  const heads = copy.querySelector('.tiptap')!.querySelectorAll<HTMLElement>(':scope > :is(h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)');
+  if (heads.length && labels.size) {
+    const live = blocks.filter((b) => /^H\d+$/.test(b.tagName));
+    live.forEach((h, i) => {
+      const label = labels.get(editor.view.posAtDOM(h, 0) - 1);
+      if (label && heads[i]) heads[i].style.setProperty('--thumb-outline', label);
+    });
+  }
+  copy.classList.remove('settling', 'hf-editing');
+  copy.style.position = 'absolute';
+  copy.style.transform = `translate(${-box.left}px, ${-top}px)`;
+  copy.querySelectorAll('[contenteditable]').forEach((el) => el.setAttribute('contenteditable', 'false'));
+  copy.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
+  return { el: copy, blocks };
+}
