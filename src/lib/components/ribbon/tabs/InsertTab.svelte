@@ -181,8 +181,16 @@
 <div class="ribbon-sep"></div>
 
 <RibbonGroup label={t().ribbon.groups.illustrations}>
-  <RibbonButton variant="big" icon="image" cmd="picture" label={t().ribbon.picture} title={t().toolbarExpanded.insertImage} disabled={!editor} onclick={() => imageInput?.click()} />
-  <RibbonButton variant="big" icon="link" cmd="pictureFromUrl" label={t().image.fromUrl} title={t().image.fromUrl} disabled={!editor} onclick={() => insertPictureFromUrl(editor, fitToPage)} />
+  <div class="rb-menu-wrap" use:clickOutside={'picture'}>
+    <RibbonButton variant="big" icon="image" cmd="picture" caretCmd="pictureMenu" label={t().ribbon.picture} title={t().toolbarExpanded.insertImage}
+      caretTitle={t().image.insertFrom} disabled={!editor} caret caretActive={isMenuOpen('picture')} onclick={() => imageInput?.click()} onCaret={() => toggleMenu('picture')} />
+    {#if isMenuOpen('picture')}
+      <div class="ribbon-menu" use:anchored role="menu">
+        <button data-cmd="pictureFromFile" onclick={() => { closeMenu(); imageInput?.click(); }}>{t().image.fromFile}</button>
+        <button data-cmd="pictureFromUrl" onclick={() => { closeMenu(); insertPictureFromUrl(editor, fitToPage); }}>{t().image.fromWeb}</button>
+      </div>
+    {/if}
+  </div>
   <RibbonButton
     variant="big"
     icon="textBox"

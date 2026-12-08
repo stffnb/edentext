@@ -126,8 +126,11 @@
     onConvertText={() => openTableConvert('toTable')}
     onManageStyles={onManageTableStyles}
   /></span>
-  <IslandButton icon="image" cmd="picture" title={t().toolbarExpanded.insertImage} disabled={!editor} onclick={() => imageInput?.click()} />
-  <IslandButton icon="link" cmd="pictureFromUrl" title={t().image.fromUrl} disabled={!editor} onclick={() => insertPictureFromUrl(editor, fitToPage)} />
+  <IslandMenu id="picture" icon="image" cmd="picture" caretCmd="pictureMenu" title={t().toolbarExpanded.insertImage} caretTitle={t().image.insertFrom}
+    disabled={!editor} onclick={() => imageInput?.click()}>
+    <button data-cmd="pictureFromFile" onclick={() => { closeMenu(); imageInput?.click(); }}>{t().image.fromFile}</button>
+    <button data-cmd="pictureFromUrl" onclick={() => { closeMenu(); insertPictureFromUrl(editor, fitToPage); }}>{t().image.fromWeb}</button>
+  </IslandMenu>
   <IslandButton icon="textBox" cmd="textBox" title={t().toolbarExpanded.insertTextBox} disabled={!editor || !canBox} onclick={() => editor?.chain().focus().insertTextBox().run()} />
   <IslandButton icon="chart" cmd="chart" title={t().chart.tooltip} disabled={!editor} onclick={() => { closeMenu(); openChartDialog(); }} />
   <span class="cmd" data-cmd="shapes" title={t().ribbon.shapes}><ShapePicker compact value={lastShape} onPick={(k) => { lastShape = k; closeMenu(); if (editor && canBox) startShapeDraw(editor, k); }} /></span>
