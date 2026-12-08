@@ -48,10 +48,10 @@ other three carry a meaning, so the band stays calm:
 
 | Colour | Light / dark | Kinds |
 |---|---|---|
-| blue | `#2b7cd3` / `#4aa0e6` | shapes, text boxes, pictures, tables, charts, links, references, fields, review tools, breaks |
+| blue | `#2b7cd3` / `#4aa0e6` | shapes, text boxes, pictures, tables, charts, links, references, fields, review tools, breaks, the scissors |
 | green | `#107c10` / `#6bc46d` | add, accept, the proofing tick |
 | red | `#c42b1c` / `#f1707b` | delete, reject |
-| orange | `#c55a11` / `#f2a15c` | the arranged object (wrap, layer order), header/footer band, the lock |
+| orange | `#c55a11` / `#f2a15c` | the arranged object (wrap, layer order), header/footer band, the lock, the clipboard and the format brush |
 
 `--w-icon-*` (`global.css`) clear 3:1 on chrome, hover and pressed in both themes; inline glyphs
 (table toolbar, pickers) take the same `tint-s|f|w tint-<colour>` classes. A state colour (font

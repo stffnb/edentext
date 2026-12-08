@@ -58,7 +58,7 @@ export const STROKED = {
 
   cut: ['M4 2.5 11 12', 'M12 2.5 5 12', 'M3.6 13.9a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2z', 'M12.4 13.9a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2z'],
   copy: ['M5.5 5.5h7.25v8.25H5.5z', 'M10.5 5.5V2.25H3.25V10.5H5.5'],
-  formatPainter: ['M3.25 2.25h9.5v3.5h-9.5z', 'M3.25 5.75v1.5a1 1 0 0 0 1 1h2.5v4a1.25 1.25 0 0 0 2.5 0v-4h2.5a1 1 0 0 0 1-1v-1.5', 'M6.25 2.25v1.5M9 2.25v2'],
+  formatPainter: ['M3.25 5.75v1.5a1 1 0 0 0 1 1h2.5v4a1.25 1.25 0 0 0 2.5 0v-4h2.5a1 1 0 0 0 1-1v-1.5', 'M6.25 2.25v1.5M9 2.25v2', 'M3.25 2.25h9.5v3.5h-9.5z'],
   pencil: ['M10.75 2.75 13.25 5.25 5.5 13H3v-2.5z', 'M9.25 4.25l2.5 2.5'],
   trash: ['M2.5 4h11', 'M6 4V2.5h4V4', 'M3.75 4l.75 9.5h7l.75-9.5', 'M6.5 6.5v4.5M9.5 6.5v4.5'],
   attach: ['M13 7.75 8.1 12.65a3.25 3.25 0 0 1-4.6-4.6l5.3-5.3a2.17 2.17 0 0 1 3.07 3.07L6.6 11.08a1.08 1.08 0 0 1-1.53-1.53L9.75 4.88'],
@@ -317,9 +317,9 @@ export const FILLED = {
 // marks the object being arranged, a page's header or footer band and the protection lock.
 export type TintColor = 'orange' | 'blue' | 'green' | 'red';
 export const TINT_OF = {
-  arrange: 'orange', page: 'orange', protect: 'orange',
+  arrange: 'orange', page: 'orange', protect: 'orange', clipboard: 'orange',
   shape: 'blue', picture: 'blue', table: 'blue', chart: 'blue', link: 'blue', reference: 'blue',
-  field: 'blue', review: 'blue', flow: 'blue',
+  field: 'blue', review: 'blue', flow: 'blue', tool: 'blue',
   add: 'green', accept: 'green', proofing: 'green',
   remove: 'red', reject: 'red',
 } as const satisfies Record<string, TintColor>;
@@ -374,6 +374,9 @@ export const TINTS: Partial<Record<IconName, Tint>> = {
   compare: { of: 'review', stroke: [1] },
   accessibility: { of: 'review', stroke: [1, 2, 3] },
   lock: { of: 'protect', stroke: [1] },
+  paste: { of: 'clipboard', stroke: [0] },
+  formatPainter: { of: 'clipboard', stroke: [1, 2] },
+  cut: { of: 'tool', stroke: [2, 3] },
   newDoc: { of: 'add', stroke: [2] },
   newComment: { of: 'add', stroke: [2] },
   comments: { of: 'review', stroke: [0] },
