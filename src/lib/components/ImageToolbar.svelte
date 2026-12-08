@@ -9,7 +9,7 @@
   import { cropFields, flipPicture, rotatePicture, selectedPicture } from './frameCommands';
   import { isCropping } from '../editor/extensions/image';
   import { t } from '../i18n/i18n.svelte';
-  import { keepInView } from './toolbar/island';
+  import { keepEditorFocus, keepInView } from './toolbar/island';
 
   let {
     editor,
@@ -42,7 +42,7 @@
   role="toolbar"
   tabindex="-1"
   aria-label={t().image.wrapToolbar}
-  onmousedown={(e) => { if (!(e.target as HTMLElement).closest('input')) e.preventDefault(); }}
+  onmousedown={(e) => keepEditorFocus(e)}
 >
   <WrapMenu {editor} kind="picture" {wrap} {inFront} {wrapDist} />
   <span class="it-sep"></span>

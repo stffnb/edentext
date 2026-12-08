@@ -101,3 +101,9 @@ export function keepInView(node: HTMLElement, _at?: unknown) {
   window.addEventListener('resize', resized);
   return { update: place, destroy() { window.removeEventListener('resize', resized); } };
 }
+
+// A floating toolbar keeps the editor's selection by refusing a press its focus, but a field
+// needs it: a list would not open, a box would take no caret. `also` adds what else needs it.
+export function keepEditorFocus(e: MouseEvent, also = ''): void {
+  if (!(e.target as HTMLElement).closest(`input, select, textarea${also}`)) e.preventDefault();
+}

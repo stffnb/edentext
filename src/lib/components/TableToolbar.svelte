@@ -17,7 +17,7 @@
   import { t } from '../i18n/i18n.svelte';
   import { openTableConvert } from '../editor/extensions/tableConvert';
   import { formatLength, parseLength, unitSymbol } from '../i18n/lengthUnit.svelte';
-  import { keepInView } from './toolbar/island';
+  import { keepEditorFocus, keepInView } from './toolbar/island';
 
   let {
     editor,
@@ -92,7 +92,7 @@
   role="toolbar"
   tabindex="-1"
   aria-label={t().table.editing}
-  onmousedown={(e) => { if (!(e.target as HTMLElement).closest('.color-picker, input, select')) e.preventDefault(); }}
+  onmousedown={(e) => keepEditorFocus(e, ', .color-picker')}
 >
   <button
     class="tt-btn"

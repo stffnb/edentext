@@ -9,7 +9,7 @@
   import ShapePicker from './ShapePicker.svelte';
   import BorderWidthBox from './BorderWidthBox.svelte';
   import { t } from '../i18n/i18n.svelte';
-  import { keepInView } from './toolbar/island';
+  import { keepEditorFocus, keepInView } from './toolbar/island';
   import { findTextBox } from '../editor/extensions/textBox';
   import { DRAWN_WARPS, isDrawnWarp, warpBoxAttrs, type TextWarp } from '../utils/textWarp';
 
@@ -90,10 +90,7 @@
   role="toolbar"
   tabindex="-1"
   aria-label={t().textBox.toolbar}
-  onmousedown={(e) => {
-    // Keep the box selection/caret; buttons work via click.
-    if ((e.target as HTMLElement).closest('select, input') === null) e.preventDefault();
-  }}
+  onmousedown={(e) => keepEditorFocus(e)}
 >
   <WrapMenu {editor} kind="shape" {wrap} {inFront} {wrapDist} />
 
