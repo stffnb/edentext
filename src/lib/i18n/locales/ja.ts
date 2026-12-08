@@ -2154,6 +2154,7 @@ const ja: Messages = {
     chooseFormat: 'どの形式で保存しますか?',
     saveDocument: '文書を保存',
     couldNotSave: 'このファイルを保存できませんでした。',
+    chartsSavedAsPictures: 'この形式ではグラフは画像として保存されます。グラフのまま残るのは元の形式で保存した場合だけです。',
     fileChangedElsewhere: (name: string) => `「${name}」は、最後に開いた、または保存した後に EdenText 以外で変更されています。それでも上書きしますか? 上書きしない場合は、新しい名前で保存されます。`,
     scriptBlocked: 'アプリの一部を読み込めませんでした。スクリプト ブロッカー (uBlock Origin、NoScript、厳格なプライバシー モードなど) がブロックしています。このサイトを許可して、もう一度お試しください。',
     appUpdated: 'このタブを開いた後に EdenText が更新され、旧バージョンのこの部分は利用できなくなりました。ページを再読み込みしてください。自動保存がオフの場合、ファイルに保存していない変更は再読み込みで失われます。',

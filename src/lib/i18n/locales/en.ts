@@ -2168,6 +2168,7 @@ const en = {
     chooseFormat: 'Save in which format?',
     saveDocument: 'Save document',
     couldNotSave: 'Could not save this file.',
+    chartsSavedAsPictures: 'Charts are saved as pictures in this format. They only stay charts in the format they came in.',
     fileChangedElsewhere: (name: string) => `“${name}” has been changed outside EdenText since it was last opened or saved. Overwrite it anyway? Otherwise the document is saved under a new name.`,
     scriptBlocked: 'Part of the app could not be loaded — a script blocker (uBlock Origin, NoScript, strict privacy mode) is blocking it. Allow this site and try again.',
     appUpdated: 'EdenText has been updated since this tab was opened, and this part of the old version is no longer available. Reload the page. With Autosave off, changes not saved to a file are lost on reload.',

@@ -2153,6 +2153,7 @@ const zhHant: Messages = {
     chooseFormat: '要儲存為哪種格式？',
     saveDocument: '儲存文件',
     couldNotSave: '無法儲存此檔案。',
+    chartsSavedAsPictures: '此格式會將圖表儲存為圖片。只有以原始格式儲存時，圖表才會保留為圖表。',
     fileChangedElsewhere: (name: string) => `「${name}」自上次開啟或儲存後，已在 EdenText 以外的地方變更。仍要覆寫嗎？否則文件會以新名稱儲存。`,
     scriptBlocked: '應用程式的一部分未能載入——指令碼封鎖程式（uBlock Origin、NoScript、嚴格的隱私模式）擋住了它。請允許此網站後再試一次。',
     appUpdated: '自從開啟此分頁以來，EdenText 已更新，舊版本的這一部分已無法使用。請重新載入頁面。若自動儲存已關閉，未儲存到檔案的變更會在重新載入時遺失。',

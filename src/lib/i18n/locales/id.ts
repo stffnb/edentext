@@ -2149,6 +2149,7 @@ const id: Messages = {
     chooseFormat: 'Simpan dalam format apa?',
     saveDocument: 'Simpan dokumen',
     couldNotSave: 'File ini tidak dapat disimpan.',
+    chartsSavedAsPictures: 'Dalam format ini, diagram disimpan sebagai gambar. Diagram hanya tetap menjadi diagram dalam format asalnya.',
     fileChangedElsewhere: (name) => `“${name}” telah diubah di luar EdenText sejak terakhir dibuka atau disimpan. Tetap timpa? Jika tidak, dokumen disimpan dengan nama baru.`,
     scriptBlocked: 'Sebagian aplikasi tidak dapat dimuat — pemblokir skrip (uBlock Origin, NoScript, mode privasi ketat) memblokirnya. Izinkan situs ini, lalu coba lagi.',
     appUpdated: 'EdenText telah diperbarui sejak tab ini dibuka, dan bagian dari versi lama ini tidak lagi tersedia. Muat ulang halaman. Jika Simpan otomatis mati, perubahan yang belum disimpan ke file akan hilang saat dimuat ulang.',

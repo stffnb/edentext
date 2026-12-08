@@ -2154,6 +2154,7 @@ const ko: Messages = {
     chooseFormat: '어떤 형식으로 저장하시겠습니까?',
     saveDocument: '문서 저장',
     couldNotSave: '이 파일을 저장할 수 없습니다.',
+    chartsSavedAsPictures: '이 형식에서는 차트가 그림으로 저장됩니다. 차트는 원래 형식으로 저장할 때만 차트로 유지됩니다.',
     fileChangedElsewhere: (name: string) => `"${name}" 파일이 마지막으로 열거나 저장한 후 EdenText 밖에서 변경되었습니다. 그래도 덮어쓰시겠습니까? 덮어쓰지 않으면 문서가 새 이름으로 저장됩니다.`,
     scriptBlocked: '앱의 일부를 불러올 수 없습니다. 스크립트 차단 기능(uBlock Origin, NoScript, 엄격한 개인 정보 보호 모드)이 차단하고 있습니다. 이 사이트를 허용한 후 다시 시도하십시오.',
     appUpdated: '이 탭을 연 후 EdenText가 업데이트되어 이전 버전의 이 부분을 더 이상 사용할 수 없습니다. 페이지를 새로 고치십시오. 자동 저장이 꺼져 있으면 파일로 저장하지 않은 변경 내용은 새로 고칠 때 사라집니다.',

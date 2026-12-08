@@ -2150,6 +2150,7 @@ const it: Messages = {
     chooseFormat: 'In quale formato salvare?',
     saveDocument: 'Salva documento',
     couldNotSave: 'Impossibile salvare questo file.',
+    chartsSavedAsPictures: 'In questo formato i grafici vengono salvati come immagini. Restano grafici solo nel formato da cui provengono.',
     fileChangedElsewhere: (name: string) => `“${name}” è stato modificato al di fuori di EdenText dall'ultima apertura o dall'ultimo salvataggio. Sovrascriverlo comunque? In caso contrario, il documento viene salvato con un nuovo nome.`,
     scriptBlocked: 'Non è stato possibile caricare una parte dell\'app: a impedirlo è un blocco degli script (uBlock Origin, NoScript, modalità privacy rigorosa). Consenti questo sito e riprova.',
     appUpdated: 'EdenText è stato aggiornato dopo l\'apertura di questa scheda e questa parte della versione precedente non è più disponibile. Ricarica la pagina. Con il salvataggio automatico disattivato, ricaricando si perdono le modifiche non salvate in un file.',

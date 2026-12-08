@@ -2173,6 +2173,7 @@ const pl: Messages = {
     chooseFormat: 'W jakim formacie zapisać?',
     saveDocument: 'Zapisz dokument',
     couldNotSave: 'Nie można zapisać tego pliku.',
+    chartsSavedAsPictures: 'W tym formacie wykresy są zapisywane jako obrazy. Wykresami pozostają tylko w formacie, z którego pochodzą.',
     fileChangedElsewhere: (name: string) => `Plik „${name}” został zmieniony poza programem EdenText od czasu ostatniego otwarcia lub zapisania. Czy mimo to chcesz go zastąpić? W przeciwnym razie dokument zostanie zapisany pod nową nazwą.`,
     scriptBlocked: 'Nie można wczytać części aplikacji – blokuje ją narzędzie do blokowania skryptów (uBlock Origin, NoScript, ścisły tryb prywatności). Zezwól na tę witrynę i spróbuj ponownie.',
     appUpdated: 'Program EdenText został zaktualizowany od czasu otwarcia tej karty, a ta część starej wersji nie jest już dostępna. Załaduj stronę ponownie. Przy wyłączonym autozapisie zmiany niezapisane w pliku zostaną utracone.',

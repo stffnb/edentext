@@ -1774,7 +1774,7 @@
     const losses = formatLosses(json as never, format, styleSheet());
     if (!losses.length) return;
     lossNoticed = true;
-    const text = { textEffects: t().ribbon.textEffects.odtLoss };
+    const text = { textEffects: t().ribbon.textEffects.odtLoss, charts: t().dialogs.chartsSavedAsPictures };
     lossNotice = losses.map((k) => text[k]).join(' ');
   }
 

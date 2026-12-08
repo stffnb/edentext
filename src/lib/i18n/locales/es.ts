@@ -2153,6 +2153,7 @@ const es: Messages = {
     chooseFormat: '¿En qué formato quiere guardarlo?',
     saveDocument: 'Guardar documento',
     couldNotSave: 'No se ha podido guardar este archivo.',
+    chartsSavedAsPictures: 'En este formato, los gráficos se guardan como imágenes. Solo siguen siendo gráficos en su formato de origen.',
     fileChangedElsewhere: (name: string) => `«${name}» se ha modificado fuera de EdenText desde la última vez que se abrió o guardó. ¿Desea sobrescribirlo de todos modos? De lo contrario, el documento se guardará con otro nombre.`,
     scriptBlocked: 'Una parte de la aplicación no se ha podido cargar: un bloqueador de scripts (uBlock Origin, NoScript, modo de privacidad estricto) lo impide. Permita este sitio e inténtelo de nuevo.',
     appUpdated: 'EdenText se ha actualizado desde que se abrió esta pestaña y esta parte de la versión anterior ya no está disponible. Vuelva a cargar la página. Con el autoguardado desactivado, los cambios que no se hayan guardado en un archivo se pierden al recargar.',
