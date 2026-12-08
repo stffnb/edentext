@@ -9,6 +9,8 @@ import { importDocx } from '../../src/lib/import/docx';
 import { extensions } from '../../src/lib/editor/extensions';
 import { RESTRICTION_BYPASS, controlPositions, stepToControl } from '../../src/lib/editor/extensions/editRestriction';
 import { setEditRestriction, type EditRestriction } from '../../src/lib/storage/editRestriction.svelte';
+import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
+import { revisions } from '../../src/lib/editor/extensions/trackChanges';
 
 import { Mapping } from '@tiptap/pm/transform';
 import { runTool, type TurnContext } from '../../src/lib/ai/tools';
@@ -132,6 +134,23 @@ describe('Restrict Editing enforcement', () => {
       expect(run('read_paragraphs', { from: 1, to: 1 })).not.toMatch(/^error/);
       expect(run('add_comment', { paragraph: 1, text: 'A' }).startsWith('error')).toBe(mode !== 'comments');
     } finally {
+      setEditRestriction(null);
+      ed.destroy();
+    }
+  });
+
+  // Recording does not turn filling in into a refused edit: a control's value is no change.
+  it('lets form controls be filled while recording', () => {
+    const ed = make();
+    setEditRestriction({ mode: 'forms' });
+    setRecordChanges(true);
+    try {
+      const [first] = controlPositions(ed.state.doc);
+      ed.commands.updateContentControl({ text: 'Ada' }, first);
+      expect(ed.state.doc.nodeAt(first)!.attrs.text).toBe('Ada');
+      expect(revisions(ed.state.doc)).toEqual([]);
+    } finally {
+      setRecordChanges(false);
       setEditRestriction(null);
       ed.destroy();
     }
