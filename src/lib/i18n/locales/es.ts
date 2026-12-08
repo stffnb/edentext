@@ -2282,6 +2282,9 @@ const es: Messages = {
     altText: 'Texto alternativo',
     altTextHint: 'Describa la imagen',
     altTextGuide: 'Describa en una o dos frases lo que se ve y por qué importa aquí. No hace falta empezar con «Imagen de…»: el lector de pantalla ya lo anuncia.',
+    altTextOptions: 'Opciones de texto alternativo',
+    altTextPaneWidth: 'Ancho del panel de texto alternativo',
+    altTextNoFrame: 'Seleccione una imagen, un cuadro de texto o una forma para describirla.',
     chrome: {
       title: 'Estilo de la barra de herramientas',
       ribbon: 'Clásico',

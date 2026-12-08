@@ -2279,6 +2279,9 @@ const it: Messages = {
     altText: 'Testo alternativo',
     altTextHint: 'Descrivi l\'immagine',
     altTextGuide: 'Descrivi in una o due frasi cosa mostra e perché conta qui. Non serve iniziare con «Immagine di…»: lo screen reader lo annuncia già.',
+    altTextOptions: 'Opzioni testo alternativo',
+    altTextPaneWidth: 'Larghezza del riquadro Testo alternativo',
+    altTextNoFrame: 'Seleziona un\'immagine, una casella di testo o una forma per descriverla.',
     chrome: {
       title: 'Stile della barra degli strumenti',
       ribbon: 'Classico',

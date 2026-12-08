@@ -2290,6 +2290,9 @@ const fr: Messages = {
     altText: 'Texte de remplacement',
     altTextHint: 'Décrivez l’image',
     altTextGuide: 'Décrivez en une ou deux phrases ce qu’on y voit et son rôle ici. Inutile de commencer par « Image de… » : le lecteur d’écran l’annonce déjà.',
+    altTextOptions: 'Options du texte de remplacement',
+    altTextPaneWidth: 'Largeur du volet Texte de remplacement',
+    altTextNoFrame: 'Sélectionnez une image, une zone de texte ou une forme pour la décrire.',
     chrome: {
       title: 'Style de la barre d’outils',
       ribbon: 'Classique',

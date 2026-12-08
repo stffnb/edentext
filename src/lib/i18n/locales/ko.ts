@@ -2283,6 +2283,9 @@ const ko: Messages = {
     altText: '대체 텍스트',
     altTextHint: '그림 설명 입력',
     altTextGuide: '무엇이 보이는지, 여기서 왜 중요한지 한두 문장으로 설명하세요. "~의 그림"으로 시작할 필요는 없습니다. 화면 읽기 프로그램이 알아서 알려 줍니다.',
+    altTextOptions: '대체 텍스트 옵션',
+    altTextPaneWidth: '대체 텍스트 창 너비',
+    altTextNoFrame: '설명할 그림, 텍스트 상자 또는 도형을 선택하세요.',
     chrome: {
       title: '도구 모음 스타일',
       ribbon: '클래식',

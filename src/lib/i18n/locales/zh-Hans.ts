@@ -2281,6 +2281,9 @@ const zhHans: Messages = {
     altText: '替代文字',
     altTextHint: '描述这张图片',
     altTextGuide: '用一两句话说明它展示了什么、在这里起什么作用。不必以“……的图片”开头，屏幕阅读器会自行说明。',
+    altTextOptions: '替代文字选项',
+    altTextPaneWidth: '替代文字窗格宽度',
+    altTextNoFrame: '选择要描述的图片、文本框或形状。',
     chrome: {
       title: '工具栏样式',
       ribbon: '经典',

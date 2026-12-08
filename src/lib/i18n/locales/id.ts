@@ -2278,6 +2278,9 @@ const id: Messages = {
     altText: 'Teks alternatif',
     altTextHint: 'Deskripsikan gambar',
     altTextGuide: 'Jelaskan dalam satu atau dua kalimat apa yang ditampilkan dan mengapa penting di sini. Tidak perlu diawali “Gambar…”: pembaca layar sudah menyebutkannya.',
+    altTextOptions: 'Opsi teks alternatif',
+    altTextPaneWidth: 'Lebar panel teks alternatif',
+    altTextNoFrame: 'Pilih gambar, kotak teks, atau bentuk untuk mendeskripsikannya.',
     chrome: {
       title: 'Gaya bilah alat',
       ribbon: 'Klasik',

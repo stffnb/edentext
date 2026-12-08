@@ -10,7 +10,7 @@ Review ▸ Check Accessibility (the island's review tools, the command search: `
 |---|---|---|---|
 | `noTitle` | warning | empty title in the document properties | opens the properties dialog |
 | `noLanguage` | warning | document language `none` | — (status bar) |
-| `altText` | error | picture, chart, group, drawn shape or empty text box without alt text | opens the alt text dialog on it (`openAltText`) |
+| `altText` | error | picture, chart, group, drawn shape or empty text box without alt text | opens the alt text pane on it (`openAltText`, `AltTextPane.svelte`) |
 | `floating` | hint | a frame with text wrap (anything but in line) | — |
 | `headingSkip` | warning | a heading more than one level below the last, a first heading below 1 | — |
 | `emptyHeading` | warning | a heading without text | makes it a body paragraph |

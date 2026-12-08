@@ -2283,6 +2283,9 @@ const ja: Messages = {
     altText: '代替テキスト',
     altTextHint: '画像の説明',
     altTextGuide: '何が写っていて、ここでどんな意味があるかを 1～2 文で書きます。「～の画像」と書く必要はありません。スクリーン リーダーが自動で伝えます。',
+    altTextOptions: '代替テキストのオプション',
+    altTextPaneWidth: '代替テキスト ウィンドウの幅',
+    altTextNoFrame: '説明する画像、テキスト ボックス、図形を選択してください。',
     chrome: {
       title: 'ツールバーのスタイル',
       ribbon: 'クラシック',

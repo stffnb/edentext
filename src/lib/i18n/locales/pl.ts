@@ -2302,6 +2302,9 @@ const pl: Messages = {
     altText: 'Tekst alternatywny',
     altTextHint: 'Opisz obraz',
     altTextGuide: 'Opisz w jednym–dwóch zdaniach, co widać i po co to tutaj jest. Nie zaczynaj od „Obraz przedstawiający…” – czytnik ekranu sam to zapowiada.',
+    altTextOptions: 'Opcje tekstu alternatywnego',
+    altTextPaneWidth: 'Szerokość panelu tekstu alternatywnego',
+    altTextNoFrame: 'Zaznacz obraz, pole tekstowe lub kształt, aby go opisać.',
     chrome: {
       title: 'Styl paska narzędzi',
       ribbon: 'Klasyczny',

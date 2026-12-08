@@ -9,6 +9,7 @@ import { parseDecimal } from '../i18n/number';
 import { lengthAttrs, parseLength, withUnit } from '../i18n/lengthUnit.svelte';
 import { openMenu, toggleMenu } from './ribbon/menu.svelte';
 import { readPicture } from '../utils/pictureData';
+import { requestAltText } from './altTextState.svelte';
 import { boxHeads, isLineKind, isOpenOutline, isShapeKind, lineKindFor, pathHeadsFor, type PathHeads, type ShapeKind } from '../utils/shapes';
 
 // Wrap, stacking and text gap of a picture or a shape, for the ribbon's frame tabs and
@@ -275,10 +276,9 @@ export function selectedFrame(editor: Editor | null): { pos: number; node: PMNod
   return findTextBox(editor.state);
 }
 
-// The alt text dialog (AltTextDialog.svelte, mounted by EventDialogs): on the frame at `pos`, else the selected one.
-export const OPEN_ALT_TEXT_EVENT = 'edentext-open-alt-text';
+// The alt text pane (AltTextPane.svelte, docked by App.svelte): on the frame at `pos`, else the selected one.
 export function openAltText(pos: number | null = null): void {
-  window.dispatchEvent(new CustomEvent(OPEN_ALT_TEXT_EVENT, { detail: pos == null ? null : { pos } }));
+  requestAltText(pos);
 }
 /** Where the alt text belongs: a selected picture, group or box, else the box around the caret. */
 export function altTextTarget(editor: Editor | null): number | null {

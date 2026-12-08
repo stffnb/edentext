@@ -2299,6 +2299,9 @@ const ar: Messages = {
     altText: 'النص البديل',
     altTextHint: 'وصف الصورة',
     altTextGuide: 'صِف في جملة أو جملتين ما يظهر ولماذا يهم هنا. لا داعي للبدء بـ«صورة لـ…»، فقارئ الشاشة يعلن ذلك بنفسه.',
+    altTextOptions: 'خيارات النص البديل',
+    altTextPaneWidth: 'عرض جزء النص البديل',
+    altTextNoFrame: 'حدِّد صورة أو مربع نص أو شكلًا لوصفه.',
     chrome: {
       title: 'نمط شريط الأدوات',
       ribbon: 'كلاسيكي',

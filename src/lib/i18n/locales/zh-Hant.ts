@@ -2282,6 +2282,9 @@ const zhHant: Messages = {
     altText: '替代文字',
     altTextHint: '描述這張圖片',
     altTextGuide: '用一兩句話說明它呈現了什麼、在這裡有什麼作用。不必以「……的圖片」開頭，螢幕閱讀程式會自行說明。',
+    altTextOptions: '替代文字選項',
+    altTextPaneWidth: '替代文字窗格寬度',
+    altTextNoFrame: '選取要描述的圖片、文字方塊或圖案。',
     chrome: {
       title: '工具列樣式',
       ribbon: '傳統',

@@ -123,6 +123,8 @@
   import AccessibilityPane from './lib/components/AccessibilityPane.svelte';
   import { readabilityRows } from './lib/components/readabilityRows';
   import { accessibilityOpen, setAccessibilityOpen } from './lib/components/accessibilityCheck.svelte';
+  import AltTextPane from './lib/components/AltTextPane.svelte';
+  import { altTextOpen, setAltTextOpen } from './lib/components/altTextState.svelte';
   import ConnectorLayer from './lib/components/ConnectorLayer.svelte';
   import NavigatorPane from './lib/components/NavigatorPane.svelte';
   import type { PageBox } from './lib/utils/pageStrip';
@@ -3391,6 +3393,9 @@
   {/if}
   {#if accessibilityOpen()}
     <AccessibilityPane {editor} {tick} title={docProps.title} language={documentLanguage} onProperties={() => (docPropsOpen = true)} onClose={() => setAccessibilityOpen(false)} />
+  {/if}
+  {#if altTextOpen()}
+    <AltTextPane editor={activeEditor} tick={activeTick} onClose={() => setAltTextOpen(false)} />
   {/if}
   {#if commentsInPane() || draftInPane}
     <CommentsPane {editor} {tick} author={authorName()} onClose={() => setShowComments(false)} />

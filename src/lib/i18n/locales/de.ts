@@ -2287,6 +2287,9 @@ const de: Messages = {
     altText: 'Alternativtext',
     altTextHint: 'Das Bild beschreiben',
     altTextGuide: 'In ein, zwei Sätzen beschreiben, was zu sehen ist und wofür es hier steht. „Bild von …“ kann wegfallen, das sagt der Screenreader selbst.',
+    altTextOptions: 'Optionen für Alternativtext',
+    altTextPaneWidth: 'Breite des Alternativtext-Bereichs',
+    altTextNoFrame: 'Ein Bild, Textfeld oder eine Form auswählen, um sie zu beschreiben.',
     chrome: {
       title: 'Symbolleisten-Stil',
       ribbon: 'Klassisch',

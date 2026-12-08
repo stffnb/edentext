@@ -82,7 +82,7 @@ function ptOf(v: unknown): number | null {
 
 const quote = (s: string) => (s.length > 60 ? `${s.slice(0, 57).trimEnd()}…` : s);
 
-function objectOf(node: PmNode): A11yObject {
+export function objectOf(node: PmNode): A11yObject {
   if (node.type.name === 'frameGroup') return 'group';
   if (node.type.name === 'textBox') return node.attrs.shapeKind ? 'shape' : 'textBox';
   return node.attrs.chart ? 'chart' : 'picture';

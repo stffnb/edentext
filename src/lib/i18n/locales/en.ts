@@ -2297,6 +2297,9 @@ const en = {
     altText: 'Alt text',
     altTextHint: 'Describe the image',
     altTextGuide: 'Describe what it shows and why it matters here, in a sentence or two. Skip “Picture of…”: a screen reader announces that by itself.',
+    altTextOptions: 'Alt text options',
+    altTextPaneWidth: 'Alt text pane width',
+    altTextNoFrame: 'Select a picture, text box or shape to describe it.',
     chrome: {
       title: 'Toolbar style',
       ribbon: 'Classic',
