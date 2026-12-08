@@ -95,7 +95,7 @@
     <div class="entries">
       <span class="head">{t().autoCorrect.entryFrom}</span>
       <span class="head">{t().autoCorrect.entryTo}</span>
-      <span></span>
+      <span class="head-end"></span>
       <input class="text" bind:value={from} aria-label={t().autoCorrect.entryFrom} onkeydown={(e) => e.key === 'Enter' && addEntry()} />
       <input class="text" bind:value={to} aria-label={t().autoCorrect.entryTo} onkeydown={(e) => e.key === 'Enter' && addEntry()} />
       <button class="link" disabled={!from.trim() || !to} onclick={addEntry}>{known ? t().autoCorrect.changeEntry : t().autoCorrect.addEntry}</button>
@@ -200,7 +200,13 @@
   .row em { color: var(--color-text-muted); font-style: normal; }
 
   .entries { display: grid; grid-template-columns: 1fr 2fr auto; gap: 4px 8px; align-items: center; }
-  .entries .head { color: var(--color-text-muted); }
+  /* The column names stay in view while the list scrolls under them; the empty third
+     one too, so no row shows through beside them. */
+  .entries > :is(.head, .head-end) {
+    position: sticky; top: 0; z-index: 1; align-self: stretch;
+    background: var(--color-surface); color: var(--color-text-muted);
+    box-shadow: 0 4px 0 var(--color-surface);
+  }
   .entries .cell { overflow-wrap: anywhere; }
   .entries { max-height: 14rem; overflow-y: auto; }
   .pick { border: none; background: none; padding: 0; color: var(--color-text); font: inherit; text-align: start; cursor: pointer; }
