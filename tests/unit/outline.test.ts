@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { getSchema } from '@tiptap/core';
+import { Editor, getSchema } from '@tiptap/core';
+import { outlineViewKey, setOutlineView } from '../../src/lib/editor/extensions/outlineView';
 import { Node as PMNode } from '@tiptap/pm/model';
 import { extensions } from '../../src/lib/editor/extensions';
 import { outline, chapterMove, chapterMoveTo, chapterLevels } from '../../src/lib/editor/extensions/outline';
@@ -84,5 +85,36 @@ describe('outline', () => {
     expect(chapterLevels(list, list[0].pos, -1, 6)).toBeNull(); // A is already level 1
     expect(chapterLevels(list, list[0].pos, 1, 2)).toBeNull();  // A.1 would reach 3
     expect(chapterLevels(list, list[1].pos, -1, 6)).toEqual([{ pos: list[1].pos, level: 1 }]);
+  });
+});
+
+// View ▸ Outline: the headings alone, a fold hiding its chapter; a view, never the document.
+describe('outline view', () => {
+  it('shows the headings, folds a chapter through edits and leaves the document alone', () => {
+    const editor = new Editor({ element: document.createElement('div'), extensions, content: doc().toJSON() });
+    try {
+      const before = editor.getJSON();
+      const shown = () => {
+        const decos = outlineViewKey.getState(editor.state)!.decos;
+        const out: string[] = [];
+        editor.state.doc.forEach((n, pos) => {
+          if (!decos.find(pos + 1, pos + 1, (s) => s.outlineHidden === true).length) out.push(n.textContent);
+        });
+        return out;
+      };
+      editor.view.dispatch(setOutlineView(editor.state.tr, true));
+      expect(shown()).toEqual(['A', 'A.1', 'B']);
+      editor.view.dispatch(editor.state.tr.setMeta(outlineViewKey, { toggle: outline(editor.state.doc)[0].pos }));
+      expect(shown()).toEqual(['A', 'B']);
+      // Text typed into the heading moves the fold along with it.
+      editor.view.dispatch(editor.state.tr.insertText('x', 1));
+      expect(shown()).toEqual(['xA', 'B']);
+      editor.view.dispatch(setOutlineView(editor.state.tr, false));
+      expect(outlineViewKey.getState(editor.state)!.decos.find().length).toBe(0);
+      editor.commands.undo();
+      expect(editor.getJSON()).toEqual(before);
+    } finally {
+      editor.destroy();
+    }
   });
 });

@@ -38,7 +38,7 @@ export function outlineDecorations(doc: PMNode, folded: number[]): DecorationSet
   doc.forEach((node, pos) => {
     const i = index.get(pos);
     if (i === undefined || pos < hiddenUntil) {
-      decos.push(Decoration.node(pos, pos + node.nodeSize, { class: 'pm-outline-hidden' }));
+      decos.push(Decoration.node(pos, pos + node.nodeSize, { class: 'pm-outline-hidden' }, { outlineHidden: true }));
       return;
     }
     const entry = entries[i];
