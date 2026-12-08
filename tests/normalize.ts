@@ -29,6 +29,7 @@ const TYPE_DEFAULTS: Record<string, Record<string, unknown>> = {
   tableOfContents: { pageNumbers: true, links: true },
   sequenceField: { format: '1', chapterLevel: 0, chapterSep: '.', chapter: '' },
   crossRef: { kind: 'bookmark', link: true },
+  indexEntry: { key1: '', key2: '', seeAlso: '' },
 };
 
 // Inline atoms that carry no mark into either file (see normalize below).
