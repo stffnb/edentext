@@ -10,6 +10,7 @@ import { BulletList, ListItem } from '@tiptap/extension-list';
 import { Table, TableCell, TableHeader } from '@tiptap/extension-table';
 import { ResizableTableRow } from '../../src/lib/editor/extensions/tableRow';
 import { PageBreak } from '../../src/lib/editor/extensions/pageBreak';
+import { extensions as fullExtensions } from '../../src/lib/editor/extensions';
 import { TableJoin } from '../../src/lib/editor/extensions/tableJoin';
 import { zipSync, strToU8, unzipSync, strFromU8 } from 'fflate';
 import { importDocx } from '../../src/lib/import/docx';
@@ -409,6 +410,15 @@ describe('column break', () => {
     editor.commands.setTextSelection(6);
     editor.commands.splitBlock();
     expect(breaks(editor)).toEqual([null, 'column', null, 'page']);
+    editor.destroy();
+  });
+
+  it('is the only break a columns section takes', () => {
+    const editor = new Editor({ extensions: fullExtensions, content: { type: 'doc', content: [
+      { type: 'columns', attrs: { count: 2, gapCm: 0.5 }, content: [p('left'), p('right')] }] } });
+    editor.commands.setTextSelection(4);
+    expect(editor.can().insertPageBreak()).toBe(false);
+    expect(editor.commands.insertColumnBreak()).toBe(true);
     editor.destroy();
   });
 });

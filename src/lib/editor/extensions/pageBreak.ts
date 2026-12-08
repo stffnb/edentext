@@ -115,7 +115,9 @@ function insertBreak({ state, chain }: CommandProps, kind: 'page' | 'column'): b
   const types = ['paragraph', 'heading'];
   const { $from, empty } = state.selection;
   if ($from.depth < 1 || !types.includes($from.parent.type.name)) return false;
-  for (let d = 1; d < $from.depth; d++) if (![...LIST_PARTS, 'columns'].includes($from.node(d).type.name)) return false;
+  // A columns section's blocks carry column breaks only: pagination breaks a fragment whole
+  // and the ODF section has no page break inside (columns.ts drops one wrapped in).
+  for (let d = 1; d < $from.depth; d++) if (![...LIST_PARTS, ...(kind === 'column' ? ['columns'] : [])].includes($from.node(d).type.name)) return false;
   const atBlockStart = empty && $from.parentOffset === 0;
   const c = chain();
   // A later paragraph of an item splits only itself: it carries no label to repeat.
