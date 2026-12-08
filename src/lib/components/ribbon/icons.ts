@@ -203,6 +203,8 @@ export const STROKED = {
   comment: ['M2 3.25h12v7.5H7.5L4.5 13.5v-2.75H2z', 'M4.75 6h6.5M4.75 8.25h4'],
   // The comment's bubble with a plus half over its lower corner, for a new one.
   newComment: ['M1.5 2.25h11v7H7L4.5 11.75v-2.5h-3z', 'M3.75 4.75h6.5M3.75 6.75h3.5', 'M11 10.5v5M8.5 13h5'],
+  // The comment's bubble with a second one stacked behind it: every comment at once.
+  comments: ['M4.5 4.75V1.75h10v6.5h-2.25', 'M1.5 4.75h10.75v6.5H6.75L4 13.75v-2.5H1.5z', 'M3.75 7.25h6.25M3.75 9h3.75'],
   // Two speech bubbles, one behind the other: a conversation, not a note on the text.
   chat: ['M1.75 2.25h8.5v5.5H5.5L3.25 9.75v-2H1.75z', 'M12.25 5.75h2v5.5h-1.5v2l-2.25-2H7v-1.5'],
   // A word broken at a hyphen: two stubs with the dash between them.
@@ -371,6 +373,7 @@ export const TINTS: Partial<Record<IconName, Tint>> = {
   lock: { of: 'protect', stroke: [0] },
   newDoc: { of: 'add', stroke: [2] },
   newComment: { of: 'add', stroke: [2] },
+  comments: { of: 'review', stroke: [0] },
   header: { of: 'page', fill: [0] },
   footer: { of: 'page', fill: [0] },
   pageBreak: { of: 'flow', stroke: [1, 2] },

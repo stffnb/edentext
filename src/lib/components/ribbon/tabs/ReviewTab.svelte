@@ -229,7 +229,7 @@
     <div class="rb-menu-wrap" use:clickOutside={'commentsAll'}>
       <RibbonButton
         variant="small"
-        icon="trash"
+        icon="comments"
         cmd="commentsAll"
         label={t().comments.allMenu}
         caret
