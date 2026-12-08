@@ -144,9 +144,9 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   ...(['normal', 'narrow', 'wide'] as const).map((k) => c('layout', `margins-${k}`, (m) => m.ribbon.marginPresets[k], 'margins')),
   c('layout', 'orientation', (m) => m.toolbarExpanded.orientation),
   ...(['portrait', 'landscape'] as const).map((o) => c('layout', `orientation-${o}`, (m) => m.toolbarExpanded[o], 'orientation')),
-  c('layout', 'pageVAlign', (m) => m.ribbon.vAlign),
+  c('layout', 'pageVAlign', (m) => m.ribbon.vAlign, 'margins'),
   ...([['top', 'vAlignTop'], ['center', 'vAlignCenter'], ['bottom', 'vAlignBottom'], ['both', 'vAlignBoth']] as const)
-    .map(([v, key]) => c('layout', `pageVAlign-${v}`, (m) => `${m.ribbon.vAlign}: ${m.ribbon[key]}`, 'pageVAlign')),
+    .map(([v, key]) => c('layout', `pageVAlign-${v}`, (m) => `${m.ribbon.vAlign}: ${m.ribbon[key]}`, 'margins')),
   c('layout', 'pageSize', (m) => m.ribbon.size),
   ...(Object.keys(PAGE_FORMAT_CM) as NamedPageFormat[]).map((f) => c('layout', `pageSize-${f}`, (m) => m.toolbarExpanded.pageFormats[f], 'pageSize')),
   c('layout', 'columns', (m) => m.toolbarExpanded.columns),

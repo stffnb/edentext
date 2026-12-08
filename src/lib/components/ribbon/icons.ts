@@ -227,7 +227,6 @@ export const STROKED = {
   // front, overlapping so both stay full size. The upright one is traced only where
   // the other does not cover it. Ratio A4's 0.707.
   orientation: ['M8.5 7.5V2H2v9.2h2.8', 'M4.8 7.5h9.2v6.5H4.8z'],
-  pageVAlign: ['M3.5 1.5h9v13h-9z', 'M5.5 6.5h5', 'M5.5 8h5', 'M5.5 9.5h5'],
   // A page with its width and height measured off.
   pageSize: [
     'M1.75 1.5h7.6v9.8H1.75z',

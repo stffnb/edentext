@@ -231,6 +231,11 @@
           />
           {t().toolbarExpanded.mirrorMargins}
         </label>
+        <hr />
+        <div class="rb-menu-label" data-cmd="pageVAlign" title={t().ribbon.vAlignHint}>{t().ribbon.vAlign}</div>
+        {#each PAGE_VALIGNS as v}
+          <button data-cmd={`pageVAlign-${v}`} class:selected={sectionVAlign === v} title={t().ribbon.vAlignHint} onclick={() => { closeMenu(); setVAlign(v); }}>{vAlignLabel(v)}</button>
+        {/each}
       </div>
     {/if}
   </div>
@@ -251,17 +256,6 @@
             <button class:selected={sectionOrientation === null} onclick={() => { closeMenu(); setSectionOrientation(null); }}>{t().ribbon.likeDocument}</button>
           {/if}
         {/if}
-      </div>
-    {/if}
-  </div>
-
-  <div class="rb-menu-wrap" use:clickOutside={'pageVAlign'}>
-    <RibbonButton icon="pageVAlign" cmd="pageVAlign" label={t().ribbon.vAlign} title={t().ribbon.vAlignHint} caret active={isMenuOpen('pageVAlign')} onclick={() => toggleMenu('pageVAlign')} />
-    {#if isMenuOpen('pageVAlign')}
-      <div class="ribbon-menu" use:anchored role="menu">
-        {#each PAGE_VALIGNS as v}
-          <button data-cmd={`pageVAlign-${v}`} class:selected={sectionVAlign === v} onclick={() => { closeMenu(); setVAlign(v); }}>{vAlignLabel(v)}</button>
-        {/each}
       </div>
     {/if}
   </div>

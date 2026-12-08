@@ -97,6 +97,9 @@ as a layer, and cost a column in the flow, so it moved to the strip. A column of
 - **Insert caption sits in three tabs**: References, as in both products, and the picture/shape
   and Table Layout tabs, open anyway when you caption something. Each mounts its own
   `CaptionDialog`, which reads the caret for its category, so the copies need no props.
+- **No unlabelled one-off buttons.** As in Word, the horizontal line is an entry of Home ▸
+  Borders (`ParagraphBorderPicker`, both chromes) and the page's vertical alignment the end of the
+  Margins menu (Word: Page Setup ▸ Layout); the search reaches both `via` those menus.
 - **Heading Numbering sits in the table-of-contents group** (LibreOffice: Tools): it opens the
   style manager's Chapters tab, the numbering being part of the document's style sheet.
 - **Each wrapper names the menu it owns.** One shared open-menu id means every `clickOutside`
@@ -187,11 +190,7 @@ events; a formula event without a position starts an empty dialog. The bookmark 
 cross-reference windows are modeless and movable, and both are top-layer popovers: a fixed one
 resolves against the modern chrome's transformed toolbar stack (`docs/architecture/formatting.md`).
 
-There is **no Font dialog**: the Home tab already carries change case and the underline and
-strikethrough line styles, and the two things left over — `letterSpacingPt` and `kerning` — live
-on a named style, not on a run. Setting them as direct formatting would mean a new mark attribute
-and export work on both formats, which is more than a chrome rebuild. The style manager is where
-they belong.
+The Font launcher opens `CharacterDialog` (Ctrl+D), which also sets spacing, kerning and width.
 
 ## What retiring the modern chrome would free
 

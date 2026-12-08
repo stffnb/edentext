@@ -202,6 +202,11 @@
       <input type="checkbox" checked={pageMargins.mirrored === true} onchange={(e) => setMargins(withMirrored(pageMargins, e.currentTarget.checked))} />
       {t().toolbarExpanded.mirrorMargins}
     </label>
+    <hr />
+    <div class="im-label" data-cmd="pageVAlign" title={t().ribbon.vAlignHint}>{t().ribbon.vAlign}</div>
+    {#each PAGE_VALIGNS as v}
+      <button data-cmd={`pageVAlign-${v}`} class:selected={sectionVAlign === v} title={t().ribbon.vAlignHint} onclick={() => { closeMenu(); setVAlign(v); }}>{vAlignLabel(v)}</button>
+    {/each}
   </IslandMenu>
 
   <IslandMenu id="orientation" icon="orientation" cmd="orientation" title={t().toolbarExpanded.orientation}>
@@ -217,12 +222,6 @@
         <button class:selected={sectionOrientation === null} onclick={() => { closeMenu(); setSectionProp({ orientation: null }); }}>{t().ribbon.likeDocument}</button>
       {/if}
     {/if}
-  </IslandMenu>
-
-  <IslandMenu id="pageVAlign" icon="pageVAlign" cmd="pageVAlign" title={t().ribbon.vAlignHint}>
-    {#each PAGE_VALIGNS as v}
-      <button data-cmd={`pageVAlign-${v}`} class:selected={sectionVAlign === v} onclick={() => { closeMenu(); setVAlign(v); }}>{vAlignLabel(v)}</button>
-    {/each}
   </IslandMenu>
 
   <IslandMenu id="pageFormat" icon="pageSize" cmd="pageSize" title={t().toolbarExpanded.pageFormat} minWidth={230}>
