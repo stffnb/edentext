@@ -3423,7 +3423,7 @@ function convertSequenceField(e: Element): Node | null {
     .find((d) => d.getAttributeNS(NS.text, 'name') === name);
   const chapterLevel = Math.min(10, Number(e.getAttributeNS(NS.text, 'display-outline-level')
     ?? decl?.getAttributeNS(NS.text, 'display-outline-level')) || 0);
-  const chapterSep = decl?.getAttributeNS(NS.text, 'separator') ?? '.';
+  const chapterSep = decl?.getAttributeNS(NS.text, 'separation-character') ?? decl?.getAttributeNS(NS.text, 'separator') ?? '.';
   const format = e.getAttributeNS(NS.style, 'num-format');
   // With a chapter number the cached text is "3.2": the rank is its last part.
   const shown = (e.textContent ?? '').trim();

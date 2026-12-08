@@ -1181,10 +1181,10 @@ function applySequenceFields(odtBytes: Uint8Array, fields: SequenceExport[]): Ui
     if (!f) return '';
     const name = escapeXml(odfSeqName(f.category));
     const display = escapeXml(f.shown);
-    // The chapter number is the declaration's (one per counter); a field repeats the level.
-    const level = f.chapterLevel ? ` text:display-outline-level="${f.chapterLevel}"` : '';
+    // The chapter level is the declaration's alone (one per counter): ODF has no slot
+    // for it on the field.
     return `<text:sequence text:ref-name="ref${name}${idx}" text:name="${name}"`
-      + ` text:formula="ooow:${name}+1" style:num-format="${f.format}"${level}>${display}</text:sequence>`;
+      + ` text:formula="ooow:${name}+1" style:num-format="${f.format}">${display}</text:sequence>`;
   });
 
   // Every sequence needs its variable declared, as LibreOffice writes them; the first
@@ -1192,7 +1192,7 @@ function applySequenceFields(odtBytes: Uint8Array, fields: SequenceExport[]): Ui
   const used = new Map<string, SequenceExport>();
   for (const f of fields) if (!used.has(odfSeqName(f.category))) used.set(odfSeqName(f.category), f);
   const decls = [...used].map(([n, f]) => `<text:sequence-decl text:display-outline-level="${f.chapterLevel}" text:name="${escapeXml(n)}"`
-    + `${f.chapterLevel ? ` text:separator="${escapeXml(f.chapterSep)}"` : ''}/>`).join('');
+    + `${f.chapterLevel ? ` text:separation-character="${escapeXml(f.chapterSep)}"` : ''}/>`).join('');
   content = /<text:sequence-decls>/.test(content)
     ? content.replace('<text:sequence-decls>', (tag) => `${tag}${decls}`)
     : content.replace('<office:text>', (tag) => `${tag}<text:sequence-decls>${decls}</text:sequence-decls>`);
