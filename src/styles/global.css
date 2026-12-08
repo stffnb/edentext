@@ -765,10 +765,10 @@ fieldset.read-gate:disabled label { opacity: 0.4; cursor: default; }
   background: none;
 }
 
-/* The first svg is the glyph; a second one is the trigger's own caret and keeps
+/* A leading svg is the glyph; any later one is the trigger's own caret and keeps
    the size every other caret in the ribbon has. */
-.rb-captioned > * > button > svg:first-of-type { width: 28px; height: 28px; }
-.rb-captioned > * > button > svg:first-of-type :is(path, rect, line, circle, polyline) { stroke-width: 0.86; }
+.rb-captioned > * > button > svg:first-child { width: 28px; height: 28px; }
+.rb-captioned > * > button > svg:first-child :is(path, rect, line, circle, polyline) { stroke-width: 0.86; }
 .rb-captioned .color-bar { width: 24px; }
 
 /* The spell-check picker is chromeless for the status bar; in a group it needs

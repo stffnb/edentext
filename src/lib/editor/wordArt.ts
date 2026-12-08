@@ -1,6 +1,7 @@
 import type { Editor } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
 import { presetAttrs, type TextEffectPreset } from './extensions/textEffects';
+import { findTextBox } from './extensions/textBox';
 
 // Insert ▸ WordArt: large bold text in a borderless box, in one of these looks — a fill
 // with an outline, a shadow or a glow, each one the text effects draw and both formats
@@ -37,4 +38,16 @@ export function insertWordArt(editor: Editor, style: TextEffectPreset, text: str
       return true;
     })
     .run();
+}
+
+/** Text selected inside a box (WordArt or not) takes a gallery look rather than a new box. */
+export function restylesWordArt(editor: Editor | null): boolean {
+  return !!editor && !editor.state.selection.empty && !!findTextBox(editor.state);
+}
+
+/** A WordArt gallery pick: restyles the selected text in a box, else inserts new WordArt. */
+export function pickWordArt(editor: Editor, style: TextEffectPreset, text: string): boolean {
+  return restylesWordArt(editor)
+    ? editor.chain().focus().applyTextEffectPreset(style).run()
+    : insertWordArt(editor, style, text);
 }

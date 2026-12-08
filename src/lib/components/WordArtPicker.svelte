@@ -1,33 +1,44 @@
 <script lang="ts">
-  import { effectCss, presetAttrs, type TextEffectPreset } from '../editor/extensions/textEffects';
-  import { WORDART_STYLES } from '../editor/wordArt';
+  import type { Editor } from '@tiptap/core';
+  import { effectCss, presetAttrs } from '../editor/extensions/textEffects';
+  import { WORDART_STYLES, pickWordArt, restylesWordArt } from '../editor/wordArt';
   import { t, startEdge, uiRtl } from '../i18n/i18n.svelte';
+  import Icon from './ribbon/Icon.svelte';
+  import TextEffectsMenu from './toolbar/TextEffectsMenu.svelte';
 
-  // Insert ▸ WordArt's gallery, in the ribbon and the island: each tile is drawn with the
-  // same effects the inserted text gets. Placed in the top layer, as the shape gallery.
-  let { onPick, disabled = false, compact = false }: {
-    onPick: (style: TextEffectPreset) => void;
-    disabled?: boolean;
+  // Insert ▸ WordArt, in the ribbon and the island: the gallery, each tile drawn with the
+  // effects it applies, then the text effects' pages for the selection, so a WordArt's
+  // outline, shadow, glow and relief are set where it came from. Placed in the top layer.
+  let { editor, tick, canInsert, onDone, compact = false }: {
+    editor: Editor | null;
+    tick: number;
+    canInsert: boolean;
+    onDone?: () => void;
     compact?: boolean;
   } = $props();
 
   let open = $state(false);
+  let page = $state<'main' | 'outline' | 'shadow' | 'glow' | 'relief' | 'color'>('main');
   let host = $state<HTMLElement | null>(null);
   let btn = $state<HTMLElement | null>(null);
   let pos = $state({ top: 0, left: 0 });
   const topLayer = (node: HTMLElement) => node.showPopover();
+  // A tile restyles text selected in a box, else inserts a new WordArt where boxes may go.
+  let tilesOn = $derived(tick >= 0 && !!editor && (canInsert || restylesWordArt(editor)));
 
   function place() {
     const r = btn?.getBoundingClientRect();
     if (!r) return;
     const band = host?.closest('.ribbon-body')?.getBoundingClientRect();
-    pos = { top: Math.max(r.bottom, band?.bottom ?? 0) + 4, left: Math.max(8, Math.min(startEdge(r).offset, window.innerWidth - 240)) };
+    pos = { top: Math.max(r.bottom, band?.bottom ?? 0) + 4, left: Math.max(8, Math.min(startEdge(r).offset, window.innerWidth - 260)) };
   }
+  function close() { open = false; page = 'main'; }
+  // The path, not `contains`: a row that opens a page is gone from the panel by now.
   function onWindowClick(e: MouseEvent) {
-    if (open && host && !host.contains(e.target as HTMLElement)) open = false;
+    if (open && host && !e.composedPath().includes(host)) close();
   }
   function onKeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape' && open) { e.stopPropagation(); open = false; btn?.focus(); }
+    if (e.key === 'Escape' && open) { e.stopPropagation(); close(); btn?.focus(); }
   }
 </script>
 
@@ -35,22 +46,26 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="wordart-picker" bind:this={host} onkeydown={onKeydown}>
-  <button class="wordart-btn" class:compact bind:this={btn} {disabled} title={t().ribbon.wordArtTip} aria-label={t().ribbon.wordArtTip}
-    aria-haspopup="true" aria-expanded={open} onclick={() => { open = !open; if (open) place(); }}>
+  <button class="wordart-btn" class:compact bind:this={btn} disabled={!editor} title={t().ribbon.wordArtTip} aria-label={t().ribbon.wordArtTip}
+    aria-haspopup="true" aria-expanded={open} onclick={() => { if (open) close(); else { open = true; place(); } }}>
     <span class="wordart-icon" aria-hidden="true" style={effectCss(presetAttrs(WORDART_STYLES[0]))}>A</span>
-    <svg class="chevron" width="8" height="8" viewBox="0 0 8 8" fill="none" aria-hidden="true">
-      <path d="M1 2.5l3 3 3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-    </svg>
+    <Icon name="chevronDown" size={10} />
   </button>
   {#if open}
-    <div class="wordart-menu" role="menu" popover="manual" use:topLayer style="top: calc({pos.top}px / var(--zoomed, 1)); {uiRtl() ? 'right' : 'left'}: calc({pos.left}px / var(--zoomed, 1))">
-      {#each WORDART_STYLES as style, i}
-        {@const attrs = presetAttrs(style)}
-        <button class="wordart-tile" role="menuitem" data-cmd={`wordArt-${i + 1}`} title={t().ribbon.wordArtStyle(i + 1)} aria-label={t().ribbon.wordArtStyle(i + 1)}
-          onclick={() => { open = false; onPick(style); }}>
-          <span class="fx-sample" style="color: {style.color}; {effectCss(attrs)}">A</span>
-        </button>
-      {/each}
+    <div class="wordart-menu {compact ? 'island-menu' : 'ribbon-menu'}" role="menu" popover="manual" use:topLayer style="top: calc({pos.top}px / var(--zoomed, 1)); {uiRtl() ? 'right' : 'left'}: calc({pos.left}px / var(--zoomed, 1))">
+      {#if page === 'main'}
+        <div class="wordart-grid">
+          {#each WORDART_STYLES as style, i}
+            {@const attrs = presetAttrs(style)}
+            <button class="wordart-tile" role="menuitem" data-cmd={`wordArt-${i + 1}`} disabled={!tilesOn} title={t().ribbon.wordArtStyle(i + 1)} aria-label={t().ribbon.wordArtStyle(i + 1)}
+              onclick={() => { close(); onDone?.(); if (editor) pickWordArt(editor, style, t().ribbon.wordArtText); }}>
+              <span class="fx-sample" style="color: {style.color}; {effectCss(attrs)}">A</span>
+            </button>
+          {/each}
+        </div>
+        <div class={compact ? 'im-label' : 'rb-menu-label'}>{t().ribbon.textEffects.title}</div>
+      {/if}
+      <TextEffectsMenu {editor} {tick} gallery={false} bind:page onDone={() => { close(); onDone?.(); }} />
     </div>
   {/if}
 </div>
@@ -72,28 +87,33 @@
   .wordart-btn:disabled { opacity: 0.45; cursor: default; }
   .wordart-icon { font: bold 24px/1 'Liberation Serif', serif; color: #4472c4; }
   .compact .wordart-icon { font-size: 18px; }
-  .chevron { width: 8px; height: 8px; flex: none; }
   .wordart-menu {
     position: fixed;
     inset: auto;
     margin: 0;
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 4px;
     padding: 8px;
-    border: 1px solid var(--w-border, #d0d0d0);
-    border-radius: 6px;
-    background: var(--w-surface, #fff);
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+    max-height: calc(100vh / var(--zoomed, 1) - 160px);
+    overflow-y: auto;
+  }
+  .wordart-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 48px);
+    gap: 4px;
+    justify-content: center;
+    margin-bottom: 4px;
   }
   .wordart-tile {
+    display: grid;
+    place-items: center;
     width: 48px;
     height: 48px;
+    padding: 0;
     border: 1px solid var(--w-border, #d0d0d0);
     border-radius: 4px;
     background: #fff;
     cursor: pointer;
     font: bold 30px/1 'Liberation Sans', sans-serif;
   }
-  .wordart-tile:hover, .wordart-tile:focus-visible { border-color: var(--accent, #3b82f6); }
+  .wordart-tile:disabled { opacity: 0.45; cursor: default; }
+  .wordart-tile:hover:not(:disabled), .wordart-tile:focus-visible { border-color: var(--accent, #3b82f6); }
 </style>

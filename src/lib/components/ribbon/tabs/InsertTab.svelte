@@ -7,7 +7,6 @@
   import TablePicker from '../../TablePicker.svelte';
   import ShapePicker from '../../ShapePicker.svelte';
   import WordArtPicker from '../../WordArtPicker.svelte';
-  import { insertWordArt } from '../../../editor/wordArt';
   import { startShapeDraw } from '../../shapeDraw';
   import type { ShapeKind } from '../../../utils/shapes';
   import SpecialCharPicker from '../../SpecialCharPicker.svelte';
@@ -200,7 +199,7 @@
     <span class="rb-caption">{t().ribbon.shapes}</span>
   </div>
   <div class="rb-captioned" data-cmd="wordArt" use:captionClicks>
-    <WordArtPicker disabled={!editor || !canBox} onPick={(s) => editor && insertWordArt(editor, s, t().ribbon.wordArtText)} />
+    <WordArtPicker {editor} {tick} canInsert={canBox} />
     <span class="rb-caption">{t().ribbon.wordArt}</span>
   </div>
 </RibbonGroup>

@@ -10,10 +10,11 @@
 
   // The text effects panel of both chromes: a gallery of combinations, then one page each
   // for outline, shadow, glow and relief, the hidden-text toggle, opened in place (a click, or the arrow key towards the end side) and left with the other.
-  let { editor, tick, onDone }: { editor: Editor | null; tick: number; onDone: () => void } = $props();
-
+  // Without `gallery` it is the WordArt panel's lower half: the pages, no presets or hidden text.
   type Page = 'main' | 'outline' | 'shadow' | 'glow' | 'relief' | 'color';
-  let page = $state<Page>('main');
+  let { editor, tick, onDone, gallery = true, page = $bindable('main') }: {
+    editor: Editor | null; tick: number; onDone: () => void; gallery?: boolean; page?: Page;
+  } = $props();
   // "More colors" opens the custom colour panel as one more page, inline, so it scrolls
   // and closes with the menu; it remembers the page it came from and what to apply.
   let mix = $state<{ from: Page; color: string; pick: (color: string) => void } | null>(null);
@@ -111,6 +112,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="fx-menu" bind:this={root} tabindex="-1" onkeydown={onKeydown}>
   {#if page === 'main'}
+    {#if gallery}
     <div class="fx-grid gallery" role="group" aria-label={L.gallery}>
       {#each TEXT_EFFECT_PRESETS as p, i}
         {@const attrs = presetAttrs(p)}
@@ -119,12 +121,15 @@
           onclick={() => act((c) => c.applyTextEffectPreset(p), true)}>{@render sample(attrs)}</button>
       {/each}
     </div>
+    {/if}
     {#each [['outline', L.outline, !!(fx.textOutline || fx.outline)], ['shadow', L.shadow, !!(fx.textShadow || fx.shadow)], ['glow', L.glow, !!fx.textGlow], ['relief', L.relief, fx.relief === 'embossed' || fx.relief === 'engraved']] as const as [key, label, on]}
       <button class="fx-row" class:selected={on} data-page={key} data-cmd={`textEffects-${key}`} aria-haspopup="menu" onclick={() => open(key)}>
         {label}<span class="menu-sub"><svg class="icon-flip" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><path d="M2.5 1l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></span>
       </button>
     {/each}
-    <button class="fx-row" class:selected={fx.hidden === true} aria-pressed={fx.hidden === true} data-cmd="textEffects-hidden" title={L.hiddenHint} onclick={() => act((c) => c.toggleHiddenText(), true)}>{L.hidden}</button>
+    {#if gallery}
+      <button class="fx-row" class:selected={fx.hidden === true} aria-pressed={fx.hidden === true} data-cmd="textEffects-hidden" title={L.hiddenHint} onclick={() => act((c) => c.toggleHiddenText(), true)}>{L.hidden}</button>
+    {/if}
     <button class="fx-row" data-cmd="textEffects-clear" onclick={() => act((c) => c.unsetTextEffects(), true)}>{L.clear}</button>
   {:else}
     <button class="fx-row fx-back" onclick={back}>

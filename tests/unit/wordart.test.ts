@@ -2,6 +2,9 @@ import { describe, it, expect } from 'vitest';
 import { zipSync, strToU8 } from 'fflate';
 import { importOdt } from '../../src/lib/import/odt';
 import { firstBlock, roundTrips } from '../docxFixture';
+import { Editor } from '@tiptap/core';
+import { extensions } from '../../src/lib/editor/extensions';
+import { WORDART_STYLES, pickWordArt, restylesWordArt } from '../../src/lib/editor/wordArt';
 import { TEXT_WARPS, warpFromOdf, type TextWarp } from '../../src/lib/utils/textWarp';
 
 type N = any;
@@ -66,5 +69,24 @@ describe('WordArt', () => {
     expect(box.attrs.shapePath ?? null).toBeNull();
     expect(box.attrs.fillColor ?? null).toBeNull();
     expect(styleOf(box).color?.toUpperCase()).toBe('#C00000');
+  });
+
+  it('restyles text selected in a box and keeps its other run formats', () => {
+    (globalThis as N).ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
+    const editor = new Editor({ extensions, content: wordArt('textArchUp') });
+    editor.commands.setTextSelection({ from: 3, to: 10 });
+    expect(restylesWordArt(editor)).toBe(true);
+    pickWordArt(editor, WORDART_STYLES[4], 'x');
+    let boxes = 0;
+    editor.state.doc.descendants((n) => { if (n.type.name === 'textBox') boxes++; });
+    expect(boxes).toBe(1);
+    const attrs = styleOf(editor.getJSON());
+    expect(attrs.fontSize).toBe('36pt');
+    expect(attrs.textGlow).toMatchObject({ color: '#FFC000' });
+    // Any command ending in removeEmptyTextStyle keeps the rest of the box's runs styled.
+    editor.commands.setTextSelection({ from: 3, to: 5 });
+    editor.chain().setTextShadow(null).run();
+    expect(styleOf(editor.getJSON()).fontSize).toBe('36pt');
+    editor.destroy();
   });
 });

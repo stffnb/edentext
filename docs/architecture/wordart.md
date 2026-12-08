@@ -11,6 +11,11 @@ colour with a `textOutline`, `textShadow` or `textGlow` on the run, the effects
 `textEffects.ts` draws and DOCX keeps as w14 (`formatting.md`). The look stays on the
 runs, so the text effects menu edits it afterwards.
 
+The WordArt dropdown is the gallery plus that menu's pages (outline, shadow, glow, relief,
+clear; `TextEffectsMenu` with `gallery={false}`, no presets or hidden text), so a WordArt's
+look is set where it came from. With text selected in a box a tile restyles that text
+(`pickWordArt`) instead of inserting a box; the fill is the font colour (Home).
+
 The **warp** is the box's `textWarp`, a DrawingML `a:prstTxWarp` name
 (`utils/textWarp.ts`, all 40; `textNoShape` is none). Shape Format ▸ Text ▸ Transform
 sets it; an arch or a circle grows a flat box to half (a circle to all) its width.

@@ -7,7 +7,6 @@
   import TablePicker from '../TablePicker.svelte';
   import ShapePicker from '../ShapePicker.svelte';
   import WordArtPicker from '../WordArtPicker.svelte';
-  import { insertWordArt } from '../../editor/wordArt';
   import { startShapeDraw } from '../shapeDraw';
   import type { ShapeKind } from '../../utils/shapes';
   import SpecialCharPicker from '../SpecialCharPicker.svelte';
@@ -132,7 +131,7 @@
   <IslandButton icon="textBox" cmd="textBox" title={t().toolbarExpanded.insertTextBox} disabled={!editor || !canBox} onclick={() => editor?.chain().focus().insertTextBox().run()} />
   <IslandButton icon="chart" cmd="chart" title={t().chart.tooltip} disabled={!editor} onclick={() => { closeMenu(); openChartDialog(); }} />
   <span class="cmd" data-cmd="shapes" title={t().ribbon.shapes}><ShapePicker compact value={lastShape} onPick={(k) => { lastShape = k; closeMenu(); if (editor && canBox) startShapeDraw(editor, k); }} /></span>
-  <span class="cmd" data-cmd="wordArt" title={t().ribbon.wordArtTip}><WordArtPicker compact disabled={!editor || !canBox} onPick={(s) => { closeMenu(); if (editor) insertWordArt(editor, s, t().ribbon.wordArtText); }} /></span>
+  <span class="cmd" data-cmd="wordArt" title={t().ribbon.wordArtTip}><WordArtPicker compact {editor} {tick} canInsert={canBox} onDone={closeMenu} /></span>
 </div>
 
 <div class="toolbar-separator"></div>
