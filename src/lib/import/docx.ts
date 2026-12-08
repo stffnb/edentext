@@ -1372,9 +1372,11 @@ function makeListNode(ctx: Ctx, numId: number, ilvl: number, own: ItemIndent = E
   }
   const attrs: Record<string, unknown> = {};
   if (bullet) {
-    const ch = bulletCharAttr(bulletCharFromDocx(def.lvlText, def.bulletFont), ilvl);
-    if (ch) attrs.bulletChar = ch;
+    // A picture bullet's w:lvlText is only the fallback for a reader without pictures,
+    // which ODF does not keep: the picture is the whole marker.
     const pic = def.picBulletId != null ? docxPictureBullets(ctx).get(def.picBulletId) : undefined;
+    const ch = pic ? null : bulletCharAttr(bulletCharFromDocx(def.lvlText, def.bulletFont), ilvl);
+    if (ch) attrs.bulletChar = ch;
     if (pic) attrs.bulletImage = pic;
   } else {
     const placeholders = (def.lvlText?.match(/%\d/g) ?? []).length;
