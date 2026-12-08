@@ -175,21 +175,13 @@ export class TableView {
     return true;
   }
 
-  // Ignore DOM mutations the view makes to its own chrome (colgroup/table chrome),
-  // including the live <col> width pokes from the resize plugin — only the tbody
-  // content is ProseMirror-managed.
+  // The chrome's own changes pass: attributes (the resize plugin's <col> pokes) and the
+  // colgroup's rebuilt cols. Anything else there, such as a letter the browser typed into
+  // the wrapper, goes to ProseMirror, which redraws the table without it.
   ignoreMutation(mutation: ViewMutationRecord): boolean {
     const target = mutation.target as Node;
-    const isInsideWrapper = this.dom.contains(target);
-    const isInsideContent = this.contentDOM.contains(target);
-    if (isInsideWrapper && !isInsideContent) {
-      return (
-        mutation.type === 'attributes' ||
-        mutation.type === 'childList' ||
-        mutation.type === 'characterData'
-      );
-    }
-    return false;
+    if (mutation.type === 'selection' || !this.dom.contains(target) || this.contentDOM.contains(target)) return false;
+    return mutation.type === 'attributes' || (mutation.type === 'childList' && target === this.colgroup);
   }
 }
 
