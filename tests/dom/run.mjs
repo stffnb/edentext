@@ -2657,7 +2657,7 @@ try {
   await page.keyboard.press('Escape');
   check(onPicture.includes('Wrap Text') && onPicture.includes('Edit Alt Text…') && !onPicture.includes('Paste'),
     `a picture's right-click opens its object menu (${onPicture.join(', ')})`);
-  check(onBox.includes('Wrap Text') && !onBox.includes('Edit Alt Text…'), `a text box's frame opens its object menu (${onBox.join(', ')})`);
+  check(onBox.includes('Wrap Text') && onBox.includes('Edit Alt Text…') && !onBox.includes('Paste'), `a text box's frame opens its object menu (${onBox.join(', ')})`);
   check(inBox.includes('Paste') && !inBox.includes('Wrap Text'), `the text in a box opens the text menu (${inBox.join(', ')})`);
   check(inCell.includes('Insert') && inCell.includes('Merge cells'), `a table cell's menu has the table commands (${inCell.join(', ')})`);
   check(onFormula.includes('Edit Formula…'), `a formula's menu offers to edit it (${onFormula.join(', ')})`);
