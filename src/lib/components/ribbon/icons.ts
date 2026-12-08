@@ -298,11 +298,12 @@ export const FILLED = {
   coverPage: ['M4.05 2.05h7.9v3.45h-7.9z'],
   wrapFront: ['M5 4.5h6v7H5z'],
   orderForward: ['M6 6h8v8H6z'],
-  orderBackward: ['M2 2h8v4H6v4H2z'],
+  // A part behind an outline stops at the outline's outer edge, so the line keeps its width.
+  orderBackward: ['M2 2h8v3.45H5.45V10H2z'],
   orderFront: ['M4.5 4.5h7v7h-7z'],
-  orderBack: ['M7.5 4.5h4v4h-3v3h-4v-4h3z'],
+  orderBack: ['M8.05 4.5h3.45v3.45H8.05z', 'M4.5 8.05h3.45v3.45H4.5z'],
   layerForward: ['M6 6h8v8H6z'],
-  layerBackward: ['M2 2h8v4H6v4H2z'],
+  layerBackward: ['M2 2h8v3.45H5.45V10H2z'],
 } as const;
 
 // The accent colours, one per kind of object, so a picture or a tick looks the same in every
