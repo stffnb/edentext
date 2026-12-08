@@ -10,6 +10,7 @@ import { EMPTY_HF_SET } from '../../src/lib/storage/headerFooter';
 import { docxOf } from '../docxFixture';
 import { Editor, generateHTML, generateJSON } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
+import { setDocInfo } from '../../src/lib/editor/extensions/docInfoField';
 import { hasXmllint, validateOdt, validateDocx } from '../schemaValidate';
 
 type N = any;
@@ -340,6 +341,37 @@ describe('a locked field', () => {
     editor.state.doc.descendants((n, at) => { if (n.type.name === 'docInfoField') pos = at; });
     expect(editor.commands.toggleFieldLock(pos)).toBe(true);
     expect(editor.state.doc.nodeAt(pos)?.attrs.locked).toBe(true);
+    editor.destroy();
+  });
+});
+
+// Every document field follows File ▸ Properties at once and on F9, a locked one keeps what
+// it showed, and both files carry the value as it stands when saved.
+describe('document fields follow the properties', () => {
+  const kinds = ['title', 'author', 'subject', 'keywords', 'description', 'fileName'] as const;
+  const field = (kind: string, extra: Record<string, unknown> = {}) => ({ type: 'docInfoField', attrs: { kind, text: 'old', ...extra } });
+  const content = { type: 'doc', content: [{ type: 'paragraph', content: [
+    ...kinds.map((k) => field(k)), field('title', { locked: true }), field('fileName', { display: 'name' })] }] };
+  const shown = (el: HTMLElement) => Array.from(el.querySelectorAll<HTMLElement>('[data-docinfo-field]'), (s) => s.textContent);
+  const info = (n: number) => Object.fromEntries(kinds.map((k) => [k, k === 'fileName' ? `Datei ${n} & <x>.odt` : `${k} ${n} & <x>`])) as never;
+
+  it('shows each value, keeps a locked one, and saves what it shows', async () => {
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const editor = new Editor({ element: el, extensions, content });
+    for (const n of [1, 2]) {
+      setDocInfo(info(n), editor);
+      editor.commands.updateFields();
+      await new Promise((r) => setTimeout(r, 0));
+      const want = [...kinds.map((k) => (info(n) as Record<string, string>)[k]), 'old', `Datei ${n} & <x>`];
+      expect(shown(el), `round ${n}`).toEqual(want);
+      for (const [build, read] of [[buildDocx, importDocx], [buildOdt, importOdt]] as const) {
+        const back = (read as (b: Uint8Array) => { content: any })(await (build as any)(editor.getJSON()));
+        const texts: string[] = [];
+        (function walk(x: any) { if (x.type === 'docInfoField') texts.push(x.attrs.locked ? 'locked' : x.attrs.text); x.content?.forEach(walk); })(back.content);
+        expect(texts, `${build.name} round ${n}`).toEqual([...want.slice(0, kinds.length), 'locked', want.at(-1)]);
+      }
+    }
     editor.destroy();
   });
 });
