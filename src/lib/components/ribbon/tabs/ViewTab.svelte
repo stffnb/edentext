@@ -11,7 +11,6 @@
   import { shortcutHint } from '../../../editor/shortcuts';
   import { collabView } from '../../../collab/appSession.svelte';
   import { chatOpen, chatUnread, setChatOpen } from '../../../collab/chat.svelte';
-  import { LENGTH_UNITS, lengthUnit, setLengthUnit, type LengthUnit } from '../../../i18n/lengthUnit.svelte';
 
   let {
     showRuler = $bindable(true),
@@ -97,12 +96,6 @@
     <RibbonButton variant="small" icon="shading" cmd="fieldShadings" label={t().view.fieldShadings} title={t().view.fieldShadingsTitle} active={showFieldShading} onclick={() => (showFieldShading = !showFieldShading)} />
     <RibbonButton variant="small" icon="updateFields" cmd="fieldCodes" label={t().view.fieldCodes} title={`${t().view.fieldCodesTitle} (${shortcutHint('fieldCodes')})`} disabled={!editor} active={tick >= 0 && !!editor && fieldCodesShown(editor.state)} onclick={() => editor?.chain().focus().toggleFieldCodes().run()} />
   </div>
-  <label class="unit-field" data-cmd="lengthUnit" title={t().ruler.unitHint}>
-    <span>{t().ruler.unit}</span>
-    <select value={lengthUnit()} onchange={(e) => setLengthUnit(e.currentTarget.value as LengthUnit)}>
-      {#each LENGTH_UNITS as u (u)}<option value={u}>{t().ruler.unitNames[u]}</option>{/each}
-    </select>
-  </label>
   <RibbonButton variant="big" icon="splitView" cmd="splitView" label={t().view.split} title={`${t().view.splitTitle} (${shortcutHint('splitView')})`} active={splitView} onclick={toggleSplit} />
   <div class="rb-menu-wrap" use:clickOutside={'pageColumns'}>
     <RibbonButton
@@ -156,7 +149,4 @@
   }
 
   .rb-menu-wrap { position: relative; }
-  .unit-field { display: flex; flex-direction: column; justify-content: center; gap: 3px; font: 12px var(--w-font); color: var(--w-text-dim); white-space: nowrap; }
-  .unit-field select { height: 24px; border: 1px solid var(--w-border-strong); border-radius: 3px; background: var(--w-surface); color: var(--w-text); font: inherit; }
-  .unit-field select:focus { outline: none; border-color: var(--w-accent); }
 </style>
