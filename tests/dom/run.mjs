@@ -1207,6 +1207,13 @@ try {
   await page.press('.nav-search input[type="search"]', 'Escape');
   check(!(await page.evaluate(() => CSS.highlights.get('search-match')?.size)), 'clearing the navigator\'s search drops its highlights');
   await page.click('.navigator-pane [role="tab"]#nav-tab-headings');
+  // Focus mode shows the page alone; the panes are child components a scoped rule missed.
+  await page.click('#ribbon-tab-view');
+  await page.click('[data-cmd="focusMode"]');
+  const paneInFocus = await page.locator('.navigator-pane').isVisible();
+  await page.click('.focus-exit');
+  check(!paneInFocus && await page.locator('.navigator-pane').isVisible(), 'focus mode hides the navigator, which is back after it');
+  await page.click('#ribbon-tab-home');
   await page.keyboard.press('F5');
 
   // A find highlights without moving a line: under hyphenation an element boundary inside

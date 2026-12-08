@@ -41,7 +41,7 @@
   /* At the start corner, so the session notices at the end corner stay in view. */
   .collab-news {
     position: fixed;
-    inset-inline-start: 16px;
+    inset-inline-start: calc(16px + var(--pane-start, 0px) / var(--zoomed, 1));
     bottom: 34px;
     z-index: 50;
     display: flex;
@@ -68,7 +68,7 @@
   button:hover { background: var(--color-btn-hover); }
   .chat-news {
     position: fixed;
-    inset-inline-end: 16px;
+    inset-inline-end: calc(16px + var(--pane-end, 0px) / var(--zoomed, 1));
     bottom: 34px;
     z-index: 50;
     display: flex;

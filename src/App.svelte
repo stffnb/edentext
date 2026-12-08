@@ -226,6 +226,24 @@
   let toolbarRegionH = $state(0);
   // The region is zoomed with the interface, so its own height is in its zoomed pixels.
   let toolbarRegionPx = $derived(toolbarRegionH * uiScale());
+  // How far the side panes reach in from each window edge (`--pane-start`/`--pane-end` on
+  // main): the find bar, session news and resume card keep to the page's area.
+  let paneInset = $state({ left: 0, right: 0 });
+  function trackPaneInset(row: HTMLElement) {
+    let pages: Element | null = null;
+    const measure = () => {
+      const now = row.querySelector(':scope > .editor-panes');
+      if (now !== pages) { if (pages) ro.unobserve(pages); if (now) ro.observe(now); pages = now; }
+      const r = pages?.getBoundingClientRect();
+      if (r?.width) paneInset = { left: r.left, right: document.documentElement.clientWidth - r.right };
+    };
+    const ro = new ResizeObserver(measure);
+    ro.observe(row);
+    const mo = new MutationObserver(measure);
+    mo.observe(row, { childList: true });
+    measure();
+    return { destroy: () => { ro.disconnect(); mo.disconnect(); } };
+  }
 
   function openFind(mode: 'find' | 'replace') {
     findMode = mode;
@@ -346,6 +364,9 @@
   // Print, web or draft view (docs/architecture/views.md); focus mode hides the chrome.
   let viewMode = $state<ViewMode>(loadViewMode());
   let focusMode = $state(false);
+  // In focus mode the find bar opens below the exit button.
+  let focusExitH = $state(0);
+  const findBarTop = $derived(focusMode ? (8 + focusExitH) * uiScale() + 8 : toolbarRegionPx + 8);
   let focusDim = $state(loadFocusDim());
   let zoom = $state(clampZoom(parseInt(localStorage.getItem('edentext-zoom') ?? '100', 10)));
   // Bumped for each document opened (import, new); Editor hides the page until that
@@ -2816,7 +2837,7 @@
 
 <!-- The ribbon docks in flow, so only the modern island needs the editor's top
      padding to clear an overlay. -->
-<main class:focus-mode={focusMode} style="--toolbar-overlay-h: {chromeMode === 'ribbon' || focusMode ? 0 : toolbarRegionPx}px">
+<main class:focus-mode={focusMode} style="--toolbar-overlay-h: {chromeMode === 'ribbon' || focusMode ? 0 : toolbarRegionPx}px; --pane-start: {uiRtl() ? paneInset.right : paneInset.left}px; --pane-end: {uiRtl() ? paneInset.left : paneInset.right}px">
   {#snippet toolbarScrollbar()}
     {#if tbOverflow > 0}
       <div
@@ -2839,7 +2860,7 @@
     {/if}
   {/snippet}
   {#if focusMode}
-    <button class="focus-exit ui-zoom" onclick={() => (focusMode = false)}>{t().view.focusExit}</button>
+    <button class="focus-exit ui-zoom" bind:offsetHeight={focusExitH} onclick={() => (focusMode = false)}>{t().view.focusExit}</button>
   {/if}
   {#if chromeMode === 'ribbon'}
   <div class="ui-zoom chrome-top" bind:clientHeight={toolbarRegionH}>
@@ -3300,7 +3321,7 @@
     class="file-input"
     onchange={handleImportFile}
   />
-  <div class="editor-row">
+  <div class="editor-row" use:trackPaneInset>
   <EditorComponent
     bind:this={editorView}
     bind:pages={pageBoxes}
@@ -3382,7 +3403,7 @@
   {/if}
   </div>
   {#if findOpen && editor}
-    <div class="find-bar-anchor" style="top: {toolbarRegionPx + 8}px;">
+    <div class="find-bar-anchor" style="top: {findBarTop}px;">
       <FindReplaceBar editor={activeEditor as Editor | null} tick={activeTick} mode={findMode} focusNonce={findNonce} onClose={closeFind} />
     </div>
   {/if}
@@ -3534,7 +3555,7 @@
     {documentLanguage}
     onLanguage={setDocumentLanguage}
   />
-  <ResumeCard show={!volatile && tick >= 0 && !!editor && !isDocNonEmpty()} onShowAll={() => (browserDocsOpen = true)} />
+  <ResumeCard show={!focusMode && !volatile && tick >= 0 && !!editor && !isDocNonEmpty()} onShowAll={() => (browserDocsOpen = true)} />
   <PromptDialog />
   <PdfExportDialog bind:open={pdfDialogOpen} {numPages} {currentPage} desktop={!!desktopPrintToPdf} onExport={exportPdfAs} />
   <PrintPreviewDialog bind:this={printDialog} bind:open={printOpen} {editor} {tick} pages={pageBoxes} {currentPage} busy={pdfBusy}
@@ -3605,10 +3626,11 @@
     position: relative;
   }
 
-  /* Focus mode: only the page; the find bar and windows still open over it. */
+  /* Focus mode: only the page; the find bar and windows still open over it. The panes are
+     child components, so the row's children are matched globally. */
   main.focus-mode { padding-bottom: 0; }
   main.focus-mode > :is(.chrome-top, .toolbar-region, .statusbar),
-  main.focus-mode .editor-row > :not(:global(.editor-panes)) {
+  main.focus-mode .editor-row > :global(:not(.editor-panes)) {
     display: none;
   }
   .focus-exit {
@@ -3632,10 +3654,10 @@
   :global(html[dir='rtl']) .editor-row { flex-direction: row-reverse; }
 
   /* Find & Replace bar: floats at the top-right of the editing area, just under the
-     toolbar (top is set inline from the toolbar height). Below the toolbar's z-index. */
+     toolbar, clear of the panes (top and end set inline). Below the toolbar's z-index. */
   .find-bar-anchor {
     position: fixed;
-    inset-inline-end: 1.5rem;
+    inset-inline-end: calc(var(--pane-end) + 1.5rem);
     z-index: 190;
   }
 
@@ -4365,7 +4387,7 @@
   .chat-unread.mention { background: var(--color-text); color: var(--color-bg, #fff); }
   .collab-hint {
     position: fixed;
-    inset-inline-end: 16px;
+    inset-inline-end: calc(16px + var(--pane-end, 0px) / var(--zoomed, 1));
     bottom: 34px;
     z-index: 50;
     padding: 5px 10px;

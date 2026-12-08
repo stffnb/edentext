@@ -31,7 +31,7 @@
   /* The ribbon menus' surface, border and shadow: the card floats over a white page. */
   .resume {
     position: fixed;
-    inset-inline-end: 16px;
+    inset-inline-end: calc(16px + var(--pane-end, 0px) / var(--zoomed, 1));
     bottom: 40px;
     z-index: 50;
     width: min(300px, calc(100vw / var(--zoomed, 1) - 32px));

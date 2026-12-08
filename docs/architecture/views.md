@@ -63,7 +63,7 @@ decorations are built in `apply`, once per document change or toggle.
 ## Focus mode
 
 `main.focus-mode` (`App.svelte`) hides the ribbon or island, the status bar and every pane;
-the find bar and windows still open over the page. Escape leaves it, unless a window, a menu,
+the find bar (below the exit button) and windows still open over the page. Escape leaves it, unless a window, a menu,
 the context menu or a header zone is open (those take the key first), and so does the faint
 "Leave focus mode" button in the top corner. Focus mode itself is never kept; it works over
 every view. **Dim Other Paragraphs** (`edentext-focus-dim`): `focusDim.ts` puts
