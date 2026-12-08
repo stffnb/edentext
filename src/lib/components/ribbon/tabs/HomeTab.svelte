@@ -32,7 +32,7 @@
   import { isInHeaderCell } from '../../../editor/extensions/tableHeaderRow';
   import { cellRegionText } from '../../../editor/extensions/tableStyle';
   import { styleSheet } from '../../../styles/sheet.svelte';
-  import { OPEN_CHARACTER_DIALOG_EVENT, emphasisCss, hasTextEffect, type Emphasis, type LineStyle } from '../../../editor/extensions/textEffects';
+  import { OPEN_CHARACTER_DIALOG_EVENT, hasTextEffect, type LineStyle } from '../../../editor/extensions/textEffects';
   import { CASE_CHANGES, applyCase, type CaseChange } from '../../../editor/changeCase';
   import TextEffectsMenu from '../../toolbar/TextEffectsMenu.svelte';
   import TextEffectsIcon from '../../toolbar/TextEffectsIcon.svelte';
@@ -115,21 +115,6 @@
   function setCase(mode: CaseChange) {
     closeMenu();
     if (editor) applyCase(editor, mode);
-  }
-
-  // Chinese sets its emphasis dots below the characters, so that is the button's own.
-  const EMPHASES: { mode: Emphasis | null; key: 'none' | 'dotBelow' | 'dotAbove' | 'circle' | 'disc' | 'accent' }[] = [
-    { mode: null, key: 'none' },
-    { mode: 'dot below', key: 'dotBelow' },
-    { mode: 'dot above', key: 'dotAbove' },
-    { mode: 'circle above', key: 'circle' },
-    { mode: 'disc above', key: 'disc' },
-    { mode: 'accent above', key: 'accent' },
-  ];
-
-  function setEmphasis(mode: Emphasis | null) {
-    closeMenu();
-    editor?.chain().focus().setMark('textStyle', { emphasis: mode }).run();
   }
 
   function setLineStyle(mark: 'underline' | 'strike', style: LineStyle) {
@@ -265,7 +250,8 @@
         <RibbonButton cmd="textEffects" content={effectsIcon} title={t().ribbon.textEffects.title} active={hasEffect || isMenuOpen('textEffects')} caret onclick={() => toggleMenu('textEffects')} />
         {#if isMenuOpen('textEffects')}
           <div class="ribbon-menu" use:anchored role="menu">
-            <TextEffectsMenu {editor} {tick} onDone={closeMenu} />
+            <!-- Emphasis marks are East Asian typography: offered for an Asian document, UI or selection, or text already carrying one. -->
+            <TextEffectsMenu {editor} {tick} onDone={closeMenu} emphasis={asianDocument || asianSelection || !!emphasis} />
           </div>
         {/if}
       </div>
@@ -302,21 +288,6 @@
           </div>
         {/if}
       </div>
-      <!-- East Asian typography only (document, UI or selected text language); a mark already in the text keeps the button to clear it. -->
-      {#if asianDocument || asianSelection || emphasis}
-      <div class="rb-menu-wrap" use:clickOutside={'emphasis'}>
-        <RibbonButton cmd="emphasis" content={emphasisIcon} title={t().ribbon.emphasis.title} active={!!emphasis} caret caretActive={isMenuOpen('emphasis')} onclick={() => editor?.chain().focus().setMark('textStyle', { emphasis: emphasis ? null : 'dot below' }).run()} onCaret={() => toggleMenu('emphasis')} />
-        {#if isMenuOpen('emphasis')}
-          <div class="ribbon-menu line-menu" use:anchored role="menu">
-            {#each EMPHASES as e}
-              <button onclick={() => setEmphasis(e.mode)}>
-                <span class="line-sample" style={e.mode ? emphasisCss(e.mode) : null}>{t().ribbon.emphasis[e.key]}</span>
-              </button>
-            {/each}
-          </div>
-        {/if}
-      </div>
-      {/if}
       <RibbonButton cmd="subscript" content={subIcon} title={`${t().toolbarExpanded.subscript} (${shortcutHint('subscript')})`} active={isSub} onclick={toggleSub} />
       <RibbonButton cmd="superscript" content={superIcon} title={`${t().toolbarExpanded.superscript} (${shortcutHint('superscript')})`} active={isSuper} onclick={toggleSuper} />
       <span class="rb-mini-sep"></span>
@@ -491,7 +462,6 @@
 {#snippet boldIcon()}<span class="glyph" style="font-weight: 800">{t().toolbar.glyphs.bold}</span>{/snippet}
 {#snippet italicIcon()}<span class="glyph" style="font-style: italic; font-family: serif">{t().toolbar.glyphs.italic}</span>{/snippet}
 {#snippet underlineIcon()}<span class="glyph" style="text-decoration: underline">{t().toolbar.glyphs.underline}</span>{/snippet}
-{#snippet emphasisIcon()}<span class="glyph" style="text-emphasis: filled dot; text-emphasis-position: under right">文</span>{/snippet}
 {#snippet effectsIcon()}<TextEffectsIcon />{/snippet}
 {#snippet strikeIcon()}<span class="glyph" style="text-decoration: line-through">ab</span>{/snippet}
 {#snippet subIcon()}<span class="glyph">X<span class="glyph-script down">2</span></span>{/snippet}

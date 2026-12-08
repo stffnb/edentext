@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { Editor } from '@tiptap/core';
   import {
-    effectCss, GLOW_RADIUS_PT, OUTLINE_WIDTH_PT, presetAttrs, TEXT_EFFECT_PRESETS,
-    type TextEffectAttrs, type TextGlow, type TextOutline, type TextShadow,
+    effectCss, emphasisCss, GLOW_RADIUS_PT, OUTLINE_WIDTH_PT, presetAttrs, TEXT_EFFECT_PRESETS,
+    type Emphasis, type TextEffectAttrs, type TextGlow, type TextOutline, type TextShadow,
   } from '../../editor/extensions/textEffects';
   import { t, uiRtl } from '../../i18n/i18n.svelte';
   import CustomColorPanel from '../CustomColorPanel.svelte';
@@ -11,9 +11,10 @@
   // The text effects panel of both chromes: a gallery of combinations, then one page each
   // for outline, shadow, glow and relief, the hidden-text toggle, opened in place (a click, or the arrow key towards the end side) and left with the other.
   // Without `gallery` it is the WordArt panel's lower half: the pages, no presets or hidden text.
-  type Page = 'main' | 'outline' | 'shadow' | 'glow' | 'relief' | 'color';
-  let { editor, tick, onDone, gallery = true, page = $bindable('main') }: {
-    editor: Editor | null; tick: number; onDone: () => void; gallery?: boolean; page?: Page;
+  // `emphasis` adds the East Asian emphasis marks page; the caller decides where it applies.
+  type Page = 'main' | 'outline' | 'shadow' | 'glow' | 'relief' | 'emphasis' | 'color';
+  let { editor, tick, onDone, gallery = true, emphasis = false, page = $bindable('main') }: {
+    editor: Editor | null; tick: number; onDone: () => void; gallery?: boolean; emphasis?: boolean; page?: Page;
   } = $props();
   // "More colors" opens the custom colour panel as one more page, inline, so it scrolls
   // and closes with the menu; it remembers the page it came from and what to apply.
@@ -31,8 +32,18 @@
   const DIST = 3;
   const SHADOW: TextShadow = { color: '#000000', alpha: 0.4, dxPt: 2.12, dyPt: 2.12, blurPt: 4 };
   const GLOW: TextGlow = { color: '#4472C4', alpha: 0.4, radiusPt: 8 };
+  // Chinese sets its emphasis dots below the characters, so that comes first.
+  const EMPHASES: { mode: Emphasis | null; key: 'none' | 'dotBelow' | 'dotAbove' | 'circle' | 'disc' | 'accent' }[] = [
+    { mode: null, key: 'none' },
+    { mode: 'dot below', key: 'dotBelow' },
+    { mode: 'dot above', key: 'dotAbove' },
+    { mode: 'circle above', key: 'circle' },
+    { mode: 'disc above', key: 'disc' },
+    { mode: 'accent above', key: 'accent' },
+  ];
 
   let L = $derived(t().ribbon.textEffects);
+  let mark = $derived<Emphasis | null>(tick >= 0 ? editor?.getAttributes('textStyle').emphasis ?? null : null);
   const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
   const shadowAt = ([x, y]: [number, number]): TextShadow => {
     const base = fx.textShadow ?? SHADOW;
@@ -105,6 +116,10 @@
   </button>
 {/snippet}
 
+{#snippet subArrow()}
+  <span class="menu-sub"><svg class="icon-flip" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><path d="M2.5 1l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></span>
+{/snippet}
+
 {#snippet sample(attrs: TextEffectAttrs & { color?: string })}
   <span class="fx-sample" style="color: {attrs.color ?? 'var(--color-page-text, #000)'}; {effectCss(attrs)}">A</span>
 {/snippet}
@@ -124,9 +139,14 @@
     {/if}
     {#each [['outline', L.outline, !!(fx.textOutline || fx.outline)], ['shadow', L.shadow, !!(fx.textShadow || fx.shadow)], ['glow', L.glow, !!fx.textGlow], ['relief', L.relief, fx.relief === 'embossed' || fx.relief === 'engraved']] as const as [key, label, on]}
       <button class="fx-row" class:selected={on} data-page={key} data-cmd={`textEffects-${key}`} aria-haspopup="menu" onclick={() => open(key)}>
-        {label}<span class="menu-sub"><svg class="icon-flip" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><path d="M2.5 1l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></span>
+        {label}{@render subArrow()}
       </button>
     {/each}
+    {#if emphasis}
+      <button class="fx-row" class:selected={!!mark} data-page="emphasis" data-cmd="emphasis" aria-haspopup="menu" onclick={() => open('emphasis')}>
+        {t().ribbon.emphasis.title}{@render subArrow()}
+      </button>
+    {/if}
     {#if gallery}
       <button class="fx-row" class:selected={fx.hidden === true} aria-pressed={fx.hidden === true} data-cmd="textEffects-hidden" title={L.hiddenHint} onclick={() => act((c) => c.toggleHiddenText(), true)}>{L.hidden}</button>
     {/if}
@@ -134,7 +154,7 @@
   {:else}
     <button class="fx-row fx-back" onclick={back}>
       <svg class="icon-flip" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><path d="M5.5 1l-3 3 3 3" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
-      {page === 'outline' ? L.outline : page === 'shadow' ? L.shadow : page === 'glow' ? L.glow : page === 'color' ? t().color.moreColors : L.relief}
+      {page === 'outline' ? L.outline : page === 'shadow' ? L.shadow : page === 'glow' ? L.glow : page === 'color' ? t().color.moreColors : page === 'emphasis' ? t().ribbon.emphasis.title : L.relief}
     </button>
     {#if page === 'color' && mix}
       <div class="fx-custom">
@@ -187,6 +207,12 @@
         <BorderWidthBox value={String(Math.round((1 - (fx.textGlow?.alpha ?? GLOW.alpha)) * 100))} presets={GLOW_TRANSPARENCIES} none={false} min={0} max={100}
           unit="%" title={L.transparency} onChange={(p) => typed(() => glowWith({ alpha: (100 - Number(p)) / 100 }))} />
       </div>
+    {:else if page === 'emphasis'}
+      {#each EMPHASES as e}
+        <button class="fx-row" class:selected={mark === e.mode} onclick={() => act((c) => c.setMark('textStyle', { emphasis: e.mode }), true)}>
+          <span class="fx-mini fx-em" style={e.mode ? emphasisCss(e.mode) : null}>文</span>{t().ribbon.emphasis[e.key]}
+        </button>
+      {/each}
     {:else}
       {#each [['embossed', L.embossed], ['engraved', L.engraved]] as const as [value, label]}
         <button class="fx-row" class:selected={fx.relief === value} onclick={() => plain('relief', fx.relief === value ? false : value)}>
@@ -270,6 +296,8 @@
   .fx-custom { padding: 4px 8px 8px; }
 
   .fx-weight { display: flex; height: 26px; padding: 0 8px; }
+
+  .fx-menu .fx-em { font-weight: 400; }
 
   .fx-back { font-weight: 600; }
 </style>
