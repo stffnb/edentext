@@ -311,6 +311,17 @@
     putStyle({ ...style, para: merge(style.para, patch.para ?? {}), text: merge(style.text, patch.text ?? {}) }, family);
   }
 
+  // Text flow, as the paragraph dialog's breaks tab shows it: widow control is on and a
+  // heading keeps with the next block unless a style says otherwise.
+  type FlowKey = 'keepNext' | 'keepLines' | 'widowControl';
+  const FLOW_KEYS: FlowKey[] = ['widowControl', 'keepNext', 'keepLines'];
+  const flowOn = (p: Style['para'], key: FlowKey): boolean =>
+    p[key] ?? (key === 'widowControl' || (key === 'keepNext' && !!style.outlineLevel));
+  function setFlow(key: FlowKey, on: boolean) {
+    const parent = style.parent ? resolveStyle(sheet, style.parent, family).para : {};
+    edit({ para: { [key]: on === flowOn(parent, key) ? undefined : on } });
+  }
+
   // The text fields are shared by all three families; a table style edits the selected
   // region instead of the style itself (and has no parent chain, so own = resolved).
   let ownText = $derived(isTable ? regionProps.text ?? {} : style.text);
@@ -1036,11 +1047,25 @@
           onchange={(e) => { const on = e.currentTarget.checked; const parent = style.parent ? resolveStyle(sheet, style.parent, family).para.contextualSpacing === true : false; edit({ para: { contextualSpacing: on === parent ? undefined : on } }); }} />
           {t().paragraphDialog.contextualSpacing}</label>
 
+        <fieldset class="flow">
+          <legend>{t().paragraphDialog.breaksTab}</legend>
+          {#each FLOW_KEYS as key}
+            <label class="check"><input type="checkbox" checked={flowOn(resolved.para, key)}
+              onchange={(e) => setFlow(key, e.currentTarget.checked)} />
+              {t().paragraphDialog[key]}</label>
+          {/each}
+        </fieldset>
+
         <div class="row">
           <label>{withUnit(t().styles.indentFirst)}
             <input type="number" {...lengthAttrs(style.para.indentFirst, -20, 20)}
               placeholder={inherited(formatLength(resolved.para.indentFirst ?? 0))}
               onchange={(e) => edit({ para: { indentFirst: len(e.currentTarget.value) } })} />
+          </label>
+          <label>{withUnit(`${t().ruler.rightIndent} (${t().ruler.units.cm})`)}
+            <input type="number" {...lengthAttrs(style.para.indentRight, -20, 20)}
+              placeholder={inherited(formatLength(resolved.para.indentRight ?? 0))}
+              onchange={(e) => edit({ para: { indentRight: len(e.currentTarget.value) } })} />
           </label>
           <label>{t().toolbarExpanded.lineSpacing}
             <select value={lineKind} onchange={(e) => pickLineKind(e.currentTarget.value)}>
@@ -1276,6 +1301,8 @@
     color: var(--color-text-muted);
   }
   .row { display: flex; gap: 0.6rem; }
+  .flow { display: grid; grid-template-columns: 1fr 1fr; gap: 0.2rem 0.6rem; border: none; padding: 0; margin: 0; }
+  .flow legend { padding: 0; font-size: 0.85em; opacity: 0.8; }
   .field { display: flex; flex-direction: column; gap: 0.2rem; }
   .field-label { font-size: 0.75rem; color: var(--color-text-muted); }
   .align-row { display: flex; gap: 2px; }

@@ -40,6 +40,17 @@ it. Same style means the same named style (ODF automatic styles are looked throu
 list item's or cell's paragraph carries no style name, so both importers resolve the rule into
 its spacing there, as before, and it is not written back.
 
+**Text flow and right indent of a style**: `ParaProps.keepNext`, `keepLines`, `widowControl`
+(ODF `fo:keep-with-next`, `fo:keep-together`, `fo:widows`/`fo:orphans` 0 or 2; DOCX `w:keepNext`,
+`w:keepLines`, `w:widowControl`, an off one and widow control spliced post-pack, `styleFlowXml`)
+and `indentRight` (`fo:margin-right`, `w:ind w:right`, drawn by `styleCss`). Pagination reads the
+block's data attrs only, so `paragraphStyle.ts` lends the style's flow to each block without its
+own as the same `data-keep-next`/`data-keep-lines`/`data-widow-control` (node decorations cached
+per top-level block, rebuilt on a sheet change). A heading keeps with the next block unless its
+style says `false`; both importers write that `false` for a heading style the file leaves without
+it. **Limits:** a block cannot turn keep-together or widow control back on over its style (the
+attrs hold only one state); page break before is not a style property yet.
+
 Enter at the end of a block opens one in the style's `next` (`applyNextStyle`, run by the split in
 `pageBreak.ts`), a heading if that style has an outline level; no `next` means the style itself,
 as in both formats (ODF `style:next-style-name`, DOCX `w:next`), and a name the sheet lacks means

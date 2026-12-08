@@ -186,17 +186,29 @@ describe('a heading and keep with next', () => {
     read.styles.paragraph['Heading 1'].parent = 'Standard';
     const added: N = { ...read.content, content: [doc.content[0], ...(read.content as N).content] };
     const back = importOdt(await buildOdt(added, undefined, undefined, undefined, undefined, undefined, read.styles)).content as N;
-    expect(back.content.slice(0, 2).map((h: N) => h.attrs.keepNext ?? null)).toEqual([null, false]);
+    // The style itself drops it, so a heading added under it does not keep either.
+    expect(read.styles.paragraph['Heading 1'].para.keepNext).toBe(false);
+    expect(back.content.slice(0, 2).map((h: N) => h.attrs.keepNext ?? null)).toEqual([false, false]);
   });
 });
 
-// The registry holds no keep, so a paragraph style's keep-with-next and keep-together ride
-// the block in ODT, as they do in DOCX.
-it("keeps an ODT paragraph style's keep flags on its blocks", () => {
-  const d = importOdt(odtOf(`
-   <style:style style:name="Lead" style:family="paragraph"><style:paragraph-properties fo:keep-with-next="always" fo:keep-together="always"/></style:style>`,
-  '<office:body><office:text><text:p text:style-name="Lead">a</text:p><text:p>b</text:p></office:text></office:body>')).content as N;
-  expect(d.content.map((p: N) => [p.attrs.keepNext ?? null, p.attrs.keepLines ?? null])).toEqual([[true, true], [null, null]]);
+// A paragraph style's text flow and right indent live in the style (both formats), and its
+// blocks take them from there; a block states only where it differs.
+it("keeps a paragraph style's text flow in the style through both formats", async () => {
+  const read = importOdt(odtOf(`
+   <style:style style:name="Lead" style:family="paragraph"><style:paragraph-properties fo:keep-with-next="always" fo:keep-together="always" fo:widows="0" fo:orphans="0" fo:margin-right="1cm"/></style:style>`,
+  '<office:body><office:text><text:p>a</text:p><text:p text:style-name="Lead">b</text:p></office:text></office:body>'));
+  const flow = (r: { content: unknown; styles: { paragraph: Record<string, { para: Record<string, unknown> }> } }) => ({
+    block: ((r.content as N).content as N[])[1].attrs,
+    style: (({ keepNext, keepLines, widowControl, indentRight }) => ({ keepNext, keepLines, widowControl, indentRight }))(r.styles.paragraph.Lead.para),
+  });
+  const want = { keepNext: true, keepLines: true, widowControl: false, indentRight: 1 };
+  for (const r of [read, importOdt(await buildOdt(read.content as N, undefined, undefined, undefined, undefined, undefined, read.styles)),
+    importDocx(await buildDocx(read.content as N, undefined, undefined, undefined, undefined, undefined, read.styles))]) {
+    const { block, style } = flow(r);
+    expect(style).toEqual(want);
+    expect([block.keepNext ?? null, block.keepLines ?? null, block.widowControl ?? null, block.indentRight ?? null]).toEqual([null, null, null, null]);
+  }
 });
 
 describe('a list on a heading', () => {

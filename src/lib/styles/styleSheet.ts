@@ -46,6 +46,13 @@ export type ParaProps = {
   borderJoin?: false;
   // No space above or below where the neighbour has the same style (both formats' flag).
   contextualSpacing?: boolean;
+  indentRight?: number; // cm
+  // Text flow (ODF fo:keep-with-next/keep-together/widows+orphans, DOCX
+  // w:keepNext/keepLines/widowControl). false overrules a parent's;
+  // paragraphStyle.ts lends them to blocks without their own as the data attrs pagination reads.
+  keepNext?: boolean;
+  keepLines?: boolean;
+  widowControl?: boolean;
 };
 
 export type TextProps = {
@@ -544,6 +551,7 @@ function declarations(r: ResolvedStyle): string[] {
   // The property beside it is what the multi-column rule turns the space below into.
   if (finite(p.spaceAfter)) out.push(`margin-bottom: ${p.spaceAfter}pt`, `--space-after: ${p.spaceAfter}pt`);
   if (finite(p.indent)) out.push(`--ind: ${p.indent}cm`);
+  if (finite(p.indentRight)) out.push(`margin-inline-end: calc(var(--sec-inset-end, 0px) + ${p.indentRight}cm)`, `--ind-r: ${p.indentRight}cm`);
   if (finite(p.indentFirst)) out.push(`text-indent: ${p.indentFirst}cm`, `--indent-first: ${p.indentFirst}cm`);
   const background = normalizeColor(p.backgroundColor);
   if (background) out.push(`background-color: ${background}`);

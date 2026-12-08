@@ -7,6 +7,7 @@ import { SHEET_CHANGED } from './listMarker';
 import { DEFAULT_SHORTCUTS } from '../shortcuts';
 import { inNote } from './notes';
 import { UNFORMATTED_MARKS } from './trackChanges';
+import { blockDecorations, type BlockDeco } from '../blockDecorations';
 
 // The named paragraph style a block uses (LibreOffice's style:style / Word's w:pStyle).
 // Rendered as data-style so the generated document stylesheet (styleCss) can target it;
@@ -176,9 +177,67 @@ export const ParagraphStyle = Extension.create<{ types: string[]; sheet: () => S
         apply: (tr, old) => (tr.docChanged || tr.getMeta(SHEET_CHANGED) ? contextualDecorations(tr.doc, types, sheet()) : old),
       },
       props: { decorations: (state) => key.getState(state) },
-    })];
+    }), flowPlugin(types, sheet)];
   },
 });
+
+// A style's text flow (keep with next, keep together, widow control)
+// reaches pagination as the same data attrs a block's own setting renders, lent to every
+// block of the style that has none of its own.
+type Flow = Record<string, string>;
+function styleFlow(sheet: StyleSheet, name: string, heading: boolean): Flow {
+  const p = resolveStyle(sheet, name).para;
+  const out: Flow = {};
+  if (p.keepNext === !heading) out['data-keep-next'] = String(p.keepNext);
+  if (p.keepLines === true) out['data-keep-lines'] = 'true';
+  if (p.widowControl === false) out['data-widow-control'] = 'false';
+  return out;
+}
+
+function flowPlugin(types: Set<string>, sheet: () => StyleSheet): Plugin<DecorationSet> {
+  const key = new PluginKey<DecorationSet>('styleFlow');
+  let cache = new WeakMap<PMNode, BlockDeco[]>();
+  const build = (doc: PMNode, fresh: boolean): DecorationSet => {
+    const s = sheet();
+    if (fresh) cache = new WeakMap();
+    const byStyle = new Map<string, Flow>();
+    const flowOf = (node: PMNode) => {
+      const k = `${node.type.name === 'heading' ? 'h' : 'p'}:${blockStyleName(node)}`;
+      let f = byStyle.get(k);
+      if (!f) byStyle.set(k, (f = styleFlow(s, blockStyleName(node), node.type.name === 'heading')));
+      return f;
+    };
+    if (!Object.values(s.paragraph).some((st) => ['keepNext', 'keepLines', 'widowControl'].some((k) => k in st.para))) return DecorationSet.empty;
+    const decos = blockDecorations(doc, cache, (block) => {
+      const out: BlockDeco[] = [];
+      const lend = (node: PMNode, from: number) => {
+        const f = flowOf(node);
+        const a = node.attrs;
+        const attrs: Record<string, string> = {};
+        if (f['data-keep-next'] && a.keepNext == null) attrs['data-keep-next'] = f['data-keep-next'];
+        if (f['data-keep-lines'] && a.keepLines !== true) attrs['data-keep-lines'] = 'true';
+        if (f['data-widow-control'] && a.widowControl !== false) attrs['data-widow-control'] = 'false';
+        if (Object.keys(attrs).length) out.push({ from, to: from + node.nodeSize, attrs });
+      };
+      if (types.has(block.type.name)) lend(block, 0);
+      else block.descendants((node, pos) => {
+        if (!types.has(node.type.name)) return true;
+        lend(node, pos + 1);
+        return false;
+      });
+      return out;
+    });
+    return decos.length ? DecorationSet.create(doc, decos) : DecorationSet.empty;
+  };
+  return new Plugin<DecorationSet>({
+    key,
+    state: {
+      init: (_, state) => build(state.doc, true),
+      apply: (tr, old) => (tr.getMeta(SHEET_CHANGED) ? build(tr.doc, true) : tr.docChanged ? build(tr.doc, false) : old),
+    },
+    props: { decorations: (state) => key.getState(state) },
+  });
+}
 
 // Siblings in one parent only: the doc, a columns section, a cell or a frame. A list item's
 // paragraphs carry no style name, so the importers resolve the rule there into the spacing.

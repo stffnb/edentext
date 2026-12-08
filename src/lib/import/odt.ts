@@ -2149,6 +2149,7 @@ type BlockDefaults = {
   marginTopPt: number;
   marginBottomPt: number;
   indentPt: number;
+  indentRightCm: number;
   // The named style's line spacing as an ODF factor; a block declaring the same one adds
   // nothing, but a block that declares 100% under a 115% style is direct formatting.
   lineHeight: string;
@@ -2240,6 +2241,7 @@ function blockDefaults(resolver: StyleResolver, named: string | null, headingLev
     marginTopPt: hdef ? hdef.marginTopPt : 0,
     marginBottomPt: hdef ? hdef.marginBottomPt : 0,
     indentPt: 0,
+    indentRightCm: 0,
     lineHeight: '1',
     textAlign: null,
     // A heading is bold by default only where the registry keeps the bold built-in: a
@@ -2278,6 +2280,7 @@ function blockDefaults(resolver: StyleResolver, named: string | null, headingLev
     marginTopPt: lengthToPt(para['fo:margin-top']) ?? 0,
     marginBottomPt: lengthToPt(para['fo:margin-bottom']) ?? 0,
     indentPt: lengthToPt(para['fo:margin-left']) ?? 0,
+    indentRightCm: lengthToCm(para['fo:margin-right']) ?? 0,
     lineHeight: lineSpacingOf(para) ?? '1',
     textAlign: resolver.textAlign(para) === startEdge(resolver, para) ? null : resolver.textAlign(para),
     boldByDefault: weight ? weight === 'bold' || parseInt(weight, 10) >= 600 : fallback.boldByDefault,
@@ -2343,8 +2346,17 @@ function paraPropsFromOdf(props: PropMap, resolver: StyleResolver): ParaProps {
   if (props['style:join-border'] === 'false' && (out.borderTop || out.borderRight || out.borderBottom || out.borderLeft)) out.borderJoin = false;
   const ctxSp = props['style:contextual-spacing'];
   if (ctxSp === 'true' || ctxSp === 'false') out.contextualSpacing = ctxSp === 'true';
+  const mr = lengthToCm(props['fo:margin-right']);
+  if (mr != null) out.indentRight = Math.round(mr * 100) / 100;
+  // Text flow, resolved: ownProps keeps what differs from the parent (FLOW_ROOT at a root).
+  out.keepNext = props['fo:keep-with-next'] === 'always';
+  out.keepLines = props['fo:keep-together'] === 'always';
+  out.widowControl = Number(props['fo:widows'] ?? 0) > 0 && Number(props['fo:orphans'] ?? 0) > 0;
   return out;
 }
+
+// What a style without a parent compares its flow with: the editor's defaults.
+const FLOW_ROOT: ParaProps = { keepNext: false, keepLines: false, widowControl: true };
 
 function textPropsFromOdf(props: PropMap, resolver: StyleResolver): TextProps {
   const out: TextProps = {};
@@ -2432,7 +2444,7 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
     const text = textPropsFromOdf(resolver.paraTextProps(null), resolver);
     dropDefaultAsianFont(text, resolver.documentLanguage().main);
     sheet.paragraph[DEFAULT_STYLE] = { ...sheet.paragraph[DEFAULT_STYLE], text,
-      para: ownProps(paraPropsFromOdf(resolver.paraProps(null), resolver), paraPropsFromOdf(rootBase, resolver)) };
+      para: ownProps(paraPropsFromOdf(resolver.paraProps(null), resolver), { ...paraPropsFromOdf(rootBase, resolver), ...FLOW_ROOT }) };
   }
   for (const odfName of keep) {
     const def = defs.get(odfName)!;
@@ -2447,11 +2459,16 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
       parent: parent && parent !== name ? parent : builtin?.parent ?? null,
       next: def.next ? displayStyleName(def.next, defs.get(def.next)?.display) : builtin?.next ?? null,
       builtin: builtin?.builtin,
-      para: ownProps(paraPropsFromOdf(resolver.paraProps(odfName), resolver), paraPropsFromOdf(def.parent ? resolver.paraProps(def.parent) : rootBase, resolver)),
+      para: ownProps(paraPropsFromOdf(resolver.paraProps(odfName), resolver), def.parent ? paraPropsFromOdf(resolver.paraProps(def.parent), resolver) : { ...paraPropsFromOdf(rootBase, resolver), ...FLOW_ROOT }),
       text: ownProps(textPropsFromOdf(resolver.paraTextProps(odfName), resolver), textPropsFromOdf(def.parent ? resolver.paraTextProps(def.parent) : {}, resolver)),
     };
     const level = /^Heading (\d+)$/.exec(name);
     if (level) style.outlineLevel = Number(level[1]);
+    // The heading class's keeps are the editor's heading default, which Title and Subtitle
+    // do not take (blockAttrs).
+    if (name === 'Heading') { delete style.para.keepNext; delete style.para.keepLines; }
+    // A heading style without the keep says so: a heading keeps by default.
+    if (level && style.para.keepNext === undefined && resolver.paraProps(odfName)['fo:keep-with-next'] !== 'always') style.para.keepNext = false;
     if (name === DEFAULT_STYLE) {
       dropDefaultAsianFont(style.text, resolver.documentLanguage().main);
     }
@@ -2711,16 +2728,21 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   const strut = smallestRunStrut(content, `${markSizePt ?? defaults.fontSizePt}pt`, `${defaults.fontSizePt}pt`);
   if (strut && Math.abs(parseFloat(strut) - defaults.fontSizePt) > 0.05) attrs.fontSize = strut;
   else if (strut) delete attrs.fontSize;
-  // Keep with next: a heading does that anyway (pageBreaks.ts). The style's rides the block
-  // too, as in the DOCX import: the registry has no keep, so suppressing it would lose it.
-  // Only the heading class's own (Title, Subtitle) is the built-in, which the export writes.
+  // Keep with next: a heading does that anyway (pageBreaks.ts). Not the heading class's own
+  // (Title, Subtitle): that is the built-in, which the export writes.
   let headingClass: string | null = named;
   while (headingClass && headingClass !== 'Heading') headingClass = resolver.styleParent(headingClass);
   const keepOf = (k: string) => paraProps[k] === 'always' && (!headingClass || resolver.paraProps(headingClass)[k] !== 'always');
-  if (!isHeading && keepOf('fo:keep-with-next')) attrs.keepNext = true;
+  // A body block's named style lends its keeps (paragraphStyle.ts): the block states only a difference.
+  const namedProps = kind === 'body' && named ? resolver.paraProps(named) : null;
+  const namedKeeps = (k: string) => !!namedProps && namedProps[k] === 'always' && (!headingClass || resolver.paraProps(headingClass)[k] !== 'always');
+  if (!isHeading && keepOf('fo:keep-with-next') && !namedKeeps('fo:keep-with-next')) attrs.keepNext = true;
+  if (!isHeading && !keepOf('fo:keep-with-next') && namedKeeps('fo:keep-with-next')) attrs.keepNext = false;
   // Unless a heading style the file defines drops it; an undefined one is the built-in.
   if (isHeading && paraProps['fo:keep-with-next'] !== 'always' && resolver.namedAncestor(styleName)) attrs.keepNext = false;
-  if (keepOf('fo:keep-together')) attrs.keepLines = true;
+  if (keepOf('fo:keep-together') && !namedKeeps('fo:keep-together')) attrs.keepLines = true;
+  const lines = (v: string | undefined) => Number(v ?? 0) > 0;
+  if (attrs.widowControl === false && namedProps && !(lines(namedProps['fo:widows']) && lines(namedProps['fo:orphans']))) delete attrs.widowControl;
   // "Don't hyphenate this paragraph" — only meaningful where the document hyphenates at
   // all; below that switch it is the default and no formatting.
   if (baseTextProps['fo:hyphenate'] === 'false' && resolver.documentHyphenation()) attrs.noHyphenation = true;
@@ -2868,7 +2890,7 @@ function blockAttrs(paraProps: PropMap, textProps: PropMap, defaults: BlockDefau
   const mr = lengthToCm(paraProps['fo:margin-right']);
   const rightChars = ic(paraProps['loext:margin-right']);
   if (rightChars > 0) attrs.indentRightChars = rightChars;
-  else if (mr != null && Math.abs(mr) > 0.02) attrs.indentRight = Math.round(mr * 100) / 100;
+  else if (mr != null && Math.abs(mr - defaults.indentRightCm) > 0.02) attrs.indentRight = Math.round(mr * 100) / 100;
 
   // Manual page or column break (fo:break-before). A cell block can't carry one —
   // LibreOffice ignores it inside a table.

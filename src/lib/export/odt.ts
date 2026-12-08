@@ -2760,6 +2760,11 @@ function ownStyleAttrs(style: { para: Record<string, unknown>; text: Record<stri
   }
   const contextual = (style.para as ParaProps).contextualSpacing;
   if (typeof contextual === 'boolean') para['style:contextual-spacing'] = String(contextual);
+  const own = style.para as ParaProps;
+  if (own.indentRight != null) para['fo:margin-right'] = `${own.indentRight}cm`;
+  if (typeof own.keepNext === 'boolean') para['fo:keep-with-next'] = own.keepNext ? 'always' : 'auto';
+  if (typeof own.keepLines === 'boolean') para['fo:keep-together'] = own.keepLines ? 'always' : 'auto';
+  if (typeof own.widowControl === 'boolean') para['fo:widows'] = para['fo:orphans'] = own.widowControl ? '2' : '0';
   const text: Record<string, string> = {};
   if (t.fontFamily) {
     // The registry holds the on-screen family; the file declares its metric twin.
@@ -2793,7 +2798,7 @@ function ownStyleAttrs(style: { para: Record<string, unknown>; text: Record<stri
 // Attributes the style model owns: dropped from a producer's block before the style's
 // own values go in, so anything the style leaves open really comes from its parent.
 const MANAGED_STYLE_ATTRS = [
-  'fo:margin-top', 'fo:margin-bottom', 'fo:margin-left', 'fo:text-align', 'fo:line-height',
+  'fo:margin-top', 'fo:margin-bottom', 'fo:margin-left', 'fo:margin-right', 'fo:text-align', 'fo:line-height',
   'fo:background-color', 'fo:border-top', 'fo:border-right', 'fo:border-bottom', 'fo:border-left',
   'fo:font-size', 'style:font-size-asian', 'style:font-size-complex',
   'fo:font-weight', 'style:font-weight-asian', 'style:font-weight-complex',
@@ -2846,7 +2851,7 @@ function applyNamedStyles(styles: string, sheet: StyleSheet, used: Set<string>, 
     const { para, text } = ownStyleAttrs(style, style.parent ? resolveStyle(sheet, style.parent, 'paragraph').para : {});
     // A heading keeps with the next block in the editor unless it says otherwise itself
     // (pageBreaks.ts), whatever style a file gave it — LibreOffice has to be told.
-    if (style.outlineLevel && style.outlineLevel <= 5) para['fo:keep-with-next'] = 'always';
+    if (style.outlineLevel && style.outlineLevel <= 5 && resolveStyle(sheet, style.name).para.keepNext !== false) para['fo:keep-with-next'] = 'always';
     const existing = findAutoStyle(styles, odfName);
     if (existing) {
       let block = stripManagedProps(existing);

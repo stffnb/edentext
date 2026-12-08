@@ -1490,6 +1490,13 @@ function stylePara(ctx: Ctx, id: string | null): ParaProps {
   if (ind != null) out.indent = round2(twipToCm(ind));
   const first = ctx.styles.styleFirstLineTwip(id);
   if (first != null) out.indentFirst = round2(twipToCm(first));
+  const right = ctx.styles.styleRightTwip(id);
+  if (right != null) out.indentRight = round2(twipToCm(right));
+  // Text flow, resolved; the caller keeps what differs from the parent (or, at the root,
+  // from the editor's default). A heading's keep-together stays the editor's (not read).
+  out.keepNext = ctx.styles.paragraphKeepNext(id);
+  if (!/^Heading \d+$/.test(ctx.styleNames.get(id) ?? '')) out.keepLines = ctx.styles.paragraphKeepLines(id);
+  out.widowControl = ctx.styles.paragraphWidowControl(id);
   // The style's own rule lines and colored field — a Title's rule lives here, not on the
   // block, so every paragraph the style governs draws it (styleCss).
   const shd = ctx.styles.paragraphShading(id);
@@ -1647,6 +1654,14 @@ function collectStyleSheet(ctx: Ctx): StyleSheet {
       para: ownProps(stylePara(ctx, id), stylePara(ctx, parentId)),
       text: ownProps(styleText(ctx, id), styleText(ctx, parentId)),
     };
+    // A root style states only flow that differs from the editor's default; a heading
+    // style states its keep, as the editor's heading default is to keep.
+    const flowDefault = { keepNext: /^Heading \d+$/.test(name), keepLines: false, widowControl: true };
+    for (const [k, v] of Object.entries(flowDefault) as [keyof typeof flowDefault, boolean][]) {
+      const resolved = stylePara(ctx, id)[k];
+      if (!parentId && style.para[k] === v) delete style.para[k];
+      if (k === 'keepNext' && v && resolved === false) style.para.keepNext = false;
+    }
     const contextual = ctx.styles.paragraphContextualSpacing(id);
     if (contextual !== ctx.styles.paragraphContextualSpacing(parentId)) style.para.contextualSpacing = contextual;
     const level = /^Heading (\d+)$/.exec(name);
@@ -1794,19 +1809,30 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
     const defSingle = (def.line ?? 240) === 240 && (!def.lineRule || def.lineRule === 'auto');
     if (attrs.lineHeight === '1' && defSingle) delete attrs.lineHeight;
   }
-  // Widow-orphan control has no registry home, so the resolved value rides the block.
-  const directWc = fc(ppr, 'widowControl');
-  if (!(directWc ? onOff(directWc) : ctx.styles.paragraphWidowControl(styleId))) {
-    attrs.widowControl = false;
+  // A body block's style supplies its flow (paragraphStyle.ts lends it); one that carries
+  // no style name (cell, list item, zone) carries the resolved value itself.
+  const styled = kind === 'body' && !!styleId && ctx.styleNames.has(styleId);
+  // The style's right indent likewise; a direct 0 beats a style's.
+  const styleRight = ctx.styles.styleRightTwip(styleId);
+  if (styleRight && attrs.indentRight == null && attrs.indentRightChars == null) {
+    const ind = fc(ppr, 'ind');
+    const direct = ind ? intAttr(ind, W, 'right') ?? intAttr(ind, W, 'end') : null;
+    if (direct != null ? styled : !styled) attrs.indentRight = round2(twipToCm(direct ?? styleRight));
   }
+  const directWc = fc(ppr, 'widowControl');
+  const styleWc = ctx.styles.paragraphWidowControl(styleId);
+  if (!(directWc ? onOff(directWc) : styleWc) && (!styled || styleWc)) attrs.widowControl = false;
   const directKn = fc(ppr, 'keepNext');
-  const kn = directKn ? onOff(directKn) : ctx.styles.paragraphKeepNext(styleId);
-  if (!level && kn) attrs.keepNext = true;
+  const styleKn = ctx.styles.paragraphKeepNext(styleId);
+  const kn = directKn ? onOff(directKn) : styleKn;
+  if (!level && kn && (!styled || !styleKn)) attrs.keepNext = true;
+  if (!level && !kn && styled && styleKn) attrs.keepNext = false;
   // A heading style the file defines without it (or a plain style given an outline level)
   // lets the heading end a page; one the file only names is Word's built-in, which keeps.
   if (level && !kn && (directKn || !styleId || ctx.styles.definesParagraphStyle(styleId))) attrs.keepNext = false;
   const directKl = fc(ppr, 'keepLines');
-  if (directKl ? onOff(directKl) : !level && ctx.styles.paragraphKeepLines(styleId)) attrs.keepLines = true;
+  const styleKl = !level && ctx.styles.paragraphKeepLines(styleId);
+  if (directKl ? onOff(directKl) && !(styled && styleKl) : styleKl && !styled) attrs.keepLines = true;
   // A direct w:pageBreakBefore is read in blockAttrs; the style's rides the block too.
   if ((kind === 'body' || kind === 'list') && !fc(ppr, 'pageBreakBefore') && ctx.styles.paragraphPageBreakBefore(styleId)) attrs.breakBefore = 'page';
   // Word 2013's layout (compatibilityMode 15) opens the page a paragraph breaks itself onto

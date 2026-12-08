@@ -251,6 +251,7 @@ export class DocxStyles {
   private ownAlign = new Map<string, string>(); // style's own w:pPr/w:jc
   private ownSpacing = new Map<string, ParaSpacing>(); // style's own w:pPr/w:spacing
   private ownIndentTwip = new Map<string, number>(); // style's own w:pPr/w:ind left
+  private ownRightTwip = new Map<string, number>(); // style's own w:pPr/w:ind right
   private ownFirstTwip = new Map<string, number>(); // w:ind firstLine, or minus w:hanging
   private ownHangingTwip = new Map<string, number>(); // style's own w:pPr/w:ind hanging
   private paraStyleNames = new Map<string, string>(); // paragraph styleId → w:name
@@ -367,6 +368,8 @@ export class DocxStyles {
       if (ind) {
         const left = parseInt(ind.getAttributeNS(W, 'left') ?? ind.getAttributeNS(W, 'start') ?? '', 10);
         if (Number.isFinite(left)) this.ownIndentTwip.set(id, left);
+        const right = parseInt(ind.getAttributeNS(W, 'right') ?? ind.getAttributeNS(W, 'end') ?? '', 10);
+        if (Number.isFinite(right)) this.ownRightTwip.set(id, right);
         const hanging = parseInt(ind.getAttributeNS(W, 'hanging') ?? '', 10);
         if (Number.isFinite(hanging)) this.ownHangingTwip.set(id, hanging);
         const firstLine = parseInt(ind.getAttributeNS(W, 'firstLine') ?? '', 10);
@@ -447,6 +450,15 @@ export class DocxStyles {
     const own = this.ownIndentTwip.get(styleId);
     if (own != null) return own;
     return this.styleIndentTwip(this.basedOn.get(styleId) ?? null, seen);
+  }
+
+  // The style's effective right indent (twips) along the basedOn chain.
+  styleRightTwip(styleId: string | null | undefined, seen = new Set<string>()): number | null {
+    if (!styleId || seen.has(styleId)) return null;
+    seen.add(styleId);
+    const own = this.ownRightTwip.get(styleId);
+    if (own != null) return own;
+    return this.styleRightTwip(this.basedOn.get(styleId) ?? null, seen);
   }
 
   // The style's first-line offset (twips, negative = hanging) along the basedOn chain.

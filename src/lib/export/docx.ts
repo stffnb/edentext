@@ -4152,13 +4152,17 @@ function paragraphStyleOf(style: Style, sheet: StyleSheet): IParagraphStyleOptio
   if (Object.keys(spacing).length) paragraph.spacing = { ...spacing, ...(spacing.line ? { lineRule } : {}) };
   if (p.textAlign) paragraph.alignment = alignOf({ textAlign: p.textAlign }, exportPageRtl);
   const first = typeof p.indentFirst === 'number' ? p.indentFirst : null;
-  if (p.indent != null || first != null) {
+  if (p.indent != null || first != null || p.indentRight != null) {
     paragraph.indent = {
       ...(p.indent != null ? { left: cmToTwip(p.indent) } : {}),
+      ...(p.indentRight != null ? { right: cmToTwip(p.indentRight) } : {}),
       ...(first != null ? (first < 0 ? { hanging: cmToTwip(-first) } : { firstLine: cmToTwip(first) }) : {}),
     };
   }
-  if (style.outlineLevel) paragraph.keepNext = true;
+  // A heading keeps with the next block unless its style says otherwise (pageBreaks.ts).
+  // A false flag and widow control go in post-pack (styleFlowXml).
+  if (style.outlineLevel ? resolveStyle(sheet, style.name).para.keepNext !== false : p.keepNext) paragraph.keepNext = true;
+  if (p.keepLines) paragraph.keepLines = true;
   if (typeof p.contextualSpacing === 'boolean') paragraph.contextualSpacing = p.contextualSpacing;
   // The style's own colored field and rule lines.
   const shading = paraShadingOf(p);
@@ -4239,11 +4243,39 @@ function numberingStyleXml(name: string): string {
 // they would restyle LibreOffice's Contents and Caption styles and read back as TOC levels.
 const FACTORY_EXTRAS = /<w:style w:type="(?:paragraph|character)" w:styleId="(TOC[1-9]|Bibliography|Caption|LineNumber)">.*?<\/w:style>/g;
 
+// The text-flow flags of a paragraph style the package cannot write (an off keep, widow
+// control), in CT_PPrBase's order; the keeps already there go first.
+function styleFlowXml(style: Style, sheet: StyleSheet): string {
+  const p = style.para;
+  const heading = !!style.outlineLevel;
+  const out: string[] = [];
+  const keepNext = heading ? resolveStyle(sheet, style.name).para.keepNext !== false : p.keepNext;
+  if (keepNext) out.push('<w:keepNext/>');
+  else if (p.keepNext === false || heading) out.push('<w:keepNext w:val="0"/>');
+  if (p.keepLines != null) out.push(p.keepLines ? '<w:keepLines/>' : '<w:keepLines w:val="0"/>');
+  if (p.widowControl != null) out.push(p.widowControl ? '<w:widowControl/>' : '<w:widowControl w:val="0"/>');
+  return out.join('');
+}
+
+function withStyleFlow(stylesXml: string, id: string, flags: string): string {
+  const style = new RegExp(`<w:style w:type="paragraph"[^>]*w:styleId="${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"[^>]*>[\\s\\S]*?</w:style>`).exec(stylesXml)?.[0];
+  if (!style) return stylesXml;
+  let next: string;
+  if (style.includes('<w:pPr>')) {
+    next = style.replace(/<w:pPr>[\s\S]*?<\/w:pPr>/, (pPr) => `<w:pPr>${flags}${pPr.slice(7).replace(/<w:(keepNext|keepLines|pageBreakBefore|widowControl)\b[^>]*\/>/g, '')}`);
+  } else {
+    const at = style.includes('<w:rPr>') ? '<w:rPr>' : '</w:style>';
+    next = style.replace(at, `<w:pPr>${flags}</w:pPr>${at}`);
+  }
+  return stylesXml.replace(style, next);
+}
+
 // Table and numbering styles are spliced post-pack: handing them to the library as
 // importedStyles makes its Styles merge drop the factory set — w:docDefaults included.
-function applyRawStylesDocx(bytes: Uint8Array, snippets: string[], own: Set<string>): Uint8Array {
+function applyRawStylesDocx(bytes: Uint8Array, snippets: string[], own: Set<string>, flow: Map<string, string> = new Map()): Uint8Array {
   const files = unzipSync(bytes);
-  const stylesXml = strFromU8(files['word/styles.xml']);
+  let stylesXml = strFromU8(files['word/styles.xml']);
+  for (const [id, flags] of flow) stylesXml = withStyleFlow(stylesXml, id, flags);
   const refs = Object.entries(files).filter(([path]) => /^word\/[^/]+\.xml$/.test(path))
     .map(([, data]) => strFromU8(data)).join('');
   // The default style says so (w:default): a reader falls back to its docDefaults
@@ -4625,7 +4657,10 @@ export async function buildDocx(
   const styled = applyRawStylesDocx(new Uint8Array(await blob.arrayBuffer()), [
     ...usedTableStyles(withZones, styles).map(tableStyleXml),
     ...num.styleLinks().map((l) => numberingStyleXml(l.name)),
-  ], new Set([...docStyles.paragraphStyles, ...docStyles.characterStyles].map((s) => s.id)));
+  ], new Set([...docStyles.paragraphStyles, ...docStyles.characterStyles].map((s) => s.id)), new Map(
+    Object.values(styles.paragraph)
+      .filter((st) => st.para.keepNext === false || st.para.keepLines === false || st.para.widowControl != null)
+      .map((st) => [docxStyleId(st.name), styleFlowXml(st, styles)])));
   const linked = applyOutlineNumberingDocx(applyListStylesDocx(styled, num.styleLinks()), outlineIndex);
   const formulas = applyFormulasDocx(applyTextBoxesDocx(linked, docTextBoxes), docFormulas);
   const packed = docPictureMarks ? applyPictureMarksDocx(formulas) : formulas;
