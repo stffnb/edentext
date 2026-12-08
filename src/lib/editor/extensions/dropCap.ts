@@ -34,7 +34,8 @@ export function normalizeDropCap(v: unknown): DropCap | null {
 
 // How many characters of `text` the cap takes: its length, or the first word.
 export function dropCapChars(text: string, cap: DropCap): number {
-  if (cap.length > 0) return Math.min(cap.length, [...text].slice(0, cap.length).join('').length);
+  // `length` counts characters, the result UTF-16 units: an astral letter is two of them.
+  if (cap.length > 0) return [...text].slice(0, cap.length).join('').length;
   const m = /^\s*\S+/u.exec(text);
   return m ? m[0].length : 0;
 }
