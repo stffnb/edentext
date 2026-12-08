@@ -12,7 +12,7 @@ import { scrollPosIntoView } from './overlay';
 import type { StyleSheet } from '../../styles/styleSheet';
 import { MultiRangeSelection } from '../multiSelection';
 import { Fragment, Slice } from '@tiptap/pm/model';
-import { trackedReplace } from './trackChanges';
+import { EDITING, trackedReplace } from './trackChanges';
 
 // Find & Replace: highlights all matches (CSS highlights, highlights.ts), navigates and
 // replaces via commands.
@@ -512,7 +512,7 @@ export const SearchReplace = Extension.create<{ sheet: () => StyleSheet }>({
           // Land the cursor after the replacement so the recompute picks the next match.
           tr.setSelection(TextSelection.create(tr.doc, end));
           tr.scrollIntoView();
-          dispatch(tr);
+          dispatch(tr.setMeta(EDITING, true));
           scrollTo(view, end);
         }
         return true;
@@ -524,7 +524,7 @@ export const SearchReplace = Extension.create<{ sheet: () => StyleSheet }>({
           const tr = state.tr;
           // Reverse order so earlier positions stay valid as we splice.
           replaceMatches(tr, state.doc, s.matches, text, s.useRegex, format, this.options.sheet());
-          dispatch(tr);
+          dispatch(tr.setMeta(EDITING, true));
         }
         return true;
       },

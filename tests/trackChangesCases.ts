@@ -167,7 +167,19 @@ export const MOVE_CASES: [string, string, Act[]][] = [
   ['a table dropped above the text before it', MOVABLE, [dropNode(6, 0)]],
 ];
 
+// Find & Replace's Replace All, as the find bar runs it.
+const replaceAll = (term: string, by: string, useRegex = false): Act[] => [
+  (e) => e.commands.setSearch({ term, matchCase: false, wholeWord: false, useRegex }),
+  (e) => e.commands.replaceAll(by),
+];
+const REPLACED = '<p>foo one foo</p><ul><li><p>two foo</p></li></ul><table><tbody><tr><td><p>foo</p></td></tr></tbody></table><p>foo</p>';
+
 export const CASES: [string, string, Act[]][] = [
+  ['Replace All in paragraphs, a list and a cell', REPLACED, replaceAll('foo', 'bar')],
+  ['Replace All taking a word out', REPLACED, replaceAll('foo ', '')],
+  ['Replace All joining paragraphs', '<p>one</p><p>two</p><p>three</p>', replaceAll('^p', ' ')],
+  ['Replace All splitting paragraphs', '<p>one two</p><p>three</p>', replaceAll(' ', '^p')],
+  ['Replace All by a pattern with a group', '<p>a1 b22</p><p>c3</p>', replaceAll('([a-z])(\\d+)', '$2$1', true)],
   ['a selection across two paragraphs', THREE, del(3, 9)],
   ['a whole paragraph with its mark', THREE, del(7, 13)],
   ['only a paragraph mark', THREE, del(5, 7)],
