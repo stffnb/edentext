@@ -255,6 +255,9 @@ const id: Messages = {
     remove: "Hapus entri",
   },
   indexDialog: {
+    pageless: "Tanpa nomor halaman untuk tingkat",
+    levelFrom: "Dari tingkat",
+    levelTo: "Sampai tingkat",
     links: "Entri menautkan ke judulnya",
     moreStyles: "Gaya tambahan",
     style: "Gaya paragraf",

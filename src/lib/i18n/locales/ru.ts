@@ -259,6 +259,9 @@ const ru: Messages = {
     remove: "Удалить элемент",
   },
   indexDialog: {
+    pageless: "Без номеров страниц на уровнях",
+    levelFrom: "С уровня",
+    levelTo: "По уровень",
     links: "Элементы ссылаются на заголовки",
     moreStyles: "Дополнительные стили",
     style: "Стиль абзаца",

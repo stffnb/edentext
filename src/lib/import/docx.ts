@@ -608,11 +608,18 @@ function tocMaxLevel(instr: string): number {
   return deepest >= 1 && (m || t.length) ? Math.min(MAX_HEADING_LEVEL, deepest) : MAX_HEADING_LEVEL;
 }
 
-// `\n` drops the page numbers. Word names a level range with it; the editor's index is
-// all-or-nothing, so any range reads as an index of text alone. Only the off state is
-// carried, as on the ODF side, where it is the entry template's missing page number.
-const tocPageNumbers = (instr: string): { pageNumbers?: false } =>
-  (/\\n\b/.test(instr) ? { pageNumbers: false } : {});
+// `\n` drops the page numbers: of every level, or of a contents' levels in its range
+// (`\n 1-1`), which the editor keeps as `pagelessLevels`. Only the off state is carried,
+// as on the ODF side, where it is the entry template's missing page number.
+const tocPageNumbers = (instr: string): { pageNumbers?: false; pagelessLevels?: number[] } => {
+  if (!/\\n\b/.test(instr)) return {};
+  // A range short of the contents' levels leaves the others their numbers.
+  const m = /\\n\s+"?\s*(\d+)\s*-\s*(\d+)/.exec(instr);
+  const [from, to] = m ? [Number(m[1]), Number(m[2])] : [1, MAX_HEADING_LEVEL];
+  if (!/^\s*TOC\b/i.test(instr) || /\\c\b/.test(instr) || (from <= 1 && to >= Math.min(9, tocMaxLevel(instr)))) return { pageNumbers: false };
+  const levels = Array.from({ length: Math.max(0, Math.min(to, MAX_HEADING_LEVEL) - from + 1) }, (_, i) => from + i);
+  return levels.length ? { pagelessLevels: levels } : {};
+};
 
 // The TOC field's \c switch names a caption label, which makes it a list of figures or
 // tables rather than a contents. Word's own labels and LibreOffice's travel alike.

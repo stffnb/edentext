@@ -2439,6 +2439,30 @@ describe('Leg 20: list of figures / list of tables', () => {
   });
 });
 
+describe('Leg 20b: a contents with page-less levels', () => {
+  const doc: N = { type: 'doc', content: [
+    { type: 'tableOfContents', attrs: { index: 'toc', title: null, maxLevel: 3, leader: '.', pagelessLevels: [1], entries: [
+      { text: 'Part', level: 1, page: 1 }, { text: 'Chapter', level: 2, page: 2 },
+    ] } },
+    H({ level: 1 }, T('Part')), H({ level: 2 }, T('Chapter')),
+  ] };
+  const look = (back: N) => {
+    const toc = back.content.find((n: N) => n.type === 'tableOfContents');
+    return JSON.stringify([toc?.attrs?.pageNumbers !== false, toc?.attrs?.pagelessLevels ?? null, toc?.attrs?.entries?.map((e: N) => e.text)]);
+  };
+  const WANT = JSON.stringify([true, [1], ['Part', 'Chapter']]);
+  it('ODT: a level template without a page number, and back', async () => {
+    const back = importOdt(await buildOdt(doc, margins, 'portrait')).content as N;
+    check('page-less level round-trips', look(back) === WANT, look(back));
+  });
+  it('DOCX: TOC \\n over that range, and back', async () => {
+    const bytes = await buildDocx(doc, margins, 'portrait');
+    check('\\n names the range', /TOC[^<]*\\n 1-1/.test(strFromU8(unzipSync(bytes)['word/document.xml'])));
+    const back = importDocx(bytes).content as N;
+    check('page-less level round-trips', look(back) === WANT, look(back));
+  });
+});
+
 describe('Leg 21: page background, page border and watermark', () => {
   const decor = {
     background: '#fff5c8',

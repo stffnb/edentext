@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Editor } from '@tiptap/core';
-  import { indexTitle, tocSourceStyles } from '../editor/extensions/tableOfContents';
+  import { indexTitle, pagelessLevels, tocSourceStyles } from '../editor/extensions/tableOfContents';
   import { styleSheet } from '../styles/sheet.svelte';
   import { MAX_HEADING_LEVEL } from '../styles/headings';
   import { setIndexAttrs } from './referenceState';
@@ -19,6 +19,12 @@
   let title = $state('');
   let maxLevel = $state(5);
   let pageNumbers = $state(true);
+  // A contents' levels without page numbers, offered as one range (Word's `\n 2-3`); a
+  // file's scattered set stays as it is while the range is left alone.
+  let pageless = $state(false);
+  let pagelessFrom = $state(1);
+  let pagelessTo = $state(1);
+  let pagelessOwn: number[] | null = null;
   let leader = $state<string>('.');
   // A contents' links and its additional styles, each feeding entries at its level.
   let links = $state(true);
@@ -45,6 +51,10 @@
     title = node.attrs.title ?? indexTitle(family as Parameters<typeof indexTitle>[0]);
     maxLevel = Number(node.attrs.maxLevel) || 5;
     pageNumbers = node.attrs.pageNumbers !== false;
+    pagelessOwn = pagelessLevels(node.attrs.pagelessLevels);
+    pageless = !!pagelessOwn;
+    pagelessFrom = pagelessOwn?.[0] ?? 1;
+    pagelessTo = pagelessOwn?.[pagelessOwn.length - 1] ?? 1;
     leader = node.attrs.leader ?? '';
     links = node.attrs.links !== false;
     sourceStyles = tocSourceStyles(node.attrs.sourceStyles);
@@ -61,6 +71,10 @@
       attrs.links = links;
       const styles = tocSourceStyles(sourceStyles);
       attrs.sourceStyles = styles.length ? styles : null;
+      const from = Math.min(10, Math.max(1, Math.round(pagelessFrom) || 1));
+      const to = Math.min(10, Math.max(from, Math.round(pagelessTo) || from));
+      const kept = pagelessOwn && pagelessOwn[0] === from && pagelessOwn[pagelessOwn.length - 1] === to;
+      attrs.pagelessLevels = pageNumbers && pageless ? (kept ? pagelessOwn : Array.from({ length: to - from + 1 }, (_, i) => from + i)) : null;
     }
     if (kind !== 'bibliography') Object.assign(attrs, { pageNumbers, leader: leader || null });
     // A table's captions are the tables family (ODF's table index); every other counter
@@ -117,6 +131,14 @@
     {/if}
     {#if kind !== 'bibliography'}
       <label class="check"><input type="checkbox" bind:checked={pageNumbers} />{t().ribbon.tocPageNumbers}</label>
+      {#if kind === 'toc'}
+        <div class="row">
+          <label class="check grow"><input type="checkbox" bind:checked={pageless} disabled={!pageNumbers} data-field="pageless" />{t().indexDialog.pageless}</label>
+          <input class="num" type="number" min="1" max="10" step="1" bind:value={pagelessFrom} disabled={!pageNumbers || !pageless} aria-label={t().indexDialog.levelFrom} data-field="pagelessFrom" />
+          <span class="dash">–</span>
+          <input class="num" type="number" min="1" max="10" step="1" bind:value={pagelessTo} disabled={!pageNumbers || !pageless} aria-label={t().indexDialog.levelTo} data-field="pagelessTo" />
+        </div>
+      {/if}
       <label class="row">
         <span>{t().indexDialog.leader}</span>
         <select bind:value={leader} disabled={!pageNumbers}>
@@ -157,6 +179,8 @@
     font: inherit;
   }
   input.num { width: 72px; }
+  .grow { flex: 1; }
+  .dash { color: var(--color-text-muted); }
   .styles { display: flex; flex-direction: column; gap: 4px; }
   .muted { color: var(--color-text-muted); }
   .style-row { display: flex; align-items: center; gap: 6px; }

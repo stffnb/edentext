@@ -267,6 +267,9 @@ const pl: Messages = {
     remove: "Usuń pozycję",
   },
   indexDialog: {
+    pageless: "Bez numerów stron na poziomach",
+    levelFrom: "Od poziomu",
+    levelTo: "Do poziomu",
     links: "Wpisy jako hiperłącza do nagłówków",
     moreStyles: "Dodatkowe style",
     style: "Styl akapitu",

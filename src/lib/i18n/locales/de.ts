@@ -255,6 +255,9 @@ const de: Messages = {
     remove: "Eintrag löschen",
   },
   indexDialog: {
+    pageless: "Keine Seitenzahlen für die Ebenen",
+    levelFrom: "Von Ebene",
+    levelTo: "Bis Ebene",
     links: "Einträge als Hyperlinks",
     moreStyles: "Weitere Vorlagen",
     style: "Absatzvorlage",

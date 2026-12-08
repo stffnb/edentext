@@ -259,6 +259,9 @@ const uk: Messages = {
     remove: "Видалити елемент",
   },
   indexDialog: {
+    pageless: "Без номерів сторінок на рівнях",
+    levelFrom: "З рівня",
+    levelTo: "По рівень",
     links: "Записи посилаються на заголовки",
     moreStyles: "Додаткові стилі",
     style: "Стиль абзацу",

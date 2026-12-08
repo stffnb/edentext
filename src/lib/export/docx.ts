@@ -43,7 +43,7 @@ import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type Con
 import { sanitizeBookmarkName, stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookmark';
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
 import { cleanIndexEntry, indexPageText } from '../editor/extensions/indexEntry';
-import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, tocSourceStyles } from '../editor/extensions/tableOfContents';
+import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, pagelessLevels, tocSourceStyles } from '../editor/extensions/tableOfContents';
 import { bibSources, citationText, DOCX_BIB_FIELD, DOCX_SOURCE_TYPE, type BibSource } from '../editor/extensions/bibliographyEntry';
 import { DOCX_STYLE_NAME, isCitationStyle, type CitationStyle } from '../utils/citationStyle';
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
@@ -3778,6 +3778,9 @@ function tocStyleSwitch(value: unknown): string {
 function indexFieldParagraphs(node: TiptapNode, kind: IndexKind, maxLevel: number, contentWidthCm: number, breakBefore = false): Paragraph[] {
   const a = node.attrs ?? {};
   const noPages = a.pageNumbers === false;
+  // Word's `\n` takes one range of levels: the page-less ones from first to last.
+  const pageless = kind === 'toc' && !noPages ? pagelessLevels(a.pagelessLevels) : null;
+  const pagelessRange = pageless ? ` \\n ${pageless[0]}-${pageless[pageless.length - 1]}` : '';
   const instr =
     // `\n` is a TOC switch that INDEX has no counterpart for; Word ignores the unknown
     // one and regenerates its rows, and this side reads it back.
@@ -3785,7 +3788,7 @@ function indexFieldParagraphs(node: TiptapNode, kind: IndexKind, maxLevel: numbe
     : kind === 'bibliography' ? 'BIBLIOGRAPHY'
     // `\n` over the whole range: Word's switch takes levels, the editor's index is
     // all-or-nothing.
-    : kind === 'toc' ? `TOC ${a.links === false ? '' : '\\h '}\\o "1-${maxLevel}"${tocStyleSwitch(a.sourceStyles)}${noPages ? ` \\n 1-${maxLevel}` : ''}`
+    : kind === 'toc' ? `TOC ${a.links === false ? '' : '\\h '}\\o "1-${maxLevel}"${tocStyleSwitch(a.sourceStyles)}${noPages ? ` \\n 1-${maxLevel}` : pagelessRange}`
     // `\c`, not `\a`: Word's own Insert Table of Figures keeps the label and number
     // in the entry, which is what the editor's cached entries already read.
     : `TOC \\h \\c "${docxSeqName(indexSeqCategory(kind, a.seqCategory))}"${noPages ? ' \\n' : ''}`;
@@ -3835,7 +3838,7 @@ function indexFieldParagraphs(node: TiptapNode, kind: IndexKind, maxLevel: numbe
         ...(ti ? runsFromXml('<w:r><w:tab/></w:r>') : []),
         new TextRun(li && !ti ? { text: part, break: 1 } : { text: part }),
       ])),
-      ...(noPage || !e.pages ? [] : runsFromXml(`<w:r><w:tab/></w:r><w:r><w:t xml:space="preserve">${escapeXml(e.pages)}</w:t></w:r>`)),
+      ...(noPage || !e.pages || (pageless && e.level >= pageless[0] && e.level <= pageless[pageless.length - 1]) ? [] : runsFromXml(`<w:r><w:tab/></w:r><w:r><w:t xml:space="preserve">${escapeXml(e.pages)}</w:t></w:r>`)),
       ...(i === entries.length - 1 ? close : []),
     ],
   }));

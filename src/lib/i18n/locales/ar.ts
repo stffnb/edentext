@@ -275,6 +275,9 @@ const ar: Messages = {
     remove: "حذف المدخل",
   },
   indexDialog: {
+    pageless: "بلا أرقام صفحات للمستويات",
+    levelFrom: "من المستوى",
+    levelTo: "إلى المستوى",
     links: "تربط المدخلات بعناوينها",
     moreStyles: "أنماط إضافية",
     style: "نمط الفقرة",

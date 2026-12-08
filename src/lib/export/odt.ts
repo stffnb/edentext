@@ -52,7 +52,7 @@ import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type Con
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
 import { stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookmark';
 import { cleanIndexEntry, EDENTEXT_NS, indexPageText, type IndexEntryAttrs } from '../editor/extensions/indexEntry';
-import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, tocSourceStyles } from '../editor/extensions/tableOfContents';
+import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, pagelessLevels, tocSourceStyles } from '../editor/extensions/tableOfContents';
 import { citationText, isBibType } from '../editor/extensions/bibliographyEntry';
 import { isCitationStyle, rowTemplate, type CitationStyle } from '../utils/citationStyle';
 import { defaultBulletChar, isSymbolFont, symbolFontChar } from '../utils/bulletListTypes';
@@ -1782,7 +1782,7 @@ function replaceColumns(doc: TiptapNode, cols: ColumnsExport[]): TiptapNode {
 // One generated table of contents, collected by replaceTableOfContents and emitted by
 // applyToc. Entries are the cached heading→page rows (the node view keeps them current).
 type TocEntry = { text: string; level: number; page: number; pages?: number[]; see?: string };
-type TocExport = { kind: IndexKind; entries: TocEntry[]; title: string | null; maxLevel: number; leader: string | null; tabPosCm: number | null; pageNumbers: boolean; levelStyles: (string | null)[] | null; citationStyle: CitationStyle; columns: ColumnsExport | null; seqCategory: string | null; sourceStyles: { style: string; level: number }[]; links: boolean };
+type TocExport = { kind: IndexKind; entries: TocEntry[]; title: string | null; maxLevel: number; leader: string | null; tabPosCm: number | null; pageNumbers: boolean; pageless: number[]; levelStyles: (string | null)[] | null; citationStyle: CitationStyle; columns: ColumnsExport | null; seqCategory: string | null; sourceStyles: { style: string; level: number }[]; links: boolean };
 
 // Swap each top-level tableOfContents node for a marker paragraph carrying the TOC
 // sentinel and collect its cached entries. Top-level only (like replacePageBreaks): a
@@ -1816,6 +1816,7 @@ function replaceTableOfContents(doc: TiptapNode, tocs: TocExport[]): TiptapNode 
         leader: normalizeLeader('leader' in (child.attrs ?? {}) ? child.attrs!.leader : '.'),
         tabPosCm: typeof child.attrs?.tabPosCm === 'number' ? child.attrs.tabPosCm : null,
         pageNumbers: child.attrs?.pageNumbers !== false,
+        pageless: indexKindOf(child.attrs?.index) === 'toc' ? pagelessLevels(child.attrs?.pagelessLevels) ?? [] : [],
         levelStyles: Array.isArray(child.attrs?.levelStyles) ? (child.attrs!.levelStyles as (string | null)[]) : null,
         citationStyle: isCitationStyle(child.attrs?.citationStyle) ? child.attrs!.citationStyle : 'key',
         seqCategory: typeof child.attrs?.seqCategory === 'string' && child.attrs.seqCategory ? child.attrs.seqCategory : null,
@@ -6116,12 +6117,14 @@ function tocXml(toc: TocExport, index: number, bibTypes: string[]): string {
   // An index with no page numbers has nothing to lead to either, so the stop goes with
   // them — that pair is what LibreOffice's own dialog switches off together.
   const pageCol = toc.pageNumbers ? `${stop}<text:index-entry-page-number/>` : '';
+  // A page-less level's template names neither, as LibreOffice's per-level dialog writes it.
+  const pageOf = (level: number) => (toc.pageless.includes(level) ? '' : pageCol);
   // index-entry-link-start/-end are admitted in table-of-content templates only —
   // in the figure/table/alphabetical templates they are a schema violation.
   const links = toc.kind === 'toc' && toc.links;
-  const entry = (levelAttr: string, style: string) =>
+  const entry = (levelAttr: string, style: string, level = 1) =>
     `<text:${spec.el}-entry-template${levelAttr} text:style-name="${style}">` +
-    `${links ? '<text:index-entry-link-start/>' : ''}<text:index-entry-text/>${pageCol}` +
+    `${links ? '<text:index-entry-link-start/>' : ''}<text:index-entry-text/>${pageOf(level)}` +
     `${links ? '<text:index-entry-link-end/>' : ''}` +
     `</text:${spec.el}-entry-template>`;
   // An alphabetical index is fed by its marks, nests by their keys, and merges the pages of
@@ -6143,7 +6146,7 @@ function tocXml(toc: TocExport, index: number, bibTypes: string[]): string {
       // A term, its 2nd key and its 1st key: the three levels a mark can file under.
       ? [1, 2, 3].map(l => entry(` text:outline-level="${l}"`, tocLevelStyle(toc, l))).join('')
       : HEADING_LEVELS.filter(l => l <= toc.maxLevel)
-          .map(l => entry(` text:outline-level="${l}"`, tocLevelStyle(toc, l)))
+          .map(l => entry(` text:outline-level="${l}"`, tocLevelStyle(toc, l), l))
           .join('');
   const source =
     `<text:${spec.el}-source${sourceAttrs}>` +
@@ -6162,7 +6165,7 @@ function tocXml(toc: TocExport, index: number, bibTypes: string[]): string {
       .map(e => `<text:p text:style-name="${tocLevelStyle(toc, e.level)}">${escapeXml(e.text).replace(/\n/g, '<text:line-break/>').replace(/\t/g, '<text:tab/>')}`
         // A bibliography row is the source, nothing else: no tab, no page number. An
         // index switched to text alone says the same about its rows.
-        + (toc.kind === 'bibliography' || !toc.pageNumbers || (e.pages?.length === 0 && !e.see) ? '' : `<text:tab/>${escapeXml(indexPageText(e))}`) + '</text:p>')
+        + (toc.kind === 'bibliography' || !toc.pageNumbers || (e.pages?.length === 0 && !e.see) || toc.pageless.includes(e.level) ? '' : `<text:tab/>${escapeXml(indexPageText(e))}`) + '</text:p>')
       .join('') +
     `</text:index-body>`;
   // Columns are the index section's own style, as LibreOffice writes them.

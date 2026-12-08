@@ -256,6 +256,9 @@ const en = {
     remove: "Delete Entry",
   },
   indexDialog: {
+    pageless: "No page numbers for levels",
+    levelFrom: "From level",
+    levelTo: "To level",
     links: "Entries link to their headings",
     moreStyles: "Additional styles",
     style: "Paragraph style",

@@ -255,6 +255,9 @@ const es: Messages = {
     remove: "Eliminar entrada",
   },
   indexDialog: {
+    pageless: "Sin números de página en los niveles",
+    levelFrom: "Desde el nivel",
+    levelTo: "Hasta el nivel",
     links: "Las entradas enlazan con sus títulos",
     moreStyles: "Estilos adicionales",
     style: "Estilo de párrafo",

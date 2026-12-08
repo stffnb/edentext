@@ -257,6 +257,9 @@ const ko: Messages = {
     remove: "항목 삭제",
   },
   indexDialog: {
+    pageless: "쪽 번호를 넣지 않을 수준",
+    levelFrom: "시작 수준",
+    levelTo: "끝 수준",
     links: "항목을 제목에 연결",
     moreStyles: "추가 스타일",
     style: "단락 스타일",

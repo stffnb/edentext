@@ -2056,6 +2056,16 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
     && !template.getElementsByTagNameNS(NS.text, 'index-entry-page-number')[0]) {
     attrs.pageNumbers = false;
   }
+  // A contents whose levels differ: the ones without a page number, if others have one.
+  if (indexKind === 'toc') {
+    const levelOf = (t: Element) => Number(t.getAttributeNS(NS.text, 'outline-level'));
+    const listed = templates.filter((t) => levelOf(t) >= 1 && levelOf(t) <= maxLevel);
+    const without = listed.filter((t) => !t.getElementsByTagNameNS(NS.text, 'index-entry-page-number')[0]).map(levelOf);
+    if (without.length && without.length < listed.length) {
+      delete attrs.pageNumbers;
+      attrs.pagelessLevels = without.sort((a, b) => a - b);
+    }
+  }
   if (levelStyles.some(Boolean)) attrs.levelStyles = Array.from(levelStyles, (s) => s ?? null);
   // The index's own section style may lay its rows out in columns.
   const cols = ctx.resolver.sectionColumns(el.getAttributeNS(NS.text, 'style-name'));

@@ -256,6 +256,9 @@ const zhHans: Messages = {
     remove: "删除索引项",
   },
   indexDialog: {
+    pageless: "不显示页码的级别",
+    levelFrom: "起始级别",
+    levelTo: "结束级别",
     links: "条目链接到对应标题",
     moreStyles: "其他样式",
     style: "段落样式",

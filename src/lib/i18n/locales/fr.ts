@@ -259,6 +259,9 @@ const fr: Messages = {
     remove: "Supprimer l'entrée",
   },
   indexDialog: {
+    pageless: "Pas de numéros de page pour les niveaux",
+    levelFrom: "Du niveau",
+    levelTo: "Au niveau",
     links: "Les entrées renvoient à leurs titres",
     moreStyles: "Styles supplémentaires",
     style: "Style de paragraphe",

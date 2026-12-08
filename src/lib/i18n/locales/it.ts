@@ -255,6 +255,9 @@ const it: Messages = {
     remove: "Elimina voce",
   },
   indexDialog: {
+    pageless: "Nessun numero di pagina per i livelli",
+    levelFrom: "Dal livello",
+    levelTo: "Al livello",
     links: "Le voci rimandano ai titoli",
     moreStyles: "Stili aggiuntivi",
     style: "Stile di paragrafo",

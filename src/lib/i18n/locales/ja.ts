@@ -257,6 +257,9 @@ const ja: Messages = {
     remove: "項目を削除",
   },
   indexDialog: {
+    pageless: "ページ番号を付けないレベル",
+    levelFrom: "開始レベル",
+    levelTo: "終了レベル",
     links: "項目を見出しへのリンクにする",
     moreStyles: "追加のスタイル",
     style: "段落スタイル",

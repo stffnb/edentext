@@ -257,6 +257,9 @@ const zhHant: Messages = {
     remove: "刪除項目",
   },
   indexDialog: {
+    pageless: "不顯示頁碼的層級",
+    levelFrom: "起始層級",
+    levelTo: "結束層級",
     links: "項目連結到對應標題",
     moreStyles: "其他樣式",
     style: "段落樣式",

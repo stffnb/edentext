@@ -76,6 +76,13 @@ declare module '@tiptap/core' {
   }
 }
 
+/** A contents' page-less levels, cleaned: sorted, 1…10, null where there are none. */
+export function pagelessLevels(value: unknown): number[] | null {
+  if (!Array.isArray(value)) return null;
+  const levels = [...new Set(value.map((v) => Math.round(Number(v))).filter((l) => l >= 1 && l <= MAX_HEADING_LEVEL))].sort((a, b) => a - b);
+  return levels.length ? levels : null;
+}
+
 // The additional styles of a table of contents, cleaned: a name and a level 1…10 each.
 export function tocSourceStyles(value: unknown): { style: string; level: number }[] {
   if (!Array.isArray(value)) return [];
@@ -138,6 +145,13 @@ export const TableOfContents = Node.create({
         default: true,
         parseHTML: el => (el as HTMLElement).getAttribute('data-toc-pages') !== 'off',
         renderHTML: attrs => (attrs.pageNumbers === false ? { 'data-toc-pages': 'off' } : {}),
+      },
+      // A contents' levels whose rows carry no page number while the others do (Word's
+      // `TOC \n 1-1`, an ODF level template naming no page number); null = none.
+      pagelessLevels: {
+        default: null as number[] | null,
+        parseHTML: el => pagelessLevels((el as HTMLElement).getAttribute('data-toc-pageless')?.split(',')),
+        renderHTML: attrs => (pagelessLevels(attrs.pagelessLevels) ? { 'data-toc-pageless': pagelessLevels(attrs.pagelessLevels)!.join(',') } : {}),
       },
       // The named paragraph style of each level's entries (ODF's per-level entry
       // template). The rows carry it as data-style, so the document stylesheet gives
@@ -624,6 +638,7 @@ class TocView {
       || this.node()?.attrs?.pageNumbers === false;
     const fill = !noPage && typeof this.node()?.attrs?.leader === 'string' ? String(this.node()!.attrs.leader) : '';
     const levelStyles = this.node()?.attrs?.levelStyles as (string | null)[] | null | undefined;
+    const pageless = indexKindOf(this.node()?.attrs?.index) === 'toc' ? pagelessLevels(this.node()?.attrs?.pagelessLevels) : null;
     let host = this.dom;
     const count = this.columnCount();
     if (count > 1) {
@@ -645,7 +660,7 @@ class TocView {
         text.appendChild(document.createTextNode(part));
       });
       // A term heading its subentries lists no page (`pages: []`), and leads to none.
-      if (noPage || (e.pages?.length === 0 && !e.see)) {
+      if (noPage || (e.pages?.length === 0 && !e.see) || pageless?.includes(e.level)) {
         row.append(text);
       } else {
         const leader = document.createElement('span');
