@@ -187,35 +187,37 @@
     disabled={!editor || !!hfActive}
     onclick={() => (citationOpen = true)}
   />
-  <RibbonButton
-    variant="small"
-    icon="sources"
-    cmd="manageSources"
-    label={t().bibliography.manage}
-    disabled={!editor || !!hfActive}
-    onclick={() => (sourcesOpen = true)}
-  />
-  <div class="rb-menu-wrap" use:clickOutside={'citeStyle'}>
+  <div class="rb-col">
     <RibbonButton
       variant="small"
-      icon="citation"
-      cmd="citationStyle"
-      label={t().bibliography.style}
-      title={bibliography ? t().bibliography.style : t().bibliography.styleNeedsIndex}
-      caret
-      disabled={!editor || !bibliography}
-      active={isMenuOpen('citeStyle')}
-      onclick={() => toggleMenu('citeStyle')}
+      icon="sources"
+      cmd="manageSources"
+      label={t().bibliography.manage}
+      disabled={!editor || !!hfActive}
+      onclick={() => (sourcesOpen = true)}
     />
-    {#if isMenuOpen('citeStyle')}
-      <div class="ribbon-menu" use:anchored role="menu">
-        {#each CITATION_STYLES as cs}
-          <button class:selected={bibliography?.style === cs} onclick={() => setCitationStyle(cs)}>
-            {t().bibliography.styles[cs]}
-          </button>
-        {/each}
-      </div>
-    {/if}
+    <div class="rb-menu-wrap" use:clickOutside={'citeStyle'}>
+      <RibbonButton
+        variant="small"
+        icon="citation"
+        cmd="citationStyle"
+        label={t().bibliography.style}
+        title={bibliography ? t().bibliography.style : t().bibliography.styleNeedsIndex}
+        caret
+        disabled={!editor || !bibliography}
+        active={isMenuOpen('citeStyle')}
+        onclick={() => toggleMenu('citeStyle')}
+      />
+      {#if isMenuOpen('citeStyle')}
+        <div class="ribbon-menu" use:anchored role="menu">
+          {#each CITATION_STYLES as cs}
+            <button class:selected={bibliography?.style === cs} onclick={() => setCitationStyle(cs)}>
+              {t().bibliography.styles[cs]}
+            </button>
+          {/each}
+        </div>
+      {/if}
+    </div>
   </div>
 </RibbonGroup>
 
