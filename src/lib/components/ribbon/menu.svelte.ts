@@ -174,7 +174,9 @@ export function popover(node: HTMLElement, close: () => void, inside = (e: Event
 // button to the first one, so glyph and caption act as the one control they look like.
 export function captionClicks(node: HTMLElement) {
   function handler(e: MouseEvent) {
-    if ((e.target as HTMLElement).closest('button, select, input')) return;
+    // A field in the picker's own panel is no click on the caption.
+    const hit = (e.target as HTMLElement).closest('button, select, input, label, [popover]');
+    if (hit && node.contains(hit)) return;
     node.querySelector('button')?.click();
   }
   node.addEventListener('click', handler);

@@ -2,11 +2,11 @@
   import type { MenuField } from '../frameCommands';
 
   // Number fields and lists inside a ribbon or island menu, two to a row in one grid so the
-  // boxes line up. A field applies on Enter or blur, a list on choosing; the menu stays open.
-  let { fields, disabled = false, hint, island = false }: { fields: MenuField[]; disabled?: boolean; hint?: string; island?: boolean } = $props();
+  // boxes line up (`stacked`: one to a row). A field applies on Enter or blur, a list on choosing; the menu stays open.
+  let { fields, disabled = false, hint, island = false, stacked = false }: { fields: MenuField[]; disabled?: boolean; hint?: string; island?: boolean; stacked?: boolean } = $props();
 </script>
 
-<div class="mf-grid" class:island>
+<div class="mf-grid" class:island class:stacked>
   {#each fields as f (f.cmd)}
     {@const off = disabled || !!f.disabled}
     <label class="mf-field" data-cmd={f.cmd} title={disabled ? hint : f.disabled ? f.hint : undefined}>
@@ -25,6 +25,7 @@
 
 <style>
   .mf-grid { display: grid; grid-template-columns: auto auto; gap: 4px 12px; padding: 4px 10px 6px; }
+  .mf-grid.stacked { grid-template-columns: auto; }
   .mf-field { display: flex; align-items: center; gap: 6px; font: 12px var(--w-font); color: var(--w-text-dim); white-space: nowrap; }
   .mf-field > span { flex: 1; }
   .mf-field input, .mf-field select {

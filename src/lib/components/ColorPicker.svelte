@@ -18,6 +18,7 @@
     onClear,
     onOpen,
     icon,
+    extra,
   }: {
     editor: Editor | null;
     // Uniform color of the selection. null = no color anywhere; '' = mixed.
@@ -33,6 +34,8 @@
     onOpen?: () => void;
     // A toolbar button's glyph. A dialog field passes none and is the swatch alone.
     icon?: Snippet;
+    // More settings under the palette (a picture's border weight and dashes); they leave it open.
+    extra?: Snippet;
   } = $props();
 
   // Row 1 = greyscale, row 2 = standard hues. Rows 3–7 are generated per column
@@ -362,6 +365,7 @@
         </button>
         {/if}
       </div>
+      {#if extra}<div class="color-extra-settings">{@render extra()}</div>{/if}
     </div>
   {/if}
   {#if open && view === 'custom'}
@@ -567,6 +571,12 @@
   .color-extras {
     display: flex;
     gap: 4px;
+  }
+
+  .color-extra-settings {
+    margin: 6px -4px 0;
+    padding-top: 4px;
+    border-top: 1px solid var(--color-border);
   }
 
   .color-extras .color-more-trigger {
