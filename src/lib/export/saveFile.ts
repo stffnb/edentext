@@ -38,6 +38,7 @@ const OPEN_PICKER_TYPES = [
   { description: 'OpenDocument Text', accept: { [ODT_MIME]: ['.odt'], [OTT_MIME]: ['.ott'] } },
   { description: 'Word Document', accept: { [DOCX_MIME]: ['.docx'], [DOTX_MIME]: ['.dotx'] } },
   { description: 'Text, Markdown or Web Page', accept: { 'text/plain': ['.txt'], 'text/markdown': ['.md', '.markdown'], 'text/html': ['.html', '.htm'] } },
+  { description: 'Rich Text Format', accept: { 'application/rtf': ['.rtf'] } },
 ];
 
 // showSaveFilePicker/showOpenFilePicker are not in lib.dom yet; reach them via casts.

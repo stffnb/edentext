@@ -15,6 +15,7 @@ module.exports = {
     { ext: 'txt', name: 'Text', mimeType: 'text/plain', role: 'Editor', rank: 'Alternate' },
     { ext: ['md', 'markdown'], name: 'Markdown', mimeType: 'text/markdown', role: 'Editor', rank: 'Alternate' },
     { ext: ['html', 'htm'], name: 'Web Page', mimeType: 'text/html', role: 'Viewer', rank: 'Alternate' },
+    { ext: 'rtf', name: 'Rich Text Format', mimeType: 'application/rtf', role: 'Viewer', rank: 'Alternate' },
   ],
   extraResources: [{ from: '../dist', to: 'app' }],
   // The binary cannot be reused as a Node.js interpreter, nor take options from the

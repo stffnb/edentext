@@ -9,8 +9,8 @@ shares the writers, so a copy pasted into another application reads as the expor
 the editor reads (`text`, `markdown` by the `.md`/`.markdown` extension, `html` by its tags).
 RTF has its own reader (below); `.doc`, PDF and flat ODT keep their message naming the
 format and how to convert it. The open dialog, the file input, a dropped file, the manifest's
-`file_handlers` and the desktop associations list these, and `.doc` too, so opening one gives
-that message.
+`file_handlers` and the desktop associations list the formats it reads; the file input and a
+dropped file take `.doc` too, so opening one gives that message.
 
 - **Encoding** (`decodeText`): a byte order mark (UTF-8, UTF-16 LE/BE) decides; else UTF-8 if
   it decodes; else a page's `<meta charset>`; else Windows-1252. `fileType.ts` reads a sample

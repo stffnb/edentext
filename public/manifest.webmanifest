@@ -26,7 +26,8 @@
         "application/vnd.openxmlformats-officedocument.wordprocessingml.template": [".dotx"],
         "text/plain": [".txt"],
         "text/markdown": [".md", ".markdown"],
-        "text/html": [".html", ".htm"]
+        "text/html": [".html", ".htm"],
+        "application/rtf": [".rtf"]
       }
     }
   ]
