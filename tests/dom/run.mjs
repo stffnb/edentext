@@ -1654,6 +1654,9 @@ try {
   await page.click('.tiptap img');
   await page.waitForSelector('.image-toolbar', { timeout: 10_000 });
   await page.click('.image-toolbar [data-cmd="wrapMenu"]');
+  // Clicked while the menu still slides in, Playwright's retries scroll the item to the
+  // scroller's top, which puts the picture under the ribbon for the drag below.
+  await page.locator('.image-toolbar .island-menu').evaluate((m) => Promise.all(m.getAnimations().map((a) => a.finished)));
   await page.click('.image-toolbar [data-cmd="wrap-behind"]');
   await settle(page, true);
   const behindBox = await frameBox();
