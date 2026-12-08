@@ -434,10 +434,11 @@
   --w-accent-dark: #3a5570;
   --w-accent-fill: var(--brand-slate);
   --w-accent-fill-open: #3a5570;
-  /* The text-effects glyph (TextEffectsIcon): a light letter, accent outline, soft halo. */
-  --fx-icon-line: var(--w-accent);
+  /* The text-effects glyph (TextEffectsIcon) and WordArt's letter: the icon blue, so the
+     icon colour setting reaches them; a light letter with a soft halo. */
+  --fx-icon-line: var(--w-icon-blue);
   --fx-icon-fill: #ffffff;
-  --fx-icon-glow: color-mix(in srgb, var(--w-accent) 45%, transparent);
+  --fx-icon-glow: color-mix(in srgb, var(--fx-icon-line) 45%, transparent);
   /* Glyph accents (TINTS in ribbon/icons.ts), Office's tones, each at least 3:1 on the
      chrome, its hover and the island's surfaces. */
   --w-icon-orange: #c55a11;
@@ -587,6 +588,8 @@ html[dir='rtl'] .icon-flip .icon-keep { transform: scaleX(-1); transform-box: fi
    Greyed with the rest on a disabled or pressed button, plain under forced colours.
    Settings ▸ Icon colours (`storage/iconColors.svelte.ts`) can make every part the accent's
    colour or drop them all, the attribute on <html> reaching both chromes and every popover. */
+[data-icon-colors='accent'] { --fx-icon-line: var(--w-accent); }
+[data-icon-colors='monochrome'] { --fx-icon-line: currentColor; --fx-icon-glow: transparent; }
 .tint-orange { --tint: var(--w-icon-orange); }
 .tint-blue { --tint: var(--w-icon-blue); }
 .tint-green { --tint: var(--w-icon-green); }

@@ -48,7 +48,7 @@
 <div class="wordart-picker" bind:this={host} onkeydown={onKeydown}>
   <button class="wordart-btn" class:compact bind:this={btn} disabled={!editor} title={t().ribbon.wordArtTip} aria-label={t().ribbon.wordArtTip}
     aria-haspopup="true" aria-expanded={open} onclick={() => { if (open) close(); else { open = true; place(); } }}>
-    <span class="wordart-icon" aria-hidden="true" style={effectCss(presetAttrs(WORDART_STYLES[0]))}>A</span>
+    <span class="wordart-icon" aria-hidden="true">A</span>
     <Icon name="chevronDown" size={10} />
   </button>
   {#if open}
@@ -85,7 +85,8 @@
   }
   .wordart-btn:hover:not(:disabled) { background: var(--w-hover, rgba(0, 0, 0, 0.08)); }
   .wordart-btn:disabled { opacity: 0.45; cursor: default; }
-  .wordart-icon { font: bold 24px/1 'Liberation Serif', serif; color: #4472c4; }
+  .wordart-icon { font: bold 24px/1 'Liberation Serif', serif; color: var(--fx-icon-line); }
+  .wordart-btn:disabled .wordart-icon { color: inherit; }
   .compact .wordart-icon { font-size: 18px; }
   .wordart-menu {
     position: fixed;
