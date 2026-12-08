@@ -1,0 +1,78 @@
+# OpenType font features
+
+A run's (and a named style's) OpenType features: ligatures, contextual alternates, the
+font's own small capitals, number style and width, stylistic sets. Linked from
+`formatting.md`.
+
+## Model and drawing
+
+`fontFeatures` on the TextStyle mark (`textEffects.ts`) and `TextProps.fontFeatures` on a
+style hold one string in LibreOffice's spelling, the part of its font name after the
+colon: `-liga&dlig&onum&ss03`, `tag` on, `-tag` off, `tag=n` a choice (`salt=2`).
+`utils/fontFeatures.ts` normalizes any spelling (`+tag`, `tag=1`, `tag=0`) to one stored
+form in a fixed order, so two equal sets compare equal. Tokens that are not a four-letter
+tag (LibreOffice's `lang=xx`) are dropped. Pair kerning stays the separate `kerning` attr,
+as both formats keep it apart; a `kern`/`-kern` token is read into it.
+
+The editor draws the set as `font-feature-settings` on the run's span (the style sheet
+for a style). Pagination and hyphenation measure the rendered DOM, so a feature that
+changes a width (tabular figures, ligatures) moves the line breaks the same way on screen,
+in print and in the page count. `font-feature-settings` replaces the inherited value
+whole, as LibreOffice's font name does: a run's set is complete, not a change to its
+style's.
+
+## ODT
+
+LibreOffice keeps features in the font name (`Liberation Serif:dlig&onum&-liga`).
+Probed with LibreOffice 26.2: a run's automatic style gets
+`fo:font-family="'Liberation Serif:dlig&onum&-liga'"` without a font face; a paragraph
+whose runs all share the set gets it on its automatic paragraph style instead. The
+importer splits the name wherever it resolves a font (`StyleResolver.fontOf`), so a family
+never carries the suffix, and `fontFeaturesOf` gives the features. A run keeps only a set
+other than its block's style's (`BlockDefaults.features`), which also covers the
+paragraph-level form.
+
+The export writes `style:font-name` and `fo:font-family` with the suffix on the run's
+automatic style (`markTextEffects`) and on a named style (`ownStyleAttrs`). The name needs
+a family, so a run without its own font names the one it inherits (its character style's,
+its block's, its paragraph style's, the default), as LibreOffice itself does; reading it
+back drops a family equal to the block's. `declareReferencedFonts` declares the face and
+classifies it by the bare family.
+
+## DOCX
+
+Word 2010's `w14` run properties, written in schema order after the text effects
+(`utils/w14Effects.ts`, `W14_ORDER`) with `w14` declared ignorable:
+
+| Feature | DOCX |
+|---|---|
+| `liga`, `clig`, `hlig`, `dlig` | `w14:ligatures`: standard, contextual, historical, discretional and their combinations, `none`, `all` |
+| `lnum` / `onum` | `w14:numForm` lining / oldStyle |
+| `pnum` / `tnum` | `w14:numSpacing` proportional / tabular |
+| `ss01`–`ss20` | `w14:stylisticSets` with one `w14:styleSet w14:id="n"` each |
+| `calt` | `w14:cntxtAlts` (val 0 for off) |
+| `smcp` | `w:smallCaps` (Word's own small capitals) |
+
+The ligature element names the full set, so it states the standard and contextual
+ligatures the font draws by default (`-liga&dlig` goes out as contextualDiscretional and
+reads back as `-liga&clig&dlig`). Word merges a style's w14 elements with its parent's
+element by element; the importer merges them the same way (`mergeRunProps`), so an
+imported style carries its complete set.
+
+## Limits
+
+- Word draws no ligatures and no contextual alternates unless the run says so; the
+  browser and LibreOffice draw the standard ones by default. A DOCX run without
+  `w14:ligatures` is read as the font's default, so the editor shows ligatures Word leaves
+  out. Writing `-liga` onto every run would turn a rendering default into direct
+  formatting.
+- DOCX has no element for any other feature (`salt`, `cvNN`, `frac`, `zero`, `c2sc`):
+  they are left out of a DOCX save, which says so once (`formatLosses.ts`, `fontFeatures`).
+  `smcp` becomes Word's small capitals, which Word synthesizes.
+- A style the editor gives a partial set inherits the elements it leaves out from its
+  parent in Word, while the editor and LibreOffice replace the parent's set whole.
+- A character style with features but no font of its own goes to ODT with the default
+  family in its name, so in LibreOffice it sets that font on runs in another one.
+- The paragraph mark (`blockFontSize.ts`) has no features.
+- The Character dialog's Font features tab offers the common features only; others a file
+  brings are kept and drawn, and Reset clears them with the rest.
