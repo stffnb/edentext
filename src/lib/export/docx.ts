@@ -228,6 +228,20 @@ const DOCX_TAB_TYPE: Record<TabAlign, (typeof TabStopType)[keyof typeof TabStopT
   left: TabStopType.LEFT, center: TabStopType.CENTER,
   right: TabStopType.RIGHT, decimal: TabStopType.DECIMAL,
 };
+
+// w:tabs for a stop set that replaces the inherited one (the editor's and ODF's rule):
+// Word adds a paragraph's or style's stops to those it inherits, so each inherited stop
+// the set lacks is cleared. 'none' is no stops; null or undefined inherits.
+function docxTabStops(own: unknown, inherited: unknown) {
+  if (typeof own !== 'string' || !own) return undefined;
+  const stops = parseTabStops(own);
+  const clears = parseTabStops(inherited).filter((i) => !stops.some((s) => s.pos === i.pos));
+  const out = [
+    ...clears.map((c) => ({ type: TabStopType.CLEAR, position: cmToTwip(c.pos) })),
+    ...stops.map((s) => ({ type: DOCX_TAB_TYPE[s.align], position: cmToTwip(s.pos), leader: DOCX_LEADER[s.leader ?? ''] })),
+  ];
+  return out.length ? out : undefined;
+}
 // The fill character a stop repeats across its gap; anything else means none.
 const DOCX_LEADER: Record<string, (typeof LeaderType)[keyof typeof LeaderType] | undefined> = {
   '.': LeaderType.DOT, '-': LeaderType.HYPHEN, '_': LeaderType.UNDERSCORE, '·': LeaderType.MIDDLE_DOT,
@@ -3503,9 +3517,8 @@ function paragraphProps(node: TiptapNode, opts: ParaOpts): IParagraphPropertiesO
   }
   // The block's named style (a heading style id is what HeadingLevel references anyway).
   const style = docxStyleId(styleOf(node));
-  // w:tabs. Word measures w:pos from the left text margin, the same origin the attr
-  // uses, so the position goes out unshifted by the paragraph's own indent.
-  const stops = parseTabStops(attrs.tabStops);
+  // w:tabs (docxTabStops). Word measures w:pos from the left text margin, the same origin
+  // the attr uses, so the position goes out unshifted by the paragraph's own indent.
   return {
     style,
     alignment: alignOf({ textAlign: bidiAlignOf(node) }, attrs.dir !== 'rtl' && isRtl(attrs)),
@@ -3524,9 +3537,7 @@ function paragraphProps(node: TiptapNode, opts: ParaOpts): IParagraphPropertiesO
     contextualSpacing: typeof attrs.contextualSpacing === 'boolean' ? attrs.contextualSpacing : undefined,
     // w:bidi — the block's own base direction (textDirection.ts).
     bidirectional: attrs.dir === 'rtl' ? true : attrs.dir === 'ltr' ? false : undefined,
-    tabStops: stops.length
-      ? stops.map((s) => ({ type: DOCX_TAB_TYPE[s.align], position: cmToTwip(s.pos), leader: DOCX_LEADER[s.leader ?? ''] }))
-      : undefined,
+    tabStops: docxTabStops(attrs.tabStops, resolveStyle(exportSheet, styleOf(node)).para.tabStops),
     numbering: opts.numbering ?? outlineItemOf(node, opts),
     shading: paraShadingOf(attrs),
     border: paraBordersOf(attrs),
@@ -4323,6 +4334,8 @@ function paragraphStyleOf(style: Style, sheet: StyleSheet): IParagraphStyleOptio
   if (style.outlineLevel ? resolveStyle(sheet, style.name).para.keepNext !== false : p.keepNext) paragraph.keepNext = true;
   if (p.keepLines) paragraph.keepLines = true;
   if (p.pageBreakBefore) paragraph.pageBreakBefore = true;
+  const tabs = docxTabStops(p.tabStops, style.parent ? resolveStyle(sheet, style.parent).para.tabStops : undefined);
+  if (tabs) paragraph.tabStops = tabs;
   if (typeof p.contextualSpacing === 'boolean') paragraph.contextualSpacing = p.contextualSpacing;
   // The style's own colored field and rule lines.
   const shading = paraShadingOf(p);

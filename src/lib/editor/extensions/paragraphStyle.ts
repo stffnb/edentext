@@ -19,7 +19,7 @@ import { blockDecorations, type BlockDeco } from '../blockDecorations';
 const DIRECT_ATTRS = [
   'textAlign', 'lineHeight', 'spaceBefore', 'spaceAfter', 'fontSize',
   'indent', 'indentChars', 'indentRight', 'indentRightChars', 'indentFirst', 'indentFirstChars',
-  'backgroundColor', 'borderTop', 'borderRight', 'borderBottom', 'borderLeft', 'contextualSpacing', 'dropCap',
+  'backgroundColor', 'borderTop', 'borderRight', 'borderBottom', 'borderLeft', 'contextualSpacing', 'dropCap', 'tabStops',
 ];
 
 // A block in these renders by its level alone and carries no style name, so an outline

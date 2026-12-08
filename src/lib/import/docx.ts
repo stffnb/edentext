@@ -3,7 +3,7 @@ import { strFromU8 } from 'fflate';
 import { headerRowAttr } from '../utils/headerRows';
 import en from '../i18n/locales/en';
 import { DOCX_COMPAT_MODELLED, orderedCompat } from '../storage/docxCompat';
-import { DocxStyles, parseRunProps, mergeRunProps, readNumPr, readSpacing, readTabStops, toggle as onOff, wVal, W, R, WP, A, B, WPS, WPG, MC, VML, O, W10, PKG_REL, type RunProps, type ParaSpacing } from './docxStyles';
+import { DocxStyles, parseRunProps, mergeRunProps, readNumPr, readSpacing, readTabStops, applyTabs, toggle as onOff, wVal, W, R, WP, A, B, WPS, WPG, MC, VML, O, W10, PKG_REL, type RunProps, type ParaSpacing } from './docxStyles';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/script';
 import { AUTO_COLOR } from '../utils/color';
 import { W14 } from '../utils/w14Effects';
@@ -1555,6 +1555,8 @@ function stylePara(ctx: Ctx, id: string | null): ParaProps {
   if (!/^Heading \d+$/.test(ctx.styleNames.get(id) ?? '')) out.keepLines = ctx.styles.paragraphKeepLines(id);
   out.widowControl = ctx.styles.paragraphWidowControl(id);
   out.pageBreakBefore = ctx.styles.paragraphPageBreakBefore(id);
+  // 'none': a style that clears every stop it inherits.
+  out.tabStops = formatTabStops(ctx.styles.paragraphTabs(id)) ?? 'none';
   // The style's own rule lines and colored field — a Title's rule lives here, not on the
   // block, so every paragraph the style governs draws it (styleCss).
   const shd = ctx.styles.paragraphShading(id);
@@ -1720,6 +1722,7 @@ function collectStyleSheet(ctx: Ctx): StyleSheet {
       if (!parentId && style.para[k] === v) delete style.para[k];
       if (k === 'keepNext' && v && resolved === false) style.para.keepNext = false;
     }
+    if (!parentId && style.para.tabStops === 'none') delete style.para.tabStops;
     const contextual = ctx.styles.paragraphContextualSpacing(id);
     if (contextual !== ctx.styles.paragraphContextualSpacing(parentId)) style.para.contextualSpacing = contextual;
     const level = /^Heading (\d+)$/.exec(name);
@@ -1917,10 +1920,13 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   // The page's direction is inheritance, not formatting, so only a block that differs
   // from it carries the attr.
   if (rtl !== ctx.pageRtl) attrs.dir = rtl ? 'rtl' : 'ltr';
-  // Tab stops: a direct w:tabs replaces the style's, which the resolver walks for.
+  // Tab stops: a direct w:tabs adds to and clears from the style's. A body block's style
+  // lends its own (paragraphStyle.ts), so the block carries the set only where it differs.
   const directTabs = fc(ppr, 'tabs');
-  const stops = formatTabStops(directTabs ? readTabStops(directTabs) : ctx.styles.paragraphTabs(styleId));
-  if (stops) attrs.tabStops = stops;
+  const styleTabs = formatTabStops(ctx.styles.paragraphTabs(styleId));
+  const stops = directTabs ? formatTabStops(applyTabs(ctx.styles.paragraphTabs(styleId), directTabs)) : styleTabs;
+  if (stops && !(styled && stops === styleTabs)) attrs.tabStops = stops;
+  else if (!stops && styled && styleTabs) attrs.tabStops = 'none';
   const baseRun = ctx.styles.paragraphRun(styleId);
   const name = styleId && kind === 'body' ? ctx.styleNames.get(styleId) : undefined;
   // A block that cannot carry its style's name — one in a cell or a text box — has to

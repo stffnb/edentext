@@ -68,3 +68,34 @@ describe('page break before in a style', () => {
     expect(pick(docx), 'DOCX').toEqual(want);
   });
 });
+
+describe('tab stops in a style', () => {
+  it('lays a block out on its style stops until it sets its own', () => {
+    putStyle(style('Lent Tabs', { tabStops: '3c;8r.' }));
+    const editor = makeEditor(doc(p('a\tb', { styleName: 'Lent Tabs' })));
+    expect((editor.view.dom.firstElementChild as HTMLElement).dataset.tabStops).toBe('3c;8r.');
+    editor.commands.setTextSelection(1);
+    editor.commands.setTabStops([{ pos: 5, align: 'left' }]);
+    expect(editor.state.doc.firstChild!.attrs.tabStops).toBe('5l');
+    editor.commands.setTabStops([]);
+    expect(editor.state.doc.firstChild!.attrs.tabStops).toBe('none');
+    editor.commands.setTabStops([{ pos: 3, align: 'center' }, { pos: 8, align: 'right', leader: '.' }]);
+    expect(editor.state.doc.firstChild!.attrs.tabStops).toBe(null);
+  });
+
+  it('survives ODT and DOCX, a set replacing the inherited one', async () => {
+    const sheet = JSON.parse(JSON.stringify(styleSheet()));
+    sheet.paragraph['Lent Tabs'] = style('Lent Tabs', { tabStops: '3c;8r.' });
+    sheet.paragraph['Lent Bare'] = { ...style('Lent Bare', { tabStops: 'none' }), parent: 'Lent Tabs' };
+    sheet.paragraph['Lent More'] = { ...style('Lent More', { tabStops: '8r.;12d' }), parent: 'Lent Tabs' };
+    const content = doc(p('a\tb', { styleName: 'Lent Tabs' }), p('c', { styleName: 'Lent Tabs', tabStops: '5l' }),
+      p('d', { styleName: 'Lent Tabs', tabStops: 'none' }), p('e', { styleName: 'Lent Bare' }), p('f', { styleName: 'Lent More' }), p('g', { tabStops: '2l' }));
+    const pick = (r: N) => [...['Lent Tabs', 'Lent Bare', 'Lent More'].map((n) => r.styles.paragraph[n]?.para.tabStops),
+      ...r.content.content.map((b: N) => b.attrs?.tabStops ?? null)];
+    const want = ['3c;8r.', 'none', '8r.;12d', null, '5l', 'none', null, null, '2l'];
+    const odt = importOdt(await buildOdt(content, undefined, 'portrait', undefined, null, 'A4', sheet));
+    expect(pick(odt), 'ODT').toEqual(want);
+    const docx = importDocx(await buildDocx(content, undefined, 'portrait', undefined, null, 'A4', sheet));
+    expect(pick(docx), 'DOCX').toEqual(want);
+  });
+});

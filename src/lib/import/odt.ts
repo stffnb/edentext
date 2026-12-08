@@ -2500,6 +2500,10 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
       para: ownProps(paraPropsFromOdf(resolver.paraProps(odfName), resolver), def.parent ? paraPropsFromOdf(resolver.paraProps(def.parent), resolver) : { ...paraPropsFromOdf(rootBase, resolver), ...FLOW_ROOT }),
       text: ownProps(textPropsFromOdf(resolver.paraTextProps(odfName), resolver), textPropsFromOdf(def.parent ? resolver.paraTextProps(def.parent) : {}, resolver)),
     };
+    // Tab stops sit in a child element, so they come from the resolver's walk; 'none' is a
+    // style clearing its parent's.
+    const tabs = formatTabStops(resolver.tabStops(odfName)) ?? 'none';
+    if (tabs !== (def.parent ? formatTabStops(resolver.tabStops(def.parent)) ?? 'none' : 'none')) style.para.tabStops = tabs;
     const level = /^Heading (\d+)$/.exec(name);
     if (level) style.outlineLevel = Number(level[1]);
     // The heading class's keeps are the editor's heading default, which Title and Subtitle
@@ -2740,9 +2744,12 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   }
   if (kind === 'body') ctx.bodyBlocks++;
   // Tab stops live in a child element of the paragraph properties, so they come from
-  // the resolver's own walk rather than the flattened paraProps.
+  // the resolver's own walk rather than the flattened paraProps. A body block's named
+  // style lends its own (paragraphStyle.ts): the block carries a set only where it differs.
   const stops = formatTabStops(resolver.tabStops(styleName));
-  if (stops) attrs.tabStops = stops;
+  const namedStops = kind === 'body' && named ? formatTabStops(resolver.tabStops(named)) : null;
+  if (stops && stops !== namedStops) attrs.tabStops = stops;
+  else if (!stops && namedStops) attrs.tabStops = 'none';
   // So is the drop cap; its character style is a style the document uses.
   const cap = resolver.dropCap(styleName);
   if (cap) {

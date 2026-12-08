@@ -1935,17 +1935,34 @@ function paraStyleKey(style: ParaStyle): string {
 }
 
 // A minted paragraph override as one style element.
+// A tab stop set as <style:tab-stops>; 'none' is an empty one, which clears a parent's.
+function tabStopsXml(value: string | null | undefined): string {
+  if (value === 'none') return '<style:tab-stops/>';
+  const stops = parseTabStops(value ?? undefined).map((s) => {
+    const leader = normalizeLeader(s.leader);
+    return `<style:tab-stop style:position="${s.pos}cm" style:type="${s.align === 'decimal' ? 'char" style:char=".' : s.align}"`
+      + `${leader ? ` style:leader-style="${ODF_LEADER_STYLE[leader]}" style:leader-text="${leader}"` : ''}/>`;
+  }).join('');
+  return stops ? `<style:tab-stops>${stops}</style:tab-stops>` : '';
+}
+
+// A named style's tab stops are the registry's: a producer's go, its own go in first.
+function withStyleTabStops(block: string, value: string | undefined): string {
+  const out = block.replace(/<style:tab-stops\b[^>]*\/>|<style:tab-stops\b[\s\S]*?<\/style:tab-stops>/g, '');
+  const xml = tabStopsXml(value);
+  if (!xml) return out;
+  if (/<style:paragraph-properties\b[^>]*\/>/.test(out)) return out.replace(/<style:paragraph-properties\b([^>]*?)\s*\/>/, `<style:paragraph-properties$1>${xml}</style:paragraph-properties>`);
+  if (/<style:paragraph-properties\b/.test(out)) return out.replace(/<style:paragraph-properties\b[^>]*>/, `$&${xml}`);
+  return out.replace(/^<style:style\b[^>]*>/, `$&<style:paragraph-properties>${xml}</style:paragraph-properties>`);
+}
+
 function paraStyleDef(name: string, parent: string, style: ParaStyle): string {
   const para = paraStyleProps(style).join(' ');
   const langs = Object.entries(langPairAttrs(style)).map(([k, v]) => `${k}="${v}"`).join(' ');
   const font = style.font ? fontSizeProps(escapeXml(style.font)) : '';
   const text = langs || font ? `<style:text-properties ${[langs, font].filter(Boolean).join(' ')}/>` : '';
-  const stops = parseTabStops(style.tabStops ?? undefined).map((s) => {
-    const leader = normalizeLeader(s.leader);
-    return `<style:tab-stop style:position="${s.pos}cm" style:type="${s.align === 'decimal' ? 'char" style:char=".' : s.align}"`
-      + `${leader ? ` style:leader-style="${ODF_LEADER_STYLE[leader]}" style:leader-text="${leader}"` : ''}/>`;
-  }).join('');
-  const props = stops ? `<style:paragraph-properties ${para}><style:tab-stops>${stops}</style:tab-stops></style:paragraph-properties>`
+  const stops = tabStopsXml(style.tabStops);
+  const props = stops ? `<style:paragraph-properties ${para}>${stops}</style:paragraph-properties>`
     : para ? `<style:paragraph-properties ${para}/>` : '';
   const def = `<style:style style:name="${name}" style:family="paragraph" style:parent-style-name="${parent}">`
     + props + text + '</style:style>';
@@ -2903,7 +2920,7 @@ function applyNamedStyles(styles: string, sheet: StyleSheet, used: Set<string>, 
       block = block.replace(/^<style:style\b[^>]*?(\/?)>/, (tag) => style.next
         ? setTagAttrs(tag, { 'style:next-style-name': odfStyleName(style.next) })
         : tag.replace(/\sstyle:next-style-name="[^"]*"/, ''));
-      block = upsertProps(upsertProps(block, 'paragraph', para), 'text', text);
+      block = withStyleTabStops(upsertProps(upsertProps(block, 'paragraph', para), 'text', text), style.para.tabStops);
       styles = styles.replace(existing, block);
       continue;
     }
@@ -2913,7 +2930,7 @@ function applyNamedStyles(styles: string, sheet: StyleSheet, used: Set<string>, 
     if (style.parent) attrs['style:parent-style-name'] = odfStyleName(style.parent);
     if (style.next) attrs['style:next-style-name'] = odfStyleName(style.next);
     let block = `${setTagAttrs('<style:style/>', attrs).replace('/>', '>')}</style:style>`;
-    block = upsertProps(upsertProps(block, 'paragraph', para), 'text', text);
+    block = withStyleTabStops(upsertProps(upsertProps(block, 'paragraph', para), 'text', text), style.para.tabStops);
     added.push(block);
   }
   const outline = outlineStyleXml(sheet.outline);
@@ -5307,6 +5324,7 @@ function applyTabLeaders(odtBytes: Uint8Array): Uint8Array {
   if (!contentBytes) return odtBytes;
   let content = strFromU8(contentBytes);
   if (!content.includes(LEAD)) return odtBytes;
+  content = content.replace(new RegExp(`<style:tab-stops>\\s*<style:tab-stop style:position="0cm" style:type="${LEAD}"/>\\s*</style:tab-stops>`, 'g'), '<style:tab-stops/>');
   content = content.replace(new RegExp(`style:type="([a-z]+)${LEAD}(.)"`, 'g'), (_m, type, ch) =>
     `style:type="${type}" style:leader-style="${ODF_LEADER_STYLE[ch]}" style:leader-text="${ch}"`);
   files['content.xml'] = strToU8(content);
@@ -6691,7 +6709,10 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
       // Tab stops → <style:tab-stops>. odf-kit's type has no decimal stop, so it goes
       // out as 'char' and applyInlineSentinels adds the style:char ODF requires.
       const stops = parseTabStops(node.attrs?.tabStops);
-      if (stops.length) {
+      // 'none' (no stops over its style's) goes out as one stop of type LEAD alone, which
+      // applyTabLeaders empties.
+      if (node.attrs?.tabStops === 'none') opts.tabStops = [{ position: '0cm', type: LEAD as 'left' }];
+      else if (stops.length) {
         opts.tabStops = stops.map((s) => ({
           position: `${s.pos}cm`,
           // odf-kit writes style:type verbatim but types it without ODF's 'char'; a

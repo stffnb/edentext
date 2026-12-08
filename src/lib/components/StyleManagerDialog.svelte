@@ -1,4 +1,6 @@
 <script lang="ts">
+  import TabStopList from './TabStopList.svelte';
+  import { formatTabStops, parseTabStops, type TabStop } from '../editor/extensions/tabStops';
   import CharGrid from './CharGrid.svelte';
   import { untrack } from 'svelte';
   import type { Editor } from '@tiptap/core';
@@ -320,6 +322,13 @@
   function setFlow(key: FlowKey, on: boolean) {
     const parent = style.parent ? resolveStyle(sheet, style.parent, family).para : {};
     edit({ para: { [key]: on === flowOn(parent, key) ? undefined : on } });
+  }
+
+  // A style's stops replace its parent's; the parent's set again inherits.
+  function setTabs(next: TabStop[]) {
+    const parent = style.parent ? resolveStyle(sheet, style.parent, family).para.tabStops : undefined;
+    const value = formatTabStops(next) ?? 'none';
+    edit({ para: { tabStops: value === (parent || 'none') ? undefined : value } });
   }
 
   // The text fields are shared by all three families; a table style edits the selected
@@ -1056,6 +1065,11 @@
           {/each}
         </fieldset>
 
+        <fieldset class="tabs">
+          <legend>{t().tabsDialog.title}</legend>
+          <TabStopList stops={parseTabStops(resolved.para.tabStops)} onchange={setTabs} />
+        </fieldset>
+
         <div class="row">
           <label>{withUnit(t().styles.indentFirst)}
             <input type="number" {...lengthAttrs(style.para.indentFirst, -20, 20)}
@@ -1302,6 +1316,8 @@
   }
   .row { display: flex; gap: 0.6rem; }
   .flow { display: grid; grid-template-columns: 1fr 1fr; gap: 0.2rem 0.6rem; border: none; padding: 0; margin: 0; }
+  .tabs { display: flex; flex-direction: column; gap: 6px; border: none; padding: 0; margin: 0; }
+  .tabs legend { padding: 0; font-size: 0.85em; opacity: 0.8; }
   .flow legend { padding: 0; font-size: 0.85em; opacity: 0.8; }
   .field { display: flex; flex-direction: column; gap: 0.2rem; }
   .field-label { font-size: 0.75rem; color: var(--color-text-muted); }

@@ -107,6 +107,16 @@ export function readTabStops(tabs: Element): TabStop[] {
   return out;
 }
 
+// A w:tabs over the stops it inherits: each entry adds a stop or, w:val="clear", removes
+// the inherited one at its position (stops add up along the style chain and the paragraph).
+export function applyTabs(base: TabStop[], tabs: Element): TabStop[] {
+  const cm = (tab: Element) => Math.round((parseInt(tab.getAttributeNS(W, 'pos') ?? '', 10) / 1440) * 2.54 * 100) / 100;
+  const cleared = new Set(Array.from(tabs.getElementsByTagNameNS(W, 'tab')).filter((t) => wVal(t) === 'clear').map(cm));
+  const added = readTabStops(tabs);
+  const out = base.filter((s) => !cleared.has(s.pos) && !added.some((a) => a.pos === s.pos)).concat(added);
+  return out.sort((a, b) => a.pos - b.pos);
+}
+
 // A toggle property (w:b, w:i, …): present with no/true val = on; val false/0/off = off.
 export function toggle(el: Element): boolean {
   const v = wVal(el);
@@ -267,7 +277,7 @@ export class DocxStyles {
   private ownBreakBefore = new Map<string, boolean>(); // style's own w:pPr/w:pageBreakBefore
   private ownBidi = new Map<string, boolean>(); // style's own w:pPr/w:bidi
   private defaultsBidi: boolean | null = null; // docDefaults w:pPrDefault/w:bidi
-  private ownTabs = new Map<string, TabStop[]>(); // style's own w:pPr/w:tabs
+  private ownTabs = new Map<string, Element>(); // style's own w:pPr/w:tabs
   private ownCellMar = new Map<string, Element>(); // table style's own w:tblPr/w:tblCellMar
   private ownBidiVisual = new Map<string, Element>(); // table style's own w:tblPr/w:bidiVisual
   private ownTblInd = new Map<string, Element>(); // table style's own w:tblPr/w:tblInd
@@ -363,7 +373,7 @@ export class DocxStyles {
       const bd = ppr && firstChild(ppr, 'bidi');
       if (bd) this.ownBidi.set(id, toggle(bd));
       const tabs = ppr && firstChild(ppr, 'tabs');
-      if (tabs) this.ownTabs.set(id, readTabStops(tabs));
+      if (tabs) this.ownTabs.set(id, tabs);
       const ind = ppr && firstChild(ppr, 'ind');
       if (ind) {
         const left = parseInt(ind.getAttributeNS(W, 'left') ?? ind.getAttributeNS(W, 'start') ?? '', 10);
@@ -626,9 +636,9 @@ export class DocxStyles {
   paragraphTabs(styleId: string | null | undefined, seen = new Set<string>()): TabStop[] {
     if (!styleId || seen.has(styleId)) return [];
     seen.add(styleId);
+    const base = this.paragraphTabs(this.basedOn.get(styleId) ?? null, seen);
     const own = this.ownTabs.get(styleId);
-    if (own) return own;
-    return this.paragraphTabs(this.basedOn.get(styleId) ?? null, seen);
+    return own ? applyTabs(base, own) : base;
   }
 
   // w:contextualSpacing along the w:basedOn chain: the style drops its own spacing

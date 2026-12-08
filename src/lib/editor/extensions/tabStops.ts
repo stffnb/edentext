@@ -8,6 +8,7 @@ import { PX_PER_CM } from '../../storage/pageMargins';
 import { blockFontSize } from '../../utils/fontSize';
 import { firstLineCm, leftCm, rightCm } from './indent';
 import { coordsAt } from './overlay';
+import { blockStyleOf } from './paragraphStyle';
 
 // Per-paragraph tab stops. CSS only has the fixed `tab-size` grid, so a tab that
 // resolves to a stop is measured and given the exact advance as an inline margin.
@@ -72,7 +73,7 @@ export function activeTabStops(state: EditorState): BlockRuler | null {
     if (!node.isTextblock) continue;
     const pt = parseFloat(blockFontSize(node));
     return {
-      stops: parseTabStops(node.attrs.tabStops),
+      stops: blockStops(node),
       indent: leftCm(node.attrs, pt),
       indentRight: rightCm(node.attrs, pt),
       indentFirst: firstLineCm(node.attrs, pt),
@@ -105,8 +106,13 @@ function clampStops(stops: TabStop[], widthCm: number): TabStop[] {
 
 // A tab's advance is decided per line, so a block only needs measuring when it has
 // stops of its own; a hanging indent implies one at the text position.
+// The block's own stops, else its style's ('none' is a set without any).
+export function blockStops(node: PmNode): TabStop[] {
+  return parseTabStops(node.attrs.tabStops || blockStyleOf(node).para.tabStops);
+}
+
 function stopsOf(node: PmNode): TabStop[] {
-  const stops = parseTabStops(node.attrs.tabStops);
+  const stops = blockStops(node);
   if (node.attrs.indentFirst < 0 || node.attrs.indentFirstChars < 0) {
     const indent = leftCm(node.attrs, parseFloat(blockFontSize(node)));
     stops.push({ pos: indent, align: 'left' });
@@ -583,8 +589,12 @@ export const TabStops = Extension.create({
         let changed = false;
         state.doc.nodesBetween(from, to, (node, pos) => {
           if (!types.includes(node.type.name)) return;
-          if ((node.attrs.tabStops ?? null) === value) return;
-          tr.setNodeMarkup(pos, undefined, { ...node.attrs, tabStops: value });
+          // The style's set is the style's again; none at all over a style's is 'none'.
+          const styled = blockStyleOf(node).para.tabStops;
+          const want = value ?? 'none';
+          const own = want === (styled || 'none') ? null : want;
+          if ((node.attrs.tabStops ?? null) === own) return;
+          tr.setNodeMarkup(pos, undefined, { ...node.attrs, tabStops: own });
           changed = true;
         });
         if (changed && dispatch) dispatch(tr);
