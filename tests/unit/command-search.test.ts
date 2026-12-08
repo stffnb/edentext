@@ -32,7 +32,7 @@ describe('command search', () => {
   const carries = (files: string[]) => {
     const src = [...files, 'src/lib/components/frameCommands.ts'].map((f) => readFileSync(f, 'utf8')).join('\n');
     return (id: string) => src.includes(`cmd="${id}"`) || src.includes(`Cmd="${id}"`) || src.includes(`showKind('${id}'`)
-      || (id.includes('-') && (src.includes(`cmd={\`${id.split('-')[0]}-`) || src.includes(`cmd: \`${id.split('-')[0]}-`)));
+      || (id.includes('-') && (src.includes(`md={\`${id.split('-')[0]}-`) || src.includes(`cmd: \`${id.split('-')[0]}-`)));
   };
 
   it('indexes only ids a control carries', () => {

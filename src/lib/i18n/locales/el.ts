@@ -995,6 +995,8 @@ const el: Messages = {
     orderBackward: 'Μεταφορά ένα επίπεδο πίσω',
     orderFront: 'Μεταφορά σε πρώτο πλάνο',
     orderBack: 'Μεταφορά στο φόντο',
+    orderTextFront: 'Μεταφορά μπροστά από το κείμενο',
+    orderTextBehind: 'Μεταφορά πίσω από το κείμενο',
     alignObjects: 'Στοίχιση',
     alignObjectsHint: 'Στοίχιση ή ομοιόμορφη κατανομή των επιλεγμένων αντικειμένων. Με Shift+κλικ επιλέγετε περισσότερα.',
     groupObjects: 'Ομαδοποίηση',

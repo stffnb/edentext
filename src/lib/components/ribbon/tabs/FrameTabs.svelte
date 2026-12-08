@@ -16,7 +16,7 @@
   import { parseDecimal } from '../../../i18n/number';
   import { lengthAttrs, parseLength, withUnit } from '../../../i18n/lengthUnit.svelte';
   import { savePicture } from '../../pictureFile';
-  import { ORDERS, ORDER_ICON, ORDER_LABEL, hasWrapGap, pictureCm, flipPicture, frameAnchor, frameFrom, replacePicture, selectedFrame, setFrameAnchor, setFrameFrom, setFrameOffset, shownFrameOffsets, type FrameAnchor, type FrameFrom, resetPictureSize, resetPicture, pictureScale, setPictureScale, rotatePicture, selectedPicture, setPictureRotation, gapFields, setFrameWrap, cropFields, setPictureSize, WRAP_CHOICES, wrapChoice, wrapIcon, wrapLabel, type WrapChoice, shapeHeadChoices, shapeHeads, setShapeHeads, type HeadChoice } from '../../frameCommands';
+  import { LAYER_MENUS, LAYER_ICON, LAYER_LABEL, layerSteps, applyLayerStep, hasWrapGap, pictureCm, flipPicture, frameAnchor, frameFrom, replacePicture, selectedFrame, setFrameAnchor, setFrameFrom, setFrameOffset, shownFrameOffsets, type FrameAnchor, type FrameFrom, resetPictureSize, resetPicture, pictureScale, setPictureScale, rotatePicture, selectedPicture, setPictureRotation, gapFields, setFrameWrap, cropFields, setPictureSize, WRAP_CHOICES, wrapChoice, wrapIcon, wrapLabel, type WrapChoice, shapeHeadChoices, shapeHeads, setShapeHeads, type HeadChoice } from '../../frameCommands';
   import type { ShapeKind, TextVAlign } from '../../../editor/extensions/textBox';
   import { t } from '../../../i18n/i18n.svelte';
 
@@ -50,8 +50,7 @@
     { key: 'bottom', icon: 'alignBottom', label: () => t().textBox.vAlignBottom },
   ];
 
-  const ORDER_ITEMS = ORDERS.map((key) => ({ key, icon: ORDER_ICON[key], label: ORDER_LABEL[key] }));
-  const canOrder = $derived(tick >= 0 && !!editor ? Object.fromEntries(ORDERS.map((o) => [o, editor.can().restackFrame(o)])) : {});
+  const steps = $derived(tick >= 0 ? layerSteps(editor) : null);
 
 
   // A shape's exact size in cm and its angle; a line may be flat either way.
@@ -140,11 +139,23 @@
       </div>
     {/if}
   </div>
-  {#each [ORDER_ITEMS.slice(0, 2), ORDER_ITEMS.slice(2)] as col}
-    <div class="rb-col">
-      {#each col as o}
-        <RibbonButton variant="small" icon={o.icon} cmd={`order-${o.key}`} label={o.label()} title={o.label()} disabled={!canOrder[o.key]} onclick={() => editor?.chain().focus().restackFrame(o.key).run()} />
-      {/each}
+  <!-- Two splits, as Word's: the button takes one step, its menu the layer's end and the text. -->
+  {#each ['forward', 'backward'] as const as dir (dir)}
+    {@const menu = `layerMenu-${dir}`}
+    <div class="rb-menu-wrap" use:clickOutside={menu}>
+      <RibbonButton variant="big" icon={LAYER_ICON[dir]} cmd={`order-${dir}`} label={LAYER_LABEL[dir]()} title={LAYER_LABEL[dir]()}
+        disabled={!steps?.[dir]} caretDisabled={!editor} onclick={() => applyLayerStep(editor, which, dir)}
+        caret caretCmd={`layerMenu-${dir}`} caretTitle={LAYER_LABEL[dir]()} caretActive={isMenuOpen(menu)} onCaret={() => toggleMenu(menu)} />
+      {#if isMenuOpen(menu)}
+        <div class="ribbon-menu" use:anchored role="menu">
+          {#each LAYER_MENUS[dir] as step (step)}
+            <button role="menuitem" data-cmd={step === dir ? undefined : `order-${step}`} disabled={!steps?.[step]}
+              onclick={() => { closeMenu(); applyLayerStep(editor, which, step); }}>
+              <Icon name={LAYER_ICON[step]} size={16} />{LAYER_LABEL[step]()}
+            </button>
+          {/each}
+        </div>
+      {/if}
     </div>
   {/each}
 </RibbonGroup>

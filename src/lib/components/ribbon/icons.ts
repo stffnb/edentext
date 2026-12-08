@@ -146,6 +146,9 @@ export const STROKED = {
   orderBackward: ['M6 6h8v8H6z'],
   orderFront: ['M1.5 1.5h6v6h-6z', 'M8.5 8.5h6v6h-6z'],
   orderBack: ['M1.5 1.5h6v6h-6z', 'M8.5 8.5h6v6h-6z'],
+  // The ribbon's Bring Forward and Send Backward: the step's glyphs, the moved one tinted (TINTED).
+  layerForward: ['M2 2h8v8H2z'],
+  layerBackward: ['M6 6h8v8H6z'],
   // Two objects lined up on one left edge.
   alignObjects: ['M2 1.5v13', 'M4 3.5h9v3H4z', 'M4 9.5h6v3H4z'],
   // Two objects inside the corners of one frame.
@@ -286,7 +289,13 @@ export const FILLED = {
   orderBackward: ['M2 2h8v4H6v4H2z'],
   orderFront: ['M4.5 4.5h7v7h-7z'],
   orderBack: ['M7.5 4.5h4v4h-3v3h-4v-4h3z'],
+  layerForward: ['M6 6h8v8H6z'],
+  layerBackward: ['M2 2h8v4H6v4H2z'],
 } as const;
+
+// Glyphs whose filled part takes a colour of its own (`--w-icon-layer`), as Office paints
+// the moved object; forced colours and a theme without the token keep currentColor.
+export const TINTED: ReadonlySet<IconName> = new Set<IconName>(['layerForward', 'layerBackward']);
 
 // Constant painted stroke rather than proportional scaling: a 1-unit stroke would
 // paint 1.75px at 28px and a hairline at 14px. Units = painted px × 16 / rendered px.

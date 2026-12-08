@@ -984,6 +984,8 @@ const it: Messages = {
     orderBackward: 'Porta indietro',
     orderFront: 'Porta in primo piano',
     orderBack: 'Porta in secondo piano',
+    orderTextFront: 'Porta davanti al testo',
+    orderTextBehind: 'Porta dietro al testo',
     alignObjects: 'Allinea',
     alignObjectsHint: 'Allinea gli oggetti selezionati o distribuiscili in modo uniforme. Maiusc+clic ne seleziona più di uno.',
     groupObjects: 'Raggruppa',

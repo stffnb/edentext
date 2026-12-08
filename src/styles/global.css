@@ -438,6 +438,8 @@
   --fx-icon-line: var(--w-accent);
   --fx-icon-fill: #ffffff;
   --fx-icon-glow: color-mix(in srgb, var(--w-accent) 45%, transparent);
+  /* The moved object in the ribbon's stacking glyphs (TINTED in ribbon/icons.ts). */
+  --w-icon-layer: #e46c0a;
   /* The logo's other colour, on the tabs that only exist for the selected object.
      Darkened for the label; the bar above it takes the brand tone itself. */
   --w-contextual: #a85a3a;
@@ -467,6 +469,7 @@
 [data-theme='dark'], [data-theme='allBlack'] {
   color-scheme: dark;
   --w-accent: #8fb3cd;
+  --w-icon-layer: #f2a15c;
   --w-accent-dark: #6e93b0;
   --w-accent-fill: #3c586f;
   --w-accent-fill-open: #4c6c8a;

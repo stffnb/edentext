@@ -985,6 +985,8 @@ const es: Messages = {
     orderBackward: 'Enviar atrás',
     orderFront: 'Traer al frente',
     orderBack: 'Enviar al fondo',
+    orderTextFront: 'Traer delante del texto',
+    orderTextBehind: 'Enviar detrás del texto',
     alignObjects: 'Alinear',
     alignObjectsHint: 'Alinea o reparte de forma uniforme los objetos seleccionados. Mayús+clic selecciona varios.',
     groupObjects: 'Agrupar',

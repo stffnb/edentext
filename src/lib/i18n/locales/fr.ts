@@ -994,6 +994,8 @@ const fr: Messages = {
     orderBackward: 'Reculer',
     orderFront: 'Mettre au premier plan',
     orderBack: 'Mettre à l’arrière-plan',
+    orderTextFront: 'Placer devant le texte',
+    orderTextBehind: 'Placer derrière le texte',
     alignObjects: 'Aligner',
     alignObjectsHint: 'Aligner les objets sélectionnés ou les répartir uniformément. Maj+clic en sélectionne plusieurs.',
     groupObjects: 'Grouper',

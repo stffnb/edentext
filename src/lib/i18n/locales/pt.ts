@@ -984,6 +984,8 @@ const pt: Messages = {
     orderBackward: 'Recuar',
     orderFront: 'Trazer para a frente',
     orderBack: 'Enviar para trás',
+    orderTextFront: 'Trazer para a frente do texto',
+    orderTextBehind: 'Enviar para trás do texto',
     alignObjects: 'Alinhar',
     alignObjectsHint: 'Alinha os objetos selecionados ou distribui-os uniformemente. Shift+clique seleciona vários.',
     groupObjects: 'Agrupar',

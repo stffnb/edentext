@@ -988,6 +988,8 @@ const ko: Messages = {
     orderBackward: '뒤로 보내기',
     orderFront: '맨 앞으로 가져오기',
     orderBack: '맨 뒤로 보내기',
+    orderTextFront: '텍스트 앞으로 가져오기',
+    orderTextBehind: '텍스트 뒤로 보내기',
     alignObjects: '맞춤',
     alignObjectsHint: '선택한 개체를 맞추거나 같은 간격으로 배치합니다. Shift+클릭으로 여러 개를 선택할 수 있습니다.',
     groupObjects: '그룹',

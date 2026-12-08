@@ -994,6 +994,8 @@ const en = {
     orderBackward: 'Send backward',
     orderFront: 'Bring to front',
     orderBack: 'Send to back',
+    orderTextFront: 'Bring in front of text',
+    orderTextBehind: 'Send behind text',
     alignObjects: 'Align',
     alignObjectsHint: 'Line up or space out the selected objects. Shift+click picks several.',
     groupObjects: 'Group',

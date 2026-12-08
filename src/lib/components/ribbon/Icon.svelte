@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { STROKED, FILLED, MIRRORED, UPRIGHT, pinnedStroke, type IconName } from './icons';
+  import { STROKED, FILLED, MIRRORED, TINTED, UPRIGHT, pinnedStroke, type IconName } from './icons';
 
   let { name, size = 20 }: { name: IconName; size?: number } = $props();
 
@@ -21,5 +21,12 @@
   aria-hidden="true"
 >
   {#each stroked as d, i}<path {d} class:icon-keep={upright.includes(i)} />{/each}
-  {#each filled as d}<path {d} fill="currentColor" stroke="none" />{/each}
+  {#each filled as d}<path {d} class:icon-tint={TINTED.has(name)} fill="currentColor" stroke="none" />{/each}
 </svg>
+
+<style>
+  .icon-tint { fill: var(--w-icon-layer, currentColor); }
+  @media (forced-colors: active) {
+    .icon-tint { fill: currentColor; }
+  }
+</style>

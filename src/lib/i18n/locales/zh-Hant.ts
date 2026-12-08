@@ -986,6 +986,8 @@ const zhHant: Messages = {
     orderBackward: '下移一層',
     orderFront: '移到最上層',
     orderBack: '移到最下層',
+    orderTextFront: '移到文字前方',
+    orderTextBehind: '移到文字後方',
     alignObjects: '對齊',
     alignObjectsHint: '對齊所選物件，或讓它們平均分散。按住 Shift 並按一下可選取多個物件。',
     groupObjects: '群組',

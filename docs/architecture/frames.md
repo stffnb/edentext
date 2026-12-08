@@ -84,7 +84,7 @@ A free frame (run-through or page-anchored; floats never overlap) has a rank, `z
 behind it every **picture paints over every shape** — probed against LibreOffice, which puts a cover
 photo over the blocks a template layers under it whatever order the file names — with the page
 sheets at -200 (`PageSheetLayer`). Ties and ranks past the caps (20, 60) go by document order. The
-Arrange group's four buttons (`restackFrame`) move a frame within that layer and renumber all of
+Arrange group's stacking steps (`restackFrame`: Bring Forward / Send Backward and their menus) move a frame within that layer and renumber all of
 them from 0. Imports rank `draw:z-index` / `relativeHeight` among frames anchored nearby (`stackRank`); exports
 write the rank as it is, so it reads back as itself — LibreOffice renumbers every object on save.
 DOCX gives each frame its own `relativeHeight` (rank, then document order); LibreOffice 24.2 flips ties.

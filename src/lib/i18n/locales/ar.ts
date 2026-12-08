@@ -1004,6 +1004,8 @@ const ar: Messages = {
     orderBackward: 'إرسال للخلف',
     orderFront: 'إحضار إلى المقدمة',
     orderBack: 'إرسال إلى الخلفية',
+    orderTextFront: 'إحضار أمام النص',
+    orderTextBehind: 'إرسال خلف النص',
     alignObjects: 'محاذاة',
     alignObjectsHint: 'محاذاة الكائنات المحددة أو توزيعها بالتساوي. انقر مع Shift لتحديد أكثر من كائن.',
     groupObjects: 'تجميع',

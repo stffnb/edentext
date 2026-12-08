@@ -995,6 +995,8 @@ const ru: Messages = {
     orderBackward: 'Переместить назад',
     orderFront: 'На передний план',
     orderBack: 'На задний план',
+    orderTextFront: 'Поместить перед текстом',
+    orderTextBehind: 'Поместить за текстом',
     alignObjects: 'Выровнять',
     alignObjectsHint: 'Выровнять выделенные объекты или распределить их равномерно. Shift+щелчок выделяет несколько.',
     groupObjects: 'Группировать',

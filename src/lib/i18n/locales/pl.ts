@@ -1000,6 +1000,8 @@ const pl: Messages = {
     orderBackward: 'Przesuń do tyłu',
     orderFront: 'Przesuń na wierzch',
     orderBack: 'Przesuń na spód',
+    orderTextFront: 'Przesuń przed tekst',
+    orderTextBehind: 'Przesuń za tekst',
     alignObjects: 'Wyrównaj',
     alignObjectsHint: 'Wyrównaj zaznaczone obiekty albo rozmieść je równomiernie. Shift+kliknięcie zaznacza kilka.',
     groupObjects: 'Grupuj',

@@ -995,6 +995,8 @@ const uk: Messages = {
     orderBackward: 'Перемістити назад',
     orderFront: 'На передній план',
     orderBack: 'На задній план',
+    orderTextFront: 'Розмістити перед текстом',
+    orderTextBehind: 'Розмістити за текстом',
     alignObjects: 'Вирівняти',
     alignObjectsHint: 'Вирівняти виділені об’єкти або розподілити їх рівномірно. Shift+клацання виділяє кілька.',
     groupObjects: 'Групувати',

@@ -68,6 +68,30 @@ export const ORDER_LABEL: Record<FrameOrder, () => string> = {
 };
 export const ORDER_ICON = { forward: 'orderForward', backward: 'orderBackward', front: 'orderFront', back: 'orderBack' } as const;
 
+// Bring Forward's and Send Backward's menus: a step, the layer's end, then over or under
+// the text, which is the wrap's in-front or behind mode.
+export type LayerStep = FrameOrder | 'textFront' | 'textBehind';
+export const LAYER_MENUS = { forward: ['forward', 'front', 'textFront'], backward: ['backward', 'back', 'textBehind'] } as const;
+export const LAYER_LABEL: Record<LayerStep, () => string> = {
+  ...ORDER_LABEL, textFront: () => t().image.orderTextFront, textBehind: () => t().image.orderTextBehind,
+};
+export const LAYER_ICON = { ...ORDER_ICON, forward: 'layerForward', backward: 'layerBackward', textFront: 'wrapFront', textBehind: 'wrapBehind' } as const;
+
+/** Which steps would change the selected frame; over or under the text only where it is not already. */
+export function layerSteps(editor: Editor | null): Record<LayerStep, boolean> {
+  const f = selectedFrame(editor);
+  const choice = f ? wrapChoice(f.node.attrs.wrap as WrapMode, f.node.attrs.inFront === true) : null;
+  const can = (o: FrameOrder) => !!editor && editor.can().restackFrame(o);
+  return { forward: can('forward'), backward: can('backward'), front: can('front'), back: can('back'), textFront: !!f && choice !== 'front', textBehind: !!f && choice !== 'behind' };
+}
+
+export function applyLayerStep(editor: Editor | null, kind: FrameKind, step: LayerStep): void {
+  if (step === 'textFront' || step === 'textBehind') {
+    const f = selectedFrame(editor);
+    if (f) setFrameWrap(editor, kind, step === 'textFront' ? 'front' : 'behind', f.node.attrs.wrap as WrapMode);
+  } else editor?.chain().focus().restackFrame(step).run();
+}
+
 // Align ▸ for several selected frames (frameSelection.ts): six alignments, then the two spreads.
 export const ARRANGES = ['left', 'center', 'right', 'top', 'middle', 'bottom', 'horizontal', 'vertical'] as const;
 export type FrameArrange = (typeof ARRANGES)[number];

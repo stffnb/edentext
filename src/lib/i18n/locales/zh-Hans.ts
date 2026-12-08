@@ -985,6 +985,8 @@ const zhHans: Messages = {
     orderBackward: '下移一层',
     orderFront: '置于顶层',
     orderBack: '置于底层',
+    orderTextFront: '浮于文字上方',
+    orderTextBehind: '衬于文字下方',
     alignObjects: '对齐',
     alignObjectsHint: '对齐所选对象，或使它们等距分布。按住 Shift 单击可选择多个对象。',
     groupObjects: '组合',

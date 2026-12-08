@@ -983,6 +983,8 @@ const id: Messages = {
     orderBackward: 'Kirim mundur',
     orderFront: 'Bawa ke depan',
     orderBack: 'Kirim ke belakang',
+    orderTextFront: 'Bawa ke depan teks',
+    orderTextBehind: 'Kirim ke belakang teks',
     alignObjects: 'Ratakan',
     alignObjectsHint: 'Ratakan atau sebarkan objek yang dipilih secara merata. Shift+klik untuk memilih beberapa.',
     groupObjects: 'Kelompokkan',

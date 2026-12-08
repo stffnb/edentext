@@ -987,6 +987,8 @@ const ja: Messages = {
     orderBackward: '背面へ移動',
     orderFront: '最前面へ移動',
     orderBack: '最背面へ移動',
+    orderTextFront: 'テキストの前面へ移動',
+    orderTextBehind: 'テキストの背面へ移動',
     alignObjects: '配置',
     alignObjectsHint: '選択したオブジェクトを揃えるか、等間隔に配置します。Shift キーを押しながらクリックすると複数選択できます。',
     groupObjects: 'グループ化',

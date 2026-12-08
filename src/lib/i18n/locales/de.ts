@@ -986,6 +986,8 @@ const de: Messages = {
     orderBackward: 'Eine Ebene nach hinten',
     orderFront: 'In den Vordergrund',
     orderBack: 'In den Hintergrund',
+    orderTextFront: 'Vor den Text bringen',
+    orderTextBehind: 'Hinter den Text bringen',
     alignObjects: 'Ausrichten',
     alignObjectsHint: 'Markierte Objekte aneinander ausrichten oder gleichmäßig verteilen. Umschalt+Klick wählt mehrere aus.',
     groupObjects: 'Gruppieren',

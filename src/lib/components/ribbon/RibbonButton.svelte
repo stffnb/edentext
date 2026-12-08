@@ -19,6 +19,7 @@
     caretTitle,
     caretActive = false,
     caretPrimary = false,
+    caretDisabled,
     onclick,
     onCaret,
     caretCmd,
@@ -39,6 +40,8 @@
     caretActive?: boolean;
     // The caret is the half of the control used most: it gets the bigger target.
     caretPrimary?: boolean;
+    // The menu half stays open to its other entries where the button's own step cannot run.
+    caretDisabled?: boolean;
     onclick?: (e: MouseEvent) => void;
     onCaret?: () => void;
     // The command search's id for a split button's menu half, for a `via`.
@@ -73,7 +76,7 @@
     <button
       class="rb-caret"
       class:active={caretActive}
-      {disabled}
+      disabled={caretDisabled ?? disabled}
       title={caretTitle ?? title}
       aria-haspopup="menu"
       aria-expanded={caretActive}
