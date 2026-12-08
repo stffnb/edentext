@@ -359,8 +359,11 @@ export class StyleResolver {
         const name = el.getAttributeNS(NS.style, 'name');
         if (name) this.listStyles.set(name, el);
         // A list style in <office:styles> is a named one (an automatic style is the
-        // direct formatting of one list); its display name decodes like the others'.
-        if (name && named) {
+        // direct formatting of one list); its display name decodes like the others'. One
+        // with a picture level reads as direct formatting, where a list keeps its picture
+        // (LibreOffice names the list styles of a Word file, WWNum1…).
+        const picture = Array.from(el.children).some((c) => c.localName === 'list-level-style-image');
+        if (name && named && !picture) {
           this.namedListNames.add(name);
           const display = el.getAttributeNS(NS.style, 'display-name');
           if (display) this.displayNames.set(name, display);
