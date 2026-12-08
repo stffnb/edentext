@@ -8,6 +8,7 @@ import { StateStep } from '../../src/lib/editor/extensions/stateHistory';
 import { settledDoc } from '../../src/lib/editor/extensions/trackChanges';
 import type { HfDoc } from '../../src/lib/storage/headerFooter';
 import { revisions } from '../../src/lib/editor/extensions/trackChanges';
+import { genDoc, int, mulberry32, pick, type Rng } from '../fuzzDoc';
 
 const LIST = '<ul><li><p>one</p></li><li><p>two</p></li></ul><p>tail</p>';
 const TABLE = (a: string) => `<table><tbody><tr><td><p>${a}</p></td><td><p>b</p></td></tr></tbody></table><p>x</p>`;
@@ -131,5 +132,75 @@ describe('comparing two documents', () => {
       const { tr } = open('<p>body</p>').state;
       expect(recordZoneDifferences(tr, (id) => mine[id], 'Ann', true)).toBe(false);
     } finally { disconnect(); }
+  });
+});
+
+// A document and the same with a few edits: words, a block in or out, a run made bold or not.
+const WORDS = ['alpha', 'beta', 'gamma'];
+function edited(r: Rng, doc: any): any {
+  const d = structuredClone(doc), texts: any[] = [];
+  const walk = (n: any) => { if (n.type === 'text') texts.push(n); (n.content ?? []).forEach(walk); };
+  walk(d);
+  for (let k = int(r, 1, 3); k > 0; k--) {
+    const roll = r(), body = d.content.filter((b: any) => b.type !== 'noteSection');
+    // A block holding a note anchor stays: its note would be left without one.
+    const free = body.filter((b: any) => !JSON.stringify(b).includes('noteRef'));
+    if (roll < 0.4 && texts.length) { const t = pick(r, texts), w = t.text.split(' '); w[int(r, 0, w.length - 1)] = pick(r, WORDS); t.text = w.join(' ') || 'x'; }
+    else if (roll < 0.55 && free.length && body.length > 1) d.content.splice(d.content.indexOf(pick(r, free)), 1);
+    else if (roll < 0.7) d.content.splice(int(r, 0, body.length), 0, { type: 'paragraph', content: [{ type: 'text', text: pick(r, WORDS) }] });
+    else if (roll < 0.85 && texts.length) { const t = pick(r, texts), bold = t.marks?.some((m: any) => m.type === 'bold'); t.marks = bold ? t.marks.filter((m: any) => m.type !== 'bold') : [...(t.marks ?? []), { type: 'bold' }]; }
+    else if (free.length) { const b = pick(r, free); d.content.splice(d.content.indexOf(b), 0, structuredClone(b), { type: 'paragraph' }); }
+  }
+  return d;
+}
+
+// What comparing records: text, blocks, tables, notes, boxes and run formats. A link, bookmark
+// or comment is no format, an index no change; a formula cell recomputes; a block's own format
+// rides its paragraph mark, which joins the next block's (covered above).
+function recorded(doc: any): any {
+  const d = structuredClone(doc);
+  const walk = (n: any) => {
+    if (n.attrs?.formula) n.content = [];
+    if (n.attrs && 'revMark' in n.attrs) delete n.attrs;
+    if (['bulletList', 'orderedList', 'columns'].includes(n.type)) delete n.attrs;
+    if (n.marks) n.marks = n.marks.filter((m: any) => !['link', 'bookmark', 'comment'].includes(m.type));
+    if (n.marks?.length === 0) delete n.marks;
+    (n.content ?? []).forEach(walk);
+  };
+  walk(d);
+  let last = d.content.length - 1;
+  if (d.content[last]?.type === 'noteSection') last--;
+  if (last > 0 && d.content[last].type === 'paragraph' && !d.content[last].content?.length) d.content.splice(last, 1);
+  return d;
+}
+
+describe('comparing generated documents', () => {
+  it.each(Array.from({ length: 16 }, (_, i) => i + 1))('seed %i: accepting leads to the other, rejecting back', (seed) => {
+    const r = mulberry32(seed);
+    const settled = (json: any) => {
+      json.content = json.content.filter((b: any) => b.type !== 'tableOfContents');
+      const e = open(json);
+      e.commands.acceptRevisions(true);
+      const out = e.getJSON();
+      e.destroy();
+      return out;
+    };
+    const mine = settled(genDoc(r)), file = settled(edited(r, mine));
+    for (const theirs of [true, false]) {
+      const e = open(mine), { tr } = e.state;
+      recordDifferences(tr, e.schema.nodeFromJSON(file), 'Ann', theirs);
+      e.view.dispatch(tr);
+      const merged = e.getJSON();
+      e.destroy();
+      const settle = (accept: boolean) => {
+        const x = open(merged);
+        if (accept) x.commands.acceptRevisions(true); else x.commands.rejectRevisions(true);
+        const out = x.getJSON();
+        x.destroy();
+        return recorded(out);
+      };
+      expect(settle(!theirs), 'back to this one').toEqual(recorded(mine));
+      expect(settle(theirs), 'to the file').toEqual(recorded(file));
+    }
   });
 });

@@ -82,6 +82,8 @@ const MOVED = 'trackChangesMoved';
 export const REBUILDING = 'trackChangesRebuilding';
 /** Set on an edit that takes content from one place to another, as a drop does. */
 export const MOVING = 'trackChangesMoving';
+/** Set on an edit whose every step is the user's, however it joins or splits blocks (Replace All). */
+export const EDITING = 'trackChangesEditing';
 
 function revisionMark(name: RevisionKind, attr: string) {
   return Mark.create({
@@ -411,6 +413,15 @@ function apply(tr: Transaction, list: Revision[], accept: boolean): void {
       tr.removeMark(from, to, tr.doc.type.schema.marks[r.kind]);
     }
   }
+  // A columns section the dropped change empties goes too: its last block has no paragraph
+  // mark of its own to take it out.
+  const sections: number[] = [];
+  doc.forEach((node, pos) => {
+    if (node.type.name !== 'columns') return;
+    const end = pos + node.nodeSize;
+    const inside = (r: Revision) => r.kind === drop && (r.spans.some(([from, to]) => from < end && to > pos) || r.marks.some((at) => at > pos && at < end));
+    if (list.some(inside)) sections.push(pos);
+  });
   const marks = list.flatMap((r) => (r.kind === 'formatChange' ? [] : r.marks.map((pos) => ({ pos, kind: r.kind as MarkedKind }))));
   marks.sort((a, b) => b.pos - a.pos || Number(a.kind === drop) - Number(b.kind === drop));
   for (const { pos, kind } of marks) {
@@ -422,6 +433,17 @@ function apply(tr: Transaction, list: Revision[], accept: boolean): void {
       const { [kind]: _gone, ...rest } = rev;
       tr.setNodeAttribute(at, 'revMark', Object.keys(rest).length ? rest : null);
     }
+  }
+  for (const pos of sections.reverse()) {
+    const { pos: at, deleted } = moved().mapResult(pos, 1), node = tr.doc.nodeAt(at);
+    if (deleted || node?.type.name !== 'columns') continue;
+    let empty = true;
+    node.descendants((child) => { empty &&= !child.isInline; return empty; });
+    if (!empty) continue;
+    let body = 0;
+    tr.doc.forEach((child) => { if (child.type.name !== 'noteSection') body++; });
+    if (body > 1) tr.delete(at, at + node.nodeSize);
+    else tr.replaceWith(at, at + node.nodeSize, tr.doc.type.schema.nodes.paragraph.create());
   }
   if (!accept) for (const { pos } of marks) rejoinCut(tr, moved().map(pos, -1));
   // From the start: a block going back into a list joins the lists before it.
@@ -602,11 +624,11 @@ function writeComment(tr: Transaction, list: Revision[], comment: string): void 
     }
     for (const [from, to] of r.spans) tr.doc.nodesBetween(from, to, (node, pos) => {
       const old = node.marks.find((m) => m.type.name === r.kind);
-      if (!old) return !node.isInline;
+      if (!old) return true;
       const mark = old.type.create({ ...old.attrs, comment: value });
       if (node.isLeaf || node.isText) tr.removeMark(pos, pos + node.nodeSize, old).addMark(pos, pos + node.nodeSize, mark);
       else tr.setNodeMarkup(pos, null, node.attrs, mark.addToSet(old.removeFromSet(node.marks)));
-      return false;
+      return !node.isLeaf && !node.isText;
     });
   }
   tr.setMeta(RECORDING, true);
@@ -1240,7 +1262,7 @@ function replayTracked(tr: Transaction, state: EditorState, author: string): Tra
   const moveId = ui === 'drop' || tr.getMeta(MOVING) ? newRevisionId() : null;
   const fresh = () => ({ ...revisionAttrs(author), ...(moveId ? { moveId } : {}) });
   // One step is the user's edit over the selection, unless it rebuilds a block whole.
-  const user = (steps.length === 1 && !rebuilt(steps[0], docs[0])) || isPureDelete(tr, state) || ui === 'paste' || ui === 'cut' || !!moveId
+  const user = (steps.length === 1 && !rebuilt(steps[0], docs[0])) || isPureDelete(tr, state) || ui === 'paste' || ui === 'cut' || !!moveId || !!tr.getMeta(EDITING)
     || (!sel.empty && steps[0].from === sel.from && steps[0].to === sel.to)
     || steps.every((s, i) => swapped[i] || s.to === s.from || inlineOnly(docs[i], s.from, s.to));
   if (!user) return null;
@@ -1679,11 +1701,12 @@ export function claimRevisions(tr: Transaction, working: string, author: string,
     }
     for (const [from, to] of r.spans) tr.doc.nodesBetween(from, to, (node, pos) => {
       const old = node.marks.find((m) => m.type.name === r.kind && m.attrs.author === working);
-      if (!old) return !node.isInline;
+      if (!old) return true;
       const mark = marks[kind].create({ ...old.attrs, author });
       if (node.isLeaf || node.isText) tr.removeMark(pos, pos + node.nodeSize, old).addMark(pos, pos + node.nodeSize, mark);
       else tr.setNodeMarkup(pos, null, node.attrs, mark.addToSet(old.removeFromSet(node.marks)));
-      return false;
+      // A text box's own text carries the change as well.
+      return !node.isLeaf && !node.isText;
     });
   }
 }
@@ -1697,6 +1720,17 @@ export function trackedFormat(tr: Transaction, author: string): Transaction {
 // The parts of [from,to) a delete strikes through, the author's own pending insertions it
 // removes outright (text already struck through is in neither), and the blocks whose
 // paragraph mark lies inside, with the rows and cells it covers whole.
+// Whether [from,to) takes the whole list or columns section `pos` lies in, so even its last
+// block, whose mark has no next block to join, goes with it.
+function wrapperTaken(doc: PMNode, pos: number, from: number, to: number): boolean {
+  const $pos = doc.resolve(pos);
+  if ($pos.depth < 1 || !WRAPPERS.has($pos.node(1).type.name)) return false;
+  let inCell = false;
+  for (let d = 2; d <= $pos.depth; d++) inCell ||= !!$pos.node(d).type.spec.tableRole;
+  return !inCell && from <= $pos.before(1) && to >= $pos.after(1);
+}
+const WRAPPERS = new Set(['bulletList', 'orderedList', 'columns']);
+
 function deleteRanges(doc: PMNode, from: number, to: number, author: string): { kept: [number, number][]; own: [number, number][]; blocks: number[] } {
   const kept: [number, number][] = [], own: [number, number][] = [], blocks: number[] = [];
   let cursor = from, rowEnd = 0;
@@ -1710,7 +1744,7 @@ function deleteRanges(doc: PMNode, from: number, to: number, author: string): { 
     }
     if (hasParagraphMark(node)) {
       const end = pos + node.nodeSize - 1;
-      if (end >= from && end < to && nextParagraph(doc, end) !== null) blocks.push(pos);
+      if (end >= from && end < to && (nextParagraph(doc, end) !== null || wrapperTaken(doc, pos, from, to))) blocks.push(pos);
     }
     // A picture or field is inline as text is: one still pending goes as its text would.
     if (!node.isInline) return true;

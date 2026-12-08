@@ -10,20 +10,21 @@ import { ZONE_SETTLED, zoneNodeOf, zoneNodes } from './zoneReview';
 // the end, so each still holds the positions of the document as it was.
 
 type Hunk = { from: number; to: number; slice: Slice | null };
-/** Two textblocks of one text, which may still differ in format: `pos` is this one's. */
-type Pair = { pos: number; here: PMNode; there: PMNode };
-type Token = { key: string; from: number; to: number };
+/** Two textblocks paired, which may differ in format: `pos` is this one's; `edited` when their text differs too. */
+type Pair = { pos: number; here: PMNode; there: PMNode; edited?: boolean };
+type Token = { key: string; from: number; to: number; node?: PMNode };
 
 // Past this the table costs more than the answer is worth: the stretch is replaced whole.
 const MAX_CELLS = 16_000_000;
-const CONTAINERS = new Set(['bulletList', 'orderedList', 'listItem', 'tableRow', 'tableCell', 'tableHeader', 'taskList', 'taskItem']);
+const CONTAINERS = new Set(['columns', 'bulletList', 'orderedList', 'listItem', 'tableRow', 'tableCell', 'tableHeader', 'taskList', 'taskItem']);
 const WORD = /\s+|[\p{L}\p{N}_]+|./gu;
 
 const struck = (node: PMNode) => node.marks.some((m) => m.type.name === 'deletion');
 
+// A text box's text is its own: it is compared inside the box, not as the block's.
 function shownText(node: PMNode): string {
   let text = '';
-  node.descendants((child) => { if (child.isText && !struck(child)) text += child.text; return true; });
+  node.descendants((child) => { if (child.isText && !struck(child)) text += child.text; return !child.isInline; });
   return text;
 }
 
@@ -42,7 +43,7 @@ function tokens(block: PMNode, start: number): Token[] {
     if (struck(child)) return;
     // A note anchor is its kind: each file numbers its notes its own way.
     const attrs = child.type.name === 'noteRef' ? { kind: child.attrs.kind } : child.attrs;
-    if (!child.isText) { out.push({ key: `\0${child.type.name}:${JSON.stringify(attrs)}`, from: at, to: at + child.nodeSize }); return; }
+    if (!child.isText) { out.push({ key: `\0${child.type.name}:${JSON.stringify(attrs)}`, from: at, to: at + child.nodeSize, node: child }); return; }
     for (const m of child.text!.matchAll(WORD)) out.push({ key: m[0], from: at + m.index, to: at + m.index + m[0].length });
   });
   return out;
@@ -70,10 +71,13 @@ function align(a: string[], b: string[]): [number, number][] {
   return pairs;
 }
 
-function diffText(block: PMNode, start: number, other: PMNode, out: Hunk[]): void {
+function diffText(block: PMNode, start: number, other: PMNode, out: Hunk[], same: Pair[]): void {
   const a = tokens(block, start), b = tokens(other, 0), pairs = align(a.map((t) => t.key), b.map((t) => t.key));
   let i = 0, j = 0;
   for (const [x, y] of [...pairs, [a.length, b.length] as [number, number]]) {
+    // A text box kept in place: what differs is inside it.
+    const box = a[x]?.node;
+    if (box && !box.isLeaf && y < b.length) diffChildren(box, a[x].from + 1, b[y].node!, out, same);
     if (x > i || y > j) {
       const from = i ? a[i - 1].to : start, to = x > i ? a[x - 1].to : from;
       const slice = y > j ? new Slice(other.slice(b[j].from, b[y - 1].to).content, 0, 0) : null;
@@ -84,12 +88,13 @@ function diffText(block: PMNode, start: number, other: PMNode, out: Hunk[]): voi
   }
 }
 
-// Two blocks in the same place that can be told apart inside; a table only while its shape holds.
-function comparable(a: PMNode, b: PMNode): boolean {
-  if (a.type !== b.type) return false;
-  if (a.isTextblock) return a.attrs.level === b.attrs.level;
-  if (a.type.name === 'table') return a.childCount === b.childCount && a.firstChild?.childCount === b.firstChild?.childCount;
-  return CONTAINERS.has(a.type.name) && (a.type.name !== 'tableRow' || a.childCount === b.childCount);
+// What two blocks in the same place share to be told apart inside: a table only while its
+// shape holds; `own` keeps any other block apart.
+function shape(node: PMNode, own: string): string {
+  if (node.isTextblock) return `${node.type.name}:${String(node.attrs.level ?? '')}`;
+  if (node.type.name === 'table') return `table:${node.childCount}:${node.firstChild?.childCount}`;
+  if (node.type.name === 'tableRow') return `tableRow:${node.childCount}`;
+  return CONTAINERS.has(node.type.name) ? node.type.name : `\0${own}`;
 }
 
 function diffChildren(parent: PMNode, start: number, other: PMNode, out: Hunk[], same: Pair[]): void {
@@ -99,27 +104,36 @@ function diffChildren(parent: PMNode, start: number, other: PMNode, out: Hunk[],
   const own = here.filter(({ node }) => node.type.name !== 'noteSection');
   const end = start + parent.content.size - (own.length < here.length ? here[here.length - 1].node.nodeSize : 0);
   const pairs = align(own.map(({ node }) => blockKey(node)), there.map(blockKey));
+  // What lies between two blocks of one key, own[i,x) against there[j,y), each block taken
+  // out or put in whole.
+  const replace = (i: number, x: number, j: number, y: number) => {
+    if (i === x && j === y) return;
+    let from = i < own.length ? own[i].pos : end, to = i < x ? own[x - 1].pos + own[x - 1].node.nodeSize : from;
+    // The new blocks go in ahead of the old: the last old block's mark then has a block after it to join.
+    if (j < y) out.push({ from, to: from, slice: new Slice(Fragment.fromArray(there.slice(j, y)), 0, 0) });
+    // The last block has no mark of its own to strike: the one before it goes in its stead.
+    else if (to === end && i > 0 && own[i - 1].node.isTextblock && to > from) { from--; to--; }
+    if (to > from) out.push({ from, to, slice: null });
+  };
   let i = 0, j = 0;
   for (const [x, y] of [...pairs, [own.length, there.length] as [number, number]]) {
-    while (i < x && j < y && comparable(own[i].node, there[j])) {
-      const { node, pos } = own[i];
-      if (node.isTextblock) diffText(node, pos + 1, there[j], out);
-      else diffChildren(node, pos + 1, there[j], out, same);
-      i++;
-      j++;
-    }
-    if (i < x || j < y) {
-      let from = i < own.length ? own[i].pos : end, to = i < x ? own[x - 1].pos + own[x - 1].node.nodeSize : from;
-      if (j < y) out.push({ from: to, to, slice: new Slice(Fragment.fromArray(there.slice(j, y)), 0, 0) });
-      // The last block has no mark of its own to strike: the one before it goes in its stead.
-      else if (to === end && i > 0 && own[i - 1].node.isTextblock && to > from) { from--; to--; }
-      if (to > from) out.push({ from, to, slice: null });
+    // Between them, the blocks of one shape are compared inside, in order; the rest replaced.
+    const inner = align(own.slice(i, x).map(({ node }, k) => shape(node, `a${k}`)), there.slice(j, y).map((node, k) => shape(node, `b${k}`)));
+    for (const [a, b] of [...inner.map(([a, b]) => [a + i, b + j]), [x, y]]) {
+      replace(i, a, j, b);
+      if (a < x) {
+        const { node, pos } = own[a];
+        if (node.isTextblock) { same.push({ pos, here: node, there: there[b], edited: true }); diffText(node, pos + 1, there[b], out, same); }
+        else diffChildren(node, pos + 1, there[b], out, same);
+      }
+      i = a + 1;
+      j = b + 1;
     }
     // The same text: a textblock may differ in format, a container inside.
     if (x < own.length && y < there.length) {
       const { node, pos } = own[x];
-      if (node.isTextblock) same.push({ pos, here: node, there: there[y] });
-      else if (comparable(node, there[y])) diffChildren(node, pos + 1, there[y], out, same);
+      if (node.isTextblock) { same.push({ pos, here: node, there: there[y] }); diffText(node, pos + 1, there[y], out, same); }
+      else if (shape(node, 'a') === shape(there[y], 'b')) diffChildren(node, pos + 1, there[y], out, same);
     }
     i = x + 1;
     j = y + 1;
@@ -137,15 +151,17 @@ function diffNotes(doc: PMNode, other: PMNode, out: Hunk[], same: Pair[]): void 
     const theirs = there.child(i);
     if (theirs.attrs.kind !== note.attrs.kind) return;
     if (blockKey(note) === blockKey(theirs)) same.push({ pos: start + offset, here: note, there: theirs });
-    else diffText(note, start + offset + 1, theirs, out);
+    else { same.push({ pos: start + offset, here: note, there: theirs, edited: true }); diffText(note, start + offset + 1, theirs, out, same); }
   });
 }
 
-// Each character and atom shown, with the format marks it carries.
-function shownRuns(block: PMNode, start: number): { from: number; to: number; marks: readonly Mark[] }[] {
+// Each character and atom shown, with the format marks it carries; `skip` leaves out the
+// text that comparing struck or inserted, so a block of edited text reads as one side.
+function shownRuns(block: PMNode, start: number, skip?: string): { from: number; to: number; marks: readonly Mark[] }[] {
   const out: { from: number; to: number; marks: readonly Mark[] }[] = [];
   block.forEach((child, offset) => {
-    if (struck(child)) return;
+    const ours = (kind: string) => child.marks.some((m) => m.type.name === kind && m.attrs.author === WORKING);
+    if ((struck(child) && !ours('deletion')) || (skip && ours(skip))) return;
     const at = start + offset, marks = child.marks.filter((m) => !UNFORMATTED_MARKS.has(m.type.name));
     if (child.isText) for (let k = 0; k < child.text!.length; k++) out.push({ from: at + k, to: at + k + 1, marks });
     else out.push({ from: at, to: at + child.nodeSize, marks });
@@ -158,9 +174,9 @@ const BLOCKS = new Set(['paragraph', 'heading']);
 const sameMarks = (a: readonly Mark[], b: readonly Mark[]) => a.length === b.length && a.every((m) => b.some((n) => n.eq(m)));
 
 // Gives the block at `pos` in `tr` the format of `like`: its runs' format marks and its own attrs.
-function restyle(tr: Transaction, pos: number, like: PMNode): void {
+function restyle(tr: Transaction, pos: number, like: PMNode, skip?: string): void {
   const block = tr.doc.nodeAt(pos)!, schema = tr.doc.type.schema;
-  const mine = shownRuns(block, pos + 1), theirs = shownRuns(like, 0);
+  const mine = shownRuns(block, pos + 1, skip), theirs = shownRuns(like, 0);
   mine.forEach((run, k) => {
     const want = (theirs[k]?.marks ?? []).map((m) => schema.markFromJSON(m.toJSON()));
     if (sameMarks(run.marks, want)) return;
@@ -180,15 +196,19 @@ function restyled({ here, there }: Pair): boolean {
 }
 
 // The format differences, recorded as format changes: `theirs` takes the file's format with
-// this one's as the record; else this one's stays, recorded over the file's.
+// this one's as the record; else this one's stays, recorded over the file's. Runs only once
+// the text is recorded and before it is claimed: the file's side of an edited block is the
+// block without the text comparing struck, this one's without the text it inserted.
 function recordFormatDifferences(tr: Transaction, pairs: Pair[], author: string, theirs: boolean): void {
   // One change per block, as a hunk of text is one: each is accepted or rejected on its own.
   for (const p of pairs) {
     const at = tr.mapping.map(p.pos);
+    const [file, mine] = p.edited ? ['deletion', 'insertion'] : [undefined, undefined];
     const before = EditorState.create({ doc: tr.doc }).tr;
-    if (!theirs) restyle(before, at, p.there);
+    if (!theirs) restyle(before, at, p.there, file);
     const edit = EditorState.create({ doc: before.doc }).tr;
-    restyle(edit, at, theirs ? p.there : p.here);
+    if (theirs) restyle(edit, at, p.there, file);
+    else restyle(edit, at, p.here, mine);
     trackedFormat(edit, author);
     for (const step of [...before.steps, ...edit.steps]) tr.step(step);
   }
@@ -205,11 +225,11 @@ export function recordDifferences(tr: Transaction, other: PMNode, author: string
   const hunks: Hunk[] = [], same: Pair[] = [];
   diffChildren(tr.doc, 0, other, hunks, same);
   diffNotes(tr.doc, other, hunks, same);
-  const formats = same.filter(restyled);
+  const formats = same.filter((p) => p.edited || restyled(p));
   hunks.sort((a, b) => b.from - a.from || b.to - a.to);
   for (const { from, to, slice } of hunks) trackedReplace(tr, from, to, slice, WORKING);
-  claimRevisions(tr, WORKING, author, !theirs);
   recordFormatDifferences(tr, formats, author, theirs);
+  claimRevisions(tr, WORKING, author, !theirs);
   return hunks.length > 0 || formats.length > 0;
 }
 
