@@ -6,7 +6,7 @@ import { isPageless, readVerticalMargins } from '../editor/extensions/pageBreaks
 import { MIN_SIZE_PX, cropOf, droppedFrameAttrs, frameOffsets, framePx, frameRoomPx, pageContentHeightPx, wrapGap, wrapGapAttr, type WrapGap, type WrapMode } from '../editor/extensions/image';
 import { t } from '../i18n/i18n.svelte';
 import { parseDecimal } from '../i18n/number';
-import { parseLength } from '../i18n/lengthUnit.svelte';
+import { lengthAttrs, parseLength, withUnit } from '../i18n/lengthUnit.svelte';
 import { openMenu, toggleMenu } from './ribbon/menu.svelte';
 import { readPicture } from '../utils/pictureData';
 import { boxHeads, isLineKind, isOpenOutline, isShapeKind, lineKindFor, pathHeadsFor, type PathHeads, type ShapeKind } from '../utils/shapes';
@@ -93,6 +93,21 @@ export const GAP_LABEL: Record<keyof WrapGap, () => string> = {
 
 export function hasWrapGap(wrap: WrapMode): boolean {
   return wrap !== 'inline' && wrap !== 'through';
+}
+
+// A number field in the wrap and crop menus (toolbar/MenuFields.svelte).
+export type MenuField = { cmd: string; label: string; value: number | string; step?: number | string; min?: number | string; max?: number | string; set: (raw: string) => void };
+
+// The four sides in two columns: top over bottom, then left over right.
+const GRID_SIDES = ['top', 'left', 'bottom', 'right'] as const;
+export function gapFields(editor: Editor | null, kind: FrameKind, wrapDist: unknown): MenuField[] {
+  const g = wrapGap(wrapDist);
+  return GRID_SIDES.map((side) => ({
+    cmd: `wrapGap-${side}`,
+    label: withUnit(t().toolbarExpanded.hfField(GAP_LABEL[side]())),
+    ...lengthAttrs(g[side], 0, 10),
+    set: (raw: string) => setFrameGap(editor, kind, wrapDist, side, raw),
+  }));
 }
 
 export function setFrameGap(editor: Editor | null, kind: FrameKind, wrapDist: unknown, side: keyof WrapGap, raw: string): void {

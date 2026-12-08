@@ -95,7 +95,7 @@
     if ((e.target as HTMLElement).closest('select, input') === null) e.preventDefault();
   }}
 >
-  <WrapMenu {editor} kind="shape" {wrap} {inFront} />
+  <WrapMenu {editor} kind="shape" {wrap} {inFront} {wrapDist} />
 
   {#if alignable}
     <span class="tb-sep"></span>
@@ -214,7 +214,7 @@
 
   <span class="tb-sep"></span>
 
-  <FrameMenus {editor} {tick} kind="shape" {wrap} {wrapDist} />
+  <FrameMenus {editor} {tick} kind="shape" />
 </div>
 
 <style>

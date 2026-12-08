@@ -42,7 +42,7 @@
   aria-label={t().image.wrapToolbar}
   onmousedown={(e) => { if (!(e.target as HTMLElement).closest('input')) e.preventDefault(); }}
 >
-  <WrapMenu {editor} kind="picture" {wrap} {inFront} />
+  <WrapMenu {editor} kind="picture" {wrap} {inFront} {wrapDist} />
   <span class="it-sep"></span>
   <IslandButton icon="crop" cmd="picture-cropMode" title={`${t().image.cropMode}: ${t().image.cropModeHint}`} active={cropping}
     onclick={() => editor?.chain().focus().toggleCropMode().run()} />
@@ -51,7 +51,7 @@
   <IslandButton icon="flipHorizontal" cmd="picture-flipHorizontal" title={t().image.flipHorizontal} active={!!pic?.flipH} onclick={() => flipPicture(editor, 'flipH')} />
   <IslandButton icon="flipVertical" cmd="picture-flipVertical" title={t().image.flipVertical} active={!!pic?.flipV} onclick={() => flipPicture(editor, 'flipV')} />
   <span class="it-sep"></span>
-  <FrameMenus {editor} {tick} kind="picture" {wrap} {wrapDist} {alt} />
+  <FrameMenus {editor} {tick} kind="picture" {alt} />
 </div>
 
 <style>

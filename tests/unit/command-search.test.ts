@@ -27,11 +27,12 @@ describe('command search', () => {
   });
 
   // A loop renders `<prefix>-<key>` from a template literal; the Review show-kind
-  // snippet takes its id as an argument; a split names its chevron `caretCmd`.
+  // snippet takes its id as an argument; a split names its chevron `caretCmd`. A menu's
+  // number fields come from a list in frameCommands.ts (`MenuFields.svelte` renders it).
   const carries = (files: string[]) => {
-    const src = files.map((f) => readFileSync(f, 'utf8')).join('\n');
+    const src = [...files, 'src/lib/components/frameCommands.ts'].map((f) => readFileSync(f, 'utf8')).join('\n');
     return (id: string) => src.includes(`cmd="${id}"`) || src.includes(`Cmd="${id}"`) || src.includes(`showKind('${id}'`)
-      || (id.includes('-') && src.includes(`cmd={\`${id.split('-')[0]}-`));
+      || (id.includes('-') && (src.includes(`cmd={\`${id.split('-')[0]}-`) || src.includes(`cmd: \`${id.split('-')[0]}-`)));
   };
 
   it('indexes only ids a control carries', () => {

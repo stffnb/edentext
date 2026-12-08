@@ -21,6 +21,7 @@ const c = (tab: Tab | Tab[] | null, id: string, label: (m: Messages) => string, 
 const FRAME: Tab[] = ['pictureFormat', 'shapeFormat'];
 const CASES = ['sentence', 'lower', 'upper', 'capitalize', 'toggle'] as const;
 const WRAPS = [['inline', 'wrapInline'], ['left', 'wrapLeft'], ['right', 'wrapRight'], ['topBottom', 'wrapTopBottom'], ['behind', 'wrapBehind'], ['front', 'wrapFront']] as const;
+const GAPS = [['top', 'gapTop'], ['bottom', 'gapBottom'], ['left', 'gapLeft'], ['right', 'gapRight']] as const;
 const ORDERS = [['forward', 'orderForward'], ['backward', 'orderBackward'], ['front', 'orderFront'], ['back', 'orderBack']] as const;
 const INDEX_KINDS = ['toc', 'figures', 'tables', 'alphabetical', 'bibliography'] as const;
 
@@ -286,6 +287,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
 
   c(FRAME, 'wrapMenu', (m) => m.contextMenu.wrapText),
   ...WRAPS.map(([k, key]) => c(FRAME, `wrap-${k}`, (m) => m.image[key], 'wrapMenu')),
+  ...GAPS.map(([k, key]) => c(FRAME, `wrapGap-${k}`, (m) => `${m.image.wrapGap}: ${m.image[key]}`, 'wrapMenu')),
   ...ORDERS.map(([k, key]) => c(FRAME, `order-${k}`, (m) => m.image[key])),
   c(FRAME, 'frameAnchor', (m) => m.image.anchor),
   c(FRAME, 'framePos-x', (m) => `${m.image.position}: ${m.image.posHorizontal}`),

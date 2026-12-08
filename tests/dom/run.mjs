@@ -1750,14 +1750,18 @@ try {
   });
   const wrapped = await gapState();
   await page.locator('.ribbon-tab', { hasText: 'Picture Format' }).click();
-  await page.fill('[data-cmd="wrapGap-left"] input', '1');
-  await page.press('[data-cmd="wrapGap-left"] input', 'Enter');
+  await page.click('.ribbon [data-cmd="wrapMenu"]');
+  await page.locator('.ribbon .ribbon-menu').evaluate((m) => Promise.all(m.getAnimations().map((a) => a.finished)));
+  await page.fill('.ribbon [data-cmd="wrapGap-left"] input', '1');
+  await page.press('.ribbon [data-cmd="wrapGap-left"] input', 'Enter');
   await settle(page, true);
   const widened = await gapState();
+  const gapMenuOpen = await page.locator('.ribbon .ribbon-menu [data-cmd="wrapGap-left"]').count();
+  await page.keyboard.press('Escape');
   await page.evaluate(() => document.querySelector('.tiptap').editor.commands.undo());
   const gapUndone = await gapState();
-  check(wrapped.left === '12px' && widened.left === '38px' && gapUndone.gap === wrapped.gap,
-    `a picture wraps with a gap the ribbon widens and undo restores (${wrapped.left} → ${widened.left}, undone ${gapUndone.gap})`);
+  check(wrapped.left === '12px' && widened.left === '38px' && gapMenuOpen === 1 && gapUndone.gap === wrapped.gap,
+    `a picture wraps with a gap the Wrap Text menu widens and undo restores (${wrapped.left} → ${widened.left}, menu open ${gapMenuOpen}, undone ${gapUndone.gap})`);
 
   // A rule set on a paragraph style in the style manager draws under its paragraphs.
   await page.evaluate(() => { const ed = document.querySelector('.tiptap').editor; ed.commands.setContent('<h2>Ruled</h2><p>x</p>'); ed.commands.setTextSelection(2); });

@@ -136,7 +136,7 @@ returning the shared value or `''` when the selection mixes two.
 Fixed: **File** (a menu, not a backstage) · **Home** · **Insert** · **Layout** · **References** ·
 **Review** · **View**. Contextual, shown while the caret is in the object: **Table Design**,
 **Table Layout**, **Picture Format**, **Shape Format**, **Header & Footer** — a tab that
-disappears hands the strip back to Home. Picture and Shape Format keep the wrap modes in one Wrap Text menu, its icon the current mode's.
+disappears hands the strip back to Home. Picture and Shape Format keep the wrap modes in one Wrap Text menu, its icon the current mode's, with the space to text below the modes.
 
 **Header & Footer** is the one that opens itself: a zone is entered to work on the zone, so
 `hfActive` both shows the tab and selects it. It carries what a zone can do — the jump between

@@ -3,13 +3,14 @@
   import type { WrapMode } from '../../editor/extensions/image';
   import Icon from '../ribbon/Icon.svelte';
   import IslandMenu from './IslandMenu.svelte';
+  import MenuFields from './MenuFields.svelte';
   import { closeMenu } from '../ribbon/menu.svelte';
-  import { WRAP_CHOICES, setFrameWrap, wrapChoice, wrapIcon, wrapLabel, type FrameKind } from '../frameCommands';
+  import { WRAP_CHOICES, gapFields, hasWrapGap, setFrameWrap, wrapChoice, wrapIcon, wrapLabel, type FrameKind } from '../frameCommands';
   import { t } from '../../i18n/i18n.svelte';
 
   // The frame toolbars' wrap modes in one menu, as the ribbon's Wrap Text: the button
-  // shows the current mode's icon.
-  let { editor, kind, wrap, inFront }: { editor: Editor | null; kind: FrameKind; wrap: WrapMode; inFront: boolean } = $props();
+  // shows the current mode's icon. Below the modes, the space the frame keeps to the text.
+  let { editor, kind, wrap, inFront, wrapDist = null }: { editor: Editor | null; kind: FrameKind; wrap: WrapMode; inFront: boolean; wrapDist?: unknown } = $props();
 
   const active = $derived(wrapChoice(wrap, inFront));
 </script>
@@ -21,4 +22,7 @@
       <Icon name={wrapIcon(w)} size={16} />{wrapLabel(kind, w)}
     </button>
   {/each}
+  <hr />
+  <div class="im-label">{t().image.wrapGap}</div>
+  <MenuFields island fields={gapFields(editor, kind, wrapDist)} disabled={!hasWrapGap(wrap)} hint={t().image.wrapGapNeedsWrap} />
 </IslandMenu>

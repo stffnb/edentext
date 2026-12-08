@@ -573,6 +573,7 @@ const RIBBON: Record<string, Entry> = {
   numberRecognition: UI,
   wrapMenu: same('image.wrap'), 'wrap-inline': same('image.wrap'), 'wrap-left': same('image.wrap'), 'wrap-right': same('image.wrap'), 'wrap-topBottom': same('image.wrap'),
   'wrap-behind': same('image.inFront'), 'wrap-front': same('image.inFront'),
+  'wrapGap-top': same('image.wrapDist'), 'wrapGap-bottom': same('image.wrapDist'), 'wrapGap-left': same('image.wrapDist'), 'wrapGap-right': same('image.wrapDist'),
   'order-forward': same('image.zIndex'), 'order-backward': same('image.zIndex'), 'order-front': same('image.zIndex'), 'order-back': same('image.zIndex'),
   frameAnchor: same('image.anchorPage'), 'framePos-x': same('image.wrapOffset'), 'framePos-y': same('image.wrapOffsetY'), 'framePos-from': same('image.wrapFromPage'),
   'picture-rotateRight': same('image.rotation'), 'picture-rotateLeft': same('image.rotation'), 'picture-rotation': same('image.rotation'),

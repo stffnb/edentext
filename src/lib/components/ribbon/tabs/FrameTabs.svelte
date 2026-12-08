@@ -8,14 +8,15 @@
   import ShapePicker from '../../ShapePicker.svelte';
   import BorderWidthBox from '../../BorderWidthBox.svelte';
   import CaptionDialog from '../../CaptionDialog.svelte';
-  import { MIN_SIZE_PX, cropOf, isCropping, wrapGap, type WrapGap, type WrapMode } from '../../../editor/extensions/image';
+  import MenuFields from '../../toolbar/MenuFields.svelte';
+  import { MIN_SIZE_PX, cropOf, isCropping, type WrapMode } from '../../../editor/extensions/image';
   import { asOpacity, isLineKind, type StrokeDash } from '../../../utils/shapes';
   import { DRAWN_WARPS, isDrawnWarp, warpBoxAttrs, type TextWarp } from '../../../utils/textWarp';
   import { asLevel, asPictureBorder, asPictureOpacity, asPictureShadow, PICTURE_SHADOW, type PictureBorder } from '../../../utils/pictureLook';
   import { parseDecimal } from '../../../i18n/number';
   import { lengthAttrs, parseLength, withUnit } from '../../../i18n/lengthUnit.svelte';
   import { savePicture } from '../../pictureFile';
-  import { CROP_SIDES, GAP_LABEL, GAP_SIDES, ORDERS, ORDER_ICON, ORDER_LABEL, hasWrapGap, pictureCm, flipPicture, frameAnchor, frameFrom, replacePicture, selectedFrame, setFrameAnchor, setFrameFrom, setFrameOffset, shownFrameOffsets, type FrameAnchor, type FrameFrom, resetPictureSize, resetPicture, pictureScale, setPictureScale, rotatePicture, selectedPicture, setPictureRotation, setFrameGap, setFrameWrap, setPictureCrop, setPictureSize, WRAP_CHOICES, wrapChoice, wrapIcon, wrapLabel, type WrapChoice, shapeHeadChoices, shapeHeads, setShapeHeads, type HeadChoice } from '../../frameCommands';
+  import { CROP_SIDES, GAP_LABEL, ORDERS, ORDER_ICON, ORDER_LABEL, hasWrapGap, pictureCm, flipPicture, frameAnchor, frameFrom, replacePicture, selectedFrame, setFrameAnchor, setFrameFrom, setFrameOffset, shownFrameOffsets, type FrameAnchor, type FrameFrom, resetPictureSize, resetPicture, pictureScale, setPictureScale, rotatePicture, selectedPicture, setPictureRotation, gapFields, setFrameWrap, setPictureCrop, setPictureSize, WRAP_CHOICES, wrapChoice, wrapIcon, wrapLabel, type WrapChoice, shapeHeadChoices, shapeHeads, setShapeHeads, type HeadChoice } from '../../frameCommands';
   import type { ShapeKind, TextVAlign } from '../../../editor/extensions/textBox';
   import { t } from '../../../i18n/i18n.svelte';
 
@@ -52,9 +53,6 @@
   const ORDER_ITEMS = ORDERS.map((key) => ({ key, icon: ORDER_ICON[key], label: ORDER_LABEL[key] }));
   const canOrder = $derived(tick >= 0 && !!editor ? Object.fromEntries(ORDERS.map((o) => [o, editor.can().restackFrame(o)])) : {});
 
-  const gap = $derived(wrapGap(wrapDist));
-  const GAPS = GAP_SIDES.map((key) => ({ key, label: GAP_LABEL[key] }));
-  const setGap = (side: keyof WrapGap, raw: string) => setFrameGap(editor, which, wrapDist, side, raw);
 
   // A shape's exact size in cm and its angle; a line may be flat either way.
   const PX_PER_CM = 96 / 2.54;
@@ -138,6 +136,9 @@
             <Icon name={wrapIcon(w)} size={16} />{wrapLabel(which, w)}
           </button>
         {/each}
+        <hr />
+        <div class="rb-menu-label">{t().image.wrapGap}</div>
+        <MenuFields fields={gapFields(editor, which, wrapDist)} disabled={!hasWrapGap(wrap)} hint={t().image.wrapGapNeedsWrap} />
       </div>
     {/if}
   </div>
@@ -308,25 +309,6 @@
     </div>
   </RibbonGroup>
 {/if}
-
-<div class="ribbon-sep"></div>
-
-<RibbonGroup label={t().image.wrapGap}>
-  <div class="gap-grid">
-    {#each [0, 2, 1, 3] as i}
-      {@const side = GAPS[i]}
-      <label class="field" data-cmd={`wrapGap-${side.key}`} title={hasWrapGap(wrap) ? undefined : t().image.wrapGapNeedsWrap}>
-        <span>{withUnit(t().toolbarExpanded.hfField(side.label()))}</span>
-        <input
-          type="number"
-          {...lengthAttrs(gap[side.key], 0, 10)}
-          disabled={!hasWrapGap(wrap)}
-          onchange={(e) => setGap(side.key, (e.currentTarget as HTMLInputElement).value)}
-        />
-      </label>
-    {/each}
-  </div>
-</RibbonGroup>
 
 <div class="ribbon-sep"></div>
 

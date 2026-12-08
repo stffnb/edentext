@@ -6,24 +6,21 @@
   import { closeMenu } from '../ribbon/menu.svelte';
   import { formatLength, unitSymbol } from '../../i18n/lengthUnit.svelte';
   import { savePicture } from '../pictureFile';
-  import { CROP_SIDES, GAP_LABEL, GAP_SIDES, ORDERS, ORDER_ICON, ORDER_LABEL, hasWrapGap, pictureCm, setPictureRotation, replacePicture, resetPictureSize, resetPicture, pictureScale, setPictureScale, selectedPicture, setFrameGap, setPictureCrop, setPictureSize, type FrameKind, frameAnchor, frameFrom, selectedFrame, setFrameAnchor, setFrameFrom, setFrameOffset, shownFrameOffsets, type FrameAnchor, type FrameFrom } from '../frameCommands';
-  import { cropOf, wrapGap, type WrapMode } from '../../editor/extensions/image';
+  import { CROP_SIDES, GAP_LABEL, ORDERS, ORDER_ICON, ORDER_LABEL, pictureCm, setPictureRotation, replacePicture, resetPictureSize, resetPicture, pictureScale, setPictureScale, selectedPicture, setPictureCrop, setPictureSize, type FrameKind, frameAnchor, frameFrom, selectedFrame, setFrameAnchor, setFrameFrom, setFrameOffset, shownFrameOffsets, type FrameAnchor, type FrameFrom } from '../frameCommands';
+  import { cropOf } from '../../editor/extensions/image';
   import { t } from '../../i18n/i18n.svelte';
   import { formatDecimal } from '../../i18n/number';
 
   // What the ribbon's picture and shape tabs add to the floating frame toolbars: the
-  // stacking order, the gap to the text, the alt text and a caption.
-  let { editor, tick, kind, wrap, wrapDist = null, alt = '' }: {
+  // stacking order, the position, the alt text and a caption.
+  let { editor, tick, kind, alt = '' }: {
     editor: Editor | null;
     tick: number;
     kind: FrameKind;
-    wrap: WrapMode;
-    wrapDist?: unknown;
     alt?: string;
   } = $props();
 
   const canOrder = $derived(tick >= 0 && !!editor ? Object.fromEntries(ORDERS.map((o) => [o, editor.can().restackFrame(o)])) : {});
-  const gap = $derived(wrapGap(wrapDist));
   let captionOpen = $state(false);
 
   const pic = $derived(tick >= 0 && kind === 'picture' ? selectedPicture(editor) : null);
@@ -44,18 +41,6 @@
       <Icon name={ORDER_ICON[o]} size={16} />{ORDER_LABEL[o]()}
     </button>
   {/each}
-</IslandMenu>
-
-<IslandMenu id={`${kind}-gap`} icon="margins" title={hasWrapGap(wrap) ? t().image.wrapGap : t().image.wrapGapNeedsWrap} disabled={!hasWrapGap(wrap)} minWidth={200}>
-  <div class="im-label">{t().image.wrapGap} ({unitSymbol()})</div>
-  <div class="im-grid">
-    {#each GAP_SIDES as side}
-      <label class="im-field" data-cmd={`wrapGap-${side}`}>
-        <span>{GAP_LABEL[side]()}</span>
-        <input type="text" inputmode="decimal" value={formatLength(gap[side])} onchange={(e) => setFrameGap(editor, kind, wrapDist, side, e.currentTarget.value)} />
-      </label>
-    {/each}
-  </div>
 </IslandMenu>
 
 <IslandMenu id={`${kind}-position`} icon="anchor" cmd="framePositionMenu" title={t().image.position} minWidth={220}>
