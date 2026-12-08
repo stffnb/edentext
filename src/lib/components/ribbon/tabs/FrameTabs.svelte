@@ -171,6 +171,23 @@
 {#if which === 'picture'}
   <div class="ribbon-sep"></div>
 
+  <RibbonGroup label={t().image.crop}>
+    <!-- Split: the button crops with the handles, its menu takes each side in percent. -->
+    <div class="rb-menu-wrap" use:clickOutside={'cropMenu'}>
+      <RibbonButton variant="big" icon="crop" cmd="picture-cropMode" label={t().image.cropMode} title={t().image.cropModeHint} pressed={cropping} active={cropping} disabled={!pic}
+        onclick={() => editor?.chain().focus().toggleCropMode().run()}
+        caret caretCmd="cropMenu" caretTitle={`${t().image.crop} (%)`} caretActive={isMenuOpen('cropMenu')} onCaret={() => toggleMenu('cropMenu')} />
+      {#if isMenuOpen('cropMenu')}
+        <div class="ribbon-menu" use:anchored role="menu">
+          <div class="rb-menu-label">{t().image.crop} (%)</div>
+          <MenuFields fields={cropFields(editor, pic)} disabled={!pic} />
+        </div>
+      {/if}
+    </div>
+  </RibbonGroup>
+
+  <div class="ribbon-sep"></div>
+
   <!-- Width over height in the first column, scale over the ratio lock in the second. -->
   <RibbonGroup label={t().image.size}>
     <div class="gap-grid size-grid">
@@ -305,22 +322,6 @@
     </div>
   </RibbonGroup>
 
-  <div class="ribbon-sep"></div>
-
-  <RibbonGroup label={t().image.crop}>
-    <!-- Split: the button crops with the handles, its menu takes each side in percent. -->
-    <div class="rb-menu-wrap" use:clickOutside={'cropMenu'}>
-      <RibbonButton variant="big" icon="crop" cmd="picture-cropMode" label={t().image.cropMode} title={t().image.cropModeHint} pressed={cropping} active={cropping} disabled={!pic}
-        onclick={() => editor?.chain().focus().toggleCropMode().run()}
-        caret caretCmd="cropMenu" caretTitle={`${t().image.crop} (%)`} caretActive={isMenuOpen('cropMenu')} onCaret={() => toggleMenu('cropMenu')} />
-      {#if isMenuOpen('cropMenu')}
-        <div class="ribbon-menu" use:anchored role="menu">
-          <div class="rb-menu-label">{t().image.crop} (%)</div>
-          <MenuFields fields={cropFields(editor, pic)} disabled={!pic} />
-        </div>
-      {/if}
-    </div>
-  </RibbonGroup>
 {/if}
 
 <div class="ribbon-sep"></div>
