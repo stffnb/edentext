@@ -500,16 +500,16 @@
 
   <div class="ribbon-sep"></div>
 
-  <!-- Height over width, as Word's; the angle, the mirroring and a line's arrows in a menu below. -->
+  <!-- Width over height, as in Picture Format; the angle, the mirroring and a line's arrows in a menu below. -->
   <RibbonGroup label={t().ribbon.size}>
     <div class="gap-grid size-grid">
-      <label class="field" data-cmd="shapeHeight">
-        <span>{withUnit(t().toolbarExpanded.hfField(t().image.height))}</span>
-        <input type="number" {...lengthAttrs(cm(height), 0, 100)} onchange={(e) => setSize('height', (e.currentTarget as HTMLInputElement).value)} />
-      </label>
       <label class="field" data-cmd="shapeWidth">
         <span>{withUnit(t().toolbarExpanded.hfField(t().image.width))}</span>
         <input type="number" {...lengthAttrs(cm(width), 0, 100)} onchange={(e) => setSize('width', (e.currentTarget as HTMLInputElement).value)} />
+      </label>
+      <label class="field" data-cmd="shapeHeight">
+        <span>{withUnit(t().toolbarExpanded.hfField(t().image.height))}</span>
+        <input type="number" {...lengthAttrs(cm(height), 0, 100)} onchange={(e) => setSize('height', (e.currentTarget as HTMLInputElement).value)} />
       </label>
       <div class="rb-menu-wrap" use:clickOutside={'shapeSizeMore'}>
         <RibbonButton variant="small" icon="more" cmd="shapeSizeMore" label={t().image.sizeOptions} title={t().image.sizeOptions}
