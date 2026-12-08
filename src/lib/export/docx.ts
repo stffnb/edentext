@@ -1839,7 +1839,7 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
       runs += code && !text ? markerFieldXml(code) : code ? `<w:fldSimple w:instr="${escapeXml(lockInstr(code, child.attrs?.locked))}">${run}</w:fldSimple>` : run;
     } else if (child.type === 'crossRef') {
       runs += `<w:fldSimple w:instr="${escapeXml(lockInstr(crossRefInstr(child.attrs), child.attrs?.locked))}">` +
-        `<w:r><w:t xml:space="preserve">${escapeXml(String(child.attrs?.text ?? ''))}</w:t></w:r></w:fldSimple>`;
+        `<w:r>${runProps(child.marks)}<w:t xml:space="preserve">${escapeXml(String(child.attrs?.text ?? ''))}</w:t></w:r></w:fldSimple>`;
     } else if (child.type === 'indexEntry') {
       const instr = xeInstr(child.attrs);
       if (instr) runs += markerFieldXml(instr);
