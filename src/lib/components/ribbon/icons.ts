@@ -330,7 +330,7 @@ export const TINTS: Partial<Record<IconName, Tint>> = {
   orderForward: { of: 'arrange', fill: [0] },
   orderBackward: { of: 'arrange', fill: [0] },
   orderFront: { of: 'arrange', fill: [0] },
-  orderBack: { of: 'arrange', fill: [0] },
+  orderBack: { of: 'arrange', fill: [0, 1] },
   wrapInline: { of: 'arrange', stroke: [1] },
   wrapLeft: { of: 'arrange', stroke: [0] },
   wrapRight: { of: 'arrange', stroke: [0] },
