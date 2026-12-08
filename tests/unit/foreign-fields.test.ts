@@ -121,6 +121,43 @@ describe('a page number or count in the body', () => {
   });
 });
 
+// A mail-merge field names a column of the data source: DOCX MERGEFIELD, ODF
+// text:database-display, either written as the other format's own field.
+describe('a mail-merge field', () => {
+  const merges = (doc: N) => inline(doc).filter((n) => n.type === 'mergeField').map((n) => n.attrs.name);
+  it.each([
+    ['DOCX complex', () => importDocx(docxOf(`<w:p>${t('Dear ')}${complex('MERGEFIELD "First Name" \\* MERGEFORMAT', '«First Name»')}${t(' ')}${complex('MERGEFIELD Last', '«Last»')}</w:p>`))],
+    ['DOCX simple', () => importDocx(docxOf(`<w:p>${t('Dear ')}${simple('MERGEFIELD "First Name"', '«First Name»')}${t(' ')}${simple('MERGEFIELD Last \\b "Mr "', '')}</w:p>`))],
+    ['ODT', () => importOdt(odtOf('<text:p>Dear <text:database-display text:table-name="Sheet1" text:table-type="table" text:column-name="First Name" text:database-name="Addresses">&lt;First Name&gt;</text:database-display> '
+      + '<text:database-display text:table-name="" text:table-type="table" text:column-name="Last">«Last»</text:database-display></text:p>'))],
+  ])('from %s keeps its column through both formats and across them', async (_from, read) => {
+    const doc = read().content as N;
+    expect(merges(doc)).toEqual(['First Name', 'Last']);
+    expect(fieldsOf(doc)).toEqual([]);
+    expect(shown(doc)).toBe('Dear  ');
+    const viaDocx = importDocx(await buildDocx(doc)).content as N;
+    const viaOdt = importOdt(await buildOdt(doc)).content as N;
+    for (const back of [viaDocx, viaOdt, importOdt(await buildOdt(viaDocx)).content, importDocx(await buildDocx(viaOdt)).content]) {
+      expect(merges(back)).toEqual(['First Name', 'Last']);
+    }
+    // Each format keeps what it alone carries: the DOCX switches, the ODF source.
+    const own = _from === 'ODT' ? viaOdt : viaDocx;
+    expect(inline(own).filter((n) => n.type === 'mergeField').map((n) => n.attrs)).toEqual(inline(doc).filter((n) => n.type === 'mergeField').map((n) => n.attrs));
+  });
+
+  it('shows its name, or the previewed record\'s value', async () => {
+    const { setMergeRecord } = await import('../../src/lib/editor/extensions/mergeField');
+    const editor = new Editor({ element: document.body.appendChild(document.createElement('div')), extensions, content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Dear ' }] }] } });
+    editor.chain().focus('end').insertMergeField('Name').run();
+    expect(editor.getText()).toBe('Dear «Name»');
+    setMergeRecord({ NAME: 'Ada' }, editor);
+    expect(editor.view.dom.textContent).toBe('Dear Ada');
+    setMergeRecord(null, editor);
+    expect(editor.view.dom.textContent).toBe('Dear «Name»');
+    editor.destroy();
+  });
+});
+
 describe('an ODF field the editor has no model for', () => {
   it.each(ODF_FIELDS)('%s stays one field through ODT and shows its result through DOCX', async (el, result) => {
     const doc = importOdt(odtOf(`<text:p>A ${el} B</text:p>`)).content as N;

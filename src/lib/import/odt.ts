@@ -53,6 +53,7 @@ import { NOTE_FONT_SIZE_PT, NOTE_INDENT_CM, type NoteKind, type NoteNumFormat, t
 import { docInfoOfOdf } from '../editor/extensions/docInfoField';
 import { conditionKnown, normalCondition } from '../editor/extensions/userFields';
 import { EMPTY_DOC_PROPERTIES, customPropFromOdf, withCustom, withVariables, type DocProperties } from '../storage/docProperties';
+import { mergeFieldOfOdf } from '../editor/extensions/mergeField';
 import { clampPageStart, type PageNumbering } from '../storage/pageNumbering';
 import { newCommentId } from '../editor/extensions/comment';
 import { seqCategoryFromName } from '../editor/extensions/caption';
@@ -3289,6 +3290,9 @@ function foreignFieldOf(e: Element, ctx: Ctx, hidden = false): Node | null {
   if (e.namespaceURI !== NS.text || !(ODF_FIELDS.has(e.localName) || e.localName.startsWith('sender-'))) return null;
   // Conditional hidden text shows its string unless its condition held when last evaluated.
   if (e.localName === 'hidden-text' && e.getAttributeNS(NS.text, 'is-hidden') === 'true') hidden = true;
+  // A merge field is its column, whatever result the file cached (a form:connection-resource is not kept).
+  const merge = !hidden && e.localName === 'database-display' ? mergeFieldOfOdf((a) => e.getAttributeNS(NS.text, a)) : null;
+  if (merge) return { type: 'mergeField', attrs: merge };
   const plain = Array.from(e.children).every((c) => c.namespaceURI === NS.text && (c.localName === 's' || c.localName === 'tab'));
   if (!plain && !hidden) return null;
   let text = '';

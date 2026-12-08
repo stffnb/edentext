@@ -90,6 +90,7 @@ import { PlaceholderField } from './extensions/placeholderField';
 import { ForeignField } from './extensions/foreignField';
 import { DocInfoField } from './extensions/docInfoField';
 import { VariableField, ConditionalText, HiddenParagraph } from './extensions/userFields';
+import { MergeField } from './extensions/mergeField';
 import { FieldEdit } from './extensions/fieldEdit';
 import { ContentControl } from './extensions/contentControl';
 import { Checklist } from './extensions/checklist';
@@ -227,6 +228,8 @@ export const extensions = [
   VariableField,
   ConditionalText,
   HiddenParagraph,
+  // A mail-merge field, «Name» or the previewed record's value (mergeField.ts).
+  MergeField,
   // A double-click on a field or an index opens its dialog (fieldEdit.ts).
   FieldEdit,
   // A form control (checkbox, list, date, text); round-trips to a DOCX w:sdt and an

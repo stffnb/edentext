@@ -69,6 +69,7 @@ import { normalizeColor, GENERATOR, mergeJoinedParagraphsJson, twinFontName, fra
 import { MAX_HEADING_LEVEL } from '../styles/headings';
 import { docInfoAsForeign } from '../editor/extensions/docInfoField';
 import { NEST_CLOSE, NEST_OPEN, NEST_SEP, isUserField, userFieldAsForeign, variableMap } from '../editor/extensions/userFields';
+import { mergeFieldAsForeign } from '../editor/extensions/mergeField';
 import { EMPTY_DOC_PROPERTIES, customPropsDocx, type DocProperties } from '../storage/docProperties';
 import { DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
 import { EMPTY_PAGE_DECOR, isEmptyPageDecor, pictureMarkSize, type PageDecor, type PictureMark, type Watermark } from '../storage/pageDecor';
@@ -1136,6 +1137,7 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
   let closeAtom: string | null = null;
   for (const raw of content) {
     const node = raw.type === 'docInfoField' ? docInfoAsForeign(raw, 'docx') as typeof raw
+      : raw.type === 'mergeField' ? mergeFieldAsForeign(raw, 'docx') as typeof raw
       : isUserField(raw.type) ? userFieldAsForeign(raw, 'docx', exportVariables) as typeof raw | null : raw;
     if (!node) continue;
     if (closeAtom) out.push(new TextRun({ text: closeAtom }));
@@ -1790,6 +1792,7 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
   };
   for (const raw of node.content ?? []) {
     const child = raw.type === 'docInfoField' ? docInfoAsForeign(raw, 'docx') as typeof raw
+      : raw.type === 'mergeField' ? mergeFieldAsForeign(raw, 'docx') as typeof raw
       : isUserField(raw.type) ? userFieldAsForeign(raw, 'docx', exportVariables) as typeof raw | null : raw;
     if (!child) continue;
     commentsAt(commentIdsOf(child));

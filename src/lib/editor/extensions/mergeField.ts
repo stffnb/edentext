@@ -1,0 +1,123 @@
+import { Node, mergeAttributes, type Editor } from '@tiptap/core';
+import { FORCE_PAGE_RECALC } from './pageBreaks';
+
+// A mail-merge field: a column of the data source by name, «Name» on the page, the column's
+// value in the open record while the preview is on (`setMergeRecord`, docs/architecture/mail-merge.md).
+// DOCX MERGEFIELD (`switches`: the instruction after the name); ODF text:database-display
+// (`database`, `table`, `tableType`: the source the file named, written back as it came).
+
+export type MergeRecord = Record<string, string>;
+
+let record: Map<string, string> | null = null;
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+export function mergeFieldText(attrs: Record<string, unknown>): string {
+  const name = String(attrs.name ?? '');
+  const value = record?.get(name.toLowerCase());
+  return value ?? `«${name}»`;
+}
+
+// The record the fields show, or null for their names. Columns match by name, any case.
+export function setMergeRecord(next: MergeRecord | null, editor?: Editor | null): void {
+  record = next ? new Map(Object.entries(next).map(([k, v]) => [k.toLowerCase(), v])) : null;
+  if (typeof document === 'undefined') return;
+  let changed = false;
+  for (const el of document.querySelectorAll<HTMLElement>('[data-merge-field]')) {
+    const text = mergeFieldText({ name: el.dataset.mergeField });
+    if (el.textContent !== text) { el.textContent = text; changed = true; }
+  }
+  if (changed && editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(FORCE_PAGE_RECALC, true).setMeta('addToHistory', false));
+}
+
+const quoted = (name: string) => (/[\s"\\]/.test(name) || !name ? `"${name.replace(/"/g, '\\"')}"` : name);
+
+// What an export writes: the target format's own field, its result the field's name.
+export function mergeFieldAsForeign(node: { attrs?: Record<string, unknown>; marks?: unknown[] }, format: 'docx' | 'odf') {
+  const a = node.attrs ?? {};
+  const name = String(a.name ?? '');
+  const text = `«${name}»`;
+  const switches = typeof a.switches === 'string' ? a.switches : ' \\* MERGEFORMAT';
+  const db = typeof a.database === 'string' ? ` text:database-name="${esc(a.database)}"` : '';
+  const code = format === 'docx' ? `MERGEFIELD ${quoted(name)}${switches}`
+    : `<text:database-display text:table-name="${esc(String(a.table ?? ''))}" text:table-type="${esc(String(a.tableType ?? 'table'))}" text:column-name="${esc(name)}"${db}>${esc(text)}</text:database-display>`;
+  return { type: 'foreignField', attrs: { format, code, text }, ...(node.marks ? { marks: node.marks } : {}) };
+}
+
+// A DOCX MERGEFIELD instruction → the field's attrs, else null.
+export function mergeFieldOfDocx(instr: string): { name: string; switches: string } | null {
+  const m = /^\s*MERGEFIELD\s+(?:"((?:[^"\\]|\\.)*)"|([^\s"]+))(.*)$/is.exec(instr);
+  if (!m) return null;
+  const name = m[1] !== undefined ? m[1].replace(/\\(.)/g, '$1') : m[2];
+  const switches = m[3].replace(/\s+$/, '');
+  return { name, switches: /^\s*\\\*\s*MERGEFORMAT$/i.test(switches) ? ' \\* MERGEFORMAT' : switches };
+}
+
+// An ODF text:database-display element's attrs.
+export function mergeFieldOfOdf(get: (attr: string) => string | null): Record<string, string> | null {
+  const name = get('column-name');
+  if (!name) return null;
+  const out: Record<string, string> = { name };
+  const table = get('table-name'), type = get('table-type'), db = get('database-name');
+  if (table) out.table = table;
+  if (type && type !== 'table') out.tableType = type;
+  if (db !== null) out.database = db;
+  return out;
+}
+
+declare module '@tiptap/core' {
+  interface Commands<ReturnType> {
+    mergeField: {
+      insertMergeField: (name: string) => ReturnType;
+    };
+  }
+}
+
+const strAttr = (key: string, data: string) => ({
+  default: null,
+  parseHTML: (el: HTMLElement) => el.getAttribute(data),
+  renderHTML: (attrs: Record<string, unknown>) => (typeof attrs[key] === 'string' ? { [data]: attrs[key] } : {}),
+});
+
+export const MergeField = Node.create({
+  name: 'mergeField',
+  group: 'inline',
+  inline: true,
+  atom: true,
+
+  addAttributes() {
+    return {
+      name: {
+        default: '',
+        parseHTML: (el) => el.getAttribute('data-merge-field') ?? '',
+        renderHTML: (attrs) => ({ 'data-merge-field': attrs.name }),
+      },
+      switches: strAttr('switches', 'data-switches'),
+      database: strAttr('database', 'data-database'),
+      table: strAttr('table', 'data-table'),
+      tableType: strAttr('tableType', 'data-table-type'),
+    };
+  },
+
+  parseHTML() {
+    return [{ tag: 'span[data-merge-field]' }];
+  },
+
+  renderHTML({ node, HTMLAttributes }) {
+    return ['span', mergeAttributes(HTMLAttributes), mergeFieldText(node.attrs)];
+  },
+
+  renderText({ node }) {
+    return mergeFieldText(node.attrs);
+  },
+
+  addCommands() {
+    return {
+      insertMergeField: (name) => ({ commands, state }) => {
+        if (!name.trim()) return false;
+        const marks = (state.storedMarks ?? state.selection.$to.marks()).map((m) => ({ type: m.type.name, attrs: m.attrs }));
+        return commands.insertContent({ type: this.name, attrs: { name: name.trim() }, ...(marks.length ? { marks } : {}) });
+      },
+    };
+  },
+});

@@ -13,6 +13,7 @@ import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, type HfDoc, type HfFrame, type
 import { DEFAULT_NOTE_SETTINGS, ODF_CHICAGO, NOTE_FONT_SIZE_PT, NOTE_INDENT_CM, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { docInfoAsForeign } from '../editor/extensions/docInfoField';
 import { isUserField, userFieldAsForeign, userFieldDecl, variableMap } from '../editor/extensions/userFields';
+import { mergeFieldAsForeign } from '../editor/extensions/mergeField';
 import { EMPTY_DOC_PROPERTIES, customPropsOdf, keywordList, type DocProperties } from '../storage/docProperties';
 import { DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
 import { EMPTY_PAGE_DECOR, pictureMarkSize, type PageDecor, type PictureMark, type Watermark } from '../storage/pageDecor';
@@ -753,6 +754,7 @@ function replacePlaceholderFields(node: TiptapNode, labels: string[], foreign: F
   const content: TiptapNode[] = [];
   for (const raw of node.content) {
     const child = raw.type === 'docInfoField' ? docInfoAsForeign(raw, 'odf') as TiptapNode
+      : raw.type === 'mergeField' ? mergeFieldAsForeign(raw, 'odf') as TiptapNode
       : isUserField(raw.type) ? userFieldAsForeign(raw, 'odf', exportVariables) as TiptapNode | null : raw;
     if (!child) continue;
     if (child.type === 'placeholderField') {

@@ -47,6 +47,7 @@ import { DEFAULT_NOTE_SETTINGS, type NoteFormat, type NoteKind, type NoteNumForm
 import { docInfoOfDocx } from '../editor/extensions/docInfoField';
 import { conditionFromWordIf, docVariableOf, formatCondition } from '../utils/fieldCondition';
 import { EMPTY_DOC_PROPERTIES, customPropFromDocx, withCustom, withVariables, type CustomProperty, type DocProperties } from '../storage/docProperties';
+import { mergeFieldOfDocx } from '../editor/extensions/mergeField';
 import { clampPageStart, DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
 import { citationStyleFromDocx, type CitationStyle } from '../utils/citationStyle';
 import { applyUniformRunFont, dropDefaultAsianFont, smallestRunStrut, fromLine, pairAlignedFrames, sinkOffsetFrames, unnestBoxes, type OdtImportResult } from './odt';
@@ -3210,7 +3211,9 @@ function userFieldFromCode(code: string): Node | null {
 
 function foreignFieldNode(instr: string, text: string, marks: Mark[]): Node {
   const info = docInfoOfDocx(instr);
+  const merge = info ? null : mergeFieldOfDocx(instr);
   const node: Node = info ? { type: 'docInfoField', attrs: { kind: info, text } }
+    : merge ? { type: 'mergeField', attrs: merge }
     : { type: 'foreignField', attrs: { format: 'docx', code: instr.trim(), text } };
   if (marks.length) node.marks = marks;
   return node;

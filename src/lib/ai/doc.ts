@@ -88,6 +88,7 @@ function atomToken(n: PMNode): string {
     case 'hardBreak': return '\n';
     case 'placeholderField': return `‹${a.text}›`;
     case 'foreignField': return `{field ${JSON.stringify(a.text)}}`;
+    case 'mergeField': return `{merge ${JSON.stringify(a.name)}}`;
     case 'docInfoField': return `{${String(a.kind).toLowerCase()} ${JSON.stringify(docInfoText(a))}}`;
     case 'variableField': return `{field ${JSON.stringify(variableText(a))}}`;
     case 'conditionalText': return `{field ${JSON.stringify(conditionalResult(a))}}`;
