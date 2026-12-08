@@ -9,6 +9,9 @@ import { join } from 'node:path';
 import { buildOdt } from '../src/lib/export/odt';
 import { buildDocx } from '../src/lib/export/docx';
 import { importOdt } from '../src/lib/import/odt';
+import { importRtf } from '../src/lib/import/rtf';
+import { getSchema } from '@tiptap/core';
+import { extensions } from '../src/lib/editor/extensions';
 import { normalize, smallestStrut, stripFontHoist, unhoist, odtEffectFallback, stripShapeGrowth } from './normalize';
 import { mulberry32 } from './fuzzDoc';
 import { genCase, exportArgs, expectedOptions, importedOptions, diffLoose, omit, DOCX_LOSSY, docWideOddEven, ownSize, odtLinks, odtOpeners, relink, type FuzzOptions } from './fuzzOptions';
@@ -16,6 +19,7 @@ import { genCase, exportArgs, expectedOptions, importedOptions, diffLoose, omit,
 type N = any;
 type Fmt = 'odt' | 'docx';
 
+const schema = getSchema(extensions);
 const SEEDS = Number(process.env.LO_SEEDS ?? 10); // LO_SEEDS=100 for a wide sweep
 const ONLY = process.env.LO_ONLY?.split(',').map(Number); // LO_ONLY=23,26: just those seeds
 const DUMP = process.env.LO_DUMP; // a path: every diff of every seed, for triage
@@ -28,11 +32,37 @@ const LOSSY: Record<Fmt, string[]> = { odt: ['sections.*.vAlign'], docx: [...DOC
 
 // One soffice call per batch: a cold start costs seconds, a document milliseconds. Its
 // own profile, so a LibreOffice the user has open does not swallow the call.
-function convertAll(files: string[], outDir: string): void {
+function convertAll(files: string[], outDir: string, to = 'odt'): void {
   mkdirSync(outDir, { recursive: true });
   execFileSync('soffice', ['--headless', '--norestore', `-env:UserInstallation=file://${join(outDir, '..', 'profile')}`,
-    '--convert-to', 'odt', '--outdir', outDir, ...files], { stdio: 'pipe', timeout: 900_000 });
+    '--convert-to', to, '--outdir', outDir, ...files], { stdio: 'pipe', timeout: 900_000 });
 }
+
+// The words of every text block in order, nested lists and tables as their path. What the
+// RTF reader leaves out by design: a text box's text (it is a drawing there), struck text
+// (recorded changes are accepted), a field's or formula's own node (its result is text there),
+// columns (sections merge) and empty blocks (LibreOffice ends a table's document with one).
+function rtfBlocks(n: N, out: string[] = [], path = ''): string[] {
+  const text = (x: N): string => (x.type === 'text' ? ((x.marks ?? []).some((m: N) => m.type === 'deletion') ? '' : x.text)
+    : x.type === 'textBox' ? ' ' : (x.content ?? []).map(text).join(' '));
+  for (const c of n.content ?? []) {
+    const words = text(c).replace(/\s+/g, ' ').trim();
+    // A formula cell shows the value LibreOffice recomputes.
+    if (c.type === 'tableCell' && c.attrs?.formula) out.push(`${path}tableCell/p:*`);
+    else if (c.type === 'paragraph' || c.type === 'heading') { if (words) out.push(`${path}${c.type === 'heading' ? `h${c.attrs.level}` : 'p'}:${words}`); }
+    else if (c.type !== 'text' && c.content) rtfBlocks(c, out, c.type === 'columns' || c.type === 'column' ? path : `${path}${c.type === 'tableHeader' ? 'tableCell' : c.type}/`);
+  }
+  return out;
+}
+// Each source block's words appear in its RTF twin in order; a field adds its result to them.
+const sameBlock = (a: string, b: string) => {
+  const [ka, ta] = [a.slice(0, a.indexOf(':')), a.slice(a.indexOf(':') + 1)];
+  if (ka !== b.slice(0, b.indexOf(':'))) return false;
+  if (ta === '*') return true;
+  const words = b.slice(b.indexOf(':') + 1).split(' ');
+  let j = 0;
+  return ta.split(' ').every((w) => { while (j < words.length && !words[j].includes(w)) j++; return j++ < words.length; });
+};
 
 // LibreOffice's own reading: pictures re-encoded, sizes rounded through cm, a width on
 // every column, a hyperlink in its Internet Link style, a comment dated by its own clock;
@@ -385,4 +415,27 @@ describe.skipIf(!SOFFICE)('fuzz through LibreOffice (needs soffice on PATH)', ()
       if (DUMP) writeFileSync(DUMP, dump.join('\n') + '\n');
     }, 900_000);
   }
+
+  it(`${cases.length} seeds as LibreOffice's RTF: our RTF reader keeps every block's words`, async () => {
+    const dir = join(work, 'rtf');
+    mkdirSync(dir, { recursive: true });
+    const files: string[] = [];
+    for (const c of cases) {
+      const f = join(dir, `seed-${c.seed}.odt`);
+      writeFileSync(f, await buildOdt(c.doc, ...exportArgs(c.opts)));
+      files.push(f);
+    }
+    convertAll(files, join(dir, 'out'), 'rtf');
+    for (const c of cases) {
+      const f = join(dir, 'out', `seed-${c.seed}.rtf`);
+      if (!existsSync(f)) { expect.soft(f, `seed ${c.seed}: LibreOffice wrote no RTF`).toBe(''); continue; }
+      const res = importRtf(new Uint8Array(readFileSync(f)));
+      expect.soft(() => schema.nodeFromJSON(res.content).check(), `seed ${c.seed}: RTF schema`).not.toThrow();
+      const want = rtfBlocks(c.doc), got = rtfBlocks(res.content);
+      // In order; a block of fields alone has words only on the RTF side.
+      let j = 0;
+      const bad = want.find((w) => { while (j < got.length && !sameBlock(w, got[j])) j++; return j++ >= got.length; });
+      expect.soft(bad ?? null, `seed ${c.seed}: RTF blocks`).toBeNull();
+    }
+  }, 900_000);
 });
