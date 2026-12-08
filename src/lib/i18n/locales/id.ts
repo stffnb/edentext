@@ -605,6 +605,7 @@ const id: Messages = {
   keys: {
     overwrite: 'Mode timpa',
     selectObject: 'Pilih gambar atau kotak berikutnya',
+    blockSelect: 'Pilih blok teks (seret)',
     title: 'Pintasan keyboard',
     ribbonTabs: 'Tab pita',
     heading: (n) => `Judul ${n}`,

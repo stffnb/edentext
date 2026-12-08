@@ -625,6 +625,7 @@ const ar: Messages = {
   keys: {
     overwrite: 'وضع الكتابة الفوقية',
     selectObject: 'تحديد الصورة أو المربع التالي',
+    blockSelect: 'تحديد كتلة من النص (بالسحب)',
     title: 'اختصارات لوحة المفاتيح',
     ribbonTabs: 'علامات تبويب الشريط',
     heading: (n) => `عنوان ${n}`,

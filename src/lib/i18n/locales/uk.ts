@@ -611,6 +611,7 @@ const uk: Messages = {
   keys: {
     overwrite: 'Режим заміни',
     selectObject: 'Виділити наступне зображення або поле',
+    blockSelect: 'Виділення блоком (перетягування)',
     title: 'Сполучення клавіш',
     ribbonTabs: 'Вкладки стрічки',
     heading: (n) => `Заголовок ${n}`,

@@ -114,6 +114,7 @@ import { WordCompletion } from './extensions/wordCompletion';
 import { Dictation } from './extensions/dictation';
 import { FormatPainter } from './extensions/formatPainter';
 import { SentenceSelect } from './extensions/sentenceSelect';
+import { BlockSelect } from './extensions/blockSelect';
 import { AutoText } from './extensions/autoText';
 import { HEADING_LEVELS, MAX_HEADING_LEVEL } from '../styles/headings';
 import { setOutline, styleSheet } from '../styles/sheet.svelte';
@@ -481,6 +482,7 @@ export const extensions = [
   FormatPainter,
   // Ctrl/Cmd+click selects the sentence.
   SentenceSelect,
+  BlockSelect,
   SearchReplace.configure({ sheet: styleSheet }),
   // Word/LibreOffice key bindings that aren't TipTap defaults.
   Shortcuts,

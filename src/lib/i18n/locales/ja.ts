@@ -607,6 +607,7 @@ const ja: Messages = {
   keys: {
     overwrite: '上書きモード',
     selectObject: '次の画像またはボックスを選択',
+    blockSelect: 'ブロック選択（ドラッグ）',
     title: 'キーボード ショートカット',
     ribbonTabs: 'リボンのタブ',
     heading: (n) => `見出し ${n}`,

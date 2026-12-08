@@ -55,6 +55,15 @@ Ctrl+click (Cmd+click on a Mac) selects the sentence, its trailing spaces includ
 (`extensions/sentenceSelect.ts`, `Intl.Segmenter` in the block's language), where ProseMirror
 would node-select the paragraph; a link, a cross-reference or an object keeps its own click.
 
+Alt+drag (Option+drag on a Mac) selects a block (`extensions/blockSelect.ts`): on every
+rendered line the rectangle reaches, the text between its two edges, found from the lines'
+client rects and `posAtCoords`, so it follows the real line breaks, zoom included. It is a
+`BlockSelection` (a `MultiRangeSelection`, painted as `search-selected`), so formatting acts
+on each slice; copy and cut give plain text, a line per slice; Delete or Backspace removes
+each slice and typing replaces each with the text typed, the caret after the last; recording
+marks each slice. A press on a picture, a box or a field keeps its own Alt drag (a copy on a
+Mac). A lone Alt that toggles the ribbon is disarmed by the press (`regions.ts`).
+
 ## Overview (`ShortcutsDialog.svelte`, `components/shortcutList.ts`)
 
 Every id of `DEFAULT_SHORTCUTS` sits in one group beside TipTap's own keys (bold, undo,
@@ -78,9 +87,9 @@ controls that stand for a window key fire `RUN_SHORTCUT_EVENT` with the id, and
 - No key for inserting a table or a row (Word has none either; LibreOffice's Ctrl+F12
   opens its dialog); table commands are the table tabs' and the context menu's.
 - A Mac's Chrome takes Cmd+Shift+A (tab search) before the page in some versions.
-- No block (column) selection by Alt+drag: a ProseMirror selection is one range per
-  textblock run, and every command reads it so; it would need a multi-range selection
-  built from rendered line boxes for every edit command.
+- Block selection (Alt+drag) has no keyboard form (Word's Ctrl+Shift+F8, LibreOffice's
+  block mode), no column caret after typing, and pastes into its first slice only. Many Linux
+  desktops take Alt+drag to move the window before the page sees it.
 
 ## Zoom fit (`utils/zoom.ts`, `Editor.svelte`)
 

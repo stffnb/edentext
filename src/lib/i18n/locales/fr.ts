@@ -609,6 +609,7 @@ const fr: Messages = {
   keys: {
     overwrite: 'Mode refrappe',
     selectObject: 'Sélectionner l’image ou la zone suivante',
+    blockSelect: 'Sélection en bloc (faire glisser)',
     title: 'Raccourcis clavier',
     ribbonTabs: 'Onglets du ruban',
     heading: (n) => `Titre ${n}`,

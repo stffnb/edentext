@@ -605,6 +605,7 @@ const pt: Messages = {
   keys: {
     overwrite: 'Modo de substituição',
     selectObject: 'Selecionar a imagem ou caixa seguinte',
+    blockSelect: 'Seleção em bloco (arrastar)',
     title: 'Atalhos de teclado',
     ribbonTabs: 'Separadores do friso',
     heading: (n) => `Título ${n}`,

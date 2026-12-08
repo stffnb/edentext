@@ -607,6 +607,7 @@ const ko: Messages = {
   keys: {
     overwrite: '겹쳐쓰기 모드',
     selectObject: '다음 그림이나 상자 선택',
+    blockSelect: '블록 선택(끌기)',
     title: '바로 가기 키',
     ribbonTabs: '리본 탭',
     heading: (n) => `제목 ${n}`,

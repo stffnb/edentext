@@ -29,6 +29,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     r('repeat', (m) => m.keys.repeat),
     r('pastePlain', (m) => m.contextMenu.pasteWithoutFormatting),
     r('overwriteMode', (m) => m.keys.overwrite),
+    own('Alt', (m) => m.keys.blockSelect),
     r('find', (m) => m.ribbon.find),
     r('replace', (m) => m.ribbon.replace),
     r('findNext', (m) => m.keys.findNext),

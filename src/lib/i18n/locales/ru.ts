@@ -611,6 +611,7 @@ const ru: Messages = {
   keys: {
     overwrite: 'Режим замены',
     selectObject: 'Выделить следующее изображение или поле',
+    blockSelect: 'Выделение блоком (перетаскивание)',
     title: 'Сочетания клавиш',
     ribbonTabs: 'Вкладки ленты',
     heading: (n) => `Заголовок ${n}`,

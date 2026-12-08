@@ -608,6 +608,7 @@ const en = {
   keys: {
     overwrite: 'Overwrite mode',
     selectObject: 'Select the next picture or box',
+    blockSelect: 'Select a block of text (drag)',
     title: 'Keyboard shortcuts',
     ribbonTabs: 'Ribbon tabs',
     heading: (n: number) => `Heading ${n}`,
