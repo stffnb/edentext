@@ -15,6 +15,8 @@
   import { CITATION_STYLES } from '../../utils/citationStyle';
   import { t } from '../../i18n/i18n.svelte';
   import { shortcutHint } from '../../editor/shortcuts';
+  import { mailMerge, setMergeSource, setMergePreview, goToRecord } from '../../storage/mailMerge.svelte';
+  import { askMergeField, mergeToNewDocument, pickMergeSource } from '../mailMerge';
 
   // The References category, as the ribbon's References tab.
   let { editor, tick, hfActive = null, onNoteOptions, onHeadingNumbering }: {
@@ -35,6 +37,7 @@
   let citationOpen = $state(false);
   let sourcesOpen = $state(false);
   let updateOpen = $state(false);
+  const mergeCount = $derived(mailMerge.source?.records.length ?? 0);
 </script>
 
 <div class="toolbar-group">
@@ -89,6 +92,30 @@
 <div class="toolbar-group">
   <IslandButton icon="caption" cmd="caption" title={hfActive ? t().toolbarExpanded.captionNotInHf : t().caption.title} disabled={!editor || !!hfActive} onclick={() => (captionOpen = true)} />
   <IslandButton icon="bookmark" cmd="indexEntry" title={t().ribbon.indexEntry} disabled={!editor || !!hfActive} onclick={() => editor && markIndexEntry(editor)} />
+</div>
+
+<div class="toolbar-separator"></div>
+
+<!-- Mail merge, as the ribbon's group (MailMergeGroup.svelte); the record number field stays there. -->
+<div class="toolbar-group">
+  <IslandMenu id="mailMergeSource" icon="dataSource" cmd="mailMergeSource" disabled={!editor}
+    title={mailMerge.source ? `${mailMerge.source.name} · ${t().mailMerge.records}: ${mergeCount}` : t().mailMerge.sourceHint}>
+    <button data-cmd="mailMergeOpen" onclick={() => { closeMenu(); pickMergeSource(editor); }}>{t().mailMerge.source}…</button>
+    <button disabled={!mailMerge.source} onclick={() => { closeMenu(); setMergeSource(null, editor); }}>{t().mailMerge.clearSource}</button>
+  </IslandMenu>
+  <IslandMenu id="mailMergeField" icon="mergeField" cmd="mailMergeField" title={t().mailMerge.fieldHint} disabled={!editor}>
+    {#each mailMerge.source?.fields ?? [] as field}
+      <button onclick={() => { closeMenu(); editor?.chain().focus().insertMergeField(field).run(); }}>{field}</button>
+    {/each}
+    <button onclick={() => { closeMenu(); void askMergeField(editor); }}>{t().mailMerge.otherField}</button>
+  </IslandMenu>
+  <IslandButton icon="previewRecord" cmd="mailMergePreview" title={mergeCount ? t().mailMerge.previewHint : t().mailMerge.needsSource} disabled={!editor || !mergeCount}
+    active={mailMerge.preview} onclick={() => setMergePreview(!mailMerge.preview, editor)} />
+  <IslandButton icon="chevronLeft" cmd="mailMergePrevious" title={t().mailMerge.previous} disabled={!mailMerge.preview || mailMerge.index === 0} onclick={() => goToRecord(mailMerge.index - 1, editor)} />
+  <IslandButton icon="chevronRight" cmd="mailMergeNext" title={t().mailMerge.next} disabled={!mailMerge.preview || mailMerge.index >= mergeCount - 1} onclick={() => goToRecord(mailMerge.index + 1, editor)} />
+  <IslandMenu id="mailMergeFinish" icon="finishMerge" cmd="mailMergeFinish" title={mergeCount ? t().mailMerge.finish : t().mailMerge.needsSource} disabled={!editor || !mergeCount}>
+    <button data-cmd="mailMergeToDocument" title={t().mailMerge.toDocumentHint} onclick={() => { closeMenu(); void mergeToNewDocument(editor); }}>{t().mailMerge.toDocument}</button>
+  </IslandMenu>
 </div>
 
 <CaptionDialog bind:open={captionOpen} {editor} />

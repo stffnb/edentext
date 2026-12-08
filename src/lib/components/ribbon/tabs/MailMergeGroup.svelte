@@ -4,59 +4,20 @@
   import RibbonButton from '../RibbonButton.svelte';
   import { anchored, clickOutside, isMenuOpen, toggleMenu, closeMenu } from '../menu.svelte';
   import { t } from '../../../i18n/i18n.svelte';
-  import { askText } from '../../PromptDialog.svelte';
   import { mailMerge, setMergeSource, setMergePreview, goToRecord } from '../../../storage/mailMerge.svelte';
-  import { readMergeSource, mergeDocument } from '../../../utils/mailMerge';
-  import { loadDocName } from '../../../storage/documentName';
-  import { keepMergedCopy } from '../../../collab/leave';
-  import { openDocument } from '../../../storage/docScope';
+  import { askMergeField, mergeToNewDocument, pickMergeSource } from '../../mailMerge';
 
   // References ▸ Mail Merge (docs/architecture/mail-merge.md): the data source, its fields,
   // the preview stepping through the records and the merge into a new document.
   let { editor }: { editor: Editor | null } = $props();
 
-  let fileInput: HTMLInputElement | undefined = $state();
-  let busy = $state(false);
   const source = $derived(mailMerge.source);
   const count = $derived(source?.records.length ?? 0);
   const m = $derived(t().mailMerge);
 
-  async function pickFile(e: Event) {
-    const input = e.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
-    if (!file) return;
-    try {
-      const next = readMergeSource(file.name, new Uint8Array(await file.arrayBuffer()));
-      if (!next.fields.length) return alert(m.sourceEmpty);
-      setMergeSource(next, editor);
-    } catch (err) {
-      console.error('[mail merge] Could not read', file.name, err);
-      alert(m.sourceFailed);
-    }
-  }
-
   function insertField(name: string) {
     closeMenu();
     editor?.chain().focus().insertMergeField(name).run();
-  }
-
-  async function insertOther() {
-    closeMenu();
-    const name = await askText(m.fieldPrompt);
-    if (name?.trim()) insertField(name);
-  }
-
-  async function mergeToDocument() {
-    closeMenu();
-    if (!editor || !source || busy) return;
-    busy = true;
-    const merged = mergeDocument(editor.getJSON(), source);
-    const name = `${loadDocName() || t().app.untitled} (${m.merged})`;
-    const id = await keepMergedCopy(editor, merged, name);
-    busy = false;
-    if (id == null) alert(m.mergeFailed);
-    else openDocument(id);
   }
 </script>
 
@@ -65,16 +26,15 @@
     <RibbonButton variant="big" icon="dataSource" cmd="mailMergeSource" label={m.source} caret
       title={source ? `${source.name} · ${m.records}: ${count}` : m.sourceHint}
       disabled={!editor} active={isMenuOpen('mailMergeSource')}
-      onclick={() => (source ? toggleMenu('mailMergeSource') : fileInput?.click())} />
+      onclick={() => (source ? toggleMenu('mailMergeSource') : pickMergeSource(editor))} />
     {#if isMenuOpen('mailMergeSource')}
       <div class="ribbon-menu" use:anchored role="menu">
         <div class="rb-menu-label">{source?.name} · {m.records}: {count}</div>
-        <button role="menuitem" data-cmd="mailMergeOpen" onclick={() => { closeMenu(); fileInput?.click(); }}>{m.source}…</button>
+        <button role="menuitem" data-cmd="mailMergeOpen" onclick={() => { closeMenu(); pickMergeSource(editor); }}>{m.source}…</button>
         <button role="menuitem" data-cmd="mailMergeClear" onclick={() => { closeMenu(); setMergeSource(null, editor); }}>{m.clearSource}</button>
       </div>
     {/if}
   </div>
-  <input bind:this={fileInput} type="file" hidden accept=".csv,.tsv,.txt,.xlsx,.ods,text/csv" onchange={pickFile} />
 
   <div class="rb-menu-wrap" use:clickOutside={'mailMergeField'}>
     <RibbonButton variant="big" icon="mergeField" cmd="mailMergeField" label={m.field} title={m.fieldHint} caret
@@ -86,7 +46,7 @@
         {:else}
           <div class="rb-menu-label">{m.noFields}</div>
         {/each}
-        <button role="menuitem" data-cmd="mailMergeOther" onclick={insertOther}>{m.otherField}</button>
+        <button role="menuitem" data-cmd="mailMergeOther" onclick={() => { closeMenu(); void askMergeField(editor); }}>{m.otherField}</button>
       </div>
     {/if}
   </div>
@@ -113,11 +73,11 @@
 
   <div class="rb-menu-wrap" use:clickOutside={'mailMergeFinish'}>
     <RibbonButton variant="big" icon="finishMerge" cmd="mailMergeFinish" label={m.finish} caret
-      title={count ? m.toDocumentHint : m.needsSource} disabled={!editor || !count || busy}
+      title={count ? m.toDocumentHint : m.needsSource} disabled={!editor || !count}
       active={isMenuOpen('mailMergeFinish')} onclick={() => toggleMenu('mailMergeFinish')} />
     {#if isMenuOpen('mailMergeFinish')}
       <div class="ribbon-menu" use:anchored role="menu">
-        <button role="menuitem" data-cmd="mailMergeToDocument" title={m.toDocumentHint} onclick={mergeToDocument}>{m.toDocument}</button>
+        <button role="menuitem" data-cmd="mailMergeToDocument" title={m.toDocumentHint} onclick={() => { closeMenu(); void mergeToNewDocument(editor); }}>{m.toDocument}</button>
       </div>
     {/if}
   </div>
