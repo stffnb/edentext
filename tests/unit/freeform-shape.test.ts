@@ -396,8 +396,13 @@ describe('a group of frames', () => {
   const box = { type: 'textBox', attrs: { width: px(3), height: px(2), wrap: 'through', inFront: true, wrapOffset: 0, wrapOffsetY: 0, fillColor: '#FF0000' },
     content: [{ type: 'paragraph', content: [{ type: 'text', text: 'in the group' }] }] };
   const pic = { type: 'image', attrs: { src: PNG, width: px(2), height: px(1), wrap: 'through', inFront: true, wrapOffset: 3, wrapOffsetY: 2 } };
-  const doc = (place: Record<string, unknown>) => ({ type: 'doc', content: [{ type: 'paragraph', content: [
-    { type: 'text', text: 'before ' }, { type: 'frameGroup', attrs: { ...place, width: px(5), height: px(3) }, content: [box, pic] }, { type: 'text', text: ' after' }] }] });
+  // In a cell, a paragraph's own size goes onto every run, the group's marks included.
+  const doc = (place: Record<string, unknown>, cell = false) => {
+    const para = { type: 'paragraph', ...(cell ? { attrs: { fontSize: '9pt' } } : {}), content: [
+      { type: 'text', text: 'before ' }, { type: 'frameGroup', attrs: { ...place, width: px(5), height: px(3) }, content: [box, pic] }, { type: 'text', text: ' after' }] };
+    return { type: 'doc', content: [cell ? { type: 'table', content: [{ type: 'tableRow', content: [
+      { type: 'tableCell', attrs: { colspan: 1, rowspan: 1 }, content: [para] }] }] } : para] };
+  };
   const toOdt = async (d: N) => importOdt(await buildOdt(d, margins, 'portrait')).content as N;
   const toDocx = async (d: N) => importDocx(await buildDocx(d, margins, 'portrait')).content as N;
   const groupsOf = (d: N): N[] => {
@@ -417,8 +422,9 @@ describe('a group of frames', () => {
     ['in front of the text', { wrap: 'through', inFront: true, wrapOffset: 2, wrapOffsetY: 1 }, ['through', 2, 1]],
     ['in the line', {}, ['inline', null, null]],
     ['with the text round it', { wrap: 'left', wrapOffset: 1, wrapOffsetY: 0.5, wrapDist: 0.3 }, ['left', 1, 0.5]],
-  ])('keeps a group %s through ODT, DOCX and across', async (_, place, at) => {
-    const d = doc(place);
+    ['in a sized table cell', {}, ['inline', null, null], true],
+  ])('keeps a group %s through ODT, DOCX and across', async (_, place, at, cell = false) => {
+    const d = doc(place, cell);
     const trips: [string, (x: N) => Promise<N>][] = [['odt', toOdt], ['docx', toDocx],
       ['odt-docx', async (x) => toDocx(await toOdt(x))], ['docx-odt', async (x) => toOdt(await toDocx(x))]];
     for (const [name, trip] of trips) {

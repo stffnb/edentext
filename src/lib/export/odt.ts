@@ -1612,14 +1612,17 @@ function replaceGroups(node: TiptapNode, count = { n: 0 }): TiptapNode {
   return { ...node, content };
 }
 
-// A group's members take its anchor, so their own outermost elements name none; a frame
-// anchored inside a member's text keeps its own.
+// A group's members take its anchor, so their own outermost elements name none, and lose
+// the span a run's formatting put round them; a frame anchored inside a member's text keeps its own.
 function unanchored(xml: string): string {
-  let depth = 0;
-  return xml.replace(/<(\/?)([\w:-]+)([^>]*?)(\/?)>/g, (tag, close: string, _name: string, _attrs: string, self: string) => {
-    if (close) { depth--; return tag; }
-    const out = depth === 0 ? tag.replace(/ text:anchor-type="[^"]*"/, '') : tag;
-    if (!self) depth++;
+  const open: boolean[] = [];
+  const depth = () => open.filter(Boolean).length;
+  return xml.replace(/<(\/?)([\w:-]+)([^>]*?)(\/?)>/g, (tag, close: string, name: string, _attrs: string, self: string) => {
+    if (close) return open.pop() === false ? '' : tag;
+    const top = depth() === 0;
+    if (top && name === 'text:span' && !self) { open.push(false); return ''; }
+    const out = top ? tag.replace(/ text:anchor-type="[^"]*"/, '') : tag;
+    if (!self) open.push(true);
     return out;
   });
 }
@@ -1632,6 +1635,8 @@ function applyGroups(odtBytes: Uint8Array): Uint8Array {
   if (!contentBytes) return odtBytes;
   let content = strFromU8(contentBytes);
   if (!content.includes(GRP)) return odtBytes;
+  // A cell run's forced size wraps each mark in a span: the draw:g would open inside one.
+  content = content.replace(new RegExp(`<text:span\\b[^>]*>(${GRP}[SE]\\d+${GRP})</text:span>`, 'g'), '$1');
   const gone: string[] = [];
   const re = new RegExp(`${GRP}S(\\d+)${GRP}([\\s\\S]*?)${GRP}E\\1${GRP}((?:<[^>]*>)*?)(<draw:frame\\b[^>]*>)([\\s\\S]*?)</draw:frame>`, 'g');
   content = content.replace(re, (_m, i: string, members: string, between: string, frame: string, inner: string) => {
