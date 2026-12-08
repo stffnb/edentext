@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Editor } from '@tiptap/core';
-  import { indexTitle, pagelessLevels, tocSourceStyles } from '../editor/extensions/tableOfContents';
+  import { indexTitle, levelLeaders, pagelessLevels, tocSourceStyles } from '../editor/extensions/tableOfContents';
   import { styleSheet } from '../styles/sheet.svelte';
   import { MAX_HEADING_LEVEL } from '../styles/headings';
   import { setIndexAttrs } from './referenceState';
@@ -13,18 +13,17 @@
   let { open = $bindable(false), editor, pos }: { open?: boolean; editor: Editor | null; pos: number | null } = $props();
 
   const LEADERS = ['.', '-', '_', ''] as const;
+  const leaderName = (l: string) => t().indexDialog.leaders[l === '.' ? 'dots' : l === '-' ? 'dashes' : l === '_' ? 'line' : 'none'];
 
   let dialogEl = $state<HTMLDialogElement | null>(null);
   let kind = $state('toc');
   let title = $state('');
   let maxLevel = $state(5);
   let pageNumbers = $state(true);
-  // A contents' levels without page numbers, offered as one range (Word's `\n 2-3`); a
-  // file's scattered set stays as it is while the range is left alone.
-  let pageless = $state(false);
-  let pagelessFrom = $state(1);
-  let pagelessTo = $state(1);
-  let pagelessOwn: number[] | null = null;
+  // A contents' entry parts per level, as LibreOffice's entry templates set them: the page
+  // number, the fill to it ('*' the index's own) and the heading's chapter number.
+  type Level = { page: boolean; leader: string; number: boolean };
+  let levels = $state<Level[]>([]);
   let leader = $state<string>('.');
   // A contents' links and its additional styles, each feeding entries at its level.
   let links = $state(true);
@@ -51,10 +50,12 @@
     title = node.attrs.title ?? indexTitle(family as Parameters<typeof indexTitle>[0]);
     maxLevel = Number(node.attrs.maxLevel) || 5;
     pageNumbers = node.attrs.pageNumbers !== false;
-    pagelessOwn = pagelessLevels(node.attrs.pagelessLevels);
-    pageless = !!pagelessOwn;
-    pagelessFrom = pagelessOwn?.[0] ?? 1;
-    pagelessTo = pagelessOwn?.[pagelessOwn.length - 1] ?? 1;
+    const pageless = pagelessLevels(node.attrs.pagelessLevels) ?? [];
+    const numberless = pagelessLevels(node.attrs.numberlessLevels) ?? [];
+    const leaders = levelLeaders(node.attrs.levelLeaders);
+    levels = Array.from({ length: MAX_HEADING_LEVEL }, (_, i) => ({
+      page: !pageless.includes(i + 1), leader: leaders?.[i] ?? '*', number: !numberless.includes(i + 1),
+    }));
     leader = node.attrs.leader ?? '';
     links = node.attrs.links !== false;
     sourceStyles = tocSourceStyles(node.attrs.sourceStyles);
@@ -71,10 +72,11 @@
       attrs.links = links;
       const styles = tocSourceStyles(sourceStyles);
       attrs.sourceStyles = styles.length ? styles : null;
-      const from = Math.min(10, Math.max(1, Math.round(pagelessFrom) || 1));
-      const to = Math.min(10, Math.max(from, Math.round(pagelessTo) || from));
-      const kept = pagelessOwn && pagelessOwn[0] === from && pagelessOwn[pagelessOwn.length - 1] === to;
-      attrs.pagelessLevels = pageNumbers && pageless ? (kept ? pagelessOwn : Array.from({ length: to - from + 1 }, (_, i) => from + i)) : null;
+      const shown = levels.slice(0, attrs.maxLevel as number);
+      const off = (key: 'page' | 'number') => shown.flatMap((l, i) => (l[key] ? [] : [i + 1]));
+      attrs.pagelessLevels = pageNumbers && off('page').length ? off('page') : null;
+      attrs.numberlessLevels = off('number').length ? off('number') : null;
+      attrs.levelLeaders = levelLeaders(shown.map((l) => (l.leader === '*' ? null : l.leader)));
     }
     if (kind !== 'bibliography') Object.assign(attrs, { pageNumbers, leader: leader || null });
     // A table's captions are the tables family (ODF's table index); every other counter
@@ -131,20 +133,33 @@
     {/if}
     {#if kind !== 'bibliography'}
       <label class="check"><input type="checkbox" bind:checked={pageNumbers} />{t().ribbon.tocPageNumbers}</label>
-      {#if kind === 'toc'}
-        <div class="row">
-          <label class="check grow"><input type="checkbox" bind:checked={pageless} disabled={!pageNumbers} data-field="pageless" />{t().indexDialog.pageless}</label>
-          <input class="num" type="number" min="1" max="10" step="1" bind:value={pagelessFrom} disabled={!pageNumbers || !pageless} aria-label={t().indexDialog.levelFrom} data-field="pagelessFrom" />
-          <span class="dash">–</span>
-          <input class="num" type="number" min="1" max="10" step="1" bind:value={pagelessTo} disabled={!pageNumbers || !pageless} aria-label={t().indexDialog.levelTo} data-field="pagelessTo" />
-        </div>
-      {/if}
       <label class="row">
         <span>{t().indexDialog.leader}</span>
         <select bind:value={leader} disabled={!pageNumbers}>
-          {#each LEADERS as l (l)}<option value={l}>{t().indexDialog.leaders[l === '.' ? 'dots' : l === '-' ? 'dashes' : l === '_' ? 'line' : 'none']}</option>{/each}
+          {#each LEADERS as l (l)}<option value={l}>{leaderName(l)}</option>{/each}
         </select>
       </label>
+      {#if kind === 'toc'}
+        <div class="levels" role="group" aria-label={t().indexDialog.perLevel}>
+          <span class="muted">{t().indexDialog.perLevel}</span>
+          <div class="grid">
+            <span class="muted">{t().indexDialog.styleLevel}</span>
+            <span class="muted">{t().indexDialog.pageNumber}</span>
+            <span class="muted">{t().indexDialog.leader}</span>
+            <span class="muted">{t().indexDialog.chapterNumber}</span>
+            {#each levels.slice(0, Math.min(MAX_HEADING_LEVEL, Math.max(1, Math.round(maxLevel) || 1))) as l, i (i)}
+              <span>{i + 1}</span>
+              <input type="checkbox" bind:checked={l.page} disabled={!pageNumbers} aria-label={`${t().indexDialog.pageNumber} ${i + 1}`} data-field="page-{i + 1}" />
+              <select bind:value={l.leader} disabled={!pageNumbers || !l.page} aria-label={`${t().indexDialog.leader} ${i + 1}`} data-field="leader-{i + 1}">
+                <option value="*">{t().indexDialog.leaderSame}</option>
+                {#each LEADERS as c (c)}<option value={c}>{leaderName(c)}</option>{/each}
+              </select>
+              <input type="checkbox" bind:checked={l.number} aria-label={`${t().indexDialog.chapterNumber} ${i + 1}`} data-field="number-{i + 1}" />
+            {/each}
+          </div>
+          <span class="muted note">{t().indexDialog.docxLimit}</span>
+        </div>
+      {/if}
     {/if}
     <div class="actions">
       <span class="spacer"></span>
@@ -160,6 +175,8 @@
     flex-direction: column;
     gap: 8px;
     width: 380px;
+    max-height: calc(85vh / var(--zoomed, 1));
+    overflow-y: auto;
     padding: 18px 20px 16px;
     font-family: var(--font-sans);
     font-size: 0.85rem;
@@ -179,8 +196,10 @@
     font: inherit;
   }
   input.num { width: 72px; }
-  .grow { flex: 1; }
-  .dash { color: var(--color-text-muted); }
+  .levels { display: flex; flex-direction: column; gap: 4px; }
+  .grid { display: grid; grid-template-columns: auto auto 1fr auto; gap: 4px 10px; align-items: center; justify-items: start; }
+  .grid select { width: 100%; }
+  .note { font-size: 0.75rem; }
   .styles { display: flex; flex-direction: column; gap: 4px; }
   .muted { color: var(--color-text-muted); }
   .style-row { display: flex; align-items: center; gap: 6px; }

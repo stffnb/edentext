@@ -53,7 +53,7 @@ import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type Con
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
 import { stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookmark';
 import { cleanIndexEntry, EDENTEXT_NS, indexPageText, type IndexEntryAttrs } from '../editor/extensions/indexEntry';
-import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, pagelessLevels, tocSourceStyles } from '../editor/extensions/tableOfContents';
+import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, leaderOfLevel, levelLeaders, pagelessLevels, tocSourceStyles } from '../editor/extensions/tableOfContents';
 import { citationText, isBibType } from '../editor/extensions/bibliographyEntry';
 import { isCitationStyle, rowTemplate, type CitationStyle } from '../utils/citationStyle';
 import { defaultBulletChar, isSymbolFont, symbolFontChar } from '../utils/bulletListTypes';
@@ -1858,7 +1858,7 @@ function replaceColumns(doc: TiptapNode, cols: ColumnsExport[]): TiptapNode {
 // One generated table of contents, collected by replaceTableOfContents and emitted by
 // applyToc. Entries are the cached heading→page rows (the node view keeps them current).
 type TocEntry = { text: string; level: number; page: number; pages?: number[]; see?: string };
-type TocExport = { kind: IndexKind; entries: TocEntry[]; title: string | null; maxLevel: number; leader: string | null; tabPosCm: number | null; pageNumbers: boolean; pageless: number[]; levelStyles: (string | null)[] | null; citationStyle: CitationStyle; columns: ColumnsExport | null; seqCategory: string | null; sourceStyles: { style: string; level: number }[]; links: boolean };
+type TocExport = { kind: IndexKind; entries: TocEntry[]; title: string | null; maxLevel: number; leader: string | null; tabPosCm: number | null; pageNumbers: boolean; pageless: number[]; levelLeaders: (string | null)[] | null; numberless: number[]; levelStyles: (string | null)[] | null; citationStyle: CitationStyle; columns: ColumnsExport | null; seqCategory: string | null; sourceStyles: { style: string; level: number }[]; links: boolean };
 
 // Swap each top-level tableOfContents node for a marker paragraph carrying the TOC
 // sentinel and collect its cached entries. Top-level only (like replacePageBreaks): a
@@ -1893,6 +1893,8 @@ function replaceTableOfContents(doc: TiptapNode, tocs: TocExport[]): TiptapNode 
         tabPosCm: typeof child.attrs?.tabPosCm === 'number' ? child.attrs.tabPosCm : null,
         pageNumbers: child.attrs?.pageNumbers !== false,
         pageless: indexKindOf(child.attrs?.index) === 'toc' ? pagelessLevels(child.attrs?.pagelessLevels) ?? [] : [],
+        levelLeaders: indexKindOf(child.attrs?.index) === 'toc' ? levelLeaders(child.attrs?.levelLeaders) : null,
+        numberless: indexKindOf(child.attrs?.index) === 'toc' ? pagelessLevels(child.attrs?.numberlessLevels) ?? [] : [],
         levelStyles: Array.isArray(child.attrs?.levelStyles) ? (child.attrs!.levelStyles as (string | null)[]) : null,
         citationStyle: isCitationStyle(child.attrs?.citationStyle) ? child.attrs!.citationStyle : 'key',
         seqCategory: typeof child.attrs?.seqCategory === 'string' && child.attrs.seqCategory ? child.attrs.seqCategory : null,
@@ -6325,21 +6327,25 @@ function tocXml(toc: TocExport, index: number, bibTypes: string[]): string {
   const spec = ODF_INDEX[toc.kind];
   const title = toc.title ?? INDEX_TITLES[toc.kind];
   const name = `${spec.docName}${index + 1}`;
-  const stop =
-    `<text:index-entry-tab-stop style:type="right"` +
-    `${toc.tabPosCm ? ` style:position="${toc.tabPosCm}cm"` : ''}` +
-    `${toc.leader ? ` style:leader-char="${escapeXml(toc.leader)}"` : ''}/>`;
+  const stop = (level: number) => {
+    const leader = leaderOfLevel(toc.leader, toc.levelLeaders, level);
+    return `<text:index-entry-tab-stop style:type="right"` +
+      `${toc.tabPosCm ? ` style:position="${toc.tabPosCm}cm"` : ''}` +
+      `${leader ? ` style:leader-char="${escapeXml(leader)}"` : ''}/>`;
+  };
   // An index with no page numbers has nothing to lead to either, so the stop goes with
-  // them — that pair is what LibreOffice's own dialog switches off together.
-  const pageCol = toc.pageNumbers ? `${stop}<text:index-entry-page-number/>` : '';
-  // A page-less level's template names neither, as LibreOffice's per-level dialog writes it.
-  const pageOf = (level: number) => (toc.pageless.includes(level) ? '' : pageCol);
+  // them — that pair is what LibreOffice's own dialog switches off together. A page-less
+  // level's template names neither, as LibreOffice's per-level dialog writes it.
+  const pageOf = (level: number) => (toc.pageNumbers && !toc.pageless.includes(level) ? `${stop(level)}<text:index-entry-page-number/>` : '');
+  // Where some levels leave their chapter number out, the others name it, as
+  // LibreOffice's default template does; otherwise the template stays as it was.
+  const chapterOf = (level: number) => (toc.numberless.length && !toc.numberless.includes(level) ? '<text:index-entry-chapter text:display="number"/>' : '');
   // index-entry-link-start/-end are admitted in table-of-content templates only —
   // in the figure/table/alphabetical templates they are a schema violation.
   const links = toc.kind === 'toc' && toc.links;
   const entry = (levelAttr: string, style: string, level = 1) =>
     `<text:${spec.el}-entry-template${levelAttr} text:style-name="${style}">` +
-    `${links ? '<text:index-entry-link-start/>' : ''}<text:index-entry-text/>${pageOf(level)}` +
+    `${links ? '<text:index-entry-link-start/>' : ''}${chapterOf(level)}<text:index-entry-text/>${pageOf(level)}` +
     `${links ? '<text:index-entry-link-end/>' : ''}` +
     `</text:${spec.el}-entry-template>`;
   // An alphabetical index is fed by its marks, nests by their keys, and merges the pages of

@@ -2082,6 +2082,19 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
       delete attrs.pageNumbers;
       attrs.pagelessLevels = without.sort((a, b) => a - b);
     }
+    // A level's own leader, where its stop's differs from the first one's.
+    const own: (string | null)[] = [];
+    for (const t of listed) {
+      const st = t.getElementsByTagNameNS(NS.style, 'index-entry-tab-stop')[0] ?? t.getElementsByTagNameNS(NS.text, 'index-entry-tab-stop')[0];
+      const mine = st ? normalizeLeader(st.getAttributeNS(NS.style, 'leader-char')) : leader;
+      if (mine !== leader) own[levelOf(t) - 1] = mine ?? '';
+    }
+    if (own.length) attrs.levelLeaders = Array.from(own, (l) => l ?? null);
+    // The chapter number: where some levels name it, the others leave it out.
+    const numbered = listed.filter((t) => t.getElementsByTagNameNS(NS.text, 'index-entry-chapter')[0]);
+    if (numbered.length && numbered.length < listed.length) {
+      attrs.numberlessLevels = listed.filter((t) => !numbered.includes(t)).map(levelOf).sort((a, b) => a - b);
+    }
   }
   if (levelStyles.some(Boolean)) attrs.levelStyles = Array.from(levelStyles, (s) => s ?? null);
   // The index's own section style may lay its rows out in columns.

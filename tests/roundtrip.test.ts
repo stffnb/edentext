@@ -2463,6 +2463,35 @@ describe('Leg 20b: a contents with page-less levels', () => {
   });
 });
 
+describe('Leg 20c: a contents\' entry parts per level', () => {
+  const doc = (attrs: Record<string, unknown>): N => ({ type: 'doc', content: [
+    { type: 'tableOfContents', attrs: { index: 'toc', title: null, maxLevel: 3, leader: '.', ...attrs, entries: [
+      { text: 'Part', level: 1, page: 1 }, { text: 'Chapter', level: 2, page: 2 }, { text: 'Section', level: 3, page: 2 },
+    ] } },
+    H({ level: 1 }, T('Part')), H({ level: 2 }, T('Chapter')), H({ level: 3 }, T('Section')),
+  ] });
+  const look = (back: N) => {
+    const a = back.content.find((n: N) => n.type === 'tableOfContents')?.attrs ?? {};
+    return JSON.stringify(['leader' in a ? a.leader : '.', a.levelLeaders ?? null, a.numberlessLevels ?? null]);
+  };
+  const cases: [string, Record<string, unknown>, string, string][] = [
+    // attrs, ODT back, DOCX back (Word regenerates the chapter number on every level)
+    ['own leaders', { levelLeaders: [null, '', '_'] }, '[".",[null,"","_"],null]', '[".",[null,"","_"],null]'],
+    ['no leader at all', { leader: null }, '[null,null,null]', '[null,null,null]'],
+    ['numberless levels', { numberlessLevels: [2, 3] }, '[".",null,[2,3]]', '[".",null,null]'],
+  ];
+  for (const [name, attrs, odt, docx] of cases) {
+    it(`ODT: ${name}`, async () => {
+      const back = importOdt(await buildOdt(doc(attrs), margins, 'portrait')).content as N;
+      check(name, look(back) === odt, look(back));
+    });
+    it(`DOCX: ${name}`, async () => {
+      const back = importDocx(await buildDocx(doc(attrs), margins, 'portrait')).content as N;
+      check(name, look(back) === docx, look(back));
+    });
+  }
+});
+
 describe('Leg 21: page background, page border and watermark', () => {
   const decor = {
     background: '#fff5c8',

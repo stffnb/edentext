@@ -13,6 +13,7 @@ import { t } from '../../i18n/i18n.svelte';
 import { Selection, type Transaction } from '@tiptap/pm/state';
 import type { NodeType, ResolvedPos } from '@tiptap/pm/model';
 import { splitListAt } from './listStyle';
+import { normalizeLeader } from './tabStops';
 import { inNote } from './notes';
 import type { EditorView } from '@tiptap/pm/view';
 import { pageOfElement, topInEditor, scheduleFieldRound, isSplitPane, FORCE_PAGE_RECALC, type FieldWrite, type PageGrid, type VMargins } from './pageBreaks';
@@ -81,6 +82,24 @@ export function pagelessLevels(value: unknown): number[] | null {
   if (!Array.isArray(value)) return null;
   const levels = [...new Set(value.map((v) => Math.round(Number(v))).filter((l) => l >= 1 && l <= MAX_HEADING_LEVEL))].sort((a, b) => a - b);
   return levels.length ? levels : null;
+}
+
+/**
+ * A contents' leaders per level where they differ from the index's own, cleaned:
+ * '' is none, null the index's. Null where no level has its own.
+ */
+export function levelLeaders(value: unknown): (string | null)[] | null {
+  if (!Array.isArray(value)) return null;
+  const out = Array.from({ length: Math.min(MAX_HEADING_LEVEL, value.length) }, (_, i) =>
+    (value[i] === '' ? '' : normalizeLeader(value[i])));
+  while (out.length && out[out.length - 1] == null) out.pop();
+  return out.length ? out : null;
+}
+
+/** The leader a level's rows run to their page number with; null is none. */
+export function leaderOfLevel(leader: string | null, own: (string | null)[] | null, level: number): string | null {
+  const mine = own?.[level - 1];
+  return mine == null ? leader : mine || null;
 }
 
 // The additional styles of a table of contents, cleaned: a name and a level 1…10 each.
@@ -152,6 +171,23 @@ export const TableOfContents = Node.create({
         default: null as number[] | null,
         parseHTML: el => pagelessLevels((el as HTMLElement).getAttribute('data-toc-pageless')?.split(',')),
         renderHTML: attrs => (pagelessLevels(attrs.pagelessLevels) ? { 'data-toc-pageless': pagelessLevels(attrs.pagelessLevels)!.join(',') } : {}),
+      },
+      // A contents' leader per level where it is not `leader` (ODF's per-level entry
+      // template, the tab stop of each Word row); see levelLeaders.
+      levelLeaders: {
+        default: null as (string | null)[] | null,
+        parseHTML: el => {
+          try { return levelLeaders(JSON.parse((el as HTMLElement).getAttribute('data-toc-leaders') ?? 'null')); }
+          catch { return null; }
+        },
+        renderHTML: attrs => (levelLeaders(attrs.levelLeaders) ? { 'data-toc-leaders': JSON.stringify(levelLeaders(attrs.levelLeaders)) } : {}),
+      },
+      // A contents' levels whose entries leave out their heading's chapter number (an ODF
+      // level template without index-entry-chapter); null = every level shows it.
+      numberlessLevels: {
+        default: null as number[] | null,
+        parseHTML: el => pagelessLevels((el as HTMLElement).getAttribute('data-toc-numberless')?.split(',')),
+        renderHTML: attrs => (pagelessLevels(attrs.numberlessLevels) ? { 'data-toc-numberless': pagelessLevels(attrs.numberlessLevels)!.join(',') } : {}),
       },
       // The named paragraph style of each level's entries (ODF's per-level entry
       // template). The rows carry it as data-style, so the document stylesheet gives
@@ -408,11 +444,12 @@ class TocView {
     const doc = this.editor.state.doc;
     const numbers = headingNumbers(doc, styleSheet().outline);
     const extra = new Map(tocSourceStyles(this.node()?.attrs?.sourceStyles).map((s) => [s.style, s.level]));
+    const numberless = pagelessLevels(this.node()?.attrs?.numberlessLevels);
     doc.descendants((node, pos) => {
       if (node.type.name === 'heading') {
         const text = blockText(node);
         const level = Math.min(MAX_HEADING_LEVEL, (node.attrs.level as number) ?? 1);
-        if (text && level <= max) out.push({ text: (numbers.get(pos)?.label ?? '') + text, level, pos });
+        if (text && level <= max) out.push({ text: (numberless?.includes(level) ? '' : numbers.get(pos)?.label ?? '') + text, level, pos });
       } else if (node.type.name === 'paragraph' && extra.has(node.attrs.styleName)) {
         const text = blockText(node);
         if (text) out.push({ text, level: extra.get(node.attrs.styleName)!, pos });
@@ -636,7 +673,8 @@ class TocView {
 
     const noPage = indexKindOf(this.node()?.attrs?.index) === 'bibliography'
       || this.node()?.attrs?.pageNumbers === false;
-    const fill = !noPage && typeof this.node()?.attrs?.leader === 'string' ? String(this.node()!.attrs.leader) : '';
+    const leader = typeof this.node()?.attrs?.leader === 'string' ? String(this.node()!.attrs.leader) : null;
+    const ownLeaders = indexKindOf(this.node()?.attrs?.index) === 'toc' ? levelLeaders(this.node()?.attrs?.levelLeaders) : null;
     const levelStyles = this.node()?.attrs?.levelStyles as (string | null)[] | null | undefined;
     const pageless = indexKindOf(this.node()?.attrs?.index) === 'toc' ? pagelessLevels(this.node()?.attrs?.pagelessLevels) : null;
     let host = this.dom;
@@ -663,15 +701,16 @@ class TocView {
       if (noPage || (e.pages?.length === 0 && !e.see) || pageless?.includes(e.level)) {
         row.append(text);
       } else {
-        const leader = document.createElement('span');
-        leader.className = 'toc-leader';
+        const filler = document.createElement('span');
+        filler.className = 'toc-leader';
         // Real fill characters, as a word processor draws them: they scale with the font
         // and reach the PDF as text. The row clips whatever the gap has no room for.
-        leader.textContent = fill.repeat(fill ? LEADER_DOTS : 0);
+        const fill = leaderOfLevel(leader, ownLeaders, e.level) ?? '';
+        filler.textContent = fill.repeat(fill ? LEADER_DOTS : 0);
         const page = document.createElement('span');
         page.className = 'toc-page';
         page.textContent = indexPageText(e);
-        row.append(text, leader, page);
+        row.append(text, filler, page);
       }
       row.addEventListener('mousedown', ev => {
         ev.preventDefault();

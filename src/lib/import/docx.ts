@@ -573,16 +573,24 @@ function documentLanguage(run: RunProps, body: Element, warnings: Set<string>): 
 // An index row runs its page number out to a right tab stop, and the dots in between are
 // that stop's leader. The field opens on its own first row, so the look sits on the very
 // paragraph the node is built from.
-function tocRowTab(el: Element, ctx: Ctx): { leader?: string; tabPosCm?: number } {
+function rowStop(el: Element) {
   const tabs = fc(fc(el, 'pPr'), 'tabs');
-  const stop = tabs ? readTabStops(tabs).find((t) => t.align === 'right') : undefined;
+  return tabs ? readTabStops(tabs).find((t) => t.align === 'right') : undefined;
+}
+
+function tocRowTab(el: Element, ctx: Ctx): { leader?: string | null; tabPosCm?: number } {
+  const stop = rowStop(el);
   if (!stop) return {};
   // A stop at the text width (or the column's, in columns) is where a row's number lands
   // anyway, so it names no position of its own — the ODF side suppresses it the same way.
   const columnCm = columnWidthCm(ctx);
   const own = stop.pos > 0 && Math.abs(stop.pos - ctx.contentWidthCm) > 0.05 && Math.abs(stop.pos - columnCm) > 0.05;
-  return { ...(stop.leader ? { leader: stop.leader } : {}), ...(own ? { tabPosCm: stop.pos } : {}) };
+  // A stop without one is an index whose rows have no fill; dots are the attr's default.
+  return { ...(stop.leader === '.' ? {} : { leader: stop.leader ?? null }), ...(own ? { tabPosCm: stop.pos } : {}) };
 }
+
+// A contents row's own leader, which rankRowLevels turns into its level's.
+const rowLeaders = new WeakMap<TocEntry, string | null>();
 
 // The width of one column of the section being read: the text width outside columns.
 function columnWidthCm(ctx: Ctx): number {
@@ -784,6 +792,15 @@ function rankRowLevels(node: Node): void {
       const at = rowIndents.get(e);
       if (at != null) e.level = Math.min(MAX_HEADING_LEVEL, indents.indexOf(at) + 1);
     }
+    // A level whose rows lead otherwise than the index: the first such row's leader.
+    const base = 'leader' in node.attrs ? node.attrs.leader : '.';
+    const own: (string | null)[] = [];
+    for (const e of entries) {
+      const mine = rowLeaders.get(e);
+      if (mine === undefined || mine === base || own[e.level - 1] != null) continue;
+      own[e.level - 1] = mine ?? '';
+    }
+    if (own.length) node.attrs.levelLeaders = Array.from(own, (l) => l ?? null);
   }
   for (const c of node.content ?? []) rankRowLevels(c);
 }
@@ -996,6 +1013,8 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
         const entry = into ? cachedIndexEntry(row, ctx, into.kind, into.pages) : null;
         if (entry) {
           into!.entries.push(entry);
+          const stop = into!.kind === 'toc' ? rowStop(row) : undefined;
+          if (stop) rowLeaders.set(entry, stop.leader ?? null);
           // The gap is the one of the section the rows land in, which Word wraps them in.
           const a = into!.node.attrs!;
           if (a.columns && a.columnGapCm == null && ctx.sectionCols?.count === a.columns) a.columnGapCm = ctx.sectionCols.gapCm;

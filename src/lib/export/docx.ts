@@ -43,7 +43,7 @@ import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type Con
 import { sanitizeBookmarkName, stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookmark';
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
 import { cleanIndexEntry, indexPageText } from '../editor/extensions/indexEntry';
-import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, pagelessLevels, tocSourceStyles } from '../editor/extensions/tableOfContents';
+import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, leaderOfLevel, levelLeaders, pagelessLevels, tocSourceStyles } from '../editor/extensions/tableOfContents';
 import { bibSources, citationText, DOCX_BIB_FIELD, DOCX_SOURCE_TYPE, type BibSource } from '../editor/extensions/bibliographyEntry';
 import { DOCX_STYLE_NAME, isCitationStyle, type CitationStyle } from '../utils/citationStyle';
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
@@ -4111,7 +4111,11 @@ function indexFieldParagraphs(node: TiptapNode, kind: IndexKind, maxLevel: numbe
     }),
   }));
   const noPage = kind === 'bibliography' || noPages;
-  const leader = DOCX_LEADER[String(a.leader ?? '')];
+  // Each row's stop carries its level's leader, which is how a Word file keeps one per level.
+  const ownLeaders = kind === 'toc' ? levelLeaders(a.levelLeaders) : null;
+  // A node without the attr has its default; null is an index without fill.
+  const base = 'leader' in a ? (typeof a.leader === 'string' ? a.leader : null) : '.';
+  const leaderOf = (level: number) => DOCX_LEADER[String(leaderOfLevel(base, ownLeaders, level) ?? '')];
   // In columns the rows end at their column's edge.
   const cols = indexColumns(node);
   const rowWidthCm = cols ? (contentWidthCm - cols.gapCm * (cols.count - 1)) / cols.count : contentWidthCm;
@@ -4138,7 +4142,7 @@ function indexFieldParagraphs(node: TiptapNode, kind: IndexKind, maxLevel: numbe
     indent: own(e.level) || e.level === 1 ? undefined : { left: cmToTwip(0.5 * (e.level - 1)) },
     // Written even with no page number running to it: it is where the row's leader is
     // kept, and a stop no tab reaches changes nothing on the page.
-    tabStops: [{ type: TabStopType.RIGHT, position: cmToTwip(tabCm), ...(leader ? { leader } : {}) }],
+    tabStops: [{ type: TabStopType.RIGHT, position: cmToTwip(tabCm), ...(leaderOf(e.level) ? { leader: leaderOf(e.level) } : {}) }],
     children: [
       ...(i === 0 ? open : []),
       ...e.text.split('\n').flatMap((line, li) => line.split('\t').flatMap((part, ti) => [

@@ -273,6 +273,8 @@ const SCHEMA: Record<string, Entry> = {
   'tableOfContents.columnGapCm': IMPORT,
   'tableOfContents.pageNumbers': IMPORT,
   'tableOfContents.pagelessLevels': IMPORT,
+  'tableOfContents.levelLeaders': IMPORT,
+  'tableOfContents.numberlessLevels': IMPORT,
   'tableOfContents.levelStyles': IMPORT,
   'tableOfContents.citationStyle': same('bibliographyEntry'),
   'tableOfContents.entries': na('built from the headings'),

@@ -1837,7 +1837,7 @@ describe('the look a document carries', () => {
       entries: [{ text: 'Illustration 1: One', level: 1, page: 2 }],
     } }] } as any;
     const toc = walk(importDocx(await buildDocx(doc, undefined, undefined, undefined, undefined, undefined, sheet)).content as N, 'tableOfContents')[0];
-    expect(toc.attrs.leader).toBe('.');
+    expect(toc.attrs.leader ?? '.').toBe('.'); // the attr's default stays implicit
     expect(toc.attrs.tabPosCm).toBe(12);
     expect(toc.attrs.levelStyles?.[0]).toBe('Illustration Index 1');
   });
@@ -1849,7 +1849,7 @@ describe('the look a document carries', () => {
     } }] } as any;
     const toc = walk(importDocx(await buildDocx(doc)).content as N, 'tableOfContents')[0];
     expect(toc.attrs.pageNumbers).toBe(false);
-    expect(toc.attrs.leader).toBe('.');
+    expect(toc.attrs.leader ?? '.').toBe('.'); // the attr's default stays implicit
   });
 
   it('blanks a later section instead of repeating the header above it', async () => {
