@@ -240,10 +240,12 @@ export const STROKED = {
     'M4 5h3.2M4 8h3.2M4 11h3.2',
     'M8.8 5H12M8.8 8H12M8.8 11H12',
   ],
-  image: ['M2 3.25h12v9.5H2z', 'M2 10.5 5.75 7l3 2.75L11 7.5l3 3', 'M10.6 6.4a1.1 1.1 0 1 0 0-2.2 1.1 1.1 0 0 0 0 2.2z'],
+  // The frame drawn last, over the landscape's ends.
+  image: ['M2 10.5 5.75 7l3 2.75L11 7.5l3 3', 'M10.6 6.4a1.1 1.1 0 1 0 0-2.2 1.1 1.1 0 0 0 0 2.2z', 'M2 3.25h12v9.5H2z'],
   textBox: ['M1.75 4h12.5v8H1.75z', 'M5 6.5h6M5 9h4'],
   // Three columns standing on an axis.
-  chart: ['M2 14h12', 'M3.75 14V8.5h2.5V14', 'M6.75 14V3.5h2.5V14', 'M9.75 14V6.5h2.5V14'],
+  // The baseline drawn last, unbroken over the bars' feet.
+  chart: ['M3.75 14V8.5h2.5V14', 'M6.75 14V3.5h2.5V14', 'M9.75 14V6.5h2.5V14', 'M2 14h12'],
   link: ['M6.6 9.4 9.4 6.6', 'M7.4 4.4 9 2.8a2.7 2.7 0 0 1 3.8 3.8l-1.6 1.6', 'M8.6 11.6 7 13.2a2.7 2.7 0 0 1-3.8-3.8l1.6-1.6'],
   bookmark: ['M4 2.25h8v11.5L8 10.5l-4 3.25z'],
   crossRef: ['M2.5 3.5h6M2.5 6.5h4M2.5 9.5h5', 'M8.5 12.5h5M11 10l2.5 2.5L11 15'],
@@ -334,8 +336,8 @@ export const TINTS: Partial<Record<IconName, Tint>> = {
   wrapBehind: { of: 'arrange', stroke: [0] },
   wrapFront: { of: 'arrange', fill: [0] },
   textBox: { of: 'shape', stroke: [0] },
-  image: { of: 'picture', stroke: [1] },
-  chart: { of: 'chart', stroke: [1, 2, 3] },
+  image: { of: 'picture', stroke: [0] },
+  chart: { of: 'chart', stroke: [0, 1, 2] },
   headerRow: { of: 'table', stroke: [2] },
   firstColumn: { of: 'table', stroke: [2] },
   repeatHeader: { of: 'table', wash: [0] },
