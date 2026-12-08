@@ -9,6 +9,7 @@ import { createServer } from 'node:http';
 import { chromium } from 'playwright-core';
 import { zipSync, strToU8 } from 'fflate';
 import { ROOT, MOD, checker, collectErrors, previewServer, openApp, settle, answerUnsaved } from '../browser.mjs';
+import { lowContrast as lowContrastIn, sweepChrome } from './chrome.mjs';
 
 const PORT = +(process.env.DOM_PORT ?? 4185);
 const { check, failures } = checker();
@@ -2574,46 +2575,7 @@ try {
     const ed = document.querySelector('.tiptap').editor;
     ed.state.doc.descendants((n, p) => { if (n.type.name === 'textBox') ed.commands.setNodeSelection(p); });
   });
-  const lowContrast = (where) => page.evaluate((where) => {
-    const rgb = (c) => {
-      const v = (c.match(/[\d.]+/g) ?? []).map(Number);
-      return c.startsWith('color(') ? [...v.slice(0, 3).map((x) => x * 255), v[3] ?? 1] : [...v.slice(0, 3), v[3] ?? 1];
-    };
-    const lum = (c) => c.slice(0, 3).reduce((sum, v, i) => {
-      v /= 255;
-      return sum + [0.2126, 0.7152, 0.0722][i] * (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-    }, 0);
-    const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
-    const backdrop = (el) => {
-      for (let e = el; e; e = e.parentElement) { const c = rgb(getComputedStyle(e).backgroundColor); if (c.length === 4 && c[3] > 0.5) return c; }
-      return [255, 255, 255, 1];
-    };
-    const shown = (el) => {
-      const r = el.getBoundingClientRect();
-      if (r.width < 2 || r.height < 2 || getComputedStyle(el).visibility === 'hidden') return false;
-      for (let e = el; e; e = e.parentElement) if (parseFloat(getComputedStyle(e).opacity) < 0.6) return false;
-      return true;
-    };
-    const out = [];
-    // The column previews' page frame is a hairline on purpose, in every theme, and a text
-    // effect's sample letter (also a WordArt tile's) is in the colours the effect gives the document's text.
-    for (const el of document.querySelectorAll('body *:not(.paper *, .col-preview > rect:first-child, .fx-sample)')) {
-      if (!shown(el)) continue;
-      let fg;
-      if (el instanceof SVGGeometryElement) {
-        const cs = getComputedStyle(el);
-        if (cs.stroke === 'none' && cs.fill === 'none') continue;
-        fg = rgb(cs.stroke !== 'none' ? cs.stroke : cs.fill);
-      } else if ([...el.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim())) {
-        fg = rgb(getComputedStyle(el).color);
-      } else continue;
-      if (fg.length < 4 || fg[3] < 0.5) continue;
-      const r = ratio(fg, backdrop(el instanceof SVGElement ? el.closest('svg').parentElement : el));
-      const named = el.closest('[aria-label],[title]');
-      if (r < 2) out.push(`${where}: ${named?.getAttribute('aria-label') || named?.title || el.textContent.trim().slice(0, 30)} (${r.toFixed(2)})`);
-    }
-    return out;
-  }, where);
+  const lowContrast = (where) => page.evaluate(lowContrastIn, [where]);
   const contrastFaults = new Set();
   for (const tab of await page.$$eval('.ribbon-tab', (els) => els.map((e) => e.textContent.trim()))) {
     await selectBox();
@@ -3617,6 +3579,10 @@ try {
       `a document dropped on the page opens as File ▸ Open does, the app stays (${JSON.stringify({ asked, ...doc, ...opened })})`);
     await dp.close();
   }
+
+  // The chrome sweep (chrome.mjs), on a dev server of its own beside the preview: every
+  // control, menu entry and window in each selection context, and the hidden features.
+  await sweepChrome({ port: PORT + 1, check });
 
 } catch (err) {
   const at = (err.stack ?? '').split('\n').filter((l) => l.includes('dom/run.mjs')).map((l) => l.trim().replace(/^at /, '')).join(' ← ');

@@ -19,6 +19,16 @@ break and its undo — which is the only test `src/lib/components/**` has. Last,
 every ribbon menu in the dark theme and fails on a glyph or label within 2:1 of the colour
 behind it — a colour a control fixed instead of taking the theme's. `openApp` gives
 `browser.close` a 10 s deadline: Chromium can leave it unanswered after the page grid.
+It ends with the **chrome sweep** (`tests/dom/chrome.mjs`, alone: `DOM_PORT=n node
+tests/dom/chrome.mjs [context|features|windows]`, `SWEEP_LOG=1|2` for detail), on a dev
+server at `DOM_PORT+1` so the page imports the command index: with the hidden features off
+none of their commands is in the ribbon, its menus, the context menu or the search, and on
+the search offers each; every dialog, pane and menu of its list, each tab of it, in en/dark,
+de/light and ar/dark has nothing cut off by its box, no unfilled label and nothing under 2:1;
+and in eight selection contexts every visible control, each menu entry the search reaches
+(`via`), each context menu entry and each entry of a frame's floating toolbar menus runs
+with no page or console error, closes on Escape with the keys not on the body, leaves a
+document the schema accepts and undoes back to it. Its skip list is what leaves the page.
 
 `npm run test:layout` and `npm run test:monkey` run against the dev server (Vite serves
 TypeScript, so a page imports `src/` and `tests/` modules directly). A dev server `devServer`
