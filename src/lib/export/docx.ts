@@ -1029,10 +1029,10 @@ function sequenceFieldParts(node: TiptapNode): { instr: string; text: string; ch
 
 function sequenceField(node: TiptapNode): Inline[] {
   const { instr, text, chapter } = sequenceFieldParts(node);
-  if (!chapter) return [new SimpleField(instr, text)];
+  if (!chapter) return [new StyledField(instr, text, node.marks)];
   const out: Inline[] = [new StyledField(chapter.instr, chapter.text, node.marks)];
   if (chapter.sep) out.push(new TextRun({ text: chapter.sep, ...runPropsFromMarks(node.marks) }));
-  out.push(new SimpleField(instr, text));
+  out.push(new StyledField(instr, text, node.marks));
   return out;
 }
 
@@ -1070,7 +1070,7 @@ function crossRefInstr(attrs: Record<string, unknown> | undefined): string {
 }
 
 function crossRefField(node: TiptapNode): SimpleField {
-  return new SimpleField(lockInstr(crossRefInstr(node.attrs), node.attrs?.locked), String(node.attrs?.text ?? ''));
+  return new StyledField(lockInstr(crossRefInstr(node.attrs), node.attrs?.locked), String(node.attrs?.text ?? ''), node.marks);
 }
 
 // The Word ids of every comment on a run: ranges overlap, as bookmarks' do.
@@ -1226,7 +1226,7 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
       if (identifier) {
         addDocSource({ identifier, type: String(node.attrs?.type ?? 'misc'), fields: (node.attrs?.fields ?? {}) as Record<string, string> });
         const shown = String(node.attrs?.text || citationText(identifier));
-        out.push(new SimpleField(`CITATION "${docxTag(identifier)}"`, shown));
+        out.push(new StyledField(`CITATION "${docxTag(identifier)}"`, shown, node.marks));
       }
     } else if (node.type === FORMULA_CELL) {
       // Word keeps a table formula in a field inside the cell, where ODF puts it on
