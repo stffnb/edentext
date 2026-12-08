@@ -359,6 +359,13 @@ function tocBlock(r: Rng): N {
   // One bibliography per doc with a Word-nameable style: DOCX keeps a single document
   // citation style (b:Sources StyleName), and it has no name for LibreOffice's
   // cite-by-key (the export writes APA for it), so 'key' survives only the ODT leg.
+  // the contents' own settings per level and its link switch
+  const f = featRng;
+  if (kind === 'toc') {
+    if (maybe(f, 0.15)) attrs.links = false;
+    if (maybe(f, 0.15)) attrs.pagelessLevels = [2, 3];
+    if (maybe(f, 0.1)) attrs.pageNumbers = false;
+  }
   if (kind === 'bibliography') {
     bibIndex = true;
     attrs.citationStyle = pick(r, ['numbered', 'apa', 'mla', 'chicago']);
@@ -428,6 +435,14 @@ function list(r: Rng, kind: 'bulletList' | 'orderedList', depth: number,
       const nested = styleKinds ? styleKinds[depth + 1] : pick(r, ['bulletList', 'orderedList'] as const);
       kids.push(list(r, nested, depth + 1, styleKinds));
     }
+    // An item all of whose text hides keeps no line and no label.
+    if (maybe(featRng, 0.06)) {
+      for (const run of kids[0].content ?? []) {
+        if (run.type !== 'text') continue;
+        const ts = run.marks?.find((m: N) => m.type === 'textStyle');
+        if (ts) ts.attrs.hidden = true; else run.marks = [...(run.marks ?? []), { type: 'textStyle', attrs: { hidden: true } }];
+      }
+    }
     return { type: 'listItem', content: kids };
   });
   // A common marker format also drops the name (the one <text:list> reference carries
@@ -452,6 +467,8 @@ function list(r: Rng, kind: 'bulletList' | 'orderedList', depth: number,
     }
     // Never a depth-default bullet (•/◦/▪), which the importers suppress to null.
     if (kind === 'bulletList' && maybe(r, 0.2)) attrs.bulletChar = pick(r, ['❖', '✓', '➢']);
+    // a picture as the bullet, which replaces the char
+    if (kind === 'bulletList' && maybe(featRng, 0.12)) { attrs.bulletImage = { src: PNG, width: pick(featRng, [8, 12.5]), height: 8 }; delete attrs.bulletChar; }
     // the text around a number, on the plain decimal form (list-io.test.ts has the rest)
     if (kind === 'orderedList' && depth === 0 && !attrs.listStyleType && maybe(lookRng, 0.2)) {
       Object.assign(attrs, pick(lookRng, [{ numPrefix: 'Step ', numSuffix: ':' }, { numPrefix: '§ ', numSuffix: '' }]));
@@ -577,6 +594,8 @@ export function genDoc(r: Rng, styleNames: string[] = []): N {
     const body: N[] = [{ type: 'text', text: `Note body ${id}` }];
     if (maybe(r, 0.15)) bookmark(body);
     notes.push({ type: 'note', attrs: { id, kind, label, text }, content: body });
+    // a note of several paragraphs: further `note` blocks of its id
+    if (maybe(featRng, 0.2)) notes.push({ type: 'note', attrs: { id, kind, label: null, text: '' }, content: [{ type: 'text', text: `More of ${id}` }] });
     return { type: 'noteRef', attrs: { id, kind, text } };
   };
   for (let i = int(r, 1, 6); i > 0; i--) {
