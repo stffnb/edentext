@@ -2486,6 +2486,8 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
     foreign: boolean;
     start: number;
     wrapper: Element | null;
+    // w:fldLock: the field keeps its result whatever an update finds.
+    locked: boolean;
   };
   const fields: FieldFrame[] = [];
   // The wrappers (revision, link, smart tag) being walked, innermost last.
@@ -2649,7 +2651,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
           if (t === 'begin') {
             const outer = fields[fields.length - 1];
             if (outer?.mode === 'instr') outer.nested = true;
-            fields.push({ instr: '', mode: 'instr', live: null, kind: null, resultText: '', ff: fc(child, 'ffData'), button: false, nested: false, foreign: false, start: 0, wrapper: null });
+            fields.push({ instr: '', mode: 'instr', live: null, kind: null, resultText: '', ff: fc(child, 'ffData'), button: false, nested: false, foreign: false, start: 0, wrapper: null, locked: fieldLocked(child) });
           } else if (t === 'separate') {
             const f = fields[fields.length - 1];
             if (!f || f.mode !== 'instr') break;
@@ -2700,6 +2702,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
             else if (f.kind === 'shown') node = { ...f.live!, attrs: { ...f.live!.attrs, text: f.resultText } };
             else if (f.foreign) foreignFieldAt(f, marks);
             else if (!ctx.zone) node = indexEntryFromInstr(instr);
+            if (node && f.locked) node = lockedField(node, f.resultText);
             const into = sink();
             // A field inside another's instruction or live result counts as its text there.
             if (into) { if (f.kind && f.resultText) sinkText(into, f.resultText); }
@@ -2769,13 +2772,15 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
   // A field the editor has no model for becomes one atom over its result, kept with its
   // instruction — where that result is plain text with the same changes, comments and
   // bookmarks throughout; anything else in it stays as it is, shown as the file cached it.
-  const foreignFieldAt = (f: { instr: string; start: number; wrapper: Element | null }, marks: Mark[]) => {
+  const foreignFieldAt = (f: { instr: string; start: number; wrapper: Element | null; locked: boolean }, marks: Mark[]) => {
     const runs = out.slice(f.start);
     if (!runs.length) { if (keepsEmpty(f.instr)) out.push(foreignFieldNode(f.instr, '', marks)); return; }
     if (f.wrapper !== (wrappers[wrappers.length - 1] ?? null)) return;
     const frame = (n: Node) => JSON.stringify((n.marks ?? []).filter((m) => FIELD_FRAME_MARKS.has(m.type)));
     if (!runs.every((n) => n.type === 'text' && frame(n) === frame(runs[0]))) return;
-    out.splice(f.start, runs.length, foreignFieldNode(f.instr, runs.map((n) => n.text).join(''), runs[0].marks ?? []));
+    const text = runs.map((n) => n.text).join('');
+    const node = foreignFieldNode(f.instr, text, runs[0].marks ?? []);
+    out.splice(f.start, runs.length, f.locked ? lockedField(node, text) : node);
   };
 
   // A simple field the editor models as one node, else null: its shown value is body text.
@@ -2883,7 +2888,9 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
       }
       case 'fldSimple': {
         // A field collapsed to one node drops its runs, never the ranges opened or closed in them.
-        const node = fieldNode(el);
+        const locked = fieldLocked(el);
+        const plain = fieldNode(el);
+        const node = plain && locked ? lockedField(plain, el.textContent ?? '') : plain;
         const instr = el.getAttributeNS(W, 'instr') ?? '';
         const button = node ? null : buttonFieldFromInstr(instr);
         if (node) { out.push(node); trackRanges(el, ctx); }
@@ -2895,7 +2902,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
           const foreign = !button && href === undefined && !sink() && isForeignInstr(instr);
           const start = out.length, wrapper = wrappers[wrappers.length - 1] ?? null;
           handleRuns(el, linkHref ?? href);
-          if (foreign) foreignFieldAt({ instr, start, wrapper }, runMarks(el, linkHref));
+          if (foreign) foreignFieldAt({ instr, start, wrapper, locked }, runMarks(el, linkHref));
         }
         break;
       }
@@ -3039,6 +3046,20 @@ function buttonFieldFromInstr(instr: string): { href?: string; text: string } | 
 // The marks a foreign field's runs must share to be one atom: what the document records
 // about the text rather than how it looks.
 const FIELD_FRAME_MARKS = new Set(['insertion', 'deletion', 'formatChange', 'comment', 'bookmark', 'link']);
+
+// w:fldLock on a w:fldSimple or a field's begin w:fldChar.
+function fieldLocked(el: Element): boolean {
+  const v = el.getAttributeNS(W, 'fldLock');
+  return v === 'true' || v === '1' || v === 'on';
+}
+
+// A locked field keeps the result it shows: a reference or document field its cached
+// text; a date its result as text, since the moment cannot be read back from every picture.
+function lockedField(node: Node, cached: string): Node {
+  if (node.type === 'crossRef' || node.type === 'docInfoField') return { ...node, attrs: { ...node.attrs, locked: true } };
+  if (node.type !== 'dateTimeField' || !cached) return node;
+  return { type: 'text', text: cached, ...(node.marks?.length ? { marks: node.marks } : {}) };
+}
 
 function foreignFieldNode(instr: string, text: string, marks: Mark[]): Node {
   const info = docInfoOfDocx(instr);

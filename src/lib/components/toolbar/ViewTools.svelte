@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { Editor } from '@tiptap/core';
+  import { fieldCodesShown } from '../../editor/extensions/fieldCodes';
   import IslandButton from './IslandButton.svelte';
   import { LENGTH_UNITS, lengthUnit, setLengthUnit } from '../../i18n/lengthUnit.svelte';
   import IslandMenu from './IslandMenu.svelte';
@@ -22,6 +24,8 @@
     onDebugDump,
     navigatorOpen = false,
     onToggleNavigator,
+    editor = null,
+    tick = 0,
   }: {
     showRuler?: boolean;
     splitView?: boolean;
@@ -33,6 +37,8 @@
     onDebugDump?: () => void;
     navigatorOpen?: boolean;
     onToggleNavigator?: () => void;
+    editor?: Editor | null;
+    tick?: number;
   } = $props();
 
   const COLUMN_CHOICES = Array.from({ length: MAX_PAGE_COLUMNS }, (_, i) => i + 1);
@@ -62,6 +68,7 @@
   </IslandMenu>
   <IslandButton icon="pilcrow" title={`${t().toolbarExpanded.formattingMarks} (${shortcutHint('formattingMarks')})`} active={showFormattingMarks} onclick={() => (showFormattingMarks = !showFormattingMarks)} />
   <IslandButton icon="shading" cmd="fieldShadings" title={t().view.fieldShadingsTitle} active={showFieldShading} onclick={() => (showFieldShading = !showFieldShading)} />
+  <IslandButton icon="updateFields" cmd="fieldCodes" title={`${t().view.fieldCodesTitle} (${shortcutHint('fieldCodes')})`} disabled={!editor} active={tick >= 0 && !!editor && fieldCodesShown(editor.state)} onclick={() => editor?.chain().focus().toggleFieldCodes().run()} />
 </div>
 
 <div class="toolbar-separator"></div>

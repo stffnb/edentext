@@ -10,6 +10,7 @@ import { listNumberAt } from './listStyle';
 import { liveText } from './trackChanges';
 import { docSeqCategories, seqCategoryOf, sequenceFields, type SeqCategory } from './caption';
 import { collectNoteRefs, findNoteSection, noteLabels, type NoteKind } from './notes';
+import { LOCKED_ATTR } from './fieldLock';
 import { styleSheet } from '../../styles/sheet.svelte';
 import { t } from '../../i18n/i18n.svelte';
 import { noteSettings } from '../../storage/notes.svelte';
@@ -106,6 +107,7 @@ export const CrossReference = Node.create({
         parseHTML: (el) => el.getAttribute('data-sep'),
         renderHTML: (attrs) => (attrs.sep ? { 'data-sep': String(attrs.sep) } : {}),
       },
+      locked: LOCKED_ATTR,
       // The last resolved display text, persisted like a Word field's cached result: it
       // is what a reference to a deleted bookmark keeps showing.
       text: {
@@ -558,7 +560,9 @@ class CrossRefBatch {
       if (pos === null || !node || node.type.name !== 'crossRef' || !ref.dom.isConnected) continue;
       const key = String(node.attrs.name ?? '');
       const target = (node.attrs.kind === 'note' ? notes : targets).get(key);
-      jobs.push({ ref, node, pos, text: resolveText(view, node, pos, target, ctx) });
+      // A locked field keeps the text it shows (Word's w:fldLock).
+      const text = node.attrs.locked ? String(node.attrs.text ?? '') : resolveText(view, node, pos, target, ctx);
+      jobs.push({ ref, node, pos, text });
     }
     return (tr) => {
       for (const j of jobs) j.ref.paint(j.node, j.text);

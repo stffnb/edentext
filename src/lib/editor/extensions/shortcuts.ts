@@ -112,6 +112,7 @@ const BINDINGS: Partial<Record<ShortcutId, Binding>> = {
   dateField: (e) =>
     e.chain().focus().insertDateTimeField({ kind: 'date', format: defaultDateFormat(locale()), fixed: false }).run(),
   updateFields: (e) => e.commands.updateFields(),
+  fieldCodes: (e) => e.commands.toggleFieldCodes(),
   overwriteMode: () => toggleOverwrite(),
   pastePlain: (e) => {
     if (!IS_MAC || !navigator.clipboard?.readText) return false;

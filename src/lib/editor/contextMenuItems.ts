@@ -13,6 +13,7 @@ import { OPEN_COMMENT_EVENT, commentIdAt, comments } from './extensions/comment'
 import { OPEN_CAPTION_DIALOG_EVENT } from './extensions/caption';
 import { EDIT_FORMULA_EVENT } from './extensions/formula';
 import { editField } from './extensions/fieldEdit';
+import { fieldLocked } from './extensions/fieldCodes';
 import type { WrapMode } from './extensions/image';
 import { ORDERS, ORDER_LABEL, WRAP_CHOICES, flipPicture, rotatePicture, setFrameWrap, wrapChoice, wrapLabel, type FrameKind } from '../components/frameCommands';
 import { askText } from '../components/PromptDialog.svelte';
@@ -295,6 +296,10 @@ function frameMenu(editor: Editor, node: PMNode, pos: number, body: boolean): Me
   return entries;
 }
 
+// A locked field keeps what it shows through every update (Word's Ctrl+F11).
+const lockEntry = (editor: Editor, pos: number, node: PMNode): MenuEntry =>
+  ({ kind: 'item', label: t().fields.lock, checked: fieldLocked(node) === true, run: () => editor.chain().focus().toggleFieldLock(pos).run() });
+
 const editEntry = (pos: number, node: PMNode): MenuEntry => ({ kind: 'item', label: t().fields.edit, run: () => editField(pos, node.type.name) });
 
 // An index, a formula or a field picked by the click (Editor.svelte selects the atom).
@@ -323,10 +328,11 @@ function objectEntries(editor: Editor, node: PMNode | null, pos: number): MenuEn
         if (tr.doc.nodeAt(pos)?.type.name !== 'dateTimeField') return false;
         tr.setNodeAttribute(pos, 'value', toDateValue(new Date()));
         return true;
-      }).run() } as MenuEntry] : []), sep];
+      }).run() } as MenuEntry] : []), lockEntry(editor, pos, node), sep];
     case 'crossRef':
-    case 'bibliographyEntry':
     case 'docInfoField':
+      return [editEntry(pos, node), lockEntry(editor, pos, node), sep];
+    case 'bibliographyEntry':
       return [editEntry(pos, node), sep];
     case 'indexEntry':
       return [editEntry(pos, node), { kind: 'item', label: t().indexEntryDialog.remove, run: () => editor.chain().focus().updateIndexEntry(pos, null).run() }, sep];

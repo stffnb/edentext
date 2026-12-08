@@ -642,15 +642,15 @@ describe('DOCX date/time fields', () => {
     para([text('Time '), dtf('time', 'hm24', false, '2026-07-08T14:30:00')]),
   ] };
 
-  it('exports an auto field as a DATE fldSimple and a fixed field as text', async () => {
+  it('exports an auto field as a DATE fldSimple and a fixed field as a locked one', async () => {
     const bytes = await buildDocx(doc, undefined, 'portrait', undefined, { language: 'de', country: 'DE' });
     const xml = strFromU8(unzipSync(bytes)['word/document.xml']);
-    expect(xml).toMatch(/<w:fldSimple[^>]*w:instr="[^"]*DATE[^"]*dd\.MM\.yyyy/);
-    expect(xml).toMatch(/<w:fldSimple[^>]*w:instr="[^"]*TIME[^"]*HH:mm/);
-    // The fixed field has no fldSimple wrapper — just a plain run rendered in the
-    // document language (German month name here).
-    expect(xml).toContain('Juli 8, 2026');
-    expect(xml).not.toMatch(/<w:fldSimple[^>]*>[^<]*<w:r><w:t[^>]*>Juli/);
+    expect(xml).toMatch(/<w:fldSimple w:instr="[^"]*DATE[^"]*dd\.MM\.yyyy/);
+    expect(xml).toMatch(/<w:fldSimple w:instr="[^"]*TIME[^"]*HH:mm/);
+    // The fixed field is locked (w:fldLock), its result rendered in the document
+    // language (German month name here); the import reads it back as that text.
+    expect(xml).toMatch(/<w:fldSimple w:fldLock="true"[^>]*>(?:(?!<\/w:fldSimple>)[\s\S])*Juli 8, 2026/);
+    expect(JSON.stringify(importDocx(bytes).content)).toContain('Juli 8, 2026');
   });
 
   it('re-imports the auto DATE/TIME fields as live dateTimeField nodes', async () => {

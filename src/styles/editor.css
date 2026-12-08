@@ -81,6 +81,15 @@
   --color-field-shade: rgba(255, 255, 255, 0.14);
 }
 
+/* Field codes (extensions/fieldCodes.ts): the code in braces stands in for the result. */
+.pm-field-code-hidden {
+  display: none !important;
+}
+.pm-field-code {
+  background: var(--color-field-shade);
+  white-space: pre-wrap;
+}
+
 /* While an opened document finds its pagination (Editor.svelte), the page appears once
    instead of shuffling into place. Transparent, not hidden: the boxes stay measured and the
    editor stays focusable, so a caret placed meanwhile is kept. */

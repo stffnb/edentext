@@ -237,6 +237,7 @@ const pt: Messages = {
     placeholder: 'Espaço reservado…',
     placeholderPrompt: 'Texto mostrado no espaço reservado',
     edit: 'Editar campo…',
+    lock: 'Bloquear campo',
     menu: 'Campo',
     hint: 'Inserir o título, o autor ou o nome do ficheiro; o campo acompanha as alterações',
     fileName: 'Nome do ficheiro',
@@ -1056,6 +1057,8 @@ const pt: Messages = {
   view: {
     fieldShadings: 'Sombreado de campos',
     fieldShadingsTitle: 'Mostrar cada campo sobre um fundo cinzento',
+    fieldCodes: 'Códigos de campo',
+    fieldCodesTitle: 'Mostrar o código de cada campo em vez do resultado',
     split: 'Dividir',
     splitTitle: 'Dois painéis sobre este documento, com deslocamento independente',
     pagesAcross: 'Várias páginas',

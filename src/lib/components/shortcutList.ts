@@ -39,6 +39,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     r('newComment', (m) => m.toolbarExpanded.newComment),
     r('recordChanges', (m) => m.keys.recordChanges),
     r('updateFields', (m) => m.ribbon.updateFields),
+    r('fieldCodes', (m) => m.view.fieldCodes),
     r('aiDraft', (m) => m.ai.draftHeading),
     r('dictate', (m) => m.dictation.dictate),
   ] },

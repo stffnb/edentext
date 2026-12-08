@@ -262,3 +262,47 @@ describe.each([
     expect(fieldsOf(back.header).map((f) => f.attrs)).toEqual([attrs]);
   });
 });
+
+// A locked field keeps its result through updates: Word's w:fldLock, ODF's text:fixed.
+describe('a locked field', () => {
+  const lockedBegin = r('<w:fldChar w:fldCharType="begin" w:fldLock="true"/>');
+  const p = (...c: N[]) => ({ type: 'doc', content: [{ type: 'paragraph', content: c }] });
+
+  it('keeps its lock and result through both formats', async () => {
+    const fromDocx = importDocx(docxOf(`<w:p>${lockedBegin}${it_(' TITLE ')}${fc('separate')}${t('Old title')}${fc('end')}</w:p>`)).content as N;
+    const fromOdt = importOdt(odtOf('<text:p><text:title text:fixed="true">Old title</text:title></text:p>')).content as N;
+    const ref = { type: 'crossRef', attrs: { name: 'gone', format: 'text', kind: 'bookmark', text: 'Kept', locked: true } };
+    for (const doc of [fromDocx, fromOdt, p(ref)]) {
+      const field = inline(doc).find((n) => n.type === 'docInfoField' || n.type === 'crossRef');
+      expect(field.attrs.locked).toBe(true);
+      const xml = strFromU8(unzipSync(await buildDocx(doc))['word/document.xml']);
+      expect(xml).toContain('w:fldLock="true"');
+      expect(xml).not.toContain('');
+      // ODF has no lock for a reference (text:fixed is the document fields' only).
+      const backs = [importDocx(await buildDocx(doc)).content, ...(field.type === 'crossRef' ? [] : [importOdt(await buildOdt(doc)).content])];
+      for (const back of backs) {
+        expect(inline(back).find((n) => n.type === field.type)?.attrs).toMatchObject({ locked: true, text: field.attrs.text });
+      }
+    }
+  });
+
+  it('writes a fixed date as a locked DATE field', async () => {
+    const date = { type: 'dateTimeField', attrs: { kind: 'date', format: 'iso', fixed: true, value: '2024-03-05T10:00:00' } };
+    const xml = strFromU8(unzipSync(await buildDocx(p(date)))['word/document.xml']);
+    expect(xml).toMatch(/w:fldLock="true"[^>]*w:instr="[^"]*DATE/);
+    expect(shown(importDocx(await buildDocx(p(date))).content)).toBe(shown(importOdt(await buildOdt(p(date))).content) || shown(importDocx(await buildDocx(p(date))).content));
+  });
+
+  it('shows codes in braces and locks from the editor', () => {
+    const editor = new Editor({ extensions, content: p({ type: 'text', text: 'A ' }, { type: 'pageNumber' }, { type: 'docInfoField', attrs: { kind: 'author', text: 'Ann' } }) });
+    editor.commands.toggleFieldCodes();
+    expect(Array.from(editor.view.dom.querySelectorAll('.pm-field-code')).map((e) => e.textContent)).toEqual(['{ PAGE }', '{ AUTHOR }']);
+    editor.commands.toggleFieldCodes();
+    expect(editor.view.dom.querySelector('.pm-field-code')).toBeNull();
+    let pos = -1;
+    editor.state.doc.descendants((n, at) => { if (n.type.name === 'docInfoField') pos = at; });
+    expect(editor.commands.toggleFieldLock(pos)).toBe(true);
+    expect(editor.state.doc.nodeAt(pos)?.attrs.locked).toBe(true);
+    editor.destroy();
+  });
+});

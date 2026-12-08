@@ -238,6 +238,7 @@ const en = {
     placeholder: 'Placeholder…',
     placeholderPrompt: 'Text the placeholder shows',
     edit: 'Edit Field…',
+    lock: 'Lock Field',
     menu: 'Field',
     hint: 'Insert the title, author or file name; it changes when they do',
     fileName: 'File name',
@@ -1066,6 +1067,8 @@ const en = {
   view: {
     fieldShadings: 'Field Shadings',
     fieldShadingsTitle: 'Show every field on a grey background',
+    fieldCodes: 'Field Codes',
+    fieldCodesTitle: 'Show each field’s code instead of its result',
     split: 'Split',
     splitTitle: 'Two panes onto this document, scrolled separately',
     pagesAcross: 'Multiple Pages',

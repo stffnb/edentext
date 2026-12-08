@@ -249,6 +249,7 @@ const pl: Messages = {
     placeholder: 'Symbol zastępczy…',
     placeholderPrompt: 'Tekst symbolu zastępczego',
     edit: 'Edytuj pole…',
+    lock: 'Zablokuj pole',
     menu: 'Pole',
     hint: 'Wstaw tytuł, autora lub nazwę pliku; pole zmienia się razem z nimi',
     fileName: 'Nazwa pliku',
@@ -1072,6 +1073,8 @@ const pl: Messages = {
   view: {
     fieldShadings: 'Cieniowanie pól',
     fieldShadingsTitle: 'Pokazuj każde pole na szarym tle',
+    fieldCodes: 'Kody pól',
+    fieldCodesTitle: 'Pokazuj kod każdego pola zamiast jego wyniku',
     split: 'Podziel',
     splitTitle: 'Dwa okienka tego samego dokumentu, przewijane niezależnie',
     pagesAcross: 'Wiele stron',

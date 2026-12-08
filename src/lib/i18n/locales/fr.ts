@@ -241,6 +241,7 @@ const fr: Messages = {
     placeholder: 'Espace réservé…',
     placeholderPrompt: 'Texte affiché dans l’espace réservé',
     edit: 'Modifier le champ…',
+    lock: 'Verrouiller le champ',
     menu: 'Champ',
     hint: 'Insérer le titre, l’auteur ou le nom du fichier ; le champ suit leurs changements',
     fileName: 'Nom du fichier',
@@ -1066,6 +1067,8 @@ const fr: Messages = {
   view: {
     fieldShadings: 'Trame de fond des champs',
     fieldShadingsTitle: 'Afficher chaque champ sur un fond gris',
+    fieldCodes: 'Codes de champ',
+    fieldCodesTitle: 'Afficher le code de chaque champ au lieu de son résultat',
     split: 'Fractionner',
     splitTitle: 'Deux vues de ce document, à défilement indépendant',
     pagesAcross: 'Plusieurs pages',

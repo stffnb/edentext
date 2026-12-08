@@ -237,6 +237,7 @@ const it: Messages = {
     placeholder: 'Segnaposto…',
     placeholderPrompt: 'Testo del segnaposto',
     edit: 'Modifica campo…',
+    lock: 'Blocca campo',
     menu: 'Campo',
     hint: 'Inserisci titolo, autore o nome del file; il campo si aggiorna quando cambiano',
     fileName: 'Nome del file',
@@ -1056,6 +1057,8 @@ const it: Messages = {
   view: {
     fieldShadings: 'Sfondo campi',
     fieldShadingsTitle: 'Mostra ogni campo su sfondo grigio',
+    fieldCodes: 'Codici di campo',
+    fieldCodesTitle: 'Mostra il codice di ogni campo al posto del risultato',
     split: 'Dividi',
     splitTitle: 'Due riquadri sullo stesso documento, con scorrimento separato',
     pagesAcross: 'Più pagine',

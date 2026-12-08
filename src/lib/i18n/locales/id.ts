@@ -237,6 +237,7 @@ const id: Messages = {
     placeholder: 'Placeholder…',
     placeholderPrompt: 'Teks yang ditampilkan placeholder',
     edit: 'Edit bidang…',
+    lock: 'Kunci bidang',
     menu: 'Bidang',
     hint: 'Sisipkan judul, penulis, atau nama berkas; bidang ikut berubah bila nilainya berubah',
     fileName: 'Nama berkas',
@@ -1055,6 +1056,8 @@ const id: Messages = {
   view: {
     fieldShadings: 'Bayangan Bidang',
     fieldShadingsTitle: 'Tampilkan setiap bidang dengan latar abu-abu',
+    fieldCodes: 'Kode bidang',
+    fieldCodesTitle: 'Tampilkan kode setiap bidang, bukan hasilnya',
     split: 'Pisahkan',
     splitTitle: 'Dua panel untuk dokumen ini, digulir secara terpisah',
     pagesAcross: 'Beberapa Halaman',

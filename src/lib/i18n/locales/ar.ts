@@ -257,6 +257,7 @@ const ar: Messages = {
     placeholder: 'عنصر نائب…',
     placeholderPrompt: 'النص الذي يعرضه العنصر النائب',
     edit: 'تحرير الحقل…',
+    lock: 'قفل الحقل',
     menu: 'حقل',
     hint: 'إدراج العنوان أو المؤلف أو اسم الملف؛ يتغير الحقل بتغيرها',
     fileName: 'اسم الملف',
@@ -1076,6 +1077,8 @@ const ar: Messages = {
   view: {
     fieldShadings: 'تظليل الحقول',
     fieldShadingsTitle: 'إظهار كل حقل على خلفية رمادية',
+    fieldCodes: 'رموز الحقول',
+    fieldCodesTitle: 'عرض رمز كل حقل بدلًا من نتيجته',
     split: 'تقسيم',
     splitTitle: 'جزءان لهذا المستند، يُمرَّر كل منهما على حدة',
     pagesAcross: 'صفحات متعددة',

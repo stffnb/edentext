@@ -1,5 +1,6 @@
 import { Node, mergeAttributes, type Editor } from '@tiptap/core';
 import { FORCE_PAGE_RECALC } from './pageBreaks';
+import { LOCKED_ATTR } from './fieldLock';
 
 // A document-information field: the title, author, subject, keywords or comments of File ▸
 // Properties, or the file name. It shows the document's current value (`setDocInfo`, kept
@@ -28,7 +29,7 @@ function shown(kind: DocInfoKind, attrs: { display?: string | null; text?: strin
 
 export function docInfoText(attrs: Record<string, unknown>): string {
   const kind = (DOC_INFO_KINDS as readonly string[]).includes(String(attrs.kind)) ? attrs.kind as DocInfoKind : 'title';
-  return shown(kind, attrs as { display?: string | null; text?: string }, current);
+  return shown(kind, attrs as { display?: string | null; text?: string }, attrs.locked ? null : current);
 }
 
 // Every field drawn anywhere on the page (body, open zone, a zone's plain copy) shows the
@@ -42,7 +43,7 @@ export function setDocInfo(info: DocInfo, editor?: Editor | null): void {
 export function refreshDocInfo(editor?: Editor | null): void {
   if (typeof document === 'undefined') return;
   let changed = false;
-  for (const el of document.querySelectorAll<HTMLElement>('[data-docinfo-field]')) {
+  for (const el of document.querySelectorAll<HTMLElement>('[data-docinfo-field]:not([data-locked])')) {
     const text = docInfoText({ kind: el.dataset.docinfoField, display: el.dataset.display ?? null, text: el.textContent ?? '' });
     if (el.textContent !== text) { el.textContent = text; changed = true; }
   }
@@ -57,8 +58,10 @@ export function docInfoAsForeign(node: { attrs?: Record<string, unknown>; marks?
   const el = ODF_ELEMENT[kind];
   const display = kind === 'fileName' ? ` text:display="${attrs.display === 'name' ? 'name' : 'name-and-extension'}"` : '';
   const esc = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const code = format === 'docx' ? `${DOCX_INSTR[kind]} \\* MERGEFORMAT` : `<text:${el}${display}>${esc}</text:${el}>`;
-  return { type: 'foreignField', attrs: { format, code, text }, ...(node.marks ? { marks: node.marks } : {}) };
+  // Locked: ODF's text:fixed; the DOCX export writes `locked` as w:fldLock.
+  const fixed = attrs.locked ? ' text:fixed="true"' : '';
+  const code = format === 'docx' ? `${DOCX_INSTR[kind]} \\* MERGEFORMAT` : `<text:${el}${fixed}${display}>${esc}</text:${el}>`;
+  return { type: 'foreignField', attrs: { format, code, text, ...(attrs.locked ? { locked: true } : {}) }, ...(node.marks ? { marks: node.marks } : {}) };
 }
 
 // A DOCX instruction or ODF element that is one of these fields, else null. A DOCX field
@@ -105,7 +108,8 @@ export const DocInfoField = Node.create({
         parseHTML: (el) => el.getAttribute('data-display'),
         renderHTML: (attrs) => (attrs.display ? { 'data-display': attrs.display } : {}),
       },
-      // The value the file cached, shown where the document's own is not known.
+      locked: LOCKED_ATTR,
+      // The value the file cached, shown where the document's own is not known (or locked).
       text: {
         default: '',
         parseHTML: (el) => el.textContent ?? '',

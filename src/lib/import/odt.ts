@@ -3213,7 +3213,10 @@ function foreignFieldOf(e: Element, ctx: Ctx, hidden = false): Node | null {
     else text += ' '.repeat(boundedInt((c as Element).getAttributeNS(NS.text, 'c') ?? '1', 1, IMPORT_LIMITS.textRunChars) ?? 1);
   }
   const info = hidden ? null : docInfoOfOdf(e.localName, e.getAttributeNS(NS.text, 'display'));
-  if (info) return { type: 'docInfoField', attrs: { kind: info.kind, text, ...(info.display ? { display: info.display } : {}) } };
+  if (info) {
+    const locked = e.getAttributeNS(NS.text, 'fixed') === 'true';
+    return { type: 'docInfoField', attrs: { kind: info.kind, text, ...(info.display ? { display: info.display } : {}), ...(locked ? { locked } : {}) } };
+  }
   const kind = FIELD_DECL_KIND[e.localName];
   const name = e.getAttributeNS(NS.text, 'name') ?? e.getAttributeNS(NS.office, 'name');
   const decl = kind && name ? ctx.fieldDecls.get(`${kind}:${name}`) : undefined;

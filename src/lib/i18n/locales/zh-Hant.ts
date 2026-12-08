@@ -239,6 +239,7 @@ const zhHant: Messages = {
     placeholder: '預留位置…',
     placeholderPrompt: '預留位置顯示的文字',
     edit: '編輯欄位…',
+    lock: '鎖定欄位',
     menu: '欄位',
     hint: '插入標題、作者或檔案名稱；它們變更時欄位也會跟著更新',
     fileName: '檔案名稱',
@@ -1058,6 +1059,8 @@ const zhHant: Messages = {
   view: {
     fieldShadings: '功能變數網底',
     fieldShadingsTitle: '為每個功能變數加上灰色網底',
+    fieldCodes: '欄位代碼',
+    fieldCodesTitle: '顯示每個欄位的代碼而不是結果',
     split: '分割',
     splitTitle: '同一份文件的兩個窗格，各自捲動',
     pagesAcross: '多頁並排',

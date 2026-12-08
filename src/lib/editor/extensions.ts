@@ -96,6 +96,7 @@ import { IndexEntry } from './extensions/indexEntry';
 import { BibliographyEntry } from './extensions/bibliographyEntry';
 import { CrossReference } from './extensions/crossReference';
 import { UpdateFields } from './extensions/updateFields';
+import { FieldCodes } from './extensions/fieldCodes';
 import { Ruby } from './extensions/ruby';
 import { Formula } from './extensions/formula';
 import { TextBox, TextAlignInFrames } from './extensions/textBox';
@@ -241,6 +242,7 @@ export const extensions = [
   BodyPageCount,
   // F9: every index, cross-reference and automatic date/time renewed at once.
   UpdateFields,
+  FieldCodes,
   // A reading printed over its base text; round-trips to ODF <text:ruby> and DOCX w:ruby.
   Ruby,
   // Mathematical formula; stores LaTeX, renders native MathML, round-trips to an ODF

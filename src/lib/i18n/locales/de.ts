@@ -237,6 +237,7 @@ const de: Messages = {
     placeholder: 'Platzhalter…',
     placeholderPrompt: 'Text des Platzhalters',
     edit: 'Feld bearbeiten…',
+    lock: 'Feld sperren',
     menu: 'Feld',
     hint: 'Titel, Autor oder Dateinamen einfügen; das Feld ändert sich mit ihnen',
     fileName: 'Dateiname',
@@ -1058,6 +1059,8 @@ const de: Messages = {
   view: {
     fieldShadings: 'Feldschattierung',
     fieldShadingsTitle: 'Jedes Feld auf grauem Hintergrund zeigen',
+    fieldCodes: 'Feldfunktionen',
+    fieldCodesTitle: 'Bei jedem Feld die Feldfunktion statt des Ergebnisses zeigen',
     split: 'Teilen',
     splitTitle: 'Zwei Ansichten dieses Dokuments, getrennt scrollbar',
     pagesAcross: 'Mehrere Seiten',

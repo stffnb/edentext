@@ -239,6 +239,7 @@ const ja: Messages = {
     placeholder: 'プレースホルダー…',
     placeholderPrompt: 'プレースホルダーに表示するテキスト',
     edit: 'フィールドの編集…',
+    lock: 'フィールドのロック',
     menu: 'フィールド',
     hint: 'タイトル、作成者、ファイル名を挿入します。値が変わるとフィールドも変わります',
     fileName: 'ファイル名',
@@ -1059,6 +1060,8 @@ const ja: Messages = {
   view: {
     fieldShadings: 'フィールドの網かけ',
     fieldShadingsTitle: 'すべてのフィールドを灰色の背景で表示',
+    fieldCodes: 'フィールドコード',
+    fieldCodesTitle: '各フィールドの結果の代わりにフィールドコードを表示します',
     split: '分割',
     splitTitle: 'この文書を 2 つに分割して表示し、個別にスクロール',
     pagesAcross: '複数ページ',

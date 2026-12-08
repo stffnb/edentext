@@ -94,6 +94,8 @@ export const DEFAULT_SHORTCUTS = {
   noteJump: 'Mod-Alt-Shift-g',
   // Both word processors' Update Fields key.
   updateFields: 'F9',
+  // Both word processors' field codes view (Word: Alt+F9, LibreOffice: Ctrl+F9).
+  fieldCodes: 'Alt-F9',
 
   // Application (window keydown in App.svelte)
   open: 'Mod-o',

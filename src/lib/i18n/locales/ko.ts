@@ -239,6 +239,7 @@ const ko: Messages = {
     placeholder: '자리 표시자…',
     placeholderPrompt: '자리 표시자에 표시할 텍스트',
     edit: '필드 편집…',
+    lock: '필드 잠금',
     menu: '필드',
     hint: '제목, 작성자, 파일 이름을 삽입합니다. 값이 바뀌면 필드도 바뀝니다',
     fileName: '파일 이름',
@@ -1060,6 +1061,8 @@ const ko: Messages = {
   view: {
     fieldShadings: '필드 음영',
     fieldShadingsTitle: '모든 필드를 회색 배경으로 표시',
+    fieldCodes: '필드 코드',
+    fieldCodesTitle: '각 필드의 결과 대신 필드 코드를 표시합니다',
     split: '나누기',
     splitTitle: '이 문서를 두 개의 창으로 나누어 각각 스크롤',
     pagesAcross: '여러 페이지',

@@ -190,6 +190,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('view', 'navigator', (m) => m.navigator.title),
   c('view', 'ruler', (m) => m.ruler.show),
   c('view', 'fieldShadings', (m) => m.view.fieldShadings),
+  c('view', 'fieldCodes', (m) => m.view.fieldCodes),
   c('view', 'lengthUnit', (m) => m.ruler.unit),
   c('view', 'splitView', (m) => m.view.split),
   c('view', 'pagesAcross', (m) => m.view.pagesAcross),

@@ -59,7 +59,7 @@ the tooltips (via `withShortcut`, which localizes Ctrl/Shift/Alt and swaps in �
   collides with zoom; formatting marks use LO's `Ctrl+F10` (Word's `Ctrl+Shift+8` is
   TipTap's bullet list). Save As is Word's F12. What the browser keeps (`Ctrl+N/T/W`), the
   overview, repeat (F4), F6/F10 and F7 are in `docs/architecture/keyboard.md`.
-- `updateFields` is F9 in both word processors: every index, cross-reference and automatic date/time (`extensions/updateFields.ts`).
+- `updateFields` is F9 in both word processors: every index, cross-reference and automatic date/time (`extensions/updateFields.ts`); `fieldCodes` is Word's Alt+F9 (`extensions/fieldCodes.ts`).
 - `changeCase` is Word's Shift+F3 (`changeCase.ts`), so find previous is Ctrl/Cmd+Shift+G, beside Shift+Enter in the find bar.
 - `recordChanges` is LibreOffice's Ctrl+Shift+C; Word's Ctrl+Shift+E is TipTap's centring.
 - `newComment` is Word's Ctrl+Alt+M, in `App.svelte`'s window handler. `matchesEvent` refuses Ctrl+Alt+letter (no Cmd) whose `event.key` is another character: that is AltGr typing one (German µ, Polish ś).

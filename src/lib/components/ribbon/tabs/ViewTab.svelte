@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { Editor } from '@tiptap/core';
+  import { fieldCodesShown } from '../../../editor/extensions/fieldCodes';
   import RibbonGroup from '../RibbonGroup.svelte';
   import RibbonButton from '../RibbonButton.svelte';
   import { anchored, clickOutside, isMenuOpen, toggleMenu, closeMenu } from '../menu.svelte';
@@ -23,6 +25,8 @@
     onDebugDump,
     navigatorOpen = false,
     onToggleNavigator,
+    editor = null,
+    tick = 0,
   }: {
     showRuler?: boolean;
     splitView?: boolean;
@@ -36,6 +40,8 @@
     onDebugDump?: () => void;
     navigatorOpen?: boolean;
     onToggleNavigator?: () => void;
+    editor?: Editor | null;
+    tick?: number;
   } = $props();
 
   const COLUMN_CHOICES = Array.from({ length: MAX_PAGE_COLUMNS }, (_, i) => i + 1);
@@ -61,6 +67,7 @@
     <RibbonButton variant="small" icon="ruler" cmd="ruler" label={t().ruler.show} active={showRuler} onclick={() => (showRuler = !showRuler)} />
     <RibbonButton variant="small" icon="pilcrow" label={t().toolbarExpanded.formattingMarks} title={`${t().toolbarExpanded.formattingMarks} (${shortcutHint('formattingMarks')})`} active={showFormattingMarks} onclick={() => (showFormattingMarks = !showFormattingMarks)} />
     <RibbonButton variant="small" icon="shading" cmd="fieldShadings" label={t().view.fieldShadings} title={t().view.fieldShadingsTitle} active={showFieldShading} onclick={() => (showFieldShading = !showFieldShading)} />
+    <RibbonButton variant="small" icon="updateFields" cmd="fieldCodes" label={t().view.fieldCodes} title={`${t().view.fieldCodesTitle} (${shortcutHint('fieldCodes')})`} disabled={!editor} active={tick >= 0 && !!editor && fieldCodesShown(editor.state)} onclick={() => editor?.chain().focus().toggleFieldCodes().run()} />
   </div>
   <label class="unit-field" data-cmd="lengthUnit" title={t().ruler.unitHint}>
     <span>{t().ruler.unit}</span>

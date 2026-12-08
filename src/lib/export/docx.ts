@@ -940,9 +940,8 @@ class StyledField extends SimpleField {
 
 function dateTimeRun(node: TiptapNode): Inline {
   const { fixed, instr, text } = dateTimeFieldParts(node);
-  // A fixed field is a plain run — Word has no fixed-date field.
-  if (fixed) return new TextRun({ text, ...runPropsFromMarks(node.marks) });
-  return new StyledField(instr, text, node.marks);
+  // A fixed field is a locked one: Word keeps its result through every update.
+  return new StyledField(lockInstr(instr, fixed), text, node.marks);
 }
 
 // The XE field instruction; a literal quote is backslash-escaped, as Word writes it,
@@ -1037,7 +1036,7 @@ function crossRefInstr(attrs: Record<string, unknown> | undefined): string {
 }
 
 function crossRefField(node: TiptapNode): SimpleField {
-  return new SimpleField(crossRefInstr(node.attrs), String(node.attrs?.text ?? ''));
+  return new SimpleField(lockInstr(crossRefInstr(node.attrs), node.attrs?.locked), String(node.attrs?.text ?? ''));
 }
 
 // The Word ids of every comment on a run: ranges overlap, as bookmarks' do.
@@ -1161,7 +1160,7 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
       const text = String(node.attrs?.text ?? '');
       const code = node.attrs?.format === 'docx' ? String(node.attrs?.code ?? '') : '';
       if (code && !text) out.push(...markerFieldRuns(code));
-      else if (code) out.push(new StyledField(code, text, node.marks));
+      else if (code) out.push(new StyledField(lockInstr(code, node.attrs?.locked), text, node.marks));
       else if (text) out.push(new TextRun({ text, ...runPropsFromMarks(node.marks) }));
     } else if (node.type === 'ruby') {
       // The reading over its base text; applyRubyDocx swaps this run for <w:ruby>.
@@ -1758,9 +1757,9 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
       const text = escapeXml(String(child.attrs?.text ?? ''));
       const code = child.attrs?.format === 'docx' ? String(child.attrs?.code ?? '') : '';
       const run = `<w:r>${runProps(child.marks)}<w:t xml:space="preserve">${text}</w:t></w:r>`;
-      runs += code && !text ? markerFieldXml(code) : code ? `<w:fldSimple w:instr="${escapeXml(code)}">${run}</w:fldSimple>` : run;
+      runs += code && !text ? markerFieldXml(code) : code ? `<w:fldSimple w:instr="${escapeXml(lockInstr(code, child.attrs?.locked))}">${run}</w:fldSimple>` : run;
     } else if (child.type === 'crossRef') {
-      runs += `<w:fldSimple w:instr="${escapeXml(crossRefInstr(child.attrs))}">` +
+      runs += `<w:fldSimple w:instr="${escapeXml(lockInstr(crossRefInstr(child.attrs), child.attrs?.locked))}">` +
         `<w:r><w:t xml:space="preserve">${escapeXml(String(child.attrs?.text ?? ''))}</w:t></w:r></w:fldSimple>`;
     } else if (child.type === 'indexEntry') {
       const instr = xeInstr(child.attrs);
@@ -1777,10 +1776,8 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
       }
     } else if (child.type === 'dateTimeField') {
       const { fixed, instr, text } = dateTimeFieldParts(child);
-      runs += fixed
-        ? `<w:r>${runProps(child.marks)}<w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r>`
-        : `<w:fldSimple w:instr="${escapeXml(instr)}"><w:r>` +
-          `<w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:fldSimple>`;
+      runs += `<w:fldSimple w:instr="${escapeXml(lockInstr(instr, fixed))}"><w:r>${runProps(child.marks)}` +
+        `<w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:fldSimple>`;
     } else if (child.type === 'pageNumber' || child.type === 'pageCount' || child.type === 'chapterField') {
       // A header's page fields, the same fields the zone's own runs carry.
       const instr = child.type === 'pageNumber' ? 'PAGE' : child.type === 'pageCount' ? 'NUMPAGES'
@@ -2485,6 +2482,29 @@ const W15_NS = 'http://schemas.microsoft.com/office/word/2012/wordml';
 // comment is handled (w15:done) and an answer names its comment (w15:paraIdParent).
 // Both are keyed by the w14:paraId of a comment body's last paragraph, and the package
 // writes neither part.
+// A locked field (a fixed date, a locked reference or document field) leads its instruction
+// with FLD_LOCK; this turns it into w:fldLock on the w:fldSimple or the begin w:fldChar.
+const FLD_LOCK = '';
+const lockInstr = (instr: string, locked: unknown) => (locked ? FLD_LOCK + instr : instr);
+function applyFieldLocksDocx(bytes: Uint8Array): Uint8Array {
+  const files = unzipSync(bytes);
+  let changed = false;
+  for (const part of textParts(files)) {
+    const xml = strFromU8(files[part]);
+    if (!xml.includes(FLD_LOCK)) continue;
+    changed = true;
+    files[part] = strToU8(xml
+      .replace(new RegExp(`<w:fldSimple w:instr="${FLD_LOCK}`, 'g'), '<w:fldSimple w:fldLock="true" w:instr="')
+      .replace(new RegExp(`<w:fldChar w:fldCharType="begin"/>(</w:r><w:r(?:\\s[^>]*)?>(?:<w:rPr>(?:(?!</w:rPr>)[\\s\\S])*</w:rPr>)?<w:(?:del)?instrText[^>]*>\\s*)${FLD_LOCK}`, 'g'),
+        '<w:fldChar w:fldCharType="begin" w:fldLock="true"/>$1')
+      .replaceAll(FLD_LOCK, ''));
+  }
+  if (!changed) return bytes;
+  const out: Record<string, [Uint8Array, { level: 6 }]> = {};
+  for (const [path, data] of Object.entries(files)) out[path] = [data, { level: 6 }];
+  return zipSync(out);
+}
+
 // Post-pack pass: each bracketed atom goes into its w:ins or w:del, after the passes that
 // swap a formula, ruby or placeholder in. A field there is a complex one, as w:fldSimple
 // may not sit in a revision; deleted, its text and instruction are w:delText/w:delInstrText.
@@ -4703,7 +4723,7 @@ export async function buildDocx(
   // own in settings.xml — a document numbering its first footnote from 3 must still say so.
   const withNotePr = applyNotePrDocx(applyCustomPropsDocx(cited, props), notesSettings);
   const withNotes = docNoteIds.size ? applyEndnoteImagesDocx(applyNoteMarksDocx(applyNoteBookmarksDocx(withNotePr))) : withNotePr;
-  const threaded = applyMovesDocx(applyStackedRevisionsDocx(applyAtomRevisionsDocx(applyCommentsExtendedDocx(withNotes))), withZones);
+  const threaded = applyFieldLocksDocx(applyMovesDocx(applyStackedRevisionsDocx(applyAtomRevisionsDocx(applyCommentsExtendedDocx(withNotes))), withZones));
   // Word mirrors the whole document or nothing: any mirrored section mirrors it.
   const mirrorAny = margins.mirrored || !!hf?.sections?.some((s) => s.margins?.mirrored);
   const mirrored = mirrorAny ? applyMirrorMarginsDocx(threaded) : threaded;

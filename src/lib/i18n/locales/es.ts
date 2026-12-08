@@ -237,6 +237,7 @@ const es: Messages = {
     placeholder: 'Marcador de posición…',
     placeholderPrompt: 'Texto que muestra el marcador',
     edit: 'Editar campo…',
+    lock: 'Bloquear campo',
     menu: 'Campo',
     hint: 'Insertar el título, el autor o el nombre del archivo; el campo se actualiza cuando cambian',
     fileName: 'Nombre del archivo',
@@ -1057,6 +1058,8 @@ const es: Messages = {
   view: {
     fieldShadings: 'Sombreado de campos',
     fieldShadingsTitle: 'Mostrar cada campo sobre un fondo gris',
+    fieldCodes: 'Códigos de campo',
+    fieldCodesTitle: 'Mostrar el código de cada campo en lugar de su resultado',
     split: 'Dividir',
     splitTitle: 'Dos paneles del mismo documento, con desplazamiento independiente',
     pagesAcross: 'Varias páginas',

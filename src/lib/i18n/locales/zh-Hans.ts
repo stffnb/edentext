@@ -238,6 +238,7 @@ const zhHans: Messages = {
     placeholder: '占位符…',
     placeholderPrompt: '占位符显示的文字',
     edit: '编辑域…',
+    lock: '锁定域',
     menu: '域',
     hint: '插入标题、作者或文件名；它们变化时域也随之更新',
     fileName: '文件名',
@@ -1057,6 +1058,8 @@ const zhHans: Messages = {
   view: {
     fieldShadings: '域底纹',
     fieldShadingsTitle: '为每个域加上灰色底纹',
+    fieldCodes: '域代码',
+    fieldCodesTitle: '显示每个域的代码而不是结果',
     split: '拆分',
     splitTitle: '同一文档的两个窗格，各自滚动',
     pagesAcross: '多页并排',
