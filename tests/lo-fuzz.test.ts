@@ -13,6 +13,7 @@ import { importRtf } from '../src/lib/import/rtf';
 import { getSchema } from '@tiptap/core';
 import { extensions } from '../src/lib/editor/extensions';
 import { normalize, smallestStrut, stripFontHoist, unhoist, odtEffectFallback, stripShapeGrowth } from './normalize';
+import { controlText } from '../src/lib/editor/extensions/contentControl';
 import { mulberry32 } from './fuzzDoc';
 import { genCase, exportArgs, expectedOptions, importedOptions, diffLoose, omit, DOCX_LOSSY, docWideOddEven, ownSize, odtLinks, odtOpeners, relink, type FuzzOptions } from './fuzzOptions';
 
@@ -287,7 +288,31 @@ function bareTables(doc: N, marked: Marked, fmt: Fmt): N {
   });
   return doc;
 }
-const loContent = (doc: N, fmt: Fmt, marked: Marked) => bareTables(loNoise(stripShapeGrowth(stripFontHoist(normalize(unhoist(structuredClone(doc))))), fmt), marked, fmt);
+// Via DOCX a caption's chapter number (STYLEREF \s before the SEQ) is not read: the
+// separator stays as text, the counter counts on without a chapter.
+function loSeqChapters(node: N): N {
+  if (!node.content) return node;
+  node.content = node.content.flatMap((c: N) => {
+    if (c.type !== 'sequenceField' || !c.attrs?.chapterLevel) return [loSeqChapters(c)];
+    const { chapterLevel: _l, chapter: _c, chapterSep, ...attrs } = c.attrs;
+    const sep = chapterSep ?? '.';
+    return [...(sep ? [{ type: 'text', text: sep, ...(c.marks ? { marks: c.marks } : {}) }] : []), { ...c, attrs }];
+  });
+  return node;
+}
+// A form control in a box is drawing text to LibreOffice, which keeps only its text there;
+// via DOCX it renames the bookmark Word puts round a legacy field ("Text1 Copy 1"), as
+// its fieldmark takes the name.
+function loControls(node: N, fmt: Fmt, inBox = false): N {
+  if (!node.content) return node;
+  node.content = node.content.map((c: N) => {
+    if (c.type === 'contentControl' && inBox && fmt === 'odt') return { type: 'text', text: controlText(c.attrs ?? {}), ...(c.marks ? { marks: c.marks } : {}) };
+    if (c.type === 'contentControl' && fmt === 'docx' && c.marks) c.marks = c.marks.filter((m: N) => !(m.type === 'bookmark' && / Copy \d+$/.test(m.attrs?.name)));
+    return loControls(c, fmt, inBox || c.type === 'textBox');
+  });
+  return node;
+}
+const loContent = (doc: N, fmt: Fmt, marked: Marked) => bareTables(loNoise(stripShapeGrowth(stripFontHoist(normalize(unhoist(loControls(fmt === 'docx' ? loSeqChapters(structuredClone(doc)) : structuredClone(doc), fmt))))), fmt), marked, fmt);
 
 // The canonical options as LibreOffice hands them back: a chapter field's cached name is
 // recomputed (and via DOCX, a STYLEREF field is not read at all).
@@ -298,7 +323,10 @@ function loOptions(canon: N, fmt: Fmt, opts: FuzzOptions, authored: boolean): N 
     // A zone's lists and tables read back as the body's do.
     if (zone?.content) zone.content = zone.content.map((b: N) => loNoise(b, fmt));
     for (const p of zone?.content ?? []) {
-      if (fmt === 'docx') p.content = p.content?.filter((c: N) => c.type !== 'chapterField').map((c: N) => (c.type === 'text' ? { type: 'text', text: c.text } : { type: c.type }));
+      // the space between a chapter's number and name is a run of its own there
+      if (fmt === 'docx') p.content = p.content?.map((c: N) => (c.type === 'chapterField' && c.attrs?.display === 'number-and-name' ? { type: 'text', text: ' ' } : c))
+        .filter((c: N) => c.type !== 'chapterField').map((c: N) => (c.type === 'text' ? { type: 'text', text: c.text } : { type: c.type }))
+        .reduce((out: N[], c: N) => { const last = out[out.length - 1]; if (last?.type === 'text' && c.type === 'text') last.text += c.text; else out.push(c); return out; }, []);
       for (const c of p.content ?? []) if (c.type === 'chapterField') delete c.attrs.text;
       if (p.content && !p.content.length) delete p.content;
     }
