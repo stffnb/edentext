@@ -203,7 +203,7 @@
   .tag { color: var(--color-text-muted); }
   time { margin-inline-start: auto; color: var(--color-text-muted); font-size: 0.85em; }
   .text { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .text a { color: var(--color-primary); }
+  .text a { color: var(--w-accent); }
 
   .below {
     position: absolute;

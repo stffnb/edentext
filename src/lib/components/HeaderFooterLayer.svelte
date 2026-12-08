@@ -1375,12 +1375,13 @@
   .hf-bar-btn:hover {
     background: var(--color-btn-hover);
   }
+  /* The accent as text: the fill tone carries white and is too dark on the dark chrome. */
   .hf-bar-on {
     background: var(--color-btn-hover);
-    color: var(--color-primary);
+    color: var(--w-accent);
   }
   .hf-bar-done {
-    color: var(--color-primary);
+    color: var(--w-accent);
     font-weight: 600;
   }
 

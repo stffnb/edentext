@@ -263,7 +263,7 @@
   .row-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
   .count, .empty { color: var(--color-text-muted); font-size: 0.78rem; }
   .empty { padding: 8px; }
-  .list .new { color: var(--color-primary); border-bottom: 0; }
+  .list .new { color: var(--w-accent); border-bottom: 0; }
   .form { width: 340px; display: flex; flex-direction: column; gap: 6px; }
   .row { display: flex; align-items: center; gap: 8px; }
   .row > span { flex: 1; color: var(--color-text-muted); }
