@@ -78,6 +78,12 @@ function marks(r: Rng, heading = false): N[] | undefined {
     }
     if (Object.keys(attrs).length) out.push({ type: 'textStyle', attrs });
   }
+  // The character dialog's further run attrs, from their own stream.
+  const extra = charExtras();
+  if (extra) {
+    const ts = out.find((m) => m.type === 'textStyle');
+    if (ts) Object.assign(ts.attrs, extra); else out.push({ type: 'textStyle', attrs: extra });
+  }
   if (!heading && maybe(r, 0.06)) {
     const name = pick(r, ['Emphasis', 'Strong Emphasis', 'Source Text']);
     // a direct mark equal to what the style supplies is suppressed on import (same
@@ -90,13 +96,30 @@ function marks(r: Rng, heading = false): N[] | undefined {
   return out.length ? out : undefined;
 }
 
+function charExtras(): N | null {
+  const f = featRng, attrs: N = {};
+  if (maybe(f, 0.05)) attrs.textScale = pick(f, [66, 150]);
+  if (maybe(f, 0.04)) attrs.letterSpacing = pick(f, [1.5, -0.5]);
+  // ODF kerns by default, Word not: only the off state is ever stored (kerning.test.ts).
+  if (maybe(f, 0.03)) attrs.kerning = false;
+  // the forms Word's w:em has (emphasisToWord)
+  if (maybe(f, 0.03)) attrs.emphasis = pick(f, ['dot above', 'circle above', 'dot below']);
+  if (maybe(f, 0.03)) { attrs.textBorder = '1pt solid #FF0000'; attrs.textBorderPadding = 1; }
+  if (maybe(f, 0.04)) attrs.hidden = true;
+  return Object.keys(attrs).length ? attrs : null;
+}
+
+// A no-break or soft hyphen inside a word (the keys Ctrl+Shift+- and Ctrl+Alt+-).
+const hyphens = (text: string) => (maybe(featRng, 0.05)
+  ? text.replace(/(\p{L})(\p{L})/u, `$1${pick(featRng, ['\u2011', '\u00AD'])}$2`) : text);
+
 function runs(r: Rng, heading = false): N[] {
   const n = int(r, 1, 4);
   return Array.from({ length: n }, (_, i) => {
     const text = Array.from({ length: int(r, 1, 5) }, () => pick(r, WORDS)).join(' ')
       + (i < n - 1 ? ' ' : '');
     const m = marks(r, heading);
-    return { type: 'text', text, ...(m ? { marks: m } : {}) };
+    return { type: 'text', text: hyphens(text), ...(m ? { marks: m } : {}) };
   });
 }
 
@@ -136,6 +159,12 @@ function paraAttrs(r: Rng, indents: boolean, top: boolean): N | null {
   // no noHyphenation: without the document-wide hyphenate flag (a buildOdt parameter
   // the round trip doesn't pass) the importers suppress it as meaningless.
   if (top && maybe(r, 0.06)) attrs.tabStops = pick(r, ['6l;12r', '3c.;9r_', '5d']);
+  const f = featRng;
+  if (!attrs.lineHeight && maybe(f, 0.05)) attrs.lineHeight = pick(f, ['1.15', '0.85', '18pt']);
+  // Only a body block keeps the flag (false is the unstyled default); a list, cell or
+  // box paragraph's resolves into its spacing on import (styles.md).
+  if (top && maybe(f, 0.08)) attrs.contextualSpacing = true;
+  if (maybe(f, 0.04)) attrs.dropCap = { lines: pick(f, [2, 3]), length: pick(f, [1, 0]), distance: pick(f, [0, 0.5]), style: null };
   return Object.keys(attrs).length ? attrs : null;
 }
 
@@ -172,7 +201,9 @@ function crossRef(r: Rng): N {
 }
 
 function paragraph(r: Rng, indents = true, top = false): N {
-  if (maybe(r, 0.08)) return { type: 'paragraph' }; // empty line
+  // an empty line; a top-level one may hide its mark, which collapses it (ODF keeps the
+  // flag on an empty body paragraph only, formatting.md)
+  if (maybe(r, 0.08)) return top && maybe(featRng, 0.3) ? { type: 'paragraph', attrs: { hiddenMark: true } } : { type: 'paragraph' };
   if (maybe(r, 0.03)) { // a display formula owns its line — that is what makes it display
     return { type: 'paragraph',
       content: [{ type: 'formula', attrs: { latex: pick(r, LATEX), display: true } }] };
@@ -184,6 +215,10 @@ function paragraph(r: Rng, indents = true, top = false): N {
     body.push(run);
     if (maybe(r, 0.1)) body.push({ type: 'hardBreak' });
   }
+  // A first word of one letter, or one running to the paragraph's end or a line break, is
+  // a cap of that many letters: Word's framed letters cannot tell the two apart.
+  const word = attrs?.dropCap?.length === 0 ? /^(\s*)(\S+)(\s?)/u.exec(content[0].text) : null;
+  if (word && (!word[3] || [...word[2]].length === 1)) attrs.dropCap.length = [...word[1] + word[2]].length;
   if (maybe(r, 0.05)) bookmark(content);
   if (bmNames.length && maybe(r, 0.05)) body.push(crossRef(r));
   if (maybe(r, 0.05)) {
@@ -203,8 +238,11 @@ function paragraph(r: Rng, indents = true, top = false): N {
       attrs: { category, format: pick(r, ['1', 'a', 'A', 'i', 'I']), number: seqCounters[category] } });
   }
   if (maybe(r, 0.04)) {
-    body.push({ type: 'indexEntry',
-      attrs: { term: 'Größe & <term>', key1: maybe(r, 0.4) ? 'Key "1"' : '' } });
+    const attrs: N = { term: 'Größe & <term>', key1: maybe(r, 0.4) ? 'Key "1"' : '' };
+    // a sub-entry under the key, or a cross-reference printed in place of the page
+    if (attrs.key1 && maybe(featRng, 0.3)) attrs.key2 = 'Sub: <2>';
+    if (maybe(featRng, 0.15)) attrs.seeAlso = 'see Lorem';
+    body.push({ type: 'indexEntry', attrs });
   }
   // fields limited to the ones Word has a b:Source slot for (DOCX_BIB_FIELD); the rest
   // survive only the ODF leg. text is derived on load — normalize drops it. The type is
@@ -223,7 +261,14 @@ function paragraph(r: Rng, indents = true, top = false): N {
         : pick(r, ['hm24', 'hms12']),
       fixed: false, value: '2026-08-16T10:30:00' } });
   }
-  if (maybe(lookRng, 0.03)) body.push({ type: 'docInfoField', attrs: { kind: pick(lookRng, ['author', 'subject', 'title']), text: 'Ann & <Bo>' } });
+  if (maybe(lookRng, 0.03)) {
+    const f: N = { kind: pick(lookRng, ['author', 'subject', 'title']), text: 'Ann & <Bo>' };
+    // the later kinds and the lock (ODF text:fixed, DOCX w:fldLock); no `display`, as
+    // Word's FILENAME has no name without its extension
+    if (maybe(featRng, 0.4)) f.kind = pick(featRng, ['keywords', 'description', 'fileName']);
+    if (maybe(featRng, 0.2)) f.locked = true;
+    body.push({ type: 'docInfoField', attrs: f });
+  }
   if (maybe(r, 0.04)) body.push({ type: 'ruby', attrs: { base: '漢字', text: 'かんじ' } });
   // label without leading/trailing space: both importers trim the shown text.
   if (maybe(r, 0.04)) {
@@ -297,6 +342,8 @@ function textBox(r: Rng): N {
     if (attrs.wrap === 'topBottom' && maybe(r, 0.3)) attrs.wrapOffsetY = 1.5;
   }
   const kids = Array.from({ length: int(r, 1, 2) }, () => paragraph(r));
+  // Word has no drop cap in a text box: the DOCX leg keeps the letters, not the cap.
+  for (const k of kids) if (k.attrs?.dropCap) delete k.attrs.dropCap;
   // A box is inline, so it rides a paragraph of its own.
   return { type: 'paragraph', content: [{ type: 'textBox', attrs, content: kids }] };
 }
@@ -505,11 +552,15 @@ let fxRng: Rng = mulberry32(1);
 let w14Rng: Rng = mulberry32(1);
 // Attrs added after the seeds were fixed draw from here, so every seed keeps its document.
 let lookRng: Rng = mulberry32(1);
+let featRng: Rng = mulberry32(1);
+// The feature stream where genDoc left it: options drawn after the seeds were fixed.
+export const featureRng = (): Rng => featRng;
 
 export function genDoc(r: Rng, styleNames: string[] = []): N {
   fxRng = mulberry32(7919);
   w14Rng = mulberry32(104729);
   lookRng = mulberry32(15485863);
+  featRng = mulberry32(32452843);
   bmNames = [];
   commentSeq = 0;
   revSeq = 0;
@@ -565,6 +616,11 @@ export function genDoc(r: Rng, styleNames: string[] = []): N {
     if ((block.type.endsWith('List') || block.type === 'columns') && block.type === prev) {
       blocks.push({ type: 'paragraph' });
     }
+    // Beside a list item of its style a contextual block's DOCX side resolves to 0, as Word
+    // draws it, where the editor keeps it (paragraphStyle.ts compares body siblings only).
+    const before = blocks[blocks.length - 1];
+    if (block.type.endsWith('List') && before?.attrs?.contextualSpacing) delete before.attrs.contextualSpacing;
+    if (prev.endsWith('List') && block.attrs?.contextualSpacing) delete block.attrs.contextualSpacing;
     blocks.push(block);
     prev = block.type;
   }

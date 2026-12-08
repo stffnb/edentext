@@ -16,7 +16,7 @@ import type { Orientation } from '../src/lib/storage/pageOrientation';
 import type { SpacingModel } from '../src/lib/storage/spacingModel';
 import type { HfExport } from '../src/lib/export/odt';
 import type { OdtImportResult } from '../src/lib/import/odt';
-import { genDoc, pick, int, maybe, type Rng } from './fuzzDoc';
+import { genDoc, featureRng, pick, int, maybe, type Rng } from './fuzzDoc';
 import { normalize } from './normalize';
 
 const odfOf = (code: string) => LANGUAGES.find((l) => l.code === code)!.odf;
@@ -179,6 +179,12 @@ function genOptions(r: Rng, sheet: StyleSheet, nSections: number, carrier: boole
   if (maybe(r, 0.2)) { notes.endnote.numFormat = pick(r, ['1', 'I', 'a', 'A']); notes.endnote.startAt = int(r, 1, 5); }
   if (maybe(r, 0.2)) { notes.footnote.prefix = '('; notes.footnote.suffix = ')'; }
   if (maybe(r, 0.2)) notes.separator = { ...notes.separator, relWidthPercent: 60, weightPt: 1.5, align: 'center' };
+  // Drawn from their own stream, so every seed keeps the options it had.
+  const f = featureRng();
+  if (maybe(f, 0.15)) notes.footnote.numFormat = '*';
+  if (maybe(f, 0.1)) notes.endnote.numFormat = '*';
+  // ODF restarts per chapter, Word per section: each reads the other's as its own.
+  if (maybe(f, 0.15)) notes.footnote.restart = 'chapter';
   const decor: PageDecor = { ...EMPTY_PAGE_DECOR };
   if (maybe(r, 0.15)) decor.background = pick(r, ['#fffdf5', '#eef3f8']);
   if (maybe(r, 0.15)) {
@@ -203,9 +209,17 @@ function genOptions(r: Rng, sheet: StyleSheet, nSections: number, carrier: boole
     tabIntervalCm: pick(r, [1.25, 1.25, 2, 0.5]),
     spacingModel: maybe(r, 0.15) ? 'max' : 'add',
     notes,
-    props: maybe(r, 0.3)
-      ? { title: pick(r, HOSTILE), subject: 'Finanzen', author: pick(r, HOSTILE), keywords: 'Bilanz, Prüfung', description: pick(r, HOSTILE) }
-      : { ...EMPTY_DOC_PROPERTIES },
+    props: {
+      ...(maybe(r, 0.3)
+        ? { title: pick(r, HOSTILE), subject: 'Finanzen', author: pick(r, HOSTILE), keywords: 'Bilanz, Prüfung', description: pick(r, HOSTILE) }
+        : { ...EMPTY_DOC_PROPERTIES }),
+      ...(maybe(f, 0.25) ? { custom: [
+        { name: 'Projekt & <Nr>', type: 'text' as const, value: pick(f, HOSTILE) },
+        { name: 'Umfang', type: 'number' as const, value: pick(f, ['42', '-3.5']) },
+        { name: 'Geprüft', type: 'boolean' as const, value: pick(f, ['true', 'false']) },
+        { name: 'Stichtag', type: 'date' as const, value: '2026-08-16' },
+      ].slice(0, int(f, 1, 4)) } : {}),
+    },
     hyphenate: maybe(r, 0.2),
     pageNumbering: maybe(r, 0.2) ? { format: pick(r, ['i', 'I', 'a', 'A']), start: carrier ? int(r, 1, 7) : 1 } : { ...DEFAULT_PAGE_NUMBERING },
     decor,
@@ -303,12 +317,20 @@ export function expectedOptions(o: FuzzOptions): N {
     tabIntervalCm: o.tabIntervalCm, spacingModel: o.spacingModel, hyphenate: o.hyphenate,
     recordChanges: o.recordChanges, foldMarks: o.foldMarks, spacingAtPageStart: o.spacingAtPageStart,
     pageNumberStart: o.pageNumbering.start, decor: o.decor, lineNumbering: o.lineNumbering, props: o.props,
-    notes: o.notes,
+    notes: restartAlike(o.notes),
     sections: sets.map((s, i) => hfSet(s, i, doc)),
     styles: Object.fromEntries(o.userStyles.map((n) => [n, styleOf(o.styles.paragraph[n])])),
     outline: outlineOf(o.styles.outline),
   };
 }
+
+// ODF restarts notes per chapter and Word per section, and each format reads the other's
+// value as its own one: the two compare as one.
+const restartAlike = (n: NoteSettings): NoteSettings => {
+  const c = structuredClone(n);
+  for (const k of ['footnote', 'endnote'] as const) if (c[k].restart === 'section') c[k].restart = 'chapter';
+  return c;
+};
 
 export function importedOptions(res: OdtImportResult, o: FuzzOptions): N {
   const doc: DocSetup = { margins: res.margins, format: res.format, orientation: res.orientation,
@@ -318,7 +340,7 @@ export function importedOptions(res: OdtImportResult, o: FuzzOptions): N {
     tabIntervalCm: res.tabIntervalCm, spacingModel: res.spacingModel, hyphenate: res.hyphenate,
     recordChanges: res.recordChanges, foldMarks: res.foldMarks, spacingAtPageStart: res.spacingAtPageStart,
     pageNumberStart: res.pageNumbering.start, decor: res.decor, lineNumbering: res.lineNumbering, props: res.props,
-    notes: res.notes,
+    notes: restartAlike(res.notes),
     sections: (res.hfSections ?? []).map((s, i) => hfSet(s, i, doc)),
     styles: Object.fromEntries(o.userStyles.map((n) => [n, styleOf(res.styles.paragraph[n])])),
     outline: outlineOf(res.styles.outline),
