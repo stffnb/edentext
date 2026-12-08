@@ -64,14 +64,20 @@
     if (e.key === 'Enter') {
       e.preventDefault();
       commit(parse(text));
-      input.blur();
+      input.select();
     } else if (e.key === 'Escape' && open) {
+      // The list closes and the field keeps the keys, as a combo box's does; the next
+      // Escape is the window's.
       e.preventDefault();
       e.stopPropagation();
       open = false;
       text = label(shown);
-      input.blur();
     }
+  }
+
+  // Opened from its arrow the list has no focus inside: Escape anywhere closes it.
+  function onWindowKey(e: KeyboardEvent) {
+    if (e.key === 'Escape' && open && !box?.parentElement?.contains(document.activeElement)) open = false;
   }
 
   function clickOutside(node: HTMLElement) {
@@ -80,6 +86,8 @@
     return { destroy: () => window.removeEventListener('mousedown', handler) };
   }
 </script>
+
+<svelte:window onkeydown={onWindowKey} />
 
 <div class="bw" {style} use:clickOutside>
   <div class="bw-box" bind:this={box}>
