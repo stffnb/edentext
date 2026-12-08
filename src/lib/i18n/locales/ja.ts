@@ -215,6 +215,8 @@ const ja: Messages = {
     bookmarks: '見出しからしおりを作成',
     vectorPages: '印刷するページは印刷ダイアログで選びます。',
     vectorBookmarks: 'この種類では、しおりはデスクトップ版でのみ作成されます。',
+    pdfa: '長期保存用の PDF/A-2b',
+    pdfaRaster: 'PDF/A はラスター PDF でのみ作成できます。',
     export: 'エクスポート',
   },
   printPreview: {

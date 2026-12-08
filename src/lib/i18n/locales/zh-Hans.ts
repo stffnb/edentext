@@ -214,6 +214,8 @@ const zhHans: Messages = {
     bookmarks: '根据标题生成书签',
     vectorPages: '要打印哪些页由打印对话框询问。',
     vectorBookmarks: '此类型只有桌面应用会添加书签。',
+    pdfa: '存档用 PDF/A-2b',
+    pdfaRaster: 'PDF/A 仅适用于位图 PDF。',
     export: '导出',
   },
   printPreview: {

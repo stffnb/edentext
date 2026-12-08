@@ -215,6 +215,8 @@ const zhHant: Messages = {
     bookmarks: '根據標題產生書籤',
     vectorPages: '要列印哪些頁面由列印對話方塊詢問。',
     vectorBookmarks: '此類型只有桌面應用程式會加入書籤。',
+    pdfa: '封存用 PDF/A-2b',
+    pdfaRaster: 'PDF/A 只適用於點陣 PDF。',
     export: '匯出',
   },
   printPreview: {

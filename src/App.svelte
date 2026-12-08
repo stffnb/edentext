@@ -2105,6 +2105,7 @@
         pages: pageBoxes,
         range: choice?.range ?? undefined,
         bookmarks: choice?.bookmarks ?? true,
+        pdfa: choice?.pdfa ?? false,
         info: pdfInfo(),
         commentLabels: { heading: t().comments.title, onPage: t().comments.onPage },
         printMarkup: printMarkup(),

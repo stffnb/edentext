@@ -213,6 +213,8 @@ const id: Messages = {
     bookmarks: 'Penanda dari judul',
     vectorPages: 'Dialog cetak akan menanyakan halaman yang dicetak.',
     vectorBookmarks: 'Untuk jenis ini, hanya aplikasi desktop yang menambahkan penanda.',
+    pdfa: 'PDF/A-2b untuk arsip',
+    pdfaRaster: 'PDF/A hanya tersedia untuk PDF raster.',
     export: 'Ekspor',
   },
   printPreview: {

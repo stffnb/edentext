@@ -213,6 +213,8 @@ const pt: Messages = {
     bookmarks: 'Marcadores a partir dos títulos',
     vectorPages: 'A caixa de impressão pergunta quais páginas imprimir.',
     vectorBookmarks: 'Neste tipo, só a aplicação de ambiente de trabalho adiciona marcadores.',
+    pdfa: 'PDF/A-2b para arquivo',
+    pdfaRaster: 'O PDF/A só está disponível para o PDF rasterizado.',
     export: 'Exportar',
   },
   printPreview: {

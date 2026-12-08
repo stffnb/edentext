@@ -233,6 +233,8 @@ const ar: Messages = {
     bookmarks: 'إشارات مرجعية من العناوين',
     vectorPages: 'يسأل مربع حوار الطباعة عن الصفحات المطلوب طباعتها.',
     vectorBookmarks: 'في هذا النوع يضيف تطبيق سطح المكتب وحده الإشارات المرجعية.',
+    pdfa: 'PDF/A-2b للأرشفة',
+    pdfaRaster: 'لا يتوفر PDF/A إلا في PDF النقطي.',
     export: 'تصدير',
   },
   printPreview: {

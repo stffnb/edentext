@@ -3,7 +3,8 @@
 // on pages of mixed paper, with titles in any script.
 import { describe, it, expect } from 'vitest';
 import { jsPDF } from 'jspdf';
-import { addPdfNavigation, parsePageRange, pdfText } from '../../src/lib/export/pdfNav';
+import { addPdfNavigation, objectDict, parse, parsePageRange, pdfText, refOf } from '../../src/lib/export/pdfNav';
+import { makePdfA, srgbIccProfile } from '../../src/lib/export/pdfa';
 import { buildBodyHtml } from '../../src/lib/export/pdf';
 
 function samplePdf(): Uint8Array {
@@ -90,6 +91,47 @@ describe('PDF navigation', () => {
     expect(targets('.toc-entry')).toEqual(['Eins', 'Zwei']);
     expect(Array.from(host.querySelectorAll('.toc-page'), (p) => p.textContent)).toEqual(['1', '2']);
     expect(targets('[data-cross-ref] a')).toEqual(['Ziel']);
+  });
+
+  // PDF/A-2b: what a validator looks for first, read back through the newest xref.
+  it('makes the raster PDF PDF/A-2b: output intent, XMP, matching info, file ID', () => {
+    const info = { title: 'Bericht & <Plan>', author: 'Grüße', subject: 'Zweck', keywords: 'a, b' };
+    const nav = addPdfNavigation(samplePdf(), { links: [{ page: 0, rect: [1, 1, 5, 5], url: 'https://example.org' }], info });
+    const out = makePdfA(nav, info, new Date(Date.UTC(2026, 11, 8, 9, 5, 7)));
+    const text = str(out);
+    xrefHolds(text);
+    const p = parse(out);
+    const catalog = objectDict(p, refOf(p.trailer, 'Root')!);
+    const intent = objectDict(p, Number(/\/OutputIntents \[(\d+) 0 R\]/.exec(catalog)![1]));
+    expect(intent).toContain('/S /GTS_PDFA1');
+    // The ICC stream is a whole RGB display profile of its declared length.
+    const iccId = Number(/\/DestOutputProfile (\d+) 0 R/.exec(intent)![1]);
+    const iccAt = p.offsets.get(iccId)!;
+    expect(text.slice(iccAt, iccAt + 200)).toMatch(/\/N 3 \/Length (\d+)/);
+    const icc = srgbIccProfile();
+    const view = new DataView(icc.buffer);
+    expect(view.getUint32(0)).toBe(icc.length);
+    expect(str(icc.subarray(36, 40))).toBe('acsp');
+    expect(str(icc.subarray(12, 20))).toBe('mntrRGB ');
+    // The metadata stream: unfiltered, UTF-8, part 2 conformance B, the properties escaped.
+    const metaId = Number(/\/Metadata (\d+) 0 R/.exec(catalog)![1]);
+    const metaAt = p.offsets.get(metaId)!;
+    const metaHead = text.slice(metaAt, text.indexOf('stream', metaAt));
+    expect(metaHead).toContain('/Subtype /XML');
+    expect(metaHead).not.toContain('/Filter');
+    const xmp = new TextDecoder().decode(out.subarray(text.indexOf('<?xpacket', metaAt), text.indexOf('<?xpacket end', metaAt)));
+    expect(xmp).toContain('<pdfaid:part>2</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance>');
+    expect(xmp).toContain('Bericht &amp; &lt;Plan&gt;');
+    expect(xmp).toContain('<rdf:li>Grüße</rdf:li>');
+    expect(xmp).toContain('<xmp:CreateDate>2026-12-08T09:05:07+00:00</xmp:CreateDate>');
+    // The info dictionary says the same, and the trailer keeps a file ID.
+    const infoDict = objectDict(p, refOf(p.trailer, 'Info')!);
+    expect(infoDict).toContain(`/Title ${pdfText(info.title)}`);
+    expect(infoDict).toContain("/CreationDate (D:20261208090507+00'00')");
+    expect(p.trailer).toMatch(/\/ID\s*\[\s*<[0-9A-F]+>\s*<[0-9A-F]+>\s*\]/);
+    expect(text).not.toContain('/Encrypt');
+    // Every link annotation prints (PDF/A wants the print flag).
+    expect(text).toMatch(/\/Subtype \/Link \/F 4/);
   });
 
   it('reads page ranges', () => {

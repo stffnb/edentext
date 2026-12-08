@@ -213,6 +213,8 @@ const es: Messages = {
     bookmarks: 'Marcadores a partir de los títulos',
     vectorPages: 'El diálogo de impresión pregunta qué páginas imprimir.',
     vectorBookmarks: 'Con este tipo, solo la aplicación de escritorio añade marcadores.',
+    pdfa: 'PDF/A-2b para archivo',
+    pdfaRaster: 'PDF/A solo está disponible para el PDF de mapa de bits.',
     export: 'Exportar',
   },
   printPreview: {

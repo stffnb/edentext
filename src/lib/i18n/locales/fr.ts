@@ -217,6 +217,8 @@ const fr: Messages = {
     bookmarks: 'Signets à partir des titres',
     vectorPages: 'La boîte de dialogue d’impression demande les pages à imprimer.',
     vectorBookmarks: 'Pour ce type, seule l’application de bureau ajoute des signets.',
+    pdfa: 'PDF/A-2b pour l’archivage',
+    pdfaRaster: 'Le PDF/A n’est proposé que pour le PDF matriciel.',
     export: 'Exporter',
   },
   printPreview: {

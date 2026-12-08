@@ -213,6 +213,8 @@ const de: Messages = {
     bookmarks: 'Lesezeichen aus Überschriften',
     vectorPages: 'Welche Seiten gedruckt werden, fragt der Druckdialog.',
     vectorBookmarks: 'Lesezeichen gibt es bei dieser Art nur in der Desktop-App.',
+    pdfa: 'PDF/A-2b zur Archivierung',
+    pdfaRaster: 'PDF/A gibt es nur beim Raster-PDF.',
     export: 'Exportieren',
   },
   printPreview: {

@@ -20,6 +20,7 @@ import { deriveFilename } from '../storage/documentName';
 import { desktopPrintToPdf } from '../storage/desktopFiles';
 import { saveDocument } from './saveFile';
 import { alignStrip, stripOf, type PageBox } from '../utils/pageStrip';
+import { makePdfA } from './pdfa';
 import { addPdfNavigation, type PdfInfo, type PdfLink, type PdfOutlineItem, type PdfSpot } from './pdfNav';
 import { BAR_STRIP_CM, commentListHtml, esc, markReviewBlocks, printedComments, reviewPrintCss, type CommentLabels, type PrintedComment } from './reviewPrint';
 
@@ -69,6 +70,8 @@ export interface PdfOptions {
   bookmarks?: boolean;
   /** Document properties and language for the PDF's info. */
   info?: PdfInfo;
+  /** PDF/A-2b for archiving (`pdfa.ts`). */
+  pdfa?: boolean;
   /** Hidden text prints where the page shows it (formatting marks on); else it never does. */
   hiddenText?: boolean;
 }
@@ -696,9 +699,9 @@ export async function exportPdf(opts: PdfOptions): Promise<ArrayBuffer | undefin
 
     const title = (opts.fileName ?? deriveFilename(opts.json)).replace(/\.(odt|docx|pdf)$/i, '');
     doc.setProperties({ creator: 'edentext' });
-    const bytes = addPdfNavigation(new Uint8Array(doc.output('arraybuffer')), {
-      ...nav, info: { ...opts.info, title: opts.info?.title?.trim() || title },
-    });
+    const info = { ...opts.info, title: opts.info?.title?.trim() || title };
+    let bytes = addPdfNavigation(new Uint8Array(doc.output('arraybuffer')), { ...nav, info });
+    if (opts.pdfa) bytes = makePdfA(bytes, info);
     const buffer = bytes.slice().buffer;
     if (opts.toBytes) return buffer;
     // Test seam: the smoke test takes the bytes here — capturing the real download
@@ -1177,6 +1180,11 @@ function printHtml(opts: PrintPdfOptions): { html: string; title: string } {
   // rebuilds the review markup from the marks the document itself carries.
   const host = document.createElement('div');
   host.innerHTML = buildBodyHtml(o.json);
+  // Levels past six are custom elements to the engine; the role keeps them headings in a tagged PDF.
+  host.querySelectorAll('h7, h8, h9, h10').forEach((h) => {
+    h.setAttribute('role', 'heading');
+    h.setAttribute('aria-level', h.tagName.slice(1));
+  });
   const markup = o.printMarkup !== false;
   const comments = markup ? printedComments(host) : [];
   const review = markup && markReviewBlocks(host);

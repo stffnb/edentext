@@ -214,6 +214,8 @@ const en = {
     bookmarks: 'Bookmarks from headings',
     vectorPages: 'The print dialog asks which pages to print.',
     vectorBookmarks: 'Only the desktop app adds bookmarks to this kind.',
+    pdfa: 'PDF/A-2b for archiving',
+    pdfaRaster: 'PDF/A is only available for the raster PDF.',
     export: 'Export',
   },
   printPreview: {

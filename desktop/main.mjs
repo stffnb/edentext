@@ -146,9 +146,10 @@ handle('desktop:print-pdf', async (_e, html, opts) => {
   try {
     await win.loadURL(`${ORIGIN}/__print/${id}`);
     await win.webContents.executeJavaScript('document.fonts.ready.then(() => true)');
-    // The engine builds the outline from the tagged structure, so bookmarks need the tags.
+    // Always tagged (headings, lists, tables, alt text, language) for screen readers; the
+    // engine builds the outline from those tags.
     return new Uint8Array(await win.webContents.printToPDF({
-      preferCSSPageSize: true, printBackground: true, generateTaggedPDF: outline, generateDocumentOutline: outline,
+      preferCSSPageSize: true, printBackground: true, generateTaggedPDF: true, generateDocumentOutline: outline,
     }));
   } finally {
     printPages.delete(id);

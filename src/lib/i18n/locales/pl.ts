@@ -225,6 +225,8 @@ const pl: Messages = {
     bookmarks: 'Zakładki z nagłówków',
     vectorPages: 'Okno drukowania zapyta, które strony wydrukować.',
     vectorBookmarks: 'W tym rodzaju zakładki dodaje tylko aplikacja na komputer.',
+    pdfa: 'PDF/A-2b do archiwizacji',
+    pdfaRaster: 'PDF/A jest dostępny tylko dla PDF rastrowego.',
     export: 'Eksportuj',
   },
   printPreview: {

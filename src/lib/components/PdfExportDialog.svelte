@@ -1,6 +1,6 @@
 <script lang="ts" module>
   export type PdfKind = 'raster' | 'vector';
-  export type PdfChoice = { kind: PdfKind; range: number[] | null; bookmarks: boolean };
+  export type PdfChoice = { kind: PdfKind; range: number[] | null; bookmarks: boolean; pdfa: boolean };
 </script>
 
 <script lang="ts">
@@ -23,6 +23,7 @@
   let which = $state<'all' | 'current' | 'list'>('all');
   let list = $state('');
   let bookmarks = $state(true);
+  let pdfa = $state(false);
   let error = $state('');
 
   $effect(() => {
@@ -42,7 +43,7 @@
       if (!range) { error = t().pdfExport.badRange(numPages); return; }
     }
     open = false;
-    onExport({ kind, range, bookmarks });
+    onExport({ kind, range, bookmarks, pdfa: pdfa && kind === 'raster' });
   }
 </script>
 
@@ -86,6 +87,12 @@
       {t().pdfExport.bookmarks}
     </label>
     {#if kind === 'vector' && !desktop}<p class="hint">{t().pdfExport.vectorBookmarks}</p>{/if}
+
+    <label class="check">
+      <input type="checkbox" data-pdfa bind:checked={pdfa} disabled={kind === 'vector'} />
+      {t().pdfExport.pdfa}
+    </label>
+    {#if kind === 'vector'}<p class="hint">{t().pdfExport.pdfaRaster}</p>{/if}
 
     <div class="actions">
       <span class="spacer"></span>

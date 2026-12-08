@@ -217,6 +217,8 @@ const uk: Messages = {
     bookmarks: 'Закладки із заголовків',
     vectorPages: 'Які сторінки друкувати, запитає вікно друку.',
     vectorBookmarks: 'Для цього виду закладки додає лише настільний застосунок.',
+    pdfa: 'PDF/A-2b для архіву',
+    pdfaRaster: 'PDF/A доступний лише для растрового PDF.',
     export: 'Експортувати',
   },
   printPreview: {

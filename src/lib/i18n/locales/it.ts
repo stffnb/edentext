@@ -213,6 +213,8 @@ const it: Messages = {
     bookmarks: 'Segnalibri dai titoli',
     vectorPages: 'Le pagine da stampare si scelgono nella finestra di stampa.',
     vectorBookmarks: 'Con questo tipo solo l’app desktop aggiunge i segnalibri.',
+    pdfa: 'PDF/A-2b per l’archiviazione',
+    pdfaRaster: 'Il PDF/A è disponibile solo per il PDF raster.',
     export: 'Esporta',
   },
   printPreview: {

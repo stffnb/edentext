@@ -22,7 +22,7 @@ function latin1(bytes: Uint8Array): string {
   return s;
 }
 
-interface Parsed {
+export interface Parsed {
   text: string;
   offsets: Map<number, number>;
   trailer: string;
@@ -30,7 +30,7 @@ interface Parsed {
   size: number;
 }
 
-function parse(bytes: Uint8Array): Parsed {
+export function parse(bytes: Uint8Array): Parsed {
   const text = latin1(bytes);
   const sx = text.lastIndexOf('startxref');
   if (sx < 0) throw new Error('not a PDF: no startxref');
@@ -66,7 +66,7 @@ function parse(bytes: Uint8Array): Parsed {
 }
 
 // The dictionary of object `id` (`<< … >>`), for objects without a stream.
-function objectDict(p: Parsed, id: number): string {
+export function objectDict(p: Parsed, id: number): string {
   const at = p.offsets.get(id);
   if (at === undefined) throw new Error(`PDF object ${id} missing`);
   const end = p.text.indexOf('endobj', at);
@@ -74,7 +74,7 @@ function objectDict(p: Parsed, id: number): string {
   return body.slice(body.indexOf('<<'), body.lastIndexOf('>>') + 2);
 }
 
-const refOf = (dict: string, key: string) => {
+export const refOf = (dict: string, key: string) => {
   const m = new RegExp(`/${key}\\s+(\\d+)\\s+0\\s+R`).exec(dict);
   return m ? Number(m[1]) : null;
 };
@@ -120,7 +120,7 @@ export function addPdfNavigation(bytes: Uint8Array, nav: PdfNav): Uint8Array {
     return pg ? `[${pg.id} 0 R /XYZ 0 ${num(pg.height - s.y)} null]` : null;
   };
 
-  let nextId = Math.max(p.size, ...Array.from(p.offsets.keys()).map((k) => k + 1));
+  let nextId = firstFreeId(p);
   const objects = new Map<number, string>();
 
   // Links: one annotation object each, listed on its page.
@@ -132,7 +132,7 @@ export function addPdfNavigation(bytes: Uint8Array, nav: PdfNav): Uint8Array {
     if (!target) continue;
     const [x, y, w, h] = l.rect;
     const id = nextId++;
-    objects.set(id, `<< /Type /Annot /Subtype /Link /Rect [${num(x)} ${num(pg.height - y - h)} ${num(x + w)} ${num(pg.height - y)}] /Border [0 0 0] ${target} >>`);
+    objects.set(id, `<< /Type /Annot /Subtype /Link /F 4 /Rect [${num(x)} ${num(pg.height - y - h)} ${num(x + w)} ${num(pg.height - y)}] /Border [0 0 0] ${target} >>`);
     annots.set(l.page, [...(annots.get(l.page) ?? []), id]);
   }
   for (const [page, ids] of annots) {
@@ -203,12 +203,20 @@ export function addPdfNavigation(bytes: Uint8Array, nav: PdfNav): Uint8Array {
   }
   if (!objects.size) return bytes;
 
-  // The update: the objects, a cross-reference section of contiguous runs, the trailer.
+  return appendUpdate(bytes, p, objects, rootId, infoId, nextId);
+}
+
+/** Next free object number after everything the file already holds. */
+export const firstFreeId = (p: Parsed) => Math.max(p.size, ...Array.from(p.offsets.keys()).map((k) => k + 1));
+
+/** `bytes` with `objects` (id → body, one char per byte) appended as an incremental update
+ *  whose trailer keeps the file's /ID, or carries `id` where the file had none. */
+export function appendUpdate(bytes: Uint8Array, p: Parsed, objects: Map<number, string>, rootId: number, infoId: number | null, nextId: number, id?: string): Uint8Array {
   let out = '\n';
   const at = new Map<number, number>();
-  for (const id of [...objects.keys()].sort((a, b) => a - b)) {
-    at.set(id, bytes.length + out.length);
-    out += `${id} 0 obj\n${objects.get(id)}\nendobj\n`;
+  for (const oid of [...objects.keys()].sort((a, b) => a - b)) {
+    at.set(oid, bytes.length + out.length);
+    out += `${oid} 0 obj\n${objects.get(oid)}\nendobj\n`;
   }
   const xrefAt = bytes.length + out.length;
   out += 'xref\n';
@@ -220,9 +228,9 @@ export function addPdfNavigation(bytes: Uint8Array, nav: PdfNav): Uint8Array {
     for (let k = i; k <= j; k++) out += `${String(at.get(ids[k])).padStart(10, '0')} 00000 n \n`;
     i = j + 1;
   }
-  const id = /\/ID\s*\[[^\]]*\]/.exec(p.trailer)?.[0] ?? '';
+  const fileId = /\/ID\s*\[[^\]]*\]/.exec(p.trailer)?.[0] ?? (id ? `/ID [<${id}> <${id}>]` : '');
   const size = Math.max(nextId, p.size);
-  out += `trailer\n<< /Size ${size} /Root ${rootId} 0 R${infoId !== null ? ` /Info ${infoId} 0 R` : ''} /Prev ${p.startxref}${id ? ` ${id}` : ''} >>\nstartxref\n${xrefAt}\n%%EOF\n`;
+  out += `trailer\n<< /Size ${size} /Root ${rootId} 0 R${infoId !== null ? ` /Info ${infoId} 0 R` : ''} /Prev ${p.startxref}${fileId ? ` ${fileId}` : ''} >>\nstartxref\n${xrefAt}\n%%EOF\n`;
   const tail = new Uint8Array(out.length);
   for (let i = 0; i < out.length; i++) tail[i] = out.charCodeAt(i);
   const result = new Uint8Array(bytes.length + tail.length);

@@ -215,6 +215,8 @@ const ko: Messages = {
     bookmarks: '제목으로 책갈피 만들기',
     vectorPages: '인쇄할 페이지는 인쇄 대화 상자에서 고릅니다.',
     vectorBookmarks: '이 종류에서는 데스크톱 앱만 책갈피를 추가합니다.',
+    pdfa: '보관용 PDF/A-2b',
+    pdfaRaster: 'PDF/A는 래스터 PDF에서만 만들 수 있습니다.',
     export: '내보내기',
   },
   printPreview: {
