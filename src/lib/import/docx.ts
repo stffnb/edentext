@@ -3171,7 +3171,24 @@ function zoneField(instr: string, marks: Mark[] = [], cached = ''): Node | null 
   const m = /\bSTYLEREF\s+"?[^"\d]*(\d)/i.exec(instr);
   // The cached result is the chapter name a reader shows before it repaginates; the
   // editor's own layer overwrites it on the first pass.
-  return m ? withMarks({ type: 'chapterField', attrs: { level: Number(m[1]), text: cached } }) : null;
+  if (!m) return null;
+  // `\n`/`\r`/`\w` show the heading's number, `\t` strips the text around its digits
+  const number = /\\[nrw]\b/i.test(instr);
+  const display = number ? (/\\t\b/i.test(instr) ? 'plain-number' : 'number') : null;
+  return withMarks({ type: 'chapterField', attrs: { level: Number(m[1]), text: cached, ...(display ? { display } : {}) } });
+}
+
+// The chapter's number, a space and its name, as the export writes number and name: one field.
+function foldChapterNames(node: Node): void {
+  const c = node.content;
+  if (!c) return;
+  for (let i = c.length - 3; i >= 0; i--) {
+    const [num, gap, name] = [c[i], c[i + 1], c[i + 2]];
+    if (num.type !== 'chapterField' || num.attrs?.display !== 'number' || gap.type !== 'text' || gap.text !== ' '
+      || name.type !== 'chapterField' || name.attrs?.display || name.attrs?.level !== num.attrs?.level) continue;
+    c.splice(i, 3, { ...name, attrs: { ...name.attrs, display: 'number-and-name' } });
+  }
+  c.forEach(foldChapterNames);
 }
 
 // The citation style the sources part names, where it names one we know.
@@ -6040,6 +6057,7 @@ function convertHfPart(relId: string | null, ctx: Ctx, sect: Element | null): Hf
   };
   const zone: HfDoc = { type: 'doc', content: convertBlocks(Array.from(root.children), zoneCtx, 'zone') };
   if (hfIsEmpty(zone)) return null;
+  foldChapterNames(zone as Node);
   if (zoneCtx.footerTop?.size) atFooterTop(zone.content as Node[], zoneCtx.footerTop);
   zone.content?.forEach((block) => scopeRevisions(block as Node, target));
   return zone;

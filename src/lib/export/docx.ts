@@ -972,6 +972,19 @@ class StyledField extends SimpleField {
   }
 }
 
+// A running head's fields: STYLEREF's `\n` is the heading's number as it shows, `\t`
+// strips its text around the digits. Number and name together are two fields, which
+// the import folds back into one.
+function chapterFieldParts(node: TiptapNode): { instr: string; text: string }[] {
+  const level = Number(node.attrs?.level) || 1, text = String(node.attrs?.text ?? '');
+  const name = { instr: `STYLEREF ${level} \\* MERGEFORMAT`, text };
+  const display = node.attrs?.display;
+  if (display === 'number') return [{ instr: `STYLEREF ${level} \\n`, text }];
+  if (display === 'plain-number') return [{ instr: `STYLEREF ${level} \\n \\t`, text }];
+  if (display === 'number-and-name') return [{ instr: `STYLEREF ${level} \\n`, text: '' }, { instr: ' ', text: ' ' }, name];
+  return [name];
+}
+
 function dateTimeRun(node: TiptapNode): Inline {
   const { fixed, instr, text } = dateTimeFieldParts(node);
   // A fixed field is a locked one: Word keeps its result through every update.
@@ -1190,7 +1203,9 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
       // Word's running head: STYLEREF picks the heading of that level in force on the
       // page. The numeric form means outline level; a style name would be looked up
       // localized ("Heading 1" errors in a German Word, which wants "Überschrift 1").
-      out.push(new StyledField(`STYLEREF ${Number(node.attrs?.level) || 1} \\* MERGEFORMAT`, String(node.attrs?.text ?? ''), node.marks));
+      for (const f of chapterFieldParts(node)) {
+        out.push(f.instr === ' ' ? new TextRun({ text: ' ', ...runPropsFromMarks(node.marks) }) : new StyledField(f.instr, f.text, node.marks));
+      }
     } else if (node.type === 'dateTimeField') {
       out.push(dateTimeRun(node));
     } else if (node.type === 'sequenceField') {
@@ -1859,11 +1874,12 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
         `<w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:fldSimple>`;
     } else if (child.type === 'pageNumber' || child.type === 'pageCount' || child.type === 'chapterField') {
       // A header's page fields, the same fields the zone's own runs carry.
-      const instr = child.type === 'pageNumber' ? 'PAGE' : child.type === 'pageCount' ? 'NUMPAGES'
-        : `STYLEREF ${Number(child.attrs?.level) || 1} \\* MERGEFORMAT`;
-      const shown = child.type === 'chapterField' ? String(child.attrs?.text ?? '') : '1';
-      runs += `<w:fldSimple w:instr="${escapeXml(instr)}"><w:r>` +
-        `${runProps(child.marks)}<w:t xml:space="preserve">${escapeXml(shown)}</w:t></w:r></w:fldSimple>`;
+      const parts = child.type === 'chapterField' ? chapterFieldParts(child)
+        : [{ instr: child.type === 'pageNumber' ? 'PAGE' : 'NUMPAGES', text: '1' }];
+      for (const { instr, text } of parts) {
+        const run = `<w:r>${runProps(child.marks)}<w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r>`;
+        runs += instr === ' ' ? run : `<w:fldSimple w:instr="${escapeXml(instr)}">${run}</w:fldSimple>`;
+      }
     } else if (child.type === 'formula') {
       // A sentinel run, resolved by applyFormulasDocx — it runs after the boxes are packed.
       const latex = typeof child.attrs?.latex === 'string' ? child.attrs.latex : '';
