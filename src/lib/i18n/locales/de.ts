@@ -2433,6 +2433,7 @@ const de: Messages = {
     dropHint: 'Ein Dokument hier ablegen, um es zu öffnen, oder ein Bild auf der Seite, um es einzufügen.',
     dropPictureOnPage: 'Das Bild auf der Seite ablegen, um es dort einzufügen.',
     dropRefused: 'Diese Datei lässt sich hier nicht öffnen. Ablegen lassen sich Dokumente (.odt, .docx, Text, Markdown oder HTML) und Bilder.',
+    dropRefusedPackages: 'Diese Datei lässt sich hier nicht öffnen. Abgelegt werden können .odt- und .docx-Dokumente sowie Bilder.',
     chooseFormat: 'In welchem Format speichern?',
     saveDocument: 'Dokument speichern',
     couldNotSave: 'Diese Datei konnte nicht gespeichert werden.',
@@ -2536,6 +2537,7 @@ const de: Messages = {
     unsupportedDoc: 'Das ist ein Word-97–2003-Dokument (.doc), ein altes Format, das der Editor nicht öffnen kann. Am besten in Word oder LibreOffice öffnen, als .docx oder .odt speichern und dann diese Datei hier öffnen.',
     unsupportedOffice: 'Das ist eine ältere Microsoft-Office-Datei und kein Textdokument im Format .odt oder .docx, deshalb kann der Editor sie nicht öffnen.',
     unsupportedPdf: 'Das ist ein PDF, das der Editor nicht öffnen kann. Den Text können Sie in einem PDF-Viewer kopieren und in ein Dokument einfügen.',
+    unsupportedText: 'Text-, Markdown- und HTML-Dateien kann der Editor noch nicht öffnen. Kopieren Sie den Text und fügen Sie ihn in ein Dokument ein.',
     unsupportedFodt: 'Das ist eine flache OpenDocument-Datei (.fodt), die der Editor nicht öffnen kann. Am besten in LibreOffice öffnen, als .odt speichern und dann diese Datei hier öffnen.',
   },
   mailMerge: {

@@ -2443,6 +2443,7 @@ const en = {
     dropHint: 'Drop a document here to open it, or a picture onto the page to insert it.',
     dropPictureOnPage: 'Drop the picture onto the page to insert it there.',
     dropRefused: 'This file cannot be opened here. Drop a document (.odt, .docx, text, Markdown or HTML) or a picture.',
+    dropRefusedPackages: 'This file cannot be opened here. Drop an .odt or .docx document, or a picture.',
     chooseFormat: 'Save in which format?',
     saveDocument: 'Save document',
     couldNotSave: 'Could not save this file.',
@@ -2548,6 +2549,7 @@ const en = {
     unsupportedDoc: 'This is a Word 97–2003 document (.doc), an old format the editor cannot open. Open it in Word or LibreOffice, save it as .docx or .odt and open that file here.',
     unsupportedOffice: 'This is an older Microsoft Office file, not a text document in .odt or .docx format, so the editor cannot open it.',
     unsupportedPdf: 'This is a PDF, which the editor cannot open. To use its text, copy it from a PDF viewer and paste it into a document.',
+    unsupportedText: 'The editor cannot open text, Markdown and HTML files yet. Copy the text and paste it into a document.',
     unsupportedFodt: 'This is a flat OpenDocument file (.fodt), which the editor cannot open. Open it in LibreOffice, save it as .odt and open that file here.',
   },
   mailMerge: {

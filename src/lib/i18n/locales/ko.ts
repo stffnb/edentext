@@ -2429,6 +2429,7 @@ const ko: Messages = {
     dropHint: '문서를 여기에 놓으면 열리고, 그림을 페이지에 놓으면 삽입됩니다.',
     dropPictureOnPage: '그림을 삽입하려면 페이지 위에 놓으세요.',
     dropRefused: '이 파일은 여기에서 열 수 없습니다. 문서(.odt, .docx, 텍스트, Markdown, HTML)나 그림을 놓으세요.',
+    dropRefusedPackages: '이 파일은 여기에서 열 수 없습니다. .odt 또는 .docx 문서나 그림을 놓으세요.',
     chooseFormat: '어떤 형식으로 저장하시겠습니까?',
     saveDocument: '문서 저장',
     couldNotSave: '이 파일을 저장할 수 없습니다.',
@@ -2532,6 +2533,7 @@ const ko: Messages = {
     unsupportedDoc: '이 파일은 Word 97–2003 문서(.doc)로, 편집기에서 열 수 없는 오래된 형식입니다. Word나 LibreOffice에서 열어 .docx 또는 .odt로 저장한 뒤 그 파일을 여기서 여세요.',
     unsupportedOffice: '이 파일은 오래된 Microsoft Office 파일로 .odt나 .docx 형식의 문서가 아니어서 편집기에서 열 수 없습니다.',
     unsupportedPdf: '이 파일은 PDF라 편집기에서 열 수 없습니다. 텍스트가 필요하면 PDF 뷰어에서 복사해 문서에 붙여 넣으세요.',
+    unsupportedText: '텍스트, Markdown, HTML 파일은 아직 편집기에서 열 수 없습니다. 텍스트를 복사해 문서에 붙여 넣으세요.',
     unsupportedFodt: '이 파일은 플랫 OpenDocument 파일(.fodt)이라 편집기에서 열 수 없습니다. LibreOffice에서 열어 .odt로 저장한 뒤 그 파일을 여기서 여세요.',
   },
   mailMerge: {

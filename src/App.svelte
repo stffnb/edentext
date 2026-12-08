@@ -1484,7 +1484,7 @@
     // A file in a format neither importer reads is named as what it is, not as a broken package.
     const unsupported = unsupportedType(bytes, name);
     if (unsupported === 'rtf') return { result: (await import('./lib/import/rtf')).importRtf(bytes), isDocx: false, isRtf: true };
-    if (unsupported && !textFormatOf(unsupported)) throw unsupportedError(unsupported as Parameters<typeof unsupportedError>[0]);
+    if (unsupported && !textFormatOf(unsupported)) throw unsupportedError(unsupported);
     // Pre-decode any images in a format the browser can't render (TIFF, …) to PNG.
     // Lazy: the decoder loads only when such an image is present, else this is a no-op.
     const converted = await convertUnsupportedImages(bytes);
@@ -1805,7 +1805,7 @@
         console.error('[open] Failed to open a dropped file:', err);
         alert(t().dialogs.couldNotOpen);
       }
-    } else lossNotice = files.some(isPictureFile) && !doc ? t().dialogs.dropPictureOnPage : t().dialogs.dropRefused;
+    } else lossNotice = files.some(isPictureFile) && !doc ? t().dialogs.dropPictureOnPage : featureOn('textFiles') ? t().dialogs.dropRefused : t().dialogs.dropRefusedPackages;
   }
 
   // The context menu and both chromes' Thesaurus entries open the one dialog here.
@@ -3082,6 +3082,7 @@
               <button class="theme-option" data-cmd="pdfOptions" onclick={() => { exportMenuOpen = false; pdfDialogOpen = true; }} disabled={!editor || pdfBusy} role="menuitem">
                 <span>{t().app.pdfOptions}</span>
               </button>
+              {#if featureOn('textFiles')}
               <button class="theme-option" data-cmd="exportText" onclick={() => handleExportText('txt')} role="menuitem">
                 <span>{t().app.exportText}</span>
               </button>
@@ -3091,6 +3092,7 @@
               <button class="theme-option" data-cmd="exportHtml" onclick={() => handleExportText('html')} role="menuitem">
                 <span>{t().app.exportHtml}</span>
               </button>
+              {/if}
               {#if featureOn('exportFormats')}
               <button class="theme-option" data-cmd="exportRtf" onclick={() => handleExportText('rtf')} role="menuitem">
                 <span>{t().app.exportRtf}</span>

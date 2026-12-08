@@ -2424,6 +2424,7 @@ const id: Messages = {
     dropHint: 'Lepaskan dokumen di sini untuk membukanya, atau gambar di halaman untuk menyisipkannya.',
     dropPictureOnPage: 'Lepaskan gambar di halaman untuk menyisipkannya di sana.',
     dropRefused: 'File ini tidak dapat dibuka di sini. Lepaskan dokumen (.odt, .docx, teks, Markdown, atau HTML) atau gambar.',
+    dropRefusedPackages: 'File ini tidak dapat dibuka di sini. Lepaskan dokumen .odt atau .docx, atau gambar.',
     chooseFormat: 'Simpan dalam format apa?',
     saveDocument: 'Simpan dokumen',
     couldNotSave: 'File ini tidak dapat disimpan.',
@@ -2527,6 +2528,7 @@ const id: Messages = {
     unsupportedDoc: 'Ini dokumen Word 97–2003 (.doc), format lama yang tidak bisa dibuka editor ini. Buka di Word atau LibreOffice, simpan sebagai .docx atau .odt, lalu buka file itu di sini.',
     unsupportedOffice: 'Ini file Microsoft Office lama, bukan dokumen teks berformat .odt atau .docx, jadi editor ini tidak bisa membukanya.',
     unsupportedPdf: 'Ini PDF, yang tidak bisa dibuka editor ini. Untuk memakai teksnya, salin dari penampil PDF lalu tempelkan ke dokumen.',
+    unsupportedText: 'Editor ini belum bisa membuka file teks, Markdown, dan HTML. Salin teksnya lalu tempelkan ke dokumen.',
     unsupportedFodt: 'Ini file OpenDocument datar (.fodt), yang tidak bisa dibuka editor ini. Buka di LibreOffice, simpan sebagai .odt, lalu buka file itu di sini.',
   },
   mailMerge: {

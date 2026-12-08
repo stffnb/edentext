@@ -2427,6 +2427,7 @@ const pt: Messages = {
     dropHint: 'Largue aqui um documento para o abrir, ou uma imagem na página para a inserir.',
     dropPictureOnPage: 'Largue a imagem na página para a inserir aí.',
     dropRefused: 'Não é possível abrir este ficheiro aqui. Largue um documento (.odt, .docx, texto, Markdown ou HTML) ou uma imagem.',
+    dropRefusedPackages: 'Não é possível abrir este ficheiro aqui. Largue um documento .odt ou .docx, ou uma imagem.',
     chooseFormat: 'Em que formato guardar?',
     saveDocument: 'Guardar documento',
     couldNotSave: 'Não foi possível guardar este ficheiro.',
@@ -2530,6 +2531,7 @@ const pt: Messages = {
     unsupportedDoc: 'Este é um documento do Word 97–2003 (.doc), um formato antigo que o editor não consegue abrir. Abra-o no Word ou no LibreOffice, guarde-o como .docx ou .odt e abra aqui esse ficheiro.',
     unsupportedOffice: 'Este é um ficheiro antigo do Microsoft Office, não um documento de texto em formato .odt ou .docx, por isso o editor não o consegue abrir.',
     unsupportedPdf: 'Este é um PDF, que o editor não consegue abrir. Para usar o texto, copie-o num leitor de PDF e cole-o num documento.',
+    unsupportedText: 'O editor ainda não consegue abrir ficheiros de texto, Markdown e HTML. Copie o texto e cole-o num documento.',
     unsupportedFodt: 'Este é um ficheiro OpenDocument simples (.fodt), que o editor não consegue abrir. Abra-o no LibreOffice, guarde-o como .odt e abra aqui esse ficheiro.',
   },
   mailMerge: {

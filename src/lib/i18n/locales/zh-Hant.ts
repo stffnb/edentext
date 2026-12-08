@@ -2428,6 +2428,7 @@ const zhHant: Messages = {
     dropHint: '將文件拖放到此處即可開啟，將圖片拖放到頁面上即可插入。',
     dropPictureOnPage: '請將圖片拖放到頁面上以插入。',
     dropRefused: '無法在此開啟該檔案。請拖放文件（.odt、.docx、純文字、Markdown 或 HTML）或圖片。',
+    dropRefusedPackages: '無法在此開啟該檔案。請拖放 .odt 或 .docx 文件，或圖片。',
     chooseFormat: '要儲存為哪種格式？',
     saveDocument: '儲存文件',
     couldNotSave: '無法儲存此檔案。',
@@ -2529,6 +2530,7 @@ const zhHant: Messages = {
     unsupportedDoc: '這是 Word 97–2003 文件（.doc），編輯器無法開啟這種舊格式。請在 Word 或 LibreOffice 中開啟，另存為 .docx 或 .odt，再在這裡開啟那個檔案。',
     unsupportedOffice: '這是較舊的 Microsoft Office 檔案，不是 .odt 或 .docx 格式的文字文件，因此編輯器無法開啟。',
     unsupportedPdf: '這是 PDF 檔案，編輯器無法開啟。如需其中的文字，請在 PDF 閱讀器中複製，再貼到文件裡。',
+    unsupportedText: '編輯器暫時無法開啟純文字、Markdown 和 HTML 檔案。請複製其中的文字，再貼到文件裡。',
     unsupportedFodt: '這是平面 OpenDocument 檔案（.fodt），編輯器無法開啟。請在 LibreOffice 中開啟，另存為 .odt，再在這裡開啟那個檔案。',
   },
   mailMerge: {

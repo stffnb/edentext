@@ -2429,6 +2429,7 @@ const ja: Messages = {
     dropHint: 'ドキュメントはここにドロップすると開き、画像はページ上にドロップすると挿入されます。',
     dropPictureOnPage: '画像を挿入するには、ページ上にドロップしてください。',
     dropRefused: 'このファイルはここでは開けません。ドキュメント（.odt、.docx、テキスト、Markdown、HTML）か画像をドロップしてください。',
+    dropRefusedPackages: 'このファイルはここでは開けません。.odt または .docx のドキュメントか、画像をドロップしてください。',
     chooseFormat: 'どの形式で保存しますか?',
     saveDocument: '文書を保存',
     couldNotSave: 'このファイルを保存できませんでした。',
@@ -2532,6 +2533,7 @@ const ja: Messages = {
     unsupportedDoc: 'これは Word 97–2003 文書 (.doc) です。この古い形式はエディターで開けません。Word か LibreOffice で開いて .docx または .odt で保存し、そのファイルをここで開いてください。',
     unsupportedOffice: 'これは古い Microsoft Office のファイルで、.odt や .docx 形式の文書ではないため、エディターで開けません。',
     unsupportedPdf: 'これは PDF で、エディターでは開けません。テキストを使うには、PDF ビューアーでコピーして文書に貼り付けてください。',
+    unsupportedText: 'テキスト、Markdown、HTML のファイルはまだエディターで開けません。テキストをコピーして文書に貼り付けてください。',
     unsupportedFodt: 'これはフラット OpenDocument ファイル (.fodt) で、エディターでは開けません。LibreOffice で開いて .odt で保存し、そのファイルをここで開いてください。',
   },
   mailMerge: {

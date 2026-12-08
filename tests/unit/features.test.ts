@@ -1,14 +1,18 @@
 // Hidden features (src/lib/features.ts): with the defaults neither the command search nor
-// the assistant offers them; tests/setup.ts turns them all on for every other test.
+// the assistant offers them, nor File ▸ Open the text formats; tests/setup.ts turns them
+// all on for every other test.
 import { afterEach, describe, expect, it } from 'vitest';
 import { FEATURES, FEATURE_COMMANDS, FEATURE_CSS, setHostFeatures } from '../../src/lib/features';
 import { CONTEXTUAL, RIBBON_COMMANDS, TABS, searchableCommands } from '../../src/lib/components/ribbon/commands';
 import { offeredTools } from '../../src/lib/ai/tools';
 import { normalizeAiHtml } from '../../src/lib/ai/dialect';
+import { isDocumentFile, openAccept, textFormatOf, unsupportedType } from '../../src/lib/import/fileType';
 
 const opts = { ai: true, volatile: false, dictation: true, collab: true, templates: { gallery: true, save: true } };
 const searchable = () => searchableCommands(RIBBON_COMMANDS, [...TABS, ...CONTEXTUAL], opts).map((c) => c.id);
 const ofFeature = (id: string) => (cmd: string) => cmd === id || cmd.startsWith(`${id}-`);
+const txt = { name: 'notes.txt', type: 'text/plain' };
+const txtBytes = new TextEncoder().encode('Plain text');
 const aiHtml = (html: string) => {
   const body = new DOMParser().parseFromString(html, 'text/html').body;
   normalizeAiHtml(body);
@@ -32,6 +36,9 @@ describe('hidden features', () => {
     const out = aiHtml('<p><span style="font-feature-settings: &quot;onum&quot; 1; color: red">x</span></p><aside style="width:2cm;height:2cm;border-radius:50%"><p>y</p></aside><p>z</p>');
     expect(out).not.toMatch(/font-feature-settings|border-radius|data-shape/);
     expect(out).toMatch(/color: red/);
+    expect(isDocumentFile(txt)).toBe(false);
+    expect(openAccept()).not.toMatch(/\.txt|\.md|\.htm|text\/(?:plain|markdown|html)/);
+    expect(textFormatOf(unsupportedType(txtBytes, 'notes.txt'))).toBeNull();
   });
 
   it('offers them all with the override', () => {
@@ -39,5 +46,7 @@ describe('hidden features', () => {
     const found = searchable();
     for (const id of Object.values(FEATURE_COMMANDS).flat()) expect(found).toContain(id);
     expect(aiHtml('<aside style="width:2cm;height:2cm;border-radius:50%"><p>y</p></aside><p>z</p>')).toMatch(/data-shape/);
+    expect(isDocumentFile(txt)).toBe(true);
+    expect(textFormatOf(unsupportedType(txtBytes, 'notes.txt'))).toBe('text');
   });
 });

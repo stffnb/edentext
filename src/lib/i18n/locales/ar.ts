@@ -2444,6 +2444,7 @@ const ar: Messages = {
     dropHint: 'أفلت مستندًا هنا لفتحه، أو صورة على الصفحة لإدراجها.',
     dropPictureOnPage: 'أفلت الصورة على الصفحة لإدراجها هناك.',
     dropRefused: 'لا يمكن فتح هذا الملف هنا. أفلت مستندًا (ODT أو DOCX أو نصًا أو Markdown أو HTML) أو صورة.',
+    dropRefusedPackages: 'لا يمكن فتح هذا الملف هنا. أفلت مستند ODT أو DOCX، أو صورة.',
     chooseFormat: 'بأي تنسيق تريد الحفظ؟',
     saveDocument: 'حفظ المستند',
     couldNotSave: 'تعذّر حفظ هذا الملف.',
@@ -2547,6 +2548,7 @@ const ar: Messages = {
     unsupportedDoc: 'هذا مستند Word 97–2003 ‏(.doc)، وهو تنسيق قديم لا يستطيع المحرر فتحه. افتحه في Word أو LibreOffice، واحفظه بصيغة .docx أو .odt، ثم افتح ذلك الملف هنا.',
     unsupportedOffice: 'هذا ملف Microsoft Office قديم وليس مستندًا نصيًا بصيغة .odt أو .docx، لذا لا يستطيع المحرر فتحه.',
     unsupportedPdf: 'هذا ملف PDF لا يستطيع المحرر فتحه. لاستخدام نصه، انسخه من عارض PDF والصقه في مستند.',
+    unsupportedText: 'لا يستطيع المحرر فتح ملفات النص وMarkdown وHTML بعد. انسخ النص والصقه في مستند.',
     unsupportedFodt: 'هذا ملف OpenDocument مسطّح ‏(.fodt) لا يستطيع المحرر فتحه. افتحه في LibreOffice، واحفظه بصيغة .odt، ثم افتح ذلك الملف هنا.',
   },
   mailMerge: {

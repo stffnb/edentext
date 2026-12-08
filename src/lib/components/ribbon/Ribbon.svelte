@@ -370,6 +370,7 @@
           <button data-cmd="pdfOptions" onclick={() => run(onPdfOptions)} disabled={!editor || pdfBusy}>
             <Icon name="export" size={16} />{t().app.pdfOptions}
           </button>
+          {#if featureOn('textFiles')}
           <button data-cmd="exportText" onclick={() => run(() => onExportText?.('txt'))} disabled={!editor}>
             <Icon name="export" size={16} />{t().app.exportText}
           </button>
@@ -379,6 +380,7 @@
           <button data-cmd="exportHtml" onclick={() => run(() => onExportText?.('html'))} disabled={!editor}>
             <Icon name="export" size={16} />{t().app.exportHtml}
           </button>
+          {/if}
           {#if featureOn('exportFormats')}
           <button data-cmd="exportRtf" onclick={() => run(() => onExportText?.('rtf'))} disabled={!editor}>
             <Icon name="export" size={16} />{t().app.exportRtf}

@@ -8,11 +8,15 @@ import { featureOn, type Feature } from '../features';
 
 export type UnsupportedType = 'doc' | 'office' | 'rtf' | 'pdf' | 'fodt' | 'html' | 'markdown' | 'text';
 
-const MESSAGES: Record<Exclude<UnsupportedType, TextFormat | 'rtf'>, string> = {
+const MESSAGES: Record<Exclude<UnsupportedType, 'rtf'>, string> = {
   doc: en.importError.unsupportedDoc,
   office: en.importError.unsupportedOffice,
   pdf: en.importError.unsupportedPdf,
   fodt: en.importError.unsupportedFodt,
+  // Only thrown while the `textFiles` feature is hidden (`textFormatOf`).
+  text: en.importError.unsupportedText,
+  markdown: en.importError.unsupportedText,
+  html: en.importError.unsupportedText,
 };
 
 function head(bytes: Uint8Array): string | null {
@@ -44,12 +48,14 @@ export function unsupportedType(bytes: Uint8Array, name = ''): UnsupportedType |
 }
 
 /** The error opening such a file throws: the English text, localized where it is shown. */
-export function unsupportedError(type: Exclude<UnsupportedType, TextFormat | 'rtf'>): Error {
+export function unsupportedError(type: Exclude<UnsupportedType, 'rtf'>): Error {
   return new Error(MESSAGES[type]);
 }
 
-/** A text, Markdown or HTML file, which opens as a new document bound to no file. */
+/** A text, Markdown or HTML file, which opens as a new document bound to no file; null
+ *  while the `textFiles` feature is hidden, so opening one throws `unsupportedError`. */
 export function textFormatOf(type: UnsupportedType | null): TextFormat | null {
+  if (!featureOn('textFiles')) return null;
   return type === 'text' || type === 'markdown' || type === 'html' ? type : null;
 }
 
@@ -66,9 +72,11 @@ const DOCUMENT_MIMES = [
   'text/plain', 'text/markdown', 'text/html', 'application/rtf', 'text/rtf', 'application/msword',
 ];
 
-// A master document (.odm) and a macro-enabled one (.docm, .dotm) only while their feature
-// shows (`features.ts`): without it a .docm's macros would be dropped under its name.
+// A master document (.odm), a macro-enabled one (.docm, .dotm) and text, Markdown and HTML
+// only while their feature shows (`features.ts`): without it a .docm's macros would be dropped under its name.
 const GATED: Record<string, Feature> = {
+  '.txt': 'textFiles', '.md': 'textFiles', '.markdown': 'textFiles', '.html': 'textFiles', '.htm': 'textFiles',
+  'text/plain': 'textFiles', 'text/markdown': 'textFiles', 'text/html': 'textFiles',
   '.odm': 'masterDocs', 'application/vnd.oasis.opendocument.text-master': 'masterDocs',
   '.docm': 'macros', '.dotm': 'macros', 'application/vnd.ms-word.document.macroEnabled.12': 'macros', 'application/vnd.ms-word.template.macroEnabled.12': 'macros',
 };
