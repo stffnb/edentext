@@ -241,10 +241,11 @@ function runBreaks(view: EditorView, blockEl: HTMLElement, tabs: number[], stops
 
   const cs = getComputedStyle(blockEl);
   const interval = (parseFloat(cs.tabSize) || PX_PER_CM * 1.25) / PX_PER_CM;
-  const lineCm = (blockEl.clientWidth - parseFloat(cs.paddingLeft || '0') - parseFloat(cs.paddingRight || '0')) / PX_PER_CM;
+  // The line's own width, not the rounded clientWidth (see the stop layout below).
+  const box = blockEl.getBoundingClientRect();
+  const lineCm = (box.width / (scale || 1) - parseFloat(cs.paddingLeft || '0') - parseFloat(cs.paddingRight || '0')) / PX_PER_CM;
   if (!(interval > 0) || !(lineCm > 0)) return [];
   // Stops are measured from the text margin, the grid from the line start.
-  const box = blockEl.getBoundingClientRect();
   const offsetCm = cmFrom(origin, origin.rtl ? box.right : box.left, scale)
     + parseFloat((origin.rtl ? cs.paddingRight : cs.paddingLeft) || '0') / PX_PER_CM;
   const stopCms = stops.map((s) => s.pos - offsetCm);
