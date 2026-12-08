@@ -1806,9 +1806,10 @@ try {
     `a text box out of the flow is dragged by its ring (moved ${bdx}/${bdy}, wanted 50/25)`);
   // Dragged or nudged past the sheet's side, which clips it, a grip of it stays on the
   // sheet, so it can still be clicked and brought back.
-  await page.mouse.move(boxAfter.x + 2, boxAfter.y + 40);
+  // Grabbed by the ring above the side's middle, where the now selected box has a handle.
+  await page.mouse.move(boxAfter.x + 2, boxAfter.y + 15);
   await page.mouse.down();
-  await page.mouse.move(boxAfter.x - 1500, boxAfter.y + 40, { steps: 6 });
+  await page.mouse.move(boxAfter.x - 1500, boxAfter.y + 15, { steps: 6 });
   await page.mouse.up();
   await settle(page, true);
   await page.keyboard.press('ArrowLeft');
@@ -1816,7 +1817,8 @@ try {
   const onSheet = await page.evaluate(() => {
     const r = document.querySelector('.tiptap .textbox-node[data-wrap="through"]').getBoundingClientRect();
     const p = document.querySelector('.paper').getBoundingClientRect();
-    const hit = document.elementFromPoint(p.left + 4, r.top + r.height / 2)?.closest('.textbox-node');
+    // Behind the text, so the hit is in the stack under the page's text layer.
+    const hit = document.elementsFromPoint(p.left + 4, r.top + r.height / 2).some((el) => el.closest('.textbox-node'));
     return { left: Math.round(r.right - p.left), hit: !!hit };
   });
   check(onSheet.left >= 20 && onSheet.left <= 30 && onSheet.hit,
