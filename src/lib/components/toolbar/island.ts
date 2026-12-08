@@ -32,6 +32,7 @@ export const ISLAND_PLACE: Record<string, { tab: Category | null; via?: string }
   'picture-originalSize': { tab: null, via: 'pictureSizeMenu' },
   // The picture's floating toolbar turns left with a button of its own.
   'picture-rotateLeft': { tab: null },
+  'picture-rotation': { tab: null, via: 'pictureSizeMenu' },
   // The fit modes sit in the status bar's zoom menu.
   zoomPageWidth: { tab: null, via: 'zoomMenu' },
   zoomWholePage: { tab: null, via: 'zoomMenu' },

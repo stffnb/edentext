@@ -307,19 +307,14 @@
           <button role="menuitem" data-cmd="picture-rotateLeft" disabled={!pic} onclick={() => { closeMenu(); rotatePicture(editor, -90); }}>
             <Icon name="rotateLeft" size={16} />{t().image.rotateLeft}
           </button>
+          <hr />
+          <MenuFields fields={[{ cmd: 'picture-rotation', label: t().textBox.angle, value: (pic?.rotation as number) || 0, step: 1, min: -360, max: 360, set: (raw) => setPictureRotation(editor, raw) }]} disabled={!pic} />
         </div>
       {/if}
     </div>
     <div class="rb-col">
       <RibbonButton variant="small" icon="flipVertical" cmd="picture-flipVertical" label={t().image.flipVertical} title={t().image.flipVertical} active={!!pic?.flipV} disabled={!pic} onclick={() => flipPicture(editor, 'flipV')} />
       <RibbonButton variant="small" icon="flipHorizontal" cmd="picture-flipHorizontal" label={t().image.flipHorizontal} title={t().image.flipHorizontal} active={!!pic?.flipH} disabled={!pic} onclick={() => flipPicture(editor, 'flipH')} />
-    </div>
-    <div class="gap-grid">
-      <label class="field" data-cmd="picture-rotation">
-        <span>{t().textBox.angle}</span>
-        <input type="number" min="-360" max="360" step="1" value={(pic?.rotation as number) || 0} disabled={!pic}
-          onchange={(e) => setPictureRotation(editor, (e.currentTarget as HTMLInputElement).value)} />
-      </label>
     </div>
   </RibbonGroup>
 

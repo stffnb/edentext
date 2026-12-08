@@ -305,7 +305,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('pictureFormat', 'picture-rotateRight', (m) => m.image.rotateRight),
   c('pictureFormat', 'picture-rotateLeft', (m) => m.image.rotateLeft, 'rotateMenu'),
   ...(['flipVertical', 'flipHorizontal'] as const).map((k) => c('pictureFormat', `picture-${k}`, (m) => m.image[k])),
-  c('pictureFormat', 'picture-rotation', (m) => m.textBox.angle),
+  c('pictureFormat', 'picture-rotation', (m) => m.textBox.angle, 'rotateMenu'),
   c('pictureFormat', 'picture-cropMode', (m) => m.image.cropMode),
   c('pictureFormat', 'cropMenu', (m) => `${m.image.crop} (%)`),
   ...GAPS.map(([k, key]) => c('pictureFormat', `crop-${k}`, (m) => `${m.image.crop}: ${m.image[key]}`, 'cropMenu')),
