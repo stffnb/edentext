@@ -259,8 +259,8 @@ async function play(c, r, n, ops) {
   const letter = LETTERS[c.index];
   for (let i = 0; i < n; i++) {
     const size = await c.page.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.state.doc.content.size).catch(() => 0);
-    let op = drawOp(r, size);
-    while (SKIP && (DELETE_OP(op) || FLOW_OP(op))) op = drawOp(r, size);
+    let op = drawOp(r, size, false);
+    while (SKIP && (DELETE_OP(op) || FLOW_OP(op))) op = drawOp(r, size, false);
     if (op.type) op = { type: op.type + letter };
     c.log.push(op);
     ops.push(op);

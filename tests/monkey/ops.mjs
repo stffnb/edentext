@@ -23,12 +23,22 @@ export const WORDS = ['lorem ', 'Ipsum', ' dolor sit ', 'äöü ', '42', '. ', '
 export const KEYS = ['Enter', 'Enter', 'Backspace', 'Backspace', 'Delete', 'Tab', 'Shift+Tab', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
   'Shift+ArrowLeft', 'Shift+ArrowRight', 'Shift+ArrowDown', 'Home', 'End', `${MOD}+b`, `${MOD}+i`, `${MOD}+u`, `${MOD}+Shift+7`, `${MOD}+Shift+8`,
   `${MOD}+Enter`, `${MOD}+z`, `${MOD}+Shift+z`];
+// Word's outline keys: Alt+Shift+arrows, Ctrl+Shift on a Mac (editor/shortcuts.ts).
+const OUTLINE = process.platform === 'darwin' ? 'Control' : 'Alt';
+// The keys added since: moving blocks, overwrite, change case, repeat, the hyphens, clearing
+// runs, a comment at the caret, the table's own keys, object selection and the window's
+// region, go-to and spelling keys (a space separates keys pressed in turn).
+export const NEW_KEYS = [`${OUTLINE}+Shift+ArrowUp`, `${OUTLINE}+Shift+ArrowDown`, `${OUTLINE}+Shift+ArrowLeft`, `${OUTLINE}+Shift+ArrowRight`,
+  'Insert', 'Shift+F3', 'F4', 'F4', `${MOD}+Shift+Minus`, `${MOD}+Alt+Minus`, 'Control+Space', `${MOD}+Alt+m Escape`,
+  `${MOD}+a`, process.platform === 'darwin' ? 'Alt+Tab' : 'Control+Tab', `${MOD}+Shift+Enter`, 'Shift+F4', 'Shift+F4 ArrowRight', 'Shift+F4 Shift+ArrowDown',
+  'F6 Escape', 'F7 Escape', `${process.platform === 'darwin' ? `${MOD}+Alt` : MOD}+g Escape`, `${MOD}+Equal`, `${MOD}+0`];
 export const STYLES = ['Standard', 'Heading 1', 'Heading 2', 'Heading 3', 'Title', 'Quotations'];
 export const WRAPS = ['inline', 'left', 'right', 'topBottom', 'through'];
 // Each entry: a weight and a draw of the op — a key, typed text, or an editor command.
 export const OPS_TABLE = [
-  [24, (r) => ({ type: pick(r, WORDS) + (r() < 0.3 ? pick(r, WORDS) : '') })],
-  [20, (r) => ({ key: pick(r, KEYS) })],
+  [20, (r) => ({ type: pick(r, WORDS) + (r() < 0.3 ? pick(r, WORDS) : '') })],
+  [17, (r) => ({ key: pick(r, KEYS) })],
+  [9, (r) => ({ key: pick(r, NEW_KEYS) }), 'newer'],
   [10, (r, size) => ({ cmd: 'focus', args: [int(r, 1, Math.max(1, size - 2))] })],
   [6, (r, size) => { const a = int(r, 1, Math.max(1, size - 2)), b = int(r, 1, Math.max(1, size - 2)); return { cmd: 'setTextSelection', args: [{ from: Math.min(a, b), to: Math.max(a, b) }] }; }],
   [8, (r) => pick(r, [
@@ -36,12 +46,34 @@ export const OPS_TABLE = [
     { cmd: 'toggleSubscript' }, { cmd: 'toggleSuperscript' }, { cmd: 'setColor', args: ['#c00000'] },
     { cmd: 'setFontSize', args: ['14pt'] }, { cmd: 'setFontFamily', args: ['Liberation Sans'] }, { cmd: 'unsetAllMarks' },
   ])],
-  [12, (r) => pick(r, [
+  [10, (r) => pick(r, [
     { cmd: 'setParagraphStyle', args: [pick(r, STYLES)] }, { cmd: 'setTextAlign', args: [pick(r, ['left', 'center', 'right', 'justify'])] },
     { cmd: 'indentMore' }, { cmd: 'indentLess' }, { cmd: 'setLineHeight', args: ['1.5'] }, { cmd: 'setSpaceBefore', args: [6] },
     { cmd: 'toggleBulletList' }, { cmd: 'toggleOrderedList' }, { cmd: 'sinkListItem', args: ['listItem'] }, { cmd: 'liftListItem', args: ['listItem'] },
     { cmd: 'insertPageBreak' }, { cmd: 'setColumns', args: [2] }, { cmd: 'setColumns', args: [1] }, { cmd: 'clearDirectFormatting' },
   ])],
+  // Blocks: breaks, a blank page, hidden text, drop caps, numbering, checklists, picture
+  // bullets, outline level, direction; the sentence a Ctrl+click selects.
+  [8, (r) => pick(r, [
+    { cmd: 'insertColumnBreak' }, { cmd: 'insertBlankPage' }, { section: pick(r, ['continuous', 'nextPage']) },
+    { cmd: 'toggleHiddenText' }, { cmd: 'setDropCap', args: [pick(r, [{ lines: int(r, 2, 4), length: int(r, 1, 3) }, null])] },
+    { fn: 'numberingValue', args: [int(r, 0, 12)] }, { cmd: 'toggleChecklist' }, { cmd: 'setBulletImage', args: [{ src: PNG, width: 9, height: 9 }] },
+    { cmd: 'setOutlineLevel', args: [pick(r, [1, 3, null])] }, { cmd: 'setTextDirection', args: [pick(r, ['rtl', 'ltr', null])] },
+    { fn: 'changeCase', args: [pick(r, ['upper', 'lower', 'title', 'cycle'])] }, { fn: 'repeat' }, { ctrlClick: r() },
+  ]), 'newer'],
+  // Tables: split, join (Backspace/Delete beside them), convert, header rows, rows cut, copied
+  // and pasted as rows.
+  [7, (r) => pick(r, [
+    { cmd: 'splitTable' }, { cmd: 'tableToText', args: [pick(r, ['tab', 'semicolon'])] }, { cmd: 'textToTable', args: [pick(r, ['tab', 'paragraph']), int(r, 1, 3)] },
+    { fn: 'repeatHeader' }, { rows: [r(), r(), r()], cut: r() < 0.5 }, { cmd: 'moveBlock', args: [pick(r, [-1, 1])] },
+  ]), 'newer'],
+  // Frames: select by keyboard, nudge, flip, turn, crop mode, a shared caption frame; comments:
+  // single replies edited and deleted, bulk resolve and delete.
+  [6, (r) => pick(r, [
+    { fn: 'selectFrame', args: [pick(r, [1, -1])] }, { cmd: 'setImageAttrs', args: [pick(r, [{ flipH: true }, { flipV: true }, { rotation: 90 }, { rotation: 0 }])] },
+    { cmd: 'toggleCropMode' }, { fn: 'caption' },
+    { fn: 'comments', args: [pick(r, ['reply', 'editReply', 'removeReply', 'resolve', 'remove'])] },
+  ]), 'newer'],
   [8, (r) => pick(r, [
     { cmd: 'insertTable', args: [{ rows: int(r, 2, 3), cols: int(r, 2, 3), withHeaderRow: r() < 0.5 }] },
     { cmd: 'addRowAfter' }, { cmd: 'addColumnAfter' }, { cmd: 'deleteRow' }, { cmd: 'deleteColumn' },
@@ -63,18 +95,45 @@ export const OPS_TABLE = [
   ])],
   [3, (r) => ({ cmd: pick(r, ['undo', 'redo']) })],
 ];
-export const TOTAL = OPS_TABLE.reduce((n, [w]) => n + w, 0);
-export const drawOp = (r, size) => {
-  let x = r() * TOTAL;
-  for (const [w, draw] of OPS_TABLE) { if ((x -= w) < 0) return draw(r, size); }
+// The groups marked 'newer' (the keys, blocks, tables, frames and comments added since)
+// stay out of a draw that asks for the older table alone, as the collaboration soak does.
+export const drawOp = (r, size, newer = true) => {
+  const table = newer ? OPS_TABLE : OPS_TABLE.filter(([, , tag]) => tag !== 'newer');
+  let x = r() * table.reduce((n, [w]) => n + w, 0);
+  for (const [w, draw] of table) { if ((x -= w) < 0) return draw(r, size); }
   return { key: 'ArrowRight' };
 };
 
 /** The ops that act on `page`'s body editor, and its saved file read back. */
 export function monkeyOn(page) {
   const ed = (fn, arg) => page.evaluate(fn, arg);
-  const runCmd = (op) => ed(async ({ cmd, args, preset }) => {
+  const runCmd = (op) => op.section ? sectionBreak(op.section) : op.ctrlClick != null ? ctrlClick(op.ctrlClick)
+    : op.rows ? rowClip(op.rows, op.cut) : ed(async ({ cmd, fn, args, preset }) => {
     const editor = document.querySelector('.tiptap-host .tiptap').editor;
+    // What the app runs outside a command: helpers taking the editor or its state.
+    const FNS = {
+      numberingValue: async (ed, v) => {
+        const tr = (await import('/src/lib/editor/extensions/listStyle.ts')).setNumberingValue(ed.state, v);
+        if (tr) ed.view.dispatch(tr);
+        return !!tr;
+      },
+      changeCase: async (ed, mode) => (await import('/src/lib/editor/changeCase.ts')).applyCase(ed, mode),
+      repeat: async (ed) => (await import('/src/lib/editor/repeat.ts')).repeatLast(ed),
+      selectFrame: async (ed, dir) => (await import('/src/lib/editor/frameSelect.ts')).selectFrame(ed, dir),
+      repeatHeader: async (ed) => (await import('/src/lib/components/tableCells.ts')).toggleRepeatHeader(ed.chain(), ed.state).run(),
+      caption: (ed) => ed.commands.insertCaption({ category: 'figure', label: 'Figure', separator: ': ', text: 'cap', above: false }),
+      comments: (ed, how) => {
+        const ids = [];
+        ed.state.doc.descendants((n) => { for (const m of n.marks) if (m.type.name === 'comment' && !ids.includes(m.attrs.id)) ids.push(m.attrs.id); });
+        if (!ids.length) return false;
+        const id = ids[0], c = ed.chain();
+        if (how === 'reply') return c.replyToComment(id, { author: 'Monkey', text: 're' }).run();
+        if (how === 'editReply') return c.editCommentReply(id, 0, 'edited').run();
+        if (how === 'removeReply') return c.removeCommentReply(id, 0).run();
+        if (how === 'resolve') return c.resolveComments(ids, true).run();
+        return c.removeComments(ids.slice(0, 2)).run();
+      },
+    };
     if (preset != null) args = [(await import('/src/lib/editor/extensions/textEffects.ts')).TEXT_EFFECT_PRESETS[preset]];
     // A caret only ever sits in a text block — the view puts it nowhere else — but
     // focus(pos) makes the selection wherever it is told, and Enter on one between two
@@ -85,8 +144,63 @@ export function monkeyOn(page) {
       for (let n = at; n <= doc.content.size; n++) if (doc.resolve(n).parent.isTextblock) { at = n; break; }
       args = [at];
     }
-    try { return { ok: editor.commands[cmd](...(args ?? [])) }; } catch (e) { return { threw: String(e?.stack ?? e) }; }
+    try {
+      if (fn) return { ok: await FNS[fn](editor, ...(args ?? [])) };
+      return { ok: editor.commands[cmd](...(args ?? [])) };
+    } catch (e) { return { threw: String(e?.stack ?? e) }; }
   }, op);
+  // Layout ▸ Breaks ▸ a section break, as the app keeps its sections' header sets beside it.
+  const sectionBreak = async (start) => {
+    try {
+      await page.locator('.ribbon-tab', { hasText: 'Layout' }).first().click({ timeout: 4000 });
+      await page.locator('button[data-cmd="breaks"]').first().click({ timeout: 4000 });
+      const entry = page.locator(`.breaks-menu button[data-cmd="sectionBreak-${start}"]`);
+      if (await entry.isEnabled({ timeout: 2000 })) await entry.click({ timeout: 4000 });
+      else await page.keyboard.press('Escape');
+      return { ok: true };
+    } catch (e) { await page.keyboard.press('Escape'); return { ok: false }; }
+  };
+  // Ctrl+click (Cmd on a Mac) at a fraction of the document, snapped to text: the sentence.
+  const ctrlClick = async (f) => {
+    const at = await ed((f) => {
+      const { view } = document.querySelector('.tiptap-host .tiptap').editor, doc = view.state.doc;
+      for (let n = Math.floor(f * doc.content.size); n <= doc.content.size; n++) {
+        if (!doc.resolve(n).parent.inlineContent) continue;
+        const el = view.domAtPos(n).node;
+        (el.nodeType === 1 ? el : el.parentElement)?.scrollIntoView({ block: 'center' });
+        const { left, top, bottom } = view.coordsAtPos(n);
+        return { x: left + 1, y: (top + bottom) / 2 };
+      }
+      return null;
+    }, f);
+    if (at) await page.mouse.click(at.x, at.y, { modifiers: [MOD] });
+    return { ok: !!at };
+  };
+  // A table's rows selected whole, copied or cut and pasted at another cell: cut takes the
+  // rows out, a copy pastes as new rows (tableClipboard.ts).
+  const rowClip = ([a, b, c], cut) => ed(async ([a, b, c, cut]) => {
+    const editor = document.querySelector('.tiptap-host .tiptap').editor, { view } = editor;
+    const { cells: pickCells } = await import('/tests/trackChangesCases.ts');
+    const cells = [];
+    view.state.doc.descendants((n, pos) => { if (n.type.spec.tableRole === 'cell') cells.push(pos); });
+    if (cells.length < 2) return { ok: false };
+    const i = Math.floor(a * cells.length), j = Math.min(cells.length - 1, i + Math.floor(b * 4));
+    try {
+      pickCells(i, j)(editor);
+      const sel = view.state.selection;
+      if (!sel.isRowSelection()) view.dispatch(view.state.tr.setSelection(sel.constructor.rowSelection(sel.$anchorCell, sel.$headCell)));
+    } catch { return { ok: false }; }
+    const clipboardData = new DataTransfer();
+    view.dom.dispatchEvent(new ClipboardEvent(cut ? 'cut' : 'copy', { bubbles: true, cancelable: true, clipboardData }));
+    // A recorded cut is replayed a microtask later; no hand pastes before that.
+    await new Promise(requestAnimationFrame);
+    const now = [];
+    view.state.doc.descendants((n, pos) => { if (n.type.spec.tableRole === 'cell') now.push(pos); });
+    if (!now.length) return { ok: true };
+    editor.commands.setTextSelection(now[Math.floor(c * now.length)] + 2);
+    view.dom.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }));
+    return { ok: true };
+  }, [a, b, c, cut]);
   // The schema's own check of the document after every op — a command may leave a node
   // with content its spec rejects, which nothing else reports.
   const docCheck = () => ed(() => {
@@ -133,6 +247,7 @@ export function monkeyOn(page) {
     // What the importer suppresses as the style's own: a block attribute equal to what its
     // named style resolves to, and bold in a header cell.
     const { resolveStyle } = await import('/src/lib/styles/styleSheet.ts');
+    const { dropCapChars, normalizeDropCap } = await import('/src/lib/editor/extensions/dropCap.ts');
     const sheet = editor.extensionManager.extensions.find((e) => e.name === 'paragraphStyle')?.options.sheet();
     const plainText = (n) => n.text ?? (n.content ?? []).map(plainText).join('');
     const nameless = new Set();
@@ -166,6 +281,13 @@ export function monkeyOn(page) {
       // Word's table grid always carries widths, so a merged cell reads back with them.
       if (n.type === 'textBox') n.attrs = { ...n.attrs, width: n.attrs?.width ?? 280, height: n.attrs?.height ?? 96 };
       if (n.attrs?.colwidth) delete n.attrs.colwidth;
+      // Word's drop cap is a paragraph of the letters themselves: one over no leading text
+      // (an empty block, a picture first) has nothing to go out as.
+      if (ext === 'docx' && n.attrs?.dropCap) {
+        let lead = '';
+        for (const c of n.content ?? []) { if (c.type !== 'text') break; lead += c.text; }
+        if (!dropCapChars(lead, normalizeDropCap(n.attrs.dropCap) ?? {})) delete n.attrs.dropCap;
+      }
       // Both formats spell a header row as the one that repeats, so it reads back repeating.
       if (n.type === 'table' && n.content?.[0]?.content?.[0]?.type === 'tableHeader') delete n.attrs?.repeatHeader;
       if (n.attrs?.styleName === style || n.attrs?.styleName === 'Standard') delete n.attrs.styleName;

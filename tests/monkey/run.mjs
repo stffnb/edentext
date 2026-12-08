@@ -9,7 +9,7 @@ import { unzipSync } from 'fflate';
 import { JSDOM } from 'jsdom';
 import { ROOT, MOD, checker, devServer, openApp } from '../browser.mjs';
 import { hasXmllint, validateOdt, validateDocx } from '../schemaValidate.ts';
-import { PNG, WORDS, mulberry32, pick, int, drawOp, monkeyOn } from './ops.mjs';
+import { PNG, WORDS, NEW_KEYS, mulberry32, pick, int, drawOp, monkeyOn } from './ops.mjs';
 
 // The schema helper strips foreign markup with the browser's DOM parser.
 Object.assign(globalThis, (({ DOMParser, XMLSerializer }) => ({ DOMParser, XMLSerializer }))(new JSDOM('').window));
@@ -58,6 +58,7 @@ const drawFx = (r, size) => {
 };
 
 // What recording covers so far, drawn by the recording pass.
+const NEW_RECORDED_KEYS = NEW_KEYS.filter((k) => /Arrow(Up|Down)$|^Insert$|F3$|Minus$|^Control\+Space$/.test(k) && !/F6|F7|\+g /.test(k));
 const RECORDED_KEYS = ['Enter', 'Enter', 'Backspace', 'Backspace', 'Backspace', 'Delete', 'Delete', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
   'Shift+ArrowLeft', 'Shift+ArrowRight', 'Shift+ArrowDown', 'Shift+ArrowUp', 'Home', 'End'];
 const drawRecorded = (r, size) => {
@@ -67,6 +68,11 @@ const drawRecorded = (r, size) => {
   if (x < 0.85) return { cmd: 'focus', args: [int(r, 1, Math.max(1, size - 2))] };
   if (x < 0.88) return { drop: [r(), r(), r()] };
   if (x < 0.92) return { cells: [r(), r(), r()] };
+  // The newer edits: block moves, overwrite, change case, the hyphens, breaks, block formats,
+  // table splits and conversions, rows cut or copied.
+  if (x < 0.96) return pick(r, [{ key: pick(r, NEW_RECORDED_KEYS) }, { cmd: 'insertColumnBreak' }, { cmd: 'toggleChecklist' },
+    { cmd: 'setTextDirection', args: ['rtl'] }, { cmd: 'setDropCap', args: [{ lines: 2, length: 1 }] }, { cmd: 'setOutlineLevel', args: [2] },
+    { cmd: 'toggleHiddenText' }, { rows: [r(), r(), r()], cut: r() < 0.5 }, { fn: 'changeCase', args: ['upper'] }]);
   return pick(r, [{ cmd: 'toggleBold' }, { cmd: 'toggleItalic' }, { cmd: 'setFontSize', args: ['18pt'] }, { cmd: 'setTextAlign', args: ['center'] },
     { cmd: 'toggleBulletList' }, { cmd: 'toggleOrderedList' }, { cmd: 'sinkListItem', args: ['listItem'] }, { cmd: 'liftListItem', args: ['listItem'] },
     { cmd: 'setParagraphStyle', args: ['Heading 2'] }, { cmd: 'insertNote', args: ['footnote'] }, { cmd: 'insertTextBox' }, { cmd: 'addRowAfter' }, { cmd: 'addColumnBefore' }, { cmd: 'deleteRow' }, { cmd: 'deleteColumn' }, { cmd: 'deleteTable' },
@@ -128,7 +134,10 @@ const ed = (fn, arg) => page.evaluate(fn, arg);
 const { runCmd, docCheck, saveAs, roundTrip } = monkeyOn(page);
 // ProseMirror reads a caret the browser moved from the next selectionchange; a key sent
 // before that acts on the old caret, which no typist is fast enough to do.
-const press = async (key) => { await page.keyboard.press(key); await ed(() => new Promise(requestAnimationFrame)); };
+// A space separates keys pressed in turn (a dialog's key, then Escape).
+const press = async (keys) => {
+  for (const key of keys.split(' ')) { await page.keyboard.press(key); await ed(() => new Promise(requestAnimationFrame)); }
+};
 const focused = async () => {
   const err = await ed(() => { try { document.querySelector('.tiptap-host .tiptap').editor.commands.focus(); return null; } catch (e) { return String(e); } });
   await page.waitForFunction(() => document.activeElement === document.querySelector('.tiptap-host .tiptap'), null, { timeout: 2000 }).catch(() => {});
@@ -473,7 +482,7 @@ try {
     for (let i = 0; i < OPS && !broken; i++) {
       const op = drawRecorded(r, await docSize());
       log.push(op);
-      if (op.cmd) await runCmd(op);
+      if (op.cmd || op.fn || op.section || op.rows || op.ctrlClick != null) await runCmd(op);
       else {
         const err = await focused();
         if (err) broken = `focus threw: ${err}`;
