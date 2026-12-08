@@ -580,7 +580,9 @@
     const back = (onlyUnfocused: boolean) => setTimeout(() => {
       if (document.querySelector('dialog[open]')) return;
       const active = document.activeElement;
-      if (onlyUnfocused ? active && active !== document.body : active?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      // A field in a window just hidden keeps the focus until the next frame: no keys there.
+      const gone = !active || active === document.body || !active.getClientRects().length;
+      if (!gone && (onlyUnfocused || active.closest('input, textarea, select, [contenteditable="true"]'))) return;
       const view = (activeEditor as Editor | null)?.view;
       if (view && !view.isDestroyed) focusInPlace(view);
     });
