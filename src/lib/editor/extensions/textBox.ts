@@ -20,6 +20,7 @@ import { SHAPES, asFillGradient, asOpacity, rgba, gradientCss, gradientLine, typ
 import type { ResolvedGeometry } from '../../utils/enhancedGeometry';
 import { cmToPx } from '../../storage/pageMargins';
 import { normalizeColor } from '../../utils/color';
+import { asTextWarp, fontworkScale, isDrawnWarp, warpPath, type TextWarp } from '../../utils/textWarp';
 
 // cm attribute value → number, for the frame offsets (px ones use parsePx).
 const parseCmAttr = (v: string | null): number | null => {
@@ -76,6 +77,7 @@ export function boxTextWidthCm(attrs: Record<string, unknown> | undefined): numb
 // A fresh line is flat: both word processors drop one across the text, not down it.
 const DEFAULT_LINE_HEIGHT_PX = 0;
 const SVG_NS = 'http://www.w3.org/2000/svg';
+let warpIds = 0;
 let gradientIds = 0;
 const PX_PER_PT = 96 / 72;
 
@@ -106,6 +108,7 @@ export interface TextBoxAttrs {
   flipH: boolean;             // a line starts at the right, so its head ends on the left
   textVertical: boolean | 'up';  // true: top-to-bottom, right-to-left; 'up': bottom-to-top
   textVAlign: TextVAlign;     // where the text sits in a box taller than it is
+  textWarp: TextWarp | null;  // WordArt's warp of the text (utils/textWarp.ts)
   fixedHeight: boolean;       // exactly `height` tall, clipping what overflows
   fillColor: string | null;
   strokeColor: string | null;
@@ -395,6 +398,12 @@ export const TextBox = Node.create({
         },
         renderHTML: () => ({}),
       },
+      // WordArt: the text set along a curve (DrawingML `a:prstTxWarp`, ODF fontwork).
+      textWarp: {
+        default: null,
+        parseHTML: el => asTextWarp((el as HTMLElement).getAttribute('data-text-warp')),
+        renderHTML: () => ({}),
+      },
       // Where the text sits in a box taller than the text: both formats anchor it
       // top, middle or bottom.
       fixedHeight: {
@@ -509,6 +518,7 @@ export const TextBox = Node.create({
       ...(a.flipH ? { 'data-flip-h': 'true' } : {}),
       ...(a.textVertical ? { 'data-text-vertical': a.textVertical === 'up' ? 'up' : 'true' } : {}),
       ...(a.textVAlign !== 'top' ? { 'data-text-valign': a.textVAlign } : {}),
+      ...(a.textWarp ? { 'data-text-warp': a.textWarp } : {}),
       ...(a.fixedHeight ? { 'data-fixed-height': '' } : {}),
       ...(fill ? { 'data-fill': fill } : {}),
       ...(stroke ? { 'data-stroke': stroke } : {}),
@@ -838,6 +848,8 @@ class TextBoxView {
   private turn = 0;
   // Last text-area inset applied; guards the ResizeObserver feedback loop.
   private lastInset = '';
+  // WordArt's warped copy of the text, shown while nobody edits the box.
+  private warpSvg: SVGSVGElement | null = null;
 
   constructor(node: PMNode, editor: Editor, getPos: () => number, view: EditorView) {
     this.node = node;
@@ -921,6 +933,64 @@ class TextBoxView {
   }
 
   // A fixed box is exactly that tall and clips its overflow; any other grows with its text.
+  // A drawn warp sets the box's text along its curve in an SVG over the box, in its first
+  // run's look (the effects ride its text-shadow); the editable text shows instead while
+  // the caret is in the box (`editor.css`). Any other warp leaves the plain text.
+  private drawWarp(size?: Size): void {
+    const a = this.attrs();
+    if (!isDrawnWarp(a.textWarp) || isLineKind(a.shapeKind)) {
+      this.warpSvg?.remove();
+      this.warpSvg = null;
+      delete this.dom.dataset.warp;
+      return;
+    }
+    this.dom.dataset.warp = a.textWarp;
+    const w = size?.w || a.width || DEFAULT_WIDTH_PX, h = size?.h || a.height || DEFAULT_HEIGHT_PX;
+    if (!this.warpSvg) {
+      this.warpSvg = document.createElementNS(SVG_NS, 'svg');
+      this.warpSvg.setAttribute('class', 'textbox-warp');
+      this.warpSvg.setAttribute('aria-hidden', 'true');
+      this.rotor.appendChild(this.warpSvg);
+    }
+    const svg = this.warpSvg;
+    svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    const walker = document.createTreeWalker(this.contentDOM, NodeFilter.SHOW_TEXT);
+    let first = walker.nextNode();
+    while (first && !first.textContent?.trim()) first = walker.nextNode();
+    const el = first?.parentElement;
+    const cs = el?.isConnected ? getComputedStyle(el) : null;
+    const fs = Math.max(6, Math.min(parseFloat(cs?.fontSize ?? '') || 16, h / 2));
+    const id = `warp-${++warpIds}`;
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('id', id);
+    path.setAttribute('d', warpPath(a.textWarp, w, h, fs));
+    path.setAttribute('fill', 'none');
+    const text = document.createElementNS(SVG_NS, 'text');
+    text.setAttribute('font-size', String(fs));
+    text.setAttribute('text-anchor', 'middle');
+    if (cs) {
+      text.style.fontFamily = cs.fontFamily;
+      text.style.fontWeight = cs.fontWeight;
+      text.style.fontStyle = cs.fontStyle;
+      text.style.fill = cs.color;
+      text.style.textShadow = cs.textShadow;
+    }
+    const on = document.createElementNS(SVG_NS, 'textPath');
+    on.setAttribute('href', `#${id}`);
+    on.setAttribute('startOffset', '50%');
+    on.textContent = this.node.textBetween(0, this.node.content.size, ' ', ' ').trim();
+    svg.replaceChildren(path, text);
+    text.appendChild(on);
+    // Stretched along the whole curve, as both word processors fit WordArt to its path;
+    // an arch or a circle keeps the font's size there.
+    let len = 0;
+    try { len = path.getTotalLength(); } catch { /* not laid out (jsdom) */ }
+    if (len > 0 && on.textContent && fontworkScale(a.textWarp) === 'path') {
+      on.setAttribute('textLength', String(Math.round(len * 0.96)));
+      on.setAttribute('lengthAdjust', 'spacingAndGlyphs');
+    }
+  }
+
   private applyHeight(h: number | null): void {
     const fixed = this.attrs().fixedHeight && h != null;
     // Vertical text breaks its lines at the box's height, so that height is exact too.
@@ -963,6 +1033,7 @@ class TextBoxView {
     // A line holds no text: the paragraph the schema requires stays in the document
     // (and in both exports' anchor), it just takes no room.
     this.contentDOM.style.display = line ? 'none' : '';
+    this.drawWarp();
     // Vertical text: the browser flows it, so the box needs nothing but the mode.
     // WebKit has no sideways-lr: upward text reads top-down there (vertical-rl).
     this.contentDOM.style.writingMode = a.textVertical === 'up' && SIDEWAYS_LR ? 'sideways-lr'
@@ -1552,9 +1623,11 @@ class TextBoxView {
     // Everything applyAll writes comes from the attrs; text typed inside the box carries
     // the same attrs object, and the observer refits what that grows.
     const drawn = node.attrs === this.node.attrs;
+    const retext = node !== this.node;
     this.node = node;
     // Never touch contentDOM children — ProseMirror owns them.
     if (!this.resizing && !drawn) this.applyAll();
+    else if (retext && this.warpSvg) this.drawWarp();
     return true;
   }
 
@@ -1592,6 +1665,7 @@ class TextBoxView {
   // What the shared observer reports, so nothing here reads the rotor back: one
   // frame's write between two reads is a forced layout per frame in the document.
   refit(size: Size): void {
+    if (this.warpSvg) this.drawWarp(size);
     if (size.w && size.h) this.rotor.style.borderRadius = shapeRadius(this.attrs().shapeKind, size.w, size.h);
     this.resolvePreset(size);
     this.applyShapeInset(size);

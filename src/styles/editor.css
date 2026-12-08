@@ -999,6 +999,18 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   overflow: visible;
   pointer-events: none;
 }
+/* WordArt: the warped copy stands in for the text until the caret enters the box
+   (textBox.ts drawWarp); then the editable text shows plain. */
+.paper .tiptap .textbox-warp {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.paper .tiptap .textbox-node[data-warp][contenteditable='false'] .textbox-content { opacity: 0; }
+.paper .tiptap .textbox-node[data-warp]:not([contenteditable='false']) .textbox-warp { display: none; }
 .paper .tiptap .textbox-content {
   cursor: text;
   position: relative;

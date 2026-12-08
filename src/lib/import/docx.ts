@@ -55,6 +55,7 @@ import { applyUniformRunFont, dropDefaultAsianFont, smallestRunStrut, fromLine, 
 import { chartDataUrl, docxChartData } from './chart';
 import type { ChartData } from '../utils/chartData';
 import { readDocxObject, resolvePart, type EmbeddedObject } from '../utils/embeddedObject';
+import { asTextWarp } from '../utils/textWarp';
 import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { fromWriterFormula } from '../utils/tableFormula';
@@ -4265,6 +4266,9 @@ function convertWpsShape(wsp: Element, root: Element, isAnchor: boolean, ctx: Ct
   const vert = bodyPr?.getAttribute('vert') ?? 'horz';
   if (['vert', 'eaVert', 'mongolianVert', 'wordArtVert'].includes(vert)) attrs.textVertical = true;
   else if (vert === 'vert270') attrs.textVertical = 'up';
+  // WordArt's warp; textNoShape, the plain box every text box names, is none.
+  const warp = asTextWarp(nsChild(bodyPr, A, 'prstTxWarp')?.getAttribute('prst'));
+  if (warp) attrs.textWarp = warp;
   // Where the text sits in a box taller than it is: bodyPr/@anchor, top by default.
   const vAnchor = bodyPr?.getAttribute('anchor');
   if (vAnchor === 'ctr') attrs.textVAlign = 'middle';

@@ -97,6 +97,7 @@ import { firstBlockJson, opensSectionJson } from '../utils/sectionOpener';
 import { ommlDocument, OMML_NS } from '../math/omml';
 import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
 import { chartObjectFor } from '../utils/chartData';
+import { asTextWarp, type TextWarp } from '../utils/textWarp';
 import { asEmbeddedObject, writeDocxObject, DOCX_CHART_REL, DOCX_CHART_URI, type EmbeddedObject } from '../utils/embeddedObject';
 
 // BCP-47 tag for rendering a fixed field's cached text; set at buildDocx start from
@@ -1468,6 +1469,7 @@ type TextBoxDocx = {
   flipH: boolean;
   textVertical: boolean | 'up';
   textVAlign: TextVAlign;
+  textWarp: TextWarp | null;
   alt: string;
   href: string | null;
   fill: string | null;
@@ -1526,6 +1528,7 @@ function textBoxDocxDescriptor(node: TiptapNode): TextBoxDocx {
     flipH: a.flipH === true,
     textVertical: a.textVertical === 'up' ? 'up' : a.textVertical === true,
     textVAlign: a.textVAlign === 'middle' || a.textVAlign === 'bottom' ? a.textVAlign : 'top',
+    textWarp: asTextWarp(a.textWarp),
     alt: typeof a.alt === 'string' ? a.alt : '',
     href: frameLink(node),
     fill: typeof a.fillColor === 'string' && a.fillColor ? a.fillColor : null,
@@ -2077,7 +2080,8 @@ function wspXml(box: TextBoxDocx, parts: TxbxParts, x = 0, y = 0): string {
     `${geom}${line ? '<a:noFill/>' : fill}${ln}${effects}</wps:spPr>` +
     body +
     `<wps:bodyPr rot="0" vert="${box.textVertical === 'up' ? 'vert270' : box.textVertical ? 'vert' : 'horz'}" wrap="square"` +
-    ` lIns="${inset}" tIns="${insetT}" rIns="${inset}" bIns="${insetB}" anchor="${box.textVAlign === 'middle' ? 'ctr' : box.textVAlign === 'bottom' ? 'b' : 't'}">${autofit}</wps:bodyPr>` +
+    ` lIns="${inset}" tIns="${insetT}" rIns="${inset}" bIns="${insetB}" anchor="${box.textVAlign === 'middle' ? 'ctr' : box.textVAlign === 'bottom' ? 'b' : 't'}"${box.textWarp ? ' fromWordArt="1"' : ''}>` +
+    `${box.textWarp ? `<a:prstTxWarp prst="${box.textWarp}"><a:avLst/></a:prstTxWarp>` : ''}${autofit}</wps:bodyPr>` +
     `</wps:wsp>`;
   return wsp;
 }

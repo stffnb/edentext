@@ -9,6 +9,7 @@ import { cjkDocFont, odfFromTag, tagFromOdf } from '../storage/documentLanguage'
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE } from '../utils/script';
 import { GENERATOR, ODF_LOOK_ATTRS, normalizeColor, labelledItems } from '../export/odt';
 import { AUTO_COLOR } from '../utils/color';
+import { warpFromOdf, type TextWarp } from '../utils/textWarp';
 import { CHAPTER_DISPLAYS, type ChapterDisplay } from '../utils/chapterField';
 import { HEADING_STYLE_OVERRIDES, MAX_HEADING_LEVEL } from '../styles/headings';
 import { isAllowedUri } from '@tiptap/extension-link';
@@ -1097,12 +1098,18 @@ function convertShape(el: Element, ctx: Ctx): Node | null {
   let path = '';
   let resolved: ResolvedGeometry | null = null;
   let preset: DrawingMlPreset | null = null;
+  let fontwork = false;
+  let warp: TextWarp | null = null;
   if (el.localName === 'rect') kind = 'textbox';
   else if (el.localName === 'ellipse') kind = 'ellipse';
   else {
     const geo = el.getElementsByTagNameNS(NS.draw, 'enhanced-geometry')[0];
     const type = geo?.getAttributeNS(NS.draw, 'type') ?? '';
-    kind = shapeFromOdfType(type);
+    // Fontwork: the outline is the curve the text runs along, never drawn; a type with
+    // no DrawingML warp opens as its plain text.
+    fontwork = geo?.getAttributeNS(NS.draw, 'text-path') === 'true';
+    if (fontwork) warp = warpFromOdf(type);
+    kind = fontwork ? 'textbox' : shapeFromOdfType(type);
     // A DrawingML preset stays one of the editor's kinds only where its adjust values
     // draw that outline (see `drawnAsKind`); otherwise it is read from its formulas.
     if (kind && type.startsWith('ooxml-') && isPresetName(type.slice(6)) && geo.hasAttributeNS(NS.draw, 'modifiers')
@@ -1111,7 +1118,7 @@ function convertShape(el: Element, ctx: Ctx): Node | null {
     // A shape no preset covers still draws from the outline it carries: LibreOffice
     // writes a freeform as `non-primitive` plus the path, any other shape with formulas.
     // A DrawingML preset (`ooxml-name`) stays one, so it keeps resizing as a preset.
-    if (!kind && geo) {
+    if (!kind && geo && !fontwork) {
       resolved = enhancedPathOutline(geo, el);
       path = resolved.path;
       const name = type.startsWith('ooxml-') ? type.slice(6) : '';
@@ -1150,11 +1157,39 @@ function convertShape(el: Element, ctx: Ctx): Node | null {
   applyFrameRotationAndWrap(el, attrs, gp, ctx.contentWidthCm, ctx.leftMarginCm, ctx);
   boxWrapAlign(gp, attrs);
   boxPadding(gp, attrs);
-  shapeStyleAttrs(gp, attrs, true, ctx.resolver);
+  if (!fontwork) shapeStyleAttrs(gp, attrs, true, ctx.resolver);
   if (path) outlineHeads(gp, attrs);
   boxTextFlow(el, ctx, attrs);
   frameAlt(el, attrs);
-  return { type: 'textBox', attrs, content: textBoxContent(Array.from(el.children), ctx, wCm, attrs) };
+  const content = textBoxContent(Array.from(el.children), ctx, wCm, attrs);
+  if (fontwork) {
+    if (warp) attrs.textWarp = warp;
+    if (hCm != null) attrs.fixedHeight = true;
+    fontworkRuns(content, gp);
+  }
+  return { type: 'textBox', attrs, content };
+}
+
+// Fontwork fills and outlines its letters with the shape's own fill and line: a run
+// stating neither takes them, as WordArt keeps both on its runs.
+function fontworkRuns(content: Node[], gp: PropMap): void {
+  const fill = gp['draw:fill'] !== 'none' ? normalizeColor(gp['draw:fill-color']) : null;
+  const widthCm = lengthToCm(gp['svg:stroke-width']);
+  const line = gp['draw:stroke'] && gp['draw:stroke'] !== 'none' ? normalizeColor(gp['svg:stroke-color']) : null;
+  const outline = line ? { color: line, widthPt: Math.max(0.1, Math.round(((widthCm || 0.026) * 7200) / 2.54) / 100) } : null;
+  if (!fill && !outline) return;
+  const walk = (n: Node) => {
+    if (n.type === 'text') {
+      const marks = n.marks ?? [];
+      const style = marks.find((m) => m.type === 'textStyle');
+      const a = { ...(style?.attrs ?? {}) };
+      if (fill && !a.color) a.color = fill;
+      if (outline && !a.textOutline) a.textOutline = outline;
+      n.marks = [...marks.filter((m) => m !== style), { type: 'textStyle', attrs: a }];
+    }
+    n.content?.forEach(walk);
+  };
+  content.forEach(walk);
 }
 
 // The alt text is the description (svg:desc, what LibreOffice's DOCX writes as Word's descr),

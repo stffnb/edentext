@@ -35,7 +35,7 @@ import { outlineIsEmpty, type OutlineLevel, type OutlineNumbering } from '../sty
 // Options), collected by exportTable in document order.
 type TableStyleRef = { name: string; look: TableLook };
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
-import { effectsToOdf, isEmphasis, normalizeTextScale } from '../editor/extensions/textEffects';
+import { effectsToOdf, isEmphasis, normalizeTextScale, normalizeTextOutline } from '../editor/extensions/textEffects';
 import { BORDER_SIDES, parseBorderAttr } from '../editor/extensions/tableCellBorders';
 import { parseCellPadding, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { cellTextFlow } from '../editor/extensions/tableCellAlign';
@@ -70,6 +70,7 @@ export { normalizeColor } from '../utils/color';
 import { AUTO_COLOR, normalizeColor } from '../utils/color';
 import { joinFontName, normalizeFeatures, splitFontName } from '../utils/fontFeatures';
 import { chartObjectFor } from '../utils/chartData';
+import { asTextWarp, fontworkScale, FONTWORK_MODIFIERS, FONTWORK_PATHS, TEXT_WARPS, type TextWarp } from '../utils/textWarp';
 import { asEmbeddedObject, writeOdtObject, type EmbeddedObject } from '../utils/embeddedObject';
 import { CLEAR_PICTURE, FRAME_PLACEMENT } from '../utils/frameGroups';
 
@@ -1454,6 +1455,10 @@ type TextBoxExport = {
   gradient: FillGradient | null;
   shadow: ShapeShadow | null;
   fillOpacity: number | null;
+  // WordArt: the warp, and the first run's colour and outline, which fontwork draws
+  // as the shape's own fill and line.
+  textWarp: TextWarp | null;
+  warpLook: { color: string; outline: { color: string; widthPt: number } | null } | null;
 };
 
 // Whether a box holds only what a drawing shape's text can: paragraphs of text. A list,
@@ -1474,8 +1479,9 @@ function textBoxDescriptor(node: TiptapNode): TextBoxExport {
   const line = isShapeKind(a.shapeKind) && isLineKind(a.shapeKind);
   // LibreOffice turns no text frame, so a rotated box goes out as a rectangle shape
   // where its text allows (probed: the frame's draw:transform is ignored).
+  const textWarp = asTextWarp(a.textWarp);
   const isFrame = (!isShapeKind(a.shapeKind) || a.shapeKind === 'textbox') && !(typeof a.shapePath === 'string' && a.shapePath)
-    && !(rotated && holdsPlainText(node));
+    && !(rotated && holdsPlainText(node)) && !textWarp;
   // A text frame's border lies inside its box, so only a shape's band moves (bandStrokeCm).
   const strokeCm = isFrame ? 0 : bandStrokeCm(a);
   return {
@@ -1517,7 +1523,23 @@ function textBoxDescriptor(node: TiptapNode): TextBoxExport {
     gradient: asFillGradient(a.fillGradient),
     shadow: asShapeShadow(a.shadow),
     fillOpacity: asOpacity(a.fillOpacity),
+    textWarp,
+    warpLook: textWarp ? warpLook(node) : null,
   };
+}
+
+// The look of a WordArt box's first run, which LibreOffice's fontwork takes from the shape.
+function warpLook(node: TiptapNode): NonNullable<TextBoxExport['warpLook']> {
+  let attrs: Record<string, unknown> | null = null;
+  const walk = (n: TiptapNode) => {
+    if (attrs) return;
+    if (n.type === 'text' && n.text?.trim()) attrs = n.marks?.find((m) => m.type === 'textStyle')?.attrs ?? {};
+    n.content?.forEach(walk);
+  };
+  walk(node);
+  const a: Record<string, unknown> = attrs ?? {};
+  const o = normalizeTextOutline(a.textOutline);
+  return { color: normalizeColor(a.color) ?? '#000000', outline: o };
 }
 
 // A text box becomes two things: a P{i} sentinel where it sits in its paragraph's run —
@@ -6019,7 +6041,10 @@ function textBoxGraphicStyle(box: TextBoxExport, index: number): string {
   const r3 = (v: number) => Math.round(v * 1000) / 1000;
   const isFrame = box.isFrame;
   const gradient = box.fill && box.gradient ? odfGradientDef(box.gradient) : null;
-  const fill = (gradient
+  const warp = box.warpLook;
+  const fill = (warp
+    ? `draw:fill="solid" draw:fill-color="${warp.color}"`
+    : gradient
     ? `draw:fill="gradient" draw:fill-gradient-name="${gradient.name}"`
     : box.fill
     ? `draw:fill="solid" draw:fill-color="${normalizeColor(box.fill) ?? '#FFFFFF'}"`
@@ -6027,7 +6052,9 @@ function textBoxGraphicStyle(box: TextBoxExport, index: number): string {
     + (isFrame && !gradient ? ` fo:background-color="${box.fill ? normalizeColor(box.fill) ?? '#FFFFFF' : 'transparent'}"` : '')
     // Without it LibreOffice paints the frame's surroundings into a frame without a fill.
     + (isFrame && !box.fill ? ' draw:opacity="0%"' : box.fill && box.fillOpacity != null ? ` draw:opacity="${Math.round(box.fillOpacity * 100)}%"` : '');
-  const stroke = isFrame
+  const stroke = warp
+    ? (warp.outline ? `draw:stroke="solid" svg:stroke-color="${warp.outline.color}" svg:stroke-width="${r3(warp.outline.widthPt)}pt"` : 'draw:stroke="none"')
+    : isFrame
     ? (box.stroke
       ? `fo:border="${r3(box.strokeWidthPt)}pt ${box.strokeDash === 'dashDot' ? 'dash-dot' : dashBorder(box.strokeDash)} ${normalizeColor(box.stroke) ?? '#000000'}"`
       : 'fo:border="none"')
@@ -6092,6 +6119,15 @@ const growingRect = (box: TextBoxExport) => box.shapeKind === 'textbox' && !box.
 const shapeMinHeightCm = (box: TextBoxExport) =>
   Math.max(1, Math.round((box.heightCm - (box.paddingTopCm ?? box.paddingCm) - (box.paddingBottomCm ?? box.paddingCm)) * 1000)) / 1000;
 
+// WordArt as LibreOffice's fontwork: the type and its modifiers, from which it draws the
+// warp itself, plus the path where it needs one (FONTWORK_PATHS).
+function fontworkGeometry(warp: TextWarp): string {
+  const own = FONTWORK_PATHS[warp];
+  return '<draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:text-path="true"'
+    + ` draw:text-path-mode="path" draw:text-path-scale="${fontworkScale(warp)}" draw:type="${TEXT_WARPS[warp]}" draw:modifiers="${FONTWORK_MODIFIERS[warp]}"`
+    + (own ? ` draw:enhanced-path="${own.path}">${own.eqs.map((f, i) => `<draw:equation draw:name="f${i}" draw:formula="${f}"/>`).join('')}</draw:enhanced-geometry>` : '/>');
+}
+
 // A plain box written as a shape (a rotated one), in LibreOffice's own rectangle geometry.
 const RECTANGLE_GEOMETRY = '<draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:type="rectangle"'
   + ' draw:enhanced-path="M 0 0 L 21600 0 21600 21600 0 21600 0 0 Z N"/>';
@@ -6154,7 +6190,7 @@ function textBoxXml(box: TextBoxExport, inner: string, index: number): string {
   // own `drawooo:` path. A DrawingML preset goes out with its formulas, as LibreOffice's.
   const path = box.shapePath;
   const area = box.shapeTextArea;
-  const geometry = (box.shapePreset && presetOdfGeometry(box.shapePreset)) || (path
+  const geometry = (box.textWarp && fontworkGeometry(box.textWarp)) || (box.shapePreset && presetOdfGeometry(box.shapePreset)) || (path
     ? `<draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:type="non-primitive"`
       + (area ? ` draw:text-areas="${area.map((v) => Math.round((v * 21600) / 100)).join(' ')}"` : '')
       + ` draw:enhanced-path="${odfEnhancedPath(path, true)}"`
