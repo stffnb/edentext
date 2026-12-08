@@ -347,4 +347,20 @@ describe('a picture bullet', () => {
     expect(pic(importDocx(await buildDocx(viaOdt as N)).content)[0]).toEqual(want);
     if (hasXmllint) expect(validateOdt(odtFiles)).toEqual([]);
   });
+
+  it('reads a DrawingML picture bullet, sized by its extent', () => {
+    const png = Uint8Array.from(atob(PNG.split(',')[1]), (c) => c.charCodeAt(0));
+    const drawing = '<w:drawing><wp:inline><wp:extent cx="114300" cy="76200"/><a:graphic><a:graphicData><pic:pic><pic:blipFill>'
+      + '<a:blip r:embed="rId1"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>';
+    const d = imported(numItem('one', NUM()), {
+      numbering: `<w:numPicBullet w:numPicBulletId="0">${drawing}</w:numPicBullet>`
+        + numbering('<w:numFmt w:val="bullet"/><w:lvlText w:val="•"/><w:lvlPicBulletId w:val="0"/>'),
+      files: {
+        'word/_rels/numbering.xml.rels': '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+          + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/b.png"/></Relationships>',
+        'word/media/b.png': png,
+      },
+    }).content;
+    expect(pic(d)[0]).toEqual(want);
+  });
 });
