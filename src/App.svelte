@@ -1630,8 +1630,9 @@
       footerEvenDoc = result.footerEven;
       extraHfSections = (result.hfSections ?? []).slice(1);
       // An RTF file is read, never written back: like a template, it binds no file and
-      // the first Save asks for ODT or DOCX.
-      const unbound = isTemplate || isRtf;
+      // the first Save asks for ODT or DOCX. So is a master document, which saves as an
+      // .odt keeping its links.
+      const unbound = isTemplate || isRtf || name.endsWith('.odm');
       fileHandle = unbound ? null : handle;
       documentFormat = isDocx ? 'docx' : 'odt';
       setMacros(macros);

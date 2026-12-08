@@ -9,6 +9,7 @@ const HINT_KEY = 'edentext-download-hint';
 
 const ODT_MIME = 'application/vnd.oasis.opendocument.text';
 const OTT_MIME = 'application/vnd.oasis.opendocument.text-template';
+const ODM_MIME = 'application/vnd.oasis.opendocument.text-master';
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 const DOTX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.template';
@@ -39,8 +40,8 @@ const FORMATS: Record<Kind, { mime: string; type: { description: string; accept:
 // The open picker also accepts templates; opening one never binds it as the file.
 // The picker preselects the first entry, so it lists both formats together.
 const OPEN_PICKER_TYPES = [
-  { description: 'Text Document', accept: { [ODT_MIME]: ['.odt'], [OTT_MIME]: ['.ott'], [DOCX_MIME]: ['.docx'], [DOTX_MIME]: ['.dotx'], [DOCM_MIME]: ['.docm'], [DOTM_MIME]: ['.dotm'] } },
-  { description: 'OpenDocument Text', accept: { [ODT_MIME]: ['.odt'], [OTT_MIME]: ['.ott'] } },
+  { description: 'Text Document', accept: { [ODT_MIME]: ['.odt'], [OTT_MIME]: ['.ott'], [ODM_MIME]: ['.odm'], [DOCX_MIME]: ['.docx'], [DOTX_MIME]: ['.dotx'], [DOCM_MIME]: ['.docm'], [DOTM_MIME]: ['.dotm'] } },
+  { description: 'OpenDocument Text', accept: { [ODT_MIME]: ['.odt'], [OTT_MIME]: ['.ott'], [ODM_MIME]: ['.odm'] } },
   { description: 'Word Document', accept: { [DOCX_MIME]: ['.docx'], [DOTX_MIME]: ['.dotx'], [DOCM_MIME]: ['.docm'], [DOTM_MIME]: ['.dotm'] } },
   { description: 'Text, Markdown or Web Page', accept: { 'text/plain': ['.txt'], 'text/markdown': ['.md', '.markdown'], 'text/html': ['.html', '.htm'] } },
   { description: 'Rich Text Format', accept: { 'application/rtf': ['.rtf'] } },

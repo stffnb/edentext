@@ -14,6 +14,7 @@ import { clampColumnCount } from '../editor/extensions/columns';
 import type { IParagraphPropertiesOptions, IRunOptions } from 'docx';
 import { blockFormat, sameBlockFormat, type RevFormat } from '../editor/extensions/trackChanges';
 import { headerRowCount } from '../utils/headerRows';
+import { linkedRuns, includeTextInstr } from '../utils/linkedSections';
 import type { TiptapNode } from 'odf-kit';
 import type {
   IRunStylePropertiesOptions, IFontAttributesProperties, ISpacingProperties, IIndentAttributesProperties,
@@ -2666,6 +2667,42 @@ function applyFieldLocksDocx(bytes: Uint8Array): Uint8Array {
   return zipSync(out);
 }
 
+// A linked section (utils/linkedSections.ts) is Word's INCLUDETEXT field: it opens before
+// the first paragraph's text and closes after the last one's, its result the blocks
+// between. The sentinel runs LNK o{i} LNK / LNK c{i} LNK mark both ends. U+E05A.
+const LNK = '\uE05A';
+let docLinks: string[] = [];
+const LINK_TEXT = new Set(['paragraph', 'heading']);
+function markLinkedSections(doc: TiptapNode): TiptapNode {
+  const blocks = doc.content ?? [];
+  const runs = linkedRuns(blocks);
+  if (!runs.length) return doc;
+  const content = [...blocks];
+  for (const run of runs) {
+    const idx = Array.from({ length: run.end - run.start }, (_, k) => run.start + k).filter((k) => LINK_TEXT.has(content[k].type));
+    if (!idx.length) continue;
+    const i = docLinks.push(run.href) - 1;
+    const first = idx[0];
+    const last = idx[idx.length - 1];
+    content[first] = { ...content[first], content: [{ type: 'text', text: `${LNK}o${i}${LNK}` }, ...(content[first].content ?? [])] };
+    content[last] = { ...content[last], content: [...(content[last].content ?? []), { type: 'text', text: `${LNK}c${i}${LNK}` }] };
+  }
+  return { ...doc, content };
+}
+
+function applyLinkedSectionsDocx(bytes: Uint8Array): Uint8Array {
+  if (!docLinks.length) return bytes;
+  const files = unzipSync(bytes);
+  const run = `<w:r\\b[^>]*?>(?:(?!</?w:r[\\s>])[\\s\\S])*?${LNK}([oc])(\\d+)${LNK}(?:(?!</?w:r[\\s>])[\\s\\S])*?</w:r>`;
+  const xml = strFromU8(files['word/document.xml']).replace(new RegExp(run, 'g'), (_m, end: string, idx: string) =>
+    end === 'c' ? '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+      : '<w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+        + `<w:r><w:instrText xml:space="preserve"> ${escapeXml(includeTextInstr(docLinks[Number(idx)] ?? ''))} </w:instrText></w:r>`
+        + '<w:r><w:fldChar w:fldCharType="separate"/></w:r>');
+  files['word/document.xml'] = strToU8(xml);
+  return zipSync(files);
+}
+
 // Post-pack pass: each bracketed atom goes into its w:ins or w:del, after the passes that
 // swap a formula, ruby or placeholder in. A field there is a complex one, as w:fldSimple
 // may not sit in a revision; deleted, its text and instruction are w:delText/w:delInstrText.
@@ -4816,6 +4853,8 @@ export async function buildDocx(
   docxBookmarkNames = new Map();
   docRubies = [];
   docAtomRevisions = [];
+  docLinks = [];
+  docJson = markLinkedSections(docJson);
   exportVariables = variableMap(props.variables);
   docPictureMarks = false;
   frameSeq = 0;
@@ -5110,7 +5149,7 @@ export async function buildDocx(
   // own in settings.xml — a document numbering its first footnote from 3 must still say so.
   const withNotePr = applyNotePrDocx(applyDocVarsDocx(applyCustomPropsDocx(cited, props), props), notesSettings);
   const withNotes = docNoteIds.size ? applyEndnoteImagesDocx(applyNoteMarksDocx(applyNoteBookmarksDocx(withNotePr))) : withNotePr;
-  const threaded = applyFieldLocksDocx(applyMovesDocx(applyStackedRevisionsDocx(applyAtomRevisionsDocx(applyNestedFieldsDocx(applyCommentsExtendedDocx(withNotes)))), withZones));
+  const threaded = applyFieldLocksDocx(applyMovesDocx(applyStackedRevisionsDocx(applyAtomRevisionsDocx(applyNestedFieldsDocx(applyLinkedSectionsDocx(applyCommentsExtendedDocx(withNotes))))), withZones));
   // Word mirrors the whole document or nothing: any mirrored section mirrors it.
   const mirrorAny = margins.mirrored || !!hf?.sections?.some((s) => s.margins?.mirrored);
   const mirrored = mirrorAny ? applyMirrorMarginsDocx(threaded) : threaded;

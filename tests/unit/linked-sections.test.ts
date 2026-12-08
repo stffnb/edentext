@@ -1,0 +1,59 @@
+import { describe, it, expect } from 'vitest';
+import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
+import { buildOdt } from '../../src/lib/export/odt';
+import { buildDocx } from '../../src/lib/export/docx';
+import { importOdt } from '../../src/lib/import/odt';
+import { importDocx } from '../../src/lib/import/docx';
+import { DEFAULT_MARGINS } from '../../src/lib/storage/pageMargins';
+import { linkDocName } from '../../src/lib/utils/linkedSections';
+
+type N = { type: string; attrs?: Record<string, unknown>; content?: N[]; text?: string };
+const p = (text: string, linkSource?: string): N => ({ type: 'paragraph', ...(linkSource ? { attrs: { linkSource } } : {}), content: [{ type: 'text', text }] });
+const doc: N = {
+  type: 'doc',
+  content: [
+    p('Before'),
+    p('Chapter one, first', 'Chapter 1.odt'),
+    { type: 'heading', attrs: { level: 2, linkSource: 'Chapter 1.odt' }, content: [{ type: 'text', text: 'Inside' }] },
+    p('Chapter one, last', 'Chapter 1.odt'),
+    p('Chapter two', 'sub/Chapter 2.docx'),
+    p('After'),
+  ],
+};
+
+const text = (n: N): string => n.text ?? (n.content ?? []).map(text).join('');
+// Each top-level block's text and the source it is linked to.
+const links = (content: N[]) => content.filter((b) => text(b)).map((b) => [text(b), (b.attrs?.linkSource as string | null | undefined) ?? null]);
+const expected = [
+  ['Before', null], ['Chapter one, first', 'Chapter 1.odt'], ['Inside', 'Chapter 1.odt'], ['Chapter one, last', 'Chapter 1.odt'],
+  ['Chapter two', 'sub/Chapter 2.docx'], ['After', null],
+];
+
+describe('linked sections (master documents)', () => {
+  it('round-trips through ODT as text:section-source', async () => {
+    const bytes = await buildOdt(doc as never, DEFAULT_MARGINS, 'portrait');
+    const content = strFromU8(unzipSync(bytes)['content.xml']);
+    expect(content.match(/<text:section-source\b/g)).toHaveLength(2);
+    expect(new DOMParser().parseFromString(content, 'application/xml').getElementsByTagName('parsererror')).toHaveLength(0);
+    expect(links(importOdt(bytes).content.content as N[])).toEqual(expected);
+  });
+
+  it('round-trips through DOCX as INCLUDETEXT fields', async () => {
+    const bytes = await buildDocx(doc as never, DEFAULT_MARGINS, 'portrait');
+    const xml = strFromU8(unzipSync(bytes)['word/document.xml']);
+    expect(xml.match(/INCLUDETEXT/g)).toHaveLength(2);
+    expect(xml).not.toMatch(/\uE05A/);
+    expect(links(importDocx(bytes).content.content as N[])).toEqual(expected);
+  });
+
+  it('opens an ODF master document with its cached subdocument text', async () => {
+    const files = unzipSync(await buildOdt({ type: 'doc', content: [p('Master')] } as never, DEFAULT_MARGINS, 'portrait'));
+    files['mimetype'] = strToU8('application/vnd.oasis.opendocument.text-master');
+    files['content.xml'] = strToU8(strFromU8(files['content.xml']).replace(/(<office:text\b[^>]*>)/,
+      '$1<text:section text:name="Part1"><text:section-source xlink:href="../part1.odt" text:filter-name="writer8"/><text:p>Cached part</text:p></text:section>'));
+    const back = importOdt(zipSync(files)).content.content as N[];
+    expect(links(back)).toEqual([['Cached part', '../part1.odt'], ['Master', null]]);
+    expect(linkDocName('../part1.odt')).toBe('part1');
+    expect(linkDocName('C:\\docs\\Chapter%201.docx')).toBe('Chapter 1');
+  });
+});

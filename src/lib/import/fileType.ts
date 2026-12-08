@@ -54,10 +54,11 @@ export function textFormatOf(type: UnsupportedType | null): TextFormat | null {
 
 // What File ▸ Open takes: the file input's `accept` and a dropped file's test. The
 // formats it cannot open (.doc) are offered too, so opening one says what to do with it.
-const DOCUMENT_EXTENSIONS = ['.odt', '.ott', '.docx', '.dotx', '.docm', '.dotm', '.txt', '.md', '.markdown', '.html', '.htm', '.rtf', '.doc'];
+const DOCUMENT_EXTENSIONS = ['.odt', '.ott', '.odm', '.docx', '.dotx', '.docm', '.dotm', '.txt', '.md', '.markdown', '.html', '.htm', '.rtf', '.doc'];
 const DOCUMENT_MIMES = [
   'application/vnd.oasis.opendocument.text',
   'application/vnd.oasis.opendocument.text-template',
+  'application/vnd.oasis.opendocument.text-master',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.template',
   'application/vnd.ms-word.document.macroEnabled.12', 'application/vnd.ms-word.template.macroEnabled.12',

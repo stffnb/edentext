@@ -1,6 +1,7 @@
 import { strFromU8 } from 'fflate';
 import { MAX_COLUMN_COUNT } from '../editor/extensions/columns';
 import { headerRowAttr } from '../utils/headerRows';
+import { withLink } from '../utils/linkedSections';
 import { markerFormatFromText, pruneImportedMarkers, type MarkerFormat } from '../editor/extensions/listMarker';
 import { ownControlAttrs } from '../editor/extensions/contentControl';
 import en from '../i18n/locales/en';
@@ -1948,8 +1949,10 @@ function convertBlocks(elements: Element[], ctx: Ctx, kind: BlockKind, boldByDef
         if (kind === 'body' && cols) ctx.sectionCols = cols;
         let inner: Node[];
         try { inner = convertBlocks(Array.from(el.children), ctx, kind, boldByDefault); } finally { ctx.sectionCols = outerCols; }
+        // A linked section (a master document's subdocument) keeps its source on its blocks.
+        const source = kind === 'body' && !cols ? sectionSource(el) : null;
         if (kind === 'body' && cols) pushColumnRuns(inner, cols, out, ctx);
-        else out.push(...inner);
+        else out.push(...(source ? withLink(inner, source) : inner));
       } else if (ODF_INDEX_KIND[el.localName] && kind === 'body') {
         // A generated contents / list of figures / list of tables → a tableOfContents
         // node of that family (regenerated live).
@@ -4263,6 +4266,14 @@ function masterPagesOf(elements: Element[], resolver: StyleResolver): { dominant
     if (count > governed) { dominant = name; governed = count; }
   }
   return { dominant: dominant || null, leading };
+}
+
+// The source a <text:section> is linked to (`text:section-source`), as the file names it.
+function sectionSource(el: Element): string | null {
+  for (const c of Array.from(el.children)) {
+    if (c.namespaceURI === NS.text && c.localName === 'section-source') return c.getAttributeNS(NS.xlink, 'href') || null;
+  }
+  return null;
 }
 
 // Whether a <text:list> around headings is chapter numbering rather than a list: it is

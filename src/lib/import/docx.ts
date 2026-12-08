@@ -1,6 +1,7 @@
 import { UNFORMATTED_MARKS, blockFormat, type RevMark } from '../editor/extensions/trackChanges';
 import { strFromU8 } from 'fflate';
 import { headerRowAttr } from '../utils/headerRows';
+import { includeTextSource, withLink } from '../utils/linkedSections';
 import en from '../i18n/locales/en';
 import { DOCX_COMPAT_MODELLED, orderedCompat } from '../storage/docxCompat';
 import { DocxStyles, parseRunProps, mergeRunProps, readNumPr, readSpacing, readTabStops, applyTabs, toggle as onOff, wVal, W, R, WP, A, B, WPS, WPG, MC, VML, O, W10, PKG_REL, type RunProps, type ParaSpacing } from './docxStyles';
@@ -393,7 +394,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     // A page break ending the last section moves this one's first block, which keeps its
     // space above there (measured in LibreOffice), unlike one moved within a section.
     const carried = gi > 0 && ctx.breakCarry;
-    const inner = convertBlocks(g.els, ctx, 'body');
+    const inner = convertLinkedBlocks(g.els, ctx);
     if (carried && inner[0] && SECTION_CARRIERS.has(inner[0].type)) inner[0].attrs = { ...(inner[0].attrs ?? {}), breakBefore: 'page' };
     // A section's own w:type says how it begins: a page-starting break (nextPage/odd/even,
     // or the default) puts its first block on a new page; continuous/nextColumn flow on.
@@ -924,6 +925,55 @@ function mergeDropCaps(children: Element[]): Element[] {
     const cap = normalizeDropCap({ lines: Number(frame.getAttributeNS(W, 'lines') ?? 3), length: chars > 1 && /^\s/.test(after) ? 0 : chars,
       distance: space > 0 ? twipCm(space) : 0, style: style || null });
     if (cap) DROP_CAPS.set(next, cap);
+  }
+  return out;
+}
+
+// The INCLUDETEXT source each body element lies in (an outermost field from its begin to
+// its end, across paragraphs), else null: Word's form of a linked section.
+function includeTextSpans(els: Element[]): (string | null)[] {
+  const stack: { instr: string; source: string | null }[] = [];
+  let active: string | null = null;
+  return els.map((el) => {
+    let seen = active;
+    const walk = (n: Element) => {
+      for (const c of Array.from(n.children)) {
+        if (c.namespaceURI === W && c.localName === 'fldChar') {
+          const t = c.getAttributeNS(W, 'fldCharType');
+          if (t === 'begin') stack.push({ instr: '', source: null });
+          else if (t === 'separate' && stack.length) {
+            const top = stack[stack.length - 1];
+            top.source = stack.length === 1 ? includeTextSource(top.instr) : null;
+            if (top.source) seen = active = top.source;
+          } else if (t === 'end' && stack.pop()?.source) active = null;
+        } else if (c.namespaceURI === W && c.localName === 'instrText' && stack.length) stack[stack.length - 1].instr += c.textContent ?? '';
+        else walk(c);
+      }
+    };
+    walk(el);
+    return seen;
+  });
+}
+
+// A field opening and closing in one paragraph came in as a foreign field: the section is
+// the link, so its result is the paragraph's text (as plain text, all the field kept).
+function unwrapIncludeText(block: Node): Node {
+  if (!block.content || (block.type !== 'paragraph' && block.type !== 'heading')) return block;
+  return { ...block, content: block.content.flatMap((n) => n.type === 'foreignField' && includeTextSource(String(n.attrs?.code ?? ''))
+    ? (n.attrs?.text ? [{ type: 'text', text: String(n.attrs.text) }] : []) : [n]) };
+}
+
+// The body's blocks, each run inside one INCLUDETEXT field carrying that field's source.
+function convertLinkedBlocks(els: Element[], ctx: Ctx): Node[] {
+  const spans = includeTextSpans(els);
+  if (spans.every((s) => !s)) return convertBlocks(els, ctx, 'body');
+  const out: Node[] = [];
+  for (let i = 0; i < els.length;) {
+    let j = i + 1;
+    while (j < els.length && spans[j] === spans[i]) j++;
+    const blocks = convertBlocks(els.slice(i, j), ctx, 'body');
+    out.push(...(spans[i] ? withLink(blocks.map(unwrapIncludeText), spans[i]) : blocks));
+    i = j;
   }
   return out;
 }

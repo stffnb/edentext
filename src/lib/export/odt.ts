@@ -2,6 +2,7 @@ import { tiptapToOdt, type TiptapNode, type TiptapMark, type TextFormatting, typ
 import { clampColumnCount, COLUMN_RULE_PT } from '../editor/extensions/columns';
 import { strFromU8, strToU8 } from 'fflate';
 import { headerRowCount } from '../utils/headerRows';
+import { linkedRuns } from '../utils/linkedSections';
 import { unzipSync, zipSync } from './zipParts';
 import { DEFAULT_MARGINS, gutterOf, type PageMargins } from '../storage/pageMargins';
 import type { Orientation } from '../storage/pageOrientation';
@@ -167,6 +168,11 @@ const TBX = '';
 // TBX above; applyColumns wraps the region into a <text:section> with a minted
 // section style carrying <style:columns>. U+E009.
 const COL = '';
+
+// Sentinel bracketing a linked section's blocks (LNK S{i} LNK … LNK E{i} LNK), the
+// mechanism of COL above; applyLinkedSections wraps the region into a <text:section>
+// with its <text:section-source>. U+E05A.
+const LNK = '\uE05A';
 
 // Sentinel wrapping a date/time field's index (DTF{i}DTF), emitted as plain run text
 // by replaceDateTimeFields so it rides every odf-kit path; applyDateTimeFields
@@ -1886,6 +1892,35 @@ function replaceColumns(doc: TiptapNode, cols: ColumnsExport[]): TiptapNode {
     content.push(child);
   }
   return { ...doc, content };
+}
+
+// Bracket each run of top-level blocks linked to one source (utils/linkedSections.ts).
+function replaceLinkedSections(doc: TiptapNode, hrefs: string[]): TiptapNode {
+  const blocks = doc.content ?? [];
+  const runs = linkedRuns(blocks);
+  if (!runs.length) return doc;
+  const content: TiptapNode[] = [];
+  let at = 0;
+  for (const run of runs) {
+    const i = hrefs.push(run.href) - 1;
+    content.push(...blocks.slice(at, run.start), { type: 'paragraph', content: [{ type: 'text', text: `${LNK}S${i}${LNK}` }] },
+      ...blocks.slice(run.start, run.end), { type: 'paragraph', content: [{ type: 'text', text: `${LNK}E${i}${LNK}` }] });
+    at = run.end;
+  }
+  return { ...doc, content: [...content, ...blocks.slice(at)] };
+}
+
+// The marker pairs become <text:section>s whose source LibreOffice reloads on request;
+// the text inside is the cached copy every reader shows.
+function applyLinkedSections(odtBytes: Uint8Array, hrefs: string[]): Uint8Array {
+  if (!hrefs.length) return odtBytes;
+  const files = unzipSync(odtBytes);
+  const content = strFromU8(files['content.xml']).replace(
+    new RegExp(`<text:p\\b[^>]*>${LNK}S(\\d+)${LNK}</text:p>([\\s\\S]*?)<text:p\\b[^>]*>${LNK}E\\1${LNK}</text:p>`, 'g'),
+    (_m, idx: string, inner: string) => `<text:section text:name="Link${Number(idx) + 1}"><text:section-source xlink:type="simple" xlink:href="${escapeXml(hrefs[Number(idx)] ?? '')}"/>${inner}</text:section>`,
+  );
+  files['content.xml'] = strToU8(content);
+  return rezipOdt(files);
 }
 
 // One generated table of contents, collected by replaceTableOfContents and emitted by
@@ -6784,6 +6819,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const tocs: TocExport[] = [];
   const textBoxes: TextBoxExport[] = [];
   const columns: ColumnsExport[] = [];
+  const linkHrefs: string[] = [];
   const dateFields: DateTimeFieldExport[] = [];
   const placeholderLabels: string[] = [];
   // Every user variable is declared, read by a field or not; a field's own declaration
@@ -6820,7 +6856,8 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const pageWidthCm = pageDimsCm(pageFormat, orientation).w;
   const contentWidthCm = pageWidthCm - margins.left - margins.right;
 
-  const withZones: TiptapNode = physicalTables(splitNestedLists(clampListLevels(zoneBlocks.length ? { ...docJson, content: [...(docJson.content ?? []), ...zoneBlocks] } : docJson, MAX_LIST_LEVELS)));
+  const linkedJson = replaceLinkedSections(docJson, linkHrefs);
+  const withZones: TiptapNode = physicalTables(splitNestedLists(clampListLevels(zoneBlocks.length ? { ...linkedJson, content: [...(linkedJson.content ?? []), ...zoneBlocks] } : linkedJson, MAX_LIST_LEVELS)));
   const sentinels = replaceRuby(replaceBibEntries(replaceIndexEntries(replaceRevisions(replaceSequenceFields(replaceComments(replaceBookmarks(replaceFormulas(replaceContentControls(replacePlaceholderFields(replaceDateTimeFields(replaceImages(replaceTabs(replaceHardBreaks(replaceSectionBreaks(replaceNotes(replaceColumns(replaceTextBoxes(replaceNestedTables(replacePageBreaks(replaceTableOfContents(replacePageFields(startRelativeFrames(replaceGroups(withZones), contentWidthCm), hf?.pageCount ?? 1), tocs)), contentWidthCm), textBoxes), columns), notes)))), images), dateFields), placeholderLabels, foreignFields), controls), formulas), crossRefs), commentList), seqFields, seqAnchors), revisionList), indexMarks), bibMarks), rubies);
   const unmerged = markTextEffects(bakeListCharStyles(sentinels, styles), DEFAULT_FONT_SIZE_PT, styles);
   const raw = mergeListItemBlocks(unmerged);
@@ -7039,7 +7076,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const withSequences = applyRuby(applyBibEntries(applyIndexEntries(applyRevisions(applyForeignFields(applySequenceFields(withPlaceholders, seqFields), foreignFields), revisionList, recordChanges), indexMarks), bibMarks), rubies);
   const withFormulas = applyFormulas(withSequences, formulas);
   const withTextBoxes = applyTextBoxes(withFormulas, textBoxes);
-  const withColumns = applyColumns(applyGroups(withTextBoxes), columns);
+  const withColumns = applyLinkedSections(applyColumns(applyGroups(withTextBoxes), columns), linkHrefs);
   const withBookmarks = applyComments(applyBookmarks(withColumns, crossRefs, seqAnchors, seqFields, notes), commentList);
   // After every other content.xml pass: the note's own runs are hoisted into the body,
   // so they must be fully resolved before they are cut out and moved into <text:note>.
