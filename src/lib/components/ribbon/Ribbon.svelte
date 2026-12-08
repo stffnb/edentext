@@ -96,7 +96,7 @@
     onSelectTheme,
     pdfBusy = false,
     hasPassword = false,
-    onNew, onNewFromTemplate, onOpen, onSave, onSaveAs, onSaveCopy, onRename, onSaveTemplate, onExportPdf, onPdfOptions, onExportText, onPrintPdf, onPrint, onAbout, onSettings, onDocProperties, onCollab, onBrowserDocuments, onVersionHistory, onProtect, onAutoCorrect, onAutoText, onNewComment, onReviewSettings,
+    onNew, onNewFromTemplate, onOpen, onSave, onSaveAs, vbaMacros = false, onSaveCopy, onRename, onSaveTemplate, onExportPdf, onPdfOptions, onExportText, onPrintPdf, onPrint, onAbout, onSettings, onDocProperties, onCollab, onBrowserDocuments, onVersionHistory, onProtect, onAutoCorrect, onAutoText, onNewComment, onReviewSettings,
     navigatorOpen = false, onToggleNavigator,
     aiOpen = false, onToggleAi,
     recentFiles = [], onOpenRecent, onForgetRecent,
@@ -150,7 +150,9 @@
     onNewFromTemplate?: () => void;
     onOpen?: () => void;
     onSave?: () => void;
-    onSaveAs?: (kind: 'odt' | 'docx') => void;
+    onSaveAs?: (kind: 'odt' | 'docx' | 'docm') => void;
+    /** The document carries VBA macros: Save As offers .docm, the one format that keeps them. */
+    vbaMacros?: boolean;
     onSaveCopy?: (kind: 'odt' | 'docx') => void;
     onRename?: () => void;
     onSaveTemplate?: () => void;
@@ -340,6 +342,11 @@
             <Icon name="save" size={16} />{t().ribbon.saveAs} (.docx)
             {#if documentFormat === 'docx'}<span class="menu-key">{shortcutHint('saveAs')}</span>{/if}
           </button>
+          {#if vbaMacros}
+            <button data-cmd="saveAsDocm" onclick={() => run(() => onSaveAs?.('docm'))} disabled={!editor || pdfBusy}>
+              <Icon name="save" size={16} />{t().ribbon.saveAs} (.docm)
+            </button>
+          {/if}
           <button data-cmd="saveCopyOdt" onclick={() => run(() => onSaveCopy?.('odt'))} disabled={!editor || pdfBusy}>
             <Icon name="save" size={16} />{t().ribbon.saveCopy} (.odt)
           </button>

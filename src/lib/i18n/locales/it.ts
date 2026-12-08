@@ -2450,6 +2450,7 @@ const it: Messages = {
     structureRepaired: 'Alcuni contenuti non rientravano nella struttura del documento e sono stati adattati',
     noDictionary: (tag: string) => `Per la lingua “${tag}” non è incluso alcun dizionario: il controllo ortografico è stato disattivato`,
     textBoxFlattened: 'Le caselle di testo annidate in altre caselle di testo sono state appiattite',
+    macrosKept: "Il documento contiene delle macro. Vengono conservate al salvataggio, ma qui non vengono mai eseguite",
     chartsReplaced: 'Grafici e altri disegni sono stati sostituiti da un segnaposto',
     smartArtReplaced: 'Gli elementi grafici SmartArt senza disegno salvato sono stati sostituiti da un segnaposto',
     chartsAsPictures: 'I grafici sono stati importati come immagini; dopo il salvataggio non si potranno più modificare come grafici',
@@ -2540,6 +2541,20 @@ const it: Messages = {
     toDocumentHint: "Una copia per record, ognuna su una nuova pagina, aperta come nuovo documento",
     merged: "unito",
     mergeFailed: "Il documento unito non entra più nella memoria del browser. Elimina i documenti che non ti servono più in File ▸ Documenti recenti e riprova.",
+  },
+  macros: {
+    leftOut: "Il file è stato salvato senza le macro del documento, perché il suo formato non può contenerle.",
+  },
+  insertFile: {
+    menu: "Testo da file…",
+    title: "Inserisci testo da file",
+    pickFile: "Scegli un file…",
+    fromDocuments: "Oppure uno dei tuoi documenti:",
+    link: "Mantieni un collegamento alla fonte",
+    linkHint: "Il testo inserito si potrà poi aggiornare dal documento di origine",
+    updateLink: "Aggiorna collegamento",
+    missing: (name: string) => `“${name}” non è tra i tuoi documenti, quindi il collegamento non si può aggiornare.`,
+    linkedTo: "Collegato a",
   },
 };
 

@@ -2448,6 +2448,7 @@ const pt: Messages = {
     structureRepaired: 'Alguns conteúdos não se enquadravam na estrutura do documento e foram ajustados',
     noDictionary: (tag) => `O idioma de verificação ortográfica «${tag}» não tem dicionário integrado: a verificação ortográfica foi desativada`,
     textBoxFlattened: 'As caixas de texto aninhadas noutras caixas de texto foram achatadas',
+    macrosKept: "O documento contém macros. Elas são mantidas ao salvar, mas nunca são executadas aqui",
     chartsReplaced: 'Os gráficos e outros desenhos foram substituídos por um marcador de posição',
     smartArtReplaced: 'Os gráficos SmartArt sem desenho guardado foram substituídos por um marcador de posição',
     chartsAsPictures: 'Os gráficos foram importados como imagens; depois de guardar o documento, já não poderão ser editados como gráficos',
@@ -2538,6 +2539,20 @@ const pt: Messages = {
     toDocumentHint: "Uma cópia por registo, cada uma numa nova página, aberta como novo documento",
     merged: "unido",
     mergeFailed: "O documento unido já não cabe no armazenamento do navegador. Elimine os documentos de que já não precisa em Ficheiro ▸ Documentos recentes e tente novamente.",
+  },
+  macros: {
+    leftOut: "O arquivo foi salvo sem as macros do documento, porque o formato dele não as comporta.",
+  },
+  insertFile: {
+    menu: "Texto de arquivo…",
+    title: "Inserir texto de arquivo",
+    pickFile: "Escolher um arquivo…",
+    fromDocuments: "Ou um dos seus documentos:",
+    link: "Manter um vínculo com a origem",
+    linkHint: "Assim o texto inserido pode ser atualizado a partir do documento de origem",
+    updateLink: "Atualizar vínculo",
+    missing: (name: string) => `“${name}” não está entre os seus documentos, então o vínculo não pode ser atualizado.`,
+    linkedTo: "Vinculado a",
   },
 };
 

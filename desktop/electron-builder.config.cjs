@@ -15,6 +15,8 @@ module.exports = {
     { ext: 'txt', name: 'Text', mimeType: 'text/plain', role: 'Editor', rank: 'Alternate' },
     { ext: ['md', 'markdown'], name: 'Markdown', mimeType: 'text/markdown', role: 'Editor', rank: 'Alternate' },
     { ext: ['html', 'htm'], name: 'Web Page', mimeType: 'text/html', role: 'Viewer', rank: 'Alternate' },
+    { ext: 'docm', name: 'Word Macro-Enabled Document', mimeType: 'application/vnd.ms-word.document.macroEnabled.12', role: 'Editor', rank: 'Alternate' },
+    { ext: 'dotm', name: 'Word Macro-Enabled Template', mimeType: 'application/vnd.ms-word.template.macroEnabled.12', role: 'Editor', rank: 'Alternate' },
     { ext: 'rtf', name: 'Rich Text Format', mimeType: 'application/rtf', role: 'Viewer', rank: 'Alternate' },
   ],
   extraResources: [{ from: '../dist', to: 'app' }],

@@ -33,6 +33,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c(null, 'save', (m) => m.app.save),
   c(null, 'saveAsOdt', (m) => `${m.ribbon.saveAs} (.odt)`),
   c(null, 'saveAsDocx', (m) => `${m.ribbon.saveAs} (.docx)`),
+  c(null, 'saveAsDocm', (m) => `${m.ribbon.saveAs} (.docm)`),
   c(null, 'saveCopyOdt', (m) => `${m.ribbon.saveCopy} (.odt)`),
   c(null, 'saveCopyDocx', (m) => `${m.ribbon.saveCopy} (.docx)`),
   c(null, 'rasterPdf', (m) => m.app.rasterPdf),
@@ -344,7 +345,7 @@ export function tabOf(cmd: RibbonCommand, shown: readonly Tab[]): Tab | null | u
 }
 
 // The file commands an embedding host application takes over (`embed/mode.ts`).
-const HOST_FILE_COMMANDS = new Set(['newDocument', 'open', 'browserDocuments', 'saveAsOdt', 'saveAsDocx', 'saveCopyOdt', 'saveCopyDocx']);
+const HOST_FILE_COMMANDS = new Set(['newDocument', 'open', 'browserDocuments', 'saveAsOdt', 'saveAsDocx', 'saveAsDocm', 'saveCopyOdt', 'saveCopyDocx']);
 
 /** What the search offers: commands on a shown tab or in the File menu, the assistant
  *  only while it is on, dictation only where it works, the kept-documents list only when

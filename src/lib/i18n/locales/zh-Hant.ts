@@ -2447,6 +2447,7 @@ const zhHant: Messages = {
     structureRepaired: '部分內容不符合文件結構，已作調整',
     noDictionary: (tag: string) => `拼字檢查語言「${tag}」沒有隨附字典——已關閉拼字檢查`,
     textBoxFlattened: '文字方塊內的巢狀文字方塊已攤平',
+    macrosKept: "此文件包含巨集。儲存時會保留，但在這裡永遠不會執行",
     chartsReplaced: '圖表和其他繪圖已替換為預留位置',
     smartArtReplaced: '沒有儲存繪圖的 SmartArt 圖形已改以預留位置取代',
     chartsAsPictures: '圖表已以圖片形式匯入；儲存文件後將無法再當作圖表編輯',
@@ -2537,6 +2538,20 @@ const zhHant: Messages = {
     toDocumentHint: "每筆記錄一份，各自從新頁開始，以新文件開啟",
     merged: "已合併",
     mergeFailed: "合併後的文件超出瀏覽器的儲存空間。請在「檔案 ▸ 最近的文件」中刪除不再需要的文件，然後再試一次。",
+  },
+  macros: {
+    leftOut: "此檔案的格式無法儲存巨集，因此儲存時未包含文件中的巨集。",
+  },
+  insertFile: {
+    menu: "檔案中的文字…",
+    title: "插入檔案中的文字",
+    pickFile: "選擇檔案…",
+    fromDocuments: "或從你的文件中選擇：",
+    link: "保留與來源文件的連結",
+    linkHint: "之後可以從來源文件更新插入的文字",
+    updateLink: "更新連結",
+    missing: (name: string) => `「${name}」不在你的文件中，因此無法更新連結。`,
+    linkedTo: "連結到",
   },
 };
 

@@ -2471,6 +2471,7 @@ const pl: Messages = {
     structureRepaired: 'Część zawartości nie pasowała do struktury dokumentu i została dostosowana',
     noDictionary: (tag) => `Dla języka sprawdzania pisowni „${tag}” nie ma dołączonego słownika – sprawdzanie pisowni zostało wyłączone`,
     textBoxFlattened: 'Pola tekstowe zagnieżdżone w innych polach tekstowych zostały spłaszczone',
+    macrosKept: "Dokument zawiera makra. Zostają zachowane przy zapisie, ale nigdy nie są tu uruchamiane",
     chartsReplaced: 'Wykresy i inne rysunki zostały zastąpione symbolem zastępczym',
     smartArtReplaced: 'Grafiki SmartArt bez zapisanego rysunku zostały zastąpione symbolem zastępczym',
     chartsAsPictures: 'Wykresy zaimportowano jako obrazy; po zapisaniu dokumentu nie da się ich już edytować jako wykresów',
@@ -2561,6 +2562,20 @@ const pl: Messages = {
     toDocumentHint: "Jedna kopia na rekord, każda od nowej strony, otwarta jako nowy dokument",
     merged: "scalony",
     mergeFailed: "Scalony dokument nie mieści się już w pamięci przeglądarki. Usuń niepotrzebne dokumenty w menu Plik ▸ Ostatnie dokumenty i spróbuj ponownie.",
+  },
+  macros: {
+    leftOut: "Plik zapisano bez makr dokumentu, bo jego format nie może ich przechowywać.",
+  },
+  insertFile: {
+    menu: "Tekst z pliku…",
+    title: "Wstaw tekst z pliku",
+    pickFile: "Wybierz plik…",
+    fromDocuments: "Albo jeden z Twoich dokumentów:",
+    link: "Zachowaj łącze do źródła",
+    linkHint: "Wstawiony tekst można wtedy zaktualizować z dokumentu źródłowego",
+    updateLink: "Aktualizuj łącze",
+    missing: (name: string) => `“${name}” nie ma wśród Twoich dokumentów, więc łącza nie da się zaktualizować.`,
+    linkedTo: "Połączono z",
   },
 };
 

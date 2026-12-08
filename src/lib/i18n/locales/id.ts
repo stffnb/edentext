@@ -2445,6 +2445,7 @@ const id: Messages = {
     structureRepaired: 'Sebagian konten tidak sesuai dengan struktur dokumen dan telah disesuaikan',
     noDictionary: (tag) => `Bahasa pemeriksaan ejaan “${tag}” tidak memiliki kamus bawaan — pemeriksaan ejaan dimatikan`,
     textBoxFlattened: 'Kotak teks yang bersarang di dalam kotak teks lain telah diratakan',
+    macrosKept: "Dokumen ini berisi makro. Makro tetap disimpan, tetapi tidak pernah dijalankan di sini",
     chartsReplaced: 'Bagan dan gambar vektor lainnya diganti dengan placeholder',
     smartArtReplaced: 'Grafik SmartArt tanpa gambar tersimpan diganti dengan tempat penampung',
     chartsAsPictures: 'Bagan diimpor sebagai gambar; setelah dokumen disimpan, bagan tidak bisa lagi diedit sebagai bagan',
@@ -2535,6 +2536,20 @@ const id: Messages = {
     toDocumentHint: "Satu salinan per rekaman, masing-masing di halaman baru, dibuka sebagai dokumen baru",
     merged: "gabungan",
     mergeFailed: "Dokumen gabungan tidak muat lagi di penyimpanan browser. Hapus dokumen yang tidak diperlukan di File ▸ Dokumen terbaru, lalu coba lagi.",
+  },
+  macros: {
+    leftOut: "File disimpan tanpa makro dokumen, karena formatnya tidak dapat menyimpan makro.",
+  },
+  insertFile: {
+    menu: "Teks dari File…",
+    title: "Sisipkan Teks dari File",
+    pickFile: "Pilih file…",
+    fromDocuments: "Atau salah satu dokumen Anda:",
+    link: "Tetap tautkan ke sumber",
+    linkHint: "Teks yang disisipkan nanti bisa diperbarui dari dokumen sumber",
+    updateLink: "Perbarui Tautan",
+    missing: (name: string) => `“${name}” tidak ada di antara dokumen Anda, jadi tautan tidak dapat diperbarui.`,
+    linkedTo: "Tertaut ke",
   },
 };
 

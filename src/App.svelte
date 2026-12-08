@@ -158,6 +158,8 @@
   import { unavailableFonts } from './lib/utils/fontDetect';
   import { registerEmbeddedFonts, clearEmbeddedFonts, embeddedFonts } from './lib/fonts/embeddedFonts';
   import { saveEmbeddedFonts, loadEmbeddedFonts, clearEmbeddedFontStore } from './lib/storage/embeddedFontStore';
+  import { saveMacros, loadMacros } from './lib/storage/macroStore';
+  import type { MacroPayload } from './lib/export/macros';
   import { noteEmbeddedFonts } from './lib/components/ribbon/fontList.svelte';
   import { OPEN_COMMAND_SEARCH_EVENT } from './lib/components/ribbon/commands';
   import { OPEN_CHARACTER_DIALOG_EVENT } from './lib/editor/extensions/textEffects';
@@ -362,6 +364,12 @@
   // The loaded file's format; drives the title's extension label and which
   // exporter "Save" round-trips through (odt-opened saves odt, docx-opened saves docx).
   let documentFormat: DocumentFormat = $state(loadDocFormat());
+  type SaveAsKind = DocumentFormat | 'docm';
+  type SaveKind = SaveAsKind | 'ott' | 'dotx' | 'dotm';
+  // The macros the opened file carried (export/macros.ts): kept for a save that can hold
+  // them, never run. VBA ones make a DOCX document a .docm.
+  let docMacros = $state<MacroPayload | null>(null);
+  const vbaMacros = $derived(docMacros?.format === 'docx');
   let docProps: DocProperties = $state(loadDocProperties());
   let docPropsOpen = $state(false);
   let variablesOpen = $state(false);
@@ -1058,7 +1066,7 @@
   });
   let exportMenuOpen = $state(false);
   let saveFormatOpen = $state(false);
-  let saveFormatKind: DocumentFormat | null = $state(null);
+  let saveFormatKind: SaveAsKind | null = $state(null);
 
   // The editable zones as one section — section 1 of the export.
   function hfSetOfState(): HfSet {
@@ -1158,6 +1166,7 @@
     saveDocFile(null);
     documentFormat = 'odt';
     documentHasFile = false;
+    setMacros(null);
     docPassword = null;
     passwordLost = false;
     lossNoticed = false;
@@ -1169,6 +1178,11 @@
     setMergeSource(null);
     docSignatures = [];
     signatureWarned = false;
+  }
+
+  function setMacros(macros: MacroPayload | null) {
+    docMacros = macros;
+    void saveMacros(macros);
   }
 
   // A blank document: the settings plus the page grid and the embedded fonts, which an
@@ -1227,7 +1241,7 @@
     return !hasUnsavedWork();
   }
   $effect(() => { if (!saveFormatOpen) untrack(() => formatPicked?.(null)); });
-  function pickSaveFormat(kind: DocumentFormat, name?: string) {
+  function pickSaveFormat(kind: SaveAsKind, name?: string) {
     // Taken first: the dialog closing under the save would answer it as cancelled. The save
     // runs on every pick; `picked?.(…)` alone would skip it where nothing waits for it.
     const picked = formatPicked;
@@ -1437,7 +1451,7 @@
   }
 
   async function importBytes(bytes: Uint8Array, name: string) {
-    let isDocx = name.endsWith('.docx') || name.endsWith('.dotx');
+    let isDocx = /\.do[ct][xm]$/.test(name);
     // A file in a format neither importer reads is named as what it is, not as a broken package.
     const unsupported = unsupportedType(bytes, name);
     if (unsupported === 'rtf') return { result: (await import('./lib/import/rtf')).importRtf(bytes), isDocx: false, isRtf: true };
@@ -1547,10 +1561,12 @@
       const name = sourceName?.toLowerCase() ?? '';
       // A template is loaded for its content but never bound as the handle, so the
       // first Save prompts for a new document instead of overwriting the template.
-      const isTemplate = templateName !== undefined || name.endsWith('.ott') || name.endsWith('.dotx');
+      const isTemplate = templateName !== undefined || /\.(?:ott|dot[xm])$/.test(name);
       const textFormat = textFormatOf(unsupportedType(bytes, name));
       if (textFormat) return await applyTextFile(bytes, textFormat, sourceName ?? '', !host && !asked);
       const { result, isDocx, isRtf } = await importBytes(bytes, name);
+      const macros = isRtf ? null : (await import('./lib/export/macros')).readMacros(bytes);
+      if (macros) result.warnings.push(en.importWarn.macrosKept);
       const { content, error: bodyError } = repairContent(result.content, editor.schema);
       const zoneErrors: string[] = [];
       Object.assign(result, repairZones(result, zoneErrors));
@@ -1618,6 +1634,7 @@
       const unbound = isTemplate || isRtf;
       fileHandle = unbound ? null : handle;
       documentFormat = isDocx ? 'docx' : 'odt';
+      setMacros(macros);
       // The file's password belongs to the document once it is actually the open one,
       // and an unprotected file drops the previous document's.
       docPassword = password;
@@ -1866,6 +1883,26 @@
   }
   // A file never shows a paste's grey square: one still there goes as a failed fetch would.
   const squareless = <T,>(v: T): T => (editor ? withoutPictureSquares(v, editor.schema) : v);
+  // The file for `kind`: a template is relabelled, and the document's macros go where the
+  // kind holds them (.odt/.ott for ODF ones, .docm/.dotm for VBA), nowhere else.
+  async function fileBytes(kind: SaveKind, json: TiptapNode): Promise<Uint8Array> {
+    const odf = kind === 'odt' || kind === 'ott';
+    let bytes = await buildBytes(odf ? 'odt' : 'docx', json);
+    if (kind === 'ott' || kind === 'dotx' || kind === 'dotm') {
+      const { odtToOtt, docxToDotx } = await import('./lib/export/template');
+      bytes = odf ? odtToOtt(bytes) : docxToDotx(bytes);
+    }
+    return docMacros ? (await import('./lib/export/macros')).withMacros(bytes, kind, docMacros) : bytes;
+  }
+  // What Save writes for the document's format: a DOCX document with VBA macros is a .docm.
+  const ownKind = (): SaveKind => (documentFormat === 'docx' && vbaMacros ? 'docm' : documentFormat);
+  const fileNameFor = (kind: SaveKind, json: TiptapNode) =>
+    kind === 'odt' ? suggestedFilename(json) : suggestedFilenameDocx(json).replace(/\.docx$/, `.${kind}`);
+  // Whether a file of `kind` leaves the document's macros out (Word's rule: a .docx holds none).
+  async function dropsMacros(kind: SaveKind): Promise<boolean> {
+    return !!docMacros && !(await import('./lib/export/macros')).keepsMacros(kind, docMacros);
+  }
+
   async function buildBytes(kind: DocumentFormat, json: TiptapNode): Promise<Uint8Array> {
     if (kind === 'docx') {
       const { buildDocx } = await import('./lib/export/docx');
@@ -1897,9 +1934,10 @@
       // A document opened as .docx round-trips through the same format, like both
       // reference word processors — not silently rewritten to .odt under its old name.
       json = await picturesHere(json);
-      const name = documentFormat === 'docx' ? suggestedFilenameDocx(json) : suggestedFilename(json);
+      const kind = ownKind();
+      const name = fileNameFor(kind, json);
       const picked = !fileHandle;
-      fileHandle = await saveDocument(await buildBytes(documentFormat, json), name, documentFormat, fileHandle, docPassword);
+      fileHandle = await saveDocument(await fileBytes(kind, json), name, kind, fileHandle, docPassword);
       docSignatures = [];
       // A file chosen in the save dialog names the document, as opening it would.
       if (picked && fileHandle) documentName = docNameOfFile(fileHandle.name);
@@ -1907,7 +1945,7 @@
       await bindFile();
       documentHasFile = true;
       markSaved();
-      noticeLosses(documentFormat, json);
+      noticeLosses(kind, json);
     } catch (err) {
       if ((err as DOMException)?.name === 'AbortError') return;
       // A stored handle may have lost its permission or its file: prompt for a new one,
@@ -1956,18 +1994,20 @@
     return true;
   }
   let lossNoticed = false;
-  function noticeLosses(format: string, json: TiptapNode) {
+  function noticeLosses(format: string, json: TiptapNode, macrosLeft = false) {
+    // Macros left out are said at every such save: the file is missing what the document had.
+    if (macrosLeft) lossNotice = t().macros.leftOut;
     if (lossNoticed) return;
     const losses = formatLosses(json as never, format, styleSheet());
     if (!losses.length) return;
     lossNoticed = true;
     const text = { textEffects: t().ribbon.textEffects.odtLoss, charts: t().dialogs.chartsSavedAsPictures, smartArt: t().dialogs.smartArtAsShapes, fontFeatures: t().characterDialog.featDocxLoss, hiddenParagraphs: t().userFields.hiddenParagraphLoss };
-    lossNotice = losses.map((k) => text[k]).join(' ');
+    lossNotice = [...(macrosLeft ? [t().macros.leftOut] : []), ...losses.map((k) => text[k])].join(' ');
   }
 
   // Save As is one entry per format: the format has to be settled before the bytes are
   // built (a download cannot read a name back), and it is the document's from then on.
-  async function handleSaveAs(kind: DocumentFormat, typedName?: string) {
+  async function handleSaveAs(kind: SaveAsKind, typedName?: string) {
     if (!editor) return;
     exportMenuOpen = false;
     // A download never reports the name it was saved under, so the dialog asks for it first.
@@ -1976,12 +2016,15 @@
     if (!dropSignatureAsked()) return;
     if (!(await ensurePassword())) return;
     let json = editor.getJSON() as TiptapNode;
-    const name = kind === 'docx' ? suggestedFilenameDocx(json) : suggestedFilename(json);
+    const name = fileNameFor(kind, json);
     try {
       json = await picturesHere(json);
-      fileHandle = await saveDocument(await buildBytes(kind, json), name, kind, null, docPassword);
+      const dropped = await dropsMacros(kind);
+      fileHandle = await saveDocument(await fileBytes(kind, json), name, kind, null, docPassword);
       docSignatures = [];
-      documentFormat = kind;
+      documentFormat = kind === 'odt' ? 'odt' : 'docx';
+      // The saved file is the document now: macros it cannot hold are gone from it.
+      if (dropped) setMacros(null);
       if (fileHandle) documentName = docNameOfFile(fileHandle.name);
       recentFiles = await rememberRecentFile(fileHandle?.name ?? name, fileHandle);
       await bindFile();
@@ -2005,8 +2048,8 @@
     const name = kind === 'docx' ? suggestedFilenameDocx(json) : suggestedFilename(json);
     try {
       json = await picturesHere(json);
-      await saveDocument(await buildBytes(kind, json), name, kind, null, docPassword);
-      noticeLosses(kind, json);
+      await saveDocument(await fileBytes(kind, json), name, kind, null, docPassword);
+      noticeLosses(kind, json, await dropsMacros(kind));
     } catch (err) {
       if ((err as DOMException)?.name === 'AbortError') return;
       console.error('[save] Failed to save a copy:', err);
@@ -2022,11 +2065,9 @@
     if (!(await ensurePassword())) return;
     let json = editor.getJSON() as TiptapNode;
     try {
-      const { odtToOtt, docxToDotx } = await import('./lib/export/template');
       json = await picturesHere(json);
-      const kind = documentFormat === 'docx' ? 'dotx' : 'ott';
-      const bytes = kind === 'dotx' ? docxToDotx(await buildBytes('docx', json)) : odtToOtt(await buildBytes('odt', json));
-      await saveDocument(bytes, `${stripOdtExtension(suggestedFilename(json))}.${kind}`, kind, null, docPassword);
+      const kind = documentFormat === 'docx' ? (vbaMacros ? 'dotm' : 'dotx') : 'ott';
+      await saveDocument(await fileBytes(kind, json), `${stripOdtExtension(suggestedFilename(json))}.${kind}`, kind, null, docPassword);
       noticeLosses(kind, json);
     } catch (err) {
       if ((err as DOMException)?.name === 'AbortError') return;
@@ -2199,8 +2240,9 @@
       if (!pdf) throw new Error('nothing to export');
       return { bytes: new Uint8Array(pdf), mime: mimeOf('pdf'), name: `${stripOdtExtension(suggestedFilename(json))}.pdf` };
     }
-    const name = format === 'docx' ? suggestedFilenameDocx(json) : suggestedFilename(json);
-    return { bytes: await protect(await buildBytes(format, json), docPassword), mime: mimeOf(format), name };
+    // The host's own format keeps the macros as Save would (a .docm); the other one drops them.
+    const kind = format === documentFormat ? ownKind() : format;
+    return { bytes: await protect(await fileBytes(kind, json), docPassword), mime: mimeOf(kind), name: fileNameFor(kind, json) };
   }
 
   let bridged = false;
@@ -2517,7 +2559,7 @@
     // odf-kit's own lazy chunk; a failure here is reported by the save that needs it.
     const preloadSave = () => void Promise.all([
       buildBytes('odt', { type: 'doc', content: [{ type: 'paragraph' }] }),
-      import('./lib/export/docx'), import('./lib/export/template'), import('./lib/crypto/odf'), import('./lib/crypto/ooxml'),
+      import('./lib/export/docx'), import('./lib/export/template'), import('./lib/export/macros'), import('./lib/crypto/odf'), import('./lib/crypto/ooxml'),
       import('./lib/export/rtf'), import('./lib/export/epub'),
     ]).catch(() => {});
     if (typeof requestIdleCallback === 'function') requestIdleCallback(preloadSave, { timeout: 5000 });
@@ -2537,6 +2579,7 @@
     // Re-register the restored document's embedded fonts so it renders in the right face;
     // registering sends 'loadingdone', which Editor.svelte re-paginates on. A file opened
     // while the store was still reading has its own, and registering would replace them.
+    void loadMacros().then((macros) => { docMacros ??= macros; });
     void loadEmbeddedFonts().then((fonts) => {
       if (embeddedFonts().length) return;
       noteEmbeddedFonts(fonts.map((f) => f.family));
@@ -2754,6 +2797,7 @@
       onOpen={handleOpen}
       onSave={handleSave}
       onSaveAs={handleSaveAs}
+      {vbaMacros}
       onSaveCopy={handleSaveCopy}
       onRename={nameCommitted}
       onSaveTemplate={handleSaveTemplate}
@@ -2892,6 +2936,11 @@
               <button class="theme-option" data-cmd="saveAsDocx" onclick={() => handleSaveAs('docx')} role="menuitem">
                 <span>{t().ribbon.saveAs} (.docx)</span>
               </button>
+              {#if vbaMacros}
+                <button class="theme-option" data-cmd="saveAsDocm" onclick={() => handleSaveAs('docm')} role="menuitem">
+                  <span>{t().ribbon.saveAs} (.docm)</span>
+                </button>
+              {/if}
               <button class="theme-option" data-cmd="saveCopyOdt" onclick={() => handleSaveCopy('odt')} role="menuitem">
                 <span>{t().ribbon.saveCopy} (.odt)</span>
               </button>
@@ -3433,7 +3482,7 @@
        callers only say which family to land on. -->
   <StyleManagerDialog bind:open={styleManagerOpen} family={styleManagerFamily} editor={activeEditor} asianDocument={isAsianTag(tagForLanguage(documentLanguage) ?? '')} scripts={numberingScripts(documentLanguage, documentLanguageOther, locale())} />
   <NoteOptionsDialog bind:open={noteOptionsOpen} />
-  <SaveFormatDialog bind:open={saveFormatOpen} kind={saveFormatKind} askName={!fsSupported} name={documentName} placeholder={namePlaceholder} onPick={pickSaveFormat} />
+  <SaveFormatDialog bind:open={saveFormatOpen} kind={saveFormatKind} askName={!fsSupported} name={documentName} placeholder={namePlaceholder} macros={vbaMacros} onPick={pickSaveFormat} />
   <UnsavedDialog />
 </main>
 

@@ -27,7 +27,9 @@
         "text/plain": [".txt"],
         "text/markdown": [".md", ".markdown"],
         "text/html": [".html", ".htm"],
-        "application/rtf": [".rtf"]
+        "application/rtf": [".rtf"],
+        "application/vnd.ms-word.document.macroEnabled.12": [".docm"],
+        "application/vnd.ms-word.template.macroEnabled.12": [".dotm"]
       }
     }
   ]

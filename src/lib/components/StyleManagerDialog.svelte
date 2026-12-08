@@ -1139,7 +1139,7 @@
 
     <footer>
       <button onclick={() => styleFile?.click()} title={t().styles.loadFromFileHint}>{t().styles.loadFromFile}</button>
-      <input bind:this={styleFile} type="file" hidden accept=".odt,.ott,.docx,.dotx"
+      <input bind:this={styleFile} type="file" hidden accept=".odt,.ott,.docx,.dotx,.docm,.dotm"
         onchange={(e) => { void loadStyles(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} />
       {#if outlineTab}
         <button onclick={() => setOutline(decimalOutline())}>{t().styles.outline.decimal}</button>

@@ -2446,6 +2446,7 @@ const zhHans: Messages = {
     structureRepaired: '部分内容不符合文档结构，已作调整',
     noDictionary: (tag: string) => `拼写检查语言“${tag}”没有随附词典——已关闭拼写检查`,
     textBoxFlattened: '嵌套在其他文本框中的文本框已被展平',
+    macrosKept: "此文档包含宏。保存时会保留，但在这里永远不会运行",
     chartsReplaced: '图表和其他绘图已替换为占位符',
     smartArtReplaced: '没有保存绘图的 SmartArt 图形已替换为占位符',
     chartsAsPictures: '图表已作为图片导入；保存文档后将无法再作为图表编辑',
@@ -2536,6 +2537,20 @@ const zhHans: Messages = {
     toDocumentHint: "每条记录一份，各自从新页开始，作为新文档打开",
     merged: "已合并",
     mergeFailed: "合并后的文档超出了浏览器的存储空间。请在“文件 ▸ 最近的文档”中删除不再需要的文档，然后重试。",
+  },
+  macros: {
+    leftOut: "此文件的格式无法保存宏，因此保存时未包含文档中的宏。",
+  },
+  insertFile: {
+    menu: "文件中的文字…",
+    title: "插入文件中的文字",
+    pickFile: "选择文件…",
+    fromDocuments: "或从你的文档中选择：",
+    link: "保留与源文档的链接",
+    linkHint: "之后可以从源文档更新插入的文字",
+    updateLink: "更新链接",
+    missing: (name: string) => `“${name}” 不在你的文档中，因此无法更新链接。`,
+    linkedTo: "链接到",
   },
 };
 

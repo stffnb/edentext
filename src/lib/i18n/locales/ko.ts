@@ -2450,6 +2450,7 @@ const ko: Messages = {
     structureRepaired: '문서 구조에 맞지 않는 일부 내용을 조정했습니다',
     noDictionary: (tag: string) => `맞춤법 검사 언어 "${tag}"의 사전이 포함되어 있지 않아 맞춤법 검사를 껐습니다`,
     textBoxFlattened: '다른 텍스트 상자 안에 중첩된 텍스트 상자를 풀었습니다',
+    macrosKept: "이 문서에는 매크로가 있습니다. 저장할 때 유지되지만 여기에서 실행되지는 않습니다",
     chartsReplaced: '차트와 기타 그리기 개체를 자리 표시자로 바꿨습니다',
     smartArtReplaced: '저장된 그림이 없는 SmartArt 그래픽은 자리 표시자로 바뀌었습니다',
     chartsAsPictures: '차트를 그림으로 가져왔습니다. 문서를 저장하면 더 이상 차트로 편집할 수 없습니다',
@@ -2540,6 +2541,20 @@ const ko: Messages = {
     toDocumentHint: "레코드마다 한 부씩, 각각 새 페이지에서 시작해 새 문서로 엽니다",
     merged: "병합됨",
     mergeFailed: "병합한 문서가 브라우저 저장 공간에 들어가지 않습니다. 파일 ▸ 최근 문서에서 필요 없는 문서를 삭제한 뒤 다시 시도하세요.",
+  },
+  macros: {
+    leftOut: "이 파일 형식은 매크로를 담을 수 없어서 문서의 매크로 없이 저장했습니다.",
+  },
+  insertFile: {
+    menu: "파일의 텍스트…",
+    title: "파일의 텍스트 삽입",
+    pickFile: "파일 선택…",
+    fromDocuments: "또는 내 문서 중에서:",
+    link: "원본에 연결 유지",
+    linkHint: "삽입한 텍스트를 나중에 원본 문서에서 업데이트할 수 있습니다",
+    updateLink: "연결 업데이트",
+    missing: (name: string) => `“${name}” 이(가) 내 문서에 없어 연결을 업데이트할 수 없습니다.`,
+    linkedTo: "연결 대상:",
   },
 };
 

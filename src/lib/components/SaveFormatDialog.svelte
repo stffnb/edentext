@@ -1,17 +1,19 @@
 <script lang="ts">
   import { t } from '../i18n/i18n.svelte';
 
-  type Kind = 'odt' | 'docx';
+  type Kind = 'odt' | 'docx' | 'docm';
 
   // Asked for a document that has no file behind it yet: the format has to be settled
   // before the bytes are built, and the download route cannot read one back. Without a
   // save picker the browser never reports the name either, so `askName` asks for it here.
-  let { open = $bindable(false), kind = null, askName = false, name = '', placeholder = '', onPick }: {
+  let { open = $bindable(false), kind = null, askName = false, name = '', placeholder = '', macros = false, onPick }: {
     open?: boolean;
     kind?: Kind | null;
     askName?: boolean;
     name?: string;
     placeholder?: string;
+    /** The document has VBA macros, which only a .docm keeps. */
+    macros?: boolean;
     onPick: (kind: Kind, name?: string) => void;
   } = $props();
 
@@ -53,6 +55,7 @@
     {#if !kind}
       <button class="format" onclick={() => pick('odt')}>OpenDocument Text (.odt)</button>
       <button class="format" onclick={() => pick('docx')}>Word Document (.docx)</button>
+      {#if macros}<button class="format" onclick={() => pick('docm')}>Word Macro-Enabled Document (.docm)</button>{/if}
     {/if}
     <div class="actions">
       <button onclick={() => (open = false)}>{t().common.cancel}</button>

@@ -2449,6 +2449,7 @@ const es: Messages = {
     structureRepaired: 'Algunos contenidos no encajaban en la estructura del documento y se han ajustado',
     noDictionary: (tag) => `El idioma de revisión «${tag}» no tiene diccionario incluido: se ha desactivado la revisión ortográfica`,
     textBoxFlattened: 'Los cuadros de texto anidados en otros cuadros de texto se han convertido en texto',
+    macrosKept: "El documento contiene macros. Se conservan al guardar, pero aquí nunca se ejecutan",
     chartsReplaced: 'Los gráficos y otros dibujos se han sustituido por un marcador de posición',
     smartArtReplaced: 'Los gráficos SmartArt sin dibujo guardado se reemplazaron por un marcador de posición',
     chartsAsPictures: 'Los gráficos se importaron como imágenes; al guardar el documento, ya no se podrán editar como gráficos',
@@ -2539,6 +2540,20 @@ const es: Messages = {
     toDocumentHint: "Una copia por registro, cada una en una página nueva, abierta como documento nuevo",
     merged: "combinado",
     mergeFailed: "El documento combinado no cabe en el almacenamiento del navegador. Borra los documentos que ya no necesites en Archivo ▸ Documentos recientes y vuelve a intentarlo.",
+  },
+  macros: {
+    leftOut: "El archivo se guardó sin las macros del documento, porque su formato no puede contenerlas.",
+  },
+  insertFile: {
+    menu: "Texto de archivo…",
+    title: "Insertar texto de archivo",
+    pickFile: "Elegir un archivo…",
+    fromDocuments: "O uno de tus documentos:",
+    link: "Mantener un vínculo con el origen",
+    linkHint: "Así el texto insertado se puede actualizar desde el documento de origen",
+    updateLink: "Actualizar vínculo",
+    missing: (name: string) => `“${name}” no está entre tus documentos, así que no se puede actualizar el vínculo.`,
+    linkedTo: "Vinculado a",
   },
 };
 

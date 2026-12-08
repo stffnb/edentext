@@ -138,6 +138,7 @@ function dropDocument(id: string): void {
   if (typeof indexedDB === 'undefined') return;
   indexedDB.deleteDatabase(`edentext-snapshots${suffix}`);
   indexedDB.deleteDatabase(`edentext-fonts${suffix}`);
+  indexedDB.deleteDatabase(`edentext-macros${suffix}`);
 }
 
 // Whether another tab holds `id`: its lock where the browser has them, else its marker.

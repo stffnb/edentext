@@ -2466,6 +2466,7 @@ const en = {
     structureRepaired: 'Some content did not fit the document structure and was adjusted',
     noDictionary: (tag: string) => `Spell-check language "${tag}" has no bundled dictionary — spell check was turned off`,
     textBoxFlattened: 'Text boxes nested in other text boxes were flattened',
+    macrosKept: "The document contains macros. They are kept when you save, but never run here",
     chartsReplaced: 'Charts and other drawings were replaced by a placeholder',
     smartArtReplaced: 'SmartArt graphics without a saved drawing were replaced by a placeholder',
     chartsAsPictures: 'Charts were imported as pictures; once the document is saved, they can no longer be edited as charts',
@@ -2556,6 +2557,20 @@ const en = {
     toDocumentHint: "One copy per record, each on a new page, opened as a new document",
     merged: "merged",
     mergeFailed: "The merged document does not fit into the browser’s storage. Delete documents you no longer need under File ▸ Recent documents and try again.",
+  },
+  macros: {
+    leftOut: "This file was saved without the document’s macros, as its format cannot hold them.",
+  },
+  insertFile: {
+    menu: "Text from File…",
+    title: "Insert Text from File",
+    pickFile: "Choose a file…",
+    fromDocuments: "Or one of your documents:",
+    link: "Keep a link to the source",
+    linkHint: "The inserted text can then be updated from the source document",
+    updateLink: "Update Link",
+    missing: (name: string) => `“${name}” is not among your documents, so the link cannot be updated.`,
+    linkedTo: "Linked to",
   },
 };
 

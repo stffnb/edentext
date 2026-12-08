@@ -13,7 +13,10 @@ const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingm
 
 const DOTX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.template';
 
-type Kind = 'odt' | 'docx' | 'ott' | 'dotx' | 'pdf' | 'txt' | 'md' | 'html' | 'rtf' | 'epub';
+const DOCM_MIME = 'application/vnd.ms-word.document.macroEnabled.12';
+const DOTM_MIME = 'application/vnd.ms-word.template.macroEnabled.12';
+
+type Kind = 'odt' | 'docx' | 'ott' | 'dotx' | 'docm' | 'dotm' | 'pdf' | 'txt' | 'md' | 'html' | 'rtf' | 'epub';
 
 // One picker type per format, and the format is settled before the bytes are built: the
 // download route cannot read a changed name back from the browser's dialog, and Chrome's
@@ -23,6 +26,8 @@ const FORMATS: Record<Kind, { mime: string; type: { description: string; accept:
   docx: { mime: DOCX_MIME, type: { description: 'Word Document', accept: { [DOCX_MIME]: ['.docx'] } } },
   ott: { mime: OTT_MIME, type: { description: 'OpenDocument Text Template', accept: { [OTT_MIME]: ['.ott'] } } },
   dotx: { mime: DOTX_MIME, type: { description: 'Word Template', accept: { [DOTX_MIME]: ['.dotx'] } } },
+  docm: { mime: DOCM_MIME, type: { description: 'Word Macro-Enabled Document', accept: { [DOCM_MIME]: ['.docm'] } } },
+  dotm: { mime: DOTM_MIME, type: { description: 'Word Macro-Enabled Template', accept: { [DOTM_MIME]: ['.dotm'] } } },
   pdf: { mime: 'application/pdf', type: { description: 'PDF Document', accept: { 'application/pdf': ['.pdf'] } } },
   txt: { mime: 'text/plain', type: { description: 'Text', accept: { 'text/plain': ['.txt'] } } },
   md: { mime: 'text/markdown', type: { description: 'Markdown', accept: { 'text/markdown': ['.md'] } } },
@@ -34,9 +39,9 @@ const FORMATS: Record<Kind, { mime: string; type: { description: string; accept:
 // The open picker also accepts templates; opening one never binds it as the file.
 // The picker preselects the first entry, so it lists both formats together.
 const OPEN_PICKER_TYPES = [
-  { description: 'Text Document', accept: { [ODT_MIME]: ['.odt'], [OTT_MIME]: ['.ott'], [DOCX_MIME]: ['.docx'], [DOTX_MIME]: ['.dotx'] } },
+  { description: 'Text Document', accept: { [ODT_MIME]: ['.odt'], [OTT_MIME]: ['.ott'], [DOCX_MIME]: ['.docx'], [DOTX_MIME]: ['.dotx'], [DOCM_MIME]: ['.docm'], [DOTM_MIME]: ['.dotm'] } },
   { description: 'OpenDocument Text', accept: { [ODT_MIME]: ['.odt'], [OTT_MIME]: ['.ott'] } },
-  { description: 'Word Document', accept: { [DOCX_MIME]: ['.docx'], [DOTX_MIME]: ['.dotx'] } },
+  { description: 'Word Document', accept: { [DOCX_MIME]: ['.docx'], [DOTX_MIME]: ['.dotx'], [DOCM_MIME]: ['.docm'], [DOTM_MIME]: ['.dotm'] } },
   { description: 'Text, Markdown or Web Page', accept: { 'text/plain': ['.txt'], 'text/markdown': ['.md', '.markdown'], 'text/html': ['.html', '.htm'] } },
   { description: 'Rich Text Format', accept: { 'application/rtf': ['.rtf'] } },
 ];

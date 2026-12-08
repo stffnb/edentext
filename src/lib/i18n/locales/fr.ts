@@ -2457,6 +2457,7 @@ const fr: Messages = {
     structureRepaired: 'Certains contenus ne correspondaient pas à la structure du document et ont été ajustés',
     noDictionary: (tag) => `La langue de vérification orthographique « ${tag} » ne dispose d’aucun dictionnaire intégré : la vérification orthographique a été désactivée`,
     textBoxFlattened: 'Les zones de texte imbriquées dans d’autres zones de texte ont été remplacées par leur contenu',
+    macrosKept: "Le document contient des macros. Elles sont conservées à l’enregistrement, mais jamais exécutées ici",
     chartsReplaced: 'Les diagrammes et autres dessins ont été remplacés par un espace réservé',
     smartArtReplaced: 'Les graphiques SmartArt sans dessin enregistré ont été remplacés par un espace réservé',
     chartsAsPictures: 'Les graphiques ont été importés comme images ; une fois le document enregistré, ils ne pourront plus être modifiés comme graphiques',
@@ -2547,6 +2548,20 @@ const fr: Messages = {
     toDocumentHint: "Une copie par enregistrement, chacune sur une nouvelle page, ouverte comme nouveau document",
     merged: "fusionné",
     mergeFailed: "Le document fusionné ne tient plus dans le stockage du navigateur. Supprimez les documents dont vous n’avez plus besoin sous Fichier ▸ Documents récents, puis réessayez.",
+  },
+  macros: {
+    leftOut: "Le fichier a été enregistré sans les macros du document, car son format ne peut pas les contenir.",
+  },
+  insertFile: {
+    menu: "Texte depuis un fichier…",
+    title: "Insérer le texte d’un fichier",
+    pickFile: "Choisir un fichier…",
+    fromDocuments: "Ou l’un de vos documents :",
+    link: "Garder un lien vers la source",
+    linkHint: "Le texte inséré pourra ensuite être mis à jour depuis le document source",
+    updateLink: "Mettre à jour le lien",
+    missing: (name: string) => `« ${name} » ne fait pas partie de vos documents, le lien ne peut donc pas être mis à jour.`,
+    linkedTo: "Lié à",
   },
 };
 

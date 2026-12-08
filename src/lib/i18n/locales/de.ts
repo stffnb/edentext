@@ -2454,6 +2454,7 @@ const de: Messages = {
     structureRepaired: 'Einige Inhalte passten nicht in die Dokumentstruktur und wurden angepasst',
     noDictionary: (tag) => `Für die Sprache „${tag}“ ist kein Wörterbuch enthalten; die Rechtschreibprüfung wurde ausgeschaltet`,
     textBoxFlattened: 'In andere Textfelder verschachtelte Textfelder wurden aufgelöst',
+    macrosKept: "Das Dokument enthält Makros. Sie bleiben beim Speichern erhalten, werden hier aber nie ausgeführt",
     chartsReplaced: 'Diagramme und andere Zeichnungen wurden durch einen Platzhalter ersetzt',
     smartArtReplaced: 'SmartArt-Grafiken ohne gespeicherte Zeichnung wurden durch einen Platzhalter ersetzt',
     chartsAsPictures: 'Diagramme wurden als Bilder übernommen; nach dem Speichern lassen sie sich nicht mehr als Diagramm bearbeiten',
@@ -2544,6 +2545,20 @@ const de: Messages = {
     toDocumentHint: "Eine Kopie je Datensatz, jede auf einer neuen Seite, als neues Dokument geöffnet",
     merged: "Serienbrief",
     mergeFailed: "Das zusammengeführte Dokument passt nicht mehr in den Browserspeicher. Lösche nicht mehr benötigte Dokumente unter Datei ▸ Zuletzt verwendet und versuche es noch einmal.",
+  },
+  macros: {
+    leftOut: "Die Datei wurde ohne die Makros des Dokuments gespeichert, weil ihr Format keine aufnehmen kann.",
+  },
+  insertFile: {
+    menu: "Text aus Datei…",
+    title: "Text aus Datei einfügen",
+    pickFile: "Datei auswählen…",
+    fromDocuments: "Oder eines deiner Dokumente:",
+    link: "Mit der Quelle verknüpfen",
+    linkHint: "Der eingefügte Text lässt sich dann aus dem Quelldokument aktualisieren",
+    updateLink: "Verknüpfung aktualisieren",
+    missing: (name: string) => `„${name}“ ist nicht unter deinen Dokumenten, deshalb lässt sich die Verknüpfung nicht aktualisieren.`,
+    linkedTo: "Verknüpft mit",
   },
 };
 
