@@ -1116,6 +1116,8 @@ const ja: Messages = {
     noBorder: '枠線なし',
     borderWidth: '枠線の太さ',
     borderDash: '線の種類',
+    shapeOutline: '図形の枠線',
+    alignText: '文字の配置',
     dashes: { solid: '実線', dot: '点線', dash: '破線', dashDot: '一点鎖線' },
   },
   bookmark: {

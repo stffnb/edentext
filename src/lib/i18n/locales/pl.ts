@@ -1129,6 +1129,8 @@ const pl: Messages = {
     noBorder: 'Bez obramowania',
     borderWidth: 'Grubość obramowania',
     borderDash: 'Typ kreski',
+    shapeOutline: 'Kontur kształtu',
+    alignText: 'Wyrównaj tekst',
     dashes: { solid: 'Ciągła', dot: 'Kropkowana', dash: 'Kreskowana', dashDot: 'Kreska-kropka' },
   },
   bookmark: {

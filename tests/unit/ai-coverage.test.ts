@@ -596,6 +596,7 @@ const RIBBON: Record<string, Entry> = {
   textWarp: same('textBox.textWarp'),
   shapeGradient: same('textBox.fillGradient'), shapeTransparency: same('textBox.fillOpacity'), shapeShadow: same('textBox.shadow'),
   shapePadding: same('textBox.paddingCm'), shapeGrow: same('textBox.fixedHeight'),
+  shapeTextDirection: same('textBox.textVertical'), shapeAlignText: same('textBox.textVAlign'),
   'textAlign-Top': same('textBox.textVAlign'), 'textAlign-Middle': same('textBox.textVAlign'), 'textAlign-Bottom': same('textBox.textVAlign'),
   hfPageCount: same('pageNumber'), hfChapter: check(['set_header_footer', { zone: 'header', html: '<p>{chapter}</p>' }], () => true),
   differentFirstPage: same('hfOptions'), differentOddEven: check(['set_header_footer', { zone: 'footer', pages: 'even', html: '<p>Even</p>' }], () => true),

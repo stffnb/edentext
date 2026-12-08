@@ -1113,6 +1113,8 @@ const it: Messages = {
     noBorder: 'Nessun bordo',
     borderWidth: 'Spessore bordo',
     borderDash: 'Tipo tratteggio',
+    shapeOutline: 'Contorno forma',
+    alignText: 'Allinea testo',
     dashes: { solid: 'Continuo', dot: 'Punteggiato', dash: 'Tratteggiato', dashDot: 'Tratto-punto' },
   },
   bookmark: {

@@ -6,7 +6,6 @@
   import RibbonButton from '../RibbonButton.svelte';
   import ColorPicker from '../../ColorPicker.svelte';
   import ShapePicker from '../../ShapePicker.svelte';
-  import BorderWidthBox from '../../BorderWidthBox.svelte';
   import CaptionDialog from '../../CaptionDialog.svelte';
   import MenuFields from '../../toolbar/MenuFields.svelte';
   import { MIN_SIZE_PX, isCropping, type WrapMode } from '../../../editor/extensions/image';
@@ -120,6 +119,21 @@
     if (key === 'padding') setBox({ paddingCm: Math.round(Math.max(0, Math.min(5, v)) * 1000) / 1000, paddingTopCm: null, paddingBottomCm: null });
     else setBox({ fillOpacity: asOpacity(1 - Math.max(0, Math.min(100, v)) / 100) });
   };
+  // The outline's weight and dashes under the Shape Outline palette.
+  const outlineFields = $derived<MenuField[]>([
+    { cmd: 'borderWidth', label: `${t().textBox.borderWidth} (pt)`, value: strokeWidthPt ?? 1, step: 0.25, min: 0.05, max: 9,
+      set: (raw) => { const v = parseDecimal(raw); if (v > 0) editor?.chain().focus().setTextBoxAttrs({ strokeWidthPt: Math.min(9, Math.max(0.05, v)) }).run(); } },
+    { cmd: 'borderDash', label: t().textBox.borderDash, value: strokeDash ?? 'solid',
+      options: (['solid', 'dot', 'dash', 'dashDot'] as const).map((d) => [d, t().textBox.dashes[d]]),
+      set: (v) => editor?.chain().focus().setTextBoxAttrs({ strokeDash: v === 'solid' ? null : v as StrokeDash }).run() },
+  ]);
+  const isLine = $derived(!!shapeKind && isLineKind(shapeKind));
+  const directionIcon = $derived(textVertical === true ? 'textDirection' : textVertical === 'up' ? 'textDirectionUp' : 'textDirectionNone');
+  const DIRECTIONS = [
+    { value: false, icon: 'textDirectionNone', cmd: undefined, label: () => t().table.textFlowNone },
+    { value: true, icon: 'textDirection', cmd: 'verticalText', label: () => t().textBox.verticalText },
+    { value: 'up', icon: 'textDirectionUp', cmd: 'verticalTextUp', label: () => t().textBox.verticalTextUp },
+  ] as const;
   // A two-colour fill from the box's colour down to white (a white box to light grey);
   // off keeps the colour.
   const toggleGradient = () => {
@@ -377,6 +391,7 @@
 {#if which === 'shape'}
   <div class="ribbon-sep"></div>
 
+  <!-- Word's Shape Fill and Shape Outline: each a colour split with its settings under the palette. -->
   <RibbonGroup label={t().ribbon.groups.shapeStyles}>
     <div class="rb-captioned" data-cmd="shape" use:captionClicks>
       <ShapePicker
@@ -396,6 +411,7 @@
         onApply={(c) => editor?.chain().focus().setTextBoxAttrs({ fillColor: c }).run()}
         onClear={() => editor?.chain().focus().setTextBoxAttrs({ fillColor: null }).run()}
         icon={fillIcon}
+        extra={fillSettings}
       />
       <span class="rb-caption">{t().textBox.fillColor}</span>
     </div>
@@ -404,36 +420,15 @@
         {editor}
         currentColor={strokeColor ?? null}
         defaultColor="#2F5496"
-        title={t().textBox.borderColor}
-        chevronTitle={t().textBox.borderColor}
+        title={t().textBox.shapeOutline}
+        chevronTitle={t().textBox.shapeOutline}
         clearLabel={t().textBox.noBorder}
         onApply={(c) => editor?.chain().focus().setTextBoxAttrs({ strokeColor: c }).run()}
         onClear={() => editor?.chain().focus().setTextBoxAttrs({ strokeColor: null }).run()}
         icon={strokeIcon}
+        extra={outlineSettings}
       />
-      <span class="rb-caption">{t().textBox.borderColor}</span>
-    </div>
-    <!-- Not a label: a click on the list's caret would also focus the field. -->
-    <div class="field" data-cmd="borderWidth">
-      <span>{t().textBox.borderWidth}</span>
-      <BorderWidthBox value={String(strokeWidthPt ?? 1)} presets={[0.5, 1, 2.25]} none={false} style="flex: none; width: 72px; height: 24px"
-        onChange={(w) => editor?.chain().focus().setTextBoxAttrs({ strokeWidthPt: Number(w) }).run()} />
-    </div>
-    <label class="field" data-cmd="borderDash">
-      <span>{t().textBox.borderDash}</span>
-      <select value={strokeDash ?? 'solid'}
-        onchange={(e) => { const v = (e.currentTarget as HTMLSelectElement).value; editor?.chain().focus().setTextBoxAttrs({ strokeDash: v === 'solid' ? null : v as StrokeDash }).run(); }}>
-        {#each ['solid', 'dot', 'dash', 'dashDot'] as const as d}<option value={d}>{t().textBox.dashes[d]}</option>{/each}
-      </select>
-    </label>
-  <RibbonButton variant="big" icon="gradient" cmd="shapeGradient" label={t().textBox.gradient} title={t().textBox.gradient} active={!!box?.fillGradient} pressed={!!box?.fillGradient} disabled={!box || !fillColor}
-      onclick={toggleGradient} />
-    <div class="gap-grid">
-      <label class="field" data-cmd="shapeTransparency">
-        <span>{t().image.transparency}</span>
-        <input type="number" min="0" max="100" step="5" value={boxTransparency} disabled={!box || !fillColor}
-          onchange={(e) => setBoxNumber('transparency', (e.currentTarget as HTMLInputElement).value)} />
-      </label>
+      <span class="rb-caption">{t().textBox.shapeOutline}</span>
     </div>
     <RibbonButton variant="big" icon="shadow" cmd="shapeShadow" label={t().image.shadow} title={t().image.shadow} active={!!box?.shadow} pressed={!!box?.shadow} disabled={!box}
       onclick={() => setBox({ shadow: box?.shadow ? null : PICTURE_SHADOW })} />
@@ -441,90 +436,102 @@
 
   <div class="ribbon-sep"></div>
 
+  <!-- Word's Text group: three dropdowns stacked; the inner margin rides the alignment's. -->
   <RibbonGroup label={t().ribbon.groups.text}>
-    <RibbonButton
-      variant="big"
-      icon="textDirection"
-      cmd="verticalText"
-      label={t().textBox.verticalText}
-      title={t().textBox.verticalText}
-      active={textVertical === true}
-      onclick={() => editor?.chain().focus().setTextBoxAttrs({ textVertical: textVertical !== true }).run()}
-    />
-    <RibbonButton
-      variant="big"
-      icon="textDirectionUp"
-      cmd="verticalTextUp"
-      label={t().textBox.verticalTextUp}
-      title={t().textBox.verticalTextUp}
-      active={textVertical === 'up'}
-      onclick={() => editor?.chain().focus().setTextBoxAttrs({ textVertical: textVertical === 'up' ? false : 'up' }).run()}
-    />
-    <div class="gap-grid">
-      <label class="field" data-cmd="shapePadding">
-        <span>{withUnit(t().toolbarExpanded.hfField(t().textBox.padding))}</span>
-        <input type="number" {...lengthAttrs(box ? Number(box.paddingCm) : null, 0, 5)} disabled={!box}
-          onchange={(e) => setBoxNumber('padding', (e.currentTarget as HTMLInputElement).value)} />
-      </label>
-      <label class="field" data-cmd="textWarp">
-        <span>{t().textBox.textWarp}</span>
-        <select value={textWarp ?? 'none'} disabled={!box || (!!shapeKind && isLineKind(shapeKind))}
-          onchange={(e) => { const v = (e.currentTarget as HTMLSelectElement).value; if (v !== 'other') setBox(warpBoxAttrs(v === 'none' ? null : v as TextWarp, box?.width, box?.height)); }}>
-          {#each ['none', ...DRAWN_WARPS] as const as w}<option value={w}>{t().textBox.textWarps[w]}</option>{/each}
-          {#if textWarp && !isDrawnWarp(textWarp)}<option value={textWarp}>{t().textBox.textWarps.other}</option>{/if}
-        </select>
-      </label>
-      <label class="keep" data-cmd="shapeGrow">
-        <input type="checkbox" checked={!box?.fixedHeight} disabled={!box || (!!shapeKind && isLineKind(shapeKind))}
-          onchange={(e) => setBox({ fixedHeight: !(e.currentTarget as HTMLInputElement).checked })} />
-        <span>{t().textBox.growWithText}</span>
-      </label>
+    <div class="rb-col">
+      <div class="rb-menu-wrap" use:clickOutside={'shapeTextDirection'}>
+        <RibbonButton variant="small" icon={directionIcon} cmd="shapeTextDirection" label={t().table.textFlow} title={t().table.textFlow}
+          disabled={!editor} caret active={isMenuOpen('shapeTextDirection')} onclick={() => toggleMenu('shapeTextDirection')} />
+        {#if isMenuOpen('shapeTextDirection')}
+          <div class="ribbon-menu" use:anchored role="menu">
+            {#each DIRECTIONS as d (d.icon)}
+              <button role="menuitemradio" aria-checked={textVertical === d.value} class:selected={textVertical === d.value} data-cmd={d.cmd}
+                onclick={() => { closeMenu(); editor?.chain().focus().setTextBoxAttrs({ textVertical: d.value }).run(); }}>
+                <Icon name={d.icon} size={16} />{d.label()}
+              </button>
+            {/each}
+          </div>
+        {/if}
+      </div>
+      <div class="rb-menu-wrap" use:clickOutside={'shapeAlignText'}>
+        <RibbonButton variant="small" icon={VALIGNS.find((v) => v.key === textVAlign)?.icon ?? 'alignTop'} cmd="shapeAlignText" label={t().textBox.alignText} title={t().textBox.alignText}
+          disabled={!editor} caret active={isMenuOpen('shapeAlignText')} onclick={() => toggleMenu('shapeAlignText')} />
+        {#if isMenuOpen('shapeAlignText')}
+          <div class="ribbon-menu" use:anchored role="menu">
+            {#each VALIGNS as v (v.key)}
+              <button role="menuitemradio" aria-checked={textVAlign === v.key} class:selected={textVAlign === v.key} data-cmd={`textAlign-${v.icon.slice(5)}`}
+                onclick={() => { closeMenu(); editor?.chain().focus().setTextBoxAttrs({ textVAlign: v.key }).run(); }}>
+                <Icon name={v.icon} size={16} />{v.label()}
+              </button>
+            {/each}
+            <hr />
+            <MenuFields stacked disabled={!box} fields={[{ cmd: 'shapePadding', label: withUnit(t().toolbarExpanded.hfField(t().textBox.padding)),
+              ...lengthAttrs(box ? Number(box.paddingCm) : null, 0, 5), set: (raw) => setBoxNumber('padding', raw) }]} />
+            <button role="menuitemcheckbox" aria-checked={!box?.fixedHeight} data-cmd="shapeGrow" disabled={!box || isLine}
+              onclick={() => setBox({ fixedHeight: !box?.fixedHeight })}>
+              <span class="menu-check">{box && !box.fixedHeight ? '✓' : ''}</span>{t().textBox.growWithText}
+            </button>
+          </div>
+        {/if}
+      </div>
+      <div class="rb-menu-wrap" use:clickOutside={'textWarp'}>
+        <RibbonButton variant="small" icon="textWarp" cmd="textWarp" label={t().textBox.textWarp}
+          title={`${t().textBox.textWarp}: ${t().textBox.textWarps[textWarp ? (isDrawnWarp(textWarp) ? textWarp : 'other') : 'none']}`}
+          disabled={!box || isLine} caret active={isMenuOpen('textWarp')} onclick={() => toggleMenu('textWarp')} />
+        {#if isMenuOpen('textWarp')}
+          <div class="ribbon-menu" use:anchored role="menu">
+            {#each ['none', ...DRAWN_WARPS] as const as w (w)}
+              {@const on = (textWarp ?? 'none') === w}
+              <button role="menuitemradio" aria-checked={on} class:selected={on}
+                onclick={() => { closeMenu(); setBox(warpBoxAttrs(w === 'none' ? null : w, box?.width, box?.height)); }}>
+                <span class="menu-check">{on ? '✓' : ''}</span>{t().textBox.textWarps[w]}
+              </button>
+            {/each}
+            {#if textWarp && !isDrawnWarp(textWarp)}
+              <button role="menuitemradio" aria-checked="true" class="selected" disabled>
+                <span class="menu-check">✓</span>{t().textBox.textWarps.other}
+              </button>
+            {/if}
+          </div>
+        {/if}
+      </div>
     </div>
-    {#each VALIGNS as v}
-      <RibbonButton
-        cmd={`textAlign-${v.icon.slice(5)}`}
-        icon={v.icon}
-        title={v.label()}
-        active={textVAlign === v.key}
-        onclick={() => editor?.chain().focus().setTextBoxAttrs({ textVAlign: v.key }).run()}
-      />
-    {/each}
   </RibbonGroup>
 
   <div class="ribbon-sep"></div>
 
+  <!-- Height over width, as Word's; the angle, the mirroring and a line's arrows in a menu below. -->
   <RibbonGroup label={t().ribbon.size}>
-    <div class="gap-grid">
-      <label class="field" data-cmd="shapeWidth">
-        <span>{withUnit(t().toolbarExpanded.hfField(t().image.width))}</span>
-        <input type="number" {...lengthAttrs(cm(width), 0, 100)} onchange={(e) => setSize('width', (e.currentTarget as HTMLInputElement).value)} />
-      </label>
-      <label class="field" data-cmd="shapeRotation">
-        <span>{t().textBox.angle}</span>
-        <input type="number" min="-360" max="360" step="1" value={rotation} disabled={!!shapeKind && isLineKind(shapeKind)} onchange={(e) => setRotation((e.currentTarget as HTMLInputElement).value)} />
-      </label>
+    <div class="gap-grid size-grid">
       <label class="field" data-cmd="shapeHeight">
         <span>{withUnit(t().toolbarExpanded.hfField(t().image.height))}</span>
         <input type="number" {...lengthAttrs(cm(height), 0, 100)} onchange={(e) => setSize('height', (e.currentTarget as HTMLInputElement).value)} />
       </label>
-    </div>
-    <div class="rb-col">
-      {#each [['flipVertical', 'flipV'], ['flipHorizontal', 'flipH']] as const as [key, attr]}
-        <RibbonButton variant="small" icon={key} cmd={`shape-${key}`} label={t().image[key]}
-          title={box && isLineKind(box.shapeKind as ShapeKind) ? t().image[key] : t().textBox.flipLinesOnly}
-          active={!!box?.[attr]} disabled={!box || !isLineKind(box.shapeKind as ShapeKind)}
-          onclick={() => setBox({ [attr]: !box?.[attr] })} />
-      {/each}
-    </div>
-    {#if headChoices.length}
-      <label class="field" data-cmd="shapeArrows">
-        <span>{t().textBox.arrowHeads}</span>
-        <select value={box ? shapeHeads(box) : 'none'}
-          onchange={(e) => box && setShapeHeads(editor, box, (e.currentTarget as HTMLSelectElement).value as HeadChoice)}>
-          {#each headChoices as h}<option value={h}>{t().textBox.heads[h]}</option>{/each}
-        </select>
+      <label class="field" data-cmd="shapeWidth">
+        <span>{withUnit(t().toolbarExpanded.hfField(t().image.width))}</span>
+        <input type="number" {...lengthAttrs(cm(width), 0, 100)} onchange={(e) => setSize('width', (e.currentTarget as HTMLInputElement).value)} />
       </label>
-    {/if}
+      <div class="rb-menu-wrap" use:clickOutside={'shapeSizeMore'}>
+        <RibbonButton variant="small" icon="more" cmd="shapeSizeMore" label={t().image.sizeOptions} title={t().image.sizeOptions}
+          disabled={!box} caret active={isMenuOpen('shapeSizeMore')} onclick={() => toggleMenu('shapeSizeMore')} />
+        {#if isMenuOpen('shapeSizeMore')}
+          <div class="ribbon-menu" use:anchored role="menu">
+            <MenuFields stacked fields={[
+              { cmd: 'shapeRotation', label: t().textBox.angle, value: rotation, step: 1, min: -360, max: 360, disabled: isLine, set: setRotation },
+              ...(box && headChoices.length ? [{ cmd: 'shapeArrows', label: t().textBox.arrowHeads, value: shapeHeads(box),
+                options: headChoices.map((h): [string, string] => [h, t().textBox.heads[h]]), set: (v: string) => setShapeHeads(editor, box, v as HeadChoice) }] : []),
+            ]} />
+            <hr />
+            {#each [['flipVertical', 'flipV'], ['flipHorizontal', 'flipH']] as const as [key, attr] (key)}
+              <button role="menuitemcheckbox" aria-checked={!!box?.[attr]} class:selected={!!box?.[attr]} data-cmd={`shape-${key}`} disabled={!box || !isLine}
+                title={isLine ? t().image[key] : t().textBox.flipLinesOnly} onclick={() => setBox({ [attr]: !box?.[attr] })}>
+                <Icon name={key} size={16} />{t().image[key]}
+              </button>
+            {/each}
+          </div>
+        {/if}
+      </div>
+    </div>
   </RibbonGroup>
 {/if}
 
@@ -533,6 +540,15 @@
 {#snippet fillIcon()}<span class="swatch" style="background: {fillColor ?? 'transparent'}"></span>{/snippet}
 {#snippet borderSettings()}<MenuFields stacked fields={borderFields} disabled={!pic} />{/snippet}
 {#snippet pictureStrokeIcon()}<span class="swatch outline" style="border-color: {look.border?.color ?? 'currentColor'}"></span>{/snippet}
+{#snippet fillSettings()}
+  <MenuFields stacked disabled={!box || !fillColor} fields={[{ cmd: 'shapeTransparency', label: t().image.transparency, value: boxTransparency,
+    step: 5, min: 0, max: 100, set: (raw) => setBoxNumber('transparency', raw) }]} />
+  <label class="keep extra-check" data-cmd="shapeGradient">
+    <input type="checkbox" checked={!!box?.fillGradient} disabled={!box || !fillColor} onchange={toggleGradient} />
+    <span>{t().textBox.gradient}</span>
+  </label>
+{/snippet}
+{#snippet outlineSettings()}<MenuFields stacked fields={outlineFields} />{/snippet}
 {#snippet strokeIcon()}<span class="swatch outline" style="border-color: {strokeColor ?? 'currentColor'}"></span>{/snippet}
 
 <style>
@@ -572,10 +588,9 @@
     text-align: right;
   }
 
-  .field input:focus, .field select:focus { outline: none; border-color: var(--w-accent); }
-  .field select { height: 24px; border: 1px solid var(--w-border-strong); border-radius: 3px; background: var(--w-surface); color: var(--w-text); font: inherit; }
+  .field input:focus { outline: none; border-color: var(--w-accent); }
 
-  .keep { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; font: 12px var(--w-font); color: var(--w-text-dim); white-space: nowrap; }
+  .keep { display: flex; align-items: center; gap: 6px; font: 12px var(--w-font); color: var(--w-text-dim); white-space: nowrap; }
   /* One grid, so both columns' boxes share their rows and line up on each column's right edge. */
   .gap-grid { display: grid; grid-template-columns: auto auto; align-content: center; gap: 3px 12px; }
   .gap-grid .field > span { flex: 1; }
@@ -587,4 +602,6 @@
   .size-grid .field input { width: 72px; height: 21px; }
   .size-grid .rb-menu-wrap { justify-self: start; }
   .rb-menu-wrap { position: relative; }
+  .extra-check { padding: 2px 10px 4px; }
+  .extra-check:has(:disabled) { opacity: 0.5; }
 </style>

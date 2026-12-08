@@ -1117,6 +1117,8 @@ const ko: Messages = {
     noBorder: '테두리 없음',
     borderWidth: '테두리 두께',
     borderDash: '대시 종류',
+    shapeOutline: '도형 윤곽선',
+    alignText: '텍스트 맞춤',
     dashes: { solid: '실선', dot: '점선', dash: '파선', dashDot: '1점 쇄선' },
   },
   bookmark: {

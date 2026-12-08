@@ -1114,6 +1114,8 @@ const zhHans: Messages = {
     noBorder: '无边框',
     borderWidth: '边框宽度',
     borderDash: '线型',
+    shapeOutline: '形状轮廓',
+    alignText: '对齐文本',
     dashes: { solid: '实线', dot: '点线', dash: '虚线', dashDot: '点划线' },
   },
   bookmark: {

@@ -1123,6 +1123,8 @@ const fr: Messages = {
     noBorder: 'Aucune bordure',
     borderWidth: 'Épaisseur de bordure',
     borderDash: 'Type de trait',
+    shapeOutline: 'Contour de forme',
+    alignText: 'Aligner le texte',
     dashes: { solid: 'Continu', dot: 'Pointillé', dash: 'Tirets', dashDot: 'Tiret-point' },
   },
   bookmark: {

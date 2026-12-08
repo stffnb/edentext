@@ -1123,6 +1123,8 @@ const en = {
     noBorder: 'No border',
     borderWidth: 'Border width',
     borderDash: 'Dash type',
+    shapeOutline: 'Shape outline',
+    alignText: 'Align text',
     dashes: { solid: 'Solid', dot: 'Dotted', dash: 'Dashed', dashDot: 'Dash-dot' },
   },
   bookmark: {

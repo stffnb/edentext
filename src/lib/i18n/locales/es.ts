@@ -1114,6 +1114,8 @@ const es: Messages = {
     noBorder: 'Sin borde',
     borderWidth: 'Grosor del borde',
     borderDash: 'Tipo de guion',
+    shapeOutline: 'Contorno de forma',
+    alignText: 'Alinear texto',
     dashes: { solid: 'Sólido', dot: 'Punteado', dash: 'Discontinuo', dashDot: 'Guion-punto' },
   },
   bookmark: {

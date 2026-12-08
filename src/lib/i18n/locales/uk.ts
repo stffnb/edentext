@@ -1124,6 +1124,8 @@ const uk: Messages = {
     noBorder: 'Без межі',
     borderWidth: 'Товщина межі',
     borderDash: 'Тип штриха',
+    shapeOutline: 'Контур фігури',
+    alignText: 'Вирівнювання тексту',
     dashes: { solid: 'Суцільна', dot: 'Крапкова', dash: 'Штрихова', dashDot: 'Штрихпунктирна' },
   },
   bookmark: {

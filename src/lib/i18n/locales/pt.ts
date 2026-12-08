@@ -1113,6 +1113,8 @@ const pt: Messages = {
     noBorder: 'Sem limite',
     borderWidth: 'Espessura do limite',
     borderDash: 'Tipo de traço',
+    shapeOutline: 'Contorno da forma',
+    alignText: 'Alinhar texto',
     dashes: { solid: 'Sólido', dot: 'Pontilhado', dash: 'Tracejado', dashDot: 'Traço-ponto' },
   },
   bookmark: {

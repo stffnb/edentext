@@ -1115,6 +1115,8 @@ const de: Messages = {
     noBorder: 'Kein Rahmen',
     borderWidth: 'Rahmenbreite',
     borderDash: 'Strichart',
+    shapeOutline: 'Formkontur',
+    alignText: 'Text ausrichten',
     dashes: { solid: 'Durchgehend', dot: 'Gepunktet', dash: 'Gestrichelt', dashDot: 'Strich-Punkt' },
   },
   bookmark: {

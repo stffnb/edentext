@@ -1124,6 +1124,8 @@ const el: Messages = {
     noBorder: 'Χωρίς περίγραμμα',
     borderWidth: 'Πάχος περιγράμματος',
     borderDash: 'Τύπος παύλας',
+    shapeOutline: 'Περίγραμμα σχήματος',
+    alignText: 'Στοίχιση κειμένου',
     dashes: { solid: "Συνεχής", dot: "Κουκκίδες", dash: "Διακεκομμένη", dashDot: "Παύλα-τελεία" },
   },
   bookmark: {

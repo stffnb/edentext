@@ -1133,6 +1133,8 @@ const ar: Messages = {
     noBorder: 'بلا حد',
     borderWidth: 'عرض الحد',
     borderDash: 'نوع الخط',
+    shapeOutline: 'مخطط الشكل',
+    alignText: 'محاذاة النص',
     dashes: { solid: 'متصل', dot: 'منقط', dash: 'متقطع', dashDot: 'شرطة ونقطة' },
   },
   bookmark: {
