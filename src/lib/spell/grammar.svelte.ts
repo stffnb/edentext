@@ -142,7 +142,8 @@ export function grammarLanguage(): DocumentLanguage {
 }
 
 export function grammarReady(): boolean {
-  return enabled && (linter !== null || !harperNeeded());
+  // A server checks its languages while Harper is still loading; English follows once it is in.
+  return enabled && (linter !== null || grammarServer() !== null);
 }
 
 /** The LanguageTool server in use: the installation's when it locks it, else the user's own, else the installation's. */
@@ -233,7 +234,7 @@ export function setGrammarLanguage(next: DocumentLanguage): void {
 }
 
 export async function lintText(text: string): Promise<GrammarLint[]> {
-  if (!grammarReady()) return [];
+  if (!enabled || !linter) return [];
   // Harper reads its input as markdown unless told otherwise, and takes a no-break
   // space for part of a word; one code unit each way, so the spans still line up.
   const plain = text.replace(/[   ]/g, ' ');
