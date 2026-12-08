@@ -129,6 +129,9 @@ function paragraph(el: HTMLElement, o: DialectOptions, dropped: string[]): void 
   if (/^(rtl|ltr)$/.test(s.direction)) el.setAttribute('dir', s.direction);
   // A named page (CSS Paged Media) opens a section, with its own header and footer.
   if (!/^(auto)?$/.test(css('page'))) el.setAttribute('data-section-break', 'true');
+  // `initial-letter: 3` sinks the first letter over three lines (dropCap.ts).
+  const sunk = /^(\d+)/.exec(css('initial-letter'));
+  if (sunk && Number(sunk[1]) >= 2) el.setAttribute('data-drop-cap', JSON.stringify({ lines: Number(sunk[1]), length: 1, distance: 0, style: null }));
   const stops = tabStopsAttr(css('tab-stops'));
   if (stops) el.setAttribute('data-tab-stops', stops);
 }

@@ -1534,6 +1534,12 @@ const de: Messages = {
     outlineLevel: 'Gliederungsebene',
     outlineBody: 'Textkörper',
     contextualSpacing: 'Keinen Abstand zwischen Absätzen derselben Vorlage einfügen',
+    dropCapsTab: 'Initialen',
+    dropCapShow: 'Initialen anzeigen',
+    dropCapWholeWord: 'Ganzes Wort',
+    dropCapChars: 'Anzahl Zeichen',
+    dropCapLines: 'Zeilen',
+    dropCapDistance: 'Abstand zum Text',
   },
   tabsDialog: {
     clearAll: 'Alle löschen',
@@ -1907,6 +1913,12 @@ const de: Messages = {
       captions: 'Beschriftungen',
       editing: 'Bearbeiten',
       close: 'Schließen',
+    },
+    dropCap: {
+      title: 'Initiale',
+      none: 'Ohne',
+      dropped: 'Im Text',
+      options: 'Initialoptionen…',
     },
     case: {
       title: 'Groß-/Kleinschreibung',

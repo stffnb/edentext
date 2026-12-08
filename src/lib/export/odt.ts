@@ -45,6 +45,7 @@ import { presetOdfGeometry } from '../utils/shapePresets';
 import { CHAPTER_DISPLAYS, type ChapterDisplay } from '../utils/chapterField';
 import { SHAPES, asStrokeDash, dashBorder, ODF_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, arrowHeadCm, boxHeads, isShapeKind, isLineKind, odfEnhancedGeometry, odfEnhancedPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
 import { normalizeLeader, parseTabStops } from '../editor/extensions/tabStops';
+import { normalizeDropCap } from '../editor/extensions/dropCap';
 import { charStyleProps, listMarkerFormat, type MarkerFormat } from '../editor/extensions/listMarker';
 import { orderedTypeDef, effectiveOrderedDef, odfNumFormatAttrs, effectiveOrderedDefAt, childCycle, formatOrdinal, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { indexSeqCategory, odfSeqName, seqCategoryOf, sequenceFieldText, type SeqCategory } from '../editor/extensions/caption';
@@ -365,6 +366,8 @@ function hasCustomAttrs(attrs: TiptapNode['attrs']): boolean {
   if (attrs.widowControl === false) return true;
   if (typeof attrs.keepNext === 'boolean') return true;
   if (attrs.keepLines === true) return true;
+  if (typeof attrs.contextualSpacing === 'boolean') return true;
+  if (attrs.dropCap) return true;
   if (attrs.noHyphenation === true) return true;
   if (attrs.snapToGrid === false) return true;
   if (attrs.dir === 'rtl' || attrs.dir === 'ltr') return true;
@@ -1903,6 +1906,8 @@ type ParaStyle = {
   keepLines: boolean;
   // The block's tab stops, in the attr's form; they are a child of the paragraph properties.
   tabStops: string | null;
+  // Its drop cap in the box spec's form (dropCapSpec), another child element.
+  dropCap: string | null;
 };
 
 // A list item's blocks, its first included: each one's own style, its heading level, and
@@ -1920,12 +1925,12 @@ function noParaProps(s: ParaStyle): boolean {
     && s.background === null && s.borderTop === null && s.borderRight === null
     && s.borderBottom === null && s.borderLeft === null && s.dir === null
     && s.indent === null && s.indentFirst === null && s.indentFirstChars === null && s.indentChars === null && s.indentRightChars === null && s.indentRight === null && !s.breakBefore && s.keepNext === null && s.font === null
-    && s.lang === null && s.langAsian === null && !s.noSnap && !s.noWidow && !s.keepLines && s.tabStops === null;
+    && s.lang === null && s.langAsian === null && !s.noSnap && !s.noWidow && !s.keepLines && s.tabStops === null && s.dropCap === null;
 }
 
 // What a minted style is deduped on — every emitted property, the language included.
 function paraStyleKey(style: ParaStyle): string {
-  return `${paraStyleProps(style).join('|')}|${style.lang ?? ''}|${style.langAsian ?? ''}|${style.tabStops ?? ''}|${style.font ?? ''}`;
+  return `${paraStyleProps(style).join('|')}|${style.lang ?? ''}|${style.langAsian ?? ''}|${style.tabStops ?? ''}|${style.font ?? ''}|${style.dropCap ?? ''}`;
 }
 
 // A minted paragraph override as one style element.
@@ -1941,8 +1946,9 @@ function paraStyleDef(name: string, parent: string, style: ParaStyle): string {
   }).join('');
   const props = stops ? `<style:paragraph-properties ${para}><style:tab-stops>${stops}</style:tab-stops></style:paragraph-properties>`
     : para ? `<style:paragraph-properties ${para}/>` : '';
-  return `<style:style style:name="${name}" style:family="paragraph" style:parent-style-name="${parent}">`
+  const def = `<style:style style:name="${name}" style:family="paragraph" style:parent-style-name="${parent}">`
     + props + text + '</style:style>';
+  return style.dropCap ? withDropCap(def, style.dropCap) : def;
 }
 
 // ODF writes a direction as a writing mode; the vertical ones are not ours to emit.
@@ -2001,6 +2007,7 @@ function paraStyleFromAttrs(attrs: TiptapNode['attrs'], withIndents = true): Par
     noWidow: attrs?.widowControl === false,
     keepLines: attrs?.keepLines === true,
     tabStops: typeof attrs?.tabStops === 'string' && attrs.tabStops ? attrs.tabStops : null,
+    dropCap: dropCapSpec(attrs?.dropCap) || null,
   };
 }
 
@@ -2666,10 +2673,34 @@ function paraBoxSpec(attrs: TiptapNode['attrs']): string {
   const lang = s.lang ?? '';
   const langAsian = s.langAsian ?? '';
   const contextual = typeof attrs?.contextualSpacing === 'boolean' ? (attrs.contextualSpacing ? 'c1' : 'c0') : '';
-  if (!s.background && !s.borderTop && !s.borderRight && !s.borderBottom && !s.borderLeft && !noWidow && !right && !keepNext && !keepLines && !wm && !noHyphen && !lang && !langAsian && !noSnap && !chars && !leftChars && !contextual) return '';
+  const dropCap = dropCapSpec(attrs?.dropCap);
+  if (!s.background && !s.borderTop && !s.borderRight && !s.borderBottom && !s.borderLeft && !noWidow && !right && !keepNext && !keepLines && !wm && !noHyphen && !lang && !langAsian && !noSnap && !chars && !leftChars && !contextual && !dropCap) return '';
   return [s.background, s.borderTop, s.borderRight, s.borderBottom, s.borderLeft]
     .map((v) => v ?? '')
-    .concat(noWidow ? 'w0' : '', right, keepNext ? (attrs?.keepNext ? 'k1' : 'k0') : '', keepLines ? 'g1' : '', wm ?? '', noHyphen ? 'h0' : '', lang, langAsian, noSnap ? 's0' : '', chars ? `${chars}ic` : '', leftChars ? `${leftChars}ic` : '', s.borderPadding != null ? `${s.borderPadding}pt` : '', s.borderJoin === false ? 'j0' : '', contextual).join('|');
+    .concat(noWidow ? 'w0' : '', right, keepNext ? (attrs?.keepNext ? 'k1' : 'k0') : '', keepLines ? 'g1' : '', wm ?? '', noHyphen ? 'h0' : '', lang, langAsian, noSnap ? 's0' : '', chars ? `${chars}ic` : '', leftChars ? `${leftChars}ic` : '', s.borderPadding != null ? `${s.borderPadding}pt` : '', s.borderJoin === false ? 'j0' : '', contextual, dropCap).join('|');
+}
+
+// A drop cap's slot of the box spec: lines, length (0 the first word), distance in cm and
+// the URI-encoded character style, comma-separated.
+function dropCapSpec(v: unknown): string {
+  const cap = normalizeDropCap(v);
+  return cap ? `${cap.lines},${cap.length},${cap.distance},${encodeURIComponent(cap.style ?? '')}` : '';
+}
+
+// <style:drop-cap>, which ODF puts after the tab stops inside the paragraph properties.
+function withDropCap(style: string, spec: string): string {
+  const [lines, length, distance, enc] = spec.split(',');
+  const charStyle = decodeURIComponent(enc ?? '');
+  const el = `<style:drop-cap style:lines="${lines}" style:length="${length === '0' ? 'word' : length}"`
+    + `${Number(distance) ? ` style:distance="${distance}cm"` : ''}${charStyle ? ` style:style-name="${escapeXml(odfStyleName(charStyle))}"` : ''}/>`;
+  const props = `<style:paragraph-properties>${el}</style:paragraph-properties>`;
+  if (!/<style:paragraph-properties\b/.test(style)) {
+    if (/^<style:style\b[^>]*\/>$/.test(style.trim())) return style.trim().replace(/\/>$/, `>${props}</style:style>`);
+    return style.includes('<style:text-properties') ? style.replace('<style:text-properties', `${props}<style:text-properties`) : style.replace('</style:style>', `${props}</style:style>`);
+  }
+  if (/<style:paragraph-properties\b[^>]*\/>/.test(style)) return style.replace(/(<style:paragraph-properties\b[^>]*?)\s*\/>/, `$1>${el}</style:paragraph-properties>`);
+  if (style.includes('</style:tab-stops>')) return style.replace('</style:tab-stops>', `</style:tab-stops>${el}`);
+  return style.replace(/(<style:paragraph-properties\b[^>]*>)/, `$1${el}`);
 }
 
 function boxSpecToProps(spec: string): string {
@@ -3019,6 +3050,8 @@ function applyParagraphBoxes(odtBytes: Uint8Array): Uint8Array {
     // ODF counts fo:hyphenate as a *text* property — in paragraph-properties LibreOffice
     // ignores it and drops it on the next save.
     if (spec.split('|')[10] === 'h0') style = upsertProps(style, 'text', { 'fo:hyphenate': 'false' });
+    const cap = spec.split('|')[19];
+    if (cap) style = withDropCap(style, cap);
     // The language is a text property too; LibreOffice passes it on to the runs.
     const langs = langPairAttrs({ lang: spec.split('|')[11], langAsian: spec.split('|')[12] });
     if (Object.keys(langs).length) style = upsertProps(style, 'text', langs);

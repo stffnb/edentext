@@ -43,6 +43,7 @@ import { t } from '../i18n/i18n.svelte';
 import { PageBreaks } from './extensions/pageBreaks';
 import { LineHeight } from './extensions/lineHeight';
 import { ParagraphSpacing } from './extensions/paragraphSpacing';
+import { DropCapExtension } from './extensions/dropCap';
 import { ParagraphBox } from './extensions/paragraphBox';
 import { BlockFontSize } from './extensions/blockFontSize';
 import { ParagraphStyle } from './extensions/paragraphStyle';
@@ -272,6 +273,8 @@ export const extensions = [
   Notes.configure({ settings: () => noteSettings() }),
   LineHeight,
   ParagraphSpacing,
+  // Drop caps (initials): ODF style:drop-cap, DOCX a w:framePr w:dropCap paragraph.
+  DropCapExtension,
   // Paragraph background ("colored field") + borders ("colored rule line"); round-trips
   // to ODF fo:background-color/fo:border-* and DOCX w:shd/w:pBdr.
   ParagraphBox,

@@ -169,7 +169,7 @@ export const TOOLS: ToolDef[] = [
         link: str('URL, or none'),
         bookmark: str('Names the text as a bookmark, for <a href="#name">'),
         list: { type: 'string', enum: ['bullet', 'number', 'none', 'deeper', 'shallower'] },
-        css: str('Any other formatting as CSS: text-indent, border, break-before: page, page: x (new section), tab-stops: 16cm right dotted, list-style-type, font-relief …; paragraph CSS applies to whole paragraphs'),
+        css: str('Other formatting as CSS: border, break-before: page, page: x (new section), tab-stops: 16cm right dotted, initial-letter: 3, list-style-type, font-relief …; block CSS formats whole paragraphs'),
         clear: { type: 'boolean', description: 'Removes direct formatting first' },
       },
       required: ['from'],
@@ -418,7 +418,7 @@ const alignArg = (v: unknown) => {
 };
 
 // CSS that belongs to the paragraph; the rest formats its runs.
-const BLOCK_CSS = /^(text-align|margin|text-indent|line-height|background|border|padding|page|break-|widows|orphans|hyphens|direction|tab-stops)/;
+const BLOCK_CSS = /^(text-align|margin|text-indent|line-height|background|border|padding|page|break-|widows|orphans|hyphens|direction|tab-stops|initial-letter)/;
 
 /**
  * CSS as the paragraph attrs and run marks it parses to, through the dialect and the

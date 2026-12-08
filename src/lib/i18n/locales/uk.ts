@@ -1543,6 +1543,12 @@ const uk: Messages = {
     outlineLevel: 'Рівень структури',
     outlineBody: 'Основний текст',
     contextualSpacing: 'Не додавати інтервал між абзацами одного стилю',
+    dropCapsTab: 'Буквиця',
+    dropCapShow: 'Показати буквицю',
+    dropCapWholeWord: 'Слово повністю',
+    dropCapChars: 'Кількість символів',
+    dropCapLines: 'Рядків',
+    dropCapDistance: 'Відступ від тексту',
   },
   tabsDialog: {
     clearAll: 'Видалити всі',
@@ -1916,6 +1922,12 @@ const uk: Messages = {
       captions: 'Підписи',
       editing: 'Редагування',
       close: 'Закрити',
+    },
+    dropCap: {
+      title: 'Буквиця',
+      none: 'Немає',
+      dropped: 'У тексті',
+      options: 'Параметри буквиці…',
     },
     case: {
       title: 'Регістр',

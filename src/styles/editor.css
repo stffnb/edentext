@@ -252,6 +252,28 @@
   margin-bottom: 0;
 }
 
+/* A drop cap (dropCap.ts): the first letters float, as tall as --dc-lines lines of the
+   block, their cap height reaching from the first line's cap top to the last line's
+   baseline. --dc-lh is the block's line height, computed on the block itself. */
+@property --dc-lh { syntax: '<length>'; inherits: true; initial-value: 0px; }
+.tiptap [data-drop-cap] {
+  --dc-lh: 1lh;
+  display: flow-root;
+}
+.tiptap [data-drop-cap] .drop-cap {
+  float: left;
+  font-size: calc(((var(--dc-lines) - 1) * var(--dc-lh) + 0.66em) / 0.66);
+  line-height: 1;
+  height: calc(var(--dc-lines) * var(--dc-lh));
+  /* The glyph's baseline (0.84em down a line-height-1 box, Liberation Serif's metrics)
+     moved onto the last line's, about 0.79 of a line down it; drawn only, the float
+     keeps its lines. */
+  position: relative;
+  top: calc((var(--dc-lines) - 0.21) * var(--dc-lh) - 0.8375em);
+  margin-inline-end: var(--dc-dist, 0cm);
+}
+.tiptap [data-drop-cap][dir='rtl'] .drop-cap { float: right; }
+
 /* One paragraph opting out of the document's automatic hyphenation (pageBreak.ts).
    The host carries `hyphens: auto`, so only the paragraph has to say no. */
 .paper .tiptap [data-no-hyphenation] {

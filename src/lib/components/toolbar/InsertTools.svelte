@@ -13,6 +13,7 @@
   import RubyDialog from '../RubyDialog.svelte';
   import { closeMenu } from '../ribbon/menu.svelte';
   import { OPEN_LINK_DIALOG_EVENT } from '../../editor/extensions/link';
+  import { OPEN_PARAGRAPH_DIALOG_EVENT } from '../../editor/extensions/paragraphStyle';
   import { OPEN_BOOKMARK_DIALOG_EVENT } from '../../editor/extensions/bookmark';
   import { OPEN_CROSS_REF_DIALOG_EVENT, hasRefTargets } from '../../editor/extensions/crossReference';
   import { EDIT_FORMULA_EVENT } from '../../editor/extensions/formula';
@@ -55,6 +56,7 @@
 
   let rubyOpen = $state(false);
   let controlAt = $derived(tick >= 0 ? selectedControl(editor)?.pos ?? null : null);
+  let hasDropCap = $derived(tick >= 0 && !!editor?.state.selection.$from.parent.attrs.dropCap);
   let isLink = $derived(tick >= 0 && !!editor?.isActive('link'));
   let canBox = $derived(tick >= 0 && !!editor?.can().insertTextBox());
   let canBreak = $derived(tick >= 0 && !!editor?.can().insertPageBreak());
@@ -184,6 +186,11 @@
 
 <div class="toolbar-group">
   <IslandButton icon="quickParts" cmd="autoText" title={t().autoText.title} disabled={!editor || !onAutoText} onclick={() => onAutoText?.()} />
+  <IslandMenu id="dropCap" icon="dropCap" cmd="dropCap" title={t().ribbon.dropCap.title} disabled={!editor}>
+    <button data-cmd="dropCap-none" class:selected={!hasDropCap} onclick={() => { closeMenu(); editor?.chain().focus().setDropCap(null).run(); }}>{t().ribbon.dropCap.none}</button>
+    <button data-cmd="dropCap-dropped" class:selected={hasDropCap} onclick={() => { closeMenu(); editor?.chain().focus().setDropCap({}).run(); }}>{t().ribbon.dropCap.dropped}</button>
+    <button data-cmd="dropCap-options" onclick={() => { closeMenu(); window.dispatchEvent(new CustomEvent(OPEN_PARAGRAPH_DIALOG_EVENT, { detail: 'dropCaps' })); }}>{t().ribbon.dropCap.options}</button>
+  </IslandMenu>
   <IslandMenu id="formControl" icon="formControl" cmd="formControl" title={t().formControl.title} disabled={!editor}>
     {#each CONTROL_KINDS as kind (kind)}
       <button onclick={() => { closeMenu(); insertFormControl(editor, kind); }}>{t().formControl.kinds[kind]}</button>

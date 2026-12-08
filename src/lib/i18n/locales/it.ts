@@ -1526,6 +1526,12 @@ const it: Messages = {
     outlineLevel: 'Livello struttura',
     outlineBody: 'Corpo del testo',
     contextualSpacing: 'Non aggiungere spazio tra paragrafi dello stesso stile',
+    dropCapsTab: 'Capolettera',
+    dropCapShow: 'Mostra capolettera',
+    dropCapWholeWord: 'Parola intera',
+    dropCapChars: 'Numero di caratteri',
+    dropCapLines: 'Righe',
+    dropCapDistance: 'Distanza dal testo',
   },
   tabsDialog: {
     clearAll: 'Elimina tutte',
@@ -1899,6 +1905,12 @@ const it: Messages = {
       captions: 'Didascalie',
       editing: 'Modifica',
       close: 'Chiudi',
+    },
+    dropCap: {
+      title: 'Capolettera',
+      none: 'Nessuno',
+      dropped: 'Nel testo',
+      options: 'Opzioni capolettera…',
     },
     case: {
       title: 'Maiuscole/minuscole',

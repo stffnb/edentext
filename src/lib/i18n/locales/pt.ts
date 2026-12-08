@@ -1527,6 +1527,12 @@ const pt: Messages = {
     outlineLevel: 'Nível de destaque',
     outlineBody: 'Corpo do texto',
     contextualSpacing: 'Não adicionar espaço entre parágrafos do mesmo estilo',
+    dropCapsTab: 'Capitulares',
+    dropCapShow: 'Mostrar capitular',
+    dropCapWholeWord: 'Palavra inteira',
+    dropCapChars: 'Número de caracteres',
+    dropCapLines: 'Linhas',
+    dropCapDistance: 'Distância do texto',
   },
   tabsDialog: {
     clearAll: 'Limpar tudo',
@@ -1900,6 +1906,12 @@ const pt: Messages = {
       captions: 'Legendas',
       editing: 'Edição',
       close: 'Fechar',
+    },
+    dropCap: {
+      title: 'Capitular',
+      none: 'Nenhuma',
+      dropped: 'No texto',
+      options: 'Opções de capitular…',
     },
     case: {
       title: 'Alterar maiúsculas/minúsculas',

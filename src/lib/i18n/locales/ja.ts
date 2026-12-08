@@ -1530,6 +1530,12 @@ const ja: Messages = {
     outlineLevel: 'アウトライン レベル',
     outlineBody: '本文',
     contextualSpacing: '同じスタイルの段落間にスペースを追加しない',
+    dropCapsTab: 'ドロップキャップ',
+    dropCapShow: 'ドロップキャップを表示',
+    dropCapWholeWord: '単語全体',
+    dropCapChars: '文字数',
+    dropCapLines: '行数',
+    dropCapDistance: '本文からの距離',
   },
   tabsDialog: {
     clearAll: 'すべてクリア',
@@ -1903,6 +1909,12 @@ const ja: Messages = {
       captions: '図表',
       editing: '編集',
       close: '閉じる',
+    },
+    dropCap: {
+      title: 'ドロップキャップ',
+      none: 'なし',
+      dropped: '本文内に表示',
+      options: 'ドロップキャップのオプション…',
     },
     case: {
       title: '文字種の変換',

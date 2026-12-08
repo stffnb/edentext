@@ -1,0 +1,70 @@
+// Drop caps (dropCap.ts): the attr through ODT and DOCX, both ways, and the editor's float.
+import { describe, it, expect } from 'vitest';
+import { unzipSync, strFromU8 } from 'fflate';
+import { buildOdt } from '../../src/lib/export/odt';
+import { importOdt } from '../../src/lib/import/odt';
+import { buildDocx } from '../../src/lib/export/docx';
+import { importDocx } from '../../src/lib/import/docx';
+import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
+import { open } from '../trackChangesCases';
+
+type N = any;
+const margins = { top: 2, bottom: 2, left: 2, right: 2 };
+const para = (text: string, dropCap: N = null, extra: N = {}) => ({ type: 'paragraph', attrs: { dropCap, ...extra }, content: [{ type: 'text', text }] });
+const sheet = builtinStyleSheet();
+sheet.character['Initial'] = { name: 'Initial', parent: null, next: null, para: {}, text: { color: '#C9211E' } } as never;
+const doc: N = { type: 'doc', content: [
+  para('Once upon a time there was a drop cap.', { lines: 3, length: 1, distance: 0.2, style: null }),
+  para('Whole word sunk over two lines.', { lines: 2, length: 0, distance: 0, style: 'Initial' }),
+  { type: 'bulletList', content: [{ type: 'listItem', content: [para('Item with a cap.', { lines: 2, length: 2, distance: 0, style: null })] }] },
+  { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [para('Cell with a cap.', { lines: 4, length: 1, distance: 0.1, style: null })] }] }] },
+  para('No cap here.'),
+] };
+const caps = (blocks: N[]): unknown[] => {
+  const out: unknown[] = [];
+  const walk = (n: N) => {
+    if (n.type === 'paragraph' || n.type === 'heading') out.push([n.attrs?.dropCap ?? null, n.content?.map((c: N) => c.text ?? '').join('')]);
+    else n.content?.forEach(walk);
+  };
+  blocks.forEach(walk);
+  return out;
+};
+const want = caps(doc.content);
+
+describe('drop caps', () => {
+  it('round-trip through ODT as style:drop-cap', async () => {
+    const bytes = await buildOdt(doc, margins, 'portrait', undefined, null, 'A4', sheet);
+    const content = strFromU8(unzipSync(bytes)['content.xml']);
+    expect(content).toMatch(/<style:drop-cap style:lines="3" style:length="1" style:distance="0.2cm"\/>/);
+    expect(content).toMatch(/<style:drop-cap style:lines="2" style:length="word" style:style-name="Initial"\/>/);
+    const back = importOdt(bytes);
+    expect(caps(back.content.content)).toEqual(want);
+    expect(back.styles.character['Initial']).toBeTruthy();
+  });
+
+  it('round-trip through DOCX as a framed paragraph of its own', async () => {
+    const bytes = await buildDocx(doc, margins, 'portrait', undefined, null, 'A4', sheet);
+    const xml = strFromU8(unzipSync(bytes)['word/document.xml']);
+    expect(xml.match(/<w:framePr [^>]*w:dropCap="drop"/g)?.length).toBe(4);
+    const back = importDocx(bytes);
+    expect(caps(back.content.content)).toEqual(want);
+    expect(back.styles!.character['Initial']).toBeTruthy();
+  });
+
+  it('floats the cap letters in the editor', () => {
+    const e = open({ type: 'doc', content: [para('Word cap', { lines: 3, length: 0, distance: 0, style: null })] });
+    const cap = e.view.dom.querySelector('.drop-cap');
+    expect(cap?.textContent).toBe('Word');
+    e.commands.setTextSelection(3);
+    e.commands.setDropCap({ length: 2 });
+    expect(e.view.dom.querySelector('.drop-cap')?.textContent).toBe('Wo');
+    // The block Enter opens has none of its own.
+    e.commands.setTextSelection(9);
+    e.commands.splitBlock();
+    expect(e.getJSON().content!.map((b) => b.attrs?.dropCap?.lines ?? null)).toEqual([3, null]);
+    e.commands.setTextSelection(3);
+    e.commands.setDropCap(null);
+    expect(e.view.dom.querySelector('.drop-cap')).toBeNull();
+    e.destroy();
+  });
+});

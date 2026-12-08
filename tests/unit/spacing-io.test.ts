@@ -87,9 +87,10 @@ describe('contextual spacing', () => {
   const para = (text: string, attrs: N = {}) => ({ type: 'paragraph', attrs, content: [{ type: 'text', text }] });
   const doc: N = { type: 'doc', content: [
     para('a', { styleName: 'Quotations', spaceAfter: 6 }), para('b', { styleName: 'Quotations', contextualSpacing: false, spaceBefore: 6 }), para('c'),
+    para('d', { contextualSpacing: true }),
   ] };
   const ctx = (d: N) => d.content.map((b: N) => [b.attrs?.contextualSpacing ?? null, b.attrs?.spaceBefore ?? null, b.attrs?.spaceAfter ?? null]);
-  const want = [[null, null, 6], [false, 6, null], [null, null, null]];
+  const want = [[null, null, 6], [false, 6, null], [null, null, null], [true, null, null]];
   const sheet = builtinStyleSheet();
   sheet.paragraph['Quotations'].para.contextualSpacing = true;
   const margins = { top: 2, bottom: 2, left: 2, right: 2 };
@@ -108,10 +109,10 @@ describe('contextual spacing', () => {
     const e = open(doc);
     const classes = () => Array.from(e.view.dom.children).map((el) => ['pm-ctx-before', 'pm-ctx-after'].filter((c) => el.classList.contains(c)).join(' '));
     // The second block opted out; the first keeps the style's setting.
-    expect(classes()).toEqual(['pm-ctx-after', '', '']);
+    expect(classes()).toEqual(['pm-ctx-after', '', '', 'pm-ctx-before']);
     e.commands.setTextSelection(4);
     e.commands.updateAttributes('paragraph', { contextualSpacing: null });
-    expect(classes()).toEqual(['pm-ctx-after', 'pm-ctx-before', '']);
+    expect(classes()).toEqual(['pm-ctx-after', 'pm-ctx-before', '', 'pm-ctx-before']);
     e.destroy();
     putStyle({ ...sheet.paragraph['Quotations'], para: { ...sheet.paragraph['Quotations'].para, contextualSpacing: undefined } });
   });

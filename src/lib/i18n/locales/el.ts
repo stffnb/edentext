@@ -1544,6 +1544,12 @@ const el: Messages = {
     outlineLevel: 'Επίπεδο διάρθρωσης',
     outlineBody: 'Σώμα κειμένου',
     contextualSpacing: 'Να μην προστίθεται διάστημα μεταξύ παραγράφων του ίδιου στυλ',
+    dropCapsTab: 'Αρχιγράμματα',
+    dropCapShow: 'Εμφάνιση αρχιγράμματος',
+    dropCapWholeWord: 'Ολόκληρη λέξη',
+    dropCapChars: 'Αριθμός χαρακτήρων',
+    dropCapLines: 'Γραμμές',
+    dropCapDistance: 'Απόσταση από το κείμενο',
   },
   tabsDialog: {
     clearAll: 'Διαγραφή όλων',
@@ -1917,6 +1923,12 @@ const el: Messages = {
       captions: "Λεζάντες",
       editing: "Επεξεργασία",
       close: "Κλείσιμο",
+    },
+    dropCap: {
+      title: 'Αρχίγραμμα',
+      none: 'Κανένα',
+      dropped: 'Στο κείμενο',
+      options: 'Επιλογές αρχιγράμματος…',
     },
     case: {
       title: 'Αλλαγή πεζών-κεφαλαίων',

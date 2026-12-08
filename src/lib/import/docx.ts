@@ -21,6 +21,7 @@ import { MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
 import { cropOf, fitInlineImage, framePx, stackRank, wrapGap, wrapGapAttr, type ColorMode, type WrapGap } from '../editor/extensions/image';
 import { TEXTBOX_PADDING_CM, boxTextWidthCm } from '../editor/extensions/textBox';
+import { normalizeDropCap, type DropCap } from '../editor/extensions/dropCap';
 import { formatTabStops } from '../editor/extensions/tabStops';
 import { normalizeTextScale, type CapsMode, type LineStyle, type Relief } from '../editor/extensions/textEffects';
 import { builtinTableStyles, parseTableLook, resolveTableCell, tableLookAttr } from '../styles/tableStyles';
@@ -858,7 +859,52 @@ function openBookmarkMarks(ctx: Ctx): Mark[] {
   return [...names].map((name) => ({ type: 'bookmark', attrs: { name } }));
 }
 
+// Word's drop cap is a framed paragraph of its own holding the letters (w:framePr
+// w:dropCap); its runs move into the paragraph after it, which carries the cap. Their
+// size and lowering only fitted the frame, so they go.
+const DROP_CAPS = new WeakMap<Element, DropCap>();
+function mergeDropCaps(children: Element[]): Element[] {
+  const out: Element[] = [];
+  for (let i = 0; i < children.length; i++) {
+    const el = children[i];
+    const next = children[i + 1];
+    const ppr = el.namespaceURI === W && el.localName === 'p' ? fc(el, 'pPr') : null;
+    const frame = ppr ? fc(ppr, 'framePr') : null;
+    const kind = frame?.getAttributeNS(W, 'dropCap');
+    if (!frame || (kind !== 'drop' && kind !== 'margin') || next?.namespaceURI !== W || next.localName !== 'p') { out.push(el); continue; }
+    const text = Array.from(el.getElementsByTagNameNS(W, 't'), (t) => t.textContent ?? '').join('');
+    if (!text) { out.push(el); continue; }
+    // A character style on every letter is the cap's own.
+    const styles = new Set(Array.from(el.getElementsByTagNameNS(W, 'r'), (r) => fc(fc(r, 'rPr'), 'rStyle')?.getAttributeNS(W, 'val') ?? ''));
+    const style = styles.size === 1 ? [...styles][0] : '';
+    let nextPpr = fc(next, 'pPr');
+    const anchor = nextPpr ? nextPpr.nextSibling : next.firstChild;
+    for (const child of Array.from(el.childNodes)) {
+      if (child === ppr) continue;
+      if (child.nodeType === 1) {
+        for (const rPr of Array.from((child as Element).getElementsByTagNameNS(W, 'rPr')))
+          for (const drop of ['sz', 'szCs', 'position', ...(style ? ['rStyle'] : [])]) fc(rPr, drop)?.remove();
+      }
+      next.insertBefore(child, anchor);
+    }
+    const brk = fc(ppr!, 'pageBreakBefore');
+    if (brk) {
+      if (!nextPpr) { nextPpr = next.ownerDocument.createElementNS(W, 'w:pPr'); next.insertBefore(nextPpr, next.firstChild); }
+      if (!fc(nextPpr, 'pageBreakBefore')) nextPpr.appendChild(brk);
+    }
+    // Letters up to a space are the whole word, which a cap of letters cannot say otherwise.
+    const after = Array.from(next.getElementsByTagNameNS(W, 't'), (t) => t.textContent ?? '').join('').slice(text.length);
+    const chars = [...text].length;
+    const space = Number(frame.getAttributeNS(W, 'hSpace'));
+    const cap = normalizeDropCap({ lines: Number(frame.getAttributeNS(W, 'lines') ?? 3), length: chars > 1 && /^\s/.test(after) ? 0 : chars,
+      distance: space > 0 ? twipCm(space) : 0, style: style || null });
+    if (cap) DROP_CAPS.set(next, cap);
+  }
+  return out;
+}
+
 function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDefault = false): Node[] {
+  children = mergeDropCaps(children);
   const out: Node[] = [];
   // `textTwip`: where the level's item text starts, which a further paragraph of an item lines up with.
   const stack: { ilvl: number; numId: number; list: Node; textTwip: number | null }[] = [];
@@ -1932,6 +1978,9 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
 
   const node: Node = { type: level ? 'heading' : 'paragraph' };
   if (level) attrs.level = level;
+  const dropCap = DROP_CAPS.get(el);
+  if (dropCap?.style) ctx.usedCharStyles.add(dropCap.style);
+  if (dropCap) attrs.dropCap = { ...dropCap, style: dropCap.style ? ctx.charStyleNames.get(dropCap.style) ?? dropCap.style : null };
   if (Object.keys(attrs).length) node.attrs = attrs;
   if (content.length) node.content = content;
   return node;

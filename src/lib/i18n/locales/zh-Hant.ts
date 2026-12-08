@@ -1529,6 +1529,12 @@ const zhHant: Messages = {
     outlineLevel: '大綱階層',
     outlineBody: '本文',
     contextualSpacing: '相同樣式的段落之間不加上間距',
+    dropCapsTab: '首字放大',
+    dropCapShow: '顯示首字放大',
+    dropCapWholeWord: '整個單字',
+    dropCapChars: '字元數',
+    dropCapLines: '行數',
+    dropCapDistance: '與本文距離',
   },
   tabsDialog: {
     clearAll: '全部清除',
@@ -1902,6 +1908,12 @@ const zhHant: Messages = {
       captions: '標號',
       editing: '編輯',
       close: '關閉',
+    },
+    dropCap: {
+      title: '首字放大',
+      none: '無',
+      dropped: '繪入內文',
+      options: '首字放大選項…',
     },
     case: {
       title: '變更大小寫',

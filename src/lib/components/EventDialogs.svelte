@@ -59,6 +59,7 @@
   let controlPos = $state<number | null>(null);
   let charOpen = $state(false);
   let paraOpen = $state(false);
+  let paraPane = $state<'indents' | 'breaks' | 'dropCaps'>('indents');
   let tablePropsOpen = $state(false);
   let tablePropsTab = $state<TablePropertiesTab>('table');
   let convertMode = $state<'toTable' | 'toText' | null>(null);
@@ -161,7 +162,8 @@
     const onTabs = () => (tabsOpen = true);
     const onCaption = () => (captionOpen = true);
     const onChar = () => (charOpen = true);
-    const onPara = () => (paraOpen = true);
+    // A detail names the tab to open on (Insert ▸ Drop Cap ▸ Options… asks for its own).
+    const onPara = (e: Event) => { paraPane = (e as CustomEvent<'dropCaps' | null>).detail ?? 'indents'; paraOpen = true; };
     const onTableProps = (e: Event) => {
       tablePropsTab = (e as CustomEvent<TablePropertiesTab | null>).detail ?? 'table';
       tablePropsOpen = true;
@@ -234,5 +236,5 @@
 <TableConvertDialog bind:mode={convertMode} {editor} />
 <FormControlDialog bind:open={controlOpen} {editor} pos={controlPos} />
 <CharacterDialog bind:open={charOpen} {editor} {tick} />
-<ParagraphDialog bind:open={paraOpen} {editor} {tick} onTabs={() => (tabsOpen = true)} />
+<ParagraphDialog bind:open={paraOpen} bind:pane={paraPane} {editor} {tick} onTabs={() => (tabsOpen = true)} />
 <TablePropertiesDialog bind:open={tablePropsOpen} bind:tab={tablePropsTab} {editor} {tick} />

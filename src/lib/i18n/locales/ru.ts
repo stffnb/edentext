@@ -1543,6 +1543,12 @@ const ru: Messages = {
     outlineLevel: 'Уровень структуры',
     outlineBody: 'Основной текст',
     contextualSpacing: 'Не добавлять интервал между абзацами одного стиля',
+    dropCapsTab: 'Буквица',
+    dropCapShow: 'Показать буквицу',
+    dropCapWholeWord: 'Слово целиком',
+    dropCapChars: 'Число символов',
+    dropCapLines: 'Строк',
+    dropCapDistance: 'Отступ от текста',
   },
   tabsDialog: {
     clearAll: 'Удалить все',
@@ -1916,6 +1922,12 @@ const ru: Messages = {
       captions: 'Названия',
       editing: 'Редактирование',
       close: 'Закрыть',
+    },
+    dropCap: {
+      title: 'Буквица',
+      none: 'Нет',
+      dropped: 'В тексте',
+      options: 'Параметры буквицы…',
     },
     case: {
       title: 'Регистр',

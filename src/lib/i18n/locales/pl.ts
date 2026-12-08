@@ -1549,6 +1549,12 @@ const pl: Messages = {
     outlineLevel: 'Poziom konspektu',
     outlineBody: 'Tekst podstawowy',
     contextualSpacing: 'Nie dodawaj odstępu między akapitami o tym samym stylu',
+    dropCapsTab: 'Inicjały',
+    dropCapShow: 'Pokaż inicjał',
+    dropCapWholeWord: 'Całe słowo',
+    dropCapChars: 'Liczba znaków',
+    dropCapLines: 'Wiersze',
+    dropCapDistance: 'Odstęp od tekstu',
   },
   tabsDialog: {
     clearAll: 'Wyczyść wszystko',
@@ -1922,6 +1928,12 @@ const pl: Messages = {
       captions: 'Podpisy',
       editing: 'Edytowanie',
       close: 'Zamykanie',
+    },
+    dropCap: {
+      title: 'Inicjał',
+      none: 'Brak',
+      dropped: 'W tekście',
+      options: 'Opcje inicjału…',
     },
     case: {
       title: 'Zmień wielkość liter',

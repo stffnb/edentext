@@ -1528,6 +1528,12 @@ const zhHans: Messages = {
     outlineLevel: '大纲级别',
     outlineBody: '正文文本',
     contextualSpacing: '不在相同样式的段落间添加间距',
+    dropCapsTab: '首字下沉',
+    dropCapShow: '显示首字下沉',
+    dropCapWholeWord: '整个单词',
+    dropCapChars: '字符数',
+    dropCapLines: '行数',
+    dropCapDistance: '距正文',
   },
   tabsDialog: {
     clearAll: '全部清除',
@@ -1901,6 +1907,12 @@ const zhHans: Messages = {
       captions: '题注',
       editing: '编辑',
       close: '关闭',
+    },
+    dropCap: {
+      title: '首字下沉',
+      none: '无',
+      dropped: '下沉',
+      options: '首字下沉选项…',
     },
     case: {
       title: '更改大小写',

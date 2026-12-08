@@ -13,6 +13,7 @@
   import RubyDialog from '../../RubyDialog.svelte';
   import { captionClicks, anchored, clickOutside, isMenuOpen, toggleMenu, closeMenu } from '../menu.svelte';
   import { OPEN_LINK_DIALOG_EVENT } from '../../../editor/extensions/link';
+  import { OPEN_PARAGRAPH_DIALOG_EVENT } from '../../../editor/extensions/paragraphStyle';
   import { OPEN_BOOKMARK_DIALOG_EVENT, bookmarkNames } from '../../../editor/extensions/bookmark';
   import { OPEN_CROSS_REF_DIALOG_EVENT, hasRefTargets } from '../../../editor/extensions/crossReference';
   import { styleSheet } from '../../../styles/sheet.svelte';
@@ -54,6 +55,7 @@
   } = $props();
 
   let rubyOpen = $state(false);
+  let hasDropCap = $derived(tick >= 0 && !!editor?.state.selection.$from.parent.attrs.dropCap);
   let controlAt = $derived(tick >= 0 ? selectedControl(editor)?.pos ?? null : null);
 
   let isLink = $derived(tick >= 0 && !!editor?.isActive('link'));
@@ -264,6 +266,17 @@
     disabled={!editor}
     onclick={() => (rubyOpen = true)}
   />
+  <div class="rb-menu-wrap" use:clickOutside={'dropCap'}>
+    <RibbonButton variant="big" icon="dropCap" cmd="dropCap" label={t().ribbon.dropCap.title} title={t().ribbon.dropCap.title} caret disabled={!editor} active={isMenuOpen('dropCap')} onclick={() => toggleMenu('dropCap')} />
+    {#if isMenuOpen('dropCap')}
+      <div class="ribbon-menu" use:anchored role="menu">
+        <button role="menuitemradio" aria-checked={!hasDropCap} class:selected={!hasDropCap} data-cmd="dropCap-none" onclick={() => { closeMenu(); editor?.chain().focus().setDropCap(null).run(); }}>{t().ribbon.dropCap.none}</button>
+        <button role="menuitemradio" aria-checked={hasDropCap} class:selected={hasDropCap} data-cmd="dropCap-dropped" onclick={() => { closeMenu(); editor?.chain().focus().setDropCap({}).run(); }}>{t().ribbon.dropCap.dropped}</button>
+        <hr />
+        <button role="menuitem" data-cmd="dropCap-options" onclick={() => { closeMenu(); window.dispatchEvent(new CustomEvent(OPEN_PARAGRAPH_DIALOG_EVENT, { detail: 'dropCaps' })); }}>{t().ribbon.dropCap.options}</button>
+      </div>
+    {/if}
+  </div>
   <div class="rb-menu-wrap" use:clickOutside={'formControl'}>
     <RibbonButton variant="big" icon="formControl" cmd="formControl" label={t().formControl.title} title={t().formControl.title} caret disabled={!editor} active={isMenuOpen('formControl')} onclick={() => toggleMenu('formControl')} />
     {#if isMenuOpen('formControl')}

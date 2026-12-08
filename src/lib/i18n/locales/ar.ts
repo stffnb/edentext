@@ -1546,6 +1546,12 @@ const ar: Messages = {
     outlineLevel: 'مستوى المخطط التفصيلي',
     outlineBody: 'نص أساسي',
     contextualSpacing: 'عدم إضافة مسافة بين الفقرات ذات النمط نفسه',
+    dropCapsTab: 'الحرف الاستهلالي',
+    dropCapShow: 'إظهار الحرف الاستهلالي',
+    dropCapWholeWord: 'الكلمة كاملة',
+    dropCapChars: 'عدد الأحرف',
+    dropCapLines: 'الأسطر',
+    dropCapDistance: 'المسافة من النص',
   },
   tabsDialog: {
     clearAll: 'مسح الكل',
@@ -1919,6 +1925,12 @@ const ar: Messages = {
       captions: 'تسميات توضيحية',
       editing: 'تحرير',
       close: 'إغلاق',
+    },
+    dropCap: {
+      title: 'حرف استهلالي',
+      none: 'بلا',
+      dropped: 'في النص',
+      options: 'خيارات الحرف الاستهلالي…',
     },
     case: {
       title: 'تغيير حالة الأحرف',

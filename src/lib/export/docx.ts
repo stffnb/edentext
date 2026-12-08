@@ -51,6 +51,7 @@ import { parseBorderAttr, type BorderLine, type BorderSide } from '../editor/ext
 import { parseCellPadding, DEFAULT_CELL_PADDING } from '../editor/extensions/tableCellPadding';
 import { cellTextFlow } from '../editor/extensions/tableCellAlign';
 import { parseTabStops, type TabAlign } from '../editor/extensions/tabStops';
+import { dropCapChars, normalizeDropCap } from '../editor/extensions/dropCap';
 import { emphasisToWord, isEmphasis, normalizeTextScale, type TextEffectAttrs } from '../editor/extensions/textEffects';
 import { w14EffectsXml } from '../utils/w14Effects';
 import { firstLineCm, leftCm, rightCm } from '../editor/extensions/indent';
@@ -364,6 +365,8 @@ const NOSNAP = '\uE023';
 // Wraps the w:ind character attributes the docx package lacks (leftChars, rightChars, …),
 // which the same pass adds to the paragraph's w:ind.
 const INDC = '\uE025';
+// Wraps a drop cap paragraph's w:framePr attributes, written by the same pass.
+const DCAP = '\uE040';
 
 // Wraps a picture's crop in its name (docPr); the docx package writes an empty
 // <a:srcRect/>, which a post-pack pass fills from it. Its colour mode rides the same way.
@@ -3251,7 +3254,7 @@ function applyParagraphFlagsDocx(bytes: Uint8Array): Uint8Array {
   for (const part of textParts(files)) {
     let xml = strFromU8(files[part]);
     const flags = PPR_FLAGS.filter((f) => xml.includes(f.mark));
-    if (!flags.length && !xml.includes(INDC)) continue;
+    if (!flags.length && !xml.includes(INDC) && !xml.includes(DCAP)) continue;
     changed = true;
     xml = xml.replace(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g, (para) => {
       let p = para;
@@ -3259,6 +3262,13 @@ function applyParagraphFlagsDocx(bytes: Uint8Array): Uint8Array {
       // The payload is 'name=value' pairs; the run text would escape an XML quote.
       const indAttrs = indc?.[1].split(' ').map((kv) => ` w:${kv.replace('=', '="')}"`).join('');
       if (indc) p = p.replace(indc[0], '').replace(/<w:ind\b/, `$&${indAttrs}`);
+      const dcap = new RegExp(`<w:r>(?:(?!</w:r>)[\\s\\S])*${DCAP}([^${DCAP}]*)${DCAP}(?:(?!</w:r>)[\\s\\S])*</w:r>`).exec(p);
+      if (dcap) {
+        const frame = `<w:framePr ${dcap[1].split(' ').map((kv) => `w:${kv.replace('=', '="')}"`).join(' ')}/>`;
+        p = p.replace(dcap[0], '');
+        const pPr = /<w:pPr>[\s\S]*?(?=<w:(?:widowControl|numPr|suppressLineNumbers|pBdr|shd|tabs|suppressAutoHyphens|kinsoku|wordWrap|overflowPunct|topLinePunct|autoSpaceDE|autoSpaceDN|bidi|adjustRightInd|snapToGrid|spacing|ind|contextualSpacing|mirrorIndents|suppressOverlap|jc|textDirection|textAlignment|textboxTightWrap|outlineLvl|divId|cnfStyle|rPr|sectPr|pPrChange)\b|<\/w:pPr>)/.exec(p);
+        p = pPr ? p.replace(pPr[0], `${pPr[0]}${frame}`) : p.replace(/^(<w:p\b[^>]*>)/, `$1<w:pPr>${frame}</w:pPr>`);
+      }
       for (const f of flags) {
         if (!p.includes(f.mark)) continue;
         p = p.replace(new RegExp(`<w:r>(?:(?!</w:r>)[\\s\\S])*${f.mark}(?:(?!</w:r>)[\\s\\S])*</w:r>`, 'g'), '');
@@ -3551,10 +3561,59 @@ function paragraphToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph {
       ...(attrs.noHyphenation === true ? [new TextRun(NOHYP)] : []),
       ...(attrs.snapToGrid === false ? [new TextRun(NOSNAP)] : []),
       ...(indChars ? [new TextRun(`${INDC}${indChars}${INDC}`)] : []),
+      ...(typeof attrs.dropCapFrame === 'string' ? [new TextRun(`${DCAP}${attrs.dropCapFrame}${DCAP}`)] : []),
       ...(attrs.breakBefore === 'column' ? [new ColumnBreak()] : []),
       ...inlineToRuns(node.content, runForce, isRtl(attrs)),
     ],
   });
+}
+
+// A drop cap goes out as Word writes one: its letters in a paragraph of their own, framed
+// (w:framePr w:dropCap), sized and lowered to span the lines; the block follows without them.
+function paragraphsToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph[] {
+  const cap = normalizeDropCap(node.attrs?.dropCap);
+  const content = node.content ?? [];
+  let lead = '';
+  for (const c of content) { if (c.type !== 'text') break; lead += c.text ?? ''; }
+  const n = cap ? dropCapChars(lead, cap) : 0;
+  if (!cap || !n) return [paragraphToDocx(node, opts)];
+  const head: TiptapNode[] = [];
+  const tail: TiptapNode[] = [];
+  let left = n;
+  for (const c of content) {
+    if (left <= 0 || c.type !== 'text') { tail.push(c); continue; }
+    const text = c.text ?? '';
+    if (text.length <= left) { head.push(c); left -= text.length; continue; }
+    head.push({ ...c, text: text.slice(0, left) });
+    tail.push({ ...c, text: text.slice(left) });
+    left = 0;
+  }
+  const pt = blockPt(node);
+  const lh = node.attrs?.lineHeight;
+  const exact = typeof lh === 'string' && /pt$/.test(lh) ? parseFloat(lh) : NaN;
+  const factor = Number(lh);
+  // One line of the block in pt; the letters' cap height reaches from the first line's
+  // cap top to the last line's baseline, and the baseline drops to that line's.
+  const line = Number.isFinite(exact) ? exact : pt * 1.15 * (Number.isFinite(factor) && factor > 0 ? factor : 1);
+  const capPt = Math.round(((cap.lines - 1) * line + 0.66 * pt) / 0.66 * 2) / 2;
+  // In a line of exact height the baseline sits a descent above its foot; the text's
+  // last line has its own about 0.8 of a line down.
+  const position = Math.round((0.2 * line - 0.216 * capPt) * 2) / 2;
+  const sizing = { fontSize: `${capPt}pt`, textPosition: position };
+  const sized = head.map((c) => {
+    const marks = (c.marks ?? []).map((m) => (m.type === 'textStyle' ? { ...m, attrs: { ...m.attrs, ...sizing } } : m));
+    if (!marks.some((m) => m.type === 'textStyle')) marks.push({ type: 'textStyle', attrs: sizing });
+    if (cap.style && !marks.some((m) => m.type === 'charStyle')) marks.push({ type: 'charStyle', attrs: { name: cap.style } });
+    return { ...c, marks };
+  });
+  const a = node.attrs ?? {};
+  const frame = `dropCap=drop lines=${cap.lines} wrap=around vAnchor=text hAnchor=text${cap.distance ? ` hSpace=${cmToTwip(cap.distance)}` : ''}`;
+  const capNode: TiptapNode = { type: node.type, attrs: {
+    level: a.level, styleName: a.styleName, fontFamily: a.fontFamily, fontFamilyAsian: a.fontFamilyAsian, lang: a.lang, langAsian: a.langAsian,
+    dir: a.dir, breakBefore: a.breakBefore, spaceBefore: 0, spaceAfter: 0, lineHeight: `${Math.round(cap.lines * line * 10) / 10}pt`, dropCapFrame: frame,
+  }, content: sized };
+  const { dropCap: _drop, breakBefore: _break, ...rest } = a;
+  return [paragraphToDocx(capNode, { ...opts, numbering: undefined }), paragraphToDocx({ ...node, attrs: rest, content: tail }, opts)];
 }
 
 // ---- lists -----------------------------------------------------------------
@@ -3578,10 +3637,10 @@ function listToParagraphs(
       } else if (child.type === 'paragraph' || child.type === 'heading') {
         if (!numberedFirst) {
           docZoneLists?.push({ reference, instance });
-          out.push(paragraphToDocx(child, { numbering: { reference, level: depth, instance } }));
+          out.push(...paragraphsToDocx(child, { numbering: { reference, level: depth, instance } }));
           numberedFirst = true;
         } else {
-          out.push(paragraphToDocx(child, { indentLeftTwip: levelLeftTwip }));
+          out.push(...paragraphsToDocx(child, { indentLeftTwip: levelLeftTwip }));
         }
       }
     }
@@ -3705,7 +3764,7 @@ function cellBlocksToDocx(content: TiptapNode[] = [], force: TextProps, num: Num
     } else if (child.type === 'table') {
       out.push(tableToDocx(child, contentWidthCm, num));
     } else if (child.type === 'paragraph' || child.type === 'heading') {
-      out.push(paragraphToDocx(emitFloatingTables(child, contentWidthCm, num, out), { force, inCell: true }));
+      out.push(...paragraphsToDocx(emitFloatingTables(child, contentWidthCm, num, out), { force, inCell: true }));
     }
   }
   // A cell ends with a paragraph, or Word reports the file damaged. Word and LibreOffice
@@ -3989,7 +4048,7 @@ function blocksToDocx(content: TiptapNode[], num: Numbering, contentWidthCm: num
     if (node.type === 'paragraph' || node.type === 'heading') {
       // A frame holding nothing but a table is Word's floating table: a table of its own
       // ahead of the paragraph anchoring it, placed by w:tblpPr, not a shape in its run.
-      out.push(paragraphToDocx(emitFloatingTables(node, contentWidthCm, num, out)));
+      out.push(...paragraphsToDocx(emitFloatingTables(node, contentWidthCm, num, out)));
     } else if (node.type === 'bulletList' || node.type === 'orderedList') {
       listEntryToDocx(node, num, out);
     } else if (node.type === 'table') {

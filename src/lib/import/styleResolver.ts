@@ -696,6 +696,26 @@ export class StyleResolver {
     return [];
   }
 
+  // The paragraph style's drop cap (<style:drop-cap>, nearest in the chain): lines,
+  // letters (0 the first word), distance in cm and the ODF name of its character style.
+  dropCap(styleName: string | null): { lines: number; length: number; distance: number; style: string | null } | null {
+    const seen = new Set<string>();
+    let cur = styleName;
+    while (cur && !seen.has(cur)) {
+      seen.add(cur);
+      const el = this.styleEls.get(`paragraph\0${cur}`)?.getElementsByTagNameNS(NS.style, 'drop-cap')[0];
+      if (el) {
+        const lines = Number(el.getAttributeNS(NS.style, 'lines') ?? 1);
+        const len = el.getAttributeNS(NS.style, 'length') ?? '1';
+        const length = len === 'word' ? 0 : Number(len);
+        if (!(lines >= 2) || !(len === 'word' || length >= 1)) return null;
+        return { lines, length, distance: lengthToCm(el.getAttributeNS(NS.style, 'distance')) ?? 0, style: el.getAttributeNS(NS.style, 'style-name') || null };
+      }
+      cur = this.styles.get(`paragraph\0${cur}`)?.parent ?? null;
+    }
+    return null;
+  }
+
   // A section style's column layout: { count, gapCm } when it declares more than one
   // column, else null.
   sectionColumns(name: string | null): { count: number; gapCm: number; separator: boolean } | null {

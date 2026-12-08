@@ -1,30 +1,34 @@
 <script lang="ts">
   import { formatDecimal, parseDecimal } from '../i18n/number';
-  import { formatLength, parseLength, unitSymbol } from '../i18n/lengthUnit.svelte';
+  import { formatLength, lengthAttrs, parseLength, readLength, unitSymbol } from '../i18n/lengthUnit.svelte';
   import type { Editor } from '@tiptap/core';
   import { shownAlign, uniformBlockAttr } from '../utils/selectionFormat';
-  import { t } from '../i18n/i18n.svelte';
+  import { styleLabel, t } from '../i18n/i18n.svelte';
   import { blockFontSize } from '../utils/fontSize';
   import { atLeastPt, atLeastValue, exactPt } from '../utils/lineSpacing';
   import { MAX_HEADING_LEVEL } from '../styles/headings';
   import { resolveStyle } from '../styles/styleSheet';
   import { styleSheet } from '../styles/sheet.svelte';
   import { blockStyleName } from '../editor/extensions/paragraphStyle';
+  import { DROP_CAP_DEFAULT, MAX_DROP_LINES, normalizeDropCap, type DropCap } from '../editor/extensions/dropCap';
 
   type Unit = 'cm' | 'chars';
   type Field = 'left' | 'right' | 'first';
 
+  type Pane = 'indents' | 'breaks' | 'dropCaps';
+
   // Word's Paragraph dialog. Indents and spacing duplicate the ribbon's fields on
-  // purpose; the second tab is the only place the text-flow attrs can be set.
-  let { open = $bindable(false), editor, tick, onTabs }: {
+  // purpose; the second tab is the only place the text-flow attrs can be set, the third
+  // LibreOffice's drop caps.
+  let { open = $bindable(false), pane = $bindable<Pane>('indents'), editor, tick, onTabs }: {
     open?: boolean;
+    pane?: Pane;
     editor: Editor | null;
     tick: number;
     onTabs?: () => void;
   } = $props();
 
   let dialogEl = $state<HTMLDialogElement | null>(null);
-  let pane = $state<'indents' | 'breaks'>('indents');
 
   $effect(() => {
     if (open) unitPicked = {};
@@ -106,6 +110,14 @@
   // LibreOffice's Hyphenation checkbox: on unless this paragraph opted out.
   let hyphenate = $derived(read<boolean | null>('noHyphenation', null) !== true);
 
+  // The first block's drop cap; the fields edit it for every block of the selection.
+  let dropCap = $derived(tick >= 0 && editor ? normalizeDropCap(editor.state.selection.$from.parent.attrs.dropCap) : null);
+  let capShown = $derived(dropCap ?? DROP_CAP_DEFAULT);
+  function setDropCap(change: Partial<DropCap> | null) {
+    if (change === null) setAttr('dropCap', null);
+    else setAttr('dropCap', normalizeDropCap({ ...capShown, ...change }));
+  }
+
   function read<T>(attr: string, fallback: T): T | '' {
     if (tick < 0 || !editor) return fallback;
     return uniformBlockAttr<T>(editor.state, attr, fallback);
@@ -174,6 +186,7 @@
     <div class="tabs" role="tablist">
       <button role="tab" class:active={pane === 'indents'} aria-selected={pane === 'indents'} onclick={() => (pane = 'indents')}>{t().paragraphDialog.indentsTab}</button>
       <button role="tab" class:active={pane === 'breaks'} aria-selected={pane === 'breaks'} onclick={() => (pane = 'breaks')}>{t().paragraphDialog.breaksTab}</button>
+      <button role="tab" class:active={pane === 'dropCaps'} aria-selected={pane === 'dropCaps'} onclick={() => (pane = 'dropCaps')}>{t().paragraphDialog.dropCapsTab}</button>
     </div>
 
     <div class="panes">
@@ -238,6 +251,31 @@
         {/each}
         <p class="hint">{t().paragraphDialog.flowHint}</p>
       </div>
+      <div class="grid caps" class:off={pane !== 'dropCaps'}>
+        <label class="check wide">
+          <input type="checkbox" checked={!!dropCap} onchange={(e) => setDropCap((e.currentTarget as HTMLInputElement).checked ? {} : null)} />
+          <span>{t().paragraphDialog.dropCapShow}</span>
+        </label>
+        <label class="check wide">
+          <input type="checkbox" disabled={!dropCap} checked={capShown.length === 0} onchange={(e) => setDropCap({ length: (e.currentTarget as HTMLInputElement).checked ? 0 : 1 })} />
+          <span>{t().paragraphDialog.dropCapWholeWord}</span>
+        </label>
+        <label class="row newline"><span>{t().paragraphDialog.dropCapChars}</span>
+          <input type="number" min="1" max="99" step="1" disabled={!dropCap || capShown.length === 0} value={capShown.length || 1}
+            onchange={(e) => { const v = Number((e.currentTarget as HTMLInputElement).value); if (v >= 1) setDropCap({ length: v }); }} /><em></em></label>
+        <label class="row"><span>{t().paragraphDialog.dropCapLines}</span>
+          <input type="number" min="2" max={MAX_DROP_LINES} step="1" disabled={!dropCap} value={capShown.lines}
+            onchange={(e) => { const v = Number((e.currentTarget as HTMLInputElement).value); if (v >= 2) setDropCap({ lines: v }); }} /><em></em></label>
+        <label class="row newline"><span>{t().paragraphDialog.dropCapDistance}</span>
+          <input type="number" {...lengthAttrs(capShown.distance, 0, 10)} disabled={!dropCap}
+            onchange={(e) => { const v = readLength(e.currentTarget); if (v >= 0) setDropCap({ distance: v }); }} /><em>{unitSymbol()}</em></label>
+        <label class="row"><span>{t().findReplace.characterStyle}</span>
+          <select disabled={!dropCap} value={capShown.style ?? ''} onchange={(e) => setDropCap({ style: (e.currentTarget as HTMLSelectElement).value || null })}>
+            <option value="">{t().ribbon.dropCap.none}</option>
+            {#each Object.keys(styleSheet().character) as name}<option value={name}>{styleLabel(name)}</option>{/each}
+          </select>
+        </label>
+      </div>
     </div>
 
     <div class="actions">
@@ -287,6 +325,8 @@
   .off { visibility: hidden; }
 
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 20px; }
+  /* Shorter than the first pane, whose cell it shares: rows keep their own height. */
+  .grid.caps { align-content: start; }
 
   /* Equal columns plus a fixed unit width put every field on the same edge; the
      label takes the rest and never wraps, so no row grows a second line. */

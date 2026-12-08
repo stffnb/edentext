@@ -1525,6 +1525,12 @@ const id: Messages = {
     outlineLevel: 'Tingkat kerangka',
     outlineBody: 'Teks isi',
     contextualSpacing: 'Jangan tambahkan spasi di antara paragraf dengan gaya yang sama',
+    dropCapsTab: 'Huruf awal besar',
+    dropCapShow: 'Tampilkan huruf awal besar',
+    dropCapWholeWord: 'Seluruh kata',
+    dropCapChars: 'Jumlah karakter',
+    dropCapLines: 'Baris',
+    dropCapDistance: 'Jarak ke teks',
   },
   tabsDialog: {
     clearAll: 'Hapus Semua',
@@ -1898,6 +1904,12 @@ const id: Messages = {
       captions: 'Keterangan',
       editing: 'Pengeditan',
       close: 'Tutup',
+    },
+    dropCap: {
+      title: 'Huruf Awal Besar',
+      none: 'Tidak ada',
+      dropped: 'Dalam teks',
+      options: 'Opsi huruf awal besar…',
     },
     case: {
       title: 'Ubah huruf besar/kecil',

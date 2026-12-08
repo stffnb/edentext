@@ -1529,6 +1529,12 @@ const es: Messages = {
     outlineLevel: 'Nivel de esquema',
     outlineBody: 'Texto independiente',
     contextualSpacing: 'No agregar espacio entre párrafos del mismo estilo',
+    dropCapsTab: 'Letra capital',
+    dropCapShow: 'Mostrar letra capital',
+    dropCapWholeWord: 'Palabra completa',
+    dropCapChars: 'Número de caracteres',
+    dropCapLines: 'Líneas',
+    dropCapDistance: 'Distancia al texto',
   },
   tabsDialog: {
     clearAll: 'Eliminar todas',
@@ -1902,6 +1908,12 @@ const es: Messages = {
       captions: 'Leyendas',
       editing: 'Edición',
       close: 'Cerrar',
+    },
+    dropCap: {
+      title: 'Letra capital',
+      none: 'Ninguna',
+      dropped: 'En texto',
+      options: 'Opciones de letra capital…',
     },
     case: {
       title: 'Cambiar mayúsculas y minúsculas',

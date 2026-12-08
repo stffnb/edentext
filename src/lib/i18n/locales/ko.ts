@@ -1530,6 +1530,12 @@ const ko: Messages = {
     outlineLevel: '개요 수준',
     outlineBody: '본문',
     contextualSpacing: '같은 스타일의 단락 사이에 공백 추가 안 함',
+    dropCapsTab: '단락 첫 문자 장식',
+    dropCapShow: '첫 문자 장식 표시',
+    dropCapWholeWord: '단어 전체',
+    dropCapChars: '문자 수',
+    dropCapLines: '줄 수',
+    dropCapDistance: '본문과의 간격',
   },
   tabsDialog: {
     clearAll: '모두 지우기',
@@ -1903,6 +1909,12 @@ const ko: Messages = {
       captions: '캡션',
       editing: '편집',
       close: '닫기',
+    },
+    dropCap: {
+      title: '단락 첫 문자 장식',
+      none: '없음',
+      dropped: '본문',
+      options: '단락 첫 문자 장식 옵션…',
     },
     case: {
       title: '대/소문자 바꾸기',

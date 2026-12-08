@@ -237,6 +237,7 @@ export function formatNote(node: PMNode, sheet: StyleSheet = styleSheet(), parts
   if (a.lineHeight && a.lineHeight !== (base.para.lineHeight ?? '1')) parts.push(`line height ${a.lineHeight}`);
   if (a.keepNext) parts.push('keep with next');
   if (a.keepLines) parts.push('keep together');
+  if (a.dropCap) parts.push(`drop cap ${a.dropCap.lines} lines`);
   if (a.widowControl === false) parts.push('no widow control');
   if (a.noHyphenation) parts.push('no hyphenation');
   if (a.dir === 'rtl') parts.push('right to left');

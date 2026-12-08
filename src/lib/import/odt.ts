@@ -20,6 +20,7 @@ import { asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook
 import { colorModeOf, cropOf, fitInlineImage, framePx, stackRank, wrapGap, wrapGapAttr, type Crop, type WrapGap } from '../editor/extensions/image';
 import { odfChartDataUrl } from './chart';
 import { formatTabStops, normalizeLeader } from '../editor/extensions/tabStops';
+import { normalizeDropCap } from '../editor/extensions/dropCap';
 import { isEmphasis, normalizeTextScale, type CapsMode, type LineStyle, type Relief } from '../editor/extensions/textEffects';
 import {
   TABLE_REGIONS, builtinTableStyles, parseTableLook, resolveTableCell, tableLookAttr,
@@ -2734,6 +2735,12 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   // the resolver's own walk rather than the flattened paraProps.
   const stops = formatTabStops(resolver.tabStops(styleName));
   if (stops) attrs.tabStops = stops;
+  // So is the drop cap; its character style is a style the document uses.
+  const cap = resolver.dropCap(styleName);
+  if (cap) {
+    if (cap.style) ctx.usedCharStyles.add(cap.style);
+    attrs.dropCap = normalizeDropCap({ ...cap, style: cap.style ? ctx.charStyleNames.get(cap.style) ?? cap.style : null });
+  }
   // A run inherits the block's own size (attrs.fontSize below), not the default style's,
   // so that is what it is measured against — else a list item whose style sets 11pt drops
   // every 12pt run as "the style supplies it" and renders them at 11.

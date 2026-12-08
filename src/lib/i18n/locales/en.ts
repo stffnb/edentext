@@ -1544,6 +1544,12 @@ const en = {
     outlineLevel: 'Outline level',
     outlineBody: 'Body text',
     contextualSpacing: "Don't add space between paragraphs of the same style",
+    dropCapsTab: 'Drop caps',
+    dropCapShow: 'Show drop caps',
+    dropCapWholeWord: 'Whole word',
+    dropCapChars: 'Number of characters',
+    dropCapLines: 'Lines',
+    dropCapDistance: 'Space to text',
   },
   tabsDialog: {
     clearAll: 'Clear All',
@@ -1917,6 +1923,12 @@ const en = {
       captions: 'Captions',
       editing: 'Editing',
       close: 'Close',
+    },
+    dropCap: {
+      title: 'Drop Cap',
+      none: 'None',
+      dropped: 'Dropped',
+      options: 'Drop Cap Options…',
     },
     case: {
       title: 'Change case',

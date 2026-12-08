@@ -1537,6 +1537,12 @@ const fr: Messages = {
     outlineLevel: 'Niveau hiérarchique',
     outlineBody: 'Corps de texte',
     contextualSpacing: "Ne pas ajouter d'espace entre les paragraphes du même style",
+    dropCapsTab: 'Lettrines',
+    dropCapShow: 'Afficher une lettrine',
+    dropCapWholeWord: 'Mot entier',
+    dropCapChars: 'Nombre de caractères',
+    dropCapLines: 'Lignes',
+    dropCapDistance: 'Distance du texte',
   },
   tabsDialog: {
     clearAll: 'Tout supprimer',
@@ -1910,6 +1916,12 @@ const fr: Messages = {
       captions: 'Légendes',
       editing: 'Modification',
       close: 'Fermer',
+    },
+    dropCap: {
+      title: 'Lettrine',
+      none: 'Aucune',
+      dropped: 'Dans le texte',
+      options: 'Options de lettrine…',
     },
     case: {
       title: 'Modifier la casse',

@@ -242,6 +242,7 @@ export const STROKED = {
   // A big glyph with its small reading over it: what the annotation prints.
   ruby: ['M4.5 13.2V6.6M4.5 6.6h4.2M8.7 6.6v6.6', 'M11 4.6h3.2M12.6 4.6v-2.4'],
   // A ticked box beside a field's line: the controls a form is filled in with.
+  dropCap: ['M2 9.5 4.5 2.5 7 9.5M2.9 7h3.2', 'M9 3h5', 'M9 6.2h5', 'M9 9.4h5', 'M2 12.6h12'],
   formControl: ['M2 4.5h5v5H2z', 'M3.2 7 4.3 8.1 6 5.6', 'M9 7h5', 'M2 12.5h12'],
   // A page with one saved block picked out of its text: the stored entry.
   quickParts: ['M3 1.75h10v12.5H3z', 'M5.2 4.4h5.6v3H5.2z', 'M5.2 9.9h5.6M5.2 12h3.4'],
