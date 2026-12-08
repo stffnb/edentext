@@ -6,7 +6,7 @@
   import { loadRetention, saveRetention, volatile, type Retention } from '../storage/docScope';
   import { embedded } from '../embed/mode';
   import { wordCompletion, setWordCompletion } from '../storage/wordCompletion.svelte';
-  import { grammarEnabled, setGrammarEnabled } from '../spell/grammar.svelte';
+  import { grammarEnabled, grammarServer, grammarServerHost, grammarServerSettings, setGrammarEnabled, setGrammarServer } from '../spell/grammar.svelte';
   import { autoLanguage, setAutoLanguage } from '../spell/detect.svelte';
   import { numberRecognition, setNumberRecognition } from '../storage/tableOptions.svelte';
   import { defaultFont, setDefaultFont } from '../storage/defaultFont.svelte';
@@ -35,7 +35,7 @@
   import Toggle from './Toggle.svelte';
   import CustomColorPanel from './CustomColorPanel.svelte';
   import { LANGUAGES, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
-  import { hostAi, hostDictation } from '../storage/hostConfig.svelte';
+  import { hostAi, hostDictation, hostGrammar } from '../storage/hostConfig.svelte';
   import { aiSettings, setAi, aiConfig, aiHostOff, aiInUse, aiFromHost, plainHttpEndpoint, AI_PRESETS, presetOf, DEFAULT_CONTEXT_TOKENS, type CustomCommand } from '../storage/ai.svelte';
   import { COMMANDS, commandName } from '../ai/commands';
   import { streamChat, aiErrorText } from '../ai/client';
@@ -331,10 +331,34 @@
             <div class="info"><div class="name">{t().spellPicker.autoDetect}</div><div class="desc">{t().spellPicker.autoDetectHint}</div></div>
             <Toggle label={t().spellPicker.autoDetect} checked={autoLanguage()} onchange={setAutoLanguage} />
           </div>
+          {@const grammarHost = hostGrammar()}
+          {@const grammarRemote = grammarServer()}
           <div class="row">
-            <div class="info"><div class="name">{t().settings.grammar}</div><div class="desc">{t().grammar.hint} {t().grammar.unavailable}</div></div>
+            <div class="info"><div class="name">{t().settings.grammar}</div><div class="desc">{t().grammar.hint}{grammarRemote ? '' : ` ${t().grammar.unavailable}`}</div></div>
             <Toggle label={t().settings.grammar} checked={grammarEnabled()} onchange={setGrammarEnabled} />
           </div>
+          <!-- A LanguageTool server for the other languages: the installation's, else one the user enters. -->
+          {#if grammarHost.server && (grammarHost.locked || !grammarServerSettings().server)}
+            <div class="row sub">
+              <div class="info"><div class="name">{t().grammar.server}</div><div class="desc">{t().grammar.fromHost(grammarHost.server, !!grammarHost.locked)}</div></div>
+            </div>
+          {/if}
+          {#if !grammarHost.locked}
+            <div class="row sub">
+              <div class="info"><div class="name">{t().grammar.server}</div><div class="desc">{t().grammar.serverHint}</div></div>
+              <input class="field" type="url" spellcheck="false" value={grammarServerSettings().server} placeholder="http://localhost:8081" aria-label={t().grammar.server}
+                onchange={(e) => setGrammarServer({ server: e.currentTarget.value })} />
+            </div>
+          {/if}
+          {#if grammarRemote}
+            <div class="row sub">
+              <div class="info"><div class="name">{t().grammar.serverAll}</div><div class="desc">{t().grammar.serverAllHint}</div></div>
+              <Toggle label={t().grammar.serverAll} checked={grammarServerSettings().all} onchange={(on) => setGrammarServer({ all: on })} />
+            </div>
+            <div class="row sub">
+              <div class="info"><div class="desc" role="note">{t().grammar.serverNotice(grammarServerHost())}</div></div>
+            </div>
+          {/if}
           {#if !dictationHostOff()}
           {@const service = dictationService()}
           {@const offered = dictationServices()}

@@ -3,18 +3,33 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Editor } from '@tiptap/core';
 
-const { linted } = vi.hoisted(() => ({ linted: [] as string[] }));
-vi.mock('../../src/lib/spell/grammar.svelte', () => ({
-  grammarReady: () => true,
-  grammarLanguage: () => 'en',
-  subscribeGrammar: () => () => {},
-  ignoreGrammar: () => {},
-  lintText: async (text: string) => {
+// English goes to Harper; with `stub.server` German goes to a server as 'de-DE', batched.
+const { linted, stub } = vi.hoisted(() => ({
+  linted: [] as string[],
+  stub: { server: false, batches: [] as string[][], hold: null as Promise<void> | null },
+}));
+vi.mock('../../src/lib/spell/grammar.svelte', () => {
+  const lint = (text: string) => {
     linted.push(text);
     const i = text.indexOf('run fast');
     return i < 0 ? [] : [{ from: i, to: i + 8, message: 'Verb agreement', fixes: [{ kind: 'replace', text: 'runs fast' }] }];
-  },
-}));
+  };
+  return {
+    grammarReady: () => true,
+    grammarLanguage: () => 'en',
+    subscribeGrammar: () => () => {},
+    ignoreGrammar: () => {},
+    grammarEngine: (code: string) => (code === 'en' || code === 'en-GB' ? 'harper' : stub.server && code === 'de' ? 'de-DE' : null),
+    lintBlocks: async (items: { text: string; engine: string | null }[]) => {
+      const remote = items.filter((i) => i.engine && i.engine !== 'harper');
+      if (remote.length) {
+        stub.batches.push(remote.map((i) => i.text));
+        await stub.hold;
+      }
+      return items.map((i) => (i.engine ? lint(i.text) : []));
+    },
+  };
+});
 
 const { extensions } = await import('../../src/lib/editor/extensions');
 const { grammarErrorAt } = await import('../../src/lib/editor/extensions/grammarCheck');
@@ -50,7 +65,12 @@ async function settle(editor: Editor, until: () => boolean) {
   return editor;
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  stub.server = false;
+  stub.batches.length = 0;
+  stub.hold = null;
+});
 
 describe('grammar recheck after an edit', () => {
   it('re-lints the edited paragraph only and keeps the other finding', async () => {
@@ -104,6 +124,39 @@ describe('grammar recheck after an edit', () => {
     const found = grammarErrorAt(editor.state, RUN_A);
     expect(found).toMatchObject({ from: 9, to: 17, text: 'run fast' });
     expect(found?.fixes).toEqual([{ kind: 'replace', text: 'runs fast' }]);
+    editor.destroy();
+  });
+
+  it('sends the server\'s blocks in one batch, findings mapped back per block', async () => {
+    stub.server = true;
+    const editor = await makeEditor();
+    editor.commands.setContent({ type: 'doc', content: [para('Der Hund run fast.'), para('The dog run fast.'), para('Die Katze run fast.')] });
+    editor.chain().setTextSelection(3).setBlockLanguage('de-DE').setTextSelection(42).setBlockLanguage('de-DE').run();
+    await settle(editor, () => !!grammarErrorAt(editor.state, 52));
+
+    expect(stub.batches.flat()).toContain('Die Katze run fast.');
+    expect(stub.batches.some((b) => b.length === 2)).toBe(true);
+    expect(grammarErrorAt(editor.state, 12)).toMatchObject({ from: 10, to: 18, text: 'run fast' });
+    expect(grammarErrorAt(editor.state, 52)).toMatchObject({ from: 50, to: 58, text: 'run fast' });
+    expect(grammarErrorAt(editor.state, 30)?.message).toBe('Verb agreement');
+    editor.destroy();
+  });
+
+  it('drops a server\'s answer when the document changed while it was out', async () => {
+    stub.server = true;
+    let release = () => {};
+    const editor = await makeEditor();
+    stub.hold = new Promise((resolve) => (release = resolve));
+    editor.chain().setTextSelection(RUN_A).setBlockLanguage('de-DE').run();
+    await settle(editor, () => stub.batches.length > 0);
+    // Typed while the request is out: its answer is for a document that is gone.
+    editor.view.dispatch(editor.state.tr.insertText('!', 1));
+    stub.hold = null;
+    release();
+    await settle(editor, () => stub.batches.length > 1 && !!grammarErrorAt(editor.state, RUN_A + 1));
+
+    expect(grammarErrorAt(editor.state, RUN_A + 1)).toMatchObject({ from: 10, to: 18, text: 'run fast' });
+    expect(stub.batches.at(-1)).toEqual(['!The dog run fast.']);
     editor.destroy();
   });
 });

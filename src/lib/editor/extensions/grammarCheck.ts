@@ -6,8 +6,9 @@ import type { EditorView } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { changedRanges, checkLangOf, langOf, type Range } from './spellCheck';
 import { highlightPlugin } from './highlights';
-import { hasGrammar, NO_LANGUAGE } from '../../storage/documentLanguage';
-import { grammarLanguage, grammarReady, lintText, subscribeGrammar, type GrammarFix, type GrammarLint } from '../../spell/grammar.svelte';
+import { NO_LANGUAGE } from '../../storage/documentLanguage';
+import { grammarEngine, grammarLanguage, grammarReady, lintBlocks, subscribeGrammar, type GrammarFix, type GrammarLint } from '../../spell/grammar.svelte';
+import { GrammarServerError } from '../../spell/languageTool';
 import { isPaginating } from './pageBreaks';
 import { subscribeDetection } from '../../spell/detect.svelte';
 import { typedText } from './trackChanges';
@@ -28,6 +29,8 @@ const QUIET_MS = 400;
 const BUDGET_MS = 30;
 // Below this a block has no sentence to judge.
 const MIN_CHARS = 3;
+// A request to a grammar server carries blocks up to about this many characters.
+const BATCH_CHARS = 4000;
 
 // A block's text in document offsets, so an offset into this string is one into the
 // document; struck text is no part of a sentence.
@@ -69,21 +72,21 @@ export function grammarFix(state: EditorState, at: Range, fix: GrammarFix): Tran
   return tr.replaceWith(at.from, at.to, text).scrollIntoView();
 }
 
-// Harper only knows English, so a block in another language is not linted at all —
-// the document's own language stands in where the block names none. A block of East
-// Asian text has no English sentence even where its western language is English. With
-// checking off for the document, nothing is linted, as nothing is spell checked.
-function lintable(node: PmNode, docLang: string): boolean {
-  if (docLang === NO_LANGUAGE || !node.isTextblock || node.content.size < MIN_CHARS || mostlyAsian(node.textContent)) return false;
-  return hasGrammar(checkLangOf(node) ?? docLang);
+// The engine that checks a block (grammarEngine): Harper for English, a LanguageTool
+// server for the rest where one is set, else none — the document's own language stands in
+// where the block names none. A block of East Asian text has no western sentence even
+// where its western language has an engine. With checking off for the document, nothing is.
+function engineOf(node: PmNode, docLang: string): string | null {
+  if (docLang === NO_LANGUAGE || !node.isTextblock || node.content.size < MIN_CHARS || mostlyAsian(node.textContent)) return null;
+  return grammarEngine(checkLangOf(node) ?? docLang);
 }
 
-// A finding that touches a run in a language without grammar, which Harper read as English.
-function inForeignRun(doc: PmNode, from: number, to: number): boolean {
+// A finding that touches a run its block's engine did not read in the run's own language.
+function inForeignRun(doc: PmNode, from: number, to: number, engine: string | null): boolean {
   let foreign = false;
   doc.nodesBetween(from, to, (node) => {
     const code = node.isText ? langOf(node, undefined) : undefined;
-    if (code && !hasGrammar(code)) foreign = true;
+    if (code && grammarEngine(code) !== engine) foreign = true;
     return !foreign;
   });
   return foreign;
@@ -201,10 +204,35 @@ export const GrammarCheck = Extension.create({
             const results: Results = [];
             const deadline = Date.now() + BUDGET_MS;
             while (queue.length && Date.now() < deadline) {
-              const block = queue.shift()!;
-              // A block that left English (or checking) reports no findings, clearing its old ones.
-              const node = doc.nodeAt(block.from - 1);
-              const lints = node && lintable(node, docLang) ? await lintText(blockText(doc, block)) : [];
+              // Harper's blocks go one at a time; a server's are batched, one request for
+              // several blocks, so a document needs a handful of requests, not hundreds.
+              const batch: { block: Range; text: string; engine: string | null }[] = [];
+              let chars = 0;
+              while (queue.length && chars < BATCH_CHARS) {
+                const block = queue[0];
+                // A block that left a checked language (or checking) reports no findings, clearing its old ones.
+                const node = doc.nodeAt(block.from - 1);
+                const engine = node ? engineOf(node, docLang) : null;
+                queue.shift();
+                const text = engine ? blockText(doc, block) : '';
+                batch.push({ block, text, engine });
+                chars += text.length;
+                // Harper's blocks ride along a server's batch, which waits for its answer anyway.
+                if (engine === 'harper' && !batch.some((b) => b.engine && b.engine !== 'harper')) break;
+              }
+              let lints: GrammarLint[][];
+              try {
+                lints = await lintBlocks(batch);
+              } catch (err) {
+                // The server failed or asked for a pause: this tick's blocks wait at the front,
+                // and nothing is dispatched, so the dirty ranges still name them after an edit.
+                if (view.isDestroyed) return;
+                if (generation === started && view.state.doc === doc) {
+                  queue.unshift(...results.map((r) => r.block), ...batch.map((b) => b.block));
+                }
+                setTimeout(schedule, err instanceof GrammarServerError ? err.retryIn : 5000);
+                return;
+              }
               // An in-flight result is never mapped forward: a lint costs 3 ms, so
               // re-linting is cheaper than the bookkeeping and cannot be subtly wrong.
               if (view.isDestroyed) return;
@@ -216,7 +244,9 @@ export const GrammarCheck = Extension.create({
               }
               // Every checked block is reported, so a block that lost its last
               // finding loses its decoration too.
-              results.push({ block, lints: lints.filter((l) => !inForeignRun(doc, block.from + l.from, block.from + l.to)) });
+              batch.forEach(({ block, engine }, i) => {
+                results.push({ block, lints: lints[i].filter((l) => !inForeignRun(doc, block.from + l.from, block.from + l.to, engine)) });
+              });
             }
             // The dispatch also clears the dirty ranges the rebuild just consumed.
             if (results.length || rebuilt) view.dispatch(view.state.tr.setMeta(RESULTS_META, results));

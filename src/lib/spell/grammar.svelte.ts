@@ -1,12 +1,19 @@
-// Grammar checking through harper.js — a local Rust/WASM prose linter, English only.
+// Grammar checking through harper.js — a local Rust/WASM prose linter, English only —
+// and, for the other languages, an optional LanguageTool server (languageTool.ts).
 // A reactive singleton like storage/printMarkup.svelte.ts: the language picker flips it,
 // the grammarCheck extension reads it. Off by default; the binary is 16 MB.
 
-import type { DocumentLanguage } from '../storage/documentLanguage';
+import { hasGrammar, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
+import { hostGrammar } from '../storage/hostConfig.svelte';
+import { embedded } from '../embed/mode';
 import { reportLoadFailure } from '../utils/loadFailure';
 import { t } from '../i18n/i18n.svelte';
+import { GrammarServerError, LanguageToolClient, ltLanguage } from './languageTool';
 
 const KEY = 'edentext-grammar-check'; // app-wide, missing key = off
+// The user's LanguageTool server and whether it checks English too; absent at the defaults.
+const SERVER_KEY = 'edentext-grammar-server';
+export type GrammarServerSettings = { server: string; all: boolean };
 
 // A finding as plain data: Harper's Lint/Suggestion hold wasm pointers, and a
 // decoration spec has to outlive them.
@@ -26,6 +33,16 @@ let enabled = $state(localStorage.getItem(KEY) === 'true');
 let loading = $state(false);
 let linter: Linter | null = $state.raw(null);
 let code: DocumentLanguage = $state('');
+
+function loadServerSettings(): GrammarServerSettings {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SERVER_KEY) ?? 'null');
+    return { server: typeof raw?.server === 'string' ? raw.server : '', all: raw?.all === true };
+  } catch {
+    return { server: '', all: false };
+  }
+}
+let serverSettings = $state(loadServerSettings());
 
 // Harper's Dialect enum; importing it would pull the 16 MB module into the bundle.
 const DIALECT_AMERICAN = 0;
@@ -83,8 +100,11 @@ function load(): Promise<Linter | null> {
   return pending;
 }
 
+// With a server that checks every language, the 16 MB of Harper are never fetched.
+const harperNeeded = () => !(serverSettings.all && grammarServer());
+
 function ensureLoaded(): void {
-  if (linter || loading || !enabled) return;
+  if (linter || loading || !enabled || !harperNeeded()) return;
   loading = true;
   void load().then((l) => {
     loading = false;
@@ -122,7 +142,86 @@ export function grammarLanguage(): DocumentLanguage {
 }
 
 export function grammarReady(): boolean {
-  return enabled && linter !== null;
+  return enabled && (linter !== null || !harperNeeded());
+}
+
+/** The LanguageTool server in use: the installation's when it locks it, else the user's own, else the installation's. */
+export function grammarServer(): { address: string; installation: boolean } | null {
+  const host = hostGrammar();
+  const own = serverSettings.server.trim();
+  if (own && !host.locked) return { address: own, installation: false };
+  return host.server ? { address: host.server, installation: true } : null;
+}
+
+/** The server's host as the notices name it, e.g. `lt.example.org` or `localhost:8081`. */
+export function grammarServerHost(): string {
+  const address = grammarServer()?.address ?? '';
+  try { return new URL(address, document.baseURI).host || address; } catch { return address; }
+}
+
+export function grammarServerSettings(): GrammarServerSettings {
+  return serverSettings;
+}
+
+export function setGrammarServer(patch: Partial<GrammarServerSettings>): void {
+  serverSettings = { ...serverSettings, ...patch, server: (patch.server ?? serverSettings.server).trim() };
+  if (!embedded) {
+    if (!serverSettings.server && !serverSettings.all) localStorage.removeItem(SERVER_KEY);
+    else localStorage.setItem(SERVER_KEY, JSON.stringify(serverSettings));
+  }
+  ensureLoaded();
+  notify();
+}
+
+/** An embedding host changed the installation's server: check again with it. */
+export function hostGrammarChanged(): void {
+  ensureLoaded();
+  notify();
+}
+
+/** Which engine checks a language: 'harper', LanguageTool's language code, or null for none. */
+export function grammarEngine(lang: DocumentLanguage | undefined): string | null {
+  if (!lang || lang === NO_LANGUAGE) return null;
+  const remote = grammarServer() ? ltLanguage(lang) : undefined;
+  if (hasGrammar(lang) && !(remote && serverSettings.all)) return 'harper';
+  return remote ?? null;
+}
+
+/** Whether the grammar check can work on this language at all, for the toggles. */
+export function grammarAvailable(lang: DocumentLanguage): boolean {
+  return grammarEngine(lang) !== null;
+}
+
+let client: LanguageToolClient | null = null;
+let outageReported = false;
+
+/** The findings for several blocks, each with its engine key from `grammarEngine`.
+ *  Throws `GrammarServerError` while the server fails; the caller retries later. */
+export async function lintBlocks(items: { text: string; engine: string | null }[]): Promise<GrammarLint[][]> {
+  const out: GrammarLint[][] = items.map(() => []);
+  const remote: number[] = [];
+  for (let i = 0; i < items.length; i++) {
+    const { text, engine } = items[i];
+    if (engine === 'harper') out[i] = await lintText(text);
+    else if (engine) remote.push(i);
+  }
+  const server = grammarServer();
+  if (!remote.length || !server || !enabled) return out;
+  if (client?.address !== server.address) client = new LanguageToolClient(server.address);
+  try {
+    const found = await client.check(remote.map((i) => ({ text: items[i].text, lang: items[i].engine! })));
+    outageReported = false;
+    remote.forEach((i, j) => (out[i] = found[j].filter((l) => !ignored.has(`${l.message}\0${items[i].text.slice(l.from, l.to)}`))));
+  } catch (err) {
+    // One message per outage, not one per retry; a pause the server asked for is none.
+    if (!outageReported && !(err instanceof GrammarServerError && err.paused)) {
+      outageReported = true;
+      console.error('[grammar] LanguageTool server failed:', err);
+      void reportLoadFailure(t().dialogs.grammarServerFailed, err);
+    }
+    throw err instanceof GrammarServerError ? err : new GrammarServerError(String(err), 5000);
+  }
+  return out;
 }
 
 export function setGrammarLanguage(next: DocumentLanguage): void {

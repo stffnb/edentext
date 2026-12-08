@@ -8,7 +8,8 @@ vi.mock('../../src/lib/spell/grammar.svelte', () => ({
   grammarLanguage: () => 'en',
   subscribeGrammar: () => () => {},
   ignoreGrammar: () => {},
-  lintText: async () => [],
+  grammarEngine: () => null,
+  lintBlocks: async (items: unknown[]) => items.map(() => []),
 }));
 
 const { extensions } = await import('../../src/lib/editor/extensions');

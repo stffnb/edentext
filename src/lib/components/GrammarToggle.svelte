@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Editor } from '@tiptap/core';
-  import { codeForTag, documentLangs, hasGrammar, NO_LANGUAGE, westernCode, type DocumentLanguage } from '../storage/documentLanguage';
-  import { grammarEnabled, setGrammarEnabled, grammarLoading } from '../spell/grammar.svelte';
+  import { codeForTag, documentLangs, NO_LANGUAGE, westernCode, type DocumentLanguage } from '../storage/documentLanguage';
+  import { grammarEnabled, grammarEngine, grammarServerHost, setGrammarEnabled, grammarLoading } from '../spell/grammar.svelte';
   import { t } from '../i18n/i18n.svelte';
   import { uniformLanguage } from '../utils/selectionFormat';
 
@@ -13,7 +13,8 @@
     if (tag === null) return westernCode(value, other);
     return tag === '' ? NO_LANGUAGE : codeForTag(tag) ?? NO_LANGUAGE;
   });
-  let available = $derived(hasGrammar(language));
+  let engine = $derived(grammarEngine(language));
+  let available = $derived(engine !== null);
 </script>
 
 <!-- Beside the control that decides whether it is available: pick German and it
@@ -21,7 +22,7 @@
 <label
   class="gr-toggle"
   class:off={!available}
-  title={available ? t().grammar.hint : t().grammar.unavailable}
+  title={!available ? t().grammar.unavailable : engine === 'harper' ? t().grammar.hint : t().grammar.hintServer(grammarServerHost())}
 >
   <input
     type="checkbox"

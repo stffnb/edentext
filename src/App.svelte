@@ -82,7 +82,7 @@
   import { defaultDocumentLanguage, isAsianTag, loadDocumentLanguage, numberingScripts, loadDocumentLanguageOther, pickDocumentLanguage, saveDocumentLanguage, saveDocumentLanguageOther, odfFromLanguage, tagForLanguage, westernCode, spellAltCode, type DocumentLanguage } from './lib/storage/documentLanguage';
   import { setTableLanguage } from './lib/storage/tableOptions.svelte';
   import { spellController } from './lib/spell/controller';
-  import { setGrammarLanguage } from './lib/spell/grammar.svelte';
+  import { hostGrammarChanged, setGrammarLanguage } from './lib/spell/grammar.svelte';
   import LanguagePicker from './lib/components/LanguagePicker.svelte';
   import BusyIndicator, { type BusyTask } from './lib/components/BusyIndicator.svelte';
   import GrammarToggle from './lib/components/GrammarToggle.svelte';
@@ -2072,6 +2072,10 @@
     }
     if (s.ai !== undefined) setEmbedHostConfig('ai', s.ai);
     if (s.dictation !== undefined) setEmbedHostConfig('dictation', s.dictation);
+    if (s.grammar !== undefined) {
+      setEmbedHostConfig('grammar', s.grammar);
+      hostGrammarChanged();
+    }
     if (s.templates !== undefined) setEmbedHostConfig('templates', s.templates);
     if (typeof s.name === 'string') {
       // The file's name as the host keeps it, which is no edit of the document.

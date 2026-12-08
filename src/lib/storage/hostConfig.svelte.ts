@@ -5,12 +5,14 @@ import { embedded as isEmbedded } from '../embed/mode';
 
 export type HostAi = { enabled?: boolean; provider?: 'openai' | 'anthropic'; endpoint?: string; model?: string; contextTokens?: number; locked?: boolean };
 export type HostDictation = { enabled?: boolean; server?: string; model?: string; locked?: boolean; webSpeech?: boolean };
+/** A LanguageTool server for the grammar check (`spell/languageTool.ts`). */
+export type HostGrammar = { server?: string; locked?: boolean };
 /** A text, or one per language tag. */
 export type HostText = string | Record<string, string>;
 /** A template the installation offers: a file by address, or (embed only) its bytes. */
 export type HostTemplate = { id: string; name: HostText; description?: HostText; preview?: string; url?: string; bytes?: ArrayBuffer; fileName: string };
 export type HostTemplates = { enabled?: boolean; builtIn?: boolean; save?: boolean; items?: HostTemplate[] };
-type Sections = { ai: HostAi; dictation: HostDictation; templates: HostTemplates };
+type Sections = { ai: HostAi; dictation: HostDictation; grammar: HostGrammar; templates: HostTemplates };
 
 export const MAX_HOST_TEMPLATES = 50;
 const TEMPLATE_FILE = /\.(ott|odt|dotx|docx)$/i;
@@ -92,6 +94,7 @@ const FIELDS: { [S in keyof Sections]: Record<keyof Sections[S], Check> } = {
     contextTokens: (v) => (Number.isInteger(v) && (v as number) >= 2048 ? v : undefined),
   },
   dictation: { enabled: bool, locked: bool, webSpeech: bool, server: text, model: text },
+  grammar: { locked: bool, server: (v) => address(v) },
   templates: { enabled: bool, builtIn: bool, save: bool, items: templates },
 };
 
@@ -107,7 +110,7 @@ function section<S extends keyof Sections>(kind: S, raw: unknown, embed = false)
   return out as Sections[S];
 }
 
-const none = (): Sections => ({ ai: {}, dictation: {}, templates: {} });
+const none = (): Sections => ({ ai: {}, dictation: {}, grammar: {}, templates: {} });
 let file = $state<Sections>(none());
 let embed = $state<Sections>(none());
 
@@ -130,7 +133,7 @@ export async function loadHostConfig(): Promise<void> {
       .then((res) => (res.ok ? res.json() : null)));
     if (raw && typeof raw === 'object') {
       const obj = raw as Record<string, unknown>;
-      next = { ai: section('ai', obj.ai), dictation: section('dictation', obj.dictation), templates: section('templates', obj.templates) };
+      next = { ai: section('ai', obj.ai), dictation: section('dictation', obj.dictation), grammar: section('grammar', obj.grammar), templates: section('templates', obj.templates) };
     }
   } catch { /* no preset */ }
   file = next;
@@ -138,6 +141,7 @@ export async function loadHostConfig(): Promise<void> {
 
 export function hostAi(): HostAi { return { ...file.ai, ...embed.ai }; }
 export function hostDictation(): HostDictation { return { ...file.dictation, ...embed.dictation }; }
+export function hostGrammar(): HostGrammar { return { ...file.grammar, ...embed.grammar }; }
 
 export type TemplateOffer = { gallery: boolean; builtIn: boolean; items: HostTemplate[]; save: boolean };
 
