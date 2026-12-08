@@ -27,6 +27,13 @@ describe('hidden features', () => {
     for (const id of Object.values(FEATURE_COMMANDS).flat()) expect(ids).toContain(id);
   });
 
+  // A feature hides `<id>-<key>` too: only its control's own entries may be named so.
+  it('hides no command of another control by its id prefix', () => {
+    for (const id of Object.values(FEATURE_COMMANDS).flat()) {
+      expect(RIBBON_COMMANDS.filter((c) => c.id.startsWith(`${id}-`) && c.via !== id).map((c) => c.id), id).toEqual([]);
+    }
+  });
+
   it('keeps every hidden feature out of the search and the assistant by default', () => {
     setHostFeatures([]);
     const found = searchable();

@@ -58,7 +58,7 @@ export const ISLAND_PLACE: Record<string, { tab: Category | null; via?: string }
 // In front of or behind the text is the frame toolbar's wrap menu there, not its order menu.
 export const RIBBON_ONLY = new Set(['order-textFront', 'order-textBehind', 'tableDelete', 'tableSelect', 'tableMove','shapeWidth', 'shapeHeight', 'shapeRotation', 'borderDash', 'tableWidth', 'tableIndent', 'rowHeight', 'columnWidth',
   'pictureCorrections', 'pictureTransparency', 'picture-brightness', 'picture-contrast', 'picture-transparency', 'picture-colorMode', 'picture-borderColor', 'picture-borderWidth', 'picture-borderDash', 'picture-shadow',
-  'shapeGradient', 'shapeAltText', 'shapeTextDirection', 'shapeAlignText', 'shape-flipVertical', 'shape-flipHorizontal', 'shapeArrows', 'shapeTransparency', 'shapeShadow', 'shapePadding', 'shapeGrow']);
+  'shapeGradient', 'shapeAltText', 'shapeTextDirection', 'shapeAlignText', 'shapeFlip-flipVertical', 'shapeFlip-flipHorizontal', 'shapeArrows', 'shapeTransparency', 'shapeShadow', 'shapePadding', 'shapeGrow']);
 
 /** The control that opens a command's menu in the island, if it sits in one: a style
  *  in the first row's gallery, an alignment or text direction in the alignment menu. */

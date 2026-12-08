@@ -528,7 +528,7 @@
             ]} />
             <hr />
             {#each [['flipVertical', 'flipV'], ['flipHorizontal', 'flipH']] as const as [key, attr] (key)}
-              <button role="menuitemcheckbox" aria-checked={!!box?.[attr]} class:selected={!!box?.[attr]} data-cmd={`shape-${key}`} disabled={!box || !isLine}
+              <button role="menuitemcheckbox" aria-checked={!!box?.[attr]} class:selected={!!box?.[attr]} data-cmd={`shapeFlip-${key}`} disabled={!box || !isLine}
                 title={isLine ? t().image[key] : t().textBox.flipLinesOnly} onclick={() => setBox({ [attr]: !box?.[attr] })}>
                 <Icon name={key} size={16} />{t().image[key]}
               </button>
