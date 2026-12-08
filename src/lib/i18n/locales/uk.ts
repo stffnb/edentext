@@ -1068,6 +1068,7 @@ const uk: Messages = {
     transparencyMenu: 'Прозорість',
     pictureBorder: 'Межа зображення',
     sizeOptions: 'Параметри розміру',
+    moreOptions: 'Інші параметри зображення',
   },
   textBox: {
     toolbar: 'Параметри текстового поля',

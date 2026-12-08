@@ -299,7 +299,7 @@
               <Icon name="update" size={16} />{t().image.resetPicture}
             </button>
             <button role="menuitem" data-cmd="picture-originalSize" disabled={!pic} onclick={() => { closeMenu(); resetPicture(editor, true); }}>
-              <Icon name="zoomReset" size={16} />{t().image.resetPictureSize}
+              <Icon name="originalSize" size={16} />{t().image.resetPictureSize}
             </button>
           </div>
         {/if}

@@ -1057,6 +1057,7 @@ const it: Messages = {
     transparencyMenu: 'Trasparenza',
     pictureBorder: 'Bordo immagine',
     sizeOptions: 'Opzioni dimensioni',
+    moreOptions: 'Altre opzioni dell’immagine',
   },
   textBox: {
     toolbar: 'Opzioni casella di testo',

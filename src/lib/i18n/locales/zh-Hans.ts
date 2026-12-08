@@ -1058,6 +1058,7 @@ const zhHans: Messages = {
     transparencyMenu: '透明度',
     pictureBorder: '图片边框',
     sizeOptions: '大小选项',
+    moreOptions: '更多图片选项',
   },
   textBox: {
     toolbar: '文本框选项',

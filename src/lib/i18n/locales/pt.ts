@@ -1057,6 +1057,7 @@ const pt: Messages = {
     transparencyMenu: 'Transparência',
     pictureBorder: 'Contorno da imagem',
     sizeOptions: 'Opções de tamanho',
+    moreOptions: 'Mais opções de imagem',
   },
   textBox: {
     toolbar: 'Opções da caixa de texto',

@@ -1059,6 +1059,7 @@ const zhHant: Messages = {
     transparencyMenu: '透明度',
     pictureBorder: '圖片框線',
     sizeOptions: '大小選項',
+    moreOptions: '更多圖片選項',
   },
   textBox: {
     toolbar: '文字方塊選項',

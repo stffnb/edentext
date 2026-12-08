@@ -1060,6 +1060,7 @@ const ja: Messages = {
     transparencyMenu: '透明度',
     pictureBorder: '図の枠線',
     sizeOptions: 'サイズのオプション',
+    moreOptions: 'その他の図のオプション',
   },
   textBox: {
     toolbar: 'テキスト ボックスのオプション',

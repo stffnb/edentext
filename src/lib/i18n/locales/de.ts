@@ -1059,6 +1059,7 @@ const de: Messages = {
     transparencyMenu: 'Transparenz',
     pictureBorder: 'Bildrahmen',
     sizeOptions: 'Größenoptionen',
+    moreOptions: 'Weitere Bildoptionen',
   },
   textBox: {
     toolbar: 'Textfeld-Optionen',

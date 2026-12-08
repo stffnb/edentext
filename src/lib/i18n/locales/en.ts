@@ -1067,6 +1067,7 @@ const en = {
     transparencyMenu: 'Transparency',
     pictureBorder: 'Picture border',
     sizeOptions: 'Size options',
+    moreOptions: 'More picture options',
   },
   textBox: {
     toolbar: 'Text box options',

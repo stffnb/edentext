@@ -1061,6 +1061,7 @@ const ko: Messages = {
     transparencyMenu: '투명도',
     pictureBorder: '그림 테두리',
     sizeOptions: '크기 옵션',
+    moreOptions: '추가 그림 옵션',
   },
   textBox: {
     toolbar: '텍스트 상자 옵션',

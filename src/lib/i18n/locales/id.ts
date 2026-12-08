@@ -1056,6 +1056,7 @@ const id: Messages = {
     transparencyMenu: 'Transparansi',
     pictureBorder: 'Batas gambar',
     sizeOptions: 'Opsi ukuran',
+    moreOptions: 'Opsi gambar lainnya',
   },
   textBox: {
     toolbar: 'Opsi kotak teks',

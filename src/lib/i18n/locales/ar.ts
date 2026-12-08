@@ -1077,6 +1077,7 @@ const ar: Messages = {
     transparencyMenu: 'الشفافية',
     pictureBorder: 'حد الصورة',
     sizeOptions: 'خيارات الحجم',
+    moreOptions: 'خيارات صورة إضافية',
   },
   textBox: {
     toolbar: 'خيارات مربع النص',

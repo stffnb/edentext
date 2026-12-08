@@ -1067,6 +1067,7 @@ const fr: Messages = {
     transparencyMenu: 'Transparence',
     pictureBorder: 'Bordure de l\'image',
     sizeOptions: 'Options de taille',
+    moreOptions: 'Plus d’options d’image',
   },
   textBox: {
     toolbar: 'Options de la zone de texte',

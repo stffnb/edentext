@@ -1068,6 +1068,7 @@ const el: Messages = {
     transparencyMenu: 'Διαφάνεια',
     pictureBorder: 'Περίγραμμα εικόνας',
     sizeOptions: 'Επιλογές μεγέθους',
+    moreOptions: 'Περισσότερες επιλογές εικόνας',
   },
   textBox: {
     toolbar: 'Επιλογές πλαισίου κειμένου',

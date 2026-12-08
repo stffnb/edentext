@@ -1068,6 +1068,7 @@ const ru: Messages = {
     transparencyMenu: 'Прозрачность',
     pictureBorder: 'Граница рисунка',
     sizeOptions: 'Параметры размера',
+    moreOptions: 'Другие параметры изображения',
   },
   textBox: {
     toolbar: 'Параметры надписи',

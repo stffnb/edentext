@@ -170,6 +170,8 @@ export const STROKED = {
   // A picture's adjustments: a sun half shaded (brightness, contrast), a palette, a checkerboard.
   pictureCorrections: ['M8 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', 'M8 5a3 3 0 0 1 0 6z',
     'M8 1v1.75M8 13.25V15M1 8h1.75M13.25 8H15M3.05 3.05l1.24 1.24M11.71 11.71l1.24 1.24M3.05 12.95l1.24-1.24M11.71 4.29l1.24-1.24'],
+  // A picture between the corner marks of its own size.
+  originalSize: ['M5.25 5.25h5.5v5.5h-5.5z', 'M2 5.5V2h3.5M10.5 2H14v3.5M14 10.5V14h-3.5M5.5 14H2v-3.5'],
   pictureColor: ['M8 1.75a6.25 6.25 0 0 0 0 12.5c1.1 0 1.6-.7 1.6-1.4 0-.9-.9-1.3-.9-2.1 0-.8.7-1.3 1.5-1.3h1.8a2.25 2.25 0 0 0 2.25-2.25C14.25 4.2 11.45 1.75 8 1.75z',
     'M4.9 8.7a.9.9 0 1 0 0-1.8.9.9 0 0 0 0 1.8z', 'M6.7 5.5a.9.9 0 1 0 0-1.8.9.9 0 0 0 0 1.8z', 'M10.2 5.3a.9.9 0 1 0 0-1.8.9.9 0 0 0 0 1.8z'],
   pictureTransparency: ['M2.5 2.5h11v11h-11z'],

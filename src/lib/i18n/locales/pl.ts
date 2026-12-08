@@ -1073,6 +1073,7 @@ const pl: Messages = {
     transparencyMenu: 'Przezroczystość',
     pictureBorder: 'Obramowanie obrazu',
     sizeOptions: 'Opcje rozmiaru',
+    moreOptions: 'Więcej opcji obrazu',
   },
   textBox: {
     toolbar: 'Opcje pola tekstowego',
