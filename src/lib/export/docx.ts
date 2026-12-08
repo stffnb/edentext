@@ -3093,7 +3093,7 @@ function applyDocVarsDocx(bytes: Uint8Array, props: DocProperties): Uint8Array {
   const settings = files['word/settings.xml'];
   if (!settings) return bytes;
   const vars = props.variables.map((v) => `<w:docVar w:name="${escapeXml(v.name)}" w:val="${escapeXml(v.value)}"/>`).join('');
-  files['word/settings.xml'] = strToU8(strFromU8(settings).replace('</w:settings>', `<w:docVars>${vars}</w:docVars></w:settings>`));
+  files['word/settings.xml'] = strToU8(strFromU8(settings).replace('</w:settings>', () => `<w:docVars>${vars}</w:docVars></w:settings>`));
   return zipSync(files);
 }
 
@@ -3193,9 +3193,9 @@ function applyEmbeddedFontsDocx(bytes: Uint8Array, fonts: EmbeddedFont[]): Uint8
     const quoted = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const empty = new RegExp(`<w:font w:name="${quoted}"([^>]*)/>`);
     const open = new RegExp(`(<w:font w:name="${quoted}"[^>]*>[\\s\\S]*?)</w:font>`);
-    if (empty.test(table)) table = table.replace(empty, `<w:font w:name="${name}"$1>${xml}</w:font>`);
-    else if (open.test(table)) table = table.replace(open, `$1${xml}</w:font>`);
-    else table = table.replace('</w:fonts>', `<w:font w:name="${name}">${xml}</w:font></w:fonts>`);
+    if (empty.test(table)) table = table.replace(empty, (_m, attrs: string) => `<w:font w:name="${name}"${attrs}>${xml}</w:font>`);
+    else if (open.test(table)) table = table.replace(open, (_m, head: string) => `${head}${xml}</w:font>`);
+    else table = table.replace('</w:fonts>', () => `<w:font w:name="${name}">${xml}</w:font></w:fonts>`);
   }
   files['word/fontTable.xml'] = strToU8(table);
   files[relsPath] = strToU8(rels.replace('</Relationships>', added.join('') + '</Relationships>'));
@@ -3501,7 +3501,7 @@ function applyNoteBookmarksDocx(bytes: Uint8Array): Uint8Array {
     const run = `<w:r>(?:(?!</w:r>)[\\s\\S])*?<w:${note.kind}Ref/>(?:(?!</w:r>)[\\s\\S])*?</w:r>`;
     files[path] = strToU8(strFromU8(files[path]).replace(
       new RegExp(`(<w:${note.kind} w:id="${note.id}"[^>]*>[\\s\\S]*?)(${run})`),
-      `$1<w:bookmarkStart w:id="${bm}" w:name="${escapeXml(name)}"/>$2<w:bookmarkEnd w:id="${bm}"/>`));
+      (_m, before: string, ref: string) => `${before}<w:bookmarkStart w:id="${bm}" w:name="${escapeXml(name)}"/>${ref}<w:bookmarkEnd w:id="${bm}"/>`));
   }
   const out: Record<string, [Uint8Array, { level: 6 }]> = {};
   for (const [path, data] of Object.entries(files)) out[path] = [data, { level: 6 }];

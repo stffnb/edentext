@@ -812,11 +812,11 @@ function applyForeignFields(odtBytes: Uint8Array, fields: ForeignFieldExport[]):
   DECL_ORDER.forEach((kind, i) => {
     const own = [...decls].filter(([k]) => k.startsWith(`${kind}:`)).map(([, d]) => d).join('');
     if (!own) return;
-    if (content.includes(`<text:${kind}-decls>`)) { content = content.replace(`<text:${kind}-decls>`, `<text:${kind}-decls>${own}`); return; }
+    if (content.includes(`<text:${kind}-decls>`)) { content = content.replace(`<text:${kind}-decls>`, (tag) => `${tag}${own}`); return; }
     // After the containers ODF orders before this one, else at the start of office:text.
     const before = DECL_ORDER.slice(0, i).reverse().map((k) => `</text:${k}-decls>`).find((tag) => content.includes(tag));
     const at = before ?? '<office:text>';
-    content = content.replace(at, `${at}<text:${kind}-decls>${own}</text:${kind}-decls>`);
+    content = content.replace(at, () => `${at}<text:${kind}-decls>${own}</text:${kind}-decls>`);
   });
   files['content.xml'] = strToU8(content);
   return rezipOdt(files);
@@ -1114,10 +1114,9 @@ function applyRevisions(odtBytes: Uint8Array, list: Map<string, RevisionExport>,
       : `<text:insertion>${info(r)}</text:insertion>`;
     return `<text:changed-region xml:id="${ct}" text:id="${ct}">${body}</text:changed-region>`;
   }).join('');
-  content = content.replace(
-    /(<office:text\b[^>]*>)/,
-    `$1<text:tracked-changes text:track-changes="${recording}">${regions}</text:tracked-changes>`,
-  );
+  // A function, so a `$` in the deleted text or an author's name is no replacement pattern.
+  content = content.replace(/<office:text\b[^>]*>/,
+    (tag) => `${tag}<text:tracked-changes text:track-changes="${recording}">${regions}</text:tracked-changes>`);
   content = ensureDcNamespace(content);
 
   files['content.xml'] = strToU8(content);
@@ -1195,8 +1194,8 @@ function applySequenceFields(odtBytes: Uint8Array, fields: SequenceExport[]): Ui
   const decls = [...used].map(([n, f]) => `<text:sequence-decl text:display-outline-level="${f.chapterLevel}" text:name="${escapeXml(n)}"`
     + `${f.chapterLevel ? ` text:separator="${escapeXml(f.chapterSep)}"` : ''}/>`).join('');
   content = /<text:sequence-decls>/.test(content)
-    ? content.replace('<text:sequence-decls>', `<text:sequence-decls>${decls}`)
-    : content.replace('<office:text>', `<office:text><text:sequence-decls>${decls}</text:sequence-decls>`);
+    ? content.replace('<text:sequence-decls>', (tag) => `${tag}${decls}`)
+    : content.replace('<office:text>', (tag) => `${tag}<text:sequence-decls>${decls}</text:sequence-decls>`);
 
   files['content.xml'] = strToU8(content);
   return rezipOdt(files);

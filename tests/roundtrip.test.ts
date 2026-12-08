@@ -2611,7 +2611,8 @@ describe('Leg 23: recorded revisions', () => {
     T('Der '),
     T('NEUER TEXT ', rev('insertion', 'r1')),
     T('unveraenderte S'),
-    T('atz bleib', rev('deletion', 'r2')),
+    // String.replace's own patterns in the deleted text: the registry is spliced in.
+    T('atz $1$& bleib', rev('deletion', 'r2')),
     T('t stehen.'),
   )] };
   const runs = (back: N) => back.content[0].content.map(
@@ -2628,12 +2629,12 @@ describe('Leg 23: recorded revisions', () => {
       content.match(/<text:p[^>]*>[\s\S]*?<\/text:p>/g)?.slice(-1));
     // ODF keeps a deletion's text in the registry, never inline.
     check('deletion lifted out', content.includes('<text:change text:change-id="ct2"/>')
-      && !/<text:p text:style-name="Standard">Der [\s\S]*?atz bleib/.test(content),
+      && !/<text:p text:style-name="Standard">Der [\s\S]*?atz \$1\$& bleib/.test(content),
       content.match(/<text:deletion>[\s\S]*?<\/text:deletion>/)?.[0]);
     // dc:creator needs its prefix declared or LibreOffice drops the change-info.
     check('dc namespace declared', content.includes('xmlns:dc='));
     check('round-trips', runs(importOdt(bytes).content as N)
-      === 'Der | NEUER TEXT |insertion unveraenderte S| atz bleib|deletion t stehen.|',
+      === 'Der | NEUER TEXT |insertion unveraenderte S| atz $1$& bleib|deletion t stehen.|',
       runs(importOdt(bytes).content as N));
   });
 
@@ -2641,10 +2642,10 @@ describe('Leg 23: recorded revisions', () => {
     const bytes = await buildDocx(doc, margins, 'portrait');
     const xml = strFromU8(unzipSync(bytes)['word/document.xml']);
     check('w:ins emitted', /<w:ins [^>]*w:author="Steffen"/.test(xml), xml.match(/<w:ins [^>]*>/g));
-    check('w:del keeps its text', xml.includes('<w:delText') && xml.includes('atz bleib'),
+    check('w:del keeps its text', xml.includes('<w:delText') && xml.includes('atz $1$&amp; bleib'),
       xml.match(/<w:del [\s\S]*?<\/w:del>/)?.[0]);
     check('round-trips', runs(importDocx(bytes).content as N)
-      === 'Der | NEUER TEXT |insertion unveraenderte S| atz bleib|deletion t stehen.|',
+      === 'Der | NEUER TEXT |insertion unveraenderte S| atz $1$& bleib|deletion t stehen.|',
       runs(importDocx(bytes).content as N));
   });
 

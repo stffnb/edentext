@@ -22,9 +22,10 @@ export const int = (r: Rng, min: number, max: number) => min + Math.floor(r() * 
 export const maybe = (r: Rng, p: number) => r() < p;
 const GAP4 = { top: 0.25, right: 0.5, bottom: 0.4, left: 0.5 };
 
-// XML-hostile characters, umlauts, an astral-plane glyph and a tab on purpose.
+// XML-hostile characters, umlauts, an astral-plane glyph, a tab and String.replace's
+// own patterns ($1, $&) on purpose.
 const WORDS = ['Lorem', 'ipsum', 'Größe', 'fünf', 'a&b', '<tag>', '"quote"', "it's",
-  '€42', '🙂ok', 'x\ty', 'dolor', 'sit'] as const;
+  '$1€42$&', '🙂ok', 'x\ty', 'dolor', 'sit'] as const;
 
 // A heading run must not carry marks equal to the heading defaults (bold, italic on
 // levels 4/6, Arial, the level's size) — both importers suppress default-equal values,
