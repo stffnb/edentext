@@ -130,6 +130,8 @@ type Ctx = {
   pageRtl: boolean;
   // Whether a paragraph declaring no direction takes the section's; see sectionDirOnly.
   sectionDir: boolean;
+  // Whether the producer marks an item's further paragraph with numId 0; see continuedLevel.
+  furtherMarked: boolean;
   // Word's document-wide automatic hyphenation: a paragraph can only turn it off.
   hyphenate: boolean;
   // settings.xml m:defJc: where a math paragraph without its own m:jc stands.
@@ -355,7 +357,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   const contentWidthCm = sectionContentWidthCm(sectPr);
   const leftMarginCm = twipToCm(sideMarginsTw(sectPr).left);
   const rightMarginCm = twipToCm(sideMarginsTw(sectPr).right);
-  const ctx: Ctx = { styles, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), warnings, files, rels: parseRels(files['word/_rels/document.xml.rels']), imageCache: new Map(), convertedImages, listCounters: new Map(), listOverridden: new Set(), headingNumPr: new Map(), bodyNumLevels: new Set(), usedListStyles: new Map(), contentWidthCm, leftMarginCm, rightMarginCm, ...sectionHeightsCm(sectPr), pageRtl: sectPrRtl(sectPr), sectionDir: sectionDirOnly(files, styles), mainLang: docLangs.main, hyphenate: docSetting(files, 'autoHyphenation'), mathJc: docMathJc(files), cellSpacing: {}, compatMode: wordCompatMode(files), accents: themeAccents(themeDoc), themeColors: theme, themeLineWidths: Array.from(themeDoc?.getElementsByTagNameNS(A, 'lnStyleLst')[0]?.children ?? [], (ln) => (Number(ln.getAttribute('w')) || 12700) / 12700), openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentDefs: docxComments(files), moveNames: moveNames(body), bibSources: docxSources(files), citationStyle: docxCitationStyle(files), notes: [], noteParts: {
+  const ctx: Ctx = { styles, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), warnings, files, rels: parseRels(files['word/_rels/document.xml.rels']), imageCache: new Map(), convertedImages, listCounters: new Map(), listOverridden: new Set(), headingNumPr: new Map(), bodyNumLevels: new Set(), usedListStyles: new Map(), contentWidthCm, leftMarginCm, rightMarginCm, ...sectionHeightsCm(sectPr), pageRtl: sectPrRtl(sectPr), sectionDir: sectionDirOnly(files, styles), furtherMarked: furtherMarked(files), mainLang: docLangs.main, hyphenate: docSetting(files, 'autoHyphenation'), mathJc: docMathJc(files), cellSpacing: {}, compatMode: wordCompatMode(files), accents: themeAccents(themeDoc), themeColors: theme, themeLineWidths: Array.from(themeDoc?.getElementsByTagNameNS(A, 'lnStyleLst')[0]?.children ?? [], (ln) => (Number(ln.getAttribute('w')) || 12700) / 12700), openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentDefs: docxComments(files), moveNames: moveNames(body), bibSources: docxSources(files), citationStyle: docxCitationStyle(files), notes: [], noteParts: {
     footnote: noteParts(files, 'footnotes', 'footnote'),
     endnote: noteParts(files, 'endnotes', 'endnote'),
   }, noteBookmarks: new Map() };
@@ -1090,7 +1092,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
       }
       const src = tailKept ? tail! : el;
       const num = paragraphNum(src, ctx);
-      const continued = num ? -1 : continuedLevel(src, stack);
+      const continued = num ? -1 : continuedLevel(src, stack, ctx.furtherMarked);
       if (num) {
         breakPending = false; // a break before a list item can't be modeled; drop it
         const para = splitParaAtPageBreaks(convertParagraph(src, ctx, 'list', boldByDefault), 'list').blocks[0];
@@ -1252,8 +1254,11 @@ function nextListNumber(ctx: Ctx, numId: number, ilvl: number): number {
 }
 
 // The open list level whose item text a paragraph's own left indent lines up with, as
-// LibreOffice (numId 0) and this editor write an item's further paragraphs; -1 = none.
-function continuedLevel(el: Element, stack: { textTwip: number | null }[]): number {
+// LibreOffice and this editor write an item's further paragraphs; -1 = none. Both also
+// give it numId 0, so from them a plain paragraph indented alike stays out (`marked`).
+function continuedLevel(el: Element, stack: { textTwip: number | null }[], marked: boolean): number {
+  const numId = fc(fc(fc(el, 'pPr'), 'numPr'), 'numId');
+  if (marked && !(numId && wVal(numId) === '0')) return -1;
   const ind = fc(fc(el, 'pPr'), 'ind');
   const left = ind ? intAttr(ind, W, 'left') ?? intAttr(ind, W, 'start') : null;
   if (left == null || (intAttr(ind!, W, 'hanging') ?? 0) !== 0 || (intAttr(ind!, W, 'firstLine') ?? 0) !== 0) return -1;
@@ -5505,6 +5510,15 @@ function docxLineNumbering(sectPr: Element | null): LineNumbering {
 function sectPrRtl(sectPr: Element | null): boolean {
   const b = fc(sectPr, 'bidi');
   return !!b && onOff(b);
+}
+
+// LibreOffice and this editor (whose docProps/app.xml names no application, see below)
+// write an item's further paragraph with numId 0; other producers indent it alone.
+function furtherMarked(files: Record<string, Uint8Array>): boolean {
+  const app = files['docProps/app.xml'];
+  if (!app) return false;
+  const name = /<(?:\w+:)?Application\b[^>]*>([^<]*)/.exec(strFromU8(app));
+  return !name || /^LibreOffice/.test(name[1]);
 }
 
 // A file of this editor whose document defaults name no direction carries the page's on

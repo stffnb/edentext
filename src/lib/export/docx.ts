@@ -393,6 +393,8 @@ const INDC = '\uE025';
 const DCAP = '\uE040';
 // Marks a paragraph that turns its style's page break before off: <w:pageBreakBefore w:val="0"/>.
 const NOPGB = '\uE041';
+// Marks a list item's further paragraph: numId 0, as LibreOffice writes one (import: continuedLevel).
+const FURTHER = '\uE042';
 
 // Wraps a picture's crop in its name (docPr); the docx package writes an empty
 // <a:srcRect/>, which a post-pack pass fills from it. Its colour mode rides the same way.
@@ -1990,11 +1992,15 @@ function txbxListXml(
   let out = '';
   for (const item of node.content ?? []) {
     if (item.type !== 'listItem') continue;
+    let numbered = false;
     for (const child of item.content ?? []) {
       if (child.type === 'bulletList' || child.type === 'orderedList') {
         out += txbxListXml(child, depth + 1, parts, def, chained, cChild);
       } else if (child.type === 'paragraph' || child.type === 'heading') {
-        out += txbxParagraphXml(child, parts, 0, numPr);
+        // A further paragraph stands at the item's text, unnumbered, as in the body.
+        out += numbered ? txbxParagraphXml(child, parts, cmToTwip((depth + 1) * LIST_LEFT_STEP_CM), FURTHER_NUMPR)
+          : txbxParagraphXml(child, parts, 0, numPr);
+        numbered = true;
       }
     }
   }
@@ -3599,6 +3605,8 @@ function applyBidiDocx(bytes: Uint8Array): Uint8Array {
   return zipSync(out);
 }
 
+const FURTHER_NUMPR = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="0"/></w:numPr>';
+
 // Paragraph flags the docx package does not expose, each with the w:pPr children that
 // follow it in CT_PPrBase — Word's schema is a sequence, so it goes in before the first.
 const PPR_TAIL = 'spacing|ind|contextualSpacing|mirrorIndents|suppressOverlap|jc|textDirection|textAlignment|textboxTightWrap|outlineLvl|divId|cnfStyle|rPr|sectPr';
@@ -3606,6 +3614,8 @@ const PPR_FLAGS = [
   { mark: NOHYP, xml: '<w:suppressAutoHyphens/>',
     before: new RegExp(`<w:(kinsoku|wordWrap|overflowPunct|topLinePunct|autoSpace|bidi|adjustRightInd|snapToGrid|${PPR_TAIL})\\b`) },
   { mark: NOSNAP, xml: '<w:snapToGrid w:val="0"/>', before: new RegExp(`<w:(${PPR_TAIL})\\b`) },
+  { mark: FURTHER, xml: FURTHER_NUMPR,
+    before: new RegExp(`<w:(suppressLineNumbers|pBdr|shd|tabs|suppressAutoHyphens|kinsoku|wordWrap|overflowPunct|topLinePunct|autoSpace|bidi|adjustRightInd|snapToGrid|${PPR_TAIL})\\b`) },
   { mark: NOPGB, xml: '<w:pageBreakBefore w:val="0"/>',
     before: new RegExp(`<w:(framePr|widowControl|numPr|suppressLineNumbers|pBdr|shd|tabs|suppressAutoHyphens|kinsoku|wordWrap|overflowPunct|topLinePunct|autoSpace|bidi|adjustRightInd|snapToGrid|${PPR_TAIL})\\b`) },
 ];
@@ -3796,7 +3806,7 @@ function spacingOf(attrs: TiptapNode['attrs']): ISpacingProperties | undefined {
 }
 
 
-type ParaOpts = { numbering?: { reference: string; level: number; instance?: number }; indentLeftTwip?: number; force?: TextProps; inCell?: boolean };
+type ParaOpts = { numbering?: { reference: string; level: number; instance?: number }; indentLeftTwip?: number; force?: TextProps; inCell?: boolean; further?: boolean };
 
 // Paragraph background ("colored field") → w:shd; per-side borders ("rule line") → w:pBdr.
 function paraShadingOf(attrs: TiptapNode['attrs']) {
@@ -3920,6 +3930,7 @@ function paragraphToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph {
       ...(attrs.noHyphenation === true ? [new TextRun(NOHYP)] : []),
       ...(attrs.snapToGrid === false ? [new TextRun(NOSNAP)] : []),
       ...(attrs.breakBefore === 'none' ? [new TextRun(NOPGB)] : []),
+      ...(opts.further ? [new TextRun(FURTHER)] : []),
       ...(indChars ? [new TextRun(`${INDC}${indChars}${INDC}`)] : []),
       ...(typeof attrs.dropCapFrame === 'string' ? [new TextRun(`${DCAP}${attrs.dropCapFrame}${DCAP}`)] : []),
       ...(attrs.breakBefore === 'column' ? [new ColumnBreak()] : []),
@@ -4000,7 +4011,7 @@ function listToParagraphs(
           out.push(...paragraphsToDocx(child, { numbering: { reference, level: depth, instance } }));
           numberedFirst = true;
         } else {
-          out.push(...paragraphsToDocx(child, { indentLeftTwip: levelLeftTwip }));
+          out.push(...paragraphsToDocx(child, { indentLeftTwip: levelLeftTwip, further: true }));
         }
       }
     }

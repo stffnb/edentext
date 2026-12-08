@@ -105,10 +105,11 @@ style carries, or unnamed (`isChapterList`). LibreOffice's bullet on a heading p
 the automatic style alone, and that heading stays a heading in the item. A numbered list of
 headings alone, with no numbering on their style, still reads as chapter numbering.
 
-DOCX has no further paragraph of a list item. LibreOffice writes one with `w:numId="0"` and this
-editor without numbering, both indented to the item's text; an unnumbered paragraph whose left
-indent meets an open level's text start (±10 twips, no hang) joins that level's last item
-(`continuedLevel`).
+DOCX has no further paragraph of a list item. LibreOffice and this editor write one with
+`w:numId="0"`, indented to the item's text; other producers indent it alone. A paragraph whose
+left indent meets an open level's text start (±10 twips, no hang) joins that level's last item
+(`continuedLevel`); from the first two only with numId 0, since both write a body paragraph
+that happens to stand there plainly (`furtherMarked`, told by docProps/app.xml).
 
 A nonzero `w:beforeLines`/`w:afterLines` wins over `w:before`/`w:after`, as in Word, at 12pt a
 line. LibreOffice keeps the twips when both are written, which WPS does (`w:after="0"
