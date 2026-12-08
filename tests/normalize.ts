@@ -10,7 +10,7 @@ const ORDERED_DEFAULTS: Record<string, unknown> = {
   listStyleType: 'decimal', start: 1, rowHeight: null, colspan: 1, rowspan: 1,
   type: null, level: undefined, rotation: 0, wrap: 'inline',
   shapeKind: 'textbox', fillColor: '#FFFFFF', strokeColor: '#000000', strokeWidthPt: 1,
-  fixed: false, key1: '',
+  fixed: false, locked: false, key1: '',
   joinPrev: false, // pageBreaks.ts's split marker; the export merges the halves
   marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0, // a table's, once a command has touched them
   alt: '', inFront: false, paddingCm: 0.15, flipV: false, flipH: false, textVertical: false, textVAlign: 'top', // the editor's own picture and box defaults
