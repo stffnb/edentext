@@ -108,6 +108,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('insert', 'pictureFromUrl', (m) => m.image.fromUrl),
   c('insert', 'textBox', (m) => m.ribbon.textBox),
   c('insert', 'shapes', (m) => m.ribbon.shapes),
+  c('insert', 'wordArt', (m) => m.ribbon.wordArt),
   c('insert', 'chart', (m) => m.chart.button),
   c('insert', 'link', (m) => m.ribbon.link),
   c('insert', 'bookmark', (m) => m.ribbon.bookmark),
@@ -319,6 +320,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('shapeFormat', 'shapeArrows', (m) => m.textBox.arrowHeads),
   c('shapeFormat', 'verticalText', (m) => m.textBox.verticalText),
   c('shapeFormat', 'verticalTextUp', (m) => m.textBox.verticalTextUp),
+  c('shapeFormat', 'textWarp', (m) => m.textBox.textWarp),
   ...(['Top', 'Middle', 'Bottom'] as const).map((k) => c('shapeFormat', `textAlign-${k}`, (m) => m.textBox[`vAlign${k}`])),
 
   c('headerFooter', 'hfPageCount', (m) => m.hf.pageCount),

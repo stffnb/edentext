@@ -9,6 +9,7 @@
   import CaptionDialog from '../../CaptionDialog.svelte';
   import { MIN_SIZE_PX, cropOf, isCropping, wrapGap, type WrapGap, type WrapMode } from '../../../editor/extensions/image';
   import { asOpacity, isLineKind, type StrokeDash } from '../../../utils/shapes';
+  import { DRAWN_WARPS, fontworkScale, isDrawnWarp, type TextWarp } from '../../../utils/textWarp';
   import { asLevel, asPictureBorder, asPictureOpacity, asPictureShadow, PICTURE_SHADOW, type PictureBorder } from '../../../utils/pictureLook';
   import { parseDecimal } from '../../../i18n/number';
   import { lengthAttrs, parseLength, withUnit } from '../../../i18n/lengthUnit.svelte';
@@ -113,6 +114,14 @@
   // A box's own fill effects and inner margin, read off the box as the selection stands.
   const box = $derived(which === 'shape' && place?.node.type.name === 'textBox' ? place.node.attrs : null);
   const setBox = (attrs: Record<string, unknown>) => editor?.chain().focus().setTextBoxAttrs(attrs).run();
+  const textWarp = $derived((box?.textWarp ?? null) as TextWarp | null);
+  // An arch or a circle needs a box tall enough to bend in: one flatter than its warp's
+  // own proportion grows to it, as both word processors' presets come.
+  const warpAttrs = (w: TextWarp | null) => {
+    const wide = typeof box?.width === 'number' ? box.width : 0, high = typeof box?.height === 'number' ? box.height : 0;
+    const ratio = w === 'textCircle' ? 1 : w && fontworkScale(w) === 'shape' ? 0.5 : 0;
+    return { textWarp: w, ...(ratio && high < wide * ratio ? { height: Math.round(wide * ratio) } : {}) };
+  };
   const headChoices = $derived(shapeHeadChoices(box));
   const boxTransparency = $derived(Math.round((1 - (asOpacity(box?.fillOpacity) ?? 1)) * 100));
   const setBoxNumber = (key: 'padding' | 'transparency', raw: string) => {
@@ -438,6 +447,14 @@
         <span>{withUnit(t().toolbarExpanded.hfField(t().textBox.padding))}</span>
         <input type="number" {...lengthAttrs(box ? Number(box.paddingCm) : null, 0, 5)} disabled={!box}
           onchange={(e) => setBoxNumber('padding', (e.currentTarget as HTMLInputElement).value)} />
+      </label>
+      <label class="field" data-cmd="textWarp">
+        <span>{t().textBox.textWarp}</span>
+        <select value={textWarp ?? 'none'} disabled={!box || (!!shapeKind && isLineKind(shapeKind))}
+          onchange={(e) => { const v = (e.currentTarget as HTMLSelectElement).value; if (v !== 'other') setBox(warpAttrs(v === 'none' ? null : v as TextWarp)); }}>
+          {#each ['none', ...DRAWN_WARPS] as const as w}<option value={w}>{t().textBox.textWarps[w]}</option>{/each}
+          {#if textWarp && !isDrawnWarp(textWarp)}<option value={textWarp}>{t().textBox.textWarps.other}</option>{/if}
+        </select>
       </label>
       <label class="keep" data-cmd="shapeGrow">
         <input type="checkbox" checked={!box?.fixedHeight} disabled={!box || (!!shapeKind && isLineKind(shapeKind))}

@@ -6,6 +6,8 @@
   import { openTableConvert } from '../../../editor/extensions/tableConvert';
   import TablePicker from '../../TablePicker.svelte';
   import ShapePicker from '../../ShapePicker.svelte';
+  import WordArtPicker from '../../WordArtPicker.svelte';
+  import { insertWordArt } from '../../../editor/wordArt';
   import { startShapeDraw } from '../../shapeDraw';
   import type { ShapeKind } from '../../../utils/shapes';
   import SpecialCharPicker from '../../SpecialCharPicker.svelte';
@@ -195,6 +197,10 @@
   <div class="rb-captioned" data-cmd="shapes" use:captionClicks>
     <ShapePicker value={lastShape} onPick={(k) => { lastShape = k; if (editor && canBox) startShapeDraw(editor, k); }} />
     <span class="rb-caption">{t().ribbon.shapes}</span>
+  </div>
+  <div class="rb-captioned" data-cmd="wordArt" use:captionClicks>
+    <WordArtPicker disabled={!editor || !canBox} onPick={(s) => editor && insertWordArt(editor, s, t().ribbon.wordArtText)} />
+    <span class="rb-caption">{t().ribbon.wordArt}</span>
   </div>
 </RibbonGroup>
 

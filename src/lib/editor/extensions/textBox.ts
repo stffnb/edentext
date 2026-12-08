@@ -959,7 +959,8 @@ class TextBoxView {
     while (first && !first.textContent?.trim()) first = walker.nextNode();
     const el = first?.parentElement;
     const cs = el?.isConnected ? getComputedStyle(el) : null;
-    const fs = Math.max(6, Math.min(parseFloat(cs?.fontSize ?? '') || 16, h / 2));
+    const bends = fontworkScale(a.textWarp) === 'shape';
+    const fs = Math.max(6, Math.min(parseFloat(cs?.fontSize ?? '') || 16, bends ? h / 4 : h / 2));
     const id = `warp-${++warpIds}`;
     const path = document.createElementNS(SVG_NS, 'path');
     path.setAttribute('id', id);
@@ -985,7 +986,7 @@ class TextBoxView {
     // an arch or a circle keeps the font's size there.
     let len = 0;
     try { len = path.getTotalLength(); } catch { /* not laid out (jsdom) */ }
-    if (len > 0 && on.textContent && fontworkScale(a.textWarp) === 'path') {
+    if (len > 0 && on.textContent && !bends) {
       on.setAttribute('textLength', String(Math.round(len * 0.96)));
       on.setAttribute('lengthAdjust', 'spacingAndGlyphs');
     }
