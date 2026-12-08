@@ -55,6 +55,8 @@ export function stepToControl(state: EditorState, dir: 1 | -1): Transaction | nu
 
 export const EditRestriction = Extension.create<{ mode: () => RestrictionMode | null }>({
   name: 'editRestriction',
+  // Ahead of every keymap, so Tab in a form steps to the next control instead of indenting.
+  priority: 1100,
 
   addOptions() {
     return { mode: () => null };
@@ -74,10 +76,15 @@ export const EditRestriction = Extension.create<{ mode: () => RestrictionMode | 
           return true;
         },
         handleDOMEvents: {
-          // A press outside a control places no caret there.
-          mousedown: (_view, e) => {
+          // A press outside a control places no caret there: the next control is selected.
+          mousedown: (view, e) => {
             if (mode() !== 'forms' || (e.target as Element | null)?.closest?.('.pm-content-control')) return false;
             e.preventDefault();
+            const at = view.posAtCoords({ left: e.clientX, top: e.clientY })?.pos ?? 0;
+            const all = controlPositions(view.state.doc);
+            const pick = all.find((p) => p >= at) ?? all[all.length - 1];
+            if (pick != null) view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, pick)));
+            view.focus();
             return true;
           },
         },
