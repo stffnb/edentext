@@ -16,6 +16,7 @@
   import { OPEN_PARAGRAPH_DIALOG_EVENT } from '../../editor/extensions/paragraphStyle';
   import { OPEN_BOOKMARK_DIALOG_EVENT } from '../../editor/extensions/bookmark';
   import { OPEN_CROSS_REF_DIALOG_EVENT, hasRefTargets } from '../../editor/extensions/crossReference';
+  import { openChartDialog } from '../../editor/chart';
   import { EDIT_FORMULA_EVENT } from '../../editor/extensions/formula';
   import { DOC_INFO_KINDS } from '../../editor/extensions/docInfoField';
   import { docInfoLabel, insertPlaceholder } from './docInfoLabel';
@@ -119,6 +120,7 @@
   <IslandButton icon="image" cmd="picture" title={t().toolbarExpanded.insertImage} disabled={!editor} onclick={() => imageInput?.click()} />
   <IslandButton icon="link" cmd="pictureFromUrl" title={t().image.fromUrl} disabled={!editor} onclick={() => insertPictureFromUrl(editor, fitToPage)} />
   <IslandButton icon="textBox" cmd="textBox" title={t().toolbarExpanded.insertTextBox} disabled={!editor || !canBox} onclick={() => editor?.chain().focus().insertTextBox().run()} />
+  <IslandButton icon="chart" cmd="chart" title={t().chart.tooltip} disabled={!editor} onclick={() => { closeMenu(); openChartDialog(); }} />
   <span class="cmd" data-cmd="shapes" title={t().ribbon.shapes}><ShapePicker compact value={lastShape} onPick={(k) => { lastShape = k; closeMenu(); if (editor && canBox) startShapeDraw(editor, k); }} /></span>
 </div>
 

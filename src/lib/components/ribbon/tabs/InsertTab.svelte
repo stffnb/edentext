@@ -17,6 +17,7 @@
   import { OPEN_BOOKMARK_DIALOG_EVENT, bookmarkNames } from '../../../editor/extensions/bookmark';
   import { OPEN_CROSS_REF_DIALOG_EVENT, hasRefTargets } from '../../../editor/extensions/crossReference';
   import { styleSheet } from '../../../styles/sheet.svelte';
+  import { openChartDialog } from '../../../editor/chart';
   import { EDIT_FORMULA_EVENT } from '../../../editor/extensions/formula';
   import { DOC_INFO_KINDS } from '../../../editor/extensions/docInfoField';
   import { docInfoLabel, insertPlaceholder } from '../../toolbar/docInfoLabel';
@@ -170,6 +171,7 @@
     disabled={!editor || !canBox}
     onclick={() => editor?.chain().focus().insertTextBox().run()}
   />
+  <RibbonButton variant="big" icon="chart" cmd="chart" label={t().chart.button} title={t().chart.tooltip} disabled={!editor} onclick={() => openChartDialog()} />
   <!-- A pick waits for a drag over the page, which sets the shape's place and size. -->
   <div class="rb-captioned" data-cmd="shapes" use:captionClicks>
     <ShapePicker value={lastShape} onPick={(k) => { lastShape = k; if (editor && canBox) startShapeDraw(editor, k); }} />

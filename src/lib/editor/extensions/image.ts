@@ -20,6 +20,7 @@ import { coordsAt } from './overlay';
 import { arrangeMoves, frameSelectionPlugin, selectedFrames, shiftPickFrame, FrameSelection, type Box, type FrameAlign, type FrameSpread } from '../frameSelection';
 import { withTableDropBar } from './tableMove';
 import { asChartData } from '../../utils/chartData';
+import { openChartDialog } from '../chart';
 import { asLevel, asPictureBorder, asPictureOpacity, asPictureShadow, borderPx, pictureFilter, pictureLookStyle, pictureOpacityCss, pictureShadowCss } from '../../utils/pictureLook';
 
 // Inline, as-character image, or a floating text-wrapped frame (wrap = flow mode);
@@ -1258,6 +1259,12 @@ class ImageView {
     // Dragging an image live re-anchors it to the text position under the cursor so the
     // surrounding text reflows in real time — inline and floating alike.
     this.img.addEventListener('mousedown', e => this.startReposition(e as MouseEvent));
+    // A chart reopens its dialog on a double-click (editor/chart.ts).
+    this.img.addEventListener('dblclick', (e) => {
+      if (!asChartData(this.node.attrs.chart) || !this.editor.isEditable) return;
+      e.preventDefault();
+      openChartDialog(this.getPos());
+    });
     const clip = document.createElement('span');
     clip.className = 'image-crop';
     clip.appendChild(this.img);

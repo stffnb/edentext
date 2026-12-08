@@ -12,6 +12,8 @@ import { shortcutHint } from './shortcuts';
 import { OPEN_LINK_DIALOG_EVENT } from './extensions/link';
 import { OPEN_COMMENT_EVENT, commentIdAt, comments } from './extensions/comment';
 import { OPEN_CAPTION_DIALOG_EVENT } from './extensions/caption';
+import { openChartDialog } from './chart';
+import { asChartData } from '../utils/chartData';
 import { EDIT_FORMULA_EVENT } from './extensions/formula';
 import { editField } from './extensions/fieldEdit';
 import { fieldLocked } from './extensions/fieldCodes';
@@ -292,6 +294,7 @@ function frameMenu(editor: Editor, node: PMNode, pos: number, body: boolean): Me
       { kind: 'item', label: im.flipHorizontal, checked: !!node.attrs.flipH, run: () => flipPicture(editor, 'flipH') },
     ] });
     entries.push({ kind: 'item', label: im.savePicture, run: () => void savePicture(editor) });
+    if (asChartData(node.attrs.chart)) entries.push({ kind: 'item', label: t().chart.edit, run: () => openChartDialog(pos) });
   }
   entries.push(sep);
   if (body) entries.push({ kind: 'item', label: `${t().caption.title}…`, run: openCaption });

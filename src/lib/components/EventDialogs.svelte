@@ -13,6 +13,8 @@
   import { OPEN_PARAGRAPH_DIALOG_EVENT } from '../editor/extensions/paragraphStyle';
   import TablePropertiesDialog from './TablePropertiesDialog.svelte';
   import TableConvertDialog from './TableConvertDialog.svelte';
+  import ChartDialog from './ChartDialog.svelte';
+  import { OPEN_CHART_DIALOG_EVENT } from '../editor/chart';
   import DateFieldDialog from './DateFieldDialog.svelte';
   import BibliographyDialog from './BibliographyDialog.svelte';
   import IndexDialog from './IndexDialog.svelte';
@@ -72,6 +74,9 @@
   // An index entry: the one at `entryPos`, or a new one where that is null.
   let entryOpen = $state(false);
   let entryPos = $state<number | null>(null);
+  // The chart dialog: on the chart at `chartPos`, or a new chart where that is null.
+  let chartOpen = $state(false);
+  let chartPos = $state<number | null>(null);
 
   // A bare caret takes the bookmark on the word there (`bookmarkPlace`); an empty paragraph cannot hold one.
   let canBookmark = $derived(tick >= 0 && !!editor && (!editor.state.selection.empty || !!bookmarkPlace(editor.state)));
@@ -205,7 +210,10 @@
     window.addEventListener(EDIT_FIELD_EVENT, onEditField);
     const onIndexEntry = () => { entryPos = null; entryOpen = true; };
     window.addEventListener(OPEN_INDEX_ENTRY_EVENT, onIndexEntry);
+    const onChart = (e: Event) => { chartPos = (e as CustomEvent<{ pos: number } | null>).detail?.pos ?? null; chartOpen = true; };
+    window.addEventListener(OPEN_CHART_DIALOG_EVENT, onChart);
     return () => {
+      window.removeEventListener(OPEN_CHART_DIALOG_EVENT, onChart);
       window.removeEventListener(EDIT_FIELD_EVENT, onEditField);
       window.removeEventListener(OPEN_INDEX_ENTRY_EVENT, onIndexEntry);
       window.removeEventListener(OPEN_TABLE_CONVERT_EVENT, onConvert);
@@ -234,6 +242,7 @@
 <TabsDialog bind:open={tabsOpen} {editor} {tick} bind:tabIntervalCm />
 <CaptionDialog bind:open={captionOpen} {editor} />
 <TableConvertDialog bind:mode={convertMode} {editor} />
+<ChartDialog bind:open={chartOpen} {editor} pos={chartPos} />
 <FormControlDialog bind:open={controlOpen} {editor} pos={controlPos} />
 <CharacterDialog bind:open={charOpen} {editor} {tick} />
 <ParagraphDialog bind:open={paraOpen} bind:pane={paraPane} {editor} {tick} onTabs={() => (tabsOpen = true)} />
