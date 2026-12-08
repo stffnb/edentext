@@ -1325,6 +1325,19 @@ import type { PageVAlign } from '../storage/pageVAlign';
   let paneWidths = $state<number[]>([]);
   // Web view's sheet: the scroller's width less its padding and the balloons, at 100%.
   let webWidth = $derived(Math.max(320, Math.floor(((paneWidths[0] ?? 0) - 32) * 100 / appliedZoom - reviewArea)));
+  // A new web width re-breaks the lines, so the tab stops measure again (tabStops.ts runs
+  // on a forced recalc; the page pass itself has nothing to do).
+  let webRecalcRaf = 0;
+  $effect(() => {
+    if (viewMode !== 'web') return;
+    void webWidth;
+    const ed = untrack(() => editor);
+    if (!ed) return;
+    cancelAnimationFrame(webRecalcRaf);
+    webRecalcRaf = requestAnimationFrame(() => {
+      ed.view.dispatch(ed.state.tr.setMeta('addToHistory', false).setMeta(FORCE_PAGE_RECALC, true));
+    });
+  });
   // Without pages the balloons stand beside one sheet as tall as the text.
   let flatBox = $derived({ top: 0, left: 0, width: viewMode === 'web' ? webWidth : paperWidth, height: Math.round(scaledHeight * 100 / appliedZoom) });
 

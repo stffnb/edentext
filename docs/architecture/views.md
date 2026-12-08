@@ -1,0 +1,80 @@
+# View modes
+
+View ▸ Views (both chromes, the command search): **Print Layout**, **Web Layout**, **Draft**,
+**Outline**, plus **Focus** and its **Dim Other Paragraphs** option. The mode is the app's,
+not the document's (`edentext-view-mode`, `storage/theme.ts`); nothing about it reaches a file.
+No shortcut: Word's Ctrl+Alt+P/N/O sit beside Ctrl+Alt+digit, the headings here, and Ctrl+Alt
+plus a letter is AltGr typing on Windows (`editor/CLAUDE.md`).
+
+## Without pages (`isPageless`, `pageBreaks.ts`)
+
+Web, draft and outline view set `data-pageless` (and `data-view`) on `.paper`
+(`Editor.svelte`). The page flow is suspended, not rebuilt:
+
+- **`pageBreaks.ts`** — a pass on a pageless view drops every spacer and page rule
+  (`suspendLayout`: decorations empty, `min-height` cleared) and forgets the layout it knew
+  (`lastAnnounced`, `seenLayouts`), so the pass that brings the pages back measures from scratch
+  and announces what it finds. Leaving or entering a pageless mode dispatches
+  `FORCE_PAGE_RECALC` (`Editor.svelte`).
+- **Field rounds** (`scheduleFieldRound`) do not run while pageless: an index's page numbers,
+  a page-number field and a page cross-reference would read the stale grid, and their cached
+  results are saved. The jobs wait; the first pass with pages runs them.
+- **`columnsFlow.ts`** cuts no section into page fragments while pageless; the cuts it made
+  stay as they are (they are joined on export either way).
+- **Frames**: Picture ▸ Anchor ▸ To page is refused (`setFrameAnchor`), as there is no page to
+  count from. A frame already anchored to a page keeps its last place.
+- **PDF and print** lay the pages out first (`withPrintLayout`, `App.svelte`, which also
+  turns the formatting marks off), then return to the chosen mode.
+
+What the layers do: `PageSheetLayer`, `PageDecorLayer`, `FoldMarkLayer`, `LineNumberLayer`,
+the table break bands and the page labels are not rendered; the header/footer layer stays
+mounted (its zones are still measured, so returning to pages costs no new measure) but is
+`display: none`, and an open zone closes. `ChangeBarLayer` (`flat`) draws its bars beside the
+text's own left edge, and `ReviewMarginLayer` gets one page box as tall as the text
+(`flatBox`), so balloons stack beside it. The vertical ruler is hidden; the horizontal one
+stays in draft and outline view, where the page's width and margins hold. The sheet's height is
+read from the paper itself (a `ResizeObserver` in pageless mode) instead of the pass's
+`docHeight`. The page grid (Multiple Pages) is off while pageless; the split view works.
+
+## Web view
+
+`.paper[data-view='web']` is as wide as the scroller (`--web-width`: its client width less
+padding and the balloon strip, divided by the zoom), the text 24px from each side, and the
+scroller takes the page colour, so the window is the page. Lines break at the window's width; a new width forces a recalc, so the tab stops
+(`tabStops.ts`) measure their advances again.
+
+## Draft view
+
+The page's own width and side margins, so every line breaks where it does on the page; top and
+bottom margins shrink to a strip. Page, column and section breaks show as the formatting
+marks' dotted line with its name, here in the flow (`position: static`) since no page gap
+gives it room. Pictures show where they stand.
+
+## Outline view (`extensions/outlineView.ts`)
+
+Draft's sheet, showing only the body's top-level headings (`outline()` from `outline.ts`,
+the navigator's chapters), indented 0.75cm a level. Each heading carries a toggle widget:
+▾ open, ▸ folded, • no subheadings. A click (`mousedown`, so the caret stays) folds the chapter:
+every block up to its end is hidden. Everything else is a `pm-outline-hidden` node
+decoration (`display: none`). The folds are heading positions in plugin state, mapped through
+every edit and dropped where no heading is left; they are not kept across reloads. The
+decorations are built in `apply`, once per document change or toggle.
+
+## Focus mode
+
+`main.focus-mode` (`App.svelte`) hides the ribbon or island, the status bar and every pane;
+the find bar and windows still open over the page. Escape leaves it, unless a window, a menu,
+the context menu or a header zone is open (those take the key first), and so does the faint
+"Leave focus mode" button in the top corner. Focus mode itself is never kept; it works over
+every view. **Dim Other Paragraphs** (`edentext-focus-dim`): `focusDim.ts` puts
+`pm-focus-current` on the textblock holding the caret, and `editor.css` fades every other
+paragraph and heading to 35% while `.paper` has `data-focus-dim`. A class only: no line moves.
+
+## Limits
+
+- The status bar's page number and Go to Page read the last page layout, not the flow.
+- The navigator's page thumbnails and the AI's page numbers (`ai/doc.ts`) keep the last layout.
+- Outline view shows headings only; there is no body-text level, no promote or demote by
+  drag in the view itself (the navigator has both), and arrow keys can move the caret into a
+  hidden block.
+- Focus mode has no typewriter scrolling (the caret line kept centred).
