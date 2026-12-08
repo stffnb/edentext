@@ -24,6 +24,7 @@
   import { OPEN_THESAURUS_EVENT } from '../../spell/thesaurus';
   import { shortcutHint } from '../../editor/shortcuts';
   import { t } from '../../i18n/i18n.svelte';
+  import { featureOn } from '../../features';
   import { readabilityRows } from '../readabilityRows';
   import { accessibilityOpen, setAccessibilityOpen } from '../accessibilityCheck.svelte';
 
@@ -154,7 +155,9 @@
   <ReadGate>
   <IslandButton icon="lock" cmd="protectChanges" title={recordLock() ? t().revisions.protectOff : t().revisions.protect} active={!!recordLock()} onclick={() => window.dispatchEvent(new Event(OPEN_RECORD_LOCK_EVENT))} />
   </ReadGate>
+  {#if featureOn('restrictEditing') || editRestriction()}
   <IslandButton icon="lock" cmd="restrictEditing" title={`${t().restrict.title}: ${t().restrict.hint}`} active={!!editRestriction() || !!recordLock()} disabled={reading()} onclick={() => window.dispatchEvent(new Event(OPEN_RESTRICT_EDITING_EVENT))} />
+  {/if}
   <IslandMenu id="markupDisplay" label={MODE_LABEL[markupMode()]().label} cmd="markupDisplay" title={t().revisions.display}>
     {#each MARKUP_MODES as m}
       <button class:selected={markupMode() === m} onclick={() => { closeMenu(); setMarkupMode(m); }}>

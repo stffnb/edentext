@@ -29,6 +29,7 @@
   import { showAllStyles, styleSheet } from '../../styles/sheet.svelte';
   import { tick as settled } from 'svelte';
   import { locale, t } from '../../i18n/i18n.svelte';
+  import { featureOn } from '../../features';
   import { shortcutHint } from '../../editor/shortcuts';
   import { findTextBox } from '../../editor/extensions/textBox';
   import { OPEN_FRAME_PROPERTIES_EVENT, type FrameKind } from '../frameCommands';
@@ -376,12 +377,14 @@
           <button data-cmd="exportHtml" onclick={() => run(() => onExportText?.('html'))} disabled={!editor}>
             <Icon name="export" size={16} />{t().app.exportHtml}
           </button>
+          {#if featureOn('exportFormats')}
           <button data-cmd="exportRtf" onclick={() => run(() => onExportText?.('rtf'))} disabled={!editor}>
             <Icon name="export" size={16} />{t().app.exportRtf}
           </button>
           <button data-cmd="exportEpub" onclick={() => run(() => onExportText?.('epub'))} disabled={!editor}>
             <Icon name="export" size={16} />{t().app.exportEpub}
           </button>
+          {/if}
           {#if templateOffer().save}
           <button data-cmd="saveTemplate" onclick={() => run(onSaveTemplate)}>
             <Icon name="export" size={16} />{t().app.template}

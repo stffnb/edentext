@@ -14,6 +14,7 @@ import { OPEN_COMMENT_EVENT, commentIdAt, comments } from './extensions/comment'
 import { OPEN_CAPTION_DIALOG_EVENT } from './extensions/caption';
 import { openChartDialog } from './chart';
 import { asChartData } from '../utils/chartData';
+import { featureOn } from '../features';
 import { EDIT_FORMULA_EVENT } from './extensions/formula';
 import { editField } from './extensions/fieldEdit';
 import { fieldLocked } from './extensions/fieldCodes';
@@ -110,12 +111,13 @@ export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; g
       { kind: 'item', label: m.cut, hint: withShortcut('Ctrl+X'), run: () => clipboardCommand(editor, 'cut') },
       { kind: 'item', label: m.copy, hint: withShortcut('Ctrl+C'), reads: true, run: () => clipboardCommand(editor, 'copy') },
       { kind: 'item', label: m.delete, run: () => editor.chain().focus().deleteSelection().run() },
-      sep,
-      { kind: 'sub', label: t().image.alignObjects, items: ARRANGES.flatMap((a): MenuEntry[] => [
-        ...(a === 'horizontal' ? [sep] : []),
-        { kind: 'item', label: ARRANGE_LABEL[a](), disabled: !editor.can().arrangeFrames(a), run: () => editor.chain().arrangeFrames(a).focus().run() },
-      ]) },
-      { kind: 'item', label: t().image.groupFrames, disabled: !editor.can().groupFrames(), run: () => editor.chain().groupFrames().focus().run() },
+      ...(featureOn('multiFrame') ? [sep,
+        { kind: 'sub', label: t().image.alignObjects, items: ARRANGES.flatMap((a): MenuEntry[] => [
+          ...(a === 'horizontal' ? [sep] : []),
+          { kind: 'item', label: ARRANGE_LABEL[a](), disabled: !editor.can().arrangeFrames(a), run: () => editor.chain().arrangeFrames(a).focus().run() },
+        ]) },
+        { kind: 'item', label: t().image.groupFrames, disabled: !editor.can().groupFrames(), run: () => editor.chain().groupFrames().focus().run() },
+      ] satisfies MenuEntry[] : []),
     ];
     return readsOnly() ? several.map(readOnly) : several;
   }
@@ -246,7 +248,7 @@ export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; g
     });
   }
   // In a linked section (Insert ▸ Text from File), its text again from the source.
-  if (body && linkAtCaret(editor.state)) {
+  if (body && featureOn('masterDocs') && linkAtCaret(editor.state)) {
     entries.push({ kind: 'item', label: t().insertFile.updateLink, run: () => window.dispatchEvent(new CustomEvent(UPDATE_LINK_EVENT)) });
   }
   entries.push({
@@ -295,7 +297,7 @@ function frameMenu(editor: Editor, node: PMNode, pos: number, body: boolean): Me
     { kind: 'sub', label: t().ribbon.groups.arrange, items: orders, disabled: orders.every((o) => o.kind === 'item' && o.disabled) },
   ];
   if (group) {
-    entries.push({ kind: 'item', label: t().image.ungroupFrames, run: () => editor.chain().ungroupFrames().focus().run() });
+    if (featureOn('multiFrame')) entries.push({ kind: 'item', label: t().image.ungroupFrames, run: () => editor.chain().ungroupFrames().focus().run() });
     return entries;
   }
   if (kind === 'picture') {
@@ -307,7 +309,7 @@ function frameMenu(editor: Editor, node: PMNode, pos: number, body: boolean): Me
       { kind: 'item', label: im.flipHorizontal, checked: !!node.attrs.flipH, run: () => flipPicture(editor, 'flipH') },
     ] });
     entries.push({ kind: 'item', label: im.savePicture, run: () => void savePicture(editor) });
-    if (asChartData(node.attrs.chart)) entries.push({ kind: 'item', label: t().chart.edit, run: () => openChartDialog(pos) });
+    if (featureOn('charts') && asChartData(node.attrs.chart)) entries.push({ kind: 'item', label: t().chart.edit, run: () => openChartDialog(pos) });
   }
   entries.push(sep);
   if (body) entries.push({ kind: 'item', label: `${t().caption.title}…`, run: openCaption });

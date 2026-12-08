@@ -2,6 +2,7 @@
 // plain browser download / no-op where the API is unavailable (Firefox/Safari).
 
 import { t } from '../i18n/i18n.svelte';
+import { featureOn } from '../features';
 
 // Shown once per browser, at the first save that goes the download route — the
 // moment the missing save dialog is actually felt.
@@ -46,6 +47,10 @@ const OPEN_PICKER_TYPES = [
   { description: 'Text, Markdown or Web Page', accept: { 'text/plain': ['.txt'], 'text/markdown': ['.md', '.markdown'], 'text/html': ['.html', '.htm'] } },
   { description: 'Rich Text Format', accept: { 'application/rtf': ['.rtf'] } },
 ];
+
+// A master document (.odm) only while that feature shows (`features.ts`).
+const openPickerTypes = () => (featureOn('masterDocs') ? OPEN_PICKER_TYPES
+  : OPEN_PICKER_TYPES.map((p) => ({ ...p, accept: Object.fromEntries(Object.entries(p.accept).filter(([mime]) => mime !== ODM_MIME)) })));
 
 // showSaveFilePicker/showOpenFilePicker are not in lib.dom yet; reach them via casts.
 type WinFs = Window & {
@@ -131,7 +136,7 @@ export async function allowWrite(handle: FileSystemFileHandle): Promise<boolean>
 // Prompt for an .odt/.ott/.docx to open, capturing its handle so a later save can
 // overwrite the same file. Returns null if cancelled. Only call when supportsFsAccess().
 export async function openOdt(): Promise<{ bytes: Uint8Array; handle: FileSystemFileHandle; name: string } | null> {
-  const [handle] = await (window as WinFs).showOpenFilePicker!({ types: OPEN_PICKER_TYPES, multiple: false });
+  const [handle] = await (window as WinFs).showOpenFilePicker!({ types: openPickerTypes(), multiple: false });
   if (!handle) return null;
   const file = await handle.getFile();
   return { bytes: new Uint8Array(await file.arrayBuffer()), handle, name: file.name };

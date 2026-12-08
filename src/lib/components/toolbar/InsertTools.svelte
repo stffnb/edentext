@@ -28,6 +28,7 @@
   import type { Orientation } from '../../storage/pageOrientation';
   import { clampHfDistance, DEFAULT_HF_DISTANCES, type HfDistances, type HfZone } from '../../storage/headerFooter';
   import { lengthAttrs, readLength, withUnit } from '../../i18n/lengthUnit.svelte';
+  import { featureOn } from '../../features';
   import { t } from '../../i18n/i18n.svelte';
   import { shortcutHint } from '../../editor/shortcuts';
   import { PAGE_NUMBER_ALIGNS, insertPageField, pageNumberPreset, type PageNumberAlign } from './pageNumber';
@@ -131,9 +132,15 @@
     <button data-cmd="pictureFromUrl" onclick={() => { closeMenu(); insertPictureFromUrl(editor, fitToPage); }}>{t().image.fromWeb}</button>
   </IslandMenu>
   <IslandButton icon="textBox" cmd="textBox" title={t().toolbarExpanded.insertTextBox} disabled={!editor || !canBox} onclick={() => editor?.chain().focus().insertTextBox().run()} />
-  <IslandButton icon="chart" cmd="chart" title={t().chart.tooltip} disabled={!editor} onclick={() => { closeMenu(); openChartDialog(); }} />
-  <span class="cmd" data-cmd="shapes" title={t().ribbon.shapes}><ShapePicker compact value={lastShape} onPick={(k) => { lastShape = k; closeMenu(); if (editor && canBox) startShapeDraw(editor, k); }} /></span>
-  <span class="cmd" data-cmd="wordArt" title={t().ribbon.wordArtTip}><WordArtPicker compact {editor} {tick} canInsert={canBox} onDone={closeMenu} /></span>
+  {#if featureOn('charts')}
+    <IslandButton icon="chart" cmd="chart" title={t().chart.tooltip} disabled={!editor} onclick={() => { closeMenu(); openChartDialog(); }} />
+  {/if}
+  {#if featureOn('shapes')}
+    <span class="cmd" data-cmd="shapes" title={t().ribbon.shapes}><ShapePicker compact value={lastShape} onPick={(k) => { lastShape = k; closeMenu(); if (editor && canBox) startShapeDraw(editor, k); }} /></span>
+  {/if}
+  {#if featureOn('wordArt')}
+    <span class="cmd" data-cmd="wordArt" title={t().ribbon.wordArtTip}><WordArtPicker compact {editor} {tick} canInsert={canBox} onDone={closeMenu} /></span>
+  {/if}
 </div>
 
 <div class="toolbar-separator"></div>
@@ -218,10 +225,12 @@
     {/each}
     <hr />
     <button data-cmd="placeholderField" onclick={() => { closeMenu(); void insertPlaceholder(editor); }}>{t().fields.placeholder}</button>
+    {#if featureOn('variables')}
     <hr />
     <button data-cmd="userVariables" onclick={() => { closeMenu(); openUserFieldDialog('variables'); }}>{t().userFields.variables}</button>
     <button data-cmd="conditionalText" onclick={() => { closeMenu(); openUserFieldDialog('conditional'); }}>{t().userFields.conditional}</button>
     <button data-cmd="hiddenParagraph" onclick={() => { closeMenu(); openUserFieldDialog('hidden'); }}>{t().userFields.hiddenParagraph}</button>
+    {/if}
   </IslandMenu>
   <IslandButton icon="ruby" cmd="ruby" title={t().ruby.title} disabled={!editor} onclick={() => (rubyOpen = true)} />
   <span class="cmd" data-cmd="dateTime"><DateTimePicker

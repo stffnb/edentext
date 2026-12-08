@@ -11,6 +11,7 @@
   import { anchored, clickOutside, isMenuOpen, toggleMenu, closeMenu } from '../menu.svelte';
   import type { HfZone } from '../../../storage/headerFooter';
   import { t } from '../../../i18n/i18n.svelte';
+  import { featureOn } from '../../../features';
   import { shortcutHint } from '../../../editor/shortcuts';
   import { HEADING_LEVELS } from '../../../styles/headings';
   import { CITATION_STYLES, type CitationStyle } from '../../../utils/citationStyle';
@@ -249,9 +250,11 @@
   />
 </RibbonGroup>
 
+{#if featureOn('mailMerge')}
 <div class="ribbon-sep"></div>
 
 <MailMergeGroup {editor} />
+{/if}
 
 <CaptionDialog bind:open={captionOpen} {editor} />
 <BibliographyDialog bind:open={citationOpen} {editor} />

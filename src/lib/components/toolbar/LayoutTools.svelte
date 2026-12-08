@@ -23,6 +23,7 @@
   import { layout } from '../../storage/pageLayout.svelte';
   import { PAGE_VALIGNS, type PageVAlign } from '../../storage/pageVAlign';
   import { t } from '../../i18n/i18n.svelte';
+  import { featureOn } from '../../features';
   import { shortcutHint } from '../../editor/shortcuts';
   import { ARRANGES, ARRANGE_LABEL } from '../frameCommands';
 
@@ -406,6 +407,7 @@
     <button onclick={() => { closeMenu(); onParagraphDialog?.(); }}>{t().paragraphDialog.title}</button>
   </IslandMenu>
   <!-- Several frames picked with Shift+click (frameSelection.ts). -->
+  {#if featureOn('multiFrame')}
   <IslandMenu id="alignObjects" icon="alignObjects" cmd="alignObjects" title={t().image.alignObjectsHint} disabled={!arrangeAny}>
     {#each ARRANGES as a}
       {#if a === 'horizontal'}<hr />{/if}
@@ -416,6 +418,7 @@
     <button data-cmd="groupObjects-group" disabled={!canGroup} onclick={() => { closeMenu(); editor?.chain().groupFrames().focus().run(); }}>{t().image.groupFrames}</button>
     <button data-cmd="groupObjects-ungroup" disabled={!canUngroup} onclick={() => { closeMenu(); editor?.chain().ungroupFrames().focus().run(); }}>{t().image.ungroupFrames}</button>
   </IslandMenu>
+  {/if}
 </div>
 
 <PageDecorDialog bind:open={decorOpen} bind:decor={pageDecor} />

@@ -11,6 +11,7 @@ Only one view may measure and paginate in split or page-grid layouts. Plugin dec
 shared by multiple views must create their DOM in a widget factory, never reuse one node.
 A control disabled for a reason the user cannot see says it in its `title` (`noteNotInHf`, `mergeNeedsCells`), in both chromes.
 
+A feature listed in `features.ts` shows its controls (both chromes, menus, dialogs) only where `featureOn(id)`; see `docs/architecture/features.md`.
 `chromeMode` selects one of the modern toolbar island or `ribbon/`; both use
 `activeEditor`/`activeTick` and only one mounts at a time.
 `toolbar/` holds the island's Tools categories and menu primitives; logic shared with a ribbon tab lives in a plain `.ts` module beside them (see `docs/architecture/island.md`).

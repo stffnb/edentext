@@ -2,6 +2,7 @@ import { NodeSelection, Plugin, Selection, SelectionRange, TextSelection, type E
 import { Fragment, Slice, type Node as PmNode } from '@tiptap/pm/model';
 import type { Mappable } from '@tiptap/pm/transform';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
+import { featureOn } from '../features';
 
 // Several pictures, text boxes and shapes selected at once (Shift+click), as both word
 // processors pick objects to align, distribute or move together. Each range is one frame;
@@ -84,7 +85,7 @@ export function selectedFrames(state: EditorState): number[] {
 // Shift+click on a frame while frames are selected adds it, or takes it out again.
 // Returns false (the click selects as usual) when no frame is selected yet.
 export function shiftPickFrame(view: EditorView, pos: number, e: MouseEvent): boolean {
-  if (!e.shiftKey || !view.editable) return false;
+  if (!e.shiftKey || !view.editable || !featureOn('multiFrame')) return false;
   const have = selectedFrames(view.state);
   if (!have.length) return false;
   e.preventDefault();

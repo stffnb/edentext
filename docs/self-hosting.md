@@ -33,6 +33,9 @@ section and field is optional; the file EdenText ships is empty and presets noth
   server (its `/v2/check` is appended). Harper checks English in the browser; your server
   checks the other languages once a user turns the grammar check on, and Settings tells
   them their text goes there. Users may enter their own server (not while `locked`).
+- **`features`**: `"all"` or a list of ids turns on features whose controls are still
+  hidden while they are being tested, for every user (the ids are in
+  `docs/architecture/features.md`).
 - Unknown keys and values of the wrong type are ignored. The file is never stored in the
   browser; a change holds from the next start. The desktop app does not read it.
 

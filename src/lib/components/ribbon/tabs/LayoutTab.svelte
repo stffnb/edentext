@@ -19,6 +19,7 @@
   import { pageSetup } from '../../pageSetupScope.svelte';
   import { formatOrdinal } from '../../../utils/orderedListTypes';
   import { t } from '../../../i18n/i18n.svelte';
+  import { featureOn } from '../../../features';
   import { ARRANGES, ARRANGE_LABEL } from '../../frameCommands';
   import { shortcutHint } from '../../../editor/shortcuts';
   import { leftCm, rightCm } from '../../../editor/extensions/indent';
@@ -596,6 +597,7 @@
   </div>
 </RibbonGroup>
 
+{#if featureOn('multiFrame')}
 <div class="ribbon-sep"></div>
 
 <RibbonGroup label={t().ribbon.groups.arrange}>
@@ -620,6 +622,7 @@
     {/if}
   </div>
 </RibbonGroup>
+{/if}
 
 <!-- Word shows the layout rather than naming it. The page is 20 units of text
      width with a 2-unit gutter, so the columns narrow as their count rises. -->

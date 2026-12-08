@@ -2,6 +2,7 @@
 // edentext.config.json next to index.html (shipped empty), below an embedding host's options.
 // Neither is stored. The file is public: addresses and models only; a key stays in a proxy.
 import { embedded as isEmbedded } from '../embed/mode';
+import { setHostFeatures } from '../features';
 
 export type HostAi = { enabled?: boolean; provider?: 'openai' | 'anthropic'; endpoint?: string; model?: string; contextTokens?: number; locked?: boolean };
 export type HostDictation = { enabled?: boolean; server?: string; model?: string; locked?: boolean; webSpeech?: boolean };
@@ -133,6 +134,8 @@ export async function loadHostConfig(): Promise<void> {
       .then((res) => (res.ok ? res.json() : null)));
     if (raw && typeof raw === 'object') {
       const obj = raw as Record<string, unknown>;
+      // Hidden features the installation turns on: `"all"` or a list of ids (`features.ts`).
+      setHostFeatures(obj.features);
       next = { ai: section('ai', obj.ai), dictation: section('dictation', obj.dictation), grammar: section('grammar', obj.grammar), templates: section('templates', obj.templates) };
     }
   } catch { /* no preset */ }

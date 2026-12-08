@@ -92,9 +92,12 @@ export function collectErrors(page, errors, label = '') {
 
 // Every page this browser opens shows lengths in cm unless a test picks a unit itself: the
 // en-US locale would default the fields and rulers to inches (i18n/lengthUnit.svelte.ts).
+// It also turns the hidden features on.
 export function pinLengthUnit(browser) {
   const pin = (target) => target.addInitScript(() => {
     try { if (!localStorage.getItem('edentext-length-unit')) localStorage.setItem('edentext-length-unit', 'cm'); } catch {}
+    // Features still hidden in the app are on (src/lib/features.ts); an empty value keeps the defaults.
+    try { if (localStorage.getItem('edentext-features') === null) localStorage.setItem('edentext-features', 'all'); } catch {}
   }).then(() => target);
   const newPage = browser.newPage.bind(browser);
   const newContext = browser.newContext.bind(browser);

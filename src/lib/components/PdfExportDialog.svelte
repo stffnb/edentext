@@ -5,6 +5,7 @@
 
 <script lang="ts">
   import { t } from '../i18n/i18n.svelte';
+  import { featureOn } from '../features';
   import { parsePageRange } from '../export/pdfNav';
 
   // File ▸ Export as PDF…: which path, which pages, and the bookmarks. The raster path
@@ -88,11 +89,13 @@
     </label>
     {#if kind === 'vector' && !desktop}<p class="hint">{t().pdfExport.vectorBookmarks}</p>{/if}
 
-    <label class="check">
-      <input type="checkbox" data-pdfa bind:checked={pdfa} disabled={kind === 'vector'} />
-      {t().pdfExport.pdfa}
-    </label>
-    {#if kind === 'vector'}<p class="hint">{t().pdfExport.pdfaRaster}</p>{/if}
+    {#if featureOn('exportFormats')}
+      <label class="check">
+        <input type="checkbox" data-pdfa bind:checked={pdfa} disabled={kind === 'vector'} />
+        {t().pdfExport.pdfa}
+      </label>
+      {#if kind === 'vector'}<p class="hint">{t().pdfExport.pdfaRaster}</p>{/if}
+    {/if}
 
     <div class="actions">
       <span class="spacer"></span>

@@ -18,6 +18,7 @@
   import { LAYER_MENUS, LAYER_ICON, LAYER_LABEL, layerSteps, applyLayerStep, hasWrapGap, pictureCm, flipPicture, positionFields, replacePicture, selectedFrame, resetPicture, pictureScale, setPictureScale, rotatePicture, selectedPicture, setPictureRotation, gapFields, setFrameWrap, cropFields, setPictureSize, WRAP_CHOICES, wrapChoice, wrapIcon, wrapLabel, type WrapChoice, shapeHeadChoices, shapeHeads, setShapeHeads, type HeadChoice, openAltText, type MenuField } from '../../frameCommands';
   import type { ShapeKind, TextVAlign } from '../../../editor/extensions/textBox';
   import { locale, t } from '../../../i18n/i18n.svelte';
+  import { featureOn } from '../../../features';
   import { localeTag } from '../../../utils/dateTime';
 
   // Word's Picture Format and Shape Format: the same wrap modes, plus a shape's
@@ -393,13 +394,15 @@
 
   <!-- Word's Shape Fill and Shape Outline: each a colour split with its settings under the palette. -->
   <RibbonGroup label={t().ribbon.groups.shapeStyles}>
-    <div class="rb-captioned" data-cmd="shape" use:captionClicks>
-      <ShapePicker
-        value={shapeKind ?? 'textbox'}
-        onPick={(k) => editor?.chain().focus().setTextBoxAttrs({ shapeKind: k }).run()}
-      />
-      <span class="rb-caption">{t().textBox.shape}</span>
-    </div>
+    {#if featureOn('shapes')}
+      <div class="rb-captioned" data-cmd="shape" use:captionClicks>
+        <ShapePicker
+          value={shapeKind ?? 'textbox'}
+          onPick={(k) => editor?.chain().focus().setTextBoxAttrs({ shapeKind: k }).run()}
+        />
+        <span class="rb-caption">{t().textBox.shape}</span>
+      </div>
+    {/if}
     <div class="rb-captioned" data-cmd="fillColor" use:captionClicks>
       <ColorPicker
         {editor}
@@ -474,6 +477,7 @@
           </div>
         {/if}
       </div>
+      {#if featureOn('wordArt')}
       <div class="rb-menu-wrap" use:clickOutside={'textWarp'}>
         <RibbonButton variant="small" icon="textWarp" cmd="textWarp" label={t().textBox.textWarp}
           title={`${t().textBox.textWarp}: ${t().textBox.textWarps[textWarp ? (isDrawnWarp(textWarp) ? textWarp : 'other') : 'none']}`}
@@ -495,6 +499,7 @@
           </div>
         {/if}
       </div>
+      {/if}
     </div>
   </RibbonGroup>
 

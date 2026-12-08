@@ -1,4 +1,5 @@
 import { t } from '../../i18n/i18n.svelte';
+import { featureOn } from '../../features';
 import { formatLength } from '../../i18n/lengthUnit.svelte';
 import { Node, mergeAttributes } from '@tiptap/core';
 import type { Editor } from '@tiptap/core';
@@ -1385,7 +1386,7 @@ export class ImageView {
     else this.img.addEventListener('mousedown', e => this.startReposition(e as MouseEvent));
     // A chart reopens its dialog on a double-click (editor/chart.ts).
     this.img.addEventListener('dblclick', (e) => {
-      if (!asChartData(this.node.attrs.chart) || !this.editor.isEditable) return;
+      if (!featureOn('charts') || !asChartData(this.node.attrs.chart) || !this.editor.isEditable) return;
       e.preventDefault();
       openChartDialog(this.getPos());
     });

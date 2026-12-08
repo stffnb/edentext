@@ -37,6 +37,7 @@
   import { insertPictureFromUrl } from '../../pictureFile';
   import type { CoverGeometry } from '../../../templates/coverPages';
   import CoverPageGallery from '../../toolbar/CoverPageGallery.svelte';
+  import { featureOn } from '../../../features';
 
   let {
     editor, tick, hfActive = null, pageMargins, pageOrientation, pageFormat,
@@ -192,16 +193,22 @@
     disabled={!editor || !canBox}
     onclick={() => editor?.chain().focus().insertTextBox().run()}
   />
-  <RibbonButton variant="big" icon="chart" cmd="chart" label={t().chart.button} title={t().chart.tooltip} disabled={!editor} onclick={() => openChartDialog()} />
-  <!-- A pick waits for a drag over the page, which sets the shape's place and size. -->
-  <div class="rb-captioned" data-cmd="shapes" use:captionClicks>
-    <ShapePicker value={lastShape} onPick={(k) => { lastShape = k; if (editor && canBox) startShapeDraw(editor, k); }} />
-    <span class="rb-caption">{t().ribbon.shapes}</span>
-  </div>
-  <div class="rb-captioned" data-cmd="wordArt" use:captionClicks>
-    <WordArtPicker {editor} {tick} canInsert={canBox} />
-    <span class="rb-caption">{t().ribbon.wordArt}</span>
-  </div>
+  {#if featureOn('charts')}
+    <RibbonButton variant="big" icon="chart" cmd="chart" label={t().chart.button} title={t().chart.tooltip} disabled={!editor} onclick={() => openChartDialog()} />
+  {/if}
+  {#if featureOn('shapes')}
+    <!-- A pick waits for a drag over the page, which sets the shape's place and size. -->
+    <div class="rb-captioned" data-cmd="shapes" use:captionClicks>
+      <ShapePicker value={lastShape} onPick={(k) => { lastShape = k; if (editor && canBox) startShapeDraw(editor, k); }} />
+      <span class="rb-caption">{t().ribbon.shapes}</span>
+    </div>
+  {/if}
+  {#if featureOn('wordArt')}
+    <div class="rb-captioned" data-cmd="wordArt" use:captionClicks>
+      <WordArtPicker {editor} {tick} canInsert={canBox} />
+      <span class="rb-caption">{t().ribbon.wordArt}</span>
+    </div>
+  {/if}
 </RibbonGroup>
 
 <div class="ribbon-sep"></div>
@@ -334,10 +341,12 @@
         {/each}
         <hr />
         <button role="menuitem" data-cmd="placeholderField" onclick={() => { closeMenu(); void insertPlaceholder(editor); }}>{t().fields.placeholder}</button>
-        <hr />
-        <button role="menuitem" data-cmd="userVariables" onclick={() => { closeMenu(); openUserFieldDialog('variables'); }}>{t().userFields.variables}</button>
-        <button role="menuitem" data-cmd="conditionalText" onclick={() => { closeMenu(); openUserFieldDialog('conditional'); }}>{t().userFields.conditional}</button>
-        <button role="menuitem" data-cmd="hiddenParagraph" onclick={() => { closeMenu(); openUserFieldDialog('hidden'); }}>{t().userFields.hiddenParagraph}</button>
+        {#if featureOn('variables')}
+          <hr />
+          <button role="menuitem" data-cmd="userVariables" onclick={() => { closeMenu(); openUserFieldDialog('variables'); }}>{t().userFields.variables}</button>
+          <button role="menuitem" data-cmd="conditionalText" onclick={() => { closeMenu(); openUserFieldDialog('conditional'); }}>{t().userFields.conditional}</button>
+          <button role="menuitem" data-cmd="hiddenParagraph" onclick={() => { closeMenu(); openUserFieldDialog('hidden'); }}>{t().userFields.hiddenParagraph}</button>
+        {/if}
       </div>
     {/if}
   </div>

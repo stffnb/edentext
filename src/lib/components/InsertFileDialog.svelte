@@ -1,7 +1,8 @@
 <script lang="ts">
   import { t } from '../i18n/i18n.svelte';
   import { listDocuments, type BrowserDocument } from '../storage/docScope';
-  import { OPEN_ACCEPT } from '../import/fileType';
+  import { openAccept } from '../import/fileType';
+  import { featureOn } from '../features';
 
   // Insert ▸ Text from File: a file, or one of the documents this browser keeps, goes in
   // at the caret, as a copy or linked to its source (`utils/insertDocument.ts`).
@@ -48,7 +49,7 @@
   <div class="body">
     <h2>{t().insertFile.title}</h2>
     <button class="primary" data-cmd="insertFilePick" onclick={() => fileEl?.click()}>{t().insertFile.pickFile}</button>
-    <input bind:this={fileEl} type="file" hidden accept={OPEN_ACCEPT} onchange={pickFile} />
+    <input bind:this={fileEl} type="file" hidden accept={openAccept()} onchange={pickFile} />
     {#if docs.length}
       <div class="caption">{t().insertFile.fromDocuments}</div>
       <ul>
@@ -57,11 +58,14 @@
         {/each}
       </ul>
     {/if}
-    <label class="check" title={t().insertFile.linkHint}>
-      <input type="checkbox" bind:checked={link} />
-      {t().insertFile.link}
-    </label>
-    <div class="hint">{t().insertFile.linkHint}</div>
+    <!-- Linking makes a master document (`features.ts`); hidden, the text goes in as a copy. -->
+    {#if featureOn('masterDocs')}
+      <label class="check" title={t().insertFile.linkHint}>
+        <input type="checkbox" bind:checked={link} />
+        {t().insertFile.link}
+      </label>
+      <div class="hint">{t().insertFile.linkHint}</div>
+    {/if}
     <div class="actions">
       <button onclick={() => (open = false)}>{t().common.cancel}</button>
     </div>

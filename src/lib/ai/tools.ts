@@ -27,6 +27,7 @@ import { DEFAULT_STYLE, visibleStyles, type Style } from '../styles/styleSheet';
 import { styleLabel, t } from '../i18n/i18n.svelte';
 import { docBudget, type AiConfig, type AiMode } from '../storage/ai.svelte';
 import { restrictionMode } from '../storage/editRestriction.svelte';
+import { hiddenCss } from '../features';
 import { streamChat, parseArgs, type ChatMessage, type ToolCall, type ToolDef } from './client';
 import { blockLine, blockText, blockTexts, cellAt, trackedChanges, isFrame, htmlToSlice, type CellAt, inlineContent, pageLayout, serializeDoc, stripFences, zoneDocFromHtml, fillNotes, type Block } from './doc';
 import { borderAttr, nameLookup, parseMargins, splitDocumentHtml, toPt, type NoteText, type PageSpec } from './dialect';
@@ -91,6 +92,12 @@ const EDIT_LINES = [
 ];
 
 const READ_TOOLS = new Set(['read_paragraphs']);
+
+/** The tools as offered: a hidden feature's CSS (`features.ts`) is not named in them. */
+export function offeredTools(): ToolDef[] {
+  const hidden = hiddenCss();
+  return hidden.length ? JSON.parse(JSON.stringify(TOOLS).replace(new RegExp(`, (?:${hidden.join('|')})\\b`, 'g'), '')) as ToolDef[] : TOOLS;
+}
 
 export const REWRITE_PROMPT = `You rewrite a passage from a document. The passage comes as HTML. Reply with the rewritten passage only, keeping its formatting tags. Write HTML, no markdown, no code fences, no wrapper element. Keep its language unless told to translate. No explanation.`;
 
@@ -1279,7 +1286,7 @@ export async function runTurn(opts: {
   const { editor } = opts;
   const chat = opts.cfg.mode === 'chat';
   const allowed = chat ? new Set([...READ_TOOLS, ...(opts.allow ?? [])]) : undefined;
-  const tools = allowed ? TOOLS.filter((d) => allowed.has(d.name)) : TOOLS;
+  const tools = allowed ? offeredTools().filter((d) => allowed.has(d.name)) : offeredTools();
   const blocks = blockTexts(editor.state.doc);
   // A page, zone or language change reflows the pages without touching the text.
   let reflowed = false;

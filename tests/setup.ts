@@ -17,3 +17,8 @@ if (!globalThis.localStorage) {
 // jsdom has no alert(); a load failure reporting through one would print
 // "Not implemented" from every suite that builds a spell-checking editor.
 globalThis.alert = () => {};
+
+// Features still hidden in the app (src/lib/features.ts) are on in tests, so their own
+// tests keep running; tests/unit/features.test.ts checks the defaults.
+import { setHostFeatures } from '../src/lib/features';
+setHostFeatures('all');

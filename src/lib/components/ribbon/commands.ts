@@ -4,6 +4,7 @@ import { PAGE_FORMAT_CM, type NamedPageFormat } from '../../storage/pageFormat';
 import { SECTION_STARTS, sectionStartLabel } from '../sectionSetup';
 import { docInfoName } from '../toolbar/docInfoLabel';
 import { COVER_DESIGNS } from '../../templates/coverPages';
+import { commandHidden } from '../../features';
 
 export const TABS = ['home', 'insert', 'layout', 'references', 'review', 'view'] as const;
 export const CONTEXTUAL = ['tableDesign', 'tableLayout', 'pictureFormat', 'shapeFormat', 'headerFooter'] as const;
@@ -367,7 +368,8 @@ const HOST_FILE_COMMANDS = new Set(['newDocument', 'open', 'browserDocuments', '
 /** What the search offers: commands on a shown tab or in the File menu, the assistant
  *  only while it is on, dictation only where it works, the kept-documents list only when
  *  documents are kept, sessions only with a relay, the template commands as the
- *  installation offers them (`templateOffer`), and no file command the host has taken over. */
+ *  installation offers them (`templateOffer`), no file command the host has taken over and
+ *  none of a hidden feature (`features.ts`). */
 export function searchableCommands(cmds: RibbonCommand[], shown: readonly Tab[], opts: { ai: boolean; volatile: boolean; embedded?: boolean; dictation?: boolean; collab?: boolean; templates: { gallery: boolean; save: boolean } }): RibbonCommand[] {
   return cmds.filter((c) => tabOf(c, shown) !== undefined
     && (opts.ai || !c.id.startsWith('ai'))
@@ -376,7 +378,8 @@ export function searchableCommands(cmds: RibbonCommand[], shown: readonly Tab[],
     && (opts.collab || c.id !== 'collab')
     && (opts.templates.gallery || c.id !== 'newFromTemplate')
     && (opts.templates.save || c.id !== 'saveTemplate')
-    && !(opts.embedded && HOST_FILE_COMMANDS.has(c.id)));
+    && !(opts.embedded && HOST_FILE_COMMANDS.has(c.id))
+    && !commandHidden(c.id));
 }
 
 /** Runs a hit's control: a field is focused, anything else clicked. A colour split's own

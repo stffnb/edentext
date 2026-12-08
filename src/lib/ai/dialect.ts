@@ -7,6 +7,7 @@ import { MAX_COLUMN_COUNT } from '../editor/extensions/columns';
 import { normalizeColor } from '../utils/color';
 import { BOX_WRAP_GAP, PICTURE_WRAP_GAP, wrapGap, wrapGapText, type WrapGap } from '../editor/extensions/image';
 import { isShapeKind } from '../utils/shapes';
+import { featureOn, hiddenCss } from '../features';
 import { CELL_PAD_VARS } from '../editor/extensions/tableCellPadding';
 import { formatTabStops, type TabAlign } from '../editor/extensions/tabStops';
 
@@ -304,6 +305,7 @@ export function frameCss(box: HTMLElement, el: HTMLElement): void {
   if (/middle|center/.test(v)) box.setAttribute('data-text-valign', 'middle');
   else if (/bottom|end/.test(v)) box.setAttribute('data-text-valign', 'bottom');
   const shape = (/shape\s*:\s*([\w-]+)/i.exec(el.getAttribute('style') ?? '') ?? [])[1] ?? el.getAttribute('class')?.trim();
+  if (!featureOn('shapes')) return;
   if (isShapeKind(shape)) box.setAttribute('data-shape', shape);
   else if (s.borderRadius) box.setAttribute('data-shape', /50%/.test(s.borderRadius) ? 'ellipse' : 'roundRect');
 }
@@ -552,6 +554,13 @@ export function normalizeAiHtml(body: HTMLElement, o: DialectOptions = {}): { dr
     ref.setAttribute('data-note-kind', sup.classList.contains('endnote') ? 'endnote' : 'footnote');
     ref.setAttribute('data-text', '');
     sup.replaceWith(ref);
+  }
+  // A hidden feature's CSS goes before anything reads it (`features.ts`).
+  const hidden = hiddenCss();
+  if (hidden.length) {
+    for (const el of [...body.querySelectorAll('[style]')]) {
+      el.setAttribute('style', (el.getAttribute('style') ?? '').split(';').filter((d) => !hidden.includes(d.split(':')[0].trim().toLowerCase())).join(';'));
+    }
   }
   for (const el of [...body.querySelectorAll('*')] as HTMLElement[]) {
     const tag = el.tagName;

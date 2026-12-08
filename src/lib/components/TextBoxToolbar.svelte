@@ -9,6 +9,7 @@
   import ShapePicker from './ShapePicker.svelte';
   import BorderWidthBox from './BorderWidthBox.svelte';
   import { t } from '../i18n/i18n.svelte';
+  import { featureOn } from '../features';
   import { keepEditorFocus, keepInView } from './toolbar/island';
   import { findTextBox } from '../editor/extensions/textBox';
   import { DRAWN_WARPS, isDrawnWarp, warpBoxAttrs, type TextWarp } from '../utils/textWarp';
@@ -143,11 +144,13 @@
       <path d="M14.5 11.5v-5M12.6 8.4 14.5 6.5l1.9 1.9" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" />
     </svg>
   </button>
+  {#if featureOn('wordArt')}
   <select class="tb-warp" data-cmd="textWarp" title={t().textBox.textWarp} aria-label={t().textBox.textWarp} value={textWarp ?? 'none'}
     onchange={(e) => { const v = (e.currentTarget as HTMLSelectElement).value; if (v !== 'other') set(warpBoxAttrs(v === 'none' ? null : v as TextWarp, warpBox?.width, warpBox?.height)); }}>
     {#each ['none', ...DRAWN_WARPS] as const as w}<option value={w}>{t().textBox.textWarps[w]}</option>{/each}
     {#if textWarp && !isDrawnWarp(textWarp)}<option value={textWarp}>{t().textBox.textWarps.other}</option>{/if}
   </select>
+  {/if}
 
   {#each VALIGNS as v}
     <button
@@ -161,7 +164,9 @@
     ><Icon name={v.icon} size={16} /></button>
   {/each}
 
+  {#if featureOn('shapes')}
   <span class="cmd" data-cmd="shape"><ShapePicker value={shapeKind} onPick={(k) => set({ shapeKind: k })} compact /></span>
+  {/if}
 
   <span class="tb-sep"></span>
 

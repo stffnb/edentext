@@ -15,6 +15,7 @@
   import { formatLosses } from './lib/export/formatLosses';
   import CommandSearch from './lib/components/ribbon/CommandSearch.svelte';
   import Icon from './lib/components/ribbon/Icon.svelte';
+  import { featureOn } from './lib/features';
   import { RIBBON_COMMANDS, TABS, actOnCommand, searchableCommands, styleCommands, tabOf, type RibbonCommand, type Tab } from './lib/components/ribbon/commands';
   import { contextualTabs } from './lib/components/ribbon/contextTabs';
   import { closeMenu, popover } from './lib/components/ribbon/menu.svelte';
@@ -159,7 +160,7 @@
   import { matchesEvent, shortcut, shortcutHint, type ShortcutId } from './lib/editor/shortcuts';
   import { localizeImportMessage } from './lib/i18n/importMessages';
   import type { TextFormat } from './lib/import/textFormats';
-  import { unsupportedType, unsupportedError, textFormatOf, OPEN_ACCEPT, isDocumentFile, isPictureFile } from './lib/import/fileType';
+  import { unsupportedType, unsupportedError, textFormatOf, openAccept, isDocumentFile, isPictureFile } from './lib/import/fileType';
   import { focusInPlace } from './lib/editor/extensions/overlay';
   import { unavailableFonts } from './lib/utils/fontDetect';
   import { registerEmbeddedFonts, clearEmbeddedFonts, embeddedFonts } from './lib/fonts/embeddedFonts';
@@ -3089,12 +3090,14 @@
               <button class="theme-option" data-cmd="exportHtml" onclick={() => handleExportText('html')} role="menuitem">
                 <span>{t().app.exportHtml}</span>
               </button>
+              {#if featureOn('exportFormats')}
               <button class="theme-option" data-cmd="exportRtf" onclick={() => handleExportText('rtf')} role="menuitem">
                 <span>{t().app.exportRtf}</span>
               </button>
               <button class="theme-option" data-cmd="exportEpub" onclick={() => handleExportText('epub')} role="menuitem">
                 <span>{t().app.exportEpub}</span>
               </button>
+              {/if}
               {#if !volatile}
                 <button class="theme-option" data-cmd="browserDocuments" onclick={() => { exportMenuOpen = false; browserDocsOpen = true; }} role="menuitem">
                   <span>{t().browserDocs.title}</span>
@@ -3319,7 +3322,7 @@
   <input
     bind:this={fileInput}
     type="file"
-    accept={OPEN_ACCEPT}
+    accept={openAccept()}
     class="file-input"
     onchange={handleImportFile}
   />

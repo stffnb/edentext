@@ -14,6 +14,7 @@
   import { HEADING_LEVELS } from '../../styles/headings';
   import { CITATION_STYLES } from '../../utils/citationStyle';
   import { t } from '../../i18n/i18n.svelte';
+  import { featureOn } from '../../features';
   import { shortcutHint } from '../../editor/shortcuts';
   import { mailMerge, setMergeSource, setMergePreview, goToRecord } from '../../storage/mailMerge.svelte';
   import { askMergeField, mergeToNewDocument, pickMergeSource } from '../mailMerge';
@@ -94,6 +95,7 @@
   <IslandButton icon="bookmark" cmd="indexEntry" title={t().ribbon.indexEntry} disabled={!editor || !!hfActive} onclick={() => editor && markIndexEntry(editor)} />
 </div>
 
+{#if featureOn('mailMerge')}
 <div class="toolbar-separator"></div>
 
 <!-- Mail merge, as the ribbon's group (MailMergeGroup.svelte); the record number field stays there. -->
@@ -117,6 +119,7 @@
     <button data-cmd="mailMergeToDocument" title={t().mailMerge.toDocumentHint} onclick={() => { closeMenu(); void mergeToNewDocument(editor); }}>{t().mailMerge.toDocument}</button>
   </IslandMenu>
 </div>
+{/if}
 
 <CaptionDialog bind:open={captionOpen} {editor} />
 <BibliographyDialog bind:open={citationOpen} {editor} />

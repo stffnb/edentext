@@ -26,6 +26,7 @@
   import { OPEN_THESAURUS_EVENT } from '../../../spell/thesaurus';
   import { shortcutHint } from '../../../editor/shortcuts';
   import { t } from '../../../i18n/i18n.svelte';
+  import { featureOn } from '../../../features';
   import { accessibilityOpen, setAccessibilityOpen } from '../../accessibilityCheck.svelte';
   import { readabilityRows } from '../../readabilityRows';
 
@@ -408,9 +409,11 @@
   </label>
 </RibbonGroup>
 
+<!-- Its own group, so it stays at hand while the protection greys the others; shown while
+     a document's protection holds even with the feature hidden, so it can be lifted. -->
+{#if featureOn('restrictEditing') || editRestriction()}
 <div class="ribbon-sep"></div>
 
-<!-- Its own group, so it stays at hand while the protection greys the others. -->
 <RibbonGroup label={t().restrict.group} reads>
   <RibbonButton
     variant="big"
@@ -423,6 +426,7 @@
     onclick={() => window.dispatchEvent(new Event(OPEN_RESTRICT_EDITING_EVENT))}
   />
 </RibbonGroup>
+{/if}
 
 <div class="ribbon-sep"></div>
 

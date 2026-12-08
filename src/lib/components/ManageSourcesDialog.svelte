@@ -5,6 +5,7 @@
   import { t } from '../i18n/i18n.svelte';
   import { importToLibrary, librarySources, putLibrarySource, removeLibrarySource } from '../storage/sourceLibrary.svelte';
   import { searchSources } from '../storage/sourceLibrary';
+  import { featureOn } from '../features';
   import { parseSourcePaste, parseSources } from '../utils/bibImport';
   import { toBibtex } from '../utils/bibtex';
 
@@ -15,6 +16,8 @@
   let { open = $bindable(false), editor }: { open?: boolean; editor: Editor | null } = $props();
 
   type View = 'document' | 'library';
+  // The library and its imports are a hidden feature (`features.ts`): then only the document's.
+  const libraryOn = featureOn('sourceLibrary');
   let dialogEl = $state<HTMLDialogElement | null>(null);
   let fileEl = $state<HTMLInputElement | null>(null);
   let view = $state<View>('document');
@@ -46,7 +49,7 @@
       reload();
       notice = '';
       query = '';
-      view = sources.length || !librarySources().length ? 'document' : 'library';
+      view = !libraryOn || sources.length || !librarySources().length ? 'document' : 'library';
       pick(listed()[0]?.identifier ?? null);
     });
   });
@@ -146,7 +149,7 @@
 
   // A BibTeX, RIS or CSL-JSON entry or a DOI pasted into any field fills the form.
   function onpaste(e: ClipboardEvent) {
-    const parsed = parseSourcePaste(e.clipboardData?.getData('text/plain') ?? '');
+    const parsed = libraryOn && parseSourcePaste(e.clipboardData?.getData('text/plain') ?? '');
     if (!parsed) return;
     e.preventDefault();
     fields = { ...fields, ...parsed.fields };
@@ -168,10 +171,12 @@
   <div class="body">
     <h2>{t().bibliography.manage}</h2>
     <div class="top">
+      {#if libraryOn}
       <div class="tabs" role="tablist">
         <button role="tab" class:active={view === 'document'} aria-selected={view === 'document'} onclick={() => switchTo('document')}>{t().bibliography.inDocument} ({sources.length})</button>
         <button role="tab" class:active={view === 'library'} aria-selected={view === 'library'} onclick={() => switchTo('library')}>{t().bibliography.library} ({library.length})</button>
       </div>
+      {/if}
       <input class="search" type="search" bind:value={query} placeholder={t().bibliography.search} aria-label={t().bibliography.search} />
     </div>
     <div class="cols">
@@ -213,7 +218,7 @@
               {:else}{confirming ? t().bibliography.deleteConfirm(current?.count ?? 0) : t().bibliography.deleteSource}{/if}
             </button>
           {/if}
-          {#if view === 'document' && picked !== null}
+          {#if libraryOn && view === 'document' && picked !== null}
             <button disabled={inLibrary} onclick={copyToLibrary}>{inLibrary ? t().bibliography.inLibrary : t().bibliography.addToLibrary}</button>
           {/if}
           <span class="spacer"></span>
@@ -230,10 +235,12 @@
     </div>
     {#if notice}<p class="notice" role="status">{notice}</p>{/if}
     <div class="actions">
+      {#if libraryOn}
       <input bind:this={fileEl} type="file" hidden multiple accept=".bib,.bibtex,.ris,.json,application/x-bibtex,application/x-research-info-systems,application/json"
         onchange={(e) => importFiles(e.currentTarget.files)} />
       <button data-cmd="importSources" title={t().bibliography.importHint} onclick={() => fileEl?.click()}>{t().bibliography.importFile}</button>
       <button disabled={!library.length} onclick={exportLibrary}>{t().bibliography.exportLibrary}</button>
+      {/if}
       <span class="spacer"></span>
       <button onclick={() => (open = false)}>{t().bibliography.close}</button>
     </div>

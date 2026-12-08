@@ -4,6 +4,7 @@
   import { untrack } from 'svelte';
   import { t } from '../i18n/i18n.svelte';
   import { librarySources } from '../storage/sourceLibrary.svelte';
+  import { featureOn } from '../features';
 
   // LibreOffice's Insert ▸ Bibliography Entry: a short name identifying the source, its
   // type and its fields. The record rides the citation itself: the sources offered are the
@@ -47,7 +48,7 @@
   }
 
   // The library's sources the document does not cite yet.
-  const fromLibrary = $derived(librarySources().filter((l) => !sources.some((s) => s.identifier === l.identifier)));
+  const fromLibrary = $derived(!featureOn('sourceLibrary') ? [] : librarySources().filter((l) => !sources.some((s) => s.identifier === l.identifier)));
   const preview = $derived(bibRowText({ identifier: identifier || '…', type, fields }));
   // A short name the document already cites: the new citation cites that source.
   const known = $derived(sources.some((s) => s.identifier === identifier.trim()));

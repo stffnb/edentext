@@ -2,6 +2,7 @@
   import type { Editor } from '@tiptap/core';
   import { t } from '../i18n/i18n.svelte';
   import { tableDrawMode, toggleTableDraw } from './tableDraw.svelte';
+  import { featureOn } from '../features';
 
   let {
     editor,
@@ -178,6 +179,7 @@
           <span class="table-manage-label">{t().table.textToTable}…</span>
         </button>
       {/if}
+      {#if featureOn('drawTable')}
       <button class="table-manage" data-cmd={drawCmd} class:active={tableDrawMode() === 'pencil'} aria-pressed={tableDrawMode() === 'pencil'} title={t().table.drawTableHint}
         onclick={() => { open = false; if (editor) toggleTableDraw(editor, 'pencil'); }}>
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -194,6 +196,7 @@
         </svg>
         <span class="table-manage-label">{t().table.eraser}</span>
       </button>
+      {/if}
       <button
         class="table-manage"
         title={t().table.manageStyles}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Editor } from '@tiptap/core';
   import { t } from '../i18n/i18n.svelte';
+  import { featureOn } from '../features';
   import { uniformFont, uniformFontSize, uniformMarkColor } from '../utils/selectionFormat';
   import { WEB_SAFE_FONTS, fontLabel, isAsianFont, noteFontUse, otherFonts } from './ribbon/fontList.svelte';
   import { LINE_STYLES } from './formatCommands';
@@ -131,7 +132,9 @@
     <div class="tabs" role="tablist">
       <button role="tab" class:active={pane === 'font'} aria-selected={pane === 'font'} onclick={() => (pane = 'font')}>{t().characterDialog.fontTab}</button>
       <button role="tab" class:active={pane === 'position'} aria-selected={pane === 'position'} onclick={() => (pane = 'position')}>{t().characterDialog.positionTab}</button>
-      <button role="tab" class:active={pane === 'features'} aria-selected={pane === 'features'} onclick={() => (pane = 'features')}>{t().characterDialog.featuresTab}</button>
+      {#if featureOn('fontFeatures')}
+        <button role="tab" class:active={pane === 'features'} aria-selected={pane === 'features'} onclick={() => (pane = 'features')}>{t().characterDialog.featuresTab}</button>
+      {/if}
     </div>
 
     <div class="panes">

@@ -4,6 +4,7 @@
 import { cfbStreamNames } from '../crypto/protect';
 import en from '../i18n/locales/en';
 import type { TextFormat } from './textFormats';
+import { featureOn } from '../features';
 
 export type UnsupportedType = 'doc' | 'office' | 'rtf' | 'pdf' | 'fodt' | 'html' | 'markdown' | 'text';
 
@@ -65,11 +66,17 @@ const DOCUMENT_MIMES = [
   'text/plain', 'text/markdown', 'text/html', 'application/rtf', 'text/rtf', 'application/msword',
 ];
 
-export const OPEN_ACCEPT = [...DOCUMENT_EXTENSIONS, ...DOCUMENT_MIMES].join(',');
+// A master document (.odm) only while that feature shows (`features.ts`).
+const MASTER = new Set(['.odm', 'application/vnd.oasis.opendocument.text-master']);
+const offered = (list: string[]) => (featureOn('masterDocs') ? list : list.filter((x) => !MASTER.has(x)));
+
+export function openAccept(): string {
+  return [...offered(DOCUMENT_EXTENSIONS), ...offered(DOCUMENT_MIMES)].join(',');
+}
 
 export function isDocumentFile(file: { name: string; type: string }): boolean {
   const name = file.name.toLowerCase();
-  return DOCUMENT_EXTENSIONS.some((ext) => name.endsWith(ext)) || DOCUMENT_MIMES.includes(file.type);
+  return offered(DOCUMENT_EXTENSIONS).some((ext) => name.endsWith(ext)) || offered(DOCUMENT_MIMES).includes(file.type);
 }
 
 export function isPictureFile(file: { type: string }): boolean {
