@@ -20,6 +20,8 @@
   import { formatOrdinal } from '../../utils/orderedListTypes';
   import { leftCm, rightCm } from '../../editor/extensions/indent';
   import { blockFontSize } from '../../utils/fontSize';
+  import { layout } from '../../storage/pageLayout.svelte';
+  import { PAGE_VALIGNS, type PageVAlign } from '../../storage/pageVAlign';
   import { t } from '../../i18n/i18n.svelte';
   import { shortcutHint } from '../../editor/shortcuts';
 
@@ -67,6 +69,12 @@
   let ownSection = $derived(section > 0 || pageSetup.count > 1);
   let sectionFormat = $derived(section > 0 ? sectionValue(extraHfSections, section, 'format') : pageFormat);
   let sectionOrientation = $derived(section > 0 ? sectionValue(extraHfSections, section, 'orientation') : pageOrientation);
+  let sectionVAlign = $derived<PageVAlign>(section > 0 ? sectionValue(extraHfSections, section, 'vAlign') ?? 'top' : layout.pageVAlign);
+  function setVAlign(v: PageVAlign): void {
+    if (section > 0) extraHfSections = withSectionProps(extraHfSections, section, { vAlign: v === 'top' ? null : v });
+    else layout.pageVAlign = v;
+  }
+  const vAlignLabel = (v: PageVAlign) => ({ top: t().ribbon.vAlignTop, center: t().ribbon.vAlignCenter, bottom: t().ribbon.vAlignBottom, both: t().ribbon.vAlignBoth })[v];
   let sectionNumFormat = $derived(section > 0 ? sectionValue(extraHfSections, section, 'pageNumberFormat') : pageNumbering.format);
   let sectionStart = $derived(tick >= 0 && editor && section > 0 ? sectionStartOf(editor.state, extraHfSections, section) : null);
   function addSectionBreak(start: SectionStart): void {
@@ -202,6 +210,12 @@
         <button class:selected={sectionOrientation === null} onclick={() => { closeMenu(); setSectionProp({ orientation: null }); }}>{t().ribbon.likeDocument}</button>
       {/if}
     {/if}
+  </IslandMenu>
+
+  <IslandMenu id="pageVAlign" icon="pageVAlign" cmd="pageVAlign" title={t().ribbon.vAlignHint}>
+    {#each PAGE_VALIGNS as v}
+      <button data-cmd={`pageVAlign-${v}`} class:selected={sectionVAlign === v} onclick={() => { closeMenu(); setVAlign(v); }}>{vAlignLabel(v)}</button>
+    {/each}
   </IslandMenu>
 
   <IslandMenu id="pageFormat" icon="pageSize" cmd="pageSize" title={t().toolbarExpanded.pageFormat} minWidth={230}>

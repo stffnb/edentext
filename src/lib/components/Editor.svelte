@@ -50,6 +50,7 @@ import ChangeBarLayer from './ChangeBarLayer.svelte';
 import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../storage/lineNumbering';
 import { DEFAULT_LINE_GRID, type LineGrid } from '../storage/lineGrid';
 import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
+import type { PageVAlign } from '../storage/pageVAlign';
   import Ruler from './Ruler.svelte';
   import VerticalRuler from './VerticalRuler.svelte';
   import { sectionAt, sectionCount, withSectionProps } from './sectionSetup';
@@ -88,7 +89,7 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
   let {
     editor = $bindable(), tick = $bindable(0), currentPage = $bindable(1), numPages = $bindable(1),
     zoom = 100, onZoom, zoomFit = 'none', onFitZoom, onDocumentLost, onSectionsRemoved, showFormattingMarks = false, showFieldShading = true, showPageLabels = true, showRuler = true, splitView = false, pageColumns = 1, pageMargins = DEFAULT_MARGINS, orientation = 'portrait',
-    pageFormat = 'A4', tabIntervalCm = DEFAULT_TAB_INTERVAL_CM, spacingModel = 'add', spacingAtPageStart = true, documentEpoch = 0, pageRtl = false, hyphenate = false, documentLanguage = 'en', pageNumbering = DEFAULT_PAGE_NUMBERING, pageDecor = EMPTY_PAGE_DECOR, lineNumbering = DEFAULT_LINE_NUMBERING, lineGrid = DEFAULT_LINE_GRID, balanceSpaces = false, justifyShrink = false, justifyBeforeBreak = true, foldMarks = false, commentAuthor = '',
+    pageFormat = 'A4', tabIntervalCm = DEFAULT_TAB_INTERVAL_CM, spacingModel = 'add', spacingAtPageStart = true, documentEpoch = 0, pageRtl = false, hyphenate = false, documentLanguage = 'en', pageNumbering = DEFAULT_PAGE_NUMBERING, pageDecor = EMPTY_PAGE_DECOR, pageVAlign = 'top', lineNumbering = DEFAULT_LINE_NUMBERING, lineGrid = DEFAULT_LINE_GRID, balanceSpaces = false, justifyShrink = false, justifyBeforeBreak = true, foldMarks = false, commentAuthor = '',
     headerDoc = $bindable(null), footerDoc = $bindable(null), hfDistances = DEFAULT_HF_DISTANCES, hfFrames = NO_HF_FRAMES,
     headerFirstDoc = $bindable(null), footerFirstDoc = $bindable(null), differentFirstPage = false,
     headerEvenDoc = $bindable(null), footerEvenDoc = $bindable(null), differentOddEven = false,
@@ -122,6 +123,7 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
     pageNumbering?: PageNumbering;
     /** Page background, page border and watermark. */
     pageDecor?: PageDecor;
+    pageVAlign?: PageVAlign;
     /** Numbers in the left margin, one per rendered line. */
     lineNumbering?: LineNumbering;
     /** Lines rounded up to whole grid lines (editor.css, --grid-pitch). */
@@ -410,6 +412,10 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
     ...extraHfSections.map((s) => (s.startsOn === 'odd' ? 'o' : s.startsOn === 'even' ? 'e'
       : s.pageNumberStart == null ? 'x' : (s.pageNumberStart - pageNumbering.start) % 2 === 0 ? 'o' : 'e'))].join(','));
 
+  // Where each section's text sits between its margins (t/c/b/j), pageBreaks.ts's `--pb-section-valign`.
+  let sectionVAligns = $derived([pageVAlign, ...extraHfSections.map((s) => s.vAlign ?? 'top')]
+    .map((v) => (v === 'both' ? 'j' : v[0])).join(','));
+
   // The number a page shows, and from it its side: a left page is an even-numbered one.
   let printedNumberAt = $derived.by(() => {
     const starts = [pageNumbering.start, ...extraHfSections.map((s) => s.pageNumberStart ?? null)];
@@ -523,6 +529,7 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
     const s = document.documentElement.style;
     s.setProperty('--pb-section-numstart', sectionNumStarts);
     s.setProperty('--pb-section-startson', sectionStartsOn);
+    s.setProperty('--pb-section-valign', sectionVAligns);
     s.setProperty('--pb-section-inset', sectionInset);
     s.setProperty('--pb-space-at-page-start', spacingAtPageStart ? '1' : '0');
     s.setProperty('--pb-section-mirror', sectionMirror);
@@ -576,6 +583,7 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
     void sectionReaches;
     void pageReach;
     void sectionInset;
+    void sectionVAligns;
     const ed = editor;
     if (!ed) return;
     cancelAnimationFrame(marginRecalcRaf);

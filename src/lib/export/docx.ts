@@ -4694,6 +4694,8 @@ export async function buildDocx(
             : opensPage[g.section] || setAt(g.section).pageNumberStart != null || paperKey(g.section) !== paperKey(g.section - 1)
               ? {} : { type: SectionType.CONTINUOUS })
           : i > 0 ? { type: SectionType.CONTINUOUS } : {}),
+        // Word's Page Setup ▸ Layout ▸ Vertical alignment, on every w:sectPr of the section.
+        ...(setAt(g.section)?.vAlign ? { verticalAlign: setAt(g.section).vAlign! } : {}),
         ...(g.columns
           ? { column: { count: g.columns.count, space: cmToTwip(g.columns.gapCm), equalWidth: true, ...(g.columns.separator ? { separate: true } : {}) } }
           : {}),

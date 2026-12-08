@@ -49,6 +49,15 @@ describe('the side a section opens on', () => {
     expect(sides(importDocx(bytes))).toEqual([null, 'odd']);
   });
 
+  // Word's vertical page alignment is the section's too; ODF has no form for it (docs/architecture/pagination.md).
+  it('round-trips each section\'s vertical alignment through DOCX as w:vAlign', async () => {
+    const aligned = { ...hf, sections: [{ ...hf.sections[0], vAlign: 'center' as const }, { ...hf.sections[1], vAlign: 'both' as const }] };
+    const bytes = await buildDocx(doc, margins, 'portrait', aligned as never);
+    if (process.env.DUMP_VALIGN) (await import('node:fs')).writeFileSync(process.env.DUMP_VALIGN, bytes);
+    expect((importDocx(bytes).hfSections ?? []).map((s: N) => s.vAlign ?? null)).toEqual(['center', 'both']);
+    expect((importDocx(await buildDocx(doc, margins, 'portrait', hf as never)).hfSections ?? []).map((s: N) => s.vAlign ?? null)).toEqual([null, null]);
+  });
+
   it('leaves a section that takes any side alone', async () => {
     const plain = { ...hf, sections: [hf.sections[0], { ...EMPTY_HF_SET, header: zone }] };
     const odt = await buildOdt(doc, margins, 'portrait', plain as never);

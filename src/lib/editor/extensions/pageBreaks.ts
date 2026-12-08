@@ -2167,7 +2167,14 @@ export const PageBreaks = Extension.create({
         // would start, and the status would show the document loading for good.
         function calculate() {
           const restore = hideStaleLineSpacers(editorView.dom as HTMLElement);
-          try { layoutPass(); } catch (err) { isUpdating = false; throw err; } finally { restore(); }
+          // A page's vertical alignment is the pass's own answer: measured without it.
+          const host = editorView.dom as HTMLElement;
+          const aligned = !!host.querySelector(':scope > .pb-valign');
+          if (aligned) host.dataset.pbMeasuring = '';
+          try { layoutPass(); } catch (err) { isUpdating = false; throw err; } finally {
+            restore();
+            if (aligned) delete host.dataset.pbMeasuring;
+          }
         }
 
         function layoutPass() {
@@ -2231,6 +2238,11 @@ export const PageBreaks = Extension.create({
           // The side a section must open on ('o'/'e'), else 'x'.
           const sides = csRoot.getPropertyValue('--pb-section-startson').split(',').map((v) => v.trim());
           const sideAt = (i: number) => (sides[i] === 'o' ? 'odd' : sides[i] === 'e' ? 'even' : null);
+          // Where each section's text sits between its margins ('t'op, 'c'entre, 'b'ottom,
+          // 'j'ustified); a section past the list takes the last, as the other lists do.
+          const vAligns = csRoot.getPropertyValue('--pb-section-valign').split(',').map((v) => v.trim());
+          const vAlignAt = (i: number) => vAligns[Math.min(i, vAligns.length - 1)] ?? 't';
+          const vAligned = vAligns.some((v) => v === 'c' || v === 'b' || v === 'j');
           const mirrors = csRoot.getPropertyValue('--pb-section-mirror').split(',')
             .map((g) => g.split('|').map(Number))
             .filter((g) => g.length === 2 && g.every(Number.isFinite));
@@ -2317,6 +2329,8 @@ export const PageBreaks = Extension.create({
             const sectionTops: { from: number; to: number; px: number }[] = [];
             // Parts of a block moved across to their own page's sides (placeSides).
             const sideShifts: { from: number; to: number; dx: number; inline: boolean; end?: boolean }[] = [];
+            // Each top-level block's placed extent, for the pages a section aligns vertically.
+            const vBlocks = new Map<HTMLElement, { top: number; bottom: number; section: number }>();
             // Close/open bands for in-cell + between-rows table breaks. Keyed by the
             // rounded openY (the grouping id) → the unrounded openY (so the band lands
             // exactly on the page cycle) plus whether it's a between-rows break.
@@ -2925,6 +2939,16 @@ export const PageBreaks = Extension.create({
               if (leaf.sectionStart) sectionStartPages.push(landedPage);
               if (sided) placeSides(leaf, shiftAtLeafTop, applied);
               cumulativeShift -= droppedShift;
+              if (vAligned) {
+                let block: HTMLElement = leaf.el;
+                while (block.parentElement && block.parentElement !== dom) block = block.parentElement;
+                let top = leaf.naturalTop + shiftAtLeafTop;
+                for (const a of applied) if (!a.split) top += a.height;
+                const bottom = leaf.naturalTop + cumulativeShift + leaf.naturalHeight;
+                const seen = vBlocks.get(block);
+                if (seen) seen.bottom = Math.max(seen.bottom, bottom);
+                else vBlocks.set(block, { top, bottom, section: sectionIndex });
+              }
               // Track the lowest rendered content bottom (cumulativeShift now includes
               // this leaf's own spacer, so a pushed/split leaf counts at its real spot).
               maxEffectiveBottom = Math.max(
@@ -2939,9 +2963,37 @@ export const PageBreaks = Extension.create({
                 alignLead = 0;
               }
             }
+            // A page of a section aligned other than at the top moves its blocks down into the
+            // room left below them, out of the flow (`pb-valign`, a translate the pass's own
+            // measurement switches off). Only a page whose blocks all start and end on it.
+            const vShifts: { from: number; to: number; dy: number }[] = [];
+            if (vAligned) {
+              const byPage = new Map<number, { el: HTMLElement; top: number; bottom: number; section: number }[]>();
+              const mixed = new Set<number>();
+              for (const [el, b] of vBlocks) {
+                const pg = grid.pageAt(b.top), last = grid.pageAt(b.bottom - 0.5);
+                if (pg !== last) { for (let q = pg; q <= last; q++) mixed.add(q); continue; }
+                const list = byPage.get(pg) ?? [];
+                list.push({ el, ...b });
+                byPage.set(pg, list);
+              }
+              for (const [pg, list] of byPage) {
+                const mode = vAlignAt(list[0].section);
+                if (mixed.has(pg) || mode === 't' || list.some((b) => vAlignAt(b.section) !== mode)) continue;
+                const notes = claimed.get(pg) ? (claimed.get(pg) ?? 0) + sepSpace : 0;
+                const room = grid.contentBottomOf(pg) - notes - Math.max(...list.map((b) => b.bottom));
+                if (room < 0.5 || (mode === 'j' && list.length < 2)) continue;
+                list.forEach((b, k) => {
+                  const dy = Math.round((mode === 'c' ? room / 2 : mode === 'b' ? room : room * k / (list.length - 1)) * 100) / 100;
+                  const from = dy ? docPosBeforeElement(b.el) : null;
+                  const node = from !== null ? editorView.state.doc.nodeAt(from) : null;
+                  if (from !== null && node) vShifts.push({ from, to: from + node.nodeSize, dy });
+                });
+              }
+            }
             return {
               anchorPages, maxEffectiveBottom, sectionStartPages, blankPages, placements, collapsedTrailing,
-              pageTopBlocks, topCells, sectionInsets, sectionTops, sideShifts, tableBands, leavesDebug, placementsDebug, grid,
+              pageTopBlocks, topCells, sectionInsets, sectionTops, sideShifts, vShifts, tableBands, leavesDebug, placementsDebug, grid,
             };
           }
 
@@ -2981,7 +3033,7 @@ export const PageBreaks = Extension.create({
           noteReserves.set(editorView, reserved);
           const {
             maxEffectiveBottom, sectionStartPages, blankPages, placements, collapsedTrailing,
-            pageTopBlocks, topCells, sectionInsets, sectionTops, sideShifts, tableBands, leavesDebug, placementsDebug,
+            pageTopBlocks, topCells, sectionInsets, sectionTops, sideShifts, vShifts, tableBands, leavesDebug, placementsDebug,
           } = placed;
 
           // Stack each page's notes up from its content end, in anchor order. The top
@@ -3015,6 +3067,7 @@ export const PageBreaks = Extension.create({
             Array.from(sectionInsets, ([f, s]) => `|i${f}:${s.left}:${s.right}`).join('') +
             sectionTops.map((t) => `|o${t.from}:${t.px}`).join('') +
             sideShifts.map((s) => `|s${s.from}-${s.to}:${s.dx}`).join('') +
+            vShifts.map((v) => `|v${v.from}:${v.dy}`).join('') +
             // The notes ride the same guard: a frozen layout would leave every footnote
             // at the position, and on the page, it used to belong to.
             notePlacements.map((n) => `|n${n.from}:${Math.round(n.top)}`).join('');
@@ -3120,6 +3173,7 @@ export const PageBreaks = Extension.create({
               decoArray.push(s.inline ? Decoration.inline(s.from, s.to, attrs, { inclusiveEnd: !!s.end }) : blockDeco(s.from, s.to, attrs));
             }
             for (const c of topCells) decoArray.push(blockDeco(c.from, c.to, { class: 'pb-cell-top' }));
+            for (const v of vShifts) decoArray.push(blockDeco(v.from, v.to, { class: 'pb-valign', style: `--pb-valign:${v.dy}px` }));
             for (const b of pageTopBlocks) {
               decoArray.push(blockDeco(b.from, b.to, { style: 'padding-top:0;margin-top:0;--frame-lift:0px' }));
             }

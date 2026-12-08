@@ -6,6 +6,7 @@ import { withMirrored, type PageMargins } from './pageMargins';
 import type { PageFormat } from './pageFormat';
 import type { Orientation } from './pageOrientation';
 import type { NoteNumFormat } from './noteSettings';
+import type { PageVAlign } from './pageVAlign';
 import { docKey, docStore, volatile } from './docScope';
 import { stashImages, putImages, restoreImages, isStored, IDB_SRC } from './imageStore';
 import { warnStorageFull } from './autosave';
@@ -50,6 +51,9 @@ export type HfSet = {
   // layout, Word's `w:type` oddPage/evenPage): where the flow would open it on the
   // other one, a blank page goes before it. null = wherever it falls.
   startsOn?: PageSide | null;
+  // Where the text sits between the margins (Word's w:vAlign; storage/pageVAlign.ts).
+  // null = at the top.
+  vAlign?: Exclude<PageVAlign, 'top'> | null;
   // The zones' area boxes (ODF only), and its first page's where that hands over.
   frames?: HfFrames | null;
   framesFirst?: HfFrames | null;

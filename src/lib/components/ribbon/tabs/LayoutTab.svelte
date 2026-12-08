@@ -22,6 +22,8 @@
   import { shortcutHint } from '../../../editor/shortcuts';
   import { leftCm, rightCm } from '../../../editor/extensions/indent';
   import { blockFontSize } from '../../../utils/fontSize';
+  import { layout } from '../../../storage/pageLayout.svelte';
+  import { PAGE_VALIGNS, type PageVAlign } from '../../../storage/pageVAlign';
 
   let {
     editor, tick, hfActive = null,
@@ -68,6 +70,14 @@
   let sectionFormat = $derived(currentSection > 0 ? sectionValue(extraHfSections, currentSection, 'format') : pageFormat);
   let sectionOrientation = $derived(currentSection > 0 ? sectionValue(extraHfSections, currentSection, 'orientation') : pageOrientation);
   let sectionNumFormat = $derived(currentSection > 0 ? sectionValue(extraHfSections, currentSection, 'pageNumberFormat') : pageNumbering.format);
+
+  // The cursor's section's vertical alignment: section 1's is the layout's own.
+  let sectionVAlign = $derived<PageVAlign>(currentSection > 0 ? sectionValue(extraHfSections, currentSection, 'vAlign') ?? 'top' : layout.pageVAlign);
+  function setVAlign(v: PageVAlign): void {
+    if (currentSection > 0) extraHfSections = withSectionProps(extraHfSections, currentSection, { vAlign: v === 'top' ? null : v });
+    else layout.pageVAlign = v;
+  }
+  const vAlignLabel = (v: PageVAlign) => ({ top: t().ribbon.vAlignTop, center: t().ribbon.vAlignCenter, bottom: t().ribbon.vAlignBottom, both: t().ribbon.vAlignBoth })[v];
 
   function setSectionOrientation(o: Orientation | null): void {
     setSectionProp({ orientation: o });
@@ -233,6 +243,17 @@
             <button class:selected={sectionOrientation === null} onclick={() => { closeMenu(); setSectionOrientation(null); }}>{t().ribbon.likeDocument}</button>
           {/if}
         {/if}
+      </div>
+    {/if}
+  </div>
+
+  <div class="rb-menu-wrap" use:clickOutside={'pageVAlign'}>
+    <RibbonButton icon="pageVAlign" cmd="pageVAlign" label={t().ribbon.vAlign} title={t().ribbon.vAlignHint} caret active={isMenuOpen('pageVAlign')} onclick={() => toggleMenu('pageVAlign')} />
+    {#if isMenuOpen('pageVAlign')}
+      <div class="ribbon-menu" use:anchored role="menu">
+        {#each PAGE_VALIGNS as v}
+          <button data-cmd={`pageVAlign-${v}`} class:selected={sectionVAlign === v} onclick={() => { closeMenu(); setVAlign(v); }}>{vAlignLabel(v)}</button>
+        {/each}
       </div>
     {/if}
   </div>

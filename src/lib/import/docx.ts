@@ -5205,6 +5205,13 @@ function sectionStartSide(sectPr: Element | null): 'odd' | 'even' | null {
   return val === 'oddPage' ? 'odd' : val === 'evenPage' ? 'even' : null;
 }
 
+// Word's vertical page alignment (w:vAlign in the sectPr); top is the default, so null.
+function sectionVAlign(sectPr: Element | null): 'center' | 'bottom' | 'both' | null {
+  const el = fc(sectPr, 'vAlign');
+  const val = el ? wVal(el) : null;
+  return val === 'center' || val === 'bottom' || val === 'both' ? val : null;
+}
+
 // A sectPr's w:cols → columns attrs when it declares more than one column.
 function sectPrColumns(sectPr: Element | null, ctx: Ctx): { count: number; gapCm: number; separator?: boolean } | null {
   const cols = fc(sectPr, 'cols');
@@ -5657,6 +5664,7 @@ function sectionHfSets(
     const pgFmt = DOCX_PAGE_NUM_FORMAT[fc(sect, 'pgNumType')?.getAttributeNS(W, 'fmt') ?? ''] ?? '1';
     out.push({
       startsOn: sectionStartSide(sect),
+      vAlign: sectionVAlign(sect),
       // w:mirrorMargins is document-wide, so every section's pair is inner/outer.
       margins: withMirror(sectMargins(sect), doc.mirrored),
       distances: sameDist(dist, docDist) ? null : dist,

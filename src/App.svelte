@@ -981,6 +981,7 @@
       header: headerDoc, footer: footerDoc,
       headerFirst: headerFirstDoc, footerFirst: footerFirstDoc, differentFirstPage: layout.differentFirstPage,
       headerEven: headerEvenDoc, footerEven: footerEvenDoc, differentOddEven: layout.differentOddEven, ...layout.hfFrames,
+      vAlign: layout.pageVAlign === 'top' ? null : layout.pageVAlign,
     };
   }
 
@@ -2943,6 +2944,7 @@
     {documentLanguage}
     pageNumbering={layout.pageNumbering}
     pageDecor={layout.pageDecor}
+    pageVAlign={layout.pageVAlign}
     lineNumbering={layout.lineNumbering}
     lineGrid={layout.lineGrid}
     balanceSpaces={layout.balanceSpaces}

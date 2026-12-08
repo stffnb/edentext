@@ -21,6 +21,7 @@ import { loadJustifyBeforeBreak, saveJustifyBeforeBreak } from './justifyBeforeB
 import { loadDocxCompat, saveDocxCompat } from './docxCompat';
 import { loadDocxProtection, saveDocxProtection } from './docxProtection';
 import { loadFoldMarks, saveFoldMarks } from './foldMarks';
+import { loadPageVAlign, savePageVAlign, type PageVAlign } from './pageVAlign';
 
 // `blank` gets the value in effect and gives a new document's; `opened` gives undefined
 // where the file keeps the value in effect.
@@ -45,6 +46,7 @@ const FIELDS = {
     load: loadHfFrames, save: saveHfFrames, blank: () => ({ ...NO_HF_FRAMES }),
     opened: (f) => ({ frames: f.hfSections?.[0]?.frames ?? null, framesFirst: f.hfSections?.[0]?.framesFirst ?? null }),
   }),
+  pageVAlign: field<PageVAlign>({ load: loadPageVAlign, save: savePageVAlign, blank: () => 'top', opened: (f) => f.hfSections?.[0]?.vAlign ?? 'top' }),
   differentFirstPage: field({ load: loadDifferentFirstPage, save: saveDifferentFirstPage, blank: () => false, opened: (f) => f.differentFirstPage }),
   differentOddEven: field({ load: loadDifferentOddEven, save: saveDifferentOddEven, blank: () => false, opened: (f) => f.differentOddEven }),
   pageNumbering: field({ load: loadPageNumbering, save: savePageNumbering, blank: () => ({ ...DEFAULT_PAGE_NUMBERING }), opened: (f) => f.pageNumbering }),

@@ -205,6 +205,14 @@
   position: relative;
   left: var(--pb-shift);
 }
+/* A page whose section is aligned at the centre, bottom or spread (pageBreaks.ts): its
+   blocks move down out of the flow, and back while a pass measures them. */
+.paper .tiptap > .pb-valign {
+  translate: 0 var(--pb-valign);
+}
+.paper .tiptap[data-pb-measuring] > .pb-valign {
+  translate: none;
+}
 .paper .tiptap > * * {
   --sec-inset-left: 0px;
   --sec-inset-right: 0px;

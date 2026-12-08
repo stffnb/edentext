@@ -461,6 +461,8 @@ const RIBBON: Record<string, Entry> = {
   orientation: check(['set_page', { orientation: 'landscape' }], () => true),
   'orientation-portrait': same('orientation'), 'orientation-landscape': same('orientation'),
   pageSize: check(['set_page', { size: 'A5' }], () => true),
+  pageVAlign: todo('set_page has no vertical page alignment yet'),
+  'pageVAlign-top': same('pageVAlign'), 'pageVAlign-center': same('pageVAlign'), 'pageVAlign-bottom': same('pageVAlign'), 'pageVAlign-both': same('pageVAlign'),
   columns: same('columns'), 'columns-1': same('columns'), 'columns-2': same('columns'), 'columns-3': same('columns'), columnCount: same('columns'), columnSeparator: same('columns.separator'),
   breaks: same('paragraph.breakBefore'),
   columnBreak: check(['format', { from: 2, css: 'break-before: column' }], (d) => d.child(1).attrs.breakBefore === 'column', '<p>x</p><p>y</p>'),
