@@ -728,7 +728,9 @@ function clipCrop(clip: unknown, ...pictures: (Uint8Array | undefined)[]): Crop 
   const size = m ? pictures.reduce<ReturnType<typeof imageSizeCm>>((got, b) => got ?? (b ? imageSizeCm(b) : null), null) : null;
   if (!m || !size) return null;
   const [t, r, b, l] = m[1].split(/[\s,]+/).filter(Boolean).map((v) => Math.max(0, lengthToCm(v) ?? 0));
-  return cropOf({ l: l / size.w, t: t / size.h, r: r / size.w, b: b / size.h });
+  // shares to a millionth: lengths over a size leave float noise in the last digits
+  const share = (v: number, of: number) => Math.round((v / of) * 1e6) / 1e6;
+  return cropOf({ l: share(l, size.w), t: share(t, size.h), r: share(r, size.w), b: share(b, size.h) });
 }
 
 // A shape's fill color; fo:background-color (LibreOffice's per-shape fill) beats draw:fill.

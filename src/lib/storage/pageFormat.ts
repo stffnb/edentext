@@ -89,14 +89,14 @@ export function formatFromCm(wCm: number, hCm: number, tolCm = 0.2): NamedPageFo
 }
 
 // The format of a page read from a file: the named one it matches, else its own size,
-// to the 0.1 mm within half a twip of it (DOCX's unit), else to 0.01 mm, which still
-// writes back the same twip.
+// to the 0.1 mm within a twip of it (DOCX's unit, and LibreOffice's rounding of an ODF
+// size), else to 0.01 mm, which still writes back the same twip.
 export function pageFormatOf(wCm: number, hCm: number): PageFormat {
   const named = formatFromCm(wCm, hCm);
   if (named || !(wCm > 0 && hCm > 0)) return named ?? 'A4';
   const r = (v: number) => {
     const tenth = Math.round(v * 100) / 100;
-    return Math.abs(tenth - v) <= 2.54 / 1440 / 2 ? tenth : Math.round(v * 1000) / 1000;
+    return Math.abs(tenth - v) <= 2.54 / 1440 ? tenth : Math.round(v * 1000) / 1000;
   };
   return `${r(Math.min(wCm, hCm))}x${r(Math.max(wCm, hCm))}`;
 }
