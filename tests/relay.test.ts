@@ -13,6 +13,11 @@ afterEach(async () => { await relay?.close(); relay = null; });
 const ROOM_A = 'aaaaaaaaaaaaaaaaaaaaaa';
 const ROOM_B = 'bbbbbbbbbbbbbbbbbbbbbb';
 const tick = () => new Promise((r) => setTimeout(r, 60));
+// Waits until `ok` holds, or gives up after `ms` and leaves the failure to the expect that follows.
+// A loaded machine (the full suite in parallel) delivers late, so no fixed sleep stands for an event.
+async function until(ok: () => boolean, ms = 15_000) {
+  for (const end = Date.now() + ms; !ok() && Date.now() < end;) await new Promise((r) => setTimeout(r, 10));
+}
 
 let next = 100;
 // A client with its id and the secret it claims the id by; `hello` overrides fields.
@@ -28,7 +33,10 @@ async function join(room: string, id = next++, claim = `claim-of-${id}`.padEnd(2
   });
   await new Promise((r) => ws.on('open', r));
   ws.send(JSON.stringify({ t: 'hello', v: 3, room, token: null, id, claim, ...hello }));
-  await tick();
+  // The relay has taken the hello once it answers or closes.
+  let ended = false;
+  void c.closed.then(() => { ended = true; });
+  await until(() => c.text.length > 0 || ended);
   return c;
 }
 const to = (id: number, ...bytes: number[]) => Buffer.from([0, 0, 0, id, ...bytes]);
@@ -50,8 +58,9 @@ describe('collaboration relay', () => {
     expect(b.text).toContainEqual({ t: 'welcome', peers: 2, frame: 16 << 20, beat: 5000 });
     expect(a.text).toContainEqual({ t: 'peers', n: 2 });
 
-    a.ws.send(to(0, 1, 2, 3));
     a.ws.send('not a frame');
+    a.ws.send(to(0, 1, 2, 3));
+    await until(() => b.bin.length > 0 && a.got > 0);
     await tick();
     // Each frame arrives with its sender in front.
     expect(b.bin.map((x) => [...x])).toEqual([[0, 0, 0, a.id, 1, 2, 3]]);
@@ -60,11 +69,11 @@ describe('collaboration relay', () => {
     expect([a.got, b.got]).toEqual([7, 0]);
 
     b.ws.close();
-    await tick();
+    await until(() => a.text.at(-1)?.n === 1);
     expect(a.text.at(-1)).toMatchObject({ t: 'peers', n: 1 });
     a.ws.close();
     c.ws.close();
-    await tick();
+    await until(() => relay!.rooms.size === 0);
     expect(relay!.rooms.size).toBe(0);
   });
 
@@ -74,6 +83,7 @@ describe('collaboration relay', () => {
     a.ws.send(to(2, 7));
     a.ws.send(to(0, 8));
     a.ws.send(to(9, 9));
+    await until(() => b.bin.length >= 2 && c.bin.length >= 1);
     await tick();
     expect(b.bin.map((x) => [...x])).toEqual([[0, 0, 0, 1, 7], [0, 0, 0, 1, 8]]);
     expect(c.bin.map((x) => [...x])).toEqual([[0, 0, 0, 1, 8]]);
@@ -81,11 +91,13 @@ describe('collaboration relay', () => {
     const b2 = await join(ROOM_A, 2);
     a.ws.send(to(2, 6));
     b.ws.close();
+    await until(() => b2.bin.length > 0);
+    await b.closed;
     await tick();
     expect(b2.bin.map((x) => [...x])).toEqual([[0, 0, 0, 1, 6]]);
     expect(a.text.at(-1)).toEqual({ t: 'peers', n: 3 });
     c.ws.close();
-    await tick();
+    await until(() => a.text.at(-1)?.gone === 3);
     expect(a.text.at(-1)).toEqual({ t: 'peers', n: 2, gone: 3 });
     for (const x of [a, b2]) x.ws.close();
     expect(await (await join(ROOM_B, 2 ** 32)).closed).toBe(4000);
@@ -98,8 +110,12 @@ describe('collaboration relay', () => {
     b.ws.pause();
     const frame = Buffer.alloc(64 << 10);
     for (let i = 0; i < 400; i++) a.ws.send(frame);
+    const heard = (t: string) => a.text.some((m) => m.t === t && m.id === 2);
+    // What the relay last said of b: with `hold` one frame, b turns slow and drained again and
+    // again while it catches up, so one `drained` alone does not say it caught up.
+    const last = () => a.text.findLast((m) => m.id === 2 && (m.t === 'slow' || m.t === 'drained'))?.t;
     let most = 0;
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 20 || (!heard('slow') && i < 250); i++) {
       await tick();
       for (const w of relay.rooms.get(ROOM_A) as Set<WebSocket>) most = Math.max(most, w.bufferedAmount);
     }
@@ -107,20 +123,21 @@ describe('collaboration relay', () => {
     expect(a.text).toContainEqual({ t: 'slow', id: 2 });
     // A client coming meanwhile hears who is behind.
     const c = await join(ROOM_A, 3);
+    await until(() => c.text.some((m) => m.t === 'slow'));
     expect(c.text).toContainEqual({ t: 'slow', id: 2 });
     b.ws.resume();
-    for (let i = 0; i < 100 && b.bin.length < 400; i++) await tick();
+    await until(() => b.bin.length >= 400);
     expect(b.bin.length).toBe(400);
-    for (let i = 0; i < 20 && !a.text.some((m) => m.t === 'drained'); i++) await tick();
-    expect(a.text).toContainEqual({ t: 'drained', id: 2 });
+    // b holds nothing now, so the relay ends on `drained`.
+    await until(() => last() === 'drained');
+    expect(last()).toBe('drained');
     // One whose line ends while behind is drained too: its id may be back on a new line.
     a.text.splice(0);
     b.ws.pause();
     for (let i = 0; i < 400; i++) a.ws.send(frame);
-    const heard = (t: string) => a.text.some((m) => m.t === t && m.id === 2);
-    for (let i = 0; i < 100 && !heard('slow'); i++) await tick();
+    await until(() => heard('slow'));
     b.ws.terminate();
-    for (let i = 0; i < 100 && !heard('drained'); i++) await tick();
+    await until(() => heard('drained'));
     expect(a.text).toContainEqual({ t: 'slow', id: 2 });
     expect(a.text).toContainEqual({ t: 'drained', id: 2 });
     c.ws.close();
@@ -133,10 +150,10 @@ describe('collaboration relay', () => {
     b.ws.pause();
     for (let i = 0; i < 400; i++) a.ws.send(frame);
     const gone = () => a.text.some((m) => m.gone === 2);
-    for (let i = 0; i < 40 && !gone(); i++) await tick();
+    await until(gone);
     expect(gone()).toBe(true);
     // The sender held back for it reads again, and the others get everything.
-    for (let i = 0; i < 100 && c.bin.length < 400; i++) await tick();
+    await until(() => c.bin.length >= 400 && a.text.some((m) => m.t === 'drained' && m.id === 2));
     expect(c.bin.length).toBe(400);
     expect(a.text).toContainEqual({ t: 'drained', id: 2 });
     for (const x of [a, c]) x.ws.close();
@@ -154,13 +171,14 @@ describe('collaboration relay', () => {
     }
     for (let i = 0; i < 100; i++) for (const [s] of pairs) s.ws.send(frame);
     let most = 0, dropped = 0;
-    for (let i = 0; i < 50; i++) {
+    const count = () => { dropped = 0; for (const room of relay!.rooms.values()) dropped += 2 - room.size; };
+    for (let i = 0; i < 50 || (!dropped && i < 1500); i++) {
       await new Promise((r) => setTimeout(r, 10));
       let sum = 0;
       for (const room of relay!.rooms.values()) for (const w of room as Set<WebSocket>) sum += w.bufferedAmount;
       most = Math.max(most, sum);
+      count();
     }
-    for (const room of relay!.rooms.values()) dropped += 2 - room.size;
     expect(most).toBeLessThan(budget + (256 << 10));
     expect(dropped).toBeGreaterThanOrEqual(1);
     expect(pairs.every(([s]) => s.ws.readyState === WebSocket.OPEN)).toBe(true);
@@ -174,16 +192,16 @@ describe('collaboration relay', () => {
     const posing = await join(ROOM_A, 2, 'someone-else-entirely-x');
     expect(await posing.closed).toBe(4004);
     a.ws.send(to(2, 7));
-    await tick();
+    await until(() => b.bin.length > 0);
     expect(b.bin.map((x) => [...x])).toEqual([[0, 0, 0, 1, 7]]);
     expect(a.text.some((m) => m.gone)).toBe(false);
     b.ws.close();
-    await tick();
+    await until(() => a.text.at(-1)?.gone === 2);
     expect(a.text.at(-1)).toEqual({ t: 'peers', n: 1, gone: 2 });
     expect(await (await join(ROOM_A, 2, 'someone-else-entirely-x')).closed).toBe(4004);
     const back = await join(ROOM_A, 2);
     a.ws.send(to(2, 8));
-    await tick();
+    await until(() => back.bin.length > 0);
     expect(back.bin.map((x) => [...x])).toEqual([[0, 0, 0, 1, 8]]);
     a.ws.close();
     back.ws.close();
@@ -202,7 +220,7 @@ describe('collaboration relay', () => {
   it('beats to every client in a room as often as its welcome says, and not with beat 0', async () => {
     relay = await startRelay({ port: 0, beat: 40 });
     const a = await join(ROOM_A);
-    await tick();
+    await until(() => a.text.some((m) => m.t === 'beat'));
     expect(a.text[0]).toMatchObject({ t: 'welcome', beat: 40 });
     expect(a.text.filter((m) => m.t === 'beat').length).toBeGreaterThanOrEqual(1);
     a.ws.close();
@@ -233,6 +251,7 @@ describe('collaboration relay', () => {
       const refused = want.lastIndexOf(429);
       if (refused >= 0) {
         got[refused - 1].ws.close();
+        await new Promise((r) => got[refused - 1].ws.on('close', r));
         await tick();
         expect((await dial({ 'X-Real-IP': ips[refused] })).status, JSON.stringify(options)).toBe(101);
       }
