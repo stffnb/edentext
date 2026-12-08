@@ -19,6 +19,7 @@
   import { closeMenu, popover } from './lib/components/ribbon/menu.svelte';
   import { ISLAND_PLACE, RIBBON_ONLY, categoryOf, isCategory, islandVia, type Category } from './lib/components/toolbar/island';
   import FindReplaceBar from './lib/components/FindReplaceBar.svelte';
+  import { stepSearch } from './lib/editor/zoneSearch';
   import type { TiptapNode } from 'odf-kit';
   import { exportPdf, printPdf, printRaster } from './lib/export/pdf';
   import { supportsFsAccess, saveDocument, openOdt, allowWrite, protect, mimeOf } from './lib/export/saveFile';
@@ -198,7 +199,7 @@
   let activeEditor = $derived(hfActive ? hfEditor : editor);
   let activeTick = $derived(hfActive ? hfTick : tick);
 
-  // Find & Replace bar (searchReplace.ts). Targets the body editor; positioned just
+  // Find & Replace bar (searchReplace.ts, zoneSearch.ts): the body, then headers and footers; positioned just
   // below the toolbar region (toolbarRegionH tracks its height, expanded or not).
   let findOpen = $state(false);
   let findMode: 'find' | 'replace' = $state('find');
@@ -2331,8 +2332,8 @@
       [DEFAULT_SHORTCUTS.find, () => openFind('find')],
       [DEFAULT_SHORTCUTS.replace, () => openFind('replace')],
       // Closing the bar clears the search, so F3 with no bar starts one.
-      [DEFAULT_SHORTCUTS.findNext, () => (findOpen ? (activeEditor as Editor | null)?.commands.findNext() : openFind('find'))],
-      [DEFAULT_SHORTCUTS.findPrevious, () => (findOpen ? (activeEditor as Editor | null)?.commands.findPrevious() : openFind('find'))],
+      [DEFAULT_SHORTCUTS.findNext, () => (findOpen && activeEditor ? stepSearch(activeEditor as Editor, 1) : openFind('find'))],
+      [DEFAULT_SHORTCUTS.findPrevious, () => (findOpen && activeEditor ? stepSearch(activeEditor as Editor, -1) : openFind('find'))],
       [DEFAULT_SHORTCUTS.formattingMarks, () => (showFormattingMarks = !showFormattingMarks)],
       [DEFAULT_SHORTCUTS.navigator, toggleNavigator],
       [DEFAULT_SHORTCUTS.thesaurus, () => (thesaurusOpen = true)],

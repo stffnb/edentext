@@ -11,6 +11,8 @@ import { HIDDEN_SHOWN, hiddenTextShown, paraHides, runHidden } from './hiddenTex
 import { scrollPosIntoView } from './overlay';
 import type { StyleSheet } from '../../styles/styleSheet';
 import { MultiRangeSelection } from '../multiSelection';
+import { Fragment, Slice } from '@tiptap/pm/model';
+import { trackedReplace } from './trackChanges';
 
 // Find & Replace: highlights all matches (CSS highlights, highlights.ts), navigates and
 // replaces via commands.
@@ -89,7 +91,7 @@ export interface SearchOptions {
 }
 // `groups` is the match's captures, so a regex replacement can expand $1…$9 (LibreOffice's
 // syntax; Word has no such thing).
-interface Match { from: number; to: number; groups: string[] }
+export interface Match { from: number; to: number; groups: string[] }
 interface SearchState extends SearchOptions {
   matches: Match[];
   current: number; // index into matches, or -1
@@ -241,6 +243,9 @@ function search(doc: PmNode, o: SearchOptions, scope: { from: number; to: number
   return scope ? found.filter((m) => m.from >= scope.from && m.to <= scope.to) : found;
 }
 
+/** Every match of a search in `doc`, as the plugin finds them (a header or footer's). */
+export const searchDoc = (doc: PmNode, o: SearchOptions): Match[] => search(doc, o, null);
+
 // A replacement's own formatting, applied over the range it landed in.
 export function applyFormat(tr: Transaction, schema: Schema, from: number, to: number, fmt: FormatSpec, sheet: StyleSheet): void {
   for (const name of markNames(fmt)) {
@@ -339,30 +344,55 @@ function goToMatch(state: EditorState, dispatch: ((tr: Transaction) => void) | u
 
 // One match rewritten in `tr`, returning the position the replacement ends at. An empty
 // replacement text with a format keeps the text: that is how both dialogs reformat a
-// document without retyping it.
+// document without retyping it. With an `author` the replacement is recorded as theirs
+// (a closed header or footer, which has no recording plugin of its own).
 function replaceOne(
   tr: Transaction,
-  state: EditorState,
+  doc: PmNode,
   m: Match,
   text: string,
   useRegex: boolean,
   format: FormatSpec | undefined,
   sheet: StyleSheet,
+  author?: string,
 ): number {
+  const schema = doc.type.schema;
   const expanded = expandSpecials(text);
   const out = useRegex ? expandGroups(expanded, m.groups) : expanded;
   // The match as it stands in `tr` (an earlier replacement may have split blocks before it).
-  const from = tr.mapping.map(m.from, 1);
+  let from = tr.mapping.map(m.from, 1);
   let to = tr.mapping.map(m.to, -1);
   if (out || !hasFormat(format)) {
     // Marks of the first matched char (resolving at m.from would read the
     // boundary before the match, i.e. the preceding run's formatting).
-    const marks = state.doc.resolve(Math.min(m.from + 1, m.to)).marks();
-    tr.delete(from, to);
-    to = insertSpecial(tr, state.schema, from, out, marks);
+    const marks = doc.resolve(Math.min(m.from + 1, m.to)).marks();
+    if (author) {
+      const start = tr.steps.length;
+      trackedReplace(tr, from, to, out ? replacementSlice(schema, out, marks) : null, author);
+      const map = tr.mapping.slice(start);
+      [from, to] = [map.map(to, -1), map.map(to, 1)];
+    } else {
+      tr.delete(from, to);
+      to = insertSpecial(tr, schema, from, out, marks);
+    }
   }
-  if (format) applyFormat(tr, state.schema, from, to, format, sheet);
+  if (format) applyFormat(tr, schema, from, to, format, sheet);
   return to;
+}
+
+// The replacement as a slice: text and line breaks, a paragraph mark closing one block
+// and opening the next.
+function replacementSlice(schema: Schema, out: string, marks: readonly import('@tiptap/pm/model').Mark[]): Slice {
+  const line = (s: string) => s.split(/(\u000b)/).flatMap((p) =>
+    p === LINE_BREAK ? (schema.nodes.hardBreak ? [schema.nodes.hardBreak.create()] : []) : p ? [schema.text(p, marks)] : []);
+  const paras = out.split(PARA_MARK);
+  if (paras.length === 1) return new Slice(Fragment.from(line(out)), 0, 0);
+  return new Slice(Fragment.from(paras.map((p) => schema.nodes.paragraph.create(null, line(p)))), 1, 1);
+}
+
+/** Every match replaced in `tr` from the last one back, recorded as `author`'s if one is given. */
+export function replaceMatches(tr: Transaction, doc: PmNode, matches: readonly Match[], text: string, useRegex: boolean, format: FormatSpec | undefined, sheet: StyleSheet, author?: string): void {
+  for (let i = matches.length - 1; i >= 0; i--) replaceOne(tr, doc, matches[i], text, useRegex, format, sheet, author);
 }
 
 // Text with paragraph marks and line breaks inserted at `pos`: a mark splits the block, a line
@@ -478,7 +508,7 @@ export const SearchReplace = Extension.create<{ sheet: () => StyleSheet }>({
         const m = s.matches[s.current];
         if (dispatch) {
           const tr = state.tr;
-          const end = replaceOne(tr, state, m, text, s.useRegex, format, this.options.sheet());
+          const end = replaceOne(tr, state.doc, m, text, s.useRegex, format, this.options.sheet());
           // Land the cursor after the replacement so the recompute picks the next match.
           tr.setSelection(TextSelection.create(tr.doc, end));
           tr.scrollIntoView();
@@ -493,9 +523,7 @@ export const SearchReplace = Extension.create<{ sheet: () => StyleSheet }>({
         if (dispatch) {
           const tr = state.tr;
           // Reverse order so earlier positions stay valid as we splice.
-          for (let i = s.matches.length - 1; i >= 0; i--) {
-            replaceOne(tr, state, s.matches[i], text, s.useRegex, format, this.options.sheet());
-          }
+          replaceMatches(tr, state.doc, s.matches, text, s.useRegex, format, this.options.sheet());
           dispatch(tr);
         }
         return true;

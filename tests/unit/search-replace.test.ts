@@ -5,6 +5,13 @@ import Paragraph from '@tiptap/extension-paragraph';
 import Text from '@tiptap/extension-text';
 import Bold from '@tiptap/extension-bold';
 import HardBreak from '@tiptap/extension-hard-break';
+import { open } from '../trackChangesCases';
+import { zoneExtensions } from '../../src/lib/editor/extensions';
+import { connectZones, zoneNodeOf } from '../../src/lib/editor/zoneReview';
+import { allHits, nextHit, replaceInZones, stepSearch } from '../../src/lib/editor/zoneSearch';
+import { StateStep } from '../../src/lib/editor/extensions/stateHistory';
+import { revisions, settledDoc } from '../../src/lib/editor/extensions/trackChanges';
+import type { HfDoc } from '../../src/lib/storage/headerFooter';
 import { buildSearchRegex, expandGroups, regexRanges, searchMatches, SearchReplace } from '../../src/lib/editor/extensions/searchReplace';
 
 function ranges(text: string, term: string, matchCase = false, wholeWord = false, useRegex = false): [number, number][] {
@@ -178,5 +185,74 @@ describe('Arabic text', () => {
   it('leaves Latin text as it was, composed or decomposed', () => {
     expect(found('<p>café cafe\u0301</p>', 'café').hits).toEqual(['café']);
     expect(found('<p>café cafe\u0301</p>', 'cafe').hits).toEqual(['cafe']);
+  });
+});
+
+describe('headers and footers', () => {
+  const zone = (text: string): HfDoc => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
+  const SHEET = { paragraph: {}, character: {}, table: {}, list: {} };
+  let disconnect: (() => void) | null = null;
+  afterEach(() => { disconnect?.(); disconnect = null; });
+  const setup = (opened: string[] = []) => {
+    const body = open('<p>foo body</p>');
+    editors.push(body);
+    const zones: Record<string, HfDoc> = { 'hf:0:header': zone('foo head'), 'hf:0:footer': zone('none'), 'hf:1:header': zone('foo head'), 'hf:1:footer': zone('foo tail') };
+    let live: Editor | null = null, liveId: string | null = null;
+    // What the layer does with a body step naming a zone.
+    body.on('transaction', ({ transaction }) => {
+      for (const s of transaction.steps) if (s instanceof StateStep) zones[s.id] = s.to as HfDoc;
+    });
+    disconnect = connectZones({
+      body: () => body,
+      list: () => Object.entries(zones).map(([id, doc]) => ({ id, doc, linked: id === 'hf:1:header' })),
+      open: (id, ready) => {
+        opened.push(id);
+        live = new Editor({ extensions: zoneExtensions(), content: zones[id] as object });
+        editors.push(live);
+        liveId = id;
+        ready(live);
+      },
+      live: () => liveId,
+    });
+    return { body, zones, live: () => live };
+  };
+  const o = { term: 'foo', matchCase: false, wholeWord: false, useRegex: false };
+  const selected = (e: Editor) => e.state.doc.textBetween(e.state.selection.from, e.state.selection.to);
+
+  it('finds the body first, then each zone once, a linked copy not again', () => {
+    const { body } = setup();
+    body.commands.setSearch(o);
+    expect(allHits(o, body, null).map((h) => h.zone)).toEqual([null, 'hf:0:header', 'hf:1:footer']);
+  });
+
+  it('steps from the body into a zone, opening it and selecting the match, and wraps', () => {
+    const opened: string[] = [];
+    const { body, live } = setup(opened);
+    body.commands.setSearch(o);
+    expect(stepSearch(body, 1)).toBe(true);
+    expect(selected(body)).toBe('foo');
+    stepSearch(body, 1);
+    expect(opened).toEqual(['hf:0:header']);
+    const z = live()!;
+    expect(selected(z)).toBe('foo');
+    const hits = allHits(o, body, z);
+    expect(nextHit(hits, 'hf:0:header', z.state.selection.from, z.state.selection.to, 1)).toBe(2);
+    expect(nextHit(hits, 'hf:1:footer', hits[2].from, hits[2].to, 1)).toBe(0);
+    expect(nextHit(hits, null, hits[0].from, hits[0].to, -1)).toBe(2);
+  });
+
+  it('replaces in every zone as one body step, recorded when asked', () => {
+    const { body, zones } = setup();
+    body.commands.setSearch(o);
+    expect(replaceInZones(o, 'bar', undefined, SHEET)).toBe(2);
+    const text = (id: string) => zoneNodeOf(zones[id])!.textContent;
+    expect([text('hf:0:header'), text('hf:0:footer'), text('hf:1:footer')]).toEqual(['bar head', 'none', 'bar tail']);
+    body.commands.undo();
+    expect(text('hf:0:header')).toBe('foo head');
+    replaceInZones(o, 'bar', undefined, SHEET, 'Ann');
+    const node = zoneNodeOf(zones['hf:0:header'])!;
+    expect(revisions(node).map((r) => [r.kind, r.author])).toEqual([['deletion', 'Ann'], ['insertion', 'Ann']]);
+    expect(settledDoc(node, true).textContent).toBe('bar head');
+    expect(settledDoc(node, false).textContent).toBe('foo head');
   });
 });

@@ -12,12 +12,15 @@ import { RECORDING, commentedDoc, revisions, settledDoc, type Revision } from '.
 // editor: they are read from the stored docs, and settled on the body's undo stack.
 export type ZoneHost = {
   body: () => Editor | null;
-  /** The zones the pages show, under the id the body's history names them by. */
-  list: () => { id: string; doc: HfDoc }[];
+  /** The zones the pages show, under the id the body's history names them by; a linked
+   *  one is a copy of the previous section's. */
+  list: () => { id: string; doc: HfDoc; linked?: boolean }[];
   /** Opens a zone for editing and hands over its editor. */
   open: (id: string, ready: (editor: Editor) => void) => void;
   /** The zone open for editing, under the same id. */
   live: () => string | null;
+  /** Closes the open zone and calls back once the body has the keys. */
+  close?: (ready: () => void) => void;
 };
 
 /** On a body transaction that wrote zones: they go back into the open zone too. */
@@ -50,11 +53,11 @@ export function connectZones(next: ZoneHost): () => void {
 export const bodyEditor = () => host?.body() ?? null;
 
 /** The zones the pages show, each read in the zone schema; an empty zone as an empty doc. */
-export function zoneNodes(): { id: string; doc: HfDoc; node: PMNode }[] {
+export function zoneNodes(): { id: string; doc: HfDoc; node: PMNode; linked?: boolean }[] {
   schema ??= getSchema(zoneExtensions());
-  return (host?.list() ?? []).flatMap(({ id, doc }) => {
+  return (host?.list() ?? []).flatMap(({ id, doc, linked }) => {
     const node = doc ? nodeOf(doc) : schema!.topNodeType.createAndFill();
-    return node ? [{ id, doc, node }] : [];
+    return node ? [{ id, doc, node, linked }] : [];
   });
 }
 
@@ -95,4 +98,10 @@ export const liveZone = () => host?.live() ?? null;
 
 export function openZone(id: string, ready: (editor: Editor) => void): void {
   host?.open(id, ready);
+}
+
+/** Leaves the open zone, if any, then calls `ready`. */
+export function closeZone(ready: () => void): void {
+  if (host?.close && host.live()) host.close(ready);
+  else ready();
 }

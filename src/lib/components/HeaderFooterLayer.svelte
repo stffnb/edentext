@@ -906,9 +906,15 @@
       body: () => bodyEditor,
       list: () => sets.flatMap((s, i) => HF_ZONE_KEYS
         .filter((key) => (!key.endsWith('First') || s.differentFirstPage) && (!key.endsWith('Even') || s.differentOddEven))
-        .map((key) => ({ id: `hf:${i}:${key}`, doc: s[key] }))),
+        .map((key) => ({ id: `hf:${i}:${key}`, doc: s[key], linked: i > 0 && !!s[key.startsWith('header') ? 'headerLinked' : 'footerLinked'] }))),
       open: openZoneOf,
       live: () => (hfEditor ? liveId : null),
+      close: async (ready) => {
+        hfActive = null;
+        await tick();
+        // After the body took the keys back (Editor.svelte, a microtask on).
+        setTimeout(ready);
+      },
     });
     const body = bodyEditor;
     body?.on('update', repaint);

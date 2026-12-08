@@ -4,6 +4,10 @@
   import { onMount } from 'svelte';
   import { FORMAT_MARKS, getSearchState, type FormatSpec } from '../editor/extensions/searchReplace';
   import { shownRange } from '../editor/extensions/trackChanges';
+  import { bodyEditor } from '../editor/zoneReview';
+  import { allHits, currentHit, replaceInZones, stepSearch } from '../editor/zoneSearch';
+  import { recordChanges } from '../storage/trackChanges.svelte';
+  import { authorName } from '../storage/userName.svelte';
   import { styleOrder } from '../styles/styleSheet';
   import { styleSheet } from '../styles/sheet.svelte';
   import { styleLabel, t } from '../i18n/i18n.svelte';
@@ -36,21 +40,48 @@
     bold: () => t().toolbar.bold, italic: () => t().toolbar.italic, underline: () => t().toolbar.underline,
   };
 
-  // Live match count / current index, recomputed on every editor transaction.
+  // The body is searched with the headers and footers after it (zoneSearch.ts); `editor`
+  // is the one with the keys, the body or an open zone.
+  const body = (): Editor | null => bodyEditor() ?? editor;
+  const options = () => ({ term: findText, matchCase, wholeWord, useRegex, inSelection, format: { ...findFormat } });
+
+  // Live match count / current index over body and zones, recomputed on every transaction.
   let results = $derived.by(() => {
     void tick;
-    return editor ? getSearchState(editor.state) : { count: 0, current: -1, term: '' };
+    if (!editor) return { count: 0, current: -1 };
+    const b = body();
+    const hits = allHits(options(), b, editor !== b ? editor : null);
+    return { count: hits.length, current: currentHit(hits, editor) };
   });
 
   function applySearch() {
-    editor?.commands.setSearch({ term: findText, matchCase, wholeWord, useRegex, inSelection, format: { ...findFormat } });
-    editor?.commands.scrollToCurrent();
+    const b = body();
+    if (b && b !== editor) b.commands.setSearch(options());
+    editor?.commands.setSearch(options());
+    if (editor && getSearchState(editor.state).count) editor.commands.scrollToCurrent();
   }
 
-  function next() { editor?.commands.findNext(); }
-  function prev() { editor?.commands.findPrevious(); }
-  function replaceOne() { editor?.commands.replaceCurrent(replaceText, { ...replaceFormat }); }
-  function replaceEvery() { editor?.commands.replaceAll(replaceText, { ...replaceFormat }); }
+  // A zone opened for a match takes the focus; the find field gets it back.
+  function step(dir: 1 | -1) {
+    const field = document.activeElement === findInput ? findInput : document.activeElement === replaceInput ? replaceInput : null;
+    if (editor) stepSearch(editor, dir, () => field?.focus());
+  }
+  function next() { step(1); }
+  function prev() { step(-1); }
+  // The current match where the keys are, else the next one anywhere is found first.
+  function replaceOne() {
+    if (editor && getSearchState(editor.state).current >= 0) editor.commands.replaceCurrent(replaceText, { ...replaceFormat });
+    else next();
+  }
+  function replaceEvery() {
+    const b = body();
+    if (!editor || !b) return;
+    if (inSelection) { editor.commands.replaceAll(replaceText, { ...replaceFormat }); return; }
+    const o = options(), text = replaceText, format = { ...replaceFormat };
+    const inBody = b.commands.replaceAll(text, format);
+    // After the body's step has landed (a recorded one is replayed a microtask later).
+    queueMicrotask(() => replaceInZones(o, text, format, styleSheet(), recordChanges() ? authorName() : undefined, inBody));
+  }
   // Every match selected, the focus handed to the page so a format command acts on them.
   function selectAll() { if (editor?.commands.selectAllMatches()) editor.view.focus(); }
 
@@ -91,7 +122,7 @@
   let searched: Editor | null = null;
   $effect(() => {
     if (editor === searched) return;
-    if (searched && !searched.isDestroyed) searched.commands.clearSearch();
+    if (searched && !searched.isDestroyed && searched !== body()) searched.commands.clearSearch();
     searched = editor;
     applySearch();
   });
