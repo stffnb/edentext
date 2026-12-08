@@ -75,7 +75,7 @@ so the browser hit-tests the page and every paragraph over it first and a cover 
 took no click whatever. `behindTextPlugin` (`image.ts`) walks `elementsFromPoint` for the
 topmost such frame and hands the mousedown to its own node view, which selects and drags
 it as a click on any other frame does; a text run painted over the point stops the walk,
-so text keeps the caret. A shape is hit on its outline or text, handed the element hit; a selected frame's handles (resize, crop, rotate) take the press first, over text too.
+so text keeps the caret. A shape is hit on its outline or text, handed the element hit; a selected frame's handles (resize, crop, rotate) take the press first, over text too. A page-anchored frame behind the text is walked the same way (`OUT_OF_FLOW`).
 
 ## Stacking order
 
