@@ -894,6 +894,8 @@ function runFieldRound(view: EditorView): void {
   const round = fieldRounds.get(view);
   if (!round) return;
   round.raf = null;
+  // Without pages there is no page to read: the jobs wait for the pass that brings them back.
+  if (isPageless(view)) return;
   // One reading of the page grid for the round: getComputedStyle is a style pass over
   // the whole document, and every field resolves its pages against the same grid.
   const vm = readVerticalMargins(view.dom as HTMLElement);
@@ -914,6 +916,12 @@ function runFieldRound(view: EditorView): void {
 // its own would measure the same DOM twice and fight over the shared result.
 export function isSplitPane(view: EditorView): boolean {
   return !!view.dom.closest('[data-split-pane]');
+}
+
+// A view mode without pages (web, draft; Editor.svelte marks the sheet): no pass places
+// anything, so the text flows as one block, and no field reads a page meanwhile.
+export function isPageless(view: EditorView): boolean {
+  return !!view.dom.closest('[data-pageless]');
 }
 
 // The live split and grid panes. A frame placed by measurement sits on each view's own
@@ -2179,9 +2187,23 @@ export const PageBreaks = Extension.create({
           }
         }
 
+        // Takes every spacer and page rule away and forgets the layout, so the pass that
+        // brings the pages back measures from scratch and announces what it finds.
+        function suspendLayout() {
+          editorView.dom.style.minHeight = '';
+          lastAnnounced = '';
+          lastPlacementsKey = '';
+          seenLayouts = new Map();
+          cycleKept = null;
+          if (decorations === DecorationSet.empty) return;
+          decorations = DecorationSet.empty;
+          editorView.dispatch(editorView.state.tr.setMeta('addToHistory', false).setMeta(pageBreakKey, true));
+        }
+
         function layoutPass() {
           rafId = null;
           if (isUpdating || !editorView.dom.isConnected) return;
+          if (isPageless(editorView)) return suspendLayout();
           if (passesSinceInput >= MAX_PASSES_PER_INPUT) return;
           passesSinceInput++;
           isUpdating = true;
@@ -3230,6 +3252,8 @@ export const PageBreaks = Extension.create({
           // that lands what the last one did would set the round going again.
           const announced = `${numPages}:${targetHeight}:${sectionStartPages.join()}:${blankPages.join()}:${placementsKey}:`
             + tableBreakBands.map((b) => `${b.key}@${Math.round(b.closeY)}|${Math.round(b.left)}|${Math.round(b.width)}`).join();
+          const round = fieldRounds.get(editorView);
+          if (round?.jobs.size && round.raf === null) round.raf = requestAnimationFrame(() => runFieldRound(editorView));
           if (announced !== lastAnnounced) {
             lastAnnounced = announced;
             dom.dispatchEvent(new CustomEvent('pm-pagecount', {

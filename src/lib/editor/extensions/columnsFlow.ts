@@ -6,7 +6,7 @@ import { DecorationSet, type EditorView } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { TableMap } from '@tiptap/pm/tables';
 import {
-  readVerticalMargins, bandAt, noteReservesOf, FORCE_PAGE_RECALC, LAYOUT_ANSWER, isSplitPane, blockDeco, isBlockDeco, repairDecos, decoMapping,
+  readVerticalMargins, bandAt, noteReservesOf, FORCE_PAGE_RECALC, LAYOUT_ANSWER, isSplitPane, isPageless, blockDeco, isBlockDeco, repairDecos, decoMapping,
 } from './pageBreaks';
 import {
   sameColumnsAttrs, columnsChain, COLUMNS_FIT_MARGIN_PX, MIN_TAIL_LINES, DEFAULT_LINE_PX, headFitPx, lineRects, lineAdvance,
@@ -681,6 +681,8 @@ export const ColumnsFlow = Extension.create({
 
         function run() {
           rafId = null;
+          // Without pages a section is not cut into page fragments; the cuts it has stay.
+          if (isPageless(editorView)) return;
           if (fontsLanded && !editorView.composing && editorView.dom.isConnected) {
             fontsLanded = false;
             passes = 0;

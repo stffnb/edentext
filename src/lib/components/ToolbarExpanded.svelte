@@ -13,6 +13,7 @@
   import { closeMenu } from './ribbon/menu.svelte';
   import { DEFAULT_MARGINS, type PageMargins } from '../storage/pageMargins';
   import type { Orientation } from '../storage/pageOrientation';
+  import type { ViewMode } from '../storage/theme';
   import type { PageFormat } from '../storage/pageFormat';
   import { DEFAULT_HF_DISTANCES, type HfDistances, type HfSet, type HfZone } from '../storage/headerFooter';
   import { DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
@@ -32,6 +33,9 @@
     showRuler = $bindable(true),
     splitView = $bindable(false),
     pageColumns = $bindable(1),
+    viewMode = $bindable('print'),
+    focusMode = $bindable(false),
+    focusDim = $bindable(false),
     pageMargins = $bindable(DEFAULT_MARGINS),
     pageOrientation = $bindable<Orientation>('portrait'),
     pageFormat = $bindable<PageFormat>('A4'),
@@ -62,6 +66,9 @@
     showRuler?: boolean;
     splitView?: boolean;
     pageColumns?: number;
+    viewMode?: ViewMode;
+    focusMode?: boolean;
+    focusDim?: boolean;
     pageMargins?: PageMargins;
     pageOrientation?: Orientation;
     pageFormat?: PageFormat;
@@ -136,7 +143,7 @@
     {:else if category === 'review'}
       <ReviewTools {editor} {tick} {documentLanguage} {documentLanguageOther} {onLanguage} {onAutoCorrect} {onNewComment} {onReviewSettings} />
     {:else}
-      <ViewTools {editor} {tick} bind:showRuler bind:showFormattingMarks bind:showFieldShading bind:splitView bind:pageColumns {zoom} {onZoom} {onDebugDump} {navigatorOpen} {onToggleNavigator} />
+      <ViewTools {editor} {tick} bind:showRuler bind:showFormattingMarks bind:showFieldShading bind:splitView bind:pageColumns bind:viewMode bind:focusMode bind:focusDim {zoom} {onZoom} {onDebugDump} {navigatorOpen} {onToggleNavigator} />
     {/if}
   {/if}
 </div>

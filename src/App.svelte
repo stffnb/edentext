@@ -46,7 +46,7 @@
   import { ensureUserName, shownStats, toggleRecordChanges } from './lib/components/reviewItems';
   import type { Node as PmNode } from 'prosemirror-model';
   import { clampZoom, wheelZoomFactor, MIN_ZOOM, MAX_ZOOM, type ZoomFit } from './lib/utils/zoom';
-  import { loadTheme, saveTheme, applyTheme, loadToolbarExpanded, saveToolbarExpanded, loadToolbarCategory, saveToolbarCategory, loadChromeMode, saveChromeMode, loadFormattingMarks, saveFormattingMarks, loadFieldShading, saveFieldShading, loadPageLabels, savePageLabels, loadRuler, saveRuler, loadSplitView, saveSplitView, loadPageColumns, savePageColumns, ACCENTS, parseAccentHex, applyAccent, type Accent, type ThemeMode, type ChromeMode } from './lib/storage/theme';
+  import { loadTheme, saveTheme, applyTheme, loadToolbarExpanded, saveToolbarExpanded, loadToolbarCategory, saveToolbarCategory, loadChromeMode, saveChromeMode, loadFormattingMarks, saveFormattingMarks, loadFieldShading, saveFieldShading, loadPageLabels, savePageLabels, loadRuler, saveRuler, loadSplitView, saveSplitView, loadPageColumns, savePageColumns, loadViewMode, saveViewMode, loadFocusDim, saveFocusDim, type ViewMode, ACCENTS, parseAccentHex, applyAccent, type Accent, type ThemeMode, type ChromeMode } from './lib/storage/theme';
   import { fitMargins } from './lib/storage/pageMargins';
   import { applyTabIntervalVar } from './lib/storage/tabInterval';
   import { pageDimsCm } from './lib/storage/pageFormat';
@@ -329,6 +329,10 @@
   let showRuler = $state(loadRuler());
   let splitView = $state(loadSplitView());
   let pageColumns = $state(loadPageColumns());
+  // Print, web or draft view (docs/architecture/views.md); focus mode hides the chrome.
+  let viewMode = $state<ViewMode>(loadViewMode());
+  let focusMode = $state(false);
+  let focusDim = $state(loadFocusDim());
   let zoom = $state(clampZoom(parseInt(localStorage.getItem('edentext-zoom') ?? '100', 10)));
   // Bumped for each document opened (import, new); Editor hides the page until that
   // document's pagination holds still.
@@ -612,6 +616,14 @@
 
   $effect(() => {
     savePageColumns(pageColumns);
+  });
+
+  $effect(() => {
+    saveViewMode(viewMode);
+  });
+
+  $effect(() => {
+    saveFocusDim(focusDim);
   });
 
   // An empty document at startup is one page, as after New, so it opens without the page grid.
@@ -949,10 +961,12 @@
   // The raster copies are the editor's own pages: hidden text the marks show would leave
   // its lines empty there, so they are laid out with the marks off (Editor.svelte re-paginates).
   // Printing hidden text lays it out the other way round: with the marks on.
-  async function withMarks<T>(on: boolean, run: () => Promise<T>): Promise<T> {
-    if (showFormattingMarks === on || !editor) return run();
-    const was = showFormattingMarks;
-    showFormattingMarks = on;
+  // Web and draft view have no pages to copy, so those are laid out as pages meanwhile.
+  async function withPrintLayout<T>(run: () => Promise<T>, marksOn = false): Promise<T> {
+    const marks = showFormattingMarks, mode = viewMode;
+    if ((marks === marksOn && mode === 'print') || !editor) return run();
+    showFormattingMarks = marksOn;
+    viewMode = 'print';
     try {
       await painted();
       await painted();
@@ -960,10 +974,10 @@
       while (isPaginating(editor.view) && Date.now() < until) await painted();
       return await run();
     } finally {
-      showFormattingMarks = was;
+      showFormattingMarks = marks;
+      viewMode = mode;
     }
   }
-  const withMarksOff = <T,>(run: () => Promise<T>) => withMarks(false, run);
   // The page grid builds a view of the whole document per cell, seconds on a long one,
   // so the editor takes a new page count only once the spinner is on screen.
   let gridColumns = $state(loadPageColumns());
@@ -1961,7 +1975,7 @@
       const view = markupView();
       const shown = view.hideDeletions || view.hideInsertions ? settledDoc(editor.state.doc, view.hideDeletions) : editor.state.doc;
       const json = shown.toJSON() as TiptapNode;
-      return await withMarksOff(() => exportPdf({
+      return await withPrintLayout(() => exportPdf({
         toBytes,
         source: editor!.view.dom as HTMLElement,
         json,
@@ -2250,7 +2264,7 @@
     await painted();
     try {
       const json = editor.getJSON() as TiptapNode;
-      await withMarks(s.hiddenText, () => printRaster({
+      await withPrintLayout(() => printRaster({
         range: pages,
         hiddenText: s.hiddenText,
         sheets: { perSheet: s.perSheet, reverse: s.reverse, grayscale: s.grayscale },
@@ -2264,7 +2278,7 @@
         commentLabels: { heading: t().comments.title, onPage: t().comments.onPage },
         printMarkup: printMarkup(),
         onProgress: (done) => { busyProgress = done; },
-      }));
+      }), s.hiddenText);
     } catch (err) {
       console.error('[pdf] Print failed:', err);
       reportLoadFailure(t().dialogs.couldNotPrint, err);
@@ -2398,6 +2412,12 @@
       // match, which is what the extension leaves unhandled.
       // The editor view claims every Escape, so an open find bar is closed before that check.
       if (e.key === 'Escape' && findOpen) { closeFind(); return; }
+      // Focus mode ends on Escape unless a window, a menu or a header zone has it.
+      if (e.key === 'Escape' && focusMode && !hfActive && !document.querySelector('dialog[open], .ribbon-menu, .island-menu, .cm-menu')) {
+        e.preventDefault();
+        focusMode = false;
+        return;
+      }
       if (e.defaultPrevented) return;
       // Drafting needs the body editor; without the assistant the key is the browser's.
       if (dictationAvailable() && matchesEvent(e, shortcut('dictate'))) {
@@ -2484,7 +2504,7 @@
 
 <!-- The ribbon docks in flow, so only the modern island needs the editor's top
      padding to clear an overlay. -->
-<main style="--toolbar-overlay-h: {chromeMode === 'ribbon' ? 0 : toolbarRegionPx}px">
+<main class:focus-mode={focusMode} style="--toolbar-overlay-h: {chromeMode === 'ribbon' || focusMode ? 0 : toolbarRegionPx}px">
   {#snippet toolbarScrollbar()}
     {#if tbOverflow > 0}
       <div
@@ -2506,8 +2526,11 @@
       </div>
     {/if}
   {/snippet}
+  {#if focusMode}
+    <button class="focus-exit ui-zoom" onclick={() => (focusMode = false)}>{t().view.focusExit}</button>
+  {/if}
   {#if chromeMode === 'ribbon'}
-  <div class="ui-zoom" bind:clientHeight={toolbarRegionH}>
+  <div class="ui-zoom chrome-top" bind:clientHeight={toolbarRegionH}>
     <Ribbon
       editor={activeEditor}
       tick={activeTick}
@@ -2519,6 +2542,9 @@
       bind:showRuler
       bind:splitView
       bind:pageColumns
+      bind:viewMode
+      bind:focusMode
+      bind:focusDim
       {documentLanguage}
       {documentLanguageOther}
       onLanguage={setDocumentLanguage}
@@ -2898,6 +2924,9 @@
           bind:showRuler
           bind:splitView
           bind:pageColumns
+          bind:viewMode
+          bind:focusMode
+          bind:focusDim
           bind:pageMargins={layout.pageMargins}
           bind:pageOrientation={layout.pageOrientation}
           bind:pageFormat={layout.pageFormat}
@@ -3001,6 +3030,8 @@
     {showPageLabels}
     {showRuler}
     {splitView}
+    {viewMode}
+    focusDim={focusMode && focusDim}
     pageColumns={gridColumns}
     pageMargins={layout.pageMargins}
     orientation={layout.pageOrientation}
@@ -3236,6 +3267,29 @@
     /* The origin ConnectorLayer draws in — it spans the scroller and the panes. */
     position: relative;
   }
+
+  /* Focus mode: only the page; the find bar and windows still open over it. */
+  main.focus-mode { padding-bottom: 0; }
+  main.focus-mode > :is(.chrome-top, .toolbar-region, .statusbar),
+  main.focus-mode .editor-row > :not(:global(.editor-panes)) {
+    display: none;
+  }
+  .focus-exit {
+    position: fixed;
+    top: 8px;
+    inset-inline-end: 16px;
+    z-index: 30;
+    padding: 4px 10px;
+    border: 1px solid var(--color-border);
+    border-radius: 4px;
+    background: var(--color-toolbar-bg);
+    color: var(--color-text);
+    font: 12px var(--font-sans);
+    opacity: 0.35;
+    cursor: pointer;
+    transition: opacity 0.15s;
+  }
+  .focus-exit:hover, .focus-exit:focus-visible { opacity: 1; }
 
   /* A pane's dock side is a physical one, so the row keeps its left-to-right order. */
   :global(html[dir='rtl']) .editor-row { flex-direction: row-reverse; }

@@ -17,6 +17,13 @@ const RULER_KEY = 'edentext-ruler';
 const SPLIT_KEY = 'edentext-split';
 const PAGE_COLUMNS_KEY = 'edentext-page-columns';
 const RECENT_COMMANDS_KEY = 'edentext-recent-commands';
+const VIEW_MODE_KEY = 'edentext-view-mode';
+const FOCUS_DIM_KEY = 'edentext-focus-dim';
+
+// How the document is laid out on screen (docs/architecture/views.md): pages, one
+// window-wide flow without pages, or a flow at the page's text width.
+export type ViewMode = 'print' | 'web' | 'draft';
+export const VIEW_MODES: readonly ViewMode[] = ['print', 'web', 'draft'];
 
 // Pages side by side. Each column is a live view of the whole document, so the
 // count is capped — LibreOffice's own spinner goes further.
@@ -125,6 +132,24 @@ export function loadSplitView(): boolean {
 
 export function saveSplitView(enabled: boolean): void {
     localStorage.setItem(SPLIT_KEY, String(enabled));
+}
+
+export function loadViewMode(): ViewMode {
+  const saved = localStorage.getItem(VIEW_MODE_KEY);
+  return VIEW_MODES.includes(saved as ViewMode) ? (saved as ViewMode) : 'print';
+}
+
+export function saveViewMode(mode: ViewMode): void {
+  localStorage.setItem(VIEW_MODE_KEY, mode);
+}
+
+// Focus mode dims every paragraph but the caret's; the mode itself is never kept.
+export function loadFocusDim(): boolean {
+  return localStorage.getItem(FOCUS_DIM_KEY) === 'true';
+}
+
+export function saveFocusDim(enabled: boolean): void {
+  localStorage.setItem(FOCUS_DIM_KEY, String(enabled));
 }
 
 export function loadPageColumns(): number {

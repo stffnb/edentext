@@ -98,6 +98,12 @@ export const STROKED = {
   tableToText: ['M1.5 2.5h6v11h-6z', 'M1.5 6h6M1.5 9.5h6M4.5 2.5v11', 'M10 4h4.5M10 8h4.5M10 12h3'],
   splitView: ['M2 2.25h12v5H2z', 'M2 8.75h12v5H2z'],
   pagesAcross: ['M2.25 2h5v12h-5z', 'M8.75 2h5v12h-5z'],
+  // The views: a sheet with text, a window with text across it, a text column, a framed page.
+  printLayout: ['M3.5 1.75h9v12.5h-9z', 'M5.25 4.5h5.5M5.25 6.75h5.5M5.25 9h5.5M5.25 11.25h3.5'],
+  webLayout: ['M1.5 2.5h13v11h-13z', 'M1.5 5h13', 'M3 7.25h10M3 9.25h10M3 11.25h7'],
+  draftView: ['M4 2.5h8M4 5h8M4 7.5h8', 'M2.5 9.75h1.5M5.25 9.75h1.5M8 9.75h1.5M10.75 9.75h1.5', 'M4 12h8M4 14h5'],
+  focusMode: ['M1.75 5V1.75H5M11 1.75h3.25V5M14.25 11v3.25H11M5 14.25H1.75V11', 'M5.5 5.5h5v5h-5z'],
+  focusDim: ['M3 3.5h10', 'M3 8h10', 'M3 12.5h10'],
   headerRow: ['M2 3h12v10H2z', 'M2 6.25h12', 'M3.4 4.6h9.2'],
   firstColumn: ['M2 3h12v10H2z', 'M5.5 3v10', 'M3.75 5v6'],
   // The first row again where the table runs on to the next page.

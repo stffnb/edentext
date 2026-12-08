@@ -66,6 +66,36 @@
      behind the text (stackZ), a header's page background (.hf-bg-layer, -1) and the text. */
 }
 
+/* Web and draft view (docs/architecture/views.md): no sheets, no page gaps, no header or
+   footer; the pass places nothing, so the text is one flow. Web view fills the window
+   (--web-width, Editor.svelte), draft view keeps the page's width and side margins. */
+.paper[data-view='web'] {
+  width: var(--web-width, 100%);
+}
+.paper[data-pageless] {
+  overflow: clip;
+}
+.paper[data-pageless] .tiptap {
+  --page-margin-top: 24px;
+  --page-margin-bottom: 48px;
+  min-height: 0;
+  background: var(--color-page-bg);
+}
+.paper[data-view='web'] .tiptap {
+  --page-margin-left: 24px;
+  --page-margin-right: 24px;
+  box-shadow: none;
+}
+.paper[data-pageless] :is(.hf-layer, .hf-bg-layer) {
+  display: none;
+}
+
+/* Focus mode's dimming (extensions/focusDim.ts): every textblock but the caret's fades. */
+.paper[data-focus-dim] .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not(.pm-focus-current) {
+  opacity: 0.35;
+  transition: opacity 0.15s;
+}
+
 /* View ▸ Field Shadings: the grey every field is drawn on, switched from one place
    (class on .paper, Editor.svelte) rather than per field. Off leaves the fields plain. */
 .paper {
@@ -1866,7 +1896,7 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 /* A break before a top-level paragraph or heading shows as a dotted line with its name,
    lifted above the block and out of flow, so no line moves. Not in a list item (its
    ::before is the marker) and not inside columns (see the next rule). */
-.paper.show-formatting-marks .tiptap > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):is([data-page-break-before], [data-section-break])::before {
+.paper:is(.show-formatting-marks, [data-view='draft']) .tiptap > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):is([data-page-break-before], [data-section-break])::before {
   content: var(--break-mark-page);
   display: block;
   position: absolute;
@@ -1883,14 +1913,22 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   user-select: none;
   pointer-events: none;
 }
-.paper.show-formatting-marks .tiptap > [data-page-break-before='column']::before {
+.paper:is(.show-formatting-marks, [data-view='draft']) .tiptap > [data-page-break-before='column']::before {
   content: var(--break-mark-column);
 }
-.paper.show-formatting-marks .tiptap > [data-section-break]::before {
+.paper:is(.show-formatting-marks, [data-view='draft']) .tiptap > [data-section-break]::before {
   content: var(--break-mark-section);
 }
-.paper.show-formatting-marks .tiptap > [data-section-break][data-page-break-before]::before {
+.paper:is(.show-formatting-marks, [data-view='draft']) .tiptap > [data-section-break][data-page-break-before]::before {
   content: var(--break-mark-section-page);
+}
+
+/* Draft view draws a break as that line in the flow, as there is no page gap above it. */
+.paper[data-view='draft'] .tiptap > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):is([data-page-break-before], [data-section-break])::before {
+  position: static;
+  transform: none;
+  width: 100%;
+  margin-bottom: 4px;
 }
 
 /* A column break opens the next column. As a section's first block it breaks nothing:

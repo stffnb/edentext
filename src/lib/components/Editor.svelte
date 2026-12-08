@@ -71,7 +71,8 @@ import type { PageVAlign } from '../storage/pageVAlign';
   import { noteSettings } from '../storage/notes.svelte';
   import { RESYNC_NOTES } from '../editor/extensions/notes';
   import { applyPageSizeVars, pageDimsCm, type PageFormat } from '../storage/pageFormat';
-  import { MAX_PAGE_COLUMNS } from '../storage/theme';
+  import { MAX_PAGE_COLUMNS, type ViewMode } from '../storage/theme';
+  import { focusDimKey } from '../editor/extensions/focusDim';
   import { DEFAULT_HF_DISTANCES, HF_ZONE_KEYS, NO_HF_FRAMES, hfIsEmpty, hfUsesChapterField, type HfSetFrames, type HfDoc, type HfZone, type HfDistances, type HfSet, type HfZoneKey, type PageZones } from '../storage/headerFooter';
   import { pageStartBlock, type PageBox } from '../utils/pageStrip';
   import { FORCE_PAGE_RECALC, PAGE_GAP, pageOfElement, readVerticalMargins, topInEditor, type TableBreakBand } from '../editor/extensions/pageBreaks';
@@ -89,7 +90,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
 
   let {
     editor = $bindable(), tick = $bindable(0), currentPage = $bindable(1), numPages = $bindable(1),
-    zoom = 100, onZoom, zoomFit = 'none', onFitZoom, onDocumentLost, onSectionsRemoved, showFormattingMarks = false, showFieldShading = true, showPageLabels = true, showRuler = true, splitView = false, pageColumns = 1, pageMargins = DEFAULT_MARGINS, orientation = 'portrait',
+    zoom = 100, onZoom, zoomFit = 'none', onFitZoom, onDocumentLost, onSectionsRemoved, showFormattingMarks = false, showFieldShading = true, showPageLabels = true, showRuler = true, splitView = false, pageColumns = 1, viewMode = 'print', focusDim = false, pageMargins = DEFAULT_MARGINS, orientation = 'portrait',
     pageFormat = 'A4', tabIntervalCm = DEFAULT_TAB_INTERVAL_CM, spacingModel = 'add', spacingAtPageStart = true, documentEpoch = 0, pageRtl = false, hyphenate = false, documentLanguage = 'en', pageNumbering = DEFAULT_PAGE_NUMBERING, pageDecor = EMPTY_PAGE_DECOR, pageVAlign = 'top', lineNumbering = DEFAULT_LINE_NUMBERING, lineGrid = DEFAULT_LINE_GRID, balanceSpaces = false, justifyShrink = false, justifyBeforeBreak = true, foldMarks = false, commentAuthor = '',
     headerDoc = $bindable(null), footerDoc = $bindable(null), hfDistances = DEFAULT_HF_DISTANCES, hfFrames = NO_HF_FRAMES,
     headerFirstDoc = $bindable(null), footerFirstDoc = $bindable(null), differentFirstPage = false,
@@ -112,6 +113,10 @@ import type { PageVAlign } from '../storage/pageVAlign';
     splitView?: boolean;
     /** How many pages sit side by side (LibreOffice's View layout ▸ Columns); 1 = off. */
     pageColumns?: number;
+    /** Pages, or one flow without them (docs/architecture/views.md). */
+    viewMode?: ViewMode;
+    /** Focus mode's dimming of every paragraph but the caret's. */
+    focusDim?: boolean;
     /** Bumped by App for each document it opens; re-arms the settle gate. */
     documentEpoch?: number;
     /** A right-to-left page: the body's base direction, so its columns fill from the right. */
@@ -595,6 +600,39 @@ import type { PageVAlign } from '../storage/pageVAlign';
     });
   });
 
+  // Leaving the pages or coming back: the pass drops or places every spacer, and a zone
+  // being edited closes, as there is no page to show it on.
+  let viewRecalcRaf = 0;
+  let lastPageless: boolean | null = null;
+  $effect(() => {
+    const flat = pageless;
+    const ed = editor;
+    if (!ed || flat === lastPageless) return;
+    const first = lastPageless === null;
+    lastPageless = flat;
+    if (flat) untrack(() => { if (hfActive) hfActive = null; });
+    if (first && !flat) return;
+    cancelAnimationFrame(viewRecalcRaf);
+    viewRecalcRaf = requestAnimationFrame(() => {
+      ed.view.dispatch(ed.state.tr.setMeta('addToHistory', false).setMeta(FORCE_PAGE_RECALC, true));
+    });
+  });
+  // Focus mode's dimming follows the caret through the plugin's decoration.
+  $effect(() => {
+    const on = focusDim;
+    const ed = editor;
+    if (!ed || focusDimKey.getState(ed.state) === on) return;
+    ed.view.dispatch(ed.state.tr.setMeta(focusDimKey, on).setMeta('addToHistory', false));
+  });
+  // Without pages the sheet is as tall as its text, and in web view as wide as the window.
+  $effect(() => {
+    const paper = papers[0];
+    if (!pageless || !paper) return;
+    const ro = new ResizeObserver(() => recomputeScaledSize());
+    ro.observe(paper);
+    return () => { ro.disconnect(); recomputeScaledSize(); };
+  });
+
   // Toggling formatting marks flips the .paper class but doesn't touch the doc, so the
   // pageBreaks plugin wouldn't re-run. The span around every space they need can move a
   // hyphenated line's break (Chromium, WebKit), so the toggle re-paginates.
@@ -691,7 +729,9 @@ import type { PageVAlign } from '../storage/pageVAlign';
   let paneViews = $state<(EditorView | null)[]>([]);
   // The split stacks two panes with their own scroll; the page grid lays a pane per
   // grid cell in one scroller. Only one of the two layouts is on.
-  let gridCols = $derived(splitView ? 1 : Math.min(MAX_PAGE_COLUMNS, Math.max(1, pageColumns)));
+  // Web and draft view lay the text out as one flow: no pass places it on pages.
+  let pageless = $derived(viewMode !== 'print');
+  let gridCols = $derived(splitView || pageless ? 1 : Math.min(MAX_PAGE_COLUMNS, Math.max(1, pageColumns)));
   let multiPage = $derived(gridCols > 1);
   // As many rows of cells as the viewport can show at once (one more than fit whole: a
   // scroll shows the foot of one row above the next), recycled as they pass.
@@ -748,7 +788,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
     if (!paper) return;
     const z = appliedZoom / 100;
     const w = paper.offsetWidth;                  // unscaled page width (= --user-page-width)
-    const h = docHeightDoc || paper.offsetHeight; // unscaled document height
+    const h = (!pageless && docHeightDoc) || paper.offsetHeight; // unscaled document height
     scaledWidth = Math.round(w * z);
     scaledHeight = Math.round(h * z);
   }
@@ -1270,9 +1310,13 @@ import type { PageVAlign } from '../storage/pageVAlign';
   // centres the pair, so the page sits left of centre as it does in LibreOffice.
   let scaledCanvasWidth = $derived(scaledWidth + Math.round(reviewArea * appliedZoom / 100));
   // Both rulers, once the canvas is measured; a page grid draws neither.
-  let vRuler = $derived(showRuler && !!scaledWidth);
+  let vRuler = $derived(showRuler && !!scaledWidth && !pageless);
+  // Draft view keeps the page's text width, and with it the horizontal ruler.
+  let hRuler = $derived(showRuler && !!scaledWidth && viewMode !== 'web');
   // Each pane scroller's width: the page labels may reach as far right as it does.
   let paneWidths = $state<number[]>([]);
+  // Web view's sheet: the scroller's width less its padding and the balloons, at 100%.
+  let webWidth = $derived(Math.max(320, Math.floor(((paneWidths[0] ?? 0) - 32) * 100 / appliedZoom - reviewArea)));
 
   let zoomRaf: number | null = null;
 
@@ -2179,6 +2223,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
 <div
   class="editor"
   class:pane-below={splitView && i > 0}
+  class:web-view={viewMode === 'web'}
   class:with-vruler={vRuler}
   style:flex={splitView && i === 0 ? `0 0 ${splitRatio}%` : '1'}
   bind:this={scrollers[i]}
@@ -2193,7 +2238,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
 >
   <!-- Follows the edited header/footer zone: its stops are what a left/centre/right
        running head rides on, and the zone spans the same text column as the body. -->
-  {#if vRuler}
+  {#if hRuler}
     <Ruler editor={hfActive ? hfEditor : editor} tick={hfActive ? hfTick : tick} zoom={appliedZoom} width={scaledWidth} page={rulerGeometry} gutter={scaledCanvasWidth - scaledWidth} {pageRtl} editable={!reading() && tick >= 0 && !!editor?.isEditable} onMargin={setRulerMargin} />
   {/if}
   <!-- Reserves the scaled scroll footprint; the transform on .paper reserves none.
@@ -2203,7 +2248,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
       <VerticalRuler zoom={appliedZoom} page={verticalRulerGeometry} end={uiRtl()} editable={!reading() && tick >= 0 && !!editor?.isEditable} onMargin={setRulerMargin} />
     {/if}
     {@render paper(i, 0, 0)}
-    {#if showPageLabels && scaledWidth}
+    {#if showPageLabels && scaledWidth && !pageless}
       <!-- The scaler is centred in the scroller, whose 1rem padding is room as well. -->
       <PageLabelLayer {pageBoxes} zoom={appliedZoom} width={scaledCanvasWidth + Math.max(16, ((paneWidths[i] ?? 0) - scaledCanvasWidth) / 2)} />
     {/if}
@@ -2216,11 +2261,11 @@ import type { PageVAlign } from '../storage/pageVAlign';
 {/snippet}
 
 {#snippet paper(i: number, offsetTop: number, offsetLeft: number)}
-    <div bind:this={papers[i]} class="paper" data-hide-deletions={markup.hideDeletions ? '' : null} data-hide-insertions={markup.hideInsertions ? '' : null} data-plain-markup={markup.plainRevisions ? '' : null} data-hide-comments={markup.comments ? null : ''} style:position={offsetTop || offsetLeft ? 'absolute' : null} data-spacing-model={spacingModel} data-line-grid={lineGrid.on ? '' : null} data-balance-spaces={balanceSpaces ? '' : null} data-justify-shrink={justifyShrink ? '' : null} data-justify-breaks={justifyBeforeBreak ? '' : null} style:--grid-pitch={lineGrid.on ? `${lineGrid.pitchPt}pt` : null} class:show-formatting-marks={showFormattingMarks} class:field-shading={showFieldShading} class:hf-editing={hfActive} class:settling style:--font-asian={asianDefaultFont} style:--bold-weight={asianFauxBold ? 400 : null} style:--bold-stroke={asianFauxBold ? '0.025em' : null} style="transform: {offsetTop || offsetLeft ? `translate(${offsetLeft}px, ${offsetTop}px) ` : ''}scale({appliedZoom / 100});{pageDecor.background ? ` --color-page-bg: ${pageDecor.background};` : ''}">
+    <div bind:this={papers[i]} class="paper" data-hide-deletions={markup.hideDeletions ? '' : null} data-hide-insertions={markup.hideInsertions ? '' : null} data-plain-markup={markup.plainRevisions ? '' : null} data-hide-comments={markup.comments ? null : ''} style:position={offsetTop || offsetLeft ? 'absolute' : null} data-spacing-model={spacingModel} data-line-grid={lineGrid.on ? '' : null} data-balance-spaces={balanceSpaces ? '' : null} data-justify-shrink={justifyShrink ? '' : null} data-justify-breaks={justifyBeforeBreak ? '' : null} style:--grid-pitch={lineGrid.on ? `${lineGrid.pitchPt}pt` : null} class:show-formatting-marks={showFormattingMarks} class:field-shading={showFieldShading} class:hf-editing={hfActive} class:settling data-pageless={pageless ? '' : null} data-view={pageless ? viewMode : null} data-focus-dim={focusDim ? '' : null} style:--web-width={viewMode === 'web' ? `${webWidth}px` : null} style:--font-asian={asianDefaultFont} style:--bold-weight={asianFauxBold ? 400 : null} style:--bold-stroke={asianFauxBold ? '0.025em' : null} style="transform: {offsetTop || offsetLeft ? `translate(${offsetLeft}px, ${offsetTop}px) ` : ''}scale({appliedZoom / 100});{pageDecor.background ? ` --color-page-bg: ${pageDecor.background};` : ''}">
       <!-- Dedicated mount point that TipTap fully owns — keeping it free of Svelte
            content avoids Svelte and ProseMirror fighting over the same parent's DOM. -->
       <div bind:this={hosts[i]} class="tiptap-host" data-split-pane={i > 0 ? '' : null} use:pageDir={pageRtl} lang={documentLanguage === NO_LANGUAGE ? null : documentLanguage} style:hyphens={hyphenate ? 'auto' : null}></div>
-      {#if gapStripeStyles.length}
+      {#if gapStripeStyles.length && !pageless}
         <div class="band-layer">
           {#each bandStyles as b}
             <div
@@ -2237,15 +2282,17 @@ import type { PageVAlign } from '../storage/pageVAlign';
           {/each}
         </div>
       {/if}
-      <PageSheetLayer {pageBoxes} {blankPages} />
-      <PageDecorLayer decor={pageDecor} {pageBoxes} {marginsAt} hfInsets={decorHfInsets} isLeft={leftPageAt} {blankPages} />
-      {#if foldMarks}
-        <FoldMarkLayer {pageBoxes} />
+      {#if !pageless}
+        <PageSheetLayer {pageBoxes} {blankPages} />
+        <PageDecorLayer decor={pageDecor} {pageBoxes} {marginsAt} hfInsets={decorHfInsets} isLeft={leftPageAt} {blankPages} />
+        {#if foldMarks}
+          <FoldMarkLayer {pageBoxes} />
+        {/if}
+        {#if lineNumbering.on}
+          <LineNumberLayer {editor} {tick} {lineNumbering} {pageBoxes} {marginsAt} />
+        {/if}
       {/if}
-      {#if lineNumbering.on}
-        <LineNumberLayer {editor} {tick} {lineNumbering} {pageBoxes} {marginsAt} />
-      {/if}
-      <ChangeBarLayer {editor} {tick} {pageBoxes} {marginsAt} />
+      <ChangeBarLayer {editor} {tick} {pageBoxes} {marginsAt} flat={pageless} />
       <HeaderFooterLayer
         bind:headerDoc
         bind:footerDoc
@@ -2433,6 +2480,11 @@ import type { PageVAlign } from '../storage/pageVAlign';
   .page-cell.empty {
     opacity: 0;
     pointer-events: none;
+  }
+
+  /* Web view has no sheet on a desk: the window is the page. */
+  .editor-panes :global(.editor.web-view) {
+    background: var(--color-page-bg);
   }
 
   .split-handle {

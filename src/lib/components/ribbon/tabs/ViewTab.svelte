@@ -5,7 +5,8 @@
   import RibbonButton from '../RibbonButton.svelte';
   import { anchored, clickOutside, isMenuOpen, toggleMenu, closeMenu } from '../menu.svelte';
   import { MIN_ZOOM, MAX_ZOOM, type ZoomFit } from '../../../utils/zoom';
-  import { MAX_PAGE_COLUMNS } from '../../../storage/theme';
+  import { MAX_PAGE_COLUMNS, VIEW_MODES, type ViewMode } from '../../../storage/theme';
+  import { viewModeIcon, viewModeLabel, viewModeTitle } from '../viewModes';
   import { t } from '../../../i18n/i18n.svelte';
   import { shortcutHint } from '../../../editor/shortcuts';
   import { collabView } from '../../../collab/appSession.svelte';
@@ -16,6 +17,9 @@
     showRuler = $bindable(true),
     splitView = $bindable(false),
     pageColumns = $bindable(1),
+    viewMode = $bindable('print'),
+    focusMode = $bindable(false),
+    focusDim = $bindable(false),
     showFormattingMarks = $bindable(false),
     showFieldShading = $bindable(true),
     zoom = 100,
@@ -31,6 +35,9 @@
     showRuler?: boolean;
     splitView?: boolean;
     pageColumns?: number;
+    viewMode?: ViewMode;
+    focusMode?: boolean;
+    focusDim?: boolean;
     showFormattingMarks?: boolean;
     showFieldShading?: boolean;
     zoom?: number;
@@ -57,6 +64,18 @@
     if (splitView) pageColumns = 1;
   }
 </script>
+
+<RibbonGroup label={t().view.views} reads>
+  {#each VIEW_MODES as mode (mode)}
+    <RibbonButton variant="big" icon={viewModeIcon(mode)} cmd={`view-${mode}`} label={viewModeLabel(mode)} title={viewModeTitle(mode)} active={viewMode === mode} onclick={() => (viewMode = mode)} />
+  {/each}
+  <RibbonButton variant="big" icon="focusMode" cmd="focusMode" label={t().view.focus} title={t().view.focusTitle} active={focusMode} onclick={() => (focusMode = !focusMode)} />
+  <div class="rb-col">
+    <RibbonButton variant="small" icon="focusDim" cmd="focusDim" label={t().view.focusDim} title={t().view.focusDimTitle} active={focusDim} onclick={() => (focusDim = !focusDim)} />
+  </div>
+</RibbonGroup>
+
+<div class="ribbon-sep"></div>
 
 <RibbonGroup label={t().ribbon.groups.show} reads>
   <RibbonButton variant="big" icon="toc" cmd="navigator" label={t().navigator.title} title={`${t().navigator.title} (${shortcutHint('navigator')})`} active={navigatorOpen} onclick={() => onToggleNavigator?.()} />

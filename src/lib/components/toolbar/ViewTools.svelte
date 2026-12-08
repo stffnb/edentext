@@ -6,7 +6,8 @@
   import IslandMenu from './IslandMenu.svelte';
   import { closeMenu } from '../ribbon/menu.svelte';
   import { MIN_ZOOM, MAX_ZOOM } from '../../utils/zoom';
-  import { MAX_PAGE_COLUMNS } from '../../storage/theme';
+  import { MAX_PAGE_COLUMNS, VIEW_MODES, type ViewMode } from '../../storage/theme';
+  import { viewModeIcon, viewModeTitle } from '../ribbon/viewModes';
   import { t } from '../../i18n/i18n.svelte';
   import { shortcutHint } from '../../editor/shortcuts';
   import { collabView } from '../../collab/appSession.svelte';
@@ -17,6 +18,9 @@
     showRuler = $bindable(true),
     splitView = $bindable(false),
     pageColumns = $bindable(1),
+    viewMode = $bindable('print'),
+    focusMode = $bindable(false),
+    focusDim = $bindable(false),
     showFormattingMarks = $bindable(false),
     showFieldShading = $bindable(true),
     zoom = 100,
@@ -30,6 +34,9 @@
     showRuler?: boolean;
     splitView?: boolean;
     pageColumns?: number;
+    viewMode?: ViewMode;
+    focusMode?: boolean;
+    focusDim?: boolean;
     showFormattingMarks?: boolean;
     showFieldShading?: boolean;
     zoom?: number;
@@ -54,6 +61,16 @@
     if (splitView) pageColumns = 1;
   }
 </script>
+
+<div class="toolbar-group" role="group" aria-label={t().view.views}>
+  {#each VIEW_MODES as mode (mode)}
+    <IslandButton icon={viewModeIcon(mode)} cmd={`view-${mode}`} title={viewModeTitle(mode)} active={viewMode === mode} onclick={() => (viewMode = mode)} />
+  {/each}
+  <IslandButton icon="focusMode" cmd="focusMode" title={t().view.focusTitle} active={focusMode} onclick={() => (focusMode = !focusMode)} />
+  <IslandButton icon="focusDim" cmd="focusDim" title={t().view.focusDimTitle} active={focusDim} onclick={() => (focusDim = !focusDim)} />
+</div>
+
+<div class="toolbar-separator"></div>
 
 <div class="toolbar-group">
   <IslandButton icon="toc" cmd="navigator" title={`${t().navigator.title} (${shortcutHint('navigator')})`} active={navigatorOpen} onclick={() => onToggleNavigator?.()} />

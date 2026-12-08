@@ -203,6 +203,11 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('review', 'reviewSettings', (m) => `${m.settings.title}: ${m.settings.sections.review}`),
   c('review', 'spellLanguage', (m) => m.spellPicker.label),
 
+  c('view', 'view-print', (m) => m.view.modes.print),
+  c('view', 'view-web', (m) => m.view.modes.web),
+  c('view', 'view-draft', (m) => m.view.modes.draft),
+  c('view', 'focusMode', (m) => m.view.focus),
+  c('view', 'focusDim', (m) => m.view.focusDim),
   c('view', 'navigator', (m) => m.navigator.title),
   c('view', 'ruler', (m) => m.ruler.show),
   c('view', 'fieldShadings', (m) => m.view.fieldShadings),

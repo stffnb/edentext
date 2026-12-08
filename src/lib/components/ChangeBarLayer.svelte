@@ -11,13 +11,15 @@
   // The changed-lines bar both word processors draw in the margin: a stroke beside every
   // line a recorded change or a comment covers, so a pane entry can be found in the text.
   // The one the caret sits in is drawn heavier.
-  let { editor, tick, pageBoxes, marginsAt }: {
+  let { editor, tick, pageBoxes, marginsAt, flat = false }: {
     editor: Editor | null;
     tick: number;
     /** One box per page (Editor.svelte): a section on its own paper differs in size. */
     pageBoxes: { top: number; left: number; height: number; width: number }[];
     /** The margins of a page's own section. */
     marginsAt: (page: number) => PageMargins;
+    /** Web or draft view: no pages, the bar beside the text's own edge. */
+    flat?: boolean;
   } = $props();
 
   // Between the text edge and the bar — inside the line numbers, which sit further out.
@@ -43,6 +45,7 @@
     void pageBoxes;
     void marginsAt;
     void markupView();
+    void flat;
     schedule();
   });
 
@@ -95,6 +98,11 @@
         top = (Math.min(a.top, b.top) - origin) / scale;
         bottom = (Math.max(a.bottom, b.bottom) - origin) / scale;
       } catch { continue; }
+      if (flat) {
+        const left = (parseFloat(getComputedStyle(dom).paddingLeft) || 0) - cmToPx(GAP_CM);
+        out.push({ top, height: bottom - top, left, color: r.color, active: r.active });
+        continue;
+      }
       // A range crossing a page break must not stroke through the gap or the margins:
       // clipped to each page's text area, it draws one segment per page it covers.
       for (const [i, box] of pageBoxes.entries()) {

@@ -32,7 +32,7 @@
   import { shortcutHint } from '../../editor/shortcuts';
   import { findTextBox } from '../../editor/extensions/textBox';
   import { OPEN_FRAME_PROPERTIES_EVENT, type FrameKind } from '../frameCommands';
-  import { loadRibbonCollapsed, saveRibbonCollapsed, type ThemeMode } from '../../storage/theme';
+  import { loadRibbonCollapsed, saveRibbonCollapsed, type ThemeMode, type ViewMode } from '../../storage/theme';
   import type { StyleFamily } from '../../styles/styleSheet';
   import { DEFAULT_MARGINS, type PageMargins } from '../../storage/pageMargins';
   import type { Orientation } from '../../storage/pageOrientation';
@@ -60,6 +60,9 @@
     showRuler = $bindable(true),
     splitView = $bindable(false),
     pageColumns = $bindable(1),
+    viewMode = $bindable('print'),
+    focusMode = $bindable(false),
+    focusDim = $bindable(false),
     documentLanguage,
     documentLanguageOther,
     onLanguage,
@@ -108,6 +111,9 @@
     showRuler?: boolean;
     splitView?: boolean;
     pageColumns?: number;
+    viewMode?: ViewMode;
+    focusMode?: boolean;
+    focusDim?: boolean;
     documentLanguage: DocumentLanguage;
     documentLanguageOther: string | null;
     onLanguage: (code: DocumentLanguage) => void;
@@ -532,7 +538,7 @@
     {:else if tab === 'review'}
       <ReviewTab {editor} {tick} {documentLanguage} {documentLanguageOther} {onLanguage} {onAutoCorrect} {onNewComment} {onReviewSettings} />
     {:else if tab === 'view'}
-      <ViewTab {editor} {tick} bind:showRuler bind:showFormattingMarks bind:showFieldShading bind:splitView bind:pageColumns {zoom} {onZoom} {zoomFit} {onZoomFit} {onDebugDump} {navigatorOpen} {onToggleNavigator} />
+      <ViewTab {editor} {tick} bind:showRuler bind:showFormattingMarks bind:showFieldShading bind:splitView bind:pageColumns bind:viewMode bind:focusMode bind:focusDim {zoom} {onZoom} {zoomFit} {onZoomFit} {onDebugDump} {navigatorOpen} {onToggleNavigator} />
     {:else if tab === 'headerFooter'}
       <HeaderFooterTab {editor} {hfActive} bind:hfDistances bind:differentFirstPage bind:differentOddEven {onEditZone} onTabsDialog={openTabs} />
     {:else if tab === 'tableDesign' || tab === 'tableLayout'}
