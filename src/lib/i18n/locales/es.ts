@@ -1044,7 +1044,7 @@ const es: Messages = {
     anchorChar: 'Como carácter',
     anchorPara: 'Al párrafo',
     anchorPage: 'A la página',
-    cropMode: 'Recortar con controladores',
+    cropMode: 'Recortar',
     cropModeHint: 'Arrastra los controladores negros. Intro o Esc para terminar.',
     adjust: 'Ajustar',
     brightness: 'Brillo (%)',

@@ -1047,7 +1047,7 @@ const ko: Messages = {
     anchorChar: '문자로',
     anchorPara: '단락에',
     anchorPage: '페이지에',
-    cropMode: '핸들로 자르기',
+    cropMode: '자르기',
     cropModeHint: '검은 핸들을 끌어 자릅니다. Enter 또는 Esc로 마칩니다.',
     adjust: '조정',
     brightness: '밝기 (%)',

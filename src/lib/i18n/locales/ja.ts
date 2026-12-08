@@ -1046,7 +1046,7 @@ const ja: Messages = {
     anchorChar: '文字として',
     anchorPara: '段落に',
     anchorPage: 'ページに',
-    cropMode: 'ハンドルでトリミング',
+    cropMode: 'トリミング',
     cropModeHint: '黒いハンドルをドラッグします。Enter か Esc で終了します。',
     adjust: '調整',
     brightness: '明るさ (%)',

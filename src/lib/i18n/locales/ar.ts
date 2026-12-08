@@ -1063,7 +1063,7 @@ const ar: Messages = {
     anchorChar: 'كحرف',
     anchorPara: 'إلى الفقرة',
     anchorPage: 'إلى الصفحة',
-    cropMode: 'اقتصاص بالمقابض',
+    cropMode: 'اقتصاص',
     cropModeHint: 'اسحب المقابض السوداء. Enter أو Esc للإنهاء.',
     adjust: 'ضبط',
     brightness: 'السطوع (%)',

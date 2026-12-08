@@ -1054,7 +1054,7 @@ const ru: Messages = {
     anchorChar: 'Как символ',
     anchorPara: 'К абзацу',
     anchorPage: 'К странице',
-    cropMode: 'Обрезать маркерами',
+    cropMode: 'Обрезать',
     cropModeHint: 'Перетащите чёрные маркеры. Enter или Esc — готово.',
     adjust: 'Коррекция',
     brightness: 'Яркость (%)',

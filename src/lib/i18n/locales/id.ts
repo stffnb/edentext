@@ -1042,7 +1042,7 @@ const id: Messages = {
     anchorChar: 'Sebagai karakter',
     anchorPara: 'Ke paragraf',
     anchorPage: 'Ke halaman',
-    cropMode: 'Pangkas dengan pegangan',
+    cropMode: 'Pangkas',
     cropModeHint: 'Seret pegangan hitam. Enter atau Esc untuk selesai.',
     adjust: 'Sesuaikan',
     brightness: 'Kecerahan (%)',

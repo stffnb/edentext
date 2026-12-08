@@ -1054,7 +1054,7 @@ const uk: Messages = {
     anchorChar: 'Як символ',
     anchorPara: 'До абзацу',
     anchorPage: 'До сторінки',
-    cropMode: 'Обрізати маркерами',
+    cropMode: 'Обрізати',
     cropModeHint: 'Перетягніть чорні маркери. Enter або Esc — готово.',
     adjust: 'Корекція',
     brightness: 'Яскравість (%)',

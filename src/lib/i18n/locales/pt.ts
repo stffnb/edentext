@@ -1043,7 +1043,7 @@ const pt: Messages = {
     anchorChar: 'Como caractere',
     anchorPara: 'No parágrafo',
     anchorPage: 'Na página',
-    cropMode: 'Recortar com alças',
+    cropMode: 'Recortar',
     cropModeHint: 'Arraste as alças pretas. Enter ou Esc para terminar.',
     adjust: 'Ajustar',
     brightness: 'Brilho (%)',

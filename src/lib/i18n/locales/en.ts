@@ -1053,7 +1053,7 @@ const en = {
     anchorChar: 'As character',
     anchorPara: 'To paragraph',
     anchorPage: 'To page',
-    cropMode: 'Crop with handles',
+    cropMode: 'Crop',
     cropModeHint: 'Drag the black handles to crop. Enter or Esc when done.',
     adjust: 'Adjust',
     brightness: 'Brightness (%)',

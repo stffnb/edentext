@@ -1045,7 +1045,7 @@ const de: Messages = {
     anchorChar: 'Als Zeichen',
     anchorPara: 'Am Absatz',
     anchorPage: 'An der Seite',
-    cropMode: 'Mit Griffen zuschneiden',
+    cropMode: 'Zuschneiden',
     cropModeHint: 'Ziehen Sie die schwarzen Griffe. Mit Enter oder Esc sind Sie fertig.',
     adjust: 'Anpassen',
     brightness: 'Helligkeit (%)',

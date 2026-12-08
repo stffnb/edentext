@@ -1053,7 +1053,7 @@ const fr: Messages = {
     anchorChar: 'Comme caractère',
     anchorPara: 'Au paragraphe',
     anchorPage: 'À la page',
-    cropMode: 'Rogner avec les poignées',
+    cropMode: 'Rogner',
     cropModeHint: 'Faites glisser les poignées noires. Entrée ou Échap pour terminer.',
     adjust: 'Ajuster',
     brightness: 'Luminosité (%)',

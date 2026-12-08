@@ -1045,7 +1045,7 @@ const zhHant: Messages = {
     anchorChar: '作為字元',
     anchorPara: '到段落',
     anchorPage: '到頁面',
-    cropMode: '用控點裁剪',
+    cropMode: '裁剪',
     cropModeHint: '拖曳黑色控點進行裁剪，按 Enter 或 Esc 完成。',
     adjust: '調整',
     brightness: '亮度 (%)',

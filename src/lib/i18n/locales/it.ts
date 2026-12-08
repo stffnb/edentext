@@ -1043,7 +1043,7 @@ const it: Messages = {
     anchorChar: 'Come carattere',
     anchorPara: 'Al paragrafo',
     anchorPage: 'Alla pagina',
-    cropMode: 'Ritaglia con le maniglie',
+    cropMode: 'Ritaglia',
     cropModeHint: 'Trascina le maniglie nere. Invio o Esc per finire.',
     adjust: 'Regola',
     brightness: 'Luminosità (%)',

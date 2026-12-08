@@ -1059,7 +1059,7 @@ const pl: Messages = {
     anchorChar: 'Jako znak',
     anchorPara: 'Do akapitu',
     anchorPage: 'Do strony',
-    cropMode: 'Przytnij uchwytami',
+    cropMode: 'Przytnij',
     cropModeHint: 'Przeciągnij czarne uchwyty. Enter lub Esc kończy.',
     adjust: 'Dopasuj',
     brightness: 'Jasność (%)',

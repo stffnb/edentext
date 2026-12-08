@@ -1044,7 +1044,7 @@ const zhHans: Messages = {
     anchorChar: '作为字符',
     anchorPara: '到段落',
     anchorPage: '到页面',
-    cropMode: '用控点裁剪',
+    cropMode: '裁剪',
     cropModeHint: '拖动黑色控点进行裁剪，按 Enter 或 Esc 完成。',
     adjust: '调整',
     brightness: '亮度 (%)',

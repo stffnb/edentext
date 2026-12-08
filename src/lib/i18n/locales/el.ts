@@ -1054,7 +1054,7 @@ const el: Messages = {
     anchorChar: 'Ως χαρακτήρας',
     anchorPara: 'Στην παράγραφο',
     anchorPage: 'Στη σελίδα',
-    cropMode: 'Περικοπή με λαβές',
+    cropMode: 'Περικοπή',
     cropModeHint: 'Σύρετε τις μαύρες λαβές. Enter ή Esc για τέλος.',
     adjust: 'Προσαρμογή',
     brightness: 'Φωτεινότητα (%)',
