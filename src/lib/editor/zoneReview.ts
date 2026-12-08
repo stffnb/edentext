@@ -49,6 +49,21 @@ export function connectZones(next: ZoneHost): () => void {
 
 export const bodyEditor = () => host?.body() ?? null;
 
+/** The zones the pages show, each read in the zone schema; an empty zone as an empty doc. */
+export function zoneNodes(): { id: string; doc: HfDoc; node: PMNode }[] {
+  schema ??= getSchema(zoneExtensions());
+  return (host?.list() ?? []).flatMap(({ id, doc }) => {
+    const node = doc ? nodeOf(doc) : schema!.topNodeType.createAndFill();
+    return node ? [{ id, doc, node }] : [];
+  });
+}
+
+/** A file's zone, read in the zone schema; null where it cannot be read. */
+export function zoneNodeOf(doc: HfDoc): PMNode | null {
+  schema ??= getSchema(zoneExtensions());
+  return doc ? nodeOf(doc) : schema.topNodeType.createAndFill();
+}
+
 /** Every change in the zones, a zone shared by two sections in each. */
 export function zoneRevisions(): Revision[] {
   return (host?.list() ?? []).flatMap(({ id, doc }) => {

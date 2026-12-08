@@ -58,7 +58,7 @@
   import { setFontClasses, visibleStyles, type StyleFamily, type StyleSheet } from './lib/styles/styleSheet';
   import { applySetup, mergeSection, sectionCount, setupOf, withSection, withSectionProps, type DocSetup, type FirstSection } from './lib/components/sectionSetup';
   import { pageSetup } from './lib/components/pageSetupScope.svelte';
-  import { loadHfDoc, saveHfDoc, hfIsEmpty, spreadMargins, HF_ZONE_KEYS, EMPTY_HF_SET, loadExtraHfSections, saveExtraHfSections, loadHfPictures, linkZones, type HfDoc, type HfZone, type HfSet, type HfDistances } from './lib/storage/headerFooter';
+  import { loadHfDoc, saveHfDoc, hfIsEmpty, spreadMargins, HF_ZONE_KEYS, EMPTY_HF_SET, loadExtraHfSections, saveExtraHfSections, loadHfPictures, linkZones, type HfDoc, type HfZone, type HfSet, type HfZoneKey, type HfDistances } from './lib/storage/headerFooter';
   import { loadDocName, saveDocName, loadDocFormat, saveDocFormat, stripOdtExtension, docNameOfFile, sanitizeNameForFile, deriveFilename, filenameFor, loadDocProtected, saveDocProtected, loadDocFile, saveDocFile, type DocumentFormat } from './lib/storage/documentName';
   import { setDocInfo } from './lib/editor/extensions/docInfoField';
   import { EDIT_FIELD_EVENT, type EditFieldDetail } from './lib/editor/extensions/fieldEdit';
@@ -1344,10 +1344,19 @@
       const { result } = textFormat
         ? { result: { content: (await import('./lib/import/textFormats')).textFileContent(bytes, textFormat, editor.schema), props: { author: '' } } }
         : await importBytes(bytes, name.toLowerCase());
-      const { recordDifferences } = await import('./lib/editor/compare');
+      const { recordDifferences, recordZoneDifferences } = await import('./lib/editor/compare');
       const other = settledDoc(editor.schema.nodeFromJSON(repairContent(result.content, editor.schema).content), true);
       const { tr } = editor.state;
-      const differs = recordDifferences(tr, other, theirs ? result.props.author.trim() || userName() : userName(), theirs);
+      const author = theirs ? result.props.author.trim() || userName() : userName();
+      // A zone id is `hf:<section>:<key>`; a text file has no headers or footers.
+      const sections: Partial<HfSet>[] = 'hfSections' in result ? (result.hfSections.length ? result.hfSections : [result]) : [];
+      const fileZone = (id: string): HfDoc => {
+        const [, index, key] = id.split(':');
+        const set = sections[Number(index)];
+        return set ? repairZones({ [key]: set[key as HfZoneKey] ?? null })[key as HfZoneKey] ?? null : null;
+      };
+      const bodyDiffers = recordDifferences(tr, other, author, theirs);
+      const differs = (sections.length > 0 && recordZoneDifferences(tr, fileZone, author, theirs)) || bodyDiffers;
       busyTask = null;
       if (differs) editor.view.dispatch(tr);
       else alert(t().revisions.noDifferences);

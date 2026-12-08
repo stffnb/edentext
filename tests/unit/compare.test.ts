@@ -2,7 +2,11 @@
 // to the other, and from the other back, with what is the same left untouched.
 import { describe, it, expect } from 'vitest';
 import { open } from '../trackChangesCases';
-import { recordDifferences } from '../../src/lib/editor/compare';
+import { recordDifferences, recordZoneDifferences } from '../../src/lib/editor/compare';
+import { connectZones, zoneNodeOf } from '../../src/lib/editor/zoneReview';
+import { StateStep } from '../../src/lib/editor/extensions/stateHistory';
+import { settledDoc } from '../../src/lib/editor/extensions/trackChanges';
+import type { HfDoc } from '../../src/lib/storage/headerFooter';
 import { revisions } from '../../src/lib/editor/extensions/trackChanges';
 
 const LIST = '<ul><li><p>one</p></li><li><p>two</p></li></ul><p>tail</p>';
@@ -103,5 +107,29 @@ describe('comparing two documents', () => {
     expect(revisions(e.state.doc).map((r) => [r.kind, r.text])).toEqual([['deletion', 'old'], ['insertion', 'new']]);
     e.commands.acceptRevisions(true);
     expect(e.state.doc.lastChild!.textContent).toBe('new note');
+  });
+
+  it('compares the headers and footers, each against the file\'s zone of its id', () => {
+    const zone = (text: string): HfDoc => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
+    const mine: Record<string, HfDoc> = { 'hf:0:header': zone('Draft one'), 'hf:0:footer': zone('same'), 'hf:1:header': null };
+    const file: Record<string, HfDoc> = { 'hf:0:header': zone('Final one'), 'hf:0:footer': zone('same'), 'hf:1:header': zone('added') };
+    const disconnect = connectZones({ body: () => null, list: () => Object.entries(mine).map(([id, doc]) => ({ id, doc })), open: () => {}, live: () => null });
+    try {
+      for (const theirs of [true, false]) {
+        const { tr } = open('<p>body</p>').state;
+        expect(recordZoneDifferences(tr, (id) => file[id] ?? null, 'Ann', theirs)).toBe(true);
+        const steps = tr.steps.filter((s): s is StateStep => s instanceof StateStep);
+        expect(steps.map((s) => s.id)).toEqual(['hf:0:header', 'hf:1:header']);
+        for (const step of steps) {
+          const recorded = zoneNodeOf(step.to as HfDoc)!;
+          expect(revisions(recorded).every((r) => r.author === 'Ann')).toBe(true);
+          // Merge: accepting gives the file's zone. Compare: rejecting does.
+          expect(settledDoc(recorded, theirs).textContent).toBe(zoneNodeOf(file[step.id])!.textContent);
+          expect(settledDoc(recorded, !theirs).textContent).toBe(zoneNodeOf(mine[step.id])!.textContent);
+        }
+      }
+      const { tr } = open('<p>body</p>').state;
+      expect(recordZoneDifferences(tr, (id) => mine[id], 'Ann', true)).toBe(false);
+    } finally { disconnect(); }
   });
 });

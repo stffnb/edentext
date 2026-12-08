@@ -1,6 +1,9 @@
 import { Fragment, Mark, Slice, type Node as PMNode } from '@tiptap/pm/model';
 import { EditorState, type Transaction } from '@tiptap/pm/state';
-import { blockFormat, claimRevisions, sameBlockFormat, trackedFormat, trackedReplace, UNFORMATTED_ATTRS, UNFORMATTED_MARKS } from './extensions/trackChanges';
+import type { HfDoc } from '../storage/headerFooter';
+import { StateStep } from './extensions/stateHistory';
+import { blockFormat, claimRevisions, RECORDING, sameBlockFormat, settledDoc, trackedFormat, trackedReplace, UNFORMATTED_ATTRS, UNFORMATTED_MARKS } from './extensions/trackChanges';
+import { ZONE_SETTLED, zoneNodeOf, zoneNodes } from './zoneReview';
 
 // Compare and merge: what separates this document from another, as recorded changes in this
 // one. Blocks are aligned by their text, and those that differ word by word; hunks run from
@@ -208,4 +211,23 @@ export function recordDifferences(tr: Transaction, other: PMNode, author: string
   claimRevisions(tr, WORKING, author, !theirs);
   recordFormatDifferences(tr, formats, author, theirs);
   return hunks.length > 0 || formats.length > 0;
+}
+
+/**
+ * The same for the headers and footers the pages show, each against the file's zone of
+ * that id (`fileZone`; null = the file has it empty), written into the body's `tr` as
+ * zone states, so one undo takes back body and zones. Returns whether any zone differs.
+ */
+export function recordZoneDifferences(tr: Transaction, fileZone: (id: string) => HfDoc, author: string, theirs: boolean): boolean {
+  let differs = false;
+  for (const { id, doc, node } of zoneNodes()) {
+    const read = zoneNodeOf(fileZone(id));
+    if (!read) continue;
+    const zone = EditorState.create({ doc: node }).tr;
+    if (!recordDifferences(zone, settledDoc(read, true), author, theirs)) continue;
+    tr.step(new StateStep(id, doc, zone.doc.toJSON()));
+    differs = true;
+  }
+  if (differs) tr.setMeta(RECORDING, true).setMeta(ZONE_SETTLED, true);
+  return differs;
 }
