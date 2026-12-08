@@ -1,7 +1,8 @@
 # Several frames: selecting, aligning, grouping
 
 Covers `src/lib/editor/frameSelection.ts` and the arrangement half of `image.ts`
-(`moveFrames`, `arrangeFrames`, `startGroupMove`). Frames themselves are in `frames.md`.
+(`moveFrames`, `arrangeFrames`, `startGroupMove`), and groups (`frameGroup.ts`). Frames
+themselves are in `frames.md`.
 
 ## Picking several frames
 
@@ -45,34 +46,54 @@ it may stop short of the line. One undo step. Limits: a single frame does not al
 margin or page (Word's "Align to Margin"); frames on different pages are lined up by their
 screen positions, which only makes sense on one page.
 
-## Grouping (designed, not built)
+## Groups
 
-Today a file's group opens as its members (`frames.md`, Groups) and is written back as
-separate frames: positions and look survive, the group does not. The plan for a group node:
+A group is a `frameGroup` node (`extensions/frameGroup.ts`, JSON helpers in
+`utils/frameGroups.ts`): inline, `content: '(image|textBox)+'`, atom, with a picture's
+attrs. Those place and wrap the union of its members' boxes (`width`/`height`, px) as a
+picture's place it; each member runs through (`wrap: 'through'`) at `wrapOffset`/
+`wrapOffsetY` cm from the group's corner, its own placement attrs dropped (`memberJson`).
+Nested groups flatten into one level (both word processors keep them; the gain is small).
 
-- **Model.** `frameGroup`, an inline atom-like node beside `image`/`textBox`:
-  `group: 'inline'`, `content: '(image|textBox)+'`, attrs as a frame's placement (`wrap`,
-  `wrapOffset`/`wrapOffsetY`, `wrapFromPage`/`wrapFromBody`, `anchorPage`, `inFront`,
-  `zIndex`, `wrapDist`, `width`/`height` of the union, `rotation`). Its members keep their
-  own attrs but their offsets count from the group's corner (`wrap: 'through'` inside it).
-  A member is reached by a click inside a selected group (Word's second click), so the node
-  view holds the members' own node views in a positioned box.
-- **Editing.** Group (Ctrl+Shift+G in LibreOffice, Ctrl+G in Word, both taken here; a ribbon
-  and context menu entry is enough) wraps the frames of a `FrameSelection`: the union of
-  their page boxes becomes the group's box, each member's offsets are rewritten relative to
-  it, and the group sits where the first member was anchored. Ungroup does the reverse, so
-  nothing moves on the page. Moving, the arrows, wrap and stacking act on the group;
-  resizing it scales the members' offsets and sizes about its corner.
-- **Import.** `convertGroup` (DOCX `wpg:wgp`, `groupLeaves`), `convertVmlGroup` and
-  `convertDrawGroup` already compute every member's place in the group's space; they would
-  emit one `frameGroup` with the members inside instead of stacking them over a
-  `SPACER_IMAGE`. Nested groups flatten into one level (both word processors keep them;
-  the gain is small).
-- **Export.** DOCX writes `wpg:wgp` with `wpg:grpSpPr` (`a:chOff`/`a:chExt` equal to
-  `a:off`/`a:ext`, so member coordinates are EMUs from the group's corner) and each member
-  as `wps:wsp` or `pic:pic` inside; ODT writes `draw:g` holding the members, each with its
-  own `svg:x`/`svg:y` from the anchor (ODF has no group transform). Pictures in a DOCX group
-  need their relationships from the group's part, as today's single pictures do.
-- **Cost.** Node view, selection inside a group, the layout pass (`placeInColumn`,
-  `pageBreaks.ts`) learning a group's box, four import paths and two exports with round-trip
-  tests: more than one package.
+- **View.** The picture's `ImageView` over a clear picture of the box, with a
+  `contentDOM` (`.frame-members`) holding the members' own views over it. `placeInColumn`
+  and `pagePlace` leave a member alone, so its run-through margins count from the group's
+  corner; the group isolates its members' stacking. Layout sees one picture: wrap, bands,
+  the page anchor and pagination need nothing else. A group is never resized or turned
+  (no handles); its members can be, one by one.
+- **Picking.** A press on a member picks the group, unless the group or one of its members
+  is selected already (`deferToGroup`: the member's handler steps aside and the group's
+  view takes the same event); the right-click menu does the same. Dragging, the arrows,
+  Align, wrap and order act on the group as on a picture (`setImageWrap` takes a group).
+- **Group/Ungroup.** Layout ▸ Arrange ▸ Group (island Layout tools, command search
+  `groupObjects-*`, the several-frames context menu): two or more selected frames out of
+  the text, none in a group, become one group anchored where the first was (`groupFrames`).
+  Their boxes are read off the page, so each keeps its place whatever it was placed from;
+  the group takes the first one's references (page, body, page anchor) and stacking.
+  Ungroup (same menu, the group's context menu) puts every member back as a frame of its
+  own (`dissolveGroup`): out of the text at the group's offsets plus its own; a group in
+  the line or wrapping text leaves a clear picture holding its box, which the members run
+  over (in the line counting from it, `wrapFromCarrier`), so the text does not reflow.
+  One undo step each (`closeGroup`). No shortcut: Ctrl+G and Ctrl+Shift+G are taken.
+- **Import.** `convertDrawGroup` (ODT), `convertGroup` (DOCX `wpg:wgp`, `groupLeaves`) and
+  `convertVmlGroup` emit one group: the group's anchor or style places the union, the
+  members their offsets in it. Anything but a picture or a box (a formula) follows the
+  group on its own. A group holding a box inside a box opens as its members
+  (`unnestBoxes`), as a box in a box does.
+- **Export.** DOCX writes `wpg:wgp` through the box path (`groupDocxDescriptor`,
+  `groupXml`): `grpSpPr` with `a:chOff`/`a:chExt` equal to `a:off`/`a:ext`, so a member's
+  `a:off` is its EMU offset from the corner; a box is a `wps:wsp` (with `wps:cNvPr`), a
+  picture a `pic:pic` whose media relationship the part mints. ODT has no group transform:
+  `replaceGroups` writes the members as run-through frames in the group's space between
+  GRP marks, before a clear picture placed as the group; `applyGroups` turns that picture's
+  frame into the `draw:g` (its style, anchor and z-index) round the members, drops their own
+  outermost anchors and the picture's file. Paths without groups (the print page, RTF) take
+  the dissolved form (`withoutGroups`); text exports read the members' text.
+- **Tests.** `freeform-shape.test.ts` (imports, compared through `withoutGroups` with the
+  probed placements; round trips ODT, DOCX and across in three placements),
+  `frame-selection.test.ts` (Group/Ungroup), the kitchen sink (an in-line group, schema).
+
+Limits: resizing a group does not scale its members; a box member of a page-anchored group
+is written from its page (`wrapFromPage`), as a box has no page anchor; the assistant
+has no group token (ai-coverage `todo`); LibreOffice's reading
+of the written `draw:g` and `wpg:wgp` is not yet probed in its own render.
