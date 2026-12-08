@@ -16,7 +16,7 @@ import type { Orientation } from '../src/lib/storage/pageOrientation';
 import type { SpacingModel } from '../src/lib/storage/spacingModel';
 import type { HfExport } from '../src/lib/export/odt';
 import type { OdtImportResult } from '../src/lib/import/odt';
-import { genDoc, featureRng, pick, int, maybe, mulberry32, type Rng } from './fuzzDoc';
+import { genDoc, featureRng, formControl, pick, int, maybe, mulberry32, type Rng } from './fuzzDoc';
 import { normalize } from './normalize';
 
 const odfOf = (code: string) => LANGUAGES.find((l) => l.code === code)!.odf;
@@ -121,6 +121,11 @@ function zone(r: Rng): HfDoc {
   if (maybe(r, 0.5)) content.push({ type: 'text', text: '\t' }, { type: 'pageNumber' });
   if (maybe(r, 0.3)) content.push({ type: 'text', text: ' of ' }, { type: 'pageCount' });
   if (maybe(r, 0.2)) content.push({ type: 'hardBreak' }, { type: 'text', text: 'zweite Zeile' });
+  // a form control in a running zone, from the feature stream
+  if (maybe(featureRng(), 0.1)) content.push({ type: 'text', text: ' ' }, formControl(featureRng()));
+  // the chapter's number, or number and name, beside or instead of its name
+  const chapter = content.find((c) => c.type === 'chapterField');
+  if (chapter && maybe(featureRng(), 0.4)) chapter.attrs.display = pick(featureRng(), ['number', 'number-and-name', 'plain-number']);
   // A zone holds blocks like the body: a second paragraph, a list, a table — the table
   // with a paragraph after it, which is where both products end a zone.
   const para = (text: string): N => ({ type: 'paragraph', content: [{ type: 'text', text }] });

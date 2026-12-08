@@ -179,6 +179,8 @@ let bmNames: string[] = [];
 let commentSeq = 0;
 let revSeq = 0;
 let seqCounters: Record<string, number> = {};
+let formSeq = 0;
+let seqChapters: Record<string, N> = {};
 let bibIndex = false;
 
 const LATEX = ['x^{2}+1', '\\frac{a}{b}', '\\sqrt{x+1}', '\\alpha \\cdot \\beta'] as const;
@@ -203,7 +205,32 @@ function crossRef(r: Rng): N {
       : format.startsWith('number') ? '1.2' : 'Lorem ipsum' };
   // No `sep`: Word's \d separator has no place in ODF, which joins the levels with the
   // list's own (cross-ref-formats.test.ts holds it through DOCX).
+  if (maybe(formRng, 0.2)) attrs.locked = true;
   return { type: 'crossRef', attrs };
+}
+
+// An inline form control of every kind, or a legacy form field (text, box, list), which
+// both files bookmark under its name. Items' value equals the display for a legacy list:
+// a FORMDROPDOWN or an ODF fieldmark keeps one string per entry, and shows one of them.
+export function formControl(g: Rng): N {
+  const kind = pick(g, ['checkbox', 'dropdown', 'combobox', 'date', 'text'] as const);
+  const legacy = kind !== 'combobox' && kind !== 'date' && maybe(g, 0.4);
+  const items = [{ display: 'Rot & <a>', value: legacy ? 'Rot & <a>' : 'r' }, { display: 'Grün', value: legacy ? 'Grün' : 'g' }];
+  const attrs: N = { kind };
+  if (kind === 'checkbox') attrs.checked = maybe(g, 0.5);
+  if (kind === 'dropdown' || kind === 'combobox') { attrs.items = items; if (legacy || maybe(g, 0.6)) attrs.text = pick(g, items).display; }
+  if (kind === 'combobox' && maybe(g, 0.3)) attrs.text = 'getippt';
+  if (kind === 'date') Object.assign(attrs, maybe(g, 0.6) ? { date: '2026-08-16', dateFormat: 'dd.MM.yyyy', dateLang: 'de-DE', text: '16.08.2026' } : { placeholder: 'Datum', dateFormat: 'yyyy-MM-dd' });
+  if (kind === 'text') { if (maybe(g, 0.5)) attrs.text = 'Wert "x" & <y>'; if (maybe(g, 0.6)) attrs.placeholder = 'Name'; }
+  if (!legacy) {
+    if (maybe(g, 0.4)) attrs.alias = 'Titel & <t>';
+    if (maybe(g, 0.4)) attrs.tag = 'tag-1';
+    return { type: 'contentControl', attrs };
+  }
+  const tag = `Form${++formSeq}`;
+  Object.assign(attrs, { legacy: true, tag });
+  if (maybe(g, 0.3)) attrs.alias = 'Hilfe & <s>';
+  return { type: 'contentControl', attrs, marks: [{ type: 'bookmark', attrs: { name: tag } }] };
 }
 
 function paragraph(r: Rng, indents = true, top = false): N {
@@ -284,6 +311,23 @@ function paragraph(r: Rng, indents = true, top = false): N {
   // label without leading/trailing space: both importers trim the shown text.
   if (maybe(r, 0.04)) {
     body.push({ type: 'placeholderField', attrs: { text: pick(r, ['Empfängername', 'Straße & <Nr>', 'Datum "heute"']) } });
+  }
+  const g = formRng;
+  if (maybe(g, 0.05)) body.push(formControl(g));
+  // a caption of the further categories, its number led by the chapter's
+  if (maybe(g, 0.03)) {
+    const category = pick(g, ['equation', 'listing', 'Schema'] as const);
+    seqCounters[category] = (seqCounters[category] ?? 0) + 1;
+    const attrs: N = { category, format: '1', number: seqCounters[category] };
+    // ODF declares the chapter level and separator once per counter: a category keeps the first's
+    seqChapters[category] ??= maybe(g, 0.4) ? { chapterLevel: 1, chapter: '1', ...(maybe(g, 0.5) ? { chapterSep: '-' } : {}) } : {};
+    Object.assign(attrs, seqChapters[category]);
+    body.push({ type: 'sequenceField', attrs });
+  }
+  if (maybe(g, 0.03)) body.push(pick(g, [{ type: 'pageNumber' }, { type: 'pageCount' }]));
+  // a link to a place in the document: a bookmark, shown under text of its own
+  if (bmNames.length && maybe(g, 0.04)) {
+    body.push({ type: 'text', text: 'siehe dort', marks: [{ type: 'link', attrs: { href: `#${pick(g, bmNames)}` } }] });
   }
   // display=false only: ODF has no display flag, the importer derives it from the formula
   // owning its line (aloneInParagraph) — a display formula is its own paragraph (genDoc).
@@ -410,7 +454,14 @@ function tocBlock(r: Rng): N {
     if (maybe(f, 0.15)) attrs.links = false;
     if (maybe(f, 0.15)) attrs.pagelessLevels = [2, 3];
     if (maybe(f, 0.1)) attrs.pageNumbers = false;
+    // per level: leaders, entries without their chapter number, further source styles
+    const g = formRng;
+    if (maybe(g, 0.15)) attrs.levelLeaders = [null, '-', '_'];
+    if (maybe(g, 0.15)) attrs.numberlessLevels = [1];
+    if (maybe(g, 0.15)) attrs.sourceStyles = [{ style: 'Quotations', level: 2 }];
   }
+  // an index of a caption category other than the family's own
+  if (kind === 'figures' && maybe(formRng, 0.25)) attrs.seqCategory = pick(formRng, ['equation', 'listing', 'Schema']);
   if (kind === 'bibliography') {
     bibIndex = true;
     attrs.citationStyle = pick(r, ['numbered', 'apa', 'mla', 'chicago']);
@@ -639,6 +690,8 @@ let w14Rng: Rng = mulberry32(1);
 // Attrs added after the seeds were fixed draw from here, so every seed keeps its document.
 let lookRng: Rng = mulberry32(1);
 let featRng: Rng = mulberry32(1);
+// Form controls, fields, captions and in-document links: a stream of their own again.
+let formRng: Rng = mulberry32(1);
 // The feature stream where genDoc left it: options drawn after the seeds were fixed.
 export const featureRng = (): Rng => featRng;
 // Frame geometry, box and table looks, section starts: drawn after lookRng's attrs.
@@ -650,10 +703,13 @@ export function genDoc(r: Rng, styleNames: string[] = []): N {
   lookRng = mulberry32(15485863);
   featRng = mulberry32(32452843);
   geoRng = mulberry32(67867967);
+  formRng = mulberry32(86028121);
   bmNames = [];
   commentSeq = 0;
   revSeq = 0;
   seqCounters = {};
+  formSeq = 0;
+  seqChapters = {};
   bibIndex = false;
   const blocks: N[] = [];
   const notes: N[] = [];
@@ -665,6 +721,7 @@ export function genDoc(r: Rng, styleNames: string[] = []): N {
     const id = `${kind[0]}${n}`;
     const body: N[] = [{ type: 'text', text: `Note body ${id}` }];
     if (maybe(r, 0.15)) bookmark(body);
+    if (maybe(formRng, 0.1)) body.push({ type: 'text', text: ' ' }, formControl(formRng));
     notes.push({ type: 'note', attrs: { id, kind, label, text }, content: body });
     // a note of several paragraphs: further `note` blocks of its id
     if (maybe(featRng, 0.2)) notes.push({ type: 'note', attrs: { id, kind, label: null, text: '' }, content: [{ type: 'text', text: `More of ${id}` }] });

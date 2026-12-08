@@ -69,7 +69,7 @@ describe('fuzz round-trip: editor → buildOdt → importOdt', () => {
       const res = importDocx(await buildDocx(doc, ...exportArgs(opts)));
       const styleBreaks = (name: string) => resolveStyle(opts.styles, name).para.pageBreakBefore === true;
       // where the two start a section's page is held against each format's own rule
-      const diff = firstDiff(pageOpeners(stripPlainCellFormat(stripBreakSpace(stripBoxGrowth(stripColwidth(stripFontHoist(normalize(viaOdt)))), styleBreaks))),
+      const diff = firstDiff(pageOpeners(stripPlainCellFormat(stripBreakSpace(stripBoxGrowth(stripColwidth(stripFontHoist(normalize(noChapterlessRows(viaOdt))))), styleBreaks))),
         pageOpeners(stripBreakSpace(stripBoxGrowth(stripColwidth(stripFontHoist(odtEffectFallback(normalize(res.content))))), styleBreaks)));
       expect.soft(diff, `seed ${seed}: ODT vs DOCX import`).toBeNull();
       expect.soft(openerStarts(res.content), `seed ${seed}: DOCX section starts`).toEqual(docxOpenerStarts(doc, opts));
@@ -80,6 +80,23 @@ describe('fuzz round-trip: editor → buildOdt → importOdt', () => {
     }
   }, 600_000);
 });
+
+// What a Word contents cannot hold: levels without their chapter number (its TOC field
+// has no switch for it), and a level's own leader where no row of that level carries it.
+function noChapterlessRows(doc: any): any {
+  const levels = new Set<number>();
+  (function seen(n: any) { if (n.type === 'heading') levels.add(n.attrs?.level ?? 1); n.content?.forEach(seen); })(doc);
+  (function walk(node: any) {
+    if (node.type === 'tableOfContents' && node.attrs) {
+      delete node.attrs.numberlessLevels;
+      const own = (node.attrs.levelLeaders ?? []).map((l: any, i: number) => (levels.has(i + 1) && i < (node.attrs.maxLevel ?? 10) ? l : null));
+      if (own.some((l: any) => l != null)) node.attrs.levelLeaders = own.slice(0, own.findLastIndex((l: any) => l != null) + 1);
+      else delete node.attrs.levelLeaders;
+    }
+    node.content?.forEach(walk);
+  })(doc);
+  return doc;
+}
 
 describe.skipIf(!hasXmllint)('fuzz: every export validates against the format schemas', () => {
   it(`${SCHEMA_SEEDS} seeded documents are schema-valid as ODT and as DOCX`, async () => {
