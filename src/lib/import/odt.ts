@@ -3717,6 +3717,10 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
           // The producer's own pagination, which the editor recomputes.
           case 'soft-page-break':
             continue;
+          // A heading's or list item's label as the producer last drew it (ODF's cached
+          // `text:number`): the numbering draws its own, so the text must not repeat it.
+          case 'number':
+            continue;
           case 'change-start':
           case 'change-end': {
             // A recorded insertion brackets its runs; the registry holds who and when.

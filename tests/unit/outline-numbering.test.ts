@@ -7,6 +7,9 @@ import { buildDocx } from '../../src/lib/export/docx';
 import { builtinStyleSheet, styleCss } from '../../src/lib/styles/styleSheet';
 import { chapterOutline, decimalOutline, romanOutline, outlineCss, outlineLabel, type OutlineNumbering } from '../../src/lib/styles/outlineNumbering';
 import { formatOrdinal } from '../../src/lib/utils/orderedListTypes';
+import { Editor } from '@tiptap/core';
+import { extensions } from '../../src/lib/editor/extensions';
+import { headingNumbers, outline as outlineOf } from '../../src/lib/editor/extensions/outline';
 
 const NS =
   'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" ' +
@@ -31,7 +34,8 @@ function odtWithOutline(): Uint8Array {
    </text:outline-style>
   </office:styles></office:document-styles>`;
   const content = `<?xml version="1.0"?><office:document-content ${NS}><office:body><office:text>
-   <text:h text:outline-level="1" text:style-name="Standard">One</text:h>
+   <text:h text:outline-level="1" text:style-name="Standard"><text:number>1.</text:number>One</text:h>
+   <text:h text:outline-level="1" text:style-name="Standard"><text:number>2.</text:number>Two</text:h>
   </office:text></office:body></office:document-content>`;
   return zipSync({ 'content.xml': strToU8(content), 'styles.xml': strToU8(styles) });
 }
@@ -68,6 +72,21 @@ const margins = { top: 2, bottom: 2, left: 2, right: 2 };
 describe('chapter numbering', () => {
   it('reads text:outline-style, level 1 first', () => {
     expect(importOdt(odtWithOutline()).styles?.outline).toEqual(outline);
+  });
+
+  // A producer's cached label (`text:number`) is no text: kept, a moved chapter would
+  // carry its old number beside the one the numbering counts.
+  it('counts a moved chapter afresh, leaving out the file\'s cached labels', () => {
+    const { content, styles } = importOdt(odtWithOutline());
+    const editor = new Editor({ extensions, content });
+    const label = () => {
+      const nums = headingNumbers(editor.state.doc, styles?.outline);
+      return outlineOf(editor.state.doc).map((e) => `${nums.get(e.pos)?.label}${e.text}`);
+    };
+    expect(label()).toEqual(['1. One', '2. Two']);
+    editor.commands.moveChapter(outlineOf(editor.state.doc)[1].pos, -1);
+    expect(label()).toEqual(['1. Two', '2. One']);
+    editor.destroy();
   });
 
   it('round-trips through ODT', async () => {
