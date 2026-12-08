@@ -627,6 +627,13 @@ export class StyleResolver {
     return out;
   }
 
+  // A cell style's diagonal lines (`style:diagonal-tl-br`, `style:diagonal-bl-tr`), raw.
+  cellDiagonals(styleName: string | null): { tlbr?: string; bltr?: string } {
+    if (!styleName) return {};
+    const misc = this.merged('table-cell', styleName).misc;
+    return { tlbr: misc['style:diagonal-tl-br'], bltr: misc['style:diagonal-bl-tr'] };
+  }
+
   // A cell style's padding (the cell margin) as [top, right, bottom, left] cm, per-side
   // overriding the fo:padding shorthand. A side nobody declares comes back null.
   cellPadding(styleName: string | null): (number | null)[] {

@@ -1291,6 +1291,9 @@ const ar: Messages = {
     lineWidth: 'عرض الحد',
     lineStyle: 'نمط الخط',
     lineColor: 'لون الحد',
+    diagonals: 'خطوط قطرية',
+    diagonalDown: 'حد قطري لأسفل',
+    diagonalUp: 'حد قطري لأعلى',
     pt: (w) => `${w}pt`,
   },
   spell: {

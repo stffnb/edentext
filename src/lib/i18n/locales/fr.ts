@@ -1282,6 +1282,9 @@ const fr: Messages = {
     lineWidth: 'Épaisseur de ligne',
     lineStyle: 'Style de trait',
     lineColor: 'Couleur de ligne',
+    diagonals: 'Diagonales',
+    diagonalDown: 'Bordure diagonale descendante',
+    diagonalUp: 'Bordure diagonale montante',
     pt: (w) => `${w} pt`,
   },
   spell: {

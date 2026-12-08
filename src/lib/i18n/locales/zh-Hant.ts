@@ -1274,6 +1274,9 @@ const zhHant: Messages = {
     lineWidth: '線條寬度',
     lineStyle: '線條樣式',
     lineColor: '線條色彩',
+    diagonals: '斜線',
+    diagonalDown: '左上至右下框線',
+    diagonalUp: '左下至右上框線',
     pt: (w: number | string) => `${w} 點`,
   },
   spell: {

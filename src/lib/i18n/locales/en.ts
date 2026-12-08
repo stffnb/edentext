@@ -1285,6 +1285,9 @@ const en = {
     lineWidth: 'Line width',
     lineStyle: 'Line style',
     lineColor: 'Line color',
+    diagonals: 'Diagonals',
+    diagonalDown: 'Diagonal down border',
+    diagonalUp: 'Diagonal up border',
     pt: (w: number | string) => `${w}pt`,
   },
   spell: {

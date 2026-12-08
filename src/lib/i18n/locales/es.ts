@@ -1274,6 +1274,9 @@ const es: Messages = {
     lineWidth: 'Grosor de la línea',
     lineStyle: 'Estilo de línea',
     lineColor: 'Color de la línea',
+    diagonals: 'Diagonales',
+    diagonalDown: 'Borde diagonal descendente',
+    diagonalUp: 'Borde diagonal ascendente',
     pt: (w) => `${w}pt`,
   },
   spell: {

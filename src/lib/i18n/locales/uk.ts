@@ -1286,6 +1286,9 @@ const uk: Messages = {
     lineWidth: 'Товщина лінії',
     lineStyle: 'Тип лінії',
     lineColor: 'Колір лінії',
+    diagonals: 'Діагоналі',
+    diagonalDown: 'Діагональна межа згори вниз',
+    diagonalUp: 'Діагональна межа знизу вгору',
     pt: (w) => `${w} пт`,
   },
   spell: {

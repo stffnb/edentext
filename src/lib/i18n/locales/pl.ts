@@ -1291,6 +1291,9 @@ const pl: Messages = {
     lineWidth: 'Grubość linii',
     lineStyle: 'Styl linii',
     lineColor: 'Kolor linii',
+    diagonals: 'Przekątne',
+    diagonalDown: 'Krawędź ukośna w dół',
+    diagonalUp: 'Krawędź ukośna w górę',
     pt: (w) => `${w} pt`,
   },
   spell: {

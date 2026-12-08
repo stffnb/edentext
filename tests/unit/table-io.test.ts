@@ -207,3 +207,26 @@ describe('the table properties dialog', () => {
     expect(docx).toEqual({ ...own, table: [true, 'rtl', null, null, null] });
   });
 });
+
+// A cell's diagonal lines: set on the selected cells, drawn as its background, and kept
+// through ODF's style:diagonal-* and DOCX's w:tl2br/w:tr2bl.
+describe('diagonal cell borders', () => {
+  it('sets, draws and keeps them through ODT and DOCX', async () => {
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const editor = new Editor({ element: el, extensions, content: '<table><tr><td><p>a</p></td><td><p>b</p></td></tr></table><p>after</p>' });
+    editor.commands.setTextSelection(4);
+    expect(editor.commands.setCellDiagonal('diagonalDown', { widthPt: 0.5, color: '#000000' })).toBe(true);
+    expect(editor.commands.setCellDiagonal('diagonalUp', { widthPt: 1.5, color: '#ff0000', line: 'dashed' })).toBe(true);
+    expect((editor.view.dom.querySelector('td') as HTMLElement).style.backgroundImage).toContain('svg');
+    const doc = editor.getJSON();
+    editor.commands.setCellDiagonal('diagonalUp', null);
+    expect(editor.state.doc.firstChild!.firstChild!.firstChild!.attrs.diagonalUp).toBeNull();
+    editor.destroy();
+    const diagonals = (d: N) => d.content.find((n: N) => n.type === 'table').content[0].content.map((c: N) => [c.attrs.diagonalDown ?? null, c.attrs.diagonalUp ?? null]);
+    const want = [['0.5pt solid #000000', '1.5pt dashed #FF0000'], [null, null]];
+    expect(diagonals(doc)).toEqual(want);
+    expect(diagonals(importOdt(await buildOdt(doc as N)).content)).toEqual(want);
+    expect(diagonals(importDocx(await buildDocx(doc as N, DEFAULT_MARGINS, 'portrait')).content)).toEqual(want);
+  });
+});

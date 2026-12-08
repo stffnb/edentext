@@ -4804,6 +4804,13 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
       ];
       // undefined (nothing declared) and null (= editor default) both leave the attr off.
       for (const [attr, v] of sides) if (typeof v === 'string') attrs[attr] = v;
+      // The cell's diagonal lines; a style's are not read.
+      for (const [attr, name] of [['diagonalDown', 'tl2br'], ['diagonalUp', 'tr2bl']] as const) {
+        const el = fc(tcBorders, name);
+        const v = docxBorderAttr(el);
+        if (v === null) attrs[attr] = borderValue(0.5, '#000000');
+        else if (v && v !== 'none') attrs[attr] = v;
+      }
       if (useWeights) attrs.colwidth = useWeights.slice(col, col + colspan);
       // A `= …` field in the cell is Word's table formula; its cached result is already
       // the cell's text, so only the formula itself moves onto the cell.

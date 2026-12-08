@@ -1286,6 +1286,9 @@ const ru: Messages = {
     lineWidth: 'Толщина линии',
     lineStyle: 'Тип линии',
     lineColor: 'Цвет линии',
+    diagonals: 'Диагонали',
+    diagonalDown: 'Диагональная граница сверху вниз',
+    diagonalUp: 'Диагональная граница снизу вверх',
     pt: (w) => `${w} пт`,
   },
   spell: {

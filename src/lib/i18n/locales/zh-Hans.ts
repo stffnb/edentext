@@ -1273,6 +1273,9 @@ const zhHans: Messages = {
     lineWidth: '线宽',
     lineStyle: '线型',
     lineColor: '线条颜色',
+    diagonals: '斜线',
+    diagonalDown: '斜下框线',
+    diagonalUp: '斜上框线',
     pt: (w: number | string) => `${w} 磅`,
   },
   spell: {

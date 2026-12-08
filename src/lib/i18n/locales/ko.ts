@@ -1275,6 +1275,9 @@ const ko: Messages = {
     lineWidth: '선 두께',
     lineStyle: '선 스타일',
     lineColor: '선 색',
+    diagonals: '대각선',
+    diagonalDown: '하향 대각선 테두리',
+    diagonalUp: '상향 대각선 테두리',
     pt: (w: number | string) => `${w}pt`,
   },
   spell: {

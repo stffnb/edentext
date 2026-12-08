@@ -1271,6 +1271,9 @@ const it: Messages = {
     lineWidth: 'Spessore linea',
     lineStyle: 'Stile linea',
     lineColor: 'Colore linea',
+    diagonals: 'Diagonali',
+    diagonalDown: 'Bordo diagonale verso il basso',
+    diagonalUp: "Bordo diagonale verso l'alto",
     pt: (w: number | string) => `${w} pt`,
   },
   spell: {

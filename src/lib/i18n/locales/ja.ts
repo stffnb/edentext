@@ -1275,6 +1275,9 @@ const ja: Messages = {
     lineWidth: '線の太さ',
     lineStyle: '線の種類',
     lineColor: '線の色',
+    diagonals: '斜め罫線',
+    diagonalDown: '斜め罫線 (右下がり)',
+    diagonalUp: '斜め罫線 (右上がり)',
     pt: (w: number | string) => `${w}pt`,
   },
   spell: {

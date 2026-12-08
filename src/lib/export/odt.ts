@@ -2182,6 +2182,16 @@ function applyTableRowHeights(odtBytes: Uint8Array, heights: (string | null)[]):
 const REV_CELL = 'rev';
 const REV_LINE = '\u200D';
 
+// A cell's diagonal lines ride the padding value too, as `diag:<attr>:<w>pt,<line>,<color>`.
+const DIAGONAL_FLAG = 'diag:';
+function diagonalFlags(attrs: Record<string, unknown> | undefined): string {
+  return DIAGONALS.map(([key, attr]) => {
+    const b = parseBorderAttr(attrs?.[key] as string | null);
+    return b && b !== 'none' ? ` ${DIAGONAL_FLAG}${attr}${DIAGONAL_FLAG}${b.widthPt}pt,${b.line},${normalizeColor(b.color) ?? b.color}` : '';
+  }).join('');
+}
+const DIAGONALS = [['diagonalDown', 'diagonal-tl-br'], ['diagonalUp', 'diagonal-bl-tr']] as const;
+
 function expandCellPadding(odtBytes: Uint8Array): Uint8Array {
   const files = unzipSync(odtBytes);
   const contentBytes = files['content.xml'];
@@ -2196,7 +2206,11 @@ function expandCellPadding(odtBytes: Uint8Array): Uint8Array {
         + ` fo:padding-bottom="${bottom}" fo:padding-left="${left}"`
         + (flags.includes(REV_CELL) ? ' loext:text-changes-only="false"' : '')
         // Bottom to top is LibreOffice's own value, outside ODF 1.3's list (probed).
-        + (flags.includes('btLr') ? ' loext:writing-mode="bt-lr"' : flags.includes('tbRl') ? ' style:writing-mode="tb-rl"' : '');
+        + (flags.includes('btLr') ? ' loext:writing-mode="bt-lr"' : flags.includes('tbRl') ? ' style:writing-mode="tb-rl"' : '')
+        + flags.filter((f) => f.startsWith(DIAGONAL_FLAG)).map((f) => {
+          const [, attr, value] = f.split(DIAGONAL_FLAG);
+          return ` style:${attr}="${value.replaceAll(',', ' ')}"`;
+        }).join('');
     },
   );
 
@@ -5135,7 +5149,7 @@ function exportTable(node: TiptapNode, doc: OdtDocument, contentWidthCm: number,
           // walk. Spans make odf-kit emit covered cells, which its cell regex never matches.
           const flow = cellTextFlow(cell.attrs?.textFlow);
           const opts: CellOptions = { padding: padValue(parseCellPadding(cell.attrs?.cellPadding) ?? tablePad)
-            + (cell.attrs?.revMark && !mergedColumn ? ` ${REV_CELL}` : '') + (flow ? ` ${flow}` : '') };
+            + (cell.attrs?.revMark && !mergedColumn ? ` ${REV_CELL}` : '') + (flow ? ` ${flow}` : '') + diagonalFlags(cell.attrs) };
           const colspan = (cell.attrs?.colspan as number) ?? 1;
           const rowspan = (cell.attrs?.rowspan as number) ?? 1;
           if (colspan > 1) opts.colSpan = colspan;

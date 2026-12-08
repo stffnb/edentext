@@ -1,7 +1,7 @@
 <script lang="ts">
   import { popover } from './ribbon/menu.svelte';
   import type { Editor } from '@tiptap/core';
-  import { BORDER_LINES, activeBorderPresets, type BorderLine, type BorderPreset } from '../editor/extensions/tableCellBorders';
+  import { BORDER_LINES, activeBorderPresets, cellDiagonals, parseBorderAttr, type BorderLine, type BorderPreset, type Diagonal } from '../editor/extensions/tableCellBorders';
   import { selectionTableRtl } from '../editor/extensions/tableView';
   import { t } from '../i18n/i18n.svelte';
   import ColorPicker from './ColorPicker.svelte';
@@ -58,6 +58,16 @@
     else editor.chain().focus().setTableBorders(sideOf(id), { widthPt, color, line }).run();
   }
 
+  // The diagonals (the dialog's tab only): lit when the selection's first cell has the
+  // pen's line, a click on a lit one takes it off, else draws the pen across every cell.
+  const diagonals = $derived(tick >= 0 && editor ? cellDiagonals(editor.state) : null);
+  const diagonalLit = (d: Diagonal) => {
+    const b = parseBorderAttr(diagonals?.[d]);
+    return !!b && b !== 'none' && Math.abs(b.widthPt - widthPt) < 0.01 && b.color === color.toUpperCase() && b.line === line;
+  };
+  function toggleDiagonal(d: Diagonal) {
+    editor?.chain().focus().setCellDiagonal(d, diagonalLit(d) ? null : { widthPt, color, line }).run();
+  }
 </script>
 
 {#snippet panel()}
@@ -96,6 +106,21 @@
       </button>
     {/each}
   </div>
+
+  {#if inline}
+    <div class="bp-title">{t().borders.diagonals}</div>
+    <div class="bp-presets">
+      {#each [['diagonalDown', 'M1 1L17 17'], ['diagonalUp', 'M1 17L17 1']] as [d, path]}
+        <button class="bp-preset" data-diagonal={d} class:active={diagonalLit(d as Diagonal)} title={t().borders[d as Diagonal]}
+          aria-label={t().borders[d as Diagonal]} aria-pressed={diagonalLit(d as Diagonal)} onclick={() => toggleDiagonal(d as Diagonal)}>
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+            <rect x="1" y="1" width="16" height="16" stroke="currentColor" stroke-width="1" opacity="0.22" stroke-dasharray="2 1.5"/>
+            <path d={path} stroke="currentColor" stroke-width="1.7"/>
+          </svg>
+        </button>
+      {/each}
+    </div>
+  {/if}
 
   <div class="bp-title">{t().borders.lineStyle}</div>
   <select class="bp-line" value={line} aria-label={t().borders.lineStyle} onchange={(e) => (line = e.currentTarget.value as BorderLine)}>

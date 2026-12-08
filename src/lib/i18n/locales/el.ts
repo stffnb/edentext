@@ -1286,6 +1286,9 @@ const el: Messages = {
     lineWidth: 'Πάχος γραμμής',
     lineStyle: 'Στυλ γραμμής',
     lineColor: 'Χρώμα γραμμής',
+    diagonals: 'Διαγώνιοι',
+    diagonalDown: 'Διαγώνιο περίγραμμα προς τα κάτω',
+    diagonalUp: 'Διαγώνιο περίγραμμα προς τα πάνω',
     pt: (w: number | string) => `${w} στ.`,
   },
   spell: {

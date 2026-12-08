@@ -3584,6 +3584,15 @@ function docxCellBorder(attrs: Record<string, unknown> | undefined, side: Border
   return fallback;
 }
 
+function docxCellDiagonals(attrs: Record<string, unknown> | undefined): { diagonalDown?: IBorderOptions; diagonalUp?: IBorderOptions } {
+  const out: { diagonalDown?: IBorderOptions; diagonalUp?: IBorderOptions } = {};
+  for (const d of ['diagonalDown', 'diagonalUp'] as const) {
+    const b = parseBorderAttr(attrs?.[d] as string | null);
+    if (b && b !== 'none') out[d] = { ...docxLine(b), color: hexColor(b.color) ?? '000000' };
+  }
+  return out;
+}
+
 // A synthetic inline node standing for the whole content of a formula cell; the
 // inline walker turns it into the field Word reads.
 const FORMULA_CELL = '__formula_cell__';
@@ -3698,6 +3707,8 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
           bottom: docxCellBorder(cell.attrs, 'borderBottom'),
           left: docxCellBorder(cell.attrs, 'borderLeft'),
           right: docxCellBorder(cell.attrs, 'borderRight'),
+          // The diagonals (w:tl2br, w:tr2bl); none is no element, as Word writes it.
+          ...docxCellDiagonals(cell.attrs),
         },
         // A nested table measures against the cell's text width, as on import; at least
         // 0.5cm, as the ODT's, since tables nested deep leave a cell narrower than its padding.

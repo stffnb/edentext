@@ -1270,6 +1270,9 @@ const id: Messages = {
     lineWidth: 'Lebar garis',
     lineStyle: 'Gaya garis',
     lineColor: 'Warna garis',
+    diagonals: 'Diagonal',
+    diagonalDown: 'Batas diagonal ke bawah',
+    diagonalUp: 'Batas diagonal ke atas',
     pt: (w) => `${w}pt`,
   },
   spell: {

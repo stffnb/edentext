@@ -325,6 +325,8 @@ const SCHEMA: Record<string, Entry> = {
   'tableCell.borderRight': same('tableCell.borderTop'),
   'tableCell.borderBottom': same('tableCell.borderTop'),
   'tableCell.borderLeft': same('tableCell.borderTop'),
+  'tableCell.diagonalDown': todo('a cell\'s diagonal line (the table properties dialog\'s borders tab sets it)'),
+  'tableCell.diagonalUp': same('tableCell.diagonalDown'),
   'tableCell.cellPadding': same('table.cellPadding'),
   'tableCell.region': na('set by the table style'),
   'tableCell.colspan': check(table('merge_right'), attr('tableCell', 'colspan', 2), TABLE),

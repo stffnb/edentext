@@ -4529,6 +4529,12 @@ function convertTable(el: Element, ctx: Ctx): Node | null {
         const v = borderAttrFromOdf(rawBorders[rtl && side === 'left' ? 'right' : rtl && side === 'right' ? 'left' : side]);
         if (v !== null) borders[attr] = v;
       }
+      // Diagonal lines: absent or none is no line, as the attrs' default is.
+      const diagonals = ctx.resolver.cellDiagonals(cellStyleName);
+      for (const [attr, raw] of [['diagonalDown', diagonals.tlbr], ['diagonalUp', diagonals.bltr]] as const) {
+        const v = borderAttrFromOdf(raw, false);
+        if (v && v !== 'none') borders[attr] = v;
+      }
       // Header-shaded cells and a bold region render bold by default (CSS); convert their
       // runs like headings, so a baked-bold run needs no mark and only a normal run gets one.
       const paint = regStyle ? resolveTableCell(regStyle, {

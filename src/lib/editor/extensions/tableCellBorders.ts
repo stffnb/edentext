@@ -37,12 +37,35 @@ export function borderValue(widthPt: number, color: string, line: BorderLine = '
 }
 
 export const BORDER_SIDES = ['borderTop', 'borderRight', 'borderBottom', 'borderLeft'] as const;
+// A cell's diagonal lines, from its top left to its bottom right (`diagonalDown`, ODF
+// `style:diagonal-tl-br`, DOCX `w:tl2br`) and from its bottom left to its top right.
+// The same values as a side; null = no line.
+export const DIAGONALS = ['diagonalDown', 'diagonalUp'] as const;
+export type Diagonal = (typeof DIAGONALS)[number];
+
+// The cell's background drawing its diagonals: an SVG stretched over the cell, whose
+// stroke keeps its width (`non-scaling-stroke`) however the cell is shaped.
+export function diagonalBackground(down: string | null | undefined, up: string | null | undefined): string | null {
+  const line = (value: string | null | undefined, y1: number, y2: number) => {
+    const b = parseBorderAttr(value);
+    if (!b || b === 'none') return '';
+    const dash = b.line === 'dashed' ? ` stroke-dasharray='${3 * paintedPx(b)} ${2 * paintedPx(b)}'` : b.line === 'dotted' ? ` stroke-dasharray='${paintedPx(b)}'` : '';
+    return `<line x1='0' y1='${y1}' x2='100' y2='${y2}' stroke='${b.color}' stroke-width='${paintedPx(b)}'${dash} vector-effect='non-scaling-stroke'/>`;
+  };
+  const lines = line(down, 0, 100) + line(up, 100, 0);
+  if (!lines) return null;
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'>${lines}</svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}
+
 export type BorderSide = (typeof BORDER_SIDES)[number];
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     tableCellBorders: {
       setTableBorders: (preset: BorderPreset, spec: BorderSpec) => ReturnType;
+      /** Sets (spec) or clears (null) one diagonal line in every selected cell. */
+      setCellDiagonal: (diagonal: Diagonal, spec: BorderSpec) => ReturnType;
     };
   }
 }
@@ -241,6 +264,29 @@ export function setTableBorders(preset: BorderPreset, spec: BorderSpec) {
   };
 }
 
+export function setCellDiagonal(diagonal: Diagonal, spec: BorderSpec) {
+  return ({ state, tr, dispatch }: CommandProps): boolean => {
+    if (!isInTable(state)) return false;
+    if (!dispatch) return true;
+    const rect = selectedRect(state);
+    const value = spec ? borderValue(spec.widthPt, spec.color, spec.line) : null;
+    for (const pos of new Set(rect.map.cellsInRect(rect))) {
+      const cell = tr.doc.nodeAt(rect.tableStart + pos);
+      if (cell && cell.attrs[diagonal] !== value) tr.setNodeAttribute(rect.tableStart + pos, diagonal, value);
+    }
+    dispatch(tr);
+    return true;
+  };
+}
+
+/** The diagonal lines of the selection's first cell; null outside a table. */
+export function cellDiagonals(state: EditorState): Record<Diagonal, string | null> | null {
+  if (!isInTable(state)) return null;
+  const rect = selectedRect(state);
+  const cell = state.doc.nodeAt(rect.tableStart + rect.map.cellsInRect(rect)[0]);
+  return { diagonalDown: cell?.attrs.diagonalDown ?? null, diagonalUp: cell?.attrs.diagonalUp ?? null };
+}
+
 export const BORDER_PRESETS: BorderPreset[] = [
   'all', 'outer', 'inner', 'innerH', 'innerV', 'top', 'bottom', 'left', 'right',
 ];
@@ -329,6 +375,21 @@ export const TableCellBorders = Extension.create({
           ]),
         ),
       },
+      {
+        types: ['tableCell', 'tableHeader'],
+        attributes: Object.fromEntries(DIAGONALS.map((d) => [d, {
+          default: null,
+          parseHTML: (element: HTMLElement) => element.getAttribute(`data-${d === 'diagonalDown' ? 'diagonal-down' : 'diagonal-up'}`),
+          // Both lines are one background, so the first attr draws them and the second only names itself.
+          renderHTML: (attributes: Record<string, unknown>) => {
+            const v = attributes[d] as string | null;
+            const out: Record<string, string> = v ? { [`data-${d === 'diagonalDown' ? 'diagonal-down' : 'diagonal-up'}`]: v } : {};
+            const bg = d === 'diagonalDown' ? diagonalBackground(attributes.diagonalDown as string | null, attributes.diagonalUp as string | null) : null;
+            if (bg) out.style = `background-image: ${bg}; background-size: 100% 100%; background-repeat: no-repeat`;
+            return out;
+          },
+        }])),
+      },
     ];
   },
 
@@ -347,6 +408,7 @@ export const TableCellBorders = Extension.create({
   addCommands() {
     return onCellsAll({
       setTableBorders: (preset: BorderPreset, spec: BorderSpec) => setTableBorders(preset, spec),
+      setCellDiagonal: (diagonal: Diagonal, spec: BorderSpec) => setCellDiagonal(diagonal, spec),
     });
   },
 });

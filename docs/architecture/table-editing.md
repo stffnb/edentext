@@ -91,3 +91,15 @@ each one. Ctrl+Enter's page break rides the split and is not recorded either.
 - **A tab character** in a cell, where Tab moves on: `tabCharacter`, Word's Ctrl+Tab
   (Option+Tab on a Mac). A browser off the Mac keeps Ctrl+Tab for its tabs, so there the
   key works in the desktop app only, and the context menu's Insert ▸ Tab character serves.
+
+## Diagonal lines
+
+A cell's `diagonalDown` (top left to bottom right) and `diagonalUp` attrs take a side's
+canonical `'<W>pt <line> #RRGGBB'`, null for none (`tableCellBorders.ts`). The cell draws
+them as one SVG background stretched over it, its stroke kept at the painted width
+(`diagonalBackground`). The table properties dialog's Borders tab toggles each with the
+pen over the selected cells (`setCellDiagonal`). ODF writes `style:diagonal-tl-br` and
+`style:diagonal-bl-tr` on the cell style (riding the padding value, `diagonalFlags`), DOCX
+`w:tl2br`/`w:tr2bl` in `w:tcBorders`; both are read back, DOCX from the cell's own borders
+only (a table style's diagonals are not read). A diagonal is physical: a right-to-left
+table does not mirror it.

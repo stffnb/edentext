@@ -1277,6 +1277,9 @@ const de: Messages = {
     lineWidth: 'Linienbreite',
     lineStyle: 'Linienart',
     lineColor: 'Linienfarbe',
+    diagonals: 'Diagonalen',
+    diagonalDown: 'Rahmenlinie diagonal nach unten',
+    diagonalUp: 'Rahmenlinie diagonal nach oben',
     pt: (w) => `${w}pt`,
   },
   spell: {
