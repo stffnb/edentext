@@ -1,4 +1,5 @@
 import { docKey, docStore } from './docScope';
+import type { UserVariable } from '../editor/extensions/userFields';
 
 // The document's descriptive metadata — LibreOffice's File ▸ Properties, Word's
 // File ▸ Info. Written to ODF meta.xml and DOCX docProps/core.xml, read back on import.
@@ -15,6 +16,9 @@ export type DocProperties = {
   // LibreOffice's Custom Properties, Word's Advanced ▸ Custom: ODF meta:user-defined,
   // DOCX docProps/custom.xml. Absent when there are none.
   custom?: CustomProperty[];
+  // User variables (ODF text:user-field-decl, DOCX w:docVars) that variable fields and
+  // conditional text read. Absent when there are none.
+  variables?: UserVariable[];
 };
 
 // A value is kept as text: a number in JavaScript form, `true`/`false`, a date as ISO.
@@ -45,7 +49,7 @@ export function saveDocProperties(props: DocProperties): void {
 }
 
 export function isEmptyDocProperties(props: DocProperties): boolean {
-  return !props.custom?.length && (Object.keys(EMPTY_DOC_PROPERTIES) as (keyof DocProperties)[]).every((k) => !String(props[k] ?? '').trim());
+  return !props.custom?.length && !props.variables?.length && (Object.keys(EMPTY_DOC_PROPERTIES) as (keyof DocProperties)[]).every((k) => !String(props[k] ?? '').trim());
 }
 
 // Keeps a file's own values from landing as `undefined` or a number.
@@ -56,6 +60,8 @@ function pickStrings(data: Partial<DocProperties>): Partial<DocProperties> {
   }
   const custom = cleanCustom(data.custom);
   if (custom.length) out.custom = custom;
+  const variables = cleanVariables(data.variables);
+  if (variables.length) out.variables = variables;
   return out;
 }
 
@@ -77,6 +83,26 @@ export function cleanCustom(list: unknown): CustomProperty[] {
 const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const numberOf = (v: string) => (v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : 0);
 const dateOf = (v: string) => (/^\d{4}-\d{2}-\d{2}/.test(v) ? v : new Date().toISOString().slice(0, 10));
+
+/** The user variables worth keeping: named, each name once, the value as text. */
+export function cleanVariables(list: unknown): UserVariable[] {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set<string>();
+  const out: UserVariable[] = [];
+  for (const v of list) {
+    const name = typeof v?.name === 'string' ? v.name.trim() : '';
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    out.push({ name, value: typeof v.value === 'string' ? v.value : String(v.value ?? '') });
+  }
+  return out;
+}
+
+/** `{ variables }` where a file holds any, else nothing. */
+export function withVariables(list: UserVariable[]): { variables?: UserVariable[] } {
+  const variables = cleanVariables(list);
+  return variables.length ? { variables } : {};
+}
 
 /** `{ custom }` where a file holds any, else nothing, so a document without keeps no key. */
 export function withCustom(list: CustomProperty[]): { custom?: CustomProperty[] } {

@@ -30,6 +30,7 @@ import { sectionOpenerEl } from '../utils/sectionOpener';
 import { controlText, type ContentControlAttrs } from '../editor/extensions/contentControl';
 import { bakeFilter, bakeShapeShadow } from '../utils/pictureLook';
 import { docInfoText } from '../editor/extensions/docInfoField';
+import { conditionalResult, variableText } from '../editor/extensions/userFields';
 import { withoutGroups } from '../utils/frameGroups';
 import { resolveStyle } from '../styles/styleSheet';
 import { fitInCell, keepHiddenText, sheetGroups, sheetLayout, type PerSheet } from './printLayout';
@@ -1039,6 +1040,8 @@ function hfContent(doc: HfDoc): { content: string; align: 'left' | 'center' | 'r
     // Chrome's print engine has no named strings, so the chapter stays its cached name.
     else if (n.type === 'chapterField' || n.type === 'foreignField') parts.push(cssStr(String(n.attrs?.text ?? '')));
     else if (n.type === 'docInfoField') parts.push(cssStr(docInfoText(n.attrs ?? {})));
+    else if (n.type === 'variableField') parts.push(cssStr(variableText(n.attrs ?? {})));
+    else if (n.type === 'conditionalText') parts.push(cssStr(conditionalResult(n.attrs ?? {})));
     else if (n.type === 'contentControl') parts.push(cssStr(controlText(n.attrs as ContentControlAttrs)));
     else if (n.type === 'hardBreak') parts.push('"\\A0 "');
     for (const c of (n.content ?? []) as Json[]) walk(c);

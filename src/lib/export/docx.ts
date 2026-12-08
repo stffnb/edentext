@@ -68,6 +68,7 @@ import { atLeastPt, exactPt } from '../utils/lineSpacing';
 import { normalizeColor, GENERATOR, mergeJoinedParagraphsJson, twinFontName, frameRank, labelledItems, type HfExport } from './odt';
 import { MAX_HEADING_LEVEL } from '../styles/headings';
 import { docInfoAsForeign } from '../editor/extensions/docInfoField';
+import { NEST_CLOSE, NEST_OPEN, NEST_SEP, isUserField, userFieldAsForeign, variableMap } from '../editor/extensions/userFields';
 import { EMPTY_DOC_PROPERTIES, customPropsDocx, type DocProperties } from '../storage/docProperties';
 import { DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
 import { EMPTY_PAGE_DECOR, isEmptyPageDecor, pictureMarkSize, type PageDecor, type PictureMark, type Watermark } from '../storage/pageDecor';
@@ -1134,7 +1135,9 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
 
   let closeAtom: string | null = null;
   for (const raw of content) {
-    const node = raw.type === 'docInfoField' ? docInfoAsForeign(raw, 'docx') as typeof raw : raw;
+    const node = raw.type === 'docInfoField' ? docInfoAsForeign(raw, 'docx') as typeof raw
+      : isUserField(raw.type) ? userFieldAsForeign(raw, 'docx', exportVariables) as typeof raw | null : raw;
+    if (!node) continue;
     if (closeAtom) out.push(new TextRun({ text: closeAtom }));
     commentsAt(commentIdsOf(node));
     edgesAt(node);
@@ -1786,7 +1789,9 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
     }
   };
   for (const raw of node.content ?? []) {
-    const child = raw.type === 'docInfoField' ? docInfoAsForeign(raw, 'docx') as typeof raw : raw;
+    const child = raw.type === 'docInfoField' ? docInfoAsForeign(raw, 'docx') as typeof raw
+      : isUserField(raw.type) ? userFieldAsForeign(raw, 'docx', exportVariables) as typeof raw | null : raw;
+    if (!child) continue;
     commentsAt(commentIdsOf(child));
     edgesAt(child);
     const atom = atomRevisionMarks(child);
@@ -3006,6 +3011,57 @@ function applyEndnoteImagesDocx(bytes: Uint8Array): Uint8Array {
 
 // Post-pack pass: docProps/custom.xml with each custom property's own value type, where
 // the library writes every one as a string.
+// The user variables of the document being exported (set by buildDocx).
+let exportVariables: ReadonlyMap<string, string> = new Map();
+
+// Post-pack pass: the user variables as settings.xml's w:docVars, which DOCVARIABLE reads.
+function applyDocVarsDocx(bytes: Uint8Array, props: DocProperties): Uint8Array {
+  if (!props.variables?.length) return bytes;
+  const files = unzipSync(bytes);
+  const settings = files['word/settings.xml'];
+  if (!settings) return bytes;
+  const vars = props.variables.map((v) => `<w:docVar w:name="${escapeXml(v.name)}" w:val="${escapeXml(v.value)}"/>`).join('');
+  files['word/settings.xml'] = strToU8(strFromU8(settings).replace('</w:settings>', `<w:docVars>${vars}</w:docVars></w:settings>`));
+  return zipSync(files);
+}
+
+// Post-pack pass: a field whose instruction holds nested fields (NEST_OPEN instr NEST_SEP
+// result NEST_CLOSE, conditional text's IF) becomes a complex field with the nested ones
+// as complex fields inside its instruction, as Word writes them.
+function applyNestedFieldsDocx(bytes: Uint8Array): Uint8Array {
+  const files = unzipSync(bytes);
+  let changed = false;
+  const fld = (type: string) => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
+  const instrRuns = (instr: string): string => {
+    let out = '', i = 0, plain = '';
+    const flush = () => { if (plain) out += `<w:r><w:instrText xml:space="preserve">${plain}</w:instrText></w:r>`; plain = ''; };
+    while (i < instr.length) {
+      if (instr[i] !== NEST_OPEN) { plain += instr[i++]; continue; }
+      let depth = 0, sep = -1, j = i;
+      for (; j < instr.length; j++) {
+        if (instr[j] === NEST_OPEN) depth++;
+        else if (instr[j] === NEST_SEP && depth === 1 && sep < 0) sep = j;
+        else if (instr[j] === NEST_CLOSE && --depth === 0) break;
+      }
+      flush();
+      const inner = instr.slice(i + 1, sep < 0 ? j : sep);
+      const result = sep < 0 ? '' : instr.slice(sep + 1, j);
+      out += fld('begin') + instrRuns(` ${inner} `) + fld('separate') + (result ? `<w:r><w:t xml:space="preserve">${result}</w:t></w:r>` : '') + fld('end');
+      i = j + 1;
+    }
+    flush();
+    return out;
+  };
+  for (const part of textParts(files)) {
+    const xml = strFromU8(files[part]);
+    if (!xml.includes(NEST_OPEN)) continue;
+    changed = true;
+    files[part] = strToU8(xml.replace(/<w:fldSimple w:instr="([^"]*)"[^>]*>([\s\S]*?)<\/w:fldSimple>/g, (m, instr: string, result: string) =>
+      instr.includes(NEST_OPEN) ? fld('begin') + instrRuns(` ${instr} `) + fld('separate') + result + fld('end') : m));
+  }
+  return changed ? zipSync(files) : bytes;
+}
+
 function applyCustomPropsDocx(bytes: Uint8Array, props: DocProperties): Uint8Array {
   if (!props.custom?.length) return bytes;
   const files = unzipSync(bytes);
@@ -4731,6 +4787,7 @@ export async function buildDocx(
   docxBookmarkNames = new Map();
   docRubies = [];
   docAtomRevisions = [];
+  exportVariables = variableMap(props.variables);
   docPictureMarks = false;
   frameSeq = 0;
   docPlaceholders = [];
@@ -5022,9 +5079,9 @@ export async function buildDocx(
   const cited = applyBibliographyDocx(applyContentControlsDocx(applyPlaceholdersDocx(applyRubyDocx(packed, docRubies), docPlaceholders), docControls), docSources, docCitationStyle(docJson));
   // The note configuration goes out whether or not a note exists yet, as Word keeps its
   // own in settings.xml — a document numbering its first footnote from 3 must still say so.
-  const withNotePr = applyNotePrDocx(applyCustomPropsDocx(cited, props), notesSettings);
+  const withNotePr = applyNotePrDocx(applyDocVarsDocx(applyCustomPropsDocx(cited, props), props), notesSettings);
   const withNotes = docNoteIds.size ? applyEndnoteImagesDocx(applyNoteMarksDocx(applyNoteBookmarksDocx(withNotePr))) : withNotePr;
-  const threaded = applyFieldLocksDocx(applyMovesDocx(applyStackedRevisionsDocx(applyAtomRevisionsDocx(applyCommentsExtendedDocx(withNotes))), withZones));
+  const threaded = applyFieldLocksDocx(applyMovesDocx(applyStackedRevisionsDocx(applyAtomRevisionsDocx(applyNestedFieldsDocx(applyCommentsExtendedDocx(withNotes)))), withZones));
   // Word mirrors the whole document or nothing: any mirrored section mirrors it.
   const mirrorAny = margins.mirrored || !!hf?.sections?.some((s) => s.margins?.mirrored);
   const mirrored = mirrorAny ? applyMirrorMarginsDocx(threaded) : threaded;

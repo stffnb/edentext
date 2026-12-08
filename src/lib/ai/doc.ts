@@ -37,6 +37,7 @@ import { loadFoldMarks } from '../storage/foldMarks';
 import { loadPageDecor } from '../storage/pageDecor';
 import { loadDocProperties } from '../storage/docProperties';
 import { docInfoText } from '../editor/extensions/docInfoField';
+import { conditionalResult, variableText } from '../editor/extensions/userFields';
 import { noteSettings } from '../storage/notes.svelte';
 import { loadDifferentFirstPage, loadDifferentOddEven, loadExtraHfSections, loadHfDoc, type HfDoc, type HfZone, type HfVariant } from '../storage/headerFooter';
 import { headingStyleName, resolveStyle, type ResolvedStyle, type StyleSheet } from '../styles/styleSheet';
@@ -88,6 +89,8 @@ function atomToken(n: PMNode): string {
     case 'placeholderField': return `‹${a.text}›`;
     case 'foreignField': return `{field ${JSON.stringify(a.text)}}`;
     case 'docInfoField': return `{${String(a.kind).toLowerCase()} ${JSON.stringify(docInfoText(a))}}`;
+    case 'variableField': return `{field ${JSON.stringify(variableText(a))}}`;
+    case 'conditionalText': return `{field ${JSON.stringify(conditionalResult(a))}}`;
     case 'pageNumber': return '{page}';
     case 'pageCount': return '{pages}';
     case 'contentControl': return `{${a.kind} ${JSON.stringify(controlText(a as ContentControlAttrs))}}`;

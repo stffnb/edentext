@@ -51,7 +51,8 @@ import { languageFromOdf, NO_LANGUAGE, type DocumentLanguage } from '../storage/
 import { hfIsEmpty, type HfDistances, type HfDoc, type HfFrame, type HfFrames, type HfSet, type HfZoneKey } from '../storage/headerFooter';
 import { NOTE_FONT_SIZE_PT, NOTE_INDENT_CM, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { docInfoOfOdf } from '../editor/extensions/docInfoField';
-import { EMPTY_DOC_PROPERTIES, customPropFromOdf, withCustom, type DocProperties } from '../storage/docProperties';
+import { conditionKnown, normalCondition } from '../editor/extensions/userFields';
+import { EMPTY_DOC_PROPERTIES, customPropFromOdf, withCustom, withVariables, type DocProperties } from '../storage/docProperties';
 import { clampPageStart, type PageNumbering } from '../storage/pageNumbering';
 import { newCommentId } from '../editor/extensions/comment';
 import { seqCategoryFromName } from '../editor/extensions/caption';
@@ -197,6 +198,8 @@ type Ctx = {
   // The variable declarations of content.xml by `kind:name` (fieldDecls), which a field
   // kept as a foreignField carries along.
   fieldDecls: Map<string, string>;
+  // The user fields of content.xml (text:user-field-decl), name → value.
+  userVars: Map<string, string>;
   files: Record<string, Uint8Array>;
   imageCache: Map<string, string>;
   convertedImages: ConvertedImages;
@@ -1465,7 +1468,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   resolver.pageRtl = geo?.rtl ?? false;
   resolver.physicalEdges = odfPhysicalEdges(files);
   const contentWidthCm = contentWidthOf(geo);
-  const ctx: Ctx = { resolver, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), usedListStyles: new Set(), listEnds: new Map(), warnings, seqRefNames: sequenceRefNames(body), fieldDecls: fieldDecls(body), files, imageCache: new Map(), convertedImages, contentWidthCm, docContentWidthCm: contentWidthCm, leftMarginCm: geo?.margins.left ?? 0, ...heightsOf(geo), pageRtl: geo?.rtl ?? false, breakDropsSpace: odfBreakDropsSpace(files), rowHeightInclBorder: /MinRowHeightInclBorder"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), wrapSmall: /SurroundTextWrapSmall"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), masterPages: [], leadingMaster: masters.leading ?? 'Standard', masterPageStarts: [], bodyBlocks: 0, openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentReplies: odfCommentReplies(body), revisions: odfRevisions(body), openInsertions: new Map(), openFormats: new Map(), notes: [], foldMarks: false };
+  const ctx: Ctx = { resolver, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), usedListStyles: new Set(), listEnds: new Map(), warnings, seqRefNames: sequenceRefNames(body), fieldDecls: fieldDecls(body), userVars: userFieldValues(body), files, imageCache: new Map(), convertedImages, contentWidthCm, docContentWidthCm: contentWidthCm, leftMarginCm: geo?.margins.left ?? 0, ...heightsOf(geo), pageRtl: geo?.rtl ?? false, breakDropsSpace: odfBreakDropsSpace(files), rowHeightInclBorder: /MinRowHeightInclBorder"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), wrapSmall: /SurroundTextWrapSmall"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), masterPages: [], leadingMaster: masters.leading ?? 'Standard', masterPageStarts: [], bodyBlocks: 0, openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentReplies: odfCommentReplies(body), revisions: odfRevisions(body), openInsertions: new Map(), openFormats: new Map(), notes: [], foldMarks: false };
   // Whole-document columns declared on the page layout instead of a
   // text:section: the body's wrappable runs are wrapped the way a section's would be.
   const pageCols = resolver.pageColumns();
@@ -1577,7 +1580,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
     fonts,
     styles: collectStyleSheet(resolver, ctx),
     notes: resolver.noteSettings(),
-    props: odfDocProperties(files),
+    props: { ...odfDocProperties(files), ...withVariables(Array.from(ctx.userVars, ([name, value]) => ({ name, value }))) },
     warnings: [...warnings],
   };
   pruneImportedMarkers(result as unknown as Parameters<typeof pruneImportedMarkers>[0]);
@@ -3236,6 +3239,20 @@ function fieldDecls(body: Element): Map<string, string> {
   return out;
 }
 
+// The user fields LibreOffice declares in the body, with their values as text: a number as
+// its office:value, a string as its office:string-value, a date or time as theirs.
+function userFieldValues(body: Element): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const d of Array.from(body.getElementsByTagNameNS(NS.text, 'user-field-decl'))) {
+    const name = d.getAttributeNS(NS.text, 'name');
+    if (!name || out.has(name)) continue;
+    const type = d.getAttributeNS(NS.office, 'value-type') ?? 'string';
+    const attr = type === 'string' ? 'string-value' : type === 'date' ? 'date-value' : type === 'time' ? 'time-value' : type === 'boolean' ? 'boolean-value' : 'value';
+    out.set(name, d.getAttributeNS(NS.office, attr) ?? d.getAttributeNS(NS.office, 'string-value') ?? '');
+  }
+  return out;
+}
+
 // The prefixes an exported content.xml declares on its root.
 const ROOT_PREFIXES: Record<string, string> = { text: NS.text, office: NS.office, style: NS.style, fo: NS.fo, xlink: NS.xlink, table: NS.table };
 
@@ -3285,10 +3302,29 @@ function foreignFieldOf(e: Element, ctx: Ctx, hidden = false): Node | null {
     const locked = e.getAttributeNS(NS.text, 'fixed') === 'true';
     return { type: 'docInfoField', attrs: { kind: info.kind, text, ...(info.display ? { display: info.display } : {}), ...(locked ? { locked } : {}) } };
   }
+  const user = hidden ? null : userFieldOf(e, text, ctx);
+  if (user) return user;
   const kind = FIELD_DECL_KIND[e.localName];
   const name = e.getAttributeNS(NS.text, 'name') ?? e.getAttributeNS(NS.office, 'name');
   const decl = kind && name ? ctx.fieldDecls.get(`${kind}:${name}`) : undefined;
   return { type: 'foreignField', attrs: { format: 'odf', code: odfElementXml(e), text, ...(decl ? { decl } : {}) } };
+}
+
+// A user field's value, or conditional text over user fields → the editor's own field;
+// a condition reading anything else (a variable, a page count) stays a foreign field.
+function userFieldOf(e: Element, text: string, ctx: Ctx): Node | null {
+  if (e.localName === 'user-field-get') {
+    const name = e.getAttributeNS(NS.text, 'name');
+    return name && ctx.userVars.has(name) ? { type: 'variableField', attrs: { name, text } } : null;
+  }
+  if (e.localName !== 'conditional-text') return null;
+  const raw = e.getAttributeNS(NS.text, 'condition') ?? '';
+  const condition = normalCondition(raw);
+  if (condition === null || !conditionKnown(raw, new Set(ctx.userVars.keys()))) return null;
+  return {
+    type: 'conditionalText',
+    attrs: { condition, then: e.getAttributeNS(NS.text, 'string-value-if-true') ?? '', else: e.getAttributeNS(NS.text, 'string-value-if-false') ?? '', text },
+  };
 }
 
 function sequenceRefNames(body: Element): Set<string> {

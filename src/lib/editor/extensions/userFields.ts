@@ -1,0 +1,228 @@
+import { Node, mergeAttributes, type Editor, type JSONContent } from '@tiptap/core';
+import { FORCE_PAGE_RECALC } from './pageBreaks';
+import { conditionVars, docVariableInstr, evalCondition, formatCondition, parseCondition, wordIfField, type WordField } from '../../utils/fieldCondition';
+
+// User variables (LibreOffice's user fields, Word's document variables) and the fields
+// reading them: `variableField` shows a variable's value, `conditionalText` one of two
+// texts as its condition over the variables holds. The values live in the document's
+// properties (`DocProperties.variables`); `text` is the result the file cached, shown
+// where a variable is not defined. See docs/architecture/fields.md.
+
+export type UserVariable = { name: string; value: string };
+
+let current = new Map<string, string>();
+
+export const variableMap = (list: UserVariable[] | undefined | null): Map<string, string> =>
+  new Map((list ?? []).map((v) => [v.name, v.value]));
+
+/** What a variable field shows with these values. */
+export function variableText(attrs: Record<string, unknown>, vars: ReadonlyMap<string, string> = current): string {
+  return vars.get(String(attrs.name ?? '')) ?? String(attrs.text ?? '');
+}
+
+/** What conditional text shows with these values: its cached result where it cannot tell. */
+export function conditionalResult(attrs: Record<string, unknown>, vars: ReadonlyMap<string, string> = current): string {
+  const c = parseCondition(String(attrs.condition ?? ''));
+  const held = c ? evalCondition(c, vars) : null;
+  if (held === null) return String(attrs.text ?? '');
+  return String((held ? attrs.then : attrs.else) ?? '');
+}
+
+/** The variables now in force; every field on the page (zone copies too) shows them. */
+export function setVariables(list: UserVariable[] | undefined, editor?: Editor | null): void {
+  const next = variableMap(list);
+  if (next.size === current.size && [...next].every(([k, v]) => current.get(k) === v)) return;
+  current = next;
+  refreshUserFields(editor);
+}
+
+export function refreshUserFields(editor?: Editor | null): void {
+  if (typeof document === 'undefined') return;
+  let changed = false;
+  for (const el of document.querySelectorAll<HTMLElement>('[data-variable-field], [data-conditional-text]')) {
+    const d = el.dataset;
+    const text = d.variableField !== undefined
+      ? variableText({ name: d.variableField, text: el.textContent ?? '' })
+      : conditionalResult({ condition: d.conditionalText, then: d.then ?? '', else: d.else ?? '', text: el.textContent ?? '' });
+    if (el.textContent !== text) { el.textContent = text; changed = true; }
+  }
+  if (changed && editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(FORCE_PAGE_RECALC, true).setMeta('addToHistory', false));
+}
+
+const xmlEsc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const numeric = (v: string) => /^\s*-?\d+(?:\.\d+)?\s*$/.test(v);
+
+/** ODF's declaration of one user field: a number as a float, anything else as a string. */
+export function userFieldDecl(v: UserVariable): string {
+  return numeric(v.value)
+    ? `<text:user-field-decl office:value-type="float" office:value="${Number(v.value)}" text:name="${xmlEsc(v.name)}"/>`
+    : `<text:user-field-decl office:value-type="string" office:string-value="${xmlEsc(v.value)}" text:name="${xmlEsc(v.name)}"/>`;
+}
+
+// Nested fields of a DOCX instruction ride private-use sentinels, which the export's
+// post-pass (applyNestedFieldsDocx) turns into nested w:fldChar runs.
+export const NEST_OPEN = '', NEST_SEP = '', NEST_CLOSE = '';
+export const nestedInstr = (f: WordField): string =>
+  f.instr.map((p) => (typeof p === 'string' ? p : `${NEST_OPEN}${nestedInstr(p)}${NEST_SEP}${p.result}${NEST_CLOSE}`)).join('');
+
+/**
+ * What an export writes for a variable field or conditional text: a foreign field in the
+ * target format, carrying the result these values give. ODF a user-field-get (with its
+ * declaration) or conditional-text, DOCX DOCVARIABLE or IF.
+ */
+export function userFieldAsForeign(node: { type: string; attrs?: Record<string, unknown>; marks?: unknown[] }, format: 'docx' | 'odf', vars: ReadonlyMap<string, string>) {
+  const a = node.attrs ?? {};
+  const marks = node.marks ? { marks: node.marks } : {};
+  if (node.type === 'variableField') {
+    const name = String(a.name ?? '');
+    const text = variableText(a, vars);
+    if (format === 'docx') return { type: 'foreignField', attrs: { format, code: docVariableInstr(name), text }, ...marks };
+    const value = vars.get(name);
+    return {
+      type: 'foreignField',
+      attrs: {
+        format, text,
+        code: `<text:user-field-get text:name="${xmlEsc(name)}">${xmlEsc(text)}</text:user-field-get>`,
+        decl: userFieldDecl({ name, value: value ?? text }),
+      },
+      ...marks,
+    };
+  }
+  const text = conditionalResult(a, vars);
+  const c = parseCondition(String(a.condition ?? ''));
+  const then = String(a.then ?? ''), otherwise = String(a.else ?? '');
+  if (!c) return text ? { type: 'text', text, ...marks } : null;
+  if (format === 'docx') return { type: 'foreignField', attrs: { format, code: nestedInstr(wordIfField(c, then, otherwise, vars, text)), text }, ...marks };
+  const held = evalCondition(c, vars) ?? text === then;
+  const code = `<text:conditional-text text:condition="${xmlEsc(formatCondition(c, 'odf'))}" text:string-value-if-true="${xmlEsc(then)}"`
+    + ` text:string-value-if-false="${xmlEsc(otherwise)}" text:current-value="${held}">${xmlEsc(text)}</text:conditional-text>`;
+  return { type: 'foreignField', attrs: { format, code, text }, ...marks };
+}
+
+export const isUserField = (type: string | undefined): boolean => type === 'variableField' || type === 'conditionalText';
+
+/** The condition in the editor's spelling, or null where it is none the editor reads. */
+export function normalCondition(src: string): string | null {
+  const c = parseCondition(src);
+  return c ? formatCondition(c) : null;
+}
+
+/** Whether the condition reads variables, all of them among these. */
+export function conditionKnown(src: string, names: ReadonlySet<string>): boolean {
+  const c = parseCondition(src);
+  const vars = c ? conditionVars(c) : [];
+  return vars.length > 0 && vars.every((n) => names.has(n));
+}
+
+declare module '@tiptap/core' {
+  interface Commands<ReturnType> {
+    userFields: {
+      insertVariableField: (name: string) => ReturnType;
+      insertConditionalText: (attrs: { condition: string; then: string; else: string }) => ReturnType;
+      updateConditionalText: (pos: number, attrs: { condition: string; then: string; else: string }) => ReturnType;
+    };
+  }
+}
+
+const runMarks = (state: { storedMarks: readonly { type: { name: string }; attrs: unknown }[] | null; selection: { $to: { marks: () => readonly { type: { name: string }; attrs: unknown }[] } } }) =>
+  (state.storedMarks ?? state.selection.$to.marks()).map((m) => ({ type: m.type.name, attrs: m.attrs }));
+
+export const VariableField = Node.create({
+  name: 'variableField',
+  group: 'inline',
+  inline: true,
+  atom: true,
+
+  addAttributes() {
+    return {
+      name: {
+        default: '',
+        parseHTML: (el) => el.getAttribute('data-variable-field') ?? '',
+        renderHTML: (attrs) => ({ 'data-variable-field': attrs.name }),
+      },
+      text: { default: '', parseHTML: (el) => el.textContent ?? '', renderHTML: () => ({}) },
+    };
+  },
+
+  parseHTML() {
+    return [{ tag: 'span[data-variable-field]' }];
+  },
+
+  renderHTML({ node, HTMLAttributes }) {
+    return ['span', mergeAttributes(HTMLAttributes), variableText(node.attrs)];
+  },
+
+  renderText({ node }) {
+    return variableText(node.attrs);
+  },
+
+  addCommands() {
+    return {
+      insertVariableField: (name) => ({ commands, state }) => {
+        const marks = runMarks(state);
+        return commands.insertContent({ type: this.name, attrs: { name, text: current.get(name) ?? '' }, ...(marks.length ? { marks } : {}) } as JSONContent);
+      },
+    };
+  },
+});
+
+export const ConditionalText = Node.create({
+  name: 'conditionalText',
+  group: 'inline',
+  inline: true,
+  atom: true,
+
+  addAttributes() {
+    return {
+      condition: {
+        default: '',
+        parseHTML: (el) => el.getAttribute('data-conditional-text') ?? '',
+        renderHTML: (attrs) => ({ 'data-conditional-text': attrs.condition }),
+      },
+      then: {
+        default: '',
+        parseHTML: (el) => el.getAttribute('data-then') ?? '',
+        renderHTML: (attrs) => ({ 'data-then': attrs.then }),
+      },
+      else: {
+        default: '',
+        parseHTML: (el) => el.getAttribute('data-else') ?? '',
+        renderHTML: (attrs) => ({ 'data-else': attrs.else }),
+      },
+      text: { default: '', parseHTML: (el) => el.textContent ?? '', renderHTML: () => ({}) },
+    };
+  },
+
+  parseHTML() {
+    return [{ tag: 'span[data-conditional-text]' }];
+  },
+
+  renderHTML({ node, HTMLAttributes }) {
+    const text = conditionalResult(node.attrs);
+    return text ? ['span', mergeAttributes(HTMLAttributes), text] : ['span', mergeAttributes(HTMLAttributes)];
+  },
+
+  renderText({ node }) {
+    return conditionalResult(node.attrs);
+  },
+
+  addCommands() {
+    return {
+      insertConditionalText: (attrs) => ({ commands, state }) => {
+        const condition = normalCondition(attrs.condition);
+        if (condition === null) return false;
+        const marks = runMarks(state);
+        const full = { ...attrs, condition };
+        return commands.insertContent({ type: this.name, attrs: { ...full, text: conditionalResult(full) }, ...(marks.length ? { marks } : {}) } as JSONContent);
+      },
+      updateConditionalText: (pos, attrs) => ({ tr, state, dispatch }) => {
+        const node = state.doc.nodeAt(pos);
+        const condition = normalCondition(attrs.condition);
+        if (node?.type.name !== this.name || condition === null) return false;
+        const full = { ...attrs, condition };
+        if (dispatch) tr.setNodeMarkup(pos, undefined, { ...full, text: conditionalResult(full) });
+        return true;
+      },
+    };
+  },
+});

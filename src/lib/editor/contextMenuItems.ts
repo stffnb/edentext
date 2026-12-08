@@ -357,6 +357,8 @@ function objectEntries(editor: Editor, node: PMNode | null, pos: number): MenuEn
     case 'docInfoField':
       return [editEntry(pos, node), lockEntry(editor, pos, node), sep];
     case 'bibliographyEntry':
+    case 'variableField':
+    case 'conditionalText':
       return [editEntry(pos, node), sep];
     case 'indexEntry':
       return [editEntry(pos, node), { kind: 'item', label: t().indexEntryDialog.remove, run: () => editor.chain().focus().updateIndexEntry(pos, null).run() }, sep];

@@ -45,7 +45,8 @@ import { languageFromOdf, mainOfSlots, NO_LANGUAGE, type DocumentLanguage } from
 import { EMPTY_HF_SET, HF_DISTANCE_CM, hfIsEmpty, type HfDistances, type HfDoc, type HfSet } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, type NoteFormat, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { docInfoOfDocx } from '../editor/extensions/docInfoField';
-import { EMPTY_DOC_PROPERTIES, customPropFromDocx, withCustom, type CustomProperty, type DocProperties } from '../storage/docProperties';
+import { conditionFromWordIf, docVariableOf, formatCondition } from '../utils/fieldCondition';
+import { EMPTY_DOC_PROPERTIES, customPropFromDocx, withCustom, withVariables, type CustomProperty, type DocProperties } from '../storage/docProperties';
 import { clampPageStart, DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
 import { citationStyleFromDocx, type CitationStyle } from '../utils/citationStyle';
 import { applyUniformRunFont, dropDefaultAsianFont, smallestRunStrut, fromLine, pairAlignedFrames, sinkOffsetFrames, unnestBoxes, type OdtImportResult } from './odt';
@@ -490,7 +491,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     footerDistanceCm: hasFooter ? firstSect.footerDistCm : null,
     language: docLangs.language,
     languageOther: docLangs.other,
-    props: docxDocProperties(files),
+    props: { ...docxDocProperties(files), ...withVariables(docxVariables(files)) },
     fonts: extractDocxFonts(files),
     warnings: [...warnings],
   };
@@ -2596,6 +2597,8 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
   // instruction (whose text its result joins) or in its result.
   type FieldFrame = {
     instr: string;
+    // The instruction with each nested field's own instruction in braces, as Word shows it.
+    code: string;
     mode: 'instr' | 'result';
     // A live node taking the cached result's place (a date/time, a reference, a citation,
     // a caption's number, a zone's page field): the result runs are collected, not pushed.
@@ -2779,7 +2782,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
           if (t === 'begin') {
             const outer = fields[fields.length - 1];
             if (outer?.mode === 'instr') outer.nested = true;
-            fields.push({ instr: '', mode: 'instr', live: null, kind: null, resultText: '', ff: fc(child, 'ffData'), button: false, nested: false, foreign: false, start: 0, wrapper: null, locked: fieldLocked(child) });
+            fields.push({ instr: '', code: '', mode: 'instr', live: null, kind: null, resultText: '', ff: fc(child, 'ffData'), button: false, nested: false, foreign: false, start: 0, wrapper: null, locked: fieldLocked(child) });
           } else if (t === 'separate') {
             const f = fields[fields.length - 1];
             if (!f || f.mode !== 'instr') break;
@@ -2790,7 +2793,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
             else {
               const date = dateTimeFieldFromInstr(instr);
               const seq = date ? null : seqFieldFromInstr(instr);
-              const shown = date || seq ? null : (crossRefFromInstr(instr, ctx) ?? citationFromInstr(instr, ctx));
+              const shown = date || seq ? null : (userFieldFromCode(f.code) ?? crossRefFromInstr(instr, ctx) ?? citationFromInstr(instr, ctx));
               f.live = date ?? seq ?? shown;
               f.kind = date ? 'date' : seq ? 'seq' : shown ? 'shown' : null;
               // Carry the field run's marks so the atom renders in the run's font.
@@ -2818,7 +2821,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
               // A reference Word never resolved has no w:separate and so no cached result
               // (it shows nothing until the field is updated); the node view fills it in
               // when the bookmark is still there.
-              node = crossRefFromInstr(instr, ctx) ?? citationFromInstr(instr, ctx);
+              node = userFieldFromCode(f.code) ?? crossRefFromInstr(instr, ctx) ?? citationFromInstr(instr, ctx);
               if (node && marks.length) node.marks = marks;
               node ??= liveField(instr, ctx, marks) ?? (ctx.zone ? null : indexEntryFromInstr(instr));
               // A field with no result (TC, one never updated) stays, showing nothing.
@@ -2832,6 +2835,8 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
             else if (!ctx.zone) node = indexEntryFromInstr(instr);
             if (node && f.locked) node = lockedField(node, f.resultText);
             const into = sink();
+            const outer = fields[fields.length - 1];
+            if (outer?.mode === 'instr') outer.code += `{ ${f.code.trim()} }`;
             // A field inside another's instruction or live result counts as its text there.
             if (into) { if (f.kind && f.resultText) sinkText(into, f.resultText); }
             else if (node) out.push(node);
@@ -2841,7 +2846,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
         case 'instrText':
         case 'delInstrText': {
           const f = fields[fields.length - 1];
-          if (f?.mode === 'instr') f.instr += child.textContent ?? '';
+          if (f?.mode === 'instr') { f.instr += child.textContent ?? ''; f.code += child.textContent ?? ''; }
           break;
         }
         // w:delText is a deleted run's text — the same content, kept because the
@@ -2917,6 +2922,11 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
     const first = fcAll(el, 'r')[0];
     const zf = liveField(instr, ctx, first ? runMarks(first) : [], el.textContent ?? '');
     if (zf) return zf;
+    const user = userFieldFromCode(instr);
+    if (user) {
+      const m = first ? runMarks(first) : [];
+      return { ...user, attrs: { ...user.attrs, text: el.textContent ?? '' }, ...(m.length ? { marks: m } : {}) };
+    }
     const xref = crossRefFromInstr(instr, ctx);
     if (xref) {
       const first = fcAll(el, 'r')[0];
@@ -3187,6 +3197,15 @@ function lockedField(node: Node, cached: string): Node {
   if (node.type === 'crossRef' || node.type === 'docInfoField') return { ...node, attrs: { ...node.attrs, locked: true } };
   if (node.type !== 'dateTimeField' || !cached) return node;
   return { type: 'text', text: cached, ...(node.marks?.length ? { marks: node.marks } : {}) };
+}
+
+// DOCVARIABLE → a variable field; an IF over variables and literals → conditional text
+// (the code holds nested fields in braces). Its text is the result, filled in later.
+function userFieldFromCode(code: string): Node | null {
+  const name = docVariableOf(code);
+  if (name !== null) return { type: 'variableField', attrs: { name, text: '' } };
+  const cond = conditionFromWordIf(code);
+  return cond ? { type: 'conditionalText', attrs: { condition: formatCondition(cond.condition), then: cond.then, else: cond.otherwise, text: '' } } : null;
 }
 
 function foreignFieldNode(instr: string, text: string, marks: Mark[]): Node {
@@ -5637,6 +5656,15 @@ function docxComments(files: Record<string, Uint8Array>): Map<string, Record<str
     parent.replies = list;
   }
   return out;
+}
+
+// settings.xml's w:docVars → the user variables DOCVARIABLE fields read.
+function docxVariables(files: Record<string, Uint8Array>): { name: string; value: string }[] {
+  const bytes = files['word/settings.xml'];
+  if (!bytes) return [];
+  try {
+    return Array.from(parseXml(strFromU8(bytes)).getElementsByTagNameNS(W, 'docVar'), (v) => ({ name: v.getAttributeNS(W, 'name') ?? '', value: v.getAttributeNS(W, 'val') ?? '' }));
+  } catch { return []; }
 }
 
 // docProps/core.xml → the document's descriptive properties (Word's File ▸ Info).

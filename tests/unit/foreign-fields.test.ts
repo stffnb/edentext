@@ -43,7 +43,7 @@ const DOCX_FIELDS: [string, string][] = [
   ['AUTHOR "Jane Doe"', 'Jane Doe'], ['FILENAME \\p', 'C:\\report.docx'], ['TITLE "Annual report"', 'Annual report'],
   ['DOCPROPERTY Company \\* MERGEFORMAT', 'ACME'], ['SECTIONPAGES', '7'],
   ['CREATEDATE \\@ "dd.MM.yyyy"', '01.02.2020'], ['IF 1 = 1 "yes" "no"', 'yes'],
-  ['DOCVARIABLE client', 'Smith'], ['SEQ Equation \\r 4', '4'], ['STYLEREF "Heading 1"', 'Introduction'],
+  ['SEQ Equation \\r 4', '4'], ['STYLEREF "Heading 1"', 'Introduction'],
   ['ADDIN ZOTERO_ITEM CSL_CITATION {"citationID":"a1"}', '(Doe 2020)'],
 ];
 

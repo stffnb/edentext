@@ -6,6 +6,7 @@ import { DEFAULT_DATE_FORMAT, DEFAULT_TIME_FORMAT, docxPicture, findFormat, toDa
 import { FORCE_PAGE_RECALC } from './pageBreaks';
 import { LOCKABLE_FIELDS } from './fieldLock';
 import { docInfoText } from './docInfoField';
+import { docVariableInstr, parseCondition, wordIfField } from '../../utils/fieldCondition';
 
 // Field codes (Alt+F9, both word processors' View ▸ Field Codes / Field Names): every field
 // shows its kind and settings in braces instead of its result. A view of the body only;
@@ -40,6 +41,13 @@ export function fieldCode(node: PMNode): string | null {
     case 'crossRef': {
       const verb = a.format === 'page' ? 'PAGEREF' : a.kind === 'note' ? 'NOTEREF' : 'REF';
       return `${verb} ${String(a.name ?? '')}`;
+    }
+    case 'variableField': return docVariableInstr(String(a.name ?? ''));
+    case 'conditionalText': {
+      const c = parseCondition(String(a.condition ?? ''));
+      if (!c) return 'IF';
+      const code = (f: ReturnType<typeof wordIfField>): string => f.instr.map((p) => (typeof p === 'string' ? p : `{ ${code(p)} }`)).join('');
+      return code(wordIfField(c, String(a.then ?? ''), String(a.else ?? ''), new Map(), ''));
     }
     case 'sequenceField': return `SEQ ${String(a.category ?? '')}`;
     case 'bibliographyEntry': return `CITATION ${String(a.identifier ?? '')}`;

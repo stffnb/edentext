@@ -1,0 +1,157 @@
+// User variables and conditional text: read from both formats into the editor's own
+// fields where their condition is understood, written to both, and shown live.
+import { describe, it, expect } from 'vitest';
+import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
+import { Editor } from '@tiptap/core';
+import { importDocx } from '../../src/lib/import/docx';
+import { importOdt } from '../../src/lib/import/odt';
+import { buildDocx } from '../../src/lib/export/docx';
+import { buildOdt } from '../../src/lib/export/odt';
+import { extensions } from '../../src/lib/editor/extensions';
+import { setVariables } from '../../src/lib/editor/extensions/userFields';
+import { EMPTY_DOC_PROPERTIES, type DocProperties } from '../../src/lib/storage/docProperties';
+import { evalCondition, formatCondition, parseCondition } from '../../src/lib/utils/fieldCondition';
+import { docxOf } from '../docxFixture';
+import { hasXmllint, validateDocx, validateOdt } from '../schemaValidate';
+
+type N = any;
+
+const NSO = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"'
+  + ' xmlns:ooow="http://openoffice.org/2004/writer"';
+const odtOf = (body: string) => zipSync({
+  mimetype: strToU8('application/vnd.oasis.opendocument.text'),
+  'content.xml': strToU8(`<?xml version="1.0"?><office:document-content ${NSO}><office:body><office:text>${body}</office:text></office:body></office:document-content>`),
+});
+const r = (x: string) => `<w:r>${x}</w:r>`;
+const fc = (type: string) => r(`<w:fldChar w:fldCharType="${type}"/>`);
+const instr = (s: string) => r(`<w:instrText xml:space="preserve">${s.replace(/"/g, '&quot;')}</w:instrText>`);
+const t = (s: string) => r(`<w:t xml:space="preserve">${s}</w:t>`);
+const field = (parts: string, result: string) => fc('begin') + parts + fc('separate') + (result ? t(result) : '') + fc('end');
+const docvar = (name: string, value: string) => field(instr(` DOCVARIABLE ${name} `), value);
+
+function inline(node: N, out: N[] = []): N[] {
+  if (node?.type && !node.content && node.type !== 'paragraph') out.push(node);
+  for (const c of node?.content ?? []) inline(c, out);
+  return out;
+}
+const userFields = (doc: N) => inline(doc).filter((n) => n.type === 'variableField' || n.type === 'conditionalText')
+  .map((n) => ({ type: n.type, ...n.attrs }));
+const exportArgs = (props: DocProperties) => [undefined, 'portrait', undefined, null, 'A4', undefined, undefined, undefined, false, undefined, props] as const;
+const roundTrip = async (doc: N, props: DocProperties) => {
+  const viaOdt = importOdt(await buildOdt(doc, ...exportArgs(props)));
+  const viaDocx = importDocx(await buildDocx(doc, ...exportArgs(props)));
+  return { viaOdt, viaDocx };
+};
+
+describe('conditions', () => {
+  const vars = new Map([['a', 'x'], ['n', '5'], ['ten', '10']]);
+  it.each([
+    ['a == "x"', true], ['a != "x"', false], ['n > 3', true], ['n >= 5', true], ['ten > 9', true], ['n < 3', false],
+    ['a == "x" and n > 3', true], ['a == "y" or n < 9', true], ['not (a == "y")', true],
+    ['ooow:a == "x" AND n > 3', true], ['a EQ "x" && n NEQ 4', true], ['!(a == "x") || n == 5', true],
+    ['missing == "x"', null],
+  ])('%s holds: %s', (src, held) => {
+    const c = parseCondition(src);
+    expect(c).not.toBeNull();
+    expect(evalCondition(c!, vars)).toBe(held);
+    // Every spelling written out reads back as the same condition.
+    expect(parseCondition(formatCondition(c!))).toEqual(c);
+    expect(parseCondition(formatCondition(c!, 'odf'))).toEqual(c);
+  });
+  it.each(['a ==', 'a + 1 == 2', '"x"', '(a == "x"'])('%s is no condition', (src) => expect(parseCondition(src)).toBeNull());
+});
+
+const ODT_BODY = '<text:user-field-decls><text:user-field-decl office:value-type="string" office:string-value="Smith" text:name="client"/>'
+  + '<text:user-field-decl office:value-type="float" office:value="3" text:name="count"/></text:user-field-decls>'
+  + '<text:p>Dear <text:user-field-get text:name="client">Smith</text:user-field-get>, '
+  + '<text:conditional-text text:condition="ooow:client == &quot;Smith&quot; AND count &gt; 2" text:string-value-if-true="welcome back" text:string-value-if-false="hello" text:current-value="true">welcome back</text:conditional-text>'
+  + ' <text:conditional-text text:condition="ooow:page &gt; 1" text:string-value-if-true="a" text:string-value-if-false="b" text:current-value="true">a</text:conditional-text></text:p>';
+
+const EXPECTED = [
+  { type: 'variableField', name: 'client', text: 'Smith' },
+  { type: 'conditionalText', condition: 'client == "Smith" and count > 2', then: 'welcome back', else: 'hello', text: 'welcome back' },
+];
+
+describe('ODF user fields and conditional text', () => {
+  it('read as the editor\'s fields with the variables as document properties; a condition on anything else stays foreign', () => {
+    const res = importOdt(odtOf(ODT_BODY));
+    expect(userFields(res.content)).toEqual(EXPECTED);
+    expect(res.props.variables).toEqual([{ name: 'client', value: 'Smith' }, { name: 'count', value: '3' }]);
+    expect(inline(res.content).filter((n) => n.type === 'foreignField')).toHaveLength(1);
+  });
+
+  it('survive both formats, and the files carry the current values', async () => {
+    const res = importOdt(odtOf(ODT_BODY));
+    const { viaOdt, viaDocx } = await roundTrip(res.content, res.props);
+    for (const back of [viaOdt, viaDocx]) {
+      expect(userFields(back.content)).toEqual(EXPECTED);
+      expect(back.props.variables).toEqual(res.props.variables);
+    }
+    // A changed value: every field's result follows it, in both files.
+    const props = { ...EMPTY_DOC_PROPERTIES, variables: [{ name: 'client', value: 'Jones' }, { name: 'count', value: '3' }] };
+    const again = await roundTrip(res.content, props);
+    for (const back of [again.viaOdt, again.viaDocx]) {
+      expect(userFields(back.content).map((f) => f.text)).toEqual(['Jones', 'hello']);
+    }
+  });
+
+  it('declares a variable no field reads', async () => {
+    const props = { ...EMPTY_DOC_PROPERTIES, variables: [{ name: 'unused', value: 'v' }] };
+    const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x' }] }] };
+    const { viaOdt, viaDocx } = await roundTrip(doc, props);
+    expect(viaOdt.props.variables).toEqual(props.variables);
+    expect(viaDocx.props.variables).toEqual(props.variables);
+  });
+});
+
+describe('DOCX document variables and IF fields', () => {
+  const settings = '<w:docVars><w:docVar w:name="client" w:val="Smith"/><w:docVar w:name="count" w:val="3"/></w:docVars>';
+  const ifOne = field(instr(' IF ') + docvar('client', 'Smith') + instr(' = "Smith" "welcome back" "hello" '), 'welcome back');
+  const ifAnd = field(instr(' IF ') + field(instr(' = AND(') + field(instr(' COMPARE ') + docvar('client', 'Smith') + instr(' = "Smith" '), '1')
+    + instr(', ') + field(instr(' COMPARE ') + docvar('count', '3') + instr(' > 2 '), '1') + instr(') '), '1') + instr(' = 1 "yes" "no" '), 'yes');
+  const loIf = field(instr(' IF client == "Smith" "T" "F" '), 'T');
+
+  it('read DOCVARIABLE, a nested IF and LibreOffice\'s own IF as the editor\'s fields', () => {
+    const res = importDocx(docxOf(`<w:p>${docvar('client', 'Smith')}${t(' ')}${ifOne}${t(' ')}${ifAnd}${t(' ')}${loIf}</w:p>`, { settings }));
+    expect(userFields(res.content)).toEqual([
+      { type: 'variableField', name: 'client', text: 'Smith' },
+      { type: 'conditionalText', condition: 'client == "Smith"', then: 'welcome back', else: 'hello', text: 'welcome back' },
+      { type: 'conditionalText', condition: 'client == "Smith" and count > 2', then: 'yes', else: 'no', text: 'yes' },
+      { type: 'conditionalText', condition: 'client == "Smith"', then: 'T', else: 'F', text: 'T' },
+    ]);
+    expect(res.props.variables).toEqual([{ name: 'client', value: 'Smith' }, { name: 'count', value: '3' }]);
+  });
+
+  it('survive both formats', async () => {
+    const res = importDocx(docxOf(`<w:p>${docvar('client', 'Smith')}${t(' ')}${ifOne}${t(' ')}${ifAnd}</w:p>`, { settings }));
+    const { viaOdt, viaDocx } = await roundTrip(res.content, res.props);
+    for (const back of [viaOdt, viaDocx]) {
+      expect(userFields(back.content)).toEqual(userFields(res.content));
+      expect(back.props.variables).toEqual(res.props.variables);
+    }
+  });
+
+  it.skipIf(!hasXmllint)('writes schema-valid parts in both formats', async () => {
+    const res = importOdt(odtOf(ODT_BODY));
+    expect(validateOdt(unzipSync(await buildOdt(res.content as N, ...exportArgs(res.props)))).join('\n\n')).toBe('');
+    const docx = unzipSync(await buildDocx(res.content as N, ...exportArgs(res.props)));
+    expect(validateDocx(docx).join('\n\n')).toBe('');
+    expect(strFromU8(docx['word/settings.xml'])).toContain('<w:docVar w:name="client" w:val="Smith"/>');
+  });
+});
+
+describe('in the editor', () => {
+  it('a field shows the variable\'s current value and conditional text follows it', () => {
+    const editor = new Editor({ extensions, content: '<p>x</p>' });
+    setVariables([{ name: 'client', value: 'Smith' }]);
+    editor.commands.setTextSelection(2);
+    editor.commands.insertVariableField('client');
+    expect(editor.commands.insertConditionalText({ condition: 'client == "Smith"', then: 'yes', else: 'no' })).toBe(true);
+    expect(editor.commands.insertConditionalText({ condition: 'client ==', then: 'yes', else: 'no' })).toBe(false);
+    expect(editor.getText()).toBe('xSmithyes');
+    setVariables([{ name: 'client', value: 'Jones' }]);
+    expect(editor.getText()).toBe('xJonesno');
+    setVariables([]);
+    editor.destroy();
+  });
+});
