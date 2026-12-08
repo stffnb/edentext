@@ -42,16 +42,17 @@
     chain.run();
   }
 
+  // Enter and Escape hand the keys back to the text, where the selection still is.
   function onKeydown(e: KeyboardEvent) {
     if (e.key === 'Enter') {
       e.preventDefault();
       const pt = parseSize(value);
       if (pt != null) apply(pt);
       else closeMenu();
-      (e.currentTarget as HTMLInputElement).blur();
+      editor?.commands.focus();
     } else if (e.key === 'Escape') {
       closeMenu();
-      (e.currentTarget as HTMLInputElement).blur();
+      editor?.commands.focus();
     }
   }
 </script>

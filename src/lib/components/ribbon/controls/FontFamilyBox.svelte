@@ -47,6 +47,7 @@
     noteFontUse(font);
   }
 
+  // Enter and Escape hand the keys back to the text, where the selection still is.
   function onKeydown(e: KeyboardEvent) {
     if (e.key === 'Enter') {
       e.preventDefault();
@@ -56,11 +57,11 @@
       const typed = value.trim();
       if (typed) pick(fontFromLabel(typed, known) ?? typed);
       else closeMenu();
-      (e.currentTarget as HTMLInputElement).blur();
+      editor?.commands.focus();
     } else if (e.key === 'Escape') {
       closeMenu();
       value = fontLabel(current);
-      (e.currentTarget as HTMLInputElement).blur();
+      editor?.commands.focus();
     }
   }
 </script>
