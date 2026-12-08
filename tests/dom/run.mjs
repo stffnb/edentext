@@ -3580,6 +3580,32 @@ try {
     await dp.close();
   }
 
+  // Hovering a change names its author; one the display menu's filter leaves out reads as
+  // accepted, so it names nobody.
+  {
+    const rp = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
+    collectErrors(rp, pageErrors, 'revtip: ');
+    await rp.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
+    await rp.waitForFunction(() => document.querySelector('.tiptap-host .tiptap')?.editor, null, { timeout: 15_000 });
+    await rp.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent({ type: 'doc', content: [{ type: 'paragraph', content: [
+      { type: 'text', text: 'Plain words then ' },
+      { type: 'text', text: 'inserted words', marks: [{ type: 'insertion', attrs: { id: 'r1', author: 'Ada Tip', date: '2026-08-14T10:00:00.000Z' } }] },
+      { type: 'text', text: ' end.' }] }] }));
+    const tipAfterHover = async () => {
+      await rp.mouse.move(5, 5);
+      await rp.locator('.tiptap-host .pm-insertion').first().hover();
+      return rp.waitForSelector('.link-tooltip', { timeout: 1500 }).then((h) => h.textContent(), () => '');
+    };
+    const shown = await tipAfterHover();
+    await rp.locator('.ribbon-tab', { hasText: 'Review' }).first().click();
+    await rp.click('.ribbon [data-cmd="markupDisplay"]');
+    await rp.locator('.ribbon-menu [role="menuitemcheckbox"]', { hasText: 'Insertions and deletions' }).click();
+    await rp.keyboard.press('Escape');
+    const filtered = await tipAfterHover();
+    check(shown.includes('Ada Tip') && !filtered, `a change's tooltip names its author, none once the filter hides it (${JSON.stringify([shown, filtered])})`);
+    await rp.close();
+  }
+
   // The chrome sweep (chrome.mjs), on a dev server of its own beside the preview: every
   // control, menu entry and window in each selection context, and the hidden features.
   await sweepChrome({ port: PORT + 1, check });

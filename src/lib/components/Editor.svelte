@@ -46,7 +46,7 @@ import ChangeBarLayer from './ChangeBarLayer.svelte';
   import PageLabelLayer from './PageLabelLayer.svelte';
   import { visibleComments, visibleRevisions } from './reviewItems';
   import { commentDraft, commentIdAt } from '../editor/extensions/comment';
-  import { changesInMargin, commentsInMargin, markupFilterKey, markupMode, markupView, showChanges } from '../storage/markup.svelte';
+  import { changesInMargin, commentsInMargin, markupFilterKey, markupMode, markupView, revisionShown, showChanges } from '../storage/markup.svelte';
   import { formatMoment } from '../storage/dateFormat.svelte';
 import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../storage/lineNumbering';
 import { DEFAULT_LINE_GRID, type LineGrid } from '../storage/lineGrid';
@@ -1023,7 +1023,11 @@ import type { PageVAlign } from '../storage/pageVAlign';
     const container = scrollers[pane];
     const el = (e.target as HTMLElement | null)?.closest?.(HINTED) as HTMLElement | null;
     if (el && container?.contains(el)) { showLinkTip(el, container, pane); return; }
-    const rev = (e.target as HTMLElement | null)?.closest?.(REV_HINTED) as HTMLElement | null;
+    // The innermost change the view filter shows: one it leaves out reads as accepted.
+    let rev = (e.target as HTMLElement | null)?.closest?.(REV_HINTED) as HTMLElement | null;
+    while (rev && !revisionShown({ author: rev.getAttribute('data-rev-author') ?? '', kind: rev.matches('.pm-formatChange') ? 'formatChange' : 'insertion' })) {
+      rev = rev.parentElement?.closest(REV_HINTED) as HTMLElement | null;
+    }
     const mode = markupMode();
     if (rev && container?.contains(rev) && showChanges() && (mode === 'all' || mode === 'simple')) showRevTip(rev, container, pane, e);
   }
