@@ -609,6 +609,8 @@ export function genDoc(r: Rng, styleNames: string[] = []): N {
         ? { type: 'paragraph', attrs: { styleName: pick(r, ['Title', 'Subtitle', 'Quotations', 'Caption', ...styleNames]) },
             content: runs(r, true) }
         : paragraph(r, true, true);
+      // body text in a heading style (outline level "body text")
+      if (block.attrs?.styleName && maybe(featRng, 0.15)) block.attrs.styleName = `Heading ${int(featRng, 1, 3)}`;
       // not beside a lone display formula: company would cost it its own line (= display)
       if (block.content && block.content[0]?.type !== 'formula' && maybe(r, 0.15)) {
         // ahead of a trailing sunk frame: a topBottom image set below the paragraph
@@ -622,6 +624,9 @@ export function genDoc(r: Rng, styleNames: string[] = []): N {
     }
     else if (roll < 0.55) {
       block = { type: 'heading', attrs: { level: int(r, 1, 8) }, content: runs(r, true) };
+      // an outline level given to a body paragraph: a heading in that paragraph's style
+      // (setOutlineLevel: it lets the page end after it, as the body text did)
+      if (maybe(featRng, 0.12)) Object.assign(block.attrs, { styleName: pick(featRng, ['Standard', 'Quotations', ...styleNames]), keepNext: false });
       if (maybe(r, 0.12)) bookmark(block.content);
     }
     else if (roll < 0.72) block = list(r, pick(r, ['bulletList', 'orderedList']), 0);

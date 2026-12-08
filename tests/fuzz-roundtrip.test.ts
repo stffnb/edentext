@@ -13,6 +13,7 @@ import { genCase, exportArgs, expectedOptions, importedOptions, diffLoose, omit,
 import { hasXmllint, validateOdt, validateDocx } from './schemaValidate';
 import { getSchema } from '@tiptap/core';
 import { extensions } from '../src/lib/editor/extensions';
+import { resolveStyle } from '../src/lib/styles/styleSheet';
 
 // The document as the editor holds it, every attr at its schema default spelled out:
 // what a save exports, where the importers leave defaults out (normalize drops both).
@@ -64,8 +65,9 @@ describe('fuzz round-trip: editor → buildOdt → importOdt', () => {
       const doc = editorForm(raw);
       const viaOdt = importOdt(await buildOdt(doc, ...exportArgs(opts))).content;
       const res = importDocx(await buildDocx(doc, ...exportArgs(opts)));
-      const diff = firstDiff(stripBreakSpace(stripColwidth(stripFontHoist(normalize(viaOdt)))),
-        stripBreakSpace(stripBoxGrowth(stripColwidth(stripFontHoist(odtEffectFallback(normalize(res.content)))))));
+      const styleBreaks = (name: string) => resolveStyle(opts.styles, name).para.pageBreakBefore === true;
+      const diff = firstDiff(stripBreakSpace(stripColwidth(stripFontHoist(normalize(viaOdt))), styleBreaks),
+        stripBreakSpace(stripBoxGrowth(stripColwidth(stripFontHoist(odtEffectFallback(normalize(res.content))))), styleBreaks));
       expect.soft(diff, `seed ${seed}: ODT vs DOCX import`).toBeNull();
       expect.soft(firstDiff(effectRuns(normalize(doc)), effectRuns(normalize(res.content))), `seed ${seed}: DOCX text effects`).toBeNull();
       const optDiff = diffLoose(docWideOddEven(omit(expectedOptions(opts), DOCX_LOSSY)),
