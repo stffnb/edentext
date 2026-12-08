@@ -19,6 +19,7 @@ import { readVerticalMargins, placeFrameSoon, placeInColumn, freeDragX, sinkSide
 import { coordsAt } from './overlay';
 import { arrangeMoves, frameSelectionPlugin, selectedFrames, shiftPickFrame, FrameSelection, type Box, type FrameAlign, type FrameSpread } from '../frameSelection';
 import { withTableDropBar } from './tableMove';
+import { asChartData } from '../../utils/chartData';
 import { asLevel, asPictureBorder, asPictureOpacity, asPictureShadow, borderPx, pictureFilter, pictureLookStyle, pictureOpacityCss, pictureShadowCss } from '../../utils/pictureLook';
 
 // Inline, as-character image, or a floating text-wrapped frame (wrap = flow mode);
@@ -685,6 +686,13 @@ export const Image = Node.create({
       // A chart kept whole for its own format, the picture being what the editor shows
       // (utils/embeddedObject.ts). Not in the HTML: a copy through the clipboard is the picture.
       object: { default: null, parseHTML: () => null, renderHTML: () => ({}) },
+      // A chart's table (utils/chartData.ts), which the picture is drawn from and the chart
+      // dialog edits. In the HTML too, so a copied chart stays a chart.
+      chart: {
+        default: null,
+        parseHTML: (el) => { try { return asChartData(JSON.parse(el.getAttribute('data-chart') ?? 'null')); } catch { return null; } },
+        renderHTML: (a) => (a.chart ? { 'data-chart': JSON.stringify(a.chart) } : {}),
+      },
       // px @96dpi and CW degrees; kept off the width/height attrs (rendered via
       // inline style / data-rotation) so one place drives the node view.
       width: {

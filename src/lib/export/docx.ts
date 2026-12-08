@@ -92,6 +92,7 @@ import { parseLatex } from '../math/latex';
 import { firstBlockJson, opensSectionJson } from '../utils/sectionOpener';
 import { ommlDocument, OMML_NS } from '../math/omml';
 import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
+import { chartObjectFor } from '../utils/chartData';
 import { asEmbeddedObject, writeDocxObject, DOCX_CHART_REL, DOCX_CHART_URI, type EmbeddedObject } from '../utils/embeddedObject';
 
 // BCP-47 tag for rendering a fixed field's cached text; set at buildDocx start from
@@ -1389,8 +1390,7 @@ async function rasterizeZoneImages<T extends object>(hf: T): Promise<T> {
 }
 
 function imageRun(node: TiptapNode): ImageRun | null {
-  const kept = asEmbeddedObject(node.attrs?.object);
-  const chart = kept?.format === 'docx' ? kept : null;
+  const chart = chartObjectFor(node.attrs, 'docx', asEmbeddedObject(node.attrs?.object));
   // A kept chart goes out even where its picture cannot (an SVG no canvas drew): the
   // picture is only the frame the chart replaces.
   const src = typeof node.attrs?.src === 'string' && (!chart || decodeDataUri(node.attrs.src)) ? node.attrs.src : chart ? SPACER_IMAGE : null;

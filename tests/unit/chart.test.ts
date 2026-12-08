@@ -2,7 +2,8 @@
 // the file's own axis bounds, and the 1..n categories a chart without any gets.
 import { describe, it, expect } from 'vitest';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { chartDataUrl, odfChartDataUrl } from '../../src/lib/import/chart';
+import { chartDataSvgUrl, chartDataUrl, docxChartData, odfChartDataUrl } from '../../src/lib/import/chart';
+import type { ChartData } from '../../src/lib/utils/chartData';
 import { importDocx } from '../../src/lib/import/docx';
 import { importOdt } from '../../src/lib/import/odt';
 import { buildDocx } from '../../src/lib/export/docx';
@@ -213,14 +214,79 @@ describe('a chart in an imported document', () => {
   });
 
   it.each([
-    ['DOCX → ODT', () => importDocx(docx('c:barChart')).content, 'odt'],
-    ['ODT → DOCX', () => importOdt(odt('chart:bar')).content, 'docx'],
-  ])('%s: the other format gets the picture, and the save says so', async (_f, read, format) => {
+    ['DOCX → ODT', () => importDocx(docx('c:scatterChart')).content, 'odt'],
+    ['ODT → DOCX', () => importOdt(odt('chart:scatter')).content, 'docx'],
+  ])('%s: one without a table the dialog knows gets the picture there, and the save says so', async (_f, read, format) => {
     const doc = read();
     expect(formatLosses(doc as never, format)).toEqual(['charts']);
     const files = unzipSync(format === 'odt' ? await buildOdt(doc as never) : await buildDocx(doc as never));
     expect(Object.keys(files).some((p) => /^Object \d|charts\//.test(p))).toBe(false);
     // DOCX draws the SVG picture to PNG, which needs a canvas the tests have not.
     if (format === 'odt') expect(Object.keys(files).some((p) => p.startsWith('Pictures/'))).toBe(true);
+  });
+
+  // A chart with its table on the node (utils/chartData.ts): each format writes a chart of its
+  // own from it, and reading that back gives the table again, whatever format it came from.
+  describe('an editable chart', () => {
+    const table = (kind: ChartData['kind'], stacked = false): ChartData => ({
+      kind, stacked, title: kind === 'pie' ? '' : 'Sales & costs', legend: kind !== 'line',
+      categories: ['North', 'South', '', 'West'],
+      series: [
+        { name: 'Q1', color: '#4472C4', values: [4.3, 2.5, 3.5, 4.5] },
+        { name: 'Q2 <net>', color: '#ED7D31', values: [2.4, null, 1.8, -2.8] },
+      ],
+    });
+    const docOf = (chart: ChartData) => ({ type: 'doc', content: [{ type: 'paragraph', content: [
+      { type: 'image', attrs: { src: chartDataSvgUrl(chart, 400, 240), width: 400, height: 240, chart } },
+    ] }] });
+    const imageOf = (doc: unknown): any => images(doc)[0];
+    const expected = (c: ChartData) => (c.kind === 'pie' ? { ...c, series: c.series.slice(0, 1) } : c);
+
+    it.each([
+      ['column', false], ['column', true], ['bar', false], ['bar', true], ['line', false], ['area', true], ['pie', false],
+    ] as const)('%s (stacked %s) comes back from DOCX and ODT as the same table', async (kind, stacked) => {
+      const chart = table(kind, stacked);
+      const fromDocx = imageOf(importDocx(await buildDocx(docOf(chart) as never)).content);
+      expect(fromDocx.attrs.chart).toEqual(expected(chart));
+      expect(fromDocx.attrs.object.format).toBe('docx');
+      const fromOdt = imageOf(importOdt(await buildOdt(docOf(chart) as never)).content);
+      expect(fromOdt.attrs.chart).toEqual(expected(chart));
+      expect(fromOdt.attrs.object.format).toBe('odt');
+      expect(formatLosses(docOf(chart) as never, 'docx')).toEqual([]);
+      expect(formatLosses(docOf(chart) as never, 'odt')).toEqual([]);
+    });
+
+    it('DOCX carries number and string caches and a workbook holding the table', async () => {
+      const files = unzipSync(await buildDocx(docOf(table('column')) as never));
+      const part = Object.keys(files).find((p) => /^word\/charts\/[^/]+\.xml$/.test(p))!;
+      const xml = text(files[part]);
+      expect(xml).toContain('<c:strCache>');
+      expect(xml).toContain('<c:numCache>');
+      const xlsx = Object.keys(files).find((p) => p.endsWith('.xlsx'))!;
+      expect(text(files['[Content_Types].xml'])).toContain(`PartName="/${xlsx}"`);
+      const sheet = text(unzipSync(files[xlsx])['xl/worksheets/sheet1.xml']);
+      expect(sheet).toContain('North');
+      expect(sheet).toContain('<v>-2.8</v>');
+    });
+
+    it('an imported chart whose data can be read is editable, and goes to the other format as a chart', async () => {
+      const fromDocx = importDocx(docx('c:barChart')).content;
+      expect(imageOf(fromDocx).attrs.chart).toMatchObject({ kind: 'column', title: 'Phase Std', series: [{ values: [1, 2, 3] }] });
+      expect(formatLosses(fromDocx as never, 'odt')).toEqual([]);
+      const odtBack = imageOf(importOdt(await buildOdt(fromDocx as never)).content);
+      expect(odtBack.attrs.object.format).toBe('odt');
+      expect(odtBack.attrs.chart.series[0].values).toEqual([1, 2, 3]);
+
+      const fromOdt = importOdt(odt('chart:line')).content;
+      expect(imageOf(fromOdt).attrs.chart).toMatchObject({ kind: 'line', categories: ['Mo', 'Di', 'Mi'], series: [{ name: 'Series1', color: '#22AA33' }] });
+      const docxBack = imageOf(importDocx(await buildDocx(fromOdt as never)).content);
+      expect(docxBack.attrs.object.format).toBe('docx');
+      expect(docxBack.attrs.chart.categories).toEqual(['Mo', 'Di', 'Mi']);
+    });
+
+    it('a series name kept in a string cache is read, not numbered', () => {
+      const xml = chartXml('c:barChart').replace('<c:ser>', '<c:ser><c:tx><c:strRef><c:f>Sheet1!$B$1</c:f><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>Revenue</c:v></c:pt></c:strCache></c:strRef></c:tx>');
+      expect(docxChartData(xml, [])?.series[0].name).toBe('Revenue');
+    });
   });
 });

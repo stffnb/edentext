@@ -18,7 +18,7 @@ import { clampListLevels, LIST_LEVEL_STEP_CM, MAX_LIST_LEVELS, type ListLevelSty
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
 import { asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
 import { colorModeOf, cropOf, fitInlineImage, framePx, stackRank, wrapGap, wrapGapAttr, type Crop, type WrapGap } from '../editor/extensions/image';
-import { odfChartDataUrl } from './chart';
+import { odfChartData, odfChartDataUrl } from './chart';
 import { readOdtObject, type EmbeddedObject } from '../utils/embeddedObject';
 import { formatTabStops, normalizeLeader } from '../editor/extensions/tabStops';
 import { normalizeDropCap } from '../editor/extensions/dropCap';
@@ -1009,8 +1009,8 @@ function chartObject(obj: Element | undefined, ctx: Ctx): EmbeddedObject | null 
 }
 
 // A <draw:frame> holding a chart object → an image node drawing it, at the frame's own
-// size. The editor cannot edit it: the object's parts ride the node for an ODT save,
-// and DOCX gets the picture (see import/chart.ts).
+// size. Its parts ride the node for an ODT save; its table, where the chart dialog can
+// show it, makes it editable and gives DOCX a chart of its own (utils/chartData.ts).
 function convertChartFrame(frame: Element, ctx: Ctx): Node | null {
   const obj = frameObject(frame);
   const wCm = lengthToCm(frame.getAttributeNS(NS.svg, 'width'));
@@ -1021,7 +1021,8 @@ function convertChartFrame(frame: Element, ctx: Ctx): Node | null {
   if (!src) return null;
   const object = chartObject(obj, ctx);
   if (!object) ctx.warnings.add(WARN.chartsAsPictures);
-  const attrs: Record<string, unknown> = { src, width: framePx(cmToPx(wCm)), height: framePx(cmToPx(hCm)), alt: 'Chart', ...(object ? { object } : {}) };
+  const chart = odfChartData(doc);
+  const attrs: Record<string, unknown> = { src, width: framePx(cmToPx(wCm)), height: framePx(cmToPx(hCm)), alt: 'Chart', ...(object ? { object } : {}), ...(chart ? { chart } : {}) };
   const gp = ctx.resolver.frameGraphicProps(frame.getAttributeNS(NS.draw, 'style-name'));
   applyFrameRotationAndWrap(frame, attrs, gp, ctx.contentWidthCm, ctx.leftMarginCm, ctx);
   pictureAlignX(frame, attrs, gp, ctx.contentWidthCm);

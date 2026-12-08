@@ -65,6 +65,7 @@ import { mathmlDocument } from '../math/mathml';
 import { mapFirstBlockJson, opensSectionJson } from '../utils/sectionOpener';
 export { normalizeColor } from '../utils/color';
 import { AUTO_COLOR, normalizeColor } from '../utils/color';
+import { chartObjectFor } from '../utils/chartData';
 import { asEmbeddedObject, writeOdtObject, type EmbeddedObject } from '../utils/embeddedObject';
 
 type AlignValue = 'left' | 'center' | 'right' | 'justify';
@@ -619,7 +620,7 @@ function imageDescriptor(node: TiptapNode, index: number, namePrefix = 'image'):
     colorMode: colorModeOf(node.attrs?.colorMode),
     mirror: [node.attrs?.flipH ? 'horizontal' : '', node.attrs?.flipV ? 'vertical' : ''].filter(Boolean).join(' ') || null,
     look: pictureLookOdf(node.attrs ?? {}),
-    object: asEmbeddedObject(node.attrs?.object)?.format === 'odt' ? asEmbeddedObject(node.attrs?.object) : null,
+    object: chartObjectFor(node.attrs, 'odt', asEmbeddedObject(node.attrs?.object)),
   };
 }
 

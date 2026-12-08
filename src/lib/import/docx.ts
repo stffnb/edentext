@@ -48,7 +48,8 @@ import { EMPTY_DOC_PROPERTIES, customPropFromDocx, withCustom, type CustomProper
 import { clampPageStart, DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
 import { citationStyleFromDocx, type CitationStyle } from '../utils/citationStyle';
 import { applyUniformRunFont, dropDefaultAsianFont, smallestRunStrut, fromLine, pairAlignedFrames, sinkOffsetFrames, unnestBoxes, type OdtImportResult } from './odt';
-import { chartDataUrl } from './chart';
+import { chartDataUrl, docxChartData } from './chart';
+import type { ChartData } from '../utils/chartData';
 import { readDocxObject, resolvePart, type EmbeddedObject } from '../utils/embeddedObject';
 import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
@@ -3484,10 +3485,11 @@ function drawingNode(drawing: Element, ctx: Ctx): Node | Node[] | null {
       // The chart's parts ride the node, so a DOCX save writes the chart back.
       const part = chartPart(drawing, ctx);
       const object = part ? readDocxObject(ctx.files, part) : null;
-      const drawn = part && ctx.files[part] ? chartDataUrl(strFromU8(ctx.files[part]), boxPx.w, boxPx.h, ctx.accents) : null;
+      const xml = part && ctx.files[part] ? strFromU8(ctx.files[part]) : null;
+      const drawn = xml ? chartDataUrl(xml, boxPx.w, boxPx.h, ctx.accents) : null;
       if (drawn) {
         if (!object) ctx.warnings.add(WARN.chartsAsPictures);
-        return frameNode(drawn, boxPx, 'Chart', anchor, ctx, object);
+        return frameNode(drawn, boxPx, 'Chart', anchor, ctx, object, docxChartData(xml!, ctx.accents));
       }
       ctx.warnings.add(WARN.chartsReplaced);
       return frameNode(placeholderImage('Chart', boxPx.w, boxPx.h), boxPx, 'Chart', anchor, ctx, object);
@@ -3835,8 +3837,8 @@ function chartPart(drawing: Element, ctx: Ctx): string | null {
 
 // A frame the editor draws itself (a chart) or cannot draw at all, as an image node of
 // the same size, wrapped like the real one.
-function frameNode(src: string, box: { w: number; h: number }, label: string, anchor: Element | undefined, ctx: Ctx, object?: EmbeddedObject | null): Node {
-  const attrs: Record<string, unknown> = { src, width: box.w, height: box.h, alt: label, ...(object ? { object } : {}) };
+function frameNode(src: string, box: { w: number; h: number }, label: string, anchor: Element | undefined, ctx: Ctx, object?: EmbeddedObject | null, chart?: ChartData | null): Node {
+  const attrs: Record<string, unknown> = { src, width: box.w, height: box.h, alt: label, ...(object ? { object } : {}), ...(chart ? { chart } : {}) };
   if (anchor) {
     setAnchorAttrs(attrs, anchor, ctx);
   } else {

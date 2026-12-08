@@ -1,14 +1,13 @@
-// A DrawingML chart part (word/charts/chartN.xml) drawn as an SVG picture, so a chart
-// occupies its frame with its own data instead of a placeholder. Read-only: the editor
-// has no chart object, so what a re-export carries is this picture.
+// A DrawingML chart part (word/charts/chartN.xml) or an ODF chart object drawn as an SVG
+// picture, so a chart occupies its frame with its own data instead of a placeholder. One of
+// the kinds the chart dialog knows also gives its table (utils/chartData.ts) to edit.
 
 import { boundedInt, IMPORT_LIMITS, parseImportXml } from './importLimits';
+import { DEFAULT_ACCENTS, type ChartData } from '../utils/chartData';
 
 const C = 'http://schemas.openxmlformats.org/drawingml/2006/chart';
 const A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
 
-// Office's default accent cycle, the fallback when the file names no theme colours.
-const DEFAULT_ACCENTS = ['#4472C4', '#ED7D31', '#A5A5A5', '#FFC000', '#5B9BD5', '#70AD47'];
 
 const AXIS_COLOR = '#a6a6a6';
 const TEXT_COLOR = '#595959';
@@ -28,6 +27,8 @@ type Chart = {
   // The value axis' own bounds where the file fixes them, else the data decides.
   axMin: number | null;
   axMax: number | null;
+  // More than one kind of plot (a column and line combination): drawn, not editable.
+  mixed?: boolean;
 };
 
 const kids = (el: Element | null, ns: string, name: string): Element[] =>
@@ -97,7 +98,9 @@ function parseChart(doc: Document, accents: string[]): Chart | null {
     const { nums } = cachePoints(kid(ser, C, 'val') ?? kid(ser, C, 'yVal'));
     const cat = cachePoints(kid(ser, C, 'cat') ?? kid(ser, C, 'xVal'));
     if (cat.text.length > cats.length) cats = cat.text;
-    series.push({ name: richText(kid(ser, C, 'tx')) || `Series ${i + 1}`, color: seriesColor(ser, i, accents), values: nums });
+    const tx = kid(ser, C, 'tx');
+    const name = richText(tx) || cachePoints(tx).text.find(Boolean) || (kid(tx, C, 'v')?.textContent ?? '').trim();
+    series.push({ name: name || `Series ${i + 1}`, color: seriesColor(ser, i, accents), values: nums });
   });
   if (!series.length) return null;
 
@@ -122,6 +125,7 @@ function parseChart(doc: Document, accents: string[]): Chart | null {
     valTitle: axisTitle(1),
     axMin: bound('min'),
     axMax: bound('max'),
+    mixed: Array.from(plotArea?.children ?? []).filter((c) => c.namespaceURI === C && PLOTS[c.localName]).length > 1,
   };
 }
 
@@ -182,16 +186,20 @@ function chartSvg(c: Chart, width: number, height: number): string {
   const fs = Math.max(7, Math.min(11, height / 26));
   const titleFs = fs * 1.3;
   const top = c.title ? titleFs * 2 : 8;
-  const legendH = c.legend && c.series.length > 1 ? fs * 2 : 0;
+  // A pie's legend names its slices, any other chart's its series.
+  const keys = c.kind === 'pie'
+    ? c.cats.map((name, i) => ({ name, color: c.series.length > 1 ? c.series[i % c.series.length].color : DEFAULT_ACCENTS[i % DEFAULT_ACCENTS.length] }))
+    : c.series;
+  const legendH = c.legend && keys.length ? fs * 2 : 0;
   const head = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"`
     + ` viewBox="0 0 ${width} ${height}"><rect width="${width}" height="${height}" fill="#ffffff"/>`
     + (c.title ? text(width / 2, titleFs * 1.2, c.title, titleFs) : '');
   const legend = () => {
     if (!legendH) return '';
     const y = height - fs * 0.6;
-    const w = c.series.map((s) => s.name.length * fs * 0.55 + fs * 2.2);
+    const w = keys.map((s) => s.name.length * fs * 0.55 + fs * 2.2);
     let x = (width - w.reduce((a, b) => a + b, 0)) / 2;
-    return c.series.map((s, i) => {
+    return keys.map((s, i) => {
       const box = `<rect x="${r(x)}" y="${r(y - fs * 0.9)}" width="${r(fs)}" height="${r(fs * 0.8)}" fill="${s.color}"/>`
         + text(x + fs * 1.3, y, s.name, fs, 'start');
       x += w[i];
@@ -210,6 +218,36 @@ function chartSvg(c: Chart, width: number, height: number): string {
   const ticks: number[] = [];
   for (let v = min; v <= max + step / 2; v += step) ticks.push(v);
   const labelW = Math.max(...ticks.map((t) => tickLabel(t, step).length)) * fs * 0.6;
+  const n = Math.max(1, c.cats.length || Math.max(...c.series.map((s) => s.values.length)));
+  // No categories in the file means the spreadsheet's own 1..n, which is what it draws.
+  const labels = c.cats.length ? c.cats : Array.from({ length: n }, (_, i) => String(i + 1));
+
+  // A bar chart lies on its side: values along the bottom, the first category lowest.
+  if (c.kind === 'hbar') {
+    const catW = Math.min(width / 3, Math.max(...labels.map((l) => l.length)) * fs * 0.6);
+    const plot = { x: catW + fs * 0.8, y: top, w: 0, h: Math.max(10, height - top - fs * 2 - legendH) };
+    plot.w = Math.max(10, width - plot.x - fs * 1.5);
+    const xOf = (v: number) => plot.x + ((v - min) / (max - min)) * plot.w;
+    const slot = plot.h / n, gap = slot * 0.2;
+    const bh = (slot - gap) / (c.stacked ? 1 : c.series.length);
+    let body = ticks.map((t) => (c.grid ? `<line x1="${r(xOf(t))}" y1="${r(plot.y)}" x2="${r(xOf(t))}" y2="${r(plot.y + plot.h)}" stroke="${GRID_COLOR}"/>` : '')
+      + text(xOf(t), plot.y + plot.h + fs * 1.3, tickLabel(t, step), fs)).join('')
+      + `<line x1="${r(xOf(0))}" y1="${r(plot.y)}" x2="${r(xOf(0))}" y2="${r(plot.y + plot.h)}" stroke="${AXIS_COLOR}"/>`;
+    const ends = new Array(n).fill(0);
+    c.series.forEach((s, si) => {
+      for (let i = 0; i < n; i++) {
+        const v = s.values[i];
+        if (v == null) continue;
+        const base = c.stacked ? ends[i] : 0;
+        const x0 = xOf(base), x1 = xOf(base + v);
+        const y = plot.y + plot.h - slot * (i + 1) + gap / 2 + (c.stacked ? 0 : bh * (c.series.length - 1 - si));
+        body += `<rect x="${r(Math.min(x0, x1))}" y="${r(y)}" width="${r(Math.abs(x1 - x0))}" height="${r(bh)}" fill="${s.color}"/>`;
+        ends[i] = base + v;
+      }
+    });
+    body += labels.map((l, i) => text(plot.x - fs * 0.4, plot.y + plot.h - slot * (i + 0.5) + fs * 0.35, l, fs, 'end')).join('');
+    return `${head}${body}${legend()}</svg>`;
+  }
 
   const left = labelW + (c.valTitle ? fs * 1.6 : 0) + fs * 0.8;
   const right = fs * 0.8;
@@ -223,10 +261,7 @@ function chartSvg(c: Chart, width: number, height: number): string {
     + `<line x1="${r(plot.x)}" y1="${r(plot.y)}" x2="${r(plot.x)}" y2="${r(plot.y + plot.h)}" stroke="${AXIS_COLOR}"/>`
     + `<line x1="${r(plot.x)}" y1="${r(yOf(0))}" x2="${r(plot.x + plot.w)}" y2="${r(yOf(0))}" stroke="${AXIS_COLOR}"/>`;
 
-  const n = Math.max(1, c.cats.length || Math.max(...c.series.map((s) => s.values.length)));
   const slot = plot.w / n;
-  // No categories in the file means the spreadsheet's own 1..n, which is what it draws.
-  const labels = c.cats.length ? c.cats : Array.from({ length: n }, (_, i) => String(i + 1));
   const every = Math.ceil((Math.max(...labels.map((l) => l.length)) * fs * 0.62) / Math.max(1, slot));
   const catLabels = labels.map((label, i) => (label && i % every === 0
     ? text(plot.x + slot * (i + 0.5), plot.y + plot.h + fs * 1.3, label, fs) : '')).join('');
@@ -234,7 +269,7 @@ function chartSvg(c: Chart, width: number, height: number): string {
     + (c.valTitle ? text(fs * 1.1, plot.y + plot.h / 2, c.valTitle, fs, 'middle', -90) : '');
 
   let body = '';
-  if (c.kind === 'bar' || c.kind === 'hbar') {
+  if (c.kind === 'bar') {
     const gap = slot * 0.2;
     const bw = (slot - gap) / (c.stacked ? 1 : c.series.length);
     const tops = new Array(n).fill(0);
@@ -374,6 +409,8 @@ function parseOdfChart(doc: Document): Chart | null {
     };
   });
   if (!series.length) return null;
+  const classes = new Set(Array.from(plotArea?.getElementsByTagNameNS(NS_CHART, 'series') ?? [])
+    .map((ser) => (ser.getAttributeNS(NS_CHART, 'class') ?? '').replace(/^chart:/, '') || kind));
 
   const catAddr = plotArea?.getElementsByTagNameNS(NS_CHART, 'categories')[0]
     ?.getAttributeNS(NS_TABLE, 'cell-range-address') ?? null;
@@ -391,6 +428,7 @@ function parseOdfChart(doc: Document): Chart | null {
     valTitle: titleOf(axis('y')),
     axMin: bound('minimum'),
     axMax: bound('maximum'),
+    mixed: [...classes].some((k) => ODF_PLOTS[k] !== kind),
   };
 }
 
@@ -399,4 +437,44 @@ function parseOdfChart(doc: Document): Chart | null {
 export function odfChartDataUrl(doc: Document, widthPx: number, heightPx: number): string | null {
   const chart = parseOdfChart(doc);
   return chart ? svgUrl(chart, widthPx, heightPx) : null;
+}
+
+// ---- editable charts ----------------------------------------------------------
+
+const KIND_OF: Partial<Record<Chart['kind'], ChartData['kind']>> = { bar: 'column', hbar: 'bar', line: 'line', area: 'area', pie: 'pie' };
+
+// The table of a drawn chart, where the dialog can show all that its picture does.
+function tableOf(c: Chart | null): ChartData | null {
+  const kind = c && !c.mixed ? KIND_OF[c.kind] : undefined;
+  if (!c || !kind) return null;
+  const n = Math.max(c.cats.length, ...c.series.map((s) => s.values.length));
+  return {
+    kind, stacked: c.stacked && kind !== 'pie', title: c.title, legend: c.legend,
+    categories: Array.from({ length: n }, (_, i) => c.cats[i] ?? ''),
+    series: c.series.map((s) => ({ name: s.name, color: s.color.toUpperCase(), values: Array.from({ length: n }, (_, i) => s.values[i] ?? null) })),
+  };
+}
+
+/** A DOCX chart part's table, or null where it holds a plot the dialog has no kind for. */
+export function docxChartData(xml: string, accents: string[]): ChartData | null {
+  try {
+    const doc = parseImportXml(xml, 'docx');
+    return doc.getElementsByTagName('parsererror').length ? null : tableOf(parseChart(doc, accents.length ? accents : DEFAULT_ACCENTS));
+  } catch { return null; }
+}
+
+/** An ODF chart object's table (its local table), or null as for DOCX. */
+export function odfChartData(doc: Document): ChartData | null {
+  return tableOf(parseOdfChart(doc));
+}
+
+/** The picture of a chart table, at the frame's size. */
+export function chartDataSvgUrl(d: ChartData, widthPx: number, heightPx: number): string {
+  const pie = d.kind === 'pie';
+  return svgUrl({
+    kind: d.kind === 'column' ? 'bar' : d.kind === 'bar' ? 'hbar' : d.kind,
+    stacked: d.stacked && !pie, title: d.title, cats: d.categories,
+    series: pie ? d.series.slice(0, 1) : d.series, legend: d.legend, grid: !pie,
+    catTitle: '', valTitle: '', axMin: null, axMax: null,
+  }, widthPx, heightPx);
 }

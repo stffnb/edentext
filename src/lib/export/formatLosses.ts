@@ -1,5 +1,6 @@
 import type { StyleSheet, TextProps } from '../styles/styleSheet';
 import { asEmbeddedObject } from '../utils/embeddedObject';
+import { asChartData } from '../utils/chartData';
 
 // What a save format cannot carry of a document, so the app can say so once. Each
 // feature is one rule: the formats that lose it and the run formatting or node that shows it.
@@ -7,8 +8,9 @@ export type FormatLoss = 'textEffects' | 'charts';
 type Attrs = Record<string, unknown>;
 type Json = { type?: string; attrs?: Attrs; marks?: { type: string; attrs?: Attrs }[]; content?: Json[] };
 
-// A chart kept from one format (utils/embeddedObject.ts) goes to the other as its picture.
-const keptChart = (format: 'docx' | 'odt') => (n: Json) => n.type === 'image' && asEmbeddedObject(n.attrs?.object)?.format === format;
+// A chart kept from one format (utils/embeddedObject.ts) goes to the other as its picture,
+// unless its table is known (utils/chartData.ts): then the other format gets a chart built from it.
+const keptChart = (format: 'docx' | 'odt') => (n: Json) => n.type === 'image' && asEmbeddedObject(n.attrs?.object)?.format === format && !asChartData(n.attrs?.chart);
 
 const RULES: { key: FormatLoss; formats: string[]; text?: (a: Attrs | TextProps) => boolean; node?: (n: Json) => boolean }[] = [
   // ODF has a plain shadow at most (textEffects.ts effectsToOdf).
