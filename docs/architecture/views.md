@@ -76,5 +76,5 @@ paragraph and heading to 35% while `.paper` has `data-focus-dim`. A class only: 
 - The navigator's page thumbnails and the AI's page numbers (`ai/doc.ts`) keep the last layout.
 - Outline view shows headings only; there is no body-text level, no promote or demote by
   drag in the view itself (the navigator has both), and arrow keys can move the caret into a
-  hidden block.
+  hidden block, which then shows while the caret is in it.
 - Focus mode has no typewriter scrolling (the caret line kept centred).

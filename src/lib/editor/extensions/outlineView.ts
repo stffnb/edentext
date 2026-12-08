@@ -77,7 +77,14 @@ export const OutlineView = Extension.create({
           },
         },
         props: {
-          decorations: (state) => outlineViewKey.getState(state)?.decos,
+          // The block holding the caret shows: typing into a hidden one split it at every key.
+          decorations: (state) => {
+            const decos = outlineViewKey.getState(state)?.decos;
+            const { $from } = state.selection;
+            const start = $from.depth ? $from.before(1) : $from.pos;
+            const own = decos?.find(start, start + 1, (spec) => spec.outlineHidden).filter((d) => d.from === start);
+            return own?.length ? decos!.remove(own) : decos;
+          },
           handleDOMEvents: {
             mousedown(view, event) {
               const el = (event.target as HTMLElement | null)?.closest?.('.pm-outline-toggle') as HTMLElement | null;

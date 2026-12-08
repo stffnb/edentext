@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { Editor, getSchema } from '@tiptap/core';
 import { outlineViewKey, setOutlineView } from '../../src/lib/editor/extensions/outlineView';
 import { Node as PMNode } from '@tiptap/pm/model';
+import type { DecorationSet } from '@tiptap/pm/view';
 import { extensions } from '../../src/lib/editor/extensions';
 import { outline, chapterMove, chapterMoveTo, chapterLevels } from '../../src/lib/editor/extensions/outline';
 
@@ -109,6 +110,14 @@ describe('outline view', () => {
       // Text typed into the heading moves the fold along with it.
       editor.view.dispatch(editor.state.tr.insertText('x', 1));
       expect(shown()).toEqual(['xA', 'B']);
+      // The block holding the caret shows, or typing into it would go nowhere visible.
+      const plugin = outlineViewKey.get(editor.state)!;
+      const drawn = () => plugin.props.decorations!.call(plugin, editor.state) as DecorationSet;
+      const hiddenAt = (pos: number) => drawn().find(pos, pos + 1, (s) => s.outlineHidden === true).filter((d) => d.from === pos).length;
+      const para = editor.state.doc.content.size - editor.state.doc.lastChild!.nodeSize;
+      expect(hiddenAt(para)).toBe(1);
+      editor.commands.setTextSelection(para + 1);
+      expect(hiddenAt(para)).toBe(0);
       editor.view.dispatch(setOutlineView(editor.state.tr, false));
       expect(outlineViewKey.getState(editor.state)!.decos.find().length).toBe(0);
       editor.commands.undo();
