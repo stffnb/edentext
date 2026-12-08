@@ -1722,6 +1722,7 @@ function txbxPPrXml(attrs: TiptapNode['attrs'], indentTwip: number, pt: number):
   const chars = indentCharsPayload(attrs);
   if (chars) ind.push(...chars.split(' ').map((kv) => ` w:${kv.replace('=', '="')}"`));
   if (ind.length) out.push(`<w:ind${ind.join('')}/>`);
+  if (typeof attrs?.contextualSpacing === 'boolean') out.push(attrs.contextualSpacing ? '<w:contextualSpacing/>' : '<w:contextualSpacing w:val="0"/>');
   // In a w:bidi paragraph w:jc left and right are the leading and trailing edge.
   const ta = attrs?.textAlign;
   const bidi = isRtl(attrs);
@@ -1732,9 +1733,19 @@ function txbxPPrXml(attrs: TiptapNode['attrs'], indentTwip: number, pt: number):
   const font = fontPair(attrs?.fontFamily, attrs?.fontFamilyAsian, screenToDoc);
   const revMark = attrs?.revMark as Record<string, Record<string, unknown>> | null | undefined;
   const revs = (['insertion', 'deletion'] as const).map((k) => (revMark?.[k] ? `<w:${k === 'insertion' ? 'ins' : 'del'} ${txbxRevAttrs(revMark[k])}/>` : ''));
-  const mark = [...revs, font ? rFontsXml(font) : '', szXml(attrs?.fontSize), langXml(attrs?.lang, attrs?.langAsian)].join('');
+  const vanish = typeof attrs?.hiddenMark === 'boolean' ? (attrs.hiddenMark ? '<w:vanish/>' : '<w:vanish w:val="0"/>') : '';
+  const mark = [...revs, font ? rFontsXml(font) : '', vanish, szXml(attrs?.fontSize), langXml(attrs?.lang, attrs?.langAsian)].join('');
   if (mark) out.push(`<w:rPr>${mark}</w:rPr>`);
   return out.join('');
+}
+
+// The paragraph mark's own hidden flag, else hidden where all the text is, or Word would
+// keep an empty line.
+function hiddenMarkOf(node: TiptapNode): boolean | undefined {
+  const attrs = node.attrs ?? {};
+  if (typeof attrs.hiddenMark === 'boolean') return attrs.hiddenMark;
+  return !!node.content?.length
+    && node.content.every((c) => c.marks?.some((m) => m.type === 'textStyle' && m.attrs?.hidden === true)) ? true : undefined;
 }
 
 // A box block's w:pPr content, in CT_PPr order.
@@ -1749,7 +1760,7 @@ function txbxBlockPPr(node: TiptapNode, indentTwip: number, numPr: string): stri
   if (typeof attrs.keepNext === 'boolean') pPr.push(attrs.keepNext ? '<w:keepNext/>' : '<w:keepNext w:val="0"/>');
   if (attrs.keepLines === true) pPr.push('<w:keepLines/>');
   if (attrs.widowControl === false) pPr.push('<w:widowControl w:val="0"/>');
-  pPr.push(numPr, txbxPPrXml(attrs, indentTwip, blockPt(node)));
+  pPr.push(numPr, txbxPPrXml({ ...attrs, hiddenMark: hiddenMarkOf(node) ?? null }, indentTwip, blockPt(node)));
   return pPr.join('');
 }
 
@@ -3842,9 +3853,7 @@ function paragraphToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph {
   const markFont = fontPair(attrs.fontFamily, attrs.fontFamilyAsian, (f) => f);
   const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
   const blockLang = langProp(attrs.lang, attrs.langAsian);
-  // The mark's own flag, else hidden where all the text is, or Word would keep an empty line.
-  const hiddenMark = typeof attrs.hiddenMark === 'boolean' ? attrs.hiddenMark : !!node.content?.length
-    && node.content.every((c) => c.marks?.some((m) => m.type === 'textStyle' && m.attrs?.hidden === true)) ? true : undefined;
+  const hiddenMark = hiddenMarkOf(node);
   // Unmarked text renders at the block's size and font; a run without its own takes the
   // style's in Word, so the block's goes onto the runs as well as the paragraph mark.
   const runForce: TextProps = { ...opts.force };
