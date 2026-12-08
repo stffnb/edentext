@@ -79,7 +79,7 @@ whatever font resolves, and the group footers then hang out of the band.
 A chevron in the tab strip drops the band, leaving the strip (`edentext-ribbon-collapsed`); any
 tab brings it back (Word floats it over the document until the next click, not built). In the
 band's corner, as Word has it, the chevron covered whichever launcher reached the scrolling edge
-as a layer, and cost a column in the flow, so it moved to the strip.
+as a layer, and cost a column in the flow, so it moved to the strip. A column of small buttons (`.rb-col`) wraps into a second one past the band's three rows (`RibbonGroup.svelte`), so no group pushes its label off the band.
 
 - **A menu must leave the flow.** `.ribbon-body` clips its own overflow, so the `anchored` action
   (`ribbon/menu.svelte.ts`) switches a panel to `position: fixed` and pins it under its wrapper,

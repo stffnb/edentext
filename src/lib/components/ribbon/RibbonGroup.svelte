@@ -55,6 +55,17 @@
     min-width: 0;
   }
 
+  /* A column of small buttons taller than the band wraps into a second column, rather
+     than pushing the group's label out of the ribbon at a larger interface size. */
+  .ribbon-group-items > :global(.rb-col) {
+    display: flex;
+    flex-direction: column;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    /* The band less its padding and the label row. */
+    max-height: calc(var(--w-ribbon-h) - 19px);
+  }
+
   /* A run of small buttons keeps its centred place: it has no icon row to line up
      with, and pinned to the top it hangs over the gap the group's height leaves. */
   .ribbon-group-items > :global(.rb-small),
