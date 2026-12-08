@@ -423,16 +423,18 @@
         </div>
       {/if}
     </span>
-    <RibbonButton variant="small" icon="tableToText" cmd="tableToText" label={t().table.tableToText} disabled={!inTable} onclick={() => openTableConvert('toText')} />
-    <RibbonButton
-      variant="small"
-      icon="wordCount"
-      cmd="numberRecognition"
-      label={t().table.numberRecognition}
-      title={t().table.numberRecognitionHint}
-      active={numberRecognition()}
-      onclick={() => setNumberRecognition(!numberRecognition())}
-    />
+    <div class="rb-col">
+      <RibbonButton variant="small" icon="tableToText" cmd="tableToText" label={t().table.tableToText} disabled={!inTable} onclick={() => openTableConvert('toText')} />
+      <RibbonButton
+        variant="small"
+        icon="wordCount"
+        cmd="numberRecognition"
+        label={t().table.numberRecognition}
+        title={t().table.numberRecognitionHint}
+        active={numberRecognition()}
+        onclick={() => setNumberRecognition(!numberRecognition())}
+      />
+    </div>
   </RibbonGroup>
 
   <div class="ribbon-sep"></div>
