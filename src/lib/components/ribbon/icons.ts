@@ -310,7 +310,7 @@ export type TintColor = 'orange' | 'blue' | 'green' | 'red';
 export const TINT_OF = {
   arrange: 'orange', page: 'orange', protect: 'orange',
   shape: 'blue', picture: 'blue', table: 'blue', chart: 'blue', link: 'blue', reference: 'blue',
-  field: 'blue', review: 'blue',
+  field: 'blue', review: 'blue', flow: 'blue',
   add: 'green', accept: 'green', proofing: 'green',
   remove: 'red', reject: 'red',
 } as const satisfies Record<string, TintColor>;
@@ -369,7 +369,7 @@ export const TINTS: Partial<Record<IconName, Tint>> = {
   newComment: { of: 'add', stroke: [2] },
   header: { of: 'page', fill: [0] },
   footer: { of: 'page', fill: [0] },
-  pageBreak: { of: 'page', stroke: [1, 2] },
+  pageBreak: { of: 'flow', stroke: [1, 2] },
   coverPage: { of: 'page', wash: [0] },
 };
 
