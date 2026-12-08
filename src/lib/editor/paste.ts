@@ -278,7 +278,7 @@ const INLINE = 'span, a, b, strong, i, em, u, s, strike, sub, sup, code, kbd, sa
  *  `margin-left`/`text-indent` as its indent, a quote's blocks in the Quotations style (1 cm
  *  further per nested quote), `pre` and inline code in the monospaced font. True = any. */
 function webBlocks(doc: Document): boolean {
-  let changed = false;
+  let changed = textContainers(doc);
   for (const el of Array.from(doc.querySelectorAll<HTMLElement>(TEXT_BLOCKS))) {
     // A list item's margin is its level's, which the list already gives it.
     if (el.closest('li')) continue;
@@ -306,12 +306,47 @@ function webBlocks(doc: Document): boolean {
   return changed;
 }
 
+// A `div` holding only text and runs is a paragraph, and so is a quote's loose text: a web
+// page's quote or indent (a mail's quoted reply) often sits on one, which the schema reads
+// as a bare paragraph without its look.
+const BLOCK_CHILD = 'p, div, h1, h2, h3, h4, h5, h6, pre, ul, ol, li, table, blockquote, hr, figure, section, article';
+function textContainers(doc: Document): boolean {
+  let changed = false;
+  for (const quote of Array.from(doc.querySelectorAll('blockquote'))) {
+    let run: ChildNode[] = [];
+    const wrap = () => {
+      if (run.some((n) => n.textContent?.trim() || (n as Element).tagName === 'IMG')) {
+        const p = doc.createElement('p');
+        run[0].before(p);
+        p.append(...run);
+        changed = true;
+      }
+      run = [];
+    };
+    for (const n of Array.from(quote.childNodes)) {
+      if (n.nodeType === Node.ELEMENT_NODE && (n as Element).matches(BLOCK_CHILD)) wrap();
+      else run.push(n);
+    }
+    wrap();
+  }
+  for (const div of Array.from(doc.querySelectorAll<HTMLElement>('div')).reverse()) {
+    if (div.querySelector(BLOCK_CHILD) || !div.textContent?.trim()) continue;
+    const p = doc.createElement('p');
+    for (const { name, value } of Array.from(div.attributes)) p.setAttribute(name, value);
+    p.append(...Array.from(div.childNodes));
+    div.replaceWith(p);
+    changed = true;
+  }
+  return changed;
+}
+
 /** A run's background colour (a web page's or Word's highlight) as the highlight mark. */
 function highlightRuns(doc: Document): boolean {
   let changed = false;
   for (const el of Array.from(doc.querySelectorAll<HTMLElement>(INLINE))) {
     const color = normalizeColor(el.style.backgroundColor);
-    if (!color || color === 'transparent' || el.closest('mark')) continue;
+    // Only a colour: a keyword (`initial`, `inherit`, `transparent`) is no highlight.
+    if (!color?.startsWith('#') || el.closest('mark')) continue;
     const mark = doc.createElement('mark');
     mark.setAttribute('data-color', color);
     mark.append(...Array.from(el.childNodes));

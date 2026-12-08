@@ -18,6 +18,8 @@ export function normalizeColor(input: unknown): string | undefined {
   const hex = s.match(HEX_COLOR);
   if (hex) {
     const h = hex[1];
+    // A fully transparent colour is none at all.
+    if ((h.length === 4 && h[3] === '0') || (h.length === 8 && h.slice(6) === '00')) return 'transparent';
     if (h.length === 3 || h.length === 4) return `#${h[0]}${h[0]}${h[1]}${h[1]}${h[2]}${h[2]}`.toUpperCase();
     return `#${h.slice(0, 6)}`.toUpperCase();
   }
@@ -25,6 +27,7 @@ export function normalizeColor(input: unknown): string | undefined {
   if (rgb) {
     const channels = rgb.slice(1, 4).map(Number);
     if (channels.some(n => !Number.isFinite(n) || n < 0)) return undefined;
+    if (rgb[4] != null && Number(rgb[4]) === 0) return 'transparent';
     return `#${channels.map(n => Math.round(Math.min(n, 255)).toString(16).padStart(2, '0')).join('')}`.toUpperCase();
   }
   // Identifier-only color names cannot introduce declarations or URLs. CSS's own names

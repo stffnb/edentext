@@ -58,7 +58,7 @@ function takeMarker(p: HTMLElement): string {
     open.remove();
   }
   for (const el of Array.from(p.querySelectorAll<HTMLElement>('[style]'))) {
-    if (!el.isConnected || !MSO_IGNORE.test(el.getAttribute('style') ?? '')) continue;
+    if (!p.contains(el) || !MSO_IGNORE.test(el.getAttribute('style') ?? '')) continue;
     text += el.textContent ?? '';
     el.remove();
   }
@@ -91,16 +91,19 @@ export function wordLists(doc: Document): boolean {
     count[level] = seen + 1;
     count.length = level + 1;
     let top = stack.at(-1);
-    if (!top || top.level < level) {
-      const list = doc.createElement(def.bullet ? 'ul' : 'ol');
-      if (!def.bullet) {
-        if (def.type !== defaultOrderedType(stack.length)) list.setAttribute('data-list-style', def.type);
-        if (def.start + seen !== 1) list.setAttribute('start', String(def.start + seen));
+    // A level the item skips opens with an item without a label, as both formats draw it.
+    for (let l = top && top.level < level ? top.level + 1 : top ? level + 1 : 1; l <= level; l++) {
+      const d = l === level ? def : defs.get(`${id}:${l}`) ?? { ...def, type: defaultOrderedType(stack.length) };
+      const list = doc.createElement(d.bullet ? 'ul' : 'ol');
+      if (!d.bullet) {
+        if (d.type !== defaultOrderedType(stack.length)) list.setAttribute('data-list-style', d.type);
+        if (l === level && d.start + seen !== 1) list.setAttribute('start', String(d.start + seen));
       }
       const holder = top?.list.lastElementChild;
       if (holder) holder.append(list);
       else p.before(list);
-      top = { level, id, list };
+      if (l < level) list.append(doc.createElement('li'));
+      top = { level: l, id, list };
       stack.push(top);
     }
     const li = doc.createElement('li');
@@ -108,7 +111,7 @@ export function wordLists(doc: Document): boolean {
     if (p.style.textAlign) para.style.textAlign = p.style.textAlign;
     para.append(...Array.from(p.childNodes));
     li.append(para);
-    top.list.append(li);
+    top!.list.append(li);
     p.remove();
   });
   return true;

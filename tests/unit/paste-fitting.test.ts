@@ -138,6 +138,18 @@ ${style}
   it('reads the kind off the marker where the style block is missing', () => {
     const doc = parse(`<body>${item('l3', 1, marker('Symbol', '·'), 'Dot')}${item('l3', 1, marker('Symbol', '·'), 'Dash')}<p>x</p>${item('l4', 1, marker('Calibri', 'a)'), 'Letter')}</body>`);
     expect(lists(doc)).toBe('bulletList[ Dot Dash ] x orderedList:lower-alpha-paren[ Letter ]');
+    // A marker in its mso-list:Ignore span alone, without the conditional comment around it.
+    const bare = parse(`<body>${item('l5', 1, "<span style='mso-list:Ignore'>i.</span>", 'Roman')}</body>`);
+    expect(lists(bare)).toBe('orderedList:lower-roman[ Roman ]');
+  });
+
+  it('opens a list met at a deeper level with items without a label for the levels it skips', () => {
+    const style = '@list l0:level1 {mso-level-number-format:alpha-lower;}\n@list l0:level2 {mso-level-number-format:bullet;}';
+    const doc = parse(page(style, item('l0', 2, marker('Symbol', '·'), 'Deep') + item('l0', 1, marker('Calibri', 'a.'), 'Top')));
+    expect(doc.childCount).toBe(1);
+    const list = doc.firstChild!;
+    expect([list.type.name, list.attrs.listStyleType, list.childCount]).toEqual(['orderedList', 'lower-alpha', 2]);
+    expect([list.firstChild!.firstChild!.type.name, list.firstChild!.textContent, list.lastChild!.textContent]).toEqual(['bulletList', 'Deep', 'Top']);
   });
 
   // A 1x1 PNG, as RTF writes picture bytes: hex beside the picture's own control words.
@@ -181,6 +193,10 @@ describe('a paste from a web page', () => {
   it('keeps a run\'s background as its highlight and a named colour as hex', () => {
     expect(runs('<p><span style="background-color: yellow">a</span> <span style="background: rgb(0, 255, 0); color: red">b</span> <span style="background-color: transparent">c</span></p>'))
       .toEqual([{ text: 'a', highlight: '#FFFF00' }, { text: 'b', highlight: '#00FF00', color: '#FF0000' }, { text: 'c' }]);
+    // No colour at all: a keyword, or one fully transparent.
+    for (const bg of ['rgba(0, 0, 0, 0)', 'initial', 'inherit', '#ff000000', '#f000']) {
+      expect(runs(`<p><span style="background-color: ${bg}">d</span></p>`), bg).toEqual([{ text: 'd' }]);
+    }
   });
 
   it('indents a quote and a margin, and sets code in the monospaced font', () => {
@@ -189,6 +205,12 @@ describe('a paste from a web page', () => {
       .forEach((n) => blocks.push({ style: n.attrs.styleName ?? undefined, indent: n.attrs.indent ?? undefined, first: n.attrs.indentFirst ?? undefined }));
     expect(blocks).toEqual([{ style: 'Quotations' }, { style: 'Quotations', indent: 2 }, { indent: 2.54, first: -1.27 }, {}]);
     expect(runs('<pre>x</pre><p>a <code>b</code></p>').map((r) => r.font)).toEqual(['Liberation Mono', undefined, 'Liberation Mono']);
+    // A quote's loose text or div and an indented div, as a mail's quoted reply has them.
+    const looks: Record<string, unknown>[] = [];
+    doc('<blockquote>bare <b>q</b><p>p</p>tail</blockquote><blockquote style="margin: 0 0 0 .8ex"><div>mail</div></blockquote><div style="margin-left: 1in">d</div>')
+      .forEach((n) => looks.push({ text: n.textContent, style: n.attrs.styleName ?? undefined, indent: n.attrs.indent ?? undefined }));
+    expect(looks).toEqual([{ text: 'bare q', style: 'Quotations' }, { text: 'p', style: 'Quotations' }, { text: 'tail', style: 'Quotations' },
+      { text: 'mail', style: 'Quotations' }, { text: 'd', indent: 2.54 }]);
   });
 });
 

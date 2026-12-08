@@ -163,8 +163,10 @@ applied: that would make the style defaults direct formatting on every paragraph
 `localPastedHtml` reads what a page states inline (`highlightRuns`, `webBlocks`): a run's
 `background-color` is the highlight, a block's `margin-left` and `text-indent` its indents,
 a `blockquote`'s paragraphs take the Quotations style (1 cm), each nested quote 1 cm more,
-and `pre`, `code`, `kbd`, `samp`, `tt` the monospaced font. A CSS colour name becomes hex
-(`normalizeColor`), as neither format takes a name. The editor's own copy skips all this.
+and `pre`, `code`, `kbd`, `samp`, `tt` the monospaced font. A `div` of text alone and a
+quote's loose text are paragraphs first (`textContainers`), so a mail's quoted reply keeps its
+look. A CSS colour name becomes hex (`normalizeColor`), as neither format takes a name; a
+keyword or a fully transparent colour is no highlight. The editor's own copy skips all this.
 
 ## Paste without formatting
 
