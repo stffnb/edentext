@@ -521,7 +521,7 @@ function applyFrameRotationAndWrap(el: Element, attrs: Record<string, unknown>, 
 // the taller style strut governs every line and the block renders too high. A field
 // outside the runs keeps the style's font (`natural`) as a mark of its own, which
 // raises only its line, as in both word processors.
-const FONTLESS_INLINE = new Set(['hardBreak', 'image', 'textBox', 'formula', 'indexEntry']);
+export const FONTLESS_INLINE = new Set(['hardBreak', 'image', 'textBox', 'formula', 'indexEntry']);
 type InlineJson = { type: string; marks?: { type: string; attrs?: Record<string, unknown> }[] };
 
 export function applyUniformRunFont(attrs: Record<string, unknown>, content: InlineJson[], natural: { fontSize?: string | null; fontFamily?: string | null } = {}): void {

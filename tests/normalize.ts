@@ -2,6 +2,7 @@
 // dropped, marks sorted, adjacent identical runs merged) and report the first diff.
 import { MAX_HEADING_LEVEL } from '../src/lib/styles/headings';
 import { wrapGap } from '../src/lib/editor/extensions/image';
+import { FONTLESS_INLINE } from '../src/lib/import/odt';
 
 type N = any;
 
@@ -289,12 +290,17 @@ export function stripFontHoist(node: any): any {
     const { fontSize, fontFamily, ...rest } = node.attrs;
     node.attrs = Object.keys(rest).length ? rest : undefined;
     if (!node.attrs) delete node.attrs;
-    // A field keeps the style's font against a hoist as a mark of its own (applyUniformRunFont).
+    // A field keeps the style's font against a hoist as a mark of its own (applyUniformRunFont),
+    // dropped here; one without a mark renders the hoisted font, spelled out as its own.
     for (const c of node.content) {
-      const ts = c.type !== 'text' && c.marks?.find((m: any) => m.type === 'textStyle');
-      if (!ts?.attrs) continue;
-      if (fontSize) delete ts.attrs.fontSize;
-      if (fontFamily) delete ts.attrs.fontFamily;
+      if (c.type === 'text' || FONTLESS_INLINE.has(c.type)) continue;
+      const ts = (c.marks ??= []).find((m: any) => m.type === 'textStyle')
+        ?? (c.marks.push({ type: 'textStyle', attrs: {} }), c.marks[c.marks.length - 1]);
+      ts.attrs = { ...ts.attrs };
+      for (const [k, v] of Object.entries({ fontSize, fontFamily })) {
+        if (v && ts.attrs[k] == null) ts.attrs[k] = v;
+        else if (v && ts.attrs[k] !== v) delete ts.attrs[k];
+      }
       if (!Object.keys(ts.attrs).length) c.marks = c.marks.filter((m: any) => m !== ts);
       if (!c.marks.length) delete c.marks;
     }

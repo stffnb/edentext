@@ -52,7 +52,7 @@ import { EMPTY_DOC_PROPERTIES, customPropFromDocx, withCustom, withVariables, ty
 import { mergeFieldOfDocx } from '../editor/extensions/mergeField';
 import { clampPageStart, DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
 import { citationStyleFromDocx, type CitationStyle } from '../utils/citationStyle';
-import { applyUniformRunFont, dropDefaultAsianFont, smallestRunStrut, fromLine, pairAlignedFrames, sinkOffsetFrames, unnestBoxes, type OdtImportResult } from './odt';
+import { applyUniformRunFont, FONTLESS_INLINE, dropDefaultAsianFont, smallestRunStrut, fromLine, pairAlignedFrames, sinkOffsetFrames, unnestBoxes, type OdtImportResult } from './odt';
 import { chartDataUrl, docxChartData } from './chart';
 import type { ChartData } from '../utils/chartData';
 import { readDocxObject, readDocxDiagram, resolvePart, smartArtSig, DOCX_DIAGRAM_URI, type EmbeddedObject } from '../utils/embeddedObject';
@@ -2175,10 +2175,10 @@ function applyAutoSpacing(el: Element, ppr: Element | null, ctx: Ctx, styleId: s
   if (after && numbered(el.nextElementSibling)) attrs.spaceAfter = 0;
 }
 
-// Text runs without their own `key` render the block's; give them the style's `value`.
+// Runs and fields without their own `key` render the block's; give them the style's `value`.
 function keepRunDefault(content: Node[], key: 'fontSize' | 'fontFamily', value: string): void {
   for (const n of content) {
-    if (n.type !== 'text') continue;
+    if (FONTLESS_INLINE.has(n.type)) continue;
     const ts = (n.marks ??= []).find((m) => m.type === 'textStyle');
     if (!ts) n.marks.push({ type: 'textStyle', attrs: { [key]: value } });
     else if (ts.attrs?.[key] == null) ts.attrs = { ...ts.attrs, [key]: value };
