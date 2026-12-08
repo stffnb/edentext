@@ -2237,16 +2237,21 @@
     if (printOpen) printDialog?.print();
     else if (!pdfBusy) printOpen = true;
   }
-  // While the preview is open the page is laid out as it will print, hidden text or not.
+  // While the preview is open the page is laid out as it will print, hidden text or not,
+  // and as pages in every view.
   let marksBeforePrint: boolean | null = null;
+  let viewBeforePrint: typeof viewMode | null = null;
   function previewLayout(hidden: boolean | null) {
     if (hidden === null) {
       if (marksBeforePrint !== null) showFormattingMarks = marksBeforePrint;
-      marksBeforePrint = null;
+      if (viewBeforePrint !== null) viewMode = viewBeforePrint;
+      marksBeforePrint = viewBeforePrint = null;
       return;
     }
     marksBeforePrint ??= showFormattingMarks;
+    viewBeforePrint ??= viewMode;
     showFormattingMarks = hidden;
+    viewMode = 'print';
   }
 
   // Print via the browser's print dialog using the exact raster of the editor (tables,
