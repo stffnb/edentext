@@ -4304,10 +4304,11 @@ function indexLevelStylesXml(doc: TiptapNode, own: Set<string>): string[] {
     + `<w:uiPriority w:val="99"/><w:semiHidden/><w:unhideWhenUsed/><w:pPr><w:ind w:left="${240 * l}" w:hanging="240"/></w:pPr></w:style>`);
 }
 
-// A text box whose whole content is one table — the editor's floating table. w:tblpPr
-// has no place for the frame's own outline or fill; the table's borders carry over.
+// A floating text box whose whole content is one table — the editor's floating table. w:tblpPr
+// has no place for the frame's own outline or fill; the table's borders carry over. An
+// in-line box keeps its line, so it stays a box.
 function floatingTableOf(node: TiptapNode): TiptapNode | null {
-  if (node.type !== 'textBox' || node.content?.length !== 1) return null;
+  if (node.type !== 'textBox' || node.content?.length !== 1 || (node.attrs?.wrap ?? 'inline') === 'inline') return null;
   return node.content[0].type === 'table' ? node.content[0] : null;
 }
 

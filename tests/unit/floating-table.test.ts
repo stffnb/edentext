@@ -62,6 +62,18 @@ describe('a floating table', () => {
     expect(box.attrs).toMatchObject({ strokeColor: null, fillColor: null });
   });
 
+  it('keeps an in-line box holding a table in its line, as a box', async () => {
+    const inline: N = { type: 'doc', content: [{ type: 'paragraph', content: [
+      { type: 'text', text: 'before ' }, { type: 'textBox', attrs: { width: 280, height: 96 }, content: [table] }] }] };
+    for (const [build, read] of [[buildDocx, importDocx], [buildOdt, importOdt]] as const) {
+      const back = read(await build(inline)).content as N;
+      const box = find(back, 'textBox');
+      expect(box.attrs.wrap ?? 'inline').toBe('inline');
+      expect(paraText(back.content[0])).toBe('before ');
+      expect(cellTexts(find(box, 'table'))).toEqual(['Report', '2018', 'Company', 'Name']);
+    }
+  });
+
 });
 
 // Table Properties ▸ Text wrapping: Around puts the table into the frame, anchored at the
