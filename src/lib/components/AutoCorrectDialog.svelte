@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { AUTOCORRECT_KEYS, DEFAULT_AUTOCORRECT, type AutoCorrectOptions } from '../storage/autoCorrect';
-  import { autoCorrect, autoCorrectEntries, setAutoCorrect, setAutoCorrectEntries } from '../storage/autoCorrect.svelte';
+  import { AUTOCORRECT_KEYS, BUILTIN_REPLACEMENTS, DEFAULT_AUTOCORRECT, DEFAULT_AUTOCORRECT_LISTS, type AutoCorrectEntry, type AutoCorrectLists, type AutoCorrectOptions } from '../storage/autoCorrect';
+  import { autoCorrect, autoCorrectEntries, autoCorrectLists, setAutoCorrect, setAutoCorrectEntries, setAutoCorrectLists } from '../storage/autoCorrect.svelte';
   import { DEFAULT_WORD_COMPLETION } from '../storage/wordCompletion';
   import { wordCompletion, setWordCompletion } from '../storage/wordCompletion.svelte';
   import { volatile } from '../storage/docScope';
@@ -23,15 +23,52 @@
     setAutoCorrect({ ...autoCorrect(), [key]: on });
   }
 
-  // The user's own replacements: a new pair replaces an entry for the same text.
+  // One table as in LibreOffice: its symbol entries (as the user changed them) and the
+  // user's own. A new pair replaces an entry for the same text, a built-in one included.
+  const builtin = (f: string) => BUILTIN_REPLACEMENTS.some((e) => e.from === f);
+  const table = $derived<AutoCorrectEntry[]>([
+    ...BUILTIN_REPLACEMENTS.filter((e) => !autoCorrectLists().removed.includes(e.from))
+      .map((e) => autoCorrectEntries().find((o) => o.from === e.from) ?? e),
+    ...autoCorrectEntries().filter((e) => !builtin(e.from)),
+  ]);
   let from = $state('');
   let to = $state('');
+  const known = $derived(table.some((e) => e.from === from.trim()));
   function addEntry() {
     const f = from.trim();
     if (!f || !to) return;
     setAutoCorrectEntries([...autoCorrectEntries().filter((e) => e.from !== f), { from: f, to }]);
+    const lists = autoCorrectLists();
+    if (lists.removed.includes(f)) setAutoCorrectLists({ ...lists, removed: lists.removed.filter((r) => r !== f) });
     from = '';
     to = '';
+  }
+  function removeEntry(f: string) {
+    setAutoCorrectEntries(autoCorrectEntries().filter((e) => e.from !== f));
+    const lists = autoCorrectLists();
+    if (builtin(f)) setAutoCorrectLists({ ...lists, removed: [...lists.removed, f] });
+  }
+
+  // LibreOffice's exceptions: abbreviations and words with TWo INitials.
+  type ListKey = 'abbreviations' | 'twoInitials';
+  let draft = $state<Record<ListKey, string>>({ abbreviations: '', twoInitials: '' });
+  function addException(key: ListKey) {
+    const word = draft[key].trim();
+    const lists = autoCorrectLists();
+    if (word && !lists[key].includes(word)) setAutoCorrectLists({ ...lists, [key]: [...lists[key], word] });
+    draft[key] = '';
+  }
+  function removeException(key: ListKey, word: string) {
+    const lists = autoCorrectLists();
+    setAutoCorrectLists({ ...lists, [key]: lists[key].filter((w) => w !== word) });
+  }
+
+  // Back to LibreOffice's table and exceptions; the user's own entries and exceptions stay.
+  function resetLists() {
+    const lists: AutoCorrectLists = autoCorrectLists();
+    const keep = (k: ListKey) => [...lists[k], ...DEFAULT_AUTOCORRECT_LISTS[k].filter((w) => !lists[k].includes(w))];
+    setAutoCorrectLists({ removed: [], abbreviations: keep('abbreviations'), twoInitials: keep('twoInitials') });
+    setAutoCorrectEntries(autoCorrectEntries().filter((e) => !builtin(e.from)));
   }
 </script>
 
@@ -59,15 +96,36 @@
       <span class="head">{t().autoCorrect.entryFrom}</span>
       <span class="head">{t().autoCorrect.entryTo}</span>
       <span></span>
-      {#each autoCorrectEntries() as entry (entry.from)}
-        <span class="cell">{entry.from}</span>
-        <span class="cell">{entry.to}</span>
-        <button class="link" onclick={() => setAutoCorrectEntries(autoCorrectEntries().filter((e) => e !== entry))}>{t().autoCorrect.removeEntry}</button>
-      {/each}
       <input class="text" bind:value={from} aria-label={t().autoCorrect.entryFrom} onkeydown={(e) => e.key === 'Enter' && addEntry()} />
       <input class="text" bind:value={to} aria-label={t().autoCorrect.entryTo} onkeydown={(e) => e.key === 'Enter' && addEntry()} />
-      <button class="link" disabled={!from.trim() || !to} onclick={addEntry}>{t().autoCorrect.addEntry}</button>
+      <button class="link" disabled={!from.trim() || !to} onclick={addEntry}>{known ? t().autoCorrect.changeEntry : t().autoCorrect.addEntry}</button>
+      {#each table as entry (entry.from)}
+        <button class="cell pick" title={t().autoCorrect.pickEntry} onclick={() => { from = entry.from; to = entry.to; }}>{entry.from}</button>
+        <span class="cell">{entry.to}</span>
+        <button class="link" onclick={() => removeEntry(entry.from)}>{t().autoCorrect.removeEntry}</button>
+      {/each}
     </div>
+
+    <h3>{t().autoCorrect.exceptions}</h3>
+    {#each ['abbreviations', 'twoInitials'] as const as key}
+      <div class="exceptions">
+        <span class="head">{key === 'abbreviations' ? t().autoCorrect.abbreviations : t().autoCorrect.twoInitialsExceptions}</span>
+        <div class="chips">
+          {#each autoCorrectLists()[key] as word (word)}
+            <span class="chip">{word}<button aria-label={`${t().autoCorrect.removeEntry} ${word}`} onclick={() => removeException(key, word)}>×</button></span>
+          {/each}
+        </div>
+        <div class="add">
+          <input
+            class="text"
+            bind:value={draft[key]}
+            aria-label={key === 'abbreviations' ? t().autoCorrect.abbreviations : t().autoCorrect.twoInitialsExceptions}
+            onkeydown={(e) => e.key === 'Enter' && addException(key)}
+          />
+          <button class="link" disabled={!draft[key].trim()} onclick={() => addException(key)}>{t().autoCorrect.addEntry}</button>
+        </div>
+      </div>
+    {/each}
 
     <h3>{t().wordCompletion.title}</h3>
     <label class="row">
@@ -112,6 +170,7 @@
         class="reset"
         onclick={() => {
           setAutoCorrect({ ...DEFAULT_AUTOCORRECT });
+          resetLists();
           setWordCompletion({ ...DEFAULT_WORD_COMPLETION, words: wordCompletion().words });
         }}
       >{t().autoCorrect.reset}</button>
@@ -143,6 +202,15 @@
   .entries { display: grid; grid-template-columns: 1fr 2fr auto; gap: 4px 8px; align-items: center; }
   .entries .head { color: var(--color-text-muted); }
   .entries .cell { overflow-wrap: anywhere; }
+  .entries { max-height: 14rem; overflow-y: auto; }
+  .pick { border: none; background: none; padding: 0; color: var(--color-text); font: inherit; text-align: start; cursor: pointer; }
+  .pick:hover { text-decoration: underline; }
+  .exceptions { display: flex; flex-direction: column; gap: 4px; }
+  .exceptions .head { color: var(--color-text-muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; max-height: 6rem; overflow-y: auto; }
+  .chip { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--color-border); border-radius: var(--radius); padding: 0 0 0 6px; }
+  .chip button { border: none; background: none; color: var(--color-text-muted); padding: 0 5px; font: inherit; cursor: pointer; }
+  .add { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
   .text {
     min-width: 0;
     border: 1px solid var(--color-border);

@@ -98,6 +98,27 @@ describe('autoCorrectFix', () => {
     expect(typed('Word ')).toBe('Word ');
   });
 
+  it('follows the user\'s changes to the table and the exception lists', () => {
+    const lists = { removed: ['-->'], abbreviations: ['Abs.', 'z. B.'], twoInitials: ['VMs'] };
+    const entries = [{ from: '(C)', to: 'Copyright' }];
+    const cases: [string, string][] = [
+      ['a -->', 'a -->'], // removed
+      ['a <--', 'a ←'], // still there
+      ['(C)', 'Copyright'], // changed, fires where the built-in does
+      ['(C) ', '(C) '], // not a second time on the space
+      ['Abs. drei ', 'Abs. drei '], // own abbreviation
+      ['z.B. der ', 'z.B. der '], // matched without spaces
+      ['etc. and ', 'etc. And '], // not on this list
+      ['VMs ', 'VMs '],
+      ['WOrd ', 'Word '],
+    ];
+    for (const [before, after] of cases) {
+      const fix = autoCorrectFix(before, DEFAULT_AUTOCORRECT, 'en', entries, lists);
+      expect(fix ? before.slice(0, fix.offset) + fix.text + before.slice(fix.offset + fix.length) : before, before).toBe(after);
+    }
+    expect(typed('CDs ')).toBe('CDs '); // on the default list
+  });
+
   it('honours the switches', () => {
     const off = { ...DEFAULT_AUTOCORRECT, quotes: false, dashes: false, replacements: false, capitalize: false, twoInitials: false };
     expect(typed('"', 'en', off)).toBe('"');

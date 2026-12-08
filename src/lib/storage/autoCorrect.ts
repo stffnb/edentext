@@ -18,6 +18,35 @@ export type AutoCorrectOptions = {
 /** One of the user's own replacements, applied once the word is finished. */
 export type AutoCorrectEntry = { from: string; to: string };
 
+// LibreOffice's symbol entries of the replacement table. Each fires on the character that
+// closes it (the fractions once the number is finished); an own entry with the same `from`
+// changes what it becomes, and `removed` switches it off.
+export const BUILTIN_REPLACEMENTS: readonly AutoCorrectEntry[] = [
+  { from: '<==>', to: '⇔' }, { from: '<-->', to: '↔' }, { from: '-->', to: '→' }, { from: '<--', to: '←' },
+  { from: '==>', to: '⇒' }, { from: '<==', to: '⇐' }, { from: '(C)', to: '©' }, { from: '(R)', to: '®' },
+  { from: '(TM)', to: '™' }, { from: '+/-', to: '±' }, { from: '...', to: '…' }, { from: '->', to: '→' },
+  { from: '1/2', to: '½' }, { from: '1/4', to: '¼' }, { from: '3/4', to: '¾' },
+];
+
+/**
+ * The editable lists beside the options: the symbol entries switched off, LibreOffice's
+ * exceptions — abbreviations after which the next word keeps its small letter, and words
+ * whose TWo INitials stay.
+ */
+export type AutoCorrectLists = { removed: string[]; abbreviations: string[]; twoInitials: string[] };
+
+// LibreOffice's exception lists for the UI languages, kept short; matched without case
+// and without the final full stop, whatever the text's language.
+export const DEFAULT_AUTOCORRECT_LISTS: AutoCorrectLists = {
+  removed: [],
+  abbreviations: [
+    'e.g.', 'i.e.', 'etc.', 'vs.', 'cf.', 'Mr.', 'Mrs.', 'Ms.', 'Dr.', 'Prof.', 'No.', 'Fig.', 'Vol.',
+    'z.B.', 'd.h.', 'bzw.', 'ca.', 'usw.', 'ggf.', 'evtl.', 'Nr.', 'bspw.', 'inkl.', 'vgl.', 'u.a.', 'Abb.',
+    'т.д.', 'т.е.', 'т.п.', 'и.о.', 'др.', 'рис.', 'см.', 'стр.', 'тыс.', 'руб.', 'напр.',
+  ],
+  twoInitials: ['CDs', 'IDs', 'PCs', 'TVs', 'MHz', 'GHz'],
+};
+
 const KEY = 'edentext-autocorrect';
 
 export const DEFAULT_AUTOCORRECT: AutoCorrectOptions = {
@@ -59,4 +88,26 @@ export function loadAutoCorrectEntries(): AutoCorrectEntry[] {
 
 export function saveAutoCorrectEntries(entries: AutoCorrectEntry[]): void {
   localStorage.setItem(ENTRIES_KEY, JSON.stringify(entries));
+}
+
+const LISTS_KEY = 'edentext-autocorrect-lists';
+
+const strings = (v: unknown): string[] | null =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : null;
+
+export function loadAutoCorrectLists(): AutoCorrectLists {
+  try {
+    const data = JSON.parse(localStorage.getItem(LISTS_KEY) ?? '{}') as Record<string, unknown>;
+    return {
+      removed: strings(data.removed) ?? [],
+      abbreviations: strings(data.abbreviations) ?? [...DEFAULT_AUTOCORRECT_LISTS.abbreviations],
+      twoInitials: strings(data.twoInitials) ?? [...DEFAULT_AUTOCORRECT_LISTS.twoInitials],
+    };
+  } catch {
+    return structuredClone(DEFAULT_AUTOCORRECT_LISTS);
+  }
+}
+
+export function saveAutoCorrectLists(lists: AutoCorrectLists): void {
+  localStorage.setItem(LISTS_KEY, JSON.stringify(lists));
 }

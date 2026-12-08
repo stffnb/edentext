@@ -2,8 +2,8 @@ import { Extension } from '@tiptap/core';
 import { Plugin } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
 import { typedText } from './trackChanges';
-import { autoCorrect, autoCorrectEntries } from '../../storage/autoCorrect.svelte';
-import type { AutoCorrectEntry, AutoCorrectOptions } from '../../storage/autoCorrect';
+import { autoCorrect, autoCorrectEntries, autoCorrectLists } from '../../storage/autoCorrect.svelte';
+import { BUILTIN_REPLACEMENTS, DEFAULT_AUTOCORRECT_LISTS, type AutoCorrectEntry, type AutoCorrectLists, type AutoCorrectOptions } from '../../storage/autoCorrect';
 import { spellController } from '../../spell/controller';
 import { asianLang, documentLangs, isAsianTag, loadDocumentLanguageOther, tagForLanguage, westLang } from '../../storage/documentLanguage';
 import { ASIAN_SCRIPT_RE } from '../../utils/script';
@@ -22,6 +22,8 @@ type Rule = {
   text: string | ((m: RegExpExecArray) => string);
   // Which option switches it on.
   option: keyof AutoCorrectOptions;
+  // The replacement-table entry it applies, which the user may change or remove.
+  entry?: string;
 };
 
 // LibreOffice's quotes per language (its locale data): German opens low, English high,
@@ -66,32 +68,30 @@ const BEFORE_OPEN = '(?:^|[\\s([{<„“‚‘«»\\u2013\\u2014\\u3000-\\u3002\
 // What ends a word for the capitalization rules.
 const WORD_END = '[\\s.,;:!?]';
 
-// Abbreviations LibreOffice's exception list also has: the sentence does not end here.
-const ABBREVIATIONS = new Set([
-  'e.g', 'i.e', 'etc', 'vs', 'cf', 'mr', 'mrs', 'ms', 'dr', 'prof', 'no', 'fig', 'vol',
-  'z.b', 'd.h', 'bzw', 'ca', 'usw', 'ggf', 'evtl', 'nr', 'bspw', 'inkl', 'vgl', 'u.a', 'abb',
-  'т.д', 'т.е', 'т.п', 'и.о', 'др', 'рис', 'см', 'стр', 'тыс', 'руб', 'напр',
-]);
+// An abbreviation as the exception list is matched: without case, spaces and final stop,
+// so "z. B.", "z.B." and "Z.B" are one entry.
+export const abbreviationKey = (s: string) => s.replace(/\s+/g, '').replace(/\.$/, '').toLowerCase();
 
 // The rules, most specific first — the first that matches wins.
 const RULES: Rule[] = [
   // Replacement table (LibreOffice's default entries), applied on the closing character.
-  { find: /<==>$/d, group: 0, text: '⇔', option: 'replacements' },
-  { find: /<-->$/d, group: 0, text: '↔', option: 'replacements' },
-  { find: /-->$/d, group: 0, text: '→', option: 'replacements' },
-  { find: /<--$/d, group: 0, text: '←', option: 'replacements' },
-  { find: /==>$/d, group: 0, text: '⇒', option: 'replacements' },
-  { find: /<==$/d, group: 0, text: '⇐', option: 'replacements' },
-  { find: /\(C\)$/di, group: 0, text: '©', option: 'replacements' },
-  { find: /\(R\)$/di, group: 0, text: '®', option: 'replacements' },
-  { find: /\(TM\)$/di, group: 0, text: '™', option: 'replacements' },
-  { find: /\+\/-$/d, group: 0, text: '±', option: 'replacements' },
-  { find: /(?<![.…])\.\.\.$/d, group: 0, text: '…', option: 'replacements' },
-  { find: /(?<![-<])->$/d, group: 0, text: '→', option: 'replacements' },
+  // `entry` names the entry in BUILTIN_REPLACEMENTS the user can change or remove.
+  { find: /<==>$/d, group: 0, text: '⇔', option: 'replacements', entry: '<==>' },
+  { find: /<-->$/d, group: 0, text: '↔', option: 'replacements', entry: '<-->' },
+  { find: /-->$/d, group: 0, text: '→', option: 'replacements', entry: '-->' },
+  { find: /<--$/d, group: 0, text: '←', option: 'replacements', entry: '<--' },
+  { find: /==>$/d, group: 0, text: '⇒', option: 'replacements', entry: '==>' },
+  { find: /<==$/d, group: 0, text: '⇐', option: 'replacements', entry: '<==' },
+  { find: /\(C\)$/di, group: 0, text: '©', option: 'replacements', entry: '(C)' },
+  { find: /\(R\)$/di, group: 0, text: '®', option: 'replacements', entry: '(R)' },
+  { find: /\(TM\)$/di, group: 0, text: '™', option: 'replacements', entry: '(TM)' },
+  { find: /\+\/-$/d, group: 0, text: '±', option: 'replacements', entry: '+/-' },
+  { find: /(?<![.…])\.\.\.$/d, group: 0, text: '…', option: 'replacements', entry: '...' },
+  { find: /(?<![-<])->$/d, group: 0, text: '→', option: 'replacements', entry: '->' },
   // Fractions once the number is finished, so 1/25 stays.
-  { find: /(?:^|[\s(])(1\/2)[\s.,;:!?)]$/d, group: 1, text: '½', option: 'replacements' },
-  { find: /(?:^|[\s(])(1\/4)[\s.,;:!?)]$/d, group: 1, text: '¼', option: 'replacements' },
-  { find: /(?:^|[\s(])(3\/4)[\s.,;:!?)]$/d, group: 1, text: '¾', option: 'replacements' },
+  { find: /(?:^|[\s(])(1\/2)[\s.,;:!?)]$/d, group: 1, text: '½', option: 'replacements', entry: '1/2' },
+  { find: /(?:^|[\s(])(1\/4)[\s.,;:!?)]$/d, group: 1, text: '¼', option: 'replacements', entry: '1/4' },
+  { find: /(?:^|[\s(])(3\/4)[\s.,;:!?)]$/d, group: 1, text: '¾', option: 'replacements', entry: '3/4' },
 
   // Dashes, applied once the word after the dash is finished (LibreOffice's matrix).
   { find: /\S\s(--)\s\S+\s$/d, group: 1, text: '–', option: 'dashes' },
@@ -106,8 +106,8 @@ const RULES: Rule[] = [
 
   // TWo INitial CApitals → Two Initial Capitals.
   {
-    find: new RegExp(`(?:^|[\\s([{"'„“‚‘«])\\p{Lu}(\\p{Lu})\\p{Ll}+${WORD_END}$`, 'du'),
-    group: 1, text: (m) => m[1].toLowerCase(), option: 'twoInitials',
+    find: new RegExp(`(?:^|[\\s([{"'„“‚‘«])(\\p{Lu}(\\p{Lu})\\p{Ll}+)${WORD_END}$`, 'du'),
+    group: 2, text: (m) => m[2].toLowerCase(), option: 'twoInitials',
   },
 
   // First letter of a sentence, once its first word is finished.
@@ -125,12 +125,16 @@ const RULES: Rule[] = [
 // "z.B. der" must stay lowercase. `stop` indexes that punctuation in `before`.
 const ABBREV_BEFORE = /([\p{L}.]+)[.!?]$/u;
 
-function afterAbbreviation(before: string, stop: number): boolean {
+function afterAbbreviation(before: string, stop: number, abbreviations: string[]): boolean {
   const m = ABBREV_BEFORE.exec(before.slice(0, stop + 1));
   if (!m) return false;
   // A lone initial ("A. Muster") is never a sentence end either.
-  return m[1].length === 1 || ABBREVIATIONS.has(m[1].toLowerCase());
+  if (m[1].length === 1) return true;
+  const word = abbreviationKey(m[1]);
+  return abbreviations.some((a) => abbreviationKey(a) === word);
 }
+
+const BUILTIN_FROM = new Set(BUILTIN_REPLACEMENTS.map((e) => e.from));
 
 // The word a word-end character just finished, for the user's own entries.
 const OWN_WORD = /(?:^|[\s([{"'„“‚‘«])([^\s([{"'„“‚‘«]+?)[\s.,;:!?)\]}"'”“’»]$/du;
@@ -140,21 +144,29 @@ const OWN_WORD = /(?:^|[\s([{"'„“‚‘«])([^\s([{"'„“‚‘«]+?)[\s.,
  * `before` is the block's text from its start up to and including that character;
  * `offset` is an index into it.
  */
-export function autoCorrectFix(before: string, opts: AutoCorrectOptions, lang = 'en', entries: AutoCorrectEntry[] = []): AutoFix | null {
-  // The user's own entries, on the character that finishes the word.
+export function autoCorrectFix(
+  before: string, opts: AutoCorrectOptions, lang = 'en', entries: AutoCorrectEntry[] = [],
+  lists: AutoCorrectLists = DEFAULT_AUTOCORRECT_LISTS,
+): AutoFix | null {
+  // The user's own entries, on the character that finishes the word. One that changes a
+  // built-in entry fires where that one does, below.
   const word = opts.replacements && entries.length ? OWN_WORD.exec(before) : null;
-  const own = word?.indices && entries.find((e) => e.from && e.from === word[1]);
+  const own = word?.indices && entries.find((e) => e.from && e.from === word[1] && !BUILTIN_FROM.has(e.from));
   if (own && word?.indices) return { offset: word.indices[1]![0], length: own.from.length, text: own.to };
   for (const rule of RULES) {
     if (!opts[rule.option]) continue;
+    if (rule.entry && lists.removed.includes(rule.entry)) continue;
     const m = rule.find.exec(before);
     if (!m?.indices) continue;
     const span = m.indices[rule.group];
     if (!span) continue;
+    // A word on the exception list keeps its TWo INitials.
+    if (rule.option === 'twoInitials' && lists.twoInitials.includes(m[1])) continue;
     let text = typeof rule.text === 'function' ? rule.text(m) : rule.text;
+    if (rule.entry) text = entries.find((e) => e.from === rule.entry)?.to ?? text;
     if (text.startsWith('\0')) text = quotesFor(lang)[text.slice(1) as keyof ReturnType<typeof quotesFor>];
     if (rule.text === '\0closeOne' && APOSTROPHE_LANGS.test(lang) && isApostrophe(before.slice(0, span[0]), quotesFor(lang))) text = '’';
-    if (rule.option === 'capitalize' && afterAbbreviation(before, m.indices[0]![0])) continue;
+    if (rule.option === 'capitalize' && afterAbbreviation(before, m.indices[0]![0], lists.abbreviations)) continue;
     if (text === before.slice(span[0], span[1])) continue;
     return { offset: span[0], length: span[1] - span[0], text };
   }
@@ -201,7 +213,7 @@ export const AutoCorrect = Extension.create({
               const after = view.state.doc.textBetween(from, $from.end(), undefined, ' ');
               return quoteLang(before, after, run, $from.parent.attrs, { main, ...documentLangs(spellController.getLanguage(), loadDocumentLanguageOther()) });
             };
-            const fix = autoCorrectFix(before, autoCorrect(), /["']/.test(text) ? langAt() : 'en', autoCorrectEntries());
+            const fix = autoCorrectFix(before, autoCorrect(), /["']/.test(text) ? langAt() : 'en', autoCorrectEntries(), autoCorrectLists());
             if (!fix) return false;
             // The typed character first, so `before` and the block's text agree; every
             // offset is then start + index, since an inline atom counts one either way.
