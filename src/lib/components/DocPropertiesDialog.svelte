@@ -45,7 +45,8 @@
 
   function apply() {
     const own = cleanCustom(custom);
-    const next: DocProperties = { ...draft };
+    // The user variables have their own dialog: Clear here leaves them alone.
+    const next: DocProperties = { ...draft, ...(props.variables ? { variables: props.variables } : {}) };
     if (own.length) next.custom = own; else delete next.custom;
     onApply(next);
     open = false;

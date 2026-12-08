@@ -2044,7 +2044,7 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 }
 /* A field showing nothing (a hidden ODF field, a DOCX one without a result; foreignField.ts)
    takes no room; under the formatting marks it is a slim shaded mark, as hidden text shows. */
-.paper.show-formatting-marks .tiptap :is([data-foreign-field], [data-docinfo-field]):empty {
+.paper.show-formatting-marks .tiptap :is([data-foreign-field], [data-docinfo-field], [data-conditional-text]):empty {
   padding-inline: 0.15em;
 }
 
@@ -2272,7 +2272,7 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
    .tiptap, so a header/footer zone drawn as plain HTML shades its page number too. */
 .paper :is(.cross-ref, .pm-citation, [data-page-field], [data-datetime-field],
            [data-seq], [data-placeholder-field], [data-foreign-field], [data-content-control],
-           [data-docinfo-field]) {
+           [data-docinfo-field], [data-variable-field], [data-conditional-text]) {
   background: var(--color-field-shade);
   border-radius: 2px;
 }
@@ -2407,7 +2407,7 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   }
 
   /* Hidden text never prints, whatever the screen shows. */
-  .paper .tiptap :is([data-foreign-field], [data-docinfo-field]):empty {
+  .paper .tiptap :is([data-foreign-field], [data-docinfo-field], [data-conditional-text]):empty {
     padding-inline: 0;
   }
   .paper .tiptap :is([data-hidden='true'], .pm-hidden) {

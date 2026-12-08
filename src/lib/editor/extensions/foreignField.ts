@@ -3,6 +3,7 @@ import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type { EditorView } from '@tiptap/pm/view';
 import { hiddenTextShown } from './hiddenText';
+import { conditionalResult } from './userFields';
 
 // A field of the file the editor has no model for (AUTHOR, DOCPROPERTY, IF, a Zotero
 // citation; ODF text:title, text:user-field-get, …): an inline atom showing the result the
@@ -64,7 +65,9 @@ export const ForeignField = Node.create({
   },
 });
 
-const isEmptyField = (n: PMNode | null | undefined): boolean => n?.type.name === 'foreignField' && !n.attrs.text;
+// Conditional text choosing an empty text is one too.
+const isEmptyField = (n: PMNode | null | undefined): boolean =>
+  (n?.type.name === 'foreignField' && !n.attrs.text) || (n?.type.name === 'conditionalText' && !conditionalResult(n.attrs));
 
 // Moves the caret past the empty fields it is about to step or delete into, then lets the
 // key run on, so an invisible field is neither a dead keystroke nor deleted unseen.

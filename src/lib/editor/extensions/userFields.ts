@@ -10,6 +10,13 @@ import { conditionVars, docVariableInstr, evalCondition, formatCondition, parseC
 
 export type UserVariable = { name: string; value: string };
 
+// Insert ▸ Field ▸ Variables… and Conditional Text…: App.svelte opens the dialogs.
+export const OPEN_VARIABLES_EVENT = 'odf-open-variables';
+export const OPEN_CONDITIONAL_TEXT_EVENT = 'odf-open-conditional-text';
+export const openUserFieldDialog = (kind: 'variables' | 'conditional'): void => {
+  window.dispatchEvent(new CustomEvent(kind === 'variables' ? OPEN_VARIABLES_EVENT : OPEN_CONDITIONAL_TEXT_EVENT));
+};
+
 let current = new Map<string, string>();
 
 export const variableMap = (list: UserVariable[] | undefined | null): Map<string, string> =>

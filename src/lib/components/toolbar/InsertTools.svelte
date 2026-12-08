@@ -20,6 +20,7 @@
   import { EDIT_FORMULA_EVENT } from '../../editor/extensions/formula';
   import { DOC_INFO_KINDS } from '../../editor/extensions/docInfoField';
   import { docInfoLabel, insertPlaceholder } from './docInfoLabel';
+  import { openUserFieldDialog } from '../../editor/extensions/userFields';
   import { CONTROL_KINDS, insertFormControl, openControlProperties, selectedControl } from '../../editor/extensions/contentControl';
   import { pageDimsCm, type PageFormat } from '../../storage/pageFormat';
   import { cmToPx, type PageMargins } from '../../storage/pageMargins';
@@ -209,6 +210,9 @@
     {/each}
     <hr />
     <button data-cmd="placeholderField" onclick={() => { closeMenu(); void insertPlaceholder(editor); }}>{t().fields.placeholder}</button>
+    <hr />
+    <button data-cmd="userVariables" onclick={() => { closeMenu(); openUserFieldDialog('variables'); }}>{t().userFields.variables}</button>
+    <button data-cmd="conditionalText" onclick={() => { closeMenu(); openUserFieldDialog('conditional'); }}>{t().userFields.conditional}</button>
   </IslandMenu>
   <IslandButton icon="ruby" cmd="ruby" title={t().ruby.title} disabled={!editor} onclick={() => (rubyOpen = true)} />
   <span class="cmd" data-cmd="dateTime"><DateTimePicker

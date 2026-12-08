@@ -21,6 +21,7 @@
   import { EDIT_FORMULA_EVENT } from '../../../editor/extensions/formula';
   import { DOC_INFO_KINDS } from '../../../editor/extensions/docInfoField';
   import { docInfoLabel, insertPlaceholder } from '../../toolbar/docInfoLabel';
+  import { openUserFieldDialog } from '../../../editor/extensions/userFields';
   import { CONTROL_KINDS, insertFormControl, openControlProperties, selectedControl } from '../../../editor/extensions/contentControl';
   import { pageDimsCm, type PageFormat } from '../../../storage/pageFormat';
   import { cmToPx, type PageMargins } from '../../../storage/pageMargins';
@@ -316,6 +317,9 @@
         {/each}
         <hr />
         <button role="menuitem" data-cmd="placeholderField" onclick={() => { closeMenu(); void insertPlaceholder(editor); }}>{t().fields.placeholder}</button>
+        <hr />
+        <button role="menuitem" data-cmd="userVariables" onclick={() => { closeMenu(); openUserFieldDialog('variables'); }}>{t().userFields.variables}</button>
+        <button role="menuitem" data-cmd="conditionalText" onclick={() => { closeMenu(); openUserFieldDialog('conditional'); }}>{t().userFields.conditional}</button>
       </div>
     {/if}
   </div>

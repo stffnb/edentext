@@ -62,6 +62,7 @@
   import { loadHfDoc, saveHfDoc, hfIsEmpty, spreadMargins, HF_ZONE_KEYS, EMPTY_HF_SET, loadExtraHfSections, saveExtraHfSections, loadHfPictures, linkZones, type HfDoc, type HfZone, type HfSet, type HfZoneKey, type HfDistances } from './lib/storage/headerFooter';
   import { loadDocName, saveDocName, loadDocFormat, saveDocFormat, stripOdtExtension, docNameOfFile, sanitizeNameForFile, deriveFilename, filenameFor, loadDocProtected, saveDocProtected, loadDocFile, saveDocFile, type DocumentFormat } from './lib/storage/documentName';
   import { setDocInfo } from './lib/editor/extensions/docInfoField';
+  import { OPEN_CONDITIONAL_TEXT_EVENT, OPEN_VARIABLES_EVENT, setVariables, type UserVariable } from './lib/editor/extensions/userFields';
   import { EDIT_FIELD_EVENT, type EditFieldDetail } from './lib/editor/extensions/fieldEdit';
   import { loadDocProperties, saveDocProperties, EMPTY_DOC_PROPERTIES, type DocProperties } from './lib/storage/docProperties';
   import { authorName, userName, setUserName } from './lib/storage/userName.svelte';
@@ -96,6 +97,8 @@
   import TemplateGalleryDialog from './lib/components/TemplateGalleryDialog.svelte';
   import type { TemplateEntry } from './lib/templates/types';
   import DocPropertiesDialog from './lib/components/DocPropertiesDialog.svelte';
+  import VariablesDialog from './lib/components/VariablesDialog.svelte';
+  import ConditionalTextDialog from './lib/components/ConditionalTextDialog.svelte';
   import PdfExportDialog, { type PdfChoice } from './lib/components/PdfExportDialog.svelte';
   import PrintPreviewDialog from './lib/components/PrintPreviewDialog.svelte';
   import type { PrintSettings } from './lib/export/printLayout';
@@ -356,6 +359,10 @@
   let documentFormat: DocumentFormat = $state(loadDocFormat());
   let docProps: DocProperties = $state(loadDocProperties());
   let docPropsOpen = $state(false);
+  let variablesOpen = $state(false);
+  let conditionalOpen = $state(false);
+  // The conditional text being edited (its position and fields), null for a new one.
+  let conditionalEdit: { pos: number; editor: Editor; fields: { condition: string; then: string; else: string } } | null = $state(null);
   let pdfDialogOpen = $state(false);
   let browserDocsOpen = $state(false);
   let versionsOpen = $state(false);
@@ -690,10 +697,47 @@
 
   // Edit Field on a title, author or file name: the values are the document's properties.
   $effect(() => {
-    const onEdit = (e: Event) => { if ((e as CustomEvent<EditFieldDetail>).detail.type === 'docInfoField') docPropsOpen = true; };
+    const onEdit = (e: Event) => {
+      const { type, pos } = (e as CustomEvent<EditFieldDetail>).detail;
+      if (type === 'docInfoField') docPropsOpen = true;
+      else if (type === 'variableField') variablesOpen = true;
+      else if (type === 'conditionalText') openConditional(pos);
+    };
+    const onVariables = () => (variablesOpen = true);
+    const onConditional = () => openConditional(null);
     window.addEventListener(EDIT_FIELD_EVENT, onEdit);
-    return () => window.removeEventListener(EDIT_FIELD_EVENT, onEdit);
+    window.addEventListener(OPEN_VARIABLES_EVENT, onVariables);
+    window.addEventListener(OPEN_CONDITIONAL_TEXT_EVENT, onConditional);
+    return () => {
+      window.removeEventListener(EDIT_FIELD_EVENT, onEdit);
+      window.removeEventListener(OPEN_VARIABLES_EVENT, onVariables);
+      window.removeEventListener(OPEN_CONDITIONAL_TEXT_EVENT, onConditional);
+    };
   });
+
+  // Conditional text: a new one at the caret, or the one at `pos` of the editor in use.
+  function openConditional(pos: number | null) {
+    const ed = activeEditor as Editor | null;
+    const node = ed && pos !== null ? ed.state.doc.nodeAt(pos) : null;
+    conditionalEdit = ed && node?.type.name === 'conditionalText'
+      ? { pos: pos!, editor: ed, fields: { condition: node.attrs.condition, then: node.attrs.then, else: node.attrs.else } } : null;
+    conditionalOpen = true;
+  }
+
+  function applyConditional(fields: { condition: string; then: string; else: string }) {
+    if (conditionalEdit) conditionalEdit.editor.chain().focus().updateConditionalText(conditionalEdit.pos, fields).run();
+    else (activeEditor as Editor | null)?.chain().focus().insertConditionalText(fields).run();
+  }
+
+  function applyVariables(variables: UserVariable[]) {
+    const next: DocProperties = { ...docProps };
+    if (variables.length) next.variables = variables; else delete next.variables;
+    docProps = next;
+    saveDocProperties(next);
+  }
+
+  // Variable fields and conditional text show the document's variables as they change.
+  $effect(() => setVariables(docProps.variables, editor));
 
   // The title, author and file name fields show the document's values as they change.
   $effect(() => {
@@ -3220,6 +3264,9 @@
   <PdfExportDialog bind:open={pdfDialogOpen} {numPages} {currentPage} desktop={!!desktopPrintToPdf} onExport={exportPdfAs} />
   <PrintPreviewDialog bind:this={printDialog} bind:open={printOpen} {editor} {tick} pages={pageBoxes} {currentPage} busy={pdfBusy}
     onPrint={(s, pages) => void printNow(s, pages)} onLayout={previewLayout} />
+  <VariablesDialog bind:open={variablesOpen} variables={docProps.variables ?? []} onApply={applyVariables}
+    onInsert={(name) => (activeEditor as Editor | null)?.chain().focus().insertVariableField(name).run()} />
+  <ConditionalTextDialog bind:open={conditionalOpen} variables={docProps.variables ?? []} initial={conditionalEdit?.fields ?? null} onApply={applyConditional} />
   <DocPropertiesDialog bind:open={docPropsOpen} props={docProps} stats={docPropsOpen && editor ? { ...countText(editor.state.doc, 0, editor.state.doc.content.size), pages: numPages } : null} onApply={(p) => { docProps = p; saveDocProperties(p); }} />
   <CollabDialog bind:this={collabDialog} bind:open={collabOpen} bind:asking={collabAsking} bind:opening={collabOpening} bind:notice={collabNotice} bind:naming={collabNaming} view={sessionView}
     onStart={(name) => void startCollab(sessionApp, name)} onNamed={(name) => { collabNamed?.(name); collabNamed = null; }} onLeave={(c) => void leaveSession(c)} />

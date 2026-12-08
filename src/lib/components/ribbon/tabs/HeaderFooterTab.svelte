@@ -7,6 +7,7 @@
   import { anchored, captionClicks, clickOutside, closeMenu, isMenuOpen, toggleMenu } from '../menu.svelte';
   import { DOC_INFO_KINDS } from '../../../editor/extensions/docInfoField';
   import { docInfoLabel } from '../../toolbar/docInfoLabel';
+  import { openUserFieldDialog } from '../../../editor/extensions/userFields';
   import { clampHfDistance, DEFAULT_HF_DISTANCES, type HfDistances, type HfZone } from '../../../storage/headerFooter';
   import { lengthAttrs, readLength, withUnit } from '../../../i18n/lengthUnit.svelte';
   import { t } from '../../../i18n/i18n.svelte';
@@ -56,6 +57,9 @@
         {#each DOC_INFO_KINDS as kind (kind)}
           <button role="menuitem" onclick={() => { closeMenu(); editor?.chain().focus().insertDocInfoField(kind).run(); }}>{docInfoLabel(kind)}</button>
         {/each}
+        <hr />
+        <button role="menuitem" onclick={() => { closeMenu(); openUserFieldDialog('variables'); }}>{t().userFields.variables}</button>
+        <button role="menuitem" onclick={() => { closeMenu(); openUserFieldDialog('conditional'); }}>{t().userFields.conditional}</button>
       </div>
     {/if}
   </div>
