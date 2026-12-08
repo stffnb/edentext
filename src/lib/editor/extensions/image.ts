@@ -1084,9 +1084,11 @@ function behindTextPlugin(): Plugin {
           const hit = frameBehindPoint(view, event.clientX, event.clientY);
           if (!hit) return false;
           event.preventDefault();
-          // A text box tells its outline from its text by the element hit; a picture is its image.
+          // A handle resizes, crops or turns; a text box tells its outline from its text by
+          // the element hit; anywhere else on a picture is its image, which moves it.
           const frame = hit.closest('[data-wrap="through"]')!;
-          (frame.classList.contains('textbox-node') ? hit : frame.querySelector('img') ?? frame).dispatchEvent(new MouseEvent('mousedown', {
+          const own = hit.matches(HANDLE_SELECTOR) || frame.classList.contains('textbox-node');
+          (own ? hit : frame.querySelector('img') ?? frame).dispatchEvent(new MouseEvent('mousedown', {
             clientX: event.clientX, clientY: event.clientY, button: 0, cancelable: true, bubbles: true,
             shiftKey: event.shiftKey, altKey: event.altKey, ctrlKey: event.ctrlKey, metaKey: event.metaKey,
           }));
@@ -1103,12 +1105,19 @@ function behindTextPlugin(): Plugin {
   });
 }
 
+// A selected frame's handles show only while it is selected, and are its to take even
+// where text runs over them, as in both word processors.
+const HANDLE_SELECTOR = '.image-resize-handle, .image-rotate-handle';
+
 // The element hit in the topmost behind-text frame under the point, or null where text
 // painted over it covers the point — the elements above it are walked in paint order.
 // A shape's outline is an SVG path, and only it and the shape's text take the hit.
 function frameBehindPoint(view: EditorView, x: number, y: number): Element | null {
   const doc = view.dom.ownerDocument;
-  for (const el of doc.elementsFromPoint(x, y)) {
+  const hits = doc.elementsFromPoint(x, y);
+  const handle = hits.find(el => el.matches(HANDLE_SELECTOR) && el.closest('[data-wrap="through"]') && view.dom.contains(el));
+  if (handle) return handle;
+  for (const el of hits) {
     if (el.closest('[data-wrap="through"]') && view.dom.contains(el)) return el;
     if (el instanceof HTMLElement && textUnder(el, x, y)) return null;
   }

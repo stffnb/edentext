@@ -1673,6 +1673,38 @@ try {
   const dy = Math.round(movedBox.y - behindBox.y);
   check(Math.abs(dx - 60) <= 2 && Math.abs(dy - 40) <= 2,
     `a frame out of the flow is dragged by its own offsets (moved ${dx}/${dy}, wanted 60/40)`);
+  // Its handles crop and turn it in place: the press reaches the handle, not the move.
+  const behindAttrs = () => page.evaluate(() => {
+    const ed = document.querySelector('.tiptap').editor;
+    let a = null;
+    ed.state.doc.descendants((n) => { if (!a && n.type.name === 'image') a = n.attrs; });
+    return { crop: a.crop?.r ?? 0, rot: a.rotation ?? 0, off: `${a.wrapOffset}/${a.wrapOffsetY}` };
+  });
+  const handleDrag = async (handle, by) => {
+    await page.evaluate(() => document.querySelector('.image-node').scrollIntoView({ block: 'center' }));
+    const b = await page.locator(`.image-node ${handle}`).boundingBox();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width / 2 + by.x, b.y + b.height / 2 + by.y, { steps: 4 });
+    await page.mouse.up();
+    await settle(page, true);
+  };
+  const pickBehind = (crop) => page.evaluate((crop) => {
+    const ed = document.querySelector('.tiptap').editor;
+    let at = -1;
+    ed.state.doc.descendants((n, p) => { if (at < 0 && n.type.name === 'image') at = p; });
+    ed.chain().focus().setNodeSelection(at).run();
+    if (crop !== !!ed.view.dom.querySelector('.image-cropping')) ed.commands.toggleCropMode();
+  }, crop);
+  const behindStart = await behindAttrs();
+  await pickBehind(true);
+  await handleDrag('.image-resize-e', { x: -30, y: 0 });
+  const behindCropped = await behindAttrs();
+  await pickBehind(false);
+  await handleDrag('.image-rotate-handle', { x: 60, y: 40 });
+  const behindTurned = await behindAttrs();
+  check(behindCropped.crop > 0.1 && behindCropped.off === behindStart.off && behindTurned.rot !== 0 && behindTurned.off === behindStart.off,
+    `a behind-text picture's handles crop and rotate it in place (crop ${behindCropped.crop}, ${behindTurned.rot}°, ${behindStart.off} → ${behindTurned.off})`);
 
   // A side float re-anchors on every line it is dragged across, and one undo takes the
   // whole drag back: a move kept out of the history left a copy at both ends.
