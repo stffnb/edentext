@@ -5080,7 +5080,7 @@ function resolveTextEffects(xml: string, mint: (styleXml: string) => void, prefi
     },
   );
   // A run whose only formatting is such an effect never got a span: give it one, up to
-  // the next real element — a tab/line-break/space, a bookmark marker, a reference field or
+  // the next real element — a tab/line-break/space, a bookmark marker, a field or
   // a comment's annotation inside the run rides along, or the text behind it would fall out of the
   // span and lose the effect.
   // The annotation block is tempered to its first close tag, and (?=[\s>]) keeps it off
@@ -5089,7 +5089,8 @@ function resolveTextEffects(xml: string, mint: (styleXml: string) => void, prefi
   const inline = `<text:(?:tab|line-break|s|bookmark-start|bookmark-end)\\b[^>]*/>`
     + `|<office:annotation(?=[\\s>])(?:(?!</office:annotation>)[\\s\\S])*</office:annotation>`
     + `|<office:annotation-end\\b[^>]*/>`
-    + `|<text:(?:bookmark|sequence|note|reference)-ref\\b[^>]*>[^<]*</text:(?:bookmark|sequence|note|reference)-ref>`;
+    // A field element (reference, caption number, date…) holding only its text; spans and links nest their own.
+    + `|<text:(?<fld>(?!span\\b|a\\b)[a-z-]+)\\b[^>]*>[^<]*</text:\\k<fld>>`;
   // The props never hold a tag, so a stray sentinel cannot pair across elements.
   out = out.replace(
     new RegExp(`${TEF}([^${TEF}<]+)${TEF}((?:[^<${TEF}]|${inline})*)(?:${TEF}${TEF})?`, 'g'),

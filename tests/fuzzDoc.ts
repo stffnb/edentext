@@ -227,8 +227,11 @@ function paragraph(r: Rng, indents = true, top = false): N {
   if (word && (!word[3] || [...word[2]].length === 1)) attrs.dropCap.length = [...word[1] + word[2]].length;
   if (maybe(r, 0.05)) bookmark(content);
   // A field typed into formatted text wears the run's formatting, as the text beside it does.
-  const runLook = () => (content[content.length - 1].marks ?? []).filter((m: N) => /^(bold|italic|underline|strike|textStyle)$/.test(m.type));
-  if (bmNames.length && maybe(r, 0.05)) body.push({ ...crossRef(r), marks: runLook() });
+  const runLook = () => {
+    const marks = (content[content.length - 1].marks ?? []).filter((m: N) => /^(bold|italic|underline|strike|textStyle)$/.test(m.type));
+    return marks.length ? { marks } : {};
+  };
+  if (bmNames.length && maybe(r, 0.05)) body.push({ ...crossRef(r), ...runLook() });
   if (maybe(r, 0.05)) {
     content[content.length - 1].marks = [...(content[content.length - 1].marks ?? []),
       { type: 'comment', attrs: { id: `c${++commentSeq}`, author: 'Fuzz Author',
@@ -242,7 +245,7 @@ function paragraph(r: Rng, indents = true, top = false): N {
   if (maybe(r, 0.04)) {
     const category = pick(r, ['figure', 'table'] as const);
     seqCounters[category] = (seqCounters[category] ?? 0) + 1;
-    body.push({ type: 'sequenceField', marks: runLook(),
+    body.push({ type: 'sequenceField', ...runLook(),
       attrs: { category, format: pick(r, ['1', 'a', 'A', 'i', 'I']), number: seqCounters[category] } });
   }
   if (maybe(r, 0.04)) {
