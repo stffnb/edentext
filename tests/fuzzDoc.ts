@@ -3,6 +3,7 @@ import {
   DEFAULT_TABLE_LOOK, TABLE_REGIONS, builtinTableStyles, resolveTableCell, tableLookAttr,
 } from '../src/lib/styles/tableStyles';
 import { PICTURE_SHADOW } from '../src/lib/utils/pictureLook';
+import { letters } from '../src/lib/editor/extensions/dropCap';
 
 type N = any;
 export type Rng = () => number;
@@ -251,7 +252,7 @@ function paragraph(r: Rng, indents = true, top = false): N {
   // A first word of one letter, or one running to the paragraph's end or a line break, is
   // a cap of that many letters: Word's framed letters cannot tell the two apart.
   const word = attrs?.dropCap?.length === 0 ? /^(\s*)(\S+)(\s?)/u.exec(content[0].text) : null;
-  if (word && (!word[3] || [...word[2]].length === 1)) attrs.dropCap.length = [...word[1] + word[2]].length;
+  if (word && (!word[3] || letters(word[2]).length === 1)) attrs.dropCap.length = letters(word[1] + word[2]).length;
   if (maybe(r, 0.05)) bookmark(content);
   // A field typed into formatted text wears the run's formatting, as the text beside it does.
   const runLook = () => {

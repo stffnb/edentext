@@ -22,7 +22,7 @@ import { MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
 import { cropOf, fitInlineImage, framePx, stackRank, wrapGap, wrapGapAttr, type ColorMode, type WrapGap } from '../editor/extensions/image';
 import { TEXTBOX_PADDING_CM, boxTextWidthCm } from '../editor/extensions/textBox';
-import { normalizeDropCap, type DropCap } from '../editor/extensions/dropCap';
+import { letters, normalizeDropCap, type DropCap } from '../editor/extensions/dropCap';
 import { formatTabStops } from '../editor/extensions/tabStops';
 import { normalizeTextScale, type CapsMode, type LineStyle, type Relief } from '../editor/extensions/textEffects';
 import { builtinTableStyles, parseTableLook, resolveTableCell, tableLookAttr } from '../styles/tableStyles';
@@ -933,7 +933,7 @@ function mergeDropCaps(children: Element[]): Element[] {
     }
     // Letters up to a space are the whole word, which a cap of letters cannot say otherwise.
     const after = Array.from(next.getElementsByTagNameNS(W, 't'), (t) => t.textContent ?? '').join('').slice(text.length);
-    const chars = [...text].length;
+    const chars = letters(text).length;
     const space = Number(frame.getAttributeNS(W, 'hSpace'));
     const cap = normalizeDropCap({ lines: Number(frame.getAttributeNS(W, 'lines') ?? 3), length: chars > 1 && /^\s/.test(after) ? 0 : chars,
       distance: space > 0 ? twipCm(space) : 0, style: style || null });

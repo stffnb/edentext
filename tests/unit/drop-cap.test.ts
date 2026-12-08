@@ -18,6 +18,9 @@ const doc: N = { type: 'doc', content: [
   para('Whole word sunk over two lines.', { lines: 2, length: 0, distance: 0, style: 'Initial' }),
   { type: 'bulletList', content: [{ type: 'listItem', content: [para('Item with a cap.', { lines: 2, length: 2, distance: 0, style: null })] }] },
   { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [para('Cell with a cap.', { lines: 4, length: 1, distance: 0.1, style: null })] }] }] },
+  // one letter of several code points: a skin-toned emoji, a letter with its combining accent
+  para('👍🏽 thumbs up over two lines.', { lines: 2, length: 1, distance: 0, style: null }),
+  para('e\u0301tude, accented apart.', { lines: 2, length: 2, distance: 0, style: null }),
   para('No cap here.'),
 ] };
 const caps = (blocks: N[]): unknown[] => {
@@ -45,7 +48,7 @@ describe('drop caps', () => {
   it('round-trip through DOCX as a framed paragraph of its own', async () => {
     const bytes = await buildDocx(doc, margins, 'portrait', undefined, null, 'A4', sheet);
     const xml = strFromU8(unzipSync(bytes)['word/document.xml']);
-    expect(xml.match(/<w:framePr [^>]*w:dropCap="drop"/g)?.length).toBe(4);
+    expect(xml.match(/<w:framePr [^>]*w:dropCap="drop"/g)?.length).toBe(6);
     const back = importDocx(bytes);
     expect(caps(back.content.content)).toEqual(want);
     expect(back.styles!.character['Initial']).toBeTruthy();
@@ -65,6 +68,8 @@ describe('drop caps', () => {
     e.commands.setTextSelection(3);
     e.commands.setDropCap(null);
     expect(e.view.dom.querySelector('.drop-cap')).toBeNull();
+    e.commands.setContent({ type: 'doc', content: [para('👍🏽 up', { lines: 2, length: 1, distance: 0, style: null })] });
+    expect(e.view.dom.querySelector('.drop-cap')?.textContent).toBe('👍🏽');
     e.destroy();
   });
 });

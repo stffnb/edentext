@@ -32,10 +32,16 @@ export function normalizeDropCap(v: unknown): DropCap | null {
   return { lines: Math.min(MAX_DROP_LINES, lines), length, distance: Math.round(distance * 1000) / 1000, style };
 }
 
+// The letters of `text` as a reader counts them: an emoji with its skin tone, a letter
+// with its accent are one (a cap cutting one in two draws both halves broken).
+export function letters(text: string): string[] {
+  return Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text), (g) => g.segment);
+}
+
 // How many characters of `text` the cap takes: its length, or the first word.
 export function dropCapChars(text: string, cap: DropCap): number {
-  // `length` counts characters, the result UTF-16 units: an astral letter is two of them.
-  if (cap.length > 0) return [...text].slice(0, cap.length).join('').length;
+  // `length` counts letters, the result UTF-16 units: an astral letter is two of them.
+  if (cap.length > 0) return letters(text).slice(0, cap.length).join('').length;
   const m = /^\s*\S+/u.exec(text);
   return m ? m[0].length : 0;
 }
@@ -125,7 +131,25 @@ export const DropCapExtension = Extension.create({
         init: (_, state) => { cache = new WeakMap(); return build(state.doc); },
         apply: (tr, old) => (tr.docChanged ? build(tr.doc) : old),
       },
-      props: { decorations: (state) => key.getState(state) },
+      props: {
+        decorations: (state) => key.getState(state),
+        // The browser deletes nothing across the cap's float (probed in Chromium): Backspace
+        // and Delete take the letter beside the caret themselves, a whole one.
+        handleKeyDown: (view, event) => {
+          const back = event.key === 'Backspace';
+          if ((!back && event.key !== 'Delete') || event.ctrlKey || event.metaKey || event.altKey) return false;
+          const { selection } = view.state;
+          const cap = normalizeDropCap(selection.$from.parent.attrs.dropCap);
+          if (!selection.empty || !cap) return false;
+          const lead = leadingText(selection.$from.parent);
+          const n = dropCapChars(lead, cap), off = selection.$from.parentOffset;
+          if (back ? off === 0 || off > n : off >= n) return false;
+          const size = back ? letters(lead.slice(0, off)).at(-1)!.length : letters(lead.slice(off))[0].length;
+          const from = back ? selection.from - size : selection.from;
+          view.dispatch(view.state.tr.delete(from, from + size).scrollIntoView());
+          return true;
+        },
+      },
     })];
   },
 });
