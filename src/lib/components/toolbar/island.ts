@@ -94,7 +94,9 @@ export function keepInView(node: HTMLElement, _at?: unknown) {
     const down = belowChrome(node, r);
     if (shift || down) node.style.translate = `${shift / zoomOf(node)}px ${down / zoomOf(node)}px`;
   }
+  // Once more a frame after a resize: the page's own layout settles after the event.
+  const resized = () => { place(); requestAnimationFrame(place); };
   place();
-  window.addEventListener('resize', place);
-  return { update: place, destroy() { window.removeEventListener('resize', place); } };
+  window.addEventListener('resize', resized);
+  return { update: place, destroy() { window.removeEventListener('resize', resized); } };
 }

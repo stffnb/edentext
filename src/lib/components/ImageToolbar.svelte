@@ -3,6 +3,9 @@
   import type { WrapMode } from '../editor/extensions/image';
   import FrameMenus from './toolbar/FrameMenus.svelte';
   import WrapMenu from './toolbar/WrapMenu.svelte';
+  import IslandButton from './toolbar/IslandButton.svelte';
+  import { flipPicture, rotatePicture, selectedPicture } from './frameCommands';
+  import { isCropping } from '../editor/extensions/image';
   import { t } from '../i18n/i18n.svelte';
   import { keepInView } from './toolbar/island';
 
@@ -25,6 +28,9 @@
     wrapDist?: unknown;
     alt?: string;
   } = $props();
+
+  const pic = $derived(tick >= 0 ? selectedPicture(editor) : null);
+  const cropping = $derived(tick >= 0 && !!editor && isCropping(editor.state));
 </script>
 
 <div
@@ -38,6 +44,13 @@
 >
   <WrapMenu {editor} kind="picture" {wrap} {inFront} />
   <span class="it-sep"></span>
+  <IslandButton icon="crop" cmd="picture-cropMode" title={`${t().image.cropMode}: ${t().image.cropModeHint}`} active={cropping}
+    onclick={() => editor?.chain().focus().toggleCropMode().run()} />
+  <IslandButton icon="rotateLeft" cmd="picture-rotateLeft" title={t().image.rotateLeft} onclick={() => rotatePicture(editor, -90)} />
+  <IslandButton icon="rotateRight" cmd="picture-rotateRight" title={t().image.rotateRight} onclick={() => rotatePicture(editor, 90)} />
+  <IslandButton icon="flipHorizontal" cmd="picture-flipHorizontal" title={t().image.flipHorizontal} active={!!pic?.flipH} onclick={() => flipPicture(editor, 'flipH')} />
+  <IslandButton icon="flipVertical" cmd="picture-flipVertical" title={t().image.flipVertical} active={!!pic?.flipV} onclick={() => flipPicture(editor, 'flipV')} />
+  <span class="it-sep"></span>
   <FrameMenus {editor} {tick} kind="picture" {wrap} {wrapDist} {alt} />
 </div>
 
@@ -48,7 +61,9 @@
     transform: translateY(calc(-100% - 6px));
     z-index: 150;
     display: flex;
-    /* Wider than the window (a large interface size): it wraps rather than running off. */
+    /* One row, moved in from the window's edge (keepInView); wider than the window (a
+       large interface size) it wraps rather than running off. */
+    width: max-content;
     flex-wrap: wrap;
     max-width: calc(100vw / var(--zoomed, 1) - 16px);
     align-items: center;
