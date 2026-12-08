@@ -167,6 +167,8 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
 const INS = (text) => ({ type: 'text', text, marks: [{ type: 'insertion', attrs: { id: 'r1', author: 'Carl', date: '2026-11-01T00:00:00Z' } }] });
 const REVISED = [P('Before.'), { type: 'paragraph', content: [{ type: 'text', text: 'The quick ' }, INS('brown fox '), { type: 'text', text: 'jumps.' }] }, P('After.')];
 const COMMENT = { type: 'comment', attrs: { id: 'c1', author: 'Carl', text: 'Why brown?', replies: [], date: '2026-11-01T00:00:00Z', resolved: false } };
+const THREAD = { ...COMMENT, attrs: { ...COMMENT.attrs, replies: [{ author: 'Anna', text: 'One', date: '2026-11-02T00:00:00Z' }, { author: 'Ben', text: 'Two', date: '2026-11-02T00:00:00Z' }] } };
+const THREADED = [P('Before.'), { type: 'paragraph', content: [{ type: 'text', text: 'The quick ' }, { type: 'text', text: 'brown', marks: [THREAD] }, { type: 'text', text: ' fox.' }] }];
 const COMMENTED = [P('Before.'), { type: 'paragraph', content: [{ type: 'text', text: 'The quick ' }, { type: 'text', text: 'brown', marks: [COMMENT] }, { type: 'text', text: ' fox.' }] }];
 
 // B types "Zed" after "lazy " unless said otherwise. `keep`: the strings that must stay
@@ -240,7 +242,9 @@ const CASES = [
   { name: 'A accepts a change, B types in it', doc: REVISED, a: 'h.ed.commands.acceptRevision("r1")', b: 'h.type(h.at("brown ", 6), "Zed")', keep: ['brown Zed'], want: ok },
   { name: 'A rejects a change, B types in it', doc: REVISED, a: 'h.ed.commands.rejectRevision("r1")', b: 'h.type(h.at("brown ", 6), "Zed")', keep: ['Zed'], want: ok },
   { name: 'A accepts all, B records a new one', doc: REVISED, recordB: true, a: 'h.ed.commands.acceptRevisions(true)', b: 'h.type(h.at("After"), "Zed ")', keep: ['Zed After'], want: ok },
-  { name: 'A deletes a comment, B answers it', doc: COMMENTED, a: 'h.ed.commands.removeComment("c1")', b: 'h.ed.commands.replyToComment("c1", { author: "Ben", text: "Because" })', keep: [], want: red('undo') },
+  { name: 'A edits an answer, B deletes the other', doc: THREADED, a: 'h.ed.commands.editCommentReply("c1", 0, "Uno")', b: 'h.ed.commands.removeCommentReply("c1", 1)', keep: [], want: red('undo') },
+  { name: 'A resolves a comment, B types in it', doc: THREADED, a: 'h.ed.commands.resolveComments(["c1"], true)', b: 'h.type(h.at("brown", 2), "Zed")', keep: ['brZedown'], want: ok },
+  { name: 'A deletes a comment, B answers it', doc: COMMENTED, a: 'h.ed.commands.removeComment("c1")', b: 'h.ed.commands.replyToComment("c1", { author: "Ben", text: "Because" })', keep: [], want: ok },
 
   // Derived content: the TOC's rows, the notes' numbers.
   { name: 'A updates the TOC, B edits a heading', doc: [{ type: 'tableOfContents', attrs: { index: 'toc', entries: [{ text: 'Alpha', level: 1, page: 1 }, { text: 'Old', level: 1, page: 1 }] } }, H('Alpha'), P('Text.'), H('Beta')],

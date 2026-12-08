@@ -2,6 +2,7 @@ import { Mark, mergeAttributes } from '@tiptap/core';
 import type { Node as PMNode, Mark as PMMark } from '@tiptap/pm/model';
 import { Plugin, PluginKey, TextSelection, type EditorState, type SelectionBookmark, type Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { authorColor, authorColors } from '../authorColors';
 import { highlightPlugin } from './highlights';
 import { wordRangeAt } from './spellCheck';
@@ -55,6 +56,52 @@ export function commentDraft(state: EditorState): CommentDraft | null {
 
 function commentMarks(marks: readonly PMMark[]): PMMark[] {
   return marks.filter((m) => m.type.name === 'comment' && typeof m.attrs.id === 'string' && m.attrs.id);
+}
+
+// A shared session keys a mark by its attrs, so two clients changing one comment at once leave
+// a mark per version on its text. They become one: every answer of both (an answer edited on
+// one side by author and date, the longer text kept), the longer body, resolved if either was.
+export function mergeCommentVersions(tr: Transaction): boolean {
+  const versions = new Map<string, Map<string, PMMark>>();
+  tr.doc.descendants((node) => {
+    if (!node.isText) return true;
+    for (const m of commentMarks(node.marks)) {
+      const id = m.attrs.id as string;
+      if (!versions.has(id)) versions.set(id, new Map());
+      versions.get(id)!.set(JSON.stringify(m.attrs), m);
+    }
+    return false;
+  });
+  const longer = (a: string, b: string) => (b.length > a.length || (b.length === a.length && b > a) ? b : a);
+  const merged = new Map<string, PMMark>();
+  for (const [id, byJson] of versions) {
+    if (byJson.size < 2) continue;
+    const all = [...byJson.keys()].sort().map((k) => byJson.get(k)!);
+    const replies = new Map<string, CommentReply>();
+    for (const r of all.flatMap((m) => repliesOf(m.attrs.replies))) {
+      const key = `${r.author}\n${r.date}`;
+      const had = replies.get(key);
+      replies.set(key, had ? { ...had, text: longer(had.text, r.text) } : r);
+    }
+    merged.set(id, all[0].type.create({
+      ...all[0].attrs,
+      text: all.map((m) => String(m.attrs.text ?? '')).reduce(longer),
+      replies: [...replies.values()].sort((a, b) => a.date.localeCompare(b.date) || a.author.localeCompare(b.author)),
+      resolved: all.some((m) => m.attrs.resolved === true),
+    }));
+  }
+  if (!merged.size) return false;
+  const doc = tr.doc;
+  doc.descendants((node, pos) => {
+    if (!node.isText) return true;
+    for (const m of commentMarks(node.marks)) {
+      const to = merged.get(m.attrs.id as string);
+      if (to && !m.eq(to)) tr.removeMark(pos, pos + node.nodeSize, m);
+      if (to) tr.addMark(pos, pos + node.nodeSize, to);
+    }
+    return false;
+  });
+  return true;
 }
 
 // The card last chosen: comments over one text cannot be told apart by the selection.
@@ -336,6 +383,14 @@ export const Comment = Mark.create({
   addProseMirrorPlugins() {
     let cache: { doc: PMNode; id: string | null; set: DecorationSet } | null = null;
     return [
+      new Plugin({
+        key: new PluginKey('commentVersions'),
+        appendTransaction: (trs, _old, state) => {
+          if (!trs.some((t) => t.docChanged && t.getMeta(ySyncPluginKey))) return null;
+          const tr = state.tr;
+          return mergeCommentVersions(tr) ? tr : null;
+        },
+      }),
       new Plugin<SelectionBookmark | null>({
         key: draftKey,
         state: {

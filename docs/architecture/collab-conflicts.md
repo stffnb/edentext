@@ -164,7 +164,7 @@ leaves both at B's doc alone (in the B's undo rows, B's undo takes its last step
 | widens a column | inserts one | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | – |
 | sorts the table | types in a cell | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | kept ✗ |
 | accepts / rejects a change, accepts all | types in it / records | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | – |
-| deletes a comment | answers it | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | accepted |
+| deletes a comment / edits an answer / resolves it | answers it / deletes another / types in it | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ / ✗ / ✓ | undo ✗ / – / – |
 | updates the TOC | edits a heading | ✓ | ✓ | ✓ | ✓ | ~ | ✗ | accepted |
 | adds the document's first footnote | adds one before it | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | clean, kept, quiet ✗ |
 | adds a footnote (one exists) | adds one before it | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | quiet, undo ✗ |
@@ -173,8 +173,8 @@ leaves both at B's doc alone (in the B's undo rows, B's undo takes its last step
 
 - **Delete vs typing** (paragraph, row, column, table, typing over a selection that ends in it): the
   deletion was meant; B's caret lands in the next block, which shows it. A's undo restores the old content without B's typing.
-- **Comment deleted vs answered:** the comment comes back with the answer (no text lost; A's deletion
-  is undone). A's undo then adds the comment a second time over it; deleting again works.
+- **One comment changed on both sides:** a mark per version is left on its text, which the comment
+  plugin merges (`mergeCommentVersions`): every answer kept, so a deleted one or comment comes back.
 - **TOC:** the index shows the heading as it was when A updated, as it would alone; an
   update still running when B's edit arrives takes it in (one more update, so quiet varies).
   An index update is off the undo stack alone too.

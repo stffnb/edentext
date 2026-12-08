@@ -4,6 +4,7 @@ import * as Y from 'yjs';
 import { extensions } from '../../src/lib/editor/extensions';
 import { attachYjsUndo, type YjsUndo } from '../../src/lib/editor/undoYjs';
 import { StateStep } from '../../src/lib/editor/extensions/stateHistory';
+import { commentRanges, comments } from '../../src/lib/editor/extensions/comment';
 
 // Concurrent edits that need the plugins' repairs (a ragged table, two note sections,
 // notes out of anchor order), relayed in a random order: every client ends with the same
@@ -399,6 +400,40 @@ describe('marks on a node in a shared doc', () => {
         expect(sizes(x.ed)).toEqual(got);
         expect(x.ydoc.getXmlFragment('body').toString()).toBe(a.ydoc.getXmlFragment('body').toString());
         expect(JSON.stringify(x.ed.getJSON())).toBe(JSON.stringify(a.ed.getJSON()));
+      }
+    });
+  }
+});
+
+// Both clients change one comment at once: the shared doc holds a mark per version, which
+// the comment plugin merges into one on every client, each answer of both kept.
+const THREAD = { id: 'c1', author: 'Carl', date: '2026-11-01T00:00:00Z', text: 'Why?', resolved: false,
+  replies: [{ author: 'Anna', date: '2026-11-02T00:00:00Z', text: 'One' }] };
+const COMMENT_CASES: { name: string; a: (ed: Editor) => void; b: (ed: Editor) => void; replies: string[]; resolved?: boolean }[] = [
+  { name: 'both answer', a: (ed) => ed.commands.replyToComment('c1', { author: 'A', text: 'From A' }),
+    b: (ed) => ed.commands.replyToComment('c1', { author: 'B', text: 'From B' }), replies: ['One', 'From A', 'From B'] },
+  { name: 'one resolves, one answers', a: (ed) => ed.commands.resolveComments(['c1'], true),
+    b: (ed) => ed.commands.replyToComment('c1', { author: 'B', text: 'From B' }), replies: ['One', 'From B'], resolved: true },
+  { name: 'one edits the answer, one deletes it', a: (ed) => ed.commands.editCommentReply('c1', 0, 'One more'),
+    b: (ed) => ed.commands.removeCommentReply('c1', 0), replies: ['One more'] },
+];
+
+describe('one comment changed by two clients at once', () => {
+  for (const c of COMMENT_CASES) {
+    it(`merges: ${c.name}`, async () => {
+      let s = 5;
+      const rnd = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
+      const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hello ' }, { type: 'text', text: 'world', marks: [{ type: 'comment', attrs: THREAD }] }] }] };
+      const cs = clients(2, doc);
+      c.a(cs[0].ed);
+      c.b(cs[1].ed);
+      await relay(cs, rnd);
+      for (const x of cs) {
+        const list = comments(x.ed.state.doc);
+        expect(commentRanges(x.ed.state.doc)).toHaveLength(1);
+        expect(list[0].replies.map((r) => r.text).sort()).toEqual([...c.replies].sort());
+        expect(list[0].resolved).toBe(c.resolved ?? false);
+        expect(JSON.stringify(x.ed.getJSON())).toBe(JSON.stringify(cs[0].ed.getJSON()));
       }
     });
   }
