@@ -193,7 +193,7 @@ const SCHEMA: Record<string, Entry> = {
   // A group is placed as a picture is: its attrs are the picture's, reached once the group is.
   ...Object.fromEntries(['src', 'alt', 'width', 'height', 'rotation', 'flipH', 'flipV', 'wrap', 'wrapOffset', 'wrapOffsetY', 'wrapDist',
     'anchorPage', 'wrapAlign', 'crop', 'colorMode', 'border', 'opacity', 'brightness', 'contrast', 'shadow', 'vAlign', 'wrapFromPage',
-    'wrapFromBody', 'wrapFromCarrier', 'zIndex', 'inFront'].map((k) => [`frameGroup.${k}`, na('a group\'s placement, a picture\'s attrs; see frameGroup')])),
+    'wrapFromBody', 'wrapFromCarrier', 'zIndex', 'inFront', 'object', 'chart'].map((k) => [`frameGroup.${k}`, na('a group\'s placement, a picture\'s attrs; see frameGroup')])),
   'textBox.wrapDist': same('image.wrapDist'),
   'textBox.wrapAlign': same('image.wrapAlign'),
   'textBox.paddingCm': check(box('padding: 0.5cm'), attr('textBox', 'paddingCm', 0.5)),
