@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { parseSources, parseSourcePaste } from '../../src/lib/utils/bibImport';
 import { latexToText, parseBibtex, toBibtex } from '../../src/lib/utils/bibtex';
 import { ODF_BIB_FIELDS } from '../../src/lib/editor/extensions/bibliographyEntry';
+import { loadSourceLibrary, mergeSources, saveSourceLibrary, searchSources } from '../../src/lib/storage/sourceLibrary';
 
 const BIB = String.raw`
 @string{ tug = "TeX Users Group" }
@@ -133,5 +134,31 @@ describe('bibliography import', () => {
       expect([want, 'misc', 'inproceedings']).toContain(back[i].type);
       expect(back[i].fields).toMatchObject(sources[i].fields);
     }
+  });
+});
+
+describe('source library', () => {
+  const a = { identifier: 'k', type: 'book', fields: { title: 'A' } };
+  const b = { identifier: 'k', type: 'book', fields: { title: 'B' } };
+
+  it('merges an import without overwriting, and twice adds nothing', () => {
+    const once = mergeSources([a], [a, b]);
+    expect(once).toEqual({ list: [a, { ...b, identifier: 'kb' }], added: 1 });
+    expect(mergeSources(once.list, [a, b]).added).toBe(0);
+  });
+
+  it('keeps what it stores across a reload, dropping fields ODF has no name for', () => {
+    localStorage.clear();
+    saveSourceLibrary([{ identifier: 'x', type: 'nonsense', fields: { title: 'T', doi: '10.1/2' } }]);
+    expect(loadSourceLibrary()).toEqual([{ identifier: 'x', type: 'misc', fields: { title: 'T' } }]);
+    saveSourceLibrary([]);
+    expect(localStorage.getItem('edentext-source-library')).toBeNull();
+  });
+
+  it('finds a record by every word of the query', () => {
+    const list = parseSources(BIB)!;
+    expect(searchSources(list, 'knuth 1984').map((s) => s.identifier)).toEqual(['knuth84']);
+    expect(searchSources(list, 'WIEN').map((s) => s.identifier)).toEqual(['beet']);
+    expect(searchSources(list, '')).toHaveLength(3);
   });
 });

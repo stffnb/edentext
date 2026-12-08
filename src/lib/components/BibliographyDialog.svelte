@@ -3,11 +3,12 @@
   import { BIB_COMMON_TYPES, BIB_FIELDS, bibRowText, bibSources, bibliographyEntries, type BibSource } from '../editor/extensions/bibliographyEntry';
   import { untrack } from 'svelte';
   import { t } from '../i18n/i18n.svelte';
+  import { librarySources } from '../storage/sourceLibrary.svelte';
 
   // LibreOffice's Insert ▸ Bibliography Entry: a short name identifying the source, its
-  // type and its fields. The record rides the citation itself, so there is no database:
-  // the sources offered are the ones the document cites, and a source changed here
-  // changes in every citation of it. With `editPos` the citation there is edited.
+  // type and its fields. The record rides the citation itself: the sources offered are the
+  // ones the document cites, then the library's (`sourceLibrary.svelte.ts`), and a source
+  // changed here changes in every citation of it. With `editPos` the citation there is edited.
   let { open = $bindable(false), editor, editPos = null }: { open?: boolean; editor: Editor | null; editPos?: number | null } = $props();
 
   let dialogEl = $state<HTMLDialogElement | null>(null);
@@ -39,12 +40,14 @@
 
   function pick(id: string) {
     picked = id;
-    const source = sources.find((s) => s.identifier === id);
+    const source = sources.find((s) => s.identifier === id) ?? fromLibrary.find((s) => s.identifier === id);
     identifier = source?.identifier ?? '';
     type = source?.type ?? 'book';
     fields = { ...(source?.fields ?? {}) };
   }
 
+  // The library's sources the document does not cite yet.
+  const fromLibrary = $derived(librarySources().filter((l) => !sources.some((s) => s.identifier === l.identifier)));
   const preview = $derived(bibRowText({ identifier: identifier || '…', type, fields }));
   // A short name the document already cites: the new citation cites that source.
   const known = $derived(sources.some((s) => s.identifier === identifier.trim()));
@@ -72,12 +75,21 @@
   <div class="body">
     <h2>{edited !== null ? t().bibliography.editTitle : t().bibliography.title}</h2>
 
-    {#if edited === null && sources.length}
+    {#if edited === null && (sources.length || fromLibrary.length)}
       <label class="row">
         <span>{t().bibliography.source}</span>
         <select value={picked} onchange={(e) => pick(e.currentTarget.value)}>
           <option value="">{t().bibliography.newSource}</option>
-          {#each sources as s (s.identifier)}<option value={s.identifier}>{s.identifier}</option>{/each}
+          {#if sources.length}
+            <optgroup label={t().bibliography.inDocument}>
+              {#each sources as s (s.identifier)}<option value={s.identifier}>{s.identifier}</option>{/each}
+            </optgroup>
+          {/if}
+          {#if fromLibrary.length}
+            <optgroup label={t().bibliography.library}>
+              {#each fromLibrary as s (s.identifier)}<option value={s.identifier}>{s.identifier}</option>{/each}
+            </optgroup>
+          {/if}
         </select>
       </label>
     {/if}
@@ -90,6 +102,7 @@
     <label class="row">
       <span>{t().bibliography.type}</span>
       <select bind:value={type}>
+        {#if !(BIB_COMMON_TYPES as readonly string[]).includes(type)}<option value={type}>{type}</option>{/if}
         {#each BIB_COMMON_TYPES as k}<option value={k}>{t().bibliography.types[k]}</option>{/each}
       </select>
     </label>

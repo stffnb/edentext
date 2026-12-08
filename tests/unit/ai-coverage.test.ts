@@ -515,6 +515,7 @@ const RIBBON: Record<string, Entry> = {
   headingNumbering: check(['set_style', { name: 'Heading 1', heading_numbers: '1.1' }], () => true, '<h1>Title</h1>'),
   footnote: same('noteRef'), endnote: same('noteRef.kind'), noteOptions: check(page({ footnote_numbers: 'a' }), () => noteSettings().footnote.numFormat === 'a'),
   citation: same('bibliographyEntry'), citationStyle: same('bibliographyEntry'), manageSources: same('bibliographyEntry'),
+  importSources: na('reads reference-manager files into the app\'s source library, which is no part of the document'),
   caption: same('sequenceField'), indexEntry: same('indexEntry'),
   thesaurus: na('the model knows synonyms itself'), wordCount: na('the model reads the text and the page count'),
   accessibilityCheck: todo('the accessibility check (utils/accessibility.ts); no tool reads its findings yet, the model sees alt text, headings and tables itself'),
