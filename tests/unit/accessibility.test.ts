@@ -4,12 +4,17 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { Editor } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
 import { checkAccessibility, contrastRatio, fixTransaction, type A11yContext, type A11yKind } from '../../src/lib/utils/accessibility';
-import { readabilityOf, syllables } from '../../src/lib/utils/readability';
+import { documentReadability, readabilityOf, syllables, textBlocks } from '../../src/lib/utils/readability';
+import { readabilityRows } from '../../src/lib/components/readabilityRows';
+import { genDoc, mulberry32 } from '../fuzzDoc';
 
 const OK: A11yContext = { title: 'A title', language: 'en' };
 const TABLE = (head = '') => `<table${head}><tr><td><p>Name</p></td><td><p>Age</p></td></tr><tr><td><p>Ada</p></td><td><p>36</p></td></tr></table>`;
 const PIC = 'data:image/png;base64,AA==';
 const LONG = `<p>${'word '.repeat(520)}</p>`;
+
+// jsdom has no ResizeObserver; a text box's view fits its frame with one.
+globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
 
 let editors: Editor[] = [];
 afterEach(() => { editors.forEach((e) => e.destroy()); editors = []; });
@@ -97,5 +102,38 @@ describe('readability', () => {
 
   it('takes a paragraph without a full stop as a sentence', () => {
     expect(readabilityOf(['A heading', 'One. Two!', ''], 'en').sentences).toBe(3);
+  });
+});
+
+// Over generated documents both never throw and agree with themselves: every finding lies in
+// the document, a fix leaves a valid one with fewer findings of its kind, the counts add up.
+describe('over generated documents', () => {
+  const CTX: A11yContext[] = [OK, { title: '', language: '' }, { title: 'T', language: 'de', pageColor: '#000000' }];
+  it.each(Array.from({ length: 12 }, (_, i) => i + 1))('seed %i', (seed) => {
+    const e = make('');
+    const doc = e.schema.nodeFromJSON(genDoc(mulberry32(seed)));
+    e.view.dispatch(e.state.tr.replaceWith(0, e.state.doc.content.size, doc.content));
+    for (const ctx of CTX) {
+      const found = checkAccessibility(e.state.doc, ctx);
+      for (const f of found) {
+        expect(0 <= f.from && f.from <= f.to && f.to <= e.state.doc.content.size).toBe(true);
+        if (!f.fix || f.fix === 'title') continue;
+        const tr = fixTransaction(e.state, f, 'Alt');
+        if (!tr) continue;
+        const after = e.state.apply(tr).doc;
+        after.check();
+        const count = (d: typeof after) => checkAccessibility(d, ctx).filter((x) => x.kind === f.kind).length;
+        expect(count(after)).toBeLessThan(count(e.state.doc));
+      }
+    }
+    const blocks = textBlocks(e.state.doc);
+    for (const lang of ['en', 'de', 'zh', 'ar', '']) {
+      const r = documentReadability(e.state.doc, lang);
+      expect(r).toEqual(readabilityOf(blocks, lang));
+      expect(r.words === 0 ? r.sentences === 0 : r.sentences >= 1).toBe(true);
+      expect(Number.isFinite(r.wordsPerSentence)).toBe(true);
+      if (r.score != null) expect(r.score >= 0 && r.score <= 100).toBe(true);
+      expect(readabilityRows(e.state.doc, lang).every((row) => row.label && row.value)).toBe(true);
+    }
   });
 });
