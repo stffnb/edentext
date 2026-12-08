@@ -600,4 +600,31 @@ describe('a reply\'s direct changes', () => {
     changes.destroy();
     editor.destroy();
   });
+
+  // Two replies, settled in either order and either way: each takes back its own only.
+  it.each([['undo', 'undo'], ['undo', 'keep'], ['keep', 'undo']] as const)('settles two replies apart: first %s, second %s', (first, second) => {
+    for (const order of [['r1', 'r2'], ['r2', 'r1']]) {
+      const editor = makeEditor('<p>One two</p><table><tr><td><p>a</p></td><td><p>b</p></td></tr></table><p>Last</p>');
+      const changes = new TurnChanges(editor);
+      const reply = (id: string, name: string, args: unknown) => {
+        changes.begin(id);
+        expect(runTool(turn(editor), call(name, args)).result).toBe('ok');
+        changes.end();
+      };
+      reply('r1', 'table', { paragraph: 2, action: 'delete_column' });
+      reply('r2', 'add_comment', { paragraph: 3, text: 'Why?' });
+      editor.commands.insertContentAt(1, 'New ');
+      const how = { r1: order[0] === 'r1' ? first : second, r2: order[0] === 'r1' ? second : first };
+      for (const id of order) {
+        const tr = editor.state.tr;
+        if (how[id as 'r1' | 'r2'] === 'undo') changes.undo(id, tr); else changes.keep(id);
+        if (tr.docChanged) editor.view.dispatch(tr);
+      }
+      expect(texts(editor).filter(Boolean)).toEqual(how.r1 === 'undo' ? ['New One two', 'a', 'b', 'Last'] : ['New One two', 'b', 'Last']);
+      expect(comments(editor.state.doc).length).toBe(how.r2 === 'undo' ? 0 : 1);
+      expect(changes.count('r1') + changes.count('r2')).toBe(0);
+      changes.destroy();
+      editor.destroy();
+    }
+  });
 });
