@@ -1267,7 +1267,7 @@ const el: Messages = {
     'Numbering 1.a.i': "Αρίθμηση 1.a.i",
     'Numbering with Bullets': "Αρίθμηση με κουκκίδες",
     'Diamond Bullets': "Κουκκίδες ρόμβου",
-    Checklist: 'Λίστα ελέγχου',
+    Checklist: 'Σημάδια ελέγχου',
   } as Record<string, string>,
   table: {
     editing: 'Επεξεργασία πίνακα',

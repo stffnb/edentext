@@ -1258,7 +1258,7 @@ const zhHant: Messages = {
     'Numbering 1.a.i': '編號 1.a.i',
     'Numbering with Bullets': '編號加項目符號',
     'Diamond Bullets': '菱形項目符號',
-    Checklist: '核取清單',
+    Checklist: '核取記號',
   } as Record<string, string>,
   table: {
     editing: '表格編輯',

@@ -1254,7 +1254,7 @@ const id: Messages = {
     'Numbering 1.a.i': 'Penomoran 1.a.i',
     'Numbering with Bullets': 'Penomoran dengan Poin',
     'Diamond Bullets': 'Poin Wajik',
-    Checklist: 'Daftar Periksa',
+    Checklist: 'Tanda Centang',
   },
   table: {
     editing: 'Pengeditan tabel',

@@ -1266,7 +1266,7 @@ const fr: Messages = {
     'Numbering 1.a.i': 'Numérotation 1.a.i',
     'Numbering with Bullets': 'Numérotation avec puces',
     'Diamond Bullets': 'Puces losange',
-    Checklist: 'Liste de contrôle',
+    Checklist: 'Coches',
   } as Record<string, string>,
   table: {
     editing: 'Modification du tableau',

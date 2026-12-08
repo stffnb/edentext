@@ -1267,7 +1267,7 @@ const uk: Messages = {
     'Numbering 1.a.i': 'Нумерація 1.a.i',
     'Numbering with Bullets': 'Нумерація з маркерами',
     'Diamond Bullets': 'Ромбоподібні маркери',
-    Checklist: 'Контрольний список',
+    Checklist: 'Позначки',
   } as Record<string, string>,
   table: {
     editing: 'Робота з таблицею',

@@ -1257,7 +1257,7 @@ const es: Messages = {
     'Numbering 1.a.i': 'Numeración 1.a.i',
     'Numbering with Bullets': 'Numeración con viñetas',
     'Diamond Bullets': 'Viñetas de rombo',
-    Checklist: 'Lista de comprobación',
+    Checklist: 'Marcas de verificación',
   } as Record<string, string>,
   table: {
     editing: 'Edición de la tabla',

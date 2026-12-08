@@ -1259,7 +1259,7 @@ const ja: Messages = {
     'Numbering 1.a.i': '段落番号 1.a.i',
     'Numbering with Bullets': '段落番号と行頭文字',
     'Diamond Bullets': 'ひし形の行頭文字',
-    Checklist: 'チェックリスト',
+    Checklist: 'チェック マーク',
   } as Record<string, string>,
   table: {
     editing: '表の編集',

@@ -1255,7 +1255,7 @@ const it: Messages = {
     'Numbering 1.a.i': 'Numerazione 1.a.i',
     'Numbering with Bullets': 'Numerazione con punti elenco',
     'Diamond Bullets': 'Punti elenco a rombo',
-    Checklist: 'Elenco di controllo',
+    Checklist: 'Segni di spunta',
   } as Record<string, string>,
   table: {
     editing: 'Modifica tabella',

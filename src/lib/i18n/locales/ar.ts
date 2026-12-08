@@ -1275,7 +1275,7 @@ const ar: Messages = {
     'Numbering 1.a.i': 'ترقيم 1.a.i',
     'Numbering with Bullets': 'ترقيم مع تعداد نقطي',
     'Diamond Bullets': 'تعداد نقطي بمعيّنات',
-    Checklist: 'قائمة تحقق',
+    Checklist: 'علامات صح',
   },
   table: {
     editing: 'تحرير الجدول',

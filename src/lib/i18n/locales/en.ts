@@ -1266,7 +1266,7 @@ const en = {
     'Numbering 1.a.i': 'Numbering 1.a.i',
     'Numbering with Bullets': 'Numbering with Bullets',
     'Diamond Bullets': 'Diamond Bullets',
-    Checklist: 'Checklist',
+    Checklist: 'Check Marks',
   } as Record<string, string>,
   table: {
     editing: 'Table editing',

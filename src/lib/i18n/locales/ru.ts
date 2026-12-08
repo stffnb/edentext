@@ -1267,7 +1267,7 @@ const ru: Messages = {
     'Numbering 1.a.i': 'Нумерация 1.a.i',
     'Numbering with Bullets': 'Нумерация с маркерами',
     'Diamond Bullets': 'Ромбовидные маркеры',
-    Checklist: 'Контрольный список',
+    Checklist: 'Галочки',
   } as Record<string, string>,
   table: {
     editing: 'Работа с таблицей',

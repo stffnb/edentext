@@ -1259,7 +1259,7 @@ const ko: Messages = {
     'Numbering 1.a.i': '번호 매기기 1.a.i',
     'Numbering with Bullets': '번호와 글머리 기호',
     'Diamond Bullets': '다이아몬드 글머리 기호',
-    Checklist: '체크리스트',
+    Checklist: '체크 표시',
   } as Record<string, string>,
   table: {
     editing: '표 편집',

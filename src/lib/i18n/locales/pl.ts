@@ -1272,7 +1272,7 @@ const pl: Messages = {
     'Numbering 1.a.i': 'Numerowanie 1.a.i',
     'Numbering with Bullets': 'Numerowanie z punktorami',
     'Diamond Bullets': 'Punktory rombowe',
-    Checklist: 'Lista kontrolna',
+    Checklist: 'Znaczniki wyboru',
   } as Record<string, string>,
   table: {
     editing: 'Edytowanie tabeli',

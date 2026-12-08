@@ -1258,7 +1258,7 @@ const de: Messages = {
     'Numbering 1.a.i': 'Nummerierung 1.a.i',
     'Numbering with Bullets': 'Nummerierung mit Aufzählungszeichen',
     'Diamond Bullets': 'Rauten-Aufzählung',
-    Checklist: 'Checkliste',
+    Checklist: 'Häkchen',
   } as Record<string, string>,
   table: {
     editing: 'Tabelle bearbeiten',
