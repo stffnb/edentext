@@ -455,7 +455,7 @@
     white-space: nowrap;
     cursor: pointer;
   }
-  .rb-check input { accent-color: var(--w-accent); cursor: pointer; }
+  .rb-check input { cursor: pointer; }
   .rb-col :global(.rb-small) { width: 100%; }
 
   .stat {

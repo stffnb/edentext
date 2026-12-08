@@ -788,7 +788,6 @@
   }
   .choice:hover { background: var(--w-hover); }
   .choice.on { border-color: var(--w-accent-fill); background: var(--w-accent-soft); }
-  .choice input { accent-color: var(--w-accent-fill); }
 
   /* A phone: the side bar becomes a row of tabs above the pane. */
   @media (max-width: 600px) {

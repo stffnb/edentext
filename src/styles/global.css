@@ -975,6 +975,9 @@ fieldset.read-gate:disabled label { opacity: 0.4; cursor: default; }
   white-space: nowrap;
   cursor: pointer;
 }
+/* Every check box and option button takes the ribbon's accent, as its pressed buttons do. */
+input[type='checkbox'],
+input[type='radio'] { accent-color: var(--w-accent-fill); }
 .island-menu .im-row input[type='checkbox'],
 .island-menu .im-row input[type='radio'] { accent-color: var(--color-primary); cursor: pointer; }
 
