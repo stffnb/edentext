@@ -819,10 +819,13 @@
 .paper .tiptap .frame-members > img.ProseMirror-separator {
   position: absolute;
 }
+/* Left to right in a right-to-left page too: there the enlarged picture of a crop would
+   overflow its box to the left and show the wrong part. */
 .paper .tiptap .image-crop {
   position: absolute;
   inset: 0;
   overflow: hidden;
+  direction: ltr;
 }
 .paper .tiptap .image-rotor img {
   width: 100%;
