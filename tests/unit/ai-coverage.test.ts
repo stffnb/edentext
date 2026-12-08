@@ -550,6 +550,8 @@ const RIBBON: Record<string, Entry> = {
   insertAbove: same('tableRow'), insertBelow: same('tableRow'),
   insertLeft: check(table('column_left', { cells: ['x', 'y'] }), (d) => first(d, 'tableRow')!.childCount === 3, TABLE), insertRight: same('insertLeft'),
   splitTable: check(['table', { paragraph: 3, action: 'split_table' }], (d) => { let n = 0; d.descendants((x) => { if (x.type.name === 'table') n++; }); return n === 2; }, TABLE),
+  drawTable: na('a pointer mode for drawing on the page; the assistant inserts and splits tables with its table tool'),
+  tableEraser: na('a pointer mode; the assistant merges cells with its table tool'),
   textToTable: na('the assistant writes the table itself and deletes the paragraphs it came from'), tableToText: check(table('to_text'), (d) => !first(d, 'table'), TABLE),
   mergeCells: same('tableCell.colspan'), splitCells: check([table('merge_right'), table('split')], (d) => first(d, 'tableRow')!.childCount === 2, TABLE),
   ...Object.fromEntries(['Top', 'Middle', 'Bottom'].flatMap((v) => ['Left', 'Center', 'Right'].map((h) => [`cellAlign-${v}${h}`, same('tableCell.verticalAlign')]))),

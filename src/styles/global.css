@@ -1190,6 +1190,10 @@ dialog h2 { cursor: move; user-select: none; touch-action: none; }
 /* Drawing a shape (components/shapeDraw.ts): a crosshair over the page, the dragged box
    and a hint at the window's top. */
 :root.shape-drawing .paper, :root.shape-drawing .paper * { cursor: crosshair !important; }
+/* Draw Table and the Eraser (components/tableDraw.svelte.ts). */
+:root.table-drawing .paper, :root.table-drawing .paper * { cursor: crosshair !important; }
+:root.table-erasing .paper, :root.table-erasing .paper * { cursor: cell !important; }
+.shape-draw-band.table-draw-line { border-style: solid; background: none; }
 .shape-draw-band {
   position: fixed;
   z-index: 10000;

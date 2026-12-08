@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Editor } from '@tiptap/core';
   import { t } from '../i18n/i18n.svelte';
+  import { tableDrawMode, toggleTableDraw } from './tableDraw.svelte';
 
   let {
     editor,
@@ -10,6 +11,8 @@
     onManageStyles,
     convertCmd,
     onConvertText,
+    drawCmd,
+    eraserCmd,
   }: {
     editor: Editor | null;
     open?: boolean;
@@ -22,6 +25,9 @@
     // Convert Text to Table…, under the id the command search clicks.
     convertCmd?: string;
     onConvertText?: () => void;
+    // Draw Table and the Eraser (tableDraw.svelte.ts), under the ids the command search clicks.
+    drawCmd?: string;
+    eraserCmd?: string;
   } = $props();
 
   // Quick-pick grid size (like Word/LibreOffice). Hovering selects the top-left
@@ -171,6 +177,22 @@
           <span class="table-manage-label">{t().table.textToTable}…</span>
         </button>
       {/if}
+      <button class="table-manage" data-cmd={drawCmd} class:active={tableDrawMode() === 'pencil'} aria-pressed={tableDrawMode() === 'pencil'} title={t().table.drawTableHint}
+        onclick={() => { open = false; if (editor) toggleTableDraw(editor, 'pencil'); }}>
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M2 2.5h7M2 2.5v9h4M2 7h4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+          <path d="m8 14 1-3 5-5 2 2-5 5z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+        </svg>
+        <span class="table-manage-label">{t().table.drawTable}</span>
+      </button>
+      <button class="table-manage" data-cmd={eraserCmd} class:active={tableDrawMode() === 'eraser'} aria-pressed={tableDrawMode() === 'eraser'} title={t().table.eraserHint}
+        onclick={() => { open = false; if (editor) toggleTableDraw(editor, 'eraser'); }}>
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="m3 10 6-6 4 4-6 6H5z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+          <path d="m6 7 4 4M5 14h9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+        </svg>
+        <span class="table-manage-label">{t().table.eraser}</span>
+      </button>
       <button
         class="table-manage"
         title={t().table.manageStyles}
@@ -361,5 +383,9 @@
 
   .table-manage:hover {
     background: color-mix(in srgb, var(--color-primary) 16%, var(--color-surface));
+  }
+
+  .table-manage.active {
+    background: color-mix(in srgb, var(--color-primary) 24%, var(--color-surface));
   }
 </style>

@@ -119,6 +119,8 @@
     onOpen={closeMenu}
     onInsert={(rows, cols, range) => editor?.chain().focus().setTextSelection(range).insertTable({ rows, cols, withHeaderRow: false }).run()}
     convertCmd="textToTable"
+    drawCmd="drawTable"
+    eraserCmd="tableEraser"
     onConvertText={() => openTableConvert('toTable')}
     onManageStyles={onManageTableStyles}
   /></span>

@@ -137,3 +137,18 @@ frame's horizontal place (left, right or from the margin), vertical offset from 
 paragraph or the page and the two distances, all frame attrs; Width sizes the frame. Both
 exports already write the frame as `w:tblpPr` and `draw:frame`/`draw:text-box`. Only a table
 directly in the body floats (not in a cell, a frame or a columns section).
+
+## Draw Table and the Eraser
+
+Word's pencil pair, at the foot of Insert ▸ Table's panel in both chromes and in the command
+search (`components/tableDraw.svelte.ts`, a pointer mode like Insert ▸ Shapes: a hint at the
+top, a crosshair, on until Esc, a click off the page or the button again). The pencil's drag
+outside a table inserts a one-cell table at the paragraph under its corner, as wide as the
+rectangle (`setTableWidth`), indented to its left edge and with its height as the row's
+minimum. A line drawn inside a table, across or down, splits the cell it starts in into two
+rows or two columns (`splitCellInto`); the new column line goes where the line was drawn,
+for a cell one column wide. The eraser merges the two cells either side of the cell line
+nearest a click (within 6px) through `mergeCells`, which refuses a merge that is no rectangle.
+Limits: a line splits only the cell it starts in, not every cell it crosses as Word's does;
+a row split halves nothing (rows take their content's height); the eraser cannot take a
+table's outer line, and each drawn table is three undo steps.
