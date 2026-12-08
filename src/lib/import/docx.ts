@@ -900,16 +900,27 @@ function mergeDropCaps(children: Element[]): Element[] {
     if (!frame || (kind !== 'drop' && kind !== 'margin') || next?.namespaceURI !== W || next.localName !== 'p') { out.push(el); continue; }
     const text = Array.from(el.getElementsByTagNameNS(W, 't'), (t) => t.textContent ?? '').join('');
     if (!text) { out.push(el); continue; }
-    // A character style on every letter is the cap's own.
-    const styles = new Set(Array.from(el.getElementsByTagNameNS(W, 'r'), (r) => fc(fc(r, 'rPr'), 'rStyle')?.getAttributeNS(W, 'val') ?? ''));
-    const style = styles.size === 1 ? [...styles][0] : '';
+    // A character style on every letter is the cap's own, unless the text it was cut from
+    // goes on in it: then it is that run's style, which the letters keep.
+    const rStyleOf = (r: Element | undefined) => (r ? fc(fc(r, 'rPr'), 'rStyle')?.getAttributeNS(W, 'val') ?? '' : '');
+    const styles = new Set(Array.from(el.getElementsByTagNameNS(W, 'r'), rStyleOf));
+    const runOn = rStyleOf(next.getElementsByTagNameNS(W, 'r')[0]);
+    const style = styles.size === 1 && [...styles][0] !== runOn ? [...styles][0] : '';
     let nextPpr = fc(next, 'pPr');
     const anchor = nextPpr ? nextPpr.nextSibling : next.firstChild;
+    // The run the letters were cut from goes on in the next paragraph: its own size and
+    // raise are theirs.
+    const runOnPr = fc(next.getElementsByTagNameNS(W, 'r')[0] ?? null, 'rPr');
     for (const child of Array.from(el.childNodes)) {
       if (child === ppr) continue;
       if (child.nodeType === 1) {
         for (const rPr of Array.from((child as Element).getElementsByTagNameNS(W, 'rPr')))
-          for (const drop of ['sz', 'szCs', 'position', ...(style ? ['rStyle'] : [])]) fc(rPr, drop)?.remove();
+          for (const drop of ['sz', 'szCs', 'position', ...(style ? ['rStyle'] : [])]) {
+            const own = fc(rPr, drop);
+            if (!own) continue;
+            const kept = drop === 'rStyle' ? null : fc(runOnPr, drop);
+            if (kept) own.replaceWith(kept.cloneNode(true)); else own.remove();
+          }
       }
       next.insertBefore(child, anchor);
     }
@@ -2104,6 +2115,8 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   if (blockLangAsian && blockLangAsian !== defaults.langAsian) attrs.langAsian = blockLangAsian;
   applyUniformRunFont(attrs, content);
   sinkOffsetFrames(content);
+  // Over text that all hides, a hidden mark says nothing more: the export writes one there.
+  if (attrs.hiddenMark === true && content.length && content.every((c) => c.marks?.some((m) => m.type === 'textStyle' && m.attrs?.hidden === true))) delete attrs.hiddenMark;
 
   const node: Node = { type: level ? 'heading' : 'paragraph' };
   if (level) attrs.level = level;
