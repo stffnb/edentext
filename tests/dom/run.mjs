@@ -3580,6 +3580,62 @@ try {
     await dp.close();
   }
 
+  // A drop cap over a letter of several code units (an emoji, one with its skin tone) floats
+  // the whole letter; Backspace behind it and Delete before it take that letter whole,
+  // which the browser does not do across the float.
+  {
+    const ed = (fn, arg) => page.evaluate(new Function('arg', `const ed = document.querySelector('.tiptap-host .tiptap').editor; return (${fn})(ed, arg);`), arg);
+    const capped = [];
+    for (const lead of ['A', '🙂', '👍🏽']) {
+      await ed((e, l) => e.chain().focus().setContent({ type: 'doc', content: [
+        { type: 'paragraph', attrs: { dropCap: { lines: 3, length: 1, distance: 0.2, style: null } }, content: [{ type: 'text', text: `${l}Emoji ${'and more words to fill the lines beside it. '.repeat(6)}` }] }] }).run(), lead);
+      await settle(page, true);
+      const cap = await page.evaluate(() => {
+        const el = document.querySelector('.tiptap-host .tiptap .drop-cap');
+        return { text: el?.textContent, tall: (el?.getBoundingClientRect().height ?? 0) > 2 * parseFloat(getComputedStyle(el.parentElement).lineHeight) };
+      });
+      await ed((e, n) => e.commands.setTextSelection(1 + n), lead.length);
+      await page.keyboard.press('Backspace');
+      const back = await ed((e) => e.state.doc.firstChild.textContent.slice(0, 2));
+      await ed((e) => e.commands.setTextSelection(1));
+      await page.keyboard.press('Delete');
+      const del = await ed((e) => e.state.doc.firstChild.textContent.slice(0, 2));
+      capped.push(`${cap.text === lead && cap.tall}:${back}:${del}`);
+    }
+    check(capped.every((c) => c === 'true:Em:mo'), `a drop cap floats its whole letter and Backspace/Delete take it whole (${capped.join(' ')})`);
+
+    // An index generates, takes a new heading on Update, drags elsewhere, and undo takes the move back.
+    const heads = [1, 2, 1].map((l, i) => ({ type: 'heading', attrs: { level: l }, content: [{ type: 'text', text: `Head ${i}` }] }));
+    await ed((e, h) => e.commands.setContent({ type: 'doc', content: [
+      { type: 'tableOfContents', attrs: { index: 'toc', entries: null, maxLevel: 3, levelLeaders: [null, '-'] } },
+      ...h.flatMap((x) => [x, { type: 'paragraph', content: [{ type: 'text', text: 'Body text under it.' }] }]),
+      { type: 'paragraph', content: [{ type: 'text', text: 'tail' }] }] }), heads);
+    await settle(page, true);
+    const rows = () => page.evaluate(() => document.querySelectorAll('.tiptap-host .tiptap .toc .toc-entry').length);
+    const tocAt = () => ed((e) => { let i = -1, k = 0; e.state.doc.forEach((n) => { if (n.type.name === 'tableOfContents') i = k; k++; }); return i; });
+    const fresh = await rows();
+    await ed((e) => e.chain().focus().insertContentAt(e.state.doc.content.size - 1, { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Head new' }] }).run());
+    await ed((e) => e.commands.updateIndexes('all'));
+    await settle(page);
+    const updated = await rows();
+    await ed((e) => { let pos = -1; e.state.doc.forEach((n, o) => { if (n.type.name === 'tableOfContents') pos = o; }); e.chain().focus().setNodeSelection(pos).run(); });
+    const box = await page.locator('.tiptap-host .tiptap .toc').first().boundingBox();
+    await page.mouse.move(box.x + 6, box.y + 6);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 30, box.y + 40, { steps: 4 });
+    const tail = await page.locator('.tiptap-host .tiptap p', { hasText: 'tail' }).last().boundingBox();
+    await page.mouse.move(tail.x + 5, tail.y + tail.height - 2, { steps: 8 });
+    await page.mouse.up();
+    await settle(page);
+    const moved = [await tocAt(), await rows()];
+    await ed((e) => e.commands.undo());
+    await settle(page);
+    const undone = await tocAt();
+    check(fresh === 3 && updated === 4 && moved[0] > 0 && moved[1] === 4 && undone === 0,
+      `an index generates, updates, drags with its rows and undo takes the drag back (${JSON.stringify({ fresh, updated, moved, undone })})`);
+  }
+
+
   // Hovering a change names its author; one the display menu's filter leaves out reads as
   // accepted, so it names nobody.
   {
