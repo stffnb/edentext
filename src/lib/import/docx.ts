@@ -54,7 +54,7 @@ import { citationStyleFromDocx, type CitationStyle } from '../utils/citationStyl
 import { applyUniformRunFont, dropDefaultAsianFont, smallestRunStrut, fromLine, pairAlignedFrames, sinkOffsetFrames, unnestBoxes, type OdtImportResult } from './odt';
 import { chartDataUrl, docxChartData } from './chart';
 import type { ChartData } from '../utils/chartData';
-import { readDocxObject, resolvePart, type EmbeddedObject } from '../utils/embeddedObject';
+import { readDocxObject, readDocxDiagram, resolvePart, smartArtSig, DOCX_DIAGRAM_URI, type EmbeddedObject } from '../utils/embeddedObject';
 import { asTextWarp } from '../utils/textWarp';
 import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
@@ -3510,6 +3510,9 @@ function drawingNode(drawing: Element, ctx: Ctx): Node | Node[] | null {
   );
   if (!root) return null;
   const anchor = root.localName === 'anchor' ? root : undefined;
+  // SmartArt shows as the drawing its file saved beside it, a group of shapes.
+  const diagram = Array.from(root.getElementsByTagNameNS(A, 'graphicData')).find((g) => g.getAttribute('uri') === DOCX_DIAGRAM_URI);
+  if (diagram) return convertSmartArt(diagram, root, anchor, ctx);
   // A group holds shapes and pictures of its own, so it is read before either.
   const wgp = root.getElementsByTagNameNS(WPG, 'wgp')[0];
   if (wgp) return convertGroup(wgp, root, anchor, ctx);
@@ -3754,6 +3757,79 @@ function convertGroup(wgp: Element, root: Element, anchor: Element | undefined, 
 }
 
 type GroupMember = { node: Node; box: { x: number; y: number; w: number; h: number } };
+
+// A SmartArt diagram: the shapes of its drawing part (`dsp:drawing`, placed in the
+// diagram's frame) as a group, which keeps the diagram's own parts for a DOCX save.
+// Without that drawing it is a placeholder of its size.
+const DSP = 'http://schemas.microsoft.com/office/drawing/2008/diagram';
+function convertSmartArt(data: Element, root: Element, anchor: Element | undefined, ctx: Ctx): Node | Node[] | null {
+  const extent = root.getElementsByTagNameNS(WP, 'extent')[0];
+  const size = { w: framePx(emuToPx(intAttr(extent, '', 'cx') ?? 0)), h: framePx(emuToPx(intAttr(extent, '', 'cy') ?? 0)) };
+  const ids = data.getElementsByTagNameNS(DOCX_DIAGRAM_URI, 'relIds')[0];
+  const partOf = (id: string | null | undefined) => {
+    const rel = id ? ctx.rels.get(id) : undefined;
+    return rel && !rel.external ? resolvePart('word/', rel.target) : null;
+  };
+  const roots = ['dm', 'lo', 'qs', 'cs'].map((k) => partOf(ids?.getAttributeNS(R, k)));
+  const dataXml = roots[0] && ctx.files[roots[0]] ? strFromU8(ctx.files[roots[0]]) : '';
+  const drawing = partOf(/<(?:\w+:)?dataModelExt\b[^>]*\brelId="([^"]+)"/.exec(dataXml)?.[1]);
+  let tree: Element | null = null;
+  try { tree = drawing && ctx.files[drawing] ? parseXml(strFromU8(ctx.files[drawing])).getElementsByTagNameNS(DSP, 'spTree')[0] ?? null : null; } catch { tree = null; }
+  const members: GroupMember[] = [];
+  for (const sp of tree ? Array.from(tree.getElementsByTagNameNS(DSP, 'sp')) : []) {
+    const xfrm = nsChild(nsChild(sp, DSP, 'spPr'), A, 'xfrm');
+    const off = nsChild(xfrm, A, 'off'), ext = nsChild(xfrm, A, 'ext');
+    const box = { x: emuToPx(intAttr(off, '', 'x') ?? 0), y: emuToPx(intAttr(off, '', 'y') ?? 0),
+      w: framePx(emuToPx(intAttr(ext, '', 'cx') ?? 0)), h: framePx(emuToPx(intAttr(ext, '', 'cy') ?? 0)) };
+    const node = box.w || box.h ? convertWpsShape(wspFromDsp(sp, ctx), root, !!anchor, ctx, box) : null;
+    if (node) members.push({ node, box });
+  }
+  if (!members.length || !size.w || !size.h) {
+    ctx.warnings.add(WARN.smartArtReplaced);
+    return size.w && size.h ? frameNode(placeholderImage('SmartArt', size.w, size.h), size, 'SmartArt', anchor, ctx) : null;
+  }
+  const out = stackGroup(members, size, anchor, ctx);
+  const group = out[0];
+  if (group?.type === 'frameGroup' && roots.every(Boolean)) {
+    const object = readDocxDiagram(ctx.files, [...(roots as string[]), ...(drawing ? [drawing] : [])], smartArtSig(group as never));
+    if (object) group.attrs = { ...group.attrs, object };
+  }
+  return out;
+}
+
+// A drawing part's shape as the wps:wsp its properties make, its DrawingML text turned
+// into WordprocessingML paragraphs: alignment, size, weight, slant, colour and font.
+function wspFromDsp(sp: Element, ctx: Ctx): Element {
+  const ser = new XMLSerializer();
+  const inner = (el: Element | null) => (el ? Array.from(el.childNodes, (n) => ser.serializeToString(n)).join('') : '');
+  const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  const spPr = nsChild(sp, DSP, 'spPr'), style = nsChild(sp, DSP, 'style'), tx = nsChild(sp, DSP, 'txBody');
+  const bodyPr = nsChild(tx, A, 'bodyPr');
+  const fontColor = drawingColor(nsChild(style, A, 'fontRef'), ctx);
+  const JC: Record<string, string> = { ctr: 'center', r: 'right', just: 'both', dist: 'distribute' };
+  const paras = Array.from(tx?.children ?? []).filter((c) => c.namespaceURI === A && c.localName === 'p').map((p) => {
+    const algn = nsChild(p, A, 'pPr')?.getAttribute('algn') ?? '';
+    const runs = Array.from(p.children).map((r) => {
+      if (r.namespaceURI !== A) return '';
+      if (r.localName === 'br') return '<w:r><w:br/></w:r>';
+      if (r.localName !== 'r' && r.localName !== 'fld') return '';
+      const rPr = nsChild(r, A, 'rPr');
+      const sz = intAttr(rPr, '', 'sz');
+      const color = drawingColor(nsChild(rPr, A, 'solidFill'), ctx) ?? fontColor;
+      const face = nsChild(rPr, A, 'latin')?.getAttribute('typeface');
+      const props = (face && !face.startsWith('+') ? `<w:rFonts w:ascii="${esc(face)}" w:hAnsi="${esc(face)}"/>` : '')
+        + (rPr?.getAttribute('b') === '1' ? '<w:b/>' : '') + (rPr?.getAttribute('i') === '1' ? '<w:i/>' : '')
+        + (color ? `<w:color w:val="${color.replace('#', '')}"/>` : '') + (sz ? `<w:sz w:val="${Math.round(sz / 50)}"/>` : '');
+      return `<w:r>${props ? `<w:rPr>${props}</w:rPr>` : ''}<w:t xml:space="preserve">${esc(nsChild(r, A, 't')?.textContent ?? '')}</w:t></w:r>`;
+    }).join('');
+    return `<w:p>${JC[algn] ? `<w:pPr><w:jc w:val="${JC[algn]}"/></w:pPr>` : ''}${runs}</w:p>`;
+  }).join('');
+  const attrs = Array.from(bodyPr?.attributes ?? [], (a) => ` ${a.name}="${esc(a.value)}"`).join('');
+  return parseXml(`<wps:wsp xmlns:wps="${WPS}" xmlns:a="${A}" xmlns:w="${W}"><wps:spPr>${inner(spPr)}</wps:spPr>`
+    + (style ? `<wps:style>${inner(style)}</wps:style>` : '')
+    + (paras ? `<wps:txbx><w:txbxContent>${paras}</w:txbxContent></wps:txbx>` : '')
+    + `<wps:bodyPr${attrs}>${inner(bodyPr)}</wps:bodyPr></wps:wsp>`).documentElement;
+}
 
 // A group's members (px, from the group's corner) as one group node (utils/frameGroups.ts):
 // an anchored group's anchor places its box, an in-line one sits in the line.

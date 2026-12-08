@@ -2,6 +2,7 @@
 // chart): its parts as the file held them, written back unchanged by that format's export.
 // The other format gets the picture only (export/formatLosses.ts says so).
 import { bytesToBase64 } from '../import/imageFormats';
+import { fnv1a } from './hash';
 
 export type ObjectPart = { path: string; type: string; data: string };
 /** DOCX: `parts[0]` is the chart part, paths from the package root, `.rels` parts included.
@@ -122,6 +123,12 @@ function freePath(files: Files, path: string, taken: Set<string>): string {
 
 /** Writes a DOCX object's parts and content types into `files`; returns the chart part's path. */
 export function writeDocxObject(files: Files, obj: EmbeddedObject): string {
+  return writeDocxParts(files, obj.parts).get(obj.parts[0].path)!;
+}
+
+// Every part under a free name, its relationships pointed at the new names; old path → new.
+function writeDocxParts(files: Files, parts: ObjectPart[]): Map<string, string> {
+  const obj = { parts };
   const taken = new Set<string>();
   const moved = new Map<string, string>();
   const own = obj.parts.filter((p) => !p.path.endsWith('.rels'));
@@ -147,7 +154,7 @@ export function writeDocxObject(files: Files, obj: EmbeddedObject): string {
   if (files[typesPath] && overrides.length) {
     files[typesPath] = new TextEncoder().encode(new TextDecoder().decode(files[typesPath]).replace('</Types>', `${overrides.join('')}</Types>`));
   }
-  return moved.get(obj.parts[0].path)!;
+  return moved;
 }
 
 /** Writes an ODF object into a free "Object N" directory with its manifest entries; returns the name. */
@@ -163,4 +170,69 @@ export function writeOdtObject(files: Files, obj: EmbeddedObject): string {
   const mf = 'META-INF/manifest.xml';
   if (files[mf]) files[mf] = new TextEncoder().encode(new TextDecoder().decode(files[mf]).replace('</manifest:manifest>', `${entries.join('')}</manifest:manifest>`));
   return dir;
+}
+
+// A DOCX SmartArt diagram, kept whole beside the shapes its drawing part showed: the
+// data, layout, style and colour parts (and the drawing) as the file held them.
+export const DOCX_DIAGRAM_URI = 'http://schemas.openxmlformats.org/drawingml/2006/diagram';
+const DGM_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagram';
+const DSP_REL = 'http://schemas.microsoft.com/office/2007/relationships/diagramDrawing';
+const DIAGRAM_ROLES = ['dm', 'lo', 'qs', 'cs'] as const;
+const ROLE_REL = { dm: `${DGM_REL}Data`, lo: `${DGM_REL}Layout`, qs: `${DGM_REL}QuickStyle`, cs: `${DGM_REL}Colors` };
+/** `roots`: the four parts `dgm:relIds` names, then the drawing; `sig`: what its shapes were. */
+export type SmartArtObject = { format: 'docx'; kind: 'smartArt'; roots: string[]; sig: number; parts: ObjectPart[] };
+
+export function asSmartArt(v: unknown): SmartArtObject | null {
+  const o = v as SmartArtObject | null;
+  if (!o || typeof o !== 'object' || o.format !== 'docx' || o.kind !== 'smartArt' || typeof o.sig !== 'number') return null;
+  if (!Array.isArray(o.roots) || o.roots.length < 4 || !o.roots.every((r) => typeof r === 'string')) return null;
+  if (!Array.isArray(o.parts) || !o.parts.every((p) => p && typeof p.path === 'string' && typeof p.data === 'string' && typeof p.type === 'string')) return null;
+  return o.roots.every((r) => o.parts.some((p) => p.path === r)) ? o : null;
+}
+
+// What the diagram's shapes show — their text, and their place and size in a coarse grid —
+// so a save knows whether they were edited.
+type GroupJson = { content?: { attrs?: Record<string, unknown>; content?: unknown[] }[] };
+export function smartArtSig(group: GroupJson): number {
+  const textOf = (n: unknown): string => {
+    const x = n as { text?: string; content?: unknown[] };
+    return (x.text ?? '') + (x.content ?? []).map(textOf).join('\u0001');
+  };
+  const r = (v: unknown, step: number) => (typeof v === 'number' ? Math.round(v / step) : 0);
+  return fnv1a((group.content ?? []).map((m) => [textOf(m), r(m.attrs?.wrapOffset, 0.25), r(m.attrs?.wrapOffsetY, 0.25),
+    r(m.attrs?.width, 8), r(m.attrs?.height, 8)].join('|')).join('\n'));
+}
+/** The kept diagram of a group whose shapes still show what they did on import. */
+export function keptSmartArt(group: GroupJson & { attrs?: Record<string, unknown> }): SmartArtObject | null {
+  const o = asSmartArt(group.attrs?.object);
+  return o && o.sig === smartArtSig(group) ? o : null;
+}
+
+/** The diagram's parts from their package paths (`roots`: dm, lo, qs, cs, drawing). */
+export function readDocxDiagram(files: Files, roots: string[], sig: number): SmartArtObject | null {
+  const parts: ObjectPart[] = [];
+  for (const root of roots) {
+    for (const p of readDocxObject(files, root)?.parts ?? []) if (!parts.some((q) => q.path === p.path)) parts.push(p);
+  }
+  return roots.length >= 4 && roots.every((r) => parts.some((p) => p.path === r)) ? { format: 'docx', kind: 'smartArt', roots, sig, parts } : null;
+}
+
+/** Writes the diagram's parts; returns its `dgm:relIds` and the relationships that names. */
+export function writeDocxDiagram(files: Files, obj: SmartArtObject, partDir: string, nextRid: () => string): { relIds: string; rels: string[] } {
+  const moved = writeDocxParts(files, obj.parts);
+  const rels: string[] = [];
+  const ids: Record<string, string> = {};
+  obj.roots.forEach((root, i) => {
+    const rid = nextRid();
+    rels.push(`<Relationship Id="${rid}" Type="${i < 4 ? ROLE_REL[DIAGRAM_ROLES[i]] : DSP_REL}" Target="${escape(relativePath(partDir, moved.get(root)!))}"/>`);
+    ids[i < 4 ? DIAGRAM_ROLES[i] : 'drawing'] = rid;
+  });
+  // The data part names its drawing by a relationship of the part holding the diagram.
+  const dm = moved.get(obj.roots[0])!;
+  if (ids.drawing && files[dm]) {
+    files[dm] = new TextEncoder().encode(new TextDecoder().decode(files[dm]).replace(/(<(?:\w+:)?dataModelExt\b[^>]*\brelId=")[^"]*"/, `$1${ids.drawing}"`));
+  }
+  const relIds = `<dgm:relIds xmlns:dgm="${DOCX_DIAGRAM_URI}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"`
+    + ` r:dm="${ids.dm}" r:lo="${ids.lo}" r:qs="${ids.qs}" r:cs="${ids.cs}"/>`;
+  return { relIds, rels };
 }

@@ -98,7 +98,7 @@ import { ommlDocument, OMML_NS } from '../math/omml';
 import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
 import { chartObjectFor } from '../utils/chartData';
 import { asTextWarp, type TextWarp } from '../utils/textWarp';
-import { asEmbeddedObject, writeDocxObject, DOCX_CHART_REL, DOCX_CHART_URI, type EmbeddedObject } from '../utils/embeddedObject';
+import { asEmbeddedObject, keptSmartArt, writeDocxDiagram, writeDocxObject, DOCX_CHART_REL, DOCX_CHART_URI, DOCX_DIAGRAM_URI, type EmbeddedObject, type SmartArtObject } from '../utils/embeddedObject';
 
 // BCP-47 tag for rendering a fixed field's cached text; set at buildDocx start from
 // the document language (Word recomputes an auto field on open using its own locale).
@@ -1485,6 +1485,8 @@ type TextBoxDocx = {
   content: TiptapNode[];
   // A group's members (frameGroup.ts), at EMU offsets from its corner: a box or a picture.
   group?: { x: number; y: number; box?: TextBoxDocx; pic?: TiptapNode }[];
+  // A SmartArt diagram the group still shows as it was read: written back in its place.
+  smartArt?: SmartArtObject | null;
 };
 
 // A group: its placement as a box's, its members each a shape or a picture.
@@ -1495,6 +1497,7 @@ function groupDocxDescriptor(node: TiptapNode): TextBoxDocx {
     x: emu(m.attrs?.wrapOffset), y: emu(m.attrs?.wrapOffsetY),
     ...(m.type === 'textBox' ? { box: textBoxDocxDescriptor(m) } : { pic: m }),
   }));
+  desc.smartArt = keptSmartArt(node);
   return desc;
 }
 
@@ -1649,6 +1652,8 @@ type TxbxParts = {
   nextBookmarkId: () => number;
   // The staged tables' XML, by docBoxTables index.
   tables: Map<number, string>;
+  // Writes a kept SmartArt's parts and relationships; its dgm:relIds.
+  diagram: (obj: SmartArtObject) => string;
 };
 
 // One picture inside a box, as an as-char <wp:inline> drawing.
@@ -1976,7 +1981,9 @@ function textBoxDrawingXml(box: TextBoxDocx, index: number, parts: TxbxParts): s
   const cx = Math.round(box.widthPx * EMU_PER_PX);
   const cy = Math.round(box.heightPx * EMU_PER_PX);
   const graphic =
-    `<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">` + (box.group
+    `<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">` + (box.smartArt
+      ? `<a:graphicData uri="${DOCX_DIAGRAM_URI}">${parts.diagram(box.smartArt)}</a:graphicData></a:graphic>`
+      : box.group
       ? `<a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup">${groupXml(box, index, parts)}</a:graphicData></a:graphic>`
       : `<a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">${wspXml(box, parts)}</a:graphicData></a:graphic>`);
   return anchoredDrawingXml(box, index, parts, cx, cy, graphic);
@@ -2258,7 +2265,15 @@ function applyTextBoxesDocx(bytes: Uint8Array, boxes: TextBoxDocx[]): Uint8Array
     const rels = openRels(files[relsPath] && strFromU8(files[relsPath]));
     let nextRid = maxIdIn(rels, /Id="rId(\d+)"/g);
     const from = media.length;
-    const parts: TxbxParts = { media, nums, links: [], nextRid: () => `rId${++nextRid}`, nextBookmarkId: () => ++nextBm, tables };
+    const diagramRels: string[] = [];
+    const parts: TxbxParts = {
+      media, nums, links: [], nextRid: () => `rId${++nextRid}`, nextBookmarkId: () => ++nextBm, tables,
+      diagram: (obj) => {
+        const out = writeDocxDiagram(files, obj, part.slice(0, part.lastIndexOf('/') + 1), parts.nextRid);
+        diagramRels.push(...out.rels);
+        return out.relIds;
+      },
+    };
 
     // Only the marker run is rebuilt — the paragraph around it keeps its own properties
     // and whatever text stands beside the box. Tempered so a match can't span two runs.
@@ -2272,8 +2287,8 @@ function applyTextBoxesDocx(bytes: Uint8Array, boxes: TextBoxDocx[]): Uint8Array
     files[part] = strToU8(xml);
 
     const added = media.slice(from);
-    if (added.length || parts.links.length) {
-      files[relsPath] = strToU8(rels.replace('</Relationships>', added.map((m) =>
+    if (added.length || parts.links.length || diagramRels.length) {
+      files[relsPath] = strToU8(rels.replace('</Relationships>', diagramRels.join('') + added.map((m) =>
         `<Relationship Id="${m.rid}" Type="${R_NS}/image" Target="media/${m.path.split('/').pop()}"/>`).join('') +
         parts.links.map((l) =>
           `<Relationship Id="${l.rid}" Type="${R_NS}/hyperlink" Target="${escapeXml(l.href)}" TargetMode="External"/>`).join('') +

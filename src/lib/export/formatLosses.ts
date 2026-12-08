@@ -1,11 +1,11 @@
 import type { StyleSheet, TextProps } from '../styles/styleSheet';
-import { asEmbeddedObject } from '../utils/embeddedObject';
+import { asEmbeddedObject, keptSmartArt } from '../utils/embeddedObject';
 import { asChartData } from '../utils/chartData';
 import { featuresBeyondDocx } from '../utils/fontFeatures';
 
 // What a save format cannot carry of a document, so the app can say so once. Each
 // feature is one rule: the formats that lose it and the run formatting or node that shows it.
-export type FormatLoss = 'textEffects' | 'charts' | 'fontFeatures' | 'hiddenParagraphs';
+export type FormatLoss = 'textEffects' | 'charts' | 'smartArt' | 'fontFeatures' | 'hiddenParagraphs';
 type Attrs = Record<string, unknown>;
 type Json = { type?: string; attrs?: Attrs; marks?: { type: string; attrs?: Attrs }[]; content?: Json[] };
 
@@ -18,6 +18,8 @@ const RULES: { key: FormatLoss; formats: string[]; text?: (a: Attrs | TextProps)
   { key: 'textEffects', formats: ['odt', 'ott'], text: (a) => !!(a.textOutline || a.textShadow || a.textGlow || a.textFxRaw) },
   { key: 'charts', formats: ['odt', 'ott'], node: keptChart('docx') },
   { key: 'charts', formats: ['docx', 'dotx'], node: keptChart('odt') },
+  // A SmartArt kept from DOCX goes to ODF as the group of shapes it shows.
+  { key: 'smartArt', formats: ['odt', 'ott'], node: (n) => n.type === 'frameGroup' && !!keptSmartArt(n as never) },
   // w14 has ligatures, figures, stylistic sets and contextual alternates only.
   { key: 'fontFeatures', formats: ['docx', 'dotx'], text: (a) => featuresBeyondDocx((a as Attrs).fontFeatures).length > 0 },
   // DOCX has no paragraph a condition hides (userFields.ts).
