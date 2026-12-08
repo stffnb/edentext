@@ -193,6 +193,23 @@ export const extensions = [
       return [...(this.parent?.() ?? []), { tag: 'span:not([style])', consuming: false, getAttrs: (el: HTMLElement) =>
         el.getAttributeNames().some((n) => RUN_FORMAT_ATTR.test(n)) && null }];
     },
+    // TipTap's own strips the mark from a whole inline node with content (a text box, a
+    // note) around the selection, emptying its text's style; here only a leaf loses it.
+    addCommands() {
+      return {
+        ...this.parent?.(),
+        removeEmptyTextStyle: () => ({ tr }) => {
+          tr.doc.nodesBetween(tr.selection.from, tr.selection.to, (node, pos) => {
+            if (!node.isInline || !node.isLeaf) return true;
+            if (!node.marks.some((m) => m.type === this.type && Object.values(m.attrs).some((v) => !!v))) {
+              tr.removeMark(pos, pos + node.nodeSize, this.type);
+            }
+            return true;
+          });
+          return true;
+        },
+      };
+    },
   }),
   FontFamily,
   // The browser's own editing and a web page's paste style a size in px; the model, the
