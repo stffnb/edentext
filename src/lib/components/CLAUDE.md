@@ -27,7 +27,7 @@ Read `docs/architecture/components.md` before changing component data flow, pagi
 settling, split/grid views, zoom, headers/footers, review UI, templates, or debug tooling.
 Read the focused architecture document for ribbon, pagination, frames, tables, formatting,
 formulas, or notes before changing those areas.
-- Every `<dialog>` and popover window gets its frame and the ribbon's `--w-*` palette from `styles/global.css`, wherever it is mounted; a component sets only size and layout.
+- Every `<dialog>` and popover window gets its frame and the ribbon's `--w-*` palette from `styles/global.css`, wherever it is mounted; a component sets only size and layout. The palette also reaches every other chrome root (`.ui-zoom`: menus, floating toolbars, find bar, notices), every interface part on the page (`.ui-dir`: balloons, zone bar) and whatever docks in `.editor-row` beside `.editor-panes` (a pane, on the chrome colour), so a new one needs no rule of its own.
 - A popover closes on an outside mousedown and on Escape anywhere (`popover`/`clickOutside`, `ribbon/menu.svelte.ts`): WebKit does not focus a clicked button, so a key handler on the trigger never gets the key.
 - The interface size zooms every chrome root (`.ui-zoom`, `<dialog>`, `[popover]`; `global.css`), never the page. Inside one, viewport coordinates and `vw`/`vh` written into a style divide by `zoomOf(el)` or `var(--zoomed, 1)`, and a size read with `offset*`/`client*` is in zoomed pixels.
 - Modal `<dialog>`s move by their `<h2>` title via `dragDialogs()` (`utils/dragWindow.ts`), modeless windows via `use:dragWindow`.

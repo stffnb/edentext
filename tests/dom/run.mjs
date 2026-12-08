@@ -2634,6 +2634,47 @@ try {
   }
   check(contrastFaults.size === 0, `the dark theme draws no menu glyph or label in a colour of its own${contrastFaults.size ? `: ${[...contrastFaults].slice(0, 8).join('; ')}` : ''}`);
 
+  // Still dark, with every pane open that needs no session: each visible element whose
+  // class ends in -pane sits on the ribbon's background and writes in its text colour, and
+  // every other chrome root (.ui-zoom) or interface part on the page (.ui-dir) writes in it too.
+  {
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => {
+      localStorage.setItem('edentext-navigator', JSON.stringify({ open: true }));
+      localStorage.setItem('edentext-markup-comment-place', 'pane');
+      localStorage.setItem('edentext-markup-change-place', 'pane');
+    });
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForSelector('.tiptap', { timeout: 15_000 });
+    await page.locator('.ribbon-tab', { hasText: 'Review' }).first().click();
+    await page.click('.ribbon [data-cmd="accessibilityCheck"]');
+    await selectBox();
+    await page.locator('.ribbon-tab.contextual').first().click();
+    await page.click('.ribbon [data-cmd="shapeAltText"]');
+    await page.locator('.tiptap p').first().click({ button: 'right' });
+    await page.waitForTimeout(400);
+    const offPalette = await page.evaluate(() => {
+      const ribbon = getComputedStyle(document.querySelector('.ribbon'));
+      const out = [];
+      const panes = [];
+      for (const el of document.querySelectorAll('body *')) {
+        const r = el.getBoundingClientRect();
+        if (!r.width || !r.height) continue;
+        const cs = getComputedStyle(el);
+        const name = [...el.classList].find((c) => !c.startsWith('svelte-'));
+        if ([...el.classList].some((c) => c.endsWith('-pane'))) {
+          panes.push(name);
+          if (cs.backgroundColor !== ribbon.backgroundColor) out.push(`${name} background ${cs.backgroundColor}`);
+        }
+        if (el.matches('.ui-zoom, .ui-dir') && !el.matches('.toolbar-region') && cs.color !== ribbon.color) out.push(`${name} text ${cs.color}`);
+      }
+      return { out, panes };
+    });
+    await page.keyboard.press('Escape');
+    check(offPalette.panes.length >= 5 && offPalette.out.length === 0,
+      `every pane and chrome part takes the ribbon's colours in the dark theme (${offPalette.panes.join(', ')})${offPalette.out.length ? `: ${offPalette.out.slice(0, 8).join('; ')}` : ''}`);
+  }
+
   // The AI assistant against a mocked provider. Switched off, none of it shows and nothing
   // goes out; switched on, a chat turn's tool call lands as the assistant's tracked change,
   // a rewrite replaces the selection, and drafting opens the chat with /draft.
