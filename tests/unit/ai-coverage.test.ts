@@ -293,6 +293,7 @@ const SCHEMA: Record<string, Entry> = {
   'bulletList.indentFirstChars': ASIAN,
   'bulletList.markerAlign': IMPORT,
   'bulletList.hanging': IMPORT,
+  'bulletList.bulletImage': todo('a picture as the bullet (the bullet menu picks one); the assistant has no way to pass a picture'),
   'bulletList.markerFormat': IMPORT,
   'bulletList.markerSuffix': IMPORT,
   'bulletList.listStyleName': check(['format', { from: 2, style: 'Dashes' }], attr('bulletList', 'listStyleName', 'Dashes'), LIST),

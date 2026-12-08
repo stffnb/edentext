@@ -305,3 +305,46 @@ describe('a list nested past the levels a format has', () => {
     expect(Math.max(...[...numbering.matchAll(/w:ilvl="(\d+)"/g)].map((m) => Number(m[1])))).toBe(8);
   });
 });
+
+// A picture as a level's bullet: ODF text:list-level-style-image, DOCX w:numPicBullet.
+describe('a picture bullet', () => {
+  const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const item = (text: string, sub?: N): N => ({ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }, ...(sub ? [sub] : [])] });
+  const doc = (inner?: N) => ({ type: 'doc', content: [{
+    type: 'bulletList', attrs: { bulletImage: { src: PNG, width: 9, height: 6 } },
+    content: [item('one', inner), item('two')],
+  }] });
+  const pic = (d: N) => {
+    const l = listOf(d);
+    const sub = l.content[0].content.find((n: N) => n.type === 'bulletList');
+    const of = (n: N) => n?.attrs?.bulletImage ? { ...n.attrs.bulletImage, src: n.attrs.bulletImage.src.slice(0, 22) } : null;
+    return [of(l), of(sub)];
+  };
+  const want = { src: 'data:image/png;base64,', width: 9, height: 6 };
+  const plain = { type: 'bulletList', content: [item('inner')] };
+
+  it('round-trips through both formats, leaving a plain sub-list plain', async () => {
+    expect((await roundTrips(doc(plain))).map(pic)).toEqual([[want, null], [want, null]]);
+  });
+
+  it('round-trips a sub-list with a picture of its own', async () => {
+    const sub = { type: 'bulletList', attrs: { bulletImage: { src: PNG, width: 0, height: 0 } }, content: [item('inner')] };
+    const [docx, odt] = await roundTrips(doc(sub));
+    // Neither format has a size-less picture bullet, so the fallback size comes back.
+    const fallback = { ...want, width: 12, height: 12 };
+    expect(pic(docx)).toEqual([want, fallback]);
+    expect(pic(odt)).toEqual([want, fallback]);
+  });
+
+  it('writes the picture as a part each format links, and DOCX goes on to ODT and back', async () => {
+    const odtFiles = unzipSync(await buildOdt(doc()));
+    expect(Object.keys(odtFiles).some((p) => /^Pictures\/.*\.png$/.test(p))).toBe(true);
+    expect(strFromU8(odtFiles['content.xml'])).toMatch(/<text:list-level-style-image text:level="1"[^>]*xlink:href="Pictures\//);
+    const docx = await buildDocx(doc());
+    const docxFiles = unzipSync(docx);
+    expect(strFromU8(docxFiles['word/numbering.xml'])).toMatch(/<w:numPicBullet w:numPicBulletId="0">[\s\S]*<w:lvlPicBulletId w:val="0"\/>/);
+    const viaOdt = importOdt(await buildOdt(importDocx(docx).content as N)).content;
+    expect(pic(importDocx(await buildDocx(viaOdt as N)).content)[0]).toEqual(want);
+    if (hasXmllint) expect(validateOdt(odtFiles)).toEqual([]);
+  });
+});

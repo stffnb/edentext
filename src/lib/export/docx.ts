@@ -60,6 +60,7 @@ import { effectiveOrderedDefAt, numAffixes, formatOrdinal, childCycle, orderedTy
 import { clampListLevels, DOCX_LIST_LEVELS, effectiveListLevel, listStyleMarginCm, listStyleOverridden, type ListStyle as ListStyleDef } from '../styles/listStyles';
 import { outlineIsEmpty, type OutlineNumbering } from '../styles/outlineNumbering';
 import { defaultBulletChar, isSymbolFont, symbolFontChar } from '../utils/bulletListTypes';
+import { pictureBulletBytes, pictureBulletCharOf, pictureBulletOf, pictureBulletSize } from '../utils/pictureBullet';
 import { bakeCase, bakeZonesCase } from './bakeCase';
 import { DOCX_COMPAT_MODELLED, orderedCompat } from '../storage/docxCompat';
 import { atLeastPt, exactPt } from '../utils/lineSpacing';
@@ -155,7 +156,8 @@ function langXml(...tags: unknown[]): string {
 // Effective bullet glyph of a list node: its bulletChar attr, else its named list
 // style's level, else the default cycle.
 function bulletCharOf(node: TiptapNode, depth0: number, style: ListStyleDef | null = null): string {
-  const ch = effectiveListLevel(node.attrs ?? {}, node.type === 'orderedList', style, depth0 + 1).bulletChar;
+  const pic = node.type === 'bulletList' ? pictureBulletCharOf(node.attrs) : null;
+  const ch = pic ?? effectiveListLevel(node.attrs ?? {}, node.type === 'orderedList', style, depth0 + 1).bulletChar;
   return ch ?? defaultBulletChar(depth0);
 }
 
@@ -3075,6 +3077,64 @@ function applyPageDecorDocx(bytes: Uint8Array, decor: PageDecor, widthPt: number
   return zipSync(out);
 }
 
+// A picture bullet's level went through the numbering as a bullet with a stand-in char
+// (utils/pictureBullet.ts); here it becomes a w:numPicBullet, a VML picture of the level's
+// size through numbering.xml's relationships, and the level's w:lvlPicBulletId.
+const PICTURE_BULLET_TEXT = /<w:lvlText w:val="([\u{F0000}-\u{FFFFD}])"\s*\/>/gu;
+function applyPictureBulletsDocx(bytes: Uint8Array): Uint8Array {
+  const files = unzipSync(bytes);
+  const numbering = files['word/numbering.xml'] && strFromU8(files['word/numbering.xml']);
+  if (!numbering || !/w:val="[\u{F0000}-\u{FFFFD}]"/u.test(numbering)) return bytes;
+  const ids = new Map<string, number>();
+  const bullets: string[] = [];
+  const relsPath = 'word/_rels/numbering.xml.rels';
+  let rels = openRels(files[relsPath] && strFromU8(files[relsPath]));
+  let types = files['[Content_Types].xml'] ? strFromU8(files['[Content_Types].xml']) : '';
+  const round = (v: number) => Math.round(v * 10) / 10;
+  let xml = numbering.replace(PICTURE_BULLET_TEXT, (whole, ch: string) => {
+    const pic = pictureBulletOf(ch);
+    const data = pic && pictureBulletBytes(pic.src);
+    if (!pic || !data) return '<w:lvlText w:val="•"/>';
+    let id = ids.get(pic.src + '|' + pic.width + '|' + pic.height);
+    if (id == null) {
+      id = ids.size;
+      ids.set(pic.src + '|' + pic.width + '|' + pic.height, id);
+      const media = `media/edenBullet${id + 1}.${data.ext}`;
+      files[`word/${media}`] = data.bytes as Uint8Array<ArrayBuffer>;
+      const rid = `rIdEdenBullet${id + 1}`;
+      rels = rels.replace('</Relationships>',
+        `<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${media}"/></Relationships>`);
+      if (types && !new RegExp(`Extension="${data.ext}"`, 'i').test(types)) {
+        types = types.replace(/(<Types\b[^>]*>)/, `$1<Default Extension="${data.ext}" ContentType="${data.mime}"/>`);
+      }
+      const { w, h } = pictureBulletSize(pic);
+      bullets.push(`<w:numPicBullet w:numPicBulletId="${id}"><w:pict>`
+        + (id === 0 ? '<v:shapetype id="_x0000_t75" coordsize="21600,21600" o:spt="75" o:preferrelative="t" path="m@4@5l@4@11@9@11@9@5xe" filled="f" stroked="f"><v:path o:extrusionok="f" gradientshapeok="t" o:connecttype="rect"/><o:lock v:ext="edit" aspectratio="t"/></v:shapetype>' : '')
+        + `<v:shape id="_x0000_i${1025 + id}" type="#_x0000_t75" style="width:${round(w)}pt;height:${round(h)}pt" o:bullet="t">`
+        + `<v:imagedata r:id="${rid}" o:title=""/></v:shape></w:pict></w:numPicBullet>`);
+    }
+    return `${whole}<w:lvlPicBulletId w:val="${id}"/>`.replace(/w:val="[\u{F0000}-\u{FFFFD}]"/u, 'w:val="•"');
+  });
+  if (!bullets.length) {
+    files['word/numbering.xml'] = strToU8(xml);
+  } else {
+    xml = xml.replace(/<w:numbering\b[^>]*>/, (open) => {
+      let tag = open;
+      for (const [prefix, uri] of [['v', 'urn:schemas-microsoft-com:vml'], ['o', 'urn:schemas-microsoft-com:office:office'],
+        ['r', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships']]) {
+        if (!tag.includes(`xmlns:${prefix}=`)) tag = tag.replace(/>$/, ` xmlns:${prefix}="${uri}">`);
+      }
+      return tag + bullets.join('');
+    });
+    files['word/numbering.xml'] = strToU8(xml);
+    files[relsPath] = strToU8(rels);
+    if (types) files['[Content_Types].xml'] = strToU8(types);
+  }
+  const out: Record<string, [Uint8Array, { level: 6 }]> = {};
+  for (const [path, data] of Object.entries(files)) out[path] = [data, { level: 6 }];
+  return zipSync(out);
+}
+
 // Word's picture watermark: a VML picture named WordPictureWatermark in every header part,
 // centred on the margins behind the text; a washout is gain 0.3 over black level 0.35.
 const PICTURE_MARK_NAME = 'WordPictureWatermark';
@@ -4886,7 +4946,7 @@ export async function buildDocx(
       .filter((st) => st.para.keepNext === false || st.para.keepLines === false || st.para.widowControl != null || st.para.pageBreakBefore === false)
       .map((st) => [docxStyleId(st.name), styleFlowXml(st, styles)])));
   const linked = applyOutlineNumberingDocx(applyListStylesDocx(styled, num.styleLinks()), outlineIndex);
-  const formulas = applyFormulasDocx(applyTextBoxesDocx(linked, docTextBoxes), docFormulas);
+  const formulas = applyPictureBulletsDocx(applyFormulasDocx(applyTextBoxesDocx(linked, docTextBoxes), docFormulas));
   const packed = applyChartsDocx(docPictureMarks ? applyPictureMarksDocx(formulas) : formulas, docCharts);
   const cited = applyBibliographyDocx(applyContentControlsDocx(applyPlaceholdersDocx(applyRubyDocx(packed, docRubies), docPlaceholders), docControls), docSources, docCitationStyle(docJson));
   // The note configuration goes out whether or not a note exists yet, as Word keeps its

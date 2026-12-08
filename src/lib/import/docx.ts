@@ -27,6 +27,7 @@ import { normalizeTextScale, type CapsMode, type LineStyle, type Relief } from '
 import { builtinTableStyles, parseTableLook, resolveTableCell, tableLookAttr } from '../styles/tableStyles';
 import { formatOrdinal, listStart, numAffixAttrs, knownNumFormat, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { bulletCharAttr, bulletCharFromDocx } from '../utils/bulletListTypes';
+import { pictureBulletAttr, type PictureBullet } from '../utils/pictureBullet';
 import { DATE_FORMATS, TIME_FORMATS, docxPicture, findFormat, toDateValue } from '../utils/dateTime';
 import { asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
 import { shapeFromPrst, drawnAsKind, dashFromName, foldAngle, type FillGradient, type ShapeShadow, isLineKind, lineKindFor, parseSvgPath, parseVmlPath, fitPath, pathHeadsFor, isOpenOutline, joinOutlineParts, shadeFromDrawingMl, asTextArea, type OutlinePart, type PathCmd, type DrawingMlPreset } from '../utils/shapes';
@@ -1242,6 +1243,35 @@ function listItemIndent(el: Element, ctx: Ctx): ItemIndent {
   };
 }
 
+// numbering.xml's w:numPicBullet pictures by id: a VML shape's v:imagedata (size in its
+// style) or a DrawingML blip (size in wp:extent), through numbering.xml's relationships.
+const picBulletCache = new WeakMap<Ctx['files'], Map<string, PictureBullet>>();
+function docxPictureBullets(ctx: Ctx): Map<string, PictureBullet> {
+  let out = picBulletCache.get(ctx.files);
+  if (out) return out;
+  out = new Map();
+  picBulletCache.set(ctx.files, out);
+  const xml = ctx.files['word/numbering.xml'];
+  if (!xml) return out;
+  const rels = parseRels(ctx.files['word/_rels/numbering.xml.rels']);
+  for (const pb of Array.from(parseXml(strFromU8(xml)).getElementsByTagNameNS(W, 'numPicBullet'))) {
+    const id = pb.getAttributeNS(W, 'numPicBulletId');
+    const all = Array.from(pb.getElementsByTagName('*'));
+    const data = all.find((e) => e.localName === 'imagedata' || e.localName === 'blip');
+    const rid = data && (data.getAttributeNS(R, 'id') || data.getAttributeNS(R, 'embed'));
+    const rel = rid ? rels.get(rid) : undefined;
+    const src = rel && !rel.external ? loadImageDataUrl(`word/${rel.target.replace(/^\/+/, '')}`, ctx) : null;
+    if (id == null || !src) continue;
+    const style = all.find((e) => e.localName === 'shape')?.getAttribute('style') ?? '';
+    const vml = (k: string) => lengthToPt(vmlProp(style, k));
+    const extent = all.find((e) => e.localName === 'extent');
+    const emu = (k: string) => (extent ? Number(extent.getAttribute(k)) / 12700 || null : null);
+    const pic = pictureBulletAttr({ src, width: vml('width') ?? emu('cx'), height: vml('height') ?? emu('cy') });
+    if (pic) out.set(id, pic);
+  }
+  return out;
+}
+
 function makeListNode(ctx: Ctx, numId: number, ilvl: number, own: ItemIndent = EMPTY_ITEM_INDENT): Node {
   const def = ctx.styles.level(numId, ilvl);
   const bullet = !def.numFmt || def.numFmt === 'bullet' || def.numFmt === 'none';
@@ -1258,6 +1288,8 @@ function makeListNode(ctx: Ctx, numId: number, ilvl: number, own: ItemIndent = E
   if (bullet) {
     const ch = bulletCharAttr(bulletCharFromDocx(def.lvlText, def.bulletFont), ilvl);
     if (ch) attrs.bulletChar = ch;
+    const pic = def.picBulletId != null ? docxPictureBullets(ctx).get(def.picBulletId) : undefined;
+    if (pic) attrs.bulletImage = pic;
   } else {
     const placeholders = (def.lvlText?.match(/%\d/g) ?? []).length;
     // Multilevel chains ("%1.%2." lvlText below level 0): the attr sits on the top

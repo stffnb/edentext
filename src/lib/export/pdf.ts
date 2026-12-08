@@ -245,14 +245,17 @@ function listMarkerGlyph(li: HTMLElement, root: HTMLElement): string {
 // inline where a sized label grows the line — which the class then switches off.
 const MARKER_BOX = ['float', 'display', 'position', 'top', 'right', 'min-width', 'margin-left',
   'white-space', 'line-height', 'text-indent', 'vertical-align',
-  'font-family', 'font-weight', 'font-style', 'font-size', 'color'];
+  'font-family', 'font-weight', 'font-style', 'font-size', 'color',
+  // A picture bullet is the box's background (editor.css): none on every other marker.
+  'box-sizing', 'padding-left', 'padding-right', 'background-image', 'background-size', 'background-position', 'background-repeat'];
 function materializeListMarkers(root: HTMLElement): void {
   // Every box is read before the first span goes in: a write between reads would
   // restyle the whole copy once per item.
   const labels = Array.from(root.querySelectorAll<HTMLLIElement>('li')).flatMap((li) => {
     if (labelless(li)) return [];
-    const glyph = listMarkerGlyph(li, root);
-    if (!glyph) return [];
+    const picture = !!li.parentElement?.hasAttribute('data-bullet-image');
+    const glyph = picture ? '' : listMarkerGlyph(li, root);
+    if (!glyph && !picture) return [];
     const target = li.querySelector<HTMLElement>(':scope > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)') ?? li;
     const before = getComputedStyle(target, '::before');
     return [{ target, glyph, css: MARKER_BOX.map((p) => `${p}:${before.getPropertyValue(p)}`).join(';') }];
@@ -261,7 +264,7 @@ function materializeListMarkers(root: HTMLElement): void {
   for (const { target, glyph, css } of labels) {
     const label = document.createElement('span');
     label.style.cssText = css;
-    label.textContent = `${glyph} `; // the trailing space editor.css puts in every marker
+    label.textContent = glyph ? `${glyph} ` : ' '; // the trailing space editor.css puts in every marker
     label.dataset.pdfMarker = '';
     target.insertBefore(label, target.firstChild);
   }

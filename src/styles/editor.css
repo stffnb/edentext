@@ -1468,6 +1468,16 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   font-family: 'EdenText Symbols', var(--marker-family, var(--font-serif)), serif;
 }
 
+/* A picture bullet (bulletList's bulletImage): the label box stays as wide as a text
+   label's, the picture is its background at the level's size, else a font-size square. */
+.paper .tiptap ul[data-bullet-image] > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before {
+  content: ' ';
+  box-sizing: border-box;
+  padding-inline-start: calc(var(--bullet-w, 1em) + 0.25em);
+  background: var(--bullet-image) no-repeat left center / var(--bullet-w, 1em) var(--bullet-h, 1em);
+  print-color-adjust: exact;
+}
+
 /* A level in its own font (listMarker.ts) sets its label in that font first: the line
    takes the label's ascent and descent from it, not from the symbol shim. */
 .paper .tiptap :is(ul, ol) > li.marker-font > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before {

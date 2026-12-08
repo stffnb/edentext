@@ -57,6 +57,7 @@ import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, pageles
 import { citationText, isBibType } from '../editor/extensions/bibliographyEntry';
 import { isCitationStyle, rowTemplate, type CitationStyle } from '../utils/citationStyle';
 import { defaultBulletChar, isSymbolFont, symbolFontChar } from '../utils/bulletListTypes';
+import { pictureBulletBytes, pictureBulletCharOf, pictureBulletOf, pictureBulletSize } from '../utils/pictureBullet';
 import { CELL_FORMAT_SPECS, currencyParts, datePattern, isCellFormat, parseCellValue, type CellFormat } from '../utils/cellFormat';
 import { findFormat, renderFormat, odfNumberStyle, toDateValue, localeTag, DEFAULT_DATE_FORMAT, DEFAULT_TIME_FORMAT, type DtFormat } from '../utils/dateTime';
 import { parseLatex } from '../math/latex';
@@ -3379,7 +3380,8 @@ function applyListStartValues(odtBytes: Uint8Array, starts: ListStart[]): Uint8A
 // Effective marker char of a list at a 1-based depth: its bulletChar attr, else its
 // style level's char, else the default cycle.
 function effBulletChar(list: TiptapNode, depth: number, style: ListStyle | null = null): string {
-  const ch = effectiveListLevel(list.attrs ?? {}, list.type === 'orderedList', style, depth).bulletChar;
+  const pic = list.type === 'bulletList' ? pictureBulletCharOf(list.attrs) : null;
+  const ch = pic ?? effectiveListLevel(list.attrs ?? {}, list.type === 'orderedList', style, depth).bulletChar;
   return ch ?? defaultBulletChar(depth - 1);
 }
 
@@ -4019,6 +4021,48 @@ function applyCellBlocks(odtBytes: Uint8Array, cellBlocks: CellBlock[][]): Uint8
   }
 
   files['content.xml'] = strToU8(content);
+  return rezipOdt(files);
+}
+
+// A picture bullet's level went through the pipeline as a bullet with a stand-in char
+// (utils/pictureBullet.ts); here it becomes text:list-level-style-image, its picture a
+// Pictures/ part, its size fo:width/fo:height, centred on the line as LibreOffice writes it.
+const PICTURE_BULLET_LEVEL = /<text:list-level-style-bullet\b([^>]*?)\stext:bullet-char="([\u{F0000}-\u{FFFFD}])"[^>]*?(?:\/>|>([\s\S]*?)<\/text:list-level-style-bullet>)/gu;
+function applyPictureBulletsOdf(odtBytes: Uint8Array): Uint8Array {
+  const files = unzipSync(odtBytes);
+  const parts = new Map<string, string>();
+  let changed = false;
+  for (const name of ['content.xml', 'styles.xml']) {
+    const xml = files[name] && strFromU8(files[name]);
+    if (!xml || !/text:bullet-char="[\u{F0000}-\u{FFFFD}]"/u.test(xml)) continue;
+    files[name] = strToU8(xml.replace(PICTURE_BULLET_LEVEL, (whole, attrs: string, ch: string, inner = '') => {
+      const pic = pictureBulletOf(ch);
+      const data = pic && pictureBulletBytes(pic.src);
+      if (!pic || !data) return whole.replace(/text:bullet-char="[^"]*"/, 'text:bullet-char="•"');
+      let path = parts.get(pic.src);
+      if (!path) {
+        path = `Pictures/edenBullet${parts.size + 1}.${data.ext}`;
+        parts.set(pic.src, path);
+        files[path] = data.bytes as Uint8Array<ArrayBuffer>;
+      }
+      const level = /text:level="\d+"/.exec(attrs)?.[0] ?? 'text:level="1"';
+      const { w, h } = pictureBulletSize(pic);
+      const cm = (pt: number) => `${Math.round((pt / 72) * 2.54 * 1000) / 1000}cm`;
+      const size = ` fo:width="${cm(w)}" fo:height="${cm(h)}" style:vertical-pos="middle" style:vertical-rel="line"`;
+      const body = inner.replace(/<style:text-properties\b[^>]*?(?:\/>|>[\s\S]*?<\/style:text-properties>)/g, '');
+      const props = /<style:list-level-properties\b/.test(body)
+        ? body.replace(/<style:list-level-properties\b/, `$&${size}`)
+        : `<style:list-level-properties${size}/>${body}`;
+      changed = true;
+      return `<text:list-level-style-image ${level} xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad" xlink:href="${path}">${props}</text:list-level-style-image>`;
+    }));
+  }
+  if (!changed) return odtBytes;
+  const manifest = files['META-INF/manifest.xml'];
+  if (manifest) {
+    const entries = [...parts].map(([src, path]) => `<manifest:file-entry manifest:full-path="${path}" manifest:media-type="${pictureBulletBytes(src)!.mime}"/>`).join('');
+    files['META-INF/manifest.xml'] = strToU8(strFromU8(manifest).replace('</manifest:manifest>', `${entries}</manifest:manifest>`));
+  }
   return rezipOdt(files);
 }
 
@@ -4965,7 +5009,8 @@ function buildCellContent(cell: TiptapNode, c: CellBuilder, force: TextProps = {
     }
     // Raw attrs; applyCellBlocks resolves the depth defaults when it knows the depth.
     const listStyleType = ordered && typeof listNode.attrs?.listStyleType === 'string' ? (listNode.attrs.listStyleType as string) : null;
-    const bulletChar = !ordered && typeof listNode.attrs?.bulletChar === 'string' ? (listNode.attrs.bulletChar as string) : null;
+    const bulletChar = ordered ? null
+      : pictureBulletCharOf(listNode.attrs) ?? (typeof listNode.attrs?.bulletChar === 'string' ? (listNode.attrs.bulletChar as string) : null);
     return { kind: 'list', ordered, start, continues: ordered && listNode.attrs?.continueNumbering === true, listStyleType, bulletChar, items };
   };
 
@@ -6859,7 +6904,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const withSections = applySectionMasterPages(withHf, hf?.sections ?? [], zoneXmlOf, margins, pageFormat, orientation,
     { header: docZones.header, footer: docZones.footer }, { header: headerDist, footer: footerDist }, borderInsetCm(decor), tableMargins);
   const withWatermark = applyFoldMarksOdf(applyPictureMarkOdf(applyWatermarkOdf(withSections, decor.watermark), decor.picture), foldMarks);
-  const withFonts = applyEmbeddedFontsOdf(declareReferencedFonts(withWatermark, styles), fonts);
+  const withFonts = applyPictureBulletsOdf(applyEmbeddedFontsOdf(declareReferencedFonts(withWatermark, styles), fonts));
   return zipFinal(applyLineAtLeast(collapseTableBorders(fillScriptSlots(declareLoext(applyOdfVersion(applyDocProperties(applyPageNumberStart(applySpacingModel(withFonts, spacingModel, spacingAtPageStart, balanceSpaces, recordLock?.key, rowHeights.some((r) => r?.includes('row-height=')), justifyShrink, justifyBeforeBreak), pageNumbering.start), props)))))));
 }
 

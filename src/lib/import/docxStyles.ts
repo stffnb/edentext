@@ -74,6 +74,7 @@ export type LevelDef = {
   numFmt?: string; lvlText?: string; leftTwip?: number; hangingTwip?: number; start?: number;
   bulletFont?: string; rightAligned?: boolean; suffix?: string; run?: RunProps;
   pStyle?: string; // the paragraph style the level belongs to (w:lvl/w:pStyle)
+  picBulletId?: string; // w:lvlPicBulletId: the w:numPicBullet drawing the bullet
 };
 
 // Paragraph spacing from a w:pPr/w:spacing (only the attributes actually present, so
@@ -536,6 +537,7 @@ export class DocxStyles {
         }
         const suff = firstChild(lvl, 'suff'); if (suff) def.suffix = wVal(suff) ?? undefined;
         const ps = firstChild(lvl, 'pStyle'); if (ps) def.pStyle = wVal(ps) ?? undefined;
+        const pb = firstChild(lvl, 'lvlPicBulletId'); if (pb) def.picBulletId = wVal(pb) ?? undefined;
         const rPr = firstChild(lvl, 'rPr'); if (rPr) def.run = parseRunProps(rPr);
         const jc = firstChild(lvl, 'lvlJc');
         if (jc && (wVal(jc) === 'right' || wVal(jc) === 'end')) def.rightAligned = true;

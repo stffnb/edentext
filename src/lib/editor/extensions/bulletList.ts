@@ -2,12 +2,15 @@ import BulletListBase from '@tiptap/extension-bullet-list';
 import { keepingListBelow } from './listStyle';
 import { bulletCharAttr } from '../../utils/bulletListTypes';
 import { inNote } from './notes';
+import { pictureBulletAttr, type PictureBullet } from '../../utils/pictureBullet';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     customBulletList: {
       /** Set the marker char of the innermost bullet list at the cursor (null = default cycle). */
       setBulletChar: (char: string | null) => ReturnType;
+      /** Set a picture as the marker of the innermost bullet list (null = back to its char). */
+      setBulletImage: (pic: PictureBullet | null) => ReturnType;
     };
   }
 }
@@ -27,6 +30,25 @@ export const BulletList = BulletListBase.extend({
           // The marker is the item block's ::before, whose attr() would read that block,
           // not the list — so the char travels as an inherited custom property instead.
           return ch ? { 'data-bullet': ch, style: `--bullet: "${ch}"` } : {};
+        },
+      },
+      // A picture marker (utils/pictureBullet.ts); drawn as the marker's background, sized
+      // by the level (pt), else by the font: the vars feed editor.css's picture-bullet rule.
+      bulletImage: {
+        default: null,
+        parseHTML: (element) => {
+          const src = element.getAttribute('data-bullet-image');
+          const [w, h] = (element.getAttribute('data-bullet-size') ?? '').split(' ').map(Number);
+          return pictureBulletAttr({ src, width: w, height: h });
+        },
+        renderHTML: (attributes) => {
+          const pic = pictureBulletAttr(attributes.bulletImage);
+          if (!pic) return {};
+          // Always set, so a nested picture list never inherits its parent's size.
+          const size = (v: number) => (v ? `${v}pt` : '1em');
+          const css = [`--bullet-image: url("${pic.src.replace(/["\\\n]/g, '')}")`,
+            `--bullet-w: ${size(pic.width || pic.height)}`, `--bullet-h: ${size(pic.height || pic.width)}`];
+          return { 'data-bullet-image': pic.src, 'data-bullet-size': `${pic.width} ${pic.height}`, style: css.join('; ') };
         },
       },
     };
@@ -51,8 +73,20 @@ export const BulletList = BulletListBase.extend({
             // Suppress the char when it matches the default cycle at this depth.
             const value = bulletCharAttr(char, countListDepth($from, d));
             if (dispatch) {
-              tr.setNodeMarkup($from.before(d), undefined, { ...node.attrs, bulletChar: value });
+              tr.setNodeMarkup($from.before(d), undefined, { ...node.attrs, bulletChar: value, bulletImage: null });
             }
+            return true;
+          }
+          return false;
+        },
+      setBulletImage:
+        (pic) =>
+        ({ state, tr, dispatch }) => {
+          const { $from } = state.selection;
+          for (let d = $from.depth; d > 0; d--) {
+            const node = $from.node(d);
+            if (node.type.name !== this.name) continue;
+            if (dispatch) tr.setNodeMarkup($from.before(d), undefined, { ...node.attrs, bulletImage: pictureBulletAttr(pic) });
             return true;
           }
           return false;

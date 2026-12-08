@@ -29,6 +29,7 @@ import {
 } from '../styles/tableStyles';
 import { knownNumFormat, listStart, numAffixAttrs, odfNumFormatOf, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { bulletCharAttr, bulletCharFromOdf } from '../utils/bulletListTypes';
+import { pictureBulletAttr, type PictureBullet } from '../utils/pictureBullet';
 import { docxPicture, matchFormat, toDateValue, type Token } from '../utils/dateTime';
 import {
   shapeFromOdfType, drawnAsKind, dashFromName, foldAngle, type FillGradient, type ShapeShadow, type StrokeDash, lineKindFor, pathHeadsFor, parseSvgPath, parseOdfPoints, fitPath, isOpenOutline, type ShapeKind,
@@ -4312,6 +4313,8 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
       const raw = levelDef?.getAttributeNS(NS.text, 'bullet-char') ?? null;
       const bulletChar = bulletCharAttr(bulletCharFromOdf(raw, listLevelFontName(levelDef, ctx.resolver)), depth - 1);
       if (bulletChar) attrs.bulletChar = bulletChar;
+      const pic = levelDef?.localName === 'list-level-style-image' ? odfPictureBullet(levelDef, ctx) : null;
+      if (pic) attrs.bulletImage = pic;
       if (indent != null) attrs.indent = indent;
       if (listLevelRightAligned(levelDef)) attrs.markerAlign = 'right';
       Object.assign(attrs, listLevelLabel(levelDef, depth), listLevelMarker(levelDef, ctx.resolver));
@@ -4425,6 +4428,17 @@ function listLevelFontName(levelDef: Element | null, resolver?: StyleResolver): 
   }
   const label = levelDef.getAttributeNS(NS.text, 'style-name');
   return (label && resolver?.fontFamilyOf(resolver.spanTextProps(label))) || null;
+}
+
+// A text:list-level-style-image's picture and its size (fo:width/fo:height in the level's
+// properties), or null when the picture is missing or unreadable.
+function odfPictureBullet(def: Element, ctx: Ctx): PictureBullet | null {
+  const href = def.getAttributeNS(NS.xlink, 'href');
+  const src = href ? loadImageDataUrl(href.replace(/^\.\//, ''), ctx) : null;
+  const props = Array.from(def.children).find((c) => c.localName === 'list-level-properties');
+  return src ? pictureBulletAttr({
+    src, width: lengthToPt(props?.getAttributeNS(NS.fo, 'width')), height: lengthToPt(props?.getAttributeNS(NS.fo, 'height')),
+  }) : null;
 }
 
 function listLevelDef(listStyle: Element | null, depth: number): Element | null {
