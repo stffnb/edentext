@@ -202,7 +202,7 @@ export const STROKED = {
   // A speech bubble with its tail, the shape both word processors use for a comment.
   comment: ['M2 3.25h12v7.5H7.5L4.5 13.5v-2.75H2z', 'M4.75 6h6.5M4.75 8.25h4'],
   // The comment's bubble with a plus half over its lower corner, for a new one.
-  newComment: ['M1.5 2.25h11v7H7L4.5 11.75v-2.5h-3z', 'M3.75 4.75h6.5M3.75 6.75h3.5', 'M10.5 8.25v6.5M7.5 11.5h6'],
+  newComment: ['M1.5 2.25h11v7H7L4.5 11.75v-2.5h-3z', 'M3.75 4.75h6.5M3.75 6.75h3.5', 'M11 10.5v5M8.5 13h5'],
   // Two speech bubbles, one behind the other: a conversation, not a note on the text.
   chat: ['M1.75 2.25h8.5v5.5H5.5L3.25 9.75v-2H1.75z', 'M12.25 5.75h2v5.5h-1.5v2l-2.25-2H7v-1.5'],
   // A word broken at a hyphen: two stubs with the dash between them.
