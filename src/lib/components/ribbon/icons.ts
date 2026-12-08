@@ -295,6 +295,8 @@ export const FILLED = {
   more: ['M3 6.75a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5z', 'M8 6.75a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5z', 'M13 6.75a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5z'],
   header: ['M5.4 3.8h5.2v1.7H5.4z'],
   footer: ['M5.4 10.5h5.2v1.7H5.4z'],
+  // The cover's title band, inside the sheet's outline (STROKED).
+  coverPage: ['M4.05 2.05h7.9v3.45h-7.9z'],
   wrapFront: ['M5 4.5h6v7H5z'],
   orderForward: ['M6 6h8v8H6z'],
   orderBackward: ['M2 2h8v4H6v4H2z'],
@@ -372,7 +374,7 @@ export const TINTS: Partial<Record<IconName, Tint>> = {
   header: { of: 'page', fill: [0] },
   footer: { of: 'page', fill: [0] },
   pageBreak: { of: 'flow', stroke: [1, 2] },
-  coverPage: { of: 'page', wash: [0] },
+  coverPage: { of: 'flow', fill: [0] },
 };
 
 /** The class list a tinted part takes (`tint-s`/`-f`/`-w` and its colour), or none. */
