@@ -1561,9 +1561,15 @@ function textBoxDocxDescriptor(node: TiptapNode): TextBoxDocx {
     paddingCm: typeof a.paddingCm === 'number' && a.paddingCm >= 0 ? a.paddingCm : TEXTBOX_PADDING_CM,
     paddingTopCm: typeof a.paddingTopCm === 'number' && a.paddingTopCm >= 0 ? a.paddingTopCm : null,
     paddingBottomCm: typeof a.paddingBottomCm === 'number' && a.paddingBottomCm >= 0 ? a.paddingBottomCm : null,
-    content: (node.content ?? []).map((c) => c.type !== 'table' ? c
+    content: (node.content ?? []).map((c) => c.type !== 'table' ? nestedBoxes(c)
       : { type: 'boxTable', attrs: { index: docBoxTables.push({ node: c, widthCm: boxTextWidthCm(a) }) - 1 } }),
   };
+}
+
+// A box inside a box's own text takes its descriptor now, while its tables can still be staged.
+function nestedBoxes(node: TiptapNode): TiptapNode {
+  if (node.type === 'textBox') return { type: 'nestedBox', attrs: { box: textBoxDocxDescriptor(node) } };
+  return node.content?.length && node.type !== 'table' ? { ...node, content: node.content.map(nestedBoxes) } : node;
 }
 
 function escapeXml(s: string): string {
@@ -1838,6 +1844,10 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
     if (child.type === 'image') {
       const drawing = txbxImageXml(child, parts);
       if (drawing) runs += `<w:r>${drawing}</w:r>`;
+    } else if (child.type === 'nestedBox') {
+      // A box in a box nests its drawing in the outer one's text, as LibreOffice writes it.
+      const box = child.attrs!.box as TextBoxDocx;
+      runs += `<w:r>${textBoxDrawingXml(box, docTextBoxes.push(box) - 1, parts)}</w:r>`;
     } else if (child.type === 'sequenceField') {
       // A caption inside a frame keeps its running number as a field, like any other.
       const { instr, text, chapter } = sequenceFieldParts(child);
@@ -2265,6 +2275,23 @@ function applyChartsDocx(bytes: Uint8Array, charts: EmbeddedObject[]): Uint8Arra
   return zipSync(out);
 }
 
+// The body's staged box tables as another part holds them: every relationship id they
+// name gets a copy of the body's relationship under an id of that part's own.
+function rehomed(tables: Map<number, string>, bodyRels: string, nextRid: () => string, rels: string[]): Map<number, string> {
+  const ids = new Map<string, string>();
+  const swap = (xml: string) => xml.replace(/\b(r:(?:embed|id|link|pict))="([^"]+)"/g, (m, attr: string, id: string) => {
+    if (!ids.has(id)) {
+      const rel = new RegExp(`<Relationship\\b[^>]*\\bId="${id}"[^>]*/>`).exec(bodyRels)?.[0];
+      if (!rel) return m;
+      const fresh = nextRid();
+      ids.set(id, fresh);
+      rels.push(rel.replace(`Id="${id}"`, `Id="${fresh}"`));
+    }
+    return `${attr}="${ids.get(id)}"`;
+  });
+  return new Map([...tables].map(([i, xml]) => [i, swap(xml)]));
+}
+
 // Post-pack pass: swap each marker paragraph in a text part for its drawing.
 // The tempered pattern keeps the match inside one paragraph. A box's pictures and
 // lists need parts of their own — the pass holds the whole zip, so it appends the
@@ -2276,10 +2303,11 @@ function applyTextBoxesDocx(bytes: Uint8Array, boxes: TextBoxDocx[]): Uint8Array
   // Media and numbering are named package-wide; relationships are each part's own.
   const media: TxbxParts['media'] = [];
   const nums: TxbxParts['nums'] = [];
-  // The staged box tables leave the body. A box in a header or footer takes them too,
-  // though a picture or link in one keeps a relationship id of the body's part.
+  // The staged box tables leave the body. A box in a header or footer takes them too, each
+  // relationship a picture or link in one names copied into that part's own (`rehomed`).
   const tables = new Map<number, string>();
   const bodyPath = 'word/document.xml';
+  const bodyRels = files[relsOf(bodyPath)] ? strFromU8(files[relsOf(bodyPath)]) : '';
   if (files[bodyPath] && strFromU8(files[bodyPath]).includes(TBT)) {
     const para = (mark: string) => `<w:p\\b(?:(?!</w:p>)[\\s\\S])*?${TBT}${mark}${TBT}(?:(?!</w:p>)[\\s\\S])*?</w:p>`;
     files[bodyPath] = strToU8(strFromU8(files[bodyPath]).replace(new RegExp(`${para('S(\\d+)')}([\\s\\S]*?)${para('E\\1')}`, 'g'),
@@ -2295,7 +2323,8 @@ function applyTextBoxesDocx(bytes: Uint8Array, boxes: TextBoxDocx[]): Uint8Array
     const from = media.length;
     const diagramRels: string[] = [];
     const parts: TxbxParts = {
-      media, nums, links: [], nextRid: () => `rId${++nextRid}`, nextBookmarkId: () => ++nextBm, tables,
+      media, nums, links: [], nextRid: () => `rId${++nextRid}`, nextBookmarkId: () => ++nextBm,
+      tables: part === bodyPath ? tables : rehomed(tables, bodyRels, () => `rId${++nextRid}`, diagramRels),
       diagram: (obj) => {
         const out = writeDocxDiagram(files, obj, part.slice(0, part.lastIndexOf('/') + 1), parts.nextRid);
         diagramRels.push(...out.rels);
@@ -2305,13 +2334,17 @@ function applyTextBoxesDocx(bytes: Uint8Array, boxes: TextBoxDocx[]): Uint8Array
 
     // Only the marker run is rebuilt — the paragraph around it keeps its own properties
     // and whatever text stands beside the box. Tempered so a match can't span two runs.
-    xml = xml.replace(
-      new RegExp(`<w:r\\b[^>]*?>(?:(?!</w:r>)[\\s\\S])*?${TBX}(\\d+)${TBX}(?:(?!</w:r>)[\\s\\S])*?</w:r>`, 'g'),
-      (_m, idx: string) => {
-        const box = boxes[Number(idx)];
-        return box ? `<w:r>${textBoxDrawingXml(box, Number(idx), parts)}</w:r>` : '';
-      },
-    );
+    // A box in a table of a box comes in with that table, so the markers resolve in rounds.
+    for (let prev = ''; prev !== xml;) {
+      prev = xml;
+      xml = xml.replace(
+        new RegExp(`<w:r\\b[^>]*?>(?:(?!</w:r>)[\\s\\S])*?${TBX}(\\d+)${TBX}(?:(?!</w:r>)[\\s\\S])*?</w:r>`, 'g'),
+        (_m, idx: string) => {
+          const box = boxes[Number(idx)];
+          return box ? `<w:r>${textBoxDrawingXml(box, Number(idx), parts)}</w:r>` : '';
+        },
+      );
+    }
     files[part] = strToU8(xml);
 
     const added = media.slice(from);

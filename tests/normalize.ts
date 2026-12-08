@@ -3,6 +3,7 @@
 import { MAX_HEADING_LEVEL } from '../src/lib/styles/headings';
 import { wrapGap } from '../src/lib/editor/extensions/image';
 import { FONTLESS_INLINE } from '../src/lib/import/odt';
+import { unzipSync, strFromU8 } from 'fflate';
 
 type N = any;
 
@@ -352,4 +353,17 @@ export function effectRuns(node: any): [string, string][] {
   };
   walk(node);
   return out.filter(([, key]) => key);
+}
+
+// The export passes carry what odf-kit and the docx library cannot write through
+// private-use sentinels (U+E000–U+E0FF); one left in any written part is a pass that
+// missed its node's container. Symbol-font glyphs sit at U+F0xx and stay allowed.
+export function leftoverSentinels(bytes: Uint8Array): string[] {
+  const out: string[] = [];
+  for (const [path, data] of Object.entries(unzipSync(bytes))) {
+    if (!/\.(xml|rels)$/.test(path)) continue;
+    const hit = /.{0,60}[\uE000-\uE0FF].{0,60}/.exec(strFromU8(data));
+    if (hit) out.push(`${path}: ${hit[0]}`);
+  }
+  return out;
 }

@@ -5298,7 +5298,11 @@ function tableMargins(tbl: Element, weights: number[] | null, ctx: Ctx, leftPadC
 function boxBlocks(content: Element, ctx: Ctx, attrs: Record<string, unknown>): Node[] {
   const outerCell = ctx.cellWidthCm;
   ctx.cellWidthCm = boxTextWidthCm(attrs);
-  try { return unnestBoxes(convertBlocks(Array.from(content.children), ctx, 'cell'), ctx); } finally { ctx.cellWidthCm = outerCell; }
+  // A box may not end in a table: the bare paragraph the export adds after one goes again.
+  const kids = Array.from(content.children);
+  const tail = kids.length > 1 && kids[kids.length - 1].localName === 'p' && !kids[kids.length - 1].children.length
+    && kids[kids.length - 2].localName === 'tbl';
+  try { return unnestBoxes(convertBlocks(tail ? kids.slice(0, -1) : kids, ctx, 'cell'), ctx); } finally { ctx.cellWidthCm = outerCell; }
 }
 
 // ---- section: page geometry + headers/footers ------------------------------

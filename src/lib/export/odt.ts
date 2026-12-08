@@ -1668,8 +1668,10 @@ function replaceTextBoxes(doc: TiptapNode, boxes: TextBoxExport[]): TiptapNode {
         // A recorded change and a comment wrap the frame, as they do a picture.
         const kept = child.marks?.filter((m) => m.type === 'insertion' || m.type === 'deletion' || m.type === 'comment');
         content.push({ type: 'text', text: `${TBX}P${i}${TBX}`, ...(kept?.length ? { marks: kept } : {}) });
+        // A box inside this one (in a table it holds) stages its region first, so no two nest.
+        const inner = (child.content ?? []).map(b => shape ? stampLang(walk(b)) : walk(b));
         staged.push({ type: 'paragraph', content: [{ type: 'text', text: `${TBX}S${i}${TBX}` }] });
-        staged.push(...(child.content ?? []).map(b => shape ? stampLang(walk(b)) : walk(b)));
+        staged.push(...inner);
         staged.push({ type: 'paragraph', content: [{ type: 'text', text: `${TBX}E${i}${TBX}` }] });
         continue;
       }
@@ -6273,11 +6275,13 @@ function applyTextBoxes(odtBytes: Uint8Array, boxes: TextBoxExport[]): Uint8Arra
       return '';
     },
   );
-  content = content.replace(new RegExp(`${TBX}P(\\d+)${TBX}`, 'g'), (_m, idx: string) => {
+  // A box's own blocks may hold the anchor of a box inside it.
+  const place = (xml: string): string => xml.replace(new RegExp(`${TBX}P(\\d+)${TBX}`, 'g'), (_m, idx: string) => {
     const i = Number(idx);
     const box = boxes[i];
-    return box ? frameLinked(box.href, textBoxXml(box, inners.get(i) ?? '', i)) : '';
+    return box ? frameLinked(box.href, textBoxXml(box, place(inners.get(i) ?? ''), i)) : '';
   });
+  content = place(content);
   content = injectAutomaticStyles(content, boxes.map((b, i) => textBoxGraphicStyle(b, i)).join(''));
   files['content.xml'] = strToU8(content);
   // An arrow head is referenced by name, so its one definition goes where LibreOffice

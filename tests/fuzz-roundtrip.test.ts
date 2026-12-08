@@ -7,7 +7,7 @@ import { buildOdt } from '../src/lib/export/odt';
 import { importOdt } from '../src/lib/import/odt';
 import { buildDocx } from '../src/lib/export/docx';
 import { importDocx } from '../src/lib/import/docx';
-import { normalize, firstDiff, smallestStrut, stripFontHoist, stripBoxGrowth, stripBreakSpace, odtEffectFallback, effectRuns, stripPlainCellFormat, stripShapeGrowth } from './normalize';
+import { normalize, leftoverSentinels, firstDiff, smallestStrut, stripFontHoist, stripBoxGrowth, stripBreakSpace, odtEffectFallback, effectRuns, stripPlainCellFormat, stripShapeGrowth } from './normalize';
 import { mulberry32 } from './fuzzDoc';
 import { genCase, exportArgs, expectedOptions, importedOptions, diffLoose, omit, DOCX_LOSSY, docWideOddEven, ownSize,
   odtLinks, relink, odtOpeners, pageOpeners, docxOpenerStarts, openerStarts } from './fuzzOptions';
@@ -37,7 +37,9 @@ describe('fuzz round-trip: editor → buildOdt → importOdt', () => {
     for (let seed = FROM; seed <= SEEDS; seed++) {
       const { doc: raw, opts } = genCase(mulberry32(seed));
       const doc = editorForm(raw);
-      const res = importOdt(await buildOdt(doc, ...exportArgs(opts)));
+      const odt = await buildOdt(doc, ...exportArgs(opts));
+      expect.soft(leftoverSentinels(odt), `seed ${seed}: ODT sentinels`).toEqual([]);
+      const res = importOdt(odt);
       expect.soft(res.warnings, `seed ${seed}: warnings`).toEqual([]);
       const got = normalize(res.content);
       const expected = odtOpeners(stripShapeGrowth(normalize(smallestStrut(structuredClone(doc), ownSize(opts.styles)))), got);
@@ -66,7 +68,9 @@ describe('fuzz round-trip: editor → buildOdt → importOdt', () => {
       const { doc: raw, opts } = genCase(mulberry32(seed));
       const doc = editorForm(raw);
       const viaOdt = importOdt(await buildOdt(doc, ...exportArgs(opts))).content;
-      const res = importDocx(await buildDocx(doc, ...exportArgs(opts)));
+      const docx = await buildDocx(doc, ...exportArgs(opts));
+      expect.soft(leftoverSentinels(docx), `seed ${seed}: DOCX sentinels`).toEqual([]);
+      const res = importDocx(docx);
       const styleBreaks = (name: string) => resolveStyle(opts.styles, name).para.pageBreakBefore === true;
       // where the two start a section's page is held against each format's own rule
       const diff = firstDiff(pageOpeners(stripPlainCellFormat(stripBreakSpace(stripBoxGrowth(stripColwidth(stripFontHoist(normalize(noChapterlessRows(viaOdt))))), styleBreaks))),
