@@ -206,6 +206,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('view', 'view-print', (m) => m.view.modes.print),
   c('view', 'view-web', (m) => m.view.modes.web),
   c('view', 'view-draft', (m) => m.view.modes.draft),
+  c('view', 'view-outline', (m) => m.view.modes.outline),
   c('view', 'focusMode', (m) => m.view.focus),
   c('view', 'focusDim', (m) => m.view.focusDim),
   c('view', 'navigator', (m) => m.navigator.title),

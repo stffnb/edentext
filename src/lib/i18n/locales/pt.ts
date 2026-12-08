@@ -1139,8 +1139,8 @@ const pt: Messages = {
   },
   view: {
     views: 'Modos de exibição',
-    modes: { print: 'Layout de impressão', web: 'Layout da Web', draft: 'Rascunho' },
-    modeTitles: { print: 'As páginas como serão impressas, com cabeçalhos e rodapés', web: 'Sem páginas: o texto ocupa toda a largura da janela', draft: 'Sem páginas: o texto mantém a largura da página e as quebras de página aparecem como linhas' },
+    modes: { print: 'Layout de impressão', web: 'Layout da Web', draft: 'Rascunho', outline: 'Estrutura de tópicos' },
+    modeTitles: { print: 'As páginas como serão impressas, com cabeçalhos e rodapés', web: 'Sem páginas: o texto ocupa toda a largura da janela', draft: 'Sem páginas: o texto mantém a largura da página e as quebras de página aparecem como linhas', outline: 'Somente os títulos; cada capítulo pode ser expandido ou recolhido' },
     focus: 'Foco',
     focusTitle: 'Oculta as barras e os painéis e mostra só o texto (Esc para sair)',
     focusDim: 'Esmaecer os outros parágrafos',

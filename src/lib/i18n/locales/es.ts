@@ -1140,8 +1140,8 @@ const es: Messages = {
   },
   view: {
     views: 'Vistas',
-    modes: { print: 'Diseño de impresión', web: 'Diseño web', draft: 'Borrador' },
-    modeTitles: { print: 'Las páginas tal como se imprimirán, con encabezados y pies de página', web: 'Sin páginas: el texto ocupa todo el ancho de la ventana', draft: 'Sin páginas: el texto mantiene el ancho de la página y los saltos de página se ven como líneas' },
+    modes: { print: 'Diseño de impresión', web: 'Diseño web', draft: 'Borrador', outline: 'Esquema' },
+    modeTitles: { print: 'Las páginas tal como se imprimirán, con encabezados y pies de página', web: 'Sin páginas: el texto ocupa todo el ancho de la ventana', draft: 'Sin páginas: el texto mantiene el ancho de la página y los saltos de página se ven como líneas', outline: 'Solo los títulos; cada capítulo se puede expandir o contraer' },
     focus: 'Enfoque',
     focusTitle: 'Oculta las barras y los paneles y deja solo el texto (Esc para salir)',
     focusDim: 'Atenuar los demás párrafos',

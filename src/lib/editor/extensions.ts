@@ -99,6 +99,7 @@ import { CrossReference } from './extensions/crossReference';
 import { UpdateFields } from './extensions/updateFields';
 import { FieldCodes } from './extensions/fieldCodes';
 import { FocusDim } from './extensions/focusDim';
+import { OutlineView } from './extensions/outlineView';
 import { Ruby } from './extensions/ruby';
 import { Formula } from './extensions/formula';
 import { TextBox, TextAlignInFrames } from './extensions/textBox';
@@ -248,6 +249,7 @@ export const extensions = [
   UpdateFields,
   FieldCodes,
   FocusDim,
+  OutlineView,
   // A reading printed over its base text; round-trips to ODF <text:ruby> and DOCX w:ruby.
   Ruby,
   // Mathematical formula; stores LaTeX, renders native MathML, round-trips to an ODF
@@ -494,7 +496,7 @@ export const extensions = [
 // comments, and the typing aids that watch the body.
 const BODY_ONLY = new Set([
   'doc', 'placeholder', 'noteRef', 'note', 'noteSection', 'notes', 'pageBreak', 'pageBreaks',
-  'pageNumber', 'pageCount', 'columns', 'columnsFlow', 'tableOfContents', 'outline', 'comment', 'autoText', 'wordCompletion', 'autoCorrect', 'spellCheck', 'grammarCheck', 'focusDim',
+  'pageNumber', 'pageCount', 'columns', 'columnsFlow', 'tableOfContents', 'outline', 'comment', 'autoText', 'wordCompletion', 'autoCorrect', 'spellCheck', 'grammarCheck', 'focusDim', 'outlineView',
   // A zone's live editor undoes on the body's stack (stateHistory.ts).
   'undoRedo', 'stateHistory',
 ]);

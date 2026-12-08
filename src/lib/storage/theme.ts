@@ -21,9 +21,9 @@ const VIEW_MODE_KEY = 'edentext-view-mode';
 const FOCUS_DIM_KEY = 'edentext-focus-dim';
 
 // How the document is laid out on screen (docs/architecture/views.md): pages, one
-// window-wide flow without pages, or a flow at the page's text width.
-export type ViewMode = 'print' | 'web' | 'draft';
-export const VIEW_MODES: readonly ViewMode[] = ['print', 'web', 'draft'];
+// window-wide flow without pages, a flow at the page's text width, or its headings alone.
+export type ViewMode = 'print' | 'web' | 'draft' | 'outline';
+export const VIEW_MODES: readonly ViewMode[] = ['print', 'web', 'draft', 'outline'];
 
 // Pages side by side. Each column is a live view of the whole document, so the
 // count is capped — LibreOffice's own spinner goes further.

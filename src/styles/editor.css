@@ -90,6 +90,34 @@
   display: none;
 }
 
+/* Outline view (extensions/outlineView.ts): the headings alone, each behind its fold
+   toggle, indented by level as the navigator lists them. */
+.paper[data-view='outline'] .tiptap > .pm-outline-hidden {
+  display: none !important;
+}
+.paper[data-view='outline'] .tiptap > .pm-outline-heading {
+  margin-top: 4px;
+  margin-bottom: 4px;
+  padding-inline-start: calc((var(--outline-level, 1) - 1) * 0.75cm);
+}
+.paper[data-view='outline'] .tiptap > .pm-outline-heading:is(h2) { --outline-level: 2; }
+.paper[data-view='outline'] .tiptap > .pm-outline-heading:is(h3) { --outline-level: 3; }
+.paper[data-view='outline'] .tiptap > .pm-outline-heading:is(h4) { --outline-level: 4; }
+.paper[data-view='outline'] .tiptap > .pm-outline-heading:is(h5, h6, h7, h8, h9, h10) { --outline-level: 5; }
+.pm-outline-toggle {
+  display: inline-block;
+  width: 1.1em;
+  margin-inline-start: -1.3em;
+  margin-inline-end: 0.2em;
+  color: var(--color-primary);
+  cursor: pointer;
+  user-select: none;
+  text-align: center;
+}
+.pm-outline-toggle[data-state='open']::before { content: '▾'; }
+.pm-outline-toggle[data-state='folded']::before { content: '▸'; }
+.pm-outline-toggle[data-state='leaf']::before { content: '•'; cursor: default; }
+
 /* Focus mode's dimming (extensions/focusDim.ts): every textblock but the caret's fades. */
 .paper[data-focus-dim] .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not(.pm-focus-current) {
   opacity: 0.35;

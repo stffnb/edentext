@@ -1141,8 +1141,8 @@ const de: Messages = {
   },
   view: {
     views: 'Ansichten',
-    modes: { print: 'Drucklayout', web: 'Weblayout', draft: 'Entwurf' },
-    modeTitles: { print: 'Seiten wie im Druck, mit Kopf- und Fußzeilen', web: 'Ohne Seiten: Der Text läuft über die ganze Fensterbreite', draft: 'Ohne Seiten: Der Text behält die Seitenbreite, Seitenumbrüche erscheinen als Linie' },
+    modes: { print: 'Drucklayout', web: 'Weblayout', draft: 'Entwurf', outline: 'Gliederung' },
+    modeTitles: { print: 'Seiten wie im Druck, mit Kopf- und Fußzeilen', web: 'Ohne Seiten: Der Text läuft über die ganze Fensterbreite', draft: 'Ohne Seiten: Der Text behält die Seitenbreite, Seitenumbrüche erscheinen als Linie', outline: 'Nur die Überschriften, jedes Kapitel lässt sich auf- und zuklappen' },
     focus: 'Fokus',
     focusTitle: 'Symbolleisten und Seitenleisten ausblenden, nur den Text zeigen (Esc beendet)',
     focusDim: 'Andere Absätze abdunkeln',

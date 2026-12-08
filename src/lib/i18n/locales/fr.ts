@@ -1149,8 +1149,8 @@ const fr: Messages = {
   },
   view: {
     views: 'Affichages',
-    modes: { print: 'Page', web: 'Web', draft: 'Brouillon' },
-    modeTitles: { print: 'Les pages telles qu’elles seront imprimées, avec en-têtes et pieds de page', web: 'Sans pages : le texte occupe toute la largeur de la fenêtre', draft: 'Sans pages : le texte garde la largeur de la page, les sauts de page sont des lignes' },
+    modes: { print: 'Page', web: 'Web', draft: 'Brouillon', outline: 'Plan' },
+    modeTitles: { print: 'Les pages telles qu’elles seront imprimées, avec en-têtes et pieds de page', web: 'Sans pages : le texte occupe toute la largeur de la fenêtre', draft: 'Sans pages : le texte garde la largeur de la page, les sauts de page sont des lignes', outline: 'Seulement les titres, chaque chapitre se déplie ou se replie' },
     focus: 'Concentration',
     focusTitle: 'Masquer les barres d’outils et les volets pour ne garder que le texte (Échap pour quitter)',
     focusDim: 'Estomper les autres paragraphes',

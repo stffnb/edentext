@@ -73,6 +73,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   import { applyPageSizeVars, pageDimsCm, type PageFormat } from '../storage/pageFormat';
   import { MAX_PAGE_COLUMNS, type ViewMode } from '../storage/theme';
   import { focusDimKey } from '../editor/extensions/focusDim';
+  import { outlineViewKey, setOutlineView } from '../editor/extensions/outlineView';
   import { DEFAULT_HF_DISTANCES, HF_ZONE_KEYS, NO_HF_FRAMES, hfIsEmpty, hfUsesChapterField, type HfSetFrames, type HfDoc, type HfZone, type HfDistances, type HfSet, type HfZoneKey, type PageZones } from '../storage/headerFooter';
   import { pageStartBlock, type PageBox } from '../utils/pageStrip';
   import { FORCE_PAGE_RECALC, PAGE_GAP, pageOfElement, readVerticalMargins, topInEditor, type TableBreakBand } from '../editor/extensions/pageBreaks';
@@ -623,6 +624,13 @@ import type { PageVAlign } from '../storage/pageVAlign';
     const ed = editor;
     if (!ed || focusDimKey.getState(ed.state) === on) return;
     ed.view.dispatch(ed.state.tr.setMeta(focusDimKey, on).setMeta('addToHistory', false));
+  });
+  // Outline view: the headings alone, through the plugin's decorations.
+  $effect(() => {
+    const on = viewMode === 'outline';
+    const ed = editor;
+    if (!ed || (outlineViewKey.getState(ed.state)?.on ?? false) === on) return;
+    ed.view.dispatch(setOutlineView(ed.state.tr, on));
   });
   // Without pages the sheet is as tall as its text, and in web view as wide as the window.
   $effect(() => {

@@ -1140,8 +1140,8 @@ const zhHans: Messages = {
   },
   view: {
     views: '视图',
-    modes: { print: '页面视图', web: 'Web 版式', draft: '草稿' },
-    modeTitles: { print: '按打印效果显示页面，包括页眉和页脚', web: '不分页：文字铺满整个窗口宽度', draft: '不分页：文字保持页面宽度，分页符显示为线条' },
+    modes: { print: '页面视图', web: 'Web 版式', draft: '草稿', outline: '大纲' },
+    modeTitles: { print: '按打印效果显示页面，包括页眉和页脚', web: '不分页：文字铺满整个窗口宽度', draft: '不分页：文字保持页面宽度，分页符显示为线条', outline: '只显示标题，每章都可以展开或折叠' },
     focus: '专注',
     focusTitle: '隐藏工具栏和窗格，只显示文字（按 Esc 退出）',
     focusDim: '淡化其他段落',

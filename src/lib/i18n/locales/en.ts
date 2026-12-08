@@ -1149,8 +1149,8 @@ const en = {
   },
   view: {
     views: 'Views',
-    modes: { print: 'Print Layout', web: 'Web Layout', draft: 'Draft' },
-    modeTitles: { print: 'Pages as they will print, with headers and footers', web: 'No pages: the text runs the full width of the window', draft: 'No pages: the text keeps the page width, page breaks show as lines' },
+    modes: { print: 'Print Layout', web: 'Web Layout', draft: 'Draft', outline: 'Outline' },
+    modeTitles: { print: 'Pages as they will print, with headers and footers', web: 'No pages: the text runs the full width of the window', draft: 'No pages: the text keeps the page width, page breaks show as lines', outline: 'Only the headings, each chapter folding open or shut' },
     focus: 'Focus',
     focusTitle: 'Hide the toolbars and panes and show only the text (Esc to leave)',
     focusDim: 'Dim Other Paragraphs',

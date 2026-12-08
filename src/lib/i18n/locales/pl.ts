@@ -1155,8 +1155,8 @@ const pl: Messages = {
   },
   view: {
     views: 'Widoki',
-    modes: { print: 'Układ wydruku', web: 'Układ sieci Web', draft: 'Wersja robocza' },
-    modeTitles: { print: 'Strony tak, jak zostaną wydrukowane, z nagłówkami i stopkami', web: 'Bez stron: tekst zajmuje całą szerokość okna', draft: 'Bez stron: tekst zachowuje szerokość strony, a podziały stron widać jako linie' },
+    modes: { print: 'Układ wydruku', web: 'Układ sieci Web', draft: 'Wersja robocza', outline: 'Konspekt' },
+    modeTitles: { print: 'Strony tak, jak zostaną wydrukowane, z nagłówkami i stopkami', web: 'Bez stron: tekst zajmuje całą szerokość okna', draft: 'Bez stron: tekst zachowuje szerokość strony, a podziały stron widać jako linie', outline: 'Same nagłówki, każdy rozdział można rozwinąć lub zwinąć' },
     focus: 'Skupienie',
     focusTitle: 'Ukryj paski narzędzi i panele, zostaw sam tekst (Esc, aby wyjść)',
     focusDim: 'Przyciemnij pozostałe akapity',

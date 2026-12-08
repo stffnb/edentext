@@ -1141,8 +1141,8 @@ const zhHant: Messages = {
   },
   view: {
     views: '檢視',
-    modes: { print: '整頁模式', web: 'Web 版面配置', draft: '草稿' },
-    modeTitles: { print: '依列印效果顯示頁面，包括頁首和頁尾', web: '不分頁：文字佔滿整個視窗寬度', draft: '不分頁：文字保持頁面寬度，分頁符號以線條顯示' },
+    modes: { print: '整頁模式', web: 'Web 版面配置', draft: '草稿', outline: '大綱' },
+    modeTitles: { print: '依列印效果顯示頁面，包括頁首和頁尾', web: '不分頁：文字佔滿整個視窗寬度', draft: '不分頁：文字保持頁面寬度，分頁符號以線條顯示', outline: '只顯示標題，每章都可以展開或摺疊' },
     focus: '專注',
     focusTitle: '隱藏工具列和窗格，只顯示文字（按 Esc 結束）',
     focusDim: '淡化其他段落',

@@ -1138,8 +1138,8 @@ const id: Messages = {
   },
   view: {
     views: 'Tampilan',
-    modes: { print: 'Tata Letak Cetak', web: 'Tata Letak Web', draft: 'Draf' },
-    modeTitles: { print: 'Halaman seperti saat dicetak, dengan header dan footer', web: 'Tanpa halaman: teks memenuhi lebar jendela', draft: 'Tanpa halaman: teks tetap selebar halaman, pemisah halaman tampil sebagai garis' },
+    modes: { print: 'Tata Letak Cetak', web: 'Tata Letak Web', draft: 'Draf', outline: 'Kerangka' },
+    modeTitles: { print: 'Halaman seperti saat dicetak, dengan header dan footer', web: 'Tanpa halaman: teks memenuhi lebar jendela', draft: 'Tanpa halaman: teks tetap selebar halaman, pemisah halaman tampil sebagai garis', outline: 'Hanya judul, setiap bab bisa dibuka atau dilipat' },
     focus: 'Fokus',
     focusTitle: 'Sembunyikan bilah alat dan panel, tampilkan teksnya saja (Esc untuk keluar)',
     focusDim: 'Redupkan paragraf lain',

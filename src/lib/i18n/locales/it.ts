@@ -1139,8 +1139,8 @@ const it: Messages = {
   },
   view: {
     views: 'Visualizzazioni',
-    modes: { print: 'Layout di stampa', web: 'Layout Web', draft: 'Bozza' },
-    modeTitles: { print: 'Le pagine come verranno stampate, con intestazioni e piè di pagina', web: 'Senza pagine: il testo occupa tutta la larghezza della finestra', draft: 'Senza pagine: il testo mantiene la larghezza della pagina, le interruzioni di pagina appaiono come linee' },
+    modes: { print: 'Layout di stampa', web: 'Layout Web', draft: 'Bozza', outline: 'Struttura' },
+    modeTitles: { print: 'Le pagine come verranno stampate, con intestazioni e piè di pagina', web: 'Senza pagine: il testo occupa tutta la larghezza della finestra', draft: 'Senza pagine: il testo mantiene la larghezza della pagina, le interruzioni di pagina appaiono come linee', outline: 'Solo i titoli, ogni capitolo si espande o si comprime' },
     focus: 'Concentrazione',
     focusTitle: 'Nasconde barre e riquadri e mostra solo il testo (Esc per uscire)',
     focusDim: 'Attenua gli altri paragrafi',

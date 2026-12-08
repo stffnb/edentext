@@ -515,7 +515,7 @@ const RIBBON: Record<string, Entry> = {
   compareDocument: UI, mergeDocument: UI,
   accept: check(['review', { accept: true, author: 'Ada' }], (d) => d.textContent === 'Hello Ada world', '<p>Hello <span data-insertion="r1" data-rev-author="Ada">Ada </span>world</p>'), acceptAll: same('accept'), reject: same('accept'), rejectAll: same('accept'),
   printMarkup: UI, reviewSettings: UI, spellLanguage: same('paragraph.lang'),
-  'view-print': UI, 'view-web': UI, 'view-draft': UI, focusMode: UI, focusDim: UI,
+  'view-print': UI, 'view-web': UI, 'view-draft': UI, 'view-outline': UI, focusMode: UI, focusDim: UI,
   navigator: UI, ruler: UI, lengthUnit: UI, fieldShadings: UI, fieldCodes: UI, splitView: UI, pagesAcross: UI, zoomOut: UI, zoomIn: UI, zoomReset: UI,
   zoomPageWidth: UI, zoomWholePage: UI, shortcutsHelp: UI, goToPage: UI,
   nextSpellingError: na('the model reads the text and fixes spelling itself'),
