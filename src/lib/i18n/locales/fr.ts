@@ -1063,6 +1063,10 @@ const fr: Messages = {
     colorModes: { auto: 'Original', greyscale: 'Niveaux de gris', mono: 'Noir et blanc', watermark: 'Estompé' },
     pictureStyle: "Style de l'image",
     shadow: 'Ombre',
+    corrections: 'Corrections',
+    transparencyMenu: 'Transparence',
+    pictureBorder: 'Bordure de l\'image',
+    sizeOptions: 'Options de taille',
   },
   textBox: {
     toolbar: 'Options de la zone de texte',

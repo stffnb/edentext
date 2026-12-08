@@ -16,9 +16,10 @@
   import { parseDecimal } from '../../../i18n/number';
   import { lengthAttrs, parseLength, withUnit } from '../../../i18n/lengthUnit.svelte';
   import { savePicture } from '../../pictureFile';
-  import { LAYER_MENUS, LAYER_ICON, LAYER_LABEL, layerSteps, applyLayerStep, hasWrapGap, pictureCm, flipPicture, positionFields, replacePicture, selectedFrame, resetPicture, pictureScale, setPictureScale, rotatePicture, selectedPicture, setPictureRotation, gapFields, setFrameWrap, cropFields, setPictureSize, WRAP_CHOICES, wrapChoice, wrapIcon, wrapLabel, type WrapChoice, shapeHeadChoices, shapeHeads, setShapeHeads, type HeadChoice, openAltText } from '../../frameCommands';
+  import { LAYER_MENUS, LAYER_ICON, LAYER_LABEL, layerSteps, applyLayerStep, hasWrapGap, pictureCm, flipPicture, positionFields, replacePicture, selectedFrame, resetPicture, pictureScale, setPictureScale, rotatePicture, selectedPicture, setPictureRotation, gapFields, setFrameWrap, cropFields, setPictureSize, WRAP_CHOICES, wrapChoice, wrapIcon, wrapLabel, type WrapChoice, shapeHeadChoices, shapeHeads, setShapeHeads, type HeadChoice, openAltText, type MenuField } from '../../frameCommands';
   import type { ShapeKind, TextVAlign } from '../../../editor/extensions/textBox';
-  import { t } from '../../../i18n/i18n.svelte';
+  import { locale, t } from '../../../i18n/i18n.svelte';
+  import { localeTag } from '../../../utils/dateTime';
 
   // Word's Picture Format and Shape Format: the same wrap modes, plus a shape's
   // own fill, outline and kind.
@@ -93,6 +94,16 @@
   };
   const setBorder = (b: Partial<PictureBorder> | null) =>
     setPic({ border: b ? asPictureBorder({ widthPt: 0.75, color: '#000000', dash: null, ...look.border, ...b }) : null });
+  const colorMode = $derived((['greyscale', 'mono', 'watermark'] as const).find((m) => m === pic?.colorMode) ?? 'auto');
+  const percent = (n: number) => new Intl.NumberFormat(localeTag(locale()), { style: 'percent' }).format(n / 100);
+  // The border's weight and dashes under the Picture Border palette; a weight alone draws a black line.
+  const borderFields = $derived<MenuField[]>([
+    { cmd: 'picture-borderWidth', label: `${t().textBox.borderWidth} (pt)`, value: look.border?.widthPt ?? 0.75, step: 0.25, min: 0.25, max: 20,
+      set: (raw) => { const v = parseDecimal(raw); if (v > 0) setBorder({ widthPt: Math.min(20, v) }); } },
+    { cmd: 'picture-borderDash', label: t().textBox.borderDash, value: look.border?.dash ?? 'solid', disabled: !look.border,
+      options: (['solid', 'dot', 'dash', 'dashDot'] as const).map((d) => [d, t().textBox.dashes[d]]),
+      set: (v) => setBorder({ dash: v === 'solid' ? null : v as StrokeDash }) },
+  ]);
 
   // The selected frame, for the Position menu and a box's own attrs.
   const place = $derived(tick >= 0 ? selectedFrame(editor) : null);
@@ -189,7 +200,7 @@
 
   <div class="ribbon-sep"></div>
 
-  <!-- Width over height in the first column, scale over the ratio lock in the second. -->
+  <!-- Width over height; the scale and the ratio lock, set less often, in a menu below. -->
   <RibbonGroup label={t().image.size}>
     <div class="gap-grid size-grid">
       <label class="field" data-cmd="picture-width">
@@ -197,41 +208,69 @@
         <input type="number" {...lengthAttrs(pic ? pictureCm(pic.width) : null, 0.6, 200)} disabled={!pic}
           onchange={(e) => setPictureSize(editor, 'width', (e.currentTarget as HTMLInputElement).value, keepRatio)} />
       </label>
-      <label class="field" data-cmd="picture-scale">
-        <span>{t().image.scale} (%)</span>
-        <input type="number" min="1" max="1000" step="5" value={pic ? pictureScale(editor) : null} disabled={!pic}
-          onchange={(e) => setPictureScale(editor, (e.currentTarget as HTMLInputElement).value)} />
-      </label>
       <label class="field" data-cmd="picture-height">
         <span>{withUnit(t().toolbarExpanded.hfField(t().image.height))}</span>
         <input type="number" {...lengthAttrs(pic ? pictureCm(pic.height) : null, 0.6, 200)} disabled={!pic}
           onchange={(e) => setPictureSize(editor, 'height', (e.currentTarget as HTMLInputElement).value, keepRatio)} />
       </label>
-      <label class="keep" data-cmd="picture-keepRatio">
-        <input type="checkbox" bind:checked={keepRatio} />
-        <span>{t().image.keepRatio}</span>
-      </label>
+      <div class="rb-menu-wrap" use:clickOutside={'pictureSizeMore'}>
+        <RibbonButton variant="small" icon="more" cmd="pictureSizeMore" label={t().image.sizeOptions} title={t().image.sizeOptions}
+          disabled={!pic} caret active={isMenuOpen('pictureSizeMore')} onclick={() => toggleMenu('pictureSizeMore')} />
+        {#if isMenuOpen('pictureSizeMore')}
+          <div class="ribbon-menu" use:anchored role="menu">
+            <MenuFields stacked disabled={!pic} fields={[{ cmd: 'picture-scale', label: `${t().image.scale} (%)`, value: (pic && pictureScale(editor)) ?? '',
+              step: 5, min: 1, max: 1000, set: (raw) => setPictureScale(editor, raw) }]} />
+            <button role="menuitemcheckbox" aria-checked={keepRatio} data-cmd="picture-keepRatio" onclick={() => (keepRatio = !keepRatio)}>
+              <span class="menu-check">{keepRatio ? '✓' : ''}</span>{t().image.keepRatio}
+            </button>
+          </div>
+        {/if}
+      </div>
     </div>
   </RibbonGroup>
 
   <div class="ribbon-sep"></div>
 
+  <!-- Word's three dropdowns: brightness and contrast, the colour mode, the transparency. -->
   <RibbonGroup label={t().image.adjust}>
-    <div class="gap-grid">
-      {#each ['brightness', 'contrast', 'transparency'] as const as key}
-        <label class="field" data-cmd={`picture-${key}`}>
-          <span>{t().image[key]}</span>
-          <input type="number" min={key === 'transparency' ? 0 : -100} max="100" step="5" value={look[key]} disabled={!pic}
-            onchange={(e) => setLevel(key, (e.currentTarget as HTMLInputElement).value)} />
-        </label>
-      {/each}
-      <label class="field" data-cmd="picture-colorMode">
-        <span>{t().image.colorMode}</span>
-        <select value={pic?.colorMode ?? 'auto'} disabled={!pic}
-          onchange={(e) => { const v = (e.currentTarget as HTMLSelectElement).value; setPic({ colorMode: v === 'auto' ? null : v }); }}>
-          {#each ['auto', 'greyscale', 'mono', 'watermark'] as const as m}<option value={m}>{t().image.colorModes[m]}</option>{/each}
-        </select>
-      </label>
+    <div class="rb-menu-wrap" use:clickOutside={'pictureCorrections'}>
+      <RibbonButton variant="big" icon="pictureCorrections" cmd="pictureCorrections" label={t().image.corrections} title={t().image.corrections}
+        disabled={!pic} caret active={isMenuOpen('pictureCorrections')} onclick={() => toggleMenu('pictureCorrections')} />
+      {#if isMenuOpen('pictureCorrections')}
+        <div class="ribbon-menu" use:anchored role="menu">
+          <MenuFields stacked disabled={!pic} fields={(['brightness', 'contrast'] as const).map((key) => ({ cmd: `picture-${key}`, label: t().image[key],
+            value: look[key], step: 5, min: -100, max: 100, set: (raw: string) => setLevel(key, raw) }))} />
+        </div>
+      {/if}
+    </div>
+    <div class="rb-menu-wrap" use:clickOutside={'pictureColorMenu'}>
+      <RibbonButton variant="big" icon="pictureColor" cmd="picture-colorMode" label={t().image.colorMode} title={`${t().image.colorMode}: ${t().image.colorModes[colorMode]}`}
+        disabled={!pic} caret active={isMenuOpen('pictureColorMenu')} onclick={() => toggleMenu('pictureColorMenu')} />
+      {#if isMenuOpen('pictureColorMenu')}
+        <div class="ribbon-menu" use:anchored role="menu">
+          {#each ['auto', 'greyscale', 'mono', 'watermark'] as const as m (m)}
+            <button role="menuitemradio" aria-checked={colorMode === m} onclick={() => { closeMenu(); setPic({ colorMode: m === 'auto' ? null : m }); }}>
+              <span class="menu-check">{colorMode === m ? '✓' : ''}</span>{t().image.colorModes[m]}
+            </button>
+          {/each}
+        </div>
+      {/if}
+    </div>
+    <div class="rb-menu-wrap" use:clickOutside={'pictureTransparency'}>
+      <RibbonButton variant="big" icon="pictureTransparency" cmd="pictureTransparency" label={t().image.transparencyMenu} title={`${t().image.transparencyMenu}: ${percent(look.transparency)}`}
+        disabled={!pic} caret active={isMenuOpen('pictureTransparency')} onclick={() => toggleMenu('pictureTransparency')} />
+      {#if isMenuOpen('pictureTransparency')}
+        <div class="ribbon-menu" use:anchored role="menu">
+          {#each [0, 15, 30, 50, 65, 80] as n (n)}
+            <button role="menuitemradio" aria-checked={look.transparency === n} onclick={() => { closeMenu(); setLevel('transparency', String(n)); }}>
+              <span class="menu-check">{look.transparency === n ? '✓' : ''}</span>{percent(n)}
+            </button>
+          {/each}
+          <hr />
+          <MenuFields stacked disabled={!pic} fields={[{ cmd: 'picture-transparency', label: t().image.transparency, value: look.transparency,
+            step: 5, min: 0, max: 100, set: (raw) => setLevel('transparency', raw) }]} />
+        </div>
+      {/if}
     </div>
     <!-- Word's column beside the adjustments; saving the picture is in its context menu. -->
     <div class="rb-col">
@@ -260,33 +299,22 @@
   <div class="ribbon-sep"></div>
 
   <RibbonGroup label={t().image.pictureStyle}>
+    <!-- Word's Picture Border: the colours, then the weight and the dashes under them. -->
     <div class="rb-captioned" data-cmd="picture-borderColor" use:captionClicks>
       <ColorPicker
         {editor}
         currentColor={look.border?.color ?? null}
         defaultColor="#000000"
-        title={t().textBox.borderColor}
-        chevronTitle={t().textBox.borderColor}
+        title={t().image.pictureBorder}
+        chevronTitle={t().image.pictureBorder}
         clearLabel={t().textBox.noBorder}
+        disabled={!pic}
         onApply={(c) => setBorder({ color: c })}
         onClear={() => setBorder(null)}
         icon={pictureStrokeIcon}
+        extra={borderSettings}
       />
-      <span class="rb-caption">{t().textBox.borderColor}</span>
-    </div>
-    <div class="rb-col">
-      <div class="field" data-cmd="picture-borderWidth">
-        <span>{t().textBox.borderWidth}</span>
-        <BorderWidthBox value={String(look.border?.widthPt ?? 0.75)} presets={[0.75, 1.5, 3, 6]} none={false} style="flex: none; width: 72px; height: 24px"
-          onChange={(w) => setBorder({ widthPt: Number(w) })} />
-      </div>
-      <label class="field" data-cmd="picture-borderDash">
-        <span>{t().textBox.borderDash}</span>
-        <select value={look.border?.dash ?? 'solid'} disabled={!look.border}
-          onchange={(e) => { const v = (e.currentTarget as HTMLSelectElement).value; setBorder({ dash: v === 'solid' ? null : v as StrokeDash }); }}>
-          {#each ['solid', 'dot', 'dash', 'dashDot'] as const as d}<option value={d}>{t().textBox.dashes[d]}</option>{/each}
-        </select>
-      </label>
+      <span class="rb-caption">{t().image.pictureBorder}</span>
     </div>
     <RibbonButton variant="big" icon="shadow" cmd="picture-shadow" label={t().image.shadow} title={t().image.shadow} active={!!look.shadow} pressed={!!look.shadow} disabled={!pic}
       onclick={() => setPic({ shadow: look.shadow ? null : PICTURE_SHADOW })} />
@@ -503,6 +531,7 @@
 <CaptionDialog bind:open={captionOpen} {editor} />
 
 {#snippet fillIcon()}<span class="swatch" style="background: {fillColor ?? 'transparent'}"></span>{/snippet}
+{#snippet borderSettings()}<MenuFields stacked fields={borderFields} disabled={!pic} />{/snippet}
 {#snippet pictureStrokeIcon()}<span class="swatch outline" style="border-color: {look.border?.color ?? 'currentColor'}"></span>{/snippet}
 {#snippet strokeIcon()}<span class="swatch outline" style="border-color: {strokeColor ?? 'currentColor'}"></span>{/snippet}
 
@@ -553,8 +582,9 @@
   .gap-grid .field input { width: 54px; height: 22px; padding: 0 1px 0 4px; }
   .gap-grid .field input::-webkit-inner-spin-button { opacity: 1; margin-left: 4px; height: 18px; }
   .field input:disabled { opacity: 0.5; }
-  /* Room for a length in pt or mm and a scale in the thousands beside the spin buttons. */
-  .size-grid .field input { width: 72px; }
-  .size-grid .keep { grid-column: auto; }
+  .size-grid { grid-template-columns: auto; row-gap: 2px; }
+  /* Room for a length in pt or mm beside the spin buttons; three rows fit the band. */
+  .size-grid .field input { width: 72px; height: 21px; }
+  .size-grid .rb-menu-wrap { justify-self: start; }
   .rb-menu-wrap { position: relative; }
 </style>

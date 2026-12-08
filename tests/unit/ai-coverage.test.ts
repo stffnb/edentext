@@ -579,6 +579,7 @@ const RIBBON: Record<string, Entry> = {
   positionMenu: same('image.anchorPage'), frameAnchor: same('image.anchorPage'), 'framePos-x': same('image.wrapOffset'), 'framePos-y': same('image.wrapOffsetY'), 'framePos-from': same('image.wrapFromPage'),
   'picture-rotateRight': same('image.rotation'), 'picture-rotateLeft': same('image.rotation'), 'picture-rotation': same('image.rotation'),
   'picture-brightness': same('image.brightness'), 'picture-contrast': same('image.contrast'), 'picture-transparency': same('image.opacity'),
+  pictureCorrections: same('image.brightness'), pictureTransparency: same('image.opacity'),
   'picture-colorMode': same('image.colorMode'), 'picture-borderColor': same('image.border'), 'picture-borderWidth': same('image.border'),
   'picture-borderDash': same('image.border'), 'picture-shadow': same('image.shadow'),
   'picture-cropMode': same('image.crop'), cropMenu: same('image.crop'),

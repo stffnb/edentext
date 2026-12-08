@@ -1064,6 +1064,10 @@ const uk: Messages = {
     colorModes: { auto: 'Оригінал', greyscale: 'Відтінки сірого', mono: 'Чорно-білий', watermark: 'Підкладка' },
     pictureStyle: 'Стиль зображення',
     shadow: 'Тінь',
+    corrections: 'Корекція',
+    transparencyMenu: 'Прозорість',
+    pictureBorder: 'Межа зображення',
+    sizeOptions: 'Параметри розміру',
   },
   textBox: {
     toolbar: 'Параметри текстового поля',

@@ -1069,6 +1069,10 @@ const pl: Messages = {
     colorModes: { auto: 'Oryginalne', greyscale: 'Skala szarości', mono: 'Czarno-białe', watermark: 'Rozjaśnione' },
     pictureStyle: 'Styl obrazu',
     shadow: 'Cień',
+    corrections: 'Korekty',
+    transparencyMenu: 'Przezroczystość',
+    pictureBorder: 'Obramowanie obrazu',
+    sizeOptions: 'Opcje rozmiaru',
   },
   textBox: {
     toolbar: 'Opcje pola tekstowego',

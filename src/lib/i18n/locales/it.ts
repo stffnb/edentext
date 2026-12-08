@@ -1053,6 +1053,10 @@ const it: Messages = {
     colorModes: { auto: 'Originale', greyscale: 'Scala di grigi', mono: 'Bianco e nero', watermark: 'Sbiadito' },
     pictureStyle: "Stile dell'immagine",
     shadow: 'Ombra',
+    corrections: 'Correzioni',
+    transparencyMenu: 'Trasparenza',
+    pictureBorder: 'Bordo immagine',
+    sizeOptions: 'Opzioni dimensioni',
   },
   textBox: {
     toolbar: 'Opzioni casella di testo',

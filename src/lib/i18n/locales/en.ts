@@ -1063,6 +1063,10 @@ const en = {
     colorModes: { auto: 'Original', greyscale: 'Grayscale', mono: 'Black and white', watermark: 'Washout' },
     pictureStyle: 'Picture style',
     shadow: 'Shadow',
+    corrections: 'Corrections',
+    transparencyMenu: 'Transparency',
+    pictureBorder: 'Picture border',
+    sizeOptions: 'Size options',
   },
   textBox: {
     toolbar: 'Text box options',

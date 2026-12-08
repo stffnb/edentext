@@ -1057,6 +1057,10 @@ const ko: Messages = {
     colorModes: { auto: '원래 색', greyscale: '회색조', mono: '흑백', watermark: '희미하게' },
     pictureStyle: '그림 스타일',
     shadow: '그림자',
+    corrections: '수정',
+    transparencyMenu: '투명도',
+    pictureBorder: '그림 테두리',
+    sizeOptions: '크기 옵션',
   },
   textBox: {
     toolbar: '텍스트 상자 옵션',

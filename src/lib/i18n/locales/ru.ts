@@ -1064,6 +1064,10 @@ const ru: Messages = {
     colorModes: { auto: 'Исходный', greyscale: 'Оттенки серого', mono: 'Чёрно-белый', watermark: 'Подложка' },
     pictureStyle: 'Стиль рисунка',
     shadow: 'Тень',
+    corrections: 'Коррекция',
+    transparencyMenu: 'Прозрачность',
+    pictureBorder: 'Граница рисунка',
+    sizeOptions: 'Параметры размера',
   },
   textBox: {
     toolbar: 'Параметры надписи',

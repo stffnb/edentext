@@ -33,6 +33,7 @@ export const ISLAND_PLACE: Record<string, { tab: Category | null; via?: string }
   // The picture's floating toolbar turns left with a button of its own.
   'picture-rotateLeft': { tab: null },
   'picture-rotation': { tab: null, via: 'pictureSizeMenu' },
+  'picture-scale': { tab: null, via: 'pictureSizeMenu' },
   // The fit modes sit in the status bar's zoom menu.
   zoomPageWidth: { tab: null, via: 'zoomMenu' },
   zoomWholePage: { tab: null, via: 'zoomMenu' },
@@ -54,7 +55,7 @@ export const ISLAND_PLACE: Record<string, { tab: Category | null; via?: string }
 // properties dialog in the More menu holds the table's).
 // In front of or behind the text is the frame toolbar's wrap menu there, not its order menu.
 export const RIBBON_ONLY = new Set(['order-textFront', 'order-textBehind', 'tableDelete', 'tableSelect', 'tableMove','shapeWidth', 'shapeHeight', 'shapeRotation', 'borderDash', 'tableWidth', 'tableIndent', 'rowHeight', 'columnWidth',
-  'picture-brightness', 'picture-contrast', 'picture-transparency', 'picture-colorMode', 'picture-borderColor', 'picture-borderWidth', 'picture-borderDash', 'picture-shadow',
+  'pictureCorrections', 'pictureTransparency', 'picture-brightness', 'picture-contrast', 'picture-transparency', 'picture-colorMode', 'picture-borderColor', 'picture-borderWidth', 'picture-borderDash', 'picture-shadow',
   'shapeGradient', 'shapeAltText', 'shape-flipVertical', 'shape-flipHorizontal', 'shapeArrows', 'shapeTransparency', 'shapeShadow', 'shapePadding', 'shapeGrow']);
 
 /** The control that opens a command's menu in the island, if it sits in one: a style

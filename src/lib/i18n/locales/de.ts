@@ -1055,6 +1055,10 @@ const de: Messages = {
     colorModes: { auto: 'Original', greyscale: 'Graustufen', mono: 'Schwarzweiß', watermark: 'Ausgewaschen' },
     pictureStyle: 'Bildformat',
     shadow: 'Schatten',
+    corrections: 'Korrekturen',
+    transparencyMenu: 'Transparenz',
+    pictureBorder: 'Bildrahmen',
+    sizeOptions: 'Größenoptionen',
   },
   textBox: {
     toolbar: 'Textfeld-Optionen',

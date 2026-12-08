@@ -1073,6 +1073,10 @@ const ar: Messages = {
     colorModes: { auto: 'الأصلي', greyscale: 'تدرج رمادي', mono: 'أبيض وأسود', watermark: 'باهت' },
     pictureStyle: 'نمط الصورة',
     shadow: 'ظل',
+    corrections: 'تصحيحات',
+    transparencyMenu: 'الشفافية',
+    pictureBorder: 'حد الصورة',
+    sizeOptions: 'خيارات الحجم',
   },
   textBox: {
     toolbar: 'خيارات مربع النص',

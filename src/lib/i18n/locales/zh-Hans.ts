@@ -1054,6 +1054,10 @@ const zhHans: Messages = {
     colorModes: { auto: '原始', greyscale: '灰度', mono: '黑白', watermark: '冲蚀' },
     pictureStyle: '图片样式',
     shadow: '阴影',
+    corrections: '校正',
+    transparencyMenu: '透明度',
+    pictureBorder: '图片边框',
+    sizeOptions: '大小选项',
   },
   textBox: {
     toolbar: '文本框选项',

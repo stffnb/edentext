@@ -1052,6 +1052,10 @@ const id: Messages = {
     colorModes: { auto: 'Asli', greyscale: 'Skala abu-abu', mono: 'Hitam putih', watermark: 'Pudar' },
     pictureStyle: 'Gaya gambar',
     shadow: 'Bayangan',
+    corrections: 'Koreksi',
+    transparencyMenu: 'Transparansi',
+    pictureBorder: 'Batas gambar',
+    sizeOptions: 'Opsi ukuran',
   },
   textBox: {
     toolbar: 'Opsi kotak teks',

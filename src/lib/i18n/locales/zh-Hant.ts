@@ -1055,6 +1055,10 @@ const zhHant: Messages = {
     colorModes: { auto: '原始', greyscale: '灰階', mono: '黑白', watermark: '刷淡' },
     pictureStyle: '圖片樣式',
     shadow: '陰影',
+    corrections: '校正',
+    transparencyMenu: '透明度',
+    pictureBorder: '圖片框線',
+    sizeOptions: '大小選項',
   },
   textBox: {
     toolbar: '文字方塊選項',

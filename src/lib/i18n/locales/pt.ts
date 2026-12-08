@@ -1053,6 +1053,10 @@ const pt: Messages = {
     colorModes: { auto: 'Original', greyscale: 'Escala de cinza', mono: 'Preto e branco', watermark: 'Desbotado' },
     pictureStyle: 'Estilo da imagem',
     shadow: 'Sombra',
+    corrections: 'Correções',
+    transparencyMenu: 'Transparência',
+    pictureBorder: 'Contorno da imagem',
+    sizeOptions: 'Opções de tamanho',
   },
   textBox: {
     toolbar: 'Opções da caixa de texto',

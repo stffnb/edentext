@@ -1054,6 +1054,10 @@ const es: Messages = {
     colorModes: { auto: 'Original', greyscale: 'Escala de grises', mono: 'Blanco y negro', watermark: 'Decolorado' },
     pictureStyle: 'Estilo de imagen',
     shadow: 'Sombra',
+    corrections: 'Correcciones',
+    transparencyMenu: 'Transparencia',
+    pictureBorder: 'Borde de imagen',
+    sizeOptions: 'Opciones de tamaño',
   },
   textBox: {
     toolbar: 'Opciones del cuadro de texto',

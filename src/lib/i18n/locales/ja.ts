@@ -1056,6 +1056,10 @@ const ja: Messages = {
     colorModes: { auto: '元の色', greyscale: 'グレースケール', mono: '白黒', watermark: 'ウォッシュアウト' },
     pictureStyle: '図のスタイル',
     shadow: '影',
+    corrections: '修整',
+    transparencyMenu: '透明度',
+    pictureBorder: '図の枠線',
+    sizeOptions: 'サイズのオプション',
   },
   textBox: {
     toolbar: 'テキスト ボックスのオプション',

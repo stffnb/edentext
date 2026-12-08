@@ -1064,6 +1064,10 @@ const el: Messages = {
     colorModes: { auto: 'Αρχικό', greyscale: 'Κλίμακα του γκρι', mono: 'Ασπρόμαυρο', watermark: 'Ξεθωριασμένο' },
     pictureStyle: 'Στυλ εικόνας',
     shadow: 'Σκιά',
+    corrections: 'Διορθώσεις',
+    transparencyMenu: 'Διαφάνεια',
+    pictureBorder: 'Περίγραμμα εικόνας',
+    sizeOptions: 'Επιλογές μεγέθους',
   },
   textBox: {
     toolbar: 'Επιλογές πλαισίου κειμένου',
