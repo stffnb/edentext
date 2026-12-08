@@ -1,7 +1,8 @@
 import { Extension, type Editor } from '@tiptap/core';
 import { Plugin } from '@tiptap/pm/state';
 import type { Mark } from '@tiptap/pm/model';
-import { DEFAULT_SHORTCUTS, type ShortcutId } from '../shortcuts';
+import { DEFAULT_SHORTCUTS, shortcut, type ShortcutId } from '../shortcuts';
+import { shortcutKeymap } from '../shortcutKeymap';
 import { FONT_SIZES, blockFontSize, coversWholeBlock } from '../../utils/fontSize';
 import { headingStyleName } from '../../styles/styleSheet';
 import { defaultDateFormat, DEFAULT_TIME_FORMAT } from '../../utils/dateTime';
@@ -115,11 +116,13 @@ const BINDINGS: Partial<Record<ShortcutId, Binding>> = {
   fieldCodes: (e) => e.commands.toggleFieldCodes(),
   overwriteMode: () => toggleOverwrite(),
   pastePlain: (e) => {
-    if (!IS_MAC || !navigator.clipboard?.readText) return false;
+    // Off the Mac the browser's own Ctrl+Shift+V does it; a key of the user's reads the clipboard.
+    if ((!IS_MAC && shortcut('pastePlain') === DEFAULT_SHORTCUTS.pastePlain) || !navigator.clipboard?.readText) return false;
     const view = e.view;
     void navigator.clipboard.readText().then((text) => text && view.pasteText(text), () => {});
     return true;
   },
+  ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`heading${n}`, (e: Editor) => e.commands.setParagraphStyle(headingStyleName(n))])),
   timeField: (e) =>
     e.chain().focus().insertDateTimeField({ kind: 'time', format: DEFAULT_TIME_FORMAT, fixed: false }).run(),
 };
@@ -135,12 +138,6 @@ export const Shortcuts = Extension.create({
 
   addKeyboardShortcuts() {
     return {
-      ...Object.fromEntries(
-        Object.entries(BINDINGS).map(([id, run]) => [
-          DEFAULT_SHORTCUTS[id as ShortcutId],
-          () => run(this.editor),
-        ]),
-      ),
       'Shift-Enter': ({ editor }) => tableWhole(editor),
       Tab: ({ editor }) => tabFrame(editor, 1),
       'Shift-Tab': ({ editor }) => tabFrame(editor, -1),
@@ -164,6 +161,7 @@ export const Shortcuts = Extension.create({
     const MODIFIERS = ['Shift', 'Control', 'Meta'];
     const CHORDS: Record<string, 'ltr' | 'rtl'> = { [DEFAULT_SHORTCUTS.textDirLtr]: 'ltr', [DEFAULT_SHORTCUTS.textDirRtl]: 'rtl' };
     return [
+      shortcutKeymap(editor, BINDINGS),
       repeatPlugin(),
       new Plugin({
         props: {
@@ -189,17 +187,12 @@ export const Shortcuts = Extension.create({
               return false;
             },
           },
-          // Ctrl+Alt+N can't go through the keymap: Windows reads Ctrl+Alt as AltGr, so
-          // event.key is layout-dependent (German AltGr+2 = '²') and prosemirror-keymap
-          // skips its keyCode fallback for exactly this combination.
+          // Ctrl+Alt+0, beside the heading keys (`shortcutKeymap` matches those by code, as
+          // Windows reads Ctrl+Alt as AltGr): the Standard style, no id of its own.
           handleKeyDown(_view, event) {
-            if (!(event.ctrlKey || event.metaKey) || !event.altKey || event.shiftKey) return false;
-            // Digit0–Digit6: 0 is Standard, 1–6 the levels both word processors bind.
-            const digit = /^Digit([0-6])$/.exec(event.code);
-            if (!digit) return false;
-            const level = Number(digit[1]);
+            if (!(event.ctrlKey || event.metaKey) || !event.altKey || event.shiftKey || event.code !== 'Digit0') return false;
             event.preventDefault();
-            return editor.commands.setParagraphStyle(level ? headingStyleName(level) : 'Standard');
+            return editor.commands.setParagraphStyle('Standard');
           },
         },
       }),

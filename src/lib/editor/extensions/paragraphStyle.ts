@@ -4,7 +4,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { DEFAULT_STYLE, headingStyleName, resolveStyle, type ResolvedStyle, type StyleSheet } from '../../styles/styleSheet';
 import { SHEET_CHANGED } from './listMarker';
-import { DEFAULT_SHORTCUTS } from '../shortcuts';
+import { shortcutKeymap } from '../shortcutKeymap';
 import { inNote } from './notes';
 import { UNFORMATTED_MARKS } from './trackChanges';
 import { blockDecorations, type BlockDeco } from '../blockDecorations';
@@ -160,10 +160,6 @@ export const ParagraphStyle = Extension.create<{ types: string[]; sheet: () => S
     };
   },
 
-  addKeyboardShortcuts() {
-    return { [DEFAULT_SHORTCUTS.clearFormatting]: () => this.editor.commands.clearDirectFormatting() };
-  },
-
   // "No space between paragraphs of the same style": the block's own setting, else its
   // style's, drops its space above under a like neighbour and below over one.
   addProseMirrorPlugins() {
@@ -171,7 +167,7 @@ export const ParagraphStyle = Extension.create<{ types: string[]; sheet: () => S
     const sheet = this.options.sheet;
     activeSheet = sheet;
     const key = new PluginKey<DecorationSet>('contextualSpacing');
-    return [new Plugin<DecorationSet>({
+    return [shortcutKeymap(this.editor, { clearFormatting: (e) => e.commands.clearDirectFormatting() }), new Plugin<DecorationSet>({
       key,
       state: {
         init: (_, state) => contextualDecorations(state.doc, types, sheet()),

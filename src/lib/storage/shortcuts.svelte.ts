@@ -1,0 +1,39 @@
+// The user's own keys: shortcut id → combo in keymap syntax, only where it differs from the
+// default (`editor/shortcuts.ts`). App-wide, for this browser; the key goes when none is left.
+
+const KEY = 'edentext-shortcuts';
+
+function read(): Record<string, string> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}');
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    return Object.fromEntries(Object.entries(raw).filter((e): e is [string, string] => typeof e[1] === 'string' && !!e[1]));
+  } catch {
+    return {};
+  }
+}
+
+let overrides = $state<Record<string, string>>(read());
+let version = 0;
+
+export function shortcutOverrides(): Readonly<Record<string, string>> { return overrides; }
+
+/** Bumped on every change, so a keymap built from the overrides knows to rebuild. */
+export function shortcutOverridesVersion(): number { return version; }
+
+export function setShortcutOverrides(next: Record<string, string>): void {
+  overrides = { ...next };
+  version++;
+  try {
+    if (Object.keys(next).length) localStorage.setItem(KEY, JSON.stringify(next));
+    else localStorage.removeItem(KEY);
+  } catch { /* full or blocked: the keys hold for this page */ }
+}
+
+/** Reads the stored keys again, as a test or another tab's change needs. */
+export function reloadShortcutOverrides(): void {
+  overrides = read();
+  version++;
+}
+
+if (typeof window !== 'undefined') window.addEventListener('storage', (e) => { if (e.key === KEY) reloadShortcutOverrides(); });

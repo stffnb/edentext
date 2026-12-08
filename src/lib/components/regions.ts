@@ -1,6 +1,7 @@
 import type { EditorView } from '@tiptap/pm/view';
 import { focusInPlace } from '../editor/extensions/overlay';
 import { openMenu } from './ribbon/menu.svelte';
+import { matchesEvent, shortcut } from '../editor/shortcuts';
 
 // The keyboard's way between the window's regions, as both word processors have it:
 // F6 / Shift+F6 cycle document → ribbon → open side panes → status bar; F10 (and a lone
@@ -76,10 +77,11 @@ export function bindRegionKeys(getView: () => EditorView | null | undefined): ()
   };
   const onKey = (e: KeyboardEvent) => {
     if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
-    if (e.key === 'F6' && plain(e)) {
+    const step = matchesEvent(e, shortcut('nextRegion')) ? 1 : matchesEvent(e, shortcut('previousRegion')) ? -1 : 0;
+    if (step) {
       e.preventDefault();
-      cycleRegion(getView(), e.shiftKey ? -1 : 1);
-    } else if (e.key === 'F10' && plain(e) && !e.shiftKey) {
+      cycleRegion(getView(), step);
+    } else if (matchesEvent(e, shortcut('focusRibbon'))) {
       e.preventDefault();
       focusRibbon();
     }

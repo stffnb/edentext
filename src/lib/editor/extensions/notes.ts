@@ -4,7 +4,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Transaction } from '@tiptap/pm/state';
 import { Fragment, Slice, type Node as PMNode } from '@tiptap/pm/model';
 import { AddMarkStep, AttrStep, RemoveMarkStep, ReplaceAroundStep, ReplaceStep, type Step } from '@tiptap/pm/transform';
-import { DEFAULT_SHORTCUTS } from '../shortcuts';
+import { shortcutKeymap } from '../shortcutKeymap';
 import { RECORDING } from './trackChanges';
 import { formatOrdinal } from '../../utils/orderedListTypes';
 import { opensSection } from '../../utils/sectionOpener';
@@ -480,9 +480,6 @@ export const Notes = Extension.create<NotesOptions>({
 
   addKeyboardShortcuts() {
     return {
-      [DEFAULT_SHORTCUTS.footnote]: () => this.editor.commands.insertNote('footnote'),
-      [DEFAULT_SHORTCUTS.endnote]: () => this.editor.commands.insertNote('endnote'),
-      [DEFAULT_SHORTCUTS.noteJump]: () => this.editor.commands.toggleNoteFocus(),
       Enter: () => this.editor.commands.splitNote(),
       // The stock line break refuses an isolating block, which a note is.
       'Shift-Enter': () => {
@@ -501,6 +498,11 @@ export const Notes = Extension.create<NotesOptions>({
   addProseMirrorPlugins() {
     const getSettings = () => this.options.settings();
     return [
+      shortcutKeymap(this.editor, {
+        footnote: (e) => e.commands.insertNote('footnote'),
+        endnote: (e) => e.commands.insertNote('endnote'),
+        noteJump: (e) => e.commands.toggleNoteFocus(),
+      }),
       new Plugin({
         key: notesKey,
 

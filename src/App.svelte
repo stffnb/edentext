@@ -140,7 +140,7 @@
   import { fnv1a } from './lib/utils/hash';
   import { ltrIsland, withShortcut } from './lib/i18n/shortcut';
   import { overwriteOn, setOverwrite } from './lib/editor/overwrite.svelte';
-  import { DEFAULT_SHORTCUTS, matchesEvent, shortcutHint, type ShortcutId } from './lib/editor/shortcuts';
+  import { matchesEvent, shortcut, shortcutHint, type ShortcutId } from './lib/editor/shortcuts';
   import { localizeImportMessage } from './lib/i18n/importMessages';
   import type { TextFormat } from './lib/import/textFormats';
   import { unsupportedType, unsupportedError, textFormatOf, OPEN_ACCEPT, isDocumentFile, isPictureFile } from './lib/import/fileType';
@@ -2334,34 +2334,34 @@
     // Shortcuts that must work regardless of focus and that suppress the browser's
     // own binding (save page, find, open, zoom). Everything editor-scoped lives in
     // the Shortcuts extension instead.
-    const appActions: [string, () => void][] = [
-      [DEFAULT_SHORTCUTS.save, handleSave],
-      [DEFAULT_SHORTCUTS.open, handleOpen],
-      [DEFAULT_SHORTCUTS.print, handlePrint],
-      [DEFAULT_SHORTCUTS.find, () => openFind('find')],
-      [DEFAULT_SHORTCUTS.replace, () => openFind('replace')],
+    const appActions: [ShortcutId, () => void][] = [
+      ['save', handleSave],
+      ['open', handleOpen],
+      ['print', handlePrint],
+      ['find', () => openFind('find')],
+      ['replace', () => openFind('replace')],
       // Closing the bar clears the search, so F3 with no bar starts one.
-      [DEFAULT_SHORTCUTS.findNext, () => (findOpen && activeEditor ? stepSearch(activeEditor as Editor, 1) : openFind('find'))],
-      [DEFAULT_SHORTCUTS.findPrevious, () => (findOpen && activeEditor ? stepSearch(activeEditor as Editor, -1) : openFind('find'))],
-      [DEFAULT_SHORTCUTS.formattingMarks, () => (showFormattingMarks = !showFormattingMarks)],
-      [DEFAULT_SHORTCUTS.navigator, toggleNavigator],
-      [DEFAULT_SHORTCUTS.thesaurus, () => (thesaurusOpen = true)],
-      [DEFAULT_SHORTCUTS.splitView, () => (splitView = !splitView)],
-      [DEFAULT_SHORTCUTS.recordChanges, toggleRecordChanges],
+      ['findNext', () => (findOpen && activeEditor ? stepSearch(activeEditor as Editor, 1) : openFind('find'))],
+      ['findPrevious', () => (findOpen && activeEditor ? stepSearch(activeEditor as Editor, -1) : openFind('find'))],
+      ['formattingMarks', () => (showFormattingMarks = !showFormattingMarks)],
+      ['navigator', toggleNavigator],
+      ['thesaurus', () => (thesaurusOpen = true)],
+      ['splitView', () => (splitView = !splitView)],
+      ['recordChanges', toggleRecordChanges],
       // A header or footer takes no comment, and a reader writes none.
-      [DEFAULT_SHORTCUTS.newComment, () => { if (!hfActive && !readingAlong) void addComment(); }],
+      ['newComment', () => { if (!hfActive && !readingAlong) void addComment(); }],
       // The body's fields with the focus outside it; inside an editor its keymap took the key.
-      [DEFAULT_SHORTCUTS.updateFields, () => editor?.commands.updateFields()],
-      [DEFAULT_SHORTCUTS.zoomIn, () => setZoom(zoom + 10)],
-      [DEFAULT_SHORTCUTS.zoomOut, () => setZoom(zoom - 10)],
-      [DEFAULT_SHORTCUTS.zoomReset, () => setZoom(100)],
-      [DEFAULT_SHORTCUTS.commandSearch, () => window.dispatchEvent(new Event(OPEN_COMMAND_SEARCH_EVENT))],
-      [DEFAULT_SHORTCUTS.newDocument, () => void handleNew()],
-      [DEFAULT_SHORTCUTS.saveAs, () => void handleSaveAs(documentFormat)],
-      [DEFAULT_SHORTCUTS.goToPage, () => void goToPage()],
-      [DEFAULT_SHORTCUTS.nextSpellingError, () => { if (!hfActive && !readingAlong) editorView?.nextSpellingError(); }],
-      [DEFAULT_SHORTCUTS.shortcutsHelp, () => (shortcutsOpen = true)],
-      [DEFAULT_SHORTCUTS.characterDialog, () => (activeEditor as Editor | null)?.isEditable && window.dispatchEvent(new Event(OPEN_CHARACTER_DIALOG_EVENT))],
+      ['updateFields', () => editor?.commands.updateFields()],
+      ['zoomIn', () => setZoom(zoom + 10)],
+      ['zoomOut', () => setZoom(zoom - 10)],
+      ['zoomReset', () => setZoom(100)],
+      ['commandSearch', () => window.dispatchEvent(new Event(OPEN_COMMAND_SEARCH_EVENT))],
+      ['newDocument', () => void handleNew()],
+      ['saveAs', () => void handleSaveAs(documentFormat)],
+      ['goToPage', () => void goToPage()],
+      ['nextSpellingError', () => { if (!hfActive && !readingAlong) editorView?.nextSpellingError(); }],
+      ['shortcutsHelp', () => (shortcutsOpen = true)],
+      ['characterDialog', () => (activeEditor as Editor | null)?.isEditable && window.dispatchEvent(new Event(OPEN_CHARACTER_DIALOG_EVENT))],
     ];
 
     function onKeydown(e: KeyboardEvent) {
@@ -2372,19 +2372,19 @@
       if (e.key === 'Escape' && findOpen) { closeFind(); return; }
       if (e.defaultPrevented) return;
       // Drafting needs the body editor; without the assistant the key is the browser's.
-      if (dictationAvailable() && matchesEvent(e, DEFAULT_SHORTCUTS.dictate)) {
+      if (dictationAvailable() && matchesEvent(e, shortcut('dictate'))) {
         e.preventDefault();
         void toggleDictation();
         return;
       }
-      if (aiEnabled() && !hfActive && matchesEvent(e, DEFAULT_SHORTCUTS.aiDraft)) {
+      if (aiEnabled() && !hfActive && matchesEvent(e, shortcut('aiDraft'))) {
         e.preventDefault();
         openAiChat('/draft ');
         return;
       }
 
-      for (const [combo, run] of appActions) {
-        if (!matchesEvent(e, combo)) continue;
+      for (const [id, run] of appActions) {
+        if (!matchesEvent(e, shortcut(id))) continue;
         e.preventDefault();
         run();
         return;
@@ -2393,7 +2393,7 @@
       if (e.key === 'Escape' && findOpen) closeFind();
     }
     // A ribbon control that stands for one of these keys (shortcutList.ts).
-    const onRunShortcut = (e: Event) => appActions.find(([combo]) => combo === DEFAULT_SHORTCUTS[(e as CustomEvent<ShortcutId>).detail])?.[1]();
+    const onRunShortcut = (e: Event) => appActions.find(([id]) => id === (e as CustomEvent<ShortcutId>).detail)?.[1]();
     window.addEventListener(RUN_SHORTCUT_EVENT, onRunShortcut);
     window.addEventListener('keydown', onKeydown);
     window.addEventListener(OPEN_RECORD_LOCK_EVENT, openRecordLock);

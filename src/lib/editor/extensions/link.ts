@@ -3,7 +3,7 @@ import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { AddMarkStep, ReplaceStep } from '@tiptap/pm/transform';
 import { changedRanges } from './spellCheck';
 import { recordChanges } from '../../storage/trackChanges.svelte';
-import { DEFAULT_SHORTCUTS } from '../shortcuts';
+import { shortcutKeymap } from '../shortcutKeymap';
 import { autoCorrect } from '../../storage/autoCorrect.svelte';
 
 // Event the toolbar listens for to open the link dialog (Ctrl/Cmd+K). The extension
@@ -67,14 +67,10 @@ export const Link = LinkBase.configure({
         return tr && recordChanges() ? tracedLinks(tr, trs, newState) : tr;
       };
     }
-    return plugins;
-  },
-  addKeyboardShortcuts() {
-    return {
-      [DEFAULT_SHORTCUTS.link]: () => {
-        window.dispatchEvent(new CustomEvent(OPEN_LINK_DIALOG_EVENT));
-        return true;
-      },
+    const open = () => {
+      window.dispatchEvent(new CustomEvent(OPEN_LINK_DIALOG_EVENT));
+      return true;
     };
+    return [shortcutKeymap(this.editor, { link: open }), ...plugins];
   },
 });

@@ -1,7 +1,7 @@
 import { Extension, type CommandProps } from '@tiptap/core';
 import type { Node as PMNode, ResolvedPos } from '@tiptap/pm/model';
 import { NodeSelection, Plugin, type EditorState, type Transaction } from '@tiptap/pm/state';
-import { DEFAULT_SHORTCUTS } from '../shortcuts';
+import { shortcutKeymap } from '../shortcutKeymap';
 import { blockFontSize } from '../../utils/fontSize';
 
 // Indent before the text in cm (the right side of a right-to-left block, as in both
@@ -330,12 +330,15 @@ export const Indent = Extension.create({
   // In a table cell: returns false so Table's own Tab navigates between cells.
   // A selected object (picture, formula, frame, field) stays: Tab is no text. A table
   // selected whole takes neither key, where the cell keys would add a row.
-  addKeyboardShortcuts() {
+  // A list indents by nesting, so an item's paragraph carries no left or first-line
+  // indent of its own (wrapping or pasting one in is the door this closes). The right
+  // indent is the paragraph's in both formats and LibreOffice applies it in a list.
+  addProseMirrorPlugins() {
     const inCell = () => this.editor.isActive('tableCell') || this.editor.isActive('tableHeader');
     const sel = () => this.editor.state.selection;
     const wholeTable = () => sel() instanceof NodeSelection && (sel() as NodeSelection).node.type.spec.tableRole === 'table';
-    return {
-      [DEFAULT_SHORTCUTS.indentMore]: () => {
+    const keys = shortcutKeymap(this.editor, {
+      indentMore: () => {
         if (wholeTable()) return true;
         if (inCell()) return false;
         if (listContext(this.editor.state).inList) {
@@ -345,7 +348,7 @@ export const Indent = Extension.create({
         if (!(sel() instanceof NodeSelection)) this.editor.commands.insertContent('\t');
         return true;
       },
-      [DEFAULT_SHORTCUTS.indentLess]: () => {
+      indentLess: () => {
         if (wholeTable()) return true;
         if (inCell()) return false;
         if (listContext(this.editor.state).inList) {
@@ -355,15 +358,9 @@ export const Indent = Extension.create({
         this.editor.commands.indentLess();
         return true;
       },
-    };
-  },
-
-  // A list indents by nesting, so an item's paragraph carries no left or first-line
-  // indent of its own (wrapping or pasting one in is the door this closes). The right
-  // indent is the paragraph's in both formats and LibreOffice applies it in a list.
-  addProseMirrorPlugins() {
+    });
     const attrs = ['indent', 'indentChars', 'indentFirst', 'indentFirstChars'] as const;
-    return [new Plugin({
+    return [keys, new Plugin({
       appendTransaction: (trs, _old, state) => {
         if (!trs.some((t) => t.docChanged)) return null;
         const tr = state.tr;

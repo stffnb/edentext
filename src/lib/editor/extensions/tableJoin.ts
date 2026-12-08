@@ -5,7 +5,7 @@ import { TableMap } from '@tiptap/pm/tables';
 import { isInTable, selectedRect } from './tableSelection';
 import { crossed } from './tableReorder';
 import { REBUILDING } from './trackChanges';
-import { DEFAULT_SHORTCUTS } from '../shortcuts';
+import { shortcutKeymap } from '../shortcutKeymap';
 
 // Whole tables split, joined and kept apart: Split Table above the cursor's row, a page
 // break there (Ctrl+Enter), the empty paragraph between two tables deleted joining them, and
@@ -165,7 +165,6 @@ export const TableJoin = Extension.create({
 
   addKeyboardShortcuts() {
     return {
-      [DEFAULT_SHORTCUTS.splitTable]: ({ editor }) => (isInTable(editor.state) ? editor.commands.splitTable() || true : false),
       Backspace: ({ editor }) => besideBlock(editor, false),
       Delete: ({ editor }) => besideBlock(editor, true),
       'Shift-ArrowDown': ({ editor }) => extendPast(editor, 'down'),
@@ -173,5 +172,9 @@ export const TableJoin = Extension.create({
       'Shift-ArrowRight': ({ editor }) => extendPast(editor, 'right'),
       'Shift-ArrowLeft': ({ editor }) => extendPast(editor, 'left'),
     };
+  },
+
+  addProseMirrorPlugins() {
+    return [shortcutKeymap(this.editor, { splitTable: (e) => (isInTable(e.state) ? e.commands.splitTable() || true : false) })];
   },
 });

@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { DEFAULT_SHORTCUTS, matchesEvent, shortcutHint } from '../../src/lib/editor/shortcuts';
+import {
+  DEFAULT_SHORTCUTS, SHORTCUT_IDS, comboFromEvent, defaultShortcuts, matchesEvent, shortcut, shortcutConflict, shortcutHint, withSwap,
+} from '../../src/lib/editor/shortcuts';
+import { reloadShortcutOverrides, setShortcutOverrides } from '../../src/lib/storage/shortcuts.svelte';
 import { open, select } from '../trackChangesCases';
 import { setLocale } from '../../src/lib/i18n/i18n.svelte';
 import { LOCALES, isRtlLocale } from '../../src/lib/i18n/config';
@@ -9,12 +12,16 @@ import { repeatLast } from '../../src/lib/editor/repeat';
 // Two ids on one combo means one of them silently never fires — the table is the only
 // place that can catch it, since the bindings are spread over extensions and App.svelte.
 describe('shortcut table', () => {
-  it('binds every combo exactly once', () => {
-    const seen = new Map<string, string>();
-    for (const [id, combo] of Object.entries(DEFAULT_SHORTCUTS)) {
-      expect(seen.get(combo), `${id} collides with ${seen.get(combo)}`).toBeUndefined();
-      seen.set(combo, id);
+  it('binds every combo exactly once, on a Mac and elsewhere', () => {
+    for (const mac of [false, true]) {
+      const seen = new Map<string, string>();
+      for (const [id, combo] of Object.entries(defaultShortcuts(mac))) {
+        expect(seen.get(combo), `${id} collides with ${seen.get(combo)}`).toBeUndefined();
+        seen.set(combo, id);
+      }
     }
+    // The same check the overview's editor makes: no default runs into another on either.
+    for (const id of SHORTCUT_IDS) expect(shortcutConflict(id, DEFAULT_SHORTCUTS[id], {}), id).toBe(null);
   });
 
   it('renders hints in Word/LibreOffice notation', () => {
@@ -237,5 +244,65 @@ describe('matchesEvent', () => {
     }
     expect(matchesEvent(press({ key: '-', ctrlKey: true }), DEFAULT_SHORTCUTS.zoomOut)).toBe(true);
     expect(matchesEvent(press({ key: '+', ctrlKey: true }), DEFAULT_SHORTCUTS.zoomOut)).toBe(false);
+  });
+});
+
+// The user's own keys override the table alone: every binding site, the hints and the
+// overview read through it, and they last across a reload.
+describe('own keys', () => {
+  const reset = () => setShortcutOverrides({});
+
+  it('moves a key live, in the editor and the hint, and keeps it', () => {
+    const editor = open('<p>abc</p>');
+    select(editor, 1, 4);
+    setShortcutOverrides({ allCaps: 'Mod-Alt-u', heading2: 'Mod-Shift-F2' });
+    editor.commands.keyboardShortcut('Mod-Shift-a');
+    expect(editor.getAttributes('textStyle').caps ?? null).toBe(null);
+    editor.commands.keyboardShortcut('Mod-Alt-u');
+    expect(editor.getAttributes('textStyle').caps).toBe('uppercase');
+    editor.commands.keyboardShortcut('Mod-Shift-F2');
+    expect(editor.state.doc.child(0).attrs.styleName).toMatch(/2/);
+    expect(shortcutHint('allCaps')).toBe('Ctrl+Alt+U');
+    expect(JSON.parse(localStorage.getItem('edentext-shortcuts')!)).toEqual({ allCaps: 'Mod-Alt-u', heading2: 'Mod-Shift-F2' });
+    reloadShortcutOverrides();
+    expect(shortcutHint('heading2')).toBe('Ctrl+Shift+F2');
+    reset();
+    expect(localStorage.getItem('edentext-shortcuts')).toBe(null);
+    expect(shortcutHint('allCaps')).toBe('Ctrl+Shift+A');
+    editor.destroy();
+  });
+
+  it('runs a window key on its new combo', () => {
+    setShortcutOverrides({ save: 'Mod-Alt-F5' });
+    expect(matchesEvent(press({ key: 'F5', ctrlKey: true, altKey: true }), shortcut('save'))).toBe(true);
+    expect(matchesEvent(press({ key: 's', ctrlKey: true }), shortcut('save'))).toBe(false);
+    reset();
+  });
+
+  it('finds what a key already runs, on any platform', () => {
+    expect(shortcutConflict('allCaps', 'Mod-Shift-k', {})).toEqual({ id: 'smallCaps' });
+    expect(shortcutConflict('allCaps', 'Mod-b', {})).toEqual({ reserved: 'Mod-b' });
+    // Control+Space on a Mac is Ctrl+Space elsewhere, where Mod-Space clears the runs.
+    expect(shortcutConflict('allCaps', 'Ctrl-Space', {})).toEqual({ id: 'clearCharFormatting' });
+    // A key someone moved away is free, the one it moved to is taken.
+    expect(shortcutConflict('allCaps', 'Mod-Shift-k', { smallCaps: 'Mod-Alt-k' })).toBe(null);
+    expect(shortcutConflict('allCaps', 'Mod-Alt-k', { smallCaps: 'Mod-Alt-k' })).toEqual({ id: 'smallCaps' });
+    expect(withSwap({}, 'allCaps', 'Mod-Shift-k', 'smallCaps')).toEqual({ allCaps: 'Mod-Shift-k', smallCaps: 'Mod-Shift-a' });
+    expect(withSwap({ allCaps: 'Mod-Shift-k', smallCaps: 'Mod-Shift-a' }, 'allCaps', 'Mod-Shift-a', 'smallCaps')).toEqual({});
+  });
+
+  it.each([
+    [{ key: 'n', code: 'KeyN', ctrlKey: true }, false, { refused: 'browser' }],
+    [{ key: 'a', code: 'KeyA' }, false, { refused: 'needsModifier' }],
+    [{ key: 'Control', code: 'ControlLeft', ctrlKey: true }, false, { refused: 'modifierOnly' }],
+    [{ key: 'µ', code: 'KeyM', ctrlKey: true, altKey: true }, false, { refused: 'altGr' }],
+    [{ key: 'm', code: 'KeyM', ctrlKey: true, altKey: true }, false, { combo: 'Mod-Alt-m' }],
+    [{ key: '>', code: 'Period', ctrlKey: true, shiftKey: true }, false, { combo: 'Mod-Shift-.' }],
+    [{ key: '²', code: 'Digit2', ctrlKey: true, altKey: true }, false, { combo: 'Mod-Alt-2' }],
+    [{ key: 'F7', code: 'F7', shiftKey: true }, false, { combo: 'Shift-F7' }],
+    [{ key: 'K', code: 'KeyK', metaKey: true, ctrlKey: true, shiftKey: true }, true, { combo: 'Mod-Ctrl-Shift-k' }],
+    [{ key: 'q', code: 'KeyQ', metaKey: true }, true, { refused: 'browser' }],
+  ] as const)('reads %o as a combo', (init, mac, result) => {
+    expect(comboFromEvent(press(init), mac)).toEqual(result);
   });
 });

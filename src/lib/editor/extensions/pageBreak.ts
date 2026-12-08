@@ -2,7 +2,7 @@ import { Extension, commands as core, type CommandProps } from '@tiptap/core';
 import { NodeSelection, Plugin, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { AddMarkStep, RemoveMarkStep, ReplaceAroundStep, ReplaceStep } from '@tiptap/pm/transform';
-import { DEFAULT_SHORTCUTS } from '../shortcuts';
+import { shortcutKeymap } from '../shortcutKeymap';
 import { changedRanges } from '../changedRanges';
 import { canOpenSection } from '../../utils/sectionOpener';
 import { isInTable } from './tableSelection';
@@ -284,10 +284,6 @@ export const PageBreak = Extension.create({
   },
   addKeyboardShortcuts() {
     return {
-      // Where no break can go (a cell, a frame, a note) the key does nothing, not a line break.
-      [DEFAULT_SHORTCUTS.pageBreak]: () => this.editor.commands.insertPageBreak() || true,
-      // In a table the key stays the table's own (split table).
-      [DEFAULT_SHORTCUTS.splitTable]: () => !isInTable(this.editor.state) && (this.editor.commands.insertColumnBreak() || true),
       Backspace: () => removeBreak(this.editor.state, this.editor.view.dispatch, false),
       Delete: () => removeBreak(this.editor.state, this.editor.view.dispatch, true),
     };
@@ -297,7 +293,13 @@ export const PageBreak = Extension.create({
     // A break only reaches the file from a body block or a list item: inside a table cell,
     // a frame or a note body both formats drop it, so the editor holds none there either.
     const carriers = ['doc', 'columns', 'bulletList', 'orderedList', 'listItem'];
-    return [new Plugin({
+    const keys = shortcutKeymap(this.editor, {
+      // Where no break can go (a cell, a frame, a note) the key does nothing, not a line break.
+      pageBreak: (e) => e.commands.insertPageBreak() || true,
+      // In a table the key stays the table's own (split table).
+      splitTable: (e) => !isInTable(e.state) && (e.commands.insertColumnBreak() || true),
+    });
+    return [keys, new Plugin({
       appendTransaction: (trs, _old, state) => {
         if (!trs.some((t) => t.docChanged)) return null;
         const tr = state.tr;
