@@ -167,6 +167,12 @@ export const STROKED = {
   crop: ['M4.5 1.5v10h10', 'M1.5 4.5h10v10'],
   shadow: ['M2.5 2.5h8.5v8.5H2.5z', 'M11 5h2.5v8.5H5V11'],
   gradient: ['M2.5 2.5h11v11h-11z', 'M5 2.5v11', 'M8 2.5v11', 'M11 2.5v11'],
+  // A picture's adjustments: a sun half shaded (brightness, contrast), a palette, a checkerboard.
+  pictureCorrections: ['M8 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', 'M8 5a3 3 0 0 1 0 6z',
+    'M8 1v1.75M8 13.25V15M1 8h1.75M13.25 8H15M3.05 3.05l1.24 1.24M11.71 11.71l1.24 1.24M3.05 12.95l1.24-1.24M11.71 4.29l1.24-1.24'],
+  pictureColor: ['M8 1.75a6.25 6.25 0 0 0 0 12.5c1.1 0 1.6-.7 1.6-1.4 0-.9-.9-1.3-.9-2.1 0-.8.7-1.3 1.5-1.3h1.8a2.25 2.25 0 0 0 2.25-2.25C14.25 4.2 11.45 1.75 8 1.75z',
+    'M4.9 8.7a.9.9 0 1 0 0-1.8.9.9 0 0 0 0 1.8z', 'M6.7 5.5a.9.9 0 1 0 0-1.8.9.9 0 0 0 0 1.8z', 'M10.2 5.3a.9.9 0 1 0 0-1.8.9.9 0 0 0 0 1.8z'],
+  pictureTransparency: ['M2.5 2.5h11v11h-11z'],
   // A capital T beside an arrow running down: the text sets vertically.
   textDirection: ['M3 3.75h6M6 3.75v8.5', 'M12.5 4v7.5M10.9 10l1.6 1.6 1.6-1.6'],
   textDirectionUp: ['M3 3.75h6M6 3.75v8.5', 'M12.5 11.5V4M10.9 5.6l1.6-1.6 1.6 1.6'],
@@ -309,6 +315,7 @@ export const FILLED = {
   orderBack: ['M8.05 4.5h3.45v3.45H8.05z', 'M4.5 8.05h3.45v3.45H4.5z'],
   layerForward: ['M6 6h8v8H6z'],
   layerBackward: ['M2 2h8v3.45H5.45V10H2z'],
+  pictureTransparency: ['M2.5 2.5h2.75v2.75h-2.75zM8 2.5h2.75v2.75h-2.75zM5.25 5.25h2.75v2.75h-2.75zM10.75 5.25h2.75v2.75h-2.75zM2.5 8h2.75v2.75h-2.75zM8 8h2.75v2.75h-2.75zM5.25 10.75h2.75v2.75h-2.75zM10.75 10.75h2.75v2.75h-2.75z'],
 } as const;
 
 // The accent colours, one per kind of object, so a picture or a tick looks the same in every
@@ -344,6 +351,9 @@ export const TINTS: Partial<Record<IconName, Tint>> = {
   wrapFront: { of: 'arrange', fill: [0] },
   textBox: { of: 'shape', stroke: [0] },
   image: { of: 'picture', stroke: [0] },
+  pictureCorrections: { of: 'picture', stroke: [0], wash: [1] },
+  pictureColor: { of: 'picture', stroke: [1, 2, 3], wash: [1, 2, 3] },
+  pictureTransparency: { of: 'picture', wash: [0] },
   chart: { of: 'chart', stroke: [0, 1, 2] },
   headerRow: { of: 'table', stroke: [2] },
   firstColumn: { of: 'table', stroke: [2] },
