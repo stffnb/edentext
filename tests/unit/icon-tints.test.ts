@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { FILLED, STROKED, TINTS, type IconName } from '../../src/lib/components/ribbon/icons';
+import { FILLED, STROKED, TINTS, TINT_OF, type IconName } from '../../src/lib/components/ribbon/icons';
+import { setIconColors } from '../../src/lib/storage/iconColors.svelte';
 
 // A tinted part names a path by index, so a glyph redrawn with fewer paths would lose its
 // colour silently; each index must name a path of the right list.
@@ -13,5 +15,22 @@ describe('glyph accents', () => {
       for (const i of [...(tint.stroke ?? []), ...(tint.wash ?? [])]) expect(i, name).toBeLessThan(stroked.length);
       for (const i of tint.fill ?? []) expect(i, name).toBeLessThan(filled.length);
     }
+  });
+
+  it('every colour has a light and a dark token and its class', () => {
+    const css = readFileSync('src/styles/global.css', 'utf8');
+    for (const c of new Set(Object.values(TINT_OF))) {
+      expect(css.match(new RegExp(`--w-icon-${c}:`, 'g'))?.length, c).toBe(2);
+      expect(css, c).toContain(`.tint-${c} {`);
+    }
+  });
+
+  it('the icon colour setting is kept and marks <html>, the colourful default as nothing', () => {
+    setIconColors('monochrome');
+    expect(document.documentElement.dataset.iconColors).toBe('monochrome');
+    expect(localStorage.getItem('edentext-icon-colors')).toBe('monochrome');
+    setIconColors('colorful');
+    expect(document.documentElement.hasAttribute('data-icon-colors')).toBe(false);
+    expect(localStorage.getItem('edentext-icon-colors')).toBeNull();
   });
 });

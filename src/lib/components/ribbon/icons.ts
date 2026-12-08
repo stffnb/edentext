@@ -300,16 +300,17 @@ export const FILLED = {
   layerBackward: ['M2 2h8v4H6v4H2z'],
 } as const;
 
-// The accent colours, one per kind of object, so a picture or a comment looks the same in
-// every glyph and both chromes. Each is a `--w-icon-<colour>` token in global.css.
-export type TintColor = 'orange' | 'blue' | 'green' | 'red' | 'purple' | 'yellow';
+// The accent colours, one per kind of object, so a picture or a tick looks the same in every
+// glyph and both chromes. Each is a `--w-icon-<colour>` token in global.css. As in Office, blue
+// is the one common accent; green only adds or accepts, red only deletes or rejects, and orange
+// marks the object being arranged, a page's header or footer band and the protection lock.
+export type TintColor = 'orange' | 'blue' | 'green' | 'red';
 export const TINT_OF = {
-  shape: 'orange', // shapes, text boxes, the moved object in the layer glyphs
-  picture: 'blue', table: 'blue', chart: 'blue', link: 'blue', page: 'blue', file: 'blue', list: 'blue',
+  arrange: 'orange', page: 'orange', protect: 'orange',
+  shape: 'blue', picture: 'blue', table: 'blue', chart: 'blue', link: 'blue', reference: 'blue',
+  field: 'blue', review: 'blue',
   add: 'green', accept: 'green', proofing: 'green',
-  remove: 'red', reject: 'red', change: 'red',
-  comment: 'yellow', folder: 'yellow', clipboard: 'yellow',
-  reference: 'purple', field: 'purple',
+  remove: 'red', reject: 'red',
 } as const satisfies Record<string, TintColor>;
 export type TintKind = keyof typeof TINT_OF;
 
@@ -318,12 +319,18 @@ export type TintKind = keyof typeof TINT_OF;
 // Forced colours, a disabled button and a pressed island button keep currentColor (global.css).
 export interface Tint { of: TintKind; stroke?: readonly number[]; fill?: readonly number[]; wash?: readonly number[] }
 export const TINTS: Partial<Record<IconName, Tint>> = {
-  layerForward: { of: 'shape', fill: [0] },
-  layerBackward: { of: 'shape', fill: [0] },
-  orderForward: { of: 'shape', fill: [0] },
-  orderBackward: { of: 'shape', fill: [0] },
-  orderFront: { of: 'shape', fill: [0] },
-  orderBack: { of: 'shape', fill: [0] },
+  layerForward: { of: 'arrange', fill: [0] },
+  layerBackward: { of: 'arrange', fill: [0] },
+  orderForward: { of: 'arrange', fill: [0] },
+  orderBackward: { of: 'arrange', fill: [0] },
+  orderFront: { of: 'arrange', fill: [0] },
+  orderBack: { of: 'arrange', fill: [0] },
+  wrapInline: { of: 'arrange', stroke: [1] },
+  wrapLeft: { of: 'arrange', stroke: [0] },
+  wrapRight: { of: 'arrange', stroke: [0] },
+  wrapTopBottom: { of: 'arrange', stroke: [0] },
+  wrapBehind: { of: 'arrange', stroke: [0] },
+  wrapFront: { of: 'arrange', fill: [0] },
   textBox: { of: 'shape', stroke: [0] },
   image: { of: 'picture', stroke: [1] },
   chart: { of: 'chart', stroke: [1, 2, 3] },
@@ -347,23 +354,20 @@ export const TINTS: Partial<Record<IconName, Tint>> = {
   citation: { of: 'reference', stroke: [2] },
   docInfoField: { of: 'field', stroke: [1, 2] },
   updateFields: { of: 'field', stroke: [0, 1] },
-  comment: { of: 'comment', wash: [0] },
+  pageNumber: { of: 'field', stroke: [1, 2] },
   accept: { of: 'accept', stroke: [0] },
   spellCheck: { of: 'proofing', stroke: [0] },
   autoCorrect: { of: 'proofing', stroke: [2] },
   reject: { of: 'reject', stroke: [0] },
-  trackChanges: { of: 'change', stroke: [1, 2] },
+  trackChanges: { of: 'review', stroke: [1, 2] },
+  compare: { of: 'review', stroke: [1] },
+  accessibility: { of: 'review', stroke: [1, 2, 3] },
+  lock: { of: 'protect', stroke: [0] },
   newDoc: { of: 'add', stroke: [2] },
-  folder: { of: 'folder', wash: [0] },
-  save: { of: 'file', stroke: [1] },
-  print: { of: 'file', stroke: [2] },
-  paste: { of: 'clipboard', wash: [1] },
   header: { of: 'page', fill: [0] },
   footer: { of: 'page', fill: [0] },
   pageBreak: { of: 'page', stroke: [1, 2] },
   coverPage: { of: 'page', wash: [0] },
-  bulletList: { of: 'list', stroke: [1, 2, 3] },
-  orderedList: { of: 'list', stroke: [1, 2, 3] },
 };
 
 /** The class list a tinted part takes (`tint-s`/`-f`/`-w` and its colour), or none. */

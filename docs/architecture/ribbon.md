@@ -13,13 +13,10 @@ flex child, the island keeps its absolute overlay. The choice sits in *Settings 
 while the island is a beta — a production build offers no way in, but a stored `'modern'` pref
 still loads it. The island reaches every ribbon command too; see `docs/architecture/island.md`.
 
-`--toolbar-overlay-h` is written **only** in modern mode. `editor.css` reads it as
-`var(--toolbar-overlay-h, 0px)`, so the ribbon's docked layout needs no second rule.
-
-Logic a tab holds beyond a one-line command lives in a framework-free module both chromes import
-(`components/sectionSetup.ts`, `referenceState.ts`, `frameCommands.ts`, `tableCells.ts`,
-`formatCommands.ts`, `reviewItems.ts`, `ribbon/contextTabs.ts`); a tab and its island category
-differ only in markup. Only one chrome is mounted at a time.
+`--toolbar-overlay-h` is written **only** in modern mode (`editor.css` reads it with a 0px
+fallback). Logic a tab holds beyond a one-line command lives in a framework-free module both
+chromes import (`components/sectionSetup.ts`, `referenceState.ts`, `frameCommands.ts`,
+`tableCells.ts`, `formatCommands.ts`, `reviewItems.ts`, `ribbon/contextTabs.ts`).
 
 ## Palette
 
@@ -34,30 +31,33 @@ readable (the clay itself is 3.3:1 on white). Both brand tokens are defined once
 `favicon.svg`; the modern chrome's island hairline already gradients between the same pair.
 
 `.ribbon` remaps the app's own tokens onto that palette (`--color-surface`, `--color-primary`,
-`--toolbar-btn-size`, …). Custom properties inherit, so every reused picker — `ColorPicker`,
-`HistoryButton`, `TablePicker`, `TableStylePicker`, the border pickers — adopts the ribbon's look
-with no edit of its own, while the modern toolbar keeps the themed set. The **status bar** takes
-the same remap while the ribbon is mounted (`.statusbar.w-chrome`, `App.svelte`) — it closes the
-frame the chrome opens, and the app's dark neutrals are bluer than Word's.
+`--toolbar-btn-size`, …), so every reused picker adopts the ribbon's look with no edit of its own;
+the **status bar** takes the same remap while the ribbon is mounted (`.statusbar.w-chrome`).
 
-**Dark** flips only the colours — every metric holds, so it is the same ribbon. The neutrals are
-Word's dark mode: Fluent's dark neutrals, chrome `#1f1f1f` on surface `#292929`; both brand tones
-lighten (`#8fb3cd` / `#e2916f`), unreadable on a dark chrome otherwise. AllBlack goes on to
-Word's Black theme (`#0f0f0f`), since the app's AllBlack canvas is darker than its dark one.
+**Dark** flips only the colours: Word's dark neutrals (chrome `#1f1f1f`, surface `#292929`), both
+brand tones lightened (`#8fb3cd` / `#e2916f`); AllBlack takes Word's Black theme (`#0f0f0f`).
 
 That lightened accent cannot also carry white text, so a **second** pair exists for the one place
 the accent is a surface rather than a line: `--w-accent-fill` / `-fill-open`, on the File pill and
 on `--color-primary` for the pickers (both equal the accent pair in light mode).
 
 **Glyph accents.** Glyphs stay line icons; as in Office, about 50 give one part a colour
-(`TINTS` in `icons.ts`, by path index: an outline, a solid part, or a 30 % wash under an outline).
-`TINT_OF` names the colour per kind of object, once for both chromes: shapes, text boxes and the
-moved frame orange; pictures, tables, charts, links, page parts, files and list markers blue;
-add, accept and proofing green; delete, reject and tracked changes red; comments, folders and the
-clipboard yellow; references and fields purple. `--w-icon-*` (`global.css`) clear 3:1 on chrome,
-hover and island in both themes; inline glyphs (island lists, table toolbar, pickers) take the
-same `tint-s|f|w tint-<colour>` classes. A colour that is state (font colour, highlight) is no
-accent; disabled or pressed island buttons and forced colours keep `currentColor`.
+(`TINTS` in `icons.ts`, by path index: an outline, a solid part, or a 30 % wash under an outline),
+named per kind of object once for both chromes (`TINT_OF`). Blue is the common accent and the
+other three carry a meaning, so the band stays calm:
+
+| Colour | Light / dark | Kinds |
+|---|---|---|
+| blue | `#2b7cd3` / `#4aa0e6` | shapes, text boxes, pictures, tables, charts, links, references, fields, review tools |
+| green | `#107c10` / `#6bc46d` | add, accept, the proofing tick |
+| red | `#c42b1c` / `#f1707b` | delete, reject |
+| orange | `#c55a11` / `#f2a15c` | the arranged object (wrap, layer order), header/footer band, page breaks, the lock |
+
+`--w-icon-*` (`global.css`) clear 3:1 on chrome, hover and pressed in both themes; inline glyphs
+(table toolbar, pickers) take the same `tint-s|f|w tint-<colour>` classes. A state colour (font
+colour, highlight) is no accent; disabled or pressed island buttons and forced colours keep
+`currentColor`. Settings ▸ General ▸ Icon colours puts `data-icon-colors` on `<html>`
+(`storage/iconColors.svelte.ts`): `monochrome` drops every accent, `accent` draws all in `--w-accent`.
 
 ## Layout
 
@@ -137,7 +137,7 @@ returning the shared value or `''` when the selection mixes two.
 Fixed: **File** (a menu, not a backstage) · **Home** · **Insert** · **Layout** · **References** ·
 **Review** · **View**. Contextual, shown while the caret is in the object: **Table Design**,
 **Table Layout**, **Picture Format**, **Shape Format**, **Header & Footer** — a tab that
-disappears hands the strip back to Home. Picture and Shape Format keep the wrap modes in one Wrap Text menu, its icon the current mode's, with the space to text below the modes; Crop is a split button, its menu the four sides. Bring Forward and Send Backward are splits as Word's (one step; the menu adds the layer's end and in front of or behind the text, the wrap's `inFront`), their main half disabled where the step cannot run while the menu stays open (`caretDisabled`); their glyphs' moved square takes the shapes' orange. The floating toolbar keeps its four-entry order menu. Beside them the Position button (anchor icon) drops the anchor, the reference and both offsets in one aligned grid (`positionFields`, `toolbar/MenuFields.svelte`, which also draws a list), shared with the frame toolbars' Position menu; a field applies on Enter, blur or choice and leaves the menu open, and a greyed one says why in its title (in the line: no position).
+disappears hands the strip back to Home. Picture and Shape Format keep the wrap modes in one Wrap Text menu, its icon the current mode's, with the space to text below the modes; Crop is a split button, its menu the four sides. Bring Forward and Send Backward are splits as Word's (one step; the menu adds the layer's end and in front of or behind the text, the wrap's `inFront`), their main half disabled where the step cannot run while the menu stays open (`caretDisabled`); their glyphs' moved square, like the Wrap Text glyphs' frame, takes the arranged object's orange. The floating toolbar keeps its four-entry order menu. Beside them the Position button (anchor icon) drops the anchor, the reference and both offsets in one aligned grid (`positionFields`, `toolbar/MenuFields.svelte`, which also draws a list), shared with the frame toolbars' Position menu; a field applies on Enter, blur or choice and leaves the menu open, and a greyed one says why in its title (in the line: no position).
 
 **Header & Footer** is the one that opens itself: a zone is entered to work on the zone, so
 `hfActive` both shows the tab and selects it. It carries what a zone can do — the jump between

@@ -438,14 +438,12 @@
   --fx-icon-line: var(--w-accent);
   --fx-icon-fill: #ffffff;
   --fx-icon-glow: color-mix(in srgb, var(--w-accent) 45%, transparent);
-  /* Glyph accents (TINTS in ribbon/icons.ts), each at least 3:1 on the chrome, its hover
-     and the island's surfaces. */
-  --w-icon-orange: #c85a00;
-  --w-icon-blue: #2f74c0;
-  --w-icon-green: #2b8a3e;
-  --w-icon-red: #d13438;
-  --w-icon-purple: #8b5cc4;
-  --w-icon-yellow: #a07600;
+  /* Glyph accents (TINTS in ribbon/icons.ts), Office's tones, each at least 3:1 on the
+     chrome, its hover and the island's surfaces. */
+  --w-icon-orange: #c55a11;
+  --w-icon-blue: #2b7cd3;
+  --w-icon-green: #107c10;
+  --w-icon-red: #c42b1c;
   /* The logo's other colour, on the tabs that only exist for the selected object.
      Darkened for the label; the bar above it takes the brand tone itself. */
   --w-contextual: #a85a3a;
@@ -476,11 +474,9 @@
   color-scheme: dark;
   --w-accent: #8fb3cd;
   --w-icon-orange: #f2a15c;
-  --w-icon-blue: #6cb2eb;
-  --w-icon-green: #6cc77a;
-  --w-icon-red: #f47b72;
-  --w-icon-purple: #c4a0f0;
-  --w-icon-yellow: #e8c14a;
+  --w-icon-blue: #4aa0e6;
+  --w-icon-green: #6bc46d;
+  --w-icon-red: #f1707b;
   --w-accent-dark: #6e93b0;
   --w-accent-fill: #3c586f;
   --w-accent-fill-open: #4c6c8a;
@@ -588,20 +584,22 @@ html[dir='rtl'] .icon-flip .icon-keep { transform: scaleX(-1); transform-box: fi
 
 /* A glyph's one coloured part (`TINTS` in ribbon/icons.ts, the classes on an inline one):
    an outline, a solid part, or a pale wash under an outline that keeps the text colour.
-   Greyed with the rest on a disabled or pressed button, plain under forced colours. */
+   Greyed with the rest on a disabled or pressed button, plain under forced colours.
+   Settings ▸ Icon colours (`storage/iconColors.svelte.ts`) can make every part the accent's
+   colour or drop them all, the attribute on <html> reaching both chromes and every popover. */
 .tint-orange { --tint: var(--w-icon-orange); }
 .tint-blue { --tint: var(--w-icon-blue); }
 .tint-green { --tint: var(--w-icon-green); }
 .tint-red { --tint: var(--w-icon-red); }
-.tint-purple { --tint: var(--w-icon-purple); }
-.tint-yellow { --tint: var(--w-icon-yellow); }
 .tint-s { stroke: var(--tint, currentColor); }
 .tint-f { fill: var(--tint, currentColor); }
 .tint-w { fill: var(--tint, currentColor); fill-opacity: 0.3; }
+[data-icon-colors='accent'] :is(.tint-s, .tint-f, .tint-w) { --tint: var(--w-accent); }
+[data-icon-colors='monochrome'] :is(.tint-s, .tint-f, .tint-w),
 :is(:disabled, button.active:not(.rb)) :is(.tint-s, .tint-f, .tint-w) { --tint: currentColor; }
-:is(:disabled, button.active:not(.rb)) .tint-w { fill: none; }
+:is([data-icon-colors='monochrome'], :disabled, button.active:not(.rb)) .tint-w { fill: none; }
 @media (forced-colors: active) {
-  :is(.tint-s, .tint-f) { --tint: currentColor; }
+  :root :is(.tint-s, .tint-f) { --tint: currentColor; }
   .tint-w { fill: none; }
 }
 

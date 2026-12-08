@@ -28,6 +28,7 @@
   import { localeTag } from '../utils/dateTime';
   import { userName, setUserName } from '../storage/userName.svelte';
   import { UI_SCALES, uiScale, setUiScale } from '../storage/uiScale.svelte';
+  import { ICON_COLOR_MODES, iconColors, setIconColors } from '../storage/iconColors.svelte';
   import { LENGTH_UNITS, lengthUnit, setLengthUnit, type LengthUnit } from '../i18n/lengthUnit.svelte';
   import { CHAT_PREVIEWS, collabSettings, setCollabSettings, type ChatPreviews } from '../storage/collab.svelte';
   import { collabRelay, collabView, renameCollab } from '../collab/appSession.svelte';
@@ -275,6 +276,16 @@
                   onCancel={() => closeMixer(true)} />
               </div>
             {/if}
+          </div>
+          <div class="row stack">
+            <div class="info"><div class="name">{t().settings.iconColors}</div><div class="desc">{t().settings.iconColorsHint}</div></div>
+            <div class="segmented three" role="radiogroup" aria-label={t().settings.iconColors}>
+              {#each ICON_COLOR_MODES as m (m)}
+                <button role="radio" aria-checked={iconColors() === m} class:on={iconColors() === m} onclick={() => setIconColors(m)}>
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 3.25h12v9.5H2z" /><path class="mode-{m}" d="M2 10.5 5.75 7l3 2.75L11 7.5l3 3" /></svg>{m === 'accent' ? t().settings.accent : t().settings.iconColorModes[m]}
+                </button>
+              {/each}
+            </div>
           </div>
           <div class="row">
             <div class="info"><div class="name">{t().settings.uiScale}</div><div class="desc">{t().settings.uiScaleHint}</div></div>
@@ -746,6 +757,11 @@
   .segmented button:hover { color: var(--color-text); }
   .segmented button.on { background: var(--color-surface); color: var(--color-text); box-shadow: 0 1px 3px rgb(0 0 0 / 15%); }
   .segmented.two { grid-template-columns: repeat(2, 1fr); }
+  .segmented.three { grid-template-columns: repeat(3, 1fr); }
+  /* Each choice's sample shows its own colouring, whatever is picked. */
+  .mode-colorful { stroke: var(--w-icon-blue); }
+  .mode-accent { stroke: var(--w-accent); }
+  @media (forced-colors: active) { .mode-colorful, .mode-accent { stroke: currentColor; } }
   .chrome-opt { display: flex; flex-direction: column; align-items: center; }
   .chrome-opt small { font-size: 0.72rem; color: var(--color-text-muted); }
   .swatch { width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--w-border-strong); }

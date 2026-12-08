@@ -3,6 +3,7 @@ import App from './App.svelte';
 import './styles/global.css';
 import { loadTheme, applyTheme, loadAccent, applyAccent } from './lib/storage/theme';
 import { applyUiScale } from './lib/storage/uiScale.svelte';
+import { applyIconColors } from './lib/storage/iconColors.svelte';
 import { loadCatalog, locale } from './lib/i18n/i18n.svelte';
 import { reflectLocale } from './lib/i18n/config';
 import { startTabPresence, pruneOldDocuments } from './lib/storage/docScope';
@@ -28,6 +29,7 @@ const presets = loadHostConfig();
 applyTheme(loadTheme());
 applyAccent(loadAccent());
 applyUiScale();
+applyIconColors();
 
 // Resolve the UI locale before mount and reflect it on <html lang dir> (chrome a11y)
 reflectLocale(locale());

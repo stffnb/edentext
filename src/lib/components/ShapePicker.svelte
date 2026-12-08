@@ -76,14 +76,14 @@
 <!-- The button's own tile takes the shapes' accent (TINT_OF in ribbon/icons.ts). -->
 
 {#snippet tile(k: ShapeKind, tinted = false)}
-  {@const line = tinted ? 'tint-s tint-orange' : undefined}
+  {@const line = tinted ? 'tint-s tint-blue' : undefined}
   <svg viewBox="0 0 100 100" fill="none" aria-hidden="true">
     {#if isLineKind(k)}
       <!-- The tile's box is square, so the heads keep their shape as drawn. -->
       {@const p = linePaths(k, 76, 76, true, 26)}
       <path class={line} d={p?.line} stroke="currentColor" stroke-width="7" transform="translate(12,12)" />
       {#each p?.heads ?? [] as d}
-        <path class={tinted ? 'tint-f tint-orange' : undefined} {d} fill="currentColor" transform="translate(12,12)" />
+        <path class={tinted ? 'tint-f tint-blue' : undefined} {d} fill="currentColor" transform="translate(12,12)" />
       {/each}
     {:else if k === 'ellipse'}
       <ellipse class={line} cx="50" cy="50" rx="45" ry="35" stroke="currentColor" stroke-width="7" />
