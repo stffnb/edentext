@@ -42,6 +42,7 @@ import { docxSeqName, indexSeqCategory, seqCategoryOf } from '../editor/extensio
 import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type ContentControlAttrs } from '../editor/extensions/contentControl';
 import { sanitizeBookmarkName, stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookmark';
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
+import { cleanIndexEntry, indexPageText } from '../editor/extensions/indexEntry';
 import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, tocSourceStyles } from '../editor/extensions/tableOfContents';
 import { bibSources, citationText, DOCX_BIB_FIELD, DOCX_SOURCE_TYPE, type BibSource } from '../editor/extensions/bibliographyEntry';
 import { DOCX_STYLE_NAME, isCitationStyle, type CitationStyle } from '../utils/citationStyle';
@@ -947,10 +948,13 @@ function dateTimeRun(node: TiptapNode): Inline {
 // The XE field instruction; a literal quote is backslash-escaped, as Word writes it,
 // and indexEntryFromInstr (import) unescapes the same way.
 function xeInstr(attrs: Record<string, unknown> | undefined): string | null {
-  const term = String(attrs?.term ?? '').trim();
-  const key1 = String(attrs?.key1 ?? '').trim();
-  if (!term) return null;
-  return `XE "${(key1 ? `${key1}:${term}` : term).replace(/([\\"])/g, '\\$1')}"`;
+  const a = cleanIndexEntry(attrs ?? {});
+  if (!a.term) return null;
+  const esc = (v: string) => v.replace(/([\\"])/g, '\\$1');
+  // Word nests by colons ("key1:key2:term"), a literal one escaped, and prints `\t`'s
+  // text in place of the page number.
+  const path = [a.key1, a.key2, a.term].filter(Boolean).map((v) => esc(v).replace(/:/g, '\\:')).join(':');
+  return `XE "${path}"${a.seeAlso ? ` \\t "${esc(a.seeAlso)}"` : ''}`;
 }
 
 // A marker field must be a complex field, as Word writes it: updating an INDEX over
@@ -3785,12 +3789,16 @@ function indexFieldParagraphs(node: TiptapNode, kind: IndexKind, maxLevel: numbe
     // `\c`, not `\a`: Word's own Insert Table of Figures keeps the label and number
     // in the entry, which is what the editor's cached entries already read.
     : `TOC \\h \\c "${docxSeqName(indexSeqCategory(kind, a.seqCategory))}"${noPages ? ' \\n' : ''}`;
-  const raw = Array.isArray(a.entries) ? (a.entries as { text?: unknown; level?: unknown; page?: unknown; pages?: unknown }[]) : [];
+  const raw = Array.isArray(a.entries) ? (a.entries as { text?: unknown; level?: unknown; page?: unknown; pages?: unknown; see?: unknown }[]) : [];
   const entries = raw.map((e) => ({
     text: typeof e.text === 'string' ? e.text : '',
     level: typeof e.level === 'number' && e.level >= 1 ? Math.round(e.level) : 1,
     // '' is a term heading its subentries, which lists no page.
-    pages: Array.isArray(e.pages) ? e.pages.join(', ') : String(typeof e.page === 'number' ? e.page : 1),
+    pages: indexPageText({
+      page: typeof e.page === 'number' ? e.page : 1,
+      ...(Array.isArray(e.pages) ? { pages: e.pages as number[] } : {}),
+      ...(typeof e.see === 'string' && e.see ? { see: e.see } : {}),
+    }),
   }));
   const noPage = kind === 'bibliography' || noPages;
   const leader = DOCX_LEADER[String(a.leader ?? '')];
@@ -3808,13 +3816,15 @@ function indexFieldParagraphs(node: TiptapNode, kind: IndexKind, maxLevel: numbe
   const levelStyles = Array.isArray(a.levelStyles) ? (a.levelStyles as unknown[]) : [];
   // A level's own style where the file named one, else one level = 0.5cm — the indent the
   // editor draws (LibreOffice's own Contents 1…5).
+  // An alphabetical row names Word's own index level style (`indexLevelStylesXml`): that
+  // is how a term heading its subentries is told from a letter row on the way back.
   const own = (level: number): string | null => {
     const name = levelStyles[level - 1];
-    return typeof name === 'string' && name ? name : null;
+    return typeof name === 'string' && name ? docxStyleId(name) : kind === 'alphabetical' ? `Index${Math.min(9, level)}` : null;
   };
   return entries.map((e, i) => new Paragraph({
     ...(i === 0 ? brk : {}),
-    style: own(e.level) ? docxStyleId(own(e.level)!) : undefined,
+    style: own(e.level) ?? undefined,
     indent: own(e.level) || e.level === 1 ? undefined : { left: cmToTwip(0.5 * (e.level - 1)) },
     // Written even with no page number running to it: it is where the row's leader is
     // kept, and a stop no tab reaches changes nothing on the page.
@@ -3829,6 +3839,23 @@ function indexFieldParagraphs(node: TiptapNode, kind: IndexKind, maxLevel: numbe
       ...(i === entries.length - 1 ? close : []),
     ],
   }));
+}
+
+// Word's built-in index level styles ("index 1"…), for the levels an alphabetical index
+// uses and the document does not define itself.
+function indexLevelStylesXml(doc: TiptapNode, own: Set<string>): string[] {
+  let deepest = 0;
+  for (const n of doc.content ?? []) {
+    if (n.type !== 'tableOfContents' || indexKindOf(n.attrs?.index) !== 'alphabetical') continue;
+    const styles = Array.isArray(n.attrs?.levelStyles) ? n.attrs!.levelStyles as unknown[] : [];
+    for (const e of Array.isArray(n.attrs?.entries) ? n.attrs!.entries as { level?: number }[] : []) {
+      const level = Math.min(9, Math.max(1, Math.round(Number(e.level) || 1)));
+      if (!styles[level - 1]) deepest = Math.max(deepest, level);
+    }
+  }
+  return Array.from({ length: deepest }, (_, i) => i + 1).filter((l) => !own.has(`Index${l}`)).map((l) =>
+    `<w:style w:type="paragraph" w:styleId="Index${l}"><w:name w:val="index ${l}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/>`
+    + `<w:uiPriority w:val="99"/><w:semiHidden/><w:unhideWhenUsed/><w:pPr><w:ind w:left="${240 * l}" w:hanging="240"/></w:pPr></w:style>`);
 }
 
 // A text box whose whole content is one table — the editor's floating table. w:tblpPr
@@ -4654,10 +4681,12 @@ export async function buildDocx(
   for (const { reference, instance } of docZoneLists) doc.Numbering.createConcreteNumberingInstance(reference, instance);
   docZoneLists = null;
   const blob = await Packer.toBlob(doc);
+  const ownStyles = new Set([...docStyles.paragraphStyles, ...docStyles.characterStyles].map((s) => s.id));
   const styled = applyRawStylesDocx(new Uint8Array(await blob.arrayBuffer()), [
     ...usedTableStyles(withZones, styles).map(tableStyleXml),
     ...num.styleLinks().map((l) => numberingStyleXml(l.name)),
-  ], new Set([...docStyles.paragraphStyles, ...docStyles.characterStyles].map((s) => s.id)), new Map(
+    ...indexLevelStylesXml(withZones, ownStyles),
+  ], ownStyles, new Map(
     Object.values(styles.paragraph)
       .filter((st) => st.para.keepNext === false || st.para.keepLines === false || st.para.widowControl != null)
       .map((st) => [docxStyleId(st.name), styleFlowXml(st, styles)])));

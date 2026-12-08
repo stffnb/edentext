@@ -53,6 +53,7 @@ import { newCommentId } from '../editor/extensions/comment';
 import { seqCategoryFromName } from '../editor/extensions/caption';
 import { isCrossRefFormat } from '../editor/extensions/crossReference';
 import type { IndexKind, TocEntry } from '../editor/extensions/tableOfContents';
+import { cleanIndexEntry, EDENTEXT_NS, parseIndexPages } from '../editor/extensions/indexEntry';
 import { isBibType } from '../editor/extensions/bibliographyEntry';
 import { citationStyleFromTemplate } from '../utils/citationStyle';
 import type { PageDecor } from '../storage/pageDecor';
@@ -2103,15 +2104,17 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
     const level = m ? Math.min(MAX_HEADING_LEVEL, Math.max(1, parseInt(m[1], 10)))
       : indentRanks.get(indentOf(style)) ?? 1;
     const { text, page } = tocEntryTextAndPage(p, pages);
-    const nums = page.split(/[,;]/).map((n) => parseInt(n, 10)).filter((n) => n > 0);
+    // An alphabetical row may print a cross-reference after its pages.
+    const { nums, see } = indexKind === 'alphabetical' ? parseIndexPages(page)
+      : { nums: page.split(/[,;]/).map((n) => parseInt(n, 10)).filter((n) => n > 0), see: '' };
     if (!text) continue;
     // A letter row (its own separator style) is no entry; a term heading its subentries
     // has a level style and lists no page.
     if (indexKind === 'alphabetical' && pages && !nums.length) {
-      if (m) entries.push({ text, level, page: 1, pages: [] });
+      if (m || see) entries.push({ text, level, page: 1, pages: [], ...(see ? { see } : {}) });
       continue;
     }
-    entries.push({ text, level, page: nums[0] ?? 1, ...(nums.length > 1 ? { pages: nums } : {}) });
+    entries.push({ text, level, page: nums[0] ?? 1, ...(nums.length > 1 ? { pages: nums } : {}), ...(see ? { see } : {}) });
   }
   // A body with nothing in it was never generated, and LibreOffice fills it on load
   // (probed); one holding an empty paragraph stays empty there.
@@ -3651,7 +3654,12 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
             if (e.localName === 'alphabetical-index-mark' || e.localName === 'alphabetical-index-mark-start') {
               const term = e.getAttributeNS(NS.text, 'string-value') ?? '';
               if (term.trim()) {
-                out.push({ type: 'indexEntry', attrs: { term: term.trim(), key1: (e.getAttributeNS(NS.text, 'key1') ?? '').trim() } });
+                out.push({ type: 'indexEntry', attrs: cleanIndexEntry({
+                  term,
+                  key1: e.getAttributeNS(NS.text, 'key1') ?? '',
+                  key2: e.getAttributeNS(NS.text, 'key2') ?? '',
+                  seeAlso: e.getAttributeNS(EDENTEXT_NS, 'see-also') ?? '',
+                }) });
               }
               continue;
             }

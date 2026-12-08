@@ -2632,28 +2632,33 @@ describe('Leg 24: preset shapes beyond rect / round-rect / ellipse', () => {
 });
 
 describe('Leg 25: alphabetical index', () => {
-  const mark = (term: string, key1 = ''): N => ({ type: 'indexEntry', attrs: { term, key1 } });
+  const mark = (term: string, key1 = '', key2 = '', seeAlso = ''): N => ({ type: 'indexEntry', attrs: { term, key1, key2, seeAlso } });
+  const ROWS = [
+    { text: 'Kaffee', level: 1, page: 1, pages: [1, 2] },
+    { text: 'Bohne', level: 2, page: 1, pages: [] },
+    { text: 'Arabica', level: 3, page: 3, pages: [3] },
+    { text: 'Tee', level: 1, page: 1, pages: [], see: 'Siehe auch Kaffee' },
+  ];
   const doc: N = { type: 'doc', content: [
     P(null, T('Der '), mark('Kaffee'), T('Kaffee kommt aus Äthiopien.')),
-    P(null, T('Auch '), mark('Bohne', 'Kaffee'), T('die Bohne.')),
-    P(null, T('Und wieder '), mark('Kaffee'), T('Kaffee.')),
-    { type: 'tableOfContents', attrs: {
-      index: 'alphabetical', title: 'Index', leader: '.',
-      entries: [
-        { text: 'Kaffee', level: 1, page: 1, pages: [1, 2] },
-        { text: 'Kaffee: Bohne', level: 1, page: 1 },
-      ],
-    } },
+    P(null, T('Auch '), mark('Arabica', 'Kaffee', 'Bohne'), T('die Bohne.')),
+    P(null, T('Und wieder '), mark('Kaffee'), T('Kaffee, '), mark('Tee', '', '', 'Siehe auch Kaffee'), mark('Uhr: 12'), T('Tee.')),
+    { type: 'tableOfContents', attrs: { index: 'alphabetical', title: 'Index', leader: '.', entries: ROWS } },
   ] };
   const terms = (back: N) => {
     const out: string[] = [];
     const walk = (n: N): void => {
-      if (n?.type === 'indexEntry') out.push(`${n.attrs.key1 ? `${n.attrs.key1}:` : ''}${n.attrs.term}`);
+      if (n?.type === 'indexEntry') out.push([n.attrs.key1, n.attrs.key2, n.attrs.term].filter(Boolean).join('>') + (n.attrs.seeAlso ? `(${n.attrs.seeAlso})` : ''));
       (n?.content ?? []).forEach(walk);
     };
     walk(back.content);
     return out.join(' ');
   };
+  const WANT = 'Kaffee Kaffee>Bohne>Arabica Kaffee Tee(Siehe auch Kaffee) Uhr: 12';
+  // The cached rows keep their levels, pages and cross-references.
+  const rows = (back: N) => JSON.stringify((back.content.content ?? []).find((n: N) => n.type === 'tableOfContents')?.attrs?.entries
+    ?.map((e: N) => [e.text, e.level, e.pages ?? [e.page], e.see ?? '']));
+  const WANT_ROWS = JSON.stringify(ROWS.map((e) => [e.text, e.level, e.pages, e.see ?? '']));
   const indexKind = (back: N) => (back.content.content ?? [])
     .find((n: N) => n.type === 'tableOfContents')?.attrs?.index;
 
@@ -2662,7 +2667,7 @@ describe('Leg 25: alphabetical index', () => {
     const xml = strFromU8(unzipSync(bytes)['content.xml']);
     check('mark emitted', xml.includes('<text:alphabetical-index-mark text:string-value="Kaffee"/>'),
       xml.match(/<text:alphabetical-index-mark[^>]*>/g));
-    check('a key files the term under it', xml.includes('text:string-value="Bohne" text:key1="Kaffee"'),
+    check('keys file the term under them', xml.includes('text:string-value="Arabica" text:key1="Kaffee" text:key2="Bohne"'),
       xml.match(/<text:alphabetical-index-mark[^>]*>/g));
     check('index element emitted', xml.includes('<text:alphabetical-index ') || xml.includes('<text:alphabetical-index>'),
       xml.match(/<text:alphabetical-index[^>]*>/g));
@@ -2671,20 +2676,23 @@ describe('Leg 25: alphabetical index', () => {
       xml.match(/<text:index-body>[\s\S]*?<\/text:index-body>/)?.[0]);
     const back = importOdt(bytes);
     check('no warnings on own export', back.warnings.length === 0, back.warnings);
-    check('marks round-trip', terms(back as N) === 'Kaffee Kaffee:Bohne Kaffee', terms(back as N));
+    check('marks round-trip', terms(back as N) === WANT, terms(back as N));
     check('index round-trips as alphabetical', indexKind(back) === 'alphabetical', indexKind(back));
+    check('rows round-trip', rows(back as N) === WANT_ROWS, rows(back as N));
   });
 
   it('DOCX: XE fields plus an INDEX field, and back', async () => {
     const bytes = await buildDocx(doc, margins, 'portrait');
     const xml = strFromU8(unzipSync(bytes)['word/document.xml']);
     check('XE emitted', xml.includes('XE &quot;Kaffee&quot;'), xml.match(/w:instr="[^"]*XE[^"]*"/g));
-    check('a key rides the term', xml.includes('XE &quot;Kaffee:Bohne&quot;'), xml.match(/w:instr="[^"]*XE[^"]*"/g));
+    check('keys ride the term', xml.includes('XE &quot;Kaffee:Bohne:Arabica&quot;'), xml.match(/XE [^<]*/g));
+    check('a cross-reference is \\t', xml.includes('XE &quot;Tee&quot; \\t &quot;Siehe auch Kaffee&quot;'), xml.match(/XE [^<]*/g));
     check('INDEX field emitted', /<w:instrText[^>]*>\s*INDEX\b/.test(xml), xml.match(/<w:instrText[^>]*>[^<]*/g));
 
     const back = importDocx(bytes);
-    check('marks round-trip', terms(back as N) === 'Kaffee Kaffee:Bohne Kaffee', terms(back as N));
+    check('marks round-trip', terms(back as N) === WANT, terms(back as N));
     check('index round-trips as alphabetical', indexKind(back) === 'alphabetical', indexKind(back));
+    check('rows round-trip', rows(back as N) === WANT_ROWS, rows(back as N));
   });
 });
 

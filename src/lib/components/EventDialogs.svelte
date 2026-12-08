@@ -16,6 +16,8 @@
   import DateFieldDialog from './DateFieldDialog.svelte';
   import BibliographyDialog from './BibliographyDialog.svelte';
   import IndexDialog from './IndexDialog.svelte';
+  import IndexEntryDialog from './IndexEntryDialog.svelte';
+  import { OPEN_INDEX_ENTRY_EVENT } from '../editor/extensions/indexEntry';
   import { EDIT_FIELD_EVENT, type EditFieldDetail } from '../editor/extensions/fieldEdit';
   import { OPEN_LINK_DIALOG_EVENT } from '../editor/extensions/link';
   import { OPEN_BOOKMARK_DIALOG_EVENT, bookmarkNames, bookmarkPlace, findBookmark } from '../editor/extensions/bookmark';
@@ -66,6 +68,9 @@
   let dateOpen = $state(false);
   let citationOpen = $state(false);
   let indexOpen = $state(false);
+  // An index entry: the one at `entryPos`, or a new one where that is null.
+  let entryOpen = $state(false);
+  let entryPos = $state<number | null>(null);
 
   // A bare caret takes the bookmark on the word there (`bookmarkPlace`); an empty paragraph cannot hold one.
   let canBookmark = $derived(tick >= 0 && !!editor && (!editor.state.selection.empty || !!bookmarkPlace(editor.state)));
@@ -193,10 +198,14 @@
       else if (type === 'crossRef') openCrossRef(pos);
       else if (type === 'bibliographyEntry') citationOpen = true;
       else if (type === 'tableOfContents') indexOpen = true;
+      else if (type === 'indexEntry') { entryPos = pos; entryOpen = true; }
     };
     window.addEventListener(EDIT_FIELD_EVENT, onEditField);
+    const onIndexEntry = () => { entryPos = null; entryOpen = true; };
+    window.addEventListener(OPEN_INDEX_ENTRY_EVENT, onIndexEntry);
     return () => {
       window.removeEventListener(EDIT_FIELD_EVENT, onEditField);
+      window.removeEventListener(OPEN_INDEX_ENTRY_EVENT, onIndexEntry);
       window.removeEventListener(OPEN_TABLE_CONVERT_EVENT, onConvert);
       window.removeEventListener(OPEN_LINK_DIALOG_EVENT, onLink);
       window.removeEventListener(OPEN_BOOKMARK_DIALOG_EVENT, onBm);
@@ -218,6 +227,7 @@
 <DateFieldDialog bind:open={dateOpen} {editor} pos={fieldPos} />
 <BibliographyDialog bind:open={citationOpen} {editor} editPos={fieldPos} />
 <IndexDialog bind:open={indexOpen} {editor} pos={fieldPos} />
+<IndexEntryDialog bind:open={entryOpen} {editor} pos={entryPos} />
 <FormulaDialog bind:open={formulaOpen} initialLatex={formulaLatex} initialDisplay={formulaDisplay} onApply={applyFormula} />
 <TabsDialog bind:open={tabsOpen} {editor} {tick} bind:tabIntervalCm />
 <CaptionDialog bind:open={captionOpen} {editor} />

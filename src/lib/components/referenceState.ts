@@ -2,9 +2,7 @@ import type { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { NodeSelection, type Selection } from '@tiptap/pm/state';
 import { isCitationStyle, type CitationStyle } from '../utils/citationStyle';
-import { shownRange } from '../editor/extensions/trackChanges';
-import { askText } from './PromptDialog.svelte';
-import { t } from '../i18n/i18n.svelte';
+import { OPEN_INDEX_ENTRY_EVENT } from '../editor/extensions/indexEntry';
 
 // The indexes both chromes read and set: of several, the one selected, else the last
 // one before the caret, else the first, so each of them can be set in turn.
@@ -51,10 +49,8 @@ export function setIndexAttrs(editor: Editor, pos: number, attrs: Record<string,
   editor.chain().focus().setNodeSelection(pos).updateAttributes('tableOfContents', attrs).run();
 }
 
-/** The selected text is the term unless the reader gives another — the prompt both word
- *  processors open, filled from the selection. */
-export async function markIndexEntry(editor: Editor): Promise<void> {
-  const { from, to } = editor.state.selection;
-  const term = await askText(t().ribbon.indexEntryPrompt, shownRange(editor.state.doc, from, to, ' '));
-  if (term?.trim()) editor.chain().focus().setTextSelection(to).insertIndexEntry(term).run();
+/** The selected text is the term unless the reader gives another — the dialog both word
+ *  processors open, filled from the selection (`IndexEntryDialog`). */
+export function markIndexEntry(_editor: Editor): void {
+  window.dispatchEvent(new CustomEvent(OPEN_INDEX_ENTRY_EVENT));
 }

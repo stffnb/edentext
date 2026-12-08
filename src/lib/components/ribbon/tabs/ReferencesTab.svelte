@@ -34,7 +34,6 @@
   let citationOpen = $state(false);
   let sourcesOpen = $state(false);
   let updateOpen = $state(false);
-  let hasSelection = $derived(tick >= 0 && !!editor && !editor.state.selection.empty);
 
   function setMaxLevel(level: number) {
     closeMenu();
@@ -241,8 +240,8 @@
     icon="bookmark"
     cmd="indexEntry"
     label={t().ribbon.indexEntry}
-    title={hasSelection ? t().ribbon.indexEntry : t().ribbon.indexEntryNeedsSelection}
-    disabled={!editor || !!hfActive || !hasSelection}
+    title={t().ribbon.indexEntry}
+    disabled={!editor || !!hfActive}
     onclick={() => editor && markIndexEntry(editor)}
   />
 </RibbonGroup>

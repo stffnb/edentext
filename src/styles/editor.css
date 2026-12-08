@@ -2081,19 +2081,36 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   border-bottom: 1px solid rgba(140, 140, 140, 0.6);
 }
 
-/* An index entry is a place, not text: hidden like other editing aids, and with the
-   formatting marks a thin bar whose margins cancel its width, so lines never move. */
+/* An index entry is a place, not text: shown only with the field shading (a small shaded
+   tab) or the formatting marks (a thin bar), whose margins cancel its padding so lines
+   never move. It can be clicked, double-clicked to edit and deleted like any field. */
 .tiptap .pm-index-entry {
   display: none;
 }
-.paper.show-formatting-marks .tiptap .pm-index-entry {
-  display: inline-block;
-  width: 2px;
-  height: 0.9em;
+.paper:is(.field-shading, .show-formatting-marks) .tiptap .pm-index-entry {
+  /* Inline, not inline-block: an empty inline adds no break opportunity to the line. */
+  display: inline;
+  /* Positioned, so it paints, and takes the click, above the letters it overlaps. */
+  position: relative;
+  z-index: 1;
+  padding: 0 3px;
+  margin: 0 -3px;
+  border-radius: 2px;
+  background: var(--color-field-shade);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 35%, transparent);
+  cursor: pointer;
+}
+.paper.show-formatting-marks:not(.field-shading) .tiptap .pm-index-entry {
+  padding: 0 1px;
   margin: 0 -1px;
-  vertical-align: -0.05em;
+  border-radius: 0;
+  box-shadow: none;
   background: var(--color-primary);
   opacity: 0.6;
+}
+.paper .tiptap .pm-index-entry.ProseMirror-selectednode {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
 }
 
 /* A cell holding a formula shows its result on the field shade, since that result is

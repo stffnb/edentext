@@ -765,7 +765,7 @@ import { EMPTY_PAGE_DECOR, type PageDecor } from '../storage/pageDecor';
   let grammarTarget: { from: number; to: number; message: string; text: string; fixes: GrammarFix[] } | null = null;
 
   // The atoms the context menu has entries for (contextMenuItems.ts).
-  const MENU_OBJECTS = new Set(['tableOfContents', 'formula', 'dateTimeField', 'noteRef', 'crossRef', 'bibliographyEntry', 'docInfoField']);
+  const MENU_OBJECTS = new Set(['tableOfContents', 'formula', 'dateTimeField', 'noteRef', 'crossRef', 'bibliographyEntry', 'docInfoField', 'indexEntry']);
   // A node view's document position, from its outer element.
   function nodePosOf(view: EditorView, el: HTMLElement): number | null {
     const at = view.posAtDOM(el, 0);

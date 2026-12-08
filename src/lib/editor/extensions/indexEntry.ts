@@ -8,15 +8,62 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 // LibreOffice writes a point <text:alphabetical-index-mark text:string-value="…">,
 // Word an XE field. Both are places, not ranges, so this is an atom and not a mark.
 
-export type IndexEntry = { pos: number; term: string; key1: string };
+/** Opens `IndexEntryDialog` for a new entry at the selection. */
+export const OPEN_INDEX_ENTRY_EVENT = 'odf-index-entry';
+
+/** The namespace of what ODF has no attribute for (a mark's cross-reference). */
+export const EDENTEXT_NS = 'urn:edenoffice:names:edentext:1.0';
+
+export type IndexEntryAttrs ={ term: string; key1: string; key2: string; seeAlso: string };
+export type IndexEntry = IndexEntryAttrs & { pos: number };
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     indexEntry: {
-      /** Mark the cursor's position as an entry for `term` (under `key1` if given). */
-      insertIndexEntry: (term: string, key1?: string) => ReturnType;
+      /** Mark the cursor's position as an entry for `term` (under `key1`, `key2` if given). */
+      insertIndexEntry: (term: string, key1?: string, key2?: string, seeAlso?: string) => ReturnType;
+      /** Put an entry after every whole-word occurrence of `text` that has none for this term yet. */
+      markAllIndexEntries: (text: string, attrs: Partial<IndexEntryAttrs>) => ReturnType;
+      /** Rewrite (or, with null, delete) the entry at `pos`. */
+      updateIndexEntry: (pos: number, attrs: Partial<IndexEntryAttrs> | null) => ReturnType;
     };
   }
+}
+
+/** An entry's attrs trimmed; a second key without a first moves up, as both formats fill the levels from the top. */
+export function cleanIndexEntry(a: Partial<IndexEntryAttrs>): IndexEntryAttrs {
+  const key1 = String(a.key1 ?? '').trim();
+  const key2 = String(a.key2 ?? '').trim();
+  return { term: String(a.term ?? '').trim(), key1: key1 || key2, key2: key1 ? key2 : '', seeAlso: String(a.seeAlso ?? '').trim() };
+}
+
+const sameEntry = (node: PMNode | null | undefined, a: IndexEntryAttrs) => node?.type.name === 'indexEntry'
+  && node.attrs.term === a.term && (node.attrs.key1 ?? '') === a.key1 && (node.attrs.key2 ?? '') === a.key2;
+
+// A letter, digit or connector: what a whole-word match may not touch on either side.
+const WORD_CHAR = /[\p{L}\p{N}\p{M}_]/u;
+
+/** Where every whole-word occurrence of `text` ends, in the body's textblocks. */
+export function occurrenceEnds(doc: PMNode, text: string): number[] {
+  const needle = text.trim();
+  if (!needle) return [];
+  const out: number[] = [];
+  doc.descendants((node, pos) => {
+    if (!node.isTextblock) return true;
+    let str = '';
+    const at: number[] = [];
+    node.forEach((child, offset) => {
+      if (child.isText) for (let i = 0; i < child.text!.length; i++) { str += child.text![i]; at.push(pos + 1 + offset + i); }
+      else { str += '￼'; at.push(pos + 1 + offset); }
+    });
+    for (let i = str.indexOf(needle); i >= 0; i = str.indexOf(needle, i + needle.length)) {
+      const end = i + needle.length;
+      if ((i > 0 && WORD_CHAR.test(str[i - 1])) || (end < str.length && WORD_CHAR.test(str[end]))) continue;
+      out.push(at[end - 1] + 1);
+    }
+    return false;
+  });
+  return out;
 }
 
 export const IndexEntry = Node.create({
@@ -24,7 +71,7 @@ export const IndexEntry = Node.create({
   group: 'inline',
   inline: true,
   atom: true,
-  selectable: false,
+  selectable: true,
 
   addAttributes() {
     return {
@@ -34,11 +81,22 @@ export const IndexEntry = Node.create({
         renderHTML: attrs => ({ 'data-index-term': String(attrs.term ?? '') }),
       },
       // The heading this entry files under, where it differs from the term itself
-      // (LibreOffice's "1st key", Word's `XE "key:term"`).
+      // (LibreOffice's 1st key, Word's `XE "key:term"`), and the 2nd key between them.
       key1: {
         default: '',
         parseHTML: el => (el as HTMLElement).getAttribute('data-index-key') ?? '',
         renderHTML: attrs => (attrs.key1 ? { 'data-index-key': String(attrs.key1) } : {}),
+      },
+      key2: {
+        default: '',
+        parseHTML: el => (el as HTMLElement).getAttribute('data-index-key2') ?? '',
+        renderHTML: attrs => (attrs.key2 ? { 'data-index-key2': String(attrs.key2) } : {}),
+      },
+      // Text printed in place of this place's page number ("See also Fruit", Word's XE \t).
+      seeAlso: {
+        default: '',
+        parseHTML: el => (el as HTMLElement).getAttribute('data-index-see') ?? '',
+        renderHTML: attrs => (attrs.seeAlso ? { 'data-index-see': String(attrs.seeAlso) } : {}),
       },
     };
   },
@@ -49,18 +107,37 @@ export const IndexEntry = Node.create({
 
   renderHTML({ HTMLAttributes, node }) {
     // Title, not text: the marker is a field, and its term belongs in the tooltip.
+    const path = [node.attrs.key1, node.attrs.key2, node.attrs.term].filter(Boolean).join(' › ');
     return ['span', mergeAttributes(HTMLAttributes, {
       class: 'pm-index-entry',
-      title: String(node.attrs.term ?? ''),
+      title: node.attrs.seeAlso ? `${path} (${node.attrs.seeAlso})` : path,
     })];
   },
 
   addCommands() {
     return {
-      insertIndexEntry: (term, key1 = '') => ({ commands }) => {
-        const text = term.trim();
-        if (!text) return false;
-        return commands.insertContent({ type: this.name, attrs: { term: text, key1: key1.trim() } });
+      insertIndexEntry: (term, key1 = '', key2 = '', seeAlso = '') => ({ commands }) => {
+        const attrs = cleanIndexEntry({ term, key1, key2, seeAlso });
+        if (!attrs.term) return false;
+        return commands.insertContent({ type: this.name, attrs });
+      },
+      markAllIndexEntries: (text, raw) => ({ tr, dispatch }) => {
+        const attrs = cleanIndexEntry(raw);
+        if (!attrs.term) return false;
+        const ends = occurrenceEnds(tr.doc, text).filter((p) => !sameEntry(tr.doc.resolve(p).nodeAfter, attrs));
+        if (!ends.length) return false;
+        if (dispatch) for (const p of ends.reverse()) tr.insert(p, this.type.create(attrs));
+        return true;
+      },
+      updateIndexEntry: (pos, raw) => ({ tr, dispatch }) => {
+        if (tr.doc.nodeAt(pos)?.type !== this.type) return false;
+        const attrs = raw && cleanIndexEntry(raw);
+        if (attrs && !attrs.term) return false;
+        if (dispatch) {
+          if (attrs) tr.setNodeMarkup(pos, undefined, attrs);
+          else tr.delete(pos, pos + 1);
+        }
+        return true;
       },
     };
   },
@@ -71,27 +148,57 @@ export function indexEntries(doc: PMNode): IndexEntry[] {
   const out: IndexEntry[] = [];
   doc.descendants((node, pos) => {
     if (node.type.name !== 'indexEntry') return true;
-    const term = String(node.attrs.term ?? '').trim();
-    if (term) out.push({ pos, term, key1: String(node.attrs.key1 ?? '').trim() });
+    const a = cleanIndexEntry(node.attrs as Partial<IndexEntryAttrs>);
+    if (a.term) out.push({ pos, ...a });
     return false;
   });
   return out;
 }
 
+export type IndexRow = { text: string; level: number; pages: number[]; see?: string; first: number };
+type IndexMark = { term: string; key1?: string; key2?: string; seeAlso?: string; page: number };
+
 /**
- * The index rows: one per term, its pages merged and de-duplicated, sorted the way
- * both word processors sort an alphabetical index — case-insensitively, by locale.
- * A term filed under a key sorts and prints under that key.
+ * The index rows: a tree of keys and terms, each node one row — its pages merged and
+ * de-duplicated, its cross-references after them. Siblings sort the way both word
+ * processors sort an alphabetical index, case-insensitively by locale, and a term met
+ * in another case is the same row, shown as first marked. A key no entry marks itself
+ * heads its subentries with no page. `first` is the index of the row's first mark.
  */
-export function indexRows(entries: { term: string; key1: string; page: number }[]): { text: string; pages: number[] }[] {
-  const byTerm = new Map<string, { text: string; pages: Set<number> }>();
-  for (const e of entries) {
-    const text = e.key1 ? `${e.key1}: ${e.term}` : e.term;
-    const row = byTerm.get(text) ?? { text, pages: new Set<number>() };
-    row.pages.add(e.page);
-    byTerm.set(text, row);
-  }
-  return [...byTerm.values()]
-    .sort((a, b) => a.text.localeCompare(b.text, undefined, { sensitivity: 'base' }))
-    .map((r) => ({ text: r.text, pages: [...r.pages].sort((a, b) => a - b) }));
+export function indexRows(entries: IndexMark[]): IndexRow[] {
+  type Branch = { text: string; pages: Set<number>; see: string[]; first: number; kids: Map<string, Branch> };
+  const root: Branch = { text: '', pages: new Set(), see: [], first: 0, kids: new Map() };
+  entries.forEach((e, i) => {
+    let at = root;
+    for (const part of [e.key1, e.key2, e.term].filter((p): p is string => !!p)) {
+      const id = part.toLocaleLowerCase();
+      let next = at.kids.get(id);
+      if (!next) at.kids.set(id, next = { text: part, pages: new Set(), see: [], first: i, kids: new Map() });
+      at = next;
+    }
+    if (e.seeAlso) { if (!at.see.includes(e.seeAlso)) at.see.push(e.seeAlso); }
+    else at.pages.add(e.page);
+  });
+  const out: IndexRow[] = [];
+  const walk = (b: Branch, level: number) => {
+    for (const k of [...b.kids.values()].sort((x, y) => x.text.localeCompare(y.text, undefined, { sensitivity: 'base' }))) {
+      out.push({ text: k.text, level, pages: [...k.pages].sort((x, y) => x - y), ...(k.see.length ? { see: k.see.join('; ') } : {}), first: k.first });
+      walk(k, level + 1);
+    }
+  };
+  walk(root, 1);
+  return out;
+}
+
+/** What a row prints after its leader: its pages, then its cross-references. */
+export function indexPageText(e: { page: number; pages?: number[]; see?: string }): string {
+  const pages = e.pages ? e.pages.join(', ') : String(e.page);
+  return e.see ? (pages ? `${pages}; ${e.see}` : e.see) : pages;
+}
+
+/** A cached row's page column read back: the numbers leading it, the rest its cross-reference. */
+export function parseIndexPages(text: string): { nums: number[]; see: string } {
+  const m = /^\s*((?:\d+\s*[,;–-]?\s*)*)([\s\S]*)$/.exec(text)!;
+  const nums = m[1].split(/[,;–-]/).map((n) => parseInt(n, 10)).filter((n) => n > 0);
+  return { nums, see: m[2].replace(/^[;.,\s]+/, '').trim() };
 }

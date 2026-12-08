@@ -328,6 +328,8 @@ function objectEntries(editor: Editor, node: PMNode | null, pos: number): MenuEn
     case 'bibliographyEntry':
     case 'docInfoField':
       return [editEntry(pos, node), sep];
+    case 'indexEntry':
+      return [editEntry(pos, node), { kind: 'item', label: t().indexEntryDialog.remove, run: () => editor.chain().focus().updateIndexEntry(pos, null).run() }, sep];
     default:
       return [];
   }

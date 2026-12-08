@@ -96,7 +96,7 @@ function atomToken(n: PMNode): string {
     case 'formula': return a.display ? `\\[${a.latex}\\]` : `\\(${a.latex}\\)`;
     case 'crossRef': return `{ref #${a.name}${a.format !== 'text' ? ` ${a.format}` : ''}}`;
     case 'sequenceField': return `{${a.category}}`;
-    case 'indexEntry': return `{index ${JSON.stringify(a.term)}}`;
+    case 'indexEntry': return `{index ${JSON.stringify([a.key1, a.key2, a.term].filter(Boolean).join(':'))}}`;
     case 'bibliographyEntry': return `{cite ${a.identifier}}`;
     case 'ruby': return `{ruby ${a.base} ${a.text}}`;
     case 'noteRef': return `{${a.kind}}`;

@@ -216,7 +216,12 @@ const SCHEMA: Record<string, Entry> = {
   'sequenceField.chapter': same('sequenceField.number'),
   indexEntry: check(insert('<p>An <dfn>apple</dfn> a day</p>'), attr('indexEntry', 'term', 'apple')),
   'indexEntry.term': same('indexEntry'),
-  'indexEntry.key1': same('indexEntry'),
+  'indexEntry.key1': check(insert('<p>A <dfn key="Fruit" subkey="Red" see="See also Pear">apple</dfn></p>'), (d) => {
+    const a = first(d, 'indexEntry')!.attrs;
+    return a.key1 === 'Fruit' && a.key2 === 'Red' && a.seeAlso === 'See also Pear';
+  }),
+  'indexEntry.key2': same('indexEntry.key1'),
+  'indexEntry.seeAlso': same('indexEntry.key1'),
   bibliographyEntry: check(insert('<p>As shown <cite author="Ada" title="Notes" year="1843">Ada1843</cite>.</p>'), attr('bibliographyEntry', 'identifier', 'Ada1843')),
   'bibliographyEntry.identifier': same('bibliographyEntry'),
   'bibliographyEntry.type': same('bibliographyEntry'),

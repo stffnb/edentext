@@ -30,7 +30,6 @@
   let canNote = $derived(tick >= 0 && !!editor?.can().insertNote('footnote'));
   let anyIndex = $derived(tick >= 0 && !!editor && hasIndex(editor.state.doc));
   let bibliography = $derived(tick >= 0 && editor ? findBibliography(editor.state.doc, editor.state.selection) : null);
-  let hasSelection = $derived(tick >= 0 && !!editor && !editor.state.selection.empty);
 
   let captionOpen = $state(false);
   let citationOpen = $state(false);
@@ -89,7 +88,7 @@
 
 <div class="toolbar-group">
   <IslandButton icon="caption" cmd="caption" title={hfActive ? t().toolbarExpanded.captionNotInHf : t().caption.title} disabled={!editor || !!hfActive} onclick={() => (captionOpen = true)} />
-  <IslandButton icon="bookmark" cmd="indexEntry" title={hasSelection ? t().ribbon.indexEntry : t().ribbon.indexEntryNeedsSelection} disabled={!editor || !!hfActive || !hasSelection} onclick={() => editor && markIndexEntry(editor)} />
+  <IslandButton icon="bookmark" cmd="indexEntry" title={t().ribbon.indexEntry} disabled={!editor || !!hfActive} onclick={() => editor && markIndexEntry(editor)} />
 </div>
 
 <CaptionDialog bind:open={captionOpen} {editor} />

@@ -575,6 +575,11 @@ export function normalizeAiHtml(body: HTMLElement, o: DialectOptions = {}): { dr
     } else if (tag === 'DFN') {
       const entry = doc.createElement('span');
       entry.setAttribute('data-index-term', el.getAttribute('title') || el.textContent || '');
+      // key/subkey file the term as a subentry; see is printed in place of its page.
+      for (const [from, to] of [['key', 'data-index-key'], ['subkey', 'data-index-key2'], ['see', 'data-index-see']]) {
+        const v = el.getAttribute(from);
+        if (v) entry.setAttribute(to, v);
+      }
       el.replaceWith(entry, ...el.childNodes);
     } else if (tag === 'CITE') {
       el.replaceWith(citation(el));

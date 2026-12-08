@@ -6,7 +6,7 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import { MAX_HEADING_LEVEL } from '../../styles/headings';
 import { indexSeqCategory, seqCategoryOf } from './caption';
 import { blockText, headingNumbers } from './outline';
-import { indexEntries, indexRows } from './indexEntry';
+import { indexEntries, indexPageText, indexRows } from './indexEntry';
 import { bibliographyEntries, bibliographyRows } from './bibliographyEntry';
 import { isCitationStyle, type CitationStyle } from '../../utils/citationStyle';
 import { t } from '../../i18n/i18n.svelte';
@@ -28,6 +28,8 @@ export type TocEntry = {
   page: number;
   /** Alphabetical index only: every page the term appears on, `page` being the first. */
   pages?: number[];
+  /** Alphabetical index only: the cross-references printed after the pages ("See also …"). */
+  see?: string;
 };
 
 // Which sources the index collects. ODF has an element per family
@@ -358,11 +360,9 @@ class TocView {
     const kind = indexKindOf(this.node()?.attrs?.index);
     const out: HeadingRef[] = [];
     if (kind === 'alphabetical') {
-      // One source per mark; render() merges them into a row per term.
-      for (const e of indexEntries(this.editor.state.doc)) {
-        out.push({ text: e.key1 ? `${e.key1}: ${e.term}` : e.term, level: 1, pos: e.pos });
-      }
-      return out;
+      // One source per row, at the row's first mark; measure() reads their pages.
+      const marks = indexEntries(this.editor.state.doc);
+      return indexRows(marks.map((m) => ({ ...m, page: 1 }))).map((r) => ({ text: r.text, level: r.level, pos: marks[r.first].pos }));
     }
     if (kind === 'bibliography') {
       // One row per source cited, at its first citation — no page number, as both word
@@ -424,10 +424,10 @@ class TocView {
     } else if (indexKindOf(this.node()?.attrs?.index) === 'alphabetical') {
       // A term marked five times is one row with five page numbers, and the row jumps
       // to the first of them.
-      const marks = this.sources().map(h => ({ ...h, page: this.pageOf(h.pos, grid) }));
-      const rows = indexRows(marks.map(m => ({ term: m.text, key1: '', page: m.page })));
-      entries = rows.map(r => ({ text: r.text, level: 1, page: r.pages[0], pages: r.pages }));
-      heads = rows.map(r => marks.find(m => m.text === r.text)!);
+      const marks = indexEntries(this.editor.state.doc).map(m => ({ ...m, page: this.pageOf(m.pos, grid) }));
+      const rows = indexRows(marks);
+      entries = rows.map(r => ({ text: r.text, level: r.level, page: r.pages[0] ?? 1, pages: r.pages, ...(r.see ? { see: r.see } : {}) }));
+      heads = rows.map(r => ({ text: r.text, level: r.level, pos: marks[r.first].pos }));
     } else {
       const sources = this.sources();
       heads = sources;
@@ -441,8 +441,8 @@ class TocView {
       entries = cached.map((e, i) => {
         const f = fresh[at[i]];
         if (!f) return e;
-        const { pages: _old, ...row } = e;
-        return { ...row, page: f.page, ...(f.pages ? { pages: f.pages } : {}) };
+        const { pages: _old, see: _see, ...row } = e;
+        return { ...row, page: f.page, ...(f.pages ? { pages: f.pages } : {}), ...(f.see ? { see: f.see } : {}) };
       });
       heads = at.map(j => found[j]);
     }
@@ -645,7 +645,7 @@ class TocView {
         text.appendChild(document.createTextNode(part));
       });
       // A term heading its subentries lists no page (`pages: []`), and leads to none.
-      if (noPage || e.pages?.length === 0) {
+      if (noPage || (e.pages?.length === 0 && !e.see)) {
         row.append(text);
       } else {
         const leader = document.createElement('span');
@@ -655,7 +655,7 @@ class TocView {
         leader.textContent = fill.repeat(fill ? LEADER_DOTS : 0);
         const page = document.createElement('span');
         page.className = 'toc-page';
-        page.textContent = e.pages ? e.pages.join(', ') : String(e.page);
+        page.textContent = indexPageText(e);
         row.append(text, leader, page);
       }
       row.addEventListener('mousedown', ev => {

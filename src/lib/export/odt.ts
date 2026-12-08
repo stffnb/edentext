@@ -51,6 +51,7 @@ import { indexSeqCategory, odfSeqName, seqCategoryOf, sequenceFieldText, type Se
 import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type ContentControlAttrs } from '../editor/extensions/contentControl';
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
 import { stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookmark';
+import { cleanIndexEntry, EDENTEXT_NS, indexPageText, type IndexEntryAttrs } from '../editor/extensions/indexEntry';
 import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, tocSourceStyles } from '../editor/extensions/tableOfContents';
 import { citationText, isBibType } from '../editor/extensions/bibliographyEntry';
 import { isCitationStyle, rowTemplate, type CitationStyle } from '../utils/citationStyle';
@@ -1175,7 +1176,7 @@ function applySequenceFields(odtBytes: Uint8Array, fields: SequenceExport[]): Ui
 }
 
 // One alphabetical-index entry, collected by replaceIndexEntries.
-type IndexEntryExport = { term: string; key1: string };
+type IndexEntryExport = IndexEntryAttrs;
 
 function replaceIndexEntries(node: TiptapNode, marks: IndexEntryExport[]): TiptapNode {
   if (!node.content?.length) return node;
@@ -1183,7 +1184,7 @@ function replaceIndexEntries(node: TiptapNode, marks: IndexEntryExport[]): Tipta
   for (const child of node.content) {
     if (child.type === 'indexEntry') {
       const a = child.attrs ?? {};
-      marks.push({ term: String(a.term ?? ''), key1: String(a.key1 ?? '') });
+      marks.push(cleanIndexEntry(a));
       content.push({ type: 'text', text: `${IXE}${marks.length - 1}${IXE}`, marks: child.marks });
       continue;
     }
@@ -1202,9 +1203,15 @@ function applyIndexEntries(odtBytes: Uint8Array, marks: IndexEntryExport[]): Uin
   content = content.replace(new RegExp(`${IXE}(\\d+)${IXE}`, 'g'), (_m, idx: string) => {
     const m = marks[Number(idx)];
     if (!m) return '';
+    // ODF has no cross-reference on a mark: it rides an attribute of the editor's own
+    // namespace, which LibreOffice ignores and our import reads back.
     return `<text:alphabetical-index-mark text:string-value="${escapeXml(m.term)}"`
-      + (m.key1 ? ` text:key1="${escapeXml(m.key1)}"` : '') + '/>';
+      + (m.key1 ? ` text:key1="${escapeXml(m.key1)}"` : '') + (m.key2 ? ` text:key2="${escapeXml(m.key2)}"` : '')
+      + (m.seeAlso ? ` edentext:see-also="${escapeXml(m.seeAlso)}"` : '') + '/>';
   });
+  if (marks.some((m) => m.seeAlso) && !content.includes(`xmlns:edentext=`)) {
+    content = content.replace('<office:document-content ', `<office:document-content xmlns:edentext="${EDENTEXT_NS}" `);
+  }
   files['content.xml'] = strToU8(keepSpacesAcross(content, 'text:alphabetical-index-mark'));
   return rezipOdt(files);
 }
@@ -1774,7 +1781,7 @@ function replaceColumns(doc: TiptapNode, cols: ColumnsExport[]): TiptapNode {
 
 // One generated table of contents, collected by replaceTableOfContents and emitted by
 // applyToc. Entries are the cached heading→page rows (the node view keeps them current).
-type TocEntry = { text: string; level: number; page: number; pages?: number[] };
+type TocEntry = { text: string; level: number; page: number; pages?: number[]; see?: string };
 type TocExport = { kind: IndexKind; entries: TocEntry[]; title: string | null; maxLevel: number; leader: string | null; tabPosCm: number | null; pageNumbers: boolean; levelStyles: (string | null)[] | null; citationStyle: CitationStyle; columns: ColumnsExport | null; seqCategory: string | null; sourceStyles: { style: string; level: number }[]; links: boolean };
 
 // Swap each top-level tableOfContents node for a marker paragraph carrying the TOC
@@ -1795,6 +1802,7 @@ function replaceTableOfContents(doc: TiptapNode, tocs: TocExport[]): TiptapNode 
           // An alphabetical row lists every page its term appears on.
           // An empty list is a term heading its subentries, with no page of its own.
           ...(Array.isArray(e.pages) ? { pages: e.pages.map((n: unknown) => Math.max(1, Number(n) || 1)) } : {}),
+          ...(typeof e.see === 'string' && e.see ? { see: e.see } : {}),
         }));
       const rawTitle = child.attrs?.title;
       const depth = Number(child.attrs?.maxLevel);
@@ -6116,7 +6124,7 @@ function tocXml(toc: TocExport, index: number, bibTypes: string[]): string {
     `${links ? '<text:index-entry-link-start/>' : ''}<text:index-entry-text/>${pageCol}` +
     `${links ? '<text:index-entry-link-end/>' : ''}` +
     `</text:${spec.el}-entry-template>`;
-  // An alphabetical index is fed by its marks, is single-level, and merges the pages of
+  // An alphabetical index is fed by its marks, nests by their keys, and merges the pages of
   // a term the reader marked more than once — LibreOffice's text:combine-entries.
   // A numbered bibliography's two flags ride text:bibliography-configuration in
   // office:styles (applyBibliographyConfig), the source element takes none.
@@ -6132,7 +6140,8 @@ function tocXml(toc: TocExport, index: number, bibTypes: string[]): string {
     : spec.seq
     ? entry('', tocLevelStyle(toc, 1))
     : toc.kind === 'alphabetical'
-      ? entry(' text:outline-level="1"', tocLevelStyle(toc, 1))
+      // A term, its 2nd key and its 1st key: the three levels a mark can file under.
+      ? [1, 2, 3].map(l => entry(` text:outline-level="${l}"`, tocLevelStyle(toc, l))).join('')
       : HEADING_LEVELS.filter(l => l <= toc.maxLevel)
           .map(l => entry(` text:outline-level="${l}"`, tocLevelStyle(toc, l)))
           .join('');
@@ -6153,7 +6162,7 @@ function tocXml(toc: TocExport, index: number, bibTypes: string[]): string {
       .map(e => `<text:p text:style-name="${tocLevelStyle(toc, e.level)}">${escapeXml(e.text).replace(/\n/g, '<text:line-break/>').replace(/\t/g, '<text:tab/>')}`
         // A bibliography row is the source, nothing else: no tab, no page number. An
         // index switched to text alone says the same about its rows.
-        + (toc.kind === 'bibliography' || !toc.pageNumbers || e.pages?.length === 0 ? '' : `<text:tab/>${e.pages?.join(', ') ?? e.page}`) + '</text:p>')
+        + (toc.kind === 'bibliography' || !toc.pageNumbers || (e.pages?.length === 0 && !e.see) ? '' : `<text:tab/>${escapeXml(indexPageText(e))}`) + '</text:p>')
       .join('') +
     `</text:index-body>`;
   // Columns are the index section's own style, as LibreOffice writes them.
@@ -6413,13 +6422,13 @@ function applyToc(odtBytes: Uint8Array, tocs: TocExport[], contentWidthCm: numbe
 
   const tabPosCm = Math.max(1, Math.round(contentWidthCm * 1000) / 1000);
   // One set of entry styles per index family actually present; a caption index has the
-  // single level its ODF template declares.
+  // single level its ODF template declares, an alphabetical index three.
   // A level style the document itself defines under a minted name stays the document's.
   const named = new Set(tocs.flatMap(t => t.levelStyles ?? []).filter((n): n is string => !!n && !!sheet.paragraph[n]).map(odfStyleName));
   const styles = [...new Set(tocs.map(t => t.kind))]
     .map((kind) => {
       const spec = ODF_INDEX[kind];
-      const levels = kind === 'toc' ? HEADING_LEVELS : [1];
+      const levels = kind === 'toc' ? HEADING_LEVELS : kind === 'alphabetical' ? [1, 2, 3] : [1];
       return contentsHeadingStyle(spec.heading)
         + levels.filter(l => !named.has(`${spec.entryStyle}${l}`)).map(l => contentsEntryStyle(`${spec.entryStyle}${l}`, l, tabPosCm)).join('');
     })

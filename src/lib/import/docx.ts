@@ -54,6 +54,7 @@ import { cellFormatFromCode, type CellFormat } from '../utils/cellFormat';
 import { foldSeqChapters, seqCategoryFromName } from '../editor/extensions/caption';
 import type { CrossRefFormat } from '../editor/extensions/crossReference';
 import type { IndexKind, TocEntry } from '../editor/extensions/tableOfContents';
+import { cleanIndexEntry, parseIndexPages } from '../editor/extensions/indexEntry';
 import { bibTypeFromDocx, DOCX_BIB_FIELD, type BibSource } from '../editor/extensions/bibliographyEntry';
 import { normalizePageDecor, type PageDecor } from '../storage/pageDecor';
 import { DEFAULT_LINE_NUMBERING, normalizeLineNumbering, type LineNumbering } from '../storage/lineNumbering';
@@ -739,7 +740,10 @@ function cachedIndexEntry(p: Element, ctx: Ctx, kind: IndexKind, pages: boolean)
   const cut = comma ? comma.index : pages ? text.lastIndexOf('\t') : -1;
   // A tab inside the text stays one: it sets the title at the level's hanging indent.
   const body = (cut < 0 ? text : text.slice(0, cut)).replace(/\t+/g, '\t').trim();
-  const nums = cut < 0 ? [] : text.slice(cut + (comma ? comma[0].length : 1)).split(/[,;]/).map((n) => parseInt(n, 10)).filter((n) => n > 0);
+  const tail = cut < 0 ? '' : text.slice(cut + (comma ? comma[0].length : 1));
+  // An alphabetical row may print a cross-reference after its pages.
+  const { nums, see } = kind === 'alphabetical' ? parseIndexPages(tail)
+    : { nums: tail.split(/[,;]/).map((n) => parseInt(n, 10)).filter((n) => n > 0), see: '' };
   if (!body) return null;
   // A style the file names but does not define still says its level in its id (TOC2).
   const id = styleIdOf(fc(p, 'pPr'), ctx) ?? '';
@@ -750,9 +754,9 @@ function cachedIndexEntry(p: Element, ctx: Ctx, kind: IndexKind, pages: boolean)
   // An alphabetical row with no number is a letter row, which is no entry, or — in a
   // level's own style — a term heading its subentries, which lists no page (`pages: []`).
   if (kind === 'alphabetical' && pages && !nums.length) {
-    return levelMatch ? { text: body, level: Math.min(MAX_HEADING_LEVEL, level), page: 1, pages: [] } : null;
+    return levelMatch || see ? { text: body, level: Math.min(MAX_HEADING_LEVEL, level), page: 1, pages: [], ...(see ? { see } : {}) } : null;
   }
-  const entry: TocEntry = { text: body, level: Math.min(MAX_HEADING_LEVEL, level), page: nums[0] ?? 1, ...(nums.length > 1 ? { pages: nums } : {}) };
+  const entry: TocEntry = { text: body, level: Math.min(MAX_HEADING_LEVEL, level), page: nums[0] ?? 1, ...(nums.length > 1 ? { pages: nums } : {}), ...(see ? { see } : {}) };
   if (indent != null) rowIndents.set(entry, indent);
   return entry;
 }
@@ -3067,12 +3071,14 @@ function hyperlinkFromInstr(instr: string): string | undefined {
 function indexEntryFromInstr(instr: string): Node | null {
   const m = /^\s*XE\s+"((?:[^"\\]|\\.)*)"/i.exec(instr);
   if (!m) return null;
-  const raw = m[1].replace(/\\(.)/g, '$1').trim();
-  if (!raw) return null;
-  const at = raw.indexOf(':');
-  const key1 = at > 0 ? raw.slice(0, at).trim() : '';
-  const term = at > 0 ? raw.slice(at + 1).trim() : raw;
-  return term ? { type: 'indexEntry', attrs: { term, key1 } } : null;
+  // "key1:key2:term", a literal colon escaped; a level deeper than the editor's three
+  // stays in the term.
+  const parts = m[1].split(/(?<!\\):/).map((p) => p.replace(/\\(.)/g, '$1'));
+  const [key1, key2, term] = parts.length === 1 ? ['', '', parts[0]] : parts.length === 2 ? [parts[0], '', parts[1]] : [parts[0], parts[1], parts.slice(2).join(':')];
+  // `\t "text"` prints the text in place of the page number: a cross-reference.
+  const see = /\\t\s+"((?:[^"\\]|\\.)*)"/i.exec(instr.slice(m[0].length));
+  const attrs = cleanIndexEntry({ term, key1, key2, seeAlso: see ? see[1].replace(/\\(.)/g, '$1') : '' });
+  return attrs.term ? { type: 'indexEntry', attrs } : null;
 }
 
 // A REF/PAGEREF/NOTEREF field instruction → a cross-reference node; its cached result
