@@ -314,7 +314,13 @@ function paragraph(r: Rng, indents = true, top = false): N {
     body.push({ type: 'placeholderField', attrs: { text: pick(r, ['Empfängername', 'Straße & <Nr>', 'Datum "heute"']) } });
   }
   const g = formRng;
-  if (maybe(g, 0.05)) body.push(formControl(g));
+  if (maybe(g, 0.05)) {
+    const control = formControl(g);
+    // recorded as inserted or struck, as any atom is
+    if (maybe(g, 0.25)) control.marks = [...(control.marks ?? []), { type: pick(g, ['insertion', 'deletion']),
+      attrs: { id: `rv${++revSeq}`, author: 'Rev Author', date: '2026-05-06T07:08:09' } }];
+    body.push(control);
+  }
   // a caption of the further categories, its number led by the chapter's
   if (maybe(g, 0.03)) {
     const category = pick(g, ['equation', 'listing', 'Schema'] as const);
