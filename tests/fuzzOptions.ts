@@ -87,6 +87,25 @@ function genStyles(r: Rng): { sheet: StyleSheet; names: string[] } {
   return { sheet, names };
 }
 
+// The style settings added after the seeds were fixed, from the feature stream: each
+// style its own value again, so none equals what its chain resolves to.
+function styleExtras(sheet: StyleSheet, names: readonly string[], f: Rng): void {
+  names.forEach((name, i) => {
+    const own = <T,>(pool: readonly [T, T, T]): T => pool[i];
+    const { para, text } = sheet.paragraph[name];
+    if (maybe(f, 0.2)) para.indentFirst = own([0.5, -0.75, 1]);
+    if (maybe(f, 0.2)) para.indentRight = own([1, 0.5, 1.5]);
+    if (maybe(f, 0.15)) para.contextualSpacing = true;
+    if (maybe(f, 0.15)) para.keepNext = true;
+    if (maybe(f, 0.15)) para.keepLines = true;
+    if (maybe(f, 0.1)) para.widowControl = false;
+    if (maybe(f, 0.1)) para.pageBreakBefore = true;
+    if (maybe(f, 0.15)) para.tabStops = own(['6l;12r', '3c.;9r_', '5d']);
+    if (maybe(f, 0.15)) para.lineHeight = own(['min:14pt', '18pt', '0.9']);
+    if (maybe(f, 0.15)) text.lang = own(['fr-FR', 'en-GB', 'es-ES']);
+  });
+}
+
 const MARGIN_SETS: PageMargins[] = [
   { top: 2, bottom: 2, left: 2, right: 2 },
   { top: 2.5, bottom: 2, left: 3, right: 1.5 },
@@ -245,6 +264,7 @@ function usedStyles(doc: N, sheet: StyleSheet, names: string[]): string[] {
 export function genCase(r: Rng): { doc: N; opts: FuzzOptions } {
   const { sheet, names } = genStyles(r);
   const doc = genDoc(r, names);
+  styleExtras(sheet, names, featureRng());
   const nSections = 1 + doc.content.filter((b: N) => b.attrs?.sectionBreak).length;
   const carrier = doc.content.some((b: N) => b.type === 'paragraph' || b.type === 'heading');
   const opts = genOptions(r, sheet, nSections, carrier);
