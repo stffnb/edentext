@@ -33,6 +33,7 @@
   import { copiedWithoutSquares, dropOrphanPictures, fillPastedPictures, fitPastedSlice, localPastedHtml } from '../editor/paste';
   import { readClickCaret } from '../editor/clickCaret';
   import { NodeSelection, Selection, TextSelection } from '@tiptap/pm/state';
+  import { FrameSelection } from '../editor/frameSelection';
   import { EditorView } from '@tiptap/pm/view';
   import ContextMenu from './ContextMenu.svelte';
   import HeaderFooterLayer from './HeaderFooterLayer.svelte';
@@ -801,7 +802,9 @@ import type { PageVAlign } from '../storage/pageVAlign';
     const frame = target.closest('.textbox-content') ? null : target.closest<HTMLElement>('.image-node, .textbox-node');
     const objectPos = frame ? nodePosOf(view, frame) : coords && coords.inside >= 0 && MENU_OBJECTS.has(view.state.doc.nodeAt(coords.inside)?.type.name ?? '') ? coords.inside : null;
     if (objectPos != null) {
-      if (!(sel instanceof NodeSelection && sel.from === objectPos)) view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, objectPos)));
+      // One of several frames picked together keeps them all, for the menu's Align.
+      const kept = (sel instanceof NodeSelection && sel.from === objectPos) || (sel instanceof FrameSelection && sel.positions.includes(objectPos));
+      if (!kept) view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, objectPos)));
     } else if (coords && (sel.empty || coords.pos < sel.from || coords.pos > sel.to)) {
       view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(coords.pos))));
     }

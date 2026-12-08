@@ -755,6 +755,12 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   outline: 2px solid var(--color-primary);
   outline-offset: 1px;
 }
+/* One of several frames picked together (frameSelection.ts): outlined, no handles. */
+.paper .tiptap .image-node.frame-multi .image-crop,
+.paper .tiptap .textbox-node.frame-multi .textbox-rotor {
+  outline: 2px dashed var(--color-primary);
+  outline-offset: 1px;
+}
 .paper .tiptap .image-resize-handle {
   display: none;
   position: absolute;

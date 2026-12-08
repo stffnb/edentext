@@ -2,6 +2,7 @@ import type { ChainedCommands, Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import { isInTable } from './extensions/tableSelection';
+import { FrameSelection } from './frameSelection';
 import { openTableProperties } from './extensions/tableProperties';
 import { openTableConvert } from './extensions/tableConvert';
 import { TABLE_MOVES, TABLE_SELECTS, tableMoveState } from '../components/tableCells';
@@ -15,7 +16,7 @@ import { EDIT_FORMULA_EVENT } from './extensions/formula';
 import { editField } from './extensions/fieldEdit';
 import { fieldLocked } from './extensions/fieldCodes';
 import type { WrapMode } from './extensions/image';
-import { ORDERS, ORDER_LABEL, WRAP_CHOICES, flipPicture, rotatePicture, setFrameWrap, wrapChoice, wrapLabel, type FrameKind } from '../components/frameCommands';
+import { ARRANGES, ARRANGE_LABEL, ORDERS, ORDER_LABEL, WRAP_CHOICES, flipPicture, rotatePicture, setFrameWrap, wrapChoice, wrapLabel, type FrameKind } from '../components/frameCommands';
 import { askText } from '../components/PromptDialog.svelte';
 import { savePicture } from '../components/pictureFile';
 import { ensureUserName } from '../components/reviewItems';
@@ -100,6 +101,19 @@ export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; g
   const picked = sel instanceof NodeSelection ? sel.node : null;
   // Only the body has captions, comments and the assistant (a zone's schema has no comment mark).
   const body = !!editor.schema.marks.comment;
+  if (sel instanceof FrameSelection) {
+    const several: MenuEntry[] = [
+      { kind: 'item', label: m.cut, hint: withShortcut('Ctrl+X'), run: () => clipboardCommand(editor, 'cut') },
+      { kind: 'item', label: m.copy, hint: withShortcut('Ctrl+C'), reads: true, run: () => clipboardCommand(editor, 'copy') },
+      { kind: 'item', label: m.delete, run: () => editor.chain().focus().deleteSelection().run() },
+      sep,
+      { kind: 'sub', label: t().image.alignObjects, items: ARRANGES.flatMap((a): MenuEntry[] => [
+        ...(a === 'horizontal' ? [sep] : []),
+        { kind: 'item', label: ARRANGE_LABEL[a](), disabled: !editor.can().arrangeFrames(a), run: () => editor.chain().arrangeFrames(a).focus().run() },
+      ]) },
+    ];
+    return reading() ? several.map(readOnly) : several;
+  }
   if (picked && (picked.type.name === 'image' || picked.type.name === 'textBox')) {
     const frame = frameMenu(editor, picked, sel.from, body);
     return reading() ? frame.map(readOnly) : frame;

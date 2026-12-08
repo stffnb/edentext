@@ -64,6 +64,20 @@ export const ORDER_LABEL: Record<FrameOrder, () => string> = {
 };
 export const ORDER_ICON = { forward: 'orderForward', backward: 'orderBackward', front: 'orderFront', back: 'orderBack' } as const;
 
+// Align ▸ for several selected frames (frameSelection.ts): six alignments, then the two spreads.
+export const ARRANGES = ['left', 'center', 'right', 'top', 'middle', 'bottom', 'horizontal', 'vertical'] as const;
+export type FrameArrange = (typeof ARRANGES)[number];
+export const ARRANGE_LABEL: Record<FrameArrange, () => string> = {
+  left: () => t().image.alignLeft,
+  center: () => t().image.alignCenter,
+  right: () => t().image.alignRight,
+  top: () => t().image.alignTop,
+  middle: () => t().image.alignMiddle,
+  bottom: () => t().image.alignBottom,
+  horizontal: () => t().image.distributeHorizontally,
+  vertical: () => t().image.distributeVertically,
+};
+
 // The space the frame keeps to the text, per side: only a frame the text wraps has one.
 export const GAP_SIDES: (keyof WrapGap)[] = ['top', 'bottom', 'left', 'right'];
 export const GAP_LABEL: Record<keyof WrapGap, () => string> = {

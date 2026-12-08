@@ -19,6 +19,7 @@
   import { pageSetup } from '../../pageSetupScope.svelte';
   import { formatOrdinal } from '../../../utils/orderedListTypes';
   import { t } from '../../../i18n/i18n.svelte';
+  import { ARRANGES, ARRANGE_LABEL } from '../../frameCommands';
   import { shortcutHint } from '../../../editor/shortcuts';
   import { leftCm, rightCm } from '../../../editor/extensions/indent';
   import { blockFontSize } from '../../../utils/fontSize';
@@ -56,6 +57,10 @@
   } = $props();
 
   let decorOpen = $state(false);
+
+  // Align ▸ acts on several frames picked with Shift+click (frameSelection.ts).
+  const canArrange = $derived(tick >= 0 && !!editor ? Object.fromEntries(ARRANGES.map((a) => [a, editor.can().arrangeFrames(a)])) : {});
+  const arrangeAny = $derived(Object.values(canArrange).some(Boolean));
 
   // Only the paper DIN 5008 describes carries fold marks; App.svelte gates drawing
   // and export on the same condition.
@@ -591,6 +596,22 @@
       <input type="text" inputmode="decimal" value={num(spaceAfter)} disabled={!editor}
         onchange={(e) => apply((v) => editor?.chain().focus().setSpaceAfter(v).run(), (e.currentTarget as HTMLInputElement).value)} />
     </label>
+  </div>
+</RibbonGroup>
+
+<div class="ribbon-sep"></div>
+
+<RibbonGroup label={t().ribbon.groups.arrange}>
+  <div class="rb-menu-wrap" use:clickOutside={'alignObjects'}>
+    <RibbonButton variant="big" icon="alignObjects" cmd="alignObjects" label={t().image.alignObjects} title={t().image.alignObjectsHint} caret disabled={!arrangeAny} active={isMenuOpen('alignObjects')} onclick={() => toggleMenu('alignObjects')} />
+    {#if isMenuOpen('alignObjects')}
+      <div class="ribbon-menu" use:anchored role="menu">
+        {#each ARRANGES as a}
+          {#if a === 'horizontal'}<hr />{/if}
+          <button data-cmd={`alignObjects-${a}`} disabled={!canArrange[a]} onclick={() => { closeMenu(); editor?.chain().arrangeFrames(a).focus().run(); }}>{ARRANGE_LABEL[a]()}</button>
+        {/each}
+      </div>
+    {/if}
   </div>
 </RibbonGroup>
 

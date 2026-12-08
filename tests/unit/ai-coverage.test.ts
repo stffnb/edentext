@@ -479,6 +479,9 @@ const RIBBON: Record<string, Entry> = {
   pageRtl: check(page({ rtl: true }), () => loadPageRtl()),
   indentLeft: same('paragraph.indent'), indentRight: same('paragraph.indentRight'),
   spaceBefore: same('paragraph.spaceBefore'), spaceAfter: same('paragraph.spaceAfter'),
+  // Aligning frames moves each by its offsets, which the frame tool sets.
+  alignObjects: same('image.wrapOffset'),
+  ...Object.fromEntries(['left', 'center', 'right', 'top', 'middle', 'bottom', 'horizontal', 'vertical'].map((k) => [`alignObjects-${k}`, same('image.wrapOffset')])),
   toc: same('tableOfContents'), 'toc-toc': same('tableOfContents'), 'toc-figures': same('tableOfContents.index'), 'toc-tables': same('tableOfContents.index'),
   'toc-alphabetical': same('tableOfContents.index'), 'toc-bibliography': same('tableOfContents.index'),
   tocOptions: same('tableOfContents.title'), tocUpdate: na('indexes update with the document'), updateFields: na('fields update with the document'),

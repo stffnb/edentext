@@ -13,7 +13,8 @@ import type { EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { placeFrameSoon, placeInColumn, placeTogether, freeDragX } from './pageBreaks';
-import { HANDLES, MIN_SIZE_PX, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, clearPagePlace, startFreeMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, type WrapMode } from './image';
+import { HANDLES, MIN_SIZE_PX, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, clearPagePlace, startFreeMove, startGroupMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, type WrapMode } from './image';
+import { FrameSelection, shiftPickFrame } from '../frameSelection';
 import { pictureShadowCss } from '../../utils/pictureLook';
 import { SHAPES, asFillGradient, asOpacity, rgba, gradientCss, gradientLine, type FillGradient, asShapeShadow, shadowCss, type ShapeShadow, asStrokeDash, dashArray, dashBorder, type StrokeDash, shapePath, linePaths, pathHeadPaths, arrowHeadPx, isShapeKind, isLineKind, outlineLayers, shadeColor, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../../utils/shapes';
 import type { ResolvedGeometry } from '../../utils/enhancedGeometry';
@@ -1320,6 +1321,14 @@ class TextBoxView {
     const view = this.view;
     const already = view.state.selection instanceof NodeSelection && view.state.selection.from === pos;
     if (this.isFrameHit(e)) {
+      if (shiftPickFrame(view, pos, e)) return;
+      const sel = view.state.selection;
+      if (this.attrs().wrap === 'through' && sel instanceof FrameSelection && sel.positions.includes(pos)) {
+        e.preventDefault();
+        takeFocus(view);
+        startGroupMove(e, view, this.dom, pos, this.node.attrs, (by) => { this.dragBy = by; this.applyWrap(); });
+        return;
+      }
       // The selected box is draggable, so the same press may start a native drag; one that
       // ends without a drag gets the selection back, which the browser's caret took.
       // Out of the flow the box moves by its own offsets, so its press is ours alone.

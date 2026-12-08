@@ -17,6 +17,7 @@ import { RECORDING } from './trackChanges';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { readVerticalMargins, placeFrameSoon, placeInColumn, freeDragX, sinkSideFloat, shiftToOffset, liftBand, bandRise } from './pageBreaks';
 import { coordsAt } from './overlay';
+import { arrangeMoves, frameSelectionPlugin, selectedFrames, shiftPickFrame, FrameSelection, type Box, type FrameAlign, type FrameSpread } from '../frameSelection';
 import { withTableDropBar } from './tableMove';
 import { asLevel, asPictureBorder, asPictureOpacity, asPictureShadow, borderPx, pictureFilter, pictureLookStyle, pictureOpacityCss, pictureShadowCss } from '../../utils/pictureLook';
 
@@ -36,6 +37,7 @@ declare module '@tiptap/core' {
       setImageWrap: (wrap: WrapMode, inFront?: boolean) => ReturnType;
       setImageAttrs: (attrs: Record<string, unknown>) => ReturnType;
       restackFrame: (to: 'forward' | 'backward' | 'front' | 'back') => ReturnType;
+      arrangeFrames: (how: FrameAlign | FrameSpread) => ReturnType;
       toggleCropMode: () => ReturnType;
     };
   }
@@ -393,23 +395,77 @@ export function freeMoveTr(state: EditorState, pos: number, attrs: Record<string
   return tr.setSelection(NodeSelection.create(tr.doc, at));
 }
 
+// A drag on one of several selected free frames moves them all by the same distance
+// (only the one under the pointer follows it live); a click without a move picks it alone.
+export function startGroupMove(event: MouseEvent, view: EditorView, dom: HTMLElement, pos: number, attrs: Record<string, unknown>, preview: (by: { x: number; y: number } | null) => void): void {
+  const x0 = freeDragX(view, dom, attrs.wrapOffset), y0 = typeof attrs.wrapOffsetY === 'number' ? attrs.wrapOffsetY : 0;
+  startFreeMove(event, dom, { ...attrs, wrapOffset: x0, wrapOffsetY: y0 }, preview, (offsets) => {
+    const frames = selectedFrames(view.state);
+    if (!offsets) {
+      if (view.state.doc.nodeAt(pos)) view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, pos)));
+      return;
+    }
+    const tr = view.state.tr;
+    const by = { dx: offsets.wrapOffset - x0, dy: offsets.wrapOffsetY - y0 };
+    if (moveFrames(view, tr, frames, frames.map(() => by))) view.dispatch(tr);
+  });
+}
+
 export const NUDGE_CM = 0.1;
 export const NUDGE_FINE_CM = 0.026;
 export function nudgeFrame(view: EditorView, dx: number, dy: number): boolean {
-  const sel = view.state.selection;
-  if (!(sel instanceof NodeSelection) || !view.editable) return false;
-  const at = frameOffsets(view, sel.from);
-  if (!at) return false;
-  const a = sel.node.attrs;
-  let { x, y } = at;
-  // A float stays in its column and below its paragraph's top: CSS places it no further.
-  if (!at.free) {
-    x = clamp(x + dx, 0, at.room) - dx;
-    if (!a.wrapFromPage && !a.wrapFromBody) y = Math.max(0, y + dy) - dy;
-  }
-  const r = (v: number) => Math.round(v * 1000) / 1000;
-  view.dispatch(atomAttrTr(view.state, sel.from, { ...a, wrapOffset: r(x + dx), wrapOffsetY: r(y + dy) }).scrollIntoView());
+  const frames = selectedFrames(view.state);
+  if (!frames.length || !view.editable) return false;
+  const tr = view.state.tr;
+  if (!moveFrames(view, tr, frames, frames.map(() => ({ dx, dy })))) return false;
+  view.dispatch(tr.scrollIntoView());
   return true;
+}
+
+// Each frame at `positions` that is not in the line moved by its `moves` (cm) through its
+// offsets, in `tr` (on the view's document), the selection kept; false where none can move.
+export function moveFrames(view: EditorView, tr: Transaction, positions: readonly number[], moves: readonly { dx: number; dy: number }[]): boolean {
+  const r = (v: number) => Math.round(v * 1000) / 1000;
+  let moved = false;
+  positions.forEach((pos, i) => {
+    const at = frameOffsets(view, pos);
+    const node = tr.doc.nodeAt(pos);
+    if (!at || !node) return;
+    const a = node.attrs;
+    const { dx, dy } = moves[i];
+    let { x, y } = at;
+    // A float stays in its column and below its paragraph's top: CSS places it no further.
+    if (!at.free) {
+      x = clamp(x + dx, 0, at.room) - dx;
+      if (!a.wrapFromPage && !a.wrapFromBody) y = Math.max(0, y + dy) - dy;
+    }
+    tr.setNodeMarkup(pos, undefined, { ...a, wrapOffset: r(x + dx), wrapOffsetY: r(y + dy) }, node.marks);
+    moved = true;
+  });
+  const sel = view.state.selection;
+  if (moved && sel instanceof NodeSelection) tr.setSelection(NodeSelection.create(tr.doc, sel.from));
+  return moved;
+}
+
+// Lines the selected frames up with each other, or spreads them at equal gaps, by
+// their boxes on the page (Align in both word processors). Frames in the line of
+// text keep their place.
+export function arrangeFrames(view: EditorView | null, how: FrameAlign | FrameSpread, tr: Transaction | null): boolean {
+  if (!view?.editable) return false;
+  const free = selectedFrames(view.state).filter((pos) => { const a = view.state.doc.nodeAt(pos)?.attrs; return !!a?.wrap && a.wrap !== 'inline'; });
+  if (free.length < (how === 'horizontal' || how === 'vertical' ? 3 : 2)) return false;
+  if (!tr) return true;
+  const boxes: Box[] = [];
+  let zoom = 1;
+  for (const pos of free) {
+    const el = view.nodeDOM(pos);
+    if (!(el instanceof HTMLElement)) return false;
+    const b = el.getBoundingClientRect();
+    zoom = b.width / el.offsetWidth || zoom;
+    boxes.push({ left: b.left, top: b.top, width: b.width, height: b.height });
+  }
+  const cm = (px: number) => (px / zoom) * 2.54 / 96;
+  return moveFrames(view, tr, free, arrangeMoves(boxes, how).map((m) => ({ dx: cm(m.dx), dy: cm(m.dy) })));
 }
 
 // The offsets (cm) of the frame at `pos` that is not in the line, as it stands: its own,
@@ -878,6 +934,8 @@ export const Image = Node.create({
         },
 
       restackFrame: (to) => ({ state, dispatch }) => restackFrame(state, dispatch, to),
+      // Reads the frames' boxes on the page: run it first in a chain, on the view's document.
+      arrangeFrames: (how) => ({ view, tr, dispatch }) => arrangeFrames(view, how, dispatch ? tr : null),
 
       // The selected picture's handles crop instead of scaling, until Enter, Escape or another selection.
       toggleCropMode: () => ({ state, dispatch }) => {
@@ -909,7 +967,7 @@ export const Image = Node.create({
   // The drop cursor paints a caret where a dragged-in image *file* lands; moving an
   // existing image uses the node view's live re-anchor drag, not PM's native node move.
   addProseMirrorPlugins() {
-    return [withTableDropBar(dropCursor({ color: '#3b82f6', width: 2 })), imageLinePlugin(), behindTextPlugin(), leadBandsPlugin(), cropModePlugin()];
+    return [withTableDropBar(dropCursor({ color: '#3b82f6', width: 2 })), imageLinePlugin(), behindTextPlugin(), leadBandsPlugin(), cropModePlugin(), frameSelectionPlugin()];
   },
 });
 
@@ -1016,6 +1074,7 @@ function behindTextPlugin(): Plugin {
           const frame = hit.closest('[data-wrap="through"]')!;
           (frame.classList.contains('textbox-node') ? hit : frame.querySelector('img') ?? frame).dispatchEvent(new MouseEvent('mousedown', {
             clientX: event.clientX, clientY: event.clientY, button: 0, cancelable: true, bubbles: true,
+            shiftKey: event.shiftKey, altKey: event.altKey, ctrlKey: event.ctrlKey, metaKey: event.metaKey,
           }));
           return true;
         },
@@ -1387,6 +1446,13 @@ class ImageView {
   private startReposition(event: MouseEvent): void {
     if (!this.editor.isEditable) return;
     const pos = this.getPos();
+    if (typeof pos === 'number' && shiftPickFrame(this.view, pos, event)) return;
+    const sel = this.view.state.selection;
+    if (this.isFree() && typeof pos === 'number' && sel instanceof FrameSelection && sel.positions.includes(pos)) {
+      takeFocus(this.view);
+      startGroupMove(event, this.view, this.dom, pos, this.node.attrs, (by) => { this.dragBy = by; this.applyWrap(); });
+      return;
+    }
     if (typeof pos === 'number') this.view.dispatch(this.view.state.tr.setSelection(NodeSelection.create(this.view.state.doc, pos)));
     takeFocus(this.view);
     if (this.isFree()) { this.startFreeDrag(event); return; }

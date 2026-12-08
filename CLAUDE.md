@@ -91,7 +91,7 @@ Read directory-level `CLAUDE.md` files when touching that directory; read archit
 | Ribbon, floating island | `docs/architecture/ribbon.md`, `docs/architecture/island.md` |
 | AI assistant, kill switch, tracked tool edits; dictation | `docs/architecture/ai.md`, `docs/architecture/dictation.md`, `docs/architecture/dictation-local.md` |
 | Pagination, columns | `docs/architecture/pagination.md` |
-| Images, text boxes, wrap | `docs/architecture/frames.md` |
+| Images, text boxes, wrap; several frames, Align | `docs/architecture/frames.md`, `docs/architecture/frame-groups.md` |
 | Tables and table styles; split, join, convert | `docs/architecture/tables.md`, `docs/architecture/table-editing.md` |
 | Formatting | `docs/architecture/formatting.md` |
 | Formulas | `docs/architecture/formulas.md` |

@@ -24,6 +24,7 @@
   import { PAGE_VALIGNS, type PageVAlign } from '../../storage/pageVAlign';
   import { t } from '../../i18n/i18n.svelte';
   import { shortcutHint } from '../../editor/shortcuts';
+  import { ARRANGES, ARRANGE_LABEL } from '../frameCommands';
 
   // The Layout category, as the ribbon's Layout tab.
   let {
@@ -57,6 +58,9 @@
   } = $props();
 
   let decorOpen = $state(false);
+
+  const canArrange = $derived(tick >= 0 && !!editor ? Object.fromEntries(ARRANGES.map((a) => [a, editor.can().arrangeFrames(a)])) : {});
+  const arrangeAny = $derived(Object.values(canArrange).some(Boolean));
 
   // Only the paper DIN 5008 describes carries fold marks; App.svelte gates drawing
   // and export on the same condition.
@@ -398,6 +402,13 @@
     </div>
     <hr />
     <button onclick={() => { closeMenu(); onParagraphDialog?.(); }}>{t().paragraphDialog.title}</button>
+  </IslandMenu>
+  <!-- Several frames picked with Shift+click (frameSelection.ts). -->
+  <IslandMenu id="alignObjects" icon="alignObjects" cmd="alignObjects" title={t().image.alignObjectsHint} disabled={!arrangeAny}>
+    {#each ARRANGES as a}
+      {#if a === 'horizontal'}<hr />{/if}
+      <button data-cmd={`alignObjects-${a}`} disabled={!canArrange[a]} onclick={() => { closeMenu(); editor?.chain().arrangeFrames(a).focus().run(); }}>{ARRANGE_LABEL[a]()}</button>
+    {/each}
   </IslandMenu>
 </div>
 

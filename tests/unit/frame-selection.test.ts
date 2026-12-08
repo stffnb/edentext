@@ -1,0 +1,84 @@
+// Several frames picked at once (Shift+click) and lined up or spread out: the selection
+// keeps its frames through edits and acts on all of them, and the arrangement moves
+// each box onto the common edge, middle or equal gap.
+import { describe, it, expect } from 'vitest';
+import { getSchema } from '@tiptap/core';
+import Document from '@tiptap/extension-document';
+import Paragraph from '@tiptap/extension-paragraph';
+import Text from '@tiptap/extension-text';
+import { EditorState, NodeSelection, Selection } from '@tiptap/pm/state';
+import { Image } from '../../src/lib/editor/extensions/image';
+import { FrameSelection, arrangeMoves, selectedFrames, type Box } from '../../src/lib/editor/frameSelection';
+
+const schema = getSchema([Document, Paragraph, Text, Image]);
+const PNG = 'data:image/png;base64,iVBORw0KGgo=';
+const img = (wrap: string) => schema.nodes.image.create({ src: PNG, width: 50, height: 40, wrap });
+const doc = schema.node('doc', null, [
+  schema.node('paragraph', null, [schema.text('ab'), img('through'), schema.text('cd')]),
+  schema.node('paragraph', null, [img('left'), schema.text('ef'), img('through')]),
+]);
+const frames: number[] = [];
+doc.descendants((n, pos) => { if (n.type.name === 'image') frames.push(pos); });
+
+describe('a selection of several frames', () => {
+  const state = EditorState.create({ doc, selection: FrameSelection.of(doc, frames)! });
+
+  it('holds every frame, and one frame is a plain node selection', () => {
+    expect(state.selection).toBeInstanceOf(FrameSelection);
+    expect(selectedFrames(state)).toEqual(frames);
+    expect(FrameSelection.of(doc, [frames[1], 5, 999])).toBeInstanceOf(NodeSelection);
+    expect(FrameSelection.of(doc, [1])).toBeNull();
+  });
+
+  it('keeps its frames through an attribute change and text typed before them', () => {
+    let tr = state.tr;
+    for (const p of frames) tr.setNodeMarkup(p, undefined, { ...doc.nodeAt(p)!.attrs, wrapOffset: 2 });
+    tr = tr.insertText('XY', 1);
+    const next = state.apply(tr);
+    expect(selectedFrames(next).map((p) => next.doc.nodeAt(p)!.attrs.wrapOffset)).toEqual([2, 2, 2]);
+    expect(selectedFrames(next)).toEqual(frames.map((p) => p + 2));
+    const back = Selection.fromJSON(next.doc, next.selection.toJSON());
+    expect(back.eq(next.selection)).toBe(true);
+  });
+
+  it('copies and deletes only the frames', () => {
+    expect(state.selection.content().content.childCount).toBe(3);
+    const next = state.apply(state.tr.deleteSelection());
+    expect(next.doc.textContent).toBe('abcdef');
+    let left = 0;
+    next.doc.descendants((n) => { if (n.type.name === 'image') left++; });
+    expect(left).toBe(0);
+  });
+});
+
+describe('arranging boxes', () => {
+  const boxes: Box[] = [
+    { left: 10, top: 0, width: 20, height: 10 },
+    { left: 50, top: 30, width: 40, height: 20 },
+    { left: 200, top: 100, width: 10, height: 50 },
+  ];
+  const after = (how: Parameters<typeof arrangeMoves>[1]) =>
+    arrangeMoves(boxes, how).map((m, i) => ({ ...boxes[i], left: boxes[i].left + m.dx, top: boxes[i].top + m.dy }));
+
+  it('lines them up on an edge or the middle of their common bounds', () => {
+    expect(after('left').map((b) => b.left)).toEqual([10, 10, 10]);
+    expect(after('right').map((b) => b.left + b.width)).toEqual([210, 210, 210]);
+    expect(after('center').map((b) => b.left + b.width / 2)).toEqual([110, 110, 110]);
+    expect(after('top').map((b) => b.top)).toEqual([0, 0, 0]);
+    expect(after('bottom').map((b) => b.top + b.height)).toEqual([150, 150, 150]);
+    expect(after('middle').map((b) => b.top + b.height / 2)).toEqual([75, 75, 75]);
+    // Aligning across never moves a box up or down, and the other way round.
+    expect(arrangeMoves(boxes, 'left').every((m) => m.dy === 0)).toBe(true);
+    expect(arrangeMoves(boxes, 'top').every((m) => m.dx === 0)).toBe(true);
+  });
+
+  it('spreads them at equal gaps, the outermost staying', () => {
+    const h = after('horizontal');
+    expect(h[0].left).toBe(10);
+    expect(h[2].left).toBe(200);
+    expect(h[1].left - (h[0].left + h[0].width)).toBeCloseTo(h[2].left - (h[1].left + h[1].width));
+    const v = after('vertical');
+    expect(v[1].top - (v[0].top + v[0].height)).toBeCloseTo(v[2].top - (v[1].top + v[1].height));
+    expect(arrangeMoves(boxes.slice(0, 2), 'horizontal').every((m) => m.dx === 0)).toBe(true);
+  });
+});

@@ -150,6 +150,10 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('layout', 'indentRight', (m) => m.ribbon.indentRight),
   c('layout', 'spaceBefore', (m) => m.ribbon.spaceBefore),
   c('layout', 'spaceAfter', (m) => m.ribbon.spaceAfter),
+  c('layout', 'alignObjects', (m) => m.image.alignObjectsHint),
+  ...([['left', 'alignLeft'], ['center', 'alignCenter'], ['right', 'alignRight'], ['top', 'alignTop'], ['middle', 'alignMiddle'], ['bottom', 'alignBottom'],
+    ['horizontal', 'distributeHorizontally'], ['vertical', 'distributeVertically']] as const)
+    .map(([k, key]) => c('layout', `alignObjects-${k}`, (m) => `${m.image.alignObjects}: ${m.image[key]}`, 'alignObjects')),
 
   c('references', 'toc', (m) => m.ribbon.toc),
   ...INDEX_KINDS.map((k) => c('references', `toc-${k}`, (m) => m.ribbon.indexes[k], 'toc')),
