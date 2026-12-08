@@ -631,6 +631,7 @@ const pt: Messages = {
       title: 'Estilos',
     },
     bulletList: 'Lista com marcas',
+    checklist: 'Lista de verificação',
     bulletSymbol: 'Símbolo da marca',
     bulletDefault: 'Predefinição (conforme o nível)',
     moreBullets: 'Mais símbolos…',

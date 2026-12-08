@@ -651,6 +651,7 @@ const ar: Messages = {
       title: 'الأنماط',
     },
     bulletList: 'تعداد نقطي',
+    checklist: 'قائمة تحقق',
     bulletSymbol: 'رمز التعداد النقطي',
     bulletDefault: 'افتراضي (حسب المستوى)',
     moreBullets: 'رموز أخرى…',

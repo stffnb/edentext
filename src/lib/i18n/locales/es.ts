@@ -632,6 +632,7 @@ const es: Messages = {
       title: 'Estilos',
     },
     bulletList: 'Lista con viñetas',
+    checklist: 'Lista de comprobación',
     bulletSymbol: 'Símbolo de viñeta',
     bulletDefault: 'Predeterminado (por nivel)',
     moreBullets: 'Más símbolos…',

@@ -90,6 +90,7 @@ import { ForeignField } from './extensions/foreignField';
 import { DocInfoField } from './extensions/docInfoField';
 import { FieldEdit } from './extensions/fieldEdit';
 import { ContentControl } from './extensions/contentControl';
+import { Checklist } from './extensions/checklist';
 import { SequenceField } from './extensions/caption';
 import { IndexEntry } from './extensions/indexEntry';
 import { BibliographyEntry } from './extensions/bibliographyEntry';
@@ -220,6 +221,8 @@ export const extensions = [
   // A form control (checkbox, list, date, text); round-trips to a DOCX w:sdt and an
   // ODF loext:content-control.
   ContentControl,
+  // Paragraphs opening with a checkbox control: toggle, and Enter carries the box on (checklist.ts).
+  Checklist,
   // A caption's running number, one counter per category in document order. Round-trips
   // to an ODF <text:sequence> and a DOCX SEQ field.
   SequenceField,

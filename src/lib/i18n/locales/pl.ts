@@ -647,6 +647,7 @@ const pl: Messages = {
       title: 'Style',
     },
     bulletList: 'Punktory',
+    checklist: 'Lista kontrolna',
     bulletSymbol: 'Symbol punktora',
     bulletDefault: 'Domyślny (według poziomu)',
     moreBullets: 'Więcej symboli…',

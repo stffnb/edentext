@@ -637,6 +637,7 @@ const en = {
       title: 'Styles',
     },
     bulletList: 'Bullet list',
+    checklist: 'Checklist',
     bulletSymbol: 'Bullet symbol',
     bulletDefault: 'Default (by level)',
     moreBullets: 'More symbols…',

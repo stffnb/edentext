@@ -633,6 +633,7 @@ const zhHans: Messages = {
       title: '样式',
     },
     bulletList: '项目符号列表',
+    checklist: '核对清单',
     bulletSymbol: '项目符号',
     bulletDefault: '默认（按级别）',
     moreBullets: '更多符号…',

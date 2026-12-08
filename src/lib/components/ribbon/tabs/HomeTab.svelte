@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { checklistActive } from '../../../editor/extensions/checklist';
   import { runShortcut } from '../../shortcutList';
   import type { Editor } from '@tiptap/core';
   import RibbonGroup from '../RibbonGroup.svelte';
@@ -93,6 +94,8 @@
     align: Object.fromEntries((['left', 'center', 'right', 'justify'] as const).map((a) => [a, editor.can().setTextAlign(a)])),
   } : null);
   let dir = $derived(tick >= 0 && editor ? shownDir(editor.view) : '');
+  let isChecklist = $derived(tick >= 0 && !!editor && checklistActive(editor.state));
+  let canChecklist = $derived(tick >= 0 && !!editor && editor.can().toggleChecklist());
 
   let fontColor = $derived(tick >= 0 && editor ? uniformMarkColor(editor.state, 'textStyle') : null);
   let highlight = $derived(tick >= 0 && editor ? uniformMarkColor(editor.state, 'highlight') : null);
@@ -400,6 +403,7 @@
           </div>
         {/if}
       </div>
+      <RibbonButton cmd="checklist" icon="checklist" title={t().toolbar.checklist} active={isChecklist} disabled={!canChecklist} onclick={() => editor?.chain().focus().toggleChecklist().run()} />
       <span class="rb-mini-sep"></span>
       <RibbonButton cmd="indentLess" icon="indentLess" title={t().toolbarExpanded.decreaseIndent} disabled={!can?.less} onclick={() => changeIndent(-1)} />
       <RibbonButton cmd="indentMore" icon="indentMore" title={t().toolbarExpanded.increaseIndent} disabled={!can?.more} onclick={() => changeIndent(1)} />

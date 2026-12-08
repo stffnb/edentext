@@ -639,6 +639,7 @@ const ru: Messages = {
       title: 'Стили',
     },
     bulletList: 'Маркированный список',
+    checklist: 'Контрольный список',
     bulletSymbol: 'Символ маркера',
     bulletDefault: 'По умолчанию (по уровню)',
     moreBullets: 'Другие символы…',

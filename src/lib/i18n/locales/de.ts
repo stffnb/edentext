@@ -631,6 +631,7 @@ const de: Messages = {
       title: 'Formatvorlagen',
     },
     bulletList: 'Aufzählung',
+    checklist: 'Checkliste',
     bulletSymbol: 'Aufzählungszeichen',
     bulletDefault: 'Standard (nach Ebene)',
     moreBullets: 'Weitere Symbole…',

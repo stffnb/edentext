@@ -62,6 +62,7 @@ export const STROKED = {
 
   bulletList: ['M6 4h8.5M6 8h8.5M6 12h8.5', 'M2.5 5.2a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4z', 'M2.5 9.2a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4z', 'M2.5 13.2a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4z'],
   orderedList: ['M6 4h8.5M6 8h8.5M6 12h8.5', 'M1.6 2.6h.9v2.6M1.4 5.2h1.6', 'M1.3 7.1c.2-.4.6-.5 1-.4.5.1.7.6.4 1L1.4 9.4h1.7', 'M1.4 10.9h1.5l-.9 1.1c.6 0 1 .3 1 .8s-.4.8-1 .8c-.4 0-.8-.1-1-.4'],
+  checklist: ['M7 4.5h7.5M7 11.5h7.5', 'M1.5 2.25h3.5v3.5H1.5z', 'M2.3 4.1l.8.8 1.4-1.7', 'M1.5 9.75h3.5v3.5H1.5z'],
   indentMore: ['M6.5 4h8M6.5 8h8M6.5 12h8', 'M1.5 5.5 4 8l-2.5 2.5'],
   indentLess: ['M6.5 4h8M6.5 8h8M6.5 12h8', 'M4 5.5 1.5 8 4 10.5'],
 
@@ -272,7 +273,7 @@ export function pinnedStroke(size: number): number {
 // lines of text) and so mirror in a right-to-left interface. One that names a physical
 // side of the page or an object (alignment, borders, wrap, a table's columns) stays.
 export const MIRRORED: ReadonlySet<IconName> = new Set<IconName>([
-  'chevronRight', 'chevronLeft', 'undo', 'redo', 'bulletList', 'orderedList', 'indentMore', 'indentLess',
+  'chevronRight', 'chevronLeft', 'undo', 'redo', 'bulletList', 'orderedList', 'checklist', 'indentMore', 'indentLess',
   'lineSpacing', 'toc', 'tocLevels', 'headingNumbering', 'crossRef', 'trackChanges', 'wordCount',
   'hyphenation', 'quickParts', 'caption', 'footnote', 'endnote', 'header', 'footer',
 ]);

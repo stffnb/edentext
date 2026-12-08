@@ -638,6 +638,7 @@ const el: Messages = {
       title: "Στυλ",
     },
     bulletList: 'Λίστα με κουκκίδες',
+    checklist: 'Λίστα ελέγχου',
     bulletSymbol: 'Σύμβολο κουκκίδας',
     bulletDefault: 'Προεπιλογή (ανά επίπεδο)',
     moreBullets: 'Περισσότερα σύμβολα…',

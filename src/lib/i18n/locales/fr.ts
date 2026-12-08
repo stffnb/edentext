@@ -641,6 +641,7 @@ const fr: Messages = {
       title: 'Styles',
     },
     bulletList: 'Liste à puces',
+    checklist: 'Liste de contrôle',
     bulletSymbol: 'Symbole de puce',
     bulletDefault: 'Par défaut (selon le niveau)',
     moreBullets: 'Autres symboles…',

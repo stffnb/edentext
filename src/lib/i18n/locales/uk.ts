@@ -639,6 +639,7 @@ const uk: Messages = {
       title: 'Стилі',
     },
     bulletList: 'Маркований список',
+    checklist: 'Контрольний список',
     bulletSymbol: 'Символ маркера',
     bulletDefault: 'Типовий (за рівнем)',
     moreBullets: 'Інші символи…',

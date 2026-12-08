@@ -634,6 +634,7 @@ const zhHant: Messages = {
       title: '樣式',
     },
     bulletList: '項目符號清單',
+    checklist: '檢查清單',
     bulletSymbol: '項目符號',
     bulletDefault: '預設（依階層）',
     moreBullets: '更多符號…',

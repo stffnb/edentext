@@ -631,6 +631,7 @@ const it: Messages = {
       title: 'Stili',
     },
     bulletList: 'Elenco puntato',
+    checklist: 'Elenco di controllo',
     bulletSymbol: 'Simbolo elenco puntato',
     bulletDefault: 'Predefinito (per livello)',
     moreBullets: 'Altri simboli…',

@@ -631,6 +631,7 @@ const id: Messages = {
       title: 'Gaya',
     },
     bulletList: 'Daftar berpoin',
+    checklist: 'Daftar periksa',
     bulletSymbol: 'Simbol poin',
     bulletDefault: 'Default (menurut tingkat)',
     moreBullets: 'Simbol lainnya…',

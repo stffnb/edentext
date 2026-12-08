@@ -634,6 +634,7 @@ const ja: Messages = {
       title: 'スタイル',
     },
     bulletList: '箇条書き',
+    checklist: 'チェックリスト',
     bulletSymbol: '行頭文字',
     bulletDefault: '既定 (レベル別)',
     moreBullets: 'その他の記号…',

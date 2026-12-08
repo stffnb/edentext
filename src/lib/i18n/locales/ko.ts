@@ -635,6 +635,7 @@ const ko: Messages = {
       title: '스타일',
     },
     bulletList: '글머리 기호',
+    checklist: '체크리스트',
     bulletSymbol: '글머리 기호 모양',
     bulletDefault: '기본값(수준별)',
     moreBullets: '기타 기호…',

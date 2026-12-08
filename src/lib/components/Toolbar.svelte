@@ -3,6 +3,8 @@
   import type { Editor } from '@tiptap/core';
   import HistoryButton from './HistoryButton.svelte';
   import AlignButton from './AlignButton.svelte';
+  import Icon from './ribbon/Icon.svelte';
+  import { checklistActive } from '../editor/extensions/checklist';
   import { orderedTypesFor, type OrderedListType } from '../utils/orderedListTypes';
   import { BULLET_TYPES } from '../utils/bulletListTypes';
   import CharGrid from './CharGrid.svelte';
@@ -116,6 +118,8 @@
   let underlineColor = $derived(isUnderline ? ((editor!.getAttributes('underline').lineColor as string | null) ?? null) : null);
   let isStrike     = $derived(tick >= 0 && !!editor?.isActive('strike'));
   let isBulletList = $derived(tick >= 0 && !!editor?.isActive('bulletList'));
+  let isChecklist = $derived(tick >= 0 && !!editor && checklistActive(editor.state));
+  let canChecklist = $derived(tick >= 0 && !!editor && editor.can().toggleChecklist());
   // A note takes no list, nor a table selected whole.
   let canList = $derived(tick >= 0 && editor ? { bullet: editor.can().toggleBulletList(), ordered: editor.can().toggleOrderedList() } : { bullet: false, ordered: false });
   // On a heading the button stands for the chapter numbering it switches.
@@ -563,6 +567,15 @@
           </div>
         {/if}
       </div>
+      <button
+        class:active={isChecklist}
+        data-cmd="checklist"
+        disabled={!canChecklist}
+        onclick={() => editor?.chain().focus().toggleChecklist().run()}
+        title={t().toolbar.checklist}
+      >
+        <Icon name="checklist" size={16} />
+      </button>
     </div>
 
     <div class="toolbar-separator"></div>
