@@ -102,6 +102,7 @@ describe('reading RTF', () => {
     const table = doc.child(0);
     expect(table.type.name).toBe('table');
     expect(table.attrs.repeatHeader).toBe(true);
+    expect([table.child(0).child(0).type.name, table.child(1).child(0).type.name]).toEqual(['tableHeader', 'tableCell']);
     const a = table.child(0).child(0), c = table.child(0).child(1);
     expect([a.attrs.colspan, a.attrs.colwidth]).toEqual([2, [100, 100]]);
     expect([c.attrs.rowspan, c.attrs.backgroundColor]).toEqual([2, '#FF0000']);
@@ -176,6 +177,54 @@ describe('reading RTF', () => {
   });
 });
 
+describe('Word\'s own constructs', () => {
+  it('reads \\upr\'s Unicode half, \\bin data, a deleted paragraph mark and headings by outline level', () => {
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwaDgAAAKEAYEml6crAAAAAElFTkSuQmCC';
+    const bin = atob(png);
+    const head = `${HEAD}{\\stylesheet{\\s0 Normal;}{\\s1\\outlinelevel0 Kapitel;}{\\s2\\sbasedon1 Anhang;}}{\\info{\\upr{\\title Ansi}{\\*\\ud{\\title Uni \\u8364?}}}}`;
+    const { doc, result } = read(`\\pard {\\upr{ansi}{\\*\\ud{uni \\u8364?}}}\\par\\pard\\s1 One\\par\\pard\\s2 Two\\par`
+      + `\\pard kept{\\deleted  gone\\par}joined\\par\\pard {\\*\\shppict{\\pict\\pngblip\\picwgoal300\\pichgoal300\\bin${bin.length} ${bin}}}\\par`, head);
+    expect(outline(doc)).toEqual(['doc/paragraph:uni €', 'doc/heading1:One', 'doc/heading1:Two', 'doc/paragraph:keptjoined', 'doc/paragraph:']);
+    expect(result.props.title).toBe('Uni €');
+    expect(doc.child(4).firstChild?.attrs.src).toBe(`data:image/png;base64,${png}`);
+  });
+
+  it('keeps numbered headings as headings with the chapter numbering, and a list opening deeper as its own kind', () => {
+    const lists = '{\\*\\listtable{\\list{\\listlevel\\levelnfc0\\levelfollow1{\\leveltext\\\'02\\\'00.;}}{\\listlevel\\levelnfc0{\\leveltext\\\'03\\\'00.\\\'01;}}\\listid1}'
+      + '{\\list{\\listlevel\\levelnfc4{\\leveltext\\\'02\\\'00);}}{\\listlevel\\levelnfc23{\\leveltext\\\'01\\u8226 ?;}}\\listid2}}'
+      + '{\\*\\listoverridetable{\\listoverride\\listid1\\ls1}{\\listoverride\\listid2\\ls2}}';
+    const head = `${HEAD}{\\stylesheet{\\s0 Normal;}{\\s1 heading 1;}{\\s2 heading 2;}}${lists}`;
+    const { doc, result } = read('\\pard\\s1\\ls1\\ilvl0 {\\listtext 1.\\tab}Intro\\par\\pard\\s2\\ls1\\ilvl1 Part\\par\\pard\\ls2\\ilvl1 deep\\par', head);
+    expect(outline(doc)).toEqual(['doc/heading1:Intro', 'doc/heading2:Part', 'doc/orderedList/listItem/bulletList/listItem/paragraph:deep']);
+    expect(doc.child(2).attrs.listStyleType).toBe('lower-alpha-paren');
+    expect(result.styles.outline?.map((l) => [l.format, l.suffix, l.displayLevels])).toEqual([['1', '. ', 1], ['1', '', 2]]);
+  });
+
+  // Truncated, spliced and garbled files, from a fixed seed: the reader never throws
+  // or loops and always hands back a document the schema accepts.
+  it('reads damaged input into a valid document', () => {
+    const sample = `${HEAD}{\\stylesheet{\\s1 heading 1;}}{\\*\\listtable{\\list{\\listlevel\\levelnfc0{\\leveltext\\'02\\'00.;}}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\ls1}}`
+      + '{\\header \\pard head\\par}\\pard\\s1 Title\\par\\pard\\ls1\\ilvl0 item\\par\\trowd\\clvmgf\\cellx1500\\clmgf\\cellx3000\\clmrg\\cellx4500\\pard\\intbl a\\cell b\\cell c\\cell\\row'
+      + '\\trowd\\clvmrg\\cellx1500\\cellx4500\\pard\\intbl\\cell d\\cell\\row\\pard x{\\footnote\\pard note}{\\field{\\*\\fldinst HYPERLINK "u"}{\\fldrslt link}}'
+      + '{\\pict\\wmetafile8 010009000003}{\\upr{a}{\\*\\ud{b}}}\\uc2\\u8364??\\par}';
+    const tokens = ['{', '}', '\\', '\\bin-40 ', '\\bin9999 ', '\\u-1 ', '\\ls9 ', '\\ilvl12 ', '\\cell ', '\\row ', '\\intbl ', '\\clvmrg ', '\\cellx-9 ', '{\\footnote ', '\\pict ', '\\par ', '\\sect ', '\\\'', '{\\*\\shpinst '];
+    let seed = 7;
+    const rnd = (n: number) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >>> 8) % n; };
+    for (let i = 0; i < 400; i++) {
+      let s = sample;
+      for (let k = rnd(4); k >= 0; k--) {
+        const at = rnd(s.length);
+        const op = rnd(4);
+        s = op === 0 ? s.slice(0, at) : op === 1 ? s.slice(0, at) + tokens[rnd(tokens.length)] + s.slice(at)
+          : op === 2 ? s.slice(0, at) + s.slice(at + rnd(40)) : s.slice(0, at) + String.fromCharCode(rnd(256)) + s.slice(at + 1);
+      }
+      const result = importRtf(bytes(s));
+      schema.nodeFromJSON(result.content).check();
+      if (result.header) schema.nodeFromJSON(result.header).check();
+    }
+  });
+});
+
 describe('our RTF export read back', () => {
   const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwaDgAAAKEAYEml6crAAAAAElFTkSuQmCC';
   const doc = PMDOMParser.fromSchema(schema).parse(new DOMParser().parseFromString(`<h1>One</h1>
@@ -183,7 +232,7 @@ describe('our RTF export read back', () => {
     <span style="color: #c9211e; font-family: Arial; font-size: 16pt">red</span> and <a href="https://example.org/">a link</a>.</p>
     <ul><li><p>item</p><ol><li><p>inner</p></li><li><p>more</p></li></ol></li><li><p>last</p></li></ul>
     <h2>Part</h2><p><img src="${PNG}" alt="dot" width="40" height="40"></p>
-    <table data-repeat-header="true"><tr><td><p>x</p></td><td><p>y</p></td></tr><tr><td><p>z</p></td><td><p>w</p></td></tr></table><p>end ünïcödé — ✓</p>`, 'text/html').body);
+    <table data-repeat-header="true"><tr><th><p><strong>x</strong></p></th><th><p><strong>y</strong></p></th></tr><tr><td><p>z</p></td><td><p>w</p></td></tr></table><p>end ünïcödé — ✓</p>`, 'text/html').body);
 
   it('keeps the blocks, the formatting and the picture', () => {
     const rtf = rtfDocument(doc, { widthCm: 21, heightCm: 29.7, margins: { top: 2, bottom: 2, left: 2, right: 2 } }, { title: 'T' });

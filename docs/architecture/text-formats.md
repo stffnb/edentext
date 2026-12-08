@@ -45,21 +45,25 @@ bound to no file, as a template is: Save asks for ODT or DOCX. Compare and merge
 
 - **Text**: `\ansicpg` and each font's `\fcharset` name the code page of `\'hh` bytes
   (multi-byte ones decoded together); `\uN` skips the `\ucN` fallback after it; a Symbol
-  font's bytes are mapped to Unicode. `\tab`, `\line`, `\~`, `\-`, `\_` and the named quotes
+  font's bytes are mapped to Unicode; of `\upr`'s two spellings the Unicode one (`\ud`) is
+  read, and `\binN` data is never text. `\tab`, `\line`, `\~`, `\-`, `\_` and the named quotes
   and dashes are their characters. `\page` and `\pagebb` are a page break before the next block.
 - **Formatting** is measured against the block's style (`resolveStyle`): bold, italic,
   underline kinds, strike, sub/superscript, `\up`/`\dn`, font, size, colour, highlight
   (`\highlight`, `\chcbpat`), caps, hidden, spacing; alignment, indents, spacing, line
   spacing (factor, at least, exactly), keeps, right to left, shading, tab stops.
-- **Styles**: `heading N` becomes that heading, a name the sheet has (Title, Quotations, …)
+- **Styles**: `heading N`, a style with an `\outlinelevel` or one based on such a style
+  becomes that heading, a name the sheet has (Title, Quotations, …)
   its `styleName`, any other style only its formatting. `Normal`'s (or `\deff`'s) font and
   size become Standard's, so its text carries no marks.
 - **Lists**: `\ls`/`\ilvl` through `\listoverridetable` to `\listtable` (format, start,
   prefix and suffix from `\leveltext`, the bullet), and Word 6's `\pn`; `\listtext` and
-  `\pntext` are skipped. A list met again after other blocks counts on (`start`).
+  `\pntext` are skipped. A list met again after other blocks counts on (`start`); items
+  opening at a deeper level take the list's own kind for the levels above. A heading in a
+  list stays a heading, its list's levels the chapter numbering (`styles.outline`).
 - **Tables**: rows from `\trowd`…`\row`, the grid from every row's `\cellx`, widths in px,
   `\clmgf`/`\clmrg` and `\clvmgf`/`\clvmrg` as spans, shading, vertical alignment, and
-  leading `\trhdr` rows as repeated header rows.
+  leading `\trhdr` rows as repeated header rows of header cells.
 - **Pictures**: `\pngblip`/`\jpegblip` with `\picwgoal`×`\picscalex`; WMF and EMF drawn by
   `wmf.ts`/`emf.ts`; other formats a placeholder (`imagesPlaceholder`). `\shppict` is read,
   `\nonshppict` skipped; a shape's `\shprslt` and an object's `\result` are read as text.
@@ -70,9 +74,13 @@ bound to no file, as a template is: Save asks for ODT or DOCX. Compare and merge
 - **Warnings** (`importWarn`): comments removed, drawings without a result, nested tables
   flattened to their text (`\itap` > 1), several sections merged (each later one starts on
   a new page with the first one's page setup and zones), embedded objects as pictures,
-  recorded changes accepted (`\deleted` text left out, `\revised` kept).
+  recorded changes accepted (`\deleted` text left out, a deleted paragraph mark joining its
+  paragraph to the next, `\revised` kept).
 
-`tests/unit/rtf-import.test.ts` covers each feature and reads our own export back.
+`tests/unit/rtf-import.test.ts` covers each feature, reads our own export back and damaged
+files (seeded mutations: never a throw, always a valid document); `tests/lo-fuzz.test.ts`
+holds LibreOffice's RTF of the fuzz documents against them, block by block (text box text,
+struck text and columns left out, as this reader does).
 The clipboard's RTF keeps its own scanner (`rtfPictures` in `editor/wordPaste.ts`, only the
 pictures, sharing `groupEnd`): the paste path is in the main bundle, this reader loads on open.
 Limits: text boxes, frames (`\pos…`), comments, a later section's page setup and zones,

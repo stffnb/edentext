@@ -5,9 +5,10 @@
 import en from '../i18n/locales/en';
 import { builtinStyleSheet, resolveStyle, DEFAULT_STYLE, type StyleSheet, type TextProps } from '../styles/styleSheet';
 import { MAX_HEADING_LEVEL } from '../styles/headings';
+import { DEFAULT_OUTLINE_LEVEL, type OutlineNumbering } from '../styles/outlineNumbering';
 import { formatTabStops, type TabStop, type TabAlign } from '../editor/extensions/tabStops';
 import { bulletCharAttr, bulletCharFromDocx } from '../utils/bulletListTypes';
-import { childCycle, numAffixAttrs, orderedTypeAttrAt, orderedTypeFromFormat, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
+import { childCycle, knownNumFormat, numAffixAttrs, orderedTypeAttrAt, orderedTypeFromFormat, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { atLeastValue } from '../utils/lineSpacing';
 import { bytesToBase64, placeholderImage } from './imageFormats';
 import { wmfToSvg } from './wmf';
@@ -69,12 +70,12 @@ interface Pn { level: number; bullet: boolean; fmt: string; start: number; befor
 interface Para {
   align: string | null; li: number; ri: number; fi: number; sb: number; sa: number; sl: number; slmult: boolean;
   pagebb: boolean; keepn: boolean; keep: boolean; rtl: boolean; cbpat: number; intbl: boolean;
-  ls: number; ilvl: number; s: number; tabs: TabStop[]; tabAlign: TabAlign; tabLeader: string | null; pn: Pn | null;
+  ls: number; ilvl: number; s: number; ol: number; tabs: TabStop[]; tabAlign: TabAlign; tabLeader: string | null; pn: Pn | null;
 }
 const plainChars = (f: number): Chars => ({ b: false, i: false, ul: null, strike: 0, vert: null, f, fs: 24, cf: 0, hl: 0, caps: null, v: false, up: 0, expnd: 0, del: false });
 const plainPara = (): Para => ({
   align: null, li: 0, ri: 0, fi: 0, sb: 0, sa: 0, sl: 0, slmult: false, pagebb: false, keepn: false, keep: false, rtl: false,
-  cbpat: 0, intbl: false, ls: 0, ilvl: 0, s: 0, tabs: [], tabAlign: 'left', tabLeader: null, pn: null,
+  cbpat: 0, intbl: false, ls: 0, ilvl: 0, s: 0, ol: -1, tabs: [], tabAlign: 'left', tabLeader: null, pn: null,
 });
 
 type Dest = 'body' | 'skip' | 'fonttbl' | 'stylesheet' | 'listtable' | 'leveltext' | 'listoverride'
@@ -87,8 +88,12 @@ interface Group {
   collect?: { text: string }; close?: () => void;
 }
 
-interface ListLevel { nfc: number; start: number; text: number[]; font: number }
-interface ListRef { key: string; level: number; bullet: boolean; fmt: string; start: number; prefix: string; suffix: string; char: string | null }
+interface ListLevel { nfc: number; start: number; text: number[]; font: number; follow: number; li: number; fi: number }
+interface ListRef {
+  key: string; level: number; bullet: boolean; fmt: string; start: number; prefix: string; suffix: string; char: string | null;
+  // How many levels the label shows, what follows it (0 tab, 1 space, 2 nothing) and its indents.
+  shown?: number; follow?: number; li?: number; fi?: number; atLevel?: (level: number) => ListRef | undefined;
+}
 type Entry = { node: Json; list?: ListRef; inCell?: boolean } | { table: Json };
 interface CellDef { right: number; vmerge: 'first' | 'cont' | null; hmerge: 'first' | 'cont' | null; bg: number; valign: string | null }
 
@@ -118,7 +123,7 @@ class Reader {
   private deff = 0;
   fonts = new Map<number, { name: string; charset: number }>();
   colors: (string | null)[] = [];
-  styles = new Map<number, { name: string; chars: Chars; para: Para }>();
+  styles = new Map<number, { name: string; chars: Chars; para: Para; basedOn: number | null }>();
   private lists = new Map<number, ListLevel[]>();
   private overrides = new Map<number, number>();
   private rowDefs: CellDef[] = [];
@@ -229,7 +234,12 @@ class Reader {
     this.pos += m[0].length;
     const name = m[1];
     const param = m[2] != null ? Number(m[2]) : null;
-    if (name === 'bin') { this.pict(s.slice(this.pos, this.pos + (param ?? 0))); this.pos += param ?? 0; return; }
+    if (name === 'bin') {
+      const len = Math.max(0, param ?? 0);
+      this.pict(s.slice(this.pos, this.pos + len));
+      this.pos += len;
+      return;
+    }
     if (this.skipChars > 0 && name !== 'u') { this.skipChars--; return; }
     this.word(name, param, opening);
   }
@@ -333,7 +343,8 @@ class Reader {
       case 'sbkpage': case 'sbkodd': case 'sbkeven': case 'sbkcol': this.sectBreak = true; return;
       // paragraphs
       case 'pard': g.para = { ...plainPara(), pn: null }; return;
-      case 'par': this.endPara(false); return;
+      // A deleted paragraph mark, accepted, joins the paragraph to the next.
+      case 'par': if (!c.del) this.endPara(false); return;
       case 'page': this.pageBreak(); return;
       case 'line': this.inline({ type: 'hardBreak' }); return;
       case 'tab': this.addText('\t'); return;
@@ -359,6 +370,8 @@ class Reader {
       case 's': p.s = n; if (g.dest === 'stylesheet') this.styleId = n; return;
       case 'ls': p.ls = n; return;
       case 'ilvl': p.ilvl = n; return;
+      case 'outlinelevel': p.ol = n; return;
+      case 'sbasedon': if (g.dest === 'stylesheet') this.styleBase = n; return;
       case 'tqr': p.tabAlign = 'right'; return;
       case 'tqc': p.tabAlign = 'center'; return;
       case 'tqdec': p.tabAlign = 'decimal'; return;
@@ -452,6 +465,7 @@ class Reader {
   private fontId = 0;
   private fontCharset = 0;
   private styleId = 0;
+  private styleBase: number | null = null;
   private overrideList = 0;
   private levelText: number[] | null = null;
   private level: ListLevel | null = null;
@@ -511,6 +525,13 @@ class Reader {
         this.skip();
         return true;
       }
+      case 'upr': {
+        // Text in the ANSI code page, then the same as Unicode in \ud: the first is skipped.
+        const first = this.src.indexOf('{', this.pos);
+        if (first >= 0 && !this.src.slice(this.pos, first).trim()) this.pos = groupEnd(this.src, first);
+        return true;
+      }
+      case 'ud': return true;
       case 'field': g.field = { instr: '' }; return true;
       case 'fldinst': {
         const field = g.field;
@@ -570,7 +591,7 @@ class Reader {
       }
       case 'listlevel':
         if (g.dest !== 'listtable' || !this.listLevels) break;
-        this.level = { nfc: 0, start: 1, text: [], font: -1 };
+        this.level = { nfc: 0, start: 1, text: [], font: -1, follow: 0, li: 0, fi: 0 };
         this.listLevels.push(this.level);
         return true;
       case 'leveltext':
@@ -599,6 +620,9 @@ class Reader {
     if (name === 'levelnfc') lv.nfc = n;
     else if (name === 'levelstartat') lv.start = n;
     else if (name === 'f') lv.font = n;
+    else if (name === 'levelfollow') lv.follow = n;
+    else if (name === 'li' || name === 'lin') lv.li = n;
+    else if (name === 'fi') lv.fi = n;
   }
 
   // A style entry: its own formatting and the name before `;`.
@@ -607,10 +631,11 @@ class Reader {
     g.chars = plainChars(this.deff);
     g.para = plainPara();
     this.styleId = 0;
+    this.styleBase = null;
     g.collect = { text: '' };
     g.close = () => {
       const name = (this.g.collect?.text ?? '').replace(/;.*$/s, '').trim();
-      if (name) this.styles.set(this.styleId, { name, chars: { ...this.g.chars }, para: { ...this.g.para } });
+      if (name) this.styles.set(this.styleId, { name, chars: { ...this.g.chars }, para: { ...this.g.para }, basedOn: this.styleBase });
     };
   }
 
@@ -764,12 +789,22 @@ class Reader {
   private styleOf(p: Para): { level: number; name: string | null } {
     const style = this.styles.get(p.s);
     if (!style) return { level: 0, name: null };
-    const heading = /^heading\s*(\d+)$/i.exec(style.name);
-    if (heading && +heading[1] >= 1 && +heading[1] <= MAX_HEADING_LEVEL) return { level: +heading[1], name: null };
+    const level = this.headingLevel(p.s);
+    if (level) return { level, name: null };
     const lower = style.name.toLowerCase();
     if (lower === 'normal' || lower === DEFAULT_STYLE.toLowerCase()) return { level: 0, name: null };
     const match = Object.keys(this.sheet.paragraph).find((k) => k.toLowerCase() === lower && k !== 'Heading');
     return { level: 0, name: match ?? null };
+  }
+
+  // A heading style by name, by its outline level, or by the style it is based on.
+  private headingLevel(id: number, depth = 0): number {
+    const style = this.styles.get(id);
+    if (!style || depth > 9) return 0;
+    const named = /^heading\s*(\d+)$/i.exec(style.name);
+    const level = named ? +named[1] : style.para.ol >= 0 && style.para.ol < 9 ? style.para.ol + 1 : 0;
+    if (level) return level <= MAX_HEADING_LEVEL ? level : 0;
+    return style.basedOn != null && style.basedOn !== id ? this.headingLevel(style.basedOn, depth + 1) : 0;
   }
 
   private styleText(p: Para): TextProps {
@@ -804,17 +839,20 @@ class Reader {
     const inline = sink.inline;
     sink.inline = [];
     sink.started = true;
-    const list = this.listOf(p);
     const { level, name } = this.styleOf(p);
     const inCell = p.intbl;
-    const heading = level && !list;
+    // A numbered heading stays a heading: its list is the document's chapter numbering.
+    const heading = level > 0;
+    const numbered = this.listOf(p);
+    const list = heading ? undefined : numbered;
+    if (heading && numbered) this.chapterLevel(level, numbered);
     const resolved = resolveStyle(this.sheet, heading ? `Heading ${level}` : name);
     const base = resolved.para;
     const attrs: Record<string, unknown> = {};
     if (heading) attrs.level = level;
     if (name && !inCell && !list) attrs.styleName = name;
     if ((p.align ?? 'left') !== (base.textAlign ?? 'left')) attrs.textAlign = p.align ?? 'left';
-    if (!list) {
+    if (!numbered) {
       if (cm(p.li) !== (base.indent ?? 0)) attrs.indent = cm(p.li);
       if (cm(p.fi) !== (base.indentFirst ?? 0)) attrs.indentFirst = cm(p.fi);
     }
@@ -847,28 +885,46 @@ class Reader {
     }
   }
 
+  outline: OutlineNumbering = [];
+
+  private chapterLevel(level: number, l: ListRef): void {
+    if (this.outline[level - 1]) return;
+    for (let k = 0; k < level - 1; k++) this.outline[k] ??= { ...DEFAULT_OUTLINE_LEVEL };
+    const indentCm = cm(l.li ?? 0), firstCm = cm(l.fi ?? 0);
+    this.outline[level - 1] = l.bullet ? { ...DEFAULT_OUTLINE_LEVEL } : {
+      format: knownNumFormat(l.fmt) ?? '1', prefix: l.prefix, suffix: l.suffix + (l.follow === 1 ? ' ' : ''),
+      displayLevels: Math.max(1, l.shown ?? 1), start: l.start,
+      ...(indentCm ? { indentCm } : {}), ...(firstCm ? { firstIndentCm: firstCm } : {}),
+      ...(l.follow ? {} : { tabCm: indentCm }),
+    };
+  }
+
+  // One level of a \listtable list; `atLevel` gives the levels a run of items skips.
+  private levelRef(key: string, levels: ListLevel[], level: number): ListRef | undefined {
+    const def = levels[level];
+    if (!def) return undefined;
+    const chars = def.text.slice(1, 1 + (def.text[0] ?? 0));
+    const isPlaceholder = (c: number) => c < 10;
+    const bullet = def.nfc === 23 || def.nfc === 255 || !chars.some(isPlaceholder);
+    const str = (codes: number[]) => codes.map((c) => String.fromCharCode(c)).join('');
+    const first = chars.findIndex(isPlaceholder);
+    let lastIdx = -1;
+    chars.forEach((c, k) => { if (isPlaceholder(c)) lastIdx = k; });
+    const fontName = this.fonts.get(def.font)?.name;
+    const ch = bullet && chars.length ? bulletCharFromDocx(String.fromCharCode(chars[0] === 0 ? 0x2022 : chars[0]), fontName) : null;
+    return {
+      key, level, bullet, fmt: NFC_FORMAT[def.nfc] ?? '1', start: def.start,
+      prefix: first > 0 ? str(chars.slice(0, first)) : '', suffix: lastIdx >= 0 ? str(chars.slice(lastIdx + 1)) : '.', char: ch,
+      shown: chars.filter(isPlaceholder).length, follow: def.follow, li: def.li, fi: def.fi,
+      atLevel: (l) => this.levelRef(key, levels, l),
+    };
+  }
+
   private listOf(p: Para): ListRef | undefined {
     if (p.ls) {
       const levels = this.lists.get(this.overrides.get(p.ls) ?? -1);
-      if (levels) {
-        const level = Math.min(p.ilvl, levels.length - 1, 8);
-        const def = levels[level];
-        if (def) {
-          const chars = def.text.slice(1, 1 + (def.text[0] ?? 0));
-          const isPlaceholder = (c: number) => c < 10;
-          const bullet = def.nfc === 23 || def.nfc === 255 || !chars.some(isPlaceholder);
-          const str = (codes: number[]) => codes.map((c) => String.fromCharCode(c)).join('');
-          const first = chars.findIndex(isPlaceholder);
-          let lastIdx = -1;
-          chars.forEach((c, k) => { if (isPlaceholder(c)) lastIdx = k; });
-          const fontName = this.fonts.get(def.font)?.name;
-          const ch = bullet && chars.length ? bulletCharFromDocx(String.fromCharCode(chars[0] === 0 ? 0x2022 : chars[0]), fontName) : null;
-          return {
-            key: `ls${p.ls}`, level, bullet, fmt: NFC_FORMAT[def.nfc] ?? '1', start: def.start,
-            prefix: first > 0 ? str(chars.slice(0, first)) : '', suffix: lastIdx >= 0 ? str(chars.slice(lastIdx + 1)) : '.', char: ch,
-          };
-        }
-      }
+      const ref = levels && this.levelRef(`ls${p.ls}`, levels, Math.min(p.ilvl, levels.length - 1, 8));
+      if (ref) return ref;
     }
     if (p.pn) {
       const pn = p.pn;
@@ -915,7 +971,10 @@ class Reader {
     const colWidths = grid.map((e, k) => px(e - (k ? grid[k - 1] : 0)));
     const below = new Map<number, Json>();
     const out: Json[] = [];
-    for (const r of rows) {
+    // Leading rows marked \trhdr repeat on every page, their cells header cells.
+    const header = rows.findIndex((r) => !r.header);
+    const headerRows = header < 0 ? rows.length : header;
+    for (const [ri, r] of rows.entries()) {
       const cells: Json[] = [];
       let x = 0;
       let col = 0;
@@ -944,16 +1003,14 @@ class Reader {
         if (bg) attrs.backgroundColor = bg;
         if (def?.valign) attrs.verticalAlign = def.valign;
         const content = groupLists(entries, this.listEnds);
-        const cell: Json = { type: 'tableCell', attrs, content: content.length ? content : [{ type: 'paragraph' }] };
+        const cell: Json = { type: ri < headerRows ? 'tableHeader' : 'tableCell', attrs, content: content.length ? content : [{ type: 'paragraph' }] };
         if (def?.vmerge === 'first') below.set(startCol, cell);
         else below.delete(startCol);
         cells.push(cell);
       });
       if (cells.length) out.push({ type: 'tableRow', content: cells });
     }
-    // Leading rows marked \trhdr repeat on every page.
-    const header = rows.findIndex((r) => !r.header);
-    const repeat = headerRowAttr(header < 0 ? rows.length : header);
+    const repeat = headerRowAttr(headerRows);
     if (out.length) sink.entries.push({ table: { type: 'table', ...(repeat ? { attrs: { repeatHeader: repeat } } : {}), content: out } });
   }
 }
@@ -996,7 +1053,9 @@ function groupLists(entries: Entry[], ends: Map<string, number>): Json[] {
 }
 
 function buildList(items: { node: Json; list: ListRef }[], pos: { k: number }, level: number, cycle: OrderedCycle, continueAfter?: number): { node: Json; count: number; start: number } {
-  const first = items[pos.k].list.level === level ? items[pos.k].list : { ...items[pos.k].list, bullet: true, char: null };
+  const at = items[pos.k].list;
+  // A run opening deeper than this level: the list's own definition of the level, if it has one.
+  const first = at.level === level ? at : at.atLevel?.(level) ?? { ...at, bullet: true, char: null };
   const attrs: Record<string, unknown> = {};
   let key: ReturnType<typeof orderedTypeFromFormat> | null = null;
   let start = first.start;
@@ -1039,6 +1098,7 @@ export function importRtf(bytes: Uint8Array): OdtImportResult {
   const r = new Reader(src);
   r.run();
   const blocks = groupLists(r.body.entries, new Map());
+  if (r.outline.some((l) => l && l.format !== 'none')) r.sheet.outline = Array.from(r.outline, (l) => l ?? { ...DEFAULT_OUTLINE_LEVEL });
   if (!blocks.length) blocks.push({ type: 'paragraph' });
   if (r.notes.length) {
     blocks.push({
