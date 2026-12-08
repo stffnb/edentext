@@ -342,10 +342,22 @@ export function setFrameAnchor(editor: Editor | null, to: FrameAnchor): void {
   const x = (r.left - h.left) / zoom, y = (r.top - h.top) / zoom;
   const grid = readVerticalMargins(host).grid, page = grid.pageAt(y);
   const cm = (px: number) => Math.round((px * 2.54 * 1000) / 96) / 1000;
-  setFrameAttrs(editor, {
+  const attrs = {
     anchorPage: page, wrap: 'through', inFront: f.node.attrs.wrap === 'through' ? f.node.attrs.inFront : true,
     wrapOffset: cm(x - grid.leftOf(page)), wrapOffsetY: cm(y - grid.topOf(page)), wrapFromPage: false, wrapFromBody: false, wrapFromCarrier: false,
-  });
+  };
+  // A paragraph holding a page-anchored frame takes no room (editor.css), so one with text
+  // too would lay that text over the next: the frame gets a paragraph of its own before it, as on import.
+  const $f = view.state.doc.resolve(f.pos), para = $f.parent;
+  if ($f.depth > 0 && para.type.name === 'paragraph' && para.childCount > 1) {
+    const at = $f.before();
+    const tr = view.state.tr.delete(f.pos, f.pos + f.node.nodeSize)
+      .insert(at, para.type.create(null, f.node.type.create({ ...f.node.attrs, ...attrs }, null, f.node.marks)));
+    view.dispatch(tr.setSelection(NodeSelection.create(tr.doc, at + 1)).scrollIntoView());
+    view.focus();
+    return;
+  }
+  setFrameAttrs(editor, attrs);
 }
 
 // A line's or an open outline's arrow heads. A line's are its kind (its head is always at
