@@ -339,15 +339,36 @@ export function clearPagePlace(el: HTMLElement): void {
   el.style.removeProperty('--page-y');
 }
 
+// How far (screen px) frames may move together and keep FRAME_GRIP_PX of each on its
+// sheet, which clips them sideways: a frame moved wholly off it could not be clicked
+// again. One already further out may still move back in, never further out.
+export const FRAME_GRIP_PX = 24;
+export function onPaperRange(els: readonly Element[]): { x0: number; x1: number; y0: number; y1: number } {
+  let x0 = -Infinity, x1 = Infinity, y0 = -Infinity, y1 = Infinity;
+  for (const el of els) {
+    const paper = el.closest<HTMLElement>('.paper');
+    if (!paper) continue;
+    const p = paper.getBoundingClientRect(), r = el.getBoundingClientRect();
+    const grip = FRAME_GRIP_PX * (p.width / paper.offsetWidth || 1);
+    const gx = Math.min(grip, r.width), gy = Math.min(grip, r.height);
+    x0 = Math.max(x0, Math.min(0, p.left + gx - r.right));
+    x1 = Math.min(x1, Math.max(0, p.right - gx - r.left));
+    y0 = Math.max(y0, Math.min(0, p.top + gy - r.bottom));
+    y1 = Math.min(y1, Math.max(0, p.bottom - gy - r.top));
+  }
+  return { x0, x1, y0, y1 };
+}
+
 // Drag a frame that is out of the flow. Its offsets count from a point the drag cannot
-// move — the column, the page's corner — so the pointer delta is simply added to them
-// (a frame without an x comes with the one it shows, freeDragX). `done(null)` reports a click that never moved.
+// move, so the pointer delta, kept to the sheet for it and `others` (onPaperRange), is added
+// to them (a frame without an x comes with the one it shows, freeDragX). `done(null)` reports a click that never moved.
 export function startFreeMove(
   event: MouseEvent,
   dom: HTMLElement,
   attrs: Record<string, unknown>,
   preview: (by: { x: number; y: number } | null) => void,
   done: (offsets: { wrapOffset: number; wrapOffsetY: number } | null) => void,
+  others: readonly Element[] = [],
 ): void {
   event.preventDefault();
   event.stopPropagation();
@@ -358,12 +379,13 @@ export function startFreeMove(
   const base = (v: unknown) => (typeof v === 'number' ? v : 0);
   const sx = event.clientX;
   const sy = event.clientY;
+  const range = onPaperRange([dom, ...others]);
   let by = { x: 0, y: 0 };
   let moved = false;
 
   const move = (e: MouseEvent): void => {
     if (!e.buttons) { finish(); return; }
-    by = { x: cm((e.clientX - sx) / zoom), y: cm((e.clientY - sy) / zoom) };
+    by = { x: cm(clamp(e.clientX - sx, range.x0, range.x1) / zoom), y: cm(clamp(e.clientY - sy, range.y0, range.y1) / zoom) };
     moved = true;
     preview(by);
   };
@@ -404,6 +426,7 @@ export function freeMoveTr(state: EditorState, pos: number, attrs: Record<string
 // (only the one under the pointer follows it live); a click without a move picks it alone.
 export function startGroupMove(event: MouseEvent, view: EditorView, dom: HTMLElement, pos: number, attrs: Record<string, unknown>, preview: (by: { x: number; y: number } | null) => void): void {
   const x0 = freeDragX(view, dom, attrs.wrapOffset), y0 = typeof attrs.wrapOffsetY === 'number' ? attrs.wrapOffsetY : 0;
+  const others = selectedFrames(view.state).filter((p) => p !== pos).map((p) => view.nodeDOM(p)).filter((el): el is HTMLElement => el instanceof HTMLElement);
   startFreeMove(event, dom, { ...attrs, wrapOffset: x0, wrapOffsetY: y0 }, preview, (offsets) => {
     const frames = selectedFrames(view.state);
     if (!offsets) {
@@ -413,7 +436,7 @@ export function startGroupMove(event: MouseEvent, view: EditorView, dom: HTMLEle
     const tr = view.state.tr;
     const by = { dx: offsets.wrapOffset - x0, dy: offsets.wrapOffsetY - y0 };
     if (moveFrames(view, tr, frames, frames.map(() => by))) view.dispatch(tr);
-  });
+  }, others);
 }
 
 export const NUDGE_CM = 0.1;
@@ -421,6 +444,14 @@ export const NUDGE_FINE_CM = 0.026;
 export function nudgeFrame(view: EditorView, dx: number, dy: number): boolean {
   const frames = selectedFrames(view.state);
   if (!frames.length || !view.editable) return false;
+  // Kept to the sheet as a drag is; the range is in screen px, so through the zoom.
+  const els = frames.filter((p) => frameOffsets(view, p)).map((p) => view.nodeDOM(p)).filter((el): el is HTMLElement => el instanceof HTMLElement);
+  const paper = els[0]?.closest<HTMLElement>('.paper');
+  const toCm = 2.54 / 96 / (paper ? paper.getBoundingClientRect().width / paper.offsetWidth || 1 : 1);
+  const range = onPaperRange(els);
+  dx = clamp(dx, range.x0 * toCm, range.x1 * toCm);
+  dy = clamp(dy, range.y0 * toCm, range.y1 * toCm);
+  if (!dx && !dy && els.length) return true;
   const tr = view.state.tr;
   if (!moveFrames(view, tr, frames, frames.map(() => ({ dx, dy })))) return false;
   view.dispatch(tr.scrollIntoView());
@@ -981,9 +1012,44 @@ export const Image = Node.create({
   // The drop cursor paints a caret where a dragged-in image *file* lands; moving an
   // existing image uses the node view's live re-anchor drag, not PM's native node move.
   addProseMirrorPlugins() {
-    return [withTableDropBar(dropCursor({ color: '#3b82f6', width: 2 })), imageLinePlugin(), behindTextPlugin(), leadBandsPlugin(), cropModePlugin(), frameSelectionPlugin()];
+    return [withTableDropBar(dropCursor({ color: '#3b82f6', width: 2 })), imageLinePlugin(), behindTextPlugin(), leadBandsPlugin(), cropModePlugin(), frameSelectionPlugin(), offPagePlugin()];
   },
 });
+
+// A selected frame reaching past its sheet's side is shown whole, its handles too
+// (`data-frame-out` lifts the sheet's clip), so one placed off the page by a file,
+// picked in the navigator or by the keys, can be seen and dragged back.
+const frameOutViews = new WeakMap<HTMLElement, Set<EditorView>>();
+function offPagePlugin(): Plugin {
+  return new Plugin({
+    view(view) {
+      let paper: HTMLElement | null = null;
+      const set = (to: HTMLElement | null): void => {
+        if (paper === to) return;
+        for (const [p, add] of [[paper, false], [to, true]] as const) {
+          if (!p) continue;
+          const views = frameOutViews.get(p) ?? new Set<EditorView>();
+          if (add) views.add(view); else views.delete(view);
+          frameOutViews.set(p, views);
+          p.toggleAttribute('data-frame-out', views.size > 0);
+        }
+        paper = to;
+      };
+      const update = (): void => {
+        let out: HTMLElement | null = null;
+        for (const pos of selectedFrames(view.state)) {
+          const a = view.state.doc.nodeAt(pos)?.attrs, el = view.nodeDOM(pos);
+          if (!a?.wrap || a.wrap === 'inline' || !(el instanceof HTMLElement)) continue;
+          const p = el.closest<HTMLElement>('.paper'), r = el.getBoundingClientRect(), b = p?.getBoundingClientRect();
+          if (p && b && (r.left < b.left || r.right > b.right)) out = p;
+        }
+        set(out);
+      };
+      update();
+      return { update, destroy: () => set(null) };
+    },
+  });
+}
 
 // Crop mode: the position of the picture whose handles crop (`image-cropping`), or null. It
 // ends when the picture is no longer the selection, and on Enter or Escape.

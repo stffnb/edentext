@@ -33,6 +33,8 @@ export function stripOf(
     return c;
   };
   const copy = copyOf(paper) as HTMLElement;
+  // A copy is the page as printed: clipped at the sheet, whatever the selection shows.
+  copy.removeAttribute('data-frame-out');
   const at = first && (copies.get(first) as HTMLElement | undefined);
   if (!at) return copy;
   const standIn = document.createElement('div');

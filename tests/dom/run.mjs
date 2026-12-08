@@ -1804,6 +1804,23 @@ try {
   const bdy = Math.round(boxAfter.y - boxBefore.y);
   check(Math.abs(bdx - 50) <= 2 && Math.abs(bdy - 25) <= 2,
     `a text box out of the flow is dragged by its ring (moved ${bdx}/${bdy}, wanted 50/25)`);
+  // Dragged or nudged past the sheet's side, which clips it, a grip of it stays on the
+  // sheet, so it can still be clicked and brought back.
+  await page.mouse.move(boxAfter.x + 2, boxAfter.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(boxAfter.x - 1500, boxAfter.y + 40, { steps: 6 });
+  await page.mouse.up();
+  await settle(page, true);
+  await page.keyboard.press('ArrowLeft');
+  await settle(page, true);
+  const onSheet = await page.evaluate(() => {
+    const r = document.querySelector('.tiptap .textbox-node[data-wrap="through"]').getBoundingClientRect();
+    const p = document.querySelector('.paper').getBoundingClientRect();
+    const hit = document.elementFromPoint(p.left + 4, r.top + r.height / 2)?.closest('.textbox-node');
+    return { left: Math.round(r.right - p.left), hit: !!hit };
+  });
+  check(onSheet.left >= 20 && onSheet.left <= 30 && onSheet.hit,
+    `a frame dragged and nudged past the sheet's side keeps a grip on it (${onSheet.left}px on the sheet, hit ${onSheet.hit})`);
 
   // A line is dragged by its ends: the one grabbed follows the pointer past the other,
   // which stays put. A box turned into a line leaves the text, so both ends are free.

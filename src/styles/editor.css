@@ -66,6 +66,11 @@
      behind the text (stackZ), a header's page background (.hf-bg-layer, -1) and the text. */
 }
 
+/* A selected frame reaching past the sheet shows whole while selected (offPagePlugin). */
+.paper[data-frame-out]:not([data-pageless]) {
+  overflow-x: visible;
+}
+
 /* Web and draft view (docs/architecture/views.md): no sheets, no page gaps, no header or
    footer; the pass places nothing, so the text is one flow. Web view fills the window
    (--web-width, Editor.svelte), draft view keeps the page's width and side margins. */
