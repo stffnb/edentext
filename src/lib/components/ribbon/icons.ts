@@ -140,6 +140,8 @@ export const STROKED = {
   orderBack: ['M1.5 1.5h6v6h-6z', 'M8.5 8.5h6v6h-6z'],
   // Two objects lined up on one left edge.
   alignObjects: ['M2 1.5v13', 'M4 3.5h9v3H4z', 'M4 9.5h6v3H4z'],
+  // Two objects inside the corners of one frame.
+  groupObjects: ['M3.5 3.5h5v4h-5z', 'M7.5 8.5h5v4h-5z', 'M1 3.5V1h2.5', 'M12.5 1H15v2.5', 'M15 12.5V15h-2.5', 'M3.5 15H1v-2.5'],
   rotateRight: ['M2.5 7.5h6v6h-6z', 'M7 2.5h2.5a4 4 0 0 1 4 4V9', 'M11.5 7.5 13.5 9.5 15.5 7.5'],
   rotateLeft: ['M7.5 7.5h6v6h-6z', 'M9 2.5H6.5a4 4 0 0 0-4 4V9', 'M.5 7.5 2.5 9.5 4.5 7.5'],
   flipVertical: ['M1.5 8h13', 'M4 6.5 8 2.5l4 4z', 'M4 9.5 8 13.5l4-4z'],

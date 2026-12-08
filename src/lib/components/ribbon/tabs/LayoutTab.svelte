@@ -61,6 +61,9 @@
   // Align ▸ acts on several frames picked with Shift+click (frameSelection.ts).
   const canArrange = $derived(tick >= 0 && !!editor ? Object.fromEntries(ARRANGES.map((a) => [a, editor.can().arrangeFrames(a)])) : {});
   const arrangeAny = $derived(Object.values(canArrange).some(Boolean));
+  // Group ▸ joins them into one group (frameGroup.ts), or splits the selected one up.
+  const canGroup = $derived(tick >= 0 && !!editor && editor.can().groupFrames());
+  const canUngroup = $derived(tick >= 0 && !!editor && editor.can().ungroupFrames());
 
   // Only the paper DIN 5008 describes carries fold marks; App.svelte gates drawing
   // and export on the same condition.
@@ -610,6 +613,15 @@
           {#if a === 'horizontal'}<hr />{/if}
           <button data-cmd={`alignObjects-${a}`} disabled={!canArrange[a]} onclick={() => { closeMenu(); editor?.chain().arrangeFrames(a).focus().run(); }}>{ARRANGE_LABEL[a]()}</button>
         {/each}
+      </div>
+    {/if}
+  </div>
+  <div class="rb-menu-wrap" use:clickOutside={'groupObjects'}>
+    <RibbonButton variant="big" icon="groupObjects" cmd="groupObjects" label={t().image.groupObjects} title={t().image.groupObjectsHint} caret disabled={!canGroup && !canUngroup} active={isMenuOpen('groupObjects')} onclick={() => toggleMenu('groupObjects')} />
+    {#if isMenuOpen('groupObjects')}
+      <div class="ribbon-menu" use:anchored role="menu">
+        <button data-cmd="groupObjects-group" disabled={!canGroup} onclick={() => { closeMenu(); editor?.chain().groupFrames().focus().run(); }}>{t().image.groupFrames}</button>
+        <button data-cmd="groupObjects-ungroup" disabled={!canUngroup} onclick={() => { closeMenu(); editor?.chain().ungroupFrames().focus().run(); }}>{t().image.ungroupFrames}</button>
       </div>
     {/if}
   </div>

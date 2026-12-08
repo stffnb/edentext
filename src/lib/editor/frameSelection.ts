@@ -103,7 +103,7 @@ export function deferToGroup(view: EditorView, pos: number, e: MouseEvent): bool
   const $pos = view.state.doc.resolve(pos);
   if ($pos.parent.type.name !== 'frameGroup') return false;
   const start = $pos.before(), end = $pos.after(), sel = view.state.selection;
-  if (sel.from > start && sel.to < end) return false;
+  if ((sel instanceof NodeSelection && sel.from === start) || (sel.from > start && sel.to < end)) return false;
   groupEvents.add(e);
   return true;
 }

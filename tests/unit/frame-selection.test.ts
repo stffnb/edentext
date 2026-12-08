@@ -9,6 +9,9 @@ import Text from '@tiptap/extension-text';
 import { EditorState, NodeSelection, Selection } from '@tiptap/pm/state';
 import { Image } from '../../src/lib/editor/extensions/image';
 import { FrameSelection, arrangeMoves, selectedFrames, type Box } from '../../src/lib/editor/frameSelection';
+import type { EditorView } from '@tiptap/pm/view';
+import { extensions } from '../../src/lib/editor/extensions';
+import { groupFrames, ungroupFrames } from '../../src/lib/editor/extensions/frameGroup';
 
 const schema = getSchema([Document, Paragraph, Text, Image]);
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
@@ -80,5 +83,55 @@ describe('arranging boxes', () => {
     const v = after('vertical');
     expect(v[1].top - (v[0].top + v[0].height)).toBeCloseTo(v[2].top - (v[1].top + v[1].height));
     expect(arrangeMoves(boxes.slice(0, 2), 'horizontal').every((m) => m.dx === 0)).toBe(true);
+  });
+});
+
+describe('grouping frames', () => {
+  const full = getSchema(extensions);
+  const CM = 96 / 2.54;
+  const pic = (x: number, y: number, w: number, h: number) =>
+    full.nodes.image.create({ src: PNG, width: w * CM, height: h * CM, wrap: 'through', inFront: true, wrapOffset: x, wrapOffsetY: y });
+  const start = full.node('doc', null, [full.node('paragraph', null, [full.text('ab'), pic(1, 1, 2, 1), full.text('cd'), pic(4, 3, 1, 1)])]);
+  // A view whose frames stand on the page where their offsets put them, at zoom 1.
+  const viewOf = (state: EditorState) => ({
+    state, editable: true,
+    nodeDOM: (pos: number) => {
+      const a = state.doc.nodeAt(pos)!.attrs;
+      const el = document.createElement('span');
+      Object.defineProperty(el, 'offsetWidth', { value: a.width });
+      el.getBoundingClientRect = () => ({ left: a.wrapOffset * CM, top: a.wrapOffsetY * CM, width: a.width, height: a.height }) as DOMRect;
+      return el;
+    },
+  }) as unknown as EditorView;
+  const offsets = (d: typeof start) => {
+    const out: number[][] = [];
+    d.descendants((n) => { if (n.type.name === 'image') out.push([n.attrs.wrapOffset, n.attrs.wrapOffsetY]); });
+    return out.map((o) => o.map((v) => Math.round(v * 100) / 100));
+  };
+
+  it('joins the selected frames into one group and splits it again, nothing moving', () => {
+    const pics: number[] = [];
+    start.descendants((n, pos) => { if (n.type.name === 'image') pics.push(pos); });
+    const state = EditorState.create({ doc: start, selection: FrameSelection.of(start, pics)! });
+    const tr = state.tr;
+    expect(groupFrames(viewOf(state), tr)).toBe(true);
+    const grouped = state.apply(tr);
+    const group = grouped.doc.firstChild!.child(1);
+    expect(group.type.name).toBe('frameGroup');
+    expect(grouped.doc.textContent).toBe('abcd');
+    expect([group.attrs.wrap, group.attrs.wrapOffset, group.attrs.wrapOffsetY]).toEqual(['through', 1, 1]);
+    expect([group.attrs.width / CM, group.attrs.height / CM].map((v) => Math.round(v * 100) / 100)).toEqual([4, 3]);
+    expect(offsets(grouped.doc)).toEqual([[0, 0], [3, 2]]);
+    expect(grouped.selection).toBeInstanceOf(NodeSelection);
+    // A group is no frame to group again; ungrouping gives the frames back where they stood.
+    expect(groupFrames(viewOf(grouped), null)).toBe(false);
+    const tr2 = grouped.tr;
+    expect(ungroupFrames(viewOf(grouped), tr2)).toBe(true);
+    const back = grouped.apply(tr2);
+    expect(offsets(back.doc)).toEqual(offsets(start));
+    expect(selectedFrames(back)).toHaveLength(2);
+    // Both stay anchored where the group was, the first frame's anchor.
+    expect(back.doc.firstChild!.content.childCount).toBe(4);
+    expect(back.doc.textContent).toBe('abcd');
   });
 });

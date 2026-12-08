@@ -799,7 +799,11 @@ import type { PageVAlign } from '../storage/pageVAlign';
     // A picture or a box itself (not the text in a box), an index, a formula or a date
     // field is selected whole and gets its own entries; elsewhere a selection the click
     // lands inside is kept, otherwise the caret moves.
-    const frame = target.closest('.textbox-content') ? null : target.closest<HTMLElement>('.image-node, .textbox-node');
+    let frame = target.closest('.textbox-content') ? null : target.closest<HTMLElement>('.image-node, .textbox-node');
+    // A group's member is reached only inside a selected group, as a click does (deferToGroup).
+    const group = frame?.parentElement?.classList.contains('frame-members') ? frame.parentElement.parentElement : null;
+    const groupPos = group ? nodePosOf(view, group) : null;
+    if (group && groupPos != null && !(sel.from > groupPos && sel.to < groupPos + view.state.doc.nodeAt(groupPos)!.nodeSize)) frame = group;
     const objectPos = frame ? nodePosOf(view, frame) : coords && coords.inside >= 0 && MENU_OBJECTS.has(view.state.doc.nodeAt(coords.inside)?.type.name ?? '') ? coords.inside : null;
     if (objectPos != null) {
       // One of several frames picked together keeps them all, for the menu's Align.

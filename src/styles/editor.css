@@ -746,8 +746,15 @@
   left: 0 !important;
   top: 0 !important;
 }
-.paper .tiptap .frame-group > .image-rotor :is(.image-resize-handle, .image-rotate-handle) {
+.paper .tiptap .frame-group > .image-rotor :is(.image-resize-handle, .image-rotate-handle),
+.paper .tiptap .frame-group.image-selected .frame-members .image-node:not(.image-selected) :is(.image-resize-handle, .image-rotate-handle) {
   display: none !important;
+}
+.paper .tiptap .frame-group.image-selected .frame-members .image-node:not(.image-selected) .image-crop {
+  outline: none;
+}
+.paper .tiptap .frame-members > img.ProseMirror-separator {
+  position: absolute;
 }
 .paper .tiptap .image-crop {
   position: absolute;

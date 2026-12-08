@@ -113,10 +113,11 @@ export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; g
         ...(a === 'horizontal' ? [sep] : []),
         { kind: 'item', label: ARRANGE_LABEL[a](), disabled: !editor.can().arrangeFrames(a), run: () => editor.chain().arrangeFrames(a).focus().run() },
       ]) },
+      { kind: 'item', label: t().image.groupFrames, disabled: !editor.can().groupFrames(), run: () => editor.chain().groupFrames().focus().run() },
     ];
     return reading() ? several.map(readOnly) : several;
   }
-  if (picked && (picked.type.name === 'image' || picked.type.name === 'textBox')) {
+  if (picked && (picked.type.name === 'image' || picked.type.name === 'textBox' || picked.type.name === 'frameGroup')) {
     const frame = frameMenu(editor, picked, sel.from, body);
     return reading() ? frame.map(readOnly) : frame;
   }
@@ -272,7 +273,9 @@ const openCaption = () => window.dispatchEvent(new CustomEvent(OPEN_CAPTION_DIAL
 // A picture or a text box itself (not the text in a box): what its toolbars offer.
 function frameMenu(editor: Editor, node: PMNode, pos: number, body: boolean): MenuEntry[] {
   const m = t().contextMenu;
-  const kind: FrameKind = node.type.name === 'image' ? 'picture' : 'shape';
+  // A group wraps and stacks as a picture does (setImageWrap takes one).
+  const group = node.type.name === 'frameGroup';
+  const kind: FrameKind = node.type.name === 'image' || group ? 'picture' : 'shape';
   const wrap = node.attrs.wrap as WrapMode;
   const active = wrapChoice(wrap, node.attrs.inFront === true);
   const orders = ORDERS.map((o): MenuEntry => ({ kind: 'item', label: ORDER_LABEL[o](), disabled: !editor.can().restackFrame(o), run: () => editor.chain().focus().restackFrame(o).run() }));
@@ -285,6 +288,10 @@ function frameMenu(editor: Editor, node: PMNode, pos: number, body: boolean): Me
     // Only free frames overlap, so one in the line of text has no order to change.
     { kind: 'sub', label: t().ribbon.groups.arrange, items: orders, disabled: orders.every((o) => o.kind === 'item' && o.disabled) },
   ];
+  if (group) {
+    entries.push({ kind: 'item', label: t().image.ungroupFrames, run: () => editor.chain().ungroupFrames().focus().run() });
+    return entries;
+  }
   if (kind === 'picture') {
     const im = t().image;
     entries.push({ kind: 'sub', label: im.rotate, items: [

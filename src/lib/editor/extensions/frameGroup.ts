@@ -4,6 +4,7 @@ import { NodeSelection, type EditorState, type Transaction } from '@tiptap/pm/st
 import type { EditorView } from '@tiptap/pm/view';
 import { Image, ImageView, frameOffsets } from './image';
 import { FrameSelection, selectedFrames } from '../frameSelection';
+import { closeGroup } from '../undo';
 import { CLEAR_PICTURE, dissolveGroup, groupJson, memberJson, unionOf, type FrameJson } from '../../utils/frameGroups';
 
 // A group of pictures and boxes placed as one frame (docs/architecture/frame-groups.md): the
@@ -79,6 +80,7 @@ export function groupFrames(view: EditorView, tr: Transaction | null): boolean {
   const where = tr.mapping.map(frames[0], -1);
   tr.insert(where, group);
   tr.setSelection(NodeSelection.create(tr.doc, where)).scrollIntoView();
+  closeGroup(tr);
   return true;
 }
 
@@ -103,6 +105,7 @@ export function ungroupFrames(view: EditorView, tr: Transaction | null): boolean
   const sel = FrameSelection.of(tr.doc, positions);
   if (sel) tr.setSelection(sel);
   tr.scrollIntoView();
+  closeGroup(tr);
   return true;
 }
 

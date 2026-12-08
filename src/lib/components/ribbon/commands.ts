@@ -155,6 +155,9 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   ...([['left', 'alignLeft'], ['center', 'alignCenter'], ['right', 'alignRight'], ['top', 'alignTop'], ['middle', 'alignMiddle'], ['bottom', 'alignBottom'],
     ['horizontal', 'distributeHorizontally'], ['vertical', 'distributeVertically']] as const)
     .map(([k, key]) => c('layout', `alignObjects-${k}`, (m) => `${m.image.alignObjects}: ${m.image[key]}`, 'alignObjects')),
+  c('layout', 'groupObjects', (m) => m.image.groupObjectsHint),
+  c('layout', 'groupObjects-group', (m) => m.image.groupFrames, 'groupObjects'),
+  c('layout', 'groupObjects-ungroup', (m) => m.image.ungroupFrames, 'groupObjects'),
 
   c('references', 'toc', (m) => m.ribbon.toc),
   ...INDEX_KINDS.map((k) => c('references', `toc-${k}`, (m) => m.ribbon.indexes[k], 'toc')),
