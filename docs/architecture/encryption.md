@@ -82,3 +82,7 @@ and .docx, refuses ours with a wrong password, and we read back what it encrypts
 formats. It drives LibreOffice through `tests/lo/password.py` (UNO — `--convert-to` cannot
 pass a password) and self-skips without `soffice` or `python3-uno`. The unit tests in
 `tests/unit/{odf,ooxml}-encryption.test.ts` and `cfb-container.test.ts` need neither.
+
+## Digital signatures
+
+A signed file is checked on open, and the first save asks before it drops the signature: `docs/architecture/signatures.md`.

@@ -11,6 +11,7 @@
   import Ribbon from './lib/components/ribbon/Ribbon.svelte';
   import EventDialogs from './lib/components/EventDialogs.svelte';
   import SaveNotice from './lib/components/SaveNotice.svelte';
+  import type { SignatureInfo } from './lib/import/signatures';
   import { formatLosses } from './lib/export/formatLosses';
   import CommandSearch from './lib/components/ribbon/CommandSearch.svelte';
   import Icon from './lib/components/ribbon/Icon.svelte';
@@ -1166,6 +1167,8 @@
     setNoteSettings(DEFAULT_NOTE_SETTINGS);
     // The mail-merge data source belongs to the document it was picked for.
     setMergeSource(null);
+    docSignatures = [];
+    signatureWarned = false;
   }
 
   // A blank document: the settings plus the page grid and the embedded fonts, which an
@@ -1579,6 +1582,7 @@
       documentEpoch++;
       resetHistory();
       resetDocumentSettings();
+      if (!isRtf) void checkSignatures(bytes, documentEpoch);
       // Adopt the opened file's name as the document name (drives the save filename).
       if (templateName !== undefined) documentName = templateName;
       else if (sourceName) documentName = docNameOfFile(sourceName);
@@ -1879,6 +1883,7 @@
     // A document with no file behind it has no format yet: ask, the way saving an
     // untitled document does everywhere else, and let Save As do the rest.
     if (!fileHandle && !documentHasFile) { saveFormatKind = null; saveFormatOpen = true; return; }
+    if (!dropSignatureAsked()) return;
     if (!(await ensurePassword())) return;
     let json = editor.getJSON() as TiptapNode;
     try {
@@ -1895,6 +1900,7 @@
       const name = documentFormat === 'docx' ? suggestedFilenameDocx(json) : suggestedFilename(json);
       const picked = !fileHandle;
       fileHandle = await saveDocument(await buildBytes(documentFormat, json), name, documentFormat, fileHandle, docPassword);
+      docSignatures = [];
       // A file chosen in the save dialog names the document, as opening it would.
       if (picked && fileHandle) documentName = docNameOfFile(fileHandle.name);
       recentFiles = await rememberRecentFile(fileHandle?.name ?? name, fileHandle);
@@ -1916,6 +1922,39 @@
   // What the saved format leaves out is said once per document, after the save; the
   // document itself keeps everything (formatLosses.ts).
   let lossNotice = $state<string | null>(null);
+
+  // The opened file's digital signatures (`import/signatures.ts`): checked in the
+  // background, shown in the status bar, and named once before a save drops them.
+  let docSignatures = $state<SignatureInfo[]>([]);
+  let signatureWarned = false;
+  async function checkSignatures(bytes: Uint8Array, epoch: number) {
+    try {
+      const found = await (await import('./lib/import/signatures')).readSignatures(bytes);
+      if (epoch !== documentEpoch || !found.length) return;
+      docSignatures = found;
+      lossNotice = signatureText();
+    } catch (err) {
+      console.warn('[signatures] check failed:', err);
+    }
+  }
+  const signatureStatus = $derived(docSignatures.some((s) => s.status === 'changed') ? 'changed'
+    : docSignatures.some((s) => s.status === 'unknown') ? 'unknown' : 'valid');
+  function signatureText(): string {
+    const s = t().status;
+    const when = (d: string | null) => {
+      const date = d ? new Date(d) : null;
+      return date && !isNaN(date.getTime()) ? new Intl.DateTimeFormat(document.documentElement.lang || undefined, { dateStyle: 'medium' }).format(date) : '';
+    };
+    return docSignatures.map((g) => `${s.signedBy(g.signer ?? s.unknownSigner, when(g.date))} ${
+      g.status === 'valid' ? s.signatureValid : g.status === 'changed' ? s.signatureChanged : s.signatureUnknown}`).join(' ');
+  }
+  // False: the reader keeps the signed file as it is.
+  function dropSignatureAsked(): boolean {
+    if (!docSignatures.length || signatureWarned) return true;
+    if (!confirm(t().status.signatureSaveRemoves)) return false;
+    signatureWarned = true;
+    return true;
+  }
   let lossNoticed = false;
   function noticeLosses(format: string, json: TiptapNode) {
     if (lossNoticed) return;
@@ -1934,12 +1973,14 @@
     // A download never reports the name it was saved under, so the dialog asks for it first.
     if (!fsSupported && typedName === undefined) { saveFormatKind = kind; saveFormatOpen = true; return; }
     if (typedName !== undefined) documentName = typedName;
+    if (!dropSignatureAsked()) return;
     if (!(await ensurePassword())) return;
     let json = editor.getJSON() as TiptapNode;
     const name = kind === 'docx' ? suggestedFilenameDocx(json) : suggestedFilename(json);
     try {
       json = await picturesHere(json);
       fileHandle = await saveDocument(await buildBytes(kind, json), name, kind, null, docPassword);
+      docSignatures = [];
       documentFormat = kind;
       if (fileHandle) documentName = docNameOfFile(fileHandle.name);
       recentFiles = await rememberRecentFile(fileHandle?.name ?? name, fileHandle);
@@ -3199,6 +3240,9 @@
   {/if}
   <footer class="statusbar ui-zoom" class:w-chrome={chromeMode === 'ribbon'} use:statusStrip>
     <div class="sb-left">
+      {#if docSignatures.length}
+        <button class="sb-signature" class:broken={signatureStatus === 'changed'} data-signature={signatureStatus} onclick={() => (lossNotice = signatureText())} title={signatureText()}>{signatureStatus === 'valid' ? t().status.signed : signatureStatus === 'changed' ? t().status.signedChanged : t().status.signedUnknown}</button>
+      {/if}
       {#if overwriteOn()}
         <button class="sb-overwrite" onclick={() => setOverwrite(false)} title={t().status.overwriteHint}>{t().status.overwrite}</button>
       {/if}
@@ -4186,7 +4230,7 @@
     pointer-events: none;
   }
 
-  .wordcount-btn, .sb-page, .sb-overwrite {
+  .wordcount-btn, .sb-page, .sb-overwrite, .sb-signature {
     border: none;
     background: transparent;
     color: var(--color-text);
@@ -4199,10 +4243,11 @@
     transition: background 0.1s;
   }
 
-  .wordcount-btn:hover, .sb-page:hover, .sb-overwrite:hover {
+  .wordcount-btn:hover, .sb-page:hover, .sb-overwrite:hover, .sb-signature:hover {
     background: var(--color-btn-hover);
   }
   .sb-overwrite { font-weight: 600; color: var(--color-primary); }
+  .sb-signature.broken { color: var(--color-danger, #c62828); }
 
   /* Opens upward from the status bar; mirrors the theme/export dropdown styling. */
   .zoom-pct-wrap { position: relative; }
