@@ -809,6 +809,8 @@ const id: Messages = {
     editFooter: 'Edit footer',
     mirrorMargins: 'Margin cermin',
     mirrorMarginsHint: 'Menukar margin kiri dan kanan pada halaman genap, sehingga margin dalam menghadap jilidan',
+    gutter: 'Jilidan',
+    gutterHint: 'Ruang tambahan di sisi jilidan, ditambahkan ke margin kiri (ke margin dalam jika margin dicerminkan)',
     differentFirstPage: 'Halaman pertama berbeda',
     differentFirstPageHint: 'Memberi halaman pertama header dan footer tersendiri',
     differentOddEven: 'Halaman ganjil & genap berbeda',

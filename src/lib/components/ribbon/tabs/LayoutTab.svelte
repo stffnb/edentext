@@ -8,7 +8,7 @@
   import { uniformBlockAttr } from '../../../utils/selectionFormat';
   import { MARGIN_PRESETS, SECTION_STARTS, MAX_COLUMN_COUNT, columnState, insertSectionBreak, sectionAt, sectionBreakHere, sectionStartLabel, sectionStartOf, sectionValue, setSectionStart, withSectionProps, pinForFirst, type SectionStart } from '../../sectionSetup';
   import { PAGE_FORMAT_CM, formatDimsCm, isNamedFormat, pageDimsCm, sizeSetup, type NamedPageFormat, type PageFormat } from '../../../storage/pageFormat';
-  import { DEFAULT_MARGINS, marginAxisLabel, withMirrored, type PageMargins } from '../../../storage/pageMargins';
+  import { DEFAULT_MARGINS, gutterOf, gutterPatch, marginAxisLabel, marginPatch, shownMargin, withMirrored, type PageMargins } from '../../../storage/pageMargins';
   import type { Orientation } from '../../../storage/pageOrientation';
   import { spreadMargins, type HfSet, type HfZone } from '../../../storage/headerFooter';
   import { DEFAULT_PAGE_NUMBERING, PAGE_NUM_FORMATS, clampPageStart, type PageNumbering } from '../../../storage/pageNumbering';
@@ -114,7 +114,11 @@
   function setMargin(edge: (typeof EDGES)[number], raw: string) {
     const v = parseLength(raw);
     if (isNaN(v)) return;
-    pageSetup.apply({ margins: { [edge]: Math.min(10, Math.max(0, v)) } });
+    pageSetup.apply({ margins: marginPatch(shownMargins, edge, Math.min(10, Math.max(0, v))) });
+  }
+  function setGutter(raw: string) {
+    const v = parseLength(raw);
+    if (!isNaN(v)) pageSetup.apply({ margins: gutterPatch(shownMargins, v) });
   }
   // A typed width or height: the page takes the box, its orientation following the sides.
   function setPageSize(side: 'w' | 'h', input: HTMLInputElement) {
@@ -174,7 +178,7 @@
     {#if isMenuOpen('margins')}
       <div class="ribbon-menu margin-menu" use:anchored role="menu">
         {#each MARGIN_PRESETS as p}
-          <button data-cmd={`margins-${p.key}`} onclick={() => { closeMenu(); pageSetup.apply({ margins: p.m }); }}>
+          <button data-cmd={`margins-${p.key}`} onclick={() => { closeMenu(); pageSetup.apply({ margins: { ...p.m, left: p.m.left + gutterOf(shownMargins) } }); }}>
             {t().ribbon.marginPresets[p.key]}
             <span class="menu-sub">{fmtCm(p.m.top)} / {formatLength(p.m.left, true)}</span>
           </button>
@@ -189,12 +193,17 @@
               <input
                 type="text"
                 inputmode="decimal"
-                value={fmtCm(shownMargins[edge])}
+                value={fmtCm(shownMargin(shownMargins, edge))}
                 title={withUnit(t().toolbarExpanded.marginField(mLabel(edge)))}
                 onchange={(e) => setMargin(edge, (e.currentTarget as HTMLInputElement).value)}
               />
             </label>
           {/each}
+          <label class="margin-field" title={t().toolbarExpanded.gutterHint}>
+            <span>{t().toolbarExpanded.gutter}</span>
+            <input type="text" inputmode="decimal" value={fmtCm(gutterOf(shownMargins))} title={withUnit(t().toolbarExpanded.gutter)}
+              onchange={(e) => setGutter((e.currentTarget as HTMLInputElement).value)} />
+          </label>
         </div>
         <label class="check-row" title={t().toolbarExpanded.mirrorMarginsHint}>
           <input

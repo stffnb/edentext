@@ -826,6 +826,8 @@ const pl: Messages = {
     editFooter: 'Edytuj stopkę',
     mirrorMargins: 'Marginesy lustrzane',
     mirrorMarginsHint: 'Zamień lewy i prawy margines na stronach parzystych, aby wewnętrzny znajdował się od strony oprawy',
+    gutter: 'Margines na oprawę',
+    gutterHint: 'Dodatkowe miejsce od strony oprawy, doliczane do lewego marginesu (przy marginesach lustrzanych do wewnętrznego)',
     differentFirstPage: 'Inne na pierwszej stronie',
     differentFirstPageHint: 'Nadaj pierwszej stronie własny nagłówek i stopkę',
     differentOddEven: 'Inne na stronach parzystych i nieparzystych',

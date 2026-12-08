@@ -1039,6 +1039,9 @@ export class StyleResolver {
       margins.mirrored = true;
       if (usage === 'left') [margins.left, margins.right] = [margins.right, margins.left];
     }
+    // LibreOffice's gutter is already inside fo:margin-left (probed), as the model keeps it.
+    const gutter = lengthToCm(props.getAttributeNS(NS.loext, 'margin-gutter'));
+    if (gutter && gutter > 0 && usage !== 'left') margins.gutter = Math.min(Math.round(gutter * 1000) / 1000, margins.left);
     const w = lengthToCm(props.getAttributeNS(NS.fo, 'page-width'));
     const h = lengthToCm(props.getAttributeNS(NS.fo, 'page-height'));
     const fitted = fitMargins(margins, w ?? 21, h ?? 29.7);

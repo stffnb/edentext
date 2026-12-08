@@ -2,8 +2,11 @@ import { docKey, docStore } from './docScope';
 
 // cm. `mirrored` = ODF style:page-usage="mirrored" / Word's mirror margins: left and
 // right are the inner/outer pair, and an even (left-hand) page swaps them.
+// `gutter` is the binding allowance, already **inside** `left` (the inner margin when
+// mirrored), as LibreOffice's fo:margin-left holds it: layout reads `left` alone, and only
+// the margin fields and Word's w:pgMar (left without it) take it back out.
 export type PageMargins = {
-  top: number; bottom: number; left: number; right: number; mirrored?: boolean;
+  top: number; bottom: number; left: number; right: number; mirrored?: boolean; gutter?: number;
 };
 
 export type MarginAxis = 'top' | 'bottom' | 'left' | 'right';
@@ -19,6 +22,20 @@ export function withMirrored(m: PageMargins, on: boolean): PageMargins {
 export function marginAxisLabel(axis: MarginAxis, m: PageMargins): MarginAxis | 'inner' | 'outer' {
   if (!m.mirrored || (axis !== 'left' && axis !== 'right')) return axis;
   return axis === 'left' ? 'inner' : 'outer';
+}
+
+export const gutterOf = (m: PageMargins): number => m.gutter ?? 0;
+
+// What a margin field shows and what typing into it changes: the left field is the
+// margin without the gutter, which stays where it is.
+export const shownMargin = (m: PageMargins, edge: MarginAxis): number =>
+  edge === 'left' ? Math.max(0, m.left - gutterOf(m)) : m[edge];
+export const marginPatch = (m: PageMargins, edge: MarginAxis, cm: number): Partial<PageMargins> =>
+  ({ [edge]: edge === 'left' ? cm + gutterOf(m) : cm });
+// A new gutter moves the text edge by the difference; 0 removes the key.
+export function gutterPatch(m: PageMargins, cm: number): Partial<PageMargins> {
+  const g = Math.round(Math.min(MAX_CM, Math.max(0, Number.isFinite(cm) ? cm : 0)) * 1000) / 1000;
+  return { left: Math.max(0, m.left - gutterOf(m)) + g, gutter: g > 0 ? g : undefined };
 }
 
 const KEY = docKey('edentext-page-margins');
@@ -65,6 +82,7 @@ export function loadPageMargins(): PageMargins {
       left:   typeof parsed.left   === 'number' ? clampCm(parsed.left)   : DEFAULT_MARGINS.left,
       right:  typeof parsed.right  === 'number' ? clampCm(parsed.right)  : DEFAULT_MARGINS.right,
       ...(parsed.mirrored === true ? { mirrored: true } : {}),
+      ...(typeof parsed.gutter === 'number' && parsed.gutter > 0 ? { gutter: clampCm(parsed.gutter) } : {}),
     };
   } catch {
     return { ...DEFAULT_MARGINS };

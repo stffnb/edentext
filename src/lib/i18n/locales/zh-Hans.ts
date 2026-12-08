@@ -811,6 +811,8 @@ const zhHans: Messages = {
     editFooter: '编辑页脚',
     mirrorMargins: '对称页边距',
     mirrorMarginsHint: '在偶数页交换左右页边距，使内侧边距朝向装订线',
+    gutter: '装订线',
+    gutterHint: '装订侧额外的空间，加在左页边距上（对称页边距时加在内侧页边距）',
     differentFirstPage: '首页不同',
     differentFirstPageHint: '让首页使用自己的页眉和页脚',
     differentOddEven: '奇偶页不同',

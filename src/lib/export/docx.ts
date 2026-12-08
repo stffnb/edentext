@@ -30,7 +30,7 @@ import { SHAPES, shapeAdjust, asStrokeDash, PRST_DASH, asFillGradient, asOpacity
 import { cellFormatCode, isCellFormat } from '../utils/cellFormat';
 import { rtlRunFlags } from '../utils/bidi';
 import { cjkDocFont, langSlot, type ExportLanguage } from '../storage/documentLanguage';
-import { DEFAULT_MARGINS, type PageMargins } from '../storage/pageMargins';
+import { DEFAULT_MARGINS, gutterOf, type PageMargins } from '../storage/pageMargins';
 import type { Orientation } from '../storage/pageOrientation';
 import type { RecordLock } from '../storage/trackChanges.svelte';
 import { pageDimsCm, formatDimsCm, type PageFormat } from '../storage/pageFormat';
@@ -4517,8 +4517,10 @@ export async function buildDocx(
       size: { width: cmToTwip(dims.w), height: cmToTwip(dims.h), orientation: sectionLandscape ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT },
       margin: {
         top: cmToTwip(m.top), bottom: cmToTwip(m.bottom),
-        left: cmToTwip(m.left), right: cmToTwip(m.right),
+        // w:left is the margin without the gutter, which Word adds on the inner side.
+        left: cmToTwip(m.left - gutterOf(m)), right: cmToTwip(m.right),
         header: cmToTwip(hDist), footer: cmToTwip(fDist),
+        ...(gutterOf(m) > 0 ? { gutter: cmToTwip(gutterOf(m)) } : {}),
       },
       // w:pgNumType. Word restarts numbering at every section carrying a start, so a
       // later section gets one only where it really restarts. w:fmt has no document

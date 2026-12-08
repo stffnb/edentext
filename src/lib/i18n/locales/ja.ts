@@ -813,6 +813,8 @@ const ja: Messages = {
     editFooter: 'フッターの編集',
     mirrorMargins: '見開きページ',
     mirrorMarginsHint: '偶数ページで左右の余白を入れ替え、内側の余白が綴じ代側に来るようにします',
+    gutter: '綴じしろ',
+    gutterHint: '綴じる側に追加する余白です。左の余白に加わります（見開きの余白では内側に）',
     differentFirstPage: '先頭ページのみ別指定',
     differentFirstPageHint: '先頭ページに専用のヘッダーとフッターを使います',
     differentOddEven: '奇数/偶数ページ別指定',

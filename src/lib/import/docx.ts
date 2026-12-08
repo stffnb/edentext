@@ -343,8 +343,8 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
 
   const sectPr = fc(body, 'sectPr');
   const contentWidthCm = sectionContentWidthCm(sectPr);
-  const leftMarginCm = twipToCm(intAttr(fc(sectPr, 'pgMar'), W, 'left') ?? 1440);
-  const rightMarginCm = twipToCm(intAttr(fc(sectPr, 'pgMar'), W, 'right') ?? 1440);
+  const leftMarginCm = twipToCm(sideMarginsTw(sectPr).left);
+  const rightMarginCm = twipToCm(sideMarginsTw(sectPr).right);
   const ctx: Ctx = { styles, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), warnings, files, rels: parseRels(files['word/_rels/document.xml.rels']), imageCache: new Map(), convertedImages, listCounters: new Map(), listOverridden: new Set(), headingNumPr: new Map(), bodyNumLevels: new Set(), usedListStyles: new Map(), contentWidthCm, leftMarginCm, rightMarginCm, ...sectionHeightsCm(sectPr), pageRtl: sectPrRtl(sectPr), sectionDir: sectionDirOnly(files, styles), mainLang: docLangs.main, hyphenate: docSetting(files, 'autoHyphenation'), mathJc: docMathJc(files), cellSpacing: {}, compatMode: wordCompatMode(files), accents: themeAccents(themeDoc), themeColors: theme, themeLineWidths: Array.from(themeDoc?.getElementsByTagNameNS(A, 'lnStyleLst')[0]?.children ?? [], (ln) => (Number(ln.getAttribute('w')) || 12700) / 12700), openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentDefs: docxComments(files), moveNames: moveNames(body), bibSources: docxSources(files), citationStyle: docxCitationStyle(files), notes: [], noteParts: {
     footnote: noteParts(files, 'footnotes', 'footnote'),
     endnote: noteParts(files, 'endnotes', 'endnote'),
@@ -377,8 +377,8 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     // Blocks measure against their own section's text width.
     const sect = g.sectPr ?? finalSectPr;
     ctx.contentWidthCm = sectionContentWidthCm(sect);
-    ctx.leftMarginCm = twipToCm(intAttr(fc(sect, 'pgMar'), W, 'left') ?? 1440);
-    ctx.rightMarginCm = twipToCm(intAttr(fc(sect, 'pgMar'), W, 'right') ?? 1440);
+    ctx.leftMarginCm = twipToCm(sideMarginsTw(sect).left);
+    ctx.rightMarginCm = twipToCm(sideMarginsTw(sect).right);
     Object.assign(ctx, sectionHeightsCm(sect));
     ctx.sectionCols = groupCols[gi];
     // A page break ending the last section moves this one's first block, which keeps its
@@ -4991,10 +4991,20 @@ function boxBlocks(content: Element, ctx: Ctx, attrs: Record<string, unknown>): 
 // Text width of a section (A4 with Word's 2.54cm margins when it declares none).
 function sectionContentWidthCm(sect: Element | null): number {
   const w = intAttr(fc(sect, 'pgSz'), W, 'w') ?? 11906;
-  const pgMar = fc(sect, 'pgMar');
-  const left = intAttr(pgMar, W, 'left') ?? 1440;
-  const right = intAttr(pgMar, W, 'right') ?? 1440;
+  const { left, right } = sideMarginsTw(sect);
   return Math.max(1, twipToCm(w - left - right));
+}
+
+// A section's left and right margin in twips, its gutter on the side it binds.
+function sideMarginsTw(sect: Element | null): { left: number; right: number } {
+  const pgMar = fc(sect, 'pgMar');
+  const gutter = Math.max(0, intAttr(pgMar, W, 'gutter') ?? 0);
+  const rtl = sect ? fc(sect, 'rtlGutter') : null;
+  const onRight = !!rtl && onOff(rtl);
+  return {
+    left: (intAttr(pgMar, W, 'left') ?? 1440) + (onRight ? 0 : gutter),
+    right: (intAttr(pgMar, W, 'right') ?? 1440) + (onRight ? gutter : 0),
+  };
 }
 
 function sectionHeightsCm(sect: Element | null): { pageHeightCm: number; textHeightCm: number } {
@@ -5572,9 +5582,15 @@ function sectMargins(sect: Element | null): PageMargins | null {
     const tw = intAttr(pgSz, W, a);
     return tw == null ? fallback : twipToCm(tw);
   };
-  return fitMargins(
-    { top: cm('top', 2.54), bottom: cm('bottom', 2.54), left: cm('left', 2.12), right: cm('right', 2.12) },
+  // The gutter widens the left (inner) margin; w:rtlGutter puts it on the right, which
+  // the model has no field for, so there it only widens that margin.
+  const gutter = cm('gutter', 0);
+  const rtlGutterEl = sect ? fc(sect, 'rtlGutter') : null;
+  const onRight = !!rtlGutterEl && onOff(rtlGutterEl);
+  const fitted = fitMargins(
+    { top: cm('top', 2.54), bottom: cm('bottom', 2.54), left: cm('left', 2.12) + (onRight ? 0 : gutter), right: cm('right', 2.12) + (onRight ? gutter : 0) },
     dim('w', 21), dim('h', 29.7));
+  return gutter > 0 && !onRight ? { ...fitted, gutter: Math.min(gutter, fitted.left) } : fitted;
 }
 
 // One HfSet per section, in body order, resolving Word's "Link to Previous": a section

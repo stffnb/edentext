@@ -810,6 +810,8 @@ const it: Messages = {
     editFooter: 'Modifica piè di pagina',
     mirrorMargins: 'Margini simmetrici',
     mirrorMarginsHint: 'Scambia i margini sinistro e destro sulle pagine pari, così quello interno è sempre verso la rilegatura',
+    gutter: 'Rilegatura',
+    gutterHint: 'Spazio in più sul lato della rilegatura, aggiunto al margine sinistro (a quello interno con i margini speculari)',
     differentFirstPage: 'Diversi per la prima pagina',
     differentFirstPageHint: 'Dai alla prima pagina un\'intestazione e un piè di pagina propri',
     differentOddEven: 'Diversi per pagine pari e dispari',

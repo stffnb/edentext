@@ -3,7 +3,7 @@ import { clampColumnCount, COLUMN_RULE_PT } from '../editor/extensions/columns';
 import { strFromU8, strToU8 } from 'fflate';
 import { headerRowCount } from '../utils/headerRows';
 import { unzipSync, zipSync } from './zipParts';
-import { DEFAULT_MARGINS, type PageMargins } from '../storage/pageMargins';
+import { DEFAULT_MARGINS, gutterOf, type PageMargins } from '../storage/pageMargins';
 import type { Orientation } from '../storage/pageOrientation';
 import type { RecordLock } from '../storage/trackChanges.svelte';
 import type { SpacingModel } from '../storage/spacingModel';
@@ -4210,7 +4210,7 @@ function applyBibliographyConfig(odtBytes: Uint8Array, numbered: boolean): Uint8
   return rezipOdt(files);
 }
 
-function rewriteStylesXml(odtBytes: Uint8Array, lang: ExportLanguage | null, pageFormat: PageFormat, orientation: Orientation, sheet: StyleSheet, used: Set<string>, usedTables: Set<string> = new Set(), usedLists: Set<string> = new Set(), tabIntervalCm: number = DEFAULT_TAB_INTERVAL_CM, mirrored = false, rtl = false, notes: NoteSettings = DEFAULT_NOTE_SETTINGS, hyphenate = false, pageNumbering: PageNumbering = DEFAULT_PAGE_NUMBERING, decor: PageDecor = EMPTY_PAGE_DECOR, lineNumbering: LineNumbering = DEFAULT_LINE_NUMBERING, lineGrid: LineGrid = DEFAULT_LINE_GRID): Uint8Array {
+function rewriteStylesXml(odtBytes: Uint8Array, lang: ExportLanguage | null, pageFormat: PageFormat, orientation: Orientation, sheet: StyleSheet, used: Set<string>, usedTables: Set<string> = new Set(), usedLists: Set<string> = new Set(), tabIntervalCm: number = DEFAULT_TAB_INTERVAL_CM, mirrored = false, rtl = false, notes: NoteSettings = DEFAULT_NOTE_SETTINGS, hyphenate = false, pageNumbering: PageNumbering = DEFAULT_PAGE_NUMBERING, decor: PageDecor = EMPTY_PAGE_DECOR, lineNumbering: LineNumbering = DEFAULT_LINE_NUMBERING, lineGrid: LineGrid = DEFAULT_LINE_GRID, gutterCm = 0): Uint8Array {
   const files = unzipSync(odtBytes);
   const stylesBytes = files['styles.xml'];
   if (!stylesBytes) return odtBytes;
@@ -4229,6 +4229,11 @@ function rewriteStylesXml(odtBytes: Uint8Array, lang: ExportLanguage | null, pag
   // the editor already holds, so only the flag has to be written back.
   if (mirrored) {
     styles = styles.replace(/<style:page-layout /, '<style:page-layout style:page-usage="mirrored" ');
+  }
+
+  // The gutter is already inside fo:margin-left; LibreOffice's attribute says how much.
+  if (gutterCm > 0) {
+    styles = styles.replace(/<style:page-layout-properties /, `<style:page-layout-properties loext:margin-gutter="${round3(gutterCm)}cm" `);
   }
 
   // A right-to-left page: its columns fill from the right, as the editor draws them.
@@ -6742,7 +6747,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   // Effects first: applyCharacterStyles then clones the style that already carries them.
   const withNamedStyles = applyCharacterStyles(applyTextEffects(applyParagraphStyles(withParaBoxes)));
   const usedTables = new Set(tableStyleNames.filter((t): t is TableStyleRef => !!t).map(t => t.name));
-  const withStyles = rewriteStylesXml(withNamedStyles, language ?? null, pageFormat, orientation, styles, usedStyleNames(withZones, styles, tocs), usedTables, new Set(listStyleRepoints.filter((n): n is string => !!n)), tabIntervalCm, margins.mirrored === true, rtl, notesSettings, hyphenate, pageNumbering, decor, lineNumbering, lineGrid);
+  const withStyles = rewriteStylesXml(withNamedStyles, language ?? null, pageFormat, orientation, styles, usedStyleNames(withZones, styles, tocs), usedTables, new Set(listStyleRepoints.filter((n): n is string => !!n)), tabIntervalCm, margins.mirrored === true, rtl, notesSettings, hyphenate, pageNumbering, decor, lineNumbering, lineGrid, gutterOf(margins));
   const withBib = applyBibliographyConfig(withStyles, tocs.some((t) => t.kind === 'bibliography' && t.citationStyle === 'numbered'));
   const cut = cutZones(withBib, zoneIds.size);
   zoneXml = cut.xml;
@@ -7226,7 +7231,9 @@ function applySectionMasterPages(odtBytes: Uint8Array, sets: HfSet[], zoneXmlOf:
           .replace(/fo:margin-top="[^"]*"/, `fo:margin-top="${cm(top.margin)}"`)
           .replace(/fo:margin-bottom="[^"]*"/, `fo:margin-bottom="${cm(bottom.margin)}"`)
           .replace(/fo:margin-left="[^"]*"/, `fo:margin-left="${cm(body.left)}"`)
-          .replace(/fo:margin-right="[^"]*"/, `fo:margin-right="${cm(body.right)}"`);
+          .replace(/fo:margin-right="[^"]*"/, `fo:margin-right="${cm(body.right)}"`)
+          .replace(/\s*loext:margin-gutter="[^"]*"/, '');
+        if (gutterOf(body) > 0) p = p.replace('<style:page-layout-properties ', `<style:page-layout-properties loext:margin-gutter="${round3(gutterOf(body))}cm" `);
         if (paper) {
           p = p
             .replace(/fo:page-width="[^"]*"/, `fo:page-width="${round3(paper.w)}cm"`)

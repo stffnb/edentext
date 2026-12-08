@@ -812,6 +812,8 @@ const de: Messages = {
     editFooter: 'Fußzeile bearbeiten',
     mirrorMargins: 'Gespiegelte Ränder',
     mirrorMarginsHint: 'Linken und rechten Rand auf geraden Seiten tauschen, damit der innere zur Bindung zeigt',
+    gutter: 'Bundsteg',
+    gutterHint: 'Zusätzlicher Platz auf der Bindungsseite, der zum linken Rand kommt (bei gespiegelten Rändern zum inneren)',
     differentFirstPage: 'Erste Seite anders',
     differentFirstPageHint: 'Der ersten Seite eine eigene Kopf- und Fußzeile geben',
     differentOddEven: 'Gerade und ungerade Seiten anders',

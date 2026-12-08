@@ -812,6 +812,8 @@ const zhHant: Messages = {
     editFooter: '編輯頁尾',
     mirrorMargins: '對稱邊界',
     mirrorMarginsHint: '在偶數頁對調左右邊界，讓內側邊界朝向裝訂邊',
+    gutter: '裝訂邊',
+    gutterHint: '裝訂側額外的空間，加在左邊界上（對稱邊界時加在內側邊界）',
     differentFirstPage: '第一頁不同',
     differentFirstPageHint: '讓第一頁使用自己的頁首及頁尾',
     differentOddEven: '奇偶頁不同',

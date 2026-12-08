@@ -811,6 +811,8 @@ const es: Messages = {
     editFooter: 'Editar pie de página',
     mirrorMargins: 'Márgenes simétricos',
     mirrorMarginsHint: 'Intercambia el margen izquierdo y el derecho en las páginas pares, para que el interior quede hacia la encuadernación',
+    gutter: 'Encuadernación',
+    gutterHint: 'Espacio adicional en el lado de la encuadernación, que se suma al margen izquierdo (al interior con márgenes simétricos)',
     differentFirstPage: 'Primera página diferente',
     differentFirstPageHint: 'Dar a la primera página su propio encabezado y pie',
     differentOddEven: 'Páginas pares e impares diferentes',

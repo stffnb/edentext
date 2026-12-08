@@ -820,6 +820,8 @@ const en = {
     editFooter: 'Edit footer',
     mirrorMargins: 'Mirrored margins',
     mirrorMarginsHint: 'Swap the left and right margin on even pages, so the inner one faces the binding',
+    gutter: 'Gutter',
+    gutterHint: 'Extra space on the binding side, added to the left margin (to the inner one when margins are mirrored)',
     differentFirstPage: 'Different first page',
     differentFirstPageHint: 'Give the first page its own header and footer',
     differentOddEven: 'Different odd & even pages',

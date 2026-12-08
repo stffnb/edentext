@@ -830,6 +830,8 @@ const ar: Messages = {
     editFooter: 'تحرير تذييل الصفحة',
     mirrorMargins: 'هوامش معكوسة',
     mirrorMarginsHint: 'تبديل الهامشين الأيسر والأيمن في الصفحات الزوجية، ليكون الهامش الداخلي جهة التجليد',
+    gutter: 'هامش التجليد',
+    gutterHint: 'مساحة إضافية جهة التجليد تُضاف إلى الهامش الأيسر (أو إلى الداخلي عند عكس الهوامش)',
     differentFirstPage: 'صفحة أولى مختلفة',
     differentFirstPageHint: 'رأس وتذييل خاصّان بالصفحة الأولى',
     differentOddEven: 'صفحات فردية وزوجية مختلفة',

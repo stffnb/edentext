@@ -4,7 +4,7 @@ import { importOdt } from '../../src/lib/import/odt';
 import { importDocx } from '../../src/lib/import/docx';
 import { buildOdt } from '../../src/lib/export/odt';
 import { buildDocx } from '../../src/lib/export/docx';
-import { marginAxisLabel, withMirrored } from '../../src/lib/storage/pageMargins';
+import { gutterPatch, marginAxisLabel, marginPatch, shownMargin, withMirrored } from '../../src/lib/storage/pageMargins';
 import { EMPTY_HF_SET, spreadMargins } from '../../src/lib/storage/headerFooter';
 
 // ODF style:page-usage="mirrored" / Word w:mirrorMargins: the declared left and right
@@ -103,5 +103,41 @@ describe('mirrored page margins', () => {
     const bytes = await buildDocx(doc, { top: 2, bottom: 2, left: 1.5, right: 3 });
     expect(strFromU8(unzipSync(bytes)['word/settings.xml'])).not.toContain('mirrorMargins');
     expect(importDocx(bytes).margins?.mirrored).toBeFalsy();
+  });
+});
+
+// The gutter sits inside `left` (the inner margin when mirrored), as LibreOffice's
+// fo:margin-left holds it; Word's w:left is the margin without it.
+describe('gutter', () => {
+  const g = { top: 2, bottom: 2, left: 3, right: 2, gutter: 1 };
+
+  it('round-trips through both formats, mirrored too', async () => {
+    for (const m of [g, { ...g, mirrored: true }]) {
+      expect(importOdt(await buildOdt(doc, m)).margins).toEqual(m);
+      expect(importDocx(await buildDocx(doc, m)).margins).toEqual(m);
+    }
+    const pgMar = strFromU8(unzipSync(await buildDocx(doc, g))['word/document.xml']).match(/<w:pgMar\b[^>]*>/)?.[0] ?? '';
+    expect(pgMar).toMatch(/w:left="1134"/);
+    expect(pgMar).toMatch(/w:gutter="567"/);
+    const props = strFromU8(unzipSync(await buildOdt(doc, g))['styles.xml']).match(/<style:page-layout-properties\b[^>]*>/)?.[0] ?? '';
+    expect(props).toContain('fo:margin-left="3cm"');
+    expect(props).toContain('loext:margin-gutter="1cm"');
+  });
+
+  it('is read from a section of each kind, and a section keeps its own', async () => {
+    const two = { type: 'doc', content: [doc.content[0],
+      { type: 'paragraph', attrs: { sectionBreak: true, breakBefore: 'page' }, content: [{ type: 'text', text: 'Ch' }] }] };
+    const plain = { top: 2, bottom: 2, left: 2, right: 2 };
+    const hf = { header: null, footer: null, pageCount: 2, sections: [{ ...EMPTY_HF_SET, margins: plain }, { ...EMPTY_HF_SET, margins: g }] };
+    for (const r of [importOdt(await buildOdt(two, plain, 'portrait', hf as never)), importDocx(await buildDocx(two, plain, 'portrait', hf as never))]) {
+      expect(r.hfSections?.map((s) => s.margins?.gutter)).toEqual([undefined, 1]);
+    }
+  });
+
+  it('keeps the text edge where the fields put it', () => {
+    expect(shownMargin(g, 'left')).toBe(2);
+    expect({ ...g, ...marginPatch(g, 'left', 2.5) }).toMatchObject({ left: 3.5, gutter: 1 });
+    expect({ ...g, ...gutterPatch(g, 0.5) }).toMatchObject({ left: 2.5, gutter: 0.5 });
+    expect(JSON.parse(JSON.stringify({ ...g, ...gutterPatch(g, 0) }))).toEqual({ top: 2, bottom: 2, left: 2, right: 2 });
   });
 });

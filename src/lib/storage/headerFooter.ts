@@ -97,7 +97,7 @@ export type PageZones = { page: number; header: HfZoneKey; footer: HfZoneKey; he
 // A margin edit in the UI: the values that changed go to every section with margins of
 // its own as well, or an imported book whose chapters each carry a pair would not move.
 export function spreadMargins(sections: HfSet[], prev: PageMargins, next: PageMargins): HfSet[] {
-  const keys = (['top', 'bottom', 'left', 'right'] as const).filter((k) => prev[k] !== next[k]);
+  const keys = (['top', 'bottom', 'left', 'right', 'gutter'] as const).filter((k) => prev[k] !== next[k]);
   const mirror = !!prev.mirrored !== !!next.mirrored;
   if (!keys.length && !mirror) return sections;
   const apply = (m: PageMargins | null | undefined) => m && withMirrored(

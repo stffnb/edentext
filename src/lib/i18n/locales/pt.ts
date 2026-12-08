@@ -810,6 +810,8 @@ const pt: Messages = {
     editFooter: 'Editar rodapé',
     mirrorMargins: 'Margens espelhadas',
     mirrorMarginsHint: 'Trocar as margens esquerda e direita nas páginas pares, para a margem interior ficar do lado da encadernação',
+    gutter: 'Medianiz',
+    gutterHint: 'Espaço extra do lado da encadernação, somado à margem esquerda (à interior com margens espelhadas)',
     differentFirstPage: 'Primeira página diferente',
     differentFirstPageHint: 'Dar à primeira página um cabeçalho e um rodapé próprios',
     differentOddEven: 'Páginas pares e ímpares diferentes',

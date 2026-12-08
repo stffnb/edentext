@@ -820,6 +820,8 @@ const fr: Messages = {
     editFooter: 'Modifier le pied de page',
     mirrorMargins: 'Marges en vis-à-vis',
     mirrorMarginsHint: 'Inverser les marges gauche et droite sur les pages paires pour placer la marge intérieure côté reliure',
+    gutter: 'Reliure',
+    gutterHint: 'Espace supplémentaire côté reliure, ajouté à la marge de gauche (à la marge intérieure si les marges sont en miroir)',
     differentFirstPage: 'Première page différente',
     differentFirstPageHint: 'Attribuer un en-tête et un pied de page propres à la première page',
     differentOddEven: 'Pages paires et impaires différentes',

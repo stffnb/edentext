@@ -814,6 +814,8 @@ const ko: Messages = {
     editFooter: '바닥글 편집',
     mirrorMargins: '좌우 대칭 여백',
     mirrorMarginsHint: '짝수 페이지에서 왼쪽 여백과 오른쪽 여백을 바꾸어 안쪽 여백이 제본 쪽을 향하게 합니다',
+    gutter: '제본용 여백',
+    gutterHint: '제본하는 쪽에 더하는 공간으로, 왼쪽 여백에 더해집니다(대칭 여백에서는 안쪽 여백에)',
     differentFirstPage: '첫 페이지를 다르게 지정',
     differentFirstPageHint: '첫 페이지에 별도의 머리글과 바닥글을 사용합니다',
     differentOddEven: '짝수와 홀수 페이지를 다르게 지정',
