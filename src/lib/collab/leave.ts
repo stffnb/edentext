@@ -51,15 +51,25 @@ export function keepVersionCopy(doc: object): Promise<string | null> {
   return keepDoc(doc, false).catch(() => null);
 }
 
+/**
+ * A mail merge's result (`utils/mailMerge.ts`) as a closed document of this browser under
+ * this one's page setup, styles and zones, named `name`, without the data source; its id, or null.
+ */
+export function keepMergedCopy(editor: Editor, doc: Record<string, unknown>, name: string): Promise<string | null> {
+  const json = withoutDefaults(withHeldImages(doc).json, editor.schema);
+  return keepDoc(json, false, { 'edentext-doc-name': name, 'edentext-mail-merge': null }).catch(() => null);
+}
+
 async function keepCopy(editor: Editor, open: boolean): Promise<boolean> {
   return (await keepDoc(withoutDefaults(withHeldImages(editor.getJSON()).json, editor.schema), open)) !== null;
 }
 
-async function keepDoc(doc: object, open: boolean): Promise<string | null> {
+async function keepDoc(doc: object, open: boolean, own: Record<string, string | null> = {}): Promise<string | null> {
   const values: [string, string][] = [['edentext-doc', JSON.stringify(doc)]];
   // A session's stores hold this document alone; the browser's hold every document's.
   const stored = volatile ? Array.from({ length: docStore.length }, (_, i): [string, string] => [docStore.key(i)!, docStore.getItem(docStore.key(i)!)!]) : documentEntries();
-  for (const [name, value] of stored) if (!SKIP.has(name)) values.push([name, value]);
+  for (const [name, value] of stored) if (!SKIP.has(name) && !(name in own)) values.push([name, value]);
+  for (const [name, value] of Object.entries(own)) if (value !== null) values.push([name, value]);
   const blobs = new Map<string, string>();
   const slim = values.map(([name, raw]): [string, string] => {
     if (!raw.includes('data:')) return [name, raw];

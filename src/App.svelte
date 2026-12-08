@@ -63,6 +63,7 @@
   import { loadDocName, saveDocName, loadDocFormat, saveDocFormat, stripOdtExtension, docNameOfFile, sanitizeNameForFile, deriveFilename, filenameFor, loadDocProtected, saveDocProtected, loadDocFile, saveDocFile, type DocumentFormat } from './lib/storage/documentName';
   import { setDocInfo } from './lib/editor/extensions/docInfoField';
   import { OPEN_CONDITIONAL_TEXT_EVENT, OPEN_HIDDEN_PARAGRAPH_EVENT, OPEN_VARIABLES_EVENT, setVariables, type UserVariable } from './lib/editor/extensions/userFields';
+  import { setMergeSource } from './lib/storage/mailMerge.svelte';
   import { EDIT_FIELD_EVENT, type EditFieldDetail } from './lib/editor/extensions/fieldEdit';
   import { loadDocProperties, saveDocProperties, EMPTY_DOC_PROPERTIES, type DocProperties } from './lib/storage/docProperties';
   import { authorName, userName, setUserName } from './lib/storage/userName.svelte';
@@ -1159,6 +1160,8 @@
     // (the default style in the font Settings names; a file or template replaces the sheet).
     setStyleSheet(newDocumentStyleSheet());
     setNoteSettings(DEFAULT_NOTE_SETTINGS);
+    // The mail-merge data source belongs to the document it was picked for.
+    setMergeSource(null);
   }
 
   // A blank document: the settings plus the page grid and the embedded fonts, which an

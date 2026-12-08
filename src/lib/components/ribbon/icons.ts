@@ -264,6 +264,12 @@ export const STROKED = {
   // A page with one saved block picked out of its text: the stored entry.
   quickParts: ['M3 1.75h10v12.5H3z', 'M5.2 4.4h5.6v3H5.2z', 'M5.2 9.9h5.6M5.2 12h3.4'],
   // A shaded slot in a line of text, braces round it: a field the document fills in.
+  dataSource: ['M3 4c0-1.1 2.2-2 5-2s5 .9 5 2-2.2 2-5 2-5-.9-5-2z', 'M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4', 'M3 8c0 1.1 2.2 2 5 2s5-.9 5-2'],
+  mergeField: ['M2 4.5h12v8H2z', 'M2 4.5 8 9l6-4.5'],
+  previewRecord: ['M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z', 'M8 6.25a1.75 1.75 0 1 0 0 3.5 1.75 1.75 0 0 0 0-3.5z'],
+  recordFirst: ['M4 3.5v9', 'M11.5 3.5 7 8l4.5 4.5'],
+  recordLast: ['M12 3.5v9', 'M4.5 3.5 9 8l-4.5 4.5'],
+  finishMerge: [...DOC_OUTLINE, 'M5.5 9.5h5M8.5 7.5l2 2-2 2'],
   docInfoField: ['M1.5 8h2.5M12 8h2.5', 'M6 4.5c-1 0-1.2.6-1.2 1.5v.9c0 .7-.4 1.1-1 1.1.6 0 1 .4 1 1.1v.9c0 .9.2 1.5 1.2 1.5', 'M10 4.5c1 0 1.2.6 1.2 1.5v.9c0 .7.4 1.1 1 1.1-.6 0-1 .4-1 1.1v.9c0 .9-.2 1.5-1.2 1.5', 'M7 8h2'],
 } as const;
 
@@ -294,7 +300,7 @@ export function pinnedStroke(size: number): number {
 export const MIRRORED: ReadonlySet<IconName> = new Set<IconName>([
   'chevronRight', 'chevronLeft', 'undo', 'redo', 'bulletList', 'orderedList', 'checklist', 'indentMore', 'indentLess',
   'lineSpacing', 'toc', 'tocLevels', 'headingNumbering', 'crossRef', 'trackChanges', 'wordCount',
-  'hyphenation', 'quickParts', 'caption', 'footnote', 'endnote', 'header', 'footer',
+  'hyphenation', 'quickParts', 'caption', 'footnote', 'endnote', 'header', 'footer', 'recordFirst', 'recordLast',
 ]);
 
 // Paths of a mirrored glyph that keep their own handedness, as digits must.

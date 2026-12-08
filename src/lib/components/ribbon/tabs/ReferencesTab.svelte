@@ -6,6 +6,7 @@
   import BibliographyDialog from '../../BibliographyDialog.svelte';
   import ManageSourcesDialog from '../../ManageSourcesDialog.svelte';
   import IndexUpdateDialog from '../../IndexUpdateDialog.svelte';
+  import MailMergeGroup from './MailMergeGroup.svelte';
   import type { IndexKind } from '../../../editor/extensions/tableOfContents';
   import { anchored, clickOutside, isMenuOpen, toggleMenu, closeMenu } from '../menu.svelte';
   import type { HfZone } from '../../../storage/headerFooter';
@@ -245,6 +246,10 @@
     onclick={() => editor && markIndexEntry(editor)}
   />
 </RibbonGroup>
+
+<div class="ribbon-sep"></div>
+
+<MailMergeGroup {editor} />
 
 <CaptionDialog bind:open={captionOpen} {editor} />
 <BibliographyDialog bind:open={citationOpen} {editor} />
