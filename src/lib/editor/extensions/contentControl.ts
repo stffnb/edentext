@@ -66,7 +66,7 @@ export function formatControlDate(iso: string, picture: string, lang: string): s
   return renderFormat({ key: '', kind: 'date', tokens }, d, lang || localeTag(locale()));
 }
 
-function defaultPicture(): string {
+export function defaultPicture(): string {
   const fmt = findFormat(defaultDateFormat(locale()));
   return fmt ? docxPicture(fmt) : 'yyyy-MM-dd';
 }

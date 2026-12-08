@@ -267,6 +267,21 @@ const ja: Messages = {
     hint: 'タイトル、作成者、ファイル名を挿入します。値が変わるとフィールドも変わります',
     fileName: 'ファイル名',
   },
+  coverPage: {
+    title: "表紙",
+    hint: "デザイン済みの表紙で文書を始めます",
+    remove: "表紙の削除",
+    replaces: "今の表紙は置き換えられます",
+    designs: { classic: "クラシック", banner: "バナー", sidebar: "サイドバー", minimal: "シンプル", framed: "枠付き", photo: "写真" },
+    fields: {
+      title: "文書のタイトル",
+      subtitle: "サブタイトル",
+      author: "作成者",
+      organisation: "組織名",
+      summary: "文書の簡単な要約",
+      picture: "画像",
+    },
+  },
   indexEntryDialog: {
     title: "索引項目",
     term: "項目",

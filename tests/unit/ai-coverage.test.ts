@@ -457,6 +457,8 @@ const RIBBON: Record<string, Entry> = {
   paragraphShading: same('paragraph.backgroundColor'), paragraphBorders: same('paragraph.borderTop'),
   find: na('the model reads the whole document'), replace: same('mark:insertion'),
   aiPane: UI, dictate: na('speech typed at the cursor; the model writes text itself'),
+  coverPage: todo('cover page gallery: no tool inserts a design; the model can write a title page with insert_paragraphs'),
+  ...Object.fromEntries(['classic', 'banner', 'sidebar', 'minimal', 'framed', 'photo', 'remove'].map((k) => [`coverPage-${k}`, same('coverPage')])),
   pageBreak: same('paragraph.breakBefore'), blankPage: same('paragraph.breakBefore'), horizontalLine: same('paragraph.borderTop'), table: same('table'), picture: same('image'), textBox: same('textBox'),
   link: same('mark:link.href'), bookmark: same('mark:bookmark'), crossRef: same('crossRef'),
   header: check(['set_header_footer', { zone: 'header', html: '<p>Head</p>' }], () => true),

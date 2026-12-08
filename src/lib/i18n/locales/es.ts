@@ -265,6 +265,21 @@ const es: Messages = {
     hint: 'Insertar el título, el autor o el nombre del archivo; el campo se actualiza cuando cambian',
     fileName: 'Nombre del archivo',
   },
+  coverPage: {
+    title: "Portada",
+    hint: "Empezar el documento con una portada diseñada",
+    remove: "Quitar portada",
+    replaces: "Se sustituirá la portada actual",
+    designs: { classic: "Clásica", banner: "Banda", sidebar: "Barra lateral", minimal: "Sencilla", framed: "Con marco", photo: "Foto" },
+    fields: {
+      title: "Título del documento",
+      subtitle: "Subtítulo",
+      author: "Autor",
+      organisation: "Organización",
+      summary: "Un breve resumen del documento",
+      picture: "Imagen",
+    },
+  },
   indexEntryDialog: {
     title: "Entrada de índice",
     term: "Entrada",

@@ -252,6 +252,8 @@ export const STROKED = {
   pageCount: ['M2.25 4.5h8v9.75h-8z', 'M4.75 4.5V1.75h9v9.75h-3.5'],
   pageBreak: ['M2 2.5h12M2 13.5h12', 'M8 5.5v5.2', 'M6.2 8.9 8 10.7l1.8-1.8'],
   blankPage: ['M3.5 1.5h6l3 3v10h-9z', 'M9.5 1.5v3h3'],
+  // A page with a band across its top and a title line under it.
+  coverPage: ['M3.5 1.5h9v13h-9z', 'M3.5 5.5h9', 'M5.5 8.5h5', 'M6.5 12h3'],
   // Text above and below a full-width rule.
   horizontalLine: ['M3 3.5h10M3 5.8h7', 'M1.5 8.5h13', 'M3 11.2h10M3 13.5h7'],
   // A big glyph with its small reading over it: what the annotation prints.

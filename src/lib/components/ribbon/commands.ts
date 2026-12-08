@@ -3,6 +3,7 @@ import en, { type Messages } from '../../i18n/locales/en';
 import { PAGE_FORMAT_CM, type NamedPageFormat } from '../../storage/pageFormat';
 import { SECTION_STARTS, sectionStartLabel } from '../sectionSetup';
 import { docInfoName } from '../toolbar/docInfoLabel';
+import { COVER_DESIGNS } from '../../templates/coverPages';
 
 export const TABS = ['home', 'insert', 'layout', 'references', 'review', 'view'] as const;
 export const CONTEXTUAL = ['tableDesign', 'tableLayout', 'pictureFormat', 'shapeFormat', 'headerFooter'] as const;
@@ -93,6 +94,9 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('home', 'dictate', (m) => m.dictation.dictate),
   c('home', 'aiPane', (m) => m.ai.name),
 
+  c('insert', 'coverPage', (m) => m.coverPage.title),
+  ...COVER_DESIGNS.map((d) => c('insert', `coverPage-${d}`, (m) => `${m.coverPage.title}: ${m.coverPage.designs[d]}`, 'coverPage')),
+  c('insert', 'coverPage-remove', (m) => m.coverPage.remove, 'coverPage'),
   c('insert', 'pageBreak', (m) => m.ribbon.pageBreak),
   c('insert', 'blankPage', (m) => m.ribbon.blankPage),
   c('insert', 'horizontalLine', (m) => m.ribbon.horizontalLine),

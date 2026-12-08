@@ -31,6 +31,7 @@
   import { PAGE_NUMBER_ALIGNS, insertPageField, pageNumberPreset, type PageNumberAlign } from './pageNumber';
   import { readPicture } from '../../utils/pictureData';
   import { insertPictureFromUrl } from '../pictureFile';
+  import CoverPageGallery from './CoverPageGallery.svelte';
 
   // The Insert category, as the ribbon's Insert tab.
   let {
@@ -106,6 +107,9 @@
 </script>
 
 <div class="toolbar-group">
+  <IslandMenu id="coverPage" icon="coverPage" cmd="coverPage" title={hfActive ? t().toolbarExpanded.breaksNotInHf : t().coverPage.hint} disabled={!editor || !!hfActive}>
+    <CoverPageGallery {editor} {tick} geometry={{ ...pageDimsCm(pageFormat, pageOrientation), margins: pageMargins }} />
+  </IslandMenu>
   <IslandButton icon="pageBreak" cmd="pageBreak" title={hfActive ? t().toolbarExpanded.breaksNotInHf : canBreak ? `${t().ribbon.pageBreak} (${shortcutHint('pageBreak')})` : t().toolbarExpanded.pageBreakNotHere} disabled={!editor || !!hfActive || !canBreak} onclick={() => editor?.chain().focus().insertPageBreak().run()} />
   <IslandButton icon="blankPage" cmd="blankPage" title={hfActive ? t().toolbarExpanded.breaksNotInHf : canBlank ? t().ribbon.blankPageHint : t().toolbarExpanded.pageBreakNotHere} disabled={!editor || !!hfActive || !canBlank} onclick={() => editor?.chain().focus().insertBlankPage().run()} />
   <IslandButton icon="horizontalLine" cmd="horizontalLine" title={t().ribbon.horizontalLine} disabled={!editor} onclick={() => editor?.chain().focus().insertHorizontalLine().run()} />

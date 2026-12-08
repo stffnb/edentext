@@ -285,6 +285,21 @@ const ar: Messages = {
     hint: 'إدراج العنوان أو المؤلف أو اسم الملف؛ يتغير الحقل بتغيرها',
     fileName: 'اسم الملف',
   },
+  coverPage: {
+    title: "صفحة الغلاف",
+    hint: "ابدأ المستند بصفحة عنوان مصممة",
+    remove: "إزالة صفحة الغلاف",
+    replaces: "ستُستبدل صفحة الغلاف الحالية",
+    designs: { classic: "كلاسيكي", banner: "شريط علوي", sidebar: "شريط جانبي", minimal: "بسيط", framed: "بإطار", photo: "صورة" },
+    fields: {
+      title: "عنوان المستند",
+      subtitle: "العنوان الفرعي",
+      author: "المؤلف",
+      organisation: "الجهة",
+      summary: "ملخص قصير للمستند",
+      picture: "صورة",
+    },
+  },
   indexEntryDialog: {
     title: "مدخل الفهرس",
     term: "المدخل",

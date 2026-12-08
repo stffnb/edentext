@@ -277,6 +277,21 @@ const pl: Messages = {
     hint: 'Wstaw tytuł, autora lub nazwę pliku; pole zmienia się razem z nimi',
     fileName: 'Nazwa pliku',
   },
+  coverPage: {
+    title: "Strona tytułowa",
+    hint: "Rozpocznij dokument zaprojektowaną stroną tytułową",
+    remove: "Usuń stronę tytułową",
+    replaces: "Obecna strona tytułowa zostanie zastąpiona",
+    designs: { classic: "Klasyczna", banner: "Baner", sidebar: "Pasek boczny", minimal: "Minimalistyczna", framed: "W ramce", photo: "Zdjęcie" },
+    fields: {
+      title: "Tytuł dokumentu",
+      subtitle: "Podtytuł",
+      author: "Autor",
+      organisation: "Organizacja",
+      summary: "Krótkie streszczenie dokumentu",
+      picture: "Obraz",
+    },
+  },
   indexEntryDialog: {
     title: "Pozycja indeksu",
     term: "Pozycja",

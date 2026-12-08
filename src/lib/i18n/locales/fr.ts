@@ -269,6 +269,21 @@ const fr: Messages = {
     hint: 'Insérer le titre, l’auteur ou le nom du fichier ; le champ suit leurs changements',
     fileName: 'Nom du fichier',
   },
+  coverPage: {
+    title: "Page de garde",
+    hint: "Commencer le document par une page de titre mise en forme",
+    remove: "Supprimer la page de garde",
+    replaces: "La page de garde actuelle sera remplacée",
+    designs: { classic: "Classique", banner: "Bandeau", sidebar: "Barre latérale", minimal: "Épuré", framed: "Encadré", photo: "Photo" },
+    fields: {
+      title: "Titre du document",
+      subtitle: "Sous-titre",
+      author: "Auteur",
+      organisation: "Organisation",
+      summary: "Un bref résumé du document",
+      picture: "Image",
+    },
+  },
   indexEntryDialog: {
     title: "Entrée d'index",
     term: "Entrée",

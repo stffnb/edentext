@@ -1,5 +1,5 @@
 import { Node, mergeAttributes, type Editor } from '@tiptap/core';
-import { NodeSelection } from '@tiptap/pm/state';
+import { NodeSelection, Plugin, TextSelection } from '@tiptap/pm/state';
 
 // Inline atom for a template placeholder (LibreOffice's Insert ▸ Field ▸ Placeholder):
 // gray ‹label› text; a click selects the whole field and typing replaces it.
@@ -74,6 +74,23 @@ export const PlaceholderField = Node.create({
       Tab: () => selectAdjacentPlaceholder(this.editor, 1),
       'Shift-Tab': () => selectAdjacentPlaceholder(this.editor, -1),
     };
+  },
+
+  // Text typed over a selected field takes all of its marks, a bookmark or comment over
+  // it too: ProseMirror carries a non-inclusive mark only when the text beyond has it.
+  addProseMirrorPlugins() {
+    return [new Plugin({
+      props: {
+        handleTextInput: (view, from, to, text) => {
+          const sel = view.state.selection;
+          if (!(sel instanceof NodeSelection) || sel.node.type.name !== this.name || from !== sel.from || to !== sel.to) return false;
+          if (!sel.node.marks.some((m) => m.type.spec.inclusive === false)) return false;
+          const tr = view.state.tr.replaceWith(from, to, view.state.schema.text(text, sel.node.marks));
+          view.dispatch(tr.setSelection(TextSelection.create(tr.doc, from + text.length)).scrollIntoView());
+          return true;
+        },
+      },
+    })];
   },
 
   addCommands() {

@@ -267,6 +267,21 @@ const zhHant: Messages = {
     hint: '插入標題、作者或檔案名稱；它們變更時欄位也會跟著更新',
     fileName: '檔案名稱',
   },
+  coverPage: {
+    title: "封面",
+    hint: "用設計好的封面頁開始文件",
+    remove: "移除封面",
+    replaces: "將取代現有封面",
+    designs: { classic: "經典", banner: "橫幅", sidebar: "側邊欄", minimal: "簡約", framed: "外框", photo: "相片" },
+    fields: {
+      title: "文件標題",
+      subtitle: "副標題",
+      author: "作者",
+      organisation: "單位",
+      summary: "文件的簡短摘要",
+      picture: "圖片",
+    },
+  },
   indexEntryDialog: {
     title: "索引項目",
     term: "項目",

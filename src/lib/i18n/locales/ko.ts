@@ -267,6 +267,21 @@ const ko: Messages = {
     hint: '제목, 작성자, 파일 이름을 삽입합니다. 값이 바뀌면 필드도 바뀝니다',
     fileName: '파일 이름',
   },
+  coverPage: {
+    title: "표지",
+    hint: "디자인된 제목 페이지로 문서를 시작합니다",
+    remove: "표지 제거",
+    replaces: "현재 표지가 바뀝니다",
+    designs: { classic: "클래식", banner: "배너", sidebar: "사이드바", minimal: "미니멀", framed: "테두리", photo: "사진" },
+    fields: {
+      title: "문서 제목",
+      subtitle: "부제목",
+      author: "작성자",
+      organisation: "조직",
+      summary: "문서의 짧은 요약",
+      picture: "그림",
+    },
+  },
   indexEntryDialog: {
     title: "색인 항목",
     term: "항목",

@@ -266,6 +266,21 @@ const en = {
     hint: 'Insert the title, author or file name; it changes when they do',
     fileName: 'File name',
   },
+  coverPage: {
+    title: "Cover Page",
+    hint: "Start the document with a designed title page",
+    remove: "Remove Cover Page",
+    replaces: "Your cover page will be replaced",
+    designs: { classic: "Classic", banner: "Banner", sidebar: "Sidebar", minimal: "Minimal", framed: "Framed", photo: "Photo" },
+    fields: {
+      title: "Document title",
+      subtitle: "Subtitle",
+      author: "Author",
+      organisation: "Organisation",
+      summary: "A short summary of the document",
+      picture: "Picture",
+    },
+  },
   indexEntryDialog: {
     title: "Index Entry",
     term: "Entry",

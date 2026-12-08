@@ -265,6 +265,21 @@ const id: Messages = {
     hint: 'Sisipkan judul, penulis, atau nama berkas; bidang ikut berubah bila nilainya berubah',
     fileName: 'Nama berkas',
   },
+  coverPage: {
+    title: "Halaman Sampul",
+    hint: "Awali dokumen dengan halaman judul yang sudah didesain",
+    remove: "Hapus Halaman Sampul",
+    replaces: "Halaman sampul yang ada akan diganti",
+    designs: { classic: "Klasik", banner: "Spanduk", sidebar: "Bilah samping", minimal: "Minimalis", framed: "Berbingkai", photo: "Foto" },
+    fields: {
+      title: "Judul dokumen",
+      subtitle: "Subjudul",
+      author: "Penulis",
+      organisation: "Organisasi",
+      summary: "Ringkasan singkat dokumen",
+      picture: "Gambar",
+    },
+  },
   indexEntryDialog: {
     title: "Entri indeks",
     term: "Entri",

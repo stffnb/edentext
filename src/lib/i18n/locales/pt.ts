@@ -265,6 +265,21 @@ const pt: Messages = {
     hint: 'Inserir o título, o autor ou o nome do ficheiro; o campo acompanha as alterações',
     fileName: 'Nome do ficheiro',
   },
+  coverPage: {
+    title: "Página de rosto",
+    hint: "Começar o documento com uma página de rosto já desenhada",
+    remove: "Remover página de rosto",
+    replaces: "A página de rosto atual será substituída",
+    designs: { classic: "Clássica", banner: "Faixa", sidebar: "Barra lateral", minimal: "Simples", framed: "Com moldura", photo: "Foto" },
+    fields: {
+      title: "Título do documento",
+      subtitle: "Subtítulo",
+      author: "Autor",
+      organisation: "Organização",
+      summary: "Um breve resumo do documento",
+      picture: "Imagem",
+    },
+  },
   indexEntryDialog: {
     title: "Entrada de índice",
     term: "Entrada",

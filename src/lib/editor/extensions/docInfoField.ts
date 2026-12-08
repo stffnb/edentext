@@ -32,6 +32,11 @@ export function docInfoText(attrs: Record<string, unknown>): string {
   return shown(kind, attrs as { display?: string | null; text?: string }, attrs.locked ? null : current);
 }
 
+// The document's value of one property now, '' where none is known.
+export function docInfoValue(kind: DocInfoKind): string {
+  return current?.[kind] ?? '';
+}
+
 // Every field drawn anywhere on the page (body, open zone, a zone's plain copy) shows the
 // new values; a leaf atom's DOM is its own, so this costs no document change.
 export function setDocInfo(info: DocInfo, editor?: Editor | null): void {

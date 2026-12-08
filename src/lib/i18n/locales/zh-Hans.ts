@@ -266,6 +266,21 @@ const zhHans: Messages = {
     hint: '插入标题、作者或文件名；它们变化时域也随之更新',
     fileName: '文件名',
   },
+  coverPage: {
+    title: "封面",
+    hint: "用设计好的封面页开始文档",
+    remove: "删除封面",
+    replaces: "将替换现有封面",
+    designs: { classic: "经典", banner: "横幅", sidebar: "侧边栏", minimal: "简约", framed: "边框", photo: "照片" },
+    fields: {
+      title: "文档标题",
+      subtitle: "副标题",
+      author: "作者",
+      organisation: "单位",
+      summary: "文档的简短摘要",
+      picture: "图片",
+    },
+  },
   indexEntryDialog: {
     title: "索引项",
     term: "条目",

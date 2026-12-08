@@ -265,6 +265,21 @@ const it: Messages = {
     hint: 'Inserisci titolo, autore o nome del file; il campo si aggiorna quando cambiano',
     fileName: 'Nome del file',
   },
+  coverPage: {
+    title: "Frontespizio",
+    hint: "Inizia il documento con una pagina di titolo già impaginata",
+    remove: "Rimuovi frontespizio",
+    replaces: "Il frontespizio attuale verrà sostituito",
+    designs: { classic: "Classico", banner: "Fascia", sidebar: "Barra laterale", minimal: "Essenziale", framed: "Con cornice", photo: "Foto" },
+    fields: {
+      title: "Titolo del documento",
+      subtitle: "Sottotitolo",
+      author: "Autore",
+      organisation: "Organizzazione",
+      summary: "Un breve riassunto del documento",
+      picture: "Immagine",
+    },
+  },
   indexEntryDialog: {
     title: "Voce d'indice",
     term: "Voce",

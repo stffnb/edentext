@@ -265,6 +265,21 @@ const de: Messages = {
     hint: 'Titel, Autor oder Dateinamen einfügen; das Feld ändert sich mit ihnen',
     fileName: 'Dateiname',
   },
+  coverPage: {
+    title: "Deckblatt",
+    hint: "Das Dokument mit einer gestalteten Titelseite beginnen",
+    remove: "Deckblatt entfernen",
+    replaces: "Das vorhandene Deckblatt wird ersetzt",
+    designs: { classic: "Klassisch", banner: "Banner", sidebar: "Seitenleiste", minimal: "Schlicht", framed: "Gerahmt", photo: "Foto" },
+    fields: {
+      title: "Titel des Dokuments",
+      subtitle: "Untertitel",
+      author: "Autor",
+      organisation: "Organisation",
+      summary: "Eine kurze Zusammenfassung des Dokuments",
+      picture: "Bild",
+    },
+  },
   indexEntryDialog: {
     title: "Verzeichniseintrag",
     term: "Eintrag",

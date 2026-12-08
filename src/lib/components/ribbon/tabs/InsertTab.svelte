@@ -33,6 +33,8 @@
   import { PAGE_NUMBER_ALIGNS, insertPageField, pageNumberPreset, type PageNumberAlign } from '../../toolbar/pageNumber';
   import { readPicture } from '../../../utils/pictureData';
   import { insertPictureFromUrl } from '../../pictureFile';
+  import type { CoverGeometry } from '../../../templates/coverPages';
+  import CoverPageGallery from '../../toolbar/CoverPageGallery.svelte';
 
   let {
     editor, tick, hfActive = null, pageMargins, pageOrientation, pageFormat,
@@ -66,6 +68,12 @@
   let canBlank = $derived(tick >= 0 && !!editor?.can().insertBlankPage());
   let bmNames = $derived(tick >= 0 && editor ? bookmarkNames(editor.state.doc) : []);
   let hasRefs = $derived(tick >= 0 && !!editor && hasRefTargets(editor.state.doc));
+
+  // The page a cover is built and previewed for: this document's size and margins.
+  let coverGeometry = $derived.by((): CoverGeometry => {
+    const { w, h } = pageDimsCm(pageFormat, pageOrientation);
+    return { w, h, margins: pageMargins };
+  });
 
   let tableOpen = $state(false);
   let charOpen = $state(false);
@@ -113,6 +121,14 @@
 </script>
 
 <RibbonGroup label={t().ribbon.groups.pages}>
+  <div class="rb-menu-wrap" use:clickOutside={'coverPage'}>
+    <RibbonButton variant="big" icon="coverPage" cmd="coverPage" label={t().coverPage.title} title={hfActive ? t().toolbarExpanded.breaksNotInHf : t().coverPage.hint} caret disabled={!editor || !!hfActive} active={isMenuOpen('coverPage')} onclick={() => toggleMenu('coverPage')} />
+    {#if isMenuOpen('coverPage')}
+      <div class="ribbon-menu" use:anchored role="menu">
+        <CoverPageGallery {editor} {tick} geometry={coverGeometry} />
+      </div>
+    {/if}
+  </div>
   <RibbonButton
     variant="big"
     icon="pageBreak"
