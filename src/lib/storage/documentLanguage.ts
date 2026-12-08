@@ -14,7 +14,7 @@ export interface LanguageDef {
   label: string;
   // Dictionary assets live at public/dictionaries/<code>/<code>.{aff,dic}.
   odf: { language: string; country: string };
-  // harper.js, the grammar engine, only knows English.
+  // harper.js, the local grammar engine, only knows English; a LanguageTool server does the rest.
   grammar?: true;
   // A language the document can be in without a bundled dictionary: the picker offers
   // it so the file names its language, spell-checking simply stays off.

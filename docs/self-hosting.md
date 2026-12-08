@@ -14,7 +14,8 @@ section and field is optional; the file EdenText ships is empty and presets noth
 ```json
 {
   "ai": { "provider": "openai", "endpoint": "/ai/v1", "model": "qwen3:14b", "contextTokens": 32768, "locked": false },
-  "dictation": { "server": "/stt/v1", "model": "Systran/faster-whisper-small", "locked": false, "webSpeech": true }
+  "dictation": { "server": "/stt/v1", "model": "Systran/faster-whisper-small", "locked": false, "webSpeech": true },
+  "grammar": { "server": "/lt", "locked": false }
 }
 ```
 
@@ -28,6 +29,10 @@ section and field is optional; the file EdenText ships is empty and presets noth
   their own (not while `locked`) and the browser's recognition, with yours as the default.
   `webSpeech: false` takes the browser's off the list, which can send the audio to the
   browser maker's service. Without the file, the browser's stays on offer as before.
+- **Grammar:** `server` is a [LanguageTool](https://github.com/languagetool-org/languagetool)
+  server (its `/v2/check` is appended). Harper checks English in the browser; your server
+  checks the other languages once a user turns the grammar check on, and Settings tells
+  them their text goes there. Users may enter their own server (not while `locked`).
 - Unknown keys and values of the wrong type are ignored. The file is never stored in the
   browser; a change holds from the next start. The desktop app does not read it.
 

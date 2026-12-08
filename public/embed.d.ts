@@ -13,6 +13,14 @@ export interface EdenTextAi {
   locked?: boolean;
 }
 
+/** Presets the grammar check's LanguageTool server; the same fields as `grammar` in edentext.config.json. */
+export interface EdenTextGrammar {
+  /** A LanguageTool server's address, e.g. '/lt' behind the installation's proxy; /v2/check is appended. */
+  server?: string;
+  /** true keeps the reader from using a server of their own. */
+  locked?: boolean;
+}
+
 /** Presets the speech server for dictation; the same fields as `dictation` in edentext.config.json. */
 export interface EdenTextDictation {
   enabled?: boolean;
@@ -73,6 +81,8 @@ export interface EdenTextSettings {
    * microphone unless the constructor's options say `dictation: false`.
    */
   dictation?: boolean | EdenTextDictation;
+  /** Presets the LanguageTool server that checks grammar in languages other than English. */
+  grammar?: EdenTextGrammar;
   /**
    * New from Template shows only for an object with `items` or `builtIn: true`; false
    * hides it. Save as Template never shows, as the host keeps the files.

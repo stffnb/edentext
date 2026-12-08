@@ -33,7 +33,7 @@ name and meaning. A change that breaks this raises the protocol number in `ready
 
 | Host → editor | Fields | Reply (`response`, same `id`) |
 |---|---|---|
-| `init` | `user?`, `locale?`, `theme?`, `chrome?`, `name?`, `accent?`, `ai?`, `dictation?`, `templates?` | `ok` |
+| `init` | `user?`, `locale?`, `theme?`, `chrome?`, `name?`, `accent?`, `ai?`, `dictation?`, `grammar?`, `templates?` | `ok` |
 | `configure` | the same, at any later time | `ok` |
 | `load` | `bytes` (ArrayBuffer), `name` | `ok: false` if the reader backed out (password) |
 | `new` | `name?` | `ok` |
@@ -59,7 +59,7 @@ A failure is answered with `error: message`.
   An object presets the provider with the fields of `edentext.config.json` (`ai.md`) and
   overrides that file field by field. **`dictation`** works alike (`false` or `{ server,
   model, locked, webSpeech }`, `dictation-local.md`); the iframe gets `allow="microphone"` unless the
-  constructor's options say `dictation: false`.
+  constructor's options say `dictation: false`. **`grammar`** `{ server, locked }` presets the grammar check's LanguageTool server (`grammar.md`).
   The assistant is **on by default**, and a reader can enter any provider in the frame,
   which then receives document text: a host that must keep documents in-house sends
   `ai: false`.
@@ -110,7 +110,7 @@ gets them without further setup.
 | `name` | the host's file name, shown in the title field |
 | `accent` | `slate`, `blue`, `teal`, `green`, `violet`, `berry`, `graphite` or a `#rrggbb` colour |
 | `ai` | `false` removes the AI assistant and its settings; `true` leaves it to the reader; `{ provider, endpoint, model, contextTokens, locked }` presets it, never with a key |
-| `dictation` | `false` removes dictation; `{ server, model, locked, webSpeech }` presets its speech server and whether the browser's recognition stays on offer |
+| `dictation` | `false` removes dictation; `{ server, model, locked, webSpeech }` presets its speech server and whether the browser's recognition stays on offer; `grammar` `{ server, locked }` presets the grammar check's LanguageTool server |
 | `templates` | `{ builtIn, items }` offers New from Template: `builtIn: true` the built-in templates, `items` up to 50 of yours, each `{ id, name, description, preview }` with `url` or `bytes` + `fileName`; `false` removes it |
 
 An unknown value is ignored, so the setting keeps what it had.
