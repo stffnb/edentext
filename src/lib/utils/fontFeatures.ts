@@ -131,4 +131,4 @@ export function featuresToW14(v: unknown): W14Typography {
 
 /** The features DOCX has no element for (they stay in ODT only). */
 export const featuresBeyondDocx = (v: unknown): string[] =>
-  [...parseFeatures(v).keys()].filter((t) => !['liga', 'clig', 'hlig', 'dlig', 'calt', 'lnum', 'onum', 'pnum', 'tnum'].includes(t) && !/^ss(0[1-9]|1\d|20)$/.test(t));
+  [...parseFeatures(v).keys()].filter((t) => !['smcp', 'liga', 'clig', 'hlig', 'dlig', 'calt', 'lnum', 'onum', 'pnum', 'tnum'].includes(t) && !/^ss(0[1-9]|1\d|20)$/.test(t));

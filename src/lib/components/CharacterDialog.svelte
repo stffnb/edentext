@@ -9,6 +9,7 @@
   import ColorPicker from './ColorPicker.svelte';
   import FontSizeField from './FontSizeField.svelte';
   import BorderWidthBox from './BorderWidthBox.svelte';
+  import { featuresCss, formatFeatures, parseFeatures } from '../utils/fontFeatures';
 
   // Word's Font / LibreOffice's Character dialog: everything a run carries in one place,
   // applied live to the selection (a bare caret: to what is typed next), as the paragraph
@@ -16,7 +17,7 @@
   let { open = $bindable(false), editor, tick }: { open?: boolean; editor: Editor | null; tick: number } = $props();
 
   let dialogEl = $state<HTMLDialogElement | null>(null);
-  let pane = $state<'font' | 'position'>('font');
+  let pane = $state<'font' | 'position' | 'features'>('font');
 
   $effect(() => {
     const el = dialogEl;
@@ -51,6 +52,26 @@
   let caps = $derived(typeof ts.caps === 'string' ? ts.caps : '');
   let box = $derived.by(() => { const b = parseBorderAttr(ts.textBorder as string | null); return b && b !== 'none' ? b : null; });
   let padding = $derived(typeof ts.textBorderPadding === 'number' ? ts.textBorderPadding : 0);
+  // OpenType features (LibreOffice's Font Features dialog, Word's Advanced tab).
+  let feats = $derived(parseFeatures(ts.fontFeatures));
+  const featOn = (tag: string, byDefault = false) => (feats.get(tag) ?? (byDefault ? 1 : 0)) > 0;
+  let numberStyle = $derived(feats.get('onum') ? 'onum' : feats.get('lnum') ? 'lnum' : '');
+  let numberWidth = $derived(feats.get('tnum') ? 'tnum' : feats.get('pnum') ? 'pnum' : '');
+  const SETS = Array.from({ length: 20 }, (_, i) => `ss${String(i + 1).padStart(2, '0')}`);
+  // The selection itself where it is short, else a line that shows ligatures and figures.
+  let sample = $derived.by(() => {
+    if (!st) return '';
+    const { from, to } = st.selection;
+    const text = st.doc.textBetween(from, to, ' ').trim();
+    return text && text.length <= 60 ? text : 'fi fl ff ffi Th st — 0123456789';
+  });
+  let previewStyle = $derived([`font-family: '${font || 'Liberation Serif'}'`, featuresCss(ts.fontFeatures), kerning ? '' : 'font-kerning: none'].filter(Boolean).join('; '));
+
+  function setFeatures(change: Record<string, number | null>) {
+    const m = parseFeatures(ts.fontFeatures);
+    for (const [tag, v] of Object.entries(change)) if (v == null) m.delete(tag); else m.set(tag, v);
+    setRun({ fontFeatures: formatFeatures(m) });
+  }
 
   function chain() {
     return editor!.chain().focus();
@@ -110,6 +131,7 @@
     <div class="tabs" role="tablist">
       <button role="tab" class:active={pane === 'font'} aria-selected={pane === 'font'} onclick={() => (pane = 'font')}>{t().characterDialog.fontTab}</button>
       <button role="tab" class:active={pane === 'position'} aria-selected={pane === 'position'} onclick={() => (pane = 'position')}>{t().characterDialog.positionTab}</button>
+      <button role="tab" class:active={pane === 'features'} aria-selected={pane === 'features'} onclick={() => (pane = 'features')}>{t().characterDialog.featuresTab}</button>
     </div>
 
     <div class="panes">
@@ -193,6 +215,44 @@
           <input type="number" min="0" max="30" step="0.5" disabled={!box} value={padding} onchange={(e) => { const v = numberOf(e); if (Number.isFinite(v)) setRun({ textBorderPadding: v || null }); }} /><em>pt</em>
         </label>
       </div>
+
+      <div class="grid features" class:off={pane !== 'features'}>
+        <label class="check newline"><input type="checkbox" checked={featOn('liga', true)} onchange={(e) => setFeatures({ liga: e.currentTarget.checked ? 1 : 0 })} /><span>{t().characterDialog.featLigatures}</span></label>
+        <label class="check"><input type="checkbox" checked={featOn('dlig')} onchange={(e) => setFeatures({ dlig: e.currentTarget.checked ? 1 : null })} /><span>{t().characterDialog.featDiscretionary}</span></label>
+        <label class="check newline"><input type="checkbox" checked={featOn('calt', true)} onchange={(e) => setFeatures({ calt: e.currentTarget.checked ? 1 : 0 })} /><span>{t().characterDialog.featContextual}</span></label>
+        <label class="check"><input type="checkbox" checked={featOn('hlig')} onchange={(e) => setFeatures({ hlig: e.currentTarget.checked ? 1 : null })} /><span>{t().characterDialog.featHistorical}</span></label>
+        <label class="check newline"><input type="checkbox" checked={featOn('smcp')} onchange={(e) => setFeatures({ smcp: e.currentTarget.checked ? 1 : null })} /><span>{t().characterDialog.featSmallCaps}</span></label>
+        <label class="check"><input type="checkbox" checked={kerning} onchange={(e) => setRun({ kerning: e.currentTarget.checked ? null : false })} /><span>{t().characterDialog.kerning}</span></label>
+
+        <label class="row newline"><span>{t().characterDialog.featNumberStyle}</span>
+          <select value={numberStyle} onchange={(e) => setFeatures({ lnum: e.currentTarget.value === 'lnum' ? 1 : null, onum: e.currentTarget.value === 'onum' ? 1 : null })}>
+            <option value="">{t().characterDialog.featDefault}</option>
+            <option value="lnum">{t().characterDialog.featLining}</option>
+            <option value="onum">{t().characterDialog.featOldStyle}</option>
+          </select>
+        </label>
+        <label class="row"><span>{t().characterDialog.featNumberSpacing}</span>
+          <select value={numberWidth} onchange={(e) => setFeatures({ pnum: e.currentTarget.value === 'pnum' ? 1 : null, tnum: e.currentTarget.value === 'tnum' ? 1 : null })}>
+            <option value="">{t().characterDialog.featDefault}</option>
+            <option value="pnum">{t().characterDialog.featProportional}</option>
+            <option value="tnum">{t().characterDialog.featTabular}</option>
+          </select>
+        </label>
+
+        <fieldset class="sets">
+          <legend>{t().characterDialog.featStylisticSets}</legend>
+          {#each SETS as tag, i}
+            <label class="check"><input type="checkbox" checked={featOn(tag)} onchange={(e) => setFeatures({ [tag]: e.currentTarget.checked ? 1 : null })} /><span>{i + 1}</span></label>
+          {/each}
+        </fieldset>
+
+        <div class="preview-wrap">
+          <span class="caption">{t().characterDialog.featPreview}</span>
+          <div class="preview" dir="auto" style={previewStyle}>{sample}</div>
+          <p class="hint">{t().characterDialog.featHint}</p>
+        </div>
+        <div class="reset"><button disabled={!feats.size} onclick={() => setRun({ fontFeatures: null })}>{t().characterDialog.featReset}</button></div>
+      </div>
     </div>
 
     <div class="actions">
@@ -263,6 +323,16 @@
   /* The spin buttons stay in view, as in the other dialogs' number fields. */
   .row input::-webkit-inner-spin-button { opacity: 1; }
 
+  .sets { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(10, auto); gap: 4px 10px; border: 1px solid var(--color-border); border-radius: var(--radius); padding: 6px 10px 8px; margin: 0; }
+  .sets legend { color: var(--color-text-muted); padding: 0 4px; }
+  .preview-wrap { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; }
+  .preview-wrap .caption, .hint { color: var(--color-text-muted); }
+  .hint { margin: 0; font-size: 0.8rem; }
+  .preview { border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-page-bg, #fff); color: var(--color-page-text, #000);
+    padding: 8px 12px; font-size: 22px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 520px; }
+  .reset { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
+  .reset button { border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); color: var(--color-text); padding: 4px 12px; font: inherit; cursor: pointer; }
+  .reset button:disabled { opacity: 0.5; cursor: default; }
   .checks { display: flex; flex-wrap: wrap; gap: 6px 16px; grid-column: 1 / -1; }
   .check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 

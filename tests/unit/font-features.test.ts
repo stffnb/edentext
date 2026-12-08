@@ -6,6 +6,7 @@ import { buildOdt } from '../../src/lib/export/odt';
 import { importDocx } from '../../src/lib/import/docx';
 import { buildDocx } from '../../src/lib/export/docx';
 import { extensions } from '../../src/lib/editor/extensions';
+import { formatLosses } from '../../src/lib/export/formatLosses';
 import { featuresFromW14, featuresToW14, normalizeFeatures, splitFontName } from '../../src/lib/utils/fontFeatures';
 
 type N = { type: string; text?: string; marks?: { type: string; attrs?: Record<string, unknown> }[]; content?: N[] };
@@ -48,6 +49,10 @@ describe('OpenType features', () => {
     // states the contextual ones the font draws anyway.
     expect(ts(viaDocx, 'x')).toMatchObject({ fontFeatures: '-liga&clig&dlig&calt&onum&tnum&ss02', caps: 'smallCaps' });
     const viaOdt = importOdt(await buildOdt(importDocx(await buildDocx(docOf(['y', { fontFeatures: '-clig&hlig&lnum&pnum&ss20' }]) as never)).content as never)).content as N;
+    // The save says so where DOCX drops one, and only there.
+    expect(formatLosses(docOf(['x', { fontFeatures: all }]) as never, 'docx')).toEqual(['fontFeatures']);
+    expect(formatLosses(docOf(['x', { fontFeatures: '-liga&smcp&ss01' }]) as never, 'docx')).toEqual([]);
+    expect(formatLosses(docOf(['x', { fontFeatures: all }]) as never, 'odt')).toEqual([]);
     expect(ts(viaOdt, 'y')).toMatchObject({ fontFeatures: 'liga&-clig&hlig&lnum&pnum&ss20' });
   });
 
