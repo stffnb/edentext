@@ -2229,6 +2229,9 @@ const de: Messages = {
     protectionKept: 'In Word erlaubt diese Datei nur Lesen, Kommentieren oder das Ausfüllen von Formularen. Hier gilt diese Einschränkung nicht, beim Speichern als DOCX bleibt sie aber erhalten',
     columnsReduced: 'Abschnitte mit mehr als 8 Spalten wurden auf 8 Spalten reduziert',
     movedOutOfColumns: 'Textfelder in einem mehrspaltigen Layout wurden aus den Spalten herausgenommen',
+    commentsRemoved: 'Kommentare wurden entfernt',
+    nestedTablesFlattened: 'Tabellen in Tabellenzellen wurden durch ihren Text ersetzt',
+    sectionsMerged: 'Die Abschnitte des Dokuments wurden zusammengeführt: Alle Seiten haben die Seiteneinrichtung, Kopf- und Fußzeilen des ersten Abschnitts',
     missingFonts: (fonts) => `Diese Schriftarten sind nicht installiert und wurden durch Ersatzschriften dargestellt: ${fonts}`,
   },
   password: {
@@ -2262,7 +2265,6 @@ const de: Messages = {
     encryptionUnsupported: 'Dieses Dokument benutzt ein Verschlüsselungsverfahren, das nicht unterstützt wird.',
     unsupportedDoc: 'Das ist ein Word-97–2003-Dokument (.doc), ein altes Format, das der Editor nicht öffnen kann. Am besten in Word oder LibreOffice öffnen, als .docx oder .odt speichern und dann diese Datei hier öffnen.',
     unsupportedOffice: 'Das ist eine ältere Microsoft-Office-Datei und kein Textdokument im Format .odt oder .docx, deshalb kann der Editor sie nicht öffnen.',
-    unsupportedRtf: 'Das ist ein RTF-Dokument, das der Editor nicht öffnen kann. Am besten in Word oder LibreOffice öffnen, als .docx oder .odt speichern und dann diese Datei hier öffnen.',
     unsupportedPdf: 'Das ist ein PDF, das der Editor nicht öffnen kann. Den Text können Sie in einem PDF-Viewer kopieren und in ein Dokument einfügen.',
     unsupportedFodt: 'Das ist eine flache OpenDocument-Datei (.fodt), die der Editor nicht öffnen kann. Am besten in LibreOffice öffnen, als .odt speichern und dann diese Datei hier öffnen.',
   },

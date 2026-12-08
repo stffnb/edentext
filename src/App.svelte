@@ -1295,6 +1295,7 @@
     let isDocx = name.endsWith('.docx') || name.endsWith('.dotx');
     // A file in a format neither importer reads is named as what it is, not as a broken package.
     const unsupported = unsupportedType(bytes, name);
+    if (unsupported === 'rtf') return { result: (await import('./lib/import/rtf')).importRtf(bytes), isDocx: false, isRtf: true };
     if (unsupported && !textFormatOf(unsupported)) throw unsupportedError(unsupported as Parameters<typeof unsupportedError>[0]);
     // Pre-decode any images in a format the browser can't render (TIFF, …) to PNG.
     // Lazy: the decoder loads only when such an image is present, else this is a no-op.
@@ -1304,10 +1305,10 @@
     // a file that is neither reports the error for the extension it carries.
     const [{ importOdt }, { importDocx }] = await Promise.all([import('./lib/import/odt'), import('./lib/import/docx')]);
     try {
-      return { result: isDocx ? importDocx(bytes, converted) : importOdt(bytes, converted), isDocx };
+      return { result: isDocx ? importDocx(bytes, converted) : importOdt(bytes, converted), isDocx, isRtf: false };
     } catch (err) {
       try {
-        return { result: isDocx ? importOdt(bytes, converted) : importDocx(bytes, converted), isDocx: !isDocx };
+        return { result: isDocx ? importOdt(bytes, converted) : importDocx(bytes, converted), isDocx: !isDocx, isRtf: false };
       } catch { throw err; }
     }
   }
@@ -1404,7 +1405,7 @@
       const isTemplate = templateName !== undefined || name.endsWith('.ott') || name.endsWith('.dotx');
       const textFormat = textFormatOf(unsupportedType(bytes, name));
       if (textFormat) return await applyTextFile(bytes, textFormat, sourceName ?? '', !host && !asked);
-      const { result, isDocx } = await importBytes(bytes, name);
+      const { result, isDocx, isRtf } = await importBytes(bytes, name);
       const { content, error: bodyError } = repairContent(result.content, editor.schema);
       const zoneErrors: string[] = [];
       Object.assign(result, repairZones(result, zoneErrors));
@@ -1465,7 +1466,10 @@
       headerEvenDoc = result.headerEven;
       footerEvenDoc = result.footerEven;
       extraHfSections = (result.hfSections ?? []).slice(1);
-      fileHandle = isTemplate ? null : handle;
+      // An RTF file is read, never written back: like a template, it binds no file and
+      // the first Save asks for ODT or DOCX.
+      const unbound = isTemplate || isRtf;
+      fileHandle = unbound ? null : handle;
       documentFormat = isDocx ? 'docx' : 'odt';
       // The file's password belongs to the document once it is actually the open one,
       // and an unprotected file drops the previous document's.
@@ -1473,9 +1477,9 @@
       passwordLost = false;
       // The document as opened is what its file holds — a template's is the new
       // document's own, which is nowhere yet.
-      documentHasFile = !isTemplate;
+      documentHasFile = !unbound;
       markSaved();
-      if (sourceName) recentFiles = await rememberRecentFile(sourceName, isTemplate ? null : handle);
+      if (sourceName) recentFiles = await rememberRecentFile(sourceName, unbound ? null : handle);
       await bindFile();
 
       // Warn about fonts the document uses but the browser can't render, so text

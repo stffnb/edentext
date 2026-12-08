@@ -2222,6 +2222,9 @@ const zhHant: Messages = {
     protectionKept: '此檔案在 Word 中僅允許閱讀、註解或填寫表單。此限制在這裡不生效，但儲存為 DOCX 時會保留',
     columnsReduced: '超過 8 欄的節已減為 8 欄',
     movedOutOfColumns: '多欄版面中的文字方塊已移出欄',
+    commentsRemoved: '註解已移除',
+    nestedTablesFlattened: '表格儲存格中的表格已改為其文字',
+    sectionsMerged: '文件的各節已合併：所有頁面都使用第一節的版面設定、頁首和頁尾',
     missingFonts: (fonts: string) => `下列字型未安裝，已以替代字型顯示：${fonts}`,
   },
   password: {
@@ -2255,7 +2258,6 @@ const zhHant: Messages = {
     encryptionUnsupported: '此文件使用了不支援的加密方式。',
     unsupportedDoc: '這是 Word 97–2003 文件（.doc），編輯器無法開啟這種舊格式。請在 Word 或 LibreOffice 中開啟，另存為 .docx 或 .odt，再在這裡開啟那個檔案。',
     unsupportedOffice: '這是較舊的 Microsoft Office 檔案，不是 .odt 或 .docx 格式的文字文件，因此編輯器無法開啟。',
-    unsupportedRtf: '這是 RTF 文件，編輯器無法開啟。請在 Word 或 LibreOffice 中開啟，另存為 .docx 或 .odt，再在這裡開啟那個檔案。',
     unsupportedPdf: '這是 PDF 檔案，編輯器無法開啟。如需其中的文字，請在 PDF 閱讀器中複製，再貼到文件裡。',
     unsupportedFodt: '這是平面 OpenDocument 檔案（.fodt），編輯器無法開啟。請在 LibreOffice 中開啟，另存為 .odt，再在這裡開啟那個檔案。',
   },

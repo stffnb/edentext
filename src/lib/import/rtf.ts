@@ -1,0 +1,1105 @@
+// Rich Text Format read into the editor's model: paragraphs, styles, character formatting,
+// lists, tables, pictures, links, notes, headers and footers and the page. DOM-free, one pass
+// over the control words (docs/architecture/text-formats.md, Opening RTF).
+
+import en from '../i18n/locales/en';
+import { builtinStyleSheet, resolveStyle, DEFAULT_STYLE, type StyleSheet, type TextProps } from '../styles/styleSheet';
+import { MAX_HEADING_LEVEL } from '../styles/headings';
+import { formatTabStops, type TabStop, type TabAlign } from '../editor/extensions/tabStops';
+import { bulletCharAttr, bulletCharFromDocx } from '../utils/bulletListTypes';
+import { childCycle, numAffixAttrs, orderedTypeAttrAt, orderedTypeFromFormat, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
+import { atLeastValue } from '../utils/lineSpacing';
+import { bytesToBase64, placeholderImage } from './imageFormats';
+import { wmfToSvg } from './wmf';
+import { emfToSvg } from './emf';
+import { groupEnd } from '../editor/wordPaste';
+import { pageFormatOf } from '../storage/pageFormat';
+import { EMPTY_PAGE_DECOR } from '../storage/pageDecor';
+import { DEFAULT_LINE_NUMBERING } from '../storage/lineNumbering';
+import { DEFAULT_LINE_GRID } from '../storage/lineGrid';
+import { DEFAULT_PAGE_NUMBERING } from '../storage/pageNumbering';
+import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
+import { DEFAULT_NOTE_SETTINGS } from '../storage/noteSettings';
+import { EMPTY_DOC_PROPERTIES, type DocProperties } from '../storage/docProperties';
+import { EMPTY_HF_SET, type HfDoc } from '../storage/headerFooter';
+import type { OdtImportResult } from './odt';
+
+type Json = { type: string; attrs?: Record<string, unknown>; content?: Json[]; marks?: Json[]; text?: string };
+
+const TWIPS_PER_CM = 1440 / 2.54;
+const cm = (twips: number) => Math.round((twips / TWIPS_PER_CM) * 100) / 100;
+const pt = (twips: number) => Math.round((twips / 20) * 100) / 100;
+const px = (twips: number) => Math.max(1, Math.round(twips / 15));
+
+// \fcharset → the code page its bytes are in.
+const CHARSET_CP: Record<number, string> = {
+  77: 'macintosh', 128: 'shift_jis', 129: 'euc-kr', 134: 'gbk', 136: 'big5', 161: 'windows-1253', 162: 'windows-1254',
+  163: 'windows-1258', 177: 'windows-1255', 178: 'windows-1256', 186: 'windows-1257', 204: 'windows-1251',
+  222: 'windows-874', 238: 'windows-1250',
+};
+const CODEPAGE: Record<number, string> = { 437: 'ibm866', 850: 'ibm866', 932: 'shift_jis', 936: 'gbk', 949: 'euc-kr', 950: 'big5', 10000: 'macintosh', 65001: 'utf-8' };
+const cpLabel = (n: number) => CODEPAGE[n] ?? (n >= 874 && n <= 1258 ? `windows-${n}` : 'windows-1252');
+
+const decoders = new Map<string, TextDecoder>();
+function decode(bytes: number[], label: string): string {
+  let d = decoders.get(label);
+  if (!d) {
+    try { d = new TextDecoder(label); } catch { d = new TextDecoder('windows-1252'); }
+    decoders.set(label, d);
+  }
+  return d.decode(new Uint8Array(bytes));
+}
+
+// The metric twins the editor renders for the Office faces: one family to compare.
+const TWIN: Record<string, string> = { arial: 'liberation sans', 'times new roman': 'liberation serif', 'courier new': 'liberation mono' };
+const sameFont = (a?: string, b?: string) => {
+  const k = (s?: string) => { const l = (s ?? '').trim().toLowerCase(); return TWIN[l] ?? l; };
+  return k(a) === k(b);
+};
+
+type Underline = 'single' | 'double' | 'dotted' | 'dashed' | 'wavy';
+interface Chars {
+  b: boolean; i: boolean; ul: Underline | null; strike: 0 | 1 | 2; vert: 'super' | 'sub' | null;
+  f: number; fs: number; cf: number; hl: number; caps: 'uppercase' | 'smallCaps' | null; v: boolean; up: number; expnd: number;
+}
+interface Pn { level: number; bullet: boolean; fmt: string; start: number; before: string; after: string; font: number }
+interface Para {
+  align: string | null; li: number; ri: number; fi: number; sb: number; sa: number; sl: number; slmult: boolean;
+  pagebb: boolean; keepn: boolean; keep: boolean; rtl: boolean; cbpat: number; intbl: boolean;
+  ls: number; ilvl: number; s: number; tabs: TabStop[]; tabAlign: TabAlign; tabLeader: string | null; pn: Pn | null;
+}
+const plainChars = (f: number): Chars => ({ b: false, i: false, ul: null, strike: 0, vert: null, f, fs: 24, cf: 0, hl: 0, caps: null, v: false, up: 0, expnd: 0 });
+const plainPara = (): Para => ({
+  align: null, li: 0, ri: 0, fi: 0, sb: 0, sa: 0, sl: 0, slmult: false, pagebb: false, keepn: false, keep: false, rtl: false,
+  cbpat: 0, intbl: false, ls: 0, ilvl: 0, s: 0, tabs: [], tabAlign: 'left', tabLeader: null, pn: null,
+});
+
+type Dest = 'body' | 'skip' | 'fonttbl' | 'stylesheet' | 'listtable' | 'leveltext' | 'listoverride'
+  | 'pict' | 'fldinst' | 'info' | 'collect';
+
+interface Field { instr: string }
+interface Group {
+  dest: Dest; chars: Chars; para: Para; uc: number; sink: Sink; link: string | null; field: Field | null;
+  // What a destination collects its text into, and what runs when its group closes.
+  collect?: { text: string }; close?: () => void;
+}
+
+interface ListLevel { nfc: number; start: number; text: number[]; font: number }
+interface ListRef { key: string; level: number; bullet: boolean; fmt: string; start: number; prefix: string; suffix: string; char: string | null }
+type Entry = { node: Json; list?: ListRef; inCell?: boolean } | { table: Json };
+interface CellDef { right: number; vmerge: 'first' | 'cont' | null; hmerge: 'first' | 'cont' | null; bg: number; valign: string | null }
+
+const NFC_FORMAT: Record<number, string> = { 0: '1', 1: 'I', 2: 'i', 3: 'A', 4: 'a', 22: '1' };
+
+// What one stretch of the document collects: the body, a header or footer zone, a note.
+class Sink {
+  entries: Entry[] = [];
+  inline: Json[] = [];
+  rows: { cells: Entry[][]; defs: CellDef[] }[] = [];
+  cells: Entry[][] = [];
+  cell: Entry[] = [];
+  breakNext = false;
+  started = false;
+  // A note's text, which is measured against the notes' 10pt.
+  note = false;
+}
+
+class Reader {
+  private src: string;
+  private pos = 0;
+  private stack: Group[] = [];
+  private g: Group;
+  private bytes: number[] = [];
+  private skipChars = 0;
+  private ansiCp = 'windows-1252';
+  private deff = 0;
+  fonts = new Map<number, { name: string; charset: number }>();
+  colors: (string | null)[] = [];
+  styles = new Map<number, { name: string; chars: Chars; para: Para }>();
+  private lists = new Map<number, ListLevel[]>();
+  private overrides = new Map<number, number>();
+  private rowDefs: CellDef[] = [];
+  private cellDef: Omit<CellDef, 'right'> = { vmerge: null, hmerge: null, bg: 0, valign: null };
+  private openBookmarks: string[] = [];
+  private listEnds = new Map<string, number>();
+  body = new Sink();
+  zones: Partial<Record<'header' | 'footer' | 'headerFirst' | 'footerFirst' | 'headerEven' | 'footerEven', Sink>> = {};
+  notes: { id: string; kind: 'footnote' | 'endnote'; sink: Sink }[] = [];
+  page: Record<string, number> = {};
+  landscape = false;
+  titlePage = false;
+  facing = false;
+  props: DocProperties = { ...EMPTY_DOC_PROPERTIES };
+  warnings = new Set<string>();
+  sheet: StyleSheet = builtinStyleSheet();
+  private sectBreak = true;
+  private sections = 0;
+  private fontName = '';
+  private defaultsSet = false;
+  private pendingSect = false;
+
+  constructor(src: string) {
+    this.src = src;
+    this.g = { dest: 'body', chars: plainChars(0), para: plainPara(), uc: 1, sink: this.body, link: null, field: null };
+  }
+
+  // ---- tokens --------------------------------------------------------------
+
+  run(): void {
+    const s = this.src;
+    while (this.pos < s.length) {
+      const c = s[this.pos++];
+      if (c === '{') { this.flush(); this.skipChars = 0; this.push(); this.fresh = true; }
+      else if (c === '}') { this.flush(); this.skipChars = 0; this.pop(); this.fresh = false; }
+      else if (c === '\\') this.control();
+      else if (c === '\r' || c === '\n') continue;
+      else if (this.skipChars > 0) this.skipChars--;
+      else { this.fresh = false; this.byte(c.charCodeAt(0)); }
+    }
+    this.flush();
+    while (this.stack.length) this.pop();
+    // Text after the last \par is a paragraph of its own.
+    if (this.body.inline.length) this.endParaIn(this.body, this.g.para);
+    this.closeTable(this.body);
+  }
+
+  private push(): void {
+    this.stack.push(this.g);
+    // A nested group adds to what its destination collects, but its end closes nothing.
+    this.g = { ...this.g, chars: { ...this.g.chars }, para: { ...this.g.para, tabs: [...this.g.para.tabs] }, close: undefined };
+  }
+
+  private pop(): void {
+    const closing = this.g;
+    const outer = this.stack.pop();
+    if (!outer) return;
+    closing.close?.();
+    this.g = outer;
+  }
+
+  // A group no part of the model reads: jumped over whole, \bin data included.
+  private skipGroup(): void {
+    const s = this.src;
+    let depth = 1;
+    while (this.pos < s.length && depth > 0) {
+      const c = s[this.pos++];
+      if (c === '{') depth++;
+      else if (c === '}') depth--;
+      else if (c === '\\') {
+        const m = /^bin(\d+) ?/.exec(s.slice(this.pos, this.pos + 16));
+        if (m) this.pos += m[0].length + Number(m[1]);
+        else this.pos++;
+      }
+    }
+    this.g = this.stack.pop()!;
+  }
+
+  private control(): void {
+    const s = this.src;
+    const c = s[this.pos];
+    if (c === undefined) return;
+    // A word right after `{` (or `{\\*`) names the group's destination.
+    const opening = this.fresh;
+    if (c !== '*') this.fresh = false;
+    if (!/[a-zA-Z]/.test(c)) {
+      this.pos++;
+      if (c === "'") {
+        const b = parseInt(s.slice(this.pos, this.pos + 2), 16);
+        this.pos += 2;
+        if (this.skipChars > 0) { this.skipChars--; return; }
+        if (Number.isFinite(b)) this.byte(b, true);
+        return;
+      }
+      if (this.skipChars > 0) { this.skipChars--; return; }
+      switch (c) {
+        case '\\': case '{': case '}': this.byte(c.charCodeAt(0), true); return;
+        case '~': this.text('\u00a0'); return;
+        case '-': this.text('\u00ad'); return;
+        case '_': this.text('\u2011'); return;
+        case '*': this.star = true; return;
+        case '\r': case '\n': this.word('par', null, false); return;
+      }
+      return;
+    }
+    const m = /^([a-zA-Z]{1,32})(-?\d{1,10})? ?/.exec(s.slice(this.pos, this.pos + 48))!;
+    this.pos += m[0].length;
+    const name = m[1];
+    const param = m[2] != null ? Number(m[2]) : null;
+    if (name === 'bin') { this.pict(s.slice(this.pos, this.pos + (param ?? 0))); this.pos += param ?? 0; return; }
+    if (this.skipChars > 0 && name !== 'u') { this.skipChars--; return; }
+    this.word(name, param, opening);
+  }
+
+  private star = false;
+  private fresh = false;
+
+  private byte(b: number, escaped = false): void {
+    const dest = this.g.dest;
+    if (dest === 'pict') { if (!escaped) this.pictHex += String.fromCharCode(b); return; }
+    if (dest === 'leveltext') { this.levelText?.push(b); return; }
+    // Collected until the next control word or brace and decoded as one run.
+    this.bytes.push(b);
+  }
+
+  private codePage(): string {
+    const font = this.fonts.get(this.g.chars.f);
+    return (font && CHARSET_CP[font.charset]) || this.ansiCp;
+  }
+
+  private flush(): void {
+    if (!this.bytes.length) return;
+    const bytes = this.bytes;
+    this.bytes = [];
+    const font = this.fonts.get(this.g.chars.f);
+    if (font?.charset === 2 && this.g.dest === 'body') {
+      this.text(bytes.map((b) => bulletCharFromDocx(String.fromCharCode(0xf000 | b), font.name) ?? String.fromCharCode(b)).join(''));
+    } else this.text(decode(bytes, this.codePage()));
+  }
+
+  private text(t: string): void {
+    this.flush();
+    const g = this.g;
+    switch (g.dest) {
+      case 'body': this.addText(t); break;
+      case 'leveltext': for (const ch of t) this.levelText?.push(ch.charCodeAt(0)); break;
+      case 'skip': case 'pict': break;
+      case 'fonttbl':
+        // A font's name runs to its `;`, in a group of its own or not.
+        for (const ch of t) {
+          if (ch !== ';') { this.fontName += ch; continue; }
+          this.fonts.set(this.fontId, { name: this.fontName.trim(), charset: this.fontCharset });
+          this.fontName = '';
+        }
+        break;
+      default: if (g.collect) g.collect.text += t;
+    }
+  }
+
+  // ---- control words -------------------------------------------------------
+
+  private word(name: string, param: number | null, opening: boolean): void {
+    const starred = this.star;
+    this.star = false;
+    if (this.bytes.length) this.flush();
+    // A destination opens its group; an unknown one marked \* is skipped.
+    if (opening && this.stack.length && this.destination(name, starred)) return;
+    const g = this.g;
+    const c = g.chars;
+    const p = g.para;
+    const on = param !== 0;
+    const n = param ?? 0;
+    if (g.dest !== 'body' && STRUCTURAL.has(name)) return;
+    if (g.dest === 'pict') { this.pictWord(name, n); return; }
+    if (g.dest === 'listtable') { this.listWord(name, n); }
+    if (g.dest === 'listoverride') {
+      if (name === 'listid') this.overrideList = n;
+      else if (name === 'ls') this.overrides.set(n, this.overrideList);
+      return;
+    }
+    if (g.dest === 'fonttbl') {
+      if (name === 'f') { this.fontId = n; this.fontCharset = 0; this.fontName = ''; }
+      else if (name === 'fcharset') this.fontCharset = n;
+      return;
+    }
+    switch (name) {
+      // document
+      case 'ansicpg': this.ansiCp = cpLabel(n); return;
+      case 'mac': this.ansiCp = 'macintosh'; return;
+      case 'deff': this.deff = n; g.chars.f = n; return;
+      case 'paperw': case 'paperh': case 'margl': case 'margr': case 'margt': case 'margb': case 'headery': case 'footery':
+        this.page[name] = n; return;
+      case 'pgwsxn': case 'pghsxn': case 'marglsxn': case 'margrsxn': case 'margtsxn': case 'margbsxn':
+        if (!this.body.started) this.page[name.replace(/sxn$/, '').replace(/^pgw$/, 'paperw').replace(/^pgh$/, 'paperh')] = n;
+        return;
+      case 'landscape': this.landscape = true; return;
+      case 'lndscpsxn': if (!this.body.started) this.landscape = true; return;
+      case 'titlepg': this.titlePage = true; return;
+      case 'facingp': this.facing = true; return;
+      case 'uc': g.uc = n; return;
+      case 'u': {
+        if (this.skipChars > 0) this.skipChars = 0;
+        this.text(String.fromCharCode(n < 0 ? n + 65536 : n));
+        this.skipChars = g.uc;
+        return;
+      }
+      // sections
+      case 'sect': this.endPara(true); this.pendingSect = true; this.sections++; return;
+      case 'sectd': this.sectBreak = true; return;
+      case 'sbknone': this.sectBreak = false; return;
+      case 'sbkpage': case 'sbkodd': case 'sbkeven': case 'sbkcol': this.sectBreak = true; return;
+      // paragraphs
+      case 'pard': g.para = { ...plainPara(), pn: null }; return;
+      case 'par': this.endPara(false); return;
+      case 'page': this.pageBreak(); return;
+      case 'line': this.inline({ type: 'hardBreak' }); return;
+      case 'tab': this.addText('\t'); return;
+      case 'ql': p.align = null; return;
+      case 'qc': p.align = 'center'; return;
+      case 'qr': p.align = 'right'; return;
+      case 'qj': case 'qd': p.align = 'justify'; return;
+      case 'li': case 'lin': p.li = n; return;
+      case 'ri': case 'rin': p.ri = n; return;
+      case 'fi': p.fi = n; return;
+      case 'sb': p.sb = n; return;
+      case 'sa': p.sa = n; return;
+      case 'sl': p.sl = n; return;
+      case 'slmult': p.slmult = on; return;
+      case 'pagebb': p.pagebb = on; return;
+      case 'keepn': p.keepn = on; return;
+      case 'keep': p.keep = on; return;
+      case 'rtlpar': p.rtl = true; return;
+      case 'ltrpar': p.rtl = false; return;
+      case 'cbpat': p.cbpat = n; return;
+      case 'intbl': p.intbl = true; return;
+      case 'itap': p.intbl = n > 0; if (n > 1) this.warnings.add(en.importWarn.nestedTablesFlattened); return;
+      case 's': p.s = n; if (g.dest === 'stylesheet') this.styleId = n; return;
+      case 'ls': p.ls = n; return;
+      case 'ilvl': p.ilvl = n; return;
+      case 'tqr': p.tabAlign = 'right'; return;
+      case 'tqc': p.tabAlign = 'center'; return;
+      case 'tqdec': p.tabAlign = 'decimal'; return;
+      case 'tldot': p.tabLeader = '.'; return;
+      case 'tlhyph': p.tabLeader = '-'; return;
+      case 'tlul': case 'tlth': p.tabLeader = '_'; return;
+      case 'tlmdot': p.tabLeader = '\u00b7'; return;
+      case 'tx': case 'tb':
+        p.tabs.push({ pos: cm(n), align: p.tabAlign, leader: p.tabLeader });
+        p.tabAlign = 'left'; p.tabLeader = null;
+        return;
+      // characters
+      case 'plain': g.chars = plainChars(this.deff); return;
+      case 'b': c.b = on; return;
+      case 'i': c.i = on; return;
+      case 'ul': c.ul = on ? 'single' : null; return;
+      case 'ulw': case 'ulth': case 'ulthd': c.ul = on ? 'single' : null; return;
+      case 'uldb': c.ul = on ? 'double' : null; return;
+      case 'uld': case 'ulthdash': c.ul = on ? 'dotted' : null; return;
+      case 'uldash': case 'uldashd': case 'uldashdd': case 'ulldash': case 'ulthldash': c.ul = on ? 'dashed' : null; return;
+      case 'ulwave': case 'ulhwave': case 'ululdbwave': c.ul = on ? 'wavy' : null; return;
+      case 'ulnone': c.ul = null; return;
+      case 'strike': c.strike = on ? 1 : 0; return;
+      case 'striked': c.strike = on ? 2 : 0; return;
+      case 'super': c.vert = 'super'; return;
+      case 'sub': c.vert = 'sub'; return;
+      case 'nosupersub': c.vert = null; return;
+      case 'up': c.up = n / 2; return;
+      case 'dn': c.up = -n / 2; return;
+      case 'f': c.f = n; return;
+      case 'fs': c.fs = n || 24; return;
+      case 'cf': c.cf = n; return;
+      case 'highlight': case 'chcbpat': c.hl = n; return;
+      case 'caps': c.caps = on ? 'uppercase' : null; return;
+      case 'scaps': c.caps = on ? 'smallCaps' : null; return;
+      case 'v': c.v = on; return;
+      case 'expndtw': c.expnd = n / 20; return;
+      case 'expnd': c.expnd = n / 4; return;
+      // special characters
+      case 'emdash': this.text('\u2014'); return;
+      case 'endash': this.text('\u2013'); return;
+      case 'bullet': this.text('\u2022'); return;
+      case 'lquote': this.text('\u2018'); return;
+      case 'rquote': this.text('\u2019'); return;
+      case 'ldblquote': this.text('\u201c'); return;
+      case 'rdblquote': this.text('\u201d'); return;
+      case 'emspace': this.text('\u2003'); return;
+      case 'enspace': this.text('\u2002'); return;
+      case 'qmspace': this.text('\u2005'); return;
+      case 'zwj': this.text('\u200d'); return;
+      case 'zwnj': this.text('\u200c'); return;
+      case 'chpgn': this.inline({ type: 'pageNumber' }); return;
+      // tables
+      case 'trowd': this.rowDefs = []; this.cellDef = { vmerge: null, hmerge: null, bg: 0, valign: null }; return;
+      case 'clvmgf': this.cellDef.vmerge = 'first'; return;
+      case 'clvmrg': this.cellDef.vmerge = 'cont'; return;
+      case 'clmgf': this.cellDef.hmerge = 'first'; return;
+      case 'clmrg': this.cellDef.hmerge = 'cont'; return;
+      case 'clcbpat': this.cellDef.bg = n; return;
+      case 'clvertalc': this.cellDef.valign = 'middle'; return;
+      case 'clvertalb': this.cellDef.valign = 'bottom'; return;
+      case 'cellx': this.rowDefs.push({ right: n, ...this.cellDef }); this.cellDef = { vmerge: null, hmerge: null, bg: 0, valign: null }; return;
+      case 'cell': case 'nestcell': this.endCell(name === 'nestcell'); return;
+      case 'row': this.endRow(); return;
+      // old-style numbering (Word 6/95), in a paragraph's \pn group
+      case 'pnlvlblt': this.pn().bullet = true; this.pn().level = 0; return;
+      case 'pnlvlbody': this.pn().bullet = false; this.pn().level = 0; return;
+      case 'pnlvl': this.pn().level = Math.max(0, n - 1); return;
+      case 'pndec': this.pn().fmt = '1'; return;
+      case 'pnucrm': this.pn().fmt = 'I'; return;
+      case 'pnlcrm': this.pn().fmt = 'i'; return;
+      case 'pnucltr': this.pn().fmt = 'A'; return;
+      case 'pnlcltr': this.pn().fmt = 'a'; return;
+      case 'pnstart': this.pn().start = n; return;
+      case 'pnf': this.pn().font = n; return;
+      case 'chftn': return;
+    }
+  }
+
+  private pn(): Pn {
+    const p = this.g.para;
+    p.pn ??= { level: 0, bullet: false, fmt: '1', start: 1, before: '', after: '', font: -1 };
+    return p.pn;
+  }
+
+  // ---- destinations --------------------------------------------------------
+
+  private fontId = 0;
+  private fontCharset = 0;
+  private styleId = 0;
+  private overrideList = 0;
+  private levelText: number[] | null = null;
+  private level: ListLevel | null = null;
+  private listLevels: ListLevel[] | null = null;
+
+  private open(dest: Dest, close?: () => void, collect = false): void {
+    this.g.dest = dest;
+    if (collect) this.g.collect = { text: '' };
+    if (close) this.g.close = close;
+  }
+
+  private skip(): void {
+    this.g.dest = 'skip';
+    this.skipGroup();
+  }
+
+  private destination(name: string, starred: boolean): boolean {
+    const g = this.g;
+    const parent = this.stack[this.stack.length - 1].dest;
+    switch (name) {
+      case 'fonttbl': this.open('fonttbl'); this.fontName = ''; return true;
+      case 'colortbl': {
+        // Each `;` ends a colour; one without values, the first, is "automatic".
+        const end = this.src.indexOf('}', this.pos);
+        for (const entry of this.src.slice(this.pos, end < 0 ? undefined : end).split(';').slice(0, -1)) {
+          const v = (k: string) => Number(new RegExp(`\\\\${k}(\\d+)`).exec(entry)?.[1] ?? NaN);
+          const rgb = [v('red'), v('green'), v('blue')];
+          this.colors.push(rgb.some(Number.isFinite)
+            ? `#${rgb.map((x) => (Number.isFinite(x) ? Math.min(255, x) : 0).toString(16).padStart(2, '0')).join('').toUpperCase()}` : null);
+        }
+        this.skip();
+        return true;
+      }
+      case 'stylesheet': this.open('stylesheet'); return true;
+      case 'listtable': this.open('listtable'); return true;
+      case 'listoverridetable': this.open('listoverride'); return true;
+      case 'info': this.open('info'); return true;
+      case 'title': case 'subject': case 'author': case 'keywords': case 'doccomm':
+        if (g.dest !== 'info') break;
+        this.open('collect', () => {
+          const key = name === 'doccomm' ? 'description' : name;
+          (this.props as unknown as Record<string, string>)[key] = (this.g.collect?.text ?? '').trim();
+        }, true);
+        return true;
+      case 'pict':
+        if (g.dest === 'body') this.openPict();
+        else this.skip();
+        return true;
+      case 'shppict': case 'shprslt': case 'result': case 'shp':
+        if (g.dest !== 'body') break;
+        return true;
+      case 'object': this.warnings.add(en.importWarn.objectsAsPictures); return true;
+      case 'shpinst': {
+        // A drawing; its picture or text is in the \shprslt after it, if anything.
+        const close = groupEnd(this.src, this.src.lastIndexOf('{', this.pos));
+        if (!/^\s*\{\\shprslt/.test(this.src.slice(close, close + 32))) this.warnings.add(en.importWarn.drawingsRemoved);
+        this.skip();
+        return true;
+      }
+      case 'field': g.field = { instr: '' }; return true;
+      case 'fldinst': {
+        const field = g.field;
+        this.open('fldinst', () => { if (field) field.instr += this.g.collect?.text ?? ''; }, true);
+        return true;
+      }
+      case 'fldrslt': this.openResult(); return true;
+      case 'bkmkstart': case 'bkmkend':
+        this.open('collect', () => {
+          const bm = (this.g.collect?.text ?? '').trim();
+          if (!bm) return;
+          if (name === 'bkmkstart') { if (!this.openBookmarks.includes(bm)) this.openBookmarks = [...this.openBookmarks, bm]; }
+          else this.openBookmarks = this.openBookmarks.filter((b) => b !== bm);
+        }, true);
+        return true;
+      case 'header': case 'headerr': case 'footer': case 'footerr': case 'headerl': case 'footerl': case 'headerf': case 'footerf': {
+        // A later section's zones: the editor keeps the first section's.
+        if (this.sections) { this.skip(); return true; }
+        const zone = ({ header: 'header', headerr: 'header', footer: 'footer', footerr: 'footer', headerl: 'headerEven', footerl: 'footerEven', headerf: 'headerFirst', footerf: 'footerFirst' } as const)[name];
+        const sink = new Sink();
+        this.zones[zone] = sink;
+        this.openSink(sink);
+        return true;
+      }
+      case 'footnote': {
+        if (g.dest !== 'body') { this.skip(); return true; }
+        const id = `rtf${this.notes.length + 1}`;
+        const kind = /^\s*\\ftnalt(?![a-z])/.test(this.src.slice(this.pos, this.pos + 16)) ? 'endnote' : 'footnote';
+        const sink = new Sink();
+        sink.note = true;
+        this.notes.push({ id, kind, sink });
+        this.inline({ type: 'noteRef', attrs: { id, kind } });
+        this.openSink(sink);
+        return true;
+      }
+      case 'annotation':
+        this.warnings.add(en.importWarn.commentsRemoved);
+        this.skip();
+        return true;
+      case 'pn': {
+        // The paragraph's numbering, set on the group the \pn group sits in.
+        const pn = this.pn();
+        this.stack[this.stack.length - 1].para.pn = pn;
+        return true;
+      }
+      case 'pntxtb': case 'pntxta': {
+        const pn = this.pn();
+        this.open('collect', () => { const t = this.g.collect?.text ?? ''; if (name === 'pntxtb') pn.before = t; else pn.after = t; }, true);
+        return true;
+      }
+      case 'list': {
+        if (g.dest !== 'listtable') break;
+        const levels: ListLevel[] = [];
+        this.listLevels = levels;
+        g.close = () => this.lists.set(this.listId, levels);
+        return true;
+      }
+      case 'listlevel':
+        if (g.dest !== 'listtable' || !this.listLevels) break;
+        this.level = { nfc: 0, start: 1, text: [], font: -1 };
+        this.listLevels.push(this.level);
+        return true;
+      case 'leveltext':
+        if (!this.level) break;
+        this.levelText = this.level.text;
+        this.open('leveltext');
+        return true;
+      case 'listoverride': return g.dest === 'listoverride';
+    }
+    if (g.dest === 'stylesheet' && parent === 'stylesheet') {
+      // A character, section or table style: the model reads paragraph styles only.
+      if (starred || name === 'cs' || name === 'ds' || name === 'ts' || name === 'tsrowd') { this.skip(); return true; }
+      this.openStyle();
+      return false;
+    }
+    if (starred || SKIPPED.has(name)) { this.skip(); return true; }
+    return false;
+  }
+
+  private listId = 0;
+
+  private listWord(name: string, n: number): void {
+    if (name === 'listid') this.listId = n;
+    const lv = this.level;
+    if (!lv) return;
+    if (name === 'levelnfc') lv.nfc = n;
+    else if (name === 'levelstartat') lv.start = n;
+    else if (name === 'f') lv.font = n;
+  }
+
+  // A style entry: its own formatting and the name before `;`.
+  private openStyle(): void {
+    const g = this.g;
+    g.chars = plainChars(this.deff);
+    g.para = plainPara();
+    this.styleId = 0;
+    g.collect = { text: '' };
+    g.close = () => {
+      const name = (this.g.collect?.text ?? '').replace(/;.*$/s, '').trim();
+      if (name) this.styles.set(this.styleId, { name, chars: { ...this.g.chars }, para: { ...this.g.para } });
+    };
+  }
+
+  private openSink(sink: Sink): void {
+    const g = this.g;
+    g.dest = 'body';
+    g.sink = sink;
+    g.para = plainPara();
+    g.chars = plainChars(this.deff);
+    g.link = null;
+    g.close = () => this.finishSink(sink);
+  }
+
+  private finishSink(sink: Sink): void {
+    if (sink.inline.length) this.endParaIn(sink, this.g.para);
+    this.closeTable(sink);
+  }
+
+  private openResult(): void {
+    const g = this.g;
+    const field = g.field;
+    g.dest = 'body';
+    if (!field) return;
+    const instr = field.instr.trim();
+    const kind = /^\S+/.exec(instr)?.[0].toUpperCase();
+    if (kind === 'HYPERLINK') {
+      const target = /"([^"]*)"/.exec(instr.replace(/\\l\s+"[^"]*"/, ''))?.[1] ?? /^HYPERLINK\s+([^\s"\\]\S*)/i.exec(instr)?.[1] ?? '';
+      const anchor = /\\l\s+"([^"]*)"/.exec(instr)?.[1];
+      const href = (target.replace(/^"|"$/g, '') || '') + (anchor ? `#${anchor}` : '');
+      if (href) g.link = href;
+    } else if (kind === 'PAGE' || kind === 'NUMPAGES') {
+      this.inline({ type: kind === 'PAGE' ? 'pageNumber' : 'pageCount' });
+      this.skip();
+    }
+  }
+
+  // ---- pictures ------------------------------------------------------------
+
+  private pictHex = '';
+  private pictInfo: Record<string, number> = {};
+  private pictBinary: string | null = null;
+
+  private openPict(): void {
+    this.g.dest = 'pict';
+    this.pictHex = '';
+    this.pictBinary = null;
+    this.pictInfo = { picscalex: 100, picscaley: 100 };
+    const info = this.pictInfo;
+    this.g.close = () => this.finishPict(info);
+  }
+
+  private pictWord(name: string, n: number): void {
+    this.pictInfo[name] = n;
+  }
+
+  private pict(binary: string): void {
+    if (this.g.dest === 'pict') this.pictBinary = binary;
+  }
+
+  private finishPict(info: Record<string, number>): void {
+    let bytes: Uint8Array;
+    if (this.pictBinary != null) bytes = Uint8Array.from(this.pictBinary, (ch) => ch.charCodeAt(0));
+    else {
+      const hex = this.pictHex.replace(/[^0-9a-fA-F]/g, '');
+      bytes = new Uint8Array(hex.length >> 1);
+      for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.substr(i * 2, 2), 16);
+    }
+    this.pictHex = '';
+    const goalW = info.picwgoal || (info.picw ? info.picw * 15 : 0);
+    const goalH = info.pichgoal || (info.pich ? info.pich * 15 : 0);
+    const w = goalW ? px((goalW * info.picscalex) / 100) : null;
+    const h = goalH ? px((goalH * info.picscaley) / 100) : null;
+    let src: string | null = null;
+    if ('pngblip' in info) src = `data:image/png;base64,${bytesToBase64(bytes)}`;
+    else if ('jpegblip' in info) src = `data:image/jpeg;base64,${bytesToBase64(bytes)}`;
+    else if ('emfblip' in info || 'wmetafile' in info) {
+      let svg: string | null = null;
+      try { svg = 'emfblip' in info ? emfToSvg(bytes) : wmfToSvg(bytes); } catch { svg = null; }
+      if (svg) src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    }
+    if (!src) {
+      if (!bytes.length) return;
+      this.warnings.add(en.importWarn.imagesPlaceholder);
+      src = placeholderImage('', w ?? 96, h ?? 96);
+    }
+    // Restore the destination the picture sat in, so the node lands in its paragraph.
+    const g = this.g;
+    const saved = g.dest;
+    g.dest = 'body';
+    this.inline({ type: 'image', attrs: { src, ...(w ? { width: w } : {}), ...(h ? { height: h } : {}) } });
+    g.dest = saved;
+  }
+
+  // ---- content -------------------------------------------------------------
+
+  private addText(t: string): void {
+    if (this.g.dest !== 'body' || !t) return;
+    this.inline({ type: 'text', text: t });
+  }
+
+  private inline(node: Json): void {
+    this.settleDefaults();
+    const g = this.g;
+    if (g.dest === 'pict') return;
+    const marks = this.marks(node.type === 'text' || node.type === 'hardBreak');
+    if (marks.length && node.type !== 'noteRef') node.marks = marks;
+    const sink = g.sink;
+    sink.started = true;
+    const last = sink.inline[sink.inline.length - 1];
+    if (node.type === 'text' && last?.type === 'text' && JSON.stringify(last.marks ?? []) === JSON.stringify(node.marks ?? [])) last.text += node.text!;
+    else sink.inline.push(node);
+  }
+
+  // The run's formatting as marks, measured against what its block's style renders.
+  private marks(withChars: boolean): Json[] {
+    const g = this.g;
+    const c = g.chars;
+    const out: Json[] = [];
+    const link = g.link;
+    if (withChars) {
+      const base = this.styleText(g.para);
+      const ts: Record<string, unknown> = {};
+      if (c.b && !base.bold) out.push({ type: 'bold' });
+      else if (!c.b && base.bold) ts.fontWeight = 'normal';
+      if (c.i && !base.italic) out.push({ type: 'italic' });
+      else if (!c.i && base.italic) ts.fontStyle = 'normal';
+      if (c.ul && !link) out.push(c.ul === 'single' ? { type: 'underline' } : { type: 'underline', attrs: { lineStyle: c.ul } });
+      if (c.strike) out.push(c.strike === 2 ? { type: 'strike', attrs: { lineStyle: 'double' } } : { type: 'strike' });
+      if (c.vert) out.push({ type: c.vert === 'super' ? 'superscript' : 'subscript' });
+      const hl = c.hl ? this.colors[c.hl] : null;
+      if (hl) out.push({ type: 'highlight', attrs: { color: hl } });
+      const font = this.fonts.get(c.f)?.name;
+      if (font && !sameFont(font, base.fontFamily)) ts.fontFamily = font;
+      const size = c.fs / 2;
+      if (Math.abs(size - (g.sink.note ? 10 : base.fontSizePt ?? 12)) > 0.05) ts.fontSize = `${size}pt`;
+      const color = c.cf ? this.colors[c.cf] : null;
+      if (color && color !== base.color?.toUpperCase() && !(link && /^#(0563c1|0000ff)$/i.test(color))) ts.color = color;
+      if (c.caps) ts.caps = c.caps;
+      if (c.v) ts.hidden = true;
+      if (c.up) ts.textPosition = c.up;
+      if (c.expnd) ts.letterSpacing = Math.round(c.expnd * 100) / 100;
+      if (Object.keys(ts).length) out.push({ type: 'textStyle', attrs: ts });
+    }
+    if (link) out.push({ type: 'link', attrs: { href: link } });
+    for (const name of this.openBookmarks) out.push({ type: 'bookmark', attrs: { name } });
+    return out;
+  }
+
+  // The style a paragraph maps to: a heading level, one of the sheet's names, or none.
+  private styleOf(p: Para): { level: number; name: string | null } {
+    const style = this.styles.get(p.s);
+    if (!style) return { level: 0, name: null };
+    const heading = /^heading\s*(\d+)$/i.exec(style.name);
+    if (heading && +heading[1] >= 1 && +heading[1] <= MAX_HEADING_LEVEL) return { level: +heading[1], name: null };
+    const lower = style.name.toLowerCase();
+    if (lower === 'normal' || lower === DEFAULT_STYLE.toLowerCase()) return { level: 0, name: null };
+    const match = Object.keys(this.sheet.paragraph).find((k) => k.toLowerCase() === lower && k !== 'Heading');
+    return { level: 0, name: match ?? null };
+  }
+
+  private styleText(p: Para): TextProps {
+    const { level, name } = this.styleOf(p);
+    return resolveStyle(this.sheet, level ? `Heading ${level}` : name).text;
+  }
+
+  private pageBreak(): void {
+    const sink = this.g.sink;
+    if (sink.inline.length) this.endPara(false);
+    sink.breakNext = true;
+  }
+
+  private endPara(sect: boolean): void {
+    if (sect && !this.g.sink.inline.length && this.g.sink === this.body) return;
+    this.endParaIn(this.g.sink, this.g.para);
+  }
+
+  // The file's default font and size are the Standard style's, once its tables are read.
+  private settleDefaults(): void {
+    if (this.defaultsSet) return;
+    this.defaultsSet = true;
+    const chars = this.styles.get(0)?.chars ?? plainChars(this.deff);
+    const text = this.sheet.paragraph[DEFAULT_STYLE].text;
+    const font = this.fonts.get(chars.f)?.name;
+    if (font && !sameFont(font, text.fontFamily)) text.fontFamily = font;
+    if (chars.fs / 2 !== (text.fontSizePt ?? 12)) text.fontSizePt = chars.fs / 2;
+  }
+
+  private endParaIn(sink: Sink, p: Para): void {
+    this.settleDefaults();
+    const inline = sink.inline;
+    sink.inline = [];
+    sink.started = true;
+    const list = this.listOf(p);
+    const { level, name } = this.styleOf(p);
+    const inCell = p.intbl;
+    const heading = level && !list;
+    const resolved = resolveStyle(this.sheet, heading ? `Heading ${level}` : name);
+    const base = resolved.para;
+    const attrs: Record<string, unknown> = {};
+    if (heading) attrs.level = level;
+    if (name && !inCell && !list) attrs.styleName = name;
+    if ((p.align ?? 'left') !== (base.textAlign ?? 'left')) attrs.textAlign = p.align ?? 'left';
+    if (!list) {
+      if (cm(p.li) !== (base.indent ?? 0)) attrs.indent = cm(p.li);
+      if (cm(p.fi) !== (base.indentFirst ?? 0)) attrs.indentFirst = cm(p.fi);
+    }
+    if (cm(p.ri) !== (base.indentRight ?? 0)) attrs.indentRight = cm(p.ri);
+    if (pt(p.sb) !== (base.spaceBefore ?? 0)) attrs.spaceBefore = pt(p.sb);
+    if (pt(p.sa) !== (base.spaceAfter ?? 0)) attrs.spaceAfter = pt(p.sa);
+    if (p.sl) {
+      if (p.slmult) { const f = Math.round((Math.abs(p.sl) / 240) * 100) / 100; if (f !== 1) attrs.lineHeight = String(f); }
+      else attrs.lineHeight = p.sl > 0 ? atLeastValue(pt(p.sl)) : `${pt(-p.sl)}pt`;
+    }
+    if (p.pagebb || sink.breakNext || (this.pendingSect && sink === this.body && this.sectBreak)) attrs.breakBefore = 'page';
+    if (this.pendingSect && sink === this.body) {
+      this.warnings.add(en.importWarn.sectionsMerged);
+      this.pendingSect = false;
+    }
+    sink.breakNext = false;
+    if (p.keepn && !heading) attrs.keepNext = true;
+    if (p.keep) attrs.keepLines = true;
+    if (p.rtl) attrs.dir = 'rtl';
+    const bg = p.cbpat ? this.colors[p.cbpat] : null;
+    if (bg) attrs.backgroundColor = bg;
+    const tabs = formatTabStops(p.tabs);
+    if (tabs) attrs.tabStops = tabs;
+    const node: Json = { type: heading ? 'heading' : 'paragraph', ...(Object.keys(attrs).length ? { attrs } : {}), ...(inline.length ? { content: inline } : {}) };
+    const entry: Entry = list ? { node, list } : { node };
+    if (inCell) sink.cell.push(entry);
+    else {
+      this.closeTable(sink);
+      sink.entries.push(entry);
+    }
+  }
+
+  private listOf(p: Para): ListRef | undefined {
+    if (p.ls) {
+      const levels = this.lists.get(this.overrides.get(p.ls) ?? -1);
+      if (levels) {
+        const level = Math.min(p.ilvl, levels.length - 1, 8);
+        const def = levels[level];
+        if (def) {
+          const chars = def.text.slice(1, 1 + (def.text[0] ?? 0));
+          const isPlaceholder = (c: number) => c < 10;
+          const bullet = def.nfc === 23 || def.nfc === 255 || !chars.some(isPlaceholder);
+          const str = (codes: number[]) => codes.map((c) => String.fromCharCode(c)).join('');
+          const first = chars.findIndex(isPlaceholder);
+          let lastIdx = -1;
+          chars.forEach((c, k) => { if (isPlaceholder(c)) lastIdx = k; });
+          const fontName = this.fonts.get(def.font)?.name;
+          const ch = bullet && chars.length ? bulletCharFromDocx(String.fromCharCode(chars[0] === 0 ? 0x2022 : chars[0]), fontName) : null;
+          return {
+            key: `ls${p.ls}`, level, bullet, fmt: NFC_FORMAT[def.nfc] ?? '1', start: def.start,
+            prefix: first > 0 ? str(chars.slice(0, first)) : '', suffix: lastIdx >= 0 ? str(chars.slice(lastIdx + 1)) : '.', char: ch,
+          };
+        }
+      }
+    }
+    if (p.pn) {
+      const pn = p.pn;
+      const fontName = this.fonts.get(pn.font)?.name;
+      return {
+        key: pn.bullet ? 'pnb' : 'pn', level: pn.level, bullet: pn.bullet, fmt: pn.fmt, start: pn.start, prefix: pn.before && !pn.bullet ? pn.before : '',
+        suffix: pn.after || '.', char: pn.bullet && pn.before ? bulletCharFromDocx(pn.before, fontName) : null,
+      };
+    }
+    return undefined;
+  }
+
+  // ---- tables --------------------------------------------------------------
+
+  private endCell(nested: boolean): void {
+    const sink = this.g.sink;
+    const p = { ...this.g.para, intbl: true };
+    this.endParaIn(sink, p);
+    if (nested) return;
+    sink.cells.push(sink.cell);
+    sink.cell = [];
+  }
+
+  private endRow(): void {
+    const sink = this.g.sink;
+    if (sink.cell.length) { sink.cells.push(sink.cell); sink.cell = []; }
+    sink.rows.push({ cells: sink.cells, defs: this.rowDefs });
+    sink.cells = [];
+  }
+
+  closeTable(sink: Sink): void {
+    if (sink.cell.length) { sink.cells.push(sink.cell); sink.cell = []; }
+    if (sink.cells.length) { sink.rows.push({ cells: sink.cells, defs: this.rowDefs }); sink.cells = []; }
+    if (!sink.rows.length) return;
+    const rows = sink.rows;
+    sink.rows = [];
+    // The grid: every cell edge any row names.
+    const edges = new Set<number>();
+    for (const r of rows) {
+      let x = 0;
+      r.cells.forEach((_, k) => { x = r.defs[k]?.right ?? x + 1440; edges.add(x); });
+    }
+    const grid = [...edges].sort((a, b) => a - b);
+    const colWidths = grid.map((e, k) => px(e - (k ? grid[k - 1] : 0)));
+    const below = new Map<number, Json>();
+    const out: Json[] = [];
+    for (const r of rows) {
+      const cells: Json[] = [];
+      let x = 0;
+      let col = 0;
+      r.cells.forEach((entries, k) => {
+        const def = r.defs[k];
+        const right = def?.right ?? x + 1440;
+        let end = grid.indexOf(right);
+        if (end < col) end = col;
+        const span = end - col + 1;
+        const startCol = col;
+        col = end + 1;
+        x = right;
+        if (def?.hmerge === 'cont' && cells.length) {
+          const prev = cells[cells.length - 1];
+          prev.attrs!.colspan = (prev.attrs!.colspan as number) + span;
+          prev.attrs!.colwidth = [...(prev.attrs!.colwidth as number[]), ...colWidths.slice(startCol, end + 1)];
+          return;
+        }
+        if (def?.vmerge === 'cont' && below.has(startCol)) {
+          const origin = below.get(startCol)!;
+          origin.attrs!.rowspan = (origin.attrs!.rowspan as number) + 1;
+          return;
+        }
+        const attrs: Record<string, unknown> = { colspan: span, rowspan: 1, colwidth: colWidths.slice(startCol, end + 1) };
+        const bg = def?.bg ? this.colors[def.bg] : null;
+        if (bg) attrs.backgroundColor = bg;
+        if (def?.valign) attrs.verticalAlign = def.valign;
+        const content = groupLists(entries, this.listEnds);
+        const cell: Json = { type: 'tableCell', attrs, content: content.length ? content : [{ type: 'paragraph' }] };
+        if (def?.vmerge === 'first') below.set(startCol, cell);
+        else below.delete(startCol);
+        cells.push(cell);
+      });
+      if (cells.length) out.push({ type: 'tableRow', content: cells });
+    }
+    if (out.length) sink.entries.push({ table: { type: 'table', content: out } });
+  }
+}
+
+// Destinations no part of the model reads, beyond those marked \*.
+// Words that make content, which only the body (or a zone or note) takes.
+const STRUCTURAL = new Set(['par', 'sect', 'page', 'line', 'tab', 'cell', 'nestcell', 'row', 'chpgn']);
+
+const SKIPPED = new Set([
+  'filetbl', 'revtbl', 'rsidtbl', 'generator', 'pgdsctbl', 'xmlnstbl', 'objdata', 'objclass', 'objname', 'fldtype',
+  'themedata', 'colorschememapping', 'latentstyles', 'datastore', 'mmathPr', 'userprops', 'docvar', 'xe', 'tc', 'txe',
+  'rxe', 'template', 'buptim', 'printim', 'revtim', 'creatim', 'operator', 'comment', 'company', 'category', 'manager',
+  'hlinkbase', 'listpicture', 'background', 'ftnsep', 'ftnsepc', 'aftnsep', 'aftnsepc', 'ftncn', 'aftncn', 'blipuid',
+  'picprop', 'do', 'listtext', 'pntext', 'nonshppict', 'nonesttables', 'listname', 'levelnumbers', 'falt', 'panose', 'fname', 'version', 'vern', 'edmins', 'nofpages', 'nofwords', 'nofchars', 'id',
+]);
+
+// A run of list paragraphs as nested lists; a list met again later counts on.
+function groupLists(entries: Entry[], ends: Map<string, number>): Json[] {
+  const out: Json[] = [];
+  for (let i = 0; i < entries.length;) {
+    const e = entries[i];
+    if ('table' in e) { out.push(e.table); i++; continue; }
+    if (!e.list) { out.push(e.node); i++; continue; }
+    let j = i;
+    const key = e.list.key;
+    const items: { node: Json; list: ListRef }[] = [];
+    while (j < entries.length) {
+      const x = entries[j];
+      if ('table' in x || !x.list || x.list.key !== key) break;
+      items.push({ node: x.node, list: x.list });
+      j++;
+    }
+    const pos = { k: 0 };
+    const root = buildList(items, pos, 0, ROOT_ORDERED_CYCLE, ends.get(key));
+    ends.set(key, root.count + (root.start - 1));
+    out.push(root.node);
+    i = j;
+  }
+  return out;
+}
+
+function buildList(items: { node: Json; list: ListRef }[], pos: { k: number }, level: number, cycle: OrderedCycle, continueAfter?: number): { node: Json; count: number; start: number } {
+  const first = items[pos.k].list.level === level ? items[pos.k].list : { ...items[pos.k].list, bullet: true, char: null };
+  const attrs: Record<string, unknown> = {};
+  let key: ReturnType<typeof orderedTypeFromFormat> | null = null;
+  let start = first.start;
+  if (first.bullet) {
+    const ch = bulletCharAttr(first.char, level);
+    if (ch) attrs.bulletChar = ch;
+  } else {
+    key = orderedTypeFromFormat(first.fmt, first.suffix);
+    const type = orderedTypeAttrAt(key, cycle);
+    if (type) attrs.listStyleType = type;
+    if (level === 0 && continueAfter != null) start = continueAfter + 1;
+    if (start !== 1) attrs.start = start;
+    Object.assign(attrs, numAffixAttrs(key, first.prefix, first.suffix));
+  }
+  const sub = childCycle(cycle, key, !first.bullet);
+  const listItems: Json[] = [];
+  let count = 0;
+  while (pos.k < items.length && items[pos.k].list.level >= level) {
+    const it = items[pos.k];
+    if (it.list.level === level) {
+      const node = it.node.type === 'heading' ? { ...it.node, type: 'paragraph', attrs: undefined } : it.node;
+      listItems.push({ type: 'listItem', content: [node] });
+      count++;
+      pos.k++;
+    } else {
+      const nested = buildList(items, pos, level + 1, sub);
+      const last = listItems[listItems.length - 1];
+      if (last) last.content!.push(nested.node);
+      else listItems.push({ type: 'listItem', content: [nested.node] });
+    }
+  }
+  return { node: { type: first.bullet ? 'bulletList' : 'orderedList', ...(Object.keys(attrs).length ? { attrs } : {}), content: listItems }, count, start };
+}
+
+/** The document an RTF file holds, in the shape the ODT and DOCX importers return. */
+export function importRtf(bytes: Uint8Array): OdtImportResult {
+  // Each byte one char: RTF is 7-bit, and 8-bit bytes are read in the code page in force.
+  let src = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) src += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  const r = new Reader(src);
+  r.run();
+  const blocks = groupLists(r.body.entries, new Map());
+  if (!blocks.length) blocks.push({ type: 'paragraph' });
+  if (r.notes.length) {
+    blocks.push({
+      type: 'noteSection',
+      content: r.notes.flatMap((n, i) => {
+        const paras = groupLists(n.sink.entries, new Map()).flatMap(flatParagraphs);
+        return (paras.length ? paras : [{ type: 'paragraph' }]).map((p, k) => {
+          const content = k ? p.content : trimStart(p.content);
+          return { type: 'note', attrs: { id: n.id, kind: n.kind, label: null, text: k ? '' : String(i + 1) }, ...(content?.length ? { content } : {}) };
+        });
+      }),
+    });
+  }
+  const zone = (sink: Sink | undefined): HfDoc => {
+    if (!sink) return null;
+    const content = groupLists(sink.entries, new Map());
+    return content.length ? { type: 'doc', content } : null;
+  };
+  const header = zone(r.zones.header), footer = zone(r.zones.footer);
+  const headerFirst = r.titlePage ? zone(r.zones.headerFirst) : null;
+  const footerFirst = r.titlePage ? zone(r.zones.footerFirst) : null;
+  const headerEven = r.facing ? zone(r.zones.headerEven) : null;
+  const footerEven = r.facing ? zone(r.zones.footerEven) : null;
+  const zones = { header, footer, headerFirst, footerFirst, differentFirstPage: r.titlePage, headerEven, footerEven, differentOddEven: r.facing };
+  const pg = r.page;
+  const paper = pg.paperw > 0 && pg.paperh > 0;
+  // RTF's own defaults for a margin the file leaves out: 1 inch, 1.25 inch at the sides.
+  const margins = ['margt', 'margb', 'margl', 'margr'].some((k) => k in pg)
+    ? { top: cm(pg.margt ?? 1440), bottom: cm(pg.margb ?? 1440), left: cm(pg.margl ?? 1800), right: cm(pg.margr ?? 1800) }
+    : null;
+  return {
+    content: { type: 'doc', content: blocks },
+    margins,
+    orientation: paper ? (r.landscape || pg.paperw > pg.paperh ? 'landscape' : 'portrait') : r.landscape ? 'landscape' : null,
+    format: paper ? pageFormatOf(cm(pg.paperw), cm(pg.paperh)) : null,
+    rtl: false,
+    decor: EMPTY_PAGE_DECOR,
+    lineNumbering: DEFAULT_LINE_NUMBERING,
+    lineGrid: DEFAULT_LINE_GRID,
+    balanceSpaces: false,
+    justifyShrink: false,
+    justifyBeforeBreak: true,
+    foldMarks: false,
+    hyphenate: false,
+    recordChanges: false,
+    recordLock: null,
+    pageNumbering: DEFAULT_PAGE_NUMBERING,
+    tabIntervalCm: DEFAULT_TAB_INTERVAL_CM,
+    spacingModel: 'max',
+    spacingAtPageStart: true,
+    ...zones,
+    hfSections: [{ ...EMPTY_HF_SET, ...zones }],
+    headerDistanceCm: header || headerFirst || headerEven ? cm(pg.headery ?? 720) : null,
+    footerDistanceCm: footer || footerFirst || footerEven ? cm(pg.footery ?? 720) : null,
+    language: null,
+    fonts: [],
+    styles: r.sheet,
+    notes: DEFAULT_NOTE_SETTINGS,
+    props: r.props,
+    warnings: [...r.warnings],
+  };
+}
+
+// A note holds inline content only: its lists and tables as their paragraphs.
+function flatParagraphs(node: Json): Json[] {
+  if (node.type === 'paragraph' || node.type === 'heading') return [{ type: 'paragraph', ...(node.content ? { content: node.content } : {}) }];
+  return (node.content ?? []).flatMap(flatParagraphs);
+}
+
+function trimStart(content: Json[] | undefined): Json[] | undefined {
+  const first = content?.[0];
+  if (first?.type !== 'text') return content;
+  const text = first.text!.replace(/^\s+/, '');
+  return text ? [{ ...first, text }, ...content!.slice(1)] : content!.slice(1);
+}

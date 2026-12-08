@@ -7,10 +7,9 @@ import type { TextFormat } from './textFormats';
 
 export type UnsupportedType = 'doc' | 'office' | 'rtf' | 'pdf' | 'fodt' | 'html' | 'markdown' | 'text';
 
-const MESSAGES: Record<Exclude<UnsupportedType, TextFormat>, string> = {
+const MESSAGES: Record<Exclude<UnsupportedType, TextFormat | 'rtf'>, string> = {
   doc: en.importError.unsupportedDoc,
   office: en.importError.unsupportedOffice,
-  rtf: en.importError.unsupportedRtf,
   pdf: en.importError.unsupportedPdf,
   fodt: en.importError.unsupportedFodt,
 };
@@ -44,7 +43,7 @@ export function unsupportedType(bytes: Uint8Array, name = ''): UnsupportedType |
 }
 
 /** The error opening such a file throws: the English text, localized where it is shown. */
-export function unsupportedError(type: Exclude<UnsupportedType, TextFormat>): Error {
+export function unsupportedError(type: Exclude<UnsupportedType, TextFormat | 'rtf'>): Error {
   return new Error(MESSAGES[type]);
 }
 
@@ -54,7 +53,7 @@ export function textFormatOf(type: UnsupportedType | null): TextFormat | null {
 }
 
 // What File ▸ Open takes: the file input's `accept` and a dropped file's test. The
-// formats it cannot open are offered too, so opening one says what to do with it.
+// formats it cannot open (.doc) are offered too, so opening one says what to do with it.
 const DOCUMENT_EXTENSIONS = ['.odt', '.ott', '.docx', '.dotx', '.txt', '.md', '.markdown', '.html', '.htm', '.rtf', '.doc'];
 const DOCUMENT_MIMES = [
   'application/vnd.oasis.opendocument.text',

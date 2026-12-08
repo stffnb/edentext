@@ -2225,6 +2225,9 @@ const ko: Messages = {
     protectionKept: '이 파일은 Word에서 읽기, 메모 또는 양식 입력만 허용합니다. 여기서는 이 제한이 적용되지 않지만 DOCX로 저장하면 유지됩니다',
     columnsReduced: '9단 이상인 구역을 8단으로 줄였습니다',
     movedOutOfColumns: '다단 레이아웃 안의 텍스트 상자를 단 밖으로 옮겼습니다',
+    commentsRemoved: '메모를 제거했습니다',
+    nestedTablesFlattened: '표 셀 안의 표를 텍스트로 바꿨습니다',
+    sectionsMerged: '문서의 구역을 하나로 합쳤습니다. 모든 페이지에 첫 구역의 페이지 설정, 머리글, 바닥글이 적용됩니다',
     missingFonts: (fonts: string) => `다음 글꼴이 설치되어 있지 않아 대체 글꼴로 표시했습니다: ${fonts}`,
   },
   password: {
@@ -2258,7 +2261,6 @@ const ko: Messages = {
     encryptionUnsupported: '이 문서는 지원되지 않는 암호화 방식을 사용합니다.',
     unsupportedDoc: '이 파일은 Word 97–2003 문서(.doc)로, 편집기에서 열 수 없는 오래된 형식입니다. Word나 LibreOffice에서 열어 .docx 또는 .odt로 저장한 뒤 그 파일을 여기서 여세요.',
     unsupportedOffice: '이 파일은 오래된 Microsoft Office 파일로 .odt나 .docx 형식의 문서가 아니어서 편집기에서 열 수 없습니다.',
-    unsupportedRtf: '이 파일은 RTF 문서라 편집기에서 열 수 없습니다. Word나 LibreOffice에서 열어 .docx 또는 .odt로 저장한 뒤 그 파일을 여기서 여세요.',
     unsupportedPdf: '이 파일은 PDF라 편집기에서 열 수 없습니다. 텍스트가 필요하면 PDF 뷰어에서 복사해 문서에 붙여 넣으세요.',
     unsupportedFodt: '이 파일은 플랫 OpenDocument 파일(.fodt)이라 편집기에서 열 수 없습니다. LibreOffice에서 열어 .odt로 저장한 뒤 그 파일을 여기서 여세요.',
   },

@@ -2225,6 +2225,9 @@ const ja: Messages = {
     protectionKept: 'このファイルは Word では読み取り、コメント、またはフォーム入力のみに制限されています。ここではその制限は適用されませんが、DOCX で保存すると制限は保持されます',
     columnsReduced: '9 段以上のセクションを 8 段にしました',
     movedOutOfColumns: '段組み内のテキスト ボックスを段の外に移動しました',
+    commentsRemoved: 'コメントを削除しました',
+    nestedTablesFlattened: '表のセル内の表をその文字列に置き換えました',
+    sectionsMerged: '文書のセクションを 1 つにまとめました: すべてのページで最初のセクションのページ設定、ヘッダー、フッターを使います',
     missingFonts: (fonts: string) => `次のフォントはインストールされていないため、代替フォントで表示しています: ${fonts}`,
   },
   password: {
@@ -2258,7 +2261,6 @@ const ja: Messages = {
     encryptionUnsupported: 'この文書は未対応の暗号化方式を使っています。',
     unsupportedDoc: 'これは Word 97–2003 文書 (.doc) です。この古い形式はエディターで開けません。Word か LibreOffice で開いて .docx または .odt で保存し、そのファイルをここで開いてください。',
     unsupportedOffice: 'これは古い Microsoft Office のファイルで、.odt や .docx 形式の文書ではないため、エディターで開けません。',
-    unsupportedRtf: 'これは RTF 文書で、エディターでは開けません。Word か LibreOffice で開いて .docx または .odt で保存し、そのファイルをここで開いてください。',
     unsupportedPdf: 'これは PDF で、エディターでは開けません。テキストを使うには、PDF ビューアーでコピーして文書に貼り付けてください。',
     unsupportedFodt: 'これはフラット OpenDocument ファイル (.fodt) で、エディターでは開けません。LibreOffice で開いて .odt で保存し、そのファイルをここで開いてください。',
   },

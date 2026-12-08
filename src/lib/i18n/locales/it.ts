@@ -2225,6 +2225,9 @@ const it: Messages = {
     protectionKept: 'In Word questo file consente solo la lettura, i commenti o la compilazione di moduli. Qui la restrizione non vale, ma salvando in DOCX resta',
     columnsReduced: 'Le sezioni con più di 8 colonne sono state ridotte a 8 colonne',
     movedOutOfColumns: 'Le caselle di testo in un layout a più colonne sono state spostate fuori dalle colonne',
+    commentsRemoved: 'I commenti sono stati rimossi',
+    nestedTablesFlattened: 'Le tabelle all’interno delle celle sono state sostituite dal loro testo',
+    sectionsMerged: 'Le sezioni del documento sono state unite: tutte le pagine usano l’impostazione di pagina, le intestazioni e i piè di pagina della prima sezione',
     missingFonts: (fonts: string) => `Questi caratteri non sono installati e sono stati sostituiti: ${fonts}`,
   },
   password: {
@@ -2258,7 +2261,6 @@ const it: Messages = {
     encryptionUnsupported: 'Questo documento usa un metodo di crittografia non supportato.',
     unsupportedDoc: 'Questo è un documento Word 97–2003 (.doc), un formato vecchio che l’editor non può aprire. Aprilo in Word o LibreOffice, salvalo come .docx o .odt e apri qui quel file.',
     unsupportedOffice: 'Questo è un vecchio file di Microsoft Office, non un documento di testo in formato .odt o .docx, quindi l’editor non può aprirlo.',
-    unsupportedRtf: 'Questo è un documento RTF, che l’editor non può aprire. Aprilo in Word o LibreOffice, salvalo come .docx o .odt e apri qui quel file.',
     unsupportedPdf: 'Questo è un PDF, che l’editor non può aprire. Per usarne il testo, copialo da un visualizzatore PDF e incollalo in un documento.',
     unsupportedFodt: 'Questo è un file OpenDocument piatto (.fodt), che l’editor non può aprire. Aprilo in LibreOffice, salvalo come .odt e apri qui quel file.',
   },

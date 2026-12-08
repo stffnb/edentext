@@ -2223,6 +2223,9 @@ const pt: Messages = {
     protectionKept: 'No Word este arquivo só permite leitura, comentários ou preenchimento de formulários. Aqui essa restrição não vale, mas salvar como DOCX a mantém',
     columnsReduced: 'As secções com mais de 8 colunas foram reduzidas a 8 colunas',
     movedOutOfColumns: 'As caixas de texto num esquema de várias colunas foram retiradas das colunas',
+    commentsRemoved: 'Os comentários foram removidos',
+    nestedTablesFlattened: 'As tabelas dentro de células de tabela foram substituídas pelo seu texto',
+    sectionsMerged: 'As secções do documento foram unidas: todas as páginas usam a configuração de página, os cabeçalhos e os rodapés da primeira secção',
     missingFonts: (fonts) => `Estes tipos de letra não estão instalados e foram apresentados com um tipo de letra alternativo: ${fonts}`,
   },
   password: {
@@ -2256,7 +2259,6 @@ const pt: Messages = {
     encryptionUnsupported: 'Este documento usa um método de encriptação que não é suportado.',
     unsupportedDoc: 'Este é um documento do Word 97–2003 (.doc), um formato antigo que o editor não consegue abrir. Abra-o no Word ou no LibreOffice, guarde-o como .docx ou .odt e abra aqui esse ficheiro.',
     unsupportedOffice: 'Este é um ficheiro antigo do Microsoft Office, não um documento de texto em formato .odt ou .docx, por isso o editor não o consegue abrir.',
-    unsupportedRtf: 'Este é um documento RTF, que o editor não consegue abrir. Abra-o no Word ou no LibreOffice, guarde-o como .docx ou .odt e abra aqui esse ficheiro.',
     unsupportedPdf: 'Este é um PDF, que o editor não consegue abrir. Para usar o texto, copie-o num leitor de PDF e cole-o num documento.',
     unsupportedFodt: 'Este é um ficheiro OpenDocument simples (.fodt), que o editor não consegue abrir. Abra-o no LibreOffice, guarde-o como .odt e abra aqui esse ficheiro.',
   },

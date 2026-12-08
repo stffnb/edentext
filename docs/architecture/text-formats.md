@@ -7,9 +7,10 @@ shares the writers, so a copy pasted into another application reads as the expor
 
 `fileType.ts`'s `unsupportedType` names a file by its content; `textFormatOf` picks the three
 the editor reads (`text`, `markdown` by the `.md`/`.markdown` extension, `html` by its tags).
-RTF, `.doc`, PDF and flat ODT keep their message naming the format and how to convert it.
-The open dialog, the file input, a dropped file, the manifest's `file_handlers` and the
-desktop associations list the three, and RTF/`.doc` too, so opening one gives that message.
+RTF has its own reader (below); `.doc`, PDF and flat ODT keep their message naming the
+format and how to convert it. The open dialog, the file input, a dropped file, the manifest's
+`file_handlers` and the desktop associations list these, and `.doc` too, so opening one gives
+that message.
 
 - **Encoding** (`decodeText`): a byte order mark (UTF-8, UTF-16 LE/BE) decides; else UTF-8 if
   it decodes; else a page's `<meta charset>`; else Windows-1252. `fileType.ts` reads a sample
@@ -35,6 +36,45 @@ desktop associations list the three, and RTF/`.doc` too, so opening one gives th
 Limits: a thematic break (`---`) becomes an empty paragraph; reference-style links,
 footnotes and raw HTML in Markdown are not read (raw HTML stays text, `<br>` excepted);
 an HTML page's `<style>` block is not applied, only inline styles and `<font>`.
+
+## Opening RTF (`import/rtf.ts`, `importRtf`)
+
+One pass over the control words, DOM-free, into the result the ODT and DOCX importers return,
+so the page, zones, styles and warnings go the way theirs do (`applyImport`). The document is
+bound to no file, as a template is: Save asks for ODT or DOCX. Compare and merge take it too.
+
+- **Text**: `\ansicpg` and each font's `\fcharset` name the code page of `\'hh` bytes
+  (multi-byte ones decoded together); `\uN` skips the `\ucN` fallback after it; a Symbol
+  font's bytes are mapped to Unicode. `\tab`, `\line`, `\~`, `\-`, `\_` and the named quotes
+  and dashes are their characters. `\page` and `\pagebb` are a page break before the next block.
+- **Formatting** is measured against the block's style (`resolveStyle`): bold, italic,
+  underline kinds, strike, sub/superscript, `\up`/`\dn`, font, size, colour, highlight
+  (`\highlight`, `\chcbpat`), caps, hidden, spacing; alignment, indents, spacing, line
+  spacing (factor, at least, exactly), keeps, right to left, shading, tab stops.
+- **Styles**: `heading N` becomes that heading, a name the sheet has (Title, Quotations, …)
+  its `styleName`, any other style only its formatting. `Normal`'s (or `\deff`'s) font and
+  size become Standard's, so its text carries no marks.
+- **Lists**: `\ls`/`\ilvl` through `\listoverridetable` to `\listtable` (format, start,
+  prefix and suffix from `\leveltext`, the bullet), and Word 6's `\pn`; `\listtext` and
+  `\pntext` are skipped. A list met again after other blocks counts on (`start`).
+- **Tables**: rows from `\trowd`…`\row`, the grid from every row's `\cellx`, widths in px,
+  `\clmgf`/`\clmrg` and `\clvmgf`/`\clvmrg` as spans, shading and vertical alignment.
+- **Pictures**: `\pngblip`/`\jpegblip` with `\picwgoal`×`\picscalex`; WMF and EMF drawn by
+  `wmf.ts`/`emf.ts`; other formats a placeholder (`imagesPlaceholder`). `\shppict` is read,
+  `\nonshppict` skipped; a shape's `\shprslt` and an object's `\result` are read as text.
+- **Fields**: `HYPERLINK` (with `\l`) a link on its result, `PAGE`/`NUMPAGES` the fields,
+  any other its result. Bookmarks, footnotes and endnotes (`\ftnalt`), `\info`'s title,
+  subject, author and keywords, the paper, margins and orientation, the first section's
+  headers and footers (`\titlepg` first page, `\facingp` left pages).
+- **Warnings** (`importWarn`): comments removed, drawings without a result, nested tables
+  flattened to their text (`\itap` > 1), several sections merged (each later one starts on
+  a new page with the first one's page setup and zones), embedded objects as pictures.
+
+`tests/unit/rtf-import.test.ts` covers each feature and reads our own export back.
+The clipboard's RTF keeps its own scanner (`rtfPictures` in `editor/wordPaste.ts`, only the
+pictures, sharing `groupEnd`): the paste path is in the main bundle, this reader loads on open.
+Limits: text boxes, frames (`\pos…`), comments, a later section's page setup and zones,
+character styles by name, table borders and row heights, and a note's own label are not read.
 
 ## Exporting (`export/textExport.ts`)
 
@@ -69,7 +109,7 @@ File ▸ Save/Export and the command search offer `.txt`, `.md`, `.html`, `.rtf`
   open one and checks text, formatting, lists, table, picture, note, bookmark, margins.
   Limits: other picture formats leave their alt text; a table inside a cell goes out as its
   rows' text; a script's own numbering counts in digits; text boxes are their text inline;
-  headers, footers and comments are not written. RTF is not read (opening gives the message).
+  headers, footers and comments are not written.
 - **EPUB 3** (`export/epub.ts`, `epubPackage`): `htmlBody` (the HTML export's blocks) split
   into one XHTML file per top-level level-1 heading (what precedes the first is a chapter
   too), serialized as XML; pictures carried as data become files under `images/`, a web

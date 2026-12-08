@@ -91,7 +91,7 @@ describe('opening text, Markdown and HTML files', () => {
     expect([style.fontFamily, style.color.toLowerCase()]).toEqual(['Liberation Sans', '#c9211e']);
   });
 
-  it('still names the formats it cannot open', () => {
+  it('tells RTF from plain text by its content', () => {
     expect(textFormatOf(unsupportedType(utf8('{\\rtf1 x}'), 'a.rtf'))).toBeNull();
     expect(unsupportedType(utf8('{\\rtf1 x}'), 'a.rtf')).toBe('rtf');
   });

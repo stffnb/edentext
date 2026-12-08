@@ -2220,6 +2220,9 @@ const id: Messages = {
     protectionKept: 'Di Word, file ini hanya mengizinkan membaca, berkomentar, atau mengisi formulir. Batasan itu tidak berlaku di sini, tetapi tetap tersimpan saat disimpan sebagai DOCX',
     columnsReduced: 'Bagian dengan lebih dari 8 kolom dikurangi menjadi 8 kolom',
     movedOutOfColumns: 'Kotak teks di dalam tata letak multikolom dipindahkan ke luar kolom',
+    commentsRemoved: 'Komentar telah dihapus',
+    nestedTablesFlattened: 'Tabel di dalam sel tabel diganti dengan teksnya',
+    sectionsMerged: 'Bagian-bagian dokumen digabung: semua halaman memakai pengaturan halaman, header, dan footer bagian pertama',
     missingFonts: (fonts) => `Font berikut tidak terinstal dan ditampilkan dengan font pengganti: ${fonts}`,
   },
   password: {
@@ -2253,7 +2256,6 @@ const id: Messages = {
     encryptionUnsupported: 'Dokumen ini memakai metode enkripsi yang tidak didukung.',
     unsupportedDoc: 'Ini dokumen Word 97–2003 (.doc), format lama yang tidak bisa dibuka editor ini. Buka di Word atau LibreOffice, simpan sebagai .docx atau .odt, lalu buka file itu di sini.',
     unsupportedOffice: 'Ini file Microsoft Office lama, bukan dokumen teks berformat .odt atau .docx, jadi editor ini tidak bisa membukanya.',
-    unsupportedRtf: 'Ini dokumen RTF, yang tidak bisa dibuka editor ini. Buka di Word atau LibreOffice, simpan sebagai .docx atau .odt, lalu buka file itu di sini.',
     unsupportedPdf: 'Ini PDF, yang tidak bisa dibuka editor ini. Untuk memakai teksnya, salin dari penampil PDF lalu tempelkan ke dokumen.',
     unsupportedFodt: 'Ini file OpenDocument datar (.fodt), yang tidak bisa dibuka editor ini. Buka di LibreOffice, simpan sebagai .odt, lalu buka file itu di sini.',
   },

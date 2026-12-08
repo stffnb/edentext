@@ -131,7 +131,7 @@ function hexToBase64(hex: string): string {
 }
 
 // The extent of the group opening at `start` (a `{`), escaped braces skipped.
-function groupEnd(rtf: string, start: number): number {
+export function groupEnd(rtf: string, start: number): number {
   let depth = 0;
   for (let i = start; i < rtf.length; i++) {
     const c = rtf[i];

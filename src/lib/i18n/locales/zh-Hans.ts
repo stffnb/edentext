@@ -2221,6 +2221,9 @@ const zhHans: Messages = {
     protectionKept: '此文件在 Word 中仅允许阅读、批注或填写窗体。此限制在这里不生效，但另存为 DOCX 时会保留',
     columnsReduced: '超过 8 栏的节已减为 8 栏',
     movedOutOfColumns: '多栏布局中的文本框已移出分栏',
+    commentsRemoved: '批注已被移除',
+    nestedTablesFlattened: '表格单元格中的表格已替换为其文字',
+    sectionsMerged: '文档的各节已合并：所有页面都使用第一节的页面设置、页眉和页脚',
     missingFonts: (fonts: string) => `以下字体未安装，已用替代字体显示：${fonts}`,
   },
   password: {
@@ -2254,7 +2257,6 @@ const zhHans: Messages = {
     encryptionUnsupported: '此文档使用了不受支持的加密方式。',
     unsupportedDoc: '这是 Word 97–2003 文档（.doc），编辑器无法打开这种旧格式。请在 Word 或 LibreOffice 中打开它，另存为 .docx 或 .odt，再在这里打开那个文件。',
     unsupportedOffice: '这是较旧的 Microsoft Office 文件，不是 .odt 或 .docx 格式的文本文档，因此编辑器无法打开。',
-    unsupportedRtf: '这是 RTF 文档，编辑器无法打开。请在 Word 或 LibreOffice 中打开它，另存为 .docx 或 .odt，再在这里打开那个文件。',
     unsupportedPdf: '这是 PDF 文件，编辑器无法打开。如需其中的文字，请在 PDF 阅读器中复制，再粘贴到文档里。',
     unsupportedFodt: '这是平面 OpenDocument 文件（.fodt），编辑器无法打开。请在 LibreOffice 中打开它，另存为 .odt，再在这里打开那个文件。',
   },

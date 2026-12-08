@@ -2246,6 +2246,9 @@ const pl: Messages = {
     protectionKept: 'W Wordzie ten plik pozwala tylko na czytanie, komentowanie lub wypełnianie formularzy. Tutaj to ograniczenie nie obowiązuje, ale zapis jako DOCX je zachowuje',
     columnsReduced: 'Liczbę kolumn w sekcjach z więcej niż 8 kolumnami zmniejszono do 8',
     movedOutOfColumns: 'Pola tekstowe w układzie wielokolumnowym zostały przeniesione poza kolumny',
+    commentsRemoved: 'Komentarze zostały usunięte',
+    nestedTablesFlattened: 'Tabele wewnątrz komórek tabeli zostały zastąpione swoim tekstem',
+    sectionsMerged: 'Sekcje dokumentu zostały scalone: wszystkie strony mają ustawienia strony, nagłówki i stopki pierwszej sekcji',
     missingFonts: (fonts) => `Te czcionki nie są zainstalowane, więc tekst jest wyświetlany czcionką zastępczą: ${fonts}`,
   },
   password: {
@@ -2279,7 +2282,6 @@ const pl: Messages = {
     encryptionUnsupported: 'Ten dokument używa nieobsługiwanej metody szyfrowania.',
     unsupportedDoc: 'To dokument Word 97–2003 (.doc), stary format, którego edytor nie potrafi otworzyć. Otwórz go w Wordzie lub LibreOffice, zapisz jako .docx lub .odt i otwórz tutaj ten plik.',
     unsupportedOffice: 'To starszy plik Microsoft Office, a nie dokument tekstowy w formacie .odt lub .docx, więc edytor nie może go otworzyć.',
-    unsupportedRtf: 'To dokument RTF, którego edytor nie potrafi otworzyć. Otwórz go w Wordzie lub LibreOffice, zapisz jako .docx lub .odt i otwórz tutaj ten plik.',
     unsupportedPdf: 'To plik PDF, którego edytor nie potrafi otworzyć. Aby użyć jego tekstu, skopiuj go w przeglądarce PDF i wklej do dokumentu.',
     unsupportedFodt: 'To płaski plik OpenDocument (.fodt), którego edytor nie potrafi otworzyć. Otwórz go w LibreOffice, zapisz jako .odt i otwórz tutaj ten plik.',
   },

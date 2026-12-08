@@ -2232,6 +2232,9 @@ const fr: Messages = {
     protectionKept: 'Dans Word, ce fichier n’autorise que la lecture, les commentaires ou le remplissage de formulaires. Cette restriction ne s’applique pas ici, mais l’enregistrement en DOCX la conserve',
     columnsReduced: 'Les sections de plus de 8 colonnes ont été réduites à 8 colonnes',
     movedOutOfColumns: 'Les zones de texte d’une mise en page à plusieurs colonnes ont été sorties des colonnes',
+    commentsRemoved: 'Les commentaires ont été supprimés',
+    nestedTablesFlattened: 'Les tableaux placés dans des cellules de tableau ont été remplacés par leur texte',
+    sectionsMerged: 'Les sections du document ont été fusionnées : toutes les pages reprennent la mise en page, les en-têtes et les pieds de page de la première section',
     missingFonts: (fonts) => `Ces polices ne sont pas installées et ont été affichées avec une police de remplacement : ${fonts}`,
   },
   password: {
@@ -2265,7 +2268,6 @@ const fr: Messages = {
     encryptionUnsupported: 'Ce document utilise une méthode de chiffrement qui n’est pas prise en charge.',
     unsupportedDoc: 'Ceci est un document Word 97–2003 (.doc), un ancien format que l’éditeur ne peut pas ouvrir. Ouvrez-le dans Word ou LibreOffice, enregistrez-le en .docx ou .odt, puis ouvrez ce fichier ici.',
     unsupportedOffice: 'Ceci est un ancien fichier Microsoft Office, pas un document texte au format .odt ou .docx : l’éditeur ne peut pas l’ouvrir.',
-    unsupportedRtf: 'Ceci est un document RTF, que l’éditeur ne peut pas ouvrir. Ouvrez-le dans Word ou LibreOffice, enregistrez-le en .docx ou .odt, puis ouvrez ce fichier ici.',
     unsupportedPdf: 'Ceci est un PDF, que l’éditeur ne peut pas ouvrir. Pour reprendre son texte, copiez-le dans un lecteur PDF et collez-le dans un document.',
     unsupportedFodt: 'Ceci est un fichier OpenDocument plat (.fodt), que l’éditeur ne peut pas ouvrir. Ouvrez-le dans LibreOffice, enregistrez-le en .odt, puis ouvrez ce fichier ici.',
   },

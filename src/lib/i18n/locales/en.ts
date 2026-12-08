@@ -2241,6 +2241,9 @@ const en = {
     protectionKept: 'In Word this file only allows reading, comments or form filling. That restriction does not apply here, but saving as DOCX keeps it',
     columnsReduced: 'Sections with more than 8 columns were reduced to 8 columns',
     movedOutOfColumns: 'Text boxes inside a multi-column layout were moved out of the columns',
+    commentsRemoved: 'Comments were removed',
+    nestedTablesFlattened: 'Tables inside table cells were replaced by their text',
+    sectionsMerged: 'The document’s sections were merged: every page uses the first section’s page setup, headers and footers',
     missingFonts: (fonts: string) => `These fonts aren't installed and were shown with a substitute: ${fonts}`,
   },
   password: {
@@ -2274,7 +2277,6 @@ const en = {
     encryptionUnsupported: 'This document uses an encryption method that is not supported.',
     unsupportedDoc: 'This is a Word 97–2003 document (.doc), an old format the editor cannot open. Open it in Word or LibreOffice, save it as .docx or .odt and open that file here.',
     unsupportedOffice: 'This is an older Microsoft Office file, not a text document in .odt or .docx format, so the editor cannot open it.',
-    unsupportedRtf: 'This is an RTF document, which the editor cannot open. Open it in Word or LibreOffice, save it as .docx or .odt and open that file here.',
     unsupportedPdf: 'This is a PDF, which the editor cannot open. To use its text, copy it from a PDF viewer and paste it into a document.',
     unsupportedFodt: 'This is a flat OpenDocument file (.fodt), which the editor cannot open. Open it in LibreOffice, save it as .odt and open that file here.',
   },
