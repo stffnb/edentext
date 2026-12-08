@@ -35,7 +35,9 @@ Word/LibreOffice key bindings. **`editor/shortcuts.ts` is the single source of t
 `DEFAULT_SHORTCUTS` maps a stable id to a combo in ProseMirror keymap syntax, and every
 binding site reads it (the `Shortcuts` extension, `App.svelte`'s window handler, and the
 `Mod-k`/`Mod-Enter`/`Mod-m`/`Tab` bindings still owned by `link.ts`/`pageBreak.ts`/
-`paragraphStyle.ts`/`indent.ts`) — a planned remapping UI overrides that map alone.
+`paragraphStyle.ts`/`indent.ts`/`notes.ts`/`tableJoin.ts`). The user's own keys override that map alone
+(`docs/architecture/keyboard.md`): every site reads `shortcut(id)`, and an extension binds its ids
+through `shortcutKeymap` (first of its `addProseMirrorPlugins`, rebuilt on a change), never `addKeyboardShortcuts`.
 TipTap's own defaults (`Mod-b/i/u`, `Mod-Shift-s/h`, `Mod-z`, `Mod-Shift-7/8`,
 `Mod-Shift-l/e/r/j`) are **not** in the table; they aren't ours to bind.
 `matchesEvent(e, combo)` serves the window handler (no keymap there), `shortcutHint(id)`
@@ -46,10 +48,10 @@ the tooltips (via `withShortcut`, which localizes Ctrl/Shift/Alt and swaps in �
   `Mod-B` alias. The body and the header/footer zones register the same bindings.
 - **`Mod-Alt-<digit>` can't go through the keymap**: Windows reads Ctrl+Alt as AltGr, so
   `event.key` is layout-dependent (German AltGr+2 = `²`) and prosemirror-keymap skips its
-  keyCode fallback for exactly that modifier pair. Those seven run in `addProseMirrorPlugins`
-  off `event.code` (`Digit0`–`Digit6`) instead — and **Heading's own `Mod-Alt-N` is dropped**
-  (`extensions.ts`): every keymap plugin runs ahead of every `addProseMirrorPlugins` one, whatever
-  the extension priority, and `toggleHeading` sets the level without the heading's named style.
+  keyCode fallback for exactly that modifier pair. `shortcutKeymap` matches any id on Alt+digit
+  by `event.code` (`matchesEvent`), Ctrl+Alt+0 (Standard, no id) is the Shortcuts plugin's — and
+  **Heading's own `Mod-Alt-N` is dropped** (`extensions.ts`): `toggleHeading` sets the level
+  without the heading's named style.
 - **Text direction** is Word's chord: Ctrl with the right (left) Shift key, pressed and released alone, runs the paragraph right to left (left to right). No keymap binds a modifier, so `handleDOMEvents.keydown` arms it (it sees every key, keymaps included) and a modifier's keyup fires it; another key, a click or blur disarms it.
 - **F3 is shared**: AutoText expands a shortcut at the caret (both word processors' key), and the app's find-next runs only where it did not — the window handler bails on `defaultPrevented`, which the editor's keymap sets when a binding took the key.
 - Deliberate resolutions: `Mod-m` stays LibreOffice's *clear formatting* (Word's
@@ -65,9 +67,8 @@ the tooltips (via `withShortcut`, which localizes Ctrl/Shift/Alt and swaps in �
 - `newComment` is Word's Ctrl+Alt+M, in `App.svelte`'s window handler. `matchesEvent` refuses Ctrl+Alt+letter (no Cmd) whose `event.key` is another character: that is AltGr typing one (German µ, Polish ś).
 - `moveBlockUp/Down` and `outlinePromote/Demote` are Word's Alt+Shift+arrows, Ctrl+Shift+arrows on a Mac (`OUTLINE`), where Option+Shift+arrows select by word and paragraph; `shortcutHint` shows a Mac's literal Ctrl as ⌃ and arrows as ↑↓←→.
 - `dictate` is Word's Alt+`, matched by `event.code` (`Backquote`): on a Mac Option+` is a dead key.
-- `tests/unit/shortcuts.test.ts` asserts the table has no duplicate combo (the bindings
-  are spread over several files, so nothing else can catch a collision) and covers
-  `matchesEvent`.
+- `tests/unit/shortcuts.test.ts` asserts the table has no duplicate combo on either platform
+  (`shortcutConflict`, the overview's own check) and covers `matchesEvent` and the own keys.
 
 ## Right-click context menu (`contextMenuItems.ts`, `components/ContextMenu.svelte`)
 

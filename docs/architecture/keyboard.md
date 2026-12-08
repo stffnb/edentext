@@ -73,6 +73,31 @@ above the keys it names the command search, the context menu and (not embedded) 
 controls that stand for a window key fire `RUN_SHORTCUT_EVENT` with the id, and
 `App.svelte` runs the same entry of its key table.
 
+## Own keys (`storage/shortcuts.svelte.ts`)
+
+The overview's Change keys button puts it in edit mode: a click on a row waits for a key
+press (captured on the dialog before any other handler, so Ctrl+S saves nothing), which
+`comboFromEvent` turns into keymap syntax (Mod is Cmd on a Mac, a Mac's Control stays
+`Ctrl`; letters by `event.key`, digits by code, punctuation under Shift by its unshifted
+key). It refuses a modifier alone (it waits), a plain key that types (a modifier or a
+function key is needed; Insert is the one plain key allowed), the browser's Ctrl+N/T/W and
+their Shift forms plus a Mac's Cmd+Q/Space/Tab, and Ctrl+Alt typing another character
+(AltGr). `shortcutConflict` then checks it against every other id and the editor's own keys
+(`RESERVED_COMBOS`: clipboard, undo, TipTap's marks, lists and alignment) on **both**
+platforms, so a key stored on one never shadows a default of the other: another id's key is
+offered as a swap, an own key is refused with its name. Escape ends the capture. Each changed
+row has a reset; Reset all keys clears them. Ctrl+Shift with one Shift key (text direction)
+cannot be pressed as one key and stays fixed (`FIXED_SHORTCUTS`).
+
+The overrides (`edentext-shortcuts`, id → combo, only where it differs from the default; the
+key goes when none is left, another tab's change is read on its `storage` event) are
+reactive: `shortcut(id)` reads them, so `shortcutHint`, every tooltip and context-menu hint
+and the overview follow at once. The editor's ids are bound through `shortcutKeymap`, which
+rebuilds its `keydownHandler` on the next key after a change (body and zones alike, no
+editor rebuild); the window table (`App.svelte`) and the region keys (`regions.ts`) match
+`shortcut(id)` on each key. `matchesEvent` takes a Mac's literal Control and a shifted
+punctuation key by its code.
+
 ## Limits
 
 - The browser keeps Ctrl+N, Ctrl+T, Ctrl+W (and their Shift forms) for itself: no new
@@ -87,6 +112,10 @@ controls that stand for a window key fire `RUN_SHORTCUT_EVENT` with the id, and
 - No key for inserting a table or a row (Word has none either; LibreOffice's Ctrl+F12
   opens its dialog); table commands are the table tabs' and the context menu's.
 - A Mac's Chrome takes Cmd+Shift+A (tab search) before the page in some versions.
+- Own keys: TipTap's keys (bold, undo, lists), AutoText's F3, the Alt drag, the lone Alt and
+  Ctrl+Alt+0 cannot be changed; a punctuation key under Shift is stored by its US position;
+  the desktop app refuses Ctrl+N/T/W too although it would get them. The keys are per
+  browser, not in a document or a shared session.
 - Block selection (Alt+drag) has no keyboard form (Word's Ctrl+Shift+F8, LibreOffice's
   block mode), no column caret after typing, and pastes into its first slice only. Many Linux
   desktops take Alt+drag to move the window before the page sees it.
