@@ -98,8 +98,12 @@ export async function checkSectionPdfs({ browser, page, port, check }) {
     && rest.length > 0 && rest.every((p) => /Header Landscape/.test(p.text) && /Footer Landscape/.test(p.text) && !/Portrait/.test(p.text)),
   `raster PDF: each page shows its own section's header and footer (${zones(raster)})`);
 
-  // Raster print: the same sheets as named pages.
-  const print = await printed(browser, page, port, async () => { await fileTab(); await page.click('button[data-cmd="print"]'); });
+  // Raster print, through the print preview: the same sheets as named pages.
+  const print = await printed(browser, page, port, async () => {
+    await fileTab();
+    await page.click('button[data-cmd="print"]');
+    await page.click('[data-print-go]');
+  });
   check(print.length === raster.length && print.every((p, i) => near(p.w, raster[i].w) && near(p.h, raster[i].h)),
     `raster print: each page on its section's paper (${sizes(print)})`);
 

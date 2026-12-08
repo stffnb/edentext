@@ -1,0 +1,329 @@
+<script lang="ts">
+  import type { Editor } from '@tiptap/core';
+  import { onDestroy, untrack } from 'svelte';
+  import { t } from '../i18n/i18n.svelte';
+  import { isPaginating } from '../editor/extensions/pageBreaks';
+  import { alignStrip, type PageBox } from '../utils/pageStrip';
+  import { chapterLabels, copyPage } from './pageCopy';
+  import {
+    DEFAULT_PRINT, fitInCell, printedPages, sheetGroups, sheetLayout,
+    keepHiddenText, type PerSheet, type PrintSettings,
+  } from '../export/printLayout';
+  import { hidingStyles } from '../export/pdf';
+  import { printedComments } from '../export/reviewPrint';
+  import { MARKUP_MODES, markupMode, setMarkupMode, type MarkupMode } from '../storage/markup.svelte';
+  import { printMarkup, setPrintMarkup } from '../storage/printMarkup.svelte';
+
+  // File ▸ Print: the sheets as they will come out, and what decides them. Each preview
+  // page is a copy of the live page (`pageCopy.ts`), made only for the sheet in view; the
+  // Print button hands the settings to the raster print, whose dialog picks printer and copies.
+  let { open = $bindable(false), editor, tick, pages, currentPage, busy, onPrint, onLayout }: {
+    open?: boolean;
+    editor: Editor | null;
+    tick: number;
+    pages: PageBox[];
+    currentPage: number;
+    busy: boolean;
+    onPrint: (settings: PrintSettings, pages: number[]) => void;
+    /** The page is laid out with hidden text (true) or without; null once the preview closes. */
+    onLayout: (hidden: boolean | null) => void;
+  } = $props();
+
+  let dialogEl = $state<HTMLDialogElement | null>(null);
+  let s = $state<PrintSettings>({ ...DEFAULT_PRINT });
+  let sheet = $state(0);
+  let zoom = $state<'fit' | number>('fit');
+  let areaW = $state(0);
+  let areaH = $state(0);
+  let hasComments = $state(false);
+
+  $effect(() => {
+    const el = dialogEl;
+    if (!el) return;
+    if (open && !el.open) {
+      sheet = 0;
+      hasComments = !!editor && printedComments(editor.view.dom).length > 0;
+      el.showModal();
+    } else if (!open && el.open) {
+      el.close();
+      untrack(() => onLayout(null));
+    }
+  });
+  // Hidden text takes room only where the page shows it, so the page is laid out to match.
+  $effect(() => {
+    const hidden = s.hiddenText;
+    if (open) untrack(() => onLayout(hidden));
+  });
+
+  const count = $derived(Math.max(1, pages.length));
+  const chosen = $derived(printedPages(s, count, currentPage));
+  const badList = $derived(s.pages === 'list' && s.list.trim() !== '' && !printedPages({ ...s, parity: 'all' }, count, currentPage));
+  const groups = $derived(chosen ? sheetGroups(chosen.length, s.perSheet, s.reverse) : []);
+  const at = $derived(Math.min(sheet, Math.max(0, groups.length - 1)));
+  const group = $derived(groups[at] ?? []);
+  const firstBox = $derived(chosen ? pages[chosen[0]] : undefined);
+  const layout = $derived.by(() => {
+    if (!chosen || !group.length) return null;
+    return sheetLayout(s.perSheet === 1 ? pages[chosen[group[0]]] : firstBox!, s.perSheet);
+  });
+  const scale = $derived.by(() => {
+    if (!layout) return 1;
+    if (zoom !== 'fit') return zoom / 100;
+    return Math.max(0.05, Math.min((areaW - 32) / layout.width, (areaH - 32) / layout.height));
+  });
+  const commentsFollow = $derived(hasComments && printMarkup() && !!chosen && chosen.length === count);
+
+  // ---- The copies ------------------------------------------------------------------
+  // `version` counts settled layouts and option changes a copy shows: a change of either
+  // redoes the pages in view once the layout has settled.
+  let version = $state(0);
+  let idle: ReturnType<typeof setTimeout> | undefined;
+  let first = true;
+  $effect(() => {
+    void tick; void pages; void s.hiddenText; void printMarkup(); void markupMode();
+    if (first) { first = false; return; }
+    clearTimeout(idle);
+    const since = performance.now();
+    const settle = () => {
+      if (editor && isPaginating(editor.view) && performance.now() - since < 3000) { idle = setTimeout(settle, 100); return; }
+      version++;
+    };
+    idle = setTimeout(settle, 200);
+  });
+  onDestroy(() => clearTimeout(idle));
+
+  function pageCopy(host: HTMLElement, arg: { page: number; version: number; hidden: boolean; markup: boolean }) {
+    const draw = (a: typeof arg) => {
+      if (!editor || !open) return;
+      const made = copyPage(editor, pages, a.page, chapterLabels(editor));
+      if (!made) return host.replaceChildren();
+      const el = made.el;
+      el.classList.remove('show-formatting-marks', 'field-shading');
+      if (a.hidden) keepHiddenText(el, hidingStyles());
+      if (a.markup) el.querySelectorAll('.change-bar.active').forEach((b) => b.classList.remove('active'));
+      else el.querySelectorAll('.change-bar-layer').forEach((b) => b.remove());
+      host.replaceChildren(el);
+      alignStrip(el);
+    };
+    draw(arg);
+    return {
+      update(next: typeof arg) {
+        if (next.page === arg.page && next.version === arg.version && next.hidden === arg.hidden && next.markup === arg.markup) return;
+        arg = next;
+        draw(arg);
+      },
+      destroy() { host.replaceChildren(); },
+    };
+  }
+
+  function step(d: number) {
+    sheet = Math.max(0, Math.min(groups.length - 1, at + d));
+  }
+
+  function keys(e: KeyboardEvent) {
+    const target = e.target as HTMLElement;
+    if (target.closest('input, select, textarea')) return;
+    const d = ({ ArrowRight: 1, ArrowDown: 1, PageDown: 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1 } as Record<string, number>)[e.key];
+    if (d) { e.preventDefault(); step(d); }
+    else if (e.key === 'Home') { e.preventDefault(); sheet = 0; }
+    else if (e.key === 'End') { e.preventDefault(); sheet = groups.length - 1; }
+  }
+
+  /** Prints with the settings in view; Ctrl/Cmd+P in the open preview comes here too. */
+  export function print() {
+    if (!chosen || busy) return;
+    const out = chosen;
+    open = false;
+    onLayout(null);
+    onPrint($state.snapshot(s), out);
+  }
+
+  const MODE_LABEL: Record<MarkupMode, () => string> = {
+    all: () => t().revisions.displayAll,
+    simple: () => t().revisions.displaySimple,
+    none: () => t().revisions.displayNone,
+    original: () => t().revisions.displayOriginal,
+  };
+  const PER_SHEET: PerSheet[] = [1, 2, 4];
+  const ZOOMS = [50, 75, 100, 150];
+</script>
+
+<dialog
+  bind:this={dialogEl}
+  class="print-preview"
+  onclose={() => !dialogEl?.open && (open = false)}
+  onkeydown={keys}
+  aria-label={t().printPreview.title}
+>
+  {#if open}
+    <div class="frame">
+      <form class="side" onsubmit={(e) => { e.preventDefault(); print(); }}>
+        <h2>{t().printPreview.title}</h2>
+        <button type="submit" class="primary go" data-print-go disabled={!chosen || busy}>{t().printPreview.print}</button>
+        <p class="hint">{t().printPreview.dialogHint}</p>
+
+        <fieldset>
+          <legend>{t().pdfExport.pages}</legend>
+          <label><input type="radio" name="print-pages" value="all" bind:group={s.pages} onchange={() => (sheet = 0)} /> {t().pdfExport.all}</label>
+          <label><input type="radio" name="print-pages" value="current" bind:group={s.pages} onchange={() => (sheet = 0)} /> {t().pdfExport.current(currentPage)}</label>
+          <label class="list">
+            <input type="radio" name="print-pages" value="list" bind:group={s.pages} /> {t().pdfExport.range}
+            <input type="text" dir="ltr" data-print-range bind:value={s.list} placeholder={t().pdfExport.rangeHint}
+              onfocus={() => (s.pages = 'list')} oninput={() => (sheet = 0)} />
+          </label>
+          <select bind:value={s.parity} onchange={() => (sheet = 0)} aria-label={t().printPreview.parityBoth}>
+            <option value="all">{t().printPreview.parityBoth}</option>
+            <option value="odd">{t().printPreview.parityOdd}</option>
+            <option value="even">{t().printPreview.parityEven}</option>
+          </select>
+          {#if badList}<p class="error" role="alert">{t().pdfExport.badRange(count)}</p>
+          {:else if !chosen}<p class="error" role="alert">{t().printPreview.nothing}</p>{/if}
+        </fieldset>
+
+        <fieldset>
+          <legend>{t().printPreview.settings}</legend>
+          <label class="row">{t().printPreview.perSheet}
+            <select bind:value={s.perSheet} onchange={() => (sheet = 0)} data-print-per-sheet>
+              {#each PER_SHEET as n}<option value={n}>{t().printPreview.perSheetN(n)}</option>{/each}
+            </select>
+          </label>
+          <label class="row">{t().printPreview.markup}
+            <select value={markupMode()} onchange={(e) => setMarkupMode((e.currentTarget as HTMLSelectElement).value as MarkupMode)}>
+              {#each MARKUP_MODES as m}<option value={m}>{MODE_LABEL[m]()}</option>{/each}
+            </select>
+          </label>
+          <label title={t().revisions.printMarkupHint}><input type="checkbox" checked={printMarkup()} onchange={(e) => setPrintMarkup((e.currentTarget as HTMLInputElement).checked)} /> {t().revisions.printMarkup}</label>
+          <label><input type="checkbox" bind:checked={s.hiddenText} data-print-hidden /> {t().printPreview.hiddenText}</label>
+          <label><input type="checkbox" bind:checked={s.grayscale} data-print-gray /> {t().printPreview.grayscale}</label>
+          <label><input type="checkbox" bind:checked={s.reverse} data-print-reverse /> {t().printPreview.reverse}</label>
+        </fieldset>
+        {#if commentsFollow}<p class="hint">{t().printPreview.commentsAfter}</p>{/if}
+        <span class="spacer"></span>
+        <button type="button" class="close" onclick={() => (open = false)}>{t().common.cancel}</button>
+      </form>
+
+      <div class="view">
+        <div class="area" bind:clientWidth={areaW} bind:clientHeight={areaH} class:fit={zoom === 'fit'}>
+          {#if layout}
+            <div class="sheet" data-print-sheet style:width="{layout.width * scale}px" style:height="{layout.height * scale}px"
+              style:filter={s.grayscale ? 'grayscale(1)' : null}>
+              {#each group as item, c (item)}
+                {@const page = chosen![item]}
+                {@const box = pages[page]}
+                {@const r = fitInCell(box, layout.cells[c])}
+                <div class="cell" data-print-page={page + 1} style:left="{r.x * scale}px" style:top="{r.y * scale}px"
+                  style:width="{r.width * scale}px" style:height="{r.height * scale}px">
+                  <span class="zoom" style:transform="scale({(r.width / box.width) * scale})" inert aria-hidden="true"
+                    use:pageCopy={{ page: page + 1, version, hidden: s.hiddenText, markup: printMarkup() }}></span>
+                </div>
+              {/each}
+            </div>
+          {/if}
+        </div>
+        <div class="bar">
+          <button type="button" onclick={() => step(-1)} disabled={at <= 0} aria-label={t().printPreview.prev} title={t().printPreview.prev}>‹</button>
+          <span class="count" data-print-count>{t().printPreview.sheetOf(groups.length ? at + 1 : 0, groups.length)}</span>
+          <button type="button" onclick={() => step(1)} disabled={at >= groups.length - 1} aria-label={t().printPreview.next} title={t().printPreview.next}>›</button>
+          <span class="spacer"></span>
+          <label>{t().printPreview.zoom}
+            <select value={String(zoom)} onchange={(e) => { const v = (e.currentTarget as HTMLSelectElement).value; zoom = v === 'fit' ? 'fit' : Number(v); }}>
+              <option value="fit">{t().printPreview.fit}</option>
+              {#each ZOOMS as z}<option value={String(z)}>{z} %</option>{/each}
+            </select>
+          </label>
+        </div>
+      </div>
+    </div>
+  {/if}
+</dialog>
+
+<style>
+  .print-preview { width: min(1180px, calc(94vw / var(--zoomed, 1))); max-width: none; }
+  .frame {
+    display: flex;
+    height: calc(86vh / var(--zoomed, 1));
+    font-family: var(--font-sans);
+    font-size: 0.85rem;
+  }
+  .side {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 270px;
+    flex: none;
+    overflow-y: auto;
+    padding: 18px 16px 14px;
+    border-inline-end: 1px solid var(--color-border);
+  }
+  h2 { font-size: 1rem; }
+  fieldset {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    padding: 6px 10px 8px;
+    margin: 0;
+  }
+  legend { color: var(--color-text-muted); padding: 0 4px; }
+  label { display: flex; align-items: center; gap: 6px; }
+  label.row { justify-content: space-between; }
+  input[type='text'], select {
+    min-width: 0;
+    height: 24px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    color: var(--color-text);
+    padding: 0 6px;
+    font: inherit;
+  }
+  .list input[type='text'] { flex: 1; }
+  .hint { color: var(--color-text-muted); font-size: 0.78rem; }
+  .error { color: var(--color-danger, #c62828); font-size: 0.78rem; }
+  .spacer { flex: 1; }
+  button {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    color: var(--color-text);
+    padding: 5px 14px;
+    font: inherit;
+    cursor: pointer;
+  }
+  button:hover:not(:disabled) { background: var(--color-btn-hover); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  .primary { border-color: var(--color-primary); background: var(--color-primary); color: #fff; }
+  .primary:hover:not(:disabled) { background: color-mix(in srgb, var(--color-primary) 85%, #000); color: #fff; }
+  .go { padding: 8px 14px; font-weight: 600; }
+  .close { align-self: flex-end; }
+
+  .view { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--color-bg, #e8e8e8); }
+  .area { flex: 1; min-height: 0; overflow: auto; padding: 16px; display: flex; }
+  .sheet {
+    position: relative;
+    flex: none;
+    margin: auto;
+    overflow: clip;
+    background: #fff;
+    box-shadow: 0 1px 6px rgb(0 0 0 / 0.25);
+    --color-page-bg: #fff;
+    --color-page-text: #000;
+    --color-page-border: transparent;
+  }
+  .cell { position: absolute; overflow: clip; contain: strict; background: var(--color-page-bg); }
+  /* Several to a sheet: a faint edge shows where each page ends (screen only). */
+  .cell + .cell, .cell:has(+ .cell) { outline: 1px solid rgb(0 0 0 / 0.1); }
+  .zoom { all: initial; position: absolute; top: 0; left: 0; transform-origin: top left; pointer-events: none; }
+  .zoom :global(.tiptap [style*='--thumb-outline']::before) { content: var(--thumb-outline) !important; }
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border-top: 1px solid var(--color-border);
+    background: var(--color-surface);
+  }
+  .bar button { padding: 2px 10px; font-size: 1rem; line-height: 1; }
+  .count { font-variant-numeric: tabular-nums; min-width: 9em; text-align: center; }
+</style>

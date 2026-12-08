@@ -97,6 +97,8 @@
   import type { TemplateEntry } from './lib/templates/types';
   import DocPropertiesDialog from './lib/components/DocPropertiesDialog.svelte';
   import PdfExportDialog, { type PdfChoice } from './lib/components/PdfExportDialog.svelte';
+  import PrintPreviewDialog from './lib/components/PrintPreviewDialog.svelte';
+  import type { PrintSettings } from './lib/export/printLayout';
   import BrowserDocumentsDialog from './lib/components/BrowserDocumentsDialog.svelte';
   import VersionHistoryDialog from './lib/components/VersionHistoryDialog.svelte';
   import ResumeCard from './lib/components/ResumeCard.svelte';
@@ -946,9 +948,11 @@
   const painted = () => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));
   // The raster copies are the editor's own pages: hidden text the marks show would leave
   // its lines empty there, so they are laid out with the marks off (Editor.svelte re-paginates).
-  async function withMarksOff<T>(run: () => Promise<T>): Promise<T> {
-    if (!showFormattingMarks || !editor) return run();
-    showFormattingMarks = false;
+  // Printing hidden text lays it out the other way round: with the marks on.
+  async function withMarks<T>(on: boolean, run: () => Promise<T>): Promise<T> {
+    if (showFormattingMarks === on || !editor) return run();
+    const was = showFormattingMarks;
+    showFormattingMarks = on;
     try {
       await painted();
       await painted();
@@ -956,9 +960,10 @@
       while (isPaginating(editor.view) && Date.now() < until) await painted();
       return await run();
     } finally {
-      showFormattingMarks = true;
+      showFormattingMarks = was;
     }
   }
+  const withMarksOff = <T,>(run: () => Promise<T>) => withMarks(false, run);
   // The page grid builds a view of the whole document per cell, seconds on a long one,
   // so the editor takes a new page count only once the spinner is on screen.
   let gridColumns = $state(loadPageColumns());
@@ -2209,12 +2214,32 @@
     collabDialog?.leave();
   }
 
-  // Print via the browser's print dialog using the exact raster of the editor (tables,
-  // header/footer, band masks intact) — print or "Save as PDF". Used by the printer
-  // button and Ctrl+P, since the vector path re-paginates and mangles tables.
-  async function handlePrint() {
-    if (!editor || pdfBusy) return;
+  // File ▸ Print and Ctrl+P open the print preview; there Ctrl+P prints, as its button does.
+  let printOpen = $state(false);
+  let printDialog = $state<{ print: () => void } | null>(null);
+  function handlePrint() {
+    if (!editor) return;
     exportMenuOpen = false;
+    if (printOpen) printDialog?.print();
+    else if (!pdfBusy) printOpen = true;
+  }
+  // While the preview is open the page is laid out as it will print, hidden text or not.
+  let marksBeforePrint: boolean | null = null;
+  function previewLayout(hidden: boolean | null) {
+    if (hidden === null) {
+      if (marksBeforePrint !== null) showFormattingMarks = marksBeforePrint;
+      marksBeforePrint = null;
+      return;
+    }
+    marksBeforePrint ??= showFormattingMarks;
+    showFormattingMarks = hidden;
+  }
+
+  // Print via the browser's print dialog using the exact raster of the editor (tables,
+  // header/footer, band masks intact) — print or "Save as PDF", since the vector path
+  // re-paginates and mangles tables. The preview's settings pick and lay out the pages.
+  async function printNow(s: PrintSettings, pages: number[]) {
+    if (!editor || pdfBusy) return;
     try {
       await picturesHere(editor.getJSON() as TiptapNode);
     } catch (err) {
@@ -2225,7 +2250,10 @@
     await painted();
     try {
       const json = editor.getJSON() as TiptapNode;
-      await withMarksOff(() => printRaster({
+      await withMarks(s.hiddenText, () => printRaster({
+        range: pages,
+        hiddenText: s.hiddenText,
+        sheets: { perSheet: s.perSheet, reverse: s.reverse, grayscale: s.grayscale },
         source: editor!.view.dom as HTMLElement,
         json,
         fileName: suggestedFilename(json),
@@ -3154,6 +3182,8 @@
   <ResumeCard show={!volatile && tick >= 0 && !!editor && !isDocNonEmpty()} onShowAll={() => (browserDocsOpen = true)} />
   <PromptDialog />
   <PdfExportDialog bind:open={pdfDialogOpen} {numPages} {currentPage} desktop={!!desktopPrintToPdf} onExport={exportPdfAs} />
+  <PrintPreviewDialog bind:this={printDialog} bind:open={printOpen} {editor} {tick} pages={pageBoxes} {currentPage} busy={pdfBusy}
+    onPrint={(s, pages) => void printNow(s, pages)} onLayout={previewLayout} />
   <DocPropertiesDialog bind:open={docPropsOpen} props={docProps} stats={docPropsOpen && editor ? { ...countText(editor.state.doc, 0, editor.state.doc.content.size), pages: numPages } : null} onApply={(p) => { docProps = p; saveDocProperties(p); }} />
   <CollabDialog bind:this={collabDialog} bind:open={collabOpen} bind:asking={collabAsking} bind:opening={collabOpening} bind:notice={collabNotice} bind:naming={collabNaming} view={sessionView}
     onStart={(name) => void startCollab(sessionApp, name)} onNamed={(name) => { collabNamed?.(name); collabNamed = null; }} onLeave={(c) => void leaveSession(c)} />

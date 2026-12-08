@@ -43,6 +43,7 @@ A strip clones only the parts it keeps (`utils/pageStrip.ts`, also the navigator
 `pageWorker.ts` workers while the next strip renders.
 
 `pdfNav.ts` adds bookmarks, links and info to finished PDF bytes as an incremental update (classic xref tables only, as jsPDF and Chromium write them); `collectNav` in `pdf.ts` locates headings and link targets in the raster's page copy (`docs/architecture/export.md`, PDF navigation).
+`printLayout.ts` decides File ▸ Print's pages and sheets (range, odd/even, n-up, reverse) for `printRaster` and the preview (`docs/architecture/print.md`).
 The vector PDF (`printPdf`) builds one print page; a browser opens its print dialog on it, the desktop app turns it into the PDF file directly (`desktopPrintToPdf`).
 Every page goes out on its own section's paper with its own zones (`docs/architecture/export.md`); the smoke leg checks each page's MediaBox and header text through the `__edentextPdfSink`/`__edentextPrintSink` seams (`tests/smoke/pdfSections.mjs`).
 
