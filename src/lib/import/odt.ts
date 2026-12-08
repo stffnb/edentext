@@ -514,6 +514,7 @@ function applyFrameRotationAndWrap(el: Element, attrs: Record<string, unknown>, 
 // raises only its line, as in both word processors.
 const FONTLESS_INLINE = new Set(['hardBreak', 'image', 'textBox', 'formula', 'indexEntry']);
 type InlineJson = { type: string; marks?: { type: string; attrs?: Record<string, unknown> }[] };
+
 export function applyUniformRunFont(attrs: Record<string, unknown>, content: InlineJson[], natural: { fontSize?: string | null; fontFamily?: string | null } = {}): void {
   let family: string | null | undefined;
   let size: string | null | undefined;
@@ -2214,6 +2215,7 @@ type BlockDefaults = {
   caps: CapsMode | null;
   letterSpacingPt: number; // fo:letter-spacing the style gives its runs
   kerning: boolean | null; // style:letter-kerning the style gives its runs, null unstated
+  features: string | null; // the OpenType features in the style's font name
   // The effects the style draws (textEffects.ts).
   outline: boolean;
   shadow: boolean;
@@ -2301,6 +2303,7 @@ function blockDefaults(resolver: StyleResolver, named: string | null, headingLev
     letterSpacingPt: 0,
     // An unstyled block renders with Standard's kerning.
     kerning: kerningOf(resolver.paraTextProps('Standard')),
+    features: resolver.fontFeaturesOf(resolver.paraTextProps('Standard')).features,
     outline: false,
     shadow: false,
     relief: null,
@@ -2336,6 +2339,7 @@ function blockDefaults(resolver: StyleResolver, named: string | null, headingLev
     caps: capsFromOdf(text) || null,
     letterSpacingPt: letterSpacingOf(text) ?? 0,
     kerning: kerningOf(text),
+    features: resolver.fontFeaturesOf(text).features,
     ...effectDefaults(text, fallback),
     lang: langs.west ?? doc.west,
     langAsian: langs.asian ?? doc.asian,
@@ -2418,7 +2422,10 @@ function textPropsFromOdf(props: PropMap, resolver: StyleResolver): TextProps {
   // Kerning is on unless the file says otherwise (probed), which is the browser default
   // too — but a style under one that turns it off has to say so to get it back.
   const kerning = props['style:letter-kerning'];
+  const named = resolver.fontFeaturesOf(props);
   if (kerning) out.kerning = kerning !== 'false';
+  else if (named.kerning != null) out.kerning = named.kerning;
+  if (named.features) out.fontFeatures = named.features;
   const weight = props['fo:font-weight'];
   if (weight) out.bold = weight === 'bold' || parseInt(weight, 10) >= 600;
   const style = props['fo:font-style'];
@@ -2676,6 +2683,7 @@ function charDefaults(ctx: Ctx, base: BlockDefaults, odfName: string): BlockDefa
     caps: (capsFromOdf(props) ?? base.caps) || null,
     letterSpacingPt: letterSpacingOf(props) ?? base.letterSpacingPt,
     kerning: kerningOf(props) ?? base.kerning,
+    features: ctx.resolver.fontFeaturesOf(props).features ?? base.features,
     ...effectDefaults(props, base),
   };
 }
@@ -4074,7 +4082,7 @@ function marksFor(props: PropMap, resolver: StyleResolver, defaults: BlockDefaul
   const named = resolver.fontFeaturesOf(props);
   const kerning = kerningOf(props) ?? named.kerning;
   if (kerning != null && kerning !== (defaults.kerning ?? true)) textStyle.kerning = kerning;
-  if (named.features) textStyle.fontFeatures = named.features;
+  if (named.features && named.features !== defaults.features) textStyle.fontFeatures = named.features;
   // LibreOffice writes a run's box as loext:, and reads fo: as well (probed).
   const box = borderAttrFromOdf(props['loext:border'] ?? props['fo:border'], false);
   if (box && box !== 'none') {

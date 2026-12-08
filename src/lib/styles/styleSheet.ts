@@ -7,6 +7,7 @@ import { outlineCss, type OutlineNumbering } from './outlineNumbering';
 import { builtinListStyles, type ListStyle } from './listStyles';
 import { effectCss, type CapsMode, type Relief, type TextGlow, type TextOutline, type TextShadow, type W14El } from '../editor/extensions/textEffects';
 import { cssColor, normalizeColor } from '../utils/color';
+import { featuresCss, normalizeFeatures } from '../utils/fontFeatures';
 import { parseBorderAttr } from '../editor/extensions/tableCellBorders';
 
 const MAX_STYLE_NAME_LENGTH = 256;
@@ -88,6 +89,8 @@ export type TextProps = {
   textShadow?: TextShadow;
   textGlow?: TextGlow;
   textFxRaw?: W14El[];
+  // OpenType features in LibreOffice's spelling (utils/fontFeatures.ts).
+  fontFeatures?: string;
   // Hidden text (hiddenText.ts); false shows what a parent style hides.
   hidden?: boolean;
   // Language tags ('en-US'), western and asian: a paragraph style's is lent to its blocks
@@ -530,6 +533,8 @@ export function textDeclarations(t: TextProps, asBlock = false): string[] {
   if (finite(t.fontSizePt)) out.push(`font-size: ${t.fontSizePt}pt`);
   if (finite(t.letterSpacingPt)) out.push(`letter-spacing: ${t.letterSpacingPt}pt`);
   if (t.kerning != null) out.push(`font-kerning: ${t.kerning ? 'normal' : 'none'}`);
+  const features = featuresCss(t.fontFeatures);
+  if (features) out.push(features);
   if (t.bold != null) {
     out.push(`font-weight: ${t.bold ? 'var(--bold-weight, 700)' : 400}`, `-webkit-text-stroke-width: ${t.bold ? 'var(--bold-stroke, 0)' : 0}`);
   }
@@ -704,6 +709,8 @@ export function propsFromBlock(node: BlockNode, marks: BlockMark[] = []): Resolv
       if (typeof attrs.fontFamilyAsian === 'string' && attrs.fontFamilyAsian) text.fontFamilyAsian = attrs.fontFamilyAsian;
       if (typeof attrs.fontSize === 'string' && attrs.fontSize) text.fontSizePt = parseFloat(attrs.fontSize);
       if (typeof attrs.color === 'string' && attrs.color) text.color = attrs.color;
+      const features = normalizeFeatures(attrs.fontFeatures);
+      if (features) text.fontFeatures = features;
       if (attrs.fontWeight === 'normal') text.bold = false;
       if (attrs.fontStyle === 'normal') text.italic = false;
     }

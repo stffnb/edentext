@@ -2868,7 +2868,7 @@ function upsertProps(block: string, kind: 'paragraph' | 'text', attrs: Record<st
 
 // A style's OWN properties as ODF attributes — the chain stays a chain in the file,
 // so only what the style itself declares is written.
-function ownStyleAttrs(style: { para: Record<string, unknown>; text: Record<string, unknown> }, inherited: ParaProps = {}) {
+function ownStyleAttrs(style: { para: Record<string, unknown>; text: Record<string, unknown> }, inherited: ParaProps = {}, family?: string) {
   const p = style.para as Record<string, string | number | undefined>;
   const t = style.text as Record<string, string | number | boolean | undefined>;
   const para: Record<string, string> = {};
@@ -2905,6 +2905,12 @@ function ownStyleAttrs(style: { para: Record<string, unknown>; text: Record<stri
   if (t.fontFamily) {
     // The registry holds the on-screen family; the file declares its metric twin.
     const font = escapeXml(twinFontName(String(t.fontFamily)));
+    text['style:font-name'] = font;
+    text['style:font-name-complex'] = font;
+  }
+  // Features ride the font name (utils/fontFeatures.ts), so the style names its family.
+  if (normalizeFeatures(t.fontFeatures)) {
+    const font = escapeXml(joinFontName(twinFontName(String(t.fontFamily ?? family ?? ODFKIT_DEFAULT_FONT)), t.fontFeatures));
     text['style:font-name'] = font;
     text['style:font-name-complex'] = font;
   }
@@ -2972,7 +2978,7 @@ function applyNamedStyles(styles: string, sheet: StyleSheet, used: Set<string>, 
   }
   // Character styles are the same shape, family "text" and text props only.
   for (const style of Object.values(sheet.character ?? {})) {
-    const { text } = ownStyleAttrs(style);
+    const { text } = ownStyleAttrs(style, {}, resolveStyle(sheet, style.name, 'character').text.fontFamily);
     if (!Object.keys(text).length) continue;
     const odfName = odfStyleName(style.name);
     if (findAutoStyle(styles, odfName)) continue;
@@ -2984,7 +2990,7 @@ function applyNamedStyles(styles: string, sheet: StyleSheet, used: Set<string>, 
   for (const style of Object.values(sheet.paragraph)) {
     if (!used.has(style.name)) continue;
     const odfName = odfStyleName(style.name);
-    const { para, text } = ownStyleAttrs(style, style.parent ? resolveStyle(sheet, style.parent, 'paragraph').para : {});
+    const { para, text } = ownStyleAttrs(style, style.parent ? resolveStyle(sheet, style.parent, 'paragraph').para : {}, resolveStyle(sheet, style.name, 'paragraph').text.fontFamily);
     // A heading keeps with the next block in the editor unless it says otherwise itself
     // (pageBreaks.ts), whatever style a file gave it — LibreOffice has to be told.
     if (style.outlineLevel && style.outlineLevel <= 5 && resolveStyle(sheet, style.name).para.keepNext !== false) para['fo:keep-with-next'] = 'always';

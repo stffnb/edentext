@@ -7,7 +7,8 @@ import { importDocx } from '../../src/lib/import/docx';
 import { buildDocx } from '../../src/lib/export/docx';
 import { extensions } from '../../src/lib/editor/extensions';
 import { formatLosses } from '../../src/lib/export/formatLosses';
-import { featuresFromW14, featuresToW14, normalizeFeatures, splitFontName } from '../../src/lib/utils/fontFeatures';
+import { builtinStyleSheet, resolveStyle, styleCss } from '../../src/lib/styles/styleSheet';
+import { featuresFromW14, featuresToW14, normalizeFeatures, parseFeatures, splitFontName } from '../../src/lib/utils/fontFeatures';
 
 type N = { type: string; text?: string; marks?: { type: string; attrs?: Record<string, unknown> }[]; content?: N[] };
 const runs = (doc: N): N[] => (doc.type === 'text' ? [doc] : (doc.content ?? []).flatMap(runs));
@@ -40,6 +41,31 @@ describe('OpenType features', () => {
     expect(ts(doc, 'a')).toMatchObject({ fontFeatures: '-liga&dlig&onum' });
     expect(ts(doc, 'a').fontFamily ?? null).toBeNull();
     expect(ts(doc, 'b')).toMatchObject({ fontFamily: 'DejaVu Sans', fontFeatures: 'tnum&ss01', kerning: false });
+  });
+
+  it('gives the runs what LibreOffice moved onto the paragraph', () => {
+    // LibreOffice's own save of a paragraph whose runs all share the features (probed).
+    const odt = zipSync({ 'content.xml': strToU8(`<office:document-content ${ODF_NS}><office:automatic-styles>`
+      + `<style:style style:name="P1" style:family="paragraph" style:parent-style-name="Standard"><style:text-properties style:font-name="Times New Roman:-liga&amp;dlig&amp;onum"/></style:style>`
+      + `</office:automatic-styles><office:body><office:text><text:p text:style-name="P1">office 1234</text:p></office:text></office:body></office:document-content>`) });
+    expect(ts(importOdt(odt).content as N, 'office 1234')).toMatchObject({ fontFeatures: '-liga&dlig&onum' });
+  });
+
+  it('keeps a named style\'s features in both formats and draws them', async () => {
+    const sheet = builtinStyleSheet();
+    sheet.paragraph.Standard.text = { ...sheet.paragraph.Standard.text, fontFeatures: 'onum&ss02' };
+    sheet.paragraph['Heading 1'].text = { ...sheet.paragraph['Heading 1'].text, fontFeatures: '-liga' };
+    expect(styleCss(sheet)).toContain('font-feature-settings: "onum" 1, "ss02" 1');
+    const doc = { type: 'doc', content: [{ type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'H' }] }, { type: 'paragraph', content: [{ type: 'text', text: 'p' }] }] };
+    const odt = importOdt(await buildOdt(doc as never, undefined, undefined, undefined, undefined, undefined, sheet));
+    const docx = importDocx(await buildDocx(doc as never, undefined, undefined, undefined, undefined, undefined, sheet));
+    for (const back of [odt.styles, docx.styles]) {
+      expect(back.paragraph.Standard.text.fontFeatures).toBe('onum&ss02');
+      // Word merges a style's w14 elements with its parent's, so DOCX adds Standard's.
+      expect(parseFeatures(resolveStyle(back, 'Heading 1').text.fontFeatures).get('liga')).toBe(0);
+      expect(back.paragraph.Standard.text.fontFamily).toBe('Liberation Serif');
+    }
+    expect([ts(odt.content as N, 'p').fontFeatures ?? null, ts(docx.content as N, 'p').fontFeatures ?? null]).toEqual([null, null]);
   });
 
   it('carries what both formats can say across them, and loses the rest as documented', async () => {
