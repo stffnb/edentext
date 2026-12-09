@@ -370,6 +370,8 @@ function installValues(page) {
       // half laid out, whichever key ran it.
       async sig() {
         const ed = body();
+        // The edit's pause is for a typist: the pass it waits for runs now.
+        if (PB.isPaginating(ed.view)) ed.view.dispatch(ed.state.tr.setMeta(PB.FORCE_PAGE_RECALC, true).setMeta('addToHistory', false));
         for (let i = 0; i < 100 && PB.isPaginating(ed.view); i++) await frames();
         await frames();
         const open = [...document.querySelectorAll('dialog[open], :popover-open, [role="menu"], [role="listbox"], .ribbon-menu, .cm-menu, aside, [class*="-pane"], .find-bar, .cmd-search [role="listbox"]')]
