@@ -315,7 +315,18 @@ function loControls(node: N, fmt: Fmt, inBox = false): N {
   });
   return node;
 }
-const loContent = (doc: N, fmt: Fmt, marked: Marked) => bareTables(loNoise(stripShapeGrowth(stripFontHoist(normalize(unhoist(loControls(fmt === 'docx' ? loSeqChapters(structuredClone(doc)) : structuredClone(doc), fmt))))), fmt), marked, fmt);
+// Writer groups no embedded object: from our ODT a grouped chart is its picture alone and a
+// grouped box keeps a fixed height. Via DOCX WordArt gains the inset LibreOffice gives fontwork.
+function loObjects(node: N, fmt: Fmt, inGroup = false): N {
+  if (fmt === 'odt' && inGroup && node.attrs) {
+    if (node.type === 'image') for (const k of ['chart', 'alt', 'src', 'object']) delete node.attrs[k];
+    if (node.type === 'textBox') delete node.attrs.fixedHeight;
+  }
+  if (fmt === 'docx' && node.type === 'textBox' && node.attrs?.textWarp) delete node.attrs.paddingCm;
+  for (const c of node.content ?? []) loObjects(c, fmt, inGroup || node.type === 'frameGroup');
+  return node;
+}
+const loContent = (doc: N, fmt: Fmt, marked: Marked) => bareTables(loNoise(loObjects(stripShapeGrowth(stripFontHoist(normalize(unhoist(loControls(fmt === 'docx' ? loSeqChapters(structuredClone(doc)) : structuredClone(doc), fmt))))), fmt), fmt), marked, fmt);
 
 // The canonical options as LibreOffice hands them back: a chapter field's cached name is
 // recomputed (and via DOCX, a STYLEREF field is not read at all).
