@@ -15,6 +15,7 @@ import { buildDocx } from '../src/lib/export/docx';
 import { DEFAULT_MARGINS } from '../src/lib/storage/pageMargins';
 import { Editor as Zone } from '@tiptap/core';
 import { zoneExtensions } from '../src/lib/editor/extensions';
+import { controlText } from '../src/lib/editor/extensions/contentControl';
 
 const SOFFICE = (() => {
   try { execSync('command -v soffice', { stdio: 'ignore' }); return true; } catch { return false; }
@@ -28,8 +29,10 @@ const soffice = (args: string, env: Record<string, string> = {}) => execSync(
   { stdio: 'ignore', timeout: 300000, env: { ...process.env, ...env } },
 );
 
-// A page field shows LibreOffice's value on the one page these documents have.
-const shown = (leaf: { type: { name: string } }) => /^page(Number|Count)$/.test(leaf.type.name) ? '1' : '';
+// A page field shows LibreOffice's value on the one page these documents have; a form
+// control its text, as LibreOffice's does.
+const shown = (leaf: { type: { name: string }; attrs: Record<string, unknown> }) => /^page(Number|Count)$/.test(leaf.type.name) ? '1'
+  : leaf.type.name === 'contentControl' ? controlText(leaf.attrs) : '';
 const paragraphs = (e: Editor) => {
   const out: string[] = [];
   e.state.doc.descendants((n) => { if (n.isTextblock) out.push(n.textBetween(0, n.content.size, '', shown)); return !n.isTextblock; });
