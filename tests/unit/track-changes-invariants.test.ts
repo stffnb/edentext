@@ -4,7 +4,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { Editor } from '@tiptap/core';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { zoneExtensions } from '../../src/lib/editor/extensions';
-import { BLOCK_FORMAT_CASES, CASES, FORMAT_CASES, LIST_CASES, MOVE_CASES, REBUILD_CASES, REPLACE_CASES, TABLE_CASES, THREE, cells, del, edit, enter, open, select } from '../trackChangesCases';
+import { BLOCK_FORMAT_CASES, CASES, FITTED_DROP_CASES, FORMAT_CASES, LIST_CASES, MOVE_CASES, REBUILD_CASES, REPLACE_CASES, TABLE_CASES, THREE, cells, del, edit, enter, open, select } from '../trackChangesCases';
 import { revisions, settledDoc, shownRange } from '../../src/lib/editor/extensions/trackChanges';
 import { commentDraft, comments } from '../../src/lib/editor/extensions/comment';
 import { deriveFilename } from '../../src/lib/storage/documentName';
@@ -358,6 +358,18 @@ describe('recording keeps its promise', () => {
     setRecordChanges(false);
     e.commands.acceptRevisions(true);
     expect(e.state.doc.textContent).toContain('new');
+    expect(revisions(e.state.doc)).toEqual([]);
+  });
+
+  it.each(FITTED_DROP_CASES)('%s', async (_name, html, steps) => {
+    setRecordChanges(true);
+    const e = open(html);
+    await edit(e, steps);
+    setRecordChanges(false);
+    const rejected = open(e.getJSON());
+    rejected.commands.rejectRevisions(true);
+    expect(rejected.getJSON()).toEqual(open(html).getJSON());
+    e.commands.acceptRevisions(true);
     expect(revisions(e.state.doc)).toEqual([]);
   });
 

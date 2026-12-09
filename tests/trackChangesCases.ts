@@ -73,6 +73,12 @@ const fittedDrop = (from: number, to: number, at: number): Act => (e) => {
   e.view.dispatch(tr.replaceRange(tr.mapping.map(at), tr.mapping.map(at), slice).setMeta('uiEvent', 'drop'));
 };
 
+/** Drops ProseMirror fits across lists, where only rejecting has to give the document back. */
+export const FITTED_DROP_CASES: [string, string, Act[]][] = [
+  ['list items dropped before an item\'s sub-list and the items after it', '<ul><li><p>first</p><ul><li><p>nested</p></li></ul></li><li><p>last</p></li></ul><ol><li><p>one</p></li></ol><p>x</p><ol><li><p>two</p></li></ol>', [(e) => select(e, 35, 47), fittedDrop(35, 47, 3)]],
+  ['the same dropped inside the item\'s text', '<ul><li><p>first</p><ul><li><p>nested</p></li></ul></li><li><p>last</p></li></ul><ol><li><p>one</p></li></ol><p>x</p><ol><li><p>two</p></li></ol>', [(e) => select(e, 35, 47), fittedDrop(35, 47, 5)]],
+];
+
 /** Blocks taking the place of what was there: its removal is a change of its own. */
 export const REPLACE_CASES: [string, string, Act[]][] = [
   ['a picture put over a picture', '<p>aa<img src="a.png">bb</p>', [(e) => e.commands.setNodeSelection(3), (e) => e.commands.insertContent({ type: 'image', attrs: { src: 'b.png' } })]],

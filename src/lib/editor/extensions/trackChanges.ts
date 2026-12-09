@@ -1711,6 +1711,17 @@ function insertTracked(tr: Transaction, at: number, slice: Slice, attrs: Revisio
   if (was != null && now != null && hasParagraphMark(tr.doc.nodeAt(now)!) && hasParagraphMark(doc.nodeAt(was)!)) {
     tr.setNodeAttribute(now, 'revFormat', doc.nodeAt(was)!.attrs.revFormat);
     recordBlockFormat(tr, now, doc, was, attrs);
+    // The blocks after it in its lists go along into the slice's lists: changes of theirs too.
+    const $was = doc.resolve(was);
+    let depth = 1;
+    while (depth <= $was.depth && !LISTS.has($was.node(depth).type.name)) depth++;
+    if (depth <= $was.depth) {
+      const map = tr.mapping.slice(before);
+      doc.nodesBetween(was + doc.nodeAt(was)!.nodeSize, $was.after(depth), (node, pos) => {
+        if (node.isTextblock) recordBlockFormat(tr, map.map(pos, 1), doc, pos, attrs);
+        return !node.isTextblock;
+      });
+    }
   }
   return end;
 }
