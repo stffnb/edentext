@@ -29,10 +29,21 @@ const QUOTE_INDENT_CM = 1.25;
 
 // Inline Markdown: code spans and backslash escapes are set aside first, so nothing in
 // them is read as emphasis or a link.
+// GitHub's footnotes: `[^label]` in the text, `[^label]: …` defining it; numbered by
+// first reference. Set for one file's conversion by `markdownToHtml`.
+let footnotes: { defs: Map<string, string[]>; order: string[] } = { defs: new Map(), order: [] };
+const noteAttrs = (label: string) => `data-note-id="${esc(label)}" data-note-kind="footnote"`;
+
 function inline(src: string): string {
   const held: string[] = [];
   const hold = (html: string) => `\u0000${held.push(html) - 1}\u0000`;
-  let s = src.replace(/(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g, (_, _t, code: string) =>
+  let s = src.replace(/\[\^([^\]\s]+)\](?!:)/g, (whole, label: string) => {
+    if (!footnotes.defs.has(label)) return whole;
+    if (!footnotes.order.includes(label)) footnotes.order.push(label);
+    const n = footnotes.order.indexOf(label) + 1;
+    return hold(`<sup data-note-ref="${esc(label)}" data-note-kind="footnote" data-text="${n}">${n}</sup>`);
+  });
+  s = s.replace(/(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g, (_, _t, code: string) =>
     hold(`<span style="${MONO}">${esc(code.replace(/^ (.*) $/, '$1'))}</span>`));
   s = s.replace(/\\([!-/:-@[-`{-~])/g, (_, ch: string) => hold(esc(ch)));
   s = s.replace(/<(https?:\/\/[^\s>]+|mailto:[^\s>]+)>/g, (_, url: string) => hold(`<a href="${esc(url)}">${esc(url)}</a>`));
@@ -143,7 +154,28 @@ function blocks(lines: string[], quote: number): string {
 
 /** Markdown (CommonMark's blocks with GitHub's tables, strikethrough and task lists) as HTML. */
 export function markdownToHtml(md: string): string {
-  return blocks(md.replace(/\r\n?/g, '\n').split('\n'), 0);
+  const lines = md.replace(/\r\n?/g, '\n').split('\n');
+  // Footnote definitions leave the text: a paragraph each, its indented lines continuing it.
+  footnotes = { defs: new Map(), order: [] };
+  const text: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const def = /^ {0,3}\[\^([^\]\s]+)\]:[ \t]?(.*)$/.exec(lines[i]);
+    if (!def) { text.push(lines[i]); continue; }
+    const paras = [[def[2]]];
+    for (; i + 1 < lines.length; i++) {
+      const next = lines[i + 1];
+      if (!next.trim()) {
+        if (indentOf(lines.slice(i + 1).find((l) => l.trim()) ?? '') < 4) break;
+        if (paras[paras.length - 1].length) paras.push([]);
+      } else if (indentOf(next) >= 4 || (paras[paras.length - 1].length && !/^ {0,3}\[\^/.test(next))) paras[paras.length - 1].push(next.trim());
+      else break;
+    }
+    if (!footnotes.defs.has(def[1])) footnotes.defs.set(def[1], paras.filter((p) => p.length).map((p) => p.join('\n')));
+  }
+  const body = blocks(text, 0);
+  const notes = footnotes.order.map((label, k) => footnotes.defs.get(label)!.map((p, j) =>
+    `<div ${noteAttrs(label)} data-note-num="${j ? '' : k + 1}">${inline(p)}</div>`).join('')).join('');
+  return notes ? `${body}<div data-notes="true">${notes}</div>` : body;
 }
 
 /** The document a text, Markdown or HTML file holds, as the editor's JSON. */

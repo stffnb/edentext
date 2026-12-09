@@ -133,7 +133,7 @@ class Reader {
   private listEnds = new Map<string, number>();
   body = new Sink();
   zones: Partial<Record<'header' | 'footer' | 'headerFirst' | 'footerFirst' | 'headerEven' | 'footerEven', Sink>> = {};
-  notes: { id: string; kind: 'footnote' | 'endnote'; sink: Sink }[] = [];
+  notes: { id: string; kind: 'footnote' | 'endnote'; sink: Sink; label: string | null }[] = [];
   page: Record<string, number> = {};
   landscape = false;
   titlePage = false;
@@ -560,10 +560,20 @@ class Reader {
         if (g.dest !== 'body') { this.skip(); return true; }
         const id = `rtf${this.notes.length + 1}`;
         const kind = /^\s*\\ftnalt(?![a-z])/.test(this.src.slice(this.pos, this.pos + 16)) ? 'endnote' : 'footnote';
+        // A mark of its own (LibreOffice's and Word's custom mark): the text just before the
+        // group, which the note's text opens with again.
+        const before = g.sink.inline[g.sink.inline.length - 1];
+        const mark = before?.type === 'text' ? /(\S{1,4})$/.exec(before.text!)?.[1] : undefined;
+        const opening = this.src.slice(this.pos, this.pos + 40).replace(/^\s*(?:\\ftnalt(?![a-z]) ?)?/, '');
+        const label = mark && !/[\\{}]/.test(mark) && opening.startsWith(mark) ? mark : null;
+        if (label) {
+          before!.text = before!.text!.slice(0, -label.length);
+          if (!before!.text) g.sink.inline.pop();
+        }
         const sink = new Sink();
         sink.note = true;
-        this.notes.push({ id, kind, sink });
-        this.inline({ type: 'noteRef', attrs: { id, kind } });
+        this.notes.push({ id, kind, sink, label });
+        this.inline({ type: 'noteRef', attrs: { id, kind, ...(label ? { text: label } : {}) } });
         this.openSink(sink);
         return true;
       }
@@ -1106,8 +1116,13 @@ export function importRtf(bytes: Uint8Array): OdtImportResult {
       content: r.notes.flatMap((n, i) => {
         const paras = groupLists(n.sink.entries, new Map()).flatMap(flatParagraphs);
         return (paras.length ? paras : [{ type: 'paragraph' }]).map((p, k) => {
-          const content = k ? p.content : trimStart(p.content);
-          return { type: 'note', attrs: { id: n.id, kind: n.kind, label: null, text: k ? '' : String(i + 1) }, ...(content?.length ? { content } : {}) };
+          let content = k ? p.content : trimStart(p.content);
+          // The note's text repeats its own mark first.
+          const head = content?.[0];
+          if (!k && n.label && head?.type === 'text' && head.text!.startsWith(n.label)) {
+            content = trimStart([{ ...head, text: head.text!.slice(n.label.length) }, ...content!.slice(1)].filter((c) => c.type !== 'text' || c.text));
+          }
+          return { type: 'note', attrs: { id: n.id, kind: n.kind, label: n.label, text: k ? '' : n.label ?? String(i + 1) }, ...(content?.length ? { content } : {}) };
         });
       }),
     });

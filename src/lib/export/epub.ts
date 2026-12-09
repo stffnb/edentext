@@ -25,6 +25,10 @@ function dataBytes(b64: string): Uint8Array {
   return out;
 }
 
+// XML allows no control character but tab and line ends, nor U+FFFE/U+FFFF, nor half a
+// surrogate pair: a document can hold them (an imported file's), the book may not.
+const xmlChars = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '');
+
 const XHTML_HEAD = (title: string, lang: string, extra = '') => `<?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="${escHtml(lang)}" xml:lang="${escHtml(lang)}">
@@ -59,7 +63,7 @@ export function epubPackage(doc: PMNode, look: HtmlLook, meta: EpubMeta): Uint8A
       chapters.push({ nodes: [], title: '' });
     }
     const chapter = chapters[chapters.length - 1];
-    if (h1 && !chapter.title) chapter.title = (node.textContent ?? '').trim();
+    if (h1 && !chapter.title) chapter.title = xmlChars(node.textContent ?? '').trim();
     chapter.nodes.push(node);
   }
   if (!chapters.length) chapters.push({ nodes: [], title: '' });
@@ -77,7 +81,7 @@ export function epubPackage(doc: PMNode, look: HtmlLook, meta: EpubMeta): Uint8A
       for (const el of [n, ...Array.from(n.querySelectorAll('[id], h2'))]) {
         if (el.nodeName === 'H2' && !el.id) el.id = `h${++anchor}`;
         if (el.id) where.set(el.id, file(i));
-        if (el.nodeName === 'H2' && n === el) entry.subs.push({ title: (el.textContent ?? '').trim(), href: `${file(i)}#${el.id}` });
+        if (el.nodeName === 'H2' && n === el && el.textContent?.trim()) entry.subs.push({ title: (el.textContent ?? '').trim(), href: `${file(i)}#${el.id}` });
       }
     }
   });
@@ -101,18 +105,18 @@ export function epubPackage(doc: PMNode, look: HtmlLook, meta: EpubMeta): Uint8A
     }
     const body = ch.nodes.map((n) => xml.serializeToString(n)).join('\n')
       .replace(/ xmlns="http:\/\/www\.w3\.org\/1999\/xhtml"/g, '');
-    files[`OEBPS/${file(i)}`] = strToU8(`${XHTML_HEAD(ch.title || meta.title, lang)}<body${dir}>\n${body}\n</body>\n</html>\n`);
+    files[`OEBPS/${file(i)}`] = strToU8(xmlChars(`${XHTML_HEAD(ch.title || meta.title, lang)}<body${dir}>\n${body}\n</body>\n</html>\n`));
   });
   const navList = toc.map((e) => `<li><a href="${escHtml(e.href)}">${escHtml(e.title)}</a>${e.subs.length
     ? `<ol>${e.subs.map((s) => `<li><a href="${escHtml(s.href)}">${escHtml(s.title)}</a></li>`).join('')}</ol>` : ''}</li>`).join('\n');
-  files['OEBPS/nav.xhtml'] = strToU8(`${XHTML_HEAD(meta.title, lang)}<body${dir}>
+  files['OEBPS/nav.xhtml'] = strToU8(xmlChars(`${XHTML_HEAD(meta.title, lang)}<body${dir}>
 <nav epub:type="toc" id="toc"><h1>${escHtml(meta.title)}</h1>
 <ol>
 ${navList}
 </ol></nav>
 </body>
 </html>
-`);
+`));
   files['OEBPS/style.css'] = strToU8(`body { font-family: ${fontList(look.body.fontFamily)}; font-size: ${look.body.fontSize}; }
 table { border-collapse: collapse; }
 img { max-width: 100%; height: auto; }
@@ -127,7 +131,7 @@ img { max-width: 100%; height: auto; }
     ...chapters.map((_, i) => `<item id="c${i + 1}" href="${file(i)}" media-type="application/xhtml+xml"/>`),
     ...[...pictures.values()].map((p, i) => `<item id="p${i + 1}" href="${p.path}" media-type="${p.mime}"/>`),
   ];
-  files['OEBPS/content.opf'] = strToU8(`<?xml version="1.0" encoding="utf-8"?>
+  files['OEBPS/content.opf'] = strToU8(xmlChars(`<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid" xml:lang="${escHtml(lang)}">
 <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
 <dc:identifier id="uid">${escHtml(id)}</dc:identifier>
@@ -142,6 +146,6 @@ ${items.join('\n')}
 ${chapters.map((_, i) => `<itemref idref="c${i + 1}"/>`).join('\n')}
 </spine>
 </package>
-`);
+`));
   return zipSync(files);
 }

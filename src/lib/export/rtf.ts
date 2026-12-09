@@ -7,6 +7,7 @@ import { HEADING_FONT, HEADING_STYLE_OVERRIDES } from '../styles/headings';
 import { defaultBulletChar } from '../utils/bulletListTypes';
 import { effectiveOrderedDef, formatOrdinal, listStart } from '../utils/orderedListTypes';
 import { headerRowCount } from '../utils/headerRows';
+import { besideBox, leafShown } from './textExport';
 
 export interface RtfPage {
   /** Paper in cm, as laid out (landscape already swapped). */
@@ -31,7 +32,9 @@ export function rtfText(s: string): string {
     else if (ch === '\n') out += '\\line ';
     else if (c < 0x20) continue;
     else if (c < 0x80) out += ch;
-    // UTF-16 units, signed, a surrogate pair as two: what RTF readers expect.
+    // UTF-16 units, signed, a surrogate pair as two: what RTF readers expect. Half a pair
+    // is no character: U+FFFD, as UTF-8 would write it.
+    else if (c >= 0xd800 && c <= 0xdfff && !(c < 0xdc00 ? /[\udc00-\udfff]/.test(s[i + 1] ?? '') : /[\ud800-\udbff]/.test(s[i - 1] ?? ''))) out += '\\u-3?';
     else out += `\\u${c > 32767 ? c - 65536 : c}?`;
   }
   return out;
@@ -198,8 +201,15 @@ class RtfWriter {
     const blocks = this.notes.get(String(ref.attrs.id ?? '')) ?? [];
     const label = String(blocks[0]?.attrs.label ?? '');
     const mark = label ? rtfText(label) : '\\chftn';
+    const kind = endnote ? '\\ftnalt' : '';
+    if (label) {
+      // A mark of its own goes as LibreOffice writes it (probed): the mark, then in the same
+      // group the note opening with it; a mark ahead of the group reads as text and a number.
+      const paras = blocks.map((b) => `\\pard\\plain\\fs20 ${this.inline(b)}`);
+      return `{\\super ${mark}{\\footnote${kind} ${mark}${paras.join('\\par\n')}}}`;
+    }
     const paras = blocks.map((b, i) => `\\pard\\plain\\fs20 ${i ? '' : `{\\super ${mark}}`}${this.inline(b)}`);
-    return `{\\super ${mark}}{\\footnote${endnote ? '\\ftnalt' : ''} ${(paras.length ? paras : [`\\pard\\plain\\fs20 {\\super ${mark}}`]).join('\\par\n')}}`;
+    return `{\\super ${mark}}{\\footnote${kind} ${(paras.length ? paras : [`\\pard\\plain\\fs20 {\\super ${mark}}`]).join('\\par\n')}}`;
   }
 
   inlineLeaf(n: PMNode): string {
@@ -220,7 +230,7 @@ class RtfWriter {
         return lines.join('\\line ');
       }
     }
-    return rtfText(n.isLeaf ? (n.type.spec.leafText?.(n) ?? n.textContent) : n.textContent);
+    return rtfText(n.isLeaf ? leafShown(n) : n.textContent);
   }
 
   inline(block: PMNode): string {
@@ -242,11 +252,17 @@ class RtfWriter {
       open = names;
       return tags;
     };
+    let afterBox = false;
+    let before = '';
     block.forEach((n) => {
       if (n.marks.some((m) => m.type.name === 'deletion')) return;
       const href = n.marks.find((m) => m.type.name === 'link')?.attrs.href as string | undefined;
       if ((href ?? null) !== link) flush();
-      const body = n.isText ? rtfText(n.text!) : this.inlineLeaf(n);
+      const box = n.type.name === 'textBox' || n.type.name === 'frameGroup';
+      const text = n.isText ? n.text! : n.isLeaf ? leafShown(n) : n.textContent;
+      const body = besideBox(before, text, box, afterBox) + (n.isText ? rtfText(n.text!) : this.inlineLeaf(n));
+      if (text) before = text;
+      afterBox = box;
       const props = this.runProps(n.marks);
       const run = bookmarks(n.marks.filter((m) => m.type.name === 'bookmark').map((m) => String(m.attrs.name ?? '')).filter(Boolean))
         + (props ? `{${props} ${body}}` : body);
@@ -430,7 +446,7 @@ class RtfWriter {
       else if (isList(node)) out.push(...this.listItems(node, this.listDef(node), 0, cell));
       else if (name === 'table') {
         // RTF nests tables with \itap; a table inside a cell goes out as its cells' text.
-        if (cell) node.forEach((row) => out.push(`\\pard\\plain${cell} ${row.content.content.map((c) => rtfText(c.textContent)).join('\\tab ')}`));
+        if (cell) node.forEach((row) => out.push(`\\pard\\plain${cell} ${row.content.content.map((c) => rtfText(c.textBetween(0, c.content.size, ' ', leafShown))).join('\\tab ')}`));
         else out.push(`${this.table(node, this.textWidth)}\u0000`);
       } else if (name === 'noteSection' || name === 'note') return;
       else if (name === 'tableOfContents') {
@@ -438,7 +454,7 @@ class RtfWriter {
         if (toc.title) out.push(`\\pard\\plain\\s0${cell}\\b ${rtfText(toc.title)}`);
         for (const e of toc.entries ?? []) out.push(`\\pard\\plain\\s0${cell}\\li${360 * Math.max(0, e.level - 1)} ${rtfText(e.text)}\\tab ${e.page}`);
       } else if (node.isLeaf) {
-        const text = node.type.spec.leafText?.(node) ?? node.textContent;
+        const text = leafShown(node);
         if (text) out.push(`\\pard\\plain\\s0${cell} ${rtfText(text)}`);
       } else out.push(...this.blocks(node.content, cell));
     });

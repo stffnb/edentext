@@ -33,8 +33,10 @@ dropped file take `.doc` too, so opening one gives that message.
   editor would lose its formatting writing the file back. So it counts as unsaved work, and
   opening another file first asks whether to save it. Compare and merge take the three too.
 
-Limits: a thematic break (`---`) becomes an empty paragraph; reference-style links,
-footnotes and raw HTML in Markdown are not read (raw HTML stays text, `<br>` excepted);
+GitHub's footnotes (`[^label]`, `[^label]: …` with indented further paragraphs) become
+footnotes, numbered by first reference.
+Limits: a thematic break (`---`) becomes an empty paragraph; reference-style links
+and raw HTML in Markdown are not read (raw HTML stays text, `<br>` excepted);
 an HTML page's `<style>` block is not applied, only inline styles and `<font>`.
 
 ## Opening RTF (`import/rtf.ts`, `importRtf`)
@@ -68,7 +70,8 @@ bound to no file, as a template is: Save asks for ODT or DOCX. Compare and merge
   `wmf.ts`/`emf.ts`; other formats a placeholder (`imagesPlaceholder`). `\shppict` is read,
   `\nonshppict` skipped; a shape's `\shprslt` and an object's `\result` are read as text.
 - **Fields**: `HYPERLINK` (with `\l`) a link on its result, `PAGE`/`NUMPAGES` the fields,
-  any other its result. Bookmarks, footnotes and endnotes (`\ftnalt`), `\info`'s title,
+  any other its result. Bookmarks, footnotes and endnotes (`\ftnalt`; a mark of its own is
+  the text right before the group that the note repeats first, `{\super *{\footnote *…}}`), `\info`'s title,
   subject, author and keywords, the paper, margins and orientation, the first section's
   headers and footers (`\titlepg` first page, `\facingp` left pages).
 - **Warnings** (`importWarn`): comments removed, drawings without a result, nested tables
@@ -84,7 +87,7 @@ struck text and columns left out, as this reader does).
 The clipboard's RTF keeps its own scanner (`rtfPictures` in `editor/wordPaste.ts`, only the
 pictures, sharing `groupEnd`): the paste path is in the main bundle, this reader loads on open.
 Limits: text boxes, frames (`\pos…`), comments, a later section's page setup and zones,
-character styles by name, table borders and row heights, and a note's own label are not read.
+character styles by name, table borders and row heights are not read.
 
 ## Exporting (`export/textExport.ts`)
 
@@ -95,17 +98,20 @@ File ▸ Save/Export and the command search offer `.txt`, `.md`, `.html`, `.rtf`
 - **Plain text** (`plainText`): a line per paragraph; a list item led by its marker (the
   bullet character, or the number in the list's numbering and suffix) and a tab, one tab of
   indentation per nesting level; a table row's cells joined by tabs. Notes and pictures are
-  left out, a text box's text stands in its line.
+  left out, a text box's text stands in its line (`besideBox` sets it off by a space), a
+  field shows its text (`leafShown`: the spec's `leafText`, else TipTap's `renderText`).
 - **Markdown** (`markdown`): headings `#`, emphasis, strike, links, `<u>`/`<sub>`/`<sup>`,
   `-`/`1.` lists, GitHub pipe tables (the first row is the header; a merged cell spans
-  empty ones), pictures as `data:` addresses. What Markdown cannot say (fonts, colours,
+  empty ones; in a cell a heading is bold, a table its rows' text), pictures as `data:`
+  addresses, notes as GitHub footnotes `[^id]` defined after the text. What Markdown cannot say (fonts, colours,
   sizes, alignment) is dropped. Its text is escaped, so it reads back as the same blocks
   (`tests/unit/text-formats.test.ts` round-trips a sample).
 - **HTML** (`htmlDocument`): one file needing nothing else: the editor's own serializer,
   every style resolved by `selfContained` (below), editor attributes and recorded deletions
   removed, tables collapsed with a 0.5 pt grid, the body in the page's font. A note anchor
   links to its note below a rule at the end, which leads with its number linking back; a
-  bookmark is an `id`, so a link within the document lands. Headers, footers and comments
+  bookmark is an `id`, so a link within the document lands, in its own window; a space in a
+  bookmark's name is `_` in the id. Headers, footers and comments
   are not part of it.
 - **RTF** (`export/rtf.ts`, `rtfDocument`, DOM-free): the page's paper and margins, a
   stylesheet with `heading 1`–`9` (outline levels, the editor's heading font and sizes),
@@ -115,7 +121,7 @@ File ▸ Save/Export and the command search offer `.txt`, `.md`, `.html`, `.rtf`
   bookmarks; lists in `\listtable` (a definition per top-level list, its levels from the
   nested lists, `\listtext` as fallback); tables with column widths, merged cells both ways,
   shading, header cells bold, repeated header rows (`\trhdr`); PNG/JPEG pictures as `\pict`; footnotes and endnotes
-  (`\footnote`, `\ftnalt`) with their text. `tests/lo-roundtrip.test.ts` has LibreOffice
+  (`\footnote`, `\ftnalt`) with their text, a note's own mark as LibreOffice writes it. `tests/lo-roundtrip.test.ts` has LibreOffice
   open one and checks text, formatting, lists, table, picture, note, bookmark, margins.
   Limits: other picture formats leave their alt text; a table inside a cell goes out as its
   rows' text; a script's own numbering counts in digits; text boxes are their text inline;
@@ -128,7 +134,11 @@ File ▸ Save/Export and the command search offer `.txt`, `.md`, `.html`, `.rtf`
   OPF (title, language, author, a fresh `urn:uuid`, modified time, spine in reading order,
   `rtl` progression for a right-to-left page) and `style.css` (the body font). The unit test
   checks the package (mimetype stored first, manifest equal to the files, every XHTML well
-  formed); no EPUB validator runs here (epubcheck needs Java).
+  formed); no EPUB validator runs here (epubcheck needs Java). Characters XML forbids
+  (control characters, half a surrogate pair) are left out (`xmlChars`); a heading without
+  text gets no navigation entry. `tests/unit/export-formats.test.ts` runs the kitchen sink
+  and the fuzz documents through every exporter: no word lost (`tests/shownText.ts`), RTF
+  groups balanced and read back, the EPUB's manifest, XML, links and pictures, HTML links.
 
 ## The clipboard
 

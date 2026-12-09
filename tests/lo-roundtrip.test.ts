@@ -15,6 +15,8 @@ import { getSchema } from '@tiptap/core';
 import { extensions } from '../src/lib/editor/extensions';
 import { rtfDocument } from '../src/lib/export/rtf';
 import { kitchenSinkDoc } from './kitchenSink';
+import { shownText, lostWords } from './shownText';
+import { settledDoc } from '../src/lib/editor/extensions/trackChanges';
 
 type N = any;
 
@@ -797,19 +799,24 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
       P({ textAlign: 'center' }, T('fett', { type: 'bold' }), T(' und '),
         T('rot', { type: 'textStyle', attrs: { color: '#FF0000', fontFamily: 'Courier New', fontSize: '16pt' } }),
         T(' Link', { type: 'link', attrs: { href: 'https://example.org/' } }),
-        { type: 'noteRef', attrs: { id: 'a', kind: 'footnote', text: '1' } }, T(' 日本 😀')),
+        { type: 'noteRef', attrs: { id: 'a', kind: 'footnote', text: '1' } }, T(' 日本 😀'),
+        { type: 'noteRef', attrs: { id: 'b', kind: 'footnote', text: '*' } }, T(' siehe '),
+        { type: 'crossRef', attrs: { name: 'oben', format: 'text', text: 'Überschrift' } }),
       { type: 'bulletList', content: [LI(P(null, T('eins')), { type: 'orderedList', content: [LI(P(null, T('innen')))] }), LI(P(null, T('zwei')))] },
       { type: 'table', content: [
         { type: 'tableRow', content: [cellP('A', 'tableHeader', { rowspan: 2 }), cellP('B', 'tableHeader')] },
         { type: 'tableRow', content: [cellP('C', 'tableCell', { backgroundColor: '#00FF00' })] },
       ] },
       P(null, T('Bild '), IMGN(96, 48)),
-      { type: 'noteSection', content: [{ type: 'note', attrs: { id: 'a', kind: 'footnote', text: '1' }, content: [T('Die Fußnote.')] }] },
+      { type: 'noteSection', content: [{ type: 'note', attrs: { id: 'a', kind: 'footnote', text: '1' }, content: [T('Die Fußnote.')] },
+        { type: 'note', attrs: { id: 'b', kind: 'footnote', label: '*', text: '*' }, content: [T('Die Sternnote.')] }] },
     ] };
     const page = { widthCm: 21, heightCm: 29.7, margins };
     mkdirSync(RT, { recursive: true });
     writeFileSync(`${RT}/ours.rtf`, rtfDocument(schema.nodeFromJSON(doc), page, { title: 'RTF' }));
-    writeFileSync(`${RT}/sink.rtf`, rtfDocument(schema.nodeFromJSON(kitchenSinkDoc()), page, { title: 'Sink' }));
+    // As File ▸ Export writes it: every recorded change accepted.
+    const sinkDoc = settledDoc(schema.nodeFromJSON(kitchenSinkDoc()), true);
+    writeFileSync(`${RT}/sink.rtf`, rtfDocument(sinkDoc, page, { title: 'Sink' }));
     execSync(`soffice --headless --convert-to odt --outdir ${RT}/rtfout ${RT}/ours.rtf ${RT}/sink.rtf`, { stdio: 'pipe', timeout: 180000 });
     const files = unzipSync(new Uint8Array(readFileSync(`${RT}/rtfout/ours.odt`)));
     const xml = strFromU8(files['content.xml']);
@@ -826,11 +833,17 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     check('LO RTF: the table keeps its merged cell and shading', /table:number-rows-spanned="2"/.test(xml) && /#00ff00/i.test(strFromU8(files['content.xml'])));
     check('LO RTF: the picture is embedded', Object.keys(files).some((f) => f.startsWith('Pictures/')));
     check('LO RTF: the footnote is one', /text:note-class="footnote"/.test(xml));
+    check('LO RTF: a note keeps its own mark, and no number beside it', /<text:note-citation text:label="\*">\*<\/text:note-citation>/.test(xml)
+      && !/\*<text:note /.test(xml), xml.match(/.{40}<text:note-citation[^/]*/g));
+    check('LO RTF: a field keeps the text it shows', /siehe Überschrift/.test(xml), xml.match(/siehe.{0,40}/));
     // LibreOffice writes the page's lengths in its locale's unit: cm here, inches under en-US.
     const left = /<style:page-layout-properties[^>]*fo:margin-left="([\d.]+)(cm|in|mm)"/.exec(strFromU8(files['styles.xml']));
     const leftCm = left ? +left[1] * { cm: 1, in: 2.54, mm: 0.1 }[left[2] as 'cm' | 'in' | 'mm'] : NaN;
     check('LO RTF: the page margins hold', Math.abs(leftCm - 2.5) < 0.02, left?.[0]);
     const sink = JSON.stringify(importOdt(new Uint8Array(readFileSync(`${RT}/rtfout/sink.odt`))).content);
     check('LO RTF: the kitchen sink opens with its headings', ['Zeichenformatierung', 'Alle Funktionen'].every((s) => sink.includes(s)));
+    // Every word the sink shows comes back: fields by their text, boxes set apart.
+    const lost = lostWords(shownText(sinkDoc), strFromU8(unzipSync(new Uint8Array(readFileSync(`${RT}/rtfout/sink.odt`)))['content.xml']));
+    check('LO RTF: no word of the kitchen sink is lost', !lost.length, lost);
   });
 });

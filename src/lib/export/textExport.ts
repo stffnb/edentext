@@ -18,17 +18,35 @@ function marker(list: PMNode, index: number, depth: number): string {
   return `${formatOrdinal(listStart(list.attrs.start) + index, def.numFormat)}${def.numSuffix}`;
 }
 
+/** The text a field or other leaf shows: its schema text, else the extension's `renderText`
+ *  (TipTap keeps that as the spec's `toText`). */
+export function leafShown(n: PMNode): string {
+  const spec = n.type.spec as { leafText?: (n: PMNode) => string; toText?: (p: { node: PMNode; pos: number; parent: PMNode | null; index: number }) => string };
+  return spec.leafText?.(n) ?? spec.toText?.({ node: n, pos: 0, parent: null, index: 0 }) ?? n.textContent;
+}
+
+/** A text box's text set off by a space where it would touch the text beside it, so two
+ *  boxes side by side, or a box and its paragraph's word, do not read as one word. */
+export function besideBox(out: string, piece: string, box: boolean, afterBox: boolean): string {
+  return (box || afterBox) && /\S$/.test(out) && /^\S/.test(piece) ? ' ' : '';
+}
+const isBox = (n: PMNode) => n.type.name === 'textBox' || n.type.name === 'frameGroup';
+
 function inlineText(block: PMNode | Fragment): string {
   let out = '';
+  let afterBox = false;
   block.forEach((n) => {
     if (deleted(n)) return;
-    if (n.isText) out += n.text;
-    else if (n.type.name === 'hardBreak') out += '\n';
-    else if (n.type.name === 'textBox') out += blocksText(n.content, 0).join('\n');
-    else if (n.type.name === 'frameGroup') out += inlineText(n.content);
-    else if (n.type.name === 'note' || n.type.name === 'image') return;
-    else if (n.isLeaf) out += n.type.spec.leafText?.(n) ?? n.textContent;
-    else out += n.textContent;
+    let piece: string;
+    if (n.isText) piece = n.text!;
+    else if (n.type.name === 'hardBreak') piece = '\n';
+    else if (n.type.name === 'textBox') piece = blocksText(n.content, 0).join('\n');
+    else if (n.type.name === 'frameGroup') piece = inlineText(n.content);
+    else if (n.type.name === 'note' || n.type.name === 'image' || n.type.name === 'noteRef') return;
+    else if (n.isLeaf) piece = leafShown(n);
+    else piece = n.textContent;
+    out += besideBox(out, piece, isBox(n), afterBox) + piece;
+    afterBox = isBox(n);
   });
   return out;
 }
@@ -74,7 +92,8 @@ export function plainText(content: Fragment): string {
 // Markdown
 
 const MD_ESCAPE = /[\\`*_[\]<>~|]/g;
-const mdText = (s: string) => s.replace(MD_ESCAPE, '\\$&');
+// `&` only where it would start an entity reference.
+const mdText = (s: string) => s.replace(MD_ESCAPE, '\\$&').replace(/&(?=#?\w+;)/g, '\\&');
 
 const MD_MARKS: Record<string, [string, string] | ((m: Mark) => [string, string])> = {
   bold: ['**', '**'],
@@ -92,6 +111,7 @@ function mdInline(block: PMNode): string {
   const open: Mark[] = [];
   const delim = (m: Mark) => { const d = MD_MARKS[m.type.name]; return typeof d === 'function' ? d(m) : d; };
   const closeTo = (keep: number) => { while (open.length > keep) out += delim(open.pop()!)[1]; };
+  let afterBox = false;
   block.forEach((n) => {
     if (deleted(n)) return;
     let text: string;
@@ -99,8 +119,11 @@ function mdInline(block: PMNode): string {
     else if (n.type.name === 'hardBreak') text = '\\\n';
     else if (n.type.name === 'image') text = `![${mdText(String(n.attrs.alt ?? ''))}](${n.attrs.src})`;
     else if (n.type.name === 'note') return;
-    else if (n.type.name === 'textBox' || n.type.name === 'frameGroup') text = mdText(n.textBetween(0, n.content.size, ' '));
-    else text = mdText(n.isLeaf ? (n.type.spec.leafText?.(n) ?? n.textContent) : n.textContent);
+    else if (n.type.name === 'noteRef') text = `[^${noteKey(n.attrs.id)}]`;
+    else if (isBox(n)) text = mdText(inlineText(Fragment.from(n)).replace(/\n/g, ' '));
+    else text = mdText(n.isLeaf ? leafShown(n) : n.textContent);
+    text = besideBox(out, text, isBox(n), afterBox) + text;
+    afterBox = isBox(n);
     const want = MD_ORDER.flatMap((name) => n.marks.filter((m) => m.type.name === name));
     let keep = 0;
     while (keep < open.length && keep < want.length && open[keep].eq(want[keep])) keep++;
@@ -120,11 +143,13 @@ function mdInline(block: PMNode): string {
 
 const mdBlockStart = (s: string) => s.replace(/^(\s*)([#>+-]|\d+[.)])(?=\s|$)/, '$1\\$2');
 
-function mdBlocks(content: Fragment, indent: string): string[] {
+function mdBlocks(content: Fragment, indent: string, inCell = false): string[] {
   const out: string[] = [];
   content.forEach((node) => {
     const name = node.type.name;
-    if (name === 'heading') out.push(`${indent}${'#'.repeat(Math.min(6, Number(node.attrs.level) || 1))} ${mdInline(node)}`);
+    // A pipe table's cell holds no heading: there it is bold.
+    if (name === 'heading' && inCell) { const text = mdInline(node).trim(); if (text) out.push(`**${text}**`); }
+    else if (name === 'heading') out.push(`${indent}${'#'.repeat(Math.min(6, Number(node.attrs.level) || 1))} ${mdInline(node)}`);
     else if (node.isTextblock) {
       const text = mdInline(node);
       if (text.trim()) out.push(text.split('\n').map((l) => indent + mdBlockStart(l)).join('\n'));
@@ -132,16 +157,23 @@ function mdBlocks(content: Fragment, indent: string): string[] {
       const items: string[] = [];
       node.forEach((item, _o, i) => {
         const bullet = name === 'orderedList' ? `${listStart(node.attrs.start) + i}.` : '-';
-        const inner = mdBlocks(item.content, ' '.repeat(bullet.length + 1)).join('\n\n');
+        const inner = mdBlocks(item.content, ' '.repeat(bullet.length + 1), inCell).join('\n\n');
         items.push(`${indent}${bullet} ${inner.slice(bullet.length + 1) || ''}`.replace(/\n/g, `\n${indent}`));
       });
       out.push(items.join('\n'));
+    } else if (name === 'table' && inCell) {
+      // A pipe table cannot nest: a table in a cell is its rows, the cells' text side by side.
+      node.forEach((row) => {
+        const cells: string[] = [];
+        row.forEach((cell) => cells.push(mdBlocks(cell.content, '', true).join(' ')));
+        out.push(cells.filter(Boolean).join(' '));
+      });
     } else if (name === 'table') {
       const rows: string[][] = [];
       node.forEach((row) => {
         const cells: string[] = [];
         row.forEach((cell) => {
-          const text = mdBlocks(cell.content, '').join('<br>').replace(/\n/g, '<br>').replace(/^\\?- /, '');
+          const text = mdBlocks(cell.content, '', true).join('<br>').replace(/\n/g, '<br>').replace(/^\\?- /, '');
           cells.push(text);
           for (let k = 1; k < (Number(cell.attrs.colspan) || 1); k++) cells.push('');
         });
@@ -151,14 +183,27 @@ function mdBlocks(content: Fragment, indent: string): string[] {
       const line = (r: string[]) => `${indent}| ${Array.from({ length: width }, (_, k) => r[k] ?? '').join(' | ')} |`;
       out.push([line(rows[0] ?? []), `${indent}|${' --- |'.repeat(width)}`, ...rows.slice(1).map(line)].join('\n'));
     } else if (name === 'noteSection') return;
-    else out.push(...mdBlocks(node.content, indent));
+    else out.push(...mdBlocks(node.content, indent, inCell));
   });
   return out;
 }
 
-/** The document as Markdown (GitHub's dialect: pipe tables, `~~`); pictures as data. */
+// A note's label in GitHub's footnote syntax: no space, bracket or caret.
+const noteKey = (id: unknown) => String(id ?? '').replace(/[^\p{L}\p{N}_-]/gu, '_') || 'note';
+
+/** The document as Markdown (GitHub's dialect: pipe tables, `~~`, footnotes); pictures as data. */
 export function markdown(content: Fragment): string {
-  return `${mdBlocks(content, '').join('\n\n')}\n`;
+  const out = mdBlocks(content, '');
+  // Each note once, after the text: `[^id]: …`, its further paragraphs indented under it.
+  const notes = new Map<string, string[]>();
+  content.descendants((n) => {
+    if (n.type.name !== 'note') return true;
+    const key = noteKey(n.attrs.id);
+    notes.set(key, [...(notes.get(key) ?? []), mdInline(n).replace(/\n/g, '\n    ')]);
+    return false;
+  });
+  for (const [key, paras] of notes) out.push(`[^${key}]: ${paras.join('\n\n    ')}`);
+  return `${out.join('\n\n')}\n`;
 }
 
 // HTML
@@ -325,9 +370,23 @@ export const escHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&l
 // The page draws a note's number as a decoration: here each anchor links to its note at the
 // end, which leads with its number linking back, below a rule. A bookmark becomes an id.
 function anchors(host: HTMLElement): void {
+  // An id holds no space: a bookmark named with one gets `_` there, and links to it follow.
+  const ids = new Map<string, string>();
   for (const span of Array.from(host.querySelectorAll<HTMLElement>('span[data-bookmark]'))) {
     const name = span.getAttribute('data-bookmark') ?? '';
-    if (name && !/\s/.test(name) && !host.querySelector(`[id="${CSS.escape(name)}"]`)) span.id = name;
+    if (!name || ids.has(name)) continue;
+    let id = name.replace(/\s/g, '_');
+    while (host.querySelector(`[id="${CSS.escape(id)}"]`)) id += '_';
+    span.id = id;
+    ids.set(name, id);
+  }
+  for (const a of Array.from(host.querySelectorAll<HTMLAnchorElement>('a[href^="#"]'))) {
+    let name = a.getAttribute('href')!.slice(1);
+    try { name = decodeURIComponent(name); } catch { /* as written */ }
+    if (ids.has(name)) a.setAttribute('href', `#${ids.get(name)}`);
+    // A link within the document stays in its window.
+    a.removeAttribute('target');
+    a.removeAttribute('rel');
   }
   const key = (id: string | null) => (id ?? '').replace(/[^\w-]/g, '_');
   for (const sup of Array.from(host.querySelectorAll<HTMLElement>('sup[data-note-ref]'))) {
