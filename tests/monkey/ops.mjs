@@ -38,7 +38,7 @@ export const WRAPS = ['inline', 'left', 'right', 'topBottom', 'through'];
 export const OPS_TABLE = [
   [20, (r) => ({ type: pick(r, WORDS) + (r() < 0.3 ? pick(r, WORDS) : '') })],
   [17, (r) => ({ key: pick(r, KEYS) })],
-  [9, (r) => ({ key: pick(r, NEW_KEYS) }), 'newer'],
+  [9, (r) => ({ key: pick(r, NEW_KEYS) })],
   [10, (r, size) => ({ cmd: 'focus', args: [int(r, 1, Math.max(1, size - 2))] })],
   [6, (r, size) => { const a = int(r, 1, Math.max(1, size - 2)), b = int(r, 1, Math.max(1, size - 2)); return { cmd: 'setTextSelection', args: [{ from: Math.min(a, b), to: Math.max(a, b) }] }; }],
   [8, (r) => pick(r, [
@@ -60,20 +60,20 @@ export const OPS_TABLE = [
     { fn: 'numberingValue', args: [int(r, 0, 12)] }, { cmd: 'toggleChecklist' }, { cmd: 'setBulletImage', args: [{ src: PNG, width: 9, height: 9 }] },
     { cmd: 'setOutlineLevel', args: [pick(r, [1, 3, null])] }, { cmd: 'setTextDirection', args: [pick(r, ['rtl', 'ltr', null])] },
     { fn: 'changeCase', args: [pick(r, ['upper', 'lower', 'title', 'cycle'])] }, { fn: 'repeat' }, { ctrlClick: r() },
-  ]), 'newer'],
+  ])],
   // Tables: split, join (Backspace/Delete beside them), convert, header rows, rows cut, copied
   // and pasted as rows.
   [7, (r) => pick(r, [
     { cmd: 'splitTable' }, { cmd: 'tableToText', args: [pick(r, ['tab', 'semicolon'])] }, { cmd: 'textToTable', args: [pick(r, ['tab', 'paragraph']), int(r, 1, 3)] },
     { fn: 'repeatHeader' }, { rows: [r(), r(), r()], cut: r() < 0.5 }, { cmd: 'moveBlock', args: [pick(r, [-1, 1])] },
-  ]), 'newer'],
+  ])],
   // Frames: select by keyboard, nudge, flip, turn, crop mode, a shared caption frame; comments:
   // single replies edited and deleted, bulk resolve and delete.
   [6, (r) => pick(r, [
     { fn: 'selectFrame', args: [pick(r, [1, -1])] }, { cmd: 'setImageAttrs', args: [pick(r, [{ flipH: true }, { flipV: true }, { rotation: 90 }, { rotation: 0 }])] },
     { cmd: 'toggleCropMode' }, { fn: 'caption' },
     { fn: 'comments', args: [pick(r, ['reply', 'editReply', 'removeReply', 'resolve', 'remove'])] },
-  ]), 'newer'],
+  ])],
   [8, (r) => pick(r, [
     { cmd: 'insertTable', args: [{ rows: int(r, 2, 3), cols: int(r, 2, 3), withHeaderRow: r() < 0.5 }] },
     { cmd: 'addRowAfter' }, { cmd: 'addColumnAfter' }, { cmd: 'deleteRow' }, { cmd: 'deleteColumn' },
@@ -95,12 +95,10 @@ export const OPS_TABLE = [
   ])],
   [3, (r) => ({ cmd: pick(r, ['undo', 'redo']) })],
 ];
-// The groups marked 'newer' (the keys, blocks, tables, frames and comments added since)
-// stay out of a draw that asks for the older table alone, as the collaboration soak does.
-export const drawOp = (r, size, newer = true) => {
-  const table = newer ? OPS_TABLE : OPS_TABLE.filter(([, , tag]) => tag !== 'newer');
-  let x = r() * table.reduce((n, [w]) => n + w, 0);
-  for (const [w, draw] of table) { if ((x -= w) < 0) return draw(r, size); }
+// One op, drawn by weight; the monkey run and the collaboration soak both draw here.
+export const drawOp = (r, size) => {
+  let x = r() * OPS_TABLE.reduce((n, [w]) => n + w, 0);
+  for (const [w, draw] of OPS_TABLE) { if ((x -= w) < 0) return draw(r, size); }
   return { key: 'ArrowRight' };
 };
 

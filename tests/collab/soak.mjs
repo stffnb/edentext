@@ -157,6 +157,9 @@ const validity = (c) => c.page.evaluate(() => {
   try { ed.state.doc.check(); } catch (e) { return `schema: ${String(e).slice(0, 200)}`; }
   let bad = null;
   ed.state.doc.descendants((t, pos) => {
+    // One change or comment is one mark on a run, whatever both sides did to it.
+    const ids = t.marks.filter((m) => m.attrs.id).map((m) => `${m.type.name}:${m.attrs.id}`);
+    if (new Set(ids).size < ids.length) bad = `two marks of one id at ${pos}: ${ids}`;
     if (bad || t.type.spec.tableRole !== 'table') return !bad;
     const grid = [];
     t.forEach((row, _, ri) => row.forEach((cell) => {
@@ -259,8 +262,8 @@ async function play(c, r, n, ops) {
   const letter = LETTERS[c.index];
   for (let i = 0; i < n; i++) {
     const size = await c.page.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.state.doc.content.size).catch(() => 0);
-    let op = drawOp(r, size, false);
-    while (SKIP && (DELETE_OP(op) || FLOW_OP(op))) op = drawOp(r, size, false);
+    let op = drawOp(r, size);
+    while (SKIP && (DELETE_OP(op) || FLOW_OP(op))) op = drawOp(r, size);
     if (op.type) op = { type: op.type + letter };
     c.log.push(op);
     ops.push(op);
@@ -268,7 +271,7 @@ async function play(c, r, n, ops) {
       if (op.type || op.key) {
         await c.page.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.commands.focus());
         if (op.type) await c.page.keyboard.type(op.type, { delay: 15 });
-        else await c.page.keyboard.press(op.key);
+        else for (const k of op.key.split(' ')) await c.page.keyboard.press(k);
       } else {
         const res = await m.runCmd(op);
         if (res.threw) report('threw', `${c.name}: ${op.cmd} ${res.threw.slice(0, 300)}`, { ops: c.log });
@@ -377,7 +380,8 @@ try {
     const m = monkeyOn(cs[0].page);
     const rt = await m.roundTrip(await m.saveAs('odt'), 'odt').catch((e) => ({ diff: `threw: ${e.message.split('\n')[0]}`, warnings: [] }));
     const bad = rt.diff ?? (rt.warnings.length ? `warnings: ${rt.warnings.join(' | ')}` : null);
-    check(!bad, `seed ${seed}: the starter's .odt reads back${bad ? ` — ${bad}` : ''}`);
+    if (rt.held && bad) await writeFile(join(tmpdir(), `soak-${seed}-odt.json`), JSON.stringify({ held: JSON.parse(rt.held), read: JSON.parse(rt.read), ops: cs.map((c) => ({ name: c.name, log: c.log })) }));
+    check(!bad, `seed ${seed}: the starter's .odt reads back${bad ? ` — ${bad} (${join(tmpdir(), `soak-${seed}-odt.json`)})` : ''}`);
 
     // Each client in turn undoes all its steps and redoes them: the others' text stays,
     // and everyone ends where it started.
