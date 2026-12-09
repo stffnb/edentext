@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { Editor, ChainedCommands } from '@tiptap/core';
   import { t } from '../i18n/i18n.svelte';
   import { formatLength, parseLength, unitSymbol } from '../i18n/lengthUnit.svelte';
@@ -29,7 +30,7 @@
   $effect(() => {
     const el = dialogEl;
     if (!el) return;
-    if (open && !el.open) el.showModal();
+    if (open && !el.open) { untrack(() => refresh++); el.showModal(); }
     else if (!open && el.open) el.close();
   });
 
@@ -55,8 +56,14 @@
   let canFloat = $derived(!!editor && tick >= 0 && editor.can().setTableWrap(true));
   let numFormat = $derived(st ? currentCellFormat(st) ?? 'general' : 'general');
 
+  // The fields are drawn again on opening and after a value the table refused (clamped to what
+  // it holds already), so none keeps showing a typed value that was not applied.
+  let refresh = $state(0);
   function run(cmd: (c: ChainedCommands) => ChainedCommands) {
-    if (editor) cmd(editor.chain().focus()).run();
+    if (!editor) return;
+    const before = editor.state.doc;
+    cmd(editor.chain().focus()).run();
+    if (editor.state.doc === before) refresh++;
   }
   const num = (v: number | null | undefined) => formatLength(v);
   // A typed length in cm, or null for an empty or unreadable field.
@@ -92,6 +99,7 @@
     </div>
 
     <div class="panes">
+      {#key refresh}
       <div class="grid" class:off={tab !== 'table'}>
         <label class="row"><span>{t().tableProps.width}</span>
           <input type="text" inputmode="decimal" disabled={!geometry?.width} value={num(geometry?.width)}
@@ -241,6 +249,7 @@
             onClear={() => run((ch) => ch.setCellAttribute('backgroundColor', null))} icon={shadeIcon} />
         </div>
       </div>
+      {/key}
 
       <div class="borders" class:off={tab !== 'borders'}>
         <TableBorderPicker {editor} {tick} inline />
