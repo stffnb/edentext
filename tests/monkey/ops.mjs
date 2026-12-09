@@ -301,7 +301,8 @@ export function monkeyOn(page) {
         if (m.type !== 'textStyle' || !m.attrs) continue;
         if (m.attrs.fontFamily === (text.fontFamily ?? 'Liberation Serif')) delete m.attrs.fontFamily;
         if (parseFloat(m.attrs.fontSize) === (text.fontSizePt ?? 12)) delete m.attrs.fontSize;
-        if (String(m.attrs.color).toUpperCase() === (text.color ?? '#000000').toUpperCase()) delete m.attrs.color;
+        // An automatic style colour draws black, and both importers take an explicit black for it.
+        if (String(m.attrs.color).toUpperCase() === (!text.color || text.color === 'auto' ? '#000000' : text.color).toUpperCase()) delete m.attrs.color;
       }
       // Word has no anchored drawing inside a text box, so a frame in one goes out inline.
       if (framed && ext === 'docx' && (n.type === 'image' || n.type === 'textBox') && n.attrs) n.attrs = { ...n.attrs, wrap: null, inFront: null };
