@@ -4421,13 +4421,13 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
 
   // A level's margin-left is absolute, the editor nests one LIST_BASE_MARGIN_CM per
   // level — so the attr is this level's step past the one above, which DOM nesting adds
-  // to. Signed, floored there: a list may sit left of the base, never of the column.
+  // to. Signed, floored there: a level may sit left of the one above, never of the column.
   let indent: number | null = null;
   if (listLevelMarginLeftCm(levelDef) != null) {
     const marginCm = (d: number) =>
       listLevelMarginLeftCm(listLevelDef(ctx.resolver.listStyle(styleName), d)) ?? d * LIST_BASE_MARGIN_CM;
-    const step = marginCm(depth) - (depth > 1 ? marginCm(depth - 1) : 0);
-    const extra = Math.round(Math.max(-LIST_BASE_MARGIN_CM, step - LIST_BASE_MARGIN_CM) * 100) / 100;
+    const above = depth > 1 ? marginCm(depth - 1) : 0;
+    const extra = Math.round(Math.max(-LIST_BASE_MARGIN_CM - above, marginCm(depth) - above - LIST_BASE_MARGIN_CM) * 100) / 100;
     if (extra !== 0) indent = extra;
   }
 

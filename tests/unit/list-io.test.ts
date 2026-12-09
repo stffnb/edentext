@@ -91,14 +91,14 @@ describe('list level indents', () => {
     const top = listOf(d);
     return [top, top.content[0].content[1]].map((l) => l.attrs?.indent ?? null);
   };
-  it('round-trip per level through both formats', async () => {
-    // Level 1 sits 0.5cm right of the base, level 2 0.6cm left of its own base.
-    const doc = { type: 'doc', content: [{ type: 'bulletList', attrs: { indent: 0.5 }, content: [
-      item('one', { type: 'bulletList', attrs: { indent: -0.6 }, content: [item('nested')] }), item('two')] }] };
+  // Level 1 off the base, level 2 off its own base: left of it, or left of level 1 itself.
+  it.each([[0.5, -0.6], [0.5, -1.9]])('round-trip per level through both formats (%s, %s)', async (one, two) => {
+    const doc = { type: 'doc', content: [{ type: 'bulletList', attrs: { indent: one }, content: [
+      item('one', { type: 'bulletList', attrs: { indent: two }, content: [item('nested')] }), item('two')] }] };
     for (const back of await roundTrips(doc)) {
       const [top, nested] = levels(back);
-      expect(top).toBeCloseTo(0.5, 2);
-      expect(nested).toBeCloseTo(-0.6, 2);
+      expect(top).toBeCloseTo(one, 2);
+      expect(nested).toBeCloseTo(two, 2);
     }
   });
   it('leave an ordinary list unindented in both formats', async () => {

@@ -1408,13 +1408,14 @@ function makeListNode(ctx: Ctx, numId: number, ilvl: number, own: ItemIndent = E
   if (ownLeft != null) {
     // A level's w:ind w:left is absolute, the editor nests one LIST_LEFT_STEP_CM per
     // level — so the attr is this level's step past the one above. Signed (w:left="360"
-    // is a common one) and floored there, so the list stays in the text column.
+    // is a common one) and floored there, so the list stays in the text column; a level
+    // may sit left of the one above.
     const leftCm = (l: number) => {
       const t = l === ilvl ? ownLeft : ctx.styles.level(numId, l).leftTwip;
       return t != null ? twipToCm(t) : (l + 1) * LIST_LEFT_STEP_CM;
     };
-    const step = leftCm(ilvl) - (ilvl === 0 ? 0 : leftCm(ilvl - 1));
-    const extra = round2(Math.max(-LIST_LEFT_STEP_CM, step - LIST_LEFT_STEP_CM));
+    const above = ilvl === 0 ? 0 : leftCm(ilvl - 1);
+    const extra = round2(Math.max(-LIST_LEFT_STEP_CM - above, leftCm(ilvl) - above - LIST_LEFT_STEP_CM));
     if (extra !== 0) attrs.indent = extra;
   }
   if (def.rightAligned) attrs.markerAlign = 'right';
