@@ -535,6 +535,9 @@
   user-select: none;
   cursor: default;
 }
+/* Selected, it drags as a whole: Firefox starts no drag from a selection that holds
+   nothing selectable, so the selected block's text counts as selectable then. */
+.paper .tiptap .toc.ProseMirror-selectednode { user-select: text; }
 .paper .tiptap .toc-title {
   font-size: 16pt;
   font-weight: bold;
