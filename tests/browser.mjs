@@ -41,7 +41,7 @@ export async function devServer(port) {
   const up = () => fetch(`http://localhost:${port}/`).then(() => true).catch(() => false);
   if (await up()) return null;
   const proc = spawn('npx', ['vite', '--port', String(port), '--strictPort'],
-    { cwd: ROOT, stdio: 'ignore', detached: true });
+    { cwd: ROOT, stdio: 'ignore', detached: true, env: { ...process.env, EDENTEXT_VITE_CACHE: `node_modules/.vite-leg-${port}` } });
   // Up twice in a row: on macOS a cold server answered once and then refused the next request.
   let ok = 0;
   for (let i = 0; i < 120 && ok < 2; i++) {

@@ -115,6 +115,9 @@ export default defineConfig({
   // harper.js/binary resolves its wasm through new URL('…', import.meta.url); the
   // dep optimizer rewrites that and loses the asset.
   optimizeDeps: { exclude: ['harper.js'] },
+  // A test leg's dev server bundles its deps into a cache of its own: another server or a
+  // vitest run re-optimizing the shared one reloads the leg's pages mid-run.
+  ...(process.env.EDENTEXT_VITE_CACHE ? { cacheDir: process.env.EDENTEXT_VITE_CACHE } : {}),
   // flatpak-builder output is a whole rootfs with symlink loops (var/run → /run).
   server: {
     watch: { ignored: ['**/desktop/flatpak/**'] },
