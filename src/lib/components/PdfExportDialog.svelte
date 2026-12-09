@@ -11,12 +11,16 @@
   // File ▸ Export as PDF…: which path, which pages, and the bookmarks. The raster path
   // prints the editor's own pages, so its range is in their numbers; the vector path
   // paginates anew in the print engine, whose dialog asks for the pages itself.
-  let { open = $bindable(false), numPages, currentPage, desktop, onExport }: {
+  // Without pages (web, draft, outline view) `numPages` is the last layout's count, and with
+  // the formatting marks on it counts hidden text the file leaves out: a range is then
+  // checked against the pages `pageCount` lays out as the export will.
+  let { open = $bindable(false), numPages, currentPage, desktop, onExport, pageCount }: {
     open?: boolean;
     numPages: number;
     currentPage: number;
     desktop: boolean;
     onExport: (choice: PdfChoice) => void;
+    pageCount?: () => Promise<number>;
   } = $props();
 
   let dialogEl = $state<HTMLDialogElement | null>(null);
@@ -36,12 +40,20 @@
 
   const rangeOff = $derived(kind === 'vector');
 
-  function submit() {
+  let checking = $state(false);
+
+  async function submit() {
+    if (checking) return;
     let range: number[] | null = null;
     if (!rangeOff && which === 'current') range = [Math.min(numPages, Math.max(1, currentPage)) - 1];
     if (!rangeOff && which === 'list') {
-      range = parsePageRange(list, numPages);
-      if (!range) { error = t().pdfExport.badRange(numPages); return; }
+      let pages = numPages;
+      if (pageCount) {
+        checking = true;
+        try { pages = await pageCount(); } finally { checking = false; }
+      }
+      range = parsePageRange(list, pages);
+      if (!range) { error = t().pdfExport.badRange(pages); return; }
     }
     open = false;
     onExport({ kind, range, bookmarks, pdfa: pdfa && kind === 'raster' });
@@ -100,7 +112,7 @@
     <div class="actions">
       <span class="spacer"></span>
       <button type="button" onclick={() => (open = false)}>{t().common.cancel}</button>
-      <button type="submit" class="primary" data-pdf-export-go>{t().pdfExport.export}</button>
+      <button type="submit" class="primary" data-pdf-export-go disabled={checking}>{t().pdfExport.export}</button>
     </div>
   </form>
 </dialog>

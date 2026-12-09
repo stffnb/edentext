@@ -3572,7 +3572,8 @@
   />
   <ResumeCard show={!focusMode && !volatile && tick >= 0 && !!editor && !isDocNonEmpty()} onShowAll={() => (browserDocsOpen = true)} />
   <PromptDialog />
-  <PdfExportDialog bind:open={pdfDialogOpen} {numPages} {currentPage} desktop={!!desktopPrintToPdf} onExport={exportPdfAs} />
+  <PdfExportDialog bind:open={pdfDialogOpen} {numPages} {currentPage} desktop={!!desktopPrintToPdf} onExport={exportPdfAs}
+    pageCount={viewMode === 'print' && !showFormattingMarks ? undefined : () => withPrintLayout(async () => numPages)} />
   <PrintPreviewDialog bind:this={printDialog} bind:open={printOpen} {editor} {tick} pages={pageBoxes} {currentPage} busy={pdfBusy}
     onPrint={(s, pages) => void printNow(s, pages)} onLayout={previewLayout} />
   <VariablesDialog bind:open={variablesOpen} variables={docProps.variables ?? []} onApply={applyVariables}

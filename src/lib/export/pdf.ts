@@ -4,6 +4,7 @@
 
 import { tick } from 'svelte';
 import { generateHTML } from '@tiptap/core';
+import type { Node as PMNode } from '@tiptap/pm/model';
 import { allPagesDrawn } from '../components/pageWindow.svelte';
 import { type Orientation } from '../storage/pageOrientation';
 import { DEFAULT_MARGINS, PX_PER_CM, type PageMargins } from '../storage/pageMargins';
@@ -11,6 +12,7 @@ import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
 import { hfIsEmpty, type HfDoc, type HfSet } from '../storage/headerFooter';
 import { extensions } from '../editor/extensions';
 import { paraHides, runHidden } from '../editor/extensions/hiddenText';
+import { blockText } from '../editor/extensions/outline';
 import { columnPercents } from '../editor/extensions/tableView';
 import { effectiveOrderedDef, formatOrdinal } from '../utils/orderedListTypes';
 import { defaultBulletChar } from '../utils/bulletListTypes';
@@ -557,10 +559,32 @@ async function renderCommentPages(
 const HEADINGS = Array.from({ length: 10 }, (_, i) => `h${i + 1}`).join(', ');
 const squash = (t: string | null | undefined) => (t ?? '').replace(/\s+/g, ' ').trim();
 
+// A heading's words as the contents and the navigator take them (`blockText`): no note
+// anchor's number, no hidden text. From the document node where the live editor has one
+// (`live`, the editor's own headings in the order the copy has them), else from the markup.
+function headingWords(h: HTMLElement, node?: PMNode | null): string {
+  if (node?.type.name === 'heading') return squash(blockText(node));
+  let out = '';
+  const walk = (n: Node) => {
+    if (n instanceof Element && (n.hasAttribute('data-note-ref') || n.getAttribute('data-hidden') === 'true')) return;
+    if (n.nodeType === Node.TEXT_NODE) out += n.textContent ?? '';
+    n.childNodes.forEach(walk);
+  };
+  walk(h);
+  return squash(out);
+}
+
+// The document node behind each of the live editor's headings, for the copy's same ones.
+function liveHeadingNodes(source: HTMLElement | null, copy: HTMLElement[]): (PMNode | null)[] {
+  const live = Array.from(source?.querySelectorAll<HTMLElement>(HEADINGS) ?? []);
+  if (live.length !== copy.length) return copy.map(() => null);
+  return live.map((el) => (el as HTMLElement & { pmViewDesc?: { node?: PMNode } }).pmViewDesc?.node ?? null);
+}
+
 // Bookmarks from the body's headings and the links of every page, located in the page copy
 // the raster comes from. `out` maps a sheet to its page in the file; a target on a page
 // left out of the range takes no link.
-function collectNav(clone: HTMLElement, boxes: PageBox[], out: Map<number, number>, bookmarks: boolean): { outline: PdfOutlineItem[]; links: PdfLink[] } {
+function collectNav(clone: HTMLElement, source: HTMLElement, boxes: PageBox[], out: Map<number, number>, bookmarks: boolean): { outline: PdfOutlineItem[]; links: PdfLink[] } {
   const base = clone.getBoundingClientRect();
   const spot = (x: number, y: number): (PdfSpot & { x: number; sheet: number }) | null => {
     const sheet = boxes.findIndex((b) => y >= b.top - 1 && y < b.top + b.height && x >= b.left - 1 && x < b.left + b.width);
@@ -572,12 +596,14 @@ function collectNav(clone: HTMLElement, boxes: PageBox[], out: Map<number, numbe
     return spot(r.left - base.left + 1, r.top - base.top + 1);
   };
   const flow = clone.querySelector('.tiptap');
-  const heads = Array.from(flow?.querySelectorAll<HTMLElement>(HEADINGS) ?? [])
-    .filter((h) => !h.closest('td, th, li, .frame-node, [data-toc]') && squash(h.textContent))
-    .map((h) => {
+  const every = Array.from(flow?.querySelectorAll<HTMLElement>(HEADINGS) ?? []);
+  const nodes = liveHeadingNodes(source, every);
+  const heads = every
+    .map((h, i) => ({ h, text: headingWords(h, nodes[i]) }))
+    .filter(({ h, text }) => !h.closest('td, th, li, .frame-node, [data-toc]') && text)
+    .map(({ h, text }) => {
       let label = '';
       try { label = JSON.parse(h.style.getPropertyValue('--pdf-outline') || '""'); } catch { /* none */ }
-      const text = squash(h.textContent);
       return { el: h, text, title: squash(`${label} ${text}`), level: Number(h.tagName.slice(1)) };
     });
   const outline: PdfOutlineItem[] = [];
@@ -658,7 +684,7 @@ export async function exportPdf(opts: PdfOptions): Promise<ArrayBuffer | undefin
   const end = boxes[boxes.length - 1];
   try {
     const runs = collectRuns(clone);
-    const nav = collectNav(clone, boxes, new Map(pagesOut.map((sheet, i) => [sheet, i])), opts.bookmarks !== false);
+    const nav = collectNav(clone, opts.source, boxes, new Map(pagesOut.map((sheet, i) => [sheet, i])), opts.bookmarks !== false);
     const comments = opts.printMarkup === false || pagesOut.length < boxes.length
       ? [] : withAnchorPages(printedComments(opts.source), opts.source, boxes);
     const extra = comments.length
@@ -966,8 +992,9 @@ function printTargets(host: HTMLElement): void {
     if (host.querySelector(`[id="note-${CSS.escape(anchor.dataset.noteRef ?? '')}"]`)) jump(anchor, `note-${anchor.dataset.noteRef}`);
   }
   const heads = Array.from(host.querySelectorAll<HTMLElement>(HEADINGS))
-    .filter((h) => !h.closest('td, th, li, [data-textbox], [data-toc]') && squash(h.textContent))
-    .map((h, k) => { h.id ||= `heading-${k + 1}`; return { el: h, text: squash(h.textContent) }; });
+    .map((h) => ({ el: h, text: headingWords(h) }))
+    .filter(({ el, text }) => !el.closest('td, th, li, [data-textbox], [data-toc]') && text)
+    .map((e, k) => { e.el.id ||= `heading-${k + 1}`; return e; });
   for (const toc of Array.from(host.querySelectorAll<HTMLElement>('div[data-toc]'))) {
     let entries: { text: string; level: number; page: number; pages?: number[] }[] = [];
     try { entries = JSON.parse(toc.dataset.entries ?? '[]') ?? []; } catch { /* none cached */ }
