@@ -3586,7 +3586,11 @@ try {
   // A drop cap over a letter of several code units (an emoji, one with its skin tone) floats
   // the whole letter; Backspace behind it and Delete before it take that letter whole,
   // which the browser does not do across the float.
+  // On a fresh app: recording, left on by the review checks above, keeps replaced text.
   {
+    await page.evaluate(() => localStorage.clear());
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForSelector('.tiptap-host .tiptap', { timeout: 15_000 });
     const ed = (fn, arg) => page.evaluate(new Function('arg', `const ed = document.querySelector('.tiptap-host .tiptap').editor; return (${fn})(ed, arg);`), arg);
     const capped = [];
     for (const lead of ['A', '🙂', '👍🏽']) {
