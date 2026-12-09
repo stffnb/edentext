@@ -122,7 +122,8 @@ function portionMarkerFormat(list: JsonNode, charProps?: CharStyleProps): Marker
   for (const item of list.content ?? []) {
     if (item.type !== 'listItem') continue;
     const block = item.content?.[0];
-    const first = block?.content?.[0];
+    // A frame anchored at the paragraph floats outside its text, so it is no portion.
+    const first = block?.content?.find((c) => !((c.type === 'image' || c.type === 'textBox') && c.attrs?.wrap && c.attrs.wrap !== 'inline'));
     const format = block && first?.type === 'text' ? markerFormat(first.marks ?? [], block.attrs?.fontSize, charProps) : null;
     if (!format || (common && !sameFormat(common, format))) return null;
     common = format;

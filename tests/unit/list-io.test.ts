@@ -19,6 +19,7 @@ const numItem = (text: string, pPr = '', rPr = '') => `<w:p><w:pPr>${pPr}</w:pPr
 const numbering = (lvl: string, nums = 1) => `<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0">${lvl}</w:lvl></w:abstractNum>`
   + Array.from({ length: nums }, (_, i) => `<w:num w:numId="${i + 1}"><w:abstractNumId w:val="0"/></w:num>`).join('');
 const imported = (body: string, parts: Parameters<typeof docxOf>[1]) => importDocx(docxOf(body, parts));
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 const listOf = (doc: N, type = 'bulletList') => doc.content.find((n: N) => n.type === type);
 
 // A label set a first-line indent right of the text and followed by a space (w:suff),
@@ -163,6 +164,12 @@ describe('a font or bullet name a file can hold', () => {
 
   it('the default font on a list adds no label format of its own', async () => {
     for (const back of await roundTrips(list(null, [run('Liberation Serif')]))) expect(listOf(back).attrs?.markerFormat ?? null).toBeNull();
+  });
+
+  // A frame floating at the paragraph is no portion, wherever a file puts its anchor.
+  it('a floating picture leaves the label to the text', async () => {
+    const pic = { type: 'image', attrs: { src: PNG, width: 20, height: 20, wrap: 'right' } };
+    for (const back of await roundTrips(list(null, [run('Liberation Sans'), pic]))) expect(listOf(back).attrs?.markerFormat ?? null).toBeNull();
   });
 
   it.each(['&', '<', '"'])('a bullet %s leaves the file readable', async (bulletChar) => {
@@ -316,7 +323,6 @@ describe('a list nested past the levels a format has', () => {
 
 // A picture as a level's bullet: ODF text:list-level-style-image, DOCX w:numPicBullet.
 describe('a picture bullet', () => {
-  const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
   const item = (text: string, sub?: N): N => ({ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }, ...(sub ? [sub] : [])] });
   const doc = (inner?: N) => ({ type: 'doc', content: [{
     type: 'bulletList', attrs: { bulletImage: { src: PNG, width: 9, height: 6 } },
