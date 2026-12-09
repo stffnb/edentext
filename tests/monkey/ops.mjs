@@ -254,7 +254,7 @@ export function monkeyOn(page) {
       (n.content ?? []).forEach(lookless);
       return n;
     };
-    const styled = (n, header = false, framed = false, text = {}, nested = false) => {
+    const styled = (n, header = false, framed = false, text = {}, nested = false, boxed = false) => {
       // getJSON hands out the nodes' and marks' own attrs, which blocks can share.
       if (n.attrs) n.attrs = { ...n.attrs };
       n.marks = n.marks?.map((m) => (m.attrs ? { ...m, attrs: { ...m.attrs } } : m));
@@ -306,12 +306,12 @@ export function monkeyOn(page) {
         if (String(m.attrs.color).toUpperCase() === (!text.color || text.color === 'auto' ? '#000000' : text.color).toUpperCase()) delete m.attrs.color;
       }
       // Word has no anchored drawing inside a text box, so a frame in one goes out inline.
-      if (framed && ext === 'docx' && (n.type === 'image' || n.type === 'textBox') && n.attrs) n.attrs = { ...n.attrs, wrap: null, inFront: null };
+      if (boxed && ext === 'docx' && (n.type === 'image' || n.type === 'textBox') && n.attrs) n.attrs = { ...n.attrs, wrap: null, inFront: null };
       // A block in a box or a cell carries no style name (import/CLAUDE.md), so its chain
       // is baked in and a heading there reads back bold instead of styled.
       if (framed && n.type === 'heading') for (const c of n.content ?? []) if (c.marks) c.marks = c.marks.filter((m) => m.type !== 'bold');
       const inFrame = framed || n.type === 'textBox' || n.type === 'tableCell';
-      for (const c of n.content ?? []) styled(c, header || headerCell, inFrame, text, nested || inFrame || n.type === 'listItem');
+      for (const c of n.content ?? []) styled(c, header || headerCell, inFrame, text, nested || inFrame || n.type === 'listItem', boxed || n.type === 'textBox');
       return n;
     };
     // The exporter folds a columns section's page-split chain back into one node and merges
