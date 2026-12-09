@@ -127,6 +127,14 @@ function insertBreak({ state, chain }: CommandProps, kind: 'page' | 'column'): b
   // and the ODF section has no page break inside (columns.ts drops one wrapped in).
   for (let d = 1; d < $from.depth; d++) if (![...LIST_PARTS, ...(kind === 'column' ? ['columns'] : [])].includes($from.node(d).type.name)) return false;
   const atBlockStart = empty && $from.parentOffset === 0;
+  // Pressed again where the break already stands, a body block gets an empty page before
+  // it, as each Ctrl+Enter in a word processor is a break of its own.
+  if (atBlockStart && $from.depth === 1 && breakKind($from.parent.attrs.breakBefore) === kind) {
+    return chain().command(({ tr }) => {
+      tr.insert($from.before(), state.schema.nodes.paragraph.create({ breakBefore: kind }));
+      return true;
+    }).run();
+  }
   const c = chain();
   // A later paragraph of an item splits only itself: it carries no label to repeat.
   if (!atBlockStart) {

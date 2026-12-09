@@ -93,6 +93,13 @@ describe('page break before is not inherited on split', () => {
     editor.commands.focus('end');
     editor.commands.insertPageBreak();
     expect(breaks(editor)).toEqual([null, 'page', 'page']);
+    // Pressed again there: one more page, empty, the caret staying on the text.
+    const block = editor.state.selection.$from.parent;
+    editor.commands.insertPageBreak();
+    expect(breaks(editor)).toEqual([null, 'page', 'page', 'page']);
+    expect(editor.state.doc.child(2).textContent).toBe('');
+    expect(editor.state.selection.$from.parent).toBe(editor.state.doc.child(3));
+    expect(editor.state.doc.child(3).eq(block)).toBe(true);
     editor.destroy();
   });
   it('a blank page is an empty paragraph between two breaks, the caret on it', () => {
