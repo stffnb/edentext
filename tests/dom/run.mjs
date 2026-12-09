@@ -1528,7 +1528,7 @@ try {
       await page.mouse.move(x, y);
       const cursor = await page.evaluate(() => document.documentElement.className.match(/table-select-\w+/)?.[0]);
       await page.mouse.click(x, y);
-      return page.evaluate((c) => { const s = document.querySelector('.tiptap').editor.state.selection; return `${c} ${s.ranges.map((r) => s.$from.doc.nodeAt(r.$from.pos).textContent).sort().join(',')}`; }, cursor);
+      return page.evaluate((c) => { const s = document.querySelector('.tiptap').editor.state.selection; return `${c} ${s.ranges.map((r) => s.$from.doc.nodeAt(r.$from.pos)?.textContent ?? `${s.toJSON().type}@${r.$from.pos}`).sort().join(',')}`; }, cursor);
     };
     const row = await picked(second.left - 4, (second.top + second.bottom) / 2);
     const col = await picked((first.left + first.right) / 2, first.top - 3);
