@@ -774,6 +774,31 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     check('LO shape link: the run stays a bold link', JSON.stringify(marks) === '["bold","link"]', marks);
   });
 
+  // Document assembly: LibreOffice drops conditional text and a hidden paragraph whose
+  // condition's ooow: prefix is undeclared, and a database field naming no database.
+  it('survives a `soffice` re-save of merge fields, user variables, conditions and a linked section', { timeout: 180000 }, async () => {
+    const vars = [{ name: 'firma', value: 'Muster & <Co>' }, { name: 'anzahl', value: '3' }];
+    const doc: N = { type: 'doc', content: [
+      P(null, T('An '), { type: 'mergeField', attrs: { name: 'First Name' } }, T(' von '), { type: 'variableField', attrs: { name: 'firma', text: vars[0].value } },
+        { type: 'conditionalText', attrs: { condition: 'anzahl > 2 and firma != "x"', then: 'viele', else: 'Gruß', text: 'viele' } }),
+      P(null, { type: 'hiddenParagraph', attrs: { condition: 'anzahl == 3' } }, T('verborgen')),
+      P({ linkSource: 'Teil B.odt' }, T('verknüpft')),
+    ] };
+    const props: N = { title: '', subject: '', author: '', keywords: '', description: '', variables: vars };
+    mkdirSync(RT, { recursive: true });
+    writeFileSync(`${RT}/asm.odt`, await buildOdt(doc, margins, 'portrait', undefined, null, 'A4', undefined, undefined, 'add', false, undefined, props));
+    execSync(`soffice --headless --convert-to odt --outdir ${RT}/asmout ${RT}/asm.odt`, { stdio: 'pipe', timeout: 120000 });
+    const res = importOdt(new Uint8Array(readFileSync(`${RT}/asmout/asm.odt`)));
+    const inl = (res.content.content ?? []).flatMap((b: N) => b.content ?? []);
+    for (const type of ['mergeField', 'variableField', 'conditionalText', 'hiddenParagraph']) {
+      check(`LO: ${type} survives`, inl.some((n: N) => n.type === type), inl.map((n: N) => n.type));
+    }
+    check('LO: the variables survive', JSON.stringify(res.props.variables) === JSON.stringify(vars), res.props.variables);
+    // beside the document, not inside its package (`asm.odt/Teil B.odt`)
+    const link = String(res.content.content?.[2]?.attrs?.linkSource ?? '');
+    check('LO: the linked section survives', link.endsWith('/Teil B.odt') && !link.includes('.odt/'), link);
+  });
+
   it('survives a `soffice` re-save of the record-changes flag', { timeout: 180000 }, async () => {
     const doc: N = { type: 'doc', content: [P(null, T('Ein Satz.'))] };
     const bytes = await buildOdt(doc, margins, 'portrait', undefined, null, 'A4', undefined,

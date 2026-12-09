@@ -217,7 +217,8 @@ describe('exported packages hold their semantic invariants', () => {
     const changeRefs = new Set<string>();
     walk(content.documentElement, (el) => {
       const href = el.getAttribute('xlink:href');
-      if (href && !/^[a-z]+:|^#/.test(href)) {
+      // A linked section's source is a file beside the document, not a part of it.
+      if (href && !/^[a-z]+:|^#/.test(href) && el.localName !== 'section-source') {
         // A formula object's href names its sub-document directory.
         const path = href.replace(/^\.\//, '');
         if (!odt[path] && !odt[`${path}/content.xml`]) problems.push(`dangling xlink:href ${href}`);

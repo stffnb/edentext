@@ -38,7 +38,13 @@ function stripSectionBreak(node: N): N {
 }
 
 const base = (n: N) => stripSectionBreak(hoistFloats(stripColwidth(stripFontHoist(normalize(structuredClone(n))))));
-const clean = (n: N, format = 'DOCX') => (format === 'DOCX' ? stripBoxGrowth(base(n)) : base(n));
+// DOCX has no paragraph a condition hides: the paragraph stays, shown.
+function stripHiddenParagraph(node: N): N {
+  if (node.content) node.content = node.content.filter((c: N) => c.type !== 'hiddenParagraph');
+  for (const c of node.content ?? []) stripHiddenParagraph(c);
+  return node;
+}
+const clean = (n: N, format = 'DOCX') => (format === 'DOCX' ? stripHiddenParagraph(stripBoxGrowth(base(n))) : base(n));
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwaDgAAAKEAYEml6crAAAAAElFTkSuQmCC';
 const p = (text: string, more: N[] = []): N => ({ type: 'paragraph', content: [{ type: 'text', text }, ...more] });

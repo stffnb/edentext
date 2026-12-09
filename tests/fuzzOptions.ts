@@ -16,7 +16,7 @@ import type { Orientation } from '../src/lib/storage/pageOrientation';
 import type { SpacingModel } from '../src/lib/storage/spacingModel';
 import type { HfExport } from '../src/lib/export/odt';
 import type { OdtImportResult } from '../src/lib/import/odt';
-import { genDoc, featureRng, formControl, pick, int, maybe, mulberry32, type Rng } from './fuzzDoc';
+import { genDoc, featureRng, asmVars, formControl, pick, int, maybe, mulberry32, type Rng } from './fuzzDoc';
 import { normalize } from './normalize';
 
 const odfOf = (code: string) => LANGUAGES.find((l) => l.code === code)!.odf;
@@ -290,6 +290,7 @@ export function genCase(r: Rng): { doc: N; opts: FuzzOptions } {
   const nSections = 1 + doc.content.filter((b: N) => b.attrs?.sectionBreak).length;
   const carrier = doc.content.some((b: N) => b.type === 'paragraph' || b.type === 'heading');
   const opts = genOptions(r, sheet, nSections, carrier);
+  if (asmVars.length) opts.props = { ...opts.props, variables: asmVars.map((v) => ({ ...v })) };
   // a section opening on a side opens a page (setSectionStart), never continuous
   doc.content.filter((b: N) => b.attrs?.sectionBreak).forEach((b: N, i: number) => {
     if (opts.hf?.sections?.[i + 1]?.startsOn) b.attrs.breakBefore = 'page';

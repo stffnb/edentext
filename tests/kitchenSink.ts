@@ -27,7 +27,7 @@ const li = (...c: N[]): N => ({ type: 'listItem', content: c });
 // A table in a cell: one row of two, the first cell holding `inner`.
 const cell = (...content: N[]): N => ({ type: 'tableCell', attrs: { colspan: 1, rowspan: 1, colwidth: null }, content });
 const nestedTable = (inner: N): N => ({ type: 'table', content: [
-  { type: 'tableRow', content: [cell(inner, p([])), cell(p([t('daneben')]))] }] });
+  { type: 'tableRow', content: [cell(inner, p([])), cell(p([t('daneben '), { type: 'mergeField', attrs: { name: 'Straße' } }]))] }] });
 
 function styledTable(): N {
   const name = 'Box List Blue';
@@ -234,6 +234,15 @@ export function kitchenSinkDoc(): N {
       t(', fest: '), { type: 'docInfoField', attrs: { kind: 'keywords', text: 'Alt', locked: true } },
       t(', Stichwort '), { type: 'indexEntry', attrs: { term: 'Unterbegriff', key1: 'Ober', key2: 'Mitte' } },
       { type: 'indexEntry', attrs: { term: 'Verweis', seeAlso: 'siehe Größe' } }]),
+    // document assembly: a mail-merge field, a user variable, conditional text, a paragraph
+    // a condition hides (ODF only) and a run of blocks linked to another file
+    p([t('Liebe '), { type: 'mergeField', attrs: { name: 'First Name' }, marks: [{ type: 'bold' }] },
+      t(' von '), { type: 'variableField', attrs: { name: 'firma', text: 'Muster & <Co>' } }, t(': '),
+      { type: 'conditionalText', attrs: { condition: 'anzahl > 2 and firma != "x"', then: 'viele "Grüße"', else: 'Gruß', text: 'viele "Grüße"' } }]),
+    p([{ type: 'hiddenParagraph', attrs: { condition: 'anzahl == 7' } }, t('Nur bei sieben verborgen.')]),
+    { type: 'heading', attrs: { level: 2, linkSource: 'Teil B.odt' }, content: [t('Verknüpft')] },
+    { type: 'bulletList', attrs: { linkSource: 'Teil B.odt' }, content: [li(p([t('aus der Quelle')]))] },
+    p([t('Ende der Verknüpfung')], { linkSource: 'Teil B.odt' }),
     p([t('Initiale vor dem Text, der daneben umbricht.')], { dropCap: { lines: 2, length: 1, distance: 0.5, style: null } }),
     p([t('Weg ', { type: 'deletion', attrs: { id: 'rv7', author: 'Rev Autor', date: '2026-05-06T07:08:10' } }), t('gestrichenes Initialwort.')],
       { dropCap: { lines: 2, length: 0, distance: 0, style: null } }),
@@ -287,7 +296,7 @@ export function kitchenSinkDoc(): N {
     p([]),
     { type: 'noteSection', content: [
       { type: 'note', attrs: { id: 'f1', kind: 'footnote', label: null, text: '1' },
-        content: [t('Der Fußnotentext.')] },
+        content: [t('Der Fußnotentext von '), { type: 'variableField', attrs: { name: 'firma', text: 'Muster & <Co>' } }] },
       { type: 'note', attrs: { id: 'e1', kind: 'endnote', label: null, text: 'i' },
         content: [t('Der Endnotentext.')] },
       { type: 'note', attrs: { id: 'f2', kind: 'footnote', label: '*', text: '*' },
@@ -321,7 +330,7 @@ export function kitchenSinkOptions(): {
 } {
   const hfDoc = (kind: 'header' | 'footer'): N => ({ type: 'doc', content: [p([
     { type: 'chapterField', attrs: { level: 1, text: 'Zeichenformatierung', ...(kind === 'footer' ? { display: 'number-and-name' } : {}) } },
-    t('\t'), t(kind === 'header' ? 'Kopfzeile' : 'Fußzeile'), t('\tSeite '),
+    t('\t'), t(kind === 'header' ? 'Kopfzeile ' : 'Fußzeile '), { type: 'variableField', attrs: { name: 'firma', text: 'Muster & <Co>' } }, t('\tSeite '),
     { type: 'pageNumber' }, t(' von '), { type: 'pageCount' },
   ])] });
   return {
@@ -343,7 +352,8 @@ export function kitchenSinkOptions(): {
     props: { title: 'Grenzdokument', subject: 'Exportprüfung', author: 'Test Autor',
       keywords: 'Test, Export, Schema', description: 'Ein Dokument mit allen Funktionen.',
       custom: [{ name: 'Projekt & <Nr>', type: 'text', value: 'Grenze' }, { name: 'Umfang', type: 'number', value: '42' },
-        { name: 'Geprüft', type: 'boolean', value: 'true' }, { name: 'Stichtag', type: 'date', value: '2026-08-16' }] },
+        { name: 'Geprüft', type: 'boolean', value: 'true' }, { name: 'Stichtag', type: 'date', value: '2026-08-16' }],
+      variables: [{ name: 'firma', value: 'Muster & <Co>' }, { name: 'anzahl', value: '3' }] },
     pageNumbering: { format: '1', start: 1 },
     decor: { background: '#FFFDF5',
       border: { widthPt: 0.5, color: '#000000', paddingCm: 0.2 },

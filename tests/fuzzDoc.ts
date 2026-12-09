@@ -7,6 +7,7 @@ import { letters } from '../src/lib/editor/extensions/dropCap';
 
 type N = any;
 export type Rng = () => number;
+import { conditionalResult, variableMap } from '../src/lib/editor/extensions/userFields';
 
 export function mulberry32(seed: number): Rng {
   let a = seed >>> 0;
@@ -334,6 +335,7 @@ function paragraph(r: Rng, indents = true, top = false): N {
     body.push({ type: 'sequenceField', attrs });
   }
   if (maybe(g, 0.03)) body.push(pick(g, [{ type: 'pageNumber' }, { type: 'pageCount' }]));
+  if (maybe(asmRng, 0.08)) body.push({ ...assemblyField(asmRng), ...runLook() });
   // a link to a place in the document: a bookmark, shown under text of its own
   if (bmNames.length && maybe(g, 0.04)) {
     body.push({ type: 'text', text: 'siehe dort', marks: [{ type: 'link', attrs: { href: `#${pick(g, bmNames)}` } }] });
@@ -702,6 +704,49 @@ let lookRng: Rng = mulberry32(1);
 let featRng: Rng = mulberry32(1);
 // Form controls, fields, captions and in-document links: a stream of their own again.
 let formRng: Rng = mulberry32(1);
+// Document assembly (mail merge, user variables, conditional text, hidden paragraphs,
+// linked sections): a stream of its own, so the older seeds stay the documents they were.
+let asmRng: Rng = mulberry32(1);
+// The user variables the fields read; genCase sets them as the document's properties.
+export let asmVars: { name: string; value: string }[] = [];
+const ASM_VARS = [{ name: 'client', value: 'Ann & <Bo> "x"' }, { name: 'count', value: '3' }, { name: 'Total_2', value: '-1.5' }];
+// Conditions over the first n variables, each spelled as the editor writes it.
+const ASM_CONDS: [string, number][] = [['count > 2', 2], ['client == "Ann & <Bo> \"x\""', 1], ['count >= 3 and Total_2 < 0', 3],
+  ['not (count == 3)', 2], ['client != "z" or count < 1', 2]];
+
+// A merge field, a variable's value or conditional text, as a run of text could hold.
+function assemblyField(a: Rng): N {
+  const roll = a();
+  if (roll < 0.35 || !asmVars.length) return { type: 'mergeField', attrs: { name: pick(a, ['Name', 'First Name', 'Straße', 'e"mail']) } };
+  if (roll < 0.65) {
+    const v = pick(a, asmVars);
+    return { type: 'variableField', attrs: { name: v.name, text: v.value } };
+  }
+  const condition = pick(a, ASM_CONDS.filter(([, n]) => n <= asmVars.length))[0];
+  const attrs = { condition, then: pick(a, ['ja & <ok>', 'Sehr geehrte "Frau"']), else: pick(a, ['nein', '']) };
+  return { type: 'conditionalText', attrs: { ...attrs, text: conditionalResult(attrs, variableMap(asmVars)) } };
+}
+
+// A paragraph a condition hides (ODF only) and a run of blocks linked to another file.
+const LINK_CARRIER = /^(paragraph|heading|table|bulletList|orderedList)$/;
+function assemblyBlocks(a: Rng, blocks: N[]): void {
+  const paras = blocks.filter((b) => b.type === 'paragraph' && b.content?.length);
+  // over declared variables only: a condition over anything else stays the file's own field
+  if (paras.length && asmVars.length && maybe(a, 0.2)) {
+    const condition = pick(a, ASM_CONDS.filter(([, n]) => n <= asmVars.length))[0];
+    pick(a, paras).content.unshift({ type: 'hiddenParagraph', attrs: { condition } });
+  }
+  if (!maybe(a, 0.12)) return;
+  const start = int(a, 0, blocks.length - 1);
+  const href = pick(a, ['Teil A.odt', '../shared/part & "b" 100%.docx', 'C:\\Docs\\Kapitel 2.odt']);
+  const run: N[] = [];
+  for (let i = start; i < Math.min(blocks.length, start + int(a, 1, 3)) && LINK_CARRIER.test(blocks[i].type); i++) run.push(blocks[i]);
+  // Word's INCLUDETEXT opens and closes in a paragraph: a table can only be inside the run.
+  while (run[0]?.type === 'table') run.shift();
+  while (run[run.length - 1]?.type === 'table') run.pop();
+  for (const b of run) b.attrs = { ...b.attrs, linkSource: href };
+}
+
 // The feature stream where genDoc left it: options drawn after the seeds were fixed.
 export const featureRng = (): Rng => featRng;
 // Frame geometry, box and table looks, section starts: drawn after lookRng's attrs.
@@ -717,6 +762,8 @@ export function genDoc(r: Rng, styleNames: string[] = []): N {
   geoRng = mulberry32(67867967);
   formRng = mulberry32(86028121);
   otfRng = mulberry32(49979687);
+  asmRng = mulberry32(49979693);
+  asmVars = maybe(asmRng, 0.3) ? ASM_VARS.slice(0, int(asmRng, 1, 3)) : [];
   bmNames = [];
   commentSeq = 0;
   revSeq = 0;
@@ -792,6 +839,7 @@ export function genDoc(r: Rng, styleNames: string[] = []): N {
   }
   // The first block opens section 1 as it is; only a later one can start another.
   if (blocks[0]?.attrs?.sectionBreak) delete blocks[0].attrs.sectionBreak;
+  assemblyBlocks(asmRng, blocks);
   if (notes.length) blocks.push({ type: 'noteSection', content: notes });
   return { type: 'doc', content: blocks };
 }
