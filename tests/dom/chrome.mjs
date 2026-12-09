@@ -207,7 +207,7 @@ function boxFaults([where, root]) {
 // The dialogs, windows, panes and menus a change of language or theme could break, each
 // opened once per pass and every tab of it shown: nothing cut off, no label within 2:1.
 const PASSES = [['en', 'dark'], ['de', 'light'], ['ar', 'dark']];
-const WINDOWS = ['character', 'paragraph', 'tableProperties', 'caption', 'crossRef', 'indexEntry', 'indexOptions', 'noteOptions',
+export const WINDOWS = ['character', 'paragraph', 'tableProperties', 'caption', 'crossRef', 'indexEntry', 'indexOptions', 'noteOptions',
   'formControl', 'link', 'bookmark', 'margins', 'pageSize', 'columns', 'pageNumberFormat', 'lineNumbers', 'pdfOptions',
   'settings', 'shortcutsHelp', 'docProperties', 'manageSources', 'zoneBar', 'accessibilityCheck', 'altText'];
 
@@ -216,7 +216,7 @@ async function windowsPass(page, lang, theme) {
     localStorage.setItem('edentext-app-language', lang);
     localStorage.setItem('edentext-theme', theme);
     // A key of the user's own, which the keyboard overview lists beside the default.
-    localStorage.setItem('edentext-shortcuts', JSON.stringify({ bold: 'Mod-Alt-Shift-b' }));
+    localStorage.setItem('edentext-shortcuts', JSON.stringify({ superscript: 'Mod-Alt-Shift-p' }));
   }, [lang, theme]);
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('.tiptap-host .tiptap', { timeout: 60_000 });
@@ -266,7 +266,7 @@ async function featurePass(page, on) {
 }
 
 // The page side: the start document, the contexts, an action and the way back.
-function install(page) {
+export function install(page) {
   return page.evaluate(async (skip) => {
     const SKIP = new Set(skip);
     // A mode no undo reaches: the view and the zoom.

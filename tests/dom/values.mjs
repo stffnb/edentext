@@ -1,0 +1,562 @@
+// The values behind the chrome: what chrome.mjs opens, given values here. Against the dev
+// server, so the page can import the modules it sets (length unit, keys). Each section is
+// table-driven over the app's own lists: every length field in the unit chosen, every
+// overridable key rebound, the field and form windows applying, cancelling and undoing.
+import { pathToFileURL } from 'node:url';
+import { checker, devServer, openApp } from '../browser.mjs';
+import { WINDOWS, install } from './chrome.mjs';
+
+// The windows, menus and tabs with length fields, by selection context: a command the
+// search runs, an event a window opens on, a ribbon tab's own fields or every menu of a
+// frame's floating toolbar.
+const LENGTH_SURFACES = [
+  ['text', 'cmd:margins'], ['text', 'cmd:pageSize'], ['text', 'cmd:hfOptions'], ['text', 'cmd:dropCap-options'],
+  ['text', 'cmd:noteOptions'], ['text', 'cmd:pageDecor'], ['text', 'event:odf-open-tabs-dialog'], ['text', 'tab:layout'],
+  ['columns', 'cmd:columns'], ['cell', 'cmd:cellMargins'], ['cell', 'event:odf-open-table-properties'], ['cell', 'tab:tableLayout'],
+  ['picture', 'tab:pictureFormat'], ['picture', 'float'], ['textBox', 'tab:shapeFormat'], ['textBox', 'float'],
+  ['header', 'tab:headerFooter'], ['text', 'styles'],
+];
+// One length typed in each unit: 0.5 in = 1.27 cm = 36 pt.
+const TYPED = [['in', '0.5'], ['cm', '1.27'], ['pt', '36']];
+
+export async function sweepValues({ port, check, only }) {
+  const server = await devServer(port);
+  const { browser, page, pageErrors } = await openApp(port);
+  const t0 = Date.now();
+  const lap = (what) => console.log(`  ${what}: ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  try {
+    await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
+    await page.evaluate(() => localStorage.setItem('edentext-ai', JSON.stringify({ enabled: false })));
+    await boot(page);
+
+    if (!only || only.test('lengths')) {
+      const out = await lengthPass(page);
+      if (process.env.SWEEP_LOG) out.faults.forEach((f) => console.log(`  ✗ ${f}`));
+      check(out.fields > 15 && out.faults.length === 0, `every length field (${out.fields} in ${LENGTH_SURFACES.length} surfaces) shows the unit chosen, reads a length typed in it as the same model value and labels no other unit${out.faults.length ? ` (${out.faults.length}): ${out.faults.slice(0, 12).join(' | ')}` : ''}`);
+      lap('lengths');
+    }
+    if (!only || only.test('keys')) {
+      const out = await keyPass(page);
+      if (process.env.SWEEP_LOG) console.log(`  keys doing nothing visible here: ${out.unobserved.join(', ')}`);
+      check(out.fired.length > 60 && out.bad.length === 0, `each overridable key (${out.fired.length} seen acting) runs its command on a new key and no longer on its default${out.bad.length ? ` (${out.bad.length}): ${out.bad.slice(0, 8).join(' | ')}` : ''}`);
+      lap('keys');
+      const ui = await keyDialog(page);
+      check(ui.length === 0, `the keyboard overview sets a key, offers a swap for a taken one, refuses a reserved one, resets one and all, and its keys survive a reload${ui.length ? `: ${ui.join(' | ')}` : ''}`);
+      lap('keyboard overview');
+    }
+    if (!only || only.test('settings')) {
+      const out = await settingsPass(page);
+      check(out.length === 0, `Settings: the icon colours tint the ribbon in both themes, the default font starts each new document and no open one, the document storage choice holds across reloads${out.length ? `: ${out.join(' | ')}` : ''}`);
+      lap('settings');
+      // Each window open while the language changes: its text as when opened in that language.
+      const lang = [];
+      const close = async () => { await page.keyboard.press('Escape'); await page.evaluate(() => window.__sweep.closeWindow()); };
+      const text = (l) => page.evaluate((l) => window.__vals.windowText(l), l);
+      const differ = async (a, b) => JSON.stringify(await page.evaluate(([a, b]) => window.__vals.diffText(a, b), [a, b]));
+      for (const w of WINDOWS.filter((w) => !['accessibilityCheck', 'altText', 'zoneBar', 'manageSources'].includes(w))) {
+        if ((await page.evaluate((w) => window.__sweep.openWindow(w), w)) < 0) { lang.push(`${w}: did not open`); continue; }
+        const en = await text();
+        const live = await text('de');
+        await close();
+        await page.evaluate((w) => window.__sweep.openWindow(w), w);
+        const fresh = await text();
+        const back = await text('en');
+        await close();
+        if (live !== fresh) lang.push(`${w}: switched live it reads ${await differ(live, fresh)}`);
+        else if (back !== en) lang.push(`${w}: switched back it reads ${await differ(back, en)}`);
+      }
+      check(lang.length === 0, `each window open while the interface language changes reads as it does opened in the new language, and back${lang.length ? ` (${lang.length}): ${lang.slice(0, 8).join(' | ')}` : ''}`);
+      lap('language at runtime');
+    }
+  } finally {
+    await browser.close();
+    if (server) process.kill(-server.pid);
+  }
+  return pageErrors;
+}
+
+// A reload and the start document: chrome.mjs's, with values a unit change shows.
+async function boot(page) {
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('.tiptap-host .tiptap', { timeout: 60_000 });
+  await install(page);
+  await installValues(page);
+  await page.evaluate(() => { window.__sweep.build(); window.__vals.setup(); });
+}
+
+// Settings that act beyond their dialog, through its own controls.
+async function settingsPass(page) {
+  const faults = [];
+  const ui = (fn, arg) => page.evaluate(fn, arg);
+  // Icon colours, in each theme: the Office-like palette has several tints, monochrome
+  // none but the glyph's own colour, accent the accent colour alone; kept across a reload.
+  for (const theme of ['light', 'dark']) {
+    await ui((theme) => window.__vals.settingsRadio('general', 'theme', theme), theme);
+    for (const mode of ['colorful', 'monochrome', 'accent']) {
+      await ui((mode) => window.__vals.settingsRadio('general', 'icons', mode), mode);
+      const r = await ui(() => window.__vals.tints());
+      const ok = mode === 'colorful' ? r.tints.length >= 2 : mode === 'monochrome' ? r.tints.length === 0 : r.tints.length === 1 && r.tints[0] === r.accent;
+      if (!ok) faults.push(`${theme} ${mode}: tints ${JSON.stringify(r)}`);
+    }
+  }
+  await boot(page);
+  if ((await ui(() => document.documentElement.dataset.iconColors)) !== 'accent') faults.push('the icon colours are lost on a reload');
+  await ui(async () => { await window.__vals.settingsRadio('general', 'icons', 'colorful'); await window.__vals.settingsRadio('general', 'theme', 'light'); });
+  // Default font: the open document keeps its sheet; New starts in the font.
+  const before = await ui(() => window.__vals.sheet());
+  await ui(() => window.__vals.settingsField('editing', 'fontName', 'Georgia'));
+  await ui(() => window.__vals.settingsField('editing', 'fontSize', '11'));
+  if ((await ui(() => window.__vals.sheet())) !== before) faults.push('setting the default font changes the open document');
+  await ui(() => window.__vals.newDocument());
+  const std = await ui(() => window.__vals.sheet());
+  if (!/"fontFamily":"Georgia"/.test(std) || !/"fontSizePt":11\b/.test(std)) faults.push(`New does not start in the default font (${std.slice(0, 160)})`);
+  const font = await ui(() => getComputedStyle(document.querySelector('.tiptap-host .tiptap p')).fontFamily);
+  if (!/Georgia/.test(font)) faults.push(`a new document's text renders in ${font}`);
+  await ui(() => window.__vals.settingsField('editing', 'fontName', ''));
+  await ui(() => window.__vals.settingsField('editing', 'fontSize', ''));
+  if (await ui(() => localStorage.getItem('edentext-default-font'))) faults.push('clearing the default font keeps it stored');
+  // Storage: nothing kept drops the document at the next start; kept again, it stays.
+  await ui(() => window.__vals.settingsRadio('storage', 'retention', 2));
+  if (!(await ui(() => !!document.querySelector('dialog[open] .notice')))) faults.push('choosing to keep nothing says no restart is needed');
+  await boot(page);
+  await ui(() => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent('<p>Kept text</p>'));
+  await page.waitForTimeout(1200);
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('.tiptap-host .tiptap', { timeout: 60_000 });
+  if (await ui(() => document.querySelector('.tiptap-host .tiptap').textContent.includes('Kept text'))) faults.push('with nothing kept, a reload still brings the document back');
+  await install(page);
+  await installValues(page);
+  await ui(() => window.__vals.settingsRadio('storage', 'retention', 0));
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('.tiptap-host .tiptap', { timeout: 60_000 });
+  await ui(() => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent('<p>Kept text</p>'));
+  await page.waitForTimeout(1200);
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('.tiptap-host .tiptap', { timeout: 60_000 });
+  if (!(await ui(() => document.querySelector('.tiptap-host .tiptap').textContent.includes('Kept text')))) faults.push('kept again, a reload loses the document');
+  await boot(page);
+  return faults;
+}
+
+// Keys that leave the page or wait on the OS, and the two no key press can enter.
+const KEY_SKIP = ['open', 'save', 'saveAs', 'print', 'dictate', 'aiDraft', 'pastePlain', 'textDirLtr', 'textDirRtl'];
+const CODES = { '.': 'Period', ',': 'Comma', '-': 'Minus', '+': 'Equal', '/': 'Slash', '[': 'BracketLeft', ']': 'BracketRight', '`': 'Backquote' };
+// A keymap combo as Playwright presses it, by the key's place.
+const pw = (combo) => {
+  const parts = combo.split(/-(?!$)/);
+  let key = parts.pop();
+  if (/^[a-z]$/i.test(key)) key = `Key${key.toUpperCase()}`;
+  else if (/^\d$/.test(key)) key = `Digit${key}`;
+  else key = CODES[key] ?? key;
+  return [...parts.map((p) => ({ Mod: 'ControlOrMeta', Ctrl: 'Control', Alt: 'Alt', Shift: 'Shift' }[p])), key].join('+');
+};
+
+// Every overridable key: what its default does from a fixed start (document, selection,
+// windows, view state), a free key does once the id is moved there, and the default then
+// does something else. Ids that do nothing visible from this start are listed, not failed.
+async function keyPass(page) {
+  const out = { fired: [], unobserved: [], bad: [] };
+  const ids = (await page.evaluate(() => window.__vals.keys.ids())).filter((id) => !KEY_SKIP.includes(id));
+  const sig = () => page.evaluate(() => window.__vals.keys.sig());
+  const press = async (combo) => { await page.keyboard.press(pw(combo)); await page.waitForTimeout(25); };
+  const same = (a, b) => a.doc === b.doc && a.sel === b.sel && a.app === b.app;
+  const reset = (id) => page.evaluate((id) => window.__vals.keys.reset(id), id);
+  // Back to the start: Escape, the document again, and a view toggle pressed once more.
+  const restore = async (id, combo, base) => {
+    await page.keyboard.press('Escape');
+    await reset(id);
+    for (const again of [combo, 'Mod-0']) {
+      if ((await sig()).app === base.app) return null;
+      await press(again);
+      await reset(id);
+    }
+    return (await sig()).app === base.app ? null : 'the view stays changed';
+  };
+  for (const id of ids) {
+    const [old, neu] = await page.evaluate((id) => window.__vals.keys.combos(id), id);
+    await reset(id);
+    const base = await sig();
+    await press(old);
+    const a = await sig();
+    let r = await restore(id, old, base);
+    if (r) { out.bad.push(`${id}: ${r}`); continue; }
+    if (same(a, base)) { out.unobserved.push(id); continue; }
+    await page.evaluate(([id, c]) => window.__vals.keys.bind(id, c), [id, neu]);
+    await reset(id);
+    await press(neu);
+    const b = await sig();
+    r = await restore(id, neu, base);
+    await press(old);
+    const c = await sig();
+    r ||= await restore(id, old, base);
+    await page.evaluate(() => window.__vals.keys.bind(null, null));
+    const what = (x, y) => ['doc', 'sel', 'app'].filter((k) => x[k] !== y[k]).join('+');
+    if (!same(a, b) || same(c, a) || r) out.bad.push(`${id} (${old} → ${neu}):${same(a, b) ? '' : ` the new key differs in ${what(a, b)}`}${same(c, a) ? ' the old key still runs it' : ''}${r ? ` ${r}` : ''}`);
+    else out.fired.push(id);
+  }
+  return out;
+}
+
+// The keyboard overview's edit mode, through its buttons and real key presses.
+async function keyDialog(page) {
+  const faults = [];
+  const ui = (fn, arg) => page.evaluate(fn, arg);
+  const stored = () => ui(() => JSON.parse(localStorage.getItem('edentext-shortcuts') ?? '{}'));
+  const wait = () => page.waitForTimeout(30);
+  const button = (text) => ui((text) => { const el = [...document.querySelectorAll('dialog.shortcuts button')].find((b) => b.textContent.trim() === text); el?.click(); return !!el; }, text);
+  const open = async () => {
+    await ui(() => { window.__sweep.closeAll(); document.querySelector('.tiptap-host .tiptap').editor.commands.focus(); });
+    await page.keyboard.press(pw(await ui(() => window.__vals.keys.combos('shortcutsHelp')[0])));
+    await page.waitForSelector('dialog.shortcuts[open]', { timeout: 3000 });
+    await button('Change keys');
+    await wait();
+  };
+  const capture = async (id, combo) => {
+    await ui((id) => window.__vals.keys.row(id)?.querySelector('button.key')?.click(), id);
+    await wait();
+    await page.keyboard.press(pw(combo));
+    await wait();
+  };
+  const FREE = 'Mod-Alt-Shift-F2';
+  const [sub] = await ui(() => window.__vals.keys.combos('subscript'));
+  const [sup] = await ui(() => window.__vals.keys.combos('superscript'));
+  await open();
+  await capture('superscript', FREE);
+  let s = await stored();
+  if (s.superscript !== FREE) faults.push(`a free key is not taken (${JSON.stringify(s)})`);
+  if (!(await ui(() => window.__vals.keys.row('superscript')?.classList.contains('own')))) faults.push('a changed key does not show as changed');
+  // Taken by another id: offered as a swap.
+  await capture('superscript', sub);
+  const msg = await ui(() => document.querySelector('dialog.shortcuts .message')?.textContent ?? '');
+  if (!msg || !(await button('Swap'))) faults.push(`a taken key offers no swap ("${msg}")`);
+  await wait();
+  s = await stored();
+  if (s.superscript !== sub || s.subscript !== FREE) faults.push(`the swap gives ${JSON.stringify(s)}`);
+  // The editor's own key: refused, nothing stored.
+  await capture('superscript', 'Mod-b');
+  if (JSON.stringify(await stored()) !== JSON.stringify(s)) faults.push(`a reserved key is taken (${JSON.stringify(await stored())})`);
+  await page.keyboard.press('Escape');
+  await wait();
+  if (!(await ui(() => !!document.querySelector('dialog.shortcuts[open]')))) faults.push('Escape while capturing closes the overview');
+  // Kept across a reload, read by the editor's keymap and by the ribbon's hint.
+  await boot(page);
+  s = await stored();
+  if (s.subscript !== FREE) faults.push(`the keys are lost on a reload (${JSON.stringify(s)})`);
+  await ui(() => window.__vals.keys.reset('subscript'));
+  await page.keyboard.press(pw(FREE));
+  await wait();
+  if (!(await ui(() => document.querySelector('.tiptap-host .tiptap').editor.isActive('subscript')))) faults.push('after a reload the stored key does not run its command');
+  await open();
+  await ui(() => window.__vals.keys.row('superscript')?.querySelector('button.reset')?.click());
+  await wait();
+  s = await stored();
+  if (s.superscript || s.subscript !== FREE) faults.push(`resetting one key leaves ${JSON.stringify(s)}`);
+  await button('Reset all keys');
+  await wait();
+  if (Object.keys(await stored()).length) faults.push(`Reset all leaves ${JSON.stringify(await stored())}`);
+  if (sup !== 'Mod-Shift-p') faults.push(`superscript's default is ${sup}`);
+  await page.keyboard.press('Escape');
+  await ui(() => window.__sweep.closeAll());
+  return faults;
+}
+
+// Length fields: found as the fields whose value a change of unit rescales, or whose label
+// names the cm symbol. Each is given one length in three units; the model must come out
+// the same, and the field must show it back in each unit.
+async function lengthPass(page) {
+  const faults = [];
+  let fields = 0;
+  for (const [ctx, how] of LENGTH_SURFACES) {
+    const where = `${ctx} ${how}`;
+    const found = await page.evaluate(([c, h]) => window.__vals.discover(c, h), [ctx, how]);
+    if (found.fault) { faults.push(`${where}: ${found.fault}`); continue; }
+    if (process.env.SWEEP_LOG) console.log(`  ${where}: ${found.fields.map((f) => f.name).join(', ')}`);
+    faults.push(...found.labels.map((l) => `${where}: label "${l}" names cm in inches`));
+    for (const f of found.fields) {
+      fields++;
+      const snaps = [];
+      for (const [unit, typed] of TYPED) {
+        const r = await page.evaluate(([c, h, f, u, v]) => window.__vals.write(c, h, f, u, v), [ctx, how, f, unit, typed]);
+        if (r.fault) { faults.push(`${where} ${f.name}: ${r.fault}`); break; }
+        if (parseFloat(r.shown) !== parseFloat(typed)) faults.push(`${where} ${f.name}: typed ${typed} ${unit}, shows ${r.shown}`);
+        snaps.push(r.model);
+      }
+      if (snaps.length === 3 && new Set(snaps).size > 1) faults.push(`${where} ${f.name}: 0.5 in, 1.27 cm and 36 pt write different values (${diff(snaps[0], snaps[1]) || diff(snaps[1], snaps[2])})`);
+    }
+  }
+  await page.evaluate(() => window.__vals.unit('cm'));
+  return { fields, faults };
+}
+
+const diff = (a, b) => {
+  if (a === b) return '';
+  let i = 0;
+  while (a[i] === b[i]) i++;
+  return `${a.slice(Math.max(0, i - 50), i + 30)} / ${b.slice(Math.max(0, i - 50), i + 30)}`;
+};
+
+// The page side, beside chrome.mjs's `__sweep`.
+function installValues(page) {
+  return page.evaluate(async () => {
+    const LU = await import('/src/lib/i18n/lengthUnit.svelte.ts');
+    const S = window.__sweep;
+    const body = () => document.querySelector('.tiptap-host .tiptap').editor;
+    const tasks = async (n = 2) => { for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r)); };
+    const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const shown = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+    const labelOf = (el) => [el.closest('label')?.textContent, el.getAttribute('aria-label'), el.title, el.closest('[title]')?.title].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+    // What a length writes to: the document and the page settings the app keeps.
+    const VOLATILE = /^edentext-(doc|live|length-unit|ruler|chrome|ribbon|toolbar|ai)/;
+    const model = () => JSON.stringify([
+      JSON.stringify(body().getJSON()).replace(/"id":"[^"]*"/g, ''),
+      Object.keys(localStorage).filter((k) => !VOLATILE.test(k)).sort().map((k) => [k, localStorage.getItem(k)]),
+    ]);
+    const CM = /(^|[\s(])cm/;
+    const diffText = (a, b) => {
+      const x = String(a).split('\n'), y = String(b).split('\n');
+      const i = x.findIndex((l, k) => l !== y[k]);
+      return [x[i], y[i]];
+    };
+    const SC = await import('/src/lib/editor/shortcuts.ts');
+    const SO = await import('/src/lib/storage/shortcuts.svelte.ts');
+    const { SHORTCUT_GROUPS } = await import('/src/lib/components/shortcutList.ts');
+    const { t } = await import('/src/lib/i18n/i18n.svelte.ts');
+    const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGNgYGD4z8DAwMAAAAwAAX+7vSkAAAAASUVORK5CYII=';
+    let keyDoc = null;
+    const keys = {
+      ids: () => SC.SHORTCUT_IDS,
+      // The default and a key no id has.
+      combos: (id) => [SC.DEFAULT_SHORTCUTS[id], ['Mod-Alt-Shift-F2', 'Mod-Alt-Shift-F8', 'Alt-Shift-F11'].find((c) => !SC.shortcutConflict(id, c))],
+      bind: (id, c) => SO.setShortcutOverrides(id ? { [id]: c } : {}),
+      row(id) {
+        const label = SHORTCUT_GROUPS.flatMap((g) => g.rows).find((r) => r.id === id)?.label(t());
+        return [...document.querySelectorAll('dialog.shortcuts .row')].find((el) => el.querySelector('dt')?.textContent === label);
+      },
+      // The document, the selection, and what is open or toggled around it.
+      sig() {
+        const ed = body();
+        const open = [...document.querySelectorAll('dialog[open], :popover-open, [role="menu"], [role="listbox"], .ribbon-menu, .cm-menu, aside, [class*="-pane"], .find-bar, .cmd-search [role="listbox"]')]
+          .filter((e) => shown(e) && !e.closest('.paper')).map((e) => `${e.tagName}.${[...e.classList].filter((c) => !c.startsWith('svelte-')).join('.')}`);
+        return {
+          doc: JSON.stringify(ed.getJSON()).replace(/"id":"[^"]*"/g, ''),
+          sel: `${ed.state.selection.from}-${ed.state.selection.to}`,
+          app: [document.documentElement.className, document.body.className, document.querySelector('.paper')?.className, document.querySelector('.zoom-pct')?.textContent,
+            !!document.querySelector('.sb-overwrite'), open.join('|'), ed.view.dom.innerText, document.activeElement?.className, document.querySelectorAll('.pane-below').length,
+            [...document.querySelectorAll('[aria-pressed="true"]')].map((e) => e.dataset.cmd || e.title).join(',')].join('#'),
+        };
+      },
+      // A heading with a bold word, a field, a note and a picture; the word selected, or
+      // the caret at the note for its jump.
+      async reset(id) {
+        S.closeAll();
+        const ed = body();
+        if (!keyDoc) {
+          ed.commands.setContent('<p>First line</p><h2 style="text-align: center">Alpha <strong>beta</strong> gamma</h2><p>Second line here</p><p></p>');
+          ed.chain().setTextSelection(4).insertDocInfoField('title').run();
+          ed.chain().setTextSelection(6).insertNote('footnote').run();
+          ed.chain().setTextSelection(ed.state.doc.content.size - 1).setImage({ src: PNG, width: 40, height: 40 }).run();
+          keyDoc = ed.getJSON();
+        }
+        ed.commands.setContent(keyDoc);
+        let at = 0;
+        ed.state.doc.descendants((n, p) => { if (id === 'noteJump' ? n.type.name === 'noteRef' : n.isText && n.text.startsWith('beta')) at = p; });
+        ed.commands.setTextSelection(id === 'noteJump' ? at + 1 : { from: at, to: at + 4 });
+        ed.commands.focus();
+        await tasks();
+      },
+    };
+    const { styleSheet } = await import('/src/lib/styles/sheet.svelte.ts');
+    const { setLocale } = await import('/src/lib/i18n/i18n.svelte.ts');
+    const V = window.__vals = {
+      keys,
+      // Settings at a section: its dialog, opened from the quick access bar when closed.
+      async settings(section) {
+        let dlg = [...document.querySelectorAll('dialog[open]')].find((d) => d.querySelector('.nav-item'));
+        if (!dlg) {
+          // A window closed hears its close event a task later: then the click.
+          S.closeAll();
+          await tasks();
+          document.querySelector(`.qa-btn[title="${t().settings.title}"]`)?.click();
+          for (let i = 0; i < 50 && !dlg; i++) {
+            await frames();
+            dlg = [...document.querySelectorAll('dialog[open]')].find((d) => d.querySelector('.nav-item'));
+          }
+          if (!dlg) throw new Error('Settings did not open');
+        }
+        [...dlg.querySelectorAll('.nav-item')].find((b) => b.textContent.trim() === t().settings.sections[section])?.click();
+        await frames();
+        return dlg;
+      },
+      // A choice in a section: the theme or icon colour by its value, a radio by index.
+      async settingsRadio(section, group, value) {
+        const dlg = await V.settings(section);
+        if (group === 'retention') dlg.querySelectorAll('input[name="retention"]')[value].click();
+        else {
+          const name = group === 'theme' ? t().appearance.title : t().settings.iconColors;
+          const label = group === 'theme' ? t().appearance[value] : null;
+          const buttons = [...dlg.querySelector(`[role="radiogroup"][aria-label="${name}"]`).querySelectorAll('button')];
+          (label ? buttons.find((b) => b.textContent.trim() === label) : buttons[['colorful', 'monochrome', 'accent'].indexOf(value)]).click();
+        }
+        await frames();
+      },
+      async settingsField(section, which, value) {
+        const dlg = await V.settings(section);
+        const el = dlg.querySelector(`input[aria-label="${t().toolbarExpanded[which]}"]`);
+        if (!el) throw new Error(`no ${which} in ${section}: ${[...dlg.querySelectorAll('input')].map((i) => i.getAttribute('aria-label')).join()} / ${dlg.querySelector('.nav-item.active')?.textContent}`);
+        el.value = value;
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+        await frames();
+      },
+      // The tints the ribbon's glyphs take beside their own colour, and the accent.
+      tints() {
+        const tints = new Set();
+        for (const el of document.querySelectorAll('.ribbon :is(.tint-s, .tint-f)')) {
+          const btn = el.closest('button');
+          if (!shown(el) || !btn || btn.disabled) continue;
+          const cs = getComputedStyle(el);
+          const c = el.classList.contains('tint-s') ? cs.stroke : cs.fill;
+          if (c !== getComputedStyle(el.closest('svg')).color) tints.add(c);
+        }
+        const probe = document.createElement('span');
+        probe.style.color = 'var(--w-accent)';
+        document.querySelector('.ribbon').append(probe);
+        const accent = getComputedStyle(probe).color;
+        probe.remove();
+        return { tints: [...tints], accent };
+      },
+      sheet: () => JSON.stringify(styleSheet().paragraph.Standard ?? styleSheet().paragraph),
+      async newDocument() {
+        S.closeAll();
+        await S.runCmd('newDocument');
+        await frames();
+        document.querySelector('dialog[open] [data-choice="discard"]')?.click();
+        await frames();
+        await tasks();
+      },
+      // A window's text, the clock's digits aside; `lang` switches the interface first.
+      async windowText(lang) {
+        if (lang) { setLocale(lang); await frames(); }
+        return document.querySelector('[data-window]')?.innerText.replace(/\d{1,2}[:.]\d{2}(:\d{2})?/g, '') ?? null;
+      },
+      diffText,
+      // Values a unit change shows: a text box that floats, an indent, a page border.
+      setup() {
+        const ed = body();
+        let box = -1;
+        ed.state.doc.descendants((n, p) => { if (box < 0 && n.type.name === 'textBox') box = p; });
+        ed.view.dispatch(ed.state.tr.setNodeMarkup(box, null, { ...ed.state.doc.nodeAt(box).attrs, wrap: 'square', wrapOffset: 1, wrapOffsetY: 0.5, paddingCm: 0.2 })
+          .setNodeMarkup(0, null, { ...ed.state.doc.firstChild.attrs, indent: 1 }));
+      },
+      async unit(u) { LU.setLengthUnit(u); await frames(); },
+      // Opens a surface; returns its pages: each a function showing it and listing its fields.
+      async open(ctx, how) {
+        if (ctx === 'columns') {
+          await S.enter('text');
+          body().commands.setColumns(2);
+        } else await S.enter(ctx);
+        await frames();
+        const before = new Set(S.windows());
+        const [kind, id] = how.split(':');
+        let root = null;
+        if (kind === 'tab') { await S.mark(id); root = document.querySelector('.ribbon-body'); }
+        else if (kind === 'float') root = document.querySelector(':is(.image-toolbar, .tb-toolbar)');
+        else if (kind === 'styles') {
+          document.querySelector('.ribbon-tab[data-tab="home"]')?.click();
+          await frames();
+          document.querySelector('.gallery-more')?.click();
+          await tasks();
+          document.querySelector('.gallery-menu .rb-menu-foot')?.click();
+          await frames();
+          root = document.querySelector('dialog.styles[open]');
+        } else {
+          if (kind === 'event') window.dispatchEvent(new Event(id));
+          else await S.runCmd(id);
+          await frames();
+          root = S.windows().find((e) => !before.has(e));
+        }
+        if (!root) return null;
+        const inputs = () => [...root.querySelectorAll('input:not([type=checkbox], [type=radio], [type=file], [type=range]):not(:disabled)')].filter(shown);
+        if (kind === 'float') {
+          // Each menu of the toolbar is a page.
+          const menus = [...root.querySelectorAll('[aria-haspopup]')].filter(shown);
+          return menus.map((m) => async () => {
+            if (!m.isConnected) return [];
+            S.closeAll();
+            await tasks();
+            m.click();
+            await tasks();
+            const menu = [...document.querySelectorAll('.island-menu')].find(shown);
+            return menu ? [...menu.querySelectorAll('input:not([type=checkbox], [type=radio]):not(:disabled)')].filter(shown) : [];
+          });
+        }
+        const tabs = [...root.querySelectorAll('[role="tablist"] button, [role="tab"], .nav-item, .tabs button')].filter(shown);
+        if (!tabs.length) return [async () => inputs()];
+        return tabs.map((tab) => async () => { tab.click(); await tasks(); return inputs(); });
+      },
+      // The surface's length fields, found in cm and inches, and labels naming cm in inches.
+      async discover(ctx, how) {
+        const read = async (u) => {
+          await V.unit(u);
+          const pages = await V.open(ctx, how);
+          if (!pages) return null;
+          const out = [];
+          for (let p = 0; p < pages.length; p++) {
+            const els = await pages[p]();
+            els.forEach((el, i) => out.push({ page: p, i, value: el.value, label: labelOf(el), name: `#${p}.${i} ${labelOf(el) || el.dataset.cmd || ''}` }));
+          }
+          const root = [...document.querySelectorAll('dialog[open], .ribbon-menu, .island-menu, .ribbon-body')].filter(shown);
+          const labels = u === 'in' ? [...new Set(root.flatMap((r) => [...r.querySelectorAll('label, span, div, option, button, [title]')]
+            .filter((e) => shown(e) && [...e.childNodes].some((n) => n.nodeType === 3 && /(^|[\s(])cm\b/.test(n.nodeValue)))
+            .map((e) => e.textContent.trim().slice(0, 40))))] : [];
+          S.closeAll();
+          await tasks();
+          return { out, labels };
+        };
+        const cm = await read('cm');
+        if (!cm) return { fault: 'did not open' };
+        const inch = await read('in');
+        if (!inch) return { fault: 'did not open in inches' };
+        // One a page: the sides of a margin or a gap share one handler.
+        const fields = cm.out.filter((f) => {
+          const g = inch.out.find((x) => x.page === f.page && x.i === f.i);
+          const a = parseFloat(f.value), b = parseFloat(g?.value);
+          return CM.test(f.label) || (a && b && Math.abs(a / b - 2.54) < 0.06);
+        }).filter((f, i, all) => all.filter((g) => g.page === f.page).indexOf(f) < 1);
+        return { fields, labels: inch.labels };
+      },
+      // Types `typed` in unit `u` into field f, then reads the model and the field again.
+      async write(ctx, how, f, u, typed) {
+        await V.unit(u);
+        let pages = await V.open(ctx, how);
+        let el = (await pages?.[f.page]?.())?.[f.i];
+        if (!el) return { fault: `gone in ${u}` };
+        el.focus();
+        el.value = typed;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+        await tasks(3);
+        await frames();
+        const m = model();
+        // A field still shown has redrawn; one whose menu closed on the change is reopened.
+        if (!el.isConnected || !shown(el)) {
+          S.closeAll();
+          await tasks();
+          pages = await V.open(ctx, how);
+          el = (await pages?.[f.page]?.())?.[f.i];
+        }
+        const shownValue = el?.value ?? 'gone';
+        S.closeAll();
+        await tasks();
+        return { model: m, shown: shownValue };
+      },
+    };
+  });
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const { check, failures } = checker();
+  const only = process.argv[2] ? new RegExp(`^(?:${process.argv[2]})$`) : null;
+  const errors = await sweepValues({ port: +(process.env.DOM_PORT ?? 4185) + 2, check, only });
+  check(errors.length === 0, `the values sweep raised no page error${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''}`);
+  process.exit(failures.length ? 1 : 0);
+}
