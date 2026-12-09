@@ -199,6 +199,10 @@ async function keyPass(page) {
     }
     return (await sig()).app === base.app ? null : 'the view stays changed';
   };
+  // A new document first: the styles an earlier pass left would hold only until the
+  // newDocument key replaces them, and every key after it would start elsewhere.
+  await press((await page.evaluate(() => window.__vals.keys.combos('newDocument')))[0]);
+  await page.keyboard.press('Escape');
   for (const id of ids) {
     const [old, neu] = await page.evaluate((id) => window.__vals.keys.combos(id), id);
     await reset(id);
