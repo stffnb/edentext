@@ -156,6 +156,38 @@ describe('Restrict Editing enforcement', () => {
     }
   });
 
+  // Every command the editor knows, run with no arguments over a selection in text and over a
+  // control: under any mode none may change the document, whatever meta it sets.
+  it.each(['readOnly', 'comments', 'forms'] as const)('lets no editor command change the text under %s', (mode) => {
+    const rich: N = { type: 'doc', content: [
+      { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Title' }] },
+      ...content.content,
+      { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'item' }] }] }] },
+      { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'cell' }] }] }] }] },
+    ] };
+    const ed = new Editor({ element: document.createElement('div'), extensions, content: rich });
+    setEditRestriction({ mode: mode });
+    const leaked: string[] = [];
+    try {
+      const before = ed.state.doc;
+      const spots = [[2, 4], [ed.state.doc.content.size - 4, ed.state.doc.content.size - 4]];
+      for (const name of Object.keys(ed.commands).sort()) {
+        if (name === 'destroy') continue;
+        for (const [from, to] of spots) {
+          try {
+            ed.commands.setTextSelection({ from, to });
+            (ed.commands as N)[name]();
+          } catch { /* a command that needs arguments */ }
+          if (!ed.state.doc.eq(before)) { leaked.push(name); break; }
+        }
+      }
+    } finally {
+      setEditRestriction(null);
+      ed.destroy();
+    }
+    expect(leaked).toEqual([]);
+  });
+
   it('lets a document load through', () => {
     const ed = make();
     setEditRestriction({ mode: 'readOnly' });

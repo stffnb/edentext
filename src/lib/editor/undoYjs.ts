@@ -3,6 +3,7 @@ import type { Plugin, Transaction } from '@tiptap/pm/state';
 import type { ContentMatch, Schema } from '@tiptap/pm/model';
 import { history, isHistoryTransaction } from '@tiptap/pm/history';
 import * as Y from 'yjs';
+import { restrictionMode } from '../storage/editRestriction.svelte';
 import { ySyncPlugin, ySyncPluginKey, yUndoPlugin, yUndoPluginKey, prosemirrorToYXmlFragment } from '@tiptap/y-tiptap';
 import { StateStep, commitState, stateValues } from './extensions/stateHistory';
 import { pmUndo, setUndoBackend, STATE_RESTORED, type UndoBackend } from './undo';
@@ -305,6 +306,8 @@ export function attachYjsUndo(
   for (const run of ['undo', 'redo'] as const) {
     const f = um[run].bind(um);
     um[run] = () => {
+      // Its steps reach the editor as the session's own and pass Restrict Editing's filter.
+      if (restrictionMode()) return null;
       popping = (run === 'undo' ? um.undoStack : um.redoStack).at(-1) ?? null;
       lost = null;
       try { return f(); } finally { popping = null; lost = null; }
