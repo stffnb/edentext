@@ -117,13 +117,16 @@ export function styleLevelMarker(list: { type?: string | { name: string }; attrs
   return style?.levels[depth - 1]?.marker ?? null;
 }
 
+// A frame anchored at the paragraph floats outside its text, so it is no portion.
+const floats = (type: string, attrs: Record<string, unknown> | null | undefined): boolean =>
+  (type === 'image' || type === 'textBox' || type === 'frameGroup') && (attrs?.wrap ?? 'inline') !== 'inline';
+
 function portionMarkerFormat(list: JsonNode, charProps?: CharStyleProps): MarkerFormat | null {
   let common: MarkerFormat | null = null;
   for (const item of list.content ?? []) {
     if (item.type !== 'listItem') continue;
     const block = item.content?.[0];
-    // A frame anchored at the paragraph floats outside its text, so it is no portion.
-    const first = block?.content?.find((c) => !((c.type === 'image' || c.type === 'textBox') && c.attrs?.wrap && c.attrs.wrap !== 'inline'));
+    const first = block?.content?.find((c) => !floats(String(c.type), c.attrs));
     const format = block && first?.type === 'text' ? markerFormat(first.marks ?? [], block.attrs?.fontSize, charProps) : null;
     if (!format || (common && !sameFormat(common, format))) return null;
     common = format;
@@ -217,7 +220,7 @@ function inList(doc: ProseMirrorNode, from: number, to: number): boolean {
 
 function itemMarkerFormat(item: ProseMirrorNode, charProps?: CharStyleProps): MarkerFormat | null {
   const block = item.firstChild;
-  const first = block?.firstChild;
+  const first = block?.children.find((c) => !floats(c.type.name, c.attrs));
   if (!block || !first?.isText) return null;
   return markerFormat(first.marks.map((m) => ({ type: m.type.name, attrs: m.attrs })), block.attrs.fontSize, charProps);
 }
