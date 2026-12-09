@@ -395,7 +395,7 @@ function keepInPlace(editor: Editor | null, view: EditorView, pos: number, attrs
     if (!now || !a || view.state.doc.nodeAt(pos) !== frame) return;
     const cm = (v: unknown, px: number) => Math.round(((typeof v === 'number' ? v : 0) + (px * 2.54) / 96) * 1000) / 1000;
     const dx = was.x - now.x, dy = was.y - now.y;
-    if (Math.abs(dx) <= 0.5 && Math.abs(dy) <= 0.5) return;
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
     const picked = view.state.selection instanceof NodeSelection && view.state.selection.from === pos;
     const tr = view.state.tr.setNodeMarkup(pos, null, { ...a, wrapOffset: cm(a.wrapOffset, dx), wrapOffsetY: cm(a.wrapOffsetY, dy) });
     view.dispatch(picked ? tr.setSelection(NodeSelection.create(tr.doc, pos)) : tr);
