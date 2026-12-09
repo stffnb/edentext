@@ -205,8 +205,12 @@ describe('a paste from a web page', () => {
     expect(runs('<p><span style="background-color: yellow">a</span> <span style="background: rgb(0, 255, 0); color: red">b</span> <span style="background-color: transparent">c</span></p>'))
       .toEqual([{ text: 'a', highlight: '#FFFF00' }, { text: 'b', highlight: '#00FF00', color: '#FF0000' }, { text: 'c' }]);
     // No colour at all: a keyword, or one fully transparent.
-    for (const bg of ['rgba(0, 0, 0, 0)', 'initial', 'inherit', '#ff000000', '#f000']) {
+    for (const bg of ['white', '#fff', '#FFFFFF', 'rgb(255, 255, 255)', 'rgba(0, 0, 0, 0)', 'initial', 'inherit', '#ff000000', '#f000']) {
       expect(runs(`<p><span style="background-color: ${bg}">d</span></p>`), bg).toEqual([{ text: 'd' }]);
+    }
+    // White is the page, not a highlight, also on a mark.
+    for (const bg of ['white', '#fff', 'rgb(255, 255, 255)']) {
+      expect(runs(`<p><mark style="background-color: ${bg}">d</mark></p>`), bg).toEqual([{ text: 'd' }]);
     }
   });
 

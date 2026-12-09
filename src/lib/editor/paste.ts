@@ -350,6 +350,12 @@ function textContainers(doc: Document): boolean {
 function highlightRuns(doc: Document): boolean {
   let changed = false;
   for (const mark of Array.from(doc.querySelectorAll<HTMLElement>('mark'))) {
+    // White is the page's own colour, no highlight: the mark goes.
+    if (normalizeColor(mark.getAttribute('data-color') || mark.style.backgroundColor) === '#FFFFFF') {
+      mark.replaceWith(...Array.from(mark.childNodes));
+      changed = true;
+      continue;
+    }
     if (mark.getAttribute('data-color') || normalizeColor(mark.style.backgroundColor)?.startsWith('#')) continue;
     mark.setAttribute('data-color', DEFAULT_HIGHLIGHT);
     changed = true;
@@ -358,6 +364,7 @@ function highlightRuns(doc: Document): boolean {
     const color = normalizeColor(el.style.backgroundColor);
     // Only a colour: a keyword (`initial`, `inherit`, `transparent`) is no highlight.
     if (!color?.startsWith('#') || el.closest('mark')) continue;
+    if (color === '#FFFFFF') { el.style.backgroundColor = ''; changed = true; continue; }
     const mark = doc.createElement('mark');
     mark.setAttribute('data-color', color);
     mark.append(...Array.from(el.childNodes));
