@@ -275,6 +275,7 @@ export function install(page) {
     const { RIBBON_COMMANDS, CONTEXTUAL } = await import('/src/lib/components/ribbon/commands.ts');
     const { t } = await import('/src/lib/i18n/i18n.svelte.ts');
     const { FEATURE_COMMANDS } = await import('/src/lib/features.ts');
+    const { closeGroup } = await import('/src/lib/editor/undo.ts');
     const body = () => document.querySelector('.tiptap-host .tiptap').editor;
     const active = () => document.querySelector('.hf-active .tiptap')?.editor ?? body();
     const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -285,6 +286,13 @@ export function install(page) {
     const field = (el) => el instanceof HTMLSelectElement || (el instanceof HTMLInputElement && !['checkbox', 'radio', 'button'].includes(el.type));
     const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGNgYGD4z8DAwMAAAAwAAX+7vSkAAAAASUVORK5CYII=';
     const tabButton = (tab) => document.querySelector(`.ribbon-tab[data-tab="${tab}"]`);
+    // A clipboard read answers when the engine likes (Firefox a while later): an action
+    // waits for the reads it started, so its paste lands before the undo check.
+    const reads = new Set();
+    for (const name of ['read', 'readText']) {
+      const own = navigator.clipboard?.[name]?.bind(navigator.clipboard);
+      if (own) navigator.clipboard[name] = (...a) => { const p = own(...a); const done = p.then(tasks, tasks); reads.add(done); done.then(() => reads.delete(done)); return p; };
+    }
     const S = window.__sweep = {
       build() {
         const ed = body();
@@ -352,11 +360,14 @@ export function install(page) {
       // the way back at once, which saves a round trip for most controls.
       async run(name, ctx, tab, act) {
         S.ed = active();
+        // Its own undo step: an edit landing late (a clipboard read) joins no earlier one.
+        { const tr = S.ed.state.tr; closeGroup(tr); S.ed.view.dispatch(tr); }
         S.before = JSON.stringify(S.ed.getJSON());
         S.ctx = [ctx, tab];
         const pressed = act.el ? [act.el, act.el.getAttribute('aria-pressed')] : null;
         await act();
         await tasks();
+        while (reads.size) await Promise.all(reads);
         S.undoToggle = pressed;
         const changed = JSON.stringify(S.ed.getJSON()) !== S.before;
         if (S.overlays().length) return { name, opened: true, changed };
@@ -426,8 +437,12 @@ export function install(page) {
       async contextMenu(ctx, n) {
         const ed = active();
         const { from } = ed.state.selection;
+        // The caret in view first: an action before (a paste) may have scrolled it away.
+        ed.commands.scrollIntoView();
+        await frames();
         const at = ed.view.coordsAtPos(from);
         const target = ed.view.nodeDOM(from) instanceof Element ? ed.view.nodeDOM(from) : document.elementFromPoint(at.left + 1, at.top + 2);
+        if (!target) throw new Error(`${ctx}: nothing under the caret at ${Math.round(at.left)},${Math.round(at.top)} (${innerWidth}x${innerHeight})`);
         target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: at.left + 1, clientY: at.top + 2, button: 2 }));
         await frames();
         const items = [...document.querySelectorAll('.cm-menu button')].filter(usable);
