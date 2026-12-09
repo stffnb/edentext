@@ -92,3 +92,61 @@ export function pdfPages(bytes) {
   walk(ref(catalog.dict, 'Pages'));
   return pages;
 }
+
+// A PDF's navigation, read through its newest objects (incremental updates included):
+// bookmarks with nesting depth and 0-based target page, link annotations per page, the
+// info strings and the catalog's language. `xrefOk`: every xref section points at its objects.
+export function pdfNavigation(bytes) {
+  const s = Buffer.from(bytes).toString('latin1');
+  const objs = new Map();
+  for (const m of s.matchAll(/(\d+) 0 obj\b([\s\S]*?)endobj/g)) objs.set(+m[1], m[2].replace(/stream[\s\S]*endstream/, ''));
+  const ref = (d, k) => +(new RegExp(`/${k}\\s+(\\d+) 0 R`).exec(d ?? '')?.[1] ?? NaN);
+  const str = (v) => {
+    if (!v) return undefined;
+    if (v[0] === '(') return v.slice(1, -1).replace(/\\(.)/g, '$1');
+    const hex = v.slice(1, -1).replace(/\s/g, '');
+    if (!/^FEFF/i.test(hex)) return Buffer.from(hex, 'hex').toString('latin1');
+    return String.fromCharCode(...(hex.slice(4).match(/.{4}/g) ?? []).map((h) => parseInt(h, 16)));
+  };
+  const val = (d, k) => str(new RegExp(`/${k}\\s*(<[0-9A-Fa-f\\s]*>|\\((?:\\\\.|[^\\\\)])*\\))`).exec(d ?? '')?.[1]);
+  let xrefOk = true;
+  let trailer = '';
+  for (let at = +(/startxref\s+(\d+)\s*%%EOF\s*$/.exec(s)?.[1] ?? NaN), hops = 0; !Number.isNaN(at) && hops < 64; hops++) {
+    if (s.slice(at, at + 4) !== 'xref') { xrefOk = false; break; }
+    const end = s.indexOf('trailer', at);
+    let id = 0;
+    for (const line of s.slice(at + 4, end).split(/\r?\n/)) {
+      const head = /^(\d+) (\d+)\s*$/.exec(line.trim());
+      const used = /^(\d{10}) \d{5} n/.exec(line);
+      if (head) id = +head[1];
+      else if (used) { if (!s.startsWith(`${id} 0 obj`, +used[1])) xrefOk = false; id++; } else if (/^\d{10} \d{5} f/.test(line)) id++;
+    }
+    const own = s.slice(end, s.indexOf('startxref', end));
+    trailer ||= own;
+    at = +(/\/Prev (\d+)/.exec(own)?.[1] ?? NaN);
+  }
+  const root = objs.get(ref(trailer, 'Root'));
+  const pages = [];
+  const walk = (id) => {
+    const d = objs.get(id) ?? '';
+    if (/\/Type\s*\/Pages\b/.test(d)) for (const [, k] of (/\/Kids\s*\[([^\]]*)\]/.exec(d)?.[1] ?? '').matchAll(/(\d+) 0 R/g)) walk(+k);
+    else pages.push(id);
+  };
+  walk(ref(root, 'Pages'));
+  const destPage = (d) => { const m = /\/Dest\s*\[\s*(\d+) 0 R/.exec(d ?? ''); return m ? pages.indexOf(+m[1]) : null; };
+  const outline = [];
+  const items = (first, depth) => {
+    for (let id = first, n = 0; !Number.isNaN(id) && n < 10_000; id = ref(objs.get(id), 'Next'), n++) {
+      outline.push({ title: val(objs.get(id), 'Title'), depth, page: destPage(objs.get(id)) });
+      items(ref(objs.get(id), 'First'), depth + 1);
+    }
+  };
+  items(ref(objs.get(ref(root, 'Outlines')), 'First'), 1);
+  const links = pages.flatMap((pid, page) => [...(/\/Annots\s*\[([^\]]*)\]/.exec(objs.get(pid))?.[1] ?? '').matchAll(/(\d+) 0 R/g)]
+    .map(([, id]) => ({ page, url: val(objs.get(+id), 'URI'), dest: destPage(objs.get(+id)) })));
+  const info = objs.get(ref(trailer, 'Info'));
+  return {
+    xrefOk, pages: pages.length, outline, links, lang: val(root, 'Lang'),
+    info: Object.fromEntries(['Title', 'Author', 'Subject', 'Keywords'].map((k) => [k.toLowerCase(), val(info, k)])),
+  };
+}
