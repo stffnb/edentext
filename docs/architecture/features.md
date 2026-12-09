@@ -41,6 +41,7 @@ through the same generic controls as before.
 | `blockSelect` | Alt+drag block selection and its overview row; Alt+drag on a frame keeps its own drag |
 | `printOptions` | The print preview's page choice, pages per sheet, hidden text, grayscale and reverse; the preview itself, the only print path, stays and prints every page as laid out |
 | `textFiles` | Export as text, Markdown and HTML in both File menus; `.txt`/`.md`/`.markdown`/`.html`/`.htm` leave the open dialogs and drop, and such a file opened anyway (All files, a file association, Insert Text from File, Compare) says the editor cannot open it yet (`textFormatOf`, `importError.unsupportedText`); the drop notice then names only .odt and .docx. RTF opening and the clipboard's text and HTML stay |
+| `iconAccents` | The glyphs' coloured accent parts (`TINTS`, the orange palette dot, the table style and WordArt/text effects letters) and Settings ▸ Icon colours: `iconColors()` answers `monochrome` whatever is stored, so `data-icon-colors` keeps every glyph in the text colour as before the accents |
 
 Command ids per flag are `FEATURE_COMMANDS`, which `searchableCommands` drops; CSS per flag
 is `FEATURE_CSS`, which `normalizeAiHtml` strips from the model's HTML and CSS and

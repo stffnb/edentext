@@ -278,6 +278,7 @@
               </div>
             {/if}
           </div>
+          {#if featureOn('iconAccents')}
           <div class="row stack">
             <div class="info"><div class="name">{t().settings.iconColors}</div><div class="desc">{t().settings.iconColorsHint}</div></div>
             <div class="segmented three" role="radiogroup" aria-label={t().settings.iconColors}>
@@ -288,6 +289,7 @@
               {/each}
             </div>
           </div>
+          {/if}
           <div class="row">
             <div class="info"><div class="name">{t().settings.uiScale}</div><div class="desc">{t().settings.uiScaleHint}</div></div>
             <select value={uiScale()} onchange={(e) => setUiScale(Number(e.currentTarget.value))}>

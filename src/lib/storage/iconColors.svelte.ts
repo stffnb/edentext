@@ -2,6 +2,8 @@
 // palette, the user's accent colour, or none. 'colorful' is stored as nothing; the choice
 // is an attribute on <html> that global.css keys off, so every chrome and popover follows.
 
+import { featureOn } from '../features';
+
 const KEY = 'edentext-icon-colors';
 export const ICON_COLOR_MODES = ['colorful', 'monochrome', 'accent'] as const;
 export type IconColorMode = (typeof ICON_COLOR_MODES)[number];
@@ -13,7 +15,8 @@ function load(): IconColorMode {
 
 let current = $state(load());
 
-export function iconColors(): IconColorMode { return current; }
+/** The mode in effect: plain glyphs while the `iconAccents` feature is off, whatever is stored. */
+export function iconColors(): IconColorMode { return featureOn('iconAccents') ? current : 'monochrome'; }
 
 export function setIconColors(mode: IconColorMode): void {
   current = mode;
@@ -24,6 +27,7 @@ export function setIconColors(mode: IconColorMode): void {
 
 export function applyIconColors(): void {
   const root = document.documentElement;
-  if (current === 'colorful') root.removeAttribute('data-icon-colors');
-  else root.setAttribute('data-icon-colors', current);
+  const mode = iconColors();
+  if (mode === 'colorful') root.removeAttribute('data-icon-colors');
+  else root.setAttribute('data-icon-colors', mode);
 }

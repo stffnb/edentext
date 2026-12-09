@@ -6,6 +6,7 @@ import { FEATURES, FEATURE_COMMANDS, FEATURE_CSS, setHostFeatures } from '../../
 import { CONTEXTUAL, RIBBON_COMMANDS, TABS, searchableCommands } from '../../src/lib/components/ribbon/commands';
 import { offeredTools } from '../../src/lib/ai/tools';
 import { normalizeAiHtml } from '../../src/lib/ai/dialect';
+import { iconColors, setIconColors } from '../../src/lib/storage/iconColors.svelte';
 import { isDocumentFile, openAccept, textFormatOf, unsupportedType } from '../../src/lib/import/fileType';
 
 const opts = { ai: true, volatile: false, dictation: true, collab: true, templates: { gallery: true, save: true } };
@@ -20,7 +21,7 @@ const aiHtml = (html: string) => {
 };
 
 describe('hidden features', () => {
-  afterEach(() => setHostFeatures('all'));
+  afterEach(() => { setHostFeatures('all'); localStorage.removeItem('edentext-icon-colors'); });
 
   it('names only commands the index has', () => {
     const ids = RIBBON_COMMANDS.map((c) => c.id);
@@ -46,6 +47,9 @@ describe('hidden features', () => {
     expect(isDocumentFile(txt)).toBe(false);
     expect(openAccept()).not.toMatch(/\.txt|\.md|\.htm|text\/(?:plain|markdown|html)/);
     expect(textFormatOf(unsupportedType(txtBytes, 'notes.txt'))).toBeNull();
+    setIconColors('accent');
+    expect(iconColors()).toBe('monochrome');
+    expect(document.documentElement.dataset.iconColors).toBe('monochrome');
   });
 
   it('offers them all with the override', () => {
@@ -55,5 +59,9 @@ describe('hidden features', () => {
     expect(aiHtml('<aside style="width:2cm;height:2cm;border-radius:50%"><p>y</p></aside><p>z</p>')).toMatch(/data-shape/);
     expect(isDocumentFile(txt)).toBe(true);
     expect(textFormatOf(unsupportedType(txtBytes, 'notes.txt'))).toBe('text');
+    setIconColors('accent');
+    expect(iconColors()).toBe('accent');
+    setIconColors('colorful');
+    expect(document.documentElement.dataset.iconColors).toBeUndefined();
   });
 });

@@ -8,6 +8,7 @@ export const FEATURES = [
   'sourceLibrary', 'drawTable', 'fontFeatures', 'exportFormats',
   'coverPage', 'versionHistory', 'signatures', 'macros',
   'languageTool', 'blockSelect', 'printOptions', 'textFiles',
+  'iconAccents',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 
@@ -36,6 +37,7 @@ export const FEATURE_COMMANDS: Record<Feature, readonly string[]> = {
   blockSelect: [],
   printOptions: [],
   textFiles: ['exportText', 'exportMarkdown', 'exportHtml'],
+  iconAccents: [],
 };
 
 /** CSS the assistant may write only while its feature is on (`ai/dialect.ts` strips it). */
