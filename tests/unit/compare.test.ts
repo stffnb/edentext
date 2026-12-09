@@ -110,6 +110,16 @@ describe('comparing two documents', () => {
     expect(e.state.doc.lastChild!.textContent).toBe('new note');
   });
 
+  it('records a caption added ahead as that caption alone, not the renumbered ones after it', () => {
+    const cap = (t: string) => `<p>${t} <span data-seq data-seq-category="figure"></span></p>`;
+    const [e, file] = [open(`${cap('one')}<p>x</p>`), open(`${cap('zero')}${cap('one')}<p>x</p>`)];
+    for (const x of [e, file]) x.emit('create', { editor: x });
+    const { tr } = e.state;
+    expect(recordDifferences(tr, e.schema.nodeFromJSON(file.getJSON()), 'Ann', true)).toBe(true);
+    e.view.dispatch(tr);
+    expect(revisions(e.state.doc).map((r) => r.kind)).toEqual(['insertion']);
+  });
+
   it('compares the headers and footers, each against the file\'s zone of its id', () => {
     const zone = (text: string): HfDoc => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
     const mine: Record<string, HfDoc> = { 'hf:0:header': zone('Draft one'), 'hf:0:footer': zone('same'), 'hf:1:header': null };
@@ -180,6 +190,8 @@ describe('comparing generated documents', () => {
     const settled = (json: any) => {
       json.content = json.content.filter((b: any) => b.type !== 'tableOfContents');
       const e = open(json);
+      // What opening does a tick later: recount the cached caption numbers and citation labels.
+      e.emit('create', { editor: e });
       e.commands.acceptRevisions(true);
       const out = e.getJSON();
       e.destroy();

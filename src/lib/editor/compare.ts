@@ -35,14 +35,24 @@ function blockKey(node: PMNode): string {
   return node.textContent ? `${node.type.name}:${shownText(node)}` : JSON.stringify(node.toJSON());
 }
 
+// An atom's attrs its own plugin recounts after every edit: a caption's number, a citation's
+// label. A figure added ahead renumbers the rest, which is no change of theirs.
+const DERIVED: Record<string, string[]> = { sequenceField: ['number', 'chapter'], bibliographyEntry: ['text'] };
+
+function atomKey(node: PMNode): Record<string, unknown> {
+  // A note anchor is its kind: each file numbers its notes its own way.
+  if (node.type.name === 'noteRef') return { kind: node.attrs.kind };
+  const derived = DERIVED[node.type.name];
+  return derived ? Object.fromEntries(Object.entries(node.attrs).filter(([k]) => !derived.includes(k))) : node.attrs;
+}
+
 // A textblock's words, spaces and atoms; `start` is the position of its content.
 function tokens(block: PMNode, start: number): Token[] {
   const out: Token[] = [];
   block.forEach((child, offset) => {
     const at = start + offset;
     if (struck(child)) return;
-    // A note anchor is its kind: each file numbers its notes its own way.
-    const attrs = child.type.name === 'noteRef' ? { kind: child.attrs.kind } : child.attrs;
+    const attrs = atomKey(child);
     if (!child.isText) { out.push({ key: `\0${child.type.name}:${JSON.stringify(attrs)}`, from: at, to: at + child.nodeSize, node: child }); return; }
     for (const m of child.text!.matchAll(WORD)) out.push({ key: m[0], from: at + m.index, to: at + m.index + m[0].length });
   });
