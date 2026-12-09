@@ -243,6 +243,15 @@ describe('removing a break', () => {
     }
   });
 
+  // A blank page's or Ctrl+Enter's empty block: the text joins it after the break.
+  it('Backspace into an empty block a break stands before keeps the break', async () => {
+    const ed = await make(P2('one'), { type: 'paragraph', attrs: { breakBefore: 'page', sectionBreak: true } }, P2('two'));
+    ed.commands.setTextSelection(8);
+    press(ed, 'Backspace');
+    expect(shape(ed)).toEqual([['one', null, null], ['two', 'page', true]]);
+    ed.destroy();
+  });
+
   it('reports the section whose break an edit took, not one that only changed', async () => {
     const { removedSections } = await import('../../src/lib/components/sectionSetup');
     const ed = await make(P2('one'), P2('two', { sectionBreak: true }), P2('three', { sectionBreak: true, breakBefore: 'page' }));

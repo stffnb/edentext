@@ -89,6 +89,14 @@ function removeBreak(state: EditorState, dispatch: ((tr: Transaction) => void) |
     if ($from.parentOffset !== 0) return false;
     pos = $from.before();
     node = $from.parent;
+    // Joined to an empty block a break stands before, the text takes that block's place
+    // after the break, as a word processor joins it into the paragraph holding the break.
+    const prev = $from.index(-1) > 0 ? $from.node(-1).child($from.index(-1) - 1) : null;
+    if (!carriesBreak(node) && prev?.isTextblock && !prev.content.size && carriesBreak(prev) && node.type === prev.type) {
+      const tr = state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, breakBefore: prev.attrs.breakBefore, sectionBreak: prev.attrs.sectionBreak });
+      dispatch?.(tr.delete(pos - prev.nodeSize, pos).scrollIntoView());
+      return true;
+    }
   } else {
     if ($from.parentOffset !== $from.parent.content.size) return false;
     pos = $from.after();
