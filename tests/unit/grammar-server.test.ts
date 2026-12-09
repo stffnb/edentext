@@ -83,6 +83,38 @@ describe('LanguageTool client', () => {
     expect(sent).toHaveLength(2);
   });
 
+  it.each([
+    ['offline', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['timeout', () => Promise.reject(new DOMException('signal timed out', 'TimeoutError'))],
+    ['not JSON', () => new Response('<html>proxy error</html>', { status: 200 })],
+    ['matches not a list', () => json({ matches: 'none' })],
+  ])('fails cleanly when the server is %s', async (_name, reply) => {
+    const client = new LanguageToolClient('http://localhost:8081', vi.fn(reply) as unknown as typeof fetch, () => 0);
+    const err = await client.check([{ text: 'Ein Satz.', lang: 'de-DE' }]).catch((e) => e);
+    expect(err).toBeInstanceOf(GrammarServerError);
+    expect(err.retryIn).toBeGreaterThan(0);
+  });
+
+  it('drops malformed matches and keeps the good ones, offsets in UTF-16 units', async () => {
+    // An emoji is two code units, as in Java and ProseMirror alike.
+    const texts = ['Ein 😀 Satz laufen.', 'Zwei.'];
+    const good = match(texts[0], 'laufen');
+    const { fetchImpl } = server(() => json({ matches: [
+      null, 5, { offset: '3', length: 2 }, { offset: 1.5, length: 2 }, { offset: -4, length: 2 }, { offset: 0, length: Infinity },
+      { offset: 0, length: 3, message: { html: 1 }, replacements: [null, 7, { value: 9 }] },
+      { offset: texts[0].length - 2, length: 6, message: 'spans the join' },
+      { offset: 0, length: 3, rule: null, replacements: 'x' },
+      good,
+    ] }));
+    const client = new LanguageToolClient('http://localhost:8081', fetchImpl, () => 0);
+    const [first, second] = await client.check(texts.map((text) => ({ text, lang: 'de-DE' })));
+    expect(first.map((l) => [l.from, l.to])).toEqual([[0, 3], [0, 3], [good.offset, good.offset + 6]]);
+    expect(first[0]).toEqual({ from: 0, to: 3, message: '', fixes: [{ kind: 'remove', text: '' }] });
+    expect(first[1].fixes).toEqual([]);
+    expect(texts[0].slice(first[2].from, first[2].to)).toBe('laufen');
+    expect(second).toEqual([]);
+  });
+
   it('treats a reply without matches as a failure', async () => {
     const { fetchImpl } = server(() => json({ nothing: true }));
     const client = new LanguageToolClient('http://localhost:8081', fetchImpl, () => 0);

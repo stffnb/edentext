@@ -16,7 +16,7 @@ const LT_CODES: Record<string, string> = {
 
 /** LanguageTool's code for a document language, undefined where it has no rules. */
 export function ltLanguage(code: string | undefined): string | undefined {
-  return code ? LT_CODES[code] : undefined;
+  return code && Object.hasOwn(LT_CODES, code) ? LT_CODES[code] : undefined;
 }
 
 /** The check route: a bare address or one ending in `/v2` gets `/v2/check` appended. */
@@ -50,15 +50,16 @@ type LtMatch = {
 };
 
 // LanguageTool marks the words it suggests in its message: `<suggestion>runs</suggestion>`.
-const plainMessage = (m: string) => m.replace(/<\/?suggestion>/g, '"');
+const plainMessage = (m: unknown) => (typeof m === 'string' ? m.replace(/<\/?suggestion>/g, '"') : '');
 
 function isSpelling(m: LtMatch): boolean {
   return m.rule?.issueType === 'misspelling' || SPELLING_CATEGORIES.has(m.rule?.category?.id ?? '');
 }
 
 function toFixes(m: LtMatch): GrammarFix[] {
-  return (m.replacements ?? []).slice(0, MAX_FIXES)
-    .map((r) => (r.value ? { kind: 'replace' as const, text: r.value } : { kind: 'remove' as const, text: '' }));
+  if (!Array.isArray(m.replacements)) return [];
+  return m.replacements.filter((r) => r && typeof r === 'object').slice(0, MAX_FIXES)
+    .map((r) => (r.value && typeof r.value === 'string' ? { kind: 'replace' as const, text: r.value } : { kind: 'remove' as const, text: '' }));
 }
 
 /** Splits one reply's matches back onto the blocks, offsets relative to each block. */
@@ -71,7 +72,9 @@ export function splitMatches(texts: string[], matches: LtMatch[]): GrammarLint[]
     at += text.length + SEP.length;
   }
   for (const m of matches) {
-    if (isSpelling(m) || !(m.length > 0)) continue;
+    // A reply is data from the network: a match without whole-number offsets is no finding.
+    if (!m || typeof m !== 'object' || !Number.isSafeInteger(m.offset) || !Number.isSafeInteger(m.length) || m.length <= 0 || m.offset < 0) continue;
+    if (isSpelling(m)) continue;
     let i = starts.length - 1;
     while (i > 0 && starts[i] > m.offset) i--;
     const from = m.offset - starts[i];

@@ -46,7 +46,7 @@ function applyResults(doc: PmNode, set: DecorationSet, results: Results): Decora
     for (const l of lints) {
       const from = block.from + l.from;
       const to = block.from + l.to;
-      if (to <= from || to > block.to) continue;
+      if (!(from >= block.from && to > from && to <= block.to)) continue;
       const spec: GrammarSpec = { message: l.message, text: doc.textBetween(from, to, undefined, '￼'), fixes: l.fixes };
       decos.push(Decoration.inline(from, to, { class: 'pm-grammar-error' }, spec));
     }
