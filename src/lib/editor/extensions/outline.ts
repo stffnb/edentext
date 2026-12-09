@@ -8,11 +8,14 @@ import { formatOrdinal } from '../../utils/orderedListTypes';
 import { sequenceFieldText } from './caption';
 import { MOVING } from './trackChanges';
 import { markupView } from '../../storage/markup.svelte';
+import { runHidden } from './hiddenText';
 
 // The document's chapters, as LibreOffice's Navigator and Word's Navigation pane show
-// them: every top-level heading, each owning the blocks up to the next heading of its
-// own level or higher. A heading inside a cell or a text box is not a chapter — moving
-// one would mean moving it out of its container — so only the body's own blocks count.
+// them: every heading of the body, each owning the blocks up to the next heading of its
+// own level or higher. The body's blocks are its top-level ones and those of a
+// multi-column section (`columns`), which is body text laid out in columns. A heading
+// inside a cell or a text box is not a chapter — moving one would mean moving it out of
+// its container.
 
 export type OutlineEntry = {
   /** Start of the heading node. */
@@ -22,15 +25,24 @@ export type OutlineEntry = {
   end: number;
   level: number;
   text: string;
+  /** The blocks a move or delete takes (docs/architecture/views.md): `pos`…`end` when both
+   *  lie in one container (the body, or one columns block); else rounded to whole top-level
+   *  blocks, null where that would split a columns block. */
+  from: number | null;
+  to: number | null;
+  /** The container `from`…`to` lies in: -1 for the body, else the columns block's start. */
+  container: number;
 };
 
 // A block's text with its atoms spelled out: a hard break is a line of the entry (a
 // book's "Chapter 1" / title pair is two lines in LibreOffice's own index) and a
 // sequence field is its number, which is most of what a caption entry says. Text the view
-// hides is not there for an index, the navigator or a reference, as in LibreOffice.
+// hides is not there for an index, the navigator, a reference or a PDF bookmark, as in
+// LibreOffice, nor is hidden text or a note's anchor: its number is no word of the heading.
 export function blockText(node: PMNode): string {
   const { hideDeletions, hideInsertions } = markupView();
-  const hidden = (child: PMNode) => child.marks.some((m) => m.type.name === (hideDeletions ? 'deletion' : hideInsertions ? 'insertion' : ''));
+  const hidden = (child: PMNode) => child.type.name === 'noteRef' || runHidden(child.marks, false)
+    || child.marks.some((m) => m.type.name === (hideDeletions ? 'deletion' : hideInsertions ? 'insertion' : ''));
   let raw = '';
   node.forEach((child) => { if (!hidden(child)) raw += child.type.name === 'hardBreak' ? '\n' : inlineText(child); });
   return raw.trim();
@@ -93,21 +105,32 @@ export function headingNumbers(doc: PMNode, numbering: OutlineNumbering | null |
 export function outline(doc: PMNode): OutlineEntry[] {
   const out: OutlineEntry[] = [];
   const end = bodyEnd(doc);
-  doc.forEach((node, offset) => {
+  const add = (node: PMNode, pos: number) => {
     if (node.type.name !== 'heading') return;
-    out.push({
-      pos: offset,
-      end,
-      level: Math.max(1, Number(node.attrs.level) || 1),
-      text: blockText(node),
-    });
+    out.push({ pos, end, level: Math.max(1, Number(node.attrs.level) || 1), text: blockText(node), from: null, to: null, container: -1 });
+  };
+  doc.forEach((node, offset) => {
+    if (node.type.name === 'columns') node.forEach((child, at) => add(child, offset + 1 + at));
+    else add(node, offset);
   });
   // A chapter ends where the next one at its level or above begins.
   for (let i = 0; i < out.length; i++) {
     const next = out.slice(i + 1).find((e) => e.level <= out[i].level);
     if (next) out[i].end = next.pos;
   }
+  for (const e of out) Object.assign(e, chapterSpan(doc, e.pos, e.end));
   return out;
+}
+
+// The blocks between a chapter's heading and its end, as whole blocks of one container.
+// A position starting a columns block's first block stands for the columns block itself;
+// one further inside it can't be reached without splitting the section.
+function chapterSpan(doc: PMNode, pos: number, end: number): Pick<OutlineEntry, 'from' | 'to' | 'container'> {
+  const $a = doc.resolve(pos), $b = doc.resolve(end);
+  if ($a.depth === 0 && $b.depth === 0) return { from: pos, to: end, container: -1 };
+  if ($a.depth === 1 && $b.depth === 1 && $a.before(1) === $b.before(1)) return { from: pos, to: end, container: $a.before(1) };
+  const round = ($p: typeof $a) => ($p.depth === 0 ? $p.pos : $p.index(1) === 0 ? $p.before(1) : null);
+  return { from: round($a), to: round($b), container: -1 };
 }
 
 /** Where the body's blocks end: the notes' section, if any, stays last. */
@@ -123,8 +146,12 @@ export function bodyEnd(doc: PMNode): number {
  */
 export function chapterMoveTo(list: OutlineEntry[], pos: number, target: number): { from: number; to: number; at: number } | null {
   const me = list.find((e) => e.pos === pos);
-  if (!me || (target >= me.pos && target <= me.end)) return null;
-  return { from: me.pos, to: me.end, at: target < me.pos ? target : target - (me.end - me.pos) };
+  if (!me || me.from === null || me.to === null || (target >= me.pos && target <= me.end)) return null;
+  // A heading's blocks start where its chapter's do; any other target is the body's end.
+  const there = list.find((e) => e.pos === target);
+  const at = there ? there.from : target;
+  if (at === null || (there?.container ?? -1) !== me.container || (at >= me.from && at <= me.to)) return null;
+  return { from: me.from, to: me.to, at: at < me.from ? at : at - (me.to - me.from) };
 }
 
 /**
@@ -146,8 +173,10 @@ export function chapterMove(list: OutlineEntry[], pos: number, dir: -1 | 1): { f
     if (e.level < me.level) break;
     if (e.level === me.level) { sibling = e; break; }
   }
-  if (!sibling) return null;
-  return { from: me.pos, to: me.end, at: dir < 0 ? sibling.pos : sibling.end - (me.end - me.pos) };
+  if (!sibling || me.from === null || me.to === null || sibling.container !== me.container) return null;
+  const at = dir < 0 ? sibling.from : sibling.to;
+  if (at === null) return null;
+  return { from: me.from, to: me.to, at: dir < 0 ? at : at - (me.to - me.from) };
 }
 
 /**
@@ -219,7 +248,8 @@ export const Outline = Extension.create<{ maxLevel: number }>({
       deleteChapter: (pos) => ({ state, tr, dispatch }) => {
         const me = outline(state.doc).find((e) => e.pos === pos);
         if (!me) return false;
-        if (dispatch) tr.delete(me.pos, me.end).scrollIntoView();
+        // Whole blocks where it has them, so no empty columns block stays behind.
+        if (dispatch) tr.delete(me.from ?? me.pos, me.to ?? me.end).scrollIntoView();
         return true;
       },
     };

@@ -81,6 +81,26 @@ describe('outline', () => {
     expect(chapterLevels(list, list[2].pos, 1, 6)).toEqual([{ pos: list[2].pos, level: 2 }]);
   });
 
+  // A multi-column section is body text: its headings are chapters, and a move takes whole
+  // blocks of one container, a columns block whole, never split.
+  it('lists the headings of a columns section and moves only whole blocks', () => {
+    const cols = (...content: unknown[]) => ({ type: 'columns', attrs: { count: 2 }, content });
+    const d = PMNode.fromJSON(schema, { type: 'doc', content: [
+      h(1, 'A'), p('a'), cols(h(1, 'B'), p('b'), h(2, 'B1'), p('b1'), h(2, 'B2'), p('b2'), h(2, 'B3'), p('b3')), h(1, 'C'), p('c'), cols(p('x'), h(1, 'D'), p('d')),
+    ] });
+    expect(outline(d).map((e) => e.text)).toEqual(['A', 'B', 'B1', 'B2', 'B3', 'C', 'D']);
+    // B starts its section: the whole section moves before A, and A after it.
+    expect(move(d, 1, -1)).toBe('BbB1b1B2b2B3b3|A|a|C|c|xDd');
+    expect(move(d, 0, 1)).toBe('BbB1b1B2b2B3b3|A|a|C|c|xDd');
+    // Inside one section a chapter swaps with its sibling there.
+    expect(move(d, 2, 1)).toBe('A|a|BbB2b2B1b1B3b3|C|c|xDd');
+    // C ends inside a section and D starts inside one: either would split it.
+    expect(move(d, 3, 1)).toBeNull(); // B3 runs to C, past the section
+    expect(move(d, 5, -1)).toBeNull();
+    expect(move(d, 6, { to: 0 })).toBeNull();
+    expect(move(d, 0, { to: 6 })).toBeNull();
+  });
+
   it('refuses a shift that would take any of the subtree out of range', () => {
     const list = outline(doc());
     expect(chapterLevels(list, list[0].pos, -1, 6)).toBeNull(); // A is already level 1
@@ -122,6 +142,37 @@ describe('outline view', () => {
       expect(outlineViewKey.getState(editor.state)!.decos.find().length).toBe(0);
       editor.commands.undo();
       expect(editor.getJSON()).toEqual(before);
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  it('shows a columns section\'s headings, folds through it and deletes a chapter in it', () => {
+    const cols = (...content: unknown[]) => ({ type: 'columns', attrs: { count: 2 }, content });
+    const editor = new Editor({ element: document.createElement('div'), extensions, content: {
+      type: 'doc', content: [h(1, 'A'), p('a'), cols(p('x'), h(2, 'A1'), p('a1')), h(1, 'B'), p('b')],
+    } });
+    try {
+      const shown = () => {
+        const decos = outlineViewKey.getState(editor.state)!.decos;
+        const out: string[] = [];
+        editor.state.doc.descendants((n, pos) => {
+          if (!n.isTextblock) return true;
+          const $p = editor.state.doc.resolve(pos);
+          const starts = [pos, ...($p.depth ? [$p.before(1)] : [])];
+          if (!starts.some((at) => decos.find(at, at + 1, (s) => s.outlineHidden === true).some((d) => d.from === at))) out.push(n.textContent);
+          return false;
+        });
+        return out;
+      };
+      editor.view.dispatch(setOutlineView(editor.state.tr, true));
+      expect(shown()).toEqual(['A', 'A1', 'B']);
+      editor.view.dispatch(editor.state.tr.setMeta(outlineViewKey, { toggle: 0 }));
+      expect(shown()).toEqual(['A', 'B']);
+      editor.commands.deleteChapter(outline(editor.state.doc)[1].pos);
+      const left: string[] = [];
+      editor.state.doc.descendants((n) => (n.isTextblock ? (left.push(n.textContent), false) : true));
+      expect(left).toEqual(['A', 'a', 'x', 'B', 'b']);
     } finally {
       editor.destroy();
     }

@@ -4,7 +4,8 @@ import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { outline } from './outline';
 
-// View ▸ Outline (docs/architecture/views.md): only the body's headings show, each with a
+// View ▸ Outline (docs/architecture/views.md): only the body's headings show (a columns
+// section's included), each with a
 // toggle folding the chapters below it. A view of the body: decorations only, nothing
 // reaches the document; the folds are positions mapped through every edit.
 export type OutlineViewState = { on: boolean; folded: number[]; decos: DecorationSet };
@@ -27,7 +28,9 @@ function toggleDom(pos: number, folded: boolean, hasChildren: boolean): () => HT
   };
 }
 
-// Every top-level block but a heading is hidden, and so is everything inside a fold.
+// Every body block but a heading is hidden, and so is everything inside a fold. A
+// multi-column section's blocks are the body's too: its headings show, in one column
+// (`pm-outline-columns`), and the section itself hides once none of them shows.
 export function outlineDecorations(doc: PMNode, folded: number[]): DecorationSet {
   const entries = outline(doc);
   const index = new Map(entries.map((e, i) => [e.pos, i]));
@@ -35,12 +38,11 @@ export function outlineDecorations(doc: PMNode, folded: number[]): DecorationSet
   const decos: Decoration[] = [];
   // Chapters nest, so one running end covers every fold the walk is inside.
   let hiddenUntil = -1;
-  doc.forEach((node, pos) => {
+  const hide = (node: PMNode, pos: number) =>
+    decos.push(Decoration.node(pos, pos + node.nodeSize, { class: 'pm-outline-hidden' }, { outlineHidden: true }));
+  const block = (node: PMNode, pos: number): boolean => {
     const i = index.get(pos);
-    if (i === undefined || pos < hiddenUntil) {
-      decos.push(Decoration.node(pos, pos + node.nodeSize, { class: 'pm-outline-hidden' }, { outlineHidden: true }));
-      return;
-    }
+    if (i === undefined || pos < hiddenUntil) { hide(node, pos); return false; }
     const entry = entries[i];
     const hasChildren = !!entries[i + 1] && entries[i + 1].pos < entry.end;
     const isFolded = shut.has(pos);
@@ -49,6 +51,14 @@ export function outlineDecorations(doc: PMNode, folded: number[]): DecorationSet
     decos.push(Decoration.widget(pos + 1, toggleDom(pos, isFolded, hasChildren), {
       side: -1, ignoreSelection: true, key: `outline-${pos}-${isFolded}-${hasChildren}`,
     }));
+    return true;
+  };
+  doc.forEach((node, pos) => {
+    if (node.type.name !== 'columns') { block(node, pos); return; }
+    let shown = false;
+    node.forEach((child, at) => { if (block(child, pos + 1 + at)) shown = true; });
+    if (shown) decos.push(Decoration.node(pos, pos + node.nodeSize, { class: 'pm-outline-columns' }));
+    else hide(node, pos);
   });
   return DecorationSet.create(doc, decos);
 }
@@ -78,12 +88,14 @@ export const OutlineView = Extension.create({
         },
         props: {
           // The block holding the caret shows: typing into a hidden one split it at every key.
+          // In a columns block, both the block holding it and the section around it.
           decorations: (state) => {
             const decos = outlineViewKey.getState(state)?.decos;
+            if (!decos) return decos;
             const { $from } = state.selection;
-            const start = $from.depth ? $from.before(1) : $from.pos;
-            const own = decos?.find(start, start + 1, (spec) => spec.outlineHidden).filter((d) => d.from === start);
-            return own?.length ? decos!.remove(own) : decos;
+            const starts = $from.depth ? Array.from({ length: Math.min(2, $from.depth) }, (_, d) => $from.before(d + 1)) : [$from.pos];
+            const own = starts.flatMap((start) => decos.find(start, start + 1, (spec) => spec.outlineHidden).filter((d) => d.from === start));
+            return own.length ? decos.remove(own) : decos;
           },
           handleDOMEvents: {
             mousedown(view, event) {

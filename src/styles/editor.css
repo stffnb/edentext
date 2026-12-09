@@ -97,18 +97,28 @@
 
 /* Outline view (extensions/outlineView.ts): the headings alone, each behind its fold
    toggle, indented by level as the navigator lists them. */
-.paper[data-view='outline'] .tiptap > .pm-outline-hidden {
+.paper[data-view='outline'] .tiptap > .pm-outline-hidden,
+.paper[data-view='outline'] .tiptap > .columns-node > .pm-outline-hidden {
   display: none !important;
 }
-.paper[data-view='outline'] .tiptap > .pm-outline-heading {
+/* A multi-column section's headings line up with the rest, in one column. */
+.paper[data-view='outline'] .tiptap > .pm-outline-columns {
+  column-count: 1 !important;
+  column-rule: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+}
+.paper[data-view='outline'] .tiptap > .pm-outline-heading,
+.paper[data-view='outline'] .tiptap > .columns-node > .pm-outline-heading {
   margin-top: 4px;
   margin-bottom: 4px;
   padding-inline-start: calc((var(--outline-level, 1) - 1) * 0.75cm);
 }
-.paper[data-view='outline'] .tiptap > .pm-outline-heading:is(h2) { --outline-level: 2; }
-.paper[data-view='outline'] .tiptap > .pm-outline-heading:is(h3) { --outline-level: 3; }
-.paper[data-view='outline'] .tiptap > .pm-outline-heading:is(h4) { --outline-level: 4; }
-.paper[data-view='outline'] .tiptap > .pm-outline-heading:is(h5, h6, h7, h8, h9, h10) { --outline-level: 5; }
+.paper[data-view='outline'] .tiptap .pm-outline-heading:is(h2) { --outline-level: 2; }
+.paper[data-view='outline'] .tiptap .pm-outline-heading:is(h3) { --outline-level: 3; }
+.paper[data-view='outline'] .tiptap .pm-outline-heading:is(h4) { --outline-level: 4; }
+.paper[data-view='outline'] .tiptap .pm-outline-heading:is(h5, h6, h7, h8, h9, h10) { --outline-level: 5; }
 .pm-outline-toggle {
   display: inline-block;
   width: 1.1em;

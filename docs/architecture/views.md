@@ -25,6 +25,8 @@ Web, draft and outline view set `data-pageless` (and `data-view`) on `.paper`
   count from. A frame already anchored to a page keeps its last place.
 - **PDF and print** lay the pages out first (`withPrintLayout`, `App.svelte`, which also
   turns the formatting marks off), then return to the chosen mode.
+  The PDF dialog checks a typed page range against the pages so laid out (`pageCount`),
+  since the last count is stale here.
 
 What the layers do: `PageSheetLayer`, `PageDecorLayer`, `FoldMarkLayer`, `LineNumberLayer`,
 the table break bands and the page labels are not rendered; the header/footer layer stays
@@ -52,13 +54,20 @@ gives it room. Pictures show where they stand.
 
 ## Outline view (`extensions/outlineView.ts`)
 
-Draft's sheet, showing only the body's top-level headings (`outline()` from `outline.ts`,
-the navigator's chapters), indented 0.75cm a level. Each heading carries a toggle widget:
+Draft's sheet, showing only the body's headings (`outline()` from `outline.ts`, the
+navigator's chapters: top-level ones and those of a multi-column section, which shows in one
+column while any of its headings does, `pm-outline-columns`), indented 0.75cm a level. Each heading carries a toggle widget:
 ▾ open, ▸ folded, • no subheadings. A click (`mousedown`, so the caret stays) folds the chapter:
 every block up to its end is hidden. Everything else is a `pm-outline-hidden` node
 decoration (`display: none`). The folds are heading positions in plugin state, mapped through
 every edit and dropped where no heading is left; they are not kept across reloads. The
 decorations are built in `apply`, once per document change or toggle.
+
+**Moving a chapter** (navigator, `moveChapter`/`moveChapterTo`) takes whole blocks of one
+container: the body, or one columns block. A chapter starting a columns section's first block
+stands for the whole section (and every chapter in it); one inside a section moves among its
+siblings there. A chapter whose start or end would split a section does not move; delete
+takes its range as it is, and takes a section it covers whole (`from`/`to` in `OutlineEntry`).
 
 ## Focus mode
 

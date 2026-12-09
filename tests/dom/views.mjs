@@ -1,6 +1,7 @@
 // Web, draft and outline view are views: a switch with the caret in the body, a cell or a
 // list leaves the document, the caret and the page count alone, and edits typed in a view
-// make the document the same edits make in print layout (docs/architecture/views.md).
+// make the document the same edits make in print layout (docs/architecture/views.md); outline
+// view lists a multi-column section's headings.
 import { join } from 'node:path';
 import { ROOT, MOD } from '../browser.mjs';
 
@@ -102,4 +103,25 @@ export async function checkViews({ page, check, doc = '17-sections.odt' }) {
     if (s.json !== ref.json || !undone || await pageCount() !== refPages) differ.push(`${mode}: ${s.json === ref.json ? '' : 'document differs, '}${undone ? '' : 'undo short, '}${await pageCount()}/${refPages} pages`);
   }
   check(!differ.length, `edits typed in web, draft and outline view make the document print layout makes, undo and redo there included (${differ.join('; ') || 'same'})`);
+
+  // A multi-column section is body text: outline view lists its headings, in one column,
+  // and hides the rest of it.
+  await page.evaluate(() => {
+    const t = (text) => [{ type: 'text', text }];
+    document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content: [
+      { type: 'heading', attrs: { level: 1 }, content: t('Top') }, { type: 'paragraph', content: t('body') },
+      { type: 'columns', attrs: { count: 2 }, content: [{ type: 'paragraph', content: t('before') },
+        { type: 'heading', attrs: { level: 2 }, content: t('In columns') }, { type: 'paragraph', content: t('after') }] },
+      { type: 'heading', attrs: { level: 1 }, content: t('Last') },
+    ] });
+  });
+  await setView('outline');
+  const outlined = await page.evaluate(() => {
+    const shown = [...document.querySelectorAll('.tiptap :is(p, h1, h2)')].filter((el) => el.getClientRects().length);
+    const cols = document.querySelector('.tiptap .columns-node');
+    return { text: shown.map((el) => el.textContent).join('|'), columns: cols && getComputedStyle(cols).columnCount };
+  });
+  await setView('print');
+  check(outlined.text === 'Top|In columns|Last' && outlined.columns === '1',
+    `outline view lists a columns section's headings, in one column (${JSON.stringify(outlined)})`);
 }
