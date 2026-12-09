@@ -671,8 +671,12 @@
      Collapsed there is no band, so the strip keeps the room. */
   .ribbon-tabs.strip-only { padding-bottom: 5px; margin-bottom: 0; }
 
+  /* The tabs sit in a display: contents list, so the rule above does not reach them:
+     a squeezed strip scrolls rather than wrapping a two-word label onto a second line. */
   .ribbon-tab {
     position: relative;
+    flex-shrink: 0;
+    white-space: nowrap;
     border: none;
     background: none;
     padding: 5px 9px;
