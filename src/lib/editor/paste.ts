@@ -4,6 +4,7 @@ import type { EditorState } from '@tiptap/pm/state';
 import { Transform } from '@tiptap/pm/transform';
 import type { EditorView } from '@tiptap/pm/view';
 import { inNote } from './extensions/notes';
+import { INDENT_MAX_CM } from './extensions/indent';
 import { RECORDING } from './extensions/trackChanges';
 import { wordLists, wordPictures } from './wordPaste';
 import { ownStyles } from '../export/textExport';
@@ -270,6 +271,7 @@ const cssCm = (value: string): number => {
   return m ? Number(m[1]) * CM_PER[m[2].toLowerCase()] : 0;
 };
 const QUOTE_CM = 1;
+const DEFAULT_HIGHLIGHT = '#FFFF00';
 const MONO = `'Liberation Mono', 'Courier New', monospace`;
 const TEXT_BLOCKS = 'p, h1, h2, h3, h4, h5, h6, pre';
 const INLINE = 'span, a, b, strong, i, em, u, s, strike, sub, sup, code, kbd, samp, tt, font';
@@ -288,12 +290,15 @@ function webBlocks(doc: Document): boolean {
     const styled = quotes > 0 && el.tagName === 'P' && !el.hasAttribute('data-style');
     if (styled) el.setAttribute('data-style', 'Quotations');
     if (!el.hasAttribute('data-indent') && (quotes || own > 0)) {
-      const cm = Math.round((quotes * QUOTE_CM + Math.max(0, own)) * 1000) / 1000;
+      const cm = Math.round(Math.min(INDENT_MAX_CM, quotes * QUOTE_CM + Math.max(0, own)) * 1000) / 1000;
       if (!styled || cm !== QUOTE_CM) el.setAttribute('data-indent', String(cm));
       changed = true;
     }
     const first = cssCm(el.style.textIndent);
-    if (first && !el.hasAttribute('data-indent-first')) { el.setAttribute('data-indent-first', String(Math.round(first * 1000) / 1000)); changed = true; }
+    if (first && !el.hasAttribute('data-indent-first')) {
+      el.setAttribute('data-indent-first', String(Math.round(Math.max(-INDENT_MAX_CM, Math.min(INDENT_MAX_CM, first)) * 1000) / 1000));
+      changed = true;
+    }
   }
   for (const el of Array.from(doc.querySelectorAll<HTMLElement>('pre, code, kbd, samp, tt'))) {
     if (el.style.fontFamily || el.closest('pre') !== el && el.closest('pre')) continue;
@@ -340,9 +345,15 @@ function textContainers(doc: Document): boolean {
   return changed;
 }
 
-/** A run's background colour (a web page's or Word's highlight) as the highlight mark. */
+/** A run's background colour (a web page's or Word's highlight) as the highlight mark; a
+ *  bare `<mark>` is the default yellow it shows. */
 function highlightRuns(doc: Document): boolean {
   let changed = false;
+  for (const mark of Array.from(doc.querySelectorAll<HTMLElement>('mark'))) {
+    if (mark.getAttribute('data-color') || normalizeColor(mark.style.backgroundColor)?.startsWith('#')) continue;
+    mark.setAttribute('data-color', DEFAULT_HIGHLIGHT);
+    changed = true;
+  }
   for (const el of Array.from(doc.querySelectorAll<HTMLElement>(INLINE))) {
     const color = normalizeColor(el.style.backgroundColor);
     // Only a colour: a keyword (`initial`, `inherit`, `transparent`) is no highlight.
@@ -357,6 +368,31 @@ function highlightRuns(doc: Document): boolean {
   return changed;
 }
 
+// A run's `font-weight: 400`/`font-style: normal` where nothing around it is bold or italic
+// says nothing (Google Docs writes them on every run); kept, they would turn into a mark.
+const BOLD_TAGS = 'b, strong, th, h1, h2, h3, h4, h5, h6';
+const ITALIC_TAGS = 'i, em, cite, var, dfn, address';
+function plainWeights(doc: Document): boolean {
+  let changed = false;
+  const around = (el: HTMLElement, prop: 'fontWeight' | 'fontStyle', tags: string, on: RegExp) => {
+    for (let up = el.parentElement; up && up !== doc.body; up = up.parentElement) {
+      const own = up.style[prop];
+      if (own) { if (on.test(own)) return true; if (up.matches(tags)) continue; return false; }
+      if (up.matches(tags)) return true;
+    }
+    return false;
+  };
+  for (const el of Array.from(doc.querySelectorAll<HTMLElement>('[style]'))) {
+    if (/^(normal|400)$/.test(el.style.fontWeight) && !el.matches(BOLD_TAGS) && !around(el, 'fontWeight', BOLD_TAGS, /^(bold(er)?|[5-9]\d{2,})$/)) {
+      el.style.fontWeight = ''; changed = true;
+    }
+    if (el.style.fontStyle === 'normal' && !el.matches(ITALIC_TAGS) && !around(el, 'fontStyle', ITALIC_TAGS, /^(italic|oblique)/)) {
+      el.style.fontStyle = ''; changed = true;
+    }
+  }
+  return changed;
+}
+
 /**
  * Clipboard HTML ready for the schema. A web picture becomes a grey square while `target`'s
  * client fetches it once; with no target, or no address to fetch, its alt text stands in
@@ -364,13 +400,13 @@ function highlightRuns(doc: Document): boolean {
  * Word's lists and pictures are first put in a browser's shape (`wordPaste.ts`).
  */
 export function localPastedHtml(html: string, target?: PasteTarget): string {
-  if (!/<img\b|\balign=|mso-list:|<font\b|data-pm-style|<blockquote|<pre\b|<code\b|<kbd\b|<samp\b|<tt\b|margin-left|text-indent|background/i.test(html)) return html;
+  if (!/<img\b|\balign=|mso-list:|<font\b|data-pm-style|<blockquote|<pre\b|<code\b|<kbd\b|<samp\b|<tt\b|<mark\b|margin-left|text-indent|background|font-weight|font-style/i.test(html)) return html;
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const base = doc.querySelector('base[href]')?.getAttribute('href') ?? null;
   const lists = wordLists(doc);
   // The editor's own copy carries every style it had; the rest reads foreign markup.
   const own = ownStyles(doc);
-  const foreign = own ? [] : [fontTags(doc), highlightRuns(doc), webBlocks(doc)];
+  const foreign = own ? [] : [fontTags(doc), highlightRuns(doc), webBlocks(doc), plainWeights(doc)];
   const restyled = own || foreign.includes(true);
   let dropped = 0;
   const ids: string[] = [];

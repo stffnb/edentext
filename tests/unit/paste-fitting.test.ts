@@ -78,6 +78,17 @@ describe('localPastedHtml', () => {
     expect(blocks(html)).toEqual(['heading:image', 'paragraph:image', 'bulletList:image']);
   });
 
+  it.each([
+    ['a bare <mark> as the yellow it shows', '<p><mark>x</mark></p>', (j: any) => j.content[0].content[0].marks[0].attrs.color === '#FFFF00'],
+    ['a run that only says it is not bold or italic as no mark', '<b style="font-weight:normal" id="docs-internal-guid-1"><p><span style="font-weight:400;font-style:normal">x</span></p></b>',
+      (j: any) => !JSON.stringify(j).match(/"font(Weight|Style)":"/)],
+    ['un-bold inside a bold run as such', '<p><strong>a<span style="font-weight:400">x</span></strong></p>', (j: any) => JSON.stringify(j).includes('"fontWeight":"400"')],
+    ['an indent past the text width as the widest one', '<p style="margin-left:9999cm;text-indent:-9999cm">x</p>', (j: any) => j.content[0].attrs.indent === 12 && j.content[0].attrs.indentFirst === -12],
+  ])('reads %s', (_name, html, ok) => {
+    const doc = PMDOMParser.fromSchema(schema).parse(new DOMParser().parseFromString(localPastedHtml(html), 'text/html').body);
+    expect(ok(doc.toJSON())).toBe(true);
+  });
+
   it('carries a fetch as a square with id and alt text only; no file and no load keeps one nobody fills', () => {
     vi.stubGlobal('fetch', () => new Promise(() => {}));
     const html = localPastedHtml(`<p><img src="${web}/a.png" alt="Logo"></p><ul><li><p><img src="${web}/b.png"></p></li><li>item</li></ul>`, { view: () => null });
