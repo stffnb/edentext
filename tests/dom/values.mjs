@@ -356,11 +356,13 @@ function installValues(page) {
         const ed = body();
         const open = [...document.querySelectorAll('dialog[open], :popover-open, [role="menu"], [role="listbox"], .ribbon-menu, .cm-menu, aside, [class*="-pane"], .find-bar, .cmd-search [role="listbox"]')]
           .filter((e) => shown(e) && !e.closest('.paper')).map((e) => `${e.tagName}.${[...e.classList].filter((c) => !c.startsWith('svelte-')).join('.')}`);
+        // Clock readings are masked: a date field stamped a minute later is the same act.
+        const clock = (s) => s.replace(/\d{4}-\d\d-\d\dT[\d:.]+Z?|\b\d{1,2}:\d\d(:\d\d)?\b/g, 'T');
         return {
-          doc: JSON.stringify(ed.getJSON()).replace(/"id":"[^"]*"/g, ''),
+          doc: clock(JSON.stringify(ed.getJSON()).replace(/"id":"[^"]*"/g, '')),
           sel: `${ed.state.selection.from}-${ed.state.selection.to}`,
           app: [document.documentElement.className, document.body.className, document.querySelector('.paper')?.className, document.querySelector('.zoom-pct')?.textContent,
-            !!document.querySelector('.sb-overwrite'), open.join('|'), ed.view.dom.innerText, document.activeElement?.className, document.querySelectorAll('.pane-below').length,
+            !!document.querySelector('.sb-overwrite'), open.join('|'), clock(ed.view.dom.innerText), document.activeElement?.className, document.querySelectorAll('.pane-below').length,
             [...document.querySelectorAll('[aria-pressed="true"]')].map((e) => e.dataset.cmd || e.title).join(',')].join('#'),
         };
       },
