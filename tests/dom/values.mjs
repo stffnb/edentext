@@ -350,6 +350,7 @@ function installValues(page) {
       return [x[i], y[i]];
     };
     const SC = await import('/src/lib/editor/shortcuts.ts');
+    const PB = await import('/src/lib/editor/extensions/pageBreaks.ts');
     const SO = await import('/src/lib/storage/shortcuts.svelte.ts');
     const { SHORTCUT_GROUPS } = await import('/src/lib/components/shortcutList.ts');
     const { t } = await import('/src/lib/i18n/i18n.svelte.ts');
@@ -365,8 +366,12 @@ function installValues(page) {
         return [...document.querySelectorAll('dialog.shortcuts .row')].find((el) => el.querySelector('dt')?.textContent === label);
       },
       // The document, the selection, and what is open or toggled around it.
-      sig() {
+      // Read once the pages have settled: a pass still pending would show the same act
+      // half laid out, whichever key ran it.
+      async sig() {
         const ed = body();
+        for (let i = 0; i < 100 && PB.isPaginating(ed.view); i++) await frames();
+        await frames();
         const open = [...document.querySelectorAll('dialog[open], :popover-open, [role="menu"], [role="listbox"], .ribbon-menu, .cm-menu, aside, [class*="-pane"], .find-bar, .cmd-search [role="listbox"]')]
           .filter((e) => shown(e) && !e.closest('.paper')).map((e) => `${e.tagName}.${[...e.classList].filter((c) => !c.startsWith('svelte-')).join('.')}`);
         // Clock readings are masked: a date field stamped a minute later is the same act.
