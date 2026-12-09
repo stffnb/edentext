@@ -137,7 +137,9 @@ export function normalize(node: N): N {
     || (node.type === 'bibliographyEntry' && k === 'text')
     // a document information field's cached text: LibreOffice refills it from the properties
     || (node.type === 'docInfoField' && k === 'text')
-    || (node.type === 'textBox' && node.attrs?.shapePreset && (k === 'shapePath' || k === 'shapeTextArea'));
+    || (node.type === 'textBox' && node.attrs?.shapePreset && (k === 'shapePath' || k === 'shapeTextArea'))
+    // an editable chart's picture is drawn from its table, and its file parts written from it
+    || (node.type === 'image' && node.attrs?.chart && (k === 'src' || k === 'object'));
   for (const [k, v] of Object.entries(node.attrs ?? {})) {
     if (v == null) continue;
     if (k in ORDERED_DEFAULTS && ORDERED_DEFAULTS[k] === v) continue;
@@ -321,8 +323,9 @@ export function stripFontHoist(node: any): any {
 // ODF has no coloured outline, shadow or glow: the export falls back to the plain shadow
 // and drops the rest (textEffects.ts effectsToOdf). ODT legs compare through the fallback;
 // LibreOffice writes a DOCX's w14 effects into no ODT at all (plainShadow false).
-export function odtEffectFallback(node: any, plainShadow = true): any {
-  for (const c of node?.content ?? []) odtEffectFallback(c, plainShadow);
+// WordArt (a warped box) is fontwork there, whose shape stroke keeps its letters' outline.
+export function odtEffectFallback(node: any, plainShadow = true, fontwork = false): any {
+  for (const c of node?.content ?? []) odtEffectFallback(c, plainShadow, fontwork || (node.type === 'textBox' && !!node.attrs?.textWarp));
   // Runs left alike by it read back as one.
   if (node?.content) {
     node.content = node.content.reduce((out: any[], c: any) => {
@@ -336,7 +339,7 @@ export function odtEffectFallback(node: any, plainShadow = true): any {
   for (const m of node.marks) {
     if (m.type !== 'textStyle' || !m.attrs) continue;
     if (m.attrs.textShadow && plainShadow) m.attrs.shadow = true;
-    for (const k of ['textShadow', 'textOutline', 'textGlow', 'textFxRaw']) delete m.attrs[k];
+    for (const k of ['textShadow', 'textOutline', 'textGlow', 'textFxRaw']) if (!(fontwork && k === 'textOutline')) delete m.attrs[k];
   }
   node.marks = node.marks.filter((m: any) => m.type !== 'textStyle' || Object.values(m.attrs ?? {}).some((v) => v != null));
   if (!node.marks.length) delete node.marks;

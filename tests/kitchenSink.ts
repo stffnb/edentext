@@ -3,6 +3,8 @@
 import {
   DEFAULT_TABLE_LOOK, builtinTableStyles, resolveTableCell, tableLookAttr,
 } from '../src/lib/styles/tableStyles';
+import { chartDataSvgUrl } from '../src/lib/import/chart';
+import type { ChartData } from '../src/lib/utils/chartData';
 import { builtinStyleSheet, type StyleSheet } from '../src/lib/styles/styleSheet';
 import type { HfExport } from '../src/lib/export/odt';
 import { DEFAULT_NOTE_SETTINGS, type NoteSettings } from '../src/lib/storage/noteSettings';
@@ -15,6 +17,11 @@ type N = any;
 
 // A tiny PNG with correct CRCs — this file is also opened by real word processors.
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwaDgAAAKEAYEml6crAAAAAElFTkSuQmCC';
+// An editable chart (Insert ▸ Chart): its table rides the picture drawn from it.
+const CHART: ChartData = { kind: 'column', stacked: false, title: 'Umsatz & <Kosten>', legend: true, categories: ['Nord', 'Süd', ''],
+  series: [{ name: 'Q1', color: '#4472C4', values: [4.5, -1.25, 3] }, { name: 'Q2', color: '#ED7D31', values: [2, null, 0.5] }] };
+const chart = (width: number, height: number, attrs: Record<string, unknown> = {}) =>
+  ({ type: 'image', attrs: { src: chartDataSvgUrl(CHART, width, height), width, height, chart: CHART, alt: CHART.title, ...attrs } });
 
 const t = (text: string, ...marks: N[]): N =>
   ({ type: 'text', text, ...(marks.length ? { marks } : {}) });
@@ -175,6 +182,12 @@ export function kitchenSinkDoc(): N {
     p([t('Gruppe: '), { type: 'frameGroup', attrs: { width: 240, height: 120 }, content: [
       { type: 'textBox', attrs: { width: 144, height: 72, wrap: 'through', inFront: true, wrapOffset: 0, wrapOffsetY: 0, fillColor: '#DDEEFF' }, content: [p([t('in der Gruppe')])] },
       { type: 'image', attrs: { src: PNG, width: 96, height: 48, wrap: 'through', inFront: true, wrapOffset: 3.81, wrapOffsetY: 1.905 } },
+      chart(96, 48, { wrap: 'through', inFront: true, wrapOffset: 0, wrapOffsetY: 1.905 }),
+    ] }]),
+    p([t('Diagramm: '), chart(288, 192)]),
+    p([{ type: 'textBox', attrs: { width: 288, height: 96, fixedHeight: true, textWarp: 'textArchUp' }, content: [
+      { type: 'paragraph', attrs: { textAlign: 'center' }, content: [{ type: 'text', text: 'WordArt', marks: [{ type: 'bold' },
+        { type: 'textStyle', attrs: { color: '#4472C4', fontSize: '36pt', textOutline: { color: '#1F3864', widthPt: 0.75 } } }] }] },
     ] }]),
 
     h(1, 'Formeln'),

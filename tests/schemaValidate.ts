@@ -130,7 +130,8 @@ export function validateOdt(files: Record<string, Uint8Array>): string[] {
   const manifests: Part[] = [];
   for (const [name, bytes] of Object.entries(files)) {
     const part = { label: `odt ${name}`, xml: stripForeign(strFromU8(bytes), keepOdf).replace(STAT_FIELD_SPAN, '$1') };
-    if (/^(content|styles|meta|settings)\.xml$/.test(name)) docs.push(part);
+    // an embedded object's own document (a chart's) too
+    if (/^(?:Object [^/]+\/)?(content|styles|meta|settings)\.xml$/.test(name)) docs.push(part);
     else if (name === 'META-INF/manifest.xml') manifests.push(part);
   }
   return [
@@ -151,7 +152,8 @@ function docxPartSchema(name: string): string | null {
   if (/(^|\/)_rels\/[^/]+$/.test(name)) return 'opc/opc-relationships.xsd';
   if (/^customXml\/itemProps\d+\.xml$/.test(name)) return 'ooxml/shared-customXmlDataProperties.xsd';
   if (/^customXml\/item\d+\.xml$/.test(name)) return 'ooxml/shared-bibliography.xsd';
-  if (/^word\/(media|fonts)\//.test(name)) return null; // binary
+  if (/^word\/charts\/[^/]+\.xml$/.test(name)) return 'ooxml/dml-chart.xsd';
+  if (/^word\/(media|fonts|embeddings)\//.test(name)) return null; // binary, or a chart's workbook
   return `UNMAPPED:${name}`; // a new part must be mapped or listed here
 }
 

@@ -4,6 +4,9 @@ import {
 } from '../src/lib/styles/tableStyles';
 import { PICTURE_SHADOW } from '../src/lib/utils/pictureLook';
 import { letters } from '../src/lib/editor/extensions/dropCap';
+import { chartDataSvgUrl } from '../src/lib/import/chart';
+import { CHART_KINDS, DEFAULT_ACCENTS } from '../src/lib/utils/chartData';
+import { TEXT_WARPS } from '../src/lib/utils/textWarp';
 
 type N = any;
 export type Rng = () => number;
@@ -496,6 +499,64 @@ function framePair(r: Rng): N {
   return { type: 'paragraph', content: pair.sort((a, b) => (a.attrs.wrapOffsetY ?? 0) - (b.attrs.wrapOffsetY ?? 0)) };
 }
 
+// An editable chart as Insert ▸ Chart makes one: the table on the picture drawn from it.
+// A pie keeps one series (both formats draw only the first).
+function chartImage(r: Rng, attrs: N = {}): N {
+  const kind = pick(r, CHART_KINDS);
+  const rows = int(r, 1, 4);
+  const value = () => (maybe(r, 0.1) ? null : pick(r, [0, 1, 2.5, -3, 0.125, 1234.5, 1e-7]));
+  const series = Array.from({ length: kind === 'pie' ? 1 : int(r, 1, 3) }, (_, i) => ({
+    name: pick(r, [`Reihe ${i + 1}`, 'a & <b>', 'ערך']), color: DEFAULT_ACCENTS[i], values: Array.from({ length: rows }, value) }));
+  const chart = { kind, stacked: kind !== 'pie' && kind !== 'line' && maybe(r, 0.3), title: pick(r, ['', 'Umsatz', 'Größe "x"']),
+    legend: maybe(r, 0.6), categories: Array.from({ length: rows }, (_, i) => pick(r, [`K${i + 1}`, '', 'Süd'])), series };
+  // narrower than the narrowest column, where an inline picture is fitted on import
+  const [width, height] = [48 * int(r, 3, 5), 48 * int(r, 2, 4)];
+  return { type: 'image', attrs: { src: chartDataSvgUrl(chart, width, height), width, height, alt: chart.title || 'Chart', chart, ...attrs } };
+}
+
+// WordArt: a warped box of fixed height, its letters bold and coloured.
+function wordArtBox(r: Rng): N {
+  const attrs: N = { width: 48 * int(r, 4, 8), height: 48 * int(r, 1, 3), fixedHeight: true, textWarp: pick(r, Object.keys(TEXT_WARPS)) };
+  const style: N = { color: pick(r, ['#4472C4', '#C00000']), fontSize: pick(r, ['24pt', '36pt']) };
+  if (maybe(r, 0.5)) style.textOutline = { color: '#1F3864', widthPt: 0.75 };
+  return { type: 'textBox', attrs, content: [{ type: 'paragraph', attrs: { textAlign: 'center' },
+    content: [{ type: 'text', text: pick(r, ['WordArt', 'Größe', 'שלום']), marks: [{ type: 'bold' }, { type: 'textStyle', attrs: style }] }] }] };
+}
+
+// A drawing object block: a chart or WordArt on its own, in a table cell or a list item,
+// or a group of a box and a chart (Layout ▸ Group).
+function objectBlock(r: Rng): N {
+  const para = (c: N): N => ({ type: 'paragraph', content: [c] });
+  const roll = r();
+  if (roll < 0.2) {
+    const box: N = { type: 'textBox', attrs: { width: 144, height: 96, wrap: 'through', inFront: true, wrapOffset: 0, wrapOffsetY: 0, fillColor: '#DDEEFF' },
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Gruppe' }] }] };
+    // the group's frame is its members' bounds (3.81cm = 144px, 1.27cm = 48px)
+    const chart = chartImage(r, { wrap: 'through', inFront: true, wrapOffset: 3.81, wrapOffsetY: 1.27 });
+    return para({ type: 'frameGroup', attrs: { width: 144 + chart.attrs.width, height: Math.max(96, 48 + chart.attrs.height) }, content: [box, chart] });
+  }
+  const obj = maybe(r, 0.6) ? chartImage(r) : wordArtBox(r);
+  if (roll < 0.6) return para(obj);
+  if (roll < 0.8) return { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [para(obj)] }] }] };
+  return { type: 'bulletList', content: [{ type: 'listItem', content: [para(obj)] }] };
+}
+
+// Drawing objects between the finished blocks, from a stream seeded by the document itself
+// so each seed keeps its other blocks. A list goes only where no list or contextual
+// spacing beside it would merge or change.
+function addObjects(blocks: N[]): void {
+  let h = 2166136261;
+  for (const ch of JSON.stringify(blocks)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  const r = mulberry32(h);
+  for (let i = blocks.length; i >= 0; i--) {
+    if (!maybe(r, 0.15)) continue;
+    let obj = objectBlock(r);
+    const near = [blocks[i - 1], blocks[i]];
+    if (obj.type === 'bulletList' && near.some((b) => b?.type.endsWith('List') || b?.attrs?.contextualSpacing)) obj = obj.content[0].content[0];
+    blocks.splice(i, 0, obj);
+  }
+}
+
 // Adjacent equal-attr sections merge on export (a columnsFlow page split looks the
 // same), so genDoc keeps columns blocks apart like same-type lists.
 function columnsBlock(r: Rng): N {
@@ -837,6 +898,7 @@ export function genDoc(r: Rng, styleNames: string[] = []): N {
     blocks.push(block);
     prev = block.type;
   }
+  addObjects(blocks);
   // The first block opens section 1 as it is; only a later one can start another.
   if (blocks[0]?.attrs?.sectionBreak) delete blocks[0].attrs.sectionBreak;
   assemblyBlocks(asmRng, blocks);
