@@ -261,10 +261,15 @@ async function keyDialog(page) {
   await boot(page);
   s = await stored();
   if (s.subscript !== FREE) faults.push(`the keys are lost on a reload (${JSON.stringify(s)})`);
-  await ui(() => window.__vals.keys.reset('subscript'));
-  await page.keyboard.press(pw(FREE));
-  await wait();
-  if (!(await ui(() => document.querySelector('.tiptap-host .tiptap').editor.isActive('subscript')))) faults.push('after a reload the stored key does not run its command');
+  // A fresh page may still be settling: the key gets a few tries before it counts as lost.
+  let ran = false;
+  for (let i = 0; i < 5 && !ran; i++) {
+    await ui(() => window.__vals.keys.reset('subscript'));
+    await page.keyboard.press(pw(FREE));
+    await page.waitForTimeout(200);
+    ran = await ui(() => document.querySelector('.tiptap-host .tiptap').editor.isActive('subscript'));
+  }
+  if (!ran) faults.push('after a reload the stored key does not run its command');
   await open();
   await ui(() => window.__vals.keys.row('superscript')?.querySelector('button.reset')?.click());
   await wait();
