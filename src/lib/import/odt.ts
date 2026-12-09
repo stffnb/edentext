@@ -1041,6 +1041,7 @@ function convertChartFrame(frame: Element, ctx: Ctx): Node | null {
   if (!object) ctx.warnings.add(WARN.chartsAsPictures);
   const chart = odfChartData(doc);
   const attrs: Record<string, unknown> = { src, width: framePx(cmToPx(wCm)), height: framePx(cmToPx(hCm)), alt: 'Chart', ...(object ? { object } : {}), ...(chart ? { chart } : {}) };
+  frameAlt(frame, attrs);
   const gp = ctx.resolver.frameGraphicProps(frame.getAttributeNS(NS.draw, 'style-name'));
   applyFrameRotationAndWrap(frame, attrs, gp, ctx.contentWidthCm, ctx.leftMarginCm, ctx);
   pictureAlignX(frame, attrs, gp, ctx.contentWidthCm);

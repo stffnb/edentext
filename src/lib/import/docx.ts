@@ -3637,9 +3637,11 @@ function drawingNode(drawing: Element, ctx: Ctx): Node | Node[] | null {
       const object = part ? readDocxObject(ctx.files, part) : null;
       const xml = part && ctx.files[part] ? strFromU8(ctx.files[part]) : null;
       const drawn = xml ? chartDataUrl(xml, boxPx.w, boxPx.h, ctx.accents) : null;
+      const docPr = root.getElementsByTagNameNS(WP, 'docPr')[0];
+      const alt = docPr?.getAttribute('descr') || docPr?.getAttribute('title') || 'Chart';
       if (drawn) {
         if (!object) ctx.warnings.add(WARN.chartsAsPictures);
-        return frameNode(drawn, boxPx, 'Chart', anchor, ctx, object, docxChartData(xml!, ctx.accents));
+        return frameNode(drawn, boxPx, alt, anchor, ctx, object, docxChartData(xml!, ctx.accents));
       }
       ctx.warnings.add(WARN.chartsReplaced);
       return frameNode(placeholderImage('Chart', boxPx.w, boxPx.h), boxPx, 'Chart', anchor, ctx, object);
@@ -3791,8 +3793,9 @@ function groupLeaves(group: Element, outerFill: Element | null): GroupLeaf[] {
   for (const kid of Array.from(group.children)) {
     let leaves: GroupLeaf[];
     if (kid.namespaceURI === WPG && kid.localName === 'grpSp') leaves = groupLeaves(kid, fill);
-    else if (kid.localName === 'pic' || (kid.namespaceURI === WPS && kid.localName === 'wsp')) {
-      const x = kid.getElementsByTagNameNS(A, 'xfrm')[0] ?? null;
+    else if (kid.localName === 'pic' || (kid.namespaceURI === WPS && kid.localName === 'wsp') || (kid.namespaceURI === WPG && kid.localName === 'graphicFrame')) {
+      // A graphic frame (a chart) places itself by its own wpg:xfrm.
+      const x = (kid.localName === 'graphicFrame' ? nsChild(kid, WPG, 'xfrm') : kid.getElementsByTagNameNS(A, 'xfrm')[0]) ?? null;
       const at = (name: string, axis: string) => intAttr(nsChild(x, A, name), '', axis) ?? 0;
       leaves = [{ el: kid, x: at('off', 'x'), y: at('off', 'y'), w: at('ext', 'cx'), h: at('ext', 'cy'),
         rot: (intAttr(x, '', 'rot') ?? 0) / 60000, flipH: x?.getAttribute('flipH') === '1', flipV: x?.getAttribute('flipV') === '1', fill }];
@@ -3838,7 +3841,17 @@ function convertGroup(wgp: Element, root: Element, anchor: Element | undefined, 
     const kid = placedMember(leaf);
     const box = { x: emuToPx(leaf.x - origin('x')), y: emuToPx(leaf.y - origin('y')), w: framePx(emuToPx(leaf.w)), h: framePx(emuToPx(leaf.h)) };
     let node: Node | null;
-    if (kid.localName === 'pic') {
+    if (kid.localName === 'graphicFrame') {
+      // A chart in the group, read as one on its own (convertDrawing).
+      const part = chartPart(kid, ctx);
+      const object = part ? readDocxObject(ctx.files, part) : null;
+      const xml = part && ctx.files[part] ? strFromU8(ctx.files[part]) : null;
+      const drawn = xml && box.w && box.h ? chartDataUrl(xml, box.w, box.h, ctx.accents) : null;
+      if (!drawn) ctx.warnings.add(WARN.chartsReplaced);
+      const alt = nsChild(kid, WPG, 'cNvPr')?.getAttribute('descr') || 'Chart';
+      node = drawn ? frameNode(drawn, box, alt, anchor, ctx, object, docxChartData(xml!, ctx.accents))
+        : box.w && box.h ? frameNode(placeholderImage('Chart', box.w, box.h), box, alt, anchor, ctx, object) : null;
+    } else if (kid.localName === 'pic') {
       const blip = kid.getElementsByTagNameNS(A, 'blip')[0];
       const src = blip ? blipSrc(blip, ctx) : null;
       node = src ? frameNode(src, box, '', anchor, ctx) : null;

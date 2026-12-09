@@ -2069,6 +2069,14 @@ function groupXml(box: TextBoxDocx, index: number, parts: TxbxParts): string {
 
 // A picture in a group, its part's own media relationship minted as a box's picture's is.
 function groupPicXml(node: TiptapNode, parts: TxbxParts, id: number, x: number, y: number): string {
+  // A chart is a graphic frame of its own, its reference resolved by applyChartsDocx.
+  const chart = chartObjectFor(node.attrs, 'docx', asEmbeddedObject(node.attrs?.object));
+  if (chart) {
+    const a = node.attrs ?? {};
+    const ext = (v: unknown, d: number) => Math.round((typeof v === 'number' && v > 0 ? v : d) * EMU_PER_PX);
+    return `<wpg:graphicFrame><wpg:cNvPr id="${id}" name="Chart ${id}" descr="${escapeXml(typeof a.alt === 'string' ? a.alt : '')}"/><wpg:cNvFrPr/><wpg:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${ext(a.width, 200)}" cy="${ext(a.height, 150)}"/></wpg:xfrm>`
+      + `<a:graphic><a:graphicData uri="${DOCX_CHART_URI}"><c:chart xmlns:c="${DOCX_CHART_URI}" xmlns:r="${R_NS}" r:id="${CHART}${docCharts.push(chart) - 1}${CHART}"/></a:graphicData></a:graphic></wpg:graphicFrame>`;
+  }
   const decoded = typeof node.attrs?.src === 'string' ? decodeDataUri(node.attrs.src) : null;
   if (!decoded) return '';
   const n = parts.media.length + 1;
@@ -2281,14 +2289,19 @@ function applyChartsDocx(bytes: Uint8Array, charts: EmbeddedObject[]): Uint8Arra
     const rels = openRels(files[relsPath] && strFromU8(files[relsPath]));
     let nextRid = maxIdIn(rels, /Id="rId(\d+)"/g);
     const added: string[] = [];
-    files[part] = strToU8(xml.replace(/<w:drawing>[\s\S]*?<\/w:drawing>/g, (d) => {
+    const relate = (chart: EmbeddedObject) => {
+      const rid = `rId${++nextRid}`;
+      added.push(`<Relationship Id="${rid}" Type="${DOCX_CHART_REL}" Target="${escapeXml(writeDocxObject(files, chart).replace(/^word\//, ''))}"/>`);
+      return rid;
+    };
+    // A chart in a group already is its graphic frame: only its reference is open.
+    const grouped = xml.replace(new RegExp(`r:id="${CHART}(\\d+)${CHART}"`, 'g'), (_, i) => `r:id="${relate(charts[Number(i)])}"`);
+    files[part] = strToU8(grouped.replace(/<w:drawing>[\s\S]*?<\/w:drawing>/g, (d) => {
       const i = new RegExp(`${CHART}(\\d+)${CHART}`).exec(d)?.[1];
       const chart = i != null ? charts[Number(i)] : undefined;
       d = d.replace(mark, '');
       if (!chart) return d;
-      const target = writeDocxObject(files, chart).replace(/^word\//, '');
-      const rid = `rId${++nextRid}`;
-      added.push(`<Relationship Id="${rid}" Type="${DOCX_CHART_REL}" Target="${escapeXml(target)}"/>`);
+      const rid = relate(chart);
       return d.replace(/<a:graphicData\b[^>]*>[\s\S]*<\/a:graphicData>/,
         `<a:graphicData uri="${DOCX_CHART_URI}"><c:chart xmlns:c="${DOCX_CHART_URI}" xmlns:r="${R_NS}" r:id="${rid}"/></a:graphicData>`)
         .replace(/<a:graphicFrameLocks\b[^>]*\/>/, '');
