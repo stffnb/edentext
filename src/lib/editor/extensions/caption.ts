@@ -73,7 +73,7 @@ export function sequenceFields(doc: PMNode, numbering?: OutlineNumbering | null)
       const level = Math.max(1, Number(node.attrs.level) || 1);
       seen[level - 1] = (seen[level - 1] ?? 0) + 1;
       seen.length = level;
-      parts[level - 1] = numbers?.get(pos)?.parts ?? [];
+      parts[level - 1] = numbers?.get(pos)?.parts;
       parts.length = level;
       return false;
     }
@@ -89,10 +89,12 @@ export function sequenceFields(doc: PMNode, numbering?: OutlineNumbering | null)
     counts.set(cat, number);
     let chapter = String(node.attrs.chapter ?? '');
     if (numbers) {
-      // The deepest heading at or above the level gives the chapter number.
+      // The deepest heading at or above the level gives the chapter number. Where the
+      // editor numbers no heading there, the number the file cached stands.
       let at: string[] | undefined;
       for (let l = Math.min(level, parts.length); l >= 1 && !at; l--) at = parts[l - 1];
-      chapter = level && at?.length ? at.slice(0, level).join('.') : '';
+      if (!level) chapter = '';
+      else if (at) chapter = at.slice(0, level).join('.');
     }
     out.push({ pos, node, number, chapter });
     return false;

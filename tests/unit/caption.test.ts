@@ -53,6 +53,18 @@ describe('sequenceFields', () => {
       .toEqual(['1.1', '1.2', '2.1', '2', '2.1.1']);
   });
 
+  // A file's heading numbering the editor does not model (none, or not yet adopted on open)
+  // leaves the chapter the file cached; one the outline leaves unnumbered shows none.
+  it.each([
+    [null, '3'],
+    [decimalOutline().map((l, i) => (i ? l : { ...l, format: 'none' as const })), ''],
+    [decimalOutline(), '1'],
+  ])('keeps a cached chapter only where no heading is numbered (%#)', (numbering, want) => {
+    const field = schema.nodes.sequenceField.create({ category: 'figure', number: 1, chapterLevel: 1, chapter: '3' });
+    const doc = schema.nodes.doc.create(null, [heading(1), para(field)]);
+    expect(sequenceFields(doc, numbering).map((f) => f.chapter)).toEqual([want]);
+  });
+
   it('reports the stale cached number, which is what triggers a renumber', () => {
     const doc = schema.nodes.doc.create(null, [para(seq('figure', 7))]);
     const [only] = sequenceFields(doc);

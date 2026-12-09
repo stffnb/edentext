@@ -39,7 +39,7 @@
   import { getTextBoxDebug, withRenderedBoxHeights } from './lib/editor/extensions/textBox';
   import { withFloatOffsets } from './lib/editor/extensions/image';
   import { getTableCellDebug } from './lib/editor/extensions/tableCellAlign';
-  import { getFrameDebug } from './lib/editor/extensions/caption';
+  import { getFrameDebug, renumberCaptions } from './lib/editor/extensions/caption';
   import { getColorDebug } from './lib/utils/colorDebug';
   import { CHUNK_FAILURE, reportLoadFailure } from './lib/utils/loadFailure';
   import { resetHistoryLog } from './lib/utils/historyLog.svelte';
@@ -596,6 +596,9 @@
     };
   });
   $effect(() => { if (documentEpoch || !dictationAvailable()) untrack(() => stopDictation(true)); });
+  // A caption's chapter number reads the chapter numbering: an opened file's sheet arrives
+  // after its content, and a numbering changed in the style manager is no edit either.
+  $effect(() => { void styleSheet().outline; untrack(() => { if (editor && !editor.isDestroyed) renumberCaptions(editor.view); }); });
   function openAiChat(prefill: string, send = false) {
     aiOpen = true;
     askAi(prefill, send);
