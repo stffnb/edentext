@@ -286,8 +286,11 @@ export function monkeyOn(page) {
         for (const c of n.content ?? []) { if (c.type !== 'text') break; lead += c.text; }
         if (!dropCapChars(lead, normalizeDropCap(n.attrs.dropCap) ?? {})) delete n.attrs.dropCap;
       }
-      // Both formats spell a header row as the one that repeats, so it reads back repeating.
-      if (n.type === 'table' && n.content?.[0]?.content?.[0]?.type === 'tableHeader') delete n.attrs?.repeatHeader;
+      // Both formats spell a header row as the one that repeats, so it reads back repeating
+      // with plain cells.
+      if (n.type === 'table' && n.content?.[0]?.content?.[0]?.type === 'tableHeader') n.attrs = { ...n.attrs, repeatHeader: n.attrs?.repeatHeader ?? true };
+      const headerCell = n.type === 'tableHeader';
+      if (headerCell) n.type = 'tableCell';
       if (n.attrs?.styleName === style || n.attrs?.styleName === 'Standard') delete n.attrs.styleName;
       // Same for bold and italic: a heading is already both where its style says so, and
       // a mark repeating that is what the importers drop.
@@ -307,8 +310,8 @@ export function monkeyOn(page) {
       // A block in a box or a cell carries no style name (import/CLAUDE.md), so its chain
       // is baked in and a heading there reads back bold instead of styled.
       if (framed && n.type === 'heading') for (const c of n.content ?? []) if (c.marks) c.marks = c.marks.filter((m) => m.type !== 'bold');
-      const inFrame = framed || n.type === 'textBox' || n.type === 'tableCell' || n.type === 'tableHeader';
-      for (const c of n.content ?? []) styled(c, header || n.type === 'tableHeader', inFrame, text, nested || inFrame || n.type === 'listItem');
+      const inFrame = framed || n.type === 'textBox' || n.type === 'tableCell';
+      for (const c of n.content ?? []) styled(c, header || headerCell, inFrame, text, nested || inFrame || n.type === 'listItem');
       return n;
     };
     // The exporter folds a columns section's page-split chain back into one node and merges

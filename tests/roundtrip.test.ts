@@ -932,7 +932,7 @@ describe('Leg 2: foreign (LibreOffice/Word-style) .odt → importOdt', () => {
     const table = c[7];
     check('foreign: table present', table.type === 'table');
     const [hdr, row] = table.content!;
-    check('foreign: header row → tableHeader ×3', hdr.content!.length === 3 && hdr.content!.every((cell: N) => cell.type === 'tableHeader'), hdr.content!.map((x: N) => x.type));
+    check('foreign: header row → repeating plain row', table.attrs?.repeatHeader && hdr.content!.length === 3 && hdr.content!.every((cell: N) => cell.type === 'tableCell'), hdr.content!.map((x: N) => x.type));
     check('foreign: repeated cell expanded', hdr.content![1].content![0].content![0].text === 'hx' && hdr.content![2].content![0].content![0].text === 'hx');
     check('foreign: colspan 2 + covered skipped', row.content!.length === 2 && row.content![0].attrs?.colspan === 2, row.content!.map((x: N) => x.attrs));
     check('foreign: col weights 5/10/10cm', JSON.stringify(hdr.content!.map((x: N) => x.attrs.colwidth)) === JSON.stringify([[500], [1000], [1000]]), hdr.content!.map((x: N) => x.attrs.colwidth));

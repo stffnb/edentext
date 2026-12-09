@@ -674,10 +674,9 @@ function table(r: Rng): N {
   // fitting the window takes the table to the column's edges (measureAutofit)
   if (attrs.autofit === 'window') { delete attrs.marginLeft; delete attrs.marginRight; }
   // leading rows repeated on every page: true for one, a count for more (headerRows.ts)
-  // (their cells header cells, as the editor's command makes them and both importers read them)
+  // (a row property only: their cells stay plain cells, as both importers read them)
   if (!vMerge && maybe(lookRng, 0.15)) {
     attrs.repeatHeader = nRows >= 2 && maybe(lookRng, 0.5) ? 2 : true;
-    for (const row of rows.slice(0, attrs.repeatHeader === true ? 1 : 2)) for (const c of row.content) c.type = 'tableHeader';
   }
   return { type: 'table', ...(Object.keys(attrs).length ? { attrs } : {}), content: rows };
 }

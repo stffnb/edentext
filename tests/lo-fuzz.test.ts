@@ -107,9 +107,8 @@ function loNoise(node: N, fmt: Fmt): N {
     else if ((k === 'styleName' || k === 'name') && typeof v === 'string') a[k] = v.replace(/ \(WW\)$/, '');
   }
   // Its DOCX reader repeats no header that is the whole table, keeping its rows together instead.
-  if (fmt === 'docx' && node.type === 'table' && a.repeatHeader && (node.content ?? []).every((r: N) => r.content?.every((c: N) => c.type === 'tableHeader'))) {
+  if (fmt === 'docx' && node.type === 'table' && a.repeatHeader && (node.content ?? []).length <= (a.repeatHeader === true ? 1 : Number(a.repeatHeader))) {
     delete a.repeatHeader; a.keepRows = true;
-    for (const r of node.content) for (const c of r.content) c.type = 'tableCell';
   }
   // A note's label and a citation's fields are recomputed on its side; a table style is
   // its look baked into the cells there, so a styled table compares by its text alone.

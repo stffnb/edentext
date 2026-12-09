@@ -5073,10 +5073,7 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
   };
   for (let ri = 0; ri < trs.length; ri++) {
     const tr = trs[ri];
-    // w:tblHeader says the same as ODF's <table:table-header-rows>: this row heads the
-    // table. Its cells are header cells, which is what shades and bolds them.
-    const trHdr = fc(fc(tr, 'trPr'), 'tblHeader');
-    const isHeaderRow = !!trHdr && onOff(trHdr);
+    // w:tblHeader is a row property only (the table's `repeatHeader`): its cells stay plain.
     const cells: Node[] = [];
     const lead = Math.min(gridSkip(tr, 'gridBefore'), gridCols - 1);
     // A row's first and last cell take the table's left and right border, where
@@ -5191,7 +5188,7 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
       const tail = blocks[blocks.length - 1];
       if (collapsesInCell(blocks) || (tail?.type === 'paragraph' && !tail.content?.length
         && tail.attrs?.lineHeight === '1pt' && collapsesInCell(blocks.slice(0, -1)))) blocks.pop();
-      const cell: Node = { type: isHeaderRow ? 'tableHeader' : 'tableCell', attrs, content: blocks.length ? blocks : [{ type: 'paragraph' }] };
+      const cell: Node = { type: 'tableCell', attrs, content: blocks.length ? blocks : [{ type: 'paragraph' }] };
       cells.push(cell);
       for (let c = col; c < col + colspan; c++) pending[c] = vMerge === 'restart' ? cell : null;
       col += colspan;

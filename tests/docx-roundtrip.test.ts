@@ -1803,13 +1803,14 @@ describe('numbered headings under a document stylesheet', () => {
 describe('the look a document carries', () => {
   const SVG = 'data:image/svg+xml;base64,' + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>');
 
-  it('keeps a header row a header row', async () => {
+  // A repeating header is a row property in both formats: its cells come back as plain cells.
+  it('keeps a header row repeating, its cells plain', async () => {
     const doc = { type: 'doc', content: [{ type: 'table', attrs: { repeatHeader: true }, content: [
       { type: 'tableRow', content: [headerCell('Name'), headerCell('Qty')] },
       { type: 'tableRow', content: [cell('Widget'), cell('1')] },
     ] }] } as any;
     const back = importDocx(await buildDocx(doc)).content as N;
-    expect(walk(back, 'tableHeader')).toHaveLength(2);
+    expect(walk(back, 'tableHeader')).toHaveLength(0);
     expect(back.content![0].attrs.repeatHeader).toBe(true);
   });
 
@@ -1818,7 +1819,7 @@ describe('the look a document carries', () => {
       { type: 'tableRow', content: [headerCell('H')] },
       { type: 'tableRow', content: [cell('b')] },
     ] }] } as any;
-    expect(walk(importDocx(await buildDocx(doc)).content as N, 'tableHeader')).toHaveLength(1);
+    expect((importDocx(await buildDocx(doc)).content as N).content![0].attrs.repeatHeader).toBe(true);
   });
 
   it("keeps a text box's own padding and where it sits behind the text", async () => {

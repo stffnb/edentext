@@ -43,9 +43,9 @@ function styledTable(): N {
       if (paint.fill) attrs.backgroundColor = paint.fill;
       for (const [k, v] of Object.entries(paint.borders)) if (v !== null) attrs[k] = v;
       if (paint.regions.length) attrs.region = paint.regions.join(' ');
-      // The first row is the table's heading, the shape a file's <table:table-header-rows>
-      // / w:tblHeader imports as: header cells that repeat over a page break.
-      return { type: ri === 0 ? 'tableHeader' : 'tableCell', attrs,
+      // The first row repeats over a page break (<table:table-header-rows> / w:tblHeader):
+      // a row property only, its cells stay plain.
+      return { type: 'tableCell', attrs,
         content: [p([t(`Zelle ${ri + 1}.${ci + 1}`)])] };
     }),
   }));

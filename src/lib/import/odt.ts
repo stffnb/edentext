@@ -4704,14 +4704,14 @@ function convertTable(el: Element, ctx: Ctx): Node | null {
   const regStyle = styleName ? builtinTableStyles()[styleName] : undefined;
   const regLook = parseTableLook(look);
 
-  const rowEls: { el: Element; header: boolean }[] = [];
+  // Header rows are plain rows here; their repeat is the table's `repeatHeader`.
+  const rowEls: Element[] = [];
   for (const child of Array.from(el.children)) {
     if (child.namespaceURI !== NS.table) continue;
-    if (child.localName === 'table-row') rowEls.push({ el: child, header: false });
+    if (child.localName === 'table-row') rowEls.push(child);
     else if (child.localName === 'table-header-rows' || child.localName === 'table-rows') {
-      const header = child.localName === 'table-header-rows';
       for (const rowEl of Array.from(child.children)) {
-        if (rowEl.namespaceURI === NS.table && rowEl.localName === 'table-row') rowEls.push({ el: rowEl, header });
+        if (rowEl.namespaceURI === NS.table && rowEl.localName === 'table-row') rowEls.push(rowEl);
       }
     }
   }
@@ -4719,7 +4719,7 @@ function convertTable(el: Element, ctx: Ctx): Node | null {
   const gridRows = rowEls.length;
   let gridCols = weights?.length ?? 0;
   if (!gridCols && rowEls[0]) {
-    for (const c of Array.from(rowEls[0].el.children)) {
+    for (const c of Array.from(rowEls[0].children)) {
       if (c.namespaceURI !== NS.table) continue;
       const rep = Math.min(256, parseInt(c.getAttributeNS(NS.table, 'number-columns-repeated') ?? '1', 10) || 1);
       if (c.localName === 'covered-table-cell') gridCols += rep;
@@ -4743,7 +4743,7 @@ function convertTable(el: Element, ctx: Ctx): Node | null {
   let srcRow = 0;
   let cellPad: CellPadding | null | undefined;
   const tableBg = ctx.resolver.cellBackgroundColor(el.getAttributeNS(NS.table, 'style-name'), 'table');
-  const addRow = (rowEl: Element, header: boolean) => {
+  const addRow = (rowEl: Element) => {
     const rowIdx = srcRow++;
     const rowBg = ctx.resolver.cellBackgroundColor(rowEl.getAttributeNS(NS.table, 'style-name'), 'table-row');
     const cells: Node[] = [];
@@ -4829,7 +4829,7 @@ function convertTable(el: Element, ctx: Ctx): Node | null {
         const content = blocks.length ? structuredClone(blocks) : [{ type: 'paragraph' }];
         const revMark = ctx.resolver.recordedLine('table-cell', cellStyleName) ? lineChange(content) : undefined;
         if (revMark) attrs.revMark = revMark;
-        cells.push({ type: header ? 'tableHeader' : 'tableCell', attrs, content });
+        cells.push({ type: 'tableCell', attrs, content });
         colIndex += colspan;
       }
     }
@@ -4859,7 +4859,7 @@ function convertTable(el: Element, ctx: Ctx): Node | null {
     rows.push(row);
   };
 
-  for (const { el: rowEl, header } of rowEls) addRow(rowEl, header);
+  for (const rowEl of rowEls) addRow(rowEl);
 
   if (rows.length === 0) return null;
   if (dropped.length) for (const p of placed) {
