@@ -965,13 +965,34 @@ function dateTimeFieldParts(node: TiptapNode): { fixed: boolean; instr: string; 
   };
 }
 
-// SimpleField's own cached run is a bare TextRun, so a field carrying marks would lose
-// its look; this pushes the run with the marks' props instead.
-class StyledField extends SimpleField {
-  constructor(instruction: string, cachedValue: string, marks: TiptapNode['marks']) {
-    super(instruction);
-    this.addChildElement(new TextRun({ text: cachedValue, ...runPropsFromMarks(marks) }));
+// A field carrying marks is a complex one with the marks on every run: LibreOffice reads
+// no formatting inside w:fldSimple (probed). An instruction with nested fields stays
+// w:fldSimple for applyNestedFieldsDocx.
+const fieldChar = (type: string) => (ImportedXmlComponent.fromXmlString(`<w:fldChar w:fldCharType="${type}"/>`) as any).root[0];
+function styledField(instruction: string, cachedValue: string, marks: TiptapNode['marks']): Inline[] {
+  const props = runPropsFromMarks(marks);
+  if (!marks?.length || instruction.includes(NEST_OPEN)) {
+    const field = new SimpleField(instruction);
+    (field as any).addChildElement(new TextRun({ text: cachedValue, ...props }));
+    return [field];
   }
+  const instr = (ImportedXmlComponent.fromXmlString(`<w:instrText xml:space="preserve"> ${escapeXml(instruction)} </w:instrText>`) as any).root[0];
+  return [
+    new TextRun({ ...props, children: [fieldChar('begin')] }),
+    new TextRun({ ...props, children: [instr] }),
+    new TextRun({ ...props, children: [fieldChar('separate')] }),
+    ...(cachedValue ? [new TextRun({ text: cachedValue, ...props })] : []),
+    new TextRun({ ...props, children: [fieldChar('end')] }),
+  ];
+}
+
+// The same field as XML, for a text box's runs; `rPr` the marks' run properties.
+function styledFieldXml(instr: string, text: string, rPr: string): string {
+  const t = `<w:r>${rPr}<w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r>`;
+  if (!rPr || instr.includes(NEST_OPEN)) return `<w:fldSimple w:instr="${escapeXml(instr)}">${t}</w:fldSimple>`;
+  const fld = (type: string) => `<w:r>${rPr}<w:fldChar w:fldCharType="${type}"/></w:r>`;
+  return fld('begin') + `<w:r>${rPr}<w:instrText xml:space="preserve"> ${escapeXml(instr)} </w:instrText></w:r>`
+    + fld('separate') + (text ? t : '') + fld('end');
 }
 
 // A running head's fields: STYLEREF's `\n` is the heading's number as it shows, `\t`
@@ -987,10 +1008,10 @@ function chapterFieldParts(node: TiptapNode): { instr: string; text: string }[] 
   return [name];
 }
 
-function dateTimeRun(node: TiptapNode): Inline {
+function dateTimeRun(node: TiptapNode): Inline[] {
   const { fixed, instr, text } = dateTimeFieldParts(node);
   // A fixed field is a locked one: Word keeps its result through every update.
-  return new StyledField(lockInstr(instr, fixed), text, node.marks);
+  return styledField(lockInstr(instr, fixed), text, node.marks);
 }
 
 // The XE field instruction; a literal quote is backslash-escaped, as Word writes it,
@@ -1044,10 +1065,10 @@ function sequenceFieldParts(node: TiptapNode): { instr: string; text: string; ch
 
 function sequenceField(node: TiptapNode): Inline[] {
   const { instr, text, chapter } = sequenceFieldParts(node);
-  if (!chapter) return [new StyledField(instr, text, node.marks)];
-  const out: Inline[] = [new StyledField(chapter.instr, chapter.text, node.marks)];
+  if (!chapter) return styledField(instr, text, node.marks);
+  const out: Inline[] = styledField(chapter.instr, chapter.text, node.marks);
   if (chapter.sep) out.push(new TextRun({ text: chapter.sep, ...runPropsFromMarks(node.marks) }));
-  out.push(new StyledField(instr, text, node.marks));
+  out.push(...styledField(instr, text, node.marks));
   return out;
 }
 
@@ -1084,8 +1105,8 @@ function crossRefInstr(attrs: Record<string, unknown> | undefined): string {
   return parts.join(' ');
 }
 
-function crossRefField(node: TiptapNode): SimpleField {
-  return new StyledField(lockInstr(crossRefInstr(node.attrs), node.attrs?.locked), String(node.attrs?.text ?? ''), node.marks);
+function crossRefField(node: TiptapNode): Inline[] {
+  return styledField(lockInstr(crossRefInstr(node.attrs), node.attrs?.locked), String(node.attrs?.text ?? ''), node.marks);
 }
 
 // The Word ids of every comment on a run: ranges overlap, as bookmarks' do.
@@ -1174,7 +1195,7 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
       else out.push(...runs);
       continue;
     }
-    if (node.type === 'crossRef') { out.push(crossRefField(node)); continue; }
+    if (node.type === 'crossRef') { out.push(...crossRefField(node)); continue; }
     if (node.type === 'noteRef') {
       const note = docNoteIds.get(String(node.attrs?.id ?? ''));
       if (note) {
@@ -1206,10 +1227,10 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
       // page. The numeric form means outline level; a style name would be looked up
       // localized ("Heading 1" errors in a German Word, which wants "Überschrift 1").
       for (const f of chapterFieldParts(node)) {
-        out.push(f.instr === ' ' ? new TextRun({ text: ' ', ...runPropsFromMarks(node.marks) }) : new StyledField(f.instr, f.text, node.marks));
+        out.push(...(f.instr === ' ' ? [new TextRun({ text: ' ', ...runPropsFromMarks(node.marks) })] : styledField(f.instr, f.text, node.marks)));
       }
     } else if (node.type === 'dateTimeField') {
-      out.push(dateTimeRun(node));
+      out.push(...dateTimeRun(node));
     } else if (node.type === 'sequenceField') {
       out.push(...sequenceField(node));
     } else if (node.type === 'foreignField') {
@@ -1218,7 +1239,7 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
       const text = String(node.attrs?.text ?? '');
       const code = node.attrs?.format === 'docx' ? String(node.attrs?.code ?? '') : '';
       if (code && !text) out.push(...markerFieldRuns(code));
-      else if (code) out.push(new StyledField(lockInstr(code, node.attrs?.locked), text, node.marks));
+      else if (code) out.push(...styledField(lockInstr(code, node.attrs?.locked), text, node.marks));
       else if (text) out.push(new TextRun({ text, ...runPropsFromMarks(node.marks) }));
     } else if (node.type === 'ruby') {
       // The reading over its base text; applyRubyDocx swaps this run for <w:ruby>.
@@ -1243,7 +1264,7 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
       if (identifier) {
         addDocSource({ identifier, type: String(node.attrs?.type ?? 'misc'), fields: (node.attrs?.fields ?? {}) as Record<string, string> });
         const shown = String(node.attrs?.text || citationText(identifier));
-        out.push(new StyledField(`CITATION "${docxTag(identifier)}"`, shown, node.marks));
+        out.push(...styledField(`CITATION "${docxTag(identifier)}"`, shown, node.marks));
       }
     } else if (node.type === FORMULA_CELL) {
       // Word keeps a table formula in a field inside the cell, where ODF puts it on
@@ -1854,19 +1875,17 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
       // A caption inside a frame keeps its running number as a field, like any other.
       const { instr, text, chapter } = sequenceFieldParts(child);
       if (chapter) {
-        runs += `<w:fldSimple w:instr="${escapeXml(chapter.instr)}"><w:r>${runProps(child.marks)}<w:t xml:space="preserve">${escapeXml(chapter.text)}</w:t></w:r></w:fldSimple>`;
+        runs += styledFieldXml(chapter.instr, chapter.text, runProps(child.marks));
         if (chapter.sep) runs += `<w:r>${runProps(child.marks)}<w:t xml:space="preserve">${escapeXml(chapter.sep)}</w:t></w:r>`;
       }
-      runs += `<w:fldSimple w:instr="${escapeXml(instr)}"><w:r>` +
-        `${runProps(child.marks)}<w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:fldSimple>`;
+      runs += styledFieldXml(instr, text, runProps(child.marks));
     } else if (child.type === 'foreignField') {
-      const text = escapeXml(String(child.attrs?.text ?? ''));
+      const text = String(child.attrs?.text ?? '');
       const code = child.attrs?.format === 'docx' ? String(child.attrs?.code ?? '') : '';
-      const run = `<w:r>${runProps(child.marks)}<w:t xml:space="preserve">${text}</w:t></w:r>`;
-      runs += code && !text ? markerFieldXml(code) : code ? `<w:fldSimple w:instr="${escapeXml(lockInstr(code, child.attrs?.locked))}">${run}</w:fldSimple>` : run;
+      const run = `<w:r>${runProps(child.marks)}<w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r>`;
+      runs += code && !text ? markerFieldXml(code) : code ? styledFieldXml(lockInstr(code, child.attrs?.locked), text, runProps(child.marks)) : run;
     } else if (child.type === 'crossRef') {
-      runs += `<w:fldSimple w:instr="${escapeXml(lockInstr(crossRefInstr(child.attrs), child.attrs?.locked))}">` +
-        `<w:r>${runProps(child.marks)}<w:t xml:space="preserve">${escapeXml(String(child.attrs?.text ?? ''))}</w:t></w:r></w:fldSimple>`;
+      runs += styledFieldXml(lockInstr(crossRefInstr(child.attrs), child.attrs?.locked), String(child.attrs?.text ?? ''), runProps(child.marks));
     } else if (child.type === 'indexEntry') {
       const instr = xeInstr(child.attrs);
       if (instr) runs += markerFieldXml(instr);
@@ -1877,20 +1896,17 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
       if (identifier) {
         addDocSource({ identifier, type: String(child.attrs?.type ?? 'misc'), fields: (child.attrs?.fields ?? {}) as Record<string, string> });
         const shown = String(child.attrs?.text || citationText(identifier));
-        runs += `<w:fldSimple w:instr="${escapeXml(`CITATION "${docxTag(identifier)}"`)}"><w:r>` +
-          `${runProps(child.marks)}<w:t xml:space="preserve">${escapeXml(shown)}</w:t></w:r></w:fldSimple>`;
+        runs += styledFieldXml(`CITATION "${docxTag(identifier)}"`, shown, runProps(child.marks));
       }
     } else if (child.type === 'dateTimeField') {
       const { fixed, instr, text } = dateTimeFieldParts(child);
-      runs += `<w:fldSimple w:instr="${escapeXml(lockInstr(instr, fixed))}"><w:r>${runProps(child.marks)}` +
-        `<w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:fldSimple>`;
+      runs += styledFieldXml(lockInstr(instr, fixed), text, runProps(child.marks));
     } else if (child.type === 'pageNumber' || child.type === 'pageCount' || child.type === 'chapterField') {
       // A header's page fields, the same fields the zone's own runs carry.
       const parts = child.type === 'chapterField' ? chapterFieldParts(child)
         : [{ instr: child.type === 'pageNumber' ? 'PAGE' : 'NUMPAGES', text: '1' }];
       for (const { instr, text } of parts) {
-        const run = `<w:r>${runProps(child.marks)}<w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r>`;
-        runs += instr === ' ' ? run : `<w:fldSimple w:instr="${escapeXml(instr)}">${run}</w:fldSimple>`;
+        runs += instr === ' ' ? `<w:r>${runProps(child.marks)}<w:t xml:space="preserve"> </w:t></w:r>` : styledFieldXml(instr, text, runProps(child.marks));
       }
     } else if (child.type === 'formula') {
       // A sentinel run, resolved by applyFormulasDocx — it runs after the boxes are packed.
