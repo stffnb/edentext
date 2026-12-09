@@ -1039,7 +1039,7 @@ const es: Messages = {
     position: 'Posición',
     posHorizontal: 'Horizontal',
     posVertical: 'Vertical',
-    posFrom: 'Desde',
+    posFrom: 'Vertical desde',
     posFromNeedsFree: 'Solo para objetos detrás o delante del texto',
     posNeedsFloat: 'En línea con el texto se mueve con él y no tiene posición propia',
     fromParagraph: 'Párrafo',

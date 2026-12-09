@@ -1049,7 +1049,7 @@ const uk: Messages = {
     position: 'Розташування',
     posHorizontal: 'По горизонталі',
     posVertical: 'По вертикалі',
-    posFrom: 'Від',
+    posFrom: 'По вертикалі від',
     posFromNeedsFree: 'Лише для об’єкта за текстом або перед ним',
     posNeedsFloat: 'У рядку тексту об’єкт рухається разом із текстом і не має власного розташування',
     fromParagraph: 'Абзац',

@@ -1040,7 +1040,7 @@ const de: Messages = {
     position: 'Position',
     posHorizontal: 'Horizontal',
     posVertical: 'Vertikal',
-    posFrom: 'Gemessen ab',
+    posFrom: 'Senkrecht gemessen ab',
     posFromNeedsFree: 'Nur für Objekte hinter oder vor dem Text',
     posNeedsFloat: 'In der Textzeile wandert es mit dem Text und hat keine eigene Position',
     fromParagraph: 'Absatz',

@@ -1048,7 +1048,7 @@ const en = {
     position: 'Position',
     posHorizontal: 'Horizontal',
     posVertical: 'Vertical',
-    posFrom: 'Measured from',
+    posFrom: 'Vertical from',
     posFromNeedsFree: 'Only for a frame behind or in front of the text',
     posNeedsFloat: 'In line with text it moves with the text and has no position of its own',
     fromParagraph: 'Paragraph',

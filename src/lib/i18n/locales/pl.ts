@@ -1054,7 +1054,7 @@ const pl: Messages = {
     position: 'Położenie',
     posHorizontal: 'W poziomie',
     posVertical: 'W pionie',
-    posFrom: 'Względem',
+    posFrom: 'W pionie względem',
     posFromNeedsFree: 'Tylko dla obiektu za tekstem lub przed nim',
     posNeedsFloat: 'W wierszu tekstu obiekt przesuwa się razem z tekstem i nie ma własnej pozycji',
     fromParagraph: 'Akapit',

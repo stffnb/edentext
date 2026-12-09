@@ -1058,7 +1058,7 @@ const ar: Messages = {
     position: 'الموضع',
     posHorizontal: 'أفقي',
     posVertical: 'رأسي',
-    posFrom: 'من',
+    posFrom: 'عموديًا من',
     posFromNeedsFree: 'فقط لكائن خلف النص أو أمامه',
     posNeedsFloat: 'داخل سطر النص يتحرك مع النص وليس له موضع خاص به',
     fromParagraph: 'الفقرة',
