@@ -269,6 +269,9 @@ const id: Messages = {
     menu: 'Bidang',
     hint: 'Sisipkan judul, penulis, atau nama berkas; bidang ikut berubah bila nilainya berubah',
     fileName: 'Nama berkas',
+    docProperties: "Properti Dokumen…",
+    empty: { title: "Dokumen belum memiliki judul", author: "Dokumen belum memiliki penulis", subject: "Dokumen belum memiliki subjek", keywords: "Dokumen belum memiliki kata kunci", description: "Dokumen belum memiliki komentar" },
+    fillIn: "Isi sekarang",
   },
   coverPage: {
     title: "Halaman Sampul",

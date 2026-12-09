@@ -5,8 +5,8 @@
   import RibbonButton from '../RibbonButton.svelte';
   import DateTimePicker from '../../DateTimePicker.svelte';
   import { anchored, captionClicks, clickOutside, closeMenu, isMenuOpen, toggleMenu } from '../menu.svelte';
-  import { DOC_INFO_KINDS } from '../../../editor/extensions/docInfoField';
-  import { docInfoLabel } from '../../toolbar/docInfoLabel';
+  import { DOC_INFO_KINDS, openDocProperties } from '../../../editor/extensions/docInfoField';
+  import { docInfoLabel, insertDocInfo } from '../../toolbar/docInfoLabel';
   import { openUserFieldDialog } from '../../../editor/extensions/userFields';
   import { featureOn } from '../../../features';
   import { clampHfDistance, DEFAULT_HF_DISTANCES, type HfDistances, type HfZone } from '../../../storage/headerFooter';
@@ -56,13 +56,15 @@
     {#if isMenuOpen('hfDocInfo')}
       <div class="ribbon-menu" use:anchored role="menu">
         {#each DOC_INFO_KINDS as kind (kind)}
-          <button role="menuitem" onclick={() => { closeMenu(); editor?.chain().focus().insertDocInfoField(kind).run(); }}>{docInfoLabel(kind)}</button>
+          <button role="menuitem" onclick={() => { closeMenu(); insertDocInfo(editor, kind); }}>{docInfoLabel(kind)}</button>
         {/each}
         {#if featureOn('variables')}
           <hr />
         <button role="menuitem" onclick={() => { closeMenu(); openUserFieldDialog('variables'); }}>{t().userFields.variables}</button>
         <button role="menuitem" onclick={() => { closeMenu(); openUserFieldDialog('conditional'); }}>{t().userFields.conditional}</button>
         {/if}
+        <hr />
+        <button role="menuitem" onclick={() => { closeMenu(); openDocProperties(); }}>{t().fields.docProperties}</button>
       </div>
     {/if}
   </div>

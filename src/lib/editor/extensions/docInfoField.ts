@@ -37,6 +37,20 @@ export function docInfoValue(kind: DocInfoKind): string {
   return current?.[kind] ?? '';
 }
 
+// True where a field of this kind would show nothing: its property is not set yet. The
+// file name always has a value, so it never counts as missing.
+export function docInfoMissing(kind: DocInfoKind): boolean {
+  return kind !== 'fileName' && !docInfoValue(kind).trim();
+}
+
+// File ▸ Properties, opened by App.svelte; `focus` names the value whose input gets the cursor.
+export const OPEN_DOC_PROPERTIES_EVENT = 'edentext:doc-properties';
+// A field was inserted whose property is still empty: App.svelte says so.
+export const DOC_INFO_EMPTY_EVENT = 'edentext:doc-info-empty';
+export const openDocProperties = (focus?: DocInfoKind): void => {
+  window.dispatchEvent(new CustomEvent(OPEN_DOC_PROPERTIES_EVENT, { detail: { focus } }));
+};
+
 // Every field drawn anywhere on the page (body, open zone, a zone's plain copy) shows the
 // new values; a leaf atom's DOM is its own, so this costs no document change.
 export function setDocInfo(info: DocInfo, editor?: Editor | null): void {

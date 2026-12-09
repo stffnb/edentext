@@ -2,7 +2,8 @@
   import { t } from '../i18n/i18n.svelte';
 
   // A short word after a save that did not block it: what the chosen format leaves out.
-  let { message, onClose }: { message: string; onClose: () => void } = $props();
+  // `action` adds one button that does what the message suggests, then closes it.
+  let { message, onClose, action = null }: { message: string; onClose: () => void; action?: { label: string; run: () => void } | null } = $props();
 
   $effect(() => {
     void message;
@@ -13,6 +14,7 @@
 
 <div class="save-notice ui-zoom" role="status">
   <span>{message}</span>
+  {#if action}<button type="button" class="action" onclick={() => { action.run(); onClose(); }}>{action.label}</button>{/if}
   <button type="button" title={t().common.close} aria-label={t().common.close} onclick={onClose}>×</button>
 </div>
 
@@ -50,4 +52,5 @@
   }
 
   button:hover { background: var(--w-hover); }
+  .action { font-size: 13px; font-family: inherit; color: var(--color-primary); }
 </style>

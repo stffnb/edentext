@@ -19,8 +19,8 @@
   import { OPEN_CROSS_REF_DIALOG_EVENT, hasRefTargets } from '../../editor/extensions/crossReference';
   import { openChartDialog } from '../../editor/chart';
   import { EDIT_FORMULA_EVENT } from '../../editor/extensions/formula';
-  import { DOC_INFO_KINDS } from '../../editor/extensions/docInfoField';
-  import { docInfoLabel, insertPlaceholder } from './docInfoLabel';
+  import { DOC_INFO_KINDS, openDocProperties } from '../../editor/extensions/docInfoField';
+  import { docInfoLabel, insertDocInfo, insertPlaceholder } from './docInfoLabel';
   import { openUserFieldDialog } from '../../editor/extensions/userFields';
   import { CONTROL_KINDS, insertFormControl, openControlProperties, selectedControl } from '../../editor/extensions/contentControl';
   import { pageDimsCm, type PageFormat } from '../../storage/pageFormat';
@@ -223,7 +223,7 @@
   </IslandMenu>
   <IslandMenu id="docInfoField" icon="docInfoField" cmd="docInfoField" title={t().fields.hint} disabled={!editor}>
     {#each DOC_INFO_KINDS as kind (kind)}
-      <button data-cmd={`docInfo-${kind}`} onclick={() => { closeMenu(); editor?.chain().focus().insertDocInfoField(kind).run(); }}>{docInfoLabel(kind)}</button>
+      <button data-cmd={`docInfo-${kind}`} onclick={() => { closeMenu(); insertDocInfo(editor, kind); }}>{docInfoLabel(kind)}</button>
     {/each}
     <hr />
     <button data-cmd="placeholderField" onclick={() => { closeMenu(); void insertPlaceholder(editor); }}>{t().fields.placeholder}</button>
@@ -233,6 +233,8 @@
     <button data-cmd="conditionalText" onclick={() => { closeMenu(); openUserFieldDialog('conditional'); }}>{t().userFields.conditional}</button>
     <button data-cmd="hiddenParagraph" onclick={() => { closeMenu(); openUserFieldDialog('hidden'); }}>{t().userFields.hiddenParagraph}</button>
     {/if}
+    <hr />
+    <button data-cmd="fieldDocProperties" onclick={() => { closeMenu(); openDocProperties(); }}>{t().fields.docProperties}</button>
   </IslandMenu>
   <IslandButton icon="ruby" cmd="ruby" title={t().ruby.title} disabled={!editor} onclick={() => (rubyOpen = true)} />
   <span class="cmd" data-cmd="dateTime"><DateTimePicker

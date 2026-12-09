@@ -1918,6 +1918,15 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   outline: none;
 }
 
+/* An empty document-information field shows its property's name, faint, so it can be seen
+   and found; the name lives in CSS only, so no export or print carries it. */
+.paper .tiptap [data-docinfo-field="title"]:empty::before { content: var(--docinfo-empty-title); }
+.paper .tiptap [data-docinfo-field="author"]:empty::before { content: var(--docinfo-empty-author); }
+.paper .tiptap [data-docinfo-field="subject"]:empty::before { content: var(--docinfo-empty-subject); }
+.paper .tiptap [data-docinfo-field="keywords"]:empty::before { content: var(--docinfo-empty-keywords); }
+.paper .tiptap [data-docinfo-field="description"]:empty::before { content: var(--docinfo-empty-description); }
+.paper .tiptap [data-docinfo-field]:empty::before { color: #808080; font-style: italic; }
+
 /* A form control (contentControl.ts): the text it shows is its value, so it prints as
    that; an empty one's placeholder is gray, as both word processors draw it. */
 .paper .tiptap .pm-content-control {
@@ -2447,6 +2456,7 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   .paper .tiptap :is([data-foreign-field], [data-docinfo-field], [data-conditional-text], [data-hidden-paragraph]):empty {
     padding-inline: 0;
   }
+  .paper .tiptap [data-docinfo-field]:empty::before { content: none; }
   .paper .tiptap :is([data-hidden='true'], .pm-hidden) {
     display: none;
   }

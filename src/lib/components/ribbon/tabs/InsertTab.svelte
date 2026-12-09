@@ -20,8 +20,8 @@
   import { styleSheet } from '../../../styles/sheet.svelte';
   import { openChartDialog } from '../../../editor/chart';
   import { EDIT_FORMULA_EVENT } from '../../../editor/extensions/formula';
-  import { DOC_INFO_KINDS } from '../../../editor/extensions/docInfoField';
-  import { docInfoLabel, insertPlaceholder } from '../../toolbar/docInfoLabel';
+  import { DOC_INFO_KINDS, openDocProperties } from '../../../editor/extensions/docInfoField';
+  import { docInfoLabel, insertDocInfo, insertPlaceholder } from '../../toolbar/docInfoLabel';
   import { openUserFieldDialog } from '../../../editor/extensions/userFields';
   import { CONTROL_KINDS, insertFormControl, openControlProperties, selectedControl } from '../../../editor/extensions/contentControl';
   import { pageDimsCm, type PageFormat } from '../../../storage/pageFormat';
@@ -339,7 +339,7 @@
     {#if isMenuOpen('docInfoField')}
       <div class="ribbon-menu" use:anchored role="menu">
         {#each DOC_INFO_KINDS as kind (kind)}
-          <button role="menuitem" data-cmd={`docInfo-${kind}`} onclick={() => { closeMenu(); editor?.chain().focus().insertDocInfoField(kind).run(); }}>{docInfoLabel(kind)}</button>
+          <button role="menuitem" data-cmd={`docInfo-${kind}`} onclick={() => { closeMenu(); insertDocInfo(editor, kind); }}>{docInfoLabel(kind)}</button>
         {/each}
         <hr />
         <button role="menuitem" data-cmd="placeholderField" onclick={() => { closeMenu(); void insertPlaceholder(editor); }}>{t().fields.placeholder}</button>
@@ -349,6 +349,8 @@
           <button role="menuitem" data-cmd="conditionalText" onclick={() => { closeMenu(); openUserFieldDialog('conditional'); }}>{t().userFields.conditional}</button>
           <button role="menuitem" data-cmd="hiddenParagraph" onclick={() => { closeMenu(); openUserFieldDialog('hidden'); }}>{t().userFields.hiddenParagraph}</button>
         {/if}
+        <hr />
+        <button role="menuitem" data-cmd="fieldDocProperties" onclick={() => { closeMenu(); openDocProperties(); }}>{t().fields.docProperties}</button>
       </div>
     {/if}
   </div>

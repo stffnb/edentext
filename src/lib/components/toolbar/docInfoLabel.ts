@@ -1,6 +1,6 @@
 import type { Messages } from '../../i18n/locales/en';
 import { t } from '../../i18n/i18n.svelte';
-import type { DocInfoKind } from '../../editor/extensions/docInfoField';
+import { DOC_INFO_EMPTY_EVENT, docInfoMissing, type DocInfoKind } from '../../editor/extensions/docInfoField';
 import type { Editor } from '@tiptap/core';
 import { askText } from '../PromptDialog.svelte';
 
@@ -16,4 +16,10 @@ export async function insertPlaceholder(editor: Editor | null | undefined): Prom
   if (!editor) return;
   const text = (await askText(t().fields.placeholderPrompt))?.trim();
   if (text && !editor.isDestroyed) editor.chain().focus().insertPlaceholderField(text).run();
+}
+
+/** Field ▸ <property>: the field goes in either way; an empty property gets a notice. */
+export function insertDocInfo(editor: Editor | null | undefined, kind: DocInfoKind): void {
+  if (!editor?.chain().focus().insertDocInfoField(kind).run()) return;
+  if (docInfoMissing(kind)) window.dispatchEvent(new CustomEvent(DOC_INFO_EMPTY_EVENT, { detail: { kind } }));
 }

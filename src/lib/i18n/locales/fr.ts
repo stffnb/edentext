@@ -273,6 +273,9 @@ const fr: Messages = {
     menu: 'Champ',
     hint: 'Insérer le titre, l’auteur ou le nom du fichier ; le champ suit leurs changements',
     fileName: 'Nom du fichier',
+    docProperties: "Propriétés du document…",
+    empty: { title: "Le document n’a pas encore de titre", author: "Le document n’a pas encore d’auteur", subject: "Le document n’a pas encore de sujet", keywords: "Le document n’a pas encore de mots-clés", description: "Le document n’a pas encore de commentaires" },
+    fillIn: "Le saisir",
   },
   coverPage: {
     title: "Page de garde",

@@ -270,6 +270,9 @@ const en = {
     menu: 'Field',
     hint: 'Insert the title, author or file name; it changes when they do',
     fileName: 'File name',
+    docProperties: "Document Properties…",
+    empty: { title: "The document has no title yet", author: "The document has no author yet", subject: "The document has no subject yet", keywords: "The document has no keywords yet", description: "The document has no comments yet" },
+    fillIn: "Add it now",
   },
   coverPage: {
     title: "Cover Page",

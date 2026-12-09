@@ -66,7 +66,8 @@
   import { pageSetup } from './lib/components/pageSetupScope.svelte';
   import { loadHfDoc, saveHfDoc, hfIsEmpty, spreadMargins, HF_ZONE_KEYS, EMPTY_HF_SET, loadExtraHfSections, saveExtraHfSections, loadHfPictures, linkZones, type HfDoc, type HfZone, type HfSet, type HfZoneKey, type HfDistances } from './lib/storage/headerFooter';
   import { loadDocName, saveDocName, loadDocFormat, saveDocFormat, stripOdtExtension, docNameOfFile, sanitizeNameForFile, deriveFilename, filenameFor, loadDocProtected, saveDocProtected, loadDocFile, saveDocFile, type DocumentFormat } from './lib/storage/documentName';
-  import { setDocInfo } from './lib/editor/extensions/docInfoField';
+  import { docInfoName } from './lib/components/toolbar/docInfoLabel';
+  import { DOC_INFO_EMPTY_EVENT, OPEN_DOC_PROPERTIES_EVENT, setDocInfo, type DocInfoKind } from './lib/editor/extensions/docInfoField';
   import { OPEN_CONDITIONAL_TEXT_EVENT, OPEN_HIDDEN_PARAGRAPH_EVENT, OPEN_VARIABLES_EVENT, setVariables, type UserVariable } from './lib/editor/extensions/userFields';
   import { setMergeSource } from './lib/storage/mailMerge.svelte';
   import { EDIT_FIELD_EVENT, type EditFieldDetail } from './lib/editor/extensions/fieldEdit';
@@ -400,6 +401,10 @@
   const vbaMacros = $derived(docMacros?.format === 'docx');
   let docProps: DocProperties = $state(loadDocProperties());
   let docPropsOpen = $state(false);
+  // The property whose input File ▸ Properties focuses; a notice after inserting an empty field.
+  let docPropsFocus = $state<string | null>(null);
+  let fieldNotice = $state<{ message: string; kind: string } | null>(null);
+  function openDocProps(focus: string | null) { docPropsFocus = focus; docPropsOpen = true; }
   let variablesOpen = $state(false);
   let conditionalOpen = $state(false);
   let hiddenParagraphOpen = $state(false);
@@ -748,7 +753,7 @@
   $effect(() => {
     const onEdit = (e: Event) => {
       const { type, pos } = (e as CustomEvent<EditFieldDetail>).detail;
-      if (type === 'docInfoField') docPropsOpen = true;
+      if (type === 'docInfoField') openDocProps((activeEditor as Editor | null)?.state.doc.nodeAt(pos)?.attrs.kind ?? null);
       else if (type === 'variableField') variablesOpen = true;
       else if (type === 'conditionalText') openConditional(pos);
     };
@@ -761,12 +766,21 @@
       hiddenParagraphCondition = condition;
       hiddenParagraphOpen = true;
     };
+    const onDocProps = (e: Event) => openDocProps((e as CustomEvent<{ focus?: string }>).detail?.focus ?? null);
+    const onEmpty = (e: Event) => {
+      const kind = (e as CustomEvent<{ kind: Exclude<DocInfoKind, 'fileName'> }>).detail.kind;
+      fieldNotice = { message: t().fields.empty[kind], kind };
+    };
     window.addEventListener(EDIT_FIELD_EVENT, onEdit);
+    window.addEventListener(OPEN_DOC_PROPERTIES_EVENT, onDocProps);
+    window.addEventListener(DOC_INFO_EMPTY_EVENT, onEmpty);
     window.addEventListener(OPEN_VARIABLES_EVENT, onVariables);
     window.addEventListener(OPEN_CONDITIONAL_TEXT_EVENT, onConditional);
     window.addEventListener(OPEN_HIDDEN_PARAGRAPH_EVENT, onHidden);
     return () => {
       window.removeEventListener(EDIT_FIELD_EVENT, onEdit);
+      window.removeEventListener(OPEN_DOC_PROPERTIES_EVENT, onDocProps);
+      window.removeEventListener(DOC_INFO_EMPTY_EVENT, onEmpty);
       window.removeEventListener(OPEN_VARIABLES_EVENT, onVariables);
       window.removeEventListener(OPEN_CONDITIONAL_TEXT_EVENT, onConditional);
       window.removeEventListener(OPEN_HIDDEN_PARAGRAPH_EVENT, onHidden);
@@ -802,6 +816,12 @@
     const name = documentName.trim();
     const { title, author, subject, keywords, description } = docProps;
     setDocInfo({ title, author, subject, keywords, description, fileName: name ? `${name}.${documentFormat}` : '' }, editor);
+  });
+
+  // An empty one shows its property's name, faint, on screen only (editor.css): never printed or saved.
+  $effect(() => {
+    for (const k of ['title', 'author', 'subject', 'keywords', 'description'] as const)
+      document.documentElement.style.setProperty(`--docinfo-empty-${k}`, JSON.stringify(docInfoName(t(), k)));
   });
 
   function setZoom(value: number, keepFit = false) {
@@ -2938,7 +2958,7 @@
       onPrint={handlePrint}
       onAbout={() => (aboutOpen = true)}
       onSettings={() => (settingsOpen = true)}
-      onDocProperties={() => (docPropsOpen = true)}
+      onDocProperties={() => openDocProps(null)}
       onCollab={collabOffered ? () => (collabOpen = true) : undefined}
       onBrowserDocuments={() => (browserDocsOpen = true)}
       onVersionHistory={() => (versionsOpen = true)}
@@ -3138,7 +3158,7 @@
                 {#if docProtected}<span class="theme-option-hint">{t().password.menuOn}</span>{/if}
               </button>
               <div class="theme-heading">{t().docProps.title}</div>
-              <button class="theme-option" data-cmd="docProperties" onclick={() => { exportMenuOpen = false; docPropsOpen = true; }} role="menuitem">
+              <button class="theme-option" data-cmd="docProperties" onclick={() => { exportMenuOpen = false; openDocProps(null); }} role="menuitem">
                 <span>{t().docProps.title}</span>
               </button>
               {#if collabOffered}
@@ -3325,7 +3345,8 @@
   </div>
   {/if}
   <EventDialogs editor={activeEditor} tick={activeTick} bind:tabIntervalCm={layout.tabIntervalCm} />
-  {#if lossNotice}<SaveNotice message={lossNotice} onClose={() => (lossNotice = null)} />{/if}
+  {#if lossNotice}<SaveNotice message={lossNotice} onClose={() => (lossNotice = null)} />
+  {:else if fieldNotice}{@const kind = fieldNotice.kind}<SaveNotice message={fieldNotice.message} onClose={() => (fieldNotice = null)} action={{ label: t().fields.fillIn, run: () => openDocProps(kind) }} />{/if}
   {#if fileDragging}<div class="drop-hint" aria-hidden="true"><span>{t().dialogs.dropHint}</span></div>{/if}
   <!-- Outside the chrome fork: `handleOpen` clicks it wherever the File System
        Access API is missing, and both chromes reach that path. -->
@@ -3405,7 +3426,7 @@
     <ChatPane {editor} onClose={() => setChatOpen(false)} />
   {/if}
   {#if accessibilityOpen()}
-    <AccessibilityPane {editor} {tick} title={docProps.title} language={documentLanguage} onProperties={() => (docPropsOpen = true)} onClose={() => setAccessibilityOpen(false)} />
+    <AccessibilityPane {editor} {tick} title={docProps.title} language={documentLanguage} onProperties={() => openDocProps(null)} onClose={() => setAccessibilityOpen(false)} />
   {/if}
   {#if altTextOpen()}
     <AltTextPane editor={activeEditor} tick={activeTick} onClose={() => setAltTextOpen(false)} />
@@ -3584,7 +3605,7 @@
   <ConditionalTextDialog bind:open={conditionalOpen} variables={docProps.variables ?? []} initial={conditionalEdit?.fields ?? null} onApply={applyConditional} />
   <ConditionalTextDialog bind:open={hiddenParagraphOpen} hidden variables={docProps.variables ?? []} initial={{ condition: hiddenParagraphCondition, then: '', else: '' }}
     onApply={(f) => (activeEditor as Editor | null)?.chain().focus().setHiddenParagraph(f.condition.trim() ? f.condition : null).run()} />
-  <DocPropertiesDialog bind:open={docPropsOpen} props={docProps} stats={docPropsOpen && editor ? { ...countText(editor.state.doc, 0, editor.state.doc.content.size), pages: numPages } : null} onApply={(p) => { docProps = p; saveDocProperties(p); }} />
+  <DocPropertiesDialog bind:open={docPropsOpen} focus={docPropsFocus} props={docProps} stats={docPropsOpen && editor ? { ...countText(editor.state.doc, 0, editor.state.doc.content.size), pages: numPages } : null} onApply={(p) => { docProps = p; saveDocProperties(p); }} />
   <CollabDialog bind:this={collabDialog} bind:open={collabOpen} bind:asking={collabAsking} bind:opening={collabOpening} bind:notice={collabNotice} bind:naming={collabNaming} view={sessionView}
     onStart={(name) => void startCollab(sessionApp, name)} onNamed={(name) => { collabNamed?.(name); collabNamed = null; }} onLeave={(c) => void leaveSession(c)} />
   <PasswordDialog

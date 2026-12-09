@@ -271,6 +271,9 @@ const ko: Messages = {
     menu: '필드',
     hint: '제목, 작성자, 파일 이름을 삽입합니다. 값이 바뀌면 필드도 바뀝니다',
     fileName: '파일 이름',
+    docProperties: "문서 속성…",
+    empty: { title: "문서에 아직 제목이 없습니다", author: "문서에 아직 작성자가 없습니다", subject: "문서에 아직 주제가 없습니다", keywords: "문서에 아직 키워드가 없습니다", description: "문서에 아직 설명이 없습니다" },
+    fillIn: "지금 입력",
   },
   coverPage: {
     title: "표지",

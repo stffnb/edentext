@@ -10,7 +10,8 @@ import { EMPTY_HF_SET } from '../../src/lib/storage/headerFooter';
 import { docxOf } from '../docxFixture';
 import { Editor, generateHTML, generateJSON } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
-import { setDocInfo } from '../../src/lib/editor/extensions/docInfoField';
+import { setDocInfo, DOC_INFO_KINDS, DOC_INFO_EMPTY_EVENT, type DocInfo } from '../../src/lib/editor/extensions/docInfoField';
+import { insertDocInfo } from '../../src/lib/components/toolbar/docInfoLabel';
 import { hasXmllint, validateOdt, validateDocx } from '../schemaValidate';
 
 type N = any;
@@ -96,6 +97,20 @@ describe('a document information field', () => {
       expect(infoOf(importDocx(await buildDocx(doc)).content)).toEqual([[kind, value]]);
       expect(infoOf(importOdt(await buildOdt(doc)).content)).toEqual([[kind, value]]);
     }
+  });
+
+  // Every kind goes in, set or not; only an unset property (never the file name) says so.
+  it.each(DOC_INFO_KINDS.flatMap((k) => [[k, ''], [k, 'Value']] as const))('inserts %s with value "%s" and notices an empty one', (kind, value) => {
+    setDocInfo({ ...Object.fromEntries(DOC_INFO_KINDS.map((k) => [k, ''])), fileName: 'a.odt', [kind]: value } as DocInfo);
+    const editor = new Editor({ extensions, content: '<p>x</p>' });
+    const told: string[] = [];
+    const on = (e: Event) => told.push((e as CustomEvent<{ kind: string }>).detail.kind);
+    window.addEventListener(DOC_INFO_EMPTY_EVENT, on);
+    insertDocInfo(editor, kind);
+    window.removeEventListener(DOC_INFO_EMPTY_EVENT, on);
+    expect(infoOf(editor.getJSON() as N).map(([k]) => k)).toEqual([kind]);
+    expect(told).toEqual(value || kind === 'fileName' ? [] : [kind]);
+    editor.destroy();
   });
 
   it('keeps a file name without its extension as such through ODT', async () => {

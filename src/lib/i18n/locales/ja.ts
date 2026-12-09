@@ -271,6 +271,9 @@ const ja: Messages = {
     menu: 'フィールド',
     hint: 'タイトル、作成者、ファイル名を挿入します。値が変わるとフィールドも変わります',
     fileName: 'ファイル名',
+    docProperties: "文書のプロパティ…",
+    empty: { title: "文書にはまだタイトルがありません", author: "文書にはまだ作成者がありません", subject: "文書にはまだ件名がありません", keywords: "文書にはまだキーワードがありません", description: "文書にはまだコメントがありません" },
+    fillIn: "今すぐ入力",
   },
   coverPage: {
     title: "表紙",

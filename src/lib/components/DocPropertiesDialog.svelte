@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { CUSTOM_PROPERTY_TYPES, EMPTY_DOC_PROPERTIES, cleanCustom, type CustomProperty, type CustomPropertyType, type DocProperties } from '../storage/docProperties';
   import type { TextStats } from '../utils/wordCount';
   import { t } from '../i18n/i18n.svelte';
@@ -6,8 +7,10 @@
   // LibreOffice's File ▸ Properties ▸ Description, Word's File ▸ Info. The values
   // travel as ODF meta.xml and DOCX docProps/core.xml.
   // `stats` is the document's count when the dialog opens (LibreOffice's Statistics tab).
-  let { open = $bindable(false), props, stats = null, onApply }: {
+  // `focus` names the property whose input gets the cursor on opening.
+  let { open = $bindable(false), props, stats = null, onApply, focus = null }: {
     open?: boolean;
+    focus?: string | null;
     props: DocProperties;
     stats?: (TextStats & { pages: number }) | null;
     onApply: (next: DocProperties) => void;
@@ -20,9 +23,14 @@
   $effect(() => {
     const el = dialogEl;
     if (!el) return;
-    if (open && !el.open) { draft = { ...props }; custom = (props.custom ?? []).map((p) => ({ ...p })); el.showModal(); }
+    if (open && !el.open) { draft = { ...props }; custom = (props.custom ?? []).map((p) => ({ ...p })); el.showModal(); focusInput(); }
     else if (!open && el.open) el.close();
   });
+
+  function focusInput() {
+    const key = untrack(() => focus);
+    if (key) queueMicrotask(() => dialogEl?.querySelector<HTMLElement>(`[data-prop="${key}"]`)?.focus());
+  }
 
   const TYPE_LABEL = (k: CustomPropertyType) => t().docProps.types[k];
 
@@ -65,13 +73,13 @@
     {#each FIELDS as f}
       <label class="row">
         <span>{f.label()}</span>
-        <input value={draft[f.key]} placeholder={'hint' in f ? f.hint() : ''} oninput={(e) => (draft[f.key] = e.currentTarget.value)} />
+        <input data-prop={f.key} value={draft[f.key]} placeholder={'hint' in f ? f.hint() : ''} oninput={(e) => (draft[f.key] = e.currentTarget.value)} />
       </label>
     {/each}
 
     <label class="row area">
       <span>{t().docProps.description}</span>
-      <textarea rows="3" value={draft.description} oninput={(e) => (draft.description = e.currentTarget.value)}></textarea>
+      <textarea data-prop="description" rows="3" value={draft.description} oninput={(e) => (draft.description = e.currentTarget.value)}></textarea>
     </label>
 
     <h3>{t().docProps.custom}</h3>

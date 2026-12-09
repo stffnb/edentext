@@ -269,6 +269,9 @@ const it: Messages = {
     menu: 'Campo',
     hint: 'Inserisci titolo, autore o nome del file; il campo si aggiorna quando cambiano',
     fileName: 'Nome del file',
+    docProperties: "Proprietà documento…",
+    empty: { title: "Il documento non ha ancora un titolo", author: "Il documento non ha ancora un autore", subject: "Il documento non ha ancora un oggetto", keywords: "Il documento non ha ancora parole chiave", description: "Il documento non ha ancora commenti" },
+    fillIn: "Inseriscilo ora",
   },
   coverPage: {
     title: "Frontespizio",
