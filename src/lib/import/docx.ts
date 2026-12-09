@@ -902,7 +902,9 @@ function mergeDropCaps(children: Element[]): Element[] {
     const frame = ppr ? fc(ppr, 'framePr') : null;
     const kind = frame?.getAttributeNS(W, 'dropCap');
     if (!frame || (kind !== 'drop' && kind !== 'margin') || next?.namespaceURI !== W || next.localName !== 'p') { out.push(el); continue; }
-    const text = Array.from(el.getElementsByTagNameNS(W, 't'), (t) => t.textContent ?? '').join('');
+    // Struck letters are the cap too: a recorded deletion does not undo the frame.
+    const shown = (p: Element) => Array.from(p.getElementsByTagNameNS(W, '*'), (t) => (t.localName === 't' || t.localName === 'delText' ? t.textContent ?? '' : '')).join('');
+    const text = shown(el);
     if (!text) { out.push(el); continue; }
     // A character style on every letter is the cap's own, unless the text it was cut from
     // goes on in it: then it is that run's style, which the letters keep.
@@ -934,7 +936,7 @@ function mergeDropCaps(children: Element[]): Element[] {
       if (!fc(nextPpr, 'pageBreakBefore')) nextPpr.appendChild(brk);
     }
     // Letters up to a space are the whole word, which a cap of letters cannot say otherwise.
-    const after = Array.from(next.getElementsByTagNameNS(W, 't'), (t) => t.textContent ?? '').join('').slice(text.length);
+    const after = shown(next).slice(text.length);
     const chars = letters(text).length;
     const space = Number(frame.getAttributeNS(W, 'hSpace'));
     const cap = normalizeDropCap({ lines: Number(frame.getAttributeNS(W, 'lines') ?? 3), length: chars > 1 && /^\s/.test(after) ? 0 : chars,

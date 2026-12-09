@@ -235,6 +235,8 @@ export function kitchenSinkDoc(): N {
       t(', Stichwort '), { type: 'indexEntry', attrs: { term: 'Unterbegriff', key1: 'Ober', key2: 'Mitte' } },
       { type: 'indexEntry', attrs: { term: 'Verweis', seeAlso: 'siehe Größe' } }]),
     p([t('Initiale vor dem Text, der daneben umbricht.')], { dropCap: { lines: 2, length: 1, distance: 0.5, style: null } }),
+    p([t('Weg ', { type: 'deletion', attrs: { id: 'rv7', author: 'Rev Autor', date: '2026-05-06T07:08:10' } }), t('gestrichenes Initialwort.')],
+      { dropCap: { lines: 2, length: 0, distance: 0, style: null } }),
     p([t('Sichtbar, '), t('verborgen', { type: 'textStyle', attrs: { hidden: true } }), t(' und wieder sichtbar.')]),
     p([t('Kontextabstand eins')], { contextualSpacing: true, spaceAfter: 12 }),
     p([t('Kontextabstand zwei')], { contextualSpacing: true, spaceBefore: 12 }),
