@@ -93,6 +93,7 @@ export function tableScalePlugin(): Plugin {
         if (!table || !wrapper) return;
         e.preventDefault();
         e.stopPropagation();
+        view.focus();
         handle.setPointerCapture(e.pointerId);
         const box = table.getBoundingClientRect();
         // The zoom scales the page: its factor turns screen px back into layout px.

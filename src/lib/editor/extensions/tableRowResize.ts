@@ -155,6 +155,8 @@ function handleMouseDown(view: EditorView, event: MouseEvent): boolean {
   win.addEventListener('mouseup', finish);
   win.addEventListener('mousemove', move);
   event.preventDefault();
+  // The press is taken from the browser, so the keys come to the text: Ctrl+Z undoes the drag.
+  view.focus();
   return true;
 }
 
