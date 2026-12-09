@@ -391,9 +391,13 @@ export function install(page) {
           else el.value = /^-?[\d.,]*$/.test(el.value) ? String((parseFloat(el.value.replace(',', '.')) || 0) + 1) : `${el.value}1`;
           el.dispatchEvent(new Event('input', { bubbles: true }));
           el.dispatchEvent(new Event('change', { bubbles: true }));
+          await tasks();
+          // The frame stays selected, so its toolbar takes the next field.
+          act.lost = !body().state.selection.node;
         };
         const r = await S.run(name, ctx, 'floating', act);
-        return { ...r, field: true, name: `${r.name} (${JSON.stringify(el.value)})` };
+        const fault = [r.fault, act.lost && 'the frame loses its selection'].filter(Boolean).join('; ');
+        return { ...r, ...(fault ? { fault } : {}), field: true, name: `${r.name} (${JSON.stringify(el.value)})` };
       },
       // The search entries to run here: those reached through a menu, on a tab shown now.
       entries(all) {

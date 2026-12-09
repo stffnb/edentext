@@ -46,7 +46,7 @@
     <label class="im-field alt" data-cmd="altText">
       <span>{t().ribbon.altText}</span>
       <input type="text" value={alt} placeholder={t().ribbon.altTextHint}
-        onchange={(e) => editor?.chain().focus().updateAttributes('image', { alt: e.currentTarget.value }).run()} />
+        onchange={(e) => editor?.chain().focus().setImageAttrs({ alt: e.currentTarget.value }).run()} />
     </label>
     <button onclick={() => { closeMenu(); openAltText(); }}><Icon name="accessibility" size={16} />{t().contextMenu.editAltText}</button>
   </IslandMenu>
