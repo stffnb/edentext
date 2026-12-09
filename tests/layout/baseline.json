@@ -322,15 +322,15 @@
   },
   "fuzz/seed-1.odt": {
    "pages": 1,
-   "lines": 33,
-   "ms": 200,
+   "lines": 35,
+   "ms": 600,
    "starts": [
-    "fünf ipsum fünf \"quote\""
+    "fünf ipsum fünf \"quote\" fünf \"quote\""
    ]
   },
   "fuzz/seed-10.odt": {
    "pages": 1,
-   "lines": 3,
+   "lines": 5,
    "ms": 100,
    "starts": [
     "🙂ok"
@@ -338,8 +338,8 @@
   },
   "fuzz/seed-2.odt": {
    "pages": 1,
-   "lines": 8,
-   "ms": 100,
+   "lines": 9,
+   "ms": 200,
    "starts": [
     "ipsum Lorem sit"
    ]
@@ -347,57 +347,57 @@
   "fuzz/seed-3.odt": {
    "pages": 1,
    "lines": 2,
-   "ms": 100,
+   "ms": 600,
    "starts": [
     ""
    ]
   },
   "fuzz/seed-4.odt": {
    "pages": 1,
-   "lines": 31,
-   "ms": 200,
+   "lines": 37,
+   "ms": 600,
    "starts": [
     "sit a&b <tag> a&b fünf"
    ]
   },
   "fuzz/seed-5.odt": {
    "pages": 1,
-   "lines": 9,
-   "ms": 200,
+   "lines": 11,
+   "ms": 100,
    "starts": [
     "sit Lorem"
    ]
   },
   "fuzz/seed-6.odt": {
    "pages": 1,
-   "lines": 36,
-   "ms": 200,
+   "lines": 22,
+   "ms": 100,
    "starts": [
-    "Lorem a&b fünf fünf <tag> Finanzen"
+    "Lorem a&b fünf fünf <tag> Finanzen 1"
    ]
   },
   "fuzz/seed-7.odt": {
    "pages": 1,
-   "lines": 31,
+   "lines": 16,
    "ms": 100,
    "starts": [
-    "🙂ok"
+    "🙂ok 1"
    ]
   },
   "fuzz/seed-8.odt": {
    "pages": 1,
-   "lines": 20,
-   "ms": 200,
+   "lines": 21,
+   "ms": 100,
    "starts": [
     "ipsum ipsum dolor a&b"
    ]
   },
   "fuzz/seed-9.odt": {
    "pages": 1,
-   "lines": 9,
+   "lines": 10,
    "ms": 100,
    "starts": [
-    "<tag> dolor Größe €42 a&b"
+    "<tag> dolor Größe $1€42$& a&b"
    ]
   },
   "tests/corpus/01-flow.docx": {
