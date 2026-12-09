@@ -345,7 +345,8 @@ export function monkeyOn(page) {
         // Its marker then reads back as the direct char the style drew, so both sides carry
         // the drawn one — the same model the kind above compares by.
         // A list drawn with bullets counts nothing, so no file keeps its start.
-        const count = eff.kind === 'bullet' ? { start: null, continueNumbering: null } : {};
+        // A sub-list counts nothing on by its attr (listStarts): no file keeps it there.
+        const count = eff.kind === 'bullet' ? { start: null, continueNumbering: null } : depth > 0 ? { continueNumbering: null } : {};
         n.attrs = { ...(n.attrs ?? {}), ...count, listStyleName: null, indent: eff.indent || null, hanging: eff.hanging,
           bulletChar: eff.kind === 'bullet' ? eff.bulletChar ?? defaultLevelBullet(depth + 1) : null };
       }

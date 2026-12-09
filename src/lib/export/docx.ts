@@ -4019,8 +4019,10 @@ function listToParagraphs(
     let numberedFirst = false, lists = 0;
     for (const child of item.content ?? []) {
       if (child.type === 'bulletList' || child.type === 'orderedList') {
-        const ref = num.forkFor(reference, depth + 1, child, cChild, style, lists++ > 0 && child.type === 'orderedList');
-        listToParagraphs(child, depth + 1, ref, indentCm, num, out, cChild, style, ref === reference ? instance : 0);
+        // An item's opening sub-list counts its level on (listStarts), whatever its start says.
+        const sub = child === item.content?.[0] && child.attrs?.start != null ? { ...child, attrs: { ...child.attrs, start: null } } : child;
+        const ref = num.forkFor(reference, depth + 1, sub, cChild, style, lists++ > 0 && child.type === 'orderedList');
+        listToParagraphs(sub, depth + 1, ref, indentCm, num, out, cChild, style, ref === reference ? instance : 0);
       } else if (child.type === 'paragraph' || child.type === 'heading') {
         if (!numberedFirst) {
           docZoneLists?.push({ reference, instance });

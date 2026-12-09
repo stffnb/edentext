@@ -269,6 +269,11 @@ describe('a list item holding more than one block', () => {
     'doc(bulletList(listItem(paragraph(text),bulletList(listItem(paragraph(text)),listItem(orderedList(listItem(paragraph(text))))))))',
     // DOCX has no item without a label: its restarting sub-list goes back on the item before.
     'doc(bulletList(listItem(paragraph(text),bulletList(listItem(paragraph(text),orderedList(listItem(paragraph(text))))))))'],
+    // Its start counts nothing there (listStarts), so neither file keeps one.
+    ['keeps an item opening with a sub-list that states a start an item of its own', [p('one'), { type: 'bulletList', content: [{ type: 'listItem', content: [p('a')] },
+      { type: 'listItem', content: [{ type: 'orderedList', attrs: { start: 5 }, content: [{ type: 'listItem', content: [p('n')] }] }] }] }],
+    'doc(bulletList(listItem(paragraph(text),bulletList(listItem(paragraph(text)),listItem(orderedList(listItem(paragraph(text))))))))',
+    'doc(bulletList(listItem(paragraph(text),bulletList(listItem(paragraph(text),orderedList(listItem(paragraph(text))))))))'],
     // A list numbering only headings is the list's, not the headings' chapter numbering.
     ['keeps a numbered list of headings alone a list', [{ type: 'orderedList', content: [{ type: 'listItem', content: [{ type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'h' }] }] }] }],
       'doc(bulletList(listItem(orderedList(listItem(heading(text))))))'],

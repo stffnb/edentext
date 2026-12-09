@@ -511,8 +511,9 @@ function splitNestedLists(node: TiptapNode): TiptapNode {
         items.push({ ...item, content: cur });
         cur = [{ type: 'paragraph', content: [{ type: 'text', text: NLI }] }];
       }
-      // An item's opening sub-list counts its level on (listStarts), whatever its start says.
-      const start = b.type === 'orderedList' && b !== item.content?.[0] && !b.attrs?.continueNumbering && typeof b.attrs?.start === 'number' ? b.attrs.start : null;
+      // An item's opening sub-list counts its level on (listStarts), whatever its start says;
+      // a sub-list's continueNumbering counts nothing on (only a top-level list's does).
+      const start = b.type === 'orderedList' && b !== item.content?.[0] && typeof b.attrs?.start === 'number' ? b.attrs.start : null;
       if (start != null) cur.push({ type: 'paragraph', content: [{ type: 'text', text: `${NLI}#${start}` }] });
       cur.push(isList(b) ? splitNestedLists(b) : b);
     }

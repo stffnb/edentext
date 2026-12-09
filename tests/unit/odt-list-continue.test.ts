@@ -49,7 +49,12 @@ describe('ODT list continuation', () => {
     const all = (n: N): number[] => (n.content ?? []).flatMap((c) => [...(c.type === 'orderedList' ? [c.attrs?.start ?? 1] : []), ...all(c)]);
     const want = [1, 7, 1, 5, 1, 2];
     expect(all(doc as N)).toEqual(want);
-    expect(all(importOdt(await buildOdt(doc)).content as N)).toEqual(want);
-    expect(all(importDocx(await buildDocx(doc)).content as N)).toEqual(want);
+    // A sub-list's continueNumbering (a sunk item keeps its list's) counts nothing on.
+    const marked = (n: N, depth = 0): N => ({ ...n, ...(n.type === 'orderedList' && depth > 1 ? { attrs: { ...n.attrs, continueNumbering: true } } : {}),
+      ...(n.content ? { content: n.content.map((c) => marked(c, depth + (c.type === 'orderedList' ? 1 : 0))) } : {}) });
+    for (const src of [doc, marked(doc as N)]) {
+      expect(all(importOdt(await buildOdt(src as never)).content as N)).toEqual(want);
+      expect(all(importDocx(await buildDocx(src as never)).content as N)).toEqual(want);
+    }
   });
 });
