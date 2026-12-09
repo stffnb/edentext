@@ -2086,7 +2086,7 @@
       await bindFile();
       documentHasFile = true;
       markSaved();
-      noticeLosses(kind, json);
+      noticeLosses(kind, json, dropped);
     } catch (err) {
       if ((err as DOMException)?.name === 'AbortError') return;
       console.error('[save] Failed to save file:', err);
@@ -2726,7 +2726,10 @@
     // Re-register the restored document's embedded fonts so it renders in the right face;
     // registering sends 'loadingdone', which Editor.svelte re-paginates on. A file opened
     // while the store was still reading has its own, and registering would replace them.
-    if (featureOn('macros')) void loadMacros().then((macros) => { docMacros ??= macros; });
+    // Only for the restored document: a file opened meanwhile has its own (or none), and
+    // another document's VBA must never ride along into its .docm.
+    const macrosEpoch = documentEpoch;
+    if (featureOn('macros')) void loadMacros().then((macros) => { if (documentEpoch === macrosEpoch) docMacros ??= macros; });
     void loadEmbeddedFonts().then((fonts) => {
       if (embeddedFonts().length) return;
       noteEmbeddedFonts(fonts.map((f) => f.family));
