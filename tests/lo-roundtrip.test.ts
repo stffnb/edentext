@@ -758,6 +758,58 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     }
   });
 
+  // Insert ▸ Chart, WordArt and Layout ▸ Group: LibreOffice re-saving our file keeps an
+  // editable chart, a warped box and a group's members. Writer groups no embedded object:
+  // its ODT keeps a grouped chart as the picture only; its DOCX keeps the chart (26.2).
+  // Two files: beside a grouped chart its DOCX writes both charts into one part (26.2).
+  it('survives a `soffice` re-save of a chart, WordArt and a group, both formats', { timeout: 240000 }, async () => {
+    const { buildDocx } = await import('../src/lib/export/docx');
+    const { importDocx } = await import('../src/lib/import/docx');
+    const { chartDataSvgUrl } = await import('../src/lib/import/chart');
+    const chart = { kind: 'bar', stacked: false, title: 'Umsatz', legend: true, categories: ['Nord', 'Süd'],
+      series: [{ name: 'Q1', color: '#4472C4', values: [4.5, -1.25] }, { name: 'Q2', color: '#ED7D31', values: [2, 3] }] };
+    const pic = (attrs: N = {}): N => ({ type: 'image', attrs: { src: chartDataSvgUrl(chart as never, 192, 144), width: 192, height: 144, alt: 'Umsatz', chart, ...attrs } });
+    const find = (n: N, type: string, out: N[] = []): N[] => {
+      if (n?.type === type) out.push(n);
+      for (const c of n?.content ?? []) find(c, type, out);
+      return out;
+    };
+    const docs: Record<string, N> = {
+      objects: { type: 'doc', content: [
+        P(null, pic()),
+        PBX({ width: 288, height: 96, fixedHeight: true, textWarp: 'textArchUp' }, P({ textAlign: 'center' }, T('Bogen', { type: 'bold' }))),
+      ] },
+      group: { type: 'doc', content: [P(null, T('Gruppe '), { type: 'frameGroup', attrs: { width: 336, height: 192 }, content: [
+        TBX({ width: 144, height: 96, wrap: 'through', inFront: true, wrapOffset: 0, wrapOffsetY: 0, fillColor: '#DDEEFF' }, P(null, T('Kasten'))),
+        pic({ wrap: 'through', inFront: true, wrapOffset: 3.81, wrapOffsetY: 1.27 }),
+      ] })] },
+    };
+    mkdirSync(RT, { recursive: true });
+    for (const [name, doc] of Object.entries(docs)) {
+      writeFileSync(`${RT}/${name}.odt`, await buildOdt(doc, margins, 'portrait'));
+      writeFileSync(`${RT}/${name}.docx`, await buildDocx(doc, margins, 'portrait'));
+    }
+    for (const ext of ['odt', 'docx'] as const) {
+      const read = (name: string) => {
+        execSync(`soffice --headless --convert-to ${ext} --outdir ${RT}/objectsout ${RT}/${name}.${ext}`, { stdio: 'pipe', timeout: 120000 });
+        const bytes = new Uint8Array(readFileSync(`${RT}/objectsout/${name}.${ext}`));
+        const res = ext === 'odt' ? importOdt(bytes) : importDocx(bytes);
+        check(`LO ${ext} ${name}: no warnings`, res.warnings.length === 0, [...res.warnings]);
+        return res.content;
+      };
+      const objects = read('objects');
+      const c = find(objects, 'image')[0]?.attrs.chart;
+      check(`LO ${ext}: the chart stays editable, its kind, rows and values kept`, c?.kind === 'bar' && JSON.stringify(c.categories) === JSON.stringify(chart.categories)
+        && JSON.stringify(c.series.map((s: N) => s.values)) === JSON.stringify(chart.series.map((s) => s.values)), c);
+      check(`LO ${ext}: the chart keeps its alt text`, find(objects, 'image')[0]?.attrs.alt === 'Umsatz', find(objects, 'image')[0]?.attrs.alt);
+      check(`LO ${ext}: the WordArt keeps its warp`, find(objects, 'textBox').some((b) => b.attrs.textWarp === 'textArchUp'));
+      const group = find(read('group'), 'frameGroup')[0];
+      const members = group ? group.content.map((m: N) => m.type) : [];
+      check(`LO ${ext}: the group keeps its box and its chart's picture`, JSON.stringify(members) === '["textBox","image"]', members);
+      if (ext === 'docx') check('LO docx: the grouped chart stays one', !!find(group, 'image')[0]?.attrs.chart);
+    }
+  });
+
   // A shape's text is drawing text to LibreOffice: a formatted link in it must keep its text.
   it('survives a `soffice` re-save of a formatted link in a shape', { timeout: 180000 }, async () => {
     const link = { type: 'link', attrs: { href: 'https://example.com' } };
