@@ -1,4 +1,5 @@
 import { docKey, docStore } from './docScope';
+import { isWordAttrs } from './docxProtection';
 
 // What the document lets a reader change (Review ▸ Restrict Editing): nothing, comments, or
 // the form controls alone. Recording changes under protection is the record lock
@@ -21,7 +22,7 @@ const KEY = docKey('edentext-edit-restriction');
 export function isRestriction(v: unknown): v is EditRestriction {
   const r = v as EditRestriction | null;
   return !!r && typeof r === 'object' && RESTRICTION_MODES.includes(r.mode)
-    && (r.key === undefined || typeof r.key === 'string') && (r.word === undefined || /^( w:\w+="[^"<]*")*$/.test(r.word));
+    && (r.key === undefined || typeof r.key === 'string') && (r.word === undefined || r.word === '' || isWordAttrs(r.word));
 }
 
 function stored(): EditRestriction | null {

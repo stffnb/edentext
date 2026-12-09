@@ -9,11 +9,17 @@ export function docxProtectionKind(attrs: string | null): string | null {
   return attrs ? /\bw:edit="([^"]*)"/.exec(attrs)?.[1] ?? 'none' : null;
 }
 
+/** Whether `v` is w:documentProtection attributes as written: each value escaped, so it goes
+ *  back into settings.xml as it is (a bare `&` or `<` from a crafted file would break it). */
+export function isWordAttrs(v: string): boolean {
+  return /^( w:\w+="(?:[^"<&]|&(?:amp|quot|lt|gt|apos|#\d+|#x[\da-fA-F]+);)*")+$/.test(v);
+}
+
 const KEY = docKey('edentext-docx-protection');
 
 export function loadDocxProtection(): string | null {
   const v = docStore.getItem(KEY);
-  return v && /^( w:[\w]+="[^"<]*")+$/.test(v) ? v : null;
+  return v && isWordAttrs(v) ? v : null;
 }
 
 export function saveDocxProtection(attrs: string | null): void {

@@ -8,7 +8,8 @@ import { importOdt } from '../../src/lib/import/odt';
 import { importDocx } from '../../src/lib/import/docx';
 import { extensions } from '../../src/lib/editor/extensions';
 import { RESTRICTION_BYPASS, controlPositions, stepToControl } from '../../src/lib/editor/extensions/editRestriction';
-import { setEditRestriction, type EditRestriction } from '../../src/lib/storage/editRestriction.svelte';
+import { isRestriction, setEditRestriction, type EditRestriction } from '../../src/lib/storage/editRestriction.svelte';
+import { recordKeyMatches } from '../../src/lib/crypto/protect';
 import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
 import { revisions } from '../../src/lib/editor/extensions/trackChanges';
 
@@ -72,6 +73,21 @@ describe('Restrict Editing round trip', () => {
       expect(r.recordLock ? r.recordLock.word : null).toBe(lock ? lock.word : null);
       expect(r.docxProtection).toBeFalsy();
     }
+  });
+
+  // A damaged or crafted settings.xml: the document opens, nothing unescaped reaches a DOCX.
+  it('opens an ODT with a broken key or hash, and writes a well-formed DOCX from it', async () => {
+    const plain = await (buildOdt as N)(doc);
+    const files = unzipSync(plain);
+    const item = (n: string, v: string) => `<config:config-item config:name="${n}" config:type="string">${v}</config:config-item>`;
+    files['settings.xml'] = strToU8(strFromU8(files['settings.xml']).replace('</office:settings>',
+      `<config:config-item-set config:name="ooo:configuration-settings">${item('RedlineProtectionKey', '!!notbase64!!')}${item('EdentextRecordLockWord', ' w:hash=&quot;a&amp;b&quot;')}${item('EdentextEditRestriction', 'comments')}${item('EdentextEditRestrictionKey', 'a&lt;b')}${item('EdentextEditRestrictionWord', ' w:hash=&quot;x&amp;y&quot;')}</config:config-item-set></office:settings>`));
+    const r: N = importOdt(zipSync(files));
+    expect(r.editRestriction).toEqual({ mode: 'comments' });
+    expect(r.recordLock?.word).toBeUndefined();
+    expect(isRestriction({ mode: 'forms', word: ' w:hash="a&b"' })).toBe(false);
+    expect(isRestriction({ mode: 'forms', word: ' w:hash="a&amp;b"' })).toBe(true);
+    expect(await recordKeyMatches('!!', 'x')).toBe(false);
   });
 
   // LibreOffice's own forms of two of the modes (probed: its reading of a DOCX's).

@@ -50,6 +50,7 @@ import type { RecordLock } from '../storage/trackChanges.svelte';
 import type { EditRestriction, RestrictionMode } from '../storage/editRestriction.svelte';
 import type { SpacingModel } from '../storage/spacingModel';
 import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
+import { isWordAttrs } from '../storage/docxProtection';
 import { languageFromOdf, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
 import { hfIsEmpty, type HfDistances, type HfDoc, type HfFrame, type HfFrames, type HfSet, type HfZoneKey } from '../storage/headerFooter';
 import { NOTE_FONT_SIZE_PT, NOTE_INDENT_CM, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
@@ -3200,9 +3201,12 @@ function odfRecordLock(files: Record<string, Uint8Array>): RecordLock | null {
   const xml = files['settings.xml'] ? strFromU8(files['settings.xml']) : '';
   const key = /RedlineProtectionKey"[^>]*>([^<]+)</.exec(xml)?.[1];
   const word = /EdentextRecordLockWord"[^>]*>([^<]+)</.exec(xml)?.[1]?.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
-  const own = word && /^( w:\w+="[^"<]*")+$/.test(word) ? { word } : {};
+  const own = word && isWordAttrs(word) ? { word } : {};
   if (!key) return word ? own : null;
-  return atob(key).length >= 20 ? { key, ...own } : own;
+  // A key that is no base64 (a damaged or crafted file) is none: the document still opens.
+  let bytes = 0;
+  try { bytes = atob(key).length; } catch { /* not base64 */ }
+  return bytes >= 20 ? { key, ...own } : own;
 }
 
 // Our own items name the mode and its password; else LibreOffice's form protection and
@@ -3214,9 +3218,9 @@ function odfEditRestriction(files: Record<string, Uint8Array>): EditRestriction 
   const mode = (own && ['readOnly', 'comments', 'forms'].includes(own) ? own
     : item('ProtectForm') === 'true' ? 'forms' : item('LoadReadonly') === 'true' ? 'readOnly' : null) as RestrictionMode | null;
   if (!mode) return null;
-  const key = item('EdentextEditRestrictionKey');
+  const key = item('EdentextEditRestrictionKey')?.match(/^[A-Za-z0-9+/]+=*$/)?.[0];
   const word = item('EdentextEditRestrictionWord')?.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
-  return { mode, ...(key ? { key } : {}), ...(word && /^( w:\w+="[^"<]*")+$/.test(word) ? { word } : {}) };
+  return { mode, ...(key ? { key } : {}), ...(word && isWordAttrs(word) ? { word } : {}) };
 }
 
 // Whether the document records revisions: the registry's own flag, which ODF defaults

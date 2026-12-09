@@ -90,7 +90,9 @@ export async function recordKey(password: string): Promise<string> {
 
 /** Whether `password` opens `key`; a key of 20 bytes is an older file's SHA-1, in one of three spellings. */
 export async function recordKeyMatches(key: string, password: string): Promise<boolean> {
-  if (atob(key).length !== 20) return key === await recordKey(password);
+  let raw: string;
+  try { raw = atob(key); } catch { return false; }
+  if (raw.length !== 20) return key === await recordKey(password);
   const { sha1 } = await import('@noble/hashes/legacy.js');
   const utf16 = (high: number) => Uint8Array.from([...Array(password.length).keys()].flatMap((i) => {
     const unit = password.charCodeAt(i);
