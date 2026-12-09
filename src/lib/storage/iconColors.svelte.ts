@@ -27,7 +27,8 @@ export function setIconColors(mode: IconColorMode): void {
 
 export function applyIconColors(): void {
   const root = document.documentElement;
-  const mode = iconColors();
+  // 'plain' is the look before the accents: plain glyphs, the text-effects letter in the accent.
+  const mode = featureOn('iconAccents') ? current : 'plain';
   if (mode === 'colorful') root.removeAttribute('data-icon-colors');
   else root.setAttribute('data-icon-colors', mode);
 }

@@ -49,7 +49,7 @@ describe('hidden features', () => {
     expect(textFormatOf(unsupportedType(txtBytes, 'notes.txt'))).toBeNull();
     setIconColors('accent');
     expect(iconColors()).toBe('monochrome');
-    expect(document.documentElement.dataset.iconColors).toBe('monochrome');
+    expect(document.documentElement.dataset.iconColors).toBe('plain');
   });
 
   it('offers them all with the override', () => {

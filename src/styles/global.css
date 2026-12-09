@@ -598,9 +598,10 @@ html[dir='rtl'] .icon-flip .icon-keep { transform: scaleX(-1); transform-box: fi
 .tint-f { fill: var(--tint, currentColor); }
 .tint-w { fill: var(--tint, currentColor); fill-opacity: 0.3; }
 [data-icon-colors='accent'] :is(.tint-s, .tint-f, .tint-w) { --tint: var(--w-accent); }
-[data-icon-colors='monochrome'] :is(.tint-s, .tint-f, .tint-w),
+[data-icon-colors='plain'] { --fx-icon-line: var(--w-accent); }
+:is([data-icon-colors='monochrome'], [data-icon-colors='plain']) :is(.tint-s, .tint-f, .tint-w),
 :is(:disabled, button.active:not(.rb)) :is(.tint-s, .tint-f, .tint-w) { --tint: currentColor; }
-:is([data-icon-colors='monochrome'], :disabled, button.active:not(.rb)) .tint-w { fill: none; }
+:is([data-icon-colors='monochrome'], [data-icon-colors='plain'], :disabled, button.active:not(.rb)) .tint-w { fill: none; }
 @media (forced-colors: active) {
   :root :is(.tint-s, .tint-f) { --tint: currentColor; }
   .tint-w { fill: none; }
