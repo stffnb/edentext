@@ -248,6 +248,17 @@ export function toDateValue(d: Date): string {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
 }
 
+/** Edit Field's result on a date field's attrs: null where format and fixed state are
+ *  unchanged (OK then changes nothing), else the new attrs; a field made fixed or left
+ *  fixed keeps its moment, any other edit takes `now`. */
+export function editedDateField(attrs: Record<string, unknown>, format: string, auto: boolean, now: Date): Record<string, unknown> | null {
+  const fmt = findFormat(format);
+  if (!fmt) return null;
+  if (fmt.key === findFormat(String(attrs.format))?.key && !auto === !!attrs.fixed) return null;
+  const keep = !auto && attrs.fixed && attrs.value;
+  return { ...attrs, kind: fmt.kind, format: fmt.key, fixed: !auto, value: keep ? attrs.value : toDateValue(now) };
+}
+
 // --- ODF number style --------------------------------------------------------
 
 function escNumberText(s: string): string {

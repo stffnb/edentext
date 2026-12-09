@@ -5,7 +5,7 @@ import { formatDecimal, parseDecimal } from '../../src/lib/i18n/number';
 import { unzipSync, strFromU8 } from 'fflate';
 import { importDocx } from '../../src/lib/import/docx';
 import { buildDocx } from '../../src/lib/export/docx';
-import { findFormat, renderFormat, docxPicture, defaultDateFormat, dateFormatsFor, timeFormatsFor, localeTag, DEFAULT_DATE_FORMAT } from '../../src/lib/utils/dateTime';
+import { findFormat, renderFormat, docxPicture, defaultDateFormat, dateFormatsFor, timeFormatsFor, localeTag, DEFAULT_DATE_FORMAT, editedDateField } from '../../src/lib/utils/dateTime';
 import { docxOf } from '../docxFixture';
 
 const BODY = `<w:p>
@@ -103,5 +103,20 @@ describe('measurements in the UI language', () => {
     expect(formatDecimal(0.5, 2, 'ar')).toBe('0.5');
     expect(formatDecimal(1234.5, 2, 'fr')).toBe('1234,5');
     expect(['1,25', '1.25', '1٫25', ' 1,25 ', '١٫٢٥', '۱,۲۵'].map(parseDecimal)).toEqual([1.25, 1.25, 1.25, 1.25, 1.25, 1.25]);
+  });
+});
+
+describe('Edit Field on a date', () => {
+  const key = dateFormatsFor('en')[0].key, other = dateFormatsFor('en')[1].key;
+  const now = new Date(2030, 0, 2, 3, 4, 5);
+  it('changes nothing on OK without an edit, and applies a real one', () => {
+    for (const fixed of [true, false]) {
+      const attrs = { kind: 'date', format: key, fixed, value: '2020-05-06T07:08:09' };
+      expect(editedDateField(attrs, key, !fixed, now)).toBeNull();
+      expect(editedDateField(attrs, other, !fixed, now)?.format).toBe(other);
+      expect(editedDateField(attrs, key, fixed, now)?.fixed).toBe(!fixed);
+    }
+    // A fixed field keeps its moment through a format change.
+    expect(editedDateField({ kind: 'date', format: key, fixed: true, value: '2020-05-06T07:08:09' }, other, false, now)?.value).toBe('2020-05-06T07:08:09');
   });
 });

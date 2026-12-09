@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Editor } from '@tiptap/core';
-  import { dateFormatsFor, timeFormatsFor, findFormat, renderFormat, localeTag, toDateValue } from '../utils/dateTime';
+  import { dateFormatsFor, timeFormatsFor, findFormat, renderFormat, localeTag, editedDateField } from '../utils/dateTime';
   import { t, locale } from '../i18n/i18n.svelte';
 
   // Edit Field on a date or time: its format (a date one or a time one) and whether it
@@ -36,17 +36,13 @@
   };
 
   function apply() {
-    const fmt = findFormat(format);
-    if (!editor || pos === null || !fmt) return;
+    if (!editor || pos === null) return;
+    const node = editor.state.doc.nodeAt(pos);
+    // Nothing changed: OK acts as Cancel, so the document and its history stay alone.
+    const attrs = node?.type.name === 'dateTimeField' ? editedDateField(node.attrs, format, auto, new Date()) : null;
     const at = pos;
-    editor.chain().focus().command(({ tr }) => {
-      const node = tr.doc.nodeAt(at);
-      if (node?.type.name !== 'dateTimeField') return false;
-      // A field made fixed keeps the moment it shows now.
-      const keep = !auto && node.attrs.fixed && value;
-      tr.setNodeMarkup(at, undefined, { ...node.attrs, kind: fmt.kind, format: fmt.key, fixed: !auto, value: keep ? value : toDateValue(new Date()) });
-      return true;
-    }).run();
+    if (attrs) editor.chain().focus().command(({ tr }) => { tr.setNodeMarkup(at, undefined, attrs); return true; }).run();
+    else editor.commands.focus();
     open = false;
   }
 </script>
