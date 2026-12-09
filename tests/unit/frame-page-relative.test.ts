@@ -68,6 +68,33 @@ describe('a picture anchored to its page', () => {
   });
 });
 
+// Every reference the Position menu offers, negative offsets included, survives both formats
+// on a picture and a box alike; a page anchor past page 1 only ODF can state.
+describe.each([
+  ['ODF', async (d: N) => importOdt(await buildOdt(d)).content as N],
+  ['DOCX', async (d: N) => importDocx(await buildDocx(d)).content as N],
+])('position fields through %s', (format, trip) => {
+  const place = (attrs: N): N => ({ type: 'doc', content: [{ type: 'paragraph', content: [
+    { type: 'text', text: 'Body' },
+    { type: 'image', attrs: { src: PNG, width: 100, height: 50, wrap: 'through', inFront: true, ...attrs } },
+    { type: 'textBox', attrs: { width: 100, height: 50, wrap: 'through', inFront: true, ...attrs }, content: [{ type: 'paragraph' }] },
+  ] }] });
+  it.each([
+    ['paragraph', { wrapOffset: -1.25, wrapOffsetY: -0.5 }],
+    ['margin', { wrapFromBody: true, wrapOffset: 2.5, wrapOffsetY: 3.75 }],
+    ['page', { wrapFromPage: true, wrapOffset: -0.5, wrapOffsetY: 26 }],
+  ])('from the %s', async (_, attrs) => {
+    const back = await trip(place(attrs));
+    for (const type of ['image', 'textBox']) expect(find(back, type).attrs, type).toMatchObject(attrs);
+  });
+  it.skipIf(format === 'DOCX')('on page 2', async () => {
+    const d = place({ wrapOffset: 4, wrapOffsetY: 6, anchorPage: 2 });
+    d.content[0].content.splice(2, 1);
+    const a = find(await trip(d), 'image').attrs;
+    expect([a.anchorPage, a.wrapOffset.toFixed(3), a.wrapOffsetY.toFixed(3)]).toEqual([2, '4.000', '6.000']);
+  });
+});
+
 // LibreOffice lays a floating frame that only states fo:min-width at the width its anchor
 // leaves it; as a character it stays at its minimum.
 describe('a text box that grows with its text', () => {
