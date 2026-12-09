@@ -75,9 +75,10 @@
     }
   }
 
-  // Opened from its arrow the list has no focus inside: Escape anywhere closes it.
+  // Opened from its arrow the field has no focus: Escape anywhere closes the list, the
+  // arrow focused too (Firefox and Safari focus a clicked button on some systems).
   function onWindowKey(e: KeyboardEvent) {
-    if (e.key === 'Escape' && open && !box?.parentElement?.contains(document.activeElement)) open = false;
+    if (e.key === 'Escape' && open && document.activeElement !== box?.querySelector('input')) open = false;
   }
 
   function clickOutside(node: HTMLElement) {
