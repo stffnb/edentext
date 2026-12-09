@@ -221,6 +221,18 @@ export function matchesEvent(e: KeyboardEvent, combo: string): boolean {
   return e.key.toLowerCase() === key.toLowerCase();
 }
 
+// Undo/redo while the focus is on the chrome (a ribbon tab, a button, a menu), which the
+// editors' keymaps never see. A text field keeps its own undo; a key inside an editor is its own.
+type KeyTarget = { isContentEditable?: boolean; tagName?: string; closest?(sel: string): unknown } | null;
+export function chromeHistoryKey(e: KeyboardEvent, target: KeyTarget): 'undo' | 'redo' | null {
+  const dir = matchesEvent(e, 'Mod-z') ? 'undo'
+    : matchesEvent(e, 'Mod-Shift-z') || matchesEvent(e, 'Mod-y') ? 'redo' : null;
+  if (!dir || !target) return dir;
+  if (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName ?? '')) return null;
+  if (target.closest?.('.ProseMirror, [contenteditable]:not([contenteditable="false"])')) return null;
+  return dir;
+}
+
 // One spelling per key press on one platform: Mod is Command on a Mac and Ctrl elsewhere.
 function canonical(combo: string, mac: boolean): string {
   const parts = combo.split(/-(?!$)/);

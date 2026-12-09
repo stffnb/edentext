@@ -158,7 +158,7 @@
   import { fnv1a } from './lib/utils/hash';
   import { ltrIsland } from './lib/i18n/shortcut';
   import { overwriteOn, setOverwrite } from './lib/editor/overwrite.svelte';
-  import { matchesEvent, shortcut, shortcutHint, type ShortcutId } from './lib/editor/shortcuts';
+  import { chromeHistoryKey, matchesEvent, shortcut, shortcutHint, type ShortcutId } from './lib/editor/shortcuts';
   import { localizeImportMessage } from './lib/i18n/importMessages';
   import type { TextFormat } from './lib/import/textFormats';
   import { unsupportedType, unsupportedError, textFormatOf, openAccept, isDocumentFile, isPictureFile } from './lib/import/fileType';
@@ -2779,6 +2779,14 @@
         return;
       }
       if (e.defaultPrevented) return;
+      // Focus on the chrome: undo/redo reach the active editor (body or open zone), not behind a dialog.
+      const history = chromeHistoryKey(e, e.target instanceof Element ? e.target as HTMLElement : null);
+      if (history && activeEditor && !document.querySelector('dialog[open]')) {
+        e.preventDefault();
+        const chain = (activeEditor as Editor).chain().focus();
+        (history === 'undo' ? chain.undo() : chain.redo()).run();
+        return;
+      }
       // Drafting needs the body editor; without the assistant the key is the browser's.
       if (dictationAvailable() && matchesEvent(e, shortcut('dictate'))) {
         e.preventDefault();

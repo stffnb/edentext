@@ -61,6 +61,7 @@ the tooltips (via `withShortcut`, which localizes Ctrl/Shift/Alt and swaps in ‚å
   collides with zoom; formatting marks use LO's `Ctrl+F10` (Word's `Ctrl+Shift+8` is
   TipTap's bullet list). Save As is Word's F12. What the browser keeps (`Ctrl+N/T/W`), the
   overview, repeat (F4), F6/F10 and F7 are in `docs/architecture/keyboard.md`.
+- Undo/redo with the focus on the chrome (ribbon, toolbar, menu): `chromeHistoryKey` lets the window handler run them on the active editor; text fields and editors keep their own.
 - `updateFields` is F9 in both word processors: every index, cross-reference and automatic date/time (`extensions/updateFields.ts`); `fieldCodes` is Word's Alt+F9 (`extensions/fieldCodes.ts`).
 - `changeCase` is Word's Shift+F3 (`changeCase.ts`), so find previous is Ctrl/Cmd+Shift+G, beside Shift+Enter in the find bar.
 - `recordChanges` is LibreOffice's Ctrl+Shift+C; Word's Ctrl+Shift+E is TipTap's centring.

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  DEFAULT_SHORTCUTS, SHORTCUT_IDS, comboFromEvent, defaultShortcuts, matchesEvent, shortcut, shortcutConflict, shortcutHint, withSwap,
+  DEFAULT_SHORTCUTS, SHORTCUT_IDS, chromeHistoryKey, comboFromEvent, defaultShortcuts, matchesEvent, shortcut, shortcutConflict, shortcutHint, withSwap,
 } from '../../src/lib/editor/shortcuts';
 import { reloadShortcutOverrides, setShortcutOverrides } from '../../src/lib/storage/shortcuts.svelte';
 import { open, select } from '../trackChangesCases';
@@ -207,6 +207,26 @@ describe('text direction chord', () => {
 function press(init: KeyboardEventInit): KeyboardEvent {
   return new KeyboardEvent('keydown', init);
 }
+
+describe('undo and redo from the chrome', () => {
+  it('reaches the editor from a button, never from a text field or an editor', () => {
+    const div = document.createElement('div');
+    div.className = 'ProseMirror';
+    div.setAttribute('contenteditable', 'true');
+    const inEditor = div.appendChild(document.createElement('span'));
+    const targets: [Element, boolean][] = [
+      [document.createElement('button'), true], [document.createElement('input'), false],
+      [document.createElement('textarea'), false], [document.createElement('select'), false], [inEditor, false],
+    ];
+    for (const [el, routed] of targets) {
+      const t = el as HTMLElement;
+      expect(chromeHistoryKey(press({ key: 'z', ctrlKey: true }), t)).toBe(routed ? 'undo' : null);
+      expect(chromeHistoryKey(press({ key: 'Z', ctrlKey: true, shiftKey: true }), t)).toBe(routed ? 'redo' : null);
+      expect(chromeHistoryKey(press({ key: 'y', ctrlKey: true }), t)).toBe(routed ? 'redo' : null);
+      expect(chromeHistoryKey(press({ key: 'z' }), t)).toBe(null);
+    }
+  });
+});
 
 describe('matchesEvent', () => {
   it('requires every modifier to agree', () => {
