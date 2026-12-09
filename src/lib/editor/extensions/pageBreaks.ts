@@ -1137,10 +1137,24 @@ export const PageBreaks = Extension.create({
           // them puts every widget one position off and the view tears them all down.
           if (tr.docChanged) {
             let dropped = false;
+            let lost = false;
             const mapping = decoMapping(tr);
             const mapped = decorations.map(mapping, tr.doc,
-              { onRemove: (spec) => { dropped ||= isRepairable(spec); } });
-            decorations = dropped ? repairDecos(decorations, mapped, tr, mapping) : mapped;
+              { onRemove: (spec) => { if (isRepairable(spec)) dropped = true; else lost = true; } });
+            if (dropped) {
+              const spacers = (set: DecorationSet) => set.find(undefined, undefined, (spec) => spec.spacer !== undefined).length;
+              const repaired = repairDecos(decorations, mapped, tr, mapping);
+              lost ||= spacers(repaired) < spacers(decorations);
+              decorations = repaired;
+            } else decorations = mapped;
+            // A spacer the mapping took for good (the whole document replaced, the text
+            // around a line break) leaves the decorations short of the layout last placed:
+            // a pass finding that layout again must place it, not take it as standing.
+            if (lost) {
+              lastPlacementsKey = '';
+              seenLayouts = new Map();
+              cycleKept = null;
+            }
           }
           const force = !!tr.getMeta(FORCE_PAGE_RECALC);
           const answered = force && !!tr.getMeta(LAYOUT_ANSWER);
