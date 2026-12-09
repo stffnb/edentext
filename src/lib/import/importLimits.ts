@@ -96,7 +96,8 @@ export function parseImportXml(xml: string, format: 'odt' | 'docx'): Document {
     let end: RegExpExecArray | null;
     while ((end = TAG_END.exec(xml)) && end[0] !== '>');
     const close = end ? end.index : -1;
-    if (close < 0 || ++nodes > IMPORT_LIMITS.xmlNodes || ++depth > IMPORT_LIMITS.xmlDepth) {
+    if (close < 0) throw new Error(en.importError[`${format}Malformed` as const]);
+    if (++nodes > IMPORT_LIMITS.xmlNodes || ++depth > IMPORT_LIMITS.xmlDepth) {
       throw new Error(en.importError[`${format}TooComplex` as const]);
     }
     if (xml[close - 1] === '/') depth--;
