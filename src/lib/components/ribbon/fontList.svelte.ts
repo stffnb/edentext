@@ -118,7 +118,7 @@ const CJK_FONT_LABELS: Record<string, Partial<Record<LabelLocale, string>>> = {
 
 // Whether picking the font sets the asian half of the pair, as Word decides by the font's
 // own script. Known faces, a name written in CJK, or a region tag (Noto Sans CJK SC,
-// Source Han Serif JP). ponytail: a CJK face named otherwise lands in the western slot.
+// Source Han Serif JP). A CJK face named otherwise lands in the western slot.
 export function isAsianFont(family: string): boolean {
   return family in CJK_FONT_LABELS
     || /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}]|\b(CJK|SC|TC|HK|JP|KR)\b/u.test(family);

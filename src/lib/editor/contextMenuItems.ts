@@ -69,7 +69,7 @@ export interface GrammarSection {
 
 // Cut/copy go through execCommand so ProseMirror's own copy handler builds the
 // clipboard payload (HTML + its slice metadata) — formatting survives.
-// ponytail: deprecated but the only route to that payload; revisit if a browser drops it.
+// Deprecated but the only route to that payload; revisit if a browser drops it.
 export function clipboardCommand(editor: Editor, command: 'cut' | 'copy') {
   editor.view.focus();
   document.execCommand(command);

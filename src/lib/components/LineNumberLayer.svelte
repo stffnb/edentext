@@ -7,7 +7,7 @@
   // every line has to be measured: a Range over each block yields one client rect per
   // run per line, and rects merged by vertical overlap are the lines.
   //
-  // ponytail: measures every block in the document on each settle. Fine while numbering
+  // Measures every block in the document on each settle. Fine while numbering
   // is on and the document is ordinary; a 400-page one would want a windowed pass keyed
   // to a running count per page.
   let { editor, tick, lineNumbering, pageBoxes, marginsAt }: {

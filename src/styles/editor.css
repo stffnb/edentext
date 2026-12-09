@@ -1711,7 +1711,7 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 
 /* Word measures a cell's margin from the grid line, and the border takes nothing from the
    text (its PDF centres a line in exactly width − margins); the collapsed border puts half
-   a painted pixel inside each side that draws one. ponytail: assumes 1px lines, a thick
+   a painted pixel inside each side that draws one. Assumes 1px lines, a thick
    one still costs, and reads the cell's own side, not the facing one. */
 .paper[data-spacing-model='max'] .tiptap :is(td, th) {
   --cell-trim-l: 0.5px;

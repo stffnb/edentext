@@ -65,7 +65,7 @@ let inUse = false;
 
 // The store is shared across this browser's documents, so a key may only go when no
 // stored document names it any more. A list per document would go stale for every one
-// no tab has opened since; ponytail: a regex over localStorage on each debounced save.
+// no tab has opened since; a regex over localStorage on each debounced save.
 function referenced(): Set<string> {
   const out = new Set<string>();
   for (let i = 0; i < localStorage.length; i++) {

@@ -6,7 +6,7 @@ import { collabKey, embedded } from '../embed/mode';
 // the bare key names every earlier version wrote.
 
 // Duplicating a tab copies its sessionStorage, so the copy lands on the same document.
-// ponytail: telling a duplicate from a reload needs the navigation type — worth
+// Telling a duplicate from a reload needs the navigation type — worth
 // measuring per browser before anything relies on it.
 const TAB_KEY = 'edentext-tab-doc';
 // One marker per document: epoch ms while a tab holds it, the same stamp negated once

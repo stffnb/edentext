@@ -218,7 +218,7 @@ export async function encryptOoxml(bytes: Uint8Array, password: string): Promise
   view.setUint16(2, 4, true); // minor
   view.setUint32(4, 0x40, true);
 
-  // ponytail: no \x06DataSpaces streams — LibreOffice writes none either and its files
+  // No \x06DataSpaces streams — LibreOffice writes none either and its files
   // open elsewhere; add them if a reader ever refuses ours.
   return writeCfb([
     [INFO, concat(header, new TextEncoder().encode(info))],

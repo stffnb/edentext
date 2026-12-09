@@ -1336,7 +1336,7 @@ const emuOf = (cm: number) => Math.round(cm * 360000);
 
 // A run-through frame with no x or alignment stands at its paragraph's text edge, which
 // DOCX can only name as an x from the column: the paragraph's own left indent (cm).
-// ponytail: direct cm indent only; list levels and style indents stay at the column edge.
+// Direct cm indent only; list levels and style indents stay at the column edge.
 const isThroughDefault = (n: TiptapNode) => (n.type === 'image' || n.type === 'textBox') && n.attrs?.wrap === 'through'
   && typeof n.attrs.wrapOffset !== 'number' && !n.attrs.wrapAlign && !n.attrs.wrapFromPage && !n.attrs.wrapFromBody && typeof n.attrs.anchorPage !== 'number';
 function throughAtIndent(node: TiptapNode): TiptapNode {

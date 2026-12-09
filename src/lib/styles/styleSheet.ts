@@ -486,7 +486,7 @@ export function naturalLineDeclarations(family: string, always = false): string[
 
 // Any other installed family: Chromium's `line-height: normal` (hhea), Word's win line where
 // they agree; a missing family measures as its fallback and keeps the default.
-// ponytail: cached once, so a face registered later (embedded, on reload) keeps the fallback's.
+// Cached once, so a face registered later (embedded, on reload) keeps the fallback's.
 const measured = new Map<string, number>();
 function measuredLine(name: string): number {
   if (typeof document === 'undefined' || !document.body) return 0;

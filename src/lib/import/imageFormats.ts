@@ -49,7 +49,7 @@ function sniffImageMime(bytes: Uint8Array): string | null {
 // A picture's own size in cm, what ODF's fo:clip lengths are measured against: a bitmap's
 // pixels at the resolution it states (PNG pHYs, JPEG JFIF), 96dpi where it states none; a
 // metafile's frame (EMF rclFrame, 0.01mm; a placeable WMF's box); an SVG's width and height, CSS px at 96dpi.
-// ponytail: LibreOffice takes the screen's resolution there (128dpi probed on macOS).
+// LibreOffice takes the screen's resolution there (128dpi probed on macOS).
 export function imageSizeCm(b: Uint8Array): { w: number; h: number } | null {
   const u16 = (i: number) => (b[i] << 8) | b[i + 1];
   const u32 = (i: number) => ((b[i] << 24) >>> 0) + (b[i + 1] << 16) + (b[i + 2] << 8) + b[i + 3];

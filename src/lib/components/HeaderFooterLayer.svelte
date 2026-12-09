@@ -500,7 +500,7 @@
 
   // The body text a header's frames set against it keep clear: down to the frame's
   // bottom, unless LibreOffice would wrap the text beside it — it leaves a gap under
-  // 2cm empty ("optimal" wrap). ponytail: the lines a deeper frame leaves above it are
+  // 2cm empty ("optimal" wrap). The lines a deeper frame leaves above it are
   // pushed down too; place them above once a document needs it.
   const WRAP_ROOM_PX = cmToPx(2);
   function intrusion(box: HTMLElement | undefined): number {

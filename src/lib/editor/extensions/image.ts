@@ -945,7 +945,7 @@ export const Image = Node.create({
       h ? `height:${h}px` : '',
       rot || flip ? `transform:${[rot ? `rotate(${rot}deg)` : '', flip].filter(Boolean).join(' ')}` : '',
       va ? `vertical-align:${va}` : '',
-      // ponytail: object-view-box is Chromium's; the node view clips with a box instead.
+      // object-view-box is Chromium's; the node view clips with a box instead.
       crop ? `object-view-box:inset(${crop.t * 100}% ${crop.r * 100}% ${crop.b * 100}% ${crop.l * 100}%)` : '',
       ...pictureLookStyle(node.attrs),
     ].filter(Boolean).join(';');

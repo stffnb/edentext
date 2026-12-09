@@ -408,7 +408,7 @@ function score(q: string, text: string): number {
 }
 
 // The English label also matches, so "table" works under every UI language.
-// ponytail: no typo tolerance or per-locale synonyms; add them when searches miss.
+// No typo tolerance or per-locale synonyms; add them when searches miss.
 export function searchCommands(query: string, cmds: RibbonCommand[], m: Messages, recent: string[], limit = 8): RibbonCommand[] {
   const q = norm(query.trim());
   if (!q) return recent.map((id) => cmds.find((cmd) => cmd.id === id)).filter((cmd) => !!cmd).slice(0, limit);

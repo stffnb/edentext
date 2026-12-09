@@ -714,7 +714,7 @@ export const ColumnsFlow = Extension.create({
               writingEnd(prevState) !== writingEnd(editorView.state)
             ) {
               passes = 0; // fresh budget per external change
-              // ponytail: the positions go stale as other fragments move, so a boundary
+              // The positions go stale as other fragments move, so a boundary
               // can stay split until the next external change; map them through the
               // transactions if a fragment is ever left visibly short.
               splitAt.clear();

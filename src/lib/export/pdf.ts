@@ -1023,7 +1023,7 @@ function cssStr(t: string): string {
 // HfDoc → a CSS `content` value + alignment, mapping page-field atoms to
 // counter(page)/counter(pages); its text blocks, lists and cells included, follow one
 // another as its line breaks do. Returns null for an empty zone.
-// ponytail: text only — pictures, tables and frames reach print through the raster path;
+// Text only — pictures, tables and frames reach print through the raster path;
 // build them here once someone needs a letterhead in the vector PDF.
 function hfContent(doc: HfDoc): { content: string; align: 'left' | 'center' | 'right' } | null {
   if (hfIsEmpty(doc)) return null;

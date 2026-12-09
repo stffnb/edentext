@@ -2072,7 +2072,7 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
   let tabPosCm = lengthToCm(stop?.getAttributeNS(NS.style, 'position'))
     ?? [...styled].reverse().find(t => t.align === 'right')?.pos ?? null;
   // A stop at the column's end is the attr's own default (null = the text width).
-  // ponytail: the entry styles are one set per document, so an index in a section of other
+  // The entry styles are one set per document, so an index in a section of other
   // margins carries the document's stop; per-index entry styles would name its own.
   const atEnd = (w: number) => tabPosCm != null && Math.abs(tabPosCm - w) < 0.05;
   if (atEnd(ctx.contentWidthCm) || atEnd(ctx.docContentWidthCm)) tabPosCm = null;

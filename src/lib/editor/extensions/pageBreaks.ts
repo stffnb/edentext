@@ -2005,7 +2005,7 @@ export const PageBreaks = Extension.create({
                 // The setting reaches this through editor.css, which takes a collected
                 // footnote out of `position: absolute` — the note's own box is the truth.
                 if (getComputedStyle(child).position === 'absolute') continue;
-                // ponytail: one page for the collected notes, in anchor order. LibreOffice
+                // One page for the collected notes, in anchor order. LibreOffice
                 // groups the classes onto a page each, which needs a section order that
                 // isn't the anchor order the exports read.
                 leaves.push({
@@ -3041,7 +3041,7 @@ export const PageBreaks = Extension.create({
               if (!page) continue;
               out.set(page, (out.get(page) ?? 0) + note.height);
             }
-            // ponytail: a note is never split across pages — a page whose notes outgrow
+            // A note is never split across pages — a page whose notes outgrow
             // its content area keeps one line of body text and overflows. Splitting the
             // note, as LibreOffice does, is the upgrade path.
             for (const [page, sum] of out) out.set(page, Math.min(sum + sepSpace, CONTENT_HEIGHT - 1));

@@ -80,7 +80,7 @@ function load(): Promise<Linter | null> {
           l.setup(),
           new Promise<never>((_, reject) => {
             worker.addEventListener('error', (e) => reject(e.error ?? new Error(e.message || 'harper.js worker failed')));
-            // ponytail: fixed timeout; a very slow link fetching 2x16 MB could hit it.
+            // Fixed timeout; a very slow link fetching 2x16 MB could hit it.
             timer = setTimeout(() => reject(new Error('harper.js setup timed out')), SETUP_TIMEOUT_MS);
           }),
         ]);
@@ -127,7 +127,7 @@ export function setGrammarEnabled(on: boolean): void {
   enabled = on;
   if (on) localStorage.setItem(KEY, 'true');
   else localStorage.removeItem(KEY);
-  // ponytail: switching off stops the checking but does not free the wasm —
+  // Switching off stops the checking but does not free the wasm —
   // its memory never shrinks; only a reload gives it back.
   ensureLoaded();
   notify();
