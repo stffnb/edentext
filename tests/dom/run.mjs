@@ -2635,7 +2635,26 @@ try {
     await selectBox();
     await page.locator('.ribbon-tab.contextual').first().click();
     await page.click('.ribbon [data-cmd="shapeAltText"]');
-    await page.locator('.tiptap p').first().click({ button: 'right' });
+    // The panes leave the page a strip narrower than the paragraph: its first letter,
+    // scrolled to that strip's middle, takes the right click, wherever an engine's own
+    // scrolling into view would put the paragraph's centre.
+    const at = await page.evaluate(() => {
+      const p = document.querySelector('.tiptap p');
+      p.scrollIntoView({ block: 'center' });
+      const letter = () => {
+        const range = document.createRange();
+        const text = document.createTreeWalker(p, NodeFilter.SHOW_TEXT).nextNode();
+        range.setStart(text, 0);
+        range.setEnd(text, 1);
+        return range.getBoundingClientRect();
+      };
+      const pane = document.querySelector('.editor');
+      const box = pane.getBoundingClientRect();
+      pane.scrollLeft += letter().left - (box.left + box.width / 2);
+      const r = letter();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2, hit: !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('.tiptap') };
+    });
+    await page.mouse.click(at.x, at.y, { button: 'right' });
     await page.waitForTimeout(400);
     const offPalette = await page.evaluate(() => {
       const ribbon = getComputedStyle(document.querySelector('.ribbon'));
@@ -2655,8 +2674,8 @@ try {
       return { out, panes };
     });
     await page.keyboard.press('Escape');
-    check(offPalette.panes.length >= 5 && offPalette.out.length === 0,
-      `every pane and chrome part takes the ribbon's colours in the dark theme (${offPalette.panes.join(', ')})${offPalette.out.length ? `: ${offPalette.out.slice(0, 8).join('; ')}` : ''}`);
+    check(at.hit && offPalette.panes.length >= 5 && offPalette.out.length === 0,
+      `every pane and chrome part takes the ribbon's colours in the dark theme (${at.hit ? '' : 'the right click missed the text; '}${offPalette.panes.join(', ')})${offPalette.out.length ? `: ${offPalette.out.slice(0, 8).join('; ')}` : ''}`);
   }
 
   // The AI assistant against a mocked provider. Switched off, none of it shows and nothing
