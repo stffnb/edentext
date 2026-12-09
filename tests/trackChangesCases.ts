@@ -73,10 +73,18 @@ const fittedDrop = (from: number, to: number, at: number): Act => (e) => {
   e.view.dispatch(tr.replaceRange(tr.mapping.map(at), tr.mapping.map(at), slice).setMeta('uiEvent', 'drop'));
 };
 
-/** Drops ProseMirror fits across lists, where only rejecting has to give the document back. */
-export const FITTED_DROP_CASES: [string, string, Act[]][] = [
+const NESTED_DEEP = '<ul><li><p>first</p><ul><li><p>nested</p><ul><li><p>deeper</p></li></ul></li></ul></li><li><p>last</p></li></ul>';
+const liftSubList = (from: number, to: number): Act => (e) => {
+  const { tr, doc } = e.state, items = doc.nodeAt(from)!.content;
+  e.view.dispatch(tr.delete(from, to).insert(from + 1, items));
+};
+
+/** Edits ProseMirror fits around lists, where rejecting has to give the document back. */
+export const LIST_FIT_CASES: [string, string, Act[]][] = [
   ['list items dropped before an item\'s sub-list and the items after it', '<ul><li><p>first</p><ul><li><p>nested</p></li></ul></li><li><p>last</p></li></ul><ol><li><p>one</p></li></ol><p>x</p><ol><li><p>two</p></li></ol>', [(e) => select(e, 35, 47), fittedDrop(35, 47, 3)]],
   ['the same dropped inside the item\'s text', '<ul><li><p>first</p><ul><li><p>nested</p></li></ul></li><li><p>last</p></li></ul><ol><li><p>one</p></li></ol><p>x</p><ol><li><p>two</p></li></ol>', [(e) => select(e, 35, 47), fittedDrop(35, 47, 5)]],
+  // Delete at an item's end, as joinForward lifts the sub-list after it.
+  ['a sub-list lifted by Delete after one\'s own text', NESTED_DEEP, [(e) => select(e, 8), (e) => e.commands.insertContent(' xx'), liftSubList(12, 36)]],
 ];
 
 /** Blocks taking the place of what was there: its removal is a change of its own. */

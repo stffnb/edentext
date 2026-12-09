@@ -999,6 +999,10 @@ function recordFormats(tr: Transaction, transactions: readonly Transaction[], at
   const touched: [number, number][] = [], settled = new Set<number>();
   transactions.forEach((t, ti) => {
     if (t.getMeta('appendedTransaction')) return;
+    if (t.getMeta(MOVED)) {
+      const onward = [...transactions.slice(ti + 1).map((u) => u.mapping), tr.mapping];
+      for (const [old, now] of movedBlocks(t.before, t.doc)) recordBlockFormat(tr, onward.reduce((at, m) => m.map(at, 1), now), t.before, old, attrs, settled);
+    }
     t.steps.forEach((step, i) => {
       const onward = [t.mapping.slice(i), ...transactions.slice(ti + 1).map((u) => u.mapping), tr.mapping];
       const final = (pos: number, assoc: number) => onward.reduce((at, m) => m.map(at, assoc), pos);
@@ -1048,6 +1052,24 @@ function recordFormats(tr: Transaction, transactions: readonly Transaction[], at
     }
     return false;
   });
+}
+
+// The blocks an edit that only moves content took out and put back, [before, after] in
+// order: a delete at an item's end that lifts the sub-list after it, say.
+function movedBlocks(before: PMNode, after: PMNode): [number, number][] {
+  const start = before.content.findDiffStart(after.content), end = before.content.findDiffEnd(after.content);
+  if (start == null || !end) return [];
+  const blocks = (doc: PMNode, to: number) => {
+    const out: [number, PMNode][] = [];
+    doc.nodesBetween(Math.min(start, to), Math.max(start, to), (node, pos) => {
+      if (hasParagraphMark(node) && pos >= start && pos + node.nodeSize <= to) out.push([pos, node]);
+      return !node.isTextblock;
+    });
+    return out;
+  };
+  const gone = blocks(before, end.a), come = blocks(after, end.b);
+  if (!gone.length || gone.length !== come.length || gone.some(([, n], k) => !n.content.eq(come[k][1].content))) return [];
+  return gone.map(([pos], k) => [pos, come[k][0]]);
 }
 
 // The position of the paragraph or heading a step changes the format of, if any.
