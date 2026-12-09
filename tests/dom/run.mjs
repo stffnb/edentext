@@ -1574,7 +1574,9 @@ try {
       else await page.evaluate(() => {
         const data = new DataTransfer();
         data.setData('text/plain', 'pasted');
-        document.querySelector('.tiptap').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+        // Firefox's ClipboardEvent drops the init's clipboardData: the event carries it itself.
+        const ev = Object.defineProperty(new ClipboardEvent('paste', { bubbles: true, cancelable: true }), 'clipboardData', { value: data });
+        document.querySelector('.tiptap').dispatchEvent(ev);
       });
       const now = await tableOf(grab);
       if (now !== '1x2 -,- left - table') got.push(`${key}: ${now}`);
@@ -1847,7 +1849,9 @@ try {
   // Grabbed by the ring above the side's middle, where the now selected box has a handle.
   await page.mouse.move(boxAfter.x + 2, boxAfter.y + 15);
   await page.mouse.down();
-  await page.mouse.move(boxAfter.x - 1500, boxAfter.y + 15, { steps: 6 });
+  // To the window's edge, past the sheet's by more than the box is wide: Firefox and
+  // WebKit send no mousemove outside the viewport, so a point left of it would not drag.
+  await page.mouse.move(1, boxAfter.y + 15, { steps: 6 });
   await page.mouse.up();
   await settle(page, true);
   await page.keyboard.press('ArrowLeft');
@@ -3573,7 +3577,8 @@ try {
       dt.setData('text/html', `<html><head><style><!-- @list l0:level1 {mso-level-number-format:bullet;} --></style></head><body>${item('One')}${item('Two')}`
         + `<p class=MsoNormal><img width=60 height=30 src="file:///C:/Temp/msohtmlclip1/01/clip_image001.png" alt="Dot"></p></body></html>`);
       dt.setData('text/rtf', `{\\rtf1 {\\*\\shppict{\\pict\\picw60\\pich30\\pngblip ${hex}}}{\\nonshppict{\\pict\\wmetafile8 0100}}\\par}`);
-      editor.view.dom.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+      // Firefox's ClipboardEvent drops the init's clipboardData: the event carries it itself.
+      editor.view.dom.dispatchEvent(Object.defineProperty(new ClipboardEvent('paste', { bubbles: true, cancelable: true }), 'clipboardData', { value: dt }));
       const out = [];
       editor.state.doc.forEach((n) => out.push(`${n.type.name}:${n.textContent}`));
       let src = '';
