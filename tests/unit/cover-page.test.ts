@@ -96,6 +96,20 @@ describe('insert and remove', () => {
     expect(removeCoverPage(e)).toBe(false);
   });
 
+  // A block that cannot carry the page break gets a paragraph that does; removing the cover takes it too.
+  it.each([
+    ['a list', '<ul><li><p>Item</p></li></ul><p>After</p>'],
+    ['a table', '<table><tr><td><p>Cell</p></td></tr></table><p>After</p>'],
+    ['an empty paragraph', '<p></p><p>After</p>'],
+  ])('before %s: removing the cover gives the document back as it was', (_name, html) => {
+    const e = make();
+    e.commands.setContent(html);
+    const before = e.getJSON();
+    expect(insertCoverPage(e, 'classic')).toBe(true);
+    expect(removeCoverPage(e)).toBe(true);
+    expect(e.getJSON()).toEqual(before);
+  });
+
   it('leaves a document without its bookmark alone', () => {
     const e = make();
     e.commands.setContent('<p>Title</p><p data-page-break-before="page">Body</p>');

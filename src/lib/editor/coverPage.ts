@@ -42,7 +42,11 @@ function dropCover(tr: Transaction, keepBreak: boolean): void {
   if (end === null) return;
   tr.delete(0, end);
   const first = tr.doc.firstChild;
-  if (!keepBreak && first && breaks(first)) tr.setNodeMarkup(0, undefined, { ...first.attrs, breakBefore: null });
+  if (keepBreak || !first || !breaks(first)) return;
+  // The empty paragraph that carried the break for a block that cannot (insertCoverPage) goes with it.
+  const next = tr.doc.maybeChild(1);
+  if (first.type.name === 'paragraph' && !first.content.size && next && !('breakBefore' in next.attrs)) tr.delete(0, first.nodeSize);
+  else tr.setNodeMarkup(0, undefined, { ...first.attrs, breakBefore: null });
 }
 
 /** Puts a design at the document's start, followed by a page break, in place of an earlier cover. */
