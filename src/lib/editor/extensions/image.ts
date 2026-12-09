@@ -1586,7 +1586,9 @@ export class ImageView {
     d.style.top = `${grid.topOf(page) + px(this.offY())}px`;
   }
 
+  // Only a frame in its text's flow sinks; one placed by its offsets (page, run-through) has no flow top.
   private sinkToOffset(): void {
+    if (this.isFree() || this.attrWrap() === 'inline' || this.pastZone()) return;
     const turn = ((parseFloat(this.dom.style.height) || 0) - (parseFloat(this.rotor.style.height) || 0)) / 2;
     sinkFrame(this.dom, { ...this.node.attrs, wrap: this.attrWrap() }, turn);
   }
