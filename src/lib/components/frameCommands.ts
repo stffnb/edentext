@@ -1,6 +1,7 @@
 import type { Editor } from '@tiptap/core';
 import { NodeSelection } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
+import type { EditorView } from '@tiptap/pm/view';
 import { findTextBox } from '../editor/extensions/textBox';
 import { isPageless, readVerticalMargins } from '../editor/extensions/pageBreaks';
 import { MIN_SIZE_PX, cropOf, cropOffsets, droppedFrameAttrs, frameOffsets, framePx, frameRoomPx, pageContentHeightPx, wrapGap, wrapGapAttr, type WrapGap, type WrapMode } from '../editor/extensions/image';
@@ -332,8 +333,10 @@ export function setFrameOffset(editor: Editor | null, axis: 'wrapOffset' | 'wrap
   const v = parseLength(raw);
   if (!isNaN(v) && selectedFrame(editor)) setFrameAttrs(editor, { [axis]: Math.round(Math.max(-100, Math.min(100, v)) * 1000) / 1000 });
 }
+// A new reference keeps the frame where it stands: its offsets are recounted from there.
 export function setFrameFrom(editor: Editor | null, from: FrameFrom): void {
-  setFrameAttrs(editor, { wrapFromPage: from === 'page', wrapFromBody: from === 'margin' });
+  const f = selectedFrame(editor);
+  if (f && editor && frameFrom(f.node.attrs) !== from) keepInPlace(editor, editor.view, f.pos, { wrapFromPage: from === 'page', wrapFromBody: from === 'margin' });
 }
 export function setFrameAnchor(editor: Editor | null, to: FrameAnchor): void {
   const f = selectedFrame(editor), view = editor?.view;
@@ -342,7 +345,7 @@ export function setFrameAnchor(editor: Editor | null, to: FrameAnchor): void {
   if (to === 'char') { setFrameWrap(editor, kind, 'inline', f.node.attrs.wrap as WrapMode); return; }
   if (to === 'paragraph') {
     // Off its page the frame stands at its anchor; out of the line it wraps on the left, as a new float does.
-    if (typeof f.node.attrs.anchorPage === 'number') setFrameAttrs(editor, { anchorPage: null, wrapOffset: null, wrapOffsetY: null });
+    if (typeof f.node.attrs.anchorPage === 'number') keepInPlace(editor, view, f.pos, { anchorPage: null });
     else setFrameWrap(editor, kind, 'left', f.node.attrs.wrap as WrapMode);
     return;
   }
@@ -371,6 +374,32 @@ export function setFrameAnchor(editor: Editor | null, to: FrameAnchor): void {
     return;
   }
   setFrameAttrs(editor, attrs);
+}
+
+// Re-anchors a frame placed by its offsets where it stands: the new origin is read off the frame
+// once placed (a page-placed one a frame later), and the offsets take the difference back, which
+// the history merges into the same undo step.
+function keepInPlace(editor: Editor | null, view: EditorView, pos: number, attrs: Record<string, unknown>): void {
+  const at = () => {
+    const el = view.nodeDOM(pos), host = view.dom as HTMLElement;
+    if (!(el instanceof HTMLElement)) return null;
+    const r = el.getBoundingClientRect(), zoom = host.getBoundingClientRect().width / host.offsetWidth || 1;
+    return { x: r.left / zoom, y: r.top / zoom };
+  };
+  const was = at();
+  setFrameAttrs(editor, attrs);
+  const frame = view.state.doc.nodeAt(pos);
+  if (!was || isPageless(view)) return;
+  requestAnimationFrame(() => {
+    const now = at(), a = view.state.doc.nodeAt(pos)?.attrs;
+    if (!now || !a || view.state.doc.nodeAt(pos) !== frame) return;
+    const cm = (v: unknown, px: number) => Math.round(((typeof v === 'number' ? v : 0) + (px * 2.54) / 96) * 1000) / 1000;
+    const dx = was.x - now.x, dy = was.y - now.y;
+    if (Math.abs(dx) <= 0.5 && Math.abs(dy) <= 0.5) return;
+    const picked = view.state.selection instanceof NodeSelection && view.state.selection.from === pos;
+    const tr = view.state.tr.setNodeMarkup(pos, null, { ...a, wrapOffset: cm(a.wrapOffset, dx), wrapOffsetY: cm(a.wrapOffsetY, dy) });
+    view.dispatch(picked ? tr.setSelection(NodeSelection.create(tr.doc, pos)) : tr);
+  });
 }
 
 // A line's or an open outline's arrow heads. A line's are its kind (its head is always at
