@@ -246,6 +246,7 @@ export function monkeyOn(page) {
     // named style resolves to, and bold in a header cell.
     const { resolveStyle } = await import('/src/lib/styles/styleSheet.ts');
     const { dropCapChars, normalizeDropCap } = await import('/src/lib/editor/extensions/dropCap.ts');
+    const pageRtl = (await import('/src/lib/storage/writingMode.ts')).loadPageRtl();
     const sheet = editor.extensionManager.extensions.find((e) => e.name === 'paragraphStyle')?.options.sheet();
     const plainText = (n) => n.text ?? (n.content ?? []).map(plainText).join('');
     const nameless = new Set();
@@ -279,6 +280,8 @@ export function monkeyOn(page) {
       // Word's table grid always carries widths, so a merged cell reads back with them.
       if (n.type === 'textBox') n.attrs = { ...n.attrs, width: n.attrs?.width ?? 280, height: n.attrs?.height ?? 96 };
       if (n.attrs?.colwidth) delete n.attrs.colwidth;
+      // A block running the page's own way inherits it, which is what both files say.
+      if (n.attrs?.dir && n.attrs.dir === (pageRtl ? 'rtl' : 'ltr')) n.attrs.dir = null;
       // Word's drop cap is a paragraph of the letters themselves: one over no leading text
       // (an empty block, a picture first) has nothing to go out as.
       if (ext === 'docx' && n.attrs?.dropCap) {
