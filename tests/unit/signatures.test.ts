@@ -54,7 +54,8 @@ async function signedOdt(method = 'http://www.w3.org/2001/04/xmldsig-more#rsa-sh
     + ref('#idSignedProperties', await sha(propsC14n), '', 'http://uri.etsi.org/01903#SignedProperties');
   const si = await signedInfo(keys, method, refs, false);
   const sig = `<?xml version="1.0" encoding="UTF-8"?>\n<document-signatures xmlns="urn:oasis:names:tc:opendocument:xmlns:digitalsignature:1.0"><Signature xmlns="${DSIG}" Id="sig1">${si.xml}<SignatureValue>${si.value}</SignatureValue><KeyInfo><X509Data><X509Certificate>${await certificate(keys, 'Erika Mustermann', false)}</X509Certificate></X509Data></KeyInfo><Object><xd:QualifyingProperties xmlns:xd="${XD}" Target="#sig1">${props}</xd:QualifyingProperties></Object></Signature></document-signatures>`;
-  return (picture = PICTURE) => zipSync({
+  return (picture = PICTURE, extra: Record<string, Uint8Array> = {}) => zipSync({
+    ...extra,
     mimetype: strToU8('application/vnd.oasis.opendocument.text'),
     'content.xml': strToU8(CONTENT),
     'Pictures/a.png': picture,
@@ -79,7 +80,8 @@ async function signedDocx() {
   const objectC14n = `<Object xmlns="${DSIG}" Id="idPackageObject">${manifest}</Object>`;
   const si = await signedInfo(keys, 'http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256', ref('#idPackageObject', await sha(objectC14n), '', 'http://www.w3.org/2000/09/xmldsig#Object'), true);
   const sig = `<?xml version="1.0" encoding="UTF-8"?>\n<Signature xmlns="${DSIG}" Id="idPackageSignature">${si.xml}<SignatureValue>${si.value}</SignatureValue><KeyInfo><X509Data><X509Certificate>${await certificate(keys, 'Max Muster', true)}</X509Certificate></X509Data></KeyInfo><Object Id="idPackageObject">${manifest}</Object></Signature>`;
-  return (document = DOCUMENT) => zipSync({
+  return (document = DOCUMENT, extra: Record<string, Uint8Array> = {}) => zipSync({
+    ...extra,
     '[Content_Types].xml': strToU8('<Types/>'),
     '_rels/.rels': strToU8(rels),
     'word/document.xml': strToU8(document),
@@ -132,6 +134,15 @@ describe('document signatures', () => {
     const make = await signedDocx();
     expect(await readSignatures(make())).toEqual([{ signer: 'Max Muster', date: '2026-11-30T08:00:00Z', status: 'valid' }]);
     expect((await readSignatures(make(DOCUMENT.replace('Hallo', 'Hello'))))[0].status).toBe('changed');
+  });
+
+  it('never calls a signature valid that leaves a part of the document out', async () => {
+    const odt = await signedOdt();
+    expect((await readSignatures(odt(PICTURE, { 'styles.xml': strToU8('<x/>') })))[0].status).toBe('unknown');
+    expect((await readSignatures(odt(PICTURE, { 'META-INF/manifest.xml': strToU8('<x/>') })))[0].status).toBe('valid');
+    const docx = await signedDocx();
+    expect((await readSignatures(docx(DOCUMENT, { 'word/styles.xml': strToU8('<x/>') })))[0].status).toBe('unknown');
+    expect((await readSignatures(docx(DOCUMENT, { 'docProps/app.xml': strToU8('<x/>') })))[0].status).toBe('valid');
   });
 
   it('says what it cannot verify, and finds nothing in an unsigned file', async () => {

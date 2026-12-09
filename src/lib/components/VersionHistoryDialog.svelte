@@ -5,6 +5,7 @@
   import { keepVersionCopy } from '../collab/leave';
   import { REBUILDING } from '../editor/extensions/trackChanges';
   import { recordLock } from '../storage/trackChanges.svelte';
+  import { restrictionMode } from '../storage/editRestriction.svelte';
   import { formatMoment } from '../storage/dateFormat.svelte';
   import { t } from '../i18n/i18n.svelte';
 
@@ -24,7 +25,7 @@
   let versions = $state<Version[]>([]);
   let busy = $state(false);
 
-  const restoreHint = $derived(shared ? t().browserDocs.versionNotShared : recordLock() ? t().browserDocs.versionNotLocked : undefined);
+  const restoreHint = $derived(shared ? t().browserDocs.versionNotShared : recordLock() || restrictionMode() ? t().browserDocs.versionNotLocked : undefined);
 
   function words(node: Json): number {
     const own = node.text?.split(/\s+/).filter(Boolean).length ?? 0;

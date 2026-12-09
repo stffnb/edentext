@@ -44,5 +44,8 @@ canonicalizer.
 - "Valid" means intact, not trusted: no certificate chain, revocation or expiry check, no
   timestamp validation. The texts say so.
 - Not checked against files signed by LibreOffice or Word (no such documents in the tests);
-  parts a signature leaves out are not reported, and macro signatures are ignored.
+  macro signatures are ignored.
+- A signature has to cover every ODF entry outside `META-INF/` and every OOXML part under
+  `word/`; one that leaves such a part out (or sits beside one added later) is `unknown`,
+  never `valid`. The archive is read within the import limits.
 - No signing, and no signature survives a save.

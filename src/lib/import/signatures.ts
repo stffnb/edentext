@@ -4,6 +4,7 @@
 // public key of the certificate it carries. Whether that certificate deserves trust is
 // beyond a client without trust stores, so "valid" means intact, not vouched for.
 import { unzipSync } from 'fflate';
+import { unzipWithinLimits } from './importLimits';
 
 export type SignatureStatus = 'valid' | 'changed' | 'unknown';
 export interface SignatureInfo {
@@ -215,6 +216,9 @@ function relationshipTransform(xml: string, transform: Element): string {
   return out + '</Relationships>';
 }
 
+// A package reference's part path, without OOXML's `?ContentType=…`.
+const partOf = (uri: string) => decodeURIComponent(uri.split('?')[0]).replace(/^\//, '');
+
 async function digestOf(ref: Element, sigDoc: Document, signature: Element, parts: Record<string, Uint8Array>): Promise<boolean> {
   const uri = ref.getAttribute('URI') ?? '';
   const algo = DIGESTS[kid(ref, 'DigestMethod')?.getAttribute('Algorithm') ?? ''];
@@ -236,7 +240,7 @@ async function digestOf(ref: Element, sigDoc: Document, signature: Element, part
     }
     data = utf8(canonicalize(target, exclusive, prefixes));
   } else {
-    const path = decodeURIComponent(uri.split('?')[0]).replace(/^\//, '');
+    const path = partOf(uri);
     const raw = parts[path];
     if (!raw) return false;
     data = raw;
@@ -264,6 +268,15 @@ function signingTime(signature: Element): string | null {
   return null;
 }
 
+// The parts a signature has to cover to call the document intact: an ODF package's every
+// entry outside META-INF (LibreOffice signs them all), an OOXML package's every part in
+// word/ (Word signs the document and what it draws on). Another part added beside a
+// signature, or one it leaves out, could change what is shown under the signer's name.
+function mustCover(parts: Record<string, Uint8Array>): string[] {
+  const odf = !!parts['mimetype'] || !!parts['content.xml'];
+  return Object.keys(parts).filter((p) => !p.endsWith('/') && (odf ? p !== 'mimetype' && !p.startsWith('META-INF/') : p.startsWith('word/')));
+}
+
 async function checkSignature(signature: Element, sigDoc: Document, parts: Record<string, Uint8Array>): Promise<SignatureInfo> {
   const info: SignatureInfo = { signer: null, date: signingTime(signature), status: 'unknown' };
   try {
@@ -277,12 +290,17 @@ async function checkSignature(signature: Element, sigDoc: Document, parts: Recor
     if (!method || !(C14N.has(c14n) || c14n === EXC_C14N)) throw new Unsupported('signature method');
 
     let intact = true;
+    const covered = new Set<string>();
     for (const ref of kids(signedInfo, 'Reference')) {
+      covered.add(partOf(ref.getAttribute('URI') ?? ''));
       if (!(await digestOf(ref, sigDoc, signature, parts))) intact = false;
       // An OOXML package object lists the parts in a manifest of its own.
       const target = ref.getAttribute('URI')?.startsWith('#') ? byId(sigDoc, ref.getAttribute('URI')!.slice(1)) : null;
       for (const manifest of target ? Array.from(target.getElementsByTagNameNS(DSIG, 'Manifest')) : []) {
-        for (const r of kids(manifest, 'Reference')) if (!(await digestOf(r, sigDoc, signature, parts))) intact = false;
+        for (const r of kids(manifest, 'Reference')) {
+          covered.add(partOf(r.getAttribute('URI') ?? ''));
+          if (!(await digestOf(r, sigDoc, signature, parts))) intact = false;
+        }
       }
     }
 
@@ -294,7 +312,10 @@ async function checkSignature(signature: Element, sigDoc: Document, parts: Recor
     const value = base64(kid(signature, 'SignatureValue')?.textContent ?? '');
     const signed = utf8(canonicalize(signedInfo, c14n === EXC_C14N));
     const ok = await crypto.subtle.verify(method.kind === 'RSA' ? algorithm : { name: 'ECDSA', hash: method.hash }, key, value as BufferSource, signed as BufferSource);
-    info.status = ok && intact ? 'valid' : 'changed';
+    if (!ok || !intact) info.status = 'changed';
+    // Intact, but over part of the document only: what it leaves out is not vouched for.
+    else if (mustCover(parts).some((p) => !covered.has(p))) throw new Unsupported('parts left unsigned');
+    else info.status = 'valid';
   } catch (err) {
     if (!(err instanceof Unsupported)) console.warn('[signatures] could not check a signature:', err);
     info.status = 'unknown';
@@ -310,7 +331,7 @@ export async function readSignatures(bytes: Uint8Array): Promise<SignatureInfo[]
   let parts: Record<string, Uint8Array>;
   try {
     if (!Object.keys(unzipSync(bytes, { filter: (f) => isSignaturePart(f.name) })).length) return [];
-    parts = unzipSync(bytes);
+    parts = unzipWithinLimits(bytes);
   } catch {
     return [];
   }
