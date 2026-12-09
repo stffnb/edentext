@@ -297,6 +297,7 @@ export class DocxStyles {
   private numStyleNames = new Map<string, string>(); // numbering styleId → display name
   private abstractStyleLink = new Map<string, string>();    // abstract → its own numbering style (w:styleLink)
   private abstractNumStyleLink = new Map<string, string>(); // abstract → the style it defers to (w:numStyleLink)
+  private plainListAbstracts = new Set<string>(); // abstracts typed hybridMultilevel/singleLevel
   private minorFont?: string; // theme1.xml body font (e.g. Calibri)
   private majorFont?: string; // theme1.xml heading font (e.g. Calibri Light)
 
@@ -553,6 +554,8 @@ export class DocxStyles {
       if (sl) { const v = wVal(sl); if (v) this.abstractStyleLink.set(id, v); }
       const nsl = firstChild(abs, 'numStyleLink');
       if (nsl) { const v = wVal(nsl); if (v) this.abstractNumStyleLink.set(id, v); }
+      const mlt = firstChild(abs, 'multiLevelType');
+      if (mlt && /^(hybridMultilevel|singleLevel)$/.test(wVal(mlt) ?? '')) this.plainListAbstracts.add(id);
     }
     for (const num of Array.from(doc.getElementsByTagNameNS(W, 'num'))) {
       const numId = num.getAttributeNS(W, 'numId');
@@ -850,6 +853,13 @@ export class DocxStyles {
     const abs = this.resolvedAbstract(numId);
     if (!abs) return {};
     return this.abstractLevels.get(abs)?.get(ilvl) ?? {};
+  }
+
+  // A list made with the list tools (hybrid or single level, the level naming no
+  // paragraph style): never a heading outline's chapter numbering.
+  isPlainList(numId: number, ilvl: number): boolean {
+    const abs = this.resolvedAbstract(numId);
+    return !!abs && this.plainListAbstracts.has(abs) && !this.level(numId, ilvl).pStyle;
   }
 
   // The named numbering style a numId's abstract belongs to (its own w:styleLink, or

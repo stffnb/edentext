@@ -1279,12 +1279,14 @@ function paragraphNum(el: Element, ctx: Ctx): { numId: number; ilvl: number } | 
   const styleNp = ctx.styles.styleNumPr(ps ? wVal(ps) : null);
   // A numbered heading is chapter numbering — whether the numbering rides its style, the
   // paragraph (WPS repeats it there) or both — unless the paragraph names another list
-  // than its style, or, where the style has none, a bullet or a list level body text shares.
+  // than its style, or, where the style has none, a bullet, a list level body text shares
+  // or a plain (hybrid/single-level) list.
   const level = headingLevelOf(ppr, ctx);
   if (level != null) {
     if (!np || np.numId === 0) return null;
     const bullet = ctx.styles.level(np.numId, np.ilvl).numFmt === 'bullet';
-    if (styleNp && styleNp.numId !== 0 ? styleNp.numId !== np.numId : bullet || ctx.bodyNumLevels.has(`${np.numId}:${np.ilvl}`)) return np;
+    if (styleNp && styleNp.numId !== 0 ? styleNp.numId !== np.numId : bullet || ctx.bodyNumLevels.has(`${np.numId}:${np.ilvl}`)
+      || ctx.styles.isPlainList(np.numId, np.ilvl)) return np;
     if (!ctx.headingNumPr.has(level)) ctx.headingNumPr.set(level, np);
     return null;
   }
@@ -1959,10 +1961,11 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   const attrs = blockAttrs(ppr, kind, level, directJc || baked || kind === 'list' || mathJc || physJc !== physStyleJc ? physJc : null,
     baked || kind === 'list' ? ctx.styles.paragraphSpacing(styleId, kind === 'cell' ? ctx.cellSpacing : undefined) : {},
     rtl, kind === 'zone' ? null : physStyleJc);
-  // A list item carries no style name either and renders the default style's spacing,
-  // so its own style's spacing rides the block wherever the two differ.
+  // A list item carries no style name either and renders the default style's spacing (a
+  // heading item its heading style's), so its own style's spacing rides where they differ.
   if (kind === 'list') {
-    const def = blockAttrs(null, kind, level, null, ctx.styles.paragraphSpacing(ctx.styles.defaultParagraphStyle()));
+    const base = level != null && styleId && ctx.styleNames.get(styleId) === `Heading ${level}` ? styleId : ctx.styles.defaultParagraphStyle();
+    const def = blockAttrs(null, kind, level, null, ctx.styles.paragraphSpacing(base));
     for (const key of ['spaceBefore', 'spaceAfter', 'lineHeight']) if (attrs[key] === def[key]) delete attrs[key];
   }
   applyContextualSpacing(el, ppr, ctx, styleId, attrs, kind);

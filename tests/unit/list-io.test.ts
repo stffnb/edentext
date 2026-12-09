@@ -266,11 +266,20 @@ describe('a list item holding more than one block', () => {
       'doc(bulletList(listItem(paragraph(text),bulletList(listItem(paragraph(text))),orderedList(listItem(paragraph(text))),paragraph(text))))'],
     ['keeps an item opening with a numbered sub-list an item of its own', [p('one'), { type: 'bulletList', content: [{ type: 'listItem', content: [p('a')] },
       { type: 'listItem', content: [{ type: 'orderedList', attrs: { start: 1 }, content: [{ type: 'listItem', content: [p('n')] }] }] }] }],
-    'doc(bulletList(listItem(paragraph(text),bulletList(listItem(paragraph(text)),listItem(orderedList(listItem(paragraph(text))))))))'],
-  ])('%s', async (_name, item, want) => {
+    'doc(bulletList(listItem(paragraph(text),bulletList(listItem(paragraph(text)),listItem(orderedList(listItem(paragraph(text))))))))',
+    // DOCX has no item without a label: its restarting sub-list goes back on the item before.
+    'doc(bulletList(listItem(paragraph(text),bulletList(listItem(paragraph(text),orderedList(listItem(paragraph(text))))))))'],
+    // A list numbering only headings is the list's, not the headings' chapter numbering.
+    ['keeps a numbered list of headings alone a list', [{ type: 'orderedList', content: [{ type: 'listItem', content: [{ type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'h' }] }] }] }],
+      'doc(bulletList(listItem(orderedList(listItem(heading(text))))))'],
+  ] as [string, N[], string, string?][])('%s', async (_name, item, want, docxWant = want) => {
     const odt = await buildOdt(doc([list(item)]));
     if (hasXmllint) expect(validateOdt(unzipSync(odt))).toEqual([]);
-    expect(shape(importOdt(odt).content)).toBe(want);
+    const spacing = (n: N): number => (n.attrs?.spaceBefore != null || n.attrs?.spaceAfter != null ? 1 : 0) + (n.content ?? []).reduce((a: number, c: N) => a + spacing(c), 0);
+    for (const [back, w] of [[importOdt(odt).content, want], [importDocx(await buildDocx(doc([list(item)]))).content, docxWant]]) {
+      expect(shape(back)).toBe(w);
+      expect(spacing(back), 'no block gains spacing of its own').toBe(0);
+    }
   });
   // DOCX keeps them on the paragraph; ODF writes a list item's blocks through styles of their own.
   it('keeps each block\'s page break and keep with next through ODF', async () => {
