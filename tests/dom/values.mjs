@@ -16,6 +16,10 @@ const LENGTH_SURFACES = [
   ['picture', 'tab:pictureFormat'], ['picture', 'float'], ['textBox', 'tab:shapeFormat'], ['textBox', 'float'],
   ['header', 'tab:headerFooter'], ['text', 'styles'],
 ];
+// Every form control kind, new and legacy, and every field edited in place (fieldEdit.ts)
+// outside the hidden features, with the variant its window starts from.
+const FIELD_ROUNDS = ['form:text', 'form:checkbox', 'form:dropdown', 'form:combobox', 'form:date', 'legacy:text', 'legacy:checkbox',
+  'legacy:dropdown', 'dateTimeField', 'docInfoField:title', 'crossRef:text', 'tableOfContents:toc', 'tableOfContents:alphabetical', 'indexEntry'];
 // One length typed in each unit: 0.5 in = 1.27 cm = 36 pt.
 const TYPED = [['in', '0.5'], ['cm', '1.27'], ['pt', '36']];
 
@@ -67,6 +71,21 @@ export async function sweepValues({ port, check, only }) {
       }
       check(lang.length === 0, `each window open while the interface language changes reads as it does opened in the new language, and back${lang.length ? ` (${lang.length}): ${lang.slice(0, 8).join(' | ')}` : ''}`);
       lap('language at runtime');
+    }
+    if (!only || only.test('fields')) {
+      const out = [];
+      for (const f of FIELD_ROUNDS) {
+        const r = await page.evaluate((f) => window.__vals.fieldRound(f), f);
+        if (r) out.push(`${f}: ${r}`);
+      }
+      for (const kind of ['text', 'checkbox', 'dropdown', 'combobox', 'date']) {
+        const r = await page.evaluate((k) => window.__vals.popoverRound(k), kind);
+        if (r) out.push(`${kind} popover: ${r}`);
+      }
+      const props = await page.evaluate(() => window.__vals.docPropsRound());
+      if (props) out.push(`document properties: ${props}`);
+      check(out.length === 0, `each form control's and field's window shows the model: Cancel and an unchanged OK leave the document, a change applies and undoes in one step${out.length ? ` (${out.length}): ${out.join(' | ')}` : ''}`);
+      lap('field windows');
     }
   } finally {
     await browser.close();
@@ -366,6 +385,7 @@ function installValues(page) {
       },
     };
     const { styleSheet } = await import('/src/lib/styles/sheet.svelte.ts');
+    const DT = await import('/src/lib/utils/dateTime.ts');
     const { setLocale } = await import('/src/lib/i18n/i18n.svelte.ts');
     const V = window.__vals = {
       keys,
@@ -432,6 +452,210 @@ function installValues(page) {
         document.querySelector('dialog[open] [data-choice="discard"]')?.click();
         await frames();
         await tasks();
+      },
+      // A field or form control put in an empty document, then its window opened three
+      // times: Cancel and an OK with nothing changed leave the document as it was, a
+      // changed value applies, and one undo takes it back.
+      async fieldRound(name) {
+        const ed = body();
+        S.closeAll();
+        await tasks();
+        // Outside the history, so the undo checked below is the change's own.
+        const quiet = () => ed.chain().setMeta('addToHistory', false);
+        quiet().setContent('<h2>Target heading</h2><p>Some text here.</p>').run();
+        ed.commands.setTextSelection(ed.state.doc.content.size - 2);
+        const [what, kind] = name.split(':');
+        const items = [{ display: 'One', value: '1' }, { display: 'Two', value: '2' }];
+        if (what === 'form' || what === 'legacy') {
+          quiet().insertContentControl(kind, { ...(/dropdown|combobox/.test(kind) ? { items } : {}), ...(what === 'legacy' ? { legacy: true, tag: 'Field1', alias: 'Help' } : {}) }).run();
+        } else if (what === 'dateTimeField') quiet().insertDateTimeField({ kind: 'date', format: DT.defaultDateFormat('en'), fixed: false }).run();
+        else if (what === 'docInfoField') quiet().insertDocInfoField(kind).run();
+        else if (what === 'crossRef') quiet().insertCrossRef({ from: 1, to: 15, format: kind }).run();
+        else if (what === 'tableOfContents') quiet().setTableOfContents(kind).run();
+        else if (what === 'indexEntry') quiet().insertIndexEntry('Term', 'Key', '', '').run();
+        // A contents list fills itself a moment after it is put in.
+        await frames();
+        await tasks(3);
+        let pos = -1;
+        const type = what === 'form' || what === 'legacy' ? 'contentControl' : what;
+        ed.state.doc.descendants((n, p) => { if (pos < 0 && n.type.name === type) pos = p; });
+        if (pos < 0) return 'not inserted';
+        ed.commands.setNodeSelection(pos);
+        // The history starts here, so an undo past the round shows.
+        await tasks();
+        const before = JSON.stringify(ed.getJSON());
+        const open = async () => {
+          const was = new Set(S.windows());
+          if (type === 'contentControl') window.dispatchEvent(new CustomEvent('odf-form-control-dialog', { detail: { pos } }));
+          else window.dispatchEvent(new CustomEvent('odf-edit-field', { detail: { pos, type } }));
+          for (let i = 0; i < 20; i++) {
+            await frames();
+            const w = S.windows().find((e) => !was.has(e) && e.matches('dialog, aside, [role="dialog"]'));
+            if (w) return w;
+          }
+          return null;
+        };
+        const button = (w, ok) => [...w.querySelectorAll('button')].filter(shown)
+          .find((b) => (ok ? b.matches('.primary, .xr-apply') : [t().common.cancel, t().common.close].includes(b.textContent.trim())));
+        const out = [];
+        const now = () => JSON.stringify(ed.getJSON());
+        const seen = () => now() + ed.view.dom.innerText;
+        let w = await open();
+        if (!w) return 'no window opens';
+        button(w, false)?.click();
+        await tasks(3);
+        if (now() !== before) out.push(`Cancel changes ${diffText(now(), before)}`);
+        w = await open();
+        button(w, true)?.click();
+        await tasks(3);
+        if (now() !== before) out.push(`OK unchanged changes ${JSON.stringify(V.jsonDiff(before, now()))}`);
+        quiet().setContent(JSON.parse(before)).run();
+        await frames();
+        const shownBefore = seen();
+        // The first of its fields whose change shows (a choice may name the same target).
+        const tried = [];
+        for (let n = 0; n < 3; n++) {
+          w = await open();
+          const field = [...w.querySelectorAll('input[type="text"], input:not([type]), textarea, select')].filter((e) => shown(e) && !e.disabled)[n];
+          if (!field) break;
+          const label = field.getAttribute('aria-label') || field.closest('label')?.textContent.trim().slice(0, 30) || field.tagName;
+          if (field instanceof HTMLSelectElement) field.selectedIndex = (field.selectedIndex + 1) % field.options.length;
+          else field.value = `${field.value}X`;
+          field.dispatchEvent(new Event('input', { bubbles: true }));
+          field.dispatchEvent(new Event('change', { bubbles: true }));
+          await tasks();
+          const ok = button(w, true);
+          if (!ok || ok.disabled) { tried.push(`OK refuses a changed ${label}`); S.closeAll(); await tasks(); continue; }
+          ok.click();
+          await tasks(3);
+          await frames();
+          // A document property is no document content: its field shows it.
+          if (seen() === shownBefore) { tried.push(`a changed ${label} does not apply`); S.closeAll(); await tasks(); continue; }
+          if (now() !== before) {
+            ed.commands.undo();
+            if (now() !== before) out.push(`one undo does not take the change back: ${JSON.stringify(V.jsonDiff(before, now()))}`);
+          }
+          tried.length = 0;
+          break;
+        }
+        out.push(...tried);
+        S.closeAll();
+        await tasks();
+        return out.join('; ');
+      },
+      // A form control's value set through its popover (a checkbox by its click): the
+      // control shows it, the popover closes, and one undo takes it back.
+      async popoverRound(kind) {
+        const ed = body();
+        S.closeAll();
+        const items = [{ display: 'One', value: '1' }, { display: 'Two', value: '2' }];
+        ed.chain().setMeta('addToHistory', false).setContent('<p>Fill: </p>').setTextSelection(7)
+          .insertContentControl(kind, /dropdown|combobox/.test(kind) ? { items } : {}).run();
+        await frames();
+        const before = JSON.stringify(ed.getJSON());
+        const el = ed.view.dom.querySelector('.pm-content-control');
+        el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+        await tasks();
+        const pop = document.querySelector('.cc-popover');
+        const want = { text: 'Typed', combobox: 'Two', dropdown: 'Two', date: '2026-03-04', checkbox: '☒' }[kind];
+        if (kind === 'checkbox') { if (pop) return 'a checkbox opens a popover'; }
+        else if (!pop) return 'no popover opens';
+        else if (kind === 'text') {
+          const input = pop.querySelector('input');
+          input.value = want;
+          input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        } else if (kind === 'date') {
+          const input = pop.querySelector('input[type="date"]');
+          input.value = want;
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+        } else [...pop.querySelectorAll('.cc-item')].find((b) => b.textContent === want)?.click();
+        await tasks();
+        await frames();
+        const out = [];
+        const node = ed.state.doc.firstChild.lastChild;
+        const value = kind === 'date' ? node?.attrs.date : kind === 'checkbox' ? el.textContent : node?.attrs.text;
+        if (value !== want) out.push(`the value is ${JSON.stringify(value)}, not ${want}`);
+        if (kind !== 'date' && document.querySelector('.cc-popover')) out.push('the popover stays open');
+        document.querySelector('.cc-popover')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        await tasks();
+        if (document.querySelector('.cc-popover')) out.push('Escape leaves the popover open');
+        ed.commands.undo();
+        if (JSON.stringify(ed.getJSON()) !== before) out.push(`one undo does not restore it: ${JSON.stringify(V.jsonDiff(before, JSON.stringify(ed.getJSON())))}`);
+        return out.join('; ');
+      },
+      // File ▸ Properties' own properties: one of each type added, shown back, edited and
+      // removed under Cancel (nothing kept) and under OK.
+      async docPropsRound() {
+        const stored = () => {
+          const key = Object.keys(localStorage).find((k) => k.includes('edentext-doc-properties'));
+          return JSON.stringify(JSON.parse(localStorage.getItem(key) ?? '{}').custom ?? []);
+        };
+        const open = async () => {
+          S.closeAll();
+          await tasks();
+          await S.openWindow('docProperties');
+          document.querySelector('[data-window]')?.removeAttribute('data-window');
+          for (let i = 0; i < 30; i++) {
+            await frames();
+            const d = [...document.querySelectorAll('dialog[open]')].find((d) => d.querySelector('button.add'));
+            if (d) return d;
+          }
+          return null;
+        };
+        const set = (el, v) => { el.value = v; el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); };
+        const rows = (d) => [...d.querySelectorAll(`.custom-grid input[aria-label="${t().docProps.propName}"]`)].map((name) => {
+          const cells = [];
+          for (let e = name.nextElementSibling; e && !e.matches('button.remove'); e = e.nextElementSibling) cells.push(e);
+          return { name, type: cells[0], value: cells[1].matches('input') ? cells[1] : cells[1].querySelector('input'), remove: cells[1].nextElementSibling ?? cells.at(-1).nextElementSibling };
+        });
+        const out = [];
+        const WANT = [['text', 'Plain'], ['number', '2.5'], ['boolean', 'true'], ['date', '2026-05-06']];
+        let d = await open();
+        if (!d) return 'Properties did not open';
+        for (const [type, value] of WANT) {
+          d.querySelector('button.add').click();
+          await frames();
+          const r = rows(d).at(-1);
+          set(r.name, `My ${type}`);
+          set(r.type, type);
+          await frames();
+          const v = rows(d).at(-1).value;
+          if (type === 'boolean') { v.checked = true; v.dispatchEvent(new Event('change', { bubbles: true })); } else set(v, value);
+          await frames();
+        }
+        d.querySelector('button.primary').click();
+        await tasks();
+        const want = JSON.stringify(WANT.map(([type, value]) => ({ name: `My ${type}`, type, value })));
+        if (stored() !== want) out.push(`OK keeps ${stored()}`);
+        d = await open();
+        const shownBack = JSON.stringify(rows(d).map((r) => ({ name: r.name.value, type: r.type.value, value: r.value.type === 'checkbox' ? String(r.value.checked) : r.value.value })));
+        if (shownBack !== want) out.push(`reopened it shows ${shownBack}`);
+        // An edit and a removal, cancelled and then applied.
+        for (const ok of [false, true]) {
+          d = await open();
+          set(rows(d)[0].value, 'Edited');
+          rows(d)[1].remove.click();
+          await frames();
+          [...d.querySelectorAll('button')].find((b) => b.textContent.trim() === (ok ? t().common.ok : t().common.cancel)).click();
+          await tasks();
+          const now = stored();
+          const expect = ok ? JSON.stringify(JSON.parse(want).filter((_, i) => i !== 1).map((p, i) => (i === 0 ? { ...p, value: 'Edited' } : p))) : want;
+          if (now !== expect) out.push(`${ok ? 'OK' : 'Cancel'} after an edit and a removal keeps ${now}`);
+        }
+        d = await open();
+        d.querySelector('button.reset').click();
+        await frames();
+        d.querySelector('button.primary').click();
+        await tasks();
+        if (stored() !== '[]') out.push(`Clear keeps ${stored()}`);
+        S.closeAll();
+        return out.join('; ');
+      },
+      // Where two documents' JSON first part.
+      jsonDiff(a, b) {
+        let i = 0;
+        while (a[i] === b[i]) i++;
+        return [a.slice(Math.max(0, i - 60), i + 40), b.slice(Math.max(0, i - 60), i + 40)];
       },
       // A window's text, the clock's digits aside; `lang` switches the interface first.
       async windowText(lang) {
