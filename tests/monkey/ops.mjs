@@ -352,26 +352,10 @@ export function monkeyOn(page) {
       for (const c of n.content ?? []) effListKinds(c, own, depth + (list ? 1 : 0));
       return n;
     };
-    // A label takes its item's first portion (listMarker.ts) as LibreOffice draws it, over the
-    // block's style, whose look an importer drops from the runs: both sides compare that label.
+    // A label as drawn: first portion over the block's paragraph style (listMarker.ts).
     const { listMarkerFormat, charStyleProps } = await import('/src/lib/editor/extensions/listMarker.ts');
-    const withStyleLook = (list) => ({ ...list, content: (list.content ?? []).map((item) => {
-      const [block, ...rest] = item.content ?? [];
-      const own = block && resolveStyle(sheet, block.attrs?.styleName ?? (block.type === 'heading' ? `Heading ${block.attrs?.level ?? 1}` : 'Standard')).text;
-      if (!own) return item;
-      const kids = [...(block.content ?? [])];
-      const at = kids.findIndex((c) => !((c.type === 'image' || c.type === 'textBox') && c.attrs?.wrap && c.attrs.wrap !== 'inline'));
-      if (kids[at]?.type === 'text') {
-        const marks = [...(kids[at].marks ?? [])];
-        if (own.bold && !marks.some((m) => m.type === 'bold')) marks.push({ type: 'bold' });
-        if (own.italic && !marks.some((m) => m.type === 'italic')) marks.push({ type: 'italic' });
-        kids[at] = { ...kids[at], marks };
-      }
-      const fontSize = block.attrs?.fontSize ?? (own.fontSizePt != null ? `${own.fontSizePt}pt` : null);
-      return { ...item, content: [{ ...block, attrs: { ...block.attrs, fontSize }, content: kids }, ...rest] };
-    }) });
     const drawnMarkers = (n) => {
-      if (n.type === 'bulletList' || n.type === 'orderedList') n.attrs = { ...(n.attrs ?? {}), markerFormat: sheet ? listMarkerFormat(withStyleLook(n), charStyleProps(sheet)) : n.attrs?.markerFormat ?? null };
+      if (n.type === 'bulletList' || n.type === 'orderedList') n.attrs = { ...(n.attrs ?? {}), markerFormat: sheet ? listMarkerFormat(n, charStyleProps(sheet), null, sheet) : n.attrs?.markerFormat ?? null };
       (n.content ?? []).forEach(drawnMarkers);
       return n;
     };
