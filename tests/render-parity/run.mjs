@@ -2,7 +2,7 @@
 // compares the resulting text layout (pages, lines, positions in mm).
 // Usage and prerequisites — including the mandatory font setup — are in README.md.
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync, copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, existsSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync, copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join, basename, extname, resolve, dirname } from 'node:path';
@@ -262,6 +262,18 @@ if (baseline) {
   }
   mkdirSync(dirname(BASELINE), { recursive: true });
   writeFileSync(BASELINE, JSON.stringify(baseline));
+}
+
+// Every measured run is appended to the local test-doc folder, which outlives worktrees,
+// so a later run can be compared against any earlier commit.
+if (baseline && done.length && existsSync(LOCAL_DOCS)) {
+  const git = (...a) => { try { return execFileSync('git', a, { cwd: HERE, encoding: 'utf8' }).trim(); } catch { return ''; } };
+  const lo = (() => { try { return execFileSync('soffice', ['--version'], { encoding: 'utf8' }).trim(); } catch { return ''; } })();
+  appendFileSync(join(LOCAL_DOCS, 'parity-history.jsonl'), JSON.stringify({
+    at: new Date().toISOString(), commit: git('rev-parse', '--short', 'HEAD'), dirty: !!git('status', '--porcelain', '--', '../../src'),
+    subject: git('log', '-1', '--format=%s'), lo, docs: Object.fromEntries(done.map((r) => [r.file,
+      { causes: r.summary.causes, issues: r.summary.raw, pages: `${r.refPages}/${r.editorPages}` }])),
+  }) + '\n');
 }
 
 function delta(now, was) {

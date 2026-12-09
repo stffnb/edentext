@@ -24,7 +24,9 @@ A/B measurement reads `218 (was 220, −2)` without comparing two reports by han
 by the causes that are `new:` and `gone:` since then. The run ends with the totals, the
 causes per kind and the documents with the most causes, each with its causes per ten
 pages. A run of one file leaves the other files' recorded counts alone. `--no-baseline`
-neither reads nor writes it — use it when measuring a deliberately broken tree. A document
+neither reads nor writes it — use it when measuring a deliberately broken tree. Each run that writes it
+also appends its commit, LibreOffice version and per-document counts to
+`parity-history.jsonl` in the local test-doc folder, which outlives worktrees. A document
 whose render times out is retried once; one that still fails is listed as FAILED and is in
 no total, so read that line before reading a drop.
 
