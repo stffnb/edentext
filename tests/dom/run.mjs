@@ -12,6 +12,7 @@ import { ROOT, MOD, checker, collectErrors, previewServer, openApp, settle, answ
 import { lowContrast as lowContrastIn, sweepChrome } from './chrome.mjs';
 import { checkViews } from './views.mjs';
 import { frameAndTableUi } from './frameUi.mjs';
+import { sweepValues } from './values.mjs';
 
 const PORT = +(process.env.DOM_PORT ?? 4185);
 const { check, failures } = checker();
@@ -3727,6 +3728,9 @@ try {
   // The chrome sweep (chrome.mjs), on a dev server of its own beside the preview: every
   // control, menu entry and window in each selection context, and the hidden features.
   await sweepChrome({ port: PORT + 1, check });
+  // The values behind it (values.mjs): length units, keys, settings, field and form windows.
+  const valueErrors = await sweepValues({ port: PORT + 1, check });
+  check(valueErrors.length === 0, `the values sweep raised no page error${valueErrors.length ? `: ${valueErrors.slice(0, 3).join(' | ')}` : ''}`);
   // Pointer and dialog work on pictures and tables (frameUi.mjs); last, as it switches the unit and reloads.
   await page.bringToFront();
   await frameAndTableUi(page, check, MOD);

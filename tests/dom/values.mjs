@@ -508,7 +508,9 @@ function installValues(page) {
         w = await open();
         button(w, true)?.click();
         await tasks(3);
-        if (now() !== before) out.push(`OK unchanged changes ${JSON.stringify(V.jsonDiff(before, now()))}`);
+        // An updating date field takes the moment of its OK, as an update does.
+        const moment = (s) => s.replace(/"value":"\d{4}-\d\d-\d\dT[^"]*"/g, '');
+        if (moment(now()) !== moment(before)) out.push(`OK unchanged changes ${JSON.stringify(V.jsonDiff(before, now()))}`);
         quiet().setContent(JSON.parse(before)).run();
         await frames();
         const shownBefore = seen();
