@@ -21,6 +21,7 @@ import { desktopPrintToPdf } from '../storage/desktopFiles';
 import { saveDocument } from './saveFile';
 import { alignStrip, stripOf, type PageBox } from '../utils/pageStrip';
 import { makePdfA } from './pdfa';
+import { addTextLayer, type TextRun } from './pdfTextLayer';
 import { addPdfNavigation, type PdfInfo, type PdfLink, type PdfOutlineItem, type PdfSpot } from './pdfNav';
 import { BAR_STRIP_CM, commentListHtml, esc, markReviewBlocks, printedComments, reviewPrintCss, type CommentLabels, type PrintedComment } from './reviewPrint';
 
@@ -76,7 +77,7 @@ export interface PdfOptions {
   hiddenText?: boolean;
 }
 
-type Run = { str: string; x: number; y: number; h: number }; // doc px, relative to .paper top-left
+type Run = { str: string; x: number; y: number; h: number; w: number; rtl: boolean }; // doc px, relative to .paper top-left
 
 function pageDims(format: PageFormat, orientation: Orientation): { pageW: number; pageH: number } {
   const { w, h } = pageDimsCm(format, orientation);
@@ -149,7 +150,8 @@ function collectRuns(root: HTMLElement): Run[] {
     const text = tn.data;
     if (!text.trim()) continue;
     // Hidden text (the zones' measuring copies) paints nothing, so it is no page's text.
-    if (tn.parentElement && getComputedStyle(tn.parentElement).visibility !== 'visible') continue;
+    const style = tn.parentElement && getComputedStyle(tn.parentElement);
+    if (style && style.visibility !== 'visible') continue;
     range.selectNodeContents(tn);
     const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0 && r.height > 0);
     if (!rects.length) continue;
@@ -175,7 +177,7 @@ function collectRuns(root: HTMLElement): Run[] {
       }
       const str = text.slice(offset, end);
       const r = rects[li];
-      if (str.trim()) runs.push({ str, x: r.left - base.left, y: r.top - base.top, h: r.height });
+      if (str.trim()) runs.push({ str, x: r.left - base.left, y: r.top - base.top, h: r.height, w: r.width, rtl: style?.direction === 'rtl' });
       offset = end;
     }
   }
@@ -672,35 +674,29 @@ export async function exportPdf(opts: PdfOptions): Promise<ArrayBuffer | undefin
     const firstBox = boxes[pagesOut[0]];
     const doc = new jsPDF({ unit: 'pt', format: fmt(firstBox), orientation: firstBox.width > firstBox.height ? 'l' : 'p', compress: true });
 
+    // Invisible selectable text for each page, added to the finished file (pdfTextLayer.ts).
+    const layer: TextRun[][] = [];
+    const textRun = (r: Run, left: number, top: number): TextRun =>
+      ({ str: r.str, x: (r.x - left) * PT, y: (r.y - top) * PT, w: r.w * PT, size: Math.max(1, r.h * PT), rtl: r.rtl });
     for (let i = 0; i < pagesOut.length; i++) {
       const b = boxes[pagesOut[i]];
       if (i > 0) add(doc, b);
       doc.addImage(new Uint8Array(await images[i].arrayBuffer()), 'JPEG', 0, 0, b.width * PT, b.height * PT);
-
-      // Invisible selectable text for this page.
       const top = b.top, bottom = b.top + b.height;
-      for (const r of runs) {
-        if (r.y < top || r.y >= bottom - 1) continue;
-        const fs = Math.max(1, r.h * PT);
-        doc.setFontSize(fs);
-        doc.text(r.str, (r.x - b.left) * PT, (r.y - top) * PT + fs * 0.8, { renderingMode: 'invisible', baseline: 'alphabetic' });
-      }
+      layer.push(runs.filter((r) => r.y >= top && r.y < bottom - 1).map((r) => textRun(r, b.left, top)));
     }
 
     for (let i = 0; i < extra.images.length; i++) {
       add(doc, end);
       doc.addImage(extra.images[i], 'JPEG', 0, 0, end.width * PT, end.height * PT);
-      for (const r of extra.runs[i]) {
-        const fs = Math.max(1, r.h * PT);
-        doc.setFontSize(fs);
-        doc.text(r.str, r.x * PT, r.y * PT + fs * 0.8, { renderingMode: 'invisible', baseline: 'alphabetic' });
-      }
+      layer.push(extra.runs[i].map((r) => textRun(r, 0, 0)));
     }
 
     const title = (opts.fileName ?? deriveFilename(opts.json)).replace(/\.(odt|docx|pdf)$/i, '');
     doc.setProperties({ creator: 'edentext' });
     const info = { ...opts.info, title: opts.info?.title?.trim() || title };
-    let bytes = addPdfNavigation(new Uint8Array(doc.output('arraybuffer')), { ...nav, info });
+    let bytes = addTextLayer(new Uint8Array(doc.output('arraybuffer')), layer);
+    bytes = addPdfNavigation(bytes, { ...nav, info });
     if (opts.pdfa) bytes = makePdfA(bytes, info);
     const buffer = bytes.slice().buffer;
     if (opts.toBytes) return buffer;

@@ -80,7 +80,7 @@ export const refOf = (dict: string, key: string) => {
 };
 
 // Page object ids in order, with their heights (pt), down the page tree.
-function pagesOf(p: Parsed, id: number, inherited: number | null): { id: number; height: number }[] {
+export function pagesOf(p: Parsed, id: number, inherited: number | null): { id: number; height: number }[] {
   const dict = objectDict(p, id);
   const box = /\/MediaBox\s*\[\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s*\]/.exec(dict);
   const height = box ? Number(box[4]) - Number(box[2]) : inherited;

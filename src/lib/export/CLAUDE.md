@@ -49,6 +49,7 @@ A strip clones only the parts it keeps (`utils/pageStrip.ts`, also the navigator
 `pageWorker.ts` workers while the next strip renders.
 
 `pdfNav.ts` adds bookmarks, links and info to finished PDF bytes as an incremental update (classic xref tables only, as jsPDF and Chromium write them); `collectNav` in `pdf.ts` locates headings and link targets in the raster's page copy (`docs/architecture/export.md`, PDF navigation).
+`pdfTextLayer.ts` writes the raster's invisible text as an update too: a Type0 font without a font program, whose codes are UTF-16 units (ToUnicode maps them back), right-to-left stretches in display order (`utils/bidi.ts`), so any script reads back; jsPDF's own text knows Latin-1 only.
 `pdfa.ts` makes the raster PDF PDF/A-2b in a further update (output intent, XMP, matching info); the desktop vector PDF is always tagged (`docs/architecture/pdfa.md`).
 `printLayout.ts` decides File ▸ Print's pages and sheets (range, odd/even, n-up, reverse) for `printRaster` and the preview (`docs/architecture/print.md`).
 The vector PDF (`printPdf`) builds one print page; a browser opens its print dialog on it, the desktop app turns it into the PDF file directly (`desktopPrintToPdf`).

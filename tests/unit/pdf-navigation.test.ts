@@ -6,6 +6,9 @@ import { jsPDF } from 'jspdf';
 import { addPdfNavigation, objectDict, parse, parsePageRange, pdfText, refOf } from '../../src/lib/export/pdfNav';
 import { makePdfA, srgbIccProfile } from '../../src/lib/export/pdfa';
 import { buildBodyHtml } from '../../src/lib/export/pdf';
+import { addTextLayer } from '../../src/lib/export/pdfTextLayer';
+// @ts-expect-error -- the smoke leg's plain-JS PDF reader
+import { pdfPages } from '../smoke/pdfPages.mjs';
 
 function samplePdf(): Uint8Array {
   const doc = new jsPDF({ unit: 'pt', format: [595.28, 841.89], compress: true });
@@ -68,6 +71,24 @@ describe('PDF navigation', () => {
     const again = str(addPdfNavigation(out, { info: { title: 'Zwei' } }));
     xrefHolds(again);
     expect(again).toMatch(/\/Prev \d+/);
+  });
+
+  // The raster's text layer reads back in any script, page by page, and navigation chains on.
+  it('writes an invisible text layer any script reads back from', () => {
+    const lines = ['Grüße ŁódźĆ', 'مرحبا بالعالم', '日本語のテキスト', 'Ελληνικά и кириллица', 'emoji 😀 𝔸'];
+    const run = (str: string, y: number) => ({ str, x: 40, y, w: 200, size: 12 });
+    const out = addTextLayer(samplePdf(), [lines.slice(0, 3).map((s, i) => run(s, 40 + i * 20)), [{ ...run('عدد 123', 40), rtl: true }], lines.slice(3).map((s, i) => run(s, 40 + i * 20))]);
+    xrefHolds(str(out));
+    const pages = pdfPages(out) as { text: string }[];
+    expect(pages).toHaveLength(3);
+    // Right-to-left text goes out in display order, which readers turn back.
+    for (const l of [lines[0], lines[2]]) expect(pages[0].text).toContain(l);
+    expect(pages[0].text).toContain([...lines[1]].reverse().join(''));
+    expect(pages[1].text).toContain('123 ددع');
+    for (const l of lines.slice(3)) expect(pages[2].text).toContain(l);
+    expect(pages[0].text).toContain('one');
+    xrefHolds(str(addPdfNavigation(out, { info: { title: 'Text' } })));
+    expect(addTextLayer(out, [[], []])).toBe(out);
   });
 
   it('leaves a file it has nothing to add to alone', () => {
