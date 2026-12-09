@@ -826,7 +826,10 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     check('LO RTF: the table keeps its merged cell and shading', /table:number-rows-spanned="2"/.test(xml) && /#00ff00/i.test(strFromU8(files['content.xml'])));
     check('LO RTF: the picture is embedded', Object.keys(files).some((f) => f.startsWith('Pictures/')));
     check('LO RTF: the footnote is one', /text:note-class="footnote"/.test(xml));
-    check('LO RTF: the page margins hold', /fo:margin-left="2\.5\d*cm"/.test(strFromU8(files['styles.xml'])) || /fo:margin-left="2\.49\d*cm"/.test(strFromU8(files['styles.xml'])));
+    // LibreOffice writes the page's lengths in its locale's unit: cm here, inches under en-US.
+    const left = /<style:page-layout-properties[^>]*fo:margin-left="([\d.]+)(cm|in|mm)"/.exec(strFromU8(files['styles.xml']));
+    const leftCm = left ? +left[1] * { cm: 1, in: 2.54, mm: 0.1 }[left[2] as 'cm' | 'in' | 'mm'] : NaN;
+    check('LO RTF: the page margins hold', Math.abs(leftCm - 2.5) < 0.02, left?.[0]);
     const sink = JSON.stringify(importOdt(new Uint8Array(readFileSync(`${RT}/rtfout/sink.odt`))).content);
     check('LO RTF: the kitchen sink opens with its headings', ['Zeichenformatierung', 'Alle Funktionen'].every((s) => sink.includes(s)));
   });
