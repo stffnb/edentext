@@ -543,6 +543,41 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     check('LO notes: bold inside the note survives', JSON.stringify(section).includes('"bold"'), JSON.stringify(section)?.slice(0, 300));
   });
 
+  it('keeps a column break in a paragraph, a list item and a heading through a `soffice` re-save, both formats', { timeout: 240000 }, async () => {
+    const { buildDocx } = await import('../src/lib/export/docx');
+    const { importDocx } = await import('../src/lib/import/docx');
+    const doc: N = { type: 'doc', content: [
+      P(null, T('before')),
+      { type: 'columns', attrs: { count: 2 }, content: [
+        P(null, T('left one')),
+        P({ breakBefore: 'column' }, T('right para')),
+        { type: 'bulletList', content: [LI(P(null, T('item a'))), LI(P({ breakBefore: 'column' }, T('item b'))), LI(P(null, T('item c')))] },
+        { type: 'orderedList', content: [LI(P(null, T('num a'))), LI(P({ breakBefore: 'column' }, T('num b')))] },
+        { type: 'heading', attrs: { level: 2, breakBefore: 'column' }, content: [T('right head')] },
+      ] },
+      P(null, T('after')),
+    ] };
+    // Every textblock's text with its break, in document order; inside columns or not.
+    const breaks = (n: N, inCols = false, out: string[] = []): string[] => {
+      if (n.type === 'paragraph' || n.type === 'heading') {
+        const text = (n.content ?? []).map((c: N) => c.text ?? '').join('');
+        if (text) out.push(`${text}${n.attrs?.breakBefore ? `|${n.attrs.breakBefore}` : ''}${inCols ? '' : '|out'}`);
+      }
+      for (const c of n.content ?? []) breaks(c, inCols || n.type === 'columns', out);
+      return out;
+    };
+    const want = breaks(doc);
+    mkdirSync(RT, { recursive: true });
+    writeFileSync(`${RT}/colbr.odt`, await buildOdt(doc, margins, 'portrait'));
+    writeFileSync(`${RT}/colbr.docx`, await buildDocx(doc));
+    for (const ext of ['odt', 'docx']) {
+      execSync(`soffice --headless --convert-to ${ext} --outdir ${RT}/colbrout ${RT}/colbr.${ext}`, { stdio: 'pipe', timeout: 120000 });
+      const bytes = new Uint8Array(readFileSync(`${RT}/colbrout/colbr.${ext}`));
+      const res = ext === 'odt' ? importOdt(bytes) : importDocx(bytes);
+      check(`LO ${ext}: every column break stays on its block inside the columns`, JSON.stringify(breaks(res.content)) === JSON.stringify(want), breaks(res.content));
+    }
+  });
+
   it('survives a `soffice` re-save of a bibliography', { timeout: 180000 }, async () => {
     const cite = (identifier: string, type: string, fields: Record<string, string>): N =>
       ({ type: 'bibliographyEntry', attrs: { identifier, type, fields, text: '' } });
