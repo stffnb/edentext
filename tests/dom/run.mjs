@@ -695,6 +695,7 @@ try {
 
   // A footnote anchored in a table cell goes to its anchor's page, and every note ends above
   // that page's footer, one below the other.
+  const NOTE_IDS = ['n1', 'n2', 'n3', 'n4', 'n5', 'n6'];
   await page.evaluate(([d, f]) => {
     localStorage.setItem('edentext-doc', JSON.stringify(d));
     localStorage.setItem('edentext-footer', JSON.stringify(f));
@@ -705,17 +706,26 @@ try {
     { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell',
       content: [block(words('cell anchor'), { type: 'noteRef', attrs: { id: 'n2', kind: 'footnote' } })] }] }] },
     ...Array.from({ length: 40 }, (_, i) => block(words(`more ${i}`))),
-    { type: 'noteSection', content: ['n1', 'n2'].map((id) => ({ type: 'note', attrs: { id, kind: 'footnote' }, content: [words(`note ${id}`)] })) },
+    // Anchors in the first line after a manual page or column break, in a heading, a
+    // list item, a column and a table, each a page (or column) on from the text before.
+    { type: 'heading', attrs: { level: 1, breakBefore: 'page' }, content: [words('broken heading'), { type: 'noteRef', attrs: { id: 'n3', kind: 'footnote' } }] },
+    { type: 'bulletList', content: [{ type: 'listItem', content: [{ ...block(words('broken item'), { type: 'noteRef', attrs: { id: 'n4', kind: 'footnote' } }), attrs: { breakBefore: 'page' } }] }] },
+    { type: 'columns', attrs: { count: 2 }, content: [block(words('left')), { ...block(words('column'), { type: 'noteRef', attrs: { id: 'n5', kind: 'footnote' } }), attrs: { breakBefore: 'column' } }] },
+    { ...block(words('broken para')), attrs: { breakBefore: 'page' } },
+    { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell',
+      content: [block(words('cell after break'), { type: 'noteRef', attrs: { id: 'n6', kind: 'footnote' } })] }] }] },
+    block(words('end')),
+    { type: 'noteSection', content: NOTE_IDS.map((id) => ({ type: 'note', attrs: { id, kind: 'footnote' }, content: [words(`note ${id}`)] })) },
   ] }, tallFooter]);
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('.tiptap', { timeout: 15_000 });
   await settle(page, true);
-  const noteFit = await page.evaluate(() => {
+  const noteFit = await page.evaluate((ids) => {
     const sheets = Array.from(document.querySelectorAll('.page-sheet'), (s) => s.getBoundingClientRect());
     const sheetOf = (r) => sheets.findIndex((s) => r.top >= s.top && r.top < s.bottom);
     const feet = Array.from(document.querySelectorAll('.hf-zone.hf-footer'), (z) => z.getBoundingClientRect());
     let prevBottom = -Infinity;
-    return ['n1', 'n2'].map((id) => {
+    return ids.map((id) => {
       const note = document.querySelector(`.tiptap-host .note[data-note-id="${id}"]`).getBoundingClientRect();
       const ref = document.querySelector(`.tiptap-host .note-ref[data-note-ref="${id}"]`).getBoundingClientRect();
       const foot = feet.find((z) => sheetOf(z) === sheetOf(ref));
@@ -723,8 +733,8 @@ try {
       prevBottom = note.bottom;
       return ok ? '' : `${id}: page ${sheetOf(note)} for anchor page ${sheetOf(ref)}, ${foot ? (note.bottom - foot.top).toFixed(1) : '?'}px into the footer`;
     }).filter(Boolean);
-  });
-  check(noteFit.length === 0, `footnotes from a paragraph and a table cell sit on their anchors' pages above the footer${noteFit.length ? ` (${noteFit.join('; ')})` : ''}`);
+  }, NOTE_IDS);
+  check(noteFit.length === 0, `footnotes from a paragraph, a table cell and the first lines after page and column breaks sit on their anchors' pages above the footer${noteFit.length ? ` (${noteFit.join('; ')})` : ''}`);
 
   // In-line text boxes at a page split under a footer, spaced at 115%: the leading below a
   // line may hang past the page end, a box may not.
