@@ -341,13 +341,38 @@ export function monkeyOn(page) {
         // the memory for a later lift out. corpus.test.ts holds the plain round trip.
         // Its marker then reads back as the direct char the style drew, so both sides carry
         // the drawn one — the same model the kind above compares by.
-        n.attrs = { ...(n.attrs ?? {}), listStyleName: null,
+        // A list drawn with bullets counts nothing, so no file keeps its start.
+        const count = eff.kind === 'bullet' ? { start: null, continueNumbering: null } : {};
+        n.attrs = { ...(n.attrs ?? {}), ...count, listStyleName: null, indent: eff.indent || null, hanging: eff.hanging,
           bulletChar: eff.kind === 'bullet' ? eff.bulletChar ?? defaultLevelBullet(depth + 1) : null };
       }
       for (const c of n.content ?? []) effListKinds(c, own, depth + (list ? 1 : 0));
       return n;
     };
-    const held = effListKinds(styled({ ...json, content: foldColumns(json.content ?? []) }));
+    // A label takes its item's first portion (listMarker.ts) as LibreOffice draws it, over the
+    // block's style, whose look an importer drops from the runs: both sides compare that label.
+    const { listMarkerFormat, charStyleProps } = await import('/src/lib/editor/extensions/listMarker.ts');
+    const withStyleLook = (list) => ({ ...list, content: (list.content ?? []).map((item) => {
+      const [block, ...rest] = item.content ?? [];
+      const own = block && resolveStyle(sheet, block.attrs?.styleName ?? (block.type === 'heading' ? `Heading ${block.attrs?.level ?? 1}` : 'Standard')).text;
+      if (!own) return item;
+      const kids = [...(block.content ?? [])];
+      const at = kids.findIndex((c) => !((c.type === 'image' || c.type === 'textBox') && c.attrs?.wrap && c.attrs.wrap !== 'inline'));
+      if (kids[at]?.type === 'text') {
+        const marks = [...(kids[at].marks ?? [])];
+        if (own.bold && !marks.some((m) => m.type === 'bold')) marks.push({ type: 'bold' });
+        if (own.italic && !marks.some((m) => m.type === 'italic')) marks.push({ type: 'italic' });
+        kids[at] = { ...kids[at], marks };
+      }
+      const fontSize = block.attrs?.fontSize ?? (own.fontSizePt != null ? `${own.fontSizePt}pt` : null);
+      return { ...item, content: [{ ...block, attrs: { ...block.attrs, fontSize }, content: kids }, ...rest] };
+    }) });
+    const drawnMarkers = (n) => {
+      if (n.type === 'bulletList' || n.type === 'orderedList') n.attrs = { ...(n.attrs ?? {}), markerFormat: sheet ? listMarkerFormat(withStyleLook(n), charStyleProps(sheet)) : n.attrs?.markerFormat ?? null };
+      (n.content ?? []).forEach(drawnMarkers);
+      return n;
+    };
+    const held = effListKinds(styled(drawnMarkers({ ...json, content: foldColumns(json.content ?? []) })));
     // Word's list model is flat — an item's further blocks are unnumbered paragraphs at its
     // indent, and nesting is the numbering's — so the DOCX leg compares a list's content
     // flat, without its structure or the indent Word writes on a block it does not number.
@@ -378,8 +403,6 @@ export function monkeyOn(page) {
       return n;
     };
     const flat = (n) => stripFontHoist(normalize(lookless(ext === 'docx' ? cellTail(stripBreakSpace(stripBoxGrowth(flatLists(n)))) : n)));
-    // ODF keeps a parametrised shadow as the plain one and drops outline and glow (by design).
-    const heldFlat = flat(ext === 'odt' ? odtEffectFallback(held) : held);
     // The zones the app holds (its own storage is what it exports from) against the ones
     // the file gives back — a zone is no part of the document compared above.
     const { loadHfDoc, loadExtraHfSections, loadDifferentFirstPage, loadDifferentOddEven, hfIsEmpty, EMPTY_HF_SET } = hfStore;
@@ -402,8 +425,30 @@ export function monkeyOn(page) {
       if (out.differentOddEven) { out.headerEven = zoneOf(s.headerEven); out.footerEven = zoneOf(s.footerEven); }
       return out;
     };
+    // A section without a set of its own shows the one before (sectionSetup.ts). DOCX writes
+    // it out as that copy; ODT has no section without a master of its own and drops the marker.
+    const { opensSectionJson, mapFirstBlockJson } = await import('/src/lib/utils/sectionOpener.ts');
+    let opened = 0;
+    held.content = (held.content ?? []).map((b) => !opensSectionJson(b) ? b : mapFirstBlockJson(b, (c) => {
+      if (++opened < heldSets.length) return c;
+      if (ext === 'docx') { heldSets.push({ ...heldSets[heldSets.length - 1], pageNumberStart: null, startsOn: null }); return c; }
+      return { ...c, attrs: { ...c.attrs, sectionBreak: null } };
+    }));
+    // ODF keeps a parametrised shadow as the plain one and drops outline and glow (by design).
+    // DOCX keeps a table with the next block as every paragraph in it kept, so a table of
+    // only such paragraphs (headings by their style) reads back kept itself.
+    const cellBlocks = (b) => (b.type === 'paragraph' || b.type === 'heading' ? [b] : b.type === 'table' ? [] : (b.content ?? []).flatMap(cellBlocks));
+    const keptTables = (n) => {
+      if (n.type === 'table') {
+        const blocks = (n.content ?? []).flatMap((r) => r.content ?? []).flatMap((c) => c.content ?? []).flatMap(cellBlocks);
+        if (blocks.length && blocks.every((b) => b.attrs?.keepNext === true || (b.type === 'heading' && b.attrs?.keepNext !== false))) n.attrs = { ...n.attrs, keepNext: true };
+      }
+      (n.content ?? []).forEach(keptTables);
+    };
+    if (ext === 'docx') keptTables(held);
+    const heldFlat = flat(ext === 'odt' ? odtEffectFallback(held) : held);
     const hfDiff = firstDiff(heldSets.map((s) => zonesOf(s, true)), (res.hfSections ?? []).map((s) => zonesOf(s)));
-    return { diff: firstDiff(heldFlat, flat(effListKinds(styled(res.content)))), hfDiff, warnings: res.warnings,
+    return { diff: firstDiff(heldFlat, flat(effListKinds(styled(drawnMarkers(res.content))))), hfDiff, warnings: res.warnings,
       held: JSON.stringify(held), read: JSON.stringify(res.content),
       hfHeld: JSON.stringify(heldSets.map((s) => zonesOf(s, true))), hfRead: JSON.stringify((res.hfSections ?? []).map((s) => zonesOf(s))) };
   }, { b64: Buffer.from(bytes).toString('base64'), ext });
