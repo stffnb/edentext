@@ -1849,13 +1849,18 @@ try {
   // Grabbed by the ring above the side's middle, where the now selected box has a handle.
   await page.mouse.move(boxAfter.x + 2, boxAfter.y + 15);
   await page.mouse.down();
-  // To the window's edge, past the sheet's by more than the box is wide: Firefox and
-  // WebKit send no mousemove outside the viewport, so a point left of it would not drag.
+  // To the window's edge: Firefox and WebKit send no mousemove outside the viewport.
   await page.mouse.move(1, boxAfter.y + 15, { steps: 6 });
   await page.mouse.up();
   await settle(page, true);
-  await page.keyboard.press('ArrowLeft');
-  await settle(page, true);
+  // Then nudged on until it moves no more: the window may not reach far enough past the side.
+  for (let i = 0, was = null; i < 40; i++) {
+    const x = (await boxAt()).x;
+    if (x === was) break;
+    was = x;
+    await page.keyboard.press('ArrowLeft');
+    await settle(page, true);
+  }
   const onSheet = await page.evaluate(() => {
     const r = document.querySelector('.tiptap .textbox-node[data-wrap="through"]').getBoundingClientRect();
     const p = document.querySelector('.paper').getBoundingClientRect();
