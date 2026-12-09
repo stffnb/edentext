@@ -383,8 +383,9 @@ function keepInPlace(editor: Editor | null, view: EditorView, pos: number, attrs
   const at = () => {
     const el = view.nodeDOM(pos), host = view.dom as HTMLElement;
     if (!(el instanceof HTMLElement)) return null;
-    const r = el.getBoundingClientRect(), zoom = host.getBoundingClientRect().width / host.offsetWidth || 1;
-    return { x: r.left / zoom, y: r.top / zoom };
+    // Against the editor, not the window: the setFrameAttrs dispatch may scroll the view in between.
+    const r = el.getBoundingClientRect(), h = host.getBoundingClientRect(), zoom = h.width / host.offsetWidth || 1;
+    return { x: (r.left - h.left) / zoom, y: (r.top - h.top) / zoom };
   };
   const was = at();
   setFrameAttrs(editor, attrs);

@@ -84,7 +84,8 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
         { ...frame, attrs: { ...frame.attrs, wrap: 'through', inFront: true, wrapOffset: 2, wrapOffsetY: 1 } }, { type: 'text', text: 'Beside the frame '.repeat(12) }] }] });
       const start = await json();
       const pos = () => ed(`let p = null; ed.state.doc.descendants((n, at) => { if (n.attrs.alt === 'P' && p == null) p = at; }); return p;`);
-      const box = async () => ed(`const r = ed.view.nodeDOM(a).getBoundingClientRect(); return [r.left, r.top];`, await pos());
+      // Against the editor, not the window: a step may scroll the view.
+      const box = async () => ed(`const r = ed.view.nodeDOM(a).getBoundingClientRect(), h = ed.view.dom.getBoundingClientRect(); return [r.left - h.left, r.top - h.top];`, await pos());
       const open = async () => {
         await ed(`ed.chain().focus().setNodeSelection(a).run()`, await pos());
         await quiet(150);
