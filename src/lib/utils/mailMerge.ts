@@ -154,25 +154,49 @@ export function readMergeSource(name: string, bytes: Uint8Array): MergeSource {
   return sourceOfRows(base, parseCsvRows(decodeText(bytes)));
 }
 
-type Json = { type?: string; attrs?: Record<string, unknown>; marks?: { type?: string; attrs?: Record<string, unknown> }[]; content?: Json[]; text?: string };
+type Mark = { type?: string; attrs?: Record<string, unknown> };
+type Json = { type?: string; attrs?: Record<string, unknown>; marks?: Mark[]; content?: Json[]; text?: string };
 
 // One record's copy of a body: each merge field its value as text in the field's marks,
-// comments left out and bookmark names made the copy's own.
-function fill(node: Json, record: Map<string, string>, copy: number): Json | Json[] | null {
+// comments left out, and bookmark names, the references to them and recorded changes'
+// ids made the copy's own.
+const REVISION = new Set(['insertion', 'deletion', 'formatChange']);
+function fill(node: Json, record: Map<string, string>, copy: number, names: ReadonlySet<string>): Json | Json[] | null {
   if (node.type === 'mergeField') {
-    const marks = node.marks?.length ? { marks: node.marks } : {};
+    const marks = node.marks?.length ? { marks: node.marks.map((m) => own(m, copy, names)) } : {};
     // A value of several lines keeps them as line breaks.
     const lines = (record.get(String(node.attrs?.name ?? '').toLowerCase()) ?? '').split(/\r\n?|\n/);
     return lines.flatMap((text, i): Json[] => [...(i ? [{ type: 'hardBreak', ...marks }] : []), ...(text ? [{ type: 'text', text, ...marks }] : [])]);
   }
   const out: Json = { ...node };
-  if ((node.type === 'noteRef' || node.type === 'note') && copy > 0) out.attrs = { ...node.attrs, id: `${node.attrs?.id}_${copy + 1}` };
+  if (copy > 0) {
+    if (node.type === 'noteRef' || node.type === 'note') out.attrs = { ...node.attrs, id: `${node.attrs?.id}_${copy + 1}` };
+    if (node.type === 'crossRef' && names.has(String(node.attrs?.name))) out.attrs = { ...node.attrs, name: `${node.attrs?.name}_${copy + 1}` };
+  }
   if (node.marks) {
-    const marks = node.marks.filter((m) => m.type !== 'comment')
-      .map((m) => (m.type === 'bookmark' && copy > 0 ? { ...m, attrs: { ...m.attrs, name: `${m.attrs?.name}_${copy + 1}` } } : m));
+    const marks = node.marks.filter((m) => m.type !== 'comment').map((m) => own(m, copy, names));
     if (marks.length) out.marks = marks; else delete out.marks;
   }
-  if (node.content) out.content = node.content.flatMap((c) => fill(c, record, copy) ?? []);
+  if (node.content) out.content = node.content.flatMap((c) => fill(c, record, copy, names) ?? []);
+  return out;
+}
+
+// A mark as the copy has it: its bookmark, its link to one, its recorded change its own.
+function own(m: Mark, copy: number, names: ReadonlySet<string>): Mark {
+  if (copy === 0) return m;
+  const suffix = `_${copy + 1}`;
+  if (m.type === 'bookmark') return { ...m, attrs: { ...m.attrs, name: `${m.attrs?.name}${suffix}` } };
+  const href = String(m.attrs?.href ?? '');
+  if (m.type === 'link' && href.startsWith('#') && names.has(href.slice(1))) return { ...m, attrs: { ...m.attrs, href: `${href}${suffix}` } };
+  if (REVISION.has(m.type ?? '') && m.attrs?.id != null) return { ...m, attrs: { ...m.attrs, id: `${m.attrs.id}${suffix}` } };
+  return m;
+}
+
+function bookmarkNames(nodes: Json[], out = new Set<string>()): Set<string> {
+  for (const n of nodes) {
+    for (const m of n.marks ?? []) if (m.type === 'bookmark') out.add(String(m.attrs?.name));
+    if (n.content) bookmarkNames(n.content, out);
+  }
   return out;
 }
 
@@ -183,16 +207,17 @@ export function mergeDocument(doc: Json, source: MergeSource): Json {
   const notes = body.find((b) => b.type === 'noteSection')?.content ?? [];
   const content: Json[] = [];
   const merged: Json[] = [];
+  const names = bookmarkNames(body);
   source.records.forEach((rec, i) => {
     const record = new Map(Object.entries(rec).map(([k, v]) => [k.toLowerCase(), v]));
-    const copy = body.filter((b) => b.type !== 'noteSection').flatMap((b) => fill(b, record, i) ?? []);
+    const copy = body.filter((b) => b.type !== 'noteSection').flatMap((b) => fill(b, record, i, names) ?? []);
     if (i > 0) {
       const first = copy[0];
       if (first && (first.type === 'paragraph' || first.type === 'heading')) copy[0] = { ...first, attrs: { ...first.attrs, breakBefore: 'page' } };
       else copy.unshift({ type: 'paragraph', attrs: { breakBefore: 'page' } });
     }
     content.push(...copy);
-    merged.push(...notes.flatMap((n) => fill(n, record, i) ?? []));
+    merged.push(...notes.flatMap((n) => fill(n, record, i, names) ?? []));
   });
   if (!content.length) content.push({ type: 'paragraph' });
   if (merged.length) content.push({ type: 'noteSection', content: merged });

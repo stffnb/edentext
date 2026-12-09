@@ -57,6 +57,8 @@ describe('merging to a new document', () => {
     content: [
       { type: 'paragraph', content: [{ type: 'text', text: 'Dear ' }, mf('name'), { type: 'noteRef', attrs: { id: 'n1', kind: 'footnote' } }] },
       { type: 'paragraph', content: [{ type: 'text', text: 'In ', marks: [{ type: 'bookmark', attrs: { name: 'here' } }] }, mf('City'), mf('Missing')] },
+      { type: 'paragraph', content: [{ type: 'crossRef', attrs: { name: 'here', format: 'page', text: '1' } },
+        { type: 'text', text: 'go', marks: [{ type: 'link', attrs: { href: '#here' } }, { type: 'insertion', attrs: { id: 'r1', author: 'A', date: '2026-01-01T00:00:00' } }] }] },
       { type: 'noteSection', content: [{ type: 'note', attrs: { id: 'n1', kind: 'footnote' }, content: [{ type: 'text', text: 'Note for ' }, mf('Name')] }] },
     ],
   };
@@ -65,7 +67,7 @@ describe('merging to a new document', () => {
     const merged = mergeDocument(doc, { name: 'p', ...WANT });
     const node = schema.nodeFromJSON(merged);
     node.check();
-    const paras = merged.content!.filter((b) => b.type === 'paragraph');
+    const paras = merged.content!.filter((b) => b.type === 'paragraph' && !b.content?.some((c) => c.type === 'crossRef'));
     expect(paras.map((p) => (p.content ?? []).map((c) => (c.type === 'hardBreak' ? '\n' : c.text ?? '')).join(''))).toEqual(['Dear Ada', 'In London, UK', 'Dear Zoë "Z"', 'In Köln\nEast']);
     expect(paras.map((p) => p.attrs?.breakBefore ?? null)).toEqual([null, null, 'page', null]);
     expect(paras[0].content![1].marks).toEqual([{ type: 'bold' }]);
@@ -75,5 +77,12 @@ describe('merging to a new document', () => {
     const names = new Set<string>();
     node.descendants((n) => { for (const m of n.marks) if (m.type.name === 'bookmark') names.add(m.attrs.name); });
     expect([...names]).toEqual(['here', 'here_2']);
+    // and so are the references to it and its recorded changes
+    const refs: string[] = [];
+    node.descendants((n) => {
+      if (n.type.name === 'crossRef') refs.push(n.attrs.name);
+      for (const m of n.marks) if (m.type.name === 'link') refs.push(m.attrs.href); else if (m.type.name === 'insertion') refs.push(m.attrs.id);
+    });
+    expect(refs).toEqual(['here', '#here', 'r1', 'here_2', '#here_2', 'r1_2']);
   });
 });
