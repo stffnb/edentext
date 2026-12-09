@@ -436,6 +436,64 @@
       active={pageRtl}
       onclick={() => (pageRtl = !pageRtl)}
     />
+    <RibbonButton
+      variant="small"
+      icon="foldMarks"
+      cmd="foldMarks"
+      label={t().ribbon.foldMarks}
+      title={foldMarksFit ? t().ribbon.foldMarksHint : t().ribbon.foldMarksA4Hint}
+      active={foldMarks && foldMarksFit}
+      disabled={!foldMarksFit}
+      onclick={() => (foldMarks = !foldMarks)}
+    />
+  </div>
+
+  <div class="rb-col">
+    <div class="rb-menu-wrap" use:clickOutside={'lineNum'}>
+      <RibbonButton
+        variant="small"
+        icon="lineNumbers"
+        cmd="lineNumbers"
+        label={t().ribbon.lineNumbers}
+        title={t().lineNumbers.title}
+        caret
+        active={isMenuOpen('lineNum') || lineNumbering.on}
+        onclick={() => toggleMenu('lineNum')}
+      />
+      {#if isMenuOpen('lineNum')}
+        <div class="ribbon-menu" use:anchored role="menu">
+          <button class:selected={!lineNumbering.on} onclick={() => (lineNumbering = { ...lineNumbering, on: false })}>
+            {t().lineNumbers.off}
+          </button>
+          <button class:selected={lineNumbering.on && lineNumbering.restart === 'continuous'}
+            onclick={() => (lineNumbering = { ...lineNumbering, on: true, restart: 'continuous' })}>
+            {t().lineNumbers.continuous}
+          </button>
+          <button class:selected={lineNumbering.on && lineNumbering.restart === 'page'}
+            onclick={() => (lineNumbering = { ...lineNumbering, on: true, restart: 'page' })}>
+            {t().lineNumbers.perPage}
+          </button>
+          <div class="rb-menu-label">{t().lineNumbers.interval}</div>
+          <label class="num-row">
+            <input type="number" min="1" max="100" value={lineNumbering.interval}
+              onchange={(e) => (lineNumbering = { ...lineNumbering, interval: Math.max(1, Math.min(100, Number(e.currentTarget.value) || 1)) })} />
+          </label>
+          <label class="check-row">
+            <input type="checkbox" checked={lineNumbering.countEmpty}
+              onchange={(e) => (lineNumbering = { ...lineNumbering, countEmpty: e.currentTarget.checked })} />
+            {t().lineNumbers.countEmpty}
+          </label>
+        </div>
+      {/if}
+      </div>
+    <RibbonButton
+      variant="small"
+      icon="watermark"
+      cmd="pageDecor"
+      label={`${t().ribbon.pageDecor}…`}
+      title={t().pageDecor.title}
+      onclick={() => (decorOpen = true)}
+    />
     <div class="rb-menu-wrap" use:clickOutside={'pageNum'}>
       <RibbonButton
         variant="small"
@@ -504,65 +562,6 @@
         </div>
       {/if}
       </div>
-  </div>
-
-  <div class="rb-col">
-    <div class="rb-menu-wrap" use:clickOutside={'lineNum'}>
-      <RibbonButton
-        variant="small"
-        icon="lineNumbers"
-        cmd="lineNumbers"
-        label={t().ribbon.lineNumbers}
-        title={t().lineNumbers.title}
-        caret
-        active={isMenuOpen('lineNum') || lineNumbering.on}
-        onclick={() => toggleMenu('lineNum')}
-      />
-      {#if isMenuOpen('lineNum')}
-        <div class="ribbon-menu" use:anchored role="menu">
-          <button class:selected={!lineNumbering.on} onclick={() => (lineNumbering = { ...lineNumbering, on: false })}>
-            {t().lineNumbers.off}
-          </button>
-          <button class:selected={lineNumbering.on && lineNumbering.restart === 'continuous'}
-            onclick={() => (lineNumbering = { ...lineNumbering, on: true, restart: 'continuous' })}>
-            {t().lineNumbers.continuous}
-          </button>
-          <button class:selected={lineNumbering.on && lineNumbering.restart === 'page'}
-            onclick={() => (lineNumbering = { ...lineNumbering, on: true, restart: 'page' })}>
-            {t().lineNumbers.perPage}
-          </button>
-          <div class="rb-menu-label">{t().lineNumbers.interval}</div>
-          <label class="num-row">
-            <input type="number" min="1" max="100" value={lineNumbering.interval}
-              onchange={(e) => (lineNumbering = { ...lineNumbering, interval: Math.max(1, Math.min(100, Number(e.currentTarget.value) || 1)) })} />
-          </label>
-          <label class="check-row">
-            <input type="checkbox" checked={lineNumbering.countEmpty}
-              onchange={(e) => (lineNumbering = { ...lineNumbering, countEmpty: e.currentTarget.checked })} />
-            {t().lineNumbers.countEmpty}
-          </label>
-        </div>
-      {/if}
-      </div>
-    <RibbonButton
-      variant="small"
-      icon="watermark"
-      cmd="pageDecor"
-      label={t().ribbon.pageDecor}
-      title={t().pageDecor.title}
-      active={!!(pageDecor.background || pageDecor.border || pageDecor.watermark)}
-      onclick={() => (decorOpen = true)}
-    />
-    <RibbonButton
-      variant="small"
-      icon="foldMarks"
-      cmd="foldMarks"
-      label={t().ribbon.foldMarks}
-      title={foldMarksFit ? t().ribbon.foldMarksHint : t().ribbon.foldMarksA4Hint}
-      active={foldMarks && foldMarksFit}
-      disabled={!foldMarksFit}
-      onclick={() => (foldMarks = !foldMarks)}
-    />
   </div>
 </RibbonGroup>
 
