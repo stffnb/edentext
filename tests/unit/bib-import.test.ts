@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { parseSources, parseSourcePaste } from '../../src/lib/utils/bibImport';
 import { latexToText, parseBibtex, toBibtex } from '../../src/lib/utils/bibtex';
-import { ODF_BIB_FIELDS } from '../../src/lib/editor/extensions/bibliographyEntry';
+import { isBibType, ODF_BIB_FIELDS } from '../../src/lib/editor/extensions/bibliographyEntry';
+import { mulberry32 } from '../fuzzDoc';
 import { loadSourceLibrary, mergeSources, saveSourceLibrary, searchSources } from '../../src/lib/storage/sourceLibrary';
 
 const BIB = String.raw`
@@ -160,5 +161,50 @@ describe('source library', () => {
     expect(searchSources(list, 'knuth 1984').map((s) => s.identifier)).toEqual(['knuth84']);
     expect(searchSources(list, 'WIEN').map((s) => s.identifier)).toEqual(['beet']);
     expect(searchSources(list, '')).toHaveLength(3);
+  });
+});
+
+describe('bibliography import: hostile and random input', () => {
+  it.each([
+    ['prototype names', '@constructor{k, toString = {x}, constructor = {y}, title = valueOf # hasOwnProperty}'],
+    ['broken CSL names and dates', '[null, 7, {"type":"constructor","author":[null, 5, {"family":"A","given":{"x":1}}],"issued":{"date-parts":"2001"}}]'],
+    ['unclosed entry', '@article{k, title = {never closed'],
+    ['deep braces', `@article{k, title = {${'{'.repeat(5000)}}`],
+    ['lone at signs', '@'.repeat(5000)],
+    ['RIS without ER', 'TY  - JOUR\nTI  - A\nTY  - BOOK\nTI  - B\n'],
+  ])('reads %s without throwing or leaking prototype keys', (_name, text) => {
+    const list = parseSources(text, 'x.bib') ?? [];
+    for (const s of list) {
+      expect(typeof s.type).toBe('string');
+      expect(isBibType(s.type)).toBe(true);
+      for (const [k, v] of Object.entries(s.fields)) { expect(ODF_BIB_FIELDS).toContain(k); expect(typeof v).toBe('string'); }
+    }
+  });
+
+  it('keeps a RIS record that lacks its ER, and the good names of a broken CSL list', () => {
+    expect(parseSources('TY  - JOUR\nTI  - A\nTY  - BOOK\nTI  - B\n')!.map((s) => s.fields.title)).toEqual(['A', 'B']);
+    expect(parseSources('[{"type":"book","title":"T","author":[null,{"family":"Doe","given":"J"}]}]')![0].fields.author).toBe('Doe, J');
+  });
+
+  it('round-trips random field text through .bib', () => {
+    const r = mulberry32(42);
+    const chars = 'aZ0 \\{}~%&$#_^"\'`-–,;:@=().ÄßéあاÿÿΩ\u00A0';
+    const word = () => Array.from({ length: 1 + Math.floor(r() * 12) }, () => chars[Math.floor(r() * chars.length)]).join('').trim();
+    for (let n = 0; n < 300; n++) {
+      const fields: Record<string, string> = {};
+      for (const k of ['title', 'journal', 'note', 'publisher']) { const v = word().replace(/\s+/g, ' '); if (v) fields[k] = v; }
+      const src = { identifier: `k${n}`, type: 'article', fields };
+      expect(parseBibtex(toBibtex([src]))[0], JSON.stringify(fields)).toEqual(src);
+    }
+  });
+
+  it('fuzzes every format with random bytes without throwing', () => {
+    const r = mulberry32(7);
+    const alphabet = ['@', '{', '}', '(', ')', '"', '\\', '#', ',', '=', 'TY  - ', 'ER  -', '\n', '[', ']', ':', 'a', 'author', ' and ', '@string{', '@article{'];
+    for (let n = 0; n < 500; n++) {
+      const text = Array.from({ length: Math.floor(r() * 60) }, () => alphabet[Math.floor(r() * alphabet.length)]).join('');
+      for (const name of ['x.bib', 'x.ris', 'x.json']) expect(() => parseSources(text, name)).not.toThrow();
+      expect(() => parseSourcePaste(text)).not.toThrow();
+    }
   });
 });

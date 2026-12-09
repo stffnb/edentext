@@ -51,24 +51,32 @@ const LETTERS: Record<string, string> = {
 
 /** A LaTeX field value as plain text: accents, escapes, dashes and grouping braces resolved. */
 export function latexToText(src: string): string {
-  let s = src;
+  // Escaped specials stand aside as private-use characters until the passes are done.
+  let s = src.replace(/\\(?:(textbackslash|textasciitilde|textasciicircum)(?:\{\}|\s|(?![A-Za-z]))|([&%$#_{}]))/g,
+    (_m, word?: string, ch?: string) => String.fromCharCode(0xE000 + SPECIALS.indexOf(word ? SPECIAL_WORDS[word] : ch!)));
   // Accents first, in every spelling: \"{a}, {\"a}, \"a, \'{\i}.
   s = s.replace(/\\(["'`^~=.])\s*(?:\{\s*(\\?[A-Za-z])\s*\}|(\\?[A-Za-z]))/g, (_m, acc: string, a?: string, b?: string) => accent(acc, (a ?? b)!));
   s = s.replace(/\\([uvHckrdb])(?:\s*\{\s*(\\?[A-Za-z])\s*\}|\s+(\\?[A-Za-z]))/g, (_m, acc: string, a?: string, b?: string) => accent(acc, (a ?? b)!));
-  s = s.replace(/\\([A-Za-z]+)(?:\{\})?\s?/g, (m, name: string) => LETTERS[name] ?? (name in STRIP ? '' : m));
+  s = s.replace(/\\([A-Za-z]+)(?:\{\})?\s?/g, (m, name: string) => own(LETTERS, name) ?? (own(STRIP, name) ? '' : m));
   // A formatting command keeps its argument: \emph{x}, \textit{x}.
   for (let i = 0; i < 4; i++) s = s.replace(/\\(?:emph|textit|textbf|textsc|textrm|texttt|textsf|mbox|url|uppercase|lowercase|textup|textnormal)\s*\{([^{}]*)\}/g, '$1');
-  s = s.replace(/\\([&%$#_{}])/g, '$1');
   s = s.replace(/---/g, '—').replace(/--/g, '–').replace(/~/g, '\u00A0').replace(/``|''/g, '"');
   s = s.replace(/\\\\/g, ' ').replace(/[{}]/g, '');
+  s = s.replace(/[\uE000-\uE009]/g, (c) => SPECIALS[c.charCodeAt(0) - 0xE000]);
   return s.replace(/[ \t\r\n]+/g, ' ').trim().normalize('NFC');
 }
+const SPECIALS = '&%$#_{}\\~^';
+const SPECIAL_WORDS: Record<string, string> = { textbackslash: '\\', textasciitilde: '~', textasciicircum: '^' };
+/** A table entry under its own key only: a hostile name such as `constructor` reads nothing. */
+export const own = <T>(table: Record<string, T>, key: string): T | undefined =>
+  Object.hasOwn(table, key) ? table[key] : undefined;
+
 const STRIP: Record<string, true> = { relax: true, protect: true, noopsort: true, bibnamedelima: true };
 
 function accent(acc: string, letter: string): string {
   // An accented \i or \j is the dotted letter: \"{\i} is ï.
   const base = letter.startsWith('\\') ? letter.slice(1) : letter;
-  return (base + (ACCENTS[acc] ?? '')).normalize('NFC');
+  return (base + (own(ACCENTS, acc) ?? '')).normalize('NFC');
 }
 
 /** Split at a top-level separator (` and ` between names), braces protecting. */
@@ -122,7 +130,7 @@ type RawEntry = { type: string; key: string; fields: Record<string, string> };
 /** Every entry of a .bib text, @string macros expanded, @comment and @preamble skipped. */
 function readEntries(text: string): RawEntry[] {
   const out: RawEntry[] = [];
-  const macros: Record<string, string> = { ...MONTH_MACROS };
+  const macros: Record<string, string> = Object.assign(Object.create(null), MONTH_MACROS);
   let i = 0;
   const n = text.length;
   const ws = () => { while (i < n && /\s/.test(text[i])) i++; };
@@ -150,7 +158,7 @@ function readEntries(text: string): RawEntry[] {
         const m = /^[^\s,#})]+/.exec(text.slice(i, i + 200));
         if (!m) break;
         i += m[0].length;
-        s += /^\d+$/.test(m[0]) ? m[0] : (macros[m[0].toLowerCase()] ?? m[0]);
+        s += /^\d+$/.test(m[0]) ? m[0] : (own(macros, m[0].toLowerCase()) ?? m[0]);
       }
       ws();
       if (text[i] !== '#') break;
@@ -188,7 +196,7 @@ function readEntries(text: string): RawEntry[] {
     ws();
     const km = /^[^\s,]*/.exec(text.slice(i, i + 400))?.[0] ?? '';
     i += km.length;
-    const fields: Record<string, string> = {};
+    const fields: Record<string, string> = Object.create(null);
     for (;;) {
       ws();
       if (text[i] === ',') i++;
@@ -214,15 +222,15 @@ function toSource(e: RawEntry): BibSource {
     if (name === 'doi') { doi = doiOf(latexToText(raw)) ?? ''; continue; }
     if (name === 'date') { const y = /\d{4}/.exec(raw)?.[0]; if (y && !e.fields.year) f.year = y; continue; }
     if (name === 'url') { f.url = raw.replace(/\\([&%$#_~])/g, '$1').trim(); continue; }
-    const to = name in FIELD_IN ? FIELD_IN[name] : SAME.has(name) ? name : '';
+    const to = own(FIELD_IN, name) ?? (SAME.has(name) ? name : '');
     if (!to || f[to]) continue;
     const v = name === 'author' || name === 'editor' ? bibNames(raw)
       : name === 'pages' ? pageRange(latexToText(raw))
-      : name === 'month' && /^\d{1,2}$/.test(raw.trim()) ? MONTHS[Number(raw) - 1] ?? raw
+      : name === 'month' && /^\d{1,2}$/.test(raw.trim()) ? MONTHS[Number(raw) - 1] ?? latexToText(raw)
       : latexToText(raw);
     if (v) f[to] = v;
   }
-  let type = TYPE_IN[e.type] ?? 'misc';
+  let type = own(TYPE_IN, e.type) ?? 'misc';
   // BibLaTeX's @thesis says which kind in its type field.
   if (e.type === 'thesis' && /master|ma\b|msc/i.test(f['report-type'] ?? '')) type = 'mastersthesis';
   if (doi) addDoi(f, doi);
@@ -243,7 +251,10 @@ const TYPE_OUT: Record<string, string> = {
 };
 const FIELD_OUT: Record<string, string> = { organizations: 'organization', 'report-type': 'type' };
 
-const texEscape = (s: string): string => s.replace(/([&%$#_])/g, '\\$1').replace(/[{}]/g, '');
+/** Text as a braced .bib value that `latexToText` reads back unchanged. */
+const texEscape = (s: string): string => s
+  .replace(/[\\~^&%$#_{}]/g, (c) => (c === '\\' ? '\\textbackslash{}' : c === '~' ? '\\textasciitilde{}' : c === '^' ? '\\textasciicircum{}' : `\\${c}`))
+  .replace(/-(?=-)|`(?=`)|'(?=')/g, '$&{}');
 
 /** Sources as a .bib text: names joined by "and", a doi.org address written as `doi`. */
 export function toBibtex(sources: BibSource[]): string {
@@ -252,16 +263,16 @@ export function toBibtex(sources: BibSource[]): string {
     for (const [k, raw] of Object.entries(s.fields)) {
       const v = String(raw ?? '').trim();
       if (!v || /^custom\d$/.test(k)) continue;
-      const name = FIELD_OUT[k] ?? k;
+      const name = own(FIELD_OUT, k) ?? k;
       const doi = k === 'url' ? /^https?:\/\/(?:dx\.)?doi\.org\/(.+)$/i.exec(v)?.[1] : undefined;
       if (doi) lines.push(`  doi = {${decodeURIComponent(doi)}}`);
       else if (k === 'url') lines.push(`  url = {${v}}`);
       else if (k === 'author' || k === 'editor') lines.push(`  ${name} = {${v.split(';').map((p) => p.trim()).filter(Boolean).map((p) => (p.includes(',') ? texEscape(p) : `{${texEscape(p)}}`)).join(' and ')}}`);
-      else if (k === 'pages') lines.push(`  pages = {${texEscape(v.replace(/\s*[–-]+\s*/g, '--'))}}`);
+      else if (k === 'pages') lines.push(`  pages = {${v.split(/\s*[–-]+\s*/).map(texEscape).join('--')}}`);
       else lines.push(`  ${name} = {${texEscape(v)}}`);
     }
     if (s.type === 'www' && !s.fields.howpublished && s.fields.url) lines.push(`  howpublished = {\\url{${s.fields.url}}}`);
     const key = s.identifier.replace(/[\s,{}()"#%'=\\]/g, '') || 'source';
-    return `@${TYPE_OUT[s.type] ?? 'misc'}{${key},\n${lines.join(',\n')}\n}\n`;
+    return `@${own(TYPE_OUT, s.type) ?? 'misc'}{${key},\n${lines.join(',\n')}\n}\n`;
   }).join('\n');
 }

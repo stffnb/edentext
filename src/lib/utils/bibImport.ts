@@ -4,7 +4,7 @@
 
 import type { BibFields, BibSource } from '../editor/extensions/bibliographyEntry';
 import { addDoi, doiOf, doiUrl, pageRange, sourceKey, uniqueKeys } from './bibRecord';
-import { parseBibtex } from './bibtex';
+import { own, parseBibtex } from './bibtex';
 
 export type BibFormat = 'bibtex' | 'ris' | 'csl';
 
@@ -29,7 +29,8 @@ export function parseRis(text: string): BibSource[] {
       continue;
     }
     const [, tag, value] = m;
-    if (tag === 'TY') tags = [];
+    // A TY without the ER before it still ends the record before.
+    if (tag === 'TY') { if (tags?.length) out.push(risRecord(tags)); tags = []; }
     if (!tags) continue;
     if (tag === 'ER') { out.push(risRecord(tags)); tags = null; continue; }
     tags.push([tag, value.trim()]);
@@ -42,7 +43,7 @@ function risRecord(tags: [string, string][]): BibSource {
   const ty = tags.find(([t]) => t === 'TY')?.[1].toUpperCase() ?? '';
   const all = (...names: string[]) => tags.filter(([t, v]) => names.includes(t) && v).map(([, v]) => v);
   const one = (...names: string[]) => all(...names)[0] ?? '';
-  let type = RIS_TYPE[ty] ?? 'misc';
+  let type = own(RIS_TYPE, ty) ?? 'misc';
   const f: BibFields = {};
   const set = (k: string, v: string) => { if (v.trim()) f[k] = v.trim(); };
   set('author', all('AU', 'A1').map(risName).join('; '));
@@ -94,10 +95,11 @@ type CslName = { family?: string; given?: string; literal?: string; 'non-droppin
 
 function cslNames(list: unknown): string {
   if (!Array.isArray(list)) return '';
-  return (list as CslName[]).map((n) => {
-    if (n.literal) return n.literal;
-    const family = [n['non-dropping-particle'], n.family].filter(Boolean).join(' ');
-    const given = [n.given, n.suffix].filter(Boolean).join(', ');
+  // A malformed name (null, a number) is skipped, not the whole file.
+  return (list as unknown[]).filter((n): n is CslName => !!n && typeof n === 'object').map((n) => {
+    if (str(n.literal)) return str(n.literal);
+    const family = [n['non-dropping-particle'], n.family].map(str).filter(Boolean).join(' ');
+    const given = [n.given, n.suffix].map(str).filter(Boolean).join(', ');
     return given ? `${family}, ${given}` : family;
   }).filter(Boolean).join('; ');
 }
@@ -105,7 +107,7 @@ function cslNames(list: unknown): string {
 const str = (v: unknown): string => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '');
 
 function cslRecord(item: Record<string, unknown>): BibSource {
-  let type = CSL_TYPE[str(item.type)] ?? 'misc';
+  let type = own(CSL_TYPE, str(item.type)) ?? 'misc';
   const f: BibFields = {};
   const set = (k: string, v: string) => { if (v) f[k] = v; };
   set('author', cslNames(item.author));
@@ -118,8 +120,9 @@ function cslRecord(item: Record<string, unknown>): BibSource {
     if (type === 'inbook' && f.editor) type = 'incollection';
   } else if (container && type !== 'www') set('series', container);
   set('series', f.series ? '' : str(item['collection-title']));
-  const issued = item.issued as { 'date-parts'?: unknown[][]; literal?: string; raw?: string } | undefined;
-  set('year', str(issued?.['date-parts']?.[0]?.[0]) || (/\d{4}/.exec(issued?.literal ?? issued?.raw ?? '')?.[0] ?? ''));
+  const issued = (item.issued && typeof item.issued === 'object' ? item.issued : {}) as { 'date-parts'?: unknown; literal?: unknown; raw?: unknown };
+  const parts = Array.isArray(issued['date-parts']) && Array.isArray(issued['date-parts'][0]) ? issued['date-parts'][0] : [];
+  set('year', /^\d{1,4}$/.exec(str(parts[0]))?.[0] || (/\d{4}/.exec(str(issued.literal) || str(issued.raw))?.[0] ?? ''));
   set('volume', str(item.volume));
   set('number', str(item.issue) || str(item.number));
   set('pages', pageRange(str(item.page)));
