@@ -2,7 +2,7 @@ import { tiptapToOdt, type TiptapNode, type TiptapMark, type TextFormatting, typ
 import { clampColumnCount, COLUMN_RULE_PT } from '../editor/extensions/columns';
 import { strFromU8, strToU8 } from 'fflate';
 import { headerRowCount } from '../utils/headerRows';
-import { linkedRuns } from '../utils/linkedSections';
+import { linkedRuns, odfLinkHref } from '../utils/linkedSections';
 import { unzipSync, zipSync } from './zipParts';
 import { DEFAULT_MARGINS, gutterOf, type PageMargins } from '../storage/pageMargins';
 import type { Orientation } from '../storage/pageOrientation';
@@ -1929,7 +1929,7 @@ function applyLinkedSections(odtBytes: Uint8Array, hrefs: string[]): Uint8Array 
   const files = unzipSync(odtBytes);
   const content = strFromU8(files['content.xml']).replace(
     new RegExp(`<text:p\\b[^>]*>${LNK}S(\\d+)${LNK}</text:p>([\\s\\S]*?)<text:p\\b[^>]*>${LNK}E\\1${LNK}</text:p>`, 'g'),
-    (_m, idx: string, inner: string) => `<text:section text:name="Link${Number(idx) + 1}"><text:section-source xlink:type="simple" xlink:href="${escapeXml(hrefs[Number(idx)] ?? '')}"/>${inner}</text:section>`,
+    (_m, idx: string, inner: string) => `<text:section text:name="Link${Number(idx) + 1}"><text:section-source xlink:type="simple" xlink:href="${escapeXml(odfLinkHref(hrefs[Number(idx)] ?? ''))}"/>${inner}</text:section>`,
   );
   files['content.xml'] = strToU8(content);
   return rezipOdt(files);
@@ -7124,11 +7124,14 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
 }
 
 // A pass that writes a loext: attribute (a character indent) or a drawooo: one (a shape's
-// arcs and shading) leaves its declaration here.
+// arcs and shading) leaves its declaration here. ooow: leads a value (a condition, a
+// sequence's formula): undeclared, LibreOffice drops conditional text and hidden
+// paragraphs on load (probed).
 const EXTENSION_NS: Record<string, string> = {
   loext: 'urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0',
   drawooo: 'http://openoffice.org/2010/draw',
   field: 'urn:openoffice:names:experimental:ooo-ms-interop:xmlns:field:1.0',
+  ooow: 'http://openoffice.org/2004/writer',
 };
 function declareLoext(odtBytes: Uint8Array): Uint8Array {
   const files = unzipSync(odtBytes);
@@ -7137,7 +7140,7 @@ function declareLoext(odtBytes: Uint8Array): Uint8Array {
     if (!xml) continue;
     const before = xml;
     for (const [prefix, uri] of Object.entries(EXTENSION_NS)) {
-      if (!new RegExp(`[\\s<]${prefix}:`).test(xml) || xml.includes(`xmlns:${prefix}=`)) continue;
+      if (!new RegExp(`[\\s<"]${prefix}:`).test(xml) || xml.includes(`xmlns:${prefix}=`)) continue;
       xml = xml.replace(/<office:document-(?:content|styles)\b/, `$& xmlns:${prefix}="${uri}"`);
     }
     if (xml !== before) files[name] = strToU8(xml);

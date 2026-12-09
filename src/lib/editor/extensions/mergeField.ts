@@ -38,19 +38,21 @@ export function mergeFieldAsForeign(node: { attrs?: Record<string, unknown>; mar
   const name = String(a.name ?? '');
   const text = `«${name}»`;
   const switches = typeof a.switches === 'string' ? a.switches : ' \\* MERGEFORMAT';
-  const db = typeof a.database === 'string' ? ` text:database-name="${esc(a.database)}"` : '';
+  // Always a database name: without one or a table LibreOffice drops the field (probed).
+  const db = ` text:database-name="${esc(typeof a.database === 'string' ? a.database : '')}"`;
   const code = format === 'docx' ? `MERGEFIELD ${quoted(name)}${switches}`
     : `<text:database-display text:table-name="${esc(String(a.table ?? ''))}" text:table-type="${esc(String(a.tableType ?? 'table'))}" text:column-name="${esc(name)}"${db}>${esc(text)}</text:database-display>`;
   return { type: 'foreignField', attrs: { format, code, text }, ...(node.marks ? { marks: node.marks } : {}) };
 }
 
-// A DOCX MERGEFIELD instruction → the field's attrs, else null.
-export function mergeFieldOfDocx(instr: string): { name: string; switches: string } | null {
+// A DOCX MERGEFIELD instruction → the field's attrs, else null. The default switch the
+// export writes (\\* MERGEFORMAT) is no switch of the field's own, as for one inserted here.
+export function mergeFieldOfDocx(instr: string): { name: string; switches?: string } | null {
   const m = /^\s*MERGEFIELD\s+(?:"((?:[^"\\]|\\.)*)"|([^\s"]+))(.*)$/is.exec(instr);
   if (!m) return null;
   const name = m[1] !== undefined ? m[1].replace(/\\(.)/g, '$1') : m[2];
   const switches = m[3].replace(/\s+$/, '');
-  return { name, switches: /^\s*\\\*\s*MERGEFORMAT$/i.test(switches) ? ' \\* MERGEFORMAT' : switches };
+  return /^\s*\\\*\s*MERGEFORMAT$/i.test(switches) ? { name } : { name, switches };
 }
 
 // An ODF text:database-display element's attrs.
@@ -61,7 +63,7 @@ export function mergeFieldOfOdf(get: (attr: string) => string | null): Record<st
   const table = get('table-name'), type = get('table-type'), db = get('database-name');
   if (table) out.table = table;
   if (type && type !== 'table') out.tableType = type;
-  if (db !== null) out.database = db;
+  if (db) out.database = db;
   return out;
 }
 
