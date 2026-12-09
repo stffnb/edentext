@@ -5,6 +5,7 @@ import { EditorState, Plugin, PluginKey, type Selection, TextSelection, type Tra
 import { CellSelection, TableMap, removeColumn, removeRow } from '@tiptap/pm/tables';
 import { AddMarkStep, AttrStep, Mapping, type MapResult, RemoveMarkStep, ReplaceAroundStep, ReplaceStep, liftTarget, type Step, type StepMap } from '@tiptap/pm/transform';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
+import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { authorColor, authorColors } from '../authorColors';
 import { markupView } from '../../storage/markup.svelte';
 
@@ -110,6 +111,40 @@ function revisionMark(name: RevisionKind, attr: string) {
       return ['span', mergeAttributes(HTMLAttributes, { class: `pm-${name}` }), 0];
     },
   });
+}
+
+// A shared session keys a mark by its attrs, so two clients commenting one change at once
+// leave a mark per version on its runs. They become one, the longer comment kept (as
+// `mergeCommentVersions` does for comments).
+export function mergeRevisionVersions(tr: Transaction): boolean {
+  const revs = (node: PMNode) => node.marks.filter((m) => (m.type.name === 'insertion' || m.type.name === 'deletion') && m.attrs.id);
+  const versions = new Map<string, PMMark[]>();
+  tr.doc.descendants((node) => {
+    if (!node.isText && !node.isLeaf) return true;
+    for (const m of revs(node)) {
+      const key = `${m.type.name}:${m.attrs.id}`, had = versions.get(key) ?? [];
+      if (!had.some((v) => v.eq(m))) versions.set(key, [...had, m]);
+    }
+    return false;
+  });
+  const merged = new Map<string, PMMark>();
+  for (const [key, all] of versions) {
+    if (all.length < 2) continue;
+    const comment = (m: PMMark) => String(m.attrs.comment ?? '');
+    merged.set(key, all.reduce((a, b) => (comment(b).length > comment(a).length || (comment(b).length === comment(a).length && comment(b) > comment(a)) ? b : a)));
+  }
+  if (!merged.size) return false;
+  const doc = tr.doc;
+  doc.descendants((node, pos) => {
+    if (!node.isText && !node.isLeaf) return true;
+    for (const m of revs(node)) {
+      const to = merged.get(`${m.type.name}:${m.attrs.id}`);
+      if (to && !m.eq(to)) tr.removeMark(pos, pos + node.nodeSize, m).addMark(pos, pos + node.nodeSize, to);
+    }
+    return false;
+  });
+  tr.setMeta(RECORDING, true);
+  return true;
 }
 
 export const Insertion = revisionMark('insertion', 'data-insertion');
@@ -774,6 +809,14 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
       view.dispatch(tr.setMeta(RECORDING, true).setMeta('composition', id));
     };
     return [
+      new Plugin({
+        key: new PluginKey('revisionVersions'),
+        appendTransaction: (trs, _old, state) => {
+          if (!trs.some((t) => t.docChanged && t.getMeta(ySyncPluginKey))) return null;
+          const tr = state.tr;
+          return mergeRevisionVersions(tr) ? tr : null;
+        },
+      }),
       new Plugin({
         // A document without changes keeps none through steps that add none, so typing
         // there never walks it for its revisions: they are known to be none.

@@ -165,6 +165,7 @@ leaves both at B's doc alone (in the B's undo rows, B's undo takes its last step
 | sorts the table | types in a cell | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | kept ✗ |
 | accepts / rejects a change, accepts all | types in it / records | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | – |
 | deletes a comment / edits an answer / resolves it | answers it / deletes another / types in it | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ / ✗ / ✓ | undo ✗ / – / – |
+| comments a change / renames a bookmark | the same, otherwise | ✓ | ✓ | ✓ | ✓ / ✗ | ✓ | ✓ / ✗ | – / kept, undo ✗ |
 | updates the TOC | edits a heading | ✓ | ✓ | ✓ | ✓ | ~ | ✗ | accepted |
 | adds the document's first footnote | adds one before it | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | clean, kept, quiet ✗ |
 | adds a footnote (one exists) | adds one before it | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | quiet, undo ✗ |
@@ -173,28 +174,22 @@ leaves both at B's doc alone (in the B's undo rows, B's undo takes its last step
 
 - **Delete vs typing** (paragraph, row, column, table, typing over a selection that ends in it): the
   deletion was meant; B's caret lands in the next block, which shows it. A's undo restores the old content without B's typing.
-- **One comment changed on both sides:** a mark per version is left on its text, which the comment
-  plugin merges (`mergeCommentVersions`): every answer kept, so a deleted one or comment comes back.
+- **One comment, or one change's comment, changed on both sides:** a mark per version is left on its text, which
+  `mergeCommentVersions` merges (every answer kept, so a deleted one or comment comes back), `mergeRevisionVersions` too (the longer comment).
 - **TOC:** the index shows the heading as it was when A updated, as it would alone; an
   update still running when B's edit arrives takes it in (one more update, so quiet varies).
   An index update is off the undo stack alone too.
 
 ## Limits
 
+- **A bookmark renamed on both sides** keeps both names, its references following one: it has no identity
+  but its name, and two bookmarks over one range are real (a hidden `_Ref` beside the user's), so none merge.
 - **Overlapping merges** keep every text and settle on one rectangular table, but A's undo
   cannot give back B's merge of a cell A's merge deleted.
 - **Two rebuilds of one block at once** (both make it a list item, say) leave a copy
   each, with the text in it; an undo takes back its maker's copy and leaves the other.
 - **Rescue placement** is by text: where the update's new text repeats the run's
   surroundings more than once, the first best match wins.
-- **Typing over a range the other client's paste rewrote in place:** y-tiptap writes the
-  pasted paragraph into the old one by a prefix/suffix diff, so B's typing is not deleted
-  but stays where Yjs merges it among A's new characters (`TZedwo lazy days.`), as with any
-  concurrent typing into a replaced range. The rescue leaves it there.
-- **Waiting for the repairer.** Until its version arrives (one relay round; once the relay
-  sees its holder's line end, up to awareness's 30 s if the relay still counts a frozen tab)
-  an edit inside the overlay is held: shown, not yet sent, and this client's later edits
-  wait behind it.
-- **Derived values read from a client's own state** (notes counted per page, from that
-  client's pagination) can differ between clients: the shared doc holds the repairer's,
-  each editor shows its own, and a client's edit writes its own with it.
+- **Typing over a range the other client's paste rewrote in place:** y-tiptap writes the pasted paragraph into the old one by a prefix/suffix diff, so B's typing is not deleted but stays where Yjs merges it among A's new characters (`TZedwo lazy days.`), as with any concurrent typing into a replaced range. The rescue leaves it there.
+- **Waiting for the repairer.** Until its version arrives (one relay round; once the relay sees its holder's line end, up to awareness's 30 s if the relay still counts a frozen tab) an edit inside the overlay is held: shown, not yet sent, and this client's later edits wait behind it.
+- **Derived values read from a client's own state** (notes counted per page, from that client's pagination) can differ between clients: the shared doc holds the repairer's, each editor shows its own, and a client's edit writes its own with it.

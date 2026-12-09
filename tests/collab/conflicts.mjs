@@ -141,16 +141,20 @@ const view = (page) => page.evaluate(() => {
     if (new Set(widths).size > 1 || rows.length > t.childCount) ragged.push(widths.join(','));
     return true;
   });
-  const notes = [], toc = [], marks = [];
+  const notes = [], toc = [], marks = [], twins = [], bookmarks = new Set();
   doc().descendants((n) => {
     if (n.type.name === 'noteRef') notes.push(n.attrs.text);
+    // One change or comment is one mark on a run, whatever both sides did to it.
+    const ids = n.marks.filter((m) => m.attrs.id).map((m) => `${m.type.name}:${m.attrs.id}`);
+    if (new Set(ids).size < ids.length) twins.push(ids.join());
+    for (const m of n.marks) if (m.type.name === 'bookmark') bookmarks.add(m.attrs.name);
     if (n.type.name === 'tableOfContents') toc.push(JSON.stringify(n.attrs.entries ?? null));
     for (const m of n.marks) if (m.type.name !== 'textStyle') marks.push(`${m.type.name}:${n.text ?? ''}`);
   });
   return {
     json: JSON.stringify(doc().toJSON()),
     frag: window.__yjsUndo.ydoc.getXmlFragment('body').toString(),
-    valid, error, ragged, text: doc().textContent, notes, toc, marks,
+    valid, error, ragged, text: doc().textContent, notes, toc, marks, twins, bookmarks: [...bookmarks],
     sel: [ed.state.selection.from, ed.state.selection.$from.parent.type.name, ed.state.selection.$from.parent.textContent.slice(0, 40)],
   };
 });
@@ -169,6 +173,7 @@ const REVISED = [P('Before.'), { type: 'paragraph', content: [{ type: 'text', te
 const COMMENT = { type: 'comment', attrs: { id: 'c1', author: 'Carl', text: 'Why brown?', replies: [], date: '2026-11-01T00:00:00Z', resolved: false } };
 const THREAD = { ...COMMENT, attrs: { ...COMMENT.attrs, replies: [{ author: 'Anna', text: 'One', date: '2026-11-02T00:00:00Z' }, { author: 'Ben', text: 'Two', date: '2026-11-02T00:00:00Z' }] } };
 const THREADED = [P('Before.'), { type: 'paragraph', content: [{ type: 'text', text: 'The quick ' }, { type: 'text', text: 'brown', marks: [THREAD] }, { type: 'text', text: ' fox.' }] }];
+const MARKED = [P('Before.'), { type: 'paragraph', content: [{ type: 'text', text: 'The quick ' }, { type: 'text', text: 'brown', marks: [{ type: 'bookmark', attrs: { name: 'old' } }] }, { type: 'text', text: ' fox.' }] }];
 const COMMENTED = [P('Before.'), { type: 'paragraph', content: [{ type: 'text', text: 'The quick ' }, { type: 'text', text: 'brown', marks: [COMMENT] }, { type: 'text', text: ' fox.' }] }];
 
 // B types "Zed" after "lazy " unless said otherwise. `keep`: the strings that must stay
@@ -244,6 +249,8 @@ const CASES = [
   { name: 'A accepts all, B records a new one', doc: REVISED, recordB: true, a: 'h.ed.commands.acceptRevisions(true)', b: 'h.type(h.at("After"), "Zed ")', keep: ['Zed After'], want: ok },
   { name: 'A edits an answer, B deletes the other', doc: THREADED, a: 'h.ed.commands.editCommentReply("c1", 0, "Uno")', b: 'h.ed.commands.removeCommentReply("c1", 1)', keep: [], want: red('undo') },
   { name: 'A resolves a comment, B types in it', doc: THREADED, a: 'h.ed.commands.resolveComments(["c1"], true)', b: 'h.type(h.at("brown", 2), "Zed")', keep: ['brZedown'], want: ok },
+  { name: 'A and B comment one change differently', doc: REVISED, a: 'h.ed.commands.commentRevision("r1", "Anna says")', b: 'h.ed.commands.commentRevision("r1", "Ben says more")', keep: ['Ben says more'], want: ok },
+  { name: 'A and B rename one bookmark', doc: MARKED, a: 'h.ed.commands.renameBookmark("old", "anna")', b: 'h.ed.commands.renameBookmark("old", "ben")', keep: [], bookmarks: 1, want: red('kept', 'undo') },
   { name: 'A deletes a comment, B answers it', doc: COMMENTED, a: 'h.ed.commands.removeComment("c1")', b: 'h.ed.commands.replyToComment("c1", { author: "Ben", text: "Because" })', keep: [], want: ok },
 
   // Derived content: the TOC's rows, the notes' numbers.
@@ -356,9 +363,10 @@ try {
     const lost = c.keep.filter((s) => !va.text.includes(s) && !va.json.includes(s));
     for (const s of c.none ?? []) if (va.text.includes(s)) lost.push(`"${s}" injected`);
     if (c.notes && va.notes.length !== c.notes) lost.push(`${c.notes - va.notes.length} of ${c.notes} notes`);
+    if (c.bookmarks && va.bookmarks.length !== c.bookmarks) lost.push(`bookmarks ${va.bookmarks.join('|')}`);
     const got = {
       same: va.json === vb.json && va.frag === vb.frag,
-      valid: va.valid && vb.valid && !va.ragged.length && !vb.ragged.length && va.notes.join() === va.notes.map((_, i) => i + 1).join(),
+      valid: va.valid && vb.valid && !va.ragged.length && !vb.ragged.length && va.notes.join() === va.notes.map((_, i) => i + 1).join() && !va.twins.length,
       clean: !threw.length,
       kept: !lost.length,
       quiet: extra === 0,
@@ -376,7 +384,7 @@ try {
     const note = [
       !got.same && `differ: ${diff(va.json, vb.json)}`,
       threw.length && `threw: ${threw[0]}`,
-      !got.valid && `invalid: ${va.error || vb.error} ragged ${va.ragged}|${vb.ragged} notes ${va.notes}|${vb.notes}`,
+      !got.valid && `invalid: ${va.error || vb.error} ragged ${va.ragged}|${vb.ragged} notes ${va.notes}|${vb.notes} twins ${va.twins}`,
       lost.length && `lost ${lost.join(', ')}`,
       extra && `${extra} updates after the exchange${quietRounds < 3 ? ', still going' : ', then quiet'}`,
       !got.undo && c.undoB && `B's undo: ${ua.text}`,
