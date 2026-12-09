@@ -66,6 +66,7 @@
 </script>
 
 <dialog
+  class="live"
   bind:this={dialogEl}
   onclose={() => !dialogEl?.open && (open = false)}
   onclick={(e) => e.target === dialogEl && (open = false)}

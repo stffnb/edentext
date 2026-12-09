@@ -125,7 +125,7 @@
   <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M4 13l5-9 5 9z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>
 {/snippet}
 
-<dialog bind:this={dialogEl} onclose={() => !dialogEl?.open && (open = false)} onclick={(e) => e.target === dialogEl && (open = false)} aria-label={t().characterDialog.title}>
+<dialog class="live" bind:this={dialogEl} onclose={() => !dialogEl?.open && (open = false)} onclick={(e) => e.target === dialogEl && (open = false)} aria-label={t().characterDialog.title}>
   <div class="body">
     <h2>{t().characterDialog.title}</h2>
 

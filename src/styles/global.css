@@ -1187,6 +1187,8 @@ dialog {
   font-family: var(--font-sans);
 }
 dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
+/* A dialog that previews its settings on the page live leaves the page undimmed. */
+dialog.live::backdrop { background: transparent; }
 
 /* One frame for every modeless window (link, bookmark, cross-reference): no backdrop
    sets it off, so it takes the strong border and a shadow of its own. */

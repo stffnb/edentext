@@ -88,7 +88,7 @@
 
 {#snippet shadeIcon()}<span class="shade-glyph"></span>{/snippet}
 
-<dialog bind:this={dialogEl} onclose={() => !dialogEl?.open && (open = false)} onclick={(e) => e.target === dialogEl && (open = false)} aria-label={t().tableProps.title}>
+<dialog class="live" bind:this={dialogEl} onclose={() => !dialogEl?.open && (open = false)} onclick={(e) => e.target === dialogEl && (open = false)} aria-label={t().tableProps.title}>
   <div class="body">
     <h2>{t().tableProps.title}</h2>
 
