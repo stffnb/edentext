@@ -2914,7 +2914,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
             if (outer?.mode === 'instr') outer.code += `{ ${f.code.trim()} }`;
             // A field inside another's instruction or live result counts as its text there.
             if (into) { if (f.kind && f.resultText) sinkText(into, f.resultText); }
-            else if (node) out.push(node);
+            else if (node) out.push(...citeLead(node));
           }
           break;
         }
@@ -3106,7 +3106,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
         const node = plain && locked ? lockedField(plain, el.textContent ?? '') : plain;
         const instr = el.getAttributeNS(W, 'instr') ?? '';
         const button = node ? null : buttonFieldFromInstr(instr);
-        if (node) { out.push(node); trackRanges(el, ctx); }
+        if (node) { out.push(...citeLead(node)); trackRanges(el, ctx); }
         else if (button && !fcAll(el, 'r').length) {
           pushText(button.text, button.href && !linkHref ? runMarks(el, button.href) : runMarks(el, linkHref));
           trackRanges(el, ctx);
@@ -3247,6 +3247,16 @@ function bibAuthorFrom(src: Element): string {
       .filter(Boolean).join(', '))
     .filter(Boolean)
     .join('; ');
+}
+
+// Space a citation's result opens with is the text's: the label the editor draws has
+// none, so it would close up on the word before (the ODT import does the same). The node
+// itself, then, shows its result without it.
+function citeLead(node: Node): Node[] {
+  const lead = node.type === 'bibliographyEntry' ? /^\s+/.exec(String(node.attrs?.text ?? ''))?.[0] : undefined;
+  if (!lead) return [node];
+  const space: Node = { type: 'text', text: lead.replace(/\s+/g, ' '), ...(node.marks?.length ? { marks: node.marks } : {}) };
+  return [space, { ...node, attrs: { ...node.attrs, text: String(node.attrs!.text).slice(lead.length) } }];
 }
 
 // A CITATION field instruction → a citation, its record taken from the sources part. A

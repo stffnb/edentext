@@ -2781,6 +2781,15 @@ describe('Leg 26: bibliography', () => {
     .find((n: N) => n.type === 'tableOfContents')?.attrs?.index;
   const WANT = 'KAF01/book/Kafka, Franz MEY99/article/Meyer, Anna KAF01/book/Kafka, Franz';
 
+  // A shown citation that opens with a space (Word's " [8]") leaves that space to the text
+  // before it, as the label is drawn without one — once, however often the file is saved.
+  it.each([['ODT', buildOdt, importOdt], ['DOCX', buildDocx, importDocx]] as const)('%s: a citation\'s leading space, twice', async (_f, build, read) => {
+    const shown = (d: N) => (d.content[0].content as N[]).map((n) => n.text ?? n.attrs?.text.trim()).join('');
+    let d: N = { type: 'doc', content: [P(null, T('word'), { ...cite('KAF01', 'book', KAF), attrs: { ...cite('KAF01', 'book', KAF).attrs, text: ' [8]' } }, T('.'))] };
+    for (let i = 0; i < 2; i++) d = (read as N)(await (build as N)(d, margins, 'portrait')).content;
+    expect(shown(d)).toBe('word [8].');
+  });
+
   it('ODT: bibliography marks plus a text:bibliography, and back', async () => {
     const bytes = await buildOdt(doc, margins, 'portrait');
     const xml = strFromU8(unzipSync(bytes)['content.xml']);

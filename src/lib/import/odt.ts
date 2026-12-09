@@ -3867,7 +3867,10 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
               // Space the producer kept inside the mark is the text's: the label the
               // editor draws has none, so it would close up on the word before.
               const lead = /^\s+/.exec(e.textContent ?? '')?.[0];
-              if (entry && lead) pushText(lead.replace(/\s+/g, ' '), props, linkHref);
+              if (entry && lead) {
+                pushText(lead.replace(/\s+/g, ' '), props, linkHref);
+                entry.attrs!.text = String(entry.attrs!.text).slice(lead.length);
+              }
               if (entry) { out.push(entry); continue; }
             }
             // Other text fields (title, …) store their evaluated value as element text:
