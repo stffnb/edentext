@@ -71,6 +71,56 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
       `every field of the picture toolbar's menus applies and shows again, ${steps} undos give the document back (${fields.join('/')} fields; ${bad.join('; ') || 'all shown'}; back ${back})`);
   }
 
+  // The ribbon's Position menu on a picture and a box sharing their paragraph with text: each
+  // offset, reference and anchor applies, shows again and is one undo step; a new anchor or
+  // reference leaves the frame where it stands; lines inserted above move a frame anchored
+  // in its paragraph and leave one anchored to its page.
+  {
+    const frames = { picture: { type: 'image', attrs: { src: PNG, width: 120, height: 90, alt: 'P' } },
+      box: { type: 'textBox', attrs: { width: 140, height: 80, alt: 'P' }, content: [para('box')] } };
+    const bad = [];
+    for (const [kind, frame] of Object.entries(frames)) {
+      await load({ type: 'doc', content: [para('Lorem ipsum dolor sit amet '.repeat(8)), { type: 'paragraph', content: [{ type: 'text', text: 'abc ' },
+        { ...frame, attrs: { ...frame.attrs, wrap: 'through', inFront: true, wrapOffset: 2, wrapOffsetY: 1 } }, { type: 'text', text: 'Beside the frame '.repeat(12) }] }] });
+      const start = await json();
+      const pos = () => ed(`let p = null; ed.state.doc.descendants((n, at) => { if (n.attrs.alt === 'P' && p == null) p = at; }); return p;`);
+      const box = async () => ed(`const r = ed.view.nodeDOM(a).getBoundingClientRect(); return [r.left, r.top];`, await pos());
+      const open = async () => {
+        await ed(`ed.chain().focus().setNodeSelection(a).run()`, await pos());
+        await quiet(150);
+        await page.locator('.ribbon-tab', { hasText: /Format$/ }).first().click();
+        await page.locator('.ribbon [data-cmd="positionMenu"]').click();
+      };
+      const item = (cmd) => page.locator(`.ribbon-menu [data-cmd="${cmd}"] :is(input, select)`);
+      let steps = 0;
+      // Offsets first, then the reference and anchor choices (the last one ends on the page where a picture can).
+      for (const [cmd, value, stays] of [['framePos-x', '2.5'], ['framePos-y', '1.5'], ['framePos-from', 'margin', true], ['framePos-from', 'page', true], ['framePos-from', 'paragraph', true],
+        ['frameAnchor', 'page', true], ['frameAnchor', 'paragraph', true], ['frameAnchor', 'page', true]]) {
+        await open();
+        const f = item(cmd);
+        if (await f.isDisabled() || (await f.inputValue()) === value || !(await f.evaluate((e, v) => e.tagName !== 'SELECT' || [...e.options].some((o) => o.value === v), value))) { await escape(); continue; }
+        const was = await json(), at = await box();
+        if (cmd === 'framePos-x' || cmd === 'framePos-y') { await f.fill(value); await f.press('Enter'); } else await f.selectOption(value);
+        await quiet(400);
+        const shown = await item(cmd).inputValue(), now = await box();
+        await escape();
+        if ((await json()) === was || (stays ? shown !== value : !near(shown, value))) bad.push(`${kind} ${cmd}=${value}: shown ${shown}`);
+        else steps++;
+        if (stays && Math.hypot(now[0] - at[0], now[1] - at[1]) > 1.5) bad.push(`${kind} ${cmd}=${value} moved it by ${Math.round(now[0] - at[0])},${Math.round(now[1] - at[1])}`);
+      }
+      const anchored = JSON.parse(await json()).content.some((b) => (b.content ?? []).some((n) => n.attrs?.anchorPage));
+      const at = await box();
+      await ed(`ed.chain().insertContentAt(0, [{ type: 'paragraph', content: [{ type: 'text', text: 'one' }] }, { type: 'paragraph' }]).run()`);
+      await ed('ed.commands.focus()');
+      await quiet(500);
+      const dy = (await box())[1] - at[1];
+      if (anchored ? Math.abs(dy) > 1 : dy < 20) bad.push(`${kind} ${anchored ? 'on its page' : 'in its paragraph'} moved ${Math.round(dy)}px for two lines above`);
+      await undoAll(steps + 1);
+      if ((await json()) !== start) bad.push(`${kind}: ${steps + 1} undos do not give the document back`);
+    }
+    check(!bad.length, `the ribbon's Position menu applies each field as one undo step, a new anchor or reference keeps a picture or box in place, and a page anchor holds when text moves (${bad.join('; ') || 'all held'})`);
+  }
+
   // The table properties dialog, in each length unit (inch by default: the rest of the run is in cm): every field and list of the table, row,
   // column and cell tabs, then a double diagonal from the borders tab.
   for (const unit of units) {
