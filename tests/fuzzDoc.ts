@@ -546,6 +546,8 @@ function list(r: Rng, kind: 'bulletList' | 'orderedList', depth: number,
         if (ts) ts.attrs.hidden = true; else run.marks = [...(run.marks ?? []), { type: 'textStyle', attrs: { hidden: true } }];
       }
     }
+    // An item may open a page or a column, as Ctrl+Enter or Ctrl+Shift+Enter in a list does.
+    if (depth === 0 && maybe(lookRng, 0.04)) kids[0].attrs = { ...kids[0].attrs, breakBefore: pick(lookRng, ['page', 'column']) };
     return { type: 'listItem', content: kids };
   });
   // A common marker format also drops the name (the one <text:list> reference carries

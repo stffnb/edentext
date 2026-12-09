@@ -3026,7 +3026,7 @@ function blockAttrs(paraProps: PropMap, textProps: PropMap, defaults: BlockDefau
   // Manual page or column break (fo:break-before). A cell block can't carry one —
   // LibreOffice ignores it inside a table.
   if (kind !== 'cell' && paraProps['fo:break-before'] === 'page') attrs.breakBefore = 'page';
-  if (kind === 'body' && paraProps['fo:break-before'] === 'column') attrs.breakBefore = 'column';
+  if ((kind === 'body' || kind === 'list') && paraProps['fo:break-before'] === 'column') attrs.breakBefore = 'column';
   // fo:break-after is the same break seen from the block above; convertBlocks moves it
   // onto the next block, which is what the editor can express.
   if (kind === 'body' && (paraProps['fo:break-after'] === 'page' || paraProps['fo:break-after'] === 'column')) attrs.breakAfter = paraProps['fo:break-after'];

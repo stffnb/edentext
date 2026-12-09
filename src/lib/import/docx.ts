@@ -1477,11 +1477,14 @@ function breakCharSpace(node: Node): Record<string, number> {
 
 // Split a converted body paragraph at run-level page breaks (PB_MARKER): each break
 // starts a new block via breakBefore: 'page'. A break at the paragraph's end reports
-// trailingBreak so the caller moves the NEXT block. Cells/lists just strip the markers.
+// trailingBreak so the caller moves the NEXT block. Cells and lists strip the markers.
 function splitParaAtPageBreaks(para: Node, kind: BlockKind): { blocks: Node[]; trailingBreak: boolean; trailingColumn?: boolean } {
   const content = para.content ?? [];
   if (!content.some((n) => n.type === PB_MARKER)) return { blocks: [para], trailingBreak: false };
   if (kind !== 'body') {
+    // A list item's break at its start is the item's own, as the export writes it.
+    const lead = content[0];
+    if (kind === 'list' && lead.type === PB_MARKER && !para.attrs?.breakBefore) para.attrs = { ...(para.attrs ?? {}), breakBefore: lead.attrs?.column ? 'column' : 'page' };
     const kept = content.filter((n) => n.type !== PB_MARKER);
     if (kept.length) para.content = kept; else delete para.content;
     return { blocks: [para], trailingBreak: false };

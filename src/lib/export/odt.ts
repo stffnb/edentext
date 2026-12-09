@@ -2045,7 +2045,7 @@ type ParaStyle = {
   indentFirstChars: number | null;
   indentRight: number | null;
   // A page break before the item — list paragraphs only; LibreOffice ignores one in a cell.
-  breakBefore: boolean;
+  breakBefore: boolean | 'column';
   // Keep with next, where the block says so itself.
   keepNext: boolean | null;
   // The paragraph mark's font, in the FSZ payload's form.
@@ -2205,7 +2205,7 @@ function paraStyleProps(style: ParaStyle): string[] {
   if (style.indentChars != null) props.push(`loext:margin-left="${style.indentChars}ic"`);
   if (style.indentRightChars != null) props.push(`loext:margin-right="${style.indentRightChars}ic"`);
   if (style.indentRight != null) props.push(`fo:margin-right="${style.indentRight}cm"`);
-  if (style.breakBefore) props.push('fo:break-before="page"');
+  if (style.breakBefore) props.push(`fo:break-before="${style.breakBefore === 'column' ? 'column' : 'page'}"`);
   if (style.keepNext != null) props.push(`fo:keep-with-next="${style.keepNext ? 'always' : 'auto'}"`);
   if (style.background) props.push(`fo:background-color="${style.background}"`);
   // The canonical border attr ('<W>pt <line> #RRGGBB') is itself a valid fo:border value.
@@ -2263,7 +2263,7 @@ function collectListItemStyles(node: TiptapNode, result: ParaStyle[], extras: Li
       b?.type === 'heading' ? `Heading ${(b.attrs?.level as number) ?? 1}` : (b?.attrs?.styleName as string | undefined) ?? DEFAULT_STYLE);
     const firstList = (node.content ?? []).findIndex(c => c.type === 'bulletList' || c.type === 'orderedList');
     // A list item's blocks break and keep like body ones (pageBreaks.ts walks into lists).
-    const flow = (b: TiptapNode) => ({ ...paired(b), ...namedStyle(b), breakBefore: b.attrs?.breakBefore === 'page' });
+    const flow = (b: TiptapNode) => ({ ...paired(b), ...namedStyle(b), breakBefore: b.attrs?.breakBefore === 'column' ? 'column' as const : b.attrs?.breakBefore === 'page' });
     extras.push(blocks.map(b => ({ style: flow(b),
       level: b.type === 'heading' ? (b.attrs?.level as number) ?? 1 : null,
       afterList: firstList >= 0 && node.content!.indexOf(b) > firstList })));
