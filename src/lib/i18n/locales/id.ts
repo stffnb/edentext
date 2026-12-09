@@ -1290,6 +1290,7 @@ const id: Messages = {
     deleteColumn: 'Hapus kolom',
     deleteTable: 'Hapus tabel',
     select: 'Pilih',
+    autofit: 'Paskan Otomatis',
     selectCell: 'Pilih sel',
     selectRow: 'Pilih baris',
     selectColumn: 'Pilih kolom',

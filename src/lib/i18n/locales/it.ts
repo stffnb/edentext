@@ -1291,6 +1291,7 @@ const it: Messages = {
     deleteColumn: 'Elimina colonna',
     deleteTable: 'Elimina tabella',
     select: 'Seleziona',
+    autofit: 'Adatta',
     selectCell: 'Seleziona cella',
     selectRow: 'Seleziona riga',
     selectColumn: 'Seleziona colonna',

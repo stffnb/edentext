@@ -1295,6 +1295,7 @@ const ko: Messages = {
     deleteColumn: '열 삭제',
     deleteTable: '표 삭제',
     select: '선택',
+    autofit: '자동 맞춤',
     selectCell: '셀 선택',
     selectRow: '행 선택',
     selectColumn: '열 선택',

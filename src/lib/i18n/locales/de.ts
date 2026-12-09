@@ -1294,6 +1294,7 @@ const de: Messages = {
     deleteColumn: 'Spalte löschen',
     deleteTable: 'Tabelle löschen',
     select: 'Auswählen',
+    autofit: 'AutoAnpassen',
     selectCell: 'Zelle auswählen',
     selectRow: 'Zeile auswählen',
     selectColumn: 'Spalte auswählen',

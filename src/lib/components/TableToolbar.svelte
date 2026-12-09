@@ -1,22 +1,18 @@
 <script lang="ts">
   import type { Editor, ChainedCommands } from '@tiptap/core';
   import { isHeaderStyled } from '../editor/extensions/tableHeaderRow';
-  import type { CellPadding } from '../editor/extensions/tableCellPadding';
-  import { cellSideIndex } from '../editor/extensions/tableView';
-  import { tableGeometry } from '../editor/extensions/tableDistribute';
   import IslandMenu from './toolbar/IslandMenu.svelte';
-  import { closeMenu } from './ribbon/menu.svelte';
-  import CaptionDialog from './CaptionDialog.svelte';
+  import { closeMenu, isMenuOpen } from './ribbon/menu.svelte';
+  import type { IconName } from './ribbon/icons';
+  import type { Snippet } from 'svelte';
   import Icon from './ribbon/Icon.svelte';
-  import { CELL_ALIGNS, TABLE_ALIGNS, TEXT_FLOWS, alignCells, cellAlignAt, TABLE_MOVES, TABLE_SELECTS, tableMoveState, cellAttr, cellHAlign, cellPadding, repeatsHeader, rowMayBreak, toggleRepeatHeader } from './tableCells';
+  import { CELL_ALIGNS, alignCells, cellAlignAt, TABLE_SELECTS, cellAttr, cellHAlign, repeatsHeader, toggleRepeatHeader } from './tableCells';
   import ColorPicker from './ColorPicker.svelte';
   import TableBorderPicker from './TableBorderPicker.svelte';
   import { openTableProperties } from '../editor/extensions/tableProperties';
   import TableStylePicker from './TableStylePicker.svelte';
-  import { numberRecognition, setNumberRecognition } from '../storage/tableOptions.svelte';
   import { t } from '../i18n/i18n.svelte';
   import { openTableConvert } from '../editor/extensions/tableConvert';
-  import { formatLength, parseLength, unitSymbol } from '../i18n/lengthUnit.svelte';
   import { keepEditorFocus, keepInView } from './toolbar/island';
 
   let {
@@ -39,8 +35,6 @@
   // Run a table command without disturbing the cell selection: preventDefault on
   // mousedown keeps focus/selection in the editor, then .focus() in the chain
   // re-anchors to that selection so the row/column lands at the active cell.
-  // Left and right are what the reader sees; a right-to-left table's columns run mirrored.
-  const sideIndex = (i: number) => (editor ? cellSideIndex(editor.view, i) : i);
 
   function run(cmd: (chain: ChainedCommands) => ChainedCommands) {
     if (!editor) return;
@@ -54,26 +48,51 @@
   // Table Style Option (the same flag the gallery's checkbox shows), else the manual
   // header shading — so the two surfaces share one state, and one label.
   const isHeaderRow = $derived(tick >= 0 && !!editor && isHeaderStyled(editor.state, 'row'));
-  const isHeaderCol = $derived(tick >= 0 && !!editor && isHeaderStyled(editor.state, 'column'));
-  const tableAlign = $derived(tick >= 0 && editor ? tableGeometry(editor.state)?.align : null);
 
   const currentCellColor = $derived(tick >= 0 && editor ? cellAttr(editor.state, 'backgroundColor') : null);
   // Where the content sits in the cell box; null = top, the default in both formats.
   const cellVAlign = $derived(tick >= 0 && editor ? cellAttr(editor.state, 'verticalAlign') : null);
   const cellAlign = $derived(tick >= 0 && editor ? cellAlignAt(cellVAlign, cellHAlign(editor.view)) : undefined);
-  const textFlow = $derived(tick >= 0 && editor ? cellAttr(editor.state, 'textFlow') || null : null);
   const repeatHeader = $derived(tick >= 0 && !!editor && repeatsHeader(editor.state));
-  const mayBreak = $derived(tick >= 0 && !!editor && rowMayBreak(editor.state));
-  const padding = $derived(tick >= 0 && editor ? cellPadding(editor.state) : null);
-  let captionOpen = $state(false);
 
 
-  function setPaddingEdge(i: number, raw: string) {
-    const v = parseLength(raw);
-    if (!editor || !padding || isNaN(v)) return;
-    const next = [...padding] as CellPadding;
-    next[i] = Math.max(0, v);
-    editor.chain().focus().setCellAttribute('cellPadding', next).run();
+  // The More menu's open submenu; gone with the menu.
+  let openSub = $state<'select' | 'autofit' | null>(null);
+  $effect(() => { if (!isMenuOpen('tableMore')) openSub = null; });
+  // The pointer may cross a hair of gap on its way into the panel: leaving waits a moment.
+  let leaving: ReturnType<typeof setTimeout> | undefined;
+  function hoverSub(key: 'select' | 'autofit' | null) {
+    clearTimeout(leaving);
+    if (key) openSub = key;
+    else leaving = setTimeout(() => (openSub = null), 200);
+  }
+  const rtl = (el: Element) => getComputedStyle(el).direction === 'rtl';
+  const towardsEnd = (e: KeyboardEvent) => e.key === (rtl(e.currentTarget as Element) ? 'ArrowLeft' : 'ArrowRight');
+  const towardsStart = (e: KeyboardEvent) => e.key === (rtl(e.currentTarget as Element) ? 'ArrowRight' : 'ArrowLeft');
+
+  function subTriggerKey(e: KeyboardEvent, key: 'select' | 'autofit') {
+    if (!towardsEnd(e) && e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    const trigger = e.currentTarget as HTMLElement;
+    openSub = key;
+    requestAnimationFrame(() => trigger.parentElement?.querySelector<HTMLElement>('.sub-menu button')?.focus());
+  }
+
+  // Up and down walk the items; Escape or the arrow back returns to the trigger.
+  function subMenuKey(e: KeyboardEvent) {
+    const panel = e.currentTarget as HTMLElement;
+    const items = [...panel.querySelectorAll<HTMLElement>('button:not(:disabled)')];
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
+    } else if (e.key === 'Escape' || towardsStart(e)) {
+      e.preventDefault();
+      e.stopPropagation();
+      const trigger = panel.parentElement?.querySelector<HTMLElement>('.sub-trigger');
+      openSub = null;
+      trigger?.focus();
+    }
   }
 
   function applyCellColor(color: string) {
@@ -263,80 +282,54 @@
 
   <span class="tt-sep"></span>
 
-  <!-- What the ribbon's two table tabs hold beyond the everyday commands above. -->
+  <!-- The table's less frequent commands; the rest live in the ribbon's two table tabs,
+       the context menu and Table Properties. -->
   <IslandMenu id="tableMore" icon="more" cmd="tableMore" title={t().table.more} align="right">
-    <div class="more-cols">
-      <div class="more-col">
-        <div class="im-label">{t().ribbon.groups.tableData}</div>
-        <button data-cmd="sort" onclick={() => { closeMenu(); onDialog('sort'); }}><Icon name="sortRows" size={16} />{t().table.sortAria}…</button>
-        <button data-cmd="tableFormula" onclick={() => { closeMenu(); onDialog('formula'); }}><Icon name="formula" size={16} />{t().table.formulaAria}…</button>
-        <button onclick={() => { closeMenu(); captionOpen = true; }}><Icon name="caption" size={16} />{t().ribbon.insertCaption}…</button>
-        <button data-cmd="splitTable" disabled={!editor?.can().splitTable()} onclick={() => { closeMenu(); run((c) => c.splitTable()); }}><Icon name="splitTable" size={16} />{t().table.splitTable}</button>
-        <button data-cmd="tableToText" onclick={() => { closeMenu(); openTableConvert('toText'); }}><Icon name="tableToText" size={16} />{t().table.tableToText}</button>
-        <button role="menuitemcheckbox" aria-checked={numberRecognition()} data-cmd="numberRecognition" title={t().table.numberRecognitionHint}
-          onclick={() => setNumberRecognition(!numberRecognition())}>
-          <Icon name="wordCount" size={16} />{t().table.numberRecognition}{@render check(numberRecognition())}</button>
-        <div class="im-label">{t().ribbon.groups.rowsColumns}</div>
-        <button role="menuitemcheckbox" aria-checked={isHeaderRow} data-cmd="headerRow" onclick={() => run((c) => c.toggleHeaderRowStyle())}>
-          <Icon name="headerRow" size={16} />{t().styles.regions.headerRow}{@render check(isHeaderRow)}</button>
-        <button role="menuitemcheckbox" aria-checked={isHeaderCol} data-cmd="firstColumn" onclick={() => run((c) => c.toggleHeaderColumnStyle())}>
-          <Icon name="firstColumn" size={16} />{t().styles.regions.firstColumn}{@render check(isHeaderCol)}</button>
-        <!-- The structural header: the first row again on every page the table runs on to. -->
-        <button role="menuitemcheckbox" aria-checked={repeatHeader} data-cmd="repeatHeaderRow" title={t().ribbon.repeatHeaderRowHint}
-          onclick={() => run((c) => toggleRepeatHeader(c, editor!.state))}>
-          <Icon name="repeatHeader" size={16} />{t().ribbon.repeatHeaderRow}{@render check(repeatHeader)}</button>
-        <button role="menuitemcheckbox" aria-checked={mayBreak} data-cmd="rowBreak" title={t().ribbon.rowBreakHint}
-          onclick={() => run((c) => c.setRowAttributes({ cantSplit: mayBreak }))}>
-          <Icon name="rowBreak" size={16} />{t().ribbon.rowBreak}{@render check(mayBreak)}</button>
-        {#each TABLE_MOVES as m}
-          {@const move = tableMoveState(editor, m)}
-          <button data-cmd={`tableMove-${m.key}`} disabled={!move.able} title={move.title}
-            onclick={() => { closeMenu(); run(m.cmd); }}><Icon name={m.icon} size={16} />{m.label()}</button>
-        {/each}
-        <div class="im-label">{t().table.select}</div>
-        {#each TABLE_SELECTS as s}
-          <button data-cmd={`tableSelect-${s.key}`} onclick={() => { closeMenu(); run(s.cmd); }}><Icon name={s.icon} size={16} />{s.label()}</button>
-        {/each}
-      </div>
-      <div class="more-col">
-        <div class="im-label">{t().ribbon.groups.tableSize}</div>
-        <button data-cmd="tableProperties" onclick={() => { closeMenu(); openTableProperties(); }}><Icon name="tableProperties" size={16} />{t().tableProps.menu}</button>
-        <button data-cmd="distributeColumns" onclick={() => run((c) => c.distributeColumns())}><Icon name="distributeCols" size={16} />{t().ribbon.distributeColumns}</button>
-        <button data-cmd="distributeRows" onclick={() => run((c) => c.distributeRows())}><Icon name="distributeRows" size={16} />{t().ribbon.distributeRows}</button>
-        <button data-cmd="autofitWindow" onclick={() => run((c) => c.autofitWindow())}><Icon name="autofitWindow" size={16} />{t().ribbon.autofitWindow}</button>
-        <button data-cmd="autofitContent" onclick={() => run((c) => c.autofitContent())}><Icon name="autofitContent" size={16} />{t().ribbon.autofitContent}</button>
-        <button data-cmd="fixedColumnWidth" onclick={() => run((c) => c.fixedColumnWidth())}><Icon name="fixedColumnWidth" size={16} />{t().ribbon.fixedColumnWidth}</button>
-        <div class="im-label" data-cmd="cellTextFlow">{t().table.textFlow}</div>
-        <div class="icon-row">
-          {#each TEXT_FLOWS as f (f.icon)}
-            <button role="menuitemradio" aria-checked={textFlow === f.key} class:selected={textFlow === f.key} data-cmd={`cellTextFlow-${f.icon}`} title={f.label()} aria-label={f.label()}
-              onclick={() => run((c) => c.setCellAttribute('textFlow', f.key))}><Icon name={f.icon} size={18} /></button>
-          {/each}
-        </div>
-        <div class="im-label">{t().table.position}</div>
-        <div class="icon-row">
-          {#each TABLE_ALIGNS as a (a.key)}
-            <button role="menuitemradio" aria-checked={tableAlign === a.key} class:selected={tableAlign === a.key} data-cmd={`tableAlign-${a.cmd}`} title={a.label()} aria-label={a.label()}
-              onclick={() => run((c) => c.setTableAlign(a.key))}><Icon name={a.icon} size={18} /></button>
-          {/each}
-        </div>
-        {#if padding}
-          <div class="im-label" data-cmd="cellMargins">{t().ribbon.cellMargins} ({unitSymbol()})</div>
-          <div class="im-grid">
-            {#each (['top', 'right', 'bottom', 'left'] as const) as edge, i}
-              <label class="im-field">
-                <span>{t().toolbarExpanded.margins[edge]}</span>
-                <input type="text" inputmode="decimal" value={formatLength(padding[sideIndex(i)])} onchange={(e) => setPaddingEdge(sideIndex(i), e.currentTarget.value)} />
-              </label>
-            {/each}
-          </div>
-        {/if}
-      </div>
+    <div class="more-list">
+      {@render sub('select', 'selectTable', t().table.select, selectItems)}
+      {@render sub('autofit', 'autofitContent', t().table.autofit, autofitItems)}
+      <hr />
+      <button role="menuitemcheckbox" aria-checked={isHeaderRow} data-cmd="headerRow" onclick={() => run((c) => c.toggleHeaderRowStyle())}>
+        <Icon name="headerRow" size={16} />{t().styles.regions.headerRow}{@render check(isHeaderRow)}</button>
+      <!-- The structural header: the first row again on every page the table runs on to. -->
+      <button role="menuitemcheckbox" aria-checked={repeatHeader} data-cmd="repeatHeaderRow" title={t().ribbon.repeatHeaderRowHint}
+        onclick={() => run((c) => toggleRepeatHeader(c, editor!.state))}>
+        <Icon name="repeatHeader" size={16} />{t().ribbon.repeatHeaderRow}{@render check(repeatHeader)}</button>
+      <hr />
+      <button data-cmd="sort" onclick={() => { closeMenu(); onDialog('sort'); }}><Icon name="sortRows" size={16} />{t().table.sortAria}…</button>
+      <button data-cmd="tableFormula" onclick={() => { closeMenu(); onDialog('formula'); }}><Icon name="formula" size={16} />{t().table.formulaAria}…</button>
+      <button data-cmd="tableToText" onclick={() => { closeMenu(); openTableConvert('toText'); }}><Icon name="tableToText" size={16} />{t().table.tableToText}…</button>
+      <hr />
+      <button data-cmd="tableProperties" onclick={() => { closeMenu(); openTableProperties(); }}><Icon name="tableProperties" size={16} />{t().tableProps.menu}</button>
     </div>
   </IslandMenu>
 </div>
 
-<CaptionDialog bind:open={captionOpen} {editor} />
+{#snippet selectItems()}
+  {#each TABLE_SELECTS as s}
+    <button role="menuitem" data-cmd={`tableSelect-${s.key}`} onclick={() => { closeMenu(); run(s.cmd); }}><Icon name={s.icon} size={16} />{s.label()}</button>
+  {/each}
+{/snippet}
+
+{#snippet autofitItems()}
+  <button role="menuitem" data-cmd="autofitContent" onclick={() => run((c) => c.autofitContent())}><Icon name="autofitContent" size={16} />{t().ribbon.autofitContent}</button>
+  <button role="menuitem" data-cmd="autofitWindow" onclick={() => run((c) => c.autofitWindow())}><Icon name="autofitWindow" size={16} />{t().ribbon.autofitWindow}</button>
+  <button role="menuitem" data-cmd="fixedColumnWidth" onclick={() => run((c) => c.fixedColumnWidth())}><Icon name="fixedColumnWidth" size={16} />{t().ribbon.fixedColumnWidth}</button>
+  <button role="menuitem" data-cmd="distributeRows" onclick={() => run((c) => c.distributeRows())}><Icon name="distributeRows" size={16} />{t().ribbon.distributeRows}</button>
+  <button role="menuitem" data-cmd="distributeColumns" onclick={() => run((c) => c.distributeColumns())}><Icon name="distributeCols" size={16} />{t().ribbon.distributeColumns}</button>
+{/snippet}
+
+<!-- A row that opens its items beside the menu: on hover, on click, or with the arrow
+     towards the end side (Enter, Space too); the other arrow or Escape goes back. -->
+{#snippet sub(key: 'select' | 'autofit', icon: IconName, label: string, items: Snippet)}
+  <div class="sub-wrap" role="none" onmouseenter={() => hoverSub(key)} onmouseleave={() => hoverSub(null)}>
+    <button class="sub-trigger" data-cmd={`tableMore-${key}`} aria-haspopup="menu" aria-expanded={openSub === key}
+      onclick={() => (openSub = openSub === key ? null : key)} onkeydown={(e) => subTriggerKey(e, key)}>
+      <Icon name={icon} size={16} />{label}<span class="sub-arrow" aria-hidden="true">›</span></button>
+    <!-- Always there, hidden while closed: the command search clicks its items through the More menu. -->
+    <div class="island-menu sub-menu" role="menu" tabindex="-1" hidden={openSub !== key} onkeydown={subMenuKey}>{@render items()}</div>
+  </div>
+{/snippet}
 
 {#snippet check(on: boolean)}<span class="menu-check">{on ? '✓' : ''}</span>{/snippet}
 
@@ -409,14 +402,14 @@
   :global(.island-menu):has(> .align-grid) { min-width: 0; }
   .align-grid { display: grid; grid-template-columns: repeat(3, auto); gap: 0; }
   .align-grid button { justify-content: center; width: auto; padding: 2px; }
-  /* Two columns keep the panel short: commands and switches, then size and placement. */
-  :global(.island-menu):has(> .more-cols) { width: max-content; }
-  /* Two independent columns, a rule between them; each opens with a group label. */
-  .more-cols { display: grid; grid-template-columns: auto auto; }
-  .more-col { display: flex; flex-direction: column; min-width: 0; padding-block-end: 4px; }
-  .more-col + .more-col { margin-inline-start: 6px; padding-inline-start: 6px; border-inline-start: 1px solid var(--color-border); }
-  .more-col .im-label { padding-block-start: 0.55rem; color: var(--color-text-muted); }
-  .more-col .menu-check { margin-inline-start: auto; padding-inline-start: 12px; }
-  .icon-row { display: flex; gap: 2px; padding: 0 0.35rem 2px; }
-  .icon-row button { width: auto; padding: 4px; }
+  /* Short enough not to scroll, so a submenu can stand out beside it. */
+  :global(.island-menu):has(> .more-list) { overflow: visible; }
+  .more-list { display: flex; flex-direction: column; }
+  .more-list .menu-check { margin-inline-start: auto; padding-inline-start: 12px; }
+  .sub-wrap { position: relative; display: flex; flex-direction: column; }
+  .sub-arrow { margin-inline-start: auto; padding-inline-start: 12px; font-size: 1rem; line-height: 1; }
+  :global(:dir(rtl)) .sub-arrow { transform: scaleX(-1); }
+  .sub-trigger[aria-expanded='true'] { background: var(--color-btn-hover); }
+  .sub-menu { top: -3px; inset-inline-start: 100%; }
+  .sub-menu[hidden] { display: none; }
 </style>

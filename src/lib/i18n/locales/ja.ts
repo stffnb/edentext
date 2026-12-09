@@ -1295,6 +1295,7 @@ const ja: Messages = {
     deleteColumn: '列の削除',
     deleteTable: '表の削除',
     select: '選択',
+    autofit: '自動調整',
     selectCell: 'セルの選択',
     selectRow: '行の選択',
     selectColumn: '列の選択',

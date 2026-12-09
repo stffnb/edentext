@@ -1302,6 +1302,7 @@ const en = {
     deleteColumn: 'Delete column',
     deleteTable: 'Delete table',
     select: 'Select',
+    autofit: 'AutoFit',
     selectCell: 'Select cell',
     selectRow: 'Select row',
     selectColumn: 'Select column',

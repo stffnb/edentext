@@ -1303,6 +1303,7 @@ const el: Messages = {
     deleteColumn: 'Διαγραφή στήλης',
     deleteTable: 'Διαγραφή πίνακα',
     select: 'Επιλογή',
+    autofit: 'Αυτόματη προσαρμογή',
     selectCell: 'Επιλογή κελιού',
     selectRow: 'Επιλογή γραμμής',
     selectColumn: 'Επιλογή στήλης',

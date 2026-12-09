@@ -1303,6 +1303,7 @@ const uk: Messages = {
     deleteColumn: 'Видалити стовпець',
     deleteTable: 'Видалити таблицю',
     select: 'Виділити',
+    autofit: 'Автодобір',
     selectCell: 'Виділити клітинку',
     selectRow: 'Виділити рядок',
     selectColumn: 'Виділити стовпець',

@@ -1303,6 +1303,7 @@ const ru: Messages = {
     deleteColumn: 'Удалить столбец',
     deleteTable: 'Удалить таблицу',
     select: 'Выделить',
+    autofit: 'Автоподбор',
     selectCell: 'Выделить ячейку',
     selectRow: 'Выделить строку',
     selectColumn: 'Выделить столбец',

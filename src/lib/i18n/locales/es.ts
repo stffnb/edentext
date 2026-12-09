@@ -1293,6 +1293,7 @@ const es: Messages = {
     deleteColumn: 'Eliminar columna',
     deleteTable: 'Eliminar tabla',
     select: 'Seleccionar',
+    autofit: 'Autoajustar',
     selectCell: 'Seleccionar celda',
     selectRow: 'Seleccionar fila',
     selectColumn: 'Seleccionar columna',

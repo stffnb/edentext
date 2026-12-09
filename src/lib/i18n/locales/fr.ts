@@ -1302,6 +1302,7 @@ const fr: Messages = {
     deleteColumn: 'Supprimer la colonne',
     deleteTable: 'Supprimer le tableau',
     select: 'Sélectionner',
+    autofit: 'Ajustement automatique',
     selectCell: 'Sélectionner la cellule',
     selectRow: 'Sélectionner la ligne',
     selectColumn: 'Sélectionner la colonne',

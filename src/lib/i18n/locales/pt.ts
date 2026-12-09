@@ -1292,6 +1292,7 @@ const pt: Messages = {
     deleteColumn: 'Eliminar coluna',
     deleteTable: 'Eliminar tabela',
     select: 'Selecionar',
+    autofit: 'Ajuste Automático',
     selectCell: 'Selecionar célula',
     selectRow: 'Selecionar linha',
     selectColumn: 'Selecionar coluna',

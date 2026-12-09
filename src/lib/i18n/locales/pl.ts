@@ -1308,6 +1308,7 @@ const pl: Messages = {
     deleteColumn: 'Usuń kolumnę',
     deleteTable: 'Usuń tabelę',
     select: 'Zaznacz',
+    autofit: 'Autodopasowanie',
     selectCell: 'Zaznacz komórkę',
     selectRow: 'Zaznacz wiersz',
     selectColumn: 'Zaznacz kolumnę',

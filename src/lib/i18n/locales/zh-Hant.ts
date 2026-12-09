@@ -1294,6 +1294,7 @@ const zhHant: Messages = {
     deleteColumn: '刪除欄',
     deleteTable: '刪除表格',
     select: '選取',
+    autofit: '自動調整',
     selectCell: '選取儲存格',
     selectRow: '選取列',
     selectColumn: '選取欄',

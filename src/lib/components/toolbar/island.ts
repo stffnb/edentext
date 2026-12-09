@@ -40,23 +40,27 @@ export const ISLAND_PLACE: Record<string, { tab: Category | null; via?: string }
   zoomPageWidth: { tab: null, via: 'zoomMenu' },
   zoomWholePage: { tab: null, via: 'zoomMenu' },
   ...Object.fromEntries([
-    'tableProperties', 'sort', 'tableFormula', 'splitTable', 'tableToText', 'headerRow', 'firstColumn', 'repeatHeaderRow', 'rowBreak', 'numberRecognition',
-    'distributeColumns', 'distributeRows', 'autofitWindow', 'autofitContent', 'fixedColumnWidth', 'cellTextFlow', 'cellMargins',
-    'cellTextFlow-textDirectionNone', 'cellTextFlow-textDirection', 'cellTextFlow-textDirectionUp',
-    'tableAlign-Left', 'tableAlign-Center', 'tableAlign-Right',
-    ...['rowUp', 'rowDown', 'columnLeft', 'columnRight'].map((k) => `tableMove-${k}`),
+    'tableProperties', 'sort', 'tableFormula', 'tableToText', 'headerRow', 'repeatHeaderRow',
+    'distributeColumns', 'distributeRows', 'autofitWindow', 'autofitContent', 'fixedColumnWidth',
     ...['cell', 'row', 'column', 'table'].map((k) => `tableSelect-${k}`),
   ].map((id) => [id, { tab: null, via: 'tableMore' }])),
   ...Object.fromEntries(['Top', 'Middle', 'Bottom'].flatMap((v) => ['Left', 'Center', 'Right'].map((h) => [`cellAlign-${v}${h}`, { tab: null, via: 'cellAlignMenu' }]))),
 };
 
 // The ribbon's Remove menu: the floating table toolbar shows its three entries as buttons;
-// its Select and Move menus are entries of the toolbar's More menu.
+// its Select menu is a submenu of the toolbar's More menu. The table's rarer switches and
+// placement (split, number recognition, first column, row break, move, text direction,
+// alignment, cell margins) stay in the context menu, Table Properties and the style gallery.
 // A shape's exact size, angle and dash type, and a table's width, indent, row height and
 // column width, are fields the compact frame and table toolbars have no room for (the table
 // properties dialog in the More menu holds the table's).
 // In front of or behind the text is the frame toolbar's wrap menu there, not its order menu.
-export const RIBBON_ONLY = new Set(['order-textFront', 'order-textBehind', 'tableDelete', 'tableSelect', 'tableMove','shapeWidth', 'shapeHeight', 'shapeRotation', 'borderDash', 'tableWidth', 'tableIndent', 'rowHeight', 'columnWidth',
+export const RIBBON_ONLY = new Set(['order-textFront', 'order-textBehind', 'tableDelete', 'tableSelect', 'tableMove',
+  'splitTable', 'numberRecognition', 'firstColumn', 'rowBreak', 'cellTextFlow', 'cellMargins',
+  ...['textDirectionNone', 'textDirection', 'textDirectionUp'].map((k) => `cellTextFlow-${k}`),
+  ...['Left', 'Center', 'Right'].map((k) => `tableAlign-${k}`),
+  ...['rowUp', 'rowDown', 'columnLeft', 'columnRight'].map((k) => `tableMove-${k}`),
+  'shapeWidth', 'shapeHeight', 'shapeRotation', 'borderDash', 'tableWidth', 'tableIndent', 'rowHeight', 'columnWidth',
   'pictureCorrections', 'pictureTransparency', 'picture-brightness', 'picture-contrast', 'picture-transparency', 'picture-colorMode', 'picture-borderColor', 'picture-borderWidth', 'picture-borderDash', 'picture-shadow',
   'shapeGradient', 'shapeAltText', 'shapeTextDirection', 'shapeAlignText', 'shapeFlip-flipVertical', 'shapeFlip-flipHorizontal', 'shapeArrows', 'shapeTransparency', 'shapeShadow', 'shapePadding', 'shapeGrow']);
 

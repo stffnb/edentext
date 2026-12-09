@@ -1293,6 +1293,7 @@ const zhHans: Messages = {
     deleteColumn: '删除列',
     deleteTable: '删除表格',
     select: '选择',
+    autofit: '自动调整',
     selectCell: '选择单元格',
     selectRow: '选择行',
     selectColumn: '选择列',

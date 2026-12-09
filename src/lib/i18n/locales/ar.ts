@@ -1311,6 +1311,7 @@ const ar: Messages = {
     deleteColumn: 'حذف العمود',
     deleteTable: 'حذف الجدول',
     select: 'تحديد',
+    autofit: 'احتواء تلقائي',
     selectCell: 'تحديد الخلية',
     selectRow: 'تحديد الصف',
     selectColumn: 'تحديد العمود',
