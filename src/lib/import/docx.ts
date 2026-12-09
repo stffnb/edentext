@@ -972,14 +972,6 @@ function includeTextSpans(els: Element[]): (string | null)[] {
   });
 }
 
-// A field opening and closing in one paragraph came in as a foreign field: the section is
-// the link, so its result is the paragraph's text (as plain text, all the field kept).
-function unwrapIncludeText(block: Node): Node {
-  if (!block.content || (block.type !== 'paragraph' && block.type !== 'heading')) return block;
-  return { ...block, content: block.content.flatMap((n) => n.type === 'foreignField' && includeTextSource(String(n.attrs?.code ?? ''))
-    ? (n.attrs?.text ? [{ type: 'text', text: String(n.attrs.text) }] : []) : [n]) };
-}
-
 // The body's blocks, each run inside one INCLUDETEXT field carrying that field's source.
 function convertLinkedBlocks(els: Element[], ctx: Ctx): Node[] {
   const spans = includeTextSpans(els);
@@ -989,7 +981,7 @@ function convertLinkedBlocks(els: Element[], ctx: Ctx): Node[] {
     let j = i + 1;
     while (j < els.length && spans[j] === spans[i]) j++;
     const blocks = convertBlocks(els.slice(i, j), ctx, 'body');
-    out.push(...(spans[i] ? withLink(blocks.map(unwrapIncludeText), spans[i]) : blocks));
+    out.push(...(spans[i] ? withLink(blocks, spans[i]) : blocks));
     i = j;
   }
   return out;
@@ -3332,8 +3324,9 @@ function foreignFieldNode(instr: string, text: string, marks: Mark[]): Node {
 // A field whose result the editor keeps as a foreignField. Not the ones read elsewhere (a
 // cell formula, the indexes and their entries) nor those whose result is no text of the
 // instruction's making (a form field's control, an embedded object, an equation).
+// INCLUDETEXT is a linked section (convertLinkedBlocks): its result is the section's text, runs kept.
 function isForeignInstr(instr: string): boolean {
-  return !!instr.trim() && !/^\s*(=|(TOC|INDEX|BIBLIOGRAPHY|XE|RD|EMBED|SHAPE|EQ|FORM[A-Z]*|LINK|INCLUDEPICTURE)\b)/i.test(instr);
+  return !!instr.trim() && !/^\s*(=|(TOC|INDEX|BIBLIOGRAPHY|XE|RD|EMBED|SHAPE|EQ|FORM[A-Z]*|LINK|INCLUDEPICTURE|INCLUDETEXT)\b)/i.test(instr);
 }
 
 // A foreign field without a result is kept too, empty; a PRIVATE one is a converter's

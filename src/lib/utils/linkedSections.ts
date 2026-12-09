@@ -34,6 +34,22 @@ export function includeTextSource(instr: string): string | null {
 /** The INCLUDETEXT instruction naming `href`; Word doubles a path's backslashes. */
 export const includeTextInstr = (href: string) => `INCLUDETEXT "${href.replace(/\\/g, '\\\\').replace(/"/g, '')}"`;
 
+// The editor (and Word) names a source by its path from the document's folder, as typed.
+// ODF resolves a relative IRI against the package as if it were a folder: a file beside
+// the document is `../name`, its spaces escaped (LibreOffice writes it so, probed).
+const ABSOLUTE = /^(?:[a-z][a-z0-9+.-]*:|[\\/])/i;
+
+/** A source as ODF's xlink:href. */
+export function odfLinkHref(href: string): string {
+  return ABSOLUTE.test(href) ? href : `../${encodeURI(href.replace(/\\/g, '/'))}`;
+}
+
+/** An ODF xlink:href as the source the editor names. */
+export function linkOfOdfHref(href: string): string {
+  if (!href.startsWith('../')) return href;
+  try { return decodeURI(href.slice(3)); } catch { return href.slice(3); }
+}
+
 /** The document name a link's source is found under: its file name without folder or extension. */
 export const linkDocName = (href: string) =>
   decodeURIComponent(href.split(/[\\/]/).pop() ?? href).replace(/\.(?:od[tm]|ott|do[ct][xm]|txt|md|markdown|html?|rtf)$/i, '');

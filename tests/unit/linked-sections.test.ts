@@ -36,6 +36,9 @@ describe('linked sections (master documents)', () => {
     const bytes = await buildOdt(doc as never, DEFAULT_MARGINS, 'portrait');
     const content = strFromU8(unzipSync(bytes)['content.xml']);
     expect(content.match(/<text:section-source\b/g)).toHaveLength(2);
+    // relative to the package, as if it were a folder: the file beside it is ../ (LibreOffice resolves it so)
+    expect(content).toContain('xlink:href="../Chapter%201.odt"');
+    expect(content).toContain('xlink:href="../sub/Chapter%202.docx"');
     expect(new DOMParser().parseFromString(content, 'application/xml').getElementsByTagName('parsererror')).toHaveLength(0);
     expect(links(importOdt(bytes).content.content as N[])).toEqual(expected);
   });
@@ -54,7 +57,7 @@ describe('linked sections (master documents)', () => {
     files['content.xml'] = strToU8(strFromU8(files['content.xml']).replace(/(<office:text\b[^>]*>)/,
       '$1<text:section text:name="Part1"><text:section-source xlink:href="../part1.odt" text:filter-name="writer8"/><text:p>Cached part</text:p></text:section>'));
     const back = importOdt(zipSync(files)).content.content as N[];
-    expect(links(back)).toEqual([['Cached part', '../part1.odt'], ['Master', null]]);
+    expect(links(back)).toEqual([['Cached part', 'part1.odt'], ['Master', null]]);
     expect(linkDocName('../part1.odt')).toBe('part1');
     expect(linkDocName('C:\\docs\\Chapter%201.docx')).toBe('Chapter 1');
   });

@@ -1,7 +1,7 @@
 import { strFromU8 } from 'fflate';
 import { MAX_COLUMN_COUNT } from '../editor/extensions/columns';
 import { headerRowAttr } from '../utils/headerRows';
-import { withLink } from '../utils/linkedSections';
+import { linkOfOdfHref, withLink } from '../utils/linkedSections';
 import { markerFormatFromText, pruneImportedMarkers, type MarkerFormat } from '../editor/extensions/listMarker';
 import { ownControlAttrs } from '../editor/extensions/contentControl';
 import en from '../i18n/locales/en';
@@ -4291,10 +4291,13 @@ function masterPagesOf(elements: Element[], resolver: StyleResolver): { dominant
   return { dominant: dominant || null, leading };
 }
 
-// The source a <text:section> is linked to (`text:section-source`), as the file names it.
+// The source a <text:section> is linked to (`text:section-source`), as the editor names it.
 function sectionSource(el: Element): string | null {
   for (const c of Array.from(el.children)) {
-    if (c.namespaceURI === NS.text && c.localName === 'section-source') return c.getAttributeNS(NS.xlink, 'href') || null;
+    if (c.namespaceURI === NS.text && c.localName === 'section-source') {
+      const href = c.getAttributeNS(NS.xlink, 'href');
+      return href ? linkOfOdfHref(href) : null;
+    }
   }
   return null;
 }

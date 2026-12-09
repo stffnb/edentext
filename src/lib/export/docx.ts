@@ -830,6 +830,7 @@ function textNodeToRuns(node: TiptapNode, force: TextProps, cuts?: DirectionCut[
 // characters, so a text node is cut where the direction the editor shows turns
 // (`rtlRunFlags`). A paragraph without right-to-left text or direction has no cuts.
 type DirectionCut = { text: string; rtl: boolean };
+const SENTINEL_SPAN = /([\uE000-\uF8FF])[^\uE000-\uF8FF]*\1/g;
 function directionCuts(content: TiptapNode[] = [], rtl: boolean): Map<TiptapNode, DirectionCut[]> {
   const cuts = new Map<TiptapNode, DirectionCut[]>();
   const flat = content.map((n) => (n.type === 'text' ? n.text ?? '' : n.type === 'hardBreak' ? '\n' : '\uFFFC')).join('');
@@ -838,6 +839,8 @@ function directionCuts(content: TiptapNode[] = [], rtl: boolean): Map<TiptapNode
   let at = 0;
   for (const n of content) {
     const text = n.type === 'text' ? n.text ?? '' : '';
+    // A post-pass sentinel (a private-use mark, its tag, the mark again) stays one run.
+    for (const m of text.matchAll(SENTINEL_SPAN)) flags.fill(flags[at + m.index], at + m.index, at + m.index + m[0].length);
     const parts: DirectionCut[] = [];
     for (let i = 0; i < text.length; i++) {
       const last = parts[parts.length - 1];
@@ -2755,19 +2758,36 @@ function applyFieldLocksDocx(bytes: Uint8Array): Uint8Array {
 const LNK = '\uE05A';
 let docLinks: string[] = [];
 const LINK_TEXT = new Set(['paragraph', 'heading']);
+// A run in its first (or last) paragraph: a list's is its first (last) item's; a table can
+// hold neither end, as a field cannot open in a cell and close outside it.
+function withEdgeRun(block: TiptapNode, run: TiptapNode, atEnd: boolean): TiptapNode | null {
+  if (LINK_TEXT.has(block.type ?? '')) {
+    return { ...block, content: atEnd ? [...(block.content ?? []), run] : [run, ...(block.content ?? [])] };
+  }
+  if (block.type !== 'bulletList' && block.type !== 'orderedList' && block.type !== 'listItem') return null;
+  const kids = block.content ?? [];
+  for (let n = 0; n < kids.length; n++) {
+    const k = atEnd ? kids.length - 1 - n : n;
+    const next = withEdgeRun(kids[k], run, atEnd);
+    if (next) return { ...block, content: kids.map((c, j) => (j === k ? next : c)) };
+  }
+  return null;
+}
 function markLinkedSections(doc: TiptapNode): TiptapNode {
   const blocks = doc.content ?? [];
   const runs = linkedRuns(blocks);
   if (!runs.length) return doc;
   const content = [...blocks];
   for (const run of runs) {
-    const idx = Array.from({ length: run.end - run.start }, (_, k) => run.start + k).filter((k) => LINK_TEXT.has(content[k].type));
-    if (!idx.length) continue;
+    const open = (k: number, text: string) => withEdgeRun(content[k], { type: 'text', text }, false);
+    const close = (k: number, text: string) => withEdgeRun(content[k], { type: 'text', text }, true);
+    let first = run.start, last = run.end - 1;
+    while (first <= last && !open(first, '')) first++;
+    while (last >= first && !close(last, '')) last--;
+    if (first > last) continue;
     const i = docLinks.push(run.href) - 1;
-    const first = idx[0];
-    const last = idx[idx.length - 1];
-    content[first] = { ...content[first], content: [{ type: 'text', text: `${LNK}o${i}${LNK}` }, ...(content[first].content ?? [])] };
-    content[last] = { ...content[last], content: [...(content[last].content ?? []), { type: 'text', text: `${LNK}c${i}${LNK}` }] };
+    content[first] = open(first, `${LNK}o${i}${LNK}`)!;
+    content[last] = close(last, `${LNK}c${i}${LNK}`)!;
   }
   return { ...doc, content };
 }
