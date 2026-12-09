@@ -237,6 +237,9 @@ describe('a list item holding more than one block', () => {
       'doc(bulletList(listItem(paragraph(text),bulletList(listItem(paragraph(text))),paragraph(text))))'],
     ['keeps a second sub-list and the paragraph after it', [p('one'), list([p('sub')]), { type: 'orderedList', content: [{ type: 'listItem', content: [p('num')] }] }, p('after')],
       'doc(bulletList(listItem(paragraph(text),bulletList(listItem(paragraph(text))),orderedList(listItem(paragraph(text))),paragraph(text))))'],
+    ['keeps an item opening with a numbered sub-list an item of its own', [p('one'), { type: 'bulletList', content: [{ type: 'listItem', content: [p('a')] },
+      { type: 'listItem', content: [{ type: 'orderedList', attrs: { start: 1 }, content: [{ type: 'listItem', content: [p('n')] }] }] }] }],
+    'doc(bulletList(listItem(paragraph(text),bulletList(listItem(paragraph(text)),listItem(orderedList(listItem(paragraph(text))))))))'],
   ])('%s', async (_name, item, want) => {
     const odt = await buildOdt(doc([list(item)]));
     if (hasXmllint) expect(validateOdt(unzipSync(odt))).toEqual([]);
