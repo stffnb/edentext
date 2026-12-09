@@ -85,6 +85,9 @@ export const REBUILDING = 'trackChangesRebuilding';
 export const MOVING = 'trackChangesMoving';
 /** Set on an edit whose every step is the user's, however it joins or splits blocks (Replace All). */
 export const EDITING = 'trackChangesEditing';
+/** Set on a plugin's appended transaction that completes the user's edit (the box Enter gives a
+ *  checklist's next block): what it inserts is recorded as the user's, unlike a repair's. */
+export const AUTHORED = 'trackChangesAuthored';
 
 function revisionMark(name: RevisionKind, attr: string) {
   return Mark.create({
@@ -1102,7 +1105,7 @@ function fromHistory(tr: Transaction): boolean {
 function insertedRanges(transactions: readonly Transaction[]): [number, number][] {
   const out: [number, number][] = [];
   transactions.forEach((t, ti) => {
-    if (t.getMeta('appendedTransaction') || t.getMeta(MOVED) || rebuilds(t)) return;
+    if ((t.getMeta('appendedTransaction') && !t.getMeta(AUTHORED)) || t.getMeta(MOVED) || rebuilds(t)) return;
     const later = transactions.slice(ti + 1).map((u) => u.mapping);
     for (let [from, to] of newRanges(t)) {
       for (const m of later) { from = m.map(from, 1); to = m.map(to, -1); }

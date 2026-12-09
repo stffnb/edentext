@@ -1,6 +1,7 @@
 import { Extension } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
+import { AUTHORED } from './trackChanges';
 
 // A checklist: paragraphs (list items' too) that open with a checkbox form control and a
 // space, as both word processors build one, so the box is a `w14:checkbox` content control
@@ -118,7 +119,7 @@ export const Checklist = Extension.create({
         if (!isChecklistBlock(before)) return null;
         const tr = state.tr;
         addBox(tr, $from.before());
-        return tr.setSelection(TextSelection.create(tr.doc, $from.pos + 2));
+        return tr.setSelection(TextSelection.create(tr.doc, $from.pos + 2)).setMeta(AUTHORED, true);
       },
     })];
   },

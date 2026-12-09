@@ -196,6 +196,7 @@ export const CASES: [string, string, Act[]][] = [
   ['typing and Enter ahead of a page break', '<p>aa</p><h1 data-page-break-before="page">Head</h1>', [(e) => select(e, 5), (e) => e.commands.insertContent('new'), (e) => e.commands.splitBlock()]],
   ['cells cleared, one of them empty', grid(['a', ''], ['c', 'd']), [cells(0, 1), (e) => deleteCellSelection(e.state, (tr) => e.view.dispatch(tr))]],
   ['Enter at a paragraph end, then text', THREE, [...enter(5), (e) => e.commands.insertContent('new')]],
+  ['a checklist box, then Enter behind it', '<h1>Bullets</h1><p>two</p>', [(e) => select(e, 1), (e) => e.commands.toggleChecklist(), (e) => e.commands.keyboardShortcut('Enter')]],
   ['two Enters', THREE, [...enter(3), ...enter(4)]],
   ['Enter over one\'s own empty paragraph', THREE, [...enter(7), (e) => select(e, 7, 9), (e) => e.commands.splitBlock()]],
   ['text over one\'s own empty paragraph', THREE, [...enter(7), (e) => select(e, 7, 9), (e) => e.commands.insertContent('new')]],
