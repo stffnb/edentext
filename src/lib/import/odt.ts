@@ -1920,6 +1920,8 @@ function convertBlocks(elements: Element[], ctx: Ctx, kind: BlockKind, boldByDef
       for (const f of frames) delete f.attrs!.anchorPage;
       return block;
     }
+    // A paragraph holding nothing else already is that paragraph, as the export writes it.
+    if (frames.length === 1 && block.type === 'paragraph' && block.content!.length === 1) return block;
     block.content = block.content!.filter(n => !frames.includes(n));
     for (const f of frames) out.push({ type: 'paragraph', content: [f] });
     return block;

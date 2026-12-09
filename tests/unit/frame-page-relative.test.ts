@@ -60,7 +60,11 @@ describe('a picture anchored to its page', () => {
     ['ODF', async (d: N) => importOdt(await buildOdt(d)).content as N, { anchorPage: 1, wrapOffset: 5, wrapOffsetY: 7 }],
     ['DOCX', async (d: N) => importDocx(await buildDocx(d)).content as N, { wrap: 'through', wrapFromPage: true, wrapOffset: 3, wrapOffsetY: 7 }],
   ])('through %s', async (_, trip, want) => {
-    expect(find(await trip(onPage), 'image').attrs).toMatchObject(want);
+    const once = await trip(onPage);
+    expect(find(once, 'image').attrs).toMatchObject(want);
+    // The paragraph the frame was given is its carrier from then on: a second trip adds none.
+    const shape = (d: N) => d.content.map((b: N) => `${b.type}:${(b.content ?? []).map((c: N) => c.type).join(',')}`);
+    expect(shape(await trip(once))).toEqual(shape(once));
   });
 });
 
