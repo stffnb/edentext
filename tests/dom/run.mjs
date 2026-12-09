@@ -10,6 +10,7 @@ import { chromium } from 'playwright-core';
 import { zipSync, strToU8 } from 'fflate';
 import { ROOT, MOD, checker, collectErrors, previewServer, openApp, settle, answerUnsaved } from '../browser.mjs';
 import { lowContrast as lowContrastIn, sweepChrome } from './chrome.mjs';
+import { checkViews } from './views.mjs';
 
 const PORT = +(process.env.DOM_PORT ?? 4185);
 const { check, failures } = checker();
@@ -3714,6 +3715,13 @@ try {
       `the alt text pane takes the keys, writes on Escape and gives them back, one undo takes it back, and a deleted picture's text lands on no other (${JSON.stringify({ focused, written, back, undone, left })})`);
     await ap.close();
   }
+
+  // Web, draft and outline view keep the document, the caret and the pages (views.mjs).
+  await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
+  await page.evaluate(() => localStorage.clear());
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('.tiptap');
+  await checkViews({ page, check });
 
   // The chrome sweep (chrome.mjs), on a dev server of its own beside the preview: every
   // control, menu entry and window in each selection context, and the hidden features.
