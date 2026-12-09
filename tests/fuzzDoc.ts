@@ -108,6 +108,8 @@ function charExtras(): N | null {
   if (maybe(f, 0.03)) attrs.emphasis = pick(f, ['dot above', 'circle above', 'dot below']);
   if (maybe(f, 0.03)) { attrs.textBorder = '1pt solid #FF0000'; attrs.textBorderPadding = 1; }
   if (maybe(f, 0.04)) attrs.hidden = true;
+  // OpenType features both formats can say (Word spells every ligature state out).
+  if (maybe(otfRng, 0.04)) attrs.fontFeatures = pick(otfRng, ['onum&ss01', 'tnum', '-liga&-clig', 'liga&clig&dlig&lnum']);
   return Object.keys(attrs).length ? attrs : null;
 }
 
@@ -704,6 +706,8 @@ let formRng: Rng = mulberry32(1);
 export const featureRng = (): Rng => featRng;
 // Frame geometry, box and table looks, section starts: drawn after lookRng's attrs.
 let geoRng: Rng = mulberry32(1);
+// OpenType features: their own stream, added late.
+let otfRng: Rng = mulberry32(1);
 
 export function genDoc(r: Rng, styleNames: string[] = []): N {
   fxRng = mulberry32(7919);
@@ -712,6 +716,7 @@ export function genDoc(r: Rng, styleNames: string[] = []): N {
   featRng = mulberry32(32452843);
   geoRng = mulberry32(67867967);
   formRng = mulberry32(86028121);
+  otfRng = mulberry32(49979687);
   bmNames = [];
   commentSeq = 0;
   revSeq = 0;
