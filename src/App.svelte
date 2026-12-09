@@ -3883,7 +3883,7 @@
   }
 
   .doc-name:focus-within .doc-name-icon {
-    color: var(--color-primary);
+    color: var(--w-accent);
   }
 
   /* Invisible twin of the input's text; its measured width drives the
@@ -4225,7 +4225,7 @@
   }
 
   .theme-option.selected {
-    color: var(--color-primary);
+    color: var(--w-accent);
     font-weight: 600;
   }
 
@@ -4335,7 +4335,7 @@
     white-space: nowrap;
   }
   .collab-btn:hover { background: var(--color-btn-hover); }
-  .collab-btn.paused { color: var(--color-primary); font-weight: 600; box-shadow: inset 0 0 0 1px var(--color-primary); }
+  .collab-btn.paused { color: var(--w-accent); font-weight: 600; box-shadow: inset 0 0 0 1px var(--color-primary); }
   .collab-btn.reading { box-shadow: inset 0 0 0 1px var(--color-border); }
   .chat-btn {
     position: relative;
@@ -4351,7 +4351,7 @@
     cursor: pointer;
   }
   .chat-btn:hover, .chat-btn.active { background: var(--color-btn-hover); }
-  .chat-btn.unread { background: color-mix(in srgb, var(--color-primary) 16%, transparent); color: var(--color-primary); font-weight: 600; }
+  .chat-btn.unread { background: color-mix(in srgb, var(--color-primary) 16%, transparent); color: var(--w-accent); font-weight: 600; }
   .chat-label { font-family: var(--font-sans); font-size: 0.75rem; }
   .session-group {
     display: flex;
@@ -4457,7 +4457,7 @@
   .wordcount-btn:hover, .sb-page:hover, .sb-overwrite:hover, .sb-signature:hover {
     background: var(--color-btn-hover);
   }
-  .sb-overwrite { font-weight: 600; color: var(--color-primary); }
+  .sb-overwrite { font-weight: 600; color: var(--w-accent); }
   .sb-signature.broken { color: var(--color-danger, #c62828); }
 
   /* Opens upward from the status bar; mirrors the theme/export dropdown styling. */

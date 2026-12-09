@@ -52,5 +52,5 @@
   }
 
   button:hover { background: var(--w-hover); }
-  .action { font-size: 13px; font-family: inherit; color: var(--color-primary); }
+  .action { font-size: 13px; font-family: inherit; color: var(--w-accent); }
 </style>

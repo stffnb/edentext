@@ -954,7 +954,7 @@ fieldset.read-gate:disabled label { opacity: 0.4; cursor: default; }
 }
 .island-menu .menu-sub { white-space: normal; text-align: end; }
 .island-menu button.selected :is(.menu-key, .menu-sub) { color: inherit; opacity: 0.85; }
-.island-menu .menu-check { flex: none; width: 14px; color: var(--color-primary); }
+.island-menu .menu-check { flex: none; width: 14px; color: var(--w-accent); }
 
 .island-menu .im-label {
   padding: 0.4rem 0.6rem 0.2rem;

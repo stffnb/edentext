@@ -303,7 +303,7 @@
     border-top: 1px solid var(--color-border);
     border-radius: 0;
     background: var(--color-surface);
-    color: var(--color-primary);
+    color: var(--w-accent);
     font-size: 0.8rem;
     font-family: var(--font-sans);
     text-align: start;
