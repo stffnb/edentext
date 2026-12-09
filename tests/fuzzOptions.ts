@@ -92,14 +92,19 @@ function genStyles(r: Rng): { sheet: StyleSheet; names: string[] } {
 function styleExtras(sheet: StyleSheet, names: readonly string[], f: Rng): void {
   names.forEach((name, i) => {
     const own = <T,>(pool: readonly [T, T, T]): T => pool[i];
-    const { para, text } = sheet.paragraph[name];
+    const { para, text, parent } = sheet.paragraph[name];
+    // A flag its parent already sets is inherited, which the importers rightly drop.
+    const inherited = resolveStyle(sheet, parent ?? 'Standard').para;
+    const flag = (key: 'contextualSpacing' | 'keepNext' | 'keepLines' | 'pageBreakBefore' | 'widowControl', value: boolean) => {
+      if ((inherited[key] ?? (key === 'widowControl')) !== value) para[key] = value;
+    };
     if (maybe(f, 0.2)) para.indentFirst = own([0.5, -0.75, 1]);
     if (maybe(f, 0.2)) para.indentRight = own([1, 0.5, 1.5]);
-    if (maybe(f, 0.15)) para.contextualSpacing = true;
-    if (maybe(f, 0.15)) para.keepNext = true;
-    if (maybe(f, 0.15)) para.keepLines = true;
-    if (maybe(f, 0.1)) para.widowControl = false;
-    if (maybe(f, 0.1)) para.pageBreakBefore = true;
+    if (maybe(f, 0.15)) flag('contextualSpacing', true);
+    if (maybe(f, 0.15)) flag('keepNext', true);
+    if (maybe(f, 0.15)) flag('keepLines', true);
+    if (maybe(f, 0.1)) flag('widowControl', false);
+    if (maybe(f, 0.1)) flag('pageBreakBefore', true);
     if (maybe(f, 0.15)) para.tabStops = own(['6l;12r', '3c.;9r_', '5d']);
     if (maybe(f, 0.15)) para.lineHeight = own(['min:14pt', '18pt', '0.9']);
     if (maybe(f, 0.15)) text.lang = own(['fr-FR', 'en-GB', 'es-ES']);
