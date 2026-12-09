@@ -30,22 +30,36 @@ export const charStyleProps = (sheet: StyleSheet): CharStyleProps =>
 // The formatting a marker takes from the item's **first text portion** — the rule
 // LibreOffice numbering uses (Word takes the paragraph mark instead). Verified by
 // probe: bold-then-plain gets a bold number, plain-then-bold does not.
-export function markerFormat(marks: MarkLike[], blockFontSize: unknown, charProps?: CharStyleProps): MarkerFormat | null {
+// `para` is the block's paragraph style text, under everything else: LibreOffice and Word
+// both draw the label in it (a Heading 1 item's number is bold). The exporters leave it
+// out — the reader applies the style itself — while the editor and the import's pruning
+// pass it (blockTextProps), so all of them read one rule.
+export function markerFormat(marks: MarkLike[], blockFontSize: unknown, charProps?: CharStyleProps, para: TextProps = {}): MarkerFormat | null {
   const ts = marks.find((m) => m.type === 'textStyle')?.attrs ?? {};
   // The portion's character style is the base; its own marks stay on top (as in applyRuns).
   const name = marks.find((m) => m.type === 'charStyle')?.attrs?.name;
   const cs: TextProps = charProps && typeof name === 'string' && name ? charProps(name) : {};
-  const size = ts.fontSize ?? (cs.fontSizePt != null ? `${cs.fontSizePt}pt` : null) ?? blockFontSize;
-  const bold = marks.some((m) => m.type === 'bold') || cs.bold;
+  const pt = (n: number | undefined) => (n != null ? `${n}pt` : null);
+  const size = ts.fontSize ?? pt(cs.fontSizePt) ?? blockFontSize ?? pt(para.fontSizePt);
+  const has = (type: string) => marks.some((m) => m.type === type);
+  const bold = has('bold') || (cs.bold ?? para.bold);
+  const italic = has('italic') || (cs.italic ?? para.italic);
   const format: MarkerFormat = {
-    fontFamily: str(ts.fontFamily) ?? cs.fontFamily ?? null,
+    fontFamily: str(ts.fontFamily) ?? cs.fontFamily ?? para.fontFamily ?? null,
     // An explicit fontWeight is the un-bold channel, so it outranks the bold mark.
-    fontWeight: ts.fontWeight != null ? String(ts.fontWeight) : bold ? 'bold' : null,
-    fontStyle: ts.fontStyle === 'normal' ? 'normal' : marks.some((m) => m.type === 'italic') || cs.italic ? 'italic' : null,
+    fontWeight: ts.fontWeight != null ? String(ts.fontWeight) : bold ? 'bold' : cs.bold === false && para.bold ? 'normal' : null,
+    fontStyle: ts.fontStyle === 'normal' ? 'normal' : italic ? 'italic' : cs.italic === false && para.italic ? 'normal' : null,
     fontSize: str(size),
-    color: str(ts.color) ?? cs.color ?? null,
+    color: str(ts.color) ?? cs.color ?? para.color ?? null,
   };
   return KEYS.some((key) => format[key]) ? format : null;
+}
+
+// The text a block's paragraph style gives (the label's base, see markerFormat).
+export function blockTextProps(sheet: StyleSheet | undefined, block: { type?: unknown; attrs?: Record<string, unknown> | null } | null | undefined): TextProps {
+  if (!sheet || !block) return {};
+  const type = typeof block.type === 'string' ? block.type : (block.type as { name?: string } | undefined)?.name;
+  return resolveStyle(sheet, blockStyleName({ type: { name: String(type) }, attrs: block.attrs ?? undefined })).text;
 }
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
@@ -79,11 +93,11 @@ export function pruneMarkerFormats(nodes: JsonNode[] | undefined, charProps?: Ch
   for (const n of nodes ?? []) {
     const own = n.attrs?.markerFormat as Partial<MarkerFormat> | null | undefined;
     if (own && typeof own === 'object') {
-      const portion = listMarkerFormat({ ...n, attrs: { ...n.attrs, markerFormat: null } }, charProps);
-      // With no family of its own the text is in its block's, which a marker's need not repeat.
-      const block = n.content?.[0]?.content?.[0];
-      const text = portion?.fontFamily ?? (sheet && block ? resolveStyle(sheet, blockStyleName({ type: { name: String(block.type) }, attrs: block.attrs ?? undefined })).text.fontFamily : null);
-      const same = (key: typeof KEYS[number]) => key === 'fontFamily' ? screenFontName(own[key]!) === (text && screenFontName(text)) : own[key] === portion?.[key];
+      // What the label shows anyway, paragraph style included: a style-equal look is no
+      // direct formatting (a Heading 1 item's bold number), so a round trip adds none.
+      const portion = portionMarkerFormat(n, charProps, sheet);
+      const text = portion?.fontFamily;
+      const same = (key: typeof KEYS[number]) => key === 'fontFamily' ? screenFontName(own[key]!) === (text && screenFontName(text)) : own[key] === (portion?.[key] ?? (key === 'fontWeight' || key === 'fontStyle' ? 'normal' : undefined));
       const kept = Object.fromEntries(KEYS.filter((key) => own[key] && !same(key)).map((key) => [key, own[key]]));
       n.attrs!.markerFormat = Object.keys(kept).length ? kept : null;
       if (!n.attrs!.markerFormat) delete n.attrs!.markerFormat;
@@ -105,8 +119,9 @@ export function pruneImportedMarkers(result: { content: unknown; styles: StyleSh
 // marker formatting per level, so only a uniform list can carry it. Left out, both
 // LibreOffice (first portion) and Word (paragraph mark) fall back to their own rule.
 // The list's own `markerFormat` goes over it.
-export function listMarkerFormat(list: JsonNode, charProps?: CharStyleProps, level?: Partial<MarkerFormat> | null): MarkerFormat | null {
-  return withOwnMarker(list.attrs?.markerFormat, withOwnMarker(level, portionMarkerFormat(list, charProps)));
+// With `sheet` the paragraph style counts too: the label as drawn, not as a file writes it.
+export function listMarkerFormat(list: JsonNode, charProps?: CharStyleProps, level?: Partial<MarkerFormat> | null, sheet?: StyleSheet): MarkerFormat | null {
+  return withOwnMarker(list.attrs?.markerFormat, withOwnMarker(level, portionMarkerFormat(list, charProps, sheet)));
 }
 
 // The label format a named list style's level gives a list at `depth` (1-based), where
@@ -121,13 +136,13 @@ export function styleLevelMarker(list: { type?: string | { name: string }; attrs
 const floats = (type: string, attrs: Record<string, unknown> | null | undefined): boolean =>
   (type === 'image' || type === 'textBox' || type === 'frameGroup') && (attrs?.wrap ?? 'inline') !== 'inline';
 
-function portionMarkerFormat(list: JsonNode, charProps?: CharStyleProps): MarkerFormat | null {
+function portionMarkerFormat(list: JsonNode, charProps?: CharStyleProps, sheet?: StyleSheet): MarkerFormat | null {
   let common: MarkerFormat | null = null;
   for (const item of list.content ?? []) {
     if (item.type !== 'listItem') continue;
     const block = item.content?.[0];
     const first = block?.content?.find((c) => !floats(String(c.type), c.attrs));
-    const format = block && first?.type === 'text' ? markerFormat(first.marks ?? [], block.attrs?.fontSize, charProps) : null;
+    const format = block && first?.type === 'text' ? markerFormat(first.marks ?? [], block.attrs?.fontSize, charProps, blockTextProps(sheet, block)) : null;
     if (!format || (common && !sameFormat(common, format))) return null;
     common = format;
   }
@@ -166,7 +181,7 @@ export function listMarkerDecos(doc: ProseMirrorNode, charProps?: CharStyleProps
     const list = $pos.depth ? lists.get($pos.before($pos.depth)) : undefined;
     const level = list ? styleLevelMarker(parent, list.style, list.depth) : null;
     const own = withOwnMarker(parent.attrs.markerFormat, withOwnMarker(level, null));
-    const format = withOwnMarker(own, itemMarkerFormat(node, charProps));
+    const format = withOwnMarker(own, itemMarkerFormat(node, charProps, sheet));
     // A level sized or set in a font apart from its text counts in the item's first line,
     // as both word processors set it; editor.css puts that marker in the line, not floated.
     // So does the label of an item holding a frame in its line: a floated label stands at
@@ -218,11 +233,15 @@ function inList(doc: ProseMirrorNode, from: number, to: number): boolean {
   return hit;
 }
 
-function itemMarkerFormat(item: ProseMirrorNode, charProps?: CharStyleProps): MarkerFormat | null {
+function itemMarkerFormat(item: ProseMirrorNode, charProps?: CharStyleProps, sheet?: StyleSheet): MarkerFormat | null {
   const block = item.firstChild;
   const first = block?.children.find((c) => !floats(c.type.name, c.attrs));
-  if (!block || !first?.isText) return null;
-  return markerFormat(first.marks.map((m) => ({ type: m.type.name, attrs: m.attrs })), block.attrs.fontSize, charProps);
+  if (!block) return null;
+  const para = blockTextProps(sheet, block);
+  // An empty item's label still takes its paragraph style.
+  if (!first) return markerFormat([], block.attrs.fontSize, charProps, para);
+  if (!first.isText) return null;
+  return markerFormat(first.marks.map((m) => ({ type: m.type.name, attrs: m.attrs })), block.attrs.fontSize, charProps, para);
 }
 
 const listMarkerKey = new PluginKey<DecorationSet>('listMarkerFormat');

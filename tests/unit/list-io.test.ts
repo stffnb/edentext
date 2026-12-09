@@ -8,6 +8,8 @@ import { importOdt } from '../../src/lib/import/odt';
 import { importDocx } from '../../src/lib/import/docx';
 import { hasXmllint, validateOdt } from '../schemaValidate';
 import { docxOf, roundTrips } from '../docxFixture';
+import { charStyleProps, listMarkerFormat } from '../../src/lib/editor/extensions/listMarker';
+import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
 
 type N = any;
 
@@ -170,6 +172,24 @@ describe('a font or bullet name a file can hold', () => {
   it('a floating picture leaves the label to the text', async () => {
     const pic = { type: 'image', attrs: { src: PNG, width: 20, height: 20, wrap: 'right' } };
     for (const back of await roundTrips(list(null, [run('Liberation Sans'), pic]))) expect(listOf(back).attrs?.markerFormat ?? null).toBeNull();
+  });
+
+  // The label takes the paragraph style under the first portion, and a list's own format
+  // over both; a style-equal look reads back as no direct format of its own.
+  const sheet = builtinStyleSheet();
+  const styled = (block: N, attrs: N = null) => ({ type: 'doc', content: [{ type: 'orderedList', attrs, content: [{ type: 'listItem', content: [block] }] }] });
+  it.each([
+    ['a heading item', styled({ type: 'paragraph', attrs: { styleName: 'Heading 1' }, content: [{ type: 'text', text: 'x' }] }), { fontWeight: 'bold' }, null],
+    ['a caption item', styled({ type: 'paragraph', attrs: { styleName: 'Caption' }, content: [{ type: 'text', text: 'x' }] }), { fontStyle: 'italic', fontSize: '10pt' }, null],
+    ['a style-equal own format', styled({ type: 'paragraph', attrs: { styleName: 'Heading 1' }, content: [{ type: 'text', text: 'x' }] }, { markerFormat: { fontWeight: 'bold' } }), { fontWeight: 'bold' }, null],
+    ['an override', styled({ type: 'paragraph', attrs: { styleName: 'Heading 1' }, content: [{ type: 'text', text: 'x' }] }, { markerFormat: { fontWeight: 'normal', color: '#FF0000' } }),
+      { fontWeight: 'normal', color: '#FF0000' }, { fontWeight: 'normal', color: '#FF0000' }],
+  ])('%s draws its label in the style and keeps it through both formats', async (_name, doc, look, own) => {
+    for (const d of [doc, ...await roundTrips(doc, sheet)]) {
+      const list = listOf(d, 'orderedList');
+      expect(listMarkerFormat(list, charStyleProps(sheet), null, sheet)).toMatchObject(look);
+      if (d !== doc) expect(list.attrs?.markerFormat ?? null).toEqual(own);
+    }
   });
 
   it.each(['&', '<', '"'])('a bullet %s leaves the file readable', async (bulletChar) => {
