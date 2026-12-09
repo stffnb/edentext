@@ -329,7 +329,9 @@ export function install(page) {
           await frames();
           ok = !!document.querySelector('.hf-active .tiptap');
         }
-        if (ctx !== 'header') ed.commands.focus();
+        // Tiptap focuses a frame later: waited for, or in WebKit it takes the keys from the
+        // window the next control opens.
+        if (ctx !== 'header') { ed.commands.focus(); await new Promise((r) => requestAnimationFrame(r)); }
         if (tab && tabButton(tab) && !tabButton(tab).classList.contains('active')) { tabButton(tab).click(); await frames(); }
         return ok;
       },

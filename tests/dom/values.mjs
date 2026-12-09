@@ -395,7 +395,10 @@ function installValues(page) {
         let at = 0;
         ed.state.doc.descendants((n, p) => { if (id === 'noteJump' ? n.type.name === 'noteRef' : n.isText && n.text.startsWith('beta')) at = p; });
         ed.commands.setTextSelection(id === 'noteJump' ? at + 1 : { from: at, to: at + 4 });
+        // Tiptap focuses a frame later, which WebKit runs after these tasks: the start's
+        // focus would otherwise land in the middle of the next key's reading.
         ed.commands.focus();
+        await new Promise((r) => requestAnimationFrame(r));
         await tasks();
       },
     };
