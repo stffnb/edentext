@@ -113,7 +113,7 @@ function rectOf(view: EditorView, from: number, to: number): DOMRect[] {
 
 // The words' natural widths and the spaces after them in px, each word's line start, and the
 // line widths (the first line's less its indent), or null where a word cannot be measured.
-type Measured = { widths: number[]; spaces: number[]; blanks: number[]; starts: number[]; avail: number[] };
+type Measured = { lefts: number[]; rights: number[]; widths: number[]; spaces: number[]; blanks: number[]; starts: number[]; avail: number[] };
 function measureWords(view: EditorView, words: Word[], el: HTMLElement, scale: number): Measured | null {
   const rects: { left: number; right: number }[] = [];
   for (const w of words) {
@@ -137,7 +137,15 @@ function measureWords(view: EditorView, words: Word[], el: HTMLElement, scale: n
   const indent = parseFloat(cs.textIndent) || 0;
   const starts: number[] = [0];
   for (let i = 1; i < rects.length; i++) if (rects[i].left < rects[i - 1].right - 1) starts.push(i);
-  return { widths: rects.map((r) => (r.right - r.left) / scale), spaces, blanks: words.map((w) => w.blanks), starts, avail: [content - indent, content] };
+  return { lefts: rects.map((r) => r.left / scale), rights: rects.map((r) => r.right / scale), widths: rects.map((r) => (r.right - r.left) / scale), spaces, blanks: words.map((w) => w.blanks), starts, avail: [content - indent, content] };
+}
+
+// Whether the browser broke the lines where the greedy model does. Its own word widths and
+// spaces are off from the measured ones by up to a pixel a line (WebKit's rects and canvas
+// space round apart), so a line it fills a hair past the measured width still counts.
+function followsModel(m: Measured, avail: number[]): boolean {
+  const starts = m.starts.join();
+  return [0, -1, 1].some((d) => shrinkBreaks(m.widths, m.spaces, m.blanks, avail.map((w) => w + d), false).map((l) => l.start).join() === starts);
 }
 
 // One block's shrunk lines as spans relative to the block, or [] where the block's own
@@ -148,8 +156,7 @@ function measureBlock(view: EditorView, node: PmNode, pos: number, el: HTMLEleme
   const m = measureWords(view, words, el, scale);
   if (!m) return [];
   if (!hasOwn) {
-    const greedy = shrinkBreaks(m.widths, m.spaces, m.blanks, m.avail, false).map((l) => l.start);
-    if (greedy.join() !== m.starts.join()) return [];
+    if (!followsModel(m, m.avail)) return [];
   }
   const lines = shrinkBreaks(m.widths, m.spaces, m.blanks, m.avail);
   const out: Span[] = [];
@@ -163,7 +170,7 @@ function measureBlock(view: EditorView, node: PmNode, pos: number, el: HTMLEleme
 
 // The line before each manual break, spread to the full width as Word and LibreOffice do
 // unless the document says not to: its spaces (a no-break one too) take the line's slack,
-// worked out from the words' natural widths, so a line already spread measures the same.
+// worked out from the line's natural width, so a line already spread measures the same.
 function measureBreakLines(view: EditorView, node: PmNode, pos: number, el: HTMLElement, scale: number): Span[] {
   const segs = segmentsOf(node, pos);
   if (!segs || segs.length < 2) return [];
@@ -175,14 +182,18 @@ function measureBreakLines(view: EditorView, node: PmNode, pos: number, el: HTML
     if (!m) return [];
     // A later stretch starts on a line of its own, at the full width.
     const avail = s === 0 ? m.avail : [m.avail[1]];
-    const greedy = shrinkBreaks(m.widths, m.spaces, m.blanks, avail, false).map((l) => l.start);
-    if (greedy.join() !== m.starts.join()) return [];
+    if (!followsModel(m, avail)) return [];
     const k = m.starts[m.starts.length - 1];
     const e = words.length - 1;
     const nbsp = node.textBetween(words[k].from - pos - 1, words[e].to - pos - 1).split('\u00a0').length - 1;
     const n = m.blanks.slice(k, e).reduce((a, b) => a + b, 0) + nbsp;
     if (!n) continue;
-    const natural = m.widths.slice(k, e + 1).reduce((a, b) => a + b, 0) + m.spaces.slice(k, e).reduce((a, b) => a + b, 0);
+    // The line as drawn less the spacing it already takes: the browser's own advances, which
+    // the summed word rects and canvas spaces miss by up to a pixel (WebKit).
+    const at = view.domAtPos(words[k].to, 1);
+    const host = at.node.nodeType === 3 ? at.node.parentElement : (at.node as Element);
+    const spread = host ? parseFloat(getComputedStyle(host).wordSpacing) || 0 : 0;
+    const natural = m.rights[e] - m.lefts[k] - spread * n;
     const slack = avail[Math.min(m.starts.length - 1, avail.length - 1)] - natural;
     // Half a pixel short of the slack, so rounding never pushes the last word onto the next line.
     const px = Math.floor(((slack - 0.5) / n) * 100) / 100;
