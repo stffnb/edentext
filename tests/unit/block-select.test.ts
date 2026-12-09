@@ -42,6 +42,30 @@ describe('block selection', () => {
     expect(paras(f)).toEqual(['a-e', 'e-i', 'i-m']);
   });
 
+  it('undoes a column delete and a column typing in one step each', () => {
+    for (const text of ['', 'xy']) {
+      const e = columns();
+      e.view.dispatch(replaceBlock(e.state, text)!);
+      expect(e.commands.undo()).toBe(true);
+      expect(paras(e)).toEqual(['abcde', 'efghi', 'ijklm']);
+      expect(e.commands.redo()).toBe(true);
+      expect(paras(e)).toEqual(text ? ['axye', 'exyi', 'ixym'] : ['ae', 'ei', 'im']);
+    }
+  });
+
+  it('keeps a slice across a table and a list, copying each cell slice on its own line', () => {
+    const e = open('<table><tr><td><p>abcd</p></td><td><p>wxyz</p></td></tr></table><ul><li><p>lmno</p></li></ul>');
+    editors.push(e);
+    const spans: [number, number][] = [];
+    e.state.doc.descendants((n, pos) => { if (n.isTextblock) spans.push([pos + 2, pos + 4]); return !n.isTextblock; });
+    e.view.dispatch(e.state.tr.setSelection(BlockSelection.from(e.state.doc, spans)!));
+    expect(blockText(e.state)).toBe('bc\nxy\nmn');
+    e.view.dispatch(replaceBlock(e.state, '')!);
+    expect(e.state.doc.textContent).toBe('adwzlo');
+    e.commands.undo();
+    expect(e.state.doc.textContent).toBe('abcdwxyzlmno');
+  });
+
   it('records each slice while recording', async () => {
     setRecordChanges(true);
     const e = columns();
