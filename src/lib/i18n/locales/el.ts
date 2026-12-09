@@ -525,6 +525,8 @@ const el: Messages = {
     datePlaceholder: 'Επιλέξτε ημερομηνία',
     textPlaceholder: 'Γράψτε εδώ',
     listPlaceholder: 'Επιλέξτε στοιχείο',
+    showChoices: 'Εμφάνιση επιλογών',
+    chooseDate: 'Επιλογή ημερομηνίας',
   },
   autoText: {
     title: 'Αυτόματο Κείμενο',

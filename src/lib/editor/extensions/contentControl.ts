@@ -190,6 +190,13 @@ export const ContentControl = Node.create({
         this.editor.view.nodeDOM(c.pos)?.dispatchEvent(new CustomEvent(OPEN_EDITOR));
         return true;
       },
+      // Word's key for a selected list or date control: open its choices.
+      'Alt-ArrowDown': () => {
+        const c = selectedControl(this.editor);
+        if (!c || !hasChoices(c.node.attrs.kind) || !this.editor.isEditable) return false;
+        this.editor.view.nodeDOM(c.pos)?.dispatchEvent(new CustomEvent(OPEN_EDITOR));
+        return true;
+      },
     };
   },
 
@@ -199,6 +206,37 @@ export const ContentControl = Node.create({
 });
 
 const OPEN_EDITOR = 'cc-open';
+
+// The kinds that get a drop-down button: lists and the date picker.
+function hasChoices(kind: unknown): boolean {
+  return kind === 'dropdown' || kind === 'combobox' || kind === 'date';
+}
+
+const SVG = 'http://www.w3.org/2000/svg';
+const CHEVRON = ['M3.5 6 8 10.5 12.5 6'];
+const CALENDAR = ['M3 3.5h10v9.5H3z', 'M3 6.5h10', 'M5.5 2v3M10.5 2v3'];
+
+// The screen-only drop-down button just past a list or date control's end. Absolutely
+// placed (editor.css), so it takes no room in the line; a press on it reaches the
+// control's own mousedown, which opens the choices. The PDF copy drops it (pdf.ts) and
+// print hides it.
+function arrowButton(kind: ControlKind): HTMLElement {
+  const m = t().formControl;
+  const b = document.createElement('span');
+  b.className = 'cc-arrow';
+  b.setAttribute('role', 'button');
+  b.setAttribute('aria-label', kind === 'date' ? m.chooseDate : m.showChoices);
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const d of kind === 'date' ? CALENDAR : CHEVRON) {
+    const path = document.createElementNS(SVG, 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  b.append(svg);
+  return b;
+}
 
 class ContentControlView {
   dom: HTMLElement;
@@ -238,6 +276,7 @@ class ContentControlView {
     for (const [k, v] of Object.entries(shown)) this.dom.setAttribute(k, v);
     this.dom.className = 'pm-content-control';
     this.dom.textContent = controlText(a);
+    if (hasChoices(a.kind)) this.dom.append(arrowButton(a.kind));
   }
 
   update(node: PMNode): boolean {

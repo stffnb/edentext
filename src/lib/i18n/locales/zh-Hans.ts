@@ -522,6 +522,8 @@ const zhHans: Messages = {
     datePlaceholder: '选择日期',
     textPlaceholder: '在此输入',
     listPlaceholder: '选择一项',
+    showChoices: '显示选项',
+    chooseDate: '选择日期',
   },
   autoText: {
     title: '自动图文集',

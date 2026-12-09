@@ -523,6 +523,8 @@ const ko: Messages = {
     datePlaceholder: '날짜 선택',
     textPlaceholder: '여기에 입력',
     listPlaceholder: '항목 선택',
+    showChoices: '선택 항목 표시',
+    chooseDate: '날짜 선택',
   },
   autoText: {
     title: '상용구',

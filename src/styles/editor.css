@@ -1939,6 +1939,41 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   background: color-mix(in srgb, var(--color-primary) 25%, transparent);
   outline: none;
 }
+/* A list or date control's drop-down button (contentControl.ts): shown on hover and
+   while the control is selected, out of flow just past its end so no line moves. */
+.paper .tiptap .pm-content-control[data-kind] { position: relative; }
+.paper .tiptap .pm-content-control .cc-arrow {
+  display: none;
+  position: absolute;
+  inset-inline-start: 100%;
+  top: 0;
+  height: 100%;
+  min-height: 14px;
+  width: 1.1em;
+  min-width: 14px;
+  margin-inline-start: 1px;
+  align-items: center;
+  justify-content: center;
+  background: var(--w-bg, #fff);
+  border: 1px solid var(--w-border, #999);
+  border-radius: 2px;
+  color: var(--w-text, #333);
+  cursor: pointer;
+  z-index: 2;
+  text-indent: 0;
+  font-style: normal;
+}
+.paper .tiptap .pm-content-control .cc-arrow svg {
+  width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.paper .tiptap[contenteditable="true"] .pm-content-control:hover > .cc-arrow,
+.paper .tiptap[contenteditable="true"] .pm-content-control.ProseMirror-selectednode > .cc-arrow {
+  display: flex;
+}
+@media print {
+  .paper .tiptap .pm-content-control .cc-arrow { display: none !important; }
+}
 
 /* Paragraph mark (¶). Out of flow at its static position — after the last character,
    but invisible to line breaking, so a line-end space still hangs into the margin and

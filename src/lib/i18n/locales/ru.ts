@@ -527,6 +527,8 @@ const ru: Messages = {
     datePlaceholder: 'Выберите дату',
     textPlaceholder: 'Введите текст',
     listPlaceholder: 'Выберите элемент',
+    showChoices: 'Показать варианты',
+    chooseDate: 'Выбрать дату',
   },
   autoText: {
     title: 'Автотекст',

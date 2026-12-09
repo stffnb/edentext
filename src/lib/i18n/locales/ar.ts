@@ -541,6 +541,8 @@ const ar: Messages = {
     datePlaceholder: 'اختر تاريخًا',
     textPlaceholder: 'اكتب هنا',
     listPlaceholder: 'اختر عنصرًا',
+    showChoices: 'إظهار الخيارات',
+    chooseDate: 'اختيار تاريخ',
   },
   autoText: {
     title: 'النص التلقائي',

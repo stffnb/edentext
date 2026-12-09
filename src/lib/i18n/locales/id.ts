@@ -521,6 +521,8 @@ const id: Messages = {
     datePlaceholder: 'Pilih tanggal',
     textPlaceholder: 'Ketik di sini',
     listPlaceholder: 'Pilih item',
+    showChoices: 'Tampilkan pilihan',
+    chooseDate: 'Pilih tanggal',
   },
   autoText: {
     title: 'Teks Otomatis',

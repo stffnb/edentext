@@ -523,6 +523,8 @@ const zhHant: Messages = {
     datePlaceholder: '選擇日期',
     textPlaceholder: '在此輸入',
     listPlaceholder: '選擇項目',
+    showChoices: '顯示選項',
+    chooseDate: '選擇日期',
   },
   autoText: {
     title: '自動圖文集',

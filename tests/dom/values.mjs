@@ -72,6 +72,14 @@ export async function sweepValues({ port, check, only }) {
       check(lang.length === 0, `each window open while the interface language changes reads as it does opened in the new language, and back${lang.length ? ` (${lang.length}): ${lang.slice(0, 8).join(' | ')}` : ''}`);
       lap('language at runtime');
     }
+    if (!only || only.test('ccArrow')) {
+      const out = [];
+      for (const kind of ['dropdown', 'combobox', 'date', 'checkbox', 'text']) {
+        const r = await page.evaluate((k) => window.__vals.arrowRound(k), kind);
+        if (r) out.push(`${kind}: ${r}`);
+      }
+      check(out.length === 0, `a list or date control's drop-down button shows on selection, opens the choices by click and Alt+Down, moves no text and never prints${out.length ? `: ${out.join(' | ')}` : ''}`);
+    }
     if (!only || only.test('fields')) {
       const out = [];
       for (const f of FIELD_ROUNDS) {
@@ -590,6 +598,63 @@ function installValues(page) {
         if (document.querySelector('.cc-popover')) out.push('Escape leaves the popover open');
         ed.commands.undo();
         if (JSON.stringify(ed.getJSON()) !== before) out.push(`one undo does not restore it: ${JSON.stringify(V.jsonDiff(before, JSON.stringify(ed.getJSON())))}`);
+        return out.join('; ');
+      },
+      // The drop-down button of a list or date control: none on a checkbox or text
+      // field; shown while selected, out of flow, hidden in print; a click and Alt+Down open.
+      async arrowRound(kind) {
+        const ed = body();
+        S.closeAll();
+        const items = [{ display: 'One', value: '1' }, { display: 'Two', value: '2' }];
+        ed.chain().setMeta('addToHistory', false).setContent('<p>Fill: </p>').setTextSelection(7)
+          .insertContentControl(kind, /dropdown|combobox/.test(kind) ? { items } : {}).insertContent(' after').run();
+        ed.commands.setTextSelection(1);
+        await frames();
+        const el = ed.view.dom.querySelector('.pm-content-control');
+        const arrow = el.querySelector('.cc-arrow');
+        const shownNow = () => !!arrow && getComputedStyle(arrow).display !== 'none';
+        if (!/dropdown|combobox|date/.test(kind)) return arrow ? 'has a button' : '';
+        if (!arrow) return 'no button';
+        if (!arrow.getAttribute('aria-label')) return 'the button has no label';
+        if (shownNow()) return 'the button shows while the control is not selected';
+        const range = document.createRange();
+        range.selectNodeContents(el.parentElement);
+        const rects = () => JSON.stringify([el.getBoundingClientRect(), ...range.getClientRects()].map((r) => [r.left, r.top, r.width].map(Math.round)));
+        const before = rects();
+        let pos = -1;
+        ed.state.doc.descendants((n, p) => { if (n.type.name === 'contentControl') pos = p; });
+        ed.commands.setNodeSelection(pos);
+        await frames();
+        const out = [];
+        if (!shownNow()) out.push('no button while selected');
+        if (rects() !== before) out.push('the button moves text');
+        // Print media: emulated by the rule, read back from the matching sheet.
+        const printHides = [...document.styleSheets].some((sh) => { try { return [...sh.cssRules].some((r) => r.media?.mediaText === 'print' && r.cssText.includes('cc-arrow') && r.cssText.includes('none')); } catch { return false; } });
+        if (!printHides) out.push('print shows the button');
+        const ab = arrow.getBoundingClientRect();
+        arrow.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: ab.left + 2, clientY: ab.top + 2 }));
+        await tasks();
+        let pop = document.querySelector('.cc-popover');
+        if (!pop) out.push('a click opens no choices');
+        else if (kind === 'date') {
+          const input = pop.querySelector('input[type="date"]');
+          input.value = '2026-03-04';
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+        } else [...pop.querySelectorAll('.cc-item')].find((b) => b.textContent === 'Two')?.click();
+        await tasks();
+        await frames();
+        const node = ed.state.doc.nodeAt(pos);
+        if ((kind === 'date' ? node?.attrs.date : node?.attrs.text) !== (kind === 'date' ? '2026-03-04' : 'Two')) out.push('picking does not set the value');
+        S.closeAll();
+        document.querySelector('.cc-popover')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        await tasks();
+        ed.chain().focus().setNodeSelection(pos).run();
+        ed.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true, cancelable: true }));
+        await tasks();
+        pop = document.querySelector('.cc-popover');
+        if (!pop) out.push('Alt+Down opens no choices');
+        pop?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        await tasks();
         return out.join('; ');
       },
       // File ▸ Properties' own properties: one of each type added, shown back, edited and

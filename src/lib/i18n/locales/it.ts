@@ -521,6 +521,8 @@ const it: Messages = {
     datePlaceholder: 'Scegli una data',
     textPlaceholder: 'Scrivi qui',
     listPlaceholder: 'Scegli una voce',
+    showChoices: 'Mostra le scelte',
+    chooseDate: 'Scegli una data',
   },
   autoText: {
     title: 'Testo automatico',

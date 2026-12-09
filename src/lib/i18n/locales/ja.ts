@@ -523,6 +523,8 @@ const ja: Messages = {
     datePlaceholder: '日付を選択',
     textPlaceholder: 'ここに入力',
     listPlaceholder: '項目を選択',
+    showChoices: '選択肢を表示',
+    chooseDate: '日付を選択',
   },
   autoText: {
     title: '定型句',

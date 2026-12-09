@@ -524,6 +524,8 @@ const en = {
     datePlaceholder: 'Pick a date',
     textPlaceholder: 'Enter text here',
     listPlaceholder: 'Choose an item',
+    showChoices: 'Show choices',
+    chooseDate: 'Choose date',
   },
   autoText: {
     title: 'AutoText',

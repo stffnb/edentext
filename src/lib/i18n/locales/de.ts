@@ -521,6 +521,8 @@ const de: Messages = {
     datePlaceholder: 'Datum wählen',
     textPlaceholder: 'Text hier eingeben',
     listPlaceholder: 'Eintrag wählen',
+    showChoices: 'Auswahl anzeigen',
+    chooseDate: 'Datum wählen',
   },
   autoText: {
     title: 'AutoText',

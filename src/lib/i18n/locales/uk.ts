@@ -527,6 +527,8 @@ const uk: Messages = {
     datePlaceholder: 'Виберіть дату',
     textPlaceholder: 'Введіть текст',
     listPlaceholder: 'Виберіть елемент',
+    showChoices: 'Показати варіанти',
+    chooseDate: 'Вибрати дату',
   },
   autoText: {
     title: 'Автотекст',
