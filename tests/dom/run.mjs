@@ -11,6 +11,7 @@ import { zipSync, strToU8 } from 'fflate';
 import { ROOT, MOD, checker, collectErrors, previewServer, openApp, settle, answerUnsaved } from '../browser.mjs';
 import { lowContrast as lowContrastIn, sweepChrome } from './chrome.mjs';
 import { checkViews } from './views.mjs';
+import { frameAndTableUi } from './frameUi.mjs';
 
 const PORT = +(process.env.DOM_PORT ?? 4185);
 const { check, failures } = checker();
@@ -3726,6 +3727,9 @@ try {
   // The chrome sweep (chrome.mjs), on a dev server of its own beside the preview: every
   // control, menu entry and window in each selection context, and the hidden features.
   await sweepChrome({ port: PORT + 1, check });
+  // Pointer and dialog work on pictures and tables (frameUi.mjs); last, as it switches the unit and reloads.
+  await page.bringToFront();
+  await frameAndTableUi(page, check, MOD);
 
 } catch (err) {
   const at = (err.stack ?? '').split('\n').filter((l) => l.includes('dom/run.mjs')).map((l) => l.trim().replace(/^at /, '')).join(' ← ');

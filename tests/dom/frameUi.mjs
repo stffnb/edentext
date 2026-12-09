@@ -1,0 +1,221 @@
+// Pointer and dialog work on pictures and tables, held to generic invariants: a value typed
+// into a menu or dialog applies, shows again when it is reopened, and as many undos as it
+// took steps give the document back. run.mjs calls it; a probe can call it alone.
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGQAAABkCAIAAAD/gAIDAAAACXBIWXMAACcQAAAnEAGUaVEZAAAAoUlEQVR42u3QMQ0AAAgDsAmb/yALC3w8TaqgmZajKJAlS5YsWbIUyJIlS5YsWQpkyZIlS5YsBbJkyZIlS5YCWbJkyZIlS4EsWbJkyZKlQJYsWbJkyVIgS5YsWbJkKZAlS5YsWbIUyJIlS5YsWQpkyZIlS5YsBbJkyZIlS5YCWbJkyZIlS4EsWbJkyZKlQJYsWbJkyVIgS5YsWbJkKZAl69sCV9fW0Q6QbmMAAAAASUVORK5CYII=';
+
+export async function frameAndTableUi(page, check, MOD, units = ['in']) {
+  const ed = (fn, arg) => page.evaluate(([f, a]) => new Function('ed', 'a', f)(document.querySelector('.tiptap').editor, a), [fn, arg]);
+  const quiet = (ms = 200) => page.waitForTimeout(ms);
+  const json = () => ed('return JSON.stringify(ed.getJSON())');
+  const load = async (doc) => { await ed(`ed.chain().setMeta('addToHistory', false).setContent(a).run()`, doc); await quiet(500); };
+  const para = (t) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] });
+  const escape = async () => { await page.keyboard.press('Escape'); await quiet(100); };
+  // As many undos as steps were taken, each its own key press.
+  const undoAll = async (steps) => { for (let i = 0; i < steps; i++) { await page.keyboard.press(`${MOD}+z`); await quiet(120); } await quiet(); };
+  const near = (a, b) => Math.abs(parseFloat(a) - parseFloat(b)) < 0.06;
+
+  // The floating picture toolbar: every field of its menus, a wrap and a stacking choice.
+  {
+    const pic = (alt, attrs) => ({ type: 'image', attrs: { src: PNG, width: 120, height: 90, alt, ...attrs } });
+    await load({ type: 'doc', content: [para('Lorem ipsum dolor sit amet '.repeat(8)),
+      { type: 'paragraph', content: [pic('main', { wrap: 'through', inFront: false, wrapOffset: 2, wrapOffsetY: 1 }),
+        pic('other', { wrap: 'through', inFront: false, wrapOffset: 3, wrapOffsetY: 1.5 }), { type: 'text', text: 'Beside the pictures '.repeat(10) }] }, para('After')] });
+    const start = await json();
+    const attrs = () => ed(`let r = null; ed.state.doc.descendants((n) => { if (n.attrs.alt === 'main') r = n.attrs; }); return JSON.stringify({ ...r, src: 0 });`);
+    const select = async () => { await ed(`let p = null; ed.state.doc.descendants((n, pos) => { if (n.attrs.alt === 'main') p = pos; }); ed.chain().focus().setNodeSelection(p).run();`); await quiet(150); };
+    const openMenu = async (menu) => { await select(); await page.locator(`.image-toolbar [data-cmd="${menu}"]`).click(); };
+    const field = (cmd) => page.locator(`.island-menu label[data-cmd="${cmd}"] input`);
+    const bad = [];
+    let steps = 0;
+    const setEach = async (menu, delta = {}) => {
+      await openMenu(menu);
+      const cmds = await page.locator('.island-menu label[data-cmd] input:not([type=checkbox]):not(:disabled)')
+        .evaluateAll((els) => els.map((e) => e.closest('[data-cmd]').dataset.cmd));
+      await escape();
+      for (const cmd of cmds) {
+        await openMenu(menu);
+        const v0 = parseFloat(await field(cmd).inputValue());
+        const v1 = String(Math.round(((isNaN(v0) ? 0 : v0) + (delta[cmd] ?? 1)) * 100) / 100);
+        const was = await attrs();
+        await field(cmd).fill(v1);
+        await field(cmd).press('Enter');
+        await quiet();
+        await escape();
+        const changed = (await attrs()) !== was;
+        if (changed) steps++;
+        await openMenu(menu);
+        const shown = await field(cmd).inputValue();
+        await escape();
+        if (!changed || !near(shown, v1)) bad.push(`${cmd} ${v0}→${v1}: shown ${shown}, changed ${changed}`);
+      }
+      return cmds.length;
+    };
+    const fields = [await setEach('cropMenu'), await setEach('positionMenu', { 'framePos-x': 0.5, 'framePos-y': 0.5 }),
+      await setEach('pictureSizeMenu', { 'picture-rotation': 15 })];
+    // Over the other picture, then a band with its gaps; each choice one step.
+    const choose = async (menu, cmd, key) => {
+      const was = JSON.parse(await attrs())[key];
+      await openMenu(menu);
+      await page.locator(`.island-menu [data-cmd="${cmd}"]`).click();
+      await quiet();
+      await escape();
+      const now = JSON.parse(await attrs())[key];
+      if (now === was) bad.push(`${cmd}: ${key} stays ${was}`); else steps++;
+    };
+    await choose('orderMenu', 'order-forward', 'zIndex');
+    await choose('wrapMenu', 'wrap-topBottom', 'wrap');
+    fields.push(await setEach('wrapMenu'));
+    await undoAll(steps);
+    const back = (await json()) === start;
+    check(!bad.length && back && fields.every((n) => n >= 2),
+      `every field of the picture toolbar's menus applies and shows again, ${steps} undos give the document back (${fields.join('/')} fields; ${bad.join('; ') || 'all shown'}; back ${back})`);
+  }
+
+  // The table properties dialog, in each length unit (inch by default: the rest of the run is in cm): every field and list of the table, row,
+  // column and cell tabs, then a double diagonal from the borders tab.
+  for (const unit of units) {
+    if (unit !== 'cm') {
+      await page.evaluate((u) => localStorage.setItem('edentext-length-unit', u), unit);
+      await page.reload({ waitUntil: 'load' });
+      await page.waitForSelector('.tiptap');
+    }
+    const cell = (t) => ({ type: 'tableCell', content: [para(t)] });
+    await load({ type: 'doc', content: [para('Before'), { type: 'table', content: [
+      { type: 'tableRow', content: [cell('a1'), cell('12.5'), cell('c1')] }, { type: 'tableRow', content: [cell('a2'), cell('7'), cell('c2')] }] }, para('After')] });
+    const start = await json();
+    const dialog = page.locator('dialog[open]:has([data-tab])');
+    const target = page.locator('.tiptap table td').nth(1);
+    const open = async (tab) => {
+      await target.click({ button: 'right' });
+      await page.getByRole('menuitem', { name: /Table properties/i }).click({ timeout: 3000 });
+      await dialog.locator(`[data-tab="${tab}"]`).click();
+    };
+    const close = async () => { await dialog.getByRole('button', { name: /Close/ }).click(); await quiet(150); };
+    const pane = () => dialog.locator('.panes > :not(.off)');
+    const bad = [];
+    let steps = 0, tried = 0;
+    await target.click();
+    for (const tab of ['table', 'row', 'column', 'cell']) {
+      await open(tab);
+      const count = await pane().locator('input[type=text], select').count();
+      await close();
+      for (let i = 0; i < count; i++) {
+        await open(tab);
+        const f = pane().locator('input[type=text], select').nth(i);
+        const info = await f.evaluate((e) => ({ off: e.disabled, tag: e.tagName, value: e.value,
+          options: e.tagName === 'SELECT' ? [...e.options].filter((o) => !o.disabled).map((o) => o.value) : null }));
+        if (info.off) { await close(); continue; }
+        const was = await json();
+        let want;
+        if (info.options) await f.selectOption(want = info.options[(info.options.indexOf(info.value) + 1) % info.options.length]);
+        else {
+          want = String(Math.round(((parseFloat(info.value) || 0.5) + (unit === 'in' ? 0.2 : 0.5)) * 100) / 100);
+          await f.fill(want);
+          await f.press('Enter');
+        }
+        await quiet();
+        await close();
+        tried++;
+        // A value the table refuses (a width past the column it fills) is shown as it stands.
+        if ((await json()) === was) {
+          await open(tab);
+          const kept = await pane().locator('input[type=text], select').nth(i).inputValue();
+          await close();
+          if (kept !== info.value) bad.push(`${tab} #${i} refused ${want}: shown ${kept}, not ${info.value}`);
+          continue;
+        }
+        steps++;
+        const reopened = await open(tab).then(() => true, () => false);
+        const shown = reopened ? await pane().locator('input[type=text], select').nth(i).inputValue() : 'no dialog';
+        if (reopened) await close(); else await escape();
+        // Each change undone at once, so the next field meets the table as it began.
+        await undoAll(1);
+        const undone = (await json()) === was;
+        if ((info.options ? shown !== want : !near(shown, want)) || !undone) bad.push(`${tab} #${i} ${info.value}→${want}: shown ${shown}, undone ${undone}`);
+      }
+    }
+    await open('borders');
+    await pane().locator('select').first().selectOption('double');
+    await pane().locator('[data-diagonal="diagonalDown"]').click();
+    await quiet();
+    await close();
+    const diagonal = await ed(`let d = null; ed.state.doc.descendants((n) => { if (n.type.name === 'tableCell' && n.attrs.diagonalDown) d = n.attrs.diagonalDown; }); return d;`);
+    await open('borders');
+    const lit = await pane().locator('[data-diagonal="diagonalDown"]').getAttribute('aria-pressed');
+    await close();
+    await undoAll(1);
+    const back = (await json()) === start;
+    check(!bad.length && back && steps > tried / 2 && /double/.test(diagonal ?? '') && lit === 'true',
+      `the table properties dialog in ${unit} shows what it applied and an undo takes each back (${steps} of ${tried} applied; ${bad.join('; ') || 'all shown'}; diagonal ${diagonal} lit ${lit}; back ${back})`);
+  }
+  if (units.some((u) => u !== 'cm')) {
+    await page.evaluate(() => localStorage.setItem('edentext-length-unit', 'cm'));
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForSelector('.tiptap');
+  }
+
+  // A double click on a column's border fits the column before it; the scale handle's drag
+  // scales the table; one undo each.
+  {
+    const cell = (t) => ({ type: 'tableCell', content: [para(t)] });
+    await load({ type: 'doc', content: [para('Before'), { type: 'table', content: [{ type: 'tableRow', content: [cell('x'), cell('y')] }] }, para('After')] });
+    // As drawn: the attrs are weights, which a scale keeps.
+    const widths = () => page.locator('.tiptap table td').evaluateAll((tds) => tds.map((td) => Math.round(td.getBoundingClientRect().width)).join('/'));
+    const w0 = await widths();
+    await page.evaluate(() => document.querySelector('.tiptap table').scrollIntoView({ block: 'center' }));
+    await quiet(200);
+    const first = await page.locator('.tiptap table td').first().boundingBox();
+    for (const dx of [-6, -2]) await page.mouse.move(first.x + first.width + dx, first.y + first.height / 2);
+    const armed = await page.waitForSelector('.tiptap.resize-cursor', { timeout: 3000 }).then(() => true, () => false);
+    await page.mouse.dblclick(first.x + first.width - 2, first.y + first.height / 2);
+    await quiet();
+    const fitted = await widths();
+    await undoAll(1);
+    const fitUndone = await widths();
+    const fitBack = fitUndone === w0;
+    await page.locator('.tiptap table td').first().click();
+    const handle = page.locator('.table-scale-handle');
+    const h = await handle.boundingBox().catch(() => null);
+    let scaled = 'no handle';
+    if (h) {
+      await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(h.x - 80, h.y + 20, { steps: 6 });
+      await page.mouse.up();
+      await quiet();
+      scaled = await widths();
+      await undoAll(1);
+    }
+    const scaleBack = (await widths()) === w0;
+    const [a0] = w0.split('/').map(Number), [a1] = fitted.split('/').map(Number);
+    check(armed && a1 < a0 && fitBack && scaled !== w0 && scaled !== 'no handle' && scaleBack,
+      `a column border's double click fits its column and the scale handle scales the table, one undo each (${w0} → fit ${fitted}, armed ${armed}, undone ${fitUndone}; scaled ${scaled}, back ${scaleBack})`);
+  }
+
+  // Insert ▸ Blank Page adds two pages. Backspace joining the text into the empty block a break
+  // stands before keeps the break; at the blank page's own start it takes its break alone.
+  {
+    const pages = () => page.evaluate(() => +(/of (\d+)/.exec(document.querySelector('.statusbar')?.textContent ?? '')?.[1] ?? 0));
+    const blocks = () => ed(`return ed.state.doc.childCount + ':' + ed.state.doc.textContent`);
+    const backspaceAt = async (index) => {
+      await ed(`let pos = 0; for (let i = 0; i < a; i++) pos += ed.state.doc.child(i).nodeSize; ed.chain().focus().setTextSelection(pos + 1).run();`, index);
+      await page.keyboard.press('Backspace');
+      await quiet(800);
+      return `${await blocks()} ${await pages()}p`;
+    };
+    await load({ type: 'doc', content: [para('One'), para('Two')] });
+    const start = await json();
+    await ed(`ed.chain().focus().setTextSelection(4).run()`);
+    await page.getByRole('tab', { name: 'Insert', exact: true }).click();
+    await page.locator('[data-cmd="blankPage"]').click();
+    await quiet(800);
+    const blank = `${await blocks()} ${await pages()}p`;
+    const joined = await backspaceAt(3);
+    const unbroken = await backspaceAt(1);
+    await undoAll(3);
+    const back = (await json()) === start;
+    await page.getByRole('tab', { name: 'Home', exact: true }).click();
+    check(blank === '4:OneTwo 3p' && joined === '3:OneTwo 3p' && unbroken === '3:OneTwo 2p' && back,
+      `a blank page adds two pages; Backspace into a break's empty block keeps the break, at the blank page takes it alone (${blank}, ${joined}, ${unbroken}; back ${back})`);
+  }
+}
