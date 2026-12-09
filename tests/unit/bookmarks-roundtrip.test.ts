@@ -84,15 +84,18 @@ describe('bookmarks and cross-references round trip', () => {
   });
 
   // One range over several paragraphs, an empty one among them, is one bookmark in both
-  // formats and comes back as one range, whatever the text around it.
+  // formats and comes back as one range, whatever the text around it — a picture inside
+  // it and a page break before its last paragraph included.
   const para = (...content: N[]): N => ({ type: 'paragraph', attrs: {}, content });
+  const pic = { type: 'image', attrs: { src: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwaDgAAAKEAYEml6crAAAAAElFTkSuQmCC', width: 10, height: 10 },
+    marks: [{ type: 'bookmark', attrs: { name: 'Span' } }] };
   const spanning: N = {
     type: 'doc',
     content: [
       para({ type: 'text', text: 'Before ' }, bm('one', 'Span')),
-      para(bm('two', 'Span')),
+      para(bm('two', 'Span'), pic),
       { type: 'paragraph', attrs: {} },
-      para(bm('three', 'Span'), { type: 'text', text: ' after' }),
+      { ...para(pic, bm('three', 'Span'), { type: 'text', text: ' after' }), attrs: { breakBefore: 'page' } },
       para({ type: 'text', text: 'See ' }, ref('Span', 'text', 'one two three')),
     ],
   };

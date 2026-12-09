@@ -159,6 +159,9 @@ const PBX = '\uE00C';
 // applyToc rewrites the whole marker <text:p> to a <text:table-of-content>. U+E006.
 const TOC_SENT = '';
 
+// The marks a frame's sentinel run keeps: they wrap the frame rather than format it.
+const FRAME_MARKS = new Set(['insertion', 'deletion', 'comment', 'bookmark']);
+
 // Sentinel bracketing a hoisted text box's blocks (marker paragraphs TBX S{i} TBX …
 // TBX E{i} TBX): hoisted to top level, they ride every existing pass; applyTextBoxes
 // wraps the region back into a <draw:frame>/<draw:text-box> or custom shape. U+E008.
@@ -667,8 +670,8 @@ function replaceImages(node: TiptapNode, images: ImageExport[]): TiptapNode {
       const desc = imageDescriptor(child, images.length);
       if (desc) {
         images.push(desc);
-        // A recorded change and a comment wrap the frame; formatting marks have nothing to say to it.
-        const kept = child.marks?.filter((m) => m.type === 'insertion' || m.type === 'deletion' || m.type === 'comment');
+        // A recorded change, a comment and a bookmark wrap the frame; formatting marks have nothing to say to it.
+        const kept = child.marks?.filter((m) => FRAME_MARKS.has(m.type));
         content.push({ type: 'text', text: `${IMG}${images.length - 1}${IMG}`, ...(kept?.length ? { marks: kept } : {}) });
       }
       continue; // invalid image → dropped
@@ -1390,9 +1393,10 @@ function replaceComments(node: TiptapNode, out: CommentExport[]): TiptapNode {
 
 // Bracket each bookmark's text with the BMS/BME sentinels and every `crossRef` node with
 // an XRF-sentinel run; applyBookmarks resolves them after serialization. Spliced into the
-// run text, not a run emitter, so both ride every odf-kit path (cells included).
+// run text, not a run emitter, so both ride every odf-kit path (cells included). The edges are
+// stamped before any atom becomes a sentinel run, so an atom inside a range keeps it whole.
 function replaceBookmarks(node: TiptapNode, refs: CrossRefExport[]): TiptapNode {
-  return bracketBookmarks(stampBookmarkEdges(node, true), refs);
+  return bracketBookmarks(node, refs);
 }
 
 // ODF's start and end are points, so each range is bracketed on its own: before the run
@@ -1665,8 +1669,8 @@ function replaceTextBoxes(doc: TiptapNode, boxes: TextBoxExport[]): TiptapNode {
         const desc = textBoxDescriptor(child);
         boxes.push(desc);
         const shape = !desc.isFrame;
-        // A recorded change and a comment wrap the frame, as they do a picture.
-        const kept = child.marks?.filter((m) => m.type === 'insertion' || m.type === 'deletion' || m.type === 'comment');
+        // A recorded change, a comment and a bookmark wrap the frame, as they do a picture.
+        const kept = child.marks?.filter((m) => FRAME_MARKS.has(m.type));
         content.push({ type: 'text', text: `${TBX}P${i}${TBX}`, ...(kept?.length ? { marks: kept } : {}) });
         // A box inside this one (in a table it holds) stages its region first, so no two nest.
         const inner = (child.content ?? []).map(b => shape ? stampLang(walk(b)) : walk(b));
@@ -6870,7 +6874,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
 
   const linkedJson = replaceLinkedSections(docJson, linkHrefs);
   const withZones: TiptapNode = physicalTables(splitNestedLists(clampListLevels(zoneBlocks.length ? { ...linkedJson, content: [...(linkedJson.content ?? []), ...zoneBlocks] } : linkedJson, MAX_LIST_LEVELS)));
-  const sentinels = replaceRuby(replaceBibEntries(replaceIndexEntries(replaceRevisions(replaceSequenceFields(replaceComments(replaceBookmarks(replaceFormulas(replaceContentControls(replacePlaceholderFields(replaceDateTimeFields(replaceImages(replaceTabs(replaceHardBreaks(replaceSectionBreaks(replaceNotes(replaceColumns(replaceTextBoxes(replaceNestedTables(replacePageBreaks(replaceTableOfContents(replacePageFields(startRelativeFrames(replaceGroups(withZones), contentWidthCm), hf?.pageCount ?? 1), tocs)), contentWidthCm), textBoxes), columns), notes)))), images), dateFields), placeholderLabels, foreignFields), controls), formulas), crossRefs), commentList), seqFields, seqAnchors), revisionList), indexMarks), bibMarks), rubies);
+  const sentinels = replaceRuby(replaceBibEntries(replaceIndexEntries(replaceRevisions(replaceSequenceFields(replaceComments(replaceBookmarks(replaceFormulas(replaceContentControls(replacePlaceholderFields(replaceDateTimeFields(replaceImages(replaceTabs(replaceHardBreaks(replaceSectionBreaks(replaceNotes(replaceColumns(replaceTextBoxes(replaceNestedTables(replacePageBreaks(replaceTableOfContents(replacePageFields(startRelativeFrames(replaceGroups(stampBookmarkEdges(withZones, true)), contentWidthCm), hf?.pageCount ?? 1), tocs)), contentWidthCm), textBoxes), columns), notes)))), images), dateFields), placeholderLabels, foreignFields), controls), formulas), crossRefs), commentList), seqFields, seqAnchors), revisionList), indexMarks), bibMarks), rubies);
   const unmerged = markTextEffects(bakeListCharStyles(sentinels, styles), DEFAULT_FONT_SIZE_PT, styles);
   const raw = mergeListItemBlocks(unmerged);
   // Section 1's zones, as the Standard master page carries them. With a variant on, page 1

@@ -101,7 +101,8 @@ export type BookmarkEdge = { name: string; span: number; first: boolean; last: b
 
 // For the exporters, which bracket a range as two points: a copy of the document JSON
 // whose bookmark marks say which range they belong to and whether they open or close
-// it. `textOnly` counts only text runs as covered, for ODF, whose atoms take none.
+// it. `textOnly` puts the edges on text runs only, for ODF, whose atoms take none; an
+// atom the range covers still holds it open between them.
 export function stampBookmarkEdges<N extends JsonNode>(doc: N, textOnly = false): N {
   type Item = { item: JsonNode; names: string[] };
   const stories: Item[][] = [[]];
@@ -111,8 +112,7 @@ export function stampBookmarkEdges<N extends JsonNode>(doc: N, textOnly = false)
       out.marks = node.marks.map((m) => (m.type === 'bookmark' ? { ...m, attrs: { ...m.attrs } } : m));
     }
     if (inline) {
-      const names = textOnly && node.type !== 'text' ? [] : jsonBookmarkNames(out);
-      story.push({ item: out, names });
+      story.push({ item: out, names: jsonBookmarkNames(out) });
     }
     if (node.content) {
       let own = story;
@@ -126,11 +126,15 @@ export function stampBookmarkEdges<N extends JsonNode>(doc: N, textOnly = false)
   const stamped = copy(doc, stories[0], false) as N;
   let span = 0;
   for (const story of stories) {
-    for (const { name, items } of bookmarkSpans(story)) {
+    for (const { name, items: all } of bookmarkSpans(story)) {
+      const items = textOnly ? all.filter((n) => n.type === 'text') : all;
+      if (!items.length) continue;
       span++;
-      items.forEach((node, i) => {
+      // An atom inside a text range is no edge of it, whatever run it later turns into.
+      all.forEach((node) => {
+        const i = items.indexOf(node);
         const mark = node.marks?.find((m) => m.type === 'bookmark' && m.attrs?.name === name);
-        if (mark) Object.assign(mark.attrs!, { span, first: i === 0, last: i === items.length - 1 });
+        if (mark) Object.assign(mark.attrs!, { span, first: i === 0, last: i >= 0 && i === items.length - 1 });
       });
     }
   }
