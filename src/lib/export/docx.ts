@@ -777,7 +777,9 @@ function runPropsFromMarks(marks: TiptapNode['marks'] = [], force: TextProps = {
   if (typeof pos === 'number' && pos) props.position = String(Math.round(pos * 2)) as `${number}pt`;
   const spacing = ts?.attrs?.letterSpacing;
   if (typeof spacing === 'number') props.characterSpacing = docxSpacing(spacing);
-  if (typeof ts?.attrs?.kerning === 'boolean') props.kern = ts.attrs.kerning ? 1 : '0pt';
+  // On is Word's own 1pt (every size it sets); off goes as '0pt' and `patchPackedXml` makes
+  // it the plain 0 ST_HpsMeasure wants, the package skipping a numeric 0.
+  if (typeof ts?.attrs?.kerning === 'boolean') props.kern = ts.attrs.kerning ? 2 : '0pt';
   const scale = normalizeTextScale(ts?.attrs?.textScale);
   if (scale) props.scale = scale;
   const box = runBorderOf(ts?.attrs);
@@ -3106,7 +3108,7 @@ function patchPackedXml(bytes: Uint8Array): Uint8Array {
   for (const [path, data] of Object.entries(files)) {
     if (!/^word\/.*\.xml$/.test(path)) continue;
     const xml = strFromU8(data);
-    const sorted = declareW14(placeEffectToggles(arabicIndicLevels(xml))).replaceAll('<w:kern w:val="0pt"/>', '<w:kern w:val="0"/>').replace(/<w:pBdr>([\s\S]*?)<\/w:pBdr>/g, (_m, inner: string) => {
+    const sorted = declareW14(placeEffectToggles(arabicIndicLevels(xml))).replaceAll('<w:kern w:val="0pt"/>', '<w:kern w:val="0"/>').replaceAll('<w:spacing w:val="0pt"/>', '<w:spacing w:val="0"/>').replace(/<w:pBdr>([\s\S]*?)<\/w:pBdr>/g, (_m, inner: string) => {
       const sides = inner.match(/<w:(?:top|left|bottom|right|between|bar)\b[^>]*\/>/g) ?? [];
       if (sides.join('') !== inner) return _m;
       const rank = (s: string) => PBDR_ORDER.indexOf(/^<(w:\w+)/.exec(s)![1]);
@@ -4697,7 +4699,7 @@ export function docxStyleId(name: string): string {
 }
 
 // w:spacing in twips. A 0 resets the spacing above it, but the package skips a numeric 0,
-// so it goes as '0pt' (LibreOffice and the importer read it as 0).
+// so it goes as '0pt' and `patchPackedXml` makes it a plain 0.
 function docxSpacing(pt: number): number {
   return (pt ? Math.round(pt * 20) : '0pt') as number;
 }

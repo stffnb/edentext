@@ -102,3 +102,40 @@ describe('a Word style’s own w:kern', () => {
     expect(xml).not.toContain('0pt');
   });
 });
+
+// ST_HpsMeasure and ST_SignedTwipsMeasure may carry a unit: "14pt" is 28 half-points, and
+// "1pt" of letter spacing 20 twips, not the bare number in front of the unit.
+describe('half-point and twip measures with a unit', () => {
+  const styles = `<?xml version="1.0"?>
+<w:styles xmlns:w="${W}">
+  <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:sz w:val="11pt"/></w:rPr></w:style>
+  <w:style w:type="paragraph" w:styleId="Big"><w:name w:val="Big"/><w:basedOn w:val="Normal"/>
+    <w:rPr><w:kern w:val="14pt"/><w:sz w:val="0.25in"/><w:spacing w:val="1pt"/></w:rPr>
+  </w:style>
+</w:styles>`;
+  const file = () => zipSync({
+    'word/document.xml': strToU8(`<?xml version="1.0"?><w:document xmlns:w="${W}"><w:body>`
+      + '<w:p><w:pPr><w:pStyle w:val="Big"/></w:pPr><w:r><w:t>Big</w:t></w:r></w:p>'
+      + '<w:p><w:r><w:rPr><w:kern w:val="2"/></w:rPr><w:t>kerned</w:t></w:r><w:r><w:rPr><w:spacing w:val="0"/></w:rPr><w:t>flat</w:t></w:r></w:p>'
+      + '</w:body></w:document>'),
+    'word/styles.xml': strToU8(styles),
+  });
+
+  it('reads the unit', () => {
+    const sheet = importDocx(file()).styles!;
+    expect(sheet.paragraph.Standard.text.fontSizePt).toBe(11);
+    expect(sheet.paragraph.Big.text).toMatchObject({ fontSizePt: 18, kernFromPt: 14, kerning: true, letterSpacingPt: 1 });
+  });
+
+  it('writes plain half-points and twips back, never a unit', async () => {
+    const doc = importDocx(file());
+    const files = unzipSync(await buildDocx(doc.content as never, undefined, 'portrait', undefined, null, 'A4', doc.styles));
+    const styles = strFromU8(files['word/styles.xml']), body = strFromU8(files['word/document.xml']);
+    const big = /<w:style [^>]*w:styleId="Big"[\s\S]*?<\/w:style>/.exec(styles)![0];
+    expect(big).toContain('<w:kern w:val="28"/>');
+    expect(big).toContain('<w:sz w:val="36"/>');
+    expect(big).toContain('<w:spacing w:val="20"/>');
+    expect(body).toContain('<w:kern w:val="2"/>');
+    expect(styles + body).not.toMatch(/w:val="-?[\d.]+(?:pt|mm|cm|in|pc|pi)"/);
+  });
+});

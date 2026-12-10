@@ -126,11 +126,27 @@ export function toggle(el: Element): boolean {
   return v == null || !(v === 'false' || v === '0' || v === 'off');
 }
 
+// A universal measure ("14pt", "3.5mm", "1pi"): OOXML's pica is "pi", ours "pc".
+const measurePt = (v: string): number | null => lengthToPt(v.replace(/pi$/, 'pc'));
+
 // ST_SignedHpsMeasure: a bare number counts half-points, anything else carries its unit.
 function signedHalfPointsPt(v: string | null): number | null {
   if (!v) return null;
   if (/^-?[\d.]+$/.test(v)) { const n = parseFloat(v); return Number.isFinite(n) ? n / 2 : null; }
-  return lengthToPt(v) ?? null;
+  return measurePt(v);
+}
+
+// The same for whole half-points (ST_HpsMeasure: w:sz, w:szCs, w:kern) and twips
+// (ST_SignedTwipsMeasure: w:spacing): "14pt" is 28 half-points, not 14.
+function halfPoints(v: string | null): number | null {
+  const pt = signedHalfPointsPt(v);
+  return pt == null ? null : Math.round(pt * 2);
+}
+function twips(v: string | null): number | null {
+  if (!v) return null;
+  if (/^-?\d+$/.test(v)) return parseInt(v, 10);
+  const pt = measurePt(v);
+  return pt == null ? null : Math.round(pt * 20);
 }
 
 // Word writes the two case toggles separately; small caps wins where both are on.
@@ -164,7 +180,7 @@ export function parseRunProps(rPr: Element | null | undefined, colorOf?: (holder
       case 'i': p.italic = toggle(child); break;
       case 'bCs': p.boldCs = toggle(child); break;
       case 'iCs': p.italicCs = toggle(child); break;
-      case 'szCs': { const n = parseInt(wVal(child) ?? '', 10); if (Number.isFinite(n)) p.sizeCsHalfPt = n; break; }
+      case 'szCs': { const n = halfPoints(wVal(child)); if (n != null) p.sizeCsHalfPt = n; break; }
       case 'rtl': case 'cs': p.complex = toggle(child) || !!p.complex; break;
       case 'strike': p.strike = toggle(child); break;
       case 'u': {
@@ -201,11 +217,11 @@ export function parseRunProps(rPr: Element | null | undefined, colorOf?: (holder
         if (bidi) p.langBidi = bidi;
         break;
       }
-      case 'sz': { const n = parseInt(wVal(child) ?? '', 10); if (Number.isFinite(n)) p.sizeHalfPt = n; break; }
-      case 'spacing': { const n = parseInt(wVal(child) ?? '', 10); if (Number.isFinite(n)) p.spacingTwip = n; break; }
+      case 'sz': { const n = halfPoints(wVal(child)); if (n != null) p.sizeHalfPt = n; break; }
+      case 'spacing': { const n = twips(wVal(child)); if (n != null) p.spacingTwip = n; break; }
       case 'w': { const n = parseInt(wVal(child) ?? '', 10); if (Number.isFinite(n)) p.scalePct = n; break; }
       case 'bdr': p.bdr = child; break;
-      case 'kern': { const n = parseInt(wVal(child) ?? '', 10); if (Number.isFinite(n)) p.kernHalfPt = n; break; }
+      case 'kern': { const n = halfPoints(wVal(child)); if (n != null) p.kernHalfPt = n; break; }
       case 'rFonts': {
         const ea = child.getAttributeNS(W, 'eastAsia');
         if (ea) p.fontEastAsia = ea;
