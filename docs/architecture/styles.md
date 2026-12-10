@@ -127,15 +127,17 @@ Two lines in one, rotated and animated text (`textCombine`, `textRotation`/`text
 (ODF `style:text-combine`, `-rotation-angle`, `-blinking`; DOCX `w:eastAsianLayout`, `w:effect`);
 `eastAsianLayout.ts` resolves run, character style and paragraph style for drawing them. So are
 emphasis marks (`emphasis`, drawn by `textDeclarations`) and the DOCX run properties nobody draws
-(`docxRunRaw`, `w:noProof`…, written back to DOCX only). Glyph width, raised text, a run's box
-and highlight (`textScale`, `textPosition`, `textBorder`/`textBorderPadding`, `highlight`; ODF
-`style:text-scale`, `-position` in percent of the style's size, `loext:border`, `fo:background-color`;
-DOCX `w:w`, `w:position`, `w:bdr`, `w:shd`/`w:highlight`) are character-style keys only, drawn on
-its span (`runBoxDeclarations`); a run's own width and raise count from the style's (`--style-scale`,
-`--style-pos`, `editor.css`), so a run's 100% or 0pt goes back to normal. **Limits:** a paragraph
-style's would draw on the block, so both importers still put those on its runs; a run cannot take
-off its character style's box or highlight; a character style's superscript/subscript is still
-put on every run as the mark (no `TextProps` key).
+(`docxRunRaw`, `w:noProof`…, written back to DOCX only). Glyph width, raised text, super-/subscript, a run's box
+and highlight (`textScale`, `textPosition`, `vertAlign`, `textBorder`/`-Padding`, `highlight`; ODF
+`style:text-scale`, `-position` in percent of the size or `super`/`sub`, `loext:border`,
+`fo:background-color`; DOCX `w:w`, `w:position`, `w:vertAlign`, `w:bdr`, `w:shd`/`w:highlight`) are
+keys of both families, drawn on the text by `runBox.ts`: one decoration per piece holds the run's
+value, else its character style's, else its paragraph style's, so a run's own value is absolute
+(both formats, LibreOffice's ODT rendering probed) and the run's own CSS stands down; a scaled piece
+is cut per word so lines still break, adjacent boxes merge. A run switches a style's off with 100%,
+0pt (on the line in a raised style), `textBorder: 'none'` (DOCX `w:bdr w:val="nil"`, ODF
+`loext:border="none"`) and a `transparent` highlight mark (`w:shd w:fill="auto"`,
+`fo:background-color="transparent"`); `w:highlight none` drops only a highlight, not shading.
 
 ## Style management
 

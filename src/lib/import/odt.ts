@@ -2282,7 +2282,7 @@ type BlockDefaults = {
   relief: Relief | null;
   hidden: boolean; // text:display="none"
   eastAsian: EastAsianProps; // two lines in one, rotation and animation the style gives its runs
-  charBox?: RunBox; // the width, raise, box and highlight of the run's character style
+  runBox: RunBox; // the width, raise, superscript, box and highlight its styles give the runs
   emphasis: Emphasis | null; // its emphasis marks
   // The languages in force for the block's runs — its own, else the document's.
   lang: string | null;
@@ -2373,6 +2373,7 @@ function blockDefaults(resolver: StyleResolver, named: string | null, headingLev
     relief: null,
     hidden: false,
     eastAsian: {},
+    runBox: runBoxOf({}),
     emphasis: null,
     lang: doc.west,
     langAsian: doc.asian,
@@ -2409,6 +2410,7 @@ function blockDefaults(resolver: StyleResolver, named: string | null, headingLev
     features: resolver.fontFeaturesOf(text).features,
     ...effectDefaults(text, fallback),
     eastAsian: eastAsianFromOdf(text),
+    runBox: runBoxOf(text),
     emphasis: emphasisOf(text) || null,
     lang: langs.west ?? doc.west,
     langAsian: langs.asian ?? doc.asian,
@@ -2519,34 +2521,44 @@ function textPropsFromOdf(props: PropMap, resolver: StyleResolver): TextProps {
   return out;
 }
 
-// A character style's text properties, with what only it holds (runBoxOf).
+// A style's text properties, its width, raise, box and highlight included.
 function charTextProps(props: PropMap, resolver: StyleResolver): TextProps {
   const t = textPropsFromOdf(props, resolver);
-  return Object.assign(t, boxTextProps(runBoxOf(props), t.fontSizePt ?? 12));
+  return Object.assign(t, boxTextProps(props, t.fontSizePt ?? 12));
 }
 
-// What a character style holds and a paragraph style leaves to its runs (TextProps): the
-// width, raise (percent of the font size), box and highlight of a run, defaults where unstated.
-type RunBox = { posPct: number; scalePct: number; border: string | null; padding: number; highlight: string | null };
-function runBoxOf(props: PropMap): RunBox {
+// A run's width, raise (percent of the font size) or superscript, box and highlight, styles'
+// keys (TextProps, drawn by runBox.ts), at their defaults where unstated; `base` fills
+// what `props` leaves open. ODF's raise and superscript are one property.
+type RunBox = { posPct: number; va: string; scalePct: number; border: string | null; padding: number; highlight: string | null };
+function runBoxOf(props: PropMap, base?: RunBox): RunBox {
+  const b = base ?? { posPct: 0, va: 'baseline', scalePct: 100, border: null, padding: 0, highlight: null };
   const pos = props['style:text-position'];
-  const box = borderAttrFromOdf(props['loext:border'] ?? props['fo:border'], false);
-  const border = box && box !== 'none' ? box : null;
+  const va = !pos ? b.va : pos.startsWith('super') ? 'superscript' : pos.startsWith('sub') ? 'subscript' : 'baseline';
+  const boxRaw = props['loext:border'] ?? props['fo:border'];
+  const box = boxRaw != null ? borderAttrFromOdf(boxRaw, false) : undefined;
+  const border = box === undefined ? b.border : box && box !== 'none' ? box : null;
   const bg = props['fo:background-color'];
   return {
-    posPct: pos && !/^(super|sub)/.test(pos) ? parseFloat(pos) || 0 : 0,
-    scalePct: normalizeTextScale(props['style:text-scale']) ?? 100,
-    border, padding: border ? snapPt(lengthToPt(props['loext:padding'] ?? props['fo:padding']) ?? 0) : 0,
-    highlight: (bg && bg !== 'transparent' && normalizeColor(bg)) || null,
+    posPct: !pos ? b.posPct : va === 'baseline' ? parseFloat(pos) || 0 : 0, va,
+    scalePct: props['style:text-scale'] != null ? normalizeTextScale(props['style:text-scale']) ?? 100 : b.scalePct,
+    border, padding: box === undefined ? b.padding : border ? snapPt(lengthToPt(props['loext:padding'] ?? props['fo:padding']) ?? 0) : 0,
+    highlight: bg == null ? b.highlight : (bg !== 'transparent' && normalizeColor(bg)) || null,
   };
 }
-const NO_BOX = runBoxOf({});
-function boxTextProps(b: RunBox, sizePt: number): TextProps {
-  const out: TextProps = {};
-  if (b.posPct) out.textPosition = Math.round((b.posPct / 100) * sizePt * 10) / 10;
-  if (b.scalePct !== 100) out.textScale = b.scalePct;
-  if (b.border) Object.assign(out, { textBorder: b.border }, b.padding ? { textBorderPadding: b.padding } : {});
-  if (b.highlight) out.highlight = b.highlight;
+// What a style states of them, its offs (100%, 0%, baseline, none) included.
+function boxTextProps(props: PropMap, sizePt: number): TextProps {
+  const out: TextProps = {}, b = runBoxOf(props);
+  if (props['style:text-position'] != null) {
+    if (b.va !== 'baseline') out.vertAlign = b.va as 'superscript' | 'subscript';
+    else out.textPosition = Math.round((b.posPct / 100) * sizePt * 10) / 10;
+  }
+  if (props['style:text-scale'] != null) out.textScale = b.scalePct;
+  if ((props['loext:border'] ?? props['fo:border']) != null) {
+    out.textBorder = b.border ?? 'none';
+    if (b.border && b.padding) out.textBorderPadding = b.padding;
+  }
+  if (props['fo:background-color'] != null) out.highlight = b.highlight ?? 'transparent';
   return out;
 }
 
@@ -2620,7 +2632,7 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
       next: def.next ? displayStyleName(def.next, defs.get(def.next)?.display) : builtin?.next ?? null,
       builtin: builtin?.builtin,
       para: ownProps(paraPropsFromOdf(resolver.paraProps(odfName), resolver), def.parent ? paraPropsFromOdf(resolver.paraProps(def.parent), resolver) : { ...paraPropsFromOdf(rootBase, resolver), ...FLOW_ROOT }),
-      text: ownProps(textPropsFromOdf(resolver.paraTextProps(odfName), resolver), textPropsFromOdf(def.parent ? resolver.paraTextProps(def.parent) : {}, resolver)),
+      text: ownProps(charTextProps(resolver.paraTextProps(odfName), resolver), charTextProps(def.parent ? resolver.paraTextProps(def.parent) : {}, resolver)),
     };
     // The style's languages where they differ from its parent's, at the root from the
     // document's; a block states only a language other than its style's.
@@ -2796,7 +2808,7 @@ function charDefaults(ctx: Ctx, base: BlockDefaults, odfName: string): BlockDefa
     ...effectDefaults(props, base),
     eastAsian: { ...base.eastAsian, ...eastAsianFromOdf(props) },
     emphasis: emphasisOf(props) === false ? null : emphasisOf(props) || base.emphasis,
-    charBox: runBoxOf(props),
+    runBox: runBoxOf(props, base.runBox),
   };
 }
 
@@ -4240,19 +4252,13 @@ function marksFor(props: PropMap, resolver: StyleResolver, defaults: BlockDefaul
     marks.push(line ? { type: 'strike', attrs: line } : { type: 'strike' });
   }
 
-  // "super 58%" / "sub" / bare percentage (positive = raised, negative = lowered). A
-  // percentage that is not one of the two presets is a freely raised run, kept in pt.
-  // Width, raise, box and highlight where they are not the character style's (runBoxOf).
-  const rbox = runBoxOf(props), dbox = defaults.charBox ?? NO_BOX;
-  const pos = props['style:text-position'];
-  if (pos) {
-    const pct = parseFloat(pos);
-    if (pos.startsWith('super')) marks.push({ type: 'superscript' });
-    else if (pos.startsWith('sub')) marks.push({ type: 'subscript' });
-    else if (Number.isFinite(pct) && pct !== dbox.posPct) {
-      const size = lengthToPt(props['fo:font-size']) ?? defaults.fontSizePt;
-      textStyle.textPosition = Math.round((pct / 100) * size * 10) / 10;
-    }
+  // Width, raise or superscript, box and highlight where they are not the styles' (runBoxOf);
+  // a run on the line in a raised style states its raise, 0 included.
+  const rbox = runBoxOf(props), dbox = defaults.runBox;
+  if (rbox.va !== dbox.va && rbox.va !== 'baseline') marks.push({ type: rbox.va as 'superscript' | 'subscript' });
+  if (rbox.va === 'baseline' && (rbox.posPct !== dbox.posPct || dbox.va !== 'baseline')) {
+    const size = lengthToPt(props['fo:font-size']) ?? defaults.fontSizePt;
+    textStyle.textPosition = Math.round((rbox.posPct / 100) * size * 10) / 10;
   }
 
   const caps = capsFromOdf(props);
@@ -4266,9 +4272,9 @@ function marksFor(props: PropMap, resolver: StyleResolver, defaults: BlockDefaul
   if (kerning != null && kerning !== (defaults.kerning ?? true)) textStyle.kerning = kerning;
   if (named.features && named.features !== defaults.features) textStyle.fontFeatures = named.features;
   // LibreOffice writes a run's box as loext:, and reads fo: as well (probed).
-  if (rbox.border && (rbox.border !== dbox.border || rbox.padding !== dbox.padding)) {
-    textStyle.textBorder = rbox.border;
-    if (rbox.padding) textStyle.textBorderPadding = rbox.padding;
+  if (rbox.border !== dbox.border || rbox.padding !== dbox.padding) {
+    textStyle.textBorder = rbox.border ?? 'none';
+    if (rbox.padding && rbox.border) textStyle.textBorderPadding = rbox.padding;
   }
   const em = emphasisOf(props);
   if (em != null && (em || null) !== defaults.emphasis) textStyle.emphasis = em;
@@ -4300,7 +4306,7 @@ function marksFor(props: PropMap, resolver: StyleResolver, defaults: BlockDefaul
   if (langs.west && langs.west !== defaults.lang) textStyle.lang = langs.west;
   if (langs.asian && langs.asian !== defaults.langAsian) textStyle.langAsian = langs.asian;
 
-  if (rbox.highlight && rbox.highlight !== dbox.highlight) marks.push({ type: 'highlight', attrs: { color: rbox.highlight } });
+  if (rbox.highlight !== dbox.highlight) marks.push({ type: 'highlight', attrs: { color: rbox.highlight ?? 'transparent' } });
 
   const color = props['fo:color'] ? normalizeColor(props['fo:color']) : undefined;
   // The style's own color (black by default; an explicit black mark would fight dark/allBlack).

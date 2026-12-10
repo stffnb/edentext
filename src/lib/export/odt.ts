@@ -2981,7 +2981,7 @@ function upsertProps(block: string, kind: 'paragraph' | 'text', attrs: Record<st
 
 // A style's OWN properties as ODF attributes — the chain stays a chain in the file,
 // so only what the style itself declares is written.
-function ownStyleAttrs(style: { para: Record<string, unknown>; text: Record<string, unknown> }, inherited: ParaProps = {}, family?: string) {
+function ownStyleAttrs(style: { para: Record<string, unknown>; text: Record<string, unknown> }, inherited: ParaProps = {}, family?: string, sizePt?: number) {
   const p = style.para as Record<string, string | number | undefined>;
   const t = style.text as Record<string, string | number | boolean | undefined>;
   const para: Record<string, string> = {};
@@ -3050,18 +3050,22 @@ function ownStyleAttrs(style: { para: Record<string, unknown>; text: Record<stri
   for (const [k, v] of Object.entries(eastAsianToOdf(t as EastAsianProps))) text[k] = escapeXml(v);
   if (isEmphasis(t.emphasis)) text['style:text-emphasize'] = t.emphasis;
   else if (t.emphasis === false) text['style:text-emphasize'] = 'none';
-  Object.assign(text, charBoxToOdf(style.text as TextProps));
+  Object.assign(text, charBoxToOdf(style.text as TextProps, sizePt));
   return { para, text };
 }
 
-// A character style's width, raise (ODF's percent of the style's size), box and highlight.
-function charBoxToOdf(t: TextProps): Record<string, string> {
+// A style's width, raise (ODF's percent of its size) or superscript, box and highlight,
+// with their offs (100%, 0%, none, transparent).
+function charBoxToOdf(t: TextProps, sizePt = t.fontSizePt ?? DEFAULT_FONT_SIZE_PT): Record<string, string> {
   const out: Record<string, string> = {};
   const scale = normalizeTextScale(t.textScale);
   if (scale) out['style:text-scale'] = `${scale}%`;
-  if (typeof t.textPosition === 'number' && t.textPosition) out['style:text-position'] = `${Math.round((t.textPosition / (t.fontSizePt ?? 12)) * 10000) / 100}% 100%`;
+  if (t.vertAlign === 'superscript' || t.vertAlign === 'subscript') out['style:text-position'] = `${t.vertAlign === 'superscript' ? 'super' : 'sub'} 58%`;
+  else if (typeof t.textPosition === 'number' && Number.isFinite(t.textPosition)) out['style:text-position'] = `${Math.round((t.textPosition / sizePt) * 10000) / 100}% 100%`;
+  else if (t.vertAlign === 'baseline') out['style:text-position'] = '0% 100%';
   const box = parseBorderAttr(t.textBorder ?? null);
-  if (box && box !== 'none') {
+  if (box === 'none') out['loext:border'] = 'none';
+  else if (box) {
     out['loext:border'] = `${box.widthPt}pt ${box.line} ${box.color}`;
     if (typeof t.textBorderPadding === 'number') out['loext:padding'] = `${t.textBorderPadding}pt`;
   }
@@ -3111,7 +3115,7 @@ function applyNamedStyles(styles: string, sheet: StyleSheet, used: Set<string>, 
   }
   // Character styles are the same shape, family "text" and text props only.
   for (const style of Object.values(sheet.character ?? {})) {
-    const { text } = ownStyleAttrs(style, {}, resolveStyle(sheet, style.name, 'character').text.fontFamily);
+    const { text } = ownStyleAttrs(style, {}, resolveStyle(sheet, style.name, 'character').text.fontFamily, resolveStyle(sheet, style.name, 'character').text.fontSizePt);
     if (!Object.keys(text).length) continue;
     const odfName = odfStyleName(style.name);
     if (findAutoStyle(styles, odfName)) continue;
@@ -3123,7 +3127,7 @@ function applyNamedStyles(styles: string, sheet: StyleSheet, used: Set<string>, 
   for (const style of Object.values(sheet.paragraph)) {
     if (!used.has(style.name)) continue;
     const odfName = odfStyleName(style.name);
-    const { para, text } = ownStyleAttrs(style, style.parent ? resolveStyle(sheet, style.parent, 'paragraph').para : {}, resolveStyle(sheet, style.name, 'paragraph').text.fontFamily);
+    const { para, text } = ownStyleAttrs(style, style.parent ? resolveStyle(sheet, style.parent, 'paragraph').para : {}, resolveStyle(sheet, style.name, 'paragraph').text.fontFamily, resolveStyle(sheet, style.name, 'paragraph').text.fontSizePt);
     // A heading keeps with the next block in the editor unless it says otherwise itself
     // (pageBreaks.ts), whatever style a file gave it — LibreOffice has to be told.
     if (style.outlineLevel && style.outlineLevel <= 5 && resolveStyle(sheet, style.name).para.keepNext !== false) para['fo:keep-with-next'] = 'always';
@@ -4904,7 +4908,8 @@ export function odfExtraTextProps(marks: TiptapNode['marks'] = [], baseSizePt = 
   a.push(...Object.entries(effectsToOdf(marks.find(m => m.type === 'textStyle')?.attrs ?? {})).map(([k, v]) => `${k}="${v}"`));
   const ts = marks.find(m => m.type === 'textStyle')?.attrs;
   const box = parseBorderAttr(ts?.textBorder as string | null);
-  if (box && box !== 'none') {
+  if (box === 'none') a.push('loext:border="none"');
+  else if (box) {
     a.push(`loext:border="${box.widthPt}pt ${box.line} ${box.color}"`);
     if (typeof ts?.textBorderPadding === 'number') a.push(`loext:padding="${ts.textBorderPadding}pt"`);
   }
@@ -4978,8 +4983,11 @@ function markTextEffects(node: TiptapNode, baseSizePt = DEFAULT_FONT_SIZE_PT, sh
       const own = node.marks?.find((m) => m.type === 'textStyle')?.attrs ?? {};
       const st = resolveStyle(sheet, cs, 'character').text;
       const em = isEmphasis(st.emphasis) ? { 'style:text-emphasize': st.emphasis } : {};
+      // What the run states itself (its highlight, superscript) odf-kit writes apart.
+      const apart = [node.marks?.some((m) => m.type === 'highlight') && 'fo:background-color',
+        node.marks?.some((m) => m.type === 'superscript' || m.type === 'subscript') && 'style:text-position'];
       const fx = Object.entries({ ...effectsToOdf(st), ...eastAsianToOdf(st), ...em, ...charBoxToOdf(st) })
-        .filter(([k]) => !extra.includes(`${k}=`) && !Object.keys(effectsToOdf(own)).includes(k));
+        .filter(([k]) => !extra.includes(`${k}=`) && !Object.keys(effectsToOdf(own)).includes(k) && !apart.includes(k));
       if (fx.length) extra = `${extra} ${fx.map(([k, v]) => `${k}="${escapeXml(v)}"`).join(' ')}`.trim();
     }
     // odf-kit reads the marks itself and has no automatic colour: the extra props carry it.
@@ -5037,6 +5045,8 @@ function bakeMarks(marks: TiptapMark[], t: TextProps): TiptapMark[] {
   if (t.color) attrs.color = t.color;
   for (const key of ['outline', 'shadow', 'relief', 'textOutline', 'textShadow', 'textGlow', 'textFxRaw', 'hidden', 'textCombine', 'textRotation', 'textRotationFit', 'textAnimation', 'emphasis', 'textScale', 'textPosition', 'textBorder', 'textBorderPadding'] as const) if (t[key] != null) attrs[key] = t[key];
   if (t.highlight && !marks.some(m => m.type === 'highlight')) out.push({ type: 'highlight', attrs: { color: t.highlight } });
+  const raised = marks.some(m => m.type === 'superscript' || m.type === 'subscript') || own.textPosition != null;
+  if ((t.vertAlign === 'superscript' || t.vertAlign === 'subscript') && !raised) out.push({ type: t.vertAlign });
   for (const [key, value] of Object.entries(own)) if (value != null) attrs[key] = value;
   // An explicit weight is the un-bold channel and outranks the style's bold.
   const flags = [[t.bold && own.fontWeight == null, 'bold'], [t.italic && own.fontStyle == null, 'italic'],

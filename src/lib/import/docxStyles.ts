@@ -35,7 +35,7 @@ export type RunProps = {
   italic?: boolean;
   underline?: boolean;
   strike?: boolean;
-  vertAlign?: 'superscript' | 'subscript';
+  vertAlign?: 'superscript' | 'subscript' | 'baseline';
   color?: string; // raw w:val hex (no #) or 'auto'
   sizeHalfPt?: number; // w:sz (half-points)
   spacingTwip?: number; // w:spacing (character spacing, twentieths of a point)
@@ -45,7 +45,9 @@ export type RunProps = {
   font?: string; // explicit w:rFonts w:ascii/hAnsi
   fontEastAsia?: string; // explicit w:rFonts w:eastAsia, the font CJK text is set in
   fontTheme?: 'minor' | 'major'; // w:rFonts w:asciiTheme/hAnsiTheme → theme1.xml font
-  highlightFill?: string; // text highlight: w:shd w:fill, or w:highlight's palette colour
+  // Text highlight: w:shd w:fill and w:highlight's palette colour, 'auto' for none.
+  shdFill?: string;
+  hlFill?: string;
   caps?: CapsMode | false; // w:caps / w:smallCaps; false = a run switching the style's off
   underlineVal?: string;   // w:u w:val, the line's style ('single' | 'double' | 'wave' | …)
   underlineColor?: string; // w:u w:color (raw hex)
@@ -245,7 +247,7 @@ export function parseRunProps(rPr: Element | null | undefined, colorOf?: (holder
       case 'position': { const pt = signedHalfPointsPt(wVal(child)); if (pt != null) p.positionPt = pt; break; }
       case 'vertAlign': {
         const v = wVal(child);
-        if (v === 'superscript' || v === 'subscript') p.vertAlign = v;
+        if (v === 'superscript' || v === 'subscript' || v === 'baseline') p.vertAlign = v;
         break;
       }
       case 'color': { const v = wVal(child); if (v) p.color = v; break; }
@@ -281,11 +283,17 @@ export function parseRunProps(rPr: Element | null | undefined, colorOf?: (holder
         if (theme) p.fontTheme = theme.startsWith('major') ? 'major' : 'minor';
         break;
       }
-      case 'shd': { const f = child.getAttributeNS(W, 'fill'); if (f && f !== 'auto') p.highlightFill = f; break; }
-      case 'highlight': { const c = HIGHLIGHT_HEX[wVal(child) ?? '']; if (c) p.highlightFill = c; break; }
+      // Two properties, the highlight drawn over the shading; 'auto' is a stated none.
+      case 'shd': { const f = child.getAttributeNS(W, 'fill'); if (f) p.shdFill = f; break; }
+      case 'highlight': { const v = wVal(child) ?? ''; if (HIGHLIGHT_HEX[v] || v === 'none') p.hlFill = HIGHLIGHT_HEX[v] ?? 'auto'; break; }
     }
   }
   return p;
+}
+
+// The colour behind a run's text: its highlight, else its shading.
+export function runFill(run: RunProps): string | undefined {
+  return run.hlFill && run.hlFill !== 'auto' ? run.hlFill : run.shdFill;
 }
 
 export function mergeRunProps(base: RunProps, over: RunProps): RunProps {

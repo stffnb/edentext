@@ -4,7 +4,7 @@ import { headerRowAttr } from '../utils/headerRows';
 import { includeTextSource, withLink } from '../utils/linkedSections';
 import en from '../i18n/locales/en';
 import { DOCX_CARRIED_SETTINGS, DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, orderedCompat } from '../storage/docxCompat';
-import { DocxStyles, parseRunProps, mergeRunProps, readNumPr, readSpacing, readTabStops, applyTabs, toggle as onOff, wVal, W, R, WP, A, B, WPS, WPG, MC, VML, O, W10, PKG_REL, IMPORT_NS, type RunProps, type ParaSpacing } from './docxStyles';
+import { DocxStyles, parseRunProps, mergeRunProps, runFill, readNumPr, readSpacing, readTabStops, applyTabs, toggle as onOff, wVal, W, R, WP, A, B, WPS, WPG, MC, VML, O, W10, PKG_REL, IMPORT_NS, type RunProps, type ParaSpacing } from './docxStyles';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/script';
 import { AUTO_COLOR } from '../utils/color';
 import { W14 } from '../utils/w14Effects';
@@ -1552,7 +1552,7 @@ type BlockDefaults = {
   fontSizePt: number;
   boldByDefault: boolean;
   shadeBold?: boolean;
-  charBox?: RunBox; // the width, raise, box and highlight of the run's character style
+  box: RunBox; // the width, raise, superscript, box and highlight its styles give the runs
   fonts: Set<string>;
   // The asian fonts the block already sets its CJK text in (w:eastAsia).
   asianFonts: Set<string>;
@@ -1615,6 +1615,7 @@ function blockDefaults(baseRun: RunProps, headingLevel: number | null, boldByDef
     kernHalfPt: baseRun.kernHalfPt ?? 0,
     wordRaw: JSON.stringify(baseRun.wordRaw ?? null),
     eastAsian: eastAsianState(baseRun),
+    box: runBoxOf(baseRun),
     emphasis: baseRun.emphasis || null,
     animation: animationOf(baseRun),
     outline: !!baseRun.outline,
@@ -1628,20 +1629,28 @@ function blockDefaults(baseRun: RunProps, headingLevel: number | null, boldByDef
   };
 }
 
-// What a character style holds and a paragraph style leaves to its runs (TextProps): the
-// width, raise, box and highlight of a run, at their defaults where unstated.
-type RunBox = { positionPt: number; scalePct: number; border: string | null; padding: number; highlight: string | null };
-function runBoxOf(run: RunProps): RunBox {
-  return { positionPt: run.positionPt ?? 0, scalePct: normalizeTextScale(run.scalePct) ?? 100,
-    border: paraBorderAttr(run.bdr ?? null), padding: (run.bdr && intAttr(run.bdr, W, 'space')) || 0, highlight: hexColor(run.highlightFill) ?? null };
+// A run's width, raise, superscript, box and highlight, styles' keys (TextProps, drawn by
+// runBox.ts), resolved to their defaults where unstated; `base` fills what `run` leaves open.
+type RunBox = { positionPt: number; scalePct: number; va: string; border: string | null; padding: number; highlight: string | null };
+function runBoxOf(run: RunProps, base?: RunBox): RunBox {
+  const b = base ?? { positionPt: 0, scalePct: 100, va: 'baseline', border: null, padding: 0, highlight: null };
+  return { positionPt: run.positionPt ?? b.positionPt, scalePct: run.scalePct != null ? normalizeTextScale(run.scalePct) ?? 100 : b.scalePct,
+    va: run.vertAlign ?? b.va,
+    border: run.bdr ? paraBorderAttr(run.bdr) : b.border, padding: run.bdr ? (paraBorderAttr(run.bdr) && intAttr(run.bdr, W, 'space')) || 0 : b.padding,
+    highlight: runFill(run) != null ? hexColor(runFill(run)) ?? null : b.highlight };
 }
-const NO_BOX = runBoxOf({});
-function boxTextProps(b: RunBox): TextProps {
+// What a style's chain states of them, its offs (100%, 0pt, baseline, none) included.
+function boxTextProps(run: RunProps): TextProps {
   const out: TextProps = {};
-  if (b.positionPt) out.textPosition = b.positionPt;
-  if (b.scalePct !== 100) out.textScale = b.scalePct;
-  if (b.border) Object.assign(out, { textBorder: b.border }, b.padding ? { textBorderPadding: b.padding } : {});
-  if (b.highlight) out.highlight = b.highlight;
+  if (run.positionPt != null) out.textPosition = run.positionPt;
+  if (run.scalePct != null) out.textScale = normalizeTextScale(run.scalePct) ?? 100;
+  if (run.vertAlign) out.vertAlign = run.vertAlign;
+  if (run.bdr) {
+    out.textBorder = paraBorderAttr(run.bdr) ?? 'none';
+    const pad = intAttr(run.bdr, W, 'space');
+    if (pad && out.textBorder !== 'none') out.textBorderPadding = pad;
+  }
+  if (runFill(run) != null) out.highlight = hexColor(runFill(run)) ?? 'transparent';
   return out;
 }
 
@@ -1800,13 +1809,13 @@ function styleText(ctx: Ctx, id: string | null, own = false): TextProps {
     const run = ctx.styles.styleOwn(id), t = runTextProps(run);
     if (run.kernHalfPt == null) delete t.kerning;
     if (run.color === AUTO_COLOR) t.color = AUTO_COLOR;
-    return Object.assign(t, boxTextProps(runBoxOf(run)));
+    return Object.assign(t, boxTextProps(run));
   }
   // A paragraph style naming no font uses the document's theme (minorHAnsi for body,
   // majorHAnsi for headings) — the family single line spacing is measured against.
   const run = ctx.styles.paragraphRun(id);
   const font = run.font ?? ctx.styles.themeFont(run.fontTheme ?? 'minor');
-  const out = runTextProps(font ? { ...run, font } : run);
+  const out = Object.assign(runTextProps(font ? { ...run, font } : run), boxTextProps(run));
   // Its languages where they are not the document's (the default style's), which the
   // caller's ownProps narrows to those differing from the parent's.
   const doc = ctx.styles.paragraphRun(null);
@@ -2748,7 +2757,7 @@ function noteRefNode(wid: string | null, kind: NoteKind, ctx: Ctx, baseRun: RunP
 function isStockNoteStyle(ctx: Ctx, styleId: string): boolean {
   const run = ctx.styles.paragraphRun(styleId), base = ctx.styles.paragraphRun(null);
   if (run.sizeHalfPt !== 20) return false;
-  const keys = ['bold', 'italic', 'underline', 'strike', 'color', 'font', 'fontTheme', 'highlightFill', 'caps', 'outline', 'shadow', 'relief', 'hidden', 'textOutline', 'textShadow', 'textGlow'] as const;
+  const keys = ['bold', 'italic', 'underline', 'strike', 'color', 'font', 'fontTheme', 'shdFill', 'hlFill', 'caps', 'outline', 'shadow', 'relief', 'hidden', 'textOutline', 'textShadow', 'textGlow'] as const;
   if (!keys.every((k) => (run[k] ?? null) === (base[k] ?? null))) return false;
   if (ctx.styles.paragraphAlign(styleId) !== ctx.styles.paragraphAlign(null)) return false;
   const sp = ctx.styles.paragraphSpacing(styleId);
@@ -2826,7 +2835,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
     // The block's language survives the character style's yardstick — only a style that
     // names one of its own replaces it.
     const runDefaults = charName
-      ? { ...blockDefaults(mergeRunProps(baseRun, styleRun), null, defaults.boldByDefault), shadeBold: defaults.shadeBold, lang: styleRun.lang ?? defaults.lang, langAsian: styleRun.langEastAsia ?? defaults.langAsian, langComplex: styleRun.langBidi ?? defaults.langComplex, eastAsian: layerEastAsian(defaults.eastAsian, styleRun), charBox: runBoxOf(styleRun) }
+      ? { ...blockDefaults(mergeRunProps(baseRun, styleRun), null, defaults.boldByDefault), shadeBold: defaults.shadeBold, lang: styleRun.lang ?? defaults.lang, langAsian: styleRun.langEastAsia ?? defaults.langAsian, langComplex: styleRun.langBidi ?? defaults.langComplex, eastAsian: layerEastAsian(defaults.eastAsian, styleRun), box: runBoxOf(styleRun, defaults.box) }
       : defaults;
     const props = mergeRunProps(mergeRunProps(baseRun, styleRun), own);
     // A run's language is inherited unless its own properties name one: the document
@@ -3576,12 +3585,11 @@ function marksFor(props: RunProps, defaults: BlockDefaults, inLink: boolean): Ma
   if (props.strike && line.strike !== defaults.strike) {
     marks.push({ type: 'strike', ...(props.doubleStrike ? { attrs: { lineStyle: 'double' } } : {}) });
   }
-  if (props.vertAlign === 'superscript') marks.push({ type: 'superscript' });
-  else if (props.vertAlign === 'subscript') marks.push({ type: 'subscript' });
-
-  // Width, raise, box and highlight where they are not the character style's (runBoxOf).
-  const box = runBoxOf(props), dbox = defaults.charBox ?? NO_BOX;
-  if (box.highlight && box.highlight !== dbox.highlight) marks.push({ type: 'highlight', attrs: { color: box.highlight } });
+  // Width, raise, superscript, box and highlight where they are not the styles' (runBoxOf);
+  // a run on the line in a raised style states its raise, 0 included.
+  const box = runBoxOf(props), dbox = defaults.box;
+  if (box.va !== dbox.va && box.va !== 'baseline') marks.push({ type: box.va as 'superscript' | 'subscript' });
+  if (box.highlight !== dbox.highlight) marks.push({ type: 'highlight', attrs: { color: box.highlight ?? 'transparent' } });
 
   let color = hexColor(props.color);
   if (inLink && color === LINK_BLUE) color = undefined; // strip the exporter's link visual
@@ -3597,13 +3605,12 @@ function marksFor(props: RunProps, defaults: BlockDefaults, inLink: boolean): Ma
   if (props.fontEastAsia && !defaults.asianFonts.has(props.fontEastAsia.toLowerCase())) textStyle.fontFamilyAsian = props.fontEastAsia;
 
   if (props.caps && props.caps !== defaults.caps) textStyle.caps = props.caps;
-  if (box.positionPt !== dbox.positionPt) textStyle.textPosition = box.positionPt;
+  if (box.positionPt !== dbox.positionPt || (box.va === 'baseline' && dbox.va !== 'baseline')) textStyle.textPosition = box.positionPt;
   if (box.scalePct !== dbox.scalePct) textStyle.textScale = box.scalePct;
   const spacing = (props.spacingTwip ?? 0) / 20;
-  // A paragraph style's box is not drawn by its CSS, so every run in one carries it.
-  if (box.border && (box.border !== dbox.border || box.padding !== dbox.padding)) {
-    textStyle.textBorder = box.border;
-    if (box.padding) textStyle.textBorderPadding = box.padding;
+  if (box.border !== dbox.border || box.padding !== dbox.padding) {
+    textStyle.textBorder = box.border ?? 'none';
+    if (box.padding && box.border) textStyle.textBorderPadding = box.padding;
   }
   if (spacing !== defaults.letterSpacingPt) textStyle.letterSpacing = Math.round(spacing * 100) / 100;
   // A run naming its own starting size keeps it, so it goes back as the file had it.

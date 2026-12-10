@@ -794,7 +794,7 @@ function runPropsFromMarks(marks: TiptapNode['marks'] = [], force: TextProps = {
   const em = wordEmphasis(ts?.attrs?.emphasis);
   if (em) props.emphasisMark = { type: em as 'dot' };
   Object.assign(props, libEffects(ts?.attrs ?? {}));
-  const extra = runFxExtras(ts?.attrs, typeof charStyle === 'string' ? charStyle : null);
+  const extra = runFxExtras(ts?.attrs, typeof charStyle === 'string' ? charStyle : null, marks);
   if (extra) props.effect = `${FX_MARK}${extra}${String(props.effect ?? FX_MARK).slice(FX_MARK.length)}` as IRunStylePropertiesOptions['effect'];
 
   const font = fontPair(ts?.attrs?.fontFamily ?? force.fontFamily, ts?.attrs?.fontFamilyAsian ?? force.fontFamilyAsian, screenToDoc);
@@ -812,7 +812,7 @@ function runPropsFromMarks(marks: TiptapNode['marks'] = [], force: TextProps = {
   const hl = marks.find((m) => m.type === 'highlight');
   if (hl?.attrs?.color) {
     const h = hexColor(String(hl.attrs.color));
-    if (h) props.shading = { type: ShadingType.CLEAR, fill: h };
+    if (h && h !== 'transparent') props.shading = { type: ShadingType.CLEAR, fill: h };
   }
   // Visible hyperlink styling (the ExternalHyperlink wrapper carries the target), unless
   // the link came in without one — Word draws those like the text around them. The blue
@@ -1715,12 +1715,12 @@ function txbxRunPropsXml(marks: TiptapNode['marks'] = [], blockLangs: unknown[] 
     if (!col) parts.push('<w:color w:val="0563C1"/>');
     if (!u) parts.push('<w:u w:val="single"/>');
   }
-  const extra = runFxExtras(ts?.attrs, marks.find((m) => m.type === 'charStyle')?.attrs?.name as string | null);
+  const extra = runFxExtras(ts?.attrs, marks.find((m) => m.type === 'charStyle')?.attrs?.name as string | null, marks);
   if (extra) parts.push(`<w:effect w:val="${FX_MARK}${extra}"/>`);
   const hl = marks.find((m) => m.type === 'highlight');
   if (hl?.attrs?.color) {
     const h = hexColor(String(hl.attrs.color));
-    if (h) parts.push(`<w:shd w:val="clear" w:fill="${h}"/>`);
+    if (h && h !== 'transparent') parts.push(`<w:shd w:val="clear" w:fill="${h}"/>`);
   }
   if (markPresent(marks, 'superscript')) parts.push('<w:vertAlign w:val="superscript"/>');
   else if (markPresent(marks, 'subscript')) parts.push('<w:vertAlign w:val="subscript"/>');
@@ -3141,13 +3141,28 @@ function libEffects(a: TextEffectAttrs): Writable<IRunStylePropertiesOptions> {
 // What the package cannot write about a run beyond the effects rides the marked w:effect
 // too, as ~code~ before the toggles: the embedding round the run (D, w:dir/w:bdo) and its
 // fitted width (F, w:fitText in twips, then its w:id).
-function runFxExtras(a: TiptapNode['attrs'] | undefined, charStyle: string | null = null): string {
+function runFxExtras(a: TiptapNode['attrs'] | undefined, charStyle: string | null = null, marks: TiptapNode['marks'] = []): string {
   let out = '';
   const fit = typeof a?.fitTextWidth === 'number' && a.fitTextWidth > 0 ? Math.round(a.fitTextWidth * 20) : 0;
   if (fit) out += `~F${fit}_${Number.isInteger(a?.fitTextId) ? a!.fitTextId : ''}~`;
-  const raw = [...eastAsianEls(a, charStyle), ...normalizeTextFxRaw(a?.docxRunRaw) ?? []];
+  const raw = [...eastAsianEls(a, charStyle), ...runOffEls(a, charStyle, marks), ...normalizeTextFxRaw(a?.docxRunRaw) ?? []];
   if (raw.length) out += `~R${encodeURIComponent(raw.map(rawRunXml).join('')).replace(/~/g, '%7E')}~`;
   if (isBidiEmbed(a?.bidiEmbed)) out += `~D${a.bidiEmbed.slice(0, 1)}${a.bidiEmbed.endsWith('override') ? 'o' : 'e'}~`;
+  return out;
+}
+
+// A run taking its styles' box, highlight or superscript off (runBox.ts): the package
+// spells none of these offs.
+function runOffEls(a: TiptapNode['attrs'] | undefined, charStyle: string | null, marks: TiptapNode['marks'] = []): W14El[] {
+  const out: W14El[] = [];
+  if (a?.textBorder === 'none') out.push({ n: 'bdr', a: { val: 'nil' } });
+  if (marks.some((m) => m.type === 'highlight' && m.attrs?.color === 'transparent')) out.push({ n: 'shd', a: { val: 'clear', color: 'auto', fill: 'auto' } });
+  // A run stating its raise in a raised style is on the line (runBox.ts).
+  if (a?.textPosition != null && !marks.some((m) => m.type === 'superscript' || m.type === 'subscript')) {
+    const chr = charStyle && exportSheet.character[charStyle] ? resolveStyle(exportSheet, charStyle, 'character').text : {};
+    const va = chr.vertAlign ?? runBlockText.vertAlign;
+    if (va && va !== 'baseline') out.push({ n: 'vertAlign', a: { val: 'baseline' } });
+  }
   return out;
 }
 
@@ -4952,7 +4967,7 @@ function paragraphStyleOf(style: Style, sheet: StyleSheet): IParagraphStyleOptio
   else if (t.caps === 'uppercase') run.allCaps = true;
   else if (t.caps === false) { run.allCaps = false; run.smallCaps = false; }
   const parentText = style.parent && sheet.paragraph[style.parent] ? resolveStyle(sheet, style.parent).text : {};
-  withStyleExtras(Object.assign(run, libEffects(t)), eastAsianForDocx(t, [parentText]));
+  withStyleExtras(Object.assign(run, libEffects(t)), withBoxRunProps(run, eastAsianForDocx(t, [parentText])));
   const spacing: Record<string, number> = {};
   if (p.spaceBefore != null) spacing.before = ptToTwip(p.spaceBefore);
   if (p.spaceAfter != null) spacing.after = ptToTwip(p.spaceAfter);
@@ -5015,15 +5030,26 @@ function runPropsOf(t: TextProps): Writable<IRunStylePropertiesOptions> {
   if (t.color) run.color = t.color.replace('#', '');
   if (t.caps === 'smallCaps') run.smallCaps = true;
   else if (t.caps === 'uppercase') run.allCaps = true;
-  // A character style's width, raise, box and highlight (TextProps), as a run writes them.
+  return withStyleExtras(Object.assign(run, libEffects(t)), withBoxRunProps(run, t));
+}
+
+// A style's width, raise, superscript, box and highlight (TextProps), as a run writes them;
+// the offs the package cannot spell (baseline, no box, no fill) join its kept elements.
+function withBoxRunProps(run: Writable<IRunStylePropertiesOptions>, t: TextProps): TextProps {
   const scale = normalizeTextScale(t.textScale);
   if (scale) run.scale = scale;
-  if (typeof t.textPosition === 'number' && t.textPosition) run.position = String(Math.round(t.textPosition * 2)) as `${number}pt`;
+  if (typeof t.textPosition === 'number' && Number.isFinite(t.textPosition)) run.position = String(Math.round(t.textPosition * 2)) as `${number}pt`;
+  if (t.vertAlign === 'superscript') run.superScript = true;
+  else if (t.vertAlign === 'subscript') run.subScript = true;
   const box = runBorderOf(t);
   if (box) run.border = box;
-  const hl = t.highlight ? hexColor(t.highlight) : null;
+  const hl = t.highlight && t.highlight !== 'transparent' ? hexColor(t.highlight) : null;
   if (hl) run.shading = { type: ShadingType.CLEAR, fill: hl };
-  return withStyleExtras(Object.assign(run, libEffects(t)), t);
+  const offs: W14El[] = [];
+  if (t.vertAlign === 'baseline') offs.push({ n: 'vertAlign', a: { val: 'baseline' } });
+  if (t.textBorder === 'none') offs.push({ n: 'bdr', a: { val: 'nil' } });
+  if (t.highlight && !hl) offs.push({ n: 'shd', a: { val: 'clear', color: 'auto', fill: 'auto' } });
+  return offs.length ? { ...t, docxRunRaw: [...(normalizeTextFxRaw(t.docxRunRaw) ?? []), ...offs] } : t;
 }
 
 // One registry character style → a Word character style (w:type="character").

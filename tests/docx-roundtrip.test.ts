@@ -1551,35 +1551,47 @@ describe('East Asian layout, animation and emphasis of styles', () => {
   });
 });
 
-// A character style's glyph width, raise, box and highlight stay in the style in either
-// format: its runs carry nothing of them, only a run differing (back to normal included).
-describe('Width, raise, box and highlight of character styles', () => {
+// A paragraph or character style's glyph width, raise, superscript, box and highlight stay
+// in the style in either format: its runs carry nothing of them, only a run differing (its
+// own value is absolute, back to normal and a box or highlight taken off included).
+describe('Width, raise, superscript, box and highlight of styles', () => {
   const sheet = builtinStyleSheet();
   const boxed = { textScale: 66, textPosition: 3, textBorder: '0.5pt solid #FF0000', textBorderPadding: 1, highlight: '#FFFF00' };
   sheet.character['Boxed'] = { name: 'Boxed', parent: null, next: null, para: {}, text: boxed };
-  const cs = { type: 'charStyle', attrs: { name: 'Boxed' } };
+  sheet.character['Raised'] = { name: 'Raised', parent: null, next: null, para: {}, text: { vertAlign: 'superscript' } };
+  sheet.paragraph['PBoxed'] = { name: 'PBoxed', parent: 'Standard', next: null, para: {}, text: boxed };
+  const cs = (name = 'Boxed') => ({ type: 'charStyle', attrs: { name } });
   const ts = (attrs: Record<string, unknown>) => ({ type: 'textStyle', attrs });
-  const doc = { type: 'doc', content: [
-    para([text('styled', [cs])]),
-    para([text('normal', [cs, ts({ textScale: 100, textPosition: 0 })])]),
-    para([text('wider', [cs, ts({ textScale: 150, textPosition: -2 })])]),
-    para([text('own', [ts({ textScale: 80, textPosition: 2 }), { type: 'highlight', attrs: { color: '#00FF00' } }])]),
-  ] } as any;
+  const off = [ts({ textBorder: 'none' }), { type: 'highlight', attrs: { color: 'transparent' } }];
+  const cases: [string, any, (n: any) => void][] = [
+    ['styled', para([text('styled', [cs()])]), (n) => { expect(own(n)).toEqual({}); expect(hasMark(n, 'highlight')).toBe(false); }],
+    ['normal', para([text('normal', [cs(), ts({ textScale: 100, textPosition: 0 })])]), (n) => expect(own(n)).toMatchObject({ textScale: 100, textPosition: 0 })],
+    ['wider', para([text('wider', [cs(), ts({ textScale: 150, textPosition: -2 })])]), (n) => expect(own(n)).toMatchObject({ textScale: 150, textPosition: -2 })],
+    ['no style', para([text('own', [ts({ textScale: 80, textPosition: 2 }), { type: 'highlight', attrs: { color: '#00FF00' } }])]),
+      (n) => { expect(own(n)).toMatchObject({ textScale: 80, textPosition: 2 }); expect(markAttrs(n, 'highlight')?.color).toBe('#00FF00'); }],
+    ['taken off', para([text('off', [cs(), ...off])]), (n) => { expect(own(n).textBorder).toBe('none'); expect(markAttrs(n, 'highlight')?.color).toBe('transparent'); }],
+    ['superscript style', para([text('sup', [cs('Raised')])]), (n) => { expect(hasMark(n, 'superscript')).toBe(false); expect(own(n).textPosition ?? null).toBeNull(); }],
+    ['on the line in it', para([text('line', [cs('Raised'), ts({ textPosition: 0 })])]), (n) => { expect(hasMark(n, 'superscript')).toBe(false); expect(own(n).textPosition).toBe(0); }],
+    ['lowered in it', para([text('sub', [cs('Raised'), { type: 'subscript' }])]), (n) => expect(hasMark(n, 'subscript')).toBe(true)],
+    ['paragraph style', para([text('para')], { styleName: 'PBoxed' }), (n) => { expect(own(n)).toEqual({}); expect(hasMark(n, 'highlight')).toBe(false); }],
+    ['off in it', para([text('poff', [ts({ textScale: 100, textBorder: 'none' }), off[1]])], { styleName: 'PBoxed' }),
+      (n) => { expect(own(n)).toMatchObject({ textScale: 100, textBorder: 'none' }); expect(markAttrs(n, 'highlight')?.color).toBe('transparent'); }],
+  ];
+  const own = (n: any) => (n.marks ?? []).find((m: any) => m.type === 'textStyle')?.attrs ?? {};
+  const doc = { type: 'doc', content: cases.map((c) => c[1]) } as any;
   it.each([
     ['docx', async () => importDocx(await buildDocx(doc, undefined, undefined, undefined, undefined, undefined, sheet))],
     ['odt', async () => importOdt(await buildOdt(doc, undefined as any, 'portrait', undefined, undefined, undefined, sheet))],
   ])('%s', async (_, read) => {
     const back: any = await read();
     expect(resolveStyle(back.styles, 'Boxed', 'character').text).toMatchObject(boxed);
-    const runs = back.content.content.map((b: any) => b.content[0]);
-    const own = (n: any) => n.marks.find((m: any) => m.type === 'textStyle')?.attrs ?? {};
-    expect(own(runs[0])).toEqual({});
-    expect(hasMark(runs[0], 'highlight')).toBe(false);
-    expect(own(runs[1])).toMatchObject({ textScale: 100, textPosition: 0 });
-    expect(own(runs[2])).toMatchObject({ textScale: 150, textPosition: -2 });
-    expect(own(runs[3])).toMatchObject({ textScale: 80, textPosition: 2 });
-    expect(markAttrs(runs[3], 'highlight')?.color).toBe('#00FF00');
-    expect(styleCss(back.styles)).toMatch(/zoom: 0\.66/);
+    expect(resolveStyle(back.styles, 'Raised', 'character').text).toMatchObject({ vertAlign: 'superscript' });
+    expect(resolveStyle(back.styles, 'PBoxed').text).toMatchObject(boxed);
+    back.content.content.forEach((b: any, i: number) => {
+      const check = cases[i][2];
+      expect(b.content[0].text, cases[i][0]).toBe(cases[i][1].content[0].text);
+      check(b.content[0]);
+    });
   });
 });
 
