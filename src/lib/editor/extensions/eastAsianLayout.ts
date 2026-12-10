@@ -205,6 +205,7 @@ export const EastAsianLayout = Extension.create({
           if (isSplitPane(view)) return {};
           const calculate = () => {
             rafId = null;
+            watch();
             let out: { set: Decoration[]; key: string };
             try { out = decorate(view); } catch { return; }
             if (out.key === drawn) return;
@@ -223,6 +224,18 @@ export const EastAsianLayout = Extension.create({
           // A web font arriving changes every width measured before it.
           const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
           fonts?.addEventListener?.('loadingdone', schedule);
+          // The spacing model picks where two lines in one may break (combineDecos); the view
+          // may reach its page only after it is made, so the watch starts on a later pass.
+          const model = typeof MutationObserver !== 'undefined' ? new MutationObserver(schedule) : null;
+          let watched: Element | null = null;
+          const watch = () => {
+            const paper = view.dom.closest?.('.paper') ?? null;
+            if (!model || paper === watched) return;
+            model.disconnect();
+            watched = paper;
+            if (paper) model.observe(paper, { attributes: true, attributeFilter: ['data-spacing-model'] });
+          };
+          watch();
           return {
             update(_v, prev) {
               if (prev.doc === view.state.doc && forced === seenForced) return;
@@ -232,6 +245,7 @@ export const EastAsianLayout = Extension.create({
             destroy() {
               if (rafId !== null) cancelAnimationFrame(rafId);
               fonts?.removeEventListener?.('loadingdone', schedule);
+              model?.disconnect();
             },
           };
         },
