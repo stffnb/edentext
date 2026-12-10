@@ -308,8 +308,9 @@ export function monkeyOn(page) {
     const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
     const res = ext === 'odt' ? importOdt(bin) : importDocx(bin);
     const editor = document.querySelector('.tiptap-host .tiptap').editor;
-    // A .docx carries each box as tall as it renders, read back fixed (normalize.ts).
-    const json = withRenderedBoxHeights(editor.view, ext === 'docx' ? 'height' : 'shownHeight');
+    // A .docx carries each box as tall as it renders, read back fixed (normalize.ts); an .odt
+    // keeps its minimum, the rendered height being only a drawing hint for LibreOffice.
+    const json = ext === 'docx' ? withRenderedBoxHeights(editor.view) : editor.getJSON();
     // What the importer suppresses as the style's own: a block attribute equal to what its
     // named style resolves to, and bold in a header cell.
     const { resolveStyle } = await import('/src/lib/styles/styleSheet.ts');

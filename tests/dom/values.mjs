@@ -824,7 +824,7 @@ function installValues(page) {
       },
       // A window's text, the clock's digits aside; `lang` switches the interface first.
       async windowText(lang) {
-        if (lang) { setLocale(lang); await frames(); }
+        if (lang) { await setLocale(lang); await frames(); }
         return document.querySelector('[data-window]')?.innerText.replace(/\d{1,2}[:.]\d{2}(:\d{2})?/g, '') ?? null;
       },
       diffText,
