@@ -5012,7 +5012,11 @@ function markTextEffects(node: TiptapNode, baseSizePt = DEFAULT_FONT_SIZE_PT, sh
       // What the run states itself (its highlight, superscript) odf-kit writes apart.
       const apart = [node.marks?.some((m) => m.type === 'highlight') && 'fo:background-color',
         node.marks?.some((m) => m.type === 'superscript' || m.type === 'subscript') && 'style:text-position'];
-      const fx = Object.entries({ ...effectsToOdf(st), ...eastAsianToOdf(st), ...em, ...charBoxToOdf(st) })
+      // The style's line in its shape, as the baked formatting can only draw a plain one.
+      const has = (t: string) => node.marks?.some((m) => m.type === t);
+      const lines = { ...(st.underline && !has('underline') && !own.noUnderline ? odfStyleLine(st.underline, 'underline') : {}),
+        ...(st.strike && !has('strike') && !own.noStrike ? odfStyleLine(st.strike, 'line-through') : {}) };
+      const fx = Object.entries({ ...effectsToOdf(st), ...eastAsianToOdf(st), ...em, ...charBoxToOdf(st), ...lines })
         .filter(([k]) => !extra.includes(`${k}=`) && !Object.keys(effectsToOdf(own)).includes(k) && !apart.includes(k));
       if (fx.length) extra = `${extra} ${fx.map(([k, v]) => `${k}="${escapeXml(v)}"`).join(' ')}`.trim();
     }

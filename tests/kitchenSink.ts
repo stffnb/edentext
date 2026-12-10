@@ -338,7 +338,7 @@ export function kitchenSinkSheet(): StyleSheet {
   sheet.paragraph['Merksatz'] = { name: 'Merksatz', parent: 'Standard',
     para: { spaceBefore: 6, spaceAfter: 6, indent: 1 },
     text: { bold: true, color: '#004080', textAnimation: 'blinkBackground', textScale: 110, highlight: '#E0F0FF' } };
-  sheet.character['Laut'] = { name: 'Laut', parent: null, next: null, para: {}, text: { underline: true, strike: true, caps: 'smallCaps', shadow: true } };
+  sheet.character['Laut'] = { name: 'Laut', parent: null, next: null, para: {}, text: { underline: { style: 'dotted', color: '#C00000', bold: true }, strike: { style: 'double' }, caps: 'smallCaps', shadow: true } };
   sheet.character['Markiert'] = { name: 'Markiert', parent: null, next: null, para: {},
     text: { textScale: 90, textPosition: 2, textBorder: '0.5pt solid #C00000', textBorderPadding: 1, highlight: '#FFFF00' } };
   sheet.character['Hochgestellt'] = { name: 'Hochgestellt', parent: 'Markiert', next: null, para: {},

@@ -339,6 +339,36 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     check('LO docx: a style keeps its glow', JSON.stringify(res.styles.paragraph['Glow']?.text.textGlow) === JSON.stringify(fx.textGlow), res.styles.paragraph['Glow']);
   });
 
+  // A style's underline kinds (shape, colour, thick, words only) and double strike, as
+  // LibreOffice reads and writes them back in both formats.
+  it('keeps a style\'s line kinds through a `soffice` re-save, both formats', { timeout: 240000 }, async () => {
+    const { buildDocx } = await import('../src/lib/export/docx');
+    const { importDocx } = await import('../src/lib/import/docx');
+    const kinds: Record<string, N> = {
+      L1: { underline: { style: 'dotted', color: '#C00000', bold: true }, strike: { style: 'double' } },
+      L2: { underline: { words: true } },
+      L3: { underline: { style: 'wavy' } },
+    };
+    const sheet = builtinStyleSheet();
+    for (const [name, text] of Object.entries(kinds)) sheet.paragraph[name] = { name, parent: 'Standard', next: null, para: {}, text };
+    const doc: N = { type: 'doc', content: Object.keys(kinds).map((name) => P({ styleName: name }, T(`lined ${name}`))) };
+    mkdirSync(RT, { recursive: true });
+    for (const fmt of ['odt', 'docx'] as const) {
+      const bytes = fmt === 'odt' ? await buildOdt(doc, undefined as N, 'portrait', undefined, undefined, undefined, sheet)
+        : await buildDocx(doc, undefined, undefined, undefined, undefined, undefined, sheet);
+      writeFileSync(`${RT}/lines.${fmt}`, bytes);
+      execSync(`soffice --headless --convert-to ${fmt} --outdir ${RT}/linesout ${RT}/lines.${fmt}`, { stdio: 'pipe', timeout: 120000 });
+      const back = new Uint8Array(readFileSync(`${RT}/linesout/lines.${fmt}`));
+      const res: N = fmt === 'odt' ? importOdt(back) : importDocx(back);
+      for (const [name, text] of Object.entries(kinds)) {
+        // LibreOffice's DOCX export writes words only as a single line (probed 26.8).
+        if (fmt === 'docx' && text.underline.words) continue;
+        const got = resolveStyle(res.styles, name).text;
+        check(`LO ${fmt}: ${name} keeps its lines`, JSON.stringify([got.underline, got.strike ?? null]) === JSON.stringify([text.underline, text.strike ?? null]), [got.underline, got.strike]);
+      }
+    }
+  });
+
   // Two lines in one, rotated and animated text, as LibreOffice maps them in both formats;
   // DOCX's kinds of animation come back as LibreOffice's one blinking.
   it('survives a `soffice` re-save of combined, rotated and animated runs, both formats', { timeout: 240000 }, async () => {
