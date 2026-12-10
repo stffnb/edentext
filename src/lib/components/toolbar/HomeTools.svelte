@@ -20,6 +20,7 @@
   import { formatDecimal, parseDecimal } from '../../i18n/number';
   import { withShortcut } from '../../i18n/shortcut';
   import { shortcutHint, type ShortcutId } from '../../editor/shortcuts';
+  import { formatActive } from '../../editor/styleToggle';
 
   // The Home category: what the ribbon's Home tab has beyond the island's first row.
   let { editor, tick, asianDocument = false, showFormattingMarks = $bindable(false), onFind, onParagraphDialog }: {
@@ -32,8 +33,8 @@
   } = $props();
 
   let hasSelection = $derived(tick >= 0 && !!editor && !editor.state.selection.empty);
-  let isSuper = $derived(tick >= 0 && !!editor?.isActive('superscript'));
-  let isSub = $derived(tick >= 0 && !!editor?.isActive('subscript'));
+  let isSuper = $derived(tick >= 0 && !!editor && formatActive(editor.state, 'superscript'));
+  let isSub = $derived(tick >= 0 && !!editor && formatActive(editor.state, 'subscript'));
   let asianSelection = $derived(tick >= 0 && !!editor && hasAsianLanguage(editor.state));
   let emphasis = $derived(tick >= 0 ? editor?.getAttributes('textStyle').emphasis ?? null : null);
   let hasEffect = $derived(tick >= 0 && !!editor && hasTextEffect(editor.getAttributes('textStyle')));

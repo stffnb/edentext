@@ -8,6 +8,7 @@ import { Plugin, TextSelection } from '@tiptap/pm/state';
 import Bold from '@tiptap/extension-bold';
 import Italic from '@tiptap/extension-italic';
 import { TextEffects, UnderlineStyled, StrikeStyled } from './extensions/textEffects';
+import { toggleIn, type FormatKind } from './styleToggle';
 import { HiddenText } from './extensions/hiddenText';
 import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
@@ -159,6 +160,13 @@ function cutsCells(slice: Slice): boolean {
   return open(slice.content.firstChild, slice.openStart, (n) => n.firstChild) || open(slice.content.lastChild, slice.openEnd, (n) => n.lastChild);
 }
 
+// A mark extension's commands with its toggle replaced by the style-aware one.
+function styleToggles(name: string, kind: FormatKind) {
+  return function (this: { parent?: () => Record<string, unknown> }) {
+    return { ...this.parent?.(), [name]: () => ({ state, tr, dispatch }: CommandProps) => toggleIn(state, tr, kind, dispatch ? () => {} : undefined) };
+  };
+}
+
 const CELL_CONTENT = '(paragraph | heading | bulletList | orderedList | table)+';
 // An item opening with a sub-list is ODF's item without a paragraph of its own: no label,
 // no count — what a list continued past a table opens with below its first level.
@@ -173,11 +181,12 @@ export const extensions = [
   }),
   Paragraph,
   Text,
-  // Typed emphasis follows the AutoCorrect option: `*bold*` as in Word, `_italic_`.
-  Bold.extend({ addInputRules() { return emphasisRules('bold', this.type); } }),
-  Italic.extend({ addInputRules() { return emphasisRules('italic', this.type); } }),
-  UnderlineStyled,
-  StrikeStyled,
+  // Typed emphasis follows the AutoCorrect option: `*bold*` as in Word, `_italic_`. Every
+  // toggle takes a style's property off where the style draws it (styleToggle.ts).
+  Bold.extend({ addInputRules() { return emphasisRules('bold', this.type); }, addCommands: styleToggles('toggleBold', 'bold') }),
+  Italic.extend({ addInputRules() { return emphasisRules('italic', this.type); }, addCommands: styleToggles('toggleItalic', 'italic') }),
+  UnderlineStyled.extend({ addCommands: styleToggles('toggleUnderline', 'underline') }),
+  StrikeStyled.extend({ addCommands: styleToggles('toggleStrike', 'strike') }),
   Link,
   // Named range of text, the target of a cross-reference or an internal link;
   // round-trips to ODF text:bookmark-start/-end and DOCX w:bookmarkStart/End.
@@ -187,8 +196,8 @@ export const extensions = [
   Comment,
   // Neither format can raise and lower the same run, and the file keeps whichever it
   // writes last — so each drops the other instead of stacking with it.
-  Subscript.extend({ excludes: 'subscript superscript' }),
-  Superscript.extend({ excludes: 'subscript superscript' }),
+  Subscript.extend({ excludes: 'subscript superscript', addCommands: styleToggles('toggleSubscript', 'subscript') }),
+  Superscript.extend({ excludes: 'subscript superscript', addCommands: styleToggles('toggleSuperscript', 'superscript') }),
   // TipTap reads only a span with a style; a run format written as an attribute alone (a
   // language, the w14 effects kept for DOCX) comes back from a copy too.
   TextStyle.extend({

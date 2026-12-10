@@ -1,0 +1,160 @@
+import type { Command, EditorState, Transaction } from '@tiptap/pm/state';
+import type { Mark, MarkType, Node as PMNode, ResolvedPos } from '@tiptap/pm/model';
+import { blockStyleOf, charStyleText, currentSheet } from './extensions/paragraphStyle';
+import { HEADER_SHADE } from './extensions/tableHeaderRow';
+import { regionText } from '../styles/tableStyles';
+import { styleLine, type TextProps } from '../styles/styleSheet';
+
+// Bold, italic, underline, strikethrough, super-/subscript and letter case toggled as both
+// word processors do: on text its style already draws the property, the toggle turns it off
+// with the run's off (fontWeight/fontStyle 'normal', noUnderline/noStrike, textPosition 0,
+// caps false) instead of adding a mark, and turning it on again drops the off. Every run of
+// the selection is judged by what it shows (its own mark, its off, else its styles), so the
+// buttons' active state and the toggle agree. One transaction, so one undo step.
+
+export type FormatKind = 'bold' | 'italic' | 'underline' | 'strike' | 'superscript' | 'subscript' | 'uppercase' | 'smallCaps';
+
+type Spec = {
+  mark?: string; // the mark that turns it on, where the style does not
+  attr: string; // the textStyle attr holding the run's own state
+  off: unknown; // the attr's value for off
+  ownOn: (ts: Record<string, unknown>) => boolean; // the attr alone turns it on (caps)
+  ownOff: (ts: Record<string, unknown>) => boolean;
+  style: (t: TextProps) => boolean | undefined;
+};
+
+const BOLD_WEIGHT = /^(bold(er)?|[6-9]00)$/;
+const line = (v: unknown) => (v == null ? undefined : !!styleLine(v));
+const raised = (v: TextProps['vertAlign'], want: string) => (v == null ? undefined : v === want);
+const caps = (mode: string): Spec => ({
+  attr: 'caps', off: false, ownOn: (ts) => ts.caps === mode, ownOff: (ts) => ts.caps != null && ts.caps !== mode,
+  style: (t) => (t.caps == null ? undefined : t.caps === mode),
+});
+const SPECS: Record<FormatKind, Spec> = {
+  bold: { mark: 'bold', attr: 'fontWeight', off: 'normal', ownOn: (ts) => BOLD_WEIGHT.test(String(ts.fontWeight ?? '')),
+    ownOff: (ts) => ts.fontWeight === 'normal' || ts.fontWeight === '400', style: (t) => t.bold },
+  italic: { mark: 'italic', attr: 'fontStyle', off: 'normal', ownOn: () => false, ownOff: (ts) => ts.fontStyle === 'normal', style: (t) => t.italic },
+  underline: { mark: 'underline', attr: 'noUnderline', off: true, ownOn: () => false, ownOff: (ts) => ts.noUnderline === true, style: (t) => line(t.underline) },
+  strike: { mark: 'strike', attr: 'noStrike', off: true, ownOn: () => false, ownOff: (ts) => ts.noStrike === true, style: (t) => line(t.strike) },
+  // A run's own raise puts it on the line its style would raise (runBox.ts).
+  superscript: { mark: 'superscript', attr: 'textPosition', off: 0, ownOn: () => false, ownOff: (ts) => ts.textPosition != null, style: (t) => raised(t.vertAlign, 'superscript') },
+  subscript: { mark: 'subscript', attr: 'textPosition', off: 0, ownOn: () => false, ownOff: (ts) => ts.textPosition != null, style: (t) => raised(t.vertAlign, 'subscript') },
+  uppercase: caps('uppercase'),
+  smallCaps: caps('smallCaps'),
+};
+
+const tsOf = (marks: readonly Mark[]) => marks.find((m) => m.type.name === 'textStyle')?.attrs ?? {};
+
+// What the styles under a run give it: its character style, its paragraph style, then the
+// table region; a heading and a header-shaded cell draw bold by default.
+function styleOn(spec: Spec, kind: FormatKind, marks: readonly Mark[], $pos: ResolvedPos): boolean {
+  const cs = marks.find((m) => m.type.name === 'charStyle')?.attrs.name;
+  const layers: TextProps[] = [];
+  if (typeof cs === 'string' && cs) layers.push(charStyleText(cs));
+  if ($pos.parent.isTextblock) layers.push(blockStyleOf($pos.parent).text);
+  let regions: unknown = null, shaded = false;
+  for (let d = $pos.depth; d > 0; d--) {
+    const node = $pos.node(d), role = node.type.spec.tableRole;
+    if (role === 'cell' || role === 'header_cell') {
+      if (regions == null) { regions = node.attrs.region; shaded = node.attrs.backgroundColor === HEADER_SHADE; }
+    } else if (role === 'table') {
+      layers.push(regionText(currentSheet().table?.[node.attrs.tableStyle as string], regions));
+      break;
+    }
+  }
+  for (const t of layers) {
+    const v = spec.style(t);
+    if (v != null) return v;
+  }
+  return kind === 'bold' && ($pos.parent.type.name === 'heading' || shaded);
+}
+
+function shows(spec: Spec, kind: FormatKind, marks: readonly Mark[], $pos: ResolvedPos): boolean {
+  if (spec.mark && marks.some((m) => m.type.name === spec.mark)) return true;
+  const ts = tsOf(marks);
+  if (spec.ownOn(ts)) return true;
+  if (spec.ownOff(ts)) return false;
+  return styleOn(spec, kind, marks, $pos);
+}
+
+// The marks a run gets for the target state; null leaves them as they are.
+function nextMarks(state: { schema: EditorState['schema'] }, spec: Spec, kind: FormatKind, marks: readonly Mark[], $pos: ResolvedPos, on: boolean): readonly Mark[] {
+  const { schema } = state;
+  const tsType = schema.marks.textStyle as MarkType | undefined;
+  const markType = spec.mark ? schema.marks[spec.mark] : undefined;
+  const drawn = styleOn(spec, kind, marks, $pos);
+  let out = marks;
+  if (markType && (!on || drawn)) out = markType.removeFromSet(out);
+  const ts = { ...tsOf(out) };
+  let attr: unknown;
+  if (spec.mark) {
+    // A custom raise stays where superscript is switched on over a style that draws it.
+    const keep = (kind === 'superscript' || kind === 'subscript') && on && ts.textPosition !== 0 && ts.textPosition != null;
+    attr = keep ? ts.textPosition : !on && drawn ? spec.off : null;
+    if (markType && on && (!drawn || keep)) out = markType.create().addToSet(out);
+  } else attr = on ? (drawn ? null : kind) : drawn ? spec.off : null;
+  if (kind === 'bold' && on && BOLD_WEIGHT.test(String(ts.fontWeight ?? ''))) attr = ts.fontWeight;
+  if (tsType && ts[spec.attr] !== attr && (attr != null || ts[spec.attr] != null)) {
+    ts[spec.attr] = attr;
+    const blank = Object.entries(ts).every(([k, v]) => v === (tsType.spec.attrs?.[k] as { default?: unknown } | undefined)?.default || v == null);
+    out = tsType.removeFromSet(out);
+    if (!blank) out = tsType.create(ts).addToSet(out);
+  }
+  return out;
+}
+
+type Piece = { from: number; to: number; node: PMNode; $pos: ResolvedPos };
+
+// The inline leaves of the selection that can carry the format.
+function pieces(state: EditorState | Transaction, spec: Spec): Piece[] {
+  const { doc, selection } = state;
+  const out: Piece[] = [];
+  const types = [spec.mark && doc.type.schema.marks[spec.mark], doc.type.schema.marks.textStyle].filter(Boolean) as MarkType[];
+  for (const r of selection.ranges) {
+    doc.nodesBetween(r.$from.pos, r.$to.pos, (node, pos, parent) => {
+      if (!node.isInline || !node.isLeaf || !parent || !types.some((t) => parent.type.allowsMarkType(t))) return true;
+      const from = Math.max(pos, r.$from.pos), to = Math.min(pos + node.nodeSize, r.$to.pos);
+      if (from < to) out.push({ from, to, node, $pos: doc.resolve(from) });
+      return false;
+    });
+  }
+  return out;
+}
+
+const caretMarks = (state: EditorState | Transaction) =>
+  ('storedMarks' in state ? state.storedMarks : null) ?? state.selection.$from.marks();
+
+// Whether the whole selection (or the caret) shows the format.
+export function formatActive(state: EditorState, kind: FormatKind): boolean {
+  const spec = SPECS[kind];
+  if (state.selection.empty) return shows(spec, kind, caretMarks(state), state.selection.$from);
+  const list = pieces(state, spec);
+  return list.length > 0 && list.every((p) => shows(spec, kind, p.node.marks, p.$pos));
+}
+
+export const toggleFormat = (kind: FormatKind): Command => (state, dispatch) => toggleIn(state, state.tr, kind, dispatch);
+
+// TipTap's command shape: the chain's transaction, so it composes with focus() and others.
+export function toggleIn(state: EditorState, tr: Transaction, kind: FormatKind, dispatch?: (tr: Transaction) => void): boolean {
+  const spec = SPECS[kind];
+  if (tr.selection.empty) {
+    const { $from } = tr.selection;
+    const marks = tr.storedMarks ?? $from.marks();
+    if (!dispatch) return true;
+    tr.setStoredMarks(nextMarks(state, spec, kind, marks, $from, !shows(spec, kind, marks, $from)));
+    dispatch(tr);
+    return true;
+  }
+  const list = pieces(tr, spec);
+  if (!list.length) return false;
+  if (!dispatch) return true;
+  const on = !list.every((p) => shows(spec, kind, p.node.marks, p.$pos));
+  for (const p of list) {
+    const next = nextMarks(state, spec, kind, p.node.marks, p.$pos, on);
+    // A mark of the same type is replaced by addMark, so repeat (F4) reads only what changed.
+    for (const m of p.node.marks) if (!m.isInSet(next) && !next.some((n) => n.type === m.type)) tr.removeMark(p.from, p.to, m);
+    for (const m of next) if (!m.isInSet(p.node.marks)) tr.addMark(p.from, p.to, m);
+  }
+  dispatch(tr.scrollIntoView());
+  return true;
+}

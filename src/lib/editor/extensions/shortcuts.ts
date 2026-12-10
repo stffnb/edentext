@@ -10,7 +10,7 @@ import { locale } from '../../i18n/i18n.svelte';
 import { selectedTableNode } from './tableSelection';
 import { applyCase } from '../changeCase';
 import { toggleOverwrite } from '../overwrite.svelte';
-import type { CapsMode } from './textEffects';
+import { toggleIn } from '../styleToggle';
 import { repeatLast, repeatPlugin, wrapRepeatedCommands } from '../repeat';
 import { selectFrame, tabFrame } from '../frameSelect';
 
@@ -70,9 +70,9 @@ const IS_MAC = typeof navigator !== 'undefined' && /Mac|iP(hone|ad)/.test(naviga
 const tableWhole = (e: Editor) => selectedTableNode(e.state.selection) != null;
 const typeChar = (e: Editor, text: string) => tableWhole(e) || e.chain().focus().insertContent(text).run();
 
-// All caps and small caps switch off where the selection's first run already has them.
-const toggleCaps = (e: Editor, mode: CapsMode) =>
-  e.chain().focus().setMark('textStyle', { caps: e.getAttributes('textStyle').caps === mode ? null : mode }).run();
+// All caps and small caps switch off where the whole selection shows them, a style's too.
+const toggleCaps = (e: Editor, mode: 'uppercase' | 'smallCaps') =>
+  e.chain().focus().command(({ state, tr, dispatch }) => toggleIn(state, tr, mode, dispatch ? () => {} : undefined)).run();
 const toggleDoubleUnderline = (e: Editor) =>
   e.isActive('underline', { lineStyle: 'double' })
     ? e.chain().focus().unsetMark('underline').run()

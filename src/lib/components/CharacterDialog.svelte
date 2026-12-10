@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatActive, type FormatKind } from '../editor/styleToggle';
   import type { Editor } from '@tiptap/core';
   import { t } from '../i18n/i18n.svelte';
   import { featureOn } from '../features';
@@ -39,6 +40,8 @@
   let color = $derived(st ? uniformMarkColor(st, 'textStyle') : null);
   let highlight = $derived(st ? uniformMarkColor(st, 'highlight') : null);
   const on = (name: string) => !!st && editor!.isActive(name);
+  // A checkbox shows what the text shows, its styles included; its toggle takes a style's off.
+  const shows = (kind: FormatKind) => !!st && formatActive(st, kind);
   let underline = $derived(on('underline') ? ((editor!.getAttributes('underline').lineStyle as LineStyle | null) ?? 'solid') : 'none');
   let underlineColor = $derived(on('underline') ? ((editor!.getAttributes('underline').lineColor as string | null) ?? null) : null);
 
@@ -150,9 +153,9 @@
         </div>
 
         <div class="checks newline">
-          <label class="check"><input type="checkbox" checked={on('bold')} onchange={() => editor && chain().toggleBold().run()} /><span>{t().toolbar.bold}</span></label>
-          <label class="check"><input type="checkbox" checked={on('italic')} onchange={() => editor && chain().toggleItalic().run()} /><span>{t().toolbar.italic}</span></label>
-          <label class="check"><input type="checkbox" checked={on('strike')} onchange={() => editor && chain().toggleStrike().run()} /><span>{t().toolbar.strikethrough}</span></label>
+          <label class="check"><input type="checkbox" checked={shows('bold')} onchange={() => editor && chain().toggleBold().run()} /><span>{t().toolbar.bold}</span></label>
+          <label class="check"><input type="checkbox" checked={shows('italic')} onchange={() => editor && chain().toggleItalic().run()} /><span>{t().toolbar.italic}</span></label>
+          <label class="check"><input type="checkbox" checked={shows('strike')} onchange={() => editor && chain().toggleStrike().run()} /><span>{t().toolbar.strikethrough}</span></label>
           <label class="check"><input type="checkbox" checked={hidden} onchange={(e) => setRun({ hidden: e.currentTarget.checked || null })} /><span>{t().ribbon.textEffects.hidden}</span></label>
         </div>
 

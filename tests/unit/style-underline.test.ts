@@ -147,3 +147,50 @@ describe('underline colour command', () => {
     e.destroy();
   });
 });
+
+// Toggling a property its style draws takes it off with the run's off and back on by
+// dropping the off, as both word processors do; on plain text it is the mark. One undo each.
+describe.each([
+  ['bold', { bold: true }, 'toggleBold', (ts: any) => ts.fontWeight === 'normal'],
+  ['italic', { italic: true }, 'toggleItalic', (ts: any) => ts.fontStyle === 'normal'],
+  ['underline', { underline: { style: 'dotted' } }, 'toggleUnderline', (ts: any) => ts.noUnderline === true],
+  ['strike', { strike: true }, 'toggleStrike', (ts: any) => ts.noStrike === true],
+  ['superscript', { vertAlign: 'superscript' }, 'toggleSuperscript', (ts: any) => ts.textPosition === 0],
+] as const)('toggling %s over a style', (kind, text, command, isOff) => {
+  it('switches the style\'s off, then back, and marks plain text', async () => {
+    const { open, select } = await import('../trackChangesCases');
+    const { formatActive } = await import('../../src/lib/editor/styleToggle');
+    const { setStyleSheet, styleSheet } = await import('../../src/lib/styles/sheet.svelte');
+    const was = styleSheet();
+    const sheet = builtinStyleSheet();
+    sheet.paragraph.Drawn = { name: 'Drawn', parent: 'Standard', next: null, para: {}, text: text as any };
+    setStyleSheet(sheet);
+    try {
+      const e = open({ type: 'doc', content: [
+        { type: 'paragraph', attrs: { styleName: 'Drawn' }, content: [{ type: 'text', text: 'styled' }] },
+        { type: 'paragraph', content: [{ type: 'text', text: 'plain' }] }] });
+      const run = () => e.state.doc.child(0).child(0);
+      const own = () => run().marks.find((m) => m.type.name === 'textStyle')?.attrs ?? {};
+      const marked = () => run().marks.some((m) => m.type.name === kind);
+      const toggle = () => (e.commands as any)[command]();
+      select(e, 1, 7);
+      expect(formatActive(e.state, kind)).toBe(true);
+      toggle();
+      expect([formatActive(e.state, kind), isOff(own()), marked()]).toEqual([false, true, false]);
+      e.commands.undo();
+      expect([isOff(own()), marked()]).toEqual([false, false]);
+      e.commands.redo();
+      toggle();
+      expect([formatActive(e.state, kind), isOff(own()), marked()]).toEqual([true, false, false]);
+      // A caret takes the same off for what it types next.
+      select(e, 4);
+      toggle();
+      expect(formatActive(e.state, kind)).toBe(false);
+      select(e, 9, 14);
+      expect(formatActive(e.state, kind)).toBe(false);
+      toggle();
+      expect(e.state.doc.child(1).child(0).marks.some((m) => m.type.name === kind)).toBe(true);
+      e.destroy();
+    } finally { setStyleSheet(was); }
+  });
+});

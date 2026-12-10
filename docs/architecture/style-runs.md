@@ -67,8 +67,14 @@ transparent glow or shadow as off (`utils/w14Effects.ts`). Reflection, 3D and a 
 not drawn and ride `textFxRaw` as the file had them, so a Word run's own off of those round-trips
 in DOCX unchanged. The menu shows an off effect as none (`TextEffectsMenu.svelte`).
 
-**Limit:** the editor sets none of these offs from its controls; Ctrl+U on text a style
-underlines adds an underline mark rather than `noUnderline`.
+**Toggles** (`editor/styleToggle.ts`): bold, italic, underline, strikethrough, super- and
+subscript (the marks' own toggle commands, so keys, ribbon, dialog and command search alike)
+and all caps and small caps (their keys) judge each run by what it shows: its mark, its off,
+else its character style, paragraph style and table region (a heading and a header-shaded cell
+are bold). Where the whole selection shows it, the toggle switches it off, with the off above
+where a style draws it and by dropping the mark elsewhere; else on, by dropping the off where a
+style draws it and adding the mark elsewhere, as both word processors do. One transaction, so
+one undo; the buttons' active state is `formatActive`. A caret does the same to its stored marks.
 
 ## Kerning
 

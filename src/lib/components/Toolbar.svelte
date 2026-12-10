@@ -15,8 +15,7 @@
   import { askNumberingValue, askNumberFormat, orderedListAt } from '../editor/numberingValue';
   import { sampleDir } from '../utils/orderedListTypes';
   import { listLevelMarker, type ListStyle } from '../styles/listStyles';
-  import { isInHeaderCell } from '../editor/extensions/tableHeaderRow';
-  import { cellRegionText } from '../editor/extensions/tableStyle';
+  import { formatActive, type FormatKind } from '../editor/styleToggle';
   import { blockStyleName } from '../editor/extensions/paragraphStyle';
   import { activeCharacterStyle } from '../editor/extensions/characterStyle';
   import { DEFAULT_STYLE, headingStyleName, resolveStyle, visibleStyles, type StyleFamily } from '../styles/styleSheet';
@@ -102,22 +101,13 @@
     editor.commands.setParagraphStyle(name);
   }
 
-  // Header-row cells render bold by default (CSS), like headings — so the Bold button
-  // toggles the fontWeight:'normal' override there too (keeps header bold editable).
-  // A table style's regions render the same way, so they count as well.
-  let inHeaderCell = $derived(
-    tick >= 0 && !!editor
-      && (isInHeaderCell(editor.state) || cellRegionText(editor.state, sheet.table).bold === true),
-  );
-  let boldByDefault = $derived(isHeading || inHeaderCell);
-  // fontWeight:'normal' is set explicitly to override the default boldness
-  let hasNormalWeight = $derived(tick >= 0 && !!editor?.isActive('textStyle', { fontWeight: 'normal' }));
-  // Bold = explicit bold mark, OR a bold-by-default context that hasn't been un-bolded
-  let isBold       = $derived(tick >= 0 && (!!editor?.isActive('bold') || (boldByDefault && !hasNormalWeight)));
-  let isItalic     = $derived(tick >= 0 && !!editor?.isActive('italic'));
-  let isUnderline  = $derived(tick >= 0 && !!editor?.isActive('underline'));
+  // What the text shows, its styles included (styleToggle.ts): the toggles take a style's off.
+  const shown = (kind: FormatKind) => tick >= 0 && !!editor && formatActive(editor.state, kind);
+  let isBold       = $derived(shown('bold'));
+  let isItalic     = $derived(shown('italic'));
+  let isUnderline  = $derived(shown('underline'));
   let underlineColor = $derived(isUnderline ? ((editor!.getAttributes('underline').lineColor as string | null) ?? null) : null);
-  let isStrike     = $derived(tick >= 0 && !!editor?.isActive('strike'));
+  let isStrike     = $derived(shown('strike'));
   let isBulletList = $derived(tick >= 0 && !!editor?.isActive('bulletList'));
   let isChecklist = $derived(tick >= 0 && !!editor && checklistActive(editor.state));
   let canChecklist = $derived(tick >= 0 && !!editor && editor.can().toggleChecklist());
@@ -220,19 +210,7 @@
     <div class="toolbar-group">
       <button
         class:active={isBold}
-        onclick={() => {
-          if (boldByDefault) {
-            if (hasNormalWeight) {
-              // Restore the default (heading / header-row) bold
-              editor?.chain().focus().unsetFontWeight().run();
-            } else {
-              // Override the default bold with explicit font-weight: normal
-              editor?.chain().focus().setFontWeight('normal').run();
-            }
-          } else {
-            editor?.chain().focus().toggleBold().run();
-          }
-        }}
+        onclick={() => editor?.chain().focus().toggleBold().run()}
         title={`${t().toolbar.bold} (${withShortcut('Ctrl+B')})`}
         data-cmd="bold"
       >

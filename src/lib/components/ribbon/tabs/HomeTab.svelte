@@ -29,8 +29,7 @@
   import { listStyleNameAt, numberingAt } from '../../../editor/extensions/listStyle';
   import { askNumberingValue, askNumberFormat, orderedListAt } from '../../../editor/numberingValue';
   import { listLevelMarker, type ListStyle } from '../../../styles/listStyles';
-  import { isInHeaderCell } from '../../../editor/extensions/tableHeaderRow';
-  import { cellRegionText } from '../../../editor/extensions/tableStyle';
+  import { formatActive, type FormatKind } from '../../../editor/styleToggle';
   import { styleSheet } from '../../../styles/sheet.svelte';
   import { OPEN_CHARACTER_DIALOG_EVENT, hasTextEffect, type LineStyle } from '../../../editor/extensions/textEffects';
   import { CASE_CHANGES, applyCase, type CaseChange } from '../../../editor/changeCase';
@@ -56,32 +55,18 @@
 
   let hasSelection = $derived(tick >= 0 && !!editor && !editor.state.selection.empty);
 
-  // A heading or a header-row cell renders bold by default (CSS), so there the
-  // Bold button toggles an explicit font-weight instead of the mark.
-  let isHeading = $derived(tick >= 0 && !!editor?.isActive('heading'));
-  let inHeaderCell = $derived(
-    tick >= 0 && !!editor
-      && (isInHeaderCell(editor.state) || cellRegionText(editor.state, sheet.table).bold === true),
-  );
-  let boldByDefault = $derived(isHeading || inHeaderCell);
-  let hasNormalWeight = $derived(tick >= 0 && !!editor?.isActive('textStyle', { fontWeight: 'normal' }));
-  let isBold = $derived(tick >= 0 && (!!editor?.isActive('bold') || (boldByDefault && !hasNormalWeight)));
-
-  function toggleBold() {
-    if (!boldByDefault) return void editor?.chain().focus().toggleBold().run();
-    if (hasNormalWeight) editor?.chain().focus().unsetFontWeight().run();
-    else editor?.chain().focus().setFontWeight('normal').run();
-  }
-
-  let isItalic = $derived(tick >= 0 && !!editor?.isActive('italic'));
-  let isUnderline = $derived(tick >= 0 && !!editor?.isActive('underline'));
+  // What the text shows, its styles included (styleToggle.ts): the toggles take a style's off.
+  const shown = (kind: FormatKind) => tick >= 0 && !!editor && formatActive(editor.state, kind);
+  let isBold = $derived(shown('bold'));
+  let isItalic = $derived(shown('italic'));
+  let isUnderline = $derived(shown('underline'));
   let underlineColor = $derived(isUnderline ? ((editor!.getAttributes('underline').lineColor as string | null) ?? null) : null);
-  let isStrike = $derived(tick >= 0 && !!editor?.isActive('strike'));
+  let isStrike = $derived(shown('strike'));
   let asianSelection = $derived(tick >= 0 && !!editor && hasAsianLanguage(editor.state));
   let emphasis = $derived(tick >= 0 ? editor?.getAttributes('textStyle').emphasis ?? null : null);
   let hasEffect = $derived(tick >= 0 && !!editor && hasTextEffect(editor.getAttributes('textStyle')));
-  let isSuper = $derived(tick >= 0 && !!editor?.isActive('superscript'));
-  let isSub = $derived(tick >= 0 && !!editor?.isActive('subscript'));
+  let isSuper = $derived(shown('superscript'));
+  let isSub = $derived(shown('subscript'));
   let isBulletList = $derived(tick >= 0 && !!editor?.isActive('bulletList'));
   // On a heading the button stands for the chapter numbering it switches.
   let isOrderedList = $derived(tick >= 0 && !!editor
@@ -257,7 +242,7 @@
       </div>
     </div>
     <div class="rb-row">
-      <RibbonButton cmd="bold" content={boldIcon} title={`${t().toolbar.bold} (${withShortcut('Ctrl+B')})`} active={isBold} onclick={toggleBold} />
+      <RibbonButton cmd="bold" content={boldIcon} title={`${t().toolbar.bold} (${withShortcut('Ctrl+B')})`} active={isBold} onclick={() => editor?.chain().focus().toggleBold().run()} />
       <RibbonButton cmd="italic" content={italicIcon} title={`${t().toolbar.italic} (${withShortcut('Ctrl+I')})`} active={isItalic} onclick={() => editor?.chain().focus().toggleItalic().run()} />
       <div class="rb-menu-wrap" use:clickOutside={'underline'}>
         <RibbonButton cmd="underline" content={underlineIcon} title={`${t().toolbar.underline} (${withShortcut('Ctrl+U')})`} active={isUnderline} caret caretCmd="underlineMenu" caretActive={isMenuOpen('underline')} onclick={() => editor?.chain().focus().toggleUnderline().run()} onCaret={() => toggleMenu('underline')} />

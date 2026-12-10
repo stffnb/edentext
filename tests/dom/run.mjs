@@ -2165,6 +2165,41 @@ try {
   check(!!lined && (restyles ? lined.inLine === 0 && lined.covers >= 2 && lined.ranges >= 1 : lined.inLine === 2 && lined.covers === 0),
     `a squiggle on struck or underlined text keeps the text's own line (${JSON.stringify(lined)})`);
 
+  // A paragraph style's dotted underline runs under its fields too (runBox.ts), and Ctrl+U
+  // or the ribbon's button on that text takes the style's line off rather than adding one:
+  // the button shows what the text shows, and one undo brings the line back.
+  const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.3"';
+  const linedOdt = zipSync({ mimetype: strToU8('application/vnd.oasis.opendocument.text'),
+    'styles.xml': strToU8(`<office:document-styles ${ns}><office:styles><style:style style:name="Lined" style:family="paragraph"><style:text-properties style:text-underline-style="dotted" style:text-underline-width="auto" style:text-underline-color="font-color"/></style:style></office:styles></office:document-styles>`),
+    'content.xml': strToU8(`<office:document-content ${ns}><office:body><office:text><text:p text:style-name="Lined">Lined <text:page-number>1</text:page-number> and <text:date text:fixed="true" text:date-value="2026-01-01">01/01/26</text:date></text:p></office:text></office:body></office:document-content>`) });
+  await page.setInputFiles('input.file-input[accept*=".odt"]', { name: 'lined.odt', mimeType: 'application/vnd.oasis.opendocument.text', buffer: Buffer.from(linedOdt) });
+  await page.waitForFunction(() => (document.querySelector('.tiptap')?.textContent ?? '').startsWith('Lined'), null, { timeout: 30_000 });
+  await page.locator('.ribbon-tab', { hasText: 'Home' }).first().click();
+  const styleLines = () => page.evaluate(() => {
+    const line = (el) => { for (let e = el; e && !e.matches('p'); e = e.parentElement) { const c = getComputedStyle(e); if (c.textDecorationLine.includes('underline')) return c.textDecorationStyle; } return 'none'; };
+    const word = document.querySelector('.tiptap-host .tiptap p')?.firstChild;
+    return { text: line(word?.nodeType === 3 ? word.parentElement : word),
+      fields: [...document.querySelectorAll('.tiptap-host .tiptap p :is([data-page-field], [data-foreign-field])')].map(line),
+      button: !!document.querySelector('button[data-cmd="underline"]')?.classList.contains('active') };
+  });
+  const fieldsLined = await page.waitForFunction(() => document.querySelector('.tiptap-host .tiptap [data-page-field]')?.matches('.rb'), null, { timeout: 10_000 })
+    .then(() => styleLines(), () => styleLines());
+  check(fieldsLined.text === 'dotted' && fieldsLined.fields.length === 2 && fieldsLined.fields.every((f) => f === 'dotted'),
+    `a style's dotted underline runs under its page number and date field (${JSON.stringify(fieldsLined)})`);
+  await page.focus('.tiptap-host .tiptap');
+  await page.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.commands.setTextSelection({ from: 1, to: 6 }));
+  const lineBefore = await styleLines();
+  await page.keyboard.press(`${MOD}+u`);
+  const lineOff = await styleLines();
+  await page.click('button[data-cmd="underline"]');
+  const lineBack = await styleLines();
+  await page.click('button[data-cmd="underline"]');
+  await page.keyboard.press(`${MOD}+z`);
+  const lineUndone = await styleLines();
+  check(lineBefore.button && lineBefore.text === 'dotted' && !lineOff.button && lineOff.text === 'none' && lineOff.fields.every((f) => f === 'dotted')
+    && lineBack.button && lineBack.text === 'dotted' && lineUndone.text === 'dotted' && lineUndone.button,
+    `Ctrl+U and the button switch a style's underline off and on, one undo each (${JSON.stringify([lineBefore, lineOff, lineBack, lineUndone])})`);
+
   // Text effects from the ribbon's menu: a gallery tile, then an outline colour, then all
   // cleared; a misspelled word keeps its outline under the squiggle.
   await page.evaluate(() => {
