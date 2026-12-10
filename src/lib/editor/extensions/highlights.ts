@@ -29,6 +29,12 @@ function intoText(node: Node, offset: number, end: boolean): [Node, number] {
   return n?.nodeType === Node.TEXT_NODE ? [n, end ? (n as Text).length : 0] : [node, offset];
 }
 
+// A range the DOM has moved under: its node gone or its offset past the node's end.
+// Firefox crashes the tab painting a highlight that holds one, so none may stay.
+const nodeLength = (n: Node) => (n.nodeType === Node.ELEMENT_NODE ? n.childNodes.length : (n as CharacterData).length ?? 0);
+const stale = (r: AbstractRange) => !r.startContainer.isConnected || !r.endContainer.isConnected
+  || r.startOffset > nodeLength(r.startContainer) || r.endOffset > nodeLength(r.endContainer);
+
 const hasLines =(range: AbstractRange, root: Element) => textsIn(range).some(({ node }) => {
   if (node.parentElement && getComputedStyle(node.parentElement).textShadow !== 'none') return true;
   for (let el = node.parentElement; el && el !== root; el = el.parentElement) {
@@ -131,7 +137,7 @@ export function paintHighlight(view: EditorView, name: string, setOf: SetOf, pri
       }
       const old = blocks.get(node);
       if (old && !next.has(node) && old.offsets.join() === offsets.join()
-        && [...old.ranges, ...old.over].every((r) => r.startContainer.isConnected && r.endContainer.isConnected)) {
+        && ![...old.ranges, ...old.over].some(stale)) {
         next.set(node, old);
         blocks.delete(node);
         continue;
@@ -163,7 +169,14 @@ export function paintHighlight(view: EditorView, name: string, setOf: SetOf, pri
     if (RESTYLES_LINES && changed) cover();
   };
   const scroll = () => { frame ||= requestAnimationFrame(paint); };
-  const update = () => { dirty = true; scroll(); };
+  // The view's DOM has changed under the painted ranges: the ones it broke leave now,
+  // before anything lays out or paints, not at the next frame's repaint.
+  const update = () => {
+    dirty = true;
+    for (const r of loose) if (stale(r)) highlight.delete(r);
+    for (const b of blocks.values()) for (const r of b.ranges) if (stale(r)) highlight.delete(r);
+    scroll();
+  };
   window.addEventListener('scroll', scroll, { capture: true, passive: true });
   window.addEventListener('resize', update);
   update();
