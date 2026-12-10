@@ -1010,6 +1010,7 @@ const uk: Messages = {
     groupObjects: 'Групувати',
     groupObjectsHint: 'Об’єднати виділені об’єкти в групу, що переміщується цілком, або знову розгрупувати.',
     groupFrames: 'Групувати',
+    groupNoCharts: 'Діаграми не можна групувати.',
     ungroupFrames: 'Розгрупувати',
     alignLeft: 'Вирівняти за лівим краєм',
     alignCenter: 'Вирівняти по центру',

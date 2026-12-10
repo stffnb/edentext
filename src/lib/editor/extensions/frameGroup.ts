@@ -27,12 +27,20 @@ const isFree = (n: PMNode) => n.attrs.wrap === 'through' || (typeof n.attrs.anch
 // none in a group already. Null where the selection holds anything else.
 function groupable(state: EditorState): number[] | null {
   const frames = selectedFrames(state);
-  if (frames.length < 2) return null;
+  if (frames.length < 2 || selectionHasChart(state)) return null;
   for (const pos of frames) {
     const node = state.doc.nodeAt(pos)!;
     if (node.type.name === 'frameGroup' || !isFree(node) || state.doc.resolve(pos).parent.type.name === 'frameGroup') return null;
   }
   return frames;
+}
+
+/**
+ * Whether the selected frames hold a chart, which is never grouped: a chart inside a group
+ * an opened file brought stays there, but Group refuses one.
+ */
+export function selectionHasChart(state: EditorState): boolean {
+  return selectedFrames(state).some((pos) => !!state.doc.nodeAt(pos)?.attrs.chart);
 }
 
 // The group the selection is on or inside.

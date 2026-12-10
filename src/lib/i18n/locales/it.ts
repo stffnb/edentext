@@ -999,6 +999,7 @@ const it: Messages = {
     groupObjects: 'Raggruppa',
     groupObjectsHint: 'Riunisce gli oggetti selezionati in un gruppo che si sposta in blocco, o scioglie di nuovo un gruppo.',
     groupFrames: 'Raggruppa',
+    groupNoCharts: 'I grafici non si possono raggruppare.',
     ungroupFrames: 'Separa',
     alignLeft: 'Allinea a sinistra',
     alignCenter: 'Allinea al centro',

@@ -1003,6 +1003,7 @@ const ko: Messages = {
     groupObjects: '그룹',
     groupObjectsHint: '선택한 개체를 하나의 그룹으로 묶어 함께 움직이거나 그룹을 다시 풉니다.',
     groupFrames: '그룹화',
+    groupNoCharts: '차트는 그룹화할 수 없습니다.',
     ungroupFrames: '그룹 해제',
     alignLeft: '왼쪽 맞춤',
     alignCenter: '가운데 맞춤',

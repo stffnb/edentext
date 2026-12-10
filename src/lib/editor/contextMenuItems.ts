@@ -41,6 +41,7 @@ import { COMMANDS } from '../ai/commands';
 import { reading } from '../collab/reading.svelte';
 import { restrictionMode } from '../storage/editRestriction.svelte';
 import { UPDATE_LINK_EVENT, linkAtCaret } from './extensions/linkedSection';
+import { selectionHasChart } from './extensions/frameGroup';
 
 // The right-click menu's contents, the usual text menu mapped onto this editor. Pure
 // data + closures — ContextMenu.svelte only renders it.
@@ -116,7 +117,7 @@ export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; g
           ...(a === 'horizontal' ? [sep] : []),
           { kind: 'item', label: ARRANGE_LABEL[a](), disabled: !editor.can().arrangeFrames(a), run: () => editor.chain().arrangeFrames(a).focus().run() },
         ]) },
-        { kind: 'item', label: t().image.groupFrames, disabled: !editor.can().groupFrames(), run: () => editor.chain().groupFrames().focus().run() },
+        { kind: 'item', label: t().image.groupFrames, disabled: !editor.can().groupFrames(), title: selectionHasChart(editor.state) ? t().image.groupNoCharts : undefined, run: () => editor.chain().groupFrames().focus().run() },
       ] satisfies MenuEntry[] : []),
     ];
     return readsOnly() ? several.map(readOnly) : several;

@@ -662,8 +662,8 @@ html[dir='rtl'] .doc-quote[dir='auto'] { text-align: right; }
 }
 
 .ribbon-menu button svg { flex-shrink: 0; }
-.ribbon-menu button:hover:not(:disabled) { background: var(--w-hover); }
-.ribbon-menu button:disabled { color: var(--w-text-tertiary); cursor: default; }
+.ribbon-menu button:hover:not(:disabled):not([aria-disabled='true']) { background: var(--w-hover); }
+.ribbon-menu button:disabled, .ribbon-menu button[aria-disabled='true'] { color: var(--w-text-tertiary); cursor: default; }
 .ribbon-menu button.selected { background: var(--w-active); }
 
 /* A fieldset that gates editing controls for a reader (ReadGate, RibbonGroup). Buttons
@@ -940,7 +940,7 @@ fieldset.read-gate:disabled label { opacity: 0.4; cursor: default; }
 
 .island-menu button svg { flex-shrink: 0; }
 .island-menu button:hover:not(:disabled) { background: var(--color-btn-hover); }
-.island-menu button:disabled { opacity: 0.4; cursor: default; }
+.island-menu button:disabled, .island-menu button[aria-disabled='true'] { opacity: 0.4; cursor: default; }
 .island-menu button.selected { background: var(--color-primary); color: white; }
 .island-menu button.selected:hover:not(:disabled) { background: color-mix(in srgb, var(--color-primary) 85%, #000); }
 

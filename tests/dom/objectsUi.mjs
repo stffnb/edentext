@@ -167,6 +167,28 @@ export async function objectsUi(page, check, MOD) {
     }, async () => (await nodes('frameGroup')).length === 0 && (await nodes('image')).length === 2);
   }
 
+  // A chart is never grouped: with one among the frames, Group is unavailable and says why.
+  const chartPic = { ...pic('c', 6, 2), attrs: { ...pic('c', 6, 2).attrs, chart: { kind: 'pie', stacked: false, title: 'c', legend: true, categories: ['a'], series: [{ name: 's', color: '#4472C4', values: [1] }] } } };
+  await load({ type: 'doc', content: [{ type: 'paragraph', content: [pic('a', 1, 0.5), chartPic, { type: 'text', text: 'Frames '.repeat(20) }] }, text] });
+  const withChart = page.locator('.tiptap img[alt="a"], .tiptap img[alt="c"]');
+  await withChart.nth(0).click();
+  await withChart.nth(1).click({ modifiers: ['Shift'] });
+  await quiet();
+  await tab('Layout');
+  await page.locator('button[data-cmd="groupObjects"]').click();
+  const groupBtn = page.locator('button[data-cmd="groupObjects-group"]');
+  const [title, refused] = [await groupBtn.getAttribute('title'), (await groupBtn.getAttribute('aria-disabled')) === 'true'];
+  await groupBtn.click({ force: true });
+  await page.keyboard.press('Escape');
+  holds('Shift+click selects a frame and a chart', (await ed('return ed.state.selection.positions?.length ?? 0')) === 2);
+  holds(`Group refuses a chart, with a tooltip (${title})`, !!title && refused && (await nodes('frameGroup')).length === 0);
+  // The context menu's Group the same.
+  await withChart.nth(1).click({ button: 'right' });
+  const cmGroup = page.getByRole('menuitem', { name: 'Group', exact: true });
+  holds('the context menu\'s Group refuses a chart, with the tooltip',
+    (await cmGroup.count()) === 1 && (await cmGroup.getAttribute('aria-disabled')) === 'true' && (await cmGroup.getAttribute('title')) === title);
+  await page.keyboard.press('Escape');
+
   // Draw Table: a drag over the page draws a table, as one step.
   await load({ type: 'doc', content: [para('Before'), { type: 'paragraph' }, para('After')] });
   const blank = await page.locator('.tiptap p', { hasText: 'Before' }).first().boundingBox();

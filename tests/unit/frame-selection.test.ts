@@ -11,7 +11,7 @@ import { Image } from '../../src/lib/editor/extensions/image';
 import { FrameSelection, arrangeMoves, selectedFrames, type Box } from '../../src/lib/editor/frameSelection';
 import type { EditorView } from '@tiptap/pm/view';
 import { extensions } from '../../src/lib/editor/extensions';
-import { groupFrames, ungroupFrames } from '../../src/lib/editor/extensions/frameGroup';
+import { groupFrames, selectionHasChart, ungroupFrames } from '../../src/lib/editor/extensions/frameGroup';
 
 const schema = getSchema([Document, Paragraph, Text, Image]);
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
@@ -133,5 +133,20 @@ describe('grouping frames', () => {
     // Both stay anchored where the group was, the first frame's anchor.
     expect(back.doc.firstChild!.content.childCount).toBe(4);
     expect(back.doc.textContent).toBe('abcd');
+  });
+
+  it('refuses a selection holding a chart; a chart a file brought inside a group stays there', () => {
+    const chart = { kind: 'pie', stacked: false, title: 'c', legend: true, categories: ['a'], series: [{ name: 's', color: '#4472C4', values: [1] }] };
+    const withChart = full.node('doc', null, [full.node('paragraph', null, [pic(1, 1, 2, 1),
+      full.nodes.image.create({ ...pic(4, 3, 1, 1).attrs, chart })])]);
+    const pics: number[] = [];
+    withChart.descendants((n, pos) => { if (n.type.name === 'image') pics.push(pos); });
+    const state = EditorState.create({ doc: withChart, selection: FrameSelection.of(withChart, pics)! });
+    expect(selectionHasChart(state)).toBe(true);
+    expect(groupFrames(viewOf(state), state.tr)).toBe(false);
+    const grouped = full.node('doc', null, [full.node('paragraph', null, [full.nodes.frameGroup.create({ width: 100, height: 100 }, withChart.firstChild!.content)])]);
+    const opened = EditorState.create({ doc: grouped, selection: NodeSelection.create(grouped, 1) });
+    expect(ungroupFrames(viewOf(opened), null)).toBe(true);
+    expect(opened.doc.firstChild!.firstChild!.childCount).toBe(2);
   });
 });

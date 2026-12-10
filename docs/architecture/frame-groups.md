@@ -68,6 +68,8 @@ Nested groups flatten into one level (both word processors keep them; the gain i
 - **Group/Ungroup.** Layout ▸ Arrange ▸ Group (island Layout tools, command search
   `groupObjects-*`, the several-frames context menu): two or more selected frames out of
   the text, none in a group, become one group anchored where the first was (`groupFrames`).
+  Never a chart (`selectionHasChart`): the entry stays hoverable, disabled, its tooltip
+  saying why; a chart a file brought inside a group stays there.
   Their boxes are read off the page, so each keeps its place whatever it was placed from;
   the group takes the first one's references (page, body, page anchor) and stacking.
   Ungroup (same menu, the group's context menu) puts every member back as a frame of its

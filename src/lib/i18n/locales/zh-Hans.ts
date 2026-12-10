@@ -1000,6 +1000,7 @@ const zhHans: Messages = {
     groupObjects: '组合',
     groupObjectsHint: '将所选对象组合成一个整体移动，或取消组合。',
     groupFrames: '组合',
+    groupNoCharts: '图表无法组合。',
     ungroupFrames: '取消组合',
     alignLeft: '左对齐',
     alignCenter: '水平居中',

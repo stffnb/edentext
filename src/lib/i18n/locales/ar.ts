@@ -1019,6 +1019,7 @@ const ar: Messages = {
     groupObjects: 'تجميع',
     groupObjectsHint: 'ضم الكائنات المحددة في مجموعة واحدة تتحرك معًا، أو فك تجميع مجموعة.',
     groupFrames: 'تجميع',
+    groupNoCharts: 'لا يمكن تجميع المخططات.',
     ungroupFrames: 'فك التجميع',
     alignLeft: 'محاذاة إلى اليسار',
     alignCenter: 'محاذاة إلى الوسط',

@@ -1009,6 +1009,7 @@ const en = {
     groupObjects: 'Group',
     groupObjectsHint: 'Join the selected objects into one group that moves as a whole, or split a group up again.',
     groupFrames: 'Group',
+    groupNoCharts: "Charts can't be grouped.",
     ungroupFrames: 'Ungroup',
     alignLeft: 'Align Left',
     alignCenter: 'Align Center',

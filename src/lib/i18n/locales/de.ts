@@ -1001,6 +1001,7 @@ const de: Messages = {
     groupObjects: 'Gruppieren',
     groupObjectsHint: 'Markierte Objekte zu einer Gruppe zusammenfassen, die sich als Ganzes bewegt, oder eine Gruppe wieder auflösen.',
     groupFrames: 'Gruppieren',
+    groupNoCharts: 'Diagramme lassen sich nicht gruppieren.',
     ungroupFrames: 'Gruppierung aufheben',
     alignLeft: 'Linksbündig ausrichten',
     alignCenter: 'Horizontal zentrieren',

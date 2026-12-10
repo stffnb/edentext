@@ -2,6 +2,7 @@
   import { formatDecimal, parseDecimal } from '../../../i18n/number';
   import { formatLength, parseLength, unitSymbol, withUnit } from '../../../i18n/lengthUnit.svelte';
   import type { Editor } from '@tiptap/core';
+  import { selectionHasChart } from '../../../editor/extensions/frameGroup';
   import RibbonGroup from '../RibbonGroup.svelte';
   import RibbonButton from '../RibbonButton.svelte';
   import { anchored, clickOutside, isMenuOpen, toggleMenu, closeMenu } from '../menu.svelte';
@@ -64,6 +65,8 @@
   const arrangeAny = $derived(Object.values(canArrange).some(Boolean));
   // Group ▸ joins them into one group (frameGroup.ts), or splits the selected one up.
   const canGroup = $derived(tick >= 0 && !!editor && editor.can().groupFrames());
+  // A chart is never grouped: the entry stays hoverable, so its tooltip says why.
+  const groupHasChart = $derived(tick >= 0 && !!editor && selectionHasChart(editor.state));
   const canUngroup = $derived(tick >= 0 && !!editor && editor.can().ungroupFrames());
 
   // Only the paper DIN 5008 describes carries fold marks; App.svelte gates drawing
@@ -612,10 +615,10 @@
     {/if}
   </div>
   <div class="rb-menu-wrap" use:clickOutside={'groupObjects'}>
-    <RibbonButton variant="big" icon="groupObjects" cmd="groupObjects" label={t().image.groupObjects} title={t().image.groupObjectsHint} caret disabled={!canGroup && !canUngroup} active={isMenuOpen('groupObjects')} onclick={() => toggleMenu('groupObjects')} />
+    <RibbonButton variant="big" icon="groupObjects" cmd="groupObjects" label={t().image.groupObjects} title={t().image.groupObjectsHint} caret disabled={!canGroup && !canUngroup && !groupHasChart} active={isMenuOpen('groupObjects')} onclick={() => toggleMenu('groupObjects')} />
     {#if isMenuOpen('groupObjects')}
       <div class="ribbon-menu" use:anchored role="menu">
-        <button data-cmd="groupObjects-group" disabled={!canGroup} onclick={() => { closeMenu(); editor?.chain().groupFrames().focus().run(); }}>{t().image.groupFrames}</button>
+        <button data-cmd="groupObjects-group" disabled={!canGroup && !groupHasChart} aria-disabled={groupHasChart || undefined} title={groupHasChart ? t().image.groupNoCharts : undefined} onclick={() => { if (groupHasChart) return; closeMenu(); editor?.chain().groupFrames().focus().run(); }}>{t().image.groupFrames}</button>
         <button data-cmd="groupObjects-ungroup" disabled={!canUngroup} onclick={() => { closeMenu(); editor?.chain().ungroupFrames().focus().run(); }}>{t().image.ungroupFrames}</button>
       </div>
     {/if}

@@ -1015,6 +1015,7 @@ const pl: Messages = {
     groupObjects: 'Grupuj',
     groupObjectsHint: 'Połącz zaznaczone obiekty w grupę, która przesuwa się w całości, albo rozdziel grupę.',
     groupFrames: 'Grupuj',
+    groupNoCharts: 'Wykresów nie można grupować.',
     ungroupFrames: 'Rozgrupuj',
     alignLeft: 'Wyrównaj do lewej',
     alignCenter: 'Wyrównaj do środka',

@@ -1001,6 +1001,7 @@ const zhHant: Messages = {
     groupObjects: '群組',
     groupObjectsHint: '將所選物件組成一個群組一起移動，或取消群組。',
     groupFrames: '群組',
+    groupNoCharts: '圖表無法組成群組。',
     ungroupFrames: '取消群組',
     alignLeft: '靠左對齊',
     alignCenter: '水平置中',

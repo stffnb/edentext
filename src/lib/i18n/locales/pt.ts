@@ -999,6 +999,7 @@ const pt: Messages = {
     groupObjects: 'Agrupar',
     groupObjectsHint: 'Junta os objetos selecionados num grupo que se move como um todo, ou volta a separar um grupo.',
     groupFrames: 'Agrupar',
+    groupNoCharts: 'Não é possível agrupar gráficos.',
     ungroupFrames: 'Desagrupar',
     alignLeft: 'Alinhar à esquerda',
     alignCenter: 'Alinhar ao centro',

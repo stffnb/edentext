@@ -1000,6 +1000,7 @@ const es: Messages = {
     groupObjects: 'Agrupar',
     groupObjectsHint: 'Une los objetos seleccionados en un grupo que se mueve como un todo, o vuelve a separar un grupo.',
     groupFrames: 'Agrupar',
+    groupNoCharts: 'Los gráficos no se pueden agrupar.',
     ungroupFrames: 'Desagrupar',
     alignLeft: 'Alinear a la izquierda',
     alignCenter: 'Alinear al centro',

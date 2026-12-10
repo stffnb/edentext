@@ -1,5 +1,6 @@
 <script lang="ts">
   import SetupScopeChoice from '../SetupScopeChoice.svelte';
+  import { selectionHasChart } from '../../editor/extensions/frameGroup';
   import { pageSetup } from '../pageSetupScope.svelte';
   import { formatDecimal, parseDecimal } from '../../i18n/number';
   import { formatLength, parseLength, unitSymbol, withUnit } from '../../i18n/lengthUnit.svelte';
@@ -64,6 +65,8 @@
   const arrangeAny = $derived(Object.values(canArrange).some(Boolean));
   // Group ▸ joins them into one group (frameGroup.ts), or splits the selected one up.
   const canGroup = $derived(tick >= 0 && !!editor && editor.can().groupFrames());
+  // A chart is never grouped: the entry stays hoverable, so its tooltip says why.
+  const groupHasChart = $derived(tick >= 0 && !!editor && selectionHasChart(editor.state));
   const canUngroup = $derived(tick >= 0 && !!editor && editor.can().ungroupFrames());
 
   // Only the paper DIN 5008 describes carries fold marks; App.svelte gates drawing
@@ -414,8 +417,8 @@
       <button data-cmd={`alignObjects-${a}`} disabled={!canArrange[a]} onclick={() => { closeMenu(); editor?.chain().arrangeFrames(a).focus().run(); }}>{ARRANGE_LABEL[a]()}</button>
     {/each}
   </IslandMenu>
-  <IslandMenu id="groupObjects" icon="groupObjects" cmd="groupObjects" title={t().image.groupObjectsHint} disabled={!canGroup && !canUngroup}>
-    <button data-cmd="groupObjects-group" disabled={!canGroup} onclick={() => { closeMenu(); editor?.chain().groupFrames().focus().run(); }}>{t().image.groupFrames}</button>
+  <IslandMenu id="groupObjects" icon="groupObjects" cmd="groupObjects" title={t().image.groupObjectsHint} disabled={!canGroup && !canUngroup && !groupHasChart}>
+    <button data-cmd="groupObjects-group" disabled={!canGroup && !groupHasChart} aria-disabled={groupHasChart || undefined} title={groupHasChart ? t().image.groupNoCharts : undefined} onclick={() => { if (groupHasChart) return; closeMenu(); editor?.chain().groupFrames().focus().run(); }}>{t().image.groupFrames}</button>
     <button data-cmd="groupObjects-ungroup" disabled={!canUngroup} onclick={() => { closeMenu(); editor?.chain().ungroupFrames().focus().run(); }}>{t().image.ungroupFrames}</button>
   </IslandMenu>
   {/if}

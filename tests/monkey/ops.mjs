@@ -105,9 +105,9 @@ export const OPS_TABLE = [
   // paragraph a condition hides, a cover page in, replaced and out.
   [4, (r) => pick(r, [
     { cmd: 'insertMergeField', args: [pick(r, ['Name', 'City'])] }, { cmd: 'insertVariableField', args: ['firma'] },
-    // Conditions over declared variables only: one over an undeclared name stays the file's own field.
-    { fn: 'declared', args: ['insertConditionalText', { condition: pick(r, ['firma == "ACME"', 'n > 2']), then: 'ja', else: 'nein' }] },
-    { fn: 'declared', args: ['setHiddenParagraph', pick(r, ['n > 2', null])] }, { fn: 'variables', args: [int(r, 0, 5)] },
+    // `rest` is never declared: a save declares it empty, and the field stays the editor's.
+    { cmd: 'insertConditionalText', args: [{ condition: pick(r, ['firma == "ACME"', 'n > 2', 'rest == ""']), then: 'ja', else: 'nein' }] },
+    { cmd: 'setHiddenParagraph', args: [pick(r, ['n > 2', 'rest > 2', null])] }, { fn: 'variables', args: [int(r, 0, 5)] },
     { fn: 'mergePreview', args: [int(r, -1, 2)] }, { fn: 'cover', args: [pick(r, ['classic', 'sidebar', 'minimal', null])] },
   ])],
 ];
@@ -157,11 +157,6 @@ export function monkeyOn(page) {
         await frame();
         return true;
       },
-      declared: async (ed, cmd, arg) => {
-        const vars = (await import('/src/lib/storage/docProperties.ts')).loadDocProperties().variables ?? [];
-        if (!['firma', 'n'].every((k) => vars.some((v) => v.name === k))) await FNS.variables(ed, 3);
-        return ed.commands[cmd](arg);
-      },
       mergePreview: async (ed, at) => {
         const mm = await import('/src/lib/storage/mailMerge.svelte.ts');
         if (!mm.mailMerge.source) mm.setMergeSource({ name: 'src', fields: ['Name', 'City'], records: [{ Name: 'Ada', City: 'Köln\nOst' }, { Name: 'Zoë', City: '' }] }, ed);
@@ -186,7 +181,7 @@ export function monkeyOn(page) {
       group: async (ed) => {
         const { FrameSelection } = await import('/src/lib/editor/frameSelection.ts');
         const at = [];
-        ed.state.doc.descendants((n, pos) => { if (['image', 'textBox'].includes(n.type.name) && n.attrs.wrap === 'through') at.push(pos); return n.type.name !== 'frameGroup'; });
+        ed.state.doc.descendants((n, pos) => { if (['image', 'textBox'].includes(n.type.name) && n.attrs.wrap === 'through' && !n.attrs.chart) at.push(pos); return n.type.name !== 'frameGroup'; });
         const sel = at.length > 1 && FrameSelection.of(ed.state.doc, at.slice(0, 3));
         if (!sel) return false;
         ed.view.dispatch(ed.state.tr.setSelection(sel));
