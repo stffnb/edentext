@@ -37,7 +37,10 @@ function recipeOf(tr: Transaction): Recipe | null {
   for (let i = 0; i < tr.steps.length; i++) {
     const step = tr.steps[i], before = tr.docs[i], after: PMNode = tr.docs[i + 1] ?? tr.doc;
     if (step instanceof AddMarkStep) {
-      const old = before.nodeAt(step.from)?.marks.find((m) => m.type === step.mark.type);
+      // addMark takes the replaced mark off in a step of its own first; the delta is to that one.
+      const prev = tr.steps[i - 1];
+      const base = prev instanceof RemoveMarkStep && prev.mark.type === step.mark.type && prev.from === step.from ? tr.docs[i - 1] : before;
+      const old = base.nodeAt(step.from)?.marks.find((m) => m.type === step.mark.type);
       merge(marks, step.mark.type.name, old ? delta(old.attrs, step.mark.attrs) : { ...step.mark.attrs });
     } else if (step instanceof RemoveMarkStep) removed.add(step.mark.type.name);
     else if (step instanceof AttrStep) {
