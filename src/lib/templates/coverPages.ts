@@ -62,7 +62,7 @@ function pageRect(g: CoverGeometry, x: number, y: number, w: number, h: number, 
   return {
     type: 'textBox',
     attrs: {
-      width: w * PX_PER_CM, height: h * PX_PER_CM, fixedHeight: true,
+      width: Math.round(w * PX_PER_CM), height: Math.round(h * PX_PER_CM), fixedHeight: true,
       wrap: 'through', inFront: false, wrapFromPage: true,
       wrapOffset: x - g.margins.left, wrapOffsetY: y,
       strokeColor: null, fillColor: null, ...look,
@@ -98,7 +98,8 @@ export function buildCover(design: CoverDesign, g: CoverGeometry = A4_GEOMETRY):
     ];
     case 'sidebar': {
       const bar = Math.min(6, g.w * 0.28);
-      const indent = Math.max(0, bar + 1 - g.margins.left);
+      // On the 0.01 cm grid every stored indent uses (see clampIndent in indent.ts).
+      const indent = Math.round(Math.max(0, bar + 1 - g.margins.left) * 100) / 100;
       return [
         P({ indent, spaceBefore: v(20) }, pageRect(g, 0, 0, bar, g.h, { fillColor: TEAL }),
           PLH(L.organisation, ...run(sans(11, TEAL), true))),
@@ -132,7 +133,7 @@ export function buildCover(design: CoverDesign, g: CoverGeometry = A4_GEOMETRY):
       const h = Math.min(11, bodyH * 0.42);
       const picture: N = {
         type: 'textBox',
-        attrs: { width: w * PX_PER_CM, height: h * PX_PER_CM, fixedHeight: true, fillColor: '#E7EAEE', strokeColor: null, textVAlign: 'middle' },
+        attrs: { width: Math.round(w * PX_PER_CM), height: Math.round(h * PX_PER_CM), fixedHeight: true, fillColor: '#E7EAEE', strokeColor: null, textVAlign: 'middle' },
         content: [P({ textAlign: 'center' }, PLH(L.picture, ...run(sans(12, GREY))))],
       };
       return [
