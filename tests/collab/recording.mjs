@@ -104,6 +104,33 @@ try {
   await b.waitForTimeout(1000);
   check(!(await marks(a)).includes('Plain') && (await text(a)).includes('Plain.'), `typing is plain again (${await marks(a)})`);
 
+  // Restrict Editing is the document's too: every writer enforces it, undo and a late joiner included.
+  const ER = '/src/lib/storage/editRestriction.svelte.ts';
+  const mode = (page) => page.evaluate(async (u) => (await import(u)).restrictionMode() ?? 'none', ER);
+  const restrict = (page, r) => page.evaluate(async ([u, x]) => (await import(u)).setEditRestriction(x), [ER, r]);
+  const modes = async (pages, want) => { let got = []; await until(async () => { got = await Promise.all(pages.map(mode)); return got.every((g) => g === want); }, 8000).catch(() => {}); return [got.every((g) => g === want), got.join(' ')]; };
+  await restrict(a, { mode: 'readOnly' });
+  [ok, got] = await modes([a, b, c, d], 'readOnly');
+  check(ok, `A's restriction holds for every client (${got})`);
+  const before = await text(a);
+  await b.evaluate((q) => { const ed = document.querySelector(q).editor; ed.commands.insertContentAt(1, 'Sneaky '); ed.commands.undo(); }, ED);
+  await b.waitForTimeout(1200);
+  check(await text(a) === before && await text(b) === before, `a restricted joiner's edit and undo reach nobody (${(await text(a)).slice(0, 60)})`);
+  const e = await client('Emil');
+  await e.goto(link, { waitUntil: 'load' }); await ready(e); await live(e);
+  [ok, got] = await modes([e], 'readOnly');
+  check(ok, `a late joiner comes in restricted (${got})`);
+  await restrict(b, { mode: 'forms' });
+  [ok, got] = await modes([a, d, e], 'forms');
+  check(ok, `a changed restriction reaches everyone (${got})`);
+  await restrict(c, null);
+  await c.waitForTimeout(1200);
+  check(await mode(a) === 'forms', `a reader's lifting reaches no writer (${await mode(a)})`);
+  await restrict(d, null);
+  [ok, got] = await modes([a, b, e], 'none');
+  check(ok, `lifted by one writer, it is lifted for all (${got})`);
+  await a.waitForTimeout(1500);
+
   // Idle: nothing is sent.
   const sent = (page) => page.evaluate(() => window.__collab.session.stats.sent.join());
   const s0 = [await sent(a), await sent(b)];
