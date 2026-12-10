@@ -20,7 +20,7 @@ export type ChartData = {
 export const CHART_KINDS: ChartKind[] = ['column', 'bar', 'line', 'area', 'pie'];
 // Office's default accent cycle, which a new series takes its colour from.
 export const DEFAULT_ACCENTS = ['#4472C4', '#ED7D31', '#A5A5A5', '#FFC000', '#5B9BD5', '#70AD47'];
-const MAX_ROWS = 200, MAX_SERIES = 50;
+export const MAX_ROWS = 200, MAX_SERIES = 50;
 
 /** The attribute as stored, or null for anything that is not a chart table. */
 export function asChartData(v: unknown): ChartData | null {

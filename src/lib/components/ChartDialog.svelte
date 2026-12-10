@@ -4,7 +4,7 @@
   import ColorPicker from './ColorPicker.svelte';
   import { applyChart, chartAt } from '../editor/chart';
   import { chartDataSvgUrl } from '../import/chart';
-  import { CHART_KINDS, DEFAULT_ACCENTS, sampleChart, type ChartData, type ChartKind } from '../utils/chartData';
+  import { CHART_KINDS, DEFAULT_ACCENTS, MAX_ROWS, MAX_SERIES, sampleChart, type ChartData, type ChartKind } from '../utils/chartData';
 
   // Insert ▸ Chart and Edit Chart…: type, title, legend and a small table of categories
   // (rows) by series (columns), with a live preview. `pos` is the chart being edited.
@@ -120,7 +120,7 @@
                 </div>
               </th>
             {/each}
-            <th><button class="add" onclick={addCol} title={t().chart.addSeries}>+ {t().chart.series}</button></th>
+            <th><button class="add" onclick={addCol} title={t().chart.addSeries} disabled={cols.length >= MAX_SERIES}>+ {t().chart.series}</button></th>
           </tr>
         </thead>
         <tbody>
@@ -135,7 +135,7 @@
           {/each}
         </tbody>
       </table>
-      <button class="add" onclick={addRow}>+ {t().chart.addRow}</button>
+      <button class="add" onclick={addRow} disabled={rows.length >= MAX_ROWS}>+ {t().chart.addRow}</button>
     </div>
 
     <div class="actions">
