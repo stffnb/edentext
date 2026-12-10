@@ -16,14 +16,21 @@ const CONTROL = 'contentControl';
 const isComment = (step: Step) => (step instanceof AddMarkStep || step instanceof RemoveMarkStep || step instanceof AddNodeMarkStep || step instanceof RemoveNodeMarkStep)
   && (step as unknown as { mark: { type: { name: string } } }).mark.type.name === 'comment';
 
-// A control swapped for itself with other attributes (its value), or an attribute set on one.
+// What filling in a form changes: a control's value. Its kind, items, lock and the rest stay.
+const VALUE_ATTRS = new Set(['text', 'checked', 'date']);
+const sameBut = (a: Record<string, unknown>, b: Record<string, unknown>) =>
+  [...new Set([...Object.keys(a), ...Object.keys(b)])].every((k) => VALUE_ATTRS.has(k) || JSON.stringify(a[k]) === JSON.stringify(b[k]));
+
+// A control swapped for itself with another value, or its value attribute set.
 function isControlValue(step: Step, doc: PMNode): boolean {
-  if (step instanceof AttrStep) return doc.nodeAt(step.pos)?.type.name === CONTROL;
+  if (step instanceof AttrStep) return doc.nodeAt(step.pos)?.type.name === CONTROL && VALUE_ATTRS.has(step.attr);
   if (!(step instanceof ReplaceStep)) return false;
   const { from, to, slice } = step as unknown as { from: number; to: number; slice: { openStart: number; openEnd: number; content: { childCount: number; firstChild: PMNode | null } } };
   const old = doc.nodeAt(from);
+  const next = slice.content.firstChild;
   return old?.type.name === CONTROL && to === from + old.nodeSize && slice.openStart === 0 && slice.openEnd === 0
-    && slice.content.childCount === 1 && slice.content.firstChild?.type.name === CONTROL;
+    && slice.content.childCount === 1 && next?.type === old.type && next.sameMarkup(old.type.create(next.attrs, null, old.marks))
+    && sameBut(old.attrs, next.attrs);
 }
 
 /** Whether `mode` lets this transaction through. */

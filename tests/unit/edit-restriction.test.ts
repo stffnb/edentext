@@ -197,6 +197,25 @@ describe('Restrict Editing enforcement', () => {
           if (!ed.state.doc.eq(before)) { leaked.push(name); break; }
         }
       }
+      // Every attribute of a control, through either way of setting one: under forms only
+      // its value may change (its kind, items, lock and the rest are the form's design).
+      const [ctl] = controlPositions(ed.state.doc);
+      const value = new Set(['text', 'checked', 'date']);
+      const other = (v: unknown) => typeof v === 'boolean' ? !v : typeof v === 'string' ? (v === 'dropdown' ? 'text' : 'dropdown')
+        : Array.isArray(v) ? [{ display: 'x', value: 'x' }] : { x: 1 };
+      for (const [attr, v] of Object.entries(ed.state.doc.nodeAt(ctl)!.attrs)) {
+        const tries = [
+          () => ed.view.dispatch(ed.state.tr.setNodeAttribute(ctl, attr, other(v))),
+          () => ed.commands.updateContentControl({ [attr]: other(v) }, ctl),
+        ];
+        for (const run of tries) {
+          const was = ed.state.doc;
+          run();
+          const moved = !ed.state.doc.eq(was);
+          if (moved !== (mode === 'forms' && value.has(attr))) leaked.push(`${attr}${moved ? '' : ' (refused)'}`);
+          if (moved) ed.view.dispatch(ed.state.tr.setNodeAttribute(ctl, attr, v).setMeta('editRestrictionBypass', true));
+        }
+      }
     } finally {
       setEditRestriction(null);
       ed.destroy();
