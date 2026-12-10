@@ -28,7 +28,10 @@ export function applyChart(editor: Editor, data: ChartData, pos: number | null):
     if (node?.type.name !== 'image') return false;
     const w = (node.attrs.width as number | null) ?? NEW_W, h = (node.attrs.height as number | null) ?? NEW_H;
     return editor.chain().focus().command(({ tr }) => {
-      tr.setNodeMarkup(pos, undefined, { ...node.attrs, chart: data, object: null, src: chartDataSvgUrl(data, w, h) }, node.marks);
+      // alt text that was the old title (as a new chart gets it) follows the new one
+      const old = asChartData(node.attrs.chart)?.title ?? '';
+      const alt = !node.attrs.alt || node.attrs.alt === old ? data.title : node.attrs.alt;
+      tr.setNodeMarkup(pos, undefined, { ...node.attrs, alt, chart: data, object: null, src: chartDataSvgUrl(data, w, h) }, node.marks);
       return true;
     }).run();
   }
