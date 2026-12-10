@@ -61,7 +61,7 @@ import { indexKindOf, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, leaderO
 import { citationText, isBibType } from '../editor/extensions/bibliographyEntry';
 import { isCitationStyle, rowTemplate, type CitationStyle } from '../utils/citationStyle';
 import { defaultBulletChar, isSymbolFont, symbolFontChar } from '../utils/bulletListTypes';
-import { pictureBulletBytes, pictureBulletCharOf, pictureBulletOf, pictureBulletSize } from '../utils/pictureBullet';
+import { pictureBulletCharOf, pictureBulletFile, pictureBulletOf, pictureBulletSize } from '../utils/pictureBullet';
 import { CELL_FORMAT_SPECS, currencyParts, datePattern, isCellFormat, parseCellValue, type CellFormat } from '../utils/cellFormat';
 import { findFormat, renderFormat, odfNumberStyle, toDateValue, localeTag, DEFAULT_DATE_FORMAT, DEFAULT_TIME_FORMAT, type DtFormat } from '../utils/dateTime';
 import { parseLatex } from '../math/latex';
@@ -4221,19 +4221,20 @@ function applyCellBlocks(odtBytes: Uint8Array, cellBlocks: CellBlock[][]): Uint8
 const PICTURE_BULLET_LEVEL = /<text:list-level-style-bullet\b([^>]*?)\stext:bullet-char="([\u{F0000}-\u{FFFFD}])"[^>]*?(?:\/>|>([\s\S]*?)<\/text:list-level-style-bullet>)/gu;
 function applyPictureBulletsOdf(odtBytes: Uint8Array): Uint8Array {
   const files = unzipSync(odtBytes);
-  const parts = new Map<string, string>();
+  const parts = new Map<string, { path: string; mime: string }>();
   let changed = false;
   for (const name of ['content.xml', 'styles.xml']) {
     const xml = files[name] && strFromU8(files[name]);
     if (!xml || !/text:bullet-char="[\u{F0000}-\u{FFFFD}]"/u.test(xml)) continue;
     files[name] = strToU8(xml.replace(PICTURE_BULLET_LEVEL, (whole, attrs: string, ch: string, inner = '') => {
       const pic = pictureBulletOf(ch);
-      const data = pic && pictureBulletBytes(pic.src);
+      const data = pic && pictureBulletFile(pic, 'odt');
       if (!pic || !data) return whole.replace(/text:bullet-char="[^"]*"/, 'text:bullet-char="•"');
-      let path = parts.get(pic.src);
+      const key = `${pic.src}|${pic.original ?? ''}`;
+      let path = parts.get(key)?.path;
       if (!path) {
         path = `Pictures/edenBullet${parts.size + 1}.${data.ext}`;
-        parts.set(pic.src, path);
+        parts.set(key, { path, mime: data.mime });
         files[path] = data.bytes as Uint8Array<ArrayBuffer>;
       }
       const level = /text:level="\d+"/.exec(attrs)?.[0] ?? 'text:level="1"';
@@ -4251,7 +4252,7 @@ function applyPictureBulletsOdf(odtBytes: Uint8Array): Uint8Array {
   if (!changed) return odtBytes;
   const manifest = files['META-INF/manifest.xml'];
   if (manifest) {
-    const entries = [...parts].map(([src, path]) => `<manifest:file-entry manifest:full-path="${path}" manifest:media-type="${pictureBulletBytes(src)!.mime}"/>`).join('');
+    const entries = [...parts.values()].map(({ path, mime }) => `<manifest:file-entry manifest:full-path="${path}" manifest:media-type="${mime}"/>`).join('');
     files['META-INF/manifest.xml'] = strToU8(strFromU8(manifest).replace('</manifest:manifest>', `${entries}</manifest:manifest>`));
   }
   return rezipOdt(files);
@@ -4409,7 +4410,9 @@ function applyWatermarkOdf(odtBytes: Uint8Array, wm: Watermark | null): Uint8Arr
 // text, a washout as the `watermark` colour mode.
 const PICTURE_MARK_NAME = 'WordPictureWatermark';
 function applyPictureMarkOdf(odtBytes: Uint8Array, pic: PictureMark | null | undefined): Uint8Array {
-  const m = pic && /^data:(image\/[a-z+]+);base64,(.*)$/i.exec(pic.src);
+  // The file's own metafile where it kept one, else the picture shown.
+  const kept = pic ? keptPictureFor(pic, 'odt') : null;
+  const m = pic && (kept ? [pic.src, kept.mime] : /^data:(image\/[a-z+]+);base64,(.*)$/i.exec(pic.src));
   if (!pic || !m) return odtBytes;
   const files = unzipSync(odtBytes);
   const stylesBytes = files['styles.xml'];
@@ -4419,9 +4422,9 @@ function applyPictureMarkOdf(odtBytes: Uint8Array, pic: PictureMark | null | und
   const areaH = (num('fo:page-height') || 29.7) - num('fo:margin-top') - num('fo:margin-bottom');
   const pt = (cm: number) => (cm / 2.54) * 72, cm = (v: number) => `${Math.round((v / 72) * 2.54 * 1000) / 1000}cm`;
   const size = pictureMarkSize(pic, pt(Math.max(1, lengthOfPageLayout(styles))), pt(Math.max(1, areaH)));
-  const ext = m[1].toLowerCase() === 'image/jpeg' ? 'jpg' : m[1].toLowerCase().slice(6).replace('+xml', '');
+  const ext = kept?.ext ?? (m[1].toLowerCase() === 'image/jpeg' ? 'jpg' : m[1].toLowerCase().slice(6).replace('+xml', ''));
   const path = `Pictures/edenPictureMark.${ext}`;
-  files[path] = Uint8Array.from(atob(m[2]), (c) => c.charCodeAt(0));
+  files[path] = kept?.bytes ?? Uint8Array.from(atob(m[2]), (c) => c.charCodeAt(0));
   const manifest = files['META-INF/manifest.xml'];
   if (manifest) {
     files['META-INF/manifest.xml'] = strToU8(strFromU8(manifest).replace('</manifest:manifest>',

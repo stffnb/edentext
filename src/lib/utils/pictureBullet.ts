@@ -1,8 +1,11 @@
 // Picture bullets: a bullet list's `bulletImage` attr, `{ src, width, height }` with a
 // data-URL src and the size in pt (0 = none given: the editor draws it at the font size,
 // the exports at FALLBACK_PT). ODF writes text:list-level-style-image, DOCX w:numPicBullet.
+// `original` is the file's own metafile behind a converted `src` (`keptPictureOf`).
 
-export type PictureBullet = { src: string; width: number; height: number };
+import { keptPictureFor } from '../import/imageFormats';
+
+export type PictureBullet = { src: string; width: number; height: number; original?: string };
 
 // Neither format has a size-less picture bullet; 12pt is the body's default font size.
 export const PICTURE_BULLET_FALLBACK_PT = 12;
@@ -12,7 +15,8 @@ export function pictureBulletAttr(raw: unknown): PictureBullet | null {
   const r = raw as Record<string, unknown>;
   if (typeof r.src !== 'string' || !/^data:image\/[a-z0-9.+-]+[;,]/i.test(r.src)) return null;
   const pt = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v * 10) / 10 : 0);
-  return { src: r.src, width: pt(r.width), height: pt(r.height) };
+  const original = typeof r.original === 'string' && /^data:[^;,]+;base64,/.test(r.original) ? { original: r.original } : {};
+  return { src: r.src, width: pt(r.width), height: pt(r.height), ...original };
 }
 
 // Both exports thread a level's marker through as one char; a picture bullet rides as a
@@ -22,7 +26,7 @@ const byChar = new Map<string, PictureBullet>();
 const PUA_BASE = 0xf0000;
 
 export function pictureBulletChar(pic: PictureBullet): string {
-  const key = `${pic.width}|${pic.height}|${pic.src}`;
+  const key = `${pic.width}|${pic.height}|${pic.src}|${pic.original ?? ''}`;
   let ch = byKey.get(key);
   if (!ch) {
     ch = String.fromCodePoint(PUA_BASE + byKey.size);
@@ -44,18 +48,27 @@ export function pictureBulletCharOf(attrs: Record<string, unknown> | null | unde
 
 // The decoded bytes of a data URL, with the file extension its MIME type maps to.
 export function pictureBulletBytes(src: string): { bytes: Uint8Array; mime: string; ext: string } | null {
-  const m = /^data:(image\/[a-z0-9.+-]+)(;base64)?,([\s\S]*)$/i.exec(src);
+  const m = /^data:(image\/[a-z0-9.+-]+)((?:;[^;,]*)*),([\s\S]*)$/i.exec(src);
   if (!m) return null;
   const mime = m[1].toLowerCase();
   let bytes: Uint8Array;
   try {
-    bytes = m[2] ? Uint8Array.from(atob(m[3]), (c) => c.charCodeAt(0)) : new TextEncoder().encode(decodeURIComponent(m[3]));
+    bytes = /;base64$/i.test(m[2]) ? Uint8Array.from(atob(m[3]), (c) => c.charCodeAt(0)) : new TextEncoder().encode(decodeURIComponent(m[3]));
   } catch {
     return null;
   }
   const sub = mime.slice(6);
   const ext = sub === 'jpeg' ? 'jpg' : sub === 'svg+xml' ? 'svg' : sub.replace(/^x-/, '');
   return bytes.length ? { bytes, mime, ext } : null;
+}
+
+// The picture file `format` writes for a bullet: its kept metafile where that format reads
+// it, else what it shows; DOCX reads no SVG bullet (the export rasterizes one beforehand).
+export function pictureBulletFile(pic: PictureBullet, format: 'docx' | 'odt'): { bytes: Uint8Array; mime: string; ext: string } | null {
+  const kept = keptPictureFor(pic, format);
+  if (kept) return kept;
+  const data = pictureBulletBytes(pic.src);
+  return data && !(format === 'docx' && data.ext === 'svg') ? data : null;
 }
 
 // Size in pt to write for a picture bullet: its own, a missing side the other one, else

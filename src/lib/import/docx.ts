@@ -474,7 +474,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     margins: withMirror(first.margins ?? sect.margins, mirrored),
     rtl: sectPrRtl(finalSectPr),
     decor: docxPageDecor(docDoc, finalSectPr, files,
-      shownHeaderParts([...groups.map((g) => g.sectPr), finalSectPr], ctx, oddEven)),
+      shownHeaderParts([...groups.map((g) => g.sectPr), finalSectPr], ctx, oddEven), convertedImages),
     lineNumbering: docxLineNumbering(finalSectPr),
     // The first section's, as the margins and the paper are.
     lineGrid: docxLineGrid(groups[0]?.sectPr ?? finalSectPr),
@@ -1361,13 +1361,16 @@ function docxPictureBullets(ctx: Ctx): Map<string, PictureBullet> {
     const data = all.find((e) => e.localName === 'imagedata' || e.localName === 'blip');
     const rid = data && (data.getAttributeNS(R, 'id') || data.getAttributeNS(R, 'embed'));
     const rel = rid ? rels.get(rid) : undefined;
-    const src = rel && !rel.external ? loadImageDataUrl(`word/${rel.target.replace(/^\/+/, '')}`, ctx) : null;
+    const path = rel && !rel.external ? `word/${rel.target.replace(/^\/+/, '')}` : null;
+    // A metafile keeps its own bytes; one that cannot be drawn shows as a placeholder.
+    const original = path ? keptPictureOf(ctx.files[path], path) : null;
+    const src = (path && loadImageDataUrl(path, ctx)) || (original && placeholderImage('', 16, 16));
     if (id == null || !src) continue;
     const style = all.find((e) => e.localName === 'shape')?.getAttribute('style') ?? '';
     const vml = (k: string) => lengthToPt(vmlProp(style, k));
     const extent = all.find((e) => e.localName === 'extent');
     const emu = (k: string) => (extent ? Number(extent.getAttribute(k)) / 12700 || null : null);
-    const pic = pictureBulletAttr({ src, width: vml('width') ?? emu('cx'), height: vml('height') ?? emu('cy') });
+    const pic = pictureBulletAttr({ src, original, width: vml('width') ?? emu('cx'), height: vml('height') ?? emu('cy') });
     if (pic) out.set(id, pic);
   }
   return out;
@@ -5501,7 +5504,7 @@ function closingSectPr(el: Element): Element | null {
 // section, and the watermark as a VML fontwork shape in a header part — the same three
 // places LibreOffice writes them (probed).
 function docxPageDecor(
-  docDoc: Document, sectPr: Element | null, files: Record<string, Uint8Array>, headers: Set<string>,
+  docDoc: Document, sectPr: Element | null, files: Record<string, Uint8Array>, headers: Set<string>, converted: ConvertedImages,
 ): PageDecor {
   const bg = fc(docDoc.documentElement, 'background')?.getAttributeNS(W, 'color');
   const borders = fc(sectPr, 'pgBorders');
@@ -5518,7 +5521,7 @@ function docxPageDecor(
           paddingCm: Math.round(((intAttr(top, W, 'space') ?? 0) / 72) * 2.54 * 100) / 100 }
       : null,
     watermark: docxWatermark(files, headers),
-    picture: docxPictureMark(files, headers),
+    picture: docxPictureMark(files, headers, converted),
   });
 }
 
@@ -5526,7 +5529,7 @@ function docxPageDecor(
 // part, read at 100 % of the size it was drawn at (the shape's style).
 const PICTURE_MARK_NAME = 'WordPictureWatermark';
 const VML_UNIT_PT: Record<string, number> = { pt: 1, in: 72, cm: 72 / 2.54, mm: 72 / 25.4, px: 0.75 };
-function docxPictureMark(files: Record<string, Uint8Array>, headers: Set<string>): unknown {
+function docxPictureMark(files: Record<string, Uint8Array>, headers: Set<string>, converted: ConvertedImages): unknown {
   for (const path of headers) {
     if (!files[path]) continue;
     const xml = strFromU8(files[path]);
@@ -5538,14 +5541,17 @@ function docxPictureMark(files: Record<string, Uint8Array>, headers: Set<string>
     const rel = rid && rels ? Array.from(strFromU8(rels).matchAll(/<Relationship\b[^>]*>/g)).find((r) => r[0].includes(`Id="${rid}"`))?.[0] : null;
     const target = rel ? /\bTarget="([^"]+)"/.exec(rel)?.[1] : null;
     const media = target ? (target.startsWith('/') ? target.slice(1) : `word/${target}`) : null;
-    const src = media && files[media] ? imageDataUrl(files[media], media) : null;
-    if (!src) continue;
     const style = /\bstyle="([^"]*)"/.exec(shape)?.[1] ?? '';
     const pt = (key: string) => {
       const m = new RegExp(`(?:^|;)\\s*${key}:\\s*([\\d.]+)(pt|in|cm|mm|px)?`).exec(style);
       return m ? parseFloat(m[1]) * (VML_UNIT_PT[m[2] ?? 'pt'] ?? 1) : 0;
     };
-    return { src, widthPt: pt('width'), heightPt: pt('height'), scale: 100, washout: /\bgain="/.test(shape) && /\bblacklevel="/.test(shape) };
+    // A metafile shows decoded, or as a placeholder, and keeps its own bytes for the save.
+    const original = media ? keptPictureOf(files[media], media) : null;
+    const src = (media && (converted.get(media) ?? (files[media] && imageDataUrl(files[media], media))))
+      || (original && placeholderImage('Image', pt('width') / 0.75, pt('height') / 0.75));
+    if (!src) continue;
+    return { src, original, widthPt: pt('width'), heightPt: pt('height'), scale: 100, washout: /\bgain="/.test(shape) && /\bblacklevel="/.test(shape) };
   }
   return null;
 }

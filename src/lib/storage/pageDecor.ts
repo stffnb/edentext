@@ -28,8 +28,9 @@ export type Watermark = {
 
 // Word's picture watermark (Design ▸ Watermark ▸ Picture): centred on the text area behind
 // the text of every page. `widthPt`/`heightPt` are its size at 100 %; `scale` is a percent of
-// that, 0 being Word's Auto (as large as fits the text area). `washout` pales it.
-export type PictureMark = { src: string; widthPt: number; heightPt: number; scale: number; washout: boolean };
+// that, 0 being Word's Auto (as large as fits the text area). `washout` pales it. `original`
+// is the file's own metafile behind a converted `src` (`keptPictureOf`), written back on save.
+export type PictureMark = { src: string; widthPt: number; heightPt: number; scale: number; washout: boolean; original?: string };
 
 export type PageDecor = {
   background: string | null;
@@ -99,6 +100,7 @@ function readPicture(raw: unknown): PictureMark | null {
     // To 0.1pt: a size read back through ODF's cm comes within a hundredth of a point.
     src: p.src, widthPt: Math.round(clamp(w, 1, 5000) * 10) / 10, heightPt: Math.round(clamp(h, 1, 5000) * 10) / 10,
     scale: Math.round(clamp(Number(p.scale) || 0, 0, 500)), washout: p.washout === true,
+    ...(typeof p.original === 'string' && /^data:[^;,]+;base64,/.test(p.original) ? { original: p.original } : {}),
   };
 }
 

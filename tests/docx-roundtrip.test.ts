@@ -1887,14 +1887,21 @@ describe('the look a document carries', () => {
   // A metafile is imported as an SVG; a letterhead logo in a header must survive the save.
   it('writes an SVG picture as a raster wherever it sits: body, header, a section footer', async () => {
     const img = (w: number) => para([{ type: 'image', attrs: { src: SVG, width: w, height: 8 } }]);
-    const doc = { type: 'doc', content: [img(8)] } as any;
+    // A picture bullet and a picture watermark too; the editor's own SVG is charset-encoded.
+    const svg = `data:image/svg+xml;charset=utf-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>')}`;
+    const list = { type: 'bulletList', attrs: { bulletImage: { src: svg, width: 9, height: 9 } }, content: [{ type: 'listItem', content: [para([{ type: 'text', text: 'i' }])] }] };
+    const doc = { type: 'doc', content: [img(8), list] } as any;
     const hf = {
       header: { type: 'doc', content: [img(9)] }, footer: null, pageCount: 1,
       sections: [{ header: { type: 'doc', content: [img(9)] }, footer: { type: 'doc', content: [img(10)] } }],
     } as any;
+    const decor = { background: null, border: null, watermark: null, picture: { src: svg, widthPt: 60, heightPt: 60, scale: 100, washout: false } };
+    const rest = [undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, decor] as const;
     canvas.png = PNG;
-    const files = unzipSync(await buildDocx(doc, undefined, undefined, hf)).valueOf() as Record<string, Uint8Array>;
+    const files = unzipSync(await buildDocx(doc, undefined, undefined, hf, ...rest)).valueOf() as Record<string, Uint8Array>;
     canvas.png = null;
+    expect(strFromU8(files['word/numbering.xml'])).toContain('<w:numPicBullet');
+    expect(files['word/media/edenPictureMark.png']).toBeDefined();
     const xmlOf = (re: RegExp) => Object.keys(files).filter((k) => re.test(k)).map((k) => strFromU8(files[k])).join('');
     for (const part of [/^word\/document\.xml$/, /^word\/header\d+\.xml$/, /^word\/footer\d+\.xml$/]) {
       expect(xmlOf(part)).toMatch(/<a:blip r:embed=/);
@@ -1918,17 +1925,30 @@ describe('the look a document carries', () => {
     const W_ATTRS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
     for (const draws of [true, false]) {
       const media = { 'word/media/a.wmf': wmf(draws), 'word/media/b.wmf': wmf(draws), 'word/media/h.wmf': wmf(draws) };
-      const bytes = docxOf(`<w:p><w:r>${pic('rIdA')}</w:r><w:r>${box}</w:r></w:p><w:sectPr><w:headerReference w:type="default" r:id="rIdH"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="567" w:footer="567"/></w:sectPr>`, { files: {
-        ...media,
+      // A picture bullet and a picture watermark beside them, each a metafile too.
+      const vml = (id: string, rid: string) => `<w:pict><v:shape id="${id}" style="width:9pt;height:9pt"><v:imagedata r:id="${rid}"/></v:shape></w:pict>`;
+      const numbering = `<w:numPicBullet w:numPicBulletId="0">${vml('_x0000_i1025', 'rIdP')}</w:numPicBullet><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/><w:lvlText w:val="•"/><w:lvlPicBulletId w:val="0"/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>`;
+      const item = '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>item</w:t></w:r></w:p>';
+      const bytes = docxOf(`<w:p><w:r>${pic('rIdA')}</w:r><w:r>${box}</w:r></w:p>${item}<w:sectPr><w:headerReference w:type="default" r:id="rIdH"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="567" w:footer="567"/></w:sectPr>`, { numbering, files: {
+        ...media, 'word/media/p.wmf': wmf(draws), 'word/media/w.wmf': wmf(draws),
         'word/_rels/document.xml.rels': rels(rel('rIdA', 'media/a.wmf') + rel('rIdB', 'media/b.wmf') + rel('rIdH', 'header1.xml', 'header')),
-        'word/header1.xml': `<?xml version="1.0"?><w:hdr ${W_ATTRS}><w:p><w:r>${pic('rId1')}</w:r></w:p></w:hdr>`,
-        'word/_rels/header1.xml.rels': rels(rel('rId1', 'media/h.wmf')),
+        'word/header1.xml': `<?xml version="1.0"?><w:hdr ${W_ATTRS} xmlns:v="urn:schemas-microsoft-com:vml"><w:p><w:r>${pic('rId1')}</w:r><w:r>${vml('WordPictureWatermark1', 'rIdW')}</w:r></w:p></w:hdr>`,
+        'word/_rels/header1.xml.rels': rels(rel('rId1', 'media/h.wmf') + rel('rIdW', 'media/w.wmf')),
+        'word/_rels/numbering.xml.rels': rels(rel('rIdP', 'media/p.wmf')),
       } });
       const res = importDocx(bytes, await convertUnsupportedImages(bytes)) as any;
       const images = [...walk(res.content, 'image'), ...walk(res.header, 'image')];
       expect(images.map((i) => i.attrs.src.startsWith('data:image/svg+xml'))).toEqual([true, true, true]);
+      const bullet = walk(res.content, 'bulletList')[0].attrs.bulletImage;
+      for (const kept of [bullet, res.decor.picture]) {
+        expect(kept.src).toMatch(/^data:image\/svg\+xml/);
+        expect(kept.original).toMatch(/^data:image\/x-wmf;base64,/);
+      }
       const hf = { header: res.header, footer: null, pageCount: 1 } as any;
-      const files = unzipSync(await buildDocx(res.content, undefined, undefined, hf));
+      const rest = [undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, res.decor] as const;
+      const files = unzipSync(await buildDocx(res.content, undefined, undefined, hf, ...rest));
+      expect(files['word/media/edenBullet1.wmf']).toEqual(wmf(draws));
+      expect(files['word/media/edenPictureMark.wmf']).toEqual(wmf(draws));
       const blips = Object.keys(files).filter((k) => /^word\/(document|header\d+)\.xml$/.test(k)).flatMap((part) => {
         const relXml = strFromU8(files[part.replace(/^word\/(.*)$/, 'word/_rels/$1.rels')]);
         return [...strFromU8(files[part]).matchAll(/<a:blip r:embed="([^"]+)"/g)].map((m) => new RegExp(`Id="${m[1]}"[^>]*Target="([^"]+)"`).exec(relXml)?.[1]);
@@ -1938,12 +1958,14 @@ describe('the look a document carries', () => {
       expect(Object.keys(files).filter((k) => k.startsWith('word/media/')).every((k) => k.endsWith('.wmf'))).toBe(true);
       expect(strFromU8(files['[Content_Types].xml'])).toContain('Extension="wmf" ContentType="image/x-wmf"');
       // ODT gets the same bytes, and reads them back as a kept picture again.
-      const odt = await buildOdt(res.content, undefined, undefined, hf);
+      const odt = await buildOdt(res.content, undefined, undefined, hf, ...rest);
       const pictures = Object.entries(unzipSync(odt)).filter(([k]) => k.startsWith('Pictures/'));
-      expect(pictures).toHaveLength(3);
+      expect(pictures).toHaveLength(5);
       for (const [k, data] of pictures) { expect(k).toMatch(/\.wmf$/); expect(data).toEqual(wmf(draws)); }
       const back = importOdt(odt) as any;
       expect([...walk(back.content, 'image'), ...walk(back.header, 'image')].every((i) => typeof i.attrs.original === 'string')).toBe(true);
+      expect(walk(back.content, 'bulletList')[0].attrs.bulletImage.original).toBe(bullet.original);
+      expect(back.decor.picture.original).toBe(res.decor.picture.original);
     }
   });
 });

@@ -25,4 +25,9 @@ A picture shown converted or as a placeholder keeps the file's own bytes on its 
 writes them back wherever the picture sits (body, header, footer, note, text box, group) in
 a format that reads them (`keptPictureFor`); DOCX swaps them under the stand-in's blip after
 packing (`applyKeptPicturesDocx`). Replacing the picture drops them; a copy through the
-clipboard does not carry them. Picture bullets and a picture watermark do not keep them.
+clipboard does not carry them. A picture bullet (`PictureBullet.original`) and a picture
+watermark (`PictureMark.original`) keep them the same way and go out as `w:numPicBullet` /
+`text:list-level-style-image` and the watermark's picture; an undrawable one shows as a
+placeholder. A DOCX export draws an SVG bullet or watermark without kept bytes to PNG,
+as it does a picture; ODT writes the SVG. The editor has no picture page, paragraph,
+cell or shape fill, so no other place holds a picture.

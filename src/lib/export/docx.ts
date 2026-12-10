@@ -63,7 +63,7 @@ import { effectiveOrderedDefAt, numAffixes, formatOrdinal, childCycle, orderedTy
 import { clampListLevels, DOCX_LIST_LEVELS, effectiveListLevel, listStyleMarginCm, listStyleOverridden, type ListStyle as ListStyleDef } from '../styles/listStyles';
 import { outlineIsEmpty, type OutlineNumbering } from '../styles/outlineNumbering';
 import { defaultBulletChar, isSymbolFont, symbolFontChar } from '../utils/bulletListTypes';
-import { pictureBulletBytes, pictureBulletCharOf, pictureBulletOf, pictureBulletSize } from '../utils/pictureBullet';
+import { pictureBulletAttr, pictureBulletCharOf, pictureBulletFile, pictureBulletOf, pictureBulletSize } from '../utils/pictureBullet';
 import { bakeCase, bakeZonesCase } from './bakeCase';
 import { DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedSetting, orderedCompat } from '../storage/docxCompat';
 import { atLeastPt, exactPt } from '../utils/lineSpacing';
@@ -1447,8 +1447,23 @@ async function rasterizeSvgImages(node: TiptapNode): Promise<TiptapNode> {
     const png = await svgToPngDataUrl(node.attrs.src as string, w, h);
     return png ? { ...node, attrs: { ...node.attrs, src: png } } : node;
   }
+  // A picture bullet likewise, at the size it is written at.
+  const pic = node.type === 'bulletList' ? pictureBulletAttr(node.attrs?.bulletImage) : null;
+  if (pic && isSvgDataUrl(pic.src) && !keptPictureFor(pic, 'docx')) {
+    const { w, h } = pictureBulletSize(pic);
+    const png = await svgToPngDataUrl(pic.src, w / 0.75, h / 0.75);
+    if (png) node = { ...node, attrs: { ...node.attrs, bulletImage: { ...pic, src: png } } };
+  }
   if (!node.content?.length) return node;
   return { ...node, content: await Promise.all(node.content.map(rasterizeSvgImages)) };
+}
+
+// A picture watermark shown as an SVG goes out as PNG too, unless it keeps its metafile.
+async function rasterizePictureMark(decor: PageDecor): Promise<PageDecor> {
+  const pic = decor.picture;
+  if (!pic || !isSvgDataUrl(pic.src) || keptPictureFor(pic, 'docx')) return decor;
+  const png = await svgToPngDataUrl(pic.src, pic.widthPt / 0.75, pic.heightPt / 0.75);
+  return png ? { ...decor, picture: { ...pic, src: png } } : decor;
 }
 
 // The same for every header and footer, of every section: a letterhead logo is often a
@@ -3480,12 +3495,12 @@ function applyPictureBulletsDocx(bytes: Uint8Array): Uint8Array {
   const round = (v: number) => Math.round(v * 10) / 10;
   let xml = numbering.replace(PICTURE_BULLET_TEXT, (whole, ch: string) => {
     const pic = pictureBulletOf(ch);
-    const data = pic && pictureBulletBytes(pic.src);
+    const data = pic && pictureBulletFile(pic, 'docx');
     if (!pic || !data) return '<w:lvlText w:val="•"/>';
-    let id = ids.get(pic.src + '|' + pic.width + '|' + pic.height);
+    let id = ids.get(ch);
     if (id == null) {
       id = ids.size;
-      ids.set(pic.src + '|' + pic.width + '|' + pic.height, id);
+      ids.set(ch, id);
       const media = `media/edenBullet${id + 1}.${data.ext}`;
       files[`word/${media}`] = data.bytes as Uint8Array<ArrayBuffer>;
       const rid = `rIdEdenBullet${id + 1}`;
@@ -3526,16 +3541,14 @@ function applyPictureBulletsDocx(bytes: Uint8Array): Uint8Array {
 // centred on the margins behind the text; a washout is gain 0.3 over black level 0.35.
 const PICTURE_MARK_NAME = 'WordPictureWatermark';
 function addPictureMarkDocx(files: Record<string, Uint8Array>, pic: PictureMark, widthPt: number, heightPt: number): void {
-  const m = /^data:image\/([a-z+]+);base64,(.*)$/i.exec(pic.src);
-  if (!m) return;
-  const ext = m[1].toLowerCase() === 'jpeg' ? 'jpg' : m[1].toLowerCase().replace('+xml', '');
+  // The file's own metafile where it kept one, else the picture shown.
+  const kept = keptPictureFor(pic, 'docx');
+  const m = kept ? null : /^data:image\/([a-z+]+);base64,(.*)$/i.exec(pic.src);
+  if (!kept && !m) return;
+  const ext = kept?.ext ?? (m![1].toLowerCase() === 'jpeg' ? 'jpg' : m![1].toLowerCase().replace('+xml', ''));
   const media = `media/edenPictureMark.${ext}`;
-  files[`word/${media}`] = Uint8Array.from(atob(m[2]), (c) => c.charCodeAt(0));
-  const types = files['[Content_Types].xml'] ? strFromU8(files['[Content_Types].xml']) : '';
-  if (types && !new RegExp(`Extension="${ext}"`, 'i').test(types)) {
-    files['[Content_Types].xml'] = strToU8(types.replace('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">',
-      (open) => `${open}<Default Extension="${ext}" ContentType="image/${m[1].toLowerCase()}"/>`));
-  }
+  files[`word/${media}`] = kept?.bytes ?? Uint8Array.from(atob(m![2]), (c) => c.charCodeAt(0));
+  ensureImageType(files, ext, kept?.mime ?? `image/${m![1].toLowerCase()}`);
   const size = pictureMarkSize(pic, widthPt, heightPt);
   const round = (v: number) => Math.round(v * 10) / 10;
   const shape = (rid: string, n: number) => '<w:pict>'
@@ -5050,6 +5063,7 @@ export async function buildDocx(
   // Before the walk: every picture the file can hold has to be a raster by then, and
   // rasterizing is async where the emitters that place them are not.
   docJson = await rasterizeSvgImages(docJson);
+  decor = await rasterizePictureMark(decor);
   if (hf) hf = await rasterizeZoneImages(hf);
   exportSheet = styles;
   exportPageRtl = rtl;

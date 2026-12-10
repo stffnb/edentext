@@ -287,14 +287,14 @@ function withPictureMark(decor: PageDecor, stylesDoc: Document | null, resolver:
   const masters = stylesDoc?.getElementsByTagNameNS(NS.style, 'master-page') ?? [];
   for (const master of Array.from(masters)) {
     const frame = Array.from(master.getElementsByTagNameNS(NS.draw, 'frame')).find(pictureMarkFrame);
-    const href = frame?.getElementsByTagNameNS(NS.draw, 'image')[0]?.getAttributeNS(NS.xlink, 'href');
-    const src = href ? loadImageDataUrl(href.replace(/^\.\//, ''), ctx) : null;
+    const href = frame?.getElementsByTagNameNS(NS.draw, 'image')[0]?.getAttributeNS(NS.xlink, 'href')?.replace(/^\.\//, '');
+    const widthPt = lengthToPt(frame?.getAttributeNS(NS.svg, 'width')) ?? 0, heightPt = lengthToPt(frame?.getAttributeNS(NS.svg, 'height')) ?? 0;
+    // A metafile shows decoded, or as a placeholder, and keeps its own bytes for the save.
+    const original = href ? keptPictureOf(ctx.files[href], href) : null;
+    const src = (href && loadImageDataUrl(href, ctx)) || (original && placeholderImage('Image', widthPt / 0.75, heightPt / 0.75));
     if (!frame || !src) continue;
     const mode = resolver.graphicProps(frame.getAttributeNS(NS.draw, 'style-name'))['draw:color-mode'];
-    return normalizePageDecor({ ...decor, picture: {
-      src, scale: 100, washout: mode === 'watermark',
-      widthPt: lengthToPt(frame.getAttributeNS(NS.svg, 'width')) ?? 0, heightPt: lengthToPt(frame.getAttributeNS(NS.svg, 'height')) ?? 0,
-    } });
+    return normalizePageDecor({ ...decor, picture: { src, original, scale: 100, washout: mode === 'watermark', widthPt, heightPt } });
   }
   return decor;
 }
@@ -4571,11 +4571,13 @@ function listLevelFontName(levelDef: Element | null, resolver?: StyleResolver): 
 // A text:list-level-style-image's picture and its size (fo:width/fo:height in the level's
 // properties), or null when the picture is missing or unreadable.
 function odfPictureBullet(def: Element, ctx: Ctx): PictureBullet | null {
-  const href = def.getAttributeNS(NS.xlink, 'href');
-  const src = href ? loadImageDataUrl(href.replace(/^\.\//, ''), ctx) : null;
+  const href = def.getAttributeNS(NS.xlink, 'href')?.replace(/^\.\//, '');
+  // A metafile keeps its own bytes; one that cannot be drawn shows as a placeholder.
+  const original = href ? keptPictureOf(ctx.files[href], href) : null;
+  const src = (href && loadImageDataUrl(href, ctx)) || (original && placeholderImage('', 16, 16));
   const props = Array.from(def.children).find((c) => c.localName === 'list-level-properties');
   return src ? pictureBulletAttr({
-    src, width: lengthToPt(props?.getAttributeNS(NS.fo, 'width')), height: lengthToPt(props?.getAttributeNS(NS.fo, 'height')),
+    src, original, width: lengthToPt(props?.getAttributeNS(NS.fo, 'width')), height: lengthToPt(props?.getAttributeNS(NS.fo, 'height')),
   }) : null;
 }
 
