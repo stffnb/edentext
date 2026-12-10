@@ -7222,6 +7222,8 @@ function applyDocProperties(odtBytes: Uint8Array, props: DocProperties): Uint8Ar
 // carries whether a block opening a page keeps its space above, and whether every space is
 // set at half the font size, and that a row height leaves out the cells' margins
 // (tableRow.ts; LibreOffice's MinRowHeightInclBorder, whose ODF default counts them in).
+// ContinuousEndnotes runs the endnotes on straight after the text, as the editor and Word do;
+// without it LibreOffice starts them on a page of their own.
 // AddExternalLeading sets lines at the font's full line gap, as the editor and DOCX do:
 // absent, LibreOffice falls back to its legacy default and sets each line 0.5pt (12pt) tighter.
 // Restrict Editing: LibreOffice's form protection and "open read-only" where it has one (it
@@ -7243,6 +7245,7 @@ function applySpacingModel(odtBytes: Uint8Array, model: SpacingModel, atPageStar
     '<config:config-item config:name="AddExternalLeading" config:type="boolean">true</config:config-item>' +
     (model === 'max' ? '<config:config-item config:name="AddParaTableSpacing" config:type="boolean">false</config:config-item>' : '') +
     (atPageStart ? '' : '<config:config-item config:name="AddParaTableSpacingAtStart" config:type="boolean">false</config:config-item>') +
+    '<config:config-item config:name="ContinuousEndnotes" config:type="boolean">true</config:config-item>' +
     (balanceSpaces ? '<config:config-item config:name="BalanceSpacesAndIdeographicSpaces" config:type="boolean">true</config:config-item>' : '') +
     (justifyBeforeBreak ? '' : '<config:config-item config:name="DoNotJustifyLinesWithManualBreak" config:type="boolean">true</config:config-item>') +
     (justifyShrink ? '<config:config-item config:name="JustifyLinesWithShrinking" config:type="boolean">true</config:config-item>' : '') +
