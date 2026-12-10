@@ -3151,10 +3151,13 @@ function runFxExtras(a: TiptapNode['attrs'] | undefined, charStyle: string | nul
   return out;
 }
 
-// A run taking its styles' box, highlight or superscript off (runBox.ts): the package
-// spells none of these offs.
+// A run taking its styles' box, highlight, superscript, lines or letter case off (runBox.ts):
+// the package spells none of these offs.
 function runOffEls(a: TiptapNode['attrs'] | undefined, charStyle: string | null, marks: TiptapNode['marks'] = []): W14El[] {
   const out: W14El[] = [];
+  if (a?.caps === false) out.push({ n: 'caps', a: { val: '0' } }, { n: 'smallCaps', a: { val: '0' } });
+  if (a?.noStrike === true && !markPresent(marks, 'strike')) out.push({ n: 'strike', a: { val: '0' } }, { n: 'dstrike', a: { val: '0' } });
+  if (a?.noUnderline === true && !markPresent(marks, 'underline')) out.push({ n: 'u', a: { val: 'none' } });
   if (a?.textBorder === 'none') out.push({ n: 'bdr', a: { val: 'nil' } });
   if (marks.some((m) => m.type === 'highlight' && m.attrs?.color === 'transparent')) out.push({ n: 'shd', a: { val: 'clear', color: 'auto', fill: 'auto' } });
   // A run stating its raise in a raised style is on the line (runBox.ts).
@@ -4965,7 +4968,6 @@ function paragraphStyleOf(style: Style, sheet: StyleSheet): IParagraphStyleOptio
   if (t.color) run.color = t.color.replace('#', '');
   if (t.caps === 'smallCaps') run.smallCaps = true;
   else if (t.caps === 'uppercase') run.allCaps = true;
-  else if (t.caps === false) { run.allCaps = false; run.smallCaps = false; }
   const parentText = style.parent && sheet.paragraph[style.parent] ? resolveStyle(sheet, style.parent).text : {};
   withStyleExtras(Object.assign(run, libEffects(t)), withBoxRunProps(run, eastAsianForDocx(t, [parentText])));
   const spacing: Record<string, number> = {};
@@ -5034,7 +5036,8 @@ function runPropsOf(t: TextProps): Writable<IRunStylePropertiesOptions> {
 }
 
 // A style's width, raise, superscript, box and highlight (TextProps), as a run writes them;
-// the offs the package cannot spell (baseline, no box, no fill) join its kept elements.
+// the offs the package cannot spell (baseline, no box, no fill, no line, no caps) join its
+// kept elements.
 function withBoxRunProps(run: Writable<IRunStylePropertiesOptions>, t: TextProps): TextProps {
   const scale = normalizeTextScale(t.textScale);
   if (scale) run.scale = scale;
@@ -5046,6 +5049,9 @@ function withBoxRunProps(run: Writable<IRunStylePropertiesOptions>, t: TextProps
   const hl = t.highlight && t.highlight !== 'transparent' ? hexColor(t.highlight) : null;
   if (hl) run.shading = { type: ShadingType.CLEAR, fill: hl };
   const offs: W14El[] = [];
+  if (t.caps === false) offs.push({ n: 'caps', a: { val: '0' } }, { n: 'smallCaps', a: { val: '0' } });
+  if (t.strike === false) offs.push({ n: 'strike', a: { val: '0' } }, { n: 'dstrike', a: { val: '0' } });
+  if (t.underline === false) offs.push({ n: 'u', a: { val: 'none' } });
   if (t.vertAlign === 'baseline') offs.push({ n: 'vertAlign', a: { val: 'baseline' } });
   if (t.textBorder === 'none') offs.push({ n: 'bdr', a: { val: 'nil' } });
   if (t.highlight && !hl) offs.push({ n: 'shd', a: { val: 'clear', color: 'auto', fill: 'auto' } });

@@ -78,9 +78,9 @@ export type TextEffectAttrs = {
   shadow?: boolean | null;
   relief?: Relief | 'none' | null;
   color?: string | null;
-  textOutline?: TextOutline | null;
-  textShadow?: TextShadow | null;
-  textGlow?: TextGlow | null;
+  textOutline?: TextOutline | false | null; // false, as for the plain ones, switches a style's off
+  textShadow?: TextShadow | false | null;
+  textGlow?: TextGlow | false | null;
   textFxRaw?: W14El[] | null;
   hidden?: boolean | null; // hiddenText.ts; false = a run showing what its style hides
   fontFeatures?: string | null; // utils/fontFeatures.ts
@@ -219,11 +219,12 @@ export function effectCss(a: TextEffectAttrs): string {
   const outline = normalizeTextOutline(a.textOutline), shadow = normalizeTextShadow(a.textShadow), glow = normalizeTextGlow(a.textGlow);
   if (outline) out.push(`--fx-outline: ${outlineRing(outline)}`, '--fx-fill: currentcolor');
   else if (a.outline === true) out.push(`--fx-outline: ${RING}`, `--fx-fill: ${PAPER}`);
-  else if (a.outline === false) out.push(`--fx-outline: ${OFF}`, '--fx-fill: currentcolor');
+  else if (a.outline === false || a.textOutline === false) out.push(`--fx-outline: ${OFF}`, '--fx-fill: currentcolor');
   if (shadow) out.push(`--fx-shadow: ${shadowCss(shadow)}`);
   else if (a.shadow === true) out.push(`--fx-shadow: 0.05em 0.05em ${isDark(a.color) ? '#c0c0c0' : '#000'}`);
-  else if (a.shadow === false) out.push(`--fx-shadow: ${OFF}`);
+  else if (a.shadow === false || a.textShadow === false) out.push(`--fx-shadow: ${OFF}`);
   if (glow) out.push(`--fx-glow: ${glowCss(glow)}`);
+  else if (a.textGlow === false) out.push(`--fx-glow: ${OFF}`);
   if (out.length || a.relief === 'none') {
     out.push(`--fx-text-shadow: var(--fx-outline, ${OFF}), var(--fx-shadow, ${OFF}), var(--fx-glow, ${OFF})`, 'text-shadow: var(--fx-text-shadow)',
       '-webkit-text-fill-color: var(--fx-fill, currentcolor)');
@@ -279,7 +280,7 @@ const dataName = (name: string) => `data-${name.replace(/[A-Z]/g, (c) => `-${c.t
 function effectHTML(a: Record<string, unknown>, name: Drawn): Record<string, string> {
   const v = a[name];
   if (v == null || (name === 'relief' && !isRelief(v))) return {};
-  const value = name in PARAM_NORMALIZE ? PARAM_NORMALIZE[name as keyof typeof PARAM_NORMALIZE](v) : v;
+  const value = name in PARAM_NORMALIZE && v !== false ? PARAM_NORMALIZE[name as keyof typeof PARAM_NORMALIZE](v) : v;
   if (value == null) return {};
   const out: Record<string, string> = { [dataName(name)]: typeof value === 'object' ? JSON.stringify(value) : String(value) };
   const first = DRAWN.find((k) => a[k] != null);
@@ -294,6 +295,7 @@ export function effectsToOdf(a: TextEffectAttrs): Record<string, string> {
   if (a.outline != null) out['style:text-outline'] = String(a.outline);
   if (normalizeTextShadow(a.textShadow)) out['fo:text-shadow'] = '1pt 1pt';
   else if (a.shadow != null) out['fo:text-shadow'] = a.shadow ? '1pt 1pt' : 'none';
+  else if (a.textShadow === false) out['fo:text-shadow'] = 'none';
   if (isRelief(a.relief)) out['style:font-relief'] = a.relief;
   // Hidden text rides along: ODF's text:display ('true' shows a run its style hides).
   if (a.hidden != null) out['text:display'] = a.hidden ? 'none' : 'true';
@@ -410,11 +412,25 @@ export const TextEffects = Extension.create({
       {
         types: this.options.types,
         attributes: {
+          // false switches a style's letter case off (DOCX w:caps/w:smallCaps 0, ODF none/normal).
           caps: {
             default: null,
-            parseHTML: element => capsFromStyle(element as HTMLElement),
+            parseHTML: element => (element.getAttribute('data-caps') === 'false' ? false : capsFromStyle(element as HTMLElement)),
             renderHTML: attributes =>
-              isCaps(attributes.caps) ? { style: CAPS_CSS[attributes.caps] } : {},
+              isCaps(attributes.caps) ? { style: CAPS_CSS[attributes.caps] }
+                : attributes.caps === false ? { 'data-caps': 'false', style: 'text-transform: none; font-variant-caps: normal' } : {},
+          },
+          // A run taking its style's underline or strikethrough off (DOCX w:u none, w:strike 0;
+          // ODF none): CSS cannot remove an ancestor's line, so runBox.ts draws the styles' lines.
+          noUnderline: {
+            default: null,
+            parseHTML: element => (element.hasAttribute('data-no-underline') ? true : null),
+            renderHTML: attributes => (attributes.noUnderline === true ? { 'data-no-underline': '' } : {}),
+          },
+          noStrike: {
+            default: null,
+            parseHTML: element => (element.hasAttribute('data-no-strike') ? true : null),
+            renderHTML: attributes => (attributes.noStrike === true ? { 'data-no-strike': '' } : {}),
           },
           // pt above the baseline (negative = below), independent of sub/superscript.
           textPosition: {
@@ -610,7 +626,10 @@ export const TextEffects = Extension.create({
           },
           ...Object.fromEntries((['textOutline', 'textShadow', 'textGlow'] as const).map((name) => [name, {
             default: null,
-            parseHTML: (element: HTMLElement) => PARAM_NORMALIZE[name](element.getAttribute(dataName(name))),
+            parseHTML: (element: HTMLElement) => {
+              const v = element.getAttribute(dataName(name));
+              return v === 'false' ? false : PARAM_NORMALIZE[name](v);
+            },
             renderHTML: (attributes: Record<string, unknown>) => effectHTML(attributes, name),
           }])),
           // Drawn by nobody, carried for the DOCX export.

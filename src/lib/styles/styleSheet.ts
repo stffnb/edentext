@@ -77,6 +77,7 @@ export type TextProps = {
   kernFromPt?: number;
   bold?: boolean;
   italic?: boolean;
+  // Single lines only; false switches a parent's off. Drawn on the text by runBox.ts.
   underline?: boolean;
   strike?: boolean;
   color?: string;
@@ -85,10 +86,11 @@ export type TextProps = {
   outline?: boolean;
   shadow?: boolean;
   relief?: Relief | 'none';
-  // Coloured outline, shadow and glow (DOCX w14), and the w14 elements kept undrawn.
-  textOutline?: TextOutline;
-  textShadow?: TextShadow;
-  textGlow?: TextGlow;
+  // Coloured outline, shadow and glow (DOCX w14; false switches a parent's off), and the
+  // w14 elements kept undrawn.
+  textOutline?: TextOutline | false;
+  textShadow?: TextShadow | false;
+  textGlow?: TextGlow | false;
   textFxRaw?: W14El[];
   // OpenType features in LibreOffice's spelling (utils/fontFeatures.ts).
   fontFeatures?: string;
@@ -541,8 +543,9 @@ export function lineSpacingDeclarations(value: string): string[] {
 
 // The text half of a rule, shared with the table-style family (tableStyles.ts). A block
 // takes the family's natural line height as the variable editor.css multiplies by the
-// paragraph's spacing factor; a run box sets its line height outright.
-export function textDeclarations(t: TextProps, asBlock = false): string[] {
+// paragraph's spacing factor; a run box sets its line height outright. Paragraph and
+// character styles leave their lines to runBox.ts (`lines` false), so a run can drop them.
+export function textDeclarations(t: TextProps, asBlock = false, lines = true): string[] {
   const out: string[] = [];
   out.push(...fontPairDeclarations(t.fontFamily, t.fontFamilyAsian));
   if (t.fontFamily) {
@@ -559,7 +562,7 @@ export function textDeclarations(t: TextProps, asBlock = false): string[] {
     out.push(`font-weight: ${t.bold ? 'var(--bold-weight, 700)' : 400}`, `-webkit-text-stroke-width: ${t.bold ? 'var(--bold-stroke, 0)' : 0}`);
   }
   if (t.italic != null) out.push(`font-style: ${t.italic ? 'italic' : 'normal'}`);
-  if (t.underline || t.strike) {
+  if (lines && (t.underline || t.strike)) {
     out.push(`text-decoration: ${[t.underline && 'underline', t.strike && 'line-through'].filter(Boolean).join(' ')}`);
   }
   const color = cssColor(t.color);
@@ -576,7 +579,7 @@ export function textDeclarations(t: TextProps, asBlock = false): string[] {
 
 function declarations(r: ResolvedStyle): string[] {
   const { para: p } = r;
-  const out = textDeclarations(r.text, true);
+  const out = textDeclarations(r.text, true, false);
   if (p.textAlign && ALIGNS.has(p.textAlign)) out.push(`text-align: ${p.textAlign}`);
   if (typeof p.lineHeight === 'string' && LINE_SPACING.test(p.lineHeight)) out.push(...lineSpacingDeclarations(p.lineHeight));
   // Padding or margin per the document's spacing model — editor.css resolves it.
@@ -669,7 +672,7 @@ export function styleCss(sheet: StyleSheet): string {
     // A list marker inherits the item's own font, never its paragraph's, so the item
     // carries the style's text half too — else the number renders in the editor
     // default while the text it labels follows the style.
-    const text = textDeclarations(resolveStyle(sheet, style.name).text);
+    const text = textDeclarations(resolveStyle(sheet, style.name).text, false, false);
     if (!text.length) continue;
     const items = [`.paper .tiptap li:has(> ${attr})`];
     if (style.name === DEFAULT_STYLE) {
@@ -735,6 +738,8 @@ export function propsFromBlock(node: BlockNode, marks: BlockMark[] = []): Resolv
       if (features) text.fontFeatures = features;
       if (attrs.fontWeight === 'normal') text.bold = false;
       if (attrs.fontStyle === 'normal') text.italic = false;
+      if (attrs.noUnderline === true) text.underline = false;
+      if (attrs.noStrike === true) text.strike = false;
     }
   }
   return { para, text };

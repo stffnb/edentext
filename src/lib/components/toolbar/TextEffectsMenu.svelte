@@ -20,7 +20,10 @@
   // and closes with the menu; it remembers the page it came from and what to apply.
   let mix = $state<{ from: Page; color: string; pick: (color: string) => void } | null>(null);
   let root: HTMLDivElement | undefined = $state();
-  let fx = $derived<TextEffectAttrs>(tick >= 0 ? editor?.getAttributes('textStyle') ?? {} : {});
+  // A run switching a style's effect off (false) shows no effect of its own.
+  type Shown = Omit<TextEffectAttrs, 'textOutline' | 'textShadow' | 'textGlow'> & { textOutline?: TextOutline | null; textShadow?: TextShadow | null; textGlow?: TextGlow | null };
+  const shown = (a: TextEffectAttrs): Shown => ({ ...a, textOutline: a.textOutline || null, textShadow: a.textShadow || null, textGlow: a.textGlow || null });
+  let fx = $derived<Shown>(shown(tick >= 0 ? editor?.getAttributes('textStyle') ?? {} : {}));
 
   const SWATCHES = ['#000000', '#FFFFFF', '#7F7F7F', '#C00000', '#FF0000', '#FFC000', '#FFFF00', '#70AD47', '#00B0F0', '#4472C4', '#1F3864', '#7030A0'];
   const WEIGHTS = [0.25, 0.5, 0.75, 1, 1.5, 2.25, 3];

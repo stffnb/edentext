@@ -2267,7 +2267,7 @@ type BlockDefaults = {
   asianFonts: Set<string>;
   color: string;
   // Marks the style already provides. A run opts out of bold and italic through
-  // fontWeight/fontStyle 'normal'; out of a style's line it cannot (CSS draws it through).
+  // fontWeight/fontStyle 'normal', out of a style's line through noUnderline/noStrike.
   italic: boolean;
   // The line the style draws (lineSig), null where it draws none.
   underline: string | null;
@@ -4262,6 +4262,9 @@ function marksFor(props: PropMap, resolver: StyleResolver, defaults: BlockDefaul
     const line = lineAttrs(lt, props['style:text-line-through-type'], undefined);
     marks.push(line ? { type: 'strike', attrs: line } : { type: 'strike' });
   }
+  // A run taking off the line its style draws says so; runBox.ts draws the styles' lines.
+  if (ul === 'none' && defaults.underline != null) textStyle.noUnderline = true;
+  if (lt === 'none' && defaults.strike != null) textStyle.noStrike = true;
 
   // Width, raise or superscript, box and highlight where they are not the styles' (runBoxOf);
   // a run on the line in a raised style states its raise, 0 included.
@@ -4274,6 +4277,7 @@ function marksFor(props: PropMap, resolver: StyleResolver, defaults: BlockDefaul
 
   const caps = capsFromOdf(props);
   if (caps && caps !== defaults.caps) textStyle.caps = caps;
+  else if (caps === false && defaults.caps) textStyle.caps = false;
   const spacing = letterSpacingOf(props) ?? 0;
   if (spacing !== defaults.letterSpacingPt) textStyle.letterSpacing = spacing;
   if (rbox.scalePct !== dbox.scalePct) textStyle.textScale = rbox.scalePct;

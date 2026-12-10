@@ -19,7 +19,16 @@ export const W14_UNITS = {
 export const W14_ORDER = ['glow', 'shadow', 'reflection', 'textOutline', 'textFill', 'scene3d', 'props3d',
   'ligatures', 'numForm', 'numSpacing', 'stylisticSets', 'cntxtAlts'];
 
-export type W14Effects = { textOutline?: TextOutline; textShadow?: TextShadow; textGlow?: TextGlow; textFxRaw?: W14El[]; fontFeatures?: string };
+export type W14Effects = { textOutline?: TextOutline | false; textShadow?: TextShadow | false; textGlow?: TextGlow | false; textFxRaw?: W14El[]; fontFeatures?: string };
+
+// An effect switched off over a style's, in the form Word documents carry: a glow of radius
+// 0 (the schema's default), a shadow scaled to nothing, an outline without fill. Reading
+// also takes a fully transparent glow or shadow as off.
+const GLOW_OFF = '<w14:glow w14:rad="0"><w14:srgbClr w14:val="000000"/></w14:glow>';
+const SHADOW_OFF = '<w14:shadow w14:blurRad="0" w14:dist="0" w14:dir="0" w14:sx="0" w14:sy="0" w14:kx="0" w14:ky="0" w14:algn="none">'
+  + '<w14:srgbClr w14:val="000000"/></w14:shadow>';
+const OUTLINE_OFF = '<w14:textOutline w14:w="0" w14:cap="flat" w14:cmpd="sng" w14:algn="ctr"><w14:noFill/>'
+  + '<w14:prstDash w14:val="solid"/><w14:round/></w14:textOutline>';
 
 // The typography elements, read as OpenType features (utils/fontFeatures.ts).
 const TYPO = new Set(['ligatures', 'numForm', 'numSpacing', 'stylisticSets', 'cntxtAlts']);
@@ -74,9 +83,13 @@ export function readW14Effects(rPr: Element, colorOf: (holder: Element) => strin
       continue;
     }
     if (el.localName === 'glow') {
-      const c = colorIn(el, colorOf), rad = pt(attr(el, 'rad'));
-      const g = c && rad != null ? normalizeTextGlow({ color: c.color, alpha: c.alpha, radiusPt: rad }) : null;
+      const c = colorIn(el, colorOf), rad = pt(attr(el, 'rad')) ?? 0;
+      const g = c && rad > 0 && c.alpha > 0 ? normalizeTextGlow({ color: c.color, alpha: c.alpha, radiusPt: rad }) : null;
       if (g) { out.textGlow = g; exact = c!.plain; }
+      else if (!rad || c?.alpha === 0) { out.textGlow = false; exact = true; }
+    } else if (el.localName === 'shadow' && (attr(el, 'sx') === '0' || attr(el, 'sy') === '0' || colorIn(el, colorOf)?.alpha === 0)) {
+      out.textShadow = false;
+      exact = true;
     } else if (el.localName === 'shadow') {
       const c = colorIn(el, colorOf);
       const dist = pt(attr(el, 'dist')) ?? 0, blur = pt(attr(el, 'blurRad')) ?? 0;
@@ -87,6 +100,9 @@ export function readW14Effects(rPr: Element, colorOf: (holder: Element) => strin
         out.textShadow = s;
         exact = c!.plain && isAbsentOr(el, 'sx', '100000') && isAbsentOr(el, 'sy', '100000') && isAbsentOr(el, 'kx', '0') && isAbsentOr(el, 'ky', '0');
       }
+    } else if (el.localName === 'textOutline' && w14Kids(el).some((k) => k.localName === 'noFill')) {
+      out.textOutline = false;
+      exact = true;
     } else if (el.localName === 'textOutline') {
       const kids = w14Kids(el);
       const fill = kids.find((k) => k.localName === 'solidFill');
@@ -134,6 +150,9 @@ export function w14EffectsXml(a: TextEffectAttrs): string {
   for (const e of normalizeTextFxRaw(a.textFxRaw) ?? []) if (!els.has(e.n)) els.set(e.n, serialize(e));
   const glow = normalizeTextGlow(a.textGlow), shadow = normalizeTextShadow(a.textShadow), outline = normalizeTextOutline(a.textOutline);
   if (glow && !els.has('glow')) els.set('glow', `<w14:glow w14:rad="${emu(glow.radiusPt)}">${srgb(glow.color, glow.alpha)}</w14:glow>`);
+  if (a.textGlow === false && !els.has('glow')) els.set('glow', GLOW_OFF);
+  if (a.textShadow === false && !els.has('shadow')) els.set('shadow', SHADOW_OFF);
+  if (a.textOutline === false && !els.has('textOutline')) els.set('textOutline', OUTLINE_OFF);
   if (shadow && !els.has('shadow')) {
     const dist = Math.hypot(shadow.dxPt, shadow.dyPt);
     const deg = ((Math.atan2(shadow.dyPt, shadow.dxPt) * 180) / Math.PI + 360) % 360;

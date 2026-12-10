@@ -10,20 +10,21 @@ import { normalizeTextScale } from './textEffects';
 import { normalizeColor } from '../../utils/color';
 import type { TextProps } from '../../styles/styleSheet';
 
-// A paragraph or character style's glyph width, raise, superscript, box and highlight
-// (TextProps), drawn on its text by inline decorations rather than on the block or the
-// style's span: each piece of text gets one box of what the run, else its character style,
-// else its paragraph style says, so a run's own value is absolute and it can switch a
-// style's off, as in both formats. Under one, the run's own CSS stands down (editor.css).
+// A paragraph or character style's glyph width, raise, superscript, box, highlight,
+// underline and strikethrough (TextProps), drawn on its text by inline decorations rather
+// than on the block or the style's span: each piece of text gets one box of what the run,
+// else its character style, else its paragraph style says, so a run's own value is absolute
+// and it can switch a style's off, as in both formats. Under one, the run's own CSS stands
+// down (editor.css); a run's own underline or strike mark still draws its own line.
 
 export const runBoxKey = new PluginKey<DecorationSet>('runBox');
 
-type Layer = Pick<TextProps, 'textScale' | 'textPosition' | 'textBorder' | 'textBorderPadding' | 'highlight' | 'vertAlign'>;
-const KEYS = ['textScale', 'textPosition', 'textBorder', 'highlight', 'vertAlign'] as const;
+type Layer = Pick<TextProps, 'textScale' | 'textPosition' | 'textBorder' | 'textBorderPadding' | 'highlight' | 'vertAlign' | 'underline' | 'strike'>;
+const KEYS = ['textScale', 'textPosition', 'textBorder', 'highlight', 'vertAlign', 'underline', 'strike'] as const;
 const hasAny = (t: Layer) => KEYS.some((k) => t[k] != null);
 
 // What a piece draws; an empty value draws nothing of its kind.
-type Box = { scale: number; pos: number; va: string; sp: boolean; border: string; pad: number; bg: string };
+type Box = { scale: number; pos: number; va: string; sp: boolean; border: string; pad: number; bg: string; lines: string };
 
 function boxOf(marks: readonly Mark[], chr: Layer, para: Layer): Box | null {
   if (!hasAny(chr) && !hasAny(para)) return null;
@@ -41,8 +42,12 @@ function boxOf(marks: readonly Mark[], chr: Layer, para: Layer): Box | null {
   const border = b && b !== 'none' ? `${b.widthPt}pt ${b.line} ${b.color}` : '';
   const pad = border ? Number(chr.textBorder != null ? chr.textBorderPadding : para.textBorderPadding) || 0 : 0;
   const bg = ownBg ? '' : normalizeColor(pick('highlight')) ?? '';
-  if (!sp && !border && !bg) return null;
-  return { scale, pos, va, sp, border, pad, bg };
+  // A run's own line mark draws itself; its off attr leaves the style's undrawn.
+  const has = (name: string) => marks.some((m) => m.type.name === name);
+  const lines = [!has('underline') && own.noUnderline !== true && pick('underline') && 'underline',
+    !has('strike') && own.noStrike !== true && pick('strike') && 'line-through'].filter(Boolean).join(' ');
+  if (!sp && !border && !bg && !lines) return null;
+  return { scale, pos, va, sp, border, pad, bg, lines };
 }
 
 const sameEdge = (a: Box | null, b: Box | null) => !!a && !!b && !!a.border && a.border === b.border && a.pad === b.pad;
@@ -64,6 +69,7 @@ function attrsOf(b: Box, open: boolean, close: boolean): Record<string, string> 
     if (!close) style.push('border-inline-end:none', 'padding-inline-end:0');
   }
   if (b.bg) style.push(`background-color:${b.bg}`);
+  if (b.lines) style.push(`text-decoration-line:${b.lines}`);
   return { class: cls.join(' '), ...(style.length ? { style: style.join(';') } : {}) };
 }
 

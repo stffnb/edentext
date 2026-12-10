@@ -1860,12 +1860,14 @@ function runTextProps(run: RunProps): TextProps {
   if (run.emphasis != null) out.emphasis = run.emphasis;
   if (run.wordRaw) out.docxRunRaw = run.wordRaw;
   for (const k of W14_KEYS) if (run[k]) (out as Record<string, unknown>)[k] = run[k];
+  for (const k of W14_OFFS) if (run[k] === false) out[k] = false;
   return out;
 }
 
-// The w14 effects (utils/w14Effects.ts); a run has no way to switch a style's off.
+// The w14 effects (utils/w14Effects.ts); the drawn three have an off.
 type W14Key = 'textOutline' | 'textShadow' | 'textGlow' | 'textFxRaw' | 'fontFeatures';
 const W14_KEYS: W14Key[] = ['textOutline', 'textShadow', 'textGlow', 'textFxRaw', 'fontFeatures'];
+const W14_OFFS = ['textOutline', 'textShadow', 'textGlow'] as const;
 
 // The document's style registry: the built-ins with the file's own definitions merged
 // over them — only the styles blocks reference, plus their parent chains.
@@ -3599,6 +3601,9 @@ function marksFor(props: RunProps, defaults: BlockDefaults, inLink: boolean): Ma
   if (props.strike && line.strike !== defaults.strike) {
     marks.push({ type: 'strike', ...(props.doubleStrike ? { attrs: { lineStyle: 'double' } } : {}) });
   }
+  // A run taking off the line its style draws (w:u none, w:strike 0) says so; runBox.ts draws it.
+  if (props.underline === false && defaults.underline != null) textStyle.noUnderline = true;
+  if (props.strike === false && defaults.strike != null) textStyle.noStrike = true;
   // Width, raise, superscript, box and highlight where they are not the styles' (runBoxOf);
   // a run on the line in a raised style states its raise, 0 included.
   const box = runBoxOf(props), dbox = defaults.box;
@@ -3619,6 +3624,7 @@ function marksFor(props: RunProps, defaults: BlockDefaults, inLink: boolean): Ma
   if (props.fontEastAsia && !defaults.asianFonts.has(props.fontEastAsia.toLowerCase())) textStyle.fontFamilyAsian = props.fontEastAsia;
 
   if (props.caps && props.caps !== defaults.caps) textStyle.caps = props.caps;
+  else if (props.caps === false && defaults.caps) textStyle.caps = false;
   if (box.positionPt !== dbox.positionPt || (box.va === 'baseline' && dbox.va !== 'baseline')) textStyle.textPosition = box.positionPt;
   if (box.scalePct !== dbox.scalePct) textStyle.textScale = box.scalePct;
   const spacing = (props.spacingTwip ?? 0) / 20;
@@ -3660,6 +3666,8 @@ function marksFor(props: RunProps, defaults: BlockDefaults, inLink: boolean): Ma
   if (relief !== defaults.relief) textStyle.relief = relief ?? 'none';
   if (!!props.hidden !== defaults.hidden) textStyle.hidden = !!props.hidden;
   for (const k of W14_KEYS) if (props[k] && JSON.stringify(props[k]) !== JSON.stringify(defaults.w14[k])) textStyle[k] = props[k];
+  // An effect's off (utils/w14Effects.ts) only where the style draws it.
+  for (const k of W14_OFFS) if (props[k] === false && defaults.w14[k]) textStyle[k] = false;
   if (props.lang && props.lang !== defaults.lang) textStyle.lang = props.lang;
   if (props.langEastAsia && props.langEastAsia !== defaults.langAsian) textStyle.langAsian = props.langEastAsia;
 

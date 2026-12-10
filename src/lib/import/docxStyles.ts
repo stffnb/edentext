@@ -58,9 +58,9 @@ export type RunProps = {
   hidden?: boolean;        // w:vanish
   shadow?: boolean;        // w:shadow
   relief?: Relief | 'none'; // w:emboss / w:imprint; 'none' = a run switching the style's off
-  textOutline?: TextOutline; // w14:textOutline
-  textShadow?: TextShadow;   // w14:shadow
-  textGlow?: TextGlow;       // w14:glow
+  textOutline?: TextOutline | false; // w14:textOutline; false = a noFill one, an off
+  textShadow?: TextShadow | false;   // w14:shadow; false = Word's zero-size one
+  textGlow?: TextGlow | false;       // w14:glow; false = radius 0
   textFxRaw?: W14El[];       // the w14 elements the editor does not draw, one per name
   fontFeatures?: string;     // w14:ligatures, numForm, numSpacing, stylisticSets, cntxtAlts
   lang?: string;           // w:lang w:val, the run's western language tag
@@ -304,11 +304,13 @@ export function mergeRunProps(base: RunProps, over: RunProps): RunProps {
     if (!('font' in over)) delete out.font;
     if (!('fontTheme' in over)) delete out.fontTheme;
   }
+  // w:dstrike off over a double-struck level takes its line off too.
+  if (over.doubleStrike === false && over.strike == null && base.doubleStrike) out.strike = false;
   if (base.fontFeatures && over.fontFeatures) out.fontFeatures = mergeFeatures(base.fontFeatures, over.fontFeatures) ?? undefined;
   // w14 elements override one by one; a drawn effect replaces the kept tree of its kind.
-  if (base.textFxRaw && (over.textFxRaw || over.textOutline || over.textShadow || over.textGlow)) {
-    const replaced = new Set([...(over.textFxRaw ?? []).map((e) => e.n),
-      ...(['textOutline', 'textShadow', 'textGlow'] as const).filter((k) => over[k]).map((k) => RAW_OF[k])]);
+  const drawn = (['textOutline', 'textShadow', 'textGlow'] as const).filter((k) => over[k] != null);
+  if (base.textFxRaw && (over.textFxRaw || drawn.length)) {
+    const replaced = new Set([...(over.textFxRaw ?? []).map((e) => e.n), ...drawn.map((k) => RAW_OF[k])]);
     const raw = [...base.textFxRaw.filter((e) => !replaced.has(e.n)), ...(over.textFxRaw ?? [])];
     if (raw.length) out.textFxRaw = raw; else delete out.textFxRaw;
   }

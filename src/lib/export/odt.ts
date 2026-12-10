@@ -3039,8 +3039,8 @@ function ownStyleAttrs(style: { para: Record<string, unknown>; text: Record<stri
   if (t.kerning != null) text['style:letter-kerning'] = String(t.kerning);
   if (t.bold != null) text['fo:font-weight'] = t.bold ? 'bold' : 'normal';
   if (t.italic != null) text['fo:font-style'] = t.italic ? 'italic' : 'normal';
-  if (t.underline) text['style:text-underline-style'] = 'solid';
-  if (t.strike) text['style:text-line-through-style'] = 'solid';
+  if (t.underline != null) text['style:text-underline-style'] = t.underline ? 'solid' : 'none';
+  if (t.strike != null) text['style:text-line-through-style'] = t.strike ? 'solid' : 'none';
   if (t.color === AUTO_COLOR) text['style:use-window-font-color'] = 'true';
   else if (t.color) text['fo:color'] = String(t.color);
   if (t.caps === 'smallCaps') text['fo:font-variant'] = 'small-caps';
@@ -4887,6 +4887,11 @@ export function odfExtraTextProps(marks: TiptapNode['marks'] = [], baseSizePt = 
   const caps = marks.find(m => m.type === 'textStyle')?.attrs?.caps;
   if (caps === 'smallCaps') a.push('fo:font-variant="small-caps"');
   else if (caps === 'uppercase' || caps === 'lowercase' || caps === 'capitalize') a.push(`fo:text-transform="${caps}"`);
+  else if (caps === false) a.push('fo:text-transform="none"', 'fo:font-variant="normal"');
+  // A run taking its style's line off (runBox.ts draws the styles' lines).
+  const ownTs = marks.find(m => m.type === 'textStyle')?.attrs;
+  if (ownTs?.noUnderline === true && !marks.some(m => m.type === 'underline')) a.push('style:text-underline-style="none"');
+  if (ownTs?.noStrike === true && !marks.some(m => m.type === 'strike')) a.push('style:text-line-through-style="none"');
   const u = marks.find(m => m.type === 'underline')?.attrs;
   if (u?.lineStyle === 'double') a.push('style:text-underline-type="double"');
   else if (typeof u?.lineStyle === 'string' && ODF_LINE_STYLE[u.lineStyle]) {
@@ -5051,7 +5056,7 @@ function bakeMarks(marks: TiptapMark[], t: TextProps): TiptapMark[] {
   for (const [key, value] of Object.entries(own)) if (value != null) attrs[key] = value;
   // An explicit weight is the un-bold channel and outranks the style's bold.
   const flags = [[t.bold && own.fontWeight == null, 'bold'], [t.italic && own.fontStyle == null, 'italic'],
-    [t.underline, 'underline'], [t.strike, 'strike']] as const;
+    [t.underline && !own.noUnderline, 'underline'], [t.strike && !own.noStrike, 'strike']] as const;
   for (const [on, type] of flags) if (on && !marks.some(m => m.type === type)) out.push({ type });
   if (Object.keys(attrs).length) out.push({ type: 'textStyle', attrs });
   return out;
