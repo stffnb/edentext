@@ -43,7 +43,7 @@ import { cellTextFlow } from '../editor/extensions/tableCellAlign';
 import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm, type TextVAlign } from '../editor/extensions/textBox';
 import { asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
 import { colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
-import { imageSizeCm } from '../import/imageFormats';
+import { imageSizeCm, keptPictureFor } from '../import/imageFormats';
 import { numberLocale, parseCellNumber, toWriterFormula, type CellRef, type NumberLocale } from '../utils/tableFormula';
 import { presetOdfGeometry } from '../utils/shapePresets';
 import { CHAPTER_DISPLAYS, type ChapterDisplay } from '../utils/chapterField';
@@ -597,7 +597,7 @@ function imageDescriptor(node: TiptapNode, index: number, namePrefix = 'image'):
   if (typeof src !== 'string' || !src.startsWith('data:')) return null;
   const m = /^data:([^;,]+)(;[^,]*)?,([\s\S]*)$/.exec(src);
   if (!m) return null;
-  const mimeType = m[1] || 'image/png';
+  let mimeType = m[1] || 'image/png';
   const isB64 = (m[2] ?? '').includes('base64');
   let bytes: Uint8Array<ArrayBuffer>;
   try {
@@ -606,6 +606,10 @@ function imageDescriptor(node: TiptapNode, index: number, namePrefix = 'image'):
     return null;
   }
   if (!bytes.length) return null;
+  // A metafile the editor only shows converted goes out as the file had it.
+  const kept = keptPictureFor(node.attrs, 'odt');
+  const shown = bytes;
+  if (kept) { bytes = kept.bytes as Uint8Array<ArrayBuffer>; mimeType = kept.mime; }
   const round3 = (v: number) => Math.round(v * 1000) / 1000;
   const pxToCm = (px: number) => round3((px * 2.54) / 96);
   const w = typeof node.attrs?.width === 'number' ? node.attrs.width : 0;
@@ -613,7 +617,7 @@ function imageDescriptor(node: TiptapNode, index: number, namePrefix = 'image'):
   const wrapAttr = node.attrs?.wrap;
   const wrap: WrapMode = wrapAttr === 'left' || wrapAttr === 'right' || wrapAttr === 'topBottom' || wrapAttr === 'through' ? wrapAttr : 'inline';
   return {
-    path: `Pictures/${namePrefix}${index + 1}.${EXT_BY_MIME[mimeType] ?? 'png'}`,
+    path: `Pictures/${namePrefix}${index + 1}.${kept?.ext ?? EXT_BY_MIME[mimeType] ?? 'png'}`,
     bytes,
     mimeType,
     widthCm: w > 0 ? pxToCm(w) : 0,
@@ -633,7 +637,7 @@ function imageDescriptor(node: TiptapNode, index: number, namePrefix = 'image'):
     vAlign: typeof node.attrs?.vAlign === 'string' ? node.attrs.vAlign : null,
     inFront: node.attrs?.inFront === true,
     zIndex: frameRank(node.attrs?.zIndex),
-    clip: foClip(cropOf(node.attrs?.crop), bytes),
+    clip: foClip(cropOf(node.attrs?.crop), imageSizeCm(bytes) ? bytes : shown),
     colorMode: colorModeOf(node.attrs?.colorMode),
     mirror: [node.attrs?.flipH ? 'horizontal' : '', node.attrs?.flipV ? 'vertical' : ''].filter(Boolean).join(' ') || null,
     look: pictureLookOdf(node.attrs ?? {}),

@@ -23,7 +23,7 @@ import type {
 } from 'docx';
 import { strFromU8, strToU8 } from 'fflate';
 import { unzipSync, zipSync } from './zipParts';
-import { isSvgDataUrl, svgToPngDataUrl, SPACER_IMAGE } from '../import/imageFormats';
+import { isSvgDataUrl, keptPictureFor, keptPictureMime, svgToPngDataUrl, SPACER_IMAGE } from '../import/imageFormats';
 import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm, type TextVAlign } from '../editor/extensions/textBox';
 import { asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
 import { colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
@@ -426,6 +426,10 @@ const HREF = '\uE035';
 // picture's name; applyChartsDocx writes the chart's parts and points the frame at them.
 const CHART = '\uE036';
 let docCharts: EmbeddedObject[] = [];
+// Wraps the index of a picture's kept metafile (`keptPictureFor`) in its name, which
+// applyKeptPicturesDocx turns into a media part of its own under the picture's blip.
+const KEPT = '\uE037';
+let docKept: { bytes: Uint8Array; mime: string; ext: string }[] = [];
 const PICTURE_LOOK_KEYS = ['border', 'opacity', 'brightness', 'contrast', 'shadow'] as const;
 function pictureLookOf(attrs: Record<string, unknown> | undefined): Record<string, unknown> | null {
   const look: Record<string, unknown> = {};
@@ -1321,6 +1325,19 @@ function decodeDataUri(src: string): { bytes: Uint8Array; type: 'png' | 'jpg' | 
   }
 }
 
+// A picture's bytes as a box or group writes them: its kept metafile, else what it shows.
+function docxPictureBytes(attrs: Record<string, unknown> | undefined, src: string): { bytes: Uint8Array; type: string } | null {
+  const kept = keptPictureFor(attrs, 'docx');
+  return kept ? { bytes: kept.bytes, type: kept.ext } : decodeDataUri(src);
+}
+
+// A package's content type for a picture extension it does not list yet.
+function ensureImageType(files: Record<string, Uint8Array>, ext: string, mime: string): void {
+  const types = files['[Content_Types].xml'] ? strFromU8(files['[Content_Types].xml']) : '';
+  if (!types || new RegExp(`Extension="${ext}"`, 'i').test(types)) return;
+  files['[Content_Types].xml'] = strToU8(types.replace(/(<Types\b[^>]*>)/, `$1<Default Extension="${ext}" ContentType="${mime}"/>`));
+}
+
 // A frame sitting exactly on its paragraph's top edge derails LibreOffice's wrap
 // layout around a neighbouring inline box (text paints outside the box, probed);
 // LO itself never writes a paragraph offset below one twip.
@@ -1424,7 +1441,7 @@ function floatingFor(wrap: string, offsetCm: number | null, offsetYCm: number | 
 // .docx, so it is drawn to PNG first. Where no canvas can (the test suite), the node is
 // left alone and the emitters skip it, as they did before.
 async function rasterizeSvgImages(node: TiptapNode): Promise<TiptapNode> {
-  if (node.type === 'image' && isSvgDataUrl(node.attrs?.src)) {
+  if (node.type === 'image' && isSvgDataUrl(node.attrs?.src) && !keptPictureFor(node.attrs, 'docx')) {
     const w = typeof node.attrs?.width === 'number' && node.attrs.width > 0 ? node.attrs.width : 200;
     const h = typeof node.attrs?.height === 'number' && node.attrs.height > 0 ? node.attrs.height : 150;
     const png = await svgToPngDataUrl(node.attrs.src as string, w, h);
@@ -1448,9 +1465,11 @@ async function rasterizeZoneImages<T extends object>(hf: T): Promise<T> {
 
 function imageRun(node: TiptapNode): ImageRun | null {
   const chart = chartObjectFor(node.attrs, 'docx', asEmbeddedObject(node.attrs?.object));
+  const kept = chart ? null : keptPictureFor(node.attrs, 'docx');
   // A kept chart goes out even where its picture cannot (an SVG no canvas drew): the
-  // picture is only the frame the chart replaces.
-  const src = typeof node.attrs?.src === 'string' && (!chart || decodeDataUri(node.attrs.src)) ? node.attrs.src : chart ? SPACER_IMAGE : null;
+  // picture is only the frame the chart replaces; a kept metafile likewise.
+  const src = kept ? SPACER_IMAGE
+    : typeof node.attrs?.src === 'string' && (!chart || decodeDataUri(node.attrs.src)) ? node.attrs.src : chart ? SPACER_IMAGE : null;
   if (typeof src !== 'string' || !src.startsWith('data:')) return null;
   const decoded = decodeDataUri(src);
   if (!decoded) return null;
@@ -1469,7 +1488,8 @@ function imageRun(node: TiptapNode): ImageRun | null {
   const mark = (crop ? `${CROP}${[crop.l, crop.t, crop.r, crop.b].join(',')}${CROP}` : '')
     + (mode ? `${COLOR}${mode}${COLOR}` : '') + (look ? `${LOOK}${b64(JSON.stringify(look))}${LOOK}` : '')
     + (href ? `${HREF}${b64(href)}${HREF}` : '')
-    + (chart ? `${CHART}${docCharts.push(chart) - 1}${CHART}` : '');
+    + (chart ? `${CHART}${docCharts.push(chart) - 1}${CHART}` : '')
+    + (kept ? `${KEPT}${docKept.push(kept) - 1}${KEPT}` : '');
   // Word has no page anchor: a frame on a page of its own is placed from that page's
   // corner, out of the text, in the paragraph that holds it.
   const onPage = typeof node.attrs?.anchorPage === 'number' && node.attrs.anchorPage > 0;
@@ -1711,7 +1731,7 @@ type TxbxParts = {
 function txbxImageXml(node: TiptapNode, parts: TxbxParts): string {
   const src = node.attrs?.src;
   if (typeof src !== 'string') return '';
-  const decoded = decodeDataUri(src);
+  const decoded = docxPictureBytes(node.attrs, src);
   if (!decoded) return '';
   const n = parts.media.length + 1;
   const ext = decoded.type === 'jpg' ? 'jpeg' : decoded.type;
@@ -2080,7 +2100,7 @@ function groupPicXml(node: TiptapNode, parts: TxbxParts, id: number, x: number, 
     return `<wpg:graphicFrame><wpg:cNvPr id="${id}" name="Chart ${id}" descr="${escapeXml(typeof a.alt === 'string' ? a.alt : '')}"/><wpg:cNvFrPr/><wpg:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${ext(a.width, 200)}" cy="${ext(a.height, 150)}"/></wpg:xfrm>`
       + `<a:graphic><a:graphicData uri="${DOCX_CHART_URI}"><c:chart xmlns:c="${DOCX_CHART_URI}" xmlns:r="${R_NS}" r:id="${CHART}${docCharts.push(chart) - 1}${CHART}"/></a:graphicData></a:graphic></wpg:graphicFrame>`;
   }
-  const decoded = typeof node.attrs?.src === 'string' ? decodeDataUri(node.attrs.src) : null;
+  const decoded = typeof node.attrs?.src === 'string' ? docxPictureBytes(node.attrs, node.attrs.src) : null;
   if (!decoded) return '';
   const n = parts.media.length + 1;
   const ext = decoded.type === 'jpg' ? 'jpeg' : decoded.type;
@@ -2317,6 +2337,50 @@ function applyChartsDocx(bytes: Uint8Array, charts: EmbeddedObject[]): Uint8Arra
   return zipSync(out);
 }
 
+// Post-pack pass: a picture naming a kept metafile gets it as a media part of its own,
+// related from the part holding it; the stand-in picture goes where nothing names it.
+function applyKeptPicturesDocx(bytes: Uint8Array, kept: typeof docKept): Uint8Array {
+  if (!kept.length) return bytes;
+  const files = unzipSync(bytes);
+  const mark = new RegExp(`${KEPT}(\\d+)${KEPT}`);
+  const standIns = new Set<string>();
+  for (const part of textParts(files)) {
+    const xml = strFromU8(files[part]);
+    if (!xml.includes(KEPT)) continue;
+    const relsPath = relsOf(part);
+    const rels = openRels(files[relsPath] && strFromU8(files[relsPath]));
+    let nextRid = maxIdIn(rels, /Id="rId(\d+)"/g);
+    const added: string[] = [];
+    const replaced = new Set<string>();
+    const out = xml.replace(/<w:drawing>[\s\S]*?<\/w:drawing>/g, (d) => {
+      const i = mark.exec(d)?.[1];
+      const pic = i != null ? kept[Number(i)] : undefined;
+      d = d.replace(new RegExp(`${KEPT}\\d+${KEPT}`, 'g'), '');
+      if (!pic) return d;
+      const target = `media/kept${Number(i) + 1}.${pic.ext}`;
+      files[`word/${target}`] = pic.bytes;
+      const rid = `rId${++nextRid}`;
+      added.push(`<Relationship Id="${rid}" Type="${R_NS}/image" Target="${target}"/>`);
+      return d.replace(/(<a:blip\b[^>]*?\br:embed=")([^"]*)"/, (_m, open: string, old: string) => { replaced.add(old); return `${open}${rid}"`; });
+    });
+    files[part] = strToU8(out);
+    // The stand-in's relationship goes where nothing in the part names it any more.
+    const pruned = rels.replace(/<Relationship\b[^>]*\bId="([^"]+)"[^>]*\/>/g, (r, id: string) => {
+      if (!replaced.has(id) || out.includes(`"${id}"`)) return r;
+      const t = /\bTarget="([^"]+)"/.exec(r)?.[1];
+      if (t) standIns.add(`word/${t.replace(/^\/+/, '')}`);
+      return '';
+    });
+    files[relsPath] = strToU8(pruned.replace('</Relationships>', `${added.join('')}</Relationships>`));
+  }
+  const named = Object.keys(files).filter((p) => p.endsWith('.rels')).map((p) => strFromU8(files[p])).join('');
+  for (const p of standIns) if (!named.includes(`"media/${p.split('/').pop()}"`)) delete files[p];
+  for (const k of kept) ensureImageType(files, k.ext, k.mime);
+  const zipped: Record<string, [Uint8Array, { level: 6 }]> = {};
+  for (const [path, data] of Object.entries(files)) zipped[path] = [data, { level: 6 }];
+  return zipSync(zipped);
+}
+
 // The body's staged box tables as another part holds them: every relationship id they
 // name gets a copy of the body's relationship under an id of that part's own.
 function rehomed(tables: Map<number, string>, bodyRels: string, nextRid: () => string, rels: string[]): Map<number, string> {
@@ -2399,6 +2463,7 @@ function applyTextBoxesDocx(bytes: Uint8Array, boxes: TextBoxDocx[]): Uint8Array
     }
   }
   for (const m of media) files[m.path] = m.bytes as Uint8Array<ArrayBuffer>;
+  for (const m of media) { const mime = keptPictureMime(m.type); if (mime) ensureImageType(files, m.type, mime); }
 
   const numPath = 'word/numbering.xml';
   const numXml = files[numPath] ? strFromU8(files[numPath]) : '';
@@ -5021,6 +5086,7 @@ export async function buildDocx(
   docNoteBookmarks = new Map();
   docTextBoxes = [];
   docCharts = [];
+  docKept = [];
   docBoxTables = [];
   docComments = [];
   docCommentIds = new Map();
@@ -5287,7 +5353,7 @@ export async function buildDocx(
       .map((st) => [docxStyleId(st.name), styleFlowXml(st, styles)])));
   const linked = applyOutlineNumberingDocx(applyListStylesDocx(styled, num.styleLinks()), outlineIndex);
   const formulas = applyPictureBulletsDocx(applyFormulasDocx(applyTextBoxesDocx(linked, docTextBoxes), docFormulas));
-  const packed = applyChartsDocx(docPictureMarks ? applyPictureMarksDocx(formulas) : formulas, docCharts);
+  const packed = applyKeptPicturesDocx(applyChartsDocx(docPictureMarks ? applyPictureMarksDocx(formulas) : formulas, docCharts), docKept);
   const cited = applyBibliographyDocx(applyContentControlsDocx(applyPlaceholdersDocx(applyRubyDocx(packed, docRubies), docPlaceholders), docControls), docSources, docCitationStyle(docJson));
   // The note configuration goes out whether or not a note exists yet, as Word keeps its
   // own in settings.xml — a document numbering its first footnote from 3 must still say so.

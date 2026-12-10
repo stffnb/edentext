@@ -761,6 +761,9 @@ export const Image = Node.create({
       // A chart kept whole for its own format, the picture being what the editor shows
       // (utils/embeddedObject.ts). Not in the HTML: a copy through the clipboard is the picture.
       object: { default: null, parseHTML: () => null, renderHTML: () => ({}) },
+      // The file's own metafile behind a converted or placeholder picture, written back on
+      // save (`keptPictureOf`, import/imageFormats.ts); replacing the picture drops it.
+      original: { default: null, parseHTML: () => null, renderHTML: () => ({}) },
       // A chart's table (utils/chartData.ts), which the picture is drawn from and the chart
       // dialog edits. In the HTML too, so a copied chart stays a chart.
       chart: {

@@ -16,6 +16,8 @@ import { HEADER_SHADE } from '../src/lib/editor/extensions/tableHeaderRow';
 import { effectUpdate } from '../src/lib/editor/extensions/textEffects';
 import { Editor } from '@tiptap/core';
 import { extensions } from '../src/lib/editor/extensions';
+import { convertUnsupportedImages } from '../src/lib/import/imageFormats';
+import { docxOf } from './docxFixture';
 
 type N = { type: string; attrs?: any; content?: N[]; marks?: any[]; text?: string };
 
@@ -1898,6 +1900,51 @@ describe('the look a document carries', () => {
       expect(xmlOf(part)).toMatch(/<a:blip r:embed=/);
     }
     expect(Object.keys(files).filter((k) => k.startsWith('word/media/')).every((k) => k.endsWith('.png'))).toBe(true);
+  });
+
+  // A metafile shown converted, or as a placeholder where it cannot be drawn, goes back out
+  // as the file's own bytes: in the body, a text box and a header, to DOCX and ODT alike.
+  it('writes a kept metafile back unchanged wherever it sits, drawn or not', async () => {
+    const words = (...v: number[]) => v.flatMap((x) => [x & 0xff, (x >> 8) & 0xff]);
+    const wmf = (draws: boolean) => new Uint8Array([0xd7, 0xcd, 0xc6, 0x9a, ...words(0, 0, 0, 1440, 720, 1440, 0, 0, 0),
+      ...words(1, 9, 0x300, 22, 0, 0, 7, 0, 0), ...(draws ? words(7, 0, 0x041b, 700, 1400, 20, 20) : []), ...words(3, 0, 0)]);
+    const pic = (rid: string) => `<w:drawing><wp:inline><wp:extent cx="914400" cy="457200"/><wp:docPr id="1" name="p"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">`
+      + `<pic:pic><pic:blipFill><a:blip r:embed="${rid}"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>`;
+    const box = '<w:drawing><wp:anchor allowOverlap="1"><wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>'
+      + '<wp:extent cx="1800000" cy="900000"/><wp:wrapNone/><wp:docPr id="2" name="b"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr txBox="1"/>'
+      + `<wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1800000" cy="900000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></wps:spPr><wps:txbx><w:txbxContent><w:p><w:r>${pic('rIdB')}</w:r></w:p></w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing>`;
+    const rel = (id: string, target: string, type = 'image') => `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${type}" Target="${target}"/>`;
+    const rels = (inner: string) => `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${inner}</Relationships>`;
+    const W_ATTRS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
+    for (const draws of [true, false]) {
+      const media = { 'word/media/a.wmf': wmf(draws), 'word/media/b.wmf': wmf(draws), 'word/media/h.wmf': wmf(draws) };
+      const bytes = docxOf(`<w:p><w:r>${pic('rIdA')}</w:r><w:r>${box}</w:r></w:p><w:sectPr><w:headerReference w:type="default" r:id="rIdH"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="567" w:footer="567"/></w:sectPr>`, { files: {
+        ...media,
+        'word/_rels/document.xml.rels': rels(rel('rIdA', 'media/a.wmf') + rel('rIdB', 'media/b.wmf') + rel('rIdH', 'header1.xml', 'header')),
+        'word/header1.xml': `<?xml version="1.0"?><w:hdr ${W_ATTRS}><w:p><w:r>${pic('rId1')}</w:r></w:p></w:hdr>`,
+        'word/_rels/header1.xml.rels': rels(rel('rId1', 'media/h.wmf')),
+      } });
+      const res = importDocx(bytes, await convertUnsupportedImages(bytes)) as any;
+      const images = [...walk(res.content, 'image'), ...walk(res.header, 'image')];
+      expect(images.map((i) => i.attrs.src.startsWith('data:image/svg+xml'))).toEqual([true, true, true]);
+      const hf = { header: res.header, footer: null, pageCount: 1 } as any;
+      const files = unzipSync(await buildDocx(res.content, undefined, undefined, hf));
+      const blips = Object.keys(files).filter((k) => /^word\/(document|header\d+)\.xml$/.test(k)).flatMap((part) => {
+        const relXml = strFromU8(files[part.replace(/^word\/(.*)$/, 'word/_rels/$1.rels')]);
+        return [...strFromU8(files[part]).matchAll(/<a:blip r:embed="([^"]+)"/g)].map((m) => new RegExp(`Id="${m[1]}"[^>]*Target="([^"]+)"`).exec(relXml)?.[1]);
+      });
+      expect(blips).toHaveLength(3);
+      for (const target of blips) expect(files[`word/${target}`]).toEqual(wmf(draws));
+      expect(Object.keys(files).filter((k) => k.startsWith('word/media/')).every((k) => k.endsWith('.wmf'))).toBe(true);
+      expect(strFromU8(files['[Content_Types].xml'])).toContain('Extension="wmf" ContentType="image/x-wmf"');
+      // ODT gets the same bytes, and reads them back as a kept picture again.
+      const odt = await buildOdt(res.content, undefined, undefined, hf);
+      const pictures = Object.entries(unzipSync(odt)).filter(([k]) => k.startsWith('Pictures/'));
+      expect(pictures).toHaveLength(3);
+      for (const [k, data] of pictures) { expect(k).toMatch(/\.wmf$/); expect(data).toEqual(wmf(draws)); }
+      const back = importOdt(odt) as any;
+      expect([...walk(back.content, 'image'), ...walk(back.header, 'image')].every((i) => typeof i.attrs.original === 'string')).toBe(true);
+    }
   });
 });
 

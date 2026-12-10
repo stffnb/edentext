@@ -19,3 +19,10 @@ Wingdings) keep their bytes, which shows right only where that font is installed
 LibreOffice's SVM (StarView metafile, `ObjectReplacements/` of older files) is not decoded
 and keeps the placeholder. A picture inserted or pasted by the user is taken as the browser
 reads it; a metafile is not converted there.
+
+A picture shown converted or as a placeholder keeps the file's own bytes on its node
+(`original`, `keptPictureOf`): WMF and EMF, SVM for ODT, HD Photo for DOCX. Each export
+writes them back wherever the picture sits (body, header, footer, note, text box, group) in
+a format that reads them (`keptPictureFor`); DOCX swaps them under the stand-in's blip after
+packing (`applyKeptPicturesDocx`). Replacing the picture drops them; a copy through the
+clipboard does not carry them. Picture bullets and a picture watermark do not keep them.

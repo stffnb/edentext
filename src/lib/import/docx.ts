@@ -34,7 +34,7 @@ import { asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook
 import { shapeFromPrst, drawnAsKind, dashFromName, foldAngle, type FillGradient, type ShapeShadow, isLineKind, lineKindFor, parseSvgPath, parseVmlPath, fitPath, pathHeadsFor, isOpenOutline, joinOutlineParts, shadeFromDrawingMl, asTextArea, type OutlinePart, type PathCmd, type DrawingMlPreset } from '../utils/shapes';
 import { drawingMlArc, drawingMlGuides, drawingMlValue, type ResolvedGeometry } from '../utils/enhancedGeometry';
 import { isPresetName, presetGeometry } from '../utils/shapePresets';
-import { imageDataUrl, placeholderImage, SPACER_IMAGE, unzipArchive, type ConvertedImages } from './imageFormats';
+import { imageDataUrl, keptPictureOf, placeholderImage, SPACER_IMAGE, unzipArchive, type ConvertedImages } from './imageFormats';
 import { groupJson, memberJson } from '../utils/frameGroups';
 import { parseImportXml } from './importLimits';
 import { PX_PER_CM, cmToPx, fitMargins, type PageMargins } from '../storage/pageMargins';
@@ -3591,7 +3591,7 @@ function loadImageDataUrl(path: string, ctx: Ctx): string | null {
 // The picture behind an a:blip, as a data URL. Candidate media: the primary blip plus
 // any SVG alternative (Word 2016+ stores an svgBlip beside a raster fallback) — prefer
 // whichever the browser can display.
-function blipSrc(blip: Element, ctx: Ctx): string | null {
+function blipPaths(blip: Element, ctx: Ctx): string[] {
   const candidates: string[] = [];
   const pushEmbed = (id: string | null) => {
     const rel = id ? ctx.rels.get(id) : undefined;
@@ -3600,8 +3600,20 @@ function blipSrc(blip: Element, ctx: Ctx): string | null {
   pushEmbed(blip.getAttributeNS(R, 'embed'));
   for (const sb of Array.from(blip.getElementsByTagName('*')))
     if (sb.localName === 'svgBlip') pushEmbed(sb.getAttributeNS(R, 'embed'));
+  return candidates;
+}
+
+function blipSrc(blip: Element, ctx: Ctx): string | null {
+  const candidates = blipPaths(blip, ctx);
   if (!candidates.length) return null;
   return loadImageDataUrl(candidates.find((p) => loadImageDataUrl(p, ctx)) ?? candidates[0], ctx);
+}
+
+// The primary picture's own bytes where it is shown converted or as a placeholder
+// (`keptPictureOf`), so a save writes the file's picture back.
+function keptPicture(attrs: Record<string, unknown>, path: string | undefined, ctx: Ctx): void {
+  const original = path ? keptPictureOf(ctx.files[path], path) : null;
+  if (original) attrs.original = original;
 }
 
 // A frame's link, DrawingML's a:hlinkClick on its docPr, rides the node as a link mark.
@@ -3665,13 +3677,16 @@ function drawingNode(drawing: Element, ctx: Ctx): Node | Node[] | null {
   if (!src) {
     if (boxPx.w > 0 && boxPx.h > 0) {
       ctx.warnings.add(WARN.imagesPlaceholder);
-      return frameNode(placeholderImage('Image', boxPx.w, boxPx.h), boxPx, 'Image', anchor, ctx);
+      const node = frameNode(placeholderImage('Image', boxPx.w, boxPx.h), boxPx, 'Image', anchor, ctx);
+      keptPicture(node.attrs!, blipPaths(blip, ctx)[0], ctx);
+      return node;
     }
     ctx.warnings.add(WARN.imagesSkipped);
     return null;
   }
 
   const attrs: Record<string, unknown> = { src };
+  keptPicture(attrs, blipPaths(blip, ctx)[0], ctx);
   const extent = root.getElementsByTagNameNS(WP, 'extent')[0];
   const cx = intAttr(extent, '', 'cx');
   const cy = intAttr(extent, '', 'cy');
@@ -3867,6 +3882,7 @@ function convertGroup(wgp: Element, root: Element, anchor: Element | undefined, 
       const blip = kid.getElementsByTagNameNS(A, 'blip')[0];
       const src = blip ? blipSrc(blip, ctx) : null;
       node = src ? frameNode(src, box, '', anchor, ctx) : null;
+      if (node && blip) keptPicture(node.attrs!, blipPaths(blip, ctx)[0], ctx);
       const mode = blip && blipColorMode(blip);
       if (node && mode) node.attrs = { ...node.attrs, colorMode: mode };
       if (node) {
@@ -4786,6 +4802,7 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
       return null;
     }
     const imgAttrs: Record<string, unknown> = { src };
+    keptPicture(imgAttrs, path, ctx);
     if (w) imgAttrs.width = w;
     if (h) imgAttrs.height = h;
     const mode = vmlColorMode(imagedata);

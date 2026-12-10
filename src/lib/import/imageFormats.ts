@@ -303,6 +303,47 @@ export async function convertUnsupportedImages(bytes: Uint8Array): Promise<Conve
   return out;
 }
 
+// A picture the editor can only show converted or as a placeholder rides its node as the
+// file's own bytes (`original`), so a save writes it back unchanged into each format that
+// reads it; elsewhere the shown picture goes out. TIFF converts losslessly and is not kept.
+const KEPT_PICTURES: Record<string, { mime: string; formats: ('docx' | 'odt')[] }> = {
+  wmf: { mime: 'image/x-wmf', formats: ['docx', 'odt'] },
+  emf: { mime: 'image/x-emf', formats: ['docx', 'odt'] },
+  svm: { mime: 'image/x-svm', formats: ['odt'] },
+  wdp: { mime: 'image/vnd.ms-photo', formats: ['docx'] },
+};
+
+function keptKind(bytes: Uint8Array, path: string): string | null {
+  if (displayableImageMime(bytes, path) || isTiff(bytes, path)) return null;
+  if (isEmf(bytes, path)) return 'emf';
+  if (isWmf(bytes, path)) return 'wmf';
+  const ext = imageExtOf(path);
+  if (ext === 'svm' || (bytes.length >= 6 && String.fromCharCode(...bytes.subarray(0, 6)) === 'VCLMTF')) return 'svm';
+  return ext === 'wdp' || ext === 'hdp' || ext === 'jxr' ? 'wdp' : null;
+}
+
+// The `original` attr for the picture at `path`, or null when the browser shows it as it is.
+export function keptPictureOf(bytes: Uint8Array | undefined, path: string | undefined): string | null {
+  if (!bytes?.length || !path || bytes.length > IMPORT_LIMITS.convertedImageBytes) return null;
+  const kind = keptKind(bytes, path);
+  return kind ? `data:${KEPT_PICTURES[kind].mime};base64,${bytesToBase64(bytes)}` : null;
+}
+
+export const keptPictureMime = (ext: string): string | null => KEPT_PICTURES[ext]?.mime ?? null;
+
+// A node's kept picture as `format` writes it, or null where that format does not read it.
+export function keptPictureFor(attrs: Record<string, unknown> | undefined, format: 'docx' | 'odt'): { bytes: Uint8Array; mime: string; ext: string } | null {
+  const m = typeof attrs?.original === 'string' ? /^data:([^;,]+);base64,(.+)$/.exec(attrs.original) : null;
+  const ext = m && Object.keys(KEPT_PICTURES).find((k) => KEPT_PICTURES[k].mime === m[1]);
+  if (!m || !ext || !KEPT_PICTURES[ext].formats.includes(format)) return null;
+  try {
+    const bin = atob(m[2]);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return { bytes, mime: m[1], ext };
+  } catch { return null; }
+}
+
 // A frame whose picture cannot be shown — a chart, a metafile — as a labelled box at
 // the drawing's own size, so the document keeps the space it reserves for it.
 export function placeholderImage(label: string, widthPx: number, heightPx: number): string {

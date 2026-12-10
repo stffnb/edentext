@@ -39,7 +39,7 @@ import {
 import { resolveGeometry, type ResolvedGeometry } from '../utils/enhancedGeometry';
 import { isPresetName, presetAdjust } from '../utils/shapePresets';
 import type { DrawingMlPreset } from '../utils/shapes';
-import { imageDataUrl, imageSizeCm, placeholderImage, SPACER_IMAGE, unzipArchive, type ConvertedImages } from './imageFormats';
+import { imageDataUrl, imageSizeCm, keptPictureOf, placeholderImage, SPACER_IMAGE, unzipArchive, type ConvertedImages } from './imageFormats';
 import { dissolveGroup, groupJson, memberJson } from '../utils/frameGroups';
 import { boundedInt, IMPORT_LIMITS, parseImportXml } from './importLimits';
 import { astToLatex } from '../math/latex';
@@ -686,6 +686,9 @@ function convertFrame(frame: Element, ctx: Ctx): Node | null {
   }
   const attrs: Record<string, unknown> = { src };
   if (kept) attrs.object = kept;
+  // A metafile shown converted, as a placeholder or by its bitmap fallback is kept as it is.
+  const original = hrefs.map((h) => keptPictureOf(ctx.files[h], h)).find(Boolean);
+  if (original) attrs.original = original;
   if (wCm != null) attrs.width = framePx(cmToPx(wCm));
   if (hCm != null) attrs.height = framePx(cmToPx(hCm));
   frameAlt(frame, attrs);

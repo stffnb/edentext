@@ -216,7 +216,7 @@ export function replacePicture(editor: Editor | null, file: File | undefined): v
   void readPicture(file).then((pic) => {
     const w = selectedPicture(editor)?.width;
     if (!pic || typeof w !== 'number') return;
-    editor?.chain().focus().setImageAttrs({ src: pic.src, alt: file.name, crop: null, object: null, height: framePx(Math.max(MIN_SIZE_PX, (w * pic.height) / pic.width)) }).run();
+    editor?.chain().focus().setImageAttrs({ src: pic.src, alt: file.name, crop: null, object: null, original: null, height: framePx(Math.max(MIN_SIZE_PX, (w * pic.height) / pic.width)) }).run();
   });
 }
 
