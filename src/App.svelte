@@ -1937,6 +1937,8 @@
     const decor = $state.snapshot(layout.pageDecor), nextDecor = put(decor);
     if (nextDecor !== decor) layout.pageDecor = nextDecor;
   }
+  // A zone closed after start-up began: what it wrote back may still name keys.
+  $effect(() => { if (!hfActive) untrack(() => void startup.then(() => settleStoredPictures())); });
   // Everything start-up reads back asynchronously (those pictures, the macros, the embedded
   // fonts, the bound file): whatever leaves the app (a file, print, PDF, a session's start)
   // awaits it, or it would go without them.
