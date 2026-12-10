@@ -14,12 +14,17 @@ const RELS_TYPE = 'application/vnd.openxmlformats-package.relationships+xml';
 export const DOCX_CHART_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart';
 export const DOCX_CHART_URI = 'http://schemas.openxmlformats.org/drawingml/2006/chart';
 
+// A part as stored. A large part's data may be its `idb:` key (storage/imageStore.ts) where its
+// bytes are not here: the start file of a session, one a joiner has not been sent yet. Such
+// an object is not one to write, and the picture goes alone, as with a missing picture.
+const isPart = (p: ObjectPart) => p && typeof p.path === 'string' && typeof p.data === 'string' && typeof p.type === 'string' && !p.data.startsWith('idb:');
+
 /** The attribute as stored, or null for anything that is not one. */
 export function asEmbeddedObject(v: unknown): EmbeddedObject | null {
   const o = v as EmbeddedObject | null;
   if (!o || typeof o !== 'object' || (o.format !== 'docx' && o.format !== 'odt') || o.kind !== 'chart') return null;
   if (!Array.isArray(o.parts) || !o.parts.length) return null;
-  return o.parts.every((p) => p && typeof p.path === 'string' && typeof p.data === 'string' && typeof p.type === 'string') ? o : null;
+  return o.parts.every(isPart) ? o : null;
 }
 
 function b64ToBytes(s: string): Uint8Array<ArrayBuffer> {
@@ -186,7 +191,7 @@ export function asSmartArt(v: unknown): SmartArtObject | null {
   const o = v as SmartArtObject | null;
   if (!o || typeof o !== 'object' || o.format !== 'docx' || o.kind !== 'smartArt' || typeof o.sig !== 'number') return null;
   if (!Array.isArray(o.roots) || o.roots.length < 4 || !o.roots.every((r) => typeof r === 'string')) return null;
-  if (!Array.isArray(o.parts) || !o.parts.every((p) => p && typeof p.path === 'string' && typeof p.data === 'string' && typeof p.type === 'string')) return null;
+  if (!Array.isArray(o.parts) || !o.parts.every(isPart)) return null;
   return o.roots.every((r) => o.parts.some((p) => p.path === r)) ? o : null;
 }
 

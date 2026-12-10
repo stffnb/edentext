@@ -8,7 +8,7 @@ import type { Orientation } from './pageOrientation';
 import type { NoteNumFormat } from './noteSettings';
 import type { PageVAlign } from './pageVAlign';
 import { docKey, docStore, volatile } from './docScope';
-import { stashImages, putImages, restoreImages, isStored, IDB_SRC } from './imageStore';
+import { storePictured, dropPictured, restoreImages, IDB_SRC } from './imageStore';
 import { warnStorageFull } from './autosave';
 
 export type HfZone = 'header' | 'footer';
@@ -156,36 +156,18 @@ export function loadExtraHfSections(): HfSet[] {
   }
 }
 
-type EachDoc = (f: (doc: HfDoc) => HfDoc) => unknown;
-const latest = new Map<string, object>();
-
-// Pictures go to the image store as the body's do (imageStore.ts). The write is at once,
-// naming the pictures the store has confirmed and keeping the others inline until it has.
-// A full storage loses the zones as it loses the body, under the same warning; a throw
-// here would abort the rest of the effects that adopt an opened document.
-function store(key: string, each: EachDoc): void {
-  const token = {};
-  latest.set(key, token);
-  const write = () => {
-    const json = volatile ? each((d) => d) : each((d) => d && (stashImages(d, isStored).json as HfDoc));
+// Pictures go to the image store as the body's do (`storePictured`). A full storage loses
+// the zones as it loses the body, under the same warning; a throw here would abort the rest
+// of the effects that adopt an opened document.
+function store(key: string, value: unknown): void {
+  storePictured(key, value, (json) => {
     try { docStore.setItem(key, JSON.stringify(json)); } catch (err) { warnStorageFull(key, err); }
-  };
-  write();
-  if (volatile) return;
-  const blobs = new Map<string, string>();
-  each((d) => {
-    if (d) for (const [k, v] of stashImages(d).blobs) if (!isStored(k)) blobs.set(k, v);
-    return d;
-  });
-  if (blobs.size) void putImages(blobs, false).then((ok) => { if (ok && latest.get(key) === token) write(); });
+  }, volatile);
 }
 
-const eachOfSets = (sections: HfSet[]): EachDoc => (f) =>
-  sections.map((s) => ({ ...s, ...Object.fromEntries(HF_ZONE_KEYS.map((z) => [z, f(s[z])])) }));
-
 export function saveExtraHfSections(sections: HfSet[]): void {
-  if (sections.length) store(EXTRA_KEY, eachOfSets(sections));
-  else { latest.delete(EXTRA_KEY); docStore.removeItem(EXTRA_KEY); }
+  if (sections.length) store(EXTRA_KEY, sections);
+  else { dropPictured(EXTRA_KEY); docStore.removeItem(EXTRA_KEY); }
 }
 
 const KEYS: Record<HfZone, Record<HfVariant, string>> = {
@@ -301,8 +283,8 @@ export async function loadHfPictures(): Promise<{ zones: Record<HfZoneKey, HfDoc
 
 export function saveHfDoc(zone: HfZone, doc: HfDoc, variant: HfVariant = 'default'): void {
   const key = KEYS[zone][variant];
-  if (hfIsEmpty(doc)) { latest.delete(key); docStore.removeItem(key); }
-  else store(key, (f) => f(doc));
+  if (hfIsEmpty(doc)) { dropPictured(key); docStore.removeItem(key); }
+  else store(key, doc);
 }
 
 type ZoneNode = { type?: string; content?: ZoneNode[]; attrs?: Record<string, unknown> };

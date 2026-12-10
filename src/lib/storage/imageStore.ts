@@ -21,51 +21,77 @@ export function keyOf(src: string): string {
   return `${fnv1a(sample).toString(36)}${src.length.toString(36)}`;
 }
 
-type Json = { attrs?: Record<string, unknown>; content?: Json[] } & Record<string, unknown>;
-
 /** The attributes holding a picture's bytes as a data-URI: the one shown and the file's own
  *  behind a converted one (`original`, import/imageFormats.ts). Each is stored and keyed alike. */
 export const PICTURE_ATTRS = ['src', 'original'] as const;
 
-// `attrs` with each picture attribute `fn` changes swapped, the same object when none is.
-function mapPictureAttrs(attrs: Record<string, unknown> | undefined, fn: (v: string) => string): Record<string, unknown> | undefined {
-  let out = attrs;
-  for (const k of PICTURE_ATTRS) {
-    const v = attrs?.[k];
-    if (typeof v !== 'string') continue;
-    const next = fn(v);
-    if (next !== v) (out = out === attrs ? { ...attrs } : out)![k] = next;
-  }
-  return out;
-}
+// A kept object's part (`ObjectPart`, utils/embeddedObject.ts: a chart's XML, its workbook)
+// holds its bytes as bare base64 in `data`. A large one is stored and keyed as a picture is,
+// as this data-URI, so the store, the wire and the joiner's store all take it unchanged.
+const PART_HEAD = 'data:application/octet-stream;base64,';
+const isPart = (o: Record<string, unknown>) => typeof o.path === 'string' && typeof o.type === 'string' && typeof o.data === 'string';
 
-// Every node with a picture attribute, in document order, with that attribute. Images ride
-// paragraphs, cells and text boxes alike, so the walk is over the whole tree.
-function srcNodes(node: Json, out: [Json, string][] = []): [Json, string][] {
-  for (const k of PICTURE_ATTRS) if (typeof node?.attrs?.[k] === 'string') out.push([node, k]);
-  for (const child of node?.content ?? []) srcNodes(child, out);
-  return out;
+// A node's JSON (or a node's attrs' owner): the picture a missing key is counted against.
+const isNode = (o: Record<string, unknown>) => typeof o.type === 'string' && !!o.attrs && typeof o.attrs === 'object';
+
+/**
+ * `value` with each picture attribute (`PICTURE_ATTRS`, at any depth: a node's, a bullet's,
+ * a watermark's) and each large part's `data` swapped by `fn`, copied only along what
+ * changed. `fn` sees a part as a data-URI (or its key), never bare base64. `owner` is the
+ * nearest node holding it, else the object itself. Walks arrays and plain objects (a store's
+ * value, a document's JSON, a node's attrs), never bytes or class instances.
+ */
+function mapBlobs(value: unknown, fn: (src: string, owner: object) => string, owner?: object): unknown {
+  if (Array.isArray(value)) {
+    const out = value.map((v) => mapBlobs(v, fn, owner));
+    return out.some((v, i) => v !== value[i]) ? out : value;
+  }
+  // Node attributes have no prototype at all.
+  const proto = value && typeof value === 'object' ? Object.getPrototypeOf(value) : undefined;
+  if (proto !== Object.prototype && proto !== null) return value;
+  const o = value as Record<string, unknown>;
+  const here = isNode(o) ? o : owner;
+  let out: Record<string, unknown> | null = null;
+  for (const [k, v] of Object.entries(o)) {
+    let next: unknown;
+    if ((PICTURE_ATTRS as readonly string[]).includes(k) && typeof v === 'string') next = fn(v, here ?? o);
+    else if (k === 'data' && typeof v === 'string' && isPart(o)) next = mapPart(v, (src) => fn(src, here ?? o));
+    else next = mapBlobs(v, fn, here);
+    if (next !== v) (out ??= { ...o })[k] = next;
+  }
+  return out ?? value;
+}
+function mapPart(data: string, fn: (src: string) => string): string {
+  if (data.startsWith(IDB_SRC)) {
+    const next = fn(data);
+    return next.startsWith(PART_HEAD) ? next.slice(PART_HEAD.length) : next;
+  }
+  if (data.length + PART_HEAD.length < MIN_STASH_CHARS) return data;
+  const uri = PART_HEAD + data, next = fn(uri);
+  return next === uri ? data : next.startsWith(PART_HEAD) ? next.slice(PART_HEAD.length) : next;
 }
 
 /**
- * The document with its large pictures replaced by `idb:` keys, plus those pictures.
- * A structural copy: only the nodes on the path to a picture are rebuilt, so the
- * caller's JSON is untouched.
+ * `value` with each picture (and large part, `mapBlobs`) swapped by `fn`, copied only along
+ * what changed. Walks arrays and plain objects (a store's value, a document's JSON, a node's attrs).
  */
-export function stashImages(json: object, stash: (key: string) => boolean = () => true): { json: object; blobs: Map<string, string> } {
+export const mapSrcs = (value: unknown, fn: (src: string) => string): unknown => mapBlobs(value, (src) => fn(src));
+
+/**
+ * The document (or any stored value) with its large pictures replaced by `idb:` keys, plus
+ * those pictures. A structural copy: only the objects on the path to a picture are
+ * rebuilt, so the caller's JSON is untouched.
+ */
+export function stashImages<T>(json: T, stash: (key: string) => boolean = () => true): { json: T; blobs: Map<string, string> } {
   const blobs = new Map<string, string>();
-  const walk = (node: Json): Json => {
-    const content = node?.content?.map(walk);
-    const attrs = mapPictureAttrs(node?.attrs, (src) => {
-      if (!src.startsWith('data:') || src.length < MIN_STASH_CHARS) return src;
-      const key = keyOf(src);
-      if (!stash(key)) return src;
-      blobs.set(key, src);
-      return IDB_SRC + key;
-    });
-    return content || attrs !== node?.attrs ? { ...node, ...(attrs ? { attrs } : {}), ...(content ? { content } : {}) } : node;
-  };
-  return { json: walk(json as Json), blobs };
+  const out = mapSrcs(json, (src) => {
+    if (!src.startsWith('data:') || src.length < MIN_STASH_CHARS) return src;
+    const key = keyOf(src);
+    if (!stash(key)) return src;
+    blobs.set(key, src);
+    return IDB_SRC + key;
+  });
+  return { json: out as T, blobs };
 }
 
 // Keys this session has seen the store hold — the ones a JSON may name even when the
@@ -92,6 +118,27 @@ function referenced(): Set<string> {
 // Keys a header or footer put this session: its JSON names them only once the write
 // lands, so a sweep in between would take them. The next session's sweep can.
 const pinned = new Set<string>();
+
+// Per storage key, the latest write of `storePictured`: an older one's late rewrite is dropped.
+const latestWrite = new Map<string, object>();
+
+/**
+ * Stores a value holding pictures (a header, the page's watermark) as the body's are: the
+ * write is at once, naming the pictures the store has confirmed and keeping the others
+ * inline until it has, then once more naming those too. `volatile` writes it whole.
+ */
+export function storePictured(key: string, value: unknown, write: (json: unknown) => void, volatile = false): void {
+  const token = {};
+  latestWrite.set(key, token);
+  write(volatile ? value : stashImages(value, isStored).json);
+  if (volatile) return;
+  const blobs = new Map<string, string>();
+  for (const [k, v] of stashImages(value).blobs) if (!isStored(k)) blobs.set(k, v);
+  if (blobs.size) void putImages(blobs, false).then((ok) => { if (ok && latestWrite.get(key) === token) write(stashImages(value, isStored).json); });
+}
+
+/** Forgets a key `storePictured` wrote, as when its value is removed: no late rewrite brings it back. */
+export const dropPictured = (key: string): void => { latestWrite.delete(key); };
 
 /**
  * Write the pictures and, with `sweep`, drop every key no document references any more.
@@ -148,24 +195,11 @@ let told: ((waiting: boolean) => void) | null = null;
 export const imageKey = (src: unknown): string | null =>
   typeof src === 'string' && src.startsWith('data:') && src.length >= MIN_STASH_CHARS ? keyOf(src) : null;
 
-/**
- * `value` with each `src` (and `original`, `PICTURE_ATTRS`) swapped by `fn`, copied only along what changed. Walks arrays and
- * plain objects (a store's value, a document's JSON), never bytes or class instances.
- */
-export function mapSrcs(value: unknown, fn: (src: string) => string): unknown {
-  if (Array.isArray(value)) {
-    const out = value.map((v) => mapSrcs(v, fn));
-    return out.some((v, i) => v !== value[i]) ? out : value;
-  }
-  // Node attributes have no prototype at all.
-  const proto = value && typeof value === 'object' ? Object.getPrototypeOf(value) : undefined;
-  if (proto !== Object.prototype && proto !== null) return value;
-  let out: Record<string, unknown> | null = null;
-  for (const [k, v] of Object.entries(value as object)) {
-    const next = (PICTURE_ATTRS as readonly string[]).includes(k) && typeof v === 'string' ? fn(v) : mapSrcs(v, fn);
-    if (next !== v) (out ??= { ...value as Record<string, unknown> })[k] = next;
-  }
-  return out ?? value;
+/** Whether `value` holds a picture or part large enough to be keyed (`imageKey`). */
+export function holdsLargeBlob(value: unknown): boolean {
+  let found = false;
+  mapSrcs(value, (src) => { found ||= imageKey(src) !== null; return src; });
+  return found;
 }
 
 /** Holds a picture; true when it is new here. Whoever waits for it is told. */
@@ -243,43 +277,50 @@ export function fetchImagesWith(fn: ((key: string) => void) | null): void {
 
 /**
  * The document with every held session key back as its picture, for whatever leaves the
- * editor (a file, autosave). `missing` counts the keys no one here holds.
+ * editor (a file, autosave). `missing` counts the pictures (nodes) a key no one here holds
+ * belongs to, one each however many of its keys are missing.
  */
-export function withHeldImages<T extends object>(json: T): { json: T; missing: number } {
-  let missing = 0;
-  if (!held.size && !wanted) return { json, missing };
-  const walk = (node: Json): Json => {
-    const content = node?.content?.map(walk);
-    const attrs = mapPictureAttrs(node?.attrs, (src) => {
-      if (!src.startsWith(IDB_SRC)) return src;
-      const data = held.get(src.slice(IDB_SRC.length));
-      if (!data) missing++;
-      return data ?? src;
-    });
-    return content || attrs !== node?.attrs ? { ...node, ...(attrs ? { attrs } : {}), ...(content ? { content } : {}) } : node;
-  };
-  return { json: walk(json as unknown as Json) as unknown as T, missing };
+export function withHeldImages<T>(json: T): { json: T; missing: number } {
+  if (!held.size && !wanted) return { json, missing: 0 };
+  const lacking = new Set<object>();
+  const out = mapBlobs(json, (src, owner) => {
+    if (!src.startsWith(IDB_SRC)) return src;
+    const data = held.get(src.slice(IDB_SRC.length));
+    if (!data) lacking.add(owner);
+    return data ?? src;
+  });
+  return { json: out as T, missing: lacking.size };
 }
 
+/**
+ * Puts the pictures back from the store, into `json` itself. Returns how many pictures
+ * (nodes, `withHeldImages`) the store no longer had a key of: they keep the key, which shows
+ * as a broken picture rather than quietly dropping the reader's content.
+ */
 export async function restoreImages(json: object): Promise<number> {
-  const nodes = srcNodes(json as Json).filter(([n, k]) => String(n.attrs![k]).startsWith(IDB_SRC));
-  if (!nodes.length) return 0;
+  const keys = new Map<string, Set<object>>();
+  mapBlobs(json, (src, owner) => {
+    if (src.startsWith(IDB_SRC)) { const key = src.slice(IDB_SRC.length); keys.set(key, (keys.get(key) ?? new Set()).add(owner)); }
+    return src;
+  });
+  if (!keys.size) return 0;
   inUse = true;
-  if (typeof indexedDB === 'undefined') return nodes.length;
-  let missing = 0;
+  const lacking = new Set<object>();
+  const found = new Map<string, string>();
   try {
+    if (typeof indexedDB === 'undefined') throw new Error('no IndexedDB');
     const db = await openDb(DB_NAME, STORE);
-    for (const [node, k] of nodes) {
-      const key = String(node.attrs![k]).slice(IDB_SRC.length);
+    for (const key of keys.keys()) {
       const src = await idbRequest<string | undefined>(db, STORE, 'readonly', (s) => s.get(key));
       if (src) {
-        node.attrs![k] = src;
+        found.set(key, src);
         confirmed.add(key);
-      } else missing++;
+      }
     }
     db.close();
-  } catch {
-    return nodes.length;
-  }
-  return missing;
+  } catch { found.clear(); }
+  for (const [key, owners] of keys) if (!found.has(key)) for (const o of owners) lacking.add(o);
+  const out = mapBlobs(json, (src) => (src.startsWith(IDB_SRC) && found.get(src.slice(IDB_SRC.length))) || src);
+  if (out !== json) Object.assign(json, out);
+  return lacking.size;
 }

@@ -14,20 +14,9 @@ export const unload = { quiet: false };
 
 // Not a document's own: a broken or half-loaded copy, and the file a joiner never had.
 const SKIP = new Set(['edentext-doc', 'edentext-doc-loading', 'edentext-doc-broken', 'edentext-doc-file']);
-
-type Json = { type?: unknown; content?: unknown[] } & Record<string, unknown>;
-
-// Pictures out of any stored zone (one zone, or the sections' sets of zones) into the image store.
-function stashDeep(value: unknown, blobs: Map<string, string>): unknown {
-  if (Array.isArray(value)) return value.map((v) => stashDeep(v, blobs));
-  if (!value || typeof value !== 'object') return value;
-  if (Array.isArray((value as Json).content)) {
-    const { json, blobs: found } = stashImages(value);
-    for (const [k, v] of found) blobs.set(k, v);
-    return json;
-  }
-  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, stashDeep(v, blobs)]));
-}
+// The values whose pictures come back from the image store when the copy opens (`restoreImages`).
+const PICTURED = new Set(['edentext-doc', 'edentext-header', 'edentext-header-first', 'edentext-header-even', 'edentext-footer',
+  'edentext-footer-first', 'edentext-footer-even', 'edentext-hf-sections', 'edentext-page-decor']);
 
 /** Stores the open document, its stores, pictures (held ones too) and fonts as a new document for this tab. */
 export function keepSessionCopy(editor: Editor): Promise<boolean> {
@@ -72,8 +61,13 @@ async function keepDoc(doc: object, open: boolean, own: Record<string, string | 
   for (const [name, value] of Object.entries(own)) if (value !== null) values.push([name, value]);
   const blobs = new Map<string, string>();
   const slim = values.map(([name, raw]): [string, string] => {
-    if (!raw.includes('data:')) return [name, raw];
-    try { return [name, JSON.stringify(stashDeep(JSON.parse(raw), blobs))]; } catch { return [name, raw]; }
+    // Pictures and a kept object's large parts into the image store.
+    if (raw.length < 4096 || !PICTURED.has(name)) return [name, raw];
+    try {
+      const { json, blobs: found } = stashImages(JSON.parse(raw));
+      for (const [k, v] of found) blobs.set(k, v);
+      return [name, found.size ? JSON.stringify(json) : raw];
+    } catch { return [name, raw]; }
   });
   // Pinned, not swept: no stored document names them until the keys below are written.
   const stashed = !blobs.size || await putImages(blobs, false);

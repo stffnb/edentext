@@ -64,6 +64,7 @@
   import { mergeStoredSheet, setFontClasses, visibleStyles, type StyleFamily, type StyleSheet } from './lib/styles/styleSheet';
   import { applySetup, mergeSection, sectionCount, setupOf, withSection, withSectionProps, type DocSetup, type FirstSection } from './lib/components/sectionSetup';
   import { pageSetup } from './lib/components/pageSetupScope.svelte';
+  import { loadDecorPictures } from './lib/storage/pageDecor';
   import { loadHfDoc, saveHfDoc, hfIsEmpty, spreadMargins, HF_ZONE_KEYS, EMPTY_HF_SET, loadExtraHfSections, saveExtraHfSections, loadHfPictures, linkZones, type HfDoc, type HfZone, type HfSet, type HfZoneKey, type HfDistances } from './lib/storage/headerFooter';
   import { loadDocName, saveDocName, loadDocFormat, saveDocFormat, stripOdtExtension, docNameOfFile, sanitizeNameForFile, deriveFilename, filenameFor, loadDocProtected, saveDocProtected, loadDocFile, saveDocFile, type DocumentFormat } from './lib/storage/documentName';
   import { docInfoName } from './lib/components/toolbar/docInfoLabel';
@@ -2729,6 +2730,12 @@
     // Only for the restored document: a file opened meanwhile has its own (or none), and
     // another document's VBA must never ride along into its .docm.
     const macrosEpoch = documentEpoch;
+    // A picture watermark comes back from the image store as the zones' pictures do.
+    void loadDecorPictures().then((stored) => {
+      if (!stored || documentEpoch !== macrosEpoch || !layout.pageDecor.picture?.src.startsWith(IDB_SRC)) return;
+      layout.pageDecor = stored.decor;
+      if (stored.missing) alert(t().dialogs.picturesNotRestored(stored.missing));
+    });
     if (featureOn('macros')) void loadMacros().then((macros) => { if (documentEpoch === macrosEpoch) docMacros ??= macros; });
     void loadEmbeddedFonts().then((fonts) => {
       if (embeddedFonts().length) return;

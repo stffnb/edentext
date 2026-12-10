@@ -1,4 +1,5 @@
-import { docKey, docStore } from './docScope';
+import { docKey, docStore, volatile } from './docScope';
+import { storePictured, dropPictured, restoreImages, IDB_SRC } from './imageStore';
 import { warnStorageFull } from './autosave';
 import { BORDER_LINES, type BorderLine } from '../editor/extensions/tableCellBorders';
 
@@ -131,9 +132,25 @@ export function loadPageDecor(): PageDecor {
 }
 
 export function savePageDecor(decor: PageDecor): void {
-  if (isEmptyPageDecor(decor)) docStore.removeItem(KEY);
-  else {
-    // A picture watermark is inline data: one too big for the quota is kept for the session only.
-    try { docStore.setItem(KEY, JSON.stringify(decor)); } catch (err) { warnStorageFull(KEY, err); }
+  if (isEmptyPageDecor(decor)) { dropPictured(KEY); docStore.removeItem(KEY); }
+  // A picture watermark goes to the image store as the body's pictures do (imageStore.ts).
+  else storePictured(KEY, decor, (json) => {
+    try { docStore.setItem(KEY, JSON.stringify(json)); } catch (err) { warnStorageFull(KEY, err); }
+  }, volatile);
+}
+
+/**
+ * The stored decoration read again with its picture back from the image store, null when it
+ * names none; `missing` counts the pictures the store no longer had.
+ */
+export async function loadDecorPictures(): Promise<{ decor: PageDecor; missing: number } | null> {
+  const raw = docStore.getItem(KEY);
+  if (!raw?.includes(`"${IDB_SRC}`)) return null;
+  try {
+    const json = JSON.parse(raw);
+    const missing = await restoreImages(json);
+    return { decor: normalizePageDecor(json), missing };
+  } catch {
+    return null;
   }
 }

@@ -1,5 +1,5 @@
 // Picture bullets: a bullet list's `bulletImage` attr, `{ src, width, height }` with a
-// data-URL src and the size in pt (0 = none given: the editor draws it at the font size,
+// data-URL src (or its `idb:` key) and the size in pt (0 = none given: the editor draws it at the font size,
 // the exports at FALLBACK_PT). ODF writes text:list-level-style-image, DOCX w:numPicBullet.
 // `original` is the file's own metafile behind a converted `src` (`keptPictureOf`).
 
@@ -13,9 +13,10 @@ export const PICTURE_BULLET_FALLBACK_PT = 12;
 export function pictureBulletAttr(raw: unknown): PictureBullet | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
-  if (typeof r.src !== 'string' || !/^data:image\/[a-z0-9.+-]+[;,]/i.test(r.src)) return null;
+  // A large one may be its key: in a session until it arrives (`collab/pictures.ts`), in a
+  // stored document whose picture the image store lost (`restoreImages`).
+  if (typeof r.src !== 'string' || !/^(?:data:image\/[a-z0-9.+-]+[;,]|idb:[a-z0-9]+$)/i.test(r.src)) return null;
   const pt = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v * 10) / 10 : 0);
-  // In a session's store a large one is its key (`collab/pictures.ts`) until it arrives.
   const original = typeof r.original === 'string' && /^(?:data:[^;,]+;base64,|idb:)/.test(r.original) ? { original: r.original } : {};
   return { src: r.src, width: pt(r.width), height: pt(r.height), ...original };
 }
