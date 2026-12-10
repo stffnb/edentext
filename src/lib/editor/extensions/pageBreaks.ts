@@ -424,6 +424,18 @@ function offsetIn(tiptap: HTMLElement, el: HTMLElement, key: 'offsetTop' | 'offs
 // positionH/V relativeFrom="page"): x counts from the text column, y from the top of the
 // page the anchor lands on. Both are written as margins off the frame's static position,
 // which is where the anchor character sits — so each is measured, not assumed.
+// An absolute frame's static x is its anchor's in the anchor's writing direction: in a
+// right-to-left paragraph its right edge sits there and margin-left moves nothing, so the
+// shift goes into margin-right instead (negative to move right). Both measure the static
+// left — where it shows less the margin that moves it — and write that margin.
+const rtlAnchor = (el: HTMLElement) => getComputedStyle(el.parentElement ?? el).direction === 'rtl';
+function staticLeft(view: EditorView, el: HTMLElement): number {
+  return leftInEditor(view, el) - (rtlAnchor(el) ? -(parseFloat(el.style.marginRight) || 0) : parseFloat(el.style.marginLeft) || 0);
+}
+function shiftX(el: HTMLElement, px: number): void {
+  if (rtlAnchor(el)) { el.style.marginRight = `${-px}px`; el.style.marginLeft = '0px'; } else el.style.marginLeft = `${px}px`;
+}
+
 export function placeFromPage(view: EditorView, el: HTMLElement, grid?: PageGrid): void {
   pagePlace(view, el, grid)?.();
 }
@@ -437,16 +449,16 @@ function pagePlace(view: EditorView, el: HTMLElement, grid?: PageGrid): (() => v
   if (el.parentElement?.classList.contains('frame-members')) return;
   const g = grid ?? readVerticalMargins(view.dom as HTMLElement).grid;
   const top = topInEditor(view, el) - (parseFloat(el.style.marginTop) || 0);
-  const left = leftInEditor(view, el) - (parseFloat(el.style.marginLeft) || 0);
+  const left = staticLeft(view, el);
   const column = columnLeft(view, el);
   // One set against the body text counts from where that page's body begins.
   const page = g.pageAt(top);
   const from = el.dataset.fromBody != null ? g.contentTopOf(page) : g.topOf(page);
   const marginTop = `${Math.round(from + (Number(el.dataset.pageY) || 0) - top)}px`;
-  const marginLeft = `${Math.round(column + (Number(el.dataset.pageX) || 0) - left)}px`;
+  const shift = Math.round(column + (Number(el.dataset.pageX) || 0) - left);
   return () => {
     el.style.marginTop = marginTop;
-    el.style.marginLeft = marginLeft;
+    shiftX(el, shift);
   };
 }
 
@@ -479,7 +491,7 @@ function columnPlace(view: EditorView, el: HTMLElement): (() => void) | void {
   const block = blockOf(el);
   if (!el.isConnected || !block || el.dataset.columnY == null || el.parentElement?.classList.contains('frame-members')) return;
   const side = el.dataset.columnSide, cs = getComputedStyle(block);
-  const left = leftInEditor(view, el) - (parseFloat(el.style.marginLeft) || 0);
+  const left = staticLeft(view, el);
   // Against the column's far edge or in its middle, or at its own x from the near one.
   const room = side ? frameColumnWidth(view, el) - el.offsetWidth : 0;
   const x = side === 'right' ? room : side === 'center' ? room / 2 : Number(el.dataset.columnX) || 0;
@@ -487,9 +499,9 @@ function columnPlace(view: EditorView, el: HTMLElement): (() => void) | void {
   const carrier = el.dataset.fromCarrier == null ? null : Array.from(block.querySelectorAll<HTMLElement>('.image-node, .textbox-node'))
     .find((c) => !c.dataset.wrap && blockOf(c) === block && (el.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING));
   const edge = carrier ? leftInEditor(view, carrier) : side || el.dataset.columnX != null ? frameColumn(view, el) : leftInEditor(view, block) + (parseFloat(cs.paddingLeft) || 0);
-  const marginLeft = `${Math.round(edge + x - left)}px`;
+  const shift = Math.round(edge + x - left);
   // A multi-column block's box spans its columns, so there the frame keeps its anchor's y.
-  if (block.closest('[style*="column-count"]')) return () => { el.style.marginLeft = marginLeft; };
+  if (block.closest('[style*="column-count"]')) return () => shiftX(el, shift);
   const top = topInEditor(view, el) - (parseFloat(el.style.marginTop) || 0);
   // The block's flow top, its space above included (bandRise; a line spacing's paint shift
   // comes off); on a later page of the block, the top of the part the anchor stands in.
@@ -500,7 +512,7 @@ function columnPlace(view: EditorView, el: HTMLElement): (() => void) | void {
   }
   const marginTop = `${Math.round(from + Number(el.dataset.columnY) - top)}px`;
   return () => {
-    el.style.marginLeft = marginLeft;
+    shiftX(el, shift);
     el.style.marginTop = marginTop;
   };
 }

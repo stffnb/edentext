@@ -82,6 +82,50 @@ export async function objectsUi(page, check, MOD) {
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('.tiptap', { timeout: 15_000 });
 
+  // Where a frame out of the line shows, in a left-to-right and a right-to-left paragraph:
+  // a shape lands where it was drawn, a picture and a box at their wrapOffset from the
+  // column's left edge, and the arrow keys move each the way they point. (In a right-to-left
+  // paragraph an absolute frame's static place is its right edge, which margin-left cannot move.)
+  const PX = 96 / 2.54;
+  const frameLeft = (sel) => page.evaluate((s) => {
+    const host = document.querySelector('.tiptap');
+    const el = host.querySelector(s);
+    return el.getBoundingClientRect().left - host.getBoundingClientRect().left - parseFloat(getComputedStyle(host).paddingLeft);
+  }, sel);
+  for (const dir of [null, 'rtl']) {
+    const rtl = (t) => ({ ...para(t), attrs: dir ? { dir } : {} });
+    await load({ type: 'doc', content: [rtl(text.content[0].text), rtl(text.content[0].text)] });
+    const p = await page.locator('.tiptap p').first().boundingBox();
+    await tab('Insert');
+    await page.locator('[data-cmd="shapes"] button').first().click();
+    await page.locator('.shape-menu .shape-tile').nth(1).click();
+    await quiet(100);
+    const x = p.x + 200, y = p.y + 10;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 100, y + 50, { steps: 4 });
+    await page.mouse.up();
+    await quiet(500);
+    const drawn = await page.locator('.tiptap .textbox-node').first().boundingBox();
+    holds(`${dir ?? 'ltr'}: a shape lands where it is drawn (${Math.round(drawn?.x ?? -1)} vs ${Math.round(x)})`, !!drawn && Math.abs(drawn.x - x) <= 2);
+    for (const [kind, node] of [
+      ['picture', { type: 'image', attrs: { src: PNG, width: 80, height: 60, alt: 'n', wrap: 'through', inFront: true, wrapOffset: 3, wrapOffsetY: 0.5 } }],
+      ['text box', { type: 'textBox', attrs: { width: 80, height: 60, wrap: 'through', inFront: true, wrapOffset: 3, wrapOffsetY: 0.5 }, content: [para('box')] }],
+      ['page-placed picture', { type: 'image', attrs: { src: PNG, width: 80, height: 60, alt: 'n', wrap: 'through', inFront: true, wrapOffset: 5, wrapOffsetY: 3, wrapFromPage: true } }],
+    ]) {
+      await load({ type: 'doc', content: [{ ...rtl(''), content: [node, { type: 'text', text: text.content[0].text }] }] });
+      const sel = node.type === 'image' ? '.image-node' : '.textbox-node';
+      const want = node.attrs.wrapOffset * PX;
+      const at = await frameLeft(sel);
+      holds(`${dir ?? 'ltr'} ${kind}: shows at its wrapOffset (${Math.round(at)} vs ${Math.round(want)})`, Math.abs(at - want) <= 2);
+      await ed('ed.commands.setNodeSelection(1)');
+      await page.locator('.tiptap').first().focus();
+      await key('ArrowRight', 3);
+      const moved = await frameLeft(sel);
+      holds(`${dir ?? 'ltr'} ${kind}: ArrowRight moves it right (${Math.round(moved - at)}px)`, Math.abs(moved - at - 0.3 * PX) <= 2);
+    }
+  }
+
   // Insert ▸ WordArt: a box of large styled text at the caret.
   await load({ type: 'doc', content: [para('WordArt here')] });
   await ed('ed.commands.focus("end")');
