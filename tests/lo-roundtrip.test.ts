@@ -921,13 +921,15 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
       && !/\*<text:note /.test(xml), xml.match(/.{40}<text:note-citation[^/]*/g));
     check('LO RTF: a field keeps the text it shows', /siehe Überschrift/.test(xml), xml.match(/siehe.{0,40}/));
     // Relief engraved (`\impr`): LibreOffice reads back no `\embo`, not even its own (probed, 26.2).
-    check('LO RTF: tab stops keep kind, place and leader', /<style:tab-stop style:position="3(?:\.0+)?cm" style:type="center"\/>/.test(xml)
-      && /<style:tab-stop style:position="(?:9|8\.99\d*)cm" style:type="right" style:leader-style="dotted" style:leader-text="."\/>/.test(xml), xml.match(/<style:tab-stop [^>]*>/g));
+    // LibreOffice writes lengths in its locale's unit: cm here, inches under en-US.
+    const cm = (m: RegExpExecArray | null) => (m ? +m[1] * { cm: 1, in: 2.54, mm: 0.1 }[m[2] as 'cm' | 'in' | 'mm'] : NaN);
+    const stops = xml.match(/<style:tab-stop [^>]*>/g) ?? [];
+    const stopAt = (at: number, rest: RegExp) => stops.some((t) => Math.abs(cm(/style:position="([\d.]+)(cm|in|mm)"/.exec(t)) - at) < 0.02 && rest.test(t));
+    check('LO RTF: tab stops keep kind, place and leader', stopAt(3, /style:type="center"\/>/)
+      && stopAt(9, /style:type="right" style:leader-style="dotted" style:leader-text="."\/>/), stops);
     check('LO RTF: outline, shadow and relief survive', /style:text-outline="true"/.test(xml) && /fo:text-shadow="(?!none)/.test(xml) && /style:font-relief="engraved"/.test(xml));
-    // LibreOffice writes the page's lengths in its locale's unit: cm here, inches under en-US.
-    const left = /<style:page-layout-properties[^>]*fo:margin-left="([\d.]+)(cm|in|mm)"/.exec(strFromU8(files['styles.xml']));
-    const leftCm = left ? +left[1] * { cm: 1, in: 2.54, mm: 0.1 }[left[2] as 'cm' | 'in' | 'mm'] : NaN;
-    check('LO RTF: the page margins hold', Math.abs(leftCm - 2.5) < 0.02, left?.[0]);
+    const leftCm = cm(/<style:page-layout-properties[^>]*fo:margin-left="([\d.]+)(cm|in|mm)"/.exec(strFromU8(files['styles.xml'])));
+    check('LO RTF: the page margins hold', Math.abs(leftCm - 2.5) < 0.02, leftCm);
     const sink = JSON.stringify(importOdt(new Uint8Array(readFileSync(`${RT}/rtfout/sink.odt`))).content);
     check('LO RTF: the kitchen sink opens with its headings', ['Zeichenformatierung', 'Alle Funktionen'].every((s) => sink.includes(s)));
     // Every word the sink shows comes back: fields by their text, boxes set apart.
