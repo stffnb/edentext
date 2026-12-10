@@ -1,6 +1,7 @@
 <script lang="ts">
   import { cmToPx, type PageMargins } from '../storage/pageMargins';
   import { pictureMarkSize, type PageDecor } from '../storage/pageDecor';
+  import { IDB_SRC, shownSrc } from '../storage/imageStore';
 
   // The page's border and watermark, one box per page — the background itself is a
   // custom property on .paper, which already paints the sheet. Geometry is unscaled
@@ -18,6 +19,9 @@
     /** Inserted blank pages: LibreOffice draws neither border nor watermark there (probed). */
     blankPages?: number[];
   } = $props();
+  // A picture still a key (back from the image store after start-up, or on its way in a
+  // session) draws nothing rather than a broken picture.
+  const markSrc = $derived(decor.picture ? shownSrc(decor.picture.src) : '');
 
   // The watermark's aspect ratio, measured off LibreOffice's own shape.
   const WATERMARK_RATIO = 4.487;
@@ -70,9 +74,9 @@
                border: {decor.border.line === 'double' ? Math.max(decor.border.widthPt, 2.25) : decor.border.widthPt}pt {decor.border.line ?? 'solid'} {decor.border.color};"
       ></div>
     {/if}
-    {#if decor.picture && !blank}
+    {#if decor.picture && markSrc && !markSrc.startsWith(IDB_SRC) && !blank}
       {@const pic = pictureBox(box, p)}
-      <img class="picture-mark" class:washout={decor.picture.washout} src={decor.picture.src} alt=""
+      <img class="picture-mark" class:washout={decor.picture.washout} src={markSrc} alt=""
         style="top: {pic.top}px; left: {pic.left}px; width: {pic.w}px; height: {pic.h}px;" />
     {/if}
     {#if decor.watermark && !blank}

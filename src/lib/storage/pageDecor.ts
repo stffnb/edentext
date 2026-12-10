@@ -1,5 +1,5 @@
 import { docKey, docStore, volatile } from './docScope';
-import { storePictured, dropPictured, restoreImages, IDB_SRC } from './imageStore';
+import { storePictured, dropPictured } from './imageStore';
 import { warnStorageFull } from './autosave';
 import { BORDER_LINES, type BorderLine } from '../editor/extensions/tableCellBorders';
 
@@ -137,20 +137,4 @@ export function savePageDecor(decor: PageDecor): void {
   else storePictured(KEY, decor, (json) => {
     try { docStore.setItem(KEY, JSON.stringify(json)); } catch (err) { warnStorageFull(KEY, err); }
   }, volatile);
-}
-
-/**
- * The stored decoration read again with its picture back from the image store, null when it
- * names none; `missing` counts the pictures the store no longer had.
- */
-export async function loadDecorPictures(): Promise<{ decor: PageDecor; missing: number } | null> {
-  const raw = docStore.getItem(KEY);
-  if (!raw?.includes(`"${IDB_SRC}`)) return null;
-  try {
-    const json = JSON.parse(raw);
-    const missing = await restoreImages(json);
-    return { decor: normalizePageDecor(json), missing };
-  } catch {
-    return null;
-  }
 }

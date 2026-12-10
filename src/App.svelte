@@ -26,7 +26,7 @@
   import { exportPdf, printPdf, printRaster } from './lib/export/pdf';
   import { supportsFsAccess, saveDocument, openOdt, allowWrite, protect, mimeOf } from './lib/export/saveFile';
   import { desktopPrintToPdf, takeOpenedFile } from './lib/storage/desktopFiles';
-  import { IDB_SRC, imageKey, lackedKeys, mapSrcs, restoreImages, showWaitingWith, untilHeld, withHeldImages } from './lib/storage/imageStore';
+  import { IDB_SRC, imageKey, lackedKeys, mapSrcs, restoreImages, showWaitingWith, storedImagesOf, untilHeld, withHeldImages } from './lib/storage/imageStore';
   import { loadRecentFiles, rememberRecentFile, readRecentFile, forgetRecentFile, forgetRecentFiles, pruneRecentFiles, getHandle, type RecentFile } from './lib/storage/recentFiles';
   import { isProtected, decryptPackage, WRONG_PASSWORD } from './lib/crypto/protect';
   import { convertUnsupportedImages } from './lib/import/imageFormats';
@@ -64,8 +64,7 @@
   import { mergeStoredSheet, setFontClasses, visibleStyles, type StyleFamily, type StyleSheet } from './lib/styles/styleSheet';
   import { applySetup, mergeSection, sectionCount, setupOf, withSection, withSectionProps, type DocSetup, type FirstSection } from './lib/components/sectionSetup';
   import { pageSetup } from './lib/components/pageSetupScope.svelte';
-  import { loadDecorPictures } from './lib/storage/pageDecor';
-  import { loadHfDoc, saveHfDoc, hfIsEmpty, spreadMargins, HF_ZONE_KEYS, EMPTY_HF_SET, loadExtraHfSections, saveExtraHfSections, loadHfPictures, linkZones, type HfDoc, type HfZone, type HfSet, type HfZoneKey, type HfDistances } from './lib/storage/headerFooter';
+  import { loadHfDoc, saveHfDoc, hfIsEmpty, spreadMargins, HF_ZONE_KEYS, EMPTY_HF_SET, loadExtraHfSections, saveExtraHfSections, linkZones, type HfDoc, type HfZone, type HfSet, type HfZoneKey, type HfDistances } from './lib/storage/headerFooter';
   import { loadDocName, saveDocName, loadDocFormat, saveDocFormat, stripOdtExtension, docNameOfFile, sanitizeNameForFile, deriveFilename, filenameFor, loadDocProtected, saveDocProtected, loadDocFile, saveDocFile, type DocumentFormat } from './lib/storage/documentName';
   import { docInfoName } from './lib/components/toolbar/docInfoLabel';
   import { DOC_INFO_EMPTY_EVENT, OPEN_DOC_PROPERTIES_EVENT, setDocInfo, type DocInfoKind } from './lib/editor/extensions/docInfoField';
@@ -302,7 +301,9 @@
   function restSum(): number {
     const [margins, orientation, hf, ...rest] = exportArgs();
     const { pageCount: _pages, ...zones } = hf;
-    return fnv1a(JSON.stringify([documentName, margins, orientation, zones, ...rest]));
+    // Pictures count by their content key, so a zone's picture back from the image store is no edit.
+    const keyed = mapSrcs([documentName, margins, orientation, zones, ...rest], (src) => { const key = imageKey(src); return key ? IDB_SRC + key : src; });
+    return fnv1a(JSON.stringify(keyed));
   }
 
   function markSaved(): void {
@@ -1053,7 +1054,7 @@
   const menuRecentFiles = $derived(volatile ? [] : recentFiles);
   // A reload keeps the document's file, as long as the recent list still holds its handle.
   const boundFile = fsSupported ? loadDocFile() : null;
-  if (boundFile) void getHandle(boundFile.id).then((h) => {
+  const boundHandle = boundFile && getHandle(boundFile.id).then((h) => {
     if (h && !fileHandle) { fileHandle = h; fileModified = boundFile.modified; }
   });
 
@@ -1918,10 +1919,36 @@
     if (missing) throw new Error(t().collab.picturesPending);
     return full;
   }
+  // The zones and the watermark load with their pictures as image-store keys, which come back
+  // after start-up; a zone editor opened meanwhile writes its keys back, so each call swaps
+  // what the store holds into the zones as they are then. Outside a session only: there a key is the session's.
+  async function settleStoredPictures(report = () => false): Promise<void> {
+    if (inSession) return;
+    const zones = () => $state.snapshot([headerDoc, footerDoc, headerFirstDoc, footerFirstDoc, headerEvenDoc, footerEvenDoc, extraHfSections]);
+    const { put, missing } = await storedImagesOf([zones(), $state.snapshot(layout.pageDecor)]);
+    if (missing && report()) alert(t().dialogs.picturesNotRestored(missing));
+    if (inSession) return;
+    const now = zones(), next = put(now);
+    if (next !== now && !hfActive) {
+      [headerDoc, footerDoc, headerFirstDoc, footerFirstDoc, headerEvenDoc, footerEvenDoc] = next.slice(0, 6) as HfDoc[];
+      extraHfSections = next[6] as HfSet[];
+    }
+    const decor = $state.snapshot(layout.pageDecor), nextDecor = put(decor);
+    if (nextDecor !== decor) layout.pageDecor = nextDecor;
+  }
+  // Everything start-up reads back asynchronously (those pictures, the macros, the embedded
+  // fonts, the bound file): whatever leaves the app (a file, print, PDF, a session's start)
+  // awaits it, or it would go without them.
+  let startup: Promise<void> = Promise.resolve();
+  async function restored(): Promise<void> {
+    await startup;
+    await settleStoredPictures();
+  }
   // What leaves the editor first waits for pictures still on their way, which a notice says:
   // a session's that nobody here has stop it; a paste's grey squares, filled or settled by the
   // client fetching them, are waited for until their fetch timed out. Returns the document then.
   async function picturesHere(json: TiptapNode): Promise<TiptapNode> {
+    await restored();
     const keys = lackedKeys([json, exportArgs()]);
     if (keys.length && !await untilHeld(keys, () => (collabView()?.missing ?? 0) > 0)) throw new Error(t().collab.picturesPending);
     if (!editor || !holdsPictureSquare(editor.state.doc)) return json;
@@ -1974,6 +2001,8 @@
     // Embedded, the host application saves: it is asked to, and fetches the bytes itself,
     // once the reader has agreed to lose the signatures.
     if (embedded) return dropSignatureAsked() ? notify('saveRequest') : undefined;
+    // A reload's bound file comes back with the rest of start-up.
+    await startup;
     // A document with no file behind it has no format yet: ask, the way saving an
     // untitled document does everywhere else, and let Save As do the rest.
     if (!fileHandle && !documentHasFile) { saveFormatKind = null; saveFormatOpen = true; return; }
@@ -2382,6 +2411,7 @@
 
   async function exportForHost(format: ExportFormat): Promise<{ bytes: Uint8Array; mime: string; name: string }> {
     if (!editor) throw new Error('editor not ready');
+    await restored();
     const json = editor.getJSON() as TiptapNode;
     if (format === 'pdf') {
       const pdf = await rasterPdf(true);
@@ -2511,7 +2541,7 @@
   });
   const sessionApp: SessionApp = {
     editor: () => editor,
-    snapshot: () => startFile(),
+    snapshot: async () => { await restored(); return startFile(); },
     load: (bytes, name) => applyImport(bytes, null, `${name || 'document'}.odt`, { warn: () => {} }),
     name: () => documentName,
     askName: () => new Promise((resolve) => { collabNamed = resolve; collabNaming = true; collabOpen = true; }),
@@ -2712,36 +2742,21 @@
     ]).catch(() => {});
     if (typeof requestIdleCallback === 'function') requestIdleCallback(preloadSave, { timeout: 5000 });
     else setTimeout(preloadSave, 2000);
-    void loadHfPictures().then((stored) => {
-      if (!stored || zoneEpoch !== 0 || hfActive) return;
-      const zones = repairZones(stored.zones);
-      headerDoc = zones.header;
-      footerDoc = zones.footer;
-      headerFirstDoc = zones.headerFirst;
-      footerFirstDoc = zones.footerFirst;
-      headerEvenDoc = zones.headerEven;
-      footerEvenDoc = zones.footerEven;
-      extraHfSections = stored.sections.map((z) => repairZones(z));
-      if (stored.missing) alert(t().dialogs.picturesNotRestored(stored.missing));
-    });
     // Re-register the restored document's embedded fonts so it renders in the right face;
-    // registering sends 'loadingdone', which Editor.svelte re-paginates on. A file opened
-    // while the store was still reading has its own, and registering would replace them.
-    // Only for the restored document: a file opened meanwhile has its own (or none), and
-    // another document's VBA must never ride along into its .docm.
-    const macrosEpoch = documentEpoch;
-    // A picture watermark comes back from the image store as the zones' pictures do.
-    void loadDecorPictures().then((stored) => {
-      if (!stored || documentEpoch !== macrosEpoch || !layout.pageDecor.picture?.src.startsWith(IDB_SRC)) return;
-      layout.pageDecor = stored.decor;
-      if (stored.missing) alert(t().dialogs.picturesNotRestored(stored.missing));
-    });
-    if (featureOn('macros')) void loadMacros().then((macros) => { if (documentEpoch === macrosEpoch) docMacros ??= macros; });
-    void loadEmbeddedFonts().then((fonts) => {
-      if (embeddedFonts().length) return;
-      noteEmbeddedFonts(fonts.map((f) => f.family));
-      void registerEmbeddedFonts(fonts);
-    });
+    // registering sends 'loadingdone', which Editor.svelte re-paginates on. Only for the
+    // restored document: a file opened meanwhile has its own (or none), and another
+    // document's VBA must never ride along into its .docm.
+    const startEpoch = documentEpoch;
+    startup = Promise.all([
+      settleStoredPictures(() => documentEpoch === startEpoch && zoneEpoch === 0),
+      featureOn('macros') ? loadMacros().then((macros) => { if (documentEpoch === startEpoch) docMacros ??= macros; }) : null,
+      loadEmbeddedFonts().then((fonts) => {
+        if (embeddedFonts().length || documentEpoch !== startEpoch) return;
+        noteEmbeddedFonts(fonts.map((f) => f.family));
+        void registerEmbeddedFonts(fonts);
+      }),
+      boundHandle,
+    ]).then(() => {}, () => {});
 
     // Shortcuts that must work regardless of focus and that suppress the browser's
     // own binding (save page, find, open, zoom). Everything editor-scoped lives in
@@ -3620,7 +3635,7 @@
     onApply={(f) => (activeEditor as Editor | null)?.chain().focus().setHiddenParagraph(f.condition.trim() ? f.condition : null).run()} />
   <DocPropertiesDialog bind:open={docPropsOpen} focus={docPropsFocus} props={docProps} stats={docPropsOpen && editor ? { ...countText(editor.state.doc, 0, editor.state.doc.content.size), pages: numPages } : null} onApply={(p) => { docProps = p; saveDocProperties(p); }} />
   <CollabDialog bind:this={collabDialog} bind:open={collabOpen} bind:asking={collabAsking} bind:opening={collabOpening} bind:notice={collabNotice} bind:naming={collabNaming} view={sessionView}
-    onStart={(name) => void startCollab(sessionApp, name)} onNamed={(name) => { collabNamed?.(name); collabNamed = null; }} onLeave={(c) => void leaveSession(c)} />
+    onStart={(name) => void restored().then(() => startCollab(sessionApp, name))} onNamed={(name) => { collabNamed?.(name); collabNamed = null; }} onLeave={(c) => void leaveSession(c)} />
   <PasswordDialog
     bind:open={passwordSetOpen}
     mode="set"

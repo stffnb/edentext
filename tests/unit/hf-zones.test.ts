@@ -57,8 +57,8 @@ it('stores zone pictures by key once the image store has them, and reads them ba
   const idb = fakeIndexedDb();
   vi.stubGlobal('indexedDB', { open: idb.open });
   localStorage.clear();
-  const { saveHfDoc, saveExtraHfSections, loadHfPictures } = await import('../../src/lib/storage/headerFooter');
-  const { putImages } = await import('../../src/lib/storage/imageStore');
+  const { saveHfDoc, saveExtraHfSections, loadHfDoc, loadExtraHfSections } = await import('../../src/lib/storage/headerFooter');
+  const { putImages, storedImagesOf } = await import('../../src/lib/storage/imageStore');
   saveHfDoc('header', zone(big('A')) as any);
   saveExtraHfSections([{ ...EMPTY_HF_SET, footer: zone(big('B')) as any }]);
   // Inline at once, so nothing is lost before the store answers.
@@ -69,8 +69,14 @@ it('stores zone pictures by key once the image store has them, and reads them ba
   // The body's sweep leaves them alone.
   await putImages(new Map());
   expect(idb.data.size).toBe(2);
-  const stored = await loadHfPictures();
-  expect(stored?.missing).toBe(0);
-  expect(JSON.stringify(stored?.zones.header)).toContain(big('A'));
-  expect(JSON.stringify(stored?.sections[0].footer)).toContain(big('B'));
+  // The zones load with keys; their pictures come back into the zones as they are by then.
+  const read = [loadHfDoc('header'), loadExtraHfSections()];
+  const { put, missing } = await storedImagesOf(read);
+  expect(missing).toBe(0);
+  const edited = [{ ...read[0], content: [...(read[0] as any).content, { type: 'paragraph' }] }, read[1]];
+  const [header, sections] = put(edited) as any;
+  expect(JSON.stringify(header)).toContain(big('A'));
+  expect(header.content.length).toBe(2);
+  expect(JSON.stringify(sections[0].footer)).toContain(big('B'));
+  expect(put([null])).toEqual([null]);
 });

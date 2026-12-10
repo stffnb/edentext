@@ -8,7 +8,7 @@ import type { Orientation } from './pageOrientation';
 import type { NoteNumFormat } from './noteSettings';
 import type { PageVAlign } from './pageVAlign';
 import { docKey, docStore, volatile } from './docScope';
-import { storePictured, dropPictured, restoreImages, IDB_SRC } from './imageStore';
+import { storePictured, dropPictured } from './imageStore';
 import { warnStorageFull } from './autosave';
 
 export type HfZone = 'header' | 'footer';
@@ -261,24 +261,6 @@ export function loadHfDoc(zone: HfZone, variant: HfVariant = 'default'): HfDoc {
   } catch {
     return null;
   }
-}
-
-/**
- * The stored zones, read again with their pictures back from the image store — null when
- * they name none. `missing` counts the keys the store no longer had.
- */
-export async function loadHfPictures(): Promise<{ zones: Record<HfZoneKey, HfDoc>; sections: HfSet[]; missing: number } | null> {
-  const zones: Record<HfZoneKey, HfDoc> = {
-    header: loadHfDoc('header'), footer: loadHfDoc('footer'),
-    headerFirst: loadHfDoc('header', 'first'), footerFirst: loadHfDoc('footer', 'first'),
-    headerEven: loadHfDoc('header', 'even'), footerEven: loadHfDoc('footer', 'even'),
-  };
-  const sections = loadExtraHfSections();
-  const docs = [...Object.values(zones), ...sections.flatMap((s) => HF_ZONE_KEYS.map((z) => s[z]))].filter((d) => d != null);
-  if (!docs.some((d) => JSON.stringify(d).includes(`"${IDB_SRC}`))) return null;
-  let missing = 0;
-  for (const d of docs) missing += await restoreImages(d);
-  return { zones, sections, missing };
 }
 
 export function saveHfDoc(zone: HfZone, doc: HfDoc, variant: HfVariant = 'default'): void {

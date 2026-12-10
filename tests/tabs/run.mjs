@@ -1,6 +1,8 @@
 // Several tabs, several documents: the one thing jsdom cannot show, since it has no
 // second tab. Two pages in one browser context share localStorage and have their own
 // sessionStorage each — exactly what two tabs of the same browser are.
+import { readFile } from 'node:fs/promises';
+import { unzipSync, strFromU8 } from 'fflate';
 import { checker, collectErrors, previewServer, openApp, answerUnsaved } from '../browser.mjs';
 
 const PORT = +(process.env.TABS_PORT ?? 4183);
@@ -71,6 +73,62 @@ try {
   await c.getByRole('button', { name: 'Beta' }).click();
   await c.waitForFunction(() => document.querySelector('.tiptap')?.textContent.includes('Beta'));
   check(true, 'the resume card reopens the document the closed tab held');
+
+  // A header's picture and a picture watermark load as image-store keys and come back
+  // after start-up (slowed here); a save started at once still writes their bytes.
+  await ctx.addInitScript(() => {
+    if (!localStorage.getItem('test-slow-idb')) return;
+    const get = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function (key) {
+      const req = get.call(this, key);
+      return new Proxy(req, {
+        set(t, p, v) { t[p] = p === 'onsuccess' ? (e) => setTimeout(() => v.call(t, e), 1500) : v; return true; },
+        get(t, p) { const v = t[p]; return typeof v === 'function' ? v.bind(t) : v; },
+      });
+    };
+  });
+  const picKeys = await c.evaluate(async () => {
+    const fnv = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return h >>> 0; };
+    const keyOf = (s) => { const x = s.length <= 8192 ? s : s.slice(0, 4096) + s.slice(-4096); return fnv(x).toString(36) + s.length.toString(36); };
+    // Noise does not compress, so each PNG is well past the 4 kB that goes to the store.
+    const png = (seed) => {
+      const cv = Object.assign(document.createElement('canvas'), { width: 48, height: 48 });
+      const g = cv.getContext('2d'), img = g.createImageData(48, 48);
+      for (let i = 0; i < img.data.length; i++) img.data[i] = (i * seed * 2654435761) >>> 24;
+      g.putImageData(img, 0, 0);
+      return cv.toDataURL('image/png');
+    };
+    const pics = [png(7), png(13)], out = pics.map(keyOf);
+    const db = await new Promise((r) => { const q = indexedDB.open('edentext-images', 1); q.onupgradeneeded = () => q.result.createObjectStore('images'); q.onsuccess = () => r(q.result); });
+    await Promise.all(pics.map((p, i) => new Promise((r) => { const q = db.transaction('images', 'readwrite').objectStore('images').put(p, out[i]); q.onsuccess = r; })));
+    db.close();
+    const id = sessionStorage.getItem('edentext-tab-doc'), at = (k) => (id ? `${k}@${id}` : k);
+    localStorage.setItem(at('edentext-header'), JSON.stringify({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'image', attrs: { src: `idb:${out[0]}`, width: 48, height: 48 } }] }] }));
+    localStorage.setItem(at('edentext-page-decor'), JSON.stringify({ background: null, border: null, watermark: null, picture: { src: `idb:${out[1]}`, widthPt: 36, heightPt: 36, scale: 100, washout: false } }));
+    localStorage.setItem('test-slow-idb', '1');
+    return out;
+  });
+  await c.reload({ waitUntil: 'load' });
+  await c.waitForSelector('.tiptap');
+  const early = await c.evaluate(() => ({
+    mark: !!document.querySelector('.picture-mark'),
+    broken: [...document.querySelectorAll('img')].some((i) => i.getAttribute('src')?.startsWith('idb:')),
+  }));
+  check(!early.broken, 'no picture shows as its image-store key while start-up restores it');
+  await c.evaluate(() => { window.showSaveFilePicker = undefined; });
+  await c.click('.ribbon-tab-file');
+  const [file] = await Promise.all([
+    c.waitForEvent('download', { timeout: 30_000 }),
+    c.locator('.ribbon-menu [data-cmd="saveCopyOdt"]').click(),
+  ]);
+  const files = unzipSync(new Uint8Array(await readFile(await file.path())));
+  const xml = ['content.xml', 'styles.xml'].map((n) => strFromU8(files[n])).join('');
+  const pictures = Object.keys(files).filter((n) => n.startsWith('Pictures/'));
+  check(!early.mark && pictures.length >= 2 && !xml.includes('idb:') && !picKeys.some((k) => xml.includes(k)),
+    `a save started before start-up restored the pictures writes them (${pictures.length} pictures${early.mark ? ', but the restore had already finished' : ''})`);
+  check(await c.evaluate(() => document.querySelector('.picture-mark')?.getAttribute('src')?.startsWith('data:image/png')),
+    'the picture watermark shows once it is back');
+  await c.evaluate(() => localStorage.removeItem('test-slow-idb'));
 } catch (err) {
   check(false, `tabs run threw: ${err.message ?? err}`);
 } finally {

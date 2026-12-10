@@ -176,11 +176,6 @@ export function sweepImages(): Promise<boolean> {
   return putImages(new Map());
 }
 
-/**
- * Put the pictures back. Returns how many keys the store no longer had — their nodes
- * keep the key as their `src`, which renders as a broken picture rather than quietly
- * dropping the reader's content.
- */
 // Pictures a shared session holds (`collab/pictures.ts`): there the document names each
 // large one by its key, `idb:<key>`, and the bytes travel beside it, once per client.
 const held = new Map<string, string>();
@@ -293,19 +288,19 @@ export function withHeldImages<T>(json: T): { json: T; missing: number } {
 }
 
 /**
- * Puts the pictures back from the store, into `json` itself. Returns how many pictures
- * (nodes, `withHeldImages`) the store no longer had a key of: they keep the key, which shows
- * as a broken picture rather than quietly dropping the reader's content.
+ * The pictures the store holds for the keys in `value`: `put` swaps each such key, in
+ * `value` or anything newer naming them, for its picture (copied only along what changed).
+ * `missing` counts the pictures (nodes, `withHeldImages`) left with a key the store lacks:
+ * they keep it, and show as a grey box instead of quietly dropping the reader's content.
  */
-export async function restoreImages(json: object): Promise<number> {
+export async function storedImagesOf(value: unknown): Promise<{ put: <T>(v: T) => T; missing: number }> {
   const keys = new Map<string, Set<object>>();
-  mapBlobs(json, (src, owner) => {
+  mapBlobs(value, (src, owner) => {
     if (src.startsWith(IDB_SRC)) { const key = src.slice(IDB_SRC.length); keys.set(key, (keys.get(key) ?? new Set()).add(owner)); }
     return src;
   });
-  if (!keys.size) return 0;
+  if (!keys.size) return { put: (v) => v, missing: 0 };
   inUse = true;
-  const lacking = new Set<object>();
   const found = new Map<string, string>();
   try {
     if (typeof indexedDB === 'undefined') throw new Error('no IndexedDB');
@@ -319,8 +314,16 @@ export async function restoreImages(json: object): Promise<number> {
     }
     db.close();
   } catch { found.clear(); }
+  const lacking = new Set<object>();
   for (const [key, owners] of keys) if (!found.has(key)) for (const o of owners) lacking.add(o);
-  const out = mapBlobs(json, (src) => (src.startsWith(IDB_SRC) && found.get(src.slice(IDB_SRC.length))) || src);
-  if (out !== json) Object.assign(json, out);
-  return lacking.size;
+  const put = <T>(v: T): T => (found.size ? mapBlobs(v, (src) => (src.startsWith(IDB_SRC) && found.get(src.slice(IDB_SRC.length))) || src) as T : v);
+  return { put, missing: lacking.size };
+}
+
+/** Puts the pictures back from the store, into `json` itself (`storedImagesOf`); returns how many it lacked. */
+export async function restoreImages(json: object): Promise<number> {
+  const { put, missing } = await storedImagesOf(json);
+  const value = put(json);
+  if (value !== json) Object.assign(json, value);
+  return missing;
 }
