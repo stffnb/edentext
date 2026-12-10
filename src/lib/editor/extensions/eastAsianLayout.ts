@@ -78,12 +78,20 @@ function fontOf(view: EditorView, pos: number): { ctx: CanvasRenderingContext2D;
 
 const px = (v: number) => Math.round(v * 100) / 100;
 
+// Where LibreOffice may break two lines in one: after a space or a hyphen, or beside a
+// Chinese, Japanese or Korean character (formatting.md says why only there).
+const CJK = /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/u;
+const breaksAt = (a: string, b: string) => /[\s\-\u2010]/u.test(a) || CJK.test(a) || CJK.test(b);
+
 // Two lines in one: the group's text breaks where the wider half is narrowest, each piece
 // in one line at half size; margins move the second line back under the first (editor.css
 // .ea-l1/.ea-l2 raise and lower them), so the group takes the width of the wider line.
+// The OOXML text lays the text out equally between the lines, so the Word layout breaks
+// anywhere; otherwise only at a break opportunity, a word without one staying in the first.
 function combineDecos(view: EditorView, r: Run, set: Decoration[]): string | null {
+  const anywhere = view.dom.closest('.paper')?.getAttribute('data-spacing-model') === 'max';
   // Every character's offset in the document and its advance in its own run's font.
-  const chars: { pos: number; w: number }[] = [];
+  const chars: { pos: number; w: number; ch: string }[] = [];
   for (const p of r.pieces) {
     const f = fontOf(view, p.from);
     if (!f) return null;
@@ -91,7 +99,7 @@ function combineDecos(view: EditorView, r: Run, set: Decoration[]): string | nul
     for (const ch of Array.from(p.text)) {
       prefix += ch;
       const w = f.ctx.measureText(prefix).width;
-      chars.push({ pos: p.from + off, w: w - prev });
+      chars.push({ pos: p.from + off, w: w - prev, ch });
       prev = w;
       off += ch.length;
     }
@@ -102,7 +110,7 @@ function combineDecos(view: EditorView, r: Run, set: Decoration[]): string | nul
   for (let i = 1; i < chars.length; i++) {
     acc += chars[i - 1].w;
     const wider = Math.max(acc, total - acc);
-    if (wider < best) { best = wider; split = i; }
+    if (wider < best && (anywhere || breaksAt(chars[i - 1].ch, chars[i].ch))) { best = wider; split = i; }
   }
   const l1 = chars.slice(0, split).reduce((s, c) => s + c.w, 0) / 2;
   const l2 = total / 2 - l1;
