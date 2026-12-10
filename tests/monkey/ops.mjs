@@ -373,8 +373,8 @@ export function monkeyOn(page) {
       if (n.type === 'text' && n.marks) n.marks = n.marks.filter((m) =>
         !((m.type === 'bold' && text.bold) || (m.type === 'italic' && text.italic)));
       // A run repeating what its own style says is direct formatting both importers
-      // suppress — they cannot tell it from a style that failed to resolve.
-      for (const m of n.type === 'text' ? n.marks ?? [] : []) {
+      // suppress — they cannot tell it from a style that failed to resolve. A field's run too.
+      for (const m of n.marks ?? []) {
         if (m.type !== 'textStyle' || !m.attrs) continue;
         if (m.attrs.fontFamily === (text.fontFamily ?? 'Liberation Serif')) delete m.attrs.fontFamily;
         if (parseFloat(m.attrs.fontSize) === (text.fontSizePt ?? 12)) delete m.attrs.fontSize;
@@ -502,11 +502,17 @@ export function monkeyOn(page) {
     const keptTables = (n) => {
       if (n.type === 'table') {
         const blocks = (n.content ?? []).flatMap((r) => r.content ?? []).flatMap((c) => c.content ?? []).flatMap(cellBlocks);
-        if (blocks.length && blocks.every((b) => b.attrs?.keepNext === true || (b.type === 'heading' && b.attrs?.keepNext !== false))) n.attrs = { ...n.attrs, keepNext: true };
+        // styled() has already dropped a keep its style states, so an unset one is the style's.
+        const keeps = (b) => b.attrs?.keepNext ?? (b.type === 'heading'
+          ? (sheet ? resolveStyle(sheet, b.attrs?.styleName ?? `Heading ${b.attrs?.level ?? 1}`, 'paragraph').para?.keepNext !== false : true)
+          : !!(sheet && b.attrs?.styleName && resolveStyle(sheet, b.attrs.styleName, 'paragraph').para?.keepNext));
+        if (blocks.length && blocks.every(keeps)) n.attrs = { ...n.attrs, keepNext: true };
       }
       (n.content ?? []).forEach(keptTables);
     };
-    if (ext === 'docx') keptTables(held);
+    // DOCX has no paragraph a condition hides: the marker is a declared format loss (formatLosses.ts).
+    const unhidden = (n) => { if (n.content) n.content = n.content.filter((c) => c.type !== 'hiddenParagraph').map(unhidden); return n; };
+    if (ext === 'docx') keptTables(unhidden(held));
     const heldFlat = flat(ext === 'odt' ? odtEffectFallback(held) : held);
     const hfDiff = firstDiff(heldSets.map((s) => zonesOf(s, true)), (res.hfSections ?? []).map((s) => zonesOf(s)));
     return { diff: firstDiff(heldFlat, flat(effListKinds(styled(drawnMarkers(res.content))))), hfDiff, warnings: res.warnings,
