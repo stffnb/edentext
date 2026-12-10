@@ -303,7 +303,10 @@ export async function blockSelectUi(page, check) {
     ['a pasted column', 'aaaa 1 bbbb|cccc 2 dddd|eeee 3 ffff', () => page.evaluate(() => {
       const dt = new DataTransfer();
       dt.setData('text/plain', '1\n2\n3\n');
-      document.querySelector('.tiptap').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+      // Firefox hands the ClipboardEvent constructor's clipboardData over empty; set it on the event.
+      const e = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
+      Object.defineProperty(e, 'clipboardData', { value: dt });
+      document.querySelector('.tiptap').dispatchEvent(e);
     })],
     ['Enter', 'aaaa  bbbb|cccc  dddd|eeee | ffff', () => page.keyboard.press('Enter')],
   ];
