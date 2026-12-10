@@ -15,6 +15,8 @@ globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {
 // Scrolling a selection into view measures a range, which jsdom cannot.
 Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
 Range.prototype.getBoundingClientRect ??= () => ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0 }) as DOMRect;
+// With a measurable range a match is scrolled to through an element, which jsdom cannot either.
+Element.prototype.scrollIntoView ??= () => {};
 
 type Act = (e: Editor) => unknown;
 
