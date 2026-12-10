@@ -16,7 +16,7 @@ import { warpFromOdf, type TextWarp } from '../utils/textWarp';
 import { CHAPTER_DISPLAYS, type ChapterDisplay } from '../utils/chapterField';
 import { HEADING_STYLE_OVERRIDES, MAX_HEADING_LEVEL } from '../styles/headings';
 import { isAllowedUri } from '@tiptap/extension-link';
-import { builtinStyleSheet, DEFAULT_STYLE, lineValue, screenFontName, styleLine, type ParaProps, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
+import { builtinStyleSheet, DEFAULT_STYLE, lineMarkAttrs, lineValue, screenFontName, styleLine, type ParaProps, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
 import { DEFAULT_OUTLINE_LEVEL, MAX_OUTLINE_LEVELS, type OutlineLevel, type OutlineNumbering } from '../styles/outlineNumbering';
 import { clampListLevels, LIST_LEVEL_STEP_CM, MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/listStyles';
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
@@ -4264,7 +4264,7 @@ function marksFor(props: PropMap, resolver: StyleResolver, defaults: BlockDefaul
   else if (fs === 'normal' && defaults.italic) textStyle.fontStyle = 'normal';
   const ul = props['style:text-underline-style'];
   if (ul && ul !== 'none' && lineSig(props, 'underline') !== defaults.underline) {
-    const line = lineAttrs(ul, props['style:text-underline-type'], props['style:text-underline-color']);
+    const line = lineMarkAttrs(odfLine(props, 'underline'), 'underline');
     marks.push(line ? { type: 'underline', attrs: line } : { type: 'underline' });
   }
   const lt = props['style:text-line-through-style'];

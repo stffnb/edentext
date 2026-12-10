@@ -3,7 +3,8 @@
 // over the control words (docs/architecture/text-formats.md, Opening RTF).
 
 import en from '../i18n/locales/en';
-import { builtinStyleSheet, resolveStyle, DEFAULT_STYLE, type StyleSheet, type TextProps } from '../styles/styleSheet';
+import { builtinStyleSheet, resolveStyle, DEFAULT_STYLE, lineMarkAttrs, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
+
 import { MAX_HEADING_LEVEL } from '../styles/headings';
 import { DEFAULT_OUTLINE_LEVEL, type OutlineNumbering } from '../styles/outlineNumbering';
 import { formatTabStops, type TabStop, type TabAlign } from '../editor/extensions/tabStops';
@@ -59,10 +60,10 @@ const sameFont = (a?: string, b?: string) => {
   return k(a) === k(b);
 };
 
-type Underline = 'single' | 'double' | 'dotted' | 'dashed' | 'wavy';
+type Underline = StyleLine;
 interface Chars {
   b: boolean; i: boolean; ul: Underline | null; strike: 0 | 1 | 2; vert: 'super' | 'sub' | null;
-  f: number; fs: number; cf: number; hl: number; caps: 'uppercase' | 'smallCaps' | null; v: boolean; up: number; expnd: number;
+  f: number; fs: number; cf: number; hl: number; ulc: number; caps: 'uppercase' | 'smallCaps' | null; v: boolean; up: number; expnd: number;
   outl: boolean; shad: boolean; relief: 'embossed' | 'engraved' | null;
   // Text a recorded change deleted: left out, as accepting the changes would.
   del: boolean;
@@ -73,7 +74,13 @@ interface Para {
   pagebb: boolean; keepn: boolean; keep: boolean; rtl: boolean; cbpat: number; intbl: boolean;
   ls: number; ilvl: number; s: number; ol: number; tabs: TabStop[]; tabAlign: TabAlign; tabLeader: string | null; pn: Pn | null;
 }
-const plainChars = (f: number): Chars => ({ b: false, i: false, ul: null, strike: 0, vert: null, f, fs: 24, cf: 0, hl: 0, caps: null, v: false, up: 0, expnd: 0, outl: false, shad: false, relief: null, del: false });
+const RTF_UNDERLINE: Record<string, StyleLine> = {
+  ul: {}, ulw: { words: true }, ulth: { bold: true }, ulthd: { style: 'dotted', bold: true }, uldb: { style: 'double' },
+  uld: { style: 'dotted' }, uldash: { style: 'dashed' }, uldashd: { style: 'dashed' }, uldashdd: { style: 'dashed' },
+  ulldash: { style: 'dashed' }, ulthdash: { style: 'dashed', bold: true }, ulthldash: { style: 'dashed', bold: true },
+  ulwave: { style: 'wavy' }, ulhwave: { style: 'wavy', bold: true }, ululdbwave: { style: 'double' },
+};
+const plainChars = (f: number): Chars => ({ b: false, i: false, ul: null, strike: 0, vert: null, f, fs: 24, cf: 0, hl: 0, ulc: 0, caps: null, v: false, up: 0, expnd: 0, outl: false, shad: false, relief: null, del: false });
 const plainPara = (): Para => ({
   align: null, li: 0, ri: 0, fi: 0, sb: 0, sa: 0, sl: 0, slmult: false, pagebb: false, keepn: false, keep: false, rtl: false,
   cbpat: 0, intbl: false, ls: 0, ilvl: 0, s: 0, ol: -1, tabs: [], tabAlign: 'left', tabLeader: null, pn: null,
@@ -390,12 +397,10 @@ class Reader {
       case 'plain': g.chars = plainChars(this.deff); return;
       case 'b': c.b = on; return;
       case 'i': c.i = on; return;
-      case 'ul': c.ul = on ? 'single' : null; return;
-      case 'ulw': case 'ulth': case 'ulthd': c.ul = on ? 'single' : null; return;
-      case 'uldb': c.ul = on ? 'double' : null; return;
-      case 'uld': case 'ulthdash': c.ul = on ? 'dotted' : null; return;
-      case 'uldash': case 'uldashd': case 'uldashdd': case 'ulldash': case 'ulthldash': c.ul = on ? 'dashed' : null; return;
-      case 'ulwave': case 'ulhwave': case 'ululdbwave': c.ul = on ? 'wavy' : null; return;
+      case 'ul': case 'ulw': case 'ulth': case 'ulthd': case 'uldb': case 'uld': case 'uldash': case 'uldashd': case 'uldashdd':
+      case 'ulldash': case 'ulthdash': case 'ulthldash': case 'ulwave': case 'ulhwave': case 'ululdbwave':
+        c.ul = on ? RTF_UNDERLINE[name] : null; return;
+      case 'ulc': c.ulc = n; return;
       case 'ulnone': c.ul = null; return;
       case 'strike': c.strike = on ? 1 : 0; return;
       case 'striked': c.strike = on ? 2 : 0; return;
@@ -780,7 +785,11 @@ class Reader {
       else if (!c.b && base.bold) ts.fontWeight = 'normal';
       if (c.i && !base.italic) out.push({ type: 'italic' });
       else if (!c.i && base.italic) ts.fontStyle = 'normal';
-      if (c.ul && !link) out.push(c.ul === 'single' ? { type: 'underline' } : { type: 'underline', attrs: { lineStyle: c.ul } });
+      if (c.ul && !link) {
+        const color = c.ulc ? this.colors[c.ulc] : null;
+        const attrs = lineMarkAttrs({ ...c.ul, ...(color ? { color } : {}) }, 'underline');
+        out.push(attrs ? { type: 'underline', attrs } : { type: 'underline' });
+      }
       if (c.strike) out.push(c.strike === 2 ? { type: 'strike', attrs: { lineStyle: 'double' } } : { type: 'strike' });
       if (c.vert) out.push({ type: c.vert === 'super' ? 'superscript' : 'subscript' });
       const hl = c.hl ? this.colors[c.hl] : null;

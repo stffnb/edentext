@@ -1,14 +1,14 @@
 import { Extension } from '@tiptap/core';
-import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
 import { DecorationSet } from '@tiptap/pm/view';
-import type { Node as PmNode, Mark } from '@tiptap/pm/model';
+import type { Node as PmNode, Mark, Fragment, Slice } from '@tiptap/pm/model';
 import { blockDecorations, type BlockDeco } from '../blockDecorations';
 import { blockStyleOf, charStyleText, currentSheet } from './paragraphStyle';
 import { SHEET_CHANGED } from './listMarker';
 import { parseBorderAttr } from './tableCellBorders';
 import { normalizeTextScale } from './textEffects';
 import { normalizeColor } from '../../utils/color';
-import { styleLine, type StyleLine, type TextProps } from '../../styles/styleSheet';
+import { markLine, styleLine, type StyleLine, type TextProps } from '../../styles/styleSheet';
 
 // A paragraph or character style's glyph width, raise, superscript, box, highlight,
 // underline and strikethrough (TextProps), drawn on its text by inline decorations rather
@@ -35,8 +35,12 @@ const NO_RAISE = new Set(['noteRef']);
 // What a piece draws; an empty value draws nothing of its kind.
 type Box = { scale: number; pos: number; va: string; sp: boolean; border: string; pad: number; bg: string; under: StyleLine | null; strike: StyleLine | null };
 
+// A run's own words-only underline: its mark draws no line, the pieces here do.
+const isWords = (m: Mark) => m.type.name === 'underline' && m.attrs.lineWords === true;
+
 function boxOf(marks: readonly Mark[], chr: Layer, para: Layer, raise = true): Box | null {
-  if (!hasAny(chr) && !hasAny(para)) return null;
+  const ownWords = marks.find(isWords);
+  if (!ownWords && !hasAny(chr) && !hasAny(para)) return null;
   const own = marks.find((m) => m.type.name === 'textStyle')?.attrs ?? {};
   const sub = marks.some((m) => m.type.name === 'subscript'), sup = marks.some((m) => m.type.name === 'superscript');
   const pick = <K extends keyof Layer>(k: K): Layer[K] => chr[k] ?? para[k];
@@ -53,7 +57,8 @@ function boxOf(marks: readonly Mark[], chr: Layer, para: Layer, raise = true): B
   const bg = ownBg ? '' : normalizeColor(pick('highlight')) ?? '';
   // A run's own line mark draws itself; its off attr leaves the style's undrawn.
   const has = (name: string) => marks.some((m) => m.type.name === name);
-  const under = !has('underline') && own.noUnderline !== true ? styleLine(pick('underline')) : null;
+  const under = ownWords ? markLine(ownWords.attrs, 'underline')
+    : !has('underline') && own.noUnderline !== true ? styleLine(pick('underline')) : null;
   const strike = !has('strike') && own.noStrike !== true ? styleLine(pick('strike')) : null;
   if (!sp && !border && !bg && !under && !strike) return null;
   return { scale, pos, va, sp, border, pad, bg, under, strike };
@@ -151,25 +156,42 @@ function anyBoxed(): boolean {
   const s = currentSheet();
   return [...Object.values(s.paragraph), ...Object.values(s.character ?? {})].some((st) => hasAny(st.text as Layer));
 }
+// Whether a document or a change's new content holds a words-only underline mark.
+function holdsWords(node: PmNode | Fragment): boolean {
+  let found = false;
+  node.descendants((n) => { found ||= n.marks.some(isWords); return !found; });
+  return found;
+}
+function addsWords(tr: Transaction): boolean {
+  return tr.steps.some((step) => {
+    const st = step as unknown as { mark?: Mark; slice?: Slice };
+    return (st.mark && isWords(st.mark)) || (st.slice != null && holdsWords(st.slice.content));
+  });
+}
 
 export const RunBox = Extension.create({
   name: 'runBox',
 
   addProseMirrorPlugins() {
     let cache = new WeakMap<PmNode, BlockDeco[]>();
-    let on = anyBoxed();
+    let on = false;
     const build = (doc: PmNode) => (on ? DecorationSet.create(doc, blockDecorations(doc, cache, blockBoxes)) : DecorationSet.empty);
     return [new Plugin<DecorationSet>({
       key: runBoxKey,
       state: {
-        init: (_, state) => build(state.doc),
+        init: (_, state) => {
+          on = anyBoxed() || holdsWords(state.doc);
+          return build(state.doc);
+        },
         apply: (tr, old) => {
           if (tr.getMeta(SHEET_CHANGED)) {
             cache = new WeakMap();
-            on = anyBoxed();
+            on = anyBoxed() || holdsWords(tr.doc);
             return build(tr.doc);
           }
-          return tr.docChanged ? build(tr.doc) : old;
+          if (!tr.docChanged) return old;
+          if (!on && addsWords(tr)) on = true;
+          return build(tr.doc);
         },
       },
       props: { decorations: (state) => runBoxKey.getState(state) },

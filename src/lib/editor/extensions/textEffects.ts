@@ -667,6 +667,20 @@ export const UnderlineStyled = Underline.extend({
           return color ? { style: `text-decoration-color: ${color}` } : {};
         },
       },
+      // A thick line; words only leaves the spaces bare, drawn per word by runBox.ts.
+      lineBold: {
+        default: null,
+        parseHTML: el => {
+          const w = (el as HTMLElement).style.textDecorationThickness;
+          return el.hasAttribute('data-line-bold') || (!!w && w !== 'auto' && w !== 'from-font') ? true : null;
+        },
+        renderHTML: attrs => (attrs.lineBold === true ? { 'data-line-bold': '', style: 'text-decoration-thickness: 0.1em' } : {}),
+      },
+      lineWords: {
+        default: null,
+        parseHTML: el => (el.hasAttribute('data-line-words') ? true : null),
+        renderHTML: attrs => (attrs.lineWords === true ? { 'data-line-words': '' } : {}),
+      },
     };
   },
 });

@@ -141,6 +141,21 @@ export function styleLine(v: unknown): StyleLine | null {
 }
 // The value a style stores for a drawn line: true for a plain single one.
 export const lineValue = (l: StyleLine): true | StyleLine => (Object.keys(l).length ? l : true);
+// A run's underline or strike mark as the same line, and back: the mark keeps all four kinds.
+export function markLine(a: Record<string, unknown> | null | undefined, kind: 'underline' | 'strike'): StyleLine {
+  return styleLine(kind === 'strike' ? { style: a?.lineStyle }
+    : { style: a?.lineStyle, color: a?.lineColor, bold: a?.lineBold, words: a?.lineWords })!;
+}
+export function lineMarkAttrs(l: StyleLine, kind: 'underline' | 'strike'): Record<string, unknown> | undefined {
+  const out: Record<string, unknown> = {};
+  if (l.style) out.lineStyle = l.style;
+  if (kind === 'underline') {
+    if (l.color) out.lineColor = l.color;
+    if (l.bold) out.lineBold = true;
+    if (l.words) out.lineWords = true;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
 
 export type Style = {
   name: string;
@@ -588,6 +603,7 @@ export function textDeclarations(t: TextProps, asBlock = false, lines = true): s
     const l = styleLine(t.underline) ?? styleLine(t.strike);
     if (l?.style) out.push(`text-decoration-style: ${l.style}`);
     if (l?.color) out.push(`text-decoration-color: ${l.color}`);
+    if (l?.bold) out.push('text-decoration-thickness: 0.1em');
   }
   const color = cssColor(t.color);
   // --font-color names it for what currentcolor cannot reach (a plain outline's ring).
@@ -751,9 +767,7 @@ export function propsFromBlock(node: BlockNode, marks: BlockMark[] = []): Resolv
     if (name === 'bold') text.bold = true;
     else if (name === 'italic') text.italic = true;
     else if (name === 'underline' || name === 'strike') {
-      const a = mark.attrs ?? {};
-      const line = styleLine({ style: a.lineStyle, color: name === 'underline' ? a.lineColor : null });
-      text[name] = line ? lineValue(line) : true;
+      text[name] = lineValue(markLine(mark.attrs, name));
     }
     else if (name === 'textStyle') {
       const attrs = mark.attrs ?? {};

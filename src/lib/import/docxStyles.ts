@@ -304,6 +304,8 @@ export function mergeRunProps(base: RunProps, over: RunProps): RunProps {
     if (!('font' in over)) delete out.font;
     if (!('fontTheme' in over)) delete out.fontTheme;
   }
+  // A w:u replaces the whole line: its colour (auto where unstated) goes with its kind.
+  if (over.underline != null) out.underlineColor = over.underlineColor;
   // w:dstrike off over a double-struck level takes its line off too.
   if (over.doubleStrike === false && over.strike == null && base.doubleStrike) out.strike = false;
   // w:strike on over a double-struck level is a single line, as LibreOffice reads it.

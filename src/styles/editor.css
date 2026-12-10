@@ -2284,6 +2284,8 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   vertical-align: baseline !important;
 }
 .paper :is(sup, sub):has(.rb-sp) { vertical-align: baseline; font-size: inherit; line-height: inherit; }
+/* A run's own words-only underline is drawn per word by runBox.ts, the spaces left bare. */
+.tiptap u[data-line-words] { text-decoration-line: none; }
 
 /* A highlight repaints its text in its own colour, not in -webkit-text-fill-color, and outside
    Chromium without the text's shadows: an outline, shadow or relief (textEffects.ts) lends it

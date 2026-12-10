@@ -68,7 +68,9 @@ export function kitchenSinkDoc(): N {
     p([
       t('fett', { type: 'bold' }), t(' '),
       t('kursiv', { type: 'italic' }), t(' '),
-      t('unterstrichen', { type: 'underline' }), t(' '),
+      // One word in three underlines: single, words only, thick wavy (the same width as one).
+      t('unter', { type: 'underline' }), t('stri', { type: 'underline', attrs: { lineWords: true } }),
+      t('chen', { type: 'underline', attrs: { lineStyle: 'wavy', lineBold: true } }), t(' '),
       t('doppelt', { type: 'underline', attrs: { lineStyle: 'double', lineColor: '#FF0000' } }), t(' '),
       t('gestrichen', { type: 'strike' }), t(' '),
       t('hoch', { type: 'superscript' }), t('tief', { type: 'subscript' }), t(' '),

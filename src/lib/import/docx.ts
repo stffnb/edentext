@@ -15,7 +15,7 @@ import { PLACEHOLDER_SDT_TAG, collapsesInCell } from '../export/docx';
 import { ownControlAttrs } from '../editor/extensions/contentControl';
 import { isAllowedUri } from '@tiptap/extension-link';
 import { FOLD_MARK_NAME } from '../storage/foldMarks';
-import { builtinStyleSheet, DEFAULT_STYLE, lineValue, nameFontClass, screenFontName, styleLine, type FontClass, type ParaProps, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
+import { builtinStyleSheet, DEFAULT_STYLE, lineMarkAttrs, lineValue, nameFontClass, screenFontName, styleLine, type FontClass, type ParaProps, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
 import { DEFAULT_OUTLINE_LEVEL, MAX_OUTLINE_LEVELS, type OutlineNumbering } from '../styles/outlineNumbering';
 import { markerFormatFromText, pruneImportedMarkers } from '../editor/extensions/listMarker';
 import { MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/listStyles';
@@ -3595,7 +3595,7 @@ function marksFor(props: RunProps, defaults: BlockDefaults, inLink: boolean): Ma
   else if (props.italic === false && defaults.italic) textStyle.fontStyle = 'normal';
   const line = lineSig(props);
   if (props.underline && !inLink && line.underline !== defaults.underline) { // link underline is the CSS default
-    const attrs = underlineAttrs(props);
+    const attrs = lineMarkAttrs(docxLine(props), 'underline');
     marks.push(attrs ? { type: 'underline', attrs } : { type: 'underline' });
   }
   if (props.strike && line.strike !== defaults.strike) {
@@ -3685,16 +3685,7 @@ const UNDERLINE_STYLE: Record<string, LineStyle> = {
   wave: 'wavy', wavyHeavy: 'wavy',
 };
 
-function underlineAttrs(props: RunProps): Record<string, unknown> | undefined {
-  const attrs: Record<string, unknown> = {};
-  const style = props.underlineVal ? UNDERLINE_STYLE[props.underlineVal] : undefined;
-  if (style) attrs.lineStyle = style;
-  const color = hexColor(props.underlineColor);
-  if (color) attrs.lineColor = color;
-  return Object.keys(attrs).length ? attrs : undefined;
-}
-
-// A w:u as a style keeps it: the run mark's shape and colour, a heavy line as thick, words only.
+// A w:u as the line it draws: its shape and colour, a heavy line as thick, words only.
 function docxLine(props: RunProps): StyleLine {
   const v = props.underlineVal ?? '';
   return styleLine({ style: UNDERLINE_STYLE[v], color: hexColor(props.underlineColor),

@@ -23,7 +23,7 @@ import { FOLD_MARK_MM, PUNCH_MARK_MM, MARK_START_MM, FOLD_MARK_LEN_MM, PUNCH_MAR
 import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../storage/lineNumbering';
 import { DEFAULT_LINE_GRID, type LineGrid } from '../storage/lineGrid';
 import { asianLang, cjkDocFont, langSlot, odfFromTag, tagFromOdf, westLang, type ExportLanguage } from '../storage/documentLanguage';
-import { builtinStyleSheet, DEFAULT_STYLE, fontClass, resolveStyle, styleLine, type StyleSheet, type TextProps, type ParaProps } from '../styles/styleSheet';
+import { builtinStyleSheet, DEFAULT_STYLE, fontClass, lineMarkAttrs, markLine, resolveStyle, styleLine, type StyleSheet, type TextProps, type ParaProps } from '../styles/styleSheet';
 import type { EmbeddedFont } from '../fonts/embeddedFonts';
 import { HEADING_STYLE_OVERRIDES, HEADING_FONT, HEADING_LEVELS, MAX_HEADING_LEVEL } from '../styles/headings';
 import {
@@ -3083,22 +3083,25 @@ const MANAGED_STYLE_ATTRS = [
   'fo:font-weight', 'style:font-weight-asian', 'style:font-weight-complex',
   'fo:font-style', 'style:font-style-asian', 'style:font-style-complex',
   'style:text-underline-style', 'style:text-line-through-style', 'style:text-underline-type', 'style:text-underline-width',
-  'style:text-underline-mode', 'style:text-underline-color', 'style:text-line-through-type', 'fo:color', 'style:use-window-font-color',
+  'style:text-underline-mode', 'style:text-underline-color', 'style:text-line-through-type', 'style:text-line-through-width',
+  'style:text-line-through-mode', 'style:text-line-through-color', 'fo:color', 'style:use-window-font-color',
   'style:font-name', 'style:font-name-asian', 'style:font-name-complex',
 ];
 
-// A style's line (TextProps) in ODF's attributes: shape, double as the type, thick as a
-// bold width, words only as skipping white space, and the underline's colour.
+// A line (a style's TextProps value or a run's mark) in ODF's attributes, all of them
+// stated, as a child style's or a run's line replaces the whole inherited one: shape, double
+// as the type, thick as a bold width, words only as skipping white space, the colour.
 function odfStyleLine(v: unknown, kind: 'underline' | 'line-through'): Record<string, string> {
   const l = styleLine(v);
   if (!l) return { [`style:text-${kind}-style`]: 'none' };
-  const out: Record<string, string> = { [`style:text-${kind}-style`]: (l.style && ODF_LINE_STYLE[l.style]) || 'solid' };
-  if (l.style === 'double') out[`style:text-${kind}-type`] = 'double';
-  if (kind === 'line-through') return out;
-  if (l.bold) out['style:text-underline-width'] = 'bold';
-  if (l.words) out['style:text-underline-mode'] = 'skip-white-space';
-  if (l.color) out['style:text-underline-color'] = l.color;
-  return out;
+  const u = kind === 'underline';
+  return {
+    [`style:text-${kind}-style`]: (l.style && ODF_LINE_STYLE[l.style]) || 'solid',
+    [`style:text-${kind}-type`]: l.style === 'double' ? 'double' : 'single',
+    [`style:text-${kind}-width`]: u && l.bold ? 'bold' : 'auto',
+    [`style:text-${kind}-mode`]: u && l.words ? 'skip-white-space' : 'continuous',
+    [`style:text-${kind}-color`]: (u && l.color) || 'font-color',
+  };
 }
 
 function stripManagedProps(block: string): string {
@@ -4907,24 +4910,10 @@ export function odfExtraTextProps(marks: TiptapNode['marks'] = [], baseSizePt = 
   const ownTs = marks.find(m => m.type === 'textStyle')?.attrs;
   if (ownTs?.noUnderline === true && !marks.some(m => m.type === 'underline')) a.push('style:text-underline-style="none"');
   if (ownTs?.noStrike === true && !marks.some(m => m.type === 'strike')) a.push('style:text-line-through-style="none"');
-  const u = marks.find(m => m.type === 'underline')?.attrs;
-  const um = marks.find(m => m.type === 'underline'), sm = marks.find(m => m.type === 'strike');
-  // A run's own line states its type and mode, so a style's double or words-only line stays out.
-  if (um && u?.lineStyle !== 'double') a.push('style:text-underline-type="single"', 'style:text-underline-mode="continuous"');
-  else if (um) a.push('style:text-underline-mode="continuous"');
-  if (sm && sm.attrs?.lineStyle !== 'double') a.push('style:text-line-through-type="single"');
-  if (u?.lineStyle === 'double') a.push('style:text-underline-type="double"');
-  else if (typeof u?.lineStyle === 'string' && ODF_LINE_STYLE[u.lineStyle]) {
-    a.push(`style:text-underline-style="${ODF_LINE_STYLE[u.lineStyle]}"`);
-  }
-  if (u?.lineColor) {
-    const c = normalizeColor(String(u.lineColor));
-    if (c) a.push(`style:text-underline-color="${c}"`);
-  }
-  const st = marks.find(m => m.type === 'strike')?.attrs;
-  if (st?.lineStyle === 'double') a.push('style:text-line-through-type="double"');
-  else if (typeof st?.lineStyle === 'string' && ODF_LINE_STYLE[st.lineStyle]) {
-    a.push(`style:text-line-through-style="${ODF_LINE_STYLE[st.lineStyle]}"`);
+  // A run's own line states every attribute, so nothing of a style's line reaches it.
+  for (const [type, kind] of [['underline', 'underline'], ['strike', 'line-through']] as const) {
+    const m = marks.find(mk => mk.type === type);
+    if (m) a.push(...Object.entries(odfStyleLine(markLine(m.attrs, type), kind)).map(([k, v]) => `${k}="${v}"`));
   }
   const em = marks.find(m => m.type === 'textStyle')?.attrs?.emphasis;
   if (isEmphasis(em)) a.push(`style:text-emphasize="${em}"`);
@@ -5084,8 +5073,8 @@ function bakeMarks(marks: TiptapMark[], t: TextProps): TiptapMark[] {
   for (const [on, type] of flags) {
     if (!on || marks.some(m => m.type === type)) continue;
     const l = type === 'underline' || type === 'strike' ? styleLine(t[type]) : null;
-    const attrs = { ...(l?.style ? { lineStyle: l.style } : {}), ...(type === 'underline' && l?.color ? { lineColor: l.color } : {}) };
-    out.push(Object.keys(attrs).length ? { type, attrs } : { type });
+    const attrs = l && lineMarkAttrs(l, type as 'underline' | 'strike');
+    out.push(attrs ? { type, attrs } : { type });
   }
   if (Object.keys(attrs).length) out.push({ type: 'textStyle', attrs });
   return out;

@@ -9,6 +9,15 @@ import { effectiveOrderedDef, formatOrdinal, listStart } from '../utils/orderedL
 import { headerRowCount } from '../utils/headerRows';
 import { besideBox, leafShown } from './textExport';
 
+// The underline mark's control word: words only, a thick shape, else the shape.
+const RTF_SHAPE: Record<string, string> = { '': '\\ul', double: '\\uldb', dotted: '\\uld', dashed: '\\uldash', wavy: '\\ulwave' };
+const RTF_THICK: Record<string, string> = { '': '\\ulth', dotted: '\\ulthd', dashed: '\\ulthdash', wavy: '\\ulhwave' };
+function rtfUnderline(a: Record<string, unknown>): string {
+  const shape = typeof a.lineStyle === 'string' ? a.lineStyle : '';
+  if (a.lineWords) return '\\ulw';
+  return (a.lineBold === true ? RTF_THICK[shape] : undefined) || RTF_SHAPE[shape] || '\\ul';
+}
+
 export interface RtfPage {
   /** Paper in cm, as laid out (landscape already swapped). */
   widthCm: number;
@@ -151,7 +160,7 @@ class RtfWriter {
         case 'bold': out += '\\b'; break;
         case 'italic': out += '\\i'; break;
         case 'underline':
-          out += ({ double: '\\uldb', dotted: '\\uld', dashed: '\\uldash', wavy: '\\ulwave' } as Record<string, string>)[a.lineStyle as string] ?? '\\ul';
+          out += rtfUnderline(a);
           if (hexColor(a.lineColor)) out += `\\ulc${this.color(hexColor(a.lineColor)!)}`;
           break;
         case 'strike': out += a.lineStyle === 'double' ? '\\striked1' : '\\strike'; break;

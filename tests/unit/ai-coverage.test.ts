@@ -424,6 +424,8 @@ const SCHEMA: Record<string, Entry> = {
   'mark:underline': check(fmt({ underline: true }), hasMark('underline')),
   'mark:underline.lineStyle': browser('format css text-decoration-style, which jsdom does not parse'),
   'mark:underline.lineColor': same('mark:underline.lineStyle'),
+  'mark:underline.lineBold': same('mark:underline.lineStyle'),
+  'mark:underline.lineWords': todo('words-only underline: CSS has no form for it the format tool could state'),
   'mark:strike': check(css('text-decoration: line-through'), hasMark('strike')),
   'mark:strike.lineStyle': same('mark:underline.lineStyle'),
   'mark:bookmark': check(fmt({ find: 'world', bookmark: 'here' }), hasMark('bookmark', (a) => a.name === 'here')),

@@ -70,6 +70,60 @@ describe.each([
   });
 });
 
+// A run's own line kinds (thick shapes, words only, colour) through all three formats, bare and
+// under a style drawing another line: the run's line is absolute, nothing of the style's reaches it.
+describe.each([
+  ['thick', { lineBold: true }],
+  ['thick dotted', { lineStyle: 'dotted', lineBold: true }],
+  ['thick dashed', { lineStyle: 'dashed', lineBold: true }],
+  ['thick wavy red', { lineStyle: 'wavy', lineBold: true, lineColor: '#FF0000' }],
+  ['words only', { lineWords: true }],
+  ['plain', null],
+] as const)('a run\'s own %s underline', (_name, attrs) => {
+  const sheet = builtinStyleSheet();
+  sheet.paragraph.Other = { name: 'Other', parent: 'Standard', next: null, para: {},
+    text: { underline: { style: 'double', color: '#0000FF', bold: true, words: true } } };
+  const docOf = (styleName: string | null) => ({ type: 'doc', content: [{ type: 'paragraph', attrs: { styleName }, content: [
+    { type: 'text', text: 'one two', marks: [{ type: 'underline', ...(attrs ? { attrs } : {}) }] }] }] }) as any;
+  const mark = (d: any) => d.content[0].content[0].marks?.find((m: any) => m.type === 'underline')?.attrs ?? null;
+  it.each([
+    ['odt', null], ['odt', 'Other'], ['docx', null], ['docx', 'Other'], ['rtf', null],
+  ] as const)('%s, paragraph style %s', async (fmt, styleName) => {
+    const doc = docOf(styleName);
+    let back: any;
+    if (fmt === 'odt') back = importOdt(await buildOdt(doc, undefined, undefined, undefined, undefined, undefined, sheet)).content;
+    else if (fmt === 'docx') back = importDocx(await buildDocx(doc, undefined, undefined, undefined, undefined, undefined, sheet)).content;
+    else {
+      const { getSchema } = await import('@tiptap/core');
+      const { extensions } = await import('../../src/lib/editor/extensions');
+      const { rtfDocument } = await import('../../src/lib/export/rtf');
+      const { importRtf } = await import('../../src/lib/import/rtf');
+      const rtf = rtfDocument(getSchema(extensions).nodeFromJSON(doc), { widthCm: 21, heightCm: 29.7, margins: { top: 2, bottom: 2, left: 2, right: 2 } }, { title: 'T' });
+      back = importRtf(new TextEncoder().encode(rtf)).content;
+    }
+    const got = Object.fromEntries(Object.entries(mark(back) ?? {}).filter(([, v]) => v != null));
+    expect(got).toEqual(attrs ?? {});
+    expect(back.content[0].content[0].marks?.some((m: any) => m.type === 'underline')).toBe(true);
+  });
+});
+
+// A child style's plain line replaces the whole line of its parent (ODF attributes inherit one
+// by one, so the export states every one of them).
+describe.each(['odt', 'docx'] as const)('a child style\'s plain line under a decorated parent (%s)', (fmt) => {
+  it('stays plain', async () => {
+    const sheet = builtinStyleSheet();
+    sheet.paragraph.Fancy = { name: 'Fancy', parent: 'Standard', next: null, para: {},
+      // DOCX's words-only line has no shape.
+      text: { underline: { style: 'dotted', color: '#FF0000', bold: true, ...(fmt === 'odt' ? { words: true } : {}) }, strike: { style: 'double' } } };
+    sheet.paragraph.Plain = { name: 'Plain', parent: 'Fancy', next: null, para: {}, text: { underline: true, strike: true } };
+    const doc = { type: 'doc', content: [{ type: 'paragraph', attrs: { styleName: 'Plain' }, content: [{ type: 'text', text: 'x' }] }] } as any;
+    const back = fmt === 'odt' ? importOdt(await buildOdt(doc, undefined, undefined, undefined, undefined, undefined, sheet))
+      : importDocx(await buildDocx(doc, undefined, undefined, undefined, undefined, undefined, sheet));
+    expect(back.styles.paragraph.Plain.text).toMatchObject({ underline: true, strike: true });
+    expect(back.styles.paragraph.Fancy.text).toMatchObject(sheet.paragraph.Fancy.text);
+  });
+});
+
 // A run opting out of its style's colour or italic (w:color auto, w:i 0; ODF
 // use-window-font-color, fo:font-style normal) stays out through both formats.
 describe('a run opting out of its style', () => {

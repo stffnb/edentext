@@ -92,7 +92,7 @@ const DOCX_PAGE_NUM_FORMAT = {
   '1': NumberFormat.DECIMAL, i: NumberFormat.LOWER_ROMAN, I: NumberFormat.UPPER_ROMAN,
   a: NumberFormat.LOWER_LETTER, A: NumberFormat.UPPER_LETTER,
 } as const;
-import { builtinStyleSheet, DEFAULT_STYLE, fontClass, resolveStyle, styleLine, type Style, type StyleSheet, type TextProps } from '../styles/styleSheet';
+import { builtinStyleSheet, DEFAULT_STYLE, fontClass, markLine, resolveStyle, styleLine, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
 import { parseTableLook, regionText, type TableStyle } from '../styles/tableStyles';
 import { findFormat, renderFormat, docxPicture, localeTag, DEFAULT_DATE_FORMAT, DEFAULT_TIME_FORMAT } from '../utils/dateTime';
 import { parseLatex } from '../math/latex';
@@ -725,28 +725,26 @@ function markPresent(marks: TiptapNode['marks'], type: string): boolean {
   return !!marks?.some((m) => m.type === type);
 }
 
-// The underline mark's CSS line style → Word's name for the same shape, plus its colour.
-function wordUnderline(attrs: Record<string, unknown> | undefined): { type: (typeof UnderlineType)[keyof typeof UnderlineType]; color?: string } {
-  const byStyle: Record<string, (typeof UnderlineType)[keyof typeof UnderlineType]> = {
-    double: UnderlineType.DOUBLE, dotted: UnderlineType.DOTTED,
-    dashed: UnderlineType.DASH, wavy: UnderlineType.WAVE,
-  };
-  const type = byStyle[String(attrs?.lineStyle ?? '')] ?? UnderlineType.SINGLE;
-  const color = attrs?.lineColor ? hexColor(String(attrs.lineColor)) : undefined;
+// A line (a style's or a run mark's) as w:u: the shape's name, a thick shape as its heavy
+// name, words only as 'words' (which has no shape), and its colour.
+type WordUnderline = (typeof UnderlineType)[keyof typeof UnderlineType];
+const BY_SHAPE: Record<string, WordUnderline> = {
+  '': UnderlineType.SINGLE, double: UnderlineType.DOUBLE, dotted: UnderlineType.DOTTED, dashed: UnderlineType.DASH, wavy: UnderlineType.WAVE,
+};
+const HEAVY: Record<string, WordUnderline> = {
+  '': UnderlineType.THICK, dotted: UnderlineType.DOTTEDHEAVY, dashed: UnderlineType.DASHEDHEAVY, wavy: UnderlineType.WAVYHEAVY,
+};
+function wordUnderline(l: StyleLine): { type: WordUnderline; color?: string } {
+  const type = l.words ? UnderlineType.WORDS : (l.bold && HEAVY[l.style ?? '']) || BY_SHAPE[l.style ?? ''];
+  // No colour is the text's (an unstated w:color is auto); LibreOffice reads a stated auto as white.
+  const color = l.color ? hexColor(l.color) : undefined;
   return color ? { type, color } : { type };
 }
 
-// A style's lines (TextProps) as Word writes them: a thick shape as its heavy name, words only
-// as 'words' (which has no shape), a double strike as w:dstrike.
-const HEAVY: Record<string, (typeof UnderlineType)[keyof typeof UnderlineType]> = {
-  '': UnderlineType.THICK, dotted: UnderlineType.DOTTEDHEAVY, dashed: UnderlineType.DASHEDHEAVY, wavy: UnderlineType.WAVYHEAVY,
-};
+// A style's lines (TextProps) as Word writes them; a double strike as w:dstrike.
 function styleLinesToRun(run: Writable<IRunStylePropertiesOptions>, t: TextProps): void {
   const u = styleLine(t.underline);
-  if (u) {
-    const plain = wordUnderline({ lineStyle: u.style, lineColor: u.color });
-    run.underline = { ...plain, type: u.words ? UnderlineType.WORDS : (u.bold && HEAVY[u.style ?? '']) || plain.type };
-  }
+  if (u) run.underline = wordUnderline(u);
   const st = styleLine(t.strike);
   if (st?.style === 'double') run.doubleStrike = true;
   else if (st) run.strike = true;
@@ -778,7 +776,7 @@ function runPropsFromMarks(marks: TiptapNode['marks'] = [], force: TextProps = {
   else if (ts?.attrs?.fontStyle === 'normal') props.italics = false;
   else if (force.italic) props.italics = true;
   const u = marks.find((m) => m.type === 'underline');
-  if (u) props.underline = wordUnderline(u.attrs);
+  if (u) props.underline = wordUnderline(markLine(u.attrs, 'underline'));
   const st = marks.find((m) => m.type === 'strike');
   if (st) { if (st.attrs?.lineStyle === 'double') props.doubleStrike = true; else props.strike = true; }
   if (markPresent(marks, 'superscript')) props.superScript = true;
@@ -1723,7 +1721,7 @@ function txbxRunPropsXml(marks: TiptapNode['marks'] = [], blockLangs: unknown[] 
   if (sz) parts.push(sz);
   const u = marks.find((m) => m.type === 'underline');
   if (u) {
-    const line = wordUnderline(u.attrs);
+    const line = wordUnderline(markLine(u.attrs, 'underline'));
     parts.push(`<w:u w:val="${line.type}"${line.color ? ` w:color="${line.color}"` : ''}/>`);
   }
   // Visible hyperlink styling, as runPropsFromMarks paints it for the body.

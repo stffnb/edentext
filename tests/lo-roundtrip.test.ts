@@ -348,10 +348,15 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
       L1: { underline: { style: 'dotted', color: '#C00000', bold: true }, strike: { style: 'double' } },
       L2: { underline: { words: true } },
       L3: { underline: { style: 'wavy' } },
+      // A child's plain lines replace its parent's whole line.
+      L4: { underline: true, strike: true },
     };
     const sheet = builtinStyleSheet();
-    for (const [name, text] of Object.entries(kinds)) sheet.paragraph[name] = { name, parent: 'Standard', next: null, para: {}, text };
-    const doc: N = { type: 'doc', content: Object.keys(kinds).map((name) => P({ styleName: name }, T(`lined ${name}`))) };
+    for (const [name, text] of Object.entries(kinds)) sheet.paragraph[name] = { name, parent: name === 'L4' ? 'L1' : 'Standard', next: null, para: {}, text };
+    // A run's own kinds under a style drawing another line, the plain one included.
+    const runKinds: N[] = [{ lineBold: true }, { lineStyle: 'dashed', lineBold: true, lineColor: '#0000FF' }, { lineWords: true }, {}];
+    const doc: N = { type: 'doc', content: [...Object.keys(kinds).map((name) => P({ styleName: name }, T(`lined ${name}`))),
+      P({ styleName: 'L3' }, ...runKinds.map((attrs, i) => ({ type: 'text', text: `run ${i} `, marks: [{ type: 'underline', attrs }] })))] };
     mkdirSync(RT, { recursive: true });
     for (const fmt of ['odt', 'docx'] as const) {
       const bytes = fmt === 'odt' ? await buildOdt(doc, undefined as N, 'portrait', undefined, undefined, undefined, sheet)
@@ -363,9 +368,18 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
       for (const [name, text] of Object.entries(kinds)) {
         // LibreOffice's DOCX export writes words only as a single line (probed 26.8).
         if (fmt === 'docx' && text.underline.words) continue;
+        // LibreOffice gives a DOCX w:u without w:color its parent's colour (the format: the text's).
+        if (fmt === 'docx' && name === 'L4') continue;
         const got = resolveStyle(res.styles, name).text;
         check(`LO ${fmt}: ${name} keeps its lines`, JSON.stringify([got.underline, got.strike ?? null]) === JSON.stringify([text.underline, text.strike ?? null]), [got.underline, got.strike]);
       }
+      const runs = res.content.content.at(-1).content.filter((c: N) => c.text.trim());
+      runKinds.forEach((attrs, i) => {
+        if (fmt === 'docx' && attrs.lineWords) return;
+        const u = runs.find((c: N) => c.text.includes(`run ${i} `))?.marks?.find((m: N) => m.type === 'underline');
+        const got = Object.fromEntries(Object.entries(u?.attrs ?? {}).filter(([, v]) => v != null).sort());
+        check(`LO ${fmt}: run ${i} keeps its own line`, !!u && JSON.stringify(got) === JSON.stringify(Object.fromEntries(Object.entries(attrs).sort())), got);
+      });
     }
   });
 
