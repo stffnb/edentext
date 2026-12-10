@@ -1066,12 +1066,15 @@ function applyRevisions(odtBytes: Uint8Array, list: Map<string, RevisionExport>,
   // ODF ids are per document; the editor's are opaque strings.
   const odfId = new Map([...list.keys()].map((id, i) => [id, `ct${i + 1}`]));
   // Cut the hoisted deletion paragraphs (before the point-marker pass, whose regex would
-  // eat their markers) and keep their serialized runs for the registry.
+  // eat their markers) and keep their serialized runs for the registry. A block's own
+  // sentinels (an empty line's font size, its named style, its box) come before the marker;
+  // they go along at the front, where their later passes look for them.
   const hoisted = new Map<string, string>(), opening = new Map<string, [string, string]>();
+  const own = [FSZ, STY, PBX].map((c) => `${c}[^${c}]*${c}`).join('|');
   content = content.replace(
-    new RegExp(`<text:([ph])\\b([^>]*)>\\s*${TCD}#([^${TCD}]*)${TCD}([\\s\\S]*?)</text:\\1>`, 'g'),
-    (_m, tag: string, attrs: string, id: string, inner: string) => {
-      hoisted.set(id, inner);
+    new RegExp(`<text:([ph])\\b([^>]*)>\\s*((?:${own})*)${TCD}#([^${TCD}]*)${TCD}([\\s\\S]*?)</text:\\1>`, 'g'),
+    (_m, tag: string, attrs: string, lead: string, id: string, inner: string) => {
+      hoisted.set(id, lead + inner);
       opening.set(id, [tag, attrs]);
       return '';
     },

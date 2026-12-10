@@ -88,12 +88,11 @@ describe('recording keeps its promise', () => {
     for (const [format, through] of FORMATS) {
       // ODF has no mark across a change of list level: LibreOffice's form loses the list side.
       if (format === 'ODT' && /from a list|sub-list$/.test(_name) && !_name.startsWith('Enter')) continue;
-      // Open: struck whole paragraphs of differing paragraph formats come back from ODT with
-      // their attrs shifted by one when rejected (F2 report).
-      if (format === 'ODT' && /^a cover page (replaced|removed)$/.test(_name)) continue;
+      // Removing a cover takes the body's page break off, a paragraph format change; ODF holds
+      // no old values for it, so rejecting there cannot bring the break back.
       const reread = open(await through(recorded));
       reread.commands.rejectRevisions(true);
-      expect(reread.getJSON(), `${format}, rejected`).toEqual(open(await through(start)).getJSON());
+      if (format !== 'ODT' || _name !== 'a cover page removed') expect(reread.getJSON(), `${format}, rejected`).toEqual(open(await through(start)).getJSON());
       const rereadAccepted = open(await through(recorded));
       rereadAccepted.commands.acceptRevisions(true);
       expect(rereadAccepted.getJSON(), `${format}, accepted`).toEqual(open(await through(plain.getJSON())).getJSON());
@@ -248,9 +247,6 @@ describe('recording keeps its promise', () => {
     ];
     for (const [format, through] of files) {
       if (format === 'ODT' && /from a list|sub-list$/.test(_name) && !_name.startsWith('Enter')) continue;
-      // Open: struck whole paragraphs of differing paragraph formats come back from ODT with
-      // their attrs shifted by one when rejected (F2 report).
-      if (format === 'ODT' && /^a cover page (replaced|removed)$/.test(_name)) continue;
       const rejected = zone(await through(recorded));
       expect(revisions(rejected.state.doc).length, format).toBeGreaterThan(0);
       rejected.commands.rejectRevisions(true);
