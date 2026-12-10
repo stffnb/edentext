@@ -89,6 +89,10 @@
     color: var(--color-text);
     font: inherit;
   }
+  /* Chromium and WebKit keep room for their clear button at the right end, so the
+     placeholder stopped short of the edge. Escape clears the box. */
+  input::-webkit-search-cancel-button, input::-webkit-search-decoration { -webkit-appearance: none; appearance: none; display: none; }
+  input::placeholder { text-overflow: clip; }
   input:focus-visible { outline: 2px solid var(--w-accent); outline-offset: -1px; }
   ul {
     position: absolute;
