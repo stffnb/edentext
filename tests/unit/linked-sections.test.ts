@@ -5,7 +5,7 @@ import { buildDocx } from '../../src/lib/export/docx';
 import { importOdt } from '../../src/lib/import/odt';
 import { importDocx } from '../../src/lib/import/docx';
 import { DEFAULT_MARGINS } from '../../src/lib/storage/pageMargins';
-import { linkDocName } from '../../src/lib/utils/linkedSections';
+import { linkDocName, linkOfOdfHref, odfLinkHref } from '../../src/lib/utils/linkedSections';
 import { insertableBlocks, linkedRunAround, mergeStylesByName } from '../../src/lib/utils/insertDocument';
 import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
 
@@ -60,6 +60,12 @@ describe('linked sections (master documents)', () => {
     expect(links(back)).toEqual([['Cached part', 'part1.odt'], ['Master', null]]);
     expect(linkDocName('../part1.odt')).toBe('part1');
     expect(linkDocName('C:\\docs\\Chapter%201.docx')).toBe('Chapter 1');
+    // A drive path is a file URL in ODF; LibreOffice elsewhere saves it relative to the document.
+    for (const src of ['C:\\Docs\\Kapitel 2.odt', 'Teil A.odt', '../shared/b 100%.docx', 'https://x.org/a.odt']) {
+      expect(linkOfOdfHref(odfLinkHref(src))).toBe(src);
+    }
+    expect(odfLinkHref('C:\\Docs\\Kapitel 2.odt')).toBe('file:///C:/Docs/Kapitel%202.odt');
+    expect(linkOfOdfHref('../../../../C:/Docs/Kapitel%202.odt')).toBe('C:\\Docs\\Kapitel 2.odt');
   });
 
   it('inserts another document as a copy or a link, merging its styles by name', () => {

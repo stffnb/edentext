@@ -39,13 +39,23 @@ export const includeTextInstr = (href: string) => `INCLUDETEXT "${href.replace(/
 // the document is `../name`, its spaces escaped (LibreOffice writes it so, probed).
 const ABSOLUTE = /^(?:[a-z][a-z0-9+.-]*:|[\\/])/i;
 
+// A Windows drive path is no IRI (its drive reads as a scheme, its backslashes as name
+// characters): ODF names it as a file URL, else LibreOffice resolves it beside the package.
+const DRIVE = /^[a-z]:\\/i;
+// LibreOffice saves it relative to the document even across the root, so on any other
+// system it comes back as ../../C:/…: a first segment like "C:" can only be a drive.
+const DRIVE_URL = /^(?:file:\/\/\/|(?:\.\.\/)+)([a-z]:\/.*)$/i;
+
 /** A source as ODF's xlink:href. */
 export function odfLinkHref(href: string): string {
+  if (DRIVE.test(href)) return `file:///${encodeURI(href.replace(/\\/g, '/'))}`;
   return ABSOLUTE.test(href) ? href : `../${encodeURI(href.replace(/\\/g, '/'))}`;
 }
 
 /** An ODF xlink:href as the source the editor names. */
 export function linkOfOdfHref(href: string): string {
+  const drive = DRIVE_URL.exec(href);
+  if (drive) { try { return decodeURI(drive[1]).replace(/\//g, '\\'); } catch { return href; } }
   if (!href.startsWith('../')) return href;
   try { return decodeURI(href.slice(3)); } catch { return href.slice(3); }
 }
