@@ -123,6 +123,9 @@ export function kitchenSinkDoc(): N {
     { type: 'orderedList', attrs: { start: 6, continueNumbering: true, listStyleType: 'upper-roman' }, content: [
       li({ type: 'orderedList', attrs: { listStyleType: 'lower-alpha-paren' }, content: [li(p([t('b) nach der Tabelle')]))] }),
       li(p([t('VI')]))] },
+    // Counts on past a list whose item of sub-lists only has no label.
+    p([t('wieder unterbrochen')]),
+    { type: 'orderedList', attrs: { start: 7, continueNumbering: true, listStyleType: 'upper-roman' }, content: [li(p([t('VII')]))] },
     p([]),
     { type: 'orderedList', attrs: { listStyleName: 'Outline I.A.1' }, content: [
       li(p([t('Gliederung I.')]),

@@ -3507,11 +3507,13 @@ function applyOrderedListFormats(odtBytes: Uint8Array, formats: (OlStyleFix | nu
 // value when >1, or the slot of the list it continues — the ordered list before it, which
 // it counts on from (orderedList.ts).
 type ListStart = { start: number | null; continues: number | null };
-// The items a list numbers: an item of sub-lists only has no label (listStyle.ts).
+// The items a list numbers: an item of sub-lists only has no label (listStyle.ts), nor
+// does one splitNestedLists opens with its marker paragraph (it goes out as such an item).
 export function labelledItems(list: TiptapNode): number {
   return (list.content ?? []).filter(i => {
-    const first = i.content?.[0]?.type;
-    return first !== 'bulletList' && first !== 'orderedList';
+    const first = i.content?.[0];
+    if (first?.type === 'paragraph' && first.content?.[0]?.text?.startsWith(NLI)) return false;
+    return first?.type !== 'bulletList' && first?.type !== 'orderedList';
   }).length;
 }
 function collectListStartValues(node: TiptapNode, result: ListStart[]): void {
