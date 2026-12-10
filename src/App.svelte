@@ -1971,8 +1971,9 @@
   async function handleSave() {
     if (!editor) return;
     exportMenuOpen = false;
-    // Embedded, the host application saves: it is asked to, and fetches the bytes itself.
-    if (embedded) return notify('saveRequest');
+    // Embedded, the host application saves: it is asked to, and fetches the bytes itself,
+    // once the reader has agreed to lose the signatures.
+    if (embedded) return dropSignatureAsked() ? notify('saveRequest') : undefined;
     // A document with no file behind it has no format yet: ask, the way saving an
     // untitled document does everywhere else, and let Save As do the rest.
     if (!fileHandle && !documentHasFile) { saveFormatKind = null; saveFormatOpen = true; return; }
