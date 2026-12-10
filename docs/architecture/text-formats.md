@@ -36,7 +36,7 @@ dropped file take `.doc` too, so opening one gives that message.
 GitHub's footnotes (`[^label]`, `[^label]: …` with indented further paragraphs) become
 footnotes, numbered by first reference.
 Limits: a thematic break (`---`) becomes an empty paragraph; reference-style links
-and raw HTML in Markdown are not read (raw HTML stays text, `<br>` excepted);
+and raw HTML in Markdown are not read (raw HTML stays text, but `<br>` and the `<u>`, `<sub>`, `<sup>` the export writes);
 an HTML page's `<style>` block is not applied, only inline styles and `<font>`.
 
 ## Opening RTF (`import/rtf.ts`, `importRtf`)

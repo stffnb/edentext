@@ -2272,8 +2272,8 @@
         const [{ epubPackage }, { pageLook }] = await Promise.all([import('./lib/export/epub'), import('./lib/export/textExport')]);
         bytes = epubPackage(doc, pageLook(editor.view.dom as HTMLElement), { ...meta, author: docProps.author.trim() || undefined });
       } else {
-        const { plainText, markdown, htmlDocument, pageLook } = await import('./lib/export/textExport');
-        bytes = new TextEncoder().encode(kind === 'txt' ? plainText(doc.content) : kind === 'md' ? markdown(doc.content)
+        const { textFile, markdown, htmlDocument, pageLook } = await import('./lib/export/textExport');
+        bytes = new TextEncoder().encode(kind === 'txt' ? textFile(doc.content) : kind === 'md' ? markdown(doc.content)
           : htmlDocument(doc, pageLook(editor.view.dom as HTMLElement), meta));
       }
       await saveDocument(bytes, `${stripOdtExtension(suggestedFilename(json))}.${kind}`, kind);

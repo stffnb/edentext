@@ -74,6 +74,9 @@ function blocksText(content: Fragment, depth: number, lead = ''): string[] {
   return lines;
 }
 
+/** The document as a text file: its lines, each ended, so a last empty paragraph stays. */
+export const textFile = (content: Fragment): string => `${plainText(content)}\n`;
+
 /** The plain text of blocks, as both word processors save it: a line per paragraph, a list
  *  item led by its marker and a tab, a table row's cells joined by tabs. */
 export function plainText(content: Fragment): string {
@@ -173,7 +176,7 @@ function mdBlocks(content: Fragment, indent: string, inCell = false): string[] {
       node.forEach((row) => {
         const cells: string[] = [];
         row.forEach((cell) => {
-          const text = mdBlocks(cell.content, '', true).join('<br>').replace(/\n/g, '<br>').replace(/^\\?- /, '');
+          const text = mdBlocks(cell.content, '', true).join('<br>').replace(/\\?\n/g, '<br>').replace(/^\\?- /, '');
           cells.push(text);
           for (let k = 1; k < (Number(cell.attrs.colspan) || 1); k++) cells.push('');
         });

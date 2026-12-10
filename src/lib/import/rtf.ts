@@ -167,7 +167,6 @@ class Reader {
     }
     this.flush();
     while (this.stack.length) this.pop();
-    // Text after the last \par is a paragraph of its own.
     if (this.body.inline.length) this.endParaIn(this.body, this.g.para);
     this.closeTable(this.body);
   }
@@ -183,6 +182,9 @@ class Reader {
     const outer = this.stack.pop();
     if (!outer) return;
     closing.close?.();
+    // Text after the last \par is a paragraph of its own, in the properties the document
+    // ends with (Word and this export write no \par after the last paragraph).
+    if (!this.stack.length && this.body.inline.length) this.endParaIn(this.body, closing.para);
     this.g = outer;
   }
 

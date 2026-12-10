@@ -1,13 +1,14 @@
 // Every exporter of File ▸ Export (text, Markdown, HTML, RTF, EPUB) over the kitchen sink and
 // the fuzz documents: nothing throws, no word the document shows is lost, the RTF's groups
-// balance and read back, the EPUB is a well-formed package whose links and pictures resolve.
+// balance and read back, the EPUB is a well-formed package whose links and pictures resolve,
+// and a file saved, opened and saved again stays the same.
 import { describe, it, expect } from 'vitest';
 import { getSchema } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { unzipSync, strFromU8 } from 'fflate';
 import { extensions } from '../../src/lib/editor/extensions';
 import { settledDoc } from '../../src/lib/editor/extensions/trackChanges';
-import { htmlDocument, markdown, plainText, type HtmlLook } from '../../src/lib/export/textExport';
+import { htmlDocument, markdown, plainText, textFile, type HtmlLook } from '../../src/lib/export/textExport';
 import { rtfDocument } from '../../src/lib/export/rtf';
 import { epubPackage } from '../../src/lib/export/epub';
 import { importRtf } from '../../src/lib/import/rtf';
@@ -107,8 +108,22 @@ function exportProblems(doc: PMNode): Record<string, unknown> {
   add('rtf', [...(balanced(rtf) ? [] : ['groups do not balance']), ...lostWords(all, allText(importRtf(utf8(rtf)).content))]);
   const epub = epubProblems(epubPackage(doc, look, meta));
   add('epub', [...epub.problems, ...lostWords(all, epub.text)]);
+  // Saved, opened, saved again: from the second save on the file stays as it is (text and
+  // Markdown to the byte; HTML and RTF, whose readers may spell a run differently, in text).
+  for (const [format, write, read, exact] of TRIPS) {
+    const once = read(write(doc));
+    const twice = read(write(once));
+    if (exact ? write(once) !== write(twice) : shownText(once) !== shownText(twice)) out[`${format} unstable`] = true;
+  }
   return out;
 }
+
+const TRIPS: [string, (d: PMNode) => string, (s: string) => PMNode, boolean][] = [
+  ['txt', (d) => textFile(d.content), (s) => schema.nodeFromJSON(textFileContent(utf8(s), 'text', schema)), true],
+  ['md', (d) => markdown(d.content), (s) => schema.nodeFromJSON(textFileContent(utf8(s), 'markdown', schema)), true],
+  ['html', (d) => htmlDocument(d, look, meta), (s) => schema.nodeFromJSON(textFileContent(utf8(s), 'html', schema)), false],
+  ['rtf', (d) => rtfDocument(d, page, { title: 'T' }), (s) => schema.nodeFromJSON(importRtf(utf8(s)).content), false],
+];
 
 describe('every exporter', () => {
   it('keeps every word of the kitchen sink and of the fuzz documents, in well-formed files', () => {
@@ -182,6 +197,20 @@ describe('what a document holds at the formats\' edges', () => {
     expect(rows).toBe(1);
     expect(back.textContent).toContain('**no bold** &amp; a|b');
     expect(back.textContent).toContain('1. no list');
+  });
+
+  it('reads back what it writes: an RTF\'s last paragraph, an HTML right-to-left indent, Markdown\'s inline HTML', () => {
+    const rtf = (body: string) => importRtf(utf8(`{\\rtf1\\ansi{\\fonttbl{\\f0 Times;}}${body}}`)).content.content.map((b: N) => b.attrs);
+    // The last paragraph has no \\par: Word writes none, nor does the export.
+    expect(rtf('\\pard\\qc one\\par\\pard\\li1417\\rtlpar two')).toEqual([{ textAlign: 'center' }, { indent: 2.5, dir: 'rtl' }]);
+    const rtlIndent = schema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', attrs: { dir: 'rtl', indent: 1.5 }, content: [t('abc')] }] });
+    const html = schema.nodeFromJSON(textFileContent(utf8(htmlDocument(rtlIndent, look, meta)), 'html', schema));
+    expect([html.firstChild!.attrs.dir, html.firstChild!.attrs.indent]).toEqual(['rtl', 1.5]);
+    const marked = schema.nodeFromJSON(textFileContent(utf8('<u>u</u> <sub>2</sub> <sup>3</sup> \\<u>'), 'markdown', schema));
+    expect(marked.firstChild!.textContent).toBe('u 2 3 <u>');
+    expect(marked.firstChild!.content.content.flatMap((n) => n.marks.map((m) => m.type.name))).toEqual(['underline', 'subscript', 'superscript']);
+    // A file's last empty line is a paragraph too.
+    expect(textFile(schema.nodeFromJSON({ type: 'doc', content: [p(t('a')), p()] }).content)).toBe('a\n\n');
   });
 
   it('keeps a link to a bookmark named with a space working, within the window', () => {

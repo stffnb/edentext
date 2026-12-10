@@ -286,7 +286,8 @@ function webBlocks(doc: Document): boolean {
     if (el.closest('li')) continue;
     let quotes = 0;
     for (let up = el.parentElement; up && up !== doc.body; up = up.parentElement) if (up.tagName === 'BLOCKQUOTE') quotes++;
-    const own = cssCm(el.style.marginLeft);
+    // A right-to-left block's start is its right side (the HTML export writes it so).
+    const own = cssCm(el.closest('[dir]')?.getAttribute('dir') === 'rtl' ? el.style.marginRight : el.style.marginLeft);
     const styled = quotes > 0 && el.tagName === 'P' && !el.hasAttribute('data-style');
     if (styled) el.setAttribute('data-style', 'Quotations');
     if (!el.hasAttribute('data-indent') && (quotes || own > 0)) {
@@ -335,7 +336,8 @@ function textContainers(doc: Document): boolean {
     wrap();
   }
   for (const div of Array.from(doc.querySelectorAll<HTMLElement>('div')).reverse()) {
-    if (div.querySelector(BLOCK_CHILD) || !div.textContent?.trim()) continue;
+    // A note is a block of the schema's own, text alone like a web page's div.
+    if (div.querySelector(BLOCK_CHILD) || !div.textContent?.trim() || div.matches('[data-note-id]')) continue;
     const p = doc.createElement('p');
     for (const { name, value } of Array.from(div.attributes)) p.setAttribute(name, value);
     p.append(...Array.from(div.childNodes));
@@ -407,7 +409,7 @@ function plainWeights(doc: Document): boolean {
  * Word's lists and pictures are first put in a browser's shape (`wordPaste.ts`).
  */
 export function localPastedHtml(html: string, target?: PasteTarget): string {
-  if (!/<img\b|\balign=|mso-list:|<font\b|data-pm-style|<blockquote|<pre\b|<code\b|<kbd\b|<samp\b|<tt\b|<mark\b|margin-left|text-indent|background|font-weight|font-style/i.test(html)) return html;
+  if (!/<img\b|\balign=|mso-list:|<font\b|data-pm-style|<blockquote|<pre\b|<code\b|<kbd\b|<samp\b|<tt\b|<mark\b|margin-left|margin-right|text-indent|background|font-weight|font-style/i.test(html)) return html;
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const base = doc.querySelector('base[href]')?.getAttribute('href') ?? null;
   const lists = wordLists(doc);

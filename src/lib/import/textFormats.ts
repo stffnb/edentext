@@ -47,7 +47,8 @@ function inline(src: string): string {
     hold(`<span style="${MONO}">${esc(code.replace(/^ (.*) $/, '$1'))}</span>`));
   s = s.replace(/\\([!-/:-@[-`{-~])/g, (_, ch: string) => hold(esc(ch)));
   s = s.replace(/<(https?:\/\/[^\s>]+|mailto:[^\s>]+)>/g, (_, url: string) => hold(`<a href="${esc(url)}">${esc(url)}</a>`));
-  s = s.replace(/<br\s*\/?>/gi, () => hold('<br>'));
+  // The inline HTML the Markdown export writes for what Markdown has no mark for.
+  s = s.replace(/<br\s*\/?>|<\/?(?:u|sub|sup)>/gi, (tag) => hold(tag.toLowerCase()));
   s = esc(s);
   s = s.replace(/!\[([^\]]*)\]\(\s*(\S+?)(?:\s+&quot;[^&]*&quot;)?\s*\)/g, (_, alt: string, url: string) => hold(`<img src="${url}" alt="${alt}">`));
   s = s.replace(/\[([^\]]+)\]\(\s*(\S+?)(?:\s+&quot;([^&]*)&quot;)?\s*\)/g, (_, text: string, url: string, title?: string) =>
