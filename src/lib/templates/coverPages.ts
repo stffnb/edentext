@@ -51,7 +51,8 @@ function dateControl(marks: N[]): N {
   const dateLang = localeTag(locale());
   return {
     type: 'contentControl',
-    attrs: { kind: 'date', placeholder: t().formControl.datePlaceholder, date: iso, dateFormat, dateLang, text: formatControlDate(iso, dateFormat, dateLang) },
+    // No placeholder beside the date: a file keeps one or the other, so it would not come back.
+    attrs: { kind: 'date', date: iso, dateFormat, dateLang, text: formatControlDate(iso, dateFormat, dateLang) },
     marks,
   };
 }
