@@ -13,7 +13,8 @@ import type { EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { placeFrameSoon, placeInColumn, placeTogether, freeDragX } from './pageBreaks';
-import { HANDLES, MIN_SIZE_PX, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, clearPagePlace, startFreeMove, startGroupMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, type WrapMode } from './image';
+import { HANDLES, MIN_SIZE_PX, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, clearPagePlace, startFreeMove, startGroupMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, withKeptPictures, type WrapMode } from './image';
+import { mapSrcs, shownSrc } from '../../storage/imageStore';
 import { FrameSelection, deferToGroup, shiftPickFrame } from '../frameSelection';
 import { pictureShadowCss } from '../../utils/pictureLook';
 import { SHAPES, asFillGradient, asOpacity, rgba, gradientCss, gradientLine, type FillGradient, asShapeShadow, shadowCss, type ShapeShadow, asStrokeDash, dashArray, dashBorder, type StrokeDash, shapePath, linePaths, pathHeadPaths, arrowHeadPx, isShapeKind, isLineKind, outlineLayers, shadeColor, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../../utils/shapes';
@@ -205,11 +206,12 @@ export function boxClipboardSerializer(schema: Schema): DOMSerializer {
     ...base.nodes,
     textBox: (node: PMNode) => {
       const [, attrs] = box(node) as [string, Record<string, string>, 0];
-      return ['span', { ...attrs, 'data-tbx': JSON.stringify(node.content.toJSON()) },
+      // A session's keys are its pictures, which another tab does not hold.
+      return ['span', { ...attrs, 'data-tbx': JSON.stringify(mapSrcs(node.content.toJSON(), shownSrc)) },
         node.textBetween(0, node.content.size, ' ')] as DOMOutputSpec;
     },
   };
-  return new DOMSerializer(nodes, base.marks);
+  return withKeptPictures(new DOMSerializer(nodes, base.marks));
 }
 
 export const TextBox = Node.create({

@@ -264,3 +264,53 @@ describe('a pasted or browser-styled size', () => {
     expect(sizes).toEqual(['14pt', '11pt']);
   });
 });
+
+// A copy here keeps what a picture holds for a save: the file's own metafile and a chart's
+// parts, also for a group's member and a picture in a text box. Other HTML never has them.
+describe('the editor’s own clipboard', () => {
+  const original = `data:image/x-emf;base64,${btoa(' EMF'.repeat(2000))}`;
+  const object = { format: 'docx', kind: 'chart', type: 't', parts: [{ path: 'word/charts/chart1.xml', type: 'x', data: 'AAAA' }] };
+  const chart = { kind: 'bar', title: 'T', categories: ['a'], series: [{ name: 's', color: '#f00', values: [1] }], stacked: false, legend: false };
+  const pic = (attrs: Record<string, unknown>) => schema.nodes.image.create({ src: 'data:image/png;base64,AA==', width: 40, height: 20, ...attrs });
+  const kept = (n: { attrs: Record<string, unknown> }) => ({ original: n.attrs.original, object: n.attrs.object });
+  const pictures = (f: Fragment) => {
+    const out: Record<string, unknown>[] = [];
+    f.descendants((n) => { if (n.type.name === 'image') out.push(kept(n)); });
+    return out;
+  };
+  const content = Fragment.from(schema.nodes.paragraph.create(null, [
+    pic({ original }), pic({ object, chart }),
+    schema.nodes.frameGroup.create({ width: 80, height: 20 }, [pic({ original, wrap: 'through' }), pic({ wrap: 'through' })]),
+    box({ width: 100, height: 50 }, [schema.nodes.paragraph.create(null, pic({ original }))]),
+  ]));
+  const want = [{ original, object: null }, { original: null, object }, { original, object: null }, { original: null, object: null }, { original, object: null }];
+
+  it('carries them through a copy and a paste, into another tab too', async () => {
+    const { selfContainedSerializer } = await import('../../src/lib/export/textExport');
+    const { boxClipboardSerializer } = await import('../../src/lib/editor/extensions/textBox');
+    const host = document.createElement('div');
+    host.appendChild(selfContainedSerializer(boxClipboardSerializer(schema), () => null).serializeFragment(content));
+    const body = new DOMParser().parseFromString(localPastedHtml(host.innerHTML), 'text/html').body;
+    expect(pictures(PMDOMParser.fromSchema(schema).parse(body).content)).toEqual(want);
+    expect(pictures(content)).toEqual(want);
+    // A picture bullet's own metafile rides its list.
+    const bulletImage = { src: 'data:image/png;base64,AA==', width: 9, height: 9, original };
+    const list = schema.nodes.bulletList.create({ bulletImage }, schema.nodes.listItem.create(null, para('item')));
+    const out = document.createElement('div');
+    out.appendChild(selfContainedSerializer(boxClipboardSerializer(schema), () => null).serializeFragment(Fragment.from(list)));
+    const back = PMDOMParser.fromSchema(schema).parse(new DOMParser().parseFromString(out.innerHTML, 'text/html').body);
+    expect(back.firstChild!.attrs.bulletImage).toEqual(bulletImage);
+    const plain = document.createElement('div');
+    plain.appendChild(DOMSerializer.fromSchema(schema).serializeFragment(Fragment.from(list)));
+    expect(plain.innerHTML).not.toContain('x-emf');
+  });
+
+  it('leaves them out of every other HTML, and takes none that is not one', () => {
+    const host = document.createElement('div');
+    host.appendChild(DOMSerializer.fromSchema(schema).serializeFragment(content));
+    expect(host.innerHTML).not.toMatch(/data-original|data-object|x-emf/);
+    const forged = `<p><img src="data:image/png;base64,AA==" data-original="data:image/png;base64,AA==" data-object="{&quot;format&quot;:&quot;docx&quot;}"></p>`;
+    expect(pictures(PMDOMParser.fromSchema(schema).parse(new DOMParser().parseFromString(forged, 'text/html').body).content))
+      .toEqual([{ original: null, object: null }]);
+  });
+});

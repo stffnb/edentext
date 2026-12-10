@@ -3,6 +3,7 @@ import { keepingListBelow } from './listStyle';
 import { bulletCharAttr } from '../../utils/bulletListTypes';
 import { inNote } from './notes';
 import { pictureBulletAttr, type PictureBullet } from '../../utils/pictureBullet';
+import { keptPictureFor } from '../../import/imageFormats';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -39,7 +40,9 @@ export const BulletList = BulletListBase.extend({
         parseHTML: (element) => {
           const src = element.getAttribute('data-bullet-image');
           const [w, h] = (element.getAttribute('data-bullet-size') ?? '').split(' ').map(Number);
-          return pictureBulletAttr({ src, width: w, height: h });
+          // The file's own metafile only the editor's own clipboard carries (`withKeptPictures`).
+          const original = element.getAttribute('data-bullet-original');
+          return pictureBulletAttr({ src, width: w, height: h, ...(original && (keptPictureFor({ original }, 'docx') || keptPictureFor({ original }, 'odt')) ? { original } : {}) });
         },
         renderHTML: (attributes) => {
           const pic = pictureBulletAttr(attributes.bulletImage);

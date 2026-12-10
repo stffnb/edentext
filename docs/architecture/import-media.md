@@ -24,8 +24,11 @@ A picture shown converted or as a placeholder keeps the file's own bytes on its 
 (`original`, `keptPictureOf`): WMF and EMF, SVM for ODT, HD Photo for DOCX. Each export
 writes them back wherever the picture sits (body, header, footer, note, text box, group) in
 a format that reads them (`keptPictureFor`); DOCX swaps them under the stand-in's blip after
-packing (`applyKeptPicturesDocx`). Replacing the picture drops them; a copy through the
-clipboard does not carry them. A picture bullet (`PictureBullet.original`) and a picture
+packing (`applyKeptPicturesDocx`). Replacing the picture drops them. The editor's own
+clipboard carries them, and a chart's `object`, as `data-original`/`data-object` (a bullet's as
+`data-bullet-original`, `withKeptPictures`); no other HTML has them. Autosave and a session
+store a large one as they store `src` (`PICTURE_ATTRS`, `storage/imageStore.ts`). A group
+member that cannot be drawn is a placeholder keeping them. A picture bullet (`PictureBullet.original`) and a picture
 watermark (`PictureMark.original`) keep them the same way and go out as `w:numPicBullet` /
 `text:list-level-style-image` and the watermark's picture; an undrawable one shows as a
 placeholder. A DOCX export draws an SVG bullet or watermark without kept bytes to PNG,

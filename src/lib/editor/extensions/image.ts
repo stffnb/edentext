@@ -3,7 +3,7 @@ import { featureOn } from '../../features';
 import { formatLength } from '../../i18n/lengthUnit.svelte';
 import { Node, mergeAttributes } from '@tiptap/core';
 import type { Editor } from '@tiptap/core';
-import type { Mark, Node as PMNode } from '@tiptap/pm/model';
+import { DOMSerializer, type DOMOutputSpec, type Mark, type Node as PMNode } from '@tiptap/pm/model';
 import { NodeSelection, Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
@@ -21,6 +21,8 @@ import { coordsAt } from './overlay';
 import { arrangeMoves, frameSelectionPlugin, selectedFrames, shiftPickFrame, FrameSelection, deferToGroup, isGroupEvent, type Box, type FrameAlign, type FrameSpread } from '../frameSelection';
 import { withTableDropBar } from './tableMove';
 import { asChartData } from '../../utils/chartData';
+import { asEmbeddedObject } from '../../utils/embeddedObject';
+import { keptPictureFor } from '../../import/imageFormats';
 import { openChartDialog } from '../chart';
 import { asLevel, asPictureBorder, asPictureOpacity, asPictureShadow, borderPx, pictureFilter, pictureLookStyle, pictureOpacityCss, pictureShadowCss } from '../../utils/pictureLook';
 
@@ -744,6 +746,29 @@ export function atomAttrTr(state: EditorState, pos: number, attrs: Record<string
   return selected ? tr.setSelection(NodeSelection.create(tr.doc, pos)) : tr;
 }
 
+/**
+ * `base` with each picture carrying what it keeps for a save (`original`, `object`) as data
+ * attributes, for the editor's own clipboard: a paste here keeps them, other applications
+ * ignore them, and neither the HTML export nor the assistant's view of the document has them.
+ */
+export function withKeptPictures(base: DOMSerializer): DOMSerializer {
+  const { image, bulletList } = base.nodes;
+  const nodes = { ...base.nodes };
+  if (image) nodes.image = (node: PMNode): DOMOutputSpec => {
+    const [tag, attrs] = image(node) as [string, Record<string, string>];
+    const original = shownSrc(node.attrs.original), object = asEmbeddedObject(node.attrs.object);
+    return [tag, { ...attrs, ...(original.startsWith('data:') ? { 'data-original': original } : {}),
+      ...(object ? { 'data-object': JSON.stringify(object) } : {}) }];
+  };
+  // A picture bullet's own metafile (utils/pictureBullet.ts) rides its list the same way.
+  if (bulletList) nodes.bulletList = (node: PMNode): DOMOutputSpec => {
+    const [tag, attrs, ...rest] = bulletList(node) as [string, Record<string, string>, ...DOMOutputSpec[]];
+    const original = shownSrc((node.attrs.bulletImage as { original?: unknown } | null)?.original);
+    return [tag, { ...attrs, ...(original.startsWith('data:') ? { 'data-bullet-original': original } : {}) }, ...rest] as DOMOutputSpec;
+  };
+  return new DOMSerializer(nodes, base.marks);
+}
+
 export const Image = Node.create({
   name: 'image',
   group: 'inline',
@@ -759,11 +784,19 @@ export const Image = Node.create({
       src: { default: null, renderHTML: (a) => (a.src == null ? {} : { src: shownSrc(a.src) }) },
       alt: { default: '' },
       // A chart kept whole for its own format, the picture being what the editor shows
-      // (utils/embeddedObject.ts). Not in the HTML: a copy through the clipboard is the picture.
-      object: { default: null, parseHTML: () => null, renderHTML: () => ({}) },
+      // (utils/embeddedObject.ts). Only the editor's own clipboard carries it (`withKeptPictures`).
+      object: {
+        default: null,
+        parseHTML: (el) => { try { return asEmbeddedObject(JSON.parse(el.getAttribute('data-object') ?? 'null')); } catch { return null; } },
+        renderHTML: () => ({}),
+      },
       // The file's own metafile behind a converted or placeholder picture, written back on
-      // save (`keptPictureOf`, import/imageFormats.ts); replacing the picture drops it.
-      original: { default: null, parseHTML: () => null, renderHTML: () => ({}) },
+      // save (`keptPictureOf`, import/imageFormats.ts); replacing the picture drops it. Clipboard as `object`.
+      original: {
+        default: null,
+        parseHTML: (el) => { const v = el.getAttribute('data-original'); return v && (keptPictureFor({ original: v }, 'docx') || keptPictureFor({ original: v }, 'odt')) ? v : null; },
+        renderHTML: () => ({}),
+      },
       // A chart's table (utils/chartData.ts), which the picture is drawn from and the chart
       // dialog edits. In the HTML too, so a copied chart stays a chart.
       chart: {
