@@ -791,8 +791,8 @@ function runPropsFromMarks(marks: TiptapNode['marks'] = [], force: TextProps = {
   if (scale) props.scale = scale;
   const box = runBorderOf(ts?.attrs);
   if (box) props.border = box;
-  const em = ts?.attrs?.emphasis;
-  if (isEmphasis(em)) props.emphasisMark = { type: emphasisToWord(em) as 'dot' };
+  const em = wordEmphasis(ts?.attrs?.emphasis);
+  if (em) props.emphasisMark = { type: em as 'dot' };
   Object.assign(props, libEffects(ts?.attrs ?? {}));
   const extra = runFxExtras(ts?.attrs);
   if (extra) props.effect = `${FX_MARK}${extra}${String(props.effect ?? FX_MARK).slice(FX_MARK.length)}` as IRunStylePropertiesOptions['effect'];
@@ -1694,7 +1694,8 @@ function txbxRunPropsXml(marks: TiptapNode['marks'] = [], blockLangs: unknown[] 
   const box = runBorderOf(ts?.attrs);
   if (box) parts.push(`<w:bdr w:val="${box.style}" w:sz="${box.size}" w:space="${box.space}" w:color="${box.color}"/>`);
   if (typeof pos === 'number' && pos) parts.push(`<w:position w:val="${Math.round(pos * 2)}"/>`);
-  if (isEmphasis(ts?.attrs?.emphasis)) parts.push(`<w:em w:val="${emphasisToWord(ts.attrs.emphasis)}"/>`);
+  const em = wordEmphasis(ts?.attrs?.emphasis);
+  if (em) parts.push(`<w:em w:val="${em}"/>`);
   for (const [el, on] of Object.entries(wordEffectToggles(ts?.attrs ?? {}))) parts.push(on ? `<w:${el}/>` : `<w:${el} w:val="0"/>`);
   const w14 = w14EffectsXml(ts?.attrs ?? {});
   const col = ts?.attrs?.color;
@@ -3155,9 +3156,14 @@ function eastAsianEls(a: TiptapNode['attrs'] | undefined): W14El[] {
   return a ? eastAsianToDocx(a as EastAsianProps) : [];
 }
 
-// A style's own: its marked w:effect carries them as a run's does.
+// w:em's value: none switches a style's marks off.
+const wordEmphasis = (e: unknown): string | null => (isEmphasis(e) ? emphasisToWord(e) : e === false ? 'none' : null);
+
+// A style's own, with its marked w:effect carrying what the package cannot write, as a run's does.
 function withStyleExtras(run: Writable<IRunStylePropertiesOptions>, t: TextProps): Writable<IRunStylePropertiesOptions> {
-  const raw = eastAsianToDocx(t);
+  const em = wordEmphasis(t.emphasis);
+  if (em) run.emphasisMark = { type: em as 'dot' };
+  const raw = [...eastAsianToDocx(t), ...normalizeTextFxRaw(t.docxRunRaw) ?? []];
   if (!raw.length) return run;
   const extra = `~R${encodeURIComponent(raw.map(rawRunXml).join('')).replace(/~/g, '%7E')}~`;
   run.effect = `${FX_MARK}${extra}${String(run.effect ?? FX_MARK).slice(FX_MARK.length)}` as IRunStylePropertiesOptions['effect'];

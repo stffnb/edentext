@@ -1514,18 +1514,18 @@ describe('a derived style turns its parent\'s caps off', () => {
   });
 });
 
-// Two lines in one, rotation and animation of a style, and a run switching them off, in
-// either format: the style keeps them, a run keeps only what differs from its styles.
-describe('East Asian layout and animation of styles', () => {
+// Two lines in one, rotation, animation and emphasis marks of a style, and a run switching
+// them off, in either format: the style keeps them, a run keeps only what differs from its styles.
+describe('East Asian layout, animation and emphasis of styles', () => {
   const sheet = builtinStyleSheet();
-  sheet.paragraph['Paired'] = { name: 'Paired', parent: 'Standard', next: null, para: {}, text: { textCombine: 'angle', textAnimation: 'sparkle' } };
-  sheet.paragraph['Unpaired'] = { name: 'Unpaired', parent: 'Paired', next: null, para: {}, text: { textCombine: false, textAnimation: 'none' } };
+  sheet.paragraph['Paired'] = { name: 'Paired', parent: 'Standard', next: null, para: {}, text: { textCombine: 'angle', textAnimation: 'sparkle', emphasis: 'dot below', docxRunRaw: [{ n: 'noProof' }] } };
+  sheet.paragraph['Unpaired'] = { name: 'Unpaired', parent: 'Paired', next: null, para: {}, text: { textCombine: false, textAnimation: 'none', emphasis: false } };
   sheet.character['Sideways'] = { name: 'Sideways', parent: null, next: null, para: {}, text: { textRotation: 90, textRotationFit: true } };
   const ts = (attrs: Record<string, unknown>) => ({ type: 'textStyle', attrs });
   const P = (styleName: string | null, ...content: any[]) => ({ type: 'paragraph', attrs: styleName ? { styleName } : {}, content });
   const doc = { type: 'doc', content: [
     P('Paired', text('paired')),
-    P('Paired', text('flat', [ts({ textCombine: false, textAnimation: 'none' })])),
+    P('Paired', text('flat', [ts({ textCombine: false, textAnimation: 'none', emphasis: false })])),
     P('Unpaired', text('unpaired')),
     P(null, text('still', [ts({ textAnimation: 'none' })]), text(' turned', [{ type: 'charStyle', attrs: { name: 'Sideways' } }]),
       text(' upright', [{ type: 'charStyle', attrs: { name: 'Sideways' } }, ts({ textRotation: 0 })])),
@@ -1533,15 +1533,17 @@ describe('East Asian layout and animation of styles', () => {
   it.each([
     ['docx', async () => importDocx(await buildDocx(doc, undefined, undefined, undefined, undefined, undefined, sheet))],
     ['odt', async () => importOdt(await buildOdt(doc, undefined as any, 'portrait', undefined, undefined, undefined, sheet))],
-  ])('%s', async (_, read) => {
+  ])('%s', async (fmt, read) => {
     const back: any = await read();
-    expect(resolveStyle(back.styles, 'Paired').text).toMatchObject({ textCombine: 'angle', textAnimation: 'sparkle' });
-    expect(resolveStyle(back.styles, 'Unpaired').text).toMatchObject({ textCombine: false, textAnimation: 'none' });
+    expect(resolveStyle(back.styles, 'Paired').text).toMatchObject({ textCombine: 'angle', textAnimation: 'sparkle', emphasis: 'dot below' });
+    // The run properties nobody draws go back to DOCX only.
+    if (fmt === 'docx') expect(resolveStyle(back.styles, 'Paired').text.docxRunRaw).toEqual([{ n: 'noProof' }]);
+    expect(resolveStyle(back.styles, 'Unpaired').text).toMatchObject({ textCombine: false, textAnimation: 'none', emphasis: false });
     expect(resolveStyle(back.styles, 'Sideways', 'character').text).toMatchObject({ textRotation: 90, textRotationFit: true });
     const blocks = back.content.content;
     const own = (b: number, i = 0) => (blocks[b].content[i].marks ?? []).find((m: any) => m.type === 'textStyle')?.attrs ?? {};
     expect(own(0)).toEqual({});
-    expect(own(1)).toMatchObject({ textCombine: false, textAnimation: 'none' });
+    expect(own(1)).toMatchObject({ textCombine: false, textAnimation: 'none', emphasis: false });
     expect(own(2)).toEqual({});
     expect(own(3).textAnimation ?? null).toBeNull();
     expect(own(3, 1)).toEqual({});

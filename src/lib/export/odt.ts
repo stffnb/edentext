@@ -3048,6 +3048,8 @@ function ownStyleAttrs(style: { para: Record<string, unknown>; text: Record<stri
   else if (t.caps === false) Object.assign(text, { 'fo:text-transform': 'none', 'fo:font-variant': 'normal' });
   Object.assign(text, effectsToOdf(t));
   for (const [k, v] of Object.entries(eastAsianToOdf(t as EastAsianProps))) text[k] = escapeXml(v);
+  if (isEmphasis(t.emphasis)) text['style:text-emphasize'] = t.emphasis;
+  else if (t.emphasis === false) text['style:text-emphasize'] = 'none';
   return { para, text };
 }
 
@@ -4879,6 +4881,7 @@ export function odfExtraTextProps(marks: TiptapNode['marks'] = [], baseSizePt = 
   }
   const em = marks.find(m => m.type === 'textStyle')?.attrs?.emphasis;
   if (isEmphasis(em)) a.push(`style:text-emphasize="${em}"`);
+  else if (em === false) a.push('style:text-emphasize="none"');
   if (marks.find(m => m.type === 'textStyle')?.attrs?.color === AUTO_COLOR) a.push('style:use-window-font-color="true"');
   if (marks.find(m => m.type === 'textStyle')?.attrs?.fontStyle === 'normal' && !marks.some(m => m.type === 'italic')) a.push('fo:font-style="normal"');
   a.push(...Object.entries(effectsToOdf(marks.find(m => m.type === 'textStyle')?.attrs ?? {})).map(([k, v]) => `${k}="${v}"`));
@@ -4957,7 +4960,8 @@ function markTextEffects(node: TiptapNode, baseSizePt = DEFAULT_FONT_SIZE_PT, sh
     if (cs) {
       const own = node.marks?.find((m) => m.type === 'textStyle')?.attrs ?? {};
       const st = resolveStyle(sheet, cs, 'character').text;
-      const fx = Object.entries({ ...effectsToOdf(st), ...eastAsianToOdf(st) })
+      const em = isEmphasis(st.emphasis) ? { 'style:text-emphasize': st.emphasis } : {};
+      const fx = Object.entries({ ...effectsToOdf(st), ...eastAsianToOdf(st), ...em })
         .filter(([k]) => !extra.includes(`${k}=`) && !Object.keys(effectsToOdf(own)).includes(k));
       if (fx.length) extra = `${extra} ${fx.map(([k, v]) => `${k}="${escapeXml(v)}"`).join(' ')}`.trim();
     }
@@ -5014,7 +5018,7 @@ function bakeMarks(marks: TiptapMark[], t: TextProps): TiptapMark[] {
   if (t.fontFamilyAsian) attrs.fontFamilyAsian = t.fontFamilyAsian;
   if (t.fontSizePt != null) attrs.fontSize = `${t.fontSizePt}pt`;
   if (t.color) attrs.color = t.color;
-  for (const key of ['outline', 'shadow', 'relief', 'textOutline', 'textShadow', 'textGlow', 'textFxRaw', 'hidden', 'textCombine', 'textRotation', 'textRotationFit', 'textAnimation'] as const) if (t[key] != null) attrs[key] = t[key];
+  for (const key of ['outline', 'shadow', 'relief', 'textOutline', 'textShadow', 'textGlow', 'textFxRaw', 'hidden', 'textCombine', 'textRotation', 'textRotationFit', 'textAnimation', 'emphasis'] as const) if (t[key] != null) attrs[key] = t[key];
   for (const [key, value] of Object.entries(own)) if (value != null) attrs[key] = value;
   // An explicit weight is the un-bold channel and outranks the style's bold.
   const flags = [[t.bold && own.fontWeight == null, 'bold'], [t.italic && own.fontStyle == null, 'italic'],

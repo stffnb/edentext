@@ -24,7 +24,7 @@ import { cropOf, fitInlineImage, framePx, stackRank, wrapGap, wrapGapAttr, type 
 import { TEXTBOX_PADDING_CM, boxTextWidthCm } from '../editor/extensions/textBox';
 import { letters, normalizeDropCap, type DropCap } from '../editor/extensions/dropCap';
 import { formatTabStops } from '../editor/extensions/tabStops';
-import { normalizeTextScale, type CapsMode, type LineStyle, type Relief } from '../editor/extensions/textEffects';
+import { normalizeTextScale, type CapsMode, type Emphasis, type LineStyle, type Relief } from '../editor/extensions/textEffects';
 import type { TextAnimation, TextCombine } from '../utils/eastAsianLayout';
 import { builtinTableStyles, parseTableLook, resolveTableCell, tableLookAttr } from '../styles/tableStyles';
 import { formatOrdinal, listStart, numAffixAttrs, knownNumFormat, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
@@ -1566,6 +1566,7 @@ type BlockDefaults = {
   wordRaw: string; // the RAW_RUN elements the style gives its runs, as JSON
   kernHalfPt: number; // the size the style starts kerning at (w:kern), 0 for none
   eastAsian: EastAsianState; // the w:eastAsianLayout the style gives its runs
+  emphasis: Emphasis | null; // its w:em
   animation: TextAnimation | null; // its w:effect
   // The effects the style draws (textEffects.ts).
   outline: boolean;
@@ -1613,6 +1614,7 @@ function blockDefaults(baseRun: RunProps, headingLevel: number | null, boldByDef
     kernHalfPt: baseRun.kernHalfPt ?? 0,
     wordRaw: JSON.stringify(baseRun.wordRaw ?? null),
     eastAsian: eastAsianState(baseRun),
+    emphasis: baseRun.emphasis || null,
     animation: animationOf(baseRun),
     outline: !!baseRun.outline,
     shadow: !!baseRun.shadow,
@@ -1819,6 +1821,8 @@ function runTextProps(run: RunProps): TextProps {
     if (run.vert) out.textRotationFit = !!run.vertCompress;
   }
   if (run.animation) out.textAnimation = run.animation;
+  if (run.emphasis != null) out.emphasis = run.emphasis;
+  if (run.wordRaw) out.docxRunRaw = run.wordRaw;
   for (const k of W14_KEYS) if (run[k]) (out as Record<string, unknown>)[k] = run[k];
   return out;
 }
@@ -3578,7 +3582,7 @@ function marksFor(props: RunProps, defaults: BlockDefaults, inLink: boolean): Ma
     textStyle.kerning = kernsAt(props);
     if (kernFrom) textStyle.kernFromPt = kernFrom / 2;
   }
-  if (props.emphasis) textStyle.emphasis = props.emphasis;
+  if ((props.emphasis || null) !== defaults.emphasis) textStyle.emphasis = props.emphasis || false;
   if (props.bidiEmbed) textStyle.bidiEmbed = props.bidiEmbed;
   // Where the run's East Asian layout is not its style's, it keeps both halves, an off one
   // only against a style's on; DOCX names one direction, which LibreOffice reads as 90° (probed).

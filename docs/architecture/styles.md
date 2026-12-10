@@ -125,7 +125,10 @@ non-zero `w:kern` on and writes 2 back (probed), which Word, the reference, does
 Two lines in one, rotated and animated text (`textCombine`, `textRotation`/`textRotationFit`,
 `textAnimation`, `utils/eastAsianLayout.ts`) are `TextProps` keys of both style families too
 (ODF `style:text-combine`, `-rotation-angle`, `-blinking`; DOCX `w:eastAsianLayout`, `w:effect`);
-`eastAsianLayout.ts` resolves run, character style and paragraph style for drawing them.
+`eastAsianLayout.ts` resolves run, character style and paragraph style for drawing them. So are
+emphasis marks (`emphasis`, drawn by `textDeclarations`) and the DOCX run properties nobody draws
+(`docxRunRaw`, `w:noProof`…, written back to DOCX only). Still run-only, so both importers put a
+style's value on every run: glyph width (`textScale`), raised text, a run's box and highlight.
 
 ## Style management
 

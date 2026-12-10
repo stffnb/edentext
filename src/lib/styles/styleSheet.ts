@@ -5,7 +5,7 @@
 import { builtinTableStyles, tableStyleCss, type TableStyle } from './tableStyles';
 import { outlineCss, type OutlineNumbering } from './outlineNumbering';
 import { builtinListStyles, type ListStyle } from './listStyles';
-import { effectCss, type CapsMode, type Relief, type TextGlow, type TextOutline, type TextShadow, type W14El } from '../editor/extensions/textEffects';
+import { effectCss, emphasisCss, isEmphasis, type CapsMode, type Emphasis, type Relief, type TextGlow, type TextOutline, type TextShadow, type W14El } from '../editor/extensions/textEffects';
 import { cssColor, normalizeColor } from '../utils/color';
 import { featuresCss, normalizeFeatures } from '../utils/fontFeatures';
 import type { TextAnimation, TextCombine } from '../utils/eastAsianLayout';
@@ -98,6 +98,10 @@ export type TextProps = {
   textRotation?: 0 | 90 | 270;
   textRotationFit?: boolean;
   textAnimation?: TextAnimation;
+  // Emphasis marks (textEffects.ts), false switching a parent's off; the DOCX run
+  // properties drawn by nobody (w:noProof, …), carried back to DOCX only.
+  emphasis?: Emphasis | false;
+  docxRunRaw?: W14El[];
   // Hidden text (hiddenText.ts); false shows what a parent style hides.
   hidden?: boolean;
   // Language tags ('en-US'), western and asian: a paragraph style's is lent to its blocks
@@ -556,6 +560,8 @@ export function textDeclarations(t: TextProps, asBlock = false): string[] {
   else if (t.caps === false) out.push('text-transform: none', 'font-variant-caps: normal');
   const fx = effectCss(t);
   if (fx) out.push(...fx.split('; '));
+  if (isEmphasis(t.emphasis)) out.push(...emphasisCss(t.emphasis).split('; '));
+  else if (t.emphasis === false) out.push('text-emphasis: none');
   return out;
 }
 

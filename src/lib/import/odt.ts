@@ -26,7 +26,7 @@ import { odfChartData, odfChartDataUrl } from './chart';
 import { readOdtObject, type EmbeddedObject } from '../utils/embeddedObject';
 import { formatTabStops, normalizeLeader } from '../editor/extensions/tabStops';
 import { normalizeDropCap } from '../editor/extensions/dropCap';
-import { isEmphasis, normalizeTextScale, type CapsMode, type LineStyle, type Relief } from '../editor/extensions/textEffects';
+import { isEmphasis, normalizeTextScale, type CapsMode, type Emphasis, type LineStyle, type Relief } from '../editor/extensions/textEffects';
 import {
   TABLE_REGIONS, builtinTableStyles, parseTableLook, resolveTableCell, tableLookAttr,
   type TableLook, type TableRegion,
@@ -2282,6 +2282,7 @@ type BlockDefaults = {
   relief: Relief | null;
   hidden: boolean; // text:display="none"
   eastAsian: EastAsianProps; // two lines in one, rotation and animation the style gives its runs
+  emphasis: Emphasis | null; // its emphasis marks
   // The languages in force for the block's runs — its own, else the document's.
   lang: string | null;
   langAsian: string | null;
@@ -2371,6 +2372,7 @@ function blockDefaults(resolver: StyleResolver, named: string | null, headingLev
     relief: null,
     hidden: false,
     eastAsian: {},
+    emphasis: null,
     lang: doc.west,
     langAsian: doc.asian,
     langComplex: doc.complex,
@@ -2406,6 +2408,7 @@ function blockDefaults(resolver: StyleResolver, named: string | null, headingLev
     features: resolver.fontFeaturesOf(text).features,
     ...effectDefaults(text, fallback),
     eastAsian: eastAsianFromOdf(text),
+    emphasis: emphasisOf(text) || null,
     lang: langs.west ?? doc.west,
     langAsian: langs.asian ?? doc.asian,
     langComplex: langs.complex ?? doc.complex,
@@ -2510,7 +2513,15 @@ function textPropsFromOdf(props: PropMap, resolver: StyleResolver): TextProps {
   if (fx.relief != null) out.relief = fx.relief;
   if (fx.hidden != null) out.hidden = fx.hidden;
   Object.assign(out, eastAsianFromOdf(props));
+  const em = emphasisOf(props);
+  if (em != null) out.emphasis = em;
   return out;
+}
+
+// style:text-emphasize, false for none, null where the props leave it open.
+function emphasisOf(props: PropMap): Emphasis | false | null {
+  const em = props['style:text-emphasize'];
+  return isEmphasis(em) ? em : em === 'none' ? false : null;
 }
 
 // ODF's automatic font colour; a style that names a colour as well keeps it.
@@ -2752,6 +2763,7 @@ function charDefaults(ctx: Ctx, base: BlockDefaults, odfName: string): BlockDefa
     features: ctx.resolver.fontFeaturesOf(props).features ?? base.features,
     ...effectDefaults(props, base),
     eastAsian: { ...base.eastAsian, ...eastAsianFromOdf(props) },
+    emphasis: emphasisOf(props) === false ? null : emphasisOf(props) || base.emphasis,
   };
 }
 
@@ -4226,8 +4238,8 @@ function marksFor(props: PropMap, resolver: StyleResolver, defaults: BlockDefaul
     const pad = lengthToPt(props['loext:padding'] ?? props['fo:padding']);
     if (pad) textStyle.textBorderPadding = snapPt(pad);
   }
-  const em = props['style:text-emphasize'];
-  if (isEmphasis(em)) textStyle.emphasis = em;
+  const em = emphasisOf(props);
+  if (em != null && (em || null) !== defaults.emphasis) textStyle.emphasis = em;
   // Each where it is not what the style gives, an off one only against a style's on.
   const ea = eastAsianFromOdf(props), dea = defaults.eastAsian;
   if (ea.textCombine != null && (ea.textCombine || null) !== (dea.textCombine || null)) textStyle.textCombine = ea.textCombine;

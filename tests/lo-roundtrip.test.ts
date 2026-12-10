@@ -351,9 +351,9 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     };
     // A style's own, and a run of it switching them off.
     const sheet = builtinStyleSheet();
-    sheet.paragraph['Paired'] = { name: 'Paired', parent: 'Standard', next: null, para: {}, text: { textCombine: 'round', textAnimation: 'blinkBackground' } };
+    sheet.paragraph['Paired'] = { name: 'Paired', parent: 'Standard', next: null, para: {}, text: { textCombine: 'round', textAnimation: 'blinkBackground', emphasis: 'circle above' } };
     const eaDoc: N = { type: 'doc', content: [...Object.entries(runs).map(([t, attrs]) => P(null, T('x '), T(t, { type: 'textStyle', attrs }))),
-      P({ styleName: 'Paired' }, T('styled'), T(' off', { type: 'textStyle', attrs: { textCombine: false, textAnimation: 'none' } }))] };
+      P({ styleName: 'Paired' }, T('styled'), T(' off', { type: 'textStyle', attrs: { textCombine: false, textAnimation: 'none', emphasis: false } }))] };
     mkdirSync(RT, { recursive: true });
     writeFileSync(`${RT}/ea.odt`, await buildOdt(eaDoc, undefined as N, 'portrait', undefined, undefined, undefined, sheet));
     writeFileSync(`${RT}/ea.docx`, await buildDocx(eaDoc, undefined, undefined, undefined, undefined, undefined, sheet));
@@ -367,11 +367,11 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
       }
       const last = res.content.content?.at(-1) as N;
       const style = resolveStyle(res.styles, last?.attrs?.styleName);
-      check(`LO ${fmt}: a style keeps its two lines and blinking`, style.text.textCombine === 'round' && style.text.textAnimation === 'blinkBackground', style.text);
+      check(`LO ${fmt}: a style keeps its two lines, blinking and emphasis`, style.text.textCombine === 'round' && style.text.textAnimation === 'blinkBackground' && style.text.emphasis === 'circle above', style.text);
       const own = (i: number) => last?.content?.[i]?.marks?.find((m: N) => m.type === 'textStyle')?.attrs ?? {};
-      check(`LO ${fmt}: its run adds nothing`, own(0).textCombine == null && own(0).textAnimation == null, last?.content);
+      check(`LO ${fmt}: its run adds nothing`, own(0).textCombine == null && own(0).textAnimation == null && own(0).emphasis == null, last?.content);
       // LibreOffice writes no w:eastAsianLayout for a run switching two lines off (probed 26.2).
-      check(`LO ${fmt}: a run switches them off`, (fmt === 'docx' || own(1).textCombine === false) && own(1).textAnimation === 'none', last?.content);
+      check(`LO ${fmt}: a run switches them off`, (fmt === 'docx' || own(1).textCombine === false) && own(1).textAnimation === 'none' && own(1).emphasis === false, last?.content);
     }
   });
 

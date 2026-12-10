@@ -47,8 +47,9 @@ export function emphasisToWord(e: Emphasis): string {
   return Object.keys(WORD_EMPHASIS).find((k) => WORD_EMPHASIS[k] === e) ?? 'dot';
 }
 
-function emphasisFromStyle(el: HTMLElement): Emphasis | null {
+function emphasisFromStyle(el: HTMLElement): Emphasis | false | null {
   const style = el.style.getPropertyValue('text-emphasis-style') || el.style.getPropertyValue('text-emphasis');
+  if (style.trim() === 'none') return false;
   const shape = Object.keys(EMPHASIS_CSS).find((k) => EMPHASIS_CSS[k] === style.trim());
   if (!shape) return null;
   return `${shape} ${el.style.getPropertyValue('text-emphasis-position').startsWith('under') ? 'below' : 'above'}` as Emphasis;
@@ -570,7 +571,9 @@ export const TextEffects = Extension.create({
           emphasis: {
             default: null,
             parseHTML: element => emphasisFromStyle(element as HTMLElement),
-            renderHTML: attributes => (isEmphasis(attributes.emphasis) ? { style: emphasisCss(attributes.emphasis) } : {}),
+            // false switches a style's marks off.
+            renderHTML: attributes => (isEmphasis(attributes.emphasis) ? { style: emphasisCss(attributes.emphasis) }
+              : attributes.emphasis === false ? { style: 'text-emphasis: none' } : {}),
           },
           // The CSS is drawn once from all three plus the colour (effectCss); each keeps a
           // data attribute so pasted HTML reads back what it was.
