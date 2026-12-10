@@ -51,9 +51,17 @@ function wordBoxes(pdf: string): { page: number; x: number; y: number; text: str
   return out;
 }
 
+// The kitchen sink as it is, and with a line more at its top: every block below moves,
+// so a page break that only holds by luck in one format shows up as a page count apart.
+function longer(doc: any): any {
+  const first = doc.content.find((n: any) => n.type === 'paragraph' && !n.attrs?.styleName);
+  first.content.push({ type: 'text', text: ' Und noch ein Satz, der eine Zeile mehr ergibt, damit alles darunter rutscht.' });
+  return doc;
+}
+
 describe.skipIf(!has('soffice') || !has('pdftoppm'))('ODT and DOCX render alike in LibreOffice', () => {
-  it('paginates identically and stays within the diff budget', { timeout: 300000 }, async () => {
-    const doc = kitchenSinkDoc();
+  it.each([['as is', kitchenSinkDoc], ['a line longer', () => longer(kitchenSinkDoc())]])('paginates identically and stays within the diff budget (%s)', { timeout: 300000 }, async (_name, make) => {
+    const doc = make();
     const sheet = kitchenSinkSheet();
     const opts = kitchenSinkOptions();
     // Neutral page options: decor and line numbering ride LibreOffice's DOCX import
@@ -71,12 +79,10 @@ describe.skipIf(!has('soffice') || !has('pdftoppm'))('ODT and DOCX render alike 
     const docxPages = renderPages('doc.docx', 'docx');
     expect(docxPages.length, 'both formats paginate to the same page count').toBe(odtPages.length);
 
-    // Ratchet thresholds over the measured status quo (0.5/4.1/5.0/7.7/0.0/0.7% on
-    // 2026-12-10). The rest is LibreOffice's: a custom-shape's text painted at the line's
-    // pre-wrap position, OMML dropped headless, and the shifts docs/architecture/export.md lists.
-    // Page 4 carries them: the shapes' -26.5pt and a group's members placed differently
-    // (ODT frames in a draw:g hang below the baseline; the DOCX import drops a chart in a
-    // wpg group) move the page 2/3 break by a block, which shifts all of page 4.
+    // Ratchet thresholds over the measured status quo (1.5/4.1/1.8/1.7/0.0/0.7% as is,
+    // 1.8/4.1/1.8/1.7/0.0/0.7% a line longer, LibreOffice 26.8, 2026-12-10). The rest is
+    // LibreOffice's: a turned box's text drawn unturned from a .docx, a chart in a wpg group
+    // dropped, OMML dropped headless, and the shifts docs/architecture/export.md lists.
     const perPage: number[] = [];
     for (let i = 0; i < odtPages.length; i++) {
       const a = pgm(odtPages[i]);
