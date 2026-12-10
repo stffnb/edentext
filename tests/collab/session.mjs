@@ -70,6 +70,7 @@ async function client(name, css) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
   await ctx.addInitScript((n) => { if (!localStorage.getItem('edentext-user-name')) localStorage.setItem('edentext-user-name', n); }, name);
   const page = await ctx.newPage();
+  page.__name = name;
   collectErrors(page, pageErrors, `${name}: `);
   page.dialogs = [];
   page.on('dialog', (d) => { page.dialogs.push(d.type()); d.accept().catch(() => {}); });
@@ -147,7 +148,17 @@ const squiggles = (page) => page.evaluate(() => {
   const st = document.querySelector('.tiptap-host .tiptap').editor.state;
   return st.plugins.find((p) => p.key.startsWith('spellCheck$'))?.getState(st)?.set.find().length ?? -1;
 });
+// What a page shows when its editor is not there, so a failure says why: still loading, a
+// dialog over it, or a main thread that does not answer at all.
+const why = (page) => Promise.race([
+  new Promise((r) => setTimeout(() => r('no answer in 3 s: its main thread is blocked'), 3000)),
+  page.evaluate(() => ({ url: location.href.replace(/#.*/, '#…'), state: document.readyState, hosts: document.querySelectorAll('.tiptap-host').length,
+    editors: document.querySelectorAll('.tiptap').length, dialogs: [...document.querySelectorAll('dialog[open]')].map((d) => d.textContent.trim().slice(0, 80)) })).catch((e) => String(e)),
+]);
 const caret = async (page, where) => {
+  if (!await page.waitForSelector('.tiptap-host .tiptap', { timeout: 20_000 }).then(() => true, () => false)) {
+    throw new Error(`${page.__name ?? 'Anna'} has no editor to click: ${JSON.stringify(await why(page))}`);
+  }
   await body(page).click();
   await page.waitForTimeout(150);
   await page.evaluate((w) => document.querySelector('.tiptap-host .tiptap').editor.commands.focus(w), where);
@@ -358,9 +369,11 @@ try {
   check(/^(12)+$/.test(order.kinds) && perKey <= 2, `each key goes as its edit, then the caret, ${perKey} frames a key (${order.kinds})`);
   check(order.cheap ? order.lag >= 0 && order.lag < 25 : true, `a cheap edit applies as it arrives (median ${order.lag} ms after its frame, ${order.cheap} of 6 cheap)`);
 
+  // Five bytes and more each: a ciphertext of some 100 kB holds a given three bytes about
+  // once in 160 runs ("Ben" failed this check so), five bytes once in ten million.
   const all = Buffer.concat(seen);
-  check(seen.length > 0 && !['Alpha', 'Beta', 'Ben', 'Anna'].some((w) => all.includes(Buffer.from(w))),
-    `the relay passed ${seen.length} frames, none with plain text`);
+  const plain = [' Alpha', 'Beta ', '"Ben"', '"Anna"'].filter((w) => all.includes(Buffer.from(w)));
+  check(seen.length > 0 && !plain.length, `the relay passed ${seen.length} frames (${all.length} bytes), none with plain text ${plain.join()}`);
 
   await a.evaluate(async (url) => {
     const m = await import(url);
