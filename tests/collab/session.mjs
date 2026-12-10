@@ -159,7 +159,8 @@ const [ASK, ANSWER, PICTURE] = [0, 5, 6];
 const status = (page) => page.evaluate(() => window.__collab.view().status);
 // A noise picture, incompressible like a photo, of about 2.5 MB (900×700) as a data URL,
 // put in the body or another editor; returns its length and its bytes'. `kept`: it carries a
-// file's own metafile of 6 kB (`original`) too, which goes by its key as well.
+// file's own metafile of 6 kB (`original`) and a chart's 6 kB workbook (`object`) too, which go
+// by their keys as well.
 const photo = (page, at = '.tiptap-host .tiptap', w = 900, h = 700, kept = false) => page.evaluate(([at, w, h, kept]) => {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
@@ -167,8 +168,11 @@ const photo = (page, at = '.tiptap-host .tiptap', w = 900, h = 700, kept = false
   for (let i = 0; i < img.data.length; i++) img.data[i] = (i & 3) === 3 ? 255 : (Math.random() * 256) | 0;
   ctx.putImageData(img, 0, 0);
   const src = c.toDataURL('image/png');
-  const original = kept ? `data:image/x-emf;base64,${btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(6000))))}` : null;
-  document.querySelector(at).editor.chain().focus('start').setImage({ src, width: Math.round(w / 3), height: Math.round(h / 3), original }).run();
+  const noise = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(6000))));
+  const original = kept ? `data:image/x-emf;base64,${noise()}` : null;
+  const object = kept ? { format: 'docx', kind: 'chart', type: 'bar', parts: [{ path: 'word/charts/chart1.xml', type: 'application/xml', data: 'PGM+' },
+    { path: 'word/embeddings/sheet.xlsx', type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', data: `UEsDB${noise()}` }] } : null;
+  document.querySelector(at).editor.chain().focus('start').setImage({ src, width: Math.round(w / 3), height: Math.round(h / 3), original, object }).run();
   return [src.length, atob(src.slice(src.indexOf(',') + 1)).length];
 }, [at, w, h, kept]);
 // The assistant's provider, scripted: two tool calls, then a closing word. Nothing leaves.
@@ -218,7 +222,7 @@ const keptPictures = (page) => page.evaluate(async () => {
     q.onerror = () => r(-1);
   });
 });
-const inline = (json) => /"(?:src|original)":"data:[^"]{5000}/.test(json);
+const inline = (json) => /"(?:src|original)":"data:[^"]{5000}|"data":"[^"]{5000}/.test(json);
 const clientId = (page) => page.evaluate(() => window.__collab.session.awareness.clientID);
 const RECORD = '/src/lib/storage/trackChanges.svelte.ts';
 const record = (page, on) => page.evaluate(async ([url, v]) => (await import(url)).setRecordChanges(v), [RECORD, on]);
@@ -448,8 +452,8 @@ try {
     return `${keys.length}/${have.filter(Boolean).length}`;
   }), (k) => /^(\d+)\/\1$/.test(k) && k !== '0/0');
   const savedEmf = Object.keys(unzipSync(saved)).filter((k) => k.endsWith('.emf')).length;
-  check(/src="data:image\/png/.test(copied) && /data-original="data:image\/x-emf/.test(copied) && saved.includes('Pictures/') && savedEmf === 1 && /^(\d+)\/\1$/.test(stash) && stash !== '0/0',
-    `the copied picture, B's saved file (${saved.length} bytes, ${savedEmf} kept metafile) and A's autosave (${stash} keys stored) hold the picture and its original`);
+  check(/src="data:image\/png/.test(copied) && /data-original="data:image\/x-emf/.test(copied) && /data-object="[^"]*UEsDB/.test(copied) && saved.includes('Pictures/') && savedEmf === 1 && /^(\d+)\/\1$/.test(stash) && stash !== '0/0',
+    `the copied picture, B's saved file (${saved.length} bytes, ${savedEmf} kept metafile) and A's autosave (${stash} keys stored) hold the picture and its original (the copy its chart's workbook too)`);
   await b.keyboard.press('Escape');
 
   const answers = async () => await sent(a, ANSWER) + await sent(b, ANSWER);
@@ -462,10 +466,12 @@ try {
   check(same(va, vc) && await sheet(c) === await sheet(a), `a late joiner gets every edit so far, styles and the picture too (${brief(vc)})`);
   const once = [await sent(c, ASK), await answers() - answered];
   check(once.join() === '1,1', `the late joiner asks once and gets one answer (${once})`);
-  await until(async () => await shown(c) === 1, 30_000);
-  const given = await sent(a, PICTURE) + await sent(b, PICTURE) - pictured;
-  // Two keys: the picture and the metafile it keeps.
-  check(await shown(c) === 1 && given === 2, `the late joiner gets the picture inserted after the start and its original once, by one client (${given})`);
+  // Three keys: the picture, the metafile it keeps and its chart's workbook, which may come after it shows.
+  const givenNow = async () => await sent(a, PICTURE) + await sent(b, PICTURE) - pictured;
+  await until(async () => await shown(c) === 1 && await givenNow() >= 3, 30_000);
+  await c.waitForTimeout(500);
+  const given = await givenNow();
+  check(await shown(c) === 1 && given === 3, `the late joiner gets the picture inserted after the start, its original and chart part once, by one client (${given})`);
 
   // Moved five times, then deleted: the key moves, not the picture.
   const [y2, r2] = [await ysize(a), relayed()];
