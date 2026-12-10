@@ -93,6 +93,13 @@ export const OPS_TABLE = [
     { cmd: 'setTextBoxAlign', args: [pick(r, ['left', 'center', 'right', null])] },
     { cmd: 'setColumns', args: [int(r, 2, 3)] }, { cmd: 'setColumnGap', args: [pick(r, [0.5, 1.5])] },
   ])],
+  // Drawing objects: a chart inserted or edited, WordArt and its warp, frames grouped
+  // (Shift+click's selection) and ungrouped.
+  [4, (r) => pick(r, [
+    { fn: 'chart', args: [pick(r, ['column', 'bar', 'line', 'area', 'pie']), false] }, { fn: 'chart', args: [pick(r, ['line', 'pie']), true] },
+    { fn: 'wordArt', args: [int(r, 0, 7)] }, { cmd: 'setTextBoxAttrs', args: [{ textWarp: pick(r, ['textArchUp', 'textWave1', null]) }] },
+    { fn: 'group' }, { cmd: 'ungroupFrames' },
+  ])],
   [3, (r) => ({ cmd: pick(r, ['undo', 'redo']) })],
   // Document assembly: merge fields and their preview, user variables, conditional text, a
   // paragraph a condition hides, a cover page in, replaced and out.
@@ -137,6 +144,26 @@ export function monkeyOn(page) {
       cover: async (ed, design) => {
         const c = await import('/src/lib/editor/coverPage.ts');
         return design ? c.insertCoverPage(ed, design) : c.removeCoverPage(ed);
+      },
+      chart: async (ed, kind, edit) => {
+        const { applyChart } = await import('/src/lib/editor/chart.ts');
+        const { sampleChart } = await import('/src/lib/utils/chartData.ts');
+        let at = null;
+        if (edit) ed.state.doc.descendants((n, pos) => { if (at == null && n.attrs?.chart) at = pos; });
+        return applyChart(ed, { ...sampleChart({ category: 'C', series: 'S' }), kind, title: kind }, edit ? at : null);
+      },
+      wordArt: async (ed, i) => {
+        const { pickWordArt, WORDART_STYLES } = await import('/src/lib/editor/wordArt.ts');
+        return pickWordArt(ed, WORDART_STYLES[i], 'WordArt');
+      },
+      group: async (ed) => {
+        const { FrameSelection } = await import('/src/lib/editor/frameSelection.ts');
+        const at = [];
+        ed.state.doc.descendants((n, pos) => { if (['image', 'textBox'].includes(n.type.name) && n.attrs.wrap === 'through') at.push(pos); return n.type.name !== 'frameGroup'; });
+        const sel = at.length > 1 && FrameSelection.of(ed.state.doc, at.slice(0, 3));
+        if (!sel) return false;
+        ed.view.dispatch(ed.state.tr.setSelection(sel));
+        return ed.commands.groupFrames();
       },
       caption: (ed) => ed.commands.insertCaption({ category: 'figure', label: 'Figure', separator: ': ', text: 'cap', above: false }),
       comments: (ed, how) => {
