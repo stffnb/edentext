@@ -5,6 +5,10 @@ import { CellSelection, deleteCellSelection } from '@tiptap/pm/tables';
 import { extensions } from '../src/lib/editor/extensions';
 import { insertCoverPage, removeCoverPage } from '../src/lib/editor/coverPage';
 import { buildCover } from '../src/lib/templates/coverPages';
+import { applyChart } from '../src/lib/editor/chart';
+import { insertWordArt, WORDART_STYLES } from '../src/lib/editor/wordArt';
+import { FrameSelection } from '../src/lib/editor/frameSelection';
+import { sampleChart } from '../src/lib/utils/chartData';
 
 // jsdom has none, and a text box's view observes its size.
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
@@ -13,6 +17,9 @@ Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
 Range.prototype.getBoundingClientRect ??= () => ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0 }) as DOMRect;
 
 type Act = (e: Editor) => unknown;
+
+// A one-pixel picture.
+const PIC = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwaDgAAAKEAYEml6crAAAAAElFTkSuQmCC';
 
 const settled = async () => { for (let i = 0; i < 4; i++) await Promise.resolve(); };
 
@@ -113,6 +120,8 @@ export const REPLACE_CASES: [string, string, Act[]][] = [
   ['a format, then Enter at the block\'s start', THREE, [(e) => select(e, 1), (e) => e.commands.setTextAlign('center'), (e) => e.commands.splitBlock()]],
   ['a format inside a new text box', THREE, [(e) => select(e, 2), (e) => e.commands.insertTextBox(), (e) => e.commands.setTextAlign('center')]],
   ['a text box in front of a selection', THREE, [(e) => select(e, 2, 4), (e) => e.commands.insertTextBox()]],
+  ['a chart edited', `<p>aa<img src="${PIC}" width="200" height="120" data-chart='${JSON.stringify(sampleChart({ category: 'C', series: 'S' }))}'>bb</p>`,
+    [(e) => applyChart(e, { ...sampleChart({ category: 'C', series: 'S' }), kind: 'line', title: 'T' }, 3)]],
   ['a text box in front of a selection into a table', `<p>head</p>${TABLE}`, [(e) => select(e, 3, 28), (e) => e.commands.insertTextBox()]],
 ];
 
@@ -243,7 +252,17 @@ export const CASES: [string, string, Act[]][] = [
   ['from a list into the text after it', LIST, del(10, 17)],
   ['from an item into its sub-list', NESTED, del(5, 12)],
   ['Enter before a sub-list', NESTED, enter(6)],
+  ['a chart inserted', THREE, [(e) => select(e, 3), (e) => applyChart(e, sampleChart({ category: 'C', series: 'S' }), null)]],
+  ['WordArt inserted', THREE, [(e) => select(e, 7), (e) => insertWordArt(e, WORDART_STYLES[1], 'Art')]],
 ];
+
+// Two pictures in front of the text, selected together (Shift+click).
+const FRAMES = `<p>a<img src="${PIC}" width="40" height="30" data-wrap="through"><img src="${PIC}" width="40" height="30" data-wrap="through">b</p><p>t</p>`;
+const bothFrames: Act = (e) => {
+  const at: number[] = [];
+  e.state.doc.descendants((n, pos) => { if (n.type.name === 'image') at.push(pos); });
+  e.view.dispatch(e.state.tr.setSelection(FrameSelection.of(e.state.doc, at)!));
+};
 
 /** Commands that regroup what is there: unrecorded, and no change left behind. */
 export const REBUILD_CASES: [string, string, Act[]][] = [
@@ -260,4 +279,6 @@ export const REBUILD_CASES: [string, string, Act[]][] = [
   ['a cell split into two', TALL, [(e) => select(e, 4), (e) => e.commands.splitCellInto(2, 1)]],
   ['an index at a heading start', '<h1>Head</h1><p>x</p>', [(e) => select(e, 1), (e) => e.commands.setTableOfContents()]],
   ['an index in a paragraph', THREE, [(e) => select(e, 7), (e) => e.commands.setTableOfContents()]],
+  ['two frames grouped', FRAMES, [bothFrames, (e) => e.commands.groupFrames()]],
+  ['frames grouped and taken apart', FRAMES, [bothFrames, (e) => e.commands.groupFrames(), (e) => e.commands.ungroupFrames()]],
 ];

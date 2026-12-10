@@ -35,7 +35,9 @@ const shown = (leaf: { type: { name: string }; attrs: Record<string, unknown> })
   : leaf.type.name === 'contentControl' ? controlText(leaf.attrs) : '';
 const paragraphs = (e: Editor) => {
   const out: string[] = [];
-  e.state.doc.descendants((n) => { if (n.isTextblock) out.push(n.textBetween(0, n.content.size, '', shown)); return !n.isTextblock; });
+  // A text box's text is drawing text to LibreOffice, outside the paragraph's.
+  const own = (n: any): string => (n.isText ? n.text : n.type.name === 'textBox' ? '' : n.isLeaf ? shown(n) : n.content.content.map(own).join(''));
+  e.state.doc.descendants((n) => { if (n.isTextblock) out.push(own(n)); return !n.isTextblock; });
   return out;
 };
 
@@ -108,7 +110,9 @@ describe.skipIf(!SOFFICE)('recorded changes in LibreOffice (needs soffice)', () 
     }));
     const wrong = [...want].filter(([key, paras]) => JSON.stringify(got.get(key)) !== JSON.stringify(paras))
       .map(([key, paras]) => `${cases[+key.match(/c(\d+)/)![1]][0]} — ${key}: LibreOffice ${JSON.stringify(got.get(key))}, ours ${JSON.stringify(paras)}`);
-    expect(wrong).toEqual([]);
+    // LibreOffice's bug (26.2), not copied: rejecting a chart inserted in a DOCX also takes
+    // the character before it, where its own ODT and our reading take the chart alone.
+    expect(wrong.filter((w) => !/^a chart inserted — c\d+\.docx \.uno:RejectAllTrackedChanges/.test(w))).toEqual([]);
     const bodyCases = cases.length - headerCases.length;
     const unread = FORMAT_CASES.flatMap(([name], i) => ['odt', 'docx'].flatMap((ext) => {
       const kinds = got.get(`c${listable.length + TABLE_CASES.length + i}.${ext} Kinds`) ?? [];

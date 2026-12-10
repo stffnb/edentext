@@ -1,0 +1,141 @@
+// Drawing objects through their own UI, held to generic invariants: Insert ▸ Chart and its
+// dialog, a shape drawn by dragging (also zoomed), WordArt, Shift+click on two frames,
+// Align and Group, and Draw Table. Each change is one undo step that gives the document
+// back, and redo brings it again. run.mjs calls it; a probe can call it alone.
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwaDgAAAKEAYEml6crAAAAAElFTkSuQmCC';
+
+export async function objectsUi(page, check, MOD) {
+  const ed = (fn, arg) => page.evaluate(([f, a]) => new Function('ed', 'a', f)(document.querySelector('.tiptap').editor, a), [fn, arg]);
+  const holds = (label, cond) => check(cond, label);
+  const quiet = (ms = 200) => page.waitForTimeout(ms);
+  const json = () => ed('return JSON.stringify(ed.getJSON())');
+  const load = async (doc) => { await ed(`ed.chain().setMeta('addToHistory', false).setContent(a).run()`, doc); await quiet(500); };
+  const para = (t) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] });
+  const tab = (name) => page.locator('.ribbon-tab', { hasText: name }).first().click();
+  const key = async (k, n = 1) => { for (let i = 0; i < n; i++) { await page.keyboard.press(k); await quiet(150); } await quiet(); };
+  const nodes = (type) => ed(`const out = []; ed.state.doc.descendants((n, pos) => { if (n.type.name === a) out.push({ pos, attrs: n.attrs }); }); return out;`, type);
+  // One step: `act` changes the document, one undo gives it back, one redo the change again.
+  const oneStep = async (label, act, expect) => {
+    const before = await json();
+    await act();
+    await quiet(400);
+    const after = await json();
+    const ok = after !== before && (await expect());
+    holds(`${label}: applied`, ok);
+    if (!ok) return;
+    await page.locator('.tiptap').first().focus();
+    await key(`${MOD}+z`);
+    holds(`${label}: one undo restores`, (await json()) === before);
+    await key(`${MOD}+Shift+z`);
+    holds(`${label}: redo applies it again`, (await json()) === after);
+  };
+  const text = para('Lorem ipsum dolor sit amet, consectetur adipiscing elit. '.repeat(6));
+
+  // Insert ▸ Chart: the dialog's table goes in as an editable chart; a double-click
+  // reopens the dialog on it and applies the edit as one step.
+  await load({ type: 'doc', content: [text, para('Here')] });
+  await ed('ed.commands.focus("end")');
+  await oneStep('Insert ▸ Chart', async () => {
+    await tab('Insert');
+    await page.locator('button[data-cmd="chart"]').click();
+    await page.locator('dialog [data-chart-title]').fill('Sales');
+    await page.locator('dialog [data-chart-apply]').click();
+  }, async () => (await nodes('image')).some((n) => n.attrs.chart?.title === 'Sales'));
+  const [chart] = await nodes('image');
+  await oneStep('Edit Chart', async () => {
+    await page.locator('.tiptap img[alt="Sales"]').first().dblclick();
+    await page.locator('dialog [data-chart-kind]').selectOption('line');
+    await page.locator('dialog [data-chart-title]').fill('Costs');
+    await page.locator('dialog [data-chart-apply]').click();
+  }, async () => {
+    const c = (await nodes('image'))[0]?.attrs;
+    // the alt text the chart was given from its title follows the title
+    return c?.chart?.kind === 'line' && c.chart.title === 'Costs' && c.alt === 'Costs' && c.width === chart?.attrs.width;
+  });
+
+  // Insert ▸ Shapes: a drag over the page draws the shape at the drag's size, at 100 % and
+  // zoomed, in front of the text.
+  for (const zoom of [1, 1.5]) {
+    await page.evaluate((z) => localStorage.setItem('edentext-zoom', String(z * 100)), zoom);
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForSelector('.tiptap', { timeout: 15_000 });
+    await load({ type: 'doc', content: [text, text] });
+    const box = await page.locator('.tiptap p').first().boundingBox();
+    await oneStep(`Insert ▸ Shapes, drawn at ${zoom * 100} %`, async () => {
+      await tab('Insert');
+      await page.locator('[data-cmd="shapes"] button').first().click();
+      await page.locator('.shape-menu .shape-tile').nth(1).click();
+      await quiet(100);
+      const x = box.x + 40, y = box.y + 10;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 120 * zoom, y + 60 * zoom, { steps: 4 });
+      await page.mouse.up();
+      await quiet(300);
+    }, async () => {
+      const [s] = await nodes('textBox');
+      return !!s && Math.abs(s.attrs.width - 120) < 2 && Math.abs(s.attrs.height - 60) < 2 && s.attrs.wrap === 'through';
+    });
+  }
+
+  await page.evaluate(() => localStorage.setItem('edentext-zoom', '100'));
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('.tiptap', { timeout: 15_000 });
+
+  // Insert ▸ WordArt: a box of large styled text at the caret.
+  await load({ type: 'doc', content: [para('WordArt here')] });
+  await ed('ed.commands.focus("end")');
+  await oneStep('Insert ▸ WordArt', async () => {
+    await tab('Insert');
+    await page.locator('[data-cmd="wordArt"] button').first().click();
+    await page.locator('[data-cmd="wordArt-2"]').click();
+  }, async () => (await nodes('textBox')).length === 1);
+
+  // Shift+click adds a frame to the selection; Align and Group act on both, and Ungroup
+  // takes the group apart.
+  const pic = (alt, x, y) => ({ type: 'image', attrs: { src: PNG, width: 80, height: 60, alt, wrap: 'through', inFront: true, wrapOffset: x, wrapOffsetY: y } });
+  await load({ type: 'doc', content: [{ type: 'paragraph', content: [pic('a', 1, 0.5), pic('b', 6, 2), { type: 'text', text: 'Frames '.repeat(20) }] }, text] });
+  const frames = page.locator('.tiptap img[alt="a"], .tiptap img[alt="b"]');
+  await frames.nth(0).click();
+  await frames.nth(1).click({ modifiers: ['Shift'] });
+  await quiet();
+  holds('Shift+click selects both frames', (await ed('return ed.state.selection.positions?.length ?? 0')) === 2);
+  await oneStep('Layout ▸ Align ▸ Left', async () => {
+    await tab('Layout');
+    await page.locator('button[data-cmd="alignObjects"]').click();
+    await page.locator('button[data-cmd="alignObjects-left"]').click();
+  }, async () => {
+    const xs = (await frames.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().left))));
+    return xs.length === 2 && Math.abs(xs[0] - xs[1]) <= 1;
+  });
+  await frames.nth(0).click();
+  await frames.nth(1).click({ modifiers: ['Shift'] });
+  await oneStep('Layout ▸ Group', async () => {
+    await page.locator('button[data-cmd="groupObjects"]').click();
+    await page.locator('button[data-cmd="groupObjects-group"]').click();
+  }, async () => (await nodes('frameGroup')).length === 1);
+  const [group] = await nodes('frameGroup');
+  if (group) {
+    await ed('ed.commands.setNodeSelection(a)', group.pos);
+    await oneStep('Layout ▸ Ungroup', async () => {
+      await page.locator('button[data-cmd="groupObjects"]').click();
+      await page.locator('button[data-cmd="groupObjects-ungroup"]').click();
+    }, async () => (await nodes('frameGroup')).length === 0 && (await nodes('image')).length === 2);
+  }
+
+  // Draw Table: a drag over the page draws a table, as one step.
+  await load({ type: 'doc', content: [para('Before'), { type: 'paragraph' }, para('After')] });
+  const blank = await page.locator('.tiptap p', { hasText: 'Before' }).first().boundingBox();
+  await oneStep('Draw Table', async () => {
+    await tab('Insert');
+    await page.locator('[data-cmd="table"] button').first().click();
+    await page.locator('button[data-cmd="drawTable"]').click();
+    await quiet(100);
+    await page.mouse.move(blank.x + 20, blank.y + blank.height + 4);
+    await page.mouse.down();
+    await page.mouse.move(blank.x + 300, blank.y + 90, { steps: 5 });
+    await page.mouse.up();
+    await quiet(300);
+    await page.keyboard.press('Escape');
+  }, async () => (await nodes('table')).length === 1);
+}
