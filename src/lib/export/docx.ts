@@ -56,7 +56,7 @@ import { parseTabStops, type TabAlign } from '../editor/extensions/tabStops';
 import { dropCapChars, normalizeDropCap } from '../editor/extensions/dropCap';
 import { emphasisToWord, isEmphasis, normalizeTextFxRaw, normalizeTextScale, runKerns, type TextEffectAttrs, type W14El } from '../editor/extensions/textEffects';
 import { isBidiEmbed } from '../utils/bidiEmbed';
-import { eastAsianToDocx, type EastAsianProps } from '../utils/eastAsianLayout';
+import { eastAsianForDocx, eastAsianToDocx, textCombineIdOf, textCombineOf, type EastAsianProps } from '../utils/eastAsianLayout';
 import { w14EffectsXml } from '../utils/w14Effects';
 import { parseFeatures } from '../utils/fontFeatures';
 import { firstLineCm, leftCm, rightCm } from '../editor/extensions/indent';
@@ -794,7 +794,7 @@ function runPropsFromMarks(marks: TiptapNode['marks'] = [], force: TextProps = {
   const em = wordEmphasis(ts?.attrs?.emphasis);
   if (em) props.emphasisMark = { type: em as 'dot' };
   Object.assign(props, libEffects(ts?.attrs ?? {}));
-  const extra = runFxExtras(ts?.attrs);
+  const extra = runFxExtras(ts?.attrs, typeof charStyle === 'string' ? charStyle : null);
   if (extra) props.effect = `${FX_MARK}${extra}${String(props.effect ?? FX_MARK).slice(FX_MARK.length)}` as IRunStylePropertiesOptions['effect'];
 
   const font = fontPair(ts?.attrs?.fontFamily ?? force.fontFamily, ts?.attrs?.fontFamilyAsian ?? force.fontFamilyAsian, screenToDoc);
@@ -1715,7 +1715,7 @@ function txbxRunPropsXml(marks: TiptapNode['marks'] = [], blockLangs: unknown[] 
     if (!col) parts.push('<w:color w:val="0563C1"/>');
     if (!u) parts.push('<w:u w:val="single"/>');
   }
-  const extra = runFxExtras(ts?.attrs);
+  const extra = runFxExtras(ts?.attrs, marks.find((m) => m.type === 'charStyle')?.attrs?.name as string | null);
   if (extra) parts.push(`<w:effect w:val="${FX_MARK}${extra}"/>`);
   const hl = marks.find((m) => m.type === 'highlight');
   if (hl?.attrs?.color) {
@@ -3141,19 +3141,50 @@ function libEffects(a: TextEffectAttrs): Writable<IRunStylePropertiesOptions> {
 // What the package cannot write about a run beyond the effects rides the marked w:effect
 // too, as ~code~ before the toggles: the embedding round the run (D, w:dir/w:bdo) and its
 // fitted width (F, w:fitText in twips, then its w:id).
-function runFxExtras(a: TiptapNode['attrs'] | undefined): string {
+function runFxExtras(a: TiptapNode['attrs'] | undefined, charStyle: string | null = null): string {
   let out = '';
   const fit = typeof a?.fitTextWidth === 'number' && a.fitTextWidth > 0 ? Math.round(a.fitTextWidth * 20) : 0;
   if (fit) out += `~F${fit}_${Number.isInteger(a?.fitTextId) ? a!.fitTextId : ''}~`;
-  const raw = [...eastAsianEls(a), ...normalizeTextFxRaw(a?.docxRunRaw) ?? []];
+  const raw = [...eastAsianEls(a, charStyle), ...normalizeTextFxRaw(a?.docxRunRaw) ?? []];
   if (raw.length) out += `~R${encodeURIComponent(raw.map(rawRunXml).join('')).replace(/~/g, '%7E')}~`;
   if (isBidiEmbed(a?.bidiEmbed)) out += `~D${a.bidiEmbed.slice(0, 1)}${a.bidiEmbed.endsWith('override') ? 'o' : 'e'}~`;
   return out;
 }
 
-// Two lines in one, rotated text and animation (utils/eastAsianLayout.ts) as CT_RPr elements.
-function eastAsianEls(a: TiptapNode['attrs'] | undefined): W14El[] {
-  return a ? eastAsianToDocx(a as EastAsianProps) : [];
+// Two lines in one, rotated text and animation (utils/eastAsianLayout.ts) as CT_RPr elements,
+// w:eastAsianLayout resolved against the run's character and paragraph style (eastAsianForDocx).
+function eastAsianEls(a: TiptapNode['attrs'] | undefined, charStyle: string | null): W14El[] {
+  const below = [charStyle && exportSheet.character[charStyle] ? resolveStyle(exportSheet, charStyle, 'character').text : {}, runBlockText];
+  return eastAsianToDocx(eastAsianForDocx((a ?? {}) as EastAsianProps, below));
+}
+
+// The resolved text properties of the paragraph style whose runs are being written.
+let runBlockText: TextProps = {};
+
+// Adjacent runs combined alike without a group id are one group, as the editor draws them;
+// each such group gets an id of its own past the file's, so DOCX keeps it one.
+function stampCombineIds(doc: TiptapNode): TiptapNode {
+  let next = 0;
+  const scan = (n: TiptapNode) => {
+    const id = textCombineIdOf(n.marks?.find((m) => m.type === 'textStyle')?.attrs?.textCombineId);
+    if (id != null && id >= next) next = id + 1;
+    n.content?.forEach(scan);
+  };
+  scan(doc);
+  const walk = (n: TiptapNode): TiptapNode => {
+    if (!n.content) return n;
+    let open: { combine: string; id: number } | null = null;
+    const content = n.content.map((c) => {
+      const ts = c.marks?.find((m) => m.type === 'textStyle');
+      const combine = c.type === 'text' ? textCombineOf(ts?.attrs?.textCombine) : null;
+      if (!combine || textCombineIdOf(ts?.attrs?.textCombineId) != null) { open = null; return walk(c); }
+      if (open?.combine !== combine) open = { combine, id: next++ };
+      const id = open.id;
+      return { ...c, marks: c.marks!.map((m) => (m === ts ? { ...m, attrs: { ...m.attrs, textCombineId: id } } : m)) };
+    });
+    return { ...n, content };
+  };
+  return walk(doc);
 }
 
 // w:em's value: none switches a style's marks off.
@@ -4152,6 +4183,10 @@ function paragraphToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph {
   if (str(attrs.fontFamily)) runForce.fontFamily = attrs.fontFamily as string;
   if (str(attrs.fontFamilyAsian)) runForce.fontFamilyAsian = attrs.fontFamilyAsian as string;
   if (blockLang) Object.assign(runForce, { lang: str(attrs.lang) ?? opts.force?.lang, langAsian: str(attrs.langAsian) ?? opts.force?.langAsian });
+  const outerText = runBlockText;
+  runBlockText = resolveStyle(exportSheet, styleOf(node)).text;
+  const runs = inlineToRuns(node.content, runForce, isRtl(attrs));
+  runBlockText = outerText;
   return new Paragraph({
     ...paragraphProps(node, opts),
     ...(format && !noForm ? { revision: { ...paragraphProps({ ...node, ...format.old }, madeList ? { ...opts, numbering: undefined } : opts), id: docRevisionId(format.id), author: format.author, date: format.date } } : {}),
@@ -4166,7 +4201,7 @@ function paragraphToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph {
       ...(indChars ? [new TextRun(`${INDC}${indChars}${INDC}`)] : []),
       ...(typeof attrs.dropCapFrame === 'string' ? [new TextRun(`${DCAP}${attrs.dropCapFrame}${DCAP}`)] : []),
       ...(attrs.breakBefore === 'column' ? [new ColumnBreak()] : []),
-      ...inlineToRuns(node.content, runForce, isRtl(attrs)),
+      ...runs,
     ],
   });
 }
@@ -4916,7 +4951,8 @@ function paragraphStyleOf(style: Style, sheet: StyleSheet): IParagraphStyleOptio
   if (t.caps === 'smallCaps') run.smallCaps = true;
   else if (t.caps === 'uppercase') run.allCaps = true;
   else if (t.caps === false) { run.allCaps = false; run.smallCaps = false; }
-  withStyleExtras(Object.assign(run, libEffects(t)), t);
+  const parentText = style.parent && sheet.paragraph[style.parent] ? resolveStyle(sheet, style.parent).text : {};
+  withStyleExtras(Object.assign(run, libEffects(t)), eastAsianForDocx(t, [parentText]));
   const spacing: Record<string, number> = {};
   if (p.spaceBefore != null) spacing.before = ptToTwip(p.spaceBefore);
   if (p.spaceAfter != null) spacing.after = ptToTwip(p.spaceAfter);
@@ -5159,7 +5195,7 @@ export async function buildDocx(
   if (hf) hf = await rasterizeZoneImages(hf);
   exportSheet = styles;
   exportPageRtl = rtl;
-  docJson = bakeCase(throughAtIndent(stampBookmarkEdges(alignDisplayFormulas(clampListLevels(docJson, DOCX_LIST_LEVELS)))));
+  docJson = stampCombineIds(bakeCase(throughAtIndent(stampBookmarkEdges(alignDisplayFormulas(clampListLevels(docJson, DOCX_LIST_LEVELS))))));
   if (hf) hf = bakeZonesCase(hf);
   exportSpacingModel = spacingModel;
   docFormulas = [];

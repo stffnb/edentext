@@ -1632,6 +1632,15 @@ type EastAsianState = { combine: TextCombine | null; vert: boolean; compress: bo
 function eastAsianState(run: RunProps): EastAsianState {
   return { combine: run.combine || null, vert: !!run.vert, compress: !!(run.vert && run.vertCompress) };
 }
+// The halves the model resolves for a character style over its paragraph's: it keeps only
+// what the style's element switches on (runTextProps), both offs for one switching nothing on.
+function layerEastAsian(base: EastAsianState, style: RunProps): EastAsianState {
+  if (style.combine || style.vert) {
+    const own = eastAsianState(style);
+    return { combine: own.combine ?? base.combine, ...(style.vert ? { vert: true, compress: own.compress } : { vert: base.vert, compress: base.compress }) };
+  }
+  return style.combine === false && style.vert === false ? { combine: null, vert: false, compress: false } : base;
+}
 const animationOf = (run: RunProps): TextAnimation | null => (run.animation && run.animation !== 'none' ? run.animation : null);
 
 // The style a paragraph names, else Word's default paragraph style.
@@ -1815,11 +1824,11 @@ function runTextProps(run: RunProps): TextProps {
   if (run.shadow != null) out.shadow = run.shadow;
   if (run.relief) out.relief = run.relief;
   if (run.hidden != null) out.hidden = run.hidden;
-  if (run.combine != null) out.textCombine = run.combine;
-  if (run.vert != null) {
-    out.textRotation = run.vert ? 90 : 0;
-    if (run.vert) out.textRotationFit = !!run.vertCompress;
-  }
+  // One element states both halves: the model keeps what it switches on, and both offs
+  // only for an element switching nothing on (styleSheetFromDocx restores a parent's off).
+  if (run.combine) out.textCombine = run.combine;
+  if (run.vert) Object.assign(out, { textRotation: 90, textRotationFit: !!run.vertCompress });
+  if (run.combine === false && run.vert === false) Object.assign(out, { textCombine: false, textRotation: 0 });
   if (run.animation) out.textAnimation = run.animation;
   if (run.emphasis != null) out.emphasis = run.emphasis;
   if (run.wordRaw) out.docxRunRaw = run.wordRaw;
@@ -1907,6 +1916,10 @@ function collectStyleSheet(ctx: Ctx): StyleSheet {
       para: ownProps(stylePara(ctx, id), stylePara(ctx, parentId)),
       text: ownProps(styleText(ctx, id), styleText(ctx, parentId)),
     };
+    // A w:eastAsianLayout switching one half on switches the parent's other half off.
+    const own = styleText(ctx, id), above = styleText(ctx, parentId);
+    if (above.textCombine && !own.textCombine) style.text.textCombine = false;
+    if (above.textRotation && !own.textRotation) style.text.textRotation = 0;
     // A root style states only flow that differs from the editor's default; a heading
     // style states its keep, as the editor's heading default is to keep.
     const flowDefault = { keepNext: /^Heading \d+$/.test(name), keepLines: false, widowControl: true, pageBreakBefore: false };
@@ -2795,7 +2808,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
     // The block's language survives the character style's yardstick — only a style that
     // names one of its own replaces it.
     const runDefaults = charName
-      ? { ...blockDefaults(mergeRunProps(baseRun, styleRun), null, defaults.boldByDefault), shadeBold: defaults.shadeBold, lang: styleRun.lang ?? defaults.lang, langAsian: styleRun.langEastAsia ?? defaults.langAsian, langComplex: styleRun.langBidi ?? defaults.langComplex }
+      ? { ...blockDefaults(mergeRunProps(baseRun, styleRun), null, defaults.boldByDefault), shadeBold: defaults.shadeBold, lang: styleRun.lang ?? defaults.lang, langAsian: styleRun.langEastAsia ?? defaults.langAsian, langComplex: styleRun.langBidi ?? defaults.langComplex, eastAsian: layerEastAsian(defaults.eastAsian, styleRun) }
       : defaults;
     const props = mergeRunProps(mergeRunProps(baseRun, styleRun), own);
     // A run's language is inherited unless its own properties name one: the document
@@ -3594,6 +3607,7 @@ function marksFor(props: RunProps, defaults: BlockDefaults, inLink: boolean): Ma
       if (ea.vert) textStyle.textRotationFit = ea.compress;
     }
   }
+  if (ea.combine && props.combineId != null) textStyle.textCombineId = props.combineId;
   const animation = animationOf(props);
   if (animation !== defaults.animation) textStyle.textAnimation = animation ?? 'none';
   if (props.wordRaw && JSON.stringify(props.wordRaw) !== defaults.wordRaw) textStyle.docxRunRaw = props.wordRaw;

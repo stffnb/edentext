@@ -39,7 +39,14 @@ export function isTextAnimation(v: unknown): v is TextAnimation {
 
 // The three as a style or run states them: false, 0 and 'none' switch a style's off, null
 // leaves the style's in force (styleSheet.ts TextProps, the TextStyle attrs).
-export type EastAsianProps = { textCombine?: TextCombine | false | null; textRotation?: 0 | 90 | 270 | null; textRotationFit?: boolean | null; textAnimation?: TextAnimation | null };
+// textCombineId names the combined group a run belongs to (DOCX w:id), so adjacent runs a
+// file keeps apart stay two groups; without one, adjacent runs combined alike are one.
+export type EastAsianProps = { textCombine?: TextCombine | false | null; textCombineId?: number | null; textRotation?: 0 | 90 | 270 | null; textRotationFit?: boolean | null; textAnimation?: TextAnimation | null };
+
+export function textCombineIdOf(v: unknown): number | null {
+  const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+  return typeof n === 'number' && Number.isInteger(n) ? n : null;
+}
 
 export function textCombineOf(v: unknown): TextCombine | false | null {
   return v === false || v === 'false' ? false : isTextCombine(v) ? v : null;
@@ -59,6 +66,9 @@ export function eastAsianToOdf(t: EastAsianProps): Record<string, string> {
     out['style:text-combine'] = 'lines';
     const [open, close] = combineChars(combine);
     if (open) Object.assign(out, { 'style:text-combine-start-char': open, 'style:text-combine-end-char': close });
+    // ODF has no group id: it rides this editor's own attribute, which LibreOffice ignores.
+    const id = textCombineIdOf(t.textCombineId);
+    if (id != null) out['edentext:text-combine-id'] = String(id);
   }
   const rot = textRotationOf(t.textRotation);
   if (rot === 0) out['style:text-rotation-angle'] = '0';
@@ -74,8 +84,11 @@ export function eastAsianToOdf(t: EastAsianProps): Record<string, string> {
 export function eastAsianFromOdf(props: Record<string, string | undefined>): EastAsianProps {
   const out: EastAsianProps = {};
   const c = props['style:text-combine'];
-  if (c === 'lines') out.textCombine = combineFromChars(props['style:text-combine-start-char'], props['style:text-combine-end-char']);
-  else if (c === 'none') out.textCombine = false;
+  if (c === 'lines') {
+    out.textCombine = combineFromChars(props['style:text-combine-start-char'], props['style:text-combine-end-char']);
+    const id = textCombineIdOf(props['edentext:text-combine-id']);
+    if (id != null) out.textCombineId = id;
+  } else if (c === 'none') out.textCombine = false;
   const rot = textRotationOf(props['style:text-rotation-angle']);
   if (rot != null) {
     out.textRotation = rot;
@@ -99,8 +112,33 @@ export function eastAsianToDocx(t: EastAsianProps): { n: string; a: Record<strin
   if (combine != null || rot != null) {
     out.push({ n: 'eastAsianLayout', a: {
       ...(combine ? { combine: '1', ...(combine !== 'none' ? { combineBrackets: combine } : {}) } : combine === false ? { combine: '0' } : {}),
+      ...(combine && textCombineIdOf(t.textCombineId) != null ? { id: String(t.textCombineId) } : {}),
       ...(rot ? { vert: '1', ...(t.textRotationFit ? { vertCompress: '1' } : {}) } : rot === 0 ? { vert: '0' } : {}),
     } });
   }
+  return out;
+}
+
+type Halves = { combine: TextCombine | null; rot: 90 | 270 | null; fit: boolean };
+const halvesKey = (h: Halves) => `${h.combine}|${h.rot}|${h.rot ? h.fit : ''}`;
+
+// What a layer writes to DOCX, given the layers under it nearest first (a run's character
+// and paragraph style; a style's parent): the model takes each half from its nearest layer,
+// DOCX the whole w:eastAsianLayout of the nearest stating either, so a layer stating one
+// half, or any whose DOCX reading would differ, writes the other half resolved from below.
+export function eastAsianForDocx<T extends EastAsianProps>(own: T, below: EastAsianProps[]): T {
+  const layers = [own, ...below];
+  const states = (l: EastAsianProps) => textCombineOf(l.textCombine) != null || textRotationOf(l.textRotation) != null;
+  const rotLayer = layers.find((l) => textRotationOf(l.textRotation) != null);
+  const model: Halves = {
+    combine: layers.map((l) => textCombineOf(l.textCombine)).find((v) => v != null) || null,
+    rot: normalizeTextRotation(rotLayer?.textRotation), fit: !!rotLayer?.textRotationFit,
+  };
+  const docx = layers.find(states);
+  const docxHalves: Halves = { combine: textCombineOf(docx?.textCombine) || null, rot: normalizeTextRotation(docx?.textRotation), fit: !!docx?.textRotationFit };
+  if (!states(own) && halvesKey(model) === halvesKey(docxHalves)) return own;
+  // The element switches off what it leaves out; with both off it still overrules below.
+  const out: T = { ...own, textCombine: model.combine, textRotation: model.rot, textRotationFit: model.rot ? model.fit : null };
+  if (!model.combine && !model.rot && below.some(states)) out.textCombine = false;
   return out;
 }

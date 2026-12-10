@@ -6,7 +6,7 @@ import { normalizeColor } from '../../utils/color';
 import { cssBorder } from './tableCellBorders';
 import { featuresCss, featuresFromCss } from '../../utils/fontFeatures';
 import { bidiEmbedCss, bidiEmbedFromCss, isBidiEmbed } from '../../utils/bidiEmbed';
-import { isTextAnimation, textCombineOf, textRotationOf } from '../../utils/eastAsianLayout';
+import { isTextAnimation, textCombineIdOf, textCombineOf, textRotationOf } from '../../utils/eastAsianLayout';
 
 // The character effects beyond bold/italic that both Word and LibreOffice carry and
 // CSS can draw: letter case, a raised or lowered run, emphasis marks, outline, shadow,
@@ -526,6 +526,15 @@ export const TextEffects = Extension.create({
             renderHTML: attributes => {
               const v = textCombineOf(attributes.textCombine);
               return v == null ? {} : { 'data-text-combine': String(v) };
+            },
+          },
+          // The combined group the run belongs to (DOCX w:eastAsianLayout w:id).
+          textCombineId: {
+            default: null,
+            parseHTML: element => textCombineIdOf(element.getAttribute('data-text-combine-id')),
+            renderHTML: attributes => {
+              const id = textCombineIdOf(attributes.textCombineId);
+              return id == null ? {} : { 'data-text-combine-id': String(id) };
             },
           },
           textRotation: {

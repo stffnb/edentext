@@ -1551,6 +1551,55 @@ describe('East Asian layout, animation and emphasis of styles', () => {
   });
 });
 
+// Combine and rotation layered over each other: a style (paragraph or character) stating
+// either half on, a run stating either half on or off. DOCX writes both halves as one element,
+// so every run must draw the same halves after a round trip, and a style stating one half
+// must not come back stating the other; combined groups keep their identity.
+describe('East Asian layout halves across styles and runs', () => {
+  const sheet = builtinStyleSheet();
+  const ts = (attrs: Record<string, unknown>) => ({ type: 'textStyle', attrs });
+  sheet.paragraph['Combined'] = { name: 'Combined', parent: 'Standard', next: null, para: {}, text: { textCombine: 'round' } };
+  sheet.paragraph['Rotated'] = { name: 'Rotated', parent: 'Standard', next: null, para: {}, text: { textRotation: 90, textRotationFit: false } };
+  sheet.paragraph['RotatedCombined'] = { name: 'RotatedCombined', parent: 'Rotated', next: null, para: {}, text: { textCombine: 'angle' } };
+  sheet.character['CharCombined'] = { name: 'CharCombined', parent: null, next: null, para: {}, text: { textCombine: 'square' } };
+  sheet.character['CharRotated'] = { name: 'CharRotated', parent: null, next: null, para: {}, text: { textRotation: 90, textRotationFit: true } };
+  const layers: [string | null, string | null][] = [[null, null], ['Combined', null], ['Rotated', null], ['RotatedCombined', null], [null, 'CharCombined'], [null, 'CharRotated'], ['Rotated', 'CharCombined'], ['Combined', 'CharRotated']];
+  const runs: Record<string, unknown>[] = [{}, { textCombine: 'curly' }, { textCombine: false }, { textRotation: 90, textRotationFit: true }, { textRotation: 0 }];
+  const cases = layers.flatMap(([para, char]) => runs.map((run) => ({ para, char, run })));
+  const doc = { type: 'doc', content: [
+    ...cases.map(({ para, char, run }) => ({ type: 'paragraph', attrs: para ? { styleName: para } : {}, content: [
+      text('x', [...(char ? [{ type: 'charStyle', attrs: { name: char } }] : []), ...(Object.keys(run).length ? [ts(run)] : [])])] })),
+    // Two groups a file keeps apart, then one group whose formatting changes inside.
+    para([text('ab', [ts({ textCombine: 'round', textCombineId: 7 })]), text('cd', [ts({ textCombine: 'round', textCombineId: 8 })])]),
+    para([text('ef', [ts({ textCombine: 'round' })]), text('gh', [{ type: 'bold' }, ts({ textCombine: 'round' })])]),
+  ] } as any;
+  // The halves a run draws: each from the run, else its character style, else its paragraph style.
+  const halves = (styles: any, block: any) => {
+    const node = block.content[0];
+    const own = (node.marks ?? []).find((m: any) => m.type === 'textStyle')?.attrs ?? {};
+    const cs = (node.marks ?? []).find((m: any) => m.type === 'charStyle')?.attrs.name;
+    const ls = [own, cs ? resolveStyle(styles, cs, 'character').text : {}, resolveStyle(styles, block.attrs?.styleName ?? 'Standard').text];
+    const rot = ls.find((l: any) => l.textRotation != null) as any;
+    return { combine: ls.map((l: any) => l.textCombine).find((v) => v != null) || null, rot: rot?.textRotation || null, fit: rot?.textRotation ? !!rot.textRotationFit : null };
+  };
+  it.each([
+    ['docx', async () => importDocx(await buildDocx(doc, undefined, undefined, undefined, undefined, undefined, sheet))],
+    ['odt', async () => importOdt(await buildOdt(doc, undefined as any, 'portrait', undefined, undefined, undefined, sheet))],
+  ])('%s', async (fmt, read) => {
+    const back: any = await read();
+    const blocks = back.content.content;
+    cases.forEach((c, i) => expect({ ...c, ...halves(back.styles, blocks[i]) }).toEqual({ ...c, ...halves(sheet, doc.content[i]) }));
+    expect(back.styles.character['CharRotated'].text.textCombine).toBeUndefined();
+    expect(back.styles.character['CharCombined'].text.textRotation).toBeUndefined();
+    expect(resolveStyle(back.styles, 'RotatedCombined').text).toMatchObject({ textCombine: 'angle', textRotation: 90 });
+    const ids = (b: any) => b.content.map((n: any) => n.marks.find((m: any) => m.type === 'textStyle').attrs.textCombineId);
+    expect(ids(blocks[cases.length])).toEqual([7, 8]);
+    const [e, g] = ids(blocks[cases.length + 1]);
+    expect(e).toBe(g);
+    if (fmt === 'docx') expect(e).not.toBe(7);
+  });
+});
+
 describe('DOCX table margins (dragged outer edges)', () => {
   // Default Word geometry here: 21 - 2.12 - 2.12 = 16.76cm of text width, so the
   // table is 16.76 - 2 - 3 = 11.76cm wide and indented 2cm.

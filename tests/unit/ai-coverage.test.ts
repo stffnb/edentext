@@ -398,6 +398,7 @@ const SCHEMA: Record<string, Entry> = {
   'mark:textStyle.fitTextId': IMPORT,
   'mark:textStyle.bidiEmbed': IMPORT,
   'mark:textStyle.textCombine': IMPORT,
+  'mark:textStyle.textCombineId': IMPORT,
   'mark:textStyle.textRotation': IMPORT,
   'mark:textStyle.textRotationFit': IMPORT,
   'mark:textStyle.textAnimation': IMPORT,

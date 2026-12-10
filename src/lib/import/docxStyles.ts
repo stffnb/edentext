@@ -75,6 +75,7 @@ export type RunProps = {
   wordRaw?: W14El[];       // RAW_RUN elements: carried back to DOCX as they came
   combine?: TextCombine | false; // w:eastAsianLayout w:combine, its w:combineBrackets; false: off
   vert?: boolean;          // w:eastAsianLayout w:vert, the run rotated; false: off
+  combineId?: number;      // w:eastAsianLayout w:id, the combined group the run belongs to
   vertCompress?: boolean;  // its w:vertCompress: rotated text compressed to the line
   animation?: TextAnimation; // w:effect, 'none' switching a style's off
   bidiEmbed?: BidiEmbed;   // the w:dir / w:bdo round the run (IMPORT_NS marker, docx.ts parseXml)
@@ -237,6 +238,8 @@ export function parseRunProps(rPr: Element | null | undefined, colorOf?: (holder
         p.combine = onOffAttr(child, 'combine') ? (isTextCombine(b) ? b : 'none') : false;
         p.vert = onOffAttr(child, 'vert');
         p.vertCompress = (p.vert && onOffAttr(child, 'vertCompress')) || undefined;
+        const id = parseInt(child.getAttributeNS(W, 'id') ?? '', 10);
+        p.combineId = p.combine && Number.isFinite(id) ? id : undefined;
         break;
       }
       case 'position': { const pt = signedHalfPointsPt(wVal(child)); if (pt != null) p.positionPt = pt; break; }

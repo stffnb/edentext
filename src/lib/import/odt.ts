@@ -4243,6 +4243,7 @@ function marksFor(props: PropMap, resolver: StyleResolver, defaults: BlockDefaul
   // Each where it is not what the style gives, an off one only against a style's on.
   const ea = eastAsianFromOdf(props), dea = defaults.eastAsian;
   if (ea.textCombine != null && (ea.textCombine || null) !== (dea.textCombine || null)) textStyle.textCombine = ea.textCombine;
+  if (ea.textCombineId != null) textStyle.textCombineId = ea.textCombineId;
   const rotKey = (e: EastAsianProps) => (e.textRotation ? `${e.textRotation}${e.textRotationFit}` : null);
   if (ea.textRotation != null && rotKey(ea) !== rotKey(dea)) {
     textStyle.textRotation = ea.textRotation;

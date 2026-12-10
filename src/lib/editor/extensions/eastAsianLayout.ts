@@ -3,7 +3,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { FORCE_PAGE_RECALC, LAYOUT_ANSWER, decoMapping, isSplitPane } from './pageBreaks';
-import { combineChars, normalizeTextRotation, textCombineOf, textRotationOf, type TextCombine } from '../../utils/eastAsianLayout';
+import { combineChars, normalizeTextRotation, textCombineIdOf, textCombineOf, textRotationOf, type TextCombine } from '../../utils/eastAsianLayout';
 import { blockStyleOf, charStyleText } from './paragraphStyle';
 import { SHEET_CHANGED } from './listMarker';
 
@@ -13,10 +13,11 @@ import { SHEET_CHANGED } from './listMarker';
 
 export const eastAsianLayoutKey = new PluginKey<DecorationSet>('eastAsianLayout');
 
-// A combined group is the adjacent text of one paragraph combined alike, however its
-// formatting changes inside, as both word processors draw it; a rotated run is one text node.
+// A combined group is the adjacent text of one paragraph combined alike and of one group id
+// (textCombineId, DOCX w:id; none counts as one), however its formatting changes inside, as
+// both word processors draw it; a rotated run is one text node.
 type Piece = { from: number; to: number; text: string };
-type Run = { pieces: Piece[]; combine: TextCombine | null; rot: 90 | 270 | null; fit: boolean };
+type Run = { pieces: Piece[]; combine: TextCombine | null; id?: number | null; rot: 90 | 270 | null; fit: boolean };
 
 type EaLayer = { textCombine?: unknown; textRotation?: unknown; textRotationFit?: unknown };
 // The run's own value, else its character style's, else its paragraph style's.
@@ -46,8 +47,9 @@ function runsOf(doc: PmNode): Run[] {
     const { combine, rot, fit } = resolved([a, chr, para]);
     const piece = { from: pos, to: pos + node.nodeSize, text: node.text ?? '' };
     const last = open?.pieces[open.pieces.length - 1];
-    if (combine && open && openParent === parent && open.combine === combine && last?.to === pos) open.pieces.push(piece);
-    else if (combine) { open = { pieces: [piece], combine, rot: null, fit: false }; openParent = parent; out.push(open); }
+    const id = combine ? textCombineIdOf(a?.textCombineId) : null;
+    if (combine && open && openParent === parent && open.combine === combine && open.id === id && last?.to === pos) open.pieces.push(piece);
+    else if (combine) { open = { pieces: [piece], combine, id, rot: null, fit: false }; openParent = parent; out.push(open); }
     else {
       open = null;
       if (rot) out.push({ pieces: [piece], combine: null, rot, fit });
