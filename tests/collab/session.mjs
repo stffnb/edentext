@@ -1061,8 +1061,13 @@ try {
     check(!noButton && heard[0].join() === 'me:Hi from Anna,Ben:Ben here,Rosa*:Rosa reads' && heard[1].join() === 'Anna:Hi from Anna,me:Ben here,Rosa*:Rosa reads'
       && heard[2].join() === 'Anna:Hi from Anna,Ben:Ben here,me*:Rosa reads' && new Set(texts).size === 1 && tagged.includes('reading along'),
       `chat messages reach the others under the right name, a reader's marked, in one order (${heard.map((h) => h.join()).join(' / ')}; "${tagged}")`);
-    const relayed = Buffer.concat(seen.slice(from));
-    check(!['Hi from Anna', 'Ben here', 'Rosa reads', 'Rosa', 'Anna'].some((w) => relayed.includes(Buffer.from(w))), `the relay's ${seen.length - from} chat-time frames hold no text and no name`);
+    // Where a word shows, the frame and the bytes around it, to tell a leak from a chance match.
+    const plain = ['Hi from Anna', 'Ben here', 'Rosa reads', 'Rosa', 'Anna'].flatMap((w) => seen.slice(from).flatMap((f, i) => {
+      const at = f.indexOf(Buffer.from(w));
+      return at < 0 ? [] : [`${w} in frame ${i} (${f.length} bytes) at ${at}: ${JSON.stringify(f.subarray(Math.max(0, at - 24), at + w.length + 24).toString('latin1'))}`];
+    }));
+    const bytes = seen.slice(from).reduce((n, f) => n + f.length, 0);
+    check(!plain.length, `the relay's ${seen.length - from} chat-time frames (${bytes} bytes) hold no text and no name${plain.length ? `: ${plain.join(' | ')}` : ''}`);
 
     // Width and side: B drags the edge wider, shrinks it by a key, docks it left and reloads.
     const panes = (page) => page.evaluate(() => {
