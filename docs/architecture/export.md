@@ -39,8 +39,8 @@ was most of the kitchen sink's ODT/DOCX drift in `lo-render-consistency.test.ts`
 still sees, DOCX against ODT: a block cleared below a top-and-bottom frame +13.9pt (LibreOffice's
 DOCX import always sets `AddVerticalFrameOffsets`, adding the block's space above below the frame;
 the editor and ODT absorb it, probed), shapes and lines -26.5pt, a CJK line +4.8pt (2026-11-30,
-LibreOffice 26.8); frames in an as-char `draw:g` hang below the baseline in ODT, and the DOCX import
-drops a chart inside a `wpg` group (2026-12-10). `UseFormerLineSpacing=false` (LibreOffice's own for a
+LibreOffice 26.8); the DOCX import drops a chart inside a `wpg` group, and a DOCX endnote can open a page
+of its own after a header (2026-12-10). `UseFormerLineSpacing=false` (LibreOffice's own for a
 new file) keeps a 150% line's extra below the text as DOCX does; absent, it merged with the space above.
 
 Sentinels carry editor features that `odf-kit` cannot express through every serializer path.
@@ -93,8 +93,8 @@ bibliography sources, and selected fields may require raw package changes. Every
 font, or relationship has a unique id and a matching part, relationship, and content type.
 
 A linked zone (`headerLinked`) names no part of its kind, which is Word's Link to Previous; the import reads a `w:sectPr` without references of a kind as linked, and the ODT import a section whose zones of a kind all equal the previous section's (ODF has no link, every master writes its zones). A section's `w:type` follows how the editor starts it: odd/even from `startsOn`, `nextPage` where its first block breaks the page, its paper differs or it restarts the numbering, else `continuous`. ODF can only start a page there: a section with a set of its own is a master page, one without leaves no mark. Otherwise
-DOCX sections use explicit header/footer references, including empty parts, to prevent Word's
-"Link to Previous" behavior from leaking a prior section's zones. Section page breaks, odd/even
+DOCX sections after one showing a header (footer) use explicit references, including empty parts, to
+prevent Word's "Link to Previous" from leaking that zone; with nothing to inherit they name none. Section page breaks, odd/even
 and first-page variants, mirror margins, right-to-left layout, footnote settings, and page-number
 format belong on the relevant section properties.
 The `docx` package writes a section's `w:sectPr` into the section's last paragraph, or into an

@@ -5357,6 +5357,10 @@ export async function buildDocx(
   }];
   const setAt = (i: number) => hfSets[Math.min(i, hfSets.length - 1)];
   const zone = (d: HfDoc) => (hfIsEmpty(d) ? null : (d!.content as TiptapNode[]));
+  // Whether a section before section i shows anything in its headers (footers): only
+  // then does a blank one past it need parts of its own to stop the inheritance.
+  const shownBefore = (i: number, kind: 'header' | 'footer') => Array.from({ length: i }, (_, j) => setAt(j))
+    .some((s) => !hfIsEmpty(s[kind]) || !hfIsEmpty(s[`${kind}First`]) || !hfIsEmpty(s[`${kind}Even`]));
   // Different odd & even pages is a document setting (w:evenAndOddHeaders), not a
   // section one, so any section asking for it turns it on.
   const differentOddEven = hfSets.some((s) => s.differentOddEven);
@@ -5419,10 +5423,9 @@ export async function buildDocx(
     // needs one — empty where the zone has no text — for the post-passes to inject
     // into; a variant without its own part would blank the decor on those pages.
     const decorated = Boolean(decor.watermark?.text) || Boolean(decor.picture) || foldMarks;
-    // A section past the first says what it has, blank included: a zone naming no part
-    // of its own is Word's "Link to Previous" and repeats the section above it — which
-    // put a chapter's running head on the pages a blank one was meant for.
-    const spellOut = decorated || i > 0;
+    // A section after one showing a header says what it has, blank included: a zone naming
+    // no part of its own is Word's "Link to Previous" and repeats the section above it.
+    const spellOut = decorated || shownBefore(i, 'header');
     const h: { default?: Header; first?: Header; even?: Header } = {};
     if (d) h.default = new Header({ children: blocks(d, i) });
     else if (spellOut) h.default = new Header({ children: [new Paragraph({})] });
@@ -5436,15 +5439,16 @@ export async function buildDocx(
     const s = setAt(i);
     const d = zone(s.footer), f = s.differentFirstPage ? zone(s.footerFirst) : null,
       e = s.differentOddEven ? zone(s.footerEven) : differentOddEven ? d : null;
-    if (!d && !f && !e && i === 0) return undefined;
+    const spellOut = shownBefore(i, 'footer');
+    if (!d && !f && !e && !spellOut) return undefined;
     const fo: { default?: Footer; first?: Footer; even?: Footer } = {};
-    // Spelled out past the first section, for the reason the headers are.
+    // Spelled out past a section showing one, for the reason the headers are.
     if (d) fo.default = new Footer({ children: blocks(d, i) });
-    else if (i > 0) fo.default = new Footer({ children: [new Paragraph({})] });
+    else if (spellOut) fo.default = new Footer({ children: [new Paragraph({})] });
     if (f) fo.first = new Footer({ children: blocks(f, i) });
-    else if (s.differentFirstPage && i > 0) fo.first = new Footer({ children: [new Paragraph({})] });
+    else if (s.differentFirstPage && spellOut) fo.first = new Footer({ children: [new Paragraph({})] });
     if (e) fo.even = new Footer({ children: blocks(e, i) });
-    else if (differentOddEven && i > 0) fo.even = new Footer({ children: [new Paragraph({})] });
+    else if (differentOddEven && spellOut) fo.even = new Footer({ children: [new Paragraph({})] });
     return fo;
   };
 
