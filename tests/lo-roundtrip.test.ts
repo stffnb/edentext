@@ -352,7 +352,14 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     // A style's own, and a run of it switching them off.
     const sheet = builtinStyleSheet();
     sheet.paragraph['Paired'] = { name: 'Paired', parent: 'Standard', next: null, para: {}, text: { textCombine: 'round', textAnimation: 'blinkBackground', emphasis: 'circle above' } };
+    // A character style's width, raise, box and highlight; two combined groups kept apart;
+    // a run combining inside a style that rotates.
+    sheet.character['Boxed'] = { name: 'Boxed', parent: null, next: null, para: {}, text: { textScale: 80, textPosition: 3, textBorder: '0.5pt solid #FF0000', highlight: '#FFFF00' } };
+    sheet.paragraph['Rotated'] = { name: 'Rotated', parent: 'Standard', next: null, para: {}, text: { textRotation: 90, textRotationFit: false } };
     const eaDoc: N = { type: 'doc', content: [...Object.entries(runs).map(([t, attrs]) => P(null, T('x '), T(t, { type: 'textStyle', attrs }))),
+      P(null, T('boxed', { type: 'charStyle', attrs: { name: 'Boxed' } })),
+      P(null, T('ab', { type: 'textStyle', attrs: { textCombine: 'round', textCombineId: 3 } }), T('cd', { type: 'textStyle', attrs: { textCombine: 'round', textCombineId: 4 } })),
+      P({ styleName: 'Rotated' }, T('both', { type: 'textStyle', attrs: { textCombine: 'round' } })),
       P({ styleName: 'Paired' }, T('styled'), T(' off', { type: 'textStyle', attrs: { textCombine: false, textAnimation: 'none', emphasis: false } }))] };
     mkdirSync(RT, { recursive: true });
     writeFileSync(`${RT}/ea.odt`, await buildOdt(eaDoc, undefined as N, 'portrait', undefined, undefined, undefined, sheet));
@@ -365,6 +372,21 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
         const got = (res.content.content ?? []).flatMap((p: N) => p.content ?? []).find((n: N) => n.text === t)?.marks?.find((m: N) => m.type === 'textStyle')?.attrs ?? {};
         check(`LO ${fmt}: ${t} survives`, Object.entries(attrs).every(([k, v]) => got[k] === v), got, json.length);
       }
+      const blocks = res.content.content as N[];
+      const boxed = blocks.find((b) => b.content?.[0]?.text === 'boxed')?.content?.[0];
+      const boxStyle = resolveStyle(res.styles, boxed?.marks?.find((m: N) => m.type === 'charStyle')?.attrs?.name, 'character').text;
+      // LibreOffice writes a character style's raise to DOCX as w:vertAlign superscript and
+      // its 0.5pt box to ODF as 0.51pt (probed 26.2).
+      check(`LO ${fmt}: a character style keeps width, raise, box and highlight`, boxStyle.textScale === 80 && (fmt === 'docx' || boxStyle.textPosition === 3)
+        && /^0\.5\d?pt solid #FF0000$/.test(boxStyle.textBorder ?? '') && boxStyle.highlight === '#FFFF00', boxStyle);
+      check(`LO ${fmt}: its run carries none of them`, !boxed?.marks?.some((m: N) => m.type === 'highlight' || (m.type === 'textStyle' && (m.attrs.textScale != null || m.attrs.textPosition != null || m.attrs.textBorder))), boxed);
+      const groups = blocks.find((b) => b.content?.[0]?.text === 'ab')?.content?.map((n: N) => n.marks?.find((m: N) => m.type === 'textStyle')?.attrs?.textCombineId);
+      // LibreOffice's DOCX export writes no w:id and joins adjacent combined runs (probed 26.2).
+      check(`LO ${fmt}: two combined groups stay apart`, fmt === 'docx' || (groups?.length === 2 && groups[0] !== groups[1]), groups);
+      const both = blocks.find((b) => b.content?.[0]?.text === 'both');
+      const bothOwn = both?.content?.[0]?.marks?.find((m: N) => m.type === 'textStyle')?.attrs ?? {};
+      const bothRot = bothOwn.textRotation ?? resolveStyle(res.styles, both?.attrs?.styleName).text.textRotation;
+      check(`LO ${fmt}: a run combining in a rotated style stays rotated`, bothOwn.textCombine === 'round' && bothRot === 90, both);
       const last = res.content.content?.at(-1) as N;
       const style = resolveStyle(res.styles, last?.attrs?.styleName);
       check(`LO ${fmt}: a style keeps its two lines, blinking and emphasis`, style.text.textCombine === 'round' && style.text.textAnimation === 'blinkBackground' && style.text.emphasis === 'circle above', style.text);
