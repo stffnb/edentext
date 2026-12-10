@@ -2592,10 +2592,14 @@
   });
   // `choice` is a joiner's: keep its copy as a new document or drop it, then reload alone.
   async function leaveSession(choice: 'keep' | 'discard' | null) {
-    // Others may still load pictures only this tab holds, and a kept copy lacks those not come.
-    const serving = collabServing(), lacking = choice === 'keep' && editor ? withHeldImages(editor.getJSON()).missing : 0;
+    // Others may still load pictures only this tab holds, and a kept copy lacks the pictures
+    // not come, in the body, the zones and the watermark alike, and the fonts.
+    const keeps = choice === 'keep' && !!editor;
+    const serving = collabServing(), lacking = keeps && editor ? withHeldImages([editor.getJSON(), hfOpts(), layout.pageDecor]).missing : 0;
+    const lackingFonts = keeps ? lackedFontKeys().length : 0;
     if (serving && !confirm(t().collab.stillServing(serving))) return;
     if (lacking && !confirm(t().collab.keepLacking(lacking))) return;
+    if (lackingFonts && !confirm(t().collab.keepLackingFonts(lackingFonts))) return;
     const opening = collabOpening ? pendingOpening : null;
     pendingOpening = null;
     let left: boolean;

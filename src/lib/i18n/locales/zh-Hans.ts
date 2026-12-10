@@ -431,6 +431,7 @@ const zhHans: Messages = {
     picturesLoading: '图片仍在加载…',
     stillServing: (n: number) => `其他人仍在从您这里加载 ${n} 张图片。现在离开，他们可能收不到。仍要离开吗？`,
     keepLacking: (n: number) => `还有 ${n} 张图片尚未传到您这里，副本中会以灰色方框代替。仍要保留吗？`,
+    keepLackingFonts: (n: number) => `还有 ${n} 个内嵌字体尚未传到您这里，副本中的相关文字会以替代字体显示。仍要保留吗？`,
     paused: '编辑已暂停',
     pausedHint: '会话中的一项更改无法在此显示，现在继续输入可能会覆盖它，因此编辑已暂停。文档可以重新显示后，编辑会自动恢复。',
     dropped: '刚才输入的部分内容未能保留：其他人同时更改了同一位置。',

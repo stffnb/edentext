@@ -430,6 +430,7 @@ const id: Messages = {
     picturesLoading: 'Gambar masih dimuat…',
     stillServing: (n) => n === 1 ? 'Seseorang masih memuat gambar dari Anda. Jika Anda keluar sekarang, gambar itu mungkin tidak sampai. Tetap keluar?' : `Peserta lain masih memuat ${n} gambar dari Anda. Jika Anda keluar sekarang, gambar-gambar itu mungkin tidak sampai. Tetap keluar?`,
     keepLacking: (n) => n === 1 ? 'Satu gambar belum sampai kepada Anda, sehingga salinan Anda akan menampilkan kotak abu-abu sebagai gantinya. Tetap simpan?' : `${n} gambar belum sampai kepada Anda, sehingga salinan Anda akan menampilkan kotak abu-abu sebagai gantinya. Tetap simpan?`,
+    keepLackingFonts: (n) => n === 1 ? 'Satu font tersemat belum sampai kepada Anda, sehingga salinan Anda akan menampilkan teksnya dengan font pengganti. Tetap simpan?' : `${n} font tersemat belum sampai kepada Anda, sehingga salinan Anda akan menampilkan teksnya dengan font pengganti. Tetap simpan?`,
     paused: 'Pengeditan dijeda',
     pausedHint: 'Perubahan dari sesi tidak dapat ditampilkan di sini, dan mengetik sekarang dapat menimpanya, jadi pengeditan dijeda. Pengeditan berlanjut dengan sendirinya begitu dokumen dapat ditampilkan lagi.',
     dropped: 'Sebagian yang baru saja Anda ketik tidak dapat dipertahankan: orang lain mengubah bagian itu pada saat yang sama.',

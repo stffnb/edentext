@@ -430,6 +430,7 @@ const es: Messages = {
     picturesLoading: 'Las imágenes aún se están cargando…',
     stillServing: (n: number) => n === 1 ? 'Alguien aún está cargando una imagen suya. Si se va ahora, puede que no le llegue. ¿Salir de todos modos?' : `Otros aún están cargando ${n} imágenes suyas. Si se va ahora, puede que no les lleguen. ¿Salir de todos modos?`,
     keepLacking: (n: number) => n === 1 ? 'Una imagen aún no le ha llegado, así que su copia mostrará un recuadro gris en su lugar. ¿Conservarla de todos modos?' : `${n} imágenes aún no le han llegado, así que su copia mostrará recuadros grises en su lugar. ¿Conservarla de todos modos?`,
+    keepLackingFonts: (n: number) => n === 1 ? 'Un tipo de letra incrustado aún no le ha llegado, así que su copia mostrará su texto con otro tipo de letra. ¿Conservarla de todos modos?' : `${n} tipos de letra incrustados aún no le han llegado, así que su copia mostrará su texto con otros tipos de letra. ¿Conservarla de todos modos?`,
     paused: 'Edición en pausa',
     pausedHint: 'Un cambio de la sesión no se puede mostrar aquí y, si sigue escribiendo, podría sobrescribirlo, así que la edición está en pausa. Se reanudará sola en cuanto el documento se pueda mostrar de nuevo.',
     dropped: 'No se ha podido conservar parte de lo que acaba de escribir: otra persona ha cambiado ese mismo sitio a la vez.',

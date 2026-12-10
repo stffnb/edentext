@@ -442,6 +442,7 @@ const pl: Messages = {
     picturesLoading: 'Trwa ładowanie obrazów…',
     stillServing: (n: number) => n === 1 ? 'Ktoś jeszcze pobiera od ciebie obraz. Jeśli teraz wyjdziesz, może go nie otrzymać. Czy mimo to opuścić sesję?' : `Inni jeszcze pobierają od ciebie ${n} ${plural(n, 'obraz', 'obrazy', 'obrazów')}. Jeśli teraz wyjdziesz, mogą ich nie otrzymać. Czy mimo to opuścić sesję?`,
     keepLacking: (n: number) => n === 1 ? 'Jeden obraz jeszcze do ciebie nie dotarł, więc w twojej kopii w jego miejscu będzie szare pole. Czy mimo to zachować kopię?' : `${n} ${plural(n, 'obraz', 'obrazy', 'obrazów')} jeszcze do ciebie nie ${plural(n, 'dotarł', 'dotarły', 'dotarło')}, więc w twojej kopii w ich miejscu będą szare pola. Czy mimo to zachować kopię?`,
+    keepLackingFonts: (n: number) => n === 1 ? 'Jedna osadzona czcionka jeszcze do ciebie nie dotarła, więc twoja kopia pokaże jej tekst czcionką zastępczą. Czy mimo to zachować kopię?' : `Osadzone czcionki (${n}) jeszcze do ciebie nie dotarły, więc twoja kopia pokaże ich tekst czcionkami zastępczymi. Czy mimo to zachować kopię?`,
     paused: 'Edytowanie wstrzymane',
     pausedHint: 'Nie można tu wyświetlić zmiany z sesji, a pisanie mogłoby ją teraz nadpisać, dlatego edytowanie jest wstrzymane. Zostanie wznowione automatycznie, gdy tylko dokument znów będzie można wyświetlić.',
     dropped: 'Części tego, co właśnie wpisano, nie udało się zachować: ktoś inny w tym samym czasie zmienił to miejsce.',

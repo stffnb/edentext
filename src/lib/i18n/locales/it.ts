@@ -430,6 +430,7 @@ const it: Messages = {
     picturesLoading: 'Le immagini sono ancora in caricamento…',
     stillServing: (n: number) => n === 1 ? 'Qualcuno sta ancora caricando un’immagine da te. Se esci ora, potrebbe non riceverla. Uscire comunque?' : `Altri stanno ancora caricando ${n} immagini da te. Se esci ora, potrebbero non riceverle. Uscire comunque?`,
     keepLacking: (n: number) => n === 1 ? 'Un’immagine non ti è ancora arrivata: la tua copia mostrerà un riquadro grigio al suo posto. Tenerla comunque?' : `${n} immagini non ti sono ancora arrivate: la tua copia mostrerà riquadri grigi al loro posto. Tenerla comunque?`,
+    keepLackingFonts: (n: number) => n === 1 ? 'Un carattere incorporato non ti è ancora arrivato: la tua copia mostrerà il suo testo in un carattere sostitutivo. Tenerla comunque?' : `${n} caratteri incorporati non ti sono ancora arrivati: la tua copia mostrerà il loro testo in caratteri sostitutivi. Tenerla comunque?`,
     paused: 'Modifica sospesa',
     pausedHint: 'Una modifica arrivata dalla sessione non si può mostrare qui e, se continui a scrivere, potresti sovrascriverla: per questo la scrittura è sospesa. Riprende da sola appena il documento si può di nuovo mostrare.',
     dropped: 'Una parte di quello che hai appena scritto non si è potuta mantenere: nello stesso momento qualcun altro ha cambiato quel punto.',

@@ -430,6 +430,7 @@ const de: Messages = {
     picturesLoading: 'Bilder werden noch geladen…',
     stillServing: (n: number) => n === 1 ? 'Jemand lädt noch ein Bild von Ihnen. Wenn Sie jetzt gehen, kommt es dort vielleicht nicht an. Trotzdem gehen?' : `Andere laden noch ${n} Bilder von Ihnen. Wenn Sie jetzt gehen, kommen sie dort vielleicht nicht an. Trotzdem gehen?`,
     keepLacking: (n: number) => n === 1 ? 'Ein Bild ist noch nicht bei Ihnen angekommen; Ihre Kopie zeigt an seiner Stelle einen grauen Kasten. Trotzdem behalten?' : `${n} Bilder sind noch nicht bei Ihnen angekommen; Ihre Kopie zeigt an ihrer Stelle graue Kästen. Trotzdem behalten?`,
+    keepLackingFonts: (n: number) => n === 1 ? 'Eine eingebettete Schriftart ist noch nicht bei Ihnen angekommen; Ihre Kopie zeigt ihren Text in einer Ersatzschrift. Trotzdem behalten?' : `${n} eingebettete Schriftarten sind noch nicht bei Ihnen angekommen; Ihre Kopie zeigt ihren Text in Ersatzschriften. Trotzdem behalten?`,
     paused: 'Bearbeitung angehalten',
     pausedHint: 'Eine Änderung aus der Sitzung lässt sich hier nicht anzeigen. Damit sie nicht überschrieben wird, ist die Bearbeitung angehalten. Sobald das Dokument wieder angezeigt werden kann, geht es von selbst weiter.',
     dropped: 'Eine Eingabe ließ sich nicht übernehmen: Jemand anderes hat gleichzeitig die Stelle geändert, an der sie stand.',

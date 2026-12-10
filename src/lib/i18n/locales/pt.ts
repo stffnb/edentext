@@ -430,6 +430,7 @@ const pt: Messages = {
     picturesLoading: 'As imagens ainda estão a carregar…',
     stillServing: (n: number) => n === 1 ? 'Alguém ainda está a carregar uma imagem sua. Se sair agora, pode não a receber. Sair mesmo assim?' : `Outros ainda estão a carregar ${n} imagens suas. Se sair agora, podem não as receber. Sair mesmo assim?`,
     keepLacking: (n: number) => n === 1 ? 'Uma imagem ainda não lhe chegou, por isso a sua cópia mostrará uma caixa cinzenta no seu lugar. Manter mesmo assim?' : `${n} imagens ainda não lhe chegaram, por isso a sua cópia mostrará caixas cinzentas no seu lugar. Manter mesmo assim?`,
+    keepLackingFonts: (n: number) => n === 1 ? 'Um tipo de letra incorporado ainda não lhe chegou, por isso a sua cópia mostrará o texto num tipo de letra alternativo. Manter mesmo assim?' : `${n} tipos de letra incorporados ainda não lhe chegaram, por isso a sua cópia mostrará o texto em tipos de letra alternativos. Manter mesmo assim?`,
     paused: 'Edição em pausa',
     pausedHint: 'Uma alteração vinda da sessão não pode ser mostrada aqui e, se continuar a escrever, poderia substituí-la, por isso a edição está em pausa. Retoma sozinha assim que o documento puder voltar a ser mostrado.',
     dropped: 'Não foi possível manter parte do que acabou de escrever: outra pessoa alterou esse mesmo sítio ao mesmo tempo.',

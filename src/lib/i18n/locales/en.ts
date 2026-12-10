@@ -431,6 +431,7 @@ const en = {
     picturesLoading: 'Pictures are still loading…',
     stillServing: (n: number) => n === 1 ? 'Someone is still loading a picture from you. If you leave now, they may not get it. Leave anyway?' : `Others are still loading ${n} pictures from you. If you leave now, they may not get them. Leave anyway?`,
     keepLacking: (n: number) => n === 1 ? 'One picture has not reached you yet, so your copy would show a gray box in its place. Keep it anyway?' : `${n} pictures have not reached you yet, so your copy would show gray boxes in their place. Keep it anyway?`,
+    keepLackingFonts: (n: number) => n === 1 ? 'One embedded font has not reached you yet, so your copy would show its text in a substitute font. Keep it anyway?' : `${n} embedded fonts have not reached you yet, so your copy would show their text in substitute fonts. Keep it anyway?`,
     paused: 'Editing paused',
     pausedHint: 'A change from the session cannot be shown here, and typing now could overwrite it, so editing is paused. It carries on by itself as soon as the document can be shown again.',
     dropped: 'Part of what you just typed could not be kept: someone else changed that spot at the same time.',
