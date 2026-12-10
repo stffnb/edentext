@@ -9,6 +9,7 @@ import { RECORDING } from './extensions/trackChanges';
 import { wordLists, wordPictures } from './wordPaste';
 import { ownStyles } from '../export/textExport';
 import { normalizeColor } from '../utils/color';
+import { namesStoredKey, storedImagesOf } from '../storage/imageStore';
 
 const LOCAL_IMAGE_SRC = /^(?:data:|idb:)/i;
 
@@ -213,6 +214,30 @@ export function withoutPictureSquares<T>(value: T, schema: Schema, orphans = fal
     return tr.doc.toJSON();
   };
   return walk(value) as T;
+}
+
+/**
+ * A copy or cut naming pictures by their image-store key, as a zone opened while start-up
+ * was still reading them back does, goes to the clipboard with the stored pictures in their
+ * place. The HTML part is a promise, so the write starts inside the gesture, as WebKit
+ * requires. Outside a session only: a session's keys wait for theirs (`collab/pictures.ts`).
+ */
+export function clipStoredPictures(view: EditorView, e: Event, cut: boolean): boolean {
+  const slice = view.state.selection.content();
+  // Node by node, so a large copy with no key (nearly every one) costs no JSON.
+  let keyed = false;
+  slice.content.descendants((n) => { keyed ||= namesStoredKey(n.attrs); return !keyed; });
+  if (!keyed || typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) return false;
+  const json = slice.toJSON();
+  const { schema } = view.state, { text } = view.serializeForClipboard(slice);
+  const html = storedImagesOf(json).then(({ put }) =>
+    new Blob([view.serializeForClipboard(Slice.fromJSON(schema, put(json))).dom.innerHTML], { type: 'text/html' }));
+  try {
+    navigator.clipboard.write([new ClipboardItem({ 'text/html': html, 'text/plain': new Blob([text], { type: 'text/plain' }) })]).catch(() => {});
+  } catch { return false; }
+  e.preventDefault();
+  if (cut && view.editable) view.dispatch(view.state.tr.deleteSelection().scrollIntoView().setMeta('uiEvent', 'cut'));
+  return true;
 }
 
 /** A copy leaves the editor without grey squares: each is its alt text, else nothing. */

@@ -257,6 +257,31 @@ export function picturesNaming(value: unknown, keys: ReadonlySet<string>): { pic
   return { pictures: owners.size, named };
 }
 
+/** Whether `value` names a picture by an image-store key: outside a session only, whose keys are its own. */
+export function namesStoredKey(value: unknown): boolean {
+  if (wanted) return false;
+  let found = false;
+  mapSrcs(value, (src) => { found ||= src.startsWith(IDB_SRC); return src; });
+  return found;
+}
+
+/**
+ * Takes every key left in serialized HTML out (`root`, a copy's or drag's): a key means
+ * something to this app alone. An attribute that is one goes, one holding JSON (a chart's
+ * parts, a text box's content) keeps its pictures' places empty; the picture shows its alt text.
+ */
+export function dropKeysIn(root: ParentNode): void {
+  for (const el of Array.from(root.querySelectorAll('*'))) {
+    for (const { name, value } of Array.from(el.attributes)) {
+      if (!value.includes(IDB_SRC)) continue;
+      if (value.startsWith(IDB_SRC)) { el.removeAttribute(name); continue; }
+      try {
+        el.setAttribute(name, JSON.stringify(mapSrcs(JSON.parse(value), (src) => (src.startsWith(IDB_SRC) ? '' : src))));
+      } catch { /* not JSON: text that merely mentions it */ }
+    }
+  }
+}
+
 /** Who shows that something waits for pictures (`untilHeld`). */
 export function showWaitingWith(fn: ((waiting: boolean) => void) | null): void { told = fn; }
 

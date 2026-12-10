@@ -77,12 +77,14 @@ try {
   // A header's picture and a picture watermark load as image-store keys and come back
   // after start-up (slowed here); a save started at once still writes their bytes.
   await ctx.addInitScript(() => {
-    if (!localStorage.getItem('test-slow-idb')) return;
+    const slow = +(localStorage.getItem('test-slow-idb') ?? 0);
+    if (!slow) return;
+    const ms = slow > 1 ? slow : 1500;
     const get = IDBObjectStore.prototype.get;
     IDBObjectStore.prototype.get = function (key) {
       const req = get.call(this, key);
       return new Proxy(req, {
-        set(t, p, v) { t[p] = p === 'onsuccess' ? (e) => setTimeout(() => v.call(t, e), 1500) : v; return true; },
+        set(t, p, v) { t[p] = p === 'onsuccess' ? (e) => setTimeout(() => v.call(t, e), ms) : v; return true; },
         get(t, p) { const v = t[p]; return typeof v === 'function' ? v.bind(t) : v; },
       });
     };
@@ -128,6 +130,24 @@ try {
     `a save started before start-up restored the pictures writes them (${pictures.length} pictures${early.mark ? ', but the restore had already finished' : ''})`);
   check(await c.evaluate(() => document.querySelector('.picture-mark')?.getAttribute('src')?.startsWith('data:image/png')),
     'the picture watermark shows once it is back');
+  // The header opened and copied from before its picture came back: the clipboard gets the
+  // picture, never its key.
+  await c.evaluate(() => localStorage.setItem('test-slow-idb', '6000'));
+  await c.reload({ waitUntil: 'load' });
+  await c.waitForSelector('.tiptap');
+  await c.evaluate(() => {
+    window.__copied = [];
+    navigator.clipboard.write = async (items) => { for (const it of items) if (it.types.includes('text/html')) window.__copied.push(await (await it.getType('text/html')).text()); };
+  });
+  await c.locator('.hf-layer .hf-zone.hf-header:not(.hf-active)').first().dblclick();
+  await c.waitForSelector('.hf-active .tiptap');
+  const keyedZone = await c.evaluate(() => JSON.stringify(document.querySelector('.hf-active .tiptap').editor.getJSON()).includes('idb:'));
+  await c.keyboard.press('ControlOrMeta+a');
+  await c.keyboard.press('ControlOrMeta+c');
+  const copied = await c.waitForFunction(() => window.__copied[0], null, { timeout: 15_000 }).then((h) => h.jsonValue(), () => '');
+  check(keyedZone && copied.includes('data:image/png') && !copied.includes('idb:'),
+    `a header copied while start-up restores its picture puts the picture on the clipboard, not its key (${keyedZone ? 'keyed' : 'already back'}, ${copied.length} chars)`);
+  await c.keyboard.press('Escape');
   await c.evaluate(() => localStorage.removeItem('test-slow-idb'));
 } catch (err) {
   check(false, `tabs run threw: ${err.message ?? err}`);

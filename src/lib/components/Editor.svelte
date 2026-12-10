@@ -30,7 +30,7 @@
   import type { DOMSerializer } from '@tiptap/pm/model';
   import { blockText, headingNumbers } from '../editor/extensions/outline';
   import { catchUpIndexes } from '../editor/extensions/tableOfContents';
-  import { copiedWithoutSquares, dropOrphanPictures, fillPastedPictures, fitPastedSlice, localPastedHtml } from '../editor/paste';
+  import { clipStoredPictures, copiedWithoutSquares, dropOrphanPictures, fillPastedPictures, fitPastedSlice, localPastedHtml } from '../editor/paste';
   import { readClickCaret } from '../editor/clickCaret';
   import { NodeSelection, Selection, TextSelection } from '@tiptap/pm/state';
   import { FrameSelection } from '../editor/frameSelection';
@@ -1695,7 +1695,9 @@ import type { PageVAlign } from '../storage/pageVAlign';
             for (const f of files) insertImageFile(f, at?.pos ?? null);
             return true;
           },
-          copy: (view) => { copyPictureBitmap(view); return false; },
+          // A picture still named by its image-store key goes as the store's picture.
+          copy: (view, e) => { if (clipStoredPictures(view, e, false)) return true; copyPictureBitmap(view); return false; },
+          cut: (view, e) => clipStoredPictures(view, e, true),
           paste: (view, event) => {
             const e = event as ClipboardEvent;
             // Word processors add a picture of copied text; the text itself wins, and our own

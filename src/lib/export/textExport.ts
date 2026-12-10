@@ -5,6 +5,7 @@
 import { DOMSerializer, Fragment, type Mark, type Node as PMNode } from '@tiptap/pm/model';
 import { defaultBulletChar } from '../utils/bulletListTypes';
 import { effectiveOrderedDef, formatOrdinal, listStart } from '../utils/orderedListTypes';
+import { dropKeysIn } from '../storage/imageStore';
 
 const isList = (n: PMNode) => n.type.name === 'bulletList' || n.type.name === 'orderedList';
 const isCell = (n: PMNode) => n.type.name === 'tableCell' || n.type.name === 'tableHeader';
@@ -458,7 +459,8 @@ ${host.innerHTML}
 }
 
 /** The clipboard's serializer: `base`'s HTML made self-contained for other applications,
- *  as `page` shows it, its own styles kept for a paste back here. */
+ *  as `page` shows it, its own styles kept for a paste back here. A picture still named by
+ *  its key (one neither the image store nor the session could fill) leaves without it. */
 export function selfContainedSerializer(base: DOMSerializer, page: () => HTMLElement | null): DOMSerializer {
   const serializer = new DOMSerializer(base.nodes, base.marks);
   const serialize = serializer.serializeFragment.bind(serializer);
@@ -466,6 +468,7 @@ export function selfContainedSerializer(base: DOMSerializer, page: () => HTMLEle
     const out = serialize(fragment, options, target as HTMLElement);
     const root = page();
     if (root) selfContained(out, pageLook(root), true);
+    dropKeysIn(out as ParentNode);
     return out;
   }) as DOMSerializer['serializeFragment'];
   return serializer;

@@ -279,3 +279,51 @@ describe('a session\'s picture bullet', () => {
     editor.destroy();
   });
 });
+
+// A zone opened while start-up still reads its pictures back holds them as image-store keys:
+// a copy or drag of it gets the stored pictures, and no key ever reaches the clipboard.
+describe('a copy of stored pictures', () => {
+  it('goes with the stored picture and never with a key', async () => {
+    const idb = fakeIndexedDb();
+    vi.stubGlobal('indexedDB', { open: idb.open });
+    const { Editor } = await import('@tiptap/core');
+    const { extensions } = await import('../../src/lib/editor/extensions');
+    const { boxClipboardSerializer } = await import('../../src/lib/editor/extensions/textBox');
+    const { selfContainedSerializer } = await import('../../src/lib/export/textExport');
+    const { clipStoredPictures } = await import('../../src/lib/editor/paste');
+    const src = big('Z'), lost = `${IDB_SRC}gone1`;
+    const { json, blobs } = stashImages(doc(para({ type: 'text', text: 'Zone ' }, img(src), img(lost))));
+    await putImages(blobs);
+    const element = document.createElement('div');
+    let editor: InstanceType<typeof Editor>;
+    const serializer = { serializeFragment: (...a: any[]) => (selfContainedSerializer as any)(boxClipboardSerializer(editor.schema), () => element).serializeFragment(...a) };
+    editor = new Editor({ extensions, element, content: json, editorProps: { clipboardSerializer: serializer as any } });
+    editor.commands.selectAll();
+    // The serializer alone (a drag, a browser without ClipboardItem): no key, the text kept.
+    const plain = editor.view.serializeForClipboard(editor.state.selection.content()).dom.innerHTML;
+    expect(plain).not.toContain(IDB_SRC);
+    expect(plain).toContain('Zone');
+    // A copy: the stored picture in place of its key, the one the store lost without one.
+    const writes: any[] = [];
+    vi.stubGlobal('ClipboardItem', class { constructor(public parts: Record<string, Blob | Promise<Blob>>) {} });
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { write: async (items: any[]) => { writes.push(items[0].parts); } } });
+    const e = new Event('copy', { cancelable: true });
+    expect(clipStoredPictures(editor.view, e, false)).toBe(true);
+    expect(e.defaultPrevented).toBe(true);
+    const html = await (await writes[0]['text/html']).text();
+    expect(html).toContain(src);
+    expect(html).not.toContain(IDB_SRC);
+    // Nothing keyed, the event's own copy stands.
+    editor.commands.setContent(doc(para({ type: 'text', text: 'plain' })));
+    editor.commands.selectAll();
+    expect(clipStoredPictures(editor.view, new Event('copy'), false)).toBe(false);
+    // In a session a key is the session's, which waits for its picture there.
+    editor.commands.setContent(json);
+    editor.commands.selectAll();
+    fetchImagesWith(() => {});
+    expect(clipStoredPictures(editor.view, new Event('copy'), false)).toBe(false);
+    fetchImagesWith(null);
+    editor.destroy();
+    vi.unstubAllGlobals();
+  });
+});
