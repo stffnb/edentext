@@ -1,6 +1,7 @@
 import type { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { NodeSelection, TextSelection, type Transaction } from '@tiptap/pm/state';
+import { NodeSelection, TextSelection } from '@tiptap/pm/state';
+import { EDITING } from './extensions/trackChanges';
 import { COVER_BOOKMARK, buildCover, type CoverDesign, type CoverGeometry } from '../templates/coverPages';
 
 // A cover page is the run of top-level blocks before the first page break, one of
@@ -36,35 +37,26 @@ export function hasCoverPage(doc: PMNode): boolean {
   return coverEnd(doc) !== null;
 }
 
-// The old cover out; the block it stood before keeps its break unless `keepBreak` is off.
-function dropCover(tr: Transaction, keepBreak: boolean): void {
-  const end = coverEnd(tr.doc);
-  if (end === null) return;
-  tr.delete(0, end);
-  const first = tr.doc.firstChild;
-  if (keepBreak || !first || !breaks(first)) return;
-  // The empty paragraph that carried the break for a block that cannot (insertCoverPage) goes with it.
-  const next = tr.doc.maybeChild(1);
-  if (first.type.name === 'paragraph' && !first.content.size && next && !('breakBefore' in next.attrs)) tr.delete(0, first.nodeSize);
-  else tr.setNodeMarkup(0, undefined, { ...first.attrs, breakBefore: null });
+// A block's page break set or cleared in a transaction of its own: recording keeps a block
+// attribute as a format change, which the replay of a replacement would drop.
+function setBreak(editor: Editor, pos: number, value: 'page' | null): void {
+  const node = editor.state.doc.nodeAt(pos);
+  if (node) editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, breakBefore: value }));
 }
 
 /** Puts a design at the document's start, followed by a page break, in place of an earlier cover. */
 export function insertCoverPage(editor: Editor | null, design: CoverDesign, geometry?: CoverGeometry): boolean {
   if (!editor) return false;
+  const old = coverEnd(editor.state.doc) ?? 0;
+  const body = editor.state.doc.nodeAt(old);
+  const carries = !!body && 'breakBefore' in body.attrs;
+  if (body && carries && !breaks(body)) setBreak(editor, old, 'page');
   const { state } = editor;
-  const tr = state.tr;
-  dropCover(tr, true);
+  const tr = state.tr.delete(0, old);
   const blocks = buildCover(design, geometry).map((json) => state.schema.nodeFromJSON(json));
-  const first = tr.doc.firstChild;
   const size = blocks.reduce((s, b) => s + b.nodeSize, 0);
-  if (first && 'breakBefore' in first.attrs) {
-    if (!breaks(first)) tr.setNodeMarkup(0, undefined, { ...first.attrs, breakBefore: 'page' });
-    tr.insert(0, blocks);
-  } else {
-    // A block that cannot carry a break (a list, a columns section) gets a paragraph that does.
-    tr.insert(0, [...blocks, state.schema.nodes.paragraph.create({ breakBefore: 'page' })]);
-  }
+  // A block that cannot carry a break (a list, a columns section) gets a paragraph that does.
+  tr.insert(0, carries || !body ? blocks : [...blocks, state.schema.nodes.paragraph.create({ breakBefore: 'page' })]);
   // The title's placeholder selected, so typing fills it; else the caret after the cover.
   let target: number | null = null;
   tr.doc.nodesBetween(0, size, (n, pos) => {
@@ -72,18 +64,25 @@ export function insertCoverPage(editor: Editor | null, design: CoverDesign, geom
     return target === null;
   });
   tr.setSelection(target !== null ? NodeSelection.create(tr.doc, target) : TextSelection.near(tr.doc.resolve(size + 1)));
-  editor.view.dispatch(tr.scrollIntoView());
+  // Every step is the user's: recorded, the old cover is struck and the new one inserted.
+  editor.view.dispatch(tr.setMeta(EDITING, true).scrollIntoView());
   editor.view.focus();
   return true;
 }
 
 /** Takes the cover and the break after it out. */
 export function removeCoverPage(editor: Editor | null): boolean {
-  if (!editor || !hasCoverPage(editor.state.doc)) return false;
-  const tr = editor.state.tr;
-  dropCover(tr, false);
+  const end = editor ? coverEnd(editor.state.doc) : null;
+  if (!editor || end === null) return false;
+  const first = editor.state.doc.nodeAt(end);
+  const next = first && editor.state.doc.nodeAt(end + first.nodeSize);
+  let to = end;
+  // The empty paragraph that carried the break for a block that cannot (insertCoverPage) goes with it.
+  if (first && first.type.name === 'paragraph' && !first.content.size && breaks(first) && next && !('breakBefore' in next.attrs)) to += first.nodeSize;
+  else if (first && breaks(first)) setBreak(editor, end, null);
+  const tr = editor.state.tr.delete(0, to);
   tr.setSelection(TextSelection.atStart(tr.doc));
-  editor.view.dispatch(tr.scrollIntoView());
+  editor.view.dispatch(tr.setMeta(EDITING, true).scrollIntoView());
   editor.view.focus();
   return true;
 }

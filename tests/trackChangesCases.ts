@@ -3,9 +3,14 @@ import { Editor } from '@tiptap/core';
 import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import { CellSelection, deleteCellSelection } from '@tiptap/pm/tables';
 import { extensions } from '../src/lib/editor/extensions';
+import { insertCoverPage, removeCoverPage } from '../src/lib/editor/coverPage';
+import { buildCover } from '../src/lib/templates/coverPages';
 
 // jsdom has none, and a text box's view observes its size.
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
+// Scrolling a selection into view measures a range, which jsdom cannot.
+Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
+Range.prototype.getBoundingClientRect ??= () => ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0 }) as DOMRect;
 
 type Act = (e: Editor) => unknown;
 
@@ -14,7 +19,9 @@ const settled = async () => { for (let i = 0; i < 4; i++) await Promise.resolve(
 export function open(content: unknown) {
   const element = document.createElement('div');
   document.body.appendChild(element);
-  return new Editor({ element, extensions, content: content as string });
+  // A case's start is HTML, or JSON where HTML cannot say it (a cover page's bookmark)
+  const start = typeof content === 'string' && content.startsWith('{') ? JSON.parse(content) : content;
+  return new Editor({ element, extensions, content: start as string });
 }
 
 export const select = (e: Editor, from: number, to = from) =>
@@ -153,6 +160,9 @@ export const LIST_CASES: [string, string, Act[]][] = [
   ['another numbering', ITEMS.replace(/ul>/g, 'ol>'), ranged(4, 4, (e) => e.commands.setOrderedListType('lower-alpha'))],
 ];
 
+// A document opening with a cover page (Insert ▸ Cover Page).
+const COVERED = JSON.stringify({ type: 'doc', content: [...buildCover('classic'),
+  { type: 'paragraph', attrs: { breakBefore: 'page' }, content: [{ type: 'text', text: 'body' }] }, { type: 'paragraph', content: [{ type: 'text', text: 'more' }] }] });
 const CHAPTERS = '<h1>A</h1><p>aa</p><h1>B</h1><p>bb</p><h1>C</h1><p>cc</p>';
 // A drop deletes the selection and puts it down elsewhere, as ProseMirror does.
 const drop = (from: number, to: number, at: number): Act => (e) => {
@@ -200,6 +210,13 @@ export const CASES: [string, string, Act[]][] = [
   ['a chapter deleted in the navigator', CHAPTERS, [(e) => e.commands.deleteChapter(7)]],
   ['the last chapter deleted in the navigator', CHAPTERS, [(e) => e.commands.deleteChapter(14)]],
   ['three paragraphs', THREE, del(2, 15)],
+  // document assembly: a cover page in, replaced and out; fields over variables and the data source
+  ['a cover page inserted', LIST, [(e) => insertCoverPage(e, 'classic')]],
+  ['a cover page replaced', COVERED, [(e) => insertCoverPage(e, 'sidebar')]],
+  ['a cover page removed', COVERED, [(e) => removeCoverPage(e)]],
+  ['a merge field, a variable and conditional text inserted', THREE, [(e) => select(e, 3), (e) => e.commands.insertMergeField('Name'),
+    (e) => e.commands.insertVariableField('firma'), (e) => e.commands.insertConditionalText({ condition: 'firma == "x"', then: 'a', else: 'b' })]],
+  ['a paragraph hidden by a condition', THREE, [(e) => select(e, 9), (e) => e.commands.setHiddenParagraph('firma == "x"')]],
   ['Backspace at a block start', THREE, [(e) => select(e, 7), (e) => e.commands.joinBackward()]],
   ['Delete at a block end', THREE, [(e) => select(e, 5), (e) => e.commands.joinForward()]],
   ['Enter inside a paragraph', THREE, enter(3)],

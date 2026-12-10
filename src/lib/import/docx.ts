@@ -2513,7 +2513,9 @@ function sdtControl(sdt: Element): Record<string, unknown> | null {
   if (!kind) return null;
   const content = fc(sdt, 'sdtContent');
   if (content && Array.from(content.getElementsByTagName('*')).some((e) => SDT_NOT_PLAIN.has(e.localName))) return null;
-  const shown = content ? Array.from(content.getElementsByTagNameNS(W, 't')).map((t) => t.textContent ?? '').join('') : '';
+  // A control recorded as deleted holds its text as w:delText.
+  const shown = content ? Array.from(content.getElementsByTagNameNS(W, '*')).filter((t) => t.localName === 't' || t.localName === 'delText')
+    .map((t) => t.textContent ?? '').join('') : '';
   const wv = (el: Element | null | undefined, name = 'val') => el?.getAttributeNS(W, name) ?? '';
   const placeholder = !!fc(pr, 'showingPlcHdr');
   const attrs: Record<string, unknown> = { kind, alias: wv(fc(pr, 'alias')), tag: wv(fc(pr, 'tag')) };
