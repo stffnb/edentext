@@ -425,6 +425,7 @@ const it: Messages = {
     },
     peers: (n: number) => n === 1 ? 'Un\'altra persona presente' : `${n} altre persone presenti`,
     missing: (n: number) => n === 1 ? 'Non è stato possibile recuperare un\'immagine: chi l\'aveva se n\'è andato. Resta un riquadro grigio finché non entra qualcuno che ce l\'ha.' : `Non è stato possibile recuperare ${n} immagini: chi le aveva se n'è andato. Restano riquadri grigi finché non entra qualcuno che le ha.`,
+    missingFonts: (n: number) => n === 1 ? 'Non è stato possibile recuperare un carattere incorporato: chi l\'aveva se n\'è andato. Il testo resta in un carattere sostitutivo finché non entra qualcuno che ce l\'ha.' : `Non è stato possibile recuperare ${n} caratteri incorporati: chi li aveva se n'è andato. Il testo resta in caratteri sostitutivi finché non entra qualcuno che li ha.`,
     picturesPending: 'Alcune immagini non ti sono ancora arrivate e mancherebbero nel file. Riprova appena compaiono.',
     picturesLoading: 'Le immagini sono ancora in caricamento…',
     stillServing: (n: number) => n === 1 ? 'Qualcuno sta ancora caricando un’immagine da te. Se esci ora, potrebbe non riceverla. Uscire comunque?' : `Altri stanno ancora caricando ${n} immagini da te. Se esci ora, potrebbero non riceverle. Uscire comunque?`,

@@ -246,6 +246,17 @@ export function lackedKeys(value: unknown): string[] {
   return [...keys];
 }
 
+/** How many pictures (nodes, `withHeldImages`) in `value` name one of `keys`, and which keys they name. */
+export function picturesNaming(value: unknown, keys: ReadonlySet<string>): { pictures: number; named: Set<string> } {
+  const owners = new Set<object>(), named = new Set<string>();
+  mapBlobs(value, (src, owner) => {
+    const key = src.startsWith(IDB_SRC) ? src.slice(IDB_SRC.length) : '';
+    if (keys.has(key)) { owners.add(owner); named.add(key); }
+    return src;
+  });
+  return { pictures: owners.size, named };
+}
+
 /** Who shows that something waits for pictures (`untilHeld`). */
 export function showWaitingWith(fn: ((waiting: boolean) => void) | null): void { told = fn; }
 

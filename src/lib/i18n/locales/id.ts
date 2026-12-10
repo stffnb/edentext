@@ -425,6 +425,7 @@ const id: Messages = {
     },
     peers: (n) => `${n} orang lain di sini`,
     missing: (n) => n === 1 ? 'Satu gambar tidak dapat diambil: orang yang memilikinya sudah keluar. Gambar ditampilkan sebagai kotak abu-abu sampai ada yang bergabung dengan gambar itu.' : `${n} gambar tidak dapat diambil: orang yang memilikinya sudah keluar. Gambar-gambar itu ditampilkan sebagai kotak abu-abu sampai ada yang bergabung dengan gambar tersebut.`,
+    missingFonts: (n) => n === 1 ? 'Satu font tersemat tidak dapat diambil: orang yang memilikinya sudah keluar. Teksnya ditampilkan dengan font pengganti sampai ada yang bergabung dengan font itu.' : `${n} font tersemat tidak dapat diambil: orang yang memilikinya sudah keluar. Teksnya ditampilkan dengan font pengganti sampai ada yang bergabung dengan font tersebut.`,
     picturesPending: 'Beberapa gambar belum sampai kepada Anda, sehingga tidak akan ada di dalam file. Coba lagi setelah gambar muncul.',
     picturesLoading: 'Gambar masih dimuat…',
     stillServing: (n) => n === 1 ? 'Seseorang masih memuat gambar dari Anda. Jika Anda keluar sekarang, gambar itu mungkin tidak sampai. Tetap keluar?' : `Peserta lain masih memuat ${n} gambar dari Anda. Jika Anda keluar sekarang, gambar-gambar itu mungkin tidak sampai. Tetap keluar?`,

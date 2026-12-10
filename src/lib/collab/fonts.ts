@@ -17,8 +17,12 @@ export const fontRecords = (fonts: EmbeddedFont[]): FontRecord[] =>
 const keyIn = (r: FontRecord) => (r.src.startsWith(IDB_SRC) ? r.src.slice(IDB_SRC.length) : imageKey(r.src));
 const dataOf = (r: FontRecord) => (r.src.startsWith(IDB_SRC) ? heldImage(r.src.slice(IDB_SRC.length)) : r.src);
 
-// The keys of the fonts this client still waits for, which a save waits for as for pictures.
+// The keys of the fonts this client still waits for, which a save waits for as for pictures,
+// and of all the session's fonts, which a missing one is counted apart from the pictures by.
 let lacking = new Set<string>();
+let named = new Set<string>();
+/** The session's fonts as keys (`meta.fonts`). */
+export const fontKeys = (): ReadonlySet<string> => named;
 /** The fonts a joiner has not got yet, as session keys (`untilHeld`). */
 export const lackedFontKeys = (): string[] => [...lacking];
 
@@ -38,9 +42,10 @@ export function awaitFonts(records: FontRecord[], take: (fonts: EmbeddedFont[]) 
     const data = Uint8Array.from(atob(src.slice(src.indexOf(',') + 1)), (c) => c.charCodeAt(0));
     return [{ family: r.family, weight: r.weight, style: r.style, data }];
   });
+  named = new Set(records.map(keyIn).filter((k): k is string => !!k));
   lacking = new Set(records.filter((r) => !dataOf(r)).map(keyIn).filter((k): k is string => !!k));
   // Asked before the pictures: the root's box is in view, so a font comes first.
   const offs = [...lacking].map((key) => awaitImage(key, () => { lacking.delete(key); take(held()); }, document.documentElement));
   if (lacking.size < records.length) take(held());
-  stop = () => { for (const off of offs) off(); lacking = new Set(); stop = () => {}; };
+  stop = () => { for (const off of offs) off(); lacking = new Set(); named = new Set(); stop = () => {}; };
 }

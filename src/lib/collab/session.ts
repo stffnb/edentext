@@ -7,11 +7,11 @@ import { attachYjsUndo, type StoreCodec, type YjsUndo } from '../editor/undoYjs'
 import { openChannel, type ChannelStatus } from './channel';
 import { newKey, opened, roomId, sessionLink, signed, viewLink, writeKeys, type SessionKeys } from './key';
 import { pictureStore } from './pictureStore';
-import { awaitFonts, fontRecords, stopAwaitingFonts, type FontRecord } from './fonts';
+import { awaitFonts, fontKeys, fontRecords, stopAwaitingFonts, type FontRecord } from './fonts';
 import type { EmbeddedFont } from '../fonts/embeddedFonts';
 import { readOnlyFilter, readingKey, setReading } from './reading.svelte';
 import { shareZones } from './zones.svelte';
-import { HAS, PICTURE, WANT, keyPictures, picturesKey, sessionPictures, unkeyPictures } from './pictures';
+import { HAS, PICTURE, WANT, keyPictures, lacking, picturesKey, sessionPictures, unkeyPictures } from './pictures';
 import { IDB_SRC } from '../storage/imageStore';
 import { dropOrphanPictures, pasteOwner, pastersWith } from '../editor/paste';
 import { cleanColor, shownName } from './names';
@@ -95,14 +95,16 @@ const GREY = '#808080';
 export type ChatIn = { from: number; name: string; color: string; reading: boolean; text: string };
 
 /**
- * `missing`: pictures no one here could send, shown as grey boxes. `paused`: the shared doc
- * does not fit this editor, which neither edits nor writes until an update fits again.
+ * `missing`: pictures no one here could send, shown as grey boxes, each once however many of
+ * its keys it lacks; `missingFonts`: embedded fonts so, whose text shows in a fallback face.
+ * `paused`: the shared doc does not fit this editor, which neither edits nor writes until an
+ * update fits again.
  * `dropped`: held edits that no longer fitted and went, counted for a notice. `reading`: this
  * tab only reads along; `link` is then the read link too. `peers` are the writers.
  */
 export type SessionView = {
   status: SessionStatus; peers: Peer[]; readers: Reader[]; link: string; viewLink: string; reading: boolean;
-  keeps: boolean; kept: boolean; missing: number; paused: boolean; dropped: number;
+  keeps: boolean; kept: boolean; missing: number; missingFonts: number; paused: boolean; dropped: number;
 };
 
 /** What the session needs from the app. */
@@ -236,10 +238,11 @@ function connect(editor: Editor, keys: SessionKeys, host: SessionHost, ydoc: Y.D
     .map(([id, s]) => ({ id, peer: s.peer, name: shownName(s.user.name, s.peer), color: cleanColor(s.user.color) ?? GREY, since: Number(s.user.since) || 0, keeps: s.keeps === true }));
   const readers = new Map<number, Reader>();
   const changed = () => {
-    const all = peers();
+    const short = pictures.short();
+    const all = peers(), lacks = short.length ? lacking(short, fontKeys(), editor.state.doc, () => ydoc.getMap('state').toJSON()) : { pictures: 0, fonts: 0 };
     host.onChange({
       status, peers: all, readers: [...readers.values()], link, viewLink: view, reading,
-      keeps, kept: keeps || all.some((p) => p.keeps), missing: pictures.missing(), paused, dropped,
+      keeps, kept: keeps || all.some((p) => p.keeps), missing: lacks.pictures, missingFonts: lacks.fonts, paused, dropped,
     });
   };
   // Waiting turns into `empty` after EMPTY_MS and stays so until someone comes.

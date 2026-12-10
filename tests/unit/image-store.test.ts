@@ -129,7 +129,7 @@ describe('stashImages', () => {
 
   // A session's embedded fonts go by key as pictures do: a joiner waits for them, a save too.
   it('sends a session\'s fonts by key and hands each over as it arrives', async () => {
-    const { fontRecords, awaitFonts, lackedFontKeys, stopAwaitingFonts } = await import('../../src/lib/collab/fonts');
+    const { fontRecords, awaitFonts, fontKeys, lackedFontKeys, stopAwaitingFonts } = await import('../../src/lib/collab/fonts');
     const face = (n: number) => ({ family: 'Kept', weight: 'normal' as const, style: n ? 'italic' as const : 'normal' as const, data: new Uint8Array(6000).fill(n + 1) });
     const records = fontRecords([face(0), face(1)]);
     const keyed = mapSrcs(records, (v) => (imageKey(v) ? IDB_SRC + imageKey(v) : v)) as typeof records;
@@ -145,7 +145,10 @@ describe('stashImages', () => {
     holdImage(keyed[0].src.slice(IDB_SRC.length), records[0].src);
     expect(got).toEqual([[2], [1, 2]]);
     expect(lackedFontKeys()).toEqual([]);
+    // Still the session's fonts, which a missing one is counted apart from the pictures by.
+    expect([...fontKeys()].sort()).toEqual(keyed.map((r) => r.src.slice(IDB_SRC.length)).sort());
     stopAwaitingFonts();
+    expect(fontKeys().size).toBe(0);
     fetchImagesWith(null);
   });
 
@@ -170,6 +173,17 @@ describe('stashImages', () => {
     fetchImagesWith(() => {});
     expect(withHeldImages(gone).missing).toBe(3);
     fetchImagesWith(null);
+    // So does a session's view of the keys nobody could send, a font apart and in its own words.
+    const { getSchema } = await import('@tiptap/core');
+    const { extensions } = await import('../../src/lib/editor/extensions');
+    const { lacking } = await import('../../src/lib/collab/pictures');
+    const body = getSchema(extensions).nodeFromJSON(gone);
+    const zone = { header: doc(para(img(`${IDB_SRC}g7`))) };
+    expect(lacking(['a1', 'b2', 'c3', 'd4', 'e5'], new Set(), body, () => zone)).toEqual({ pictures: 2, fonts: 0 });
+    expect(lacking(['a1', 'b2', 'g7', 'font1'], new Set(['font1']), body, () => zone)).toEqual({ pictures: 2, fonts: 1 });
+    expect(lacking(['font1'], new Set(['font1']), body, () => zone)).toEqual({ pictures: 0, fonts: 1 });
+    // A key named nowhere still counts, once.
+    expect(lacking(['f6', 'zz'], new Set(), body, () => zone)).toEqual({ pictures: 2, fonts: 0 });
   });
 
   // A store's value (a zone, the watermark) is written at once, then again naming its new

@@ -437,6 +437,7 @@ const pl: Messages = {
     },
     peers: (n: number) => `Oprócz ciebie: ${n} ${plural(n, 'osoba', 'osoby', 'osób')}`,
     missing: (n: number) => n === 1 ? 'Nie udało się pobrać jednego obrazu: osoba, która go miała, opuściła sesję. Dopóki nie dołączy ktoś, kto go ma, w jego miejscu widać szare pole.' : `Nie udało się pobrać ${n} obrazów: osoby, które je miały, opuściły sesję. Dopóki nie dołączy ktoś, kto je ma, w ich miejscu widać szare pola.`,
+    missingFonts: (n: number) => n === 1 ? 'Nie udało się pobrać jednej osadzonej czcionki: osoba, która ją miała, opuściła sesję. Dopóki nie dołączy ktoś, kto ją ma, tekst jest wyświetlany czcionką zastępczą.' : `Nie udało się pobrać osadzonych czcionek (${n}): osoby, które je miały, opuściły sesję. Dopóki nie dołączy ktoś, kto je ma, tekst jest wyświetlany czcionkami zastępczymi.`,
     picturesPending: 'Niektóre obrazy jeszcze do ciebie nie dotarły, więc zabrakłoby ich w pliku. Spróbuj ponownie, gdy się pojawią.',
     picturesLoading: 'Trwa ładowanie obrazów…',
     stillServing: (n: number) => n === 1 ? 'Ktoś jeszcze pobiera od ciebie obraz. Jeśli teraz wyjdziesz, może go nie otrzymać. Czy mimo to opuścić sesję?' : `Inni jeszcze pobierają od ciebie ${n} ${plural(n, 'obraz', 'obrazy', 'obrazów')}. Jeśli teraz wyjdziesz, mogą ich nie otrzymać. Czy mimo to opuścić sesję?`,

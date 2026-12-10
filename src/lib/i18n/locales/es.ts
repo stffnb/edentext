@@ -425,6 +425,7 @@ const es: Messages = {
     },
     peers: (n: number) => `${n} persona${n === 1 ? '' : 's'} más`,
     missing: (n: number) => n === 1 ? 'No se ha podido obtener una imagen: quien la tenía se ha ido. Se verá como un recuadro gris hasta que se una alguien que la tenga.' : `No se han podido obtener ${n} imágenes: quien las tenía se ha ido. Se verán como recuadros grises hasta que se una alguien que las tenga.`,
+    missingFonts: (n: number) => n === 1 ? 'No se ha podido obtener un tipo de letra incrustado: quien lo tenía se ha ido. Su texto se verá con otro tipo de letra hasta que se una alguien que lo tenga.' : `No se han podido obtener ${n} tipos de letra incrustados: quien los tenía se ha ido. Su texto se verá con otros tipos de letra hasta que se una alguien que los tenga.`,
     picturesPending: 'Algunas imágenes aún no le han llegado y faltarían en el archivo. Vuelva a intentarlo cuando aparezcan.',
     picturesLoading: 'Las imágenes aún se están cargando…',
     stillServing: (n: number) => n === 1 ? 'Alguien aún está cargando una imagen suya. Si se va ahora, puede que no le llegue. ¿Salir de todos modos?' : `Otros aún están cargando ${n} imágenes suyas. Si se va ahora, puede que no les lleguen. ¿Salir de todos modos?`,

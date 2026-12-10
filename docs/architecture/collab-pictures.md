@@ -11,7 +11,8 @@ converted picture (`original`), a chart's large parts (`object`, each as a data-
 bytes) and a picture bullet's pictures: `mapSrcs` reaches them at any depth, and the
 picture's node view asks for its own. A bullet drawn before its picture came gets it as a
 node decoration. Moving, resizing or undoing it then moves only the key; the bytes travel
-once to each client. "Pictures missing" counts pictures, however many keys each lacks.
+once to each client. "Pictures missing" counts pictures, however many keys each lacks
+(`lacking`, in the body and the stores); a font nobody here has is counted apart, in its own words.
 
 - **Body.** The plugin keys every picture a transaction brings in the same dispatch,
   before the sync plugin writes the fragment. A drag deletes and inserts the node, which

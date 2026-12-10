@@ -137,7 +137,7 @@ export function joinCollab(app: SessionApp, key: string): void {
     if (!editor) return;
     if (cleanName(name)) renameCollab(name);
     const keys = linkKeys(key);
-    if (!keys) view = { status: 'invalid', peers: [], readers: [], link: location.href, viewLink: '', reading: false, keeps: false, kept: true, missing: 0, paused: false, dropped: 0 };
+    if (!keys) view = { status: 'invalid', peers: [], readers: [], link: location.href, viewLink: '', reading: false, keeps: false, kept: true, missing: 0, missingFonts: 0, paused: false, dropped: 0 };
     else {
       bindPresence((session = joinSession(editor, keys, host(app))).awareness);
       // Whoever comes by a link sees the chat once; a narrow window keeps the page instead.

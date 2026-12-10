@@ -29,6 +29,8 @@
     onLeave: (choice: 'keep' | 'discard' | null) => void;
   } = $props();
 
+  // What no one here could send: pictures and fonts, each in its own words.
+  const lacks = (v: SessionView) => [v.missing ? t().collab.missing(v.missing) : '', v.missingFonts ? t().collab.missingFonts(v.missingFonts) : ''].filter(Boolean).join(' ');
   let dialogEl = $state<HTMLDialogElement | null>(null);
   let copied = $state<'edit' | 'view' | null>(null);
   let hadDoc = $state(false);
@@ -143,6 +145,7 @@
       {#if unwritten}<p class="notice" data-notice="unwritten">{t().collab.unwritten}</p>
       {:else if view.status === 'live' && !view.kept}<p class="notice" data-notice="unkept">{t().collab.unkept}</p>{/if}
       {#if view.missing}<p data-missing>{t().collab.missing(view.missing)}</p>{/if}
+      {#if view.missingFonts}<p data-missing-fonts>{t().collab.missingFonts(view.missingFonts)}</p>{/if}
       {#if links.length}
         <div class="links">
           {#each links as l (l.which)}
@@ -192,7 +195,7 @@
 
 {#if notice && view && !open}
   <aside class="collab-notice" role="status" data-notice={notice}>
-    <p>{notice === 'unkept' ? t().collab.unkept : notice === 'unwritten' ? t().collab.unwritten : notice === 'missing' ? t().collab.missing(view.missing) : notice === 'dropped' ? t().collab.dropped : notice === 'loading' ? t().collab.picturesLoading : t().collab.status[notice]}</p>
+    <p>{notice === 'unkept' ? t().collab.unkept : notice === 'unwritten' ? t().collab.unwritten : notice === 'missing' ? lacks(view) : notice === 'dropped' ? t().collab.dropped : notice === 'loading' ? t().collab.picturesLoading : t().collab.status[notice]}</p>
     <div class="actions">
       <button data-cmd="collabDetails" onclick={() => { notice = null; open = true; }}>{t().collab.menu}</button>
       <span class="spacer"></span>

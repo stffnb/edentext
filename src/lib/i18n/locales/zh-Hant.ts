@@ -427,6 +427,7 @@ const zhHant: Messages = {
     },
     peers: (n: number) => `另有 ${n} 人在線`,
     missing: (n: number) => `有 ${n} 張圖片無法取得：擁有它們的人已經離開。在擁有這些圖片的人加入之前，它們會顯示為灰色方框。`,
+    missingFonts: (n: number) => `有 ${n} 個內嵌字型無法取得：擁有它們的人已經離開。在擁有這些字型的人加入之前，相關文字會以替代字型顯示。`,
     picturesPending: '部分圖片尚未傳到您這裡，檔案中會缺少它們。請等圖片顯示後再試一次。',
     picturesLoading: '圖片仍在載入…',
     stillServing: (n: number) => `其他人仍在從您這裡載入 ${n} 張圖片。現在離開，他們可能收不到。仍要離開嗎？`,

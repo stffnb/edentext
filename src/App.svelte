@@ -1954,7 +1954,7 @@
   async function picturesHere(json: TiptapNode): Promise<TiptapNode> {
     await restored();
     const keys = [...lackedKeys([json, exportArgs()]), ...lackedFontKeys()];
-    if (keys.length && !await untilHeld(keys, () => (collabView()?.missing ?? 0) > 0)) throw new Error(t().collab.picturesPending);
+    if (keys.length && !await untilHeld(keys, () => (collabView()?.missing ?? 0) + (collabView()?.missingFonts ?? 0) > 0)) throw new Error(t().collab.picturesPending);
     if (!editor || !holdsPictureSquare(editor.state.doc)) return json;
     collabNotice = 'loading';
     for (const end = Date.now() + 25_000; editor && holdsPictureSquare(editor.state.doc) && Date.now() < end;) await new Promise((ok) => setTimeout(ok, 200));
@@ -2528,10 +2528,10 @@
     const timer = setTimeout(() => { unkeptTold = true; collabNotice = 'unkept'; }, 2000);
     return () => clearTimeout(timer);
   });
-  // So does a picture no one here could send.
+  // So does a picture or font no one here could send.
   let collabMissing = 0;
   $effect(() => {
-    const n = sessionView?.missing ?? 0;
+    const n = (sessionView?.missing ?? 0) + (sessionView?.missingFonts ?? 0);
     if (n > collabMissing) collabNotice = 'missing';
     else if (!n && untrack(() => collabNotice === 'missing')) collabNotice = null;
     collabMissing = n;

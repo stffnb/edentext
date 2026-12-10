@@ -3,7 +3,7 @@ import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/p
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { AttrStep, type Step } from '@tiptap/pm/transform';
-import { IDB_SRC, distanceOf, holdsLargeBlob, fetchImagesWith, heldImage, holdImage, imageKey, lackedKeys, mapSrcs, untilHeld } from '../storage/imageStore';
+import { IDB_SRC, distanceOf, holdsLargeBlob, fetchImagesWith, heldImage, holdImage, imageKey, lackedKeys, mapSrcs, picturesNaming, untilHeld } from '../storage/imageStore';
 import { bytesToBase64 } from '../import/imageFormats';
 import { task } from '../utils/task';
 import type { PictureStore } from './pictureStore';
@@ -85,6 +85,31 @@ function keyed(state: EditorState, fresh?: (key: string) => void): Transaction |
 }
 
 /** Holds the document's pictures; the transaction names them by key, outside the history. */
+// The body's last count: walked once per doc and set of keys, as the view is built often.
+let counted: { doc: PMNode; keys: string; pictures: number; named: Set<string> } | null = null;
+/**
+ * What the keys no one here could send (`short`) stand for: the session's fonts (`fonts`) apart,
+ * and the pictures each once however many of their keys are among them, in `doc` and the
+ * stores' values; a key named nowhere counts as one picture.
+ */
+export function lacking(short: string[], fonts: ReadonlySet<string>, doc: PMNode, stores: () => unknown): { pictures: number; fonts: number } {
+  const rest = new Set(short.filter((k) => !fonts.has(k)));
+  if (!rest.size) return { pictures: 0, fonts: short.length };
+  const keys = [...rest].join();
+  if (counted?.doc !== doc || counted.keys !== keys) {
+    let pictures = 0;
+    const named = new Set<string>();
+    doc.descendants((node) => {
+      const hit = picturesNaming(node.attrs, rest);
+      if (hit.pictures) { pictures++; for (const k of hit.named) named.add(k); }
+    });
+    counted = { doc, keys, pictures, named };
+  }
+  const inStores = picturesNaming(stores(), rest);
+  const nowhere = [...rest].filter((k) => !counted!.named.has(k) && !inStores.named.has(k)).length;
+  return { pictures: counted.pictures + inStores.pictures + nowhere, fonts: short.length - rest.size };
+}
+
 export const keyPictures = (state: EditorState) => keyed(state)?.setMeta('addToHistory', false) ?? null;
 
 /** The held pictures back in place of their keys, outside the history: the session is over. */
@@ -141,8 +166,10 @@ export type Pictures = {
   serving(): number;
   /** Whether a picture is asked of the client `id` now, so a long message may come from it. */
   asking(id: number): boolean;
-  /** Pictures no one here could send, while everyone in the room is known. */
+  /** Keys no one here could send, while everyone in the room is known. */
   missing(): number;
+  /** Those keys (`missing`); a picture may lack several, and a font is one too. */
+  short(): string[];
   /** A store's value (a header, a page decoration) with its large pictures named by key and held; `share` sends new ones to all. */
   pack(value: unknown, share: boolean): unknown;
   /** A store's value with the held pictures back in place of their keys; missing ones are asked for. */
@@ -361,6 +388,7 @@ export function sessionPictures(w: Wire): Pictures {
     serving: () => serving,
     asking: (id) => [...wants.values()].some((x) => x.to === id),
     missing,
+    short: () => (w.unknown() ? [] : [...wants].filter(([, x]) => x.short).map(([key]) => key)),
     pack: (value, share) => mapSrcs(value, (src) => {
       const key = imageKey(src);
       if (!key) return src;

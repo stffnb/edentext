@@ -429,6 +429,7 @@ const fr: Messages = {
     },
     peers: (n: number) => `${n} autre${n === 1 ? '' : 's'} personne${n === 1 ? '' : 's'} présente${n === 1 ? '' : 's'}`,
     missing: (n: number) => n === 1 ? 'Une image n’a pas pu être récupérée : la personne qui l’avait est partie. Elle reste un cadre gris jusqu’à ce que quelqu’un qui l’a se joigne à la session.' : `${n} images n’ont pas pu être récupérées : la personne qui les avait est partie. Elles restent des cadres gris jusqu’à ce que quelqu’un qui les a se joigne à la session.`,
+    missingFonts: (n: number) => n === 1 ? 'Une police incorporée n’a pas pu être récupérée : la personne qui l’avait est partie. Son texte s’affiche dans une police de remplacement jusqu’à ce que quelqu’un qui l’a se joigne à la session.' : `${n} polices incorporées n’ont pas pu être récupérées : la personne qui les avait est partie. Leur texte s’affiche dans des polices de remplacement jusqu’à ce que quelqu’un qui les a se joigne à la session.`,
     picturesPending: 'Certaines images ne vous sont pas encore parvenues et manqueraient dans le fichier. Réessayez dès qu’elles s’affichent.',
     picturesLoading: 'Les images sont encore en cours de chargement…',
     stillServing: (n: number) => n === 1 ? 'Quelqu’un charge encore une image depuis votre poste. Si vous partez maintenant, elle risque de ne pas arriver. Partir quand même ?' : `D’autres chargent encore ${n} images depuis votre poste. Si vous partez maintenant, elles risquent de ne pas arriver. Partir quand même ?`,

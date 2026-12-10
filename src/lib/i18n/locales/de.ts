@@ -425,6 +425,7 @@ const de: Messages = {
     },
     peers: (n: number) => `${n} ${n === 1 ? 'weitere Person' : 'weitere Personen'}`,
     missing: (n: number) => n === 1 ? 'Ein Bild fehlt: Wer es hatte, ist nicht mehr dabei. Bis jemand dazukommt, der es hat, steht dort ein grauer Kasten.' : `${n} Bilder fehlen: Wer sie hatte, ist nicht mehr dabei. Bis jemand dazukommt, der sie hat, stehen dort graue Kästen.`,
+    missingFonts: (n: number) => n === 1 ? 'Eine eingebettete Schriftart fehlt: Wer sie hatte, ist nicht mehr dabei. Bis jemand dazukommt, der sie hat, steht ihr Text in einer Ersatzschrift.' : `${n} eingebettete Schriftarten fehlen: Wer sie hatte, ist nicht mehr dabei. Bis jemand dazukommt, der sie hat, steht ihr Text in Ersatzschriften.`,
     picturesPending: 'Einige Bilder sind noch nicht bei Ihnen angekommen und würden in der Datei fehlen. Bitte erneut versuchen, sobald sie zu sehen sind.',
     picturesLoading: 'Bilder werden noch geladen…',
     stillServing: (n: number) => n === 1 ? 'Jemand lädt noch ein Bild von Ihnen. Wenn Sie jetzt gehen, kommt es dort vielleicht nicht an. Trotzdem gehen?' : `Andere laden noch ${n} Bilder von Ihnen. Wenn Sie jetzt gehen, kommen sie dort vielleicht nicht an. Trotzdem gehen?`,
