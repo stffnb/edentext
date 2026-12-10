@@ -316,17 +316,40 @@ function loControls(node: N, fmt: Fmt, inBox = false): N {
   return node;
 }
 // Writer groups no embedded object: from our ODT a grouped chart is its picture alone and a
-// grouped box keeps a fixed height. Via DOCX WordArt gains the inset LibreOffice gives fontwork.
-function loObjects(node: N, fmt: Fmt, inGroup = false): N {
+// grouped box keeps a fixed height. Via DOCX WordArt gains the inset LibreOffice gives fontwork
+// Via DOCX, too, a chart in a group after another chart confuses LibreOffice (26.2, a bug):
+// its ODT names the group's chart object for an earlier chart as well and leaves another's
+// out, so with any grouped picture the charts compare as their pictures' alt text alone.
+const hasGroupedPicture = (n: N): boolean => (n.type === 'frameGroup' && (n.content ?? []).some((c: N) => c.type === 'image'))
+  || (n.content ?? []).some(hasGroupedPicture);
+function loObjects(node: N, fmt: Fmt, inGroup = false, chartsAsPictures = fmt === 'docx' && hasGroupedPicture(node)): N {
+  if (chartsAsPictures && node.type === 'image' && node.attrs) for (const k of ['chart', 'src', 'object']) delete node.attrs[k];
   if (fmt === 'odt' && inGroup && node.attrs) {
     if (node.type === 'image') for (const k of ['chart', 'alt', 'src', 'object']) delete node.attrs[k];
     if (node.type === 'textBox') delete node.attrs.fixedHeight;
   }
-  if (fmt === 'docx' && node.type === 'textBox' && node.attrs?.textWarp) delete node.attrs.paddingCm;
-  for (const c of node.content ?? []) loObjects(c, fmt, inGroup || node.type === 'frameGroup');
+  if (fmt === 'docx' && node.type === 'textBox' && node.attrs?.textWarp) {
+    delete node.attrs.paddingCm;
+    // and fontwork text, which it never hyphenates, says so
+    for (const p of node.content ?? []) if (p.attrs) delete p.attrs.noHyphenation;
+  }
+  for (const c of node.content ?? []) loObjects(c, fmt, inGroup || node.type === 'frameGroup', chartsAsPictures);
   return node;
 }
-const loContent = (doc: N, fmt: Fmt, marked: Marked) => bareTables(loNoise(loObjects(stripShapeGrowth(stripFontHoist(normalize(unhoist(loControls(fmt === 'docx' ? loSeqChapters(structuredClone(doc)) : structuredClone(doc), fmt))))), fmt), fmt), marked, fmt);
+// What LibreOffice does not read from a DOCX: Word's OpenType features (w14 ligatures,
+// number forms, stylistic sets; it keeps them for DOCX alone, as it does w14 effects) and
+// an INCLUDETEXT field, which stays an unhandled field holding the source's text, no section.
+function loDocxReads(node: N): N {
+  if (node.attrs?.linkSource) delete node.attrs.linkSource;
+  if (node.marks) {
+    for (const m of node.marks) if (m.type === 'textStyle' && m.attrs?.fontFeatures) delete m.attrs.fontFeatures;
+    node.marks = node.marks.filter((m: N) => m.type !== 'textStyle' || Object.values(m.attrs ?? {}).some((v) => v != null));
+    if (!node.marks.length) delete node.marks;
+  }
+  for (const c of node.content ?? []) loDocxReads(c);
+  return node;
+}
+const loContent = (doc: N, fmt: Fmt, marked: Marked) => bareTables(loNoise(loObjects(stripShapeGrowth(stripFontHoist(normalize(unhoist(loControls(fmt === 'docx' ? loSeqChapters(loDocxReads(structuredClone(doc))) : structuredClone(doc), fmt))))), fmt), fmt), marked, fmt);
 
 // The canonical options as LibreOffice hands them back: a chapter field's cached name is
 // recomputed (and via DOCX, a STYLEREF field is not read at all).
