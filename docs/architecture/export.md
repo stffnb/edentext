@@ -38,8 +38,10 @@ Liberation Serif line at 13.3pt instead of the editor's and DOCX's 13.8pt (probe
 was most of the kitchen sink's ODT/DOCX drift in `lo-render-consistency.test.ts`). What that test
 still sees, DOCX against ODT: a block cleared below a top-and-bottom frame +13.9pt (LibreOffice's
 DOCX import always sets `AddVerticalFrameOffsets`, adding the block's space above below the frame;
-the editor and ODT absorb it, probed), shapes and lines -26.5pt, an endnote page +13.6pt, the line
-after a 150% one +6pt, a CJK line +4.8pt (all 2026-11-30, LibreOffice 26.8).
+the editor and ODT absorb it, probed), shapes and lines -26.5pt, a CJK line +4.8pt (2026-11-30,
+LibreOffice 26.8); frames in an as-char `draw:g` hang below the baseline in ODT, and the DOCX import
+drops a chart inside a `wpg` group (2026-12-10). `UseFormerLineSpacing=false` (LibreOffice's own for a
+new file) keeps a 150% line's extra below the text as DOCX does; absent, it merged with the space above.
 
 Sentinels carry editor features that `odf-kit` cannot express through every serializer path.
 Replacement passes restore inline breaks, tabs and collapsible spaces (every space opening a
