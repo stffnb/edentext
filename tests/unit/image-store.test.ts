@@ -223,6 +223,11 @@ describe('a session\'s picture bullet', () => {
     expect(pics.receive(frame, 2)).toBe(true);
     await new Promise((r) => setTimeout(r, 0));
     expect(ul().getAttribute('style')).toContain(`--bullet-image: url("${src}")`);
+    // Given another picture, the list draws that one, not the decoration's.
+    const other = 'data:image/png;base64,AAAA';
+    editor.commands.command(({ tr }) => { tr.setNodeAttribute(0, 'bulletImage', { src: other, width: 9, height: 9 }); return true; });
+    expect(ul().getAttribute('style')).not.toContain(src);
+    expect(ul().getAttribute('style')).toContain(other);
     pics.close();
     editor.destroy();
   });

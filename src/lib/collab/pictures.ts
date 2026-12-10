@@ -52,9 +52,15 @@ function bulletDecos(doc: PMNode, keys: Set<string>, set: DecorationSet): Decora
     if (n.isTextblock) return false;
     const src = (n.attrs.bulletImage as { src?: unknown } | null | undefined)?.src;
     const data = typeof src === 'string' && src.startsWith(IDB_SRC) && keys.has(src.slice(IDB_SRC.length)) && heldImage(src.slice(IDB_SRC.length));
-    if (data) add.push(Decoration.node(pos, pos + n.nodeSize, { style: `--bullet-image: url("${data.replace(/["\\\n]/g, '')}")` }));
+    if (data) add.push(Decoration.node(pos, pos + n.nodeSize, { style: `--bullet-image: url("${data.replace(/["\\\n]/g, '')}")` }, { src }));
   });
   return add.length ? set.add(doc, add) : set;
+}
+// The decorations whose list still names that picture: one given another bullet goes.
+function staleBullets(doc: PMNode, set: DecorationSet): DecorationSet {
+  const stale = set.find(undefined, undefined, (spec) => typeof spec.src === 'string')
+    .filter((d) => (doc.nodeAt(d.from)?.attrs.bulletImage as { src?: unknown } | null | undefined)?.src !== d.spec.src);
+  return stale.length ? set.remove(stale) : set;
 }
 
 // Each attribute `fn` changes put into `tr` at `pos`: a picture's `src` and `original`, a
@@ -290,7 +296,7 @@ export function sessionPictures(w: Wire): Pictures {
       init: () => DecorationSet.empty,
       apply: (tr, set) => {
         const keys = tr.getMeta(picturesKey) as Set<string> | undefined;
-        set = set.map(tr.mapping, tr.doc);
+        if (tr.docChanged && set !== DecorationSet.empty) set = staleBullets(tr.doc, set.map(tr.mapping, tr.doc));
         return keys ? bulletDecos(tr.doc, keys, set) : set;
       },
     },
