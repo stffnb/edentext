@@ -593,6 +593,42 @@ try {
   check(bands === '-/none open/none -/none anchored/none -/none open/none open/none -/none true/none -/both',
     `loaded from the autosave, the block after a side-open band clears it, after a full-width or anchored one it does not (${bands})`);
 
+  // Fitted text (fitText.ts) settles, and each group's text ends at its width: on one line,
+  // wrapping in a narrow cell or past the line, in a text box and across a page break.
+  const fit = (t, pt, id) => ({ type: 'text', text: t, marks: [{ type: 'textStyle', attrs: { fitTextWidth: pt, fitTextId: id } }] });
+  await storeDoc({ type: 'doc', content: [
+    block(words('Before '), fit('Name', 72.3, 1), words(' after')), block(fit('Squeezed together', 50, 2)),
+    block(fit('Wider than any line of the page', 600, 3)),
+    block(words('Anchor '), { type: 'textBox', attrs: { width: 210, height: 63, wrap: 'right' }, content: [block(fit('Boxed', 85, 4))] }),
+    { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', attrs: { colwidth: [100] }, content: [block(fit('In a narrow cell', 140, 5))] },
+      { type: 'tableCell', content: [block(words('x'))] }] }] },
+    ...Array.from({ length: 36 }, (_, i) => block(words(`line ${i + 1}`))),
+    block(fit('Across the page break '.repeat(12), 1800, 6)),
+  ] });
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('.tiptap', { timeout: 15_000 });
+  await settle(page, true, 60_000);
+  const fitted = () => page.evaluate(() => {
+    const tip = document.querySelector('.tiptap');
+    const scale = tip.getBoundingClientRect().width / tip.offsetWidth;
+    const groups = new Map();
+    for (const s of tip.querySelectorAll('[data-fit-id]')) {
+      const g = groups.get(s.dataset.fitId) ?? { want: (+s.dataset.fitWidth * 96) / 72, got: 0, spacing: '' };
+      const r = document.createRange();
+      const w = document.createTreeWalker(s, NodeFilter.SHOW_TEXT);
+      for (let t = w.nextNode(); t; t = w.nextNode()) { r.selectNodeContents(t); for (const b of r.getClientRects()) g.got += b.width / scale; }
+      g.spacing += s.querySelector('[style*="letter-spacing"]')?.style.letterSpacing ?? '';
+      groups.set(s.dataset.fitId, g);
+    }
+    return [...groups].map(([id, g]) => `${id}:${Math.abs(g.got - g.want) < 1.5 ? 'ok' : `${g.got.toFixed(1)}/${g.want.toFixed(1)}`}:${g.spacing}`);
+  });
+  const fitOnce = await fitted();
+  check(fitOnce.length === 6 && fitOnce.every((g) => g.split(':')[1] === 'ok'), `fitted text ends at its width (${fitOnce.join(' ')})`);
+  await page.evaluate(() => { const v = document.querySelector('.tiptap').editor.view; v.dispatch(v.state.tr.setMeta('forcePageBreakRecalc', true)); });
+  await settle(page, true, 60_000);
+  const fitAgain = await fitted();
+  check(fitAgain.join(' ') === fitOnce.join(' '), `a recalc keeps fitted text as it was (${fitAgain.join(' ')})`);
+
   // Another client's lines (y-sync's meta) added above a flowing break and taken back: the
   // layout of two passes before returns, and is placed again rather than taken for a ping-pong.
   await storeDoc({ type: 'doc', content: Array.from({ length: 70 }, (_, i) => block(words(`line ${i + 1}`))) });

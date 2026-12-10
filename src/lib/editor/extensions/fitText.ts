@@ -27,21 +27,34 @@ function groupsOf(doc: PmNode): Group[] {
       cur = w ? { from: at, to: at + child.nodeSize, widthPt: w, id } : null;
       if (cur) out.push(cur);
     });
-    return false;
+    // A text box stands inline in its anchor's paragraph, its own paragraphs within it.
+    return true;
   });
   return out;
 }
 
 // The letter spacing in px that makes a group as wide as asked, from its width as drawn
-// under the spacing it has now.
+// under the spacing it has now. The width is the sum of its text's line pieces: a group
+// wrapping (wider than its line or cell) or split by a page break is no wider for it.
 function spacingOf(view: EditorView, g: Group, now: number, scale: number): number | null {
   const n = g.to - g.from;
   if (n < 2) return null;
+  const outer = document.createRange();
   const s = view.domAtPos(g.from), e = view.domAtPos(g.to);
-  const range = document.createRange();
-  range.setStart(s.node, s.offset);
-  range.setEnd(e.node, e.offset);
-  const drawn = range.getBoundingClientRect().width / scale;
+  outer.setStart(s.node, s.offset);
+  outer.setEnd(e.node, e.offset);
+  const piece = document.createRange();
+  const root = outer.commonAncestorContainer;
+  const walker = document.createTreeWalker(root.nodeType === Node.TEXT_NODE ? root.parentNode ?? root : root, NodeFilter.SHOW_TEXT);
+  let drawn = 0;
+  for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+    if (!outer.intersectsNode(t)) continue;
+    piece.selectNodeContents(t);
+    if (t === outer.startContainer) piece.setStart(t, outer.startOffset);
+    if (t === outer.endContainer) piece.setEnd(t, outer.endOffset);
+    for (const r of Array.from(piece.getClientRects())) drawn += r.width;
+  }
+  drawn /= scale;
   if (!drawn) return null;
   const natural = drawn - now * (n - 1);
   return Math.round(((g.widthPt * 96) / 72 - natural) / (n - 1) * 100) / 100;
@@ -54,6 +67,10 @@ export const FitText = Extension.create({
     let rafId: number | null = null;
     let forced = 0;
     let seenForced = 0;
+    // A pass measures the spacing the previous one set; one more checks it, and a bound
+    // per outside change keeps a layout that does not settle from looping.
+    let passes = 0;
+    const MAX_PASSES = 3;
     return [
       new Plugin<DecorationSet>({
         key: fitTextKey,
@@ -94,6 +111,7 @@ export const FitText = Extension.create({
               .setMeta(FORCE_PAGE_RECALC, true)
               .setMeta(LAYOUT_ANSWER, true)
               .setMeta('addToHistory', false));
+            if (++passes < MAX_PASSES) schedule();
           };
           const schedule = () => {
             if (rafId !== null) cancelAnimationFrame(rafId);
@@ -102,16 +120,18 @@ export const FitText = Extension.create({
           schedule();
           // A web font arriving changes every width measured before it.
           const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
-          fonts?.addEventListener?.('loadingdone', schedule);
+          const refresh = () => { passes = 0; schedule(); };
+          fonts?.addEventListener?.('loadingdone', refresh);
           return {
             update(_v, prev) {
               if (prev.doc === view.state.doc && forced === seenForced) return;
               seenForced = forced;
+              passes = 0;
               schedule();
             },
             destroy() {
               if (rafId !== null) cancelAnimationFrame(rafId);
-              fonts?.removeEventListener?.('loadingdone', schedule);
+              fonts?.removeEventListener?.('loadingdone', refresh);
             },
           };
         },
