@@ -2175,7 +2175,13 @@ function anchoredDrawingXml(box: TextBoxDocx, index: number, parts: TxbxParts, c
   const docPr = `<wp:docPr id="${9001 + index}" name="${box.group ? 'Group' : 'TextBox'}${index + 1}"${box.alt ? ` descr="${escapeXml(box.alt)}"` : ''}${link ? `>${link}</wp:docPr>` : '/>'}`;
   const extent = `<wp:extent cx="${cx}" cy="${cy}"/>`;
   if (box.wrap === 'inline') {
-    return `<w:drawing><wp:inline ${WP_NS} distT="0" distB="0" distL="0" distR="0">${extent}${docPr}${graphic}</wp:inline></w:drawing>`;
+    // A turned box in the line takes its turned bounding box, as in the editor: Word (and
+    // LibreOffice's import) reserve the extent plus effectExtent, which Word itself writes so.
+    const rad = (box.rotationDeg * Math.PI) / 180;
+    const ex = Math.max(0, Math.round((Math.abs(cx * Math.cos(rad)) + Math.abs(cy * Math.sin(rad)) - cx) / 2));
+    const ey = Math.max(0, Math.round((Math.abs(cx * Math.sin(rad)) + Math.abs(cy * Math.cos(rad)) - cy) / 2));
+    const effect = ex || ey ? `<wp:effectExtent l="${ex}" t="${ey}" r="${ex}" b="${ey}"/>` : '';
+    return `<w:drawing><wp:inline ${WP_NS} distT="0" distB="0" distL="0" distR="0">${extent}${effect}${docPr}${graphic}</wp:inline></w:drawing>`;
   }
   // wrapText names the side TEXT flows on (inverse of the box side), like ODT.
   const wrapEl = box.wrap === 'through' ? '<wp:wrapNone/>'
