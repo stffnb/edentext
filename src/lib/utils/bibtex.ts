@@ -221,7 +221,7 @@ function toSource(e: RawEntry): BibSource {
   for (const [name, raw] of Object.entries(e.fields)) {
     if (name === 'doi') { doi = doiOf(latexToText(raw)) ?? ''; continue; }
     if (name === 'date') { const y = /\d{4}/.exec(raw)?.[0]; if (y && !e.fields.year) f.year = y; continue; }
-    if (name === 'url') { f.url = raw.replace(/\\([&%$#_~])/g, '$1').trim(); continue; }
+    if (name === 'url') { f.url = raw.replace(/\\([&%$#_~{}\\])/g, '$1').trim(); continue; }
     const to = own(FIELD_IN, name) ?? (SAME.has(name) ? name : '');
     if (!to || f[to]) continue;
     const v = name === 'author' || name === 'editor' ? bibNames(raw)
@@ -256,6 +256,9 @@ const texEscape = (s: string): string => s
   .replace(/[\\~^&%$#_{}]/g, (c) => (c === '\\' ? '\\textbackslash{}' : c === '~' ? '\\textasciitilde{}' : c === '^' ? '\\textasciicircum{}' : `\\${c}`))
   .replace(/-(?=-)|`(?=`)|'(?=')/g, '$&{}');
 
+/** A URL as a braced value: braces and backslashes escaped, the rest verbatim. */
+const urlEscape = (s: string): string => s.replace(/[\\{}]/g, '\\$&');
+
 /** Sources as a .bib text: names joined by "and", a doi.org address written as `doi`. */
 export function toBibtex(sources: BibSource[]): string {
   return sources.map((s) => {
@@ -265,13 +268,13 @@ export function toBibtex(sources: BibSource[]): string {
       if (!v || /^custom\d$/.test(k)) continue;
       const name = own(FIELD_OUT, k) ?? k;
       const doi = k === 'url' ? /^https?:\/\/(?:dx\.)?doi\.org\/(.+)$/i.exec(v)?.[1] : undefined;
-      if (doi) lines.push(`  doi = {${decodeURIComponent(doi)}}`);
-      else if (k === 'url') lines.push(`  url = {${v}}`);
+      if (doi) lines.push(`  doi = {${texEscape(decodeURIComponent(doi))}}`);
+      else if (k === 'url') lines.push(`  url = {${urlEscape(v)}}`);
       else if (k === 'author' || k === 'editor') lines.push(`  ${name} = {${v.split(';').map((p) => p.trim()).filter(Boolean).map((p) => (p.includes(',') ? texEscape(p) : `{${texEscape(p)}}`)).join(' and ')}}`);
       else if (k === 'pages') lines.push(`  pages = {${v.split(/\s*[–-]+\s*/).map(texEscape).join('--')}}`);
       else lines.push(`  ${name} = {${texEscape(v)}}`);
     }
-    if (s.type === 'www' && !s.fields.howpublished && s.fields.url) lines.push(`  howpublished = {\\url{${s.fields.url}}}`);
+    if (s.type === 'www' && !s.fields.howpublished && s.fields.url) lines.push(`  howpublished = {\\url{${urlEscape(s.fields.url)}}}`);
     const key = s.identifier.replace(/[\s,{}()"#%'=\\]/g, '') || 'source';
     return `@${own(TYPE_OUT, s.type) ?? 'misc'}{${key},\n${lines.join(',\n')}\n}\n`;
   }).join('\n');

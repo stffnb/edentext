@@ -186,6 +186,14 @@ describe('bibliography import: hostile and random input', () => {
     expect(parseSources('[{"type":"book","title":"T","author":[null,{"family":"Doe","given":"J"}]}]')![0].fields.author).toBe('Doe, J');
   });
 
+  it('keeps braces and backslashes in a URL, for a web page too', () => {
+    for (const type of ['article', 'www']) {
+      const src = { identifier: 'u', type, fields: { url: 'https://x.org/a}b{c\\d%_' } };
+      const back = parseBibtex(toBibtex([src]))[0];
+      expect(back.fields.url).toBe(src.fields.url);
+    }
+  });
+
   it('round-trips random field text through .bib', () => {
     const r = mulberry32(42);
     const chars = 'aZ0 \\{}~%&$#_^"\'`-–,;:@=().ÄßéあاÿÿΩ\u00A0';
@@ -193,6 +201,7 @@ describe('bibliography import: hostile and random input', () => {
     for (let n = 0; n < 300; n++) {
       const fields: Record<string, string> = {};
       for (const k of ['title', 'journal', 'note', 'publisher']) { const v = word().replace(/\s+/g, ' '); if (v) fields[k] = v; }
+      fields.url = `https://x.org/${word().replace(/\s+/g, '')}`;
       const src = { identifier: `k${n}`, type: 'article', fields };
       expect(parseBibtex(toBibtex([src]))[0], JSON.stringify(fields)).toEqual(src);
     }
