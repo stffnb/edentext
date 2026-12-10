@@ -4802,7 +4802,7 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
       return null;
     }
     const imgAttrs: Record<string, unknown> = { src };
-    keptPicture(imgAttrs, path, ctx);
+    keptPicture(imgAttrs, path ?? undefined, ctx);
     if (w) imgAttrs.width = w;
     if (h) imgAttrs.height = h;
     const mode = vmlColorMode(imagedata);
