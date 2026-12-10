@@ -173,7 +173,17 @@ export async function settle(page, loaded = false, timeout = 180_000) {
     return performance.now() - (w.__paritySince ?? 0) > 3000;
     // Polled, not per frame: the predicate walks every spacer and index row, and on a
   // 60-page document doing that each frame starves the layout it is waiting for.
-  }, loaded, { timeout, polling: 500 });
+  }, loaded, { timeout, polling: 500 }).catch(async (err) => {
+    // What still moves: the key's parts sampled for a few seconds, so a hang names its cause.
+    const seen = [];
+    for (let i = 0; i < 6; i++) {
+      seen.push(await page.evaluate(() => `${window.__parityKey} fonts:${document.fonts?.status}`
+        + ` imgs:${Array.from(document.querySelectorAll('.paper img')).filter((i) => !i.complete).length}`).catch(() => '?'));
+      await page.waitForTimeout(500);
+    }
+    err.message += `\n  settle never went quiet: ${[...new Set(seen)].join(' → ')}`;
+    throw err;
+  });
 }
 
 // Runs in the browser: every rendered word and picture with its page and mm position.
