@@ -68,6 +68,35 @@ describe('a run opting out of its style', () => {
   });
 });
 
+// A Word file's run taking off a double strikethrough (w:dstrike 0), an underline (w:u none)
+// and its style's w14 effects in the forms Word documents carry them (glow radius 0, a shadow
+// scaled to nothing, an outline without fill): each is read as the run's off.
+describe('a run taking off its style\'s double strike and w14 effects', () => {
+  const W14 = 'xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"';
+  const fx = '<w14:glow w14:rad="101600"><w14:srgbClr w14:val="FFC000"/></w14:glow>'
+    + '<w14:shadow w14:blurRad="50800" w14:dist="25400" w14:dir="2700000" w14:sx="100000" w14:sy="100000" w14:kx="0" w14:ky="0" w14:algn="tl"><w14:srgbClr w14:val="000000"/></w14:shadow>'
+    + '<w14:textOutline w14:w="12700" w14:cap="flat" w14:cmpd="sng" w14:algn="ctr"><w14:solidFill><w14:srgbClr w14:val="4472C4"/></w14:solidFill><w14:prstDash w14:val="solid"/><w14:round/></w14:textOutline>';
+  const offs = '<w14:glow w14:rad="0"><w14:srgbClr w14:val="000000"/></w14:glow>'
+    + '<w14:shadow w14:blurRad="0" w14:dist="0" w14:dir="0" w14:sx="0" w14:sy="0" w14:kx="0" w14:ky="0" w14:algn="none"><w14:srgbClr w14:val="000000"/></w14:shadow>'
+    + '<w14:textOutline w14:w="0" w14:cap="flat" w14:cmpd="sng" w14:algn="ctr"><w14:noFill/><w14:prstDash w14:val="solid"/><w14:round/></w14:textOutline>';
+  const styles = '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>'
+    + `<w:style w:type="paragraph" w:styleId="Fx"><w:name w:val="Fx"/><w:basedOn w:val="Normal"/><w:rPr ${W14}><w:dstrike/><w:u w:val="single"/>${fx}</w:rPr></w:style>`;
+  const run = (rPr: string, text: string) => `<w:r><w:rPr ${W14}>${rPr}</w:rPr><w:t>${text}</w:t></w:r>`;
+  const src = importDocx(docxOf(`<w:p><w:pPr><w:pStyle w:val="Fx"/></w:pPr>${run(`<w:dstrike w:val="0"/><w:u w:val="none"/>${offs}`, 'a')}${run('', 'b')}</w:p>`, { styles }));
+  const own = (doc: any) => doc.content[0].content.map((c: any) => {
+    const ts = c.marks?.find((m: any) => m.type === 'textStyle')?.attrs ?? {};
+    return [ts.noStrike ?? null, ts.noUnderline ?? null, ts.textGlow ?? null, ts.textShadow ?? null, ts.textOutline ?? null];
+  });
+  it('reads the offs where the style draws them', () => {
+    expect(own(src.content)).toEqual([[true, true, false, false, false], [null, null, null, null, null]]);
+    expect(src.styles.paragraph.Fx.text).toMatchObject({ strike: true, underline: true, textGlow: { radiusPt: 8 } });
+  });
+  it('writes them back to DOCX', async () => {
+    const [docx] = await roundTrips(src.content, src.styles);
+    expect(own(docx)).toEqual(own(src.content));
+  });
+});
+
 // The underline menus' colour keeps the line style and, at a bare caret, recolours the whole run.
 describe('underline colour command', () => {
   it('sets and clears the colour without losing the line style', async () => {

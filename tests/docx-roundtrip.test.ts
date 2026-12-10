@@ -1601,6 +1601,52 @@ describe('Width, raise, superscript, box and highlight of styles', () => {
   });
 });
 
+// A run taking off what its character or paragraph style draws: underline, strikethrough,
+// letter case and the w14 effects. Each off comes back on the run in either format where the
+// style draws it, a style's own off stays in the style, and a run with no off carries nothing.
+describe('A run switching off its style\'s lines, caps and effects', () => {
+  const glow = { color: '#FFC000', alpha: 0.6, radiusPt: 8 };
+  const shade = { color: '#000000', alpha: 0.4, dxPt: 2, dyPt: 2, blurPt: 4 };
+  const ring = { color: '#4472C4', widthPt: 1 };
+  const drawn = { underline: true, strike: true, caps: 'smallCaps' as const, textGlow: glow, textShadow: shade, textOutline: ring };
+  const sheet = builtinStyleSheet();
+  sheet.character['Loud'] = { name: 'Loud', parent: null, next: null, para: {}, text: drawn };
+  sheet.character['Quiet'] = { name: 'Quiet', parent: 'Loud', next: null, para: {}, text: { underline: false, strike: false, caps: false, textGlow: false } };
+  sheet.paragraph['PLoud'] = { name: 'PLoud', parent: 'Standard', next: null, para: {}, text: drawn };
+  const cs = (name: string) => ({ type: 'charStyle', attrs: { name } });
+  const ts = (attrs: Record<string, unknown>) => ({ type: 'textStyle', attrs });
+  const own = (n: any) => (n.marks ?? []).find((m: any) => m.type === 'textStyle')?.attrs ?? {};
+  const OFFS = ['noUnderline', 'noStrike', 'caps', 'textGlow', 'textShadow', 'textOutline'];
+  const offs = { noUnderline: true, noStrike: true, caps: false };
+  // ODF has no glow or coloured outline, and its shadow is the plain one.
+  const fxOff = (fmt: string) => (fmt === 'docx' ? { textGlow: false, textShadow: false, textOutline: false } : {});
+  const cases: [string, any, (n: any, fmt: string) => void][] = [
+    ['styled', para([text('styled', [cs('Loud')])]), (n) => { expect(OFFS.filter((k) => own(n)[k] != null)).toEqual([]); expect(hasMark(n, 'underline')).toBe(false); }],
+    ['char off', para([text('coff', [cs('Loud'), ts({ ...offs, textGlow: false, textShadow: false, textOutline: false })])]),
+      (n, fmt) => { expect(own(n)).toMatchObject({ ...offs, ...fxOff(fmt) }); if (fmt === 'odt') expect(own(n).shadow).toBe(false); }],
+    ['para off', para([text('poff', [ts({ ...offs, textGlow: false })])], { styleName: 'PLoud' }),
+      (n, fmt) => expect(own(n)).toMatchObject({ ...offs, ...(fmt === 'docx' ? { textGlow: false } : {}) })],
+    ['own line kept', para([text('own', [cs('Loud'), { type: 'underline', attrs: { lineStyle: 'wavy', lineColor: '#FF0000' } }])]),
+      (n) => { expect(markAttrs(n, 'underline')).toMatchObject({ lineStyle: 'wavy', lineColor: '#FF0000' }); expect(own(n).noUnderline ?? null).toBeNull(); }],
+    ['no style', para([text('plain', [ts(offs)])]), (n) => expect(OFFS.filter((k) => own(n)[k] != null)).toEqual([])],
+    ['child style off', para([text('quiet', [cs('Quiet')])]), (n) => expect(OFFS.filter((k) => own(n)[k] != null)).toEqual([])],
+  ];
+  const doc = { type: 'doc', content: cases.map((c) => c[1]) } as any;
+  it.each([
+    ['docx', async () => importDocx(await buildDocx(doc, undefined, undefined, undefined, undefined, undefined, sheet))],
+    ['odt', async () => importOdt(await buildOdt(doc, undefined as any, 'portrait', undefined, undefined, undefined, sheet))],
+  ])('%s', async (fmt, read) => {
+    const back: any = await read();
+    expect(resolveStyle(back.styles, 'Loud', 'character').text).toMatchObject({ underline: true, strike: true, caps: 'smallCaps' });
+    expect(resolveStyle(back.styles, 'PLoud').text).toMatchObject({ underline: true, strike: true });
+    expect(resolveStyle(back.styles, 'Quiet', 'character').text).toMatchObject({ underline: false, strike: false, caps: false, ...(fmt === 'docx' ? { textGlow: false } : {}) });
+    back.content.content.forEach((b: any, i: number) => {
+      expect(b.content[0].text, cases[i][0]).toBe(cases[i][1].content[0].text);
+      cases[i][2](b.content[0], fmt);
+    });
+  });
+});
+
 // Combine and rotation layered over each other: a style (paragraph or character) stating
 // either half on, a run stating either half on or off. DOCX writes both halves as one element,
 // so every run must draw the same halves after a round trip, and a style stating one half

@@ -87,6 +87,8 @@ export function kitchenSinkDoc(): N {
       t('Quelltext', { type: 'charStyle', attrs: { name: 'Source Text' } }), t(' '),
       t('markiert', { type: 'charStyle', attrs: { name: 'Markiert' } }), t(' '),
       t('aus', { type: 'charStyle', attrs: { name: 'Markiert' } }, { type: 'textStyle', attrs: { textBorder: 'none' } }, { type: 'highlight', attrs: { color: 'transparent' } }), t(' '),
+      t('laut', { type: 'charStyle', attrs: { name: 'Laut' } }), t(' '),
+      t('leise', { type: 'charStyle', attrs: { name: 'Laut' } }, { type: 'textStyle', attrs: { noUnderline: true, noStrike: true, caps: false, shadow: false } }), t(' '),
       t('h', { type: 'charStyle', attrs: { name: 'Hochgestellt' } }), t(' '),
       t('Link', { type: 'link', attrs: { href: 'https://example.com/x?a=1&b=2' } }),
     ]),
@@ -336,6 +338,7 @@ export function kitchenSinkSheet(): StyleSheet {
   sheet.paragraph['Merksatz'] = { name: 'Merksatz', parent: 'Standard',
     para: { spaceBefore: 6, spaceAfter: 6, indent: 1 },
     text: { bold: true, color: '#004080', textAnimation: 'blinkBackground', textScale: 110, highlight: '#E0F0FF' } };
+  sheet.character['Laut'] = { name: 'Laut', parent: null, next: null, para: {}, text: { underline: true, strike: true, caps: 'smallCaps', shadow: true } };
   sheet.character['Markiert'] = { name: 'Markiert', parent: null, next: null, para: {},
     text: { textScale: 90, textPosition: 2, textBorder: '0.5pt solid #C00000', textBorderPadding: 1, highlight: '#FFFF00' } };
   sheet.character['Hochgestellt'] = { name: 'Hochgestellt', parent: 'Markiert', next: null, para: {},

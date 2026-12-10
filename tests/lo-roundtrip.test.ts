@@ -360,10 +360,13 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     // character style keeping its parent.
     sheet.paragraph['Widened'] = { name: 'Widened', parent: 'Standard', next: null, para: {}, text: { textScale: 120, highlight: '#CCFFCC' } };
     sheet.character['Child'] = { name: 'Child', parent: 'Boxed', next: null, para: {}, text: { bold: true } };
+    // A style's lines, small caps and shadow, and a run taking them off.
+    sheet.character['Loud'] = { name: 'Loud', parent: null, next: null, para: {}, text: { underline: true, strike: true, caps: 'smallCaps', shadow: true } };
     const eaDoc: N = { type: 'doc', content: [...Object.entries(runs).map(([t, attrs]) => P(null, T('x '), T(t, { type: 'textStyle', attrs }))),
       P(null, T('boxed', { type: 'charStyle', attrs: { name: 'Boxed' } })),
       P(null, T('unboxed', { type: 'charStyle', attrs: { name: 'Boxed' } }, { type: 'textStyle', attrs: { textBorder: 'none' } }, { type: 'highlight', attrs: { color: 'transparent' } })),
       P(null, T('child', { type: 'charStyle', attrs: { name: 'Child' } })),
+      P(null, T('quiet', { type: 'charStyle', attrs: { name: 'Loud' } }, { type: 'textStyle', attrs: { noUnderline: true, noStrike: true, caps: false, shadow: false } })),
       P({ styleName: 'Widened' }, T('widened')),
       P(null, T('ab', { type: 'textStyle', attrs: { textCombine: 'round', textCombineId: 3 } }), T('cd', { type: 'textStyle', attrs: { textCombine: 'round', textCombineId: 4 } })),
       P({ styleName: 'Rotated' }, T('both', { type: 'textStyle', attrs: { textCombine: 'round' } })),
@@ -392,6 +395,10 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
       const offOwn = unboxed?.marks?.find((m: N) => m.type === 'textStyle')?.attrs ?? {};
       check(`LO ${fmt}: a run keeps its style's box and highlight off`, offOwn.textBorder === 'none'
         && unboxed?.marks?.find((m: N) => m.type === 'highlight')?.attrs?.color === 'transparent', unboxed);
+      const quiet = first('quiet')?.content?.[0];
+      const quietOwn = quiet?.marks?.find((m: N) => m.type === 'textStyle')?.attrs ?? {};
+      check(`LO ${fmt}: a run keeps its style's lines, caps and shadow off`, quietOwn.noUnderline === true && quietOwn.noStrike === true
+        && quietOwn.caps === false && quietOwn.shadow === false && !quiet?.marks?.some((m: N) => m.type === 'underline' || m.type === 'strike'), quiet);
       const childName = first('child')?.content?.[0]?.marks?.find((m: N) => m.type === 'charStyle')?.attrs?.name;
       const child = resolveStyle(res.styles, childName, 'character').text;
       check(`LO ${fmt}: a character style keeps its parent's box`, child.bold === true && child.highlight === '#FFFF00' && child.textScale === 80, child);
