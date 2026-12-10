@@ -2,7 +2,7 @@ import type { Fragment, Slice } from '@tiptap/pm/model';
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import { AttrStep, type Step } from '@tiptap/pm/transform';
-import { IDB_SRC, distanceOf, fetchImagesWith, heldImage, holdImage, imageKey, lackedKeys, mapSrcs, untilHeld } from '../storage/imageStore';
+import { IDB_SRC, PICTURE_ATTRS, distanceOf, fetchImagesWith, heldImage, holdImage, imageKey, lackedKeys, mapSrcs, untilHeld } from '../storage/imageStore';
 import { bytesToBase64 } from '../import/imageFormats';
 import { task } from '../utils/task';
 import type { PictureStore } from './pictureStore';
@@ -47,10 +47,12 @@ export const picturesKey = new PluginKey('sessionPictures');
 function keyed(state: EditorState, fresh?: (key: string) => void): Transaction | null {
   const tr = state.tr;
   state.doc.descendants((n, pos) => {
-    const key = imageKey(n.attrs.src);
-    if (!key) return;
-    if (holdImage(key, n.attrs.src as string)) fresh?.(key);
-    tr.setNodeAttribute(pos, 'src', IDB_SRC + key);
+    for (const attr of PICTURE_ATTRS) {
+      const key = imageKey(n.attrs[attr]);
+      if (!key) continue;
+      if (holdImage(key, n.attrs[attr] as string)) fresh?.(key);
+      tr.setNodeAttribute(pos, attr, IDB_SRC + key);
+    }
   });
   return tr.docChanged ? tr : null;
 }
@@ -62,20 +64,22 @@ export const keyPictures = (state: EditorState) => keyed(state)?.setMeta('addToH
 export function unkeyPictures(state: EditorState): Transaction | null {
   const tr = state.tr;
   state.doc.descendants((n, pos) => {
-    const src = n.attrs.src;
-    const data = typeof src === 'string' && src.startsWith(IDB_SRC) && heldImage(src.slice(IDB_SRC.length));
-    if (data) tr.setNodeAttribute(pos, 'src', data);
+    for (const attr of PICTURE_ATTRS) {
+      const src = n.attrs[attr];
+      const data = typeof src === 'string' && src.startsWith(IDB_SRC) && heldImage(src.slice(IDB_SRC.length));
+      if (data) tr.setNodeAttribute(pos, attr, data);
+    }
   });
   return tr.docChanged ? tr.setMeta('addToHistory', false) : null;
 }
 
 const bringsPicture = (content: Fragment) => {
   let found = false;
-  content.descendants((n) => { found ||= imageKey(n.attrs.src) !== null; return !found; });
+  content.descendants((n) => { found ||= PICTURE_ATTRS.some((a) => imageKey(n.attrs[a]) !== null); return !found; });
   return found;
 };
 const stepBrings = (s: Step) => {
-  if (s instanceof AttrStep) return s.attr === 'src' && imageKey(s.value) !== null;
+  if (s instanceof AttrStep) return (PICTURE_ATTRS as readonly string[]).includes(s.attr) && imageKey(s.value) !== null;
   const slice = (s as { slice?: Slice }).slice;
   return !!slice && bringsPicture(slice.content);
 };

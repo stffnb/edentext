@@ -23,10 +23,26 @@ export function keyOf(src: string): string {
 
 type Json = { attrs?: Record<string, unknown>; content?: Json[] } & Record<string, unknown>;
 
-// Every node with a `src`, in document order. Images ride paragraphs, cells and text
-// boxes alike, so the walk is over the whole tree rather than a known depth.
-function srcNodes(node: Json, out: Json[] = []): Json[] {
-  if (typeof node?.attrs?.src === 'string') out.push(node);
+/** The attributes holding a picture's bytes as a data-URI: the one shown and the file's own
+ *  behind a converted one (`original`, import/imageFormats.ts). Each is stored and keyed alike. */
+export const PICTURE_ATTRS = ['src', 'original'] as const;
+
+// `attrs` with each picture attribute `fn` changes swapped, the same object when none is.
+function mapPictureAttrs(attrs: Record<string, unknown> | undefined, fn: (v: string) => string): Record<string, unknown> | undefined {
+  let out = attrs;
+  for (const k of PICTURE_ATTRS) {
+    const v = attrs?.[k];
+    if (typeof v !== 'string') continue;
+    const next = fn(v);
+    if (next !== v) (out = out === attrs ? { ...attrs } : out)![k] = next;
+  }
+  return out;
+}
+
+// Every node with a picture attribute, in document order, with that attribute. Images ride
+// paragraphs, cells and text boxes alike, so the walk is over the whole tree.
+function srcNodes(node: Json, out: [Json, string][] = []): [Json, string][] {
+  for (const k of PICTURE_ATTRS) if (typeof node?.attrs?.[k] === 'string') out.push([node, k]);
   for (const child of node?.content ?? []) srcNodes(child, out);
   return out;
 }
@@ -39,16 +55,14 @@ function srcNodes(node: Json, out: Json[] = []): Json[] {
 export function stashImages(json: object, stash: (key: string) => boolean = () => true): { json: object; blobs: Map<string, string> } {
   const blobs = new Map<string, string>();
   const walk = (node: Json): Json => {
-    const src = node?.attrs?.src;
     const content = node?.content?.map(walk);
-    let attrs = node?.attrs;
-    if (typeof src === 'string' && src.startsWith('data:') && src.length >= MIN_STASH_CHARS) {
+    const attrs = mapPictureAttrs(node?.attrs, (src) => {
+      if (!src.startsWith('data:') || src.length < MIN_STASH_CHARS) return src;
       const key = keyOf(src);
-      if (stash(key)) {
-        blobs.set(key, src);
-        attrs = { ...attrs, src: IDB_SRC + key };
-      }
-    }
+      if (!stash(key)) return src;
+      blobs.set(key, src);
+      return IDB_SRC + key;
+    });
     return content || attrs !== node?.attrs ? { ...node, ...(attrs ? { attrs } : {}), ...(content ? { content } : {}) } : node;
   };
   return { json: walk(json as Json), blobs };
@@ -135,7 +149,7 @@ export const imageKey = (src: unknown): string | null =>
   typeof src === 'string' && src.startsWith('data:') && src.length >= MIN_STASH_CHARS ? keyOf(src) : null;
 
 /**
- * `value` with each `src` swapped by `fn`, copied only along what changed. Walks arrays and
+ * `value` with each `src` (and `original`, `PICTURE_ATTRS`) swapped by `fn`, copied only along what changed. Walks arrays and
  * plain objects (a store's value, a document's JSON), never bytes or class instances.
  */
 export function mapSrcs(value: unknown, fn: (src: string) => string): unknown {
@@ -148,7 +162,7 @@ export function mapSrcs(value: unknown, fn: (src: string) => string): unknown {
   if (proto !== Object.prototype && proto !== null) return value;
   let out: Record<string, unknown> | null = null;
   for (const [k, v] of Object.entries(value as object)) {
-    const next = k === 'src' && typeof v === 'string' ? fn(v) : mapSrcs(v, fn);
+    const next = (PICTURE_ATTRS as readonly string[]).includes(k) && typeof v === 'string' ? fn(v) : mapSrcs(v, fn);
     if (next !== v) (out ??= { ...value as Record<string, unknown> })[k] = next;
   }
   return out ?? value;
@@ -235,32 +249,31 @@ export function withHeldImages<T extends object>(json: T): { json: T; missing: n
   let missing = 0;
   if (!held.size && !wanted) return { json, missing };
   const walk = (node: Json): Json => {
-    const src = node?.attrs?.src;
     const content = node?.content?.map(walk);
-    let attrs = node?.attrs;
-    if (typeof src === 'string' && src.startsWith(IDB_SRC)) {
+    const attrs = mapPictureAttrs(node?.attrs, (src) => {
+      if (!src.startsWith(IDB_SRC)) return src;
       const data = held.get(src.slice(IDB_SRC.length));
-      if (data) attrs = { ...attrs, src: data };
-      else missing++;
-    }
+      if (!data) missing++;
+      return data ?? src;
+    });
     return content || attrs !== node?.attrs ? { ...node, ...(attrs ? { attrs } : {}), ...(content ? { content } : {}) } : node;
   };
   return { json: walk(json as unknown as Json) as unknown as T, missing };
 }
 
 export async function restoreImages(json: object): Promise<number> {
-  const nodes = srcNodes(json as Json).filter((n) => String(n.attrs!.src).startsWith(IDB_SRC));
+  const nodes = srcNodes(json as Json).filter(([n, k]) => String(n.attrs![k]).startsWith(IDB_SRC));
   if (!nodes.length) return 0;
   inUse = true;
   if (typeof indexedDB === 'undefined') return nodes.length;
   let missing = 0;
   try {
     const db = await openDb(DB_NAME, STORE);
-    for (const node of nodes) {
-      const key = String(node.attrs!.src).slice(IDB_SRC.length);
+    for (const [node, k] of nodes) {
+      const key = String(node.attrs![k]).slice(IDB_SRC.length);
       const src = await idbRequest<string | undefined>(db, STORE, 'readonly', (s) => s.get(key));
       if (src) {
-        node.attrs!.src = src;
+        node.attrs![k] = src;
         confirmed.add(key);
       } else missing++;
     }

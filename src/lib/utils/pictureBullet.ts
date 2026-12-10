@@ -15,7 +15,8 @@ export function pictureBulletAttr(raw: unknown): PictureBullet | null {
   const r = raw as Record<string, unknown>;
   if (typeof r.src !== 'string' || !/^data:image\/[a-z0-9.+-]+[;,]/i.test(r.src)) return null;
   const pt = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v * 10) / 10 : 0);
-  const original = typeof r.original === 'string' && /^data:[^;,]+;base64,/.test(r.original) ? { original: r.original } : {};
+  // In a session's store a large one is its key (`collab/pictures.ts`) until it arrives.
+  const original = typeof r.original === 'string' && /^(?:data:[^;,]+;base64,|idb:)/.test(r.original) ? { original: r.original } : {};
   return { src: r.src, width: pt(r.width), height: pt(r.height), ...original };
 }
 

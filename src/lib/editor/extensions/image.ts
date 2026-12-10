@@ -1366,6 +1366,7 @@ export class ImageView {
   private dragBy: { x: number; y: number } | null = null;
   private dragX = 0;
   private unwait: (() => void) | null = null;
+  private unwaitOriginal: (() => void) | null = null;
 
   constructor(node: PMNode, editor: Editor, getPos: () => number, view: EditorView) {
     this.node = node;
@@ -1723,10 +1724,15 @@ export class ImageView {
     const url = this.contentDOM ? CLEAR_SRC : waiting ? WAITING_SRC : shown;
     if (this.img.getAttribute('src') !== url) this.img.src = url;
     if (waiting) this.unwait = awaitImage(shown.slice(IDB_SRC.length), () => { this.unwait = null; this.showSrc(); }, this.dom);
+    // The file's own bytes behind it are asked for as well, so a save or a kept copy has them.
+    this.unwaitOriginal?.();
+    const original = shownSrc(this.node.attrs.original);
+    this.unwaitOriginal = original.startsWith(IDB_SRC) ? awaitImage(original.slice(IDB_SRC.length), () => { this.unwaitOriginal = null; }, this.dom) : null;
   }
 
   destroy(): void {
     this.unwait?.();
+    this.unwaitOriginal?.();
     pickFrame(this.picked, false);
   }
 

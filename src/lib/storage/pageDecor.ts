@@ -100,7 +100,7 @@ function readPicture(raw: unknown): PictureMark | null {
     // To 0.1pt: a size read back through ODF's cm comes within a hundredth of a point.
     src: p.src, widthPt: Math.round(clamp(w, 1, 5000) * 10) / 10, heightPt: Math.round(clamp(h, 1, 5000) * 10) / 10,
     scale: Math.round(clamp(Number(p.scale) || 0, 0, 500)), washout: p.washout === true,
-    ...(typeof p.original === 'string' && /^data:[^;,]+;base64,/.test(p.original) ? { original: p.original } : {}),
+    ...(typeof p.original === 'string' && /^(?:data:[^;,]+;base64,|idb:)/.test(p.original) ? { original: p.original } : {}),
   };
 }
 

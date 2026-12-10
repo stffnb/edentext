@@ -6,7 +6,8 @@ How a session moves pictures (`src/lib/collab/pictures.ts`); the overview is in
 ## Keys
 
 A picture over 4 kB is named by its content key, `idb:<key>` as in autosave, and its
-data-URI is held in memory (`imageStore.ts`). Moving, resizing or undoing it then moves
+data-URI is held in memory (`imageStore.ts`). The file's own metafile behind a converted
+picture (`original`) goes the same way (`PICTURE_ATTRS`); its node view asks for it too. Moving, resizing or undoing it then moves
 only the key; the bytes travel once to each client.
 
 - **Body.** The plugin keys every picture a transaction brings in the same dispatch,
