@@ -126,8 +126,11 @@ function workbook(c: ChartData): Uint8Array {
     'xl/workbook.xml': t(`<workbook xmlns="${SS}" xmlns:r="${R_NS}"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>`),
     'xl/_rels/workbook.xml.rels': t(`<Relationships xmlns="${RELS_NS}"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`),
     'xl/worksheets/sheet1.xml': t(`<worksheet xmlns="${SS}"><sheetData>${rows.join('')}</sheetData></worksheet>`),
-  });
+  }, { mtime: WORKBOOK_TIME });
 }
+
+// The workbook's bytes are stored in the chart, so one data set always packs alike.
+const WORKBOOK_TIME = new Date(2000, 0, 1);
 
 function docxObject(c: ChartData): EmbeddedObject {
   const parts: ObjectPart[] = [
