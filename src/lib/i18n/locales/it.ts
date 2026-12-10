@@ -39,7 +39,7 @@ const it: Messages = {
     title: 'Impostazioni',
     documents: 'Salvataggio automatico',
     autosaveHint: 'Mentre scrivi, il documento viene salvato in questo browser: un ricaricamento o un arresto anomalo non fa perdere nulla. Il documento non lascia mai il computer.',
-    sections: { general: 'Generale', editing: 'Modifica', view: 'Visualizza', review: 'Revisione', collab: 'Collaborazione', ai: 'IA', storage: 'Salvataggio' },
+    sections: { general: 'Generale', editing: 'Modifica', view: 'Visualizza', review: 'Revisione', collab: 'Collaborazione', ai: 'IA', storage: 'Salvataggio', shortcuts: 'Scorciatoie da tastiera' },
     languageHint: 'Menu, finestre di dialogo e messaggi',
     dateFormat: 'Formato di data e ora',
     dateFormatHint: 'Per commenti, modifiche e versioni salvate',

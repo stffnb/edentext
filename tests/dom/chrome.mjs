@@ -487,9 +487,14 @@ export function install(page) {
         S.closeAll();
         return { ids: [...ids], words: [...words] };
       },
-      // Runs a command as the search does: its tab or the File menu, its menu, its control.
+      // Runs a command as the search does: its tab or the File menu, its menu, its control;
+      // a `direct` one as its key does.
       async runCmd(id) {
         const cmd = RIBBON_COMMANDS.find((c) => c.id === id);
+        if (cmd.direct) {
+          window.dispatchEvent(new CustomEvent('odf-run-shortcut', { detail: id }));
+          return tasks();
+        }
         const tab = [cmd.tab].flat().find((x) => x === null || tabButton(x));
         if (tab === null) document.querySelector('.ribbon-tab-file').click();
         else tabButton(tab)?.click();

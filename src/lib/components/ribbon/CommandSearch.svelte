@@ -26,6 +26,7 @@
   // Where the hit lives: its tab, and for a menu entry the control that opens the menu.
   function place(cmd: RibbonCommand): string {
     const m = t();
+    if (cmd.direct) return m.settings.title;
     const key: Tab | 'file' = cmd.tab === null ? 'file' : [cmd.tab].flat()[0];
     const tab = m.ribbon.tabs[key];
     const via = cmd.via && RIBBON_COMMANDS.find((c) => c.id === cmd.via);

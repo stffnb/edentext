@@ -30,7 +30,7 @@
   import { tick as settled } from 'svelte';
   import { locale, t } from '../../i18n/i18n.svelte';
   import { featureOn } from '../../features';
-  import { shortcutHint } from '../../editor/shortcuts';
+  import { shortcutHint, type ShortcutId } from '../../editor/shortcuts';
   import { findTextBox } from '../../editor/extensions/textBox';
   import { OPEN_FRAME_PROPERTIES_EVENT, type FrameKind } from '../frameCommands';
   import { loadRibbonCollapsed, saveRibbonCollapsed, type ThemeMode, type ViewMode } from '../../storage/theme';
@@ -245,6 +245,7 @@
 
   async function runCommand(c: RibbonCommand) {
     closeMenu();
+    if (c.direct) return runShortcut(c.id as ShortcutId);
     const to = tabOf(c, shown);
     if (to) {
       tab = to;
@@ -423,10 +424,6 @@
               <Icon name="people" size={16} />{t().collab.menu}
             </button>
           {/if}
-          <button data-cmd="shortcutsHelp" onclick={() => run(() => runShortcut('shortcutsHelp'))}>
-            <Icon name="settings" size={16} />{t().keys.helpMenu}
-            <span class="menu-key">{shortcutHint('shortcutsHelp')}</span>
-          </button>
           <button data-cmd="about" onclick={() => run(onAbout)}>
             <Icon name="info" size={16} />{t().about.label}
           </button>

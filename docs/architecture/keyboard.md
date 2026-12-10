@@ -64,11 +64,12 @@ each slice and typing replaces each with the text typed, the caret after the las
 marks each slice. A press on a picture, a box or a field keeps its own Alt drag (a copy on a
 Mac). A lone Alt that toggles the ribbon is disarmed by the press (`regions.ts`).
 
-## Overview (`ShortcutsDialog.svelte`, `components/shortcutList.ts`)
+## Overview (`ShortcutsList.svelte`, `components/shortcutList.ts`)
 
 Every id of `DEFAULT_SHORTCUTS` sits in one group beside TipTap's own keys (bold, undo,
 lists, highlight); `tests/unit/shortcuts.test.ts` fails when an id is missing or two rows
-share a key. Opened by Ctrl+/, File ▸ Help and keyboard shortcuts and the command search;
+share a key. It is Settings' Keyboard shortcuts section, opened there by Ctrl+/ and by the
+command search's entry (`direct`: it has no ribbon control and runs as its key does);
 above the keys it names the command search, the context menu and (not embedded) the issue tracker. Ribbon
 controls that stand for a window key fire `RUN_SHORTCUT_EVENT` with the id, and
 `App.svelte` runs the same entry of its key table.
@@ -76,7 +77,7 @@ controls that stand for a window key fire `RUN_SHORTCUT_EVENT` with the id, and
 ## Own keys (`storage/shortcuts.svelte.ts`)
 
 The overview's Change keys button puts it in edit mode: a click on a row waits for a key
-press (captured on the dialog before any other handler, so Ctrl+S saves nothing), which
+press (captured on the section before any other handler, so Ctrl+S saves nothing), which
 `comboFromEvent` turns into keymap syntax (Mod is Cmd on a Mac, a Mac's Control stays
 `Ctrl`; letters by `event.key`, digits by code, punctuation under Shift by its unshifted
 key). It refuses a modifier alone (it waits), a plain key that types (a modifier or a

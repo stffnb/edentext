@@ -51,7 +51,7 @@ const pl: Messages = {
     title: 'Ustawienia',
     documents: 'Autozapis',
     autosaveHint: 'Dokument jest zapisywany w tej przeglądarce na bieżąco, więc ponowne załadowanie strony ani awaria niczego nie usuwają. Dane nigdy nie opuszczają komputera.',
-    sections: { general: 'Ogólne', editing: 'Edycja', view: 'Widok', review: 'Recenzja', collab: 'Współpraca', ai: 'AI', storage: 'Przechowywanie' },
+    sections: { general: 'Ogólne', editing: 'Edycja', view: 'Widok', review: 'Recenzja', collab: 'Współpraca', ai: 'AI', storage: 'Przechowywanie', shortcuts: 'Skróty klawiszowe' },
     languageHint: 'Menu, okna dialogowe i komunikaty',
     dateFormat: 'Format daty i godziny',
     dateFormatHint: 'Przy komentarzach, zmianach i zachowanych wersjach',

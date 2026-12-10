@@ -268,6 +268,8 @@ export const STROKED = {
     'M6.43 3.68L6.59 1.91A6.25 6.25 0 0 1 9.41 1.91L9.57 3.68A4.6 4.6 0 0 1 10.96 4.48L12.57 3.74A6.25 6.25 0 0 1 13.98 6.17L12.53 7.20A4.6 4.6 0 0 1 12.53 8.80L13.98 9.83A6.25 6.25 0 0 1 12.57 12.26L10.96 11.52A4.6 4.6 0 0 1 9.57 12.32L9.41 14.09A6.25 6.25 0 0 1 6.59 14.09L6.43 12.32A4.6 4.6 0 0 1 5.04 11.52L3.43 12.26A6.25 6.25 0 0 1 2.02 9.83L3.47 8.80A4.6 4.6 0 0 1 3.47 7.20L2.02 6.17A6.25 6.25 0 0 1 3.43 3.74L5.04 4.48A4.6 4.6 0 0 1 6.43 3.68z',
     'M8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
   ],
+  // A keyboard: the case, two rows of keys and the space bar.
+  keyboard: ['M2.75 3.5h10.5a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z', 'M4 6h.01M6 6h.01M8 6h.01M10 6h.01M12 6h.01M4 8h.01M6 8h.01M8 8h.01M10 8h.01M12 8h.01', 'M5.5 10.25h5'],
   // A page with its text and, under the short separator rule, the note at its foot.
   footnote: ['M3 1.75h10v12.5H3z', 'M5.2 4.7h5.6M5.2 7h5.6', 'M5.2 10.5h3', 'M5.2 12.4h5.6'],
   // The notes at the end instead: a stack whose last page carries the list. The page

@@ -95,10 +95,9 @@
   import GrammarToggle from './lib/components/GrammarToggle.svelte';
   import UiLanguagePicker from './lib/components/UiLanguagePicker.svelte';
   import AboutDialog from './lib/components/AboutDialog.svelte';
-  import ShortcutsDialog from './lib/components/ShortcutsDialog.svelte';
   import { askText } from './lib/components/PromptDialog.svelte';
   import { bindRegionKeys } from './lib/components/regions';
-  import { RUN_SHORTCUT_EVENT } from './lib/components/shortcutList';
+  import { RUN_SHORTCUT_EVENT, runShortcut } from './lib/components/shortcutList';
   import PoweredBy from './lib/components/PoweredBy.svelte';
   import SettingsDialog, { type Section as SettingsSection } from './lib/components/SettingsDialog.svelte';
   import TemplateGalleryDialog from './lib/components/TemplateGalleryDialog.svelte';
@@ -183,7 +182,6 @@
   let currentPage: number = $state(1);
   let numPages: number = $state(1);
   let aboutOpen = $state(false);
-  let shortcutsOpen = $state(false);
   let styleManagerOpen = $state(false);
   let styleManagerFamily = $state<StyleFamily | 'outline'>('paragraph');
   let noteOptionsOpen = $state(false);
@@ -885,6 +883,7 @@
   async function runIslandCommand(c: RibbonCommand) {
     closeMenu();
     themeOpen = false;
+    if (c.direct) return runShortcut(c.id as ShortcutId);
     const { category, via } = islandPlace(c);
     if (c.tab === null && !findCommand(c.id)) exportMenuOpen = true;
     else if (!findCommand(via ?? c.id) && category) {
@@ -2766,7 +2765,7 @@
       ['saveAs', () => void handleSaveAs(documentFormat)],
       ['goToPage', () => void goToPage()],
       ['nextSpellingError', () => { if (!hfActive && !readingAlong) editorView?.nextSpellingError(); }],
-      ['shortcutsHelp', () => (shortcutsOpen = true)],
+      ['shortcutsHelp', () => { settingsSection = 'shortcuts'; settingsOpen = true; }],
       ['characterDialog', () => (activeEditor as Editor | null)?.isEditable && window.dispatchEvent(new Event(OPEN_CHARACTER_DIALOG_EVENT))],
     ];
 
@@ -3178,10 +3177,6 @@
                   <span>{t().collab.menu}</span>
                 </button>
               {/if}
-              <button class="theme-option" data-cmd="shortcutsHelp" onclick={() => { exportMenuOpen = false; shortcutsOpen = true; }} role="menuitem">
-                <span>{t().keys.helpMenu}</span>
-                <span class="theme-option-hint">{shortcutHint('shortcutsHelp')}</span>
-              </button>
               {#if whiteLabel}
                 <button class="theme-option" data-cmd="about" onclick={() => { exportMenuOpen = false; aboutOpen = true; }} role="menuitem">
                   <span>{t().about.label}</span>
@@ -3580,7 +3575,6 @@
   </footer>
 
   <AboutDialog bind:open={aboutOpen} />
-  <ShortcutsDialog bind:open={shortcutsOpen} />
   <TemplateGalleryDialog bind:open={templateGalleryOpen} onPick={applyTemplate} onPickHost={applyHostTemplate} />
   <AutoCorrectDialog bind:open={autoCorrectOpen} />
   <DictationConsent />

@@ -15,8 +15,9 @@ export const OPEN_COMMAND_SEARCH_EVENT = 'odf-open-command-search';
 // The search box's index. A hit switches to the first of its tabs that is shown (null: the
 // File menu), clicks `via` to open a menu if it has one, then the control marked
 // `data-cmd="<id>"`, so the control stays the one source of what the command does.
-// Ids a loop renders are `<prefix>-<key>`.
-export type RibbonCommand = { id: string; tab: Tab | Tab[] | null; label: (m: Messages) => string; via?: string };
+// Ids a loop renders are `<prefix>-<key>`. A `direct` command has no control: the search
+// runs it as its key does (`runShortcut`), so its id is a ShortcutId.
+export type RibbonCommand = { id: string; tab: Tab | Tab[] | null; label: (m: Messages) => string; via?: string; direct?: true };
 
 const c = (tab: Tab | Tab[] | null, id: string, label: (m: Messages) => string, via?: string): RibbonCommand => ({ id, tab, label, via });
 const FRAME: Tab[] = ['pictureFormat', 'shapeFormat'];
@@ -350,7 +351,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('headerFooter', 'hfTabs', (m) => m.paragraphDialog.tabsButton),
   c('headerFooter', 'closeHf', (m) => m.ribbon.closeHf),
   c('headerFooter', 'hfRemove', (m) => `${m.hf.removeHeader} / ${m.hf.removeFooter}`),
-  c(null, 'shortcutsHelp', (m) => m.keys.helpMenu),
+  { ...c(null, 'shortcutsHelp', (m) => m.keys.helpMenu), direct: true },
   c('home', 'goToPage', (m) => m.keys.goToPage),
   c('review', 'nextSpellingError', (m) => m.keys.nextSpellingError),
   c('view', 'zoomPageWidth', (m) => `${m.status.zoom}: ${m.keys.pageWidth}`),

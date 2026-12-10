@@ -1,5 +1,6 @@
 // The command search: ranking, accent folding, the English fallback, and that every
-// indexed id has a control to click in the ribbon and in the floating island.
+// indexed id has a control to click in the ribbon and in the floating island (a `direct`
+// one runs as its key does instead).
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import de from '../../src/lib/i18n/locales/de';
@@ -43,7 +44,7 @@ describe('command search', () => {
     // A dialog or picker a tab mounts may hold a command too (Manage Sources' Import, the borders' horizontal line).
     const dialogs = tabs.flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/from '\.\.\/\.\.\/([A-Z]\w+\.svelte)'/g)].map((m) => `src/lib/components/${m[1]}`));
     const has = carries([dir + 'Ribbon.svelte', ...tabs, ...shared, ...dialogs]);
-    const missing = RIBBON_COMMANDS.filter((c) => !has(c.id) || (c.via && !has(c.via))).map((c) => c.id);
+    const missing = RIBBON_COMMANDS.filter((c) => !c.direct && (!has(c.id) || (c.via && !has(c.via)))).map((c) => c.id);
     expect(missing).toEqual([]);
     expect(new Set(RIBBON_COMMANDS.map((c) => c.id)).size).toBe(RIBBON_COMMANDS.length);
   });
@@ -58,7 +59,7 @@ describe('command search', () => {
       ...readdirSync(dir + 'toolbar').filter((f) => f.endsWith('.svelte'))
         .flatMap((f) => [...readFileSync(`${dir}toolbar/${f}`, 'utf8').matchAll(/from '\.\.\/([A-Z]\w+\.svelte)'/g)].map((m) => `${dir}${m[1]}`)),
     ]);
-    const shown = RIBBON_COMMANDS.filter((c) => !RIBBON_ONLY.has(c.id));
+    const shown = RIBBON_COMMANDS.filter((c) => !RIBBON_ONLY.has(c.id) && !c.direct);
     const missing = shown.filter((c) => !has(c.id) || (islandVia(c) && !has(islandVia(c)!))).map((c) => c.id);
     expect(missing).toEqual([]);
   });

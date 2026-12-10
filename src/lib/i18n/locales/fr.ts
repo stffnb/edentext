@@ -43,7 +43,7 @@ const fr: Messages = {
     title: 'Paramètres',
     documents: 'Enregistrement automatique',
     autosaveHint: 'Le document est enregistré dans ce navigateur pendant que vous écrivez : un rechargement ou un plantage ne fait rien perdre. Il ne quitte jamais votre ordinateur.',
-    sections: { general: 'Général', editing: 'Édition', view: 'Affichage', review: 'Révision', collab: 'Collaboration', ai: 'IA', storage: 'Enregistrement' },
+    sections: { general: 'Général', editing: 'Édition', view: 'Affichage', review: 'Révision', collab: 'Collaboration', ai: 'IA', storage: 'Enregistrement', shortcuts: 'Raccourcis clavier' },
     languageHint: 'Menus, boîtes de dialogue et messages',
     dateFormat: 'Format de date et d’heure',
     dateFormatHint: 'Pour les commentaires, les modifications et les versions conservées',

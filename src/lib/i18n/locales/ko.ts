@@ -41,7 +41,7 @@ const ko: Messages = {
     title: '설정',
     documents: '자동 저장',
     autosaveHint: '작성 중인 문서는 이 브라우저에 저장되므로 페이지를 새로 고치거나 브라우저가 비정상 종료되어도 내용이 사라지지 않습니다. 문서는 이 컴퓨터 밖으로 전송되지 않습니다.',
-    sections: { general: '일반', editing: '편집', view: '보기', review: '검토', collab: '공동 작업', ai: 'AI', storage: '저장' },
+    sections: { general: '일반', editing: '편집', view: '보기', review: '검토', collab: '공동 작업', ai: 'AI', storage: '저장', shortcuts: '바로 가기 키' },
     languageHint: '메뉴, 대화 상자 및 메시지',
     dateFormat: '날짜 및 시간 형식',
     dateFormatHint: '메모, 변경 내용 및 보관된 버전에 표시',

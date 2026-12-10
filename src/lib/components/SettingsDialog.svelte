@@ -1,5 +1,5 @@
 <script module lang="ts">
-  export type Section = 'general' | 'editing' | 'view' | 'review' | 'collab' | 'ai' | 'storage';
+  export type Section = 'general' | 'editing' | 'view' | 'review' | 'collab' | 'ai' | 'storage' | 'shortcuts';
 </script>
 
 <script lang="ts">
@@ -34,6 +34,8 @@
   import { CHAT_PREVIEWS, collabSettings, setCollabSettings, type ChatPreviews } from '../storage/collab.svelte';
   import { collabRelay, collabView, renameCollab } from '../collab/appSession.svelte';
   import Icon from './ribbon/Icon.svelte';
+  import ShortcutsList from './ShortcutsList.svelte';
+  import type { ShortcutId } from '../editor/shortcuts';
   import Toggle from './Toggle.svelte';
   import CustomColorPanel from './CustomColorPanel.svelte';
   import { LANGUAGES, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
@@ -95,7 +97,7 @@
     return `${name} – ${sample}`;
   }
 
-  const SECTIONS: { id: Section; icon: 'settings' | 'autoCorrect' | 'ruler' | 'comment' | 'people' | 'sparkle' | 'save' }[] = [
+  const SECTIONS: { id: Section; icon: 'settings' | 'autoCorrect' | 'ruler' | 'comment' | 'people' | 'sparkle' | 'save' | 'keyboard' }[] = [
     { id: 'general', icon: 'settings' },
     { id: 'editing', icon: 'autoCorrect' },
     { id: 'view', icon: 'ruler' },
@@ -103,6 +105,7 @@
     { id: 'collab', icon: 'people' },
     { id: 'ai', icon: 'sparkle' },
     { id: 'storage', icon: 'save' },
+    { id: 'shortcuts', icon: 'keyboard' },
   ];
   // Embedded, the host keeps the document, so the browser-storage choices say nothing true;
   // a host that switched the assistant off leaves nothing to set up, nor does a build without a relay.
@@ -111,6 +114,8 @@
   const LEVELS: Retention[] = ['keep', 'closed', 'none'];
 
   let dialogEl = $state<HTMLDialogElement | null>(null);
+  // A key being captured for a shortcut: Escape ends the capture, not the dialog.
+  let capturing = $state<ShortcutId | null>(null);
   let retention = $state<Retention>(loadRetention());
   let accent = $state<Accent>(loadAccent());
 
@@ -213,6 +218,7 @@
 <dialog
   bind:this={dialogEl}
   onclose={() => !dialogEl?.open && (open = false)}
+  oncancel={(e) => { if (capturing) e.preventDefault(); }}
   onclick={(e) => e.target === dialogEl && (open = false)}
   aria-label={t().settings.title}
 >
@@ -589,6 +595,10 @@
             {/each}
             <div><button class="btn" disabled={!ai.enabled} onclick={() => setAi({ commands: [...ai.commands, { name: '', prompt: '' }] })}>{t().ai.addCommand}</button></div>
           </div>
+
+        {:else if section === 'shortcuts'}
+          <!-- Mounted afresh on each opening, so edit mode never outlasts the dialog. -->
+          {#if open}<ShortcutsList bind:capturing />{/if}
 
         {:else if shown('storage')}
           <div class="row stack">

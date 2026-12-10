@@ -228,17 +228,18 @@ async function keyPass(page) {
   return out;
 }
 
-// The keyboard overview's edit mode, through its buttons and real key presses.
+// The keyboard overview's edit mode (Settings' Keyboard shortcuts section), through its
+// buttons and real key presses.
 async function keyDialog(page) {
   const faults = [];
   const ui = (fn, arg) => page.evaluate(fn, arg);
   const stored = () => ui(() => JSON.parse(localStorage.getItem('edentext-shortcuts') ?? '{}'));
   const wait = () => page.waitForTimeout(30);
-  const button = (text) => ui((text) => { const el = [...document.querySelectorAll('dialog.shortcuts button')].find((b) => b.textContent.trim() === text); el?.click(); return !!el; }, text);
+  const button = (text) => ui((text) => { const el = [...document.querySelectorAll('dialog[open] .shortcuts button')].find((b) => b.textContent.trim() === text); el?.click(); return !!el; }, text);
   const open = async () => {
     await ui(() => { window.__sweep.closeAll(); document.querySelector('.tiptap-host .tiptap').editor.commands.focus(); });
     await page.keyboard.press(pw(await ui(() => window.__vals.keys.combos('shortcutsHelp')[0])));
-    await page.waitForSelector('dialog.shortcuts[open]', { timeout: 3000 });
+    await page.waitForSelector('dialog[open] .shortcuts', { timeout: 3000 });
     await button('Change keys');
     await wait();
   };
@@ -258,7 +259,7 @@ async function keyDialog(page) {
   if (!(await ui(() => window.__vals.keys.row('superscript')?.classList.contains('own')))) faults.push('a changed key does not show as changed');
   // Taken by another id: offered as a swap.
   await capture('superscript', sub);
-  const msg = await ui(() => document.querySelector('dialog.shortcuts .message')?.textContent ?? '');
+  const msg = await ui(() => document.querySelector('dialog[open] .shortcuts .message')?.textContent ?? '');
   if (!msg || !(await button('Swap'))) faults.push(`a taken key offers no swap ("${msg}")`);
   await wait();
   s = await stored();
@@ -268,7 +269,7 @@ async function keyDialog(page) {
   if (JSON.stringify(await stored()) !== JSON.stringify(s)) faults.push(`a reserved key is taken (${JSON.stringify(await stored())})`);
   await page.keyboard.press('Escape');
   await wait();
-  if (!(await ui(() => !!document.querySelector('dialog.shortcuts[open]')))) faults.push('Escape while capturing closes the overview');
+  if (!(await ui(() => !!document.querySelector('dialog[open] .shortcuts')))) faults.push('Escape while capturing closes the overview');
   // Kept across a reload, read by the editor's keymap and by the ribbon's hint.
   await boot(page);
   s = await stored();
@@ -367,7 +368,7 @@ function installValues(page) {
       bind: (id, c) => SO.setShortcutOverrides(id ? { [id]: c } : {}),
       row(id) {
         const label = SHORTCUT_GROUPS.flatMap((g) => g.rows).find((r) => r.id === id)?.label(t());
-        return [...document.querySelectorAll('dialog.shortcuts .row')].find((el) => el.querySelector('dt')?.textContent === label);
+        return [...document.querySelectorAll('dialog[open] .shortcuts .row')].find((el) => el.querySelector('dt')?.textContent === label);
       },
       // The document, the selection, and what is open or toggled around it.
       // Read once the pages have settled: a pass still pending would show the same act
