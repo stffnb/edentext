@@ -27,9 +27,9 @@ the run's value, else its character style's, else its paragraph style's.
   processors colour an automatic line. Thick is `0.1em`; words only cuts the text at its spaces,
   which keep everything but the underline; a strike of another shape than the underline gets a
   span of its own. A child stating a line replaces the parent's whole line. A run's own underline
-  or strike mark draws itself (Word's heavy and words-only kinds are a style's alone: a run maps
-  them to the four CSS shapes); in ODF it states its type and mode, so a style's double or
-  words-only line does not reach it.
+  or strike mark draws itself with the same four kinds (a words-only mark's pieces come from
+  here too); in ODF a run's line and a child style's state every attribute (style, type, width,
+  mode, colour), so nothing of the line below reaches them.
 - Inline nodes that show text (fields, cross-references, note anchors, ruby, content controls;
   `TEXT_ATOMS`) take the same box on their own element, as both word processors draw a style's
   line, box and highlight through a field; a note anchor is not raised again. Pictures,
@@ -75,6 +75,10 @@ are bold). Where the whole selection shows it, the toggle switches it off, with 
 where a style draws it and by dropping the mark elsewhere; else on, by dropping the off where a
 style draws it and adding the mark elsewhere, as both word processors do. One transaction, so
 one undo; the buttons' active state is `formatActive`. A caret does the same to its stored marks.
+Repeat (F4) after a toggle runs the toggle again on the new selection (`repeatWith`), judged
+there, rather than replaying its marks. The font colour and highlight pickers show the colour
+the text shows likewise (`shownColor`: the run's own, an automatic or cleared one as none, else
+its styles').
 
 ## Kerning
 

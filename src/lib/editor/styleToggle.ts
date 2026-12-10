@@ -1,4 +1,6 @@
+import type { Editor } from '@tiptap/core';
 import type { Command, EditorState, Transaction } from '@tiptap/pm/state';
+import { repeatWith } from './repeat';
 import type { Mark, MarkType, Node as PMNode, ResolvedPos } from '@tiptap/pm/model';
 import { blockStyleOf, charStyleText, currentSheet } from './extensions/paragraphStyle';
 import { HEADER_SHADE } from './extensions/tableHeaderRow';
@@ -162,7 +164,7 @@ export function toggleIn(state: EditorState, tr: Transaction, kind: FormatKind, 
     const marks = tr.storedMarks ?? $from.marks();
     if (!dispatch) return true;
     tr.setStoredMarks(nextMarks(state, spec, kind, marks, $from, !shows(spec, kind, marks, $from)));
-    dispatch(tr);
+    dispatch(repeatWith(tr, again(kind)));
     return true;
   }
   const list = pieces(tr, spec);
@@ -175,7 +177,11 @@ export function toggleIn(state: EditorState, tr: Transaction, kind: FormatKind, 
     for (const m of p.node.marks) if (!m.isInSet(next) && !next.some((n) => n.type === m.type)) tr.removeMark(p.from, p.to, m);
     for (const m of next) if (!m.isInSet(p.node.marks)) tr.addMark(p.from, p.to, m);
   }
-  dispatch(tr.scrollIntoView());
+  dispatch(repeatWith(tr, again(kind)).scrollIntoView());
   return true;
 }
 
+// Repeat (F4) toggles again on the new selection, judging it afresh, rather than replaying
+// the marks this toggle happened to set.
+const again = (kind: FormatKind) => (editor: Editor) =>
+  editor.chain().focus().command(({ state, tr, dispatch }) => toggleIn(state, tr, kind, dispatch ? () => {} : undefined)).run();

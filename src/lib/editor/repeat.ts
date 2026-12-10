@@ -75,6 +75,11 @@ export const repeatPlugin = () => new Plugin<Recipe | null>({
   },
 });
 
+/** Makes `run` the action F4 repeats, on the command's own transaction. */
+export function repeatWith(tr: Transaction, run: (editor: Editor) => boolean): Transaction {
+  return tr.setMeta(META, { kind: 'action', run } satisfies Recipe);
+}
+
 /** Makes `run` the action F4 repeats, for a command whose steps are not a formatting change. */
 export function setRepeatAction(editor: Editor, run: (editor: Editor) => boolean): void {
   if (editor.isDestroyed) return;

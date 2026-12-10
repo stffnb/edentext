@@ -248,3 +248,36 @@ describe.each([
     } finally { setStyleSheet(was); }
   });
 });
+
+// Repeat (F4) after a toggle toggles again on the new selection, as judged there: on plain
+// text it turns the property on, on text whose style draws it, off.
+describe('repeating a toggle', () => {
+  it('judges the new selection afresh', async () => {
+    const { open, select } = await import('../trackChangesCases');
+    const { formatActive } = await import('../../src/lib/editor/styleToggle');
+    const { repeatLast } = await import('../../src/lib/editor/repeat');
+    const { setStyleSheet, styleSheet } = await import('../../src/lib/styles/sheet.svelte');
+    const was = styleSheet();
+    const sheet = builtinStyleSheet();
+    sheet.paragraph.Drawn = { name: 'Drawn', parent: 'Standard', next: null, para: {}, text: { bold: true, underline: true } };
+    setStyleSheet(sheet);
+    try {
+      const e = open({ type: 'doc', content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'plain' }] },
+        { type: 'paragraph', attrs: { styleName: 'Drawn' }, content: [{ type: 'text', text: 'styled' }] },
+        { type: 'paragraph', content: [{ type: 'text', text: 'again' }] }] });
+      for (const kind of ['bold', 'underline'] as const) {
+        select(e, 1, 6);
+        (e.commands as any)[kind === 'bold' ? 'toggleBold' : 'toggleUnderline']();
+        expect(formatActive(e.state, kind)).toBe(true);
+        select(e, 8, 14);
+        expect(repeatLast(e)).toBe(true);
+        expect(formatActive(e.state, kind)).toBe(false);
+        select(e, 16, 21);
+        repeatLast(e);
+        expect(formatActive(e.state, kind)).toBe(true);
+      }
+      e.destroy();
+    } finally { setStyleSheet(was); }
+  });
+});

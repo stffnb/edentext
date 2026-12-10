@@ -2200,6 +2200,50 @@ try {
     && lineBack.button && lineBack.text === 'dotted' && lineUndone.text === 'dotted' && lineUndone.button,
     `Ctrl+U and the button switch a style's underline off and on, one undo each (${JSON.stringify([lineBefore, lineOff, lineBack, lineUndone])})`);
 
+  // A run's own thick and words-only underline (ODF width and mode) are drawn: thick on its
+  // own line, words only under the words and not the spaces. The colour buttons show what a
+  // style draws; the underline menu sets thick; F4 after a toggle toggles the new selection.
+  const runLinesOdt = zipSync({ mimetype: strToU8('application/vnd.oasis.opendocument.text'),
+    'styles.xml': strToU8(`<office:document-styles ${ns}><office:styles><style:style style:name="Green" style:family="paragraph"><style:text-properties fo:color="#00B050" fo:font-weight="bold" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"/></style:style></office:styles></office:document-styles>`),
+    'content.xml': strToU8(`<office:document-content ${ns}><office:automatic-styles><style:style style:name="T1" style:family="text"><style:text-properties style:text-underline-style="wave" style:text-underline-width="bold" style:text-underline-color="font-color"/></style:style><style:style style:name="T2" style:family="text"><style:text-properties style:text-underline-style="solid" style:text-underline-mode="skip-white-space" style:text-underline-color="font-color"/></style:style></office:automatic-styles><office:body><office:text><text:p><text:span text:style-name="T1">thick</text:span> <text:span text:style-name="T2">only words here</text:span> plain</text:p><text:p text:style-name="Green">green bold text</text:p></office:text></office:body></office:document-content>`) });
+  await page.setInputFiles('input.file-input[accept*=".odt"]', { name: 'runlines.odt', mimeType: 'application/vnd.oasis.opendocument.text', buffer: Buffer.from(runLinesOdt) });
+  await page.waitForFunction(() => (document.querySelector('.tiptap')?.textContent ?? '').startsWith('thick'), null, { timeout: 30_000 });
+  const runLines = await page.evaluate(() => {
+    const u = [...document.querySelectorAll('.tiptap-host .tiptap p u')];
+    const thick = u.find((e) => e.textContent === 'thick'), words = u.find((e) => e.textContent?.startsWith('only'));
+    const lined = (el) => { for (let e = el; e && !e.matches('p'); e = e.parentElement) if (getComputedStyle(e).textDecorationLine.includes('underline')) return true; return false; };
+    const pieces = words ? [...words.querySelectorAll('.rb')].map((e) => [e.textContent, lined(e)]) : [];
+    const tc = thick && getComputedStyle(thick);
+    return { thick: tc ? [tc.textDecorationStyle, tc.textDecorationThickness] : null, words: pieces, bare: words ? getComputedStyle(words).textDecorationLine : null };
+  });
+  check(runLines.thick?.[0] === 'wavy' && runLines.thick[1] !== 'auto' && runLines.bare === 'none'
+    && runLines.words.length >= 5 && runLines.words.every(([t, l]) => l === /\S/.test(t)),
+    `a run's own thick and words-only underline are drawn (${JSON.stringify(runLines)})`);
+  const greenFrom = await page.evaluate(() => { let at = 0; document.querySelector('.tiptap-host .tiptap').editor.state.doc.forEach((n, off, i) => { if (i === 1) at = off + 1; }); return at; });
+  await page.focus('.tiptap-host .tiptap');
+  await page.evaluate((from) => document.querySelector('.tiptap-host .tiptap').editor.commands.setTextSelection({ from, to: from + 5 }), greenFrom);
+  await page.click('[data-cmd="fontColor"] .color-chevron');
+  const colorShown = await page.evaluate(() => ({ cell: document.querySelector('.color-dropdown .color-cell.active')?.getAttribute('title') ?? null,
+    auto: !!document.querySelector('.color-dropdown .color-automatic.active') }));
+  await page.keyboard.press('Escape');
+  check(colorShown.cell === '#00B050' && !colorShown.auto, `the font colour button shows the paragraph style's colour (${JSON.stringify(colorShown)})`);
+  // Thick from the underline menu on "plain".
+  const plainAt = await page.evaluate(() => { const ed = document.querySelector('.tiptap-host .tiptap').editor; let at = 0;
+    ed.state.doc.descendants((n, pos) => { if (n.isText && n.text.includes('plain')) at = pos + n.text.indexOf('plain'); }); return at; });
+  await page.evaluate((from) => document.querySelector('.tiptap-host .tiptap').editor.commands.setTextSelection({ from, to: from + 5 }), plainAt);
+  await page.click('button[data-cmd="underlineMenu"]');
+  await page.locator('.ribbon-menu.line-menu [role="menuitemcheckbox"]').first().click();
+  const thickSet = await page.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.getAttributes('underline'));
+  check(thickSet.lineBold === true, `the underline menu sets a thick line (${JSON.stringify(thickSet)})`);
+  // Ctrl+B on plain text, then F4 on the bold style's text takes its bold off.
+  await page.evaluate((from) => document.querySelector('.tiptap-host .tiptap').editor.commands.setTextSelection({ from, to: from + 5 }), plainAt);
+  await page.keyboard.press(`${MOD}+b`);
+  await page.evaluate((from) => document.querySelector('.tiptap-host .tiptap').editor.commands.setTextSelection({ from, to: from + 5 }), greenFrom);
+  await page.keyboard.press('F4');
+  const repeated = await page.evaluate(() => ({ bold: document.querySelector('button[data-cmd="bold"]')?.classList.contains('active'),
+    weight: getComputedStyle(document.querySelectorAll('.tiptap-host .tiptap p')[1].querySelector('span') ?? document.querySelectorAll('.tiptap-host .tiptap p')[1]).fontWeight }));
+  check(repeated.bold === false && Number(repeated.weight) < 600, `F4 after Ctrl+B toggles the style's bold off (${JSON.stringify(repeated)})`);
+
   // Text effects from the ribbon's menu: a gallery tile, then an outline colour, then all
   // cleared; a misspelled word keeps its outline under the squiggle.
   await page.evaluate(() => {
