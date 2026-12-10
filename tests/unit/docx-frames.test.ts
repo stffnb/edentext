@@ -6,6 +6,7 @@ import { extensions } from '../../src/lib/editor/extensions';
 import { importDocx } from '../../src/lib/import/docx';
 import { importOdt } from '../../src/lib/import/odt';
 import { buildDocx } from '../../src/lib/export/docx';
+import { buildOdt } from '../../src/lib/export/odt';
 import { convertUnsupportedImages } from '../../src/lib/import/imageFormats';
 import { strToU8, zipSync, unzipSync, strFromU8 } from 'fflate';
 import { docxOf, roundTrips, W_NS } from '../docxFixture';
@@ -84,6 +85,40 @@ describe('a DrawingML shape', () => {
     const back = collect(importDocx(await buildDocx(doc as N)).content, 'textBox');
     expect(back.map((b) => [b.attrs.shapeKind ?? 'textbox', b.content.map((p: N) => p.content?.[0]?.text ?? '').join('')]))
       .toEqual([['textbox', ''], ['textbox', 'In it'], ['line', ''], ['ellipse', '']]);
+  });
+
+  // Word's thin rule: a filled rect 0.08mm high, no text, no insets named (DrawingML's own,
+  // 0.254cm and 0.127cm). It keeps its height, fractional, and its insets in both formats,
+  // and ODF gets a rectangle: LibreOffice sets no text frame below 0.4mm and adds its padding.
+  it('keeps a thin rule without text a thin shape in both formats', async () => {
+    const rule = '<w:p><w:r><w:drawing><wp:anchor behindDoc="0" relativeHeight="1" allowOverlap="1"><wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH>'
+      + '<wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="2880000" cy="2880"/><wp:wrapNone/><wp:docPr id="1" name="Rule"/>'
+      + '<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="2880000" cy="2880"/></a:xfrm>'
+      + '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="000000"/></a:solidFill><a:ln><a:noFill/></a:ln></wps:spPr><wps:bodyPr/></wps:wsp>'
+      + '</a:graphicData></a:graphic></wp:anchor></w:drawing></w:r><w:r><w:t>Text</w:t></w:r></w:p>';
+    const doc = importDocx(docxOf(rule)).content as N;
+    const box = collect(doc, 'textBox')[0];
+    expect(box.attrs).toMatchObject({ width: 302.36, height: 0.3, fixedHeight: true, fillColor: '#000000', paddingCm: 0.254, paddingTopCm: 0.127, paddingBottomCm: 0.127 });
+    const wsp = /<wps:wsp\b[\s\S]*?<\/wps:wsp>/.exec(strFromU8(unzipSync(await buildDocx(doc))['word/document.xml']))![0];
+    expect(wsp).not.toMatch(/txBox|<wps:txbx>/);
+    expect(wsp).toMatch(/<a:ext cx="28799\d\d" cy="28\d\d"\/>/);
+    expect(wsp).toContain('lIns="91440" tIns="45720" rIns="91440" bIns="45720"');
+    const content = strFromU8(unzipSync(await buildOdt(doc))['content.xml']);
+    expect(content).not.toContain('<draw:frame');
+    expect(content).toMatch(/<draw:custom-shape [^>]*svg:height="0\.008cm"/);
+    for (const back of await roundTrips(doc)) {
+      expect(collect(back, 'textBox').map((b) => [b.attrs.height, b.attrs.fixedHeight, b.attrs.paddingCm, b.attrs.paddingTopCm, b.content.length, b.content[0].content ?? null]))
+        .toEqual([[0.3, true, 0.254, 0.127, 1, null]]);
+    }
+  });
+
+  // VML's v:textbox inset, each side with its unit, Word's 0.1in and 0.05in where it names none.
+  it('reads a VML text box\'s insets', () => {
+    const vml = (inset: string) => '<w:r><w:pict><v:rect style="position:absolute;width:100pt;height:40pt" fillcolor="#ffffff"><v:textbox'
+      + `${inset}><w:txbxContent><w:p><w:r><w:t>x</w:t></w:r></w:p></w:txbxContent></v:textbox></v:rect></w:pict></w:r>`;
+    const boxes = collect(importDocx(docxOf(`<w:p>${vml('')}${vml(' inset="0,0,0,0"')}${vml(' inset="2mm,1mm,,3mm"')}</w:p>`)).content, 'textBox');
+    expect(boxes.map((b) => [b.attrs.paddingCm, b.attrs.paddingTopCm, b.attrs.paddingBottomCm])).toEqual([
+      [0.254, 0.127, 0.127], [0, undefined, undefined], [0.2, 0.1, 0.3]]);
   });
 });
 

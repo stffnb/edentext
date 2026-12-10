@@ -211,6 +211,17 @@ export function isLineKind(kind: ShapeKind): boolean {
   return !!SHAPES[kind].line;
 }
 
+/** A frame's blocks hold no text: the one empty paragraph the schema requires, setting
+ *  nothing of its own (every attr at its null default, joinPrev's being false). One with
+ *  an alignment or widow control off is text. A shape like that (a filled bar, a rule)
+ *  is written without a text body: an empty one is a line's height plus the insets to a
+ *  reader that grows a box round its text. */
+export function holdsNoText(content: readonly { type: string; content?: readonly unknown[]; attrs?: Record<string, unknown> | null }[] | undefined): boolean {
+  const b = content?.length === 1 ? content[0] : null;
+  return !!b && b.type === 'paragraph' && !b.content?.length
+    && Object.entries(b.attrs ?? {}).every(([k, v]) => v == null || (k === 'joinPrev' && v === false));
+}
+
 /**
  * How long an arrow head is, in px, for a pen of `strokeWidthPt`. Word scales the head
  * with the line; the floor keeps a hairline's head visible, near the fixed 0.3 cm

@@ -1694,9 +1694,17 @@ export type TextBoxDebugEntry = {
 // Every textBox node's attrs plus its live rendered fill/stroke, for the dev Debug
 // dump. Reads the .textbox-rotor's computed style via the view's DOM lookup.
 // The inset ring as CSS: its top and bottom where the file gives them apart.
+// A box of fixed height keeps it whatever its insets: a 0.08mm rule with Word's 0.127cm
+// above and below is still 0.08mm tall in both word processors, with no room for text.
 function ringCss(a: TextBoxAttrs): string {
-  const px = (cm: number | null) => `${paddingPx(cm ?? a.paddingCm).toFixed(2)}px`;
-  return `${px(a.paddingTopCm)} ${px(null)} ${px(a.paddingBottomCm)}`;
+  const px = (v: number) => `${v.toFixed(2)}px`;
+  let top = paddingPx(a.paddingTopCm ?? a.paddingCm), bottom = paddingPx(a.paddingBottomCm ?? a.paddingCm);
+  const h = a.height;
+  if (a.fixedHeight && h != null && h > 0 && top + bottom > h) {
+    const k = h / (top + bottom);
+    top *= k; bottom *= k;
+  }
+  return `${px(top)} ${px(paddingPx(a.paddingCm))} ${px(bottom)}`;
 }
 
 // The document's JSON with every growing box taller than its height carrying the height

@@ -47,7 +47,7 @@ import { imageSizeCm } from '../import/imageFormats';
 import { numberLocale, parseCellNumber, toWriterFormula, type CellRef, type NumberLocale } from '../utils/tableFormula';
 import { presetOdfGeometry } from '../utils/shapePresets';
 import { CHAPTER_DISPLAYS, type ChapterDisplay } from '../utils/chapterField';
-import { SHAPES, asStrokeDash, dashBorder, ODF_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, arrowHeadCm, boxHeads, isShapeKind, isLineKind, odfEnhancedGeometry, odfEnhancedPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
+import { SHAPES, asStrokeDash, dashBorder, ODF_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, arrowHeadCm, boxHeads, isShapeKind, isLineKind, holdsNoText, odfEnhancedGeometry, odfEnhancedPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
 import { normalizeLeader, parseTabStops } from '../editor/extensions/tabStops';
 import { normalizeDropCap } from '../editor/extensions/dropCap';
 import { charStyleProps, listMarkerFormat, type MarkerFormat } from '../editor/extensions/listMarker';
@@ -1503,8 +1503,11 @@ function textBoxDescriptor(node: TiptapNode): TextBoxExport {
   // LibreOffice turns no text frame, so a rotated box goes out as a rectangle shape
   // where its text allows (probed: the frame's draw:transform is ignored).
   const textWarp = asTextWarp(a.textWarp);
+  // Nor is a box of fixed height without text one: LibreOffice sets a text frame no lower
+  // than 0.4mm and adds its padding, so a 0.08mm rule would be a bar (probed); a rectangle
+  // shape keeps the height it is given.
   const isFrame = (!isShapeKind(a.shapeKind) || a.shapeKind === 'textbox') && !(typeof a.shapePath === 'string' && a.shapePath)
-    && !(rotated && holdsPlainText(node)) && !textWarp;
+    && !(rotated && holdsPlainText(node)) && !textWarp && !(a.fixedHeight === true && holdsNoText(node.content));
   // A text frame's border lies inside its box, so only a shape's band moves (bandStrokeCm).
   const strokeCm = isFrame ? 0 : bandStrokeCm(a);
   return {

@@ -4233,6 +4233,30 @@ const vmlRotation = (style: string) => {
   return /fd?$/.test(v) ? parseFloat(v) / 65536 || 0 : parseFloat(v) || 0;
 };
 // A VML length in pt (pt by default, also a group member's coordinate units); 0 if absent.
+// A box's insets as the attrs hold them: only a side ring the editor's own does not already
+// draw, and a top or bottom one only where it differs from the sides.
+function setInsetAttrs(attrs: Record<string, unknown>, sideCm: number, topCm: number, bottomCm: number): void {
+  const r = (cm: number) => Math.round(cm * 1000) / 1000;
+  if (Math.abs(sideCm - TEXTBOX_PADDING_CM) > 0.01) attrs.paddingCm = r(sideCm);
+  const side = (attrs.paddingCm as number | undefined) ?? TEXTBOX_PADDING_CM;
+  if (Math.abs(topCm - side) > 0.01) attrs.paddingTopCm = r(topCm);
+  if (Math.abs(bottomCm - side) > 0.01) attrs.paddingBottomCm = r(bottomCm);
+}
+
+// v:textbox's inset, "left,top,right,bottom", each with its unit; one left out is VML's
+// default, 0.1in on the sides and 0.05in above and below.
+function vmlInsetCm(inset: string | null): [number, number, number] {
+  const dflt = [0.254, 0.127, 0.254, 0.127];
+  const cm = (inset ?? '').split(',').map((v, i) => {
+    const t = v.trim();
+    if (!t) return dflt[i];
+    const pt = /^0+(\.0*)?$/.test(t) ? 0 : /[a-z]$/.test(t) ? lengthToPt(t) : null;
+    return pt != null && pt >= 0 ? (pt / 72) * 2.54 : dflt[i];
+  });
+  while (cm.length < 4) cm.push(dflt[cm.length]);
+  return [cm[0], cm[1], cm[3]];
+}
+
 function vmlPt(style: string, key: string): number {
   const m = /^(-?[\d.]+)(pt|in|cm|mm|px)?$/.exec(vmlProp(style, key) ?? '');
   if (!m) return 0;
@@ -4477,21 +4501,13 @@ function convertWpsShape(wsp: Element, root: Element, isAnchor: boolean, ctx: Ct
   const vAnchor = bodyPr?.getAttribute('anchor');
   if (vAnchor === 'ctr') attrs.textVAlign = 'middle';
   else if (vAnchor === 'b' || vAnchor === 'just' || vAnchor === 'dist') attrs.textVAlign = 'bottom';
-  // The ring inside the box (w:lIns, EMU). Word's own default is 0.25cm on the sides;
-  // only a value the editor's own ring does not already draw is worth the attr.
-  const lIns = bodyPr?.getAttribute('lIns');
-  if (lIns != null) {
-    const padCm = Number(lIns) / 360000;
-    if (Number.isFinite(padCm) && padCm >= 0 && Math.abs(padCm - TEXTBOX_PADDING_CM) > 0.01) {
-      attrs.paddingCm = Math.round(padCm * 1000) / 1000;
-    }
-  }
-  // Word's own top/bottom inset is half its side one; only one that differs is kept.
-  const sideCm = (attrs.paddingCm as number | undefined) ?? TEXTBOX_PADDING_CM;
-  for (const [ins, key] of [['tIns', 'paddingTopCm'], ['bIns', 'paddingBottomCm']]) {
-    const cm = Number(bodyPr?.getAttribute(ins) ?? NaN) / 360000;
-    if (Number.isFinite(cm) && cm >= 0 && Math.abs(cm - sideCm) > 0.01) attrs[key] = Math.round(cm * 1000) / 1000;
-  }
+  // The ring inside the box (bodyPr's insets, EMU). One the file leaves out is DrawingML's
+  // default, 0.254cm on the sides and 0.127cm above and below, as Word draws it.
+  const ins = (name: string, dflt: number) => {
+    const cm = Number(bodyPr?.getAttribute(name) ?? dflt) / 360000;
+    return Number.isFinite(cm) && cm >= 0 ? cm : dflt / 360000;
+  };
+  setInsetAttrs(attrs, ins('lIns', 91440), ins('tIns', 45720), ins('bIns', 45720));
 
   const txbxContent = nsChild(nsChild(wsp, WPS, 'txbx'), W, 'txbxContent');
   // Only a:spAutoFit grows the shape with its text; without it, or without text, the box
@@ -4780,6 +4796,7 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
   }
   const kind = shape.localName === 'oval' ? 'ellipse' : shape.localName === 'roundrect' ? 'roundRect' : 'textbox';
   if (kind !== 'textbox') attrs.shapeKind = kind;
+  if (textbox) setInsetAttrs(attrs, ...vmlInsetCm(textbox.getAttribute('inset')));
   if (w) attrs.width = w;
   if (h) attrs.height = h;
   if (rot) attrs.rotation = rot;

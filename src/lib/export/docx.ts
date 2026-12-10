@@ -27,7 +27,7 @@ import { isSvgDataUrl, svgToPngDataUrl, SPACER_IMAGE } from '../import/imageForm
 import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm, type TextVAlign } from '../editor/extensions/textBox';
 import { asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
 import { colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
-import { SHAPES, shapeAdjust, asStrokeDash, PRST_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, boxHeads, isShapeKind, isLineKind, drawingMlPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
+import { SHAPES, shapeAdjust, asStrokeDash, PRST_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, boxHeads, isShapeKind, isLineKind, holdsNoText, drawingMlPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
 import { cellFormatCode, isCellFormat } from '../utils/cellFormat';
 import { rtlRunFlags } from '../utils/bidi';
 import { cjkDocFont, langSlot, type ExportLanguage } from '../storage/documentLanguage';
@@ -1551,9 +1551,10 @@ function textBoxDocxDescriptor(node: TiptapNode): TextBoxDocx {
   // A line has no box (see odt.ts): standing in the default height for a divider of
   // none draws it across the frame's diagonal.
   const line = isShapeKind(a.shapeKind) && isLineKind(a.shapeKind);
+  // Fractional, as the attrs are: a 0.08mm rule is 0.3px, which rounded is no shape at all.
   return {
-    widthPx: typeof a.width === 'number' && a.width > 0 ? Math.round(a.width) : 280,
-    heightPx: typeof a.height === 'number' && a.height > 0 ? Math.round(a.height) : line ? 0 : 96,
+    widthPx: typeof a.width === 'number' && a.width > 0 ? a.width : 280,
+    heightPx: typeof a.height === 'number' && a.height > 0 ? a.height : line ? 0 : 96,
     rotationDeg: typeof a.rotation === 'number' ? a.rotation : 0,
     wrap: wrapAttr === 'left' || wrapAttr === 'right' || wrapAttr === 'topBottom' || wrapAttr === 'through' ? wrapAttr : 'inline',
     offsetCm: typeof a.wrapOffset === 'number' ? a.wrapOffset : null,
@@ -2143,14 +2144,9 @@ function wspXml(box: TextBoxDocx, parts: TxbxParts, x = 0, y = 0): string {
   // Word draws the `line` preset down the frame's diagonal and flips it to reach the
   // other one; a line carries no fill and no text body.
   const flip = ((line && box.flipH) || preset?.flipH ? ' flipH="1"' : '') + ((line && box.flipV) || preset?.flipV ? ' flipV="1"' : '');
-  // A shape without text (a filled bar, a rule) has no text body: an empty one is a line's
-  // height plus the insets to a reader that grows a box round its text. Only a plain box
-  // with text is a text box (txBox); a shape with text keeps it in its own body.
-  // A lone empty paragraph that sets nothing of its own (every attr at its null default,
-  // joinPrev's being false) is no text; one with an alignment or widow control off is.
-  const bare = (b: TiptapNode) => b.type === 'paragraph' && !b.content?.length
-    && Object.entries(b.attrs ?? {}).every(([k, v]) => v == null || (k === 'joinPrev' && v === false));
-  const text = !line && !(box.content.length === 1 && bare(box.content[0]));
+  // A shape without text (holdsNoText) has no text body. Only a plain box with text is a
+  // text box (txBox); a shape with text keeps it in its own body.
+  const text = !line && !holdsNoText(box.content);
   const body = text ? `<wps:txbx><w:txbxContent>${txbxContentXml(box.content, parts)}</w:txbxContent></wps:txbx>` : '';
   const plainBox = box.shapeKind === 'textbox' && !box.shapePath && !preset;
   const wsp =
