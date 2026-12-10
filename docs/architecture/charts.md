@@ -18,7 +18,8 @@ made has only `chart`; one imported has `object`, and `chart` too where its data
   dialog on it. Applying redraws the picture at the frame's size from the table and drops
   `object`: the file's parts no longer match, so the export builds the chart afresh.
 - A value is read with a comma or a point as decimal mark; anything else is a gap. A pie
-  draws the first series only (the dialog says so), its slices in the accent cycle.
+  draws and keeps the first series only (the dialog says so; applying drops the others, as
+  saving would), its slices in the accent cycle.
 - The table travels in the clipboard HTML (`data-chart`), so a pasted chart stays editable.
 
 ## Import

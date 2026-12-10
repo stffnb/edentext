@@ -22,7 +22,9 @@ export function chartAt(editor: Editor, pos: number): ChartData | null {
 
 /** Puts a chart at the selection, or redraws the one at `pos` from its new table. An edited
  *  chart drops the parts it was imported with: the export builds it afresh from the table. */
-export function applyChart(editor: Editor, data: ChartData, pos: number | null): boolean {
+export function applyChart(editor: Editor, table: ChartData, pos: number | null): boolean {
+  // A pie shows and saves its first series only, so the node holds no more than the file.
+  const data = table.kind === 'pie' ? { ...table, series: table.series.slice(0, 1) } : table;
   if (pos != null) {
     const node = editor.state.doc.nodeAt(pos);
     if (node?.type.name !== 'image') return false;
