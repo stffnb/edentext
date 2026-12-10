@@ -167,7 +167,7 @@ export function kitchenSinkDoc(): N {
     h(1, 'Bilder'),
     p([{ type: 'image', attrs: { src: PNG, width: 96, height: 48, alt: 'inline' } },
       t(' im Lauftext, gedreht daneben: '),
-      { type: 'image', attrs: { src: PNG, width: 48, height: 48, rotation: 90 } }]),
+      { type: 'image', attrs: { src: PNG, width: 72, height: 36, rotation: 90 } }]),
     p([{ type: 'image', attrs: { src: PNG, width: 144, height: 96, wrap: 'left', wrapOffset: 1.5, wrapDist: 0.5 } },
       t('Text umfließt das links gesetzte Bild.')]),
     p([{ type: 'image', attrs: { src: PNG, width: 144, height: 48, wrap: 'topBottom', wrapOffsetY: 1.5 } },

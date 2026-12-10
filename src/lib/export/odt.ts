@@ -5791,7 +5791,9 @@ function frameGraphicStyle(img: ImageExport, index: number): string {
   if (img.wrap === 'inline') {
     const v = INLINE_VALIGN_ODF[img.vAlign ?? ''];
     const m = inlineMarginProps(img.wrapDist);
-    return v || m
+    // A style-less frame is a Writer picture, which LibreOffice turns inside its unturned
+    // box, clipped; with a style of its own it is a drawing shape the line fits (probed).
+    return v || m || img.rotationDeg
       ? `<style:style style:name="ImgFr${index + 1}" style:family="graphic">` +
         `<style:graphic-properties style:wrap="none"${v ? ` ${v}` : ''}${m}/></style:style>`
       : '';
@@ -5821,7 +5823,7 @@ function imageFrameXml(img: ImageExport, index: number): string {
   const anchor = img.anchorPage != null
     ? ` text:anchor-type="page" text:anchor-page-number="${img.anchorPage}"`
     : ` text:anchor-type="${floats ? 'char' : 'as-char'}"`;
-  const named = floats || !!img.clip || !!img.colorMode || !!img.mirror || !!img.look || (img.vAlign != null && img.vAlign in INLINE_VALIGN_ODF) || !!inlineMarginProps(img.wrapDist);
+  const named = floats || !!img.rotationDeg || !!img.clip || !!img.colorMode || !!img.mirror || !!img.look || (img.vAlign != null && img.vAlign in INLINE_VALIGN_ODF) || !!inlineMarginProps(img.wrapDist);
   const styleName = named ? ` draw:style-name="ImgFr${index + 1}"` : '';
   const xCm = img.wrapOffsetCm != null && floats && !img.wrapAlign ? img.wrapOffsetCm : null;
   // An as-char frame carries svg:y only for the offset alignment, which is what it means.

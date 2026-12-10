@@ -1518,7 +1518,7 @@ function imageRun(node: TiptapNode): ImageRun | null {
   const mode = colorModeOf(node.attrs?.colorMode);
   const look = pictureLookOf(node.attrs);
   const href = frameLink(node);
-  docPictureMarks ||= !!crop || !!mode || !!look || !!href;
+  docPictureMarks ||= !!crop || !!mode || !!look || !!href || (!!rotation && wrap === 'inline');
   const mark = (crop ? `${CROP}${[crop.l, crop.t, crop.r, crop.b].join(',')}${CROP}` : '')
     + (mode ? `${COLOR}${mode}${COLOR}` : '') + (look ? `${LOOK}${b64(JSON.stringify(look))}${LOOK}` : '')
     + (href ? `${HREF}${b64(href)}${HREF}` : '')
@@ -2220,6 +2220,21 @@ function wspXml(box: TextBoxDocx, parts: TxbxParts, x = 0, y = 0): string {
   return wsp;
 }
 
+// A turned frame in the line takes its turned bounding box, as in the editor: Word (and
+// LibreOffice's import) reserve the extent plus effectExtent, measured from the extent
+// turned a quarter where the angle lies nearer 90° or 270° (both write it so, probed).
+function rotatedEffectExtent(cx: number, cy: number, deg: number): string {
+  if (!deg) return '';
+  const rad = (deg * Math.PI) / 180;
+  const bw = Math.abs(cx * Math.cos(rad)) + Math.abs(cy * Math.sin(rad));
+  const bh = Math.abs(cx * Math.sin(rad)) + Math.abs(cy * Math.cos(rad));
+  const quarter = (((deg % 180) + 180) % 180) >= 45 && (((deg % 180) + 180) % 180) < 135;
+  const [w, h] = quarter ? [cy, cx] : [cx, cy];
+  const ex = Math.max(0, Math.round((bw - w) / 2));
+  const ey = Math.max(0, Math.round((bh - h) / 2));
+  return ex || ey ? `<wp:effectExtent l="${ex}" t="${ey}" r="${ex}" b="${ey}"/>` : '';
+}
+
 // The drawing placing `graphic` as `box` says: in the line, or anchored with its wrap.
 function anchoredDrawingXml(box: TextBoxDocx, index: number, parts: TxbxParts, cx: number, cy: number, graphic: string): string {
   let link = '';
@@ -2231,12 +2246,7 @@ function anchoredDrawingXml(box: TextBoxDocx, index: number, parts: TxbxParts, c
   const docPr = `<wp:docPr id="${9001 + index}" name="${box.group ? 'Group' : 'TextBox'}${index + 1}"${box.alt ? ` descr="${escapeXml(box.alt)}"` : ''}${link ? `>${link}</wp:docPr>` : '/>'}`;
   const extent = `<wp:extent cx="${cx}" cy="${cy}"/>`;
   if (box.wrap === 'inline') {
-    // A turned box in the line takes its turned bounding box, as in the editor: Word (and
-    // LibreOffice's import) reserve the extent plus effectExtent, which Word itself writes so.
-    const rad = (box.rotationDeg * Math.PI) / 180;
-    const ex = Math.max(0, Math.round((Math.abs(cx * Math.cos(rad)) + Math.abs(cy * Math.sin(rad)) - cx) / 2));
-    const ey = Math.max(0, Math.round((Math.abs(cx * Math.sin(rad)) + Math.abs(cy * Math.cos(rad)) - cy) / 2));
-    const effect = ex || ey ? `<wp:effectExtent l="${ex}" t="${ey}" r="${ex}" b="${ey}"/>` : '';
+    const effect = rotatedEffectExtent(cx, cy, box.rotationDeg);
     return `<w:drawing><wp:inline ${WP_NS} distT="0" distB="0" distL="0" distR="0">${extent}${effect}${docPr}${graphic}</wp:inline></w:drawing>`;
   }
   // wrapText names the side TEXT flows on (inverse of the box side), like ODT.
@@ -2292,6 +2302,7 @@ const hlinkClick = (rid: string) => `<a:hlinkClick xmlns:a="${A_NS}" r:id="${rid
 
 // Post-pack pass: a picture whose name carries a crop gets it as its a:srcRect, a colour
 // mode as its blip's effect, a link as its docPr's a:hlinkClick, and the name loses the marks.
+// A turned picture in the line gets the effectExtent of its turned bounding box.
 function applyPictureMarksDocx(bytes: Uint8Array): Uint8Array {
   const files = unzipSync(bytes);
   let hit = false;
@@ -2301,13 +2312,16 @@ function applyPictureMarksDocx(bytes: Uint8Array): Uint8Array {
   const hrefMark = new RegExp(`${HREF}([A-Za-z0-9+/=]+)${HREF}`);
   for (const part of textParts(files)) {
     const xml = strFromU8(files[part]);
-    if (!xml.includes(CROP) && !xml.includes(COLOR) && !xml.includes(LOOK) && !xml.includes(HREF)) continue;
+    if (!xml.includes(CROP) && !xml.includes(COLOR) && !xml.includes(LOOK) && !xml.includes(HREF) && !xml.includes('<a:xfrm rot=')) continue;
     hit = true;
     const relsPath = relsOf(part);
     const rels = openRels(files[relsPath] && strFromU8(files[relsPath]));
     let nextRid = maxIdIn(rels, /Id="rId(\d+)"/g);
     const links: string[] = [];
     files[part] = strToU8(xml.replace(/<w:drawing>[\s\S]*?<\/w:drawing>/g, (d) => {
+      const rot = /^<w:drawing>\s*<wp:inline\b[\s\S]*?<wp:extent cx="(\d+)" cy="(\d+)"\/>[\s\S]*?<pic:spPr\b[^>]*><a:xfrm rot="(-?\d+)"/.exec(d);
+      const turned = rot && rotatedEffectExtent(Number(rot[1]), Number(rot[2]), Number(rot[3]) / 60000);
+      if (turned) d = d.replace(/<wp:effectExtent\b[^>]*\/>/, turned);
       const h = hrefMark.exec(d);
       if (h) {
         const rid = `rId${++nextRid}`;
