@@ -114,31 +114,9 @@ its parents (DOCX `w:basedOn` short of a property-less root, ODF `style:parent-s
 holding what differs from the one above, and run properties are measured against the resolved style. Keep ODF and
 DOCX mappings aligned; see `docs/architecture/import.md` and `export.md` for format mechanics.
 
-Kerning is inherited and both enabled and disabled states must survive I/O. The two formats
-encode it differently, so never infer a missing explicit state from browser rendering alone.
-A run that switches it against its paragraph keeps a `kerning` mark attribute (ODF
-`style:letter-kerning`, DOCX `w:kern`, 0 for off); LibreOffice honours it per run (probed).
-A DOCX run naming its own starting size (`w:kern` 28: from 14pt) keeps it as `kernFromPt`:
-the run kerns at or above it (`runKerns`, also when its size changes later) and writes it back.
-ODF has only on or off, so the state drawn at the run's size goes there; LibreOffice turns any
-non-zero `w:kern` on and writes 2 back (probed), which Word, the reference, does not draw.
-
-Two lines in one, rotated and animated text (`textCombine`, `textRotation`/`textRotationFit`,
-`textAnimation`, `utils/eastAsianLayout.ts`) are `TextProps` keys of both style families too
-(ODF `style:text-combine`, `-rotation-angle`, `-blinking`; DOCX `w:eastAsianLayout`, `w:effect`);
-`eastAsianLayout.ts` resolves run, character style and paragraph style for drawing them. So are
-emphasis marks (`emphasis`, drawn by `textDeclarations`) and the DOCX run properties nobody draws
-(`docxRunRaw`, `w:noProof`…, written back to DOCX only). Glyph width, raised text, super-/subscript, a run's box
-and highlight (`textScale`, `textPosition`, `vertAlign`, `textBorder`/`-Padding`, `highlight`; ODF
-`style:text-scale`, `-position` in percent of the size or `super`/`sub`, `loext:border`,
-`fo:background-color`; DOCX `w:w`, `w:position`, `w:vertAlign`, `w:bdr`, `w:shd`/`w:highlight`) are
-keys of both families, drawn on the text by `runBox.ts`: one decoration per piece holds the run's
-value, else its character style's, else its paragraph style's, so a run's own value is absolute
-(both formats, LibreOffice's ODT rendering probed) and the run's own CSS stands down; a scaled piece
-is cut per word so lines still break, adjacent boxes merge. A run switches a style's off with 100%,
-0pt (on the line in a raised style), `textBorder: 'none'` (DOCX `w:bdr w:val="nil"`, ODF
-`loext:border="none"`) and a `transparent` highlight mark (`w:shd w:fill="auto"`,
-`fo:background-color="transparent"`); `w:highlight none` drops only a highlight, not shading.
+Text properties of styles that runs inherit, the offs a run states against them in both
+formats (lines, letter case, effects, box, width, kerning, East Asian layout) and how a taller
+run face sizes its line are in `docs/architecture/style-runs.md`.
 
 ## Style management
 
@@ -169,25 +147,6 @@ The style manager's Chapters tab edits it level by level (`setOutline`); its pre
 indent, hanging first line and tab together, the only label position DOCX can state.
 The numbering button on a heading switches it as well, as a word processor's multilevel
 list bound to the heading styles does (`orderedList.ts`).
-
-**A run in a taller face does raise the line.** A run whose own font or character style
-sets a `--natural-line` takes the paragraph's line-height expression with that value
-(`editor.css`), so the tallest run sizes the line as in both word processors, and a
-fixed spacing stays fixed. The reverse stays: the paragraph's font is the CSS strut, so
-a paragraph whose runs are all in a shorter face than its own keeps its own line height.
-One run mixing scripts takes the western face's line even where the asian one is taller.
-LibreOffice on Linux sets a line at max(ascent + line gap) + max(descent) over its fonts and
-as-character frames, the spacing's extra on top; CSS splits each face's gap above and below.
-The bundled Liberation Serif and Sans (and the Times New Roman and Arial faces they stand in
-for) fold the gap into their ascent (`*-override` in `global.css`). Probed at 12pt on Linux:
-a Liberation Mono run makes the line 14.80pt (gap below would give 14.30), a 1cm frame on
-the baseline 30.95pt (frame + descent), one hanging from it 39.55pt (ascent + gap + frame),
-and a text line's glyphs start the gap below its top.
-The gap's side is LibreOffice's per platform, not per version or font file: 26.2 and
-26.8.1.1 on macOS put it below the descent (14.30, 31.45, 39.05pt, glyphs at the line top),
-26.8.1.1 on Linux above with Ubuntu's Liberation fonts and with its bundled ones alike.
-Linux, which CI runs, is the reference; `LAYOUT_LO=docker` gives other platforms its counts.
-A face loaded from the system without an `@font-face` of ours keeps the split.
 
 ## Load styles from a file
 
