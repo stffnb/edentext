@@ -78,6 +78,8 @@ describe('DOCX export → import round trip', () => {
         text('embedded ', [{ type: 'textStyle', attrs: { bidiEmbed: 'rtl' } }]),
         text('carried ', [{ type: 'bold' }, { type: 'textStyle', attrs: { color: '#FF0000', lang: 'de-DE', textGlow: { color: '#70AD47', alpha: 1, radiusPt: 1.5 }, docxRunRaw: [{ n: 'noProof' }, { n: 'eastAsianLayout', a: { id: '1', combine: '1' } }, { n: 'webHidden' }] } }]),
         text('fitted ', [{ type: 'textStyle', attrs: { fitTextWidth: 72, fitTextId: 3 } }, { type: 'highlight', attrs: { color: '#FFFF00' } }]),
+        text('combined ', [{ type: 'textStyle', attrs: { textCombine: 'curly', textAnimation: 'antsRed' } }]),
+        text('turned ', [{ type: 'textStyle', attrs: { textRotation: 90, textRotationFit: true, fitTextWidth: 40 } }]),
         text('overridden ', [{ type: 'textStyle', attrs: { bidiEmbed: 'ltr-override', letterSpacing: 1.5 } }]),
         text('boxed ', [{ type: 'textStyle', attrs: { textBorder: '1.5pt solid #FF0000', textBorderPadding: 4 } }]),
         text('raised', [{ type: 'textStyle', attrs: { fontSize: '14pt', textPosition: 3 } }]),
@@ -374,7 +376,9 @@ describe('DOCX export → import round trip', () => {
     expect(attrs('overridden ', 'textStyle')).toMatchObject({ bidiEmbed: 'ltr-override', letterSpacing: 1.5 });
     expect(documentXml).toMatch(/<w:dir w:val="rtl"><w:r>/);
     expect(attrs('fitted ', 'textStyle')).toMatchObject({ fitTextWidth: 72, fitTextId: 3 });
-    expect(attrs('carried ', 'textStyle').docxRunRaw).toEqual([{ n: 'noProof' }, { n: 'webHidden' }, { n: 'eastAsianLayout', a: { id: '1', combine: '1' } }]);
+    expect(attrs('carried ', 'textStyle')).toMatchObject({ docxRunRaw: [{ n: 'noProof' }, { n: 'webHidden' }], textCombine: 'none' });
+    expect(attrs('combined ', 'textStyle')).toMatchObject({ textCombine: 'curly', textAnimation: 'antsRed' });
+    expect(attrs('turned ', 'textStyle')).toMatchObject({ textRotation: 90, textRotationFit: true, fitTextWidth: 40 });
     // Every run's properties stay in CT_RPr's sequence, whatever rode the marked w:effect.
     const ORDER = ['rStyle', 'rFonts', 'b', 'bCs', 'i', 'iCs', 'caps', 'smallCaps', 'strike', 'dstrike', 'outline', 'shadow', 'emboss', 'imprint', 'noProof', 'snapToGrid', 'vanish', 'webHidden', 'color', 'spacing', 'w', 'kern', 'position', 'sz', 'szCs', 'highlight', 'u', 'effect', 'bdr', 'shd', 'fitText', 'vertAlign', 'rtl', 'cs', 'em', 'lang', 'eastAsianLayout', 'specVanish', 'oMath'];
     for (const [, inner] of documentXml.matchAll(/<w:rPr>((?:(?!<w:rPrChange)[\s\S])*?)<\/w:rPr>/g)) {

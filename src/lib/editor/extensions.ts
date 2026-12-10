@@ -55,6 +55,7 @@ import { Indent } from './extensions/indent';
 import { TabStops } from './extensions/tabStops';
 import { JustifyShrink } from './extensions/justifyShrink';
 import { FitText } from './extensions/fitText';
+import { EastAsianLayout } from './extensions/eastAsianLayout';
 import { LinkedSection } from './extensions/linkedSection';
 import { FormattingMarks } from './extensions/formattingMarks';
 import { FrameAnchor } from './extensions/frameAnchor';
@@ -331,6 +332,7 @@ export const extensions = [
   TabStops,
   JustifyShrink,
   FitText,
+  EastAsianLayout,
   LinkedSection,
   // Its own Mod-Alt-N is dropped: a keymap plugin runs ahead of every plugin from
   // addProseMirrorPlugins, so it would beat the code-based binding in shortcuts.ts

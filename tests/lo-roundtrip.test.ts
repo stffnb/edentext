@@ -339,6 +339,31 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     check('LO docx: a style keeps its glow', JSON.stringify(res.styles.paragraph['Glow']?.text.textGlow) === JSON.stringify(fx.textGlow), res.styles.paragraph['Glow']);
   });
 
+  // Two lines in one, rotated and animated text, as LibreOffice maps them in both formats;
+  // DOCX's kinds of animation come back as LibreOffice's one blinking.
+  it('survives a `soffice` re-save of combined, rotated and animated runs, both formats', { timeout: 240000 }, async () => {
+    const { buildDocx } = await import('../src/lib/export/docx');
+    const { importDocx } = await import('../src/lib/import/docx');
+    const runs: Record<string, N> = {
+      combined: { textCombine: 'square' }, bare: { textCombine: 'none' },
+      turned: { textRotation: 90, textRotationFit: true }, upright: { textRotation: 90, textRotationFit: false },
+      blinking: { textAnimation: 'blinkBackground' },
+    };
+    const eaDoc: N = { type: 'doc', content: Object.entries(runs).map(([t, attrs]) => P(null, T('x '), T(t, { type: 'textStyle', attrs }))) };
+    mkdirSync(RT, { recursive: true });
+    writeFileSync(`${RT}/ea.odt`, await buildOdt(eaDoc));
+    writeFileSync(`${RT}/ea.docx`, await buildDocx(eaDoc));
+    execSync(`soffice --headless --convert-to odt --outdir ${RT}/eaout ${RT}/ea.odt`, { stdio: 'pipe', timeout: 120000 });
+    execSync(`soffice --headless --convert-to docx --outdir ${RT}/eaout ${RT}/ea.docx`, { stdio: 'pipe', timeout: 120000 });
+    for (const [fmt, res] of [['odt', importOdt(new Uint8Array(readFileSync(`${RT}/eaout/ea.odt`)))], ['docx', importDocx(new Uint8Array(readFileSync(`${RT}/eaout/ea.docx`)))]] as const) {
+      const json = JSON.stringify(res.content);
+      for (const [t, attrs] of Object.entries(runs)) {
+        const got = (res.content.content ?? []).flatMap((p: N) => p.content ?? []).find((n: N) => n.text === t)?.marks?.find((m: N) => m.type === 'textStyle')?.attrs ?? {};
+        check(`LO ${fmt}: ${t} survives`, Object.entries(attrs).every(([k, v]) => got[k] === v), got, json.length);
+      }
+    }
+  });
+
   // Each half of the western/asian pair keeps its own slot through LibreOffice, in both
   // formats; a run naming only its western font gains no asian one on the way.
   it('survives a `soffice` re-save of the western/asian font pair', { timeout: 180000 }, async () => {

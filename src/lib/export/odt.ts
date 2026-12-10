@@ -37,6 +37,7 @@ import { outlineIsEmpty, type OutlineLevel, type OutlineNumbering } from '../sty
 type TableStyleRef = { name: string; look: TableLook };
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
 import { withBidiControls } from '../utils/bidiEmbed';
+import { combineChars, isTextAnimation, isTextCombine, normalizeTextRotation } from '../utils/eastAsianLayout';
 import { effectsToOdf, isEmphasis, normalizeTextScale, normalizeTextOutline, runKerns } from '../editor/extensions/textEffects';
 import { BORDER_SIDES, parseBorderAttr } from '../editor/extensions/tableCellBorders';
 import { parseCellPadding, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
@@ -4898,6 +4899,19 @@ export function odfExtraTextProps(marks: TiptapNode['marks'] = [], baseSizePt = 
   if (typeof ts?.fitTextWidth === 'number' && ts.fitTextWidth > 0) {
     a.push(`edentext:fit-text-width="${ts.fitTextWidth}pt"`);
     if (Number.isInteger(ts.fitTextId)) a.push(`edentext:fit-text-id="${ts.fitTextId}"`);
+  }
+  // Two lines in one, rotated and animated text (utils/eastAsianLayout.ts), as LibreOffice
+  // maps DOCX's; ODF's blinking is yes or no, so the DOCX kind rides this editor's own attribute.
+  if (isTextCombine(ts?.textCombine)) {
+    const [open, close] = combineChars(ts.textCombine);
+    a.push('style:text-combine="lines"');
+    if (open) a.push(`style:text-combine-start-char="${escapeXml(open)}" style:text-combine-end-char="${escapeXml(close)}"`);
+  }
+  const rot = normalizeTextRotation(ts?.textRotation);
+  if (rot) a.push(`style:text-rotation-angle="${rot}" style:text-rotation-scale="${ts?.textRotationFit ? 'line-height' : 'fixed'}"`);
+  if (isTextAnimation(ts?.textAnimation)) {
+    a.push(`style:text-blinking="${ts.textAnimation !== 'none'}"`);
+    if (ts.textAnimation !== 'none' && ts.textAnimation !== 'blinkBackground') a.push(`edentext:text-animation="${ts.textAnimation}"`);
   }
   // ODF places a raised run in percent of its font size, Word and the editor in pt.
   const pos = marks.find(m => m.type === 'textStyle')?.attrs?.textPosition;

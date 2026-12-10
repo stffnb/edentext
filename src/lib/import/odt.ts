@@ -6,6 +6,7 @@ import { markerFormatFromText, pruneImportedMarkers, type MarkerFormat } from '.
 import { ownControlAttrs } from '../editor/extensions/contentControl';
 import en from '../i18n/locales/en';
 import { bidiControlsToAttrs } from '../utils/bidiEmbed';
+import { combineFromChars, isTextAnimation, normalizeTextRotation } from '../utils/eastAsianLayout';
 import { StyleResolver, NS, WATERMARK_NAME, lengthToPt, lengthToCm, layerTextProps, collectProps, langTagsOfProps, type PropMap } from './styleResolver';
 import { cjkDocFont, odfFromTag, tagFromOdf } from '../storage/documentLanguage';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE } from '../utils/script';
@@ -4222,6 +4223,13 @@ function marksFor(props: PropMap, resolver: StyleResolver, defaults: BlockDefaul
   }
   const em = props['style:text-emphasize'];
   if (isEmphasis(em)) textStyle.emphasis = em;
+  if (props['style:text-combine'] === 'lines') textStyle.textCombine = combineFromChars(props['style:text-combine-start-char'], props['style:text-combine-end-char']);
+  const rot = normalizeTextRotation(props['style:text-rotation-angle']);
+  if (rot) { textStyle.textRotation = rot; textStyle.textRotationFit = props['style:text-rotation-scale'] !== 'fixed'; }
+  if (props['style:text-blinking'] === 'true') {
+    const kind = props['edentext:text-animation'];
+    textStyle.textAnimation = isTextAnimation(kind) && kind !== 'none' ? kind : 'blinkBackground';
+  }
   // A fitted width has no ODF property: this editor's own attribute carries it.
   const fit = lengthToPt(props['edentext:fit-text-width']);
   if (fit && fit > 0) {

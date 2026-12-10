@@ -81,6 +81,7 @@ export function kitchenSinkDoc(): N {
       t('Kontur', { type: 'textStyle', attrs: { outline: true, shadow: true } }), t(' '),
       t('erhaben', { type: 'textStyle', attrs: { relief: 'embossed' } }), t(' '),
       t('eingebettet', { type: 'textStyle', attrs: { bidiEmbed: 'rtl-override' } }), t(' '),
+      t('二行', { type: 'textStyle', attrs: { textCombine: 'round', textAnimation: 'blinkBackground' } }), t(' '),
       t('leuchtend', { type: 'textStyle', attrs: { textGlow: { color: '#FFC000', alpha: 0.6, radiusPt: 5 }, textOutline: { color: '#C00000', widthPt: 0.75 } } }), t(' '),
       t('betont', { type: 'charStyle', attrs: { name: 'Emphasis' } }), t(' '),
       t('Quelltext', { type: 'charStyle', attrs: { name: 'Source Text' } }), t(' '),

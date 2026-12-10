@@ -3562,6 +3562,10 @@ function marksFor(props: RunProps, defaults: BlockDefaults, inLink: boolean): Ma
   }
   if (props.emphasis) textStyle.emphasis = props.emphasis;
   if (props.bidiEmbed) textStyle.bidiEmbed = props.bidiEmbed;
+  if (props.combine) textStyle.textCombine = props.combine;
+  // DOCX names one direction, which LibreOffice reads as 90° (probed).
+  if (props.vert) { textStyle.textRotation = 90; textStyle.textRotationFit = !!props.vertCompress; }
+  if (props.animation && props.animation !== 'none') textStyle.textAnimation = props.animation;
   if (props.wordRaw && JSON.stringify(props.wordRaw) !== defaults.wordRaw) textStyle.docxRunRaw = props.wordRaw;
   if (props.fitTwip) {
     textStyle.fitTextWidth = Math.round((props.fitTwip / 20) * 100) / 100;

@@ -6,6 +6,7 @@ import { normalizeColor } from '../../utils/color';
 import { cssBorder } from './tableCellBorders';
 import { featuresCss, featuresFromCss } from '../../utils/fontFeatures';
 import { bidiEmbedCss, bidiEmbedFromCss, isBidiEmbed } from '../../utils/bidiEmbed';
+import { isTextAnimation, isTextCombine, normalizeTextRotation } from '../../utils/eastAsianLayout';
 
 // The character effects beyond bold/italic that both Word and LibreOffice carry and
 // CSS can draw: letter case, a raised or lowered run, emphasis marks, outline, shadow,
@@ -514,6 +515,41 @@ export const TextEffects = Extension.create({
             },
             renderHTML: attributes =>
               Number.isInteger(attributes.fitTextId) ? { 'data-fit-id': String(attributes.fitTextId) } : {},
+          },
+          // Two lines in one with its brackets, rotated text and whether it is compressed to
+          // the line, animated text (utils/eastAsianLayout.ts); eastAsianLayout.ts draws them.
+          textCombine: {
+            default: null,
+            parseHTML: element => {
+              const v = element.getAttribute('data-text-combine');
+              return isTextCombine(v) ? v : null;
+            },
+            renderHTML: attributes => (isTextCombine(attributes.textCombine) ? { 'data-text-combine': attributes.textCombine } : {}),
+          },
+          textRotation: {
+            default: null,
+            parseHTML: element => normalizeTextRotation(element.getAttribute('data-text-rotation')),
+            renderHTML: attributes => {
+              const r = normalizeTextRotation(attributes.textRotation);
+              return r ? { 'data-text-rotation': String(r) } : {};
+            },
+          },
+          textRotationFit: {
+            default: null,
+            parseHTML: element => {
+              const v = element.getAttribute('data-text-rotation-fit');
+              return v === 'true' ? true : v === 'false' ? false : null;
+            },
+            renderHTML: attributes =>
+              typeof attributes.textRotationFit === 'boolean' ? { 'data-text-rotation-fit': String(attributes.textRotationFit) } : {},
+          },
+          textAnimation: {
+            default: null,
+            parseHTML: element => {
+              const v = element.getAttribute('data-text-animation');
+              return isTextAnimation(v) ? v : null;
+            },
+            renderHTML: attributes => (isTextAnimation(attributes.textAnimation) ? { 'data-text-animation': attributes.textAnimation } : {}),
           },
           // DOCX run properties drawn by nobody (docxStyles.ts RAW_RUN), carried for its export.
           docxRunRaw: {

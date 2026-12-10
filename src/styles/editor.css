@@ -2220,6 +2220,36 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   opacity: 1;
 }
 
+/* Two lines in one and rotated text (eastAsianLayout.ts): the run at half size broken into two
+   lines in a box as wide as the plugin measured, its brackets at full size beside it; a rotated
+   run is laid out sideways, 90° counter-clockwise turned once more. */
+.tiptap .ea-combine {
+  display: inline-block;
+  font-size: 50%;
+  line-height: 1;
+  vertical-align: middle;
+  white-space: normal;
+  word-break: break-all;
+  text-align: justify;
+  text-align-last: justify;
+  text-indent: 0;
+}
+.tiptap .ea-bracket {
+  user-select: none;
+  line-height: 1;
+}
+.tiptap .ea-rot {
+  display: inline-block;
+  writing-mode: vertical-rl;
+  text-orientation: sideways;
+  white-space: nowrap;
+  line-height: 1;
+  vertical-align: text-bottom;
+}
+.tiptap .ea-rot-90 {
+  transform: rotate(180deg);
+}
+
 /* Scaled glyph width (textScale, textEffects.ts): zoom takes the run's advance to the scaled
    width, scaleY gives the height back about the baseline (Liberation's ascent/descent), and the
    line height is divided out so the run does not grow its line. The run wraps as one piece. */

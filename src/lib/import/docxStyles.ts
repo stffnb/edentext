@@ -1,5 +1,6 @@
 import type { TabAlign, TabStop } from '../editor/extensions/tabStops';
 import { isBidiEmbed, type BidiEmbed } from '../utils/bidiEmbed';
+import { isTextAnimation, isTextCombine, type TextAnimation, type TextCombine } from '../utils/eastAsianLayout';
 import { emphasisFromWord, RAW_OF, type CapsMode, type Emphasis, type Relief, type TextGlow, type TextOutline, type TextShadow, type W14El } from '../editor/extensions/textEffects';
 import { readW14Effects, W14 } from '../utils/w14Effects';
 import { mergeFeatures } from '../utils/fontFeatures';
@@ -72,12 +73,20 @@ export type RunProps = {
   fitTwip?: number;        // w:fitText: the width the run's text is fitted to
   fitId?: number;          // its w:id, shared by the runs fitted together
   wordRaw?: W14El[];       // RAW_RUN elements: carried back to DOCX as they came
+  combine?: TextCombine;   // w:eastAsianLayout w:combine, its w:combineBrackets
+  vert?: boolean;          // w:eastAsianLayout w:vert, the run rotated
+  vertCompress?: boolean;  // its w:vertCompress: rotated text compressed to the line
+  animation?: TextAnimation; // w:effect
   bidiEmbed?: BidiEmbed;   // the w:dir / w:bdo round the run (IMPORT_NS marker, docx.ts parseXml)
 };
 
 // Run properties the editor neither draws nor maps, kept for the DOCX export: proofing and
-// grid opt-outs, web-only hiding, animation, East Asian combining/vertical text.
-const RAW_RUN = new Set(['noProof', 'snapToGrid', 'webHidden', 'effect', 'eastAsianLayout', 'specVanish']);
+// grid opt-outs, web-only hiding.
+const RAW_RUN = new Set(['noProof', 'snapToGrid', 'webHidden', 'specVanish']);
+const onOffAttr = (el: Element, name: string): boolean => {
+  const v = el.getAttributeNS(W, name);
+  return v === '1' || v === 'true' || v === 'on';
+};
 
 // Markers the importer adds to a run's w:rPr for what wraps the run in the file.
 export const IMPORT_NS = 'urn:edenoffice:names:edentext:import';
@@ -221,6 +230,15 @@ export function parseRunProps(rPr: Element | null | undefined, colorOf?: (holder
       case 'emboss': if (p.relief !== 'engraved') p.relief = toggle(child) ? 'embossed' : 'none'; break;
       case 'imprint': if (toggle(child)) p.relief = 'engraved'; else if (p.relief !== 'embossed') p.relief = 'none'; break;
       case 'em': p.emphasis = emphasisFromWord(wVal(child)) ?? false; break;
+      case 'effect': { const v = wVal(child); if (isTextAnimation(v)) p.animation = v; break; }
+      case 'eastAsianLayout': {
+        // One element: what it does not switch on, it switches off.
+        const b = child.getAttributeNS(W, 'combineBrackets');
+        p.combine = onOffAttr(child, 'combine') ? (isTextCombine(b) ? b : 'none') : undefined;
+        p.vert = onOffAttr(child, 'vert') || undefined;
+        p.vertCompress = (p.vert && onOffAttr(child, 'vertCompress')) || undefined;
+        break;
+      }
       case 'position': { const pt = signedHalfPointsPt(wVal(child)); if (pt != null) p.positionPt = pt; break; }
       case 'vertAlign': {
         const v = wVal(child);

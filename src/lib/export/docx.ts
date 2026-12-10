@@ -56,6 +56,7 @@ import { parseTabStops, type TabAlign } from '../editor/extensions/tabStops';
 import { dropCapChars, normalizeDropCap } from '../editor/extensions/dropCap';
 import { emphasisToWord, isEmphasis, normalizeTextFxRaw, normalizeTextScale, runKerns, type TextEffectAttrs, type W14El } from '../editor/extensions/textEffects';
 import { isBidiEmbed } from '../utils/bidiEmbed';
+import { isTextAnimation, isTextCombine, normalizeTextRotation } from '../utils/eastAsianLayout';
 import { w14EffectsXml } from '../utils/w14Effects';
 import { parseFeatures } from '../utils/fontFeatures';
 import { firstLineCm, leftCm, rightCm } from '../editor/extensions/indent';
@@ -3143,9 +3144,25 @@ function runFxExtras(a: TiptapNode['attrs'] | undefined): string {
   let out = '';
   const fit = typeof a?.fitTextWidth === 'number' && a.fitTextWidth > 0 ? Math.round(a.fitTextWidth * 20) : 0;
   if (fit) out += `~F${fit}_${Number.isInteger(a?.fitTextId) ? a!.fitTextId : ''}~`;
-  const raw = normalizeTextFxRaw(a?.docxRunRaw);
-  if (raw) out += `~R${encodeURIComponent(raw.map(rawRunXml).join('')).replace(/~/g, '%7E')}~`;
+  const raw = [...eastAsianEls(a), ...normalizeTextFxRaw(a?.docxRunRaw) ?? []];
+  if (raw.length) out += `~R${encodeURIComponent(raw.map(rawRunXml).join('')).replace(/~/g, '%7E')}~`;
   if (isBidiEmbed(a?.bidiEmbed)) out += `~D${a.bidiEmbed.slice(0, 1)}${a.bidiEmbed.endsWith('override') ? 'o' : 'e'}~`;
+  return out;
+}
+
+// Two lines in one, rotated text and animation (utils/eastAsianLayout.ts) as CT_RPr elements;
+// DOCX has one rotation, which 270° goes out as too.
+function eastAsianEls(a: TiptapNode['attrs'] | undefined): W14El[] {
+  const out: W14El[] = [];
+  if (isTextAnimation(a?.textAnimation)) out.push({ n: 'effect', a: { val: a.textAnimation } });
+  const combine = isTextCombine(a?.textCombine) ? a.textCombine : null;
+  const rot = normalizeTextRotation(a?.textRotation);
+  if (combine || rot) {
+    out.push({ n: 'eastAsianLayout', a: {
+      ...(combine ? { combine: '1', ...(combine !== 'none' ? { combineBrackets: combine } : {}) } : {}),
+      ...(rot ? { vert: '1', ...(a?.textRotationFit ? { vertCompress: '1' } : {}) } : {}),
+    } });
+  }
   return out;
 }
 
