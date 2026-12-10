@@ -14,7 +14,7 @@ import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
 import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, type HfDoc, type HfFrame, type HfFrames, type HfSet, type HfZoneKey } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, ODF_CHICAGO, NOTE_FONT_SIZE_PT, NOTE_INDENT_CM, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { docInfoAsForeign } from '../editor/extensions/docInfoField';
-import { isUserField, userFieldAsForeign, userFieldDecl, variableMap } from '../editor/extensions/userFields';
+import { isUserField, undeclaredConditionVars, userFieldAsForeign, userFieldDecl, variableMap } from '../editor/extensions/userFields';
 import { mergeFieldAsForeign } from '../editor/extensions/mergeField';
 import { EMPTY_DOC_PROPERTIES, customPropsOdf, keywordList, type DocProperties } from '../storage/docProperties';
 import { DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
@@ -769,6 +769,13 @@ function replacePlaceholderFields(node: TiptapNode, labels: string[], foreign: F
     const child = raw.type === 'docInfoField' ? docInfoAsForeign(raw, 'odf') as TiptapNode
       : raw.type === 'mergeField' ? mergeFieldAsForeign(raw, 'odf') as TiptapNode
       : isUserField(raw.type) ? userFieldAsForeign(raw, 'odf', exportVariables) as TiptapNode | null : raw;
+    // A condition over a variable the document does not declare: declared empty, which is
+    // what the editor reads it as, so it comes back as the editor's own field.
+    if (raw.type === 'conditionalText' || raw.type === 'hiddenParagraph') {
+      for (const name of undeclaredConditionVars([String(raw.attrs?.condition ?? '')], new Set(exportVariables.keys()))) {
+        foreign.push({ code: '', decl: userFieldDecl({ name, value: '' }) });
+      }
+    }
     if (!child) continue;
     if (child.type === 'placeholderField') {
       labels.push(typeof child.attrs?.text === 'string' ? child.attrs.text : '');

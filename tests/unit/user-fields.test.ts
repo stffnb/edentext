@@ -120,6 +120,21 @@ describe('a paragraph a condition hides', () => {
     expect(inline(viaDocx.content).map((n) => n.text ?? '').join('')).toBe('Only for others');
   });
 
+  it('over an undeclared variable: declared empty on save, shown the same and kept editable', async () => {
+    const doc = { type: 'doc', content: [
+      { type: 'paragraph', content: [{ type: 'hiddenParagraph', attrs: { condition: 'n > 2' } }, { type: 'text', text: 'p' }] },
+      { type: 'paragraph', content: [{ type: 'conditionalText', attrs: { condition: 'n == "" and page > 1', then: 'ja', else: 'nein', text: '' } }] },
+    ] };
+    const files = unzipSync(await buildOdt(doc, ...exportArgs(EMPTY_DOC_PROPERTIES)));
+    const content = strFromU8(files['content.xml']);
+    expect(content).toContain('<text:user-field-decl office:value-type="string" office:string-value="" text:name="n"/>');
+    // LibreOffice's own names are never declared.
+    expect(content).not.toMatch(/text:name="page"/);
+    const viaOdt = importOdt(await buildOdt(doc, ...exportArgs(EMPTY_DOC_PROPERTIES)));
+    expect(hides(viaOdt.content)).toEqual(['n > 2']);
+    expect(viaOdt.props.variables).toEqual([{ name: 'n', value: '' }]);
+  });
+
   it('over anything else stays the file\'s own field', () => {
     expect(hides(importOdt(odtOf(para('ooow:page &gt; 1'))).content)).toEqual([]);
   });

@@ -771,9 +771,10 @@ let asmRng: Rng = mulberry32(1);
 // The user variables the fields read; genCase sets them as the document's properties.
 export let asmVars: { name: string; value: string }[] = [];
 const ASM_VARS = [{ name: 'client', value: 'Ann & <Bo> "x"' }, { name: 'count', value: '3' }, { name: 'Total_2', value: '-1.5' }];
-// Conditions over the first n variables, each spelled as the editor writes it.
+// Conditions over the first n variables, each spelled as the editor writes it; `extra` is
+// never declared (a save declares it empty).
 const ASM_CONDS: [string, number][] = [['count > 2', 2], ['client == "Ann & <Bo> \"x\""', 1], ['count >= 3 and Total_2 < 0', 3],
-  ['not (count == 3)', 2], ['client != "z" or count < 1', 2]];
+  ['not (count == 3)', 2], ['client != "z" or count < 1', 2], ['extra > 2', 0], ['extra == "" or count > 2', 2]];
 
 // A merge field, a variable's value or conditional text, as a run of text could hold.
 function assemblyField(a: Rng): N {
@@ -792,7 +793,7 @@ function assemblyField(a: Rng): N {
 const LINK_CARRIER = /^(paragraph|heading|table|bulletList|orderedList)$/;
 function assemblyBlocks(a: Rng, blocks: N[]): void {
   const paras = blocks.filter((b) => b.type === 'paragraph' && b.content?.length);
-  // over declared variables only: a condition over anything else stays the file's own field
+  undeclaredConditions(paras);
   if (paras.length && asmVars.length && maybe(a, 0.2)) {
     const condition = pick(a, ASM_CONDS.filter(([, n]) => n <= asmVars.length))[0];
     pick(a, paras).content.unshift({ type: 'hiddenParagraph', attrs: { condition } });
@@ -806,6 +807,17 @@ function assemblyBlocks(a: Rng, blocks: N[]): void {
   while (run[0]?.type === 'table') run.shift();
   while (run[run.length - 1]?.type === 'table') run.pop();
   for (const b of run) b.attrs = { ...b.attrs, linkSource: href };
+}
+
+// Conditions over `extra`, which no document declares (a save declares it empty): a stream
+// of their own, keyed by the document's shape so the older seeds keep their other content.
+function undeclaredConditions(paras: N[]): void {
+  const u = mulberry32(7741 + paras.length * 131 + paras.reduce((n, p) => n + p.content.length, 0));
+  if (!paras.length || !maybe(u, 0.2)) return;
+  const cond = pick(u, ASM_CONDS.filter(([c, n]) => c.includes('extra') && n <= asmVars.length))[0];
+  if (maybe(u, 0.5)) { pick(u, paras).content.unshift({ type: 'hiddenParagraph', attrs: { condition: cond } }); return; }
+  const attrs = { condition: cond, then: 'ja', else: 'nein & <x>' };
+  pick(u, paras).content.push({ type: 'conditionalText', attrs: { ...attrs, text: conditionalResult(attrs, variableMap(asmVars)) } });
 }
 
 // The feature stream where genDoc left it: options drawn after the seeds were fixed.

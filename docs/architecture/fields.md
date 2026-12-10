@@ -13,7 +13,8 @@ written back to its own format only; `src/lib/editor/extensions/CLAUDE.md`).
 - **`variableField`** (`name`, `text`): shows the variable's value; `text` is the result the
   file cached, shown only where the variable is not defined.
 - **`conditionalText`** (`condition`, `then`, `else`, `text`): shows `then` while the
-  condition holds, else `else`; `text` where the condition reads an undefined variable.
+  condition holds, else `else`. A variable the document does not declare reads as empty,
+  which is what a save declares it as (below), so reopening shows the same.
 - **`hiddenParagraph`** (`condition`): an empty atom at a paragraph's start; while its
   condition holds the paragraph collapses as hidden text does (`pm-hidden-block`, shown
   under the formatting marks, never printed). One per paragraph (`setHiddenParagraph`).
@@ -46,6 +47,11 @@ The editor stores the condition in its own spelling (`formatCondition(c)`); ODF 
 - `text:user-field-get` of a declared user field → `variableField`; `text:conditional-text`
   whose condition reads only declared user fields (at least one) → `conditionalText`;
   `text:hidden-paragraph` likewise → `hiddenParagraph` (its runs are then not hidden text).
+- A variable a condition reads but the document does not declare is declared on save as
+  an empty string user field (`undeclaredConditionVars`), so the field comes back the
+  editor's (LibreOffice keeps the declaration, lo-roundtrip). Never one of LibreOffice's
+  own names (`page`, `word`, `char`, `user_*`, the default sequences, …: `LO_BUILTIN`).
+  DOCX does the same with an empty `w:docVar` (Word then reads empty, not an error).
 - A condition on anything else — `text:variable-set` variables, page or statistics names,
   a constant — keeps the element as a foreignField, as before.
 - LibreOffice does not re-evaluate conditional text on load (probed: a converted file
@@ -55,7 +61,9 @@ The editor stores the condition in its own spelling (`formatCondition(c)`); ODF 
 ## DOCX
 
 - Variables: `w:settings/w:docVars/w:docVar` (`applyDocVarsDocx`; `orderDocxSettings` puts
-  it in schema order). LibreOffice maps its user fields to the same (probed).
+  it in schema order). LibreOffice maps its user fields to the same (probed). Its DOCX
+  import drops the variable from an IF's condition (`ooow:> 2`, probed with 26.2), so via
+  LibreOffice conditional text comes back foreign; its bug, lo-fuzz leaves it out.
 - `DOCVARIABLE name` (quoted where the name holds a space or quote) ↔ `variableField`.
 - Conditional text ↔ Word's `IF` field with nested fields:
   one comparison as `IF { DOCVARIABLE a } = "x" "A" "B"` (`!=` is `<>`), several as

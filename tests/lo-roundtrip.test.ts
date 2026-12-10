@@ -835,6 +835,9 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
         { type: 'conditionalText', attrs: { condition: 'anzahl > 2 and firma != "x"', then: 'viele', else: 'Gruß', text: 'viele' } }),
       P(null, { type: 'hiddenParagraph', attrs: { condition: 'anzahl == 3' } }, T('verborgen')),
       P({ linkSource: 'Teil B.odt' }, T('verknüpft')),
+      // Over a variable the document does not declare: the save declares it empty.
+      P(null, { type: 'hiddenParagraph', attrs: { condition: 'rest > 2' } },
+        { type: 'conditionalText', attrs: { condition: 'rest == ""', then: 'leer', else: 'voll', text: 'leer' } }),
     ] };
     const props: N = { title: '', subject: '', author: '', keywords: '', description: '', variables: vars };
     mkdirSync(RT, { recursive: true });
@@ -845,7 +848,9 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     for (const type of ['mergeField', 'variableField', 'conditionalText', 'hiddenParagraph']) {
       check(`LO: ${type} survives`, inl.some((n: N) => n.type === type), inl.map((n: N) => n.type));
     }
-    check('LO: the variables survive', JSON.stringify(res.props.variables) === JSON.stringify(vars), res.props.variables);
+    check('LO: the variables survive', JSON.stringify(res.props.variables) === JSON.stringify([...vars, { name: 'rest', value: '' }]), res.props.variables);
+    const last = (res.content.content?.[3]?.content ?? []).map((n: N) => `${n.type}:${n.attrs?.condition}`);
+    check('LO: conditions over an undeclared variable stay editable', last.join() === 'hiddenParagraph:rest > 2,conditionalText:rest == ""', last);
     // beside the document, not inside its package (`asm.odt/Teil B.odt`)
     const link = String(res.content.content?.[2]?.attrs?.linkSource ?? '');
     check('LO: the linked section survives', link.endsWith('/Teil B.odt') && !link.includes('.odt/'), link);

@@ -16,6 +16,7 @@ import type { Orientation } from '../src/lib/storage/pageOrientation';
 import type { SpacingModel } from '../src/lib/storage/spacingModel';
 import type { HfExport } from '../src/lib/export/odt';
 import type { OdtImportResult } from '../src/lib/import/odt';
+import { undeclaredConditionVars } from '../src/lib/editor/extensions/userFields';
 import { genDoc, featureRng, asmVars, formControl, pick, int, maybe, mulberry32, type Rng } from './fuzzDoc';
 import { normalize } from './normalize';
 
@@ -357,6 +358,27 @@ function outlineOf(o: OutlineNumbering | null | undefined): N {
     const { labelText, ...rest } = o[i] ?? DEFAULT_OUTLINE_LEVEL;
     return compact(rest);
   });
+}
+
+// DOCX has no paragraph a condition hides: the marker is a declared format loss.
+export function unhidden(node: any): any {
+  if (node.content) node.content = node.content.filter((c: any) => c.type !== 'hiddenParagraph').map(unhidden);
+  return node;
+}
+
+// A save declares every variable a condition reads but the document does not, empty
+// (DOCX keeps no hidden paragraph, so only its conditional text counts).
+export function declaredEmpty(expected: any, doc: any, fmt: 'odt' | 'docx' = 'odt'): any {
+  const conds: string[] = [];
+  const walk = (n: any) => {
+    if (n.type === 'conditionalText' || (fmt === 'odt' && n.type === 'hiddenParagraph')) conds.push(String(n.attrs?.condition ?? ''));
+    (n.content ?? []).forEach(walk);
+  };
+  walk(doc);
+  const declared = expected.props?.variables ?? [];
+  const extra = undeclaredConditionVars(conds, new Set(declared.map((v: any) => v.name)));
+  if (!extra.length) return expected;
+  return { ...expected, props: { ...expected.props, variables: [...declared, ...extra.map((name) => ({ name, value: '' }))] } };
 }
 
 export function expectedOptions(o: FuzzOptions): N {

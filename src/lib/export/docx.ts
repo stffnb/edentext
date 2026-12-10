@@ -70,7 +70,7 @@ import { atLeastPt, exactPt } from '../utils/lineSpacing';
 import { normalizeColor, GENERATOR, mergeJoinedParagraphsJson, twinFontName, frameRank, labelledItems, type HfExport } from './odt';
 import { MAX_HEADING_LEVEL } from '../styles/headings';
 import { docInfoAsForeign } from '../editor/extensions/docInfoField';
-import { NEST_CLOSE, NEST_OPEN, NEST_SEP, isUserField, userFieldAsForeign, variableMap } from '../editor/extensions/userFields';
+import { NEST_CLOSE, NEST_OPEN, NEST_SEP, isUserField, undeclaredConditionVars, userFieldAsForeign, variableMap } from '../editor/extensions/userFields';
 import { mergeFieldAsForeign } from '../editor/extensions/mergeField';
 import { EMPTY_DOC_PROPERTIES, customPropsDocx, type DocProperties } from '../storage/docProperties';
 import { DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
@@ -3191,12 +3191,22 @@ function applyEndnoteImagesDocx(bytes: Uint8Array): Uint8Array {
 let exportVariables: ReadonlyMap<string, string> = new Map();
 
 // Post-pack pass: the user variables as settings.xml's w:docVars, which DOCVARIABLE reads.
-function applyDocVarsDocx(bytes: Uint8Array, props: DocProperties): Uint8Array {
-  if (!props.variables?.length) return bytes;
+// A variable conditional text reads but the document does not declare goes in empty, as
+// the editor reads it: LibreOffice keeps such an IF field the editor's only so.
+function applyDocVarsDocx(bytes: Uint8Array, props: DocProperties, doc: TiptapNode): Uint8Array {
+  const conds: string[] = [];
+  const walk = (n: TiptapNode) => {
+    if (n.type === 'conditionalText') conds.push(String(n.attrs?.condition ?? ''));
+    n.content?.forEach(walk);
+  };
+  walk(doc);
+  const declared = props.variables ?? [];
+  const all = [...declared, ...undeclaredConditionVars(conds, new Set(declared.map((v) => v.name))).map((name) => ({ name, value: '' }))];
+  if (!all.length) return bytes;
   const files = unzipSync(bytes);
   const settings = files['word/settings.xml'];
   if (!settings) return bytes;
-  const vars = props.variables.map((v) => `<w:docVar w:name="${escapeXml(v.name)}" w:val="${escapeXml(v.value)}"/>`).join('');
+  const vars = all.map((v) => `<w:docVar w:name="${escapeXml(v.name)}" w:val="${escapeXml(v.value)}"/>`).join('');
   files['word/settings.xml'] = strToU8(strFromU8(settings).replace('</w:settings>', () => `<w:docVars>${vars}</w:docVars></w:settings>`));
   return zipSync(files);
 }
@@ -5268,7 +5278,7 @@ export async function buildDocx(
   const cited = applyBibliographyDocx(applyContentControlsDocx(applyPlaceholdersDocx(applyRubyDocx(packed, docRubies), docPlaceholders), docControls), docSources, docCitationStyle(docJson));
   // The note configuration goes out whether or not a note exists yet, as Word keeps its
   // own in settings.xml — a document numbering its first footnote from 3 must still say so.
-  const withNotePr = applyNotePrDocx(applyDocVarsDocx(applyCustomPropsDocx(cited, props), props), notesSettings);
+  const withNotePr = applyNotePrDocx(applyDocVarsDocx(applyCustomPropsDocx(cited, props), props, docJson), notesSettings);
   const withNotes = docNoteIds.size ? applyEndnoteImagesDocx(applyNoteMarksDocx(applyNoteBookmarksDocx(withNotePr))) : withNotePr;
   const threaded = applyFieldLocksDocx(applyMovesDocx(applyStackedRevisionsDocx(applyAtomRevisionsDocx(applyNestedFieldsDocx(applyLinkedSectionsDocx(applyCommentsExtendedDocx(withNotes))))), withZones));
   // Word mirrors the whole document or nothing: any mirrored section mirrors it.

@@ -15,7 +15,7 @@ import { extensions } from '../src/lib/editor/extensions';
 import { normalize, smallestStrut, stripFontHoist, unhoist, odtEffectFallback, stripShapeGrowth } from './normalize';
 import { controlText } from '../src/lib/editor/extensions/contentControl';
 import { mulberry32 } from './fuzzDoc';
-import { genCase, exportArgs, expectedOptions, importedOptions, diffLoose, omit, DOCX_LOSSY, docWideOddEven, ownSize, odtLinks, odtOpeners, relink, type FuzzOptions } from './fuzzOptions';
+import { genCase, exportArgs, expectedOptions, declaredEmpty, unhidden, importedOptions, diffLoose, omit, DOCX_LOSSY, docWideOddEven, ownSize, odtLinks, odtOpeners, relink, type FuzzOptions } from './fuzzOptions';
 
 type N = any;
 type Fmt = 'odt' | 'docx';
@@ -406,6 +406,14 @@ function loOptions(canon: N, fmt: Fmt, opts: FuzzOptions, authored: boolean): N 
   return out;
 }
 
+// LibreOffice's DOCX import drops the variable from an IF field's condition (declared or
+// not; probed with 26.2): conditional text comes back a foreign field. Its bug, not copied.
+function noConditions(node: N): N {
+  if (node.content) node.content = node.content.filter((c: N) => c.type !== 'conditionalText'
+    && !(c.type === 'foreignField' && String(c.attrs?.code ?? '').includes('conditional-text'))).map(noConditions);
+  return node;
+}
+
 // Every leaf that differs, for the LO_DUMP triage file (firstDiff stops at the first).
 function allDiffs(a: N, b: N, path = '$', out: string[] = []): string[] {
   if (out.length >= 12 || (a == null && b == null)) return out;
@@ -458,14 +466,16 @@ describe.skipIf(!SOFFICE)('fuzz through LibreOffice (needs soffice on PATH)', ()
         if (!existsSync(f)) { expect.soft(f, `seed ${c.seed}: LibreOffice wrote no file`).toBe(''); continue; }
         const res = importOdt(new Uint8Array(readFileSync(f)));
         const marked = markedTables(c.doc);
-        const got = loContent(foldListStyles(res.content, res.styles?.list ?? {}), fmt, marked);
-        const want = odtOpeners(loContent(smallestStrut(odtEffectFallback(structuredClone(c.doc), fmt === 'odt'), ownSize(c.opts.styles)), fmt, marked), got);
+        const read = fmt === 'docx' ? noConditions(res.content) : res.content;
+        const got = loContent(foldListStyles(read, res.styles?.list ?? {}), fmt, marked);
+        const held = fmt === 'docx' ? noConditions(unhidden(structuredClone(c.doc))) : structuredClone(c.doc);
+        const want = odtOpeners(loContent(smallestStrut(odtEffectFallback(held, fmt === 'odt'), ownSize(c.opts.styles)), fmt, marked), got);
         const skipContent = fmt === 'docx' && hardForDocx(c.doc);
         // Loose on numbers: a size or padding comes back a thousandth off through cm.
         const diff = skipContent ? null : diffLoose(want, got);
         expect.soft(diff, `seed ${c.seed}: content via ${fmt}`).toBeNull();
         // LibreOffice's own file holds no link: a section whose zones equal the previous one's reads as linked
-        const exp = odtLinks(omit(loOptions(expectedOptions(c.opts), fmt, c.opts, true), LOSSY[fmt]));
+        const exp = odtLinks(omit(loOptions(declaredEmpty(expectedOptions(c.opts), c.doc, fmt), fmt, c.opts, true), LOSSY[fmt]));
         const imp = omit(loOptions(importedOptions(res, c.opts), fmt, c.opts, false), LOSSY[fmt]);
         // A file naming no language gets LibreOffice's own; via DOCX a page-number start
         // needs a leading paragraph to ride on.

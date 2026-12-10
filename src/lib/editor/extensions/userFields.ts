@@ -4,7 +4,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { ReplaceStep, ReplaceAroundStep } from '@tiptap/pm/transform';
 import { FORCE_PAGE_RECALC } from './pageBreaks';
-import { conditionVars, docVariableInstr, evalCondition, formatCondition, parseCondition, wordIfField, type WordField } from '../../utils/fieldCondition';
+import { conditionVars, docVariableInstr, evalCondition, formatCondition, parseCondition, wordIfField, type Condition, type WordField } from '../../utils/fieldCondition';
 
 // User variables (LibreOffice's user fields, Word's document variables) and the fields
 // reading them: `variableField` shows a variable's value, `conditionalText` one of two
@@ -33,10 +33,15 @@ export function variableText(attrs: Record<string, unknown>, vars: ReadonlyMap<s
   return vars.get(String(attrs.name ?? '')) ?? String(attrs.text ?? '');
 }
 
+// A condition as the document reads it: a variable it does not declare is empty, as the
+// save then declares it (undeclaredConditionVars), so reopening shows the same.
+const holds = (c: Condition, vars: ReadonlyMap<string, string>): boolean =>
+  evalCondition(c, { get: (k: string) => vars.get(k) ?? '' } as unknown as ReadonlyMap<string, string>) === true;
+
 /** What conditional text shows with these values: its cached result where it cannot tell. */
 export function conditionalResult(attrs: Record<string, unknown>, vars: ReadonlyMap<string, string> = current): string {
   const c = parseCondition(String(attrs.condition ?? ''));
-  const held = c ? evalCondition(c, vars) : null;
+  const held = c ? holds(c, vars) : null;
   if (held === null) return String(attrs.text ?? '');
   return String((held ? attrs.then : attrs.else) ?? '');
 }
@@ -69,7 +74,7 @@ export function refreshUserFields(editor?: Editor | null): void {
 /** Whether a hidden paragraph's condition hides it now; not where it cannot tell. */
 export const paragraphHidden = (attrs: Record<string, unknown>, vars: ReadonlyMap<string, string> = current): boolean => {
   const c = parseCondition(String(attrs.condition ?? ''));
-  return !!c && evalCondition(c, vars) === true;
+  return !!c && holds(c, vars);
 };
 
 const hiddenKey = new PluginKey<DecorationSet>('conditionalParagraphs');
@@ -139,7 +144,7 @@ export function userFieldAsForeign(node: { type: string; attrs?: Record<string, 
     // DOCX has no paragraph a condition hides: the paragraph stays, shown.
     const c = parseCondition(String(a.condition ?? ''));
     if (format === 'docx' || !c) return null;
-    const code = `<text:hidden-paragraph text:condition="${xmlEsc(formatCondition(c, 'odf'))}" text:is-hidden="${evalCondition(c, vars) === true}"/>`;
+    const code = `<text:hidden-paragraph text:condition="${xmlEsc(formatCondition(c, 'odf'))}" text:is-hidden="${holds(c, vars)}"/>`;
     return { type: 'foreignField', attrs: { format, code, text: '' }, ...marks };
   }
   const text = conditionalResult(a, vars);
@@ -147,7 +152,7 @@ export function userFieldAsForeign(node: { type: string; attrs?: Record<string, 
   const then = String(a.then ?? ''), otherwise = String(a.else ?? '');
   if (!c) return text ? { type: 'text', text, ...marks } : null;
   if (format === 'docx') return { type: 'foreignField', attrs: { format, code: nestedInstr(wordIfField(c, then, otherwise, vars, text)), text }, ...marks };
-  const held = evalCondition(c, vars) ?? text === then;
+  const held = holds(c, vars);
   const code = `<text:conditional-text text:condition="${xmlEsc(formatCondition(c, 'odf'))}" text:string-value-if-true="${xmlEsc(then)}"`
     + ` text:string-value-if-false="${xmlEsc(otherwise)}" text:current-value="${held}">${xmlEsc(text)}</text:conditional-text>`;
   return { type: 'foreignField', attrs: { format, code, text }, ...marks };
@@ -159,6 +164,33 @@ export const isUserField = (type: string | undefined): boolean => type === 'vari
 export function normalCondition(src: string): string | null {
   const c = parseCondition(src);
   return c ? formatCondition(c) : null;
+}
+
+// What LibreOffice's field calculator knows without a declaration (sw/source/core/bastyp/
+// calc.cxx: constants, document statistics, user data, functions and operators) and the
+// sequences it predeclares. A save never declares one of these as a user field.
+const LO_BUILTIN = new Set([
+  'false', 'true', 'pi', 'e', 'tables', 'graf', 'ole', 'page', 'para', 'word', 'char', 'graph',
+  'user_firstname', 'user_lastname', 'user_initials', 'user_company', 'user_street', 'user_country',
+  'user_zipcode', 'user_city', 'user_title', 'user_position', 'user_tel_work', 'user_tel_home',
+  'user_fax', 'user_email', 'user_state',
+  'and', 'or', 'xor', 'not', 'eq', 'neq', 'leq', 'geq', 'l', 'g', 'lt', 'gt', 'le', 'ge',
+  'sum', 'sqrt', 'mean', 'average', 'min', 'max', 'count', 'product', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan',
+  'round', 'phd', 'pow', 'abs', 'sign', 'int', 'date', 'mod', 'tdif',
+  'illustration', 'table', 'text', 'drawing', 'figure',
+]);
+
+/**
+ * The variables these conditions read that the document neither declares nor LibreOffice
+ * knows: a save declares each as an empty user field, so the condition stays the editor's.
+ */
+export function undeclaredConditionVars(conditions: Iterable<string>, declared: ReadonlySet<string>): string[] {
+  const out = new Set<string>();
+  for (const src of conditions) {
+    const c = parseCondition(src);
+    for (const n of c ? conditionVars(c) : []) if (!declared.has(n) && !LO_BUILTIN.has(n.toLowerCase())) out.add(n);
+  }
+  return [...out];
 }
 
 /** Whether the condition reads variables, all of them among these. */
