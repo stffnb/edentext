@@ -3884,7 +3884,9 @@ function convertGroup(wgp: Element, root: Element, anchor: Element | undefined, 
     } else if (kid.localName === 'pic') {
       const blip = kid.getElementsByTagNameNS(A, 'blip')[0];
       const src = blip ? blipSrc(blip, ctx) : null;
-      node = src ? frameNode(src, box, '', anchor, ctx) : null;
+      // One that cannot be drawn is a placeholder of its size, as a picture on its own is.
+      if (!src) ctx.warnings.add(box.w && box.h ? WARN.imagesPlaceholder : WARN.imagesSkipped);
+      node = src || (box.w && box.h) ? frameNode(src ?? placeholderImage('Image', box.w, box.h), box, '', anchor, ctx) : null;
       if (node && blip) keptPicture(node.attrs!, blipPaths(blip, ctx)[0], ctx);
       const mode = blip && blipColorMode(blip);
       if (node && mode) node.attrs = { ...node.attrs, colorMode: mode };
