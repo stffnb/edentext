@@ -116,7 +116,7 @@ File ▸ Save/Export and the command search offer `.txt`, `.md`, `.html`, `.rtf`
   are not part of it.
 - **RTF** (`export/rtf.ts`, `rtfDocument`, DOM-free): the page's paper and margins, a
   stylesheet with `heading 1`–`9` (outline levels, the editor's heading font and sizes),
-  paragraph alignment, indents, spacing, line spacing, page breaks, a block's font and size;
+  paragraph alignment, indents, spacing, line spacing, tab stops, page breaks, a block's font and size;
   runs with bold, italic, underline kinds, strike, sub/superscript, highlight (`\chcbpat`),
   font, size, colour, caps, spacing, hidden, raised, outline, shadow, relief; links (`HYPERLINK`, `\l` to a bookmark),
   bookmarks; lists in `\listtable` (a definition per top-level list, its levels from the

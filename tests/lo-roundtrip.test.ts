@@ -809,6 +809,7 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
         { type: 'tableRow', content: [cellP('C', 'tableCell', { backgroundColor: '#00FF00' })] },
       ] },
       P(null, T('Bild '), IMGN(96, 48)),
+      P({ tabStops: '3c;9r.' }, T('Tab\tmitte\trechts')),
       { type: 'noteSection', content: [{ type: 'note', attrs: { id: 'a', kind: 'footnote', text: '1' }, content: [T('Die Fußnote.')] },
         { type: 'note', attrs: { id: 'b', kind: 'footnote', label: '*', text: '*' }, content: [T('Die Sternnote.')] }] },
     ] };
@@ -838,6 +839,8 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
       && !/\*<text:note /.test(xml), xml.match(/.{40}<text:note-citation[^/]*/g));
     check('LO RTF: a field keeps the text it shows', /siehe Überschrift/.test(xml), xml.match(/siehe.{0,40}/));
     // Relief engraved (`\impr`): LibreOffice reads back no `\embo`, not even its own (probed, 26.2).
+    check('LO RTF: tab stops keep kind, place and leader', /<style:tab-stop style:position="3(?:\.0+)?cm" style:type="center"\/>/.test(xml)
+      && /<style:tab-stop style:position="(?:9|8\.99\d*)cm" style:type="right" style:leader-style="dotted" style:leader-text="."\/>/.test(xml), xml.match(/<style:tab-stop [^>]*>/g));
     check('LO RTF: outline, shadow and relief survive', /style:text-outline="true"/.test(xml) && /fo:text-shadow="(?!none)/.test(xml) && /style:font-relief="engraved"/.test(xml));
     // LibreOffice writes the page's lengths in its locale's unit: cm here, inches under en-US.
     const left = /<style:page-layout-properties[^>]*fo:margin-left="([\d.]+)(cm|in|mm)"/.exec(strFromU8(files['styles.xml']));

@@ -295,6 +295,13 @@ class RtfWriter {
       else if (/pt$/.test(lh)) out += `\\sl-${Math.round((points(lh) ?? 12) * 20)}\\slmult0`;
       else if (parseFloat(lh) > 0) out += `\\sl${Math.round(parseFloat(lh) * 240)}\\slmult1`;
     }
+    // Tab stops ('6c;12r.', `tabStops.ts`): from the text margin in both, as RTF counts them.
+    for (const part of typeof a.tabStops === 'string' ? a.tabStops.split(';') : []) {
+      const m = /^(-?\d*\.?\d+)([lcrd])(\S)?$/.exec(part.trim());
+      if (!m || parseFloat(m[1]) < 0) continue;
+      out += (({ c: '\\tqc', r: '\\tqr', d: '\\tqdec' } as Record<string, string>)[m[2]] ?? '')
+        + (({ '.': '\\tldot', '-': '\\tlhyph', _: '\\tlul', '·': '\\tlmdot' } as Record<string, string>)[m[3]] ?? '') + `\\tx${twips(parseFloat(m[1]))}`;
+    }
     if (a.breakBefore === 'page') out += '\\pagebb';
     if (a.keepNext) out += '\\keepn';
     if (a.keepLines) out += '\\keep';

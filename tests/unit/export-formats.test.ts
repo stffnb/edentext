@@ -159,6 +159,7 @@ describe('what a document holds at the formats\' edges', () => {
     deep(0),
     p({ type: 'textBox', attrs: { width: 96, height: 72 }, content: [p(t('Boxone'))] }, { type: 'textBox', attrs: { width: 96, height: 72 }, content: [p(t('Boxtwo'))] }),
     p(t('Wir sehen '), { type: 'crossRef', attrs: { name: 'far mark', format: 'text', text: 'Fernziel' } }),
+    { type: 'paragraph', attrs: { tabStops: '3c.;9r_;12.5d' }, content: [t('tabs\tcentre\tright\t1.5')] },
     p(t('outlined', { type: 'textStyle', attrs: { outline: true, shadow: true } }), t(' '), t('raised', { type: 'textStyle', attrs: { relief: 'embossed' } }), t(' '), t('sunk', { type: 'textStyle', attrs: { relief: 'engraved' } })),
     { type: 'heading', attrs: { level: 1 }, content: [t('Second')] },
     { type: 'heading', attrs: { level: 2 }, content: [t('far', { type: 'bookmark', attrs: { name: 'far mark' } })] },
@@ -233,6 +234,9 @@ describe('what a document holds at the formats\' edges', () => {
     // Outline, shadow and relief, which RTF names as LibreOffice and Word do.
     const effects: Record<string, unknown> = {};
     back.descendants((n) => { const ts = n.marks.find((m) => m.type.name === 'textStyle'); if (n.isText && ts) effects[n.text!] = [ts.attrs.outline, ts.attrs.shadow, ts.attrs.relief]; return true; });
+    let tabs = null;
+    back.descendants((n) => { if (n.textContent.startsWith('tabs')) tabs = n.attrs.tabStops; return !tabs; });
+    expect(tabs).toBe('3c.;9r_;12.5d');
     expect([effects.outlined, effects.raised, effects.sunk]).toEqual([[true, true, null], [null, null, 'embossed'], [null, null, 'engraved']]);
     expect(back.textContent).toMatch(/endnote star(?!\*)/);
   });
