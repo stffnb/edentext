@@ -1956,12 +1956,14 @@
   // client fetching them, are waited for until their fetch timed out. Returns the document then.
   async function picturesHere(json: TiptapNode): Promise<TiptapNode> {
     await restored();
-    const keys = [...lackedKeys([json, exportArgs()]), ...lackedFontKeys()];
-    if (keys.length && !await untilHeld(keys, () => (collabView()?.missing ?? 0) + (collabView()?.missingFonts ?? 0) > 0)) {
-      // Only fonts still away: said so, not as pictures.
-      const fontsOnly = lackedFontKeys().length > 0 && !lackedKeys([json, exportArgs()]).length;
-      throw new Error(fontsOnly ? t().collab.fontsPending : t().collab.picturesPending);
-    }
+    const pictureKeys = lackedKeys([json, exportArgs()]);
+    const keys = [...pictureKeys, ...lackedFontKeys()];
+    // Only fonts still away: the wait and its failure say so, not as pictures.
+    const fontsOnly = keys.length > 0 && !pictureKeys.length;
+    waitingForFonts = fontsOnly;
+    const held = !keys.length || await untilHeld(keys, () => (collabView()?.missing ?? 0) + (collabView()?.missingFonts ?? 0) > 0)
+      .finally(() => { waitingForFonts = false; });
+    if (!held) throw new Error(fontsOnly ? t().collab.fontsPending : t().collab.picturesPending);
     if (!editor || !holdsPictureSquare(editor.state.doc)) return json;
     collabNotice = 'loading';
     for (const end = Date.now() + 25_000; editor && holdsPictureSquare(editor.state.doc) && Date.now() < end;) await new Promise((ok) => setTimeout(ok, 200));
@@ -2459,9 +2461,10 @@
   let collabAsking = $state(false);
   let collabOpening = $state(false);
   let collabNotice = $state<CollabNotice | null>(null);
+  let waitingForFonts = false;
   showWaitingWith((on) => {
-    if (on) collabNotice = 'loading';
-    else if (untrack(() => collabNotice === 'loading')) collabNotice = null;
+    if (on) collabNotice = waitingForFonts ? 'loadingFonts' : 'loading';
+    else if (untrack(() => collabNotice === 'loading' || collabNotice === 'loadingFonts')) collabNotice = null;
   });
   const sessionView = $derived(collabView());
   const inSession = $derived(!!sessionView && sessionView.status !== 'closed');

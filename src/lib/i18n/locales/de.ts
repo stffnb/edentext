@@ -429,6 +429,7 @@ const de: Messages = {
     picturesPending: 'Einige Bilder sind noch nicht bei Ihnen angekommen und würden in der Datei fehlen. Bitte erneut versuchen, sobald sie zu sehen sind.',
     fontsPending: 'Einige eingebettete Schriftarten sind noch nicht bei Ihnen angekommen und würden in der Datei fehlen. Bitte gleich noch einmal versuchen.',
     picturesLoading: 'Bilder werden noch geladen…',
+    fontsLoading: 'Schriftarten werden noch geladen…',
     stillServing: (n: number) => n === 1 ? 'Jemand lädt noch ein Bild von Ihnen. Wenn Sie jetzt gehen, kommt es dort vielleicht nicht an. Trotzdem gehen?' : `Andere laden noch ${n} Bilder von Ihnen. Wenn Sie jetzt gehen, kommen sie dort vielleicht nicht an. Trotzdem gehen?`,
     keepLacking: (n: number) => n === 1 ? 'Ein Bild ist noch nicht bei Ihnen angekommen; Ihre Kopie zeigt an seiner Stelle einen grauen Kasten. Trotzdem behalten?' : `${n} Bilder sind noch nicht bei Ihnen angekommen; Ihre Kopie zeigt an ihrer Stelle graue Kästen. Trotzdem behalten?`,
     keepLackingFonts: (n: number) => n === 1 ? 'Eine eingebettete Schriftart ist noch nicht bei Ihnen angekommen; Ihre Kopie zeigt ihren Text in einer Ersatzschrift. Trotzdem behalten?' : `${n} eingebettete Schriftarten sind noch nicht bei Ihnen angekommen; Ihre Kopie zeigt ihren Text in Ersatzschriften. Trotzdem behalten?`,

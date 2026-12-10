@@ -433,6 +433,7 @@ const fr: Messages = {
     picturesPending: 'Certaines images ne vous sont pas encore parvenues et manqueraient dans le fichier. Réessayez dès qu’elles s’affichent.',
     fontsPending: 'Certaines polices incorporées ne vous sont pas encore parvenues et manqueraient dans le fichier. Réessayez dans un instant.',
     picturesLoading: 'Les images sont encore en cours de chargement…',
+    fontsLoading: 'Les polices sont encore en cours de chargement…',
     stillServing: (n: number) => n === 1 ? 'Quelqu’un charge encore une image depuis votre poste. Si vous partez maintenant, elle risque de ne pas arriver. Partir quand même ?' : `D’autres chargent encore ${n} images depuis votre poste. Si vous partez maintenant, elles risquent de ne pas arriver. Partir quand même ?`,
     keepLacking: (n: number) => n === 1 ? 'Une image ne vous est pas encore parvenue : votre copie affichera un cadre gris à sa place. La garder quand même ?' : `${n} images ne vous sont pas encore parvenues : votre copie affichera des cadres gris à leur place. La garder quand même ?`,
     keepLackingFonts: (n: number) => n === 1 ? 'Une police incorporée ne vous est pas encore parvenue : votre copie affichera son texte dans une police de remplacement. La garder quand même ?' : `${n} polices incorporées ne vous sont pas encore parvenues : votre copie affichera leur texte dans des polices de remplacement. La garder quand même ?`,

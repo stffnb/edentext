@@ -431,6 +431,7 @@ const ko: Messages = {
     picturesPending: '일부 그림을 아직 받지 못해 파일에서 빠지게 됩니다. 그림이 표시되면 다시 시도하십시오.',
     fontsPending: '일부 포함된 글꼴을 아직 받지 못해 파일에서 빠지게 됩니다. 잠시 후 다시 시도하십시오.',
     picturesLoading: '그림을 불러오는 중…',
+    fontsLoading: '글꼴을 불러오는 중…',
     stillServing: (n: number) => `다른 사람이 아직 내게서 그림 ${n}개를 받고 있습니다. 지금 나가면 그림을 받지 못할 수 있습니다. 그래도 나가시겠습니까?`,
     keepLacking: (n: number) => `그림 ${n}개를 아직 받지 못해 사본에서는 그 자리에 회색 상자가 표시됩니다. 그래도 보관하시겠습니까?`,
     keepLackingFonts: (n: number) => `포함된 글꼴 ${n}개를 아직 받지 못해 사본에서는 해당 텍스트가 대체 글꼴로 표시됩니다. 그래도 보관하시겠습니까?`,

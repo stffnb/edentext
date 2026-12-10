@@ -431,6 +431,7 @@ const zhHant: Messages = {
     picturesPending: '部分圖片尚未傳到您這裡，檔案中會缺少它們。請等圖片顯示後再試一次。',
     fontsPending: '部分內嵌字型尚未傳到您這裡，檔案中會缺少它們。請稍後再試一次。',
     picturesLoading: '圖片仍在載入…',
+    fontsLoading: '字型仍在載入…',
     stillServing: (n: number) => `其他人仍在從您這裡載入 ${n} 張圖片。現在離開，他們可能收不到。仍要離開嗎？`,
     keepLacking: (n: number) => `還有 ${n} 張圖片尚未傳到您這裡，副本中會以灰色方框代替。仍要保留嗎？`,
     keepLackingFonts: (n: number) => `還有 ${n} 個內嵌字型尚未傳到您這裡，副本中的相關文字會以替代字型顯示。仍要保留嗎？`,

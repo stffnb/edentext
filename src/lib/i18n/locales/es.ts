@@ -429,6 +429,7 @@ const es: Messages = {
     picturesPending: 'Algunas imágenes aún no le han llegado y faltarían en el archivo. Vuelva a intentarlo cuando aparezcan.',
     fontsPending: 'Algunos tipos de letra incrustados aún no le han llegado y faltarían en el archivo. Vuelva a intentarlo en un momento.',
     picturesLoading: 'Las imágenes aún se están cargando…',
+    fontsLoading: 'Las fuentes aún se están cargando…',
     stillServing: (n: number) => n === 1 ? 'Alguien aún está cargando una imagen suya. Si se va ahora, puede que no le llegue. ¿Salir de todos modos?' : `Otros aún están cargando ${n} imágenes suyas. Si se va ahora, puede que no les lleguen. ¿Salir de todos modos?`,
     keepLacking: (n: number) => n === 1 ? 'Una imagen aún no le ha llegado, así que su copia mostrará un recuadro gris en su lugar. ¿Conservarla de todos modos?' : `${n} imágenes aún no le han llegado, así que su copia mostrará recuadros grises en su lugar. ¿Conservarla de todos modos?`,
     keepLackingFonts: (n: number) => n === 1 ? 'Un tipo de letra incrustado aún no le ha llegado, así que su copia mostrará su texto con otro tipo de letra. ¿Conservarla de todos modos?' : `${n} tipos de letra incrustados aún no le han llegado, así que su copia mostrará su texto con otros tipos de letra. ¿Conservarla de todos modos?`,

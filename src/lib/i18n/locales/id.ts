@@ -429,6 +429,7 @@ const id: Messages = {
     picturesPending: 'Beberapa gambar belum sampai kepada Anda, sehingga tidak akan ada di dalam file. Coba lagi setelah gambar muncul.',
     fontsPending: 'Beberapa font tersemat belum sampai kepada Anda, sehingga tidak akan ada di dalam file. Coba lagi sebentar lagi.',
     picturesLoading: 'Gambar masih dimuat…',
+    fontsLoading: 'Font masih dimuat…',
     stillServing: (n) => n === 1 ? 'Seseorang masih memuat gambar dari Anda. Jika Anda keluar sekarang, gambar itu mungkin tidak sampai. Tetap keluar?' : `Peserta lain masih memuat ${n} gambar dari Anda. Jika Anda keluar sekarang, gambar-gambar itu mungkin tidak sampai. Tetap keluar?`,
     keepLacking: (n) => n === 1 ? 'Satu gambar belum sampai kepada Anda, sehingga salinan Anda akan menampilkan kotak abu-abu sebagai gantinya. Tetap simpan?' : `${n} gambar belum sampai kepada Anda, sehingga salinan Anda akan menampilkan kotak abu-abu sebagai gantinya. Tetap simpan?`,
     keepLackingFonts: (n) => n === 1 ? 'Satu font tersemat belum sampai kepada Anda, sehingga salinan Anda akan menampilkan teksnya dengan font pengganti. Tetap simpan?' : `${n} font tersemat belum sampai kepada Anda, sehingga salinan Anda akan menampilkan teksnya dengan font pengganti. Tetap simpan?`,

@@ -441,6 +441,7 @@ const pl: Messages = {
     picturesPending: 'Niektóre obrazy jeszcze do ciebie nie dotarły, więc zabrakłoby ich w pliku. Spróbuj ponownie, gdy się pojawią.',
     fontsPending: 'Niektóre osadzone czcionki jeszcze do ciebie nie dotarły, więc zabrakłoby ich w pliku. Spróbuj ponownie za chwilę.',
     picturesLoading: 'Trwa ładowanie obrazów…',
+    fontsLoading: 'Trwa ładowanie czcionek…',
     stillServing: (n: number) => n === 1 ? 'Ktoś jeszcze pobiera od ciebie obraz. Jeśli teraz wyjdziesz, może go nie otrzymać. Czy mimo to opuścić sesję?' : `Inni jeszcze pobierają od ciebie ${n} ${plural(n, 'obraz', 'obrazy', 'obrazów')}. Jeśli teraz wyjdziesz, mogą ich nie otrzymać. Czy mimo to opuścić sesję?`,
     keepLacking: (n: number) => n === 1 ? 'Jeden obraz jeszcze do ciebie nie dotarł, więc w twojej kopii w jego miejscu będzie szare pole. Czy mimo to zachować kopię?' : `${n} ${plural(n, 'obraz', 'obrazy', 'obrazów')} jeszcze do ciebie nie ${plural(n, 'dotarł', 'dotarły', 'dotarło')}, więc w twojej kopii w ich miejscu będą szare pola. Czy mimo to zachować kopię?`,
     keepLackingFonts: (n: number) => n === 1 ? 'Jedna osadzona czcionka jeszcze do ciebie nie dotarła, więc twoja kopia pokaże jej tekst czcionką zastępczą. Czy mimo to zachować kopię?' : `Osadzone czcionki (${n}) jeszcze do ciebie nie dotarły, więc twoja kopia pokaże ich tekst czcionkami zastępczymi. Czy mimo to zachować kopię?`,

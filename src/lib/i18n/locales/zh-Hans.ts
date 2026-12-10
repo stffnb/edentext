@@ -430,6 +430,7 @@ const zhHans: Messages = {
     picturesPending: '部分图片尚未传到您这里，文件中会缺少它们。请等图片显示后再试。',
     fontsPending: '部分内嵌字体尚未传到您这里，文件中会缺少它们。请稍后再试。',
     picturesLoading: '图片仍在加载…',
+    fontsLoading: '字体仍在加载…',
     stillServing: (n: number) => `其他人仍在从您这里加载 ${n} 张图片。现在离开，他们可能收不到。仍要离开吗？`,
     keepLacking: (n: number) => `还有 ${n} 张图片尚未传到您这里，副本中会以灰色方框代替。仍要保留吗？`,
     keepLackingFonts: (n: number) => `还有 ${n} 个内嵌字体尚未传到您这里，副本中的相关文字会以替代字体显示。仍要保留吗？`,

@@ -429,6 +429,7 @@ const it: Messages = {
     picturesPending: 'Alcune immagini non ti sono ancora arrivate e mancherebbero nel file. Riprova appena compaiono.',
     fontsPending: 'Alcuni caratteri incorporati non ti sono ancora arrivati e mancherebbero nel file. Riprova tra poco.',
     picturesLoading: 'Le immagini sono ancora in caricamento…',
+    fontsLoading: 'I caratteri sono ancora in caricamento…',
     stillServing: (n: number) => n === 1 ? 'Qualcuno sta ancora caricando un’immagine da te. Se esci ora, potrebbe non riceverla. Uscire comunque?' : `Altri stanno ancora caricando ${n} immagini da te. Se esci ora, potrebbero non riceverle. Uscire comunque?`,
     keepLacking: (n: number) => n === 1 ? 'Un’immagine non ti è ancora arrivata: la tua copia mostrerà un riquadro grigio al suo posto. Tenerla comunque?' : `${n} immagini non ti sono ancora arrivate: la tua copia mostrerà riquadri grigi al loro posto. Tenerla comunque?`,
     keepLackingFonts: (n: number) => n === 1 ? 'Un carattere incorporato non ti è ancora arrivato: la tua copia mostrerà il suo testo in un carattere sostitutivo. Tenerla comunque?' : `${n} caratteri incorporati non ti sono ancora arrivati: la tua copia mostrerà il loro testo in caratteri sostitutivi. Tenerla comunque?`,
