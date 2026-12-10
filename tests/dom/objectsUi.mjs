@@ -291,13 +291,14 @@ export async function blockSelectUi(page, check) {
     await page.waitForTimeout(150);
     return ed('return ed.state.selection.ranges?.map((r) => ed.state.doc.textBetween(r.$from.pos, r.$to.pos)).join("|")');
   };
-  const cdp = await page.context().newCDPSession(page);
+  // The IME step drives Chromium's DevTools protocol; the other engines take the rest.
+  const cdp = page.context().browser()?.browserType().name() === 'chromium' ? await page.context().newCDPSession(page) : null;
   const cases = [
-    ['an IME composition', 'aaaa 日本 bbbb|cccc 日本 dddd|eeee 日本 ffff', async () => {
+    ...(cdp ? [['an IME composition', 'aaaa 日本 bbbb|cccc 日本 dddd|eeee 日本 ffff', async () => {
       await cdp.send('Input.imeSetComposition', { text: 'に', selectionStart: 1, selectionEnd: 1 });
       await cdp.send('Input.imeSetComposition', { text: 'にほ', selectionStart: 2, selectionEnd: 2 });
       await cdp.send('Input.insertText', { text: '日本' });
-    }],
+    }]] : []),
     ['a typed key', 'aaaa - bbbb|cccc - dddd|eeee - ffff', () => page.keyboard.type('-')],
     ['a pasted column', 'aaaa 1 bbbb|cccc 2 dddd|eeee 3 ffff', () => page.evaluate(() => {
       const dt = new DataTransfer();
@@ -317,5 +318,5 @@ export async function blockSelectUi(page, check) {
     for (let i = 0; i < 3 && (await texts()) !== before; i++) { await page.keyboard.press('ControlOrMeta+z'); await page.waitForTimeout(150); }
     check((await texts()) === before, `block selection: undo after ${label} gives the text back`);
   }
-  await cdp.detach();
+  await cdp?.detach();
 }

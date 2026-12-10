@@ -3780,7 +3780,8 @@ try {
   await frameAndTableUi(page, check, MOD);
   // Charts, shapes, WordArt, Align and Group, Draw Table (objectsUi.mjs), and the same hidden.
   await objectsUi(page, check, MOD);
-  await blockSelectUi(page, check);
+  // Its own catch: a throw in it reports itself and leaves the rest of the leg standing.
+  await blockSelectUi(page, check).catch((err) => check(false, `block selection threw: ${err.message ?? err}`));
 
 } catch (err) {
   const at = (err.stack ?? '').split('\n').filter((l) => l.includes('dom/run.mjs')).map((l) => l.trim().replace(/^at /, '')).join(' ← ');
