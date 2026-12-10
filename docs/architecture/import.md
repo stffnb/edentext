@@ -168,7 +168,7 @@ run's** formatting throughout — bold on one word of a cached result is lost; i
 export writes the result back in that one look. A field holding another in its instruction
 (an `IF` over a `MERGEFIELD`) stays **flattened text**: its result shows, but the outer
 instruction is not kept, so the field is gone after a save. Both would need a field node with
-inline content of its own. An embedded object — DOCX `w:object` (in a run or either `mc:AlternateContent`
+inline content of its own. An embedded or linked object of any program — DOCX `w:object` (in a run or either `mc:AlternateContent`
 branch), a `w:pict` beside an `o:OLEObject`, an ODF `draw:object`/`draw:object-ole` that is
 no formula or readable chart — comes in as its preview picture at its place and size, or a
 placeholder of the object's size without one, with the `objectsAsPictures` warning: no part

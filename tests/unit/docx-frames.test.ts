@@ -189,10 +189,15 @@ describe('an embedded object', () => {
     'word/media/image1.png': PNG,
     ...extra,
   });
-  const object = (style = 'width:144pt;height:72pt', inner = '<v:imagedata r:id="rIdImg" o:title=""/>') =>
-    '<w:object w:dxaOrig="2880" w:dyaOrig="1440"><v:shapetype id="_x0000_t75" coordsize="21600,21600" o:spt="75"/>'
+  const object = (style = 'width:144pt;height:72pt', inner = '<v:imagedata r:id="rIdImg" o:title=""/>', ole = 'Type="Embed" ProgID="Excel.Sheet.12"') =>
+    '<w:object w:dxaOrig="2880" w:dyaOrig="1440"><v:shapetype id="_x0000_t75" coordsize="21600,21600" o:spt="75"><v:stroke joinstyle="miter"/></v:shapetype>'
     + `<v:shape id="_x0000_i1025" type="#_x0000_t75" style="${style}" o:ole="">${inner}</v:shape>`
-    + '<o:OLEObject Type="Embed" ProgID="Excel.Sheet.12" ShapeID="_x0000_i1025" DrawAspect="Content" ObjectID="_1" r:id="rIdOle"/></w:object>';
+    + `<o:OLEObject ${ole} ShapeID="_x0000_i1025" DrawAspect="Content" ObjectID="_1" r:id="rIdOle"/></w:object>`;
+  const wpsBox = (inner: string) => '<w:drawing><wp:anchor allowOverlap="1" behindDoc="0" relativeHeight="1"><wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH>'
+    + '<wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="3600000" cy="1800000"/><wp:wrapNone/><wp:docPr id="1" name="Box"/>'
+    + '<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr txBox="1"/>'
+    + '<wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="3600000" cy="1800000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></wps:spPr>'
+    + `<wps:txbx><w:txbxContent>${inner}</w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing>`;
   const para = (run: string) => `<w:p><w:r><w:t xml:space="preserve">before </w:t></w:r><w:r>${run}</w:r><w:r><w:t xml:space="preserve"> after</w:t></w:r></w:p>`;
   const read = (body: string, extra?: Record<string, string>) => importDocx(docxOf(body, { files: files(extra) }));
   const imgs = (n: N) => collect(n, 'image').map((i) => [i.attrs.src.startsWith('data:image/png'), i.attrs.width, i.attrs.height, i.attrs.wrap ?? 'inline']);
@@ -209,12 +214,25 @@ describe('an embedded object', () => {
     ['with its picture named by o:relid', para(object(undefined, '<v:imagedata o:relid="rIdImg" o:title=""/>')), [[true, 192, 96, 'inline']]],
     ['as the result of its EMBED field', '<w:p><w:r><w:t xml:space="preserve">before </w:t></w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> EMBED Excel.Sheet.12 </w:instrText></w:r>'
       + `<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r>${object()}</w:r><w:r><w:fldChar w:fldCharType="end"/></w:r><w:r><w:t xml:space="preserve"> after</w:t></w:r></w:p>`, [[true, 192, 96, 'inline']]],
-  ])('%s', (_name, body, want) => {
+    ['linked rather than embedded, of any program', para(object(undefined, undefined, 'Type="Link" ProgID="Word.Picture.8" UpdateMode="Always"')), [[true, 192, 96, 'inline']]],
+    // Pure wrappers around runs, rows or blocks hold their content, never hide it.
+    ['inside custom XML markup', `<w:customXml w:element="b"><w:customXmlPr/>${para(`</w:r><w:customXml w:element="i"><w:r>${object()}</w:r></w:customXml><w:r>`)}</w:customXml>`, [[true, 192, 96, 'inline']]],
+    ['inside a bidirectional embedding', para(`</w:r><w:dir w:val="rtl"><w:bdo w:val="ltr"><w:r>${object()}</w:r></w:bdo></w:dir><w:r>`), [[true, 192, 96, 'inline']]],
+    ['in a text box', para(wpsBox(para(object()))), [[true, 192, 96, 'inline']]],
+    ['in a VML text box, which stays a text box', para(`<w:pict><v:rect style="width:200pt;height:100pt"><v:textbox><w:txbxContent>${para(object())}</w:txbxContent></v:textbox></v:rect></w:pict>`),
+      [[true, 192, 96, 'inline']]],
+  ])('%s', async (_name, body, want) => {
     const res = read(body);
     expect(imgs(res.content)).toEqual(want);
     expect(collect(res.content, 'text').map((t) => t.text).join('')).toContain('before  after');
     expect(warned(res)).toBe(true);
     expect([...res.warnings]).not.toContain('Drawings were removed');
+    // The picture is what saves, in both formats; an SVG placeholder needs a canvas for DOCX,
+    // which the test suite lacks.
+    const size = (l: N[]) => l.map(([png, w, h]) => [png, w, h]);
+    const [docx, odt] = await roundTrips(res.content);
+    expect(size(imgs(odt))).toEqual(size(want));
+    expect(size(imgs(docx))).toEqual(size(want.filter(([png]) => png)));
   });
 
   it('in a header', () => {

@@ -287,6 +287,18 @@ function intAttr(el: Element | null, ns: string, name: string): number | null {
 }
 function parseXml(xml: string): Document {
   const doc = parseImportXml(xml, 'docx');
+  // Custom XML markup and a bidirectional embedding (w:dir, w:bdo) only wrap what they hold,
+  // at any level: unwrapped here, or every walk would pass over their content.
+  for (const name of ['customXml', 'dir', 'bdo']) {
+    for (const el of list(doc.getElementsByTagNameNS(W, name))) {
+      const parent = el.parentNode;
+      if (!parent) continue;
+      for (const c of Array.from(el.childNodes)) {
+        if ((c as Element).localName !== 'customXmlPr') parent.insertBefore(c, el);
+      }
+      parent.removeChild(el);
+    }
+  }
   // A content control around a row or a cell holds nothing a table walk reads but the
   // w:tr / w:tc itself, so it is unwrapped where it stands.
   for (const sdt of list(doc.getElementsByTagNameNS(W, 'sdt'))) {
@@ -4653,7 +4665,7 @@ function convertObject(obj: Element, ctx: Ctx): Node | Node[] | null {
   const drawn = drawing ? convertDrawing(drawing, ctx) : null;
   if (drawn) return drawn;
   const shape = Array.from(obj.children).find((c) => c.namespaceURI === VML && c.localName !== 'shapetype');
-  if (shape?.getElementsByTagNameNS(VML, 'imagedata')[0]) {
+  if (nsChild(shape ?? null, VML, 'imagedata')) {
     const pict = convertPict(obj, ctx);
     if (pict) return pict;
   }
@@ -4661,7 +4673,7 @@ function convertObject(obj: Element, ctx: Ctx): Node | Node[] | null {
   const twips = (k: string) => { const v = intAttr(obj, W, k); return v ? Math.round(twipToPx(v)) : null; };
   const w = vmlStylePx(style, 'width') ?? twips('dxaOrig');
   const h = vmlStylePx(style, 'height') ?? twips('dyaOrig');
-  if (!w || !h) return null;
+  if (!w || !h) { ctx.warnings.add(WARN.drawingsRemoved); return null; }
   const attrs: Record<string, unknown> = { src: placeholderImage('Object', w, h), width: w, height: h };
   const anchor = shape ? vmlAnchor(shape, style) : null;
   if (anchor) setAnchorAttrs(attrs, anchor, ctx);
@@ -4702,20 +4714,21 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
   const anchor = vmlAnchor(shape, style);
   const rot = Math.round(((vmlRotation(style) % 360) + 360) % 360);
 
-  // A v:imagedata is a legacy picture (no text box) → an image node.
-  const imagedata = shape.getElementsByTagNameNS(VML, 'imagedata')[0];
+  // A v:imagedata of the shape's own is a legacy picture → an image node; one further down
+  // belongs to content of a text box the shape holds.
+  const imagedata = nsChild(shape, VML, 'imagedata');
   // The part is r:id, or o:relid where older VML names it so.
   const imgRel = imagedata ? ctx.rels.get(imagedata.getAttributeNS(R, 'id') || (imagedata.getAttributeNS(O, 'relid') ?? '')) : undefined;
-  if (imagedata && imgRel && !imgRel.external) {
-    const path = `word/${imgRel.target.replace(/^\/+/, '')}`;
-    let src = loadImageDataUrl(path, ctx);
-    // An undrawable picture still holds its box, as a placeholder of that size.
+  if (imagedata && (imgRel || !nsChild(shape, VML, 'textbox'))) {
+    const path = imgRel && !imgRel.external ? `word/${imgRel.target.replace(/^\/+/, '')}` : null;
+    let src = path ? loadImageDataUrl(path, ctx) : null;
+    // An undrawable or linked picture still holds its box, as a placeholder of that size.
     if (!src && w && h) {
       ctx.warnings.add(WARN.imagesPlaceholder);
       src = placeholderImage('Image', w, h);
     }
     if (!src) {
-      ctx.warnings.add(ctx.files[path]
+      ctx.warnings.add(path && ctx.files[path]
         ? WARN.imagesRemoved
         : WARN.imagesSkipped);
       return null;
@@ -4742,7 +4755,7 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
     return { type: 'image', attrs: imgAttrs };
   }
 
-  const textbox = shape.getElementsByTagNameNS(VML, 'textbox')[0] ?? null;
+  const textbox = nsChild(shape, VML, 'textbox');
   const txbxContent = nsChild(textbox, W, 'txbxContent');
   // A freeform is a v:shape drawn by its own path over a declared coordinate space,
   // and it holds no text box — LibreOffice's .docx filter writes one that way.
@@ -4756,7 +4769,7 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
   const attrs: Record<string, unknown> = {};
   if (outline) attrs.shapePath = outline;
   // VML names an arrow head on the stroke, per end of the path.
-  const vmlStroke = shape.getElementsByTagNameNS(VML, 'stroke')[0];
+  const vmlStroke = nsChild(shape, VML, 'stroke');
   const vmlHead = (end: string) => !!vmlStroke && (vmlStroke.getAttribute(end) ?? 'none') !== 'none';
   const vmlHeads = pathHeadsFor(vmlHead('startarrow'), vmlHead('endarrow'));
   if (outline && vmlHeads && isOpenOutline(outline)) attrs.arrowHeads = vmlHeads;
