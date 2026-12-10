@@ -4573,7 +4573,8 @@ function convertVmlGroup(group: Element, ctx: Ctx): Node[] {
   const members: GroupMember[] = [];
   for (const leaf of vmlGroupLeaves(group, { x: 0, y: 0, w: vmlPt(style, 'width'), h: vmlPt(style, 'height') })) {
     const el = leaf.el.cloneNode(true) as Element;
-    el.setAttribute('style', [...place, `width:${leaf.w}pt`, `height:${leaf.h}pt`, `rotation:${leaf.rot}`].join(';'));
+    const flip = leaf.pts ? null : vmlProp(leaf.el.getAttribute('style') ?? '', 'flip');
+    el.setAttribute('style', [...place, `width:${leaf.w}pt`, `height:${leaf.h}pt`, `rotation:${leaf.rot}`, ...(flip ? [`flip:${flip}`] : [])].join(';'));
     if (leaf.pts) setVmlSpanPoints(el, leaf.pts);
     for (const own of Array.from(el.children)) if (own.localName === 'wrap' && own.namespaceURI === W10) el.removeChild(own);
     if (wrap) el.appendChild(wrap.cloneNode(true));
@@ -4696,11 +4697,45 @@ function convertObject(obj: Element, ctx: Ctx): Node | Node[] | null {
   return { type: 'image', attrs };
 }
 
-// Legacy VML (w:pict): v:rect/v:oval/v:roundrect/v:shape with a v:textbox. Geometry
-// comes from the CSS-ish style string; shapes without text content are dropped.
+// The v:shapetype a v:shape's `type="#id"` names, declared once in the part and reused.
+function vmlShapeType(shape: Element): Element | null {
+  const id = (shape.getAttribute('type') ?? '').replace(/^#/, '');
+  if (!id) return null;
+  return Array.from(shape.ownerDocument.getElementsByTagNameNS(VML, 'shapetype')).find((t) => t.getAttribute('id') === id) ?? null;
+}
+// The presets (o:spt) whose shape is one of VML's own elements: rectangle (also the text
+// box preset), rounded one, ellipse.
+const VML_SPT_ELEMENT: Record<string, string> = { 1: 'rect', 202: 'rect', 2: 'roundrect', 3: 'oval' };
+
+// A line-preset v:shape as the v:line it draws: corner to corner of its frame, the
+// diagonal `flip` picks; stroke, heads and placement carried over.
+function vmlLineOfShape(shape: Element, style: string): Element {
+  const line = shape.ownerDocument.createElementNS(VML, 'v:line');
+  for (const a of Array.from(shape.attributes)) if (!['type', 'path', 'coordsize', 'coordorigin'].includes(a.localName)) line.setAttributeNode(a.cloneNode() as Attr);
+  for (const c of Array.from(shape.children)) line.appendChild(c.cloneNode(true));
+  const [w, h] = [vmlPt(style, 'width'), vmlPt(style, 'height')];
+  const flip = vmlProp(style, 'flip') ?? '';
+  const [fx, fy] = [/\bx\b/.test(flip), /\by\b/.test(flip)];
+  line.setAttribute('from', `${fx ? w : 0}pt,${fy ? h : 0}pt`);
+  line.setAttribute('to', `${fx ? 0 : w}pt,${fy ? 0 : h}pt`);
+  line.setAttribute('style', style.split(';').filter((p) => !/^\s*flip\s*:/.test(p)).join(';'));
+  return line;
+}
+
+// Legacy VML (w:pict): v:rect/v:oval/v:roundrect/v:shape (text box, picture, path or
+// preset), v:line/v:polyline/v:curve and v:group, placed by the CSS-ish style string.
+// Anything else (v:arc, v:image, a formula-driven preset) is dropped with a warning.
 function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
   // Older files picture an embedded object in a w:pict of its own.
   if (nsChild(pict, O, 'OLEObject')) ctx.warnings.add(WARN.objectsAsPictures);
+  // Several drawings in one w:pict are each read as if alone.
+  const parts = Array.from(pict.children).filter((c) => c.namespaceURI === VML && c.localName !== 'shapetype');
+  if (parts.length > 1) return parts.flatMap((part) => {
+    const one = pict.cloneNode(false) as Element;
+    one.appendChild(part.cloneNode(true));
+    const n = convertPict(one, ctx);
+    return Array.isArray(n) ? n : n ? [n] : [];
+  });
   const shape = Array.from(pict.children).find(
     (c) => c.namespaceURI === VML && ['shape', 'rect', 'oval', 'roundrect'].includes(c.localName),
   );
@@ -4729,6 +4764,7 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
   const h = vmlStylePx(style, 'height');
   const anchor = vmlAnchor(shape, style);
   const rot = Math.round(((vmlRotation(style) % 360) + 360) % 360);
+  const flip = vmlProp(style, 'flip') ?? '';
 
   // A v:imagedata of the shape's own is a legacy picture → an image node; one further down
   // belongs to content of a text box the shape holds.
@@ -4764,7 +4800,6 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
     if (crop) imgAttrs.crop = crop;
     if (rot) imgAttrs.rotation = rot;
     // VML's `flip: x y` mirrors the picture, as a:xfrm's flipH/flipV.
-    const flip = vmlProp(style, 'flip') ?? '';
     if (/\bx\b/.test(flip)) imgAttrs.flipH = true;
     if (/\by\b/.test(flip)) imgAttrs.flipV = true;
     if (anchor) setAnchorAttrs(imgAttrs, anchor, ctx);
@@ -4773,13 +4808,28 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
 
   const textbox = nsChild(shape, VML, 'textbox');
   const txbxContent = nsChild(textbox, W, 'txbxContent');
+  // A v:shape takes what it leaves out from the v:shapetype its `type` names: the
+  // preset (o:spt) and the path over its coordinate space.
+  const type = shape.localName === 'shape' ? vmlShapeType(shape) : null;
+  const from = (name: string) => shape.getAttribute(name) || type?.getAttribute(name) || '';
+  const spt = shape.getAttributeNS(O, 'spt') || type?.getAttributeNS(O, 'spt') || '';
+  // A straight connector or line preset is a line from corner to corner, `flip` choosing which.
+  if ((spt === '20' || spt === '32') && !txbxContent) return convertVmlLine(vmlLineOfShape(shape, style), ctx);
+  const local = shape.localName === 'shape' ? VML_SPT_ELEMENT[spt] ?? 'shape' : shape.localName;
   // A freeform is a v:shape drawn by its own path over a declared coordinate space,
-  // and it holds no text box — LibreOffice's .docx filter writes one that way.
-  const coord = (shape.getAttribute('coordsize') ?? '').split(',').map(Number);
-  const outline = coord.length === 2 && coord[0] > 0 && coord[1] > 0 && shape.getAttribute('path')
-    ? fitPath(parseVmlPath(shape.getAttribute('path') ?? ''), coord[0], coord[1]) : '';
+  // and it holds no text box — LibreOffice's .docx filter writes one that way. A path
+  // that reads the shape's formulas (`@n`) cannot be drawn without them (parseVmlPath).
+  const coord = from('coordsize').split(',').map(Number);
+  const origin = from('coordorigin').split(',').map((v) => parseFloat(v) || 0);
+  const path = local === 'shape' ? from('path') : '';
+  const cmds = path && coord.length === 2 && coord[0] > 0 && coord[1] > 0 ? parseVmlPath(path) : [];
+  const [ox, oy] = [origin[0] ?? 0, origin[1] ?? 0];
+  // `flip` mirrors the path inside its frame, as a:xfrm's flipH/flipV mirror a custGeom.
+  for (const cmd of cmds) if (cmd.c !== 'Z') cmd.p = cmd.p.map((n, i) => (i % 2
+    ? (/\by\b/.test(flip) ? 2 * oy + coord[1] - n : n) : (/\bx\b/.test(flip) ? 2 * ox + coord[0] - n : n)));
+  const outline = cmds.length ? fitPath(cmds, coord[0], coord[1], ox, oy) : '';
   // A rect, oval or roundrect without a text box is drawn at its size, as LibreOffice does.
-  const plain = shape.localName !== 'shape' && !!w && !!h;
+  const plain = local !== 'shape' && !!w && !!h;
   if (!txbxContent && !outline && !plain) { ctx.warnings.add(WARN.drawingsRemoved); return null; }
 
   const attrs: Record<string, unknown> = {};
@@ -4794,7 +4844,7 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
   if (/layout-flow\s*:\s*vertical/.test(flow)) {
     attrs.textVertical = /mso-layout-flow-alt\s*:\s*bottom-to-top/.test(flow) ? 'up' : true;
   }
-  const kind = shape.localName === 'oval' ? 'ellipse' : shape.localName === 'roundrect' ? 'roundRect' : 'textbox';
+  const kind = local === 'oval' ? 'ellipse' : local === 'roundrect' ? 'roundRect' : 'textbox';
   if (kind !== 'textbox') attrs.shapeKind = kind;
   if (textbox) setInsetAttrs(attrs, ...vmlInsetCm(textbox.getAttribute('inset')));
   if (w) attrs.width = w;
@@ -4804,11 +4854,12 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
   // VML's counterpart of a:spAutoFit rides the text box's own style.
   if (h && !(txbxContent && /mso-fit-shape-to-text\s*:\s*t/.test(textbox?.getAttribute('style') ?? ''))) attrs.fixedHeight = true;
 
-  const fillAttr = shape.getAttribute('fillcolor');
-  const fill = vmlColor(fillAttr);
-  const stroked = shape.getAttribute('stroked');
-  const stroke = stroked === 'f' || stroked === 'false' ? null : vmlColor(shape.getAttribute('strokecolor')) ?? '#000000';
-  const swm = /^([\d.]+)\s*(pt)?$/.exec(shape.getAttribute('strokeweight') ?? '');
+  // VML fills white unless `filled` or a v:fill turns it off, the shapetype's as default.
+  const off = (v: string | null | undefined) => v === 'f' || v === 'false';
+  const fill = off(from('filled')) || off(nsChild(shape, VML, 'fill')?.getAttribute('on')) ? null : vmlColor(from('fillcolor')) ?? '#FFFFFF';
+  const stroked = from('stroked');
+  const stroke = stroked === 'f' || stroked === 'false' ? null : vmlColor(from('strokecolor')) ?? '#000000';
+  const swm = /^([\d.]+)\s*(pt)?$/.exec(from('strokeweight'));
   setShapeStyleAttrs(attrs, fill, stroke, swm ? parseFloat(swm[1]) : null);
   const vmlDash = stroke ? dashFromName(vmlStroke?.getAttribute('dashstyle')) : null;
   if (vmlDash) attrs.strokeDash = vmlDash;

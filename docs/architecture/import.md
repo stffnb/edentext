@@ -124,9 +124,8 @@ gives there — top, centre or bottom — which is where Word's picture watermar
 `style:vertical-pos` `middle`/`bottom` against `page`/`page-content` reads the same way.
 A VML shape out of the line (`position:absolute`, `mso-position-*`, `w10:wrap`, a negative
 `z-index` behind the text) is read as the `wp:anchor` DrawingML writes for it (`vmlAnchor`),
-so both forms go through `anchorWrap`; without it the shape stood in the line. Its
-`fillcolor`/`strokecolor` (and a watermark's or rule's) read as hex through `vmlColor`: a
-named colour, `#rgb`, a trailing palette index (`#00f [12]`) — LibreOffice draws all three (probed).
+so both forms go through `anchorWrap`; without it the shape stood in the line. Colours read through `vmlColor` (named, `#rgb`, `#00f [12]`; probed).
+Read: rect/oval/roundrect, line/polyline/curve, group, a v:shape's path or its v:shapetype's (o:spt 1–3 and 202 as boxes, 20/32 as lines); arcs and `@` formula paths warn.
 
 Resolve table borders and conditional table-style areas before baking them into cells, because
 the editor registry does not retain file table styles. Honor compatibility mode when interpreting

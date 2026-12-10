@@ -483,10 +483,13 @@ export function parseSvgPath(d: string): PathCmd[] {
 
 /**
  * VML's path language, which is SVG's with the cases swapped: `m l c x` are the
- * absolute commands and `t r v` their relative twins, `e` ends the path.
+ * absolute commands and `t r v` their relative twins, `e` ends the path. A value left
+ * empty (`m,l21600,`) is 0; a path with arcs or quadrants (`al`, `qx`, …) reads as none.
  */
 export function parseVmlPath(d: string): PathCmd[] {
-  const svg = d.replace(/[a-z]/g, (c) => ({ m: 'M', l: 'L', c: 'C', x: 'Z', t: 'm', r: 'l', v: 'c', e: '', n: '', f: '', s: '' }[c] ?? ''));
+  if (/[^mlcxtrvenfs\d\s,.+-]/i.test(d)) return [];
+  const filled = d.replace(/[^a-z]+/gi, (args) => args.includes(',') ? args.split(',').map((v) => v.trim() || '0').join(',') : args);
+  const svg = filled.replace(/[a-z]/g, (c) => ({ m: 'M', l: 'L', c: 'C', x: 'Z', t: 'm', r: 'l', v: 'c', e: '', n: '', f: '', s: '' }[c] ?? ''));
   return parseSvgPath(svg);
 }
 

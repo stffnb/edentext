@@ -32,7 +32,19 @@ const WMF = new Uint8Array([0xd7, 0xcd, 0xc6, 0x9a, ...w16(0, 0, 0, 2880, 1440, 
 const pos = 'position:absolute;z-index:1;mso-position-horizontal-relative:text;mso-position-vertical-relative:text';
 const vml = P(`<w:r><w:pict><v:line style="${pos}" from="0,0" to="72pt,36pt" strokecolor="red" strokeweight="2pt"><v:stroke endarrow="block"/></v:line></w:pict></w:r>`
   + `<w:r><w:pict><v:polyline style="${pos}" points="0,0,72pt,36pt,144pt,0" filled="f"/></w:pict></w:r>`
-  + `<w:r><w:pict><v:curve style="${pos}" from="0,0" control1="36pt,72pt" control2="108pt,72pt" to="144pt,0" filled="f"/></w:pict></w:r>`);
+  + `<w:r><w:pict><v:curve style="${pos}" from="0,0" control1="36pt,72pt" control2="108pt,72pt" to="144pt,0" filled="f"/></w:pict></w:r>`
+  // As a compatibility-mode file writes them: a line placed by its points alone, a filled rectangle,
+  // a straight connector and an ellipse through shapetypes declared once, VML's own oval and roundrect.
+  + `<w:r><w:pict><v:line style="position:absolute;z-index:2" from="-14pt,42pt" to="269pt,42pt" strokeweight="2pt"/></w:pict></w:r>`
+  + `<w:r><w:pict><v:rect style="position:absolute;margin-left:-14pt;margin-top:70pt;width:170pt;height:42pt;z-index:3" fillcolor="#9cc" stroked="f"/></w:pict></w:r>`
+  + `<w:r><w:pict><v:shapetype id="_x0000_t32" coordsize="21600,21600" o:spt="32" o:oned="t" path="m,l21600,21600e" filled="f"/>`
+  + `<v:shape type="#_x0000_t32" style="${pos};margin-left:10pt;margin-top:5pt;width:90pt;height:45pt;flip:y" strokecolor="blue" strokeweight="1.5pt"><v:stroke dashstyle="dash" endarrow="block"/></v:shape></w:pict></w:r>`
+  + `<w:r><w:pict><v:shapetype id="_x0000_t3" coordsize="21600,21600" o:spt="3" path="al10800,10800,10800,10800,0,23592960xe"/>`
+  + `<v:shape type="#_x0000_t3" style="${pos};width:60pt;height:30pt" fillcolor="yellow"/></w:pict></w:r>`
+  + `<w:r><w:pict><v:shapetype id="_x0000_t4" coordsize="21600,21600" o:spt="4" path="m10800,l,10800,10800,21600,21600,10800xe"/>`
+  + `<v:shape type="#_x0000_t4" style="${pos};width:40pt;height:40pt" fillcolor="green"/></w:pict></w:r>`
+  + `<w:r><w:pict><v:oval style="${pos};width:30pt;height:30pt"/></w:pict></w:r>`
+  + `<w:r><w:pict><v:roundrect style="${pos};width:30pt;height:20pt"/></w:pict></w:r>`);
 
 const drawing = '<w:r><w:drawing><wp:inline><wp:extent cx="1828800" cy="914400"/><wp:docPr id="1" name="Picture 1"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'
   + '<pic:pic><pic:nvPicPr><pic:cNvPr id="1" name="p"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdWmf"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
@@ -62,7 +74,7 @@ const compat = '<w:compat><w:ulTrailSpace/><w:doNotExpandShiftReturn/><w:spaceFo
 
 const text = P('<w:r><w:t>x</w:t></w:r>');
 const samples: [string, string, Record<string, string | Uint8Array>?, string?][] = [
-  ['VML line, polyline and curve', vml],
+  ['VML drawings', vml, undefined, compat],
   ['WMF picture and object preview', `${P(drawing)}${P(object)}`, wmfFiles],
   ['legacy form fields', forms],
   ...(['readOnly', 'comments', 'forms'] as const).flatMap((edit) => [true, false].map((h) =>
@@ -76,7 +88,7 @@ function features(r: N): unknown {
   const r1 = (v: unknown) => (typeof v === 'number' ? Math.round(v) : v ?? null);
   (function walk(n: N) {
     const a = n.attrs ?? {};
-    if (n.type === 'textBox') out.push(['shape', a.shapeKind ?? a.shapePath ?? 'box', r1(a.width), r1(a.height), a.strokeColor ?? null]);
+    if (n.type === 'textBox') out.push(['shape', a.shapeKind ?? a.shapePath ?? 'box', r1(a.width), r1(a.height) || null, a.strokeColor ?? null]);
     else if (n.type === 'image') out.push(['image', /^data:image\//.test(a.src), r1(a.width), r1(a.height)]);
     else if (n.type === 'contentControl') out.push(['control', a.kind, a.tag ?? null, !!a.checked, a.text ?? '', (a.items ?? []).length]);
     for (const c of n.content ?? []) walk(c);
@@ -148,5 +160,48 @@ describe.each(samples)('the %s sample', (_, body, files, settings) => {
       await expect(save(r, buildDocx)).resolves.toBeInstanceOf(Uint8Array);
       await expect(save(r, buildOdt)).resolves.toBeInstanceOf(Uint8Array);
     }
+  });
+});
+
+// Each VML primitive comes in as the shape it draws, where it is placed; one the importer
+// cannot draw is reported, never dropped in silence.
+describe('VML drawings', () => {
+  const shapes = (r: N) => {
+    const out: unknown[] = [];
+    (function walk(n: N) {
+      const a = n.attrs ?? {};
+      if (n.type === 'textBox') out.push([a.shapeKind ?? (a.shapePath ? 'path' : 'box'), Math.round(a.width), Math.round(a.height ?? 0), !!a.flipV, 'fillColor' in a ? a.fillColor : '#FFFFFF', 'strokeColor' in a ? a.strokeColor : '#000000']);
+      for (const c of n.content ?? []) walk(c);
+    })(r.content);
+    return out;
+  };
+
+  it('read as their shapes', async () => {
+    const r = await open(docxOf(vml, { settings: compat }));
+    expect(shapes(r)).toEqual([
+      ['lineArrow', 96, 48, false, null, '#FF0000'],
+      ['path', 192, 48, false, null, '#000000'],
+      ['path', 192, 96, false, null, '#000000'],
+      ['line', 377, 0, false, null, '#000000'],
+      ['box', 227, 56, false, '#99CCCC', null],
+      ['lineArrow', 120, 60, true, null, '#0000FF'],
+      ['ellipse', 80, 40, false, '#FFFF00', '#000000'],
+      ['path', 53, 53, false, '#008000', '#000000'],
+      ['ellipse', 40, 40, false, '#FFFFFF', '#000000'],
+      ['roundRect', 40, 27, false, '#FFFFFF', '#000000'],
+    ]);
+    expect(r.warnings).toEqual([]);
+    // The line placed by its points alone sits where they start, as the rectangle sits by its margins.
+    const boxes: N[] = [];
+    (function walk(n: N) { if (n.type === 'textBox') boxes.push(n.attrs); for (const c of n.content ?? []) walk(c); })(r.content);
+    expect([boxes[3].wrapOffset, boxes[3].wrapOffsetY]).toEqual([boxes[4].wrapOffset, expect.closeTo(1.48, 2)]);
+  });
+
+  it('warns for what it cannot draw, and keeps the rest of the w:pict', async () => {
+    const r = await open(docxOf(P(`<w:r><w:pict><v:arc style="${pos};width:40pt;height:40pt" startangle="0" endangle="90"/>`
+      + `<v:oval style="${pos};width:30pt;height:30pt"/></w:pict></w:r>`
+      + `<w:r><w:pict><v:shapetype id="t5" coordsize="21600,21600" o:spt="5" path="m@0,l,21600r21600,xe"/><v:shape type="#t5" style="${pos};width:30pt;height:30pt"/></w:pict></w:r>`)));
+    expect(shapes(r)).toEqual([['ellipse', 40, 40, false, '#FFFFFF', '#000000']]);
+    expect(r.warnings).toEqual([en.importWarn.drawingsRemoved]);
   });
 });

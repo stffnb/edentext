@@ -21,6 +21,10 @@ describe('path parsing', () => {
     // `x` closes; `r` is the relative lineto.
     expect(parseVmlPath('m0,0r100,100x').map((c) => c.c)).toEqual(['M', 'L', 'Z']);
     expect(parseVmlPath('m0,0r100,100x')[1]).toEqual({ c: 'L', p: [100, 100] });
+    // An empty value is 0; arcs and formulas are not drawn at all.
+    expect(parseVmlPath('m10800,l,10800,21600,xe')).toEqual([{ c: 'M', p: [10800, 0] }, { c: 'L', p: [0, 10800] }, { c: 'L', p: [21600, 0] }, { c: 'Z' }]);
+    expect(parseVmlPath('al10800,10800,10800,10800,0,23592960xe')).toEqual([]);
+    expect(parseVmlPath('m@0,l,21600xe')).toEqual([]);
   });
 
   it('closes a polygon and leaves a polyline open', () => {
