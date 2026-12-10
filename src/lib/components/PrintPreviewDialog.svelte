@@ -174,7 +174,7 @@
             <input type="text" dir="ltr" data-print-range bind:value={s.list} placeholder={t().pdfExport.rangeHint}
               onfocus={() => (s.pages = 'list')} oninput={() => (sheet = 0)} />
           </label>
-          <select bind:value={s.parity} onchange={() => (sheet = 0)} aria-label={t().printPreview.parityBoth}>
+          <select bind:value={s.parity} onchange={() => (sheet = 0)} aria-label={t().printPreview.parityBoth} data-print-parity>
             <option value="all">{t().printPreview.parityBoth}</option>
             <option value="odd">{t().printPreview.parityOdd}</option>
             <option value="even">{t().printPreview.parityEven}</option>
