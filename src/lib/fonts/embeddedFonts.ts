@@ -7,6 +7,20 @@ export interface EmbeddedFont {
   data: Uint8Array;
 }
 
+// A face's content sum, once per font's bytes: the unsaved-changes sum compares fonts by it,
+// since stringified a whole face runs to megabytes (a family of four 600 kB faces 130 ms).
+const sums = new WeakMap<Uint8Array, string>();
+export function fontSum(f: EmbeddedFont): string {
+  let sum = sums.get(f.data);
+  if (sum === undefined) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < f.data.length; i++) { h ^= f.data[i]; h = Math.imul(h, 0x01000193); }
+    sum = `${(h >>> 0).toString(36)}${f.data.length.toString(36)}`;
+    sums.set(f.data, sum);
+  }
+  return sum;
+}
+
 // De-obfuscate a Word `.odttf`: the first 32 bytes are XORed with the 16-byte fontKey
 // GUID in reverse. In-place; returns the same array. No/short key ⇒ left untouched.
 export function deobfuscateOdttf(data: Uint8Array, fontKey: string): Uint8Array {

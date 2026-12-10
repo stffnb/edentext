@@ -163,7 +163,7 @@
   import { unsupportedType, unsupportedError, textFormatOf, openAccept, isDocumentFile, isPictureFile } from './lib/import/fileType';
   import { focusInPlace } from './lib/editor/extensions/overlay';
   import { unavailableFonts } from './lib/utils/fontDetect';
-  import { registerEmbeddedFonts, clearEmbeddedFonts, embeddedFonts } from './lib/fonts/embeddedFonts';
+  import { registerEmbeddedFonts, clearEmbeddedFonts, embeddedFonts, fontSum, type EmbeddedFont } from './lib/fonts/embeddedFonts';
   import { lackedFontKeys } from './lib/collab/fonts';
   import { saveEmbeddedFonts, loadEmbeddedFonts, clearEmbeddedFontStore } from './lib/storage/embeddedFontStore';
   import { saveMacros, loadMacros } from './lib/storage/macroStore';
@@ -300,7 +300,8 @@
   // The page count rides in with the zones but is a layout result, not an edit: a
   // late-loading font repaginating the document must not mark it changed.
   function restSum(): number {
-    const [margins, orientation, hf, ...rest] = exportArgs();
+    // Fonts count by their content sum, computed once per face, not by their bytes.
+    const [margins, orientation, hf, ...rest] = exportArgs(embeddedFonts().map((f) => ({ ...f, data: fontSum(f) })) as unknown as EmbeddedFont[]);
     const { pageCount: _pages, ...zones } = hf;
     // Pictures count by their content key, so a zone's picture back from the image store is no edit.
     const keyed = mapSrcs([documentName, margins, orientation, zones, ...rest], (src) => { const key = imageKey(src); return key ? IDB_SRC + key : src; });

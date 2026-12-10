@@ -149,6 +149,17 @@ describe('stashImages', () => {
     fetchImagesWith(null);
   });
 
+  // The unsaved-changes sum compares a face by its content, computed once, not its bytes.
+  it('sums a font by its content once', async () => {
+    const { fontSum } = await import('../../src/lib/fonts/embeddedFonts');
+    const face = (fill: number) => ({ family: 'F', weight: 'normal' as const, style: 'normal' as const, data: new Uint8Array(300_000).fill(fill) });
+    const a = face(1);
+    expect(fontSum(a)).toBe(fontSum(face(1)));
+    expect(fontSum(a)).not.toBe(fontSum(face(2)));
+    a.data[0] = 9;
+    expect(fontSum(a)).toBe(fontSum(face(1)));
+  });
+
   // "N pictures missing" counts pictures: one whose picture and original are both gone is one.
   it('counts a picture missing once however many of its keys are', async () => {
     const idb = fakeIndexedDb();
