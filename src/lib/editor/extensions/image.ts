@@ -11,7 +11,7 @@ import type { EditorView } from '@tiptap/pm/view';
 import { AddMarkStep, RemoveMarkStep, ReplaceAroundStep, ReplaceStep } from '@tiptap/pm/transform';
 import { dropCursor } from '@tiptap/pm/dropcursor';
 import { closeGroup } from '../undo';
-import { IDB_SRC, awaitImage, shownSrc } from '../../storage/imageStore';
+import { IDB_SRC, awaitImage, mapSrcs, shownSrc } from '../../storage/imageStore';
 import { cmToPx } from '../../storage/pageMargins';
 import { changedRanges, type Range } from '../changedRanges';
 import { RECORDING } from './trackChanges';
@@ -756,7 +756,7 @@ export function withKeptPictures(base: DOMSerializer): DOMSerializer {
   const nodes = { ...base.nodes };
   if (image) nodes.image = (node: PMNode): DOMOutputSpec => {
     const [tag, attrs] = image(node) as [string, Record<string, string>];
-    const original = shownSrc(node.attrs.original), object = asEmbeddedObject(node.attrs.object);
+    const original = shownSrc(node.attrs.original), object = asEmbeddedObject(mapSrcs(node.attrs.object, shownSrc));
     return [tag, { ...attrs, ...(original.startsWith('data:') ? { 'data-original': original } : {}),
       ...(object ? { 'data-object': JSON.stringify(object) } : {}) }];
   };
@@ -1399,7 +1399,7 @@ export class ImageView {
   private dragBy: { x: number; y: number } | null = null;
   private dragX = 0;
   private unwait: (() => void) | null = null;
-  private unwaitOriginal: (() => void) | null = null;
+  private unwaitKept: (() => void)[] = [];
 
   constructor(node: PMNode, editor: Editor, getPos: () => number, view: EditorView) {
     this.node = node;
@@ -1758,14 +1758,18 @@ export class ImageView {
     if (this.img.getAttribute('src') !== url) this.img.src = url;
     if (waiting) this.unwait = awaitImage(shown.slice(IDB_SRC.length), () => { this.unwait = null; this.showSrc(); }, this.dom);
     // The file's own bytes behind it are asked for as well, so a save or a kept copy has them.
-    this.unwaitOriginal?.();
-    const original = shownSrc(this.node.attrs.original);
-    this.unwaitOriginal = original.startsWith(IDB_SRC) ? awaitImage(original.slice(IDB_SRC.length), () => { this.unwaitOriginal = null; }, this.dom) : null;
+    // So are a chart's large parts (its workbook), named by key alike.
+    for (const off of this.unwaitKept) off();
+    this.unwaitKept = [];
+    mapSrcs({ original: this.node.attrs.original, object: this.node.attrs.object }, (v) => {
+      if (shownSrc(v).startsWith(IDB_SRC)) this.unwaitKept.push(awaitImage(v.slice(IDB_SRC.length), () => {}, this.dom));
+      return v;
+    });
   }
 
   destroy(): void {
     this.unwait?.();
-    this.unwaitOriginal?.();
+    for (const off of this.unwaitKept) off();
     pickFrame(this.picked, false);
   }
 

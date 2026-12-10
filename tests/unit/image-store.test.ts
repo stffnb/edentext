@@ -176,3 +176,54 @@ describe('putImages', () => {
   });
 });
 
+// A session's body names every large blob a node holds by key, at any depth of its attrs: a
+// picture's own, a chart's parts, a picture bullet's; leaving puts them back.
+describe('keyPictures', () => {
+  it('keys a chart\'s parts and a bullet\'s pictures and puts them back', async () => {
+    const { getSchema } = await import('@tiptap/core');
+    const { EditorState } = await import('@tiptap/pm/state');
+    const { extensions } = await import('../../src/lib/editor/extensions');
+    const { keyPictures, unkeyPictures } = await import('../../src/lib/collab/pictures');
+    const schema = getSchema(extensions);
+    const object = { format: 'docx', kind: 'chart', type: 'bar', parts: [{ path: 'a.xml', type: 'x', data: 'PGM+' }, { path: 'b.xlsx', type: 'y', data: 'UEsDB'.repeat(2000) }] };
+    const bulletImage = { src: big('R'), width: 9, height: 9, original: `data:image/x-wmf;base64,${'S'.repeat(6000)}` };
+    const json = doc(para({ type: 'image', attrs: { src: 'data:image/png;base64,AA==', object } }),
+      { type: 'bulletList', attrs: { bulletImage }, content: [{ type: 'listItem', content: [para({ type: 'text', text: 'x' })] }] });
+    const state = EditorState.create({ schema, doc: schema.nodeFromJSON(json) });
+    fetchImagesWith(() => {});
+    const tr = keyPictures(state)!;
+    const keyed = tr.doc.toJSON();
+    expect(JSON.stringify(keyed)).not.toMatch(/UEsDB|RRRR|SSSS/);
+    expect(keyed.content[0].content[0].attrs.object.parts[0].data).toBe('PGM+');
+    expect(tr.getMeta('addToHistory')).toBe(false);
+    const back = unkeyPictures(state.apply(tr))!;
+    expect(back.doc.eq(state.doc)).toBe(true);
+    fetchImagesWith(null);
+  });
+});
+
+// A picture bullet drawn before its picture came gets it once it arrives.
+describe('a session\'s picture bullet', () => {
+  it('is drawn once its picture arrives', async () => {
+    const { Editor } = await import('@tiptap/core');
+    const { extensions } = await import('../../src/lib/editor/extensions');
+    const { sessionPictures, PICTURE } = await import('../../src/lib/collab/pictures');
+    const src = big('T'), key = imageKey(src)!;
+    const pics = sessionPictures({ me: 1, send: () => {}, post: (done) => done(), peers: () => [2], unknown: () => false, heard: () => 0,
+      incoming: () => false, changed: () => {}, arrived: () => {}, store: null });
+    const editor = new Editor({ extensions, element: document.createElement('div') });
+    editor.registerPlugin(pics.plugin);
+    editor.commands.setContent({ type: 'doc', content: [{ type: 'bulletList', attrs: { bulletImage: { src: IDB_SRC + key, width: 9, height: 9 } },
+      content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x' }] }] }] }] });
+    const ul = () => editor.view.dom.querySelector('ul')!;
+    expect(ul().getAttribute('style') ?? '').not.toContain('--bullet-image');
+    const enc = new TextEncoder(), k = enc.encode(key), body = enc.encode(src);
+    const frame = new Uint8Array(13 + k.length + body.length), v = new DataView(frame.buffer);
+    frame[0] = PICTURE; v.setUint32(1, 1); v.setUint32(5, k.length); frame.set(k, 9); v.setUint32(9 + k.length, 0); frame.set(body, 13 + k.length);
+    expect(pics.receive(frame, 2)).toBe(true);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(ul().getAttribute('style')).toContain(`--bullet-image: url("${src}")`);
+    pics.close();
+    editor.destroy();
+  });
+});

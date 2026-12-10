@@ -305,6 +305,27 @@ describe('the editor’s own clipboard', () => {
     expect(plain.innerHTML).not.toContain('x-emf');
   });
 
+  // In a session the picture's original, a chart's large part and a bullet's picture are keys
+  // (collab/pictures.ts); the clipboard gets their data.
+  it('carries a session\'s keyed ones as data', async () => {
+    const { selfContainedSerializer } = await import('../../src/lib/export/textExport');
+    const { boxClipboardSerializer } = await import('../../src/lib/editor/extensions/textBox');
+    const { mapSrcs, imageKey, holdImage, fetchImagesWith } = await import('../../src/lib/storage/imageStore');
+    const big = { ...object, parts: [...object.parts, { path: 'word/embeddings/s.xlsx', type: 'x', data: 'UEsDB'.repeat(2000) }] };
+    const bulletImage = { src: `data:image/png;base64,${'Q'.repeat(6000)}`, width: 9, height: 9, original };
+    const plainDoc = [pic({ original, object: big }).toJSON(), schema.nodes.bulletList.create({ bulletImage }, schema.nodes.listItem.create(null, para('item'))).toJSON()];
+    fetchImagesWith(() => {});
+    const keyed = mapSrcs(plainDoc, (v) => { const k = imageKey(v); if (k) holdImage(k, v); return k ? `idb:${k}` : v; }) as typeof plainDoc;
+    expect(JSON.stringify(keyed)).not.toContain('UEsDB');
+    const frag = Fragment.from([schema.nodes.paragraph.create(null, schema.nodeFromJSON(keyed[0])), schema.nodeFromJSON(keyed[1])]);
+    const host = document.createElement('div');
+    host.appendChild(selfContainedSerializer(boxClipboardSerializer(schema), () => null).serializeFragment(frag));
+    fetchImagesWith(null);
+    const back = PMDOMParser.fromSchema(schema).parse(new DOMParser().parseFromString(localPastedHtml(host.innerHTML), 'text/html').body);
+    expect(pictures(back.content)).toEqual([{ original, object: big }]);
+    expect(back.lastChild!.attrs.bulletImage).toEqual(bulletImage);
+  });
+
   it('leaves them out of every other HTML, and takes none that is not one', () => {
     const host = document.createElement('div');
     host.appendChild(DOMSerializer.fromSchema(schema).serializeFragment(content));

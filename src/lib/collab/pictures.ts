@@ -1,8 +1,9 @@
 import type { Fragment, Slice } from '@tiptap/pm/model';
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state';
-import type { EditorView } from '@tiptap/pm/view';
+import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
+import type { Node as PMNode } from '@tiptap/pm/model';
 import { AttrStep, type Step } from '@tiptap/pm/transform';
-import { IDB_SRC, PICTURE_ATTRS, distanceOf, fetchImagesWith, heldImage, holdImage, imageKey, lackedKeys, mapSrcs, untilHeld } from '../storage/imageStore';
+import { IDB_SRC, distanceOf, holdsLargeBlob, fetchImagesWith, heldImage, holdImage, imageKey, lackedKeys, mapSrcs, untilHeld } from '../storage/imageStore';
 import { bytesToBase64 } from '../import/imageFormats';
 import { task } from '../utils/task';
 import type { PictureStore } from './pictureStore';
@@ -41,18 +42,38 @@ function fromBase64(b64: string): Uint8Array {
   return out;
 }
 
-export const picturesKey = new PluginKey('sessionPictures');
+export const picturesKey = new PluginKey<DecorationSet>('sessionPictures');
+
+// A picture bullet named by a key that arrives after its list was drawn (bulletList.ts draws a
+// held one itself): the list gets the picture as a node decoration, as its own style would.
+function bulletDecos(doc: PMNode, keys: Set<string>, set: DecorationSet): DecorationSet {
+  const add: Decoration[] = [];
+  doc.descendants((n, pos) => {
+    if (n.isTextblock) return false;
+    const src = (n.attrs.bulletImage as { src?: unknown } | null | undefined)?.src;
+    const data = typeof src === 'string' && src.startsWith(IDB_SRC) && keys.has(src.slice(IDB_SRC.length)) && heldImage(src.slice(IDB_SRC.length));
+    if (data) add.push(Decoration.node(pos, pos + n.nodeSize, { style: `--bullet-image: url("${data.replace(/["\\\n]/g, '')}")` }));
+  });
+  return add.length ? set.add(doc, add) : set;
+}
+
+// Each attribute `fn` changes put into `tr` at `pos`: a picture's `src` and `original`, a
+// chart's parts (`object`), a picture bullet's (`bulletImage`), any picture `mapSrcs` reaches.
+function setAttrs(tr: Transaction, pos: number, attrs: Record<string, unknown>, fn: (src: string) => string): void {
+  const next = mapSrcs(attrs, fn) as Record<string, unknown>;
+  if (next !== attrs) for (const k of Object.keys(next)) if (next[k] !== attrs[k]) tr.setNodeAttribute(pos, k, next[k]);
+}
 
 // Every large picture of the doc held and named by its key; null when there is none.
 function keyed(state: EditorState, fresh?: (key: string) => void): Transaction | null {
   const tr = state.tr;
   state.doc.descendants((n, pos) => {
-    for (const attr of PICTURE_ATTRS) {
-      const key = imageKey(n.attrs[attr]);
-      if (!key) continue;
-      if (holdImage(key, n.attrs[attr] as string)) fresh?.(key);
-      tr.setNodeAttribute(pos, attr, IDB_SRC + key);
-    }
+    setAttrs(tr, pos, n.attrs, (src) => {
+      const key = imageKey(src);
+      if (!key) return src;
+      if (holdImage(key, src)) fresh?.(key);
+      return IDB_SRC + key;
+    });
   });
   return tr.docChanged ? tr : null;
 }
@@ -64,22 +85,18 @@ export const keyPictures = (state: EditorState) => keyed(state)?.setMeta('addToH
 export function unkeyPictures(state: EditorState): Transaction | null {
   const tr = state.tr;
   state.doc.descendants((n, pos) => {
-    for (const attr of PICTURE_ATTRS) {
-      const src = n.attrs[attr];
-      const data = typeof src === 'string' && src.startsWith(IDB_SRC) && heldImage(src.slice(IDB_SRC.length));
-      if (data) tr.setNodeAttribute(pos, attr, data);
-    }
+    setAttrs(tr, pos, n.attrs, (src) => (src.startsWith(IDB_SRC) && heldImage(src.slice(IDB_SRC.length))) || src);
   });
   return tr.docChanged ? tr.setMeta('addToHistory', false) : null;
 }
 
 const bringsPicture = (content: Fragment) => {
   let found = false;
-  content.descendants((n) => { found ||= PICTURE_ATTRS.some((a) => imageKey(n.attrs[a]) !== null); return !found; });
+  content.descendants((n) => { found ||= holdsLargeBlob(n.attrs); return !found; });
   return found;
 };
 const stepBrings = (s: Step) => {
-  if (s instanceof AttrStep) return (PICTURE_ATTRS as readonly string[]).includes(s.attr) && imageKey(s.value) !== null;
+  if (s instanceof AttrStep) return holdsLargeBlob({ [s.attr]: s.value });
   const slice = (s as { slice?: Slice }).slice;
   return !!slice && bringsPicture(slice.content);
 };
@@ -233,9 +250,17 @@ export function sessionPictures(w: Wire): Pictures {
     if (wants.delete(key)) soon();
     if (missing() !== before) w.changed();
     w.arrived(key);
+    arrivals.add(key);
+    if (arrivals.size === 1) queueMicrotask(() => {
+      if (shown && arrivals.size) shown.dispatch(shown.state.tr.setMeta(picturesKey, new Set(arrivals)));
+      arrivals.clear();
+    });
     for (const p of owed.get(key) ?? []) w.send(HAS, p, w.me, enc.encode(key));
     owed.delete(key);
   };
+  // Pictures that came since the last microtask, and the view whose bullets may name them.
+  const arrivals = new Set<string>();
+  let shown: EditorView | null = null;
   fetchImagesWith(want);
   // Scrolling elsewhere changes which pictures come next.
   const scrolled = () => { if ([...wants.values()].some((x) => x.to === null && !x.short)) soon(); };
@@ -261,7 +286,19 @@ export function sessionPictures(w: Wire): Pictures {
   // key in the same dispatch, before the sync plugin writes the doc; a new one goes to all.
   const plugin = new Plugin({
     key: picturesKey,
-    props: { handleDOMEvents: { copy: (view, e) => clip(view, e, false), cut: (view, e) => clip(view, e, true) } },
+    state: {
+      init: () => DecorationSet.empty,
+      apply: (tr, set) => {
+        const keys = tr.getMeta(picturesKey) as Set<string> | undefined;
+        set = set.map(tr.mapping, tr.doc);
+        return keys ? bulletDecos(tr.doc, keys, set) : set;
+      },
+    },
+    view: (view) => { shown = view; return { destroy: () => { if (shown === view) shown = null; } }; },
+    props: {
+      decorations: (state) => picturesKey.getState(state),
+      handleDOMEvents: { copy: (view, e) => clip(view, e, false), cut: (view, e) => clip(view, e, true) },
+    },
     appendTransaction: (trs, _old, state) => {
       if (!trs.some((t) => t.steps.some(stepBrings))) return null;
       return keyed(state, (key) => { kept(key); task(() => give(0, key)); });

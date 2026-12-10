@@ -3,6 +3,7 @@ import { keepingListBelow } from './listStyle';
 import { bulletCharAttr } from '../../utils/bulletListTypes';
 import { inNote } from './notes';
 import { pictureBulletAttr, type PictureBullet } from '../../utils/pictureBullet';
+import { IDB_SRC, lackedKeys, shownSrc } from '../../storage/imageStore';
 import { keptPictureFor } from '../../import/imageFormats';
 
 declare module '@tiptap/core' {
@@ -47,11 +48,15 @@ export const BulletList = BulletListBase.extend({
         renderHTML: (attributes) => {
           const pic = pictureBulletAttr(attributes.bulletImage);
           if (!pic) return {};
+          // In a session a large one is its key (collab/pictures.ts): the held picture, else
+          // asked for (its original too, for a save) and drawn by a decoration once it came.
+          lackedKeys(pic);
+          const src = shownSrc(pic.src);
           // Always set, so a nested picture list never inherits its parent's size.
           const size = (v: number) => (v ? `${v}pt` : '1em');
-          const css = [`--bullet-image: url("${pic.src.replace(/["\\\n]/g, '')}")`,
+          const css = [...(src.startsWith(IDB_SRC) ? [] : [`--bullet-image: url("${src.replace(/["\\\n]/g, '')}")`]),
             `--bullet-w: ${size(pic.width || pic.height)}`, `--bullet-h: ${size(pic.height || pic.width)}`];
-          return { 'data-bullet-image': pic.src, 'data-bullet-size': `${pic.width} ${pic.height}`, style: css.join('; ') };
+          return { 'data-bullet-image': src, 'data-bullet-size': `${pic.width} ${pic.height}`, style: css.join('; ') };
         },
       },
     };

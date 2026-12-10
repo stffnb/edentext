@@ -6,9 +6,12 @@ How a session moves pictures (`src/lib/collab/pictures.ts`); the overview is in
 ## Keys
 
 A picture over 4 kB is named by its content key, `idb:<key>` as in autosave, and its
-data-URI is held in memory (`imageStore.ts`). The file's own metafile behind a converted
-picture (`original`) goes the same way (`PICTURE_ATTRS`); its node view asks for it too. Moving, resizing or undoing it then moves
-only the key; the bytes travel once to each client.
+data-URI is held in memory (`imageStore.ts`). So are the file's own metafile behind a
+converted picture (`original`), a chart's large parts (`object`, each as a data-URI of its
+bytes) and a picture bullet's pictures: `mapSrcs` reaches them at any depth, and the
+picture's node view asks for its own. A bullet drawn before its picture came gets it as a
+node decoration. Moving, resizing or undoing it then moves only the key; the bytes travel
+once to each client. "Pictures missing" counts pictures, however many keys each lacks.
 
 - **Body.** The plugin keys every picture a transaction brings in the same dispatch,
   before the sync plugin writes the fragment. A drag deletes and inserts the node, which
