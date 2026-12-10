@@ -37,10 +37,10 @@ describe('w:highlight', () => {
   it('resolves a palette name to its hex', () => {
     expect(run('<w:highlight w:val="yellow"/>')).toEqual([{ type: 'highlight', attrs: { color: '#FFFF00' } }]);
   });
-  it("lets a run's w:highlight none cancel the character style's pen", () => {
+  it("keeps a character style's pen in the style, not on its runs", () => {
     const styles = '<w:style w:type="character" w:styleId="Pen"><w:name w:val="Pen"/><w:rPr><w:highlight w:val="green"/></w:rPr></w:style>';
-    expect(run('<w:rStyle w:val="Pen"/>', styles)).toHaveLength(1);
-    expect(run('<w:rStyle w:val="Pen"/><w:highlight w:val="none"/>', styles)).toEqual([]);
+    expect(run('<w:rStyle w:val="Pen"/>', styles)).toEqual([]);
+    expect(run('<w:rStyle w:val="Pen"/><w:highlight w:val="yellow"/>', styles)).toEqual([{ type: 'highlight', attrs: { color: '#FFFF00' } }]);
   });
   it('ignores an unknown name rather than inventing a colour', () => {
     expect(run('<w:highlight w:val="chartreuse"/>')).toEqual([]);

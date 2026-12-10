@@ -1552,6 +1552,7 @@ type BlockDefaults = {
   fontSizePt: number;
   boldByDefault: boolean;
   shadeBold?: boolean;
+  charBox?: RunBox; // the width, raise, box and highlight of the run's character style
   fonts: Set<string>;
   // The asian fonts the block already sets its CJK text in (w:eastAsia).
   asianFonts: Set<string>;
@@ -1625,6 +1626,23 @@ function blockDefaults(baseRun: RunProps, headingLevel: number | null, boldByDef
     langAsian: baseRun.langEastAsia ?? null,
     langComplex: baseRun.langBidi ?? null,
   };
+}
+
+// What a character style holds and a paragraph style leaves to its runs (TextProps): the
+// width, raise, box and highlight of a run, at their defaults where unstated.
+type RunBox = { positionPt: number; scalePct: number; border: string | null; padding: number; highlight: string | null };
+function runBoxOf(run: RunProps): RunBox {
+  return { positionPt: run.positionPt ?? 0, scalePct: normalizeTextScale(run.scalePct) ?? 100,
+    border: paraBorderAttr(run.bdr ?? null), padding: (run.bdr && intAttr(run.bdr, W, 'space')) || 0, highlight: hexColor(run.highlightFill) ?? null };
+}
+const NO_BOX = runBoxOf({});
+function boxTextProps(b: RunBox): TextProps {
+  const out: TextProps = {};
+  if (b.positionPt) out.textPosition = b.positionPt;
+  if (b.scalePct !== 100) out.textScale = b.scalePct;
+  if (b.border) Object.assign(out, { textBorder: b.border }, b.padding ? { textBorderPadding: b.padding } : {});
+  if (b.highlight) out.highlight = b.highlight;
+  return out;
 }
 
 // w:eastAsianLayout is one property: a run stating it states combine and rotation alike.
@@ -1782,7 +1800,7 @@ function styleText(ctx: Ctx, id: string | null, own = false): TextProps {
     const run = ctx.styles.styleOwn(id), t = runTextProps(run);
     if (run.kernHalfPt == null) delete t.kerning;
     if (run.color === AUTO_COLOR) t.color = AUTO_COLOR;
-    return t;
+    return Object.assign(t, boxTextProps(runBoxOf(run)));
   }
   // A paragraph style naming no font uses the document's theme (minorHAnsi for body,
   // majorHAnsi for headings) — the family single line spacing is measured against.
@@ -2808,7 +2826,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
     // The block's language survives the character style's yardstick — only a style that
     // names one of its own replaces it.
     const runDefaults = charName
-      ? { ...blockDefaults(mergeRunProps(baseRun, styleRun), null, defaults.boldByDefault), shadeBold: defaults.shadeBold, lang: styleRun.lang ?? defaults.lang, langAsian: styleRun.langEastAsia ?? defaults.langAsian, langComplex: styleRun.langBidi ?? defaults.langComplex, eastAsian: layerEastAsian(defaults.eastAsian, styleRun) }
+      ? { ...blockDefaults(mergeRunProps(baseRun, styleRun), null, defaults.boldByDefault), shadeBold: defaults.shadeBold, lang: styleRun.lang ?? defaults.lang, langAsian: styleRun.langEastAsia ?? defaults.langAsian, langComplex: styleRun.langBidi ?? defaults.langComplex, eastAsian: layerEastAsian(defaults.eastAsian, styleRun), charBox: runBoxOf(styleRun) }
       : defaults;
     const props = mergeRunProps(mergeRunProps(baseRun, styleRun), own);
     // A run's language is inherited unless its own properties name one: the document
@@ -3561,7 +3579,9 @@ function marksFor(props: RunProps, defaults: BlockDefaults, inLink: boolean): Ma
   if (props.vertAlign === 'superscript') marks.push({ type: 'superscript' });
   else if (props.vertAlign === 'subscript') marks.push({ type: 'subscript' });
 
-  if (props.highlightFill) { const c = hexColor(props.highlightFill); if (c) marks.push({ type: 'highlight', attrs: { color: c } }); }
+  // Width, raise, box and highlight where they are not the character style's (runBoxOf).
+  const box = runBoxOf(props), dbox = defaults.charBox ?? NO_BOX;
+  if (box.highlight && box.highlight !== dbox.highlight) marks.push({ type: 'highlight', attrs: { color: box.highlight } });
 
   let color = hexColor(props.color);
   if (inLink && color === LINK_BLUE) color = undefined; // strip the exporter's link visual
@@ -3577,16 +3597,13 @@ function marksFor(props: RunProps, defaults: BlockDefaults, inLink: boolean): Ma
   if (props.fontEastAsia && !defaults.asianFonts.has(props.fontEastAsia.toLowerCase())) textStyle.fontFamilyAsian = props.fontEastAsia;
 
   if (props.caps && props.caps !== defaults.caps) textStyle.caps = props.caps;
-  if (props.positionPt) textStyle.textPosition = props.positionPt;
-  const scale = normalizeTextScale(props.scalePct);
-  if (scale) textStyle.textScale = scale;
+  if (box.positionPt !== dbox.positionPt) textStyle.textPosition = box.positionPt;
+  if (box.scalePct !== dbox.scalePct) textStyle.textScale = box.scalePct;
   const spacing = (props.spacingTwip ?? 0) / 20;
-  // A style's box is not drawn by its CSS, so every run in one carries it.
-  const box = paraBorderAttr(props.bdr ?? null);
-  if (box) {
-    textStyle.textBorder = box;
-    const space = intAttr(props.bdr!, W, 'space');
-    if (space) textStyle.textBorderPadding = space;
+  // A paragraph style's box is not drawn by its CSS, so every run in one carries it.
+  if (box.border && (box.border !== dbox.border || box.padding !== dbox.padding)) {
+    textStyle.textBorder = box.border;
+    if (box.padding) textStyle.textBorderPadding = box.padding;
   }
   if (spacing !== defaults.letterSpacingPt) textStyle.letterSpacing = Math.round(spacing * 100) / 100;
   // A run naming its own starting size keeps it, so it goes back as the file had it.

@@ -247,7 +247,7 @@ export function normalizeTextScale(v: unknown): number | null {
   const n = typeof v === 'number' ? v : parseFloat(String(v ?? ''));
   if (!Number.isFinite(n)) return null;
   const r = Math.round(Math.min(TEXT_SCALE.max, Math.max(TEXT_SCALE.min, n)));
-  return r === 100 ? null : r;
+  return r;
 }
 
 export function letterSpacingFromCss(v: string): number | null {
@@ -419,13 +419,17 @@ export const TextEffects = Extension.create({
           // pt above the baseline (negative = below), independent of sub/superscript.
           textPosition: {
             default: null,
+            // editor.css counts it from a character style's raise (--style-pos), so 0 puts the
+            // run back on the line.
             parseHTML: element => {
+              const own = parseFloat(element.getAttribute('data-text-pos') ?? '');
+              if (Number.isFinite(own)) return own;
               const v = parseFloat((element as HTMLElement).style.verticalAlign);
               return Number.isFinite(v) && v !== 0 ? v : null;
             },
             renderHTML: attributes =>
-              typeof attributes.textPosition === 'number' && attributes.textPosition
-                ? { style: `vertical-align: ${attributes.textPosition}pt` }
+              typeof attributes.textPosition === 'number' && Number.isFinite(attributes.textPosition)
+                ? { 'data-text-pos': String(attributes.textPosition), style: `vertical-align: ${attributes.textPosition}pt; --text-pos: ${attributes.textPosition}pt` }
                 : {},
           },
           // Character spacing in pt; 0 is kept, it resets a style's spacing.

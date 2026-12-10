@@ -81,10 +81,11 @@ export function kitchenSinkDoc(): N {
       t('Kontur', { type: 'textStyle', attrs: { outline: true, shadow: true } }), t(' '),
       t('erhaben', { type: 'textStyle', attrs: { relief: 'embossed' } }), t(' '),
       t('eingebettet', { type: 'textStyle', attrs: { bidiEmbed: 'rtl-override' } }), t(' '),
-      t('二行', { type: 'textStyle', attrs: { textCombine: 'round', textAnimation: 'blinkBackground' } }), t(' '),
+      t('二行', { type: 'textStyle', attrs: { textCombine: 'round', textCombineId: 1, textAnimation: 'blinkBackground' } }), t(' '),
       t('leuchtend', { type: 'textStyle', attrs: { textGlow: { color: '#FFC000', alpha: 0.6, radiusPt: 5 }, textOutline: { color: '#C00000', widthPt: 0.75 } } }), t(' '),
       t('betont', { type: 'charStyle', attrs: { name: 'Emphasis' } }), t(' '),
       t('Quelltext', { type: 'charStyle', attrs: { name: 'Source Text' } }), t(' '),
+      t('markiert', { type: 'charStyle', attrs: { name: 'Markiert' } }), t(' '),
       t('Link', { type: 'link', attrs: { href: 'https://example.com/x?a=1&b=2' } }),
     ]),
 
@@ -333,6 +334,8 @@ export function kitchenSinkSheet(): StyleSheet {
   sheet.paragraph['Merksatz'] = { name: 'Merksatz', parent: 'Standard',
     para: { spaceBefore: 6, spaceAfter: 6, indent: 1 },
     text: { bold: true, color: '#004080', textAnimation: 'blinkBackground' } };
+  sheet.character['Markiert'] = { name: 'Markiert', parent: null, next: null, para: {},
+    text: { textScale: 90, textPosition: 2, textBorder: '0.5pt solid #C00000', textBorderPadding: 1, highlight: '#FFFF00' } };
   sheet.list['Prüfliste'] = { name: 'Prüfliste', levels: [
     { kind: 'number', numType: 'upper-roman-paren', markerAlign: 'right', indentCm: 0.5 },
     { kind: 'bullet', bulletChar: '✓' },

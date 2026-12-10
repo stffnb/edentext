@@ -2282,6 +2282,7 @@ type BlockDefaults = {
   relief: Relief | null;
   hidden: boolean; // text:display="none"
   eastAsian: EastAsianProps; // two lines in one, rotation and animation the style gives its runs
+  charBox?: RunBox; // the width, raise, box and highlight of the run's character style
   emphasis: Emphasis | null; // its emphasis marks
   // The languages in force for the block's runs — its own, else the document's.
   lang: string | null;
@@ -2518,6 +2519,37 @@ function textPropsFromOdf(props: PropMap, resolver: StyleResolver): TextProps {
   return out;
 }
 
+// A character style's text properties, with what only it holds (runBoxOf).
+function charTextProps(props: PropMap, resolver: StyleResolver): TextProps {
+  const t = textPropsFromOdf(props, resolver);
+  return Object.assign(t, boxTextProps(runBoxOf(props), t.fontSizePt ?? 12));
+}
+
+// What a character style holds and a paragraph style leaves to its runs (TextProps): the
+// width, raise (percent of the font size), box and highlight of a run, defaults where unstated.
+type RunBox = { posPct: number; scalePct: number; border: string | null; padding: number; highlight: string | null };
+function runBoxOf(props: PropMap): RunBox {
+  const pos = props['style:text-position'];
+  const box = borderAttrFromOdf(props['loext:border'] ?? props['fo:border'], false);
+  const border = box && box !== 'none' ? box : null;
+  const bg = props['fo:background-color'];
+  return {
+    posPct: pos && !/^(super|sub)/.test(pos) ? parseFloat(pos) || 0 : 0,
+    scalePct: normalizeTextScale(props['style:text-scale']) ?? 100,
+    border, padding: border ? snapPt(lengthToPt(props['loext:padding'] ?? props['fo:padding']) ?? 0) : 0,
+    highlight: (bg && bg !== 'transparent' && normalizeColor(bg)) || null,
+  };
+}
+const NO_BOX = runBoxOf({});
+function boxTextProps(b: RunBox, sizePt: number): TextProps {
+  const out: TextProps = {};
+  if (b.posPct) out.textPosition = Math.round((b.posPct / 100) * sizePt * 10) / 10;
+  if (b.scalePct !== 100) out.textScale = b.scalePct;
+  if (b.border) Object.assign(out, { textBorder: b.border }, b.padding ? { textBorderPadding: b.padding } : {});
+  if (b.highlight) out.highlight = b.highlight;
+  return out;
+}
+
 // style:text-emphasize, false for none, null where the props leave it open.
 function emphasisOf(props: PropMap): Emphasis | false | null {
   const em = props['style:text-emphasize'];
@@ -2623,7 +2655,7 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
     const builtin = sheet.character[name];
     sheet.character[name] = {
       name, parent: null, next: null, builtin: builtin?.builtin,
-      para: {}, text: textPropsFromOdf(resolver.spanTextProps(odfName), resolver),
+      para: {}, text: charTextProps(resolver.spanTextProps(odfName), resolver),
     };
   }
   for (const odfName of ctx.usedListStyles) {
@@ -2764,6 +2796,7 @@ function charDefaults(ctx: Ctx, base: BlockDefaults, odfName: string): BlockDefa
     ...effectDefaults(props, base),
     eastAsian: { ...base.eastAsian, ...eastAsianFromOdf(props) },
     emphasis: emphasisOf(props) === false ? null : emphasisOf(props) || base.emphasis,
+    charBox: runBoxOf(props),
   };
 }
 
@@ -4209,12 +4242,14 @@ function marksFor(props: PropMap, resolver: StyleResolver, defaults: BlockDefaul
 
   // "super 58%" / "sub" / bare percentage (positive = raised, negative = lowered). A
   // percentage that is not one of the two presets is a freely raised run, kept in pt.
+  // Width, raise, box and highlight where they are not the character style's (runBoxOf).
+  const rbox = runBoxOf(props), dbox = defaults.charBox ?? NO_BOX;
   const pos = props['style:text-position'];
   if (pos) {
     const pct = parseFloat(pos);
     if (pos.startsWith('super')) marks.push({ type: 'superscript' });
     else if (pos.startsWith('sub')) marks.push({ type: 'subscript' });
-    else if (Number.isFinite(pct) && pct) {
+    else if (Number.isFinite(pct) && pct !== dbox.posPct) {
       const size = lengthToPt(props['fo:font-size']) ?? defaults.fontSizePt;
       textStyle.textPosition = Math.round((pct / 100) * size * 10) / 10;
     }
@@ -4224,19 +4259,16 @@ function marksFor(props: PropMap, resolver: StyleResolver, defaults: BlockDefaul
   if (caps && caps !== defaults.caps) textStyle.caps = caps;
   const spacing = letterSpacingOf(props) ?? 0;
   if (spacing !== defaults.letterSpacingPt) textStyle.letterSpacing = spacing;
-  const scale = normalizeTextScale(props['style:text-scale']);
-  if (scale) textStyle.textScale = scale;
+  if (rbox.scalePct !== dbox.scalePct) textStyle.textScale = rbox.scalePct;
   // Unstated, the editor kerns as LibreOffice's default style does.
   const named = resolver.fontFeaturesOf(props);
   const kerning = kerningOf(props) ?? named.kerning;
   if (kerning != null && kerning !== (defaults.kerning ?? true)) textStyle.kerning = kerning;
   if (named.features && named.features !== defaults.features) textStyle.fontFeatures = named.features;
   // LibreOffice writes a run's box as loext:, and reads fo: as well (probed).
-  const box = borderAttrFromOdf(props['loext:border'] ?? props['fo:border'], false);
-  if (box && box !== 'none') {
-    textStyle.textBorder = box;
-    const pad = lengthToPt(props['loext:padding'] ?? props['fo:padding']);
-    if (pad) textStyle.textBorderPadding = snapPt(pad);
+  if (rbox.border && (rbox.border !== dbox.border || rbox.padding !== dbox.padding)) {
+    textStyle.textBorder = rbox.border;
+    if (rbox.padding) textStyle.textBorderPadding = rbox.padding;
   }
   const em = emphasisOf(props);
   if (em != null && (em || null) !== defaults.emphasis) textStyle.emphasis = em;
@@ -4268,11 +4300,7 @@ function marksFor(props: PropMap, resolver: StyleResolver, defaults: BlockDefaul
   if (langs.west && langs.west !== defaults.lang) textStyle.lang = langs.west;
   if (langs.asian && langs.asian !== defaults.langAsian) textStyle.langAsian = langs.asian;
 
-  const bg = props['fo:background-color'];
-  if (bg && bg !== 'transparent') {
-    const c = normalizeColor(bg);
-    if (c) marks.push({ type: 'highlight', attrs: { color: c } });
-  }
+  if (rbox.highlight && rbox.highlight !== dbox.highlight) marks.push({ type: 'highlight', attrs: { color: rbox.highlight } });
 
   const color = props['fo:color'] ? normalizeColor(props['fo:color']) : undefined;
   // The style's own color (black by default; an explicit black mark would fight dark/allBlack).

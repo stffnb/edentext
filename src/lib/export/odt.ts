@@ -3050,7 +3050,24 @@ function ownStyleAttrs(style: { para: Record<string, unknown>; text: Record<stri
   for (const [k, v] of Object.entries(eastAsianToOdf(t as EastAsianProps))) text[k] = escapeXml(v);
   if (isEmphasis(t.emphasis)) text['style:text-emphasize'] = t.emphasis;
   else if (t.emphasis === false) text['style:text-emphasize'] = 'none';
+  Object.assign(text, charBoxToOdf(style.text as TextProps));
   return { para, text };
+}
+
+// A character style's width, raise (ODF's percent of the style's size), box and highlight.
+function charBoxToOdf(t: TextProps): Record<string, string> {
+  const out: Record<string, string> = {};
+  const scale = normalizeTextScale(t.textScale);
+  if (scale) out['style:text-scale'] = `${scale}%`;
+  if (typeof t.textPosition === 'number' && t.textPosition) out['style:text-position'] = `${Math.round((t.textPosition / (t.fontSizePt ?? 12)) * 10000) / 100}% 100%`;
+  const box = parseBorderAttr(t.textBorder ?? null);
+  if (box && box !== 'none') {
+    out['loext:border'] = `${box.widthPt}pt ${box.line} ${box.color}`;
+    if (typeof t.textBorderPadding === 'number') out['loext:padding'] = `${t.textBorderPadding}pt`;
+  }
+  const hl = normalizeColor(t.highlight);
+  if (hl) out['fo:background-color'] = hl;
+  return out;
 }
 
 // Attributes the style model owns: dropped from a producer's block before the style's
@@ -4909,7 +4926,7 @@ export function odfExtraTextProps(marks: TiptapNode['marks'] = [], baseSizePt = 
   a.push(...Object.entries(eastAsianToOdf(ts ?? {})).map(([k, v]) => `${k}="${escapeXml(v)}"`));
   // ODF places a raised run in percent of its font size, Word and the editor in pt.
   const pos = marks.find(m => m.type === 'textStyle')?.attrs?.textPosition;
-  if (typeof pos === 'number' && pos) {
+  if (typeof pos === 'number' && Number.isFinite(pos)) {
     a.push(`style:text-position="${Math.round((pos / runSizePt(marks, baseSizePt)) * 10000) / 100}% 100%"`);
   }
   return a.join(' ');
@@ -4961,7 +4978,7 @@ function markTextEffects(node: TiptapNode, baseSizePt = DEFAULT_FONT_SIZE_PT, sh
       const own = node.marks?.find((m) => m.type === 'textStyle')?.attrs ?? {};
       const st = resolveStyle(sheet, cs, 'character').text;
       const em = isEmphasis(st.emphasis) ? { 'style:text-emphasize': st.emphasis } : {};
-      const fx = Object.entries({ ...effectsToOdf(st), ...eastAsianToOdf(st), ...em })
+      const fx = Object.entries({ ...effectsToOdf(st), ...eastAsianToOdf(st), ...em, ...charBoxToOdf(st) })
         .filter(([k]) => !extra.includes(`${k}=`) && !Object.keys(effectsToOdf(own)).includes(k));
       if (fx.length) extra = `${extra} ${fx.map(([k, v]) => `${k}="${escapeXml(v)}"`).join(' ')}`.trim();
     }
@@ -5018,7 +5035,8 @@ function bakeMarks(marks: TiptapMark[], t: TextProps): TiptapMark[] {
   if (t.fontFamilyAsian) attrs.fontFamilyAsian = t.fontFamilyAsian;
   if (t.fontSizePt != null) attrs.fontSize = `${t.fontSizePt}pt`;
   if (t.color) attrs.color = t.color;
-  for (const key of ['outline', 'shadow', 'relief', 'textOutline', 'textShadow', 'textGlow', 'textFxRaw', 'hidden', 'textCombine', 'textRotation', 'textRotationFit', 'textAnimation', 'emphasis'] as const) if (t[key] != null) attrs[key] = t[key];
+  for (const key of ['outline', 'shadow', 'relief', 'textOutline', 'textShadow', 'textGlow', 'textFxRaw', 'hidden', 'textCombine', 'textRotation', 'textRotationFit', 'textAnimation', 'emphasis', 'textScale', 'textPosition', 'textBorder', 'textBorderPadding'] as const) if (t[key] != null) attrs[key] = t[key];
+  if (t.highlight && !marks.some(m => m.type === 'highlight')) out.push({ type: 'highlight', attrs: { color: t.highlight } });
   for (const [key, value] of Object.entries(own)) if (value != null) attrs[key] = value;
   // An explicit weight is the un-bold channel and outranks the style's bold.
   const flags = [[t.bold && own.fontWeight == null, 'bold'], [t.italic && own.fontStyle == null, 'italic'],

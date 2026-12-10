@@ -780,7 +780,7 @@ function runPropsFromMarks(marks: TiptapNode['marks'] = [], force: TextProps = {
   const pos = ts?.attrs?.textPosition;
   // Half-points, as Word writes them: LibreOffice takes the number and ignores a unit
   // behind it. The library's type wants the unit, the file does not.
-  if (typeof pos === 'number' && pos) props.position = String(Math.round(pos * 2)) as `${number}pt`;
+  if (typeof pos === 'number' && Number.isFinite(pos)) props.position = String(Math.round(pos * 2)) as `${number}pt`;
   const spacing = ts?.attrs?.letterSpacing;
   if (typeof spacing === 'number') props.characterSpacing = docxSpacing(spacing);
   // Off goes as '0pt' and `patchPackedXml` makes it the plain 0 ST_HpsMeasure wants, the
@@ -1693,7 +1693,7 @@ function txbxRunPropsXml(marks: TiptapNode['marks'] = [], blockLangs: unknown[] 
   if (kern != null) parts.push(`<w:kern w:val="${kern}"/>`);
   const box = runBorderOf(ts?.attrs);
   if (box) parts.push(`<w:bdr w:val="${box.style}" w:sz="${box.size}" w:space="${box.space}" w:color="${box.color}"/>`);
-  if (typeof pos === 'number' && pos) parts.push(`<w:position w:val="${Math.round(pos * 2)}"/>`);
+  if (typeof pos === 'number' && Number.isFinite(pos)) parts.push(`<w:position w:val="${Math.round(pos * 2)}"/>`);
   const em = wordEmphasis(ts?.attrs?.emphasis);
   if (em) parts.push(`<w:em w:val="${em}"/>`);
   for (const [el, on] of Object.entries(wordEffectToggles(ts?.attrs ?? {}))) parts.push(on ? `<w:${el}/>` : `<w:${el} w:val="0"/>`);
@@ -5015,6 +5015,14 @@ function runPropsOf(t: TextProps): Writable<IRunStylePropertiesOptions> {
   if (t.color) run.color = t.color.replace('#', '');
   if (t.caps === 'smallCaps') run.smallCaps = true;
   else if (t.caps === 'uppercase') run.allCaps = true;
+  // A character style's width, raise, box and highlight (TextProps), as a run writes them.
+  const scale = normalizeTextScale(t.textScale);
+  if (scale) run.scale = scale;
+  if (typeof t.textPosition === 'number' && t.textPosition) run.position = String(Math.round(t.textPosition * 2)) as `${number}pt`;
+  const box = runBorderOf(t);
+  if (box) run.border = box;
+  const hl = t.highlight ? hexColor(t.highlight) : null;
+  if (hl) run.shading = { type: ShadingType.CLEAR, fill: hl };
   return withStyleExtras(Object.assign(run, libEffects(t)), t);
 }
 

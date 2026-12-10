@@ -127,8 +127,15 @@ Two lines in one, rotated and animated text (`textCombine`, `textRotation`/`text
 (ODF `style:text-combine`, `-rotation-angle`, `-blinking`; DOCX `w:eastAsianLayout`, `w:effect`);
 `eastAsianLayout.ts` resolves run, character style and paragraph style for drawing them. So are
 emphasis marks (`emphasis`, drawn by `textDeclarations`) and the DOCX run properties nobody draws
-(`docxRunRaw`, `w:noProof`…, written back to DOCX only). Still run-only, so both importers put a
-style's value on every run: glyph width (`textScale`), raised text, a run's box and highlight.
+(`docxRunRaw`, `w:noProof`…, written back to DOCX only). Glyph width, raised text, a run's box
+and highlight (`textScale`, `textPosition`, `textBorder`/`textBorderPadding`, `highlight`; ODF
+`style:text-scale`, `-position` in percent of the style's size, `loext:border`, `fo:background-color`;
+DOCX `w:w`, `w:position`, `w:bdr`, `w:shd`/`w:highlight`) are character-style keys only, drawn on
+its span (`runBoxDeclarations`); a run's own width and raise count from the style's (`--style-scale`,
+`--style-pos`, `editor.css`), so a run's 100% or 0pt goes back to normal. **Limits:** a paragraph
+style's would draw on the block, so both importers still put those on its runs; a run cannot take
+off its character style's box or highlight; a character style's superscript/subscript is still
+put on every run as the mark (no `TextProps` key).
 
 ## Style management
 

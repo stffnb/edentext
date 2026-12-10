@@ -1551,6 +1551,38 @@ describe('East Asian layout, animation and emphasis of styles', () => {
   });
 });
 
+// A character style's glyph width, raise, box and highlight stay in the style in either
+// format: its runs carry nothing of them, only a run differing (back to normal included).
+describe('Width, raise, box and highlight of character styles', () => {
+  const sheet = builtinStyleSheet();
+  const boxed = { textScale: 66, textPosition: 3, textBorder: '0.5pt solid #FF0000', textBorderPadding: 1, highlight: '#FFFF00' };
+  sheet.character['Boxed'] = { name: 'Boxed', parent: null, next: null, para: {}, text: boxed };
+  const cs = { type: 'charStyle', attrs: { name: 'Boxed' } };
+  const ts = (attrs: Record<string, unknown>) => ({ type: 'textStyle', attrs });
+  const doc = { type: 'doc', content: [
+    para([text('styled', [cs])]),
+    para([text('normal', [cs, ts({ textScale: 100, textPosition: 0 })])]),
+    para([text('wider', [cs, ts({ textScale: 150, textPosition: -2 })])]),
+    para([text('own', [ts({ textScale: 80, textPosition: 2 }), { type: 'highlight', attrs: { color: '#00FF00' } }])]),
+  ] } as any;
+  it.each([
+    ['docx', async () => importDocx(await buildDocx(doc, undefined, undefined, undefined, undefined, undefined, sheet))],
+    ['odt', async () => importOdt(await buildOdt(doc, undefined as any, 'portrait', undefined, undefined, undefined, sheet))],
+  ])('%s', async (_, read) => {
+    const back: any = await read();
+    expect(resolveStyle(back.styles, 'Boxed', 'character').text).toMatchObject(boxed);
+    const runs = back.content.content.map((b: any) => b.content[0]);
+    const own = (n: any) => n.marks.find((m: any) => m.type === 'textStyle')?.attrs ?? {};
+    expect(own(runs[0])).toEqual({});
+    expect(hasMark(runs[0], 'highlight')).toBe(false);
+    expect(own(runs[1])).toMatchObject({ textScale: 100, textPosition: 0 });
+    expect(own(runs[2])).toMatchObject({ textScale: 150, textPosition: -2 });
+    expect(own(runs[3])).toMatchObject({ textScale: 80, textPosition: 2 });
+    expect(markAttrs(runs[3], 'highlight')?.color).toBe('#00FF00');
+    expect(styleCss(back.styles)).toMatch(/zoom: 0\.66/);
+  });
+});
+
 // Combine and rotation layered over each other: a style (paragraph or character) stating
 // either half on, a run stating either half on or off. DOCX writes both halves as one element,
 // so every run must draw the same halves after a round trip, and a style stating one half

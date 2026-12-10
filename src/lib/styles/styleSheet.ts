@@ -5,7 +5,7 @@
 import { builtinTableStyles, tableStyleCss, type TableStyle } from './tableStyles';
 import { outlineCss, type OutlineNumbering } from './outlineNumbering';
 import { builtinListStyles, type ListStyle } from './listStyles';
-import { effectCss, emphasisCss, isEmphasis, type CapsMode, type Emphasis, type Relief, type TextGlow, type TextOutline, type TextShadow, type W14El } from '../editor/extensions/textEffects';
+import { effectCss, emphasisCss, isEmphasis, TEXT_SCALE, type CapsMode, type Emphasis, type Relief, type TextGlow, type TextOutline, type TextShadow, type W14El } from '../editor/extensions/textEffects';
 import { cssColor, normalizeColor } from '../utils/color';
 import { featuresCss, normalizeFeatures } from '../utils/fontFeatures';
 import type { TextAnimation, TextCombine } from '../utils/eastAsianLayout';
@@ -104,6 +104,14 @@ export type TextProps = {
   docxRunRaw?: W14El[];
   // Hidden text (hiddenText.ts); false shows what a parent style hides.
   hidden?: boolean;
+  // A character style's glyph width in percent, raised text in pt, box round its text
+  // (border value, padding pt) and highlight colour, drawn by its CSS. Paragraph styles
+  // have none: there they would draw on the block, so the importers leave them on the runs.
+  textScale?: number;
+  textPosition?: number;
+  textBorder?: string;
+  textBorderPadding?: number;
+  highlight?: string;
   // Language tags ('en-US'), western and asian: a paragraph style's is lent to its blocks
   // without their own (paragraphStyle.ts), for spell check and hyphenation.
   lang?: string;
@@ -565,6 +573,23 @@ export function textDeclarations(t: TextProps, asBlock = false): string[] {
   return out;
 }
 
+// A character style's span drawn as a run's (textEffects.ts, editor.css): the run's own
+// width and raise inside it count from the style's (--style-scale, --style-pos).
+function runBoxDeclarations(t: TextProps): string[] {
+  const out: string[] = [];
+  if (finite(t.textScale) && t.textScale >= TEXT_SCALE.min && t.textScale <= TEXT_SCALE.max && t.textScale !== 100) {
+    const s = Math.round(t.textScale) / 100;
+    out.push(`--style-scale: ${s}`, 'display: inline-block', `zoom: ${s}`, `line-height: calc(1.15 / ${s})`,
+      `transform: scaleY(${1 / s})`, `transform-origin: 0 calc(50% + ${s * 29.35}%)`, 'text-indent: 0');
+  }
+  if (finite(t.textPosition) && t.textPosition) out.push(`vertical-align: ${t.textPosition}pt`, `--style-pos: ${t.textPosition}pt`);
+  const box = parseBorderAttr(t.textBorder);
+  if (box && box !== 'none') out.push(`border: ${box.widthPt}pt ${box.line} ${box.color}`, `padding: ${finite(t.textBorderPadding) ? t.textBorderPadding : 0}pt`);
+  const bg = normalizeColor(t.highlight);
+  if (bg) out.push(`background-color: ${bg}`);
+  return out;
+}
+
 function declarations(r: ResolvedStyle): string[] {
   const { para: p } = r;
   const out = textDeclarations(r.text, true);
@@ -625,7 +650,7 @@ export function styleCss(sheet: StyleSheet): string {
   const rules: string[] = [];
   for (const style of Object.values(sheet.character ?? {})) {
     const resolved = resolveStyle(sheet, style.name, 'character');
-    const decls = declarations(resolved);
+    const decls = [...declarations(resolved), ...runBoxDeclarations(resolved.text)];
     const attr = `[data-char-style="${cssString(style.name)}"]`;
     if (resolved.text.hidden) rules.push(...hiddenRules(attr, false));
     if (!decls.length) continue;
