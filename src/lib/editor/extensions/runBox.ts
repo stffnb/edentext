@@ -8,14 +8,15 @@ import { SHEET_CHANGED } from './listMarker';
 import { parseBorderAttr } from './tableCellBorders';
 import { normalizeTextScale } from './textEffects';
 import { normalizeColor } from '../../utils/color';
-import type { TextProps } from '../../styles/styleSheet';
+import { styleLine, type StyleLine, type TextProps } from '../../styles/styleSheet';
 
 // A paragraph or character style's glyph width, raise, superscript, box, highlight,
 // underline and strikethrough (TextProps), drawn on its text by inline decorations rather
 // than on the block or the style's span: each piece of text gets one box of what the run,
 // else its character style, else its paragraph style says, so a run's own value is absolute
 // and it can switch a style's off, as in both formats. Under one, the run's own CSS stands
-// down (editor.css); a run's own underline or strike mark still draws its own line.
+// down (editor.css); a run's own underline or strike mark still draws its own line. Inline
+// nodes showing text (fields, references, note anchors) take the same box as their text.
 
 export const runBoxKey = new PluginKey<DecorationSet>('runBox');
 
@@ -23,16 +24,24 @@ type Layer = Pick<TextProps, 'textScale' | 'textPosition' | 'textBorder' | 'text
 const KEYS = ['textScale', 'textPosition', 'textBorder', 'highlight', 'vertAlign', 'underline', 'strike'] as const;
 const hasAny = (t: Layer) => KEYS.some((k) => t[k] != null);
 
-// What a piece draws; an empty value draws nothing of its kind.
-type Box = { scale: number; pos: number; va: string; sp: boolean; border: string; pad: number; bg: string; lines: string };
+// The inline leaves that show text, so a style's lines, box and highlight run through them
+// as both word processors draw them; pictures, formulas and markers stay out.
+const TEXT_ATOMS = new Set(['dateTimeField', 'placeholderField', 'foreignField', 'docInfoField', 'variableField',
+  'conditionalText', 'mergeField', 'contentControl', 'crossRef', 'sequenceField', 'bibliographyEntry', 'noteRef',
+  'ruby', 'pageNumber', 'pageCount', 'chapterField']);
+// A note anchor is a superscript of its own: a style's raise would compound with it.
+const NO_RAISE = new Set(['noteRef']);
 
-function boxOf(marks: readonly Mark[], chr: Layer, para: Layer): Box | null {
+// What a piece draws; an empty value draws nothing of its kind.
+type Box = { scale: number; pos: number; va: string; sp: boolean; border: string; pad: number; bg: string; under: StyleLine | null; strike: StyleLine | null };
+
+function boxOf(marks: readonly Mark[], chr: Layer, para: Layer, raise = true): Box | null {
   if (!hasAny(chr) && !hasAny(para)) return null;
   const own = marks.find((m) => m.type.name === 'textStyle')?.attrs ?? {};
   const sub = marks.some((m) => m.type.name === 'subscript'), sup = marks.some((m) => m.type.name === 'superscript');
   const pick = <K extends keyof Layer>(k: K): Layer[K] => chr[k] ?? para[k];
   // Width, raise and superscript are drawn together, as one box can only be placed once.
-  const sp = [chr, para].some((l) => l.textScale != null || l.textPosition != null || l.vertAlign != null);
+  const sp = raise && [chr, para].some((l) => l.textScale != null || l.textPosition != null || l.vertAlign != null);
   const scale = (normalizeTextScale(own.textScale ?? pick('textScale')) ?? 100) / 100;
   const pos = Number(own.textPosition ?? pick('textPosition')) || 0;
   const va = sup ? 'superscript' : sub ? 'subscript' : own.textPosition != null ? 'baseline' : pick('vertAlign') ?? 'baseline';
@@ -44,11 +53,16 @@ function boxOf(marks: readonly Mark[], chr: Layer, para: Layer): Box | null {
   const bg = ownBg ? '' : normalizeColor(pick('highlight')) ?? '';
   // A run's own line mark draws itself; its off attr leaves the style's undrawn.
   const has = (name: string) => marks.some((m) => m.type.name === name);
-  const lines = [!has('underline') && own.noUnderline !== true && pick('underline') && 'underline',
-    !has('strike') && own.noStrike !== true && pick('strike') && 'line-through'].filter(Boolean).join(' ');
-  if (!sp && !border && !bg && !lines) return null;
-  return { scale, pos, va, sp, border, pad, bg, lines };
+  const under = !has('underline') && own.noUnderline !== true ? styleLine(pick('underline')) : null;
+  const strike = !has('strike') && own.noStrike !== true ? styleLine(pick('strike')) : null;
+  if (!sp && !border && !bg && !under && !strike) return null;
+  return { scale, pos, va, sp, border, pad, bg, under, strike };
 }
+
+const lineCss = (l: StyleLine, kinds: string): string[] => [`text-decoration-line:${kinds}`,
+  ...(l.style ? [`text-decoration-style:${l.style}`] : []), ...(l.color ? [`text-decoration-color:${l.color}`] : []),
+  ...(l.bold ? ['text-decoration-thickness:0.1em'] : [])];
+const sameLine = (a: StyleLine, b: StyleLine) => a.style === b.style && a.color === b.color && !!a.bold === !!b.bold;
 
 const sameEdge = (a: Box | null, b: Box | null) => !!a && !!b && !!a.border && a.border === b.border && a.pad === b.pad;
 
@@ -69,9 +83,13 @@ function attrsOf(b: Box, open: boolean, close: boolean): Record<string, string> 
     if (!close) style.push('border-inline-end:none', 'padding-inline-end:0');
   }
   if (b.bg) style.push(`background-color:${b.bg}`);
-  if (b.lines) style.push(`text-decoration-line:${b.lines}`);
+  // Two lines of one shape share the piece; a strike of another shape gets a span of its own.
+  if (b.under && b.strike && sameLine(b.under, b.strike)) style.push(...lineCss(b.under, 'underline line-through'));
+  else if (b.under) style.push(...lineCss(b.under, 'underline'));
+  else if (b.strike) style.push(...lineCss(b.strike, 'line-through'));
   return { class: cls.join(' '), ...(style.length ? { style: style.join(';') } : {}) };
 }
+const ownStrike = (b: Box) => (b.under && b.strike && !sameLine(b.under, b.strike) ? b.strike : null);
 
 // A scaled box is one inline-block, so it is cut after each word's spaces: the line can
 // still break between words.
@@ -89,24 +107,34 @@ function blockBoxes(block: PmNode): BlockDeco[] {
     const para = blockStyleOf(tb).text as Layer;
     const pieces: { from: number; to: number; box: Box }[] = [];
     tb.forEach((node, off) => {
-      if (!node.isText) return;
+      const atom = !node.isText;
+      if (atom && !TEXT_ATOMS.has(node.type.name)) return;
       const cs = node.marks.find((m) => m.type.name === 'charStyle')?.attrs.name;
       let chr: Layer = {};
       if (typeof cs === 'string' && cs) {
         if (!chars.has(cs)) chars.set(cs, charStyleText(cs) as Layer);
         chr = chars.get(cs)!;
       }
-      const box = boxOf(node.marks, chr, para);
+      const box = boxOf(node.marks, chr, para, !NO_RAISE.has(node.type.name));
       if (!box) return;
       const from = base + off;
-      if (box.scale !== 1) for (const [a, b] of words(node.text ?? '')) pieces.push({ from: from + a, to: from + b, box });
-      else pieces.push({ from, to: from + node.nodeSize, box });
+      if (atom) pieces.push({ from, to: from + node.nodeSize, box });
+      else if (box.scale !== 1) for (const [a, b] of words(node.text ?? '')) pieces.push({ from: from + a, to: from + b, box });
+      // Words only: the spaces between them keep everything but the underline.
+      else if (box.under?.words) {
+        const bare = { ...box, under: null };
+        for (const m of (node.text ?? '').matchAll(/\s+|\S+/g)) {
+          pieces.push({ from: from + m.index, to: from + m.index + m[0].length, box: /\S/.test(m[0]) ? box : bare });
+        }
+      } else pieces.push({ from, to: from + node.nodeSize, box });
     });
     pieces.forEach((p, i) => {
       const prev = pieces[i - 1], next = pieces[i + 1];
       const open = !(prev && prev.to === p.from && sameEdge(prev.box, p.box));
       const close = !(next && next.from === p.to && sameEdge(next.box, p.box));
       out.push({ from: p.from, to: p.to, attrs: attrsOf(p.box, open, close), inline: true });
+      const st = ownStrike(p.box);
+      if (st) out.push({ from: p.from, to: p.to, attrs: { nodeName: 'span', style: lineCss(st, 'line-through').join(';') }, inline: true });
     });
   };
   if (block.isTextblock) visit(block, 1);

@@ -271,10 +271,11 @@ class ContentControlView {
     const a = this.node.attrs as ContentControlAttrs;
     const shown = renderAttrs(a);
     for (const name of Array.from(this.dom.attributes)) {
-      if (name.name !== 'contenteditable' && name.name !== 'class') this.dom.removeAttribute(name.name);
+      // The class and style may carry a style's run box (runBox.ts).
+      if (!['contenteditable', 'class', 'style'].includes(name.name)) this.dom.removeAttribute(name.name);
     }
     for (const [k, v] of Object.entries(shown)) this.dom.setAttribute(k, v);
-    this.dom.className = 'pm-content-control';
+    this.dom.classList.add('pm-content-control');
     this.dom.textContent = controlText(a);
     if (hasChoices(a.kind)) this.dom.append(arrowButton(a.kind));
   }

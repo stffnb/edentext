@@ -20,11 +20,20 @@ the run's value, else its character style's, else its paragraph style's.
   `w:vertAlign`, `w:bdr`, `w:shd`/`w:highlight`). The run's own CSS stands down under a decoration
   (`editor.css`); a scaled piece is cut per word so lines still break; adjacent boxes merge.
   LibreOffice's ODT rendering of a run's absolute value is probed.
-- Underline and strikethrough (`underline`, `strike`; single lines in a style, ODF
-  `style:text-underline-style`/`-line-through-style`, DOCX `w:u`, `w:strike`/`w:dstrike`), drawn as
-  `text-decoration-line` on the piece in the run's own colour, as both word processors colour an
-  automatic line. A run's own underline or strike mark draws itself (its shape and colour stay on
-  the mark); a style's line shape and colour are not modelled (a style holds a boolean).
+- Underline and strikethrough (`underline`, `strike`: `true` or a `StyleLine` of shape, colour,
+  thick and words only; ODF `style:text-underline-style`/`-type`/`-width`/`-mode`/`-color` and
+  `-line-through-style`/`-type`, DOCX `w:u` with its value and colour, `w:strike`/`w:dstrike`),
+  drawn as `text-decoration-*` on the piece, by default in the run's own colour, as both word
+  processors colour an automatic line. Thick is `0.1em`; words only cuts the text at its spaces,
+  which keep everything but the underline; a strike of another shape than the underline gets a
+  span of its own. A child stating a line replaces the parent's whole line. A run's own underline
+  or strike mark draws itself (Word's heavy and words-only kinds are a style's alone: a run maps
+  them to the four CSS shapes); in ODF it states its type and mode, so a style's double or
+  words-only line does not reach it.
+- Inline nodes that show text (fields, cross-references, note anchors, ruby, content controls;
+  `TEXT_ATOMS`) take the same box on their own element, as both word processors draw a style's
+  line, box and highlight through a field; a note anchor is not raised again. Pictures,
+  formulas and index markers stay out.
 
 ## A run switching a style's property off
 
@@ -59,8 +68,7 @@ not drawn and ride `textFxRaw` as the file had them, so a Word run's own off of 
 in DOCX unchanged. The menu shows an off effect as none (`TextEffectsMenu.svelte`).
 
 **Limit:** the editor sets none of these offs from its controls; Ctrl+U on text a style
-underlines adds an underline mark rather than `noUnderline`. Inline nodes (fields) in a styled
-paragraph get no decoration, so a style's line does not run under them.
+underlines adds an underline mark rather than `noUnderline`.
 
 ## Kerning
 
