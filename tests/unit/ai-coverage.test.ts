@@ -166,6 +166,8 @@ const SCHEMA: Record<string, Entry> = {
   image: check(insert('<p><img alt="Logo" width="2cm" height="2cm"></p>'), (d) => !!first(d, 'image')),
   'image.src': na('the picture itself; the assistant inserts only placeholders'),
   'image.object': na('a chart kept whole from the file for its own format; nothing to edit'),
+  'image.original': na('the file\'s own metafile bytes, written back on save; nothing to edit'),
+  'frameGroup.original': na('the file\'s own metafile bytes of a grouped picture, written back on save'),
   'image.chart': todo('a chart\'s data table (Insert ▸ Chart); no tool builds or edits one yet'),
   'image.alt': check(frame({ alt: 'A red logo' }), attr('image', 'alt', 'A red logo'), FRAME),
   'image.width': check(frame({ width_cm: 3 }), (d) => first(d, 'image')!.attrs.width === 113, FRAME),
