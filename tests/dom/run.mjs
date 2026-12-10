@@ -597,7 +597,8 @@ try {
   // spaced out, or drawn narrower without growing its line where the text is wider; in a
   // text box, a header and across fonts; a cell too narrow clips it; a recalc keeps it.
   const fit = (t, pt, id, more = {}) => ({ type: 'text', text: t, marks: [{ type: 'textStyle', attrs: { fitTextWidth: pt, fitTextId: id, ...more } }] });
-  await page.evaluate((h) => localStorage.setItem('edentext-header', JSON.stringify(h)),
+  // An earlier block leaves a first-page header that would hide the running one on page 1.
+  await page.evaluate((h) => { localStorage.setItem('edentext-header', JSON.stringify(h)); localStorage.removeItem('edentext-hf-different-first'); localStorage.removeItem('edentext-header-first'); },
     { type: 'doc', content: [block(words('Head '), fit('Header', 90, 7))] });
   await storeDoc({ type: 'doc', content: [
     block(words('Before '), fit('Name', 72.3, 1), words(' after')), block(fit('Squeezed together', 50, 2)),
