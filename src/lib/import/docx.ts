@@ -1544,6 +1544,7 @@ type BlockDefaults = {
   caps: CapsMode | null;
   letterSpacingPt: number; // w:spacing the style gives its runs
   kerning: boolean;
+  kernHalfPt: number; // the size the style starts kerning at (w:kern), 0 for none
   // The effects the style draws (textEffects.ts).
   outline: boolean;
   shadow: boolean;
@@ -1587,6 +1588,7 @@ function blockDefaults(baseRun: RunProps, headingLevel: number | null, boldByDef
     caps: baseRun.caps || null,
     letterSpacingPt: (baseRun.spacingTwip ?? 0) / 20,
     kerning: kernsAt(baseRun),
+    kernHalfPt: baseRun.kernHalfPt ?? 0,
     outline: !!baseRun.outline,
     shadow: !!baseRun.shadow,
     relief: baseRun.relief && baseRun.relief !== 'none' ? baseRun.relief : null,
@@ -3532,7 +3534,12 @@ function marksFor(props: RunProps, defaults: BlockDefaults, inLink: boolean): Ma
     if (space) textStyle.textBorderPadding = space;
   }
   if (spacing !== defaults.letterSpacingPt) textStyle.letterSpacing = Math.round(spacing * 100) / 100;
-  if (kernsAt(props) !== defaults.kerning) textStyle.kerning = kernsAt(props);
+  // A run naming its own starting size keeps it, so it goes back as the file had it.
+  const kernFrom = props.kernHalfPt ?? 0;
+  if (kernsAt(props) !== defaults.kerning || kernFrom !== defaults.kernHalfPt) {
+    textStyle.kerning = kernsAt(props);
+    if (kernFrom) textStyle.kernFromPt = kernFrom / 2;
+  }
   if (props.emphasis) textStyle.emphasis = props.emphasis;
   // Off is kept only where the style draws the effect; a run without one inherits it.
   if (!!props.outline !== defaults.outline) textStyle.outline = !!props.outline;

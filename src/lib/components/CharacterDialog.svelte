@@ -5,7 +5,7 @@
   import { uniformFont, uniformFontSize, uniformMarkColor } from '../utils/selectionFormat';
   import { WEB_SAFE_FONTS, fontLabel, isAsianFont, noteFontUse, otherFonts } from './ribbon/fontList.svelte';
   import { LINE_STYLES } from './formatCommands';
-  import { TEXT_SCALE, type LineStyle } from '../editor/extensions/textEffects';
+  import { TEXT_SCALE, runKerns, type LineStyle } from '../editor/extensions/textEffects';
   import { borderAttrValue, parseBorderAttr } from '../editor/extensions/tableCellBorders';
   import ColorPicker from './ColorPicker.svelte';
   import FontSizeField from './FontSizeField.svelte';
@@ -47,7 +47,7 @@
   let raisePct = $derived(typeof ts.textPosition === 'number' ? Math.round((ts.textPosition / (sizePt ?? 12)) * 1000) / 10 : 0);
   let spacing = $derived(typeof ts.letterSpacing === 'number' ? ts.letterSpacing : 0);
   let scale = $derived(typeof ts.textScale === 'number' ? ts.textScale : 100);
-  let kerning = $derived(ts.kerning !== false);
+  let kerning = $derived(runKerns(ts) !== false);
   let hidden = $derived(ts.hidden === true);
   // The case as a look (LibreOffice's Case box); Change Case rewrites the letters instead.
   let caps = $derived(typeof ts.caps === 'string' ? ts.caps : '');
@@ -205,7 +205,7 @@
         <label class="row"><span>{t().characterDialog.scale}</span>
           <input type="number" min={TEXT_SCALE.min} max={TEXT_SCALE.max} step="1" value={scale} onchange={(e) => { const v = numberOf(e); if (Number.isFinite(v)) setRun({ textScale: v === 100 ? null : v }); }} /><em>%</em>
         </label>
-        <label class="check newline"><input type="checkbox" checked={kerning} onchange={(e) => setRun({ kerning: e.currentTarget.checked ? null : false })} /><span>{t().characterDialog.kerning}</span></label>
+        <label class="check newline"><input type="checkbox" checked={kerning} onchange={(e) => setRun({ kerning: e.currentTarget.checked ? null : false, kernFromPt: null })} /><span>{t().characterDialog.kerning}</span></label>
 
         <div class="row newline"><span>{t().characterDialog.border}</span>
           <BorderWidthBox style="width: calc(72px + 2em + 8px)" value={box ? String(box.widthPt) : 'none'} onChange={(w) => setBox(w, box?.color ?? '#000000')} />
@@ -225,7 +225,7 @@
         <label class="check newline"><input type="checkbox" checked={featOn('calt', true)} onchange={(e) => setFeatures({ calt: e.currentTarget.checked ? 1 : 0 })} /><span>{t().characterDialog.featContextual}</span></label>
         <label class="check"><input type="checkbox" checked={featOn('hlig')} onchange={(e) => setFeatures({ hlig: e.currentTarget.checked ? 1 : null })} /><span>{t().characterDialog.featHistorical}</span></label>
         <label class="check newline"><input type="checkbox" checked={featOn('smcp')} onchange={(e) => setFeatures({ smcp: e.currentTarget.checked ? 1 : null })} /><span>{t().characterDialog.featSmallCaps}</span></label>
-        <label class="check"><input type="checkbox" checked={kerning} onchange={(e) => setRun({ kerning: e.currentTarget.checked ? null : false })} /><span>{t().characterDialog.kerning}</span></label>
+        <label class="check"><input type="checkbox" checked={kerning} onchange={(e) => setRun({ kerning: e.currentTarget.checked ? null : false, kernFromPt: null })} /><span>{t().characterDialog.kerning}</span></label>
 
         <label class="row newline"><span>{t().characterDialog.featNumberStyle}</span>
           <select value={numberStyle} onchange={(e) => setFeatures({ lnum: e.currentTarget.value === 'lnum' ? 1 : null, onum: e.currentTarget.value === 'onum' ? 1 : null })}>

@@ -3,6 +3,8 @@ import { zipSync, strToU8, unzipSync, strFromU8 } from 'fflate';
 import { styleCss, builtinStyleSheet, resolveStyle, type StyleSheet } from '../../src/lib/styles/styleSheet';
 import { importDocx } from '../../src/lib/import/docx';
 import { buildDocx } from '../../src/lib/export/docx';
+import { buildOdt } from '../../src/lib/export/odt';
+import { runKerns } from '../../src/lib/editor/extensions/textEffects';
 
 // ODF kerns by default and Word does not, so only the off state is ever stored.
 describe('pair kerning', () => {
@@ -137,5 +139,44 @@ describe('half-point and twip measures with a unit', () => {
     expect(big).toContain('<w:spacing w:val="20"/>');
     expect(body).toContain('<w:kern w:val="2"/>');
     expect(styles + body).not.toMatch(/w:val="-?[\d.]+(?:pt|mm|cm|in|pc|pi)"/);
+  });
+});
+
+// A run's own w:kern is a starting size too: it kerns the run only at or above it, keeps the
+// size through a DOCX round trip and goes to ODF as the state drawn at the run's size.
+describe('a run’s own w:kern', () => {
+  const file = () => zipSync({
+    'word/document.xml': strToU8(`<?xml version="1.0"?><w:document xmlns:w="${W}"><w:body><w:p>`
+      + '<w:r><w:rPr><w:kern w:val="28"/><w:sz w:val="24"/></w:rPr><w:t>small</w:t></w:r>'
+      + '<w:r><w:rPr><w:kern w:val="28"/><w:sz w:val="32"/></w:rPr><w:t>large</w:t></w:r>'
+      + '<w:r><w:rPr><w:kern w:val="28"/></w:rPr><w:t>body</w:t></w:r>'
+      + '</w:p></w:body></w:document>'),
+    'word/styles.xml': strToU8(STYLES),
+  });
+  type Run = { text?: string; marks?: { type: string; attrs?: Record<string, unknown> }[] };
+  const runs = (content: unknown) => ((content as { content: { content: Run[] }[] }).content[0].content);
+  const kern = (content: unknown) => runs(content).map((r) => {
+    const a = r.marks?.find((m) => m.type === 'textStyle')?.attrs ?? {};
+    return [a.kerning, a.kernFromPt];
+  });
+  const want = [[false, 14], [true, 14], [false, 14]];
+
+  it('keeps the size and draws the state at the run’s size', () => {
+    expect(kern(importDocx(file()).content)).toEqual(want);
+  });
+
+  it('goes back to DOCX with its size and to ODF on or off', async () => {
+    const doc = importDocx(file());
+    const out = await buildDocx(doc.content as never, undefined, 'portrait', undefined, null, 'A4', doc.styles);
+    expect(kern(importDocx(out).content)).toEqual(want);
+    expect(strFromU8(unzipSync(out)['word/document.xml']).match(/<w:kern w:val="[^"]*"\/>/g)).toEqual(Array(3).fill('<w:kern w:val="28"/>'));
+    const odt = strFromU8(unzipSync(await buildOdt(doc.content as never, undefined, 'portrait', undefined, null, 'A4', doc.styles))['content.xml']);
+    expect([...odt.matchAll(/style:letter-kerning="(\w+)"/g)].map((m) => m[1]).sort()).toEqual(['false', 'false', 'true']);
+  });
+
+  it('kerns by the run’s size once that changes', () => {
+    expect(runKerns({ kerning: false, kernFromPt: 14, fontSize: '16pt' })).toBe(true);
+    expect(runKerns({ kerning: true, kernFromPt: 14, fontSize: '10pt' })).toBe(false);
+    expect(runKerns({ kerning: true, kernFromPt: 14 })).toBe(true);
   });
 });

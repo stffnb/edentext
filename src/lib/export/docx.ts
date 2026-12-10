@@ -54,7 +54,7 @@ import { parseCellPadding, DEFAULT_CELL_PADDING } from '../editor/extensions/tab
 import { cellTextFlow } from '../editor/extensions/tableCellAlign';
 import { parseTabStops, type TabAlign } from '../editor/extensions/tabStops';
 import { dropCapChars, normalizeDropCap } from '../editor/extensions/dropCap';
-import { emphasisToWord, isEmphasis, normalizeTextScale, type TextEffectAttrs } from '../editor/extensions/textEffects';
+import { emphasisToWord, isEmphasis, normalizeTextScale, runKerns, type TextEffectAttrs } from '../editor/extensions/textEffects';
 import { w14EffectsXml } from '../utils/w14Effects';
 import { parseFeatures } from '../utils/fontFeatures';
 import { firstLineCm, leftCm, rightCm } from '../editor/extensions/indent';
@@ -781,9 +781,10 @@ function runPropsFromMarks(marks: TiptapNode['marks'] = [], force: TextProps = {
   if (typeof pos === 'number' && pos) props.position = String(Math.round(pos * 2)) as `${number}pt`;
   const spacing = ts?.attrs?.letterSpacing;
   if (typeof spacing === 'number') props.characterSpacing = docxSpacing(spacing);
-  // On is Word's own 1pt (every size it sets); off goes as '0pt' and `patchPackedXml` makes
-  // it the plain 0 ST_HpsMeasure wants, the package skipping a numeric 0.
-  if (typeof ts?.attrs?.kerning === 'boolean') props.kern = ts.attrs.kerning ? 2 : '0pt';
+  // Off goes as '0pt' and `patchPackedXml` makes it the plain 0 ST_HpsMeasure wants, the
+  // package skipping a numeric 0.
+  const kern = runKernHalfPts(ts?.attrs);
+  if (kern != null) props.kern = kern || '0pt';
   const scale = normalizeTextScale(ts?.attrs?.textScale);
   if (scale) props.scale = scale;
   const box = runBorderOf(ts?.attrs);
@@ -1684,7 +1685,8 @@ function txbxRunPropsXml(marks: TiptapNode['marks'] = [], blockLangs: unknown[] 
   if (typeof spacing === 'number') parts.push(`<w:spacing w:val="${Math.round(spacing * 20)}"/>`);
   const scale = normalizeTextScale(ts?.attrs?.textScale);
   if (scale) parts.push(`<w:w w:val="${scale}"/>`);
-  if (typeof ts?.attrs?.kerning === 'boolean') parts.push(`<w:kern w:val="${ts.attrs.kerning ? 2 : 0}"/>`);
+  const kern = runKernHalfPts(ts?.attrs);
+  if (kern != null) parts.push(`<w:kern w:val="${kern}"/>`);
   const box = runBorderOf(ts?.attrs);
   if (box) parts.push(`<w:bdr w:val="${box.style}" w:sz="${box.size}" w:space="${box.space}" w:color="${box.color}"/>`);
   if (typeof pos === 'number' && pos) parts.push(`<w:position w:val="${Math.round(pos * 2)}"/>`);
@@ -4797,6 +4799,17 @@ function kernHalfPts(k: StyleKern): number {
   const size = (k.sizePt ?? 12) * 2; // the 12pt docDefaults buildStyles writes
   if (from && (from <= size) === k.on) return from;
   return k.on ? 1 : 0;
+}
+
+// A run's w:kern: its own starting size where that gives the state drawn at the run's size
+// (unknown: the paragraph's, at which the import decided it), else Word's own 1pt or off.
+function runKernHalfPts(a: TiptapNode['attrs'] | undefined): number | null {
+  const on = runKerns(a);
+  if (on == null) return null;
+  const from = typeof a?.kernFromPt === 'number' ? Math.round(a.kernFromPt * 2) : 0;
+  const size = a?.fontSize ? fontSizeToHalfPoints(String(a.fontSize)) : undefined;
+  if (from > 0 && (size == null || (size >= from) === on)) return from;
+  return on ? 2 : 0;
 }
 
 function paragraphStyleOf(style: Style, sheet: StyleSheet): IParagraphStyleOptions {

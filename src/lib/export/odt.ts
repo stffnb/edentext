@@ -36,7 +36,7 @@ import { outlineIsEmpty, type OutlineLevel, type OutlineNumbering } from '../sty
 // Options), collected by exportTable in document order.
 type TableStyleRef = { name: string; look: TableLook };
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
-import { effectsToOdf, isEmphasis, normalizeTextScale, normalizeTextOutline } from '../editor/extensions/textEffects';
+import { effectsToOdf, isEmphasis, normalizeTextScale, normalizeTextOutline, runKerns } from '../editor/extensions/textEffects';
 import { BORDER_SIDES, parseBorderAttr } from '../editor/extensions/tableCellBorders';
 import { parseCellPadding, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { cellTextFlow } from '../editor/extensions/tableCellAlign';
@@ -4887,7 +4887,9 @@ export function odfExtraTextProps(marks: TiptapNode['marks'] = [], baseSizePt = 
   }
   const spacing = ts?.letterSpacing;
   if (typeof spacing === 'number') a.push(`fo:letter-spacing="${spacing ? `${spacing}pt` : 'normal'}"`);
-  if (typeof ts?.kerning === 'boolean') a.push(`style:letter-kerning="${ts.kerning}"`);
+  // ODF kerns on or off; a DOCX run's starting size goes as the state drawn at the run's size.
+  const kerns = runKerns(ts);
+  if (kerns != null) a.push(`style:letter-kerning="${kerns}"`);
   const scale = normalizeTextScale(ts?.textScale);
   if (scale) a.push(`style:text-scale="${scale}%"`);
   // ODF places a raised run in percent of its font size, Word and the editor in pt.

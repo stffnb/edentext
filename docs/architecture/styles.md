@@ -117,6 +117,10 @@ Kerning is inherited and both enabled and disabled states must survive I/O. The 
 encode it differently, so never infer a missing explicit state from browser rendering alone.
 A run that switches it against its paragraph keeps a `kerning` mark attribute (ODF
 `style:letter-kerning`, DOCX `w:kern`, 0 for off); LibreOffice honours it per run (probed).
+A DOCX run naming its own starting size (`w:kern` 28: from 14pt) keeps it as `kernFromPt`:
+the run kerns at or above it (`runKerns`, also when its size changes later) and writes it back.
+ODF has only on or off, so the state drawn at the run's size goes there; LibreOffice turns any
+non-zero `w:kern` on and writes 2 back (probed), which Word, the reference, does not draw.
 
 ## Style management
 

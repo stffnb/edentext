@@ -391,6 +391,7 @@ const SCHEMA: Record<string, Entry> = {
   'mark:textStyle.letterSpacing': check(css('letter-spacing: 2pt'), hasMark('textStyle', (a) => a.letterSpacing === 2)),
   'mark:textStyle.textBorder': check(insert('<p><span style="border: 1pt solid #000000; padding: 1pt">boxed</span></p>'), hasMark('textStyle', (a) => a.textBorder === '1pt solid #000000' && a.textBorderPadding === 1)),
   'mark:textStyle.kerning': check(css('font-kerning: none'), hasMark('textStyle', (a) => a.kerning === false)),
+  'mark:textStyle.kernFromPt': IMPORT,
   'mark:textStyle.fontFeatures': check(css('font-feature-settings: "onum" 1, "liga" 0'), hasMark('textStyle', (a) => a.fontFeatures === '-liga&onum')),
   'mark:textStyle.textScale': check(css('font-stretch: 150%'), hasMark('textStyle', (a) => a.textScale === 150)),
   'mark:textStyle.textBorderPadding': same('mark:textStyle.textBorder'),

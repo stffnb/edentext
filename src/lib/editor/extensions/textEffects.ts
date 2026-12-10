@@ -255,6 +255,16 @@ export function letterSpacingFromCss(v: string): number | null {
   return pt == null ? null : Math.round(pt * 100) / 100;
 }
 
+// A run's pair kerning as drawn: from a DOCX threshold (w:kern, `kernFromPt`) where the run
+// names its own size, else the state decided at import or set by hand.
+export function runKerns(a: { kerning?: unknown; kernFromPt?: unknown; fontSize?: unknown } | null | undefined): boolean | null {
+  if (typeof a?.kerning !== 'boolean') return null;
+  const from = typeof a.kernFromPt === 'number' && a.kernFromPt > 0 ? a.kernFromPt : null;
+  const size = /^([\d.]+)(pt|px)$/.exec(String(a.fontSize ?? ''));
+  if (from == null || !size) return a.kerning;
+  return parseFloat(size[1]) * (size[2] === 'px' ? 0.75 : 1) >= from;
+}
+
 const toggleFrom = (v: string | null) => (v === 'true' ? true : v === 'false' ? false : null);
 
 const DRAWN = ['outline', 'shadow', 'relief', 'textOutline', 'textShadow', 'textGlow'] as const;
@@ -430,8 +440,20 @@ export const TextEffects = Extension.create({
               const k = (element as HTMLElement).style.fontKerning || /font-kerning\s*:\s*(none|normal)/i.exec(element.getAttribute('style') ?? '')?.[1];
               return k === 'none' ? false : k === 'normal' ? true : null;
             },
+            renderHTML: attributes => {
+              const k = runKerns(attributes);
+              return k == null ? {} : { style: `font-kerning: ${k ? 'normal' : 'none'}` };
+            },
+          },
+          // The size kerning starts at, in pt, where a DOCX run names one (w:kern); see runKerns.
+          kernFromPt: {
+            default: null,
+            parseHTML: element => {
+              const v = parseFloat(element.getAttribute('data-kern-from') ?? '');
+              return Number.isFinite(v) && v > 0 ? v : null;
+            },
             renderHTML: attributes =>
-              typeof attributes.kerning === 'boolean' ? { style: `font-kerning: ${attributes.kerning ? 'normal' : 'none'}` } : {},
+              typeof attributes.kernFromPt === 'number' ? { 'data-kern-from': String(attributes.kernFromPt) } : {},
           },
           // OpenType features in LibreOffice's spelling (utils/fontFeatures.ts).
           fontFeatures: {
