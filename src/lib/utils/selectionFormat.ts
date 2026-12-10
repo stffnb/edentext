@@ -4,10 +4,12 @@
 
 import { NodeSelection, type EditorState } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
-import { blockFontSize, DEFAULT_FONT_SIZE, type SizedBlock } from './fontSize';
-import { resolveStyle } from '../styles/styleSheet';
+import type { Mark, ResolvedPos } from '@tiptap/pm/model';
+import { DEFAULT_FONT_SIZE } from './fontSize';
+import { resolveStyle, type TextProps } from '../styles/styleSheet';
 import { styleSheet } from '../styles/sheet.svelte';
-import { blockLangs, blockStyleName } from '../editor/extensions/paragraphStyle';
+import { blockLangs, blockStyleName, charStyleText } from '../editor/extensions/paragraphStyle';
+import { styleLayers } from '../editor/styleToggle';
 import { ASIAN_SCRIPT_RE } from './script';
 import { asianLang, westLang } from '../storage/documentLanguage';
 
@@ -44,53 +46,62 @@ function uniform<T>(state: EditorState, read: (node: MarkedNode, parent: MarkedN
   return mixed ? '' : value;
 }
 
-function storedMarkAttr(state: EditorState, markName: string, attr: string): string | undefined {
-  const marks = state.storedMarks ?? state.selection.$head.marks();
-  return marks.find((m) => m.type.name === markName)?.attrs[attr] as string | undefined;
+// What a run's styles give it, in the order the text takes them: its character style, then
+// its block's own attrs (`block`), then its paragraph style and table region.
+function runSource(marks: readonly Mark[], $pos: ResolvedPos) {
+  const { layers, char } = styleLayers(marks, $pos);
+  const below = char ? layers.slice(1) : layers;
+  const pick = (read: (t: TextProps) => string | undefined) => below.map(read).find(Boolean);
+  return { run: marks.find((m) => m.type.name === 'textStyle')?.attrs, char, block: $pos.parent.attrs, pick };
 }
 
 // The font the box shows: Chinese, Japanese or Korean text reads its asian font, other
 // text the western one, so a selection over both shows a font only where the two agree.
-// A run without one shows its block's, else the block style's. At a bare caret the
-// character before it decides.
+// A run without one shows its character style's, its block's, else the block style's or its
+// table region's. At a bare caret the character before it decides.
 export function uniformFont(state: EditorState): string {
-  type Attrs = Record<string, unknown> | undefined;
   const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
-  const style = (block: SizedBlock) => resolveStyle(styleSheet(), blockStyleName(block)).text;
-  const west = (run: Attrs, block: SizedBlock) =>
-    str(run?.fontFamily) ?? str(block?.attrs?.fontFamily) ?? style(block).fontFamily ?? DEFAULT_EDITOR_FONT;
-  const asian = (run: Attrs, block: SizedBlock) =>
-    str(run?.fontFamilyAsian) ?? str(run?.fontFamily) ?? str(block?.attrs?.fontFamilyAsian) ?? str(block?.attrs?.fontFamily)
-    ?? style(block).fontFamilyAsian ?? style(block).fontFamily ?? DEFAULT_EDITOR_FONT;
+  type Src = ReturnType<typeof runSource>;
+  const west = ({ run, char, block, pick }: Src) =>
+    str(run?.fontFamily) ?? str(char?.fontFamily) ?? str(block.fontFamily) ?? pick((t) => t.fontFamily) ?? DEFAULT_EDITOR_FONT;
+  const asian = ({ run, char, block, pick }: Src) =>
+    str(run?.fontFamilyAsian) ?? str(run?.fontFamily) ?? str(char?.fontFamilyAsian) ?? str(char?.fontFamily)
+    ?? str(block.fontFamilyAsian) ?? str(block.fontFamily) ?? pick((t) => t.fontFamilyAsian ?? t.fontFamily) ?? DEFAULT_EDITOR_FONT;
   const { from, to, empty, $head } = state.selection;
   if (empty) {
-    const attrs = (state.storedMarks ?? $head.marks()).find((m) => m.type.name === 'textStyle')?.attrs;
-    const block = $head.parent as unknown as SizedBlock;
-    return ASIAN_SCRIPT_RE.test($head.nodeBefore?.text?.slice(-1) ?? '') ? asian(attrs, block) : west(attrs, block);
+    const src = runSource(state.storedMarks ?? $head.marks(), $head);
+    return ASIAN_SCRIPT_RE.test($head.nodeBefore?.text?.slice(-1) ?? '') ? asian(src) : west(src);
   }
   const fonts = new Set<string>();
-  state.doc.nodesBetween(from, to, (node, pos, parent) => {
+  state.doc.nodesBetween(from, to, (node, pos) => {
     if (!bearsMark(node as unknown as MarkedNode, 'textStyle')) return;
-    const attrs = node.marks.find((m) => m.type.name === 'textStyle')?.attrs;
-    const block = parent as unknown as SizedBlock;
+    const src = runSource(node.marks, state.doc.resolve(Math.max(pos, from)));
     const text = node.text?.slice(Math.max(0, from - pos), to - pos) ?? '';
-    if (!node.isText || /[^\s]/u.test(text.replace(new RegExp(ASIAN_SCRIPT_RE.source, 'gu'), ''))) fonts.add(west(attrs, block));
-    if (ASIAN_SCRIPT_RE.test(text)) fonts.add(asian(attrs, block));
+    if (!node.isText || /[^\s]/u.test(text.replace(new RegExp(ASIAN_SCRIPT_RE.source, 'gu'), ''))) fonts.add(west(src));
+    if (ASIAN_SCRIPT_RE.test(text)) fonts.add(asian(src));
   });
   return fonts.size > 1 ? '' : [...fonts][0] ?? DEFAULT_EDITOR_FONT;
 }
 
+// The size the text shows: the run's, its character style's, its block's own, else its
+// paragraph style's or table region's.
+function sizeOf(marks: readonly Mark[], $pos: ResolvedPos): string {
+  const { run, char, block, pick } = runSource(marks, $pos);
+  const own = run?.fontSize;
+  if (typeof own === 'string' && own) return own;
+  if (char?.fontSizePt != null) return `${char.fontSizePt}pt`;
+  if (typeof block.fontSize === 'string' && block.fontSize) return block.fontSize;
+  return pick((t) => (t.fontSizePt != null ? `${t.fontSizePt}pt` : undefined)) ?? DEFAULT_FONT_SIZE;
+}
+
 export function uniformFontSize(state: EditorState): string {
-  if (state.selection.empty) {
-    const head = state.selection.$head;
-    return storedMarkAttr(state, 'textStyle', 'fontSize') ?? blockFontSize(head.parent as unknown as SizedBlock);
-  }
-  const v = uniform<string>(state, (node, parent) => {
-    if (!bearsMark(node, 'textStyle')) return undefined;
-    const explicit = node.marks.find((m) => m.type.name === 'textStyle')?.attrs.fontSize;
-    return explicit || blockFontSize(parent as unknown as SizedBlock);
+  const { from, to, empty, $head } = state.selection;
+  if (empty) return sizeOf(state.storedMarks ?? $head.marks(), $head);
+  const sizes = new Set<string>();
+  state.doc.nodesBetween(from, to, (node, pos) => {
+    if (bearsMark(node as unknown as MarkedNode, 'textStyle')) sizes.add(sizeOf(node.marks, state.doc.resolve(Math.max(pos, from))));
   });
-  return v ?? DEFAULT_FONT_SIZE;
+  return sizes.size > 1 ? '' : [...sizes][0] ?? DEFAULT_FONT_SIZE;
 }
 
 // A block attribute every selected block agrees on (lineHeight, spaceBefore,
@@ -149,25 +160,30 @@ export function shownDir(view: EditorView): 'ltr' | 'rtl' | '' {
 }
 
 // The language in force across the selection, read like the font: East Asian text its
-// asian language, other text its western one, each from the run, else its block, else
-// the document's pair. '' where the selection mixes two.
+// asian language, other text its western one, each from the run, else its character style,
+// else its block, else the document's pair. '' where the selection mixes two.
 export function uniformLanguage(state: EditorState, doc: { west: string | null; asian: string | null } = { west: null, asian: null }): string | null | '' {
   type Attrs = Record<string, unknown> | undefined;
-  const west = (run: Attrs, block: Attrs) => westLang(run?.lang) ?? westLang(block?.lang) ?? doc.west;
-  const asian = (run: Attrs, block: Attrs) =>
-    (run?.langAsian as string | null) || asianLang(run?.lang) || (block?.langAsian as string | null) || asianLang(block?.lang) || doc.asian;
+  // A character style's languages sit between the run's and the block's.
+  const langsOf = (marks: readonly Mark[], block: Attrs): Attrs[] => {
+    const cs = marks.find((m) => m.type.name === 'charStyle')?.attrs.name;
+    const char = typeof cs === 'string' && cs ? (charStyleText(cs) as Attrs) : undefined;
+    return [marks.find((m) => m.type.name === 'textStyle')?.attrs, char, block];
+  };
+  const west = (src: Attrs[]) => src.map((a) => westLang(a?.lang)).find(Boolean) ?? doc.west;
+  const asian = (src: Attrs[]) => src.map((a) => (a?.langAsian as string | null) || asianLang(a?.lang)).find(Boolean) || doc.asian;
   const { from, to, empty, $head } = state.selection;
   if (empty) {
-    const run = (state.storedMarks ?? $head.marks()).find((m) => m.type.name === 'textStyle')?.attrs;
-    return ASIAN_SCRIPT_RE.test($head.nodeBefore?.text?.slice(-1) ?? '') ? asian(run, blockLangs($head.parent)) : west(run, blockLangs($head.parent));
+    const src = langsOf(state.storedMarks ?? $head.marks(), blockLangs($head.parent));
+    return ASIAN_SCRIPT_RE.test($head.nodeBefore?.text?.slice(-1) ?? '') ? asian(src) : west(src);
   }
   const langs = new Set<string | null>();
   state.doc.nodesBetween(from, to, (node, pos, parent) => {
     if (!bearsMark(node as unknown as MarkedNode, 'textStyle')) return;
-    const run = node.marks.find((m) => m.type.name === 'textStyle')?.attrs;
+    const src = langsOf(node.marks, parent ? blockLangs(parent) : undefined);
     const text = node.text?.slice(Math.max(0, from - pos), to - pos) ?? '';
-    if (!node.isText || /[^\s]/u.test(text.replace(new RegExp(ASIAN_SCRIPT_RE.source, 'gu'), ''))) langs.add(west(run, parent ? blockLangs(parent) : undefined));
-    if (ASIAN_SCRIPT_RE.test(text)) langs.add(asian(run, parent ? blockLangs(parent) : undefined));
+    if (!node.isText || /[^\s]/u.test(text.replace(new RegExp(ASIAN_SCRIPT_RE.source, 'gu'), ''))) langs.add(west(src));
+    if (ASIAN_SCRIPT_RE.test(text)) langs.add(asian(src));
   });
   return langs.size > 1 ? '' : langs.size ? [...langs][0] : doc.west;
 }

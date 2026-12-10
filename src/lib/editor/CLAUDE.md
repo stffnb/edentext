@@ -27,7 +27,7 @@ A picture is in the document only as data (`data:`, a session's `idb:`); `image.
 
 `blockDecorations.ts` builds node decorations per top-level block, cached per block node, so an edit walks only the blocks it replaced (`paragraphBox.ts`, `tableCellBorders.ts`). `decorationLookup.ts`, imported first by `extensions.ts`, answers `DecorationSet.forChild` by bisection for a set without inline decorations of its own, where ProseMirror scans the whole child table per block; any other set keeps the stock method (`docs/architecture/perf.md`).
 
-`styleToggle.ts` is every format toggle's one rule (bold, italic, underline, strike, super-/subscript, caps): on text a style draws it, it switches the run's off instead of adding a mark, and `formatActive` gives the buttons what the text shows (`docs/architecture/style-runs.md`, Toggles).
+`styleToggle.ts` is every format toggle's one rule (bold, italic, underline, strike, super-/subscript, caps): on text a style draws it, it switches the run's off instead of adding a mark, and `formatActive` gives the buttons what the text shows; `shownFormat.ts` does the same for the Character dialog's and the menus' fields (`docs/architecture/style-runs.md`, Toggles).
 
 `clickCaret.ts` (`readClickCaret`, the body's and the zone's `mousedown`): a click that focuses a view reads its caret in at once, since ProseMirror puts its old selection back 20 ms after a focus that no `selectionchange` has followed yet, which a busy page in Firefox delays past that.
 

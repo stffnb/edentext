@@ -281,3 +281,77 @@ describe('repeating a toggle', () => {
     } finally { setStyleSheet(was); }
   });
 });
+
+// The dialog's and the menus' fields change what the text shows: a value the style draws drops
+// the run's own, switching off what only the style draws writes the run's off, a line changes
+// from the style's (its colour and kinds kept). One undo each; both formats keep the result.
+describe.each([
+  ['thick off', (e: any, f: any) => f.setUnderlineKind(e, 'lineBold', false), (s: any, r: any) => r.shownUnderline(s), { style: 'dotted', color: '#FF0000', bold: false, words: false }],
+  // DOCX's words-only line has no shape or weight, so only ODF keeps this one whole.
+  ['words only on', (e: any, f: any) => f.setUnderlineKind(e, 'lineWords', true), (s: any, r: any) => r.shownUnderline(s), { style: 'dotted', color: '#FF0000', bold: true, words: true }, 'odt'],
+  ['another colour', (e: any, f: any) => f.setUnderlineColor(e, '#0000FF'), (s: any, r: any) => r.shownUnderline(s), { style: 'dotted', color: '#0000FF', bold: true, words: false }],
+  ['a wave', (e: any, f: any) => f.setLineStyle(e, 'underline', 'wavy'), (s: any, r: any) => r.shownUnderline(s), { style: 'wavy', color: '#FF0000', bold: true, words: false }],
+  ['no line', (e: any, _f: any, r: any) => e.chain().command(r.setShownUnderline(null)).run(), (s: any, r: any) => r.shownUnderline(s).style, 'none'],
+  ['no case', (e: any, _f: any, r: any) => e.chain().command(r.setShown({ caps: false })).run(), (s: any, r: any) => r.shownRun(s, 'caps'), false],
+  ['all caps', (e: any, _f: any, r: any) => e.chain().command(r.setShown({ caps: 'uppercase' })).run(), (s: any, r: any) => r.shownRun(s, 'caps'), 'uppercase'],
+  ['hidden off', (e: any) => e.commands.toggleHiddenText(), (s: any, r: any) => r.shownRun(s, 'hidden'), false],
+  ['no outline', (e: any, _f: any, r: any) => e.chain().command(r.setShown({ outline: false })).run(), (s: any, r: any) => r.shownEffect(s), false],
+  ['no spacing, full width', (e: any, _f: any, r: any) => e.chain().command(r.setShown({ letterSpacing: 0, textScale: 100 })).run(),
+    (s: any, r: any) => [r.shownRun(s, 'letterSpacing'), r.shownRun(s, 'textScale')], [0, 100]],
+  ['no box', (e: any, _f: any, r: any) => e.chain().command(r.setShown({ textBorder: 'none' })).run(), (s: any, r: any) => r.shownRun(s, 'textBorder'), 'none'],
+] as const)('setting %s over a style', (_name, act, read, want, only?: 'odt') => {
+  it('shows it, undoes in one step and keeps it in both formats', async () => {
+    const { open, select } = await import('../trackChangesCases');
+    const f = await import('../../src/lib/components/formatCommands');
+    const r = await import('../../src/lib/editor/shownFormat');
+    const { setStyleSheet, styleSheet } = await import('../../src/lib/styles/sheet.svelte');
+    const was = styleSheet();
+    const sheet = builtinStyleSheet();
+    sheet.paragraph.Drawn = { name: 'Drawn', parent: 'Standard', next: null, para: {}, text: {
+      underline: { style: 'dotted', color: '#FF0000', bold: true }, caps: 'smallCaps', hidden: true, outline: true,
+      letterSpacingPt: 2, textScale: 80, textBorder: '0.5pt solid #000000' } };
+    setStyleSheet(sheet);
+    try {
+      const content = { type: 'doc', content: [{ type: 'paragraph', attrs: { styleName: 'Drawn' }, content: [{ type: 'text', text: 'styled' }] }] };
+      const e = open(content);
+      select(e, 1, 7);
+      const before = read(e.state, r);
+      act(e, f, r);
+      expect(read(e.state, r)).toEqual(want);
+      e.commands.undo();
+      expect(read(e.state, r)).toEqual(before);
+      e.commands.redo();
+      const [docx, odt] = await roundTrips(e.getJSON(), sheet);
+      for (const back of only ? [odt] : [docx, odt]) {
+        const b = open(back);
+        select(b, 1, 7);
+        expect(read(b.state, r)).toEqual(want);
+        b.destroy();
+      }
+      e.destroy();
+    } finally { setStyleSheet(was); }
+  });
+});
+
+describe('a line set back to its style\'s', () => {
+  it('drops the run\'s own mark and off', async () => {
+    const { open, select } = await import('../trackChangesCases');
+    const f = await import('../../src/lib/components/formatCommands');
+    const { setStyleSheet, styleSheet } = await import('../../src/lib/styles/sheet.svelte');
+    const was = styleSheet();
+    const sheet = builtinStyleSheet();
+    sheet.paragraph.Drawn = { name: 'Drawn', parent: 'Standard', next: null, para: {}, text: { underline: { style: 'dotted', bold: true }, caps: 'smallCaps' } };
+    setStyleSheet(sheet);
+    try {
+      const e = open({ type: 'doc', content: [{ type: 'paragraph', attrs: { styleName: 'Drawn' }, content: [{ type: 'text', text: 'styled' }] }] });
+      const { setShown } = await import('../../src/lib/editor/shownFormat');
+      select(e, 1, 7);
+      f.setUnderlineKind(e, 'lineBold', false);
+      f.setUnderlineKind(e, 'lineBold', true);
+      e.chain().command(setShown({ caps: false })).run();
+      e.chain().command(setShown({ caps: 'smallCaps' })).run();
+      expect(e.state.doc.child(0).child(0).marks).toEqual([]);
+      e.destroy();
+    } finally { setStyleSheet(was); }
+  });
+});

@@ -4,8 +4,9 @@ import { describe, it, expect } from 'vitest';
 import { Editor } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
 import {
-  DEFAULT_EDITOR_FONT, uniformFont, uniformFontSize, uniformBlockAttr, hasAsianLanguage,
+  DEFAULT_EDITOR_FONT, uniformFont, uniformFontSize, uniformBlockAttr, uniformLanguage, hasAsianLanguage,
 } from '../../src/lib/utils/selectionFormat';
+import { shownEffect, shownEffects, shownRun, shownUnderline } from '../../src/lib/editor/shownFormat';
 import { shownColor } from '../../src/lib/editor/styleToggle';
 
 type N = any;
@@ -133,5 +134,51 @@ describe('hasAsianLanguage', () => {
     const byBlock = makeEditor(doc(para({ langAsian: 'zh-CN' }, run('aa'))));
     expect(hasAsianLanguage(byBlock.state)).toBe(true);
     for (const e of [plain, byRun, byBlock]) e.destroy();
+  });
+});
+
+// The dialog's and the menus' fields show what the text shows as the toggles do: the run's
+// own value or its off, else its character style's, paragraph style's or table region's;
+// mixed where a styled and a plain run are selected together.
+describe('shown run properties', () => {
+  type Case = [string, (s: N) => unknown, N[], unknown, unknown];
+  const cases: Case[] = [
+    ['the style\'s line', (s) => shownUnderline(s), [], { style: 'dotted', color: '#FF0000', bold: true, words: false }, { style: '', color: '', bold: null, words: false }],
+    ['the run\'s off of it', (s) => shownUnderline(s).style, [{ type: 'textStyle', attrs: { noUnderline: true } }], 'none', 'none'],
+    ['the run\'s own line', (s) => shownUnderline(s), [{ type: 'underline', attrs: { lineStyle: 'wavy' } }], { style: 'wavy', color: null, bold: false, words: false }, { style: '', color: null, bold: false, words: false }],
+    ['the style\'s small caps', (s) => shownRun(s, 'caps'), [], 'smallCaps', undefined],
+    ['the run\'s case off', (s) => shownRun(s, 'caps'), [{ type: 'textStyle', attrs: { caps: false } }], false, false],
+    ['the style\'s hidden text', (s) => shownRun(s, 'hidden'), [], true, undefined],
+    ['the run showing it', (s) => shownRun(s, 'hidden'), [{ type: 'textStyle', attrs: { hidden: false } }], false, false],
+    ['the style\'s outline as an effect', (s) => shownEffect(s), [], true, false],
+    ['the run\'s outline off', (s) => shownEffect(s), [{ type: 'textStyle', attrs: { outline: false } }], false, false],
+    ['the character style\'s relief', (s) => shownEffects(s).relief, [{ type: 'charStyle', attrs: { name: 'Raised' } }], 'engraved', null],
+    ['the style\'s spacing and width', (s) => [shownRun(s, 'letterSpacing'), shownRun(s, 'textScale')], [], [2, 80], [undefined, undefined]],
+    ['the style\'s superscript as a raise', (s) => shownRun(s, 'textPosition'), [], 'superscript', undefined],
+    ['the character style\'s font and size', (s) => [uniformFont(s), uniformFontSize(s)], [{ type: 'charStyle', attrs: { name: 'Raised' } }], ['Liberation Mono', '9pt'], ['', '']],
+    ['the character style\'s language', (s) => uniformLanguage(s), [{ type: 'charStyle', attrs: { name: 'Raised' } }], 'fr-FR', ''],
+  ];
+  it.each(cases)('shows %s', async (_name, read, marks, want, mixed) => {
+    const { setStyleSheet, styleSheet } = await import('../../src/lib/styles/sheet.svelte');
+    const { builtinStyleSheet } = await import('../../src/lib/styles/styleSheet');
+    const was = styleSheet();
+    const sheet = builtinStyleSheet();
+    sheet.paragraph.Drawn = { name: 'Drawn', parent: 'Standard', next: null, para: {}, text: {
+      underline: { style: 'dotted', color: '#FF0000', bold: true }, caps: 'smallCaps', hidden: true, outline: true,
+      letterSpacingPt: 2, textScale: 80, vertAlign: 'superscript' } };
+    sheet.character = { ...sheet.character, Raised: { name: 'Raised', parent: null, next: null, para: {},
+      text: { relief: 'engraved', fontFamily: 'Liberation Mono', fontSizePt: 9, lang: 'fr-FR' } } };
+    setStyleSheet(sheet);
+    try {
+      const e = makeEditor(doc({ type: 'paragraph', attrs: { styleName: 'Drawn' }, content: [{ type: 'text', text: 'text', marks }] },
+        para({}, run('plain'))));
+      e.commands.setTextSelection({ from: 1, to: 5 });
+      expect(read(e.state)).toEqual(want);
+      e.commands.setTextSelection(3);
+      expect(read(e.state)).toEqual(want);
+      e.commands.setTextSelection({ from: 1, to: 12 });
+      expect(read(e.state)).toEqual(mixed);
+      e.destroy();
+    } finally { setStyleSheet(was); }
   });
 });

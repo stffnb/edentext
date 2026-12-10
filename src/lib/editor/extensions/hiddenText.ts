@@ -7,6 +7,7 @@ import { resolveStyle, type StyleSheet } from '../../styles/styleSheet';
 import { styleSheet } from '../../styles/sheet.svelte';
 import { blockStyleName } from './paragraphStyle';
 import { SHEET_CHANGED } from './listMarker';
+import { setShown, shownRun } from '../shownFormat';
 
 // Hidden text (DOCX w:vanish, ODF text:display="none"): a `hidden` attr on the TextStyle
 // mark, false where a run shows what its style hides. editor.css takes it out of the
@@ -166,10 +167,9 @@ export const HiddenText = Extension.create({
 
   addCommands() {
     return {
-      setHiddenText: (on) => ({ chain }) =>
-        chain().setMark('textStyle', { hidden: on || null }).removeEmptyTextStyle().run(),
-      toggleHiddenText: () => ({ editor, commands }) =>
-        commands.setHiddenText(editor.getAttributes('textStyle').hidden !== true),
+      // As the text shows it: showing what a style hides writes the run's hidden false.
+      setHiddenText: (on) => ({ chain }) => chain().command(setShown({ hidden: on })).run(),
+      toggleHiddenText: () => ({ state, commands }) => commands.setHiddenText(shownRun(state, 'hidden') !== true),
     };
   },
 

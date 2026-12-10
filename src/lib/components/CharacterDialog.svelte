@@ -1,12 +1,13 @@
 <script lang="ts">
   import { formatActive, shownColor, type FormatKind } from '../editor/styleToggle';
+  import { setShown, setShownUnderline, shownRunAll, shownUnderline, type RunProp } from '../editor/shownFormat';
   import type { Editor } from '@tiptap/core';
   import { t } from '../i18n/i18n.svelte';
   import { featureOn } from '../features';
   import { uniformFont, uniformFontSize } from '../utils/selectionFormat';
   import { WEB_SAFE_FONTS, fontLabel, isAsianFont, noteFontUse, otherFonts } from './ribbon/fontList.svelte';
   import { LINE_STYLES } from './formatCommands';
-  import { TEXT_SCALE, runKerns, type LineStyle } from '../editor/extensions/textEffects';
+  import { TEXT_SCALE, type LineStyle } from '../editor/extensions/textEffects';
   import { borderAttrValue, parseBorderAttr } from '../editor/extensions/tableCellBorders';
   import ColorPicker from './ColorPicker.svelte';
   import FontSizeField from './FontSizeField.svelte';
@@ -40,24 +41,27 @@
   // What the text shows, its styles included.
   let color = $derived(st ? shownColor(st, 'color') : null);
   let highlight = $derived(st ? shownColor(st, 'highlight') : null);
-  const on = (name: string) => !!st && editor!.isActive(name);
   // A checkbox shows what the text shows, its styles included; its toggle takes a style's off.
   const shows = (kind: FormatKind) => !!st && formatActive(st, kind);
-  let underline = $derived(on('underline') ? ((editor!.getAttributes('underline').lineStyle as LineStyle | null) ?? 'solid') : 'none');
-  let underlineAttrs = $derived(on('underline') ? editor!.getAttributes('underline') : {});
-  let underlineColor = $derived((underlineAttrs.lineColor as string | null) ?? null);
+  // The line, case, effects, position, spacing, width and box as the text shows them, its
+  // styles included, each undefined (a blank field) where the selection mixes values.
+  let line = $derived(st ? shownUnderline(st) : null);
+  let underline = $derived(line?.style ?? 'none');
+  let underlineColor = $derived(line?.color ?? null);
+  let runs = $derived<Partial<Record<RunProp, unknown>>>(st ? shownRunAll(st) : {});
+  const num = (v: unknown) => (typeof v === 'number' ? v : undefined);
 
   // Raised or lowered by a share of the run's size, as both dialogs state it; the model keeps pt.
-  let position = $derived(on('superscript') ? 'super' : on('subscript') ? 'sub' : typeof ts.textPosition === 'number' && ts.textPosition ? 'raised' : 'normal');
-  let raisePct = $derived(typeof ts.textPosition === 'number' ? Math.round((ts.textPosition / (sizePt ?? 12)) * 1000) / 10 : 0);
-  let spacing = $derived(typeof ts.letterSpacing === 'number' ? ts.letterSpacing : 0);
-  let scale = $derived(typeof ts.textScale === 'number' ? ts.textScale : 100);
-  let kerning = $derived(runKerns(ts) !== false);
-  let hidden = $derived(ts.hidden === true);
+  let position = $derived(shows('superscript') ? 'super' : shows('subscript') ? 'sub' : runs.textPosition === undefined ? '' : num(runs.textPosition) ? 'raised' : 'normal');
+  let raisePct = $derived(num(runs.textPosition) != null ? Math.round((num(runs.textPosition)! / (sizePt ?? 12)) * 1000) / 10 : 0);
+  let spacing = $derived(num(runs.letterSpacing));
+  let scale = $derived(num(runs.textScale));
+  let kerning = $derived(runs.kerning === undefined ? null : runs.kerning !== false);
+  let hidden = $derived(runs.hidden === undefined ? null : runs.hidden === true);
   // The case as a look (LibreOffice's Case box); Change Case rewrites the letters instead.
-  let caps = $derived(typeof ts.caps === 'string' ? ts.caps : '');
-  let box = $derived.by(() => { const b = parseBorderAttr(ts.textBorder as string | null); return b && b !== 'none' ? b : null; });
-  let padding = $derived(typeof ts.textBorderPadding === 'number' ? ts.textBorderPadding : 0);
+  let caps = $derived(runs.caps === undefined ? null : typeof runs.caps === 'string' ? runs.caps : '');
+  let box = $derived.by(() => { const b = parseBorderAttr(typeof runs.textBorder === 'string' ? runs.textBorder : null); return b && b !== 'none' ? b : null; });
+  let padding = $derived(num(runs.textBorderPadding) ?? 0);
   // OpenType features (LibreOffice's Font Features dialog, Word's Advanced tab).
   let feats = $derived(parseFeatures(ts.fontFeatures));
   const featOn = (tag: string, byDefault = false) => (feats.get(tag) ?? (byDefault ? 1 : 0)) > 0;
@@ -71,7 +75,7 @@
     const text = st.doc.textBetween(from, to, ' ').trim();
     return text && text.length <= 60 ? text : 'fi fl ff ffi Th st — 0123456789';
   });
-  let previewStyle = $derived([`font-family: '${font || 'Liberation Serif'}'`, featuresCss(ts.fontFeatures), kerning ? '' : 'font-kerning: none'].filter(Boolean).join('; '));
+  let previewStyle = $derived([`font-family: '${font || 'Liberation Serif'}'`, featuresCss(ts.fontFeatures), kerning === false ? 'font-kerning: none' : ''].filter(Boolean).join('; '));
 
   function setFeatures(change: Record<string, number | null>) {
     const m = parseFeatures(ts.fontFeatures);
@@ -94,27 +98,34 @@
     noteFontUse(name);
   }
 
-  function setUnderline(style: string) {
-    if (!editor) return;
-    if (style === 'none') chain().unsetUnderline().run();
-    else chain().setMark('underline', { lineStyle: style === 'solid' ? null : style }).run();
+  // Run properties as the text should show them: off where only a style draws one (shownFormat.ts).
+  function setShownRun(attrs: Partial<Record<RunProp, unknown>>) {
+    if (editor) chain().command(setShown(attrs)).run();
+  }
+  // The line changes from what the text shows; none takes a style's line off too.
+  function setLine(change: Parameters<typeof setShownUnderline>[0]) {
+    if (editor) chain().command(setShownUnderline(change)).run();
   }
 
+  // Normal takes a style's raise off; super- and subscript then toggle on from there, so a
+  // style's own is kept rather than doubled by the mark.
   function setPosition(kind: string) {
     if (!editor) return;
-    const c = chain().unsetSuperscript().unsetSubscript();
-    if (kind === 'super') c.setSuperscript();
-    else if (kind === 'sub') c.setSubscript();
-    c.setMark('textStyle', { textPosition: kind === 'raised' ? Math.round((sizePt ?? 12) * 0.33 * 10) / 10 : null }).removeEmptyTextStyle().run();
+    const raise = kind === 'raised' ? Math.round((sizePt ?? 12) * 0.33 * 10) / 10 : 0;
+    const c = chain().unsetSuperscript().unsetSubscript().command(setShown({ textPosition: raise }));
+    if (kind === 'super') c.toggleSuperscript();
+    else if (kind === 'sub') c.toggleSubscript();
+    c.run();
   }
 
   function setRaise(pct: number) {
-    if (Number.isFinite(pct)) setRun({ textPosition: Math.round((pct / 100) * (sizePt ?? 12) * 10) / 10 || null });
+    if (Number.isFinite(pct)) setShownRun({ textPosition: Math.round((pct / 100) * (sizePt ?? 12) * 10) / 10 });
   }
 
   function setBox(width: string, color: string) {
     const spec = width === 'none' ? null : { widthPt: parseFloat(width), color, line: box?.line ?? 'solid' as const };
-    setRun(spec ? { textBorder: borderAttrValue(spec), textBorderPadding: padding || null } : { textBorder: null, textBorderPadding: null });
+    if (spec) setShownRun({ textBorder: borderAttrValue(spec), textBorderPadding: padding });
+    else if (editor) chain().command(setShown({ textBorder: 'none' })).setMark('textStyle', { textBorderPadding: null }).removeEmptyTextStyle().run();
   }
 </script>
 
@@ -158,7 +169,7 @@
           <label class="check"><input type="checkbox" checked={shows('bold')} onchange={() => editor && chain().toggleBold().run()} /><span>{t().toolbar.bold}</span></label>
           <label class="check"><input type="checkbox" checked={shows('italic')} onchange={() => editor && chain().toggleItalic().run()} /><span>{t().toolbar.italic}</span></label>
           <label class="check"><input type="checkbox" checked={shows('strike')} onchange={() => editor && chain().toggleStrike().run()} /><span>{t().toolbar.strikethrough}</span></label>
-          <label class="check"><input type="checkbox" checked={hidden} onchange={(e) => setRun({ hidden: e.currentTarget.checked || null })} /><span>{t().ribbon.textEffects.hidden}</span></label>
+          <label class="check"><input type="checkbox" checked={hidden === true} indeterminate={hidden === null} onchange={(e) => setShownRun({ hidden: e.currentTarget.checked })} /><span>{t().ribbon.textEffects.hidden}</span></label>
         </div>
 
         <div class="row newline"><span>{t().toolbarExpanded.fontColor}</span>
@@ -171,23 +182,25 @@
         </div>
 
         <label class="row newline"><span>{t().toolbar.underline}</span>
-          <select value={underline} onchange={(e) => setUnderline(e.currentTarget.value)}>
+          <select value={underline} onchange={(e) => { const v = e.currentTarget.value; setLine(v === 'none' ? null : { lineStyle: v as LineStyle }); }}>
+            {#if underline === ''}<option value="">—</option>{/if}
             <option value="none">{t().characterDialog.noUnderline}</option>
             {#each LINE_STYLES as s}<option value={s}>{t().ribbon.lineStyles[s]}</option>{/each}
           </select>
         </label>
         <div class="row"><span>{t().characterDialog.underlineColor}</span>
           <ColorPicker editor={null} disabled={underline === 'none'} currentColor={underlineColor} defaultColor={underlineColor || '#000000'} title={t().characterDialog.underlineColor} chevronTitle={t().characterDialog.underlineColor}
-            clearLabel={t().toolbarExpanded.noColor} onApply={(c) => editor && chain().setMark('underline', { lineColor: c }).run()} onClear={() => editor && chain().setMark('underline', { lineColor: null }).run()} icon={lineIcon} />
+            clearLabel={t().toolbarExpanded.noColor} onApply={(c) => setLine({ lineColor: c })} onClear={() => setLine({ lineColor: null })} icon={lineIcon} />
         </div>
         <div class="checks">
-          {#each [['lineBold', t().characterDialog.thickLine], ['lineWords', t().characterDialog.wordsOnly]] as const as [kind, label]}
-            <label class="check"><input type="checkbox" disabled={underline === 'none'} checked={underlineAttrs[kind] === true}
-              onchange={(e) => editor && chain().setMark('underline', { [kind]: e.currentTarget.checked || null }).run()} /><span>{label}</span></label>
+          {#each [['lineBold', 'bold', t().characterDialog.thickLine], ['lineWords', 'words', t().characterDialog.wordsOnly]] as const as [kind, field, label]}
+            <label class="check"><input type="checkbox" disabled={underline === 'none'} checked={line?.[field] === true} indeterminate={line?.[field] === null}
+              onchange={(e) => setLine({ [kind]: e.currentTarget.checked || null })} /><span>{label}</span></label>
           {/each}
         </div>
         <label class="row newline"><span>{t().characterDialog.caseLabel}</span>
-          <select value={caps} onchange={(e) => setRun({ caps: e.currentTarget.value || null })}>
+          <select value={caps ?? '-'} onchange={(e) => setShownRun({ caps: e.currentTarget.value || false })}>
+            {#if caps === null}<option value="-">—</option>{/if}
             <option value="">{t().characterDialog.caseNone}</option>
             <option value="uppercase">{t().characterDialog.caseUpper}</option>
             <option value="lowercase">{t().characterDialog.caseLower}</option>
@@ -200,6 +213,7 @@
       <div class="grid" class:off={pane !== 'position'}>
         <label class="row"><span>{t().characterDialog.position}</span>
           <select value={position} onchange={(e) => setPosition(e.currentTarget.value)}>
+            {#if position === ''}<option value="">—</option>{/if}
             <option value="normal">{t().characterDialog.normal}</option>
             <option value="super">{t().toolbarExpanded.superscript}</option>
             <option value="sub">{t().toolbarExpanded.subscript}</option>
@@ -211,12 +225,12 @@
         </label>
 
         <label class="row newline"><span>{t().characterDialog.letterSpacing}</span>
-          <input type="number" min="-20" max="100" step="0.1" value={spacing} onchange={(e) => { const v = numberOf(e); if (Number.isFinite(v)) setRun({ letterSpacing: v || null }); }} /><em>pt</em>
+          <input type="number" min="-20" max="100" step="0.1" value={spacing ?? ''} onchange={(e) => { const v = numberOf(e); if (Number.isFinite(v)) setShownRun({ letterSpacing: v }); }} /><em>pt</em>
         </label>
         <label class="row"><span>{t().characterDialog.scale}</span>
-          <input type="number" min={TEXT_SCALE.min} max={TEXT_SCALE.max} step="1" value={scale} onchange={(e) => { const v = numberOf(e); if (Number.isFinite(v)) setRun({ textScale: v === 100 ? null : v }); }} /><em>%</em>
+          <input type="number" min={TEXT_SCALE.min} max={TEXT_SCALE.max} step="1" value={scale ?? ''} onchange={(e) => { const v = numberOf(e); if (Number.isFinite(v)) setShownRun({ textScale: v }); }} /><em>%</em>
         </label>
-        <label class="check newline"><input type="checkbox" checked={kerning} onchange={(e) => setRun({ kerning: e.currentTarget.checked ? null : false, kernFromPt: null })} /><span>{t().characterDialog.kerning}</span></label>
+        <label class="check newline"><input type="checkbox" checked={kerning === true} indeterminate={kerning === null} onchange={(e) => editor && chain().setMark('textStyle', { kernFromPt: null }).command(setShown({ kerning: e.currentTarget.checked })).removeEmptyTextStyle().run()} /><span>{t().characterDialog.kerning}</span></label>
 
         <div class="row newline"><span>{t().characterDialog.border}</span>
           <BorderWidthBox style="width: calc(72px + 2em + 8px)" value={box ? String(box.widthPt) : 'none'} onChange={(w) => setBox(w, box?.color ?? '#000000')} />
@@ -226,7 +240,7 @@
             onApply={(c) => setBox(String(box?.widthPt ?? 0.5), c)} onClear={() => setBox(String(box?.widthPt ?? 0.5), '#000000')} icon={lineIcon} />
         </div>
         <label class="row newline"><span>{t().characterDialog.borderPadding}</span>
-          <input type="number" min="0" max="30" step="0.5" disabled={!box} value={padding} onchange={(e) => { const v = numberOf(e); if (Number.isFinite(v)) setRun({ textBorderPadding: v || null }); }} /><em>pt</em>
+          <input type="number" min="0" max="30" step="0.5" disabled={!box} value={padding} onchange={(e) => { const v = numberOf(e); if (Number.isFinite(v)) setShownRun({ textBorderPadding: v }); }} /><em>pt</em>
         </label>
       </div>
 
@@ -236,7 +250,7 @@
         <label class="check newline"><input type="checkbox" checked={featOn('calt', true)} onchange={(e) => setFeatures({ calt: e.currentTarget.checked ? 1 : 0 })} /><span>{t().characterDialog.featContextual}</span></label>
         <label class="check"><input type="checkbox" checked={featOn('hlig')} onchange={(e) => setFeatures({ hlig: e.currentTarget.checked ? 1 : null })} /><span>{t().characterDialog.featHistorical}</span></label>
         <label class="check newline"><input type="checkbox" checked={featOn('smcp')} onchange={(e) => setFeatures({ smcp: e.currentTarget.checked ? 1 : null })} /><span>{t().characterDialog.featSmallCaps}</span></label>
-        <label class="check"><input type="checkbox" checked={kerning} onchange={(e) => setRun({ kerning: e.currentTarget.checked ? null : false, kernFromPt: null })} /><span>{t().characterDialog.kerning}</span></label>
+        <label class="check"><input type="checkbox" checked={kerning === true} indeterminate={kerning === null} onchange={(e) => editor && chain().setMark('textStyle', { kernFromPt: null }).command(setShown({ kerning: e.currentTarget.checked })).removeEmptyTextStyle().run()} /><span>{t().characterDialog.kerning}</span></label>
 
         <label class="row newline"><span>{t().characterDialog.featNumberStyle}</span>
           <select value={numberStyle} onchange={(e) => setFeatures({ lnum: e.currentTarget.value === 'lnum' ? 1 : null, onum: e.currentTarget.value === 'onum' ? 1 : null })}>

@@ -46,14 +46,16 @@ const SPECS: Record<FormatKind, Spec> = {
   smallCaps: caps('smallCaps'),
 };
 
-const tsOf = (marks: readonly Mark[]) => marks.find((m) => m.type.name === 'textStyle')?.attrs ?? {};
+export const tsOf = (marks: readonly Mark[]) => marks.find((m) => m.type.name === 'textStyle')?.attrs ?? {};
 
 // What the styles under a run give it: its character style, its paragraph style, then the
 // table region; a heading and a header-shaded cell draw bold by default.
-function styleLayers(marks: readonly Mark[], $pos: ResolvedPos): { layers: TextProps[]; shaded: boolean } {
+// `char` is the character style's own layer, which a block's direct font and size sit under.
+export function styleLayers(marks: readonly Mark[], $pos: ResolvedPos): { layers: TextProps[]; shaded: boolean; char: TextProps | null } {
   const cs = marks.find((m) => m.type.name === 'charStyle')?.attrs.name;
   const layers: TextProps[] = [];
-  if (typeof cs === 'string' && cs) layers.push(charStyleText(cs));
+  const char = typeof cs === 'string' && cs ? charStyleText(cs) : null;
+  if (char) layers.push(char);
   if ($pos.parent.isTextblock) layers.push(blockStyleOf($pos.parent).text);
   let regions: unknown = null, shaded = false;
   for (let d = $pos.depth; d > 0; d--) {
@@ -65,7 +67,7 @@ function styleLayers(marks: readonly Mark[], $pos: ResolvedPos): { layers: TextP
       break;
     }
   }
-  return { layers, shaded };
+  return { layers, shaded, char };
 }
 
 function styleOn(spec: Spec, kind: FormatKind, marks: readonly Mark[], $pos: ResolvedPos): boolean {
@@ -111,10 +113,10 @@ function nextMarks(state: { schema: EditorState['schema'] }, spec: Spec, kind: F
   return out;
 }
 
-type Piece = { from: number; to: number; node: PMNode; $pos: ResolvedPos };
+export type Piece = { from: number; to: number; node: PMNode; $pos: ResolvedPos };
 
-// The inline leaves of the selection that can carry the format.
-function pieces(state: EditorState | Transaction, spec: Spec): Piece[] {
+// The inline leaves of the selection that can carry the format (its mark or textStyle).
+export function pieces(state: EditorState | Transaction, spec: { mark?: string }): Piece[] {
   const { doc, selection } = state;
   const out: Piece[] = [];
   const types = [spec.mark && doc.type.schema.marks[spec.mark], doc.type.schema.marks.textStyle].filter(Boolean) as MarkType[];
@@ -129,7 +131,7 @@ function pieces(state: EditorState | Transaction, spec: Spec): Piece[] {
   return out;
 }
 
-const caretMarks = (state: EditorState | Transaction) =>
+export const caretMarks = (state: EditorState | Transaction) =>
   ('storedMarks' in state ? state.storedMarks : null) ?? state.selection.$from.marks();
 
 // Whether the whole selection (or the caret) shows the format.
@@ -172,13 +174,17 @@ export function toggleIn(state: EditorState, tr: Transaction, kind: FormatKind, 
   if (!dispatch) return true;
   const on = !list.every((p) => shows(spec, kind, p.node.marks, p.$pos));
   for (const p of list) {
-    const next = nextMarks(state, spec, kind, p.node.marks, p.$pos, on);
-    // A mark of the same type is replaced by addMark, so repeat (F4) reads only what changed.
-    for (const m of p.node.marks) if (!m.isInSet(next) && !next.some((n) => n.type === m.type)) tr.removeMark(p.from, p.to, m);
-    for (const m of next) if (!m.isInSet(p.node.marks)) tr.addMark(p.from, p.to, m);
+    setMarks(tr, p, nextMarks(state, spec, kind, p.node.marks, p.$pos, on));
   }
   dispatch(repeatWith(tr, again(kind)).scrollIntoView());
   return true;
+}
+
+// A piece's marks become `next`. A mark of the same type is replaced by addMark, so repeat
+// (F4) reads only what changed.
+export function setMarks(tr: Transaction, p: Piece, next: readonly Mark[]): void {
+  for (const m of p.node.marks) if (!m.isInSet(next) && !next.some((n) => n.type === m.type)) tr.removeMark(p.from, p.to, m);
+  for (const m of next) if (!m.isInSet(p.node.marks)) tr.addMark(p.from, p.to, m);
 }
 
 // Repeat (F4) toggles again on the new selection, judging it afresh, rather than replaying

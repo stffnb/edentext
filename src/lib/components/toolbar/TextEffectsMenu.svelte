@@ -5,6 +5,7 @@
     type Emphasis, type TextEffectAttrs, type TextGlow, type TextOutline, type TextShadow,
   } from '../../editor/extensions/textEffects';
   import { t, uiRtl } from '../../i18n/i18n.svelte';
+  import { setShown, shownEffects } from '../../editor/shownFormat';
   import CustomColorPanel from '../CustomColorPanel.svelte';
   import BorderWidthBox from '../BorderWidthBox.svelte';
 
@@ -20,10 +21,9 @@
   // and closes with the menu; it remembers the page it came from and what to apply.
   let mix = $state<{ from: Page; color: string; pick: (color: string) => void } | null>(null);
   let root: HTMLDivElement | undefined = $state();
-  // A run switching a style's effect off (false) shows no effect of its own.
+  // What the text shows, its styles included (shownFormat.ts); an off shows as none.
   type Shown = Omit<TextEffectAttrs, 'textOutline' | 'textShadow' | 'textGlow'> & { textOutline?: TextOutline | null; textShadow?: TextShadow | null; textGlow?: TextGlow | null };
-  const shown = (a: TextEffectAttrs): Shown => ({ ...a, textOutline: a.textOutline || null, textShadow: a.textShadow || null, textGlow: a.textGlow || null });
-  let fx = $derived<Shown>(shown(tick >= 0 ? editor?.getAttributes('textStyle') ?? {} : {}));
+  let fx = $derived<Shown>(tick >= 0 && editor ? shownEffects(editor.state) as Shown : {});
 
   const SWATCHES = ['#000000', '#FFFFFF', '#7F7F7F', '#C00000', '#FF0000', '#FFC000', '#FFFF00', '#70AD47', '#00B0F0', '#4472C4', '#1F3864', '#7030A0'];
   const WEIGHTS = [0.25, 0.5, 0.75, 1, 1.5, 2.25, 3];
@@ -46,7 +46,7 @@
   ];
 
   let L = $derived(t().ribbon.textEffects);
-  let mark = $derived<Emphasis | null>(tick >= 0 ? editor?.getAttributes('textStyle').emphasis ?? null : null);
+  let mark = $derived<Emphasis | null>(tick >= 0 && editor ? (shownEffects(editor.state).emphasis as Emphasis | null) ?? null : null);
   const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
   const shadowAt = ([x, y]: [number, number]): TextShadow => {
     const base = fx.textShadow ?? SHADOW;
@@ -62,13 +62,14 @@
     if (close) onDone();
     run(close ? editor.chain().focus() : editor.chain()).run();
   }
-  const outline = (o: TextOutline | null) => act((c) => c.setTextOutline(o));
-  const shadow = (s: TextShadow | null) => act((c) => c.setTextShadow(s));
-  const glow = (g: TextGlow | null) => act((c) => c.setTextGlow(g));
+  // None also switches off what a style draws, with the run's off.
+  const outline = (o: TextOutline | null) => act((c) => (o ? c.setTextOutline(o) : c.setTextOutline(null).command(setShown({ outline: false, textOutline: false }))));
+  const shadow = (s: TextShadow | null) => act((c) => (s ? c.setTextShadow(s) : c.setTextShadow(null).command(setShown({ shadow: false, textShadow: false }))));
+  const glow = (g: TextGlow | null) => act((c) => (g ? c.setTextGlow(g) : c.setTextGlow(null).command(setShown({ textGlow: false }))));
   // One setting changes, the others stay; without a glow they start from GLOW.
   const glowWith = (change: Partial<TextGlow>) => glow({ ...GLOW, ...fx.textGlow, ...change });
   const plain = (name: 'outline' | 'shadow' | 'relief', value: boolean | 'embossed' | 'engraved') =>
-    act((c) => c.setTextEffect(name, value), name === 'relief');
+    act((c) => (value ? c.setTextEffect(name, value) : c.setTextEffect(name, null).command(setShown({ [name]: false }))), name === 'relief');
   // A size box blurs its input once it commits; the menu takes the focus back.
   function typed(run: () => void) {
     run();
@@ -151,7 +152,7 @@
       </button>
     {/if}
     {#if gallery}
-      <button class="fx-row" class:selected={fx.hidden === true} aria-pressed={fx.hidden === true} data-cmd="textEffects-hidden" title={L.hiddenHint} onclick={() => act((c) => c.toggleHiddenText(), true)}>{L.hidden}</button>
+      <button class="fx-row" class:selected={fx.hidden === true} aria-pressed={fx.hidden === true} data-cmd="textEffects-hidden" title={L.hiddenHint} onclick={() => act((c) => c.setHiddenText(fx.hidden !== true), true)}>{L.hidden}</button>
     {/if}
     <button class="fx-row" data-cmd="textEffects-clear" onclick={() => act((c) => c.unsetTextEffects(), true)}>{L.clear}</button>
   {:else}
@@ -212,7 +213,7 @@
       </div>
     {:else if page === 'emphasis'}
       {#each EMPHASES as e}
-        <button class="fx-row" class:selected={mark === e.mode} onclick={() => act((c) => c.setMark('textStyle', { emphasis: e.mode }), true)}>
+        <button class="fx-row" class:selected={mark === e.mode} onclick={() => act((c) => c.command(setShown({ emphasis: e.mode })), true)}>
           <span class="fx-mini fx-em" style={e.mode ? emphasisCss(e.mode) : null}>文</span>{t().ribbon.emphasis[e.key]}
         </button>
       {/each}

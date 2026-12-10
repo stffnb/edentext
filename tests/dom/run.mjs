@@ -2244,6 +2244,46 @@ try {
     weight: getComputedStyle(document.querySelectorAll('.tiptap-host .tiptap p')[1].querySelector('span') ?? document.querySelectorAll('.tiptap-host .tiptap p')[1]).fontWeight }));
   check(repeated.bold === false && Number(repeated.weight) < 600, `F4 after Ctrl+B toggles the style's bold off (${JSON.stringify(repeated)})`);
 
+  // The underline menu, the effects button and the Character dialog show what a style draws:
+  // its thick red dotted line, small caps and outline. Thick off keeps the style's dotted red
+  // line; As typed takes the style's small caps off with the run's off; one undo each.
+  const shownOdt = zipSync({ mimetype: strToU8('application/vnd.oasis.opendocument.text'),
+    'styles.xml': strToU8(`<office:document-styles ${ns} xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"><office:styles><style:style style:name="Drawn" style:family="paragraph"><style:text-properties style:text-underline-style="dotted" style:text-underline-width="bold" style:text-underline-color="#FF0000" fo:font-variant="small-caps" style:text-outline="true"/></style:style></office:styles></office:document-styles>`),
+    'content.xml': strToU8(`<office:document-content ${ns}><office:body><office:text><text:p text:style-name="Drawn">drawn text here</text:p><text:p>plain</text:p></office:text></office:body></office:document-content>`) });
+  await page.setInputFiles('input.file-input[accept*=".odt"]', { name: 'shown.odt', mimeType: 'application/vnd.oasis.opendocument.text', buffer: Buffer.from(shownOdt) });
+  await page.waitForFunction(() => (document.querySelector('.tiptap')?.textContent ?? '').startsWith('drawn'), null, { timeout: 30_000 });
+  await page.focus('.tiptap-host .tiptap');
+  await page.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.commands.setTextSelection({ from: 1, to: 6 }));
+  const shownState = () => page.evaluate(() => {
+    const p = document.querySelector('.tiptap-host .tiptap p');
+    // The first word, "drawn", the selection: the element its text sits in.
+    const c = getComputedStyle(p.firstChild?.nodeType === 3 ? p : p.firstElementChild);
+    return { line: [c.textDecorationStyle, c.textDecorationThickness, c.textDecorationColor], variant: c.fontVariantCaps,
+      effects: !!document.querySelector('button[data-cmd="textEffects"]')?.classList.contains('active') };
+  });
+  await page.click('button[data-cmd="underlineMenu"]');
+  const menuThick = await page.locator('.ribbon-menu.line-menu [role="menuitemcheckbox"]').first().getAttribute('aria-checked');
+  const before = await shownState();
+  await page.locator('.ribbon-menu.line-menu [role="menuitemcheckbox"]').first().click();
+  const thinned = await shownState();
+  check(menuThick === 'true' && before.effects && before.line[0] === 'dotted' && thinned.line[0] === 'dotted'
+    && thinned.line[1] !== before.line[1] && thinned.line[2] === before.line[2],
+    `the underline menu shows a style's thick line and takes thick off keeping its shape and colour (${JSON.stringify([menuThick, before, thinned])})`);
+  await page.keyboard.press(`${MOD}+d`);
+  const dlg = page.locator('dialog[open][aria-label="Character"]');
+  await dlg.waitFor({ timeout: 10_000 });
+  const dialogShown = await dlg.evaluate((d) => ({ case: d.querySelectorAll('select')[2]?.value,
+    checks: [...d.querySelectorAll('input[type=checkbox]')].slice(0, 6).map((i) => [i.nextElementSibling?.textContent, i.checked]) }));
+  await dlg.locator('select').nth(2).selectOption('');
+  const caseOff = await shownState();
+  await page.keyboard.press('Escape');
+  await page.focus('.tiptap-host .tiptap');
+  await page.keyboard.press(`${MOD}+z`);
+  const caseBack = await shownState();
+  check(dialogShown.case === 'smallCaps' && dialogShown.checks.some(([t, on]) => t === 'Thick' && on === false)
+    && caseOff.variant === 'normal' && caseBack.variant === 'small-caps' && caseBack.line[1] === thinned.line[1],
+    `the Character dialog shows a style's small caps and the run's thin line; As typed takes the case off, one undo (${JSON.stringify([dialogShown, caseOff, caseBack])})`);
+
   // Text effects from the ribbon's menu: a gallery tile, then an outline colour, then all
   // cleared; a misspelled word keeps its outline under the squiggle.
   await page.evaluate(() => {

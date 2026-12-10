@@ -30,8 +30,9 @@
   import { askNumberingValue, askNumberFormat, orderedListAt } from '../../../editor/numberingValue';
   import { listLevelMarker, type ListStyle } from '../../../styles/listStyles';
   import { formatActive, shownColor, type FormatKind } from '../../../editor/styleToggle';
+  import { shownEffect, shownRun, shownUnderline } from '../../../editor/shownFormat';
   import { styleSheet } from '../../../styles/sheet.svelte';
-  import { OPEN_CHARACTER_DIALOG_EVENT, hasTextEffect, type LineStyle } from '../../../editor/extensions/textEffects';
+  import { OPEN_CHARACTER_DIALOG_EVENT, type LineStyle } from '../../../editor/extensions/textEffects';
   import { CASE_CHANGES, applyCase, type CaseChange } from '../../../editor/changeCase';
   import TextEffectsMenu from '../../toolbar/TextEffectsMenu.svelte';
   import TextEffectsIcon from '../../toolbar/TextEffectsIcon.svelte';
@@ -60,12 +61,12 @@
   let isBold = $derived(shown('bold'));
   let isItalic = $derived(shown('italic'));
   let isUnderline = $derived(shown('underline'));
-  let underlineAttrs = $derived(tick >= 0 && editor?.isActive('underline') ? editor.getAttributes('underline') : {});
-  let underlineColor = $derived(isUnderline ? ((underlineAttrs.lineColor as string | null) ?? null) : null);
+  let line = $derived(tick >= 0 && editor ? shownUnderline(editor.state) : null);
+  let underlineColor = $derived(line?.color ?? null);
   let isStrike = $derived(shown('strike'));
   let asianSelection = $derived(tick >= 0 && !!editor && hasAsianLanguage(editor.state));
-  let emphasis = $derived(tick >= 0 ? editor?.getAttributes('textStyle').emphasis ?? null : null);
-  let hasEffect = $derived(tick >= 0 && !!editor && hasTextEffect(editor.getAttributes('textStyle')));
+  let emphasis = $derived(tick >= 0 && editor ? shownRun(editor.state, 'emphasis') || null : null);
+  let hasEffect = $derived(tick >= 0 && !!editor && shownEffect(editor.state));
   let isSuper = $derived(shown('superscript'));
   let isSub = $derived(shown('subscript'));
   let isBulletList = $derived(tick >= 0 && !!editor?.isActive('bulletList'));
@@ -256,9 +257,10 @@
               </button>
             {/each}
             <hr />
-            {#each [['lineBold', t().characterDialog.thickLine], ['lineWords', t().characterDialog.wordsOnly]] as const as [kind, label]}
-              <button role="menuitemcheckbox" aria-checked={underlineAttrs[kind] === true} onclick={() => { closeMenu(); if (editor) setUnderlineKind(editor, kind, underlineAttrs[kind] !== true); }}>
-                <span class="menu-check">{underlineAttrs[kind] === true ? '✓' : ''}</span>{label}
+            {#each [['lineBold', 'bold', t().characterDialog.thickLine], ['lineWords', 'words', t().characterDialog.wordsOnly]] as const as [kind, field, label]}
+              {@const on = line?.[field] ?? null}
+              <button role="menuitemcheckbox" aria-checked={on ?? 'mixed'} onclick={() => { closeMenu(); if (editor) setUnderlineKind(editor, kind, on !== true); }}>
+                <span class="menu-check">{on ? '✓' : on === null ? '–' : ''}</span>{label}
               </button>
             {/each}
             <div class="line-color" data-cmd="underlineColor">

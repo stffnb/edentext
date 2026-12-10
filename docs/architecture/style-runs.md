@@ -80,6 +80,18 @@ there, rather than replaying its marks. The font colour and highlight pickers sh
 the text shows likewise (`shownColor`: the run's own, an automatic or cleared one as none, else
 its styles').
 
+**Fields** (`editor/shownFormat.ts`): the underline menu and the Character dialog show the line,
+case, hidden text, raise, spacing, width, box and kerning, the effects button and menu the
+effects, and the font, size and language boxes their values, as the text shows them: the run's
+own or its off, else its character style's, paragraph style's (a block's own font and size
+between the two) or table region's; a blank field, a dash or an indeterminate box where the
+runs differ. Setting one writes the run's own value, drops it where the styles draw that very
+value and writes the run's off where they draw something else; one transaction. A line change
+starts from the line the run shows, so thick off over a style's thick red dotted line gives the
+run a red dotted line of its own (a run's line replaces the style's whole line in both formats).
+In ODF text transform and small caps are one property, LibreOffice's case: a layer stating
+either replaces both (`layerTextProps`); a DOCX run in small caps writes `w:caps w:val="0"` too.
+
 ## Kerning
 
 Kerning is inherited and both enabled and disabled states must survive I/O. The two formats

@@ -1,6 +1,7 @@
 import type { Editor } from '@tiptap/core';
 import { listContext } from '../editor/extensions/indent';
 import type { LineStyle } from '../editor/extensions/textEffects';
+import { setShownUnderline } from '../editor/shownFormat';
 
 // Character and paragraph commands both chromes run with more to them than one call.
 
@@ -28,7 +29,9 @@ function setLineAttrs(editor: Editor, mark: 'underline' | 'strike', attrs: Recor
   // the selection would drop it.
   const caret = editor.state.selection.empty && editor.isActive(mark) ? editor.state.selection.from : null;
   if (caret !== null) chain.extendMarkRange(mark);
-  chain.setMark(mark, attrs);
+  // The underline starts from the line the text shows, a style's included (shownFormat.ts).
+  if (mark === 'underline') chain.command(setShownUnderline(attrs));
+  else chain.setMark(mark, attrs);
   if (caret !== null) chain.command(({ tr, commands }) => tr.selection.empty || commands.setTextSelection(caret));
   chain.run();
 }
