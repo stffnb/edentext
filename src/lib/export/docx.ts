@@ -54,7 +54,7 @@ import { parseCellPadding, DEFAULT_CELL_PADDING } from '../editor/extensions/tab
 import { cellTextFlow } from '../editor/extensions/tableCellAlign';
 import { parseTabStops, type TabAlign } from '../editor/extensions/tabStops';
 import { dropCapChars, normalizeDropCap } from '../editor/extensions/dropCap';
-import { emphasisToWord, isEmphasis, normalizeTextScale, runKerns, type TextEffectAttrs } from '../editor/extensions/textEffects';
+import { emphasisToWord, isEmphasis, normalizeTextFxRaw, normalizeTextScale, runKerns, type TextEffectAttrs, type W14El } from '../editor/extensions/textEffects';
 import { isBidiEmbed } from '../utils/bidiEmbed';
 import { w14EffectsXml } from '../utils/w14Effects';
 import { parseFeatures } from '../utils/fontFeatures';
@@ -3143,7 +3143,31 @@ function runFxExtras(a: TiptapNode['attrs'] | undefined): string {
   let out = '';
   const fit = typeof a?.fitTextWidth === 'number' && a.fitTextWidth > 0 ? Math.round(a.fitTextWidth * 20) : 0;
   if (fit) out += `~F${fit}_${Number.isInteger(a?.fitTextId) ? a!.fitTextId : ''}~`;
+  const raw = normalizeTextFxRaw(a?.docxRunRaw);
+  if (raw) out += `~R${encodeURIComponent(raw.map(rawRunXml).join('')).replace(/~/g, '%7E')}~`;
   if (isBidiEmbed(a?.bidiEmbed)) out += `~D${a.bidiEmbed.slice(0, 1)}${a.bidiEmbed.endsWith('override') ? 'o' : 'e'}~`;
+  return out;
+}
+
+function rawRunXml(e: W14El): string {
+  const attrs = Object.entries(e.a ?? {}).map(([k, v]) => ` w:${k}="${escapeXml(v)}"`).join('');
+  return `<w:${e.n}${attrs}/>`;
+}
+
+// CT_RPr's sequence, where a carried element goes among those the package wrote.
+const RPR_ORDER = ['rStyle', 'rFonts', 'b', 'bCs', 'i', 'iCs', 'caps', 'smallCaps', 'strike', 'dstrike', 'outline', 'shadow', 'emboss', 'imprint',
+  'noProof', 'snapToGrid', 'vanish', 'webHidden', 'color', 'spacing', 'w', 'kern', 'position', 'sz', 'szCs', 'highlight', 'u', 'effect', 'bdr', 'shd',
+  'fitText', 'vertAlign', 'rtl', 'cs', 'em', 'lang', 'eastAsianLayout', 'specVanish', 'oMath'];
+function placeInRpr(inner: string, els: string): string {
+  let out = inner;
+  for (const el of els.match(/<w:\w+\b[^>]*\/>/g) ?? []) {
+    const rank = RPR_ORDER.indexOf(/^<w:(\w+)/.exec(el)![1]);
+    if (new RegExp(`<w:${RPR_ORDER[rank]}\\b`).test(out)) continue;
+    // The w14 effects close the run properties (their marker moves there later).
+    const next = [...out.matchAll(/<(?:(w:)(\w+)\b|w14:)/g)].find((m) => !m[1] || RPR_ORDER.indexOf(m[2]) > rank);
+    const at = next?.index ?? out.length;
+    out = `${out.slice(0, at)}${el}${out.slice(at)}`;
+  }
   return out;
 }
 
@@ -3166,14 +3190,17 @@ function wrapBidiRuns(xml: string): string {
 const AFTER_SHADOW = /<w:(?:emboss|imprint|noProof|snapToGrid|vanish|webHidden|color|spacing|w|kern|position|sz|szCs|highlight|u)\b/;
 const W14_AT = '<!--edentextW14:';
 const FIT_AT = '<!--edentextFit:';
+const RAW_AT = '<!--edentextRaw:';
 function placeEffectToggles(xml: string): string {
   if (!xml.includes(FX_MARK)) return xml;
-  const placed = xml.replace(new RegExp(`<w:rPr>((?:(?!<w:rPr>)[\\s\\S])*?)<w:effect w:val="${FX_MARK}(?:~F(\\d+)_(\\d*)~)?([oOsS]*)(?::([^"]*))?"/>`, 'g'), (_m, inner: string, fit: string | undefined, fitId: string, code: string, w14?: string) => {
+  const placed = xml.replace(new RegExp(`<w:rPr>((?:(?!<w:rPr>)[\\s\\S])*?)<w:effect w:val="${FX_MARK}(?:~F(\\d+)_(\\d*)~)?(?:~R([^~"]*)~)?([oOsS]*)(?::([^"]*))?"/>`, 'g'), (_m, inner: string, fit: string | undefined, fitId: string, raw: string | undefined, code: string, w14?: string) => {
     const toggles = [...code].map((c) => `<w:${c.toLowerCase() === 'o' ? 'outline' : 'shadow'}${c === c.toUpperCase() ? '' : ' w:val="0"'}/>`).join('');
     const at = AFTER_SHADOW.exec(inner)?.index ?? inner.length;
-    return `<w:rPr>${inner.slice(0, at)}${toggles}${inner.slice(at)}${fit ? `${FIT_AT}${fit}_${fitId}-->` : ''}${w14 ? `${W14_AT}${w14}-->` : ''}`;
+    return `<w:rPr>${raw ? `${RAW_AT}${raw}-->` : ''}${inner.slice(0, at)}${toggles}${inner.slice(at)}${fit ? `${FIT_AT}${fit}_${fitId}-->` : ''}${w14 ? `${W14_AT}${w14}-->` : ''}`;
   }).replace(/<!--edentextFit:(\d+)_(\d*)-->((?:<w:(?:bdr|shd)\b[^>]*\/>)*)/g, (_m, fit: string, id: string, before: string) =>
-    `${before}<w:fitText w:val="${fit}"${id ? ` w:id="${id}"` : ''}/>`);
+    `${before}<w:fitText w:val="${fit}"${id ? ` w:id="${id}"` : ''}/>`)
+    .replace(/<!--edentextRaw:([^>]*)-->((?:(?!<\/w:rPr>|<w:rPrChange\b)[\s\S])*?)(?=<\/w:rPr>|<w:rPrChange\b)/g,
+      (_m, raw: string, rest: string) => placeInRpr(rest, decodeURIComponent(raw)));
   // The w14 elements close the run properties, ahead of a recorded format change.
   return placed.replace(/<!--edentextW14:([^>]*)-->((?:(?!<\/w:rPr>|<w:rPrChange\b)[\s\S])*?)(<\/w:rPr>|<w:rPrChange\b)/g,
     (_m, w14: string, rest: string, end: string) => `${rest}${decodeURIComponent(w14)}${end}`);

@@ -71,8 +71,13 @@ export type RunProps = {
   complex?: boolean;       // w:rtl / w:cs: the run is complex script whatever its characters
   fitTwip?: number;        // w:fitText: the width the run's text is fitted to
   fitId?: number;          // its w:id, shared by the runs fitted together
+  wordRaw?: W14El[];       // RAW_RUN elements: carried back to DOCX as they came
   bidiEmbed?: BidiEmbed;   // the w:dir / w:bdo round the run (IMPORT_NS marker, docx.ts parseXml)
 };
+
+// Run properties the editor neither draws nor maps, kept for the DOCX export: proofing and
+// grid opt-outs, web-only hiding, animation, East Asian combining/vertical text.
+const RAW_RUN = new Set(['noProof', 'snapToGrid', 'webHidden', 'effect', 'eastAsianLayout', 'specVanish']);
 
 // Markers the importer adds to a run's w:rPr for what wraps the run in the file.
 export const IMPORT_NS = 'urn:edenoffice:names:edentext:import';
@@ -186,6 +191,11 @@ export function parseRunProps(rPr: Element | null | undefined, colorOf?: (holder
       if (isBidiEmbed(v)) p.bidiEmbed = v;
     }
     if (child.namespaceURI !== W) continue;
+    if (RAW_RUN.has(child.localName)) {
+      const a = Object.fromEntries(Array.from(child.attributes).filter((x) => x.namespaceURI === W).map((x) => [x.localName, x.value]));
+      p.wordRaw = [...(p.wordRaw ?? []), { n: child.localName, ...(Object.keys(a).length ? { a } : {}) }];
+      continue;
+    }
     switch (child.localName) {
       case 'b': p.bold = toggle(child); break;
       case 'i': p.italic = toggle(child); break;

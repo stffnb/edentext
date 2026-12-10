@@ -395,6 +395,7 @@ const SCHEMA: Record<string, Entry> = {
   'mark:textStyle.fitTextWidth': IMPORT,
   'mark:textStyle.fitTextId': IMPORT,
   'mark:textStyle.bidiEmbed': IMPORT,
+  'mark:textStyle.docxRunRaw': IMPORT,
   'mark:textStyle.fontFeatures': check(css('font-feature-settings: "onum" 1, "liga" 0'), hasMark('textStyle', (a) => a.fontFeatures === '-liga&onum')),
   'mark:textStyle.textScale': check(css('font-stretch: 150%'), hasMark('textStyle', (a) => a.textScale === 150)),
   'mark:textStyle.textBorderPadding': same('mark:textStyle.textBorder'),

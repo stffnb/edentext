@@ -1562,6 +1562,7 @@ type BlockDefaults = {
   caps: CapsMode | null;
   letterSpacingPt: number; // w:spacing the style gives its runs
   kerning: boolean;
+  wordRaw: string; // the RAW_RUN elements the style gives its runs, as JSON
   kernHalfPt: number; // the size the style starts kerning at (w:kern), 0 for none
   // The effects the style draws (textEffects.ts).
   outline: boolean;
@@ -1607,6 +1608,7 @@ function blockDefaults(baseRun: RunProps, headingLevel: number | null, boldByDef
     letterSpacingPt: (baseRun.spacingTwip ?? 0) / 20,
     kerning: kernsAt(baseRun),
     kernHalfPt: baseRun.kernHalfPt ?? 0,
+    wordRaw: JSON.stringify(baseRun.wordRaw ?? null),
     outline: !!baseRun.outline,
     shadow: !!baseRun.shadow,
     relief: baseRun.relief && baseRun.relief !== 'none' ? baseRun.relief : null,
@@ -3560,6 +3562,7 @@ function marksFor(props: RunProps, defaults: BlockDefaults, inLink: boolean): Ma
   }
   if (props.emphasis) textStyle.emphasis = props.emphasis;
   if (props.bidiEmbed) textStyle.bidiEmbed = props.bidiEmbed;
+  if (props.wordRaw && JSON.stringify(props.wordRaw) !== defaults.wordRaw) textStyle.docxRunRaw = props.wordRaw;
   if (props.fitTwip) {
     textStyle.fitTextWidth = Math.round((props.fitTwip / 20) * 100) / 100;
     if (props.fitId != null) textStyle.fitTextId = props.fitId;

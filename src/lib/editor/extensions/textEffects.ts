@@ -515,6 +515,15 @@ export const TextEffects = Extension.create({
             renderHTML: attributes =>
               Number.isInteger(attributes.fitTextId) ? { 'data-fit-id': String(attributes.fitTextId) } : {},
           },
+          // DOCX run properties drawn by nobody (docxStyles.ts RAW_RUN), carried for its export.
+          docxRunRaw: {
+            default: null,
+            parseHTML: element => normalizeTextFxRaw(element.getAttribute('data-docx-run-raw')),
+            renderHTML: attributes => {
+              const raw = normalizeTextFxRaw(attributes.docxRunRaw);
+              return raw ? { 'data-docx-run-raw': JSON.stringify(raw) } : {};
+            },
+          },
           // An explicit direction embedding or override (DOCX w:dir/w:bdo, utils/bidiEmbed.ts).
           bidiEmbed: {
             default: null,

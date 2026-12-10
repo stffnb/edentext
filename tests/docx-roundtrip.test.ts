@@ -76,6 +76,7 @@ describe('DOCX export → import round trip', () => {
         text('figures 1234 ', [{ type: 'textStyle', attrs: { fontFeatures: '-liga&-clig&dlig&calt&onum&tnum&ss03&ss12' } }]),
         text('narrow ', [{ type: 'textStyle', attrs: { textScale: 66 } }]),
         text('embedded ', [{ type: 'textStyle', attrs: { bidiEmbed: 'rtl' } }]),
+        text('carried ', [{ type: 'bold' }, { type: 'textStyle', attrs: { color: '#FF0000', lang: 'de-DE', textGlow: { color: '#70AD47', alpha: 1, radiusPt: 1.5 }, docxRunRaw: [{ n: 'noProof' }, { n: 'eastAsianLayout', a: { id: '1', combine: '1' } }, { n: 'webHidden' }] } }]),
         text('fitted ', [{ type: 'textStyle', attrs: { fitTextWidth: 72, fitTextId: 3 } }, { type: 'highlight', attrs: { color: '#FFFF00' } }]),
         text('overridden ', [{ type: 'textStyle', attrs: { bidiEmbed: 'ltr-override', letterSpacing: 1.5 } }]),
         text('boxed ', [{ type: 'textStyle', attrs: { textBorder: '1.5pt solid #FF0000', textBorderPadding: 4 } }]),
@@ -373,6 +374,14 @@ describe('DOCX export → import round trip', () => {
     expect(attrs('overridden ', 'textStyle')).toMatchObject({ bidiEmbed: 'ltr-override', letterSpacing: 1.5 });
     expect(documentXml).toMatch(/<w:dir w:val="rtl"><w:r>/);
     expect(attrs('fitted ', 'textStyle')).toMatchObject({ fitTextWidth: 72, fitTextId: 3 });
+    expect(attrs('carried ', 'textStyle').docxRunRaw).toEqual([{ n: 'noProof' }, { n: 'webHidden' }, { n: 'eastAsianLayout', a: { id: '1', combine: '1' } }]);
+    // Every run's properties stay in CT_RPr's sequence, whatever rode the marked w:effect.
+    const ORDER = ['rStyle', 'rFonts', 'b', 'bCs', 'i', 'iCs', 'caps', 'smallCaps', 'strike', 'dstrike', 'outline', 'shadow', 'emboss', 'imprint', 'noProof', 'snapToGrid', 'vanish', 'webHidden', 'color', 'spacing', 'w', 'kern', 'position', 'sz', 'szCs', 'highlight', 'u', 'effect', 'bdr', 'shd', 'fitText', 'vertAlign', 'rtl', 'cs', 'em', 'lang', 'eastAsianLayout', 'specVanish', 'oMath'];
+    for (const [, inner] of documentXml.matchAll(/<w:rPr>((?:(?!<w:rPrChange)[\s\S])*?)<\/w:rPr>/g)) {
+      const ranks = [...inner.replace(/<w14:[\s\S]*$/, '').matchAll(/<w:(\w+)/g)].map((m) => ORDER.indexOf(m[1]));
+      expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
+      expect(inner).not.toMatch(/<w:\w[^>]*>\s*<w14:[\s\S]*<w:/);
+    }
     expect(attrs('fitted in box', 'textStyle')).toMatchObject({ fitTextWidth: 90, bidiEmbed: 'rtl-override' });
     expect(documentXml).toMatch(/<w:bdo w:val="rtl"><w:r><w:rPr><w:fitText w:val="1800"\/><\/w:rPr>/);
     expect(documentXml).toMatch(/<w:shd [^>]*\/><w:fitText w:val="1440" w:id="3"\/>/);
