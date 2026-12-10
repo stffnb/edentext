@@ -122,7 +122,7 @@ export interface TextBoxAttrs {
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     textBox: {
-      insertTextBox: (attrs?: Partial<TextBoxAttrs>) => ReturnType;
+      insertTextBox: (attrs?: Partial<TextBoxAttrs>, content?: PMNode) => ReturnType;
       setTextBoxAttrs: (attrs: Partial<TextBoxAttrs>) => ReturnType;
       setTextBoxAlign: (align: string | null) => ReturnType;
     };
@@ -540,11 +540,12 @@ export const TextBox = Node.create({
       // follows the block that holds that box, in a paragraph of its own.
       // With attrs (a drawn shape) the box is inserted selected whole, ready to format.
       insertTextBox:
-        (attrs?: Partial<TextBoxAttrs>) =>
+        (attrs?: Partial<TextBoxAttrs>, content?: PMNode) =>
         ({ state, dispatch }) => {
           const type = state.schema.nodes.textBox;
           const paraType = state.schema.nodes.paragraph;
-          const para = paraType?.createAndFill();
+          // Content given goes in with the box, one insertion (a recorded change marks it whole).
+          const para = content ?? paraType?.createAndFill();
           // Not in a note: both products refuse a frame there, and the ODT note body
           // holds inline content only.
           if (!type || !paraType || !para || inNote(state)) return false;

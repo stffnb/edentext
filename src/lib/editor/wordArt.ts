@@ -28,12 +28,10 @@ export function insertWordArt(editor: Editor, style: TextEffectPreset, text: str
   if (!look) return false;
   const para = schema.nodes.paragraph.create({ textAlign: 'center' }, schema.text(text, bold ? [bold, look] : [look]));
   return editor.chain().focus()
-    .insertTextBox({ width: 420, height: 90, fillColor: null, strokeColor: null, paddingCm: 0.1, textVAlign: 'middle' })
+    .insertTextBox({ width: 420, height: 90, fillColor: null, strokeColor: null, paddingCm: 0.1, textVAlign: 'middle' }, para)
     .command(({ tr }) => {
       const pos = tr.selection.from;
-      const box = tr.doc.nodeAt(pos);
-      if (box?.type.name !== 'textBox') return false;
-      tr.replaceWith(pos + 1, pos + box.nodeSize - 1, para);
+      if (tr.doc.nodeAt(pos)?.type.name !== 'textBox') return false;
       tr.setSelection(TextSelection.create(tr.doc, pos + 2, pos + 2 + text.length));
       return true;
     })
