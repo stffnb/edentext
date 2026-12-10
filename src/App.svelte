@@ -1954,7 +1954,11 @@
   async function picturesHere(json: TiptapNode): Promise<TiptapNode> {
     await restored();
     const keys = [...lackedKeys([json, exportArgs()]), ...lackedFontKeys()];
-    if (keys.length && !await untilHeld(keys, () => (collabView()?.missing ?? 0) + (collabView()?.missingFonts ?? 0) > 0)) throw new Error(t().collab.picturesPending);
+    if (keys.length && !await untilHeld(keys, () => (collabView()?.missing ?? 0) + (collabView()?.missingFonts ?? 0) > 0)) {
+      // Only fonts still away: said so, not as pictures.
+      const fontsOnly = lackedFontKeys().length > 0 && !lackedKeys([json, exportArgs()]).length;
+      throw new Error(fontsOnly ? t().collab.fontsPending : t().collab.picturesPending);
+    }
     if (!editor || !holdsPictureSquare(editor.state.doc)) return json;
     collabNotice = 'loading';
     for (const end = Date.now() + 25_000; editor && holdsPictureSquare(editor.state.doc) && Date.now() < end;) await new Promise((ok) => setTimeout(ok, 200));

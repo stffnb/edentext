@@ -428,6 +428,7 @@ const en = {
     missing: (n: number) => n === 1 ? 'One picture could not be fetched: whoever had it has left. It shows as a gray box until someone who has it joins.' : `${n} pictures could not be fetched: whoever had them has left. They show as gray boxes until someone who has them joins.`,
     missingFonts: (n: number) => n === 1 ? 'One embedded font could not be fetched: whoever had it has left. Its text shows in a substitute font until someone who has it joins.' : `${n} embedded fonts could not be fetched: whoever had them has left. Their text shows in substitute fonts until someone who has them joins.`,
     picturesPending: 'Some pictures have not reached you yet, so the file would be missing them. Try again once they show.',
+    fontsPending: 'Some embedded fonts have not reached you yet, so the file would be missing them. Try again in a moment.',
     picturesLoading: 'Pictures are still loading…',
     stillServing: (n: number) => n === 1 ? 'Someone is still loading a picture from you. If you leave now, they may not get it. Leave anyway?' : `Others are still loading ${n} pictures from you. If you leave now, they may not get them. Leave anyway?`,
     keepLacking: (n: number) => n === 1 ? 'One picture has not reached you yet, so your copy would show a gray box in its place. Keep it anyway?' : `${n} pictures have not reached you yet, so your copy would show gray boxes in their place. Keep it anyway?`,

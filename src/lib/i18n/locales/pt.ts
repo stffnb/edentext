@@ -427,6 +427,7 @@ const pt: Messages = {
     missing: (n: number) => n === 1 ? 'Não foi possível obter uma imagem: quem a tinha saiu. Fica um retângulo cinzento até entrar alguém que a tenha.' : `Não foi possível obter ${n} imagens: quem as tinha saiu. Ficam retângulos cinzentos até entrar alguém que as tenha.`,
     missingFonts: (n: number) => n === 1 ? 'Não foi possível obter um tipo de letra incorporado: quem o tinha saiu. O texto aparece num tipo de letra alternativo até entrar alguém que o tenha.' : `Não foi possível obter ${n} tipos de letra incorporados: quem os tinha saiu. O texto aparece em tipos de letra alternativos até entrar alguém que os tenha.`,
     picturesPending: 'Algumas imagens ainda não lhe chegaram e faltariam no ficheiro. Tente novamente quando aparecerem.',
+    fontsPending: 'Alguns tipos de letra incorporados ainda não lhe chegaram e faltariam no ficheiro. Tente novamente daqui a pouco.',
     picturesLoading: 'As imagens ainda estão a carregar…',
     stillServing: (n: number) => n === 1 ? 'Alguém ainda está a carregar uma imagem sua. Se sair agora, pode não a receber. Sair mesmo assim?' : `Outros ainda estão a carregar ${n} imagens suas. Se sair agora, podem não as receber. Sair mesmo assim?`,
     keepLacking: (n: number) => n === 1 ? 'Uma imagem ainda não lhe chegou, por isso a sua cópia mostrará uma caixa cinzenta no seu lugar. Manter mesmo assim?' : `${n} imagens ainda não lhe chegaram, por isso a sua cópia mostrará caixas cinzentas no seu lugar. Manter mesmo assim?`,
