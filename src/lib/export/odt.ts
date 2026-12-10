@@ -7244,6 +7244,9 @@ function applyDocProperties(odtBytes: Uint8Array, props: DocProperties): Uint8Ar
 // without it LibreOffice starts them on a page of their own.
 // AddExternalLeading sets lines at the font's full line gap, as the editor and DOCX do:
 // absent, LibreOffice falls back to its legacy default and sets each line 0.5pt (12pt) tighter.
+// UseFormerLineSpacing=false, LibreOffice's own for a new document: absent, its legacy
+// proportional spacing puts a 150% line's extra above the text, where it merges with the
+// space above instead of adding below, as the editor and DOCX do.
 // Restrict Editing: LibreOffice's form protection and "open read-only" where it has one (it
 // ignores items it does not know), and our own items for the mode and its password.
 function restrictionItems(r: EditRestriction | null): string {
@@ -7264,6 +7267,7 @@ function applySpacingModel(odtBytes: Uint8Array, model: SpacingModel, atPageStar
     (model === 'max' ? '<config:config-item config:name="AddParaTableSpacing" config:type="boolean">false</config:config-item>' : '') +
     (atPageStart ? '' : '<config:config-item config:name="AddParaTableSpacingAtStart" config:type="boolean">false</config:config-item>') +
     '<config:config-item config:name="ContinuousEndnotes" config:type="boolean">true</config:config-item>' +
+    '<config:config-item config:name="UseFormerLineSpacing" config:type="boolean">false</config:config-item>' +
     (balanceSpaces ? '<config:config-item config:name="BalanceSpacesAndIdeographicSpaces" config:type="boolean">true</config:config-item>' : '') +
     (justifyBeforeBreak ? '' : '<config:config-item config:name="DoNotJustifyLinesWithManualBreak" config:type="boolean">true</config:config-item>') +
     (justifyShrink ? '<config:config-item config:name="JustifyLinesWithShrinking" config:type="boolean">true</config:config-item>' : '') +
