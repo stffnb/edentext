@@ -1,5 +1,5 @@
 // What a file that is no ODF or OOXML package is, told by its content (the extension
-// only parts Markdown from plain text), so opening it can name the format it has.
+// only parts Markdown from plain text, and an HTML fragment from text), so opening it can name the format it has.
 
 import { cfbStreamNames } from '../crypto/protect';
 import en from '../i18n/locales/en';
@@ -44,6 +44,8 @@ export function unsupportedType(bytes: Uint8Array, name = ''): UnsupportedType |
   if (text.startsWith('{\\rtf')) return 'rtf';
   if (/^<\?xml/.test(text) && /<office:document[\s>]/.test(text)) return 'fodt';
   if (/^<!doctype html|^<html[\s>]|<(?:html|head|body)[\s>]/i.test(text)) return 'html';
+  // A page fragment (no html, head or body) is HTML by its name and a tag.
+  if (/\.html?$/i.test(name) && /<[a-z][\w-]*[\s/>]/i.test(text)) return 'html';
   return /\.(?:md|markdown)$/i.test(name) ? 'markdown' : 'text';
 }
 

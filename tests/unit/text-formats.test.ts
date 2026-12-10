@@ -91,6 +91,23 @@ describe('opening text, Markdown and HTML files', () => {
     expect([style.fontFamily, style.color.toLowerCase()]).toEqual(['Liberation Sans', '#c9211e']);
   });
 
+  const le = (s: string) => new Uint8Array([0xff, 0xfe, ...Array.from(s).flatMap((c) => [c.charCodeAt(0) & 255, c.charCodeAt(0) >> 8])]);
+  const be = (s: string) => new Uint8Array([0xfe, 0xff, ...Array.from(s).flatMap((c) => [c.charCodeAt(0) >> 8, c.charCodeAt(0) & 255])]);
+  const bytes = (...parts: (string | number[])[]) => new Uint8Array(parts.flatMap((p) => (typeof p === 'string' ? Array.from(utf8(p)) : p)));
+  it.each([
+    ['a.txt', be('Grüße\r\nzwei'), ['doc/paragraph:Grüße', 'doc/paragraph:zwei']],
+    ['a.md', le('# Ü\r\n\r\ntext'), ['doc/heading1:Ü', 'doc/paragraph:text']],
+    ['fragment.html', le('<p>Ä</p>'), ['doc/paragraph:Ä']],
+    ['bom.txt', bytes([0xef, 0xbb, 0xbf], 'bom\r\nx\r\n'), ['doc/paragraph:bom', 'doc/paragraph:x']],
+    ['old-mac.txt', utf8('a\rb'), ['doc/paragraph:a', 'doc/paragraph:b']],
+    ['cyrillic.html', bytes('<html><head><meta charset="windows-1251"></head><body><p>', [0xcf, 0xf0, 0xe8], '</p></body></html>'), ['doc/paragraph:При']],
+    ['sjis.html', bytes('<html><head><meta http-equiv="Content-Type" content="text/html; charset=shift_jis"></head><p>', [0x93, 0xfa, 0x96, 0x7b], '</p>'), ['doc/paragraph:日本']],
+    ['tags.txt', utf8('<p>stays text</p>'), ['doc/paragraph:<p>stays text</p>']],
+    ['empty.md', utf8(''), ['doc/paragraph:']],
+  ] as const)('opens %s in its encoding and kind', (name, data, want) => {
+    expect(outline(open(data as Uint8Array, name))).toEqual(want);
+  });
+
   it('tells RTF from plain text by its content', () => {
     expect(textFormatOf(unsupportedType(utf8('{\\rtf1 x}'), 'a.rtf'))).toBeNull();
     expect(unsupportedType(utf8('{\\rtf1 x}'), 'a.rtf')).toBe('rtf');

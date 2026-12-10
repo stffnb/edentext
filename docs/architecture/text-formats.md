@@ -5,7 +5,8 @@ shares the writers, so a copy pasted into another application reads as the expor
 
 ## Opening (`import/textFormats.ts`)
 
-`fileType.ts`'s `unsupportedType` names a file by its content; `textFormatOf` picks the three
+`fileType.ts`'s `unsupportedType` names a file by its content (a tag in an `.html` file without
+html, head or body makes it a page fragment); `textFormatOf` picks the three
 the editor reads (`text`, `markdown` by the `.md`/`.markdown` extension, `html` by its tags).
 RTF has its own reader (below); `.doc`, PDF and flat ODT keep their message naming the
 format and how to convert it. The open dialog, the file input, a dropped file, the manifest's
