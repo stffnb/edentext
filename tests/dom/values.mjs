@@ -52,6 +52,9 @@ export async function sweepValues({ port, check, only }) {
       const out = await settingsPass(page);
       check(out.length === 0, `Settings: the icon colours tint the ribbon in both themes, the default font starts each new document and no open one, the document storage choice holds across reloads${out.length ? `: ${out.join(' | ')}` : ''}`);
       lap('settings');
+      const found = await settingsSearch(page);
+      check(found.length === 0, `Settings' search: focused on opening, a picked setting or shortcut shows its section with its control focused, a miss says so, Escape empties the box before it closes the dialog, and each row shown has its index entry under its own label${found.length ? `: ${found.join(' | ')}` : ''}`);
+      lap('settings search');
       // Each window open while the language changes: its text as when opened in that language.
       const lang = [];
       const close = async () => { await page.keyboard.press('Escape'); await page.evaluate(() => window.__sweep.closeWindow()); };
@@ -162,6 +165,78 @@ async function settingsPass(page) {
   await page.waitForSelector('.tiptap-host .tiptap', { timeout: 60_000 });
   if (!(await ui(() => document.querySelector('.tiptap-host .tiptap').textContent.includes('Kept text')))) faults.push('kept again, a reload loses the document');
   await boot(page);
+  return faults;
+}
+
+// Settings' search through real key presses: a setting by its label, a shortcut by its
+// command, a miss; then every section's rows against the index (settingsIndex.ts).
+async function settingsSearch(page) {
+  const faults = [];
+  const ui = (fn, arg) => page.evaluate(fn, arg);
+  const box = 'dialog[open] .side input[role="combobox"]';
+  const openIt = async () => {
+    await ui(() => window.__sweep.closeAll());
+    await ui(() => document.querySelector(`.qa-btn[title="${window.__vals.t().settings.title}"]`)?.click());
+    await page.waitForSelector(box, { timeout: 3000 });
+    await page.waitForTimeout(50);
+  };
+  const state = () => ui(() => {
+    const at = document.activeElement;
+    return { section: document.querySelector('dialog[open] .nav-item.active')?.textContent.trim(), row: at?.closest('[data-setting]')?.dataset.setting ?? null,
+      lit: !!document.querySelector('dialog[open] .setting-found'), box: document.querySelector('dialog[open] .side input')?.value, hits: [...document.querySelectorAll('#settings-hits [role="option"]')].length,
+      none: document.querySelector('#settings-hits .none')?.textContent ?? '' };
+  });
+  await openIt();
+  if (!(await ui((box) => document.activeElement === document.querySelector(box), box))) faults.push('the search box is not focused on opening');
+  const tries = await ui(() => {
+    const m = window.__vals.t();
+    return [['lengthUnit', m.ruler.unit, m.settings.sections.view], ['key-goToPage', m.keys.goToPage, m.settings.sections.shortcuts]];
+  });
+  for (const [id, label, sectionName] of tries) {
+    await page.locator(box).fill('');
+    await page.keyboard.type(label);
+    await page.waitForTimeout(50);
+    // The hit is walked to with the arrows, then picked with Enter.
+    const at = await ui((label) => [...document.querySelectorAll('#settings-hits [role="option"] .label')].findIndex((o) => o.textContent === label), label);
+    if (at < 0) { faults.push(`"${label}" lists no hit for ${id}`); continue; }
+    for (let i = 0; i < at; i++) await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(100);
+    const st = await state();
+    if (st.section !== sectionName || st.row !== id || !st.lit || st.box) faults.push(`picking "${label}" gives ${JSON.stringify(st)}`);
+    await page.locator(box).focus();
+  }
+  await page.keyboard.type('zzqxv');
+  await page.waitForTimeout(50);
+  const miss = await state();
+  if (miss.hits || !miss.none) faults.push(`a miss shows ${JSON.stringify(miss)}`);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(50);
+  const cleared = await state();
+  if (cleared.box !== '' || !(await ui(() => !!document.querySelector('dialog[open] .side')))) faults.push(`Escape in a filled box: ${JSON.stringify(cleared)}`);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(100);
+  if (await ui(() => !!document.querySelector('dialog[open] .side'))) faults.push('a second Escape leaves Settings open');
+  // Each shown row: in the index, under the label it shows.
+  await openIt();
+  faults.push(...await ui(async () => {
+    const { SETTINGS, shortcutEntries } = await import('/src/lib/components/settingsIndex.ts');
+    const m = window.__vals.t();
+    const all = new Map([...SETTINGS, ...shortcutEntries()].map((e) => [e.id, e]));
+    const out = [];
+    for (const nav of document.querySelectorAll('dialog[open] .nav-item')) {
+      nav.click();
+      await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+      for (const row of document.querySelectorAll('dialog[open] [data-setting]')) {
+        const e = all.get(row.dataset.setting);
+        const shown = (row.querySelector('.name') ?? row.querySelector('dt'))?.textContent.trim();
+        if (!e) out.push(`row ${row.dataset.setting} is not indexed`);
+        else if (shown !== e.label(m)) out.push(`row ${e.id} reads "${shown}", indexed as "${e.label(m)}"`);
+      }
+    }
+    return out;
+  }));
+  await ui(() => window.__sweep.closeAll());
   return faults;
 }
 
@@ -419,6 +494,7 @@ function installValues(page) {
     const { setLocale } = await import('/src/lib/i18n/i18n.svelte.ts');
     const V = window.__vals = {
       keys,
+      t,
       // Settings at a section: its dialog, opened from the quick access bar when closed.
       async settings(section) {
         let dlg = [...document.querySelectorAll('dialog[open]')].find((d) => d.querySelector('.nav-item'));

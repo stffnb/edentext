@@ -40,6 +40,8 @@ const id: Messages = {
     documents: 'Simpan otomatis',
     autosaveHint: 'Dokumen disimpan di browser ini selama Anda menulis, sehingga tidak ada yang hilang saat halaman dimuat ulang atau browser macet. Dokumen tidak pernah meninggalkan komputer Anda.',
     sections: { general: 'Umum', editing: 'Pengeditan', view: 'Tampilan', review: 'Peninjauan', collab: 'Kolaborasi', ai: 'AI', storage: 'Penyimpanan', shortcuts: 'Pintasan keyboard' },
+    searchPlaceholder: 'Cari pengaturan',
+    noMatches: 'Tidak ada pengaturan yang cocok',
     languageHint: 'Menu, dialog, dan pesan',
     dateFormat: 'Format tanggal dan waktu',
     dateFormatHint: 'Pada komentar, perubahan, dan versi yang disimpan',

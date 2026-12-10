@@ -40,6 +40,8 @@ const de: Messages = {
     documents: 'Automatisches Speichern',
     autosaveHint: 'Das Dokument wird beim Schreiben in diesem Browser gespeichert, sodass beim Neuladen oder bei einem Absturz nichts verloren geht. Es verlässt Ihren Computer nie.',
     sections: { general: 'Allgemein', editing: 'Bearbeiten', view: 'Ansicht', review: 'Überprüfen', collab: 'Zusammenarbeit', ai: 'KI', storage: 'Speichern', shortcuts: 'Tastenkürzel' },
+    searchPlaceholder: 'Einstellungen durchsuchen',
+    noMatches: 'Keine passenden Einstellungen',
     languageHint: 'Menüs, Dialoge und Meldungen',
     dateFormat: 'Datums- und Zeitformat',
     dateFormatHint: 'Bei Kommentaren, Änderungen und gesicherten Fassungen',

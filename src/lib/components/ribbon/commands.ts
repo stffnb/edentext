@@ -400,9 +400,9 @@ export function styleCommands(names: string[]): RibbonCommand[] {
 }
 
 // Case, accents and umlaut dots fold away, so "uber" finds "Über".
-const norm = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+export const norm = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
-function score(q: string, text: string): number {
+export function score(q: string, text: string): number {
   const s = norm(text);
   if (s.startsWith(q)) return 3;
   if (s.split(/[\s\-/()]+/).some((w) => w.startsWith(q))) return 2;

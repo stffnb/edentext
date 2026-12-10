@@ -9,7 +9,7 @@
   import { embedded } from '../embed/mode';
 
   const ISSUES_URL = 'https://github.com/stffnb/edentext/issues';
-  import { SHORTCUT_GROUPS, ownKeyLabel, rowCombo, shortcutLabel, type ShortcutRow } from './shortcutList';
+  import { SHORTCUT_GROUPS, ownKeyLabel, rowCombo, rowSetting, shortcutLabel, type ShortcutRow } from './shortcutList';
 
   // Settings' Keyboard shortcuts section (Ctrl+/, the command search): three tips, then
   // every key the app binds, by group. In edit mode a click on a row takes the next key
@@ -122,7 +122,7 @@
         <h3>{group.title(t())}</h3>
         <dl>
           {#each group.rows.filter((r) => !r.feature || featureOn(r.feature)) as row}
-            <div class="row" class:own={row.id && own(row.id)}>
+            <div class="row" class:own={row.id && own(row.id)} data-setting={rowSetting(row)}>
               <dt>{row.label(t())}</dt>
               <dd>
                 {#if editing && editable(row)}

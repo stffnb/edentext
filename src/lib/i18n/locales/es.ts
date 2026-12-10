@@ -40,6 +40,8 @@ const es: Messages = {
     documents: 'Autoguardado',
     autosaveHint: 'El documento se guarda en este navegador mientras escribe, así que no se pierde nada si la página se recarga o el navegador se cierra inesperadamente. Nunca sale de su equipo.',
     sections: { general: 'General', editing: 'Edición', view: 'Vista', review: 'Revisión', collab: 'Colaboración', ai: 'IA', storage: 'Almacenamiento', shortcuts: 'Atajos de teclado' },
+    searchPlaceholder: 'Buscar en la configuración',
+    noMatches: 'Ningún ajuste coincide',
     languageHint: 'Menús, cuadros de diálogo y mensajes',
     dateFormat: 'Formato de fecha y hora',
     dateFormatHint: 'En comentarios, cambios y versiones guardadas',

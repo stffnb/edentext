@@ -1,5 +1,5 @@
 <script module lang="ts">
-  export type Section = 'general' | 'editing' | 'view' | 'review' | 'collab' | 'ai' | 'storage' | 'shortcuts';
+  export type { Section } from './settingsIndex';
 </script>
 
 <script lang="ts">
@@ -35,6 +35,9 @@
   import { collabRelay, collabView, renameCollab } from '../collab/appSession.svelte';
   import Icon from './ribbon/Icon.svelte';
   import ShortcutsList from './ShortcutsList.svelte';
+  import SettingsSearch from './SettingsSearch.svelte';
+  import { SETTINGS, shortcutEntries, type Section, type SettingEntry } from './settingsIndex';
+  import { tick } from 'svelte';
   import type { ShortcutId } from '../editor/shortcuts';
   import Toggle from './Toggle.svelte';
   import CustomColorPanel from './CustomColorPanel.svelte';
@@ -110,6 +113,49 @@
   // Embedded, the host keeps the document, so the browser-storage choices say nothing true;
   // a host that switched the assistant off leaves nothing to set up, nor does a build without a relay.
   const shown = (id: Section) => !(id === 'storage' && embedded) && !(id === 'ai' && aiHostOff()) && !(id === 'collab' && !collabRelay());
+  // The rows the markup shows only under a condition, by their `data-setting`: the search
+  // offers a row only where it is there. The dom check compares each section with the index.
+  const AVAILABLE: Record<string, () => boolean> = {
+    iconColors: () => featureOn('iconAccents'),
+    chrome: () => import.meta.env.DEV,
+    grammarServer: () => featureOn('languageTool') && !hostGrammar().locked,
+    grammarServerAll: () => featureOn('languageTool') && !!grammarServer(),
+    dictation: () => !dictationHostOff(),
+    dictationService: () => !dictationHostOff() && dictationServices().length > 1,
+    dictationConsent: () => !dictationHostOff() && dictationService() === 'browser',
+    dictationServer: () => !dictationHostOff() && !hostDictation().locked,
+    dictationModel: () => !dictationHostOff() && dictationService() === 'own',
+    aiApiKey: () => !aiFromHost(),
+  };
+  let searchable = $derived(open ? [...SETTINGS, ...shortcutEntries()].filter((e) => shown(e.section) && (AVAILABLE[e.id]?.() ?? true)) : []);
+  let search = $state<SettingsSearch>();
+
+  // A picked hit: its section, the row scrolled to the middle and lit up briefly, then its
+  // first usable control focused (the row itself where it has none, a shortcut's row say).
+  async function reveal(e: SettingEntry) {
+    section = e.section;
+    await tick();
+    const row = dialogEl?.querySelector<HTMLElement>(`[data-setting="${CSS.escape(e.id)}"]`);
+    if (!row) return;
+    row.scrollIntoView({ block: 'center' });
+    row.classList.remove('setting-found');
+    void row.offsetWidth;
+    row.classList.add('setting-found');
+    setTimeout(() => row.classList.remove('setting-found'), 1600);
+    let target = row.querySelector<HTMLElement>('input:not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled)');
+    if (!target) {
+      row.tabIndex = -1;
+      target = row;
+    }
+    target.focus({ preventScroll: true });
+  }
+
+  // On a phone the sections are a row of tabs: the one shown scrolls into it.
+  $effect(() => {
+    void section;
+    if (open) tick().then(() => dialogEl?.querySelector('.nav-item.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+  });
+
   const THEMES: ThemeMode[] = ['light', 'dark', 'allBlack', 'auto'];
   const LEVELS: Retention[] = ['keep', 'closed', 'none'];
 
@@ -196,14 +242,14 @@
     const el = dialogEl;
     if (!el) return;
     // An embedding host may have set the accent since: the dialog stays mounted.
-    if (open && !el.open) { retention = loadRetention(); accent = loadAccent(); el.showModal(); }
+    if (open && !el.open) { retention = loadRetention(); accent = loadAccent(); el.showModal(); search?.reset(); }
     else if (!open && el.open) el.close();
   });
 </script>
 
 <!-- Where one kind's cards go, beside the page or in the pane. -->
-{#snippet placeRow(name: string, at: MarkupPlace, setAt: (p: MarkupPlace) => void)}
-  <div class="row stack">
+{#snippet placeRow(id: string, name: string, at: MarkupPlace, setAt: (p: MarkupPlace) => void)}
+  <div class="row stack" data-setting={id}>
     <div class="info"><div class="name">{name}</div><div class="desc">{t().settings.placeHint}</div></div>
     <div class="segmented two" role="radiogroup" aria-label={name}>
       {#each MARKUP_PLACES as p (p)}
@@ -227,34 +273,37 @@
     <Icon name="close" size={16} />
   </button>
   <div class="shell">
-    <nav aria-label={t().settings.title}>
+    <div class="side">
       <h2>{t().settings.title}</h2>
-      {#each SECTIONS.filter((s) => shown(s.id)) as s (s.id)}
-        <button class="nav-item" class:active={section === s.id} aria-current={section === s.id} onclick={() => (section = s.id)}>
-          <Icon name={s.icon} size={16} />
-          <span>{t().settings.sections[s.id]}</span>
-        </button>
-      {/each}
-    </nav>
+      <SettingsSearch bind:this={search} entries={searchable} onPick={reveal} />
+      <nav aria-label={t().settings.title}>
+        {#each SECTIONS.filter((s) => shown(s.id)) as s (s.id)}
+          <button class="nav-item" class:active={section === s.id} aria-current={section === s.id} onclick={() => (section = s.id)}>
+            <Icon name={s.icon} size={16} />
+            <span>{t().settings.sections[s.id]}</span>
+          </button>
+        {/each}
+      </nav>
+    </div>
 
     <div class="pane">
       <h3>{t().settings.sections[section]}</h3>
       <div class="scroll">
 
         {#if section === 'general'}
-          <div class="row">
+          <div class="row" data-setting="language">
             <div class="info"><div class="name">{t().appearance.language}</div><div class="desc">{t().settings.languageHint}</div></div>
             <select value={locale()} onchange={(e) => isLocale(e.currentTarget.value) && setLocale(e.currentTarget.value)}>
               {#each LOCALES as l (l)}<option value={l}>{LOCALE_LABELS[l]}</option>{/each}
             </select>
           </div>
-          <div class="row">
+          <div class="row" data-setting="dateFormat">
             <div class="info"><div class="name">{t().settings.dateFormat}</div><div class="desc">{t().settings.dateFormatHint}</div></div>
             <select value={dateFormat()} onchange={(e) => setDateFormat(e.currentTarget.value as DateFormat)}>
               {#each DATE_FORMATS as f (f)}<option value={f}>{dateFormatLabel(f)}</option>{/each}
             </select>
           </div>
-          <div class="row stack">
+          <div class="row stack" data-setting="theme">
             <div class="info"><div class="name">{t().appearance.title}</div><div class="desc">{t().settings.themeHint}</div></div>
             <div class="segmented" role="radiogroup" aria-label={t().appearance.title}>
               {#each THEMES as m (m)}
@@ -264,7 +313,7 @@
               {/each}
             </div>
           </div>
-          <div class="row">
+          <div class="row" data-setting="accent">
             <div class="info"><div class="name">{t().settings.accent}</div><div class="desc">{t().settings.accentHint}</div></div>
             <div class="accents" role="radiogroup" aria-label={t().settings.accent}>
               {#each ACCENTS as a (a)}
@@ -285,7 +334,7 @@
             {/if}
           </div>
           {#if featureOn('iconAccents')}
-          <div class="row stack">
+          <div class="row stack" data-setting="iconColors">
             <div class="info"><div class="name">{t().settings.iconColors}</div><div class="desc">{t().settings.iconColorsHint}</div></div>
             <div class="segmented three" role="radiogroup" aria-label={t().settings.iconColors}>
               {#each ICON_COLOR_MODES as m (m)}
@@ -296,7 +345,7 @@
             </div>
           </div>
           {/if}
-          <div class="row">
+          <div class="row" data-setting="uiScale">
             <div class="info"><div class="name">{t().settings.uiScale}</div><div class="desc">{t().settings.uiScaleHint}</div></div>
             <select value={uiScale()} onchange={(e) => setUiScale(Number(e.currentTarget.value))}>
               {#each UI_SCALES as s (s)}<option value={s}>{new Intl.NumberFormat(localeTag(locale()), { style: 'percent' }).format(s)}</option>{/each}
@@ -304,7 +353,7 @@
           </div>
           <!-- The modern chrome is still a beta, so only a development build offers the choice. -->
           {#if import.meta.env.DEV}
-            <div class="row stack">
+            <div class="row stack" data-setting="chrome">
               <div class="info"><div class="name">{t().ribbon.chrome.title}</div></div>
               <div class="segmented two" role="radiogroup" aria-label={t().ribbon.chrome.title}>
                 {#each (['ribbon', 'modern'] as const) as c (c)}
@@ -317,7 +366,7 @@
           {/if}
 
         {:else if section === 'editing'}
-          <div class="row">
+          <div class="row" data-setting="wordCompletion">
             <div class="info">
               <div class="name">{t().wordCompletion.enabled}</div>
               <div class="desc">{volatile ? t().wordCompletion.offUnstored : t().wordCompletion.hint}</div>
@@ -325,21 +374,21 @@
             <Toggle label={t().wordCompletion.enabled} checked={wc.enabled && !volatile} disabled={volatile}
               onchange={(on) => setWordCompletion({ ...wc, enabled: on })} />
           </div>
-          <div class="row sub" class:dim={!wc.enabled || volatile}>
+          <div class="row sub" data-setting="wordSpace" class:dim={!wc.enabled || volatile}>
             <div class="info"><div class="name">{t().wordCompletion.appendSpace}</div><div class="desc">{t().wordCompletion.appendSpaceHint}</div></div>
             <Toggle label={t().wordCompletion.appendSpace} checked={wc.appendSpace} disabled={!wc.enabled || volatile}
               onchange={(on) => setWordCompletion({ ...wc, appendSpace: on })} />
           </div>
-          <div class="row sub" class:dim={!wc.enabled || volatile}>
+          <div class="row sub" data-setting="wordLength" class:dim={!wc.enabled || volatile}>
             <div class="info"><div class="name">{t().wordCompletion.minLength}</div><div class="desc">{t().wordCompletion.minLengthHint}</div></div>
             <input class="num" type="number" min="5" max="20" value={wc.minLength} disabled={!wc.enabled || volatile}
               onchange={(e) => setWordCompletion({ ...wc, minLength: Math.min(20, Math.max(5, Number(e.currentTarget.value) || wc.minLength)) })} />
           </div>
-          <div class="row sub">
+          <div class="row sub" data-setting="wordClear">
             <div class="info"><div class="name">{t().wordCompletion.clear}</div><div class="desc">{t().wordCompletion.collected(wc.words.length)}</div></div>
             <button class="btn" disabled={!wc.words.length} onclick={() => setWordCompletion({ ...wc, words: [] })}>{t().browserDocs.delete}</button>
           </div>
-          <div class="row">
+          <div class="row" data-setting="spellLanguage">
             <div class="info"><div class="name">{t().spellPicker.label}</div><div class="desc">{t().settings.spellLanguageHint}</div></div>
             <!-- Sets only the document's default; paragraphs and runs with their own language keep it. -->
             <select value={documentLanguage} onchange={(e) => onLanguage(e.currentTarget.value)}>
@@ -347,36 +396,36 @@
               <option value={NO_LANGUAGE}>{t().spellPicker.noSpellCheck}</option>
             </select>
           </div>
-          <div class="row">
+          <div class="row" data-setting="autoLanguage">
             <div class="info"><div class="name">{t().spellPicker.autoDetect}</div><div class="desc">{t().spellPicker.autoDetectHint}</div></div>
             <Toggle label={t().spellPicker.autoDetect} checked={autoLanguage()} onchange={setAutoLanguage} />
           </div>
           {@const grammarHost = hostGrammar()}
           {@const grammarRemote = grammarServer()}
-          <div class="row">
+          <div class="row" data-setting="grammar">
             <div class="info"><div class="name">{t().settings.grammar}</div><div class="desc">{t().grammar.hint}{grammarRemote ? '' : ` ${t().grammar.unavailable}`}</div></div>
             <Toggle label={t().settings.grammar} checked={grammarEnabled()} onchange={setGrammarEnabled} />
           </div>
           <!-- A LanguageTool server for the other languages: the installation's, else one the user enters. -->
           {#if featureOn('languageTool')}
           {#if grammarHost.server && (grammarHost.locked || !grammarServerSettings().server)}
-            <div class="row sub">
+            <div class="row sub" data-status>
               <div class="info"><div class="name">{t().grammar.server}</div><div class="desc">{t().grammar.fromHost(grammarHost.server, !!grammarHost.locked)}</div></div>
             </div>
           {/if}
           {#if !grammarHost.locked}
-            <div class="row sub">
+            <div class="row sub" data-setting="grammarServer">
               <div class="info"><div class="name">{t().grammar.server}</div><div class="desc">{t().grammar.serverHint}</div></div>
               <input class="field" type="url" spellcheck="false" value={grammarServerSettings().server} placeholder="http://localhost:8081" aria-label={t().grammar.server}
                 onchange={(e) => setGrammarServer({ server: e.currentTarget.value })} />
             </div>
           {/if}
           {#if grammarRemote}
-            <div class="row sub">
+            <div class="row sub" data-setting="grammarServerAll">
               <div class="info"><div class="name">{t().grammar.serverAll}</div><div class="desc">{t().grammar.serverAllHint}</div></div>
               <Toggle label={t().grammar.serverAll} checked={grammarServerSettings().all} onchange={(on) => setGrammarServer({ all: on })} />
             </div>
-            <div class="row sub">
+            <div class="row sub" data-status>
               <div class="info"><div class="desc" role="note">{t().grammar.serverNotice(grammarServerHost())}</div></div>
             </div>
           {/if}
@@ -387,12 +436,12 @@
           {@const server = dictationServer()}
           {@const locked = !!hostDictation().locked}
           {@const off = !dictationSettings().enabled}
-          <div class="row" id="settings-dictation">
+          <div class="row" data-setting="dictation" id="settings-dictation">
             <div class="info"><div class="name">{t().dictation.enable}</div><div class="desc">{dictationSupported() ? t().dictation.enableHint : `${t().dictation.unsupported(inDesktopApp)}${locked ? '' : `. ${t().dictation.unsupportedServer}`}`}</div></div>
             <Toggle label={t().dictation.enable} checked={dictationSettings().enabled} onchange={(on) => setDictation({ enabled: on })} />
           </div>
           {#if offered.length > 1}
-            <div class="row sub" class:dim={off}>
+            <div class="row sub" data-setting="dictationService" class:dim={off}>
               <div class="info"><div class="name">{t().dictation.service}</div><div class="desc">{t().dictation.serviceHint}</div></div>
               <select value={service} disabled={off} onchange={(e) => { setDictation({ service: e.currentTarget.value as DictationService }); speechTest = null; }}>
                 {#each offered as s (s)}<option value={s}>{t().dictation.services[s]}</option>{/each}
@@ -400,32 +449,32 @@
             </div>
           {/if}
           {#if service === 'browser'}
-            <div class="row sub" class:dim={off}>
+            <div class="row sub" data-setting="dictationConsent" class:dim={off}>
               <div class="info"><div class="name">{t().dictation.consent}</div><div class="desc">{t().dictation.consentHint}</div></div>
               <Toggle label={t().dictation.consent} checked={dictationSettings().consent} disabled={off} onchange={(on) => setDictation({ consent: on })} />
             </div>
           {/if}
           {#if service === 'installation' && server}
-            <div class="row sub" class:dim={off}>
+            <div class="row sub" data-status class:dim={off}>
               <div class="info"><div class="name">{t().dictation.fromHost}</div><div class="desc">{t().dictation.fromHostHint(server.model, locked)}</div></div>
             </div>
           {/if}
           {#if !locked}
-            <div class="row sub" class:dim={off}>
+            <div class="row sub" data-setting="dictationServer" class:dim={off}>
               <div class="info"><div class="name">{t().dictation.server}</div><div class="desc">{t().dictation.serverHint}</div></div>
               <input class="field" type="url" spellcheck="false" value={dictationSettings().server} disabled={off} placeholder="http://localhost:8000"
                 onchange={(e) => { const v = e.currentTarget.value.trim(); setDictation({ server: v, service: v ? 'own' : '' }); speechTest = null; }} />
             </div>
           {/if}
           {#if service === 'own'}
-            <div class="row sub" class:dim={off}>
+            <div class="row sub" data-setting="dictationModel" class:dim={off}>
               <div class="info"><div class="name">{t().dictation.serverModel}</div><div class="desc">{t().dictation.serverModelHint}</div></div>
               <input class="field" type="text" dir="ltr" spellcheck="false" value={dictationSettings().model} disabled={off}
                 onchange={(e) => { setDictation({ model: e.currentTarget.value.trim() }); speechTest = null; }} />
             </div>
           {/if}
           {#if server}
-            <div class="row sub" class:dim={off}>
+            <div class="row sub" data-status class:dim={off}>
               <div class="info">
                 <div class="desc" class:ok={speechTest?.ok} role="status">{speechTest?.text ?? ''}</div>
               </div>
@@ -433,7 +482,7 @@
             </div>
           {/if}
           {/if}
-          <div class="row">
+          <div class="row" data-setting="defaultFont">
             <div class="info"><div class="name">{t().settings.defaultFont}</div><div class="desc">{t().settings.defaultFontHint}</div></div>
             <div class="pair">
               <input class="field short" type="text" dir="ltr" spellcheck="false" list="settings-default-fonts" placeholder="Liberation Serif"
@@ -447,91 +496,91 @@
                 onchange={(e) => setDefaultFont({ ...defaultFont(), fontSizePt: Number(e.currentTarget.value) || undefined })} />
             </div>
           </div>
-          <div class="row">
+          <div class="row" data-setting="numberRecognition">
             <div class="info"><div class="name">{t().table.numberRecognition}</div><div class="desc">{t().table.numberRecognitionHint}</div></div>
             <Toggle label={t().table.numberRecognition} checked={numberRecognition()} onchange={setNumberRecognition} />
           </div>
-          <div class="row">
+          <div class="row" data-setting="autoCorrect">
             <div class="info"><div class="name">{t().ribbon.autoCorrect}</div><div class="desc">{t().settings.autoCorrectHint}</div></div>
             <button class="btn" onclick={() => { open = false; onAutoCorrect(); }}>{t().settings.open}</button>
           </div>
 
         {:else if section === 'view'}
-          <div class="row">
+          <div class="row" data-setting="ruler">
             <div class="info"><div class="name">{t().ruler.show}</div><div class="desc">{t().settings.rulerHint}</div></div>
             <Toggle label={t().ruler.show} checked={showRuler} onchange={(on) => (showRuler = on)} />
           </div>
-          <div class="row">
+          <div class="row" data-setting="lengthUnit">
             <div class="info"><div class="name">{t().ruler.unit}</div><div class="desc">{t().ruler.unitHint}</div></div>
             <select value={lengthUnit()} aria-label={t().ruler.unit} onchange={(e) => setLengthUnit(e.currentTarget.value as LengthUnit)}>
               {#each LENGTH_UNITS as u (u)}<option value={u}>{t().ruler.unitNames[u]}</option>{/each}
             </select>
           </div>
-          <div class="row">
+          <div class="row" data-setting="formattingMarks">
             <div class="info"><div class="name">{t().toolbarExpanded.formattingMarks}</div><div class="desc">{t().settings.formattingMarksHint}</div></div>
             <Toggle label={t().toolbarExpanded.formattingMarks} checked={showFormattingMarks} onchange={(on) => (showFormattingMarks = on)} />
           </div>
-          <div class="row">
+          <div class="row" data-setting="fieldShading">
             <div class="info"><div class="name">{t().view.fieldShadings}</div><div class="desc">{t().view.fieldShadingsTitle}</div></div>
             <Toggle label={t().view.fieldShadings} checked={showFieldShading} onchange={(on) => (showFieldShading = on)} />
           </div>
-          <div class="row">
+          <div class="row" data-setting="pageLabels">
             <div class="info"><div class="name">{t().settings.pageLabels}</div><div class="desc">{t().settings.pageLabelsHint}</div></div>
             <Toggle label={t().settings.pageLabels} checked={showPageLabels} onchange={(on) => (showPageLabels = on)} />
           </div>
 
         {:else if section === 'review'}
-          <div class="row">
+          <div class="row" data-setting="userName">
             <div class="info"><div class="name">{t().settings.userName}</div><div class="desc">{t().settings.userNameHint}</div></div>
             <input class="field" type="text" autocomplete="name" spellcheck="false" aria-label={t().settings.userName} bind:value={nameField} oninput={() => setUserName(nameField)}
               onchange={() => collabView() && renameCollab(nameField)} />
           </div>
           <!-- The Review tab's show buttons and their carets, as settings; the same store. -->
-          <div class="row">
+          <div class="row" data-setting="showComments">
             <div class="info"><div class="name">{t().comments.showPane}</div><div class="desc">{t().settings.commentsHint}</div></div>
             <Toggle label={t().comments.showPane} checked={showComments()} onchange={setShowComments} />
           </div>
-          {@render placeRow(t().settings.commentPlace, commentPlace(), setCommentPlace)}
-          <div class="row">
+          {@render placeRow('commentPlace', t().settings.commentPlace, commentPlace(), setCommentPlace)}
+          <div class="row" data-setting="showResolved">
             <div class="info"><div class="name">{t().comments.showResolved}</div><div class="desc">{t().settings.resolvedHint}</div></div>
             <Toggle label={t().comments.showResolved} checked={showResolved()} onchange={setShowResolved} />
           </div>
-          <div class="row">
+          <div class="row" data-setting="showChanges">
             <div class="info"><div class="name">{t().revisions.showPane}</div><div class="desc">{t().settings.changesHint}</div></div>
             <Toggle label={t().revisions.showPane} checked={showChanges()} onchange={setShowChanges} />
           </div>
-          {@render placeRow(t().settings.changePlace, changePlace(), setChangePlace)}
+          {@render placeRow('changePlace', t().settings.changePlace, changePlace(), setChangePlace)}
 
         {:else if section === 'collab' && shown('collab')}
-          <div class="row">
+          <div class="row" data-setting="collabOffer">
             <div class="info"><div class="name">{t().settings.collabOffer}</div><div class="desc">{t().settings.collabOfferHint}</div></div>
             <Toggle label={t().settings.collabOffer} checked={cs.offer} onchange={(on) => { setCollabSettings({ offer: on }); if (!on) onCollabOff?.(); }} />
           </div>
-          <div class="row sub" class:dim={!cs.offer}>
+          <div class="row sub" data-setting="chatPreviews" class:dim={!cs.offer}>
             <div class="info"><div class="name">{t().settings.chatPreviews}</div><div class="desc">{t().settings.chatPreviewsHint}</div></div>
             <select value={cs.previews} disabled={!cs.offer} onchange={(e) => setCollabSettings({ previews: e.currentTarget.value as ChatPreviews })}>
               {#each CHAT_PREVIEWS as p (p)}<option value={p}>{t().settings.chatPreviewsOption[p]}</option>{/each}
             </select>
           </div>
-          <div class="row sub" class:dim={!cs.offer}>
+          <div class="row sub" data-setting="titleCount" class:dim={!cs.offer}>
             <div class="info"><div class="name">{t().settings.titleCount}</div><div class="desc">{t().settings.titleCountHint}</div></div>
             <Toggle label={t().settings.titleCount} checked={cs.titleCount} disabled={!cs.offer} onchange={(on) => setCollabSettings({ titleCount: on })} />
           </div>
-          <div class="row sub" class:dim={!cs.offer}>
+          <div class="row sub" data-setting="chatOnJoin" class:dim={!cs.offer}>
             <div class="info"><div class="name">{t().settings.chatOnJoin}</div><div class="desc">{t().settings.chatOnJoinHint}</div></div>
             <Toggle label={t().settings.chatOnJoin} checked={cs.chatOnJoin} disabled={!cs.offer} onchange={(on) => setCollabSettings({ chatOnJoin: on })} />
           </div>
-          <div class="row sub" class:dim={!cs.offer}>
+          <div class="row sub" data-setting="arrivals" class:dim={!cs.offer}>
             <div class="info"><div class="name">{t().settings.arrivals}</div><div class="desc">{t().settings.arrivalsHint}</div></div>
             <Toggle label={t().settings.arrivals} checked={cs.arrivals} disabled={!cs.offer} onchange={(on) => setCollabSettings({ arrivals: on })} />
           </div>
 
         {:else if section === 'ai' && shown('ai')}
-          <div class="row">
+          <div class="row" data-setting="aiEnable">
             <div class="info"><div class="name">{t().ai.enable}</div><div class="desc">{t().ai.enableHint}</div></div>
             <Toggle label={t().ai.enable} checked={ai.enabled} onchange={(on) => setAi({ enabled: on })} />
           </div>
-          <div class="row sub" class:dim={!ai.enabled}>
+          <div class="row sub" data-setting="aiSide" class:dim={!ai.enabled}>
             <div class="info"><div class="name">{t().ai.side}</div><div class="desc">{t().ai.sideHint}</div></div>
             <select value={dockSide(ai.side)} disabled={!ai.enabled} onchange={(e) => setAi({ side: e.currentTarget.value === 'left' ? 'left' : 'right' })}>
               <option value="right">{t().ai.sideRight}</option>
@@ -539,11 +588,11 @@
             </select>
           </div>
           {#if aiHost}
-            <div class="row sub" class:dim={!ai.enabled}>
+            <div class="row sub" data-status class:dim={!ai.enabled}>
               <div class="info"><div class="name">{t().ai.fromHost}</div><div class="desc">{t().ai.fromHostHint(aiUse.model, aiUse.endpoint, aiLocked)}</div></div>
             </div>
           {/if}
-          <div class="row sub" class:dim={!ai.enabled}>
+          <div class="row sub" data-setting="aiProvider" class:dim={!ai.enabled}>
             <div class="info"><div class="name">{t().ai.provider}</div><div class="desc">{t().ai.providerHint}</div></div>
             <select value={aiHost ? 'host' : presetOf(ai)} disabled={!ai.enabled || aiLocked} onchange={(e) => pickPreset(e.currentTarget.value)}>
               {#if hostAi().endpoint || aiLocked}<option value="host">{t().ai.hostPreset}</option>{/if}
@@ -551,35 +600,35 @@
               <option value="custom">{t().ai.custom}</option>
             </select>
           </div>
-          <div class="row sub" class:dim={!ai.enabled}>
+          <div class="row sub" data-setting="aiEndpoint" class:dim={!ai.enabled}>
             <div class="info"><div class="name">{t().ai.endpoint}</div><div class="desc">{plainHttpEndpoint(aiUse.endpoint) ? t().ai.endpointPlain : t().ai.endpointHint}</div></div>
             <input class="field" type="url" spellcheck="false" value={aiLocked ? aiUse.endpoint : ai.endpoint} disabled={!ai.enabled || aiLocked}
               placeholder={hostAi().endpoint || 'https://…/v1'} onchange={(e) => { setAi({ endpoint: e.currentTarget.value.trim() }); aiTest = null; }} />
           </div>
-          <div class="row sub" class:dim={!ai.enabled}>
+          <div class="row sub" data-setting="aiModel" class:dim={!ai.enabled}>
             <div class="info"><div class="name">{t().ai.model}</div><div class="desc">{t().ai.modelHint}</div></div>
             <input class="field" type="text" dir="ltr" spellcheck="false" value={aiLocked ? aiUse.model : ai.model} disabled={!ai.enabled || aiLocked}
               placeholder={aiHost ? hostAi().model ?? '' : ''} onchange={(e) => { setAi({ model: e.currentTarget.value.trim() }); aiTest = null; }} />
           </div>
-          <div class="row sub" class:dim={!ai.enabled}>
+          <div class="row sub" data-setting="aiContext" class:dim={!ai.enabled}>
             <div class="info"><div class="name">{t().ai.contextSize}</div><div class="desc">{t().ai.contextSizeHint}</div></div>
             <input class="field short" type="number" min="2048" step="1024" value={aiUse.contextTokens} disabled={!ai.enabled || aiLocked}
               onchange={(e) => { const n = Math.round(Number(e.currentTarget.value)); setAi({ contextTokens: n >= 2048 ? n : DEFAULT_CONTEXT_TOKENS }); }} />
           </div>
           {#if !aiHost}
-            <div class="row sub" class:dim={!ai.enabled}>
+            <div class="row sub" data-setting="aiApiKey" class:dim={!ai.enabled}>
               <div class="info"><div class="name">{t().ai.apiKey}</div><div class="desc">{t().ai.apiKeyHint}</div></div>
               <input class="field" type="password" autocomplete="off" spellcheck="false" value={ai.apiKey} disabled={!ai.enabled}
                 onchange={(e) => { setAi({ apiKey: e.currentTarget.value.trim() }); aiTest = null; }} />
             </div>
           {/if}
-          <div class="row sub" class:dim={!ai.enabled}>
+          <div class="row sub" data-status class:dim={!ai.enabled}>
             <div class="info">
               <div class="desc" class:ok={aiTest?.ok} role="status">{aiTest?.text ?? ''}</div>
             </div>
             <button class="btn" disabled={!ai.enabled || aiTest?.busy} onclick={testAi}>{t().ai.test}</button>
           </div>
-          <div class="row stack sub" class:dim={!ai.enabled}>
+          <div class="row stack sub" data-setting="aiCommands" class:dim={!ai.enabled}>
             <div class="info"><div class="name">{t().ai.customCommands}</div><div class="desc">{t().ai.customCommandsHint}</div></div>
             {#each ai.commands as c, i (i)}
               {@const name = commandName(c.name)}
@@ -601,7 +650,7 @@
           {#if open}<ShortcutsList bind:capturing />{/if}
 
         {:else if shown('storage')}
-          <div class="row stack">
+          <div class="row stack" data-setting="documents">
             <div class="info"><div class="name">{t().settings.documents}</div><div class="desc">{t().settings.autosaveHint}</div></div>
             <div class="choices" role="radiogroup" aria-label={t().settings.documents}>
               {#each LEVELS as level (level)}
@@ -614,7 +663,7 @@
             <div class="desc">{t().settings.protectedHint}</div>
             {#if (retention === 'none') !== volatile}<div class="notice">{t().settings.restartNeeded}</div>{/if}
           </div>
-          <div class="row">
+          <div class="row" data-setting="recentFiles">
             <div class="info"><div class="name">{t().app.recentFiles}</div><div class="desc">{t().settings.recentFilesHint}</div></div>
             <button class="btn" disabled={!recentCount} onclick={onClearRecent}>{t().app.clearRecentFiles}</button>
           </div>
@@ -625,6 +674,9 @@
 </dialog>
 
 <style>
+  /* A row the search picked lights up and fades. */
+  :global(.setting-found) { animation: setting-found 1.6s ease-out; }
+  @keyframes -global-setting-found { from, 30% { background: var(--w-accent-soft); } to { background: transparent; } }
   dialog {
     overflow: hidden;
     font-size: 0.85rem;
@@ -636,17 +688,18 @@
     height: min(560px, calc(100vh / var(--zoomed, 1) - 64px));
   }
 
-  nav {
+  .side {
     flex: none;
     width: 190px;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 10px;
     padding: 18px 10px;
     background: var(--w-hover);
     border-inline-end: 1px solid var(--w-border);
   }
-  h2 { font-size: 1rem; padding: 0 10px 12px; }
+  nav { display: flex; flex-direction: column; gap: 2px; }
+  h2 { font-size: 1rem; padding: 0 10px 2px; }
   .nav-item {
     display: flex;
     align-items: center;
@@ -667,6 +720,7 @@
   .pane {
     flex: 1;
     min-width: 0;
+    min-height: 0;
     display: flex;
     flex-direction: column;
   }
@@ -807,7 +861,9 @@
   /* A phone: the side bar becomes a row of tabs above the pane. */
   @media (max-width: 600px) {
     .shell { flex-direction: column; }
-    nav { width: auto; flex-direction: row; overflow-x: auto; padding: 10px; margin-inline-end: 48px; border-inline-end: 0; border-bottom: 1px solid var(--w-border); }
+    .side { width: auto; padding: 10px; border-inline-end: 0; border-bottom: 1px solid var(--w-border); }
+    .side > :global(.search) { margin-inline-end: 40px; }
+    nav { flex-direction: row; overflow-x: auto; }
     h2 { display: none; }
     .nav-item { flex: none; }
     .scroll { padding: 0 16px 20px; }

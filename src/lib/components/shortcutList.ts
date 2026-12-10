@@ -122,6 +122,8 @@ export const RUN_SHORTCUT_EVENT = 'odf-run-shortcut';
 export const runShortcut = (id: ShortcutId) => window.dispatchEvent(new CustomEvent(RUN_SHORTCUT_EVENT, { detail: id }));
 
 export const rowCombo = (row: ShortcutRow): string => row.combo ?? shortcut(row.id!);
+/** A row's name in Settings' search and on its element (`data-setting`): unique, as no two rows share a key. */
+export const rowSetting = (row: ShortcutRow): string => `key-${row.id ?? row.combo}`;
 
 const ROWS = SHORTCUT_GROUPS.flatMap((g) => g.rows);
 export const shortcutLabel = (id: ShortcutId, m: Messages): string => ROWS.find((r) => r.id === id)?.label(m) ?? id;
