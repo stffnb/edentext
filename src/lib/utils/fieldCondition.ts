@@ -233,7 +233,7 @@ function wordTokens(code: string): WTok[] | null {
 
 /** The variable a DOCVARIABLE instruction reads, else null. */
 export function docVariableOf(instr: string): string | null {
-  const m = /^\s*DOCVARIABLE\s+(?:"((?:[^"\\]|\\.)*)"|([^\s\\"]+))\s*((?:\\[*@#]\s*(?:"[^"]*"|\S+)\s*)*)$/i.exec(instr);
+  const m = /^\s*DOCVARIABLE\s+(?:"((?:[^"\\]|\\.)*)"|([^\s\\"]+))\s*((?:\\[*@#]\s*(?:"[^"]*"|[^\s\\"][^\s\\]*)\s*)*)$/i.exec(instr);
   return m ? (m[1] ?? m[2]).replace(/\\"/g, '"') : null;
 }
 

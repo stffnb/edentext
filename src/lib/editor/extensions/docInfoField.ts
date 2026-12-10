@@ -86,7 +86,7 @@ export function docInfoAsForeign(node: { attrs?: Record<string, unknown>; marks?
 // A DOCX instruction or ODF element that is one of these fields, else null. A DOCX field
 // setting a new value (TITLE "x") or a full path (FILENAME \p) stays a foreign field.
 export function docInfoOfDocx(instr: string): DocInfoKind | null {
-  const m = /^\s*([A-Z]+)\s*((?:\\\*\s*\S+\s*)*)$/i.exec(instr);
+  const m = /^\s*([A-Z]+)\s*((?:\\\*\s*[^\s\\]+\s*)*)$/i.exec(instr);
   if (!m) return null;
   const kind = DOC_INFO_KINDS.find((k) => DOCX_INSTR[k] === m[1].toUpperCase());
   return kind ?? null;

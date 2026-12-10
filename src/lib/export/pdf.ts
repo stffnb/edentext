@@ -1217,7 +1217,7 @@ function printHtml(opts: PrintPdfOptions): { html: string; title: string } {
   const css = printCss(o, review, host);
 
   // The print engine writes the page title as the PDF's and tags the text in the page's language.
-  const lang = opts.info?.lang ? ` lang="${esc(opts.info.lang)}"` : '';
+  const lang = opts.info?.lang ? ` lang="${esc(opts.info.lang).replace(/"/g, '&quot;')}"` : '';
   const html =
     `<!doctype html><html data-theme="light"${lang}><head><meta charset="utf-8"><title>${esc(opts.info?.title?.trim() || title)}</title>` +
     `<style>${globalCss}\n${editorCss}\n${css}</style></head>` +
