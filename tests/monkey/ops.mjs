@@ -94,6 +94,14 @@ export const OPS_TABLE = [
     { cmd: 'setColumns', args: [int(r, 2, 3)] }, { cmd: 'setColumnGap', args: [pick(r, [0.5, 1.5])] },
   ])],
   [3, (r) => ({ cmd: pick(r, ['undo', 'redo']) })],
+  // Document assembly: merge fields and their preview, user variables, conditional text, a
+  // paragraph a condition hides, a cover page in, replaced and out.
+  [4, (r) => pick(r, [
+    { cmd: 'insertMergeField', args: [pick(r, ['Name', 'City'])] }, { cmd: 'insertVariableField', args: ['firma'] },
+    { cmd: 'insertConditionalText', args: [{ condition: pick(r, ['firma == "ACME"', 'n > 2']), then: 'ja', else: 'nein' }] },
+    { cmd: 'setHiddenParagraph', args: [pick(r, ['n > 2', null])] }, { fn: 'variables', args: [int(r, 0, 5)] },
+    { fn: 'mergePreview', args: [int(r, -1, 2)] }, { fn: 'cover', args: [pick(r, ['classic', 'sidebar', 'minimal', null])] },
+  ])],
 ];
 // One op, drawn by weight; the monkey run and the collaboration soak both draw here.
 export const drawOp = (r, size) => {
@@ -119,6 +127,17 @@ export function monkeyOn(page) {
       repeat: async (ed) => (await import('/src/lib/editor/repeat.ts')).repeatLast(ed),
       selectFrame: async (ed, dir) => (await import('/src/lib/editor/frameSelect.ts')).selectFrame(ed, dir),
       repeatHeader: async (ed) => (await import('/src/lib/components/tableCells.ts')).toggleRepeatHeader(ed.chain(), ed.state).run(),
+      variables: async (ed, n) => (await import('/src/lib/editor/extensions/userFields.ts')).setVariables([{ name: 'firma', value: n % 2 ? 'ACME' : 'X & <Y>' }, { name: 'n', value: String(n) }], ed) ?? true,
+      mergePreview: async (ed, at) => {
+        const mm = await import('/src/lib/storage/mailMerge.svelte.ts');
+        if (!mm.mailMerge.source) mm.setMergeSource({ name: 'src', fields: ['Name', 'City'], records: [{ Name: 'Ada', City: 'Köln\nOst' }, { Name: 'Zoë', City: '' }] }, ed);
+        if (at < 0) mm.setMergePreview(!mm.mailMerge.preview, ed); else mm.goToRecord(at, ed);
+        return true;
+      },
+      cover: async (ed, design) => {
+        const c = await import('/src/lib/editor/coverPage.ts');
+        return design ? c.insertCoverPage(ed, design) : c.removeCoverPage(ed);
+      },
       caption: (ed) => ed.commands.insertCaption({ category: 'figure', label: 'Figure', separator: ': ', text: 'cap', above: false }),
       comments: (ed, how) => {
         const ids = [];
