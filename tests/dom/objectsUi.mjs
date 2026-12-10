@@ -138,4 +138,64 @@ export async function objectsUi(page, check, MOD) {
     await quiet(300);
     await page.keyboard.press('Escape');
   }, async () => (await nodes('table')).length === 1);
+
+  // The pencil's line down a drawn cell splits it in two, and the eraser on that line
+  // merges them again; each one step.
+  await load({ type: 'doc', content: [{ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [para('cell')] }] }] }, para('After')] });
+  const cellBox = async () => page.locator('.tiptap td').first().boundingBox();
+  const cells = async () => page.locator('.tiptap td').count();
+  const pointer = async (cmd) => {
+    await tab('Insert');
+    await page.locator('[data-cmd="table"] button').first().click();
+    await page.locator(`button[data-cmd="${cmd}"]`).click();
+    await quiet(100);
+  };
+  let cell = await cellBox();
+  await oneStep('Draw Table: a line down a cell', async () => {
+    await pointer('drawTable');
+    await page.mouse.move(cell.x + cell.width / 2, cell.y + 3);
+    await page.mouse.down();
+    await page.mouse.move(cell.x + cell.width / 2, cell.y + cell.height - 3, { steps: 4 });
+    await page.mouse.up();
+    await quiet(300);
+    await page.keyboard.press('Escape');
+  }, async () => (await cells()) === 2);
+  if ((await cells()) === 2) {
+    const right = await page.locator('.tiptap td').nth(1).boundingBox();
+    await oneStep('Eraser on the line between two cells', async () => {
+      await pointer('tableEraser');
+      await page.mouse.click(right.x + 1, right.y + right.height / 2);
+      await quiet(300);
+      await page.keyboard.press('Escape');
+    }, async () => (await cells()) === 1);
+  }
+
+  // With the flags off the entry points are gone, and a document holding the objects
+  // still opens and saves them as they are.
+  await page.evaluate(() => localStorage.setItem('edentext-features', ''));
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('.tiptap', { timeout: 15_000 });
+  const chartJson = { kind: 'pie', stacked: false, title: 'P', legend: true, categories: ['a'], series: [{ name: 's', color: '#4472C4', values: [1] }] };
+  const held = { type: 'doc', content: [{ type: 'paragraph', content: [
+    { type: 'image', attrs: { src: PNG, width: 120, height: 80, alt: 'P', chart: chartJson } },
+    { type: 'textBox', attrs: { width: 200, height: 60, textWarp: 'textArchUp' }, content: [para('Arch')] },
+    { type: 'frameGroup', attrs: { width: 200, height: 100 }, content: [
+      { type: 'image', attrs: { src: PNG, width: 80, height: 60, wrap: 'through', inFront: true, wrapOffset: 0, wrapOffsetY: 0 } },
+      { type: 'image', attrs: { src: PNG, width: 80, height: 60, wrap: 'through', inFront: true, wrapOffset: 3, wrapOffsetY: 1 } }] }] }] };
+  await load(held);
+  const hidden = [];
+  for (const t of ['Insert', 'Layout']) {
+    await tab(t);
+    for (const cmd of ['chart', 'shapes', 'wordArt', 'alignObjects', 'groupObjects']) if (await page.locator(`[data-cmd="${cmd}"]`).count()) hidden.push(cmd);
+  }
+  await tab('Insert');
+  await page.locator('[data-cmd="table"] button').first().click();
+  for (const cmd of ['drawTable', 'tableEraser']) if (await page.locator(`button[data-cmd="${cmd}"]`).count()) hidden.push(cmd);
+  await page.keyboard.press('Escape');
+  holds(`flags off: no object entry point is shown${hidden.length ? ` (${hidden.join(', ')})` : ''}`, hidden.length === 0);
+  const kept = await ed('const j = JSON.stringify(ed.getJSON()); return j.includes(\'"textWarp":"textArchUp"\') && j.includes(\'"kind":"pie"\') && j.includes(\'frameGroup\');');
+  holds('flags off: the chart, WordArt and group stay in the document', kept);
+  await page.evaluate(() => localStorage.setItem('edentext-features', 'all'));
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('.tiptap', { timeout: 15_000 });
 }

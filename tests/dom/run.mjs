@@ -12,6 +12,7 @@ import { ROOT, MOD, checker, collectErrors, previewServer, openApp, settle, answ
 import { lowContrast as lowContrastIn, sweepChrome } from './chrome.mjs';
 import { checkViews } from './views.mjs';
 import { frameAndTableUi } from './frameUi.mjs';
+import { objectsUi } from './objectsUi.mjs';
 import { sweepValues } from './values.mjs';
 
 const PORT = +(process.env.DOM_PORT ?? 4185);
@@ -3777,6 +3778,8 @@ try {
   // Pointer and dialog work on pictures and tables (frameUi.mjs); last, as it switches the unit and reloads.
   await page.bringToFront();
   await frameAndTableUi(page, check, MOD);
+  // Charts, shapes, WordArt, Align and Group, Draw Table (objectsUi.mjs), and the same hidden.
+  await objectsUi(page, check, MOD);
 
 } catch (err) {
   const at = (err.stack ?? '').split('\n').filter((l) => l.includes('dom/run.mjs')).map((l) => l.trim().replace(/^at /, '')).join(' ← ');
