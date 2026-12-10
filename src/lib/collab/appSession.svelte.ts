@@ -1,3 +1,4 @@
+import type { EmbeddedFont } from '../fonts/embeddedFonts';
 import type { Editor } from '@tiptap/core';
 import { embedded } from '../embed/mode';
 import { setAuthorFallback, setUserName, userName } from '../storage/userName.svelte';
@@ -25,6 +26,9 @@ export type SessionApp = {
   /** Opens a start file unasked; `name` is without extension. */
   load: (bytes: Uint8Array, name: string) => Promise<boolean>;
   name: () => string;
+  /** The open document's embedded fonts; a joiner's arrive by `gotFonts`, after its start file. */
+  fonts: () => EmbeddedFont[];
+  gotFonts: (fonts: EmbeddedFont[]) => void;
   /** Asks a joiner without a name for one; '' joins as a guest. */
   askName: () => Promise<string>;
 };
@@ -88,6 +92,8 @@ function host(app: SessionApp): SessionHost {
     snapshot: app.snapshot,
     load: app.load,
     name: app.name,
+    fonts: app.fonts,
+    gotFonts: app.gotFonts,
     user: () => self,
     onChange: (next) => {
       // Comments there when the doc first arrives were written before; only later ones can name this user.

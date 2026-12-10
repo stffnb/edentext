@@ -27,6 +27,12 @@ once to each client. "Pictures missing" counts pictures, however many keys each 
   out, in body and stores alike (`mapSrcs` keys them, the exporter drops a keyed picture):
   the joiner's body and stores come from the shared doc, which names each by key with its
   size, so text shows at once and the pictures are asked for like any other.
+- **Fonts.** The start file carries no embedded font either: `meta.fonts` names each by its
+  content key (`collab/fonts.ts`, a data-URI of its bytes, held like a picture), a joiner draws
+  its text in a fallback face, asks for the fonts ahead of the pictures and registers them as
+  they come; a save waits for them as for pictures. A face runs from tens of kB (a subset) to
+  0.4–0.8 MB (Liberation Serif, Arial, a whole face as LibreOffice embeds it), four faces a
+  family, a CJK face over 10 MB; none of the private test documents embeds one.
 - **Leaving.** Others still loading pictures from this tab (`serving`, its answers not yet
   sent) make leaving and closing the tab ask first; a kept copy that lacks pictures says how
   many and is kept only when confirmed, with grey boxes in their place.

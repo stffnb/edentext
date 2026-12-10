@@ -7,6 +7,8 @@ import { attachYjsUndo, type StoreCodec, type YjsUndo } from '../editor/undoYjs'
 import { openChannel, type ChannelStatus } from './channel';
 import { newKey, opened, roomId, sessionLink, signed, viewLink, writeKeys, type SessionKeys } from './key';
 import { pictureStore } from './pictureStore';
+import { awaitFonts, fontRecords, stopAwaitingFonts, type FontRecord } from './fonts';
+import type { EmbeddedFont } from '../fonts/embeddedFonts';
 import { readOnlyFilter, readingKey, setReading } from './reading.svelte';
 import { shareZones } from './zones.svelte';
 import { HAS, PICTURE, WANT, keyPictures, picturesKey, sessionPictures, unkeyPictures } from './pictures';
@@ -112,6 +114,10 @@ export type SessionHost = {
   load(bytes: Uint8Array, name: string): Promise<boolean>;
   /** The open document's name, which a joiner's copy takes. */
   name(): string;
+  /** The open document's embedded fonts, which go to joiners by key beside the start file. */
+  fonts(): EmbeddedFont[];
+  /** A joiner's embedded fonts, all of them arrived so far. */
+  gotFonts(fonts: EmbeddedFont[]): void;
   user(): SessionUser;
   onChange(view: SessionView): void;
   /** A chat message from someone listed; never stored, nor part of the doc. */
@@ -724,6 +730,7 @@ function connect(editor: Editor, keys: SessionKeys, host: SessionHost, ydoc: Y.D
       const tr = binding && unkeyPictures(editor.state);
       if (tr) editor.view.dispatch(tr);
       pictures.close();
+      stopAwaitingFonts();
       binding = null;
       status = 'closed';
       changed();
@@ -742,7 +749,12 @@ export async function startSession(editor: Editor, host: SessionHost): Promise<S
   // The shared doc names the pictures by key; joiners ask for them as for any other.
   const keyed = keyPictures(editor.state);
   if (keyed) editor.view.dispatch(keyed);
-  return connect(editor, writeKeys(newKey())!, host, ydoc, (codec) => attachYjsUndo(editor, ydoc, codec), null);
+  return connect(editor, writeKeys(newKey())!, host, ydoc, (codec) => {
+    // The fonts are held like the pictures and named by key; nobody is sent them unasked.
+    const fonts = host.fonts();
+    if (fonts.length) meta.set('fonts', codec.pack(fontRecords(fonts), false));
+    return attachYjsUndo(editor, ydoc, codec);
+  }, null);
 }
 
 /**
@@ -755,6 +767,8 @@ export function joinSession(editor: Editor, keys: SessionKeys, host: SessionHost
     const meta = ydoc.getMap('meta');
     if (meta.get('version') !== __APP_VERSION__) return 'version';
     if (!(await host.load(meta.get('snapshot') as Uint8Array, String(meta.get('name') ?? '')))) return null;
+    const fonts = meta.get('fonts');
+    if (Array.isArray(fonts) && fonts.length) awaitFonts(fonts as FontRecord[], (got) => host.gotFonts(got));
     // Repairs wait for the rank the session gives it on binding.
     const binding = attachYjsUndo(editor, ydoc, codec, () => false);
     binding.applyState();

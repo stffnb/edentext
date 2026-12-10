@@ -164,6 +164,7 @@
   import { focusInPlace } from './lib/editor/extensions/overlay';
   import { unavailableFonts } from './lib/utils/fontDetect';
   import { registerEmbeddedFonts, clearEmbeddedFonts, embeddedFonts } from './lib/fonts/embeddedFonts';
+  import { lackedFontKeys } from './lib/collab/fonts';
   import { saveEmbeddedFonts, loadEmbeddedFonts, clearEmbeddedFontStore } from './lib/storage/embeddedFontStore';
   import { saveMacros, loadMacros } from './lib/storage/macroStore';
   import type { MacroPayload } from './lib/export/macros';
@@ -1908,8 +1909,8 @@
     const odf = odfFromLanguage(documentLanguage);
     return odf && { ...odf, other: documentLanguageOther };
   }
-  function exportArgs() {
-    return [layout.pageMargins, layout.pageOrientation, hfOpts(), exportLanguage(), layout.pageFormat, styleSheet(), layout.tabIntervalCm, layout.spacingModel, layout.pageRtl, noteSettings(), docProps, layout.hyphenate, layout.pageNumbering, layout.pageDecor, layout.lineNumbering, recordChanges(), foldMarksOn, layout.spacingAtPageStart, embeddedFonts(), layout.lineGrid, layout.balanceSpaces, recordLock(), layout.justifyShrink, layout.justifyBeforeBreak, layout.docxCompat, layout.docxProtection, editRestriction()] as const;
+  function exportArgs(fonts = embeddedFonts()) {
+    return [layout.pageMargins, layout.pageOrientation, hfOpts(), exportLanguage(), layout.pageFormat, styleSheet(), layout.tabIntervalCm, layout.spacingModel, layout.pageRtl, noteSettings(), docProps, layout.hyphenate, layout.pageNumbering, layout.pageDecor, layout.lineNumbering, recordChanges(), foldMarksOn, layout.spacingAtPageStart, fonts, layout.lineGrid, layout.balanceSpaces, recordLock(), layout.justifyShrink, layout.justifyBeforeBreak, layout.docxCompat, layout.docxProtection, editRestriction()] as const;
   }
 
   // In a session the document names its pictures by key; a file gets the pictures, never a
@@ -1949,7 +1950,7 @@
   // client fetching them, are waited for until their fetch timed out. Returns the document then.
   async function picturesHere(json: TiptapNode): Promise<TiptapNode> {
     await restored();
-    const keys = lackedKeys([json, exportArgs()]);
+    const keys = [...lackedKeys([json, exportArgs()]), ...lackedFontKeys()];
     if (keys.length && !await untilHeld(keys, () => (collabView()?.missing ?? 0) > 0)) throw new Error(t().collab.picturesPending);
     if (!editor || !holdsPictureSquare(editor.state.doc)) return json;
     collabNotice = 'loading';
@@ -1957,12 +1958,12 @@
     if (untrack(() => collabNotice === 'loading')) collabNotice = null;
     return editor ? squareless(editor.getJSON() as TiptapNode) : json;
   }
-  // A session's start file leaves its large pictures out: the shared doc and stores name them
-  // by key and size, and each joiner asks for them, so its text shows before they come.
+  // A session's start file leaves its large pictures and its fonts out: the shared doc and
+  // stores name them by key, and each joiner asks for them, so its text shows before they come.
   async function startFile(): Promise<Uint8Array> {
     const { buildOdt } = await import('./lib/export/odt');
     const keyed = <T,>(v: T) => mapSrcs(v, (src) => { const key = imageKey(src); return key ? IDB_SRC + key : src; }) as T;
-    return buildOdt(keyed(editor!.getJSON() as TiptapNode), ...keyed(exportArgs()));
+    return buildOdt(keyed(editor!.getJSON() as TiptapNode), ...keyed(exportArgs([])));
   }
   // A file never shows a paste's grey square: one still there goes as a failed fetch would.
   const squareless = <T,>(v: T): T => (editor ? withoutPictureSquares(v, editor.schema) : v);
@@ -2544,6 +2545,12 @@
     snapshot: async () => { await restored(); return startFile(); },
     load: (bytes, name) => applyImport(bytes, null, `${name || 'document'}.odt`, { warn: () => {} }),
     name: () => documentName,
+    fonts: () => embeddedFonts(),
+    gotFonts: (fonts) => {
+      void registerEmbeddedFonts(fonts);
+      void saveEmbeddedFonts(fonts);
+      noteEmbeddedFonts(fonts.map((f) => f.family));
+    },
     askName: () => new Promise((resolve) => { collabNamed = resolve; collabNaming = true; collabOpen = true; }),
   };
   let collabNaming = $state(false);

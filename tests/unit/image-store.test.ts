@@ -127,6 +127,28 @@ describe('stashImages', () => {
     fetchImagesWith(null);
   });
 
+  // A session's embedded fonts go by key as pictures do: a joiner waits for them, a save too.
+  it('sends a session\'s fonts by key and hands each over as it arrives', async () => {
+    const { fontRecords, awaitFonts, lackedFontKeys, stopAwaitingFonts } = await import('../../src/lib/collab/fonts');
+    const face = (n: number) => ({ family: 'Kept', weight: 'normal' as const, style: n ? 'italic' as const : 'normal' as const, data: new Uint8Array(6000).fill(n + 1) });
+    const records = fontRecords([face(0), face(1)]);
+    const keyed = mapSrcs(records, (v) => (imageKey(v) ? IDB_SRC + imageKey(v) : v)) as typeof records;
+    expect(JSON.stringify(keyed).length).toBeLessThan(400);
+    const asked: string[] = [];
+    fetchImagesWith((k) => asked.push(k));
+    const got: number[][] = [];
+    awaitFonts(keyed, (fonts) => got.push(fonts.map((f) => f.data[0])));
+    expect(asked.length).toBe(2);
+    expect(lackedFontKeys().length).toBe(2);
+    holdImage(keyed[1].src.slice(IDB_SRC.length), records[1].src);
+    expect(got).toEqual([[2]]);
+    holdImage(keyed[0].src.slice(IDB_SRC.length), records[0].src);
+    expect(got).toEqual([[2], [1, 2]]);
+    expect(lackedFontKeys()).toEqual([]);
+    stopAwaitingFonts();
+    fetchImagesWith(null);
+  });
+
   // "N pictures missing" counts pictures: one whose picture and original are both gone is one.
   it('counts a picture missing once however many of its keys are', async () => {
     const idb = fakeIndexedDb();
