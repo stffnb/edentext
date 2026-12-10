@@ -105,8 +105,9 @@ export const OPS_TABLE = [
   // paragraph a condition hides, a cover page in, replaced and out.
   [4, (r) => pick(r, [
     { cmd: 'insertMergeField', args: [pick(r, ['Name', 'City'])] }, { cmd: 'insertVariableField', args: ['firma'] },
-    { cmd: 'insertConditionalText', args: [{ condition: pick(r, ['firma == "ACME"', 'n > 2']), then: 'ja', else: 'nein' }] },
-    { cmd: 'setHiddenParagraph', args: [pick(r, ['n > 2', null])] }, { fn: 'variables', args: [int(r, 0, 5)] },
+    // Conditions over declared variables only: one over an undeclared name stays the file's own field.
+    { fn: 'declared', args: ['insertConditionalText', { condition: pick(r, ['firma == "ACME"', 'n > 2']), then: 'ja', else: 'nein' }] },
+    { fn: 'declared', args: ['setHiddenParagraph', pick(r, ['n > 2', null])] }, { fn: 'variables', args: [int(r, 0, 5)] },
     { fn: 'mergePreview', args: [int(r, -1, 2)] }, { fn: 'cover', args: [pick(r, ['classic', 'sidebar', 'minimal', null])] },
   ])],
 ];
@@ -134,7 +135,14 @@ export function monkeyOn(page) {
       repeat: async (ed) => (await import('/src/lib/editor/repeat.ts')).repeatLast(ed),
       selectFrame: async (ed, dir) => (await import('/src/lib/editor/frameSelect.ts')).selectFrame(ed, dir),
       repeatHeader: async (ed) => (await import('/src/lib/components/tableCells.ts')).toggleRepeatHeader(ed.chain(), ed.state).run(),
-      variables: async (ed, n) => (await import('/src/lib/editor/extensions/userFields.ts')).setVariables([{ name: 'firma', value: n % 2 ? 'ACME' : 'X & <Y>' }, { name: 'n', value: String(n) }], ed) ?? true,
+      variables: async (ed, n) => {
+        window.__monkeyVars = true;
+        return (await import('/src/lib/editor/extensions/userFields.ts')).setVariables([{ name: 'firma', value: n % 2 ? 'ACME' : 'X & <Y>' }, { name: 'n', value: String(n) }], ed) ?? true;
+      },
+      declared: async (ed, cmd, arg) => {
+        if (!window.__monkeyVars) await FNS.variables(ed, 3);
+        return ed.commands[cmd](arg);
+      },
       mergePreview: async (ed, at) => {
         const mm = await import('/src/lib/storage/mailMerge.svelte.ts');
         if (!mm.mailMerge.source) mm.setMergeSource({ name: 'src', fields: ['Name', 'City'], records: [{ Name: 'Ada', City: 'Köln\nOst' }, { Name: 'Zoë', City: '' }] }, ed);
