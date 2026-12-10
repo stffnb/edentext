@@ -12,7 +12,7 @@ import { ROOT, MOD, checker, collectErrors, previewServer, openApp, settle, answ
 import { lowContrast as lowContrastIn, sweepChrome } from './chrome.mjs';
 import { checkViews } from './views.mjs';
 import { frameAndTableUi } from './frameUi.mjs';
-import { objectsUi } from './objectsUi.mjs';
+import { objectsUi, blockSelectUi } from './objectsUi.mjs';
 import { sweepValues } from './values.mjs';
 
 const PORT = +(process.env.DOM_PORT ?? 4185);
@@ -3780,6 +3780,7 @@ try {
   await frameAndTableUi(page, check, MOD);
   // Charts, shapes, WordArt, Align and Group, Draw Table (objectsUi.mjs), and the same hidden.
   await objectsUi(page, check, MOD);
+  await blockSelectUi(page, check);
 
 } catch (err) {
   const at = (err.stack ?? '').split('\n').filter((l) => l.includes('dom/run.mjs')).map((l) => l.trim().replace(/^at /, '')).join(' ← ');

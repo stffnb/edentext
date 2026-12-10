@@ -1,5 +1,5 @@
 // Block (column) selection: copy gives the slices line by line, Delete removes each,
-// typing replaces each, and every one of them is recorded while recording.
+// typing replaces each, a pasted column fills them row by row, and every one of them is recorded while recording.
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Editor } from '@tiptap/core';
 import { open } from '../trackChangesCases';
@@ -40,6 +40,23 @@ describe('block selection', () => {
     const f = columns();
     f.view.dispatch(replaceBlock(f.state, '-')!);
     expect(paras(f)).toEqual(['a-e', 'e-i', 'i-m']);
+  });
+
+  it('pastes a column row by row, one line into every slice, and Enter breaks the last', () => {
+    const paste = (e: Editor, text: string) => e.view.someProp('handlePaste', (f) => f(e.view,
+      { clipboardData: { getData: () => text } } as unknown as ClipboardEvent, e.state.doc.slice(0)));
+    for (const [text, want] of [['1\n2\n3\n', ['a1e', 'e2i', 'i3m']], ['1\r\n2', ['a1e', 'e2i', 'im']], ['x', ['axe', 'exi', 'ixm']]] as const) {
+      const e = columns();
+      expect(paste(e, text)).toBe(true);
+      expect(paras(e)).toEqual(want);
+      e.commands.undo();
+      expect(paras(e)).toEqual(['abcde', 'efghi', 'ijklm']);
+    }
+    const e = columns();
+    expect(e.view.someProp('handleKeyDown', (f) => f(e.view, new KeyboardEvent('keydown', { key: 'Enter' })))).toBe(true);
+    expect(paras(e)).toEqual(['ae', 'ei', 'i', 'm']);
+    e.commands.undo();
+    expect(paras(e)).toEqual(['abcde', 'efghi', 'ijklm']);
   });
 
   it('undoes a column delete and a column typing in one step each', () => {

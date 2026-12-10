@@ -9,7 +9,8 @@ import { featureOn } from '../../features';
 // Block (column) selection, Alt+drag (Option+drag on a Mac) as in both word processors: the
 // rectangle dragged takes, on every rendered line it crosses, the text between its two
 // edges. It is a multi-range selection, so formatting acts on each slice; copy gives the
-// slices line by line, Delete removes them and typing replaces each with the text typed.
+// slices line by line, Delete removes them and typing (an IME's too) replaces each with the
+// text typed. A pasted column fills the slices row by row; Enter clears them and breaks the last.
 export class BlockSelection extends MultiRangeSelection {
   map(doc: PmNode, mapping: Mappable): Selection {
     const s = super.map(doc, mapping);
@@ -33,16 +34,18 @@ export function blockText(state: EditorState): string | null {
   return sel.ranges.map((r) => state.doc.textBetween(r.$from.pos, r.$to.pos, ' ', ' ')).join('\n');
 }
 
-/** Every slice replaced by `text` (Delete: by nothing), the caret after the last one. */
-export function replaceBlock(state: EditorState, text: string): Transaction | null {
+/** Every slice replaced by `text` (Delete: by nothing), the caret after the last one.
+ *  An array gives each slice its own line, top to bottom; slices past its end are cleared. */
+export function replaceBlock(state: EditorState, text: string | readonly string[]): Transaction | null {
   const sel = state.selection;
   if (!(sel instanceof BlockSelection)) return null;
   const tr = state.tr;
   const ranges = [...sel.ranges].sort((a, b) => b.$from.pos - a.$from.pos);
-  for (const r of ranges) {
-    if (text) tr.insertText(text, r.$from.pos, r.$to.pos);
+  ranges.forEach((r, i) => {
+    const t = typeof text === 'string' ? text : text[ranges.length - 1 - i] ?? '';
+    if (t) tr.insertText(t, r.$from.pos, r.$to.pos);
     else tr.delete(r.$from.pos, r.$to.pos);
-  }
+  });
   const last = ranges[0];
   tr.setSelection(TextSelection.create(tr.doc, tr.mapping.map(last.$to.pos)));
   return tr.scrollIntoView();
@@ -100,12 +103,30 @@ export const BlockSelect = Extension.create({
   name: 'blockSelect',
   addProseMirrorPlugins() {
     return [new Plugin({
+      view: () => ({ update: (view) => flushComposition(view) }),
+      // The other slices' places, kept mapped through the composition's own steps.
+      appendTransaction: (trs) => {
+        if (composing) for (const tr of trs) composing.at = composing.at.map((p) => tr.mapping.map(p, -1));
+        return null;
+      },
       props: {
         handleKeyDown(view, event) {
-          if (!(view.state.selection instanceof BlockSelection)) return false;
-          if (event.key !== 'Backspace' && event.key !== 'Delete') return false;
+          if (!(view.state.selection instanceof BlockSelection) || event.isComposing) return false;
+          const enter = event.key === 'Enter' && !event.altKey && !event.ctrlKey && !event.metaKey;
+          if (event.key !== 'Backspace' && event.key !== 'Delete' && !enter) return false;
           const tr = replaceBlock(view.state, '');
+          if (tr && enter) tr.split(tr.selection.from).scrollIntoView();
           if (tr) view.dispatch(tr);
+          return !!tr;
+        },
+        // A column pasted line by line; a single line goes into every slice, as typing does.
+        handlePaste(view, event) {
+          if (!(view.state.selection instanceof BlockSelection)) return false;
+          const text = event.clipboardData?.getData('text/plain');
+          if (!text) return false;
+          const lines = text.replace(/\r?\n$/, '').split(/\r?\n/);
+          const tr = replaceBlock(view.state, lines.length === 1 ? lines[0] : lines);
+          if (tr) view.dispatch(tr.setMeta('uiEvent', 'paste'));
           return !!tr;
         },
         handleTextInput(view, _from, _to, text) {
@@ -114,6 +135,25 @@ export const BlockSelect = Extension.create({
           return !!tr;
         },
         handleDOMEvents: {
+          // An IME composes in the last slice once all are cleared; the text it commits
+          // goes into the others when the composition ends (the plugin view's update).
+          compositionstart(view) {
+            const sel = view.state.selection;
+            if (!(sel instanceof BlockSelection)) return false;
+            const others = [...sel.ranges].sort((a, b) => a.$from.pos - b.$from.pos).slice(0, -1);
+            const tr = replaceBlock(view.state, '')!;
+            const at = others.map((r) => tr.mapping.map(r.$from.pos));
+            const last = sel.ranges.reduce((a, b) => (b.$from.pos > a.$from.pos ? b : a));
+            tr.setSelection(TextSelection.create(tr.doc, tr.mapping.map(last.$from.pos)));
+            view.dispatch(tr);
+            composing = { at, data: null };
+            return false;
+          },
+          compositionend(view, event) {
+            if (composing) composing.data = (event as CompositionEvent).data;
+            setTimeout(() => flushComposition(view));
+            return false;
+          },
           mousedown(view, event) {
             if (event.button !== 0 || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !featureOn('blockSelect')) return false;
             // A picture, a box or a field keeps its own Alt/Option drag (a copy on a Mac).
@@ -144,6 +184,17 @@ export const BlockSelect = Extension.create({
     })];
   },
 });
+
+let composing: { at: number[]; data: string | null } | null = null;
+function flushComposition(view: EditorView): void {
+  if (!composing || composing.data == null || view.composing) return;
+  const { at, data } = composing;
+  composing = null;
+  if (!data) return;
+  const tr = view.state.tr;
+  for (const p of [...at].sort((a, b) => b - a)) tr.insertText(data, p);
+  view.dispatch(tr.setSelection(TextSelection.create(tr.doc, tr.mapping.map(view.state.selection.from))));
+}
 
 // A column copy is plain text, a line per slice: what both word processors paste back.
 function copyBlock(view: EditorView, event: ClipboardEvent, cut: boolean): boolean {

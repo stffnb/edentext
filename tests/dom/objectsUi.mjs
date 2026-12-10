@@ -1,6 +1,6 @@
 // Drawing objects through their own UI, held to generic invariants: Insert ▸ Chart and its
 // dialog, a shape drawn by dragging (also zoomed), WordArt, Shift+click on two frames,
-// Align and Group, and Draw Table. Each change is one undo step that gives the document
+// Align and Group, Draw Table, and typing into a block selection. Each change is one undo step that gives the document
 // back, and redo brings it again. run.mjs calls it; a probe can call it alone.
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwaDgAAAKEAYEml6crAAAAAElFTkSuQmCC';
 
@@ -242,4 +242,58 @@ export async function objectsUi(page, check, MOD) {
   await page.evaluate(() => localStorage.setItem('edentext-features', 'all'));
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('.tiptap', { timeout: 15_000 });
+}
+
+// A block selection (Alt+drag over columns 6–9 of three lines) takes what goes into it slice
+// by slice: an IME's committed text and a typed key in every slice, a pasted column row by
+// row, Enter clears the slices and breaks the last line. Undo gives the document back.
+export async function blockSelectUi(page, check) {
+  const ed = (fn, arg) => page.evaluate(([f, a]) => new Function('ed', 'a', f)(document.querySelector('.tiptap').editor, a), [fn, arg]);
+  const para = (t) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] });
+  const texts = () => ed('const o = []; ed.state.doc.forEach((n) => o.push(n.textContent)); return o.join("|")');
+  const select = async () => {
+    await ed(`ed.chain().setMeta('addToHistory', false).setContent(a).run()`, { type: 'doc', content: [para('aaaa XXXX bbbb'), para('cccc YYYY dddd'), para('eeee HHHH ffff')] });
+    await page.waitForTimeout(300);
+    const r = await page.evaluate(() => {
+      const [p0, , p2] = document.querySelectorAll('.tiptap p'), rg = document.createRange();
+      const box = (p) => { rg.setStart(p.firstChild, 5); rg.setEnd(p.firstChild, 9); return rg.getBoundingClientRect(); };
+      const a = box(p0), b = box(p2);
+      return { x0: a.left + 1, y0: a.top + 3, x1: b.right + 1, y1: b.bottom - 3 };
+    });
+    await page.keyboard.down('Alt');
+    await page.mouse.move(r.x0, r.y0);
+    await page.mouse.down();
+    await page.mouse.move(r.x1, r.y1, { steps: 5 });
+    await page.mouse.up();
+    await page.keyboard.up('Alt');
+    await page.waitForTimeout(150);
+    return ed('return ed.state.selection.ranges?.map((r) => ed.state.doc.textBetween(r.$from.pos, r.$to.pos)).join("|")');
+  };
+  const cdp = await page.context().newCDPSession(page);
+  const cases = [
+    ['an IME composition', 'aaaa 日本 bbbb|cccc 日本 dddd|eeee 日本 ffff', async () => {
+      await cdp.send('Input.imeSetComposition', { text: 'に', selectionStart: 1, selectionEnd: 1 });
+      await cdp.send('Input.imeSetComposition', { text: 'にほ', selectionStart: 2, selectionEnd: 2 });
+      await cdp.send('Input.insertText', { text: '日本' });
+    }],
+    ['a typed key', 'aaaa - bbbb|cccc - dddd|eeee - ffff', () => page.keyboard.type('-')],
+    ['a pasted column', 'aaaa 1 bbbb|cccc 2 dddd|eeee 3 ffff', () => page.evaluate(() => {
+      const dt = new DataTransfer();
+      dt.setData('text/plain', '1\n2\n3\n');
+      document.querySelector('.tiptap').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    })],
+    ['Enter', 'aaaa  bbbb|cccc  dddd|eeee | ffff', () => page.keyboard.press('Enter')],
+  ];
+  for (const [label, want, act] of cases) {
+    const sel = await select();
+    check(sel === 'XXXX|YYYY|HHHH', `block selection: Alt+drag takes a column (${sel})`);
+    const before = await texts();
+    await act();
+    await page.waitForTimeout(300);
+    const got = await texts();
+    check(got === want, `block selection: ${label} fills every slice (${got})`);
+    for (let i = 0; i < 3 && (await texts()) !== before; i++) { await page.keyboard.press('ControlOrMeta+z'); await page.waitForTimeout(150); }
+    check((await texts()) === before, `block selection: undo after ${label} gives the text back`);
+  }
+  await cdp.detach();
 }
