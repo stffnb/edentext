@@ -72,6 +72,8 @@ function loNoise(node: N, fmt: Fmt): N {
   const a = node.attrs ?? {};
   for (const [k, v] of Object.entries(a)) {
     if (k === 'src') a.src = 'IMG';
+    // Some builds (26.8.1) re-encode a picture as their own SVM metafile, which we keep.
+    else if (k === 'original' && typeof v === 'string' && v.startsWith('data:image/x-svm')) delete a[k];
     else if ((k === 'width' || k === 'height' || k === 'rowHeight') && typeof v === 'number') a[k] = Math.round(v / 3) * 3;
     else if (k === 'colwidth' || (k === 'wrapOffsetY' && v === 0)) delete a[k];
     else if ((k === 'marginLeft' || k === 'marginRight') && typeof v === 'number') { if (Math.abs(v) < 0.05) delete a[k]; else a[k] = Math.round(v * 10) / 10; }

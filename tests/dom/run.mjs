@@ -2314,12 +2314,12 @@ try {
   });
   await page.click('button[data-cmd="underlineMenu"]');
   const menuThick = await page.locator('.ribbon-menu.line-menu [role="menuitemcheckbox"]').first().getAttribute('aria-checked');
-  const before = await shownState();
+  const shownBefore = await shownState();
   await page.locator('.ribbon-menu.line-menu [role="menuitemcheckbox"]').first().click();
   const thinned = await shownState();
-  check(menuThick === 'true' && before.effects && before.line[0] === 'dotted' && thinned.line[0] === 'dotted'
-    && thinned.line[1] !== before.line[1] && thinned.line[2] === before.line[2],
-    `the underline menu shows a style's thick line and takes thick off keeping its shape and colour (${JSON.stringify([menuThick, before, thinned])})`);
+  check(menuThick === 'true' && shownBefore.effects && shownBefore.line[0] === 'dotted' && thinned.line[0] === 'dotted'
+    && thinned.line[1] !== shownBefore.line[1] && thinned.line[2] === shownBefore.line[2],
+    `the underline menu shows a style's thick line and takes thick off keeping its shape and colour (${JSON.stringify([menuThick, shownBefore, thinned])})`);
   await page.keyboard.press(`${MOD}+d`);
   const dlg = page.locator('dialog[open][aria-label="Character"]');
   await dlg.waitFor({ timeout: 10_000 });
