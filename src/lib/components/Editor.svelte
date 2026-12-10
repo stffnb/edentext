@@ -346,8 +346,11 @@ import type { PageVAlign } from '../storage/pageVAlign';
     ...extraHfSections.map((s) => pageDimsCm(s.format ?? pageFormat, s.orientation ?? orientation)),
   ].map((d) => ({ w: d.w * PX_PER_CM, h: d.h * PX_PER_CM })));
   // The sheet .paper reserves is the widest of them: a landscape section is wider than
-  // the portrait ones around it and would otherwise be cut at the page edge.
-  let paperWidth = $derived(Math.max(...sectionPaper.map((p) => p.w)));
+  // the portrait ones around it and would otherwise be cut at the page edge. Only the
+  // sections the document has: a removed break's setup stays (undo brings it back) but
+  // must not widen the sheet and inset every page left.
+  let docSections = $derived.by(() => (tick >= 0 && editor ? sectionCount(editor.state.doc) : sectionPaper.length));
+  let paperWidth = $derived(Math.max(...sectionPaper.slice(0, Math.max(1, docSections)).map((p) => p.w)));
 
   // Which section each page belongs to (sectionStartPages holds the first page of every
   // section past the first), and from it the box every per-page layer paints.
