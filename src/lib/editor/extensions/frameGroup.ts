@@ -1,4 +1,5 @@
 import { Node } from '@tiptap/core';
+import { REBUILDING } from './trackChanges';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { NodeSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
@@ -79,7 +80,8 @@ export function groupFrames(view: EditorView, tr: Transaction | null): boolean {
   for (const pos of [...frames].reverse()) tr.delete(pos, pos + state.doc.nodeAt(pos)!.nodeSize);
   const where = tr.mapping.map(frames[0], -1);
   tr.insert(where, group);
-  tr.setSelection(NodeSelection.create(tr.doc, where)).scrollIntoView();
+  // The frames regrouped, not removed and added: no change to record (each keeps its own).
+  tr.setSelection(NodeSelection.create(tr.doc, where)).scrollIntoView().setMeta(REBUILDING, true);
   closeGroup(tr);
   return true;
 }
@@ -104,7 +106,7 @@ export function ungroupFrames(view: EditorView, tr: Transaction | null): boolean
   for (const n of nodes) { if (n.attrs.src !== CLEAR_PICTURE) positions.push(p); p += n.nodeSize; }
   const sel = FrameSelection.of(tr.doc, positions);
   if (sel) tr.setSelection(sel);
-  tr.scrollIntoView();
+  tr.scrollIntoView().setMeta(REBUILDING, true);
   closeGroup(tr);
   return true;
 }
