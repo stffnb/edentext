@@ -429,7 +429,12 @@ export function monkeyOn(page) {
       (n.content ?? []).forEach(drawnMarkers);
       return n;
     };
-    const held = effListKinds(styled(drawnMarkers({ ...json, content: foldColumns(json.content ?? []) })));
+    // A heading of several run sizes reads back with their smallest as its strut, its
+    // other runs and fields at the style's size (smallestRunStrut); the held one the same.
+    const headingSize = (b) => (b.type !== 'heading' || !sheet ? null
+      : b.attrs?.fontSize ?? `${resolveStyle(sheet, b.attrs?.styleName ?? `Heading ${b.attrs?.level ?? 1}`, 'paragraph').text?.fontSizePt ?? 12}pt`);
+    const strutted = foldColumns(json.content ?? []).map((b) => (b.type === 'heading' ? smallestStrut(structuredClone(b), headingSize) : b));
+    const held = effListKinds(styled(drawnMarkers({ ...json, content: strutted })));
     // Word's list model is flat — an item's further blocks are unnumbered paragraphs at its
     // indent, and nesting is the numbering's — so the DOCX leg compares a list's content
     // flat, without its structure or the indent Word writes on a block it does not number.
