@@ -56,7 +56,7 @@ import { parseTabStops, type TabAlign } from '../editor/extensions/tabStops';
 import { dropCapChars, normalizeDropCap } from '../editor/extensions/dropCap';
 import { emphasisToWord, isEmphasis, normalizeTextFxRaw, normalizeTextScale, runKerns, type TextEffectAttrs, type W14El } from '../editor/extensions/textEffects';
 import { isBidiEmbed } from '../utils/bidiEmbed';
-import { isTextAnimation, isTextCombine, normalizeTextRotation } from '../utils/eastAsianLayout';
+import { eastAsianToDocx, type EastAsianProps } from '../utils/eastAsianLayout';
 import { w14EffectsXml } from '../utils/w14Effects';
 import { parseFeatures } from '../utils/fontFeatures';
 import { firstLineCm, leftCm, rightCm } from '../editor/extensions/indent';
@@ -3150,20 +3150,18 @@ function runFxExtras(a: TiptapNode['attrs'] | undefined): string {
   return out;
 }
 
-// Two lines in one, rotated text and animation (utils/eastAsianLayout.ts) as CT_RPr elements;
-// DOCX has one rotation, which 270° goes out as too.
+// Two lines in one, rotated text and animation (utils/eastAsianLayout.ts) as CT_RPr elements.
 function eastAsianEls(a: TiptapNode['attrs'] | undefined): W14El[] {
-  const out: W14El[] = [];
-  if (isTextAnimation(a?.textAnimation)) out.push({ n: 'effect', a: { val: a.textAnimation } });
-  const combine = isTextCombine(a?.textCombine) ? a.textCombine : null;
-  const rot = normalizeTextRotation(a?.textRotation);
-  if (combine || rot) {
-    out.push({ n: 'eastAsianLayout', a: {
-      ...(combine ? { combine: '1', ...(combine !== 'none' ? { combineBrackets: combine } : {}) } : {}),
-      ...(rot ? { vert: '1', ...(a?.textRotationFit ? { vertCompress: '1' } : {}) } : {}),
-    } });
-  }
-  return out;
+  return a ? eastAsianToDocx(a as EastAsianProps) : [];
+}
+
+// A style's own: its marked w:effect carries them as a run's does.
+function withStyleExtras(run: Writable<IRunStylePropertiesOptions>, t: TextProps): Writable<IRunStylePropertiesOptions> {
+  const raw = eastAsianToDocx(t);
+  if (!raw.length) return run;
+  const extra = `~R${encodeURIComponent(raw.map(rawRunXml).join('')).replace(/~/g, '%7E')}~`;
+  run.effect = `${FX_MARK}${extra}${String(run.effect ?? FX_MARK).slice(FX_MARK.length)}` as IRunStylePropertiesOptions['effect'];
+  return run;
 }
 
 function rawRunXml(e: W14El): string {
@@ -4912,7 +4910,7 @@ function paragraphStyleOf(style: Style, sheet: StyleSheet): IParagraphStyleOptio
   if (t.caps === 'smallCaps') run.smallCaps = true;
   else if (t.caps === 'uppercase') run.allCaps = true;
   else if (t.caps === false) { run.allCaps = false; run.smallCaps = false; }
-  Object.assign(run, libEffects(t));
+  withStyleExtras(Object.assign(run, libEffects(t)), t);
   const spacing: Record<string, number> = {};
   if (p.spaceBefore != null) spacing.before = ptToTwip(p.spaceBefore);
   if (p.spaceAfter != null) spacing.after = ptToTwip(p.spaceAfter);
@@ -4975,8 +4973,7 @@ function runPropsOf(t: TextProps): Writable<IRunStylePropertiesOptions> {
   if (t.color) run.color = t.color.replace('#', '');
   if (t.caps === 'smallCaps') run.smallCaps = true;
   else if (t.caps === 'uppercase') run.allCaps = true;
-  Object.assign(run, libEffects(t));
-  return run;
+  return withStyleExtras(Object.assign(run, libEffects(t)), t);
 }
 
 // One registry character style → a Word character style (w:type="character").

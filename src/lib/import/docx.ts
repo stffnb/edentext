@@ -25,6 +25,7 @@ import { TEXTBOX_PADDING_CM, boxTextWidthCm } from '../editor/extensions/textBox
 import { letters, normalizeDropCap, type DropCap } from '../editor/extensions/dropCap';
 import { formatTabStops } from '../editor/extensions/tabStops';
 import { normalizeTextScale, type CapsMode, type LineStyle, type Relief } from '../editor/extensions/textEffects';
+import type { TextAnimation, TextCombine } from '../utils/eastAsianLayout';
 import { builtinTableStyles, parseTableLook, resolveTableCell, tableLookAttr } from '../styles/tableStyles';
 import { formatOrdinal, listStart, numAffixAttrs, knownNumFormat, orderedTypeFromFormat, orderedTypeAttrAt, childCycle, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { bulletCharAttr, bulletCharFromDocx } from '../utils/bulletListTypes';
@@ -1564,6 +1565,8 @@ type BlockDefaults = {
   kerning: boolean;
   wordRaw: string; // the RAW_RUN elements the style gives its runs, as JSON
   kernHalfPt: number; // the size the style starts kerning at (w:kern), 0 for none
+  eastAsian: EastAsianState; // the w:eastAsianLayout the style gives its runs
+  animation: TextAnimation | null; // its w:effect
   // The effects the style draws (textEffects.ts).
   outline: boolean;
   shadow: boolean;
@@ -1609,6 +1612,8 @@ function blockDefaults(baseRun: RunProps, headingLevel: number | null, boldByDef
     kerning: kernsAt(baseRun),
     kernHalfPt: baseRun.kernHalfPt ?? 0,
     wordRaw: JSON.stringify(baseRun.wordRaw ?? null),
+    eastAsian: eastAsianState(baseRun),
+    animation: animationOf(baseRun),
     outline: !!baseRun.outline,
     shadow: !!baseRun.shadow,
     relief: baseRun.relief && baseRun.relief !== 'none' ? baseRun.relief : null,
@@ -1619,6 +1624,13 @@ function blockDefaults(baseRun: RunProps, headingLevel: number | null, boldByDef
     langComplex: baseRun.langBidi ?? null,
   };
 }
+
+// w:eastAsianLayout is one property: a run stating it states combine and rotation alike.
+type EastAsianState = { combine: TextCombine | null; vert: boolean; compress: boolean };
+function eastAsianState(run: RunProps): EastAsianState {
+  return { combine: run.combine || null, vert: !!run.vert, compress: !!(run.vert && run.vertCompress) };
+}
+const animationOf = (run: RunProps): TextAnimation | null => (run.animation && run.animation !== 'none' ? run.animation : null);
 
 // The style a paragraph names, else Word's default paragraph style.
 function styleIdOf(ppr: Element | null, ctx: Ctx): string | null {
@@ -1801,6 +1813,12 @@ function runTextProps(run: RunProps): TextProps {
   if (run.shadow != null) out.shadow = run.shadow;
   if (run.relief) out.relief = run.relief;
   if (run.hidden != null) out.hidden = run.hidden;
+  if (run.combine != null) out.textCombine = run.combine;
+  if (run.vert != null) {
+    out.textRotation = run.vert ? 90 : 0;
+    if (run.vert) out.textRotationFit = !!run.vertCompress;
+  }
+  if (run.animation) out.textAnimation = run.animation;
   for (const k of W14_KEYS) if (run[k]) (out as Record<string, unknown>)[k] = run[k];
   return out;
 }
@@ -3562,10 +3580,18 @@ function marksFor(props: RunProps, defaults: BlockDefaults, inLink: boolean): Ma
   }
   if (props.emphasis) textStyle.emphasis = props.emphasis;
   if (props.bidiEmbed) textStyle.bidiEmbed = props.bidiEmbed;
-  if (props.combine) textStyle.textCombine = props.combine;
-  // DOCX names one direction, which LibreOffice reads as 90° (probed).
-  if (props.vert) { textStyle.textRotation = 90; textStyle.textRotationFit = !!props.vertCompress; }
-  if (props.animation && props.animation !== 'none') textStyle.textAnimation = props.animation;
+  // Where the run's East Asian layout is not its style's, it keeps both halves, an off one
+  // only against a style's on; DOCX names one direction, which LibreOffice reads as 90° (probed).
+  const ea = eastAsianState(props), dea = defaults.eastAsian;
+  if (JSON.stringify(ea) !== JSON.stringify(dea)) {
+    if (ea.combine || dea.combine) textStyle.textCombine = ea.combine ?? false;
+    if (ea.vert || dea.vert) {
+      textStyle.textRotation = ea.vert ? 90 : 0;
+      if (ea.vert) textStyle.textRotationFit = ea.compress;
+    }
+  }
+  const animation = animationOf(props);
+  if (animation !== defaults.animation) textStyle.textAnimation = animation ?? 'none';
   if (props.wordRaw && JSON.stringify(props.wordRaw) !== defaults.wordRaw) textStyle.docxRunRaw = props.wordRaw;
   if (props.fitTwip) {
     textStyle.fitTextWidth = Math.round((props.fitTwip / 20) * 100) / 100;

@@ -36,3 +36,71 @@ export type TextAnimation = (typeof TEXT_ANIMATIONS)[number];
 export function isTextAnimation(v: unknown): v is TextAnimation {
   return typeof v === 'string' && (TEXT_ANIMATIONS as readonly string[]).includes(v);
 }
+
+// The three as a style or run states them: false, 0 and 'none' switch a style's off, null
+// leaves the style's in force (styleSheet.ts TextProps, the TextStyle attrs).
+export type EastAsianProps = { textCombine?: TextCombine | false | null; textRotation?: 0 | 90 | 270 | null; textRotationFit?: boolean | null; textAnimation?: TextAnimation | null };
+
+export function textCombineOf(v: unknown): TextCombine | false | null {
+  return v === false || v === 'false' ? false : isTextCombine(v) ? v : null;
+}
+
+export function textRotationOf(v: unknown): 0 | 90 | 270 | null {
+  const n = typeof v === 'string' && v.trim() !== '' ? parseFloat(v) : v;
+  return n === 0 ? 0 : normalizeTextRotation(n);
+}
+
+// ODF's attributes for them; an off value is written so it overrules a style.
+export function eastAsianToOdf(t: EastAsianProps): Record<string, string> {
+  const out: Record<string, string> = {};
+  const combine = textCombineOf(t.textCombine);
+  if (combine === false) out['style:text-combine'] = 'none';
+  else if (combine) {
+    out['style:text-combine'] = 'lines';
+    const [open, close] = combineChars(combine);
+    if (open) Object.assign(out, { 'style:text-combine-start-char': open, 'style:text-combine-end-char': close });
+  }
+  const rot = textRotationOf(t.textRotation);
+  if (rot === 0) out['style:text-rotation-angle'] = '0';
+  else if (rot) Object.assign(out, { 'style:text-rotation-angle': String(rot), 'style:text-rotation-scale': t.textRotationFit ? 'line-height' : 'fixed' });
+  if (isTextAnimation(t.textAnimation)) {
+    out['style:text-blinking'] = String(t.textAnimation !== 'none');
+    if (t.textAnimation !== 'none' && t.textAnimation !== 'blinkBackground') out['edentext:text-animation'] = t.textAnimation;
+  }
+  return out;
+}
+
+// What ODF properties state of them, null where they leave one open.
+export function eastAsianFromOdf(props: Record<string, string | undefined>): EastAsianProps {
+  const out: EastAsianProps = {};
+  const c = props['style:text-combine'];
+  if (c === 'lines') out.textCombine = combineFromChars(props['style:text-combine-start-char'], props['style:text-combine-end-char']);
+  else if (c === 'none') out.textCombine = false;
+  const rot = textRotationOf(props['style:text-rotation-angle']);
+  if (rot != null) {
+    out.textRotation = rot;
+    if (rot) out.textRotationFit = props['style:text-rotation-scale'] !== 'fixed';
+  }
+  const blink = props['style:text-blinking'];
+  if (blink === 'true') {
+    const kind = props['edentext:text-animation'];
+    out.textAnimation = isTextAnimation(kind) && kind !== 'none' ? kind : 'blinkBackground';
+  } else if (blink === 'false') out.textAnimation = 'none';
+  return out;
+}
+
+// DOCX's two elements for them: w:eastAsianLayout states combine and rotation together, as
+// one property, so either being stated writes both; DOCX has one rotation, 270° goes as it.
+export function eastAsianToDocx(t: EastAsianProps): { n: string; a: Record<string, string> }[] {
+  const out: { n: string; a: Record<string, string> }[] = [];
+  if (isTextAnimation(t.textAnimation)) out.push({ n: 'effect', a: { val: t.textAnimation } });
+  const combine = textCombineOf(t.textCombine);
+  const rot = textRotationOf(t.textRotation);
+  if (combine != null || rot != null) {
+    out.push({ n: 'eastAsianLayout', a: {
+      ...(combine ? { combine: '1', ...(combine !== 'none' ? { combineBrackets: combine } : {}) } : combine === false ? { combine: '0' } : {}),
+      ...(rot ? { vert: '1', ...(t.textRotationFit ? { vertCompress: '1' } : {}) } : rot === 0 ? { vert: '0' } : {}),
+    } });
+  }
+  return out;
+}

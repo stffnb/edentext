@@ -1514,6 +1514,41 @@ describe('a derived style turns its parent\'s caps off', () => {
   });
 });
 
+// Two lines in one, rotation and animation of a style, and a run switching them off, in
+// either format: the style keeps them, a run keeps only what differs from its styles.
+describe('East Asian layout and animation of styles', () => {
+  const sheet = builtinStyleSheet();
+  sheet.paragraph['Paired'] = { name: 'Paired', parent: 'Standard', next: null, para: {}, text: { textCombine: 'angle', textAnimation: 'sparkle' } };
+  sheet.paragraph['Unpaired'] = { name: 'Unpaired', parent: 'Paired', next: null, para: {}, text: { textCombine: false, textAnimation: 'none' } };
+  sheet.character['Sideways'] = { name: 'Sideways', parent: null, next: null, para: {}, text: { textRotation: 90, textRotationFit: true } };
+  const ts = (attrs: Record<string, unknown>) => ({ type: 'textStyle', attrs });
+  const P = (styleName: string | null, ...content: any[]) => ({ type: 'paragraph', attrs: styleName ? { styleName } : {}, content });
+  const doc = { type: 'doc', content: [
+    P('Paired', text('paired')),
+    P('Paired', text('flat', [ts({ textCombine: false, textAnimation: 'none' })])),
+    P('Unpaired', text('unpaired')),
+    P(null, text('still', [ts({ textAnimation: 'none' })]), text(' turned', [{ type: 'charStyle', attrs: { name: 'Sideways' } }]),
+      text(' upright', [{ type: 'charStyle', attrs: { name: 'Sideways' } }, ts({ textRotation: 0 })])),
+  ] } as any;
+  it.each([
+    ['docx', async () => importDocx(await buildDocx(doc, undefined, undefined, undefined, undefined, undefined, sheet))],
+    ['odt', async () => importOdt(await buildOdt(doc, undefined as any, 'portrait', undefined, undefined, undefined, sheet))],
+  ])('%s', async (_, read) => {
+    const back: any = await read();
+    expect(resolveStyle(back.styles, 'Paired').text).toMatchObject({ textCombine: 'angle', textAnimation: 'sparkle' });
+    expect(resolveStyle(back.styles, 'Unpaired').text).toMatchObject({ textCombine: false, textAnimation: 'none' });
+    expect(resolveStyle(back.styles, 'Sideways', 'character').text).toMatchObject({ textRotation: 90, textRotationFit: true });
+    const blocks = back.content.content;
+    const own = (b: number, i = 0) => (blocks[b].content[i].marks ?? []).find((m: any) => m.type === 'textStyle')?.attrs ?? {};
+    expect(own(0)).toEqual({});
+    expect(own(1)).toMatchObject({ textCombine: false, textAnimation: 'none' });
+    expect(own(2)).toEqual({});
+    expect(own(3).textAnimation ?? null).toBeNull();
+    expect(own(3, 1)).toEqual({});
+    expect(own(3, 2)).toMatchObject({ textRotation: 0 });
+  });
+});
+
 describe('DOCX table margins (dragged outer edges)', () => {
   // Default Word geometry here: 21 - 2.12 - 2.12 = 16.76cm of text width, so the
   // table is 16.76 - 2 - 3 = 11.76cm wide and indented 2cm.

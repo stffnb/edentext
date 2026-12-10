@@ -6,7 +6,7 @@ import { normalizeColor } from '../../utils/color';
 import { cssBorder } from './tableCellBorders';
 import { featuresCss, featuresFromCss } from '../../utils/fontFeatures';
 import { bidiEmbedCss, bidiEmbedFromCss, isBidiEmbed } from '../../utils/bidiEmbed';
-import { isTextAnimation, isTextCombine, normalizeTextRotation } from '../../utils/eastAsianLayout';
+import { isTextAnimation, textCombineOf, textRotationOf } from '../../utils/eastAsianLayout';
 
 // The character effects beyond bold/italic that both Word and LibreOffice carry and
 // CSS can draw: letter case, a raised or lowered run, emphasis marks, outline, shadow,
@@ -518,20 +518,21 @@ export const TextEffects = Extension.create({
           },
           // Two lines in one with its brackets, rotated text and whether it is compressed to
           // the line, animated text (utils/eastAsianLayout.ts); eastAsianLayout.ts draws them.
+          // false, 0 and 'none' switch a style's off.
           textCombine: {
             default: null,
-            parseHTML: element => {
-              const v = element.getAttribute('data-text-combine');
-              return isTextCombine(v) ? v : null;
+            parseHTML: element => textCombineOf(element.getAttribute('data-text-combine')),
+            renderHTML: attributes => {
+              const v = textCombineOf(attributes.textCombine);
+              return v == null ? {} : { 'data-text-combine': String(v) };
             },
-            renderHTML: attributes => (isTextCombine(attributes.textCombine) ? { 'data-text-combine': attributes.textCombine } : {}),
           },
           textRotation: {
             default: null,
-            parseHTML: element => normalizeTextRotation(element.getAttribute('data-text-rotation')),
+            parseHTML: element => textRotationOf(element.getAttribute('data-text-rotation')),
             renderHTML: attributes => {
-              const r = normalizeTextRotation(attributes.textRotation);
-              return r ? { 'data-text-rotation': String(r) } : {};
+              const r = textRotationOf(attributes.textRotation);
+              return r == null ? {} : { 'data-text-rotation': String(r) };
             },
           },
           textRotationFit: {

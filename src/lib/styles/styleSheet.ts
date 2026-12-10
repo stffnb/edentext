@@ -8,6 +8,7 @@ import { builtinListStyles, type ListStyle } from './listStyles';
 import { effectCss, type CapsMode, type Relief, type TextGlow, type TextOutline, type TextShadow, type W14El } from '../editor/extensions/textEffects';
 import { cssColor, normalizeColor } from '../utils/color';
 import { featuresCss, normalizeFeatures } from '../utils/fontFeatures';
+import type { TextAnimation, TextCombine } from '../utils/eastAsianLayout';
 import { parseBorderAttr } from '../editor/extensions/tableCellBorders';
 
 const MAX_STYLE_NAME_LENGTH = 256;
@@ -91,6 +92,12 @@ export type TextProps = {
   textFxRaw?: W14El[];
   // OpenType features in LibreOffice's spelling (utils/fontFeatures.ts).
   fontFeatures?: string;
+  // Two lines in one, rotated and animated text (utils/eastAsianLayout.ts); false, 0 and
+  // 'none' switch a parent's off. eastAsianLayout.ts draws them for the style's runs.
+  textCombine?: TextCombine | false;
+  textRotation?: 0 | 90 | 270;
+  textRotationFit?: boolean;
+  textAnimation?: TextAnimation;
   // Hidden text (hiddenText.ts); false shows what a parent style hides.
   hidden?: boolean;
   // Language tags ('en-US'), western and asian: a paragraph style's is lent to its blocks

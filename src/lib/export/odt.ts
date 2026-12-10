@@ -37,7 +37,7 @@ import { outlineIsEmpty, type OutlineLevel, type OutlineNumbering } from '../sty
 type TableStyleRef = { name: string; look: TableLook };
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
 import { withBidiControls } from '../utils/bidiEmbed';
-import { combineChars, isTextAnimation, isTextCombine, normalizeTextRotation } from '../utils/eastAsianLayout';
+import { eastAsianToOdf, type EastAsianProps } from '../utils/eastAsianLayout';
 import { effectsToOdf, isEmphasis, normalizeTextScale, normalizeTextOutline, runKerns } from '../editor/extensions/textEffects';
 import { BORDER_SIDES, parseBorderAttr } from '../editor/extensions/tableCellBorders';
 import { parseCellPadding, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
@@ -3047,6 +3047,7 @@ function ownStyleAttrs(style: { para: Record<string, unknown>; text: Record<stri
   else if (t.caps) text['fo:text-transform'] = String(t.caps);
   else if (t.caps === false) Object.assign(text, { 'fo:text-transform': 'none', 'fo:font-variant': 'normal' });
   Object.assign(text, effectsToOdf(t));
+  for (const [k, v] of Object.entries(eastAsianToOdf(t as EastAsianProps))) text[k] = escapeXml(v);
   return { para, text };
 }
 
@@ -4902,17 +4903,7 @@ export function odfExtraTextProps(marks: TiptapNode['marks'] = [], baseSizePt = 
   }
   // Two lines in one, rotated and animated text (utils/eastAsianLayout.ts), as LibreOffice
   // maps DOCX's; ODF's blinking is yes or no, so the DOCX kind rides this editor's own attribute.
-  if (isTextCombine(ts?.textCombine)) {
-    const [open, close] = combineChars(ts.textCombine);
-    a.push('style:text-combine="lines"');
-    if (open) a.push(`style:text-combine-start-char="${escapeXml(open)}" style:text-combine-end-char="${escapeXml(close)}"`);
-  }
-  const rot = normalizeTextRotation(ts?.textRotation);
-  if (rot) a.push(`style:text-rotation-angle="${rot}" style:text-rotation-scale="${ts?.textRotationFit ? 'line-height' : 'fixed'}"`);
-  if (isTextAnimation(ts?.textAnimation)) {
-    a.push(`style:text-blinking="${ts.textAnimation !== 'none'}"`);
-    if (ts.textAnimation !== 'none' && ts.textAnimation !== 'blinkBackground') a.push(`edentext:text-animation="${ts.textAnimation}"`);
-  }
+  a.push(...Object.entries(eastAsianToOdf(ts ?? {})).map(([k, v]) => `${k}="${escapeXml(v)}"`));
   // ODF places a raised run in percent of its font size, Word and the editor in pt.
   const pos = marks.find(m => m.type === 'textStyle')?.attrs?.textPosition;
   if (typeof pos === 'number' && pos) {
@@ -4961,13 +4952,14 @@ function markTextEffects(node: TiptapNode, baseSizePt = DEFAULT_FONT_SIZE_PT, sh
       && !node.marks?.some((m) => m.type === 'textStyle' && m.attrs?.color)) {
       extra = `${extra} style:use-window-font-color="true"`.trim();
     }
-    // Nor do the style's effects and hidden text, which odf-kit's run formatting cannot
-    // bake: they go into the run's own style, the named one becoming its parent.
+    // Nor do the style's effects, hidden text and East Asian layout, which odf-kit's run
+    // formatting cannot bake: they go into the run's own style, the named one its parent.
     if (cs) {
       const own = node.marks?.find((m) => m.type === 'textStyle')?.attrs ?? {};
-      const fx = Object.entries(effectsToOdf(resolveStyle(sheet, cs, 'character').text))
+      const st = resolveStyle(sheet, cs, 'character').text;
+      const fx = Object.entries({ ...effectsToOdf(st), ...eastAsianToOdf(st) })
         .filter(([k]) => !extra.includes(`${k}=`) && !Object.keys(effectsToOdf(own)).includes(k));
-      if (fx.length) extra = `${extra} ${fx.map(([k, v]) => `${k}="${v}"`).join(' ')}`.trim();
+      if (fx.length) extra = `${extra} ${fx.map(([k, v]) => `${k}="${escapeXml(v)}"`).join(' ')}`.trim();
     }
     // odf-kit reads the marks itself and has no automatic colour: the extra props carry it.
     const marks = node.marks?.map((m) => m.type === 'textStyle' && m.attrs?.color === AUTO_COLOR ? { ...m, attrs: { ...m.attrs, color: null } } : m);
@@ -5022,7 +5014,7 @@ function bakeMarks(marks: TiptapMark[], t: TextProps): TiptapMark[] {
   if (t.fontFamilyAsian) attrs.fontFamilyAsian = t.fontFamilyAsian;
   if (t.fontSizePt != null) attrs.fontSize = `${t.fontSizePt}pt`;
   if (t.color) attrs.color = t.color;
-  for (const key of ['outline', 'shadow', 'relief', 'textOutline', 'textShadow', 'textGlow', 'textFxRaw', 'hidden'] as const) if (t[key] != null) attrs[key] = t[key];
+  for (const key of ['outline', 'shadow', 'relief', 'textOutline', 'textShadow', 'textGlow', 'textFxRaw', 'hidden', 'textCombine', 'textRotation', 'textRotationFit', 'textAnimation'] as const) if (t[key] != null) attrs[key] = t[key];
   for (const [key, value] of Object.entries(own)) if (value != null) attrs[key] = value;
   // An explicit weight is the un-bold channel and outranks the style's bold.
   const flags = [[t.bold && own.fontWeight == null, 'bold'], [t.italic && own.fontStyle == null, 'italic'],

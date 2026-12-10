@@ -100,7 +100,7 @@ export function kitchenSinkDoc(): N {
       { keepNext: true, keepLines: true, widowControl: false, lang: 'en-US' }),
     p([t('نص من اليمين إلى اليسار')], { dir: 'rtl' }),
     p([t('Ein Zitat mit eigenem Einzug.')], { styleName: 'Quotations' }),
-    p([t('Ein Merksatz im eigenen Stil.')], { styleName: 'Merksatz' }),
+    p([t('Ein Merksatz '), t('im eigenen', { type: 'textStyle', attrs: { textAnimation: 'none' } }), t(' Stil.')], { styleName: 'Merksatz' }),
 
     h(1, 'Listen'),
     { type: 'bulletList', content: [
@@ -332,7 +332,7 @@ export function kitchenSinkSheet(): StyleSheet {
   const sheet = builtinStyleSheet();
   sheet.paragraph['Merksatz'] = { name: 'Merksatz', parent: 'Standard',
     para: { spaceBefore: 6, spaceAfter: 6, indent: 1 },
-    text: { bold: true, color: '#004080' } };
+    text: { bold: true, color: '#004080', textAnimation: 'blinkBackground' } };
   sheet.list['Prüfliste'] = { name: 'Prüfliste', levels: [
     { kind: 'number', numType: 'upper-roman-paren', markerAlign: 'right', indentCm: 0.5 },
     { kind: 'bullet', bulletChar: '✓' },

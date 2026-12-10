@@ -122,6 +122,11 @@ the run kerns at or above it (`runKerns`, also when its size changes later) and 
 ODF has only on or off, so the state drawn at the run's size goes there; LibreOffice turns any
 non-zero `w:kern` on and writes 2 back (probed), which Word, the reference, does not draw.
 
+Two lines in one, rotated and animated text (`textCombine`, `textRotation`/`textRotationFit`,
+`textAnimation`, `utils/eastAsianLayout.ts`) are `TextProps` keys of both style families too
+(ODF `style:text-combine`, `-rotation-angle`, `-blinking`; DOCX `w:eastAsianLayout`, `w:effect`);
+`eastAsianLayout.ts` resolves run, character style and paragraph style for drawing them.
+
 ## Style management
 
 The manager edits only own properties; an empty input restores inheritance. Creating or updating

@@ -6,7 +6,7 @@ import { markerFormatFromText, pruneImportedMarkers, type MarkerFormat } from '.
 import { ownControlAttrs } from '../editor/extensions/contentControl';
 import en from '../i18n/locales/en';
 import { bidiControlsToAttrs } from '../utils/bidiEmbed';
-import { combineFromChars, isTextAnimation, normalizeTextRotation } from '../utils/eastAsianLayout';
+import { eastAsianFromOdf, type EastAsianProps } from '../utils/eastAsianLayout';
 import { StyleResolver, NS, WATERMARK_NAME, lengthToPt, lengthToCm, layerTextProps, collectProps, langTagsOfProps, type PropMap } from './styleResolver';
 import { cjkDocFont, odfFromTag, tagFromOdf } from '../storage/documentLanguage';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE } from '../utils/script';
@@ -2281,6 +2281,7 @@ type BlockDefaults = {
   shadow: boolean;
   relief: Relief | null;
   hidden: boolean; // text:display="none"
+  eastAsian: EastAsianProps; // two lines in one, rotation and animation the style gives its runs
   // The languages in force for the block's runs — its own, else the document's.
   lang: string | null;
   langAsian: string | null;
@@ -2369,6 +2370,7 @@ function blockDefaults(resolver: StyleResolver, named: string | null, headingLev
     shadow: false,
     relief: null,
     hidden: false,
+    eastAsian: {},
     lang: doc.west,
     langAsian: doc.asian,
     langComplex: doc.complex,
@@ -2403,6 +2405,7 @@ function blockDefaults(resolver: StyleResolver, named: string | null, headingLev
     kerning: kerningOf(text),
     features: resolver.fontFeaturesOf(text).features,
     ...effectDefaults(text, fallback),
+    eastAsian: eastAsianFromOdf(text),
     lang: langs.west ?? doc.west,
     langAsian: langs.asian ?? doc.asian,
     langComplex: langs.complex ?? doc.complex,
@@ -2506,6 +2509,7 @@ function textPropsFromOdf(props: PropMap, resolver: StyleResolver): TextProps {
   if (fx.shadow != null) out.shadow = fx.shadow;
   if (fx.relief != null) out.relief = fx.relief;
   if (fx.hidden != null) out.hidden = fx.hidden;
+  Object.assign(out, eastAsianFromOdf(props));
   return out;
 }
 
@@ -2747,6 +2751,7 @@ function charDefaults(ctx: Ctx, base: BlockDefaults, odfName: string): BlockDefa
     kerning: kerningOf(props) ?? base.kerning,
     features: ctx.resolver.fontFeaturesOf(props).features ?? base.features,
     ...effectDefaults(props, base),
+    eastAsian: { ...base.eastAsian, ...eastAsianFromOdf(props) },
   };
 }
 
@@ -4223,13 +4228,16 @@ function marksFor(props: PropMap, resolver: StyleResolver, defaults: BlockDefaul
   }
   const em = props['style:text-emphasize'];
   if (isEmphasis(em)) textStyle.emphasis = em;
-  if (props['style:text-combine'] === 'lines') textStyle.textCombine = combineFromChars(props['style:text-combine-start-char'], props['style:text-combine-end-char']);
-  const rot = normalizeTextRotation(props['style:text-rotation-angle']);
-  if (rot) { textStyle.textRotation = rot; textStyle.textRotationFit = props['style:text-rotation-scale'] !== 'fixed'; }
-  if (props['style:text-blinking'] === 'true') {
-    const kind = props['edentext:text-animation'];
-    textStyle.textAnimation = isTextAnimation(kind) && kind !== 'none' ? kind : 'blinkBackground';
+  // Each where it is not what the style gives, an off one only against a style's on.
+  const ea = eastAsianFromOdf(props), dea = defaults.eastAsian;
+  if (ea.textCombine != null && (ea.textCombine || null) !== (dea.textCombine || null)) textStyle.textCombine = ea.textCombine;
+  const rotKey = (e: EastAsianProps) => (e.textRotation ? `${e.textRotation}${e.textRotationFit}` : null);
+  if (ea.textRotation != null && rotKey(ea) !== rotKey(dea)) {
+    textStyle.textRotation = ea.textRotation;
+    if (ea.textRotation) textStyle.textRotationFit = ea.textRotationFit;
   }
+  const anim = (e: EastAsianProps) => (e.textAnimation && e.textAnimation !== 'none' ? e.textAnimation : null);
+  if (ea.textAnimation != null && anim(ea) !== anim(dea)) textStyle.textAnimation = ea.textAnimation;
   // A fitted width has no ODF property: this editor's own attribute carries it.
   const fit = lengthToPt(props['edentext:fit-text-width']);
   if (fit && fit > 0) {

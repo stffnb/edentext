@@ -73,10 +73,10 @@ export type RunProps = {
   fitTwip?: number;        // w:fitText: the width the run's text is fitted to
   fitId?: number;          // its w:id, shared by the runs fitted together
   wordRaw?: W14El[];       // RAW_RUN elements: carried back to DOCX as they came
-  combine?: TextCombine;   // w:eastAsianLayout w:combine, its w:combineBrackets
-  vert?: boolean;          // w:eastAsianLayout w:vert, the run rotated
+  combine?: TextCombine | false; // w:eastAsianLayout w:combine, its w:combineBrackets; false: off
+  vert?: boolean;          // w:eastAsianLayout w:vert, the run rotated; false: off
   vertCompress?: boolean;  // its w:vertCompress: rotated text compressed to the line
-  animation?: TextAnimation; // w:effect
+  animation?: TextAnimation; // w:effect, 'none' switching a style's off
   bidiEmbed?: BidiEmbed;   // the w:dir / w:bdo round the run (IMPORT_NS marker, docx.ts parseXml)
 };
 
@@ -234,8 +234,8 @@ export function parseRunProps(rPr: Element | null | undefined, colorOf?: (holder
       case 'eastAsianLayout': {
         // One element: what it does not switch on, it switches off.
         const b = child.getAttributeNS(W, 'combineBrackets');
-        p.combine = onOffAttr(child, 'combine') ? (isTextCombine(b) ? b : 'none') : undefined;
-        p.vert = onOffAttr(child, 'vert') || undefined;
+        p.combine = onOffAttr(child, 'combine') ? (isTextCombine(b) ? b : 'none') : false;
+        p.vert = onOffAttr(child, 'vert');
         p.vertCompress = (p.vert && onOffAttr(child, 'vertCompress')) || undefined;
         break;
       }
