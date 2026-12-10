@@ -3,6 +3,7 @@
 // the layer that catches what a consumer resolves differently than we meant.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { unzipSync, strFromU8 } from 'fflate';
+import { posix } from 'node:path';
 import { buildDocx } from '../src/lib/export/docx';
 import { buildOdt } from '../src/lib/export/odt';
 import { kitchenSinkDoc, kitchenSinkSheet, kitchenSinkOptions } from './kitchenSink';
@@ -120,8 +121,8 @@ describe('exported packages hold their semantic invariants', () => {
         relIds.add(el.getAttribute('Id')!);
         if (el.getAttribute('TargetMode') === 'External') return;
         const target = el.getAttribute('Target')!.replace(/^\//, '');
-        const resolved = target.startsWith('..')
-          ? target.replace(/^\.\.\//, '') : `${dir ? dir + '/' : ''}${target}`;
+        // Relative to the part's own folder: a chart's "../embeddings" sits beside word/charts.
+        const resolved = el.getAttribute('Target')!.startsWith('/') ? target : posix.normalize(`${dir ? dir + '/' : ''}${target}`);
         if (!docx[resolved]) problems.push(`${relsName}: target ${target} missing`);
       });
       walk(parse(partXml(docx, part)).documentElement, (el) => {
