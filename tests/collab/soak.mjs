@@ -382,6 +382,9 @@ try {
     const bad = rt.diff ?? (rt.warnings.length ? `warnings: ${rt.warnings.join(' | ')}` : null);
     if (rt.held && bad) await writeFile(join(tmpdir(), `soak-${seed}-odt.json`), JSON.stringify({ held: JSON.parse(rt.held), read: JSON.parse(rt.read), ops: cs.map((c) => ({ name: c.name, log: c.log })) }));
     check(!bad, `seed ${seed}: the starter's .odt reads back${bad ? ` — ${bad} (${join(tmpdir(), `soak-${seed}-odt.json`)})` : ''}`);
+    // CI keeps no dump: the differing block as held and as read back goes to the log.
+    const at = rt.held && bad && /^\$\.content\.(\d+)/.exec(bad);
+    if (at) for (const [k, v] of [['held', rt.held], ['read', rt.read]]) console.log(`  ${k}: ${JSON.stringify(JSON.parse(v).content?.[+at[1]]).slice(0, 2500)}`);
 
     // Each client in turn undoes all its steps and redoes them: the others' text stays,
     // and everyone ends where it started.
