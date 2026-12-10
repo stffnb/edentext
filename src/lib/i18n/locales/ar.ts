@@ -1708,6 +1708,8 @@ const ar: Messages = {
     caseSmallCaps: 'أحرف استهلالية صغيرة',
     noUnderline: 'بلا',
     underlineColor: 'لون التسطير',
+    thickLine: 'سميك',
+    wordsOnly: 'الكلمات فقط',
     position: 'الموضع',
     normal: 'عادي',
     raiseLower: 'الرفع أو الخفض بمقدار',

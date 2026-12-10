@@ -14,12 +14,12 @@
   import ParagraphBorderPicker from '../../ParagraphBorderPicker.svelte';
   import { anchored, clickOutside, isMenuOpen, toggleMenu, closeMenu } from '../menu.svelte';
   import { formatDecimal } from '../../../i18n/number';
-  import { uniformMarkColor, uniformBlockAttr, hasAsianLanguage, shownAlign, shownDir } from '../../../utils/selectionFormat';
+  import { uniformBlockAttr, hasAsianLanguage, shownAlign, shownDir } from '../../../utils/selectionFormat';
   import { stepFontSize } from '../../../editor/extensions/shortcuts';
 
   import { clipboardCommand, readClipboard } from '../../../editor/contextMenuItems';
   import { painterClick, painting } from '../../../editor/formatPainter.svelte';
-  import { LINE_STYLES, canChangeIndent, changeIndent as stepIndent, setLineStyle as applyLineStyle, setUnderlineColor } from '../../formatCommands';
+  import { LINE_STYLES, canChangeIndent, changeIndent as stepIndent, setLineStyle as applyLineStyle, setUnderlineColor, setUnderlineKind } from '../../formatCommands';
   import { BULLET_TYPES } from '../../../utils/bulletListTypes';
   import CharGrid from '../../CharGrid.svelte';
   import { pickPictureBullet } from '../../pickPictureBullet';
@@ -29,7 +29,7 @@
   import { listStyleNameAt, numberingAt } from '../../../editor/extensions/listStyle';
   import { askNumberingValue, askNumberFormat, orderedListAt } from '../../../editor/numberingValue';
   import { listLevelMarker, type ListStyle } from '../../../styles/listStyles';
-  import { formatActive, type FormatKind } from '../../../editor/styleToggle';
+  import { formatActive, shownColor, type FormatKind } from '../../../editor/styleToggle';
   import { styleSheet } from '../../../styles/sheet.svelte';
   import { OPEN_CHARACTER_DIALOG_EVENT, hasTextEffect, type LineStyle } from '../../../editor/extensions/textEffects';
   import { CASE_CHANGES, applyCase, type CaseChange } from '../../../editor/changeCase';
@@ -60,7 +60,8 @@
   let isBold = $derived(shown('bold'));
   let isItalic = $derived(shown('italic'));
   let isUnderline = $derived(shown('underline'));
-  let underlineColor = $derived(isUnderline ? ((editor!.getAttributes('underline').lineColor as string | null) ?? null) : null);
+  let underlineAttrs = $derived(tick >= 0 && editor?.isActive('underline') ? editor.getAttributes('underline') : {});
+  let underlineColor = $derived(isUnderline ? ((underlineAttrs.lineColor as string | null) ?? null) : null);
   let isStrike = $derived(shown('strike'));
   let asianSelection = $derived(tick >= 0 && !!editor && hasAsianLanguage(editor.state));
   let emphasis = $derived(tick >= 0 ? editor?.getAttributes('textStyle').emphasis ?? null : null);
@@ -83,8 +84,9 @@
   let isChecklist = $derived(tick >= 0 && !!editor && checklistActive(editor.state));
   let canChecklist = $derived(tick >= 0 && !!editor && editor.can().toggleChecklist());
 
-  let fontColor = $derived(tick >= 0 && editor ? uniformMarkColor(editor.state, 'textStyle') : null);
-  let highlight = $derived(tick >= 0 && editor ? uniformMarkColor(editor.state, 'highlight') : null);
+  // What the text shows, its styles included.
+  let fontColor = $derived(tick >= 0 && editor ? shownColor(editor.state, 'color') : null);
+  let highlight = $derived(tick >= 0 && editor ? shownColor(editor.state, 'highlight') : null);
   let paraShade = $derived(tick >= 0 && editor ? (uniformBlockAttr<string | null>(editor.state, 'backgroundColor', null) || null) : null);
   let lineHeight = $derived(tick >= 0 && editor ? uniformBlockAttr(editor.state, 'lineHeight', '1') : '1');
 
@@ -251,6 +253,12 @@
             {#each LINE_STYLES as s}
               <button onclick={() => setLineStyle('underline', s)}>
                 <span class="line-sample" style="text-decoration: underline; text-decoration-style: {s}">{t().ribbon.lineStyles[s]}</span>
+              </button>
+            {/each}
+            <hr />
+            {#each [['lineBold', t().characterDialog.thickLine], ['lineWords', t().characterDialog.wordsOnly]] as const as [kind, label]}
+              <button role="menuitemcheckbox" aria-checked={underlineAttrs[kind] === true} onclick={() => { closeMenu(); if (editor) setUnderlineKind(editor, kind, underlineAttrs[kind] !== true); }}>
+                <span class="menu-check">{underlineAttrs[kind] === true ? '✓' : ''}</span>{label}
               </button>
             {/each}
             <div class="line-color" data-cmd="underlineColor">

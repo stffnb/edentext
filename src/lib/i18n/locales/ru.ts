@@ -1705,6 +1705,8 @@ const ru: Messages = {
     caseSmallCaps: 'Малые прописные',
     noUnderline: 'Нет',
     underlineColor: 'Цвет подчёркивания',
+    thickLine: 'Толстая',
+    wordsOnly: 'Только слова',
     position: 'Положение',
     normal: 'Обычное',
     raiseLower: 'Поднять или опустить на',

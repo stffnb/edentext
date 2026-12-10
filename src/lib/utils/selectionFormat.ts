@@ -93,17 +93,6 @@ export function uniformFontSize(state: EditorState): string {
   return v ?? DEFAULT_FONT_SIZE;
 }
 
-// null = no colour anywhere. Font colour rides the textStyle mark (fontColor.ts),
-// highlight its own multicolor mark.
-export function uniformMarkColor(state: EditorState, markName: string): string | null {
-  if (state.selection.empty) return storedMarkAttr(state, markName, 'color') ?? null;
-  const v = uniform<string | null>(state, (node) =>
-    bearsMark(node, markName)
-      ? (node.marks.find((m) => m.type.name === markName)?.attrs.color ?? null)
-      : undefined);
-  return v === undefined ? null : v;
-}
-
 // A block attribute every selected block agrees on (lineHeight, spaceBefore,
 // backgroundColor …). `fallback` is what a block without the attribute reports.
 export function uniformBlockAttr<T>(state: EditorState, attr: string, fallback: T): T | '' {

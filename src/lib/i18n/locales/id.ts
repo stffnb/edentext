@@ -1687,6 +1687,8 @@ const id: Messages = {
     caseSmallCaps: 'Huruf kapital kecil',
     noUnderline: 'Tidak ada',
     underlineColor: 'Warna garis bawah',
+    thickLine: 'Tebal',
+    wordsOnly: 'Hanya kata',
     position: 'Posisi',
     normal: 'Normal',
     raiseLower: 'Naikkan atau turunkan sebesar',

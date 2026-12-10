@@ -1690,6 +1690,8 @@ const zhHans: Messages = {
     caseSmallCaps: '小型大写字母',
     noUnderline: '无',
     underlineColor: '下划线颜色',
+    thickLine: '粗线',
+    wordsOnly: '仅字词',
     position: '位置',
     normal: '正常',
     raiseLower: '升高或降低',

@@ -1705,6 +1705,8 @@ const el: Messages = {
     caseSmallCaps: 'Μικρά κεφαλαία',
     noUnderline: 'Καμία',
     underlineColor: 'Χρώμα υπογράμμισης',
+    thickLine: 'Παχιά',
+    wordsOnly: 'Μόνο λέξεις',
     position: 'Θέση',
     normal: 'Κανονική',
     raiseLower: 'Ανύψωση ή χαμήλωμα κατά',

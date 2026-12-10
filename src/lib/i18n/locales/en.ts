@@ -1705,6 +1705,8 @@ const en = {
     caseSmallCaps: 'Small caps',
     noUnderline: 'None',
     underlineColor: 'Underline color',
+    thickLine: 'Thick',
+    wordsOnly: 'Words only',
     position: 'Position',
     normal: 'Normal',
     raiseLower: 'Raise or lower by',

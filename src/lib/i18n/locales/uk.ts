@@ -1705,6 +1705,8 @@ const uk: Messages = {
     caseSmallCaps: 'Капітель',
     noUnderline: 'Немає',
     underlineColor: 'Колір підкреслення',
+    thickLine: 'Товста',
+    wordsOnly: 'Лише слова',
     position: 'Положення',
     normal: 'Звичайне',
     raiseLower: 'Підняти або опустити на',

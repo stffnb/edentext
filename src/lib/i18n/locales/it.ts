@@ -1688,6 +1688,8 @@ const it: Messages = {
     caseSmallCaps: 'Maiuscoletto',
     noUnderline: 'Nessuna',
     underlineColor: 'Colore sottolineatura',
+    thickLine: 'Spesso',
+    wordsOnly: 'Solo parole',
     position: 'Posizione',
     normal: 'Normale',
     raiseLower: 'Alza o abbassa di',

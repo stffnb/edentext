@@ -1692,6 +1692,8 @@ const ja: Messages = {
     caseSmallCaps: '小型英大文字',
     noUnderline: 'なし',
     underlineColor: '下線の色',
+    thickLine: '太線',
+    wordsOnly: '単語のみ',
     position: '位置',
     normal: '標準',
     raiseLower: '上げる/下げる量',

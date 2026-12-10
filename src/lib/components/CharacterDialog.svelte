@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { formatActive, type FormatKind } from '../editor/styleToggle';
+  import { formatActive, shownColor, type FormatKind } from '../editor/styleToggle';
   import type { Editor } from '@tiptap/core';
   import { t } from '../i18n/i18n.svelte';
   import { featureOn } from '../features';
-  import { uniformFont, uniformFontSize, uniformMarkColor } from '../utils/selectionFormat';
+  import { uniformFont, uniformFontSize } from '../utils/selectionFormat';
   import { WEB_SAFE_FONTS, fontLabel, isAsianFont, noteFontUse, otherFonts } from './ribbon/fontList.svelte';
   import { LINE_STYLES } from './formatCommands';
   import { TEXT_SCALE, runKerns, type LineStyle } from '../editor/extensions/textEffects';
@@ -37,13 +37,15 @@
     const list = [...new Set([...WEB_SAFE_FONTS, ...otherFonts()])].sort((a, b) => a.localeCompare(b));
     return font && !list.includes(font) ? [font, ...list] : list;
   });
-  let color = $derived(st ? uniformMarkColor(st, 'textStyle') : null);
-  let highlight = $derived(st ? uniformMarkColor(st, 'highlight') : null);
+  // What the text shows, its styles included.
+  let color = $derived(st ? shownColor(st, 'color') : null);
+  let highlight = $derived(st ? shownColor(st, 'highlight') : null);
   const on = (name: string) => !!st && editor!.isActive(name);
   // A checkbox shows what the text shows, its styles included; its toggle takes a style's off.
   const shows = (kind: FormatKind) => !!st && formatActive(st, kind);
   let underline = $derived(on('underline') ? ((editor!.getAttributes('underline').lineStyle as LineStyle | null) ?? 'solid') : 'none');
-  let underlineColor = $derived(on('underline') ? ((editor!.getAttributes('underline').lineColor as string | null) ?? null) : null);
+  let underlineAttrs = $derived(on('underline') ? editor!.getAttributes('underline') : {});
+  let underlineColor = $derived((underlineAttrs.lineColor as string | null) ?? null);
 
   // Raised or lowered by a share of the run's size, as both dialogs state it; the model keeps pt.
   let position = $derived(on('superscript') ? 'super' : on('subscript') ? 'sub' : typeof ts.textPosition === 'number' && ts.textPosition ? 'raised' : 'normal');
@@ -177,6 +179,12 @@
         <div class="row"><span>{t().characterDialog.underlineColor}</span>
           <ColorPicker editor={null} disabled={underline === 'none'} currentColor={underlineColor} defaultColor={underlineColor || '#000000'} title={t().characterDialog.underlineColor} chevronTitle={t().characterDialog.underlineColor}
             clearLabel={t().toolbarExpanded.noColor} onApply={(c) => editor && chain().setMark('underline', { lineColor: c }).run()} onClear={() => editor && chain().setMark('underline', { lineColor: null }).run()} icon={lineIcon} />
+        </div>
+        <div class="checks">
+          {#each [['lineBold', t().characterDialog.thickLine], ['lineWords', t().characterDialog.wordsOnly]] as const as [kind, label]}
+            <label class="check"><input type="checkbox" disabled={underline === 'none'} checked={underlineAttrs[kind] === true}
+              onchange={(e) => editor && chain().setMark('underline', { [kind]: e.currentTarget.checked || null }).run()} /><span>{label}</span></label>
+          {/each}
         </div>
         <label class="row newline"><span>{t().characterDialog.caseLabel}</span>
           <select value={caps} onchange={(e) => setRun({ caps: e.currentTarget.value || null })}>

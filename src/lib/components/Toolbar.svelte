@@ -15,7 +15,7 @@
   import { askNumberingValue, askNumberFormat, orderedListAt } from '../editor/numberingValue';
   import { sampleDir } from '../utils/orderedListTypes';
   import { listLevelMarker, type ListStyle } from '../styles/listStyles';
-  import { formatActive, type FormatKind } from '../editor/styleToggle';
+  import { formatActive, shownColor, type FormatKind } from '../editor/styleToggle';
   import { blockStyleName } from '../editor/extensions/paragraphStyle';
   import { activeCharacterStyle } from '../editor/extensions/characterStyle';
   import { DEFAULT_STYLE, headingStyleName, resolveStyle, visibleStyles, type StyleFamily } from '../styles/styleSheet';
@@ -29,7 +29,6 @@
   import SizePicker from './toolbar/SizePicker.svelte';
   import IslandMenu from './toolbar/IslandMenu.svelte';
   import { clickOutside, closeMenu, isMenuOpen, toggleMenu } from './ribbon/menu.svelte';
-  import { uniformMarkColor } from '../utils/selectionFormat';
   import { LINE_STYLES, setLineStyle, setUnderlineColor } from './formatCommands';
 
   // Bullet-marker tooltip by char, with the char itself as fallback.
@@ -199,8 +198,9 @@
   }
 
   // Font colour lives on the textStyle mark, highlight on its own mark.
-  let fontColor = $derived(tick >= 0 && editor ? uniformMarkColor(editor.state, 'textStyle') : null);
-  let highlight = $derived(tick >= 0 && editor ? uniformMarkColor(editor.state, 'highlight') : null);
+  // What the text shows, its styles included.
+  let fontColor = $derived(tick >= 0 && editor ? shownColor(editor.state, 'color') : null);
+  let highlight = $derived(tick >= 0 && editor ? shownColor(editor.state, 'highlight') : null);
 
 </script>
 

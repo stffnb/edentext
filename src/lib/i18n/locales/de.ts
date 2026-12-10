@@ -1696,6 +1696,8 @@ const de: Messages = {
     caseSmallCaps: 'Kapitälchen',
     noUnderline: 'Ohne',
     underlineColor: 'Farbe der Unterstreichung',
+    thickLine: 'Dick',
+    wordsOnly: 'Nur Wörter',
     position: 'Position',
     normal: 'Normal',
     raiseLower: 'Höher/tiefer um',

@@ -16,6 +16,11 @@ export function setUnderlineColor(editor: Editor, color: string | null): void {
   setLineAttrs(editor, 'underline', { lineColor: color });
 }
 
+/** A thick or words-only underline, on or off; like the line style, it turns the line on. */
+export function setUnderlineKind(editor: Editor, kind: 'lineBold' | 'lineWords', on: boolean): void {
+  setLineAttrs(editor, 'underline', { [kind]: on || null });
+}
+
 function setLineAttrs(editor: Editor, mark: 'underline' | 'strike', attrs: Record<string, unknown>): void {
   const chain = editor.chain().focus();
   // A bare caret inside a line restyles that whole run, not just the next typed text.

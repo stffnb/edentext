@@ -1691,6 +1691,8 @@ const zhHant: Messages = {
     caseSmallCaps: '小型大寫字',
     noUnderline: '無',
     underlineColor: '底線色彩',
+    thickLine: '粗線',
+    wordsOnly: '僅字詞',
     position: '位置',
     normal: '標準',
     raiseLower: '提高或降低',

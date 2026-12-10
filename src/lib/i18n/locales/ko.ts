@@ -1692,6 +1692,8 @@ const ko: Messages = {
     caseSmallCaps: '작은 대문자',
     noUnderline: '없음',
     underlineColor: '밑줄 색',
+    thickLine: '굵게',
+    wordsOnly: '단어만',
     position: '위치',
     normal: '보통',
     raiseLower: '올리거나 내릴 값',

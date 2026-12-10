@@ -4,8 +4,9 @@ import { describe, it, expect } from 'vitest';
 import { Editor } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
 import {
-  DEFAULT_EDITOR_FONT, uniformFont, uniformFontSize, uniformMarkColor, uniformBlockAttr, hasAsianLanguage,
+  DEFAULT_EDITOR_FONT, uniformFont, uniformFontSize, uniformBlockAttr, hasAsianLanguage,
 } from '../../src/lib/utils/selectionFormat';
+import { shownColor } from '../../src/lib/editor/styleToggle';
 
 type N = any;
 
@@ -59,20 +60,45 @@ describe('uniformFontSize', () => {
   });
 });
 
-describe('uniformMarkColor', () => {
+// The colour buttons show what the text shows: the run's own colour, else its styles'.
+describe('shownColor', () => {
   it('is null without a colour, the colour with one, blank when mixed', () => {
     const none = makeEditor(doc(para({}, run('plain'))));
     none.commands.selectAll();
-    expect(uniformMarkColor(none.state, 'textStyle')).toBeNull();
+    expect(shownColor(none.state, 'color')).toBeNull();
 
     const one = makeEditor(doc(para({}, run('red', { color: '#ff0000' }))));
     one.commands.selectAll();
-    expect(uniformMarkColor(one.state, 'textStyle')).toBe('#ff0000');
+    expect(shownColor(one.state, 'color')).toBe('#ff0000');
 
     const two = makeEditor(doc(para({}, run('r', { color: '#ff0000' }), run('b', { color: '#0000ff' }))));
     two.commands.selectAll();
-    expect(uniformMarkColor(two.state, 'textStyle')).toBe('');
+    expect(shownColor(two.state, 'color')).toBe('');
     none.destroy(); one.destroy(); two.destroy();
+  });
+
+  it.each([
+    ['the paragraph style\'s colour', 'color', [], '#00AA00'],
+    ['the character style\'s highlight', 'highlight', [{ type: 'charStyle', attrs: { name: 'Marked' } }], '#FFFF00'],
+    ['the run\'s automatic colour over the style\'s', 'color', [{ type: 'textStyle', attrs: { color: 'auto' } }], null],
+    ['the run\'s cleared highlight over the style\'s', 'highlight', [{ type: 'charStyle', attrs: { name: 'Marked' } }, { type: 'highlight', attrs: { color: 'transparent' } }], null],
+    ['the run\'s own colour over the style\'s', 'color', [{ type: 'textStyle', attrs: { color: '#123456' } }], '#123456'],
+  ] as const)('shows %s', async (_name, kind, marks, want) => {
+    const { setStyleSheet, styleSheet } = await import('../../src/lib/styles/sheet.svelte');
+    const { builtinStyleSheet } = await import('../../src/lib/styles/styleSheet');
+    const was = styleSheet();
+    const sheet = builtinStyleSheet();
+    sheet.paragraph.Green = { name: 'Green', parent: 'Standard', next: null, para: {}, text: { color: '#00AA00' } };
+    sheet.character = { ...sheet.character, Marked: { name: 'Marked', parent: null, next: null, para: {}, text: { highlight: '#FFFF00' } } };
+    setStyleSheet(sheet);
+    try {
+      const e = makeEditor(doc({ type: 'paragraph', attrs: { styleName: 'Green' }, content: [{ type: 'text', text: 'text', marks }] }));
+      e.commands.selectAll();
+      expect(shownColor(e.state, kind)).toBe(want);
+      e.commands.setTextSelection(2);
+      expect(shownColor(e.state, kind)).toBe(want);
+      e.destroy();
+    } finally { setStyleSheet(was); }
   });
 });
 

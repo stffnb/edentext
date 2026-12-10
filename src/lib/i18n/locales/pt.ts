@@ -1689,6 +1689,8 @@ const pt: Messages = {
     caseSmallCaps: 'Versaletes',
     noUnderline: 'Nenhum',
     underlineColor: 'Cor do sublinhado',
+    thickLine: 'Grosso',
+    wordsOnly: 'Apenas palavras',
     position: 'Posição',
     normal: 'Normal',
     raiseLower: 'Subir ou descer',

@@ -1710,6 +1710,8 @@ const pl: Messages = {
     caseSmallCaps: 'Kapitaliki',
     noUnderline: 'Brak',
     underlineColor: 'Kolor podkreślenia',
+    thickLine: 'Gruby',
+    wordsOnly: 'Tylko wyrazy',
     position: 'Położenie',
     normal: 'Normalne',
     raiseLower: 'Podnieś lub obniż o',

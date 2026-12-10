@@ -4,6 +4,7 @@ import { blockStyleOf, charStyleText, currentSheet } from './extensions/paragrap
 import { HEADER_SHADE } from './extensions/tableHeaderRow';
 import { regionText } from '../styles/tableStyles';
 import { styleLine, type TextProps } from '../styles/styleSheet';
+import { AUTO_COLOR } from '../utils/color';
 
 // Bold, italic, underline, strikethrough, super-/subscript and letter case toggled as both
 // word processors do: on text its style already draws the property, the toggle turns it off
@@ -47,7 +48,7 @@ const tsOf = (marks: readonly Mark[]) => marks.find((m) => m.type.name === 'text
 
 // What the styles under a run give it: its character style, its paragraph style, then the
 // table region; a heading and a header-shaded cell draw bold by default.
-function styleOn(spec: Spec, kind: FormatKind, marks: readonly Mark[], $pos: ResolvedPos): boolean {
+function styleLayers(marks: readonly Mark[], $pos: ResolvedPos): { layers: TextProps[]; shaded: boolean } {
   const cs = marks.find((m) => m.type.name === 'charStyle')?.attrs.name;
   const layers: TextProps[] = [];
   if (typeof cs === 'string' && cs) layers.push(charStyleText(cs));
@@ -62,6 +63,11 @@ function styleOn(spec: Spec, kind: FormatKind, marks: readonly Mark[], $pos: Res
       break;
     }
   }
+  return { layers, shaded };
+}
+
+function styleOn(spec: Spec, kind: FormatKind, marks: readonly Mark[], $pos: ResolvedPos): boolean {
+  const { layers, shaded } = styleLayers(marks, $pos);
   for (const t of layers) {
     const v = spec.style(t);
     if (v != null) return v;
@@ -132,6 +138,20 @@ export function formatActive(state: EditorState, kind: FormatKind): boolean {
   return list.length > 0 && list.every((p) => shows(spec, kind, p.node.marks, p.$pos));
 }
 
+// The font colour or highlight a run shows: its own (an automatic colour and a cleared
+// highlight are none), else its styles'. null where none, '' where the selection disagrees.
+function colorShown(kind: 'color' | 'highlight', marks: readonly Mark[], $pos: ResolvedPos): string | null {
+  const own = kind === 'color' ? tsOf(marks).color : marks.find((m) => m.type.name === 'highlight')?.attrs.color;
+  const v = own ?? styleLayers(marks, $pos).layers.find((t) => t[kind] != null)?.[kind];
+  return typeof v === 'string' && v !== AUTO_COLOR && v !== 'transparent' ? v : null;
+}
+export function shownColor(state: EditorState, kind: 'color' | 'highlight'): string | null {
+  if (state.selection.empty) return colorShown(kind, caretMarks(state), state.selection.$from);
+  const seen = new Set(pieces(state, COLOR_SPEC).map((p) => colorShown(kind, p.node.marks, p.$pos)));
+  return seen.size > 1 ? '' : [...seen][0] ?? null;
+}
+const COLOR_SPEC = { mark: 'highlight' } as Spec;
+
 export const toggleFormat = (kind: FormatKind): Command => (state, dispatch) => toggleIn(state, state.tr, kind, dispatch);
 
 // TipTap's command shape: the chain's transaction, so it composes with focus() and others.
@@ -158,3 +178,4 @@ export function toggleIn(state: EditorState, tr: Transaction, kind: FormatKind, 
   dispatch(tr.scrollIntoView());
   return true;
 }
+

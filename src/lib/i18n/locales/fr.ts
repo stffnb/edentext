@@ -1699,6 +1699,8 @@ const fr: Messages = {
     caseSmallCaps: 'Petites capitales',
     noUnderline: 'Aucun',
     underlineColor: 'Couleur du soulignement',
+    thickLine: 'Épais',
+    wordsOnly: 'Mots seulement',
     position: 'Position',
     normal: 'Normale',
     raiseLower: 'Monter ou descendre de',

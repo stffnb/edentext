@@ -1691,6 +1691,8 @@ const es: Messages = {
     caseSmallCaps: 'Versalitas',
     noUnderline: 'Ninguno',
     underlineColor: 'Color del subrayado',
+    thickLine: 'Grueso',
+    wordsOnly: 'Solo palabras',
     position: 'Posición',
     normal: 'Normal',
     raiseLower: 'Subir o bajar',
