@@ -2252,19 +2252,38 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
    width, scaleY gives the height back about the baseline (Liberation's ascent/descent), and the
    line height is divided out so the run does not grow its line. The run wraps as one piece. */
 [data-text-scale] {
-  --ts: calc(var(--text-scale) / var(--style-scale, 1));
   display: inline-block;
-  zoom: var(--ts);
-  line-height: calc(1.15 / var(--ts));
-  transform: scaleY(calc(1 / var(--ts)));
-  transform-origin: 0 calc(50% + var(--ts) * 29.35%);
+  zoom: var(--text-scale);
+  line-height: calc(1.15 / var(--text-scale));
+  transform: scaleY(calc(1 / var(--text-scale)));
+  transform-origin: 0 calc(50% + var(--text-scale) * 29.35%);
   text-indent: 0;
 }
-/* A run inside a character style's scaled or raised span (styleSheet.ts runBoxDeclarations)
-   counts its own width and raise from the style's, so its value is what it draws. */
-[data-text-pos] {
-  vertical-align: calc(var(--text-pos) - var(--style-pos, 0pt)) !important;
+/* The box's own lengths are zoomed with it, so a scaled run's raise is divided back. */
+[data-text-scale][data-text-pos] {
+  vertical-align: calc(var(--text-pos) / var(--text-scale)) !important;
 }
+/* A style's width, raise and superscript drawn on its text (runBox.ts): one box per piece,
+   the run's own value already in it, so the run's own span stands down. */
+.rb-scale {
+  display: inline-block;
+  zoom: var(--rb-scale);
+  line-height: calc(1.15 / var(--rb-scale));
+  transform: scaleY(calc(1 / var(--rb-scale)));
+  transform-origin: 0 calc(50% + var(--rb-scale) * 29.35%);
+  text-indent: 0;
+}
+.paper .rb-sup, .paper .rb-sub { font-size: 58%; line-height: 0; }
+.rb-sup { vertical-align: super; }
+.rb-sub { vertical-align: sub; }
+:is([data-text-scale], [data-text-pos]):has(.rb-sp) {
+  display: inline;
+  zoom: 1;
+  transform: none;
+  line-height: inherit;
+  vertical-align: baseline !important;
+}
+.paper :is(sup, sub):has(.rb-sp) { vertical-align: baseline; font-size: inherit; line-height: inherit; }
 
 /* A highlight repaints its text in its own colour, not in -webkit-text-fill-color, and outside
    Chromium without the text's shadows: an outline, shadow or relief (textEffects.ts) lends it

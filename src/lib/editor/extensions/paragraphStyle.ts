@@ -184,6 +184,8 @@ let activeSheet: () => StyleSheet = () => ({ paragraph: {}, character: {}, table
 export function blockStyleOf(node: PMNode): ResolvedStyle {
   return resolveStyle(activeSheet(), blockStyleName(node));
 }
+// The sheet the editors draw from.
+export const currentSheet = (): StyleSheet => activeSheet();
 // A character style's resolved text properties, from the same sheet.
 export function charStyleText(name: string): ResolvedStyle['text'] {
   return resolveStyle(activeSheet(), name, 'character').text;
