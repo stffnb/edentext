@@ -135,12 +135,31 @@ export function monkeyOn(page) {
       repeat: async (ed) => (await import('/src/lib/editor/repeat.ts')).repeatLast(ed),
       selectFrame: async (ed, dir) => (await import('/src/lib/editor/frameSelect.ts')).selectFrame(ed, dir),
       repeatHeader: async (ed) => (await import('/src/lib/components/tableCells.ts')).toggleRepeatHeader(ed.chain(), ed.state).run(),
+      // Through the Variables dialog: the document's properties hold the variables a save
+      // declares; setVariables alone only shows them.
       variables: async (ed, n) => {
-        window.__monkeyVars = true;
-        return (await import('/src/lib/editor/extensions/userFields.ts')).setVariables([{ name: 'firma', value: n % 2 ? 'ACME' : 'X & <Y>' }, { name: 'n', value: String(n) }], ed) ?? true;
+        const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+        (await import('/src/lib/editor/extensions/userFields.ts')).openUserFieldDialog('variables');
+        await frame(); await frame();
+        const dlg = [...document.querySelectorAll('dialog[open]')].find((d) => d.querySelector('.add'));
+        if (!dlg) return false;
+        for (const b of dlg.querySelectorAll('.remove')) b.click();
+        await frame();
+        for (const [name, value] of [['firma', n % 2 ? 'ACME' : 'X & <Y>'], ['n', String(n)]]) {
+          dlg.querySelector('.add').click();
+          await frame();
+          const [a, b] = [...dlg.querySelectorAll('.grid input')].slice(-2);
+          a.value = name; a.dispatchEvent(new Event('input', { bubbles: true }));
+          b.value = value; b.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        await frame();
+        dlg.querySelector('.actions .primary').click();
+        await frame();
+        return true;
       },
       declared: async (ed, cmd, arg) => {
-        if (!window.__monkeyVars) await FNS.variables(ed, 3);
+        const vars = (await import('/src/lib/storage/docProperties.ts')).loadDocProperties().variables ?? [];
+        if (!['firma', 'n'].every((k) => vars.some((v) => v.name === k))) await FNS.variables(ed, 3);
         return ed.commands[cmd](arg);
       },
       mergePreview: async (ed, at) => {
