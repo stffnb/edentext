@@ -1344,7 +1344,8 @@ const RUBY_STYLE = 'Ru1';
 // One cross-reference, collected by replaceBookmarks and emitted by applyBookmarks.
 // `kind` decides the element: a caption and a note have their own in ODF, and a file
 // that arrived with one keeps it.
-type CrossRefExport = { name: string; format: CrossRefFormat; kind: CrossRefKind };
+// `locked` has no ODF attribute on a reference field: it rides as edentext:locked.
+type CrossRefExport = { name: string; format: CrossRefFormat; kind: CrossRefKind; locked: boolean };
 
 // One comment, collected by replaceComments and emitted by applyComments.
 type CommentExport = {
@@ -1415,6 +1416,7 @@ function bracketBookmarks(node: TiptapNode, refs: CrossRefExport[]): TiptapNode 
         name: String(a.name ?? ''),
         format: isCrossRefFormat(a.format) ? a.format : 'text',
         kind: isCrossRefKind(a.kind) ? a.kind : 'bookmark',
+        locked: a.locked === true,
       });
       return { type: 'text', text: `${XRF}${refs.length - 1}${XRF}${String(a.text ?? '')}${XRF}`, marks: child.marks };
     }
@@ -6559,8 +6561,12 @@ function applyBookmarks(
     .replace(new RegExp(`${XRF}(\\d+)${XRF}([^${XRF}]*)${XRF}`, 'g'), (_m, idx: string, shown: string) => {
       const ref = refs[Number(idx)];
       if (!ref) return shown;
-      return referenceField(ref, shown, seqAnchors, seqFields, notes);
+      const field = referenceField(ref, shown, seqAnchors, seqFields, notes);
+      return ref.locked ? field.replace(/^<text:[a-z-]+/, '$& edentext:locked="true"') : field;
     });
+  if (refs.some((r) => r.locked) && !content.includes('xmlns:edentext=')) {
+    content = content.replace('<office:document-content ', `<office:document-content xmlns:edentext="${EDENTEXT_NS}" `);
+  }
 
   files['content.xml'] = strToU8(content);
   return rezipOdt(files);

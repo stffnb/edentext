@@ -3711,7 +3711,8 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
             if (name && isCrossRefFormat(fmt)) {
               const field: Node = {
                 type: 'crossRef',
-                attrs: { name, format: fmt, text: e.textContent ?? '', ...(kind === 'bookmark' ? {} : { kind }) },
+                attrs: { name, format: fmt, text: e.textContent ?? '', ...(kind === 'bookmark' ? {} : { kind }),
+                  ...(e.getAttributeNS(EDENTEXT_NS, 'locked') === 'true' ? { locked: true } : {}) },
               };
               const marks = marksFor(props, ctx.resolver, defaults);
               if (linkHref) marks.push({ type: 'link', attrs: { href: linkHref } });
