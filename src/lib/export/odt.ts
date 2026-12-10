@@ -3116,11 +3116,12 @@ function applyNamedStyles(styles: string, sheet: StyleSheet, used: Set<string>, 
   // Character styles are the same shape, family "text" and text props only.
   for (const style of Object.values(sheet.character ?? {})) {
     const { text } = ownStyleAttrs(style, {}, resolveStyle(sheet, style.name, 'character').text.fontFamily, resolveStyle(sheet, style.name, 'character').text.fontSizePt);
-    if (!Object.keys(text).length) continue;
+    if (!Object.keys(text).length && !Object.values(sheet.character).some((c) => c.parent === style.name)) continue;
     const odfName = odfStyleName(style.name);
     if (findAutoStyle(styles, odfName)) continue;
     const attrs: Record<string, string> = {
       'style:name': odfName, 'style:family': 'text', 'style:display-name': escapeXml(style.name),
+      ...(style.parent && style.parent !== style.name && sheet.character[style.parent] ? { 'style:parent-style-name': odfStyleName(style.parent) } : {}),
     };
     added.push(upsertProps(`${setTagAttrs('<style:style/>', attrs).replace('/>', '>')}</style:style>`, 'text', text));
   }

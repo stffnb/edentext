@@ -2662,12 +2662,23 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
     const named = level.getAttributeNS(NS.text, 'style-name');
     if (named) ctx.usedCharStyles.add(named);
   }
-  for (const odfName of ctx.usedCharStyles) {
+  // A character style keeps its named parents: each holds what differs from the one above.
+  const charKeep = new Set<string>();
+  for (let cur of ctx.usedCharStyles) {
+    for (const seen = new Set<string>(); cur && ctx.charStyleNames.has(cur) && !seen.has(cur); cur = resolver.styleParent(cur, 'text') ?? '') {
+      seen.add(cur);
+      charKeep.add(cur);
+    }
+  }
+  for (const odfName of charKeep) {
     const name = ctx.charStyleNames.get(odfName) ?? odfName;
     const builtin = sheet.character[name];
+    const parentOdf = resolver.styleParent(odfName, 'text');
+    const parent = parentOdf && charKeep.has(parentOdf) ? ctx.charStyleNames.get(parentOdf) ?? parentOdf : null;
+    const own = charTextProps(resolver.spanTextProps(odfName), resolver);
     sheet.character[name] = {
-      name, parent: null, next: null, builtin: builtin?.builtin,
-      para: {}, text: charTextProps(resolver.spanTextProps(odfName), resolver),
+      name, parent: parent !== name ? parent : null, next: null, builtin: builtin?.builtin,
+      para: {}, text: parent ? ownProps(own, charTextProps(resolver.spanTextProps(parentOdf), resolver)) : own,
     };
   }
   for (const odfName of ctx.usedListStyles) {

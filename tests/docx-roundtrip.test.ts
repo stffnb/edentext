@@ -1560,6 +1560,8 @@ describe('Width, raise, superscript, box and highlight of styles', () => {
   sheet.character['Boxed'] = { name: 'Boxed', parent: null, next: null, para: {}, text: boxed };
   sheet.character['Raised'] = { name: 'Raised', parent: null, next: null, para: {}, text: { vertAlign: 'superscript' } };
   sheet.paragraph['PBoxed'] = { name: 'PBoxed', parent: 'Standard', next: null, para: {}, text: boxed };
+  // A character style keeps its parent and only what differs from it, offs included.
+  sheet.character['Unboxed'] = { name: 'Unboxed', parent: 'Boxed', next: null, para: {}, text: { textBorder: 'none', textScale: 100, bold: true } };
   const cs = (name = 'Boxed') => ({ type: 'charStyle', attrs: { name } });
   const ts = (attrs: Record<string, unknown>) => ({ type: 'textStyle', attrs });
   const off = [ts({ textBorder: 'none' }), { type: 'highlight', attrs: { color: 'transparent' } }];
@@ -1573,6 +1575,7 @@ describe('Width, raise, superscript, box and highlight of styles', () => {
     ['superscript style', para([text('sup', [cs('Raised')])]), (n) => { expect(hasMark(n, 'superscript')).toBe(false); expect(own(n).textPosition ?? null).toBeNull(); }],
     ['on the line in it', para([text('line', [cs('Raised'), ts({ textPosition: 0 })])]), (n) => { expect(hasMark(n, 'superscript')).toBe(false); expect(own(n).textPosition).toBe(0); }],
     ['lowered in it', para([text('sub', [cs('Raised'), { type: 'subscript' }])]), (n) => expect(hasMark(n, 'subscript')).toBe(true)],
+    ['child style', para([text('child', [cs('Unboxed')])]), (n) => { expect(own(n)).toEqual({}); expect(hasMark(n, 'bold')).toBe(false); }],
     ['paragraph style', para([text('para')], { styleName: 'PBoxed' }), (n) => { expect(own(n)).toEqual({}); expect(hasMark(n, 'highlight')).toBe(false); }],
     ['off in it', para([text('poff', [ts({ textScale: 100, textBorder: 'none' }), off[1]])], { styleName: 'PBoxed' }),
       (n) => { expect(own(n)).toMatchObject({ textScale: 100, textBorder: 'none' }); expect(markAttrs(n, 'highlight')?.color).toBe('transparent'); }],
@@ -1587,6 +1590,9 @@ describe('Width, raise, superscript, box and highlight of styles', () => {
     expect(resolveStyle(back.styles, 'Boxed', 'character').text).toMatchObject(boxed);
     expect(resolveStyle(back.styles, 'Raised', 'character').text).toMatchObject({ vertAlign: 'superscript' });
     expect(resolveStyle(back.styles, 'PBoxed').text).toMatchObject(boxed);
+    expect(back.styles.character.Unboxed.parent).toBe('Boxed');
+    expect(back.styles.character.Unboxed.text).not.toHaveProperty('highlight');
+    expect(resolveStyle(back.styles, 'Unboxed', 'character').text).toMatchObject({ ...boxed, textBorder: 'none', textScale: 100, bold: true });
     back.content.content.forEach((b: any, i: number) => {
       const check = cases[i][2];
       expect(b.content[0].text, cases[i][0]).toBe(cases[i][1].content[0].text);

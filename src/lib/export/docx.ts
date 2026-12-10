@@ -5053,8 +5053,9 @@ function withBoxRunProps(run: Writable<IRunStylePropertiesOptions>, t: TextProps
 }
 
 // One registry character style → a Word character style (w:type="character").
-function characterStyleOf(style: Style): ICharacterStyleOptions {
-  return { id: docxStyleId(style.name), name: wordStyleName(style.name), quickFormat: true, run: runPropsOf(style.text) };
+function characterStyleOf(style: Style, sheet: StyleSheet): ICharacterStyleOptions {
+  const basedOn = style.parent && style.parent !== style.name && sheet.character?.[style.parent] ? docxStyleId(style.parent) : undefined;
+  return { id: docxStyleId(style.name), name: wordStyleName(style.name), quickFormat: true, basedOn, run: runPropsOf(style.text) };
 }
 
 // LibreOffice maps a DOCX style by its name: "Normal" is its Standard, any other name a
@@ -5185,7 +5186,7 @@ function buildStyles(sheet: StyleSheet, used: Set<string>, language?: ExportLang
     },
     // The document's named styles, chain intact — Word shows them in its style list.
     paragraphStyles,
-    characterStyles: Object.values(sheet.character ?? {}).map(characterStyleOf),
+    characterStyles: Object.values(sheet.character ?? {}).map((st) => characterStyleOf(st, sheet)),
   };
 }
 

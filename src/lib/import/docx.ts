@@ -1969,13 +1969,27 @@ function collectStyleSheet(ctx: Ctx): StyleSheet {
     standard.text = { ...standard.text, ...runTextProps(ctx.styles.paragraphRun(null)) };
     dropDefaultAsianFont(standard.text, ctx.mainLang ?? null);
   }
-  for (const id of ctx.usedCharStyles) {
+  // A character style keeps its parents (w:basedOn) but a property-less root such as the
+  // default paragraph font: each holds what differs from the one above.
+  const isCharParent = (id: string | null) => !!id && ctx.charStyleNames.has(id) && Object.keys(ctx.styles.styleOwn(id)).length > 0;
+  const charKeep = new Set<string>();
+  for (const used of ctx.usedCharStyles) {
+    for (let cur: string | null = used, seen = new Set<string>(); cur && !seen.has(cur); cur = ctx.styles.styleBasedOn(cur)) {
+      seen.add(cur);
+      charKeep.add(cur);
+      if (!isCharParent(ctx.styles.styleBasedOn(cur))) break;
+    }
+  }
+  for (const id of charKeep) {
     const name = ctx.charStyleNames.get(id) ?? id;
     const builtin = sheet.character[name];
-    sheet.character[name] = {
-      name, parent: null, next: null, builtin: builtin?.builtin,
-      para: {}, text: styleText(ctx, id, true),
-    };
+    const parentId = ctx.styles.styleBasedOn(id);
+    const parent = parentId && charKeep.has(parentId) ? ctx.charStyleNames.get(parentId) ?? parentId : null;
+    const own = styleText(ctx, id, true), above = parent ? styleText(ctx, parentId, true) : {};
+    const text = parent ? ownProps(own, above) : own;
+    if (above.textCombine && !own.textCombine) text.textCombine = false;
+    if (above.textRotation && !own.textRotation) text.textRotation = 0;
+    sheet.character[name] = { name, parent: parent !== name ? parent : null, next: null, builtin: builtin?.builtin, para: {}, text };
   }
   for (const [numId, name] of ctx.usedListStyles) {
     sheet.list[name] = listStyleFromDocx(name, ctx, numId, sheet.list[name]?.builtin);

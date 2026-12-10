@@ -109,8 +109,9 @@ parent is the named style when direct formatting remains. DOCX exports registry 
 stable Word identifiers and parent/follow relationships; paragraphs use those identifiers.
 Import maps standard Word names to registry names while retaining the file's resolved values.
 
-Character styles follow the same contract for runs: a named text-style reference survives I/O,
-and remaining run properties are measured against the resolved character style. Keep ODF and
+Character styles follow the same contract for runs: a named text-style reference survives I/O with
+its parents (DOCX `w:basedOn` short of a property-less root, ODF `style:parent-style-name`), each
+holding what differs from the one above, and run properties are measured against the resolved style. Keep ODF and
 DOCX mappings aligned; see `docs/architecture/import.md` and `export.md` for format mechanics.
 
 Kerning is inherited and both enabled and disabled states must survive I/O. The two formats
