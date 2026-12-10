@@ -66,8 +66,8 @@ words' natural widths and the line width, less half a pixel, over its spaces (no
 too). Worked out from natural widths, so a line already spread measures the same and the pass
 settles; a stretch whose greedy breaks do not match the browser's is left ragged. Probed in
 Chromium (within 1px) and WebKit (within 2.5px, a nearly full line left alone). The other
-`w:compat` switches the editor does not draw ride along as `docxCompat`
-(`storage/docxCompat.ts`) to the next DOCX save, in CT_Compat's order; ODT has no place for them.
+`w:compat` switches, the `w:compatSetting` entries but `compatibilityMode` and a few `w:val`
+settings the editor does not draw ride along as `docxCompat` (`storage/docxCompat.ts`) to the next DOCX save; ODT has no place for them.
 
 ## Alignment and direction
 

@@ -65,7 +65,7 @@ import { outlineIsEmpty, type OutlineNumbering } from '../styles/outlineNumberin
 import { defaultBulletChar, isSymbolFont, symbolFontChar } from '../utils/bulletListTypes';
 import { pictureBulletBytes, pictureBulletCharOf, pictureBulletOf, pictureBulletSize } from '../utils/pictureBullet';
 import { bakeCase, bakeZonesCase } from './bakeCase';
-import { DOCX_COMPAT_MODELLED, orderedCompat } from '../storage/docxCompat';
+import { DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedSetting, orderedCompat } from '../storage/docxCompat';
 import { atLeastPt, exactPt } from '../utils/lineSpacing';
 import { normalizeColor, GENERATOR, mergeJoinedParagraphsJson, twinFontName, frameRank, labelledItems, type HfExport } from './odt';
 import { MAX_HEADING_LEVEL } from '../styles/headings';
@@ -3122,21 +3122,30 @@ function patchPackedXml(bytes: Uint8Array): Uint8Array {
   return zipSync(out);
 }
 
-// Post-pack pass: compatibility options, which the docx lib cannot write — flags in
-// CT_Compat's order, since they go in ahead of its own w:compatSetting entries.
+// Post-pack pass: compatibility options and carried settings (storage/docxCompat.ts), which
+// the docx lib cannot write — switches in CT_Compat's order, ahead of the w:compatSetting entries.
 function applyCompatDocx(bytes: Uint8Array, flags: string[]): Uint8Array {
   if (!flags.length) return bytes;
   const files = unzipSync(bytes);
   const setBytes = files['word/settings.xml'];
   if (!setBytes) return bytes;
-  const xml = strFromU8(setBytes);
+  let xml = strFromU8(setBytes);
+  const named = flags.map(carriedSetting).filter((x) => x !== null);
+  const valAttr = (v: string) => (v ? ` w:val="${escapeXml(v)}"` : '');
+  // A setting the file already holds stays as written; the final pass sorts the new ones in.
+  const tops = named.filter((x) => !x.compat && !new RegExp(`<w:${x.name}\\b`).test(xml))
+    .map((x) => `<w:${x.name}${valAttr(x.val)}/>`).join('');
+  xml = xml.replace('</w:settings>', () => `${tops}</w:settings>`);
   // Merged with the switches already there into one run in CT_Compat's order, ahead of the
-  // w:compatSetting entries.
+  // w:compatSetting entries, the carried ones after the file's own.
   const m = /<w:compat\b[^>]*\/>|<w:compat\b[^>]*>([\s\S]*?)<\/w:compat>/.exec(xml);
   const inner = m?.[1] ?? '';
   const there = Array.from(inner.matchAll(/<w:(\w+)\s*\/>/g), (x) => x[1]);
   const rest = inner.replace(/<w:\w+\s*\/>/g, '');
-  const compat = `<w:compat>${orderedCompat([...there, ...flags]).map((f) => `<w:${f}/>`).join('')}${rest}</w:compat>`;
+  const own = new Set(Array.from(rest.matchAll(/<w:compatSetting\b[^>]*\bw:name="(\w+)"/g), (x) => x[1]));
+  const settings = named.filter((x) => x.compat && !own.has(x.name))
+    .map((x) => `<w:compatSetting w:name="${x.name}" w:uri="${WORD_COMPAT_URI}" w:val="${escapeXml(x.val)}"/>`).join('');
+  const compat = `<w:compat>${orderedCompat([...there, ...flags]).filter((f) => !carriedSetting(f)).map((f) => `<w:${f}/>`).join('')}${rest}${settings}</w:compat>`;
   files['word/settings.xml'] = strToU8(m
     ? xml.slice(0, m.index) + compat + xml.slice(m.index + m[0].length)
     : xml.replace(/(<w:settings\b[^>]*>)/, `$1${compat}`));

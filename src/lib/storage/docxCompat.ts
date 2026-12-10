@@ -1,8 +1,9 @@
 import { docKey, docStore } from './docScope';
 
-// The compatibility options under a DOCX's w:compat the editor does not model, carried
-// through to the next DOCX save so the document lays out in Word as it did. Only switches
-// that are on, by name; ODT has no place for them.
+// The settings.xml options of a DOCX the editor does not model, carried through to the next
+// DOCX save so the document lays out in Word as it did; ODT has no place for them. An entry
+// is a w:compat switch that is on ('spaceForUL'), a w:compatSetting ('compatSetting:name=val')
+// or one of DOCX_CARRIED_SETTINGS ('hyphenationZone=425').
 
 /** CT_Compat's on/off children in the schema's order, which a writer must keep. */
 export const DOCX_COMPAT_ORDER = [
@@ -28,12 +29,46 @@ export const DOCX_COMPAT_ORDER = [
 /** The editor's own: read into layout fields and written from them, never carried. */
 export const DOCX_COMPAT_MODELLED = new Set(['balanceSingleByteDoubleByteWidth', 'doNotExpandShiftReturn', 'suppressSpBfAfterPgBrk']);
 
-const KNOWN = new Set<string>(DOCX_COMPAT_ORDER);
+/** w:settings children with a single w:val that only steer the other program: the editor
+ *  neither reads nor writes them (hyphenation itself is its own setting, the zone is not). */
+export const DOCX_CARRIED_SETTINGS = ['consecutiveHyphenLimit', 'hyphenationZone', 'doNotHyphenateCaps',
+  'characterSpacingControl', 'decimalSymbol', 'listSeparator'];
 
-/** Known switches only, once each, in the schema's order. */
+/** The w:compatSetting the exporter writes itself, as the file's format version. */
+const OWN_COMPAT_SETTINGS = new Set(['compatibilityMode']);
+
+/** The namespace of every w:compatSetting carried; one of another program's is dropped. */
+export const WORD_COMPAT_URI = 'http://schemas.microsoft.com/office/word';
+
+const KNOWN = new Set<string>(DOCX_COMPAT_ORDER);
+const CARRIED = new Set(DOCX_CARRIED_SETTINGS);
+const NAMED = /^(compatSetting:)?(\w+)=([^\u0000-\u001f]{0,64})$/;
+
+export type CarriedSetting = { compat: boolean; name: string; val: string };
+
+/** A 'name=val' entry as the setting it names, or null for a switch or a foreign entry. */
+export function carriedSetting(entry: string): CarriedSetting | null {
+  const m = NAMED.exec(entry);
+  if (!m) return null;
+  const compat = !!m[1];
+  if (compat ? OWN_COMPAT_SETTINGS.has(m[2]) : !CARRIED.has(m[2])) return null;
+  return { compat, name: m[2], val: m[3] };
+}
+
+/** Known entries only, each name once (the first wins): switches in the schema's order, then
+ *  the compatSetting entries and the other settings as read. */
 export function orderedCompat(names: Iterable<string>): string[] {
-  const want = new Set(Array.from(names).filter((n) => KNOWN.has(n)));
-  return DOCX_COMPAT_ORDER.filter((n) => want.has(n));
+  const all = Array.from(names);
+  const want = new Set(all.filter((n) => KNOWN.has(n)));
+  const seen = new Set<string>();
+  const named = all.filter((n) => {
+    const s = carriedSetting(n);
+    const key = s && `${s.compat}:${s.name}`;
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return [...DOCX_COMPAT_ORDER.filter((n) => want.has(n)), ...named];
 }
 
 const KEY = docKey('edentext-docx-compat');

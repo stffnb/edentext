@@ -129,22 +129,37 @@ describe.each([['ODT', buildOdt, importOdt], ['DOCX', buildDocx, importDocx]] as
   },
 );
 
-// A Word file's compatibility switches: the one the editor draws is a setting of its own, the
-// others ride along to the next DOCX save, merged with the editor's own in the schema's order.
-it('carries a DOCX file\'s compatibility switches through a DOCX save', async () => {
-  const settings = '<w:compat><w:ulTrailSpace/><w:doNotExpandShiftReturn/><w:bogusSwitch/><w:spaceForUL/>'
-    + '<w:adjustLineHeightInTable w:val="0"/><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="11"/></w:compat>';
+// A Word file's compatibility switches and the settings the editor does not model: the one
+// switch it draws is a setting of its own, the rest rides along to the next DOCX save — switches
+// merged with the editor's own in the schema's order, the format version always the editor's.
+it('carries a DOCX file\'s compatibility options and foreign settings through a DOCX save', async () => {
+  const cs = (name: string, val: string, uri = 'http://schemas.microsoft.com/office/word') =>
+    `<w:compatSetting w:name="${name}" w:uri="${uri}" w:val="${val}"/>`;
+  const settings = '<w:zoom w:percent="90"/><w:hyphenationZone w:val="425"/><w:doNotHyphenateCaps/>'
+    + '<w:characterSpacingControl w:val="compressPunctuation"/>'
+    + '<w:compat><w:ulTrailSpace/><w:doNotExpandShiftReturn/><w:bogusSwitch/><w:spaceForUL/>'
+    + '<w:adjustLineHeightInTable w:val="0"/>' + cs('compatibilityMode', '11') + cs('overrideTableStyleFontSizeAndJustification', '1')
+    + cs('useWord2013TrackBottomHyphenation', '0') + cs('fromElsewhere', '1', 'urn:other') + '</w:compat>'
+    + '<w:decimalSymbol w:val=","/><w:listSeparator w:val="&amp;"/>';
+  const carried = ['spaceForUL', 'ulTrailSpace', 'compatSetting:overrideTableStyleFontSizeAndJustification=1',
+    'compatSetting:useWord2013TrackBottomHyphenation=0', 'hyphenationZone=425', 'doNotHyphenateCaps=',
+    'characterSpacingControl=compressPunctuation', 'decimalSymbol=,', 'listSeparator=&'];
   const r = importDocx(docxOf('<w:p><w:r><w:t>x</w:t></w:r></w:p>', { settings })) as N;
   expect(r.justifyBeforeBreak).toBe(false);
-  expect(r.docxCompat).toEqual(['spaceForUL', 'ulTrailSpace']);
+  expect(r.docxCompat).toEqual(carried);
   // After the tree, twenty arguments at their defaults, then balanced spaces, the record lock,
-  // shrinking, the manual-break justification and the carried switches.
+  // shrinking, the manual-break justification and the carried options.
   const bytes = await (buildDocx as N)(r.content, ...Array(20).fill(undefined), true, null, false, r.justifyBeforeBreak, r.docxCompat);
   const out = strFromU8(unzipSync(bytes)['word/settings.xml']);
   const compat = /<w:compat>([\s\S]*?)<\/w:compat>/.exec(out)![1];
   expect(Array.from(compat.matchAll(/<w:(\w+)/g), (m) => m[1]).filter((n) => n !== 'compatSetting'))
     .toEqual(['spaceForUL', 'balanceSingleByteDoubleByteWidth', 'ulTrailSpace', 'doNotExpandShiftReturn']);
   expect(compat.indexOf('compatSetting')).toBeGreaterThan(compat.indexOf('doNotExpandShiftReturn'));
+  expect(compat.match(/compatibilityMode/g)).toHaveLength(1);
+  // Read back, the save carries exactly what the file brought, and once.
+  const again = importDocx(bytes) as N;
+  expect(again.docxCompat).toEqual(carried);
+  expect([again.justifyBeforeBreak, again.balanceSpaces]).toEqual([false, true]);
 });
 
 // A protection switched off goes back into a DOCX as read; the record lock outranks it.
