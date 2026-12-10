@@ -356,8 +356,15 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     // a run combining inside a style that rotates.
     sheet.character['Boxed'] = { name: 'Boxed', parent: null, next: null, para: {}, text: { textScale: 80, textPosition: 3, textBorder: '0.5pt solid #FF0000', highlight: '#FFFF00' } };
     sheet.paragraph['Rotated'] = { name: 'Rotated', parent: 'Standard', next: null, para: {}, text: { textRotation: 90, textRotationFit: false } };
+    // A paragraph style's width and highlight, a run taking the box and highlight off, a
+    // character style keeping its parent.
+    sheet.paragraph['Widened'] = { name: 'Widened', parent: 'Standard', next: null, para: {}, text: { textScale: 120, highlight: '#CCFFCC' } };
+    sheet.character['Child'] = { name: 'Child', parent: 'Boxed', next: null, para: {}, text: { bold: true } };
     const eaDoc: N = { type: 'doc', content: [...Object.entries(runs).map(([t, attrs]) => P(null, T('x '), T(t, { type: 'textStyle', attrs }))),
       P(null, T('boxed', { type: 'charStyle', attrs: { name: 'Boxed' } })),
+      P(null, T('unboxed', { type: 'charStyle', attrs: { name: 'Boxed' } }, { type: 'textStyle', attrs: { textBorder: 'none' } }, { type: 'highlight', attrs: { color: 'transparent' } })),
+      P(null, T('child', { type: 'charStyle', attrs: { name: 'Child' } })),
+      P({ styleName: 'Widened' }, T('widened')),
       P(null, T('ab', { type: 'textStyle', attrs: { textCombine: 'round', textCombineId: 3 } }), T('cd', { type: 'textStyle', attrs: { textCombine: 'round', textCombineId: 4 } })),
       P({ styleName: 'Rotated' }, T('both', { type: 'textStyle', attrs: { textCombine: 'round' } })),
       P({ styleName: 'Paired' }, T('styled'), T(' off', { type: 'textStyle', attrs: { textCombine: false, textAnimation: 'none', emphasis: false } }))] };
@@ -380,6 +387,19 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
       check(`LO ${fmt}: a character style keeps width, raise, box and highlight`, boxStyle.textScale === 80 && (fmt === 'docx' || boxStyle.textPosition === 3)
         && /^0\.5\d?pt solid #FF0000$/.test(boxStyle.textBorder ?? '') && boxStyle.highlight === '#FFFF00', boxStyle);
       check(`LO ${fmt}: its run carries none of them`, !boxed?.marks?.some((m: N) => m.type === 'highlight' || (m.type === 'textStyle' && (m.attrs.textScale != null || m.attrs.textPosition != null || m.attrs.textBorder))), boxed);
+      const first = (t: string) => blocks.find((b) => b.content?.[0]?.text === t);
+      const unboxed = first('unboxed')?.content?.[0];
+      const offOwn = unboxed?.marks?.find((m: N) => m.type === 'textStyle')?.attrs ?? {};
+      check(`LO ${fmt}: a run keeps its style's box and highlight off`, offOwn.textBorder === 'none'
+        && unboxed?.marks?.find((m: N) => m.type === 'highlight')?.attrs?.color === 'transparent', unboxed);
+      const childName = first('child')?.content?.[0]?.marks?.find((m: N) => m.type === 'charStyle')?.attrs?.name;
+      const child = resolveStyle(res.styles, childName, 'character').text;
+      check(`LO ${fmt}: a character style keeps its parent's box`, child.bold === true && child.highlight === '#FFFF00' && child.textScale === 80, child);
+      const widened = first('widened');
+      const wideText = resolveStyle(res.styles, widened?.attrs?.styleName).text;
+      const wideOwn = widened?.content?.[0]?.marks?.find((m: N) => m.type === 'textStyle')?.attrs ?? {};
+      check(`LO ${fmt}: a paragraph style keeps width and highlight`, wideText.textScale === 120 && wideText.highlight === '#CCFFCC'
+        && wideOwn.textScale == null && !widened?.content?.[0]?.marks?.some((m: N) => m.type === 'highlight'), { wideText, wideOwn });
       const groups = blocks.find((b) => b.content?.[0]?.text === 'ab')?.content?.map((n: N) => n.marks?.find((m: N) => m.type === 'textStyle')?.attrs?.textCombineId);
       // LibreOffice's DOCX export writes no w:id and joins adjacent combined runs (probed 26.2).
       check(`LO ${fmt}: two combined groups stay apart`, fmt === 'docx' || (groups?.length === 2 && groups[0] !== groups[1]), groups);
