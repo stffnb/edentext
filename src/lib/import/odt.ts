@@ -16,7 +16,7 @@ import { warpFromOdf, type TextWarp } from '../utils/textWarp';
 import { CHAPTER_DISPLAYS, type ChapterDisplay } from '../utils/chapterField';
 import { HEADING_STYLE_OVERRIDES, MAX_HEADING_LEVEL } from '../styles/headings';
 import { isAllowedUri } from '@tiptap/extension-link';
-import { builtinStyleSheet, DEFAULT_STYLE, screenFontName, type ParaProps, type Style, type StyleSheet, type TextProps } from '../styles/styleSheet';
+import { builtinStyleSheet, DEFAULT_STYLE, lineValue, screenFontName, styleLine, type ParaProps, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
 import { DEFAULT_OUTLINE_LEVEL, MAX_OUTLINE_LEVELS, type OutlineLevel, type OutlineNumbering } from '../styles/outlineNumbering';
 import { clampListLevels, LIST_LEVEL_STEP_CM, MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/listStyles';
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
@@ -2502,9 +2502,9 @@ function textPropsFromOdf(props: PropMap, resolver: StyleResolver): TextProps {
   const style = props['fo:font-style'];
   if (style) out.italic = style === 'italic' || style === 'oblique';
   const ul = props['style:text-underline-style'];
-  if (ul) out.underline = ul !== 'none';
+  if (ul) out.underline = ul !== 'none' && lineValue(odfLine(props, 'underline'));
   const lt = props['style:text-line-through-style'];
-  if (lt) out.strike = lt !== 'none';
+  if (lt) out.strike = lt !== 'none' && lineValue(styleLine({ style: odfLine(props, 'line-through').style })!);
   const color = props['fo:color'] ? normalizeColor(props['fo:color']) : undefined;
   if (color) out.color = color;
   else if (autoColor(props)) out.color = AUTO_COLOR;
@@ -4132,11 +4132,21 @@ function lineAttrs(style: string, type: string | undefined, color: string | unde
 
 // The line a style draws, in the shape marksFor gives a run: a run drawing exactly that
 // adds nothing, a different shape or colour is direct formatting the style can't carry.
+// A line as a style keeps it: the run mark's shape and colour, a bold width as thick, and
+// skipping white space as words only.
+function odfLine(props: PropMap, kind: 'underline' | 'line-through'): StyleLine {
+  const a = lineAttrs(props[`style:text-${kind}-style`] ?? '', props[`style:text-${kind}-type`],
+    kind === 'underline' ? props['style:text-underline-color'] : undefined);
+  const width = props[`style:text-${kind}-width`] ?? '';
+  return styleLine({ style: a?.lineStyle, color: a?.lineColor, bold: width === 'bold' || width === 'thick',
+    words: props[`style:text-${kind}-mode`] === 'skip-white-space' })!;
+}
+
 function lineSig(props: PropMap, kind: 'underline' | 'line-through'): string | null {
   const style = props[`style:text-${kind}-style`];
   if (!style || style === 'none') return null;
-  const color = kind === 'underline' ? props['style:text-underline-color'] : undefined;
-  return JSON.stringify(lineAttrs(style, props[`style:text-${kind}-type`], color) ?? {});
+  const line = odfLine(props, kind);
+  return JSON.stringify(kind === 'underline' ? line : { style: line.style });
 }
 
 function capsFromOdf(props: PropMap): CapsMode | false | null {

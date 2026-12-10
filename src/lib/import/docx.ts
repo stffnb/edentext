@@ -15,7 +15,7 @@ import { PLACEHOLDER_SDT_TAG, collapsesInCell } from '../export/docx';
 import { ownControlAttrs } from '../editor/extensions/contentControl';
 import { isAllowedUri } from '@tiptap/extension-link';
 import { FOLD_MARK_NAME } from '../storage/foldMarks';
-import { builtinStyleSheet, DEFAULT_STYLE, nameFontClass, screenFontName, type FontClass, type ParaProps, type Style, type StyleSheet, type TextProps } from '../styles/styleSheet';
+import { builtinStyleSheet, DEFAULT_STYLE, lineValue, nameFontClass, screenFontName, styleLine, type FontClass, type ParaProps, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
 import { DEFAULT_OUTLINE_LEVEL, MAX_OUTLINE_LEVELS, type OutlineNumbering } from '../styles/outlineNumbering';
 import { markerFormatFromText, pruneImportedMarkers } from '../editor/extensions/listMarker';
 import { MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/listStyles';
@@ -1842,8 +1842,8 @@ function runTextProps(run: RunProps): TextProps {
   if (run.kernHalfPt) out.kernFromPt = run.kernHalfPt / 2;
   if (run.bold != null) out.bold = run.bold;
   if (run.italic != null) out.italic = run.italic;
-  if (run.underline != null) out.underline = run.underline;
-  if (run.strike != null) out.strike = run.strike;
+  if (run.underline != null) out.underline = run.underline && lineValue(docxLine(run));
+  if (run.strike != null) out.strike = run.strike && (run.doubleStrike ? { style: 'double' } : true);
   const color = hexColor(run.color);
   if (color) out.color = color;
   if (run.caps != null) out.caps = run.caps;
@@ -3694,11 +3694,18 @@ function underlineAttrs(props: RunProps): Record<string, unknown> | undefined {
   return Object.keys(attrs).length ? attrs : undefined;
 }
 
-// The lines a style draws, in the shape marksFor gives a run: a run drawing exactly that
-// adds nothing, a different shape or colour is direct formatting the style can't carry.
+// A w:u as a style keeps it: the run mark's shape and colour, a heavy line as thick, words only.
+function docxLine(props: RunProps): StyleLine {
+  const v = props.underlineVal ?? '';
+  return styleLine({ style: UNDERLINE_STYLE[v], color: hexColor(props.underlineColor),
+    bold: v === 'thick' || v.endsWith('Heavy'), words: v === 'words' })!;
+}
+
+// The lines a style draws: a run drawing exactly that adds nothing, a different shape,
+// colour or weight is the run's own.
 function lineSig(props: RunProps): { underline: string | null; strike: string | null } {
   return {
-    underline: props.underline ? JSON.stringify(underlineAttrs(props) ?? {}) : null,
+    underline: props.underline ? JSON.stringify(docxLine(props)) : null,
     strike: props.strike ? (props.doubleStrike ? 'double' : '') : null,
   };
 }

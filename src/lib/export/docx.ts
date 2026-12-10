@@ -92,7 +92,7 @@ const DOCX_PAGE_NUM_FORMAT = {
   '1': NumberFormat.DECIMAL, i: NumberFormat.LOWER_ROMAN, I: NumberFormat.UPPER_ROMAN,
   a: NumberFormat.LOWER_LETTER, A: NumberFormat.UPPER_LETTER,
 } as const;
-import { builtinStyleSheet, DEFAULT_STYLE, fontClass, resolveStyle, type Style, type StyleSheet, type TextProps } from '../styles/styleSheet';
+import { builtinStyleSheet, DEFAULT_STYLE, fontClass, resolveStyle, styleLine, type Style, type StyleSheet, type TextProps } from '../styles/styleSheet';
 import { parseTableLook, regionText, type TableStyle } from '../styles/tableStyles';
 import { findFormat, renderFormat, docxPicture, localeTag, DEFAULT_DATE_FORMAT, DEFAULT_TIME_FORMAT } from '../utils/dateTime';
 import { parseLatex } from '../math/latex';
@@ -734,6 +734,22 @@ function wordUnderline(attrs: Record<string, unknown> | undefined): { type: (typ
   const type = byStyle[String(attrs?.lineStyle ?? '')] ?? UnderlineType.SINGLE;
   const color = attrs?.lineColor ? hexColor(String(attrs.lineColor)) : undefined;
   return color ? { type, color } : { type };
+}
+
+// A style's lines (TextProps) as Word writes them: a thick shape as its heavy name, words only
+// as 'words' (which has no shape), a double strike as w:dstrike.
+const HEAVY: Record<string, (typeof UnderlineType)[keyof typeof UnderlineType]> = {
+  '': UnderlineType.THICK, dotted: UnderlineType.DOTTEDHEAVY, dashed: UnderlineType.DASHEDHEAVY, wavy: UnderlineType.WAVYHEAVY,
+};
+function styleLinesToRun(run: Writable<IRunStylePropertiesOptions>, t: TextProps): void {
+  const u = styleLine(t.underline);
+  if (u) {
+    const plain = wordUnderline({ lineStyle: u.style, lineColor: u.color });
+    run.underline = { ...plain, type: u.words ? UnderlineType.WORDS : (u.bold && HEAVY[u.style ?? '']) || plain.type };
+  }
+  const st = styleLine(t.strike);
+  if (st?.style === 'double') run.doubleStrike = true;
+  else if (st) run.strike = true;
 }
 
 // TipTap marks + textStyle attrs → Word run properties. `force` bakes a cell's
@@ -4963,8 +4979,7 @@ function paragraphStyleOf(style: Style, sheet: StyleSheet): IParagraphStyleOptio
   if (kern !== inherited) run.kern = kern || '0pt';
   if (t.bold != null) run.bold = t.bold;
   if (t.italic != null) run.italics = t.italic;
-  if (t.underline) run.underline = {};
-  if (t.strike) run.strike = t.strike;
+  styleLinesToRun(run, t);
   if (t.color) run.color = t.color.replace('#', '');
   if (t.caps === 'smallCaps') run.smallCaps = true;
   else if (t.caps === 'uppercase') run.allCaps = true;
@@ -5027,8 +5042,7 @@ function runPropsOf(t: TextProps): Writable<IRunStylePropertiesOptions> {
   if (t.kerning != null) run.kern = t.kerning ? Math.max(1, Math.round((t.kernFromPt ?? 0.5) * 2)) : '0pt';
   if (t.bold != null) run.bold = t.bold;
   if (t.italic != null) run.italics = t.italic;
-  if (t.underline) run.underline = {};
-  if (t.strike) run.strike = t.strike;
+  styleLinesToRun(run, t);
   if (t.color) run.color = t.color.replace('#', '');
   if (t.caps === 'smallCaps') run.smallCaps = true;
   else if (t.caps === 'uppercase') run.allCaps = true;

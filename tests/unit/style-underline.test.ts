@@ -37,6 +37,39 @@ describe.each([
   });
 });
 
+// A style's line kinds (shape, colour, thick, words only, double strike) through both formats;
+// a run drawing the same line as its style adds no mark, a plain line under a thick one does.
+describe.each([
+  ['double', { underline: { style: 'double' } }, { lineStyle: 'double' }],
+  ['dotted red', { underline: { style: 'dotted', color: '#FF0000' } }, { lineStyle: 'dotted', lineColor: '#FF0000' }],
+  ['dash', { underline: { style: 'dashed' } }, { lineStyle: 'dashed' }],
+  ['wave', { underline: { style: 'wavy' } }, { lineStyle: 'wavy' }],
+  ['thick', { underline: { bold: true } }, null],
+  ['thick dotted', { underline: { style: 'dotted', bold: true } }, null],
+  ['words', { underline: { words: true } }, null],
+  ['double strike', { strike: { style: 'double' } }, null],
+] as const)('a style\'s %s line', (_name, text, sameMark) => {
+  const kind = 'underline' in text ? 'underline' : 'strike';
+  const lined = builtinStyleSheet();
+  lined.paragraph.Lined = { name: 'Lined', parent: 'Standard', next: null, para: {}, text: text as any };
+  const line = (attrs: unknown) => ({ type: kind, ...(attrs ? { attrs } : {}) });
+  const doc = { type: 'doc', content: [{ type: 'paragraph', attrs: { styleName: 'Lined' }, content: [
+    { type: 'text', text: 'styled ' },
+    { type: 'text', text: 'same ', marks: sameMark ? [line(sameMark)] : [] },
+    { type: 'text', text: 'plain', marks: sameMark ? [] : [line(null)] },
+  ] }] } as any;
+  it.each([
+    ['odt', async () => importOdt(await buildOdt(doc, undefined, undefined, undefined, undefined, undefined, lined))],
+    ['docx', async () => importDocx(await buildDocx(doc, undefined, undefined, undefined, undefined, undefined, lined))],
+  ] as const)('%s', async (_fmt, read) => {
+    const back: any = await read();
+    expect(back.styles.paragraph.Lined.text[kind]).toEqual((text as any)[kind]);
+    const lined = back.content.content[0].content.filter((c: any) => c.marks?.some((m: any) => m.type === kind));
+    // Only a plain single line under a thick, words-only or double one stays the run's own.
+    expect(lined.map((c: any) => c.text)).toEqual(sameMark ? [] : ['plain']);
+  });
+});
+
 // A run opting out of its style's colour or italic (w:color auto, w:i 0; ODF
 // use-window-font-color, fo:font-style normal) stays out through both formats.
 describe('a run opting out of its style', () => {
@@ -89,7 +122,7 @@ describe('a run taking off its style\'s double strike and w14 effects', () => {
   });
   it('reads the offs where the style draws them', () => {
     expect(own(src.content)).toEqual([[true, true, false, false, false], [null, null, null, null, null]]);
-    expect(src.styles.paragraph.Fx.text).toMatchObject({ strike: true, underline: true, textGlow: { radiusPt: 8 } });
+    expect(src.styles.paragraph.Fx.text).toMatchObject({ strike: { style: 'double' }, underline: true, textGlow: { radiusPt: 8 } });
   });
   it('writes them back to DOCX', async () => {
     const [docx] = await roundTrips(src.content, src.styles);

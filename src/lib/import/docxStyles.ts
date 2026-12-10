@@ -306,6 +306,8 @@ export function mergeRunProps(base: RunProps, over: RunProps): RunProps {
   }
   // w:dstrike off over a double-struck level takes its line off too.
   if (over.doubleStrike === false && over.strike == null && base.doubleStrike) out.strike = false;
+  // w:strike on over a double-struck level is a single line, as LibreOffice reads it.
+  if (over.strike === true && over.doubleStrike == null && base.doubleStrike) out.doubleStrike = false;
   if (base.fontFeatures && over.fontFeatures) out.fontFeatures = mergeFeatures(base.fontFeatures, over.fontFeatures) ?? undefined;
   // w14 elements override one by one; a drawn effect replaces the kept tree of its kind.
   const drawn = (['textOutline', 'textShadow', 'textGlow'] as const).filter((k) => over[k] != null);

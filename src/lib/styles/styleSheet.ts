@@ -5,7 +5,7 @@
 import { builtinTableStyles, tableStyleCss, type TableStyle } from './tableStyles';
 import { outlineCss, type OutlineNumbering } from './outlineNumbering';
 import { builtinListStyles, type ListStyle } from './listStyles';
-import { effectCss, emphasisCss, isEmphasis, type CapsMode, type Emphasis, type Relief, type TextGlow, type TextOutline, type TextShadow, type W14El } from '../editor/extensions/textEffects';
+import { effectCss, emphasisCss, isEmphasis, type CapsMode, type Emphasis, type LineStyle, type Relief, type TextGlow, type TextOutline, type TextShadow, type W14El } from '../editor/extensions/textEffects';
 import { cssColor, normalizeColor } from '../utils/color';
 import { featuresCss, normalizeFeatures } from '../utils/fontFeatures';
 import type { TextAnimation, TextCombine } from '../utils/eastAsianLayout';
@@ -77,9 +77,10 @@ export type TextProps = {
   kernFromPt?: number;
   bold?: boolean;
   italic?: boolean;
-  // Single lines only; false switches a parent's off. Drawn on the text by runBox.ts.
-  underline?: boolean;
-  strike?: boolean;
+  // true a single line, else its shape (StyleLine); false switches a parent's off. A child
+  // stating one replaces the parent's whole line. Drawn on the text by runBox.ts.
+  underline?: boolean | StyleLine;
+  strike?: boolean | StyleLine;
   color?: string;
   caps?: CapsMode | false; // false: explicitly off over a parent's; all caps / small caps (Word w:caps + w:smallCaps, ODF fo:text-transform)
   // Outline, shadow, relief (textEffects.ts); false/'none' switches a parent style's off.
@@ -120,6 +121,26 @@ export type TextProps = {
   lang?: string;
   langAsian?: string;
 };
+
+// A style's underline or strikethrough beyond a single line in the text's colour: its shape,
+// colour, a thick line and words only (the last three for underline; strike keeps its shape).
+export type StyleLine = { style?: Exclude<LineStyle, 'solid'>; color?: string; bold?: boolean; words?: boolean };
+const LINE_SHAPES = new Set(['double', 'dotted', 'dashed', 'wavy']);
+
+// A line's description, checked: null where the value draws no line, {} for a single one.
+export function styleLine(v: unknown): StyleLine | null {
+  if (v === true) return {};
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>, out: StyleLine = {};
+  if (typeof o.style === 'string' && LINE_SHAPES.has(o.style)) out.style = o.style as StyleLine['style'];
+  const color = normalizeColor(typeof o.color === 'string' ? o.color : null);
+  if (color) out.color = color;
+  if (o.bold === true) out.bold = true;
+  if (o.words === true) out.words = true;
+  return out;
+}
+// The value a style stores for a drawn line: true for a plain single one.
+export const lineValue = (l: StyleLine): true | StyleLine => (Object.keys(l).length ? l : true);
 
 export type Style = {
   name: string;
@@ -564,6 +585,9 @@ export function textDeclarations(t: TextProps, asBlock = false, lines = true): s
   if (t.italic != null) out.push(`font-style: ${t.italic ? 'italic' : 'normal'}`);
   if (lines && (t.underline || t.strike)) {
     out.push(`text-decoration: ${[t.underline && 'underline', t.strike && 'line-through'].filter(Boolean).join(' ')}`);
+    const l = styleLine(t.underline) ?? styleLine(t.strike);
+    if (l?.style) out.push(`text-decoration-style: ${l.style}`);
+    if (l?.color) out.push(`text-decoration-color: ${l.color}`);
   }
   const color = cssColor(t.color);
   // --font-color names it for what currentcolor cannot reach (a plain outline's ring).
@@ -726,8 +750,11 @@ export function propsFromBlock(node: BlockNode, marks: BlockMark[] = []): Resolv
     const name = nameOf(mark);
     if (name === 'bold') text.bold = true;
     else if (name === 'italic') text.italic = true;
-    else if (name === 'underline') text.underline = true;
-    else if (name === 'strike') text.strike = true;
+    else if (name === 'underline' || name === 'strike') {
+      const a = mark.attrs ?? {};
+      const line = styleLine({ style: a.lineStyle, color: name === 'underline' ? a.lineColor : null });
+      text[name] = line ? lineValue(line) : true;
+    }
     else if (name === 'textStyle') {
       const attrs = mark.attrs ?? {};
       if (typeof attrs.fontFamily === 'string' && attrs.fontFamily) text.fontFamily = attrs.fontFamily;
@@ -751,7 +778,8 @@ export function styleDelta(shown: ResolvedStyle, base: ResolvedStyle): ResolvedS
   const pick = <T extends object>(a: T, b: T): T => {
     const out = {} as T;
     for (const key of Object.keys(a) as (keyof T)[]) {
-      if (a[key] !== undefined && a[key] !== b[key]) out[key] = a[key];
+      // By value: a line or an effect is an object.
+      if (a[key] !== undefined && JSON.stringify(a[key]) !== JSON.stringify(b[key])) out[key] = a[key];
     }
     return out;
   };
