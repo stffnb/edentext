@@ -120,9 +120,10 @@ function validate(schema: string, kind: 'xsd' | 'rng', parts: Part[]): string[] 
 // libxml2's RelaxNG cannot match an element the schema declares by name *class* inside a
 // <text:span> — the ODF statistic fields share one <rng:element><rng:choice>, and probed,
 // text:creator (its own name=) in the same span validates. LibreOffice writes the span
-// too, so the field is unwrapped for the check rather than avoided in the export.
+// too, so the field is unwrapped for the check rather than avoided in the export. The same
+// holds for text:bookmark-ref and text:reference-ref, which share one such element.
 const STAT_FIELD_SPAN =
-  /<text:span\b[^>]*>(<text:(?:page|paragraph|word|character|table|image|object)-count\b[^>]*(?:\/>|>[^<]*<\/text:[a-z-]+>))<\/text:span>/g;
+  /<text:span\b[^>]*>(<text:(?:(?:page|paragraph|word|character|table|image|object)-count|bookmark-ref|reference-ref)\b[^>]*(?:\/>|>[^<]*<\/text:[a-z-]+>))<\/text:span>/g;
 
 export function validateOdt(files: Record<string, Uint8Array>): string[] {
   const keepOdf = (ns: string | null) => ns == null || ODF_NS.has(ns);
