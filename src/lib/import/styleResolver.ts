@@ -116,6 +116,11 @@ export function layerTextProps(base: PropMap, over: PropMap): PropMap {
     delete out['fo:color'];
     delete out['style:use-window-font-color'];
   }
+  // Text transform and small caps are one property, LibreOffice's case: either replaces both.
+  if ('fo:text-transform' in over || 'fo:font-variant' in over) {
+    delete out['fo:text-transform'];
+    delete out['fo:font-variant'];
+  }
   return Object.assign(out, over);
 }
 

@@ -3170,6 +3170,8 @@ function runFxExtras(a: TiptapNode['attrs'] | undefined, charStyle: string | nul
 function runOffEls(a: TiptapNode['attrs'] | undefined, charStyle: string | null, marks: TiptapNode['marks'] = []): W14El[] {
   const out: W14El[] = [];
   if (a?.caps === false) out.push({ n: 'caps', a: { val: '0' } }, { n: 'smallCaps', a: { val: '0' } });
+  // Small caps over a style's all caps: Word would draw the capitals.
+  else if (a?.caps === 'smallCaps') out.push({ n: 'caps', a: { val: '0' } });
   if (a?.noStrike === true && !markPresent(marks, 'strike')) out.push({ n: 'strike', a: { val: '0' } }, { n: 'dstrike', a: { val: '0' } });
   if (a?.noUnderline === true && !markPresent(marks, 'underline')) out.push({ n: 'u', a: { val: 'none' } });
   if (a?.textBorder === 'none') out.push({ n: 'bdr', a: { val: 'nil' } });
@@ -5062,6 +5064,7 @@ function withBoxRunProps(run: Writable<IRunStylePropertiesOptions>, t: TextProps
   if (hl) run.shading = { type: ShadingType.CLEAR, fill: hl };
   const offs: W14El[] = [];
   if (t.caps === false) offs.push({ n: 'caps', a: { val: '0' } }, { n: 'smallCaps', a: { val: '0' } });
+  else if (t.caps === 'smallCaps') offs.push({ n: 'caps', a: { val: '0' } });
   if (t.strike === false) offs.push({ n: 'strike', a: { val: '0' } }, { n: 'dstrike', a: { val: '0' } });
   if (t.underline === false) offs.push({ n: 'u', a: { val: 'none' } });
   if (t.vertAlign === 'baseline') offs.push({ n: 'vertAlign', a: { val: 'baseline' } });
