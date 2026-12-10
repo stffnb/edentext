@@ -53,7 +53,7 @@ bound to no file, as a template is: Save asks for ODT or DOCX. Compare and merge
   and dashes are their characters. `\page` and `\pagebb` are a page break before the next block.
 - **Formatting** is measured against the block's style (`resolveStyle`): bold, italic,
   underline kinds, strike, sub/superscript, `\up`/`\dn`, font, size, colour, highlight
-  (`\highlight`, `\chcbpat`), caps, hidden, spacing; alignment, indents, spacing, line
+  (`\highlight`, `\chcbpat`), caps, hidden, spacing, outline, shadow, relief; alignment, indents, spacing, line
   spacing (factor, at least, exactly), keeps, right to left, shading, tab stops.
 - **Styles**: `heading N`, a style with an `\outlinelevel` or one based on such a style
   becomes that heading, a name the sheet has (Title, Quotations, …)
@@ -118,7 +118,7 @@ File ▸ Save/Export and the command search offer `.txt`, `.md`, `.html`, `.rtf`
   stylesheet with `heading 1`–`9` (outline levels, the editor's heading font and sizes),
   paragraph alignment, indents, spacing, line spacing, page breaks, a block's font and size;
   runs with bold, italic, underline kinds, strike, sub/superscript, highlight (`\chcbpat`),
-  font, size, colour, caps, spacing, hidden, raised; links (`HYPERLINK`, `\l` to a bookmark),
+  font, size, colour, caps, spacing, hidden, raised, outline, shadow, relief; links (`HYPERLINK`, `\l` to a bookmark),
   bookmarks; lists in `\listtable` (a definition per top-level list, its levels from the
   nested lists, `\listtext` as fallback); tables with column widths, merged cells both ways,
   shading, header cells bold, repeated header rows (`\trhdr`); PNG/JPEG pictures as `\pict`; footnotes and endnotes

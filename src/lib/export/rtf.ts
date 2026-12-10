@@ -174,6 +174,10 @@ class RtfWriter {
           const spacing = points(a.letterSpacing);
           if (spacing) out += `\\expndtw${Math.round(spacing * 20)}`;
           if (a.hidden) out += '\\v';
+          if (a.outline) out += '\\outl';
+          if (a.shadow) out += '\\shad';
+          if (a.relief === 'embossed') out += '\\embo';
+          else if (a.relief === 'engraved') out += '\\impr';
           const up = points(a.textPosition);
           if (up) out += up > 0 ? `\\up${Math.round(up * 2)}` : `\\dn${Math.round(-up * 2)}`;
           break;

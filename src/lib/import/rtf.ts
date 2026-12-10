@@ -63,6 +63,7 @@ type Underline = 'single' | 'double' | 'dotted' | 'dashed' | 'wavy';
 interface Chars {
   b: boolean; i: boolean; ul: Underline | null; strike: 0 | 1 | 2; vert: 'super' | 'sub' | null;
   f: number; fs: number; cf: number; hl: number; caps: 'uppercase' | 'smallCaps' | null; v: boolean; up: number; expnd: number;
+  outl: boolean; shad: boolean; relief: 'embossed' | 'engraved' | null;
   // Text a recorded change deleted: left out, as accepting the changes would.
   del: boolean;
 }
@@ -72,7 +73,7 @@ interface Para {
   pagebb: boolean; keepn: boolean; keep: boolean; rtl: boolean; cbpat: number; intbl: boolean;
   ls: number; ilvl: number; s: number; ol: number; tabs: TabStop[]; tabAlign: TabAlign; tabLeader: string | null; pn: Pn | null;
 }
-const plainChars = (f: number): Chars => ({ b: false, i: false, ul: null, strike: 0, vert: null, f, fs: 24, cf: 0, hl: 0, caps: null, v: false, up: 0, expnd: 0, del: false });
+const plainChars = (f: number): Chars => ({ b: false, i: false, ul: null, strike: 0, vert: null, f, fs: 24, cf: 0, hl: 0, caps: null, v: false, up: 0, expnd: 0, outl: false, shad: false, relief: null, del: false });
 const plainPara = (): Para => ({
   align: null, li: 0, ri: 0, fi: 0, sb: 0, sa: 0, sl: 0, slmult: false, pagebb: false, keepn: false, keep: false, rtl: false,
   cbpat: 0, intbl: false, ls: 0, ilvl: 0, s: 0, ol: -1, tabs: [], tabAlign: 'left', tabLeader: null, pn: null,
@@ -410,6 +411,10 @@ class Reader {
       case 'caps': c.caps = on ? 'uppercase' : null; return;
       case 'scaps': c.caps = on ? 'smallCaps' : null; return;
       case 'v': c.v = on; return;
+      case 'outl': c.outl = on; return;
+      case 'shad': c.shad = on; return;
+      case 'embo': c.relief = on ? 'embossed' : null; return;
+      case 'impr': c.relief = on ? 'engraved' : null; return;
       case 'deleted': c.del = on; return;
       case 'revised': this.warnings.add(en.importWarn.changesAccepted); return;
       case 'expndtw': c.expnd = n / 20; return;
@@ -788,6 +793,9 @@ class Reader {
       if (color && color !== base.color?.toUpperCase() && !(link && /^#(0563c1|0000ff)$/i.test(color))) ts.color = color;
       if (c.caps) ts.caps = c.caps;
       if (c.v) ts.hidden = true;
+      if (c.outl) ts.outline = true;
+      if (c.shad) ts.shadow = true;
+      if (c.relief) ts.relief = c.relief;
       if (c.up) ts.textPosition = c.up;
       if (c.expnd) ts.letterSpacing = Math.round(c.expnd * 100) / 100;
       if (Object.keys(ts).length) out.push({ type: 'textStyle', attrs: ts });

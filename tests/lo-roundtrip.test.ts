@@ -801,7 +801,8 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
         T(' Link', { type: 'link', attrs: { href: 'https://example.org/' } }),
         { type: 'noteRef', attrs: { id: 'a', kind: 'footnote', text: '1' } }, T(' 日本 😀'),
         { type: 'noteRef', attrs: { id: 'b', kind: 'footnote', text: '*' } }, T(' siehe '),
-        { type: 'crossRef', attrs: { name: 'oben', format: 'text', text: 'Überschrift' } }),
+        { type: 'crossRef', attrs: { name: 'oben', format: 'text', text: 'Überschrift' } },
+        T(' Kontur', { type: 'textStyle', attrs: { outline: true, shadow: true } }), T(' vertieft', { type: 'textStyle', attrs: { relief: 'engraved' } })),
       { type: 'bulletList', content: [LI(P(null, T('eins')), { type: 'orderedList', content: [LI(P(null, T('innen')))] }), LI(P(null, T('zwei')))] },
       { type: 'table', content: [
         { type: 'tableRow', content: [cellP('A', 'tableHeader', { rowspan: 2 }), cellP('B', 'tableHeader')] },
@@ -836,6 +837,8 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     check('LO RTF: a note keeps its own mark, and no number beside it', /<text:note-citation text:label="\*">\*<\/text:note-citation>/.test(xml)
       && !/\*<text:note /.test(xml), xml.match(/.{40}<text:note-citation[^/]*/g));
     check('LO RTF: a field keeps the text it shows', /siehe Überschrift/.test(xml), xml.match(/siehe.{0,40}/));
+    // Relief engraved (`\impr`): LibreOffice reads back no `\embo`, not even its own (probed, 26.2).
+    check('LO RTF: outline, shadow and relief survive', /style:text-outline="true"/.test(xml) && /fo:text-shadow="(?!none)/.test(xml) && /style:font-relief="engraved"/.test(xml));
     // LibreOffice writes the page's lengths in its locale's unit: cm here, inches under en-US.
     const left = /<style:page-layout-properties[^>]*fo:margin-left="([\d.]+)(cm|in|mm)"/.exec(strFromU8(files['styles.xml']));
     const leftCm = left ? +left[1] * { cm: 1, in: 2.54, mm: 0.1 }[left[2] as 'cm' | 'in' | 'mm'] : NaN;
