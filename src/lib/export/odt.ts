@@ -1654,6 +1654,19 @@ function unanchored(xml: string): string {
   });
 }
 
+// The draw:style-name of each outermost element of a group's members.
+function topLevelStyleNames(xml: string): string[] {
+  const names: string[] = [];
+  let depth = 0;
+  for (const m of xml.matchAll(/<(\/?)([\w:-]+)([^>]*?)(\/?)>/g)) {
+    if (m[1]) { depth--; continue; }
+    const name = depth === 0 ? / draw:style-name="([^"]*)"/.exec(m[3])?.[1] : undefined;
+    if (name) names.push(name);
+    if (!m[4]) depth++;
+  }
+  return names;
+}
+
 // Each group's members between their marks, wrapped in a draw:g that takes the anchor, style
 // and stacking of the clear picture after them, which goes with its file.
 function applyGroups(odtBytes: Uint8Array): Uint8Array {
@@ -1665,13 +1678,21 @@ function applyGroups(odtBytes: Uint8Array): Uint8Array {
   // A cell run's forced size wraps each mark in a span: the draw:g would open inside one.
   content = content.replace(new RegExp(`<text:span\\b[^>]*>(${GRP}[SE]\\d+${GRP})</text:span>`, 'g'), '$1');
   const gone: string[] = [];
+  const inLine: string[] = [];
   const re = new RegExp(`${GRP}S(\\d+)${GRP}([\\s\\S]*?)${GRP}E\\1${GRP}((?:<[^>]*>)*?)(<draw:frame\\b[^>]*>)([\\s\\S]*?)</draw:frame>`, 'g');
   content = content.replace(re, (_m, i: string, members: string, between: string, frame: string, inner: string) => {
     const keep = (name: string) => { const m = new RegExp(` ${name}="[^"]*"`).exec(frame); return m ? m[0] : ''; };
     const pic = /xlink:href="([^"]*)"/.exec(inner)?.[1];
     if (pic) gone.push(pic);
+    // In the line the group is one character: a member placed against the paragraph
+    // pulls it below the baseline (probed), so its members' styles name no vertical place.
+    if (keep('text:anchor-type').includes('"as-char"')) inLine.push(...topLevelStyleNames(members));
     return `${between}<draw:g draw:name="Group${Number(i) + 1}"${keep('draw:style-name')}${keep('text:anchor-type')}${keep('text:anchor-page-number')}${keep('draw:z-index')}>${unanchored(members)}</draw:g>`;
   });
+  for (const name of inLine) {
+    content = content.replace(new RegExp(`<style:style style:name="${name}"[^>]*>[\\s\\S]*?</style:style>`),
+      (st) => st.replace(/ style:vertical-(?:pos|rel)="[^"]*"/g, ''));
+  }
   files['content.xml'] = strToU8(content);
   for (const path of gone) delete files[path];
   const manifest = files['META-INF/manifest.xml'];

@@ -89,7 +89,9 @@ Nested groups flatten into one level (both word processors keep them; the gain i
   `replaceGroups` writes the members as run-through frames in the group's space between
   GRP marks, before a clear picture placed as the group; `applyGroups` turns that picture's
   frame into the `draw:g` (its style, anchor and z-index) round the members, drops their own
-  outermost anchors and the picture's file. Paths without groups (the print page, RTF) take
+  outermost anchors and the picture's file. A group in the line keeps its members' styles
+  free of a vertical place: one placed against the paragraph hung the whole group below the
+  baseline in LibreOffice, where the DOCX group stands on it (probed). Paths without groups (the print page, RTF) take
   the dissolved form (`withoutGroups`); text exports read the members' text.
 - **Tests.** `freeform-shape.test.ts` (imports, compared through `withoutGroups` with the
   probed placements; round trips ODT, DOCX and across in three placements),
