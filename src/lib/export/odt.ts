@@ -36,6 +36,7 @@ import { outlineIsEmpty, type OutlineLevel, type OutlineNumbering } from '../sty
 // Options), collected by exportTable in document order.
 type TableStyleRef = { name: string; look: TableLook };
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
+import { withBidiControls } from '../utils/bidiEmbed';
 import { effectsToOdf, isEmphasis, normalizeTextScale, normalizeTextOutline, runKerns } from '../editor/extensions/textEffects';
 import { BORDER_SIDES, parseBorderAttr } from '../editor/extensions/tableCellBorders';
 import { parseCellPadding, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
@@ -4892,6 +4893,12 @@ export function odfExtraTextProps(marks: TiptapNode['marks'] = [], baseSizePt = 
   if (kerns != null) a.push(`style:letter-kerning="${kerns}"`);
   const scale = normalizeTextScale(ts?.textScale);
   if (scale) a.push(`style:text-scale="${scale}%"`);
+  // A fitted width (DOCX w:fitText) has no ODF property and LibreOffice drops it (probed):
+  // it rides this editor's own attributes, which LibreOffice leaves alone.
+  if (typeof ts?.fitTextWidth === 'number' && ts.fitTextWidth > 0) {
+    a.push(`edentext:fit-text-width="${ts.fitTextWidth}pt"`);
+    if (Number.isInteger(ts.fitTextId)) a.push(`edentext:fit-text-id="${ts.fitTextId}"`);
+  }
   // ODF places a raised run in percent of its font size, Word and the editor in pt.
   const pos = marks.find(m => m.type === 'textStyle')?.attrs?.textPosition;
   if (typeof pos === 'number' && pos) {
@@ -4952,7 +4959,10 @@ function markTextEffects(node: TiptapNode, baseSizePt = DEFAULT_FONT_SIZE_PT, sh
     const marks = node.marks?.map((m) => m.type === 'textStyle' && m.attrs?.color === AUTO_COLOR ? { ...m, attrs: { ...m.attrs, color: null } } : m);
     // The empty trailing pair marks where the run ends: a bare run following would
     // otherwise be indistinguishable from the run's own text and get wrapped with it.
-    return extra ? { ...node, marks, text: `${TEF}${extra}${TEF}${node.text ?? ''}${TEF}${TEF}` } : node;
+    // ODF has no embedding element: the controls round the text say it (utils/bidiEmbed.ts).
+    const text = withBidiControls(node.text ?? '', node.marks?.find((m) => m.type === 'textStyle')?.attrs?.bidiEmbed);
+    if (extra) return { ...node, marks, text: `${TEF}${extra}${TEF}${text}${TEF}${TEF}` };
+    return text === node.text ? node : { ...node, text };
   }
   if (!node.content?.length) return node;
   // A named style's size is the reference for a raised run's percentage (a Title's
@@ -7166,6 +7176,7 @@ const EXTENSION_NS: Record<string, string> = {
   drawooo: 'http://openoffice.org/2010/draw',
   field: 'urn:openoffice:names:experimental:ooo-ms-interop:xmlns:field:1.0',
   ooow: 'http://openoffice.org/2004/writer',
+  edentext: EDENTEXT_NS,
 };
 function declareLoext(odtBytes: Uint8Array): Uint8Array {
   const files = unzipSync(odtBytes);

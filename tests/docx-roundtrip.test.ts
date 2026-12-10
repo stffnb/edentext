@@ -75,6 +75,9 @@ describe('DOCX export → import round trip', () => {
         text('unkerned ', [{ type: 'textStyle', attrs: { kerning: false } }]),
         text('figures 1234 ', [{ type: 'textStyle', attrs: { fontFeatures: '-liga&-clig&dlig&calt&onum&tnum&ss03&ss12' } }]),
         text('narrow ', [{ type: 'textStyle', attrs: { textScale: 66 } }]),
+        text('embedded ', [{ type: 'textStyle', attrs: { bidiEmbed: 'rtl' } }]),
+        text('fitted ', [{ type: 'textStyle', attrs: { fitTextWidth: 72, fitTextId: 3 } }, { type: 'highlight', attrs: { color: '#FFFF00' } }]),
+        text('overridden ', [{ type: 'textStyle', attrs: { bidiEmbed: 'ltr-override', letterSpacing: 1.5 } }]),
         text('boxed ', [{ type: 'textStyle', attrs: { textBorder: '1.5pt solid #FF0000', textBorderPadding: 4 } }]),
         text('raised', [{ type: 'textStyle', attrs: { fontSize: '14pt', textPosition: 3 } }]),
       ]),
@@ -92,6 +95,7 @@ describe('DOCX export → import round trip', () => {
       para([{ type: 'textBox', attrs: { width: 288, height: 96, fillColor: '#FFFFFF', strokeColor: '#000000', strokeWidthPt: 1 }, content: [
         para('box text'),
         para([text('bold in box', [{ type: 'bold' }])]),
+        para([text('fitted in box', [{ type: 'textStyle', attrs: { fitTextWidth: 90, bidiEmbed: 'rtl-override' } }])]),
       ] }]),
       para([{ type: 'textBox', attrs: { width: 192, height: 96, wrap: 'right', wrapOffset: 6, wrapOffsetY: 1.5, shapeKind: 'ellipse', fillColor: '#FFEE00', strokeColor: '#FF0000', strokeWidthPt: 2.25, rotation: 30 }, content: [para('ellipse text')] }]),
       // Each closes a section: a blank line, and one holding only a recorded insertion.
@@ -365,6 +369,14 @@ describe('DOCX export → import round trip', () => {
     expect(attrs('unkerned ', 'textStyle').kerning).toBe(false);
     expect(attrs('figures 1234 ', 'textStyle').fontFeatures).toBe('-liga&-clig&dlig&calt&onum&tnum&ss03&ss12');
     expect(attrs('narrow ', 'textStyle').textScale).toBe(66);
+    expect(attrs('embedded ', 'textStyle').bidiEmbed).toBe('rtl');
+    expect(attrs('overridden ', 'textStyle')).toMatchObject({ bidiEmbed: 'ltr-override', letterSpacing: 1.5 });
+    expect(documentXml).toMatch(/<w:dir w:val="rtl"><w:r>/);
+    expect(attrs('fitted ', 'textStyle')).toMatchObject({ fitTextWidth: 72, fitTextId: 3 });
+    expect(attrs('fitted in box', 'textStyle')).toMatchObject({ fitTextWidth: 90, bidiEmbed: 'rtl-override' });
+    expect(documentXml).toMatch(/<w:bdo w:val="rtl"><w:r><w:rPr><w:fitText w:val="1800"\/><\/w:rPr>/);
+    expect(documentXml).toMatch(/<w:shd [^>]*\/><w:fitText w:val="1440" w:id="3"\/>/);
+    expect(documentXml).toMatch(/<w:bdo w:val="ltr"><w:r>/);
     expect(attrs('boxed ', 'textStyle')).toMatchObject({ textBorder: '1.5pt solid #FF0000', textBorderPadding: 4 });
     expect(documentXml).toMatch(/<w:em w:val="underDot"\/>/);
     expect(attrs('stressed ', 'textStyle').emphasis).toBe('dot below');
@@ -489,7 +501,7 @@ describe('DOCX export → import round trip', () => {
     expect(plain.attrs.fillColor).toBeUndefined();
     expect(plain.attrs.strokeColor).toBeUndefined();
     expect(plain.attrs.shapeKind).toBeUndefined();
-    expect(plain.content!.length).toBe(2);
+    expect(plain.content!.length).toBe(3);
     expect(hasMark(walk(plain, 'text')[1], 'bold')).toBe(true);
     expect(ellipse.attrs.shapeKind).toBe('ellipse');
     expect(ellipse.attrs.wrap).toBe('right');

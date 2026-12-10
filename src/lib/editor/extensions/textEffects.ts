@@ -5,6 +5,7 @@ import '@tiptap/extension-text-style';
 import { normalizeColor } from '../../utils/color';
 import { cssBorder } from './tableCellBorders';
 import { featuresCss, featuresFromCss } from '../../utils/fontFeatures';
+import { bidiEmbedCss, bidiEmbedFromCss, isBidiEmbed } from '../../utils/bidiEmbed';
 
 // The character effects beyond bold/italic that both Word and LibreOffice carry and
 // CSS can draw: letter case, a raised or lowered run, emphasis marks, outline, shadow,
@@ -493,6 +494,32 @@ export const TextEffects = Extension.create({
             },
             renderHTML: attributes =>
               typeof attributes.textBorderPadding === 'number' ? { 'data-text-border-pad': String(attributes.textBorderPadding) } : {},
+          },
+          // The width in pt a run's text is fitted to (DOCX w:fitText), and the id shared by
+          // the runs fitted together; fitText.ts spaces the letters to it.
+          fitTextWidth: {
+            default: null,
+            parseHTML: element => {
+              const v = parseFloat(element.getAttribute('data-fit-width') ?? '');
+              return Number.isFinite(v) && v > 0 ? v : null;
+            },
+            renderHTML: attributes =>
+              typeof attributes.fitTextWidth === 'number' ? { 'data-fit-width': String(attributes.fitTextWidth) } : {},
+          },
+          fitTextId: {
+            default: null,
+            parseHTML: element => {
+              const v = parseInt(element.getAttribute('data-fit-id') ?? '', 10);
+              return Number.isFinite(v) ? v : null;
+            },
+            renderHTML: attributes =>
+              Number.isInteger(attributes.fitTextId) ? { 'data-fit-id': String(attributes.fitTextId) } : {},
+          },
+          // An explicit direction embedding or override (DOCX w:dir/w:bdo, utils/bidiEmbed.ts).
+          bidiEmbed: {
+            default: null,
+            parseHTML: element => bidiEmbedFromCss(element.getAttribute('style') ?? ''),
+            renderHTML: attributes => (isBidiEmbed(attributes.bidiEmbed) ? { style: bidiEmbedCss(attributes.bidiEmbed) } : {}),
           },
           emphasis: {
             default: null,

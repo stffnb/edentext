@@ -37,6 +37,7 @@ export const NS = {
   math: 'http://www.w3.org/1998/Math/MathML',
   dc: 'http://purl.org/dc/elements/1.1/',
   meta: 'urn:oasis:names:tc:opendocument:xmlns:meta:1.0',
+  edentext: 'urn:edenoffice:names:edentext:1.0', // EDENTEXT_NS: what only this editor writes
 } as const;
 
 // One embedded-font binary referenced from a <style:font-face>: the CSS family runs use,

@@ -55,6 +55,7 @@ import { cellTextFlow } from '../editor/extensions/tableCellAlign';
 import { parseTabStops, type TabAlign } from '../editor/extensions/tabStops';
 import { dropCapChars, normalizeDropCap } from '../editor/extensions/dropCap';
 import { emphasisToWord, isEmphasis, normalizeTextScale, runKerns, type TextEffectAttrs } from '../editor/extensions/textEffects';
+import { isBidiEmbed } from '../utils/bidiEmbed';
 import { w14EffectsXml } from '../utils/w14Effects';
 import { parseFeatures } from '../utils/fontFeatures';
 import { firstLineCm, leftCm, rightCm } from '../editor/extensions/indent';
@@ -792,6 +793,8 @@ function runPropsFromMarks(marks: TiptapNode['marks'] = [], force: TextProps = {
   const em = ts?.attrs?.emphasis;
   if (isEmphasis(em)) props.emphasisMark = { type: emphasisToWord(em) as 'dot' };
   Object.assign(props, libEffects(ts?.attrs ?? {}));
+  const extra = runFxExtras(ts?.attrs);
+  if (extra) props.effect = `${FX_MARK}${extra}${String(props.effect ?? FX_MARK).slice(FX_MARK.length)}` as IRunStylePropertiesOptions['effect'];
 
   const font = fontPair(ts?.attrs?.fontFamily ?? force.fontFamily, ts?.attrs?.fontFamilyAsian ?? force.fontFamilyAsian, screenToDoc);
   if (font) props.font = font;
@@ -1710,6 +1713,8 @@ function txbxRunPropsXml(marks: TiptapNode['marks'] = [], blockLangs: unknown[] 
     if (!col) parts.push('<w:color w:val="0563C1"/>');
     if (!u) parts.push('<w:u w:val="single"/>');
   }
+  const extra = runFxExtras(ts?.attrs);
+  if (extra) parts.push(`<w:effect w:val="${FX_MARK}${extra}"/>`);
   const hl = marks.find((m) => m.type === 'highlight');
   if (hl?.attrs?.color) {
     const h = hexColor(String(hl.attrs.color));
@@ -3131,17 +3136,44 @@ function libEffects(a: TextEffectAttrs): Writable<IRunStylePropertiesOptions> {
   return out;
 }
 
+// What the package cannot write about a run beyond the effects rides the marked w:effect
+// too, as ~code~ before the toggles: the embedding round the run (D, w:dir/w:bdo) and its
+// fitted width (F, w:fitText in twips, then its w:id).
+function runFxExtras(a: TiptapNode['attrs'] | undefined): string {
+  let out = '';
+  const fit = typeof a?.fitTextWidth === 'number' && a.fitTextWidth > 0 ? Math.round(a.fitTextWidth * 20) : 0;
+  if (fit) out += `~F${fit}_${Number.isInteger(a?.fitTextId) ? a!.fitTextId : ''}~`;
+  if (isBidiEmbed(a?.bidiEmbed)) out += `~D${a.bidiEmbed.slice(0, 1)}${a.bidiEmbed.endsWith('override') ? 'o' : 'e'}~`;
+  return out;
+}
+
+// A run carrying an embedding goes into its own w:dir or w:bdo: two embeddings of one
+// direction side by side order their text as one would.
+function wrapBidiRuns(xml: string): string {
+  if (!xml.includes(FX_MARK)) return xml;
+  const run = new RegExp(`<w:r(?:\\s[^>]*)?>(?:(?!</?w:r[\\s>])[\\s\\S])*?${FX_MARK}[^"]*?~D([rl])([eo])~(?:(?!</?w:r[\\s>])[\\s\\S])*?</w:r>`, 'g');
+  return xml.replace(run, (m, d: string, kind: string) => {
+    // A recorded format change's former embedding is no wrapper of the run.
+    const change = m.indexOf('<w:rPrChange');
+    if (change >= 0 && change < m.indexOf('~D')) return m;
+    const el = kind === 'o' ? 'bdo' : 'dir';
+    return `<w:${el} w:val="${d === 'r' ? 'rtl' : 'ltr'}">${m.replace(new RegExp(`(${FX_MARK}[^"]*?)~D[rl][eo]~`), '$1')}</w:${el}>`;
+  }).replace(new RegExp(`(w:val="${FX_MARK}[^"]*?)~D[rl][eo]~`, 'g'), '$1');
+}
+
 // The CT_RPr elements after w:shadow that the package may already have written before
 // the marked w:effect; the two toggles go in front of the first.
 const AFTER_SHADOW = /<w:(?:emboss|imprint|noProof|snapToGrid|vanish|webHidden|color|spacing|w|kern|position|sz|szCs|highlight|u)\b/;
 const W14_AT = '<!--edentextW14:';
+const FIT_AT = '<!--edentextFit:';
 function placeEffectToggles(xml: string): string {
   if (!xml.includes(FX_MARK)) return xml;
-  const placed = xml.replace(new RegExp(`<w:rPr>((?:(?!<w:rPr>)[\\s\\S])*?)<w:effect w:val="${FX_MARK}([oOsS]*)(?::([^"]*))?"/>`, 'g'), (_m, inner: string, code: string, w14?: string) => {
+  const placed = xml.replace(new RegExp(`<w:rPr>((?:(?!<w:rPr>)[\\s\\S])*?)<w:effect w:val="${FX_MARK}(?:~F(\\d+)_(\\d*)~)?([oOsS]*)(?::([^"]*))?"/>`, 'g'), (_m, inner: string, fit: string | undefined, fitId: string, code: string, w14?: string) => {
     const toggles = [...code].map((c) => `<w:${c.toLowerCase() === 'o' ? 'outline' : 'shadow'}${c === c.toUpperCase() ? '' : ' w:val="0"'}/>`).join('');
     const at = AFTER_SHADOW.exec(inner)?.index ?? inner.length;
-    return `<w:rPr>${inner.slice(0, at)}${toggles}${inner.slice(at)}${w14 ? `${W14_AT}${w14}-->` : ''}`;
-  });
+    return `<w:rPr>${inner.slice(0, at)}${toggles}${inner.slice(at)}${fit ? `${FIT_AT}${fit}_${fitId}-->` : ''}${w14 ? `${W14_AT}${w14}-->` : ''}`;
+  }).replace(/<!--edentextFit:(\d+)_(\d*)-->((?:<w:(?:bdr|shd)\b[^>]*\/>)*)/g, (_m, fit: string, id: string, before: string) =>
+    `${before}<w:fitText w:val="${fit}"${id ? ` w:id="${id}"` : ''}/>`);
   // The w14 elements close the run properties, ahead of a recorded format change.
   return placed.replace(/<!--edentextW14:([^>]*)-->((?:(?!<\/w:rPr>|<w:rPrChange\b)[\s\S])*?)(<\/w:rPr>|<w:rPrChange\b)/g,
     (_m, w14: string, rest: string, end: string) => `${rest}${decodeURIComponent(w14)}${end}`);
@@ -3186,7 +3218,7 @@ function patchPackedXml(bytes: Uint8Array): Uint8Array {
   for (const [path, data] of Object.entries(files)) {
     if (!/^word\/.*\.xml$/.test(path)) continue;
     const xml = strFromU8(data);
-    const sorted = declareW14(placeEffectToggles(arabicIndicLevels(xml))).replaceAll('<w:kern w:val="0pt"/>', '<w:kern w:val="0"/>').replaceAll('<w:spacing w:val="0pt"/>', '<w:spacing w:val="0"/>').replace(/<w:pBdr>([\s\S]*?)<\/w:pBdr>/g, (_m, inner: string) => {
+    const sorted = declareW14(placeEffectToggles(wrapBidiRuns(arabicIndicLevels(xml)))).replace(/(<w:r(?:\s[^>]*)?>)<w:rPr><\/w:rPr>/g, '$1').replaceAll('<w:kern w:val="0pt"/>', '<w:kern w:val="0"/>').replaceAll('<w:spacing w:val="0pt"/>', '<w:spacing w:val="0"/>').replace(/<w:pBdr>([\s\S]*?)<\/w:pBdr>/g, (_m, inner: string) => {
       const sides = inner.match(/<w:(?:top|left|bottom|right|between|bar)\b[^>]*\/>/g) ?? [];
       if (sides.join('') !== inner) return _m;
       const rank = (s: string) => PBDR_ORDER.indexOf(/^<(w:\w+)/.exec(s)![1]);

@@ -4,7 +4,7 @@ import { headerRowAttr } from '../utils/headerRows';
 import { includeTextSource, withLink } from '../utils/linkedSections';
 import en from '../i18n/locales/en';
 import { DOCX_CARRIED_SETTINGS, DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, orderedCompat } from '../storage/docxCompat';
-import { DocxStyles, parseRunProps, mergeRunProps, readNumPr, readSpacing, readTabStops, applyTabs, toggle as onOff, wVal, W, R, WP, A, B, WPS, WPG, MC, VML, O, W10, PKG_REL, type RunProps, type ParaSpacing } from './docxStyles';
+import { DocxStyles, parseRunProps, mergeRunProps, readNumPr, readSpacing, readTabStops, applyTabs, toggle as onOff, wVal, W, R, WP, A, B, WPS, WPG, MC, VML, O, W10, PKG_REL, IMPORT_NS, type RunProps, type ParaSpacing } from './docxStyles';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/script';
 import { AUTO_COLOR } from '../utils/color';
 import { W14 } from '../utils/w14Effects';
@@ -285,12 +285,30 @@ function intAttr(el: Element | null, ns: string, name: string): number | null {
   const n = parseInt(v, 10);
   return Number.isFinite(n) ? n : null;
 }
+function markBidiRuns(wrapper: Element): void {
+  const dir = wrapper.getAttributeNS(W, 'val') === 'rtl' ? 'rtl' : 'ltr';
+  const val = wrapper.localName === 'bdo' ? `${dir}-override` : dir;
+  for (const r of list(wrapper.getElementsByTagNameNS(W, 'r'))) {
+    // A box's own paragraphs are not the embedding's text.
+    let up = r.parentElement, inBox = false;
+    for (; up && up !== wrapper; up = up.parentElement) if (up.localName === 'txbxContent') { inBox = true; break; }
+    if (inBox) continue;
+    let rPr = fc(r, 'rPr');
+    if (!rPr) rPr = r.insertBefore(r.ownerDocument.createElementNS(W, 'w:rPr'), r.firstChild);
+    for (const old of Array.from(rPr.children).filter((c) => c.namespaceURI === IMPORT_NS)) rPr.removeChild(old);
+    const mark = r.ownerDocument.createElementNS(IMPORT_NS, 'bidi');
+    mark.setAttribute('val', val);
+    rPr.appendChild(mark);
+  }
+}
 function parseXml(xml: string): Document {
   const doc = parseImportXml(xml, 'docx');
   // Custom XML markup and a bidirectional embedding (w:dir, w:bdo) only wrap what they hold,
-  // at any level: unwrapped here, or every walk would pass over their content.
+  // at any level: unwrapped here, or every walk would pass over their content. An embedding
+  // leaves its direction on each run it held (outer first, so the innermost wins).
   for (const name of ['customXml', 'dir', 'bdo']) {
     for (const el of list(doc.getElementsByTagNameNS(W, name))) {
+      if (name !== 'customXml') markBidiRuns(el);
       const parent = el.parentNode;
       if (!parent) continue;
       for (const c of Array.from(el.childNodes)) {
@@ -3541,6 +3559,11 @@ function marksFor(props: RunProps, defaults: BlockDefaults, inLink: boolean): Ma
     if (kernFrom) textStyle.kernFromPt = kernFrom / 2;
   }
   if (props.emphasis) textStyle.emphasis = props.emphasis;
+  if (props.bidiEmbed) textStyle.bidiEmbed = props.bidiEmbed;
+  if (props.fitTwip) {
+    textStyle.fitTextWidth = Math.round((props.fitTwip / 20) * 100) / 100;
+    if (props.fitId != null) textStyle.fitTextId = props.fitId;
+  }
   // Off is kept only where the style draws the effect; a run without one inherits it.
   if (!!props.outline !== defaults.outline) textStyle.outline = !!props.outline;
   if (!!props.shadow !== defaults.shadow) textStyle.shadow = !!props.shadow;

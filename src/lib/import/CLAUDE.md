@@ -77,7 +77,7 @@ A DOCX **range marker** (bookmark, comment range) reaches `trackBookmark`/`track
 wherever it sits: a wrapper (revision, move, smart tag, link, simple field) is walked like the
 paragraph (`handleInline`), content collapsed to one node or skipped hands its markers on
 (`trackRanges`), and one beside table rows or cells moves into the bordering cell paragraph
-(`parseXml`), which also unwraps `w:customXml`, `w:dir` and `w:bdo` at every level. A missed end leaves its range open to the document end; a comment there hides
+(`parseXml`), which also unwraps `w:customXml`, `w:dir` and `w:bdo` at every level, an embedding leaving its direction on each run it held (an `IMPORT_NS` marker in the run's `w:rPr`, read by `parseRunProps`). A missed end leaves its range open to the document end; a comment there hides
 every later one, as overlapping ranges collapse to the outermost. LibreOffice writes ODF's
 `office:annotation-end` beside a deletion, never into the change registry.
 

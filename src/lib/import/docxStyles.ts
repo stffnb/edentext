@@ -1,4 +1,5 @@
 import type { TabAlign, TabStop } from '../editor/extensions/tabStops';
+import { isBidiEmbed, type BidiEmbed } from '../utils/bidiEmbed';
 import { emphasisFromWord, RAW_OF, type CapsMode, type Emphasis, type Relief, type TextGlow, type TextOutline, type TextShadow, type W14El } from '../editor/extensions/textEffects';
 import { readW14Effects, W14 } from '../utils/w14Effects';
 import { mergeFeatures } from '../utils/fontFeatures';
@@ -68,7 +69,13 @@ export type RunProps = {
   fontCs?: string;         // w:rFonts w:cs
   langBidi?: string;       // w:lang w:bidi
   complex?: boolean;       // w:rtl / w:cs: the run is complex script whatever its characters
+  fitTwip?: number;        // w:fitText: the width the run's text is fitted to
+  fitId?: number;          // its w:id, shared by the runs fitted together
+  bidiEmbed?: BidiEmbed;   // the w:dir / w:bdo round the run (IMPORT_NS marker, docx.ts parseXml)
 };
+
+// Markers the importer adds to a run's w:rPr for what wraps the run in the file.
+export const IMPORT_NS = 'urn:edenoffice:names:edentext:import';
 
 // A numbering level definition (numbering.xml w:lvl). bulletFont is the level's
 // w:rPr/w:rFonts (Wingdings/Symbol give the bullet glyph its meaning).
@@ -174,6 +181,10 @@ export function parseRunProps(rPr: Element | null | undefined, colorOf?: (holder
   if (!rPr) return p;
   Object.assign(p, readW14Effects(rPr, colorOf ?? srgbOnly));
   for (const child of Array.from(rPr.children)) {
+    if (child.namespaceURI === IMPORT_NS && child.localName === 'bidi') {
+      const v = child.getAttribute('val');
+      if (isBidiEmbed(v)) p.bidiEmbed = v;
+    }
     if (child.namespaceURI !== W) continue;
     switch (child.localName) {
       case 'b': p.bold = toggle(child); break;
@@ -221,6 +232,11 @@ export function parseRunProps(rPr: Element | null | undefined, colorOf?: (holder
       case 'spacing': { const n = twips(wVal(child)); if (n != null) p.spacingTwip = n; break; }
       case 'w': { const n = parseInt(wVal(child) ?? '', 10); if (Number.isFinite(n)) p.scalePct = n; break; }
       case 'bdr': p.bdr = child; break;
+      case 'fitText': {
+        const n = twips(wVal(child)), id = parseInt(child.getAttributeNS(W, 'id') ?? '', 10);
+        if (n != null && n > 0) { p.fitTwip = n; if (Number.isFinite(id)) p.fitId = id; else delete p.fitId; }
+        break;
+      }
       case 'kern': { const n = halfPoints(wVal(child)); if (n != null) p.kernHalfPt = n; break; }
       case 'rFonts': {
         const ea = child.getAttributeNS(W, 'eastAsia');

@@ -5,6 +5,7 @@ import { linkOfOdfHref, withLink } from '../utils/linkedSections';
 import { markerFormatFromText, pruneImportedMarkers, type MarkerFormat } from '../editor/extensions/listMarker';
 import { ownControlAttrs } from '../editor/extensions/contentControl';
 import en from '../i18n/locales/en';
+import { bidiControlsToAttrs } from '../utils/bidiEmbed';
 import { StyleResolver, NS, WATERMARK_NAME, lengthToPt, lengthToCm, layerTextProps, collectProps, langTagsOfProps, type PropMap } from './styleResolver';
 import { cjkDocFont, odfFromTag, tagFromOdf } from '../storage/documentLanguage';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE } from '../utils/script';
@@ -1632,6 +1633,8 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
     warnings: [...warnings],
   };
   pruneImportedMarkers(result as unknown as Parameters<typeof pruneImportedMarkers>[0]);
+  // A run between direction controls is a run with that embedding (utils/bidiEmbed.ts).
+  bidiControlsToAttrs([result.content, result.header, result.footer, result.headerFirst, result.footerFirst, result.headerEven, result.footerEven, result.hfSections]);
   return result;
 }
 
@@ -4219,6 +4222,13 @@ function marksFor(props: PropMap, resolver: StyleResolver, defaults: BlockDefaul
   }
   const em = props['style:text-emphasize'];
   if (isEmphasis(em)) textStyle.emphasis = em;
+  // A fitted width has no ODF property: this editor's own attribute carries it.
+  const fit = lengthToPt(props['edentext:fit-text-width']);
+  if (fit && fit > 0) {
+    textStyle.fitTextWidth = Math.round(fit * 100) / 100;
+    const id = parseInt(props['edentext:fit-text-id'] ?? '', 10);
+    if (Number.isFinite(id)) textStyle.fitTextId = id;
+  }
   const fx = effectsFromOdf(props);
   if (fx.outline != null && fx.outline !== defaults.outline) textStyle.outline = fx.outline;
   if (fx.shadow != null && fx.shadow !== defaults.shadow) textStyle.shadow = fx.shadow;
