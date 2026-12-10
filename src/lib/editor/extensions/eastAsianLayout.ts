@@ -3,24 +3,55 @@ import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { FORCE_PAGE_RECALC, LAYOUT_ANSWER, decoMapping, isSplitPane } from './pageBreaks';
-import { combineChars, isTextCombine, normalizeTextRotation, type TextCombine } from '../../utils/eastAsianLayout';
+import { combineChars, normalizeTextRotation, textCombineOf, textRotationOf, type TextCombine } from '../../utils/eastAsianLayout';
+import { blockStyleOf, charStyleText } from './paragraphStyle';
+import { SHEET_CHANGED } from './listMarker';
 
-// Two lines in one and rotated text (textCombine, textRotation, utils/eastAsianLayout.ts):
-// each run is drawn by a decoration, its widths taken from the font with a canvas, so
-// they never depend on how the run is drawn now and a pass settles at once.
+// Two lines in one and rotated text (textCombine, textRotation, utils/eastAsianLayout.ts),
+// a run's own or its styles': each is drawn by decorations, widths taken from the font with
+// a canvas, so they never depend on how the run is drawn now and a pass settles at once.
 
 export const eastAsianLayoutKey = new PluginKey<DecorationSet>('eastAsianLayout');
 
-type Run = { from: number; to: number; text: string; combine: TextCombine | null; rot: 90 | 270 | null; fit: boolean };
+// A combined group is the adjacent text of one paragraph combined alike, however its
+// formatting changes inside, as both word processors draw it; a rotated run is one text node.
+type Piece = { from: number; to: number; text: string };
+type Run = { pieces: Piece[]; combine: TextCombine | null; rot: 90 | 270 | null; fit: boolean };
+
+type EaLayer = { textCombine?: unknown; textRotation?: unknown; textRotationFit?: unknown };
+// The run's own value, else its character style's, else its paragraph style's.
+function resolved(layers: (EaLayer | undefined)[]): { combine: TextCombine | null; rot: 90 | 270 | null; fit: boolean } {
+  const combine = layers.map((l) => textCombineOf(l?.textCombine)).find((v) => v != null) || null;
+  const rotLayer = layers.find((l) => textRotationOf(l?.textRotation) != null);
+  return { combine, rot: normalizeTextRotation(rotLayer?.textRotation), fit: !!rotLayer?.textRotationFit };
+}
 
 function runsOf(doc: PmNode): Run[] {
   const out: Run[] = [];
-  doc.descendants((node, pos) => {
-    if (!node.isText) return true;
+  const paraText = new Map<PmNode, EaLayer>();
+  const charText = new Map<string, EaLayer>();
+  let open: Run | null = null;
+  let openParent: PmNode | null = null;
+  doc.descendants((node, pos, parent) => {
+    if (!node.isText) {
+      if (!node.isInline) open = null;
+      return true;
+    }
     const a = node.marks.find((m) => m.type.name === 'textStyle')?.attrs;
-    const combine = isTextCombine(a?.textCombine) ? a.textCombine : null;
-    const rot = normalizeTextRotation(a?.textRotation);
-    if (combine || rot) out.push({ from: pos, to: pos + node.nodeSize, text: node.text ?? '', combine, rot, fit: !!a?.textRotationFit });
+    const cs = node.marks.find((m) => m.type.name === 'charStyle')?.attrs.name;
+    let para = parent ? paraText.get(parent) : undefined;
+    if (parent && !para) paraText.set(parent, (para = blockStyleOf(parent).text));
+    let chr = typeof cs === 'string' && cs ? charText.get(cs) : undefined;
+    if (typeof cs === 'string' && cs && !chr) charText.set(cs, (chr = charStyleText(cs)));
+    const { combine, rot, fit } = resolved([a, chr, para]);
+    const piece = { from: pos, to: pos + node.nodeSize, text: node.text ?? '' };
+    const last = open?.pieces[open.pieces.length - 1];
+    if (combine && open && openParent === parent && open.combine === combine && last?.to === pos) open.pieces.push(piece);
+    else if (combine) { open = { pieces: [piece], combine, rot: null, fit: false }; openParent = parent; out.push(open); }
+    else {
+      open = null;
+      if (rot) out.push({ pieces: [piece], combine: null, rot, fit });
+    }
     return false;
   });
   return out;
@@ -30,7 +61,7 @@ function runsOf(doc: PmNode): Run[] {
 let canvas: CanvasRenderingContext2D | null | undefined;
 // The run's font as its surroundings set it, outside this plugin's own box.
 function fontOf(view: EditorView, pos: number): { ctx: CanvasRenderingContext2D; size: number; line: number } | null {
-  const at = view.domAtPos(pos + 1);
+  const at = view.domAtPos(pos + 1, -1);
   let el: Element | null = at.node.nodeType === Node.TEXT_NODE ? at.node.parentElement : at.node as Element;
   while (el && el !== view.dom && el.matches('.ea-combine, .ea-rot')) el = el.parentElement;
   if (!el) return null;
@@ -43,49 +74,96 @@ function fontOf(view: EditorView, pos: number): { ctx: CanvasRenderingContext2D;
   return { ctx: canvas, size, line: Number.isFinite(lh) ? lh : size * 1.15 };
 }
 
-// The narrowest box holding the run at half size in two lines.
-function combineWidth(ctx: CanvasRenderingContext2D, text: string): number {
-  const chars = Array.from(text);
-  const total = ctx.measureText(text).width;
-  let best = total;
-  for (let i = 1; i < chars.length; i++) {
-    const left = ctx.measureText(chars.slice(0, i).join('')).width;
-    best = Math.min(best, Math.max(left, total - left));
+const px = (v: number) => Math.round(v * 100) / 100;
+
+// Two lines in one: the group's text breaks where the wider half is narrowest, each piece
+// in one line at half size; margins move the second line back under the first (editor.css
+// .ea-l1/.ea-l2 raise and lower them), so the group takes the width of the wider line.
+function combineDecos(view: EditorView, r: Run, set: Decoration[]): string | null {
+  // Every character's offset in the document and its advance in its own run's font.
+  const chars: { pos: number; w: number }[] = [];
+  for (const p of r.pieces) {
+    const f = fontOf(view, p.from);
+    if (!f) return null;
+    let prev = 0, prefix = '', off = 0;
+    for (const ch of Array.from(p.text)) {
+      prefix += ch;
+      const w = f.ctx.measureText(prefix).width;
+      chars.push({ pos: p.from + off, w: w - prev });
+      prev = w;
+      off += ch.length;
+    }
   }
-  return Math.ceil((best / 2) * 100) / 100 + 0.5;
+  if (!chars.length) return null;
+  const total = chars.reduce((s, c) => s + c.w, 0);
+  let split = chars.length, best = total, acc = 0;
+  for (let i = 1; i < chars.length; i++) {
+    acc += chars[i - 1].w;
+    const wider = Math.max(acc, total - acc);
+    if (wider < best) { best = wider; split = i; }
+  }
+  const l1 = chars.slice(0, split).reduce((s, c) => s + c.w, 0) / 2;
+  const l2 = total / 2 - l1;
+  const w = Math.ceil((best / 2) * 100) / 100 + 0.5;
+  const at = split < chars.length ? chars[split].pos : Infinity;
+  const pieces: { from: number; to: number; line: 1 | 2 }[] = [];
+  for (const p of r.pieces) {
+    if (at > p.from && at < p.to) pieces.push({ from: p.from, to: at, line: 1 }, { from: at, to: p.to, line: 2 });
+    else pieces.push({ ...p, line: at <= p.from ? 2 : 1 });
+  }
+  const a1 = (w - l1) / 2, a2 = (w - l2) / 2;
+  const hasL2 = pieces.some((p) => p.line === 2);
+  pieces.forEach((p, i) => {
+    const style: string[] = [];
+    if (i === 0) style.push(`margin-left:${px(a1)}px`);
+    if (p.line === 2 && pieces[i - 1]?.line === 1) style.push(`margin-left:${px(a2 - a1 - l1)}px`);
+    if (i === pieces.length - 1) style.push(`margin-right:${px(hasL2 ? w - a2 - l2 : w - a1 - l1)}px`);
+    set.push(Decoration.inline(p.from, p.to, { class: `ea-combine ea-l${p.line}`, ...(style.length ? { style: style.join(';') } : {}) }));
+    // No line may break inside the group: a word joiner holds its pieces together.
+    if (i > 0) set.push(Decoration.widget(p.from, joiner, { side: -1, key: 'ea-wj', ignoreSelection: true }));
+  });
+  const [open, close] = combineChars(r.combine!);
+  const from = r.pieces[0].from, to = r.pieces[r.pieces.length - 1].to;
+  if (open) set.push(Decoration.widget(from, bracket(open), { side: 1, key: `ea-open${open}`, ignoreSelection: true }));
+  if (close) set.push(Decoration.widget(to, bracket(close), { side: -1, key: `ea-close${close}`, ignoreSelection: true }));
+  return `${from}c${w}:${pieces.map((p) => `${p.from}-${p.to}`).join('/')}${open}`;
 }
+
+const bracket = (c: string) => () => {
+  const s = document.createElement('span');
+  s.className = 'ea-bracket';
+  s.contentEditable = 'false';
+  s.textContent = c;
+  return s;
+};
+const joiner = () => {
+  const s = document.createElement('span');
+  s.contentEditable = 'false';
+  s.textContent = '\u2060';
+  return s;
+};
 
 function decorate(view: EditorView): { set: Decoration[]; key: string } {
   const set: Decoration[] = [];
   const keys: string[] = [];
   for (const r of runsOf(view.state.doc)) {
-    const f = fontOf(view, r.from);
-    if (!f) continue;
     if (r.combine) {
-      const w = combineWidth(f.ctx, r.text);
-      set.push(Decoration.inline(r.from, r.to, { class: 'ea-combine', style: `width:${w}px` }, { w }));
-      const [open, close] = combineChars(r.combine);
-      const bracket = (c: string) => () => {
-        const s = document.createElement('span');
-        s.className = 'ea-bracket';
-        s.contentEditable = 'false';
-        s.textContent = c;
-        return s;
-      };
-      if (open) set.push(Decoration.widget(r.from, bracket(open), { side: 1, key: `ea-open${open}`, ignoreSelection: true }));
-      if (close) set.push(Decoration.widget(r.to, bracket(close), { side: -1, key: `ea-close${close}`, ignoreSelection: true }));
-      keys.push(`${r.from}c${w}${open}`);
-    } else if (r.rot) {
-      // Compressed, the run is squeezed along its length into one em, the line keeping its
-      // height; a 90° run is turned about the top of its box and moved back into it.
-      const len = f.ctx.measureText(r.text).width;
-      const zoom = r.fit && len > f.size ? Math.round((f.size / len) * 1000) / 1000 : 1;
-      const style = zoom < 1
-        ? `height:${f.size}px;transform-origin:50% 0;transform:${r.rot === 90 ? `translateY(${f.size}px) rotate(180deg) ` : ''}scaleY(${zoom})`
-        : '';
-      set.push(Decoration.inline(r.from, r.to, { class: `ea-rot ea-rot-${r.rot}`, ...(style ? { style } : {}) }));
-      keys.push(`${r.from}r${r.rot}${zoom}`);
+      const k = combineDecos(view, r, set);
+      if (k) keys.push(k);
+      continue;
     }
+    const { from, to, text } = r.pieces[0];
+    const f = fontOf(view, from);
+    if (!f || !r.rot) continue;
+    // Compressed, the run is squeezed along its length into one em, the line keeping its
+    // height; a 90° run is turned about the top of its box and moved back into it.
+    const len = f.ctx.measureText(text).width;
+    const zoom = r.fit && len > f.size ? Math.round((f.size / len) * 1000) / 1000 : 1;
+    const style = zoom < 1
+      ? `height:${f.size}px;transform-origin:50% 0;transform:${r.rot === 90 ? `translateY(${f.size}px) rotate(180deg) ` : ''}scaleY(${zoom})`
+      : '';
+    set.push(Decoration.inline(from, to, { class: `ea-rot ea-rot-${r.rot}`, ...(style ? { style } : {}) }));
+    keys.push(`${from}r${r.rot}${zoom}`);
   }
   return { set, key: keys.join() };
 }
@@ -106,7 +184,7 @@ export const EastAsianLayout = Extension.create({
           init: () => DecorationSet.empty,
           apply(tr, old) {
             const next = tr.getMeta(eastAsianLayoutKey) as DecorationSet | undefined;
-            if (tr.getMeta(FORCE_PAGE_RECALC) && !tr.getMeta(LAYOUT_ANSWER)) forced++;
+            if ((tr.getMeta(FORCE_PAGE_RECALC) && !tr.getMeta(LAYOUT_ANSWER)) || tr.getMeta(SHEET_CHANGED)) forced++;
             return next ?? old.map(decoMapping(tr), tr.doc);
           },
         },

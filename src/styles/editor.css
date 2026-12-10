@@ -2220,20 +2220,18 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   opacity: 1;
 }
 
-/* Two lines in one and rotated text (eastAsianLayout.ts): the run at half size broken into two
-   lines in a box as wide as the plugin measured, its brackets at full size beside it; a rotated
-   run is laid out sideways, 90° counter-clockwise turned once more. */
+/* Two lines in one and rotated text (eastAsianLayout.ts): each piece of a combined group at half
+   size in the line it falls in, its first line raised and its second lowered so the two stand
+   one em tall about the middle of the x-height; the plugin's margins put the second line back
+   under the first. The brackets stand beside at full size. A rotated run is laid out sideways,
+   90° counter-clockwise turned once more. */
 .tiptap .ea-combine {
-  display: inline-block;
+  position: relative;
   font-size: 50%;
-  line-height: 1;
-  vertical-align: middle;
-  white-space: normal;
-  word-break: break-all;
-  text-align: justify;
-  text-align-last: justify;
-  text-indent: 0;
+  white-space: nowrap;
 }
+.tiptap .ea-l1 { top: -0.62em; }
+.tiptap .ea-l2 { top: 0.38em; }
 .tiptap .ea-bracket {
   user-select: none;
   line-height: 1;
