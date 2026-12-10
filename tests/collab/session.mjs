@@ -210,6 +210,27 @@ const hold = (page, on) => page.evaluate((h) => {
   if (!h) for (const [w, d] of window.__held.splice(0)) if (w.readyState === 1) window.__send.call(w, d);
 }, on);
 // Pictures: how many the editor shows as bytes, the Yjs doc's size, bytes into the relay.
+// A noise picture of ~9 kB as the bullet of a new list at the end (`add`) or of that list;
+// returns the tail of its data URI, which the list's style then shows.
+const bulletPicture = (page, add) => page.evaluate((add) => {
+  const c = Object.assign(document.createElement('canvas'), { width: 48, height: 48 });
+  const ctx = c.getContext('2d'), img = ctx.createImageData(48, 48);
+  for (let i = 0; i < img.data.length; i++) img.data[i] = (i & 3) === 3 ? 255 : (Math.random() * 256) | 0;
+  ctx.putImageData(img, 0, 0);
+  const src = c.toDataURL('image/png'), bulletImage = { src, width: 9, height: 9 };
+  const ed = document.querySelector('.tiptap-host .tiptap').editor;
+  if (add) ed.commands.insertContentAt(ed.state.doc.content.size, { type: 'bulletList', attrs: { bulletImage },
+    content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Picture bullet' }] }] }] });
+  else ed.state.doc.descendants((n, pos) => { if (n.attrs.bulletImage) ed.view.dispatch(ed.state.tr.setNodeAttribute(pos, 'bulletImage', bulletImage)); });
+  return src.slice(-60, -4);
+}, add);
+// The picture list's style and whether the document names its bullet by key.
+const bulletShown = (page) => page.evaluate(() => {
+  const ed = document.querySelector('.tiptap-host .tiptap').editor;
+  let keyed = false;
+  ed.state.doc.descendants((n) => { if (n.attrs.bulletImage) keyed = String(n.attrs.bulletImage.src).startsWith('idb:'); });
+  return { keyed, style: document.querySelector('.tiptap-host .tiptap ul[data-bullet-image]')?.getAttribute('style') ?? '' };
+});
 const shown = (page) => page.evaluate(() => [...document.querySelectorAll('.tiptap-host .tiptap img')].filter((i) => i.src.startsWith('data:') && i.src.length > 1e6).length);
 const ysize = (page) => page.evaluate(async () => (await import('/src/lib/editor/undoYjs.ts')).Y.encodeStateAsUpdate(window.__collab.session.awareness.doc).length);
 const relayed = () => seen.reduce((n, f) => n + f.length, 0);
@@ -225,6 +246,7 @@ const keptPictures = (page) => page.evaluate(async () => {
 const inline = (json) => /"(?:src|original)":"data:[^"]{5000}|"data":"[^"]{5000}/.test(json);
 const clientId = (page) => page.evaluate(() => window.__collab.session.awareness.clientID);
 const RECORD = '/src/lib/storage/trackChanges.svelte.ts';
+const FONTS = '/src/lib/fonts/embeddedFonts.ts';
 const record = (page, on) => page.evaluate(async ([url, v]) => (await import(url)).setRecordChanges(v), [RECORD, on]);
 // Every recorded change's author in the body.
 const authors = (page) => page.evaluate(() => {
@@ -237,6 +259,11 @@ const authors = (page) => page.evaluate(() => {
 
 try {
   await openDoc(a, '16-hf-variants.odt');
+  // An embedded font, as a file brings it: it goes beside the start file by key.
+  await a.evaluate(async (url) => {
+    const data = new Uint8Array(await (await fetch('/src/assets/fonts/Caladea-Regular.ttf')).arrayBuffer());
+    await (await import(url)).registerEmbeddedFonts([{ family: 'Kept Face', weight: 'normal', style: 'normal', data }]);
+  }, FONTS);
   const link = await start(a);
   check(/#collab=[A-Za-z0-9_-]{43}$/.test(link), `the starter gets a link with the key after # (${link.replace(/=.*/, '=…')})`);
 
@@ -246,6 +273,13 @@ try {
   check(same(va, vb), `the joiner gets the document, its pages and zones (${brief(va)} | ${brief(vb)})`);
   const stored = await b.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('edentext-doc')));
   check(!stored.length, `the joiner stores no copy (${stored.join(',')})`);
+  const fontMeta = await a.evaluate(() => {
+    const meta = window.__collab.session.awareness.doc.getMap('meta');
+    return { inFile: new TextDecoder().decode(meta.get('snapshot')).includes('Fonts/'), keys: (meta.get('fonts') ?? []).map((f) => f.src.slice(0, 4)).join() };
+  });
+  const joinerFonts = await reads(() => b.evaluate(async (url) => (await import(url)).embeddedFonts().map((f) => `${f.family} ${f.data.length}`).join(), FONTS), (v) => v.length > 0);
+  check(!fontMeta.inFile && fontMeta.keys === 'idb:' && /^Kept Face \d{5}$/.test(joinerFonts),
+    `the start file leaves the embedded font out, the shared doc names it by key and the joiner gets it (${fontMeta.keys}; ${joinerFonts})`);
 
   await caret(a, 'end');
   await a.keyboard.type(' Alpha');
@@ -455,6 +489,10 @@ try {
   check(/src="data:image\/png/.test(copied) && /data-original="data:image\/x-emf/.test(copied) && /data-object="[^"]*UEsDB/.test(copied) && saved.includes('Pictures/') && savedEmf === 1 && /^(\d+)\/\1$/.test(stash) && stash !== '0/0',
     `the copied picture, B's saved file (${saved.length} bytes, ${savedEmf} kept metafile) and A's autosave (${stash} keys stored) hold the picture and its original (the copy its chart's workbook too)`);
   await b.keyboard.press('Escape');
+  // A picture bullet put in before the late joiner comes: it gets the bullet by key too.
+  const oldBullet = await bulletPicture(a, true);
+  await until(async () => (await bulletShown(b)).style.includes(oldBullet), 10_000);
+  await settle(a);
 
   const answers = async () => await sent(a, ANSWER) + await sent(b, ANSWER);
   const answered = await answers();
@@ -466,12 +504,22 @@ try {
   check(same(va, vc) && await sheet(c) === await sheet(a), `a late joiner gets every edit so far, styles and the picture too (${brief(vc)})`);
   const once = [await sent(c, ASK), await answers() - answered];
   check(once.join() === '1,1', `the late joiner asks once and gets one answer (${once})`);
-  // Three keys: the picture, the metafile it keeps and its chart's workbook, which may come after it shows.
+  // Five keys: the picture, the metafile it keeps, its chart's workbook (which may come after
+  // it shows), the picture bullet and the embedded font.
   const givenNow = async () => await sent(a, PICTURE) + await sent(b, PICTURE) - pictured;
-  await until(async () => await shown(c) === 1 && await givenNow() >= 3, 30_000);
+  await until(async () => await shown(c) === 1 && await givenNow() >= 5, 30_000);
   await c.waitForTimeout(500);
   const given = await givenNow();
-  check(await shown(c) === 1 && given === 3, `the late joiner gets the picture inserted after the start, its original and chart part once, by one client (${given})`);
+  check(await shown(c) === 1 && given === 5, `the late joiner gets the picture inserted after the start, its original, chart part, a picture bullet and the font once, by one client (${given})`);
+  await until(async () => (await bulletShown(c)).style.includes(oldBullet), 10_000);
+  const bc = await bulletShown(c);
+  check(bc.keyed && bc.style.includes(oldBullet), `the late joiner's list names its picture bullet by key and draws it once it came (${bc.keyed ? 'keyed' : 'inline'})`);
+  // Given another picture, the list draws that one and no longer the one that came before.
+  const newBullet = await bulletPicture(a, false);
+  await until(async () => (await bulletShown(c)).style.includes(newBullet), 10_000);
+  const bc2 = await bulletShown(c);
+  check(bc2.style.includes(newBullet) && !bc2.style.includes(oldBullet), 'a bullet given another picture draws the new one and drops the one that arrived before');
+  await settle(a);
 
   // Moved five times, then deleted: the key moves, not the picture.
   const [y2, r2] = [await ysize(a), relayed()];
