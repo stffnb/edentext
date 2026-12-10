@@ -112,6 +112,23 @@ Two lines in one, rotated and animated text (`textCombine`, `textRotation`/`text
 emphasis marks (`emphasis`, drawn by `textDeclarations`) and the DOCX run properties nobody draws
 (`docxRunRaw`, `w:noProof`…, written back to DOCX only).
 
+### Fitted and rotated text as Word draws them
+
+Probed against Word on a test document (fitText at 3in, 2in, 1in, 0.5in and 0.25in; in a
+1in fixed cell; `w:vert` with and without `w:vertCompress`, Latin, CJK and arrows):
+- `w:fitText` wider than the text spaces the letters, none after the last (`fitText.ts` spaces
+  them all and takes the last one's back with a margin on the group's last piece). Narrower,
+  Word condenses the glyphs as a glyph width does, never overlapping them: the group is zoomed
+  to the width (`.fit-scale`), at line height 0 with its height stretched back about the
+  baseline, so the line keeps its height.
+- The group never wraps, also in a cell narrower than it: the cell clips it at its edge.
+- `w:vert` turns the run 90° counter-clockwise (bottom to top), CJK glyphs too, as ODF's
+  `style:text-rotation-angle="90"` does. Word centres it on the line, which grows above and
+  below; LibreOffice stands it on the line, so the centring is the Word layout's only.
+- In horizontal text Word draws a `w:vertCompress` run exactly as an uncompressed one; the flag
+  is kept and written back, and ODT's `text-rotation-scale="line-height"` still squeezes the run
+  into one em outside the Word layout, as LibreOffice draws it.
+
 ## Line height of a taller run
 
 **A run in a taller face does raise the line.** A run whose own font or character style

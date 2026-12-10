@@ -593,41 +593,92 @@ try {
   check(bands === '-/none open/none -/none anchored/none -/none open/none open/none -/none true/none -/both',
     `loaded from the autosave, the block after a side-open band clears it, after a full-width or anchored one it does not (${bands})`);
 
-  // Fitted text (fitText.ts) settles, and each group's text ends at its width: on one line,
-  // wrapping in a narrow cell or past the line, in a text box and across a page break.
-  const fit = (t, pt, id) => ({ type: 'text', text: t, marks: [{ type: 'textStyle', attrs: { fitTextWidth: pt, fitTextId: id } }] });
+  // Fitted text (fitText.ts) settles, and each group's text ends at its width, on one line:
+  // spaced out, or drawn narrower without growing its line where the text is wider; in a
+  // text box, a header and across fonts; a cell too narrow clips it; a recalc keeps it.
+  const fit = (t, pt, id, more = {}) => ({ type: 'text', text: t, marks: [{ type: 'textStyle', attrs: { fitTextWidth: pt, fitTextId: id, ...more } }] });
+  await page.evaluate((h) => localStorage.setItem('edentext-header', JSON.stringify(h)),
+    { type: 'doc', content: [block(words('Head '), fit('Header', 90, 7))] });
   await storeDoc({ type: 'doc', content: [
     block(words('Before '), fit('Name', 72.3, 1), words(' after')), block(fit('Squeezed together', 50, 2)),
-    block(fit('Wider than any line of the page', 600, 3)),
     block(words('Anchor '), { type: 'textBox', attrs: { width: 210, height: 63, wrap: 'right' }, content: [block(fit('Boxed', 85, 4))] }),
-    { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', attrs: { colwidth: [100] }, content: [block(fit('In a narrow cell', 140, 5))] },
+    { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', attrs: { colwidth: [100] }, content: [block(fit('In a narrow cell', 140, 5)),
+      block(fit('Mixed ', 110, 3, { fontFamily: 'Liberation Mono' }), fit('fonts in one', 110, 3, { fontSize: '16pt' }))] },
       { type: 'tableCell', content: [block(words('x'))] }] }] },
-    ...Array.from({ length: 36 }, (_, i) => block(words(`line ${i + 1}`))),
-    block(fit('Across the page break '.repeat(12), 1800, 6)),
+    block(words('plain line')),
   ] });
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('.tiptap', { timeout: 15_000 });
   await settle(page, true, 60_000);
   const fitted = () => page.evaluate(() => {
-    const tip = document.querySelector('.tiptap');
-    const scale = tip.getBoundingClientRect().width / tip.offsetWidth;
-    const groups = new Map();
-    for (const s of tip.querySelectorAll('[data-fit-id]')) {
-      const g = groups.get(s.dataset.fitId) ?? { want: (+s.dataset.fitWidth * 96) / 72, got: 0, spacing: '' };
-      const r = document.createRange();
-      const w = document.createTreeWalker(s, NodeFilter.SHOW_TEXT);
-      for (let t = w.nextNode(); t; t = w.nextNode()) { r.selectNodeContents(t); for (const b of r.getClientRects()) g.got += b.width / scale; }
-      g.spacing += s.querySelector('[style*="letter-spacing"]')?.style.letterSpacing ?? '';
-      groups.set(s.dataset.fitId, g);
+    const out = [];
+    const tips = [...document.querySelectorAll('.tiptap')].filter((t) => !t.closest('.hf-measure'));
+    const seen = new Set();
+    for (const tip of tips) {
+      const scale = tip.getBoundingClientRect().width / tip.offsetWidth;
+      const groups = new Map();
+      for (const s of tip.querySelectorAll('[data-fit-id]')) {
+        if (seen.has(s.dataset.fitId) && !groups.has(s.dataset.fitId)) continue;
+        const g = groups.get(s.dataset.fitId) ?? { want: (+s.dataset.fitWidth * 96) / 72, got: 0, top: -Infinity, bottom: Infinity, how: '', clip: '' };
+        const r = document.createRange();
+        const w = document.createTreeWalker(s, NodeFilter.SHOW_TEXT);
+        for (let t = w.nextNode(); t; t = w.nextNode()) {
+          r.selectNodeContents(t);
+          for (const b of r.getClientRects()) { g.got += b.width / scale; g.top = Math.max(g.top, b.top); g.bottom = Math.min(g.bottom, b.bottom); }
+        }
+        const f = s.querySelector('.fit-text');
+        // The last letter's spacing is taken back by a margin, so it does not count.
+        const last = [...s.querySelectorAll('[style*="margin-right"]')].pop();
+        if (last) g.got += parseFloat(last.style.marginRight);
+        g.how = f?.classList.contains('fit-scale') ? 'scaled' : f?.style.letterSpacing ? 'spaced' : g.how || 'none';
+        g.clip = getComputedStyle(s.closest('td') ?? s).overflowX;
+        groups.set(s.dataset.fitId, g);
+      }
+      for (const [id, g] of groups) {
+        seen.add(id);
+        // On one line, every piece overlaps every other one vertically.
+        out.push(`${id}:${Math.abs(g.got - g.want) < 1.5 ? 'ok' : `${g.got.toFixed(1)}/${g.want.toFixed(1)}`}:${g.how}:${g.top < g.bottom ? 'one line' : 'wraps'}${g.clip === 'clip' ? ':clipped' : ''}`);
+      }
     }
-    return [...groups].map(([id, g]) => `${id}:${Math.abs(g.got - g.want) < 1.5 ? 'ok' : `${g.got.toFixed(1)}/${g.want.toFixed(1)}`}:${g.spacing}`);
+    return out.sort();
   });
   const fitOnce = await fitted();
-  check(fitOnce.length === 6 && fitOnce.every((g) => g.split(':')[1] === 'ok'), `fitted text ends at its width (${fitOnce.join(' ')})`);
+  check(fitOnce.length === 6 && fitOnce.every((g) => /^\d:ok:\w+:one line/.test(g))
+    && /^1:ok:spaced/.test(fitOnce[0]) && /^2:ok:scaled/.test(fitOnce[1]) && /^3:ok:scaled:.*:clipped$/.test(fitOnce[2]) && /^5:.*:clipped$/.test(fitOnce[4]) && /^7:ok/.test(fitOnce[5]),
+  `fitted text ends at its width on one line, spaced or scaled, a narrow cell clipping it (${fitOnce.join(' ')})`);
+  const lineHeights = await page.evaluate(() => [...document.querySelectorAll('.tiptap-host .tiptap > p')]
+    .filter((p) => /Squeezed|plain line/.test(p.textContent)).map((p) => Math.round(p.getBoundingClientRect().height)));
+  check(lineHeights.length === 2 && lineHeights[0] === lineHeights[1], `text fitted narrower keeps its line's height (${lineHeights.join(' / ')})`);
   await page.evaluate(() => { const v = document.querySelector('.tiptap').editor.view; v.dispatch(v.state.tr.setMeta('forcePageBreakRecalc', true)); });
   await settle(page, true, 60_000);
   const fitAgain = await fitted();
   check(fitAgain.join(' ') === fitOnce.join(' '), `a recalc keeps fitted text as it was (${fitAgain.join(' ')})`);
+  await page.evaluate(() => localStorage.removeItem('edentext-header'));
+
+  // A rotated run (eastAsianLayout.ts) reads bottom to top. In the Word layout it is centred
+  // on its line and a compressed one keeps its length; otherwise it stands on the line and a
+  // compressed one is squeezed into one em.
+  const rot = (t, more = {}) => ({ type: 'text', text: t, marks: [{ type: 'textStyle', attrs: { textRotation: 90, ...more } }] });
+  for (const model of ['max', 'add']) {
+    await page.evaluate((m) => localStorage.setItem('edentext-spacing-model', m), model);
+    await storeDoc({ type: 'doc', content: [block(words('Mid '), rot('ABCdef'), words(' end')), block(words('Fit '), rot('ABCdef', { textRotationFit: true }), words(' end'))] });
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForSelector('.tiptap', { timeout: 15_000 });
+    await settle(page, true);
+    const [plain, fitRot] = await page.evaluate(() => [...document.querySelectorAll('.tiptap-host .tiptap .ea-rot')].map((el) => {
+      const r = document.createRange();
+      r.selectNodeContents(el);
+      const b = r.getBoundingClientRect();
+      r.selectNodeContents(el.closest('p').firstChild);
+      const t = r.getBoundingClientRect();
+      return { mid: (b.top + b.bottom) / 2 - (t.top + t.bottom) / 2, h: b.height, below: b.bottom - t.bottom, em: parseFloat(getComputedStyle(el).fontSize) };
+    }));
+    const ok = model === 'max'
+      ? Math.abs(plain?.mid) < 3 && Math.abs(fitRot?.h - plain?.h) < 1
+      : plain?.below < 1 && fitRot?.h < fitRot?.em * 1.2;
+    check(ok, `a rotated run ${model === 'max' ? 'is centred and a compressed one keeps its length in the Word layout' : 'stands on its line and a compressed one takes one em'} (${JSON.stringify([plain, fitRot].map((v) => v && Object.fromEntries(Object.entries(v).map(([k, x]) => [k, Math.round(x)]))))})`);
+  }
+  await page.evaluate(() => localStorage.removeItem('edentext-spacing-model'));
 
   // Another client's lines (y-sync's meta) added above a flowing break and taken back: the
   // layout of two passes before returns, and is placed again rather than taken for a ping-pong.

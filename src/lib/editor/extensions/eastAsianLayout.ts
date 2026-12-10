@@ -165,10 +165,12 @@ function decorate(view: EditorView): { set: Decoration[]; key: string } {
     const { from, to, text } = r.pieces[0];
     const f = fontOf(view, from);
     if (!f || !r.rot) continue;
-    // Compressed, the run is squeezed along its length into one em, the line keeping its
-    // height; a 90° run is turned about the top of its box and moved back into it.
+    // Compressed (ODF text-rotation-scale line-height), the run is squeezed along its length
+    // into one em, the line keeping its height; a 90° run is turned about the top of its box
+    // and moved back into it. The Word layout draws a compressed run like any other (probed).
     const len = f.ctx.measureText(text).width;
-    const zoom = r.fit && len > f.size ? Math.round((f.size / len) * 1000) / 1000 : 1;
+    const word = view.dom.closest('.paper')?.getAttribute('data-spacing-model') === 'max';
+    const zoom = r.fit && !word && len > f.size ? Math.round((f.size / len) * 1000) / 1000 : 1;
     const style = zoom < 1
       ? `height:${f.size}px;transform-origin:50% 0;transform:${r.rot === 90 ? `translateY(${f.size}px) rotate(180deg) ` : ''}scaleY(${zoom})`
       : '';

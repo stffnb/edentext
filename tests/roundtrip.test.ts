@@ -101,6 +101,7 @@ const fixture: N = {
       T('fitted ', { type: 'textStyle', attrs: { fitTextWidth: 72, fitTextId: 3 } }),
       T('combined ', { type: 'textStyle', attrs: { textCombine: 'square' } }),
       T('turned ', { type: 'textStyle', attrs: { textRotation: 270, textRotationFit: false } }),
+      T('upward ', { type: 'textStyle', attrs: { textRotation: 90, textRotationFit: true } }),
       T('sparkling ', { type: 'textStyle', attrs: { textAnimation: 'sparkle' } }),
       T('overridden ', { type: 'textStyle', attrs: { bidiEmbed: 'ltr-override', letterSpacing: 1.5 } }),
       T('boxed ', { type: 'textStyle', attrs: { textBorder: '1.5pt solid #FF0000', textBorderPadding: 4 } }),

@@ -5,12 +5,13 @@ import type { Node as PmNode } from '@tiptap/pm/model';
 import { FORCE_PAGE_RECALC, LAYOUT_ANSWER, decoMapping, isSplitPane } from './pageBreaks';
 
 // Fitted text (DOCX w:fitText, the textStyle attrs fitTextWidth/fitTextId): the runs of one
-// id take the given width, their letters spaced apart or drawn together evenly, the last
-// one ending at the width. Measured in the live view; the spacing is a decoration.
+// id take the given width as one unbreakable piece, clipped by a cell too narrow for it. Wider
+// than the text, its letters are spaced apart, the last one ending at the width; narrower, its
+// glyphs are drawn narrower (as a glyph width), never overlapping. Measured in the live view.
 
 export const fitTextKey = new PluginKey<DecorationSet>('fitText');
 
-type Group = { from: number; to: number; widthPt: number; id: unknown };
+type Group = { from: number; to: number; last: number; widthPt: number; id: unknown };
 
 // Adjacent text runs fitted to one width under one id (or none) form a group.
 function groupsOf(doc: PmNode): Group[] {
@@ -23,8 +24,8 @@ function groupsOf(doc: PmNode): Group[] {
       const a = child.isText ? child.marks.find((m) => m.type.name === 'textStyle')?.attrs : null;
       const w = typeof a?.fitTextWidth === 'number' && a.fitTextWidth > 0 ? a.fitTextWidth : null;
       const id = a?.fitTextId ?? null;
-      if (w && cur && cur.to === at && cur.widthPt === w && cur.id === id) { cur.to = at + child.nodeSize; return; }
-      cur = w ? { from: at, to: at + child.nodeSize, widthPt: w, id } : null;
+      if (w && cur && cur.to === at && cur.widthPt === w && cur.id === id) { cur.last = at; cur.to = at + child.nodeSize; return; }
+      cur = w ? { from: at, to: at + child.nodeSize, last: at, widthPt: w, id } : null;
       if (cur) out.push(cur);
     });
     // A text box stands inline in its anchor's paragraph, its own paragraphs within it.
@@ -33,12 +34,14 @@ function groupsOf(doc: PmNode): Group[] {
   return out;
 }
 
-// The letter spacing in px that makes a group as wide as asked, from its width as drawn
-// under the spacing it has now. The width is the sum of its text's line pieces: a group
-// wrapping (wider than its line or cell) or split by a page break is no wider for it.
-function spacingOf(view: EditorView, g: Group, now: number, scale: number): number | null {
+type Fit = { px: number; scale: number };
+
+// The spacing in px or the glyph scale that makes a group as wide as asked, from its width as
+// drawn under the fit it has now (every letter spaced, the last one's taken back by a margin):
+// the sum of its text's line pieces, so a group split by a page break is no wider for it.
+function fitOf(view: EditorView, g: Group, now: Fit, scale: number): Fit | null {
   const n = g.to - g.from;
-  if (n < 2) return null;
+  if (n < 1) return null;
   const outer = document.createRange();
   const s = view.domAtPos(g.from), e = view.domAtPos(g.to);
   outer.setStart(s.node, s.offset);
@@ -56,8 +59,10 @@ function spacingOf(view: EditorView, g: Group, now: number, scale: number): numb
   }
   drawn /= scale;
   if (!drawn) return null;
-  const natural = drawn - now * (n - 1);
-  return Math.round(((g.widthPt * 96) / 72 - natural) / (n - 1) * 100) / 100;
+  const natural = drawn / now.scale - now.px * n;
+  const want = (g.widthPt * 96) / 72;
+  if (want < natural) return { px: 0, scale: Math.round((want / natural) * 1000) / 1000 };
+  return { px: n < 2 ? 0 : Math.round(((want - natural) / (n - 1)) * 100) / 100, scale: 1 };
 }
 
 export const FitText = Extension.create({
@@ -98,14 +103,18 @@ export const FitText = Extension.create({
             const decos: Decoration[] = [];
             try {
               for (const g of groups) {
-                const now = live.find(g.from, g.to).find((d) => d.from === g.from)?.spec.px ?? 0;
-                const px = spacingOf(view, g, now, scale);
-                const keep = px == null ? null : Math.abs(px - now) < 0.05 ? now : px;
-                if (keep) decos.push(Decoration.inline(g.from, g.to - 1, { style: `letter-spacing:${keep}px` }, { px: keep }));
+                const at = live.find(g.from, g.to).find((d) => d.from === g.from && d.spec.fit)?.spec.fit as Fit | undefined;
+                const now = at ?? { px: 0, scale: 1 };
+                const next = fitOf(view, g, now, scale);
+                const fit = !next ? now : Math.abs(next.px - now.px) < 0.05 && Math.abs(next.scale - now.scale) < 0.002 ? now : next;
+                const style = fit.scale < 1 ? `--fit-scale:${fit.scale}` : fit.px ? `letter-spacing:${fit.px}px` : '';
+                decos.push(Decoration.inline(g.from, g.to, { class: fit.scale < 1 ? 'fit-text fit-scale' : 'fit-text', ...(style ? { style } : {}) }, { fit }));
+                if (fit.px) decos.push(Decoration.inline(g.last, g.to, { style: `margin-right:${-fit.px}px` }, { px: fit.px }));
               }
             } catch { return; }
             const was = live.find();
-            if (was.length === decos.length && was.every((d, i) => d.from === decos[i].from && d.to === decos[i].to && d.spec.px === decos[i].spec.px)) return;
+            const key = (ds: Decoration[]) => ds.map((d) => `${d.from}-${d.to}:${d.spec.px ?? ''}:${d.spec.fit?.px ?? ''}/${d.spec.fit?.scale ?? ''}`).sort().join();
+            if (key(was) === key(decos)) return;
             view.dispatch(view.state.tr
               .setMeta(fitTextKey, DecorationSet.create(view.state.doc, decos))
               .setMeta(FORCE_PAGE_RECALC, true)

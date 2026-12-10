@@ -2247,6 +2247,9 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 .tiptap .ea-rot-90 {
   transform: rotate(180deg);
 }
+/* The Word layout centres a rotated run on the line rather than standing it on the baseline,
+   so the line grows above and below it (probed). */
+.paper[data-spacing-model='max'] .tiptap .ea-rot { vertical-align: middle; }
 
 /* Scaled glyph width (textScale, textEffects.ts): zoom takes the run's advance to the scaled
    width, scaleY gives the height back about the baseline (Liberation's ascent/descent), and the
@@ -2262,6 +2265,19 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 /* The box's own lengths are zoomed with it, so a scaled run's raise is divided back. */
 [data-text-scale][data-text-pos] {
   vertical-align: calc(var(--text-pos) / var(--text-scale)) !important;
+}
+/* Fitted text (fitText.ts) is one piece that never wraps; a cell too narrow for it clips it.
+   Narrower than the text, its glyphs are zoomed and stretched back to full height about the
+   baseline (box top (ascent - descent) / 2 above it at line-height 0), so the line keeps its height. */
+.tiptap .fit-text { white-space: pre; }
+.paper .tiptap :is(td, th):has(.fit-text) { overflow-x: clip; }
+.tiptap .fit-scale {
+  display: inline-block;
+  zoom: var(--fit-scale);
+  line-height: 0;
+  transform: scaleY(calc(1 / var(--fit-scale)));
+  transform-origin: 0 0.34em;
+  text-indent: 0;
 }
 /* A style's width, raise and superscript drawn on its text (runBox.ts): one box per piece,
    the run's own value already in it, so the run's own span stands down. */
