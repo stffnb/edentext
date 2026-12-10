@@ -41,7 +41,13 @@
     stopCapture();
   }
 
-  // Keys go to the capture before anything else: no browser action, no window shortcut.
+  // Keys go to the capture before anything else, wherever the focus is (a clicked button
+  // keeps none in WebKit): no browser action, no window shortcut.
+  $effect(() => {
+    if (!capturing) return;
+    window.addEventListener('keydown', onKeydown, true);
+    return () => window.removeEventListener('keydown', onKeydown, true);
+  });
   function onKeydown(e: KeyboardEvent) {
     const id = capturing;
     if (!id) return;
@@ -88,8 +94,7 @@
   }
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="shortcuts" onkeydowncapture={onKeydown}>
+<div class="shortcuts">
   <ul class="tips">
     <li>{t().keys.tipSearch(shortcutHint('commandSearch'))}</li>
     <li>{t().keys.tipContext}</li>
