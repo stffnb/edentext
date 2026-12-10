@@ -26,7 +26,7 @@
   import { exportPdf, printPdf, printRaster } from './lib/export/pdf';
   import { supportsFsAccess, saveDocument, openOdt, allowWrite, protect, mimeOf } from './lib/export/saveFile';
   import { desktopPrintToPdf, takeOpenedFile } from './lib/storage/desktopFiles';
-  import { IDB_SRC, imageKey, lackedKeys, mapSrcs, restoreImages, showWaitingWith, storedImagesOf, untilHeld, withHeldImages } from './lib/storage/imageStore';
+  import { IDB_SRC, imageKey, lackedKeys, mapSrcs, restoreImages, showWaitingWith, srcsSwapped, storedImagesOf, untilHeld, withHeldImages } from './lib/storage/imageStore';
   import { loadRecentFiles, rememberRecentFile, readRecentFile, forgetRecentFile, forgetRecentFiles, pruneRecentFiles, getHandle, type RecentFile } from './lib/storage/recentFiles';
   import { isProtected, decryptPackage, WRONG_PASSWORD } from './lib/crypto/protect';
   import { convertUnsupportedImages } from './lib/import/imageFormats';
@@ -1922,16 +1922,19 @@
     return full;
   }
   // The zones and the watermark load with their pictures as image-store keys, which come back
-  // after start-up; a zone editor opened meanwhile writes its keys back, so each call swaps
-  // what the store holds into the zones as they are then. Outside a session only: there a key is the session's.
+  // after start-up; a zone editor opened meanwhile holds its keys, so each call swaps what the
+  // store holds into that editor (which writes its zone) and the zones as they are then.
+  // Outside a session only: there a key is the session's.
   async function settleStoredPictures(report = () => false): Promise<void> {
     if (inSession) return;
     const zones = () => $state.snapshot([headerDoc, footerDoc, headerFirstDoc, footerFirstDoc, headerEvenDoc, footerEvenDoc, extraHfSections]);
-    const { put, missing } = await storedImagesOf([zones(), $state.snapshot(layout.pageDecor)]);
+    const { put, of, missing } = await storedImagesOf([zones(), $state.snapshot(layout.pageDecor)]);
     if (missing && report()) alert(t().dialogs.picturesNotRestored(missing));
     if (inSession) return;
+    const open = hfActive && hfEditor && !hfEditor.isDestroyed ? srcsSwapped(hfEditor.state, of) : null;
+    if (open) hfEditor!.view.dispatch(open);
     const now = zones(), next = put(now);
-    if (next !== now && !hfActive) {
+    if (next !== now) {
       [headerDoc, footerDoc, headerFirstDoc, footerFirstDoc, headerEvenDoc, footerEvenDoc] = next.slice(0, 6) as HfDoc[];
       extraHfSections = next[6] as HfSet[];
     }

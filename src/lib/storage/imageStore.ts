@@ -1,5 +1,6 @@
 import { openDb, idbRequest } from './idb';
 import { fnv1a } from '../utils/hash';
+import type { EditorState, Transaction } from '@tiptap/pm/state';
 
 // The document's pictures, out of the autosaved JSON and into IndexedDB. localStorage's
 // ~5 MB quota is a handful of photos, and a document that exceeds it stops saving; the
@@ -329,13 +330,13 @@ export function withHeldImages<T>(json: T): { json: T; missing: number } {
  * `missing` counts the pictures (nodes, `withHeldImages`) left with a key the store lacks:
  * they keep it, and show as a grey box instead of quietly dropping the reader's content.
  */
-export async function storedImagesOf(value: unknown): Promise<{ put: <T>(v: T) => T; missing: number }> {
+export async function storedImagesOf(value: unknown): Promise<{ put: <T>(v: T) => T; of: (src: string) => string; missing: number }> {
   const keys = new Map<string, Set<object>>();
   mapBlobs(value, (src, owner) => {
     if (src.startsWith(IDB_SRC)) { const key = src.slice(IDB_SRC.length); keys.set(key, (keys.get(key) ?? new Set()).add(owner)); }
     return src;
   });
-  if (!keys.size) return { put: (v) => v, missing: 0 };
+  if (!keys.size) return { put: (v) => v, of: (src) => src, missing: 0 };
   inUse = true;
   const found = new Map<string, string>();
   try {
@@ -352,8 +353,22 @@ export async function storedImagesOf(value: unknown): Promise<{ put: <T>(v: T) =
   } catch { found.clear(); }
   const lacking = new Set<object>();
   for (const [key, owners] of keys) if (!found.has(key)) for (const o of owners) lacking.add(o);
-  const put = <T>(v: T): T => (found.size ? mapBlobs(v, (src) => (src.startsWith(IDB_SRC) && found.get(src.slice(IDB_SRC.length))) || src) as T : v);
-  return { put, missing: lacking.size };
+  const of = (src: string) => (src.startsWith(IDB_SRC) && found.get(src.slice(IDB_SRC.length))) || src;
+  const put = <T>(v: T): T => (found.size ? mapBlobs(v, of) as T : v);
+  return { put, of, missing: lacking.size };
+}
+
+/**
+ * The transaction swapping every picture `fn` changes in an editor's doc (a picture's own,
+ * its original, a chart's parts, a bullet's: any `mapSrcs` reaches), outside the history; null when none.
+ */
+export function srcsSwapped(state: EditorState, fn: (src: string) => string): Transaction | null {
+  const tr = state.tr;
+  state.doc.descendants((n, pos) => {
+    const next = mapSrcs(n.attrs, fn) as Record<string, unknown>;
+    if (next !== n.attrs) for (const k of Object.keys(next)) if (next[k] !== n.attrs[k]) tr.setNodeAttribute(pos, k, next[k]);
+  });
+  return tr.docChanged ? tr.setMeta('addToHistory', false) : null;
 }
 
 /** Puts the pictures back from the store, into `json` itself (`storedImagesOf`); returns how many it lacked. */

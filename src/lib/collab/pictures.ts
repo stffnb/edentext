@@ -3,7 +3,7 @@ import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/p
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { AttrStep, type Step } from '@tiptap/pm/transform';
-import { IDB_SRC, distanceOf, holdsLargeBlob, fetchImagesWith, heldImage, holdImage, imageKey, lackedKeys, mapSrcs, picturesNaming, untilHeld } from '../storage/imageStore';
+import { IDB_SRC, distanceOf, holdsLargeBlob, fetchImagesWith, heldImage, holdImage, imageKey, lackedKeys, mapSrcs, picturesNaming, srcsSwapped, untilHeld } from '../storage/imageStore';
 import { bytesToBase64 } from '../import/imageFormats';
 import { task } from '../utils/task';
 import type { PictureStore } from './pictureStore';
@@ -84,7 +84,6 @@ function keyed(state: EditorState, fresh?: (key: string) => void): Transaction |
   return tr.docChanged ? tr : null;
 }
 
-/** Holds the document's pictures; the transaction names them by key, outside the history. */
 // The body's last count: walked once per doc and set of keys, as the view is built often.
 let counted: { doc: PMNode; keys: string; pictures: number; named: Set<string> } | null = null;
 /**
@@ -110,16 +109,12 @@ export function lacking(short: string[], fonts: ReadonlySet<string>, doc: PMNode
   return { pictures: counted.pictures + inStores.pictures + nowhere, fonts: short.length - rest.size };
 }
 
+/** Holds the document's pictures; the transaction names them by key, outside the history. */
 export const keyPictures = (state: EditorState) => keyed(state)?.setMeta('addToHistory', false) ?? null;
 
 /** The held pictures back in place of their keys, outside the history: the session is over. */
-export function unkeyPictures(state: EditorState): Transaction | null {
-  const tr = state.tr;
-  state.doc.descendants((n, pos) => {
-    setAttrs(tr, pos, n.attrs, (src) => (src.startsWith(IDB_SRC) && heldImage(src.slice(IDB_SRC.length))) || src);
-  });
-  return tr.docChanged ? tr.setMeta('addToHistory', false) : null;
-}
+export const unkeyPictures = (state: EditorState): Transaction | null =>
+  srcsSwapped(state, (src) => (src.startsWith(IDB_SRC) && heldImage(src.slice(IDB_SRC.length))) || src);
 
 const bringsPicture = (content: Fragment) => {
   let found = false;

@@ -147,6 +147,12 @@ try {
   const copied = await c.waitForFunction(() => window.__copied[0], null, { timeout: 15_000 }).then((h) => h.jsonValue(), () => '');
   check(keyedZone && copied.includes('data:image/png') && !copied.includes('idb:'),
     `a header copied while start-up restores its picture puts the picture on the clipboard, not its key (${keyedZone ? 'keyed' : 'already back'}, ${copied.length} chars)`);
+  // Still open when the picture comes back: the zone's editor gets it, not only once it closes.
+  const backOpen = await c.waitForFunction(() => {
+    const ed = document.querySelector('.hf-active .tiptap')?.editor;
+    return ed && !JSON.stringify(ed.getJSON()).includes('idb:') && document.querySelector('.hf-active .tiptap .image-node img')?.getAttribute('src')?.startsWith('data:image/png');
+  }, null, { timeout: 20_000 }).then(() => true, () => false);
+  check(backOpen, 'a header still open when start-up brings its picture back shows it and holds no key');
   await c.keyboard.press('Escape');
   await c.evaluate(() => localStorage.removeItem('test-slow-idb'));
 } catch (err) {
