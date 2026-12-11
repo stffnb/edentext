@@ -2,6 +2,89 @@
 
 <!-- Newest release first. New entries go here: ## [x.y.z] — YYYY-MM-DD -->
 
+## [0.17.0] — 2026-12-11
+
+EdenText 0.17.0 is a large release for everyday writing and for documents from other word
+processors. Pictures, text boxes and tables get the tools of a full Office ribbon, sections carry
+their own margins, headers and page numbers, and fields, captions, indexes, notes and comments
+can do much more. A new Character dialog reaches everything a run carries, and the formatting
+buttons now know what a style already does. Most of all, documents from Word and LibreOffice
+come back from a save with far less lost: legacy pictures, form fields, compatibility settings,
+style details and drawings are kept.
+
+Thanks to @rkeemink for reporting #65, #66, #67, #68, #69 and #70, and to @x9t9 for #58.
+
+### Added
+- **Pictures**: crop with handles, rotate, flip, exact size, original size, replace, save as
+  file, outline, transparency, brightness and contrast, colour mode and shadow; a Picture
+  Format tab, alt text in a side pane, and pictures from a web address
+- **Text boxes and frames**: position fields and an anchor choice, wrap modes in one Wrap Text
+  menu, space to text, layer buttons, gradient, transparency, shadow, inner margin and grow with
+  text; arrow keys nudge a frame, Alt-drag copies it, the keyboard selects it
+- **Tables**: a table properties dialog, alignment, exact width and indent, AutoFit, diagonal
+  cell borders, a number format for any cell, several repeated header rows, rows that break
+  across pages, split, join and convert, distribute rows and columns, a move handle, a scale
+  handle, and selecting a row or column with a click beside it
+- **Sections**: margins, header and footer distances, first-page and odd/even zones, start type,
+  Link to previous and a page-number format per section; a gutter margin, vertical page
+  alignment, column breaks, up to eight columns with a line between them, and a blank page
+- **Character dialog** for everything a run carries: character scaling, raise, spacing,
+  kerning, box, emphasis marks, hidden text, two lines in one and more. Hidden text stays out of
+  the page and the printout
+- **Formatting**: drop caps, underline colour, thick and words-only underlines, outline level
+  for any paragraph, line spacing "at least" and any multiple, change case (Shift+F3), "no
+  space between paragraphs of the same style", text direction from the ribbon
+- **Styles**: paragraph styles hold language, tab stops, page break before, right indent, text
+  flow, line spacing and first-line indent; character styles keep their parent chain, their
+  underline kind, width, raise, box and highlight; Enter at a paragraph's end takes the next
+  style; styles load from another document
+- **Fields**: edit a field or an index in place, field codes view, field lock, F9 updates every
+  field, cross-references follow their target, live document property fields, a placeholder
+  field, custom document properties, and legacy and inline form fields that survive DOCX and ODT
+- **Captions, indexes and notes**: equation, listing and own caption categories with chapter
+  numbers; contents with page number, fill and chapter number per level, more styles and links;
+  index sub-entries, cross-references and Mark All; notes with several paragraphs, a symbol
+  sequence, a restart per section and a custom mark per note
+- **Review**: a change tooltip and a filter by reviewer and kind, comparing formatting and note
+  text, editing and deleting single replies, resolving and deleting comments in bulk, and a
+  Check Accessibility pane with readability statistics
+- **Lists**: a picture or any symbol as the bullet, text before and after the number, setting a
+  numbering value, and a checklist of checkboxes
+- **Editing**: overwrite mode, Alt+Shift+arrows move paragraphs, items and rows, Ctrl+click
+  selects a sentence, formatting marks for no-break spaces, soft hyphens and breaks, search in
+  headers and footers with special characters and a selection scope, AutoCorrect for *bold*,
+  _italic_ and lists, and editable keyboard shortcuts
+- **Views and output**: web view, draft view, outline view and focus mode; a print preview; a
+  PDF export dialog with page range, bookmarks and links, and PDF/A-2b
+- **Files**: open RTF files; New and Open ask before replacing unsaved work; DOCX
+  keeps read-only, comments and forms protection
+- **Interface**: a choice of measurement unit, an interface size, a search box in the settings,
+  a status bar that compacts to the room it has, and a Share button for collaboration
+
+### Changed
+- The ribbon follows Office's layout more closely: Picture Format and Shape Format tabs, split
+  buttons for Rotate, Position, Crop and the layers, and menus that gather related commands
+- Bold, italic, underline and the other toggles switch off what a style draws, and the buttons,
+  colour pickers and the Character dialog show the formatting the text actually shows
+- Long documents and tables are faster to type in, page and save
+- The File menu is shorter: Save as… asks for the name and the format, the ODF and Word
+  templates included, and Export as PDF… offers the raster and the vector PDF in one dialog
+- Print markup moved from the Review tab into the Print dialog
+
+### Fixed
+- DOCX: WMF and EMF pictures, also in headers, footers, bullets and watermarks, are kept and
+  drawn (#65); embedded picture objects, VML drawings in compatibility-mode documents and
+  customXml content are kept (#66, #67); compatibility options such as
+  doNotExpandShiftReturn are kept (#68); kerning is written correctly (#69); a shape without
+  text stays a shape (#70)
+- DOCX and ODT: fitted text, rotated text and two lines in one are kept and drawn as Word draws
+  them; a style's underline, strike, caps and effects can be switched off on a run
+- Pictures and fonts held by a collaboration session reach every save, also right after joining
+- Turned frames and groups in a line take the space other word processors give them, so DOCX
+  and ODT of one document page alike
+- Right-to-left fixes for pages, tables and the interface (#58)
+- Many fixes to frames, page splits, lists, tables, recorded changes and collaboration
+
 ## [0.16.0] — 2026-11-28
 
 EdenText 0.16.0 brings real-time collaboration, right-to-left writing and four more languages.
