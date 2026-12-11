@@ -8,8 +8,8 @@ import { checker, devServer, openApp } from '../browser.mjs';
 
 // What would leave the page or wait on the OS: file pickers, downloads, the microphone,
 // and New, which replaces the document under test.
-const SKIP = ['newDocument', 'open', 'save', 'saveAsOdt', 'saveAsDocx', 'saveAsDocm', 'saveCopyOdt', 'saveCopyDocx',
-  'exportText', 'exportMarkdown', 'exportHtml', 'exportRtf', 'exportEpub', 'saveTemplate',
+const SKIP = ['newDocument', 'open', 'save', 'saveAs',
+  'exportText', 'exportMarkdown', 'exportHtml', 'exportRtf', 'exportEpub',
   'picture', 'picture-replace', 'picture-save', 'dictate', 'compareDocument', 'mergeDocument'];
 
 // Each context's tabs walked control by control: all of them once with text selected,

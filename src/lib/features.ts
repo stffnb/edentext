@@ -32,7 +32,8 @@ export const FEATURE_COMMANDS: Record<Feature, readonly string[]> = {
   coverPage: ['coverPage'],
   versionHistory: ['versionHistory'],
   signatures: [],
-  macros: ['saveAsDocm'],
+  // Save As offers .docm/.dotm only with the feature on (SaveFormatDialog's `macros`).
+  macros: [],
   languageTool: [],
   blockSelect: [],
   printOptions: [],

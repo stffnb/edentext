@@ -338,8 +338,8 @@ try {
   await page.click('.ribbon-tab-file');
   const [download] = await Promise.all([
     page.waitForEvent('download', { timeout: 30_000 }),
-    page.locator('.ribbon-menu button', { hasText: '(.docx)' }).first().click()
-      .then(() => page.locator('dialog[open] button.primary').click({ timeout: 2_000 }).catch(() => {})),
+    page.locator('.ribbon-menu [data-cmd="saveAs"]').click()
+      .then(() => page.locator('dialog[open] [data-format="docx"]').click({ timeout: 2_000 })),
   ]);
   const saved = await readFile(await download.path());
   const isDocx = saved[0] === 0x50 && saved[1] === 0x4b && saved.includes('word/document.xml');

@@ -6,10 +6,10 @@ the browser write route. See `frames.md`, `tables.md`, `formatting.md`, `formula
 
 ## Save contract
 
-The document format is chosen before bytes are built. A browser save dialog cannot reliably
-report a changed extension, so Save As selects ODT or DOCX first; templates follow that format.
-An untitled document therefore opens the format chooser before its first save. `saveFile.ts`
-uses the File System Access API where available and falls back to a download otherwise.
+The format is chosen before bytes are built: a save dialog cannot report a changed extension,
+so Save As asks first (`SaveFormatDialog.svelte`); .odt/.docx/.docm bind the document to the
+new file, .ott/.dotx/.dotm write a template and leave it alone; a picker then opens for that
+type, else a download (`saveFile.ts`). An untitled document asks before its first save too.
 
 Password protection is applied after every format-specific transformation and template
 conversion. Never encrypt an intermediate package. The output name derives from the first

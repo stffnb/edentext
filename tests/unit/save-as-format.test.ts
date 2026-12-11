@@ -41,4 +41,18 @@ describe('saveDocument', () => {
     expect(await saveDocument(bytes, 'report.docx', 'docx')).toBeNull();
     expect(blob?.type).toBe('application/vnd.openxmlformats-officedocument.wordprocessingml.document');
   });
+
+  // Save As offers the templates in their own formats, whatever the document's.
+  it.each([
+    ['ott', 'application/vnd.oasis.opendocument.text-template'],
+    ['dotx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.template'],
+  ] as const)('downloads a .%s template in its own type', async (kind, mime) => {
+    delete win.showSaveFilePicker;
+    vi.stubGlobal('alert', () => {});
+    let blob: Blob | undefined;
+    URL.createObjectURL = (b: Blob) => { blob = b; return 'blob:x'; };
+    URL.revokeObjectURL = () => {};
+    expect(await saveDocument(bytes, `letter.${kind}`, kind)).toBeNull();
+    expect(blob?.type).toBe(mime);
+  });
 });

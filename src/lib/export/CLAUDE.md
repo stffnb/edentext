@@ -1,7 +1,7 @@
 # `src/lib/export/`
 
 This directory writes ODF, DOCX, PDF, and browser downloads. `saveFile.ts` applies
-password protection after each format-specific pass; templates follow the document format.
+password protection after each format-specific pass; Save As picks a template format of its own.
 
 `buildOdt` is a DOM-free pipeline: TipTap JSON passes through `odf-kit`, then content and
 style XML post-processing. ODF features `odf-kit` cannot express travel through sentinels;

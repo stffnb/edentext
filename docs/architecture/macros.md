@@ -25,10 +25,10 @@ a hole anyway, so macros are **carried, never executed** (`export/macros.ts`).
   stored.
 - **Which file keeps them** (`keepsMacros`, Word's rule): VBA only in `.docm`/`.dotm`, ODF
   macros only in `.odt`/`.ott`. Save on a document with VBA writes a `.docm` (`ownKind` in
-  `App.svelte`), Save as Template a `.dotm`; Save As offers `.docm` (export menu, ribbon File
-  menu, the format dialog) only while the document has VBA. Saving as a kind that cannot hold
-  them shows `macros.leftOut`; Save As then drops them from the document too, since the file
-  saved is what the document is now, while Save a Copy keeps them.
+  `App.svelte`); the Save As dialog offers `.docm` and `.dotm` only while the document has
+  VBA (and the `macros` feature is on). Saving as a kind that cannot hold them shows
+  `macros.leftOut`; a document format then drops them from the document too, since the file
+  saved is what the document is now, while a template leaves the document alone.
 - Opening a file with macros adds `importWarn.macrosKept` to the open message. `.docm`/`.dotm`
   open everywhere `.docx` does (picker, file input, drop, `file_handlers`, desktop
   associations); `.dotm` opens like a template, unbound, and keeps its macros.

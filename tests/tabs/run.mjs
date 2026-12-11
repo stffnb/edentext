@@ -119,9 +119,10 @@ try {
   check(!early.broken, 'no picture shows as its image-store key while start-up restores it');
   await c.evaluate(() => { window.showSaveFilePicker = undefined; });
   await c.click('.ribbon-tab-file');
+  await c.locator('.ribbon-menu [data-cmd="saveAs"]').click();
   const [file] = await Promise.all([
     c.waitForEvent('download', { timeout: 30_000 }),
-    c.locator('.ribbon-menu [data-cmd="saveCopyOdt"]').click(),
+    c.locator('dialog.save-format[open] [data-format="odt"]').click(),
   ]);
   const files = unzipSync(new Uint8Array(await readFile(await file.path())));
   const xml = ['content.xml', 'styles.xml'].map((n) => strFromU8(files[n])).join('');

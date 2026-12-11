@@ -324,15 +324,26 @@ try {
   };
   const offered = await searched('New from template');
   check(offered.some((h) => /^New from template/.test(h)), `templates: the command search offers New from Template (${offered})`);
+  // Save As offers the template formats beside the document ones, and only while templates are on.
+  const saveAsFormats = async () => {
+    await tp.click('.ribbon-tab-file');
+    await tp.click('.ribbon [data-cmd="saveAs"]');
+    const formats = await tp.$$eval('dialog.save-format[open] [data-format]', (els) => els.map((e) => e.dataset.format));
+    await tp.keyboard.press('Escape');
+    return formats.join();
+  };
+  const withTemplateFormats = await saveAsFormats();
+  check(withTemplateFormats === 'odt,docx,ott,dotx', `templates: Save As offers .odt, .docx, .ott and .dotx (${withTemplateFormats})`);
   templates = { enabled: false };
   await tp.reload({ waitUntil: 'load' });
   await tp.waitForSelector('.tiptap', { timeout: 15_000 });
   await tp.click('.ribbon-tab-file');
-  const fileCmds = await tp.evaluate(() => ['newFromTemplate', 'saveTemplate', 'newDocument'].map((c) => !!document.querySelector(`.ribbon [data-cmd="${c}"]`)));
+  const fileCmds = await tp.evaluate(() => ['newFromTemplate', 'saveAs', 'newDocument'].map((c) => !!document.querySelector(`.ribbon [data-cmd="${c}"]`)));
   await tp.keyboard.press('Escape');
   const hits = await searched();
-  check(fileCmds.join() === 'false,false,true' && !hits.some((h) => /^(New from template|Template)/.test(h)),
-    `templates: enabled false takes both template commands out of the File menu and the search (${fileCmds}; ${hits})`);
+  const noTemplateFormats = await saveAsFormats();
+  check(fileCmds.join() === 'false,true,true' && !hits.some((h) => /^New from template/.test(h)) && noTemplateFormats === 'odt,docx',
+    `templates: enabled false takes New from Template out of the File menu and the search, and the template formats out of Save As (${fileCmds}; ${hits}; ${noTemplateFormats})`);
   await tp.close();
 
   // Offline: the service worker keeps the editor as its shell, even after another page of
@@ -390,10 +401,10 @@ try {
   const look = await frame.evaluate(() => [document.documentElement.dataset.accent, !!document.querySelector('[data-cmd="aiPane"]')]);
   check(look.join() === 'teal,false', `embed: init sets the accent and switches the assistant off (${look})`);
   await frame.click('.ribbon-tab-file');
-  const fileMenu = await frame.evaluate(() => ['open', 'newDocument', 'saveAsOdt', 'newFromTemplate', 'saveTemplate', 'save']
+  const fileMenu = await frame.evaluate(() => ['open', 'newDocument', 'saveAs', 'newFromTemplate', 'save']
     .map((c) => !!document.querySelector(`.ribbon [data-cmd="${c}"]`)));
   await host.keyboard.press('Escape');
-  check(fileMenu.join() === 'false,false,false,false,false,true', `embed: the File menu keeps Save and drops the file commands and templates (${fileMenu})`);
+  check(fileMenu.join() === 'false,false,false,false,true', `embed: the File menu keeps Save and drops the file commands and templates (${fileMenu})`);
 
   check(await host.evaluate(async () => ed.load(await (await fetch('/table.odt')).blob(), 'table.odt')), 'embed: load answers ok');
   await frame.waitForFunction(() => document.querySelector('.tiptap table td')?.textContent.trim(), null, { timeout: 30_000 });
@@ -434,10 +445,10 @@ try {
   await host.evaluate(() => ed.markSaved());
   await host.waitForFunction(() => events.filter((m) => m.type === 'dirty').at(-1)?.dirty === false, null, { timeout: 5_000 });
   check(true, 'embed: markSaved clears dirty');
-  // The host's own template, handed over as bytes: New from Template comes back, Save as Template stays away.
+  // The host's own template, handed over as bytes: New from Template comes back, Save As (and its templates) stays away.
   await host.evaluate(async () => ed.configure({ templates: { items: [{ id: 'own', name: 'Host letter', fileName: 'own.ott', bytes: await (await fetch('/table.odt')).arrayBuffer() }] } }));
   await frame.click('.ribbon-tab-file');
-  const withTemplates = await frame.evaluate(() => ['newFromTemplate', 'saveTemplate'].map((c) => !!document.querySelector(`.ribbon [data-cmd="${c}"]`)));
+  const withTemplates = await frame.evaluate(() => ['newFromTemplate', 'saveAs'].map((c) => !!document.querySelector(`.ribbon [data-cmd="${c}"]`)));
   await frame.click('.ribbon [data-cmd="newFromTemplate"]');
   const gallery = await frame.$$eval('dialog.gallery[open] .tpl .name', (els) => els.map((e) => e.textContent.trim()));
   await frame.click('dialog.gallery[open] .tpl');

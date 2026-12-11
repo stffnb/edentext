@@ -283,8 +283,8 @@ export function monkeyOn(page) {
       // Without a save picker the app asks for the name first; its dialog offers the document's.
       const [dl] = await Promise.all([
         page.waitForEvent('download', { timeout: 30_000 }),
-        page.locator('.ribbon-menu button', { hasText: `(.${ext})` }).first().click()
-          .then(() => page.locator('dialog[open] button.primary').click({ timeout: 15_000 }).catch(() => {})),
+        page.locator('.ribbon-menu [data-cmd="saveAs"]').click()
+          .then(() => page.locator(`dialog[open] [data-format="${ext}"]`).click({ timeout: 15_000 })),
       ]);
       await page.keyboard.press('Escape');
       return new Uint8Array(await readFile(await dl.path()));

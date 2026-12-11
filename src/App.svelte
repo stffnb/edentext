@@ -1123,7 +1123,8 @@
   });
   let exportMenuOpen = $state(false);
   let saveFormatOpen = $state(false);
-  let saveFormatKind: SaveAsKind | null = $state(null);
+  // Opened by Save As, which offers the templates too; the first Save asks for a document format.
+  let saveFormatAs = $state(false);
 
   // The editable zones as one section — section 1 of the export.
   function hfSetOfState(): HfSet {
@@ -1298,12 +1299,12 @@
     return !hasUnsavedWork();
   }
   $effect(() => { if (!saveFormatOpen) untrack(() => formatPicked?.(null)); });
-  function pickSaveFormat(kind: SaveAsKind, name?: string) {
+  function pickSaveFormat(kind: SaveKind, name?: string) {
     // Taken first: the dialog closing under the save would answer it as cancelled. The save
     // runs on every pick; `picked?.(…)` alone would skip it where nothing waits for it.
     const picked = formatPicked;
     formatPicked = null;
-    const saving = handleSaveAs(kind, name);
+    const saving = kind === 'ott' || kind === 'dotx' || kind === 'dotm' ? handleSaveTemplate(kind, name) : handleSaveAs(kind, name);
     picked?.({ saving });
   }
 
@@ -2018,7 +2019,7 @@
     await startup;
     // A document with no file behind it has no format yet: ask, the way saving an
     // untitled document does everywhere else, and let Save As do the rest.
-    if (!fileHandle && !documentHasFile) { saveFormatKind = null; saveFormatOpen = true; return; }
+    if (!fileHandle && !documentHasFile) { saveFormatAs = false; saveFormatOpen = true; return; }
     if (!dropSignatureAsked()) return;
     if (!(await ensurePassword())) return;
     let json = editor.getJSON() as TiptapNode;
@@ -2104,13 +2105,20 @@
     lossNotice = [...(macrosLeft ? [t().macros.leftOut] : []), ...losses.map((k) => text[k])].join(' ');
   }
 
-  // Save As is one entry per format: the format has to be settled before the bytes are
-  // built (a download cannot read a name back), and it is the document's from then on.
+  // Save As asks for the format first (SaveFormatDialog): it has to be settled before the
+  // bytes are built, and a download cannot read one back. Without a save picker the dialog
+  // asks for the name too, since a download never reports the name it was saved under.
+  function openSaveAs() {
+    if (!editor) return;
+    exportMenuOpen = false;
+    saveFormatAs = true;
+    saveFormatOpen = true;
+  }
+
+  // A document format picked in Save As: it is the document's format from then on.
   async function handleSaveAs(kind: SaveAsKind, typedName?: string) {
     if (!editor) return;
     exportMenuOpen = false;
-    // A download never reports the name it was saved under, so the dialog asks for it first.
-    if (!fsSupported && typedName === undefined) { saveFormatKind = kind; saveFormatOpen = true; return; }
     if (typedName !== undefined) documentName = typedName;
     if (!dropSignatureAsked()) return;
     if (!(await ensurePassword())) return;
@@ -2137,37 +2145,18 @@
     }
   }
 
-  // Save a Copy: the file is written, but the document stays bound to its own file, name,
-  // format and saved state, as Word's Save a Copy and LibreOffice's Export do.
-  async function handleSaveCopy(kind: DocumentFormat) {
+  // A template picked in Save As, in its own format whatever the document's. It is never
+  // bound as the current file, exactly as opening one isn't; a typed name names the file only.
+  async function handleSaveTemplate(kind: 'ott' | 'dotx' | 'dotm', typedName?: string) {
     if (!editor) return;
     exportMenuOpen = false;
     if (!(await ensurePassword())) return;
     let json = editor.getJSON() as TiptapNode;
-    const name = kind === 'docx' ? suggestedFilenameDocx(json) : suggestedFilename(json);
     try {
       json = await picturesHere(json);
-      await saveDocument(await fileBytes(kind, json), name, kind, null, docPassword);
+      const base = typedName ? sanitizeNameForFile(typedName) : '';
+      await saveDocument(await fileBytes(kind, json), `${base || stripOdtExtension(suggestedFilename(json))}.${kind}`, kind, null, docPassword);
       noticeLosses(kind, json, await dropsMacros(kind));
-    } catch (err) {
-      if ((err as DOMException)?.name === 'AbortError') return;
-      console.error('[save] Failed to save a copy:', err);
-      reportLoadFailure(t().dialogs.couldNotSave, err);
-    }
-  }
-
-  // A template in the document's own format (.ott, or .dotx for a .docx document). It
-  // is never bound as the current file, exactly as opening one isn't.
-  async function handleSaveTemplate() {
-    if (!editor) return;
-    exportMenuOpen = false;
-    if (!(await ensurePassword())) return;
-    let json = editor.getJSON() as TiptapNode;
-    try {
-      json = await picturesHere(json);
-      const kind = documentFormat === 'docx' ? (vbaMacros ? 'dotm' : 'dotx') : 'ott';
-      await saveDocument(await fileBytes(kind, json), `${stripOdtExtension(suggestedFilename(json))}.${kind}`, kind, null, docPassword);
-      noticeLosses(kind, json);
     } catch (err) {
       if ((err as DOMException)?.name === 'AbortError') return;
       console.error('[save] Failed to save template:', err);
@@ -2802,7 +2791,7 @@
       ['zoomReset', () => setZoom(100)],
       ['commandSearch', () => window.dispatchEvent(new Event(OPEN_COMMAND_SEARCH_EVENT))],
       ['newDocument', () => void handleNew()],
-      ['saveAs', () => void handleSaveAs(documentFormat)],
+      ['saveAs', openSaveAs],
       ['goToPage', () => void goToPage()],
       ['nextSpellingError', () => { if (!hfActive && !readingAlong) editorView?.nextSpellingError(); }],
       ['shortcutsHelp', () => { settingsSection = 'shortcuts'; settingsOpen = true; }],
@@ -2994,11 +2983,8 @@
       onNewFromTemplate={() => (templateGalleryOpen = true)}
       onOpen={handleOpen}
       onSave={handleSave}
-      onSaveAs={handleSaveAs}
-      {vbaMacros}
-      onSaveCopy={handleSaveCopy}
+      onSaveAs={openSaveAs}
       onRename={nameCommitted}
-      onSaveTemplate={handleSaveTemplate}
       recentFiles={menuRecentFiles}
       onOpenRecent={(id) => { const f = recentFiles.find((r) => r.id === id); if (f) void handleOpenRecent(f); }}
       onForgetRecent={handleForgetRecent}
@@ -3127,22 +3113,8 @@
                 <span>{t().app.odt}</span>
                 <span class="theme-option-hint">{t().app.openDocument}</span>
               </button>
-              <button class="theme-option" data-cmd="saveAsOdt" onclick={() => handleSaveAs('odt')} role="menuitem">
-                <span>{t().ribbon.saveAs} (.odt)</span>
-              </button>
-              <button class="theme-option" data-cmd="saveAsDocx" onclick={() => handleSaveAs('docx')} role="menuitem">
-                <span>{t().ribbon.saveAs} (.docx)</span>
-              </button>
-              {#if vbaMacros}
-                <button class="theme-option" data-cmd="saveAsDocm" onclick={() => handleSaveAs('docm')} role="menuitem">
-                  <span>{t().ribbon.saveAs} (.docm)</span>
-                </button>
-              {/if}
-              <button class="theme-option" data-cmd="saveCopyOdt" onclick={() => handleSaveCopy('odt')} role="menuitem">
-                <span>{t().ribbon.saveCopy} (.odt)</span>
-              </button>
-              <button class="theme-option" data-cmd="saveCopyDocx" onclick={() => handleSaveCopy('docx')} role="menuitem">
-                <span>{t().ribbon.saveCopy} (.docx)</span>
+              <button class="theme-option" data-cmd="saveAs" onclick={openSaveAs} role="menuitem">
+                <span>{t().ribbon.saveAs}</span>
               </button>
               {/if}
               <button class="theme-option" data-cmd="pdfOptions" onclick={() => { exportMenuOpen = false; pdfDialogOpen = true; }} disabled={!editor || pdfBusy} role="menuitem">
@@ -3176,12 +3148,6 @@
                   <span>{t().browserDocs.versionsTitle}</span>
                 </button>
                 {/if}
-              {/if}
-              {#if templateOffer().save}
-              <button class="theme-option" data-cmd="saveTemplate" onclick={handleSaveTemplate} role="menuitem">
-                <span>{t().app.template}</span>
-                <span class="theme-option-hint">{t().app.templateHint}</span>
-              </button>
               {/if}
               {#if menuRecentFiles.length}
                 <div class="theme-heading">{t().app.recentFiles}</div>
@@ -3679,7 +3645,7 @@
        callers only say which family to land on. -->
   <StyleManagerDialog bind:open={styleManagerOpen} family={styleManagerFamily} editor={activeEditor} asianDocument={isAsianTag(tagForLanguage(documentLanguage) ?? '')} scripts={numberingScripts(documentLanguage, documentLanguageOther, locale())} />
   <NoteOptionsDialog bind:open={noteOptionsOpen} />
-  <SaveFormatDialog bind:open={saveFormatOpen} kind={saveFormatKind} askName={!fsSupported} name={documentName} placeholder={namePlaceholder} macros={vbaMacros} onPick={pickSaveFormat} />
+  <SaveFormatDialog bind:open={saveFormatOpen} saveAs={saveFormatAs} current={ownKind() as SaveAsKind} templates={templateOffer().save} askName={!fsSupported} name={documentName} placeholder={namePlaceholder} macros={vbaMacros && featureOn('macros')} onPick={pickSaveFormat} />
   <UnsavedDialog />
 </main>
 

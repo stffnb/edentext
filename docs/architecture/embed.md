@@ -12,7 +12,7 @@ Another web application can show EdenText in an iframe and keep the document its
   language, user name, zoom) still go to `localStorage`, which a browser partitions per
   embedding site. Settings ▸ Storage, whose choices are about the browser copy, is hidden.
 - **The host owns the file.** Both chromes and the command search drop New, Open, Browser
-  documents, Save As, Save as template and, without a `templates` option, From template
+  documents, Save As (with its template formats) and, without a `templates` option, From template
   (`HOST_FILE_COMMANDS`, `templateOffer`). Save, its button and Ctrl+S send
   `saveRequest` to the host. The name field is read-only, and there is no unload warning
   and no `launchQueue`. Print, PDF, protection and document properties stay.

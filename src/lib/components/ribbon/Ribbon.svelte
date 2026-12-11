@@ -97,7 +97,7 @@
     onSelectTheme,
     pdfBusy = false,
     hasPassword = false,
-    onNew, onNewFromTemplate, onOpen, onSave, onSaveAs, vbaMacros = false, onSaveCopy, onRename, onSaveTemplate, onPdfOptions, onExportText, onPrint, onAbout, onSettings, onDocProperties, onCollab, onBrowserDocuments, onVersionHistory, onProtect, onAutoCorrect, onAutoText, onInsertFile, onNewComment, onReviewSettings,
+    onNew, onNewFromTemplate, onOpen, onSave, onSaveAs, onRename, onPdfOptions, onExportText, onPrint, onAbout, onSettings, onDocProperties, onCollab, onBrowserDocuments, onVersionHistory, onProtect, onAutoCorrect, onAutoText, onInsertFile, onNewComment, onReviewSettings,
     navigatorOpen = false, onToggleNavigator,
     aiOpen = false, onToggleAi,
     recentFiles = [], onOpenRecent, onForgetRecent,
@@ -151,12 +151,9 @@
     onNewFromTemplate?: () => void;
     onOpen?: () => void;
     onSave?: () => void;
-    onSaveAs?: (kind: 'odt' | 'docx' | 'docm') => void;
-    /** The document carries VBA macros: Save As offers .docm, the one format that keeps them. */
-    vbaMacros?: boolean;
-    onSaveCopy?: (kind: 'odt' | 'docx') => void;
+    /** Opens the Save As dialog, which asks for the format (and the name without a save picker). */
+    onSaveAs?: () => void;
     onRename?: () => void;
-    onSaveTemplate?: () => void;
     recentFiles?: { id: string; name: string }[];
     onOpenRecent?: (id: string) => void;
     onForgetRecent?: () => void;
@@ -337,24 +334,9 @@
             <span class="menu-key">{shortcutHint('save')}</span>
           </button>
           {#if !embedded}
-          <button data-cmd="saveAsOdt" onclick={() => run(() => onSaveAs?.('odt'))} disabled={!editor || pdfBusy}>
-            <Icon name="save" size={16} />{t().ribbon.saveAs} (.odt)
-            {#if documentFormat !== 'docx'}<span class="menu-key">{shortcutHint('saveAs')}</span>{/if}
-          </button>
-          <button data-cmd="saveAsDocx" onclick={() => run(() => onSaveAs?.('docx'))} disabled={!editor || pdfBusy}>
-            <Icon name="save" size={16} />{t().ribbon.saveAs} (.docx)
-            {#if documentFormat === 'docx'}<span class="menu-key">{shortcutHint('saveAs')}</span>{/if}
-          </button>
-          {#if vbaMacros}
-            <button data-cmd="saveAsDocm" onclick={() => run(() => onSaveAs?.('docm'))} disabled={!editor || pdfBusy}>
-              <Icon name="save" size={16} />{t().ribbon.saveAs} (.docm)
-            </button>
-          {/if}
-          <button data-cmd="saveCopyOdt" onclick={() => run(() => onSaveCopy?.('odt'))} disabled={!editor || pdfBusy}>
-            <Icon name="save" size={16} />{t().ribbon.saveCopy} (.odt)
-          </button>
-          <button data-cmd="saveCopyDocx" onclick={() => run(() => onSaveCopy?.('docx'))} disabled={!editor || pdfBusy}>
-            <Icon name="save" size={16} />{t().ribbon.saveCopy} (.docx)
+          <button data-cmd="saveAs" onclick={() => run(onSaveAs)} disabled={!editor || pdfBusy}>
+            <Icon name="save" size={16} />{t().ribbon.saveAs}
+            <span class="menu-key">{shortcutHint('saveAs')}</span>
           </button>
           {/if}
           <hr />
@@ -378,12 +360,6 @@
           </button>
           <button data-cmd="exportEpub" onclick={() => run(() => onExportText?.('epub'))} disabled={!editor}>
             <Icon name="export" size={16} />{t().app.exportEpub}
-          </button>
-          {/if}
-          {#if templateOffer().save}
-          <button data-cmd="saveTemplate" onclick={() => run(onSaveTemplate)}>
-            <Icon name="export" size={16} />{t().app.template}
-            <span class="menu-sub">{t().app.templateHint}</span>
           </button>
           {/if}
           {#if recentFiles.length}

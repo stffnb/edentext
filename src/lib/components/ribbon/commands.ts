@@ -36,18 +36,13 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c(null, 'browserDocuments', (m) => m.browserDocs.title),
   c(null, 'versionHistory', (m) => m.browserDocs.versionsTitle),
   c(null, 'save', (m) => m.app.save),
-  c(null, 'saveAsOdt', (m) => `${m.ribbon.saveAs} (.odt)`),
-  c(null, 'saveAsDocx', (m) => `${m.ribbon.saveAs} (.docx)`),
-  c(null, 'saveAsDocm', (m) => `${m.ribbon.saveAs} (.docm)`),
-  c(null, 'saveCopyOdt', (m) => `${m.ribbon.saveCopy} (.odt)`),
-  c(null, 'saveCopyDocx', (m) => `${m.ribbon.saveCopy} (.docx)`),
+  c(null, 'saveAs', (m) => m.ribbon.saveAs),
   c(null, 'pdfOptions', (m) => m.app.pdfOptions),
   c(null, 'exportText', (m) => m.app.exportText),
   c(null, 'exportMarkdown', (m) => m.app.exportMarkdown),
   c(null, 'exportHtml', (m) => m.app.exportHtml),
   c(null, 'exportRtf', (m) => m.app.exportRtf),
   c(null, 'exportEpub', (m) => m.app.exportEpub),
-  c(null, 'saveTemplate', (m) => m.app.template),
   c(null, 'print', (m) => m.app.print),
   c(null, 'protect', (m) => m.password.menu),
   c(null, 'docProperties', (m) => m.docProps.title),
@@ -363,12 +358,12 @@ export function tabOf(cmd: RibbonCommand, shown: readonly Tab[]): Tab | null | u
 }
 
 // The file commands an embedding host application takes over (`embed/mode.ts`).
-const HOST_FILE_COMMANDS = new Set(['newDocument', 'open', 'browserDocuments', 'saveAsOdt', 'saveAsDocx', 'saveAsDocm', 'saveCopyOdt', 'saveCopyDocx']);
+const HOST_FILE_COMMANDS = new Set(['newDocument', 'open', 'browserDocuments', 'saveAs']);
 
 /** What the search offers: commands on a shown tab or in the File menu, the assistant
  *  only while it is on, dictation only where it works, the kept-documents list only when
- *  documents are kept, sessions only with a relay, the template commands as the
- *  installation offers them (`templateOffer`), no file command the host has taken over and
+ *  documents are kept, sessions only with a relay, the template gallery as the
+ *  installation offers it (`templateOffer`), no file command the host has taken over and
  *  none of a hidden feature (`features.ts`). */
 export function searchableCommands(cmds: RibbonCommand[], shown: readonly Tab[], opts: { ai: boolean; volatile: boolean; embedded?: boolean; dictation?: boolean; collab?: boolean; templates: { gallery: boolean; save: boolean } }): RibbonCommand[] {
   return cmds.filter((c) => tabOf(c, shown) !== undefined
@@ -377,7 +372,6 @@ export function searchableCommands(cmds: RibbonCommand[], shown: readonly Tab[],
     && !(opts.volatile && c.id === 'browserDocuments')
     && (opts.collab || c.id !== 'collab')
     && (opts.templates.gallery || c.id !== 'newFromTemplate')
-    && (opts.templates.save || c.id !== 'saveTemplate')
     && !(opts.embedded && HOST_FILE_COMMANDS.has(c.id))
     && !commandHidden(c.id));
 }
