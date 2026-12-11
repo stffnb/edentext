@@ -486,7 +486,7 @@ try {
   const [file] = await Promise.all([
     b.waitForEvent('download', { timeout: 30_000 }),
     b.locator('.ribbon-menu [data-cmd="saveAs"]').click()
-      .then(() => b.locator('dialog[open] [data-format="odt"]').click({ timeout: 2_000 })),
+      .then(() => b.locator('dialog[open] [data-format="odt"]').click({ timeout: 2_000 }).then(() => b.locator('dialog[open] [data-save]').click({ timeout: 2_000 }))),
   ]);
   const saved = await readFile(await file.path());
   const stash = await reads(() => a.evaluate(async () => {
@@ -1216,7 +1216,7 @@ try {
       const [file] = await Promise.all([
         a.waitForEvent('download', { timeout: 30_000 }),
         a.locator('.ribbon-menu [data-cmd="saveAs"]').click()
-          .then(() => a.locator(`dialog[open] [data-format="${ext}"]`).click({ timeout: 2_000 })),
+          .then(() => a.locator(`dialog[open] [data-format="${ext}"]`).click({ timeout: 2_000 }).then(() => a.locator('dialog[open] [data-save]').click({ timeout: 2_000 }))),
       ]);
       const zip = unzipSync(new Uint8Array(await readFile(await file.path())));
       return Object.values(zip).map((x) => strFromU8(x)).join('\n');
@@ -1544,7 +1544,7 @@ try {
     const item = jo.locator('.ribbon-menu [data-cmd="saveAs"]');
     const saving = Promise.all([
       jo.waitForEvent('download', { timeout: 60_000 }),
-      item.click().then(() => jo.locator('dialog[open] [data-format="odt"]').click({ timeout: 2_000 })),
+      item.click().then(() => jo.locator('dialog[open] [data-format="odt"]').click({ timeout: 2_000 }).then(() => jo.locator('dialog[open] [data-save]').click({ timeout: 2_000 }))),
     ]).catch(() => [null]);
     const [file] = await saving;
     const [noted, lacking] = await jo.evaluate(() => [window.__noted, window.__lacking]);

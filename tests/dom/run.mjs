@@ -74,7 +74,7 @@ try {
   await page.keyboard.press(`${MOD}+s`);
   const [firstSave] = await Promise.all([
     page.waitForEvent('download', { timeout: 30_000 }),
-    page.locator('dialog[open] button', { hasText: '(.docx)' }).first().click(),
+    page.locator('dialog[open] [data-format="docx"]').click().then(() => page.locator('dialog[open] [data-save]').click()),
   ]);
   check(firstSave.suggestedFilename().endsWith('.docx'),
     `Ctrl+S on an unsaved document asks for the format (${firstSave.suggestedFilename()})`);
@@ -339,7 +339,7 @@ try {
   const [download] = await Promise.all([
     page.waitForEvent('download', { timeout: 30_000 }),
     page.locator('.ribbon-menu [data-cmd="saveAs"]').click()
-      .then(() => page.locator('dialog[open] [data-format="docx"]').click({ timeout: 2_000 })),
+      .then(() => page.locator('dialog[open] [data-format="docx"]').click({ timeout: 2_000 }).then(() => page.locator('dialog[open] [data-save]').click({ timeout: 2_000 }))),
   ]);
   const saved = await readFile(await download.path());
   const isDocx = saved[0] === 0x50 && saved[1] === 0x4b && saved.includes('word/document.xml');
@@ -2288,6 +2288,8 @@ try {
   const thickSet = await page.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.getAttributes('underline'));
   check(thickSet.lineBold === true, `the underline menu sets a thick line (${JSON.stringify(thickSet)})`);
   // Ctrl+B on plain text, then F4 on the bold style's text takes its bold off.
+  await page.keyboard.press('Escape');
+  await page.focus('.tiptap-host .tiptap');
   await page.evaluate((from) => document.querySelector('.tiptap-host .tiptap').editor.commands.setTextSelection({ from, to: from + 5 }), plainAt);
   await page.keyboard.press(`${MOD}+b`);
   await page.evaluate((from) => document.querySelector('.tiptap-host .tiptap').editor.commands.setTextSelection({ from, to: from + 5 }), greenFrom);
@@ -3544,10 +3546,10 @@ try {
     await up.setInputFiles('input.file-input[accept*=".odt"]', join(ROOT, 'tests/corpus/04-table.odt'));
     await asked();
     await choose('save');
-    await up.locator('dialog[open] input').fill('Second draft');
+    await up.locator('dialog[open] .name-input').fill('Second draft');
     const [saved] = await Promise.all([
       up.waitForEvent('download', { timeout: 30_000 }),
-      up.locator('dialog[open] button', { hasText: '(.odt)' }).first().click(),
+      up.locator('dialog[open] [data-format="odt"]').click().then(() => up.locator('dialog[open] [data-save]').click()),
     ]);
     await up.waitForFunction(() => !document.querySelector('.tiptap-host .tiptap').editor.state.doc.textContent.includes('Draft two'), null, { timeout: 15_000 }).catch(() => {});
     const opened = await text();

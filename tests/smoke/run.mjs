@@ -81,7 +81,7 @@ try {
     };
   });
   await page.click('.ribbon-tab-file');
-  await page.click('button:has-text("Raster PDF")');
+  await page.click('[data-cmd="pdfOptions"]'); await page.check('dialog[open] input[name="pdf-kind"][value="raster"]'); await page.click('dialog[open] [data-pdf-export-go]');
   await page.waitForFunction(() => window.__pdfSize > 0, null, { timeout: 60_000 });
   const pdf = await page.evaluate(() => ({ head: window.__pdfHead, size: window.__pdfSize }));
   check(pdf.head === '%PDF-' && pdf.size > 20_000,

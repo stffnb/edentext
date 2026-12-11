@@ -88,7 +88,7 @@ export async function checkSectionPdfs({ browser, page, port, check }) {
   // Raster PDF: the editor's own pages, each cropped from its own sheet.
   await page.evaluate(() => { window.__pdfBytes = null; window.__edentextPdfSink = (buf) => { window.__pdfBytes = Array.from(new Uint8Array(buf)); }; });
   await fileTab();
-  await page.click('button:has-text("Raster PDF")');
+  await page.click('[data-cmd="pdfOptions"]'); await page.check('dialog[open] input[name="pdf-kind"][value="raster"]'); await page.click('dialog[open] [data-pdf-export-go]');
   await page.waitForFunction(() => window.__pdfBytes, null, { timeout: 60_000 });
   const raster = pdfPages(Buffer.from(await page.evaluate(() => window.__pdfBytes)));  await page.evaluate(() => { window.__pdfBytes = null; });
   const [p1, p2, ...rest] = raster;
@@ -111,7 +111,7 @@ export async function checkSectionPdfs({ browser, page, port, check }) {
   await checkPrintOptions({ browser, page, port, check, raster, fileTab });
 
   // Vector PDF: the browser paginates; a section's named page carries paper and zones.
-  const vector = await printed(browser, page, port, async () => { await fileTab(); await page.click('button:has-text("Vector PDF")'); });
+  const vector = await printed(browser, page, port, async () => { await fileTab(); await page.click('[data-cmd="pdfOptions"]'); await page.check('dialog[open] input[name="pdf-kind"][value="vector"]'); await page.click('dialog[open] [data-pdf-export-go]'); });
   // A later section's first-page zones are not expressible there (export/CLAUDE.md).
   const land = vector.filter((p) => /Landscape body/.test(p.text));
   check(!vector.some((p) => p.text.includes('¶')), 'vector PDF: no paragraph mark in the text');

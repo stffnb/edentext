@@ -284,7 +284,7 @@ export function monkeyOn(page) {
       const [dl] = await Promise.all([
         page.waitForEvent('download', { timeout: 30_000 }),
         page.locator('.ribbon-menu [data-cmd="saveAs"]').click()
-          .then(() => page.locator(`dialog[open] [data-format="${ext}"]`).click({ timeout: 15_000 })),
+          .then(() => page.locator(`dialog[open] [data-format="${ext}"]`).click({ timeout: 15_000 }).then(() => page.locator('dialog[open] [data-save]').click({ timeout: 15_000 }))),
       ]);
       await page.keyboard.press('Escape');
       return new Uint8Array(await readFile(await dl.path()));

@@ -289,7 +289,7 @@ try {
   const [file] = await Promise.all([
     a.waitForEvent('download', { timeout: 30_000 }),
     a.locator('.ribbon-menu [data-cmd="saveAs"]').click()
-      .then(() => a.locator('dialog[open] [data-format="odt"]').click({ timeout: 2_000 })),
+      .then(() => a.locator('dialog[open] [data-format="odt"]').click({ timeout: 2_000 }).then(() => a.locator('dialog[open] [data-save]').click({ timeout: 2_000 }))),
   ]);
   const content = strFromU8(unzipSync(new Uint8Array(await readFile(await file.path())))['content.xml']);
   await a.keyboard.press('Escape');

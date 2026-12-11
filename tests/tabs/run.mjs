@@ -122,7 +122,7 @@ try {
   await c.locator('.ribbon-menu [data-cmd="saveAs"]').click();
   const [file] = await Promise.all([
     c.waitForEvent('download', { timeout: 30_000 }),
-    c.locator('dialog.save-format[open] [data-format="odt"]').click(),
+    c.locator('dialog.save-format[open] [data-format="odt"]').click().then(() => c.locator('dialog[open] [data-save]').click()),
   ]);
   const files = unzipSync(new Uint8Array(await readFile(await file.path())));
   const xml = ['content.xml', 'styles.xml'].map((n) => strFromU8(files[n])).join('');
