@@ -2120,7 +2120,6 @@ const zhHans: Messages = {
       citations: '引文和书目',
       index: '索引',
       revisions: '修订',
-      markup: '标记',
       proofing: '校对',
       language: '语言',
       show: '显示',

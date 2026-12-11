@@ -15,7 +15,6 @@
   import { OPEN_COMPARE_EVENT, OPEN_RECORD_LOCK_EVENT, recordChanges, recordLock } from '../../../storage/trackChanges.svelte';
   import { OPEN_RESTRICT_EDITING_EVENT, editRestriction } from '../../../storage/editRestriction.svelte';
   import { reading } from '../../../collab/reading.svelte';
-  import { printMarkup, setPrintMarkup } from '../../../storage/printMarkup.svelte';
   import {
     MARKUP_MODES, MARKUP_PLACES, markupMode, setMarkupMode,
     showChanges, setShowChanges, showComments, setShowComments,
@@ -392,23 +391,6 @@
   </ReadGate>
 </RibbonGroup>
 
-<div class="ribbon-sep"></div>
-
-<!-- Both act on comments and changes alike, so they sit apart from the groups that
-     each hold one of the two. -->
-<RibbonGroup label={t().ribbon.groups.markup} reads>
-  <!-- A checkbox, not a button: it settles what the next printout carries, it does not
-       print. A pressed-looking button read as the command itself. -->
-  <label class="rb-check" data-cmd="printMarkup" title={t().revisions.printMarkupHint}>
-    <input
-      type="checkbox"
-      checked={printMarkup()}
-      onchange={(e) => setPrintMarkup(e.currentTarget.checked)}
-    />
-    {t().revisions.printMarkup}
-  </label>
-</RibbonGroup>
-
 <!-- Its own group, so it stays at hand while the protection greys the others; shown while
      a document's protection holds even with the feature hidden, so it can be lifted. -->
 {#if featureOn('restrictEditing') || editRestriction()}
@@ -448,18 +430,6 @@
 
   .gr-slot { display: flex; align-self: center; }
 
-  .rb-check {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 2px 6px;
-    font-family: var(--w-font);
-    font-size: 12px;
-    color: var(--w-text);
-    white-space: nowrap;
-    cursor: pointer;
-  }
-  .rb-check input { cursor: pointer; }
   .rb-col :global(.rb-small) { width: 100%; }
 
   .stat {

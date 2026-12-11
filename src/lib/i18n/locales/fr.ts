@@ -2129,7 +2129,6 @@ const fr: Messages = {
       citations: 'Citations et bibliographie',
       index: 'Index',
       revisions: 'Suivi',
-      markup: 'Marques',
       proofing: 'Vérification',
       language: 'Langue',
       show: 'Afficher',

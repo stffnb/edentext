@@ -2121,7 +2121,6 @@ const zhHant: Messages = {
       citations: '引文與參考書目',
       index: '索引',
       revisions: '追蹤',
-      markup: '標記',
       proofing: '校訂',
       language: '語言',
       show: '顯示',

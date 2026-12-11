@@ -2122,7 +2122,6 @@ const ja: Messages = {
       citations: '引用文献と文献目録',
       index: '索引',
       revisions: '変更履歴',
-      markup: '変更内容',
       proofing: '文章校正',
       language: '言語',
       show: '表示',

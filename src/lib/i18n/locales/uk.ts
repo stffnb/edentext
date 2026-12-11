@@ -2135,7 +2135,6 @@ const uk: Messages = {
       citations: 'Посилання й література',
       index: 'Покажчик',
       revisions: 'Відстеження',
-      markup: 'Виправлення',
       proofing: 'Правопис',
       language: 'Мова',
       show: 'Показати',

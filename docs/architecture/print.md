@@ -27,8 +27,9 @@ and the desktop app's direct vector PDF (`desktopPrintToPdf`) is untouched by th
   in reading order (`sheetGroups`).
 - **Grayscale** is a CSS `grayscale(1)` filter on the page images and on the preview sheet.
 - **Markup** sets the review display mode (`storage/markup.svelte.ts`), the same switch as
-  Review ▸ Display for review: what the page shows is what prints. **Print markup** is the
-  Review tab's switch (`storage/printMarkup.svelte.ts`): the margin bar and the comment list.
+  Review ▸ Display for review: what the page shows is what prints. **Print markup**
+  (`storage/printMarkup.svelte.ts`, set only here; the PDF export follows it): the margin bar
+  and the comment list.
   The comment list follows only a print of every page, as in the PDF export.
 - **Print hidden text**: hidden text takes room only where the formatting marks show it,
   so while the preview is open the page is laid out with the marks on or off to match

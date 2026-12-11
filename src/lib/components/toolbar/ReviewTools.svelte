@@ -12,7 +12,6 @@
   import type { TextStats } from '../../utils/wordCount';
   import type { DocumentLanguage } from '../../storage/documentLanguage';
   import { OPEN_COMPARE_EVENT, OPEN_RECORD_LOCK_EVENT, recordChanges, recordLock } from '../../storage/trackChanges.svelte';
-  import { printMarkup, setPrintMarkup } from '../../storage/printMarkup.svelte';
   import { OPEN_RESTRICT_EDITING_EVENT, editRestriction } from '../../storage/editRestriction.svelte';
   import { reading } from '../../collab/reading.svelte';
   import {
@@ -187,11 +186,6 @@
   <ReadGate>
   <IslandButton icon="mergeDocument" cmd="mergeDocument" title={t().revisions.mergeHint} disabled={!editor} onclick={() => window.dispatchEvent(new CustomEvent(OPEN_COMPARE_EVENT, { detail: true }))} />
   </ReadGate>
-  <!-- A checkbox, not a button: it settles what the next printout carries, it does not print. -->
-  <label class="check" data-cmd="printMarkup" title={t().revisions.printMarkupHint}>
-    <input type="checkbox" checked={printMarkup()} onchange={(e) => setPrintMarkup(e.currentTarget.checked)} />
-    {t().revisions.printMarkup}
-  </label>
 </div>
 
 <div class="toolbar-separator"></div>
@@ -203,7 +197,6 @@
   <GrammarToggle value={documentLanguage} other={documentLanguageOther} {editor} {tick} />
 </div>
 
-
 <style>
   .stat {
     display: flex;
@@ -213,20 +206,6 @@
     color: var(--color-text-muted);
   }
   .stat b { color: var(--color-text); }
-
-  .check {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    height: var(--toolbar-btn-size);
-    padding: 0 0.35rem;
-    font-family: var(--font-sans);
-    font-size: 0.8rem;
-    color: var(--color-text);
-    white-space: nowrap;
-    cursor: pointer;
-  }
-  .check input { accent-color: var(--color-primary); cursor: pointer; }
 
   /* The spell-check picker is chromeless for the status bar; in a row it needs a frame. */
   .lang {

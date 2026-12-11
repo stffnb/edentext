@@ -2138,7 +2138,6 @@ const ar: Messages = {
       citations: 'اقتباسات ومراجع',
       index: 'فهرس',
       revisions: 'تعقّب',
-      markup: 'علامات',
       proofing: 'تدقيق',
       language: 'اللغة',
       show: 'إظهار',

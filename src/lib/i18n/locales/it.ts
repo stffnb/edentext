@@ -2118,7 +2118,6 @@ const it: Messages = {
       citations: 'Citazioni e bibliografia',
       index: 'Indice',
       revisions: 'Rilevamento',
-      markup: 'Revisioni',
       proofing: 'Strumenti di correzione',
       language: 'Lingua',
       show: 'Mostra',

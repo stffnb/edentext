@@ -2135,7 +2135,6 @@ const ru: Messages = {
       citations: 'Ссылки и литература',
       index: 'Указатель',
       revisions: 'Запись исправлений',
-      markup: 'Исправления',
       proofing: 'Правописание',
       language: 'Язык',
       show: 'Показать',

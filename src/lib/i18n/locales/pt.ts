@@ -2119,7 +2119,6 @@ const pt: Messages = {
       citations: 'Citações e bibliografia',
       index: 'Índice remissivo',
       revisions: 'Registo',
-      markup: 'Marcações',
       proofing: 'Verificação',
       language: 'Idioma',
       show: 'Mostrar',

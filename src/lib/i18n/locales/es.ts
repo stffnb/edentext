@@ -2121,7 +2121,6 @@ const es: Messages = {
       citations: 'Citas y bibliografía',
       index: 'Índice',
       revisions: 'Seguimiento',
-      markup: 'Marcas',
       proofing: 'Revisión',
       language: 'Idioma',
       show: 'Mostrar',

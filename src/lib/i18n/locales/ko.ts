@@ -2122,7 +2122,6 @@ const ko: Messages = {
       citations: '인용 및 참고 문헌',
       index: '색인',
       revisions: '추적',
-      markup: '메모 및 변경 내용',
       proofing: '언어 교정',
       language: '언어',
       show: '표시',

@@ -2136,7 +2136,6 @@ const el: Messages = {
       citations: "Παραπομπές και βιβλιογραφία",
       index: "Ευρετήριο",
       revisions: "Παρακολούθηση",
-      markup: "Σήμανση",
       proofing: "Γλωσσικός έλεγχος",
       language: "Γλώσσα",
       show: "Εμφάνιση",

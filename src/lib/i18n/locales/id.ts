@@ -2117,7 +2117,6 @@ const id: Messages = {
       citations: 'Kutipan & Bibliografi',
       index: 'Indeks',
       revisions: 'Pelacakan',
-      markup: 'Markup',
       proofing: 'Pemeriksaan',
       language: 'Bahasa',
       show: 'Tampilkan',

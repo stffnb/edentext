@@ -2126,7 +2126,6 @@ const de: Messages = {
       citations: 'Zitate und Literaturverzeichnis',
       index: 'Index',
       revisions: 'Nachverfolgung',
-      markup: 'Markup',
       proofing: 'Dokumentprüfung',
       language: 'Sprache',
       show: 'Anzeigen',

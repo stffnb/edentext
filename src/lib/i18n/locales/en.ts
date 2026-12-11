@@ -2136,7 +2136,6 @@ const en = {
       citations: 'Citations & Bibliography',
       index: 'Index',
       revisions: 'Tracking',
-      markup: 'Markup',
       proofing: 'Proofing',
       language: 'Language',
       show: 'Show',

@@ -2141,7 +2141,6 @@ const pl: Messages = {
       citations: 'Cytaty i bibliografia',
       index: 'Indeks',
       revisions: 'Śledzenie',
-      markup: 'Adiustacja',
       proofing: 'Sprawdzanie',
       language: 'Język',
       show: 'Pokazywanie',
