@@ -2327,12 +2327,6 @@
     }
   }
 
-  // Lay the document out into A4 pages (Paged.js) and open the print dialog so the
-  // user can "Save as PDF" — vector text matching the editor, with header/footer.
-  function handleExportPdf() {
-    void rasterPdf(false);
-  }
-
   // The PDF's info: the document's properties and its language.
   function pdfInfo() {
     const { title, author, subject, keywords } = docProps;
@@ -3008,9 +3002,7 @@
       recentFiles={menuRecentFiles}
       onOpenRecent={(id) => { const f = recentFiles.find((r) => r.id === id); if (f) void handleOpenRecent(f); }}
       onForgetRecent={handleForgetRecent}
-      onExportPdf={handleExportPdf}
       onExportText={handleExportText}
-      onPrintPdf={() => void handlePrintPdf()}
       onPdfOptions={() => (pdfDialogOpen = true)}
       onPrint={handlePrint}
       onAbout={() => (aboutOpen = true)}
@@ -3153,14 +3145,6 @@
                 <span>{t().ribbon.saveCopy} (.docx)</span>
               </button>
               {/if}
-              <button class="theme-option" data-cmd="rasterPdf" onclick={handleExportPdf} disabled={pdfBusy} role="menuitem">
-                <span>{pdfBusy ? t().app.exporting : t().app.rasterPdf}</span>
-                <span class="theme-option-hint">{t().app.rasterHint}</span>
-              </button>
-              <button class="theme-option" data-cmd="vectorPdf" onclick={() => void handlePrintPdf()} role="menuitem">
-                <span>{t().app.vectorPdf}</span>
-                <span class="theme-option-hint">{t().app.vectorHint}</span>
-              </button>
               <button class="theme-option" data-cmd="pdfOptions" onclick={() => { exportMenuOpen = false; pdfDialogOpen = true; }} disabled={!editor || pdfBusy} role="menuitem">
                 <span>{t().app.pdfOptions}</span>
               </button>

@@ -97,7 +97,7 @@
     onSelectTheme,
     pdfBusy = false,
     hasPassword = false,
-    onNew, onNewFromTemplate, onOpen, onSave, onSaveAs, vbaMacros = false, onSaveCopy, onRename, onSaveTemplate, onExportPdf, onPdfOptions, onExportText, onPrintPdf, onPrint, onAbout, onSettings, onDocProperties, onCollab, onBrowserDocuments, onVersionHistory, onProtect, onAutoCorrect, onAutoText, onInsertFile, onNewComment, onReviewSettings,
+    onNew, onNewFromTemplate, onOpen, onSave, onSaveAs, vbaMacros = false, onSaveCopy, onRename, onSaveTemplate, onPdfOptions, onExportText, onPrint, onAbout, onSettings, onDocProperties, onCollab, onBrowserDocuments, onVersionHistory, onProtect, onAutoCorrect, onAutoText, onInsertFile, onNewComment, onReviewSettings,
     navigatorOpen = false, onToggleNavigator,
     aiOpen = false, onToggleAi,
     recentFiles = [], onOpenRecent, onForgetRecent,
@@ -160,9 +160,7 @@
     recentFiles?: { id: string; name: string }[];
     onOpenRecent?: (id: string) => void;
     onForgetRecent?: () => void;
-    onExportPdf?: () => void;
     onExportText?: (kind: 'txt' | 'md' | 'html' | 'rtf' | 'epub') => void;
-    onPrintPdf?: () => void;
     onPdfOptions?: () => void;
     onPrint?: () => void;
     onAbout?: () => void;
@@ -360,14 +358,6 @@
           </button>
           {/if}
           <hr />
-          <button data-cmd="rasterPdf" onclick={() => run(onExportPdf)} disabled={pdfBusy}>
-            <Icon name="export" size={16} />{pdfBusy ? t().app.exporting : t().app.rasterPdf}
-            <span class="menu-sub">{t().app.rasterHint}</span>
-          </button>
-          <button data-cmd="vectorPdf" onclick={() => run(onPrintPdf)}>
-            <Icon name="export" size={16} />{t().app.vectorPdf}
-            <span class="menu-sub">{t().app.vectorHint}</span>
-          </button>
           <button data-cmd="pdfOptions" onclick={() => run(onPdfOptions)} disabled={!editor || pdfBusy}>
             <Icon name="export" size={16} />{t().app.pdfOptions}
           </button>
