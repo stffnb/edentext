@@ -1154,7 +1154,8 @@ try {
 
   // A two-column section over several pages pages in one pass: a continuation is judged
   // with a full page wherever it renders, and the split counts the blocks' margins as the
-  // overflow test does — else one block moves down per pass, a pass per block.
+  // overflow test does — else one block moves down per pass, a pass per block. The bound
+  // leaves room for late font and field passes (Firefox takes 8–9), far below one per block.
   const lines = [];
   for (let i = 0; i < 300; i++) {
     lines.push({ type: 'paragraph', attrs: { spaceAfter: 6 }, content: [words(`Line ${i + 1}: ${LOREM.slice(0, 5 + (i % 5)).join(' ')}`)] });
@@ -1170,7 +1171,7 @@ try {
   await page.waitForSelector('.tiptap', { timeout: 15_000 });
   await settle(page, true);
   const flow = await page.evaluate(() => ({ passes: window.__passes, fragments: document.querySelectorAll('.tiptap-host .tiptap > .columns-node').length }));
-  check(flow.fragments >= 3 && flow.passes <= 8,
+  check(flow.fragments >= 3 && flow.passes <= 12,
     `a two-column section over ${flow.fragments} pages settles in ${flow.passes} passes`);
 
   // A section below another starts mid-page with its first paragraph's lines, and the one
