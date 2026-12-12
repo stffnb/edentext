@@ -87,6 +87,17 @@
   min-height: var(--pageless-min-height, 0);
   background: var(--color-page-bg);
 }
+/* Draft view's pass measures as on the page (pageBreaks.ts, isDraft): the page's own top
+   margin inside .tiptap, drawn as the strip by pulling .tiptap up under .paper's clip. */
+.paper[data-view='draft'] .tiptap-host > .tiptap {
+  --page-margin-top: var(--user-margin-top, 96px);
+  margin-top: calc(24px - var(--user-margin-top, 96px));
+  min-height: calc(var(--pageless-min-height, 0px) + var(--user-margin-top, 96px) - 24px);
+}
+/* So that pull stays inside the sheet instead of collapsing through to move it. */
+.paper[data-view='draft'] .tiptap-host {
+  display: flow-root;
+}
 .paper[data-view='web'] .tiptap-host > .tiptap {
   --page-margin-left: 24px;
   --page-margin-right: 24px;
@@ -2035,13 +2046,34 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   content: var(--break-mark-section-page);
 }
 
-/* Draft view draws a break as that line in the flow, as there is no page gap above it. */
+/* Draft view draws a break as that line in the flow, as there is no page gap above it: a
+   widget before the block (pageBreaks.ts, draftMarks), which the pass measures as a spacer. */
 .paper[data-view='draft'] .tiptap > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):is([data-page-break-before], [data-section-break])::before {
-  position: static;
-  transform: none;
-  width: 100%;
-  margin-bottom: 4px;
+  content: none;
 }
+.paper:not([data-view='draft']) .pb-draft-mark {
+  display: none;
+}
+.pb-draft-mark {
+  height: 18px;
+  padding-bottom: 4px;
+  box-sizing: border-box;
+  user-select: none;
+  pointer-events: none;
+}
+.pb-draft-mark::before {
+  content: var(--break-mark-page);
+  display: block;
+  border-bottom: 1px dotted var(--color-primary);
+  color: var(--color-primary);
+  font: 400 10px/13px var(--font-sans);
+  letter-spacing: 0;
+  text-align: center;
+  white-space: nowrap;
+}
+.pb-draft-mark[data-kind='column']::before { content: var(--break-mark-column); }
+.pb-draft-mark[data-kind='section']::before { content: var(--break-mark-section); }
+.pb-draft-mark[data-kind='section-page']::before { content: var(--break-mark-section-page); }
 
 /* A column break opens the next column. As a section's first block it breaks nothing:
    the column it would leave is empty. */

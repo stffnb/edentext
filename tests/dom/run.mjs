@@ -10,7 +10,7 @@ import { chromium } from 'playwright-core';
 import { zipSync, strToU8 } from 'fflate';
 import { ROOT, MOD, checker, collectErrors, previewServer, openApp, settle, answerUnsaved } from '../browser.mjs';
 import { lowContrast as lowContrastIn, sweepChrome } from './chrome.mjs';
-import { checkViews } from './views.mjs';
+import { checkViews, checkDraftBreaks } from './views.mjs';
 import { frameAndTableUi } from './frameUi.mjs';
 import { objectsUi, blockSelectUi } from './objectsUi.mjs';
 import { sweepValues } from './values.mjs';
@@ -3995,6 +3995,8 @@ try {
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('.tiptap');
   await checkViews({ page, check });
+  // Draft view's dotted page starts stand where print layout breaks, and pageless sheets fill the window.
+  await checkDraftBreaks({ page, check });
 
   // The chrome sweep (chrome.mjs), on a dev server of its own beside the preview: every
   // control, menu entry and window in each selection context, and the hidden features.

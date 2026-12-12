@@ -11,11 +11,12 @@ plus a letter is AltGr typing on Windows (`editor/CLAUDE.md`).
 Web, draft and outline view set `data-pageless` (and `data-view`) on `.paper`
 (`Editor.svelte`). The page flow is suspended, not rebuilt:
 
-- **`pageBreaks.ts`** — a pass on a pageless view drops every spacer and page rule
+- **`pageBreaks.ts`** — a pass on web or outline view drops every spacer and page rule
   (`suspendLayout`: decorations empty, `min-height` cleared) and forgets the layout it knew
   (`lastAnnounced`, `seenLayouts`), so the pass that brings the pages back measures from scratch
   and announces what it finds. Leaving or entering a pageless mode dispatches
-  `FORCE_PAGE_RECALC` (`Editor.svelte`).
+  `FORCE_PAGE_RECALC` (`Editor.svelte`), and so does any other change of view, as draft
+  view keeps a pass of its own (below).
 - **Field rounds** (`scheduleFieldRound`) do not run while pageless: an index's page numbers,
   a page-number field and a page cross-reference would read the stale grid, and their cached
   results are saved. The jobs wait; the first pass with pages runs them.
@@ -51,9 +52,23 @@ scroller takes the page colour, so the window is the page. Lines break at the wi
 ## Draft view
 
 The page's own width and side margins, so every line breaks where it does on the page; top and
-bottom margins shrink to a strip. Page, column and section breaks show as the formatting
-marks' dotted line with its name, here in the flow (`position: static`) since no page gap
-gives it room. Pictures show where they stand.
+bottom margins shrink to a strip. Pictures show where they stand.
+
+**The pass keeps running** (`isDraft`) and places nothing: no spacer, page-top rule, shift or
+`min-height`, so what it measures is the document itself, the same input a pass in print layout
+reconstructs from its own decorations. Its page starts by the flow (the `NEXT_PAGE` breaks: a
+block or a row pushed on, a line split, keep-with-next) go to the plugin state as
+`draftBreaks`, mapped through every edit until the next pass, and `DraftBreakLayer.svelte`
+draws a dotted line across the sheet at each, over the text, so no line moves. `.tiptap` keeps
+the page's top margin as its padding, pulled up under `.paper`'s clip to show the strip
+(`.tiptap-host` is a `flow-root` so the pull does not move the sheet), so every offset the pass
+reads is the one print layout has. Page-placed frames and the per-page note numbering are left
+as the last print layout placed them.
+
+**Breaks the document asks for** (page, column, section, before a top-level paragraph or heading)
+show as the formatting marks' dotted line with its name, in the flow since no page gap gives it
+room: a widget the draft pass places before the block (`pb-draft-mark`, `draftMarks`), which
+the pass measures as a spacer, so the label's height moves no page start.
 
 ## Outline view (`extensions/outlineView.ts`)
 
@@ -84,7 +99,11 @@ paragraph and heading to 35% while `.paper` has `data-focus-dim`. A class only: 
 
 ## Limits
 
-- The status bar's page number and Go to Page read the last page layout, not the flow.
+- The status bar's page number and Go to Page read the last page layout, not the flow (in
+  draft view the page count is the pass's).
+- Draft view: a columns section is not cut into page fragments (`columnsFlow.ts`), so a page
+  start inside one is where the unbroken section would have it; a break before a table or an
+  index has no labelled line.
 - The navigator's page thumbnails and the AI's page numbers (`ai/doc.ts`) keep the last layout.
 - Outline view shows headings only; there is no body-text level, no promote or demote by
   drag in the view itself (the navigator has both), and arrow keys can move the caret into a

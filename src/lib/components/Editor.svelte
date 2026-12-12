@@ -42,6 +42,7 @@ import PageSheetLayer from './PageSheetLayer.svelte';
 import LineNumberLayer from './LineNumberLayer.svelte';
 import FoldMarkLayer from './FoldMarkLayer.svelte';
 import ChangeBarLayer from './ChangeBarLayer.svelte';
+import DraftBreakLayer from './DraftBreakLayer.svelte';
   import ReviewMarginLayer, { REVIEW_MARGIN_CM } from './ReviewMarginLayer.svelte';
   import PageLabelLayer from './PageLabelLayer.svelte';
   import { visibleComments, visibleRevisions } from './reviewItems';
@@ -76,7 +77,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   import { outlineViewKey, setOutlineView } from '../editor/extensions/outlineView';
   import { DEFAULT_HF_DISTANCES, HF_ZONE_KEYS, NO_HF_FRAMES, hfIsEmpty, hfUsesChapterField, type HfSetFrames, type HfDoc, type HfZone, type HfDistances, type HfSet, type HfZoneKey, type PageZones } from '../storage/headerFooter';
   import { pageStartBlock, type PageBox } from '../utils/pageStrip';
-  import { FORCE_PAGE_RECALC, PAGE_GAP, pageOfElement, readVerticalMargins, topInEditor, type TableBreakBand } from '../editor/extensions/pageBreaks';
+  import { FORCE_PAGE_RECALC, PAGE_GAP, pageBreakKey, pageOfElement, readVerticalMargins, topInEditor, type TableBreakBand } from '../editor/extensions/pageBreaks';
   import { SHEET_CHANGED } from '../editor/extensions/listMarker';
   import { HIDDEN_SHOWN } from '../editor/extensions/hiddenText';
   import { goToTarget } from '../editor/extensions/bookmark';
@@ -606,14 +607,16 @@ import type { PageVAlign } from '../storage/pageVAlign';
 
   // Leaving the pages or coming back: the pass drops or places every spacer, and a zone
   // being edited closes, as there is no page to show it on.
+  // Draft view keeps a pass of its own (page starts only), so every change of view recalcs.
   let viewRecalcRaf = 0;
-  let lastPageless: boolean | null = null;
+  let lastView: ViewMode | null = null;
   $effect(() => {
+    const view = viewMode;
     const flat = pageless;
     const ed = editor;
-    if (!ed || flat === lastPageless) return;
-    const first = lastPageless === null;
-    lastPageless = flat;
+    if (!ed || view === lastView) return;
+    const first = lastView === null;
+    lastView = view;
     if (flat) untrack(() => { if (hfActive) hfActive = null; });
     if (first && !flat) return;
     cancelAnimationFrame(viewRecalcRaf);
@@ -1517,7 +1520,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
       try {
         const coords = coordsAt(view, editor.state.selection.head);
         const cursorMidY = (coords.top + coords.bottom) / 2;
-        caretPage = pageAtY((cursorMidY - tiptapRect.top) / zoomFactor);
+        caretPage = draftPageAt(view, editor.state.selection.head) ?? pageAtY((cursorMidY - tiptapRect.top) / zoomFactor);
         if (cursorMidY >= editorRect.top && cursorMidY <= editorRect.bottom) {
           currentPage = caretPage;
           return;
@@ -1528,7 +1531,16 @@ import type { PageVAlign } from '../storage/pageVAlign';
     }
 
     const visibleTopInDoc = (editorRect.top - tiptapRect.top) / zoomFactor;
-    currentPage = pageAtY(visibleTopInDoc);
+    const atTop = viewMode === 'draft' ? view?.posAtCoords({ left: tiptapRect.left + tiptapRect.width / 2, top: Math.max(editorRect.top, tiptapRect.top) + 1 }) : null;
+    currentPage = (view && atTop ? draftPageAt(view, atTop.pos) : null) ?? pageAtY(visibleTopInDoc);
+  }
+  // Draft view has no page boxes: a position's page counts the page starts before it.
+  function draftPageAt(view: EditorView, pos: number): number | null {
+    if (viewMode !== 'draft') return null;
+    const starts = pageBreakKey.getState(view.state)?.draftStarts ?? [];
+    let page = 1;
+    for (const s of starts) if (s <= pos) page++;
+    return Math.min(page, Math.max(1, numPages));
   }
 
   function onPageCount(e: Event) {
@@ -1951,7 +1963,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
         (view as unknown as { domObserver: { flush(): void } }).domObserver.flush();
         const coords = caretCoords(view);
         const cursorInDoc = ((coords.top + coords.bottom) / 2 - tiptap.getBoundingClientRect().top) / (appliedZoom / 100);
-        currentPage = caretPage = pageAtY(cursorInDoc);
+        currentPage = caretPage = draftPageAt(view, view.state.selection.head) ?? pageAtY(cursorInDoc);
         followCaret(currentPage, onPaper(coords), scrolls);
         if (scrolls && el) followedAt = { top: el.scrollTop, left: el.scrollLeft };
       } catch { /* ignore */ }
@@ -2346,6 +2358,9 @@ import type { PageVAlign } from '../storage/pageVAlign';
         {/if}
       {/if}
       <ChangeBarLayer {editor} {tick} {pageBoxes} {marginsAt} flat={pageless} />
+      {#if viewMode === 'draft'}
+        <DraftBreakLayer {editor} {tick} />
+      {/if}
       <HeaderFooterLayer
         bind:headerDoc
         bind:footerDoc

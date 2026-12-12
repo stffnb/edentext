@@ -125,3 +125,125 @@ export async function checkViews({ page, check, doc = '17-sections.odt' }) {
   check(outlined.text === 'Top|In columns|Last' && outlined.columns === '1',
     `outline view lists a columns section's headings, in one column (${JSON.stringify(outlined)})`);
 }
+
+// Draft view draws a dotted line where Print Layout starts a page by the flow: each line's
+// position opens a page in print layout, every page is opened by one or by a break the
+// document asks for, the lines follow typing, and a short text still fills the window.
+export async function checkDraftBreaks({ page, check, docs = ['tests/corpus/21-spacing-split.odt', 'tests/corpus/20-index-footer.docx', 'tests/corpus/18-table-sections.odt', 'tests/corpus/09-headerfooter.odt', 'docs/showcase/thesis.docx'] }) {
+  const setView = async (mode) => {
+    await page.click('#ribbon-tab-view');
+    await page.click(`[data-cmd="view-${mode}"]`);
+    await page.waitForFunction((m) => (document.querySelector('.paper')?.dataset.view ?? 'print') === m, mode, { timeout: 5000 });
+  };
+  const breaksNow = () => page.evaluate(() => {
+    const ed = document.querySelector('.tiptap').editor;
+    return ed.state.plugins.find((p) => p.key.startsWith('pageBreaks$')).getState(ed.state).draftBreaks;
+  });
+  // Settled: the same page starts and status-bar pages for a while.
+  const settled = async () => {
+    let last = '';
+    for (let i = 0; i < 40; i++) {
+      await page.waitForTimeout(500);
+      const now = `${await breaksNow()}|${await page.evaluate(() => document.querySelector('.statusbar')?.textContent)}`;
+      if (now === last) return;
+      last = now;
+    }
+  };
+  // In print layout: every break opens the page after its predecessor's, every page is opened.
+  const inPrint = (breaks) => page.evaluate((breaks) => {
+    const view = document.querySelector('.tiptap').editor.view;
+    const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => ({ r: s.getBoundingClientRect(), blank: s.classList.contains('blank') }));
+    const pageAt = (y) => sheets.findIndex((s) => y >= s.r.top - 12 && y < s.r.bottom + 12) + 1;
+    const bad = [];
+    const opened = new Set();
+    for (const p of breaks) {
+      let top, before;
+      if (view.state.doc.resolve(p).parent.inlineContent) {
+        top = view.coordsAtPos(p, 1).top + 1;
+        before = view.coordsAtPos(p - 1, 1).bottom - 1;
+      } else {
+        const el = view.nodeDOM(p);
+        let prev = el?.previousElementSibling;
+        for (let up = el; !prev && up && up !== view.dom; up = up.parentElement) prev = up.parentElement?.previousElementSibling;
+        while (prev?.dataset?.pageBreakSpacer) prev = prev.previousElementSibling;
+        if (!el || !prev) { bad.push(`${p}: no element`); continue; }
+        top = el.getBoundingClientRect().top + 1;
+        before = prev.getBoundingClientRect().bottom - 1;
+      }
+      if (pageAt(top) !== pageAt(before) + 1) bad.push(`${p}: page ${pageAt(before)}→${pageAt(top)}`);
+      opened.add(pageAt(top));
+    }
+    // A break the document asks for, on a block, a table or an index.
+    for (const el of view.dom.querySelectorAll('[data-page-break-before="page"], [data-section-break]')) {
+      opened.add(pageAt(el.getBoundingClientRect().top + 1));
+    }
+    const unopened = sheets.map((s, i) => i + 1).filter((n) => n > 1 && !sheets[n - 1].blank && !opened.has(n));
+    return { pages: sheets.length, bad, unopened };
+  }, breaks);
+  // In draft view: one dotted line at each break's own place.
+  const inDraft = () => page.evaluate(() => {
+    const view = document.querySelector('.tiptap').editor.view;
+    const st = view.state.plugins.find((p) => p.key.startsWith('pageBreaks$')).getState(view.state);
+    const lines = [...document.querySelectorAll('.draft-break')].map((l) => l.getBoundingClientRect().top);
+    const missed = st.draftBreaks.filter((p) => {
+      const y = view.state.doc.resolve(p).parent.inlineContent ? view.coordsAtPos(p, 1).top : view.nodeDOM(p)?.getBoundingClientRect().top;
+      return !lines.some((l) => Math.abs(l - y) < 3);
+    });
+    return { lines: lines.length, breaks: st.draftBreaks.length, missed };
+  });
+
+  const issues = [];
+  let total = 0;
+  for (const doc of docs) {
+    await setView('print');
+    await page.setInputFiles('input.file-input[accept*=".odt"]', join(ROOT, doc));
+    await page.waitForFunction(() => document.querySelector('.tiptap')?.textContent.trim(), null, { timeout: 30_000 });
+    await settled();
+    await setView('draft');
+    await settled();
+    const breaks = await breaksNow();
+    const drawn = await inDraft();
+    if (drawn.missed.length || drawn.lines > drawn.breaks) issues.push(`${doc}: draft lines ${JSON.stringify(drawn)}`);
+    // The status bar counts the caret's page from them: the last page at the end.
+    const pageAt = async (end) => {
+      await page.evaluate((end) => { const ed = document.querySelector('.tiptap').editor; ed.chain().focus().setTextSelection(end ? ed.state.doc.content.size - 1 : 1).scrollIntoView().run(); }, end);
+      await page.waitForTimeout(400);
+      return page.evaluate(() => /(\d+) of (\d+)/.exec(document.querySelector('.statusbar')?.textContent ?? '')?.slice(1).map(Number));
+    };
+    const [first, last] = [await pageAt(false), await pageAt(true)];
+    if (first?.[0] !== 1 || last?.[0] !== last?.[1]) issues.push(`${doc}: status bar pages ${first} … ${last}`);
+    // Five new lines at the top move every break.
+    await page.evaluate(() => document.querySelector('.tiptap').editor.chain().focus().setTextSelection(1).run());
+    for (let k = 0; k < 5; k++) await page.keyboard.press('Enter');
+    await settled();
+    const typed = await breaksNow();
+    const redrawn = await inDraft();
+    if (redrawn.missed.length || (breaks.length && String(typed) === String(breaks))) issues.push(`${doc}: after typing ${JSON.stringify(redrawn)}`);
+    await setView('print');
+    await settled();
+    const after = await inPrint(typed);
+    if (after.bad.length || after.unopened.length) issues.push(`${doc} typed: ${JSON.stringify(after)}`);
+    for (let k = 0; k < 5; k++) await page.keyboard.press(`${MOD}+z`);
+    await settled();
+    const before = await inPrint(breaks);
+    if (before.bad.length || before.unopened.length) issues.push(`${doc}: ${JSON.stringify(before)}`);
+    total += breaks.length;
+  }
+  check(total > 0 && !issues.length, `draft view's dotted lines stand where print layout opens a page, before and after typing (${total} breaks; ${issues.join('; ') || 'all in place'})`);
+
+  // A short text fills the window in every view without pages.
+  await page.evaluate(() => document.querySelector('.tiptap').editor.commands.setContent('<p>Short.</p>'));
+  const short = [];
+  for (const mode of ['web', 'draft', 'outline']) {
+    await setView(mode);
+    await page.waitForTimeout(400);
+    const gap = await page.evaluate(() => {
+      const sc = document.querySelector('.editor');
+      const bottom = sc.getBoundingClientRect().top + sc.clientTop + sc.clientHeight - parseFloat(getComputedStyle(sc).paddingBottom);
+      return Math.round(bottom - document.querySelector('.paper').getBoundingClientRect().bottom);
+    });
+    if (Math.abs(gap) > 2) short.push(`${mode}: ${gap}px short`);
+  }
+  await setView('print');
+  check(!short.length, `a short text's sheet reaches the window's foot in web, draft and outline view (${short.join('; ') || 'all'})`);
+}

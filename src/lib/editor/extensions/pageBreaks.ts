@@ -796,7 +796,12 @@ function pageContentStart(page: number, marginTop: number, grid: PageGrid): numb
 // answer to the last pass from a fresh change.
 // textBlock: the textblock a text-only transaction stayed inside (its position), else null.
 // `remote` counts another client's edits in a shared session, which skip the history too.
-type PageBreakState = { recalc: number; answer: number; edit: number; remote: number; textBlock: number | null };
+// draftBreaks: where Print Layout starts each page by the flow, which Draft view draws;
+// draftStarts: every page start, a break the document asks for too (the status bar's page).
+type PageBreakState = {
+  recalc: number; answer: number; edit: number; remote: number; textBlock: number | null;
+  draftBreaks: number[]; draftStarts: number[];
+};
 
 // Ancestors a leaf may have without the pass seeing more than the leaf: the walk
 // descends these (CONTAINER_TAGS), and their height is the sum of their blocks'.
@@ -875,6 +880,8 @@ export function decoMapping(tr: Transaction): Mapping {
 // Exported for tabStops.ts: a placement change moves lines, so the tab advances
 // measured before it are stale.
 export const pageBreakKey = new PluginKey<PageBreakState>('pageBreaks');
+// A draft pass's page starts (document positions), handed to the plugin state.
+const DRAFT_BREAKS = 'pageBreaksDraft';
 
 // Transaction meta flag: set it (e.g. when page margins change) to force a
 // pagination recompute even though the document content is unchanged.
@@ -934,6 +941,27 @@ export function isSplitPane(view: EditorView): boolean {
 // anything, so the text flows as one block, and no field reads a page meanwhile.
 export function isPageless(view: EditorView): boolean {
   return !!view.dom.closest('[data-pageless]');
+}
+
+const unique = (ps: number[]) => [...new Set(ps)].sort((a, b) => a - b);
+
+// Draft view's labelled line before each top-level paragraph or heading the document breaks
+// before. A spacer to the pass, which takes its height out of the flow it measures.
+function draftMarks(doc: PMNode): { pos: number; kind: string }[] {
+  const out: { pos: number; kind: string }[] = [];
+  doc.forEach((node, pos) => {
+    if (node.type.name !== 'paragraph' && node.type.name !== 'heading') return;
+    const brk = node.attrs.breakBefore === 'page' || node.attrs.breakBefore === 'column' ? node.attrs.breakBefore : null;
+    const kind = node.attrs.sectionBreak ? (brk === 'page' ? 'section-page' : 'section') : brk;
+    if (kind) out.push({ pos, kind });
+  });
+  return out;
+}
+
+// Draft view: pageless, but the pass still runs and only reports where pages break
+// (`draftBreaks` in the plugin state), placing nothing.
+export function isDraft(view: EditorView): boolean {
+  return !!view.dom.closest('[data-view="draft"]');
 }
 
 // The live split and grid panes. A frame placed by measurement sits on each view's own
@@ -1127,6 +1155,7 @@ export const PageBreaks = Extension.create({
     let seenLayouts = new Map<string, number>();
     let cycleKept: string | null = null;
     let lastAnnounced = '';
+    let lastDraft = false;
     // Each pass measures against the spacers left by the previous pass, so a changed
     // result needs one more pass to re-measure and settle (see calculate). Bounded so
     // a layout cycle can't loop forever; reset per external change.
@@ -1143,8 +1172,13 @@ export const PageBreaks = Extension.create({
       // Counters `update` watches. The plugin's own decoration dispatches carry neither
       // FORCE_PAGE_RECALC nor a doc change, so this never self-triggers.
       state: {
-        init: () => ({ recalc: 0, answer: 0, edit: 0, remote: 0, textBlock: null }),
+        init: () => ({ recalc: 0, answer: 0, edit: 0, remote: 0, textBlock: null, draftBreaks: [], draftStarts: [] }),
         apply(tr, value) {
+          // A page start keeps to the text before it, so a line typed there stays below it.
+          const set: { breaks: number[]; starts: number[] } | undefined = tr.getMeta(DRAFT_BREAKS);
+          const map = (ps: number[]) => (tr.docChanged && ps.length ? ps.map((p) => tr.mapping.map(p, -1)) : ps);
+          const draftBreaks = set?.breaks ?? map(value.draftBreaks);
+          const draftStarts = set?.starts ?? map(value.draftStarts);
           // The spacers follow the text until the next pass: left unmapped, an edit above
           // them puts every widget one position off and the view tears them all down.
           if (tr.docChanged) {
@@ -1177,11 +1211,13 @@ export const PageBreaks = Extension.create({
           const recorded = tr.getMeta('addToHistory') !== false && root.getMeta('addToHistory') !== false;
           const edit = value.edit + (tr.docChanged && recorded ? 1 : 0);
           const remote = value.remote + (tr.docChanged && tr.getMeta(ySyncPluginKey)?.isChangeOrigin ? 1 : 0);
-          if (recalc === value.recalc && answer === value.answer && edit === value.edit && remote === value.remote) return value;
+          if (recalc === value.recalc && answer === value.answer && edit === value.edit && remote === value.remote) {
+            return draftBreaks === value.draftBreaks && draftStarts === value.draftStarts ? value : { ...value, draftBreaks, draftStarts };
+          }
           const own = tr.docChanged ? textOnlyBlock(tr) : null;
           // An appended transaction rides its root's dispatch: both must name the block.
           const appended = tr.getMeta('appendedTransaction') !== undefined;
-          return { recalc, answer, edit, remote, textBlock: appended && value.textBlock !== own ? null : own };
+          return { recalc, answer, edit, remote, textBlock: appended && value.textBlock !== own ? null : own, draftBreaks, draftStarts };
         },
       },
       props: {
@@ -2229,7 +2265,17 @@ export const PageBreaks = Extension.create({
         function layoutPass() {
           rafId = null;
           if (isUpdating || !editorView.dom.isConnected) return;
-          if (isPageless(editorView)) return suspendLayout();
+          const draft = isDraft(editorView);
+          if (isPageless(editorView) && !draft) return suspendLayout();
+          // Into or out of Draft view: the layout known is the other mode's, so this pass
+          // places (or clears) everything as found.
+          if (draft !== lastDraft) {
+            lastDraft = draft;
+            lastAnnounced = '';
+            lastPlacementsKey = '';
+            seenLayouts = new Map();
+            cycleKept = null;
+          }
           if (passesSinceInput >= MAX_PASSES_PER_INPUT) return;
           passesSinceInput++;
           isUpdating = true;
@@ -2364,6 +2410,9 @@ export const PageBreaks = Extension.create({
               return headers.get(w) ?? null;
             };
             const headersDrawn = new Map<HTMLElement, Set<number>>();
+            // Where the flow (not a break the document asks for) opens a page.
+            const pageStarts: number[] = [];
+            const allStarts: number[] = [];
             const NEXT_PAGE = new Set(['leaf-jump-to-next-page', 'atomic-push-to-next-page', 'line-split', 'split-fallback-push-whole-leaf', 'keep-with-next']);
             // Node-decoration range collapsing the trailing empty paragraph after a
             // document-final columns chain when it sits past the page content area.
@@ -2906,6 +2955,8 @@ export const PageBreaks = Extension.create({
               const applied: { at: number; height: number; docPos: number; split: boolean }[] = [];
               for (const br of breaks) {
                 if (br.docPos === null) continue;
+                if (NEXT_PAGE.has(br.reason)) pageStarts.push(br.docPos);
+                if (NEXT_PAGE.has(br.reason) || br.reason === 'forced-page-break') allStarts.push(br.docPos);
                 // A repeated header row sits in the gap, so the rows below start that
                 // much lower — the same number has to reach the shift below. A cell's alignment
                 // lead keeps its fraction: it moves only its own cell, never the flow below.
@@ -3042,7 +3093,7 @@ export const PageBreaks = Extension.create({
               }
             }
             return {
-              anchorPages, maxEffectiveBottom, sectionStartPages, blankPages, placements, collapsedTrailing,
+              anchorPages, maxEffectiveBottom, sectionStartPages, blankPages, placements, collapsedTrailing, pageStarts, allStarts,
               pageTopBlocks, topCells, sectionInsets, sectionTops, sideShifts, vShifts, tableBands, leavesDebug, placementsDebug, grid,
             };
           }
@@ -3082,7 +3133,7 @@ export const PageBreaks = Extension.create({
           const reserved = reservationFor(placed.anchorPages);
           noteReserves.set(editorView, reserved);
           const {
-            maxEffectiveBottom, sectionStartPages, blankPages, placements, collapsedTrailing,
+            maxEffectiveBottom, sectionStartPages, blankPages, placements, collapsedTrailing, pageStarts, allStarts,
             pageTopBlocks, topCells, sectionInsets, sectionTops, sideShifts, vShifts, tableBands, leavesDebug, placementsDebug,
           } = placed;
 
@@ -3109,7 +3160,8 @@ export const PageBreaks = Extension.create({
           // Skip the decoration rebuild + dispatch when placements are identical to the
           // previous pass. Most keystrokes don't change pagination, and re-dispatching
           // recreates the spacer DOM nodes (no `key` on the widgets) for no gain.
-          const placementsKey =
+          const marks = draft ? draftMarks(editorView.state.doc) : [];
+          const placementsKey = (draft ? `draft:${pageStarts.join()}:${allStarts.join()}|${marks.map((m) => `${m.pos}${m.kind}`).join()}|` : '') +
             placements.map((p) => `${p.docPos}:${p.height}:${p.row ? `${p.row.columns}${p.row.close}${p.row.open}${p.row.header?.height ?? ''}` : p.hyphen ? 'h' : p.lead ? 'l' : 'b'}${p.header ? `H${p.header.left}:${p.header.width}` : ''}`).join('|') +
             (collapsedTrailing ? `|c${collapsedTrailing.from}` : '') +
             pageTopBlocks.map((b) => `|t${b.from}`).join('') +
@@ -3141,7 +3193,22 @@ export const PageBreaks = Extension.create({
             seenLayouts.set(placementsKey, pagesFound);
             cycleKept = null;
           }
-          if (placementsChanged) {
+          if (placementsChanged && draft) {
+            // Draft view places nothing: the text stays one flow and the page starts go to
+            // the plugin state, where DraftBreakLayer draws them.
+            lastPlacementsKey = placementsKey;
+            lastPages = pagesFound;
+            decorations = marks.length ? DecorationSet.create(editorView.state.doc, marks.map((m) => spacerDeco(m.pos, () => {
+              const el = document.createElement('div');
+              el.dataset.pageBreakSpacer = 'true';
+              el.className = 'pb-draft-mark';
+              el.dataset.kind = m.kind;
+              el.setAttribute('contenteditable', 'false');
+              return el;
+            }, `draft-mark|${m.kind}`))) : DecorationSet.empty;
+            editorView.dispatch(editorView.state.tr.setMeta('addToHistory', false).setMeta(pageBreakKey, true)
+              .setMeta(DRAFT_BREAKS, { breaks: unique(pageStarts), starts: unique(allStarts) }));
+          } else if (placementsChanged) {
             lastPlacementsKey = placementsKey;
             lastPages = pagesFound;
             const doc = editorView.state.doc;
@@ -3249,7 +3316,7 @@ export const PageBreaks = Extension.create({
           // would miss a taller sibling column).
           const numPages = pagesFound;
           const targetHeight = placed.grid.bottomOf(numPages);
-          dom.style.minHeight = `${targetHeight}px`;
+          dom.style.minHeight = draft ? '' : `${targetHeight}px`;
 
           // In-cell table breaks (all values in unscaled document px relative to
           // .tiptap's top). Editor.svelte renders the mask + gap overlay from these.
@@ -3311,18 +3378,21 @@ export const PageBreaks = Extension.create({
 
           // The spacers this pass placed moved every page-placed frame's anchor; the
           // frames sit out of the flow, so re-placing them changes no measurement.
-          placePageFrames(editorView, vm.grid);
-          framesOf = { view: editorView, doc: editorView.state.doc, grid: vm.grid };
-          for (const pane of panes) {
-            if (pane.state.doc !== editorView.state.doc) continue;
-            framesCopied.set(pane, framesOf);
-            copyPageFrames(editorView, pane, vm.grid);
+          // Draft view has no page to place a frame on: it keeps its last place.
+          if (!draft) {
+            placePageFrames(editorView, vm.grid);
+            framesOf = { view: editorView, doc: editorView.state.doc, grid: vm.grid };
+            for (const pane of panes) {
+              if (pane.state.doc !== editorView.state.doc) continue;
+              framesCopied.set(pane, framesOf);
+              copyPageFrames(editorView, pane, vm.grid);
+            }
           }
 
           // A per-page restart counts within the page each anchor landed on, which only
           // this pass knows (notes.ts). Renumbering can rewrap, so it takes a pass of its
           // own — on the same budget, since a label that moves its anchor never settles.
-          const notePagesMoved = setNoteAnchorPages(placed.anchorPages);
+          const notePagesMoved = !draft && setNoteAnchorPages(placed.anchorPages);
           if (notePagesMoved && convergePasses < MAX_CONVERGE_PASSES) {
             editorView.dispatch(editorView.state.tr.setMeta(RESYNC_NOTES, true).setMeta('addToHistory', false));
           }
@@ -3354,6 +3424,8 @@ export const PageBreaks = Extension.create({
         // The caret's block reaching past its page's text area: an edit's pause would keep the
         // caret off the page for as long as the keys come (a held Enter), so it paginates now.
         function caretOverflows(): boolean {
+          // Draft view has no page for the caret to leave: its markers wait for the pause.
+          if (isPageless(editorView)) return false;
           const $head = editorView.state.selection.$head;
           if (!$head.parent.isTextblock || $head.depth === 0) return false;
           for (let d = 1; d < $head.depth; d++) {
