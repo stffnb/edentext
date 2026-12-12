@@ -7,6 +7,7 @@ import { BUILTIN_REPLACEMENTS, DEFAULT_AUTOCORRECT_LISTS, type AutoCorrectEntry,
 import { spellController } from '../../spell/controller';
 import { asianLang, documentLangs, isAsianTag, loadDocumentLanguageOther, tagForLanguage, westLang } from '../../storage/documentLanguage';
 import { ASIAN_SCRIPT_RE } from '../../utils/script';
+import { blockLangs, runLangs } from './paragraphStyle';
 
 // AutoCorrect while typing, as LibreOffice does it. Every rule is decided from the
 // block's text up to and including the character just typed, so `autoCorrectFix` is
@@ -185,8 +186,9 @@ export function autoCorrectFix(
 type LangAttrs = Record<string, unknown> | undefined;
 
 // The language a typed quote follows, as LibreOffice takes the one at the caret: the last
-// character before it picks the asian or western slot, each from the run, else the block,
-// else the document. With none before, the block's text decides, else its language.
+// character before it picks the asian or western slot, each from the run or its character
+// style, else the block or its paragraph style, else the document. With none before, the
+// block's text decides, else its language.
 export function quoteLang(before: string, after: string, run: LangAttrs, block: LangAttrs, doc: { main: string | null; west: string | null; asian: string | null }): string {
   const prev = before.slice(0, -1).trimEnd().slice(-1);
   const text = (prev || after).trim();
@@ -218,9 +220,9 @@ export const AutoCorrect = Extension.create({
             const before = typedText($from) + text;
             const langAt = () => {
               const main = tagForLanguage(spellController.getLanguage());
-              const run = (view.state.storedMarks ?? $from.marks()).find((m) => m.type.name === 'textStyle')?.attrs;
+              const run = runLangs(view.state.storedMarks ?? $from.marks());
               const after = view.state.doc.textBetween(from, $from.end(), undefined, ' ');
-              return quoteLang(before, after, run, $from.parent.attrs, { main, ...documentLangs(spellController.getLanguage(), loadDocumentLanguageOther()) });
+              return quoteLang(before, after, run, blockLangs($from.parent), { main, ...documentLangs(spellController.getLanguage(), loadDocumentLanguageOther()) });
             };
             const fix = autoCorrectFix(before, autoCorrect(), /["']/.test(text) ? langAt() : 'en', autoCorrectEntries(), autoCorrectLists());
             if (!fix) return false;

@@ -2,6 +2,7 @@ import { Extension } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import { asianLang, westLang } from '../../storage/documentLanguage';
 import { DEFAULT_STYLE, headingStyleName, resolveStyle, type ResolvedStyle, type StyleSheet } from '../../styles/styleSheet';
 import { SHEET_CHANGED } from './listMarker';
 import { shortcutKeymap } from '../shortcutKeymap';
@@ -191,10 +192,20 @@ export function charStyleText(name: string): ResolvedStyle['text'] {
   return resolveStyle(activeSheet(), name, 'character').text;
 }
 
-// The paragraph styles' languages as one string, so a check that reads them knows when
+// The languages a run is in, per slot: its own, else its character style's (null: its block's).
+export function runLangs(marks: readonly { type: { name: string }; attrs: Record<string, unknown> }[]): { lang: string | null; langAsian: string | null } {
+  const own = marks.find((m) => m.type.name === 'textStyle')?.attrs;
+  const cs = marks.find((m) => m.type.name === 'charStyle')?.attrs.name;
+  const char = typeof cs === 'string' && cs ? charStyleText(cs) : undefined;
+  const asian = (a: { lang?: unknown; langAsian?: unknown } | undefined) => (typeof a?.langAsian === 'string' && a.langAsian) || asianLang(a?.lang);
+  return { lang: westLang(own?.lang) ?? westLang(char?.lang), langAsian: asian(own) || asian(char) || null };
+}
+
+// The paragraph and character styles' languages as one string, so a check that reads them knows when
 // the sheet changed them.
 export function styleLangsKey(): string {
-  return Object.values(activeSheet().paragraph).map((st) => `${st.name}\0${st.text.lang ?? ''}\0${st.text.langAsian ?? ''}`).join('\n');
+  const s = activeSheet();
+  return [...Object.values(s.paragraph), ...Object.values(s.character)].map((st) => `${st.name}\0${st.text.lang ?? ''}\0${st.text.langAsian ?? ''}`).join('\n');
 }
 
 // The languages a block is in: its own where it names one, else its paragraph style's.
@@ -245,7 +256,8 @@ function flowPlugin(types: Set<string>, sheet: () => StyleSheet): Plugin<Decorat
       if (!f) byStyle.set(k, (f = styleFlow(s, blockStyleName(node), node.type.name === 'heading')));
       return f;
     };
-    if (!Object.values(s.paragraph).some((st) => LENT.some((k) => k in st.para) || st.text.lang || st.text.langAsian)) return DecorationSet.empty;
+    const charLangs = Object.values(s.character).some((st) => st.text.lang || st.text.langAsian);
+    if (!charLangs && !Object.values(s.paragraph).some((st) => LENT.some((k) => k in st.para) || st.text.lang || st.text.langAsian)) return DecorationSet.empty;
     const decos = blockDecorations(doc, cache, (block) => {
       const out: BlockDeco[] = [];
       const lend = (node: PMNode, from: number) => {
@@ -259,6 +271,15 @@ function flowPlugin(types: Set<string>, sheet: () => StyleSheet): Plugin<Decorat
         if (f['data-tab-stops'] && !a.tabStops) attrs['data-tab-stops'] = f['data-tab-stops'];
         if (f.lang && !a.lang && !a.langAsian) attrs.lang = f.lang;
         if (Object.keys(attrs).length) out.push({ from, to: from + node.nodeSize, attrs });
+        // A character style's language reaches its runs that name none of their own.
+        if (charLangs) node.forEach((child, offset) => {
+          const own = child.marks.find((m) => m.type.name === 'textStyle')?.attrs;
+          if (!child.isText || own?.lang || own?.langAsian) return;
+          const cs = child.marks.find((m) => m.type.name === 'charStyle')?.attrs.name;
+          const text = typeof cs === 'string' && cs ? resolveStyle(s, cs, 'character').text : undefined;
+          const tag = text?.lang || text?.langAsian;
+          if (tag && /^[A-Za-z0-9-]{1,35}$/.test(tag)) out.push({ from: from + 1 + offset, to: from + 1 + offset + child.nodeSize, attrs: { lang: tag }, inline: true });
+        });
       };
       if (types.has(block.type.name)) lend(block, 0);
       else block.descendants((node, pos) => {

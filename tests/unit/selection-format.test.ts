@@ -182,3 +182,40 @@ describe('shown run properties', () => {
     } finally { setStyleSheet(was); }
   });
 });
+
+// A character style's language is the language of its runs for every reader, not only the
+// language box: spell check, AutoCorrect's quotes, hyphenation (the DOM's `lang`); a run's
+// own language still wins over it.
+describe('a character style\'s language', () => {
+  it('reaches the spell check and the page, under a run\'s own', async () => {
+    const { setStyleSheet, styleSheet } = await import('../../src/lib/styles/sheet.svelte');
+    const { builtinStyleSheet } = await import('../../src/lib/styles/styleSheet');
+    const { spellLangAt } = await import('../../src/lib/editor/extensions/spellCheck');
+    const { codeForTag } = await import('../../src/lib/storage/documentLanguage');
+    const was = styleSheet();
+    const sheet = builtinStyleSheet();
+    sheet.character = { ...sheet.character,
+      English: { name: 'English', parent: null, next: null, para: {}, text: { lang: 'en-GB' } },
+      Japanese: { name: 'Japanese', parent: null, next: null, para: {}, text: { langAsian: 'ja-JP' } } };
+    setStyleSheet(sheet);
+    try {
+      const styled = (name: string, own?: N): N[] => [{ type: 'charStyle', attrs: { name } }, ...(own ? [{ type: 'textStyle', attrs: own }] : [])];
+      const e = makeEditor(doc(para({ lang: 'de-DE' }, run('Haus '),
+        { type: 'text', text: 'house', marks: styled('English') }, run(' '),
+        { type: 'text', text: 'Maus', marks: styled('English', { lang: 'de-DE' }) })));
+      const at = (word: string) => { let p = -1; e.state.doc.descendants((n, pos) => { if (n.text === word) p = pos; }); return p; };
+      expect(spellLangAt(e.state, at('house'))).toBe(codeForTag('en-GB'));
+      expect(spellLangAt(e.state, at('Maus'))).toBe(codeForTag('de-DE'));
+      const langOfText = (word: string) => [...e.view.dom.querySelectorAll('[lang]')].reverse().find((el) => el.textContent === word)?.getAttribute('lang');
+      expect(langOfText('house')).toBe('en-GB');
+      expect(langOfText('Maus')).toBe('de-DE');
+      e.commands.setTextSelection({ from: at('house'), to: at('house') + 5 });
+      expect(hasAsianLanguage(e.state)).toBe(false);
+      e.destroy();
+      const j = makeEditor(doc(para({}, { type: 'text', text: 'aa', marks: styled('Japanese') })));
+      j.commands.selectAll();
+      expect(hasAsianLanguage(j.state)).toBe(true);
+      j.destroy();
+    } finally { setStyleSheet(was); }
+  });
+});

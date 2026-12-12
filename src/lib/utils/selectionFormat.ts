@@ -8,7 +8,7 @@ import type { Mark, ResolvedPos } from '@tiptap/pm/model';
 import { DEFAULT_FONT_SIZE } from './fontSize';
 import { resolveStyle, type TextProps } from '../styles/styleSheet';
 import { styleSheet } from '../styles/sheet.svelte';
-import { blockLangs, blockStyleName, charStyleText } from '../editor/extensions/paragraphStyle';
+import { blockLangs, blockStyleName, runLangs } from '../editor/extensions/paragraphStyle';
 import { styleLayers } from '../editor/styleToggle';
 import { ASIAN_SCRIPT_RE } from './script';
 import { asianLang, westLang } from '../storage/documentLanguage';
@@ -164,12 +164,7 @@ export function shownDir(view: EditorView): 'ltr' | 'rtl' | '' {
 // else its block, else the document's pair. '' where the selection mixes two.
 export function uniformLanguage(state: EditorState, doc: { west: string | null; asian: string | null } = { west: null, asian: null }): string | null | '' {
   type Attrs = Record<string, unknown> | undefined;
-  // A character style's languages sit between the run's and the block's.
-  const langsOf = (marks: readonly Mark[], block: Attrs): Attrs[] => {
-    const cs = marks.find((m) => m.type.name === 'charStyle')?.attrs.name;
-    const char = typeof cs === 'string' && cs ? (charStyleText(cs) as Attrs) : undefined;
-    return [marks.find((m) => m.type.name === 'textStyle')?.attrs, char, block];
-  };
+  const langsOf = (marks: readonly Mark[], block: Attrs): Attrs[] => [runLangs(marks), block];
   const west = (src: Attrs[]) => src.map((a) => westLang(a?.lang)).find(Boolean) ?? doc.west;
   const asian = (src: Attrs[]) => src.map((a) => (a?.langAsian as string | null) || asianLang(a?.lang)).find(Boolean) || doc.asian;
   const { from, to, empty, $head } = state.selection;
@@ -188,15 +183,16 @@ export function uniformLanguage(state: EditorState, doc: { west: string | null; 
   return langs.size > 1 ? '' : langs.size ? [...langs][0] : doc.west;
 }
 
-// Whether an East Asian language is set anywhere in the selection, on a run or its block.
+// Whether an East Asian language is set anywhere in the selection, on a run, its character
+// style or its block.
 export function hasAsianLanguage(state: EditorState): boolean {
   const asian = (attrs?: Record<string, unknown>) => !!(attrs?.langAsian || asianLang(attrs?.lang));
   const { from, to, empty, $head } = state.selection;
-  if (empty) return asian((state.storedMarks ?? $head.marks()).find((m) => m.type.name === 'textStyle')?.attrs) || asian($head.parent.attrs);
+  if (empty) return asian(runLangs(state.storedMarks ?? $head.marks())) || asian($head.parent.attrs);
   let found = false;
   state.doc.nodesBetween(from, to, (node) => {
     if (found) return false;
-    found = asian(node.attrs) || node.marks.some((m) => m.type.name === 'textStyle' && asian(m.attrs));
+    found = asian(node.attrs) || (node.isText && asian(runLangs(node.marks)));
   });
   return found;
 }

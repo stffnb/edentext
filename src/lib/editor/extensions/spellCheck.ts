@@ -11,7 +11,7 @@ import { isPaginating } from './pageBreaks';
 import { highlightPlugin } from './highlights';
 import { ASIAN_SCRIPT_RE, HANGUL_WORD_RE } from '../../utils/script';
 import { detectLanguage } from '../../spell/detect.svelte';
-import { blockLangs, styleLangsKey } from './paragraphStyle';
+import { blockLangs, runLangs, styleLangsKey } from './paragraphStyle';
 
 export { changedRanges, type Range };
 // dirty: what the edits since the last check touched, in the current document's positions.
@@ -31,8 +31,8 @@ const DEBOUNCE_MS = 400;
 // exactly the highlighted range. Persian joins a word's parts with U+200C (می‌روم).
 const WORD_RE = /[\p{L}\p{M}]+(?:['’\-\u200C][\p{L}\p{M}]+)*/gu;
 
-// The dictionary a node is checked against: its run's language, else its block's, else
-// the document's (language.ts carries both as full tags). The western language checks
+// The dictionary a node is checked against: its run's language, else its character
+// style's, else its block's, else the document's (language.ts carries both as full tags). The western language checks
 // the text outside East Asian script, the asian one (`asian`) the words in Hangul.
 function codeOf(attrs: Record<string, unknown> | undefined, asian = false): DocumentLanguage | undefined {
   const tag = asian ? asianLang(attrs?.langAsian) ?? asianLang(attrs?.lang) : westLang(attrs?.lang);
@@ -40,7 +40,7 @@ function codeOf(attrs: Record<string, unknown> | undefined, asian = false): Docu
 }
 
 export function langOf(node: PmNode, blockLang: DocumentLanguage | undefined, asian = false): DocumentLanguage | undefined {
-  return codeOf(node.marks.find((m) => m.type.name === 'textStyle')?.attrs, asian) ?? blockLang;
+  return codeOf(runLangs(node.marks), asian) ?? blockLang;
 }
 
 // The block's own language, else its paragraph style's (a block with either own slot set
@@ -240,7 +240,7 @@ export const SpellCheck = Extension.create({
           // Initial pass in case the checker is already loaded at mount.
           recheckAll();
 
-          // A paragraph style's language changes the dictionary of its blocks.
+          // A paragraph or character style's language changes the dictionary of its text.
           let langs = styleLangsKey();
           return {
             update(view, prevState) {
