@@ -84,6 +84,13 @@ describe('Chinese document language', () => {
     expect(hasThesaurus('de')).toBe(true);
   });
 
+  // A region without an entry of its own checks with the language's dictionary.
+  it('reads Belgian Dutch as Dutch, with a dictionary and no thesaurus', () => {
+    expect(codeForTag('nl-BE')).toBe('nl');
+    expect(hasDictionary('nl')).toBe(true);
+    expect(hasThesaurus('nl')).toBe(false);
+  });
+
   it('counts the East Asian languages as asian, and only those', () => {
     expect(isAsianTag('zh-CN')).toBe(true);
     expect(isAsianTag('ja')).toBe(true);

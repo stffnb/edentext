@@ -39,6 +39,7 @@ export const LANGUAGES: LanguageDef[] = [
   { code: 'ru', label: 'Русский', odf: { language: 'ru', country: 'RU' } },
   { code: 'uk', label: 'Українська', odf: { language: 'uk', country: 'UA' } },
   { code: 'pl', label: 'Polski', odf: { language: 'pl', country: 'PL' } },
+  { code: 'nl', label: 'Nederlands', odf: { language: 'nl', country: 'NL' }, noThesaurus: true },
   { code: 'id', label: 'Bahasa Indonesia', odf: { language: 'id', country: 'ID' } },
   { code: 'ar', label: 'العربية', odf: { language: 'ar', country: 'SA' } },
   { code: 'ja-JP', label: '日本語', odf: { language: 'ja', country: 'JP' }, noDict: true },

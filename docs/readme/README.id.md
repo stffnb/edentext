@@ -70,8 +70,8 @@ EdenText adalah pengolah kata berbasis web yang tangguh untuk segala keperluan, 
 - **Alat peninjauan** — lacak perubahan dan utas komentar dalam balon di margin,
   membandingkan dan menggabungkan dengan file lain,
   markup yang dapat dicetak, pemeriksaan ejaan (bahasa Inggris, Jerman, Spanyol, Prancis, Italia,
-  Portugis, Yunani, Rusia, Ukraina, Polandia, Indonesia, Arab, dan Korea), sinonim (semua bahasa
-  tersebut kecuali Yunani dan Korea), pemeriksaan tata bahasa (bahasa Inggris)
+  Portugis, Yunani, Rusia, Ukraina, Polandia, Belanda, Indonesia, Arab, dan Korea), sinonim (semua bahasa
+  tersebut kecuali Yunani, Belanda, dan Korea), pemeriksaan tata bahasa (bahasa Inggris)
 - **Kolaborasi waktu nyata** — beberapa orang mengedit satu dokumen secara bersamaan melalui
   sebuah tautan: masing-masing melihat kursor yang lain, ada obrolan sesi, dan tautan hanya baca
   bagi yang cukup mengikuti saja. Terenkripsi end-to-end, sehingga server perantara tidak dapat
@@ -313,5 +313,5 @@ Document Foundation. `.docx` dan `.odt` didukung demi interoperabilitas.*
 [^1]: Ukuran transfer terkompresi: ~1,1 MB kode aplikasi, sisanya pemeriksa ejaan dengan
     kamus untuk bahasa browser serta font yang ditampilkan di halaman; kamus bahasa Yunani dan
     Ukraina menambah ~2,5 MB dan ~1,5 MB. Semua yang lain diunduh saat dibutuhkan, lalu disimpan
-    untuk penggunaan offline; seluruh font, kamus, dan tesaurus totalnya ~22 MB, atau ~31 MB
+    untuk penggunaan offline; seluruh font, kamus, dan tesaurus totalnya ~23 MB, atau ~32 MB
     dengan pemeriksaan tata bahasa Inggris.

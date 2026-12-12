@@ -70,7 +70,7 @@ EdenText to rozbudowany edytor tekstu działający w przeglądarce – do wszyst
 - **Recenzja** – śledzenie zmian i wątki komentarzy w dymkach na marginesie,
   porównywanie i łączenie z innym plikiem,
   drukowanie adiustacji, sprawdzanie pisowni (angielski, niemiecki, hiszpański, francuski, włoski, portugalski,
-  grecki, rosyjski, ukraiński, polski, indonezyjski, arabski i koreański), synonimy (wszystkie te języki oprócz greckiego i koreańskiego), sprawdzanie gramatyki
+  grecki, rosyjski, ukraiński, polski, niderlandzki, indonezyjski, arabski i koreański), synonimy (wszystkie te języki oprócz greckiego, niderlandzkiego i koreańskiego), sprawdzanie gramatyki
   (angielski)
 - **Współpraca w czasie rzeczywistym** – kilka osób edytuje jednocześnie ten sam dokument
   za pomocą linku: każdy widzi kursory pozostałych, jest czat sesji i link tylko do odczytu
@@ -309,4 +309,4 @@ Foundation. Formaty `.docx` i `.odt` są obsługiwane w celu zapewnienia interop
     słownikiem dla języka przeglądarki oraz czcionki widoczne na stronie; słowniki grecki i
     ukraiński dodają ~2,5 i ~1,5 MB. Wszystko inne jest pobierane, gdy okaże się potrzebne, i zachowywane
     do pracy offline; wszystkie czcionki, słowniki i tezaurusy razem to
-    ~22 MB, a ze sprawdzaniem gramatyki angielskiej ~31 MB.
+    ~23 MB, a ze sprawdzaniem gramatyki angielskiej ~32 MB.

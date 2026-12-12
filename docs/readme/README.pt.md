@@ -70,7 +70,7 @@ O EdenText é um processador de texto poderoso que funciona no navegador, das no
 - **Revisão** — registo de alterações e conversas de comentários em balões na margem,
   comparação e união com outro ficheiro,
   marcações imprimíveis, verificação ortográfica (inglês, alemão, espanhol, francês, italiano,
-  português, grego, russo, ucraniano, polaco, indonésio, árabe e coreano), sinónimos (os mesmos idiomas, exceto o grego e o coreano),
+  português, grego, russo, ucraniano, polaco, neerlandês, indonésio, árabe e coreano), sinónimos (os mesmos idiomas, exceto o grego, o neerlandês e o coreano),
   verificação gramatical (inglês)
 - **Colaboração em tempo real** — várias pessoas editam o mesmo documento ao mesmo tempo
   através de uma ligação: cada uma vê o cursor das outras, há um chat da sessão e uma ligação
@@ -312,5 +312,5 @@ Foundation. `.docx` e `.odt` são suportados por razões de interoperabilidade.*
     ortográfico com o dicionário do idioma do navegador e os tipos de letra da página
     apresentada. O dicionário grego acrescenta ~2,5 MB e o ucraniano ~1,5 MB. Tudo o resto
     só é transferido quando é preciso e fica guardado para uso offline; todos os tipos de
-    letra, dicionários e dicionários de sinónimos juntos ocupam ~22 MB, ou ~31 MB com a verificação
+    letra, dicionários e dicionários de sinónimos juntos ocupam ~23 MB, ou ~32 MB com a verificação
     gramatical de inglês.

@@ -204,6 +204,25 @@ describe('Polish spell-check (hunspell-asm)', () => {
   });
 });
 
+describe('Dutch spell-check (hunspell-asm)', () => {
+  let nl: Hunspell;
+  beforeAll(async () => {
+    nl = await makeChecker('nl');
+  });
+
+  // Compounds are written as one word and built by the .aff; the ij is two letters.
+  it('accepts compounds, inflected forms and diacritics', () => {
+    for (const w of ['briefhoofd', 'ziektekostenverzekering', 'geschreven', 'mooiste', 'coördinatie', 'ideeën', "pagina's", 'IJsselmeer', 'tweeëntwintig']) {
+      expect(nl.spell(w), w).toBe(true);
+    }
+  });
+
+  it('flags a genuine misspelling and suggests the correction', () => {
+    expect(nl.spell('onmiddelijk')).toBe(false);
+    expect(nl.suggest('onmiddelijk')).toContain('onmiddellijk');
+  });
+});
+
 describe('Arabic spell-check (hunspell-asm)', () => {
   let ar: Hunspell;
   beforeAll(async () => {

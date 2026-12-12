@@ -11,7 +11,7 @@ export type LtItem = { text: string; lang: string };
 // has one, since a bare `de` or `pt` skips the rules tied to a country.
 const LT_CODES: Record<string, string> = {
   en: 'en-US', 'en-GB': 'en-GB', de: 'de-DE', es: 'es', fr: 'fr', it: 'it', pt: 'pt-PT',
-  el: 'el-GR', ru: 'ru-RU', uk: 'uk-UA', pl: 'pl-PL', ar: 'ar', 'ja-JP': 'ja-JP', 'zh-CN': 'zh-CN',
+  el: 'el-GR', ru: 'ru-RU', uk: 'uk-UA', pl: 'pl-PL', nl: 'nl', ar: 'ar', 'ja-JP': 'ja-JP', 'zh-CN': 'zh-CN',
 };
 
 /** LanguageTool's code for a document language, undefined where it has no rules. */

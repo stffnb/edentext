@@ -71,7 +71,7 @@ EdenText est un traitement de texte puissant qui s’utilise dans le navigateur,
 - **Outils de révision** – suivi des modifications et fils de commentaires dans des bulles
   en marge, comparaison et fusion avec un autre fichier, marques de révision imprimables,
   vérification orthographique (anglais, allemand, espagnol, français, italien, portugais,
-  grec, russe, ukrainien, polonais, indonésien, arabe et coréen), synonymes (toutes ces langues sauf le grec et le coréen), vérification
+  grec, russe, ukrainien, polonais, néerlandais, indonésien, arabe et coréen), synonymes (toutes ces langues sauf le grec, le néerlandais et le coréen), vérification
   grammaticale (anglais)
 - **Collaboration en temps réel** – plusieurs personnes modifient le même document en même
   temps grâce à un lien : chacun voit le curseur des autres, avec une discussion de la session
@@ -326,4 +326,4 @@ Foundation. Les formats `.docx` et `.odt` sont pris en charge à des fins d’in
     polices qu’affiche une page ; les dictionnaires grec et ukrainien ajoutent ~2,5 et
     ~1,5 Mo. Tout le reste est téléchargé à la première utilisation puis conservé pour
     une utilisation hors ligne ; l’ensemble des polices, dictionnaires et dictionnaires des
-    synonymes pèse ~22 Mo, ou ~31 Mo avec la vérification grammaticale anglaise.
+    synonymes pèse ~23 Mo, ou ~32 Mo avec la vérification grammaticale anglaise.

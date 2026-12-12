@@ -69,8 +69,8 @@ EdenText è un elaboratore di testi potente che funziona nel browser, adatto a t
   citazioni e bibliografia, indice analitico, formule (LaTeX)
 - **Strumenti di revisione**: revisioni e commenti con risposte nelle aree commenti a margine,
   confronto e unione con un altro file, stampa delle revisioni, controllo ortografico
-  (inglese, tedesco, spagnolo, francese, italiano, portoghese, greco, russo, ucraino, polacco, indonesiano, arabo e coreano),
-  sinonimi (in tutte queste lingue tranne il greco e il coreano), controllo grammaticale (inglese)
+  (inglese, tedesco, spagnolo, francese, italiano, portoghese, greco, russo, ucraino, polacco, olandese, indonesiano, arabo e coreano),
+  sinonimi (in tutte queste lingue tranne il greco, l'olandese e il coreano), controllo grammaticale (inglese)
 - **Collaborazione in tempo reale**: più persone modificano insieme lo stesso documento
   tramite un link: ciascuno vede il cursore degli altri, c'è una chat della sessione e un link
   in sola lettura per chi deve solo seguire. Crittografia end-to-end, quindi il server
@@ -308,5 +308,5 @@ Foundation. I formati `.docx` e `.odt` sono supportati per garantire l'interoper
     correttore ortografico con il dizionario per la lingua del browser e i caratteri
     usati nella pagina; i dizionari greco e ucraino aggiungono circa 2,5 e 1,5 MB.
     Tutto il resto viene scaricato e conservato per l'uso offline la prima volta che
-    serve; tutti i caratteri, i dizionari e i thesauri insieme occupano circa 22 MB,
-    o circa 31 MB con il controllo grammaticale per l'inglese.
+    serve; tutti i caratteri, i dizionari e i thesauri insieme occupano circa 23 MB,
+    o circa 32 MB con il controllo grammaticale per l'inglese.
