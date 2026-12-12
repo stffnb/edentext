@@ -62,7 +62,7 @@
   import RestrictEditingDialog from './lib/components/RestrictEditingDialog.svelte';
   import { DEFAULT_NOTE_SETTINGS, type NoteSettings } from './lib/storage/noteSettings';
   import { mergeStoredSheet, setFontClasses, visibleStyles, type StyleFamily, type StyleSheet } from './lib/styles/styleSheet';
-  import { applySetup, mergeSection, sectionCount, setupOf, withSection, withSectionProps, type DocSetup, type FirstSection } from './lib/components/sectionSetup';
+  import { applySetup, applySetupSpan, mergeSection, sectionCount, setupOf, withSection, withSectionProps, type DocSetup, type FirstSection } from './lib/components/sectionSetup';
   import { pageSetup } from './lib/components/pageSetupScope.svelte';
   import { loadHfDoc, saveHfDoc, hfIsEmpty, spreadMargins, HF_ZONE_KEYS, EMPTY_HF_SET, loadExtraHfSections, saveExtraHfSections, linkZones, type HfDoc, type HfZone, type HfSet, type HfZoneKey, type HfDistances } from './lib/storage/headerFooter';
   import { loadDocName, saveDocName, loadDocFormat, saveDocFormat, stripOdtExtension, docNameOfFile, sanitizeNameForFile, deriveFilename, filenameFor, loadDocProtected, saveDocProtected, loadDocFile, saveDocFile, type DocumentFormat } from './lib/storage/documentName';
@@ -460,8 +460,9 @@
   // A distance field hands over both values; only the one that changed is the change.
   const changedDistances = (v: HfDistances): Partial<HfDistances> =>
     Object.fromEntries((['header', 'footer'] as const).filter((k) => v[k] !== pageSetup.shown.distances[k]).map((k) => [k, v[k]]));
-  pageSetup.apply = (patch) => {
-    const out = applySetup(extraHfSections, docSetup, pageSetup.section, pageSetup.count, pageSetup.scope, patch);
+  pageSetup.apply = (patch, span) => {
+    const out = span ? applySetupSpan(extraHfSections, docSetup, span[0], span[1], pageSetup.count, patch)
+      : applySetup(extraHfSections, docSetup, pageSetup.section, pageSetup.count, pageSetup.scope, patch);
     extraHfSections = out.sections;
     if (patch.margins) layout.pageMargins = out.doc.margins;
     if (patch.distances) layout.hfDistances = out.doc.distances;

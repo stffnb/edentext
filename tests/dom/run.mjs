@@ -897,6 +897,26 @@ try {
   await page.keyboard.press('Escape');
   check(rulers.join(' ') === '3|4 2|2 3|4',
     `the ruler takes the caret's page and section margins: landscape, portrait, a landscape page's header (${rulers.join(' ')} cm)`);
+  // A ruler drag changes the caret's section alone, whatever the page setup scope; one undo.
+  {
+    await caretIn('landscape');
+    const tops = () => page.evaluate(() => [JSON.parse(localStorage.getItem('edentext-page-margins')).top,
+      JSON.parse(localStorage.getItem('edentext-hf-sections'))[0].margins.top]);
+    const handle = page.locator('.vruler .handle').first();
+    await handle.scrollIntoViewIfNeeded();
+    const h = await handle.boundingBox();
+    await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2 + 96 / 2.54, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForTimeout(1200);
+    const dragged = await tops();
+    await page.evaluate(() => document.querySelector('.tiptap').editor.commands.undo());
+    await page.waitForTimeout(800);
+    const undone = await tops();
+    check(dragged.join() === '2,3' && undone.join() === '2,2',
+      `a ruler drag in section 2 leaves section 1's margins, one undo puts it back (top ${dragged.join('|')} → ${undone.join('|')} cm)`);
+  }
   await page.evaluate(() => ['edentext-footer', 'edentext-hf-sections', 'edentext-page-margins'].forEach((k) => localStorage.removeItem(k)));
 
   // The vertical ruler spans the caret's page at any zoom and shows its header's band;

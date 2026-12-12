@@ -6,7 +6,7 @@ import { buildDocx } from '../../src/lib/export/docx';
 import { importOdt } from '../../src/lib/import/odt';
 import { importDocx } from '../../src/lib/import/docx';
 import { EMPTY_HF_SET, type HfSet } from '../../src/lib/storage/headerFooter';
-import { applySetup, pinForFirst, setupOf, type DocSetup } from '../../src/lib/components/sectionSetup';
+import { applySetup, applySetupSpan, pinForFirst, setupOf, type DocSetup } from '../../src/lib/components/sectionSetup';
 
 type N = any;
 
@@ -45,6 +45,17 @@ describe('page setup scope', () => {
     expect(s.map((x) => x.margins.top)).toEqual([3, 3]);
     expect(s.map((x) => x.margins.left)).toEqual([2, 4]);
     expect(s.map((x) => x.differentOddEven)).toEqual([true, true]);
+  });
+
+  it('a ruler drag changes the sections it spans alone; one section stays the document', () => {
+    const second = applySetupSpan([], base, 1, 1, 2, { margins: { left: 5 } });
+    expect(shown(second.sections, second.doc, 2).map((s) => s.margins.left)).toEqual([2, 5]);
+    const first = applySetupSpan(second.sections, second.doc, 0, 0, 2, { margins: { top: 3 } });
+    expect(shown(first.sections, first.doc, 2).map((s) => s.margins.top)).toEqual([3, 2]);
+    const both = applySetupSpan([], base, 0, 2, 3, { margins: { right: 1 } });
+    expect(shown(both.sections, both.doc, 3).map((s) => s.margins.right)).toEqual([1, 1, 1]);
+    const single = applySetupSpan([], base, 0, 0, 1, { margins: { left: 4 } });
+    expect([single.sections, single.doc.margins.left]).toEqual([[], 4]);
   });
 
   it('a section created by the change shows the first-page setting the document had', () => {

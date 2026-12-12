@@ -77,6 +77,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   import { outlineViewKey, setOutlineView } from '../editor/extensions/outlineView';
   import { DEFAULT_HF_DISTANCES, HF_ZONE_KEYS, NO_HF_FRAMES, hfIsEmpty, hfUsesChapterField, type HfSetFrames, type HfDoc, type HfZone, type HfDistances, type HfSet, type HfZoneKey, type PageZones } from '../storage/headerFooter';
   import { pageStartBlock, type PageBox } from '../utils/pageStrip';
+  import { sectionAtPos } from '../utils/sectionOpener';
   import { FORCE_PAGE_RECALC, PAGE_GAP, pageBreakKey, pageOfElement, readVerticalMargins, topInEditor, type TableBreakBand } from '../editor/extensions/pageBreaks';
   import { SHEET_CHANGED } from '../editor/extensions/listMarker';
   import { HIDDEN_SHOWN } from '../editor/extensions/hiddenText';
@@ -509,9 +510,9 @@ import type { PageVAlign } from '../storage/pageVAlign';
     const bands = hfLayers[0]?.rulerBands(rulerPage) ?? { header: null, footer: null };
     return { top: box.top, left: box.left, width: box.width, height: box.height, margins: rulerGeometry.margins, ...bands, editing: hfActive };
   });
-  // A margin dragged on either ruler goes where the page setup fields' scope sends it (the
-  // cursor's section, or every one); a section's own first-page margins take it alone on
-  // that page. A mirrored even page shows its sides swapped, so its left edge is the right.
+  // A margin dragged on either ruler changes the cursor's section (or the selection's)
+  // whatever the page setup fields' scope; a section's own first-page margins take it
+  // alone on that page. A mirrored even page shows its sides swapped, so its left edge is the right.
   function setRulerMargin(shown: keyof Omit<PageMargins, 'mirrored'>, cm: number): void {
     const m = marginsAt(rulerPage);
     const edge = m.mirrored && leftPageAt(rulerPage) && (shown === 'left' || shown === 'right')
@@ -523,7 +524,10 @@ import type { PageVAlign } from '../storage/pageVAlign';
       extraHfSections = withSectionProps(extraHfSections, i, { marginsFirst: { ...s.marginsFirst, [edge]: cm } });
       return;
     }
-    pageSetup.apply({ margins: { [edge]: cm } });
+    // The cursor's section, or the sections the selection spans; never the whole document.
+    const sel = editor?.state.selection;
+    const span: [number, number] = hfActive || !sel ? [i, i] : [sectionAtPos(sel.$from.doc, sel.from), sectionAtPos(sel.$from.doc, sel.to)];
+    pageSetup.apply({ margins: { [edge]: cm } }, span);
   }
 
   // The names the formatting marks give a break (editor.css), in the UI language.

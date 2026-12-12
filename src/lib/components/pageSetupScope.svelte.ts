@@ -6,7 +6,9 @@ import type { DocSetup, SetupPatch, SetupScope } from './sectionSetup';
 // cursor's, or the edited header's or footer's), what its pages show, and whether a change
 // goes to it alone. `App.svelte` keeps it current and applies the changes.
 export const pageSetup = $state<{
-  scope: SetupScope; section: number; count: number; shown: DocSetup; apply: (patch: SetupPatch) => void;
+  scope: SetupScope; section: number; count: number; shown: DocSetup;
+  // `span`: these sections alone, whatever the scope (a ruler drag).
+  apply: (patch: SetupPatch, span?: [number, number]) => void;
 }>({
   scope: 'document', section: 0, count: 1,
   shown: { margins: DEFAULT_MARGINS, distances: DEFAULT_HF_DISTANCES, differentFirstPage: false, differentOddEven: false },

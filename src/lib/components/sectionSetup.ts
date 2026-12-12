@@ -179,6 +179,14 @@ export function applySetup(sections: HfSet[], doc: DocSetup, section: number, co
   return { sections: all.map((s) => patchSet(s, doc, keep, true)), doc: nextDoc };
 }
 
+/** Applies a page setup change to sections `from` to `to` alone, whatever the scope: a
+ *  ruler drag changes the sections the selection spans, never the rest. */
+export function applySetupSpan(sections: HfSet[], doc: DocSetup, from: number, to: number, count: number, patch: SetupPatch): { sections: HfSet[]; doc: DocSetup } {
+  let out = { sections, doc };
+  for (let i = from; i <= to; i++) out = applySetup(out.sections, out.doc, i, count, 'section', patch);
+  return out;
+}
+
 /** How a section begins: on the same page, the next one, or the next right or left one. */
 export type SectionStart = 'continuous' | 'nextPage' | 'odd' | 'even';
 
