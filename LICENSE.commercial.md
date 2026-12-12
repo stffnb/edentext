@@ -66,7 +66,7 @@ matter for a proprietary distribution:
 Commercial licenses (including subscription terms for organisations) are granted
 by the copyright holder on request.
 
-**Contact:** Steffen Becker — stffn.becker@gmail.com
+**Contact:** Steffen Becker — licensing@edentext.app
 
 > _This document describes the availability of a commercial license; it is not
 > itself the commercial license contract. The actual terms, pricing, and

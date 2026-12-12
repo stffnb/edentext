@@ -1,7 +1,7 @@
 # Contributor License Agreement (CLA)
 
 **Project:** EdenText
-**Maintainer / Licensor:** Steffen Becker &lt;stffn.becker@gmail.com&gt; (the "Maintainer")
+**Maintainer / Licensor:** Steffen Becker &lt;licensing@edentext.app&gt; (the "Maintainer")
 
 By submitting a Contribution to this project (for example, via a pull request,
 patch, or commit), You agree to the following terms for any past and future
