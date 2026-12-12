@@ -36,7 +36,10 @@ text's own left edge, and `ReviewMarginLayer` gets one page box as tall as the t
 (`flatBox`), so balloons stack beside it. The vertical ruler is hidden; the horizontal one
 stays in draft and outline view, where the page's width and margins hold. The sheet's height is
 read from the paper itself (a `ResizeObserver` in pageless mode) instead of the pass's
-`docHeight`. The page grid (Multiple Pages) is off while pageless; the split view works.
+`docHeight`, and is at least as tall as the scroller less its padding (`pagelessFill`,
+`--pageless-min-height`), so a short text sits on a white sheet reaching the window's foot. The
+pageless rules in `editor.css` reach the body's `.tiptap` only (`.tiptap-host > .tiptap`): the
+header/footer zones are `.tiptap`s too and are still measured while the pages are away. The page grid (Multiple Pages) is off while pageless; the split view works.
 
 ## Web view
 

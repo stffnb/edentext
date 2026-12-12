@@ -1330,6 +1330,26 @@ import type { PageVAlign } from '../storage/pageVAlign';
   let hRuler = $derived(showRuler && !!scaledWidth && viewMode !== 'web');
   // Each pane scroller's width: the page labels may reach as far right as it does.
   let paneWidths = $state<number[]>([]);
+  let paneHeights = $state<number[]>([]);
+  // Without pages each pane's sheet reaches at least the scroller's bottom padding, so a
+  // short text sits on a full white sheet (document px, under the zoom).
+  let pagelessFill = $state<number[]>([]);
+  $effect(() => {
+    const heights = [...paneHeights];
+    const z = appliedZoom / 100;
+    void hRuler;
+    void viewMode;
+    if (!pageless) return;
+    untrack(() => {
+      pagelessFill = heights.map((h, i) => {
+        const scroller = scrollers[i];
+        const scaler = papers[i]?.parentElement;
+        if (!scroller || !scaler || !h) return 0;
+        const pad = parseFloat(getComputedStyle(scroller).paddingBottom) || 0;
+        return Math.max(0, Math.floor((h - scaler.offsetTop - pad) / z));
+      });
+    });
+  });
   // Web view's sheet: the scroller's width less its padding and the balloons, at 100%.
   let webWidth = $derived(Math.max(320, Math.floor(((paneWidths[0] ?? 0) - 32) * 100 / appliedZoom - reviewArea)));
   // A new web width re-breaks the lines, so the tab stops measure again (tabStops.ts runs
@@ -2260,6 +2280,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   style:flex={splitView && i === 0 ? `0 0 ${splitRatio}%` : '1'}
   bind:this={scrollers[i]}
   bind:clientWidth={paneWidths[i]}
+  bind:clientHeight={paneHeights[i]}
   use:paneEvents={i}
   onwheel={(e) => onWheel(e, i)}
   oncontextmenu={(e) => openContextMenu(e, i)}
@@ -2293,7 +2314,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
 {/snippet}
 
 {#snippet paper(i: number, offsetTop: number, offsetLeft: number)}
-    <div bind:this={papers[i]} class="paper" data-hide-deletions={markup.hideDeletions ? '' : null} data-hide-insertions={markup.hideInsertions ? '' : null} data-plain-markup={markup.plainRevisions ? '' : null} data-hide-comments={markup.comments ? null : ''} style:position={offsetTop || offsetLeft ? 'absolute' : null} data-spacing-model={spacingModel} data-line-grid={lineGrid.on ? '' : null} data-balance-spaces={balanceSpaces ? '' : null} data-justify-shrink={justifyShrink ? '' : null} data-justify-breaks={justifyBeforeBreak ? '' : null} style:--grid-pitch={lineGrid.on ? `${lineGrid.pitchPt}pt` : null} class:show-formatting-marks={showFormattingMarks} class:field-shading={showFieldShading} class:hf-editing={hfActive} class:settling data-pageless={pageless ? '' : null} data-view={pageless ? viewMode : null} data-focus-dim={focusDim ? '' : null} style:--web-width={viewMode === 'web' ? `${webWidth}px` : null} style:--font-asian={asianDefaultFont} style:--bold-weight={asianFauxBold ? 400 : null} style:--bold-stroke={asianFauxBold ? '0.025em' : null} style="transform: {offsetTop || offsetLeft ? `translate(${offsetLeft}px, ${offsetTop}px) ` : ''}scale({appliedZoom / 100});{pageDecor.background ? ` --color-page-bg: ${pageDecor.background};` : ''}">
+    <div bind:this={papers[i]} class="paper" data-hide-deletions={markup.hideDeletions ? '' : null} data-hide-insertions={markup.hideInsertions ? '' : null} data-plain-markup={markup.plainRevisions ? '' : null} data-hide-comments={markup.comments ? null : ''} style:position={offsetTop || offsetLeft ? 'absolute' : null} data-spacing-model={spacingModel} data-line-grid={lineGrid.on ? '' : null} data-balance-spaces={balanceSpaces ? '' : null} data-justify-shrink={justifyShrink ? '' : null} data-justify-breaks={justifyBeforeBreak ? '' : null} style:--grid-pitch={lineGrid.on ? `${lineGrid.pitchPt}pt` : null} class:show-formatting-marks={showFormattingMarks} class:field-shading={showFieldShading} class:hf-editing={hfActive} class:settling data-pageless={pageless ? '' : null} data-view={pageless ? viewMode : null} data-focus-dim={focusDim ? '' : null} style:--web-width={viewMode === 'web' ? `${webWidth}px` : null} style:--pageless-min-height={pageless && pagelessFill[i] ? `${pagelessFill[i]}px` : null} style:--font-asian={asianDefaultFont} style:--bold-weight={asianFauxBold ? 400 : null} style:--bold-stroke={asianFauxBold ? '0.025em' : null} style="transform: {offsetTop || offsetLeft ? `translate(${offsetLeft}px, ${offsetTop}px) ` : ''}scale({appliedZoom / 100});{pageDecor.background ? ` --color-page-bg: ${pageDecor.background};` : ''}">
       <!-- Dedicated mount point that TipTap fully owns — keeping it free of Svelte
            content avoids Svelte and ProseMirror fighting over the same parent's DOM. -->
       <div bind:this={hosts[i]} class="tiptap-host" data-split-pane={i > 0 ? '' : null} use:pageDir={pageRtl} lang={documentLanguage === NO_LANGUAGE ? null : documentLanguage} style:hyphens={hyphenate ? 'auto' : null}></div>
