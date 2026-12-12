@@ -30,7 +30,7 @@
   // The document's language where it has data, else the one the app is speaking.
   function startLanguage(): DocumentLanguage {
     const pick = (code: string) => (hasThesaurus(code) ? findLanguage(code)?.code : undefined);
-    return pick(spellController.getLanguage()) ?? pick(locale()) ?? THESAURUS_LANGUAGES[0].code;
+    return pick(spellController.getLanguage()) ?? pick(locale()) ?? 'en';
   }
 
   $effect(() => {

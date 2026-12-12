@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <a href="../../README.md">English</a> · <a href="README.de.md">Deutsch</a> · <b>Español</b> · <a href="README.fr.md">Français</a> · <a href="README.it.md">Italiano</a> · <a href="README.pt.md">Português</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.el.md">Ελληνικά</a> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a> · <a href="README.pl.md">Polski</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.ar.md">العربية</a> · <a href="README.fa.md">فارسی</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a>
+  <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.de.md">Deutsch</a> · <a href="../../README.md">English</a> · <b>Español</b> · <a href="README.fr.md">Français</a> · <a href="README.it.md">Italiano</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.pl.md">Polski</a> · <a href="README.pt.md">Português</a> · <a href="README.el.md">Ελληνικά</a> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a> · <a href="README.ar.md">العربية</a> · <a href="README.fa.md">فارسی</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a>
 </p>
 
 <picture>
@@ -33,7 +33,7 @@
 
 ---
 
-EdenText es un potente procesador de textos que funciona en el navegador y sirve para todo: desde notas rápidas hasta libros completos. Sin servidor ni cuenta: todo se procesa en local y tus documentos nunca salen de tu equipo. Basta con abrir el enlace, o instalar EdenText como app y usarlo sin conexión. En la mayoría de los idiomas, la primera descarga ocupa unos 2 MB; los diccionarios y los tipos de letra se cargan cuando hacen falta[^1]. La interfaz está disponible en inglés, alemán, español, francés, italiano, portugués, neerlandés, griego, ruso, ucraniano, polaco, indonesio, árabe, persa, japonés, coreano y chino (simplificado y tradicional).
+EdenText es un potente procesador de textos que funciona en el navegador y sirve para todo: desde notas rápidas hasta libros completos. Sin servidor ni cuenta: todo se procesa en local y tus documentos nunca salen de tu equipo. Basta con abrir el enlace, o instalar EdenText como app y usarlo sin conexión. En la mayoría de los idiomas, la primera descarga ocupa unos 2 MB; los diccionarios y los tipos de letra se cargan cuando hacen falta[^1]. La interfaz está disponible en indonesio, alemán, inglés, español, francés, italiano, neerlandés, polaco, portugués, griego, ruso, ucraniano, árabe, persa, japonés, coreano y chino (simplificado y tradicional).
 
 > [!NOTE]
 > EdenText todavía está en **beta** y en pleno desarrollo. Las pruebas y las
@@ -69,8 +69,8 @@ EdenText es un potente procesador de textos que funciona en el navegador y sirve
 - **Todo lo que necesita una tesis**: tabla de contenido, leyendas, referencias cruzadas,
   citas y bibliografía, índice alfabético, fórmulas (LaTeX)
 - **Herramientas de revisión**: control de cambios e hilos de comentarios en globos al
-  margen, comparación y combinación con otro archivo, marcas imprimibles, corrector ortográfico (inglés, alemán, español, francés, italiano,
-  portugués, griego, ruso, ucraniano, polaco, neerlandés, indonesio, árabe, persa y coreano), sinónimos (los mismos idiomas salvo el griego, el neerlandés, el persa y el coreano), corrector
+  margen, comparación y combinación con otro archivo, marcas imprimibles, corrector ortográfico (indonesio, alemán, inglés, español, francés,
+  italiano, neerlandés, polaco, portugués, griego, ruso, ucraniano, árabe, persa y coreano), sinónimos (los mismos idiomas salvo el neerlandés, el griego, el persa y el coreano), corrector
   gramatical (inglés)
 - **Colaboración en tiempo real**: varias personas editan a la vez el mismo documento a
   través de un enlace: cada una ve el cursor de las demás, hay un chat de la sesión y un enlace

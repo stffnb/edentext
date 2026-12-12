@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <a href="../../README.md">English</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.it.md">Italiano</a> · <a href="README.pt.md">Português</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.el.md">Ελληνικά</a> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a> · <a href="README.pl.md">Polski</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.ar.md">العربية</a> · <a href="README.fa.md">فارسی</a> · <a href="README.ja.md">日本語</a> · <b>한국어</b> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a>
+  <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.de.md">Deutsch</a> · <a href="../../README.md">English</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.it.md">Italiano</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.pl.md">Polski</a> · <a href="README.pt.md">Português</a> · <a href="README.el.md">Ελληνικά</a> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a> · <a href="README.ar.md">العربية</a> · <a href="README.fa.md">فارسی</a> · <a href="README.ja.md">日本語</a> · <b>한국어</b> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a>
 </p>
 
 <picture>
@@ -33,7 +33,7 @@
 
 ---
 
-EdenText는 간단한 메모부터 책 한 권 분량의 원고까지 쓸 수 있는 강력한 웹 기반 워드 프로세서입니다. 서버도 계정도 필요 없습니다. 모든 처리가 로컬에서 이루어지므로 문서가 컴퓨터 밖으로 나가지 않습니다. 링크를 열어 바로 쓰거나, 앱으로 설치해 오프라인에서도 작업할 수 있습니다. 대부분의 언어에서 처음 내려받는 용량은 약 2 MB이며, 사전과 글꼴은 필요할 때 불러옵니다[^1]. 인터페이스는 영어, 독일어, 스페인어, 프랑스어, 이탈리아어, 포르투갈어, 네덜란드어, 그리스어, 러시아어, 우크라이나어, 폴란드어, 인도네시아어, 아랍어, 페르시아어, 일본어, 한국어, 중국어(간체·번체)를 지원합니다.
+EdenText는 간단한 메모부터 책 한 권 분량의 원고까지 쓸 수 있는 강력한 웹 기반 워드 프로세서입니다. 서버도 계정도 필요 없습니다. 모든 처리가 로컬에서 이루어지므로 문서가 컴퓨터 밖으로 나가지 않습니다. 링크를 열어 바로 쓰거나, 앱으로 설치해 오프라인에서도 작업할 수 있습니다. 대부분의 언어에서 처음 내려받는 용량은 약 2 MB이며, 사전과 글꼴은 필요할 때 불러옵니다[^1]. 인터페이스는 인도네시아어, 독일어, 영어, 스페인어, 프랑스어, 이탈리아어, 네덜란드어, 폴란드어, 포르투갈어, 그리스어, 러시아어, 우크라이나어, 아랍어, 페르시아어, 일본어, 한국어, 중국어(간체·번체)를 지원합니다.
 
 > [!NOTE]
 > EdenText는 아직 **베타** 단계이며 활발히 개발되고 있습니다. 테스트와 라운드트립
@@ -65,8 +65,8 @@ EdenText는 간단한 메모부터 책 한 권 분량의 원고까지 쓸 수 �
 - **논문에 필요한 모든 것** — 목차, 캡션, 상호 참조, 인용 및 참고 문헌, 색인,
   수식(LaTeX)
 - **검토 도구** — 변경 내용 추적, 여백 풍선에 표시되는 스레드형 메모, 다른 파일과의 비교 및 병합,
-  변경 내용 인쇄, 맞춤법 검사(영어, 독일어, 스페인어, 프랑스어, 이탈리아어, 포르투갈어,
-  그리스어, 러시아어, 우크라이나어, 폴란드어, 네덜란드어, 인도네시아어, 아랍어, 페르시아어, 한국어), 동의어(그리스어, 네덜란드어, 페르시아어, 한국어를 제외한 위 언어), 문법 검사
+  변경 내용 인쇄, 맞춤법 검사(인도네시아어, 독일어, 영어, 스페인어, 프랑스어, 이탈리아어,
+  네덜란드어, 폴란드어, 포르투갈어, 그리스어, 러시아어, 우크라이나어, 아랍어, 페르시아어, 한국어), 동의어(네덜란드어, 그리스어, 페르시아어, 한국어를 제외한 위 언어), 문법 검사
   (영어)
 - **실시간 공동 작업** — 링크 하나로 여러 사람이 같은 문서를 동시에 편집합니다. 서로의 커서가
   보이고, 세션 채팅이 있으며, 지켜보기만 할 사람에게는 읽기 전용 링크를 줄 수 있습니다.

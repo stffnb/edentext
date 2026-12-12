@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <a href="../../README.md">English</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.it.md">Italiano</a> · <a href="README.pt.md">Português</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.el.md">Ελληνικά</a> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a> · <b>Polski</b> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.ar.md">العربية</a> · <a href="README.fa.md">فارسی</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a>
+  <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.de.md">Deutsch</a> · <a href="../../README.md">English</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.it.md">Italiano</a> · <a href="README.nl.md">Nederlands</a> · <b>Polski</b> · <a href="README.pt.md">Português</a> · <a href="README.el.md">Ελληνικά</a> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a> · <a href="README.ar.md">العربية</a> · <a href="README.fa.md">فارسی</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a>
 </p>
 
 <picture>
@@ -33,7 +33,7 @@
 
 ---
 
-EdenText to rozbudowany edytor tekstu działający w przeglądarce – do wszystkiego, od krótkiej notatki po całą książkę. Bez serwera i bez konta: wszystko jest przetwarzane lokalnie, a dokumenty nigdy nie opuszczają komputera. Wystarczy otworzyć link albo zainstalować EdenText jako aplikację i pracować offline. Dla większości języków pierwsze pobieranie to około 2 MB; słowniki i czcionki są wczytywane dopiero wtedy, gdy są potrzebne[^1]. Interfejs jest dostępny w językach: angielskim, niemieckim, hiszpańskim, francuskim, włoskim, portugalskim, niderlandzkim, greckim, rosyjskim, ukraińskim, polskim, indonezyjskim, arabskim, perskim, japońskim, koreańskim i chińskim (uproszczonym i tradycyjnym).
+EdenText to rozbudowany edytor tekstu działający w przeglądarce – do wszystkiego, od krótkiej notatki po całą książkę. Bez serwera i bez konta: wszystko jest przetwarzane lokalnie, a dokumenty nigdy nie opuszczają komputera. Wystarczy otworzyć link albo zainstalować EdenText jako aplikację i pracować offline. Dla większości języków pierwsze pobieranie to około 2 MB; słowniki i czcionki są wczytywane dopiero wtedy, gdy są potrzebne[^1]. Interfejs jest dostępny w językach: indonezyjskim, niemieckim, angielskim, hiszpańskim, francuskim, włoskim, niderlandzkim, polskim, portugalskim, greckim, rosyjskim, ukraińskim, arabskim, perskim, japońskim, koreańskim i chińskim (uproszczonym i tradycyjnym).
 
 > [!NOTE]
 > EdenText jest wciąż w fazie **beta** i jest aktywnie rozwijany. Testy i kontrole
@@ -69,8 +69,8 @@ EdenText to rozbudowany edytor tekstu działający w przeglądarce – do wszyst
   cytaty i bibliografia, indeks alfabetyczny, równania (LaTeX)
 - **Recenzja** – śledzenie zmian i wątki komentarzy w dymkach na marginesie,
   porównywanie i łączenie z innym plikiem,
-  drukowanie adiustacji, sprawdzanie pisowni (angielski, niemiecki, hiszpański, francuski, włoski, portugalski,
-  grecki, rosyjski, ukraiński, polski, niderlandzki, indonezyjski, arabski, perski i koreański), synonimy (wszystkie te języki oprócz greckiego, niderlandzkiego, perskiego i koreańskiego), sprawdzanie gramatyki
+  drukowanie adiustacji, sprawdzanie pisowni (indonezyjski, niemiecki, angielski, hiszpański, francuski, włoski,
+  niderlandzki, polski, portugalski, grecki, rosyjski, ukraiński, arabski, perski i koreański), synonimy (wszystkie te języki oprócz niderlandzkiego, greckiego, perskiego i koreańskiego), sprawdzanie gramatyki
   (angielski)
 - **Współpraca w czasie rzeczywistym** – kilka osób edytuje jednocześnie ten sam dokument
   za pomocą linku: każdy widzi kursory pozostałych, jest czat sesji i link tylko do odczytu

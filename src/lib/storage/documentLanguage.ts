@@ -27,20 +27,22 @@ export interface LanguageDef {
 // by dropping a folder in public/dictionaries/<code>/ and appending an entry here; a
 // `noDict` entry names its language for the file without checking it. A code has to be a valid
 // BCP-47 tag: it reaches Intl as the number locale, which throws on anything else.
+// Ordered as the pickers show them: labels in Latin script by alphabet, then the other scripts;
+// of one language's regions the default comes first.
 export const LANGUAGES: LanguageDef[] = [
+  { code: 'id', label: 'Bahasa Indonesia', odf: { language: 'id', country: 'ID' } },
+  { code: 'de', label: 'Deutsch', odf: { language: 'de', country: 'DE' } },
   { code: 'en', label: 'English (US)', odf: { language: 'en', country: 'US' }, grammar: true },
   { code: 'en-GB', label: 'English (UK)', odf: { language: 'en', country: 'GB' }, grammar: true },
-  { code: 'de', label: 'Deutsch', odf: { language: 'de', country: 'DE' } },
   { code: 'es', label: 'Español (España)', odf: { language: 'es', country: 'ES' } },
   { code: 'fr', label: 'Français', odf: { language: 'fr', country: 'FR' } },
   { code: 'it', label: 'Italiano', odf: { language: 'it', country: 'IT' } },
+  { code: 'nl', label: 'Nederlands', odf: { language: 'nl', country: 'NL' }, noThesaurus: true },
+  { code: 'pl', label: 'Polski', odf: { language: 'pl', country: 'PL' } },
   { code: 'pt', label: 'Português (Portugal)', odf: { language: 'pt', country: 'PT' } },
   { code: 'el', label: 'Ελληνικά', odf: { language: 'el', country: 'GR' } },
   { code: 'ru', label: 'Русский', odf: { language: 'ru', country: 'RU' } },
   { code: 'uk', label: 'Українська', odf: { language: 'uk', country: 'UA' } },
-  { code: 'pl', label: 'Polski', odf: { language: 'pl', country: 'PL' } },
-  { code: 'nl', label: 'Nederlands', odf: { language: 'nl', country: 'NL' }, noThesaurus: true },
-  { code: 'id', label: 'Bahasa Indonesia', odf: { language: 'id', country: 'ID' } },
   { code: 'ar', label: 'العربية', odf: { language: 'ar', country: 'SA' } },
   { code: 'fa', label: 'فارسی', odf: { language: 'fa', country: 'IR' }, noThesaurus: true },
   { code: 'ja-JP', label: '日本語', odf: { language: 'ja', country: 'JP' }, noDict: true },

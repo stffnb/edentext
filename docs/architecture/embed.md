@@ -104,7 +104,7 @@ gets them without further setup.
 |---|---|
 | `url` | the EdenText instance (constructor only); by default the one serving `embed.js`, `/edentext/` in `@edentext/embed` |
 | `user` | the name on comments and recorded changes |
-| `locale` | a UI language: `en`, `de`, `es`, `fr`, `it`, `pt`, `nl`, `el`, `ru`, `uk`, `pl`, `id`, `ar`, `fa`, `ja`, `ko`, `zh-Hans` or `zh-Hant` |
+| `locale` | a UI language: `id`, `de`, `en`, `es`, `fr`, `it`, `nl`, `pl`, `pt`, `el`, `ru`, `uk`, `ar`, `fa`, `ja`, `ko`, `zh-Hans` or `zh-Hant` |
 | `theme` | `light`, `dark`, `allBlack` or `auto` (follows the system) |
 | `chrome` | `ribbon` or `modern` (the floating toolbar) |
 | `name` | the host's file name, shown in the title field |

@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <a href="../../README.md">English</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.it.md">Italiano</a> · <a href="README.pt.md">Português</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.el.md">Ελληνικά</a> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a> · <a href="README.pl.md">Polski</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.ar.md">العربية</a> · <a href="README.fa.md">فارسی</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.zh-CN.md">简体中文</a> · <b>繁體中文</b>
+  <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.de.md">Deutsch</a> · <a href="../../README.md">English</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.it.md">Italiano</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.pl.md">Polski</a> · <a href="README.pt.md">Português</a> · <a href="README.el.md">Ελληνικά</a> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a> · <a href="README.ar.md">العربية</a> · <a href="README.fa.md">فارسی</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.zh-CN.md">简体中文</a> · <b>繁體中文</b>
 </p>
 
 <picture>
@@ -33,7 +33,7 @@
 
 ---
 
-EdenText 是在瀏覽器中執行、功能強大的文書處理軟體，從隨手筆記到整本書都能勝任。不需要伺服器，也不需要帳號——所有處理都在本機完成，文件絕不會離開您的電腦。開啟連結即可使用，也可以安裝成應用程式離線使用。大多數語言第一次開啟需下載約 2 MB，字典和字型會在需要時才載入[^1]。介面提供英文、德文、西班牙文、法文、義大利文、葡萄牙文、荷蘭文、希臘文、俄文、烏克蘭文、波蘭文、印尼文、阿拉伯文、波斯文、日文、韓文和中文（簡體與繁體）。
+EdenText 是在瀏覽器中執行、功能強大的文書處理軟體，從隨手筆記到整本書都能勝任。不需要伺服器，也不需要帳號——所有處理都在本機完成，文件絕不會離開您的電腦。開啟連結即可使用，也可以安裝成應用程式離線使用。大多數語言第一次開啟需下載約 2 MB，字典和字型會在需要時才載入[^1]。介面提供印尼文、德文、英文、西班牙文、法文、義大利文、荷蘭文、波蘭文、葡萄牙文、希臘文、俄文、烏克蘭文、阿拉伯文、波斯文、日文、韓文和中文（簡體與繁體）。
 
 > [!NOTE]
 > EdenText 目前仍是**測試版**（beta），持續開發中。各項功能都有測試和往返轉換檢查把關，
@@ -61,9 +61,9 @@ EdenText 是在瀏覽器中執行、功能強大的文書處理軟體，從隨�
 - **樣式**——段落、字元、表格和清單樣式，支援繼承，以及章節編號
 - **表格**——表格樣式、排序，以及類似試算表的公式
 - **論文需要的一應俱全**——目錄、標號、交互參照、引文與參考書目、索引、公式（LaTeX）
-- **校閱工具**——追蹤修訂、顯示在頁邊註解方塊中的討論串註解、與其他檔案比較及合併、可列印的標記、拼字檢查（英文、
-  德文、西班牙文、法文、義大利文、葡萄牙文、希臘文、俄文、烏克蘭文、波蘭文、荷蘭文、印尼文、阿拉伯文、波斯文和韓文）、同義字（上述語言中除
-  希臘文、荷蘭文、波斯文和韓文外皆支援）、文法檢查（英文）
+- **校閱工具**——追蹤修訂、顯示在頁邊註解方塊中的討論串註解、與其他檔案比較及合併、可列印的標記、拼字檢查（印尼文、
+  德文、英文、西班牙文、法文、義大利文、荷蘭文、波蘭文、葡萄牙文、希臘文、俄文、烏克蘭文、阿拉伯文、波斯文和韓文）、同義字（上述語言中除
+  荷蘭文、希臘文、波斯文和韓文外皆支援）、文法檢查（英文）
 - **即時共同編輯**——多人透過一個連結同時編輯同一份文件：彼此看得到對方的游標，有工作階段
   聊天，只需旁觀的人可以使用唯讀連結。採用端對端加密，中間的伺服器無法讀取文件。在 edentext.app 上可直接使用；自行架設時需要中繼
   伺服器，請參閱[共同編輯](#共同編輯)

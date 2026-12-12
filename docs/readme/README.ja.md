@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <a href="../../README.md">English</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.it.md">Italiano</a> · <a href="README.pt.md">Português</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.el.md">Ελληνικά</a> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a> · <a href="README.pl.md">Polski</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.ar.md">العربية</a> · <a href="README.fa.md">فارسی</a> · <b>日本語</b> · <a href="README.ko.md">한국어</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a>
+  <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.de.md">Deutsch</a> · <a href="../../README.md">English</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.it.md">Italiano</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.pl.md">Polski</a> · <a href="README.pt.md">Português</a> · <a href="README.el.md">Ελληνικά</a> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a> · <a href="README.ar.md">العربية</a> · <a href="README.fa.md">فارسی</a> · <b>日本語</b> · <a href="README.ko.md">한국어</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a>
 </p>
 
 <picture>
@@ -33,7 +33,7 @@
 
 ---
 
-EdenText はブラウザーで動く高機能なワープロです。ちょっとしたメモから一冊の本まで書けます。サーバーもアカウントも不要で、処理はすべてローカルで行われ、文書がパソコンの外に出ることはありません。リンクを開くだけで使えるほか、アプリとしてインストールすればオフラインでも使えます。ほとんどの言語で最初のダウンロードは約 2 MB で、辞書やフォントは必要になったときに読み込まれます[^1]。UI は英語、ドイツ語、スペイン語、フランス語、イタリア語、ポルトガル語、オランダ語、ギリシャ語、ロシア語、ウクライナ語、ポーランド語、インドネシア語、アラビア語、ペルシア語、日本語、韓国語、中国語（簡体字・繁体字）に対応しています。
+EdenText はブラウザーで動く高機能なワープロです。ちょっとしたメモから一冊の本まで書けます。サーバーもアカウントも不要で、処理はすべてローカルで行われ、文書がパソコンの外に出ることはありません。リンクを開くだけで使えるほか、アプリとしてインストールすればオフラインでも使えます。ほとんどの言語で最初のダウンロードは約 2 MB で、辞書やフォントは必要になったときに読み込まれます[^1]。UI はインドネシア語、ドイツ語、英語、スペイン語、フランス語、イタリア語、オランダ語、ポーランド語、ポルトガル語、ギリシャ語、ロシア語、ウクライナ語、アラビア語、ペルシア語、日本語、韓国語、中国語（簡体字・繁体字）に対応しています。
 
 > [!NOTE]
 > EdenText はまだ**ベータ版**で、開発を続けています。テストとラウンドトリップ検証で
@@ -66,8 +66,8 @@ EdenText はブラウザーで動く高機能なワープロです。ちょっ�
 - **論文に必要なものがひと通り** — 目次、図表番号、相互参照、引用文献と文献目録、索引、
   数式（LaTeX）
 - **校閲** — 変更履歴、余白の吹き出しでのスレッド形式コメント、別のファイルとの比較と統合、変更履歴とコメントの印刷、
-  スペルチェック（英語、ドイツ語、スペイン語、フランス語、イタリア語、ポルトガル語、ギリシャ語、
-  ロシア語、ウクライナ語、ポーランド語、オランダ語、インドネシア語、アラビア語、ペルシア語、韓国語）、類義語（このうちギリシャ語、オランダ語、ペルシア語、韓国語以外）、文法チェック（英語）
+  スペルチェック（インドネシア語、ドイツ語、英語、スペイン語、フランス語、イタリア語、オランダ語、ポーランド語、ポルトガル語、ギリシャ語、
+  ロシア語、ウクライナ語、アラビア語、ペルシア語、韓国語）、類義語（このうちオランダ語、ギリシャ語、ペルシア語、韓国語以外）、文法チェック（英語）
 - **リアルタイム共同編集** — リンクを共有すれば、複数の人が同じ文書を同時に編集できます。
   互いのカーソルが見え、セッションのチャットもあり、見るだけの人には閲覧専用のリンクを
   渡せます。エンドツーエンドで暗号化されるため、間にあるサーバーは文書を読めません。

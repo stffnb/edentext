@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { LOCALES, LOCALE_LABELS } from '../../src/lib/i18n/config';
 import {
   codeForTag,
   findLanguage,
@@ -99,6 +100,16 @@ describe('Chinese document language', () => {
     expect(hasThesaurus('fa')).toBe(false);
     expect(langSlot('fa-IR')).toBe('complex');
     expect(isRtlTag('fa-IR')).toBe(true);
+  });
+
+  // The pickers show both lists as they stand: Latin-script names by alphabet, then the other scripts.
+  it('keeps the language lists in picker order', () => {
+    const rank = (s: string) => [/^\p{sc=Latin}/u, /^\p{sc=Greek}/u, /^\p{sc=Cyrillic}/u, /^\p{sc=Arabic}/u].findIndex((re) => re.test(s)) >>> 0;
+    const base = (s: string) => s.replace(/ \(.*/, '');
+    for (const names of [LANGUAGES.map((l) => l.label), LOCALES.map((l) => LOCALE_LABELS[l])]) {
+      const sorted = [...names].sort((a, b) => rank(a) - rank(b) || (rank(a) === 0 ? base(a).localeCompare(base(b), 'en') : 0));
+      expect(names).toEqual(sorted);
+    }
   });
 
   it('counts the East Asian languages as asian, and only those', () => {

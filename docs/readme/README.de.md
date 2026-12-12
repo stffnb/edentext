@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <a href="../../README.md">English</a> · <b>Deutsch</b> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.it.md">Italiano</a> · <a href="README.pt.md">Português</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.el.md">Ελληνικά</a> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a> · <a href="README.pl.md">Polski</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.ar.md">العربية</a> · <a href="README.fa.md">فارسی</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a>
+  <a href="README.id.md">Bahasa Indonesia</a> · <b>Deutsch</b> · <a href="../../README.md">English</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.it.md">Italiano</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.pl.md">Polski</a> · <a href="README.pt.md">Português</a> · <a href="README.el.md">Ελληνικά</a> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a> · <a href="README.ar.md">العربية</a> · <a href="README.fa.md">فارسی</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a>
 </p>
 
 <picture>
@@ -33,7 +33,7 @@
 
 ---
 
-EdenText ist eine leistungsstarke Textverarbeitung im Browser, für alles von der schnellen Notiz bis zum ganzen Buch. Kein Server, kein Konto: Alles wird lokal verarbeitet, die Dokumente verlassen nie den eigenen Rechner. Einfach den Link öffnen oder EdenText als App installieren und offline nutzen. Der erste Download ist für die meisten Sprachen etwa 2 MB groß; Wörterbücher und Schriften werden erst bei Bedarf geladen[^1]. Die Oberfläche gibt es auf Englisch, Deutsch, Spanisch, Französisch, Italienisch, Portugiesisch, Niederländisch, Griechisch, Russisch, Ukrainisch, Polnisch, Indonesisch, Arabisch, Persisch, Japanisch, Koreanisch und Chinesisch (vereinfacht und traditionell).
+EdenText ist eine leistungsstarke Textverarbeitung im Browser, für alles von der schnellen Notiz bis zum ganzen Buch. Kein Server, kein Konto: Alles wird lokal verarbeitet, die Dokumente verlassen nie den eigenen Rechner. Einfach den Link öffnen oder EdenText als App installieren und offline nutzen. Der erste Download ist für die meisten Sprachen etwa 2 MB groß; Wörterbücher und Schriften werden erst bei Bedarf geladen[^1]. Die Oberfläche gibt es auf Indonesisch, Deutsch, Englisch, Spanisch, Französisch, Italienisch, Niederländisch, Polnisch, Portugiesisch, Griechisch, Russisch, Ukrainisch, Arabisch, Persisch, Japanisch, Koreanisch und Chinesisch (vereinfacht und traditionell).
 
 > [!NOTE]
 > EdenText ist noch in der **Beta**-Phase und wird laufend weiterentwickelt. Tests und
@@ -69,9 +69,9 @@ EdenText ist eine leistungsstarke Textverarbeitung im Browser, für alles von de
   Zitate und Literaturverzeichnis, Stichwortverzeichnis, Formeln (LaTeX)
 - **Überarbeiten** – Änderungsverfolgung und Kommentar-Threads in Sprechblasen am Rand,
   Vergleichen und Zusammenführen mit einer anderen Datei,
-  druckbares Markup, Rechtschreibprüfung (Englisch, Deutsch, Spanisch, Französisch, Italienisch,
-  Portugiesisch, Griechisch, Russisch, Ukrainisch, Polnisch, Niederländisch, Indonesisch, Arabisch, Persisch und Koreanisch), Synonyme (dieselben Sprachen
-  ohne Griechisch, Niederländisch, Persisch und Koreanisch), Grammatikprüfung (Englisch)
+  druckbares Markup, Rechtschreibprüfung (Indonesisch, Deutsch, Englisch, Spanisch, Französisch,
+  Italienisch, Niederländisch, Polnisch, Portugiesisch, Griechisch, Russisch, Ukrainisch, Arabisch, Persisch und Koreanisch), Synonyme (dieselben Sprachen
+  ohne Niederländisch, Griechisch, Persisch und Koreanisch), Grammatikprüfung (Englisch)
 - **Zusammenarbeit in Echtzeit** – mehrere Personen bearbeiten über einen Link gleichzeitig
   dasselbe Dokument: Jeder sieht den Cursor der anderen, dazu gibt es einen Sitzungschat und einen
   Link nur zum Lesen für alle, die bloß mitlesen sollen. Ende-zu-Ende-verschlüsselt, sodass der

@@ -1,22 +1,23 @@
 // UI locale configuration. Plain module (no runes), safe to import anywhere —
 // keeps appLanguage.ts and i18n.svelte.ts free of circular runes imports.
 
-export const LOCALES = ['en', 'de', 'es', 'fr', 'it', 'pt', 'nl', 'el', 'ru', 'uk', 'pl', 'id', 'ar', 'fa', 'ja', 'ko', 'zh-Hans', 'zh-Hant'] as const;
+// In the order the pickers show them: names in Latin script by alphabet, then the other scripts.
+export const LOCALES = ['id', 'de', 'en', 'es', 'fr', 'it', 'nl', 'pl', 'pt', 'el', 'ru', 'uk', 'ar', 'fa', 'ja', 'ko', 'zh-Hans', 'zh-Hant'] as const;
 export type Locale = (typeof LOCALES)[number];
 
 export const LOCALE_LABELS: Record<Locale, string> = {
-  en: 'English',
+  id: 'Bahasa Indonesia',
   de: 'Deutsch',
+  en: 'English',
   es: 'Español (España)',
   fr: 'Français',
   it: 'Italiano',
-  pt: 'Português (Portugal)',
   nl: 'Nederlands',
+  pl: 'Polski',
+  pt: 'Português (Portugal)',
   el: 'Ελληνικά',
   ru: 'Русский',
   uk: 'Українська',
-  pl: 'Polski',
-  id: 'Bahasa Indonesia',
   ar: 'العربية',
   fa: 'فارسی',
   ja: '日本語',
