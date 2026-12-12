@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <a href="../../README.md">English</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.it.md">Italiano</a> · <a href="README.pt.md">Português</a> · <a href="README.el.md">Ελληνικά</a> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a> · <a href="README.pl.md">Polski</a> · <b>Bahasa Indonesia</b> · <a href="README.ar.md">العربية</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a>
+  <a href="../../README.md">English</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.it.md">Italiano</a> · <a href="README.pt.md">Português</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.el.md">Ελληνικά</a> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a> · <a href="README.pl.md">Polski</a> · <b>Bahasa Indonesia</b> · <a href="README.ar.md">العربية</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a>
 </p>
 
 <picture>
@@ -33,7 +33,7 @@
 
 ---
 
-EdenText adalah pengolah kata berbasis web yang tangguh untuk segala keperluan, dari catatan singkat hingga buku utuh. Tanpa server, tanpa akun: semuanya diproses secara lokal dan dokumen Anda tidak pernah keluar dari komputer. Cukup buka tautannya, atau instal EdenText sebagai aplikasi dan bekerja secara offline. Untuk sebagian besar bahasa, unduhan pertamanya sekitar 2 MB; kamus dan font dimuat saat dibutuhkan[^1]. Antarmukanya tersedia dalam bahasa Inggris, Jerman, Spanyol, Prancis, Italia, Portugis, Yunani, Rusia, Ukraina, Polandia, Indonesia, Arab, Jepang, Korea, dan Tionghoa (sederhana dan tradisional).
+EdenText adalah pengolah kata berbasis web yang tangguh untuk segala keperluan, dari catatan singkat hingga buku utuh. Tanpa server, tanpa akun: semuanya diproses secara lokal dan dokumen Anda tidak pernah keluar dari komputer. Cukup buka tautannya, atau instal EdenText sebagai aplikasi dan bekerja secara offline. Untuk sebagian besar bahasa, unduhan pertamanya sekitar 2 MB; kamus dan font dimuat saat dibutuhkan[^1]. Antarmukanya tersedia dalam bahasa Inggris, Jerman, Spanyol, Prancis, Italia, Portugis, Belanda, Yunani, Rusia, Ukraina, Polandia, Indonesia, Arab, Jepang, Korea, dan Tionghoa (sederhana dan tradisional).
 
 > [!NOTE]
 > EdenText masih dalam tahap **beta** dan terus dikembangkan. Pengujian dan pemeriksaan

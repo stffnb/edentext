@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <a href="../../README.md">English</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.it.md">Italiano</a> · <a href="README.pt.md">Português</a> · <a href="README.el.md">Ελληνικά</a> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a> · <a href="README.pl.md">Polski</a> · <a href="README.id.md">Bahasa Indonesia</a> · <b>العربية</b> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a>
+  <a href="../../README.md">English</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.it.md">Italiano</a> · <a href="README.pt.md">Português</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.el.md">Ελληνικά</a> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a> · <a href="README.pl.md">Polski</a> · <a href="README.id.md">Bahasa Indonesia</a> · <b>العربية</b> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a>
 </p>
 
 <picture>
@@ -35,7 +35,7 @@
 
 <div dir="rtl">
 
-يُعدّ EdenText معالج نصوص قويًا يعمل في المتصفح، ويصلح لكل شيء من الملاحظات السريعة إلى الكتب الكاملة. لا خادم ولا حساب: تجري المعالجة كلها محليًا، ولا تغادر مستنداتك جهازك أبدًا. افتح الرابط فحسب، أو ثبّته تطبيقًا واعمل دون اتصال بالإنترنت. يبلغ حجم التنزيل الأول لمعظم اللغات نحو 2 ميغابايت، أما القواميس والخطوط فتُحمَّل عند الحاجة إليها[^1]. وتتوفر الواجهة بالإنجليزية والألمانية والإسبانية والفرنسية والإيطالية والبرتغالية واليونانية والروسية والأوكرانية والبولندية والإندونيسية والعربية واليابانية والكورية والصينية (المبسطة والتقليدية).
+يُعدّ EdenText معالج نصوص قويًا يعمل في المتصفح، ويصلح لكل شيء من الملاحظات السريعة إلى الكتب الكاملة. لا خادم ولا حساب: تجري المعالجة كلها محليًا، ولا تغادر مستنداتك جهازك أبدًا. افتح الرابط فحسب، أو ثبّته تطبيقًا واعمل دون اتصال بالإنترنت. يبلغ حجم التنزيل الأول لمعظم اللغات نحو 2 ميغابايت، أما القواميس والخطوط فتُحمَّل عند الحاجة إليها[^1]. وتتوفر الواجهة بالإنجليزية والألمانية والإسبانية والفرنسية والإيطالية والبرتغالية والهولندية واليونانية والروسية والأوكرانية والبولندية والإندونيسية والعربية واليابانية والكورية والصينية (المبسطة والتقليدية).
 
 > [!NOTE]
 > ما زال EdenText في المرحلة **التجريبية** وقيد التطوير المستمر. تتحقق الاختبارات وفحوص

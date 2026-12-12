@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <a href="../../README.md">English</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.it.md">Italiano</a> · <a href="README.pt.md">Português</a> · <a href="README.el.md">Ελληνικά</a> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a> · <a href="README.pl.md">Polski</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.ar.md">العربية</a> · <b>日本語</b> · <a href="README.ko.md">한국어</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a>
+  <a href="../../README.md">English</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.it.md">Italiano</a> · <a href="README.pt.md">Português</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.el.md">Ελληνικά</a> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a> · <a href="README.pl.md">Polski</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.ar.md">العربية</a> · <b>日本語</b> · <a href="README.ko.md">한국어</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a>
 </p>
 
 <picture>
@@ -33,7 +33,7 @@
 
 ---
 
-EdenText はブラウザーで動く高機能なワープロです。ちょっとしたメモから一冊の本まで書けます。サーバーもアカウントも不要で、処理はすべてローカルで行われ、文書がパソコンの外に出ることはありません。リンクを開くだけで使えるほか、アプリとしてインストールすればオフラインでも使えます。ほとんどの言語で最初のダウンロードは約 2 MB で、辞書やフォントは必要になったときに読み込まれます[^1]。UI は英語、ドイツ語、スペイン語、フランス語、イタリア語、ポルトガル語、ギリシャ語、ロシア語、ウクライナ語、ポーランド語、インドネシア語、アラビア語、日本語、韓国語、中国語（簡体字・繁体字）に対応しています。
+EdenText はブラウザーで動く高機能なワープロです。ちょっとしたメモから一冊の本まで書けます。サーバーもアカウントも不要で、処理はすべてローカルで行われ、文書がパソコンの外に出ることはありません。リンクを開くだけで使えるほか、アプリとしてインストールすればオフラインでも使えます。ほとんどの言語で最初のダウンロードは約 2 MB で、辞書やフォントは必要になったときに読み込まれます[^1]。UI は英語、ドイツ語、スペイン語、フランス語、イタリア語、ポルトガル語、オランダ語、ギリシャ語、ロシア語、ウクライナ語、ポーランド語、インドネシア語、アラビア語、日本語、韓国語、中国語（簡体字・繁体字）に対応しています。
 
 > [!NOTE]
 > EdenText はまだ**ベータ版**で、開発を続けています。テストとラウンドトリップ検証で

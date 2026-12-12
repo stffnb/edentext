@@ -1,7 +1,7 @@
 // UI locale configuration. Plain module (no runes), safe to import anywhere —
 // keeps appLanguage.ts and i18n.svelte.ts free of circular runes imports.
 
-export const LOCALES = ['en', 'de', 'es', 'fr', 'it', 'pt', 'el', 'ru', 'uk', 'pl', 'id', 'ar', 'ja', 'ko', 'zh-Hans', 'zh-Hant'] as const;
+export const LOCALES = ['en', 'de', 'es', 'fr', 'it', 'pt', 'nl', 'el', 'ru', 'uk', 'pl', 'id', 'ar', 'ja', 'ko', 'zh-Hans', 'zh-Hant'] as const;
 export type Locale = (typeof LOCALES)[number];
 
 export const LOCALE_LABELS: Record<Locale, string> = {
@@ -11,6 +11,7 @@ export const LOCALE_LABELS: Record<Locale, string> = {
   fr: 'Français',
   it: 'Italiano',
   pt: 'Português (Portugal)',
+  nl: 'Nederlands',
   el: 'Ελληνικά',
   ru: 'Русский',
   uk: 'Українська',
