@@ -2170,7 +2170,7 @@ const id: Messages = {
       relief: 'Relief',
       clear: 'Hapus efek teks',
       hidden: 'Tersembunyi',
-      hiddenHint: 'Teks tersembunyi hanya terlihat saat tanda pemformatan ditampilkan dan tidak pernah dicetak',
+      hiddenHint: 'Teks tersembunyi hanya terlihat saat tanda pemformatan ditampilkan. Teks ini hanya ikut dicetak jika “Cetak teks tersembunyi” diaktifkan di dialog Cetak',
       noOutline: 'Tanpa kerangka',
       noShadow: 'Tanpa bayangan',
       noGlow: 'Tanpa cahaya',

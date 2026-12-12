@@ -2179,7 +2179,7 @@ const de: Messages = {
       relief: 'Relief',
       clear: 'Texteffekte entfernen',
       hidden: 'Ausgeblendet',
-      hiddenHint: 'Ausgeblendeter Text ist nur bei eingeschalteten Formatierungszeichen zu sehen und wird nie gedruckt',
+      hiddenHint: 'Ausgeblendeter Text ist nur bei eingeschalteten Formatierungszeichen zu sehen. Gedruckt wird er nur mit „Ausgeblendeten Text drucken“ im Dialog „Drucken“',
       noOutline: 'Keine Kontur',
       noShadow: 'Kein Schatten',
       noGlow: 'Kein Leuchten',

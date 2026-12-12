@@ -2174,7 +2174,7 @@ const es: Messages = {
       relief: 'Relieve',
       clear: 'Quitar efectos de texto',
       hidden: 'Oculto',
-      hiddenHint: 'El texto oculto solo se ve con las marcas de formato activadas y nunca se imprime',
+      hiddenHint: 'El texto oculto solo se ve con las marcas de formato activadas. Solo se imprime si se activa «Imprimir texto oculto» en el cuadro de diálogo «Imprimir»',
       noOutline: 'Sin contorno',
       noShadow: 'Sin sombra',
       noGlow: 'Sin iluminado',

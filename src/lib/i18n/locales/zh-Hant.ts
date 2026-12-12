@@ -2174,7 +2174,7 @@ const zhHant: Messages = {
       relief: '浮雕',
       clear: '清除文字效果',
       hidden: '隱藏',
-      hiddenHint: '隱藏文字僅在顯示格式標記時可見，且永遠不會列印',
+      hiddenHint: '隱藏文字僅在顯示格式標記時可見。只有在列印對話方塊中勾選「列印隱藏文字」時才會列印',
       noOutline: '無外框',
       noShadow: '無陰影',
       noGlow: '無光暈',

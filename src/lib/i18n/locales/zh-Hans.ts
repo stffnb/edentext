@@ -2173,7 +2173,7 @@ const zhHans: Messages = {
       relief: '浮雕',
       clear: '清除文字效果',
       hidden: '隐藏',
-      hiddenHint: '隐藏文字仅在显示格式标记时可见，且永远不会打印',
+      hiddenHint: '隐藏文字仅在显示格式标记时可见。只有在打印对话框中勾选“打印隐藏文字”时才会打印',
       noOutline: '无轮廓',
       noShadow: '无阴影',
       noGlow: '无发光',

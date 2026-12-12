@@ -2175,7 +2175,7 @@ const ko: Messages = {
       relief: '입체 효과',
       clear: '텍스트 효과 지우기',
       hidden: '숨김',
-      hiddenHint: '숨긴 텍스트는 서식 기호를 표시할 때만 보이며 인쇄되지 않습니다',
+      hiddenHint: '숨긴 텍스트는 서식 기호를 표시할 때만 보입니다. 인쇄 대화 상자에서 “숨겨진 텍스트 인쇄”를 켠 경우에만 인쇄됩니다',
       noOutline: '윤곽선 없음',
       noShadow: '그림자 없음',
       noGlow: '네온 없음',

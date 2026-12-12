@@ -2182,7 +2182,7 @@ const fr: Messages = {
       relief: 'Relief',
       clear: 'Effacer les effets de texte',
       hidden: 'Masqué',
-      hiddenHint: 'Le texte masqué n’apparaît que si les marques de mise en forme sont affichées, et ne s’imprime jamais',
+      hiddenHint: 'Le texte masqué n’apparaît que si les marques de mise en forme sont affichées. Il ne s’imprime qu’avec l’option « Imprimer le texte masqué » de la boîte de dialogue « Imprimer »',
       noOutline: 'Aucun contour',
       noShadow: 'Aucune ombre',
       noGlow: 'Aucune lumière',

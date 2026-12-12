@@ -2189,7 +2189,7 @@ const en = {
       relief: 'Relief',
       clear: 'Clear text effects',
       hidden: 'Hidden',
-      hiddenHint: 'Hidden text shows only while the formatting marks are on, and never prints',
+      hiddenHint: 'Hidden text shows only while the formatting marks are on. It prints only with “Print hidden text” in the Print dialog',
       noOutline: 'No outline',
       noShadow: 'No shadow',
       noGlow: 'No glow',

@@ -2171,7 +2171,7 @@ const it: Messages = {
       relief: 'Rilievo',
       clear: 'Rimuovi effetti testo',
       hidden: 'Nascosto',
-      hiddenHint: 'Il testo nascosto si vede solo con i segni di formattazione attivi e non viene mai stampato',
+      hiddenHint: 'Il testo nascosto si vede solo con i segni di formattazione attivi. Viene stampato solo se si attiva «Stampa il testo nascosto» nella finestra «Stampa»',
       noOutline: 'Nessun contorno',
       noShadow: 'Nessuna ombra',
       noGlow: 'Nessun alone',

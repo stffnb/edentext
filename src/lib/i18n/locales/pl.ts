@@ -2194,7 +2194,7 @@ const pl: Messages = {
       relief: 'Uwypuklenie',
       clear: 'Wyczyść efekty tekstowe',
       hidden: 'Ukryty',
-      hiddenHint: 'Tekst ukryty widać tylko przy włączonych znakach formatowania i nigdy nie jest drukowany',
+      hiddenHint: 'Tekst ukryty widać tylko przy włączonych znakach formatowania. Drukuje się tylko wtedy, gdy w oknie „Drukuj” jest włączona opcja „Drukuj tekst ukryty”',
       noOutline: 'Bez konturu',
       noShadow: 'Bez cienia',
       noGlow: 'Bez poświaty',
