@@ -20,6 +20,7 @@ const loaders: Record<Exclude<Locale, 'en'>, () => Promise<{ default: Messages }
   pl: () => import('./locales/pl'),
   id: () => import('./locales/id'),
   ar: () => import('./locales/ar'),
+  fa: () => import('./locales/fa'),
   ja: () => import('./locales/ja'),
   ko: () => import('./locales/ko'),
   'zh-Hans': () => import('./locales/zh-Hans'),

@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <a href="../../README.md">English</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.it.md">Italiano</a> · <a href="README.pt.md">Português</a> · <b>Nederlands</b> · <a href="README.el.md">Ελληνικά</a> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a> · <a href="README.pl.md">Polski</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.ar.md">العربية</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a>
+  <a href="../../README.md">English</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.it.md">Italiano</a> · <a href="README.pt.md">Português</a> · <b>Nederlands</b> · <a href="README.el.md">Ελληνικά</a> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a> · <a href="README.pl.md">Polski</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.ar.md">العربية</a> · <a href="README.fa.md">فارسی</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a>
 </p>
 
 <picture>
@@ -33,7 +33,7 @@
 
 ---
 
-EdenText is een krachtige tekstverwerker in de browser, voor alles van een snelle notitie tot een heel boek. Geen server, geen account: alles wordt lokaal verwerkt en je documenten verlaten nooit je eigen computer. Open de link, of installeer EdenText als app en werk offline. Voor de meeste talen is de eerste download ongeveer 2 MB; woordenlijsten en lettertypen worden pas geladen als ze nodig zijn[^1]. De interface is beschikbaar in het Engels, Duits, Spaans, Frans, Italiaans, Portugees, Nederlands, Grieks, Russisch, Oekraïens, Pools, Indonesisch, Arabisch, Japans, Koreaans en Chinees (vereenvoudigd en traditioneel).
+EdenText is een krachtige tekstverwerker in de browser, voor alles van een snelle notitie tot een heel boek. Geen server, geen account: alles wordt lokaal verwerkt en je documenten verlaten nooit je eigen computer. Open de link, of installeer EdenText als app en werk offline. Voor de meeste talen is de eerste download ongeveer 2 MB; woordenlijsten en lettertypen worden pas geladen als ze nodig zijn[^1]. De interface is beschikbaar in het Engels, Duits, Spaans, Frans, Italiaans, Portugees, Nederlands, Grieks, Russisch, Oekraïens, Pools, Indonesisch, Arabisch, Perzisch, Japans, Koreaans en Chinees (vereenvoudigd en traditioneel).
 
 > [!NOTE]
 > EdenText is nog in **bèta** en wordt actief verder ontwikkeld. Tests en

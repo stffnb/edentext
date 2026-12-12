@@ -1,7 +1,7 @@
 // UI locale configuration. Plain module (no runes), safe to import anywhere —
 // keeps appLanguage.ts and i18n.svelte.ts free of circular runes imports.
 
-export const LOCALES = ['en', 'de', 'es', 'fr', 'it', 'pt', 'nl', 'el', 'ru', 'uk', 'pl', 'id', 'ar', 'ja', 'ko', 'zh-Hans', 'zh-Hant'] as const;
+export const LOCALES = ['en', 'de', 'es', 'fr', 'it', 'pt', 'nl', 'el', 'ru', 'uk', 'pl', 'id', 'ar', 'fa', 'ja', 'ko', 'zh-Hans', 'zh-Hant'] as const;
 export type Locale = (typeof LOCALES)[number];
 
 export const LOCALE_LABELS: Record<Locale, string> = {
@@ -18,6 +18,7 @@ export const LOCALE_LABELS: Record<Locale, string> = {
   pl: 'Polski',
   id: 'Bahasa Indonesia',
   ar: 'العربية',
+  fa: 'فارسی',
   ja: '日本語',
   ko: '한국어',
   'zh-Hans': '简体中文',
@@ -26,7 +27,7 @@ export const LOCALE_LABELS: Record<Locale, string> = {
 
 // Languages written right to left: the interface mirrors for them. The page does not —
 // a document's direction is its own (`pageRtl`, a block's `dir`).
-export const RTL_LOCALES: readonly Locale[] = ['ar'];
+export const RTL_LOCALES: readonly Locale[] = ['ar', 'fa'];
 
 export function isRtlLocale(locale: string): boolean {
   return (RTL_LOCALES as readonly string[]).includes(locale);

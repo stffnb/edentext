@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <a href="../../README.md">English</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.it.md">Italiano</a> · <a href="README.pt.md">Português</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.el.md">Ελληνικά</a> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a> · <a href="README.pl.md">Polski</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.ar.md">العربية</a> · <a href="README.ja.md">日本語</a> · <b>한국어</b> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a>
+  <a href="../../README.md">English</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.it.md">Italiano</a> · <a href="README.pt.md">Português</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.el.md">Ελληνικά</a> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a> · <a href="README.pl.md">Polski</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.ar.md">العربية</a> · <a href="README.fa.md">فارسی</a> · <a href="README.ja.md">日本語</a> · <b>한국어</b> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a>
 </p>
 
 <picture>
@@ -33,7 +33,7 @@
 
 ---
 
-EdenText는 간단한 메모부터 책 한 권 분량의 원고까지 쓸 수 있는 강력한 웹 기반 워드 프로세서입니다. 서버도 계정도 필요 없습니다. 모든 처리가 로컬에서 이루어지므로 문서가 컴퓨터 밖으로 나가지 않습니다. 링크를 열어 바로 쓰거나, 앱으로 설치해 오프라인에서도 작업할 수 있습니다. 대부분의 언어에서 처음 내려받는 용량은 약 2 MB이며, 사전과 글꼴은 필요할 때 불러옵니다[^1]. 인터페이스는 영어, 독일어, 스페인어, 프랑스어, 이탈리아어, 포르투갈어, 네덜란드어, 그리스어, 러시아어, 우크라이나어, 폴란드어, 인도네시아어, 아랍어, 일본어, 한국어, 중국어(간체·번체)를 지원합니다.
+EdenText는 간단한 메모부터 책 한 권 분량의 원고까지 쓸 수 있는 강력한 웹 기반 워드 프로세서입니다. 서버도 계정도 필요 없습니다. 모든 처리가 로컬에서 이루어지므로 문서가 컴퓨터 밖으로 나가지 않습니다. 링크를 열어 바로 쓰거나, 앱으로 설치해 오프라인에서도 작업할 수 있습니다. 대부분의 언어에서 처음 내려받는 용량은 약 2 MB이며, 사전과 글꼴은 필요할 때 불러옵니다[^1]. 인터페이스는 영어, 독일어, 스페인어, 프랑스어, 이탈리아어, 포르투갈어, 네덜란드어, 그리스어, 러시아어, 우크라이나어, 폴란드어, 인도네시아어, 아랍어, 페르시아어, 일본어, 한국어, 중국어(간체·번체)를 지원합니다.
 
 > [!NOTE]
 > EdenText는 아직 **베타** 단계이며 활발히 개발되고 있습니다. 테스트와 라운드트립

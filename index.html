@@ -44,7 +44,7 @@
           l = /^zh(-|$)/.test(tag) ? (/^zh-(hant|tw|hk|mo)\b/.test(tag) ? 'zh-Hant' : 'zh-Hans') : tag.slice(0, 2);
         }
         // The first frame already runs the way the language is written (RTL_LOCALES, config.ts).
-        document.documentElement.dir = l === 'ar' ? 'rtl' : 'ltr';
+        document.documentElement.dir = l === 'ar' || l === 'fa' ? 'rtl' : 'ltr';
         if (Object.hasOwn(catalogs, l)) {
           document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', crossOrigin: '', href: catalogs[l] }));
         }
