@@ -125,6 +125,8 @@
   import { readabilityRows } from './lib/components/readabilityRows';
   import { accessibilityOpen, setAccessibilityOpen } from './lib/components/accessibilityCheck.svelte';
   import AltTextPane from './lib/components/AltTextPane.svelte';
+  import ClipboardPane from './lib/components/ClipboardPane.svelte';
+  import { clipboardPaneOpen, setClipboardPaneOpen } from './lib/editor/clipboardHistory.svelte';
   import { altTextOpen, setAltTextOpen } from './lib/components/altTextState.svelte';
   import ConnectorLayer from './lib/components/ConnectorLayer.svelte';
   import NavigatorPane from './lib/components/NavigatorPane.svelte';
@@ -3433,6 +3435,9 @@
   {/if}
   {#if altTextOpen()}
     <AltTextPane editor={activeEditor} tick={activeTick} onClose={() => setAltTextOpen(false)} />
+  {/if}
+  {#if clipboardPaneOpen()}
+    <ClipboardPane editor={activeEditor} tick={activeTick} onClose={() => setClipboardPaneOpen(false)} />
   {/if}
   {#if commentsInPane() || draftInPane}
     <CommentsPane {editor} {tick} author={authorName()} onClose={() => setShowComments(false)} />

@@ -16,8 +16,8 @@ export const OPEN_COMMAND_SEARCH_EVENT = 'odf-open-command-search';
 // File menu), clicks `via` to open a menu if it has one, then the control marked
 // `data-cmd="<id>"`, so the control stays the one source of what the command does.
 // Ids a loop renders are `<prefix>-<key>`. A `direct` command has no control: the search
-// runs it as its key does (`runShortcut`), so its id is a ShortcutId.
-export type RibbonCommand = { id: string; tab: Tab | Tab[] | null; label: (m: Messages) => string; via?: string; direct?: true };
+// runs it as its key does (`runShortcut`), so its id is a ShortcutId. `alt` names it otherwise for the search.
+export type RibbonCommand = { id: string; tab: Tab | Tab[] | null; label: (m: Messages) => string; via?: string; direct?: true; alt?: (m: Messages) => string };
 
 const c = (tab: Tab | Tab[] | null, id: string, label: (m: Messages) => string, via?: string): RibbonCommand => ({ id, tab, label, via });
 const FRAME: Tab[] = ['pictureFormat', 'shapeFormat'];
@@ -53,6 +53,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('home', 'cut', (m) => m.contextMenu.cut),
   c('home', 'copy', (m) => m.contextMenu.copy),
   c('home', 'formatPainter', (m) => m.toolbarExpanded.formatPainter),
+  c('home', 'clipboardHistory', (m) => m.clipboardHistory.open),
   c('home', 'growFont', (m) => m.toolbarExpanded.growFont),
   c('home', 'shrinkFont', (m) => m.toolbarExpanded.shrinkFont),
   c('home', 'pastePlain', (m) => m.contextMenu.pasteWithoutFormatting, 'paste'),
@@ -116,7 +117,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('insert', 'footer', (m) => m.ribbon.footer),
   c('insert', 'pageNumber', (m) => m.ribbon.pageNumber),
   c('insert', 'hfOptions', (m) => m.ribbon.hfOptions),
-  c('insert', 'autoText', (m) => m.autoText.title),
+  { ...c('insert', 'autoText', (m) => m.autoText.menu), alt: (m) => `${m.autoText.title}, ${m.autoText.aliases}` },
   c('insert', 'insertTextFromFile', (m) => m.insertFile.title),
   c('insert', 'ruby', (m) => m.ruby.title),
   c('insert', 'dropCap', (m) => m.ribbon.dropCap.title),
@@ -401,13 +402,13 @@ export function score(q: string, text: string): number {
 }
 
 // The English label also matches, so "table" works under every UI language.
-// No typo tolerance or per-locale synonyms; add them when searches miss.
+// No typo tolerance; a command's `alt` holds its other names.
 export function searchCommands(query: string, cmds: RibbonCommand[], m: Messages, recent: string[], limit = 8): RibbonCommand[] {
   const q = norm(query.trim());
   if (!q) return recent.map((id) => cmds.find((cmd) => cmd.id === id)).filter((cmd) => !!cmd).slice(0, limit);
   const rank = (id: string) => (recent.includes(id) ? recent.indexOf(id) : recent.length);
   return cmds
-    .map((cmd, i) => ({ cmd, i, s: Math.max(score(q, cmd.label(m)), score(q, cmd.label(en))) }))
+    .map((cmd, i) => ({ cmd, i, s: Math.max(score(q, cmd.label(m)), score(q, cmd.label(en)), cmd.alt ? Math.max(score(q, cmd.alt(m)), score(q, cmd.alt(en))) - 1 : 0) }))
     .filter((r) => r.s > 0)
     .sort((a, b) => b.s - a.s || rank(a.cmd.id) - rank(b.cmd.id) || a.i - b.i)
     .slice(0, limit)

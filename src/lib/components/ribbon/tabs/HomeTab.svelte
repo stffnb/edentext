@@ -19,6 +19,7 @@
 
   import { clipboardCommand, readClipboard } from '../../../editor/contextMenuItems';
   import { painterClick, painting } from '../../../editor/formatPainter.svelte';
+  import { clipboardPaneOpen, setClipboardPaneOpen } from '../../../editor/clipboardHistory.svelte';
   import { LINE_STYLES, canChangeIndent, changeIndent as stepIndent, setLineStyle as applyLineStyle, setUnderlineColor, setUnderlineKind } from '../../formatCommands';
   import { BULLET_TYPES } from '../../../utils/bulletListTypes';
   import CharGrid from '../../CharGrid.svelte';
@@ -185,7 +186,7 @@
   }
 </script>
 
-<RibbonGroup label={t().ribbon.groups.clipboard} reads>
+<RibbonGroup label={t().ribbon.groups.clipboard} reads launcherCmd="clipboardHistory" launcherTitle={t().clipboardHistory.openHint} onLauncher={() => setClipboardPaneOpen(!clipboardPaneOpen())}>
   <ReadGate><div class="rb-menu-wrap" use:clickOutside={'paste'}>
     <RibbonButton
       variant="big"
@@ -208,6 +209,7 @@
         <button data-cmd="pastePlain" onclick={() => paste(true)}>
           {t().contextMenu.pasteWithoutFormatting}<span class="menu-key">{shortcutHint('pastePlain')}</span>
         </button>
+        <button onclick={() => { closeMenu(); setClipboardPaneOpen(true); }}>{t().clipboardHistory.open}…</button>
       </div>
     {/if}
   </div></ReadGate>

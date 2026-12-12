@@ -55,7 +55,7 @@ export const ISLAND_PLACE: Record<string, { tab: Category | null; via?: string }
 // column width, are fields the compact frame and table toolbars have no room for (the table
 // properties dialog in the More menu holds the table's).
 // In front of or behind the text is the frame toolbar's wrap menu there, not its order menu.
-export const RIBBON_ONLY = new Set(['order-textFront', 'order-textBehind', 'tableDelete', 'tableSelect', 'tableMove',
+export const RIBBON_ONLY = new Set(['clipboardHistory', 'order-textFront', 'order-textBehind', 'tableDelete', 'tableSelect', 'tableMove',
   'splitTable', 'numberRecognition', 'firstColumn', 'rowBreak', 'cellTextFlow', 'cellMargins',
   ...['textDirectionNone', 'textDirection', 'textDirectionUp'].map((k) => `cellTextFlow-${k}`),
   ...['Left', 'Center', 'Right'].map((k) => `tableAlign-${k}`),

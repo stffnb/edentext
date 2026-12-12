@@ -136,6 +136,7 @@ import { EditRestriction } from './extensions/editRestriction';
 import { markupFilterKey, markupView, revisionShown } from '../storage/markup.svelte';
 import { authorName } from '../storage/userName.svelte';
 import { Insertion, Deletion, FormatChange, REBUILDING, TrackChanges } from './extensions/trackChanges';
+import { ClipboardHistory } from './clipboardHistory.svelte';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -537,6 +538,8 @@ export const extensions = [
   // Ctrl/Cmd+click selects the sentence.
   SentenceSelect,
   BlockSelect,
+  // This tab's copies and cuts for the clipboard pane, in memory only.
+  ClipboardHistory,
   SearchReplace.configure({ sheet: styleSheet }),
   // Word/LibreOffice key bindings that aren't TipTap defaults.
   Shortcuts,
@@ -546,12 +549,12 @@ export const extensions = [
 // comments, and the typing aids that watch the body.
 const BODY_ONLY = new Set([
   'doc', 'placeholder', 'noteRef', 'note', 'noteSection', 'notes', 'pageBreak', 'pageBreaks',
-  'pageNumber', 'pageCount', 'columns', 'columnsFlow', 'tableOfContents', 'outline', 'comment', 'autoText', 'wordCompletion', 'autoCorrect', 'spellCheck', 'grammarCheck', 'focusDim', 'outlineView',
+  'pageNumber', 'pageCount', 'columns', 'columnsFlow', 'tableOfContents', 'outline', 'comment', 'autoText', 'wordCompletion', 'autoCorrect', 'spellCheck', 'grammarCheck', 'focusDim', 'outlineView', 'clipboardHistory',
   // A zone's live editor undoes on the body's stack (stateHistory.ts).
   'undoRedo', 'stateHistory',
 ]);
 // Typing aids the zone being edited does have: a stored zone is only drawn, never typed in.
-const LIVE_ZONE = new Set(['autoCorrect', 'spellCheck', 'grammarCheck']);
+const LIVE_ZONE = new Set(['autoCorrect', 'spellCheck', 'grammarCheck', 'clipboardHistory']);
 
 // A header or footer is a text area like the body, with the page fields on top.
 // Only a zone being edited records: the others show a stored zone, never an edit of it,

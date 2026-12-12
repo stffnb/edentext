@@ -5,12 +5,13 @@
 
   // `onLauncher` renders Word's ↘ corner arrow, which opens the group's dialog.
   // A group edits the document unless it `reads`: a reader's tab, and Restrict Editing, grey all of it.
-  let { label, grow = false, reads = false, onLauncher, launcherTitle, children }: {
+  let { label, grow = false, reads = false, onLauncher, launcherTitle, launcherCmd, children }: {
     label: string;
     grow?: boolean;
     reads?: boolean;
     onLauncher?: () => void;
     launcherTitle?: string;
+    launcherCmd?: string;
     children: Snippet;
   } = $props();
 </script>
@@ -20,7 +21,7 @@
   <div class="ribbon-group-foot">
     <span class="ribbon-group-label">{label}</span>
     {#if onLauncher}
-      <button class="ribbon-launcher" onclick={onLauncher} title={launcherTitle ?? label} aria-label={launcherTitle ?? label}>
+      <button class="ribbon-launcher" data-cmd={launcherCmd} onclick={onLauncher} title={launcherTitle ?? label} aria-label={launcherTitle ?? label}>
         <svg class="icon-flip" width="9" height="9" viewBox="0 0 9 9" fill="none" aria-hidden="true">
           <path d="M8 1v7H1" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
           <path d="M6.6 6.6 3.2 3.2" stroke="currentColor" stroke-width="1" stroke-linecap="round"/>

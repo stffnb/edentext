@@ -470,7 +470,7 @@ const RIBBON: Record<string, Entry> = {
   collab: na('sharing a document is the user\'s decision, and its link carries the key'),
   docProperties: check(page({ title: 'Report', keywords: 'a, b' }), () => loadDocProperties().title === 'Report'),
   fieldDocProperties: same('docProperties'),
-  paste: same('text'), cut: same('mark:deletion'), copy: UI, formatPainter: UI, pastePlain: same('text'),
+  paste: same('text'), cut: same('mark:deletion'), copy: UI, formatPainter: UI, clipboardHistory: na('this tab\'s own copies, kept from the model on purpose'), pastePlain: same('text'),
   growFont: same('mark:textStyle.fontSize'), shrinkFont: same('mark:textStyle.fontSize'),
   fontFamily: same('mark:textStyle.fontFamily'), fontSize: same('mark:textStyle.fontSize'),
   ...Object.fromEntries(['changeCase', 'case-sentence', 'case-lower', 'case-upper', 'case-capitalize', 'case-toggle']
