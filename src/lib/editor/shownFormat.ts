@@ -144,6 +144,23 @@ export function shownUnderline(state: EditorState): ShownLine {
   };
 }
 
+// A run's strikethrough: its own mark's, else none where it switches the style's off, else its style's.
+function strikeOf(marks: readonly Mark[], $pos: ResolvedPos): StyleLine | null {
+  const own = marks.find((m) => m.type.name === 'strike');
+  if (own) return markLine(own.attrs, 'strike');
+  if (tsOf(marks).noStrike === true) return null;
+  for (const t of styleLayers(marks, $pos).layers) if (t.strike != null) return styleLine(t.strike);
+  return null;
+}
+
+/** Each line shape of the selection's underline or strikethrough: true where every run shows
+ *  it, null (mixed) where some do, false where none does. */
+export function shownLineShapes(state: EditorState, kind: 'underline' | 'strike'): Record<LineStyle, boolean | null> {
+  const shapes = across(state, kind, kind === 'strike' ? strikeOf : underlineOf).map((l) => (l ? l.style ?? 'solid' : null));
+  const of = (s: LineStyle) => (shapes.length && shapes.every((x) => x === s) ? true : shapes.includes(s) ? null : false);
+  return { solid: of('solid'), double: of('double'), dotted: of('dotted'), dashed: of('dashed'), wavy: of('wavy') };
+}
+
 type LineChange = { lineStyle?: LineStyle | null; lineColor?: string | null; lineBold?: boolean | null; lineWords?: boolean | null };
 
 /** Changes the underline each run shows, starting from that line (its own mark's, else its

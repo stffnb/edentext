@@ -219,3 +219,33 @@ describe('a character style\'s language', () => {
     } finally { setStyleSheet(was); }
   });
 });
+
+// The underline and strikethrough menus mark the shape the text shows, a style's included:
+// true where every selected run shows it, null where only some do.
+describe('shownLineShapes', () => {
+  it('reads the strike of the run, its off and its character style', async () => {
+    const { setStyleSheet, styleSheet } = await import('../../src/lib/styles/sheet.svelte');
+    const { builtinStyleSheet } = await import('../../src/lib/styles/styleSheet');
+    const { shownLineShapes } = await import('../../src/lib/editor/shownFormat');
+    const was = styleSheet();
+    const sheet = builtinStyleSheet();
+    sheet.character = { ...sheet.character, Struck: { name: 'Struck', parent: null, next: null, para: {}, text: { strike: { style: 'double' } } } };
+    setStyleSheet(sheet);
+    try {
+      const cs = { type: 'charStyle', attrs: { name: 'Struck' } };
+      const e = makeEditor(doc(para({},
+        { type: 'text', text: 'aaaa', marks: [cs] },
+        { type: 'text', text: 'bbbb', marks: [cs, { type: 'strike', attrs: {} }] },
+        { type: 'text', text: 'cccc', marks: [cs, { type: 'textStyle', attrs: { noStrike: true } }] },
+        { type: 'text', text: 'dddd', marks: [{ type: 'underline', attrs: { lineStyle: 'wavy' } }] })));
+      const at = (from: number, to: number) => { e.commands.setTextSelection({ from, to }); return shownLineShapes(e.state, 'strike'); };
+      expect(at(1, 5)).toMatchObject({ double: true, solid: false });
+      expect(at(5, 9)).toMatchObject({ double: false, solid: true });
+      expect(at(9, 13)).toMatchObject({ double: false, solid: false });
+      expect(at(1, 9)).toMatchObject({ double: null, solid: null, wavy: false });
+      e.commands.setTextSelection({ from: 13, to: 17 });
+      expect(shownLineShapes(e.state, 'underline')).toMatchObject({ wavy: true, solid: false });
+      e.destroy();
+    } finally { setStyleSheet(was); }
+  });
+});

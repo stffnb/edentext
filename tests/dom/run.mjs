@@ -2285,7 +2285,7 @@ try {
     ed.state.doc.descendants((n, pos) => { if (n.isText && n.text.includes('plain')) at = pos + n.text.indexOf('plain'); }); return at; });
   await page.evaluate((from) => document.querySelector('.tiptap-host .tiptap').editor.commands.setTextSelection({ from, to: from + 5 }), plainAt);
   await page.click('button[data-cmd="underlineMenu"]');
-  await page.locator('.ribbon-menu.line-menu [role="menuitemcheckbox"]').first().click();
+  await page.locator('.ribbon-menu.line-menu [role="menuitemcheckbox"]:not([data-line-style])').first().click();
   const thickSet = await page.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.getAttributes('underline'));
   check(thickSet.lineBold === true, `the underline menu sets a thick line (${JSON.stringify(thickSet)})`);
   // Ctrl+B on plain text, then F4 on the bold style's text takes its bold off.
@@ -2317,13 +2317,14 @@ try {
       effects: !!document.querySelector('button[data-cmd="textEffects"]')?.classList.contains('active') };
   });
   await page.click('button[data-cmd="underlineMenu"]');
-  const menuThick = await page.locator('.ribbon-menu.line-menu [role="menuitemcheckbox"]').first().getAttribute('aria-checked');
+  const menuThick = await page.locator('.ribbon-menu.line-menu [role="menuitemcheckbox"]:not([data-line-style])').first().getAttribute('aria-checked');
+  const menuDotted = await page.locator('.ribbon-menu.line-menu [data-line-style="dotted"]').getAttribute('aria-checked');
   const shownBefore = await shownState();
-  await page.locator('.ribbon-menu.line-menu [role="menuitemcheckbox"]').first().click();
+  await page.locator('.ribbon-menu.line-menu [role="menuitemcheckbox"]:not([data-line-style])').first().click();
   const thinned = await shownState();
-  check(menuThick === 'true' && shownBefore.effects && shownBefore.line[0] === 'dotted' && thinned.line[0] === 'dotted'
+  check(menuThick === 'true' && menuDotted === 'true' && shownBefore.effects && shownBefore.line[0] === 'dotted' && thinned.line[0] === 'dotted'
     && thinned.line[1] !== shownBefore.line[1] && thinned.line[2] === shownBefore.line[2],
-    `the underline menu shows a style's thick line and takes thick off keeping its shape and colour (${JSON.stringify([menuThick, shownBefore, thinned])})`);
+    `the underline menu shows a style's thick line and takes thick off keeping its shape and colour (${JSON.stringify([menuThick, menuDotted, shownBefore, thinned])})`);
   await page.keyboard.press(`${MOD}+d`);
   const dlg = page.locator('dialog[open][aria-label="Character"]');
   await dlg.waitFor({ timeout: 10_000 });
@@ -2338,6 +2339,22 @@ try {
   check(dialogShown.case === 'smallCaps' && dialogShown.checks.some(([t, on]) => t === 'Thick' && on === false)
     && caseOff.variant === 'normal' && caseBack.variant === 'small-caps' && caseBack.line[1] === thinned.line[1],
     `the Character dialog shows a style's small caps and the run's thin line; As typed takes the case off, one undo (${JSON.stringify([dialogShown, caseOff, caseBack])})`);
+  // The strikethrough menu marks the shape the text shows: double on "drawn", mixed over "drawn text".
+  await page.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.commands.setTextSelection({ from: 1, to: 6 }));
+  await page.locator('.rb-menu-wrap:has(button[data-cmd="strike"]) button').nth(1).click();
+  await page.locator('.ribbon-menu.line-menu [data-line-style="double"]').click();
+  const strikeShown = async (to) => {
+    await page.evaluate((to) => document.querySelector('.tiptap-host .tiptap').editor.commands.setTextSelection({ from: 1, to }), to);
+    await page.locator('.rb-menu-wrap:has(button[data-cmd="strike"]) button').nth(1).click();
+    const v = await page.evaluate(() => ['solid', 'double'].map((s) => document.querySelector(`.ribbon-menu.line-menu [data-line-style="${s}"]`)?.getAttribute('aria-checked')));
+    await page.keyboard.press('Escape');
+    return v;
+  };
+  const strikeOne = await strikeShown(6), strikeMixed = await strikeShown(11);
+  await page.focus('.tiptap-host .tiptap');
+  await page.keyboard.press(`${MOD}+z`);
+  check(JSON.stringify(strikeOne) === '["false","true"]' && JSON.stringify(strikeMixed) === '["false","mixed"]',
+    `the strikethrough menu marks the double line, mixed over a plain run too (${JSON.stringify([strikeOne, strikeMixed])})`);
 
   // Text effects from the ribbon's menu: a gallery tile, then an outline colour, then all
   // cleared; a misspelled word keeps its outline under the squiggle.

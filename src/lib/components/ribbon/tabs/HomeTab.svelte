@@ -30,7 +30,7 @@
   import { askNumberingValue, askNumberFormat, orderedListAt } from '../../../editor/numberingValue';
   import { listLevelMarker, type ListStyle } from '../../../styles/listStyles';
   import { formatActive, shownColor, type FormatKind } from '../../../editor/styleToggle';
-  import { shownEffect, shownRun, shownUnderline } from '../../../editor/shownFormat';
+  import { shownEffect, shownLineShapes, shownRun, shownUnderline } from '../../../editor/shownFormat';
   import { styleSheet } from '../../../styles/sheet.svelte';
   import { OPEN_CHARACTER_DIALOG_EVENT, type LineStyle } from '../../../editor/extensions/textEffects';
   import { CASE_CHANGES, applyCase, type CaseChange } from '../../../editor/changeCase';
@@ -64,6 +64,9 @@
   let line = $derived(tick >= 0 && editor ? shownUnderline(editor.state) : null);
   let underlineColor = $derived(line?.color ?? null);
   let isStrike = $derived(shown('strike'));
+  // The line shapes the menus mark, open menus only: each reads every run of the selection.
+  let shapes = $derived(tick >= 0 && editor && (isMenuOpen('underline') || isMenuOpen('strike'))
+    ? { underline: shownLineShapes(editor.state, 'underline'), strike: shownLineShapes(editor.state, 'strike') } : null);
   let asianSelection = $derived(tick >= 0 && !!editor && hasAsianLanguage(editor.state));
   let emphasis = $derived(tick >= 0 && editor ? shownRun(editor.state, 'emphasis') || null : null);
   let hasEffect = $derived(tick >= 0 && !!editor && shownEffect(editor.state));
@@ -252,8 +255,9 @@
         {#if isMenuOpen('underline')}
           <div class="ribbon-menu line-menu" use:anchored role="menu">
             {#each LINE_STYLES as s}
-              <button onclick={() => setLineStyle('underline', s)}>
-                <span class="line-sample" style="text-decoration: underline; text-decoration-style: {s}">{t().ribbon.lineStyles[s]}</span>
+              {@const on = shapes ? shapes.underline[s] : false}
+              <button role="menuitemcheckbox" data-line-style={s} aria-checked={on ?? 'mixed'} onclick={() => setLineStyle('underline', s)}>
+                <span class="menu-check">{on ? '✓' : on === null ? '–' : ''}</span><span class="line-sample" style="text-decoration: underline; text-decoration-style: {s}">{t().ribbon.lineStyles[s]}</span>
               </button>
             {/each}
             <hr />
@@ -276,8 +280,9 @@
         {#if isMenuOpen('strike')}
           <div class="ribbon-menu line-menu" use:anchored role="menu">
             {#each LINE_STYLES as s}
-              <button onclick={() => setLineStyle('strike', s)}>
-                <span class="line-sample" style="text-decoration: line-through; text-decoration-style: {s}">{t().ribbon.lineStyles[s]}</span>
+              {@const on = shapes ? shapes.strike[s] : false}
+              <button role="menuitemcheckbox" data-line-style={s} aria-checked={on ?? 'mixed'} onclick={() => setLineStyle('strike', s)}>
+                <span class="menu-check">{on ? '✓' : on === null ? '–' : ''}</span><span class="line-sample" style="text-decoration: line-through; text-decoration-style: {s}">{t().ribbon.lineStyles[s]}</span>
               </button>
             {/each}
           </div>
