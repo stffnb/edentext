@@ -2265,6 +2265,9 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   font-size: 50%;
   white-space: nowrap;
 }
+/* A half-size piece with the line's height sits off centre and grew the line; LibreOffice keeps
+   the line as it is (probed 26.8), so the pieces set none. */
+.tiptap .ea-combine { line-height: 0; }
 .tiptap .ea-l1 { top: -0.62em; }
 .tiptap .ea-l2 { top: 0.38em; }
 .tiptap .ea-bracket {
