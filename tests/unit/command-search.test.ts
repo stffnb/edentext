@@ -22,6 +22,11 @@ describe('command search', () => {
     expect(ids('table')[0]).toBe('table');
   });
 
+  it('finds a command by its other names too', () => {
+    for (const q of ['schnellbau', 'autotext', 'quick parts', 'snippet', 'textbaustein']) expect(ids(q)).toContain('autoText');
+    expect(ids('zwischenablage')).toContain('clipboardHistory');
+  });
+
   it('lists recent commands for an empty query and prefers them on a tie', () => {
     expect(ids('', ['footnote', 'table'])).toEqual(['footnote', 'table']);
     expect(ids('s', ['superscript'])[0]).toBe('superscript');

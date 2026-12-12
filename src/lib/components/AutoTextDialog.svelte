@@ -46,10 +46,10 @@
   bind:this={dialogEl}
   onclose={() => !dialogEl?.open && (open = false)}
   onclick={(e) => e.target === dialogEl && (open = false)}
-  aria-label={t().autoText.title}
+  aria-label={`${t().autoText.menu} – ${t().autoText.title}`}
 >
   <div class="body">
-    <h2>{t().autoText.title}</h2>
+    <h2>{t().autoText.menu} – {t().autoText.title}</h2>
 
     {#if autoTextEntries().length}
       <ul>

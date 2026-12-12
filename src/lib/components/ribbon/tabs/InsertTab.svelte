@@ -31,6 +31,7 @@
   import type { StyleFamily } from '../../../styles/styleSheet';
   import { lengthAttrs, readLength, withUnit } from '../../../i18n/lengthUnit.svelte';
   import { t } from '../../../i18n/i18n.svelte';
+  import { withShortcut } from '../../../i18n/shortcut';
   import { shortcutHint } from '../../../editor/shortcuts';
   import { PAGE_NUMBER_ALIGNS, insertPageField, pageNumberPreset, type PageNumberAlign } from '../../toolbar/pageNumber';
   import { readPicture } from '../../../utils/pictureData';
@@ -288,8 +289,8 @@
     variant="big"
     icon="quickParts"
     cmd="autoText"
-    label={t().autoText.title}
-    title={t().autoText.title}
+    label={t().autoText.menu}
+    title={`${t().autoText.menuTitle} (${withShortcut('F3')})`}
     disabled={!editor || !onAutoText}
     onclick={() => onAutoText?.()}
   />

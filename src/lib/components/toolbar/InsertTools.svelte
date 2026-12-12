@@ -30,6 +30,7 @@
   import { lengthAttrs, readLength, withUnit } from '../../i18n/lengthUnit.svelte';
   import { featureOn } from '../../features';
   import { t } from '../../i18n/i18n.svelte';
+  import { withShortcut } from '../../i18n/shortcut';
   import { shortcutHint } from '../../editor/shortcuts';
   import { PAGE_NUMBER_ALIGNS, insertPageField, pageNumberPreset, type PageNumberAlign } from './pageNumber';
   import { readPicture } from '../../utils/pictureData';
@@ -208,7 +209,7 @@
 <div class="toolbar-separator"></div>
 
 <div class="toolbar-group">
-  <IslandButton icon="quickParts" cmd="autoText" title={t().autoText.title} disabled={!editor || !onAutoText} onclick={() => onAutoText?.()} />
+  <IslandButton icon="quickParts" cmd="autoText" title={`${t().autoText.menuTitle} (${withShortcut('F3')})`} disabled={!editor || !onAutoText} onclick={() => onAutoText?.()} />
   <IslandButton icon="doc" cmd="insertTextFromFile" title={t().insertFile.menu} disabled={!editor || !onInsertFile} onclick={() => onInsertFile?.()} />
   <IslandMenu id="dropCap" icon="dropCap" cmd="dropCap" title={t().ribbon.dropCap.title} disabled={!editor}>
     <button data-cmd="dropCap-none" class:selected={!hasDropCap} onclick={() => { closeMenu(); editor?.chain().focus().setDropCap(null).run(); }}>{t().ribbon.dropCap.none}</button>
