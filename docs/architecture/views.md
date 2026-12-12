@@ -99,8 +99,8 @@ paragraph and heading to 35% while `.paper` has `data-focus-dim`. A class only: 
 
 ## Limits
 
-- The status bar's page number and Go to Page read the last page layout, not the flow (in
-  draft view the page count is the pass's).
+- The status bar's page number and Go to Page read the last page layout, not the flow; in
+  draft view the page number and count are the pass's (`draftStarts`), Go to Page still not.
 - Draft view: a columns section is not cut into page fragments (`columnsFlow.ts`), so a page
   start inside one is where the unbroken section would have it; a break before a table or an
   index has no labelled line.
