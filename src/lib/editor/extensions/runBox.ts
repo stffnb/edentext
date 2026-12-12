@@ -17,6 +17,7 @@ import { markLine, styleLine, type StyleLine, type TextProps } from '../../style
 // and it can switch a style's off, as in both formats. Under one, the run's own CSS stands
 // down (editor.css); a run's own underline or strike mark still draws its own line. Inline
 // nodes showing text (fields, references, note anchors) take the same box as their text.
+// A run's own width is drawn here too, one box per word, so a scaled run wraps.
 
 export const runBoxKey = new PluginKey<DecorationSet>('runBox');
 
@@ -37,15 +38,20 @@ type Box = { scale: number; pos: number; va: string; sp: boolean; border: string
 
 // A run's own words-only underline: its mark draws no line, the pieces here do.
 const isWords = (m: Mark) => m.type.name === 'underline' && m.attrs.lineWords === true;
+const scaled = (v: unknown) => (normalizeTextScale(v) ?? 100) !== 100;
+// A run mark drawn here even where no style draws anything: words-only underline, own width.
+const ownBoxed = (m: Mark) => isWords(m) || (m.type.name === 'textStyle' && scaled(m.attrs.textScale));
 
 function boxOf(marks: readonly Mark[], chr: Layer, para: Layer, raise = true): Box | null {
   const ownWords = marks.find(isWords);
-  if (!ownWords && !hasAny(chr) && !hasAny(para)) return null;
   const own = marks.find((m) => m.type.name === 'textStyle')?.attrs ?? {};
+  const ownScale = scaled(own.textScale);
+  if (!ownWords && !ownScale && !hasAny(chr) && !hasAny(para)) return null;
   const sub = marks.some((m) => m.type.name === 'subscript'), sup = marks.some((m) => m.type.name === 'superscript');
   const pick = <K extends keyof Layer>(k: K): Layer[K] => chr[k] ?? para[k];
   // Width, raise and superscript are drawn together, as one box can only be placed once.
-  const sp = raise && [chr, para].some((l) => l.textScale != null || l.textPosition != null || l.vertAlign != null);
+  // A run's own width too, so a scaled run is cut into words and wraps between them.
+  const sp = raise && (ownScale || [chr, para].some((l) => l.textScale != null || l.textPosition != null || l.vertAlign != null));
   const scale = (normalizeTextScale(own.textScale ?? pick('textScale')) ?? 100) / 100;
   const pos = Number(own.textPosition ?? pick('textPosition')) || 0;
   const va = sup ? 'superscript' : sub ? 'subscript' : own.textPosition != null ? 'baseline' : pick('vertAlign') ?? 'baseline';
@@ -156,16 +162,16 @@ function anyBoxed(): boolean {
   const s = currentSheet();
   return [...Object.values(s.paragraph), ...Object.values(s.character ?? {})].some((st) => hasAny(st.text as Layer));
 }
-// Whether a document or a change's new content holds a words-only underline mark.
-function holdsWords(node: PmNode | Fragment): boolean {
+// Whether a document or a change's new content holds such a mark.
+function holdsOwnBox(node: PmNode | Fragment): boolean {
   let found = false;
-  node.descendants((n) => { found ||= n.marks.some(isWords); return !found; });
+  node.descendants((n) => { found ||= n.marks.some(ownBoxed); return !found; });
   return found;
 }
-function addsWords(tr: Transaction): boolean {
+function addsOwnBox(tr: Transaction): boolean {
   return tr.steps.some((step) => {
     const st = step as unknown as { mark?: Mark; slice?: Slice };
-    return (st.mark && isWords(st.mark)) || (st.slice != null && holdsWords(st.slice.content));
+    return (st.mark && ownBoxed(st.mark)) || (st.slice != null && holdsOwnBox(st.slice.content));
   });
 }
 
@@ -180,17 +186,17 @@ export const RunBox = Extension.create({
       key: runBoxKey,
       state: {
         init: (_, state) => {
-          on = anyBoxed() || holdsWords(state.doc);
+          on = anyBoxed() || holdsOwnBox(state.doc);
           return build(state.doc);
         },
         apply: (tr, old) => {
           if (tr.getMeta(SHEET_CHANGED)) {
             cache = new WeakMap();
-            on = anyBoxed() || holdsWords(tr.doc);
+            on = anyBoxed() || holdsOwnBox(tr.doc);
             return build(tr.doc);
           }
           if (!tr.docChanged) return old;
-          if (!on && addsWords(tr)) on = true;
+          if (!on && addsOwnBox(tr)) on = true;
           return build(tr.doc);
         },
       },

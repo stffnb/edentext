@@ -1227,7 +1227,8 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 .paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry),
 .paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry) :is([style*='--natural-line'], [data-char-style]),
 :where(.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry) [style*='font-size']:not(:is(sup, sub, .note-ref) *)),
-.paper .tiptap li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before {
+.paper .tiptap li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before,
+.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry) :is([data-text-scale], .rb-scale)::before {
   line-height: var(--line-fixed, max(var(--line-min, 0pt), round(down, calc(var(--line-factor) * var(--natural-lh) + 0.001pt), 0.05pt)));
 }
 
@@ -1236,7 +1237,8 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
    grid, a zone and a text box are not on it. Per element, so a larger run rounds by its size. */
 .paper[data-line-grid] .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry):not([data-snap-to-grid='false']):not(:is(.hf-zone, .textbox-node) *),
 .paper[data-line-grid] .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .toc-entry):not([data-snap-to-grid='false']):not(:is(.hf-zone, .textbox-node) *) :not(.textbox-node, .textbox-node *),
-.paper[data-line-grid] .tiptap li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not([data-snap-to-grid='false']):not(:is(.hf-zone, .textbox-node) *)::before {
+.paper[data-line-grid] .tiptap li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not([data-snap-to-grid='false']):not(:is(.hf-zone, .textbox-node) *)::before,
+.paper[data-line-grid] .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .toc-entry):not([data-snap-to-grid='false']):not(:is(.hf-zone, .textbox-node) *) :is([data-text-scale], .rb-scale):not(.textbox-node *)::before {
   line-height: var(--line-fixed, round(up, max(var(--line-min, 0pt), calc(var(--line-factor) * var(--natural-line) * 1em + 0.01pt)), var(--grid-pitch)));
 }
 
@@ -2284,16 +2286,24 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
    so the line grows above and below it (probed). */
 .paper[data-spacing-model='max'] .tiptap .ea-rot { vertical-align: middle; }
 
-/* Scaled glyph width (textScale, textEffects.ts): zoom takes the run's advance to the scaled
-   width, scaleY gives the height back about the baseline (Liberation's ascent/descent), and the
-   line height is divided out so the run does not grow its line. The run wraps as one piece. */
-[data-text-scale] {
+/* Scaled glyph width (textScale, textEffects.ts; runBox.ts cuts a run into one box per word):
+   zoom takes the advance to the scaled width and scaleY gives the height back about the baseline
+   (Liberation's ascent/descent). The zoomed text sets no line height, since its metrics are zoomed
+   off centre; an unzoomed empty strut sets the run's own, so the line is as tall as unscaled. */
+[data-text-scale] { --ts: var(--text-scale); }
+.rb-scale { --ts: var(--rb-scale); }
+:is([data-text-scale], .rb-scale) {
   display: inline-block;
-  zoom: var(--text-scale);
-  line-height: calc(1.15 / var(--text-scale));
-  transform: scaleY(calc(1 / var(--text-scale)));
-  transform-origin: 0 calc(50% + var(--text-scale) * 29.35%);
+  zoom: var(--ts);
+  transform: scaleY(calc(1 / var(--ts)));
+  transform-origin: 0 calc(50% + 0.3375em / var(--ts));
   text-indent: 0;
+}
+:is([data-text-scale]:not(:has(.rb-sp)), .rb-scale) { line-height: 0 !important; }
+:is([data-text-scale], .rb-scale)::before {
+  content: '';
+  zoom: calc(1 / var(--ts));
+  line-height: 1.15;
 }
 /* The box's own lengths are zoomed with it, so a scaled run's raise is divided back. */
 [data-text-scale][data-text-pos] {
@@ -2314,14 +2324,6 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 }
 /* A style's width, raise and superscript drawn on its text (runBox.ts): one box per piece,
    the run's own value already in it, so the run's own span stands down. */
-.rb-scale {
-  display: inline-block;
-  zoom: var(--rb-scale);
-  line-height: calc(1.15 / var(--rb-scale));
-  transform: scaleY(calc(1 / var(--rb-scale)));
-  transform-origin: 0 calc(50% + var(--rb-scale) * 29.35%);
-  text-indent: 0;
-}
 .paper .rb-sup, .paper .rb-sub { font-size: 58%; line-height: 0; }
 .rb-sup { vertical-align: super; }
 .rb-sub { vertical-align: sub; }
@@ -2329,9 +2331,10 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   display: inline;
   zoom: 1;
   transform: none;
-  line-height: inherit;
   vertical-align: baseline !important;
 }
+/* A raised or lowered piece keeps its 0 line height, as an unscaled one does. */
+:is([data-text-scale]:has(.rb-sp), .rb-scale:is(.rb-sup, .rb-sub))::before { content: none; }
 .paper :is(sup, sub):has(.rb-sp) { vertical-align: baseline; font-size: inherit; line-height: inherit; }
 /* A run's own words-only underline is drawn per word by runBox.ts, the spaces left bare. */
 .tiptap u[data-line-words] { text-decoration-line: none; }
