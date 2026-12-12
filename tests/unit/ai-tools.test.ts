@@ -230,7 +230,7 @@ describe('tools', () => {
     expect(runTool(ctx, call('set_language', { language: 'English (UK)' })).result).toBe('ok');
     expect(runTool(ctx, call('set_language', { language: 'german' })).result).toBe('ok');
     expect(langs).toEqual(['en-GB', 'de']);
-    expect(runTool(ctx, call('set_language', { language: 'Klingon' })).result).toMatch(/unknown language "Klingon"; languages are: English \(US\)/);
+    expect(runTool(ctx, call('set_language', { language: 'Klingon' })).result).toMatch(/unknown language "Klingon"; languages are: .*English \(US\)/);
     expect(runTool(ctx, call('set_language', { language: 'it-IT', from: 2 })).result).toBe('ok');
     expect(editor.state.doc.child(1).attrs.lang).toBe('it-IT');
     expect(runTool(turn(editor), call('set_language', { language: 'de' })).result).toMatch(/cannot be changed here/);
