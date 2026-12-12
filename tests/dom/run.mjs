@@ -3574,6 +3574,28 @@ try {
     const opened = await text();
     check(stayed === 'Draft two' && saved.suggestedFilename() === 'Second draft.odt' && opened.length > 0 && !opened.includes('Draft two'),
       `Save in the question saves by download, then opens the file; cancelling the save keeps the document (${JSON.stringify({ stayed, file: saved.suggestedFilename(), opened: opened.slice(0, 30) })})`);
+
+    // A file the editor does not write back (text, Markdown, RTF) opens clean like any
+    // other: the next Open asks nothing until an edit, and the dot stays down.
+    await up.evaluate(() => localStorage.setItem('edentext-features', 'textFiles'));
+    const openUnasked = async (name, body, marker) => {
+      await up.setInputFiles('input.file-input[accept*=".odt"]', { name, mimeType: 'application/octet-stream', buffer: Buffer.from(body) });
+      const wasAsked = await up.waitForSelector('dialog.unsaved-dialog[open]', { timeout: 1500 }).then(() => true, () => false);
+      if (wasAsked) await choose('discard');
+      await up.waitForFunction((m) => document.querySelector('.tiptap-host .tiptap').editor.state.doc.textContent.includes(m), marker, { timeout: 10_000 }).catch(() => {});
+      await up.waitForTimeout(500);
+      return { wasAsked, dot: await up.evaluate(() => !!document.querySelector('.doc-dirty')) };
+    };
+    const md = await openUnasked('notes.md', '# Plain notes\n\nSome *text*.\n', 'Plain notes');
+    const rtf = await openUnasked('letter.rtf', '{\\rtf1\\ansi Rich letter\\par}', 'Rich letter');
+    const txt = await openUnasked('list.txt', 'Text list\n', 'Text list');
+    await up.click('.tiptap-host .tiptap');
+    await up.keyboard.type('edit');
+    await up.setInputFiles('input.file-input[accept*=".odt"]', join(ROOT, 'tests/corpus/04-table.odt'));
+    const editAsked = await asked();
+    if (editAsked) await choose('cancel');
+    check(!md.wasAsked && !rtf.wasAsked && !txt.wasAsked && !md.dot && !rtf.dot && !txt.dot && editAsked,
+      `an opened text, Markdown or RTF file is clean until edited (${JSON.stringify({ md, rtf, txt, editAsked })})`);
     await up.close();
   }
 

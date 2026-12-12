@@ -298,6 +298,10 @@
   // Whether there is a file to lose those changes from — a saved file makes the dot,
   // and the unload warning, follow the changes rather than the document's existence.
   let documentHasFile = $state(false);
+  // Whether the clean state can be had again without this editor: a file opened or saved,
+  // or a template. Only then do changes, not mere content, count as unsaved work; a text,
+  // RTF or template opening has no file of its own (Save asks for a format) but is clean.
+  let cleanFromFile = $state(false);
 
   // The page count rides in with the zones but is a layout result, not an edit: a
   // late-loading font repaginating the document must not mark it changed.
@@ -341,7 +345,7 @@
     // same test the question before New or Open asks (hasUnsavedWork).
     // Embedded, the host application holds the document and asks about leaving it.
     // A joined session's copy is in this tab alone, whatever file it came as.
-    if (embedded || (documentHasFile && !collabKey ? !dirty : tick < 0 || !isDocNonEmpty())) return;
+    if (embedded || (cleanFromFile && !collabKey ? !dirty : tick < 0 || !isDocNonEmpty())) return;
     const warn = (e: BeforeUnloadEvent) => { if (!unload.quiet) e.preventDefault(); };
     addEventListener('beforeunload', warn);
     return () => removeEventListener('beforeunload', warn);
@@ -1226,6 +1230,7 @@
     saveDocFile(null);
     documentFormat = 'odt';
     documentHasFile = false;
+    cleanFromFile = false;
     setMacros(null);
     docPassword = null;
     passwordLost = false;
@@ -1270,7 +1275,7 @@
   // Read now, not from `dirty`, which lags an edit by its timer.
   function hasUnsavedWork(): boolean {
     if (!editor) return false;
-    if (!documentHasFile || collabKey) return isDocNonEmpty();
+    if (!cleanFromFile || collabKey) return isDocNonEmpty();
     return !cleanDoc || !editor.state.doc.eq(cleanDoc) || restSum() !== cleanRest;
   }
 
@@ -1338,6 +1343,7 @@
     }
     layout.foldMarks = data.foldMarks === true;
     documentName = entry.name();
+    cleanFromFile = true;
     markSaved();
     editor.commands.focus();
   }
@@ -1546,6 +1552,7 @@
     resetDocumentState();
     layout.pageRtl = defaultPageRtl(documentLanguage);
     documentName = docNameOfFile(sourceName);
+    cleanFromFile = true;
     markSaved();
     return true;
   }
@@ -1704,6 +1711,7 @@
       // The document as opened is what its file holds — a template's is the new
       // document's own, which is nowhere yet.
       documentHasFile = !unbound;
+      cleanFromFile = true;
       markSaved();
       if (sourceName) recentFiles = await rememberRecentFile(sourceName, unbound ? null : handle);
       await bindFile();
@@ -2045,7 +2053,7 @@
       if (picked && fileHandle) documentName = docNameOfFile(fileHandle.name);
       recentFiles = await rememberRecentFile(fileHandle?.name ?? name, fileHandle);
       await bindFile();
-      documentHasFile = true;
+      documentHasFile = cleanFromFile = true;
       markSaved();
       noticeLosses(kind, json);
     } catch (err) {
@@ -2137,7 +2145,7 @@
       if (fileHandle) documentName = docNameOfFile(fileHandle.name);
       recentFiles = await rememberRecentFile(fileHandle?.name ?? name, fileHandle);
       await bindFile();
-      documentHasFile = true;
+      documentHasFile = cleanFromFile = true;
       markSaved();
       noticeLosses(kind, json, dropped);
     } catch (err) {
@@ -2434,7 +2442,7 @@
       },
       exportAs: exportForHost,
       // The host has stored what it exported: the document now has a file behind it.
-      markSaved: () => { documentHasFile = true; markSaved(); },
+      markSaved: () => { documentHasFile = cleanFromFile = true; markSaved(); },
     });
   });
   $effect(() => {
