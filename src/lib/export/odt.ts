@@ -7077,6 +7077,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
       }
       const opts: {
         lineHeight?: number | string;
+        lineHeightAtLeast?: string;
         align?: AlignValue;
         spaceBefore?: string;
         spaceAfter?: string;
@@ -7088,7 +7089,9 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
       if (node.attrs?.lineHeight != null) {
         const lhRaw = String(node.attrs.lineHeight);
         const lhNum = Number(lhRaw);
-        opts.lineHeight = isNaN(lhNum) ? lhRaw : lhNum;
+        // odf-kit refuses anything but a length or percent in lineHeight.
+        if (lhRaw.startsWith('min:')) opts.lineHeightAtLeast = lhRaw.slice(4);
+        else opts.lineHeight = isNaN(lhNum) ? lhRaw : lhNum;
       }
       const spacing = pairMargins(paraStyleFromAttrs(node.attrs), styleOf(node));
       if (spacing.align) opts.align = spacing.align;
