@@ -657,6 +657,47 @@ try {
   check(fitAgain.join(' ') === fitOnce.join(' '), `a recalc keeps fitted text as it was (${fitAgain.join(' ')})`);
   await page.evaluate(() => localStorage.removeItem('edentext-header'));
 
+  // Character width (textScale) is horizontal only: a scaled run, narrower or wider, mixed
+  // with plain text, in another size, under fixed spacing, wrapping over lines or in a cell,
+  // keeps the line height the same text has unscaled. Each pair is [unscaled, scaled].
+  const scaled = (t, s, more = {}) => ({ type: 'text', text: t, marks: [{ type: 'textStyle', attrs: { ...(s ? { textScale: s } : {}), ...more } }] });
+  const longRun = 'wrapping over several lines '.repeat(30);
+  const pairs = [
+    [block(words('x '), scaled('one', 0)), block(words('x '), scaled('one', 50))],
+    [block(words('x '), scaled('one', 0)), block(words('x '), scaled('one', 33), words(' y '), scaled('two', 200))],
+    [block(words('x '), scaled('one', 0, { fontSize: '20pt' })), block(words('x '), scaled('one', 50, { fontSize: '20pt' }))],
+    [{ type: 'paragraph', attrs: { lineHeight: '10pt' }, content: [words('x '), scaled('one', 0)] }, { type: 'paragraph', attrs: { lineHeight: '10pt' }, content: [words('x '), scaled('one', 60)] }],
+    [{ type: 'paragraph', attrs: { lineHeight: '1.5' }, content: [scaled('x', 0)] }, { type: 'paragraph', attrs: { lineHeight: '1.5' }, content: [scaled(longRun, 50)] }],
+  ];
+  // Two lines in one sets its half-size pieces in the line's height too.
+  pairs.push([block(words('x '), scaled('one', 0)), block(words('x '), scaled('one', 0, { textCombine: 'round' }))]);
+  const cellOf = (b) => ({ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [b] }] }] });
+  pairs.push([cellOf(block(words('cell'))), cellOf(block(words('cell '), scaled('scaled', 70)))]);
+  await page.evaluate((h) => localStorage.setItem('edentext-header', JSON.stringify(h)), { type: 'doc', content: [block(words('Head')), block(words('Head '), scaled('scaled', 50))] });
+  await storeDoc({ type: 'doc', content: [...pairs.flat(), block(words('end'))] });
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('.tiptap', { timeout: 15_000 });
+  await settle(page, true, 60_000);
+  const scaledHeights = await page.evaluate(() => {
+    const host = document.querySelector('.tiptap-host .tiptap');
+    // Per line, so a scaled run wrapping over several lines compares with one plain line.
+    const h = (el) => {
+      const r = document.createRange();
+      r.selectNodeContents(el);
+      const bottoms = [...r.getClientRects()].filter((b) => b.height > 1).map((b) => b.bottom).sort((a, b) => a - b);
+      const lines = bottoms.filter((b, i) => i === 0 || b - bottoms[i - 1] > 12).length;
+      return Math.round((el.getBoundingClientRect().height / Math.max(1, lines)) * 100) / 100;
+    };
+    const blocks = [...host.children].filter((el) => el.matches('p, .tableWrapper, table')).slice(0, 14).map(h);
+    const zone = [...document.querySelectorAll('.hf-layer .hf-zone')].find((z) => z.querySelectorAll('p').length >= 2);
+    const head = zone ? [...zone.querySelectorAll('p')].slice(0, 2).map(h) : [];
+    return [...blocks, ...head];
+  });
+  const unequal = [];
+  for (let i = 0; i + 1 < scaledHeights.length; i += 2) if (Math.abs(scaledHeights[i] - scaledHeights[i + 1]) > 0.05) unequal.push(`${scaledHeights[i]}/${scaledHeights[i + 1]}`);
+  check(scaledHeights.length === 16 && !unequal.length, `a run scaled in width or two lines in one keeps its line's height (${unequal.join(' ') || scaledHeights.join(' ')})`);
+  await page.evaluate(() => localStorage.removeItem('edentext-header'));
+
   // A rotated run (eastAsianLayout.ts) reads bottom to top. In the Word layout it is centred
   // on its line and a compressed one keeps its length; otherwise it stands on the line and a
   // compressed one is squeezed into one em.
