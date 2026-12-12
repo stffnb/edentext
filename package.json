@@ -5,7 +5,7 @@
   "description": "A fully client-side, serverless rich-text editor that saves documents as .odt",
   "license": "AGPL-3.0-only",
   "author": "Steffen Becker",
-  "homepage": "https://stffnb.github.io/edentext/",
+  "homepage": "https://edentext.app/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/stffnb/edentext.git"

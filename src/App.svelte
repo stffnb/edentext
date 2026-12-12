@@ -3505,7 +3505,8 @@
       <GrammarToggle value={documentLanguage} other={documentLanguageOther} {editor} {tick} />
     </div>
     <div class="sb-right">
-    {#if embedded && attribution}<PoweredBy />{/if}
+    <!-- Embedding must keep the notice (NOTICE.md); the app itself shows it too, as branding. -->
+    {#if attribution}<PoweredBy onAbout={embedded ? undefined : () => (aboutOpen = true)} />{/if}
     {#if sessionView && sessionView.status !== 'closed'}
       <!-- A paused binding takes the button over until an update fits again. -->
       <!-- A reader's button says so; the others show as circles before it. -->

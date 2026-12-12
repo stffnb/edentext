@@ -13,7 +13,7 @@ of it.
 
 When the material runs in embed mode, it displays these author attributions:
 
-1. the text **“Powered by EdenText”**, linked to `https://stffnb.github.io/edentext/`, and
+1. the text **“Powered by EdenText”**, linked to `https://edentext.app/`, and
 2. the **EdenText logo**.
 
 “Embed mode” means any use in which the editor is shown as part of another program or

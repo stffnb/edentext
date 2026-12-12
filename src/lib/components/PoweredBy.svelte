@@ -1,14 +1,24 @@
 <script lang="ts">
   // AGPL-3.0-only with an additional term under section 7(b): see NOTICE.md.
-  // The attribution an embedded editor shows (NOTICE.md). Fixed English
+  // The attribution the status bar shows: required when embedded (NOTICE.md),
+  // shown in the app itself as branding. Fixed English
   // wording, like the product name: it is a licence notice, not interface text.
-  const HOME_URL = 'https://stffnb.github.io/edentext/';
+  // Embedded, it links to the page NOTICE.md names; in the app itself, which that
+  // page is, it opens the About window, like the logo.
+  let { onAbout }: { onAbout?: () => void } = $props();
+  const HOME_URL = 'https://edentext.app/';
 </script>
 
-<a class="powered-by" href={HOME_URL} target="_blank" rel="noopener">
+{#snippet label()}
   <img src="favicon.svg" alt="" width="14" height="14" />
   <span>Powered by <strong>EdenText</strong></span>
-</a>
+{/snippet}
+
+{#if onAbout}
+  <button type="button" class="powered-by" onclick={onAbout}>{@render label()}</button>
+{:else}
+  <a class="powered-by" href={HOME_URL} target="_blank" rel="noopener">{@render label()}</a>
+{/if}
 
 <style>
   .powered-by {
@@ -22,6 +32,10 @@
     font-size: 0.75rem;
     text-decoration: none;
     white-space: nowrap;
+    border: 0;
+    background: none;
+    font-family: inherit;
+    cursor: pointer;
   }
 
   .powered-by:hover {
