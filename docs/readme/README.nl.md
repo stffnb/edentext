@@ -70,8 +70,8 @@ EdenText is een krachtige tekstverwerker in de browser, voor alles van een snell
 - **Controleren**: wijzigingen bijhouden en opmerkingen met reacties in ballonnen in de marge,
   vergelijken en combineren met een ander bestand,
   afdrukbare markeringen, spellingcontrole (Engels, Duits, Spaans, Frans, Italiaans, Portugees,
-  Grieks, Russisch, Oekraïens, Pools, Nederlands, Indonesisch, Arabisch en Koreaans), synoniemen (dezelfde talen
-  behalve Grieks, Nederlands en Koreaans), grammaticacontrole (Engels)
+  Grieks, Russisch, Oekraïens, Pools, Nederlands, Indonesisch, Arabisch, Perzisch en Koreaans), synoniemen (dezelfde talen
+  behalve Grieks, Nederlands, Perzisch en Koreaans), grammaticacontrole (Engels)
 - **Realtime samenwerken**: meerdere mensen bewerken via een link tegelijk hetzelfde
   document. Je ziet elkaars cursor, er is een sessiechat en er is een alleen-lezenlink voor wie
   alleen hoeft mee te kijken. End-to-end versleuteld, zodat de server ertussen het document

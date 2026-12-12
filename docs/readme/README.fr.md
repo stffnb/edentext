@@ -71,7 +71,7 @@ EdenText est un traitement de texte puissant qui s’utilise dans le navigateur,
 - **Outils de révision** – suivi des modifications et fils de commentaires dans des bulles
   en marge, comparaison et fusion avec un autre fichier, marques de révision imprimables,
   vérification orthographique (anglais, allemand, espagnol, français, italien, portugais,
-  grec, russe, ukrainien, polonais, néerlandais, indonésien, arabe et coréen), synonymes (toutes ces langues sauf le grec, le néerlandais et le coréen), vérification
+  grec, russe, ukrainien, polonais, néerlandais, indonésien, arabe, persan et coréen), synonymes (toutes ces langues sauf le grec, le néerlandais, le persan et le coréen), vérification
   grammaticale (anglais)
 - **Collaboration en temps réel** – plusieurs personnes modifient le même document en même
   temps grâce à un lien : chacun voit le curseur des autres, avec une discussion de la session

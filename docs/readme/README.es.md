@@ -70,7 +70,7 @@ EdenText es un potente procesador de textos que funciona en el navegador y sirve
   citas y bibliografía, índice alfabético, fórmulas (LaTeX)
 - **Herramientas de revisión**: control de cambios e hilos de comentarios en globos al
   margen, comparación y combinación con otro archivo, marcas imprimibles, corrector ortográfico (inglés, alemán, español, francés, italiano,
-  portugués, griego, ruso, ucraniano, polaco, neerlandés, indonesio, árabe y coreano), sinónimos (los mismos idiomas salvo el griego, el neerlandés y el coreano), corrector
+  portugués, griego, ruso, ucraniano, polaco, neerlandés, indonesio, árabe, persa y coreano), sinónimos (los mismos idiomas salvo el griego, el neerlandés, el persa y el coreano), corrector
   gramatical (inglés)
 - **Colaboración en tiempo real**: varias personas editan a la vez el mismo documento a
   través de un enlace: cada una ve el cursor de las demás, hay un chat de la sesión y un enlace

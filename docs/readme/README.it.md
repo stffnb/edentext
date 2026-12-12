@@ -69,8 +69,8 @@ EdenText è un elaboratore di testi potente che funziona nel browser, adatto a t
   citazioni e bibliografia, indice analitico, formule (LaTeX)
 - **Strumenti di revisione**: revisioni e commenti con risposte nelle aree commenti a margine,
   confronto e unione con un altro file, stampa delle revisioni, controllo ortografico
-  (inglese, tedesco, spagnolo, francese, italiano, portoghese, greco, russo, ucraino, polacco, olandese, indonesiano, arabo e coreano),
-  sinonimi (in tutte queste lingue tranne il greco, l'olandese e il coreano), controllo grammaticale (inglese)
+  (inglese, tedesco, spagnolo, francese, italiano, portoghese, greco, russo, ucraino, polacco, olandese, indonesiano, arabo, persiano e coreano),
+  sinonimi (in tutte queste lingue tranne il greco, l'olandese, il persiano e il coreano), controllo grammaticale (inglese)
 - **Collaborazione in tempo reale**: più persone modificano insieme lo stesso documento
   tramite un link: ciascuno vede il cursore degli altri, c'è una chat della sessione e un link
   in sola lettura per chi deve solo seguire. Crittografia end-to-end, quindi il server

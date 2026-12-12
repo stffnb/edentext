@@ -70,8 +70,8 @@ EdenText ist eine leistungsstarke Textverarbeitung im Browser, für alles von de
 - **Überarbeiten** – Änderungsverfolgung und Kommentar-Threads in Sprechblasen am Rand,
   Vergleichen und Zusammenführen mit einer anderen Datei,
   druckbares Markup, Rechtschreibprüfung (Englisch, Deutsch, Spanisch, Französisch, Italienisch,
-  Portugiesisch, Griechisch, Russisch, Ukrainisch, Polnisch, Niederländisch, Indonesisch, Arabisch und Koreanisch), Synonyme (dieselben Sprachen
-  ohne Griechisch, Niederländisch und Koreanisch), Grammatikprüfung (Englisch)
+  Portugiesisch, Griechisch, Russisch, Ukrainisch, Polnisch, Niederländisch, Indonesisch, Arabisch, Persisch und Koreanisch), Synonyme (dieselben Sprachen
+  ohne Griechisch, Niederländisch, Persisch und Koreanisch), Grammatikprüfung (Englisch)
 - **Zusammenarbeit in Echtzeit** – mehrere Personen bearbeiten über einen Link gleichzeitig
   dasselbe Dokument: Jeder sieht den Cursor der anderen, dazu gibt es einen Sitzungschat und einen
   Link nur zum Lesen für alle, die bloß mitlesen sollen. Ende-zu-Ende-verschlüsselt, sodass der

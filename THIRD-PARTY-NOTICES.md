@@ -56,6 +56,7 @@ thesaurus for the language.
 | `public/dictionaries/uk` — Hunspell, brown-uk/dict_uk | GPL-3.0 |
 | `public/dictionaries/id` — Hunspell, hunspell-id | LGPL-3.0 |
 | `public/dictionaries/ar` — Hunspell-ar, Ayaspell | GPL-2.0-or-later or LGPL-2.1-or-later or MPL-1.1 |
+| `public/dictionaries/fa` — Hunspell, Lilak (Mostafa Sedaghat Joo) | Apache-2.0 |
 | `public/dictionaries/pl` — Hunspell, sjp.pl | GPL-2.0 or LGPL-2.1 or MPL-1.1 or Apache-2.0 or CC-BY-4.0 |
 | `public/dictionaries/nl` — Hunspell, OpenTaal | BSD-3-Clause or CC-BY-3.0 |
 | `public/dictionaries/ko-KR` — Hunspell, hunspell-dict-ko (spellcheck-ko) | GPL-3.0-or-later |
@@ -73,7 +74,7 @@ thesaurus for the language.
 
 The thesaurus files are generated from LibreOffice's own MyThes data by
 `scripts/make-thesaurus.mjs`, which also fetches the license files above. British
-English shares the `en` thesaurus; Greek, Dutch and Korean have none.
+English shares the `en` thesaurus; Greek, Dutch, Persian and Korean have none.
 
 ## Shape preset table — MPL-2.0
 

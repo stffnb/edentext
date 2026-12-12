@@ -70,8 +70,8 @@ EdenText adalah pengolah kata berbasis web yang tangguh untuk segala keperluan, 
 - **Alat peninjauan** — lacak perubahan dan utas komentar dalam balon di margin,
   membandingkan dan menggabungkan dengan file lain,
   markup yang dapat dicetak, pemeriksaan ejaan (bahasa Inggris, Jerman, Spanyol, Prancis, Italia,
-  Portugis, Yunani, Rusia, Ukraina, Polandia, Belanda, Indonesia, Arab, dan Korea), sinonim (semua bahasa
-  tersebut kecuali Yunani, Belanda, dan Korea), pemeriksaan tata bahasa (bahasa Inggris)
+  Portugis, Yunani, Rusia, Ukraina, Polandia, Belanda, Indonesia, Arab, Persia, dan Korea), sinonim (semua bahasa
+  tersebut kecuali Yunani, Belanda, Persia, dan Korea), pemeriksaan tata bahasa (bahasa Inggris)
 - **Kolaborasi waktu nyata** — beberapa orang mengedit satu dokumen secara bersamaan melalui
   sebuah tautan: masing-masing melihat kursor yang lain, ada obrolan sesi, dan tautan hanya baca
   bagi yang cukup mengikuti saja. Terenkripsi end-to-end, sehingga server perantara tidak dapat

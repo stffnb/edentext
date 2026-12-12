@@ -5,6 +5,8 @@ import {
   hasDictionary,
   hasThesaurus,
   isAsianTag,
+  isRtlTag,
+  langSlot,
   LANGUAGES,
   languageFromOdf,
   odfFromLanguage,
@@ -89,6 +91,14 @@ describe('Chinese document language', () => {
     expect(codeForTag('nl-BE')).toBe('nl');
     expect(hasDictionary('nl')).toBe(true);
     expect(hasThesaurus('nl')).toBe(false);
+  });
+
+  it('offers Persian with a dictionary, in the complex slot and written right to left', () => {
+    expect(codeForTag('fa-IR')).toBe('fa');
+    expect(hasDictionary('fa')).toBe(true);
+    expect(hasThesaurus('fa')).toBe(false);
+    expect(langSlot('fa-IR')).toBe('complex');
+    expect(isRtlTag('fa-IR')).toBe(true);
   });
 
   it('counts the East Asian languages as asian, and only those', () => {

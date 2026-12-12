@@ -243,6 +243,25 @@ describe('Arabic spell-check (hunspell-asm)', () => {
   });
 });
 
+describe('Persian spell-check (hunspell-asm)', () => {
+  let fa: Hunspell;
+  beforeAll(async () => {
+    fa = await makeChecker('fa');
+  });
+
+  // Prefixes and suffixes join their word with a zero-width non-joiner, which is part of it.
+  it('accepts plurals, verb forms and words joined by a zero-width non-joiner', () => {
+    for (const w of ['کتاب', 'کتاب‌ها', 'کتابخانه', 'دانشگاه', 'دانشجویان', 'می‌روم', 'نمی‌دانم', 'رفته‌اند', 'بزرگ‌ترین', 'پژوهش', 'گزارش']) {
+      expect(fa.spell(w), w).toBe(true);
+    }
+  });
+
+  it('flags a genuine misspelling and suggests the correction', () => {
+    expect(fa.spell('مدرصه')).toBe(false);
+    expect(fa.suggest('مدرصه')).toContain('مدرسه');
+  });
+});
+
 describe('Italian spell-check (hunspell-asm)', () => {
   let it_: Checker;
   beforeAll(async () => {

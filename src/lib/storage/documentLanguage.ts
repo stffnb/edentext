@@ -42,6 +42,7 @@ export const LANGUAGES: LanguageDef[] = [
   { code: 'nl', label: 'Nederlands', odf: { language: 'nl', country: 'NL' }, noThesaurus: true },
   { code: 'id', label: 'Bahasa Indonesia', odf: { language: 'id', country: 'ID' } },
   { code: 'ar', label: 'العربية', odf: { language: 'ar', country: 'SA' } },
+  { code: 'fa', label: 'فارسی', odf: { language: 'fa', country: 'IR' }, noThesaurus: true },
   { code: 'ja-JP', label: '日本語', odf: { language: 'ja', country: 'JP' }, noDict: true },
   { code: 'ko-KR', label: '한국어', odf: { language: 'ko', country: 'KR' }, noThesaurus: true },
   { code: 'zh-CN', label: '中文（简体）', odf: { language: 'zh', country: 'CN' }, noDict: true },

@@ -70,7 +70,7 @@ EdenText to rozbudowany edytor tekstu działający w przeglądarce – do wszyst
 - **Recenzja** – śledzenie zmian i wątki komentarzy w dymkach na marginesie,
   porównywanie i łączenie z innym plikiem,
   drukowanie adiustacji, sprawdzanie pisowni (angielski, niemiecki, hiszpański, francuski, włoski, portugalski,
-  grecki, rosyjski, ukraiński, polski, niderlandzki, indonezyjski, arabski i koreański), synonimy (wszystkie te języki oprócz greckiego, niderlandzkiego i koreańskiego), sprawdzanie gramatyki
+  grecki, rosyjski, ukraiński, polski, niderlandzki, indonezyjski, arabski, perski i koreański), synonimy (wszystkie te języki oprócz greckiego, niderlandzkiego, perskiego i koreańskiego), sprawdzanie gramatyki
   (angielski)
 - **Współpraca w czasie rzeczywistym** – kilka osób edytuje jednocześnie ten sam dokument
   za pomocą linku: każdy widzi kursory pozostałych, jest czat sesji i link tylko do odczytu

@@ -28,8 +28,8 @@ const DEBOUNCE_MS = 400;
 
 // A word is a letter run with internal apostrophes/hyphens only (don't,
 // well-known) — never leading/trailing separators, so the checked token is
-// exactly the highlighted range.
-const WORD_RE = /[\p{L}\p{M}]+(?:['’\-][\p{L}\p{M}]+)*/gu;
+// exactly the highlighted range. Persian joins a word's parts with U+200C (می‌روم).
+const WORD_RE = /[\p{L}\p{M}]+(?:['’\-\u200C][\p{L}\p{M}]+)*/gu;
 
 // The dictionary a node is checked against: its run's language, else its block's, else
 // the document's (language.ts carries both as full tags). The western language checks

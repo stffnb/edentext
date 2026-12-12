@@ -69,7 +69,7 @@ EdenText is a web-based, powerful word processor for everything from quick notes
 - **Review tools** — track changes and threaded comments with margin balloons,
   comparing and merging with another file,
   printable markup, spell check (English, German, Spanish, French, Italian, Portuguese,
-  Greek, Russian, Ukrainian, Polish, Dutch, Indonesian, Arabic and Korean), synonyms (all of these but Greek, Dutch and Korean), grammar check
+  Greek, Russian, Ukrainian, Polish, Dutch, Indonesian, Arabic, Persian and Korean), synonyms (all of these but Greek, Dutch, Persian and Korean), grammar check
   (English)
 - **Real-time collaboration** — several people edit one document at the same time through a
   link: each other’s cursors, a session chat and a read-only link for those who should only
