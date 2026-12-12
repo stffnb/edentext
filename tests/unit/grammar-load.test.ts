@@ -15,7 +15,7 @@ vi.mock('harper.js', () => ({
     lint = async (text: string) => (stub.linted.push(text), []);
   },
 }));
-vi.mock('harper.js/binary', () => ({ binary: {} }));
+vi.mock('harper.js/binary', () => ({ binary: { setup: async () => {} } }));
 vi.mock('../../src/lib/utils/loadFailure', () => ({
   reportLoadFailure: (_what: string, err: unknown) => reported.push(err),
 }));

@@ -69,7 +69,9 @@ function load(): Promise<Linter | null> {
       const [{ WorkerLinter }, { binary }] = await Promise.all([import('harper.js'), import('harper.js/binary')]);
       // A worker, not LocalLinter: one long paragraph costs 50 ms of wasm, which would
       // be a dropped frame in the middle of typing. Findings come back as wasm objects,
-      // so the 16 MB binary lands in both threads.
+      // so the 16 MB binary lands in both threads: one after the other, since Chromium
+      // fails one of two parallel fetches of a response a server compresses on the fly.
+      await binary.setup();
       const l = new WorkerLinter({ binary });
       // harper.js never rejects when its worker dies (a CSP blocking blob: workers, a
       // failed wasm instantiation), so setup() would hang with no error to report.
