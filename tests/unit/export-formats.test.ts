@@ -16,6 +16,7 @@ import { textFileContent } from '../../src/lib/import/textFormats';
 import { kitchenSinkDoc } from '../kitchenSink';
 import { genDoc, mulberry32 } from '../fuzzDoc';
 import { lostWords, shownText } from '../shownText';
+import { builtinStyleSheet, DEFAULT_STYLE, type StyleSheet } from '../../src/lib/styles/styleSheet';
 
 type N = any;
 const schema = getSchema(extensions);
@@ -239,5 +240,73 @@ describe('what a document holds at the formats\' edges', () => {
     expect(tabs).toBe('3c.;9r_;12.5d');
     expect([effects.outlined, effects.raised, effects.sunk]).toEqual([[true, true, null], [null, null, 'embossed'], [null, null, 'engraved']]);
     expect(back.textContent).toMatch(/endnote star(?!\*)/);
+  });
+});
+
+describe('a document as its page shows it', () => {
+  const t = (text: string, ...marks: N[]): N => ({ type: 'text', text, ...(marks.length ? { marks } : {}) });
+  const p = (attrs: N, ...content: N[]): N => ({ type: 'paragraph', attrs, content });
+  const item = (...content: N[]): N => ({ type: 'listItem', content });
+  const sheet: StyleSheet = builtinStyleSheet();
+  sheet.paragraph[DEFAULT_STYLE] = { ...sheet.paragraph[DEFAULT_STYLE], text: { fontFamily: 'Carlito', fontSizePt: 11 }, para: { spaceAfter: 8 } };
+  sheet.paragraph.Banner = { name: 'Banner', parent: DEFAULT_STYLE, next: null, para: { textAlign: 'center' }, text: { fontSizePt: 26, color: '#1f3864' } };
+  sheet.paragraph.Secret = { name: 'Secret', parent: DEFAULT_STYLE, next: null, para: {}, text: { hidden: true } };
+  sheet.character.Verse = { name: 'Verse', parent: null, next: null, para: {}, text: { color: '#0000ff', bold: true } };
+  const svg = `data:image/svg+xml;charset=utf-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect transform="rotate(5)" width="4" height="4"/></svg>')}`;
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  // The page's font stacks, which a style's family falls back through.
+  const paged: HtmlLook = { ...look, vars: (name) => ({ '--font-serif': 'serif', '--font-sans': 'sans-serif', '--font-heading': 'sans-serif' } as Record<string, string>)[name] ?? null, sheet };
+  const doc = schema.nodeFromJSON({ type: 'doc', content: [
+    p({ styleName: 'Banner' }, t('Banner text')),
+    p({ styleName: 'Secret' }, t('secret text')),
+    p({ spaceBefore: 12 }, t('1 ', { type: 'charStyle', attrs: { name: 'Verse' } }), t('plain text'), { type: 'image', attrs: { src: png, width: 40, height: 40, wrap: 'right', wrapOffset: 15 } }),
+    p({}, { type: 'textBox', attrs: { width: 96, height: 72 }, content: [p({}, t('boxed'), { type: 'image', attrs: { src: svg, alt: 'drawing', width: 4, height: 4 } })] }),
+    p({}, t('see', { type: 'link', attrs: { href: 'https://example.org/a_(b' } })),
+    { type: 'bulletList', content: [item(p({}, t('outer')), { type: 'bulletList', content: [item(p({}, t('inner one'))), item(p({}, t('inner two')))] })] },
+  ] });
+
+  it('writes HTML and EPUB with the named styles, hidden text, spacing and floats the page draws', () => {
+    const html = new DOMParser().parseFromString(htmlDocument(doc, paged, meta), 'text/html');
+    const style = (text: string) => Array.from(html.querySelectorAll<HTMLElement>('p, span')).find((e) => e.textContent === text)!.style;
+    expect([style('Banner text').fontSize, style('Banner text').textAlign, style('Banner text').fontFamily]).toEqual(['26pt', 'center', expect.stringContaining('Carlito')]);
+    expect(style('Banner text').color).toMatch(/1f3864|31, 56, 100/i);
+    expect(style('secret text').display).toBe('none');
+    expect([style('1 ').fontWeight, style('1 ').color]).toEqual(['700', expect.stringMatching(/00f|0, 0, 255/i)]);
+    const third = html.querySelectorAll('p')[2] as HTMLElement;
+    expect([third.style.marginTop, third.style.marginBottom]).toEqual(['12pt', '8pt']);
+    expect((html.querySelector('img') as HTMLElement).style.float).toBe('right');
+    // An item's paragraphs take the document's spacing, not the browser's, however deep the list.
+    const items = Array.from(html.querySelectorAll<HTMLElement>('li p')).map((e) => [e.style.marginTop, e.style.marginBottom]);
+    expect(items).toEqual([['0px', '8pt'], ['0px', '8pt'], ['0px', '8pt']]);
+    // A percent-encoded picture is a file of the book too.
+    const files = unzipSync(epubPackage(doc, paged, meta));
+    expect(Object.keys(files).filter((f) => f.endsWith('.svg')).length).toBe(1);
+    expect(epubProblems(epubPackage(doc, paged, meta)).problems).toEqual([]);
+  });
+
+  it('writes Markdown with a box\'s pictures, safe addresses and tight sub-lists', () => {
+    const md = markdown(doc.content);
+    expect(md).toContain('boxed![drawing](data:image/svg+xml;charset=utf-8,');
+    expect(md).toMatch(/rotate%285%29/);
+    expect(md).toContain('[see](https://example.org/a_%28b)');
+    expect(md).toContain('- outer\n  - inner one\n  - inner two');
+    const back = schema.nodeFromJSON(textFileContent(utf8(md), 'markdown', schema));
+    const srcs: string[] = [];
+    let href = '';
+    back.descendants((n) => { if (n.type.name === 'image') srcs.push(n.attrs.src); const l = n.marks.find((m) => m.type.name === 'link'); if (l) href = l.attrs.href; return true; });
+    expect(srcs).toContain(png);
+    expect(decodeURIComponent(href)).toBe('https://example.org/a_(b');
+  });
+
+  it('writes RTF with the named styles as LibreOffice and Word repeat them on each paragraph', () => {
+    const rtf = rtfDocument(doc, page, { title: 'T' }, sheet);
+    expect(rtf).toMatch(/\\stylesheet\{\\s0[^;]*\\f\d+\\fs22 Normal;\}/);
+    expect(rtf).toMatch(/\{\\s10\\sbasedon0\\snext0\\qc[^;]*\\fs52\\cf\d+ Banner;\}/);
+    const back = schema.nodeFromJSON(importRtf(utf8(rtf)).content);
+    const runs: Record<string, N> = {};
+    back.descendants((n) => { if (n.isText) runs[n.text!] = { ...n.marks.find((m) => m.type.name === 'textStyle')?.attrs, bold: n.marks.some((m) => m.type.name === 'bold') }; return true; });
+    expect(back.firstChild!.attrs.textAlign).toBe('center');
+    expect(runs['1 '].bold).toBe(true);
+    expect(runs['secret text'].hidden).toBe(true);
   });
 });

@@ -25,6 +25,10 @@ function dataBytes(b64: string): Uint8Array {
   return out;
 }
 
+function dataUrlBytes(data: string, base64: boolean): Uint8Array | null {
+  try { return base64 ? dataBytes(data) : strToU8(decodeURIComponent(data)); } catch { return null; }
+}
+
 // XML allows no control character but tab and line ends, nor U+FFFE/U+FFFF, nor half a
 // surrogate pair: a document can hold them (an imported file's), the book may not.
 const xmlChars = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '');
@@ -48,9 +52,12 @@ export function epubPackage(doc: PMNode, look: HtmlLook, meta: EpubMeta): Uint8A
   const pictures = new Map<string, { path: string; mime: string; bytes: Uint8Array }>();
   for (const img of Array.from(host.querySelectorAll('img'))) {
     const src = img.getAttribute('src') ?? '';
-    const m = /^data:image\/([\w.+-]+);base64,(.*)$/s.exec(src);
-    if (!m || !MIME_EXT[m[1]]) { img.replaceWith(img.getAttribute('alt') ?? ''); continue; }
-    if (!pictures.has(src)) pictures.set(src, { path: `images/picture${pictures.size + 1}.${MIME_EXT[m[1]]}`, mime: `image/${m[1] === 'jpg' ? 'jpeg' : m[1]}`, bytes: dataBytes(m[2]) });
+    // Base64 or percent-encoded (an SVG's usual spelling), with parameters such as a charset.
+    const m = /^data:image\/([\w.+-]+)((?:;[^;,]*)*?)(;base64)?,(.*)$/is.exec(src);
+    const bytes = m && MIME_EXT[m[1].toLowerCase()] ? dataUrlBytes(m[4], !!m[3]) : null;
+    if (!m || !bytes) { img.replaceWith(img.getAttribute('alt') ?? ''); continue; }
+    const type = m[1].toLowerCase();
+    if (!pictures.has(src)) pictures.set(src, { path: `images/picture${pictures.size + 1}.${MIME_EXT[type]}`, mime: `image/${type === 'jpg' ? 'jpeg' : type}`, bytes });
     img.setAttribute('src', pictures.get(src)!.path);
     if (!img.hasAttribute('alt')) img.setAttribute('alt', '');
   }

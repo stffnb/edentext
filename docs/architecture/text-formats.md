@@ -103,20 +103,29 @@ PDF goes on to its options with that name. The document is exported with every r
   left out, a text box's text stands in its line (`besideBox` sets it off by a space), a
   field shows its text (`leafShown`: the spec's `leafText`, else TipTap's `renderText`).
 - **Markdown** (`markdown`): headings `#`, emphasis, strike, links, `<u>`/`<sub>`/`<sup>`,
-  `-`/`1.` lists, GitHub pipe tables (the first row is the header; a merged cell spans
+  `-`/`1.` lists (a sub-list right under its item's text, so the list stays tight), GitHub pipe tables (the first row is the header; a merged cell spans
   empty ones; in a cell a heading is bold, a table its rows' text), pictures as `data:`
-  addresses, notes as GitHub footnotes `[^id]` defined after the text. What Markdown cannot say (fonts, colours,
+  addresses (a text box's pictures too, beside its text), brackets and spaces in an address
+  percent-encoded, notes as GitHub footnotes `[^id]` defined after the text. What Markdown cannot say (fonts, colours,
   sizes, alignment) is dropped. Its text is escaped, so it reads back as the same blocks
   (`tests/unit/text-formats.test.ts` round-trips a sample).
 - **HTML** (`htmlDocument`): one file needing nothing else: the editor's own serializer,
   every style resolved by `selfContained` (below), editor attributes and recorded deletions
-  removed, tables collapsed with a 0.5 pt grid, the body in the page's font. A note anchor
+  removed, tables collapsed with a 0.5 pt grid, the body in the page's font. The document's
+  named styles, which the page draws from its own stylesheet, go onto each block and run
+  ahead of its own formatting (`namedStyles`, the default style on a block naming none, `pageLook`'s
+  `sheet`); a style's or a run's hidden text is `display: none`; the editor's spacing variables
+  become `margin-top` and `line-height`; a side-wrapped picture floats to its side of the column
+  (`floats`), one wrapped above and below stands on its own line. A note anchor
   links to its note below a rule at the end, which leads with its number linking back; a
   bookmark is an `id`, so a link within the document lands, in its own window; a space in a
   bookmark's name is `_` in the id. Headers, footers and comments
   are not part of it.
 - **RTF** (`export/rtf.ts`, `rtfDocument`, DOM-free): the page's paper and margins, a
-  stylesheet with `heading 1`–`9` (outline levels, the editor's heading font and sizes),
+  stylesheet with `Normal` (the default style), `heading 1`–`9` (outline levels; the document's
+  heading styles, else the editor's heading font and sizes) and every other named paragraph style
+  in use (`\s10` on), each paragraph repeating its style's formatting as RTF readers expect,
+  a character style's on its runs,
   paragraph alignment, indents, spacing, line spacing, tab stops, page breaks, a block's font and size;
   runs with bold, italic, underline kinds, strike, sub/superscript, highlight (`\chcbpat`),
   font, size, colour, caps, spacing, hidden, raised, outline, shadow, relief; links (`HYPERLINK`, `\l` to a bookmark),
@@ -130,7 +139,7 @@ PDF goes on to its options with that name. The document is exported with every r
   headers, footers and comments are not written.
 - **EPUB 3** (`export/epub.ts`, `epubPackage`): `htmlBody` (the HTML export's blocks) split
   into one XHTML file per top-level level-1 heading (what precedes the first is a chapter
-  too), serialized as XML; pictures carried as data become files under `images/`, a web
+  too), serialized as XML; pictures carried as data (base64 or percent-encoded) become files under `images/`, a web
   address its alt text; `nav.xhtml` lists the chapters and their level-2 headings; a link
   into another chapter names its file. `mimetype` is stored first, then `container.xml`, the
   OPF (title, language, author, a fresh `urn:uuid`, modified time, spine in reading order,

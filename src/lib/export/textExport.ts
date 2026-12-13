@@ -6,6 +6,7 @@ import { DOMSerializer, Fragment, type Mark, type Node as PMNode } from '@tiptap
 import { defaultBulletChar } from '../utils/bulletListTypes';
 import { effectiveOrderedDef, formatOrdinal, listStart } from '../utils/orderedListTypes';
 import { dropKeysIn } from '../storage/imageStore';
+import { DEFAULT_STYLE, styleDeclarations, type StyleSheet } from '../styles/styleSheet';
 
 const isList = (n: PMNode) => n.type.name === 'bulletList' || n.type.name === 'orderedList';
 const isCell = (n: PMNode) => n.type.name === 'tableCell' || n.type.name === 'tableHeader';
@@ -106,9 +107,24 @@ const MD_MARKS: Record<string, [string, string] | ((m: Mark) => [string, string]
   underline: ['<u>', '</u>'],
   subscript: ['<sub>', '</sub>'],
   superscript: ['<sup>', '</sup>'],
-  link: (m) => ['[', `](${String(m.attrs.href ?? '').replace(/[()\s]/g, (c) => encodeURIComponent(c))})`],
+  link: (m) => ['[', `](${mdAddress(m.attrs.href)})`],
 };
 const MD_ORDER = ['link', 'bold', 'italic', 'strike', 'underline', 'subscript', 'superscript'];
+
+// A link's address escapes what would end it, a percent-encoded SVG's brackets too.
+const mdAddress = (href: unknown) => String(href ?? '').replace(/[()\s]/g, (c) => ({ '(': '%28', ')': '%29' })[c] ?? encodeURIComponent(c));
+const mdPicture = (n: PMNode) => `![${mdText(String(n.attrs.alt ?? ''))}](${mdAddress(n.attrs.src)})`;
+
+// A text box or a frame group on one line: its paragraphs' text and its pictures.
+function mdBox(box: PMNode): string {
+  const parts: string[] = [];
+  box.descendants((n) => {
+    if (n.isTextblock) { parts.push(mdInline(n).replace(/\\\n/g, ' ')); return false; }
+    if (n.type.name === 'image') parts.push(mdPicture(n));
+    return true;
+  });
+  return parts.filter((p) => p.trim()).join(' ');
+}
 
 function mdInline(block: PMNode): string {
   let out = '';
@@ -121,10 +137,10 @@ function mdInline(block: PMNode): string {
     let text: string;
     if (n.isText) text = mdText(n.text!);
     else if (n.type.name === 'hardBreak') text = '\\\n';
-    else if (n.type.name === 'image') text = `![${mdText(String(n.attrs.alt ?? ''))}](${n.attrs.src})`;
+    else if (n.type.name === 'image') text = mdPicture(n);
     else if (n.type.name === 'note') return;
     else if (n.type.name === 'noteRef') text = `[^${noteKey(n.attrs.id)}]`;
-    else if (isBox(n)) text = mdText(inlineText(Fragment.from(n)).replace(/\n/g, ' '));
+    else if (isBox(n)) text = mdBox(n);
     else text = mdText(n.isLeaf ? leafShown(n) : n.textContent);
     text = besideBox(out, text, isBox(n), afterBox) + text;
     afterBox = isBox(n);
@@ -145,6 +161,7 @@ function mdInline(block: PMNode): string {
   return out;
 }
 
+const isMdList = (block: string) => /^\s*(?:-|\d+\.) /.test(block);
 const mdBlockStart = (s: string) => s.replace(/^(\s*)([#>+-]|\d+[.)])(?=\s|$)/, '$1\\$2');
 
 function mdBlocks(content: Fragment, indent: string, inCell = false): string[] {
@@ -161,7 +178,10 @@ function mdBlocks(content: Fragment, indent: string, inCell = false): string[] {
       const items: string[] = [];
       node.forEach((item, _o, i) => {
         const bullet = name === 'orderedList' ? `${listStart(node.attrs.start) + i}.` : '-';
-        const inner = mdBlocks(item.content, ' '.repeat(bullet.length + 1), inCell).join('\n\n');
+        // A sub-list follows its item's text on the next line, or the list would read as loose;
+        // one opening with an empty item keeps the blank line, its bare `-` would underline the text.
+        const inner = mdBlocks(item.content, ' '.repeat(bullet.length + 1), inCell)
+          .reduce((all, part, k, parts) => (k ? `${all}${/^\s*(?:-|\d+\.) \S/.test(part) && !isMdList(parts[k - 1]) ? '\n' : '\n\n'}${part}` : part), '');
         items.push(`${indent}${bullet} ${inner.slice(bullet.length + 1) || ''}`.replace(/\n/g, `\n${indent}`));
       });
       out.push(items.join('\n'));
@@ -284,6 +304,13 @@ export function resolvedStyle(el: HTMLElement, global: VarResolver): string {
     if (name.startsWith('--')) local.set(name, value);
     else decls.push([name, value]);
   }
+  // The editor's spacing variables as the properties editor.css draws from them.
+  const has = (name: string) => decls.some(([n]) => n === name);
+  const before = local.get('--space-before');
+  if (before && !has('margin-top')) decls.push(['margin-top', before]);
+  const fixed = local.get('--line-fixed'), factor = parseFloat(local.get('--line-factor') ?? '');
+  if (!has('line-height') && fixed && fixed !== 'initial') decls.push(['line-height', fixed]);
+  else if (!has('line-height') && factor > 0 && factor !== 1) decls.push(['line-height', String(+(factor * (parseFloat(local.get('--natural-line') ?? '') || 1.15)).toFixed(3))]);
   const rtl = el.closest('[dir]')?.getAttribute('dir') === 'rtl';
   const out: string[] = [];
   for (const [name, raw] of decls) {
@@ -305,6 +332,8 @@ export interface HtmlLook {
   /** The body text's font family and size, and per heading level its own, as the page shows them. */
   body: { fontFamily: string; fontSize: string };
   headings: Record<number, { fontFamily: string; fontSize: string; fontWeight: string; color: string }>;
+  /** The document's named styles, which the page draws from its own stylesheet. */
+  sheet?: StyleSheet;
 }
 
 const BLOCK_SELECTOR = 'p, h1, h2, h3, h4, h5, h6';
@@ -316,16 +345,19 @@ export function selfContained(root: ParentNode, look: HtmlLook, keep: boolean): 
   for (const el of Array.from(root.querySelectorAll<HTMLElement>('[style], ' + BLOCK_SELECTOR))) {
     const original = el.getAttribute('style') ?? '';
     let style = resolvedStyle(el, look.vars);
-    if (el.matches(BLOCK_SELECTOR) && !el.closest('li li')) {
+    if (el.matches(BLOCK_SELECTOR)) {
       const level = /^H(\d)$/.exec(el.tagName)?.[1];
       const base = level ? look.headings[+level] : null;
       const add: string[] = [];
-      const font = fontList(base?.fontFamily ?? look.body.fontFamily);
-      const size = base?.fontSize ?? look.body.fontSize;
-      if (font && !/font-family/.test(style)) add.push(`font-family: ${font}`);
-      if (size && !/font-size/.test(style)) add.push(`font-size: ${size}`);
-      if (base?.fontWeight && !/font-weight/.test(style)) add.push(`font-weight: ${base.fontWeight}`);
-      if (base?.color && !/(?:^|;\s*)color/.test(style)) add.push(`color: ${base.color}`);
+      // A nested item's text takes its font from the item around it; its margins it never does.
+      if (!el.closest('li li')) {
+        const font = fontList(base?.fontFamily ?? look.body.fontFamily);
+        const size = base?.fontSize ?? look.body.fontSize;
+        if (font && !/font-family/.test(style)) add.push(`font-family: ${font}`);
+        if (size && !/font-size/.test(style)) add.push(`font-size: ${size}`);
+        if (base?.fontWeight && !/font-weight/.test(style)) add.push(`font-weight: ${base.fontWeight}`);
+        if (base?.color && !/(?:^|;\s*)color/.test(style)) add.push(`color: ${base.color}`);
+      }
       if (!/margin-top/.test(style)) add.push('margin-top: 0');
       if (!/margin-bottom/.test(style)) add.push('margin-bottom: 0');
       style = [style, ...add].filter(Boolean).join('; ');
@@ -353,7 +385,7 @@ const pt = (px: string) => (/px$/.test(px) ? `${+(parseFloat(px) * 0.75).toFixed
 
 /** How the live page shows text: the sheet's custom properties, the body font, and each
  *  heading level present in the page. */
-export function pageLook(page: HTMLElement): HtmlLook {
+export function pageLook(page: HTMLElement, sheet?: StyleSheet): HtmlLook {
   const css = getComputedStyle(page);
   const headings: HtmlLook['headings'] = {};
   for (let level = 1; level <= 6; level++) {
@@ -366,7 +398,27 @@ export function pageLook(page: HTMLElement): HtmlLook {
     vars: (name) => css.getPropertyValue(name).trim() || null,
     body: { fontFamily: css.fontFamily, fontSize: pt(css.fontSize) },
     headings,
+    sheet,
   };
+}
+
+// The page draws a named style from the document's stylesheet (`styleCss`): here each block
+// and run takes its style's declarations ahead of its own, the default style where it names
+// none, and a style that hides its text hides it.
+function namedStyles(host: HTMLElement, sheet: StyleSheet): void {
+  const byLevel = new Map<number, string>();
+  for (const s of Object.values(sheet.paragraph)) if (s.outlineLevel && !byLevel.has(s.outlineLevel)) byLevel.set(s.outlineLevel, s.name);
+  for (const el of Array.from(host.querySelectorAll<HTMLElement>(`${BLOCK_SELECTOR}, [data-char-style]`))) {
+    const char = el.getAttribute('data-char-style');
+    const level = /^H(\d)$/.exec(el.tagName)?.[1];
+    const name = char ?? el.getAttribute('data-style') ?? (level ? byLevel.get(+level) : el.tagName === 'P' ? DEFAULT_STYLE : null);
+    if (!name) continue;
+    const { css, hidden } = styleDeclarations(sheet, name, char != null ? 'character' : 'paragraph');
+    const hide = hidden && !el.querySelector('[data-hidden="false"]') ? ['display: none'] : [];
+    const style = [...css, ...hide, el.getAttribute('style') ?? ''].filter(Boolean).join('; ');
+    if (style) el.setAttribute('style', style);
+  }
+  for (const el of Array.from(host.querySelectorAll<HTMLElement>('[data-hidden="true"]'))) el.style.display = 'none';
 }
 
 export const escHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -416,6 +468,24 @@ function anchors(host: HTMLElement): void {
   host.querySelector('div[data-notes]')?.before(document.createElement('hr'));
 }
 
+// A side-wrapped picture floats to the side its frame stands at in the column (its offset,
+// else its wrap; the page's 17 cm text width), one wrapped above and below stands alone.
+function floats(host: HTMLElement): void {
+  const column = (17 * 96) / 2.54;
+  for (const img of Array.from(host.querySelectorAll<HTMLElement>('img[data-wrap]'))) {
+    const wrap = img.getAttribute('data-wrap');
+    if (img.hasAttribute('data-anchor-page')) continue;
+    if (wrap === 'left' || wrap === 'right') {
+      const offset = parseFloat(img.getAttribute('data-wrap-offset') ?? '');
+      const width = parseFloat(img.style.width) || 0;
+      const side = Number.isFinite(offset) ? ((offset * 96) / 2.54 + width / 2 > column / 2 ? 'right' : 'left') : wrap;
+      img.style.float = side;
+      img.style.setProperty(side === 'left' ? 'margin-right' : 'margin-left', '0.3cm');
+      img.style.marginBottom = '0.2cm';
+    } else if (wrap === 'topBottom') img.style.display = 'block';
+  }
+}
+
 /** The document's blocks as standalone HTML (every style resolved, the editor's own
  *  attributes and recorded deletions removed), in a detached `div`. */
 export function htmlBody(doc: PMNode, look: HtmlLook): HTMLElement {
@@ -423,6 +493,8 @@ export function htmlBody(doc: PMNode, look: HtmlLook): HTMLElement {
   host.appendChild(DOMSerializer.fromSchema(doc.type.schema).serializeFragment(doc.content, { document }));
   // Struck recorded deletions are not the document's text; nor are the editor's own handles.
   for (const el of Array.from(host.querySelectorAll('del[data-deletion], [data-deletion], .ProseMirror-widget'))) el.remove();
+  if (look.sheet) namedStyles(host, look.sheet);
+  floats(host);
   selfContained(host, look, false);
   anchors(host);
   for (const el of Array.from(host.querySelectorAll('*'))) {

@@ -2341,14 +2341,14 @@
       if (kind === 'rtf') {
         const { rtfDocument } = await import('./lib/export/rtf');
         const dims = pageDimsCm(layout.pageFormat, layout.pageOrientation);
-        bytes = new TextEncoder().encode(rtfDocument(doc, { widthCm: dims.w, heightCm: dims.h, margins: layout.pageMargins }, { title }));
+        bytes = new TextEncoder().encode(rtfDocument(doc, { widthCm: dims.w, heightCm: dims.h, margins: layout.pageMargins }, { title }, $state.snapshot(styleSheet())));
       } else if (kind === 'epub') {
         const [{ epubPackage }, { pageLook }] = await Promise.all([import('./lib/export/epub'), import('./lib/export/textExport')]);
-        bytes = epubPackage(doc, pageLook(editor.view.dom as HTMLElement), { ...meta, author: docProps.author.trim() || undefined });
+        bytes = epubPackage(doc, pageLook(editor.view.dom as HTMLElement, $state.snapshot(styleSheet())), { ...meta, author: docProps.author.trim() || undefined });
       } else {
         const { textFile, markdown, htmlDocument, pageLook } = await import('./lib/export/textExport');
         bytes = new TextEncoder().encode(kind === 'txt' ? textFile(doc.content) : kind === 'md' ? markdown(doc.content)
-          : htmlDocument(doc, pageLook(editor.view.dom as HTMLElement), meta));
+          : htmlDocument(doc, pageLook(editor.view.dom as HTMLElement, $state.snapshot(styleSheet())), meta));
       }
       await saveDocument(bytes, `${exportBase(json, typedName)}.${kind}`, kind);
     } catch (err) {

@@ -655,6 +655,13 @@ function declarations(r: ResolvedStyle): string[] {
   return out;
 }
 
+/** A named style's look as the declarations `styleCss` gives its blocks or runs, and whether
+ *  it hides them: for a copy of the document outside the editor (the HTML export). */
+export function styleDeclarations(sheet: StyleSheet, name: string, family: StyleFamily = 'paragraph'): { css: string[]; hidden: boolean } {
+  const resolved = resolveStyle(sheet, name, family);
+  return { css: declarations(resolved), hidden: !!resolved.text.hidden };
+}
+
 // Hidden text leaves the page and the printout, unless the formatting marks show it
 // (dotted, as a word processor marks it); a hidden paragraph keeps no line, no space.
 // editor.css holds the same rules for a run's own `data-hidden` and `.pm-hidden-block`.

@@ -8,6 +8,7 @@ import { defaultBulletChar } from '../utils/bulletListTypes';
 import { effectiveOrderedDef, formatOrdinal, listStart } from '../utils/orderedListTypes';
 import { headerRowCount } from '../utils/headerRows';
 import { besideBox, leafShown } from './textExport';
+import { DEFAULT_STYLE, resolveStyle, type StyleSheet, type TextProps } from '../styles/styleSheet';
 
 // The underline mark's control word: words only, a thick shape, else the shape.
 const RTF_SHAPE: Record<string, string> = { '': '\\ul', double: '\\uldb', dotted: '\\uld', dashed: '\\uldash', wavy: '\\ulwave' };
@@ -116,8 +117,10 @@ class RtfWriter {
   private colors = new Map<string, number>();
   readonly lists: ListDef[] = [];
   private notes = new Map<string, PMNode[]>();
+  // The document's named styles past the headings' \s1–\s9, numbered as the body meets them.
+  private styles = new Map<string, number>();
 
-  constructor(doc: PMNode) {
+  constructor(doc: PMNode, private sheet?: StyleSheet) {
     doc.descendants((n) => {
       if (n.type.name !== 'note') return true;
       const id = String(n.attrs.id ?? '');
@@ -152,11 +155,28 @@ class RtfWriter {
 
   // ---- characters ----------------------------------------------------------
 
+  /** A style's text half as character formatting; `false` switches a property off. */
+  textProps(t: TextProps): string {
+    let out = '';
+    if (t.fontFamily) out += `\\f${this.font(t.fontFamily)}`;
+    if (t.fontSizePt) out += `\\fs${Math.round(t.fontSizePt * 2)}`;
+    if (t.bold != null) out += t.bold ? '\\b' : '\\b0';
+    if (t.italic != null) out += t.italic ? '\\i' : '\\i0';
+    if (t.underline != null) out += t.underline ? '\\ul' : '\\ulnone';
+    if (t.strike != null) out += t.strike ? '\\strike' : '\\strike0';
+    if (hexColor(t.color)) out += `\\cf${this.color(hexColor(t.color)!)}`;
+    if (t.caps === 'uppercase') out += '\\caps';
+    else if (t.caps === 'smallCaps') out += '\\scaps';
+    if (t.hidden != null) out += t.hidden ? '\\v' : '\\v0';
+    return out;
+  }
+
   runProps(marks: readonly Mark[]): string {
     let out = '';
     for (const m of marks) {
       const a = m.attrs;
       switch (m.type.name) {
+        case 'charStyle': if (this.sheet && a.name) out += this.textProps(resolveStyle(this.sheet, String(a.name), 'character').text); break;
         case 'bold': out += '\\b'; break;
         case 'italic': out += '\\i'; break;
         case 'underline':
@@ -288,7 +308,10 @@ class RtfWriter {
   // ---- paragraphs ----------------------------------------------------------
 
   paraProps(n: PMNode): string {
-    const a = n.attrs;
+    return this.blockProps(n.attrs);
+  }
+
+  blockProps(a: Record<string, unknown>): string {
     let out = '';
     const align = ({ center: '\\qc', right: '\\qr', end: '\\qr', justify: '\\qj' } as Record<string, string>)[a.textAlign as string];
     if (align) out += align;
@@ -323,20 +346,43 @@ class RtfWriter {
     return out;
   }
 
+  // The style a heading of this level falls back to: the sheet's style of that outline level.
+  private headingStyle(level: number): string | null {
+    return Object.values(this.sheet?.paragraph ?? {}).find((s) => s.outlineLevel === level)?.name ?? null;
+  }
+
+  /** A paragraph style's formatting, which RTF repeats on every paragraph naming it. */
+  styleProps(name: string): string {
+    const { para, text } = resolveStyle(this.sheet!, name);
+    return this.blockProps({ ...para, breakBefore: para.pageBreakBefore ? 'page' : null, fontFamily: null, fontSize: null }) + this.textProps(text);
+  }
+
+  // A heading's style: the sheet's, else the editor's own heading look.
+  private headingProps(level: number, name: string | null): string {
+    if (name && this.sheet?.paragraph[name]) return this.styleProps(name);
+    const h = HEADING_STYLE_OVERRIDES[level - 1];
+    return `\\keepn\\sb240\\sa120\\f1\\fs${Math.round(parseFloat(h.fontSize) * 2)}\\b${h.italic ? '\\i' : ''}`;
+  }
+
   paragraph(n: PMNode, lead = '', extra = ''): string {
-    let style = '\\s0';
+    let style = this.sheet ? `\\s0${this.styleProps(DEFAULT_STYLE)}` : '\\s0';
+    const named = typeof n.attrs.styleName === 'string' && this.sheet?.paragraph[n.attrs.styleName] ? n.attrs.styleName : null;
     if (n.type.name === 'heading') {
       const level = Math.min(9, Math.max(1, Number(n.attrs.level) || 1));
-      const h = HEADING_STYLE_OVERRIDES[level - 1];
-      style = `\\s${level}\\outlinelevel${level - 1}\\keepn\\sb240\\sa120\\f1\\fs${Math.round(parseFloat(h.fontSize) * 2)}\\b${h.italic ? '\\i' : ''}`;
+      style = `\\s${level}\\outlinelevel${level - 1}${this.headingProps(level, named ?? this.headingStyle(level))}`;
+    } else if (named && named !== DEFAULT_STYLE) {
+      if (!this.styles.has(named)) this.styles.set(named, 10 + this.styles.size);
+      style = `\\s${this.styles.get(named)}${this.styleProps(named)}`;
     }
     return `\\pard\\plain${style}${extra}${this.paraProps(n)} ${lead}${this.inline(n)}`;
   }
 
   stylesheet(): string {
-    const heads = HEADING_STYLE_OVERRIDES.slice(0, 9).map((h, i) =>
-      `{\\s${i + 1}\\outlinelevel${i}\\keepn\\sb240\\sa120\\sbasedon0\\snext0\\f1\\fs${Math.round(parseFloat(h.fontSize) * 2)}\\b${h.italic ? '\\i' : ''} heading ${i + 1};}`);
-    return `{\\stylesheet{\\s0\\f0\\fs24 Normal;}${heads.join('')}}`;
+    const heads = HEADING_STYLE_OVERRIDES.slice(0, 9).map((_, i) =>
+      `{\\s${i + 1}\\outlinelevel${i}\\sbasedon0\\snext0${this.headingProps(i + 1, this.headingStyle(i + 1))} heading ${i + 1};}`);
+    const normal = this.sheet ? this.styleProps(DEFAULT_STYLE) : '\\f0\\fs24';
+    const named = [...this.styles].map(([name, no]) => `{\\s${no}\\sbasedon0\\snext0${this.styleProps(name)} ${rtfText(name)};}`);
+    return `{\\stylesheet{\\s0${normal} Normal;}${heads.join('')}${named.join('')}}`;
   }
 
   // ---- lists ---------------------------------------------------------------
@@ -483,8 +529,8 @@ class RtfWriter {
 }
 
 /** The document as one RTF file, every recorded change taken as it stands in `doc`. */
-export function rtfDocument(doc: PMNode, page: RtfPage, meta: { title: string }): string {
-  const w = new RtfWriter(doc);
+export function rtfDocument(doc: PMNode, page: RtfPage, meta: { title: string }, sheet?: StyleSheet): string {
+  const w = new RtfWriter(doc, sheet);
   const { margins } = page;
   w.textWidth = twips(page.widthCm - margins.left - margins.right);
   // A table ends with \row and carries a NUL mark: the next paragraph needs no \par before it.
