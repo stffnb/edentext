@@ -3,7 +3,7 @@
   import Icon from './ribbon/Icon.svelte';
   import PaneResize from './PaneResize.svelte';
   import PaneOptions, { layoutItems } from './PaneOptions.svelte';
-  import { clearClips, clipboardHistory, pasteClip, removeClip, type ClipItem } from '../editor/clipboardHistory.svelte';
+  import { clearClips, clipboardHistory, pasteClip, pasteClips, removeClip, type ClipItem } from '../editor/clipboardHistory.svelte';
   import { t } from '../i18n/i18n.svelte';
   import { clampPaneWidth, dockSide, paneLayout, setPaneLayout, REVIEW_PANE_WIDTH, type PaneLayout } from '../storage/panes.svelte';
 
@@ -30,13 +30,13 @@
   }
 
   function paste(item: ClipItem) {
-    if (editor && editable) pasteClip(editor.view, item);
+    if (editor && editable) void pasteClip(editor.view, item);
   }
 
   function pasteAll() {
     if (!editor || !editable) return;
-    // In the order they were copied, each after the one before.
-    for (const item of [...items].reverse()) pasteClip(editor.view, item);
+    // Oldest first, in the order they were copied, each after the one before; one undo step.
+    void pasteClips(editor.view, [...items].reverse());
   }
 
   function remove(item: ClipItem, i: number) {

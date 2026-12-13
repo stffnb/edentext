@@ -4,6 +4,8 @@ import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import type { Slice } from '@tiptap/pm/model';
 import { Extension } from '@tiptap/core';
+import { closeHistory } from '@tiptap/pm/history';
+import { closeGroup } from './undo';
 
 export const CLIPBOARD_HISTORY_MAX = 24;
 
@@ -40,11 +42,40 @@ export function recordClip(html: string, text: string): void {
 export function removeClip(id: number): void { items = items.filter((i) => i.id !== id); }
 export function clearClips(): void { items = []; }
 
-/** Pastes an item at the caret through the view's own paste path, as Ctrl+V would. */
-export function pasteClip(view: EditorView, item: ClipItem): void {
+/** Pastes an item at the caret through the view's own paste path, as Ctrl+V would: one undo step. */
+export function pasteClip(view: EditorView, item: ClipItem): Promise<void> { return pasteClips(view, [item]); }
+
+/** Pastes the items in the order given, each after the one before, as one undo step. Each
+ *  goes through the view's own paste; every transaction meanwhile (recording's replays a
+ *  microtask later too) carries one composition, which both undo backends keep in one step. */
+export async function pasteClips(view: EditorView, list: ClipItem[]): Promise<void> {
+  if (!list.length) return;
   view.focus();
-  if (item.html) view.pasteHTML(item.html);
-  else view.pasteText(item.text);
+  closeStep(view);
+  const group = {};
+  const own = Object.hasOwn(view, 'dispatch');
+  const dispatch = view.dispatch;
+  view.dispatch = (tr) => dispatch.call(view, tr.docChanged ? tr.setMeta('composition', group) : tr);
+  try {
+    for (const item of list) {
+      if (view.isDestroyed) return;
+      if (item.html) view.pasteHTML(item.html);
+      else view.pasteText(item.text);
+      await new Promise<void>((done) => queueMicrotask(done));
+    }
+  } finally {
+    if (own) view.dispatch = dispatch;
+    else delete (view as { dispatch?: unknown }).dispatch;
+  }
+  if (!view.isDestroyed) closeStep(view);
+}
+
+// Ends the running undo step in the view's history (a zone keeps one of its own) and the body's.
+function closeStep(view: EditorView): void {
+  const tr = view.state.tr;
+  closeHistory(tr);
+  closeGroup(tr);
+  view.dispatch(tr);
 }
 
 /** Every copy and cut in a view (body, zone, split panes) lands in the history: what the

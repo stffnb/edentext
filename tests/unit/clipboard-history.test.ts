@@ -6,9 +6,17 @@ import Document from '@tiptap/extension-document';
 import Paragraph from '@tiptap/extension-paragraph';
 import Text from '@tiptap/extension-text';
 import Bold from '@tiptap/extension-bold';
+import History from '@tiptap/extension-history';
+import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import { TextSelection } from '@tiptap/pm/state';
+import { undoDepth } from '@tiptap/pm/history';
+import * as Y from 'yjs';
+import { extensions } from '../../src/lib/editor/extensions';
+import { attachYjsUndo } from '../../src/lib/editor/undoYjs';
+import { Image } from '../../src/lib/editor/extensions/image';
+import { Deletion, FormatChange, Insertion, TrackChanges, revisions } from '../../src/lib/editor/extensions/trackChanges';
 import {
-  CLIPBOARD_HISTORY_MAX, ClipboardHistory, clearClips, clipboardHistory, pasteClip, recordClip, removeClip,
+  CLIPBOARD_HISTORY_MAX, ClipboardHistory, clearClips, clipboardHistory, pasteClip, pasteClips, recordClip, removeClip,
 } from '../../src/lib/editor/clipboardHistory.svelte';
 
 const texts = () => clipboardHistory().map((i) => i.text);
@@ -70,6 +78,79 @@ describe('clipboard history', () => {
     ed.view.dispatch(ed.state.tr.setSelection(TextSelection.create(ed.state.doc, ed.state.doc.content.size - 1)));
     pasteClip(ed.view, clipboardHistory()[0]);
     expect(ed.getHTML()).toBe('<p>plain <strong>bold</strong></p><p>tailplain <strong>bold</strong></p>');
+    ed.destroy();
+    vi.unstubAllGlobals();
+  });
+
+  it('pastes all as one undo step, and one item, a delete or a clear as theirs', async () => {
+    vi.stubGlobal('ClipboardEvent', class extends Event { clipboardData = null; });
+    // jsdom lays nothing out; a paste's scroll asks for rectangles.
+    const rect = { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) };
+    Range.prototype.getClientRects ??= () => [rect] as unknown as DOMRectList;
+    Range.prototype.getBoundingClientRect ??= () => rect as DOMRect;
+    const run = async (recording: boolean) => {
+      const el = document.createElement('div');
+      document.body.appendChild(el);
+      const ed = new Editor({
+        element: el,
+        extensions: [Document, Paragraph, Text, Bold, History, Image, Table, TableRow, TableCell, TableHeader, ClipboardHistory,
+          Insertion, Deletion, FormatChange, TrackChanges.configure({ recording: () => recording, author: () => 'Ada' })],
+        content: '<p>start</p>',
+      });
+      clearClips();
+      recordClip('<p>one <strong>bold</strong></p>', 'one bold');
+      recordClip('<p><img src="data:image/png;base64,AAAA"></p>', '');
+      recordClip('<table><tr><td><p>cell</p></td></tr></table>', 'cell');
+      ed.commands.focus('end');
+      const before = ed.getJSON(), depth = undoDepth(ed.state);
+      // Each transaction a second after the last, so only the paste's own grouping joins them.
+      let now = Date.now();
+      const clock = vi.spyOn(Date, 'now').mockImplementation(() => (now += 1000));
+      await pasteClips(ed.view, [...clipboardHistory()].reverse());
+      clock.mockRestore();
+      const after = ed.getJSON();
+      const types: string[] = [];
+      ed.state.doc.descendants((n) => { types.push(n.type.name + (n.marks.some((m) => m.type.name === 'bold') ? ':bold' : '')); });
+      expect(types).toEqual(expect.arrayContaining(['text:bold', 'image', 'table']));
+      if (recording) expect(revisions(ed.state.doc).every((r) => r.kind === 'insertion' && r.author === 'Ada')).toBe(true);
+      expect(undoDepth(ed.state)).toBe(depth + 1);
+      ed.commands.undo();
+      expect(ed.getJSON()).toEqual(before);
+      ed.commands.redo();
+      expect(ed.getJSON()).toEqual(after);
+      // One item right after is a step of its own; the list's edits leave the history alone.
+      await pasteClip(ed.view, clipboardHistory()[2]);
+      expect(undoDepth(ed.state)).toBe(depth + 2);
+      removeClip(clipboardHistory()[0].id);
+      clearClips();
+      expect(undoDepth(ed.state)).toBe(depth + 2);
+      ed.commands.undo();
+      expect(ed.getJSON()).toEqual(after);
+      ed.destroy();
+    };
+    await run(false);
+    await run(true);
+    vi.unstubAllGlobals();
+  });
+
+  it('pastes all as one step of this client in a shared session', async () => {
+    vi.stubGlobal('ClipboardEvent', class extends Event { clipboardData = null; });
+    globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
+    const ed = new Editor({ extensions, content: '<p>start</p>' });
+    const undo = attachYjsUndo(ed, new Y.Doc());
+    recordClip('<p>one <strong>bold</strong></p>', 'one bold');
+    recordClip('<table><tr><td><p>cell</p></td></tr></table>', 'cell');
+    ed.commands.focus('end');
+    const before = ed.getJSON(), stack = undo.undoManager.undoStack.length;
+    let now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => (now += 1000));
+    await pasteClips(ed.view, [...clipboardHistory()].reverse());
+    clock.mockRestore();
+    expect(ed.state.doc.textContent).toContain('cell');
+    expect(undo.undoManager.undoStack.length).toBe(stack + 1);
+    ed.commands.undo();
+    expect(ed.getJSON()).toEqual(before);
+    undo.detach();
     ed.destroy();
     vi.unstubAllGlobals();
   });

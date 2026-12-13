@@ -32,6 +32,23 @@ export async function clipboardUi(page, check, MOD, shot) {
   await quiet(400);
   const last = await ed('const p = ed.state.doc.lastChild; const o = []; p.forEach((n) => o.push([n.text, n.marks.map((m) => m.type.name).join()])); return o;');
   check(JSON.stringify(last) === JSON.stringify([['EndAlpha ', ''], ['bold', 'bold']]), `clipboard pane: the older item pastes with its formatting (${JSON.stringify(last)})`);
+  // Paste all puts both in, oldest first, and one undo takes them out again, one redo back.
+  const doc = () => ed('return JSON.stringify(ed.getJSON())');
+  const before = await doc();
+  await pane.locator('[data-clip="pasteAll"]').click();
+  await quiet(400);
+  const all = await ed('return ed.state.doc.lastChild.textContent');
+  check(all === 'EndAlpha boldAlpha boldBeta plain', `clipboard pane: Paste all, oldest first (${all})`);
+  const after = await doc();
+  await page.keyboard.press(`${MOD}+z`);
+  await quiet();
+  check(await doc() === before, 'clipboard pane: one undo takes Paste all back whole');
+  await page.keyboard.press(`${MOD}+Shift+z`);
+  await quiet();
+  check(await doc() === after, 'clipboard pane: one redo puts Paste all back whole');
+  await page.keyboard.press(`${MOD}+z`);
+  await quiet();
+  check(await doc() === before, 'clipboard pane: the single paste before stays its own step');
   await pane.locator('button.del').first().click();
   check(await items.count() === 1, 'clipboard pane: deletes an item');
   await pane.locator('[data-clip="clearAll"]').click();
