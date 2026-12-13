@@ -27,7 +27,7 @@ function tokenize(src: string): Tok[] | null {
     if (c === '"') {
       let v = '';
       i++;
-      while (i < src.length && src[i] !== '"') { if (src[i] === '\\' && src[i + 1] === '"') i++; v += src[i++]; }
+      while (i < src.length && src[i] !== '"') { if (src[i] === '\\' && (src[i + 1] === '"' || src[i + 1] === '\\')) i++; v += src[i++]; }
       if (src[i] !== '"') return null;
       i++;
       out.push({ t: 'str', v });
@@ -110,7 +110,7 @@ export function parseCondition(src: string): Condition | null {
 const RANK = { or: 1, and: 2, not: 3 } as const;
 const rank = (c: Condition) => (c.op === 'or' || c.op === 'and' || c.op === 'not' ? RANK[c.op] : 4);
 
-const quote = (v: string) => `"${v.replace(/"/g, '\\"')}"`;
+const quote = (v: string) => `"${v.replace(/[\\"]/g, '\\$&')}"`;
 const operandText = (o: Operand) => (o.kind === 'var' ? o.name : o.kind === 'str' ? quote(o.value) : String(o.value));
 
 /** The condition written out: the editor's spelling, or LibreOffice's (`ooow:`, AND, OR, NOT). */
@@ -164,7 +164,7 @@ export function evalCondition(c: Condition, vars: ReadonlyMap<string, string>): 
 /** A field of a DOCX instruction: its parts, nested fields among them, and its result. */
 export type WordField = { instr: (string | WordField)[]; result: string };
 
-const wordQuote = (v: string) => `"${v.replace(/"/g, '\\"')}"`;
+const wordQuote = (v: string) => `"${v.replace(/[\\"]/g, '\\$&')}"`;
 const WORD_OP: Record<CompareOp, string> = { '==': '=', '!=': '<>', '<': '<', '<=': '<=', '>': '>', '>=': '>=' };
 
 /** The DOCVARIABLE field reading a variable: its name quoted where it holds a space. */
@@ -195,7 +195,7 @@ export function wordIfField(c: Condition, then: string, otherwise: string, vars:
 type WTok = { t: 'field'; code: string } | { t: 'str'; v: string } | { t: 'word'; v: string };
 
 // A DOCX instruction with its nested fields in braces → its tokens; a quoted string keeps its
-// spaces, `\"` is a quote inside one.
+// spaces, `\"` is a quote inside one and `\\` a backslash.
 function wordTokens(code: string): WTok[] | null {
   const out: WTok[] = [];
   let i = 0;
@@ -205,7 +205,8 @@ function wordTokens(code: string): WTok[] | null {
     if (c === '{') {
       let depth = 0, j = i, inStr = false;
       for (; j < code.length; j++) {
-        if (code[j] === '"' && code[j - 1] !== '\\') inStr = !inStr;
+        if (inStr && code[j] === '\\') { j++; continue; }
+        if (code[j] === '"') inStr = !inStr;
         if (inStr) continue;
         if (code[j] === '{') depth++;
         else if (code[j] === '}' && --depth === 0) break;
@@ -218,7 +219,7 @@ function wordTokens(code: string): WTok[] | null {
     if (c === '"') {
       let v = '';
       i++;
-      while (i < code.length && code[i] !== '"') { if (code[i] === '\\' && code[i + 1] === '"') i++; v += code[i++]; }
+      while (i < code.length && code[i] !== '"') { if (code[i] === '\\' && (code[i + 1] === '"' || code[i + 1] === '\\')) i++; v += code[i++]; }
       i++;
       out.push({ t: 'str', v });
       continue;
@@ -234,7 +235,7 @@ function wordTokens(code: string): WTok[] | null {
 /** The variable a DOCVARIABLE instruction reads, else null. */
 export function docVariableOf(instr: string): string | null {
   const m = /^\s*DOCVARIABLE\s+(?:"((?:[^"\\]|\\.)*)"|([^\s\\"]+))\s*((?:\\[*@#]\s*(?:"[^"]*"|[^\s\\"][^\s\\]*)\s*)*)$/i.exec(instr);
-  return m ? (m[1] ?? m[2]).replace(/\\"/g, '"') : null;
+  return m ? (m[1] ?? m[2]).replace(/\\(["\\])/g, '$1') : null;
 }
 
 const fromWordOp: Record<string, CompareOp> = { '=': '==', '<>': '!=', '<': '<', '<=': '<=', '>': '>', '>=': '>=' };

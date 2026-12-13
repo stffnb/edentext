@@ -30,7 +30,7 @@ export function setMergeRecord(next: MergeRecord | null, editor?: Editor | null)
   if (changed && editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(FORCE_PAGE_RECALC, true).setMeta('addToHistory', false));
 }
 
-const quoted = (name: string) => (/[\s"\\]/.test(name) || !name ? `"${name.replace(/"/g, '\\"')}"` : name);
+const quoted = (name: string) => (/[\s"\\]/.test(name) || !name ? `"${name.replace(/[\\"]/g, '\\$&')}"` : name);
 
 // What an export writes: the target format's own field, its result the field's name.
 export function mergeFieldAsForeign(node: { attrs?: Record<string, unknown>; marks?: unknown[] }, format: 'docx' | 'odf') {
