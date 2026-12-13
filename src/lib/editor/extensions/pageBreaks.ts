@@ -9,6 +9,7 @@ import { isLeftPage, printedPageNumber } from '../../storage/pageNumbering';
 import { PX_PER_CM } from '../../storage/pageMargins';
 import { RESYNC_NOTES, setNoteAnchorPages } from './notes';
 import { coordsAt } from './overlay';
+import { revealCaretAfterLayout } from '../revealCaret';
 import { emphasisReach } from './emphasisMarks';
 import { parseBorderAttr } from './tableCellBorders';
 import { headerRowCount } from '../../utils/headerRows';
@@ -797,11 +798,12 @@ function pageContentStart(page: number, marginTop: number, grid: PageGrid): numb
 // answer to the last pass from a fresh change.
 // textBlock: the textblock a text-only transaction stayed inside (its position), else null.
 // `remote` counts another client's edits in a shared session, which skip the history too.
+// `shown` counts transactions that scroll the selection into view (revealCaretAfterLayout).
 // draftBreaks: where Print Layout starts each page by the flow, which Draft view draws;
 // draftStarts: every page start, a break the document asks for too (the status bar's page,
 // Go to Page), and draftPages the page each opens, which a blank page left out of the count.
 type PageBreakState = {
-  recalc: number; answer: number; edit: number; remote: number; textBlock: number | null;
+  recalc: number; answer: number; edit: number; remote: number; shown: number; textBlock: number | null;
   draftBreaks: number[]; draftStarts: number[]; draftPages: number[];
 };
 
@@ -1192,7 +1194,7 @@ export const PageBreaks = Extension.create({
       // Counters `update` watches. The plugin's own decoration dispatches carry neither
       // FORCE_PAGE_RECALC nor a doc change, so this never self-triggers.
       state: {
-        init: () => ({ recalc: 0, answer: 0, edit: 0, remote: 0, textBlock: null, draftBreaks: [], draftStarts: [], draftPages: [] }),
+        init: () => ({ recalc: 0, answer: 0, edit: 0, remote: 0, shown: 0, textBlock: null, draftBreaks: [], draftStarts: [], draftPages: [] }),
         apply(tr, value) {
           // A page start keeps to the text before it, so a line typed there stays below it.
           const set: { breaks: number[]; starts: number[]; pages: number[] } | undefined = tr.getMeta(DRAFT_BREAKS);
@@ -1232,13 +1234,15 @@ export const PageBreaks = Extension.create({
           const recorded = tr.getMeta('addToHistory') !== false && root.getMeta('addToHistory') !== false;
           const edit = value.edit + (tr.docChanged && recorded ? 1 : 0);
           const remote = value.remote + (tr.docChanged && tr.getMeta(ySyncPluginKey)?.isChangeOrigin ? 1 : 0);
+          const shown = value.shown + (tr.scrolledIntoView ? 1 : 0);
           if (recalc === value.recalc && answer === value.answer && edit === value.edit && remote === value.remote) {
-            return draftBreaks === value.draftBreaks && draftStarts === value.draftStarts ? value : { ...value, draftBreaks, draftStarts, draftPages };
+            return draftBreaks === value.draftBreaks && draftStarts === value.draftStarts && shown === value.shown
+              ? value : { ...value, shown, draftBreaks, draftStarts, draftPages };
           }
           const own = tr.docChanged ? textOnlyBlock(tr) : null;
           // An appended transaction rides its root's dispatch: both must name the block.
           const appended = tr.getMeta('appendedTransaction') !== undefined;
-          return { recalc, answer, edit, remote, textBlock: appended && value.textBlock !== own ? null : own, draftBreaks, draftStarts, draftPages };
+          return { recalc, answer, edit, remote, shown, textBlock: appended && value.textBlock !== own ? null : own, draftBreaks, draftStarts, draftPages };
         },
       },
       props: {
@@ -3513,6 +3517,8 @@ export const PageBreaks = Extension.create({
             const isEditTr = before?.edit !== after?.edit;
             const isRemote = before?.remote !== after?.remote;
             const answered = before?.answer !== after?.answer;
+            // The scroll ran before the pass this sets going moves the caret (a note, a break).
+            if (before?.shown !== after?.shown) revealCaretAfterLayout(editorView, () => isPaginating(editorView));
             if (isEditTr || isRemote) passesSinceInput = 0;
             if (!isUpdating && (prevState.doc !== editorView.state.doc || forced || answered)) {
               convergePasses = 0; // fresh convergence budget per external change

@@ -258,9 +258,10 @@ export function insertSectionBreak(editor: Editor, sections: HfSet[], start: Sec
     pos += 2; // the list, then its first item: the item's first block
   }
   const node = tr.doc.nodeAt(pos)!;
+  // Shown once pagination has moved the caret's block to the new section's page.
   editor.view.dispatch(tr.setNodeMarkup(pos, undefined, {
     ...node.attrs, sectionBreak: true, breakBefore: start === 'continuous' ? null : 'page',
-  }));
+  }).scrollIntoView());
   let out = sections;
   if (out.length >= index) {
     out = out.slice();

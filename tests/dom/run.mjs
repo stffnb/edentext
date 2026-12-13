@@ -18,6 +18,7 @@ import { quickPartsUi } from './quickPartsUi.mjs';
 import { sweepValues } from './values.mjs';
 import { checkRasterPdf } from './rasterPdf.mjs';
 import { checkColumnFill } from './columnFill.mjs';
+import { checkCaretReveal } from './caretReveal.mjs';
 
 const PORT = +(process.env.DOM_PORT ?? 4185);
 const { check, failures } = checker();
@@ -4225,6 +4226,13 @@ try {
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('.tiptap');
   await checkColumnFill({ page, check });
+
+  // A note, a page break or a header the caret goes to is shown once laid out (caretReveal.mjs).
+  await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
+  await page.evaluate(() => localStorage.clear());
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('.tiptap');
+  await checkCaretReveal({ page, check, mod: MOD });
 
   // Web, draft and outline view keep the document, the caret and the pages (views.mjs).
   await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });

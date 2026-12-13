@@ -36,7 +36,9 @@ export function coordsAt(view: EditorView, pos: number, side = 1): Coords {
     const beside = node instanceof Text ? caretBeside(node, offset, before) : null;
     if (beside) return beside;
   }
-  return at;
+  // An empty textblock behind a widget (a note's marker) has a rect on the widget's side only.
+  const other = view.coordsAtPos(pos, -side);
+  return other.top || other.bottom ? other : at;
 }
 
 /** Places `el` over the text at `pos` (a line-high box at its left edge); false when it cannot. */

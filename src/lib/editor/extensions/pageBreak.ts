@@ -133,7 +133,7 @@ function insertBreak({ state, chain }: CommandProps, kind: 'page' | 'column'): b
     return chain().command(({ tr }) => {
       tr.insert($from.before(), state.schema.nodes.paragraph.create({ breakBefore: kind }));
       return true;
-    }).run();
+    }).scrollIntoView().run();
   }
   const c = chain();
   // A later paragraph of an item splits only itself: it carries no label to repeat.
@@ -141,7 +141,9 @@ function insertBreak({ state, chain }: CommandProps, kind: 'page' | 'column'): b
     if ($from.node(-1).type.name === 'listItem' && $from.index(-1) === 0) c.splitListItem('listItem');
     else c.splitBlock();
   }
-  return c.command(({ commands }) => types.map((type) => commands.updateAttributes(type, { breakBefore: kind })).some((r) => r)).run();
+  // The caret follows the break onto its new page, once pagination has put it there.
+  return c.command(({ commands }) => types.map((type) => commands.updateAttributes(type, { breakBefore: kind })).some((r) => r))
+    .scrollIntoView().run();
 }
 
 export const PageBreak = Extension.create({
@@ -294,7 +296,7 @@ export const PageBreak = Extension.create({
           tr.insert(at, state.schema.nodes.paragraph.create({ breakBefore: 'page' }));
           tr.setSelection(TextSelection.create(tr.doc, at + 1));
           return true;
-        }).run();
+        }).scrollIntoView().run();
       },
       // Ctrl+Shift+Enter outside a table: the next column starts at the cursor.
       insertColumnBreak: () => (props) => !isInTable(props.state) && insertBreak(props, 'column'),
