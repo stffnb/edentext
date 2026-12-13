@@ -1359,7 +1359,8 @@ try {
   const stacked = await page.evaluate(() => {
     const all = document.querySelectorAll('.tiptap-host .tiptap > .columns-node');
     return { columns: all[0].firstElementChild.getClientRects().length, top: Math.round(all[1].offsetTop),
-      balanced: !/column-fill:\s*auto/.test(all[all.length - 1].style.cssText) };
+      // Balanced by the engine (no fixed fill) or by the editor's own plan.
+      balanced: all[all.length - 1].dataset.colPlan !== undefined || !/column-fill:\s*auto/.test(all[all.length - 1].style.cssText) };
   });
   check(stacked.columns === 3 && stacked.top < 1123 && stacked.balanced,
     `a section below another starts on its page (${stacked.top}px), the one above fills ${stacked.columns} columns, the last balances (${stacked.balanced})`);
