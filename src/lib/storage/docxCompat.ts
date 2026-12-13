@@ -2,8 +2,9 @@ import { docKey, docStore } from './docScope';
 
 // The settings.xml options of a DOCX the editor does not model, carried through to the next
 // DOCX save so the document lays out in Word as it did; ODT has no place for them. An entry
-// is a w:compat switch that is on ('spaceForUL'), a w:compatSetting ('compatSetting:name=val')
-// or one of DOCX_CARRIED_SETTINGS ('hyphenationZone=425').
+// is a w:compat switch that is on ('spaceForUL'), a w:compatSetting ('compatSetting:name=val',
+// compatibilityMode among them: Word keeps a file's mode on saving) or one of
+// DOCX_CARRIED_SETTINGS ('hyphenationZone=425').
 
 /** CT_Compat's on/off children in the schema's order, which a writer must keep. */
 export const DOCX_COMPAT_ORDER = [
@@ -32,10 +33,18 @@ export const DOCX_COMPAT_MODELLED = new Set(['balanceSingleByteDoubleByteWidth',
 /** w:settings children with a single w:val that only steer the other program: the editor
  *  neither reads nor writes them (hyphenation itself is its own setting, the zone is not). */
 export const DOCX_CARRIED_SETTINGS = ['consecutiveHyphenLimit', 'hyphenationZone', 'doNotHyphenateCaps',
-  'characterSpacingControl', 'decimalSymbol', 'listSeparator'];
+  'characterSpacingControl', 'noPunctuationKerning', 'printTwoOnOne', 'bookFoldPrinting', 'bookFoldRevPrinting',
+  'bookFoldPrintingSheets', 'decimalSymbol', 'listSeparator'];
 
-/** The w:compatSetting the exporter writes itself, as the file's format version. */
-const OWN_COMPAT_SETTINGS = new Set(['compatibilityMode']);
+/** The file's w:compatibilityMode as an entry: the Word version whose layout it asks for,
+ *  0 for a file stating none (Word lays that out as an older one). */
+export const compatModeEntry = (mode: number): string => `compatSetting:compatibilityMode=${mode}`;
+
+/** The mode a DOCX export writes: the opened file's, else 15, the editor's own; 0 is none. */
+export function docxCompatMode(entries: readonly string[]): number {
+  const s = entries.map(carriedSetting).find((x) => x?.compat && x.name === 'compatibilityMode');
+  return s && /^\d{1,2}$/.test(s.val) ? Number(s.val) : 15;
+}
 
 /** The namespace of every w:compatSetting carried; one of another program's is dropped. */
 export const WORD_COMPAT_URI = 'http://schemas.microsoft.com/office/word';
@@ -51,7 +60,7 @@ export function carriedSetting(entry: string): CarriedSetting | null {
   const m = NAMED.exec(entry);
   if (!m) return null;
   const compat = !!m[1];
-  if (compat ? OWN_COMPAT_SETTINGS.has(m[2]) : !CARRIED.has(m[2])) return null;
+  if (!compat && !CARRIED.has(m[2])) return null;
   return { compat, name: m[2], val: m[3] };
 }
 

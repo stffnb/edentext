@@ -10,6 +10,7 @@ import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
 import { DEFAULT_NOTE_SETTINGS } from '../../src/lib/storage/noteSettings';
 import { unzipSync, strFromU8 } from 'fflate';
 import { docxOf } from '../docxFixture';
+import { hasXmllint, validateDocx } from '../schemaValidate';
 
 type N = any;
 
@@ -131,19 +132,19 @@ describe.each([['ODT', buildOdt, importOdt], ['DOCX', buildDocx, importDocx]] as
 
 // A Word file's compatibility switches and the settings the editor does not model: the one
 // switch it draws is a setting of its own, the rest rides along to the next DOCX save — switches
-// merged with the editor's own in the schema's order, the format version always the editor's.
+// merged with the editor's own in the schema's order, the file's compatibilityMode kept.
 it('carries a DOCX file\'s compatibility options and foreign settings through a DOCX save', async () => {
   const cs = (name: string, val: string, uri = 'http://schemas.microsoft.com/office/word') =>
     `<w:compatSetting w:name="${name}" w:uri="${uri}" w:val="${val}"/>`;
   const settings = '<w:zoom w:percent="90"/><w:hyphenationZone w:val="425"/><w:doNotHyphenateCaps/>'
-    + '<w:characterSpacingControl w:val="compressPunctuation"/>'
+    + '<w:noPunctuationKerning/><w:characterSpacingControl w:val="compressPunctuation"/><w:printTwoOnOne/>'
     + '<w:compat><w:ulTrailSpace/><w:doNotExpandShiftReturn/><w:bogusSwitch/><w:spaceForUL/>'
     + '<w:adjustLineHeightInTable w:val="0"/>' + cs('compatibilityMode', '11') + cs('overrideTableStyleFontSizeAndJustification', '1')
     + cs('useWord2013TrackBottomHyphenation', '0') + cs('fromElsewhere', '1', 'urn:other') + '</w:compat>'
     + '<w:decimalSymbol w:val=","/><w:listSeparator w:val="&amp;"/>';
-  const carried = ['spaceForUL', 'ulTrailSpace', 'compatSetting:overrideTableStyleFontSizeAndJustification=1',
+  const carried = ['spaceForUL', 'ulTrailSpace', 'compatSetting:compatibilityMode=11', 'compatSetting:overrideTableStyleFontSizeAndJustification=1',
     'compatSetting:useWord2013TrackBottomHyphenation=0', 'hyphenationZone=425', 'doNotHyphenateCaps=',
-    'characterSpacingControl=compressPunctuation', 'decimalSymbol=,', 'listSeparator=&'];
+    'noPunctuationKerning=', 'characterSpacingControl=compressPunctuation', 'printTwoOnOne=', 'decimalSymbol=,', 'listSeparator=&'];
   const r = importDocx(docxOf('<w:p><w:r><w:t>x</w:t></w:r></w:p>', { settings })) as N;
   expect(r.justifyBeforeBreak).toBe(false);
   expect(r.docxCompat).toEqual(carried);
@@ -156,11 +157,39 @@ it('carries a DOCX file\'s compatibility options and foreign settings through a 
     .toEqual(['spaceForUL', 'balanceSingleByteDoubleByteWidth', 'ulTrailSpace', 'doNotExpandShiftReturn']);
   expect(compat.indexOf('compatSetting')).toBeGreaterThan(compat.indexOf('doNotExpandShiftReturn'));
   expect(compat.match(/compatibilityMode/g)).toHaveLength(1);
+  if (hasXmllint) expect(validateDocx(unzipSync(bytes)).join('\n\n')).toBe('');
+  expect(compat).toContain('w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="11"');
   // Read back, the save carries exactly what the file brought, and once.
   const again = importDocx(bytes) as N;
   expect(again.docxCompat).toEqual(carried);
   expect([again.justifyBeforeBreak, again.balanceSpaces]).toEqual([false, true]);
 });
+
+// Word keeps a file's compatibilityMode on saving; a file stating none is an older one to
+// Word (and to the import), so it stays without. Only a document of the editor's own is 15.
+it.each([['14', '14'], ['15', '15'], [null, null], ['new', '15']])(
+  'writes compatibilityMode %s back as %s', async (mode, want) => {
+    const body = '<w:tbl><w:tblPr><w:tblInd w:w="567" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>'
+      + '<w:tr><w:tc><w:p><w:r><w:t>c</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/>';
+    const settings = mode == null ? '<w:zoom w:percent="100"/>'
+      : `<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="${mode}"/>`
+        + '<w:compatSetting w:name="enableOpenTypeFeatures" w:uri="http://schemas.microsoft.com/office/word" w:val="1"/></w:compat>';
+    const r = mode === 'new' ? { content: importDocx(docxOf(body, { settings: '' })).content, docxCompat: [] } as N
+      : importDocx(docxOf(body, { settings })) as N;
+    const bytes = await (buildDocx as N)(r.content, ...Array(24).fill(undefined), r.docxCompat);
+    const files = unzipSync(bytes);
+    const out = strFromU8(files['word/settings.xml']);
+    const el = /<w:compatSetting\b[^>]*w:name="compatibilityMode"[^>]*\/>/.exec(out)?.[0];
+    const written = el ? /w:val="(\d+)"/.exec(el)![1] : null;
+    expect(written).toBe(want);
+    if (mode === '14' || mode === '15') expect(out).toContain('w:name="enableOpenTypeFeatures"');
+    // Read back, the table keeps its place: w:tblInd means the mode's measure both ways.
+    const again = importDocx(bytes) as N;
+    const table = (x: N) => x.content.content.find((n: N) => n.type === 'table').attrs.marginLeft;
+    expect(table(again)).toBeCloseTo(table(r), 2);
+    expect(again.justifyShrink).toBe(want === '15');
+    if (hasXmllint) expect(validateDocx(files).join('\n\n')).toBe('');
+  });
 
 // A protection switched off goes back into a DOCX as read; the record lock outranks it.
 // Read only, comments and forms are enforced (edit-restriction.test.ts).

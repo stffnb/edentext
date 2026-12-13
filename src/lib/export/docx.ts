@@ -67,7 +67,7 @@ import { outlineIsEmpty, type OutlineNumbering } from '../styles/outlineNumberin
 import { defaultBulletChar, isSymbolFont, symbolFontChar } from '../utils/bulletListTypes';
 import { pictureBulletAttr, pictureBulletCharOf, pictureBulletFile, pictureBulletOf, pictureBulletSize } from '../utils/pictureBullet';
 import { bakeCase, bakeZonesCase } from './bakeCase';
-import { DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedSetting, orderedCompat } from '../storage/docxCompat';
+import { DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedSetting, docxCompatMode, orderedCompat } from '../storage/docxCompat';
 import { atLeastPt, exactPt } from '../utils/lineSpacing';
 import { normalizeColor, GENERATOR, mergeJoinedParagraphsJson, twinFontName, frameRank, labelledItems, type HfExport } from './odt';
 import { MAX_HEADING_LEVEL } from '../styles/headings';
@@ -115,6 +115,8 @@ let exportOutline = false;
 // The page's direction, which the document defaults carry as w:bidi: a block is
 // right-to-left by its own `dir`, else by the page.
 let exportPageRtl = false;
+// Whether w:tblInd is to the cell's text: the compatibilityMode written is below 15.
+let exportTblIndToText = false;
 const isRtl = (attrs: TiptapNode['attrs']): boolean => attrs?.dir === 'rtl' || (attrs?.dir !== 'ltr' && exportPageRtl);
 // Whether the table whose cells are being written runs right to left.
 let aroundTableRtl = false;
@@ -3368,8 +3370,11 @@ function applyCompatDocx(bytes: Uint8Array, flags: string[]): Uint8Array {
   const files = unzipSync(bytes);
   const setBytes = files['word/settings.xml'];
   if (!setBytes) return bytes;
-  let xml = strFromU8(setBytes);
-  const named = flags.map(carriedSetting).filter((x) => x !== null);
+  // The library's own compatibilityMode (15) becomes the opened file's, or goes where it had none.
+  const mode = docxCompatMode(flags);
+  let xml = strFromU8(setBytes).replace(/<w:compatSetting\b[^>]*\bw:name="compatibilityMode"[^>]*\/>/, () =>
+    mode ? `<w:compatSetting w:name="compatibilityMode" w:uri="${WORD_COMPAT_URI}" w:val="${mode}"/>` : '');
+  const named = flags.map(carriedSetting).filter((x) => x !== null).filter((x) => x.name !== 'compatibilityMode');
   const valAttr = (v: string) => (v ? ` w:val="${escapeXml(v)}"` : '');
   // A setting the file already holds stays as written; the final pass sorts the new ones in.
   const tops = named.filter((x) => !x.compat && !new RegExp(`<w:${x.name}\\b`).test(xml))
@@ -4568,9 +4573,9 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
     width: autofit === 'content' ? { size: 0, type: WidthType.AUTO }
       : autofit === 'window' ? { size: 100, type: WidthType.PERCENTAGE } : { size: totalTwip, type: WidthType.DXA },
     // The table's own leading edge (the right one of a right-to-left table), negative
-    // where it hangs into the page margin: what we write declares Word 2013
-    // compatibility, where w:tblInd means exactly that.
-    indent: (rtl ? mr : ml) ? { size: cmToTwip(rtl ? mr : ml), type: WidthType.DXA } : undefined,
+    // where it hangs into the page margin; below compatibilityMode 15 w:tblInd is to the
+    // cell's text, so the left cell margin goes on top, as the import takes it off.
+    indent: (rtl ? mr : ml) ? { size: cmToTwip((rtl ? mr : ml) + (exportTblIndToText ? pad[3] : 0)), type: WidthType.DXA } : undefined,
     ...(node.attrs?.align === 'center' ? { alignment: AlignmentType.CENTER }
       : node.attrs?.align === 'right' ? { alignment: AlignmentType.RIGHT } : {}),
     layout: autofit ? TableLayoutType.AUTOFIT : TableLayoutType.FIXED,
@@ -5250,7 +5255,7 @@ export async function buildDocx(
   lineGrid: LineGrid = DEFAULT_LINE_GRID,
   balanceSpaces = false,
   recordLock: RecordLock | null = null,
-  // Implied by the compatibilityMode 15 the file is written in.
+  // Implied by the compatibilityMode the file is written in (docxCompat's, else 15).
   _justifyShrink = false,
   justifyBeforeBreak = true,
   docxCompat: readonly string[] = [],
@@ -5265,6 +5270,7 @@ export async function buildDocx(
   if (hf) hf = await rasterizeZoneImages(hf);
   exportSheet = styles;
   exportPageRtl = rtl;
+  exportTblIndToText = docxCompatMode(docxCompat) < 15;
   docJson = stampCombineIds(bakeCase(throughAtIndent(stampBookmarkEdges(alignDisplayFormulas(clampListLevels(docJson, DOCX_LIST_LEVELS))))));
   if (hf) hf = bakeZonesCase(hf);
   exportSpacingModel = spacingModel;

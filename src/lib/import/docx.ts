@@ -3,7 +3,7 @@ import { strFromU8 } from 'fflate';
 import { headerRowAttr } from '../utils/headerRows';
 import { includeTextSource, withLink } from '../utils/linkedSections';
 import en from '../i18n/locales/en';
-import { DOCX_CARRIED_SETTINGS, DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, orderedCompat } from '../storage/docxCompat';
+import { DOCX_CARRIED_SETTINGS, DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, compatModeEntry, orderedCompat } from '../storage/docxCompat';
 import { DocxStyles, parseRunProps, mergeRunProps, runFill, readNumPr, readSpacing, readTabStops, applyTabs, toggle as onOff, wVal, W, R, WP, A, B, WPS, WPG, MC, VML, O, W10, PKG_REL, IMPORT_NS, type RunProps, type ParaSpacing } from './docxStyles';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/script';
 import { AUTO_COLOR } from '../utils/color';
@@ -515,7 +515,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     balanceSpaces: docSetting(files, 'balanceSingleByteDoubleByteWidth'),
     justifyShrink: ctx.compatMode >= 15,
     justifyBeforeBreak: !docSetting(files, 'doNotExpandShiftReturn'),
-    docxCompat: docCompatSwitches(files),
+    docxCompat: docCompatSwitches(files, ctx.compatMode),
     docxProtection: protection,
     header: first.header,
     footer: first.footer,
@@ -6047,22 +6047,25 @@ function docSetting(files: Record<string, Uint8Array>, name: string): boolean {
 }
 
 // The settings.xml options the editor does not model (storage/docxCompat.ts): the w:compat
-// switches that are on, the w:compatSetting entries and the carried w:val settings.
-function docCompatSwitches(files: Record<string, Uint8Array>): string[] {
+// switches that are on, the w:compatSetting entries, the carried w:val settings and a
+// compatibilityMode other than the export's own 15 (0: the file states none).
+function docCompatSwitches(files: Record<string, Uint8Array>, compatMode: number): string[] {
+  const mode = compatMode === 15 ? [] : [compatModeEntry(compatMode)];
   const bytes = files['word/settings.xml'];
-  if (!bytes) return [];
+  if (!bytes) return mode;
   try {
     const root = parseXml(strFromU8(bytes)).documentElement;
     const compat = Array.from(root.children).find((c) => c.namespaceURI === W && c.localName === 'compat');
     const kids = Array.from(compat?.children ?? []).filter((c) => c.namespaceURI === W);
     const on = kids.filter((c) => !DOCX_COMPAT_MODELLED.has(c.localName) && c.localName !== 'compatSetting' && onOff(c));
-    const settings = kids.filter((c) => c.localName === 'compatSetting' && c.getAttributeNS(W, 'uri') === WORD_COMPAT_URI)
+    const settings = kids.filter((c) => c.localName === 'compatSetting' && c.getAttributeNS(W, 'uri') === WORD_COMPAT_URI
+      && c.getAttributeNS(W, 'name') !== 'compatibilityMode')
       .map((c) => `compatSetting:${c.getAttributeNS(W, 'name')}=${c.getAttributeNS(W, 'val') ?? ''}`);
     const carried = Array.from(root.children).filter((c) => c.namespaceURI === W && DOCX_CARRIED_SETTINGS.includes(c.localName))
       .map((c) => `${c.localName}=${c.getAttributeNS(W, 'val') ?? ''}`);
-    return orderedCompat([...on.map((c) => c.localName), ...settings, ...carried]);
+    return orderedCompat([...on.map((c) => c.localName), ...mode, ...settings, ...carried]);
   } catch {
-    return [];
+    return mode;
   }
 }
 
