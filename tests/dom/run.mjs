@@ -17,6 +17,7 @@ import { clipboardUi } from './clipboardUi.mjs';
 import { quickPartsUi } from './quickPartsUi.mjs';
 import { sweepValues } from './values.mjs';
 import { checkRasterPdf } from './rasterPdf.mjs';
+import { checkColumnFill } from './columnFill.mjs';
 
 const PORT = +(process.env.DOM_PORT ?? 4185);
 const { check, failures } = checker();
@@ -4217,6 +4218,13 @@ try {
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('.tiptap');
   await checkRasterPdf({ page, check });
+
+  // A section's lines take the same columns in every engine, LibreOffice's (columnFill.mjs).
+  await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
+  await page.evaluate(() => localStorage.clear());
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('.tiptap');
+  await checkColumnFill({ page, check });
 
   // Web, draft and outline view keep the document, the caret and the pages (views.mjs).
   await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });

@@ -2,7 +2,7 @@ import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { canJoin, canSplit } from '@tiptap/pm/transform';
-import { DecorationSet, type EditorView } from '@tiptap/pm/view';
+import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { TableMap } from '@tiptap/pm/tables';
 import {
@@ -13,6 +13,8 @@ import {
   type LineRect,
 } from './columns';
 import { tabStopsKey } from './tabStops';
+import { changedRanges } from '../changedRanges';
+import { balanceColumns, fillColumns, measureColumnBlocks, type ColumnPlan, type MeasuredBlock } from './columnFill';
 
 // Cross-page column flow: keeps a columns chain's fragmentation in sync with the
 // page grid (split an overflowing fragment at a block or line boundary, pull a
@@ -68,11 +70,40 @@ export function getColumnsFlowDebug(view: EditorView): ColumnsFlowDebug | null {
 }
 
 // A block's flowed height in document px: sum of its column fragments' rects
-// (a block split across columns yields one rect per column).
+// (a block split across columns yields one rect per column), less the column spacers in it.
 function blockHeightPx(el: Element, scale: number): number {
   let h = 0;
   for (const r of Array.from(el.getClientRects())) h += r.height;
+  for (const s of Array.from(el.querySelectorAll('[data-col-spacer]'))) h -= s.getBoundingClientRect().height;
   return h / scale;
+}
+
+// A section's blocks, without the spacers placed between them.
+function sectionBlocks(el: Element): HTMLElement[] {
+  return Array.from(el.children).filter(
+    (c) => !(c as HTMLElement).dataset?.pageBreakSpacer && !(c as HTMLElement).dataset?.colSpacer,
+  ) as HTMLElement[];
+}
+
+// Room a column spacer leaves below itself: less than any line, more than the plan's error.
+const SPACER_GAP_PX = 3;
+
+// What fills the rest of a column so the next line opens the next one: a block, inside a
+// paragraph too, since Firefox ignores a forced break there (probed).
+function columnSpacer(height: number): HTMLElement {
+  const el = document.createElement('div');
+  el.dataset.colSpacer = 'true';
+  el.setAttribute('contenteditable', 'false');
+  el.style.height = `${height}px`;
+  return el;
+}
+
+// Whether a section's content reaches past its box: below it, or into a column to its side.
+function spillsOut(el: HTMLElement, children: HTMLElement[]): boolean {
+  const box = el.getBoundingClientRect();
+  const last = children[children.length - 1];
+  const rects = last ? Array.from(last.getClientRects()) : [];
+  return rects.some((r) => r.bottom > box.bottom + 1 || r.left > box.right - 1);
 }
 
 const isColumnBreak = (el: Element | null | undefined): boolean =>
@@ -214,6 +245,18 @@ export const ColumnsFlow = Extension.create({
             const mapped = decorations.map(mapping, tr.doc,
               { onRemove: (spec) => { dropped ||= isBlockDeco(spec); } });
             decorations = dropped ? repairDecos(decorations, mapped, tr, mapping) : mapped;
+            // An edit re-breaks the lines of its section: its spacers would stand mid-line
+            // and be measured as line ends, so the next pass plans it without them.
+            if (!tr.getMeta(FLOW_TX)) {
+              for (const r of changedRanges(tr)) {
+                const lo = tr.doc.resolve(Math.min(r.from, tr.doc.content.size));
+                const hi = tr.doc.resolve(Math.min(r.to, tr.doc.content.size));
+                const from = lo.depth ? lo.before(1) : r.from;
+                const to = hi.depth ? hi.after(1) : r.to;
+                const stale = decorations.find(from, to, (spec) => spec.colSpacer !== undefined);
+                if (stale.length) decorations = decorations.remove(stale);
+              }
+            }
           }
           // A pass of its own never refreshes the budget — not even the recalc the
           // decoration update asks for, or reflow and decorations pump each other forever.
@@ -455,9 +498,7 @@ export const ColumnsFlow = Extension.create({
               available = band.end - top - (parseFloat(getComputedStyle(el).paddingTop) || 0);
             }
             const count = Math.max(1, node.attrs.count as number);
-            const children = Array.from(el.children).filter(
-              (c) => !(c as HTMLElement).dataset?.pageBreakSpacer,
-            );
+            const children = sectionBlocks(el);
             if (children.length !== node.childCount) continue;
             // The rendered box height is our own decoration, so overflow and room
             // are judged from the content itself (per-column share of the flow).
@@ -542,14 +583,76 @@ export const ColumnsFlow = Extension.create({
           return ops > 0;
         }
 
+        // The plan of a fragment's columns (columnFill.ts) at the fixed `height`, or balanced
+        // below it: the drawn height and a spacer before each column's first line. Null where
+        // the plan cannot be drawn, which leaves the columns to the engine.
+        type Drawn = { height: number; spacers: { pos: number; height: number }[] };
+        const planned = new WeakMap<PMNode, { sig: string; drawn: Drawn | null }>();
+        // A fragment whose plan spilled past its box once: the engine fills it from then on.
+        const spilled = new WeakSet<PMNode>();
+        function shift(drawn: Drawn | null, by: number): Drawn | null {
+          return drawn && { height: drawn.height, spacers: drawn.spacers.map((s) => ({ pos: s.pos + by, height: s.height })) };
+        }
+        // The first position on line `u` of a block's measured lines (from–to): searched by
+        // the positions' coordinates, as a hit test misses a block scrolled out of view.
+        function lineStartOf(lines: (LineRect | null)[], u: number, from: number, to: number): number | null {
+          const lineOf = (pos: number) => {
+            const c = editorView.coordsAtPos(pos, 1);
+            const y = (c.top + c.bottom) / 2;
+            return lines.findIndex((l) => !!l && y >= l.top - 1 && y <= l.top + l.height + 1 && c.left >= l.left - 2 && c.left <= l.right + 2);
+          };
+          let lo = from;
+          let hi = to;
+          while (lo < hi) {
+            const mid = (lo + hi) >> 1;
+            if (lineOf(mid) >= u) hi = mid;
+            else lo = mid + 1;
+          }
+          if (lineOf(lo) === u) return lo;
+          const line = lines[u];
+          return line ? lineStartPos(line, from, to) : null;
+        }
+        function drawPlan(frag: Fragment, blocks: MeasuredBlock[], plan: ColumnPlan, height: number): Drawn | null {
+          const spacers: Drawn['spacers'] = [];
+          for (let c = 0; c < plan.cuts.length; c++) {
+            const { block, unit } = plan.cuts[c];
+            let start = frag.pos + 1;
+            for (let j = 0; j < block; j++) start += frag.node.child(j).nodeSize;
+            const child = frag.node.child(block);
+            let at: number | null = start;
+            if (unit > 0) at = lineStartOf(blocks[block].lines, unit, start + 1, start + child.nodeSize - 1);
+            if (at === null) return null;
+            spacers.push({ pos: at, height: Math.max(0, Math.floor(height - plan.heights[c] - SPACER_GAP_PX)) });
+          }
+          return { height, spacers };
+        }
+        function planFragment(frag: Fragment, el: HTMLElement, children: HTMLElement[], available: number, balanced: boolean, scale: number): Drawn | null {
+          const { pos, node } = frag;
+          if (spilled.has(node)) return null;
+          const count = Math.max(1, node.attrs.count as number);
+          let sig = `${balanced}|${Math.round(available)}|${scale}|${el.clientWidth}`;
+          for (const c of children) sig += `|${c.offsetHeight}`;
+          const known = planned.get(node);
+          if (known?.sig === sig) return shift(known.drawn, pos);
+          const blocks = measureColumnBlocks(children, scale);
+          const plan: ColumnPlan | null = !blocks ? null
+            : balanced ? balanceColumns(blocks, count, available) : fillColumns(blocks, available, count);
+          const drawn = blocks && plan ? drawPlan(frag, blocks, plan, balanced ? Math.ceil(Math.max(...plan.heights)) + 1 : available) : null;
+          // Kept relative to the fragment, so an edit above it reuses the plan.
+          planned.set(node, { sig, drawn: shift(drawn, -pos) });
+          return drawn;
+        }
+
         // Sequential-fill heights: a fragment with a continuation spans its page slot;
         // an open last fragment hugs its content (plus slack) so typing fills column 1
-        // first. Otherwise the last fragment stays undecorated (CSS balance).
+        // first; any other last fragment balances. Where the plan can be drawn its columns
+        // break where columnFill.ts says, alike in every engine.
         function updateDecorations(): void {
           const frags = fragments();
           const vm = readVerticalMargins(editorView.dom);
           const scale = getScale();
-          const items: { from: number; to: number; height: number }[] = [];
+          const items: { from: number; to: number; height: number; plan: boolean }[] = [];
+          const widgets: { pos: number; height: number }[] = [];
 
           for (let i = 0; i < frags.length; i++) {
             const { pos, node } = frags[i];
@@ -566,33 +669,46 @@ export const ColumnsFlow = Extension.create({
               if (top < band.start - 0.5 || top >= band.end) continue;
               available = band.end - top;
             }
-            const count = Math.max(1, node.attrs.count as number);
-            const children = Array.from(el.children).filter(
-              (c) => !(c as HTMLElement).dataset?.pageBreakSpacer,
-            );
+            const children = sectionBlocks(el);
+            // A plan that spilled past its box (a line measured short): the engine's own
+            // fill shows every line, so it takes this fragment over.
+            if (el.dataset.colPlan !== undefined && spillsOut(el, children)) spilled.add(node);
 
             let height: number;
+            let drawn: Drawn | null = null;
             if (hasNextInChain(frags, i)) {
               height = available;
+              drawn = planFragment(frags[i], el, children, available, false, scale);
             } else if (pos + node.nodeSize === writingEnd(editorView.state)) {
               // Full single-flow content height: while it's below the page slot,
               // everything pours into column 1 (column 2 only once page 1 is full).
               const contentH = contentHeightPx(children, scale);
               height = Math.min(available, contentH + OPEN_HEIGHT_SLACK_PX);
             } else {
-              continue; // balanced end of a mid-document section
+              drawn = planFragment(frags[i], el, children, available, true, scale);
+              if (!drawn) continue; // the engine balances it
+              height = drawn.height;
             }
-            items.push({ from: pos, to: pos + node.nodeSize, height: Math.round(height) });
+            items.push({ from: pos, to: pos + node.nodeSize, height: Math.round(height), plan: !!drawn });
+            if (drawn) widgets.push(...drawn.spacers);
           }
 
           // Against the live set, which edits map along: typing above a section moves its
           // positions, not its height. A split or join drops the decorations it replaces.
           const style = (height: number) => `height:${height}px;column-fill:auto;overflow:hidden`;
-          const key = items.map((d) => `${d.from}:${d.to}:${style(d.height)}`).join('|');
-          const live = decorations.find().map((d) => `${d.from}:${d.to}:${d.spec.block?.style}`).join('|');
+          const keyOf = (blocks: string[], spacers: string[]) => blocks.join('|') + '#' + spacers.join('|');
+          const key = keyOf(items.map((d) => `${d.from}:${d.to}:${style(d.height)}:${d.plan}`), widgets.map((w) => `${w.pos}:${w.height}`));
+          const found = decorations.find();
+          const live = keyOf(
+            found.filter((d) => d.spec.block).map((d) => `${d.from}:${d.to}:${d.spec.block.style}:${d.spec.block['data-col-plan'] !== undefined}`),
+            found.filter((d) => d.spec.colSpacer !== undefined).map((d) => `${d.from}:${d.spec.colSpacer}`),
+          );
           if (key === live) return;
           decorations = items.length
-            ? DecorationSet.create(editorView.state.doc, items.map((d) => blockDeco(d.from, d.to, { style: style(d.height) })))
+            ? DecorationSet.create(editorView.state.doc, [
+              ...items.map((d) => blockDeco(d.from, d.to, { style: style(d.height), ...(d.plan && { 'data-col-plan': '' }) })),
+              ...widgets.map((w) => Decoration.widget(w.pos, () => columnSpacer(w.height), { side: -1, key: `col-spacer:${w.height}`, colSpacer: w.height })),
+            ])
             : DecorationSet.empty;
           // Re-render + let pageBreaks re-measure the new box heights: an answer to its pass,
           // so its cycle memory stands.
@@ -617,9 +733,7 @@ export const ColumnsFlow = Extension.create({
             const page = vm.grid.pageAt(top);
             const available = bandAt(vm, top, noteReservesOf(editorView)).end - top - (parseFloat(getComputedStyle(el).paddingTop) || 0);
             const count = Math.max(1, node.attrs.count as number);
-            const children = Array.from(el.children).filter(
-              (c) => !(c as HTMLElement).dataset?.pageBreakSpacer,
-            );
+            const children = sectionBlocks(el);
             const contentPx = contentHeightPx(children, scale);
             const usedPerColumn = contentPx / count;
             const hasNext = hasNextInChain(frags, i);

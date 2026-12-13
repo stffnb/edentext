@@ -1099,6 +1099,25 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 .paper .tiptap .columns-node > :last-child {
   margin-bottom: 0;
 }
+/* A section whose columns columnFill.ts plans: its spacers end each column, so no engine
+   moves a line on by rules of its own (only Chromium applies orphans and widows there). */
+.paper .tiptap .columns-node[data-col-plan] {
+  orphans: 1;
+  widows: 1;
+}
+.paper .tiptap .columns-node[data-col-plan] :is(h1, h2, h3, h4, h5, h6, h7, h8, h9, h10) {
+  break-after: auto;
+}
+.paper .tiptap div[data-col-spacer] {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: none;
+  line-height: 0;
+  font-size: 0;
+  overflow: hidden;
+}
 /* A table breaks between its columns at a row boundary only: columnsFlow measures whole
    rows when it cuts one at a page boundary. */
 .paper .tiptap .columns-node tr {

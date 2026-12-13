@@ -9,7 +9,7 @@ These extensions are documented separately; read the document before changing th
 
 | Extension | Document |
 |---|---|
-| `pageBreaks.ts`, `columns.ts`, `columnsFlow.ts` | `docs/architecture/pagination.md` |
+| `pageBreaks.ts`, `columns.ts`, `columnsFlow.ts`, `columnFill.ts` | `docs/architecture/pagination.md` |
 | `image.ts`, `textBox.ts` | `docs/architecture/frames.md` |
 | `table*.ts`, `tableStyle.ts` | `docs/architecture/tables.md` |
 | `textEffects.ts`, `indent.ts`, `tabStops.ts`, `dropCap.ts`, `justifyShrink.ts`, `listMarker.ts`, `paragraphBox.ts`, `dateTimeField.ts`, `bookmark.ts`, `crossReference.ts`, `formatPainter.ts` | `docs/architecture/formatting.md` |
