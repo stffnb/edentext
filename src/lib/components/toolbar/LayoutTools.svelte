@@ -12,7 +12,7 @@
   import { MARGIN_PRESETS, SECTION_STARTS, MAX_COLUMN_COUNT, columnState, insertSectionBreak, sectionAt, sectionBreakHere, sectionStartLabel, sectionStartOf, sectionValue, setSectionStart, withSectionProps, pinForFirst, type SectionStart } from '../sectionSetup';
   import { uniformBlockAttr } from '../../utils/selectionFormat';
   import { PAGE_FORMAT_CM, formatDimsCm, isNamedFormat, pageDimsCm, sizeSetup, type NamedPageFormat, type PageFormat } from '../../storage/pageFormat';
-  import { DEFAULT_MARGINS, gutterOf, gutterPatch, marginAxisLabel, marginPatch, shownMargin, withMirrored, type PageMargins } from '../../storage/pageMargins';
+  import { DEFAULT_MARGINS, gutterEdge, gutterOf, gutterPatch, marginAxisLabel, marginPatch, shownMargin, withMirrored, type PageMargins } from '../../storage/pageMargins';
   import type { Orientation } from '../../storage/pageOrientation';
   import { spreadMargins, type HfSet, type HfZone } from '../../storage/headerFooter';
   import { DEFAULT_PAGE_NUMBERING, PAGE_NUM_FORMATS, clampPageStart, type PageNumbering } from '../../storage/pageNumbering';
@@ -180,7 +180,7 @@
 <div class="toolbar-group">
   <IslandMenu id="margins" icon="margins" cmd="margins" title={withUnit(t().toolbarExpanded.pageMargins)} minWidth={230}>
     {#each MARGIN_PRESETS as p}
-      <button data-cmd={`margins-${p.key}`} onclick={() => { closeMenu(); pageSetup.apply({ margins: { ...p.m, left: p.m.left + gutterOf(shownMargins) } }); }}>
+      <button data-cmd={`margins-${p.key}`} onclick={() => { closeMenu(); pageSetup.apply({ margins: { ...p.m, [gutterEdge(shownMargins)]: p.m[gutterEdge(shownMargins)] + gutterOf(shownMargins) } }); }}>
         {t().ribbon.marginPresets[p.key]}
         <span class="menu-sub">{fmtCm(p.m.top)} / {formatLength(p.m.left, true)}</span>
       </button>

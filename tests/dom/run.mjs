@@ -1616,6 +1616,36 @@ try {
   await page.reload({ waitUntil: 'load' });
   await page.evaluate(() => localStorage.removeItem('edentext-page-margins'));
 
+  // A gutter at the top (Word's w:gutterAtTop) widens the top margin, not the left one; the
+  // Layout tab's gutter position moves it back to the left with the text edges following.
+  await storeDoc({ type: 'doc', content: [block(words('Bound at the top'))] });
+  await page.evaluate(() => localStorage.setItem('edentext-page-margins',
+    JSON.stringify({ top: 3, bottom: 2, left: 2, right: 2, gutter: 1, gutterTop: true })));
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => document.querySelector('.tiptap')?.textContent.includes('Bound at the top'), null, { timeout: 15_000 });
+  await settle(page, true);
+  const gutterEdges = () => page.evaluate(() => {
+    const sheet = document.querySelector('.paper').getBoundingClientRect();
+    const line = document.createRange();
+    line.selectNodeContents(document.querySelector('.tiptap-host .tiptap > p'));
+    const r = line.getClientRects()[0];
+    const cm = 96 / 2.54;
+    return { top: +((r.top - sheet.top) / cm).toFixed(2), left: +((r.left - sheet.left) / cm).toFixed(2) };
+  });
+  const atTop = await gutterEdges();
+  await page.locator('.ribbon-tab', { hasText: 'Layout' }).first().click();
+  await page.click('button[data-cmd="margins"]');
+  await page.selectOption('select[data-cmd="gutterPosition"]', 'left');
+  await page.keyboard.press('Escape');
+  await settle(page, true);
+  const atLeft = await gutterEdges();
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('edentext-page-margins') ?? '{}'));
+  check(Math.abs(atTop.top - 3) < 0.1 && Math.abs(atTop.left - 2) < 0.1 && Math.abs(atLeft.top - 2) < 0.1
+    && Math.abs(atLeft.left - 3) < 0.1 && !stored.gutterTop,
+    `a gutter at the top widens the top margin, moved left the left one (top/left ${atTop.top}/${atTop.left} cm, then ${atLeft.top}/${atLeft.left} cm)`);
+  await page.evaluate(() => localStorage.removeItem('edentext-page-margins'));
+  await page.reload({ waitUntil: 'load' });
+
   // A repeated header row never stays alone at a page foot: it goes down with the row
   // after it, or its copy would open the next page above that same row a second time.
   await storeDoc({ type: 'doc', content: [

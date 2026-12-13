@@ -31,7 +31,7 @@ import { SHAPES, shapeAdjust, asStrokeDash, PRST_DASH, asFillGradient, asOpacity
 import { cellFormatCode, isCellFormat } from '../utils/cellFormat';
 import { rtlRunFlags } from '../utils/bidi';
 import { cjkDocFont, langSlot, type ExportLanguage } from '../storage/documentLanguage';
-import { DEFAULT_MARGINS, gutterOf, type PageMargins } from '../storage/pageMargins';
+import { DEFAULT_MARGINS, gutterEdge, gutterOf, type PageMargins } from '../storage/pageMargins';
 import type { Orientation } from '../storage/pageOrientation';
 import type { RecordLock } from '../storage/trackChanges.svelte';
 import type { EditRestriction } from '../storage/editRestriction.svelte';
@@ -67,7 +67,7 @@ import { outlineIsEmpty, type OutlineNumbering } from '../styles/outlineNumberin
 import { defaultBulletChar, isSymbolFont, symbolFontChar } from '../utils/bulletListTypes';
 import { pictureBulletAttr, pictureBulletCharOf, pictureBulletFile, pictureBulletOf, pictureBulletSize } from '../utils/pictureBullet';
 import { bakeCase, bakeZonesCase } from './bakeCase';
-import { DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedSetting, docxCompatMode, orderedCompat } from '../storage/docxCompat';
+import { DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedAttrs, carriedSetting, docxCompatMode, orderedCompat } from '../storage/docxCompat';
 import { atLeastPt, exactPt } from '../utils/lineSpacing';
 import { normalizeColor, GENERATOR, mergeJoinedParagraphsJson, twinFontName, frameRank, labelledItems, type HfExport } from './odt';
 import { MAX_HEADING_LEVEL } from '../styles/headings';
@@ -3375,10 +3375,9 @@ function applyCompatDocx(bytes: Uint8Array, flags: string[]): Uint8Array {
   let xml = strFromU8(setBytes).replace(/<w:compatSetting\b[^>]*\bw:name="compatibilityMode"[^>]*\/>/, () =>
     mode ? `<w:compatSetting w:name="compatibilityMode" w:uri="${WORD_COMPAT_URI}" w:val="${mode}"/>` : '');
   const named = flags.map(carriedSetting).filter((x) => x !== null).filter((x) => x.name !== 'compatibilityMode');
-  const valAttr = (v: string) => (v ? ` w:val="${escapeXml(v)}"` : '');
   // A setting the file already holds stays as written; the final pass sorts the new ones in.
   const tops = named.filter((x) => !x.compat && !new RegExp(`<w:${x.name}\\b`).test(xml))
-    .map((x) => `<w:${x.name}${valAttr(x.val)}/>`).join('');
+    .map((x) => `<w:${x.name}${carriedAttrs(x).map(([a, v]) => ` w:${a}="${escapeXml(v)}"`).join('')}/>`).join('');
   xml = xml.replace('</w:settings>', () => `${tops}</w:settings>`);
   // Merged with the switches already there into one run in CT_Compat's order, ahead of the
   // w:compatSetting entries, the carried ones after the file's own.
@@ -3398,17 +3397,20 @@ function applyCompatDocx(bytes: Uint8Array, flags: string[]): Uint8Array {
   return zipSync(out);
 }
 
-// Post-pack pass: Word's mirror margins are a document setting (w:mirrorMargins in
-// word/settings.xml); the docx lib writes only the per-section w:pgMar, where left and
-// right are already the inner/outer pair the editor holds.
-function applyMirrorMarginsDocx(bytes: Uint8Array): Uint8Array {
+// Post-pack pass: page settings Word keeps document-wide in word/settings.xml, which the
+// docx lib does not write: w:mirrorMargins (w:pgMar's left and right are already the
+// inner/outer pair), w:gutterAtTop and whether the page border surrounds the zones.
+function applySettingFlagsDocx(bytes: Uint8Array, names: string[]): Uint8Array {
+  if (!names.length) return bytes;
   const files = unzipSync(bytes);
   const setBytes = files['word/settings.xml'];
   if (!setBytes) return bytes;
   const xml = strFromU8(setBytes);
-  if (xml.includes('w:mirrorMargins')) return bytes;
+  const add = names.filter((n) => !new RegExp(`<w:${n}\\b`).test(xml));
+  if (!add.length) return bytes;
+  // The final pass sorts them into CT_Settings' order.
   files['word/settings.xml'] = strToU8(
-    xml.replace(/(<w:settings\b[^>]*>)/, '$1<w:mirrorMargins/>'),
+    xml.replace(/<w:settings\b[^>]*>/, (open) => open + add.map((n) => `<w:${n}/>`).join('')),
   );
   const out: Record<string, [Uint8Array, { level: 6 }]> = {};
   for (const [path, data] of Object.entries(files)) out[path] = [data, { level: 6 }];
@@ -5392,9 +5394,10 @@ export async function buildDocx(
     return {
       size: { width: cmToTwip(dims.w), height: cmToTwip(dims.h), orientation: sectionLandscape ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT },
       margin: {
-        top: cmToTwip(m.top), bottom: cmToTwip(m.bottom),
-        // w:left is the margin without the gutter, which Word adds on the inner side.
-        left: cmToTwip(m.left - gutterOf(m)), right: cmToTwip(m.right),
+        // w:left (w:top under w:gutterAtTop) is the margin without the gutter, which Word
+        // adds on the inner side (at the top).
+        top: cmToTwip(m.top - (gutterEdge(m) === 'top' ? gutterOf(m) : 0)), bottom: cmToTwip(m.bottom),
+        left: cmToTwip(m.left - (gutterEdge(m) === 'left' ? gutterOf(m) : 0)), right: cmToTwip(m.right),
         header: cmToTwip(hDist), footer: cmToTwip(fDist),
         ...(gutterOf(m) > 0 ? { gutter: cmToTwip(gutterOf(m)) } : {}),
       },
@@ -5584,7 +5587,12 @@ export async function buildDocx(
   const threaded = applyFieldLocksDocx(applyMovesDocx(applyStackedRevisionsDocx(applyAtomRevisionsDocx(applyNestedFieldsDocx(applyLinkedSectionsDocx(applyCommentsExtendedDocx(withNotes))))), withZones));
   // Word mirrors the whole document or nothing: any mirrored section mirrors it.
   const mirrorAny = margins.mirrored || !!hf?.sections?.some((s) => s.margins?.mirrored);
-  const mirrored = mirrorAny ? applyMirrorMarginsDocx(threaded) : threaded;
+  const mirrored = applySettingFlagsDocx(threaded, [
+    ...(mirrorAny ? ['mirrorMargins'] : []),
+    ...(margins.gutterTop && !mirrorAny ? ['gutterAtTop'] : []),
+    ...(decor.border?.skipHeader ? ['bordersDoNotSurroundHeader'] : []),
+    ...(decor.border?.skipFooter ? ['bordersDoNotSurroundFooter'] : []),
+  ]);
   const bidi = applyParagraphFlagsDocx(rtl ? applyBidiDocx(mirrored) : mirrored);
   const dims = pageDimsCm(pageFormat, orientation);
   const foldMarked = applyFoldMarksDocx(bidi, foldMarks, dims.w * 10);

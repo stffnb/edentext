@@ -7252,7 +7252,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
     { header: docZones.header, footer: docZones.footer }, { header: headerDist, footer: footerDist }, borderInsetCm(decor), tableMargins);
   const withWatermark = applyFoldMarksOdf(applyPictureMarkOdf(applyWatermarkOdf(withSections, decor.watermark), decor.picture), foldMarks);
   const withFonts = applyPictureBulletsOdf(applyEmbeddedFontsOdf(declareReferencedFonts(withWatermark, styles), fonts));
-  return zipFinal(applyLineAtLeast(collapseTableBorders(fillScriptSlots(declareLoext(applyOdfVersion(applyDocProperties(applyPageNumberStart(applySpacingModel(withFonts, spacingModel, spacingAtPageStart, balanceSpaces, recordLock, rowHeights.some((r) => r?.includes('row-height=')), justifyShrink, justifyBeforeBreak, restriction), pageNumbering.start), props)))))));
+  return zipFinal(applyLineAtLeast(collapseTableBorders(fillScriptSlots(declareLoext(applyOdfVersion(applyDocProperties(applyPageNumberStart(applySpacingModel(withFonts, spacingModel, spacingAtPageStart, balanceSpaces, recordLock, rowHeights.some((r) => r?.includes('row-height=')), justifyShrink, justifyBeforeBreak, restriction, !!margins.gutterTop && !margins.mirrored), pageNumbering.start), props)))))));
 }
 
 // A pass that writes a loext: attribute (a character indent) or a drawooo: one (a shape's
@@ -7370,7 +7370,7 @@ function restrictionItems(r: EditRestriction | null): string {
     + (r.word ? item('EdentextEditRestrictionWord', 'string', escapeXml(r.word)) : '');
 }
 
-function applySpacingModel(odtBytes: Uint8Array, model: SpacingModel, atPageStart = true, balanceSpaces = false, lock: RecordLock | null = null, rowHeights = false, justifyShrink = false, justifyBeforeBreak = true, restriction: EditRestriction | null = null): Uint8Array {
+function applySpacingModel(odtBytes: Uint8Array, model: SpacingModel, atPageStart = true, balanceSpaces = false, lock: RecordLock | null = null, rowHeights = false, justifyShrink = false, justifyBeforeBreak = true, restriction: EditRestriction | null = null, gutterAtTop = false): Uint8Array {
   const files = unzipSync(odtBytes);
   const item =
     '<config:config-item-set config:name="ooo:configuration-settings">' +
@@ -7383,6 +7383,8 @@ function applySpacingModel(odtBytes: Uint8Array, model: SpacingModel, atPageStar
     (justifyBeforeBreak ? '' : '<config:config-item config:name="DoNotJustifyLinesWithManualBreak" config:type="boolean">true</config:config-item>') +
     (justifyShrink ? '<config:config-item config:name="JustifyLinesWithShrinking" config:type="boolean">true</config:config-item>' : '') +
     (rowHeights ? '<config:config-item config:name="MinRowHeightInclBorder" config:type="boolean">true</config:config-item>' : '') +
+    // The gutter is then inside fo:margin-top, as the model keeps it (probed).
+    (gutterAtTop ? '<config:config-item config:name="GutterAtTop" config:type="boolean">true</config:config-item>' : '') +
     (lock?.key ? `<config:config-item config:name="RedlineProtectionKey" config:type="base64Binary">${lock.key}</config:config-item>` : '') +
     (lock?.word ? `<config:config-item config:name="EdentextRecordLockWord" config:type="string">${escapeXml(lock.word)}</config:config-item>` : '') +
     restrictionItems(restriction) +

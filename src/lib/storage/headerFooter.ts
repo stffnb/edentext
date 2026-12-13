@@ -2,7 +2,7 @@
 // 'default' repeats on every page (odd pages when odd/even is on), 'first' overrides
 // page 1, 'even' overrides even pages — also their precedence. null = empty zone.
 
-import { withMirrored, type PageMargins } from './pageMargins';
+import { withGutterTop, withMirrored, type PageMargins } from './pageMargins';
 import type { PageFormat } from './pageFormat';
 import type { Orientation } from './pageOrientation';
 import type { NoteNumFormat } from './noteSettings';
@@ -101,11 +101,18 @@ export type PageZones = { page: number; header: HfZoneKey; footer: HfZoneKey; he
 // A margin edit in the UI: the values that changed go to every section with margins of
 // its own as well, or an imported book whose chapters each carry a pair would not move.
 export function spreadMargins(sections: HfSet[], prev: PageMargins, next: PageMargins): HfSet[] {
-  const keys = (['top', 'bottom', 'left', 'right', 'gutter'] as const).filter((k) => prev[k] !== next[k]);
+  // The gutter moving between the left and the top margin moves it in every section's own pair.
+  const flip = !!prev.gutterTop !== !!next.gutterTop;
+  const keys = (['top', 'bottom', 'left', 'right', 'gutter'] as const)
+    .filter((k) => prev[k] !== next[k] && !(flip && (k === 'top' || k === 'left')));
   const mirror = !!prev.mirrored !== !!next.mirrored;
-  if (!keys.length && !mirror) return sections;
-  const apply = (m: PageMargins | null | undefined) => m && withMirrored(
-    { ...m, ...Object.fromEntries(keys.map((k) => [k, next[k]])) }, mirror ? !!next.mirrored : !!m.mirrored);
+  if (!keys.length && !mirror && !flip) return sections;
+  const apply = (m: PageMargins | null | undefined) => {
+    if (!m) return m;
+    const set = { ...m, ...Object.fromEntries(keys.map((k) => [k, next[k]])) };
+    if (set.gutter === undefined) delete set.gutter;
+    return withMirrored(flip ? withGutterTop(set, !!next.gutterTop) : set, mirror ? !!next.mirrored : !!m.mirrored);
+  };
   return sections.map((s) => ({ ...s, margins: apply(s.margins), marginsFirst: apply(s.marginsFirst) }));
 }
 

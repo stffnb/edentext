@@ -13,8 +13,10 @@ const KEY = docKey('edentext-page-decor');
 
 // A page border is one rule around the whole page, as both word processors draw it: one
 // width, colour and line for all four sides, offset from the text by `paddingCm`.
-// `line` absent is solid; widthPt is the total, as for a cell border.
-export type PageBorder = { widthPt: number; color: string; paddingCm: number; line?: BorderLine };
+// `line` absent is solid; widthPt is the total, as for a cell border. It surrounds the
+// header and footer band unless `skipHeader`/`skipFooter` (Word's w:bordersDoNotSurround*,
+// which ODF has no form for) say not to; both are absent when off.
+export type PageBorder = { widthPt: number; color: string; paddingCm: number; line?: BorderLine; skipHeader?: true; skipFooter?: true };
 
 // LibreOffice's watermark dialog, field for field.
 export type Watermark = {
@@ -77,6 +79,8 @@ function readBorder(raw: unknown): PageBorder | null {
     color: hex(b.color, DEFAULT_PAGE_BORDER.color)!,
     paddingCm: clamp(Number(b.paddingCm) || 0, 0, 5),
     ...(b.line && b.line !== 'solid' && BORDER_LINES.includes(b.line) ? { line: b.line } : {}),
+    ...(b.skipHeader === true ? { skipHeader: true as const } : {}),
+    ...(b.skipFooter === true ? { skipFooter: true as const } : {}),
   };
 }
 

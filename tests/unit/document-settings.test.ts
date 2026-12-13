@@ -8,6 +8,7 @@ import { buildDocx } from '../../src/lib/export/docx';
 import { importDocx } from '../../src/lib/import/docx';
 import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
 import { DEFAULT_NOTE_SETTINGS } from '../../src/lib/storage/noteSettings';
+import { EMPTY_PAGE_DECOR } from '../../src/lib/storage/pageDecor';
 import { unzipSync, strFromU8 } from 'fflate';
 import { docxOf } from '../docxFixture';
 import { hasXmllint, validateDocx } from '../schemaValidate';
@@ -136,15 +137,17 @@ describe.each([['ODT', buildOdt, importOdt], ['DOCX', buildDocx, importDocx]] as
 it('carries a DOCX file\'s compatibility options and foreign settings through a DOCX save', async () => {
   const cs = (name: string, val: string, uri = 'http://schemas.microsoft.com/office/word') =>
     `<w:compatSetting w:name="${name}" w:uri="${uri}" w:val="${val}"/>`;
-  const settings = '<w:zoom w:percent="90"/><w:hyphenationZone w:val="425"/><w:doNotHyphenateCaps/>'
+  const settings = '<w:zoom w:percent="90"/><w:bordersDoNotSurroundHeader/><w:hyphenationZone w:val="425"/><w:doNotHyphenateCaps/>'
+    + '<w:defaultTableStyle w:val="TableGrid"/>'
     + '<w:noPunctuationKerning/><w:characterSpacingControl w:val="compressPunctuation"/><w:printTwoOnOne/>'
     + '<w:compat><w:ulTrailSpace/><w:doNotExpandShiftReturn/><w:bogusSwitch/><w:spaceForUL/>'
     + '<w:adjustLineHeightInTable w:val="0"/>' + cs('compatibilityMode', '11') + cs('overrideTableStyleFontSizeAndJustification', '1')
     + cs('useWord2013TrackBottomHyphenation', '0') + cs('fromElsewhere', '1', 'urn:other') + '</w:compat>'
-    + '<w:decimalSymbol w:val=","/><w:listSeparator w:val="&amp;"/>';
+    + '<w:themeFontLang w:val="de-DE" w:eastAsia="zh-CN"/><w:decimalSymbol w:val=","/><w:listSeparator w:val="&amp;"/>';
   const carried = ['spaceForUL', 'ulTrailSpace', 'compatSetting:compatibilityMode=11', 'compatSetting:overrideTableStyleFontSizeAndJustification=1',
-    'compatSetting:useWord2013TrackBottomHyphenation=0', 'hyphenationZone=425', 'doNotHyphenateCaps=',
-    'noPunctuationKerning=', 'characterSpacingControl=compressPunctuation', 'printTwoOnOne=', 'decimalSymbol=,', 'listSeparator=&'];
+    'compatSetting:useWord2013TrackBottomHyphenation=0', 'bordersDoNotSurroundHeader=', 'hyphenationZone=425', 'doNotHyphenateCaps=',
+    'defaultTableStyle=TableGrid', 'noPunctuationKerning=', 'characterSpacingControl=compressPunctuation', 'printTwoOnOne=',
+    'themeFontLang=de-DE|zh-CN|', 'decimalSymbol=,', 'listSeparator=&'];
   const r = importDocx(docxOf('<w:p><w:r><w:t>x</w:t></w:r></w:p>', { settings })) as N;
   expect(r.justifyBeforeBreak).toBe(false);
   expect(r.docxCompat).toEqual(carried);
@@ -159,10 +162,34 @@ it('carries a DOCX file\'s compatibility options and foreign settings through a 
   expect(compat.match(/compatibilityMode/g)).toHaveLength(1);
   if (hasXmllint) expect(validateDocx(unzipSync(bytes)).join('\n\n')).toBe('');
   expect(compat).toContain('w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="11"');
+  expect(out).toContain('<w:themeFontLang w:val="de-DE" w:eastAsia="zh-CN"/>');
   // Read back, the save carries exactly what the file brought, and once.
   const again = importDocx(bytes) as N;
   expect(again.docxCompat).toEqual(carried);
   expect([again.justifyBeforeBreak, again.balanceSpaces]).toEqual([false, true]);
+});
+
+// Word's page border can leave the header and footer outside (w:bordersDoNotSurround*):
+// the border holds that and a DOCX save writes it; ODF has no form for it.
+it('keeps a page border off the header and the footer through a DOCX save', async () => {
+  const sect = '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:bottom="1134" w:left="1134" w:right="1134"/>'
+    + '<w:pgBorders w:offsetFrom="text"><w:top w:val="single" w:sz="8" w:space="4"/></w:pgBorders></w:sectPr>';
+  for (const [flags, want] of [['<w:bordersDoNotSurroundHeader/><w:bordersDoNotSurroundFooter/>', { skipHeader: true, skipFooter: true }],
+    ['<w:bordersDoNotSurroundFooter/>', { skipFooter: true }], ['', {}]] as const) {
+    const r = importDocx(docxOf(`<w:p><w:r><w:t>x</w:t></w:r></w:p>${sect}`, { settings: flags })) as N;
+    const { skipHeader, skipFooter } = r.decor.border;
+    expect(JSON.parse(JSON.stringify({ skipHeader, skipFooter }))).toEqual(want);
+    expect(r.docxCompat.filter((e: string) => e.startsWith('borders'))).toEqual([]);
+    const args2 = [...args] as N[];
+    args2[13] = { ...EMPTY_PAGE_DECOR, border: r.decor.border };
+    const bytes = await (buildDocx as N)(doc, ...args2);
+    const files = unzipSync(bytes);
+    const out = strFromU8(files['word/settings.xml']);
+    expect(out.includes('<w:bordersDoNotSurroundHeader/>')).toBe(!!skipHeader);
+    expect(out.includes('<w:bordersDoNotSurroundFooter/>')).toBe(!!skipFooter);
+    if (hasXmllint) expect(validateDocx(files).join('\n\n')).toBe('');
+    expect((importDocx(bytes) as N).decor.border).toEqual(r.decor.border);
+  }
 });
 
 // Word keeps a file's compatibilityMode on saving; a file stating none is an older one to

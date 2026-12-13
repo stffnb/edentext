@@ -3,7 +3,7 @@ import { strFromU8 } from 'fflate';
 import { headerRowAttr } from '../utils/headerRows';
 import { includeTextSource, withLink } from '../utils/linkedSections';
 import en from '../i18n/locales/en';
-import { DOCX_CARRIED_SETTINGS, DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, compatModeEntry, orderedCompat } from '../storage/docxCompat';
+import { DOCX_CARRIED_ATTRS, DOCX_CARRIED_SETTINGS, DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, compatModeEntry, orderedCompat } from '../storage/docxCompat';
 import { DocxStyles, parseRunProps, mergeRunProps, runFill, readNumPr, readSpacing, readTabStops, applyTabs, toggle as onOff, wVal, W, R, WP, A, B, WPS, WPG, MC, VML, O, W10, PKG_REL, IMPORT_NS, type RunProps, type ParaSpacing } from './docxStyles';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/script';
 import { AUTO_COLOR } from '../utils/color';
@@ -368,6 +368,8 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   if (!docBytes) throw new Error(en.importError.docxMissing);
 
   const docDoc = parseXml(strFromU8(docBytes));
+  // Word's w:gutterAtTop binds at the top edge; mirror margins keep the gutter inside.
+  gutterTop = docSetting(files, 'gutterAtTop') && !docHasMirrorMargins(files);
   const stylesDoc = files['word/styles.xml'] ? parseXml(strFromU8(files['word/styles.xml'])) : null;
   const numberingDoc = files['word/numbering.xml'] ? parseXml(strFromU8(files['word/numbering.xml'])) : null;
   const themeDoc = files['word/theme/theme1.xml'] ? parseXml(strFromU8(files['word/theme/theme1.xml'])) : null;
@@ -485,6 +487,8 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   const hasHeader = hfSections.some((s) => s.header || (s.differentFirstPage && s.headerFirst) || (s.differentOddEven && s.headerEven));
   const hasFooter = hfSections.some((s) => s.footer || (s.differentFirstPage && s.footerFirst) || (s.differentOddEven && s.footerEven));
   const protection = docProtection(files);
+  const decor = docxPageDecor(docDoc, finalSectPr, files,
+    shownHeaderParts([...groups.map((g) => g.sectPr), finalSectPr], ctx, oddEven), convertedImages);
 
   const result: OdtImportResult = {
     content: foldSeqChapters({ type: 'doc', content: blocks }),
@@ -492,8 +496,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     notes: docNoteSettings(files),
     margins: withMirror(first.margins ?? sect.margins, mirrored),
     rtl: sectPrRtl(finalSectPr),
-    decor: docxPageDecor(docDoc, finalSectPr, files,
-      shownHeaderParts([...groups.map((g) => g.sectPr), finalSectPr], ctx, oddEven), convertedImages),
+    decor,
     lineNumbering: docxLineNumbering(finalSectPr),
     // The first section's, as the margins and the paper are.
     lineGrid: docxLineGrid(groups[0]?.sectPr ?? finalSectPr),
@@ -515,7 +518,8 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     balanceSpaces: docSetting(files, 'balanceSingleByteDoubleByteWidth'),
     justifyShrink: ctx.compatMode >= 15,
     justifyBeforeBreak: !docSetting(files, 'doNotExpandShiftReturn'),
-    docxCompat: docCompatSwitches(files, ctx.compatMode),
+    // A page border holds its own w:bordersDoNotSurround*; without one they are only carried.
+    docxCompat: docCompatSwitches(files, ctx.compatMode).filter((e) => !(decor.border && e.startsWith('bordersDoNotSurround'))),
     docxProtection: protection,
     header: first.header,
     footer: first.footer,
@@ -5570,10 +5574,13 @@ function sectionContentWidthCm(sect: Element | null): number {
   return Math.max(1, twipToCm(w - left - right));
 }
 
+// Whether the document being read binds at the top (w:gutterAtTop, set per import).
+let gutterTop = false;
+
 // A section's left and right margin in twips, its gutter on the side it binds.
 function sideMarginsTw(sect: Element | null): { left: number; right: number } {
   const pgMar = fc(sect, 'pgMar');
-  const gutter = Math.max(0, intAttr(pgMar, W, 'gutter') ?? 0);
+  const gutter = gutterTop ? 0 : Math.max(0, intAttr(pgMar, W, 'gutter') ?? 0);
   const rtl = sect ? fc(sect, 'rtlGutter') : null;
   const onRight = !!rtl && onOff(rtl);
   return {
@@ -5585,7 +5592,7 @@ function sideMarginsTw(sect: Element | null): { left: number; right: number } {
 function sectionHeightsCm(sect: Element | null): { pageHeightCm: number; textHeightCm: number } {
   const h = intAttr(fc(sect, 'pgSz'), W, 'h') ?? 16838;
   const pgMar = fc(sect, 'pgMar');
-  const top = Math.abs(intAttr(pgMar, W, 'top') ?? 1440);
+  const top = Math.abs(intAttr(pgMar, W, 'top') ?? 1440) + (gutterTop ? Math.max(0, intAttr(pgMar, W, 'gutter') ?? 0) : 0);
   const bottom = Math.abs(intAttr(pgMar, W, 'bottom') ?? 1440);
   return { pageHeightCm: twipToCm(h), textHeightCm: Math.max(1, twipToCm(h - top - bottom)) };
 }
@@ -5645,7 +5652,8 @@ function docxPageDecor(
     border: sz && top && line && wVal(top) !== 'none'
       ? { widthPt: line.widthPt, line: line.line,
           color: color && color !== 'auto' ? `#${color}` : '#000000',
-          paddingCm: Math.round(((intAttr(top, W, 'space') ?? 0) / 72) * 2.54 * 100) / 100 }
+          paddingCm: Math.round(((intAttr(top, W, 'space') ?? 0) / 72) * 2.54 * 100) / 100,
+          skipHeader: docSetting(files, 'bordersDoNotSurroundHeader'), skipFooter: docSetting(files, 'bordersDoNotSurroundFooter') }
       : null,
     watermark: docxWatermark(files, headers),
     picture: docxPictureMark(files, headers, converted),
@@ -6062,7 +6070,7 @@ function docCompatSwitches(files: Record<string, Uint8Array>, compatMode: number
       && c.getAttributeNS(W, 'name') !== 'compatibilityMode')
       .map((c) => `compatSetting:${c.getAttributeNS(W, 'name')}=${c.getAttributeNS(W, 'val') ?? ''}`);
     const carried = Array.from(root.children).filter((c) => c.namespaceURI === W && DOCX_CARRIED_SETTINGS.includes(c.localName))
-      .map((c) => `${c.localName}=${c.getAttributeNS(W, 'val') ?? ''}`);
+      .map((c) => `${c.localName}=${(DOCX_CARRIED_ATTRS[c.localName] ?? ['val']).map((a) => c.getAttributeNS(W, a) ?? '').join('|')}`);
     return orderedCompat([...on.map((c) => c.localName), ...mode, ...settings, ...carried]);
   } catch {
     return mode;
@@ -6240,15 +6248,18 @@ function sectMargins(sect: Element | null): PageMargins | null {
     const tw = intAttr(pgSz, W, a);
     return tw == null ? fallback : twipToCm(tw);
   };
-  // The gutter widens the left (inner) margin; w:rtlGutter puts it on the right, which
-  // the model has no field for, so there it only widens that margin.
+  // The gutter widens the left (inner) margin, or the top one under w:gutterAtTop;
+  // w:rtlGutter puts it on the right, which the model has no field for, so there it only
+  // widens that margin.
   const gutter = cm('gutter', 0);
   const rtlGutterEl = sect ? fc(sect, 'rtlGutter') : null;
-  const onRight = !!rtlGutterEl && onOff(rtlGutterEl);
+  const onRight = !gutterTop && !!rtlGutterEl && onOff(rtlGutterEl);
+  const onLeft = !gutterTop && !onRight;
   const fitted = fitMargins(
-    { top: cm('top', 2.54), bottom: cm('bottom', 2.54), left: cm('left', 2.12) + (onRight ? 0 : gutter), right: cm('right', 2.12) + (onRight ? gutter : 0) },
+    { top: cm('top', 2.54) + (gutterTop ? gutter : 0), bottom: cm('bottom', 2.54), left: cm('left', 2.12) + (onLeft ? gutter : 0), right: cm('right', 2.12) + (onRight ? gutter : 0) },
     dim('w', 21), dim('h', 29.7));
-  return gutter > 0 && !onRight ? { ...fitted, gutter: Math.min(gutter, fitted.left) } : fitted;
+  if (!(gutter > 0) || onRight) return fitted;
+  return gutterTop ? { ...fitted, gutter: Math.min(gutter, fitted.top), gutterTop: true } : { ...fitted, gutter: Math.min(gutter, fitted.left) };
 }
 
 // One HfSet per section, in body order, resolving Word's "Link to Previous": a section

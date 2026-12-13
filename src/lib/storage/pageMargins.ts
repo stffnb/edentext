@@ -4,17 +4,19 @@ import { docKey, docStore } from './docScope';
 // right are the inner/outer pair, and an even (left-hand) page swaps them.
 // `gutter` is the binding allowance, already **inside** `left` (the inner margin when
 // mirrored), as LibreOffice's fo:margin-left holds it: layout reads `left` alone, and only
-// the margin fields and Word's w:pgMar (left without it) take it back out.
+// the margin fields and Word's w:pgMar (left without it) take it back out. `gutterTop`
+// (absent when off) binds at the top instead: the gutter is then inside `top`.
 export type PageMargins = {
-  top: number; bottom: number; left: number; right: number; mirrored?: boolean; gutter?: number;
+  top: number; bottom: number; left: number; right: number; mirrored?: boolean; gutter?: number; gutterTop?: boolean;
 };
 
 export type MarginAxis = 'top' | 'bottom' | 'left' | 'right';
 
 // The flag is absent, never false, when off: margins are compared whole, so a stored
 // `mirrored: false` would read as a different page setup than an unmirrored one.
+// Mirrored, the gutter binds inside, so one at the top moves to the left margin.
 export function withMirrored(m: PageMargins, on: boolean): PageMargins {
-  const { mirrored: _was, ...rest } = m;
+  const { mirrored: _was, ...rest } = on && m.gutterTop ? withGutterTop(m, false) : m;
   return on ? { ...rest, mirrored: true } : rest;
 }
 
@@ -25,17 +27,30 @@ export function marginAxisLabel(axis: MarginAxis, m: PageMargins): MarginAxis | 
 }
 
 export const gutterOf = (m: PageMargins): number => m.gutter ?? 0;
+// The margin the gutter is inside: the top one when the page binds there.
+export const gutterEdge = (m: PageMargins): 'top' | 'left' => (m.gutterTop && !m.mirrored ? 'top' : 'left');
 
-// What a margin field shows and what typing into it changes: the left field is the
-// margin without the gutter, which stays where it is.
+// What a margin field shows and what typing into it changes: the field of the gutter's
+// edge is the margin without the gutter, which stays where it is.
 export const shownMargin = (m: PageMargins, edge: MarginAxis): number =>
-  edge === 'left' ? Math.max(0, m.left - gutterOf(m)) : m[edge];
+  edge === gutterEdge(m) ? Math.max(0, m[edge] - gutterOf(m)) : m[edge];
 export const marginPatch = (m: PageMargins, edge: MarginAxis, cm: number): Partial<PageMargins> =>
-  ({ [edge]: edge === 'left' ? cm + gutterOf(m) : cm });
+  ({ [edge]: edge === gutterEdge(m) ? cm + gutterOf(m) : cm });
 // A new gutter moves the text edge by the difference; 0 removes the key.
 export function gutterPatch(m: PageMargins, cm: number): Partial<PageMargins> {
   const g = Math.round(Math.min(MAX_CM, Math.max(0, Number.isFinite(cm) ? cm : 0)) * 1000) / 1000;
-  return { left: Math.max(0, m.left - gutterOf(m)) + g, gutter: g > 0 ? g : undefined };
+  const edge = gutterEdge(m);
+  return { [edge]: Math.max(0, m[edge] - gutterOf(m)) + g, gutter: g > 0 ? g : undefined };
+}
+// Moves the gutter to the top edge or back to the left one; the flag is absent when off.
+export function gutterTopPatch(m: PageMargins, top: boolean): Partial<PageMargins> {
+  const g = gutterOf(m), from = m.gutterTop ? 'top' : 'left', to = top && !m.mirrored ? 'top' : 'left';
+  if (from === to) return { gutterTop: to === 'top' || undefined };
+  return { [from]: Math.max(0, m[from] - g), [to]: m[to] + g, gutterTop: to === 'top' || undefined };
+}
+export function withGutterTop(m: PageMargins, top: boolean): PageMargins {
+  const { gutterTop: _was, ...rest } = { ...m, ...gutterTopPatch(m, top) };
+  return top && !m.mirrored ? { ...rest, gutterTop: true } : rest;
 }
 
 const KEY = docKey('edentext-page-margins');
@@ -83,6 +98,7 @@ export function loadPageMargins(): PageMargins {
       right:  typeof parsed.right  === 'number' ? clampCm(parsed.right)  : DEFAULT_MARGINS.right,
       ...(parsed.mirrored === true ? { mirrored: true } : {}),
       ...(typeof parsed.gutter === 'number' && parsed.gutter > 0 ? { gutter: clampCm(parsed.gutter) } : {}),
+      ...(parsed.gutterTop === true ? { gutterTop: true } : {}),
     };
   } catch {
     return { ...DEFAULT_MARGINS };

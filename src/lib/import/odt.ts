@@ -1498,6 +1498,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   const contentDoc = parseXml(strFromU8(contentBytes));
   const stylesDoc = files['styles.xml'] ? parseXml(strFromU8(files['styles.xml'])) : null;
   const resolver = new StyleResolver(contentDoc, stylesDoc);
+  resolver.gutterAtTop = /GutterAtTop"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : '');
   const warnings = new Set<string>();
 
   const body = contentDoc.getElementsByTagNameNS(NS.office, 'text')[0];

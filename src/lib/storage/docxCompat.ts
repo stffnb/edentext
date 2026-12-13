@@ -4,7 +4,8 @@ import { docKey, docStore } from './docScope';
 // DOCX save so the document lays out in Word as it did; ODT has no place for them. An entry
 // is a w:compat switch that is on ('spaceForUL'), a w:compatSetting ('compatSetting:name=val',
 // compatibilityMode among them: Word keeps a file's mode on saving) or one of
-// DOCX_CARRIED_SETTINGS ('hyphenationZone=425').
+// DOCX_CARRIED_SETTINGS ('hyphenationZone=425'; one of several attributes holds them in
+// DOCX_CARRIED_ATTRS' order, joined by '|': 'themeFontLang=de-DE|zh-CN|').
 
 /** CT_Compat's on/off children in the schema's order, which a writer must keep. */
 export const DOCX_COMPAT_ORDER = [
@@ -31,10 +32,22 @@ export const DOCX_COMPAT_ORDER = [
 export const DOCX_COMPAT_MODELLED = new Set(['balanceSingleByteDoubleByteWidth', 'doNotExpandShiftReturn', 'suppressSpBfAfterPgBrk']);
 
 /** w:settings children with a single w:val that only steer the other program: the editor
- *  neither reads nor writes them (hyphenation itself is its own setting, the zone is not). */
+ *  neither reads nor writes them (hyphenation itself is its own setting, the zone is not).
+ *  The border's w:bordersDoNotSurround* are carried only where the page has no border. */
 export const DOCX_CARRIED_SETTINGS = ['consecutiveHyphenLimit', 'hyphenationZone', 'doNotHyphenateCaps',
   'characterSpacingControl', 'noPunctuationKerning', 'printTwoOnOne', 'bookFoldPrinting', 'bookFoldRevPrinting',
-  'bookFoldPrintingSheets', 'decimalSymbol', 'listSeparator'];
+  'bookFoldPrintingSheets', 'decimalSymbol', 'listSeparator', 'bordersDoNotSurroundHeader', 'bordersDoNotSurroundFooter',
+  'defaultTableStyle', 'themeFontLang'];
+
+/** The carried settings of several attributes, each attribute's local name in order. */
+export const DOCX_CARRIED_ATTRS: Record<string, readonly string[]> = { themeFontLang: ['val', 'eastAsia', 'bidi'] };
+
+/** A carried setting's attributes as written: name and value, the empty ones left out. */
+export function carriedAttrs(s: CarriedSetting): [string, string][] {
+  const names = DOCX_CARRIED_ATTRS[s.name] ?? ['val'];
+  const vals = names.length > 1 ? s.val.split('|') : [s.val];
+  return names.map((n, i): [string, string] => [n, vals[i] ?? '']).filter(([, v]) => v);
+}
 
 /** The file's w:compatibilityMode as an entry: the Word version whose layout it asks for,
  *  0 for a file stating none (Word lays that out as an older one). */

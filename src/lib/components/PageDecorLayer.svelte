@@ -28,15 +28,16 @@
 
   // The border rings the text area, grown by its own padding — where ODF's fo:padding
   // and Word's w:space put it. A header/footer band sits inside the border (both word
-  // processors wrap it), so its edge distance replaces the margin there.
+  // processors wrap it, unless Word's w:bordersDoNotSurround* leave it out), so its edge
+  // distance replaces the margin there.
   let inset = $derived.by(() => {
     const pad = cmToPx(decor.border?.paddingCm ?? 0);
     return (page: number) => {
       const m = marginsAt(page);
       const swap = m.mirrored === true && isLeft(page);
       return {
-        top: cmToPx(hfInsets.headerCm ?? m.top) - pad,
-        bottom: cmToPx(hfInsets.footerCm ?? m.bottom) - pad,
+        top: cmToPx((decor.border?.skipHeader ? null : hfInsets.headerCm) ?? m.top) - pad,
+        bottom: cmToPx((decor.border?.skipFooter ? null : hfInsets.footerCm) ?? m.bottom) - pad,
         left: cmToPx(swap ? m.right : m.left) - pad,
         right: cmToPx(swap ? m.left : m.right) - pad,
       };

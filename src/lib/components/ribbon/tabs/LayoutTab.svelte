@@ -9,7 +9,7 @@
   import { uniformBlockAttr } from '../../../utils/selectionFormat';
   import { MARGIN_PRESETS, SECTION_STARTS, MAX_COLUMN_COUNT, columnState, insertSectionBreak, sectionAt, sectionBreakHere, sectionStartLabel, sectionStartOf, sectionValue, setSectionStart, withSectionProps, pinForFirst, type SectionStart } from '../../sectionSetup';
   import { PAGE_FORMAT_CM, formatDimsCm, isNamedFormat, pageDimsCm, sizeSetup, type NamedPageFormat, type PageFormat } from '../../../storage/pageFormat';
-  import { DEFAULT_MARGINS, gutterOf, gutterPatch, marginAxisLabel, marginPatch, shownMargin, withMirrored, type PageMargins } from '../../../storage/pageMargins';
+  import { DEFAULT_MARGINS, gutterEdge, gutterOf, gutterPatch, marginAxisLabel, marginPatch, shownMargin, withGutterTop, withMirrored, type PageMargins } from '../../../storage/pageMargins';
   import type { Orientation } from '../../../storage/pageOrientation';
   import { spreadMargins, type HfSet, type HfZone } from '../../../storage/headerFooter';
   import { DEFAULT_PAGE_NUMBERING, PAGE_NUM_FORMATS, clampPageStart, type PageNumbering } from '../../../storage/pageNumbering';
@@ -200,7 +200,7 @@
     {#if isMenuOpen('margins')}
       <div class="ribbon-menu margin-menu" use:anchored role="menu">
         {#each MARGIN_PRESETS as p}
-          <button data-cmd={`margins-${p.key}`} onclick={() => { closeMenu(); pageSetup.apply({ margins: { ...p.m, left: p.m.left + gutterOf(shownMargins) } }); }}>
+          <button data-cmd={`margins-${p.key}`} onclick={() => { closeMenu(); pageSetup.apply({ margins: { ...p.m, [gutterEdge(shownMargins)]: p.m[gutterEdge(shownMargins)] + gutterOf(shownMargins) } }); }}>
             {t().ribbon.marginPresets[p.key]}
             <span class="menu-sub">{fmtCm(p.m.top)} / {formatLength(p.m.left, true)}</span>
           </button>
@@ -225,6 +225,15 @@
             <span>{t().toolbarExpanded.gutter}</span>
             <input type="text" inputmode="decimal" value={fmtCm(gutterOf(shownMargins))} title={withUnit(t().toolbarExpanded.gutter)}
               onchange={(e) => setGutter((e.currentTarget as HTMLInputElement).value)} />
+          </label>
+          <!-- Word's gutter position is document-wide, as mirrored margins are. -->
+          <label class="margin-field" title={pageMargins.mirrored ? t().toolbarExpanded.gutterPositionMirrored : t().toolbarExpanded.gutterPositionHint}>
+            <span>{t().toolbarExpanded.gutterPosition}</span>
+            <select data-cmd="gutterPosition" disabled={pageMargins.mirrored === true} value={gutterEdge(pageMargins)}
+              onchange={(e) => setMargins(withGutterTop(pageMargins, e.currentTarget.value === 'top'))}>
+              <option value="left">{t().toolbarExpanded.margins.left}</option>
+              <option value="top">{t().toolbarExpanded.margins.top}</option>
+            </select>
           </label>
         </div>
         <label class="check-row" title={t().toolbarExpanded.mirrorMarginsHint}>
@@ -681,6 +690,16 @@
   .col-fields input[type='number'] { padding: 0 1px 0 4px; }
   .col-fields input[type='number']::-webkit-inner-spin-button { opacity: 1; margin-left: 4px; height: 18px; }
 
+  .margin-field select {
+    width: 64px;
+    height: 24px;
+    border: 1px solid var(--w-border-strong);
+    border-radius: 3px;
+    background: var(--w-surface);
+    color: var(--w-text);
+    font: inherit;
+  }
+
   .margin-field input, .gap-field input, .field input {
     width: 52px;
     height: 24px;
@@ -716,7 +735,7 @@
   /* A menu field carries its own colour, so the browser's grey never shows: every
      disabled one here dims itself, and the label with it. */
   .margin-field:has(input:disabled), .gap-field:has(input:disabled),
-  .field:has(input:disabled) { opacity: 0.5; }
+  .field:has(input:disabled), .margin-field:has(select:disabled) { opacity: 0.5; }
   /* Only the box: the radio beside it is what turns it back on. */
   .check-row .start-at:disabled { opacity: 0.5; }
 </style>

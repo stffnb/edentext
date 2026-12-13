@@ -4,7 +4,9 @@ import { importOdt } from '../../src/lib/import/odt';
 import { importDocx } from '../../src/lib/import/docx';
 import { buildOdt } from '../../src/lib/export/odt';
 import { buildDocx } from '../../src/lib/export/docx';
-import { gutterPatch, marginAxisLabel, marginPatch, shownMargin, withMirrored } from '../../src/lib/storage/pageMargins';
+import { gutterPatch, marginAxisLabel, marginPatch, shownMargin, withGutterTop, withMirrored } from '../../src/lib/storage/pageMargins';
+import { docxOf } from '../docxFixture';
+import { hasXmllint, validateDocx } from '../schemaValidate';
 import { EMPTY_HF_SET, spreadMargins } from '../../src/lib/storage/headerFooter';
 
 // ODF style:page-usage="mirrored" / Word w:mirrorMargins: the declared left and right
@@ -139,5 +141,41 @@ describe('gutter', () => {
     expect({ ...g, ...marginPatch(g, 'left', 2.5) }).toMatchObject({ left: 3.5, gutter: 1 });
     expect({ ...g, ...gutterPatch(g, 0.5) }).toMatchObject({ left: 2.5, gutter: 0.5 });
     expect(JSON.parse(JSON.stringify({ ...g, ...gutterPatch(g, 0) }))).toEqual({ top: 2, bottom: 2, left: 2, right: 2 });
+  });
+
+  // Word's w:gutterAtTop, LibreOffice's GutterAtTop: the gutter is inside the top margin.
+  const t = { top: 3, bottom: 2, left: 2, right: 2, gutter: 1, gutterTop: true };
+
+  it('binds at the top through both formats, and Word\'s own file reads so', async () => {
+    expect(importOdt(await buildOdt(doc, t)).margins).toEqual(t);
+    const bytes = await buildDocx(doc, t);
+    expect(importDocx(bytes).margins).toEqual(t);
+    const files = unzipSync(bytes);
+    expect(strFromU8(files['word/settings.xml'])).toContain('<w:gutterAtTop/>');
+    const pgMar = strFromU8(files['word/document.xml']).match(/<w:pgMar\b[^>]*>/)?.[0] ?? '';
+    expect(pgMar).toMatch(/w:top="1134"/);
+    expect(pgMar).toMatch(/w:left="1134"/);
+    if (hasXmllint) expect(validateDocx(files).join('\n\n')).toBe('');
+    const odtFiles = unzipSync(await buildOdt(doc, t));
+    expect(strFromU8(odtFiles['settings.xml'])).toMatch(/GutterAtTop"[^>]*>true</);
+    expect(strFromU8(odtFiles['styles.xml'])).toContain('fo:margin-top="3cm"');
+    // Word's file: the text starts below top + gutter. Mirrored margins keep it inside.
+    const sect = '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:bottom="1134" w:left="1134" w:right="1134" w:gutter="567"/></w:sectPr>';
+    const word = (settings: string) => importDocx(docxOf(`<w:p><w:r><w:t>x</w:t></w:r></w:p>${sect}`, { settings })).margins;
+    expect(word('<w:gutterAtTop/>')).toEqual(t);
+    expect(word('<w:mirrorMargins/><w:gutterAtTop/>')).toEqual({ top: 2, bottom: 2, left: 3, right: 2, gutter: 1, mirrored: true });
+  });
+
+  it('moves between the left and the top margin with the text edge kept', () => {
+    expect(withGutterTop(g, true)).toEqual({ top: 3, bottom: 2, left: 2, right: 2, gutter: 1, gutterTop: true });
+    expect(withGutterTop(t, false)).toEqual({ top: 2, bottom: 2, left: 3, right: 2, gutter: 1 });
+    expect(shownMargin(t, 'top')).toBe(2);
+    expect(shownMargin(t, 'left')).toBe(2);
+    expect({ ...t, ...gutterPatch(t, 0.5) }).toMatchObject({ top: 2.5, left: 2, gutter: 0.5 });
+    expect(withMirrored(t, true)).toEqual({ top: 2, bottom: 2, left: 3, right: 2, gutter: 1, mirrored: true });
+    // Every section moves its own gutter.
+    const own = { top: 4, bottom: 2, left: 5, right: 2, gutter: 2 };
+    expect(spreadMargins([{ ...EMPTY_HF_SET, margins: own }], g, withGutterTop(g, true))[0].margins)
+      .toEqual({ top: 6, bottom: 2, left: 3, right: 2, gutter: 2, gutterTop: true });
   });
 });
