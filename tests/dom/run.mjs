@@ -786,6 +786,48 @@ try {
       : plain?.below < 1 && fitRot?.h < fitRot?.em * 1.2;
     check(ok, `a rotated run ${model === 'max' ? 'is centred and a compressed one keeps its length in the Word layout' : 'stands on its line and a compressed one takes one em'} (${JSON.stringify([plain, fitRot].map((v) => v && Object.fromEntries(Object.entries(v).map(([k, x]) => [k, Math.round(x)]))))})`);
   }
+  // Emphasis marks grow a line by their word processor's share of the font size (emphasisMarks.ts),
+  // on the marks' side, a proportional spacing scaling it, a fixed line not; the engine's own
+  // text-emphasis grew it by up to 6.9pt. The marks are drawn by the spans, in a cell too.
+  const emph = (e, lineHeight = null, t = 'Zeile') => ({ type: 'paragraph', attrs: { lineHeight }, content: [1, 2, 3].flatMap((i) => [
+    ...(i > 1 ? [{ type: 'hardBreak' }] : []), { type: 'text', text: `${t} ${i}`, marks: e ? [{ type: 'textStyle', attrs: { emphasis: e } }] : [] }]) });
+  const emphCell = { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [emph('dot above')] }] }] };
+  for (const model of ['max', 'add']) {
+    await page.evaluate((m) => localStorage.setItem('edentext-spacing-model', m), model);
+    await storeDoc({ type: 'doc', content: [emph(null), emph('dot above'), emph('dot below'), emph(null, '1.5'), emph('circle above', '1.5'), emph(null, '10pt'), emph('dot above', '10pt'), emphCell, block(words('end'))] });
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForSelector('.tiptap', { timeout: 15_000 });
+    await settle(page, true);
+    const em = await page.evaluate(() => {
+      const ps = [...document.querySelectorAll('.tiptap-host .tiptap p')].slice(0, 8);
+      const tw = ps.map((p) => Math.round((p.getBoundingClientRect().height * 15) / 3 * 10) / 10);
+      const span = ps[1].querySelector('.em-ch');
+      const marks = ps.map((p) => p.querySelectorAll('.em-ch').length);
+      const top = (p) => { const r = document.createRange(); r.selectNodeContents(p.querySelector('.em-ch, span') ?? p); return Math.round((r.getClientRects()[0].top - p.getBoundingClientRect().top) * 15); };
+      return { tw, marks, drawn: span ? getComputedStyle(span, '::after').content : 'none', native: span ? getComputedStyle(span).textEmphasisStyle : '', above: top(ps[1]) - top(ps[0]), below: top(ps[2]) - top(ps[0]) };
+    });
+    const grow = (model === 'max' ? 0.29 : 0.275) * 240;
+    const [plain, over, under, plain15, over15, fixed, fixedEm, cell] = em.tw;
+    const off = [[over, plain + grow], [under, plain + grow], [over15, plain15 + 1.5 * grow], [fixedEm, fixed], [cell, plain + grow]]
+      .map(([got, want], i) => (Math.abs(got - want) > 1.5 ? `case ${i}: ${got}tw, not ${Math.round(want * 10) / 10}` : '')).filter(Boolean);
+    check(!off.length && Math.abs(em.above - grow) < 3 && Math.abs(em.below) < 3,
+      `emphasis marks grow a ${model === 'max' ? 'Word' : 'LibreOffice'} line by their share, on their side (${off.join('; ') || em.tw.join(' ')}; text ${em.above}/${em.below}tw down)`);
+    check(em.marks.every((n, i) => (i === 0 || i === 3 || i === 5 ? n === 0 : n === 18)) && em.drawn.includes('•') && em.native === 'none',
+      `emphasis marks are drawn by a span per character, not by the engine (${em.marks.join(' ')}, ${em.drawn}, native ${em.native})`);
+    // The vector print draws the same spans, in the same spacing model, so its lines are the editor's.
+    await page.evaluate(() => { window.__printHtml = null; window.__edentextPrintSink = (html) => { window.__printHtml = html; }; });
+    await page.click('.ribbon-tab-file'); await page.click('[data-cmd="pdfOptions"]');
+    await page.check('dialog[open] input[name="pdf-kind"][value="vector"]'); await page.click('dialog[open] [data-pdf-export-go]');
+    await page.waitForFunction(() => window.__printHtml, null, { timeout: 60_000 });
+    const printPage = await browser.newPage();
+    await printPage.goto(`http://localhost:${PORT}/licenses.txt`);
+    await printPage.evaluate((h) => { document.open(); document.write(h); document.close(); }, await page.evaluate(() => window.__printHtml));
+    await printPage.evaluate(() => document.fonts.ready);
+    const printTw = await printPage.evaluate(() => [...document.querySelectorAll('.tiptap p')].slice(0, 8).map((p) => Math.round((p.getBoundingClientRect().height * 15) / 3 * 10) / 10));
+    await printPage.close();
+    await page.evaluate(() => { delete window.__edentextPrintSink; });
+    check(printTw.every((h, i) => Math.abs(h - em.tw[i]) < 1.5), `the vector print gives emphasised lines the editor's height (${printTw.join(' ')})`);
+  }
   await page.evaluate(() => localStorage.removeItem('edentext-spacing-model'));
 
   // Another client's lines (y-sync's meta) added above a flowing break and taken back: the

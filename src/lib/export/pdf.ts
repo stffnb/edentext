@@ -8,10 +8,12 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import { allPagesDrawn } from '../components/pageWindow.svelte';
 import { type Orientation } from '../storage/pageOrientation';
 import { DEFAULT_MARGINS, PX_PER_CM, type PageMargins } from '../storage/pageMargins';
+import type { SpacingModel } from '../storage/spacingModel';
 import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
 import { hfIsEmpty, type HfDoc, type HfSet } from '../storage/headerFooter';
 import { extensions } from '../editor/extensions';
 import { paraHides, runHidden } from '../editor/extensions/hiddenText';
+import { wrapEmphasis } from '../editor/extensions/emphasisMarks';
 import { blockText } from '../editor/extensions/outline';
 import { columnPercents } from '../editor/extensions/tableView';
 import { effectiveOrderedDef, formatOrdinal } from '../utils/orderedListTypes';
@@ -865,6 +867,8 @@ export interface PrintPdfOptions {
   printMarkup?: boolean;
   /** The display mode as `.paper` attributes (`storage/markup`): printed as seen. */
   markupAttrs?: string;
+  /** The document's spacing model (`storage/spacingModel`), which the page's CSS reads. */
+  spacingModel?: SpacingModel;
   /** Bookmarks from the headings; only the desktop app's engine can make them (default on). */
   bookmarks?: boolean;
   /** Document properties and language: the browser takes the title and language only. */
@@ -1198,12 +1202,15 @@ function printHtml(opts: PrintPdfOptions): { html: string; title: string } {
     commentLabels: opts.commentLabels,
     printMarkup: opts.printMarkup,
     markupAttrs: opts.markupAttrs,
+    spacingModel: opts.spacingModel,
   };
   const title = (o.fileName ?? deriveFilename(o.json)).replace(/\.(odt|pdf)$/i, '');
   // The layers are Svelte DOM and generateHTML knows nothing of them, so this path
   // rebuilds the review markup from the marks the document itself carries.
   const host = document.createElement('div');
   host.innerHTML = buildBodyHtml(o.json);
+  // The editor's emphasis marks and their line growth, not the engine's (emphasisMarks.ts).
+  wrapEmphasis(host);
   // Levels past six are custom elements to the engine; the role keeps them headings in a tagged PDF.
   host.querySelectorAll('h7, h8, h9, h10').forEach((h) => {
     h.setAttribute('role', 'heading');
@@ -1221,7 +1228,7 @@ function printHtml(opts: PrintPdfOptions): { html: string; title: string } {
   const html =
     `<!doctype html><html data-theme="light"${lang}><head><meta charset="utf-8"><title>${esc(opts.info?.title?.trim() || title)}</title>` +
     `<style>${globalCss}\n${editorCss}\n${css}</style></head>` +
-    `<body><div class="paper"${o.markupAttrs ?? ''}><div class="tiptap">${host.innerHTML}</div>${list}</div></body></html>`;
+    `<body><div class="paper"${o.markupAttrs ?? ''}${o.spacingModel ? ` data-spacing-model="${o.spacingModel}"` : ''}><div class="tiptap" data-em-spans>${host.innerHTML}</div>${list}</div></body></html>`;
   return { html, title };
 }
 

@@ -5,7 +5,7 @@
 import { builtinTableStyles, tableStyleCss, type TableStyle } from './tableStyles';
 import { outlineCss, type OutlineNumbering } from './outlineNumbering';
 import { builtinListStyles, type ListStyle } from './listStyles';
-import { effectCss, emphasisCss, isEmphasis, type CapsMode, type Emphasis, type LineStyle, type Relief, type TextGlow, type TextOutline, type TextShadow, type W14El } from '../editor/extensions/textEffects';
+import { effectCss, emphasisCss, EMPHASIS_OFF_CSS, isEmphasis, type CapsMode, type Emphasis, type LineStyle, type Relief, type TextGlow, type TextOutline, type TextShadow, type W14El } from '../editor/extensions/textEffects';
 import { cssColor, normalizeColor } from '../utils/color';
 import { featuresCss, normalizeFeatures } from '../utils/fontFeatures';
 import type { TextAnimation, TextCombine } from '../utils/eastAsianLayout';
@@ -614,7 +614,7 @@ export function textDeclarations(t: TextProps, asBlock = false, lines = true): s
   const fx = effectCss(t);
   if (fx) out.push(...fx.split('; '));
   if (isEmphasis(t.emphasis)) out.push(...emphasisCss(t.emphasis).split('; '));
-  else if (t.emphasis === false) out.push('text-emphasis: none');
+  else if (t.emphasis === false) out.push(...EMPHASIS_OFF_CSS.split('; '));
   return out;
 }
 

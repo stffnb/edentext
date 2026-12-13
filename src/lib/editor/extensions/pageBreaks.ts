@@ -9,6 +9,7 @@ import { isLeftPage, printedPageNumber } from '../../storage/pageNumbering';
 import { PX_PER_CM } from '../../storage/pageMargins';
 import { RESYNC_NOTES, setNoteAnchorPages } from './notes';
 import { coordsAt } from './overlay';
+import { emphasisReach } from './emphasisMarks';
 import { parseBorderAttr } from './tableCellBorders';
 import { headerRowCount } from '../../utils/headerRows';
 
@@ -1556,12 +1557,18 @@ export const PageBreaks = Extension.create({
               return NodeFilter.FILTER_ACCEPT;
             },
           });
+          // Marks over a run start its line box above its glyphs (emphasisMarks.ts).
+          const reach = new Map<DOMRect, number>();
+          const runReach = new Map<Element, number>();
+          const zoom = el.offsetHeight ? el.getBoundingClientRect().height / el.offsetHeight : 1;
           let textNode: Node | null;
           while ((textNode = walker.nextNode())) {
             if (!textNode.textContent || textNode.textContent.length === 0) continue;
             lineRange.selectNodeContents(textNode);
+            const up = emphasisReach(textNode, runReach) * zoom;
             for (const rect of Array.from(lineRange.getClientRects())) {
               if (rect.width > 0 && rect.height > 0) allRects.push(rect);
+              if (up > 0) reach.set(rect, up);
             }
           }
           allRects.sort((a, b) => a.top - b.top);
@@ -1586,11 +1593,12 @@ export const PageBreaks = Extension.create({
           for (const r of allRects) {
             const isAtom = atomRects.has(r);
             if (r.top - lineTop > tol && r.top >= lineEnd) {
-              lines.push({ top: r.top, bottom: r.bottom, atom: isAtom, atomBottom: isAtom ? r.bottom : undefined });
+              lines.push({ top: r.top - (reach.get(r) ?? 0), bottom: r.bottom, atom: isAtom, atomBottom: isAtom ? r.bottom : undefined });
               lineTop = r.top;
               lineEnd = isAtom ? r.bottom - 1 : r.top + tol;
             } else {
               const last = lines[lines.length - 1];
+              last.top = Math.min(last.top, r.top - (reach.get(r) ?? 0));
               last.bottom = Math.max(last.bottom, r.bottom);
               if (isAtom) {
                 lineEnd = Math.max(lineEnd, r.bottom - 1);

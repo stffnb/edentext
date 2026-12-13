@@ -33,10 +33,16 @@ const EMPHASIS_CSS: Record<string, string> = { dot: 'filled dot', circle: 'open 
 export const isEmphasis = (v: unknown): v is Emphasis =>
   typeof v === 'string' && /^(dot|circle|disc|accent) (above|below)$/.test(v);
 
+// CSS's own mark characters, which the editor's page draws itself (emphasisMarks.ts, editor.css):
+// the custom properties carry the mark and its side to the `em-ch` spans.
+const EMPHASIS_MARK: Record<string, string> = { dot: '\u2022', circle: '\u25e6', disc: '\u25cf', accent: '\ufe45' };
 export function emphasisCss(e: Emphasis): string {
   const [shape, pos] = e.split(' ');
-  return `text-emphasis: ${EMPHASIS_CSS[shape]}; text-emphasis-position: ${pos === 'below' ? 'under' : 'over'} right`;
+  return `text-emphasis: ${EMPHASIS_CSS[shape]}; text-emphasis-position: ${pos === 'below' ? 'under' : 'over'} right; `
+    + `--em-shape: ${EMPHASIS_CSS[shape]}; --em-mark: '${EMPHASIS_MARK[shape]}'; --em-box: ''; --em-over: ${pos === 'below' ? 0 : 1}; --em-align: ${pos === 'below' ? 'top' : 'bottom'}`;
 }
+/** A style's or run's marks switched off. */
+export const EMPHASIS_OFF_CSS = 'text-emphasis: none; --em-shape: none; --em-mark: none; --em-box: none';
 
 // Word's w:em as LibreOffice maps it: below is only ever a dot there, and a disc has no
 // counterpart, so it goes out as a dot.
@@ -602,7 +608,7 @@ export const TextEffects = Extension.create({
             parseHTML: element => emphasisFromStyle(element as HTMLElement),
             // false switches a style's marks off.
             renderHTML: attributes => (isEmphasis(attributes.emphasis) ? { style: emphasisCss(attributes.emphasis) }
-              : attributes.emphasis === false ? { style: 'text-emphasis: none' } : {}),
+              : attributes.emphasis === false ? { style: EMPHASIS_OFF_CSS } : {}),
           },
           // The CSS is drawn once from all three plus the colour (effectCss); each keeps a
           // data attribute so pasted HTML reads back what it was.

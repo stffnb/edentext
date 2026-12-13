@@ -2150,6 +2150,62 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   margin-inline-start: 0;
 }
 
+/* Emphasis marks (emphasisMarks.ts, wrapEmphasis for the vector print): text-emphasis grows a line
+   by each engine's own amount, so an `em-ch` span per marked character draws its mark out of flow
+   (::after) and the growth in flow (::before). A phonetic guide's base keeps the engine's. */
+.paper :is(.ProseMirror, [data-em-spans]),
+.paper :is(.ProseMirror, [data-em-spans]) * {
+  text-emphasis-style: none !important;
+}
+.paper :is(.ProseMirror, [data-em-spans]) ruby {
+  text-emphasis-style: var(--em-shape, none) !important;
+}
+.paper :is(.ProseMirror, [data-em-spans]) rt {
+  text-emphasis-style: none !important;
+}
+/* The growth, measured at 12pt: LibreOffice 3.3pt, all on the marks' side, scaled by a
+   proportional spacing (17.1pt single, 25.65pt at 150%, 34.2pt at 24pt; a fixed line keeps its
+   height); Word 3.48pt (0.24pt of it below marks above, which is left on their side here). */
+.paper {
+  --em-extra: 0.275em;
+}
+.paper[data-spacing-model='max'] {
+  --em-extra: 0.29em;
+}
+/* A box aligned to the line's top or bottom grows it on the other side only, in every engine;
+   one aligned by a length lands by the engine's rounding of an empty box's metrics (Chromium
+   grew a line 0.7px more). In a fixed line (--run-fixed) it takes no height. */
+.paper .tiptap .em-ch {
+  position: relative;
+}
+.paper .tiptap .em-ch::before {
+  content: var(--em-box, none);
+  line-height: calc((1lh + var(--line-factor, 1) * var(--em-extra)) * var(--run-fixed, 1));
+  vertical-align: var(--em-align, bottom);
+}
+/* On the line grid the line takes whole grid lines, the marks included. */
+.paper[data-line-grid] .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .toc-entry):not([data-snap-to-grid='false']):not(:is(.hf-zone, .textbox-node) *) .em-ch:not(.textbox-node *)::before {
+  line-height: calc(round(up, calc(max(1, var(--line-factor)) * var(--natural-line) * 1em + var(--em-extra) + 0.01pt), var(--grid-pitch)) * var(--run-fixed, 1));
+}
+.paper .tiptap .em-ch::after {
+  content: var(--em-mark, none);
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc((1 - var(--em-over, 1)) * 100% - var(--em-over, 1) * 1em);
+  font-size: 50%;
+  font-style: normal;
+  font-weight: normal;
+  line-height: 1;
+  letter-spacing: 0;
+  text-align: center;
+  text-indent: 0;
+  text-decoration: none;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+}
+
 /* Hidden text (hiddenText.ts): out of the page and its layout, shown dotted under the
    formatting marks. A paragraph all of it hidden keeps no line and no spacing either.
    The style rules for a hiding style come from styleSheet.ts (hiddenRules). */

@@ -10,6 +10,7 @@ import Italic from '@tiptap/extension-italic';
 import { TextEffects, UnderlineStyled, StrikeStyled } from './extensions/textEffects';
 import { toggleIn, type FormatKind } from './styleToggle';
 import { HiddenText } from './extensions/hiddenText';
+import { EmphasisMarks } from './extensions/emphasisMarks';
 import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
 import Highlight from '@tiptap/extension-highlight';
@@ -238,6 +239,7 @@ export const extensions = [
   // Letter case, raised/lowered runs and the line styles of underline/strikethrough.
   TextEffects,
   HiddenText,
+  EmphasisMarks,
   // multicolor stores the chosen color on the `highlight` mark's `color` attr;
   // odf-kit exports that natively to fo:background-color. See export/odt.ts
   // applyRuns for the custom-attr-paragraph export path.

@@ -3,6 +3,7 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { REBUILDING } from './trackChanges';
+import { emphasisReach } from './emphasisMarks';
 
 // A multi-column (newspaper) section: content flows through balanced CSS columns.
 // The doc may hold it as adjacent equal-attr fragments (a "chain") so columnsFlow.ts
@@ -41,7 +42,8 @@ export const COLUMNS_FIT_MARGIN_PX = 32;
 export const MIN_TAIL_LINES = 2;
 export const DEFAULT_LINE_PX = 19;
 
-export type LineRect = { left: number; right: number; top: number; height: number };
+// `up`: how far above the rect its line box starts, for emphasis marks over it.
+export type LineRect = { left: number; right: number; top: number; height: number; up?: number };
 
 // Each rendered line, in document order — column 1's lines before column 2's: the top
 // and height of its first rect, the left and right of all of them. A rect joins the line
@@ -57,11 +59,16 @@ export function groupLines(rects: LineRect[]): LineRect[] {
         const line = lines[lines.length - 1];
         line.left = Math.min(line.left, r.left);
         line.right = Math.max(line.right, r.right);
+        if (r.up && r.top - r.up < line.top) {
+          line.height += line.top - (r.top - r.up);
+          line.top = r.top - r.up;
+        }
         continue;
       }
     }
     band = { top: r.top, bottom };
-    lines.push({ ...r });
+    const up = r.up ?? 0;
+    lines.push({ left: r.left, right: r.right, top: r.top - up, height: r.height + up });
   }
   return lines;
 }
@@ -76,14 +83,17 @@ export function lineRects(el: Element): LineRect[] {
     },
   });
   const rects: LineRect[] = [];
+  const memo = new Map<Element, number>();
+  const zoom = el instanceof HTMLElement && el.offsetHeight ? el.getBoundingClientRect().height / el.offsetHeight : 1;
   let textNode: globalThis.Node | null;
   while ((textNode = walker.nextNode())) {
     if (!textNode.textContent) continue;
     const range = document.createRange();
     range.selectNodeContents(textNode);
+    const up = emphasisReach(textNode, memo) * zoom;
     for (const r of Array.from(range.getClientRects())) {
       if (r.width > 0 && r.height > 0) {
-        rects.push({ left: r.left, right: r.right, top: r.top, height: r.height });
+        rects.push({ left: r.left, right: r.right, top: r.top, height: r.height, ...(up > 0 && { up }) });
       }
     }
   }

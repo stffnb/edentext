@@ -2735,6 +2735,7 @@
         commentLabels: { heading: t().comments.title, onPage: t().comments.onPage },
         printMarkup: printMarkup(),
         markupAttrs: markupAttrs(),
+        spacingModel: layout.spacingModel,
         bookmarks,
         info: pdfInfo(),
       });
