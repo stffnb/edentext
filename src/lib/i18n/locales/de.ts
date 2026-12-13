@@ -968,7 +968,7 @@ const de: Messages = {
     gutter: 'Bundsteg',
     gutterHint: 'Zusätzlicher Platz auf der Bindungsseite, der zum linken Rand kommt (bei gespiegelten Rändern zum inneren)',
     gutterPosition: 'Bundstegposition',
-    gutterPositionHint: 'Der Rand, zu dem der Bundsteg kommt: der linke oder der obere',
+    gutterPositionHint: 'Der Bundsteg liegt am linken oder am oberen Rand',
     gutterPositionMirrored: 'Bei gespiegelten Rändern bleibt der Bundsteg innen',
     differentFirstPage: 'Erste Seite anders',
     differentFirstPageHint: 'Der ersten Seite eine eigene Kopf- und Fußzeile geben',

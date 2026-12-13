@@ -977,7 +977,7 @@ const en = {
     gutter: 'Gutter',
     gutterHint: 'Extra space on the binding side, added to the left margin (to the inner one when margins are mirrored)',
     gutterPosition: 'Gutter position',
-    gutterPositionHint: 'The margin the gutter is added to: the left one or the top one',
+    gutterPositionHint: 'Add the gutter to the left or the top margin',
     gutterPositionMirrored: 'With mirrored margins the gutter stays on the inner side',
     differentFirstPage: 'Different first page',
     differentFirstPageHint: 'Give the first page its own header and footer',
