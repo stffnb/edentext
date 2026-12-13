@@ -702,10 +702,10 @@ try {
   // A proportional spacing adds or takes its share of the natural line (12pt Liberation Serif,
   // 276tw) truncated towards zero, so below single a line is never shorter than the product;
   // a fixed spacing stays fixed with a larger run in it. Expected line heights in twips.
-  const spaced = (lineHeight, ...content) => ({ type: 'paragraph', attrs: { lineHeight }, content });
+  const pitched = (lineHeight, ...content) => ({ type: 'paragraph', attrs: { lineHeight }, content });
   const bigRun = { type: 'text', text: 'big', marks: [{ type: 'textStyle', attrs: { fontSize: '20pt' } }] };
   const pitchCases = [['0.85', 235], ['0.7', 194], ['0.5', 138], ['1.15', 317], ['10pt', 200]];
-  await storeDoc({ type: 'doc', content: [...pitchCases.map(([lh]) => spaced(lh, words('line '.repeat(80)))), spaced('10pt', words('x '), bigRun), block(words('end'))] });
+  await storeDoc({ type: 'doc', content: [...pitchCases.map(([lh]) => pitched(lh, words('line '.repeat(80)))), pitched('10pt', words('x '), bigRun), block(words('end'))] });
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('.tiptap', { timeout: 15_000 });
   await settle(page, true, 60_000);
