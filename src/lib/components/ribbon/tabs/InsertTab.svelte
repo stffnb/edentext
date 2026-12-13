@@ -3,6 +3,11 @@
   import type { Editor } from '@tiptap/core';
   import RibbonGroup from '../RibbonGroup.svelte';
   import RibbonButton from '../RibbonButton.svelte';
+  import RibbonSubmenu from '../RibbonSubmenu.svelte';
+  import { autoTextEntries, putAutoText } from '../../../storage/autoText.svelte';
+  import { autoTextPreview } from '../../../storage/autoText';
+  import { autoTextFromSelection } from '../../../editor/extensions/autoText';
+  import { askText } from '../../PromptDialog.svelte';
   import { openTableConvert } from '../../../editor/extensions/tableConvert';
   import TablePicker from '../../TablePicker.svelte';
   import ShapePicker from '../../ShapePicker.svelte';
@@ -31,7 +36,6 @@
   import type { StyleFamily } from '../../../styles/styleSheet';
   import { lengthAttrs, readLength, withUnit } from '../../../i18n/lengthUnit.svelte';
   import { t } from '../../../i18n/i18n.svelte';
-  import { withShortcut } from '../../../i18n/shortcut';
   import { shortcutHint } from '../../../editor/shortcuts';
   import { PAGE_NUMBER_ALIGNS, insertPageField, pageNumberPreset, type PageNumberAlign } from '../../toolbar/pageNumber';
   import { readPicture } from '../../../utils/pictureData';
@@ -83,6 +87,18 @@
   let tableOpen = $state(false);
   let charOpen = $state(false);
   let dateOpen = $state(false);
+
+  let hasSelection = $derived(tick >= 0 && !!editor && !editor.state.selection.empty);
+
+  // Insert ▸ Quick Parts ▸ AutoText ▸ Save selection: the selection is taken before the
+  // name is asked for, since the prompt takes the focus; a name in use is replaced.
+  async function saveSelection() {
+    closeMenu();
+    const content = autoTextFromSelection(editor);
+    if (!content) return;
+    const name = (await askText(t().autoText.name))?.trim();
+    if (name) putAutoText({ name, shortcut: '', content });
+  }
 
   // The page text box in px, so an inserted image never starts wider or taller
   // than one page (the same content-width math the export does).
@@ -285,15 +301,29 @@
 <div class="ribbon-sep"></div>
 
 <RibbonGroup label={t().ribbon.groups.text}>
-  <RibbonButton
-    variant="big"
-    icon="quickParts"
-    cmd="autoText"
-    label={t().autoText.menu}
-    title={`${t().autoText.menuTitle} (${withShortcut('F3')})`}
-    disabled={!editor || !onAutoText}
-    onclick={() => onAutoText?.()}
-  />
+  <div class="rb-menu-wrap" use:clickOutside={'autoText'}>
+    <RibbonButton variant="big" icon="quickParts" cmd="autoText" label={t().autoText.menu} title={t().autoText.menuTitle} caret
+      disabled={!editor} active={isMenuOpen('autoText')} onclick={() => toggleMenu('autoText')} />
+    {#if isMenuOpen('autoText')}
+      <div class="ribbon-menu" use:anchored role="menu">
+        <RibbonSubmenu key="autoText" label={t().autoText.title}>
+          {#each autoTextEntries() as entry (entry.name)}
+            <button role="menuitem" title={autoTextPreview(entry)} onclick={() => { closeMenu(); editor?.chain().focus().insertAutoText(entry).run(); }}>
+              <span class="rb-entry">{entry.name}</span>{#if entry.shortcut}<span class="menu-key">{entry.shortcut}</span>{/if}
+            </button>
+          {:else}
+            <div class="rb-menu-label rb-menu-empty">{t().autoText.noEntries}</div>
+          {/each}
+          <hr />
+          <button role="menuitem" data-cmd="autoTextSave" disabled={!hasSelection} title={hasSelection ? undefined : t().autoText.needsSelection} onclick={saveSelection}>{t().autoText.saveSelection}</button>
+          <button role="menuitem" data-cmd="autoTextManage" disabled={!onAutoText} onclick={() => { closeMenu(); onAutoText?.(); }}>{t().autoText.manage}</button>
+        </RibbonSubmenu>
+        <hr />
+        <RibbonSubmenu key="docProperty" label={t().fields.docProperty}>{@render propertyItems()}<hr />{@render docPropertiesItem()}</RibbonSubmenu>
+        <RibbonSubmenu key="field" label={t().fields.menu}>{@render fieldItems()}</RibbonSubmenu>
+      </div>
+    {/if}
+  </div>
   <RibbonButton
     variant="big"
     icon="doc"
@@ -339,19 +369,7 @@
     <RibbonButton variant="big" icon="docInfoField" cmd="docInfoField" label={t().fields.menu} title={t().fields.hint} caret disabled={!editor} active={isMenuOpen('docInfoField')} onclick={() => toggleMenu('docInfoField')} />
     {#if isMenuOpen('docInfoField')}
       <div class="ribbon-menu" use:anchored role="menu">
-        {#each DOC_INFO_KINDS as kind (kind)}
-          <button role="menuitem" data-cmd={`docInfo-${kind}`} onclick={() => { closeMenu(); insertDocInfo(editor, kind); }}>{docInfoLabel(kind)}</button>
-        {/each}
-        <hr />
-        <button role="menuitem" data-cmd="placeholderField" onclick={() => { closeMenu(); void insertPlaceholder(editor); }}>{t().fields.placeholder}</button>
-        {#if featureOn('variables')}
-          <hr />
-          <button role="menuitem" data-cmd="userVariables" onclick={() => { closeMenu(); openUserFieldDialog('variables'); }}>{t().userFields.variables}</button>
-          <button role="menuitem" data-cmd="conditionalText" onclick={() => { closeMenu(); openUserFieldDialog('conditional'); }}>{t().userFields.conditional}</button>
-          <button role="menuitem" data-cmd="hiddenParagraph" onclick={() => { closeMenu(); openUserFieldDialog('hidden'); }}>{t().userFields.hiddenParagraph}</button>
-        {/if}
-        <hr />
-        <button role="menuitem" data-cmd="fieldDocProperties" onclick={() => { closeMenu(); openDocProperties(); }}>{t().fields.docProperties}</button>
+        {@render fieldItems()}
       </div>
     {/if}
   </div>
@@ -389,6 +407,29 @@
 
 <RubyDialog bind:open={rubyOpen} {editor} />
 
+<!-- The Field menu's rows, which Quick Parts shows again in its submenus. Only one menu is
+     open at a time, so the command search's ids never meet twice. -->
+{#snippet propertyItems()}
+  {#each DOC_INFO_KINDS as kind (kind)}
+    <button role="menuitem" data-cmd={`docInfo-${kind}`} onclick={() => { closeMenu(); insertDocInfo(editor, kind); }}>{docInfoLabel(kind)}</button>
+  {/each}
+{/snippet}
+{#snippet docPropertiesItem()}
+  <button role="menuitem" data-cmd="fieldDocProperties" onclick={() => { closeMenu(); openDocProperties(); }}>{t().fields.docProperties}</button>
+{/snippet}
+{#snippet fieldItems()}
+  {@render propertyItems()}
+  <hr />
+  <button role="menuitem" data-cmd="placeholderField" onclick={() => { closeMenu(); void insertPlaceholder(editor); }}>{t().fields.placeholder}</button>
+  {#if featureOn('variables')}
+    <hr />
+    <button role="menuitem" data-cmd="userVariables" onclick={() => { closeMenu(); openUserFieldDialog('variables'); }}>{t().userFields.variables}</button>
+    <button role="menuitem" data-cmd="conditionalText" onclick={() => { closeMenu(); openUserFieldDialog('conditional'); }}>{t().userFields.conditional}</button>
+    <button role="menuitem" data-cmd="hiddenParagraph" onclick={() => { closeMenu(); openUserFieldDialog('hidden'); }}>{t().userFields.hiddenParagraph}</button>
+  {/if}
+  <hr />
+  {@render docPropertiesItem()}
+{/snippet}
 <!-- Word's Equation button is a π, as its Symbol button beside it is an Ω. Same
      canvas, baseline and weight as that Ω; the size is 20 rather than its 14
      because π is lowercase, so at one size its x-height reads 1.44× smaller. -->

@@ -265,6 +265,7 @@ const es: Messages = {
   },
   fields: {
     placeholder: 'Marcador de posición…',
+    docProperty: 'Propiedad del documento',
     placeholderPrompt: 'Texto que muestra el marcador',
     edit: 'Editar campo…',
     lock: 'Bloquear campo',
@@ -542,6 +543,9 @@ const es: Messages = {
     menu: 'Elementos rápidos',
     menuTitle: 'Elementos rápidos: textos reutilizables y entradas de texto automático',
     aliases: 'Texto automático, autotexto, bloques de creación, fragmentos',
+    noEntries: 'Aún no hay entradas de texto automático',
+    saveSelection: 'Guardar selección como texto automático…',
+    manage: 'Administrar texto automático…',
   },
   clipboardHistory: {
     title: 'Portapapeles',

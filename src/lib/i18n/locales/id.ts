@@ -265,6 +265,7 @@ const id: Messages = {
   },
   fields: {
     placeholder: 'Placeholder…',
+    docProperty: 'Properti Dokumen',
     placeholderPrompt: 'Teks yang ditampilkan placeholder',
     edit: 'Edit bidang…',
     lock: 'Kunci bidang',
@@ -542,6 +543,9 @@ const id: Messages = {
     menu: 'Bagian Cepat',
     menuTitle: 'Bagian Cepat: teks yang bisa dipakai ulang dan Teks Otomatis',
     aliases: 'Teks Otomatis, blok penyusun, cuplikan',
+    noEntries: 'Belum ada entri Teks Otomatis',
+    saveSelection: 'Simpan Pilihan sebagai Teks Otomatis…',
+    manage: 'Kelola Teks Otomatis…',
   },
   clipboardHistory: {
     title: 'Papan Klip',

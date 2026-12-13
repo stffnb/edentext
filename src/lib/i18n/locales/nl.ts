@@ -267,6 +267,7 @@ const nl: Messages = {
   },
   fields: {
     placeholder: 'Tijdelijke aanduiding…',
+    docProperty: 'Documenteigenschap',
     placeholderPrompt: 'Tekst die de tijdelijke aanduiding toont',
     edit: 'Veld bewerken…',
     lock: 'Veld vergrendelen',
@@ -546,6 +547,9 @@ const nl: Messages = {
     menu: 'Snelonderdelen',
     menuTitle: 'Snelonderdelen: herbruikbare tekstblokken en AutoTekst',
     aliases: 'AutoTekst, bouwstenen, tekstblokken, snippets',
+    noEntries: 'Nog geen AutoTekst-items',
+    saveSelection: 'Selectie opslaan als AutoTekst…',
+    manage: 'AutoTekst beheren…',
   },
   clipboardHistory: {
     title: 'Klembord',

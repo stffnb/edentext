@@ -269,6 +269,7 @@ const fr: Messages = {
   },
   fields: {
     placeholder: 'Espace réservé…',
+    docProperty: 'Propriété du document',
     placeholderPrompt: 'Texte affiché dans l’espace réservé',
     edit: 'Modifier le champ…',
     lock: 'Verrouiller le champ',
@@ -546,6 +547,9 @@ const fr: Messages = {
     menu: 'QuickPart',
     menuTitle: 'QuickPart : blocs de texte réutilisables et insertions automatiques',
     aliases: 'AutoTexte, insertion automatique, blocs de construction, extraits',
+    noEntries: 'Aucune entrée AutoTexte pour l’instant',
+    saveSelection: 'Enregistrer la sélection comme AutoTexte…',
+    manage: 'Gérer les AutoTextes…',
   },
   clipboardHistory: {
     title: 'Presse-papiers',

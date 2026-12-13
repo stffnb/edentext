@@ -45,3 +45,17 @@ export function entryForShortcut(list: AutoTextEntry[], word: string): AutoTextE
   const key = word.trim().toLowerCase();
   return key ? list.find((e) => e.shortcut.toLowerCase() === key) ?? null : null;
 }
+
+/** The entry's text on one line, cut to `max` characters: a menu's preview of it. */
+export function autoTextPreview(e: AutoTextEntry, max = 200): string {
+  const parts: string[] = [];
+  const walk = (n: JSONContent) => {
+    if (n.text) parts.push(n.text);
+    n.content?.forEach(walk);
+    if (!n.text) parts.push(' ');
+  };
+  if (typeof e.content === 'string') parts.push(new DOMParser().parseFromString(e.content, 'text/html').body.textContent ?? '');
+  else e.content.forEach(walk);
+  const text = parts.join('').replace(/\s+/g, ' ').trim();
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}

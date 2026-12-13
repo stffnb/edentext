@@ -1,9 +1,9 @@
 <script lang="ts">
-  import type { Editor, JSONContent } from '@tiptap/core';
+  import type { Editor } from '@tiptap/core';
   import type { AutoTextEntry } from '../storage/autoText';
   import { autoTextEntries, putAutoText, removeAutoText } from '../storage/autoText.svelte';
   import { t } from '../i18n/i18n.svelte';
-  import { withNoteBodies } from '../editor/extensions/notes';
+  import { autoTextFromSelection } from '../editor/extensions/autoText';
 
   // LibreOffice's Tools ▸ AutoText / Word's Quick Parts: the library, plus "new from
   // selection". Inserting one puts it where the caret is.
@@ -25,19 +25,15 @@
   });
 
   function add() {
-    if (!editor || editor.state.selection.empty || !name.trim()) return;
-    // The nodes themselves, not HTML: a text box holds blocks, and in an HTML string
-    // any block tag inside a <p> closes it, so the frame would not survive the trip.
-    // A note anchor takes its note's text along, as a copy does.
-    const slice = withNoteBodies(editor.state.selection.content(), editor.state.doc);
-    const content = (slice.content.toJSON() ?? []) as JSONContent[];
+    const content = autoTextFromSelection(editor);
+    if (!content || !name.trim()) return;
     putAutoText({ name: name.trim(), shortcut: shortcut.trim(), content });
     name = '';
     shortcut = '';
   }
 
-  function insert(content: AutoTextEntry['content']) {
-    editor?.chain().focus().insertContent(content).run();
+  function insert(entry: AutoTextEntry) {
+    editor?.chain().focus().insertAutoText(entry).run();
     open = false;
   }
 </script>
@@ -55,7 +51,7 @@
       <ul>
         {#each autoTextEntries() as entry (entry.name)}
           <li>
-            <button class="entry" onclick={() => insert(entry.content)} title={t().autoText.insertEntry}>
+            <button class="entry" onclick={() => insert(entry)} title={t().autoText.insertEntry}>
               <span class="entry-name">{entry.name}</span>
               {#if entry.shortcut}<span class="entry-key">{entry.shortcut}</span>{/if}
             </button>

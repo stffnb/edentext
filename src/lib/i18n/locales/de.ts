@@ -265,6 +265,7 @@ const de: Messages = {
   },
   fields: {
     placeholder: 'Platzhalter…',
+    docProperty: 'Dokumenteigenschaft',
     placeholderPrompt: 'Text des Platzhalters',
     edit: 'Feld bearbeiten…',
     lock: 'Feld sperren',
@@ -542,6 +543,9 @@ const de: Messages = {
     menu: 'Schnellbausteine',
     menuTitle: 'Schnellbausteine: wiederverwendbare Textbausteine und AutoText',
     aliases: 'AutoText, Textbausteine, Bausteine, Snippets',
+    noEntries: 'Noch keine AutoText-Einträge',
+    saveSelection: 'Auswahl als AutoText speichern…',
+    manage: 'AutoText verwalten…',
   },
   clipboardHistory: {
     title: 'Zwischenablage',

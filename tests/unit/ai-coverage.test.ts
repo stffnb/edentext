@@ -501,6 +501,7 @@ const RIBBON: Record<string, Entry> = {
   pageNumber: check(['set_header_footer', { zone: 'footer', html: '<p>{page} / {pages}</p>' }], () => true),
   hfOptions: check(['set_header_footer', { zone: 'header', pages: 'first', html: '<p>Title page</p>' }], () => true),
   autoText: na('the user\'s saved snippets; the model writes text itself'),
+  autoTextSave: same('autoText'), autoTextManage: same('autoText'),
   insertTextFromFile: na('reads a file or a stored document the user picks; the model has no access to either'),
   formControl: same('contentControl'),
   dropCap: same('paragraph.dropCap'), 'dropCap-none': same('paragraph.dropCap'), 'dropCap-dropped': same('paragraph.dropCap'), 'dropCap-options': same('paragraph.dropCap'),

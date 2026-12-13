@@ -277,6 +277,7 @@ const pl: Messages = {
   },
   fields: {
     placeholder: 'Symbol zastępczy…',
+    docProperty: 'Właściwość dokumentu',
     placeholderPrompt: 'Tekst symbolu zastępczego',
     edit: 'Edytuj pole…',
     lock: 'Zablokuj pole',
@@ -556,6 +557,9 @@ const pl: Messages = {
     menu: 'Szybkie części',
     menuTitle: 'Szybkie części: teksty wielokrotnego użytku i Autotekst',
     aliases: 'Autotekst, bloki konstrukcyjne, fragmenty',
+    noEntries: 'Brak jeszcze wpisów Autotekstu',
+    saveSelection: 'Zapisz zaznaczenie jako Autotekst…',
+    manage: 'Zarządzaj Autotekstem…',
   },
   clipboardHistory: {
     title: 'Schowek',

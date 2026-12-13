@@ -24,6 +24,7 @@ describe('command search', () => {
 
   it('finds a command by its other names too', () => {
     for (const q of ['schnellbau', 'autotext', 'quick parts', 'snippet', 'textbaustein']) expect(ids(q)).toContain('autoText');
+    expect(ids('autotext')).toEqual(expect.arrayContaining(['autoTextSave', 'autoTextManage']));
     expect(ids('zwischenablage')).toContain('clipboardHistory');
   });
 

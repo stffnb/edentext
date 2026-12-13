@@ -1,8 +1,9 @@
-import { Extension, type Editor } from '@tiptap/core';
+import { Extension, type Editor, type JSONContent } from '@tiptap/core';
 import { wordBefore } from '../../utils/wordCompletion';
 import { typedText } from './trackChanges';
 import { entryForShortcut, type AutoTextEntry } from '../../storage/autoText';
 import { autoTextEntries } from '../../storage/autoText.svelte';
+import { withNoteBodies } from './notes';
 
 // LibreOffice's AutoText: a named block of text, inserted by name or by typing its
 // shortcut and pressing F3. The entries live in storage/autoText.svelte.ts — they
@@ -24,6 +25,15 @@ function shortcutAt(editor: Editor): { entry: AutoTextEntry; from: number; to: n
   const word = wordBefore(typedText($from));
   const entry = word ? entryForShortcut(autoTextEntries(), word) : null;
   return entry ? { entry, from: $from.pos - word.length, to: $from.pos } : null;
+}
+
+/** The selection as an entry's content, or null without one. The nodes themselves, not
+ *  HTML: a text box holds blocks, which an HTML string would break out of its <p>. A note
+ *  anchor takes its note's text along, as a copy does. */
+export function autoTextFromSelection(editor: Editor | null | undefined): JSONContent[] | null {
+  if (!editor || editor.state.selection.empty) return null;
+  const slice = withNoteBodies(editor.state.selection.content(), editor.state.doc);
+  return (slice.content.toJSON() ?? []) as JSONContent[];
 }
 
 export const AutoText = Extension.create({

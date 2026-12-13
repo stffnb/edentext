@@ -267,6 +267,7 @@ const fa: Messages = {
   },
   fields: {
     placeholder: 'جانگهدار…',
+    docProperty: 'ویژگی سند',
     placeholderPrompt: 'متنی که جانگهدار نشان می‌دهد',
     edit: 'ویرایش فیلد…',
     lock: 'قفل کردن فیلد',
@@ -546,6 +547,9 @@ const fa: Messages = {
     menu: 'قطعه‌های سریع',
     menuTitle: 'قطعه‌های سریع: متن‌های قابل استفادهٔ دوباره و متن خودکار',
     aliases: 'متن خودکار، بلوک‌های سازنده، تکه‌متن',
+    noEntries: 'هنوز هیچ متن خودکاری نیست',
+    saveSelection: 'ذخیرهٔ انتخاب به‌عنوان متن خودکار…',
+    manage: 'مدیریت متن خودکار…',
   },
   clipboardHistory: {
     title: 'کلیپ‌بورد',

@@ -285,6 +285,7 @@ const ar: Messages = {
   },
   fields: {
     placeholder: 'عنصر نائب…',
+    docProperty: 'خاصية المستند',
     placeholderPrompt: 'النص الذي يعرضه العنصر النائب',
     edit: 'تحرير الحقل…',
     lock: 'قفل الحقل',
@@ -562,6 +563,9 @@ const ar: Messages = {
     menu: 'الأجزاء السريعة',
     menuTitle: 'الأجزاء السريعة: نصوص قابلة لإعادة الاستخدام والنص التلقائي',
     aliases: 'النص التلقائي، الكتل الإنشائية، مقتطفات',
+    noEntries: 'لا توجد إدخالات نص تلقائي بعد',
+    saveSelection: 'حفظ التحديد كنص تلقائي…',
+    manage: 'إدارة النص التلقائي…',
   },
   clipboardHistory: {
     title: 'الحافظة',

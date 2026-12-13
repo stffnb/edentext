@@ -14,6 +14,7 @@ import { checkViews, checkDraftBreaks } from './views.mjs';
 import { frameAndTableUi } from './frameUi.mjs';
 import { objectsUi, blockSelectUi } from './objectsUi.mjs';
 import { clipboardUi } from './clipboardUi.mjs';
+import { quickPartsUi } from './quickPartsUi.mjs';
 import { sweepValues } from './values.mjs';
 
 const PORT = +(process.env.DOM_PORT ?? 4185);
@@ -4097,6 +4098,8 @@ try {
   await blockSelectUi(page, check).catch((err) => check(false, `block selection threw: ${err.message ?? err}`));
   // Clipboard pane: two copies, the older pasted back with its formatting (clipboardUi.mjs).
   await clipboardUi(page, check, MOD).catch((err) => check(false, `clipboard pane threw: ${err.message ?? err}`));
+  // Insert ▸ Quick Parts: save the selection as AutoText, insert it again, a field from Field (quickPartsUi.mjs).
+  await quickPartsUi(page, check).catch((err) => check(false, `quick parts threw: ${err.message ?? err}`));
 
 } catch (err) {
   const at = (err.stack ?? '').split('\n').filter((l) => l.includes('dom/run.mjs')).map((l) => l.trim().replace(/^at /, '')).join(' ← ');

@@ -266,6 +266,7 @@ const zhHans: Messages = {
   },
   fields: {
     placeholder: '占位符…',
+    docProperty: '文档属性',
     placeholderPrompt: '占位符显示的文字',
     edit: '编辑域…',
     lock: '锁定域',
@@ -543,6 +544,9 @@ const zhHans: Messages = {
     menu: '文档部件',
     menuTitle: '文档部件：可重复使用的文字和自动图文集',
     aliases: '自动图文集, 构建基块, 片段',
+    noEntries: '还没有自动图文集词条',
+    saveSelection: '将所选内容保存为自动图文集…',
+    manage: '管理自动图文集…',
   },
   clipboardHistory: {
     title: '剪贴板',

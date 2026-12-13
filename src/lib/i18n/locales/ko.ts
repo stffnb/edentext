@@ -267,6 +267,7 @@ const ko: Messages = {
   },
   fields: {
     placeholder: '자리 표시자…',
+    docProperty: '문서 속성',
     placeholderPrompt: '자리 표시자에 표시할 텍스트',
     edit: '필드 편집…',
     lock: '필드 잠금',
@@ -544,6 +545,9 @@ const ko: Messages = {
     menu: '빠른 문서 요소',
     menuTitle: '빠른 문서 요소: 다시 쓰는 텍스트와 상용구',
     aliases: '상용구, 문서 블록, 스니펫',
+    noEntries: '아직 상용구가 없습니다',
+    saveSelection: '선택 영역을 상용구로 저장…',
+    manage: '상용구 관리…',
   },
   clipboardHistory: {
     title: '클립보드',

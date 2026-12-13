@@ -709,6 +709,25 @@ fieldset.read-gate:disabled label { opacity: 0.4; cursor: default; }
 .ribbon-menu hr + .rb-menu-label,
 .ribbon-menu .rb-menu-label.rb-menu-empty { position: static; margin: 0; border-bottom: none; }
 
+/* A row opening a submenu beside the menu (RibbonSubmenu.svelte). Such a menu is short,
+   so it lets the submenu stand out instead of scrolling it away (`anchored` sets overflow inline). */
+.ribbon-menu:has(> .rb-sub-wrap) { overflow: visible !important; }
+.ribbon-menu .rb-sub-wrap { position: relative; display: flex; flex-direction: column; }
+.ribbon-menu .rb-sub-trigger[aria-expanded='true'] { background: var(--w-hover); }
+.ribbon-menu .rb-sub-arrow { margin-inline-start: auto; padding-inline-start: 16px; font-size: 15px; line-height: 1; color: var(--w-text-dim); }
+.ribbon-menu .rb-submenu {
+  top: -6px;
+  inset-inline-start: calc(100% + 4px);
+  min-width: 200px;
+  max-width: min(340px, calc(100vw / var(--zoomed, 1) - 16px));
+  max-height: calc(60vh / var(--zoomed, 1));
+  overflow-y: auto;
+}
+.ribbon-menu .rb-submenu.flip { inset-inline: auto calc(100% + 4px); }
+.ribbon-menu .rb-submenu[hidden] { display: none; }
+/* A stored entry's name, cut short where it would widen the submenu past its maximum. */
+.ribbon-menu .rb-submenu .rb-entry { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
 .ribbon-menu .rb-menu-foot {
   flex-shrink: 0;
   margin: 4px -5px -5px;

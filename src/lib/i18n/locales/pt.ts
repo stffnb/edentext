@@ -265,6 +265,7 @@ const pt: Messages = {
   },
   fields: {
     placeholder: 'Espaço reservado…',
+    docProperty: 'Propriedade do documento',
     placeholderPrompt: 'Texto mostrado no espaço reservado',
     edit: 'Editar campo…',
     lock: 'Bloquear campo',
@@ -542,6 +543,9 @@ const pt: Messages = {
     menu: 'Peças Rápidas',
     menuTitle: 'Peças Rápidas: textos reutilizáveis e entradas de texto automático',
     aliases: 'Texto automático, blocos modulares, excertos',
+    noEntries: 'Ainda não há entradas de texto automático',
+    saveSelection: 'Guardar seleção como texto automático…',
+    manage: 'Gerir texto automático…',
   },
   clipboardHistory: {
     title: 'Área de transferência',

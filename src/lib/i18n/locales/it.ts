@@ -265,6 +265,7 @@ const it: Messages = {
   },
   fields: {
     placeholder: 'Segnaposto…',
+    docProperty: 'Proprietà documento',
     placeholderPrompt: 'Testo del segnaposto',
     edit: 'Modifica campo…',
     lock: 'Blocca campo',
@@ -542,6 +543,9 @@ const it: Messages = {
     menu: 'Parti rapide',
     menuTitle: 'Parti rapide: testi riutilizzabili e voci di testo automatico',
     aliases: 'Testo automatico, glossario, blocchi predefiniti, frammenti',
+    noEntries: 'Ancora nessuna voce di testo automatico',
+    saveSelection: 'Salva selezione come testo automatico…',
+    manage: 'Gestisci testo automatico…',
   },
   clipboardHistory: {
     title: 'Appunti',

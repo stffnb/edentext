@@ -267,6 +267,7 @@ const zhHant: Messages = {
   },
   fields: {
     placeholder: '預留位置…',
+    docProperty: '文件屬性',
     placeholderPrompt: '預留位置顯示的文字',
     edit: '編輯欄位…',
     lock: '鎖定欄位',
@@ -544,6 +545,9 @@ const zhHant: Messages = {
     menu: '快速組件',
     menuTitle: '快速組件：可重複使用的文字與自動圖文集',
     aliases: '自動圖文集, 建置組塊, 片段',
+    noEntries: '尚無自動圖文集項目',
+    saveSelection: '將選取範圍儲存為自動圖文集…',
+    manage: '管理自動圖文集…',
   },
   clipboardHistory: {
     title: '剪貼簿',

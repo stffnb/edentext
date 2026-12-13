@@ -266,6 +266,7 @@ const en = {
   },
   fields: {
     placeholder: 'Placeholder…',
+    docProperty: 'Document Property',
     placeholderPrompt: 'Text the placeholder shows',
     edit: 'Edit Field…',
     lock: 'Lock Field',
@@ -546,6 +547,9 @@ const en = {
     menuTitle: 'Quick Parts: reusable text and AutoText entries',
     /** Other names the command search finds it by. */
     aliases: 'AutoText, building blocks, snippets, boilerplate',
+    noEntries: 'No AutoText entries yet',
+    saveSelection: 'Save Selection as AutoText…',
+    manage: 'Manage AutoText…',
   },
   clipboardHistory: {
     title: 'Clipboard',

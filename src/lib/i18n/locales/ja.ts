@@ -267,6 +267,7 @@ const ja: Messages = {
   },
   fields: {
     placeholder: 'プレースホルダー…',
+    docProperty: '文書のプロパティ',
     placeholderPrompt: 'プレースホルダーに表示するテキスト',
     edit: 'フィールドの編集…',
     lock: 'フィールドのロック',
@@ -544,6 +545,9 @@ const ja: Messages = {
     menu: 'クイック パーツ',
     menuTitle: 'クイック パーツ: 再利用できる文章と定型句',
     aliases: '定型句, 文書パーツ, スニペット',
+    noEntries: '定型句はまだありません',
+    saveSelection: '選択範囲を定型句として保存…',
+    manage: '定型句の管理…',
   },
   clipboardHistory: {
     title: 'クリップボード',
