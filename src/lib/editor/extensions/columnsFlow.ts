@@ -6,7 +6,7 @@ import { DecorationSet, type EditorView } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { TableMap } from '@tiptap/pm/tables';
 import {
-  readVerticalMargins, bandAt, noteReservesOf, FORCE_PAGE_RECALC, LAYOUT_ANSWER, isSplitPane, isPageless, blockDeco, isBlockDeco, repairDecos, decoMapping,
+  readVerticalMargins, bandAt, noteReservesOf, FORCE_PAGE_RECALC, LAYOUT_ANSWER, isSplitPane, isPageless, isDraft, draftFragmentTop, blockDeco, isBlockDeco, repairDecos, decoMapping,
 } from './pageBreaks';
 import {
   sameColumnsAttrs, columnsChain, COLUMNS_FIT_MARGIN_PX, MIN_TAIL_LINES, DEFAULT_LINE_PX, headFitPx, lineRects, lineAdvance,
@@ -241,8 +241,10 @@ export const ColumnsFlow = Extension.create({
         }
 
         // Border-box top within .tiptap in document px (offsetTop chain — immune
-        // to the .paper zoom transform, includes rendered spacers above).
+        // to the .paper zoom transform, includes rendered spacers above). Draft view places
+        // no spacer, so there it is where the page pass puts the fragment (NaN: not yet).
         function topWithin(el: HTMLElement): number {
+          if (isDraft(editorView)) return draftFragmentTop(editorView, el) ?? NaN;
           let top = 0;
           let node: HTMLElement | null = el;
           while (node && node !== editorView.dom) {
@@ -439,7 +441,7 @@ export const ColumnsFlow = Extension.create({
             }
 
             const el = editorView.nodeDOM(pos) as HTMLElement | null;
-            if (!el || !el.classList.contains('columns-node')) continue;
+            if (!el || !el.classList.contains('columns-node') || Number.isNaN(topWithin(el))) continue;
 
             // Its page's own content band (pageBreaks.ts): the section's header and
             // footer reach as far as they do, and its paper may be a different height.
@@ -553,6 +555,8 @@ export const ColumnsFlow = Extension.create({
             const { pos, node } = frags[i];
             const el = editorView.nodeDOM(pos) as HTMLElement | null;
             if (!el || !el.classList.contains('columns-node')) continue;
+            // Draft view waits for the page pass to place a new fragment, keeping the heights.
+            if (Number.isNaN(topWithin(el))) return;
             // A chained continuation spans a full page wherever it renders right now.
             const continued = i > 0 && hasNextInChain(frags, i - 1);
             const band = continued ? landingBand(vm, topWithin(el), editorView) : bandAt(vm, topWithin(el), noteReservesOf(editorView));
@@ -682,7 +686,8 @@ export const ColumnsFlow = Extension.create({
         function run() {
           rafId = null;
           // Without pages a section is not cut into page fragments; the cuts it has stay.
-          if (isPageless(editorView)) return;
+          // Draft view's page pass still runs, and the cuts are its page starts.
+          if (isPageless(editorView) && !isDraft(editorView)) return;
           if (fontsLanded && !editorView.composing && editorView.dom.isConnected) {
             fontsLanded = false;
             passes = 0;

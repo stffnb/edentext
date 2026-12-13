@@ -1538,12 +1538,12 @@ import type { PageVAlign } from '../storage/pageVAlign';
     const atTop = viewMode === 'draft' ? view?.posAtCoords({ left: tiptapRect.left + tiptapRect.width / 2, top: Math.max(editorRect.top, tiptapRect.top) + 1 }) : null;
     currentPage = (view && atTop ? draftPageAt(view, atTop.pos) : null) ?? pageAtY(visibleTopInDoc);
   }
-  // Draft view has no page boxes: a position's page counts the page starts before it.
+  // Draft view has no page boxes: a position is on the page the last start before it opens.
   function draftPageAt(view: EditorView, pos: number): number | null {
     if (viewMode !== 'draft') return null;
-    const starts = pageBreakKey.getState(view.state)?.draftStarts ?? [];
+    const st = pageBreakKey.getState(view.state);
     let page = 1;
-    for (const s of starts) if (s <= pos) page++;
+    st?.draftStarts.forEach((s, i) => { if (s <= pos) page = st.draftPages[i] ?? page + 1; });
     return Math.min(page, Math.max(1, numPages));
   }
 
@@ -1899,6 +1899,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   // The navigator's page thumbnails: the caret to the page's first block and that page's
   // top to the top of the scroller, as a click on a page in either word processor does.
   export function showPage(page: number) {
+    if (viewMode === 'draft') return showDraftPage(page);
     const view = editor?.view;
     const box = pageBoxes[page - 1];
     const el = scrollers[0];
@@ -1914,6 +1915,27 @@ import type { PageVAlign } from '../storage/pageVAlign';
     if (multiPage) return;
     const z = appliedZoom / 100;
     el.scrollTop += paper.getBoundingClientRect().top + box.top * z - el.getBoundingClientRect().top - toolbarOverlay(el);
+  }
+
+  // Draft view: the caret to the page's start (a blank page's, the next start), its dotted
+  // or labelled line at the window's top.
+  function showDraftPage(page: number) {
+    const view = editor?.view;
+    const el = scrollers[0];
+    if (!view || !el) return;
+    const st = pageBreakKey.getState(view.state);
+    const i = st?.draftPages.findIndex((p) => p >= page) ?? -1;
+    const at = page > 1 && st && i >= 0 ? st.draftStarts[i] : null;
+    const startAt = view.state.doc.resolve(Math.min(at ?? 0, view.state.doc.content.size));
+    const sel = at === null ? Selection.atStart(view.state.doc) : startAt.parent.inlineContent ? TextSelection.create(view.state.doc, startAt.pos) : Selection.near(startAt);
+    view.dispatch(view.state.tr.setSelection(sel));
+    view.focus();
+    if (at === null) { el.scrollTop = 0; return; }
+    let top = coordsAt(view, sel.head, 1).top;
+    // A break the document asks for: its labelled line stands before the block.
+    const mark = startAt.parent.inlineContent ? null : view.nodeDOM(startAt.pos)?.previousSibling;
+    if (mark instanceof HTMLElement && mark.classList.contains('pb-draft-mark')) top = mark.getBoundingClientRect().top;
+    el.scrollTop += top - el.getBoundingClientRect().top - toolbarOverlay(el) - 8;
   }
 
   // Where the caret is drawn: a position at a wrap is also the next line's start, a page
