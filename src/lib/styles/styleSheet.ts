@@ -535,11 +535,11 @@ export function naturalLineDeclarations(family: string, always = false): string[
   const lh = singleLineHeight(family);
   const lo = fontProfile(family).lo;
   if (!lo && lh === 1.15 && !always) return [];
-  if (!lo) return [`--natural-line: ${lh}`, `--natural-lh: round(${lh}em, 0.05pt)`];
+  if (!lo) return [`--natural-line: ${lh}`, `--natural-lh: round(${lh}em, 0.05pt)`, '--font-asc: initial'];
   const [upm, asc, desc, lead] = lo;
   const sixth = (v: number) => `round(${v / upm}em, calc(1pt / 120))`;
   // A sum of sixths often ends on half a twip, which rounds up: the 0.002pt keeps float error from it.
-  return [`--natural-line: ${lh}`, `--natural-lh: calc(round(${sixth(asc)} + ${sixth(desc)} + 0.002pt, 0.05pt) + round(${sixth(lead)} + 0.002pt, 0.05pt))`];
+  return [`--natural-line: ${lh}`, `--natural-lh: calc(round(${sixth(asc)} + ${sixth(desc)} + 0.002pt, 0.05pt) + round(${sixth(lead)} + 0.002pt, 0.05pt))`, `--font-asc: ${asc / upm}em`];
 }
 
 // Any other installed family: Chromium's `line-height: normal` (hhea), Word's win line where
@@ -569,12 +569,13 @@ function measuredLine(name: string): number {
 // A line spacing as editor.css reads it: a factor of the font's natural line, a fixed
 // height in pt (Word's "exactly", ODF's fo:line-height length) or a least one (`min:`,
 // utils/lineSpacing.ts). Each clears the others, so a paragraph's own spacing beats its
-// style's of any kind.
+// style's of any kind. `--run-fixed` keeps runs out of a fixed line's height, `--line-shrink`
+// sets the baseline of a fixed or shrunk line at 80% of it (editor.css).
 export function lineSpacingDeclarations(value: string): string[] {
-  if (value.startsWith('min:')) return [`--line-min: ${value.slice(4)}`, '--line-factor: 1', '--line-fixed: initial', '--marker-line: initial'];
+  if (value.startsWith('min:')) return [`--line-min: ${value.slice(4)}`, '--line-factor: 1', '--line-fixed: initial', '--marker-line: initial', '--run-fixed: initial', '--line-shrink: 0'];
   return /pt$/.test(value)
-    ? [`--line-fixed: ${value}`, '--line-factor: 1', '--line-min: initial', '--marker-line: 0']
-    : [`--line-factor: ${value}`, '--line-fixed: initial', '--line-min: initial', '--marker-line: initial'];
+    ? [`--line-fixed: ${value}`, '--line-factor: 1', '--line-min: initial', '--marker-line: 0', '--run-fixed: 0', '--line-shrink: 1']
+    : [`--line-factor: ${value}`, '--line-fixed: initial', '--line-min: initial', '--marker-line: initial', '--run-fixed: initial', `--line-shrink: ${parseFloat(value) < 1 ? 1 : 0}`];
 }
 
 // The text half of a rule, shared with the table-style family (tableStyles.ts). A block

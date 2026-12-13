@@ -210,6 +210,7 @@
   /* That line as LibreOffice sets Liberation Serif (naturalLineDeclarations, styleSheet.ts). */
   --natural-lh: calc(round(round(0.89111328125em, calc(1pt / 120)) + round(0.21630859375em, calc(1pt / 120)) + 0.002pt, 0.05pt) + round(round(0.04248046875em, calc(1pt / 120)) + 0.002pt, 0.05pt));
   --line-factor: 1;
+  --line-shrink: 0;
   line-height: 1.15;
   /* Both word processors space ideographs from Latin letters and digits by default
      (Word ¼em, LibreOffice ⅕em, measured); the browser's own step is ⅛em. */
@@ -1221,25 +1222,36 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
    A fixed spacing (--line-fixed) replaces the product outright, a least one (--line-min) floors it. */
 /* A run in a face of its own sets the same product with that face's natural line, so a
    taller one raises its line as in both word processors; a fixed spacing stays fixed. */
-/* In whole twips as LibreOffice sets them: the natural line rounded (--natural-lh), the spacing factor's
-   product truncated (probed). As a length it inherits as one, so a run in a size of its own
-   and the list label recompute it, as a unitless factor would; a raised run keeps its 0. */
+/* In whole twips as LibreOffice sets them: the natural line rounded (--natural-lh), what the spacing
+   factor adds or takes truncated towards zero (probed: 0.85 × 276tw sets 235tw, 1.15 × 250tw 287tw).
+   As a length it inherits as one, so a run in a size of its own and the list label recompute it, as a
+   unitless factor would; a raised run keeps its 0. A fixed spacing is the line's height whatever its
+   runs (probed): a run there takes none of its own (--line-run), which a larger one would grow it by. */
 .paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry),
 .paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry) :is([style*='--natural-line'], [data-char-style]),
 :where(.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry) [style*='font-size']:not(:is(sup, sub, .note-ref) *)),
 .paper .tiptap li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before,
 .paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry) :is([data-text-scale], .rb-scale)::before {
-  line-height: var(--line-fixed, max(var(--line-min, 0pt), round(down, calc(var(--line-factor) * var(--natural-lh) + 0.001pt), 0.05pt)));
+  line-height: var(--line-run, var(--line-fixed, max(var(--line-min, 0pt), calc(var(--natural-lh)
+    + round(down, max(0pt, (var(--line-factor) - 1) * var(--natural-lh)) + 0.001pt, 0.05pt)
+    + round(up, min(0pt, (var(--line-factor) - 1) * var(--natural-lh)) - 0.001pt, 0.05pt)))));
+}
+.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry) {
+  --line-run: initial;
+}
+.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry) :is([style*='--natural-line'], [data-char-style], [style*='font-size'], [data-text-scale], .rb-scale):not(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry) {
+  --line-run: var(--run-fixed);
 }
 
 /* The page's line grid rounds each line up to whole grid lines, one exactly a pitch tall
    too (Word: 12pt SimSun, 15.6pt, takes two of 15.6pt). A fixed spacing, a block off the
-   grid, a zone and a text box are not on it. Per element, so a larger run rounds by its size. */
+   grid, a zone and a text box are not on it. Per element, so a larger run rounds by its size.
+   A factor below single does not shrink a line on the grid (LibreOffice's grid layout, probed). */
 .paper[data-line-grid] .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-entry):not([data-snap-to-grid='false']):not(:is(.hf-zone, .textbox-node) *),
 .paper[data-line-grid] .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .toc-entry):not([data-snap-to-grid='false']):not(:is(.hf-zone, .textbox-node) *) :not(.textbox-node, .textbox-node *),
 .paper[data-line-grid] .tiptap li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not([data-snap-to-grid='false']):not(:is(.hf-zone, .textbox-node) *)::before,
 .paper[data-line-grid] .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .toc-entry):not([data-snap-to-grid='false']):not(:is(.hf-zone, .textbox-node) *) :is([data-text-scale], .rb-scale):not(.textbox-node *)::before {
-  line-height: var(--line-fixed, round(up, max(var(--line-min, 0pt), calc(var(--line-factor) * var(--natural-line) * 1em + 0.01pt)), var(--grid-pitch)));
+  line-height: var(--line-run, var(--line-fixed, round(up, max(var(--line-min, 0pt), calc(max(1, var(--line-factor)) * var(--natural-line) * 1em + 0.01pt)), var(--grid-pitch))));
 }
 
 /* Bold in a face Word has none for is the regular face stroked (FONT_PROFILES, styleSheet.ts). */
@@ -1256,10 +1268,17 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 
 /* A spacing above single puts all of its extra leading *below* each line (measured in
    LibreOffice); CSS splits it half above. Shifting the block up by that half draws its
-   lines where LibreOffice does and leaves the flow — so pagination — untouched. */
+   lines where LibreOffice does and leaves the flow — so pagination — untouched. A fixed spacing
+   or a factor below single (--line-shrink) sets the baseline at 80% of the line instead, as both
+   word processors do; the font's ascent (--font-asc) is where it sits at single spacing. */
 .paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10) {
   position: relative;
-  top: calc((1 - var(--line-factor)) * var(--natural-line) * 0.5em);
+  top: calc((1 - var(--line-shrink)) * (1 - var(--line-factor)) * var(--natural-line) * 0.5em
+    + var(--line-shrink) * (var(--natural-line) * 0.5em + 0.3lh - var(--font-asc, 0.775em * var(--natural-line))));
+}
+/* On the line grid a line is centred in its grid lines, and a factor below single is moot. */
+.paper[data-line-grid] .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not([data-snap-to-grid='false']):not(:is(.hf-zone, .textbox-node) *) {
+  top: calc((1 - max(1, var(--line-factor))) * var(--natural-line) * 0.5em);
 }
 
 .paper .tiptap ul,
