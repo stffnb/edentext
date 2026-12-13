@@ -580,6 +580,18 @@
   let editorView = $state<ReturnType<typeof EditorComponent> | null>(null);
   let pageBoxes = $state<PageBox[]>([]);
   const toggleNavigator = () => setNavigator({ open: !navigatorOpen });
+  // Page thumbnails need pages: showing them brings print layout back, while a pageless
+  // view chosen over them turns the navigator to its headings.
+  let thumbsPrev: { flat: boolean; thumbs: boolean } | null = null;
+  $effect(() => {
+    const flat = viewMode !== 'print';
+    const thumbs = navigatorOpen && navigatorSettings().tab === 'pages';
+    const prev = thumbsPrev;
+    thumbsPrev = { flat, thumbs };
+    if (!flat || !thumbs) return;
+    if (prev && prev.flat && !prev.thumbs) viewMode = 'print';
+    else setNavigator({ tab: 'headings' });
+  });
   let aiOpen = $state(false);
   // The kill switch stops whatever is in flight; a new document starts a new chat.
   $effect(() => { if (!aiEnabled()) abortAiRequests(); });

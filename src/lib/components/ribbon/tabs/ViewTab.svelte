@@ -53,9 +53,11 @@
   const COLUMN_CHOICES = Array.from({ length: MAX_PAGE_COLUMNS }, (_, i) => i + 1);
 
   // The panes are one layout, in one direction: turning either on ends the other.
+  // The page grid needs pages, so asking for it brings print layout back.
   function setColumns(n: number) {
     pageColumns = n;
     if (n > 1) splitView = false;
+    if (n > 1 && viewMode !== 'print') viewMode = 'print';
   }
 
   function toggleSplit() {
@@ -105,13 +107,13 @@
       label={t().view.pagesAcross}
       title={t().view.pagesAcrossTitle}
       caret
-      active={pageColumns > 1}
+      active={pageColumns > 1 && viewMode === 'print'}
       onclick={() => toggleMenu('pageColumns')}
     />
     {#if isMenuOpen('pageColumns')}
       <div class="ribbon-menu" use:anchored role="menu">
         {#each COLUMN_CHOICES as n}
-          <button class:selected={pageColumns === n} onclick={() => { closeMenu(); setColumns(n); }}>
+          <button class:selected={(viewMode === 'print' ? pageColumns : 1) === n} onclick={() => { closeMenu(); setColumns(n); }}>
             {t().view.pagesCount(n)}
           </button>
         {/each}

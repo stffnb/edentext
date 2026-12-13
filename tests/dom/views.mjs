@@ -124,6 +124,28 @@ export async function checkViews({ page, check, doc = '17-sections.odt' }) {
   await setView('print');
   check(outlined.text === 'Top|In columns|Last' && outlined.columns === '1',
     `outline view lists a columns section's headings, in one column (${JSON.stringify(outlined)})`);
+
+  // Page thumbnails and the page grid need pages: asking for them in draft view brings print
+  // layout back, and a pageless view chosen over the thumbnails turns the navigator to headings.
+  const viewNow = () => page.evaluate(() => document.querySelector('.paper')?.dataset.view ?? 'print');
+  const navTab = () => page.evaluate(() => document.querySelector('[id^="nav-tab-"][aria-selected="true"]')?.id ?? null);
+  const paged = [];
+  await setView('draft');
+  if (!await page.$('#nav-tab-pages')) await page.click('[data-cmd="navigator"]');
+  await page.click('#nav-tab-pages');
+  await page.waitForFunction(() => !document.querySelector('.paper[data-pageless]'), null, { timeout: 5000 }).catch(() => {});
+  if (await viewNow() !== 'print') paged.push(`pages tab left ${await viewNow()}`);
+  await setView('draft');
+  await page.waitForFunction(() => document.querySelector('#nav-tab-headings')?.getAttribute('aria-selected') === 'true', null, { timeout: 5000 }).catch(() => {});
+  if (await navTab() !== 'nav-tab-headings' || await viewNow() !== 'draft') paged.push(`draft over thumbnails: ${await viewNow()}, ${await navTab()}`);
+  await page.click('[data-cmd="navigator"]');
+  await page.click('[data-cmd="pagesAcross"]');
+  await page.click('.ribbon-menu button:nth-child(2)');
+  await page.waitForFunction(() => !document.querySelector('.paper[data-pageless]'), null, { timeout: 5000 }).catch(() => {});
+  if (await viewNow() !== 'print') paged.push(`multiple pages left ${await viewNow()}`);
+  await page.click('[data-cmd="pagesAcross"]');
+  await page.click('.ribbon-menu button:nth-child(1)');
+  check(!paged.length, `the pages tab and Multiple Pages switch draft view to print layout; draft view over the pages tab shows headings (${paged.join('; ') || 'all'})`);
 }
 
 // Draft view draws a dotted line where Print Layout starts a page by the flow: each line's

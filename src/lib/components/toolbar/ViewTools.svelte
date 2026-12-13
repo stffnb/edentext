@@ -51,9 +51,11 @@
   const COLUMN_CHOICES = Array.from({ length: MAX_PAGE_COLUMNS }, (_, i) => i + 1);
 
   // The panes are one layout, in one direction: turning either on ends the other.
+  // The page grid needs pages, so asking for it brings print layout back.
   function setColumns(n: number) {
     pageColumns = n;
     if (n > 1) splitView = false;
+    if (n > 1 && viewMode !== 'print') viewMode = 'print';
   }
 
   function toggleSplit() {
@@ -92,9 +94,9 @@
 
 <div class="toolbar-group">
   <IslandButton icon="splitView" cmd="splitView" title={`${t().view.splitTitle} (${shortcutHint('splitView')})`} active={splitView} onclick={toggleSplit} />
-  <IslandMenu id="pageColumns" icon="pagesAcross" cmd="pagesAcross" title={t().view.pagesAcrossTitle} active={pageColumns > 1}>
+  <IslandMenu id="pageColumns" icon="pagesAcross" cmd="pagesAcross" title={t().view.pagesAcrossTitle} active={pageColumns > 1 && viewMode === 'print'}>
     {#each COLUMN_CHOICES as n}
-      <button class:selected={pageColumns === n} onclick={() => { closeMenu(); setColumns(n); }}>{t().view.pagesCount(n)}</button>
+      <button class:selected={(viewMode === 'print' ? pageColumns : 1) === n} onclick={() => { closeMenu(); setColumns(n); }}>{t().view.pagesCount(n)}</button>
     {/each}
   </IslandMenu>
 </div>

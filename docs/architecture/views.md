@@ -40,7 +40,12 @@ read from the paper itself (a `ResizeObserver` in pageless mode) instead of the 
 `docHeight`, and is at least as tall as the scroller less its padding (`pagelessFill`,
 `--pageless-min-height`), so a short text sits on a white sheet reaching the window's foot. The
 pageless rules in `editor.css` reach the body's `.tiptap` only (`.tiptap-host > .tiptap`): the
-header/footer zones are `.tiptap`s too and are still measured while the pages are away. The page grid (Multiple Pages) is off while pageless; the split view works.
+header/footer zones are `.tiptap`s too and are still measured while the pages are away. The split view works.
+
+**What needs pages brings them back.** The navigator's pages tab, opened while pageless,
+switches to print layout; a pageless view chosen while it shows turns the navigator to its
+headings (`App.svelte`, whichever changed last wins). Multiple Pages picked while pageless
+switches to print layout too; the grid's choice is kept but shows as off while pageless.
 
 ## Web view
 
@@ -115,9 +120,7 @@ paragraph and heading to 35% while `.paper` has `data-focus-dim`. A class only: 
 
 - In web and outline view the status bar's page number and Go to Page read the last page
   layout, not the flow.
-- The navigator's page thumbnails copy the live page DOM by the page boxes, so in draft view
-  they show the flat text cut at print layout's heights. The AI's page numbers (`ai/doc.ts`)
-  keep the last layout.
+- The AI's page numbers (`ai/doc.ts`) keep the last layout.
 - Outline view shows headings only; there is no body-text level, no promote or demote by
   drag in the view itself (the navigator has both), and arrow keys can move the caret into a
   hidden block, which then shows while the caret is in it.
