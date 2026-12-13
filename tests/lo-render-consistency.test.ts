@@ -93,9 +93,9 @@ describe.skipIf(!has('soffice') || !has('pdftoppm'))('ODT and DOCX render alike 
       perPage.push((100 * differing) / a.pixels.length);
     }
     console.log('  [cross-format diff %]', perPage.map((d) => d.toFixed(2)).join(' '));
-    for (let i = 0; i < perPage.length; i++) expect(perPage[i], `page ${i + 1} diff %`).toBeLessThan(8.5);
+    for (let i = 0; i < perPage.length; i++) expect(perPage[i], `page ${i + 1} diff %`).toBeLessThan(5.5);
     const mean = perPage.reduce((s, d) => s + d, 0) / perPage.length;
-    expect(mean, 'mean diff %').toBeLessThan(3.5);
+    expect(mean, 'mean diff %').toBeLessThan(2.5);
   });
 
   // ODF lays a page border + padding inside the margin; the export carves them out of
