@@ -280,7 +280,9 @@ export async function blockSelectUi(page, check) {
       const [p0, , p2] = document.querySelectorAll('.tiptap p'), rg = document.createRange();
       const box = (p) => { rg.setStart(p.firstChild, 5); rg.setEnd(p.firstChild, 9); return rg.getBoundingClientRect(); };
       const a = box(p0), b = box(p2);
-      return { x0: a.left + 1, y0: a.top + 3, x1: b.right + 1, y1: b.bottom - 3 };
+      // Edges inside the column's outer letters: a kerned line (a loaded sheet's) shifts the
+      // middle row by a pixel, and an edge past the column could take half the space after it.
+      return { x0: a.left + 2, y0: a.top + 3, x1: b.right - 2, y1: b.bottom - 3 };
     });
     await page.keyboard.down('Alt');
     await page.mouse.move(r.x0, r.y0);
