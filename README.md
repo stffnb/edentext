@@ -57,7 +57,8 @@ EdenText is a web-based, powerful word processor for everything from quick notes
 - **Real page layout** — A4/Letter pages, margins, headers & footers, footnotes,
   columns, page and line numbering, watermarks; mirrored margins and chapters
   opening on a right-hand page for books
-- **Opens and saves `.odt` and `.docx`**, exports PDF; templates (`.ott`/`.dotx`)
+- **Opens and saves `.odt` and `.docx`**, exports PDF, plain text, Markdown and HTML;
+  also opens `.rtf`, `.txt`, `.md` and `.html`; templates (`.ott`/`.dotx`)
   and a letter gallery (DIN 5008); password-protected files in both formats
 - **Compatible with Word, LibreOffice and WPS Office** — documents keep their layout;
   automated round-trip and layout tests check this against LibreOffice

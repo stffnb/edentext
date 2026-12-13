@@ -58,7 +58,7 @@ EdenText è un elaboratore di testi potente che funziona nel browser, adatto a t
 - **Vero layout di pagina**: pagine A4/Letter, margini, intestazioni e piè di pagina,
   note a piè di pagina, colonne, numerazione di pagine e righe, filigrane; per i libri
   margini simmetrici e capitoli che iniziano su una pagina destra
-- **Apre e salva `.odt` e `.docx`** ed esporta in PDF; modelli (`.ott`/`.dotx`)
+- **Apre e salva `.odt` e `.docx`** ed esporta in PDF, testo semplice, Markdown e HTML; apre anche `.rtf`, `.txt`, `.md` e `.html`; modelli (`.ott`/`.dotx`)
   e una raccolta di lettere (DIN 5008); file protetti da password in entrambi i formati
 - **Compatibile con Word, LibreOffice e WPS Office**: i documenti mantengono il loro
   layout, e test automatici di round-trip e di impaginazione lo verificano con LibreOffice
