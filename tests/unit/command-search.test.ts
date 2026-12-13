@@ -49,7 +49,8 @@ describe('command search', () => {
     const shared = tabs.flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/from '\.\.\/\.\.\/toolbar\/(\w+\.svelte)'/g)].map((m) => `src/lib/components/toolbar/${m[1]}`));
     // A dialog or picker a tab mounts may hold a command too (Manage Sources' Import, the borders' horizontal line).
     const dialogs = tabs.flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/from '\.\.\/\.\.\/([A-Z]\w+\.svelte)'/g)].map((m) => `src/lib/components/${m[1]}`));
-    const has = carries([dir + 'Ribbon.svelte', ...tabs, ...shared, ...dialogs]);
+    // File ▸ Export… lists its formats under their command ids, in both chromes.
+    const has = carries([dir + 'Ribbon.svelte', ...tabs, ...shared, ...dialogs, 'src/lib/components/ExportDialog.svelte']);
     const missing = RIBBON_COMMANDS.filter((c) => !c.direct && (!has(c.id) || (c.via && !has(c.via)))).map((c) => c.id);
     expect(missing).toEqual([]);
     expect(new Set(RIBBON_COMMANDS.map((c) => c.id)).size).toBe(RIBBON_COMMANDS.length);
@@ -59,6 +60,7 @@ describe('command search', () => {
     const dir = 'src/lib/components/';
     const has = carries([
       'src/App.svelte',
+      'src/lib/components/ExportDialog.svelte',
       ...['Toolbar', 'ToolbarExpanded', 'AlignButton', 'TableToolbar', 'ImageToolbar', 'TextBoxToolbar', 'HeaderFooterLayer']
         .map((f) => `${dir}${f}.svelte`),
       ...readdirSync(dir + 'toolbar').filter((f) => f.endsWith('.svelte')).map((f) => `${dir}toolbar/${f}`),

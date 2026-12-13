@@ -32,7 +32,7 @@ through the same generic controls as before.
 | `sourceLibrary` | Manage Sources' library tab, Add to Library, BibTeX/RIS/CSL-JSON import and paste, library entries in the citation dialog |
 | `drawTable` | Draw Table and Eraser in the table picker |
 | `fontFeatures` | The character dialog's Font Features tab; the assistant's `font-feature-settings` |
-| `exportFormats` | RTF and EPUB in both File menus, PDF/A in the PDF dialog |
+| `exportFormats` | RTF and EPUB in the Export dialog, PDF/A in the PDF dialog |
 | `coverPage` | Insert ▸ Cover Page (both chromes); a cover page in a document stays |
 | `versionHistory` | Version History in both File menus; the versions are still kept |
 | `signatures` | The signature check on open: no status, notice or save warning |

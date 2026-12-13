@@ -2,7 +2,7 @@
 
 ## PDF/A-2b (raster PDF)
 
-File ▸ Export as PDF… offers "PDF/A-2b for archiving" for the raster PDF only
+File ▸ Export… ▸ PDF offers "PDF/A-2b for archiving" for the raster PDF only
 (`PdfExportDialog.svelte`, `pdfa` in `PdfChoice`). After the navigation update
 (`pdfNav.ts`), `makePdfA` (`export/pdfa.ts`) appends one more incremental update:
 

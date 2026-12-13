@@ -208,7 +208,7 @@ function boxFaults([where, root]) {
 // opened once per pass and every tab of it shown: nothing cut off, no label within 2:1.
 const PASSES = [['en', 'dark'], ['de', 'light'], ['ar', 'dark']];
 export const WINDOWS = ['character', 'paragraph', 'tableProperties', 'caption', 'crossRef', 'indexEntry', 'indexOptions', 'noteOptions',
-  'formControl', 'link', 'bookmark', 'margins', 'pageSize', 'columns', 'pageNumberFormat', 'lineNumbers', 'pdfOptions',
+  'formControl', 'link', 'bookmark', 'margins', 'pageSize', 'columns', 'pageNumberFormat', 'lineNumbers', 'export', 'pdfOptions',
   'settings', 'shortcutsHelp', 'docProperties', 'manageSources', 'zoneBar', 'accessibilityCheck', 'altText'];
 
 async function windowsPass(page, lang, theme) {
@@ -500,7 +500,7 @@ export function install(page) {
         else tabButton(tab)?.click();
         await tasks();
         for (const x of [cmd.via, id].filter(Boolean)) {
-          const el = document.querySelector(`.ribbon [data-cmd="${CSS.escape(x)}"]`);
+          const el = document.querySelector(`:is(.ribbon, dialog[open]) [data-cmd="${CSS.escape(x)}"]`);
           (el?.matches('button') ? el : el?.querySelector('button'))?.click();
           await tasks();
         }
@@ -521,6 +521,11 @@ export function install(page) {
           let at = -1;
           ed.state.doc.descendants((n, p) => { if (at < 0 && n.type.name === 'contentControl') at = p; });
           window.dispatchEvent(new CustomEvent('odf-form-control-dialog', { detail: { pos: at } }));
+        } else if (w === 'pdfOptions') {
+          // Export with PDF chosen goes on to the PDF options.
+          await S.runCmd(w);
+          document.querySelector('dialog[open] [data-export]')?.click();
+          await tasks();
         } else await S.runCmd(w);
         await frames();
         const win = S.windows().find((e) => !before.has(e));

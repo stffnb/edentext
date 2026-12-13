@@ -41,7 +41,7 @@ export async function checkRasterPdf({ page: tab, check }) {
   await settle(tab, true);
   await tab.evaluate(() => { window.__pdfBytes = null; window.__edentextPdfSink = (buf) => { window.__pdfBytes = new Uint8Array(buf); }; });
   await tab.click('.ribbon-tab-file');
-  await tab.click('[data-cmd="pdfOptions"]');
+  await tab.click('[data-cmd="export"]'); await tab.click('dialog[open] [data-format="pdf"]'); await tab.click('dialog[open] [data-export]');
   await tab.check('dialog[open] input[name="pdf-kind"][value="raster"]');
   await tab.click('dialog[open] [data-pdf-export-go]');
   await tab.waitForFunction(() => window.__pdfBytes, null, { timeout: 60_000 });

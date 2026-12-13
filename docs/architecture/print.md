@@ -10,7 +10,7 @@ picks the printer, copies and duplex. Nothing is printed without that second ste
 The raster print copies the editor's own pages, so page numbers in the preview, in a range
 and on paper are the same pages. The vector print (`printPdf`) lets the engine paginate
 again: a range there would count the engine's pages, and its dialog asks for them itself.
-So the preview's options feed the raster print only; File ▸ Export as PDF keeps both kinds,
+So the preview's options feed the raster print only; File ▸ Export… ▸ PDF keeps both kinds,
 and the desktop app's direct vector PDF (`desktopPrintToPdf`) is untouched by the preview.
 
 ## Options

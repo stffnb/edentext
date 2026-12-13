@@ -73,6 +73,7 @@ try {
   // Save on a document with no file behind it settles the format first: the download
   // route cannot read one back from the browser's own dialog.
   await page.evaluate(() => { window.showSaveFilePicker = undefined; });
+  await page.fill('.doc-name-input', 'Export Probe');
   await page.click('.tiptap');
   await page.keyboard.type('Format first');
   check(await holdsOn(), 'a document that was never saved warns before the tab closes');
@@ -81,9 +82,37 @@ try {
     page.waitForEvent('download', { timeout: 30_000 }),
     page.locator('dialog[open] [data-format="docx"]').click().then(() => page.locator('dialog[open] [data-save]').click()),
   ]);
-  check(firstSave.suggestedFilename().endsWith('.docx'),
+  check(firstSave.suggestedFilename() === 'Export Probe.docx',
     `Ctrl+S on an unsaved document asks for the format (${firstSave.suggestedFilename()})`);
   check(!(await holdsOn()), 'the saved document lets the tab close again');
+
+  // File ▸ Export…: one dialog, the name first (a download never reports it), then the format;
+  // PDF goes on to its options and takes the name along.
+  const openExport = async () => { await page.click('.ribbon-tab-file'); await page.click('[data-cmd="export"]'); await page.waitForSelector('dialog.export-format[open]'); };
+  await openExport();
+  const exportForm = await page.evaluate(() => ({
+    name: document.querySelector('dialog[open] .name-input')?.value,
+    formats: [...document.querySelectorAll('dialog[open] [data-format]')].map((e) => e.dataset.format),
+  }));
+  await page.click('dialog[open] [data-format="md"]');
+  await page.fill('dialog[open] .name-input', 'Notes R84');
+  const [mdFile] = await Promise.all([page.waitForEvent('download', { timeout: 30_000 }), page.click('dialog[open] [data-export]')]);
+  const mdText = await readFile(await mdFile.path(), 'utf8');
+  check(exportForm.name === 'Export Probe' && exportForm.formats.slice(0, 4).join() === 'pdf,txt,md,html'
+    && mdFile.suggestedFilename() === 'Notes R84.md' && mdText.includes('Format first'),
+    `File ▸ Export… names the file first and exports the picked format (${JSON.stringify(exportForm)}, ${mdFile.suggestedFilename()}, ${JSON.stringify(mdText.slice(0, 30))})`);
+  await openExport();
+  await page.click('dialog[open] [data-format="pdf"]');
+  await page.fill('dialog[open] .name-input', 'Paper R84');
+  await page.click('dialog[open] [data-export]');
+  const toPdfOptions = await page.waitForSelector('dialog[open] [data-pdf-export-go]', { timeout: 5_000 }).then(() => true, () => false);
+  await page.evaluate(() => { window.__pdfBytes = null; window.__edentextPdfSink = (buf) => { window.__pdfBytes = Array.from(new Uint8Array(buf)); }; });
+  await page.check('dialog[open] input[name="pdf-kind"][value="raster"]');
+  await page.click('dialog[open] [data-pdf-export-go]');
+  await page.waitForFunction(() => window.__pdfBytes, null, { timeout: 60_000 });
+  const pdfLatin = Buffer.from(await page.evaluate(() => { const b = window.__pdfBytes; delete window.__edentextPdfSink; return b; })).toString('latin1');
+  const titleHex = `FEFF${[...'Paper R84'].map((c) => c.charCodeAt(0).toString(16).padStart(4, '0').toUpperCase()).join('')}`;
+  check(toPdfOptions && pdfLatin.includes(`/Title <${titleHex}>`), `Export as PDF goes on to the PDF options and the PDF takes the name (${toPdfOptions})`);
 
   // A multi-page corpus document, through the file input (no picker in headless).
   await page.setInputFiles('input.file-input[accept*=".odt"]', join(ROOT, 'tests/corpus/05-breaks.odt'));
@@ -819,7 +848,7 @@ try {
       `emphasis marks are drawn by a span per character, not by the engine (${em.marks.join(' ')}, ${em.drawn}, native ${em.native})`);
     // The vector print draws the same spans, in the same spacing model, so its lines are the editor's.
     await page.evaluate(() => { window.__printHtml = null; window.__edentextPrintSink = (html) => { window.__printHtml = html; }; });
-    await page.click('.ribbon-tab-file'); await page.click('[data-cmd="pdfOptions"]');
+    await page.click('.ribbon-tab-file'); await page.click('[data-cmd="export"]'); await page.click('dialog[open] [data-format="pdf"]'); await page.click('dialog[open] [data-export]');
     await page.check('dialog[open] input[name="pdf-kind"][value="vector"]'); await page.click('dialog[open] [data-pdf-export-go]');
     await page.waitForFunction(() => window.__printHtml, null, { timeout: 60_000 });
     const printPage = await browser.newPage();

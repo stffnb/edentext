@@ -63,7 +63,7 @@ function navDocx() {
 async function exportPdf(page, range) {
   await page.evaluate(() => { window.__pdfBytes = null; window.__edentextPdfSink = (buf) => { window.__pdfBytes = Array.from(new Uint8Array(buf)); }; });
   await page.click('.ribbon-tab-file');
-  await page.click('[data-cmd="pdfOptions"]');
+  await page.click('[data-cmd="export"]'); await page.click('dialog[open] [data-format="pdf"]'); await page.click('dialog[open] [data-export]');
   await page.check('input[name="pdf-kind"][value="raster"]');
   if (range === null) await page.check('input[name="pdf-pages"][value="all"]');
   else await page.fill('[data-pdf-range]', range);

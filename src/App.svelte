@@ -153,6 +153,7 @@
   import StyleManagerDialog from './lib/components/StyleManagerDialog.svelte';
   import NoteOptionsDialog from './lib/components/NoteOptionsDialog.svelte';
   import SaveFormatDialog from './lib/components/SaveFormatDialog.svelte';
+  import ExportDialog, { type ExportKind } from './lib/components/ExportDialog.svelte';
   import UnsavedDialog, { askUnsaved } from './lib/components/UnsavedDialog.svelte';
   import { t, locale, setLocale, uiRtl } from './lib/i18n/i18n.svelte';
   import { isLocale } from './lib/i18n/config';
@@ -420,6 +421,9 @@
   // The conditional text being edited (its position and fields), null for a new one.
   let conditionalEdit: { pos: number; editor: Editor; fields: { condition: string; then: string; else: string } } | null = $state(null);
   let pdfDialogOpen = $state(false);
+  let exportOpen = $state(false);
+  // The name File ▸ Export… gave a PDF, used once its options are confirmed.
+  let pdfExportName: string | null = null;
   let browserDocsOpen = $state(false);
   let versionsOpen = $state(false);
   let settingsOpen = $state(false);
@@ -908,7 +912,7 @@
     themeOpen = false;
     if (c.direct) return runShortcut(c.id as ShortcutId);
     const { category, via } = islandPlace(c);
-    if (c.tab === null && !findCommand(c.id)) exportMenuOpen = true;
+    if (c.tab === null && !findCommand(via ?? c.id)) exportMenuOpen = true;
     else if (!findCommand(via ?? c.id) && category) {
       toolbarExpanded = true;
       saveToolbarExpanded(true);
@@ -2307,9 +2311,24 @@
     exportMenuOpen = false;
   }
 
+  // File ▸ Export…: the name and format are settled first, a PDF then asks for its options.
+  function openExport() {
+    if (!editor) return;
+    exportMenuOpen = false;
+    exportOpen = true;
+  }
+  function pickExport(kind: ExportKind, name: string) {
+    if (kind !== 'pdf') return void handleExportText(kind, name);
+    pdfExportName = name;
+    pdfDialogOpen = true;
+  }
+  // The base of an exported file's name: the one typed in Export, else the document's.
+  const exportBase = (json: TiptapNode, typed?: string | null) =>
+    (typed ? sanitizeNameForFile(typed) : '') || stripOdtExtension(suggestedFilename(json));
+
   // Plain text, Markdown, one HTML file, RTF or an EPUB book: a copy of the document in that
   // format, never the file it is bound to, as the editor cannot read its formatting back.
-  async function handleExportText(kind: 'txt' | 'md' | 'html' | 'rtf' | 'epub') {
+  async function handleExportText(kind: Exclude<ExportKind, 'pdf'>, typedName?: string) {
     if (!editor) return;
     exportMenuOpen = false;
     try {
@@ -2331,7 +2350,7 @@
         bytes = new TextEncoder().encode(kind === 'txt' ? textFile(doc.content) : kind === 'md' ? markdown(doc.content)
           : htmlDocument(doc, pageLook(editor.view.dom as HTMLElement), meta));
       }
-      await saveDocument(bytes, `${stripOdtExtension(suggestedFilename(json))}.${kind}`, kind);
+      await saveDocument(bytes, `${exportBase(json, typedName)}.${kind}`, kind);
     } catch (err) {
       if ((err as DOMException)?.name === 'AbortError') return;
       console.error('[export] Failed:', err);
@@ -2346,12 +2365,14 @@
   }
 
   function exportPdfAs(choice: PdfChoice) {
-    if (choice.kind === 'vector') void handlePrintPdf(choice.bookmarks);
-    else void rasterPdf(false, choice);
+    const name = pdfExportName;
+    pdfExportName = null;
+    if (choice.kind === 'vector') void handlePrintPdf(choice.bookmarks, name);
+    else void rasterPdf(false, choice, name);
   }
 
   // `toBytes` hands the PDF to an embedding host, which hears of a failure itself.
-  async function rasterPdf(toBytes: boolean, choice?: PdfChoice): Promise<ArrayBuffer | undefined> {
+  async function rasterPdf(toBytes: boolean, choice?: PdfChoice, name?: string | null): Promise<ArrayBuffer | undefined> {
     if (!editor || pdfBusy) {
       if (toBytes) throw new Error('busy');
       return;
@@ -2376,7 +2397,7 @@
         toBytes,
         source: editor!.view.dom as HTMLElement,
         json,
-        fileName: suggestedFilename(json),
+        fileName: `${exportBase(json, name)}.pdf`,
         orientation: layout.pageOrientation,
         pageFormat: layout.pageFormat,
         numPages,
@@ -2711,7 +2732,7 @@
 
   // Vector PDF via the browser's print dialog: crisp, tiny, fonts embedded. Tables
   // break natively; header/footer become CSS @page boxes (basic text + page numbers).
-  async function handlePrintPdf(bookmarks = true) {
+  async function handlePrintPdf(bookmarks = true, name?: string | null) {
     if (!editor) return;
     exportMenuOpen = false;
     try {
@@ -2719,7 +2740,7 @@
       json = await picturesHere(json);
       await printPdf({
         json,
-        fileName: suggestedFilename(json),
+        fileName: `${exportBase(json, name)}.pdf`,
         margins: layout.pageMargins,
         orientation: layout.pageOrientation,
         pageFormat: layout.pageFormat,
@@ -3012,8 +3033,7 @@
       recentFiles={menuRecentFiles}
       onOpenRecent={(id) => { const f = recentFiles.find((r) => r.id === id); if (f) void handleOpenRecent(f); }}
       onForgetRecent={handleForgetRecent}
-      onExportText={handleExportText}
-      onPdfOptions={() => (pdfDialogOpen = true)}
+      onExport={openExport}
       onPrint={handlePrint}
       onAbout={() => (aboutOpen = true)}
       onSettings={() => (settingsOpen = true)}
@@ -3141,26 +3161,9 @@
                 <span>{t().ribbon.saveAs}</span>
               </button>
               {/if}
-              <button class="theme-option" data-cmd="pdfOptions" onclick={() => { exportMenuOpen = false; pdfDialogOpen = true; }} disabled={!editor || pdfBusy} role="menuitem">
-                <span>{t().app.pdfOptions}</span>
+              <button class="theme-option" data-cmd="export" onclick={openExport} disabled={!editor || pdfBusy} role="menuitem">
+                <span>{t().app.exportMenu}</span>
               </button>
-              <button class="theme-option" data-cmd="exportText" onclick={() => handleExportText('txt')} role="menuitem">
-                <span>{t().app.exportText}</span>
-              </button>
-              <button class="theme-option" data-cmd="exportMarkdown" onclick={() => handleExportText('md')} role="menuitem">
-                <span>{t().app.exportMarkdown}</span>
-              </button>
-              <button class="theme-option" data-cmd="exportHtml" onclick={() => handleExportText('html')} role="menuitem">
-                <span>{t().app.exportHtml}</span>
-              </button>
-              {#if featureOn('exportFormats')}
-              <button class="theme-option" data-cmd="exportRtf" onclick={() => handleExportText('rtf')} role="menuitem">
-                <span>{t().app.exportRtf}</span>
-              </button>
-              <button class="theme-option" data-cmd="exportEpub" onclick={() => handleExportText('epub')} role="menuitem">
-                <span>{t().app.exportEpub}</span>
-              </button>
-              {/if}
               {#if !volatile}
                 <button class="theme-option" data-cmd="browserDocuments" onclick={() => { exportMenuOpen = false; browserDocsOpen = true; }} role="menuitem">
                   <span>{t().browserDocs.title}</span>
@@ -3624,6 +3627,7 @@
   />
   <ResumeCard show={!focusMode && !volatile && tick >= 0 && !!editor && !isDocNonEmpty()} onShowAll={() => (browserDocsOpen = true)} />
   <PromptDialog />
+  <ExportDialog bind:open={exportOpen} name={documentName.trim() || (namePlaceholder === t().app.untitled ? '' : namePlaceholder)} placeholder={namePlaceholder} onPick={pickExport} />
   <PdfExportDialog bind:open={pdfDialogOpen} {numPages} {currentPage} desktop={!!desktopPrintToPdf} onExport={exportPdfAs}
     pageCount={viewMode === 'print' && !showFormattingMarks ? undefined : () => withPrintLayout(async () => numPages)} />
   <PrintPreviewDialog bind:this={printDialog} bind:open={printOpen} {editor} {tick} pages={pageBoxes} {currentPage} busy={pdfBusy}

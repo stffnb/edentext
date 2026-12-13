@@ -97,7 +97,7 @@
     onSelectTheme,
     pdfBusy = false,
     hasPassword = false,
-    onNew, onNewFromTemplate, onOpen, onSave, onSaveAs, onRename, onPdfOptions, onExportText, onPrint, onAbout, onSettings, onDocProperties, onCollab, onBrowserDocuments, onVersionHistory, onProtect, onAutoCorrect, onAutoText, onInsertFile, onNewComment, onReviewSettings,
+    onNew, onNewFromTemplate, onOpen, onSave, onSaveAs, onRename, onExport, onPrint, onAbout, onSettings, onDocProperties, onCollab, onBrowserDocuments, onVersionHistory, onProtect, onAutoCorrect, onAutoText, onInsertFile, onNewComment, onReviewSettings,
     navigatorOpen = false, onToggleNavigator,
     aiOpen = false, onToggleAi,
     recentFiles = [], onOpenRecent, onForgetRecent,
@@ -157,8 +157,7 @@
     recentFiles?: { id: string; name: string }[];
     onOpenRecent?: (id: string) => void;
     onForgetRecent?: () => void;
-    onExportText?: (kind: 'txt' | 'md' | 'html' | 'rtf' | 'epub') => void;
-    onPdfOptions?: () => void;
+    onExport?: () => void;
     onPrint?: () => void;
     onAbout?: () => void;
     onSettings?: () => void;
@@ -236,7 +235,8 @@
     ...styleCommands(visibleStyles(styleSheet(), showAllStyles()).map((s) => s.name)),
   ], shown, { ai: aiEnabled(), volatile, embedded, dictation: dictationAvailable(), collab: !!onCollab, templates: templateOffer() }));
 
-  const act = (id: string) => actOnCommand(document.querySelector(`.ribbon [data-cmd="${CSS.escape(id)}"]`));
+  // A control in a dialog the File menu opened (Export's formats) counts as the ribbon's.
+  const act = (id: string) => actOnCommand(document.querySelector(`:is(.ribbon, dialog[open]) [data-cmd="${CSS.escape(id)}"]`));
 
   async function runCommand(c: RibbonCommand) {
     closeMenu();
@@ -340,26 +340,9 @@
           </button>
           {/if}
           <hr />
-          <button data-cmd="pdfOptions" onclick={() => run(onPdfOptions)} disabled={!editor || pdfBusy}>
-            <Icon name="export" size={16} />{t().app.pdfOptions}
+          <button data-cmd="export" onclick={() => run(onExport)} disabled={!editor || pdfBusy}>
+            <Icon name="export" size={16} />{t().app.exportMenu}
           </button>
-          <button data-cmd="exportText" onclick={() => run(() => onExportText?.('txt'))} disabled={!editor}>
-            <Icon name="export" size={16} />{t().app.exportText}
-          </button>
-          <button data-cmd="exportMarkdown" onclick={() => run(() => onExportText?.('md'))} disabled={!editor}>
-            <Icon name="export" size={16} />{t().app.exportMarkdown}
-          </button>
-          <button data-cmd="exportHtml" onclick={() => run(() => onExportText?.('html'))} disabled={!editor}>
-            <Icon name="export" size={16} />{t().app.exportHtml}
-          </button>
-          {#if featureOn('exportFormats')}
-          <button data-cmd="exportRtf" onclick={() => run(() => onExportText?.('rtf'))} disabled={!editor}>
-            <Icon name="export" size={16} />{t().app.exportRtf}
-          </button>
-          <button data-cmd="exportEpub" onclick={() => run(() => onExportText?.('epub'))} disabled={!editor}>
-            <Icon name="export" size={16} />{t().app.exportEpub}
-          </button>
-          {/if}
           {#if recentFiles.length}
             <hr />
             {#each recentFiles as f (f.id)}

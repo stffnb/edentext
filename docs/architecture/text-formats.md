@@ -92,8 +92,9 @@ character styles by name, table borders and row heights are not read.
 
 ## Exporting (`export/textExport.ts`)
 
-File ▸ Save/Export and the command search offer `.txt`, `.md`, `.html`, `.rtf` and `.epub`
-(`handleExportText`). The document is exported with every recorded change accepted
+File ▸ Export… (`ExportDialog.svelte`, both chromes) asks for the file name first, as a download
+never reports one, then offers PDF, `.txt`, `.md`, `.html`, `.rtf` and `.epub` (`handleExportText`);
+PDF goes on to its options with that name. The document is exported with every recorded change accepted
 (`settledDoc`), pictures waited for as for any save; the file is a copy, never bound.
 
 - **Plain text** (`plainText`): a line per paragraph; a list item led by its marker (the

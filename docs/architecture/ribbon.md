@@ -169,7 +169,8 @@ A control whose command the selection refuses is disabled by its `can()`, never 
 A menu entry names its opener in `via`: the opener is clicked first, then the entry. A text field or
 select is focused instead of clicked, and a colour split opens its palette through the chevron. The
 gallery's paragraph styles join the index at run time as `style-<name>`. A command shared by the
-picture and shape tabs lists both and runs in whichever is shown.
+picture and shape tabs lists both and runs in whichever is shown. Export's formats (`pdfOptions`, …)
+have `via: 'export'`: the dialog opens with the hit's format picked (`dialog[open]` counts as ribbon).
 
 Matching folds case and diacritics and ranks a label prefix over a word start over a substring. The
 English label always matches too, so "table" works under every UI language. An empty query lists the
