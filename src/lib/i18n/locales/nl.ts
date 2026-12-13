@@ -2493,7 +2493,6 @@ const nl: Messages = {
     dropHint: 'Zet hier een document neer om het te openen, of een afbeelding op de pagina om die in te voegen.',
     dropPictureOnPage: 'Zet de afbeelding op de pagina neer om die daar in te voegen.',
     dropRefused: 'Dit bestand kan hier niet worden geopend. Zet een document (.odt, .docx, tekst, Markdown of HTML) of een afbeelding neer.',
-    dropRefusedPackages: 'Dit bestand kan hier niet worden geopend. Zet een .odt- of .docx-document of een afbeelding neer.',
     chooseFormat: 'In welke indeling opslaan?',
     saveDocument: 'Document opslaan',
     couldNotSave: 'Dit bestand kan niet worden opgeslagen.',
@@ -2599,7 +2598,6 @@ const nl: Messages = {
     unsupportedDoc: 'Dit is een Word 97–2003-document (.doc), een oude indeling die de editor niet kan openen. Open het in Word of LibreOffice, sla het op als .docx of .odt en open dat bestand hier.',
     unsupportedOffice: 'Dit is een ouder Microsoft Office-bestand en geen tekstdocument in .odt- of .docx-indeling, dus de editor kan het niet openen.',
     unsupportedPdf: 'Dit is een PDF, die de editor niet kan openen. Wilt u de tekst gebruiken, kopieer die dan uit een PDF-viewer en plak hem in een document.',
-    unsupportedText: 'De editor kan tekst-, Markdown- en HTML-bestanden nog niet openen. Kopieer de tekst en plak die in een document.',
     unsupportedFodt: 'Dit is een plat OpenDocument-bestand (.fodt), dat de editor niet kan openen. Open het in LibreOffice, sla het op als .odt en open dat bestand hier.',
   },
   mailMerge: {

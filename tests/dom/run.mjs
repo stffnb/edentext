@@ -3778,7 +3778,6 @@ try {
 
     // A file the editor does not write back (text, Markdown, RTF) opens clean like any
     // other: the next Open asks nothing until an edit, and the dot stays down.
-    await up.evaluate(() => localStorage.setItem('edentext-features', 'textFiles'));
     const openUnasked = async (name, body, marker) => {
       await up.setInputFiles('input.file-input[accept*=".odt"]', { name, mimeType: 'application/octet-stream', buffer: Buffer.from(body) });
       const wasAsked = await up.waitForSelector('dialog.unsaved-dialog[open]', { timeout: 1500 }).then(() => true, () => false);
