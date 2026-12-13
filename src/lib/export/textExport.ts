@@ -169,7 +169,10 @@ function mdBlocks(content: Fragment, indent: string, inCell = false): string[] {
   content.forEach((node) => {
     const name = node.type.name;
     // A pipe table's cell holds no heading: there it is bold.
-    if (name === 'heading' && inCell) { const text = mdInline(node).trim(); if (text) out.push(`**${text}**`); }
+    // A paragraph in the Title style heads the file as a level-one heading.
+    const title = name === 'paragraph' && node.attrs.styleName === 'Title' && mdInline(node).trim() !== '';
+    if ((name === 'heading' || title) && inCell) { const text = mdInline(node).trim(); if (text) out.push(`**${text}**`); }
+    else if (title) out.push(`${indent}# ${mdInline(node).replace(/\n/g, ' ')}`);
     else if (name === 'heading') out.push(`${indent}${'#'.repeat(Math.min(6, Number(node.attrs.level) || 1))} ${mdInline(node)}`);
     else if (node.isTextblock) {
       const text = mdInline(node);

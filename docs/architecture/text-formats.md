@@ -102,7 +102,7 @@ PDF goes on to its options with that name. The document is exported with every r
   indentation per nesting level; a table row's cells joined by tabs. Notes and pictures are
   left out, a text box's text stands in its line (`besideBox` sets it off by a space), a
   field shows its text (`leafShown`: the spec's `leafText`, else TipTap's `renderText`).
-- **Markdown** (`markdown`): headings `#`, emphasis, strike, links, `<u>`/`<sub>`/`<sup>`,
+- **Markdown** (`markdown`): headings `#` (a Title-style paragraph as `#`), emphasis, strike, links, `<u>`/`<sub>`/`<sup>`,
   `-`/`1.` lists (a sub-list right under its item's text, so the list stays tight), GitHub pipe tables (the first row is the header; a merged cell spans
   empty ones; in a cell a heading is bold, a table its rows' text), pictures as `data:`
   addresses (a text box's pictures too, beside its text), brackets and spaces in an address

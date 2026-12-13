@@ -296,6 +296,10 @@ describe('a document as its page shows it', () => {
     back.descendants((n) => { if (n.type.name === 'image') srcs.push(n.attrs.src); const l = n.marks.find((m) => m.type.name === 'link'); if (l) href = l.attrs.href; return true; });
     expect(srcs).toContain(png);
     expect(decodeURIComponent(href)).toBe('https://example.org/a_(b');
+    const titled = schema.nodeFromJSON({ type: 'doc', content: [
+      { type: 'paragraph', attrs: { styleName: 'Title' }, content: [{ type: 'text', text: 'The title' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Body' }] }] });
+    expect(markdown(titled.content)).toMatch(/^# The title\n\nBody/);
   });
 
   it('writes RTF with the named styles as LibreOffice and Word repeat them on each paragraph', () => {
