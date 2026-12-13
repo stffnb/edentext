@@ -20,8 +20,8 @@ Web, draft and outline view set `data-pageless` (and `data-view`) on `.paper`
 - **Field rounds** (`scheduleFieldRound`) do not run while pageless: an index's page numbers,
   a page-number field and a page cross-reference would read the stale grid, and their cached
   results are saved. The jobs wait; the first pass with pages runs them.
-- **`columnsFlow.ts`** cuts no section into page fragments while pageless; the cuts it made
-  stay as they are (they are joined on export either way).
+- **`columnsFlow.ts`** cuts no section into page fragments in web or outline view; the cuts it
+  made stay as they are (they are joined on export either way). Draft view cuts (below).
 - **Frames**: Picture ▸ Anchor ▸ To page is refused (`setFrameAnchor`), as there is no page to
   count from. A frame already anchored to a page keeps its last place.
 - **PDF and print** lay the pages out first (`withPrintLayout`, `App.svelte`, which also
@@ -65,10 +65,24 @@ the page's top margin as its padding, pulled up under `.paper`'s clip to show th
 reads is the one print layout has. Page-placed frames and the per-page note numbering are left
 as the last print layout placed them.
 
-**Breaks the document asks for** (page, column, section, before a top-level paragraph or heading)
+**Columns sections** are cut into page fragments as in print layout: the pass records where
+each fragment lands on its page (`draftFragmentTop`, part of its layout key, so a moved one
+dispatches), and `columnsFlow.ts` measures against that instead of the fragment's own top,
+which in draft view lacks the spacers above it. A continuation fragment then opens a page by
+the flow and gets the dotted line; the cuts are the ones print layout makes, so switching view
+changes no document.
+
+**Go to Page and the page number** read the starts and the page each opens (`draftStarts`,
+`draftPages`, so a blank page an odd or even section start inserts keeps the numbers): the
+status bar counts the caret's page from them, and Go to Page puts the caret at the page's
+start and scrolls its line (or the labelled break before it) to the window's top.
+
+**Breaks the document asks for** (page, column, section, before a top-level paragraph, heading,
+table or index, or a list or columns section whose first block carries one)
 show as the formatting marks' dotted line with its name, in the flow since no page gap gives it
 room: a widget the draft pass places before the block (`pb-draft-mark`, `draftMarks`), which
-the pass measures as a spacer, so the label's height moves no page start.
+the pass measures as a spacer, so the label's height moves no page start. It stands between
+top-level blocks only, never inside a section's columns, where it would stop the balancing.
 
 ## Outline view (`extensions/outlineView.ts`)
 
@@ -99,12 +113,11 @@ paragraph and heading to 35% while `.paper` has `data-focus-dim`. A class only: 
 
 ## Limits
 
-- The status bar's page number and Go to Page read the last page layout, not the flow; in
-  draft view the page number and count are the pass's (`draftStarts`), Go to Page still not.
-- Draft view: a columns section is not cut into page fragments (`columnsFlow.ts`), so a page
-  start inside one is where the unbroken section would have it; a break before a table or an
-  index has no labelled line.
-- The navigator's page thumbnails and the AI's page numbers (`ai/doc.ts`) keep the last layout.
+- In web and outline view the status bar's page number and Go to Page read the last page
+  layout, not the flow.
+- The navigator's page thumbnails copy the live page DOM by the page boxes, so in draft view
+  they show the flat text cut at print layout's heights. The AI's page numbers (`ai/doc.ts`)
+  keep the last layout.
 - Outline view shows headings only; there is no body-text level, no promote or demote by
   drag in the view itself (the navigator has both), and arrow keys can move the caret into a
   hidden block, which then shows while the caret is in it.
