@@ -658,6 +658,49 @@ try {
   check(fitAgain.join(' ') === fitOnce.join(' '), `a recalc keeps fitted text as it was (${fitAgain.join(' ')})`);
   await page.evaluate(() => localStorage.removeItem('edentext-header'));
 
+  // Wider than its line, a group starts a line of its own at the margin and runs past it, the
+  // text after it starting the next one; a hard break in a group fits each part to the full
+  // width (Word for Mac, probed). Per paragraph: each line's first glyph, x from the margin.
+  const fitBr = { type: 'hardBreak', marks: [{ type: 'textStyle', attrs: { fitTextWidth: 283.45, fitTextId: 9 } }] };
+  await storeDoc({ type: 'doc', content: [block(words('Vor '), fit('Gedehnter Text', 708.65, 8), words(' nach dem Lauf, weiter im Absatz.')),
+    block(words('Vor '), fit('Erste', 283.45, 9), fitBr, fit('Zweite', 283.45, 9), words(' nach.'))] });
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('.tiptap', { timeout: 15_000 });
+  await settle(page, true, 60_000);
+  const overLines = await page.evaluate(() => {
+    const tip = document.querySelector('.tiptap-host .tiptap');
+    const scale = tip.getBoundingClientRect().width / tip.offsetWidth;
+    return [...tip.querySelectorAll(':scope > p')].map((p) => {
+      const left = p.getBoundingClientRect().left + parseFloat(getComputedStyle(p).paddingLeft) * scale;
+      const r = document.createRange();
+      const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+      const lines = [];
+      for (let t = w.nextNode(); t; t = w.nextNode()) {
+        // A fitted node's width is measured whole per line: WebKit rounds each glyph's box up.
+        const spaced = t.parentElement.closest('[data-fit-id]') && t.parentElement.closest('[style*="margin-right"]');
+        const runs = new Map();
+        for (let i = 0; i < t.length; i++) {
+          r.setStart(t, i); r.setEnd(t, i + 1);
+          const b = r.getClientRects()[0];
+          if (!b) continue;
+          let line = lines.find((l) => Math.abs(l.top - b.top) < 4);
+          if (!line) lines.push(line = { top: b.top, text: '', x: Math.round((b.left - left) / scale), fit: 0 });
+          line.text += t.data[i];
+          if (t.parentElement.closest('[data-fit-id]')) runs.set(line, [runs.get(line)?.[0] ?? i, i + 1]);
+        }
+        for (const [line, [from, to]] of runs) {
+          r.setStart(t, from); r.setEnd(t, to);
+          for (const b of r.getClientRects()) line.fit += b.width / scale;
+          if (spaced && to === t.length) line.fit += parseFloat(spaced.style.marginRight);
+        }
+      }
+      return lines.map((l) => `${l.text}@${l.x}${l.fit ? `/${Math.round((l.fit * 72) / 96)}pt` : ''}`).join(' | ');
+    });
+  });
+  check(overLines.length === 2 && overLines[0] === 'Vor @0 | Gedehnter Text @0/709pt | nach dem Lauf, weiter im Absatz.@0'
+    && /^Vor Erste@0\/28[34]pt \| Zweite nach\.@0\/28[34]pt$/.test(overLines[1]),
+  `fitted text wider than its line takes one of its own, a hard break fits each part (${overLines.join(' || ')})`);
+
   // Character width (textScale) is horizontal only: a scaled run, narrower or wider, mixed
   // with plain text, in another size, under fixed spacing, wrapping over lines or in a cell,
   // keeps the line height the same text has unscaled. Each pair is [unscaled, scaled].

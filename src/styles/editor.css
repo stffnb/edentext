@@ -2335,6 +2335,9 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
    Narrower than the text, its glyphs are zoomed and stretched back to full height about the
    baseline (box top (ascent - descent) / 2 above it at line-height 0), so the line keeps its height. */
 .tiptap .fit-text { white-space: pre; }
+/* A group wider than its line overflows it: `break-word` would let Firefox and WebKit break
+   before the space after it, starting the next line with that space. */
+.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):has(.fit-text) { overflow-wrap: normal; }
 .paper .tiptap :is(td, th):has(.fit-text) { overflow-x: clip; }
 .tiptap .fit-scale {
   display: inline-block;

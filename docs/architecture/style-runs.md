@@ -121,7 +121,12 @@ Probed against Word on a test document (fitText at 3in, 2in, 1in, 0.5in and 0.25
   Word condenses the glyphs as a glyph width does, never overlapping them: the group is zoomed
   to the width (`.fit-scale`), at line height 0 with its height stretched back about the
   baseline, so the line keeps its height.
-- The group never wraps, also in a cell narrower than it: the cell clips it at its edge.
+- The group never wraps, also in a cell narrower than it: the cell clips it at its edge. In
+  body text (Word for Mac, 25cm in a 16.4cm line) it starts a line of its own at the margin
+  and runs past the right edge; the text after it starts the next line, its space hanging at
+  the end of the fitted one (its paragraph is `overflow-wrap: normal` for that). A `w:br`
+  inside a group splits it: each part is fitted to the full width, as the editor's groups end
+  at a hard break.
 - `w:vert` turns the run 90° counter-clockwise (bottom to top), CJK glyphs too, as ODF's
   `style:text-rotation-angle="90"` does. Word centres it on the line, which grows above and
   below; LibreOffice stands it on the line, so the centring is the Word layout's only.
