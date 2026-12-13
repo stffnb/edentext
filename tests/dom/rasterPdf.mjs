@@ -1,0 +1,108 @@
+// The raster PDF draws what the page shows, in every engine (export/pdf.ts): the text at its
+// margin, the page border, emphasis marks, a section's column line and the watermark at its
+// angle. Firefox once copied the page's CSP into html2canvas's frame, which then refused the
+// stylesheet: no margins, no border, no marks. The page's JPEG is read back from the PDF bytes.
+import { zipSync, strToU8 } from 'fflate';
+import { settle } from '../browser.mjs';
+
+const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"';
+const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const run = (t, rpr = '') => `<w:r>${rpr ? `<w:rPr>${rpr}</w:rPr>` : ''}<w:t xml:space="preserve">${t}</w:t></w:r>`;
+const para = (inner, ppr = '') => `<w:p>${ppr ? `<w:pPr>${ppr}</w:pPr>` : ''}${inner}</w:p>`;
+const page = '<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/>';
+const words = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. ';
+// A watermark turned 45° and half transparent, in the header as both word processors keep it.
+const mark = '<w:r><w:pict><v:shape id="PowerPlusWaterMarkObject1" type="#_x0000_t136" style="position:absolute;width:400pt;height:100pt;rotation:315;z-index:-1" fillcolor="#c00000" stroked="f"><v:fill opacity=".5"/><v:textpath style="font-family:&quot;Liberation Sans&quot;;font-size:1pt" string="DRAFT"/></v:shape></w:pict></w:r>';
+
+function rasterDocx() {
+  const body = [
+    para(run('Plain line above the marks.')),
+    para(run('Marked words here', '<w:em w:val="dot"/>')),
+    para(run(words.repeat(5)), `<w:sectPr><w:type w:val="continuous"/>${page}<w:cols w:num="2" w:sep="1" w:space="708"/></w:sectPr>`),
+    para(run('After the columns.')),
+    `<w:sectPr><w:headerReference w:type="default" r:id="h1"/><w:type w:val="continuous"/>${page}`
+      + `<w:pgBorders w:offsetFrom="page">${['top', 'left', 'bottom', 'right'].map((k) => `<w:${k} w:val="single" w:sz="24" w:space="24" w:color="0000FF"/>`).join('')}</w:pgBorders></w:sectPr>`,
+  ].join('');
+  const files = {
+    '[Content_Types].xml': '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+      + '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/h1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/></Types>',
+    '_rels/.rels': `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="word/document.xml"/></Relationships>`,
+    'word/_rels/document.xml.rels': `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="h1" Type="${REL}/header" Target="h1.xml"/></Relationships>`,
+    'word/document.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${W}><w:body>${body}</w:body></w:document>`,
+    'word/h1.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr ${W}>${para(run('Raster header') + mark)}</w:hdr>`,
+  };
+  return Buffer.from(zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)]))));
+}
+
+export async function checkRasterPdf({ page: tab, check }) {
+  await tab.setInputFiles('input.file-input[accept*=".odt"]',
+    { name: 'raster.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: rasterDocx() });
+  await tab.waitForFunction(() => document.querySelector('.tiptap')?.textContent.includes('After the columns'), null, { timeout: 30_000 });
+  await settle(tab, true);
+  await tab.evaluate(() => { window.__pdfBytes = null; window.__edentextPdfSink = (buf) => { window.__pdfBytes = new Uint8Array(buf); }; });
+  await tab.click('.ribbon-tab-file');
+  await tab.click('[data-cmd="pdfOptions"]');
+  await tab.check('dialog[open] input[name="pdf-kind"][value="raster"]');
+  await tab.click('dialog[open] [data-pdf-export-go]');
+  await tab.waitForFunction(() => window.__pdfBytes, null, { timeout: 60_000 });
+  const got = await tab.evaluate(async () => {
+    delete window.__edentextPdfSink;
+    // The first page's JPEG, as jsPDF writes it: a DCTDecode stream.
+    const bytes = window.__pdfBytes;
+    const text = Array.from(bytes, (b) => String.fromCharCode(b)).join('');
+    const at = text.indexOf('/DCTDecode');
+    const start = text.indexOf('stream', at) + 'stream'.length + (text[text.indexOf('stream', at) + 6] === '\r' ? 2 : 1);
+    const img = await createImageBitmap(new Blob([bytes.slice(start, text.indexOf('endstream', start))], { type: 'image/jpeg' }));
+    const cv = document.createElement('canvas');
+    cv.width = img.width; cv.height = img.height;
+    const ctx = cv.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    const px = ctx.getImageData(0, 0, img.width, img.height).data;
+    const at2 = (x, y) => { const i = (Math.round(y) * img.width + Math.round(x)) * 4; return [px[i], px[i + 1], px[i + 2]]; };
+    const ink = ([r, g, b]) => r < 110 && g < 110 && b < 110;
+    const blue = ([r, g, b]) => b > 150 && r < 90 && g < 90;
+    const red = ([r, g, b]) => r > 150 && g < 190 && b < 190 && r - g > 50;
+    // Editor geometry in page px, scaled to the image.
+    const paper = document.querySelector('.paper');
+    const zoom = paper.getBoundingClientRect().width / paper.offsetWidth;
+    const k = img.width / paper.offsetWidth;
+    const base = paper.getBoundingClientRect();
+    const box = (r) => ({ left: (r.left - base.left) / zoom * k, right: (r.right - base.left) / zoom * k, top: (r.top - base.top) / zoom * k, bottom: (r.bottom - base.top) / zoom * k });
+    const count = (x0, x1, y0, y1, test) => { let n = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (test(at2(x, y))) n++; return n; };
+    const ps = [...document.querySelectorAll('.tiptap-host .tiptap p')];
+    const marked = ps.find((p) => p.textContent.startsWith('Marked'));
+    const r = document.createRange();
+    r.selectNodeContents(marked.querySelector('.em-ch') ?? marked);
+    const glyphs = box(r.getClientRects()[0]);
+    const line = box(marked.getBoundingClientRect());
+    const body = box(ps[0].getBoundingClientRect());
+    const margin = body.left;
+    // Ink left of the margin on the body's lines: the text drawn from the page edge.
+    const outside = count(Math.round(margin * 0.25), Math.round(margin - 4), Math.round(body.top), Math.round(line.bottom), ink);
+    const inside = count(Math.round(margin), Math.round(margin + 200 * k), Math.round(body.top), Math.round(body.bottom), ink);
+    // The marks sit above the glyphs, in the room the marks grow the line by.
+    const dots = count(Math.round(glyphs.left), Math.round(line.right), Math.round(line.top + 1), Math.round(glyphs.top - 1), ink);
+    // The page border runs down the left edge, outside the margin.
+    let border = 0;
+    for (let x = 0; x < margin; x++) border = Math.max(border, count(x, x + 1, 0, img.height, blue) / img.height);
+    // The column line: a vertical run of ink in the middle of the section's gap.
+    const sec = document.querySelector('.tiptap-host .tiptap .columns-node');
+    const sb = box(sec.getBoundingClientRect());
+    const mid = (sb.left + sb.right) / 2;
+    let rule = 0;
+    for (let x = Math.round(mid - 6 * k); x < mid + 6 * k; x++) rule = Math.max(rule, count(x, x + 1, Math.round(sb.top), Math.round(sb.bottom), ink) / (sb.bottom - sb.top));
+    // The watermark at 45°: its red is spread over a square, not a band twice as turned.
+    const reds = [];
+    for (let y = 0; y < img.height; y += 4) for (let x = 0; x < img.width; x += 4) if (red(at2(x, y))) reds.push([x, y]);
+    const span = (i) => Math.max(...reds.map((p) => p[i])) - Math.min(...reds.map((p) => p[i]));
+    const strength = reds.length ? Math.min(...reds.map(([x, y]) => at2(x, y)[1])) : 255;
+    return { size: `${img.width}x${img.height}`, outside, inside, dots, border: Math.round(border * 100), rule: Math.round(rule * 100),
+      mark: reds.length ? Math.round((span(0) / span(1)) * 100) / 100 : 0, strength };
+  });
+  await tab.evaluate(() => { window.__pdfBytes = null; });
+  check(got.inside > 50 && got.outside === 0 && got.border > 60 && got.dots > 20,
+    `the raster PDF keeps the margins, the page border and the emphasis marks (${JSON.stringify(got)})`);
+  // Red over white at half strength keeps its green channel near 128 (#c00000), at a quarter near 191.
+  check(got.rule > 60 && got.mark > 0.6 && got.mark < 1.6 && got.strength < 160,
+    `the raster PDF draws the column line and the watermark at its angle and strength (${JSON.stringify(got)})`);
+}

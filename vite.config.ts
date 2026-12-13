@@ -92,11 +92,26 @@ function contentSecurityPolicy(): Plugin {
   };
 }
 
+// html2canvas 1.4.1 sorts a stacking context's negative z-indexes one place too low (its
+// positive ones are right), so the page sheets at -200 covered the page border at -1 in the
+// raster PDF. The fix is the positive branch's; the build fails if the code changes.
+function html2canvasNegativeZ(): Plugin {
+  const bad = /if \(order_1 > current\.element\.container\.styles\.zIndex\.order\) \{\s*index_1 = i;/;
+  return {
+    name: 'html2canvas-negative-z',
+    transform(code, id) {
+      if (!/[\\/]node_modules[\\/]html2canvas[\\/]/.test(id) || !code.includes('negativeZIndex.splice')) return null;
+      if (!bad.test(code)) throw new Error('html2canvas: the negative z-index sort to patch is gone');
+      return { code: code.replace(bad, 'if (order_1 >= current.element.container.styles.zIndex.order) {\nindex_1 = i + 1;'), map: null };
+    },
+  };
+}
+
 export default defineConfig({
   // Relative asset URLs, so the same build works at the domain root and under a
   // subpath (GitHub Pages project site). sw.js and the manifest are relative too.
   base: './',
-  plugins: [svelte(), goatcounter(), localeChunks(), contentSecurityPolicy()],
+  plugins: [svelte(), goatcounter(), localeChunks(), contentSecurityPolicy(), html2canvasNegativeZ()],
   // The browsers the bundle promises to parse in; the CI browser matrix runs the
   // engines behind them (docs/headless-testing.md).
   build: { target: 'baseline-widely-available' },
@@ -110,11 +125,14 @@ export default defineConfig({
     alias: {
       'hunspell-asm': 'hunspell-asm/dist/cjs/index.js',
       'emscripten-wasm-loader': 'emscripten-wasm-loader/dist/cjs/index.js',
+      // Its ES build: unbundled in the dev server (html2canvasNegativeZ), the browser field's UMD has no default export.
+      html2canvas: 'html2canvas/dist/html2canvas.esm.js',
     },
   },
   // harper.js/binary resolves its wasm through new URL('…', import.meta.url); the
   // dep optimizer rewrites that and loses the asset.
-  optimizeDeps: { exclude: ['harper.js'] },
+  // html2canvas stays out of it so html2canvasNegativeZ patches it in the dev server too.
+  optimizeDeps: { exclude: ['harper.js', 'html2canvas'] },
   // A test leg's dev server bundles its deps into a cache of its own: another server or a
   // vitest run re-optimizing the shared one reloads the leg's pages mid-run.
   ...(process.env.EDENTEXT_VITE_CACHE ? { cacheDir: process.env.EDENTEXT_VITE_CACHE } : {}),

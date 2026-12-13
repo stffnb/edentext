@@ -307,6 +307,67 @@ function materializeOutlineLabels(root: HTMLElement): void {
   }
 }
 
+// html2canvas draws no column-rule, so a section's line between its columns becomes a
+// gradient strip in its background, between each two columns holding something, as tall as
+// the columns (the rule's own extent). Every box is read before the first one changes.
+function materializeColumnRules(root: HTMLElement): void {
+  const rules = Array.from(root.querySelectorAll<HTMLElement>('.tiptap .columns-node')).flatMap((sec) => {
+    const cs = getComputedStyle(sec);
+    const n = parseInt(cs.columnCount, 10), width = parseFloat(cs.columnRuleWidth);
+    if (!(n > 1) || cs.columnRuleStyle === 'none' || !(width > 0)) return [];
+    const r = sec.getBoundingClientRect();
+    const left = r.left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft);
+    const top = parseFloat(cs.paddingTop);
+    const inner = sec.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const height = sec.clientHeight - top - parseFloat(cs.paddingBottom);
+    const gap = parseFloat(cs.columnGap) || 0;
+    const col = (inner - (n - 1) * gap) / n;
+    // The last column holding a line: a block's own rects are one per column in some engines only.
+    const range = document.createRange();
+    range.selectNodeContents(sec);
+    let used = 0;
+    for (const cr of Array.from(range.getClientRects())) {
+      if (cr.width > 0 && cr.height > 0) used = Math.max(used, Math.min(n - 1, Math.floor((cr.left - left + gap / 2) / (col + gap))));
+    }
+    if (!used || !(height > 0)) return [];
+    const xs = Array.from({ length: used }, (_, i) => parseFloat(cs.paddingLeft) + (i + 1) * col + (i + 0.5) * gap - width / 2);
+    const own = cs.backgroundImage === 'none' ? null : [cs.backgroundImage, cs.backgroundPosition, cs.backgroundSize, cs.backgroundRepeat];
+    const line = `linear-gradient(${cs.columnRuleColor}, ${cs.columnRuleColor})`;
+    return [{ sec, own, layers: [xs.map(() => line), xs.map((x) => `${x}px ${top}px`), xs.map(() => `${width}px ${height}px`), xs.map(() => 'no-repeat')] }];
+  });
+  for (const { sec, own, layers } of rules) {
+    (['backgroundImage', 'backgroundPosition', 'backgroundSize', 'backgroundRepeat'] as const)
+      .forEach((prop, i) => { sec.style[prop] = [...layers[i], ...(own ? [own[i]] : [])].join(', '); });
+  }
+}
+
+// html2canvas draws an <svg> as a picture of its own markup, computed style included, in its
+// turned bounding box, and then applies its turn and opacity once more: the watermark came out
+// at twice its angle and half its strength. An HTML wrapper takes both, which it applies once.
+function unturnSvgs(root: HTMLElement): void {
+  const turned = Array.from(root.querySelectorAll<SVGSVGElement>('svg')).flatMap((svg) => {
+    if (svg.parentElement?.closest('svg')) return [];
+    const cs = getComputedStyle(svg);
+    const turn = cs.transform && cs.transform !== 'none';
+    return turn || parseFloat(cs.opacity) < 1
+      ? [{ svg, css: `transform:${cs.transform}; transform-origin:${cs.transformOrigin}; opacity:${cs.opacity}; vertical-align:${cs.verticalAlign}` }] : [];
+  });
+  for (const { svg, css } of turned) {
+    const wrap = document.createElement('span');
+    wrap.style.cssText = `display:inline-block; ${css}`;
+    svg.replaceWith(wrap);
+    wrap.appendChild(svg);
+    svg.style.transform = 'none';
+    svg.style.opacity = '1';
+    svg.style.display = 'block';
+  }
+}
+
+// html2canvas copies the page into an about:blank frame, which inherits the page's policy
+// anyway; a copied CSP <meta> there makes Firefox take 'self' as about:blank's own origin and
+// refuse the app's stylesheet, so the copy would come out unstyled.
+const policyMeta = (el: Element) => el instanceof HTMLMetaElement && el.httpEquiv.toLowerCase() === 'content-security-policy';
+
 // Device px a strip of pages may be tall: one canvas for a whole long document exceeds
 // every engine's limit and comes out blank (Firefox caps a side at 32767).
 const STRIP_PX = 32000;
@@ -338,6 +399,8 @@ export async function renderPages(opts: PdfOptions, scale = 2): Promise<{
     await document.fonts.ready;
     materializeListMarkers(clone);
     materializeOutlineLabels(clone);
+    materializeColumnRules(clone);
+    unturnSvgs(clone);
     // html2canvas draws no CSS filter: a picture's colour mode and levels go into its pixels.
     await Promise.all(Array.from(clone.querySelectorAll<HTMLImageElement>('.image-node img'))
       .filter((img) => img.style.filter && img.style.filter !== 'none').map((img) => bakeFilter(img, img.style.filter)));
@@ -383,7 +446,7 @@ export async function renderPages(opts: PdfOptions, scale = 2): Promise<{
         windowWidth: paperW,
         logging: false,
         // Only the strip: the live editor and the full copy would be cloned for nothing.
-        ignoreElements: (el) => !(strip.contains(el) || el.contains(strip) || document.head.contains(el)),
+        ignoreElements: (el) => policyMeta(el) || !(strip.contains(el) || el.contains(strip) || document.head.contains(el)),
       });
       for (const i of want.slice(at, end)) {
         images.push(encoder.crop(canvas, { ...boxes[i], top: boxes[i].top - top }, scale).then((b) => {
@@ -535,6 +598,7 @@ async function renderCommentPages(
     const html2canvas = (await import('html2canvas')).default;
     const canvas = await html2canvas(holder, {
       scale, backgroundColor: '#ffffff', width: contentW, height: total, windowWidth: contentW, logging: false,
+      ignoreElements: policyMeta,
     });
     const all = collectRuns(holder);
     const images: string[] = [];

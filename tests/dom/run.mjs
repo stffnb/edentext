@@ -16,6 +16,7 @@ import { objectsUi, blockSelectUi } from './objectsUi.mjs';
 import { clipboardUi } from './clipboardUi.mjs';
 import { quickPartsUi } from './quickPartsUi.mjs';
 import { sweepValues } from './values.mjs';
+import { checkRasterPdf } from './rasterPdf.mjs';
 
 const PORT = +(process.env.DOM_PORT ?? 4185);
 const { check, failures } = checker();
@@ -4209,6 +4210,13 @@ try {
       `the alt text pane takes the keys, writes on Escape and gives them back, one undo takes it back, and a deleted picture's text lands on no other (${JSON.stringify({ focused, written, back, undone, left })})`);
     await ap.close();
   }
+
+  // The raster PDF draws margins, page border, emphasis marks, column line and watermark (rasterPdf.mjs).
+  await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
+  await page.evaluate(() => localStorage.clear());
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('.tiptap');
+  await checkRasterPdf({ page, check });
 
   // Web, draft and outline view keep the document, the caret and the pages (views.mjs).
   await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
