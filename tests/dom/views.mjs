@@ -231,6 +231,45 @@ export async function checkDraftBreaks({ page, check, docs = ['tests/corpus/21-s
   }
   check(total > 0 && !issues.length, `draft view's dotted lines stand where print layout opens a page, before and after typing (${total} breaks; ${issues.join('; ') || 'all in place'})`);
 
+  // Written in draft view: a columns section is cut into pages there as in print layout, a
+  // break before a table or an index has its labelled line, and Go to Page finds the start.
+  const lorem = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. ';
+  const written = `<p>Intro.</p><div data-columns="2">${Array.from({ length: 40 }, (_, i) => `<p>Para ${i}. ${lorem.repeat(3)}</p>`).join('')}</div>`
+    + `<table data-page-break-before="page"><tr><td><p>Cell A</p></td><td><p>Cell B</p></td></tr></table><p>Between.</p>`
+    + `<div data-toc="toc" data-page-break-before="page"></div><p>After.</p>`;
+  await setView('draft');
+  await page.evaluate((h) => document.querySelector('.tiptap').editor.commands.setContent(h), written);
+  await settled();
+  const drafted = await page.evaluate(() => {
+    const ed = document.querySelector('.tiptap').editor;
+    const st = ed.state.plugins.find((p) => p.key.startsWith('pageBreaks$')).getState(ed.state);
+    const before = (sel) => [...ed.view.dom.querySelectorAll(sel)].map((el) => el.previousElementSibling?.classList.contains('pb-draft-mark'));
+    return { starts: st.draftStarts, pages: st.draftPages, doc: JSON.stringify(ed.getJSON()), marks: [...before('.tableWrapper'), ...before('.toc')] };
+  });
+  const colIssues = [];
+  if (drafted.marks.length !== 2 || drafted.marks.some((m) => !m)) colIssues.push(`labelled lines before the table and the index: ${drafted.marks}`);
+  const drawnCols = await inDraft();
+  if (drawnCols.missed.length || drawnCols.breaks < 2) colIssues.push(`draft lines ${JSON.stringify(drawnCols)}`);
+  // Go to Page: the caret and the window's top at the third page's start.
+  await page.click('.statusbar [data-cmd="goToPage"]');
+  await page.keyboard.type('3');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(500);
+  const went = await page.evaluate((start) => {
+    const ed = document.querySelector('.tiptap').editor;
+    const sc = document.querySelector('.editor').getBoundingClientRect();
+    const y = ed.view.coordsAtPos(ed.state.selection.head).top;
+    return { head: ed.state.selection.head, start, visible: y >= sc.top && y < sc.top + sc.height / 3, status: /(\d+) of (\d+)/.exec(document.querySelector('.statusbar')?.textContent ?? '')?.[1] };
+  }, drafted.starts[drafted.pages.indexOf(3)]);
+  if (!(went.head >= went.start && went.head <= went.start + 2) || !went.visible || went.status !== '3') colIssues.push(`go to page 3: ${JSON.stringify(went)}`);
+  await setView('print');
+  await settled();
+  const printed = await inPrint(await breaksNow());
+  const same = await page.evaluate(() => JSON.stringify(document.querySelector('.tiptap').editor.getJSON()));
+  if (printed.bad.length || printed.unopened.length || printed.pages !== drafted.pages.at(-1)) colIssues.push(`print ${JSON.stringify(printed)} against draft pages ${drafted.pages}`);
+  if (same !== drafted.doc) colIssues.push('print layout cut the columns section anew');
+  check(!colIssues.length, `draft view cuts a columns section where print layout does, labels a break before a table or an index, and goes to a page's start (${colIssues.join('; ') || `${drafted.starts.length} starts`})`);
+
   // A short text fills the window in every view without pages.
   await page.evaluate(() => document.querySelector('.tiptap').editor.commands.setContent('<p>Short.</p>'));
   const short = [];
