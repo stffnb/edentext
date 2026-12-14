@@ -79,7 +79,8 @@ export function tableSelectZonePlugin(): Plugin {
         show(zone ? (zone.axis === 'column' ? 'table-select-column' : zone.rtl ? 'table-select-row-rtl' : 'table-select-row') : null);
       };
       const onDown = (e: MouseEvent) => {
-        if (e.button !== 0 || !view.editable || onHandle(e)) return;
+        // Alt/Option+drag is the block selection (blockSelect.ts), wherever it starts.
+        if (e.button !== 0 || e.altKey || !view.editable || onHandle(e)) return;
         const zone = zoneAt(view, e.clientX, e.clientY);
         if (!zone) return;
         e.preventDefault();
