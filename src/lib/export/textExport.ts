@@ -455,12 +455,17 @@ function anchors(host: HTMLElement): void {
     sup.replaceWith(a);
     a.appendChild(sup);
   }
-  const seen = new Set<string>();
+  // A note's paragraphs share one `div` holding its id, so a reader takes them as one note.
+  const wraps = new Map<string, HTMLElement>();
   for (const note of Array.from(host.querySelectorAll<HTMLElement>('div[data-note-id]'))) {
     const id = key(note.getAttribute('data-note-id'));
-    if (seen.has(id)) continue;
-    seen.add(id);
-    note.id = `note-${id}`;
+    const wrap = wraps.get(id);
+    if (wrap) { wrap.appendChild(note); continue; }
+    const box = document.createElement('div');
+    box.id = `note-${id}`;
+    wraps.set(id, box);
+    note.replaceWith(box);
+    box.appendChild(note);
     const back = document.createElement('a');
     back.href = `#ref-${id}`;
     back.textContent = note.getAttribute('data-note-label') || note.getAttribute('data-note-num') || '*';
@@ -502,7 +507,8 @@ export function htmlBody(doc: PMNode, look: HtmlLook): HTMLElement {
   anchors(host);
   for (const el of Array.from(host.querySelectorAll('*'))) {
     for (const attr of Array.from(el.attributes)) {
-      if (/^(?:data-|class$|contenteditable$|draggable$)/.test(attr.name)) el.removeAttribute(attr.name);
+      // A note's kind stays, for a reader to tell an endnote (`import/textFormats.ts`).
+      if (/^(?:data-(?!note-kind$)|class$|contenteditable$|draggable$)/.test(attr.name)) el.removeAttribute(attr.name);
     }
   }
   for (const table of Array.from(host.querySelectorAll<HTMLElement>('table'))) {

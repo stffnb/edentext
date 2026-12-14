@@ -130,9 +130,36 @@ describe('exporting text, Markdown and HTML', () => {
 
   it('writes one HTML file that needs no stylesheet and reads back as the same document', () => {
     const html = htmlDocument(doc, look, { title: 'T', lang: 'en-US', rtl: false });
-    expect(html).not.toMatch(/var\(|data-|class=/);
+    expect(html).not.toMatch(/var\(|data-(?!note-kind)|class=/);
     expect(html).toMatch(/<ul>[\s\S]*<ol[\s\S]*<table/);
     expect(outline(open(utf8(html), 'back.html'))).toEqual(outline(doc));
+  });
+
+  // A note's anchor links to its text, which links back: read again, they are notes, not text.
+  const notes = (d: PMNode) => {
+    const out: string[] = [];
+    d.descendants((n) => { if (n.type.name === 'noteRef' || n.type.name === 'note') out.push(`${n.type.name}:${n.attrs.kind}:${n.attrs.label ?? ''}:${n.attrs.text}:${n.textContent}`); });
+    return out;
+  };
+  it.each([
+    ['our own export', (d: PMNode) => htmlDocument(d, look, { title: 'T', lang: 'en', rtl: false })],
+    ['a page with numbered notes and links back', () => '<p>Text<a href="#fn1" id="r1"><sup>1</sup></a> and<sup id="r2"><a href="#fn2">[2]</a></sup>.</p>'
+      + '<section><hr><ol><li id="fn1"><p>First, <b>bold</b>.</p><p>Second. <a href="#r1">↩</a></p></li><li id="fn2"><a href="#r2">^</a> Other.</li></ol></section>'],
+  ])('reads the notes of %s as notes', (_name, write) => {
+    const doc = fromHtml(`<p>Text<sup data-note-ref="a" data-note-kind="footnote" data-text="1">1</sup> and<sup data-note-ref="b" data-note-kind="footnote" data-text="2">2</sup>.</p>
+      <div data-notes="true"><div data-note-id="a" data-note-kind="footnote" data-note-num="1">First, <b>bold</b>.</div><div data-note-id="a" data-note-kind="footnote" data-note-num="">Second.</div>
+      <div data-note-id="b" data-note-kind="footnote" data-note-num="2">Other.</div></div>`);
+    const back = open(utf8(write(doc)), 'back.html');
+    expect(outline(back)).toEqual(outline(doc));
+    expect(notes(back)).toEqual(notes(doc));
+    expect(back.lastChild!.type.name).toBe('noteSection');
+  });
+
+  it('keeps an endnote and a note with its own mark', () => {
+    const doc = fromHtml(`<p>A<sup data-note-ref="e" data-note-kind="endnote" data-text="i">i</sup> B<sup data-note-ref="s" data-note-kind="footnote" data-text="*">*</sup></p>
+      <div data-notes="true"><div data-note-id="e" data-note-kind="endnote" data-note-num="i">End.</div><div data-note-id="s" data-note-kind="footnote" data-note-label="*" data-note-num="*">Star.</div></div>`);
+    const back = open(utf8(htmlDocument(doc, look, { title: 'T', lang: 'en', rtl: false })), 'back.html');
+    expect(notes(back)).toEqual(notes(doc));
   });
 });
 

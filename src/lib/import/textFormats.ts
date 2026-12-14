@@ -179,6 +179,61 @@ export function markdownToHtml(md: string): string {
   return notes ? `${body}<div data-notes="true">${notes}</div>` : body;
 }
 
+// A page's notes: a raised link (`<a href="#n"><sup>1</sup></a>`, `<sup><a>[1]</a></sup>`)
+// to an element that links back to it is a note's anchor, that element its text (each block
+// in it a paragraph) without the link back; `data-note-kind` (our export's) tells an endnote.
+function linkedNotes(body: HTMLElement): void {
+  const notes: HTMLElement[] = [];
+  const doc = body.ownerDocument;
+  for (const a of Array.from(body.querySelectorAll<HTMLAnchorElement>('a[href^="#"]'))) {
+    const sup = a.closest('sup') ?? (a.firstElementChild?.tagName === 'SUP' && a.childElementCount === 1 ? a.firstElementChild : null);
+    const mark = (a.textContent ?? '').trim().replace(/^\[(.*)\]$/, '$1');
+    if (!sup || !mark || mark.length > 4 || !a.isConnected) continue;
+    let target: HTMLElement | null = null;
+    try { target = doc.getElementById(decodeURIComponent(a.getAttribute('href')!.slice(1))); } catch { continue; }
+    const from = [a.id, sup.id].filter(Boolean);
+    const back = target && from.length ? Array.from(target.querySelectorAll<HTMLAnchorElement>('a[href^="#"]'))
+      .filter((b) => from.includes(b.getAttribute('href')!.slice(1))) : [];
+    if (!target || !back.length || target.contains(a) || a.contains(target)) continue;
+    const id = `html-${notes.length + 1}`;
+    const kind = (a.querySelector('[data-note-kind]') ?? target.querySelector('[data-note-kind]'))?.getAttribute('data-note-kind') === 'endnote' ? 'endnote' : 'footnote';
+    const running = /^(\d+|[ivxlcdm]+|[a-z])$/i.test(mark);
+    for (const b of back) {
+      const up = b.parentElement;
+      b.remove();
+      if (up?.tagName === 'SUP' && !up.textContent?.trim()) up.remove();
+    }
+    const blocks = Array.from(target.children).filter((c) => /^(P|DIV|H[1-6])$/.test(c.tagName));
+    const paras = blocks.length ? blocks : [target];
+    paras.forEach((p, i) => {
+      const div = doc.createElement('div');
+      div.setAttribute('data-note-id', id);
+      div.setAttribute('data-note-kind', kind);
+      div.setAttribute('data-note-num', i ? '' : mark);
+      if (!i && !running) div.setAttribute('data-note-label', mark);
+      div.innerHTML = p.innerHTML.replace(/^\s+/, '');
+      notes.push(div);
+    });
+    const ref = doc.createElement('sup');
+    ref.setAttribute('data-note-ref', id);
+    ref.setAttribute('data-note-kind', kind);
+    ref.setAttribute('data-text', mark);
+    ref.textContent = mark;
+    (a.closest('sup') ?? a).replaceWith(ref);
+    // The emptied container goes, and the rule that led it.
+    let gone: Element = target;
+    while (gone.parentElement && gone.parentElement !== body && gone.parentElement.textContent!.trim() === (gone.textContent ?? '').trim()) gone = gone.parentElement;
+    const rule = gone.previousElementSibling;
+    gone.remove();
+    if (rule?.tagName === 'HR' && !rule.nextElementSibling?.textContent?.trim()) rule.remove();
+  }
+  if (!notes.length) return;
+  const section = doc.createElement('div');
+  section.setAttribute('data-notes', 'true');
+  section.append(...notes);
+  body.appendChild(section);
+}
+
 /** The document a text, Markdown or HTML file holds, as the editor's JSON. */
 export function textFileContent(bytes: Uint8Array, format: TextFormat, schema: Schema): Record<string, unknown> {
   const text = decodeText(bytes);
@@ -192,6 +247,7 @@ export function textFileContent(bytes: Uint8Array, format: TextFormat, schema: S
   }
   const html = localPastedHtml(format === 'markdown' ? markdownToHtml(text) : text);
   const body = new DOMParser().parseFromString(html, 'text/html').body;
+  if (format === 'html') linkedNotes(body);
   const parsed = PMDOMParser.fromSchema(schema).parse(body);
   const fitted = plainPastedSpaces(unwrapPastedBoxes(new Slice(parsed.content, 0, 0))).content;
   return schema.nodes.doc.create(null, fitted.childCount ? fitted : Fragment.from(schema.nodes.paragraph.create())).toJSON();

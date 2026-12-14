@@ -35,7 +35,9 @@ dropped file take `.doc` too, so opening one gives that message.
   opening another file first asks whether to save it. Compare and merge take the three too.
 
 GitHub's footnotes (`[^label]`, `[^label]: …` with indented further paragraphs) become
-footnotes, numbered by first reference.
+footnotes, numbered by first reference. In HTML a raised link (`a` round or in a `sup`) to an
+element linking back is a note (`linkedNotes`): that element's blocks its paragraphs, without
+the link back; `data-note-kind` (the export's) makes it an endnote, a mark not a counter its label.
 Limits: a thematic break (`---`) becomes an empty paragraph; reference-style links
 and raw HTML in Markdown are not read (raw HTML stays text, but `<br>` and the `<u>`, `<sub>`, `<sup>` the export writes);
 an HTML page's `<style>` block is not applied, only inline styles and `<font>`.
@@ -117,7 +119,8 @@ PDF goes on to its options with that name. The document is exported with every r
   `sheet`); a style's or a run's hidden text is `display: none`; the editor's spacing variables
   become `margin-top` and `line-height`; a side-wrapped picture floats to its side of the column
   (`floats`), one wrapped above and below stands on its own line. A note anchor
-  links to its note below a rule at the end, which leads with its number linking back; a
+  links to its note (one `div` round its paragraphs, keeping `data-note-kind`) below a rule
+  at the end, which leads with its number linking back; a
   bookmark is an `id`, so a link within the document lands, in its own window; a space in a
   bookmark's name is `_` in the id. Headers, footers and comments
   are not part of it.
@@ -143,11 +146,10 @@ PDF goes on to its options with that name. The document is exported with every r
   address its alt text; `nav.xhtml` lists the chapters and their level-2 headings; a link
   into another chapter names its file. `mimetype` is stored first, then `container.xml`, the
   OPF (title, language, author, a fresh `urn:uuid`, modified time, spine in reading order,
-  `rtl` progression for a right-to-left page) and `style.css` (the body font). The unit test
-  checks the package (mimetype stored first, manifest equal to the files, every XHTML well
-  formed); no EPUB validator runs here (epubcheck needs Java). Characters XML forbids
-  (control characters, half a surrogate pair) are left out (`xmlChars`); a heading without
-  text gets no navigation entry. `tests/unit/export-formats.test.ts` runs the kitchen sink
+  `rtl` progression for a right-to-left page) and `style.css` (the body font). Characters XML
+  forbids are left out (`xmlChars`); a heading without text gets no navigation entry. The unit
+  test checks the package (mimetype first, manifest equal to the files, XHTML well formed);
+  epubcheck runs by hand only. `tests/unit/export-formats.test.ts` runs the kitchen sink
   and the fuzz documents through every exporter: no word lost (`tests/shownText.ts`), RTF
   groups balanced and read back, the EPUB's manifest, XML, links and pictures, HTML links.
 
@@ -192,8 +194,6 @@ keyword or a fully transparent colour is no highlight. The editor's own copy ski
 ## Paste without formatting
 
 Chromium and Firefox paste plain text natively on Ctrl+Shift+V off the Mac, which stays
-unbound there. A Mac browser has no such key (Chrome's is ⌥⇧⌘V), so `pastePlain`
-(`Mod-Shift-v`, `editor/shortcuts.ts`) reads `navigator.clipboard.readText()` and pastes it
-on a Mac only; the browser may ask for clipboard permission the first time. Probed in
-Chromium: ⌘⇧V pastes the text without its bold, ⌘V keeps it. No paste-options button after
-a paste (Word's keep source / merge / text only) yet.
+unbound there. A Mac browser has no such key, so `pastePlain` (`Mod-Shift-v`,
+`editor/shortcuts.ts`) pastes `navigator.clipboard.readText()` on a Mac only (the browser may
+ask for permission once). No paste-options button after a paste yet.
