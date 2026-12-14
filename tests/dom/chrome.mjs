@@ -6,9 +6,9 @@
 import { pathToFileURL } from 'node:url';
 import { checker, devServer, openApp } from '../browser.mjs';
 
-// What would leave the page or wait on the OS: file pickers, downloads, the microphone,
-// and New, which replaces the document under test.
-const SKIP = ['newDocument', 'open', 'save', 'saveAs',
+// What would leave the page or wait on the OS: file pickers, downloads, the print dialog,
+// the microphone, and New, which replaces the document under test.
+const SKIP = ['newDocument', 'open', 'save', 'saveAs', 'print',
   'exportText', 'exportMarkdown', 'exportHtml', 'exportRtf', 'exportEpub',
   'picture', 'picture-replace', 'picture-save', 'dictate', 'compareDocument', 'mergeDocument'];
 
@@ -219,7 +219,7 @@ const PASSES = [['en', 'dark'], ['de', 'light'], ['ar', 'dark']];
 export const WINDOWS = ['character', 'paragraph', 'tableProperties', 'caption', 'crossRef', 'indexEntry', 'indexOptions', 'noteOptions',
   'formControl', 'link', 'bookmark', 'margins', 'pageSize', 'columns', 'pageNumberFormat', 'lineNumbers', 'export', 'pdfOptions',
   'settings', 'shortcutsHelp', 'docProperties', 'manageSources', 'zoneBar', 'accessibilityCheck', 'altText',
-  'print', 'chart', 'versionHistory', 'newFromTemplate', 'browserDocuments', 'protect', 'restrictEditing', 'collab', 'about',
+  'printPreview', 'chart', 'versionHistory', 'newFromTemplate', 'browserDocuments', 'protect', 'restrictEditing', 'collab', 'about',
   'autoCorrect', 'autoTextManage', 'wordCount', 'pageDecor', 'headingNumbering', 'tocOptions', 'dropCap-options',
   'userVariables', 'conditionalText', 'coverPage', 'hfOptions', 'lineSpacingOptions', 'numberFormat', 'reviewSettings'];
 

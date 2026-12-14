@@ -5,7 +5,7 @@
 // Playwright prints to PDF in Chromium only, so elsewhere the raster print's sheets are read
 // from its laid-out page and the vector print, which the engine paginates, goes unchecked.
 import { zipSync, strToU8 } from 'fflate';
-import { settle } from '../browser.mjs';
+import { MOD, settle } from '../browser.mjs';
 import { pdfPages } from './pdfPages.mjs';
 
 const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
@@ -55,8 +55,9 @@ const zones = (pages) => pages.map((p) => p.text.match(/(Header|First|Footer) ?\
 
 // The print page an export hands to the seam, printed in a page of the app's origin, whose
 // font and picture URLs it resolves; outside Chromium its sheets (`.pg`) as laid out, if any.
+// A desktop page (`desktopPage`) hands it to its printer stand-in instead.
 async function printed(browser, page, port, click, keep) {
-  await page.evaluate(() => { window.__printHtml = null; window.__edentextPrintSink = (html) => { window.__printHtml = html; }; });
+  await page.evaluate(() => { window.__printHtml = null; if (!window.edentextDesktop) window.__edentextPrintSink = (html) => { window.__printHtml = html; }; });
   await click();
   await page.waitForFunction(() => window.__printHtml, null, { timeout: 60_000 });
   // The page images are blob: URLs only this page can read: they travel as data URLs.
@@ -68,6 +69,7 @@ async function printed(browser, page, port, click, keep) {
       html = html.split(url).join(data);
     }
     delete window.__edentextPrintSink;
+    window.__printDone?.();
     return html;
   });
   if (keep) keep.html = html;
@@ -107,16 +109,30 @@ export async function checkSectionPdfs({ browser, page, port, check }) {
     && rest.length > 0 && rest.every((p) => /Header Landscape/.test(p.text) && /Footer Landscape/.test(p.text) && !/Portrait/.test(p.text)),
   `raster PDF: each page shows its own section's header and footer (${zones(raster)})`);
 
-  // Raster print, through the print preview: the same sheets as named pages.
-  const print = await printed(browser, page, port, async () => {
-    await fileTab();
-    await page.click('button[data-cmd="print"]');
-    await page.click('[data-print-go]');
-  });
+  // Raster print: Ctrl/Cmd+P goes straight to the browser's print dialog with every page,
+  // opening no window of ours; the same sheets as named pages.
+  const kept = {};
+  const print = await printed(browser, page, port, () => page.keyboard.press(`${MOD}+p`), kept);
   check(print.length === raster.length && print.every((p, i) => near(p.w, raster[i].w) && near(p.h, raster[i].h)),
     `raster print: each page on its section's paper (${sizes(print)})`);
+  check(await page.evaluate(() => !document.querySelector('dialog[open]')) && !/grayscale/.test(kept.html),
+    'Ctrl/Cmd+P prints with the default options and opens no window of ours');
+  // Without the seam, File ▸ Print reaches the print frame's own print(): the browser's dialog.
+  await page.evaluate(() => {
+    window.__printCalled = false;
+    window.__printSeen = new MutationObserver((records) => records.forEach((r) => r.addedNodes.forEach((n) => {
+      if (n instanceof HTMLIFrameElement) n.contentWindow.print = () => { window.__printCalled = true; };
+    })));
+    window.__printSeen.observe(document.body, { childList: true });
+  });
+  await fileTab();
+  await page.click('button[data-cmd="print"]');
+  const called = await page.waitForFunction(() => window.__printCalled, null, { timeout: 60_000 }).then(() => true, () => false);
+  await page.evaluate(() => window.__printSeen.disconnect());
+  check(called && await page.evaluate(() => !document.querySelector('dialog[open]')), 'File ▸ Print calls the browser\'s print() directly');
 
   await checkPrintOptions({ browser, page, port, check, raster, fileTab });
+  await checkDesktopPrint({ browser, port, check, raster });
 
   // Vector PDF: the browser paginates; a section's named page carries paper and zones.
   const vector = await printed(browser, page, port, async () => { await fileTab(); await page.click('[data-cmd="export"]'); await page.click('dialog[open] [data-format="pdf"]'); await page.click('dialog[open] [data-export]'); await page.check('dialog[open] input[name="pdf-kind"][value="vector"]'); await page.click('dialog[open] [data-pdf-export-go]'); });
@@ -129,50 +145,53 @@ export async function checkSectionPdfs({ browser, page, port, check }) {
   `vector PDF: each section's pages on its paper with its header and footer (${sizes(vector)}; ${zones(vector)})`);
 }
 
-// File ▸ Print's options over the same portrait-then-landscape document (`printLayout.ts`):
-// range, odd pages, reverse order, pages per sheet and grayscale. The preview counts the
-// sheets the print then makes, each on the paper the options give it.
-async function checkPrintOptions({ browser, page, port, check, raster, fileTab }) {
-  const n = raster.length;
-  const run = async (label, set, want) => {
+// The print preview's options over the same portrait-then-landscape document
+// (`printLayout.ts`). The preview counts the sheets the print then makes, each on the paper
+// the options give it. `pg` is the browser page or the desktop stand-in.
+function optionRunner({ browser, pg, port, check, open, desktop }) {
+  return async (label, set, want) => {
     const kept = {};
     let previewed = '';
-    const pdf = await printed(browser, page, port, async () => {
-      await fileTab();
-      await page.click('button[data-cmd="print"]');
-      await page.waitForSelector('[data-print-go]');
+    const pdf = await printed(browser, pg, port, async () => {
+      await open();
+      await pg.waitForSelector('[data-print-go]');
       // The dialog keeps its settings between openings: each case starts from the defaults.
-      await page.check('.print-preview input[name="print-pages"][value="all"]');
-      await page.selectOption('[data-print-parity]', 'all');
-      await page.selectOption('[data-print-per-sheet]', '1');
-      for (const box of ['[data-print-reverse]', '[data-print-gray]', '[data-print-hidden]']) await page.uncheck(box);
+      await pg.selectOption('[data-print-parity]', 'all');
+      if (desktop) {
+        await pg.check('.print-preview input[name="print-pages"][value="all"]');
+        await pg.selectOption('[data-print-per-sheet]', '1');
+      }
+      for (const box of ['[data-print-reverse]', '[data-print-gray]', '[data-print-hidden]']) await pg.uncheck(box);
       await set();
-      await page.waitForFunction(() => document.querySelector('[data-print-sheet] .cell'), null, { timeout: 15_000 });
-      previewed = await page.textContent('[data-print-count]');
-      await page.click('[data-print-go]');
+      await pg.waitForFunction(() => document.querySelector('[data-print-sheet] .cell'), null, { timeout: 15_000 });
+      previewed = await pg.textContent('[data-print-count]');
+      await pg.click('[data-print-go]');
     }, kept);
     const imgs = [...kept.html.matchAll(/<img[^>]*?style="([^"]*)"/g)].map((m) => m[1]);
     check(want(pdf, imgs, kept.html) && new RegExp(`\\b${pdf.length}\\b`).test(previewed),
-      `print options, ${label} (${sizes(pdf)}; preview "${previewed}")`);
+      `${desktop ? 'desktop ' : ''}print options, ${label} (${sizes(pdf)}; preview "${previewed}")`);
   };
-  const box = (style) => { const w = +/width: ([\d.]+)pt/.exec(style)[1], h = +/height: ([\d.]+)pt/.exec(style)[1]; return { w, h }; };
-  await run('pages 1-2 reversed', async () => {
-    await page.fill('[data-print-range]', '1-2');
-    await page.check('[data-print-reverse]');
-  }, (pdf) => pdf.length === 2 && landscapeA4(pdf[0]) && portraitA4(pdf[1]));
-  // Two to a sheet: the first page's paper turned, the portrait page beside the landscape one.
-  await run('pages 1-2, two to a sheet', async () => {
-    await page.fill('[data-print-range]', '1-2');
-    await page.selectOption('[data-print-per-sheet]', '2');
-  }, (pdf, imgs) => pdf.length === 1 && landscapeA4(pdf[0]) && imgs.length === 2
-    && box(imgs[0]).w < box(imgs[0]).h && box(imgs[1]).w > box(imgs[1]).h);
-  // Odd pages, four to a sheet, in grey: one portrait sheet per four of them.
+}
+
+// In a browser the preview keeps what the browser's dialog cannot do: markup, hidden
+// text, reverse order, odd or even pages, grayscale; its Print… opens that dialog.
+async function checkPrintOptions({ browser, page, port, check, raster, fileTab }) {
+  const n = raster.length;
+  const open = async () => { await fileTab(); await page.click('button[data-cmd="printPreview"]'); };
+  const run = optionRunner({ browser, pg: page, port, check, open });
+  await open();
+  await page.waitForSelector('[data-print-go]');
+  check(await page.locator('.print-preview :is([data-print-range], [data-print-per-sheet], [data-print-printer])').count() === 0
+    && /…$/.test((await page.textContent('[data-print-go]')).trim()),
+  'print preview: range, pages per sheet and printer are left to the browser\'s dialog, and Print… leads there');
+  await page.keyboard.press('Escape');
+  await run('reversed', () => page.check('[data-print-reverse]'),
+    (pdf) => pdf.length === n && landscapeA4(pdf[0]) && portraitA4(pdf[n - 1]));
   const odd = Math.ceil(n / 2);
-  await run('odd pages, four to a sheet, grayscale', async () => {
+  await run('odd pages, grayscale', async () => {
     await page.selectOption('[data-print-parity]', 'odd');
-    await page.selectOption('[data-print-per-sheet]', '4');
     await page.check('[data-print-gray]');
-  }, (pdf, imgs, html) => pdf.length === Math.ceil(odd / 4) && pdf.every(portraitA4) && imgs.length === odd && /grayscale\(1\)/.test(html));
+  }, (pdf, imgs, html) => pdf.length === odd && portraitA4(pdf[0]) && /grayscale\(1\)/.test(html));
   // Hidden text printed: laid out as the formatting marks show it, one more portrait page.
   await run('hidden text', async () => {
     await page.check('[data-print-hidden]');
@@ -180,12 +199,65 @@ async function checkPrintOptions({ browser, page, port, check, raster, fileTab }
   }, (pdf) => pdf.length === n + 1 && portraitA4(pdf[0]) && portraitA4(pdf[1]) && landscapeA4(pdf[2]));
   check(await page.evaluate(() => !document.querySelector('.tiptap')?.closest('.show-formatting-marks')
     && !document.querySelector('.show-formatting-marks')), 'print options: the formatting marks are off again after printing hidden text');
-  // Even pages of a range that holds none: nothing to print, and the preview says so.
-  await fileTab();
-  await page.click('button[data-cmd="print"]');
-  await page.fill('[data-print-range]', '1');
-  await page.selectOption('[data-print-parity]', 'even');
-  check(await page.isDisabled('[data-print-go]') && await page.isVisible('.print-preview [role="alert"]'),
-    'print options: a choice without pages disables Print and says why');
-  await page.keyboard.press('Escape');
+}
+
+// The desktop app's print window, with the bridge stood in for (`storage/desktopFiles.ts`):
+// printer and copies, and the range and pages per sheet it asks for itself.
+async function checkDesktopPrint({ browser, port, check, raster }) {
+  const pg = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
+  try {
+    await pg.addInitScript(() => {
+      window.edentextDesktop = {
+        takeOpenedFile: async () => null,
+        printers: async () => [{ name: 'Other', displayName: 'Other printer', isDefault: false }, { name: 'Stub', displayName: 'Stub printer', isDefault: true }],
+        // Held until the test has read the pages, whose blob: URLs go once the print is done.
+        print: (html, opts) => new Promise((done) => { window.__printOpts = opts; window.__printHtml = html; window.__printDone = done; }),
+      };
+    });
+    await pg.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
+    await pg.waitForSelector('.tiptap', { timeout: 15_000 });
+    await pg.setInputFiles('input.file-input[accept*=".odt"]',
+      { name: 'sections.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: sectionsDocx() });
+    await pg.waitForFunction(() => document.querySelector('.tiptap')?.textContent.includes('Landscape body 50'), null, { timeout: 30_000 });
+    await settle(pg, true);
+    // Ctrl/Cmd+P opens the window, the default printer chosen.
+    const open = async () => { await pg.click('.tiptap'); await pg.keyboard.press(`${MOD}+p`); };
+    await open();
+    await pg.waitForSelector('[data-print-printer]');
+    check(await pg.inputValue('[data-print-printer]') === 'Stub', 'desktop print: Ctrl/Cmd+P opens the print window with the default printer');
+    await pg.keyboard.press('Escape');
+    const run = optionRunner({ browser, pg, port, check, open, desktop: true });
+    await run('pages 1-2 reversed, two copies on both sides', async () => {
+      await pg.fill('[data-print-range]', '1-2');
+      await pg.check('[data-print-reverse]');
+      await pg.fill('[data-print-copies]', '2');
+      await pg.selectOption('[data-print-duplex]', 'longEdge');
+    }, (pdf) => pdf.length === 2 && landscapeA4(pdf[0]) && portraitA4(pdf[1]));
+    const opts = await pg.evaluate(() => window.__printOpts);
+    check(opts?.deviceName === 'Stub' && opts.copies === 2 && opts.duplex === 'longEdge' && opts.grayscale === false,
+      `desktop print: printer, copies and sides reach the printer (${JSON.stringify(opts)})`);
+    // Two to a sheet: the first page's paper turned, the portrait page beside the landscape one.
+    const box = (style) => { const w = +/width: ([\d.]+)pt/.exec(style)[1], h = +/height: ([\d.]+)pt/.exec(style)[1]; return { w, h }; };
+    await run('pages 1-2, two to a sheet', async () => {
+      await pg.fill('[data-print-range]', '1-2');
+      await pg.selectOption('[data-print-per-sheet]', '2');
+    }, (pdf, imgs) => pdf.length === 1 && landscapeA4(pdf[0]) && imgs.length === 2
+      && box(imgs[0]).w < box(imgs[0]).h && box(imgs[1]).w > box(imgs[1]).h);
+    // Odd pages, four to a sheet, in grey: one portrait sheet per four of them.
+    const odd = Math.ceil(raster.length / 2);
+    await run('odd pages, four to a sheet, grayscale', async () => {
+      await pg.selectOption('[data-print-parity]', 'odd');
+      await pg.selectOption('[data-print-per-sheet]', '4');
+      await pg.check('[data-print-gray]');
+    }, (pdf, imgs, html) => pdf.length === Math.ceil(odd / 4) && pdf.every(portraitA4) && imgs.length === odd && /grayscale\(1\)/.test(html));
+    check(await pg.evaluate(() => window.__printOpts?.grayscale === true), 'desktop print: grayscale reaches the printer');
+    // Even pages of a range that holds none: nothing to print, and the window says so.
+    await open();
+    await pg.fill('[data-print-range]', '1');
+    await pg.selectOption('[data-print-parity]', 'even');
+    check(await pg.isDisabled('[data-print-go]') && await pg.isVisible('.print-preview [role="alert"]'),
+      'desktop print: a choice without pages disables Print and says why');
+  } finally {
+    await pg.close();
+  }
 }
