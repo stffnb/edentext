@@ -144,6 +144,24 @@ export function lowContrast([where, root = 'body']) {
     for (let e = el; e; e = e.parentElement) if (parseFloat(getComputedStyle(e).opacity) < 0.6) return false;
     return true;
   };
+  // A menu fades in: measured mid-fade it would pass as hidden, so its opening is run to the end.
+  for (const a of document.getAnimations()) if (a.effect?.getComputedTiming().endTime < Infinity) a.finish();
+  // A shape stands on the shapes of its drawing painted before it; the first may fill the
+  // whole drawing as its page, a backdrop rather than a mark. A shape in a colour of its own
+  // on its drawing's own backdrop is the drawing's art (a cover preview's), which no theme changes.
+  const fixed = (el) => /^#|^rgb/i.test(el.getAttribute('fill') ?? el.getAttribute('stroke') ?? '');
+  const under = (el) => {
+    const svg = el.closest('svg'), r = el.getBoundingClientRect();
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const before = [...svg.querySelectorAll('*')].filter((e) => e instanceof SVGGeometryElement && e.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+    for (const e of before.reverse()) {
+      const b = e.getBoundingClientRect(), c = rgb(getComputedStyle(e).fill);
+      if (c.length === 4 && c[3] > 0.5 && b.left <= x && x <= b.right && b.top <= y && y <= b.bottom) return fixed(e) && fixed(el) ? null : c;
+    }
+    return backdrop(svg.parentElement);
+  };
+  const page = (el) => { const b = el.getBBox(), v = el.ownerSVGElement.viewBox.baseVal;
+    return !el.previousElementSibling && !!v?.width && b.width >= v.width && b.height >= v.height; };
   const out = [];
   // The column previews' page frame is a hairline on purpose, in every theme, and a text
   // effect's sample letter (also a WordArt tile's) is in the colours the effect gives the document's text.
@@ -153,13 +171,15 @@ export function lowContrast([where, root = 'body']) {
     let fg;
     if (el instanceof SVGGeometryElement) {
       const cs = getComputedStyle(el);
-      if (cs.stroke === 'none' && cs.fill === 'none') continue;
+      if ((cs.stroke === 'none' && cs.fill === 'none') || page(el)) continue;
       fg = rgb(cs.stroke !== 'none' ? cs.stroke : cs.fill);
     } else if ([...el.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim())) {
       fg = rgb(getComputedStyle(el).color);
     } else continue;
     if (fg.length < 4 || fg[3] < 0.5) continue;
-    const r = ratio(fg, backdrop(el instanceof SVGElement ? el.closest('svg').parentElement : el));
+    const bg = el instanceof SVGElement ? under(el) : backdrop(el);
+    if (!bg) continue;
+    const r = ratio(fg, bg);
     const named = el.closest('[aria-label],[title]');
     if (r < 2) out.push(`${where}: ${named?.getAttribute('aria-label') || named?.title || el.textContent.trim().slice(0, 30)} (${r.toFixed(2)})`);
   }
