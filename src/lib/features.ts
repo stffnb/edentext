@@ -7,7 +7,7 @@ export const FEATURES = [
   'mailMerge', 'masterDocs', 'variables', 'restrictEditing',
   'sourceLibrary', 'drawTable', 'fontFeatures', 'exportFormats',
   'coverPage', 'versionHistory', 'signatures', 'macros',
-  'languageTool', 'blockSelect', 'printOptions', 'iconAccents',
+  'languageTool', 'blockSelect', 'iconAccents',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 
@@ -35,7 +35,6 @@ export const FEATURE_COMMANDS: Record<Feature, readonly string[]> = {
   macros: [],
   languageTool: [],
   blockSelect: [],
-  printOptions: [],
   iconAccents: [],
 };
 
