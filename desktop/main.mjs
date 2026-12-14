@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, session, shell } from 'electron';
+import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { readFile, rename, stat, writeFile } from 'node:fs/promises';
@@ -137,26 +138,55 @@ handle('desktop:write', async (_e, file, bytes) => {
   await rename(tmp, file);
 });
 
-// Vector PDF without the print dialog: the page's print HTML, served on the app origin so
-// its fonts and pictures resolve, rendered in a hidden window. Size and margins are @page's.
+// The page's print HTML, served on the app origin so its fonts and pictures (the raster
+// print's `blob:` pages too) resolve, loaded in a hidden window. Size and margins are @page's.
 const printPages = new Map();
-handle('desktop:print-pdf', async (_e, html, opts) => {
-  const outline = opts?.outline === true;
+async function withPrintPage(html, use) {
+  if (typeof html !== 'string') throw new Error('EINVAL: no print page');
   const id = randomUUID();
   printPages.set(id, html);
   const win = new BrowserWindow({ show: false });
   try {
     await win.loadURL(`${ORIGIN}/__print/${id}`);
-    await win.webContents.executeJavaScript('document.fonts.ready.then(() => true)');
-    // Always tagged (headings, lists, tables, alt text, language) for screen readers; the
-    // engine builds the outline from those tags.
-    return new Uint8Array(await win.webContents.printToPDF({
-      preferCSSPageSize: true, printBackground: true, generateTaggedPDF: true, generateDocumentOutline: outline,
-    }));
+    await win.webContents.executeJavaScript('Promise.all([document.fonts.ready, ...[...document.images].map((i) => i.decode().catch(() => null))]).then(() => true)');
+    return await use(win.webContents);
   } finally {
     printPages.delete(id);
     win.destroy();
   }
+}
+// Vector PDF without the print dialog. Always tagged (headings, lists, tables, alt text,
+// language) for screen readers; the engine builds the outline from those tags.
+handle('desktop:print-pdf', (_e, html, opts) => withPrintPage(html, async (wc) => new Uint8Array(await wc.printToPDF({
+  preferCSSPageSize: true, printBackground: true, generateTaggedPDF: true, generateDocumentOutline: opts?.outline === true,
+}))));
+
+// The app's print window stands in for the system's print dialog: it lists the printers and
+// sends the print page to the one picked, which must be one of them, with copies and sides.
+// Electron's printer list does not say which is the default: CUPS's `lpstat -d` does (its
+// wording is localized, the name follows the last colon), on Windows the user's registry.
+const defaultPrinter = () => new Promise((resolve) => {
+  const [cmd, args] = process.platform === 'win32'
+    ? ['reg', ['query', 'HKCU\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Windows', '/v', 'Device']]
+    : ['lpstat', ['-d']];
+  execFile(cmd, args, { timeout: 3000, windowsHide: true }, (err, out) => {
+    if (err) return resolve('');
+    resolve(process.platform === 'win32' ? (/REG_SZ\s+([^,\r\n]+)/.exec(out)?.[1] ?? '').trim() : String(out).split(':').pop().trim());
+  });
+});
+handle('desktop:printers', async (e) => {
+  const [list, def] = await Promise.all([e.sender.getPrintersAsync(), defaultPrinter()]);
+  return list.map((p) => ({ name: p.name, displayName: p.displayName || p.name, isDefault: p.name === def }));
+});
+const DUPLEX = new Set(['simplex', 'longEdge', 'shortEdge']);
+handle('desktop:print', async (e, html, opts) => {
+  const { deviceName, copies, duplex, grayscale } = opts ?? {};
+  if (!Number.isInteger(copies) || copies < 1 || copies > 999 || !DUPLEX.has(duplex) || typeof grayscale !== 'boolean') throw new Error('EINVAL: print settings');
+  if (!(await e.sender.getPrintersAsync()).some((p) => p.name === deviceName)) throw new Error(`No printer named ${String(deviceName)}`);
+  return withPrintPage(html, (wc) => new Promise((resolve, reject) => {
+    wc.print({ silent: true, printBackground: true, deviceName, copies, collate: true, duplexMode: duplex, color: !grayscale },
+      (ok, reason) => (ok ? resolve() : reject(new Error(reason || 'failed'))));
+  }));
 });
 
 // What the page asks the browser for: saving through the file pickers, installed fonts,

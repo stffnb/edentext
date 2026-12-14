@@ -52,6 +52,30 @@ try {
   });
   assert.equal(pdf, '%PDF-');
 
+  // The raster print's pages are the window's blob: pictures; the print page resolves them.
+  const image = await page.evaluate(async () => {
+    const c = Object.assign(document.createElement('canvas'), { width: 40, height: 40 });
+    c.getContext('2d').fillRect(0, 0, 40, 40);
+    const url = URL.createObjectURL(await new Promise((r) => c.toBlob(r, 'image/jpeg')));
+    const bytes = await window.edentextDesktop.printToPdf(`<img src="${url}">`);
+    return /\/Subtype\s*\/Image/.test(new TextDecoder('latin1').decode(bytes));
+  });
+  assert.ok(image, 'blob: picture missing from the print page');
+
+  // Print: the app's window lists the printers; a printer or settings it did not list are refused.
+  const printers = await page.evaluate(() => window.edentextDesktop.printers());
+  assert.ok(Array.isArray(printers) && printers.every((p) => typeof p.name === 'string' && typeof p.isDefault === 'boolean'));
+  const refused = await page.evaluate(async () => Promise.all([
+    window.edentextDesktop.print('<p>x</p>', { deviceName: '\u0000no such printer', copies: 1, duplex: 'simplex', grayscale: false }),
+    window.edentextDesktop.print('<p>x</p>', { deviceName: 'x', copies: 0, duplex: 'simplex', grayscale: false }),
+  ].map((p) => p.then(() => 'printed', (e) => String(e.message)))));
+  assert.match(refused[0], /No printer named/);
+  assert.match(refused[1], /EINVAL/);
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+p' : 'Control+p');
+  await page.waitForSelector('.print-preview[open] :is([data-print-printer], [role="alert"])', { timeout: 15_000 });
+  assert.equal(await page.locator('.print-preview [data-print-printer] option').count(), printers.length);
+  await page.keyboard.press('Escape');
+
   // The service worker cannot register on app://; main.ts swallows that.
   assert.deepEqual(errors.filter((e) => !/service ?worker/i.test(e)), []);
   console.log('desktop smoke ok');
