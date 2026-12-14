@@ -3247,8 +3247,7 @@ try {
   const inBox = await menuOn('.tiptap .textbox-content p');
   const onFormula = await menuOn('.tiptap .formula');
   const onIndex = await menuOn('.tiptap .toc');
-  // Last: a caret in the cell shows the table bar, under the table here (the box's line
-  // touches its top), over the formula's line.
+  // Last: a caret in the cell shows the table bar, which covers a line next to the table here.
   const inCell = await menuOn('.tiptap td p');
   await page.keyboard.press('Escape');
   check(onPicture.includes('Wrap Text') && onPicture.includes('Edit Alt Text…') && !onPicture.includes('Paste'),

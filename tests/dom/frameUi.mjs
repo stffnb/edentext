@@ -205,6 +205,54 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
     await page.waitForSelector('.tiptap');
   }
 
+  // The floating table bar sits where it covers no line with content: above the table where
+  // that is free, else under it where that is free and in view, else above.
+  {
+    const cell = (t) => ({ type: 'tableCell', content: [para(t)] });
+    const table = { type: 'table', content: [{ type: 'tableRow', content: [cell('x'), cell('y')] }] };
+    const blank = { type: 'paragraph' };
+    const box = { type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 240, height: 90 }, content: [para('Boxed words')] }] };
+    const pic = { type: 'paragraph', content: [{ type: 'image', attrs: { src: PNG, width: 120, height: 90 } }] };
+    const cases = [
+      ['text both sides', [para('Above'), table, para('Below')], 'above', false],
+      ['text above, blank line below', [para('Above'), table, blank], 'below', true],
+      ['table at the page start', [table, para('Below')], 'above', true],
+      ['text box above, text below', [box, table, para('Below')], 'above', false],
+      ['picture above, text below', [pic, table, para('Below')], 'above', false],
+      ['blank lines above, text below', [para('Intro'), blank, blank, blank, table, para('Below')], 'above', true],
+    ];
+    const bad = [];
+    for (const [name, content, want, clear] of cases) {
+      await load({ type: 'doc', content });
+      await page.evaluate(() => document.querySelector('.tiptap table').scrollIntoView({ block: 'center' }));
+      await ed(`let p = 0; ed.state.doc.descendants((n, pos) => { if (!p && n.type.name === 'tableCell') p = pos + 2; }); ed.chain().focus().setTextSelection(p).run();`);
+      await page.waitForSelector('.table-toolbar', { timeout: 3000 }).catch(() => {});
+      await quiet(300);
+      const got = await page.evaluate(() => {
+        const el = document.querySelector('.table-toolbar');
+        if (!el) return { side: 'none', hits: [] };
+        const bar = el.getBoundingClientRect();
+        const t = document.querySelector('.tiptap table').getBoundingClientRect();
+        const rects = [];
+        const walk = document.createTreeWalker(document.querySelector('.tiptap'), NodeFilter.SHOW_TEXT);
+        for (let n; (n = walk.nextNode());) {
+          if (!n.textContent.trim() || n.parentElement.closest('table')) continue;
+          const r = document.createRange();
+          r.selectNodeContents(n);
+          for (const q of r.getClientRects()) rects.push([n.textContent.trim().slice(0, 12), q]);
+        }
+        for (const e of document.querySelectorAll('.tiptap img, .tiptap .textbox-node, .tiptap .formula')) rects.push([e.tagName, e.getBoundingClientRect()]);
+        const hits = rects.filter(([, r]) => r.width && r.height && r.bottom > bar.top + 1 && r.top < bar.bottom - 1
+          && r.right > bar.left && r.left < bar.right).map(([what]) => what);
+        const side = bar.bottom <= t.top + 1 ? 'above' : bar.top >= t.bottom - 1 ? 'below' : 'over';
+        return { side, hits };
+      });
+      if (got.side !== want || (clear && got.hits.length)) bad.push(`${name}: ${got.side}${got.hits.length ? ` over ${got.hits.join('/')}` : ''}`);
+    }
+    await page.keyboard.press('Escape');
+    check(!bad.length, `the table bar sits on the side where it covers no text (${bad.join('; ') || `${cases.length} cases`})`);
+  }
+
   // A double click on a column's border fits the column before it; the scale handle's drag
   // scales the table; one undo each.
   {

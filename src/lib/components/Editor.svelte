@@ -27,7 +27,7 @@
   import type { WrapMode } from '../editor/extensions/image';
   import { boxClipboardSerializer, findTextBox, type ShapeKind, type TextVAlign } from '../editor/extensions/textBox';
   import { plainText, selfContainedSerializer } from '../export/textExport';
-  import type { DOMSerializer } from '@tiptap/pm/model';
+  import type { DOMSerializer, ResolvedPos } from '@tiptap/pm/model';
   import { blockText, headingNumbers } from '../editor/extensions/outline';
   import { catchUpIndexes } from '../editor/extensions/tableOfContents';
   import { clipStoredPictures, copiedWithoutSquares, dropOrphanPictures, fillPastedPictures, fitPastedSlice, localPastedHtml } from '../editor/paste';
@@ -1122,6 +1122,33 @@ import type { PageVAlign } from '../storage/pageVAlign';
     return null;
   }
 
+  /**
+   * Whether a line with content lies between the table edge at `edge` and `limit` (client y)
+   * on side `dir`. Empty paragraphs are blank lines and let the band through; any other
+   * block, an adjacent table too, counts by its box.
+   */
+  function contentInBand(view: EditorView, edge: ResolvedPos, dir: -1 | 1, limit: number): boolean {
+    let at = edge;
+    for (let i = 0; i < 50; i++) {
+      const node = dir < 0 ? at.nodeBefore : at.nodeAfter;
+      // First or last in a cell or another container: its neighbour is the container's border.
+      if (!node) return at.depth > 0;
+      const pos = dir < 0 ? at.pos - node.nodeSize : at.pos;
+      if (node.isTextblock && node.content.size) {
+        const c = coordsAt(view, dir < 0 ? pos + node.nodeSize - 1 : pos + 1);
+        if (!c.top && !c.bottom) return true;
+        return dir < 0 ? c.bottom > limit + 1 : c.top < limit - 1;
+      }
+      const el = view.nodeDOM(pos);
+      if (!(el instanceof HTMLElement)) return !node.isTextblock;
+      const r = el.getBoundingClientRect();
+      if (!node.isTextblock) return dir < 0 ? r.bottom > limit + 1 : r.top < limit - 1;
+      if (dir < 0 ? r.top <= limit : r.bottom >= limit) return false;
+      at = at.doc.resolve(dir < 0 ? pos : pos + node.nodeSize);
+    }
+    return true;
+  }
+
   function recomputeTableUi() {
     const ed = uiEditor;
     const container = paneScroller();
@@ -1141,19 +1168,19 @@ import type { PageVAlign } from '../storage/pageVAlign';
     const tRect = dom.getBoundingClientRect();
     const cRect = container.getBoundingClientRect();
     const left = tRect.left - cRect.left - container.clientLeft + container.scrollLeft;
-    // Default: anchor just above the table's top-left corner, or below the table where the
-    // line right above it would be covered and the space below is in view.
+    // Above the table unless a line with content sits where the bar would, and none sits in
+    // its place under the table, which is in view; covering either way, it stays above.
     let top = tRect.top - cRect.top + container.scrollTop;
     let below = false;
     try {
-      const barH = document.querySelector('.table-toolbar')?.getBoundingClientRect().height || 40;
-      const fromSel = cellsView(ed.state).selection.$from;
+      const barH = (document.querySelector('.table-toolbar')?.getBoundingClientRect().height || 40) + 6;
+      const st = cellsView(ed.state);
+      const fromSel = st.selection.$from;
       let d = fromSel.depth;
       while (d > 0 && fromSel.node(d).type.name !== 'table') d--;
-      const before = d > 0 ? Selection.findFrom(ed.state.doc.resolve(fromSel.before(d)), -1, true) : null;
-      const lineBottom = before ? coordsAt(view, before.head).bottom : -Infinity;
-      const covered = lineBottom > tRect.top - barH - 6 && lineBottom <= tRect.top + 1;
-      if (covered && tRect.bottom + barH + 6 <= cRect.bottom) {
+      if (d > 0 && contentInBand(view, st.doc.resolve(fromSel.before(d)), -1, tRect.top - barH)
+        && !contentInBand(view, st.doc.resolve(fromSel.after(d)), 1, tRect.bottom + barH)
+        && tRect.bottom + barH <= cRect.bottom) {
         below = true;
         top = tRect.bottom - cRect.top + container.scrollTop + 6;
       }
