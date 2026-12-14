@@ -24,7 +24,8 @@ tests/dom/chrome.mjs [context|features|windows]`, `SWEEP_LOG=1|2` for detail), o
 server at `DOM_PORT+1` so the page imports the command index: with the hidden features off
 none of their commands is in the ribbon, its menus, the context menu or the search, and on
 the search offers each; every dialog, pane and menu of its list, each tab of it, in en/dark,
-de/light and ar/dark has nothing cut off by its box, no unfilled label and nothing under 2:1;
+de/light and ar/dark has nothing cut off by its box, no scrolling part that also scrolls
+sideways, no unfilled label and nothing under 2:1;
 and in eight selection contexts every visible control, each menu entry the search reaches
 (`via`), each context menu entry and each entry of a frame's floating toolbar menus runs
 with no page or console error, closes on Escape with the keys not on the body, leaves a

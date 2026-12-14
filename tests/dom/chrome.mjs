@@ -176,6 +176,14 @@ function boxFaults([where, root]) {
   const rb = box.getBoundingClientRect();
   if (rb.left < -1 || rb.top < -1 || rb.right > innerWidth + 1 || rb.bottom > innerHeight + 1) out.push(`${where}: the window runs off the screen`);
   const cut = (o) => o === 'hidden' || o === 'clip';
+  // A box scrolling up and down that also scrolls sideways: a part wider than its column.
+  const sideways = (el, cs) => {
+    if (!['auto', 'scroll'].includes(cs.overflowY) || !['auto', 'scroll'].includes(cs.overflowX) || el.scrollWidth <= el.clientWidth + 1) return;
+    const r = el.getBoundingClientRect(), left = r.left + el.clientLeft, right = left + el.clientWidth;
+    const wide = [...el.querySelectorAll('*')].find((c) => { const rc = c.getBoundingClientRect(); return rc.width > 1 && (rc.right > right + 1 || rc.left < left - 1); });
+    out.push(`${where}: ${(el.className?.baseVal ?? el.className) || el.tagName} scrolls sideways (${el.scrollWidth} > ${el.clientWidth} px${wide ? `, ${name(wide)}` : ''})`);
+  };
+  sideways(box, getComputedStyle(box));
   for (const el of box.querySelectorAll('*')) {
     const r = el.getBoundingClientRect();
     if (r.width < 2 || r.height < 2) continue;
@@ -183,6 +191,7 @@ function boxFaults([where, root]) {
     if (cs.visibility === 'hidden' || cs.position === 'fixed') continue;
     // A pane's width handle straddles its border by design; a glyph is drawn art.
     if (el.matches('[role="separator"]') || el.ownerSVGElement) continue;
+    sideways(el, cs);
     let clip = null;
     for (let a = el.parentElement; a && a !== box.parentElement; a = a.parentElement) {
       const as = getComputedStyle(a);
@@ -209,7 +218,10 @@ function boxFaults([where, root]) {
 const PASSES = [['en', 'dark'], ['de', 'light'], ['ar', 'dark']];
 export const WINDOWS = ['character', 'paragraph', 'tableProperties', 'caption', 'crossRef', 'indexEntry', 'indexOptions', 'noteOptions',
   'formControl', 'link', 'bookmark', 'margins', 'pageSize', 'columns', 'pageNumberFormat', 'lineNumbers', 'export', 'pdfOptions',
-  'settings', 'shortcutsHelp', 'docProperties', 'manageSources', 'zoneBar', 'accessibilityCheck', 'altText'];
+  'settings', 'shortcutsHelp', 'docProperties', 'manageSources', 'zoneBar', 'accessibilityCheck', 'altText',
+  'print', 'chart', 'versionHistory', 'newFromTemplate', 'browserDocuments', 'protect', 'restrictEditing', 'collab', 'about',
+  'autoCorrect', 'autoTextManage', 'wordCount', 'pageDecor', 'headingNumbering', 'tocOptions', 'dropCap-options',
+  'userVariables', 'conditionalText', 'coverPage', 'hfOptions', 'lineSpacingOptions', 'numberFormat', 'reviewSettings'];
 
 async function windowsPass(page, lang, theme) {
   await page.evaluate(([lang, theme]) => {
