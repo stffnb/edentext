@@ -267,25 +267,32 @@ export async function objectsUi(page, check, MOD) {
 }
 
 // A block selection (Alt+drag over columns 6–9 of three lines) takes what goes into it slice
-// by slice: an IME's committed text and a typed key in every slice, a pasted column row by
-// row, Enter clears the slices and breaks the last line. Undo gives the document back.
-// It runs with the default features, as it needs no flag.
+// by slice: an IME's committed text and typed keys (Backspace too) in every slice, a pasted
+// column row by row, Enter clears the slices and breaks the last line. Undo gives the
+// document back, the typing in one step. It runs with the default features, as it needs no flag.
 export async function blockSelectUi(page, check) {
   await page.evaluate(() => localStorage.setItem('edentext-features', ''));
   const ed = (fn, arg) => page.evaluate(([f, a]) => new Function('ed', 'a', f)(document.querySelector('.tiptap').editor, a), [fn, arg]);
   const para = (t) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] });
   const texts = () => ed('const o = []; ed.state.doc.forEach((n) => o.push(n.textContent)); return o.join("|")');
-  const select = async () => {
-    await ed(`ed.chain().setMeta('addToHistory', false).setContent(a).run()`, { type: 'doc', content: [para('aaaa XXXX bbbb'), para('cccc YYYY dddd'), para('eeee HHHH ffff')] });
+  const three = { type: 'doc', content: [para('aaaa XXXX bbbb'), para('cccc YYYY dddd'), para('eeee HHHH ffff')] };
+  // Alt+drag from the first paragraph under `under` to the last one's columns 6–9, upward with `up`.
+  const select = async (doc = three, under = '.tiptap', up = false) => {
+    await ed(`ed.chain().setMeta('addToHistory', false).setContent(a).run()`, doc);
     await page.waitForTimeout(300);
-    const r = await page.evaluate(() => {
-      const [p0, , p2] = document.querySelectorAll('.tiptap p'), rg = document.createRange();
+    if (under !== '.tiptap') {
+      await page.locator(`${under} p`).first().click();
+      await page.waitForTimeout(200);
+    }
+    const r = await page.evaluate(([under, up]) => {
+      const ps = document.querySelectorAll(`${under} p`), p0 = ps[0], p2 = ps[ps.length - 1], rg = document.createRange();
       const box = (p) => { rg.setStart(p.firstChild, 5); rg.setEnd(p.firstChild, 9); return rg.getBoundingClientRect(); };
       const a = box(p0), b = box(p2);
       // Edges inside the column's outer letters: a kerned line (a loaded sheet's) shifts the
       // middle row by a pixel, and an edge past the column could take half the space after it.
-      return { x0: a.left + 2, y0: a.top + 3, x1: b.right - 2, y1: b.bottom - 3 };
-    });
+      const rect = { x0: a.left + 2, y0: a.top + 3, x1: b.right - 2, y1: b.bottom - 3 };
+      return up ? { x0: rect.x1, y0: rect.y1, x1: rect.x0, y1: rect.y0 } : rect;
+    }, [under, up]);
     await page.keyboard.down('Alt');
     await page.mouse.move(r.x0, r.y0);
     await page.mouse.down();
@@ -295,6 +302,14 @@ export async function blockSelectUi(page, check) {
     await page.waitForTimeout(150);
     return ed('return ed.state.selection.ranges?.map((r) => ed.state.doc.textBetween(r.$from.pos, r.$to.pos)).join("|")');
   };
+  const copied = () => page.evaluate(() => {
+    let got = null;
+    const grab = (e) => { got = e.clipboardData.getData('text/plain'); };
+    window.addEventListener('copy', grab);
+    document.execCommand('copy');
+    window.removeEventListener('copy', grab);
+    return got;
+  });
   // The IME step drives Chromium's DevTools protocol; the other engines take the rest.
   const cdp = page.context().browser()?.browserType().name() === 'chromium' ? await page.context().newCDPSession(page) : null;
   const cases = [
@@ -303,7 +318,7 @@ export async function blockSelectUi(page, check) {
       await cdp.send('Input.imeSetComposition', { text: 'にほ', selectionStart: 2, selectionEnd: 2 });
       await cdp.send('Input.insertText', { text: '日本' });
     }]] : []),
-    ['a typed key', 'aaaa - bbbb|cccc - dddd|eeee - ffff', () => page.keyboard.type('-')],
+    ['typed keys', 'aaaa -+ bbbb|cccc -+ dddd|eeee -+ ffff', async () => { await page.keyboard.type('-+x'); await page.keyboard.press('Backspace'); }],
     ['a pasted column', 'aaaa 1 bbbb|cccc 2 dddd|eeee 3 ffff', () => page.evaluate(() => {
       const dt = new DataTransfer();
       dt.setData('text/plain', '1\n2\n3\n');
@@ -322,9 +337,19 @@ export async function blockSelectUi(page, check) {
     await page.waitForTimeout(300);
     const got = await texts();
     check(got === want, `block selection: ${label} fills every slice (${got})`);
-    for (let i = 0; i < 3 && (await texts()) !== before; i++) { await page.keyboard.press('ControlOrMeta+z'); await page.waitForTimeout(150); }
+    for (let i = 0; i < (label === 'typed keys' ? 1 : 3) && (await texts()) !== before; i++) { await page.keyboard.press('ControlOrMeta+z'); await page.waitForTimeout(150); }
     check((await texts()) === before, `block selection: undo after ${label} gives the text back`);
   }
   await cdp?.detach();
+  // Upward from the line just above a table, whose strip there would select a table column.
+  const cell = (t) => ({ type: 'tableCell', content: [para(t)] });
+  const aboveTable = { type: 'doc', content: [para('aaaa XXXX bbbb'), para('cccc YYYY dddd'), { type: 'table', content: [{ type: 'tableRow', content: [cell('a'), cell('b')] }] }, para('')] };
+  let sel = await select(aboveTable, '.tiptap > p', true);
+  check(sel === 'XXXX|YYYY', `block selection: Alt+drag up from the line above a table takes the column (${sel})`);
+  // Inside a text box being edited, whose paragraphs sit in an inline node; copied without separators.
+  const inBox = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 260, height: 80 }, content: [para('aaaa XXXX bbbb'), para('cccc YYYY dddd')] }] }] };
+  sel = await select(inBox, '.textbox-content');
+  const text = await copied();
+  check(sel === 'XXXX|YYYY' && text === 'XXXX\nYYYY', `block selection: a column inside a text box, copied line by line (${sel}, ${JSON.stringify(text)})`);
   await page.evaluate(() => localStorage.setItem('edentext-features', 'all'));
 }

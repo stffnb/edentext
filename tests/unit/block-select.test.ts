@@ -2,7 +2,7 @@
 // typing replaces each, a pasted column fills them row by row, and every one of them is recorded while recording.
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Editor } from '@tiptap/core';
-import { open } from '../trackChangesCases';
+import { open, select } from '../trackChangesCases';
 import { BlockSelection, blockText, replaceBlock } from '../../src/lib/editor/extensions/blockSelect';
 import { revisions } from '../../src/lib/editor/extensions/trackChanges';
 import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
@@ -68,6 +68,44 @@ describe('block selection', () => {
       expect(e.commands.redo()).toBe(true);
       expect(paras(e)).toEqual(text ? ['axye', 'exyi', 'ixym'] : ['ae', 'ei', 'im']);
     }
+  });
+
+  it('goes on typing and backspacing on every line until the caret moves, undone in one step', () => {
+    const input = (e: Editor, t: string) => {
+      const { from, to } = e.state.selection;
+      return e.view.someProp('handleTextInput', (f) => f(e.view, from, to, t, () => e.state.tr.insertText(t, from, to)));
+    };
+    const backspace = (e: Editor) => e.view.someProp('handleKeyDown', (f) => f(e.view, new KeyboardEvent('keydown', { key: 'Backspace' })));
+    const e = columns();
+    for (const t of 'xyz') expect(input(e, t)).toBe(true);
+    expect(backspace(e)).toBe(true);
+    expect(paras(e)).toEqual(['axye', 'exyi', 'ixym']);
+    expect(e.commands.undo()).toBe(true);
+    expect(paras(e)).toEqual(['abcde', 'efghi', 'ijklm']);
+    const f = columns();
+    input(f, 'x');
+    const head = f.state.selection.head;
+    select(f, 1);
+    select(f, head);
+    expect(input(f, 'y')).toBeFalsy();
+  });
+
+  it('comes back as a block when a change to it is undone', () => {
+    const e = columns();
+    e.commands.toggleBold();
+    e.commands.undo();
+    expect(e.state.selection).toBeInstanceOf(BlockSelection);
+    expect(blockText(e.state)).toBe('bcd\nfgh\njkl');
+  });
+
+  it('copies the slices of a text box without a separator before them', () => {
+    const p = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+    const e = open({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 200, height: 60 }, content: [p('abcd'), p('efgh')] }] }] });
+    editors.push(e);
+    const spans: [number, number][] = [];
+    e.state.doc.descendants((n, pos) => { if (n.isTextblock && n.textContent.length === 4) spans.push([pos + 2, pos + 4]); });
+    e.view.dispatch(e.state.tr.setSelection(BlockSelection.from(e.state.doc, spans)!));
+    expect(blockText(e.state)).toBe('bc\nfg');
   });
 
   it('keeps a slice across a table and a list, copying each cell slice on its own line', () => {

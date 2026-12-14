@@ -60,9 +60,13 @@ rendered line the rectangle reaches, the text between its two edges, found from 
 client rects and `posAtCoords`, so it follows the real line breaks, zoom included. It is a
 `BlockSelection` (a `MultiRangeSelection`, painted as `search-selected`), so formatting acts
 on each slice; copy and cut give plain text, a line per slice; Delete or Backspace removes
-each slice and typing replaces each with the text typed, the caret after the last; recording
-marks each slice. A press on a picture, a box or a field keeps its own Alt drag (a copy on a
-Mac). A lone Alt that toggles the ribbon is disarmed by the press (`regions.ts`).
+each slice and typing replaces each with the text typed, the caret after the last. The keys
+after it type and Backspace on every line until the caret moves (`blockCarets`), each edit
+starting where the last one ended, so undo takes the word back in one step; undo puts the
+block back as one. Recording marks each slice. In a text box being edited the column stays
+in its paragraphs. A press on a picture, a box not being edited or a field keeps its own Alt
+drag (a copy on a Mac); a table's selection strips leave an Alt press to it. A lone Alt that toggles the
+ribbon is disarmed by the press (`regions.ts`). The rectangle reaches only what is on screen.
 
 ## Overview (`ShortcutsList.svelte`, `components/shortcutList.ts`)
 

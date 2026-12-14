@@ -1,5 +1,5 @@
 import { Extension } from '@tiptap/core';
-import { Plugin, TextSelection, type EditorState, type Selection, type Transaction } from '@tiptap/pm/state';
+import { Plugin, PluginKey, TextSelection, type EditorState, type Selection, type SelectionBookmark, type Transaction } from '@tiptap/pm/state';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import type { Mappable } from '@tiptap/pm/transform';
 import type { EditorView } from '@tiptap/pm/view';
@@ -9,7 +9,8 @@ import { MultiRangeSelection } from '../multiSelection';
 // rectangle dragged takes, on every rendered line it crosses, the text between its two
 // edges. It is a multi-range selection, so formatting acts on each slice; copy gives the
 // slices line by line, Delete removes them and typing (an IME's too) replaces each with the
-// text typed. A pasted column fills the slices row by row; Enter clears them and breaks the last.
+// text typed, and the keys after it type and Backspace on every line until the caret moves.
+// A pasted column fills the slices row by row; Enter clears them and breaks the last.
 export class BlockSelection extends MultiRangeSelection {
   map(doc: PmNode, mapping: Mappable): Selection {
     const s = super.map(doc, mapping);
@@ -20,9 +21,24 @@ export class BlockSelection extends MultiRangeSelection {
     return other instanceof BlockSelection && super.eq(other);
   }
 
+  // Undo and redo put a block back, not a plain multi-range selection.
+  getBookmark(): SelectionBookmark {
+    return new BlockBookmark(this.ranges.map((r) => [r.$from.pos, r.$to.pos]));
+  }
+
   static from(doc: PmNode, spans: readonly (readonly [number, number])[]): Selection | null {
     const s = MultiRangeSelection.of(doc, spans);
     return s instanceof MultiRangeSelection ? new BlockSelection([...s.ranges]) : s;
+  }
+}
+
+class BlockBookmark implements SelectionBookmark {
+  constructor(readonly spans: [number, number][]) {}
+  map(mapping: Mappable): SelectionBookmark {
+    return new BlockBookmark(this.spans.map(([a, b]) => [mapping.map(a, 1), mapping.map(b, -1)]));
+  }
+  resolve(doc: PmNode): Selection {
+    return BlockSelection.from(doc, this.spans) ?? TextSelection.near(doc.resolve(0));
   }
 }
 
@@ -30,7 +46,11 @@ export class BlockSelection extends MultiRangeSelection {
 export function blockText(state: EditorState): string | null {
   const sel = state.selection;
   if (!(sel instanceof BlockSelection)) return null;
-  return sel.ranges.map((r) => state.doc.textBetween(r.$from.pos, r.$to.pos, ' ', ' ')).join('\n');
+  // Each slice's own content: the document's text would open a box's paragraph with a separator.
+  return sel.ranges.map((r) => {
+    const { content } = state.doc.slice(r.$from.pos, r.$to.pos);
+    return content.textBetween(0, content.size, ' ', ' ');
+  }).join('\n');
 }
 
 /** Every slice replaced by `text` (Delete: by nothing), the caret after the last one.
@@ -48,6 +68,55 @@ export function replaceBlock(state: EditorState, text: string | readonly string[
   const last = ranges[0];
   tr.setSelection(TextSelection.create(tr.doc, tr.mapping.map(last.$to.pos)));
   return tr.scrollIntoView();
+}
+
+// The carets typing goes on at once text went into a block: the last one is the selection's.
+// A typed edit is keyed by the document it starts from, as recording drops it and applies
+// a replay of its own from that same document; either one's mapping places the carets.
+// `lead` is the caret the edit's last step ended at: the next edit starts there, as both
+// undo backends join an edit to the one before only where its first step touches it.
+type Carets = { at: number[]; head: number; lead: number };
+const caretsKey = new PluginKey<Carets | null>('blockCarets');
+const typedAt = new WeakMap<PmNode, number[]>();
+
+function typeAt(view: EditorView, tr: Transaction, ends: number[]): boolean {
+  typedAt.set(view.state.doc, ends);
+  view.dispatch(tr);
+  return true;
+}
+
+// Where the transaction's last step that moved text ends (a mark step moves none).
+function lastEdit(tr: Transaction): number {
+  for (let i = tr.steps.length - 1; i >= 0; i--) {
+    let end = -1;
+    tr.steps[i].getMap().forEach((_a, _b, _from, to) => { end = to; });
+    if (end >= 0) return tr.mapping.slice(i + 1).map(end);
+  }
+  return -1;
+}
+
+function caretsAfter(tr: Transaction, carets: Carets | null, state: EditorState): Carets | null {
+  const ends = typedAt.get(tr.before);
+  let next: Carets | null = null;
+  if (ends && tr.docChanged) {
+    const at = ends.map((p) => tr.mapping.map(p, 1)).sort((a, b) => a - b);
+    const last = lastEdit(tr);
+    const lead = at.reduce((a, b) => (Math.abs(b - last) < Math.abs(a - last) ? b : a));
+    next = { at, head: at[at.length - 1], lead };
+  } else if (carets) {
+    const map = (p: number) => tr.mapping.map(p, -1);
+    next = { at: carets.at.map(map), head: map(carets.head), lead: map(carets.lead) };
+  }
+  const sel = state.selection;
+  return next && next.at.length > 1 && sel.empty && sel.head === next.head ? next : null;
+}
+
+// Every caret, the lead first, then bottom to top; null where one has left its textblock.
+function caretsHere(state: EditorState, from: number, to: number): number[] | null {
+  const carets = caretsKey.getState(state);
+  if (!carets || from !== carets.head || to !== from) return null;
+  const all = [carets.lead, ...carets.at.filter((p) => p !== carets.lead).reverse()];
+  return all.every((p) => state.doc.resolve(p).parent.isTextblock) ? all : null;
 }
 
 type Line = { top: number; bottom: number; left: number; right: number };
@@ -77,7 +146,12 @@ export function blockSelectionAt(view: EditorView, x0: number, y0: number, x1: n
   const [top, bottom] = [Math.min(y0, y1), Math.max(y0, y1)];
   const { doc } = view.state;
   const spans: [number, number][] = [];
-  doc.nodesBetween(Math.min(a.pos, b.pos), Math.max(a.pos, b.pos), (node, pos) => {
+  // From the node holding both ends, so a drag inside a text box (an inline node in its
+  // paragraph) reaches the box's own textblocks.
+  const lo = Math.min(a.pos, b.pos), hi = Math.max(a.pos, b.pos), $lo = doc.resolve(lo);
+  let depth = $lo.sharedDepth(hi);
+  if (depth && $lo.node(depth).isTextblock) depth--;
+  $lo.node(depth).nodesBetween(lo - $lo.start(depth), hi - $lo.start(depth), (node, pos) => {
     if (!node.isTextblock) return true;
     const dom = view.nodeDOM(pos);
     if (!dom) return false;
@@ -93,7 +167,7 @@ export function blockSelectionAt(view: EditorView, x0: number, y0: number, x1: n
       if (p !== q) spans.push([Math.min(p, q), Math.max(p, q)]);
     }
     return false;
-  });
+  }, $lo.start(depth));
   spans.sort((p, q) => p[0] - q[0]);
   return spans.length ? BlockSelection.from(doc, spans) : TextSelection.create(doc, a.pos);
 }
@@ -102,6 +176,11 @@ export const BlockSelect = Extension.create({
   name: 'blockSelect',
   addProseMirrorPlugins() {
     return [new Plugin({
+      key: caretsKey,
+      state: {
+        init: (): Carets | null => null,
+        apply: (tr, carets, _old, state) => caretsAfter(tr, carets, state),
+      },
       view: () => ({ update: (view) => flushComposition(view) }),
       // The other slices' places, kept mapped through the composition's own steps.
       appendTransaction: (trs) => {
@@ -110,7 +189,23 @@ export const BlockSelect = Extension.create({
       },
       props: {
         handleKeyDown(view, event) {
-          if (!(view.state.selection instanceof BlockSelection) || event.isComposing) return false;
+          if (event.isComposing) return false;
+          if (event.key === 'Backspace' && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+            const { from, to } = view.state.selection;
+            const all = caretsHere(view.state, from, to);
+            const doc = view.state.doc;
+            // One character back on every line, a surrogate pair whole; none at a line's start.
+            const back = all?.map((p) => {
+              const t = doc.resolve(p).nodeBefore;
+              return t?.isText ? (/[\uDC00-\uDFFF]$/.test(t.text!) ? 2 : 1) : 0;
+            });
+            if (all && back!.every((n) => n > 0)) {
+              const tr = view.state.tr;
+              all.forEach((p, i) => tr.delete(tr.mapping.map(p - back![i]), tr.mapping.map(p)));
+              return typeAt(view, tr.scrollIntoView(), all.map((p, i) => p - back![i]));
+            }
+          }
+          if (!(view.state.selection instanceof BlockSelection)) return false;
           const enter = event.key === 'Enter' && !event.altKey && !event.ctrlKey && !event.metaKey;
           if (event.key !== 'Backspace' && event.key !== 'Delete' && !enter) return false;
           const tr = replaceBlock(view.state, '');
@@ -128,10 +223,14 @@ export const BlockSelect = Extension.create({
           if (tr) view.dispatch(tr.setMeta('uiEvent', 'paste'));
           return !!tr;
         },
-        handleTextInput(view, _from, _to, text) {
-          const tr = replaceBlock(view.state, text);
-          if (tr) view.dispatch(tr);
-          return !!tr;
+        handleTextInput(view, from, to, text) {
+          const sel = view.state.selection;
+          if (sel instanceof BlockSelection) return typeAt(view, replaceBlock(view.state, text)!, sel.ranges.map((r) => r.$to.pos));
+          const all = caretsHere(view.state, from, to);
+          if (!all) return false;
+          const tr = view.state.tr;
+          for (const p of all) tr.insertText(text, tr.mapping.map(p));
+          return typeAt(view, tr.setSelection(TextSelection.create(tr.doc, tr.mapping.map(to))).scrollIntoView(), all);
         },
         handleDOMEvents: {
           // An IME composes in the last slice once all are cleared; the text it commits
