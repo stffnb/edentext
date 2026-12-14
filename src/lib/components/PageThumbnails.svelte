@@ -368,8 +368,9 @@
     background: var(--color-page-bg);
     outline: 1px solid var(--color-page-border);
   }
-  /* The page's text inherits nothing from the tile button, as it inherits nothing on the page. */
-  .zoom { all: initial; position: absolute; top: 0; left: 0; transform-origin: top left; pointer-events: none; }
+  /* The page's text inherits nothing from the tile button, as it inherits nothing on the page;
+     `all` leaves `direction`, so a right-to-left interface would hang the copy off the tile. */
+  .zoom { all: initial; direction: ltr; position: absolute; top: 0; left: 0; transform-origin: top left; pointer-events: none; }
   .zoom :global(.tiptap [style*='--thumb-outline']::before) { content: var(--thumb-outline) !important; }
   .num { line-height: 18px; font-size: 0.9em; font-variant-numeric: tabular-nums; }
 </style>

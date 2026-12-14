@@ -323,7 +323,7 @@
   .cell { position: absolute; overflow: clip; contain: strict; background: var(--color-page-bg); }
   /* Several to a sheet: a faint edge shows where each page ends (screen only). */
   .cell + .cell, .cell:has(+ .cell) { outline: 1px solid rgb(0 0 0 / 0.1); }
-  .zoom { all: initial; position: absolute; top: 0; left: 0; transform-origin: top left; pointer-events: none; }
+  .zoom { all: initial; direction: ltr; position: absolute; top: 0; left: 0; transform-origin: top left; pointer-events: none; }
   .zoom :global(.tiptap [style*='--thumb-outline']::before) { content: var(--thumb-outline) !important; }
   .bar {
     display: flex;
