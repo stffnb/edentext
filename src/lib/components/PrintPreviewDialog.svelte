@@ -249,7 +249,10 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    width: 270px;
+    /* As wide as its controls want, up to 40 %, else they wrap; hints never widen it. */
+    width: max-content;
+    min-width: 270px;
+    max-width: 40%;
     flex: none;
     overflow-y: auto;
     padding: 18px 16px 14px;
@@ -264,10 +267,12 @@
     border-radius: var(--radius);
     padding: 6px 10px 8px;
     margin: 0;
+    min-inline-size: 0;
   }
   legend { color: var(--color-text-muted); padding: 0 4px; }
   label { display: flex; align-items: center; gap: 6px; }
-  label.row { justify-content: space-between; }
+  label.row { justify-content: space-between; flex-wrap: wrap; row-gap: 3px; }
+  label.list { flex-wrap: wrap; }
   input[type='text'], select {
     min-width: 0;
     height: 24px;
@@ -278,9 +283,9 @@
     padding: 0 6px;
     font: inherit;
   }
-  .list input[type='text'] { flex: 1; }
-  .hint { color: var(--color-text-muted); font-size: 0.78rem; }
-  .error { color: var(--color-danger, #c62828); font-size: 0.78rem; }
+  .list input[type='text'] { flex: 1 1 7em; }
+  .hint { color: var(--color-text-muted); font-size: 0.78rem; contain: inline-size; }
+  .error { color: var(--color-danger, #c62828); font-size: 0.78rem; contain: inline-size; }
   .spacer { flex: 1; }
   button {
     border: 1px solid var(--color-border);
