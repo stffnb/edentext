@@ -163,8 +163,8 @@ which the body's wraps).
 
 - **Text part**: `plainText` of the slice, so list markers and tab-separated cells reach a
   plain-text target. A selection inside one paragraph is that text alone.
-- **HTML part** (`selfContainedSerializer`): real `ul`/`ol`/`table` as before, but each
-  style attribute is resolved (`resolvedStyle`): the element's own custom properties and the
+- **HTML part** (`selfContainedSerializer`, once over the whole slice): real `ul`/`ol`/`table`, each
+  style attribute resolved (`resolvedStyle`): the element's own custom properties and the
   sheet's (`getComputedStyle` of the editor root, `pageLook`) are substituted into `var()`,
   sums of lengths in `calc()` become one `pt` value, logical sides become physical ones,
   font stacks name each family once, and what still needs a custom property is dropped.

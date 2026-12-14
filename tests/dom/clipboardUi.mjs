@@ -54,4 +54,42 @@ export async function clipboardUi(page, check, MOD, shot) {
   await pane.locator('[data-clip="clearAll"]').click();
   check(await items.count() === 0 && await pane.locator('.empty').count() === 1, 'clipboard pane: clears all');
   await pane.getByRole('button', { name: 'Close' }).click();
+
+  // The copy's HTML in this engine: every style resolved (no var()), the look a word processor
+  // shows, and pasted back here the same content; without our data-pm-style the look still holds.
+  const sample = { type: 'doc', content: [
+    { type: 'paragraph', attrs: { styleName: 'Title' }, content: [txt('Big title')] },
+    { type: 'heading', attrs: { level: 2 }, content: [txt('Sub')] },
+    { type: 'paragraph', attrs: { styleName: 'Quotations', textAlign: 'center' }, content: [txt('Quote '), txt('strong', true),
+      { type: 'text', text: ' red', marks: [{ type: 'textStyle', attrs: { color: '#C9211E', fontFamily: 'Liberation Sans', fontSize: '15pt' } }] }] },
+  ] };
+  const trip = await page.evaluate((sample) => {
+    const editor = document.querySelector('.tiptap-host .tiptap').editor;
+    editor.chain().setMeta('addToHistory', false).setContent(sample).focus().selectAll().run();
+    const want = JSON.stringify(editor.getJSON());
+    const data = new DataTransfer();
+    // Firefox's ClipboardEvent drops the init's clipboardData: the event carries it itself.
+    const event = (type, d) => Object.defineProperty(new ClipboardEvent(type, { bubbles: true, cancelable: true }), 'clipboardData', { value: d });
+    editor.view.dom.dispatchEvent(event('copy', data));
+    const html = data.getData('text/html');
+    const paste = (h) => {
+      editor.chain().setMeta('addToHistory', false).setContent('<p></p>').focus('start').run();
+      const d = new DataTransfer();
+      d.setData('text/html', h);
+      d.setData('text/plain', data.getData('text/plain'));
+      editor.view.dom.dispatchEvent(event('paste', d));
+      return editor.getJSON();
+    };
+    const back = JSON.stringify(paste(html));
+    const theirs = html.replace(/ data-pm-style="[^"]*"/g, '');
+    const foreign = paste(theirs);
+    const runs = JSON.stringify(foreign);
+    return { same: back === want, ...(back === want ? {} : { want, back }), vars: /var\(|--[a-z]/.test(theirs), sans: /Liberation Sans/.test(theirs),
+      bold: /<strong|font-weight: ?(bold|700)/.test(theirs),
+      foreign: { blocks: foreign.content.map((b) => b.attrs?.styleName ?? b.type).join(), bold: runs.includes('"bold"'), red: /#c9211e/i.test(runs) } };
+  }, sample);
+  check(trip.same && !trip.vars && trip.sans && trip.bold,
+    `copy and paste in the editor keeps content, styles and formatting; the HTML part is resolved (${JSON.stringify(trip)})`);
+  check(trip.foreign.bold && trip.foreign.red && /heading/.test(trip.foreign.blocks),
+    `the copy's HTML without our attributes still carries bold, colour and the heading (${JSON.stringify(trip.foreign)})`);
 }

@@ -27,9 +27,10 @@ const declared = (el: HTMLElement, prop: string): string | null =>
 
 // A span the editor rendered names its fonts in the pair variables; a foreign one in
 // font-family, which is then the western font.
+// `--font-name` names one whose stack leads with another face (Liberation Sans renders as Arial).
 const westOf = (el: HTMLElement): string | null =>
   /--font-(west|asian)\s*:/.test(el.getAttribute('style') ?? '')
-    ? firstFontFamily(declared(el, '--font-west'))
+    ? firstFontFamily(declared(el, '--font-name') ?? declared(el, '--font-west'))
     : firstFontFamily(declared(el, 'font-family') ?? el.style.fontFamily);
 
 const css = (decls: string[]) => (decls.length ? { style: decls.join('; ') } : {});
@@ -48,7 +49,10 @@ export const FontFamily = FontFamilyBase.extend({
           renderHTML: (attrs: Record<string, unknown>) => {
             if (!attrs.fontFamily) return {};
             const family = attrs.fontFamily as string;
-            return css([...fontPairDeclarations(family, attrs.fontFamilyAsian as string | null), ...naturalLineDeclarations(family)]);
+            const pair = fontPairDeclarations(family, attrs.fontFamilyAsian as string | null);
+            const stack = pair.find((d) => d.startsWith('--font-west:'))?.slice(12);
+            const named = stack && firstFontFamily(stack) !== family ? [`--font-name: "${family.replace(/["\\]/g, '')}"`] : [];
+            return css([...pair, ...named, ...naturalLineDeclarations(family)]);
           },
         },
         fontFamilyAsian: {

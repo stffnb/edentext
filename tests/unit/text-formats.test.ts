@@ -233,7 +233,8 @@ describe('the clipboard', () => {
   };
 
   it('gives other applications resolved styles, and the editor its own copy back unchanged', () => {
-    const doc = fromHtml(`<p data-indent="1.25">in <span style="font-family: 'Courier New'; color: #010203; font-size: 14pt">mono</span></p><ul><li><p>item</p></li></ul>`);
+    // Liberation Sans renders through a stack that leads with Arial: the copy still names it.
+    const doc = fromHtml(`<p data-indent="1.25">in <span style="font-family: 'Courier New'; color: #010203; font-size: 14pt">mono</span> <span style="font-family: 'Liberation Sans'">sans</span></p><ul><li><p>item</p></li></ul>`);
     const html = copy(doc);
     const foreign = html.replace(/ data-pm-style="[^"]*"/g, '');
     expect(foreign).not.toMatch(/var\(|--[a-z]/);

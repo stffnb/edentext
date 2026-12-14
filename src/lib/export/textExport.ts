@@ -572,8 +572,14 @@ ${host.innerHTML}
 export function selfContainedSerializer(base: DOMSerializer, page: () => HTMLElement | null): DOMSerializer {
   const serializer = new DOMSerializer(base.nodes, base.marks);
   const serialize = serializer.serializeFragment.bind(serializer);
+  // ProseMirror serializes each node's content through this method again: only the outermost
+  // call resolves, or a second pass would keep the first one's output as the original style.
+  let depth = 0;
   serializer.serializeFragment = ((fragment, options, target) => {
-    const out = serialize(fragment, options, target as HTMLElement);
+    depth++;
+    let out;
+    try { out = serialize(fragment, options, target as HTMLElement); } finally { depth--; }
+    if (depth) return out;
     const root = page();
     if (root) selfContained(out, pageLook(root), true);
     dropKeysIn(out as ParentNode);
