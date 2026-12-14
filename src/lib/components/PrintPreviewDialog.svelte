@@ -13,6 +13,7 @@
   import { printedComments } from '../export/reviewPrint';
   import { MARKUP_MODES, markupMode, setMarkupMode, type MarkupMode } from '../storage/markup.svelte';
   import { printMarkup, setPrintMarkup } from '../storage/printMarkup.svelte';
+  import Icon from './ribbon/Icon.svelte';
 
   // File ▸ Print: the sheets as they will come out, and what decides them. Each preview
   // page is a copy of the live page (`pageCopy.ts`), made only for the sheet in view; the
@@ -199,10 +200,25 @@
         </fieldset>
         {#if commentsFollow}<p class="hint">{t().printPreview.commentsAfter}</p>{/if}
         <span class="spacer"></span>
-        <button type="button" class="close" onclick={() => (open = false)}>{t().common.cancel}</button>
+        <button type="button" class="cancel" onclick={() => (open = false)}>{t().common.cancel}</button>
       </form>
 
       <div class="view">
+        <div class="bar">
+          <button type="button" onclick={() => step(-1)} disabled={at <= 0} aria-label={t().printPreview.prev} title={t().printPreview.prev}>‹</button>
+          <span class="count" data-print-count>{t().printPreview.sheetOf(groups.length ? at + 1 : 0, groups.length)}</span>
+          <button type="button" onclick={() => step(1)} disabled={at >= groups.length - 1} aria-label={t().printPreview.next} title={t().printPreview.next}>›</button>
+          <span class="spacer"></span>
+          <label>{t().printPreview.zoom}
+            <select value={String(zoom)} onchange={(e) => { const v = (e.currentTarget as HTMLSelectElement).value; zoom = v === 'fit' ? 'fit' : Number(v); }}>
+              <option value="fit">{t().printPreview.fit}</option>
+              {#each ZOOMS as z}<option value={String(z)}>{z} %</option>{/each}
+            </select>
+          </label>
+          <button type="button" class="close" onclick={() => (open = false)} aria-label={t().common.close} title={t().common.close}>
+            <Icon name="close" size={16} />
+          </button>
+        </div>
         <div class="area" bind:clientWidth={areaW} bind:clientHeight={areaH} class:fit={zoom === 'fit'}>
           {#if layout}
             <div class="sheet" data-print-sheet style:width="{layout.width * scale}px" style:height="{layout.height * scale}px"
@@ -219,18 +235,6 @@
               {/each}
             </div>
           {/if}
-        </div>
-        <div class="bar">
-          <button type="button" onclick={() => step(-1)} disabled={at <= 0} aria-label={t().printPreview.prev} title={t().printPreview.prev}>‹</button>
-          <span class="count" data-print-count>{t().printPreview.sheetOf(groups.length ? at + 1 : 0, groups.length)}</span>
-          <button type="button" onclick={() => step(1)} disabled={at >= groups.length - 1} aria-label={t().printPreview.next} title={t().printPreview.next}>›</button>
-          <span class="spacer"></span>
-          <label>{t().printPreview.zoom}
-            <select value={String(zoom)} onchange={(e) => { const v = (e.currentTarget as HTMLSelectElement).value; zoom = v === 'fit' ? 'fit' : Number(v); }}>
-              <option value="fit">{t().printPreview.fit}</option>
-              {#each ZOOMS as z}<option value={String(z)}>{z} %</option>{/each}
-            </select>
-          </label>
         </div>
       </div>
     </div>
@@ -301,7 +305,7 @@
   .primary { border-color: var(--color-primary); background: var(--color-primary); color: #fff; }
   .primary:hover:not(:disabled) { background: color-mix(in srgb, var(--color-primary) 85%, #000); color: #fff; }
   .go { padding: 8px 14px; font-weight: 600; }
-  .close { align-self: flex-end; }
+  .cancel { align-self: flex-end; }
 
   .view { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--color-bg, #e8e8e8); }
   .area { flex: 1; min-height: 0; overflow: auto; padding: 16px; display: flex; }
@@ -325,10 +329,22 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 6px 12px;
-    border-top: 1px solid var(--color-border);
+    padding: 6px 8px 6px 12px;
+    border-bottom: 1px solid var(--color-border);
     background: var(--color-surface);
   }
   .bar button { padding: 2px 10px; font-size: 1rem; line-height: 1; }
+  .bar .close {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--w-text-dim);
+  }
+  .bar .close:hover { background: var(--w-hover); color: var(--color-text); }
   .count { font-variant-numeric: tabular-nums; min-width: 9em; text-align: center; }
 </style>
