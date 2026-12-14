@@ -20,6 +20,7 @@ function navDocx() {
     h(1, 'Intro Äpfel'),
     p(`${run('See ')}<w:hyperlink r:id="L1">${run('external site')}</w:hyperlink>${run(' and ')}<w:hyperlink w:anchor="target">${run('jump there')}</w:hyperlink>${run(' with a note')}<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:id="1"/></w:r>`),
     p(run('مرحبا بالعالم'), '<w:bidi/>'),
+    p(run('سلام ABC عليكم'), '<w:bidi/>'),
     p(run('日本語のテキスト')),
     `<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="5000"/></w:tblGrid><w:tr><w:tc>${h(2, 'Cell heading')}</w:tc></w:tr></w:tbl>`,
     p(brk),
@@ -98,8 +99,8 @@ export async function checkPdfNav({ page, check }) {
     `PDF navigation: a note anchor and an internal link land on their pages, an external link keeps its URL (${links(nav)})`);
   check(nav.info.title === 'Navigation (Prüfung) 日本' && nav.info.author === 'Zoë Author' && nav.info.subject === 'Bookmarks and links' && nav.info.keywords === 'pdf, outline' && !!nav.lang,
     `PDF navigation: title, author, subject, keywords and language from the properties (${JSON.stringify({ ...nav.info, lang: nav.lang })})`);
-  // Right-to-left text goes out in display order, as readers expect.
-  check(text[0]?.includes([...'مرحبا بالعالم'].reverse().join('')) && text[0].includes('日本語のテキスト') && text[0].includes('Footnote text')
+  // Right-to-left text goes out in display order, as readers expect, a left-to-right word in it too.
+  check(text[0]?.includes([...'مرحبا بالعالم'].reverse().join('')) && text[0].includes('مكيلع ABC مالس') && text[0].includes('日本語のテキスト') && text[0].includes('Footnote text')
     && text.every((t) => t.includes('Header Text') && t.includes('Footer Text')),
   `PDF text: Arabic, Japanese, the footnote and each page's header and footer read back (${text.map((t) => t.slice(0, 60)).join(' | ')})`);
 

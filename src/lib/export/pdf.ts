@@ -142,6 +142,20 @@ function buildClone(paper: HTMLElement, pageW: number, markup: boolean, hidden =
   return { holder, clone, style };
 }
 
+// One box per line: a line mixing directions has a rect per direction run (WebKit splits
+// even some single-script lines), and a taller run's rect starts higher on the same line.
+function lineRects(rects: DOMRect[]): DOMRect[] {
+  const lines: DOMRect[] = [];
+  for (const r of rects) {
+    const last = lines[lines.length - 1];
+    if (last && Math.min(last.bottom, r.bottom) - Math.max(last.top, r.top) > Math.min(last.height, r.height) / 2) {
+      const left = Math.min(last.left, r.left), top = Math.min(last.top, r.top);
+      lines[lines.length - 1] = new DOMRect(left, top, Math.max(last.right, r.right) - left, Math.max(last.bottom, r.bottom) - top);
+    } else lines.push(r);
+  }
+  return lines;
+}
+
 // Invisible-text runs: one per wrapped line of every text node, positioned in doc px
 // relative to the .paper top-left (the same frame the raster is cropped in).
 function collectRuns(root: HTMLElement): Run[] {
@@ -158,7 +172,7 @@ function collectRuns(root: HTMLElement): Run[] {
     const style = tn.parentElement && getComputedStyle(tn.parentElement);
     if (style && style.visibility !== 'visible') continue;
     range.selectNodeContents(tn);
-    const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0 && r.height > 0);
+    const rects = lineRects(Array.from(range.getClientRects()).filter((r) => r.width > 0 && r.height > 0));
     if (!rects.length) continue;
 
     let offset = 0;
