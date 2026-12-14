@@ -1,7 +1,9 @@
 // A portrait section and a landscape one, each with its own header and footer (the
 // landscape one with a first-page header), through the raster PDF, the raster print and
 // the vector PDF: every page must come out on its section's paper with its section's zones.
-// The print pages are printed by Chromium itself (`page.pdf`), as the desktop app does.
+// The print pages are printed by Chromium itself (`page.pdf`), as the desktop app does;
+// Playwright prints to PDF in Chromium only, so elsewhere the raster print's sheets are read
+// from its laid-out page and the vector print, which the engine paginates, goes unchecked.
 import { zipSync, strToU8 } from 'fflate';
 import { settle } from '../browser.mjs';
 import { pdfPages } from './pdfPages.mjs';
@@ -49,7 +51,7 @@ const sizes = (pages) => pages.map((p) => `${Math.round(p.w)}x${Math.round(p.h)}
 const zones = (pages) => pages.map((p) => p.text.match(/(Header|First|Footer) ?\w+/g)?.join('+') ?? '-').join(' | ');
 
 // The print page an export hands to the seam, printed in a page of the app's origin, whose
-// font and picture URLs it resolves.
+// font and picture URLs it resolves; outside Chromium its sheets (`.pg`) as laid out, if any.
 async function printed(browser, page, port, click, keep) {
   await page.evaluate(() => { window.__printHtml = null; window.__edentextPrintSink = (html) => { window.__printHtml = html; }; });
   await click();
@@ -72,7 +74,10 @@ async function printed(browser, page, port, click, keep) {
     await pp.evaluate((h) => { document.open(); document.write(h); document.close(); }, html);
     await pp.waitForFunction(() => document.readyState === 'complete' && [...document.images].every((i) => i.complete));
     await pp.evaluate(() => document.fonts.ready);
-    return pdfPages(await pp.pdf({ preferCSSPageSize: true }));
+    if (browser.browserType().name() === 'chromium') return pdfPages(await pp.pdf({ preferCSSPageSize: true }));
+    const sheets = await pp.evaluate(() => [...document.querySelectorAll('.pg')]
+      .map((el) => { const r = el.getBoundingClientRect(); return { w: r.width * 0.75, h: r.height * 0.75, text: '' }; }));
+    return sheets.length ? sheets : null;
   } finally {
     await pp.close();
   }
@@ -112,6 +117,7 @@ export async function checkSectionPdfs({ browser, page, port, check }) {
 
   // Vector PDF: the browser paginates; a section's named page carries paper and zones.
   const vector = await printed(browser, page, port, async () => { await fileTab(); await page.click('[data-cmd="export"]'); await page.click('dialog[open] [data-format="pdf"]'); await page.click('dialog[open] [data-export]'); await page.check('dialog[open] input[name="pdf-kind"][value="vector"]'); await page.click('dialog[open] [data-pdf-export-go]'); });
+  if (!vector) return;
   // A later section's first-page zones are not expressible there (export/CLAUDE.md).
   const land = vector.filter((p) => /Landscape body/.test(p.text));
   check(!vector.some((p) => p.text.includes('¶')), 'vector PDF: no paragraph mark in the text');
