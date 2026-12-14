@@ -429,6 +429,17 @@
   color: HighlightText;
 }
 
+/* The carets typing goes on at after a block selection (blockSelect.ts): an empty inline
+   with an out-of-flow bar, so no line moves; it blinks only while the page has the keys. */
+.paper .tiptap .block-caret { position: relative; }
+.paper .tiptap .block-caret::after {
+  content: ''; position: absolute; left: -0.5px; top: 0; bottom: 0;
+  border-left: 1px solid currentColor; pointer-events: none;
+}
+.paper .tiptap:focus .block-caret::after { animation: block-caret-blink 1.06s steps(1) infinite; }
+.paper .tiptap:not(:focus) .block-caret::after { visibility: hidden; }
+@keyframes block-caret-blink { 50% { visibility: hidden; } }
+
 /* A ruby annotation (ruby.ts). The reading sits above its base at half its size,
    which is what both word processors print and what `w:hps` says. */
 .paper .tiptap ruby {

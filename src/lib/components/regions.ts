@@ -67,7 +67,8 @@ export function bindRegionKeys(getView: () => EditorView | null | undefined): ()
   let altAlone = false;
   // Capture: a menu's own Escape (bubbling, on the window) must not have closed it yet.
   const onKeyCapture = (e: KeyboardEvent) => {
-    altAlone = e.key === 'Alt' && !e.ctrlKey && !e.metaKey && !e.shiftKey && !IS_MAC;
+    // A held Alt repeats its keydown: that must not arm it again after a press disarmed it.
+    if (!(e.repeat && e.key === 'Alt')) altAlone = e.key === 'Alt' && !e.ctrlKey && !e.metaKey && !e.shiftKey && !IS_MAC;
     if (document.querySelector('dialog[open]')) return;
     if (e.key === 'Escape' && plain(e) && !e.shiftKey && inChrome(document.activeElement)) {
       if (openMenu() || document.querySelector('[aria-haspopup][aria-expanded="true"]')) return;

@@ -57,16 +57,27 @@ would node-select the paragraph; a link, a cross-reference or an object keeps it
 
 Alt+drag (Option+drag on a Mac) selects a block (`extensions/blockSelect.ts`): on every
 rendered line the rectangle reaches, the text between its two edges, found from the lines'
-client rects and `posAtCoords`, so it follows the real line breaks, zoom included. It is a
+client rects, `posAtCoords` where the line is on screen and the characters' own rects where
+it is not, so it follows the real line breaks, zoom included. The drag's start is kept in the
+view's own coordinates, so a wheel leaves it on its line; held past the scroller's edge (any
+side) the page scrolls on, across pages, a release settling the block at once. It is a
 `BlockSelection` (a `MultiRangeSelection`, painted as `search-selected`), so formatting acts
 on each slice; copy and cut give plain text, a line per slice; Delete or Backspace removes
 each slice and typing replaces each with the text typed, the caret after the last. The keys
-after it type and Backspace on every line until the caret moves (`blockCarets`), each edit
-starting where the last one ended, so undo takes the word back in one step; undo puts the
-block back as one. Recording marks each slice. In a text box being edited the column stays
-in its paragraphs. A press on a picture, a box not being edited or a field keeps its own Alt
-drag (a copy on a Mac); a table's selection strips leave an Alt press to it. A lone Alt that toggles the
-ribbon is disarmed by the press (`regions.ts`). The rectangle reaches only what is on screen.
+after it type and Backspace on every line until the caret moves (`blockCarets`), each other
+line showing a `block-caret` widget; each edit starts where the last one ended, so undo takes
+the word back in one step; undo puts the block back as one. An IME composes in the last slice
+or at the caret and its text goes to the others when it commits, typing going on after it.
+Escape ends the block or the carets, the text untouched. Recording marks each slice. In a
+text box being edited the column stays in its paragraphs. A view that cannot be edited (read
+only, reading along) takes no focus: Alt+drag still selects, and the window's `beforecopy`,
+`copy` and Escape serve the block, Backspace doing nothing (WebKit's Back). In a session the
+slices and carets are kept as Yjs relative positions across another client's change, which
+y-tiptap rebuilds keeping only a selection's two ends, and the undo step's meta puts the block
+back. A press on a picture, a box not being edited or a field keeps its own Alt drag (a copy
+on a Mac); a table's selection strips leave an Alt press to it. A lone Alt that toggles the
+ribbon is disarmed by the press (`regions.ts`; a held Alt's repeated keydown does not arm it
+again) and the drag's Alt keyup is cancelled, so Firefox shows no menu bar.
 
 ## Overview (`ShortcutsList.svelte`, `components/shortcutList.ts`)
 
@@ -122,8 +133,7 @@ punctuation key by its code.
   the desktop app refuses Ctrl+N/T/W too although it would get them. The keys are per
   browser, not in a document or a shared session.
 - Block selection (Alt+drag) has no keyboard form (Word's Ctrl+Shift+F8, LibreOffice's
-  block mode), no column caret after typing, and pastes into its first slice only. Many Linux
-  desktops take Alt+drag to move the window before the page sees it.
+  block mode). Many Linux desktops take Alt+drag to move the window before the page sees it.
 
 ## Zoom fit (`utils/zoom.ts`, `Editor.svelte`)
 
