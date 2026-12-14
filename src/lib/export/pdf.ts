@@ -839,8 +839,9 @@ export interface PrintSheets {
 // Raster the document to its pages exactly as the editor renders them (tables, header/
 // footer, band masks included) and open the browser's print dialog — print or "Save as
 // PDF". Unlike the vector path it never re-paginates, so tables print intact. `range`
-// picks the pages; the comment list follows only a print of every page.
-export async function printRaster(opts: PdfOptions & { sheets?: PrintSheets }): Promise<void> {
+// picks the pages; the comment list follows only a print of every page. `printTo` sends the
+// page elsewhere (the desktop app's printer) instead of the browser's dialog.
+export async function printRaster(opts: PdfOptions & { sheets?: PrintSheets; printTo?: (html: string) => Promise<void> }): Promise<void> {
   // scale 3 (~288 dpi) for print: near typical printer resolution, sharper on paper
   // than the download's scale-2 raster — at no cost for printing (no file is kept).
   const { images, boxes, pagesOut, scale, cleanup } = await renderPages(opts, 3);
@@ -891,6 +892,9 @@ ${opts.sheets?.grayscale ? 'img { filter: grayscale(1); }' : ''}
     `<style>${css}</style></head><body>${body}</body></html>`;
   const sink = printSink();
   if (sink) return sink(html);
+  if (opts.printTo) {
+    try { return await opts.printTo(html); } finally { urls.forEach((u) => URL.revokeObjectURL(u)); }
+  }
 
   const iframe = document.createElement('iframe');
   iframe.setAttribute('aria-hidden', 'true');

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Editor } from '@tiptap/core';
-  import { onDestroy, untrack } from 'svelte';
+  import { onDestroy, tick as settled, untrack } from 'svelte';
   import { t } from '../i18n/i18n.svelte';
   import { isPaginating } from '../editor/extensions/pageBreaks';
   import { alignStrip, type PageBox } from '../utils/pageStrip';
@@ -13,11 +13,14 @@
   import { printedComments } from '../export/reviewPrint';
   import { MARKUP_MODES, markupMode, setMarkupMode, type MarkupMode } from '../storage/markup.svelte';
   import { printMarkup, setPrintMarkup } from '../storage/printMarkup.svelte';
+  import { desktopPrinters, inDesktopApp, type DesktopPrinter, type DesktopPrintOptions } from '../storage/desktopFiles';
   import Icon from './ribbon/Icon.svelte';
 
-  // File ▸ Print: the sheets as they will come out, and what decides them. Each preview
-  // page is a copy of the live page (`pageCopy.ts`), made only for the sheet in view; the
-  // Print button hands the settings to the raster print, whose dialog picks printer and copies.
+  // File ▸ Print preview: the sheets as they will come out, and what decides them. Each
+  // preview page is a copy of the live page (`pageCopy.ts`), made only for the sheet in view.
+  // In a browser the Print… button hands the settings to the raster print, whose dialog picks
+  // printer, copies, pages and pages per sheet; the desktop app has no such dialog, so here this
+  // window is File ▸ Print itself and asks all of that (`docs/architecture/print.md`).
   let { open = $bindable(false), editor, tick, pages, currentPage, busy, onPrint, onLayout }: {
     open?: boolean;
     editor: Editor | null;
@@ -25,7 +28,7 @@
     pages: PageBox[];
     currentPage: number;
     busy: boolean;
-    onPrint: (settings: PrintSettings, pages: number[]) => void;
+    onPrint: (settings: PrintSettings, pages: number[], device?: DesktopPrintOptions) => void;
     /** The page is laid out with hidden text (true) or without; null once the preview closes. */
     onLayout: (hidden: boolean | null) => void;
   } = $props();
@@ -37,6 +40,26 @@
   let areaW = $state(0);
   let areaH = $state(0);
   let hasComments = $state(false);
+  // Desktop only: the system's printers, null while asked; the choice is kept between prints.
+  let printers = $state<DesktopPrinter[] | null>(null);
+  let printerError = $state('');
+  let device = $state<DesktopPrintOptions>({ deviceName: '', copies: 1, duplex: 'simplex', grayscale: false });
+  async function loadPrinters() {
+    printers = null;
+    printerError = '';
+    // Print is disabled until the list is in, so the dialog focused something else: hand it back.
+    const opened = document.activeElement;
+    try {
+      const list = await desktopPrinters!();
+      if (!list.some((p) => p.name === device.deviceName)) device.deviceName = (list.find((p) => p.isDefault) ?? list[0])?.name ?? '';
+      printers = list;
+    } catch (err) {
+      printers = [];
+      printerError = String((err as Error)?.message ?? err);
+    }
+    await settled();
+    if (document.activeElement === opened || !dialogEl?.contains(document.activeElement)) dialogEl?.querySelector<HTMLElement>('[data-print-go]:not(:disabled)')?.focus();
+  }
 
   $effect(() => {
     const el = dialogEl;
@@ -45,6 +68,7 @@
       sheet = 0;
       hasComments = !!editor && printedComments(editor.view.dom).length > 0;
       el.showModal();
+      if (inDesktopApp) void loadPrinters();
     } else if (!open && el.open) {
       el.close();
       untrack(() => onLayout(null));
@@ -72,6 +96,8 @@
     if (zoom !== 'fit') return zoom / 100;
     return Math.max(0.05, Math.min((areaW - 32) / layout.width, (areaH - 32) / layout.height));
   });
+  const copiesOk = $derived(Number.isInteger(device.copies) && device.copies >= 1 && device.copies <= 999);
+  const ready = $derived(!!chosen && !busy && (!inDesktopApp || (!!device.deviceName && copiesOk)));
   const commentsFollow = $derived(hasComments && printMarkup() && !!chosen && chosen.length === count);
 
   // ---- The copies ------------------------------------------------------------------
@@ -132,11 +158,12 @@
 
   /** Prints with the settings in view; Ctrl/Cmd+P in the open preview comes here too. */
   export function print() {
-    if (!chosen || busy) return;
-    const out = chosen;
+    if (!ready) return;
+    const out = chosen!;
     open = false;
     onLayout(null);
-    onPrint($state.snapshot(s), out);
+    const settings = $state.snapshot(s);
+    onPrint(settings, out, inDesktopApp ? { ...$state.snapshot(device), grayscale: settings.grayscale } : undefined);
   }
 
   const MODE_LABEL: Record<MarkupMode, () => string> = {
@@ -154,17 +181,40 @@
   class="print-preview"
   onclose={() => !dialogEl?.open && (open = false)}
   onkeydown={keys}
-  aria-label={t().printPreview.title}
+  aria-label={inDesktopApp ? t().printPreview.title : t().app.printPreview}
 >
   {#if open}
     <div class="frame">
       <form class="side" onsubmit={(e) => { e.preventDefault(); print(); }}>
-        <h2>{t().printPreview.title}</h2>
+        <h2>{inDesktopApp ? t().printPreview.title : t().app.printPreview}</h2>
         <div class="options">
-          <p class="hint">{t().printPreview.dialogHint}</p>
+          {#if inDesktopApp}
+            <fieldset>
+              <legend>{t().printPreview.printer}</legend>
+              {#if printers?.length}
+                <select bind:value={device.deviceName} aria-label={t().printPreview.printer} data-print-printer>
+                  {#each printers as p (p.name)}<option value={p.name}>{p.displayName}</option>{/each}
+                </select>
+              {:else if printers}<p class="error" role="alert">{printerError || t().printPreview.noPrinter}</p>{/if}
+              <label class="row">{t().printPreview.copies}
+                <input type="number" min="1" max="999" step="1" bind:value={device.copies} data-print-copies />
+              </label>
+              <label class="row">{t().printPreview.duplex}
+                <select bind:value={device.duplex} data-print-duplex>
+                  <option value="simplex">{t().printPreview.duplexOff}</option>
+                  <option value="longEdge">{t().printPreview.duplexLong}</option>
+                  <option value="shortEdge">{t().printPreview.duplexShort}</option>
+                </select>
+              </label>
+            </fieldset>
+          {:else}
+            <p class="hint">{t().printPreview.dialogHint}</p>
+          {/if}
 
           <fieldset>
             <legend>{t().pdfExport.pages}</legend>
+            <!-- The browser's dialog picks the range itself; odd or even it cannot. -->
+            {#if inDesktopApp}
             <label><input type="radio" name="print-pages" value="all" bind:group={s.pages} onchange={() => (sheet = 0)} /> {t().pdfExport.all}</label>
             <label><input type="radio" name="print-pages" value="current" bind:group={s.pages} onchange={() => (sheet = 0)} /> {t().pdfExport.current(currentPage)}</label>
             <label class="list">
@@ -172,6 +222,7 @@
               <input type="text" dir="ltr" data-print-range bind:value={s.list} placeholder={t().pdfExport.rangeHint}
                 onfocus={() => (s.pages = 'list')} oninput={() => (sheet = 0)} />
             </label>
+            {/if}
             <select bind:value={s.parity} onchange={() => (sheet = 0)} aria-label={t().printPreview.parityBoth} data-print-parity>
               <option value="all">{t().printPreview.parityBoth}</option>
               <option value="odd">{t().printPreview.parityOdd}</option>
@@ -183,11 +234,13 @@
 
           <fieldset>
             <legend>{t().printPreview.settings}</legend>
-            <label class="row">{t().printPreview.perSheet}
-              <select bind:value={s.perSheet} onchange={() => (sheet = 0)} data-print-per-sheet>
-                {#each PER_SHEET as n}<option value={n}>{t().printPreview.perSheetN(n)}</option>{/each}
-              </select>
-            </label>
+            {#if inDesktopApp}
+              <label class="row">{t().printPreview.perSheet}
+                <select bind:value={s.perSheet} onchange={() => (sheet = 0)} data-print-per-sheet>
+                  {#each PER_SHEET as n}<option value={n}>{t().printPreview.perSheetN(n)}</option>{/each}
+                </select>
+              </label>
+            {/if}
             <label class="row">{t().printPreview.markup}
               <select value={markupMode()} onchange={(e) => setMarkupMode((e.currentTarget as HTMLSelectElement).value as MarkupMode)}>
                 {#each MARKUP_MODES as m}<option value={m}>{MODE_LABEL[m]()}</option>{/each}
@@ -204,7 +257,7 @@
         <div class="actions">
           <button type="button" onclick={() => (open = false)}>{t().common.cancel}</button>
           <!-- svelte-ignore a11y_autofocus -->
-          <button type="submit" class="primary go" data-print-go disabled={!chosen || busy} autofocus>{t().printPreview.print}</button>
+          <button type="submit" class="primary go" data-print-go disabled={!ready} autofocus>{inDesktopApp ? t().app.print : t().printPreview.print}</button>
         </div>
       </form>
 
@@ -297,7 +350,7 @@
   label { display: flex; align-items: center; gap: 6px; }
   label.row { justify-content: space-between; flex-wrap: wrap; row-gap: 3px; }
   label.list { flex-wrap: wrap; }
-  input[type='text'], select {
+  input[type='text'], input[type='number'], select {
     min-width: 0;
     height: 24px;
     border: 1px solid var(--color-border);
@@ -308,6 +361,7 @@
     font: inherit;
   }
   .list input[type='text'] { flex: 1 1 7em; }
+  input[type='number'] { width: 5em; }
   .hint { color: var(--color-text-muted); font-size: 0.78rem; contain: inline-size; }
   .error { color: var(--color-danger, #c62828); font-size: 0.78rem; contain: inline-size; }
   .spacer { flex: 1; }

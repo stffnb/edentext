@@ -8,7 +8,17 @@ type Bridge = {
   writeFile(path: string, bytes: Uint8Array): Promise<void>;
   /** `outline`: bookmarks from the headings, which the engine takes from a tagged PDF. */
   printToPdf(html: string, opts?: { outline?: boolean }): Promise<Uint8Array>;
+  printers(): Promise<DesktopPrinter[]>;
+  print(html: string, opts: DesktopPrintOptions): Promise<void>;
 };
+
+export interface DesktopPrinter { name: string; displayName: string; isDefault: boolean }
+export interface DesktopPrintOptions {
+  deviceName: string;
+  copies: number;
+  duplex: 'simplex' | 'longEdge' | 'shortEdge';
+  grayscale: boolean;
+}
 
 const bridge = (globalThis as { edentextDesktop?: Bridge }).edentextDesktop;
 
@@ -56,3 +66,8 @@ export async function takeOpenedFile(): Promise<FileSystemFileHandle | null> {
 
 // The print page rendered to PDF by the desktop app, without a print dialog; absent in a browser.
 export const desktopPrintToPdf = bridge?.printToPdf;
+
+// The system's printers, and the print page sent to one of them without the system's dialog
+// (the app's print window asks printer and copies itself); absent in a browser.
+export const desktopPrinters = bridge?.printers;
+export const desktopPrint = bridge?.print;

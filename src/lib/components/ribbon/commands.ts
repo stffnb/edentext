@@ -46,6 +46,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c(null, 'exportRtf', (m) => m.app.exportRtf, 'export'),
   c(null, 'exportEpub', (m) => m.app.exportEpub, 'export'),
   c(null, 'print', (m) => m.app.print),
+  c(null, 'printPreview', (m) => m.app.printPreview),
   c(null, 'protect', (m) => m.password.menu),
   c(null, 'docProperties', (m) => m.docProps.title),
   c(null, 'collab', (m) => m.collab.title),

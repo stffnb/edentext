@@ -25,7 +25,7 @@
   import type { TiptapNode } from 'odf-kit';
   import { exportPdf, printPdf, printRaster } from './lib/export/pdf';
   import { supportsFsAccess, saveDocument, openOdt, allowWrite, protect, mimeOf } from './lib/export/saveFile';
-  import { desktopPrintToPdf, takeOpenedFile } from './lib/storage/desktopFiles';
+  import { desktopPrint, desktopPrintToPdf, inDesktopApp, takeOpenedFile, type DesktopPrintOptions } from './lib/storage/desktopFiles';
   import { IDB_SRC, imageKey, lackedKeys, mapSrcs, restoreImages, showWaitingWith, srcsSwapped, storedImagesOf, untilHeld, withHeldImages } from './lib/storage/imageStore';
   import { loadRecentFiles, rememberRecentFile, readRecentFile, forgetRecentFile, forgetRecentFiles, pruneRecentFiles, getHandle, type RecentFile } from './lib/storage/recentFiles';
   import { isProtected, decryptPackage, WRONG_PASSWORD } from './lib/crypto/protect';
@@ -107,7 +107,7 @@
   import ConditionalTextDialog from './lib/components/ConditionalTextDialog.svelte';
   import PdfExportDialog, { type PdfChoice } from './lib/components/PdfExportDialog.svelte';
   import PrintPreviewDialog from './lib/components/PrintPreviewDialog.svelte';
-  import type { PrintSettings } from './lib/export/printLayout';
+  import { DEFAULT_PRINT, type PrintSettings } from './lib/export/printLayout';
   import BrowserDocumentsDialog from './lib/components/BrowserDocumentsDialog.svelte';
   import VersionHistoryDialog from './lib/components/VersionHistoryDialog.svelte';
   import ResumeCard from './lib/components/ResumeCard.svelte';
@@ -2667,11 +2667,20 @@
   // File ▸ Print and Ctrl+P open the print preview; there Ctrl+P prints, as its button does.
   let printOpen = $state(false);
   let printDialog = $state<{ print: () => void } | null>(null);
+  // Print goes straight to the browser's print dialog, which picks printer, copies and
+  // pages, with the settings kept (markup); the preview window adds what that dialog cannot.
+  // The desktop app has no such dialog: its print window is the one dialog.
   function handlePrint() {
     if (!editor) return;
     exportMenuOpen = false;
     if (printOpen) printDialog?.print();
-    else if (!pdfBusy) printOpen = true;
+    else if (inDesktopApp) handlePrintPreview();
+    else void printNow({ ...DEFAULT_PRINT }, null);
+  }
+  function handlePrintPreview() {
+    if (!editor) return;
+    exportMenuOpen = false;
+    if (!printOpen && !pdfBusy) printOpen = true;
   }
   // While the preview is open the page is laid out as it will print, hidden text or not,
   // and as pages in every view.
@@ -2693,7 +2702,8 @@
   // Print via the browser's print dialog using the exact raster of the editor (tables,
   // header/footer, band masks intact) — print or "Save as PDF", since the vector path
   // re-paginates and mangles tables. The preview's settings pick and lay out the pages.
-  async function printNow(s: PrintSettings, pages: number[]) {
+  // `pages` null prints every page; `device` sends the sheets to a desktop printer.
+  async function printNow(s: PrintSettings, pages: number[] | null, device?: DesktopPrintOptions) {
     if (!editor || pdfBusy) return;
     try {
       await picturesHere(editor.getJSON() as TiptapNode);
@@ -2706,7 +2716,7 @@
     try {
       const json = editor.getJSON() as TiptapNode;
       await withPrintLayout(() => printRaster({
-        range: pages,
+        range: pages ?? undefined,
         hiddenText: s.hiddenText,
         sheets: { perSheet: s.perSheet, reverse: s.reverse, grayscale: s.grayscale },
         source: editor!.view.dom as HTMLElement,
@@ -2719,6 +2729,7 @@
         commentLabels: { heading: t().comments.title, onPage: t().comments.onPage },
         printMarkup: printMarkup(),
         onProgress: (done) => { busyProgress = done; },
+        printTo: device && desktopPrint ? (html) => desktopPrint!(html, device).catch((e) => { if (!/cancelled/.test(String(e))) throw e; }) : undefined,
       }), s.hiddenText);
     } catch (err) {
       console.error('[pdf] Print failed:', err);
@@ -3035,6 +3046,7 @@
       onForgetRecent={handleForgetRecent}
       onExport={openExport}
       onPrint={handlePrint}
+      onPrintPreview={handlePrintPreview}
       onAbout={() => (aboutOpen = true)}
       onSettings={() => (settingsOpen = true)}
       onDocProperties={() => openDocProps(null)}
@@ -3163,6 +3175,9 @@
               {/if}
               <button class="theme-option" data-cmd="export" onclick={openExport} disabled={!editor || pdfBusy} role="menuitem">
                 <span>{t().app.exportMenu}</span>
+              </button>
+              <button class="theme-option" data-cmd="printPreview" onclick={handlePrintPreview} disabled={!editor || pdfBusy} role="menuitem">
+                <span>{t().app.printPreview}</span>
               </button>
               {#if !volatile}
                 <button class="theme-option" data-cmd="browserDocuments" onclick={() => { exportMenuOpen = false; browserDocsOpen = true; }} role="menuitem">
@@ -3631,7 +3646,7 @@
   <PdfExportDialog bind:open={pdfDialogOpen} {numPages} {currentPage} desktop={!!desktopPrintToPdf} onExport={exportPdfAs}
     pageCount={viewMode === 'print' && !showFormattingMarks ? undefined : () => withPrintLayout(async () => numPages)} />
   <PrintPreviewDialog bind:this={printDialog} bind:open={printOpen} {editor} {tick} pages={pageBoxes} {currentPage} busy={pdfBusy}
-    onPrint={(s, pages) => void printNow(s, pages)} onLayout={previewLayout} />
+    onPrint={(s, pages, device) => void printNow(s, pages, device)} onLayout={previewLayout} />
   <VariablesDialog bind:open={variablesOpen} variables={docProps.variables ?? []} onApply={applyVariables}
     onInsert={(name) => (activeEditor as Editor | null)?.chain().focus().insertVariableField(name).run()} />
   <ConditionalTextDialog bind:open={conditionalOpen} variables={docProps.variables ?? []} initial={conditionalEdit?.fields ?? null} onApply={applyConditional} />

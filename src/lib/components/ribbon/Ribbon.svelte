@@ -97,7 +97,7 @@
     onSelectTheme,
     pdfBusy = false,
     hasPassword = false,
-    onNew, onNewFromTemplate, onOpen, onSave, onSaveAs, onRename, onExport, onPrint, onAbout, onSettings, onDocProperties, onCollab, onBrowserDocuments, onVersionHistory, onProtect, onAutoCorrect, onAutoText, onInsertFile, onNewComment, onReviewSettings,
+    onNew, onNewFromTemplate, onOpen, onSave, onSaveAs, onRename, onExport, onPrint, onPrintPreview, onAbout, onSettings, onDocProperties, onCollab, onBrowserDocuments, onVersionHistory, onProtect, onAutoCorrect, onAutoText, onInsertFile, onNewComment, onReviewSettings,
     navigatorOpen = false, onToggleNavigator,
     aiOpen = false, onToggleAi,
     recentFiles = [], onOpenRecent, onForgetRecent,
@@ -159,6 +159,7 @@
     onForgetRecent?: () => void;
     onExport?: () => void;
     onPrint?: () => void;
+    onPrintPreview?: () => void;
     onAbout?: () => void;
     onSettings?: () => void;
     onDocProperties?: () => void;
@@ -358,6 +359,9 @@
           <button data-cmd="print" onclick={() => run(onPrint)} disabled={!editor || pdfBusy}>
             <Icon name="print" size={16} />{t().app.print}
             <span class="menu-key">{shortcutHint('print')}</span>
+          </button>
+          <button data-cmd="printPreview" onclick={() => run(onPrintPreview)} disabled={!editor || pdfBusy}>
+            <Icon name="printPreview" size={16} />{t().app.printPreview}
           </button>
           <button data-cmd="protect" onclick={() => run(onProtect)}>
             <Icon name="lock" size={16} />{t().password.menu}
