@@ -269,7 +269,9 @@ export async function objectsUi(page, check, MOD) {
 // A block selection (Alt+drag over columns 6–9 of three lines) takes what goes into it slice
 // by slice: an IME's committed text and a typed key in every slice, a pasted column row by
 // row, Enter clears the slices and breaks the last line. Undo gives the document back.
+// It runs with the default features, as it needs no flag.
 export async function blockSelectUi(page, check) {
+  await page.evaluate(() => localStorage.setItem('edentext-features', ''));
   const ed = (fn, arg) => page.evaluate(([f, a]) => new Function('ed', 'a', f)(document.querySelector('.tiptap').editor, a), [fn, arg]);
   const para = (t) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] });
   const texts = () => ed('const o = []; ed.state.doc.forEach((n) => o.push(n.textContent)); return o.join("|")');
@@ -324,4 +326,5 @@ export async function blockSelectUi(page, check) {
     check((await texts()) === before, `block selection: undo after ${label} gives the text back`);
   }
   await cdp?.detach();
+  await page.evaluate(() => localStorage.setItem('edentext-features', 'all'));
 }

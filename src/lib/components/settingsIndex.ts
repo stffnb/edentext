@@ -1,5 +1,4 @@
 import en, { type Messages } from '../i18n/locales/en';
-import { featureOn } from '../features';
 import { comboHint } from '../editor/shortcuts';
 import { norm, score } from './ribbon/commands';
 import { SHORTCUT_GROUPS, rowCombo, rowSetting } from './shortcutList';
@@ -73,9 +72,8 @@ export const SETTINGS: SettingEntry[] = [
   s('recentFiles', 'storage', (m) => m.app.recentFiles, (m) => m.settings.recentFilesHint),
 ];
 
-/** The Keyboard shortcuts section's rows, as listed now (a hidden feature's row is left out). */
+/** The Keyboard shortcuts section's rows, as listed now. */
 export const shortcutEntries = (): SettingEntry[] => SHORTCUT_GROUPS.flatMap((g) => g.rows
-  .filter((r) => !r.feature || featureOn(r.feature))
   .map((r) => ({ id: rowSetting(r), section: 'shortcuts' as const, label: r.label, hint: g.title, aside: () => comboHint(rowCombo(r)) })));
 
 // A label match first (the English one too, so "dark" works in every UI language), then a

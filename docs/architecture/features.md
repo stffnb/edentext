@@ -38,7 +38,6 @@ through the same generic controls as before.
 | `signatures` | The signature check on open: no status, notice or save warning |
 | `macros` | Keeping macros: a file's macros are not read, so every save drops them as before the feature; `.docm`/`.dotm` leave the open dialogs |
 | `languageTool` | The LanguageTool server (Settings rows and its use, `grammarServer()` is null); English grammar stays Harper's |
-| `blockSelect` | Alt+drag block selection and its overview row; Alt+drag on a frame keeps its own drag |
 | `iconAccents` | The glyphs' coloured accent parts (`TINTS`, the orange palette dot, the table style and WordArt/text effects letters) and Settings ▸ Icon colours: `iconColors()` answers `monochrome` whatever is stored, so `data-icon-colors` keeps every glyph in the text colour as before the accents |
 
 Command ids per flag are `FEATURE_COMMANDS`, which `searchableCommands` drops; CSS per flag

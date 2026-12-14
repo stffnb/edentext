@@ -1,6 +1,5 @@
 <script lang="ts">
   import { t } from '../i18n/i18n.svelte';
-  import { featureOn } from '../features';
   import {
     DEFAULT_SHORTCUTS, FIXED_SHORTCUTS, comboFromEvent, comboHint, shortcutConflict, shortcutHint, withBinding, withSwap,
     shortcut, type CaptureRefusal, type ShortcutId,
@@ -121,7 +120,7 @@
       <section>
         <h3>{group.title(t())}</h3>
         <dl>
-          {#each group.rows.filter((r) => !r.feature || featureOn(r.feature)) as row}
+          {#each group.rows as row}
             <div class="row" class:own={row.id && own(row.id)} data-setting={rowSetting(row)}>
               <dt>{row.label(t())}</dt>
               <dd>

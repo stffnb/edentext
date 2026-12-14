@@ -7,7 +7,7 @@ export const FEATURES = [
   'mailMerge', 'masterDocs', 'variables', 'restrictEditing',
   'sourceLibrary', 'drawTable', 'fontFeatures', 'exportFormats',
   'coverPage', 'versionHistory', 'signatures', 'macros',
-  'languageTool', 'blockSelect', 'iconAccents',
+  'languageTool', 'iconAccents',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 
@@ -34,7 +34,6 @@ export const FEATURE_COMMANDS: Record<Feature, readonly string[]> = {
   // Save As offers .docm/.dotm only with the feature on (SaveFormatDialog's `macros`).
   macros: [],
   languageTool: [],
-  blockSelect: [],
   iconAccents: [],
 };
 
