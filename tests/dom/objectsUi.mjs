@@ -280,13 +280,15 @@ export async function blockSelectUi(page, check) {
   const select = async (doc = three, under = '.tiptap', up = false) => {
     await ed(`ed.chain().setMeta('addToHistory', false).setContent(a).run()`, doc);
     await page.waitForTimeout(300);
-    if (under !== '.tiptap') {
+    if (under === '.textbox-content') {
       await page.locator(`${under} p`).first().click();
       await page.waitForTimeout(200);
     }
     const r = await page.evaluate(([under, up]) => {
-      const ps = document.querySelectorAll(`${under} p`), p0 = ps[0], p2 = ps[ps.length - 1], rg = document.createRange();
-      const box = (p) => { rg.setStart(p.firstChild, 5); rg.setEnd(p.firstChild, 9); return rg.getBoundingClientRect(); };
+      // The lines holding a column word, each by its text node.
+      const ts = [...document.querySelectorAll(`${under} p`)].map((p) => document.createTreeWalker(p, NodeFilter.SHOW_TEXT).nextNode()).filter((t) => t?.data.length >= 9);
+      const p0 = ts[0], p2 = ts[ts.length - 1], rg = document.createRange();
+      const box = (t) => { rg.setStart(t, 5); rg.setEnd(t, 9); return rg.getBoundingClientRect(); };
       const a = box(p0), b = box(p2);
       // Edges inside the column's outer letters: a kerned line (a loaded sheet's) shifts the
       // middle row by a pixel, and an edge past the column could take half the space after it.
@@ -343,13 +345,94 @@ export async function blockSelectUi(page, check) {
   await cdp?.detach();
   // Upward from the line just above a table, whose strip there would select a table column.
   const cell = (t) => ({ type: 'tableCell', content: [para(t)] });
-  const aboveTable = { type: 'doc', content: [para('aaaa XXXX bbbb'), para('cccc YYYY dddd'), { type: 'table', content: [{ type: 'tableRow', content: [cell('a'), cell('b')] }] }, para('')] };
-  let sel = await select(aboveTable, '.tiptap > p', true);
+  const aboveTable = { type: 'doc', content: [para('aaaa XXXX bbbb'), para('cccc YYYY dddd'), { type: 'table', content: [{ type: 'tableRow', content: [cell('a'), cell('b')] }] }, { type: 'paragraph' }] };
+  let sel = await select(aboveTable, '.tiptap >', true);
   check(sel === 'XXXX|YYYY', `block selection: Alt+drag up from the line above a table takes the column (${sel})`);
   // Inside a text box being edited, whose paragraphs sit in an inline node; copied without separators.
   const inBox = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 260, height: 80 }, content: [para('aaaa XXXX bbbb'), para('cccc YYYY dddd')] }] }] };
   sel = await select(inBox, '.textbox-content');
   const text = await copied();
   check(sel === 'XXXX|YYYY' && text === 'XXXX\nYYYY', `block selection: a column inside a text box, copied line by line (${sel}, ${JSON.stringify(text)})`);
+
+  // After a key every other line shows a caret; Escape ends that, or a block, the text untouched.
+  const carets = () => page.evaluate(() => document.querySelectorAll('.tiptap .block-caret').length);
+  await select();
+  await page.keyboard.type('x');
+  const shown = await carets();
+  await page.keyboard.press('Escape');
+  await page.keyboard.type('y');
+  let got = await texts();
+  check(shown === 2 && (await carets()) === 0 && got === 'aaaa x bbbb|cccc x dddd|eeee xy ffff', `block selection: a caret on each other line, Escape ends them (${shown}, ${got})`);
+  await select();
+  await page.keyboard.press('Escape');
+  got = await ed('return ed.state.selection.constructor.name + " " + ed.state.selection.empty');
+  check(got === 'TextSelection true' && (await texts()) === 'aaaa XXXX bbbb|cccc YYYY dddd|eeee HHHH ffff', `block selection: Escape ends a block untouched (${got})`);
+  // Alt's keyup after a drag is cancelled (Firefox's menu bar), a held Alt's repeats arm nothing.
+  await page.evaluate(() => { window.__altUp = []; window.addEventListener('keyup', (e) => { if (e.key === 'Alt') window.__altUp.push(e.defaultPrevented); }); });
+  await page.evaluate(() => window.addEventListener('mousedown', () => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Alt', altKey: true, repeat: true, bubbles: true })), { once: true }));
+  await select();
+  const ups = await page.evaluate(() => window.__altUp);
+  const inText = await page.evaluate(() => !!document.activeElement?.closest('.tiptap'));
+  check(ups[0] === true && inText, `block selection: Alt's keyup after a drag is cancelled, the focus stays in the text (${JSON.stringify(ups)}, ${inText})`);
+  // An IME after a typed key composes on every line, and typing goes on after it.
+  if (cdp) {
+    const ime = await page.context().newCDPSession(page);
+    await select();
+    await page.keyboard.type('x');
+    await ime.send('Input.imeSetComposition', { text: 'に', selectionStart: 1, selectionEnd: 1 });
+    await ime.send('Input.insertText', { text: '日' });
+    await page.waitForTimeout(200);
+    await page.keyboard.type('z');
+    got = await texts();
+    check(got === 'aaaa x日z bbbb|cccc x日z dddd|eeee x日z ffff', `block selection: an IME after a key composes on every line (${got})`);
+    await ime.detach();
+  }
+  // Read only: Alt+drag selects a block to copy; keys change nothing, Escape ends it.
+  await ed('ed.setEditable(false)');
+  sel = await select();
+  const ro = await copied();
+  for (const k of ['x', 'Delete', 'Backspace', 'Enter']) await page.keyboard.press(k);
+  got = await texts();
+  await page.keyboard.press('Escape');
+  const ended = await ed('return ed.state.selection.constructor.name');
+  await ed('ed.setEditable(true)');
+  check(sel === 'XXXX|YYYY|HHHH' && ro === 'XXXX\nYYYY\nHHHH' && got === 'aaaa XXXX bbbb|cccc YYYY dddd|eeee HHHH ffff' && ended === 'TextSelection',
+    `block selection: read only selects and copies a block, keys change nothing (${sel}, ${JSON.stringify(ro)}, ${got}, ${ended})`);
+
+  // A long document: held at the scroller's bottom edge the page scrolls and the column goes
+  // on past the first screen; scrolling during the drag (a wheel) leaves its start on its line.
+  const long = { type: 'doc', content: Array.from({ length: 150 }, (_, i) => para(`aaaa ${1000 + i} bbbb`)) };
+  await ed(`ed.chain().setMeta('addToHistory', false).setContent(a).run()`, long);
+  await page.waitForTimeout(800);
+  const drag = async (from, hold) => {
+    await page.evaluate((i) => document.querySelectorAll('.tiptap-host .tiptap > p')[i].scrollIntoView({ block: 'center' }), from);
+    await page.waitForTimeout(300);
+    const r = await page.evaluate((i) => {
+      const p = document.querySelectorAll('.tiptap-host .tiptap > p')[i], rg = document.createRange();
+      rg.setStart(p.firstChild, 5); rg.setEnd(p.firstChild, 9);
+      const b = rg.getBoundingClientRect(), sc = document.querySelector('.editor');
+      return { x0: b.left + 2, y0: b.top + 3, x1: b.right - 2, y1: b.bottom - 3, bottom: sc.getBoundingClientRect().top + sc.clientHeight, top: sc.scrollTop };
+    }, from);
+    await page.keyboard.down('Alt');
+    await page.mouse.move(r.x0, r.y0);
+    await page.mouse.down();
+    await hold(r);
+    await page.mouse.up();
+    await page.keyboard.up('Alt');
+    await page.waitForTimeout(150);
+    const lines = (await ed('return ed.state.selection.ranges?.map((r) => ed.state.doc.textBetween(r.$from.pos, r.$to.pos)).join("|")')).split('|');
+    return { lines, scrolled: (await page.evaluate(() => document.querySelector('.editor').scrollTop)) - r.top, from: String(1000 + from) };
+  };
+  const run = (d) => d.lines[0] === d.from && d.lines.every((t, i) => t === String(+d.from + i));
+  let d = await drag(5, async (r) => { await page.mouse.move(r.x1, r.bottom - 4, { steps: 6 }); await page.waitForTimeout(1500); });
+  check(d.scrolled > 300 && run(d) && d.lines.length > 30, `block selection: held at the bottom edge the page scrolls, the column runs on (${d.scrolled}px, ${d.lines[0]}…${d.lines.at(-1)})`);
+  d = await drag(5, async (r) => {
+    await page.mouse.move(r.x1, r.y1 + 80, { steps: 4 });
+    await page.evaluate(() => document.querySelector('.editor').scrollBy(0, 400));
+    await page.waitForTimeout(400);
+    await page.mouse.move(r.x1, r.y1 + 81);
+    await page.waitForTimeout(150);
+  });
+  check(d.scrolled > 100 && run(d) && d.lines.length > 20, `block selection: a wheel while dragging keeps the start (${d.scrolled}px, ${d.lines[0]}…${d.lines.at(-1)})`);
   await page.evaluate(() => localStorage.setItem('edentext-features', 'all'));
 }

@@ -90,6 +90,26 @@ describe('block selection', () => {
     expect(input(f, 'y')).toBeFalsy();
   });
 
+  it('shows a caret on every other line while typing goes on, and Escape ends either mode untouched', () => {
+    const input = (e: Editor, t: string) => {
+      const { from, to } = e.state.selection;
+      return e.view.someProp('handleTextInput', (f) => f(e.view, from, to, t, () => e.state.tr.insertText(t, from, to)));
+    };
+    const escape = (e: Editor) => e.view.someProp('handleKeyDown', (f) => f(e.view, new KeyboardEvent('keydown', { key: 'Escape' })));
+    const e = columns();
+    expect(escape(e)).toBe(true);
+    expect(e.state.selection).not.toBeInstanceOf(BlockSelection);
+    expect(paras(e)).toEqual(['abcde', 'efghi', 'ijklm']);
+    expect(escape(e)).toBeFalsy();
+    const f = columns();
+    input(f, 'x');
+    expect(f.view.dom.querySelectorAll('.block-caret')).toHaveLength(2);
+    expect(escape(f)).toBe(true);
+    expect(f.view.dom.querySelectorAll('.block-caret')).toHaveLength(0);
+    expect(input(f, 'y')).toBeFalsy();
+    expect(paras(f)).toEqual(['axe', 'exi', 'ixm']);
+  });
+
   it('comes back as a block when a change to it is undone', () => {
     const e = columns();
     e.commands.toggleBold();
