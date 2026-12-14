@@ -1,10 +1,11 @@
 <script lang="ts">
   import type { Editor } from '@tiptap/core';
-  import { t } from '../i18n/i18n.svelte';
+  import { locale, t } from '../i18n/i18n.svelte';
+  import { numberLocale } from '../utils/tableFormula';
   import ColorPicker from './ColorPicker.svelte';
   import { applyChart, chartAt } from '../editor/chart';
   import { chartDataSvgUrl } from '../import/chart';
-  import { CHART_KINDS, DEFAULT_ACCENTS, MAX_ROWS, MAX_SERIES, sampleChart, type ChartData, type ChartKind } from '../utils/chartData';
+  import { CHART_KINDS, chartNumber, DEFAULT_ACCENTS, MAX_ROWS, MAX_SERIES, sampleChart, type ChartData, type ChartKind } from '../utils/chartData';
 
   // Insert ▸ Chart and Edit Chart…: type, title, legend and a small table of categories
   // (rows) by series (columns), with a live preview. `pos` is the chart being edited.
@@ -42,11 +43,9 @@
     rows = d.categories.map((category, i) => ({ category, values: d.series.map((s) => (s.values[i] == null ? '' : String(s.values[i]))) }));
   });
 
-  // A comma is taken as the decimal mark too; anything else not a number is a gap.
-  const num = (s: string): number | null => {
-    const v = parseFloat(s.trim().replace(',', '.'));
-    return Number.isFinite(v) ? v : null;
-  };
+  // Either mark reads as decimal (chartNumber); anything not a number is a gap.
+  let decimal = $derived(numberLocale(locale()).decimal);
+  const num = (s: string): number | null => chartNumber(s, decimal);
 
   let data = $derived<ChartData>({
     kind, stacked: stacked && kind !== 'pie', title: title.trim(), legend,

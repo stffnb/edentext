@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { chartDataSvgUrl, chartDataUrl, docxChartData, odfChartDataUrl } from '../../src/lib/import/chart';
-import type { ChartData } from '../../src/lib/utils/chartData';
+import { chartNumber, type ChartData } from '../../src/lib/utils/chartData';
 import { importDocx } from '../../src/lib/import/docx';
 import { importOdt } from '../../src/lib/import/odt';
 import { buildDocx } from '../../src/lib/export/docx';
@@ -282,6 +282,17 @@ describe('a chart in an imported document', () => {
       const docxBack = imageOf(importDocx(await buildDocx(fromOdt as never)).content);
       expect(docxBack.attrs.object.format).toBe('docx');
       expect(docxBack.attrs.chart.categories).toEqual(['Mo', 'Di', 'Mi']);
+    });
+
+    // The dialog's typed values: the last of two marks is decimal, a repeated one groups,
+    // a lone one before three digits follows the UI language.
+    it.each([
+      ['1,234.5', '.', 1234.5], ['1.234,5', ',', 1234.5], ['1.234,5', '.', 1234.5], ['1 234,5', '.', 1234.5],
+      ['1,5', '.', 1.5], ['1.5', ',', 1.5], ['0,125', '.', 0.125], ['-3.25', ',', -3.25],
+      ['1,234', '.', 1234], ['1,234', ',', 1.234], ['1.234', '.', 1.234], ['1.234', ',', 1234],
+      ['1,234,567', ',', 1234567], ['1.234.567,8', '.', 1234567.8], ['12%', '.', 12], ['', '.', null], ['n/a', '.', null],
+    ] as const)('%s with decimal %s reads as %s', (text, decimal, want) => {
+      expect(chartNumber(text, decimal)).toBe(want);
     });
 
     it('a series name kept in a string cache is read, not numbered', () => {

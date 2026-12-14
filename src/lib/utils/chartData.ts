@@ -33,6 +33,26 @@ export function asChartData(v: unknown): ChartData | null {
   return okSeries && typeof c.title === 'string' ? { ...c, stacked: !!c.stacked, legend: !!c.legend } : null;
 }
 
+/** A typed table value as a number, or null for a gap; `decimal` is the UI language's mark. */
+export function chartNumber(text: string, decimal: string): number | null {
+  const s = text.replace(/[\s  ']/g, '');
+  const m = /^[+-]?[\d.,]*\d/.exec(s);
+  if (!m) return null;
+  let n = m[0];
+  const marks = n.match(/[.,]/g) ?? [];
+  // With both marks the last is decimal; one mark repeated groups thousands. A single mark
+  // before exactly three digits (1,234 or 1.234, not 0,123) is ambiguous: the UI language's
+  // decimal mark reads as decimal, the other as grouping.
+  const last = marks.at(-1);
+  const single = marks.length === 1 && /^[+-]?[1-9]\d{0,2}[.,]\d{3}$/.test(n);
+  const dec = !last || (marks.length > 1 && marks.every((c) => c === last)) ? null
+    : single ? (last === decimal ? last : null) : last;
+  const cut = dec ? n.lastIndexOf(dec) : -1;
+  n = cut < 0 ? n.replace(/[.,]/g, '') : n.slice(0, cut).replace(/[.,]/g, '') + '.' + n.slice(cut + 1);
+  const v = parseFloat(n);
+  return Number.isFinite(v) ? v : null;
+}
+
 /** A small table to start a new chart from. */
 export function sampleChart(names: { category: string; series: string }): ChartData {
   const rows = [[4.3, 2.4, 2], [2.5, 4.4, 2], [3.5, 1.8, 3], [4.5, 2.8, 5]];
