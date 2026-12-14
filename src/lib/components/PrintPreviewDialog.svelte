@@ -160,47 +160,52 @@
     <div class="frame">
       <form class="side" onsubmit={(e) => { e.preventDefault(); print(); }}>
         <h2>{t().printPreview.title}</h2>
-        <button type="submit" class="primary go" data-print-go disabled={!chosen || busy}>{t().printPreview.print}</button>
-        <p class="hint">{t().printPreview.dialogHint}</p>
+        <div class="options">
+          <p class="hint">{t().printPreview.dialogHint}</p>
 
-        <fieldset>
-          <legend>{t().pdfExport.pages}</legend>
-          <label><input type="radio" name="print-pages" value="all" bind:group={s.pages} onchange={() => (sheet = 0)} /> {t().pdfExport.all}</label>
-          <label><input type="radio" name="print-pages" value="current" bind:group={s.pages} onchange={() => (sheet = 0)} /> {t().pdfExport.current(currentPage)}</label>
-          <label class="list">
-            <input type="radio" name="print-pages" value="list" bind:group={s.pages} /> {t().pdfExport.range}
-            <input type="text" dir="ltr" data-print-range bind:value={s.list} placeholder={t().pdfExport.rangeHint}
-              onfocus={() => (s.pages = 'list')} oninput={() => (sheet = 0)} />
-          </label>
-          <select bind:value={s.parity} onchange={() => (sheet = 0)} aria-label={t().printPreview.parityBoth} data-print-parity>
-            <option value="all">{t().printPreview.parityBoth}</option>
-            <option value="odd">{t().printPreview.parityOdd}</option>
-            <option value="even">{t().printPreview.parityEven}</option>
-          </select>
-          {#if badList}<p class="error" role="alert">{t().pdfExport.badRange(count)}</p>
-          {:else if !chosen}<p class="error" role="alert">{t().printPreview.nothing}</p>{/if}
-        </fieldset>
+          <fieldset>
+            <legend>{t().pdfExport.pages}</legend>
+            <label><input type="radio" name="print-pages" value="all" bind:group={s.pages} onchange={() => (sheet = 0)} /> {t().pdfExport.all}</label>
+            <label><input type="radio" name="print-pages" value="current" bind:group={s.pages} onchange={() => (sheet = 0)} /> {t().pdfExport.current(currentPage)}</label>
+            <label class="list">
+              <input type="radio" name="print-pages" value="list" bind:group={s.pages} /> {t().pdfExport.range}
+              <input type="text" dir="ltr" data-print-range bind:value={s.list} placeholder={t().pdfExport.rangeHint}
+                onfocus={() => (s.pages = 'list')} oninput={() => (sheet = 0)} />
+            </label>
+            <select bind:value={s.parity} onchange={() => (sheet = 0)} aria-label={t().printPreview.parityBoth} data-print-parity>
+              <option value="all">{t().printPreview.parityBoth}</option>
+              <option value="odd">{t().printPreview.parityOdd}</option>
+              <option value="even">{t().printPreview.parityEven}</option>
+            </select>
+            {#if badList}<p class="error" role="alert">{t().pdfExport.badRange(count)}</p>
+            {:else if !chosen}<p class="error" role="alert">{t().printPreview.nothing}</p>{/if}
+          </fieldset>
 
-        <fieldset>
-          <legend>{t().printPreview.settings}</legend>
-          <label class="row">{t().printPreview.perSheet}
-            <select bind:value={s.perSheet} onchange={() => (sheet = 0)} data-print-per-sheet>
-              {#each PER_SHEET as n}<option value={n}>{t().printPreview.perSheetN(n)}</option>{/each}
-            </select>
-          </label>
-          <label class="row">{t().printPreview.markup}
-            <select value={markupMode()} onchange={(e) => setMarkupMode((e.currentTarget as HTMLSelectElement).value as MarkupMode)}>
-              {#each MARKUP_MODES as m}<option value={m}>{MODE_LABEL[m]()}</option>{/each}
-            </select>
-          </label>
-          <label title={t().revisions.printMarkupHint}><input type="checkbox" checked={printMarkup()} onchange={(e) => setPrintMarkup((e.currentTarget as HTMLInputElement).checked)} /> {t().revisions.printMarkup}</label>
-          <label><input type="checkbox" bind:checked={s.hiddenText} data-print-hidden /> {t().printPreview.hiddenText}</label>
-          <label><input type="checkbox" bind:checked={s.grayscale} data-print-gray /> {t().printPreview.grayscale}</label>
-          <label><input type="checkbox" bind:checked={s.reverse} data-print-reverse /> {t().printPreview.reverse}</label>
-        </fieldset>
-        {#if commentsFollow}<p class="hint">{t().printPreview.commentsAfter}</p>{/if}
-        <span class="spacer"></span>
-        <button type="button" class="cancel" onclick={() => (open = false)}>{t().common.cancel}</button>
+          <fieldset>
+            <legend>{t().printPreview.settings}</legend>
+            <label class="row">{t().printPreview.perSheet}
+              <select bind:value={s.perSheet} onchange={() => (sheet = 0)} data-print-per-sheet>
+                {#each PER_SHEET as n}<option value={n}>{t().printPreview.perSheetN(n)}</option>{/each}
+              </select>
+            </label>
+            <label class="row">{t().printPreview.markup}
+              <select value={markupMode()} onchange={(e) => setMarkupMode((e.currentTarget as HTMLSelectElement).value as MarkupMode)}>
+                {#each MARKUP_MODES as m}<option value={m}>{MODE_LABEL[m]()}</option>{/each}
+              </select>
+            </label>
+            <label title={t().revisions.printMarkupHint}><input type="checkbox" checked={printMarkup()} onchange={(e) => setPrintMarkup((e.currentTarget as HTMLInputElement).checked)} /> {t().revisions.printMarkup}</label>
+            <label><input type="checkbox" bind:checked={s.hiddenText} data-print-hidden /> {t().printPreview.hiddenText}</label>
+            <label><input type="checkbox" bind:checked={s.grayscale} data-print-gray /> {t().printPreview.grayscale}</label>
+            <label><input type="checkbox" bind:checked={s.reverse} data-print-reverse /> {t().printPreview.reverse}</label>
+          </fieldset>
+          {#if commentsFollow}<p class="hint">{t().printPreview.commentsAfter}</p>{/if}
+        </div>
+        <!-- Below the scrolling options, so both stay in view. -->
+        <div class="actions">
+          <button type="button" onclick={() => (open = false)}>{t().common.cancel}</button>
+          <!-- svelte-ignore a11y_autofocus -->
+          <button type="submit" class="primary go" data-print-go disabled={!chosen || busy} autofocus>{t().printPreview.print}</button>
+        </div>
       </form>
 
       <div class="view">
@@ -258,11 +263,26 @@
     min-width: 270px;
     max-width: 40%;
     flex: none;
-    overflow-y: auto;
-    padding: 18px 16px 14px;
+    min-height: 0;
     border-inline-end: 1px solid var(--color-border);
   }
-  h2 { font-size: 1rem; }
+  h2 { font-size: 1rem; padding: 18px 16px 0; }
+  .options {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 0 16px 10px;
+  }
+  .actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 10px 16px 14px;
+    border-top: 1px solid var(--color-border);
+  }
   fieldset {
     display: flex;
     flex-direction: column;
@@ -304,8 +324,7 @@
   button:disabled { opacity: 0.5; cursor: default; }
   .primary { border-color: var(--color-primary); background: var(--color-primary); color: #fff; }
   .primary:hover:not(:disabled) { background: color-mix(in srgb, var(--color-primary) 85%, #000); color: #fff; }
-  .go { padding: 8px 14px; font-weight: 600; }
-  .cancel { align-self: flex-end; }
+  .go { font-weight: 600; }
 
   .view { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--color-bg, #e8e8e8); }
   .area { flex: 1; min-height: 0; overflow: auto; padding: 16px; display: flex; }
