@@ -150,7 +150,11 @@ export async function checkSectionPdfs({ browser, page, port, check }) {
   await checkDesktopPrint({ browser, port, check, raster });
 
   // Vector PDF: the browser paginates; a section's named page carries paper and zones.
-  const vector = await printed(browser, page, port, async () => { await fileTab(); await page.click('[data-cmd="export"]'); await page.click('dialog[open] [data-format="pdf"]'); await page.click('dialog[open] [data-export]'); await page.check('dialog[open] input[name="pdf-kind"][value="vector"]'); await page.click('dialog[open] [data-pdf-export-go]'); });
+  const vectorPage = {};
+  const vector = await printed(browser, page, port, async () => { await fileTab(); await page.click('[data-cmd="export"]'); await page.click('dialog[open] [data-format="pdf"]'); await page.click('dialog[open] [data-export]'); await page.check('dialog[open] input[name="pdf-kind"][value="vector"]'); await page.click('dialog[open] [data-pdf-export-go]'); }, vectorPage);
+  // The engine lays the text out in the document's own styles, as the editor does.
+  const sheet = await page.evaluate(() => document.getElementById('document-styles')?.textContent ?? '');
+  check(sheet.length > 0 && vectorPage.html.includes(sheet), 'vector PDF: the print page carries the document\'s styles');
   if (!vector) return;
   // A later section's first-page zones are not expressible there (export/CLAUDE.md).
   const land = vector.filter((p) => /Landscape body/.test(p.text));

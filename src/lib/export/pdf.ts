@@ -39,7 +39,7 @@ import { docInfoText } from '../editor/extensions/docInfoField';
 import { conditionalResult, variableText } from '../editor/extensions/userFields';
 import { mergeFieldText } from '../editor/extensions/mergeField';
 import { withoutGroups } from '../utils/frameGroups';
-import { resolveStyle } from '../styles/styleSheet';
+import { resolveStyle, styleCss } from '../styles/styleSheet';
 import { fitInCell, keepHiddenText, sheetGroups, sheetLayout, type PerSheet } from './printLayout';
 
 const PAGE_GAP = 20; // must match pageBreaks.ts / editor.css --page-gap
@@ -1306,10 +1306,11 @@ function printHtml(opts: PrintPdfOptions): { html: string; title: string } {
   const css = printCss(o, review, host);
 
   // The print engine writes the page title as the PDF's and tags the text in the page's language.
+  // The document's named styles follow the editor's, as its `#document-styles` element does.
   const lang = opts.info?.lang ? ` lang="${esc(opts.info.lang).replace(/"/g, '&quot;')}"` : '';
   const html =
     `<!doctype html><html data-theme="light"${lang}><head><meta charset="utf-8"><title>${esc(opts.info?.title?.trim() || title)}</title>` +
-    `<style>${globalCss}\n${editorCss}\n${css}</style></head>` +
+    `<style>${globalCss}\n${editorCss}\n${styleCss(styleSheet())}\n${css}</style></head>` +
     `<body><div class="paper"${o.markupAttrs ?? ''}${o.spacingModel ? ` data-spacing-model="${o.spacingModel}"` : ''}><div class="tiptap" data-em-spans>${host.innerHTML}</div>${list}</div></body></html>`;
   return { html, title };
 }
