@@ -7,7 +7,7 @@ import { readFile, writeFile, mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
 import { chromium } from 'playwright-core';
-import { zipSync, strToU8 } from 'fflate';
+import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
 import { ROOT, MOD, checker, collectErrors, previewServer, openApp, settle, answerUnsaved } from '../browser.mjs';
 import { lowContrast as lowContrastIn, sweepChrome } from './chrome.mjs';
 import { checkViews, checkDraftBreaks } from './views.mjs';
@@ -113,6 +113,29 @@ try {
   const pdfLatin = Buffer.from(await page.evaluate(() => { const b = window.__pdfBytes; delete window.__edentextPdfSink; return b; })).toString('latin1');
   const titleHex = `FEFF${[...'Paper R84'].map((c) => c.charCodeAt(0).toString(16).padStart(4, '0').toUpperCase()).join('')}`;
   check(toPdfOptions && pdfLatin.includes(`/Title <${titleHex}>`), `Export as PDF goes on to the PDF options and the PDF takes the name (${toPdfOptions})`);
+
+  // Every text format downloads whole under its name and, but EPUB, opens again with its text.
+  const exported = {};
+  for (const format of ['txt', 'md', 'html', 'rtf', 'epub']) {
+    await openExport();
+    await page.click(`dialog[open] [data-format="${format}"]`);
+    await page.fill('dialog[open] .name-input', 'Round');
+    const [file] = await Promise.all([page.waitForEvent('download', { timeout: 30_000 }), page.click('dialog[open] [data-export]')]);
+    const bytes = await readFile(await file.path());
+    const text = bytes.toString('utf8');
+    let whole;
+    if (format === 'epub') {
+      const files = (() => { try { return unzipSync(new Uint8Array(bytes)); } catch { return {}; } })();
+      whole = Object.keys(files)[0] === 'mimetype' && Object.entries(files).some(([n, b]) => n.endsWith('.xhtml') && strFromU8(b).includes('Format first'));
+    } else {
+      whole = text.includes('Format first') && (format === 'html' ? /<\/html>\s*$/.test(text) : format === 'rtf' ? /^\{\\rtf1[\s\S]*\}\s*$/.test(text) : true);
+      await page.setInputFiles('input.file-input[accept*=".odt"]', { name: `Round.${format}`, mimeType: 'application/octet-stream', buffer: bytes });
+      whole &&= await page.waitForFunction(() => document.querySelector('.tiptap-host .tiptap')?.editor?.state.doc.textContent.includes('Format first'),
+        null, { timeout: 10_000 }).then(() => true, () => false);
+    }
+    exported[format] = `${file.suggestedFilename()}${whole ? '' : ' (incomplete or unreadable)'}`;
+  }
+  check(Object.entries(exported).every(([f, v]) => v === `Round.${f}`), `each text format downloads whole and opens again (${JSON.stringify(exported)})`);
 
   // A multi-page corpus document, through the file input (no picker in headless).
   await page.setInputFiles('input.file-input[accept*=".odt"]', join(ROOT, 'tests/corpus/05-breaks.odt'));
