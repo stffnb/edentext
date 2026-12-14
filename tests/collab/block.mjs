@@ -1,0 +1,124 @@
+// A block selection (Alt+drag) with two clients on one Yjs doc, relayed as in undo.mjs: the
+// block and the carets typing goes on at stay through the other client's edits, the typing
+// reaches it, and undo takes back only this client's typing and puts the block back.
+// Dev server, any engine (BROWSER).
+import { MOD, checker, collectErrors, devServer, openApp, until, answerUnsaved } from '../browser.mjs';
+
+const PORT = +(process.env.COLLAB_PORT ?? 4391);
+const { check, failures } = checker();
+const server = await devServer(PORT);
+const { browser, page: a, pageErrors } = await openApp(PORT);
+const b = await (await browser.newContext({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' })).newPage();
+collectErrors(b, pageErrors, 'B: ');
+b.on('dialog', (d) => d.accept().catch(() => {}));
+await answerUnsaved(b);
+const open = async (page, mode) => {
+  await page.goto(`http://localhost:${PORT}/?undo=${mode}`, { waitUntil: 'load' });
+  await page.evaluate(() => { localStorage.clear(); localStorage.setItem('edentext-user-name', 'Client'); });
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => window.__undoYjs && document.querySelector('.tiptap-host .tiptap')?.editor, null, { timeout: 30_000 });
+  await page.waitForTimeout(1500);
+};
+await open(a, 'yjs');
+await open(b, 'yjs-join');
+await a.waitForFunction(() => window.__yjsUndo);
+const outbox = (page) => page.evaluate(() => {
+  window.__yOut = [];
+  window.__yjsUndo.ydoc.on('update', (u, origin) => { if (origin !== 'relay') window.__yOut.push([...u]); });
+});
+const state = await a.evaluate(() => [...window.__undoYjs.Y.encodeStateAsUpdate(window.__yjsUndo.ydoc)]);
+await b.evaluate((s) => {
+  const { Y, attachYjsUndo } = window.__undoYjs;
+  const ydoc = new Y.Doc();
+  Y.applyUpdate(ydoc, Uint8Array.from(s), 'relay');
+  window.__yjsUndo = attachYjsUndo(document.querySelector('.tiptap-host .tiptap').editor, ydoc);
+  window.__yjsUndo.setRepairer(() => false);
+}, state);
+await outbox(a);
+await outbox(b);
+const relay = async () => {
+  for (const [from, to] of [[a, b], [b, a]]) {
+    const out = await from.evaluate(() => window.__yOut.splice(0));
+    if (out.length) await to.evaluate((us) => { for (const u of us) window.__undoYjs.Y.applyUpdate(window.__yjsUndo.ydoc, Uint8Array.from(u), 'relay'); }, out);
+  }
+  await a.waitForTimeout(150);
+};
+const pause = async () => { await a.waitForTimeout(700); await relay(); await relay(); };
+const texts = (page) => page.evaluate(() => { const o = []; document.querySelector('.tiptap-host .tiptap').editor.state.doc.forEach((n) => o.push(n.textContent)); return o.join('|'); });
+const sel = (page) => page.evaluate(() => { const ed = document.querySelector('.tiptap-host .tiptap').editor, s = ed.state.selection; return s.constructor.name + ' ' + s.ranges.map((r) => ed.state.doc.textBetween(r.$from.pos, r.$to.pos)).join('|'); });
+const rectOf = (page, word) => page.evaluate((word) => {
+  const w = document.createTreeWalker(document.querySelector('.tiptap-host .tiptap'), NodeFilter.SHOW_TEXT);
+  for (let n; (n = w.nextNode());) { const i = n.data.indexOf(word); if (i < 0) continue; const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + word.length); const b = r.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, bottom: b.bottom }; }
+  return null;
+}, word);
+const drag = async (page, w0, w1) => {
+  await page.bringToFront();
+  const r0 = await rectOf(page, w0), r1 = await rectOf(page, w1);
+  await page.keyboard.down('Alt');
+  await page.mouse.move(r0.left + 2, r0.top + 3); await page.mouse.down();
+  await page.mouse.move(r1.right - 2, r1.bottom - 3, { steps: 5 }); await page.mouse.up();
+  await page.keyboard.up('Alt');
+  await page.waitForTimeout(200);
+};
+const both = async () => [await texts(a), await texts(b)];
+const body = (page) => page.locator('.tiptap-host .tiptap').first();
+const caretCount = (page) => page.evaluate(() => document.querySelectorAll('.tiptap-host .block-caret').length);
+
+try {
+  await body(a).click();
+  for (const [i, t] of ['00 1111 99', '00 2222 99', '00 3333 99'].entries()) { if (i) await a.keyboard.press('Enter'); await a.keyboard.type(t); }
+  await pause();
+  await until(async () => (await texts(b)) === '00 1111 99|00 2222 99|00 3333 99' || (await relay(), false));
+  // B edits the start of line 2 while A holds a block.
+  await drag(a, '1111', '3333');
+  check((await sel(a)) === 'BlockSelection 1111|2222|3333', `A selects a block (${await sel(a)})`);
+  { const r = await rectOf(b, '2222'); await b.mouse.click(r.left - 40, (r.top + r.bottom) / 2); }
+  await b.keyboard.press('Home');
+  await b.keyboard.type('BB');
+  await pause();
+  check((await sel(a)) === 'BlockSelection 1111|2222|3333', `A's block stays through B's edit (${await sel(a)})`);
+  await a.keyboard.type('xy');
+  await pause();
+  let [ta, tb] = await both();
+  check(ta === '00 xy 99|BB00 xy 99|00 xy 99' && tb === ta, `A types into every slice, B sees it (${ta} / ${tb})`);
+  check((await caretCount(a)) === 2, `A shows a caret on each other line (${await caretCount(a)})`);
+  // B types at line 1's start; A goes on typing in every line.
+  await b.evaluate(() => { const ed = document.querySelector('.tiptap-host .tiptap').editor; ed.commands.focus(); ed.commands.setTextSelection(1); });
+  await b.keyboard.type('C');
+  await pause();
+  await a.keyboard.type('z');
+  await a.keyboard.press('Backspace');
+  await a.keyboard.type('w');
+  await pause();
+  [ta, tb] = await both();
+  check(ta === 'C00 xyw 99|BB00 xyw 99|00 xyw 99' && tb === ta, `A's typing goes on in every line through B's edits (${ta} / ${tb})`);
+  check((await caretCount(a)) === 2, `A's other carets stay after B's edits (${await caretCount(a)})`);
+  // A's undo takes back A's typing alone.
+  for (let i = 0; i < 4 && (await texts(a)) !== 'C00 1111 99|BB00 2222 99|00 3333 99'; i++) { await a.keyboard.press(`${MOD}+z`); await pause(); }
+  [ta, tb] = await both();
+  check(ta === 'C00 1111 99|BB00 2222 99|00 3333 99' && tb === ta, `A's undo takes back only A's block typing (${ta} / ${tb})`);
+  check((await sel(a)).startsWith('BlockSelection 1111|2222|3333'), `A's undo puts the block back (${await sel(a)})`);
+  // B selects a block and deletes while A types elsewhere.
+  await drag(b, '1111', '3333');
+  const bSel = await sel(b), bText = await texts(b);
+  { const r = await rectOf(a, '3333'); await a.mouse.click(r.right + 40, (r.top + r.bottom) / 2); }
+  await a.keyboard.press(`${MOD}+End`);
+  await a.keyboard.type('!');
+  await pause();
+  check((await sel(b)) === bSel && bSel.startsWith('BlockSelection'), `B's block stays through A's typing (${await sel(b)} / ${bSel})`);
+  await b.keyboard.press('Delete');
+  await pause();
+  [ta, tb] = await both();
+  const cut = bSel.slice(bSel.indexOf(' ') + 1).split('|');
+  check(ta === bText.split('|').map((l, i) => l.replace(cut[i], '')).join('|') + '!' && tb === ta, `B's delete reaches A (${ta} / ${tb})`);
+  await b.keyboard.press(`${MOD}+z`);
+  await pause();
+  [ta, tb] = await both();
+  check(ta === 'C00 1111 99|BB00 2222 99|00 3333 99!' && tb === ta, `B's undo gives the slices back, A's mark stays (${ta} / ${tb})`);
+} catch (e) {
+  check(false, `threw: ${e.message}`);
+}
+check(!pageErrors.length, `no page errors ${pageErrors.slice(0, 3).join(' / ')}`);
+await browser.close();
+if (server) process.kill(-server.pid);
+process.exit(failures.length ? 1 : 0);
