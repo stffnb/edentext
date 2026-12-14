@@ -3245,9 +3245,11 @@ try {
   const onPicture = await menuOn('.tiptap .image-node img');
   const onBox = await menuOn('.tiptap .textbox-node', { x: 2, y: 2 });
   const inBox = await menuOn('.tiptap .textbox-content p');
-  const inCell = await menuOn('.tiptap td p');
   const onFormula = await menuOn('.tiptap .formula');
   const onIndex = await menuOn('.tiptap .toc');
+  // Last: a caret in the cell shows the table bar, under the table here (the box's line
+  // touches its top), over the formula's line.
+  const inCell = await menuOn('.tiptap td p');
   await page.keyboard.press('Escape');
   check(onPicture.includes('Wrap Text') && onPicture.includes('Edit Alt Text…') && !onPicture.includes('Paste'),
     `a picture's right-click opens its object menu (${onPicture.join(', ')})`);
