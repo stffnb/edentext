@@ -8,6 +8,7 @@ import { defaultBulletChar } from '../utils/bulletListTypes';
 import { effectiveOrderedDef, formatOrdinal, listStart } from '../utils/orderedListTypes';
 import { headerRowCount } from '../utils/headerRows';
 import { besideBox, leafShown } from './textExport';
+import { parseBorderAttr } from '../editor/extensions/tableCellBorders';
 import { DEFAULT_STYLE, resolveStyle, type StyleSheet, type TextProps } from '../styles/styleSheet';
 
 // The underline mark's control word: words only, a thick shape, else the shape.
@@ -226,7 +227,28 @@ class RtfWriter {
     // The node's size is in CSS px at 96 dpi; a twip is 1/1440 inch, so 15 per px.
     const w = typeof node.attrs.width === 'number' ? node.attrs.width : size.w;
     const h = typeof node.attrs.height === 'number' ? node.attrs.height : (w * size.h) / (size.w || 1);
-    return `{\\pict\\${kind}blip\\picw${size.w}\\pich${size.h}\\picwgoal${Math.round(w * 15)}\\pichgoal${Math.round(h * 15)}\n${hexLines(bytes)}\n}`;
+    const pict = `{\\pict\\${kind}blip\\picw${size.w}\\pich${size.h}\\picwgoal${Math.round(w * 15)}\\pichgoal${Math.round(h * 15)}\n${hexLines(bytes)}\n}`;
+    return this.floating(node.attrs, Math.round(w * 15), Math.round(h * 15), pict);
+  }
+
+  // A wrapped picture as a shape anchored to its paragraph (`\\shp`, its picture the `pib`
+  // property), placed in the column at its offset, else at its wrap's side; a page-anchored one
+  // stays in its line. `\\shpwrk` names the side the text runs on.
+  floating(a: Record<string, unknown>, w: number, h: number, pict: string): string {
+    const wrap = a.wrap as string;
+    if (!['left', 'right', 'topBottom', 'through'].includes(wrap) || typeof a.anchorPage === 'number') return pict;
+    const offset = typeof a.wrapOffset === 'number' ? twips(a.wrapOffset) : null;
+    const y = typeof a.wrapOffsetY === 'number' ? twips(a.wrapOffsetY) : 0;
+    const posh = offset != null ? 0 : wrap === 'right' ? 3 : 1;
+    // LibreOffice places a picture by its rectangle alone (probed: `posh` ignored).
+    const x = offset ?? (posh === 3 ? Math.max(0, this.textWidth - w) : 0);
+    const how = ({ left: '\\shpwr2\\shpwrk2', right: '\\shpwr2\\shpwrk1', topBottom: '\\shpwr1', through: '\\shpwr3' } as Record<string, string>)[wrap];
+    const behind = wrap === 'through' && !a.inFront ? 1 : 0;
+    const sp = (n: string, v: string | number) => `{\\sp{\\sn ${n}}{\\sv ${v}}}`;
+    return `{\\shp{\\*\\shpinst\\shpleft${x}\\shptop${y}\\shpright${x + w}\\shpbottom${y + h}\\shpfhdr0`
+      + `\\shpbxcolumn\\shpbxignore\\shpbypara\\shpbyignore${how}\\shpfblwtxt${behind}\\shpz0`
+      + sp('shapeType', 75) + (posh ? sp('posh', posh) : '') + sp('posrelh', 2) + sp('posv', 0) + sp('posrelv', 2) + sp('fBehindDocument', behind)
+      + `{\\sp{\\sn pib}{\\sv ${pict}}}}{\\shprslt ${pict}}}`;
   }
 
   note(ref: PMNode): string {
@@ -339,11 +361,26 @@ class RtfWriter {
     if (a.keepLines) out += '\\keep';
     if (a.dir === 'rtl') out += '\\rtlpar';
     if (hexColor(a.backgroundColor)) out += `\\cbpat${this.color(hexColor(a.backgroundColor)!)}`;
+    const pad = Math.round((points(a.borderPadding) ?? 0) * 20);
+    for (const [side, word] of [['borderTop', 't'], ['borderLeft', 'l'], ['borderBottom', 'b'], ['borderRight', 'r']] as const) {
+      const line = this.border(a[side]);
+      if (line) out += `\\brdr${word}${line}${pad ? `\\brsp${pad}` : ''}`;
+    }
     // The block's own font and size render its unmarked text: they open its runs.
     if (typeof a.fontFamily === 'string' && a.fontFamily) out += `\\f${this.font(a.fontFamily)}`;
     const size = points(a.fontSize);
     if (size) out += `\\fs${Math.round(size * 2)}`;
     return out;
+  }
+
+  /** A side's line (`'0.5pt solid #000000'`) after `\\brdrt` and its kin; '' for none. */
+  border(v: unknown): string {
+    const b = parseBorderAttr(typeof v === 'string' ? v : null);
+    if (!b || b === 'none' || !(b.widthPt > 0)) return '';
+    const kind = ({ double: '\\brdrdb', dotted: '\\brdrdot', dashed: '\\brdrdash' } as Record<string, string>)[b.line] ?? '\\brdrs';
+    // A double line's width is each of its lines' (a third of the whole), as RTF counts it.
+    const w = b.line === 'double' ? b.widthPt / 3 : b.widthPt;
+    return `${kind}\\brdrw${Math.min(75, Math.max(1, Math.round(w * 20)))}\\brdrcf${this.color(b.color.slice(1))}`;
   }
 
   // The style a heading of this level falls back to: the sheet's style of that outline level.
@@ -473,7 +510,7 @@ class RtfWriter {
       while (col < edges.length) {
         const below = carry[col];
         let span: number;
-        let props = `\\clbrdrt${border}\\clbrdrl${border}\\clbrdrb${border}\\clbrdrr${border}`;
+        const props = `\\clbrdrt${border}\\clbrdrl${border}\\clbrdrb${border}\\clbrdrr${border}`;
         if (below && below.rows > 0) {
           below.rows--;
           span = below.span;
@@ -486,12 +523,17 @@ class RtfWriter {
         if (!cell) break;
         span = Number(cell.attrs.colspan) || 1;
         const rows = Number(cell.attrs.rowspan) || 1;
-        if (rows > 1) { carry[col] = { rows: rows - 1, span }; props = `\\clvmgf${props}`; }
+        if (rows > 1) carry[col] = { rows: rows - 1, span };
+        // A cell's own side (`'none'` none at all), else the table's grid.
+        let own = (rows > 1 ? '\\clvmgf' : '') + (['t', 'l', 'b', 'r'] as const).map((w, i) => {
+          const v = cell.attrs[['borderTop', 'borderLeft', 'borderBottom', 'borderRight'][i]];
+          return `\\clbrdr${w}${v == null ? border : this.border(v) || '\\brdrnone'}`;
+        }).join('');
         const bg = hexColor(cell.attrs.backgroundColor);
-        if (bg) props += `\\clcbpat${this.color(bg)}`;
+        if (bg) own += `\\clcbpat${this.color(bg)}`;
         const va = ({ middle: '\\clvertalc', bottom: '\\clvertalb' } as Record<string, string>)[cell.attrs.verticalAlign as string];
-        if (va) props += va;
-        defs += `${props}\\cellx${edges[Math.min(edges.length, col + span) - 1]}`;
+        if (va) own += va;
+        defs += `${own}\\cellx${edges[Math.min(edges.length, col + span) - 1]}`;
         const paras = this.blocks(cell.content, cell.type.name === 'tableHeader' ? '\\intbl\\b' : '\\intbl');
         cells += `${(paras.length ? paras : ['\\pard\\intbl\\plain ']).join('\\par\n')}\\cell\n`;
         col += span;

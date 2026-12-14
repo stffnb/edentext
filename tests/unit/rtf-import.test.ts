@@ -64,6 +64,9 @@ describe('reading RTF', () => {
     expect(p2.textContent).toBe('d');
     expect([p3.textContent, p3.attrs.breakBefore]).toEqual(['e', 'page']);
     expect([p4.textContent, p4.attrs.breakBefore]).toEqual(['f', 'page']);
+    const ruled = read('\\pard\\brdrt\\brdrdb\\brdrw10\\brdrcf1\\brsp80\\brdrb\\brdrs\\brdrw20 g\\par\\pard\\box\\brdrdash\\brdrw15 h\\par').doc;
+    expect(ruled.child(0).attrs).toMatchObject({ borderTop: '1.5pt double #FF0000', borderBottom: '1pt solid #000000', borderLeft: null, borderPadding: 4 });
+    expect(ruled.child(1).attrs).toMatchObject({ borderTop: '0.75pt dashed #000000', borderRight: '0.75pt dashed #000000', borderPadding: null });
   });
 
   it('reads unicode with its fallback skipped, and each code page', () => {
@@ -232,7 +235,8 @@ describe('our RTF export read back', () => {
     <span style="color: #c9211e; font-family: Arial; font-size: 16pt">red</span> and <a href="https://example.org/">a link</a>.</p>
     <ul><li><p>item</p><ol><li><p>inner</p></li><li><p>more</p></li></ol></li><li><p>last</p></li></ul>
     <h2>Part</h2><p><img src="${PNG}" alt="dot" width="40" height="40"></p>
-    <table data-repeat-header="true"><tr><th><p><strong>x</strong></p></th><th><p><strong>y</strong></p></th></tr><tr><td><p>z</p></td><td><p>w</p></td></tr></table><p>end ünïcödé — ✓</p>`, 'text/html').body);
+    <p><img src="${PNG}" width="30" height="30" data-wrap="right" data-wrap-offset="12.5" data-wrap-offset-y="0.5">beside</p><p><img src="${PNG}" width="30" height="30" data-wrap="left">and <img src="${PNG}" width="30" height="30" data-wrap="topBottom"></p>
+    <table data-repeat-header="true"><tr><th><p><strong>x</strong></p></th><th><p><strong>y</strong></p></th></tr><tr><td><p>z</p></td><td><p>w</p></td></tr></table><p data-pborder-top="1.5pt double #FF0000" data-pborder-left="0.5pt solid #000000" data-pborder-pad="4">framed</p><p>end ünïcödé — ✓</p>`, 'text/html').body);
 
   it('keeps the blocks, the formatting and the picture', () => {
     const rtf = rtfDocument(doc, { widthCm: 21, heightCm: 29.7, margins: { top: 2, bottom: 2, left: 2, right: 2 } }, { title: 'T' });
@@ -243,12 +247,17 @@ describe('our RTF export read back', () => {
     const keyed = (d: PMNode) => runs(d).filter(([t]) => t.trim()).map(([t, m]) => `${t}|${m.join(',')}`);
     expect(keyed(back)).toEqual(keyed(doc));
     expect(back.child(1).attrs.textAlign).toBe('center');
+    const framed = (d: PMNode) => { let a = null; d.forEach((n) => { if (n.textContent === 'framed') a = n.attrs; }); return a as Record<string, unknown> | null; };
+    expect(framed(back)).toMatchObject({ borderTop: '1.5pt double #FF0000', borderLeft: '0.5pt solid #000000', borderBottom: null, borderPadding: 4 });
     let table: PMNode | null = null;
     back.forEach((n) => { if (n.type.name === 'table') table = n; });
     expect((table as PMNode | null)?.attrs.repeatHeader).toBe(true);
     let img: PMNode | null = null;
-    back.descendants((n) => { if (n.type.name === 'image') img = n; return true; });
+    back.descendants((n) => { if (n.type.name === 'image') img ??= n; return true; });
     expect((img as PMNode | null)?.attrs).toMatchObject({ src: PNG, width: 40, height: 40 });
+    // Wrapped pictures go out as shapes and come back with their wrap and place.
+    const wraps = (d: PMNode) => { const out: unknown[] = []; d.descendants((n) => { if (n.type.name === 'image') out.push([n.attrs.wrap, n.attrs.wrapOffset, n.attrs.wrapOffsetY]); return true; }); return out; };
+    expect(wraps(back)).toEqual(wraps(doc));
     expect([result.format, result.margins]).toEqual(['A4', { top: 2, bottom: 2, left: 2, right: 2 }]);
     expect(result.warnings).toEqual([]);
   });

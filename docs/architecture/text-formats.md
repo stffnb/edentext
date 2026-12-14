@@ -56,7 +56,7 @@ bound to no file, as a template is: Save asks for ODT or DOCX. Compare and merge
 - **Formatting** is measured against the block's style (`resolveStyle`): bold, italic,
   underline kinds, strike, sub/superscript, `\up`/`\dn`, font, size, colour, highlight
   (`\highlight`, `\chcbpat`), caps, hidden, spacing, outline, shadow, relief; alignment, indents, spacing, line
-  spacing (factor, at least, exactly), keeps, right to left, shading, tab stops.
+  spacing (factor, at least, exactly), keeps, right to left, shading, tab stops, rules (`\brdrt`…, `\box`, `\brsp`).
 - **Styles**: `heading N`, a style with an `\outlinelevel` or one based on such a style
   becomes that heading, a name the sheet has (Title, Quotations, …)
   its `styleName`, any other style only its formatting. `Normal`'s (or `\deff`'s) font and
@@ -71,7 +71,8 @@ bound to no file, as a template is: Save asks for ODT or DOCX. Compare and merge
   leading `\trhdr` rows as repeated header rows of header cells.
 - **Pictures**: `\pngblip`/`\jpegblip` with `\picwgoal`×`\picscalex`; WMF and EMF drawn by
   `wmf.ts`/`emf.ts`; other formats a placeholder (`imagesPlaceholder`). `\shppict` is read,
-  `\nonshppict` skipped; a shape's `\shprslt` and an object's `\result` are read as text.
+  `\nonshppict` skipped; a shape's `\shprslt` and an object's `\result` are read as text, a
+  picture shape's wrap and place (`shapeWrap`: `\shpwr`, `\shpwrk`, `posh`, else its offset) kept.
 - **Fields**: `HYPERLINK` (with `\l`) a link on its result, `PAGE`/`NUMPAGES` the fields,
   any other its result. Bookmarks, footnotes and endnotes (`\ftnalt`; a mark of its own is
   the text right before the group that the note repeats first, `{\super *{\footnote *…}}`), `\info`'s title,
@@ -129,15 +130,16 @@ PDF goes on to its options with that name. The document is exported with every r
   heading styles, else the editor's heading font and sizes) and every other named paragraph style
   in use (`\s10` on), each paragraph repeating its style's formatting as RTF readers expect,
   a character style's on its runs,
-  paragraph alignment, indents, spacing, line spacing, tab stops, page breaks, a block's font and size;
+  paragraph alignment, indents, spacing, line spacing, tab stops, rules and their padding, page breaks, a block's font and size;
   runs with bold, italic, underline kinds, strike, sub/superscript, highlight (`\chcbpat`),
   font, size, colour, caps, spacing, hidden, raised, outline, shadow, relief; links (`HYPERLINK`, `\l` to a bookmark),
   bookmarks; lists in `\listtable` (a definition per top-level list, its levels from the
   nested lists, `\listtext` as fallback); tables with column widths, merged cells both ways,
-  shading, header cells bold, repeated header rows (`\trhdr`); PNG/JPEG pictures as `\pict`; footnotes and endnotes
+  shading, a cell's own rules, header cells bold, repeated header rows (`\trhdr`); PNG/JPEG pictures as `\pict`, a
+  wrapped one as a `\shp` at its side or offset (LibreOffice ignores `posh`: the rectangle places it); footnotes and endnotes
   (`\footnote`, `\ftnalt`) with their text, a note's own mark as LibreOffice writes it. `tests/lo-roundtrip.test.ts` has LibreOffice
-  open one and checks text, formatting, lists, table, picture, note, bookmark, margins.
-  Limits: other picture formats leave their alt text; a table inside a cell goes out as its
+  open one and checks text, formatting, lists, table, rules, pictures, note, bookmark, margins.
+  Limits: other picture formats leave their alt text, a page-anchored picture stands in its line; a table inside a cell goes out as its
   rows' text; a script's own numbering counts in digits; text boxes are their text inline;
   headers, footers and comments are not written.
 - **EPUB 3** (`export/epub.ts`, `epubPackage`): `htmlBody` (the HTML export's blocks) split
@@ -169,17 +171,15 @@ which the body's wraps).
   Every paragraph and heading gets the font, size (and a heading's weight and colour) the
   page shows, and zero margins, so a word processor does not apply its own.
 - **Back into the editor**: the original style rides `data-pm-style`; `localPastedHtml`
-  (`ownStyles`) puts it back before the schema reads the HTML, so a copy pasted here is the
-  same content as before (the test asserts node equality).
+  (`ownStyles`) puts it back before the schema reads it: the same content (node equality).
 
 ## Pasting from LibreOffice
 
-LibreOffice's clipboard HTML carries a run's font, colour and size in `<font face color
-size>` (its exact size again in the tag's own `style`). `fontTags` in `paste.ts` turns each
-into the `span` the schema reads (size steps 1–7 as 8–36 pt). A paragraph or character
-style's own font and colour come as `<font>` tags too (probed with LibreOffice 26.8); its
-`<style>` block holds only the default paragraph's and the headings' look and is not
-applied: that would make the style defaults direct formatting on every paragraph.
+LibreOffice's clipboard HTML carries a run's font, colour and size in `<font face color size>`
+(its exact size again in the tag's `style`), a style's own font and colour too (probed, 26.8).
+`fontTags` in `paste.ts` turns each into the `span` the schema reads (size steps 1–7 as 8–36 pt).
+Its `<style>` block (default paragraph, headings) is not applied: it would make the style
+defaults direct formatting on every paragraph.
 
 ## Pasting from the web
 

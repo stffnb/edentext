@@ -11,6 +11,7 @@ import { formatTabStops, type TabStop, type TabAlign } from '../editor/extension
 import { bulletCharAttr, bulletCharFromDocx } from '../utils/bulletListTypes';
 import { childCycle, knownNumFormat, numAffixAttrs, orderedTypeAttrAt, orderedTypeFromFormat, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { atLeastValue } from '../utils/lineSpacing';
+import { borderValue, type BorderLine } from '../editor/extensions/tableCellBorders';
 import { bytesToBase64, placeholderImage } from './imageFormats';
 import { wmfToSvg } from './wmf';
 import { emfToSvg } from './emf';
@@ -68,10 +69,30 @@ interface Chars {
   // Text a recorded change deleted: left out, as accepting the changes would.
   del: boolean;
 }
+type BorderSide = 'borderTop' | 'borderLeft' | 'borderBottom' | 'borderRight';
+interface Border { line: BorderLine | null; w: number; cf: number }
+const RTF_SIDE: Record<string, BorderSide> = { brdrt: 'borderTop', brdrl: 'borderLeft', brdrb: 'borderBottom', brdrr: 'borderRight' };
+const RTF_LINE: Record<string, BorderLine | null> = { brdrs: 'solid', brdrth: 'solid', brdrsh: 'solid', brdrhair: 'solid', brdrdb: 'double', brdrdot: 'dotted',
+  brdrdash: 'dashed', brdrdashsm: 'dashed', brdrdashd: 'dashed', brdrdashdd: 'dashed', brdrnone: null, brdrnil: null };
+// A picture shape's wrap (`\\shpwr`, the text's side `\\shpwrk`) and its place: an aligned one
+// at its side, else its offset in the column (`\\shpbxcolumn`) and below its paragraph's top.
+function shapeWrap(inst: string): Record<string, unknown> {
+  const word = (w: string) => { const m = new RegExp(`\\\\${w}(-?\\d+)`).exec(inst); return m ? +m[1] : null; };
+  const prop = (n: string) => { const m = new RegExp(`\\\\sn ${n}\\}\\s*\\{\\\\sv (-?\\d+)`).exec(inst); return m ? +m[1] : null; };
+  const wr = word('shpwr') ?? 3, wrk = word('shpwrk') ?? 0, posh = prop('posh') ?? 0;
+  const side = wrk === 1 || (wrk !== 2 && posh === 3) ? 'right' : 'left';
+  const wrap = wr === 1 ? 'topBottom' : wr === 3 ? 'through' : side;
+  const out: Record<string, unknown> = { wrap };
+  if (wrap === 'through') out.inFront = !(prop('fBehindDocument') ?? word('shpfblwtxt'));
+  if (!posh && /\\shpbx(column|margin)/.test(inst)) out.wrapOffset = cm(word('shpleft') ?? 0);
+  if (/\\shpbypara/.test(inst) && word('shptop')) out.wrapOffsetY = cm(word('shptop')!);
+  return out;
+}
 interface Pn { level: number; bullet: boolean; fmt: string; start: number; before: string; after: string; font: number }
 interface Para {
   align: string | null; li: number; ri: number; fi: number; sb: number; sa: number; sl: number; slmult: boolean;
   pagebb: boolean; keepn: boolean; keep: boolean; rtl: boolean; cbpat: number; intbl: boolean;
+  bd: Partial<Record<BorderSide, Border>>; brsp: number;
   ls: number; ilvl: number; s: number; ol: number; tabs: TabStop[]; tabAlign: TabAlign; tabLeader: string | null; pn: Pn | null;
 }
 const RTF_UNDERLINE: Record<string, StyleLine> = {
@@ -83,7 +104,7 @@ const RTF_UNDERLINE: Record<string, StyleLine> = {
 const plainChars = (f: number): Chars => ({ b: false, i: false, ul: null, strike: 0, vert: null, f, fs: 24, cf: 0, hl: 0, ulc: 0, caps: null, v: false, up: 0, expnd: 0, outl: false, shad: false, relief: null, del: false });
 const plainPara = (): Para => ({
   align: null, li: 0, ri: 0, fi: 0, sb: 0, sa: 0, sl: 0, slmult: false, pagebb: false, keepn: false, keep: false, rtl: false,
-  cbpat: 0, intbl: false, ls: 0, ilvl: 0, s: 0, ol: -1, tabs: [], tabAlign: 'left', tabLeader: null, pn: null,
+  cbpat: 0, intbl: false, bd: {}, brsp: 0, ls: 0, ilvl: 0, s: 0, ol: -1, tabs: [], tabAlign: 'left', tabLeader: null, pn: null,
 });
 
 type Dest = 'body' | 'skip' | 'fonttbl' | 'stylesheet' | 'listtable' | 'leveltext' | 'listoverride'
@@ -131,6 +152,8 @@ class Reader {
   private deff = 0;
   fonts = new Map<number, { name: string; charset: number }>();
   colors: (string | null)[] = [];
+  private border: Border | null = null;
+  private shapeWrap: Record<string, unknown> | null = null;
   styles = new Map<number, { name: string; chars: Chars; para: Para; basedOn: number | null }>();
   private lists = new Map<number, ListLevel[]>();
   private overrides = new Map<number, number>();
@@ -352,7 +375,7 @@ class Reader {
       case 'sbknone': this.sectBreak = false; return;
       case 'sbkpage': case 'sbkodd': case 'sbkeven': case 'sbkcol': this.sectBreak = true; return;
       // paragraphs
-      case 'pard': g.para = { ...plainPara(), pn: null }; return;
+      case 'pard': g.para = { ...plainPara(), pn: null }; this.border = null; return;
       // A deleted paragraph mark, accepted, joins the paragraph to the next.
       case 'par': if (!c.del) this.endPara(false); return;
       case 'page': this.pageBreak(); return;
@@ -375,6 +398,21 @@ class Reader {
       case 'rtlpar': p.rtl = true; return;
       case 'ltrpar': p.rtl = false; return;
       case 'cbpat': p.cbpat = n; return;
+      // A paragraph's rules: a side opens a border the words after it describe; a cell's are not read.
+      case 'brdrt': case 'brdrl': case 'brdrb': case 'brdrr':
+        this.border = p.bd[RTF_SIDE[name]] = { line: null, w: 0, cf: 0 }; return;
+      case 'box':
+        this.border = { line: null, w: 0, cf: 0 };
+        for (const side of Object.values(RTF_SIDE)) p.bd[side] = this.border;
+        return;
+      case 'clbrdrt': case 'clbrdrl': case 'clbrdrb': case 'clbrdrr': case 'trbrdrt': case 'trbrdrl': case 'trbrdrb':
+      case 'trbrdrr': case 'trbrdrh': case 'trbrdrv': this.border = null; return;
+      case 'brdrs': case 'brdrth': case 'brdrsh': case 'brdrhair': case 'brdrdb': case 'brdrdot': case 'brdrdash':
+      case 'brdrdashsm': case 'brdrdashd': case 'brdrdashdd': case 'brdrnone': case 'brdrnil':
+        if (this.border) this.border.line = RTF_LINE[name]; return;
+      case 'brdrw': if (this.border) this.border.w = n; return;
+      case 'brdrcf': if (this.border) this.border.cf = n; return;
+      case 'brsp': if (this.border) p.brsp = n; return;
       case 'intbl': p.intbl = true; return;
       case 'itap': p.intbl = n > 0; if (n > 1) this.warnings.add(en.importWarn.nestedTablesFlattened); return;
       case 's': p.s = n; if (g.dest === 'stylesheet') this.styleId = n; return;
@@ -534,6 +572,7 @@ class Reader {
         // A drawing; its picture or text is in the \shprslt after it, if anything.
         const close = groupEnd(this.src, this.src.lastIndexOf('{', this.pos));
         if (!/^\s*\{\\shprslt/.test(this.src.slice(close, close + 32))) this.warnings.add(en.importWarn.drawingsRemoved);
+        else if (/\\pict\b/.test(this.src.slice(close, groupEnd(this.src, this.src.indexOf('{', close))))) this.shapeWrap = shapeWrap(this.src.slice(this.pos, close));
         this.skip();
         return true;
       }
@@ -747,7 +786,8 @@ class Reader {
     const g = this.g;
     const saved = g.dest;
     g.dest = 'body';
-    this.inline({ type: 'image', attrs: { src, ...(w ? { width: w } : {}), ...(h ? { height: h } : {}) } });
+    this.inline({ type: 'image', attrs: { src, ...(w ? { width: w } : {}), ...(h ? { height: h } : {}), ...this.shapeWrap } });
+    this.shapeWrap = null;
     g.dest = saved;
   }
 
@@ -903,6 +943,12 @@ class Reader {
     if (p.rtl) attrs.dir = 'rtl';
     const bg = p.cbpat ? this.colors[p.cbpat] : null;
     if (bg) attrs.backgroundColor = bg;
+    // A double line's width is each line's, a third of the whole the editor counts.
+    for (const [side, b] of Object.entries(p.bd) as [BorderSide, Border][]) {
+      const v = b.line && b.w > 0 ? borderValue((b.w / 20) * (b.line === 'double' ? 3 : 1), this.colors[b.cf] ?? '#000000', b.line) : null;
+      if (v && v !== base[side]) attrs[side] = v;
+    }
+    if (Object.keys(p.bd).some((k) => attrs[k]) && p.brsp) attrs.borderPadding = pt(p.brsp);
     const tabs = formatTabStops(p.tabs);
     if (tabs) attrs.tabStops = tabs;
     const node: Json = { type: heading ? 'heading' : 'paragraph', ...(Object.keys(attrs).length ? { attrs } : {}), ...(inline.length ? { content: inline } : {}) };

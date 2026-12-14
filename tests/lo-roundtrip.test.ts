@@ -1029,9 +1029,11 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
       { type: 'bulletList', content: [LI(P(null, T('eins')), { type: 'orderedList', content: [LI(P(null, T('innen')))] }), LI(P(null, T('zwei')))] },
       { type: 'table', content: [
         { type: 'tableRow', content: [cellP('A', 'tableHeader', { rowspan: 2 }), cellP('B', 'tableHeader')] },
-        { type: 'tableRow', content: [cellP('C', 'tableCell', { backgroundColor: '#00FF00' })] },
+        { type: 'tableRow', content: [cellP('C', 'tableCell', { backgroundColor: '#00FF00', borderBottom: '2pt dashed #0000FF' })] },
       ] },
+      P({ borderTop: '1.5pt double #FF0000', borderBottom: '0.5pt solid #000000', borderPadding: 4 }, T('gerahmt')),
       P(null, T('Bild '), IMGN(96, 48)),
+      P(null, IMGN(64, 64, undefined, undefined, 'right'), T('umflossen')),
       P({ tabStops: '3c;9r.' }, T('Tab\tmitte\trechts')),
       { type: 'noteSection', content: [{ type: 'note', attrs: { id: 'a', kind: 'footnote', text: '1' }, content: [T('Die Fußnote.')] },
         { type: 'note', attrs: { id: 'b', kind: 'footnote', label: '*', text: '*' }, content: [T('Die Sternnote.')] }] },
@@ -1056,6 +1058,7 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     check('LO RTF: the bookmark and the link to it survive', /text:bookmark(-start)? text:name="oben"/.test(xml) && /xlink:href="#oben"/.test(xml));
     check('LO RTF: the lists nest', /<text:list [^>]*>[\s\S]*<text:list>[\s\S]*innen/.test(xml));
     check('LO RTF: the table keeps its merged cell and shading', /table:number-rows-spanned="2"/.test(xml) && /#00ff00/i.test(strFromU8(files['content.xml'])));
+    check('LO RTF: a cell keeps its own rule', /fo:border-bottom="[^"]*dashed[^"]*#0000ff"/i.test(xml), xml.match(/<style:table-cell-properties[^>]*>/g));
     check('LO RTF: the picture is embedded', Object.keys(files).some((f) => f.startsWith('Pictures/')));
     check('LO RTF: the footnote is one', /text:note-class="footnote"/.test(xml));
     check('LO RTF: a note keeps its own mark, and no number beside it', /<text:note-citation text:label="\*">\*<\/text:note-citation>/.test(xml)
@@ -1069,6 +1072,15 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     check('LO RTF: tab stops keep kind, place and leader', stopAt(3, /style:type="center"\/>/)
       && stopAt(9, /style:type="right" style:leader-style="dotted" style:leader-text="."\/>/), stops);
     check('LO RTF: outline, shadow and relief survive', /style:text-outline="true"/.test(xml) && /fo:text-shadow="(?!none)/.test(xml) && /style:font-relief="engraved"/.test(xml));
+    // 1.5pt double, 0.5pt solid, 4pt (0.141 cm) from the text.
+    const para = (xml.match(/<style:paragraph-properties[^>]*border[^>]*>/g) ?? []).find((t) => /fo:border-top="1\.5\d*pt double #ff0000"/i.test(t)) ?? '';
+    check('LO RTF: a paragraph keeps its rules and their padding', /fo:border-bottom="0\.5\d*pt solid #000000"/i.test(para)
+      && Math.abs(cm(/fo:padding-top="([\d.]+)(cm|in|mm)"/.exec(para)) - 0.141) < 0.01, xml.match(/<style:paragraph-properties[^>]*border[^>]*>/g));
+    // The picture wrapped at the right: text on its left, its frame flush with the right margin.
+    const right = /<draw:frame[^>]*draw:style-name="([^"]+)"[^>]*svg:x="([\d.]+)(cm|in|mm)"[^>]*svg:width="1\.69\d*cm"/.exec(xml);
+    check('LO RTF: a wrapped picture floats at its side, the text beside it', !!right
+      && new RegExp(`style:name="${right[1]}"[^>]*>\\s*<style:graphic-properties[^>]*style:wrap="left"`).test(xml)
+      && Math.abs(cm(/x="([\d.]+)(cm|in|mm)"/.exec(right[0])) + 64 * 2.54 / 96 - (21 - margins.left - margins.right)) < 0.05, right?.[0]);
     const leftCm = cm(/<style:page-layout-properties[^>]*fo:margin-left="([\d.]+)(cm|in|mm)"/.exec(strFromU8(files['styles.xml'])));
     check('LO RTF: the page margins hold', Math.abs(leftCm - 2.5) < 0.02, leftCm);
     const sink = JSON.stringify(importOdt(new Uint8Array(readFileSync(`${RT}/rtfout/sink.odt`))).content);
