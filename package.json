@@ -55,7 +55,7 @@
   },
   "dependencies": {
     "@noble/ciphers": "^2.4.0",
-    "@noble/curves": "2.4.0",
+    "@noble/curves": "2.5.0",
     "@noble/hashes": "^2.4.0",
     "@tiptap/core": "^3.35.1",
     "@tiptap/extension-bold": "^3.35.1",
