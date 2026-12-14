@@ -1,5 +1,5 @@
 import type { EditorView } from '@tiptap/pm/view';
-import { coordsAt, scrollPosIntoView } from './extensions/overlay';
+import { coordsAt, scrollPosIntoView, stickyCover } from './extensions/overlay';
 
 const LIMIT_MS = 5000;
 const waiting = new WeakMap<EditorView, object>();
@@ -43,5 +43,5 @@ function caretHidden(view: EditorView, pos: number): boolean {
   let port = view.dom.parentElement;
   while (port && port.scrollHeight <= port.clientHeight) port = port.parentElement;
   const box = port ? port.getBoundingClientRect() : new DOMRect(0, 0, innerWidth, innerHeight);
-  return at.bottom <= box.top || at.top >= box.bottom;
+  return at.bottom <= box.top + stickyCover(view.dom) || at.top >= box.bottom;
 }

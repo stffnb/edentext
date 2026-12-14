@@ -206,7 +206,7 @@
 
 <!-- The strip beside the page is reserved here too, so the auto margins centre the
      ruler over the same footprint as .paper-scaler and it stays above the page. -->
-<div class="ruler" dir="ltr" style="width: {width + gutter}px; padding-left: {before}px; padding-right: {after + gutter}px">
+<div class="ruler" data-sticky-top dir="ltr" style="width: {width + gutter}px; padding-left: {before}px; padding-right: {after + gutter}px">
   <button
     class="tab-type"
     style="left: {before - 28}px"

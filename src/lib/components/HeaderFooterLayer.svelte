@@ -5,6 +5,7 @@
   import { FORCE_PAGE_RECALC, placeZoneFrames } from '../editor/extensions/pageBreaks';
   import { setPageLabels, zoneOpened } from '../editor/extensions/pageField';
   import { zoneExtensions } from '../editor/extensions';
+  import { scrollMarginBelowBar } from '../editor/extensions/overlay';
   import { StateStep, ZoneHistory } from '../editor/extensions/stateHistory';
   import { RECORDING } from '../editor/extensions/trackChanges';
   import { ZONE_SETTLED, connectZones } from '../editor/zoneReview';
@@ -842,6 +843,7 @@
         writeZone(sourceIndex, zoneKey(zone, editingVariant), editor.getJSON() as HfDoc);
       },
       editorProps: {
+        scrollMargin: scrollMarginBelowBar(() => mount),
         // As in the body: a size-less box a foreign paste wraps blocks in is spilled back.
         transformPastedHTML: (html, view) => localPastedHtml(html, { view: () => view }),
         transformPasted: (slice) => unwrapPastedBoxes(plainPastedSpaces(slice)),

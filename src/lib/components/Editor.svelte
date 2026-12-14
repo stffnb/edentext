@@ -1,6 +1,6 @@
 <script lang="ts">
   import ReadGate from './ReadGate.svelte';
-  import { caretBeside, coordsAt } from '../editor/extensions/overlay';
+  import { caretBeside, coordsAt, scrollMarginBelowBar } from '../editor/extensions/overlay';
   import { onMount, onDestroy, untrack, flushSync } from 'svelte';
   import { Editor } from '@tiptap/core';
   import type { Step } from '@tiptap/pm/transform';
@@ -1730,6 +1730,8 @@ import type { PageVAlign } from '../storage/pageVAlign';
         // they don't double up.
         attributes: { spellcheck: 'false' },
         handleScrollToSelection: () => multiPage || (paneCount > 1 && activePane !== 0),
+        // The sticky ruler covers the scroller's top: a caret brought back stays below it.
+        scrollMargin: scrollMarginBelowBar(() => scrollers[activePane]),
         // Copied onto every pane's view with the rest of these props.
         handleKeyDown: (view, event) => multiPage && !hfActive && (event.key === 'PageDown' || event.key === 'PageUp')
           && !event.altKey && !event.ctrlKey && !event.metaKey && gridPageStep(view, event.key === 'PageDown' ? 1 : -1, event.shiftKey),

@@ -118,6 +118,19 @@ export function coverRange(view: EditorView, range: AbstractRange, make: () => H
   return out;
 }
 
+/** How far a sticky bar at the top of the scroller around `el` (the ruler, `data-sticky-top`)
+ *  covers it: text scrolled there is out of sight. */
+export function stickyCover(el: Element | null | undefined): number {
+  const port = el?.closest('.editor');
+  const bar = port?.querySelector(':scope > [data-sticky-top]');
+  return port && bar ? Math.max(0, bar.getBoundingClientRect().bottom - port.getBoundingClientRect().top) : 0;
+}
+
+/** ProseMirror's `scrollMargin` for a view in that scroller: a caret scrolled to stays below the bar. */
+export function scrollMarginBelowBar(el: () => Element | null | undefined) {
+  return { get top() { return 5 + stickyCover(el()); }, right: 5, bottom: 5, left: 5 };
+}
+
 // Scrolls `pos` to the middle of its scroller unless it is comfortably inside already,
 // through a probe at the position: the text itself has no element of its own to scroll.
 export function scrollPosIntoView(view: EditorView, pos: number): void {
