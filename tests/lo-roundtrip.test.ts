@@ -1077,7 +1077,8 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     check('LO RTF: a paragraph keeps its rules and their padding', /fo:border-bottom="0\.5\d*pt solid #000000"/i.test(para)
       && Math.abs(cm(/fo:padding-top="([\d.]+)(cm|in|mm)"/.exec(para)) - 0.141) < 0.01, xml.match(/<style:paragraph-properties[^>]*border[^>]*>/g));
     // The picture wrapped at the right: text on its left, its frame flush with the right margin.
-    const right = /<draw:frame[^>]*draw:style-name="([^"]+)"[^>]*svg:x="([\d.]+)(cm|in|mm)"[^>]*svg:width="1\.69\d*cm"/.exec(xml);
+    const right = [...xml.matchAll(/<draw:frame[^>]*draw:style-name="([^"]+)"[^>]*svg:x="[\d.]+(?:cm|in|mm)"[^>]*>/g)]
+      .find((m) => Math.abs(cm(/svg:width="([\d.]+)(cm|in|mm)"/.exec(m[0])) - 64 * 2.54 / 96) < 0.01);
     check('LO RTF: a wrapped picture floats at its side, the text beside it', !!right
       && new RegExp(`style:name="${right[1]}"[^>]*>\\s*<style:graphic-properties[^>]*style:wrap="left"`).test(xml)
       && Math.abs(cm(/x="([\d.]+)(cm|in|mm)"/.exec(right[0])) + 64 * 2.54 / 96 - (21 - margins.left - margins.right)) < 0.05, right?.[0]);
