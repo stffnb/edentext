@@ -119,7 +119,6 @@
                 </div>
               </th>
             {/each}
-            <th><button class="add" onclick={addCol} title={t().chart.addSeries} disabled={cols.length >= MAX_SERIES}>+ {t().chart.series}</button></th>
           </tr>
         </thead>
         <tbody>
@@ -135,6 +134,7 @@
         </tbody>
       </table>
       <button class="add" onclick={addRow} disabled={rows.length >= MAX_ROWS}>+ {t().chart.addRow}</button>
+      <button class="add" onclick={addCol} title={t().chart.addSeries} disabled={cols.length >= MAX_SERIES}>+ {t().chart.series}</button>
     </div>
 
     <div class="actions">
@@ -150,7 +150,7 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    width: min(680px, 92vw);
+    width: min(760px, 92vw);
     padding: 18px 20px 16px;
     font-family: var(--font-sans);
     font-size: 0.85rem;
@@ -181,9 +181,9 @@
   .grid { border-collapse: collapse; }
   .grid th, .grid td { padding: 2px; font-weight: normal; vertical-align: middle; }
   .head { display: flex; align-items: center; gap: 2px; }
-  .head input { width: 6.5rem; }
+  .head input { width: 5.5rem; }
   input.cat { width: 8rem; }
-  input.val { width: 6.5rem; text-align: end; }
+  input.val { width: 5.5rem; text-align: end; }
 
   button {
     border: 1px solid var(--color-border);
