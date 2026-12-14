@@ -21,8 +21,11 @@ export function sectionsDocx() {
   const portrait = Array.from({ length: 4 }, (_, i) => para(`Portrait body ${i + 1}`));
   const landscape = Array.from({ length: 50 }, (_, i) => para(`Landscape body ${i + 1}`));
   const ref = (kind, type, id) => `<w:${kind}Reference w:type="${type}" r:id="${id}"/>`;
+  // Hidden text that, printed, takes the portrait section onto a second page.
+  const hidden = `<w:p><w:r><w:rPr><w:vanish/></w:rPr><w:t>${'Concealed words '.repeat(400)}</w:t></w:r></w:p>`;
   const body = [
     ...portrait.slice(0, -1),
+    hidden,
     para('Portrait body 4', sectPr(ref('header', 'default', 'h1') + ref('footer', 'default', 'f1'), false)),
     ...landscape,
     sectPr(ref('header', 'default', 'h2') + ref('header', 'first', 'h3') + ref('footer', 'default', 'f2'), true),
@@ -170,6 +173,13 @@ async function checkPrintOptions({ browser, page, port, check, raster, fileTab }
     await page.selectOption('[data-print-per-sheet]', '4');
     await page.check('[data-print-gray]');
   }, (pdf, imgs, html) => pdf.length === Math.ceil(odd / 4) && pdf.every(portraitA4) && imgs.length === odd && /grayscale\(1\)/.test(html));
+  // Hidden text printed: laid out as the formatting marks show it, one more portrait page.
+  await run('hidden text', async () => {
+    await page.check('[data-print-hidden]');
+    await page.waitForFunction((k) => +document.querySelector('[data-print-count]')?.textContent.match(/\d+/g)?.at(-1) === k, n + 1, { timeout: 15_000 });
+  }, (pdf) => pdf.length === n + 1 && portraitA4(pdf[0]) && portraitA4(pdf[1]) && landscapeA4(pdf[2]));
+  check(await page.evaluate(() => !document.querySelector('.tiptap')?.closest('.show-formatting-marks')
+    && !document.querySelector('.show-formatting-marks')), 'print options: the formatting marks are off again after printing hidden text');
   // Even pages of a range that holds none: nothing to print, and the preview says so.
   await fileTab();
   await page.click('button[data-cmd="print"]');
