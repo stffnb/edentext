@@ -494,6 +494,31 @@ function floats(host: HTMLElement): void {
   }
 }
 
+// A text box holds blocks, which no paragraph may: each box (or group of them) leaves its
+// paragraph for a block of its own beside it, before it when no text precedes it, after it
+// otherwise; a paragraph it leaves with nothing to show goes.
+const BLOCKS = 'div, p, table, ul, ol, h1, h2, h3, h4, h5, h6';
+function hoistBoxes(host: HTMLElement): void {
+  for (let para; (para = Array.from(host.querySelectorAll<HTMLElement>('p, h1, h2, h3, h4, h5, h6')).find((p) => p.querySelector(BLOCKS)));) {
+    const shows = (n: Node) => !!n.textContent?.trim() || (n instanceof Element && !!(n.matches('img, br') || n.querySelector('img')));
+    let after = para;
+    for (const child of Array.from(para.childNodes)) {
+      if (!(child instanceof HTMLElement) || !(child.matches(BLOCKS) || child.querySelector(BLOCKS))) continue;
+      let text = false;
+      for (let n = child.previousSibling; n && !text; n = n.previousSibling) text = shows(n);
+      let box: HTMLElement = child;
+      if (!child.matches(BLOCKS)) {
+        box = document.createElement('div');
+        if (child.getAttribute('style')) box.setAttribute('style', child.getAttribute('style')!);
+        box.append(...Array.from(child.childNodes));
+        child.remove();
+      }
+      if (text) { after.after(box); after = box; } else para.before(box);
+    }
+    if (!Array.from(para.childNodes).some(shows)) para.remove();
+  }
+}
+
 /** The document's blocks as standalone HTML (every style resolved, the editor's own
  *  attributes and recorded deletions removed), in a detached `div`. */
 export function htmlBody(doc: PMNode, look: HtmlLook): HTMLElement {
@@ -505,10 +530,12 @@ export function htmlBody(doc: PMNode, look: HtmlLook): HTMLElement {
   floats(host);
   selfContained(host, look, false);
   anchors(host);
+  hoistBoxes(host);
   for (const el of Array.from(host.querySelectorAll('*'))) {
     for (const attr of Array.from(el.attributes)) {
       // A note's kind stays, for a reader to tell an endnote (`import/textFormats.ts`).
-      if (/^(?:data-(?!note-kind$)|class$|contenteditable$|draggable$)/.test(attr.name)) el.removeAttribute(attr.name);
+      // `colwidth` is the editor's (the `colgroup` holds the widths), `alt` belongs to a picture alone.
+      if (/^(?:data-(?!note-kind$)|class$|contenteditable$|draggable$|colwidth$)/.test(attr.name) || (attr.name === 'alt' && el.tagName !== 'IMG')) el.removeAttribute(attr.name);
     }
   }
   for (const table of Array.from(host.querySelectorAll<HTMLElement>('table'))) {

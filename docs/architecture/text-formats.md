@@ -123,8 +123,8 @@ PDF goes on to its options with that name. The document is exported with every r
   links to its note (one `div` round its paragraphs, keeping `data-note-kind`) below a rule
   at the end, which leads with its number linking back; a
   bookmark is an `id`, so a link within the document lands, in its own window; a space in a
-  bookmark's name is `_` in the id. Headers, footers and comments
-  are not part of it.
+  bookmark's name is `_` in the id. A text box leaves its paragraph for a block beside it
+  (`hoistBoxes`), as no paragraph holds blocks. Headers, footers and comments are left out.
 - **RTF** (`export/rtf.ts`, `rtfDocument`, DOM-free): the page's paper and margins, a
   stylesheet with `Normal` (the default style), `heading 1`–`9` (outline levels; the document's
   heading styles, else the editor's heading font and sizes) and every other named paragraph style
@@ -150,8 +150,8 @@ PDF goes on to its options with that name. The document is exported with every r
   OPF (title, language, author, a fresh `urn:uuid`, modified time, spine in reading order,
   `rtl` progression for a right-to-left page) and `style.css` (the body font). Characters XML
   forbids are left out (`xmlChars`); a heading without text gets no navigation entry. The unit
-  test checks the package (mimetype first, manifest equal to the files, XHTML well formed);
-  epubcheck runs by hand only. `tests/unit/export-formats.test.ts` runs the kitchen sink
+  test checks the package (mimetype first, manifest equal to the files, XHTML well formed, no
+  block in a paragraph); epubcheck 5.2 (by hand, in Docker) passes the corpus without a message. `tests/unit/export-formats.test.ts` runs the kitchen sink
   and the fuzz documents through every exporter: no word lost (`tests/shownText.ts`), RTF
   groups balanced and read back, the EPUB's manifest, XML, links and pictures, HTML links.
 

@@ -80,6 +80,10 @@ function epubProblems(bytes: Uint8Array): { problems: string[]; text: string } {
   for (const [href, page] of pages) {
     out.push(...linkProblems(page, (f) => pages.get(f) ?? null, href).map((p) => `${href}: ${p}`));
     for (const img of Array.from(page.querySelectorAll('img'))) if (!files[base + img.getAttribute('src')]) out.push(`picture ${img.getAttribute('src')}`);
+    // What epubcheck's schema refuses: a block in a paragraph, an attribute HTML does not have.
+    const heads = 'p, h1, h2, h3, h4, h5, h6';
+    if (page.querySelector(heads.split(', ').map((h) => `${h} :is(div, p, table, ul, ol, ${heads})`).join(', '))) out.push(`${href}: a block in a paragraph`);
+    if (page.querySelector('[colwidth], :not(img)[alt]')) out.push(`${href}: an attribute HTML has not`);
   }
   for (const a of Array.from(pages.get('nav.xhtml')?.querySelectorAll('nav a') ?? [])) if (!a.textContent!.trim()) out.push('empty navigation entry');
   return { problems: out, text };
