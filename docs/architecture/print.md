@@ -74,6 +74,9 @@ Only the sheet in view is drawn: each of its pages is a copy of the live page ma
 `components/pageCopy.ts` (shared with the navigator's thumbnails, `utils/pageStrip.ts`),
 scaled into its cell, the formatting marks and field shading taken off as the raster copy
 does. Copies are redone once the layout settles after an edit or an option that changes it.
+The first sheet's copies are made before the window opens, when nothing in it has a box yet:
+`alignStrip` sizes their stand-in once they get one, or the text would sit a whole page top
+lower than on the page and run under the footer (`previewDrift` in `tests/smoke/pdfSections.mjs`).
 Arrow keys, Page Up/Down, Home and End step through the sheets; zoom is Fit or a percentage.
 
 ## Limits

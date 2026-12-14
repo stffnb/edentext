@@ -6,6 +6,7 @@ import { mkdtempSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { previewDrift } from '../tests/smoke/pdfSections.mjs';
 
 // APP=<packaged binary> checks a built app instead of this checkout. playwright-core
 // sits in the root node_modules and cannot find this electron itself.
@@ -74,6 +75,8 @@ try {
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+p' : 'Control+p');
   await page.waitForSelector('.print-preview[open] :is([data-print-printer], [role="alert"])', { timeout: 15_000 });
   assert.equal(await page.locator('.print-preview [data-print-printer] option').count(), printers.length);
+  // The preview's page copy, made before the window opened, still has the text where the page has it.
+  assert.ok((await previewDrift(page)).every((d) => d <= 1), 'print preview: text shifted against the page');
   await page.keyboard.press('Escape');
 
   // The service worker cannot register on app://; main.ts swallows that.

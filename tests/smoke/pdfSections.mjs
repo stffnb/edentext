@@ -53,6 +53,21 @@ const portraitA4 = (p) => near(p.w, A4[0]) && near(p.h, A4[1]);
 const sizes = (pages) => pages.map((p) => `${Math.round(p.w)}x${Math.round(p.h)}`).join(' ');
 const zones = (pages) => pages.map((p) => p.text.match(/(Header|First|Footer) ?\w+/g)?.join('+') ?? '-').join(' | ');
 
+// How far each preview page's first block sits from where it sits on the live paper, in
+// page px: a copy is sized once laid out, even when made before its window opened.
+export async function previewDrift(pg) {
+  await pg.waitForSelector('.print-preview [data-print-page] .paper', { timeout: 15_000 });
+  return pg.evaluate(() => [...document.querySelectorAll('.print-preview [data-print-page]')].map((cell) => {
+    const copy = cell.querySelector('.paper');
+    const standIn = copy?.querySelector('[data-strip-top]');
+    const block = standIn?.nextElementSibling;
+    if (!block) return 0;
+    const box = copy.getBoundingClientRect();
+    const scale = box.width / copy.offsetWidth;
+    return Math.round(Math.abs((block.getBoundingClientRect().top - box.top) / scale - +standIn.dataset.stripTop));
+  }));
+}
+
 // The print page an export hands to the seam, printed in a page of the app's origin, whose
 // font and picture URLs it resolves; outside Chromium its sheets (`.pg`) as laid out, if any.
 // A desktop page (`desktopPage`) hands it to its printer stand-in instead.
@@ -181,6 +196,8 @@ async function checkPrintOptions({ browser, page, port, check, raster, fileTab }
   const run = optionRunner({ browser, pg: page, port, check, open });
   await open();
   await page.waitForSelector('[data-print-go]');
+  const drift = await previewDrift(page);
+  check(drift.every((d) => d <= 1), `print preview: each page's text sits where the editor has it (off by ${drift} px)`);
   check(await page.locator('.print-preview :is([data-print-range], [data-print-per-sheet], [data-print-printer])').count() === 0
     && /…$/.test((await page.textContent('[data-print-go]')).trim()),
   'print preview: range, pages per sheet and printer are left to the browser\'s dialog, and Print… leads there');
@@ -225,6 +242,8 @@ async function checkDesktopPrint({ browser, port, check, raster }) {
     await open();
     await pg.waitForSelector('[data-print-printer]');
     check(await pg.inputValue('[data-print-printer]') === 'Stub', 'desktop print: Ctrl/Cmd+P opens the print window with the default printer');
+    const drift = await previewDrift(pg);
+    check(drift.every((d) => d <= 1), `desktop print: each page's text sits where the editor has it (off by ${drift} px)`);
     await pg.keyboard.press('Escape');
     const run = optionRunner({ browser, pg, port, check, open, desktop: true });
     await run('pages 1-2 reversed, two copies on both sides', async () => {

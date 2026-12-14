@@ -49,6 +49,17 @@ export function alignStrip(copy: HTMLElement): void {
   const standIn = copy.querySelector<HTMLElement>('[data-strip-top]');
   const block = standIn?.nextElementSibling;
   if (!standIn || !block) return;
+  // A copy not laid out yet (in a dialog about to open, a hidden tab) measures zero
+  // everywhere: it is sized once it gets a box.
+  if (!copy.getClientRects().length) {
+    const seen = new ResizeObserver(() => {
+      if (!copy.getClientRects().length) return;
+      seen.disconnect();
+      alignStrip(copy);
+    });
+    seen.observe(copy);
+    return;
+  }
   const box = copy.getBoundingClientRect();
   const scale = copy.offsetWidth ? box.width / copy.offsetWidth : 1;
   const now = (block.getBoundingClientRect().top - box.top) / (scale || 1);
