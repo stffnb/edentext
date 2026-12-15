@@ -29,10 +29,8 @@ ProseMirror's history would take back the other authors' edits too, so whatever 
 history asks the active backend (`src/lib/editor/undo.ts`): `run` for `undo`/`redo` (and
 `can()`), `depths`, `isUndoRedo` for the readers of an undo transaction (side stores, zone
 restore, the recorder, the history log) and `closeGroup` (image drag). `attachYjsUndo`
-(`undoYjs.ts`) switches to Yjs, copying the document into the fragment `body` unchanged;
-the undo stack starts empty from there. As the history, a Yjs undo or redo that moves the
-body's text or caret scrolls to it (y-tiptap alone scrolls only to a caret already in view);
-one putting back only a side store (a header, the page setup) leaves the page where it is.
+(`undoYjs.ts`) switches to Yjs, copying the document into the fragment `body` unchanged; the
+undo stack starts empty from there. An undo scrolls only if it moves the body's text or caret.
 
 - **One manager, two types.** The fragment `body` holds the text. The map `state` holds the
   stores that `StateStep`s carry. `layout` lies there field by field (`layout/<field>`,
@@ -79,9 +77,6 @@ resets its timers, so the next view paginates.
   typing. In Chromium an IME composition (CDP's `Input.imeSetComposition`) while the other
   client's typing arrives ends as one word on both and goes back in one undo; Firefox and
   WebKit have no IME to drive (synthetic events take another path), so only by hand there.
-  Undo and redo in a header two pages below the caret, after the other client typed, keep the
-  page and the zone open; undoing the page setup from the ribbon stays put, undoing typing
-  out of view goes to it.
 - 177 pages (`05-breaks` × 100), one inserted character, median: 4.9 ms alone, 7.0 ms on
   Yjs. One undo: 9 ms against 19 ms.
 
