@@ -326,6 +326,15 @@ describe('a document as its page shows it', () => {
     expect(back.firstChild!.attrs.textAlign).toBe('center');
     expect(runs['1 '].bold).toBe(true);
     expect(runs['secret text'].hidden).toBe(true);
+    // A cell's paragraphs drop the default style's spacing, as the ODT and DOCX exports write it; their own stays.
+    const cell = (attrs: N, text: string): N => ({ type: 'tableCell', content: [p(attrs, t(text))] });
+    const grid = schema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [{ type: 'tableRow', content: [cell({}, 'bare'), cell({ spaceAfter: 6 }, 'own')] }] }] });
+    for (const model of ['add', 'max'] as const) {
+      const cells = rtfDocument(grid, { ...page, spacingModel: model }, { title: 'T' }, sheet);
+      const props = (text: string) => new RegExp(`\\\\intbl([^ ]*) ${text}`).exec(cells)![1];
+      expect(props('bare').match(/\\s[ab]\d+/g)).toEqual(model === 'add' ? ['\\sb0', '\\sa0'] : ['\\sa0']);
+      expect(props('own')).toMatch(/\\sa120$|\\sa120\\/);
+    }
   });
 
   it('writes RTF with the zones, sections, columns and comments the page holds', () => {

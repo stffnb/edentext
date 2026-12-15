@@ -39,6 +39,8 @@ export interface RtfPage {
   hf?: HfExport;
   pageNumbering?: PageNumbering;
   rtl?: boolean;
+  /** 'max': a paragraph's space above and the one below it overlap (`storage/spacingModel.ts`). */
+  spacingModel?: 'add' | 'max';
 }
 
 // A page-number format as a section's \pgn word.
@@ -513,7 +515,18 @@ class RtfWriter {
       if (!this.styles.has(named)) this.styles.set(named, 10 + this.styles.size);
       style = `\\s${this.styles.get(named)}${this.styleProps(named)}`;
     }
-    return `\\pard\\plain${style}${extra}${this.paraProps(n)} ${lead}${this.inline(n)}`;
+    return `\\pard\\plain${style}${extra}${this.cellSpacing(n, extra)}${this.paraProps(n)} ${lead}${this.inline(n)}`;
+  }
+
+  spacingModel: 'add' | 'max' = 'add';
+
+  // Neither word processor passes the default style's spacing into a cell, as the ODT and
+  // DOCX exports write it (`cellParaStyle`); the paragraph's own spacing follows and wins.
+  private cellSpacing(n: PMNode, extra: string): string {
+    if (!extra.includes('\\intbl') || n.type.name !== 'paragraph' || n.attrs.styleName || !this.sheet) return '';
+    const def = resolveStyle(this.sheet, DEFAULT_STYLE).para;
+    if (!def.spaceBefore && !def.spaceAfter) return '';
+    return this.spacingModel === 'max' ? '\\sa0' : '\\sb0\\sa0';
   }
 
   stylesheet(): string {
@@ -746,6 +759,7 @@ class RtfWriter {
 export function rtfDocument(doc: PMNode, page: RtfPage, meta: { title: string; author?: string; subject?: string; keywords?: string; description?: string }, sheet?: StyleSheet): string {
   doc = joinedColumns(doc);
   const w = new RtfWriter(doc, sheet);
+  w.spacingModel = page.spacingModel ?? 'add';
   // A block opening a section ends the one before; a columns section is a continuous
   // section of its own, then one back to a single column.
   const parts: string[] = [];
