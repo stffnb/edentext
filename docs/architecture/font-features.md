@@ -39,6 +39,19 @@ feature. A tag a run already sets is always shown, so it can be taken off. Bundl
 `pnum`/`tnum`, `ss01`–`ss04`; Gelasio `liga`, `frac`, `zero` and the figure pairs; Caladea
 `frac`, `tnum`. None has `smcp`: the Case box's small capitals are synthesized.
 
+## PDF and print
+
+Print, the print preview and the vector PDF draw the page's own CSS. The raster PDF draws
+text with html2canvas's canvas, which has no feature property: `bakeFeatures` (`pdf.ts`)
+puts a face with the run's settings built in (`featureFace`: a FontFace from the same bytes
+or `src`, `featureSettings` descriptor) before the run's family; the copy's layout keeps
+the property, so the text sits where the page puts it. html2canvas writes families
+unquoted into the canvas font, so the alias names have no digits. Probed in Firefox and
+WebKit; Chromium's raster still draws without them (open).
+
+The editor's root has ProseMirror's `font-variant-ligatures: none` and `"liga" 0`, so the
+screen shows no standard ligatures unless a run asks for `liga`; LibreOffice and print do.
+
 ## ODT
 
 LibreOffice keeps features in the font name (`Liberation Serif:dlig&onum&-liga`).

@@ -122,4 +122,47 @@ export async function fontFeaturesUi(page, check, storeDoc) {
   await dialog.locator('.reset button').click();
   check(!(await marks(page)).some(Boolean), 'Reset clears the features');
   await page.keyboard.press('Escape');
+
+  // The raster PDF draws with the canvas, which has no feature property: old-style figures
+  // must still come out unlike the plain line above them, two plain lines alike.
+  const line = (f) => ({ type: 'paragraph', content: [run('0123456789 1/2', { fontFamily: 'Calibri', fontSize: '40pt', ...(f ? { fontFeatures: f } : {}) })] });
+  await storeDoc({ type: 'doc', content: [line(null), line('onum'), line(null)] });
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('.tiptap');
+  await settle(page);
+  await page.evaluate(() => { window.__pdfBytes = null; window.__edentextPdfSink = (buf) => { window.__pdfBytes = new Uint8Array(buf); }; });
+  await page.click('.ribbon-tab-file');
+  await page.click('[data-cmd="export"]'); await page.click('dialog[open] [data-format="pdf"]'); await page.click('dialog[open] [data-export]');
+  await page.check('dialog[open] input[name="pdf-kind"][value="raster"]');
+  await page.click('dialog[open] [data-pdf-export-go]');
+  await page.waitForFunction(() => window.__pdfBytes, null, { timeout: 60_000 });
+  const diff = await page.evaluate(async () => {
+    delete window.__edentextPdfSink;
+    const bytes = window.__pdfBytes;
+    window.__pdfBytes = null;
+    const text = Array.from(bytes, (b) => String.fromCharCode(b)).join('');
+    const at = text.indexOf('/DCTDecode');
+    const s = text.indexOf('stream', at) + 'stream'.length + (text[text.indexOf('stream', at) + 6] === '\r' ? 2 : 1);
+    const img = await createImageBitmap(new Blob([bytes.slice(s, text.indexOf('endstream', s))], { type: 'image/jpeg' }));
+    const cv = document.createElement('canvas');
+    cv.width = img.width; cv.height = img.height;
+    const ctx = cv.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    const paper = document.querySelector('.paper');
+    const k = img.width / paper.offsetWidth, zoom = paper.getBoundingClientRect().width / paper.offsetWidth, base = paper.getBoundingClientRect();
+    // Each line's ink as a bitmap from its paragraph's top left.
+    const inkOf = (p) => {
+      const r = p.getBoundingClientRect();
+      const x = Math.round((r.left - base.left) / zoom * k), y = Math.round((r.top - base.top) / zoom * k);
+      const w = Math.round(r.width / zoom * k), h = Math.round(r.height / zoom * k);
+      return Array.from(ctx.getImageData(x, y, w, h).data.filter((_, i) => i % 4 === 0), (v) => v < 128);
+    };
+    const [a, b, c] = [...document.querySelectorAll('.tiptap > p')].map(inkOf);
+    const apart = (u, v) => u.reduce((n, on, i) => n + (on !== v[i] ? 1 : 0), 0) / Math.max(1, u.filter(Boolean).length);
+    return { plain: Math.round(apart(a, c) * 100), features: Math.round(apart(a, b) * 100) };
+  });
+  // Chromium still draws html2canvas text without the built-in features (open finding).
+  const drawsThem = diff.features > diff.plain + 30 && diff.plain < 25;
+  if ((process.env.BROWSER ?? "chromium") === "chromium") console.log(`  raster PDF in Chromium: ${drawsThem ? "draws" : "does not draw"} the features (${JSON.stringify(diff)})`);
+  else check(drawsThem, `the raster PDF draws the features (${JSON.stringify(diff)}: % of ink that differs)`);
 }

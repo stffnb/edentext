@@ -57,8 +57,9 @@ export function fontFileFeatures(bytes: Uint8Array): Set<string> | null {
 
 const unquote = (s: string) => s.trim().replace(/^["']|["']$/g, '');
 
-// The regular face's sources of an @font-face family in the page's style sheets.
-function faceSources(family: string): { src: string; base: string } | null {
+// The sources of an @font-face family's face in the page's style sheets: the one of that
+// weight and style, else the first.
+function faceSources(family: string, bold = false, italic = false): { src: string; base: string } | null {
   const want = family.toLowerCase();
   let found: CSSFontFaceRule | null = null;
   for (const sheet of Array.from(document.styleSheets)) {
@@ -67,12 +68,45 @@ function faceSources(family: string): { src: string; base: string } | null {
     for (const r of Array.from(rules)) {
       if (!(r instanceof CSSFontFaceRule) || unquote(r.style.getPropertyValue('font-family')).toLowerCase() !== want) continue;
       const weight = r.style.getPropertyValue('font-weight').trim(), style = r.style.getPropertyValue('font-style').trim();
-      const regular = (!weight || weight === 'normal' || weight === '400') && (!style || style === 'normal');
-      if (!found || regular) found = r;
-      if (regular) break;
+      const isBold = weight === 'bold' || Number(weight) >= 600, isItalic = style === 'italic' || style === 'oblique';
+      const fits = isBold === bold && isItalic === italic;
+      if (!found || fits) found = r;
+      if (fits) break;
     }
   }
   return found ? { src: found.style.getPropertyValue('src'), base: found.parentStyleSheet?.href ?? document.baseURI } : null;
+}
+
+// A face's src with every url() made absolute, for a FontFace of the page's.
+const absoluteSrc = (src: string, base: string) =>
+  src.replace(/url\(\s*["']?([^"')]+)["']?\s*\)/g, (_, u: string) => `url("${new URL(u, base).href}")`);
+
+const baked = new Map<string, Promise<string | null>>();
+let bakedCount = 0;
+
+/** A family that draws `family` with `settings` (a font-feature-settings value) built into
+ *  the face, for canvas text, which has no feature property: from the same bytes or sources
+ *  as the page's face. Null where none loads. */
+export function featureFace(family: string, bold: boolean, italic: boolean, settings: string): Promise<string | null> {
+  const own = embeddedFonts();
+  const key = [family.toLowerCase(), bold, italic, settings, own.length].join('|');
+  let p = baked.get(key);
+  if (!p) {
+    p = (async () => {
+      if (typeof FontFace === 'undefined') return null;
+      const desc = { weight: bold ? 'bold' : 'normal', style: italic ? 'italic' : 'normal', featureSettings: settings };
+      const data = own.find((f) => f.family.toLowerCase() === family.toLowerCase() && (f.weight === 'bold') === bold && (f.style === 'italic') === italic)?.data;
+      const rule = data ? null : faceSources(family, bold, italic);
+      // Letters only: html2canvas writes the families unquoted into the canvas font.
+      const name = `EdenText Features ${(++bakedCount).toString(26).replace(/./g, (d) => String.fromCharCode(97 + parseInt(d, 26)))}`;
+      const face = new FontFace(name, data ? (data as BufferSource) : rule ? absoluteSrc(rule.src, rule.base) : `local("${family.replace(/"/g, '')}")`, desc);
+      try { await face.load(); } catch { return null; }
+      document.fonts.add(face);
+      return name;
+    })();
+    baked.set(key, p);
+  }
+  return p;
 }
 
 // Whether the family draws with a font file: where a face lists local() names first, an

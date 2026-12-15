@@ -21,6 +21,7 @@ import { defaultBulletChar } from '../utils/bulletListTypes';
 import { styleSheet } from '../styles/sheet.svelte';
 import { outlineLabel } from '../styles/outlineNumbering';
 import { deriveFilename } from '../storage/documentName';
+import { featureFace } from '../fonts/fontFeatureSupport';
 import { desktopPrintToPdf } from '../storage/desktopFiles';
 import { saveDocument } from './saveFile';
 import { alignStrip, stripOf, type PageBox } from '../utils/pageStrip';
@@ -377,6 +378,25 @@ function unturnSvgs(root: HTMLElement): void {
   }
 }
 
+// html2canvas draws text with the canvas, which has no font-feature-settings: each run that
+// sets some puts a face with them built in before its family (`featureFace`). The copy's
+// layout keeps the property, so its text sits where the page's does.
+async function bakeFeatures(root: HTMLElement): Promise<void> {
+  const drawn = new Map<Element, string>();
+  const keyOf = (cs: CSSStyleDeclaration) => `${cs.fontFeatureSettings}|${cs.fontFamily}|${cs.fontWeight}|${cs.fontStyle}`;
+  for (const el of [root, ...Array.from(root.querySelectorAll<HTMLElement>('*'))]) {
+    const cs = getComputedStyle(el);
+    drawn.set(el, keyOf(cs));
+    if (!cs.fontFeatureSettings || cs.fontFeatureSettings === 'normal' || (el.parentElement && drawn.get(el.parentElement) === keyOf(cs))) continue;
+    const family = cs.fontFamily.split(',')[0].trim().replace(/^["']|["']$/g, '');
+    const name = await featureFace(family, Number(cs.fontWeight) >= 600, cs.fontStyle !== 'normal', cs.fontFeatureSettings);
+    if (name) {
+      el.style.fontFamily = `"${name}", ${cs.fontFamily}`;
+      drawn.set(el, keyOf(getComputedStyle(el)));
+    }
+  }
+}
+
 // html2canvas copies the page into an about:blank frame, which inherits the page's policy
 // anyway; a copied CSP <meta> there makes Firefox take 'self' as about:blank's own origin and
 // refuse the app's stylesheet, so the copy would come out unstyled.
@@ -451,6 +471,7 @@ export async function renderPages(opts: PdfOptions, scale = 2): Promise<{
       const bottom = last.top + last.height;
       strip.replaceChildren(pdfStrip(clone, parts, top - tallest / 2, bottom + PAGE_GAP + tallest / 2));
       alignStrip(strip.firstElementChild as HTMLElement);
+      await bakeFeatures(strip);
       const canvas = await html2canvas(strip.firstElementChild as HTMLElement, {
         scale,
         backgroundColor: '#ffffff',
