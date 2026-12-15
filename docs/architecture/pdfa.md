@@ -26,8 +26,11 @@ PDF export has no password, so nothing conflicts with PDF/A's ban on encryption.
 `tests/unit/pdf-navigation.test.ts` reads the bytes back through the newest xref
 (output intent, ICC header, metadata stream with `pdfaid`, info, ID).
 
-**Limits:** not checked by an external validator (veraPDF was not available where this
-was built); level B only (a raster page has no real text structure, so no level A or U);
+veraPDF 1.30 (Docker image `verapdf/cli`, `--flavour 2b`) passes the kitchen sink (pictures,
+links, tables, zones, comments, formulas), a document of all 18 UI languages (RTL, CJK,
+emoji) and a picture-heavy one (2026-12-15).
+
+**Limits:** level B only (a raster page has no real text structure, so no level A or U);
 the vector path makes no PDF/A, as the print engine's output (transparency groups, its own
 metadata) is beyond our control.
 

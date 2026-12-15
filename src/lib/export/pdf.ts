@@ -404,7 +404,44 @@ async function bakeFeatures(root: HTMLElement): Promise<void> {
 
 const bakedFamilies = (doc: Document) => {
   for (const el of Array.from(doc.querySelectorAll<HTMLElement>('[data-feature-family]'))) el.style.fontFamily = el.dataset.featureFamily!;
+  plainColors(doc);
 };
+
+// html2canvas parses only rgb(), hsl(), hex and names, and throws on anything else, so a
+// computed `color(srgb …)` (what `color-mix()` resolves to: comment tints) or a lab/lch/oklab
+// colour failed the whole export. In html2canvas's copy each becomes the rgba() it stands for.
+const COLOR_PROPS = ['color', 'background-color', 'background-image', 'border-top-color', 'border-right-color', 'border-bottom-color',
+  'border-left-color', 'outline-color', 'text-decoration-color', 'column-rule-color', 'box-shadow', 'text-shadow', 'fill', 'stroke'];
+const FOREIGN_COLOR = /\b(?:color|oklch|oklab|lab|lch|hwb)\([^()]*\)/g;
+export function plainColors(doc: Document): void {
+  const view = doc.defaultView;
+  if (!view) return;
+  let ctx: CanvasRenderingContext2D | null | undefined;
+  const rgba = (c: string): string => {
+    const srgb = /^color\(srgb\s+([\d.e+-]+)\s+([\d.e+-]+)\s+([\d.e+-]+)(?:\s*\/\s*([\d.e+-]+%?))?\)$/.exec(c);
+    if (srgb) {
+      const ch = (v: string) => Math.round(Math.min(1, Math.max(0, parseFloat(v))) * 255);
+      const a = srgb[4] === undefined ? 1 : srgb[4].endsWith('%') ? parseFloat(srgb[4]) / 100 : parseFloat(srgb[4]);
+      return `rgba(${ch(srgb[1])}, ${ch(srgb[2])}, ${ch(srgb[3])}, ${+a.toFixed(4)})`;
+    }
+    // Any other space: the canvas draws one pixel of it and that pixel is the colour.
+    ctx ??= doc.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    if (!ctx) return 'rgba(0, 0, 0, 0)';
+    ctx.clearRect(0, 0, 1, 1);
+    ctx.fillStyle = c;
+    ctx.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+    return `rgba(${r}, ${g}, ${b}, ${+(a / 255).toFixed(4)})`;
+  };
+  for (const el of Array.from(doc.querySelectorAll<HTMLElement | SVGElement>('*'))) {
+    const cs = view.getComputedStyle(el);
+    for (const prop of COLOR_PROPS) {
+      const v = cs.getPropertyValue(prop);
+      if (v && FOREIGN_COLOR.test(v)) el.style.setProperty(prop, v.replace(FOREIGN_COLOR, rgba), 'important');
+      FOREIGN_COLOR.lastIndex = 0;
+    }
+  }
+}
 
 // html2canvas copies the page into an about:blank frame, which inherits the page's policy
 // anyway; a copied CSP <meta> there makes Firefox take 'self' as about:blank's own origin and
@@ -643,7 +680,7 @@ async function renderCommentPages(
     const html2canvas = (await import('html2canvas')).default;
     const canvas = await html2canvas(holder, {
       scale, backgroundColor: '#ffffff', width: contentW, height: total, windowWidth: contentW, logging: false,
-      ignoreElements: policyMeta,
+      ignoreElements: policyMeta, onclone: plainColors,
     });
     const all = collectRuns(holder);
     const images: string[] = [];

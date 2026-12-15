@@ -39,12 +39,15 @@ export async function checkRasterPdf({ page: tab, check }) {
     { name: 'raster.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: rasterDocx() });
   await tab.waitForFunction(() => document.querySelector('.tiptap')?.textContent.includes('After the columns'), null, { timeout: 30_000 });
   await settle(tab, true);
+  // Colours html2canvas cannot parse (a comment's color-mix() tint, lab spaces) are plain in its copy.
+  const odd = await tab.addStyleTag({ content: '.paper .tiptap p:first-child { text-decoration: underline color-mix(in srgb, #00f 50%, transparent); outline: 1px solid oklch(0.6 0.1 30 / 0.01); }' });
   await tab.evaluate(() => { window.__pdfBytes = null; window.__edentextPdfSink = (buf) => { window.__pdfBytes = new Uint8Array(buf); }; });
   await tab.click('.ribbon-tab-file');
   await tab.click('[data-cmd="export"]'); await tab.click('dialog[open] [data-format="pdf"]'); await tab.click('dialog[open] [data-export]');
   await tab.check('dialog[open] input[name="pdf-kind"][value="raster"]');
   await tab.click('dialog[open] [data-pdf-export-go]');
   await tab.waitForFunction(() => window.__pdfBytes, null, { timeout: 60_000 });
+  await odd.evaluate((el) => el.remove());
   const got = await tab.evaluate(async () => {
     delete window.__edentextPdfSink;
     // The first page's JPEG, as jsPDF writes it: a DCTDecode stream.
