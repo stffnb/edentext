@@ -350,8 +350,7 @@ try {
   await a.keyboard.press(`${MOD}+z`);
   await pause();
   // Columns are layout as page setup is: their undo and redo keep the view too. A section
-  // on page 1, which the columns flow leaves whole (an undo after the flow rewrote text is a
-  // known conflict, collab-soak.md), its count changed with A's caret in it.
+  // on page 1, which the columns flow leaves whole, its count changed with A's caret in it.
   const inP = (page, n, off) => page.evaluate(([n, off]) => {
     const ed = document.querySelector('.tiptap-host .tiptap').editor;
     let at = null;
@@ -421,6 +420,45 @@ try {
   await pause();
   const shown = await spot();
   check(shown.top < typed.top - 1000, `undoing typing out of view goes to it (${typed.top} → ${shown.top})`);
+
+  // Columns over the whole document, over pages: the flow splits the section and its
+  // paragraphs outside the history. A's undo and redo, B typing in a part the flow made,
+  // give back the text exactly, B's words kept; B's undo then takes only them.
+  const shape = (page) => page.evaluate(() => {
+    const doc = document.querySelector('.tiptap-host .tiptap').editor.state.doc;
+    let parts = 0, blocks = 0;
+    doc.forEach((n) => { if (n.type.name === 'columns') parts++; });
+    doc.descendants((n) => { if (n.isTextblock && n.content.size) blocks++; });
+    return { text: doc.textContent, parts, blocks };
+  });
+  const shapes = async () => [await shape(a), await shape(b)];
+  await a.evaluate((l) => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent({ type: 'doc', content:
+    Array.from({ length: 50 }, (_, i) => ({ type: 'paragraph', content: [{ type: 'text', text: `C${i} ${l.repeat(2)}` }] })) }), lorem);
+  await pause();
+  await a.evaluate(() => window.__yjsUndo.undoManager.clear());
+  const [plain] = await shapes();
+  await a.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.chain().focus().setTextSelection(3).setColumns(2).run());
+  await pause();
+  const flowed = await verify(shapes, ([x, y]) => x.parts >= 3 && y.parts === x.parts && y.text === x.text && x.text === plain.text,
+    (v) => `columns over the whole document flow over pages on both sides (${json(v.map((s) => s.parts))})`);
+  await b.evaluate(() => {
+    const ed = document.querySelector('.tiptap-host .tiptap').editor;
+    let k = 0, at = null;
+    ed.state.doc.forEach((n, off) => { if (n.type.name === 'columns' && ++k === 3) at = off + 2 + 4; });
+    ed.chain().focus().setTextSelection(at).insertContent('Bword ').run();
+  });
+  await pause();
+  const withB = (s) => s.text.replace('Bword ', '') === plain.text && s.text.split('Bword').length === 2;
+  const unflowed = (v) => v.every((s) => s.parts === 0 && s.blocks === plain.blocks && withB(s)) && v[0].text === v[1].text;
+  await undo(a);
+  await verify(shapes, unflowed, (v) => `A's undo of whole-document columns gives the text back once, B's word kept (${json(v.map((s) => [s.parts, s.blocks, s.text.length]))} of ${plain.blocks} blocks, ${plain.text.length + 6} chars)`);
+  await redo(a);
+  await verify(shapes, (v) => v.every((s) => s.parts >= flowed[0].parts - 1 && withB(s)) && v[0].text === v[1].text,
+    (v) => `A's redo puts the columns back over the same text (${json(v.map((s) => [s.parts, s.text.length]))})`);
+  await undo(a);
+  await verify(shapes, unflowed, (v) => `A's second undo gives the text back once (${json(v.map((s) => [s.parts, s.blocks, s.text.length]))})`);
+  await undo(b);
+  await verify(shapes, (v) => v.every((s) => s.text === plain.text && s.parts === 0), (v) => `B's undo takes only B's word (${json(v.map((s) => s.text.length))} of ${plain.text.length})`);
 
   check(!pageErrors.length, `no uncaught page errors ${pageErrors.join(' | ')}`);
 } catch (e) {
