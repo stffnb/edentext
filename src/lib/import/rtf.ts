@@ -633,9 +633,12 @@ class Reader {
       case 'object': this.warnings.add(en.importWarn.objectsAsPictures); return true;
       case 'shpinst': {
         // A drawing; its picture or text is in the \shprslt after it, if anything.
-        const close = groupEnd(this.src, this.src.lastIndexOf('{', this.pos));
-        if (!/^\s*\{\\shprslt/.test(this.src.slice(close, close + 32))) this.warnings.add(en.importWarn.drawingsRemoved);
-        else if (/\\pict\b/.test(this.src.slice(close, groupEnd(this.src, this.src.indexOf('{', close))))) this.shapeWrap = shapeWrap(this.src.slice(this.pos, close));
+        // A result without a picture or text (a drawn line) shows nothing either.
+        const close = groupEnd(this.src, this.src.lastIndexOf('{', this.pos - 1));
+        const rslt = /^\s*\{\\shprslt/.test(this.src.slice(close, close + 32)) ? this.src.slice(close, groupEnd(this.src, this.src.indexOf('{', close))) : '';
+        const pict = /\\pict\b/.test(rslt);
+        if (!pict && !rslt.replace(/\\(?!u-?\d)(?:[a-z]+-?\d* ?|\*)|[{}\s]/gi, '')) this.warnings.add(en.importWarn.drawingsRemoved);
+        else if (pict) this.shapeWrap = shapeWrap(this.src.slice(this.pos, close));
         this.skip();
         return true;
       }

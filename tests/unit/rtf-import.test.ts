@@ -178,6 +178,13 @@ describe('reading RTF', () => {
     expect(result.warnings).toEqual(expect.arrayContaining([en.importWarn.commentsRemoved, en.importWarn.sectionsMerged,
       en.importWarn.drawingsRemoved, en.importWarn.nestedTablesFlattened, en.importWarn.changesAccepted]));
   });
+  it.each([
+    ['a drawn line, its result empty', '{\\shp{\\*\\shpinst{\\sp{\\sn shapeType}{\\sv 20}}}{\\shprslt{\\*\\do\\dobxcolumn\\dpline}}}', true],
+    ['a shape whose result is its text', '{\\shp{\\*\\shpinst{\\sp{\\sn shapeType}{\\sv 1}}}{\\shprslt\\pard words\\par}}', false],
+    ['a shape whose result is Unicode text', '{\\shp{\\*\\shpinst}{\\shprslt\\u1234 ?}}', false],
+  ])('warns about %s only where it shows nothing', (_c, rtf, warns) => {
+    expect(read(`\\pard a\\par${rtf}`).result.warnings.includes(en.importWarn.drawingsRemoved)).toBe(warns);
+  });
 });
 
 describe('Word\'s own constructs', () => {
