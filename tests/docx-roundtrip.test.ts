@@ -1496,6 +1496,23 @@ describe('DOCX named character styles', () => {
     expect((signal.marks ?? []).some((m: N) => m.type === 'italic')).toBe(true);
     expect(res.styles.character['Signal'].text).toEqual({ bold: true, color: '#CC0000', caps: 'smallCaps', outline: true });
   });
+
+  it('keeps a paragraph and a character style of one name, and names without ASCII, apart', async () => {
+    const two = builtinStyleSheet();
+    two.paragraph['Style'] = { name: 'Style', parent: 'Standard', next: null, para: {}, text: { fontFeatures: 'onum' } };
+    two.character['Style'] = { name: 'Style', parent: null, next: null, para: {}, text: { fontFeatures: 'dlig' } };
+    two.paragraph['見出し'] = { name: '見出し', parent: 'Standard', next: null, para: {}, text: { bold: true } };
+    two.paragraph['標準'] = { name: '標準', parent: 'Standard', next: null, para: {}, text: { italic: true } };
+    const p = (style: string, ...content: any[]) => ({ type: 'paragraph', attrs: { styleName: style }, content });
+    const fixture = { type: 'doc', content: [p('Style', text('para')), p('Standard', CS('char', 'Style')), p('見出し', text('a')), p('標準', text('b'))] } as any;
+    const res = importDocx(await buildDocx(fixture, undefined, undefined, undefined, undefined, undefined, two));
+    const blocks = (res.content as N).content!;
+    expect(blocks.map((b: N) => b.attrs?.styleName)).toEqual(['Style', undefined, '見出し', '標準']);
+    expect(res.styles.paragraph['Style'].text.fontFeatures).toBe('onum');
+    expect(res.styles.character['Style'].text.fontFeatures).toMatch(/\bdlig/);
+    expect((blocks[1].content![0].marks ?? []).find((m: N) => m.type === 'charStyle')?.attrs?.name).toBe('Style');
+    expect([res.styles.paragraph['見出し'].text.bold, res.styles.paragraph['標準'].text.italic]).toEqual([true, true]);
+  });
 });
 
 // A style switching its parent's all-caps off keeps it off through either format.

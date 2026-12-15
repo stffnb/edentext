@@ -761,7 +761,7 @@ function runPropsFromMarks(marks: TiptapNode['marks'] = [], force: TextProps = {
 
   // A named character style (w:rStyle); the run's own marks below still win.
   const charStyle = marks.find((m) => m.type === 'charStyle')?.attrs?.name;
-  if (typeof charStyle === 'string' && charStyle) props.style = docxStyleId(charStyle);
+  if (typeof charStyle === 'string' && charStyle) props.style = docxCharStyleId(charStyle);
 
   let bold: boolean | undefined = markPresent(marks, 'bold') || undefined;
   const fw = ts?.attrs?.fontWeight;
@@ -1682,7 +1682,7 @@ function txbxRunPropsXml(marks: TiptapNode['marks'] = [], blockLangs: unknown[] 
   const parts: string[] = [];
   // w:rStyle leads w:rPr; the run's own properties below still win, as in the body.
   const cs = marks.find((m) => m.type === 'charStyle')?.attrs?.name;
-  if (typeof cs === 'string' && cs) parts.push(`<w:rStyle w:val="${escapeXml(docxStyleId(cs))}"/>`);
+  if (typeof cs === 'string' && cs) parts.push(`<w:rStyle w:val="${escapeXml(docxCharStyleId(cs))}"/>`);
   const font = fontPair(ts?.attrs?.fontFamily ?? block?.fontFamily, ts?.attrs?.fontFamilyAsian ?? block?.fontFamilyAsian, screenToDoc);
   if (font) parts.push(rFontsXml(font));
   let bold = markPresent(marks, 'bold');
@@ -4941,7 +4941,19 @@ function usedStyleNames(doc: TiptapNode, sheet: StyleSheet): Set<string> {
 // Word style ids are XML names; "Heading 1" → "Heading1" (which is also what
 // HeadingLevel.HEADING_1 references), "Standard" → Word's own default style "Normal".
 export function docxStyleId(name: string): string {
-  return name === DEFAULT_STYLE ? 'Normal' : name.replace(/[^A-Za-z0-9]/g, '');
+  if (name === DEFAULT_STYLE) return 'Normal';
+  // A name with no ASCII letter or digit still needs an id of its own.
+  return name.replace(/[^A-Za-z0-9]/g, '') || `S${[...name].map((c) => c.codePointAt(0)!.toString(16)).join('')}`;
+}
+
+// One w:styleId names one style of any type: a character style whose id a paragraph style
+// has takes "Char" after it (the import maps ids back by w:name).
+const paragraphIds = new WeakMap<StyleSheet, Set<string>>();
+export function docxCharStyleId(name: string, sheet: StyleSheet = exportSheet): string {
+  let ids = paragraphIds.get(sheet);
+  if (!ids) paragraphIds.set(sheet, ids = new Set(Object.keys(sheet.paragraph ?? {}).map(docxStyleId)));
+  const id = docxStyleId(name);
+  return ids.has(id) ? `${id}Char` : id;
 }
 
 // w:spacing in twips. A 0 resets the spacing above it, but the package skips a numeric 0,
@@ -5096,8 +5108,8 @@ function withBoxRunProps(run: Writable<IRunStylePropertiesOptions>, t: TextProps
 
 // One registry character style → a Word character style (w:type="character").
 function characterStyleOf(style: Style, sheet: StyleSheet): ICharacterStyleOptions {
-  const basedOn = style.parent && style.parent !== style.name && sheet.character?.[style.parent] ? docxStyleId(style.parent) : undefined;
-  return { id: docxStyleId(style.name), name: wordStyleName(style.name), quickFormat: true, basedOn, run: runPropsOf(style.text) };
+  const basedOn = style.parent && style.parent !== style.name && sheet.character?.[style.parent] ? docxCharStyleId(style.parent, sheet) : undefined;
+  return { id: docxCharStyleId(style.name, sheet), name: wordStyleName(style.name), quickFormat: true, basedOn, run: runPropsOf(style.text) };
 }
 
 // LibreOffice maps a DOCX style by its name: "Normal" is its Standard, any other name a
