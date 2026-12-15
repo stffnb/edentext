@@ -85,8 +85,8 @@
       html.js #static-intro { display: none; }
       /*splash*/
       /* The start screen until the editor has painted (src/lib/utils/splash.ts), in the theme's
-         background and the brand slate and clay. The plant grows, then one layer per typed
-         prefix (.sp-t) keeps the caret after kerned letters; .sp-w is the wordmark itself. */
+         background and the brand slate and clay. The plant grows, then one layer per typed prefix
+         (.sp-t, from --t for --d) keeps the caret after kerned letters; .sp-w is the wordmark. */
       #splash {
         position: fixed; inset: 0; z-index: 2147483647;
         display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
@@ -112,15 +112,14 @@
       #splash .sp-w::after { opacity: 0; }
       @media (forced-colors: active) { #splash .sp-t::after, #splash .sp-w::after { background: CanvasText; } }
       @media (prefers-reduced-motion: no-preference) {
-        #splash .sp-stem { animation: sp-grow 0.4s cubic-bezier(0.3, 0.6, 0.3, 1) backwards; }
-        #splash .sp-leaf { animation: sp-open 0.32s cubic-bezier(0.2, 0.8, 0.25, 1) backwards; }
-        #splash .sp-l1 { transform-origin: 31px 42px; animation-delay: 0.1s; }
-        #splash .sp-l2 { transform-origin: 31px 26px; animation-delay: 0.2s; }
-        #splash .sp-bud { transform-origin: 31px 15px; animation-delay: 0.33s; animation-duration: 0.26s; }
-        #splash .sp-t { animation: sp-slot 0.1s linear 0.15s; }
-        #splash .sp-t[style] { animation-duration: 0.065s; animation-delay: calc(0.185s + var(--i) * 0.065s); }
-        #splash .sp-w { animation: sp-type 1ms step-end 0.705s backwards; }
-        #splash .sp-w::after { animation: sp-blink 1s step-end 0.705s infinite; }
+        #splash .sp-stem { animation: sp-grow 0.64s cubic-bezier(0.3, 0.6, 0.3, 1) backwards; }
+        #splash .sp-leaf { animation: sp-open 0.5s cubic-bezier(0.2, 0.8, 0.25, 1) backwards; }
+        #splash .sp-l1 { transform-origin: 31px 42px; animation-delay: 0.16s; }
+        #splash .sp-l2 { transform-origin: 31px 26px; animation-delay: 0.32s; }
+        #splash .sp-bud { transform-origin: 31px 15px; animation-delay: 0.53s; animation-duration: 0.42s; }
+        #splash .sp-t { animation: sp-slot var(--d, 0.18s) linear var(--t, 0.24s); }
+        #splash .sp-w { animation: sp-type 1ms step-end 1.21s backwards; }
+        #splash .sp-w::after { animation: sp-blink 1s step-end 1.21s infinite; }
       }
       @keyframes sp-grow { from { clip-path: inset(100% -1px 0 -1px); } to { clip-path: inset(0 -1px 0 -1px); } }
       @keyframes sp-open { from { transform: rotate(var(--sp-turn, -28deg)) scale(0.05); opacity: 0; } 30% { opacity: 1; } }
@@ -159,7 +158,7 @@
           <path fill="url(#splash-cd)" d="M31,15 C34.5,12 34,7 31,3.5 Z"/>
         </g></g>
       </svg>
-      <p dir="ltr"><span class="sp-t"></span><span class="sp-t" style="--i:1">E</span><span class="sp-t" style="--i:2">Ed</span><span class="sp-t" style="--i:3">Ede</span><span class="sp-t" style="--i:4">Eden</span><span class="sp-t" style="--i:5">Eden<b>T</b></span><span class="sp-t" style="--i:6">Eden<b>Te</b></span><span class="sp-t" style="--i:7">Eden<b>Tex</b></span><span class="sp-w">Eden<b>Text</b></span></p>
+      <p dir="ltr"><span class="sp-t"></span><span class="sp-t" style="--t:0.42s;--d:0.11s">E</span><span class="sp-t" style="--t:0.53s;--d:0.1s">Ed</span><span class="sp-t" style="--t:0.63s;--d:0.11s">Ede</span><span class="sp-t" style="--t:0.74s;--d:0.18s">Eden</span><span class="sp-t" style="--t:0.92s;--d:0.1s">Eden<b>T</b></span><span class="sp-t" style="--t:1.02s;--d:0.1s">Eden<b>Te</b></span><span class="sp-t" style="--t:1.12s;--d:0.09s">Eden<b>Tex</b></span><span class="sp-w">Eden<b>Text</b></span></p>
     </div>
     <!--/splash-->
     <div id="app">
