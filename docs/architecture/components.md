@@ -107,7 +107,9 @@ edits, and its undo/redo run on the body's stack. `App.svelte` registers each st
 `watchState`, the page setup as the field list of `storage/pageLayout.svelte.ts`, whichever control writes it, and a change lands after a 500 ms pause. Typing or an
 undo lands pending changes first (`flushPending`). A store set in the same task as a text change
 (a renamed style and its retagged paragraphs) joins that change's step through the extension's
-`appendTransaction`. An undo writes the value back; a table style's repaint follows the sheet
+`appendTransaction`. An undo writes the value back, and one that leaves the body's text and
+caret alone does not scroll the body (`pmUndo` clears the history's scroll flag): undoing a
+header's edit would jump the page to the body's caret. A table style's repaint follows the sheet
 outside the history. Document properties, the recording switch and embedded fonts stay out,
 as in both. A shared session swaps the stack for Yjs's (`editor/undo.ts`, `collab.md`).
 

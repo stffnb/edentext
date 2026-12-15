@@ -17,11 +17,22 @@ export type UndoBackend = {
   reset?(): void;
 };
 
+// prosemirror-state's bit for a transaction that scrolls to its selection.
+const UPDATED_SCROLL = 4;
+
 /** Meta of a body transaction carrying the side stores an undo put back (`StateStep`s). */
 export const STATE_RESTORED = 'stateRestored';
 
 export const pmUndo: UndoBackend = {
-  run: (dir, state, dispatch) => (dir === 'undo' ? undo : redo)(state, dispatch),
+  run: (dir, state, dispatch, tr) => {
+    const doc = tr?.doc, sel = state.selection;
+    const done = (dir === 'undo' ? undo : redo)(state, dispatch);
+    // A step putting back only a side store (a header's text, the page setup) leaves the
+    // body's text and caret as they were, so it does not scroll the body to its caret. The
+    // history builds on the command's `tr` and flags it; the flag has no public way out.
+    if (done && dispatch && tr && tr.doc === doc && tr.selection.eq(sel)) (tr as unknown as { updated: number }).updated &= ~UPDATED_SCROLL;
+    return done;
+  },
   depths: (state) => ({ undo: undoDepth(state), redo: redoDepth(state) }),
   isUndoRedo: (tr) => isHistoryTransaction(tr) || !!tr.getMeta(STATE_RESTORED),
   closeGroup: (tr) => { closeHistory(tr); },
