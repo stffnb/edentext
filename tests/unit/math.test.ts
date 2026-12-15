@@ -133,6 +133,11 @@ describe('OMML', () => {
     );
     const got = parseOmml(frac);
     expect(got.display).toBe(true);
+    // On/off properties: present means on unless its value says off, absent means off.
+    const rad = (pr: string) => astToLatex(parseOmml(parseXml(`<m:oMath${NS}><m:rad><m:radPr>${pr}</m:radPr>`
+      + '<m:deg><m:r><m:t>3</m:t></m:r></m:deg><m:e><m:r><m:t>x</m:t></m:r></m:e></m:rad></m:oMath>')).ast);
+    for (const [pr, want] of [['', '\\sqrt[3]{x}'], ['<m:degHide/>', '\\sqrt{x}'], ['<m:degHide m:val="on"/>', '\\sqrt{x}'],
+      ['<m:degHide m:val="off"/>', '\\sqrt[3]{x}'], ['<m:degHide m:val="0"/>', '\\sqrt[3]{x}']]) expect(rad(pr), pr).toBe(want);
     expect(astToLatex(got.ast)).toBe(
       '\\frac{\\left|\\gamma \\right|^{2}}{2\\pi }\\arcsin \\left(\\beta \\right)',
     );

@@ -65,6 +65,11 @@ const mVal = (el: Element | null, name: string): string | null => {
   const c = el && mChild(el, name);
   return c ? c.getAttributeNS(OMML_NS, 'val') : null;
 };
+// An on/off property (CT_OnOff): on when present, unless its value says off.
+const mOn = (el: Element | null, name: string): boolean => {
+  const c = el && mChild(el, name);
+  return !!c && !/^(?:0|false|off)$/.test(c.getAttributeNS(OMML_NS, 'val') ?? '');
+};
 const part = (el: Element, name: string): MathNode => {
   const c = mChild(el, name);
   return c ? parseOmmlNode(c) : row([]);
@@ -127,7 +132,7 @@ export function parseOmmlNode(el: Element): MathNode {
     case 'sSup': return { k: 'script', base: part(el, 'e'), sup: part(el, 'sup') };
     case 'sSubSup': return { k: 'script', base: part(el, 'e'), sub: part(el, 'sub'), sup: part(el, 'sup') };
     case 'rad': {
-      const hidden = mVal(mChild(el, 'radPr'), 'degHide') !== '0';
+      const hidden = mOn(mChild(el, 'radPr'), 'degHide');
       const deg = mChild(el, 'deg');
       const index = hidden || !deg || !deg.children.length ? undefined : parseOmmlNode(deg);
       return { k: 'sqrt', x: part(el, 'e'), index };
@@ -149,8 +154,8 @@ export function parseOmmlNode(el: Element): MathNode {
       const pr = mChild(el, 'naryPr');
       const op = mVal(pr, 'chr') ?? '∫';
       const under = (mVal(pr, 'limLoc') ?? (naryIsUnder(op) ? 'undOvr' : 'subSup')) === 'undOvr';
-      const lo = mVal(pr, 'subHide') === '1' ? undefined : part(el, 'sub');
-      const hi = mVal(pr, 'supHide') === '1' ? undefined : part(el, 'sup');
+      const lo = mOn(pr, 'subHide') ? undefined : part(el, 'sub');
+      const hi = mOn(pr, 'supHide') ? undefined : part(el, 'sup');
       return { k: 'nary', op, lo: nonEmpty(lo), hi: nonEmpty(hi), x: part(el, 'e'), under };
     }
     case 'func': return row([part(el, 'fName'), part(el, 'e')]);
