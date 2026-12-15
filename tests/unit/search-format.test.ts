@@ -12,6 +12,7 @@ import Italic from '@tiptap/extension-italic';
 import Underline from '@tiptap/extension-underline';
 import { TextStyle, FontFamily, FontSize } from '@tiptap/extension-text-style';
 import { FontColor } from '../../src/lib/editor/extensions/fontColor';
+import { TextEffects } from '../../src/lib/editor/extensions/textEffects';
 import { SearchReplace, getSearchState } from '../../src/lib/editor/extensions/searchReplace';
 import { ParagraphStyle } from '../../src/lib/editor/extensions/paragraphStyle';
 import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
@@ -30,7 +31,7 @@ function makeEditor(content: N) {
     element: el,
     extensions: [
       Document, Paragraph, Text, Heading, Bold, Italic, Underline,
-      TextStyle, FontFamily, FontSize, FontColor,
+      TextStyle, FontFamily, FontSize, FontColor, TextEffects,
       ParagraphStyle.configure({ sheet }), SearchReplace.configure({ sheet }),
     ],
     content,
@@ -78,7 +79,7 @@ describe('search by formatting', () => {
   });
 });
 
-describe('search by font, size and colour', () => {
+describe('search by font, size, colour and font features', () => {
   const styled = (text: string, attrs: N): N =>
     ({ type: 'text', text, marks: [{ type: 'textStyle', attrs }] });
   const mixed: N = {
@@ -87,6 +88,10 @@ describe('search by font, size and colour', () => {
       styled('one', { fontSize: '18pt' }),
       { type: 'text', text: ' two ' },
       styled('three', { color: '#FF0000', fontFamily: 'Arial' }),
+      { type: 'text', text: ' ' },
+      styled('four', { fontFeatures: 'onum&smcp' }),
+      { type: 'text', text: ' ' },
+      styled('five', { fontFeatures: '-liga' }),
     )],
   };
 
@@ -100,6 +105,12 @@ describe('search by font, size and colour', () => {
     expect(find({ color: '#ff0000' })).toBe(1);
     expect(find({ font: 'arial' })).toBe(1);
     expect(find({ font: 'Arial', color: '#0000FF' })).toBe(0);
+    expect(find({ features: 'smcp' })).toBe(1);
+    expect(find({ features: 'lnum' })).toBe(0);
+    // Standard ligatures are on wherever a run does not turn them off.
+    expect(find({ features: '-liga' })).toBe(1);
+    e.commands.setSearch({ term: 'two', matchCase: false, wholeWord: false, useRegex: false, format: { features: 'liga' } });
+    expect(getSearchState(e.state).count).toBe(1);
     e.destroy();
   });
 
@@ -107,9 +118,21 @@ describe('search by font, size and colour', () => {
     const e = makeEditor(mixed);
     e.commands.setSearch({ term: 'three', matchCase: false, wholeWord: false, useRegex: false });
     e.commands.replaceAll('', { color: '#0000FF' });
-    const attrs = e.state.doc.firstChild!.lastChild!.marks.find((m: N) => m.type.name === 'textStyle')?.attrs;
+    const attrs = e.state.doc.firstChild!.child(2).marks.find((m: N) => m.type.name === 'textStyle')?.attrs;
     expect(attrs.color).toBe('#0000FF');
     expect(attrs.fontFamily).toBe('Arial');
+    e.destroy();
+  });
+
+  it('adds a feature to the run\'s own, one number form replacing the other', () => {
+    const e = makeEditor(mixed);
+    e.commands.setSearch({ term: 'four', matchCase: false, wholeWord: false, useRegex: false });
+    e.commands.replaceAll('', { features: 'lnum' });
+    e.commands.setSearch({ term: 'three', matchCase: false, wholeWord: false, useRegex: false });
+    e.commands.replaceAll('', { features: 'ss02' });
+    const ts = (i: number) => e.state.doc.firstChild!.child(i).marks.find((m: N) => m.type.name === 'textStyle')?.attrs;
+    expect(ts(4).fontFeatures).toBe('lnum&smcp');
+    expect(ts(2)).toMatchObject({ fontFeatures: 'ss02', fontFamily: 'Arial' });
     e.destroy();
   });
 });

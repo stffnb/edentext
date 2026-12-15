@@ -1638,6 +1638,8 @@ const zhHans: Messages = {
     selectAllTitle: '选中所有匹配项，一次设置格式',
     characterStyle: '字符样式',
     anyCharacterStyle: '任意字符样式',
+    anyFeature: '任意字体功能',
+    noLigatures: '无标准连字',
   },
   special: {
     insertChar: '插入特殊字符',

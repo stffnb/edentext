@@ -36,6 +36,15 @@
 
   let paraStyles = $derived(styleOrder(styleSheet()));
   let charStyles = $derived(styleOrder(styleSheet(), false, 'character'));
+  // The font features a run can be found by or given, one at a time.
+  const FEATURE_CHOICES: [string, () => string][] = [
+    ['-liga', () => t().findReplace.noLigatures], ['dlig', () => t().characterDialog.featDiscretionary],
+    ['hlig', () => t().characterDialog.featHistorical], ['smcp', () => t().characterDialog.featSmallCaps],
+    ['lnum', () => `${t().characterDialog.featNumberStyle}: ${t().characterDialog.featLining}`], ['onum', () => `${t().characterDialog.featNumberStyle}: ${t().characterDialog.featOldStyle}`],
+    ['pnum', () => `${t().characterDialog.featNumberSpacing}: ${t().characterDialog.featProportional}`], ['tnum', () => `${t().characterDialog.featNumberSpacing}: ${t().characterDialog.featTabular}`],
+    ['frac', () => t().characterDialog.featFractions], ['zero', () => t().characterDialog.featSlashedZero],
+    ...Array.from({ length: 20 }, (_, i): [string, () => string] => [`ss${String(i + 1).padStart(2, '0')}`, () => `${t().characterDialog.featStylisticSets} ${i + 1}`]),
+  ];
   const markLabel: Record<string, () => string> = {
     bold: () => t().toolbar.bold, italic: () => t().toolbar.italic, underline: () => t().toolbar.underline,
   };
@@ -253,6 +262,16 @@
           >
             <option value="">{t().findReplace.anyCharacterStyle}</option>
             {#each charStyles as s}<option value={s.name}>{styleLabel(s.name)}</option>{/each}
+          </select>
+          <select
+            class="fb-features"
+            value={spec(find).features ?? ''}
+            onchange={(e) => setFormat(find, { features: e.currentTarget.value || undefined })}
+            aria-label={t().characterDialog.featuresTab}
+            title={t().characterDialog.featuresTab}
+          >
+            <option value="">{t().findReplace.anyFeature}</option>
+            {#each FEATURE_CHOICES as [tag, label]}<option value={tag}>{label()}</option>{/each}
           </select>
           <input
             class="fb-font"

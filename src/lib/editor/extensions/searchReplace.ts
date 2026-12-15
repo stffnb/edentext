@@ -13,6 +13,7 @@ import type { StyleSheet } from '../../styles/styleSheet';
 import { MultiRangeSelection } from '../multiSelection';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { EDITING, trackedReplace } from './trackChanges';
+import { formatFeatures, normalizeFeatures, parseFeatures, type FeatureMap } from '../../utils/fontFeatures';
 
 // Find & Replace: highlights all matches (CSS highlights, highlights.ts), navigates and
 // replaces via commands.
@@ -32,6 +33,8 @@ export type FormatSpec = {
   font?: string;
   sizePt?: number;
   color?: string;
+  /** OpenType features in the stored spelling (`smcp`, `-liga`), utils/fontFeatures.ts. */
+  features?: string;
 };
 
 export const FORMAT_MARKS = ['bold', 'italic', 'underline'] as const;
@@ -47,12 +50,25 @@ function textStyleAttrs(f?: FormatSpec): Record<string, string> {
   return out;
 }
 
-export const hasFormat = (f?: FormatSpec): boolean =>
-  !!f && (!!f.style || !!f.charStyle || markNames(f).length > 0 || Object.keys(textStyleAttrs(f)).length > 0);
+export const hasFormat = (f?: FormatSpec): boolean => !!f && (!!f.style || runFormat(f));
 
 // What narrows a search to runs, as against the paragraph style, which takes whole blocks.
 const runFormat = (f?: FormatSpec): boolean =>
-  !!f && (!!f.charStyle || markNames(f).length > 0 || Object.keys(textStyleAttrs(f)).length > 0);
+  !!f && (!!f.charStyle || !!normalizeFeatures(f.features) || markNames(f).length > 0 || Object.keys(textStyleAttrs(f)).length > 0);
+
+// A feature the run does not name is the font's default: on for these, as text draws them.
+const ON_BY_DEFAULT = new Set(['liga', 'clig', 'calt']);
+const featureOf = (run: FeatureMap, tag: string) => run.get(tag) ?? (ON_BY_DEFAULT.has(tag) ? 1 : 0);
+// One of a pair of number forms replaces the other, as the Character dialog's choice does.
+const RIVAL: Record<string, string> = { lnum: 'onum', onum: 'lnum', pnum: 'tnum', tnum: 'pnum' };
+function withFeatures(own: unknown, want: string): string | null {
+  const m = parseFeatures(own);
+  for (const [tag, v] of parseFeatures(want)) {
+    if (v && RIVAL[tag]) m.delete(RIVAL[tag]);
+    m.set(tag, v);
+  }
+  return formatFeatures(m);
+}
 
 const ptOf = (v: unknown): number | null => {
   const m = /^(-?[\d.]+)\s*(pt|px)?$/.exec(String(v ?? '').trim());
@@ -77,6 +93,10 @@ function runMatches(marks: readonly { type: { name: string }; attrs: Record<stri
     if (pt == null || Math.abs(pt - f.sizePt) > 0.01) return false;
   }
   if (f.color && !sameColor(ts.color, f.color)) return false;
+  if (f.features) {
+    const run = parseFeatures(ts.fontFeatures);
+    for (const [tag, v] of parseFeatures(f.features)) if (featureOf(run, tag) !== v) return false;
+  }
   return true;
 }
 
@@ -255,15 +275,17 @@ export function applyFormat(tr: Transaction, schema: Schema, from: number, to: n
   // TextStyle carries font, size and colour together, and a mark of one type replaces
   // the mark of that type whole — so each run's own attrs are the base of the new one.
   const patch = textStyleAttrs(fmt);
+  const feats = normalizeFeatures(fmt.features);
   const ts = schema.marks.textStyle;
-  if (ts && Object.keys(patch).length) {
+  if (ts && (Object.keys(patch).length || feats)) {
     const runs: { from: number; to: number; attrs: Record<string, unknown> }[] = [];
     tr.doc.nodesBetween(from, to, (node, pos) => {
       if (!node.isText) return true;
+      const own = node.marks.find((m) => m.type === ts)?.attrs ?? {};
       runs.push({
         from: Math.max(pos, from),
         to: Math.min(pos + node.nodeSize, to),
-        attrs: { ...(node.marks.find((m) => m.type === ts)?.attrs ?? {}), ...patch },
+        attrs: { ...own, ...patch, ...(feats ? { fontFeatures: withFeatures(own.fontFeatures, feats) } : {}) },
       });
       return false;
     });

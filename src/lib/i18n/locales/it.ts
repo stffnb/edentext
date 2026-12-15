@@ -1636,6 +1636,8 @@ const it: Messages = {
     selectAllTitle: 'Seleziona tutte le occorrenze per formattarle in una volta',
     characterStyle: 'Stile di carattere',
     anyCharacterStyle: 'Qualsiasi stile di carattere',
+    anyFeature: 'Qualsiasi funzionalità tipografica',
+    noLigatures: 'Senza legature standard',
   },
   special: {
     insertChar: 'Inserisci carattere speciale',

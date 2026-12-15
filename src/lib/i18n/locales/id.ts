@@ -1635,6 +1635,8 @@ const id: Messages = {
     selectAllTitle: 'Pilih semua hasil untuk memformatnya sekaligus',
     characterStyle: 'Gaya karakter',
     anyCharacterStyle: 'Gaya karakter apa pun',
+    anyFeature: 'Fitur font apa pun',
+    noLigatures: 'Tanpa ligatur standar',
   },
   special: {
     insertChar: 'Sisipkan karakter khusus',

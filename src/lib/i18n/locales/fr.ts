@@ -1647,6 +1647,8 @@ const fr: Messages = {
     selectAllTitle: 'Sélectionner toutes les occurrences pour les mettre en forme d’un coup',
     characterStyle: 'Style de caractère',
     anyCharacterStyle: 'Tout style de caractère',
+    anyFeature: 'Toute fonctionnalité de police',
+    noLigatures: 'Sans ligatures standard',
   },
   special: {
     insertChar: 'Insérer un caractère spécial',

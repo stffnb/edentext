@@ -1653,6 +1653,8 @@ const el: Messages = {
     selectAllTitle: 'Επιλογή όλων των αποτελεσμάτων, για μορφοποίηση με μία κίνηση',
     characterStyle: 'Στυλ χαρακτήρων',
     anyCharacterStyle: 'Οποιοδήποτε στυλ χαρακτήρων',
+    anyFeature: 'Οποιαδήποτε δυνατότητα γραμματοσειράς',
+    noLigatures: 'Χωρίς τυπικά συμπλέγματα',
   },
   special: {
     insertChar: 'Εισαγωγή ειδικού χαρακτήρα',

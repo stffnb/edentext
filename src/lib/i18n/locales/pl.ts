@@ -1658,6 +1658,8 @@ const pl: Messages = {
     selectAllTitle: 'Zaznacz wszystkie wyniki, by sformatować je naraz',
     characterStyle: 'Styl znaku',
     anyCharacterStyle: 'Dowolny styl znaku',
+    anyFeature: 'Dowolna funkcja czcionki',
+    noLigatures: 'Bez ligatur standardowych',
   },
   special: {
     insertChar: 'Wstaw znak specjalny',

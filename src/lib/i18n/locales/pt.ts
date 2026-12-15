@@ -1637,6 +1637,8 @@ const pt: Messages = {
     selectAllTitle: 'Selecionar todas as ocorrências para formatá-las de uma vez',
     characterStyle: 'Estilo de caractere',
     anyCharacterStyle: 'Qualquer estilo de caractere',
+    anyFeature: 'Qualquer funcionalidade tipográfica',
+    noLigatures: 'Sem ligaduras padrão',
   },
   special: {
     insertChar: 'Inserir caráter especial',

@@ -1653,6 +1653,8 @@ const uk: Messages = {
     selectAllTitle: 'Виділити всі збіги, щоб відформатувати їх одразу',
     characterStyle: 'Стиль символів',
     anyCharacterStyle: 'Будь-який стиль символів',
+    anyFeature: 'Будь-яка можливість шрифту',
+    noLigatures: 'Без стандартних лігатур',
   },
   special: {
     insertChar: 'Вставити спеціальний символ',

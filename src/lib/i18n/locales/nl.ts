@@ -1653,6 +1653,8 @@ const nl: Messages = {
     selectAllTitle: 'Alle overeenkomsten selecteren om ze in één keer op te maken',
     characterStyle: 'Tekenstijl',
     anyCharacterStyle: 'Elke tekenstijl',
+    anyFeature: 'Elke lettertypefunctie',
+    noLigatures: 'Zonder standaardligaturen',
   },
   special: {
     insertChar: 'Speciaal teken invoegen',

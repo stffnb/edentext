@@ -1656,6 +1656,8 @@ const ar: Messages = {
     selectAllTitle: 'تحديد كل النتائج لتنسيقها دفعة واحدة',
     characterStyle: 'نمط الأحرف',
     anyCharacterStyle: 'أي نمط أحرف',
+    anyFeature: 'أي ميزة خط',
+    noLigatures: 'بلا حروف مركبة قياسية',
   },
   special: {
     insertChar: 'إدراج حرف خاص',

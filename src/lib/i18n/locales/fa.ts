@@ -1648,6 +1648,8 @@ const fa: Messages = {
     selectAllTitle: 'انتخاب همهٔ موارد، برای قالب‌بندی یکجای آن‌ها',
     characterStyle: 'سبک نویسه',
     anyCharacterStyle: 'هر سبک نویسه‌ای',
+    anyFeature: 'هر ویژگی قلم',
+    noLigatures: 'بدون لیگاتورهای استاندارد',
   },
   special: {
     insertChar: 'درج نویسهٔ ویژه',

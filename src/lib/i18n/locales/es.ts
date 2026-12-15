@@ -1639,6 +1639,8 @@ const es: Messages = {
     selectAllTitle: 'Seleccionar todas las coincidencias para darles formato a la vez',
     characterStyle: 'Estilo de carácter',
     anyCharacterStyle: 'Cualquier estilo de carácter',
+    anyFeature: 'Cualquier característica tipográfica',
+    noLigatures: 'Sin ligaduras estándar',
   },
   special: {
     insertChar: 'Insertar carácter especial',

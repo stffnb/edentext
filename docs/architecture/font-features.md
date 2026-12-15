@@ -34,6 +34,12 @@ character style: a change starts from the set the style shows, a set equal to it
 drops the style's own (`changedFeatures`), and Reset inherits the parent's. New from
 selection takes the run's set into the style and drops it from the run.
 
+Find & Replace's formatting row (`FindReplaceBar.svelte`) offers one feature at a time
+(`FormatSpec.features`, `searchReplace.ts`): a run matches where its own set gives the tag
+that value, a tag it does not name counting as the font's default (`liga`, `clig`, `calt`
+on, the rest off). A replacement adds the tag to each run's own set, a number style or
+width replacing its rival (`onum` drops `lnum`), as the Character dialog's choice does.
+
 It offers only what the drawn font has (`fonts/fontFeatureSupport.ts`): the GSUB/GPOS
 feature lists of a document's embedded face, else of the bundled `@font-face` file. Where a
 face names `local()` fonts before its file, an installed one may be drawn instead; those are

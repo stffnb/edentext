@@ -1644,6 +1644,8 @@ const de: Messages = {
     selectAllTitle: 'Alle Treffer markieren, um sie auf einmal zu formatieren',
     characterStyle: 'Zeichenvorlage',
     anyCharacterStyle: 'Beliebige Zeichenvorlage',
+    anyFeature: 'Beliebige Schriftartfunktion',
+    noLigatures: 'Ohne Standardligaturen',
   },
   special: {
     insertChar: 'Sonderzeichen einfügen',

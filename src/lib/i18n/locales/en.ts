@@ -1653,6 +1653,8 @@ const en = {
     selectAllTitle: 'Select every match, to format them all at once',
     characterStyle: 'Character style',
     anyCharacterStyle: 'Any character style',
+    anyFeature: 'Any font feature',
+    noLigatures: 'No standard ligatures',
   },
   special: {
     insertChar: 'Insert special character',

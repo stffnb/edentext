@@ -1639,6 +1639,8 @@ const zhHant: Messages = {
     selectAllTitle: '選取所有相符項目，一次設定格式',
     characterStyle: '字元樣式',
     anyCharacterStyle: '任何字元樣式',
+    anyFeature: '任何字型功能',
+    noLigatures: '無標準連字',
   },
   special: {
     insertChar: '插入特殊字元',

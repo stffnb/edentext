@@ -288,6 +288,20 @@ async function fontFeatureFlows(page, check, storeDoc) {
   await page.locator('button', { hasText: /^All$/ }).first().click();
   await page.waitForTimeout(200);
   check((await textAt(0)).startsWith('bureau') && (await featsAt(0)) === 'onum', `replaced text keeps its features (${await textAt(0)}: ${await featsAt(0)})`);
+  // The format search finds a feature with no term, and an empty replacement adds one.
+  await page.fill('input[placeholder="Find"]', '');
+  await page.fill('input[placeholder="Replace"]', '');
+  await page.click('.find-bar button[title="Search and replace formatting"]');
+  const featureBoxes = page.locator('.find-bar select.fb-features');
+  await featureBoxes.nth(0).selectOption('onum');
+  await page.waitForTimeout(300);
+  const found = (await page.locator('.find-bar .fb-count').textContent()).trim();
+  await featureBoxes.nth(1).selectOption('tnum');
+  await page.locator('.find-bar button', { hasText: /^All$/ }).first().click();
+  await page.waitForTimeout(200);
+  check(found === '1/1' && (await featsAt(0)) === 'onum&tnum' && (await featsAt(1)) === 'dlig', `the format search finds a font feature and the replacement adds one (${found}; ${await featsAt(0)})`);
+  await page.click('.find-bar button[title="Search and replace formatting"]');
+  await page.focus('input[placeholder="Find"]');
   await page.keyboard.press('Escape');
 
   // A paragraph style and a character style from the selection take the features, the

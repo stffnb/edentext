@@ -1653,6 +1653,8 @@ const ru: Messages = {
     selectAllTitle: 'Выделить все совпадения, чтобы отформатировать их сразу',
     characterStyle: 'Стиль символов',
     anyCharacterStyle: 'Любой стиль символов',
+    anyFeature: 'Любая возможность шрифта',
+    noLigatures: 'Без стандартных лигатур',
   },
   special: {
     insertChar: 'Вставить специальный символ',

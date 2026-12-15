@@ -1640,6 +1640,8 @@ const ko: Messages = {
     selectAllTitle: '일치 항목을 모두 선택해 한 번에 서식을 지정합니다',
     characterStyle: '문자 스타일',
     anyCharacterStyle: '모든 문자 스타일',
+    anyFeature: '모든 글꼴 기능',
+    noLigatures: '표준 합자 없음',
   },
   special: {
     insertChar: '특수 문자 삽입',

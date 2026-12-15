@@ -1640,6 +1640,8 @@ const ja: Messages = {
     selectAllTitle: '一致した箇所をすべて選択して、まとめて書式を設定します',
     characterStyle: '文字スタイル',
     anyCharacterStyle: 'すべての文字スタイル',
+    anyFeature: '任意のフォント機能',
+    noLigatures: '標準合字なし',
   },
   special: {
     insertChar: '特殊文字の挿入',
