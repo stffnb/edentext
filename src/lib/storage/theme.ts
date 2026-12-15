@@ -4,6 +4,10 @@ export type ThemeMode = 'light' | 'dark' | 'allBlack' | 'auto';
 // Word-style ribbon. Both drive the same editor; only one is mounted at a time.
 export type ChromeMode = 'modern' | 'ribbon';
 
+// The modern chrome (floating island) is unfinished: only a development build offers it;
+// elsewhere a stored choice or a host's `chrome: 'modern'` gives the ribbon.
+export const modernChromeAvailable = import.meta.env.DEV;
+
 const THEME_KEY = 'edentext-theme';
 const ACCENT_KEY = 'edentext-accent';
 const TOOLBAR_KEY = 'edentext-toolbar-expanded';
@@ -57,6 +61,7 @@ export function saveToolbarCategory(category: string): void {
 }
 
 export function loadChromeMode(): ChromeMode {
+    if (!modernChromeAvailable) return 'ribbon';
     const stored = localStorage.getItem(CHROME_KEY);
     // 'classic' is the floating island's legacy stored name, kept readable.
     return stored === 'modern' || stored === 'classic' ? 'modern' : 'ribbon';

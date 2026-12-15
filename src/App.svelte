@@ -50,7 +50,7 @@
   import { ensureUserName, shownStats, toggleRecordChanges } from './lib/components/reviewItems';
   import type { Node as PmNode } from 'prosemirror-model';
   import { clampZoom, wheelZoomFactor, MIN_ZOOM, MAX_ZOOM, type ZoomFit } from './lib/utils/zoom';
-  import { loadTheme, saveTheme, applyTheme, loadToolbarExpanded, saveToolbarExpanded, loadToolbarCategory, saveToolbarCategory, loadChromeMode, saveChromeMode, loadFormattingMarks, saveFormattingMarks, loadFieldShading, saveFieldShading, loadPageLabels, savePageLabels, loadRuler, saveRuler, loadSplitView, saveSplitView, loadPageColumns, savePageColumns, loadViewMode, saveViewMode, loadFocusDim, saveFocusDim, type ViewMode, ACCENTS, parseAccentHex, applyAccent, type Accent, type ThemeMode, type ChromeMode } from './lib/storage/theme';
+  import { loadTheme, saveTheme, applyTheme, loadToolbarExpanded, saveToolbarExpanded, loadToolbarCategory, saveToolbarCategory, loadChromeMode, saveChromeMode, loadFormattingMarks, saveFormattingMarks, loadFieldShading, saveFieldShading, loadPageLabels, savePageLabels, loadRuler, saveRuler, loadSplitView, saveSplitView, loadPageColumns, savePageColumns, loadViewMode, saveViewMode, loadFocusDim, saveFocusDim, type ViewMode, ACCENTS, parseAccentHex, applyAccent, type Accent, type ThemeMode, type ChromeMode, modernChromeAvailable } from './lib/storage/theme';
   import { fitMargins } from './lib/storage/pageMargins';
   import { applyTabIntervalVar } from './lib/storage/tabInterval';
   import { pageDimsCm } from './lib/storage/pageFormat';
@@ -2435,7 +2435,7 @@
     if (typeof s.user === 'string') setUserName(s.user, false);
     if (typeof s.locale === 'string' && isLocale(s.locale)) setLocale(s.locale, false);
     if (s.theme === 'light' || s.theme === 'dark' || s.theme === 'allBlack' || s.theme === 'auto') selectTheme(s.theme, false);
-    if (s.chrome === 'ribbon' || s.chrome === 'modern') chromeMode = hostChrome = s.chrome;
+    if (s.chrome === 'ribbon' || (s.chrome === 'modern' && modernChromeAvailable)) chromeMode = hostChrome = s.chrome;
     if (typeof s.ruler === 'boolean') showRuler = hostRuler = s.ruler;
     if (typeof s.accent === 'string') {
       const accent: Accent | null = (ACCENTS as readonly string[]).includes(s.accent) ? (s.accent as Accent) : parseAccentHex(s.accent);

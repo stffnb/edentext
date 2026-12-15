@@ -74,7 +74,7 @@ export class EdenTextFrame {
   }
 
   /**
-   * Change user, locale, theme ('light'|'dark'|'allBlack'|'auto'), chrome ('ribbon'|'modern'),
+   * Change user, locale, theme ('light'|'dark'|'allBlack'|'auto'), chrome ('ribbon'; 'modern' only in a development build),
    * ruler (false hides both rulers), name, accent (a preset name or '#rrggbb') ai or dictation (false hides it, an object presets its server),
    * grammar (an object presets its LanguageTool server), templates (an object with items or
    * builtIn: true offers New from Template).

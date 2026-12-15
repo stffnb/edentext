@@ -70,7 +70,7 @@ writes its own marker, so no two tabs race over one key.
 - **Date format:** `edentext-date-format` — absent = `auto`, the UI language's convention; else a region tag of `DATE_FORMATS` or `iso` (`dateFormat.svelte.ts`, Settings ▸ General). `formatMoment` writes every moment a reader sees in the app (comment and change cards, the review print, kept versions, the browser's document list); a date field in the document keeps its own picture.
 - **Toolbar expanded:** `edentext-toolbar-expanded` — boolean string.
 - **Toolbar category:** `edentext-toolbar-category` — the island's Tools category (`toolbar/island.ts`), Home when unknown.
-- **Chrome:** `edentext-chrome` — `'modern' | 'ribbon'` ('classic' read as the modern island's legacy stored name); absent = ribbon.
+- **Chrome:** `edentext-chrome` — `'modern' | 'ribbon'` ('classic' read as the modern island's legacy stored name); absent = ribbon. Read only in a development build (`modernChromeAvailable`); elsewhere always the ribbon.
 - **Ribbon collapsed:** `edentext-ribbon-collapsed` — boolean string; absent = expanded.
 - **Formatting marks:** `edentext-formatting-marks` — boolean string.
 - **Ruler:** `edentext-ruler` — boolean string; absent = on, off at ≤600px width. An embedding host's `ruler` overrides it unstored.

@@ -106,7 +106,7 @@ gets them without further setup.
 | `user` | the name on comments and recorded changes |
 | `locale` | a UI language: `id`, `de`, `en`, `es`, `fr`, `it`, `nl`, `pl`, `pt`, `el`, `ru`, `uk`, `ar`, `fa`, `ja`, `ko`, `zh-Hans` or `zh-Hant` |
 | `theme` | `light`, `dark`, `allBlack` or `auto` (follows the system) |
-| `chrome` | `ribbon` or `modern` (the floating toolbar) |
+| `chrome` | `ribbon`; `modern` (the floating toolbar) is unfinished and ignored outside a development build |
 | `ruler` | `false` hides the horizontal and vertical ruler, `true` shows them; the reader's View ▸ Ruler still toggles them and stores only that choice |
 | `name` | the host's file name, shown in the title field |
 | `accent` | `slate`, `blue`, `teal`, `green`, `violet`, `berry`, `graphite` or a `#rrggbb` colour |

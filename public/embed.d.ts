@@ -64,6 +64,7 @@ export interface EdenTextSettings {
   /** A UI language code, e.g. 'en' or 'de'. */
   locale?: string;
   theme?: 'light' | 'dark' | 'allBlack' | 'auto';
+  /** 'modern' (the floating toolbar) is unfinished and ignored outside a development build. */
   chrome?: 'ribbon' | 'modern';
   /** false hides the horizontal and vertical ruler, true shows them; the reader can still toggle them. */
   ruler?: boolean;

@@ -20,7 +20,7 @@
     commentPlace, setCommentPlace, changePlace, setChangePlace, MARKUP_PLACES, type MarkupPlace,
     showResolved, setShowResolved,
   } from '../storage/markup.svelte';
-  import { ACCENTS, loadAccent, saveAccent, applyAccent, isCustomAccent, parseAccentHex, type Accent, type ChromeMode, type ThemeMode } from '../storage/theme';
+  import { ACCENTS, loadAccent, saveAccent, applyAccent, isCustomAccent, parseAccentHex, type Accent, type ChromeMode, type ThemeMode, modernChromeAvailable } from '../storage/theme';
   import { LOCALES, LOCALE_LABELS, isLocale } from '../i18n/config';
   import { dockSide } from '../storage/panes.svelte';
   import { t, locale, setLocale } from '../i18n/i18n.svelte';
@@ -117,7 +117,7 @@
   // offers a row only where it is there. The dom check compares each section with the index.
   const AVAILABLE: Record<string, () => boolean> = {
     iconColors: () => featureOn('iconAccents'),
-    chrome: () => import.meta.env.DEV,
+    chrome: () => modernChromeAvailable,
     grammarServer: () => featureOn('languageTool') && !hostGrammar().locked,
     grammarServerAll: () => featureOn('languageTool') && !!grammarServer(),
     dictation: () => !dictationHostOff(),
@@ -352,7 +352,7 @@
             </select>
           </div>
           <!-- The modern chrome is still a beta, so only a development build offers the choice. -->
-          {#if import.meta.env.DEV}
+          {#if modernChromeAvailable}
             <div class="row stack" data-setting="chrome">
               <div class="info"><div class="name">{t().ribbon.chrome.title}</div></div>
               <div class="segmented two" role="radiogroup" aria-label={t().ribbon.chrome.title}>

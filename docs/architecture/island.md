@@ -2,7 +2,7 @@
 
 The modern chrome: a floating overlay above the document, the alternative to `ribbon.md`'s docked
 ribbon (`chromeMode`). It reaches every ribbon command, in its own layout of two rows.
-Still a beta: only a development build offers it in *Settings* (see `ribbon.md`).
+Still a beta: only a development build offers it in *Settings* (see `ribbon.md`); elsewhere a stored choice and an embedding host's `chrome: 'modern'` give the ribbon (`modernChromeAvailable`).
 
 ## Rows and categories
 

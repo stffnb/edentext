@@ -359,6 +359,8 @@ try {
   // Embed mode: a host page on another origin drives the editor through public/embed.js.
   const host = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
   collectErrors(host, pageErrors, '[embed] ');
+  // The unfinished modern chrome, as a stored choice in the editor's frame; a built app ignores it.
+  await host.addInitScript((port) => { if (location.port === String(port)) localStorage.setItem('edentext-chrome', 'modern'); }, PORT);
   host.on('dialog', (d) => d.accept().catch(() => {}));
   await answerUnsaved(host);
   // A real server on another site (127.0.0.1 vs localhost): a routed page counts as a
@@ -402,6 +404,10 @@ try {
   check(await frame.isVisible('.powered-by'), 'embed: "Powered by EdenText" shows in the status bar');
   const look = await frame.evaluate(() => [document.documentElement.dataset.accent, !!document.querySelector('[data-cmd="aiPane"]')]);
   check(look.join() === 'teal,false', `embed: init sets the accent and switches the assistant off (${look})`);
+  const ribbonStored = await frame.evaluate(() => !!document.querySelector('.ribbon') && !document.querySelector('.toolbar-expanded'));
+  await host.evaluate(() => ed.configure({ chrome: 'modern' }));
+  const ribbonHost = await frame.evaluate(() => !!document.querySelector('.ribbon') && !document.querySelector('.toolbar-expanded'));
+  check(ribbonStored && ribbonHost, `embed: a built app keeps the ribbon for a stored modern chrome and for chrome: 'modern' (${ribbonStored}, ${ribbonHost})`);
   // The host's ruler setting holds for the page and is not stored; the reader's own toggle still is.
   const rulers = () => frame.evaluate(() => [!!document.querySelector('.ruler'), !!document.querySelector('.vruler'), localStorage.getItem('edentext-ruler')].join());
   const rulerOff = await rulers();
