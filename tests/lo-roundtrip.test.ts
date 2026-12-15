@@ -14,7 +14,7 @@ import { DEFAULT_OUTLINE_LEVEL } from '../src/lib/styles/outlineNumbering';
 import { getSchema } from '@tiptap/core';
 import { extensions } from '../src/lib/editor/extensions';
 import { rtfDocument } from '../src/lib/export/rtf';
-import { kitchenSinkDoc } from './kitchenSink';
+import { kitchenSinkDoc, kitchenSinkOptions, kitchenSinkSheet } from './kitchenSink';
 import { shownText, lostWords } from './shownText';
 import { settledDoc } from '../src/lib/editor/extensions/trackChanges';
 
@@ -1043,7 +1043,7 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     writeFileSync(`${RT}/ours.rtf`, rtfDocument(schema.nodeFromJSON(doc), page, { title: 'RTF' }));
     // As File ▸ Export writes it: every recorded change accepted.
     const sinkDoc = settledDoc(schema.nodeFromJSON(kitchenSinkDoc()), true);
-    writeFileSync(`${RT}/sink.rtf`, rtfDocument(sinkDoc, page, { title: 'Sink' }));
+    writeFileSync(`${RT}/sink.rtf`, rtfDocument(sinkDoc, { ...page, hf: kitchenSinkOptions().hf }, { title: 'Sink' }, kitchenSinkSheet()));
     execSync(`soffice --headless --convert-to odt --outdir ${RT}/rtfout ${RT}/ours.rtf ${RT}/sink.rtf`, { stdio: 'pipe', timeout: 180000 });
     const files = unzipSync(new Uint8Array(readFileSync(`${RT}/rtfout/ours.odt`)));
     const xml = strFromU8(files['content.xml']);
@@ -1089,5 +1089,17 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     // Every word the sink shows comes back: fields by their text, boxes set apart.
     const lost = lostWords(shownText(sinkDoc), strFromU8(unzipSync(new Uint8Array(readFileSync(`${RT}/rtfout/sink.odt`)))['content.xml']));
     check('LO RTF: no word of the kitchen sink is lost', !lost.length, lost);
+    // Its zones, sections, columns and comments: each section's header and footer, the first
+    // page's own, a two-column section, every comment an annotation round its text.
+    const sinkFiles = unzipSync(new Uint8Array(readFileSync(`${RT}/rtfout/sink.odt`)));
+    const sinkStyles = strFromU8(sinkFiles['styles.xml']), sinkXml = strFromU8(sinkFiles['content.xml']);
+    const masters = sinkStyles.match(/<style:master-page[\s\S]*?<\/style:master-page>/g) ?? [];
+    check('LO RTF: the zones come back with their fields', masters.some((m) => /Kopfzeile/.test(m) && /<text:page-number/.test(m) && /<text:page-count/.test(m))
+      && masters.some((m) => /Fußzeile/.test(m)), masters.map((m) => m.slice(0, 300)));
+    check('LO RTF: the second section opens a page style of its own', masters.length >= 2, masters.length);
+    check('LO RTF: the columns section keeps two columns', /fo:column-count="2"/.test(sinkXml + sinkStyles));
+    const comments = new Set<string>();
+    sinkDoc.descendants((n) => { n.marks.forEach((m) => { if (m.type.name === 'comment') comments.add(String(m.attrs.id)); }); });
+    check('LO RTF: every comment is an annotation with its range', (sinkXml.match(/<office:annotation-end /g) ?? []).length === comments.size, comments.size);
   });
 });

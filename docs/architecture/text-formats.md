@@ -98,7 +98,7 @@ character styles by name, table borders and row heights are not read.
 File ▸ Export… (`ExportDialog.svelte`, both chromes) asks for the file name first, as a download
 never reports one, then offers PDF, `.txt`, `.md`, `.html`, `.rtf` and `.epub` (`handleExportText`);
 PDF goes on to its options with that name. The document is exported with every recorded change accepted
-(`settledDoc`), pictures waited for as for any save; the file is a copy, never bound.
+(`settledDoc`) and each columns section whole (`joinedColumns`: a paragraph split at a page one again), pictures waited for as for any save; the file is a copy, never bound.
 
 - **Plain text** (`plainText`): a line per paragraph; a list item led by its marker (the
   bullet character, or the number in the list's numbering and suffix) and a tab, one tab of
@@ -137,11 +137,11 @@ PDF goes on to its options with that name. The document is exported with every r
   nested lists, `\listtext` as fallback); tables with column widths, merged cells both ways,
   shading, a cell's own rules, header cells bold, repeated header rows (`\trhdr`); PNG/JPEG pictures as `\pict`, a
   wrapped one as a `\shp` at its side or offset (LibreOffice ignores `posh`: the rectangle places it); footnotes and endnotes
-  (`\footnote`, `\ftnalt`) with their text, a note's own mark as LibreOffice writes it. `tests/lo-roundtrip.test.ts` has LibreOffice
-  open one and checks text, formatting, lists, table, rules, pictures, note, bookmark, margins.
-  Limits: other picture formats leave their alt text, a page-anchored picture stands in its line; a table inside a cell goes out as its
+  (`\footnote`, `\ftnalt`) with their text, a note’s own mark as LibreOffice writes it. Each section (`sectionBreak`, `HfExport.sections`) is a `\sect` with its own paper, margins, page-number start and format, side and zones (`\header`, `\headerf` under `\titlepg`, `\headerl`/`\headerr` under `\facingp`; a blank zone written too, so none is taken from the section before); a columns section (its page fragments joined, `joinedColumns`) a continuous one with `\cols`, then one back. Comments are annotations round their range (`\atrfstart`…`\annotation`, replies as annotations after); PAGE, NUMPAGES, a running head (`STYLEREF n`) and an automatic date or time (`DATE \@`) fields with their text; a picture read from EMF/WMF goes back as that metafile, any other non-PNG/JPEG picture (SVG, a chart) is drawn to PNG first (`rtfPictures`, in the app). `tests/lo-roundtrip.test.ts` has LibreOffice
+  open one and checks text, formatting, lists, table, rules, pictures, note, bookmark, margins, and of the kitchen sink its zones, sections, columns and comments.
+  Limits: without a canvas (tests) an SVG leaves its alt text; a page-anchored picture stands in its line; a table inside a cell goes out as its
   rows' text; a script's own numbering counts in digits; text boxes are their text inline;
-  headers, footers and comments are not written.
+  shapes and WordArt are their text; a formula is its LaTeX.
 - **EPUB 3** (`export/epub.ts`, `epubPackage`): `htmlBody` (the HTML export's blocks) split
   into one XHTML file per top-level level-1 heading (what precedes the first is a chapter
   too), serialized as XML; pictures carried as data (base64 or percent-encoded) become files under `images/`, a web

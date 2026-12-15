@@ -2342,15 +2342,18 @@
     exportMenuOpen = false;
     try {
       const json = withPictures(await picturesHere(editor.getJSON() as TiptapNode));
-      const doc = settledDoc(editor.schema.nodeFromJSON(json), true);
+      const doc = (await import('./lib/export/textExport')).joinedColumns(settledDoc(editor.schema.nodeFromJSON(json), true));
       const lang = exportLanguage();
       const title = docProps.title.trim() || documentName.trim() || t().app.untitled;
       const meta = { title, lang: lang ? `${lang.language}${lang.country ? `-${lang.country}` : ''}` : '', rtl: layout.pageRtl };
       let bytes: Uint8Array;
       if (kind === 'rtf') {
-        const { rtfDocument } = await import('./lib/export/rtf');
+        const { rtfDocument, rtfPictures } = await import('./lib/export/rtf');
         const dims = pageDimsCm(layout.pageFormat, layout.pageOrientation);
-        bytes = new TextEncoder().encode(rtfDocument(doc, { widthCm: dims.w, heightCm: dims.h, margins: layout.pageMargins }, { title }, $state.snapshot(styleSheet())));
+        const [body, hf] = await rtfPictures([doc.toJSON(), $state.snapshot(hfOpts())]);
+        bytes = new TextEncoder().encode(rtfDocument(editor.schema.nodeFromJSON(body), {
+          widthCm: dims.w, heightCm: dims.h, margins: layout.pageMargins, hf: hf as ReturnType<typeof hfOpts>, pageNumbering: layout.pageNumbering, rtl: layout.pageRtl,
+        }, { title }, $state.snapshot(styleSheet())));
       } else if (kind === 'epub') {
         const [{ epubPackage }, { pageLook }] = await Promise.all([import('./lib/export/epub'), import('./lib/export/textExport')]);
         bytes = epubPackage(doc, pageLook(editor.view.dom as HTMLElement, $state.snapshot(styleSheet())), { ...meta, author: docProps.author.trim() || undefined });

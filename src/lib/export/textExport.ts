@@ -76,6 +76,30 @@ function blocksText(content: Fragment, depth: number, lead = ''): string[] {
   return lines;
 }
 
+/**
+ * The document with each columns section whole again: the page's fragments of one section
+ * (`columnsFlow.ts`) one node, a paragraph or table split between them (`joinPrev`) one block.
+ */
+export function joinedColumns(doc: PMNode): PMNode {
+  const out: PMNode[] = [];
+  doc.forEach((n) => {
+    const prev = out[out.length - 1];
+    if (n.type.name !== 'columns' || prev?.type !== n.type || !['count', 'gapCm', 'separator'].every((a) => prev.attrs[a] === n.attrs[a])) {
+      out.push(n);
+      return;
+    }
+    const kids: PMNode[] = [];
+    prev.forEach((k) => kids.push(k));
+    n.forEach((b) => {
+      const last = kids[kids.length - 1];
+      if (b.attrs.joinPrev && last?.type === b.type) kids[kids.length - 1] = last.copy(last.content.append(b.content));
+      else kids.push(b);
+    });
+    out[out.length - 1] = prev.copy(Fragment.from(kids));
+  });
+  return doc.copy(Fragment.from(out));
+}
+
 /** The document as a text file: its lines, each ended, so a last empty paragraph stays. */
 export const textFile = (content: Fragment): string => `${plainText(content)}\n`;
 

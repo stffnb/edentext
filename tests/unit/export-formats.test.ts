@@ -317,4 +317,35 @@ describe('a document as its page shows it', () => {
     expect(runs['1 '].bold).toBe(true);
     expect(runs['secret text'].hidden).toBe(true);
   });
+
+  it('writes RTF with the zones, sections, columns and comments the page holds', () => {
+    const z = (text: string): N => ({ type: 'doc', content: [p({}, t(`${text} `), { type: 'pageNumber' })] });
+    const comment = { type: 'comment', attrs: { id: 'c1', author: 'Ann Lee', date: '2026-01-02T03:04:00Z', text: 'Note it', replies: [{ author: 'Bo', date: '', text: 'Done' }] } };
+    const body = schema.nodeFromJSON({ type: 'doc', content: [
+      p({}, t('one '), t('remarked', comment)),
+      { type: 'columns', attrs: { count: 2, gapCm: 1, separator: true }, content: [p({}, t('left'))] },
+      { type: 'columns', attrs: { count: 2, gapCm: 1, separator: true }, content: [p({ joinPrev: true }, t(' half'))] },
+      p({ sectionBreak: true }, t('second')),
+    ] });
+    const hf = { header: z('Head'), footer: z('Foot'), headerFirst: z('First'), footerFirst: null, differentFirstPage: true, pageCount: 1,
+      sections: [{ header: z('Head'), footer: z('Foot'), headerFirst: z('First'), differentFirstPage: true },
+        { header: z('Later'), footer: null, orientation: 'landscape' }] } as N;
+    const rtf = rtfDocument(body, { ...page, hf, pageNumbering: { format: 'i', start: 3 } }, { title: 'T' });
+    expect(balanced(rtf)).toBe(true);
+    // Each section's zones and paper, the columns one continuous section, its split paragraph whole.
+    expect(rtf.match(/\\sectd/g)).toHaveLength(3);
+    expect(rtf).toMatch(/\\pgnrestart\\pgnstarts3\\pgnlcrm/);
+    expect(rtf).toMatch(/\\sbknone\\cols2\\colsx567\\linebetcol/);
+    expect(rtf).toMatch(/left half/);
+    expect(rtf).toMatch(/\\sbkpage[^{]*\\lndscpsxn|\\lndscpsxn[^{]*\\sbkpage/);
+    expect(rtf.match(/\\annotation/g)).toHaveLength(2);
+    expect(rtf).toMatch(/\{\\\*\\atrfstart 0\}.*remarked.*\{\\\*\\atrfend 0\}\{\\\*\\atnid AL\}\{\\\*\\atnauthor Ann Lee\}/);
+    const back = importRtf(utf8(rtf));
+    const text = (d: N) => JSON.stringify(d ?? null);
+    expect(text(back.header)).toMatch(/Head/);
+    expect(text(back.footer)).toMatch(/Foot/);
+    expect(text(back.headerFirst)).toMatch(/First/);
+    expect(back.differentFirstPage).toBe(true);
+    expect(text(back.content)).toMatch(/left half/);
+  });
 });

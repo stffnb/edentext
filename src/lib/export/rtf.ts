@@ -2,12 +2,20 @@
 // formatting, fonts and colours, lists, tables, PNG/JPEG pictures, notes and the page.
 // DOM-free, so it runs in a unit test as in the app (docs/architecture/text-formats.md).
 
-import type { Mark, Node as PMNode } from '@tiptap/pm/model';
+import { Fragment, type Mark, type Node as PMNode, type Schema } from '@tiptap/pm/model';
+import type { HfExport } from './odt';
+import type { HfDoc, HfSet } from '../storage/headerFooter';
+import type { PageNumbering } from '../storage/pageNumbering';
+import { pageDimsCm } from '../storage/pageFormat';
+import { getSchema } from '@tiptap/core';
+import { zoneExtensions } from '../editor/extensions';
 import { HEADING_FONT, HEADING_STYLE_OVERRIDES } from '../styles/headings';
 import { defaultBulletChar } from '../utils/bulletListTypes';
 import { effectiveOrderedDef, formatOrdinal, listStart } from '../utils/orderedListTypes';
 import { headerRowCount } from '../utils/headerRows';
-import { besideBox, leafShown } from './textExport';
+import { keptPictureFor, svgToPngDataUrl } from '../import/imageFormats';
+import { DEFAULT_DATE_FORMAT, DEFAULT_TIME_FORMAT, docxPicture, findFormat } from '../utils/dateTime';
+import { besideBox, joinedColumns, leafShown } from './textExport';
 import { parseBorderAttr } from '../editor/extensions/tableCellBorders';
 import { DEFAULT_STYLE, resolveStyle, type StyleSheet, type TextProps } from '../styles/styleSheet';
 
@@ -25,6 +33,39 @@ export interface RtfPage {
   widthCm: number;
   heightCm: number;
   margins: { top: number; bottom: number; left: number; right: number };
+  /** The zones and every section's own page setup (`hfOpts`); none, no header or footer. */
+  hf?: HfExport;
+  pageNumbering?: PageNumbering;
+  rtl?: boolean;
+}
+
+// A page-number format as a section's \pgn word.
+const PGN: Record<string, string> = { '1': '\\pgndec', i: '\\pgnlcrm', I: '\\pgnucrm', a: '\\pgnlcltr', A: '\\pgnucltr' };
+// A part that is a section break (its `\sect` ends the paragraph before it), and a table's end.
+const SECT = '\u0001';
+const ROW_END = '\u0000';
+let zoneSchema: Schema | undefined;
+
+/** An ISO time as an annotation's `\atndate`, the packed DTTM RTF counts in; '' for none. */
+function atnDate(iso: string): string {
+  const d = new Date(iso);
+  if (!iso || isNaN(d.getTime())) return '';
+  const v = d.getMinutes() + (d.getHours() << 6) + (d.getDate() << 11) + ((d.getMonth() + 1) << 16) + ((d.getFullYear() - 1900) << 20) + d.getDay() * 2 ** 29;
+  return `{\\*\\atndate ${v}}`;
+}
+
+/** Parts as one body: a paragraph closed by `\par`, a table by its `\row`, a section by `\sect`. */
+function joinParts(parts: string[]): string {
+  let body = '';
+  parts.forEach((p, i) => {
+    const next = parts[i + 1];
+    if (p.startsWith(SECT)) body += `${p.slice(1)}\n`;
+    else if (p.endsWith(ROW_END)) body += `${p.slice(0, -1)}\n${next?.startsWith(SECT) ? '\\pard\\plain\\s0 ' : ''}`;
+    else body += `${p}${next && !next.startsWith(SECT) ? '\\par' : ''}\n`;
+  });
+  const last = parts[parts.length - 1];
+  if (!last || last.endsWith(ROW_END) || last.startsWith(SECT)) body += '\\pard\\plain\\s0 \n';
+  return body;
 }
 
 const BODY_FONT = 'Liberation Serif';
@@ -128,6 +169,28 @@ class RtfWriter {
       this.notes.set(id, [...(this.notes.get(id) ?? []), n]);
       return false;
     });
+    doc.descendants((n) => {
+      const c = n.marks.find((m) => m.type.name === 'comment' && m.attrs.id);
+      if (c) this.commentEnds.set(String(c.attrs.id), n);
+    });
+  }
+
+  // Each comment's last node, where its range closes and its annotation follows; its number.
+  private commentEnds = new Map<string, PMNode>();
+  private commentNo = new Map<string, number>();
+
+  /** A comment's annotation (`\atnid`…`\annotation`), its replies as annotations after it. */
+  private annotation(no: number, a: Record<string, unknown>): string {
+    const one = (author: string, date: string, text: string, ref: string) => {
+      const initials = author.split(/\s+/).filter(Boolean).map((w) => w[0]).join('');
+      const paras = text.split('\n').map((l) => `\\pard\\plain\\s0 ${rtfText(l)}`).join('\\par ');
+      return `{\\*\\atnid ${rtfText(initials)}}{\\*\\atnauthor ${rtfText(author)}}\\chatn{\\*\\annotation${ref}${atnDate(date)}${paras}}`;
+    };
+    let out = one(String(a.author ?? ''), String(a.date ?? ''), String(a.text ?? ''), `{\\*\\atnref ${no}}`);
+    for (const r of Array.isArray(a.replies) ? a.replies as { author?: string; date?: string; text?: string }[] : []) {
+      out += one(String(r.author ?? ''), String(r.date ?? ''), String(r.text ?? ''), '');
+    }
+    return out;
   }
 
   font(name: string): number {
@@ -219,6 +282,15 @@ class RtfWriter {
 
   picture(node: PMNode): string {
     const src = String(node.attrs.src ?? '');
+    // A metafile the picture was read from goes back as itself (a WMF without its placeable header).
+    const kept = keptPictureFor(node.attrs, 'docx');
+    if (kept && (kept.ext === 'emf' || kept.ext === 'wmf') && typeof node.attrs.width === 'number' && typeof node.attrs.height === 'number') {
+      const placeable = kept.ext === 'wmf' && kept.bytes[0] === 0xd7 && kept.bytes[1] === 0xcd;
+      const bytes = placeable ? kept.bytes.subarray(22) : kept.bytes;
+      const [w, h] = [node.attrs.width, node.attrs.height];
+      const pict = `{\\pict\\${kept.ext === 'emf' ? 'emfblip' : 'wmetafile8'}\\picw${Math.round(w * 2540 / 96)}\\pich${Math.round(h * 2540 / 96)}\\picwgoal${Math.round(w * 15)}\\pichgoal${Math.round(h * 15)}\n${hexLines(bytes)}\n}`;
+      return this.floating(node.attrs, Math.round(w * 15), Math.round(h * 15), pict);
+    }
     const m = /^data:image\/(png|jpe?g);base64,(.*)$/s.exec(src);
     if (!m) return node.attrs.alt ? rtfText(String(node.attrs.alt)) : '';
     const kind = m[1] === 'png' ? 'png' : 'jpeg';
@@ -274,6 +346,22 @@ class RtfWriter {
       case 'noteRef': return this.note(n);
       case 'pageNumber': return '{\\field{\\*\\fldinst PAGE}{\\fldrslt 1}}';
       case 'pageCount': return '{\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 1}}';
+      case 'chapterField': {
+        // A running head's chapter: STYLEREF of its heading level, `\n` its number.
+        const level = Number(n.attrs.level) || 1, shown = rtfText(leafShown(n)) || ' ';
+        const field = (sw: string, text: string) => `{\\field{\\*\\fldinst STYLEREF ${level}${sw}}{\\fldrslt ${text}}}`;
+        const display = n.attrs.display;
+        if (display === 'number') return field(' \\\\n', shown);
+        if (display === 'plain-number') return field(' \\\\n \\\\t', shown);
+        if (display === 'number-and-name') return `${field(' \\\\n', ' ')} ${field('', shown)}`;
+        return field('', shown);
+      }
+      case 'dateTimeField': {
+        if (n.attrs.fixed) break;
+        const time = n.attrs.kind === 'time';
+        const fmt = findFormat(String(n.attrs.format ?? '')) ?? findFormat(time ? DEFAULT_TIME_FORMAT : DEFAULT_DATE_FORMAT)!;
+        return `{\\field{\\*\\fldinst ${time ? 'TIME' : 'DATE'} \\\\@ "${rtfText(docxPicture(fmt))}"}{\\fldrslt ${rtfText(leafShown(n))}}}`;
+      }
       case 'frameGroup': {
         let out = '';
         n.forEach((m) => { out += this.inlineLeaf(m); });
@@ -319,8 +407,17 @@ class RtfWriter {
       if (text) before = text;
       afterBox = box;
       const props = this.runProps(n.marks);
-      const run = bookmarks(n.marks.filter((m) => m.type.name === 'bookmark').map((m) => String(m.attrs.name ?? '')).filter(Boolean))
+      let run = bookmarks(n.marks.filter((m) => m.type.name === 'bookmark').map((m) => String(m.attrs.name ?? '')).filter(Boolean))
         + (props ? `{${props} ${body}}` : body);
+      // A comment's range opens at its first node and closes, with the annotation, after its last.
+      for (const c of n.marks.filter((m) => m.type.name === 'comment' && m.attrs.id && this.commentEnds.has(String(m.attrs.id)))) {
+        const id = String(c.attrs.id);
+        if (!this.commentNo.has(id)) {
+          this.commentNo.set(id, this.commentNo.size);
+          run = `{\\*\\atrfstart ${this.commentNo.get(id)}}${run}`;
+        }
+        if (this.commentEnds.get(id) === n) run += `{\\*\\atrfend ${this.commentNo.get(id)}}${this.annotation(this.commentNo.get(id)!, c.attrs)}`;
+      }
       if (href != null) { link = href; linked += run; } else out += run;
     });
     flush();
@@ -555,7 +652,7 @@ class RtfWriter {
       else if (name === 'table') {
         // RTF nests tables with \itap; a table inside a cell goes out as its cells' text.
         if (cell) node.forEach((row) => out.push(`\\pard\\plain${cell} ${row.content.content.map((c) => rtfText(c.textBetween(0, c.content.size, ' ', leafShown))).join('\\tab ')}`));
-        else out.push(`${this.table(node, this.textWidth)}\u0000`);
+        else out.push(`${this.table(node, this.textWidth)}${ROW_END}`);
       } else if (name === 'noteSection' || name === 'note') return;
       else if (name === 'tableOfContents') {
         const toc = node.attrs as { title?: string; entries?: { text: string; level: number; page: number }[] | null };
@@ -568,30 +665,110 @@ class RtfWriter {
     });
     return out;
   }
+
+  // ---- sections ------------------------------------------------------------
+
+  /** A zone's blocks; '' for none or one the schema cannot read. */
+  zone(json: HfDoc | undefined): string {
+    if (!json?.content?.length) return '';
+    try {
+      return joinParts(this.blocks((zoneSchema ??= getSchema(zoneExtensions())).nodeFromJSON(json).content));
+    } catch { return ''; }
+  }
+
+  /**
+   * `\sectd` with section `i`'s paper, margins, page numbers and zones (`page`), or the
+   * same paper as a continuous section: in `cols` columns, else back to one.
+   */
+  sectionProps(page: RtfPage, i: number, mode: 'page' | 'continue' = 'page', cols?: PMNode): string {
+    const hf = page.hf;
+    const set: Partial<HfSet> = hf?.sections?.[i] ?? (i === 0 ? hf ?? {} : {});
+    let w = page.widthCm, h = page.heightCm;
+    if (set.format) ({ w, h } = pageDimsCm(set.format, set.orientation ?? (w > h ? 'landscape' : 'portrait')));
+    else if (set.orientation) [w, h] = set.orientation === 'landscape' ? [Math.max(w, h), Math.min(w, h)] : [Math.min(w, h), Math.max(w, h)];
+    const m = set.margins ?? page.margins;
+    this.textWidth = twips(w - m.left - m.right);
+    const out = `\\sectd${page.rtl ? '\\rtlsect' : '\\ltrsect'}\\pgwsxn${twips(w)}\\pghsxn${twips(h)}${w > h ? '\\lndscpsxn' : ''}`
+      + `\\marglsxn${twips(m.left)}\\margrsxn${twips(m.right)}\\margtsxn${twips(m.top)}\\margbsxn${twips(m.bottom)}`;
+    let colWords = '', narrow = this.textWidth;
+    if (cols) {
+      const n = Math.max(1, Number(cols.attrs.count) || 2);
+      const gap = typeof cols.attrs.gapCm === 'number' ? cols.attrs.gapCm : 1.25;
+      narrow = Math.round((this.textWidth - twips(gap) * (n - 1)) / n);
+      colWords = `\\cols${n}\\colsx${twips(gap)}${cols.attrs.separator ? '\\linebetcol' : ''}`;
+    }
+    if (mode === 'continue') { this.textWidth = narrow; return `${out}\\sbknone${colWords}`; }
+    let props = colWords;
+    props += i > 0 ? (set.startsOn === 'odd' ? '\\sbkodd' : set.startsOn === 'even' ? '\\sbkeven' : '\\sbkpage') : '';
+    props += ({ center: '\\vertalc', bottom: '\\vertalb', both: '\\vertalj' } as Record<string, string>)[set.vAlign ?? ''] ?? '';
+    const numbering = i === 0 ? page.pageNumbering : null;
+    const start = set.pageNumberStart ?? (numbering && numbering.start !== 1 ? numbering.start : null);
+    if (start != null) props += `\\pgnrestart\\pgnstarts${start}`;
+    props += PGN[set.pageNumberFormat ?? numbering?.format ?? ''] ?? '';
+    if (!hf) { this.textWidth = narrow; return out + props; }
+    props += `\\headery${twips(set.distances?.header ?? hf.headerDistanceCm ?? 1.25)}\\footery${twips(set.distances?.footer ?? hf.footerDistanceCm ?? 1.25)}`;
+    // A blank zone is written too, so a section never takes the one before it.
+    const zone = (word: string, json: HfDoc | undefined) => `{\\${word} ${this.zone(json) || '\\pard\\plain\\s0 \\par'}}`;
+    if (set.differentFirstPage) props += `\\titlepg${zone('headerf', set.headerFirst)}${zone('footerf', set.footerFirst)}`;
+    if (set.differentOddEven) props += zone('headerr', set.header) + zone('headerl', set.headerEven) + zone('footerr', set.footer) + zone('footerl', set.footerEven);
+    else props += zone('header', set.header) + zone('footer', set.footer);
+    this.textWidth = narrow;
+    return out + props;
+  }
 }
 
 /** The document as one RTF file, every recorded change taken as it stands in `doc`. */
 export function rtfDocument(doc: PMNode, page: RtfPage, meta: { title: string }, sheet?: StyleSheet): string {
+  doc = joinedColumns(doc);
   const w = new RtfWriter(doc, sheet);
-  const { margins } = page;
-  w.textWidth = twips(page.widthCm - margins.left - margins.right);
-  // A table ends with \row and carries a NUL mark: the next paragraph needs no \par before it.
-  const parts = w.blocks(doc.content);
-  let body = '';
-  parts.forEach((p, i) => {
-    if (p.endsWith('\u0000')) body += `${p.slice(0, -1)}\n`;
-    else body += `${p}${i < parts.length - 1 ? '\\par' : ''}\n`;
+  // A block opening a section ends the one before; a columns section is a continuous
+  // section of its own, then one back to a single column.
+  const parts: string[] = [];
+  const kids: PMNode[] = [];
+  doc.forEach((n) => kids.push(n));
+  const first = w.sectionProps(page, 0, 'page', kids[0]?.type.name === 'columns' ? kids[0] : undefined);
+  let section = 0;
+  kids.forEach((node, k) => {
+    const cols = node.type.name === 'columns';
+    if (node.attrs.sectionBreak === true && k > 0) parts.push(`${SECT}\\sect${w.sectionProps(page, ++section, 'page', cols ? node : undefined)}`);
+    else if (cols && k > 0) parts.push(`${SECT}\\sect${w.sectionProps(page, section, 'continue', node)}`);
+    parts.push(...w.blocks(Fragment.from(node)));
+    const next = kids[k + 1];
+    if (cols && next && next.attrs.sectionBreak !== true && next.type.name !== 'columns') parts.push(`${SECT}\\sect${w.sectionProps(page, section, 'continue')}`);
   });
-  if (!parts.length || parts[parts.length - 1].endsWith('\u0000')) body += '\\pard\\plain\\s0 \n';
-  const landscape = page.widthCm > page.heightCm ? '\\landscape' : '';
+  const facing = [page.hf, ...(page.hf?.sections ?? [])].some((s) => s?.differentOddEven);
+  const m = page.margins;
   return `{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1\\deflang1024
 ${w.fontTable()}
 ${w.colorTable()}
 ${w.stylesheet()}
 ${w.listTables()}
 {\\info{\\title ${rtfText(meta.title)}}}
-\\paperw${twips(page.widthCm)}\\paperh${twips(page.heightCm)}\\margl${twips(margins.left)}\\margr${twips(margins.right)}\\margt${twips(margins.top)}\\margb${twips(margins.bottom)}${landscape}\\fet2\\aenddoc
-\\sectd${landscape ? '\\lndscpsxn' : ''}
-${body}}
+\\paperw${twips(page.widthCm)}\\paperh${twips(page.heightCm)}\\margl${twips(m.left)}\\margr${twips(m.right)}\\margt${twips(m.top)}\\margb${twips(m.bottom)}${page.widthCm > page.heightCm ? '\\landscape' : ''}${facing ? '\\facingp' : ''}${page.rtl ? '\\rtldoc' : ''}\\fet2\\aenddoc
+${first}
+${joinParts(parts)}}
 `;
+}
+
+type Json = { type?: string; attrs?: Record<string, unknown>; content?: Json[] };
+const rtfPicture = (a: Record<string, unknown> | undefined) => /^data:image\/(png|jpe?g);base64,/.test(String(a?.src ?? '')) || !!keptPictureFor(a, 'docx');
+
+/**
+ * RTF holds PNG, JPEG and metafiles: every other picture (SVG, a chart's drawing, GIF, WebP)
+ * is drawn to PNG first, in the body and in every zone. Without a canvas (tests) it stays.
+ */
+export async function rtfPictures<T>(v: T): Promise<T> {
+  const one = async (x: unknown): Promise<unknown> => {
+    if (Array.isArray(x)) return Promise.all(x.map(one));
+    if (!x || typeof x !== 'object' || Object.getPrototypeOf(x) !== Object.prototype) return x;
+    const n = x as Json;
+    if (n.type === 'image' && typeof n.attrs?.src === 'string' && n.attrs.src.startsWith('data:image/') && !rtfPicture(n.attrs)) {
+      const w = typeof n.attrs.width === 'number' && n.attrs.width > 0 ? n.attrs.width : 200;
+      const h = typeof n.attrs.height === 'number' && n.attrs.height > 0 ? n.attrs.height : 150;
+      const png = await svgToPngDataUrl(n.attrs.src, w, h);
+      return png ? { ...n, attrs: { ...n.attrs, src: png } } : n;
+    }
+    return Object.fromEntries(await Promise.all(Object.entries(n).map(async ([k, c]) => [k, await one(c)])));
+  };
+  return (await one(v)) as T;
 }
