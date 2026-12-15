@@ -1798,6 +1798,10 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 .paper[data-spacing-model='max'] .tiptap :is(td, th)[data-border-left='none'] { --cell-trim-l: 0px; }
 .paper[data-spacing-model='max'] .tiptap :is(td, th)[data-border-right='none'] { --cell-trim-r: 0px; }
 
+/* The font's default ligatures, as print, the PDF and LibreOffice draw them: ProseMirror's
+   own sheet turns them off for the caret's sake, which every engine now places inside one. */
+.ProseMirror.tiptap { -webkit-font-variant-ligatures: normal; font-variant-ligatures: normal; font-feature-settings: normal; }
+
 /* A table's columns run the page's way unless it names its own direction (w:bidiVisual,
    style:writing-mode); the text in its cells keeps the page's either way. */
 .tiptap-host, .hf-zone { --page-dir: ltr; }
