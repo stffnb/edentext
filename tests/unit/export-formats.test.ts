@@ -73,6 +73,8 @@ function epubProblems(bytes: Uint8Array): { problems: string[]; text: string } {
     if (item.getAttribute('media-type') !== 'application/xhtml+xml') continue;
     const page = new DOMParser().parseFromString(strFromU8(files[base + href]), 'application/xhtml+xml');
     if (page.querySelector('parsererror')) out.push(`not well formed: ${href}`);
+    const math = page.getElementsByTagNameNS('http://www.w3.org/1998/Math/MathML', 'math').length > 0;
+    if (math !== /(^|\s)mathml(\s|$)/.test(item.getAttribute('properties') ?? '')) out.push(`${href}: MathML ${math ? 'not declared' : 'declared but absent'}`);
     pages.set(href, page);
   }
   let text = '';
@@ -153,6 +155,21 @@ describe('every exporter', () => {
       if (Object.keys(found).length) problems[name] = found;
     }
     expect(problems).toEqual({});
+  });
+});
+
+describe('a formula in HTML and EPUB', () => {
+  const f = (latex: string, display = false): N => ({ type: 'formula', attrs: { latex, display } });
+  const doc = schema.nodeFromJSON({ type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: 'Inline ' }, f('\\frac{a}{b}')] },
+    { type: 'paragraph', content: [f('\\sum_{i=1}^{n} x_{i}', true)] }] });
+  const formulas = (d: PMNode) => { const out: unknown[] = []; d.descendants((n) => { if (n.type.name === 'formula') out.push([n.attrs.latex, n.attrs.display]); }); return out; };
+  it('is MathML with its source as alttext, and reads back as the formula', () => {
+    const html = htmlDocument(doc, look, meta);
+    const maths = Array.from(new DOMParser().parseFromString(html, 'text/html').querySelectorAll('math'));
+    expect(maths.map((m) => [m.getAttribute('alttext'), m.getAttribute('display')])).toEqual([['\\frac{a}{b}', 'inline'], ['\\sum_{i=1}^{n} x_{i}', 'block']]);
+    expect(formulas(schema.nodeFromJSON(textFileContent(utf8(html), 'html', schema)))).toEqual(formulas(doc));
+    expect(epubProblems(epubPackage(doc, look, meta)).problems).toEqual([]);
   });
 });
 

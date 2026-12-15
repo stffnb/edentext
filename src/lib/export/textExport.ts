@@ -8,6 +8,8 @@ import { effectiveOrderedDef, formatOrdinal, listStart } from '../utils/orderedL
 import { dropKeysIn } from '../storage/imageStore';
 import { DEFAULT_STYLE, styleDeclarations, type StyleSheet } from '../styles/styleSheet';
 import { styleSheet } from '../styles/sheet.svelte';
+import { parseLatex } from '../math/latex';
+import { mathmlDocument } from '../math/mathml';
 import { effectiveListLevel, LIST_LEVEL_STEP_CM, type ListStyle } from '../styles/listStyles';
 
 const isList = (n: PMNode) => n.type.name === 'bulletList' || n.type.name === 'orderedList';
@@ -581,6 +583,14 @@ export function htmlBody(doc: PMNode, look: HtmlLook): HTMLElement {
   host.appendChild(DOMSerializer.fromSchema(doc.type.schema).serializeFragment(doc.content, { document }));
   // Struck recorded deletions are not the document's text; nor are the editor's own handles.
   for (const el of Array.from(host.querySelectorAll('del[data-deletion], [data-deletion], .ProseMirror-widget'))) el.remove();
+  // A formula is its MathML, the source in its annotation and, for a reader without MathML, its alttext.
+  for (const span of Array.from(host.querySelectorAll('span[data-formula]'))) {
+    const latex = span.getAttribute('data-formula') ?? '';
+    const holder = document.createElement('span');
+    holder.innerHTML = mathmlDocument(parseLatex(latex), span.getAttribute('data-display') === 'true', latex);
+    holder.firstElementChild?.setAttribute('alttext', latex);
+    span.replaceWith(...Array.from(holder.childNodes));
+  }
   if (look.sheet) namedStyles(host, look.sheet);
   floats(host);
   selfContained(host, look, false);

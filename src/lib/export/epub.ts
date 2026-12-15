@@ -1,6 +1,7 @@
 // The document as an EPUB 3 book: the HTML export's blocks, one XHTML file per level-1
 // heading, pictures as files of their own, a navigation document from the headings.
 
+import { MATHML_NS } from '../math/mathml';
 import { strToU8, zipSync, type Zippable } from 'fflate';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { escHtml, fontList, htmlBody, type HtmlLook } from './textExport';
@@ -196,7 +197,9 @@ ${toc.map((e) => point(e.title, e.href, e.subs.map((s) => point(s.title, s.href)
     '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>',
     '<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>',
     '<item id="css" href="style.css" media-type="text/css"/>',
-    ...chapters.map((_, i) => `<item id="c${i + 1}" href="${file(i)}" media-type="application/xhtml+xml"/>`),
+    // A chapter holding a formula declares its MathML, as EPUB 3 asks.
+    ...chapters.map((ch, i) => `<item id="c${i + 1}" href="${file(i)}" media-type="application/xhtml+xml"${
+      ch.nodes.some((n) => n instanceof Element && (n.localName === 'math' || !!n.getElementsByTagNameNS(MATHML_NS, 'math').length)) ? ' properties="mathml"' : ''}/>`),
     ...[...pictures.values()].map((p, i) => `<item id="p${i + 1}" href="${p.path}" media-type="${p.mime}"${p.path === cover ? ' properties="cover-image"' : ''}/>`),
   ];
   const dc = (tag: string, v: string | undefined) => (v?.trim() ? `\n<dc:${tag}>${escHtml(v.trim())}</dc:${tag}>` : '');

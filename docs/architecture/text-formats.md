@@ -124,7 +124,7 @@ PDF goes on to its options with that name. The document is exported with every r
   at the end, which leads with its number linking back; a
   bookmark is an `id`, so a link within the document lands, in its own window; a space in a
   bookmark's name is `_` in the id. A text box leaves its paragraph for a block beside it
-  (`hoistBoxes`), as no paragraph holds blocks. Headers, footers and comments are left out.
+  (`hoistBoxes`), as no paragraph holds blocks. A formula is its MathML, the LaTeX in its annotation and `alttext` (the HTML reader takes any `<math>` as a formula, a web page's too). Headers, footers and comments are left out.
 - **RTF** (`export/rtf.ts`, `rtfDocument`, DOM-free): the page's paper and margins, a
   stylesheet with `Normal` (the default style), `heading 1`–`9` (outline levels; the document's
   heading styles, else the editor's heading font and sizes) and every other named paragraph style
@@ -153,7 +153,7 @@ PDF goes on to its options with that name. The document is exported with every r
   too), serialized as XML; pictures carried as data (base64 or percent-encoded) become files under `images/`, a web
   address its alt text; `nav.xhtml` lists the chapters and their level-2 headings; a link
   into another chapter names its file. `mimetype` is stored first, then `container.xml`, the
-  OPF (title, language, author, subject, description, a fresh `urn:uuid`, modified time, the first chapter’s first picture as `cover-image`, spine in reading order,
+  OPF (title, language, author, subject, description, a fresh `urn:uuid`, modified time, the first chapter’s first picture as `cover-image`, spine in reading order, `mathml` on a chapter holding a formula,
   `rtl` progression for a right-to-left page), `toc.ncx` for EPUB 2 readers and `style.css` (the body font; no fonts are embedded). A note reference is a `noteref`, a footnote an `aside epub:type="footnote"` after the block of its reference (its chapter, so a reader pops it up there; several in their order), an endnote an `aside` at the end; a run’s `direction`/`unicode-bidi`, which EPUB style sheets may not set, becomes its `dir` or a `bdo`. Characters XML
   forbids are left out (`xmlChars`); a heading without text gets no navigation entry. The unit
   test checks the package (mimetype first, manifest equal to the files, XHTML well formed, no

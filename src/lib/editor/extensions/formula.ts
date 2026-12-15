@@ -2,8 +2,8 @@ import { Node, mergeAttributes } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { atomAttrTr, inlineMargin, parseWrapGap, wrapGapText, type WrapGap } from './image';
 import { cmToPx } from '../../storage/pageMargins';
-import { parseLatex } from '../../math/latex';
-import { mathmlDocument } from '../../math/mathml';
+import { astToLatex, parseLatex } from '../../math/latex';
+import { mathmlDocument, parseMathml } from '../../math/mathml';
 
 // Inline atom for a mathematical formula. It stores only the LaTeX source; the MathML
 // the browser typesets, the ODF formula object and the DOCX OMML are all derived from
@@ -55,12 +55,13 @@ export const Formula = Node.create({
     return {
       latex: {
         default: '',
-        parseHTML: (el) => el.getAttribute('data-formula') ?? '',
+        // null where absent, so a MathML rule's own attrs stand.
+        parseHTML: (el) => el.getAttribute('data-formula'),
         renderHTML: (attrs) => ({ 'data-formula': attrs.latex }),
       },
       display: {
         default: false,
-        parseHTML: (el) => el.getAttribute('data-display') === 'true',
+        parseHTML: (el) => (el.hasAttribute('data-display') ? el.getAttribute('data-display') === 'true' : null),
         renderHTML: (attrs) => ({ 'data-display': attrs.display ? 'true' : 'false' }),
       },
       ...Object.fromEntries((['width', 'height', 'drop'] as const).map((name) => [name, {
@@ -76,8 +77,15 @@ export const Formula = Node.create({
     };
   },
 
+  // MathML too (the HTML and EPUB exports', a web page's): its LaTeX annotation, else its markup.
   parseHTML() {
-    return [{ tag: 'span[data-formula]' }];
+    return [{ tag: 'span[data-formula]' }, {
+      tag: 'math',
+      getAttrs: (el: HTMLElement) => {
+        const m = parseMathml(el);
+        return { latex: m.latex ?? astToLatex(m.ast), display: m.display };
+      },
+    }];
   },
 
   // The HTML face carries the source, so copy/paste between documents round-trips.
