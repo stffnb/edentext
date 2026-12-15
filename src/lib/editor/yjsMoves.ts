@@ -1,11 +1,11 @@
 import * as Y from 'yjs';
 
-// A layout rewrite outside the undo stack (the columns flow splitting a section or a
-// paragraph at a page, a repair) deletes text and writes it again as new items. Yjs's undo
-// knows items, not text: undoing the step that wrote the original deletes only what is left
-// of it and puts back what it replaced beside the copies. So the original items point to
-// their copies through `redone`, as Yjs's own undo does for what it restores, and every undo
-// and redo after follows them. docs/architecture/collab.md, "Moves".
+// A rewrite outside the undo stack (the columns flow splitting a section or a paragraph at a
+// page, a repair) deletes text and writes it again as new items; Yjs's undo knows items, not
+// text. This client's own rewrite joins the step it follows (`joinStep`), so an undo takes it
+// back exactly. Another client's cannot: there the deleted items point to their copies through
+// `redone`, as Yjs's own undo does for what it restores, and every undo and redo after follows
+// them (`linkMoves`). docs/architecture/collab.md, "Moves".
 
 type Tok = { item: Y.Item; off: number; key: string };
 type El = { item: Y.Item; start: number; end: number; name: string };
@@ -104,6 +104,30 @@ function touched(tr: Y.Transaction, frag: Y.XmlFragment): Set<Y.Item> | null {
   return out;
 }
 
+type Step = Y.UndoManager['undoStack'][number];
+
+/** Adds what `tr` inserted and deleted to `step`, so undoing or redoing it takes `tr` along. */
+export function joinStep(step: Step, tr: Y.Transaction): void {
+  const ins = Y.createDeleteSet();
+  tr.afterState.forEach((clock, client) => {
+    const from = tr.beforeState.get(client) ?? 0;
+    // Plain clock ranges: the merge reads nothing else of a delete item.
+    if (clock > from) ins.clients.set(client, [{ clock: from, len: clock - from } as never]);
+  });
+  step.insertions = Y.mergeDeleteSets([step.insertions, ins]);
+  step.deletions = Y.mergeDeleteSets([step.deletions, tr.deleteSet]);
+  // As the manager does for its own steps: what a step can restore stays uncollected.
+  Y.iterateDeletedStructs(tr, tr.deleteSet, (s) => { if (s instanceof Y.Item) markKept(s); });
+}
+
+/** Counts `item` among what `step` deleted, so popping it restores the item. */
+export function addDeleted(step: Step, item: Y.Item): void {
+  const ds = Y.createDeleteSet();
+  ds.clients.set(item.id.client, [{ clock: item.id.clock, len: item.length } as never]);
+  step.deletions = Y.mergeDeleteSets([step.deletions, ds]);
+  markKept(item);
+}
+
 /** The elements a rewrite made that deleting `item` leaves empty, innermost first. */
 export function madeEmptied(item: Y.Item, made: WeakSet<Y.Item>): Y.Item[] {
   const out: Y.Item[] = [];
@@ -124,9 +148,9 @@ const markKept = (it: Y.Item) => { for (let x: Y.Item | null = it; x && !x.keep;
  * where the text before and after it agrees from either end; elements at the element that
  * took them over.
  */
-export function linkMoves(tr: Y.Transaction, frag: Y.XmlFragment, leaf: (name: string) => boolean, moves: Moves, moved: Moved): void {
+export function linkMoves(tr: Y.Transaction, frag: Y.XmlFragment, leaf: (name: string) => boolean, moves: Moves | null, moved: Moved): boolean {
   const top = touched(tr, frag);
-  if (!top) return;
+  if (!top) return false;
   const inserted = (it: Y.Item) => it.id.clock >= (tr.beforeState.get(it.id.client) ?? 0);
   const goneNow = (it: Y.Item) => it.deleted && Y.isDeleted(tr.deleteSet, it.id);
   const before: Walked = { toks: [], els: [], fmts: [] };
@@ -157,6 +181,8 @@ export function linkMoves(tr: Y.Transaction, frag: Y.XmlFragment, leaf: (name: s
       && b[i - 1]?.item === x.item) r.len++;
     else runs.push({ from, to, len: 1 });
   }
+  // Without `moves` it only tells whether `tr` moved text.
+  if (!moves) return runs.length > 0;
   const pairs: [Y.Item, Y.Item][] = [];
   for (const r of runs) {
     const it = Y.getItemCleanStart(tr, r.from);
@@ -221,4 +247,5 @@ export function linkMoves(tr: Y.Transaction, frag: Y.XmlFragment, leaf: (name: s
     f.item.redone = to.item.id;
     markKept(f.item);
   }
+  return runs.length > 0;
 }

@@ -9,11 +9,11 @@ import { StateStep, commitState, stateValues } from './extensions/stateHistory';
 import { pmUndo, setUndoBackend, STATE_RESTORED, type UndoBackend } from './undo';
 import { changesText } from './shownChange';
 import { describeTransaction, resetHistoryLog, syncHistoryLog } from '../utils/historyLog.svelte';
-import { attachRepair, bindingOf, repairKey } from './yjsRepair';
-import { attachRescue } from './yjsRescue';
+import { REPAIR_ORIGIN, attachRepair, bindingOf, repairKey } from './yjsRepair';
+import { RESCUED, attachRescue } from './yjsRescue';
 import { withMarks } from './yjsMarks';
 import './yjsRedo';
-import { Moves, alignLinks, linkMoves, madeEmptied } from './yjsMoves';
+import { Moves, addDeleted, alignLinks, joinStep, linkMoves, madeEmptied } from './yjsMoves';
 import { isSplitPane } from './extensions/pageBreaks';
 
 // Origin of the side stores' writes into the shared doc (a `StateStep` mirrored).
@@ -80,11 +80,17 @@ class Authors {
     while (lo < hi) { const mid = (lo + hi) >> 1; if (rs[mid].end <= clock) lo = mid + 1; else hi = mid; }
     return lo;
   }
+  // Another client's item is foreign unless ranges here cover it as this client's text.
   foreign = (it: Y.Item): boolean => {
-    if (it.id.client !== this.ydoc.clientID) return true;
+    const own = it.id.client === this.ydoc.clientID;
     const rs = this.ranges.get(it.id.client) ?? [];
-    for (let i = this.from(it.id.client, it.id.clock); i < rs.length && rs[i].clock < it.id.clock + it.length; i++) if (rs[i].foreign) return true;
-    return false;
+    const end = it.id.clock + it.length;
+    let covered = 0;
+    for (let i = this.from(it.id.client, it.id.clock); i < rs.length && rs[i].clock < end; i++) {
+      if (rs[i].foreign) return true;
+      covered += Math.min(rs[i].end, end) - Math.max(rs[i].clock, it.id.clock);
+    }
+    return !own && covered < it.length;
   };
   // Yjs merges adjacent copies into one item, and an undo deletes a copy it follows to its
   // end; split at the end of the copy the item starts in, so only that copy goes.
@@ -109,8 +115,12 @@ class Authors {
   }
   // Counts an own item as another client's text from now on.
   adopt(it: Y.Item): void { this.add(it.id, it.length, true); }
-  // A layout rewrite's copy of an item is as much another's as the item was.
-  copied = (from: Y.Item, to: Y.ID, length: number): void => { if (to.client === this.ydoc.clientID && this.foreign(from)) this.add(to, length, true); };
+  // A rewrite's copy of an item is as much another's as the item was, or this client's.
+  copied = (from: Y.Item, to: Y.ID, length: number): void => {
+    const foreign = this.foreign(from);
+    if ((to.client === this.ydoc.clientID) === !foreign) return;
+    this.add(to, length, foreign);
+  };
   private add(id: Y.ID, length: number, foreign: boolean): void {
     const rs = this.ranges.get(id.client) ?? [];
     const end = id.clock + length;
@@ -308,17 +318,43 @@ export function attachYjsUndo(
     }
     const type = item.content.type;
     if (joined.has(item)) return false;
-    if (holdsForeign(type, authors.foreign, leaf) || (type instanceof Y.XmlElement && keepsNote(type, frag, authors.foreign, leaf))) return false;
+    if (holdsForeign(type, authors.foreign, leaf) || (type instanceof Y.XmlElement && keepsNote(type, frag, authors.foreign, leaf))) {
+      keptNow.push(item);
+      return false;
+    }
     const parents = emptied(item, editor.schema);
     for (const p of parents ?? []) p.delete(ydoc._transaction!);
     return !!parents;
   }
 
-  // A local write outside the history that moved text (the columns flow, a repair): every
-  // undo and redo after it follows the text to its copies (yjsMoves.ts).
+  // A write outside the history that moved text (the columns flow, a repair): this client's
+  // own joins the step last added (yjsMoves.ts), the rescue's and another client's are linked.
+  let current: StackItem | null = null;
+  let rescuing = false;
+  // Whether the body's last change, a rewrite aside, was this client's.
+  let lastOwn = true;
+  // Elements a pop kept only for another's text, by the step it made: once that client takes
+  // its text out and drops them (its rescue), the step restores them as if it had deleted them.
+  const kept = new WeakMap<Y.Item, StackItem>();
+  let keptNow: Y.Item[] = [];
+  const restoreDropped = (t: Y.Transaction) => Y.iterateDeletedStructs(t, t.deleteSet, (s) => {
+    const step = s instanceof Y.Item ? kept.get(s) : undefined;
+    if (step && (um.undoStack.includes(step) || um.redoStack.includes(step))) addDeleted(step, s as Y.Item);
+  });
   const linkLayout = (t: Y.Transaction) => {
-    if (!t.local || t.origin === um || (um.trackedOrigins.has(t.origin) && t.meta.get('addToHistory') !== false)) return;
-    linkMoves(t, frag, leaf, moves, authors.copied);
+    if (editor.isDestroyed || t.origin === ALIGN_ORIGIN) return;
+    const body = t.changedParentTypes.has(frag as unknown as Y.AbstractType<Y.YEvent<any>>);
+    if (!t.local) {
+      if (body) lastOwn = false;
+      restoreDropped(t);
+    } else if (t.origin === um || (!rescuing && t.meta.get('addToHistory') !== false)) {
+      if (body) lastOwn = true;
+      return;
+    } else if (!rescuing && t.origin !== ySyncPluginKey && t.origin !== REPAIR_ORIGIN) return;
+    // A rewrite after this client's own change joins its step; one after another's is linked.
+    const own = t.local && !rescuing && lastOwn && current && (um.undoStack.at(-1) === current || um.redoStack.at(-1) === current);
+    if (own && linkMoves(t, frag, leaf, null, authors.copied)) joinStep(current!, t);
+    else if (!own) linkMoves(t, frag, leaf, moves, authors.copied);
   };
   ydoc.on('afterTransaction', linkLayout);
 
@@ -336,14 +372,21 @@ export function attachYjsUndo(
       lost = null;
       const step = popping;
       if (step) ydoc.transact((t) => { joined = alignLinks(t, step.insertions, moves); }, ALIGN_ORIGIN);
-      try { return f(); } finally { popping = null; lost = null; joined = new Set(); }
+      keptNow = [];
+      try {
+        const out = f();
+        if (out && current) for (const it of keptNow) kept.set(it, current);
+        return out;
+      } finally { popping = null; lost = null; joined = new Set(); }
     };
   }
 
   // Labels ride the stack items; one moved to the other stack keeps its own.
   let label = 'Edit';
   let moving: string | null = null;
+  um.on('stack-item-updated', ({ stackItem }: { stackItem: StackItem }) => { current = stackItem; });
   um.on('stack-item-added', ({ stackItem }: { stackItem: Y.UndoManager['undoStack'][number] }) => {
+    current = stackItem;
     if (!stackItem.meta.has('label')) stackItem.meta.set('label', um.undoing || um.redoing ? (moving ?? 'Edit') : label);
     syncHistoryLog();
   });
@@ -363,6 +406,7 @@ export function attachYjsUndo(
   let prev: number[] | null = null;
   const tracked = (tr: Transaction) => !tr.getMeta(ySyncPluginKey) && !tr.getMeta(STATE_RESTORED) && tr.getMeta('addToHistory') !== false;
   const before = ({ transaction: tr }: { transaction: Transaction }) => {
+    rescuing = !!tr.getMeta(RESCUED);
     if (!tr.docChanged || !tracked(tr)) return;
     label = describeTransaction(tr);
     const c = tr.getMeta('composition') ?? null;
@@ -371,6 +415,7 @@ export function attachYjsUndo(
     composition = c;
   };
   const track = ({ transaction, appendedTransactions }: { transaction: Transaction; appendedTransactions: Transaction[] }) => {
+    rescuing = false;
     if (transaction.docChanged && tracked(transaction)) prev = rangesFor(transaction);
     else if (transaction.docChanged) prev = mapRanges(prev, transaction);
     for (const t of appendedTransactions) prev = mapRanges(prev, t);

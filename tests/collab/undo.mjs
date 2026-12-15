@@ -460,6 +460,57 @@ try {
   await undo(b);
   await verify(shapes, (v) => v.every((s) => s.text === plain.text && s.parts === 0), (v) => `B's undo takes only B's word (${json(v.map((s) => s.text.length))} of ${plain.text.length})`);
 
+  // Typing that the flow splits anew, by A (its own flow joins the step) and by B (A's flow
+  // reaches B as another's rewrite), and a deletion in a paragraph's split-off part: every
+  // undo and redo, in any order, gives the text back exactly.
+  const typeInPart = (page, text, k0) => page.evaluate(([text, k0]) => {
+    const ed = document.querySelector('.tiptap-host .tiptap').editor;
+    let k = 0, at = null;
+    ed.state.doc.forEach((n, off) => { if (n.type.name === 'columns' && ++k === k0) at = off + 2 + 4; });
+    ed.chain().focus().setTextSelection(at).insertContent(text).run();
+  }, [text, k0]);
+  // Where each part starts: the flow moved text across parts once these change.
+  const heads = (page) => page.evaluate(() => {
+    const out = [];
+    document.querySelector('.tiptap-host .tiptap').editor.state.doc.forEach((n) => { if (n.type.name === 'columns') out.push(n.textContent.slice(0, 12)); });
+    return out.slice(2).join('|');
+  });
+  const exact = (text, label) => verify(shapes, (v) => v.every((s) => s.text === text), (v) => `${label} (${json(v.map((s) => [s.parts, s.text.length - text.length]))})`);
+  await redo(a);
+  const columned = (await verify(shapes, (v) => v.every((s) => s.parts >= 3 && s.text === plain.text), (v) => `A's redo of columns again (${json(v.map((s) => s.parts))})`))[0];
+  const before = await heads(a);
+  await typeInPart(a, `Along ${lorem.repeat(6)}`, 2);
+  await pause();
+  const [longA] = await verify(shapes, (v) => v[0].text.length === plain.text.length + 750 && v[0].text === v[1].text, (v) => `A's typing reaches B (${json(v.map((s) => s.parts))})`);
+  check((await heads(a)) !== before, `and the flow moves text across parts anew`);
+  await undo(a);
+  await exact(plain.text, `A's undo of the typing the flow split takes it back exactly`);
+  await undo(a);
+  await exact(plain.text, `A's undo of the columns then too`);
+  await redo(a);
+  await redo(a);
+  await exact(longA.text, `A's redo of both gives the typing back exactly`);
+  await undo(a);
+  await exact(plain.text, `A's undo of the redone typing the flow moved leaves nothing behind`);
+  const beforeB = await heads(a);
+  await typeInPart(b, `Blong ${lorem.repeat(6)}`, 2);
+  await pause();
+  await verify(shapes, (v) => v[0].text.length === plain.text.length + 750 && v[0].text === v[1].text, (v) => `B's typing reaches A (${json(v.map((s) => s.parts))})`);
+  check((await heads(a)) !== beforeB, `and A's flow moves text across parts anew`);
+  await undo(b);
+  await exact(plain.text, `B's undo takes back its typing that A's flow split`);
+  await a.evaluate(() => {
+    const ed = document.querySelector('.tiptap-host .tiptap').editor;
+    let at = null;
+    ed.state.doc.forEach((n, off) => { if (n.type.name === 'columns' && at === null && off > 0 && !/^C\d/.test(n.firstChild.textContent)) at = off + 2 + 3; });
+    ed.chain().focus().setTextSelection({ from: at, to: at + 30 }).deleteSelection().run();
+  });
+  await pause();
+  await undo(a);
+  await exact(plain.text, `undoing a deletion in a split-off part puts the text back in its place`);
+  await undo(a);
+  await verify(shapes, (v) => v.every((s) => s.text === plain.text && s.parts === 0), (v) => `and the columns go (${json(v.map((s) => s.parts))})`);
+
   check(!pageErrors.length, `no uncaught page errors ${pageErrors.join(' | ')}`);
 } catch (e) {
   check(false, `collab undo run threw: ${e}`);

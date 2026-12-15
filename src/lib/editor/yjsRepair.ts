@@ -5,6 +5,7 @@ import { Fragment, Mark, Slice, type Node as PMNode, type NodeType } from '@tipt
 import * as Y from 'yjs';
 import { updateYFragment, ySyncPluginKey, type ProsemirrorBinding } from '@tiptap/y-tiptap';
 import { fromShared, withMarks } from './yjsMarks';
+import { setLayoutWriter } from './layoutWriter';
 
 // What the plugins repair after a transaction the binding dispatched (another client's
 // update, an undo) is this client's overlay: drawn, never written, until one client, the
@@ -279,6 +280,7 @@ export function attachRepair(editor: Editor, ydoc: Y.Doc, binding: Binding, onPa
   };
 
   editor.on('transaction', schedule);
+  setLayoutWriter(editor.view, () => repairs());
   return {
     plugin,
     /** The binding's `onInvalidContent`. */
@@ -288,6 +290,7 @@ export function attachRepair(editor: Editor, ydoc: Y.Doc, binding: Binding, onPa
     detach() {
       destroyed = true;
       editor.off('transaction', schedule);
+      setLayoutWriter(editor.view, null);
       binding._prosemirrorChanged = raw;
       projector.createDocumentContent = project;
       schema.node = node;

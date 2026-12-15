@@ -13,6 +13,7 @@ import {
   type LineRect,
 } from './columns';
 import { tabStopsKey } from './tabStops';
+import { writesLayout } from '../layoutWriter';
 import { changedRanges } from '../changedRanges';
 import { balanceColumns, fillColumns, measureColumnBlocks, type ColumnPlan, type MeasuredBlock } from './columnFill';
 
@@ -304,6 +305,7 @@ export const ColumnsFlow = Extension.create({
         }
 
         function dispatchFlow(tr: Transaction): void {
+          if (tr.docChanged && !writesLayout(editorView)) return;
           editorView.dispatch(tr.setMeta('addToHistory', false).setMeta(FLOW_TX, true));
         }
 
