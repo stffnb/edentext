@@ -31,7 +31,6 @@ through the same generic controls as before.
 | `restrictEditing` | Review ▸ Restrict Editing (both chromes); shown while an opened document's restriction holds, so it can be lifted |
 | `sourceLibrary` | Manage Sources' library tab, Add to Library, BibTeX/RIS/CSL-JSON import and paste, library entries in the citation dialog |
 | `drawTable` | Draw Table and Eraser in the table picker |
-| `fontFeatures` | The character dialog's Font Features tab; the assistant's `font-feature-settings` |
 | `exportFormats` | RTF and EPUB in the Export dialog, PDF/A in the PDF dialog |
 | `coverPage` | Insert ▸ Cover Page (both chromes); a cover page in a document stays |
 | `versionHistory` | Version History in both File menus; the versions are still kept |

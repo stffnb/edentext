@@ -5,7 +5,7 @@
 export const FEATURES = [
   'charts', 'shapes', 'wordArt', 'multiFrame',
   'mailMerge', 'masterDocs', 'variables', 'restrictEditing',
-  'sourceLibrary', 'drawTable', 'fontFeatures', 'exportFormats',
+  'sourceLibrary', 'drawTable', 'exportFormats',
   'coverPage', 'versionHistory', 'signatures', 'macros',
   'languageTool', 'iconAccents',
 ] as const;
@@ -26,7 +26,6 @@ export const FEATURE_COMMANDS: Record<Feature, readonly string[]> = {
   restrictEditing: ['restrictEditing'],
   sourceLibrary: ['importSources'],
   drawTable: ['drawTable', 'tableEraser'],
-  fontFeatures: [],
   exportFormats: ['exportRtf', 'exportEpub'],
   coverPage: ['coverPage'],
   versionHistory: ['versionHistory'],
@@ -40,7 +39,6 @@ export const FEATURE_COMMANDS: Record<Feature, readonly string[]> = {
 /** CSS the assistant may write only while its feature is on (`ai/dialect.ts` strips it). */
 export const FEATURE_CSS: Partial<Record<Feature, readonly string[]>> = {
   shapes: ['border-radius', 'shape'],
-  fontFeatures: ['font-feature-settings'],
 };
 
 let host: readonly string[] = [];

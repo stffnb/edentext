@@ -38,8 +38,10 @@ describe('hidden features', () => {
     const tools = JSON.stringify(offeredTools());
     for (const prop of Object.values(FEATURE_CSS).flat()) expect(tools).not.toMatch(new RegExp(`\\b${prop}\\b`));
     const out = aiHtml('<p><span style="font-feature-settings: &quot;onum&quot; 1; color: red">x</span></p><aside style="width:2cm;height:2cm;border-radius:50%"><p>y</p></aside><p>z</p>');
-    expect(out).not.toMatch(/font-feature-settings|border-radius|data-shape/);
+    expect(out).not.toMatch(/border-radius|data-shape/);
+    // Font features are on by default: the assistant writes them.
     expect(out).toMatch(/color: red/);
+    expect(out).toMatch(/font-feature-settings/);
     setIconColors('accent');
     expect(iconColors()).toBe('monochrome');
     expect(document.documentElement.dataset.iconColors).toBe('plain');
