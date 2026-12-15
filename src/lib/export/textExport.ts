@@ -7,6 +7,7 @@ import { defaultBulletChar } from '../utils/bulletListTypes';
 import { effectiveOrderedDef, formatOrdinal, listStart } from '../utils/orderedListTypes';
 import { dropKeysIn } from '../storage/imageStore';
 import { DEFAULT_STYLE, styleDeclarations, type StyleSheet } from '../styles/styleSheet';
+import { styleSheet } from '../styles/sheet.svelte';
 import { effectiveListLevel, LIST_LEVEL_STEP_CM, type ListStyle } from '../styles/listStyles';
 
 const isList = (n: PMNode) => n.type.name === 'bulletList' || n.type.name === 'orderedList';
@@ -37,11 +38,15 @@ const isCell = (n: PMNode) => n.type.name === 'tableCell' || n.type.name === 'ta
 // Struck text recorded as a deletion is no longer the document's text.
 const deleted = (n: PMNode) => n.marks.some((m) => m.type.name === 'deletion');
 
-/** The marker an item of this list shows, its depth counted in lists of its own kind. */
-function marker(list: PMNode, index: number, depth: number): string {
-  if (list.type.name === 'bulletList') return (list.attrs.bulletChar as string | null) || defaultBulletChar(depth);
-  const def = effectiveOrderedDef(list.attrs.listStyleType as string | null, depth);
-  return `${formatOrdinal(listStart(list.attrs.start) + index, def.numFormat)}${def.numSuffix}`;
+// Where a list stands: the outermost list's named style, its depth and its text margin.
+interface ListPlace { style: ListStyle | null; depth: number; outerCm: number }
+
+/** A list's level as the editor draws it, and the place of a list inside its items. */
+function listLevelAt(list: PMNode, sheet: StyleSheet | undefined, around: ListPlace | null): { level: ListLevelLook; inner: ListPlace } {
+  const style = around ? around.style : sheet?.list?.[String(list.attrs.listStyleName ?? '')] ?? null;
+  const depth = around?.depth ?? 0;
+  const level = listLevelLook(list, depth, style, around?.outerCm ?? 0);
+  return { level, inner: { style, depth: depth + 1, outerCm: level.marginCm } };
 }
 
 /** The text a field or other leaf shows: its schema text, else the extension's `renderText`
@@ -58,7 +63,7 @@ export function besideBox(out: string, piece: string, box: boolean, afterBox: bo
 }
 const isBox = (n: PMNode) => n.type.name === 'textBox' || n.type.name === 'frameGroup';
 
-function inlineText(block: PMNode | Fragment): string {
+function inlineText(block: PMNode | Fragment, sheet?: StyleSheet): string {
   let out = '';
   let afterBox = false;
   block.forEach((n) => {
@@ -66,8 +71,8 @@ function inlineText(block: PMNode | Fragment): string {
     let piece: string;
     if (n.isText) piece = n.text!;
     else if (n.type.name === 'hardBreak') piece = '\n';
-    else if (n.type.name === 'textBox') piece = blocksText(n.content, 0).join('\n');
-    else if (n.type.name === 'frameGroup') piece = inlineText(n.content);
+    else if (n.type.name === 'textBox') piece = blocksText(n.content, 0, '', sheet).join('\n');
+    else if (n.type.name === 'frameGroup') piece = inlineText(n.content, sheet);
     else if (n.type.name === 'note' || n.type.name === 'image' || n.type.name === 'noteRef') return;
     else if (n.isLeaf) piece = leafShown(n);
     else piece = n.textContent;
@@ -77,25 +82,26 @@ function inlineText(block: PMNode | Fragment): string {
   return out;
 }
 
-function blocksText(content: Fragment, depth: number, lead = ''): string[] {
+function blocksText(content: Fragment, depth: number, lead = '', sheet?: StyleSheet, around: ListPlace | null = null): string[] {
   const lines: string[] = [];
   content.forEach((node) => {
-    if (node.isTextblock) lines.push(lead + inlineText(node));
+    if (node.isTextblock) lines.push(lead + inlineText(node, sheet));
     else if (isList(node)) {
+      const { level, inner: place } = listLevelAt(node, sheet, around);
       node.forEach((item, _o, i) => {
-        const mark = `${'\t'.repeat(depth)}${marker(node, i, depth)}\t`;
-        const inner = blocksText(item.content, depth + 1);
+        const mark = `${'\t'.repeat(depth)}${listLabel(level, i)}\t`;
+        const inner = blocksText(item.content, depth + 1, '', sheet, place);
         // A nested list keeps its own markers; only the item's first line takes this one.
         lines.push(...inner.map((l, k) => (k ? l : mark + l)));
       });
     } else if (node.type.name === 'table') {
       node.forEach((row) => {
         const cells: string[] = [];
-        row.forEach((cell) => cells.push(blocksText(cell.content, 0).join(' ')));
+        row.forEach((cell) => cells.push(blocksText(cell.content, 0, '', sheet).join(' ')));
         lines.push(cells.join('\t'));
       });
     } else if (node.type.name === 'noteSection' || node.type.name === 'note') return;
-    else lines.push(...blocksText(node.content, depth, lead));
+    else lines.push(...blocksText(node.content, depth, lead, sheet, around));
   });
   return lines;
 }
@@ -125,11 +131,11 @@ export function joinedColumns(doc: PMNode): PMNode {
 }
 
 /** The document as a text file: its lines, each ended, so a last empty paragraph stays. */
-export const textFile = (content: Fragment): string => `${plainText(content)}\n`;
+export const textFile = (content: Fragment, sheet?: StyleSheet): string => `${plainText(content, sheet)}\n`;
 
 /** The plain text of blocks, as both word processors save it: a line per paragraph, a list
  *  item led by its marker and a tab, a table row's cells joined by tabs. */
-export function plainText(content: Fragment): string {
+export function plainText(content: Fragment, sheet: StyleSheet | undefined = styleSheet()): string {
   if (content.firstChild?.isInline) return inlineText(content);
   // A selection within one paragraph is that text alone, without its list marker.
   let blocks = 0;
@@ -139,7 +145,7 @@ export function plainText(content: Fragment): string {
     content.descendants((n) => { if (n.isTextblock) only = n; return !only; });
     if (only || !content.size) return only ? inlineText(only) : '';
   }
-  return blocksText(content, 0).join('\n');
+  return blocksText(content, 0, '', sheet).join('\n');
 }
 
 // Markdown
@@ -212,7 +218,7 @@ function mdInline(block: PMNode): string {
 const isMdList = (block: string) => /^\s*(?:-|\d+\.) /.test(block);
 const mdBlockStart = (s: string) => s.replace(/^(\s*)([#>+-]|\d+[.)])(?=\s|$)/, '$1\\$2');
 
-function mdBlocks(content: Fragment, indent: string, inCell = false): string[] {
+function mdBlocks(content: Fragment, indent: string, inCell = false, sheet?: StyleSheet, around: ListPlace | null = null): string[] {
   const out: string[] = [];
   content.forEach((node) => {
     const name = node.type.name;
@@ -227,11 +233,12 @@ function mdBlocks(content: Fragment, indent: string, inCell = false): string[] {
       if (text.trim()) out.push(text.split('\n').map((l) => indent + mdBlockStart(l)).join('\n'));
     } else if (isList(node)) {
       const items: string[] = [];
+      const { level, inner: place } = listLevelAt(node, sheet, around);
       node.forEach((item, _o, i) => {
-        const bullet = name === 'orderedList' ? `${listStart(node.attrs.start) + i}.` : '-';
+        const bullet = level.bullet == null ? `${level.start + i}.` : '-';
         // A sub-list follows its item's text on the next line, or the list would read as loose;
         // one opening with an empty item keeps the blank line, its bare `-` would underline the text.
-        const inner = mdBlocks(item.content, ' '.repeat(bullet.length + 1), inCell)
+        const inner = mdBlocks(item.content, ' '.repeat(bullet.length + 1), inCell, sheet, place)
           .reduce((all, part, k, parts) => (k ? `${all}${/^\s*(?:-|\d+\.) \S/.test(part) && !isMdList(parts[k - 1]) ? '\n' : '\n\n'}${part}` : part), '');
         items.push(`${indent}${bullet} ${inner.slice(bullet.length + 1) || ''}`.replace(/\n/g, `\n${indent}`));
       });
@@ -240,7 +247,7 @@ function mdBlocks(content: Fragment, indent: string, inCell = false): string[] {
       // A pipe table cannot nest: a table in a cell is its rows, the cells' text side by side.
       node.forEach((row) => {
         const cells: string[] = [];
-        row.forEach((cell) => cells.push(mdBlocks(cell.content, '', true).join(' ')));
+        row.forEach((cell) => cells.push(mdBlocks(cell.content, '', true, sheet).join(' ')));
         out.push(cells.filter(Boolean).join(' '));
       });
     } else if (name === 'table') {
@@ -248,7 +255,7 @@ function mdBlocks(content: Fragment, indent: string, inCell = false): string[] {
       node.forEach((row) => {
         const cells: string[] = [];
         row.forEach((cell) => {
-          const text = mdBlocks(cell.content, '', true).join('<br>').replace(/\\?\n/g, '<br>').replace(/^\\?- /, '');
+          const text = mdBlocks(cell.content, '', true, sheet).join('<br>').replace(/\\?\n/g, '<br>').replace(/^\\?- /, '');
           cells.push(text);
           for (let k = 1; k < (Number(cell.attrs.colspan) || 1); k++) cells.push('');
         });
@@ -258,7 +265,7 @@ function mdBlocks(content: Fragment, indent: string, inCell = false): string[] {
       const line = (r: string[]) => `${indent}| ${Array.from({ length: width }, (_, k) => r[k] ?? '').join(' | ')} |`;
       out.push([line(rows[0] ?? []), `${indent}|${' --- |'.repeat(width)}`, ...rows.slice(1).map(line)].join('\n'));
     } else if (name === 'noteSection') return;
-    else out.push(...mdBlocks(node.content, indent, inCell));
+    else out.push(...mdBlocks(node.content, indent, inCell, sheet, around));
   });
   return out;
 }
@@ -267,8 +274,8 @@ function mdBlocks(content: Fragment, indent: string, inCell = false): string[] {
 const noteKey = (id: unknown) => String(id ?? '').replace(/[^\p{L}\p{N}_-]/gu, '_') || 'note';
 
 /** The document as Markdown (GitHub's dialect: pipe tables, `~~`, footnotes); pictures as data. */
-export function markdown(content: Fragment): string {
-  const out = mdBlocks(content, '');
+export function markdown(content: Fragment, sheet: StyleSheet | undefined = styleSheet()): string {
+  const out = mdBlocks(content, '', false, sheet);
   // Each note once, after the text: `[^id]: …`, its further paragraphs indented under it.
   const notes = new Map<string, string[]>();
   content.descendants((n) => {

@@ -100,13 +100,13 @@ never reports one, then offers PDF, `.txt`, `.md`, `.html`, `.rtf` and `.epub` (
 PDF goes on to its options with that name. The document is exported with every recorded change accepted
 (`settledDoc`) and each columns section whole (`joinedColumns`: a paragraph split at a page one again), pictures waited for as for any save; the file is a copy, never bound.
 
-- **Plain text** (`plainText`): a line per paragraph; a list item led by its marker (the
-  bullet character, or the number in the list's numbering and suffix) and a tab, one tab of
+- **Plain text** (`plainText`): a line per paragraph; a list item led by its label as the
+  page draws it (`listLevelLook`: a named list style's prefix, numbering, suffix and start too) and a tab, one tab of
   indentation per nesting level; a table row's cells joined by tabs. Notes and pictures are
   left out, a text box's text stands in its line (`besideBox` sets it off by a space), a
   field shows its text (`leafShown`: the spec's `leafText`, else TipTap's `renderText`).
 - **Markdown** (`markdown`): headings `#` (a Title-style paragraph as `#`), emphasis, strike, links, `<u>`/`<sub>`/`<sup>`,
-  `-`/`1.` lists (a sub-list right under its item's text, so the list stays tight), GitHub pipe tables (the first row is the header; a merged cell spans
+  `-`/`1.` lists (counted from the start the page shows, a named style's too; a sub-list right under its item's text, so the list stays tight), GitHub pipe tables (the first row is the header; a merged cell spans
   empty ones; in a cell a heading is bold, a table its rows' text), pictures as `data:`
   addresses (a text box's pictures too, beside its text), brackets and spaces in an address
   percent-encoded, notes as GitHub footnotes `[^id]` defined after the text. What Markdown cannot say (fonts, colours,

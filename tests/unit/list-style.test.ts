@@ -10,7 +10,7 @@ import { extensions as fullExtensions } from '../../src/lib/editor/extensions';
 import { listNumberAt, numberingAt, setNumberingValue } from '../../src/lib/editor/extensions/listStyle';
 import { rtfDocument } from '../../src/lib/export/rtf';
 import { importRtf } from '../../src/lib/import/rtf';
-import { htmlDocument, type HtmlLook } from '../../src/lib/export/textExport';
+import { htmlDocument, markdown, plainText, type HtmlLook } from '../../src/lib/export/textExport';
 import { textFileContent } from '../../src/lib/import/textFormats';
 import { listStart, readStoredLists, storedListJson } from '../../src/lib/utils/orderedListTypes';
 import { buildDocx } from '../../src/lib/export/docx';
@@ -139,9 +139,20 @@ describe('a list\'s own start beside its style\'s', () => {
     ['docx', async () => importDocx(await build(buildDocx)) as unknown as Res],
     ['rtf', async () => importRtf(utf8(rtfDocument(schema.nodeFromJSON(doc), page, { title: 'T' }, sheet))) as unknown as Res],
     ['html', async () => ({ content: textFileContent(utf8(htmlDocument(schema.nodeFromJSON(doc), look, { title: 'T', lang: 'en', rtl: false })), 'html', schema) }) as unknown as Res],
+    ['md', async () => ({ content: textFileContent(utf8(markdown(schema.nodeFromJSON(doc).content, sheet)), 'markdown', schema) }) as unknown as Res],
   ])('round-trips through %s, an explicit 1 included', async (_f, trip) => {
     expect(shown({ content: doc, styles: { list: sheet.list } } as Res)).toEqual([3, 1, 5]);
     expect(shown(await trip())).toEqual([3, 1, 5]);
+  });
+  it('leads each item of the plain text with the label the page shows', () => {
+    const labelled = builtinStyleSheet();
+    labelled.list.Steps = { name: 'Steps', levels: [{ kind: 'number', numType: 'decimal', numPrefix: 'Step ', numSuffix: ':', startAt: 3 }] };
+    const sub = { type: 'orderedList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'inner' }] }] }] };
+    const two = { type: 'doc', content: [{ type: 'orderedList', attrs: { listStyleName: 'Steps' }, content: [
+      { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'one' }] }, sub] },
+      { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'two' }] }] }] }] };
+    expect(plainText(schema.nodeFromJSON(doc).content, sheet).split('\n').filter(Boolean)).toEqual(['3.\ta', '1.\tb', '5.\tc']);
+    expect(plainText(schema.nodeFromJSON(two).content, labelled).split('\n')).toEqual(['Step 3:\tone', '\ta.\tinner', 'Step 4:\ttwo']);
   });
   it('shows on the page and in Set Numbering Value as the export writes it', () => {
     const ed = new Editor({ extensions: fullExtensions, content: doc });

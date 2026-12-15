@@ -2359,8 +2359,9 @@
         bytes = epubPackage(doc, pageLook(editor.view.dom as HTMLElement, $state.snapshot(styleSheet())), { ...meta, author: docProps.author.trim() || undefined, subject: docProps.subject, description: docProps.description });
       } else {
         const { textFile, markdown, htmlDocument, pageLook } = await import('./lib/export/textExport');
-        bytes = new TextEncoder().encode(kind === 'txt' ? textFile(doc.content) : kind === 'md' ? markdown(doc.content)
-          : htmlDocument(doc, pageLook(editor.view.dom as HTMLElement, $state.snapshot(styleSheet())), meta));
+        const sheet = $state.snapshot(styleSheet());
+        bytes = new TextEncoder().encode(kind === 'txt' ? textFile(doc.content, sheet) : kind === 'md' ? markdown(doc.content, sheet)
+          : htmlDocument(doc, pageLook(editor.view.dom as HTMLElement, sheet), meta));
       }
       await saveDocument(bytes, `${exportBase(json, typedName)}.${kind}`, kind);
     } catch (err) {
