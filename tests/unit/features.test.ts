@@ -35,6 +35,8 @@ describe('hidden features', () => {
     setHostFeatures([]);
     const found = searchable();
     for (const f of FEATURES) for (const id of FEATURE_COMMANDS[f]) expect(found.filter(ofFeature(id)), f).toEqual([]);
+    // RTF and EPUB export are on by default: the search offers them.
+    expect(found).toEqual(expect.arrayContaining(['exportRtf', 'exportEpub']));
     const tools = JSON.stringify(offeredTools());
     for (const prop of Object.values(FEATURE_CSS).flat()) expect(tools).not.toMatch(new RegExp(`\\b${prop}\\b`));
     const out = aiHtml('<p><span style="font-feature-settings: &quot;onum&quot; 1; color: red">x</span></p><aside style="width:2cm;height:2cm;border-radius:50%"><p>y</p></aside><p>z</p>');

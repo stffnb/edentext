@@ -4,7 +4,6 @@
 
 <script lang="ts">
   import { t } from '../i18n/i18n.svelte';
-  import { featureOn } from '../features';
   import FormatDialog from './FormatDialog.svelte';
   import type { Messages } from '../i18n/locales/en';
 
@@ -31,9 +30,8 @@
   let value = $state('');
   // The last format picked stays chosen for the next export in this tab.
   let chosen = $state<string>('pdf');
-  let shown = $derived(FORMATS.filter((f) => featureOn('exportFormats') || (f.id !== 'rtf' && f.id !== 'epub')));
-  let kinds = $derived(shown.map((f) => f.id));
-  let groups = $derived([{ items: shown.map((f) => ({ id: f.id, label: f.label(t().app), ext: f.id, cmd: f.cmd })) }]);
+  const kinds = FORMATS.map((f) => f.id);
+  let groups = $derived([{ items: FORMATS.map((f) => ({ id: f.id, label: f.label(t().app), ext: f.id, cmd: f.cmd })) }]);
 
   // A name typed with the format's extension keeps only one.
   const bare = (s: string, k: string) => s.trim().replace(new RegExp(`\\.${k}$`, 'i'), '').trim();

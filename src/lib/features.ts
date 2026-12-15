@@ -5,7 +5,7 @@
 export const FEATURES = [
   'charts', 'shapes', 'wordArt', 'multiFrame',
   'mailMerge', 'masterDocs', 'variables', 'restrictEditing',
-  'sourceLibrary', 'drawTable', 'exportFormats',
+  'sourceLibrary', 'drawTable',
   'coverPage', 'versionHistory', 'signatures', 'macros',
   'languageTool', 'iconAccents',
 ] as const;
@@ -26,7 +26,6 @@ export const FEATURE_COMMANDS: Record<Feature, readonly string[]> = {
   restrictEditing: ['restrictEditing'],
   sourceLibrary: ['importSources'],
   drawTable: ['drawTable', 'tableEraser'],
-  exportFormats: ['exportRtf', 'exportEpub'],
   coverPage: ['coverPage'],
   versionHistory: ['versionHistory'],
   signatures: [],
