@@ -18,6 +18,7 @@ import { keptPictureFor, svgToPngDataUrl } from '../import/imageFormats';
 import { DEFAULT_DATE_FORMAT, DEFAULT_TIME_FORMAT, docxPicture, findFormat } from '../utils/dateTime';
 import { besideBox, joinedColumns, leafShown } from './textExport';
 import { parseBorderAttr } from '../editor/extensions/tableCellBorders';
+import { DEFAULT_CELL_PADDING, parseCellPadding } from '../editor/extensions/tableCellPadding';
 import { DEFAULT_STYLE, resolveStyle, type StyleSheet, type TextProps } from '../styles/styleSheet';
 
 // The underline mark's control word: words only, a thick shape, else the shape.
@@ -615,13 +616,15 @@ class RtfWriter {
     const edges: number[] = [];
     let x = 0;
     for (const w of filled) edges.push(Math.round((x += w) / total * textWidth));
+    const [pt, pr, pb, pl] = (parseCellPadding(table.attrs.cellPadding) ?? DEFAULT_CELL_PADDING).map(twips);
+    const pad = `\\trgaph${pl}\\trpaddl${pl}\\trpaddr${pr}\\trpaddt${pt}\\trpaddb${pb}\\trpaddfl3\\trpaddfr3\\trpaddft3\\trpaddfb3`;
     const border = '\\brdrs\\brdrw10';
     // A cell spanning rows opens in its first (\clvmgf) and continues in the rows below (\clvmrg).
     const carry: { rows: number; span: number }[] = [];
     let out = '';
     const header = headerRowCount(table.attrs.repeatHeader, table.childCount);
     table.forEach((row, _o, r) => {
-      let defs = `\\trowd\\trgaph108\\trleft0${r < header ? '\\trhdr' : ''}`;
+      let defs = `\\trowd${pad}\\trleft0${r < header ? "\\trhdr" : ""}`;
       let cells = '';
       const cellsIn: PMNode[] = [];
       row.forEach((c) => cellsIn.push(c));
