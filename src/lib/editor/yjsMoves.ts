@@ -163,7 +163,9 @@ export function linkMoves(tr: Y.Transaction, frag: Y.XmlFragment, leaf: (name: s
     if (it.length > r.len) Y.getItemCleanStart(tr, Y.createID(r.from.client, r.from.clock + r.len));
     if (it.redone) continue;
     it.redone = r.to;
+    // The copy too: a link Yjs follows must not land on what the collector replaced.
     markKept(it);
+    markKept(Y.getItem(tr.doc.store, r.to) as Y.Item);
     moved(it, r.to, r.len);
     if (it.content instanceof Y.ContentType) pairs.push([it, Y.getItem(tr.doc.store, r.to) as Y.Item]);
   }
@@ -190,6 +192,7 @@ export function linkMoves(tr: Y.Transaction, frag: Y.XmlFragment, leaf: (name: s
     taken.add(target);
     e.item.redone = target.id;
     markKept(e.item);
+    markKept(target);
     moved(e.item, target.id, 1);
     pairs.push([e.item, target]);
   }
