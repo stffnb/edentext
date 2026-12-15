@@ -1755,6 +1755,10 @@ const ja: Messages = {
     featPreview: 'プレビュー',
     featHint: 'その機能を持つフォントだけが変わり、ほかのフォントは変わりません。',
     featReset: 'リセット',
+    featFractions: '分数',
+    featSlashedZero: 'スラッシュ付きゼロ',
+    featHintKnown: 'このフォントにある機能だけを表示しています。',
+    featNone: 'このフォントにはこれらの機能がありません。',
     featDocxLoss: '一部のフォント機能は DOCX に対応する形式がないため、ファイルに保存されませんでした。',
   },
   paragraphDialog: {

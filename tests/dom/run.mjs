@@ -19,6 +19,7 @@ import { sweepValues } from './values.mjs';
 import { checkRasterPdf } from './rasterPdf.mjs';
 import { checkColumnFill } from './columnFill.mjs';
 import { checkCaretReveal } from './caretReveal.mjs';
+import { fontFeaturesUi } from './fontFeaturesUi.mjs';
 
 const PORT = +(process.env.DOM_PORT ?? 4185);
 const { check, failures } = checker();
@@ -4313,6 +4314,8 @@ try {
   await clipboardUi(page, check, MOD).catch((err) => check(false, `clipboard pane threw: ${err.message ?? err}`));
   // Insert ▸ Quick Parts: save the selection as AutoText, insert it again, a field from Field (quickPartsUi.mjs).
   await quickPartsUi(page, check).catch((err) => check(false, `quick parts threw: ${err.message ?? err}`));
+  // The Character dialog's Font features tab on the bundled fonts (fontFeaturesUi.mjs).
+  await fontFeaturesUi(page, check, storeDoc).catch((err) => check(false, `font features threw: ${err.message ?? err}`));
 
 } catch (err) {
   const at = (err.stack ?? '').split('\n').filter((l) => l.includes('dom/run.mjs')).map((l) => l.trim().replace(/^at /, '')).join(' ← ');

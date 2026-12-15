@@ -1,9 +1,8 @@
 <script lang="ts">
   import { formatActive, shownColor, type FormatKind } from '../editor/styleToggle';
-  import { setShown, setShownUnderline, shownRunAll, shownUnderline, type RunProp } from '../editor/shownFormat';
+  import { setShown, setShownFeatures, setShownUnderline, shownFeatures, shownRunAll, shownUnderline, type RunProp } from '../editor/shownFormat';
   import type { Editor } from '@tiptap/core';
   import { t } from '../i18n/i18n.svelte';
-  import { featureOn } from '../features';
   import { uniformFont, uniformFontSize } from '../utils/selectionFormat';
   import { WEB_SAFE_FONTS, fontLabel, isAsianFont, noteFontUse, otherFonts } from './ribbon/fontList.svelte';
   import { LINE_STYLES } from './formatCommands';
@@ -12,7 +11,8 @@
   import ColorPicker from './ColorPicker.svelte';
   import FontSizeField from './FontSizeField.svelte';
   import BorderWidthBox from './BorderWidthBox.svelte';
-  import { featuresCss, formatFeatures, parseFeatures } from '../utils/fontFeatures';
+  import { featuresCss, formatFeatures } from '../utils/fontFeatures';
+  import { fontFeatureSupport } from '../fonts/fontFeatureSupport';
 
   // Word's Font / LibreOffice's Character dialog: everything a run carries in one place,
   // applied live to the selection (a bare caret: to what is typed next), as the paragraph
@@ -62,25 +62,43 @@
   let caps = $derived(runs.caps === undefined ? null : typeof runs.caps === 'string' ? runs.caps : '');
   let box = $derived.by(() => { const b = parseBorderAttr(typeof runs.textBorder === 'string' ? runs.textBorder : null); return b && b !== 'none' ? b : null; });
   let padding = $derived(num(runs.textBorderPadding) ?? 0);
-  // OpenType features (LibreOffice's Font Features dialog, Word's Advanced tab).
-  let feats = $derived(parseFeatures(ts.fontFeatures));
-  const featOn = (tag: string, byDefault = false) => (feats.get(tag) ?? (byDefault ? 1 : 0)) > 0;
-  let numberStyle = $derived(feats.get('onum') ? 'onum' : feats.get('lnum') ? 'lnum' : '');
-  let numberWidth = $derived(feats.get('tnum') ? 'tnum' : feats.get('pnum') ? 'pnum' : '');
+  // OpenType features (LibreOffice's Font Features dialog, Word's Advanced tab): each as the
+  // runs show it, undefined where they differ; offered where the font has it, all of them
+  // where its file is unknown, and always where a run sets it.
+  let feats = $derived(st ? shownFeatures(st) : new Map<string, number | undefined>());
+  const featValue = (tag: string, byDefault = 0) => (feats.has(tag) ? feats.get(tag) : byDefault);
+  const featOn = (tag: string, byDefault = 0) => (featValue(tag, byDefault) ?? 0) > 0;
+  const featMixed = (tag: string) => feats.has(tag) && feats.get(tag) === undefined;
+  const pairOf = (a: string, b: string) => (featMixed(a) || featMixed(b) ? '-' : feats.get(b) ? b : feats.get(a) ? a : '');
+  let numberStyle = $derived(pairOf('lnum', 'onum'));
+  let numberWidth = $derived(pairOf('pnum', 'tnum'));
   const SETS = Array.from({ length: 20 }, (_, i) => `ss${String(i + 1).padStart(2, '0')}`);
+  let fontHas = $state<Set<string> | null>(null);
+  let family = $derived(font.split(',')[0].trim().replace(/^["']|["']$/g, ''));
+  $effect(() => {
+    const name = family;
+    fontHas = null;
+    if (!open || !name) return;
+    let live = true;
+    void fontFeatureSupport(name).then((has) => { if (live) fontHas = has; });
+    return () => { live = false; };
+  });
+  const offered = (...tags: string[]) => tags.some((tag) => !fontHas || fontHas.has(tag) || feats.has(tag));
+  let sets = $derived(SETS.filter((tag) => offered(tag)));
+  let offersAny = $derived(offered('liga', 'dlig', 'calt', 'hlig', 'smcp', 'lnum', 'onum', 'pnum', 'tnum', 'frac', 'zero', ...SETS));
   // The selection itself where it is short, else a line that shows ligatures and figures.
   let sample = $derived.by(() => {
     if (!st) return '';
     const { from, to } = st.selection;
     const text = st.doc.textBetween(from, to, ' ').trim();
-    return text && text.length <= 60 ? text : 'fi fl ff ffi Th st — 0123456789';
+    return text && text.length <= 60 ? text : 'fi fl ff ffi Th st — 0123456789 1/2';
   });
-  let previewStyle = $derived([`font-family: '${font || 'Liberation Serif'}'`, featuresCss(ts.fontFeatures), kerning === false ? 'font-kerning: none' : ''].filter(Boolean).join('; '));
+  let previewStyle = $derived([`font-family: '${family || 'Liberation Serif'}'`,
+    featuresCss(formatFeatures(new Map([...feats].filter((e): e is [string, number] => e[1] !== undefined)))),
+    kerning === false ? 'font-kerning: none' : ''].filter(Boolean).join('; '));
 
-  function setFeatures(change: Record<string, number | null>) {
-    const m = parseFeatures(ts.fontFeatures);
-    for (const [tag, v] of Object.entries(change)) if (v == null) m.delete(tag); else m.set(tag, v);
-    setRun({ fontFeatures: formatFeatures(m) });
+  function setFeatures(change: Record<string, number | null> | null) {
+    if (editor) chain().command(setShownFeatures(change)).run();
   }
 
   function chain() {
@@ -148,9 +166,7 @@
     <div class="tabs" role="tablist">
       <button role="tab" class:active={pane === 'font'} aria-selected={pane === 'font'} onclick={() => (pane = 'font')}>{t().characterDialog.fontTab}</button>
       <button role="tab" class:active={pane === 'position'} aria-selected={pane === 'position'} onclick={() => (pane = 'position')}>{t().characterDialog.positionTab}</button>
-      {#if featureOn('fontFeatures')}
-        <button role="tab" class:active={pane === 'features'} aria-selected={pane === 'features'} onclick={() => (pane = 'features')}>{t().characterDialog.featuresTab}</button>
-      {/if}
+      <button role="tab" class:active={pane === 'features'} aria-selected={pane === 'features'} onclick={() => (pane = 'features')}>{t().characterDialog.featuresTab}</button>
     </div>
 
     <div class="panes">
@@ -245,41 +261,57 @@
       </div>
 
       <div class="grid features" class:off={pane !== 'features'}>
-        <label class="check newline"><input type="checkbox" checked={featOn('liga', true)} onchange={(e) => setFeatures({ liga: e.currentTarget.checked ? 1 : 0 })} /><span>{t().characterDialog.featLigatures}</span></label>
-        <label class="check"><input type="checkbox" checked={featOn('dlig')} onchange={(e) => setFeatures({ dlig: e.currentTarget.checked ? 1 : null })} /><span>{t().characterDialog.featDiscretionary}</span></label>
-        <label class="check newline"><input type="checkbox" checked={featOn('calt', true)} onchange={(e) => setFeatures({ calt: e.currentTarget.checked ? 1 : 0 })} /><span>{t().characterDialog.featContextual}</span></label>
-        <label class="check"><input type="checkbox" checked={featOn('hlig')} onchange={(e) => setFeatures({ hlig: e.currentTarget.checked ? 1 : null })} /><span>{t().characterDialog.featHistorical}</span></label>
-        <label class="check newline"><input type="checkbox" checked={featOn('smcp')} onchange={(e) => setFeatures({ smcp: e.currentTarget.checked ? 1 : null })} /><span>{t().characterDialog.featSmallCaps}</span></label>
-        <label class="check"><input type="checkbox" checked={kerning === true} indeterminate={kerning === null} onchange={(e) => editor && chain().setMark('textStyle', { kernFromPt: null }).command(setShown({ kerning: e.currentTarget.checked })).removeEmptyTextStyle().run()} /><span>{t().characterDialog.kerning}</span></label>
+        {#snippet feat(tag: string, label: string, byDefault = 0)}
+          <label class="check"><input type="checkbox" data-feature={tag} checked={featOn(tag, byDefault)} indeterminate={featMixed(tag)}
+            onchange={(e) => setFeatures({ [tag]: e.currentTarget.checked ? 1 : byDefault ? 0 : null })} /><span>{label}</span></label>
+        {/snippet}
+        <div class="checks feature-checks">
+          {#if offered('liga')}{@render feat('liga', t().characterDialog.featLigatures, 1)}{/if}
+          {#if offered('dlig')}{@render feat('dlig', t().characterDialog.featDiscretionary)}{/if}
+          {#if offered('calt')}{@render feat('calt', t().characterDialog.featContextual, 1)}{/if}
+          {#if offered('hlig')}{@render feat('hlig', t().characterDialog.featHistorical)}{/if}
+          {#if offered('smcp')}{@render feat('smcp', t().characterDialog.featSmallCaps)}{/if}
+          {#if offered('frac')}{@render feat('frac', t().characterDialog.featFractions)}{/if}
+          {#if offered('zero')}{@render feat('zero', t().characterDialog.featSlashedZero)}{/if}
+          <label class="check"><input type="checkbox" checked={kerning === true} indeterminate={kerning === null} onchange={(e) => editor && chain().setMark('textStyle', { kernFromPt: null }).command(setShown({ kerning: e.currentTarget.checked })).removeEmptyTextStyle().run()} /><span>{t().characterDialog.kerning}</span></label>
+        </div>
 
-        <label class="row newline"><span>{t().characterDialog.featNumberStyle}</span>
-          <select value={numberStyle} onchange={(e) => setFeatures({ lnum: e.currentTarget.value === 'lnum' ? 1 : null, onum: e.currentTarget.value === 'onum' ? 1 : null })}>
-            <option value="">{t().characterDialog.featDefault}</option>
-            <option value="lnum">{t().characterDialog.featLining}</option>
-            <option value="onum">{t().characterDialog.featOldStyle}</option>
-          </select>
-        </label>
-        <label class="row"><span>{t().characterDialog.featNumberSpacing}</span>
-          <select value={numberWidth} onchange={(e) => setFeatures({ pnum: e.currentTarget.value === 'pnum' ? 1 : null, tnum: e.currentTarget.value === 'tnum' ? 1 : null })}>
-            <option value="">{t().characterDialog.featDefault}</option>
-            <option value="pnum">{t().characterDialog.featProportional}</option>
-            <option value="tnum">{t().characterDialog.featTabular}</option>
-          </select>
-        </label>
+        {#if offered('lnum', 'onum')}
+          <label class="row newline"><span>{t().characterDialog.featNumberStyle}</span>
+            <select data-feature="numForm" value={numberStyle} onchange={(e) => setFeatures({ lnum: e.currentTarget.value === 'lnum' ? 1 : null, onum: e.currentTarget.value === 'onum' ? 1 : null })}>
+              {#if numberStyle === '-'}<option value="-">—</option>{/if}
+              <option value="">{t().characterDialog.featDefault}</option>
+              <option value="lnum">{t().characterDialog.featLining}</option>
+              <option value="onum">{t().characterDialog.featOldStyle}</option>
+            </select>
+          </label>
+        {/if}
+        {#if offered('pnum', 'tnum')}
+          <label class="row" class:newline={!offered('lnum', 'onum')}><span>{t().characterDialog.featNumberSpacing}</span>
+            <select data-feature="numSpacing" value={numberWidth} onchange={(e) => setFeatures({ pnum: e.currentTarget.value === 'pnum' ? 1 : null, tnum: e.currentTarget.value === 'tnum' ? 1 : null })}>
+              {#if numberWidth === '-'}<option value="-">—</option>{/if}
+              <option value="">{t().characterDialog.featDefault}</option>
+              <option value="pnum">{t().characterDialog.featProportional}</option>
+              <option value="tnum">{t().characterDialog.featTabular}</option>
+            </select>
+          </label>
+        {/if}
 
-        <fieldset class="sets">
-          <legend>{t().characterDialog.featStylisticSets}</legend>
-          {#each SETS as tag, i}
-            <label class="check"><input type="checkbox" checked={featOn(tag)} onchange={(e) => setFeatures({ [tag]: e.currentTarget.checked ? 1 : null })} /><span>{i + 1}</span></label>
-          {/each}
-        </fieldset>
+        {#if sets.length}
+          <fieldset class="sets">
+            <legend>{t().characterDialog.featStylisticSets}</legend>
+            {#each sets as tag (tag)}
+              <label class="check"><input type="checkbox" data-feature={tag} checked={featOn(tag)} indeterminate={featMixed(tag)} onchange={(e) => setFeatures({ [tag]: e.currentTarget.checked ? 1 : null })} /><span>{Number(tag.slice(2))}</span></label>
+            {/each}
+          </fieldset>
+        {/if}
 
         <div class="preview-wrap">
           <span class="caption">{t().characterDialog.featPreview}</span>
           <div class="preview" dir="auto" style={previewStyle}>{sample}</div>
-          <p class="hint">{t().characterDialog.featHint}</p>
+          <p class="hint">{fontHas && !offersAny ? t().characterDialog.featNone : fontHas ? t().characterDialog.featHintKnown : t().characterDialog.featHint}</p>
         </div>
-        <div class="reset"><button disabled={!feats.size} onclick={() => setRun({ fontFeatures: null })}>{t().characterDialog.featReset}</button></div>
+        <div class="reset"><button disabled={!feats.size} onclick={() => setFeatures(null)}>{t().characterDialog.featReset}</button></div>
       </div>
     </div>
 

@@ -1769,6 +1769,10 @@ const en = {
     featPreview: 'Preview',
     featHint: 'Only fonts that include a feature change; others look the same.',
     featReset: 'Reset',
+    featFractions: 'Fractions',
+    featSlashedZero: 'Slashed zero',
+    featHintKnown: 'Only the features this font includes are listed.',
+    featNone: 'This font includes none of these features.',
     featDocxLoss: 'Some font features have no DOCX counterpart and were left out of the file.',
   },
   paragraphDialog: {

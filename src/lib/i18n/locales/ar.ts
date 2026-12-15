@@ -1771,6 +1771,10 @@ const ar: Messages = {
     featPreview: 'معاينة',
     featHint: 'لا تتغير إلا الخطوط التي تتضمن الميزة، وتبقى الخطوط الأخرى كما هي.',
     featReset: 'إعادة تعيين',
+    featFractions: 'الكسور',
+    featSlashedZero: 'صفر مشطوب',
+    featHintKnown: 'تظهر فقط الميزات التي يتضمنها هذا الخط.',
+    featNone: 'لا يتضمن هذا الخط أيًا من هذه الميزات.',
     featDocxLoss: 'بعض ميزات الخط ليس لها مقابل في DOCX ولم تُحفظ في الملف.',
   },
   paragraphDialog: {

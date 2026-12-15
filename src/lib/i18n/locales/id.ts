@@ -1750,6 +1750,10 @@ const id: Messages = {
     featPreview: 'Pratinjau',
     featHint: 'Hanya font yang memiliki fitur ini yang berubah; font lain tetap sama.',
     featReset: 'Atur ulang',
+    featFractions: 'Pecahan',
+    featSlashedZero: 'Nol bergaris miring',
+    featHintKnown: 'Hanya fitur yang dimiliki font ini yang ditampilkan.',
+    featNone: 'Font ini tidak memiliki satu pun fitur ini.',
     featDocxLoss: 'Beberapa fitur font tidak ada padanannya di DOCX dan tidak disimpan dalam berkas.',
   },
   paragraphDialog: {

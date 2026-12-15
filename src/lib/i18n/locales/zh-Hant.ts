@@ -1754,6 +1754,10 @@ const zhHant: Messages = {
     featPreview: '預覽',
     featHint: '只有包含該功能的字型會改變，其他字型維持不變。',
     featReset: '重設',
+    featFractions: '分數',
+    featSlashedZero: '帶斜線的零',
+    featHintKnown: '僅列出此字型包含的功能。',
+    featNone: '此字型不包含這些功能。',
     featDocxLoss: '部分字型功能在 DOCX 中沒有對應項目，未儲存到檔案中。',
   },
   paragraphDialog: {

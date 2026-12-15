@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { fontFileFeatures } from '../../src/lib/fonts/fontFeatureSupport';
 import { zipSync, strToU8, unzipSync, strFromU8 } from 'fflate';
 import { Editor } from '@tiptap/core';
 import { importOdt } from '../../src/lib/import/odt';
@@ -95,6 +97,44 @@ describe('OpenType features', () => {
       expect(featuresToW14(featuresFromW14({ ligatures: v })).ligatures).toBe(v);
     }
     expect(featuresFromW14({ stylisticSets: [1, 12], cntxtAlts: true, numForm: 'oldStyle' })).toBe('calt&onum&ss01&ss12');
+  });
+
+  it('reads which features a font file has', () => {
+    const has = (f: string) => fontFileFeatures(new Uint8Array(readFileSync(`src/assets/fonts/${f}`)));
+    expect([...has('Carlito-Regular.ttf')!]).toEqual(expect.arrayContaining(['liga', 'calt', 'onum', 'tnum', 'frac', 'ss01', 'kern']));
+    expect(has('LiberationSerif-Regular.ttf')!.has('onum')).toBe(false);
+    expect(has('EdenSymbols.woff2')).toBeNull();
+  });
+
+  it('sets a feature on each run, keeping the others and a style\'s, in one undo step', async () => {
+    const { open, select } = await import('../trackChangesCases');
+    const { setShownFeatures, shownFeatures } = await import('../../src/lib/editor/shownFormat');
+    const { setStyleSheet, styleSheet } = await import('../../src/lib/styles/sheet.svelte');
+    const was = styleSheet();
+    const sheet = builtinStyleSheet();
+    sheet.paragraph.Figures = { name: 'Figures', parent: 'Standard', next: null, para: {}, text: { fontFeatures: 'onum' } };
+    setStyleSheet(sheet);
+    try {
+      const e = open({ type: 'doc', content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'aa', marks: [{ type: 'textStyle', attrs: { fontFeatures: 'dlig' } }] }, { type: 'text', text: 'bb' }] },
+        { type: 'paragraph', attrs: { styleName: 'Figures' }, content: [{ type: 'text', text: 'cc' }] }] });
+      const own = () => [e.state.doc.child(0).child(0), e.state.doc.child(0).child(1), e.state.doc.child(1).child(0)]
+        .map((n) => n.marks.find((m) => m.type.name === 'textStyle')?.attrs.fontFeatures ?? null);
+      select(e, 1, 9);
+      expect(shownFeatures(e.state)).toEqual(new Map([['dlig', undefined], ['onum', undefined]]));
+      e.chain().command(setShownFeatures({ tnum: 1 })).run();
+      expect(own()).toEqual(['dlig&tnum', 'tnum', 'onum&tnum']);
+      expect(shownFeatures(e.state).get('tnum')).toBe(1);
+      e.commands.undo();
+      expect(own()).toEqual(['dlig', null, null]);
+      // Clearing the style's own feature writes it off; a reset leaves the style's.
+      select(e, 7, 9);
+      e.chain().command(setShownFeatures({ onum: null })).run();
+      expect(own()[2]).toBe('-onum');
+      e.chain().command(setShownFeatures(null)).run();
+      expect([own()[2], shownFeatures(e.state).get('onum')]).toEqual([null, 1]);
+      e.destroy();
+    } finally { setStyleSheet(was); }
   });
 
   it('draws the features on the run and reads them back from a paste', () => {

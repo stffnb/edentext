@@ -4,6 +4,7 @@ import type { Mark, MarkType, ResolvedPos } from '@tiptap/pm/model';
 import { caretMarks, pieces, setMarks, styleLayers, tsOf } from './styleToggle';
 import { lineMarkAttrs, markLine, styleLine, type StyleLine, type TextProps } from '../styles/styleSheet';
 import { hasTextEffect, runKerns, type LineStyle, type TextEffectAttrs } from './extensions/textEffects';
+import { formatFeatures, normalizeFeatures, parseFeatures } from '../utils/fontFeatures';
 
 // The Character dialog's and the ribbon menus' run properties, shown as the text shows them
 // (the run's own value, else its character style's, paragraph style's or table region's) and
@@ -116,6 +117,48 @@ export const setShown = (attrs: Partial<Record<RunProp, unknown>>) => ({ tr, dis
     const prop = k as RunProp, want = norm(prop, v);
     return [prop, same(want, drawn(prop, marks, $pos)) ? null : want];
   }))));
+};
+
+// ---- OpenType features: a run's set replaces its style's whole (font-features.md), so a
+// change starts from the set the run shows and keeps the others of each run.
+const DEFAULT_ON = ['liga', 'clig', 'calt'];
+function styleFeatures(marks: readonly Mark[], $pos: ResolvedPos): string | null {
+  for (const t of styleLayers(marks, $pos).layers) if (t.fontFeatures) return normalizeFeatures(t.fontFeatures);
+  return null;
+}
+const featuresShown = (marks: readonly Mark[], $pos: ResolvedPos) => {
+  const own = tsOf(marks).fontFeatures;
+  return own != null ? normalizeFeatures(own) : styleFeatures(marks, $pos);
+};
+
+/** Each feature tag the selection's runs show, with its value, or undefined where they
+ *  differ; a tag no run sets is left out. */
+export function shownFeatures(state: EditorState): Map<string, number | undefined> {
+  const sets = across(state, undefined, (marks, $pos) => parseFeatures(featuresShown(marks, $pos)));
+  const out = new Map<string, number | undefined>();
+  for (const tag of new Set(sets.flatMap((m) => [...m.keys()]))) {
+    out.set(tag, agreed(sets.map((m) => m.get(tag) ?? null)) ?? undefined);
+  }
+  return out;
+}
+
+/** Sets features (null: the font's default) on every run, keeping each run's others; a set
+ *  equal to its styles' drops the run's own. `change` null clears the run's whole set. */
+export const setShownFeatures = (change: Record<string, number | null> | null) => ({ tr, dispatch }: CommandProps): boolean => {
+  if (!dispatch) return true;
+  return eachRun(tr, undefined, (marks, $pos) => {
+    const style = styleFeatures(marks, $pos);
+    let next: string | null = null;
+    if (change) {
+      const m = parseFeatures(featuresShown(marks, $pos));
+      for (const [k, v] of Object.entries(change)) if (v == null) m.delete(k); else m.set(k, v);
+      next = formatFeatures(m);
+    }
+    // A run emptied under a style with features writes them back to the font's default
+    // (off, the ligatures and alternates on), else the style's would show.
+    if (change && !next && style) next = formatFeatures(new Map([...parseFeatures(style)].filter(([k, v]) => v || DEFAULT_ON.includes(k)).map(([k, v]) => [k, v ? 0 : 1])));
+    return withTs(tr, marks, { fontFeatures: change && next !== style ? next : null });
+  });
 };
 
 // ---- Underline: a run's own mark replaces its style's whole line in both formats.

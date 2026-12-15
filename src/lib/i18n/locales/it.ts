@@ -1751,6 +1751,10 @@ const it: Messages = {
     featPreview: 'Anteprima',
     featHint: 'Cambiano solo i caratteri che includono la funzionalità; gli altri restano uguali.',
     featReset: 'Ripristina',
+    featFractions: 'Frazioni',
+    featSlashedZero: 'Zero barrato',
+    featHintKnown: 'Sono elencate solo le funzioni presenti in questo carattere.',
+    featNone: 'Questo carattere non include nessuna di queste funzioni.',
     featDocxLoss: 'Alcune funzionalità tipografiche non esistono in DOCX e non sono state salvate nel file.',
   },
   paragraphDialog: {

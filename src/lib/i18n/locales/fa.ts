@@ -1763,6 +1763,10 @@ const fa: Messages = {
     featPreview: 'پیش‌نمایش',
     featHint: 'فقط قلم‌هایی تغییر می‌کنند که این ویژگی را دارند؛ بقیه یکسان می‌مانند.',
     featReset: 'بازنشانی',
+    featFractions: 'کسرها',
+    featSlashedZero: 'صفر خط‌دار',
+    featHintKnown: 'فقط ویژگی‌هایی که این قلم دارد نشان داده می‌شوند.',
+    featNone: 'این قلم هیچ‌یک از این ویژگی‌ها را ندارد.',
     featDocxLoss: 'برخی ویژگی‌های قلم در DOCX معادلی ندارند و در پرونده نیامده‌اند.',
   },
   paragraphDialog: {

@@ -1769,6 +1769,10 @@ const nl: Messages = {
     featPreview: 'Voorbeeld',
     featHint: 'Alleen lettertypen die een functie bevatten, veranderen; andere zien er hetzelfde uit.',
     featReset: 'Opnieuw instellen',
+    featFractions: 'Breuken',
+    featSlashedZero: 'Nul met schuine streep',
+    featHintKnown: 'Alleen de functies van dit lettertype staan in de lijst.',
+    featNone: 'Dit lettertype heeft geen van deze functies.',
     featDocxLoss: 'Sommige lettertypefuncties hebben geen DOCX-equivalent en zijn niet in het bestand opgenomen.',
   },
   paragraphDialog: {

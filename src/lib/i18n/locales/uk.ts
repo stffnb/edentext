@@ -1768,6 +1768,10 @@ const uk: Messages = {
     featPreview: 'Зразок',
     featHint: 'Змінюються лише шрифти, що мають цю можливість; решта виглядають так само.',
     featReset: 'Скинути',
+    featFractions: 'Дроби',
+    featSlashedZero: 'Перекреслений нуль',
+    featHintKnown: 'Показано лише функції, які має цей шрифт.',
+    featNone: 'Цей шрифт не має жодної з цих функцій.',
     featDocxLoss: 'Деякі можливості шрифту не підтримуються в DOCX і не збережені у файлі.',
   },
   paragraphDialog: {

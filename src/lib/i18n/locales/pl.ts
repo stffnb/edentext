@@ -1773,6 +1773,10 @@ const pl: Messages = {
     featPreview: 'Podgląd',
     featHint: 'Zmieniają się tylko czcionki, które mają daną funkcję; pozostałe wyglądają tak samo.',
     featReset: 'Resetuj',
+    featFractions: 'Ułamki',
+    featSlashedZero: 'Przekreślone zero',
+    featHintKnown: 'Widoczne są tylko funkcje, które ma ta czcionka.',
+    featNone: 'Ta czcionka nie ma żadnej z tych funkcji.',
     featDocxLoss: 'Niektóre funkcje czcionki nie mają odpowiednika w DOCX i nie zostały zapisane w pliku.',
   },
   paragraphDialog: {

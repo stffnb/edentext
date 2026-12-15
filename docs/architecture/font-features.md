@@ -21,6 +21,24 @@ in print and in the page count. `font-feature-settings` replaces the inherited v
 whole, as LibreOffice's font name does: a run's set is complete, not a change to its
 style's.
 
+## Dialog
+
+The Character dialog's Font features tab (`CharacterDialog.svelte`) shows each feature as
+the selection's runs show it, a style's set included (`shownFeatures`, `shownFormat.ts`),
+indeterminate where they differ. A change goes through `setShownFeatures`: every run starts
+from the set it shows and keeps its other tags, a set equal to its styles' drops the run's
+own, and clearing a tag only a style sets writes it off. Reset drops the runs' own sets.
+
+It offers only what the drawn font has (`fonts/fontFeatureSupport.ts`): the GSUB/GPOS
+feature lists of a document's embedded face, else of the bundled `@font-face` file. Where a
+face names `local()` fonts before its file, an installed one may be drawn instead; those are
+metric-compatible, so the probe loads the file under a name of its own and compares glyph
+ink boxes (`measureText`), not widths. An installed font with no file in reach offers every
+feature. A tag a run already sets is always shown, so it can be taken off. Bundled fonts
+(probed): Liberation has `dlig`; Carlito `liga`, `calt`, `dlig`, `frac`, `lnum`/`onum`,
+`pnum`/`tnum`, `ss01`–`ss04`; Gelasio `liga`, `frac`, `zero` and the figure pairs; Caladea
+`frac`, `tnum`. None has `smcp`: the Case box's small capitals are synthesized.
+
 ## ODT
 
 LibreOffice keeps features in the font name (`Liberation Serif:dlig&onum&-liga`).
@@ -74,5 +92,5 @@ imported style carries its complete set.
 - A character style with features but no font of its own goes to ODT with the default
   family in its name, so in LibreOffice it sets that font on runs in another one.
 - The paragraph mark (`blockFontSize.ts`) has no features.
-- The Character dialog's Font features tab offers the common features only; others a file
-  brings are kept and drawn, and Reset clears them with the rest.
+- The Font features tab offers the common features only (no `salt`, `cvNN`, `c2sc`); others
+  a file brings are kept and drawn, and Reset clears them with the rest.

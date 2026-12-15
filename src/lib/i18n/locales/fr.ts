@@ -1762,6 +1762,10 @@ const fr: Messages = {
     featPreview: 'Aperçu',
     featHint: 'Seules les polices qui contiennent une fonctionnalité changent ; les autres restent identiques.',
     featReset: 'Réinitialiser',
+    featFractions: 'Fractions',
+    featSlashedZero: 'Zéro barré',
+    featHintKnown: 'Seules les fonctions de cette police sont proposées.',
+    featNone: 'Cette police ne contient aucune de ces fonctions.',
     featDocxLoss: 'Certaines fonctionnalités de police n’existent pas en DOCX et n’ont pas été enregistrées dans le fichier.',
   },
   paragraphDialog: {

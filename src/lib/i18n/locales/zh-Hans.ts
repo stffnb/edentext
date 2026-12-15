@@ -1753,6 +1753,10 @@ const zhHans: Messages = {
     featPreview: '预览',
     featHint: '只有包含该功能的字体会变化，其他字体保持不变。',
     featReset: '重置',
+    featFractions: '分数',
+    featSlashedZero: '带斜线的零',
+    featHintKnown: '仅列出此字体包含的功能。',
+    featNone: '此字体不包含这些功能。',
     featDocxLoss: '部分字体功能在 DOCX 中没有对应项，未保存到文件中。',
   },
   paragraphDialog: {

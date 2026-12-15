@@ -1754,6 +1754,10 @@ const es: Messages = {
     featPreview: 'Vista previa',
     featHint: 'Solo cambian las fuentes que incluyen la característica; las demás se ven igual.',
     featReset: 'Restablecer',
+    featFractions: 'Fracciones',
+    featSlashedZero: 'Cero barrado',
+    featHintKnown: 'Solo se muestran las funciones que incluye esta fuente.',
+    featNone: 'Esta fuente no incluye ninguna de estas funciones.',
     featDocxLoss: 'Algunas características tipográficas no existen en DOCX y no se guardaron en el archivo.',
   },
   paragraphDialog: {

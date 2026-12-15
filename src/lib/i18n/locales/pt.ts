@@ -1752,6 +1752,10 @@ const pt: Messages = {
     featPreview: 'Pré-visualização',
     featHint: 'Só mudam os tipos de letra que incluem a funcionalidade; os outros ficam iguais.',
     featReset: 'Repor',
+    featFractions: 'Frações',
+    featSlashedZero: 'Zero cortado',
+    featHintKnown: 'Só aparecem as funções que esta fonte tem.',
+    featNone: 'Esta fonte não tem nenhuma destas funções.',
     featDocxLoss: 'Algumas funcionalidades tipográficas não existem em DOCX e não foram guardadas no ficheiro.',
   },
   paragraphDialog: {

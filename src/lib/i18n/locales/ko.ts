@@ -1755,6 +1755,10 @@ const ko: Messages = {
     featPreview: '미리 보기',
     featHint: '해당 기능이 있는 글꼴만 바뀌고 다른 글꼴은 그대로입니다.',
     featReset: '초기화',
+    featFractions: '분수',
+    featSlashedZero: '빗금 친 0',
+    featHintKnown: '이 글꼴에 있는 기능만 표시됩니다.',
+    featNone: '이 글꼴에는 이 기능이 하나도 없습니다.',
     featDocxLoss: '일부 글꼴 기능은 DOCX에 대응하는 형식이 없어 파일에 저장되지 않았습니다.',
   },
   paragraphDialog: {

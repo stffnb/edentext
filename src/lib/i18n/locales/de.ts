@@ -1759,6 +1759,10 @@ const de: Messages = {
     featPreview: 'Vorschau',
     featHint: 'Nur Schriften, die eine Funktion enthalten, ändern sich; andere sehen gleich aus.',
     featReset: 'Zurücksetzen',
+    featFractions: 'Brüche',
+    featSlashedZero: 'Null mit Schrägstrich',
+    featHintKnown: 'Aufgeführt ist nur, was diese Schrift enthält.',
+    featNone: 'Diese Schrift enthält keine dieser Funktionen.',
     featDocxLoss: 'Einige Schriftartfunktionen gibt es in DOCX nicht; sie fehlen in der Datei.',
   },
   paragraphDialog: {
