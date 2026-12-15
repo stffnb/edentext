@@ -431,8 +431,17 @@ function offsetIn(tiptap: HTMLElement, el: HTMLElement, key: 'offsetTop' | 'offs
 // shift goes into margin-right instead (negative to move right). Both measure the static
 // left — where it shows less the margin that moves it — and write that margin.
 const rtlAnchor = (el: HTMLElement) => getComputedStyle(el.parentElement ?? el).direction === 'rtl';
+// With its fraction: a centred or right-aligned anchor stands between whole pixels, which
+// offsetLeft rounds away, and the frame would move by up to a pixel with each alignment.
+function exactLeft(view: EditorView, el: HTMLElement): number {
+  const dom = view.dom as HTMLElement, box = dom.getBoundingClientRect();
+  const scale = box.width / dom.offsetWidth || 1;
+  return subPixel(leftInEditor(view, el), (el.getBoundingClientRect().left - box.left - dom.clientLeft) / scale);
+}
+// Whole layout units (1/64 px), so a pass measuring the same place writes the same value.
+const layoutUnits = (px: number) => Math.round(px * 64) / 64;
 function staticLeft(view: EditorView, el: HTMLElement): number {
-  return leftInEditor(view, el) - (rtlAnchor(el) ? -(parseFloat(el.style.marginRight) || 0) : parseFloat(el.style.marginLeft) || 0);
+  return exactLeft(view, el) - (rtlAnchor(el) ? -(parseFloat(el.style.marginRight) || 0) : parseFloat(el.style.marginLeft) || 0);
 }
 function shiftX(el: HTMLElement, px: number): void {
   if (rtlAnchor(el)) { el.style.marginRight = `${-px}px`; el.style.marginLeft = '0px'; } else el.style.marginLeft = `${px}px`;
@@ -457,7 +466,7 @@ function pagePlace(view: EditorView, el: HTMLElement, grid?: PageGrid): (() => v
   const page = g.pageAt(top);
   const from = el.dataset.fromBody != null ? g.contentTopOf(page) : g.topOf(page);
   const marginTop = `${Math.round(from + (Number(el.dataset.pageY) || 0) - top)}px`;
-  const shift = Math.round(column + (Number(el.dataset.pageX) || 0) - left);
+  const shift = layoutUnits(column + (Number(el.dataset.pageX) || 0) - left);
   return () => {
     el.style.marginTop = marginTop;
     shiftX(el, shift);
@@ -501,7 +510,7 @@ function columnPlace(view: EditorView, el: HTMLElement): (() => void) | void {
   const carrier = el.dataset.fromCarrier == null ? null : Array.from(block.querySelectorAll<HTMLElement>('.image-node, .textbox-node'))
     .find((c) => !c.dataset.wrap && blockOf(c) === block && (el.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING));
   const edge = carrier ? leftInEditor(view, carrier) : side || el.dataset.columnX != null ? frameColumn(view, el) : leftInEditor(view, block) + (parseFloat(cs.paddingLeft) || 0);
-  const shift = Math.round(edge + x - left);
+  const shift = layoutUnits(edge + x - left);
   // A multi-column block's box spans its columns, so there the frame keeps its anchor's y.
   if (block.closest('[style*="column-count"]')) return () => shiftX(el, shift);
   const top = topInEditor(view, el) - (parseFloat(el.style.marginTop) || 0);
@@ -756,7 +765,9 @@ export function placeEditedFrames(view: EditorView, before: PMNode): void {
     }
     pos += b.child(i).nodeSize;
   }
-  if (frames.length) placeFrames(frames);
+  // Twice: a frame's static place moves by a fraction of a pixel with its own margin
+  // (probed in all three engines), and the second round lands where the next pass would.
+  if (frames.length) { placeFrames(frames); placeFrames(frames); }
 }
 
 // A zone has no pagination pass: its frames are placed again after an edit and after its
@@ -764,7 +775,10 @@ export function placeEditedFrames(view: EditorView, before: PMNode): void {
 // zone's editor element, a shown zone's being a copy no view owns.
 export function placeZoneFrames(root: HTMLElement): void {
   const view = { dom: root } as unknown as EditorView;
-  placeFrames(Array.from(root.querySelectorAll<HTMLElement>(PLACED), (el) => [view, el]));
+  const frames = Array.from(root.querySelectorAll<HTMLElement>(PLACED), (el): [EditorView, HTMLElement] => [view, el]);
+  // Twice, as placeEditedFrames does: nothing places them again after this.
+  placeFrames(frames);
+  placeFrames(frames);
 }
 
 // A pane lays out exactly as the view it mirrors, so its frames take that view's
@@ -1276,7 +1290,9 @@ export const PageBreaks = Extension.create({
         if (isSplitPane(editorView)) {
           panes.add(editorView);
           return {
-            update: (view) => {
+            update: (view, prev) => {
+              // Its own edited blocks' frames, before paint: the pass copies the rest later.
+              placeEditedFrames(view, prev.doc);
               const f = framesOf;
               if (!f || view.state.doc !== f.doc || framesCopied.get(view) === f) return;
               framesCopied.set(view, f);

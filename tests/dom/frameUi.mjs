@@ -319,34 +319,70 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
   }
 
   // A run-through frame keeps its place through its paragraph's alignment, the ribbon's
-  // buttons and their undo and redo: sampled every frame, it never strays from it.
+  // buttons and their undo and redo: sampled every frame, it never strays from it, by no
+  // fraction either (the static place is measured with it). In a split view the other pane's
+  // copy stays too; in a header the shown copies do, and its undo leaves the body's scroll.
   {
     const frames = [{ type: 'image', attrs: { src: PNG, width: 120, height: 90, alt: 'behind', wrap: 'through', inFront: false } },
       { type: 'textBox', attrs: { width: 140, height: 80, alt: 'front', wrap: 'through', inFront: true, wrapOffset: 9, wrapOffsetY: 0.5, wrapFromPage: true }, content: [para('box')] }];
-    await load({ type: 'doc', content: [para('Lorem ipsum dolor sit amet '.repeat(6)), { type: 'paragraph', content: [...frames, { type: 'text', text: 'Anchor' }] }, para('After')] });
-    await ed(`ed.chain().focus().setTextSelection(ed.state.doc.child(0).nodeSize + ed.state.doc.child(1).nodeSize - 1).run()`);
-    const where = () => page.evaluate(() => Array.from(document.querySelectorAll('.tiptap .image-node, .tiptap .textbox-node'),
-      (el) => { const r = el.getBoundingClientRect(); return [r.left, r.top]; }));
-    const home = await where();
+    const anchored = { type: 'paragraph', content: [...frames, { type: 'text', text: 'Anchor' }] };
+    const sel = '.tiptap .image-node, .tiptap .textbox-node';
+    const where = () => page.evaluate((sel) => Array.from(document.querySelectorAll(sel), (el) => el.closest('.hf-measure') ? null : el)
+      .filter(Boolean).map((el) => { const r = el.getBoundingClientRect(); return [r.left, r.top]; }), sel);
     const strays = [];
-    for (const step of ['right', 'center', 'undo', 'redo', 'justify', 'left']) {
-      await page.evaluate(() => {
-        const out = window.__frameTrail = [], t0 = performance.now();
-        const tick = () => {
-          out.push(Array.from(document.querySelectorAll('.tiptap .image-node, .tiptap .textbox-node'), (el) => { const r = el.getBoundingClientRect(); return [r.left, r.top]; }));
-          if (performance.now() - t0 < 700) requestAnimationFrame(tick);
-        };
-        requestAnimationFrame(tick);
-      });
-      if (step === 'undo') await page.keyboard.press(`${MOD}+z`);
-      else if (step === 'redo') await page.keyboard.press(`${MOD}+Shift+z`);
-      else await page.locator(`[data-cmd="align-${step}"]`).first().click();
-      await quiet(800);
-      const trail = await page.evaluate(() => window.__frameTrail);
-      const off = Math.max(...trail.flatMap((at) => at.flatMap((p, i) => [Math.abs(p[0] - home[i][0]), Math.abs(p[1] - home[i][1])])));
-      if (!(off <= 1.5) || trail.length < 10) strays.push(`${step} ${Math.round(off)}px over ${trail.length} frames`);
-    }
-    check(home.length === 2 && !strays.length,
-      `a picture behind and a box in front stay put through the anchor's alignment, its undo and redo (${strays.join('; ') || 'none strayed'})`);
+    const sample = async (label, steps, act) => {
+      const home = await where();
+      for (const step of steps) {
+        await page.evaluate((sel) => {
+          const out = window.__frameTrail = [], t0 = performance.now();
+          const tick = () => {
+            out.push(Array.from(document.querySelectorAll(sel), (el) => el.closest('.hf-measure') ? null : el).filter(Boolean)
+              .map((el) => { const r = el.getBoundingClientRect(); return [r.left, r.top]; }));
+            if (performance.now() - t0 < 700) requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        }, sel);
+        if (step === 'undo') await page.keyboard.press(`${MOD}+z`);
+        else if (step === 'redo') await page.keyboard.press(`${MOD}+Shift+z`);
+        else await act(step);
+        await quiet(800);
+        const trail = await page.evaluate(() => window.__frameTrail);
+        const off = Math.max(...trail.flatMap((at) => at.flatMap((p, i) => [Math.abs(p[0] - home[i][0]), Math.abs(p[1] - home[i][1])])));
+        if (!(off <= 0.1) || trail.length < 10) strays.push(`${label} ${step} ${off.toFixed(2)}px over ${trail.length} frames`);
+      }
+      return home.length;
+    };
+    const ribbon = (step) => page.locator(`[data-cmd="align-${step}"]`).first().click();
+    await load({ type: 'doc', content: [para('Lorem ipsum dolor sit amet '.repeat(6)), anchored, para('After')] });
+    await ed(`ed.chain().focus().setTextSelection(ed.state.doc.child(0).nodeSize + ed.state.doc.child(1).nodeSize - 1).run()`);
+    const body = await sample('body', ['right', 'center', 'undo', 'redo', 'justify', 'left'], ribbon);
+    // Two panes on the document: the alignment set in the lower one.
+    await page.evaluate(() => localStorage.setItem('edentext-split', 'true'));
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForSelector('.tiptap');
+    await quiet(1000);
+    await load({ type: 'doc', content: [para('Lorem ipsum dolor sit amet '.repeat(6)), anchored, para('After')] });
+    await page.locator('.editor').nth(1).locator('.tiptap p').nth(1).click({ position: { x: 300, y: 5 } });
+    const panes = await sample('split', ['right', 'center', 'undo'], ribbon);
+    await page.evaluate(() => localStorage.setItem('edentext-split', 'false'));
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForSelector('.tiptap');
+    await quiet(1000);
+    // A header on three pages, its frames realigned and undone in the open zone.
+    await load({ type: 'doc', content: Array.from({ length: 30 }, (_, i) => para(`Body ${i} `.repeat(40))) });
+    const zone = page.locator('.hf-zone.hf-header').first();
+    await zone.dblclick({ timeout: 5000 }).catch(() => zone.dispatchEvent('dblclick'));
+    await page.waitForSelector('.hf-active .tiptap', { timeout: 5000 });
+    await page.evaluate((doc) => document.querySelector('.hf-active .tiptap').editor.chain().setMeta('addToHistory', false).setContent(doc).focus().setTextSelection(3).run(),
+      { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Head ' }, ...frames, { type: 'text', text: 'Anchor' }] }] });
+    await quiet(1000);
+    const scrolled = () => page.evaluate(() => document.querySelector('.editor').scrollTop);
+    const top = await scrolled();
+    const zones = await sample('header', ['right', 'center', 'undo', 'redo', 'left'], ribbon);
+    const kept = await scrolled();
+    await page.locator('.hf-bar-done').click();
+    await quiet(500);
+    check(body === 2 && panes === 4 && zones >= 6 && !strays.length && kept === top,
+      `a picture behind and a box in front stay put through the anchor's alignment, its undo and redo, in both panes and in a header's shown copies (${body}/${panes}/${zones} frames; ${strays.join('; ') || 'none strayed'}); the header's undo keeps the body's scroll (${top} → ${kept})`);
   }
 }
