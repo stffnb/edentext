@@ -518,18 +518,21 @@ try {
     const framedShown = await framed.waitFor({ state: 'visible', timeout: 15_000 }).then(() => true, () => false);
     const framedGone = await framed.waitFor({ state: 'detached', timeout: 15_000 }).then(() => true, () => false);
     check(framedShown && framedGone, `start screen: shown and removed in an embedding iframe (${framedShown}, ${framedGone})`);
-    // An iframe far below the fold is not drawn: its screen goes unseen once the editor is up
-    // and 1.4 s have passed, so scrolling there later meets the editor, taking keys at once.
+    // An iframe loaded far below the fold keeps its screen until the reader scrolls there:
+    // then it plays from the top, stands 1.4 s and goes, and the editor takes keys.
     await v.goto(`http://127.0.0.1:${PORT + 1}/below`, { waitUntil: 'commit' });
     await v.waitForTimeout(3500);
     const below = v.frames().find((f) => f.url().includes('embed=1'));
-    const unseen = await below?.evaluate(() => [!document.getElementById('splash'), !!document.querySelector('.tiptap'), Math.round(window.__splashGone)]);
+    const waiting = await below?.evaluate(() => [!!document.getElementById('splash'), !!document.querySelector('.tiptap')]);
+    const scrolledAt = await below?.evaluate(() => performance.now());
     await v.evaluate(() => document.querySelector('iframe').scrollIntoView());
+    const belowGone = await below?.waitForSelector('#splash', { state: 'detached', timeout: 10_000 }).then(() => true, () => false);
+    const belowStood = Math.round((await below?.evaluate(() => window.__splashGone ?? performance.now())) - scrolledAt);
     await below?.click('.tiptap');
     await v.keyboard.type('Below');
     const belowTyped = await below?.evaluate(() => document.querySelector('.tiptap').textContent.includes('Below'));
-    check(unseen?.[0] && unseen[1] && unseen[2] < 3100 && belowTyped,
-      `start screen: an iframe below the fold has none left when scrolled to, and takes keys (${unseen}, ${belowTyped})`);
+    check(waiting?.[0] && waiting[1] && belowGone && belowStood >= 1300 && belowStood < 2500 && belowTyped,
+      `start screen: an iframe below the fold shows it once scrolled to, 1.4 s, then takes keys (${waiting}, ${belowGone}, ${belowStood} ms, ${belowTyped})`);
     // The helper's frame is lazy: below the fold it does not load until the reader scrolls
     // there, and then shows the start screen like any other load.
     await v.goto(`http://127.0.0.1:${PORT + 1}/below-helper`, { waitUntil: 'commit' });

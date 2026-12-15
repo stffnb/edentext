@@ -8,6 +8,8 @@ const FADE_MS = 150;
 const LIMIT_MS = 3000;
 // No frame this long after the editor is up: the page is not being drawn.
 const UNSEEN_MS = 250;
+// How much of the wordmark must be inside the host page's viewport for an iframe to count as seen.
+const SEEN_RATIO = 0.99;
 
 const held: Promise<unknown>[] = [];
 
@@ -21,10 +23,49 @@ export function holdSplash(work: Promise<unknown>): void {
   held.push(work.catch(() => {}));
 }
 
+/**
+ * Resolves once the start screen can be seen: at once, or when a hidden tab is shown or an
+ * iframe's wordmark has come into its host page's viewport. `true` if it had to wait for that.
+ */
+function whenSeen(el: HTMLElement): Promise<boolean> {
+  return new Promise((done) => {
+    let framed = false;
+    try { framed = window.top !== window; } catch { framed = true; }
+    const mark = el.querySelector('p') ?? el;
+    let inView = !framed || !('IntersectionObserver' in window);
+    let waited = false;
+    const check = () => {
+      if (!inView || document.hidden) return void (waited = true);
+      io?.disconnect();
+      document.removeEventListener('visibilitychange', check);
+      done(waited);
+    };
+    // A cross-origin frame learns from its observer whether the host page shows it.
+    const io = inView ? null : new IntersectionObserver((entries) => {
+      inView = entries[entries.length - 1].intersectionRatio >= SEEN_RATIO;
+      check();
+    }, { threshold: [0, SEEN_RATIO] });
+    document.addEventListener('visibilitychange', check);
+    if (io) io.observe(mark);
+    else check();
+  });
+}
+
 export function dismissSplash(): void {
-  const el = document.getElementById('splash');
-  if (!el) return;
-  if (document.documentElement.classList.contains('no-splash')) return el.remove();
+  const first = document.getElementById('splash');
+  if (!first) return;
+  if (document.documentElement.classList.contains('no-splash')) return first.remove();
+  void whenSeen(first).then((waited) => {
+    if (!waited) return settle(first);
+    // It stood where no one saw it (an iframe below the fold, a background tab) and the editor
+    // is long up: the screen starts over now, its animation from the top, and stands its time.
+    const el = first.cloneNode(true) as HTMLElement;
+    first.replaceWith(el);
+    settle(el, performance.now());
+  });
+}
+
+function settle(el: HTMLElement, seenAt?: number): void {
   const leave = (painted: number) => {
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const fade = still ? 0 : FADE_MS;
@@ -36,9 +77,9 @@ export function dismissSplash(): void {
       setTimeout(() => el.remove(), fade);
     });
   };
+  if (seenAt !== undefined) return leave(seenAt);
   // Two frames on, the editor has painted. Where no frame comes and nothing was painted yet
-  // (a background tab, an iframe below the fold) it counts from the navigation and goes
-  // unseen, so no one scrolling there later meets a fresh one over a ready editor.
+  // though the page counts as seen, it counts from the navigation.
   let started = false;
   const go = (framed: boolean) => {
     if (started) return;
