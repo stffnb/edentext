@@ -107,11 +107,9 @@ edits, and its undo/redo run on the body's stack. `App.svelte` registers each st
 `watchState`, the page setup as the field list of `storage/pageLayout.svelte.ts`, whichever control writes it, and a change lands after a 500 ms pause. Typing or an
 undo lands pending changes first (`flushPending`). A store set in the same task as a text change
 (a renamed style and its retagged paragraphs) joins that change's step through the extension's
-`appendTransaction`. An undo writes the value back, and one that leaves the body's text and
-caret alone does not scroll the body (`pmUndo` clears the history's scroll flag): undoing a
-header's edit would jump the page to the body's caret. A table style's repaint follows the sheet
-outside the history. Document properties, the recording switch and embedded fonts stay out,
-as in both. A shared session swaps the stack for Yjs's (`editor/undo.ts`, `collab.md`).
+`appendTransaction`. An undo writes the value back without scrolling the body when its text and
+caret stay (`pmUndo`). A table style's repaint follows the sheet outside the history. Document
+properties, the recording switch and embedded fonts stay out, as in both. A shared session swaps the stack for Yjs's (`editor/undo.ts`, `collab.md`).
 
 A frame anchored in a zone never moves its text (probed): it runs through (`runInZone`), one without an x of its own where its wrap would put it in the body (an edge of the zone or its middle), however its paragraph is aligned, and above its paragraph where its y is negative (both importers keep that in a zone); frames are placed again after an edit and after a shown zone's tabs are laid out (`placeZoneFrames`); a footer
 frame as wide as the column keeps its gap above clear of the body (`rise`: a 2.54mm gap, 2.5mm). One placed against the page is placed by CSS from the zone box:
