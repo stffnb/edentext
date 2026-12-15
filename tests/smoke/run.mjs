@@ -464,8 +464,8 @@ try {
   await host.close();
 
   // The start screen (index.html, utils/splash.ts): never in an automated run's way; a
-  // visitor sees it for a second from the first paint, no input reaches the editor behind
-  // it, focused or not, and once it has left the page the editor takes clicks and keys.
+  // visitor sees it 1.4 s from the first paint, no input reaches the editor behind it, the
+  // document's faces are in when it leaves, and then the editor takes clicks and keys.
   check(!(await page.$('#splash')), 'start screen: gone under automation');
   {
     const visit = await browser.newContext({ serviceWorkers: 'block' });
@@ -490,12 +490,21 @@ try {
     const heldWhileUp = await v.evaluate((t) => !!document.getElementById('splash') && document.querySelector('.tiptap').textContent === t, initial);
     const gone = await v.waitForSelector('#splash', { state: 'detached', timeout: 15_000 }).then(() => true, () => false);
     const stood = await v.evaluate(() => window.__splashGone - performance.getEntriesByName('first-contentful-paint')[0]?.startTime);
+    const faces = await v.evaluate(() => ['400', '700', 'italic 400', 'italic 700'].every((f) => document.fonts.check(`${f} 12pt "Liberation Serif"`)));
     const before = await v.evaluate(() => document.querySelector('.tiptap').textContent);
     await v.click('.tiptap');
     await v.keyboard.type('Through');
     const typed = await v.evaluate((t) => document.querySelector('.tiptap').textContent.length > t.length && document.querySelector('.tiptap').textContent.includes('Through'), before);
-    check(painted && heldWhileUp && gone && stood >= 990 && typed,
-      `start screen: shown about a second, holds input back while up, typed into once gone (${painted}, ${heldWhileUp}, ${gone}, ${Math.round(stood)} ms, ${typed})`);
+    check(painted && heldWhileUp && gone && stood >= 1390 && faces && typed,
+      `start screen: shown 1.4 s, holds input back while up, leaves with the faces loaded, typed into once gone (${painted}, ${heldWhileUp}, ${gone}, ${Math.round(stood)} ms, ${faces}, ${typed})`);
+    // A face that never arrives holds it no longer than 3 s from the first paint.
+    const stalled = await visit.newPage();
+    await stalled.route(/LiberationSerif-Bold-/, () => {});
+    await stalled.goto(`http://localhost:${PORT}/`, { waitUntil: 'commit' });
+    const stalledGone = await stalled.waitForSelector('#splash', { state: 'detached', timeout: 15_000 }).then(() => true, () => false);
+    const capped = await stalled.evaluate(() => window.__splashGone - performance.getEntriesByName('first-contentful-paint')[0]?.startTime);
+    check(stalledGone && capped >= 2900 && capped < 4000, `start screen: a stalled font holds it 3 s at most (${stalledGone}, ${Math.round(capped)} ms)`);
+    await stalled.close();
     // Embedded through embed.js in the host page above: the attribution case.
     await v.goto(`http://127.0.0.1:${PORT + 1}/`, { waitUntil: 'commit' });
     const framed = v.frameLocator('iframe').locator('#splash');

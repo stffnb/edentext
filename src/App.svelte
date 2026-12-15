@@ -42,6 +42,8 @@
   import { getFrameDebug, renumberCaptions } from './lib/editor/extensions/caption';
   import { getColorDebug } from './lib/utils/colorDebug';
   import { CHUNK_FAILURE, reportLoadFailure } from './lib/utils/loadFailure';
+  import { splashShown } from './lib/utils/splash';
+  import { afterFonts } from './lib/utils/warmUp';
   import { resetHistoryLog } from './lib/utils/historyLog.svelte';
   import { undoBackend } from './lib/editor/undo';
   import { countText, type TextStats } from './lib/utils/wordCount';
@@ -2803,7 +2805,9 @@
       import('./lib/export/docx'), import('./lib/export/template'), import('./lib/export/macros'), import('./lib/crypto/odf'), import('./lib/crypto/ooxml'),
       import('./lib/export/rtf'), import('./lib/export/epub'),
     ]).catch(() => {});
-    if (typeof requestIdleCallback === 'function') requestIdleCallback(preloadSave, { timeout: 5000 });
+    // Behind the start screen once its fonts are in: WebKit has no idle callback to wait for.
+    if (splashShown()) void afterFonts().then(preloadSave);
+    else if (typeof requestIdleCallback === 'function') requestIdleCallback(preloadSave, { timeout: 5000 });
     else setTimeout(preloadSave, 2000);
     // Re-register the restored document's embedded fonts so it renders in the right face;
     // registering sends 'loadingdone', which Editor.svelte re-paginates on. Only for the

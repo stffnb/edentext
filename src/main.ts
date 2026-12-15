@@ -10,6 +10,7 @@ import { startTabPresence, pruneOldDocuments } from './lib/storage/docScope';
 import { dragDialogs } from './lib/utils/dragWindow';
 import { collabKey, embedded } from './lib/embed/mode';
 import { loadHostConfig } from './lib/storage/hostConfig.svelte';
+import { warmUp } from './lib/utils/warmUp';
 
 // This tab holds its document while it lives; the ones no tab has held for a while
 // and that fell out of the newest few are dropped here. An embedded editor holds none, nor
@@ -20,6 +21,9 @@ if (!embedded && !collabKey) {
 }
 
 dragDialogs();
+
+// Fonts and readers load while the start screen still stands (utils/warmUp.ts).
+warmUp();
 
 // The installation's AI and dictation presets, fetched while the rest starts; the app
 // mounts once they are in, so a lock or a switched-off feature holds from the first frame.
