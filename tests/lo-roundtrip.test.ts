@@ -1035,6 +1035,7 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
       P(null, T('Bild '), IMGN(96, 48)),
       P(null, IMGN(64, 64, undefined, undefined, 'right'), T('umflossen')),
       P({ tabStops: '3c;9r.' }, T('Tab\tmitte\trechts')),
+      P({ dir: 'rtl' }, T('مرحبا', { type: 'bold' }), T(' بالعالم', { type: 'textStyle', attrs: { fontSize: '18pt' } })),
       { type: 'noteSection', content: [{ type: 'note', attrs: { id: 'a', kind: 'footnote', text: '1' }, content: [T('Die Fußnote.')] },
         { type: 'note', attrs: { id: 'b', kind: 'footnote', label: '*', text: '*' }, content: [T('Die Sternnote.')] }] },
     ] };
@@ -1072,6 +1073,7 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     check('LO RTF: tab stops keep kind, place and leader', stopAt(3, /style:type="center"\/>/)
       && stopAt(9, /style:type="right" style:leader-style="dotted" style:leader-text="."\/>/), stops);
     check('LO RTF: outline, shadow and relief survive', /style:text-outline="true"/.test(xml) && /fo:text-shadow="(?!none)/.test(xml) && /style:font-relief="engraved"/.test(xml));
+    check('LO RTF: right-to-left text keeps its weight and size', /style:font-weight-complex="bold"/.test(xml) && /style:font-size-complex="18pt"/.test(xml));
     // 1.5pt double, 0.5pt solid, 4pt (0.141 cm) from the text.
     const para = (xml.match(/<style:paragraph-properties[^>]*border[^>]*>/g) ?? []).find((t) => /fo:border-top="1\.5\d*pt double #ff0000"/i.test(t)) ?? '';
     check('LO RTF: a paragraph keeps its rules and their padding', /fo:border-bottom="0\.5\d*pt solid #000000"/i.test(para)

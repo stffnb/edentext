@@ -229,7 +229,7 @@ describe('what a document holds at the formats\' edges', () => {
 
   it('writes RTF that LibreOffice reads a note mark of its own from, and no half surrogate', () => {
     const rtf = rtfDocument(doc, page, { title: 'T' });
-    expect(rtf).toMatch(/\{\\super \*\{\\footnote \*\\pard\\plain\\fs20 starred\}\}/);
+    expect(rtf).toMatch(/\{\\super \*\{\\footnote \*\\pard\\plain\\rtlch\\afs20\\ltrch\\fs20 starred\}\}/);
     expect(rtf).toMatch(/half\\u-3\?pair emoji\\u-10179\?\\u-8704\?ok/);
     // Read back (as LibreOffice and Word write it, too): the mark is the note's label, not text.
     const back = schema.nodeFromJSON(importRtf(utf8(rtf)).content);
@@ -308,8 +308,8 @@ describe('a document as its page shows it', () => {
 
   it('writes RTF with the named styles as LibreOffice and Word repeat them on each paragraph', () => {
     const rtf = rtfDocument(doc, page, { title: 'T' }, sheet);
-    expect(rtf).toMatch(/\\stylesheet\{\\s0[^;]*\\f\d+\\fs22 Normal;\}/);
-    expect(rtf).toMatch(/\{\\s10\\sbasedon0\\snext0\\qc[^;]*\\fs52\\cf\d+ Banner;\}/);
+    expect(rtf).toMatch(/\\stylesheet\{\\s0[^;]*\\f\d+\\rtlch\\afs22\\ltrch\\fs22 Normal;\}/);
+    expect(rtf).toMatch(/\{\\s10\\sbasedon0\\snext0\\qc[^;]*\\rtlch\\afs52\\ltrch\\fs52\\cf\d+ Banner;\}/);
     const back = schema.nodeFromJSON(importRtf(utf8(rtf)).content);
     const runs: Record<string, N> = {};
     back.descendants((n) => { if (n.isText) runs[n.text!] = { ...n.marks.find((m) => m.type.name === 'textStyle')?.attrs, bold: n.marks.some((m) => m.type.name === 'bold') }; return true; });

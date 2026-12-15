@@ -131,8 +131,8 @@ PDF goes on to its options with that name. The document is exported with every r
   in use (`\s10` on), each paragraph repeating its style's formatting as RTF readers expect,
   a character style's on its runs,
   paragraph alignment, indents, spacing, line spacing, tab stops, rules and their padding, page breaks, a block's font and size;
-  runs with bold, italic, underline kinds, strike, sub/superscript, highlight (`\chcbpat`),
-  font, size, colour, caps, spacing, hidden, raised, outline, shadow, relief; links (`HYPERLINK`, `\l` to a bookmark),
+  runs with bold, italic (with `\ab`/`\ai` under `\rtlch`, which right-to-left text reads), underline kinds, strike, sub/superscript, highlight (`\chcbpat`),
+  font, size (`\afs` under `\rtlch` too), colour, caps, spacing, hidden, raised, outline, shadow, relief; links (`HYPERLINK`, `\l` to a bookmark),
   bookmarks; lists in `\listtable` (a definition per top-level list, its levels from the
   nested lists, `\listtext` as fallback); tables with column widths, merged cells both ways,
   shading, a cell's own rules, header cells bold, repeated header rows (`\trhdr`); PNG/JPEG pictures as `\pict`, a

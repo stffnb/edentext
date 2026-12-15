@@ -71,6 +71,8 @@ function joinParts(parts: string[]): string {
 const BODY_FONT = 'Liberation Serif';
 const TWIPS_PER_CM = 1440 / 2.54;
 const twips = (cm: number) => Math.round(cm * TWIPS_PER_CM);
+// A size in points, for the text of every script: right-to-left text reads `\afs`.
+const fs = (pt: number) => `\\rtlch\\afs${Math.round(pt * 2)}\\ltrch\\fs${Math.round(pt * 2)}`;
 const isList = (n: PMNode) => n.type.name === 'bulletList' || n.type.name === 'orderedList';
 
 /** Text with RTF's three specials escaped and everything past ASCII as `\uN?`. */
@@ -223,9 +225,9 @@ class RtfWriter {
   textProps(t: TextProps): string {
     let out = '';
     if (t.fontFamily) out += `\\f${this.font(t.fontFamily)}`;
-    if (t.fontSizePt) out += `\\fs${Math.round(t.fontSizePt * 2)}`;
-    if (t.bold != null) out += t.bold ? '\\b' : '\\b0';
-    if (t.italic != null) out += t.italic ? '\\i' : '\\i0';
+    if (t.fontSizePt) out += `${fs(t.fontSizePt)}`;
+    if (t.bold != null) out += t.bold ? '\\rtlch\\ab\\ltrch\\b' : '\\rtlch\\ab0\\ltrch\\b0';
+    if (t.italic != null) out += t.italic ? '\\rtlch\\ai\\ltrch\\i' : '\\rtlch\\ai0\\ltrch\\i0';
     if (t.underline != null) out += t.underline ? '\\ul' : '\\ulnone';
     if (t.strike != null) out += t.strike ? '\\strike' : '\\strike0';
     if (hexColor(t.color)) out += `\\cf${this.color(hexColor(t.color)!)}`;
@@ -241,8 +243,8 @@ class RtfWriter {
       const a = m.attrs;
       switch (m.type.name) {
         case 'charStyle': if (this.sheet && a.name) out += this.textProps(resolveStyle(this.sheet, String(a.name), 'character').text); break;
-        case 'bold': out += '\\b'; break;
-        case 'italic': out += '\\i'; break;
+        case 'bold': out += '\\rtlch\\ab\\ltrch\\b'; break;
+        case 'italic': out += '\\rtlch\\ai\\ltrch\\i'; break;
         case 'underline':
           out += rtfUnderline(a);
           if (hexColor(a.lineColor)) out += `\\ulc${this.color(hexColor(a.lineColor)!)}`;
@@ -258,9 +260,9 @@ class RtfWriter {
         case 'textStyle': {
           if (typeof a.fontFamily === 'string' && a.fontFamily) out += `\\f${this.font(a.fontFamily)}`;
           const size = points(a.fontSize);
-          if (size) out += `\\fs${Math.round(size * 2)}`;
-          if (a.fontWeight === 'bold' || Number(a.fontWeight) >= 600) out += '\\b';
-          if (a.fontStyle === 'italic' || a.fontStyle === 'oblique') out += '\\i';
+          if (size) out += `${fs(size)}`;
+          if (a.fontWeight === 'bold' || Number(a.fontWeight) >= 600) out += '\\rtlch\\ab\\ltrch\\b';
+          if (a.fontStyle === 'italic' || a.fontStyle === 'oblique') out += '\\rtlch\\ai\\ltrch\\i';
           if (hexColor(a.color)) out += `\\cf${this.color(hexColor(a.color)!)}`;
           if (a.caps === 'uppercase') out += '\\caps';
           else if (a.caps === 'smallCaps') out += '\\scaps';
@@ -332,11 +334,11 @@ class RtfWriter {
     if (label) {
       // A mark of its own goes as LibreOffice writes it (probed): the mark, then in the same
       // group the note opening with it; a mark ahead of the group reads as text and a number.
-      const paras = blocks.map((b) => `\\pard\\plain\\fs20 ${this.inline(b)}`);
+      const paras = blocks.map((b) => `\\pard\\plain\\rtlch\\afs20\\ltrch\\fs20 ${this.inline(b)}`);
       return `{\\super ${mark}{\\footnote${kind} ${mark}${paras.join('\\par\n')}}}`;
     }
-    const paras = blocks.map((b, i) => `\\pard\\plain\\fs20 ${i ? '' : `{\\super ${mark}}`}${this.inline(b)}`);
-    return `{\\super ${mark}}{\\footnote${kind} ${(paras.length ? paras : [`\\pard\\plain\\fs20 {\\super ${mark}}`]).join('\\par\n')}}`;
+    const paras = blocks.map((b, i) => `\\pard\\plain\\rtlch\\afs20\\ltrch\\fs20 ${i ? '' : `{\\super ${mark}}`}${this.inline(b)}`);
+    return `{\\super ${mark}}{\\footnote${kind} ${(paras.length ? paras : [`\\pard\\plain\\rtlch\\afs20\\ltrch\\fs20 {\\super ${mark}}`]).join('\\par\n')}}`;
   }
 
   inlineLeaf(n: PMNode): string {
@@ -466,7 +468,7 @@ class RtfWriter {
     // The block's own font and size render its unmarked text: they open its runs.
     if (typeof a.fontFamily === 'string' && a.fontFamily) out += `\\f${this.font(a.fontFamily)}`;
     const size = points(a.fontSize);
-    if (size) out += `\\fs${Math.round(size * 2)}`;
+    if (size) out += `${fs(size)}`;
     return out;
   }
 
@@ -495,7 +497,7 @@ class RtfWriter {
   private headingProps(level: number, name: string | null): string {
     if (name && this.sheet?.paragraph[name]) return this.styleProps(name);
     const h = HEADING_STYLE_OVERRIDES[level - 1];
-    return `\\keepn\\sb240\\sa120\\f1\\fs${Math.round(parseFloat(h.fontSize) * 2)}\\b${h.italic ? '\\i' : ''}`;
+    return `\\keepn\\sb240\\sa120\\f1${fs(parseFloat(h.fontSize))}\\rtlch\\ab\\ltrch\\b${h.italic ? '\\rtlch\\ai\\ltrch\\i' : ''}`;
   }
 
   paragraph(n: PMNode, lead = '', extra = ''): string {
