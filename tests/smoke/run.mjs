@@ -379,6 +379,9 @@ try {
     '/': ['text/html', () => hostPage],
     '/below': ['text/html', () => `<!doctype html><div style="height:4000px"></div><iframe src="http://localhost:${PORT}/?embed=1" style="width:1200px;height:800px;border:0"></iframe>`],
     '/small': ['text/html', () => `<!doctype html><iframe src="http://localhost:${PORT}/?embed=1" style="width:120px;height:100px;border:0"></iframe>`],
+    '/narrow': ['text/html', () => `<!doctype html><div id="c" style="width:500px;height:700px"></div>
+      <script type="module">import { EdenTextFrame } from '/embed.js'; window.ed = new EdenTextFrame(document.getElementById('c'), { url: 'http://localhost:${PORT}/', loading: 'eager', ruler: true });
+      ed.ready.then(() => { window.isReady = true; });</script>`],
     '/below-helper': ['text/html', () => `<!doctype html><div style="height:4000px"></div><div id="c" style="width:1200px;height:800px"></div>
       <script type="module">import { EdenTextFrame } from '/embed.js'; new EdenTextFrame(document.getElementById('c'), { url: 'http://localhost:${PORT}/' });</script>`],
   };
@@ -488,6 +491,18 @@ try {
   const storedAfter = await frame.evaluate(() => [localStorage.getItem('edentext-doc'), sessionStorage.getItem('edentext-tab-doc')]);
   check(JSON.stringify(storedAfter) === JSON.stringify(storedBefore), 'embed: the document is not kept in browser storage');
   await host.close();
+  // A frame no wider than a phone has no ruler by default; the host's ruler: true wins, unstored.
+  const narrow = await browser.newPage({ viewport: { width: 800, height: 800 }, locale: 'en-US', serviceWorkers: 'block' });
+  collectErrors(narrow, pageErrors, '[embed narrow] ');
+  await narrow.route('**/embed.config.json', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ origins }) }));
+  await narrow.addInitScript((port) => { if (location.port === String(port)) localStorage.removeItem('edentext-ruler'); }, PORT);
+  await narrow.goto(`http://127.0.0.1:${PORT + 1}/narrow`);
+  await narrow.waitForFunction(() => window.isReady, null, { timeout: 30_000 });
+  const narrowFrame = narrow.frames().find((f) => f.url().includes('embed=1'));
+  await narrowFrame.waitForSelector('.ruler', { timeout: 5_000 }).catch(() => {});
+  const narrowRuler = await narrowFrame.evaluate(() => [innerWidth <= 600, !!document.querySelector('.ruler'), localStorage.getItem('edentext-ruler')].join());
+  check(narrowRuler === 'true,true,false', `embed: ruler: true shows the ruler in a frame of 600 px or less without storing it (${narrowRuler})`);
+  await narrow.close();
 
   // The start screen (index.html, utils/splash.ts): never in an automated run's way; a
   // visitor sees it 1.4 s from the first paint, no input reaches the editor behind it, the

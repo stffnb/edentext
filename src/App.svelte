@@ -676,10 +676,13 @@
     return n ? `${sanitizeNameForFile(n)}.docx` : deriveFilename(json).replace(/\.odt$/, '.docx');
   }
 
-  // A chrome the embedding host picked is not the reader's own choice to keep.
+  // A chrome the embedding host picked is not the reader's own choice to keep; once the
+  // reader switches it, it is theirs.
   let hostChrome: ChromeMode | null = null;
   $effect(() => {
-    if (chromeMode !== hostChrome) saveChromeMode(chromeMode);
+    if (chromeMode === hostChrome) return;
+    hostChrome = null;
+    saveChromeMode(chromeMode);
   });
 
   $effect(() => {
@@ -694,7 +697,7 @@
     savePageLabels(showPageLabels);
   });
 
-  // Likewise a ruler the host switched on or off; once the reader toggles it, it is theirs.
+  // Likewise a ruler the host switched on or off.
   let hostRuler: boolean | null = null;
   $effect(() => {
     if (showRuler === hostRuler) return;

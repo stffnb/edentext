@@ -31,11 +31,12 @@ for (const t of ['dirty', 'saveRequest', 'warning']) ed.on(t, (m) => events.push
 ed.ready.then(() => { window.isReady = true; }, (e) => { window.readyError = e.message; });
 </script>`;
 writeFileSync(join(project, 'index.html'), page(`import { EdenTextFrame } from '@edentext/embed';
-window.ed = new EdenTextFrame(document.getElementById('c'), { url: new URLSearchParams(location.search).get('url') ?? undefined, user: 'Host' });`));
+window.ed = new EdenTextFrame(document.getElementById('c'), { url: new URLSearchParams(location.search).get('url') ?? undefined, user: 'Host', ruler: false });`));
 // The element and the wrapper behind the helper's interface, so one check list drives all three.
 writeFileSync(join(project, 'element.html'), page(`import '@edentext/embed/element';
 const el = document.createElement('eden-text');
 el.setAttribute('user', 'Host');
+el.setAttribute('ruler', 'false');
 el.style.height = '100%';
 document.getElementById('c').append(el);
 window.ed = { get ready() { return el.ready; }, load: (...a) => el.load(...a), export: (f) => el.export(f), markSaved: () => el.markSaved(),
@@ -46,7 +47,7 @@ import { EdenText } from '@edentext/embed/react';
 const ref = createRef();
 const handlers = new Map();
 const emit = (t, m) => handlers.get(t)?.(m);
-createRoot(document.getElementById('c')).render(createElement(StrictMode, null, createElement(EdenText, { ref, user: 'Host',
+createRoot(document.getElementById('c')).render(createElement(StrictMode, null, createElement(EdenText, { ref, user: 'Host', ruler: false,
   onDirty: (dirty) => emit('dirty', { type: 'dirty', dirty }), onSaveRequest: () => emit('saveRequest', { type: 'saveRequest' }),
   onWarning: (warnings) => emit('warning', { type: 'warning', warnings }), onReady: () => emit('ready') })));
 const ready = new Promise((r) => handlers.set('ready', r));
@@ -107,6 +108,7 @@ try {
     const frame = host.frames().find((f) => f.url().includes('/edentext/?embed=1'));
     check(!!frame && await host.evaluate(() => window.isReady), `${which}: the editor boots under /edentext/ and takes init`);
     check(await frame.isVisible('.powered-by'), `${which}: "Powered by EdenText" shows`);
+    check(!await frame.evaluate(() => !!document.querySelector('.ruler, .vruler')), `${which}: the ruler option hides both rulers`);
     check(await host.evaluate(async () => ed.load(await (await fetch('/table.odt')).blob(), 'table.odt')), `${which}: load answers ok`);
     await frame.waitForFunction(() => document.querySelector('.tiptap table td')?.textContent.trim(), null, { timeout: 30_000 });
     await frame.click('.tiptap p');
