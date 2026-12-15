@@ -737,6 +737,28 @@ export function placePageFrames(view: EditorView, grid: PageGrid): void {
 
 const PLACED = '[data-page-y], [data-column-y]';
 
+// A run-through frame's margins count from its static place in the line, which an edit of
+// its block moves (an alignment, text before it), so the top-level blocks an update changed
+// have theirs placed again before the frame is painted, not at the next pass.
+export function placeEditedFrames(view: EditorView, before: PMNode): void {
+  const a = before, b = view.state.doc;
+  if (a === b) return;
+  let start = 0, endA = a.childCount, endB = b.childCount;
+  while (start < endA && start < endB && a.child(start) === b.child(start)) start++;
+  while (endA > start && endB > start && a.child(endA - 1) === b.child(endB - 1)) { endA--; endB--; }
+  if (start === endB) return;
+  const frames: [EditorView, HTMLElement][] = [];
+  let pos = 0;
+  for (let i = 0; i < endB; i++) {
+    if (i >= start) {
+      const dom = view.nodeDOM(pos);
+      if (dom instanceof HTMLElement) for (const el of Array.from(dom.querySelectorAll<HTMLElement>(PLACED))) frames.push([view, el]);
+    }
+    pos += b.child(i).nodeSize;
+  }
+  if (frames.length) placeFrames(frames);
+}
+
 // A zone has no pagination pass: its frames are placed again after an edit and after its
 // tabs are laid out, both of which move the anchors they are measured from. `root` is the
 // zone's editor element, a shown zone's being a copy no view owns.
@@ -3520,6 +3542,7 @@ export const PageBreaks = Extension.create({
             // The scroll ran before the pass this sets going moves the caret (a note, a break).
             if (before?.shown !== after?.shown) revealCaretAfterLayout(editorView, () => isPaginating(editorView));
             if (isEditTr || isRemote) passesSinceInput = 0;
+            placeEditedFrames(editorView, prevState.doc);
             if (!isUpdating && (prevState.doc !== editorView.state.doc || forced || answered)) {
               convergePasses = 0; // fresh convergence budget per external change
               // Layout-only writes and answers (the TOC's page numbers, its breaks) answer the last

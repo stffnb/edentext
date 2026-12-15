@@ -317,4 +317,36 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
     check(blank === '4:OneTwo 3p' && joined === '3:OneTwo 3p' && unbroken === '3:OneTwo 2p' && back,
       `a blank page adds two pages; Backspace into a break's empty block keeps the break, at the blank page takes it alone (${blank}, ${joined}, ${unbroken}; back ${back})`);
   }
+
+  // A run-through frame keeps its place through its paragraph's alignment, the ribbon's
+  // buttons and their undo and redo: sampled every frame, it never strays from it.
+  {
+    const frames = [{ type: 'image', attrs: { src: PNG, width: 120, height: 90, alt: 'behind', wrap: 'through', inFront: false } },
+      { type: 'textBox', attrs: { width: 140, height: 80, alt: 'front', wrap: 'through', inFront: true, wrapOffset: 9, wrapOffsetY: 0.5, wrapFromPage: true }, content: [para('box')] }];
+    await load({ type: 'doc', content: [para('Lorem ipsum dolor sit amet '.repeat(6)), { type: 'paragraph', content: [...frames, { type: 'text', text: 'Anchor' }] }, para('After')] });
+    await ed(`ed.chain().focus().setTextSelection(ed.state.doc.child(0).nodeSize + ed.state.doc.child(1).nodeSize - 1).run()`);
+    const where = () => page.evaluate(() => Array.from(document.querySelectorAll('.tiptap .image-node, .tiptap .textbox-node'),
+      (el) => { const r = el.getBoundingClientRect(); return [r.left, r.top]; }));
+    const home = await where();
+    const strays = [];
+    for (const step of ['right', 'center', 'undo', 'redo', 'justify', 'left']) {
+      await page.evaluate(() => {
+        const out = window.__frameTrail = [], t0 = performance.now();
+        const tick = () => {
+          out.push(Array.from(document.querySelectorAll('.tiptap .image-node, .tiptap .textbox-node'), (el) => { const r = el.getBoundingClientRect(); return [r.left, r.top]; }));
+          if (performance.now() - t0 < 700) requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
+      if (step === 'undo') await page.keyboard.press(`${MOD}+z`);
+      else if (step === 'redo') await page.keyboard.press(`${MOD}+Shift+z`);
+      else await page.locator(`[data-cmd="align-${step}"]`).first().click();
+      await quiet(800);
+      const trail = await page.evaluate(() => window.__frameTrail);
+      const off = Math.max(...trail.flatMap((at) => at.flatMap((p, i) => [Math.abs(p[0] - home[i][0]), Math.abs(p[1] - home[i][1])])));
+      if (!(off <= 1.5) || trail.length < 10) strays.push(`${step} ${Math.round(off)}px over ${trail.length} frames`);
+    }
+    check(home.length === 2 && !strays.length,
+      `a picture behind and a box in front stay put through the anchor's alignment, its undo and redo (${strays.join('; ') || 'none strayed'})`);
+  }
 }
