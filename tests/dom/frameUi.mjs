@@ -368,21 +368,32 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
     await page.reload({ waitUntil: 'load' });
     await page.waitForSelector('.tiptap');
     await quiet(1000);
-    // A header on three pages, its frames realigned and undone in the open zone.
+    // A header on three pages, its frames realigned and undone in the open zone: page 2's,
+    // the body scrolled down to it and the caret on page 1.
     await load({ type: 'doc', content: Array.from({ length: 30 }, (_, i) => para(`Body ${i} `.repeat(40))) });
-    const zone = page.locator('.hf-zone.hf-header').first();
+    await ed('ed.commands.setTextSelection(3)');
+    const scroller = '.tiptap-host .tiptap';
+    const scrolled = () => page.evaluate((s) => Math.round(document.querySelector(s).closest('.editor').scrollTop), scroller);
+    await page.evaluate((s) => {
+      const sc = document.querySelector(s).closest('.editor');
+      const zone = [...document.querySelectorAll('.hf-zone.hf-header')].filter((z) => !z.closest('.hf-measure'))[1];
+      zone.setAttribute('data-probe', '');
+      sc.scrollTop += zone.getBoundingClientRect().top - sc.getBoundingClientRect().top - 150;
+    }, scroller);
+    await quiet(500);
+    const zone = page.locator('.hf-zone[data-probe]');
     await zone.dblclick({ timeout: 5000 }).catch(() => zone.dispatchEvent('dblclick'));
     await page.waitForSelector('.hf-active .tiptap', { timeout: 5000 });
     await page.evaluate((doc) => document.querySelector('.hf-active .tiptap').editor.chain().setMeta('addToHistory', false).setContent(doc).focus().setTextSelection(3).run(),
       { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Head ' }, ...frames, { type: 'text', text: 'Anchor' }] }] });
     await quiet(1000);
-    const scrolled = () => page.evaluate(() => document.querySelector('.editor').scrollTop);
     const top = await scrolled();
     const zones = await sample('header', ['right', 'center', 'undo', 'redo', 'left'], ribbon);
     const kept = await scrolled();
     await page.locator('.hf-bar-done').click();
     await quiet(500);
-    check(body === 2 && panes === 4 && zones >= 6 && !strays.length && kept === top,
-      `a picture behind and a box in front stay put through the anchor's alignment, its undo and redo, in both panes and in a header's shown copies (${body}/${panes}/${zones} frames; ${strays.join('; ') || 'none strayed'}); the header's undo keeps the body's scroll (${top} → ${kept})`);
+    check(body === 2 && panes === 4 && zones >= 6 && !strays.length,
+      `a picture behind and a box in front stay put through the anchor's alignment, its undo and redo, in both panes and in a header's shown copies (${body}/${panes}/${zones} frames; ${strays.join('; ') || 'none strayed'})`);
+    check(top > 300 && Math.abs(kept - top) <= 1, `the undo in a header pages below the caret keeps the body's scroll (${top} → ${kept})`);
   }
 }
