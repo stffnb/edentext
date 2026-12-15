@@ -1,7 +1,7 @@
 import { Extension } from '@tiptap/core';
 import { Plugin } from '@tiptap/pm/state';
 import type { Node as PmNode } from '@tiptap/pm/model';
-import type { Mapping } from '@tiptap/pm/transform';
+import type { Mapping, StepMap } from '@tiptap/pm/transform';
 import type { EditorView } from '@tiptap/pm/view';
 import { coordsAt, stickyCover } from './overlay';
 
@@ -111,6 +111,13 @@ function mapInside(pos: number, mapping: Mapping): number {
   return pos;
 }
 
+// Every block replaced is a new document, unless its text stayed (the document put into columns).
+function newDoc(map: StepMap, before: PmNode, after: PmNode): boolean {
+  let whole = false;
+  map.forEach((from, to) => { if (from === 0 && to === before.content.size) whole = true; });
+  return whole && before.textContent !== after.textContent;
+}
+
 /** Holds the reader's place across a change that moves the text without a transaction (the ruler). */
 export function holdScrollAnchor(view: EditorView | null | undefined): void {
   const t = view && trackers.get(view);
@@ -132,6 +139,9 @@ export const ScrollAnchor = Extension.create({
               const a = t.anchor;
               if (!a || a.doc !== tr.before) continue;
               if (!tr.docChanged) { if (!tr.selectionSet) t.dirty = true; continue; }
+              // A new document (every block replaced, other text) keeps none of the text being read:
+              // the scroll stays and the place is taken anew, never held on what now stands there.
+              if (tr.steps.some((s, i) => newDoc(s.getMap(), tr.docs[i], tr.docs[i + 1] ?? tr.doc))) { t.anchor = null; t.dirty = true; continue; }
               let first = Infinity;
               tr.mapping.maps.forEach((map, i) => map.forEach((_s, _e, from) => {
                 first = Math.min(first, tr.mapping.slice(i + 1).map(from, -1));
