@@ -108,7 +108,8 @@ edits, and its undo/redo run on the body's stack. `App.svelte` registers each st
 undo lands pending changes first (`flushPending`). A store set in the same task as a text change
 (a renamed style and its retagged paragraphs) joins that change's step through the extension's
 `appendTransaction`. An undo writes the value back without scrolling the body when its text and
-caret stay (`pmUndo`). A table style's repaint follows the sheet outside the history. Document
+caret stay (`pmUndo`, the Yjs backend alike); from the chrome (key or button, `historySteps`) it
+gives the focus back in place then (`focusInPlace`: WebKit reveals the caret on focus otherwise). A table style's repaint follows the sheet outside the history. Document
 properties, the recording switch and embedded fonts stay out, as in both. A shared session swaps the stack for Yjs's (`editor/undo.ts`, `collab.md`).
 
 A frame anchored in a zone never moves its text (probed): it runs through (`runInZone`), one without an x of its own where its wrap would put it in the body (an edge of the zone or its middle), however its paragraph is aligned, and above its paragraph where its y is negative (both importers keep that in a zone); frames are placed again after an edit and after a shown zone's tabs are laid out (`placeZoneFrames`); a footer

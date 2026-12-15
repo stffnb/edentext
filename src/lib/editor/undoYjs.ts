@@ -402,7 +402,12 @@ export function attachYjsUndo(
       // The manager dispatches its own transaction; the command's own must not follow.
       tr?.setMeta('preventDispatch', true);
       if (!stack.length) return false;
+      const { doc, selection } = editor.state;
       um[dir]();
+      // As the history does, a step that moved the body's text or caret shows it, also out
+      // of view, where y-tiptap scrolls only to a caret already shown; one restoring only a
+      // side store (a header, the page setup) leaves the page where it is.
+      if (editor.state.doc !== doc || !editor.state.selection.eq(selection)) editor.view.dispatch(editor.state.tr.scrollIntoView());
       return true;
     },
     depths: () => ({ undo: um.undoStack.length, redo: um.redoStack.length }),

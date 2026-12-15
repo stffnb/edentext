@@ -272,6 +272,73 @@ try {
   await verify(async () => [await frames(a), await frames(b), await margin(a), await margin(b)], ([fa, fb, wa, wb]) => shared === JSON.stringify(framed) && fa === shared && fb === shared && wa === wb,
     ([, fb, wa, wb]) => `a layout field missing from the shared state keeps its value (${fb}; margins ${wa} | ${wb})`);
 
+  // Undo and redo leave the page where it is when they put back only a side store (a header
+  // typed in pages below A's caret, B typing meanwhile; the page setup from the ribbon), and
+  // show an undone body edit out of view, as the history does.
+  const lorem = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. ';
+  await a.evaluate((l) => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent({ type: 'doc', content:
+    Array.from({ length: 40 }, (_, i) => ({ type: 'paragraph', content: [{ type: 'text', text: `P${i} ${l.repeat(3)}` }] })) }), lorem);
+  await pause();
+  const caretTo = (page, pos) => page.evaluate((pos) => { const ed = document.querySelector('.tiptap-host .tiptap').editor; ed.commands.focus(); ed.commands.setTextSelection(pos); }, pos);
+  // Scrolls A to the third page's header, 200 px below the top; reads where A stands.
+  const away = () => a.evaluate(() => {
+    const sc = document.querySelector('.tiptap-host .tiptap').closest('.editor');
+    sc.scrollTop += document.querySelectorAll('.hf-zone.hf-header')[2].getBoundingClientRect().top - sc.getBoundingClientRect().top - 200;
+  });
+  const spot = () => a.evaluate(() => ({
+    top: Math.round(document.querySelector('.tiptap-host .tiptap').closest('.editor').scrollTop),
+    zone: document.querySelector('.hf-active')?.textContent ?? null,
+  }));
+  const stays = (s, t) => Math.abs(s.top - t.top) < 5;
+  await a.bringToFront();
+  await caretTo(a, 3);
+  await away();
+  await a.waitForTimeout(300);
+  await a.locator('.hf-zone.hf-header').nth(2).dblclick();
+  await a.waitForSelector('.hf-active .tiptap');
+  await a.keyboard.type('Far');
+  await a.waitForTimeout(800);
+  await pause();
+  await b.bringToFront();
+  await caretTo(b, 5);
+  await b.keyboard.type('bb');
+  await pause();
+  await a.bringToFront();
+  const at = await spot();
+  await a.keyboard.press(`${MOD}+z`);
+  await pause();
+  const undone = await spot();
+  await a.keyboard.press(`${MOD}+Shift+z`);
+  await pause();
+  const redone = await spot();
+  const hb = await settled(() => view(b), (v) => v.header === 'Far');
+  check(at.zone === 'Far' && undone.zone === '' && redone.zone === 'Far' && stays(undone, at) && stays(redone, at) && hb.text.includes('bb'),
+    `undo and redo in a header far below the caret keep the page and the zone open (${json([at, undone, redone])}, B: ${hb.header})`);
+  await a.keyboard.press('Escape');
+  await caretTo(a, 3);
+  await away();
+  await pick(a, 'margins', 'margins-narrow');
+  await a.waitForTimeout(800);
+  await away();
+  await a.waitForTimeout(300);
+  const before = await spot();
+  // The focus is on the ribbon: the key reaches the body through the window's handler.
+  await a.keyboard.press(`${MOD}+z`);
+  await pause();
+  const back = await spot();
+  check(back.top > before.top - 400, `undoing the page setup from the ribbon leaves the page near where it was (${before.top} → ${back.top})`);
+  await caretTo(a, 3);
+  await a.keyboard.type('xx');
+  // After the pass the typing set going, which shows the caret again.
+  await a.waitForTimeout(1200);
+  await away();
+  await a.waitForTimeout(300);
+  const typed = await spot();
+  await a.keyboard.press(`${MOD}+z`);
+  await pause();
+  const shown = await spot();
+  check(shown.top < typed.top - 1000, `undoing typing out of view goes to it (${typed.top} → ${shown.top})`);
+
   check(!pageErrors.length, `no uncaught page errors ${pageErrors.join(' | ')}`);
 } catch (e) {
   check(false, `collab undo run threw: ${e}`);

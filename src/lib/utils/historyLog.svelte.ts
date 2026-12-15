@@ -6,6 +6,7 @@ import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { ReplaceStep, ReplaceAroundStep, AddMarkStep, RemoveMarkStep, AttrStep } from '@tiptap/pm/transform';
 import { StateStep, resetStateHistory, flushPending } from '../editor/extensions/stateHistory';
 import { undoBackend, isUndoRedo } from '../editor/undo';
+import { focusInPlace } from '../editor/extensions/overlay';
 
 export interface HistoryEntry {
   label: string;
@@ -79,18 +80,18 @@ export function recordTransaction(state: EditorState, tr: Transaction): void {
 }
 
 // Jump multiple steps by looping the single-step commands — each dispatch fires
-// onTransaction, so the log moves one entry per step and stays in sync.
-export function undoSteps(editor: Editor, n: number): void {
+// onTransaction, so the log moves one entry per step and stays in sync. Run from the chrome,
+// the editor takes the focus back and shows its caret only where the steps moved text or caret.
+export function historySteps(editor: Editor, dir: 'undo' | 'redo', n = 1): void {
   flushPending();
-  for (let i = 0; i < n; i++) editor.commands.undo();
-  editor.commands.focus();
+  const { doc, selection } = editor.state;
+  for (let i = 0; i < n; i++) editor.commands[dir]();
+  if (editor.state.doc !== doc || !editor.state.selection.eq(selection)) editor.commands.focus();
+  else focusInPlace(editor.view);
 }
 
-export function redoSteps(editor: Editor, n: number): void {
-  flushPending();
-  for (let i = 0; i < n; i++) editor.commands.redo();
-  editor.commands.focus();
-}
+export const undoSteps = (editor: Editor, n: number): void => historySteps(editor, 'undo', n);
+export const redoSteps = (editor: Editor, n: number): void => historySteps(editor, 'redo', n);
 
 // --- Best-effort transaction labelling (Word/LibreOffice style) -------------------------
 

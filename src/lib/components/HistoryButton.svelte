@@ -1,8 +1,7 @@
 <script lang="ts">
   import { popover } from './ribbon/menu.svelte';
   import type { Editor } from '@tiptap/core';
-  import { historyLog, undoSteps, redoSteps } from '../utils/historyLog.svelte';
-  import { flushPending } from '../editor/extensions/stateHistory';
+  import { historyLog, historySteps, undoSteps, redoSteps } from '../utils/historyLog.svelte';
   import { t } from '../i18n/i18n.svelte';
   import { withShortcut } from '../i18n/shortcut';
 
@@ -32,9 +31,7 @@
 
   function runSingle() {
     if (!editor) return;
-    flushPending();
-    if (direction === 'undo') editor.chain().focus().undo().run();
-    else editor.chain().focus().redo().run();
+    historySteps(editor, direction);
   }
 
   // Display index i (0 = most recent) ⇒ jump i+1 real steps.

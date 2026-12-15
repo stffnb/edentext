@@ -44,7 +44,7 @@
   import { CHUNK_FAILURE, reportLoadFailure } from './lib/utils/loadFailure';
   import { splashShown } from './lib/utils/splash';
   import { afterFonts } from './lib/utils/warmUp';
-  import { resetHistoryLog } from './lib/utils/historyLog.svelte';
+  import { historySteps, resetHistoryLog } from './lib/utils/historyLog.svelte';
   import { undoBackend } from './lib/editor/undo';
   import { countText, type TextStats } from './lib/utils/wordCount';
   import { ensureUserName, shownStats, toggleRecordChanges } from './lib/components/reviewItems';
@@ -2883,8 +2883,7 @@
       const history = chromeHistoryKey(e, e.target instanceof Element ? e.target as HTMLElement : null);
       if (history && activeEditor && !document.querySelector('dialog[open]')) {
         e.preventDefault();
-        const chain = (activeEditor as Editor).chain().focus();
-        (history === 'undo' ? chain.undo() : chain.redo()).run();
+        historySteps(activeEditor as Editor, history);
         return;
       }
       // Drafting needs the body editor; without the assistant the key is the browser's.
