@@ -694,7 +694,11 @@
     savePageLabels(showPageLabels);
   });
 
+  // Likewise a ruler the host switched on or off; once the reader toggles it, it is theirs.
+  let hostRuler: boolean | null = null;
   $effect(() => {
+    if (showRuler === hostRuler) return;
+    hostRuler = null;
     saveRuler(showRuler);
   });
 
@@ -2432,6 +2436,7 @@
     if (typeof s.locale === 'string' && isLocale(s.locale)) setLocale(s.locale, false);
     if (s.theme === 'light' || s.theme === 'dark' || s.theme === 'allBlack' || s.theme === 'auto') selectTheme(s.theme, false);
     if (s.chrome === 'ribbon' || s.chrome === 'modern') chromeMode = hostChrome = s.chrome;
+    if (typeof s.ruler === 'boolean') showRuler = hostRuler = s.ruler;
     if (typeof s.accent === 'string') {
       const accent: Accent | null = (ACCENTS as readonly string[]).includes(s.accent) ? (s.accent as Accent) : parseAccentHex(s.accent);
       if (accent) applyAccent(accent);

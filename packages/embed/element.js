@@ -4,10 +4,10 @@
 import { EdenTextFrame } from './index.js';
 
 // templates takes an object, so it goes through configure().
-const SETTINGS = ['user', 'locale', 'theme', 'chrome', 'name', 'accent', 'ai', 'dictation'];
+const SETTINGS = ['user', 'locale', 'theme', 'chrome', 'ruler', 'name', 'accent', 'ai', 'dictation'];
 const EVENTS = ['dirty', 'saveRequest', 'warning', 'template'];
 
-const value = (name, raw) => (name === 'ai' || name === 'dictation' ? raw !== 'false' : raw);
+const value = (name, raw) => (name === 'ai' || name === 'dictation' || name === 'ruler' ? raw !== 'false' : raw);
 
 // Module evaluation must not fail where there is no DOM (server-side rendering).
 const Base = globalThis.HTMLElement ?? class {};

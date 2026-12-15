@@ -367,7 +367,7 @@ try {
     <script type="module">
       import { EdenTextFrame } from '/embed.js';
       window.events = [];
-      window.ed = new EdenTextFrame(document.getElementById('c'), { url: 'http://localhost:${PORT}/', user: 'Host', locale: 'en', accent: 'teal', ai: false });
+      window.ed = new EdenTextFrame(document.getElementById('c'), { url: 'http://localhost:${PORT}/', user: 'Host', locale: 'en', accent: 'teal', ai: false, ruler: false });
       for (const t of ['dirty', 'saveRequest', 'warning', 'template']) ed.on(t, (m) => events.push(m));
       ed.ready.then(() => { window.isReady = true; }, (e) => { window.readyError = e.message; });
     </script>`;
@@ -402,6 +402,22 @@ try {
   check(await frame.isVisible('.powered-by'), 'embed: "Powered by EdenText" shows in the status bar');
   const look = await frame.evaluate(() => [document.documentElement.dataset.accent, !!document.querySelector('[data-cmd="aiPane"]')]);
   check(look.join() === 'teal,false', `embed: init sets the accent and switches the assistant off (${look})`);
+  // The host's ruler setting holds for the page and is not stored; the reader's own toggle still is.
+  const rulers = () => frame.evaluate(() => [!!document.querySelector('.ruler'), !!document.querySelector('.vruler'), localStorage.getItem('edentext-ruler')].join());
+  const rulerOff = await rulers();
+  await host.evaluate(() => ed.configure({ ruler: true }));
+  await frame.waitForSelector('.vruler', { timeout: 5_000 }).catch(() => {});
+  const rulerOn = await rulers();
+  await frame.click('#ribbon-tab-view');
+  await frame.click('.ribbon [data-cmd="ruler"]');
+  await frame.waitForFunction(() => !document.querySelector('.vruler'), null, { timeout: 5_000 }).catch(() => {});
+  const rulerToggled = await rulers();
+  await frame.click('.ribbon [data-cmd="ruler"]');
+  await frame.waitForSelector('.vruler', { timeout: 5_000 }).catch(() => {});
+  const rulerBack = await rulers();
+  await frame.click('#ribbon-tab-home');
+  check(/^false,false,(true|null)$/.test(rulerOff) && rulerOn === rulerOff.replace('false,false', 'true,true') && rulerToggled === 'false,false,false' && rulerBack === 'true,true,true',
+    `embed: the host's ruler option shows and hides both rulers unstored, and the reader's View toggle is stored (${rulerOff}; ${rulerOn}; ${rulerToggled}; ${rulerBack})`);
   await frame.click('.ribbon-tab-file');
   const fileMenu = await frame.evaluate(() => ['open', 'newDocument', 'saveAs', 'newFromTemplate', 'save']
     .map((c) => !!document.querySelector(`.ribbon [data-cmd="${c}"]`)));

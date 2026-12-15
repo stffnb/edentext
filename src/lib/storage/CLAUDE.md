@@ -73,7 +73,7 @@ writes its own marker, so no two tabs race over one key.
 - **Chrome:** `edentext-chrome` — `'modern' | 'ribbon'` ('classic' read as the modern island's legacy stored name); absent = ribbon.
 - **Ribbon collapsed:** `edentext-ribbon-collapsed` — boolean string; absent = expanded.
 - **Formatting marks:** `edentext-formatting-marks` — boolean string.
-- **Ruler:** `edentext-ruler` — boolean string; absent = on, off at ≤600px width.
+- **Ruler:** `edentext-ruler` — boolean string; absent = on, off at ≤600px width. An embedding host's `ruler` overrides it unstored.
 - **Page labels:** `edentext-page-labels` — boolean string; absent = on. The sheet number beside each page's bottom right corner (`PageLabelLayer.svelte`, Settings ▸ View); a view, never exported or printed.
 - **Split view:** `edentext-split` — boolean string; absent = off. The divider's position is not kept, as neither word processor restores one. **View mode:** `edentext-view-mode` — `'print' | 'web' | 'draft' | 'outline'`; absent = print. **Focus dimming:** `edentext-focus-dim` — boolean string; focus mode itself is not kept (`docs/architecture/views.md`).
 - **Pages side by side:** `edentext-page-columns` — how many, 1–`MAX_PAGE_COLUMNS`; absent = 1. Only one pane layout at a time, so turning this on ends the split.

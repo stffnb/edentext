@@ -65,6 +65,8 @@ export interface EdenTextSettings {
   locale?: string;
   theme?: 'light' | 'dark' | 'allBlack' | 'auto';
   chrome?: 'ribbon' | 'modern';
+  /** false hides the horizontal and vertical ruler, true shows them; the reader can still toggle them. */
+  ruler?: boolean;
   /** The host's file name for the document; not an edit. */
   name?: string;
   /** 'slate' | 'blue' | 'teal' | 'green' | 'violet' | 'berry' | 'graphite', or a '#rrggbb' colour. */

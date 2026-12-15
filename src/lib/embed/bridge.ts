@@ -12,6 +12,7 @@ export interface EmbedSettings {
   locale?: string;
   theme?: string;
   chrome?: string;
+  ruler?: boolean;
   name?: string;
   accent?: string;
   ai?: boolean | HostAi;

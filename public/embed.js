@@ -17,7 +17,7 @@ export class EdenTextFrame {
 
   /**
    * @param {HTMLElement} container where the iframe goes
-   * @param {{ url?: string, loading?: 'lazy' | 'eager', user?: string, locale?: string, theme?: string, chrome?: string, name?: string, accent?: string, ai?: boolean | object, dictation?: boolean | object, grammar?: object, templates?: boolean | object }} [options]
+   * @param {{ url?: string, loading?: 'lazy' | 'eager', user?: string, locale?: string, theme?: string, chrome?: string, ruler?: boolean, name?: string, accent?: string, ai?: boolean | object, dictation?: boolean | object, grammar?: object, templates?: boolean | object }} [options]
    *   `url`: the EdenText instance, by default the one serving this file. `loading`: 'lazy'
    *   (default) loads the editor once the iframe nears the viewport, 'eager' at once. Types: embed.d.ts.
    */
@@ -75,7 +75,7 @@ export class EdenTextFrame {
 
   /**
    * Change user, locale, theme ('light'|'dark'|'allBlack'|'auto'), chrome ('ribbon'|'modern'),
-   * name, accent (a preset name or '#rrggbb') ai or dictation (false hides it, an object presets its server),
+   * ruler (false hides both rulers), name, accent (a preset name or '#rrggbb') ai or dictation (false hides it, an object presets its server),
    * grammar (an object presets its LanguageTool server), templates (an object with items or
    * builtIn: true offers New from Template).
    */

@@ -33,7 +33,7 @@ name and meaning. A change that breaks this raises the protocol number in `ready
 
 | Host → editor | Fields | Reply (`response`, same `id`) |
 |---|---|---|
-| `init` | `user?`, `locale?`, `theme?`, `chrome?`, `name?`, `accent?`, `ai?`, `dictation?`, `grammar?`, `templates?` | `ok` |
+| `init` | `user?`, `locale?`, `theme?`, `chrome?`, `ruler?`, `name?`, `accent?`, `ai?`, `dictation?`, `grammar?`, `templates?` | `ok` |
 | `configure` | the same, at any later time | `ok` |
 | `load` | `bytes` (ArrayBuffer), `name` | `ok: false` if the reader backed out (password) |
 | `new` | `name?` | `ok` |
@@ -51,7 +51,7 @@ A failure is answered with `error: message`.
   `markSaved` once it has stored the file, so `dirty` follows what the host holds.
 - **`name`** in `init`/`configure` is the host's file name. It does not count as an edit.
 - **`accent`** is one of the presets in Settings ▸ General (`ACCENTS` in
-  `storage/theme.ts`) or a `#rrggbb` colour. Like `user`, `locale`, `theme` and `chrome`
+  `storage/theme.ts`) or a `#rrggbb` colour. Like `user`, `locale`, `theme`, `chrome` and `ruler`
   it holds for the page and is not stored, so the host sends it with every `init`.
 - **`ai: false`** switches the assistant off above the user's own setting: every AI
   surface, the context menu's AI submenu and the Settings ▸ AI section go (`setEmbedHostConfig`, `storage/hostConfig.svelte.ts`). It is
@@ -107,6 +107,7 @@ gets them without further setup.
 | `locale` | a UI language: `id`, `de`, `en`, `es`, `fr`, `it`, `nl`, `pl`, `pt`, `el`, `ru`, `uk`, `ar`, `fa`, `ja`, `ko`, `zh-Hans` or `zh-Hant` |
 | `theme` | `light`, `dark`, `allBlack` or `auto` (follows the system) |
 | `chrome` | `ribbon` or `modern` (the floating toolbar) |
+| `ruler` | `false` hides the horizontal and vertical ruler, `true` shows them; the reader's View ▸ Ruler still toggles them and stores only that choice |
 | `name` | the host's file name, shown in the title field |
 | `accent` | `slate`, `blue`, `teal`, `green`, `violet`, `berry`, `graphite` or a `#rrggbb` colour |
 | `ai` | `false` removes the AI assistant and its settings; `true` leaves it to the reader; `{ provider, endpoint, model, contextTokens, locked }` presets it, never with a key |
