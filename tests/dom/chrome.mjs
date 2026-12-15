@@ -242,7 +242,7 @@ const LANGS = process.env.SWEEP_LANGS === 'all'
   ? readdirSync(new URL('../../src/lib/i18n/locales/', import.meta.url)).filter((f) => f.endsWith('.ts')).map((f) => f.slice(0, -3))
   : process.env.SWEEP_LANGS?.split(',');
 const PASSES = LANGS ? LANGS.map((l, i) => [l, i % 2 ? 'light' : 'dark']) : [['en', 'dark'], ['de', 'light'], ['ar', 'dark']];
-const ALL_WINDOWS = ['character', 'paragraph', 'tableProperties', 'caption', 'crossRef', 'indexEntry', 'indexOptions', 'noteOptions',
+const ALL_WINDOWS = ['character', 'paragraph', 'styleManager', 'tableProperties', 'caption', 'crossRef', 'indexEntry', 'indexOptions', 'noteOptions',
   'formControl', 'link', 'bookmark', 'margins', 'pageSize', 'columns', 'pageNumberFormat', 'lineNumbers', 'export', 'pdfOptions',
   'settings', 'shortcutsHelp', 'docProperties', 'manageSources', 'zoneBar', 'accessibilityCheck', 'altText',
   'printPreview', 'chart', 'versionHistory', 'newFromTemplate', 'browserDocuments', 'protect', 'restrictEditing', 'collab', 'about',
@@ -555,6 +555,15 @@ export function install(page) {
         if (w === 'character') window.dispatchEvent(new Event('odf-open-character-dialog'));
         else if (w === 'paragraph') window.dispatchEvent(new Event('odf-open-paragraph-dialog'));
         else if (w === 'zoneBar') await S.enter('header');
+        else if (w === 'styleManager') {
+          // The gallery menu's foot opens the paragraph styles: tab stops and font features.
+          tabButton('home')?.click();
+          await frames();
+          document.querySelector('.ribbon .gallery-more')?.click();
+          await frames();
+          document.querySelector('.ribbon .rb-menu-foot')?.click();
+          await tasks();
+        }
         else if (w === 'settings') document.querySelector(`.qa-btn[title="${t().settings.title}"]`)?.click();
         else if (w === 'formControl') {
           let at = -1;

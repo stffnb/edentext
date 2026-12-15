@@ -1317,8 +1317,11 @@
   .entry.active { background: var(--color-primary); color: white; }
   /* A long name is clipped instead of overflowing the pane (the title shows it in full). */
   .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* The note wraps before the style's name shrinks: a long one (ru) cut the name short.
+     Its shrink weight takes all the room off it until it is one word wide. */
   .badge {
-    flex: none;
+    flex: 0 1000 auto;
+    text-align: end;
     font-size: 0.6rem;
     text-transform: uppercase;
     letter-spacing: 0.05em;
@@ -1353,11 +1356,14 @@
     color: var(--color-text-muted);
   }
   .row { display: flex; gap: 0.6rem; }
+  /* A fieldset is at least as wide as its content's minimum: a tab stop's two lists made the
+     column scroll sideways in most languages. */
+  fieldset { min-width: 0; }
   .flow { display: grid; grid-template-columns: 1fr 1fr; gap: 0.2rem 0.6rem; border: none; padding: 0; margin: 0; }
   .tabs { display: flex; flex-direction: column; gap: 6px; border: none; padding: 0; margin: 0; }
   .tabs legend { padding: 0; font-size: 0.85em; opacity: 0.8; }
   .flow legend { padding: 0; font-size: 0.85em; opacity: 0.8; }
-  .features { border: none; padding: 0; margin: 0; }
+  .features { border: none; padding: 0; margin: 0; font-size: 0.75rem; color: var(--color-text); }
   .features legend { padding: 0 0 0.3rem; font-size: 0.85em; opacity: 0.8; }
   .field { display: flex; flex-direction: column; gap: 0.2rem; }
   .field-label { font-size: 0.75rem; color: var(--color-text-muted); }
@@ -1379,11 +1385,12 @@
   .align-btn.active { background: var(--color-primary); color: white; }
   /* What the parent chain provides while this style sets none of its own. */
   .align-btn.inherit { border-color: var(--color-border); color: var(--color-text-muted); }
-  .row > label { flex: 1; }
+  /* A select is as wide as its longest option (ru's "(inherited)" line spacing) unless let shrink. */
+  .row > label { flex: 1; min-width: 0; }
   .font-field { min-width: 0; }
   .font-field select { width: 100%; }
   .size-field { flex: none; width: 8rem; }
-  .toggles { align-items: center; gap: 1rem; }
+  .toggles { flex-wrap: wrap; align-items: center; gap: 0.3rem 1rem; }
   .check {
     flex-direction: row;
     align-items: center;
