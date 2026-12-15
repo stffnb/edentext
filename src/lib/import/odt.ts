@@ -200,6 +200,8 @@ type Ctx = {
   // Last number of each top-level ordered list, keyed `style:<name>` and `id:<xml:id>`, so
   // text:continue-numbering / text:continue-list carry the count into a later list.
   listEnds: Map<string, number>;
+  /** The first level's start of each named list style met, by its name in the editor. */
+  styleStarts: Map<string, number>;
   warnings: Set<string>;
   // text:ref-name of every sequence a text:sequence-ref in this file points at. The
   // editor addresses a caption through a bookmark, so those numbers get one.
@@ -1518,7 +1520,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   resolver.pageRtl = geo?.rtl ?? false;
   resolver.physicalEdges = odfPhysicalEdges(files);
   const contentWidthCm = contentWidthOf(geo);
-  const ctx: Ctx = { resolver, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), usedListStyles: new Set(), listEnds: new Map(), warnings, seqRefNames: sequenceRefNames(body), fieldDecls: fieldDecls(body), userVars: userFieldValues(body), files, imageCache: new Map(), convertedImages, contentWidthCm, docContentWidthCm: contentWidthCm, leftMarginCm: geo?.margins.left ?? 0, ...heightsOf(geo), pageRtl: geo?.rtl ?? false, breakDropsSpace: odfBreakDropsSpace(files), rowHeightInclBorder: /MinRowHeightInclBorder"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), wrapSmall: /SurroundTextWrapSmall"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), masterPages: [], leadingMaster: masters.leading ?? 'Standard', masterPageStarts: [], bodyBlocks: 0, openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentReplies: odfCommentReplies(body), revisions: odfRevisions(body), openInsertions: new Map(), openFormats: new Map(), notes: [], foldMarks: false };
+  const ctx: Ctx = { resolver, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), usedListStyles: new Set(), listEnds: new Map(), styleStarts: new Map(), warnings, seqRefNames: sequenceRefNames(body), fieldDecls: fieldDecls(body), userVars: userFieldValues(body), files, imageCache: new Map(), convertedImages, contentWidthCm, docContentWidthCm: contentWidthCm, leftMarginCm: geo?.margins.left ?? 0, ...heightsOf(geo), pageRtl: geo?.rtl ?? false, breakDropsSpace: odfBreakDropsSpace(files), rowHeightInclBorder: /MinRowHeightInclBorder"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), wrapSmall: /SurroundTextWrapSmall"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), masterPages: [], leadingMaster: masters.leading ?? 'Standard', masterPageStarts: [], bodyBlocks: 0, openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentReplies: odfCommentReplies(body), revisions: odfRevisions(body), openInsertions: new Map(), openFormats: new Map(), notes: [], foldMarks: false };
   // Whole-document columns declared on the page layout instead of a
   // text:section: the body's wrappable runs are wrapped the way a section's would be.
   const pageCols = resolver.pageColumns();
@@ -1954,7 +1956,7 @@ function convertBlocks(elements: Element[], ctx: Ctx, kind: BlockKind, boldByDef
           for (const h of headingEls) out.push(...blocksOf(convertParaLike(h, ctx, 'body')));
         } else {
           for (const list of convertList(el, ctx, null, 1, false, ROOT_ORDERED_CYCLE, !isChapterList(el, ctx.resolver))) {
-            for (const part of liftListTables(list, true)) out.push(part.type === 'table' ? part : keepContinuation(out, part));
+            for (const part of liftListTables(list, true, ctx.styleStarts)) out.push(part.type === 'table' ? part : keepContinuation(out, part, ctx.styleStarts));
           }
         }
       } else if (el.localName === 'section') {
@@ -4579,7 +4581,10 @@ function convertList(el: Element, ctx: Ctx, inheritedStyleName: string | null, d
   if (start != null && (start !== ownStart || continued)) attrs.start = start;
   if (continued) attrs.continueNumbering = true;
   if (named) {
-    if (depth === 1) attrs.listStyleName = displayStyleName(styleName!, ctx.resolver.listStyleDisplayName(styleName!));
+    if (depth === 1) {
+      attrs.listStyleName = displayStyleName(styleName!, ctx.resolver.listStyleDisplayName(styleName!));
+      ctx.styleStarts.set(attrs.listStyleName as string, levelStart);
+    }
   } else {
     if (listStyleType) attrs.listStyleType = listStyleType;
     if (indent != null) attrs.indent = indent;
@@ -5098,20 +5103,24 @@ function columnWeights(tableEl: Element, resolver: StyleResolver): number[] | nu
   return widths.map(w => Math.max(1, Math.round(w ?? avg)));
 }
 
+// The number a list's first item shows: its own start, else its named style's.
+const shownStart = (list: Node, starts: Map<string, number>) =>
+  listStart(list.attrs?.start, starts.get(list.attrs?.listStyleName as string) ?? 1);
+
 // ODF keeps no table in a list item, yet some files carry one: the list is cut around it
 // as the editor's own insert cuts it (splitListAt). What follows counts on — the outer
 // list by its attr, a deeper level through the item without a label it opens with.
-function liftListTables(list: Node, outer: boolean): Node[] {
+function liftListTables(list: Node, outer: boolean, starts: Map<string, number>): Node[] {
   const isList = (n: Node) => n.type === 'bulletList' || n.type === 'orderedList';
   if (!JSON.stringify(list).includes('"type":"table"')) return [list];
   const out: Node[] = [];
   let part: Node = { ...list, content: [] };
-  let end = listStart(list.attrs?.start) - 1;
+  let end = shownStart(list, starts) - 1;
   const cut = (table: Node, it: Node, item: Node[]) => {
     if (item.length) part.content!.push({ ...it, content: item.splice(0) });
     if (part.content!.length) {
       out.push(part);
-      end = listStart(part.attrs?.start) + labelledItems(part) - 1;
+      end = shownStart(part, starts) + labelledItems(part) - 1;
     }
     out.push(table);
     const { start: _s, ...attrs } = list.attrs ?? {};
@@ -5121,7 +5130,7 @@ function liftListTables(list: Node, outer: boolean): Node[] {
     const item: Node[] = [];
     for (const b of it.content ?? []) {
       if (b.type === 'table') cut(b, it, item);
-      else if (isList(b)) for (const p of liftListTables(b, false)) { if (p.type === 'table') cut(p, it, item); else item.push(p); }
+      else if (isList(b)) for (const p of liftListTables(b, false, starts)) { if (p.type === 'table') cut(p, it, item); else item.push(p); }
       else item.push(b);
     }
     if (item.length) part.content!.push({ ...it, content: item });
@@ -5132,10 +5141,10 @@ function liftListTables(list: Node, outer: boolean): Node[] {
 
 // The editor continues the ordered list before it in the same parent; the file may name
 // another, so the flag stays only where counting on from that one gives the same start.
-function keepContinuation(out: Node[], list: Node): Node {
+function keepContinuation(out: Node[], list: Node, starts: Map<string, number>): Node {
   if (!list.attrs?.continueNumbering) return list;
   const prev = out.findLast((n) => n.type === 'orderedList');
-  const end = prev ? listStart(prev.attrs?.start) + labelledItems(prev) - 1 : 0;
+  const end = prev ? shownStart(prev, starts) + labelledItems(prev) - 1 : 0;
   if (end + 1 !== list.attrs.start) delete list.attrs.continueNumbering;
   return list;
 }

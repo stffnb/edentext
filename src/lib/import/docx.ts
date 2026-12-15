@@ -1139,7 +1139,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
           const count = ctx.listCounters.get(ctx.styles.counterKey(num.numId))?.get(0);
           const prev = lastOrdered as Ordered | null;
           if (ilvl === 0 && num.ilvl > 0 && list.type === 'orderedList' && count != null && prev && sameCount(ctx, prev.numId, num.numId)
-            && listStart(prev.list.attrs?.start) + labelledItems(prev.list) - 1 === count) {
+            && listStart(prev.list.attrs?.start, ctx.styles.level(prev.numId, 0).start ?? 1) + labelledItems(prev.list) - 1 === count) {
             list.attrs = { ...(list.attrs ?? {}), start: count + 1, continueNumbering: true };
           }
           stack.push({ ilvl, numId: num.numId, list,
@@ -1159,7 +1159,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
           // the same while the list before it shares that count and ends right before.
           const prev = lastOrdered as Ordered | null;
           if (stack.length === 1 && prev && sameCount(ctx, prev.numId, num.numId)
-            && listStart(prev.list.attrs?.start) + labelledItems(prev.list) === number) {
+            && listStart(prev.list.attrs?.start, ctx.styles.level(prev.numId, 0).start ?? 1) + labelledItems(prev.list) === number) {
             targetList.attrs.continueNumbering = true;
           }
         }

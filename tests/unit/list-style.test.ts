@@ -144,6 +144,15 @@ describe('a list\'s own start beside its style\'s', () => {
     expect(shown({ content: doc, styles: { list: sheet.list } } as Res)).toEqual([3, 1, 5]);
     expect(shown(await trip())).toEqual([3, 1, 5]);
   });
+  it.each([['odt', buildOdt, importOdt], ['docx', buildDocx, importDocx]] as const)('counts on from the style\'s start through %s', async (_f, write, read) => {
+    const two = (n: number, text: string) => Array.from({ length: n }, () => ({ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] }));
+    const on = { type: 'doc', content: [{ type: 'orderedList', attrs: { listStyleName: 'From3' }, content: two(2, 'a') }, { type: 'paragraph' },
+      { type: 'orderedList', attrs: { listStyleName: 'From3', start: 5, continueNumbering: true }, content: two(1, 'b') }] };
+    const res = (read as (b: Uint8Array) => Res)(await (write as (...a: unknown[]) => Promise<Uint8Array>)(on, undefined, 'portrait', undefined, null, 'A4', sheet));
+    const lists = (res.content.content ?? []).filter((n) => n.type === 'orderedList');
+    expect(shown(res)).toEqual([3, 5]);
+    expect(lists[1].attrs?.continueNumbering).toBe(true);
+  });
   it('leads each item of the plain text with the label the page shows', () => {
     const labelled = builtinStyleSheet();
     labelled.list.Steps = { name: 'Steps', levels: [{ kind: 'number', numType: 'decimal', numPrefix: 'Step ', numSuffix: ':', startAt: 3 }] };

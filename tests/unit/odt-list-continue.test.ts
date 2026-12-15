@@ -8,7 +8,8 @@ import { importDocx } from '../../src/lib/import/docx';
 const NS =
   'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" ' +
   'xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" ' +
-  'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"';
+  'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" ' +
+  'xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"';
 
 const item = (t: string) => `<text:list-item><text:p>${t}</text:p></text:list-item>`;
 
@@ -16,6 +17,7 @@ const item = (t: string) => `<text:list-item><text:p>${t}</text:p></text:list-it
 function odt(body: string): Uint8Array {
   const styles = `<?xml version="1.0"?><office:document-styles ${NS}><office:styles>
    <text:list-style style:name="A"><text:list-level-style-number text:level="1" style:num-format="I"/></text:list-style>
+   <text:list-style style:name="C"><text:list-level-style-number text:level="1" style:num-format="1" text:start-value="4"/></text:list-style>
    <text:list-style style:name="B"><text:list-level-style-number text:level="1" style:num-format="1"/><text:list-level-style-number text:level="2" style:num-format="a"/></text:list-style>
   </office:styles></office:document-styles>`;
   const content = `<?xml version="1.0"?><office:document-content ${NS}><office:body><office:text>${body}</office:text></office:body></office:document-content>`;
@@ -36,6 +38,14 @@ describe('ODT list continuation', () => {
        <text:list text:style-name="A">${item('1')}</text:list>
        <text:list text:continue-list="x" text:style-name="A"><text:list-item text:start-value="1"><text:p>r</text:p></text:list-item></text:list>`,
     ))).toEqual([1, 1, 3, 3, 1, 1]); // an item's own start value restarts a continued list
+  });
+
+  it('counts a styled list on past a table in an item from the style\'s start', () => {
+    const table = '<table:table><table:table-column/><table:table-row><table:table-cell><text:p>t</text:p></table:table-cell></table:table-row></table:table>';
+    const body = importOdt(odt(`<text:list text:style-name="C">${item('4')}<text:list-item><text:p>5</text:p>${table}</text:list-item>${item('6')}</text:list>
+       <text:list text:continue-numbering="true" text:style-name="C">${item('7')}</text:list>`)).content.content as { type: string; attrs?: { start?: number } }[];
+    expect(body.map((n) => n.type)).toEqual(['orderedList', 'table', 'orderedList', 'orderedList']);
+    expect(body.filter((n) => n.type === 'orderedList').map((n) => n.attrs?.start ?? 4)).toEqual([4, 6, 7]);
   });
 
   it('restarts at a later item\'s own start value, and counts on from there, through both formats', async () => {
