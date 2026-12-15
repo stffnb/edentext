@@ -35,6 +35,8 @@
       } catch {}
       document.documentElement.classList.add('js');
       /*splash*/
+      // Embedded (`embed`, embed/mode.ts) the start screen says "Powered by" above the wordmark.
+      if (new URLSearchParams(location.search).has('embed')) document.documentElement.classList.add('sp-embed');
       // The start screen stays out of automated runs (no test waits for it or sees it), and
       // gives way to an error before the editor is up instead of hiding it.
       // While #splash is in the DOM, fading included, no key, paste, drop or wheel reaches the
@@ -112,6 +114,11 @@
         position: relative; margin: 0; font: 700 34px/1 Georgia, 'Liberation Serif', 'Times New Roman', serif;
         letter-spacing: 0.01em; color: var(--sp-ink); white-space: pre;
       }
+      #splash .sp-by {
+        display: none; margin-bottom: -8px; font: 400 15px/1 Georgia, 'Liberation Serif', 'Times New Roman', serif;
+        letter-spacing: 0.02em; color: var(--sp-ink); opacity: 0.75; white-space: pre;
+      }
+      html.sp-embed #splash .sp-by { display: block; }
       #splash b { font-weight: inherit; color: var(--sp-clay); }
       #splash .sp-t { position: absolute; left: 0; top: 0; visibility: hidden; }
       #splash .sp-t, #splash .sp-w { display: inline-block; }
@@ -128,12 +135,14 @@
         #splash .sp-l1 { transform-origin: 31px 42px; animation-delay: 0.1s; }
         #splash .sp-l2 { transform-origin: 31px 26px; animation-delay: 0.2s; }
         #splash .sp-bud { transform-origin: 31px 15px; animation-delay: 0.33s; animation-duration: 0.26s; }
+        #splash .sp-by { animation: sp-fade 0.15s ease-out backwards; }
         #splash .sp-t { animation: sp-slot var(--d, 0.1s) linear var(--t, 0.15s); }
         #splash .sp-w { animation: sp-type 1ms step-end 0.705s backwards; }
         #splash .sp-w::after { animation: sp-blink 0.5s step-end 0.705s infinite; }
       }
       @keyframes sp-grow { from { clip-path: inset(100% -1px 0 -1px); } to { clip-path: inset(0 -1px 0 -1px); } }
       @keyframes sp-open { from { transform: rotate(var(--sp-turn, -28deg)) scale(0.05); opacity: 0; } 30% { opacity: 1; } }
+      @keyframes sp-fade { from { opacity: 0; } }
       @keyframes sp-slot { from, to { visibility: visible; } }
       @keyframes sp-type { from { visibility: hidden; } }
       @keyframes sp-blink { from { opacity: 1; } 50% { opacity: 0; } }
@@ -169,6 +178,7 @@
           <path fill="url(#splash-cd)" d="M31,15 C34.5,12 34,7 31,3.5 Z"/>
         </g></g>
       </svg>
+      <span class="sp-by" dir="ltr">Powered by</span>
       <p dir="ltr"><span class="sp-t"></span><span class="sp-t" style="--t:0.250s;--d:0.065s">E</span><span class="sp-t" style="--t:0.315s;--d:0.065s">Ed</span><span class="sp-t" style="--t:0.380s;--d:0.065s">Ede</span><span class="sp-t" style="--t:0.445s;--d:0.065s">Eden</span><span class="sp-t" style="--t:0.510s;--d:0.065s">Eden<b>T</b></span><span class="sp-t" style="--t:0.575s;--d:0.065s">Eden<b>Te</b></span><span class="sp-t" style="--t:0.640s;--d:0.065s">Eden<b>Tex</b></span><span class="sp-w">Eden<b>Text</b></span></p>
     </div>
     <!--/splash-->

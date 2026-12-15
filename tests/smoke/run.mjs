@@ -483,6 +483,7 @@ try {
     const v = await visit.newPage();
     await v.goto(`http://localhost:${PORT}/`, { waitUntil: 'commit' });
     const painted = await v.waitForSelector('#splash', { state: 'visible', timeout: 15_000 }).then(() => true, () => false);
+    const standaloneBy = await v.locator('#splash').getByText('Powered by').isVisible().catch(() => false);
     await v.waitForFunction(() => document.querySelector('.tiptap'), null, { timeout: 15_000 });
     const initial = await v.evaluate(() => { document.querySelector('.tiptap').focus(); return document.querySelector('.tiptap').textContent; });
     const box = await v.evaluate(() => { const r = document.querySelector('.tiptap').getBoundingClientRect(); return { x: r.x + 40, y: r.y + 20 }; });
@@ -503,8 +504,8 @@ try {
     await v.click('.tiptap');
     await v.keyboard.type('Through');
     const typed = await v.evaluate((t) => document.querySelector('.tiptap').textContent.length > t.length && document.querySelector('.tiptap').textContent.includes('Through'), before);
-    check(painted && heldWhileUp && gone && stood >= 1390 && faces && first && typed,
-      `start screen: shown 1.4 s, holds input back while up, leaves with the faces loaded, the first event after it arrives (${painted}, ${heldWhileUp}, ${gone}, ${Math.round(stood)} ms, ${faces}, ${first}, ${typed})`);
+    check(painted && !standaloneBy && heldWhileUp && gone && stood >= 1390 && faces && first && typed,
+      `start screen: shown 1.4 s, holds input back while up, leaves with the faces loaded, the first event after it arrives (${painted}, ${!standaloneBy}, ${heldWhileUp}, ${gone}, ${Math.round(stood)} ms, ${faces}, ${first}, ${typed})`);
     // A face that never arrives holds it no longer than 3 s from the navigation.
     const stalled = await visit.newPage();
     await stalled.route(/LiberationSerif-Bold-/, () => {});
@@ -517,8 +518,9 @@ try {
     await v.goto(`http://127.0.0.1:${PORT + 1}/`, { waitUntil: 'commit' });
     const framed = v.frameLocator('iframe').locator('#splash');
     const framedShown = await framed.waitFor({ state: 'visible', timeout: 15_000 }).then(() => true, () => false);
+    const framedBy = await framed.getByText('Powered by').isVisible().catch(() => false);
     const framedGone = await framed.waitFor({ state: 'detached', timeout: 15_000 }).then(() => true, () => false);
-    check(framedShown && framedGone, `start screen: shown and removed in an embedding iframe (${framedShown}, ${framedGone})`);
+    check(framedShown && framedBy && framedGone, `start screen: shown with "Powered by" and removed in an embedding iframe (${framedShown}, ${framedBy}, ${framedGone})`);
     // A frame too small for the whole wordmark (clipped on both axes) counts as seen once what it can show is in view.
     await v.goto(`http://127.0.0.1:${PORT + 1}/small`, { waitUntil: 'commit' });
     await v.waitForSelector('iframe');
