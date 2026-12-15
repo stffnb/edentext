@@ -179,7 +179,7 @@ describe('exporting RTF and EPUB', () => {
     expect(rtf).toMatch(/^\{\\rtf1/);
     for (const text of ['One', 'bold', 'item', 'inner', 'Part', 'Two', 'x', 'y', 'The note.']) expect(rtf).toContain(text);
     expect(rtf).toMatch(/\\s1\\outlinelevel0/);
-    expect(rtf).toMatch(/\{\\b bold\}/);
+    expect(rtf).toMatch(/\{\\rtlch\\ab\\ltrch\\b bold\}/);
     expect(rtf).toMatch(/\\pngblip/);
     expect(rtf).toMatch(/\{\\footnote/);
     expect(rtf).toMatch(/\\ls1\\ilvl1/);
@@ -216,7 +216,8 @@ describe('exporting RTF and EPUB', () => {
     const img = pages[0].querySelector('img')!;
     expect(files[base + img.getAttribute('src')]).toBeDefined();
     expect(pages[0].querySelector('a[href$="#later"]')!.getAttribute('href')).toBe(`${spine[1]}#later`);
-    expect(pages[1].body.textContent).toContain('The note.');
+    // The footnote is an aside in the chapter of its reference.
+    expect(pages.some((p) => p.querySelector('aside')?.textContent?.includes('The note.') && p.querySelector('a[href^="#note-"]'))).toBe(true);
     const nav = new DOMParser().parseFromString(strFromU8(files[base + 'nav.xhtml']), 'application/xhtml+xml');
     expect(nav.querySelector('parsererror')).toBeNull();
     expect(Array.from(nav.querySelectorAll('nav li > a')).map((a) => a.textContent)).toEqual(['One', 'Part', 'Two', 'Later']);
