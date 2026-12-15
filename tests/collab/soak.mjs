@@ -46,8 +46,8 @@ const DELETE_OP = (op) => /^(setTextSelection|deleteRow|deleteColumn|deleteTable
 const REBUILD_OP = (op) => (op.cmd === 'setParagraphStyle' && op.args[0] !== 'Standard' && op.args[0] !== 'Quotations')
   || /^(toggleBulletList|toggleOrderedList|sinkListItem|liftListItem|indentMore|indentLess|insertNote|setImage|insertFormula|insertTextBox|setHardBreak|insertPageBreak|mergeCells|splitCell|addRowAfter|addColumnAfter|insertTable)$/.test(op.cmd ?? '')
   || /^(Tab|Shift\+Tab|Enter)$/.test(op.key ?? '') || /\+(Shift\+[78]|Enter)$/.test(op.key ?? '');
-// The columns flow rewrites a section's text outside the history, alone too (the monkey
-// run leaves the history unchecked after it), so undo cannot take that text back.
+// The columns flow rewrites a section's text outside the history; an undo follows it to
+// the copies (yjsMoves.ts), so a finding after it is new. Left out by default with SKIP.
 const FLOW_OP = (op) => (op.cmd === 'setColumns' && op.args[0] > 1) || op.cmd === 'setColumnGap';
 
 async function client(name, page) {
@@ -180,7 +180,6 @@ const docJson = (c) => c.page.evaluate(() => JSON.stringify(document.querySelect
 function report(kind, detail, ctx = {}) {
   const ops = ctx.ops ?? [];
   const why = /threw/.test(detail) ? null
-    : kind === 'undo' && ops.some(FLOW_OP) ? 'undo after the columns flow rewrote text'
     : kind === 'undo' && ops.some((op) => REBUILD_OP(op) || DELETE_OP(op)) ? 'undo after a block copied by another client or deleted'
     : kind === 'lost' && ops.some(DELETE_OP) ? 'text typed into what another deleted'
     : kind === 'copied' && ops.some((op) => REBUILD_OP(op) || DELETE_OP(op)) ? 'undo and redo after two rebuilds of one block'

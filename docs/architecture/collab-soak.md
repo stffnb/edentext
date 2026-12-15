@@ -33,9 +33,9 @@ A finding that matches an accepted conflict (`collab-conflicts.md`) is printed a
 the run goes on; anything else fails it. A finding that leaves the clients apart restarts the
 session from the starter's document, so one finding does not hide the next. Known are: text
 typed into what another deleted (a selection typed over, Backspace or Delete, a row, column or
-table), and undo after such a deletion, after a block another client rebuilt (the copy is
-its maker's, so the typist's undo no longer reaches what it holds) or after the columns flow
-rewrote text (as alone: the monkey run leaves the history unchecked there). Any throw is new;
+table), and undo after such a deletion or after a block another client rebuilt (the copy is
+its maker's, so the typist's undo no longer reaches what it holds). An undo after the columns
+flow rewrote text follows it to the flow's copies (`collab.md`, Moves) and is no conflict. Any throw is new;
 the binding's redraw after a caret it could not restore (`collab: caret not restorable`) is
 counted and printed, not failed.
 
@@ -104,7 +104,7 @@ on typed text) without its `target`, a read-back gap of its own.
 
 Found and fixed in the harness: cutting the line also closed the dev server's socket, whose
 client then reloaded the page (a joiner's editor and undo history gone mid-round). Known
-conflicts showed as expected: undo after the columns flow or a rebuilt block, text lost in a
+conflicts showed as expected: undo after a rebuilt block, text lost in a
 joined or rebuilt block, and the table repair.
 
 ## How typing feels

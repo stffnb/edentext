@@ -1,0 +1,221 @@
+import * as Y from 'yjs';
+
+// A layout rewrite outside the undo stack (the columns flow splitting a section or a
+// paragraph at a page, a repair) deletes text and writes it again as new items. Yjs's undo
+// knows items, not text: undoing the step that wrote the original deletes only what is left
+// of it and puts back what it replaced beside the copies. So the original items point to
+// their copies through `redone`, as Yjs's own undo does for what it restores, and every undo
+// and redo after follows them. docs/architecture/collab.md, "Moves".
+
+type Tok = { item: Y.Item; off: number; key: string };
+type El = { item: Y.Item; start: number; end: number; name: string };
+type Fmt = { item: Y.Item; at: number; key: string };
+type Walked = { toks: Tok[]; els: El[]; fmts: Fmt[] };
+
+/** What a layout rewrite made, for the undo that follows its links. */
+export class Moves {
+  /** Elements whose link leads to one that took over their text but was there before. */
+  readonly absorbed = new WeakSet<Y.Item>();
+  /** Elements a rewrite made that copy none (a part split off): they go once left empty. */
+  readonly made = new WeakSet<Y.Item>();
+}
+
+/**
+ * Yjs follows a link from an item's start and takes the item it reaches whole, as long as
+ * that is; text typed onto a copy merges into it, and a later rewrite or undo cuts it up.
+ * Cuts each linked item of a step, down the chain, where its copy's items begin and end.
+ * Returns the elements the step reaches only through a join: they hold more than the
+ * step's text, so they stay.
+ */
+export function alignLinks(tr: Y.Transaction, ranges: Y.UndoManager["undoStack"][number]["insertions"], moves: Moves): Set<Y.Item> {
+  const work: Y.Item[] = [];
+  Y.iterateDeletedStructs(tr, ranges, (s) => { if (s instanceof Y.Item && s.redone) work.push(s); });
+  for (let n = 0; work.length && n < 100_000; n++) {
+    const src = work.pop()!;
+    const to = src.redone!;
+    const t = Y.getItemCleanStart(tr, to);
+    if (t.length < src.length) work.push(Y.getItemCleanStart(tr, Y.createID(src.id.client, src.id.clock + t.length)));
+    else if (t.length > src.length) Y.getItemCleanStart(tr, Y.createID(to.client, to.clock + src.length));
+    if (t.redone) work.push(t);
+  }
+  const direct = new Set<Y.Item>(), joined = new Set<Y.Item>();
+  Y.iterateDeletedStructs(tr, ranges, (s) => {
+    if (!(s instanceof Y.Item)) return;
+    let x = s, join = false;
+    for (let n = 0; x.redone && n < 1000; n++) { join ||= moves.absorbed.has(x); x = Y.getItemCleanStart(tr, x.redone); }
+    (join ? joined : direct).add(x);
+  });
+  for (const x of direct) joined.delete(x);
+  return joined;
+}
+
+/** What a move tells the caller: an item now continues in `to` (`length` long from there). */
+export type Moved = (from: Y.Item, to: Y.ID, length: number) => void;
+
+function walk(type: Y.AbstractType<any>, live: (it: Y.Item) => boolean, leaf: (name: string) => boolean, out: Walked, top?: Set<Y.Item>): void {
+  for (let it = type._start; it; it = it.right) {
+    if ((top && !top.has(it)) || !live(it)) continue;
+    const c = it.content;
+    if (c instanceof Y.ContentString) for (let i = 0; i < it.length; i++) out.toks.push({ item: it, off: i, key: c.str[i] });
+    else if (c instanceof Y.ContentFormat) out.fmts.push({ item: it, at: out.toks.length, key: `${c.key}=${JSON.stringify(c.value)}` });
+    else if (c instanceof Y.ContentEmbed) out.toks.push({ item: it, off: 0, key: `embed:${JSON.stringify(c.embed)}` });
+    else if (c instanceof Y.ContentType) {
+      const t = c.type;
+      const name = t instanceof Y.XmlElement ? t.nodeName : '#text';
+      const start = out.toks.length;
+      if (t instanceof Y.XmlElement && leaf(name)) out.toks.push({ item: it, off: 0, key: `<${name}>` });
+      walk(t, live, leaf, out);
+      out.els.push({ item: it, start, end: out.toks.length, name });
+    }
+  }
+}
+
+// The body's top-level items a transaction changed something in, and those between them.
+function touched(tr: Y.Transaction, frag: Y.XmlFragment): Set<Y.Item> | null {
+  const tops = new Set<Y.Item>();
+  const topOf = (it: Y.Item) => {
+    let x: Y.Item | null = it;
+    while (x && x.parent !== frag) x = (x.parent as Y.AbstractType<any>)._item;
+    if (x) tops.add(x);
+    return !!x;
+  };
+  Y.iterateDeletedStructs(tr, tr.deleteSet, (s) => { if (s instanceof Y.Item) topOf(s); });
+  if (!tops.size) return null;
+  let wrote = false;
+  tr.afterState.forEach((clock, client) => {
+    const from = tr.beforeState.get(client) ?? 0;
+    if (clock === from) return;
+    const structs = tr.doc.store.clients.get(client)!;
+    for (let i = Y.findIndexSS(structs, from); i < structs.length; i++) {
+      const s = structs[i];
+      if (s instanceof Y.Item && topOf(s)) wrote = true;
+    }
+  });
+  if (!wrote) return null;
+  const out = new Set<Y.Item>();
+  let inside = false;
+  let last: Y.Item | null = null;
+  for (let it = frag._start; it; it = it.right) if (tops.has(it)) last = it;
+  for (let it = frag._start; it; it = it.right) {
+    inside ||= tops.has(it);
+    if (inside) out.add(it);
+    if (it === last) break;
+  }
+  return out;
+}
+
+/** The elements a rewrite made that deleting `item` leaves empty, innermost first. */
+export function madeEmptied(item: Y.Item, made: WeakSet<Y.Item>): Y.Item[] {
+  const out: Y.Item[] = [];
+  for (let it = item; ;) {
+    const parent = it.parent as Y.AbstractType<any>;
+    const p = parent._item;
+    if (!p || p.deleted || !made.has(p)) return out;
+    for (let x = parent._start; x; x = x.right) if (!x.deleted && x !== it && x.countable) return out;
+    out.push(p);
+    it = p;
+  }
+}
+
+const markKept = (it: Y.Item) => { for (let x: Y.Item | null = it; x && !x.keep; x = (x.parent as Y.AbstractType<any>)._item) x.keep = true; };
+
+/**
+ * Points what `tr` deleted from the body at the copies it wrote of the same text, run by run,
+ * where the text before and after it agrees from either end; elements at the element that
+ * took them over.
+ */
+export function linkMoves(tr: Y.Transaction, frag: Y.XmlFragment, leaf: (name: string) => boolean, moves: Moves, moved: Moved): void {
+  const top = touched(tr, frag);
+  if (!top) return;
+  const inserted = (it: Y.Item) => it.id.clock >= (tr.beforeState.get(it.id.client) ?? 0);
+  const goneNow = (it: Y.Item) => it.deleted && Y.isDeleted(tr.deleteSet, it.id);
+  const before: Walked = { toks: [], els: [], fmts: [] };
+  const after: Walked = { toks: [], els: [], fmts: [] };
+  walk(frag, (it) => !inserted(it) && (!it.deleted || goneNow(it)), leaf, before, top);
+  walk(frag, (it) => !it.deleted, leaf, after, top);
+  const b = before.toks, a = after.toks;
+  let pre = 0;
+  while (pre < b.length && pre < a.length && b[pre].key === a[pre].key) pre++;
+  let suf = 0;
+  while (suf < b.length - pre && suf < a.length - pre && b[b.length - 1 - suf].key === a[a.length - 1 - suf].key) suf++;
+  const delta = a.length - b.length;
+  const at = (i: number) => (i < pre ? i : i >= b.length - suf ? i + delta : -1);
+  const boundary = (i: number) => (i <= pre ? i : i >= b.length - suf ? i + delta : -1);
+
+  // Runs of characters: consecutive in one deleted item and in one client's new clocks.
+  type Run = { from: Y.ID; to: Y.ID; len: number };
+  const runs: Run[] = [];
+  for (let i = 0; i < b.length; i++) {
+    const j = at(i);
+    if (j < 0) continue;
+    const x = b[i], y = a[j];
+    if (!goneNow(x.item) || !inserted(y.item) || y.item === x.item) continue;
+    const from = Y.createID(x.item.id.client, x.item.id.clock + x.off);
+    const to = Y.createID(y.item.id.client, y.item.id.clock + y.off);
+    const r = runs.at(-1);
+    if (r && r.from.client === from.client && r.from.clock + r.len === from.clock && r.to.client === to.client && r.to.clock + r.len === to.clock
+      && b[i - 1]?.item === x.item) r.len++;
+    else runs.push({ from, to, len: 1 });
+  }
+  const pairs: [Y.Item, Y.Item][] = [];
+  for (const r of runs) {
+    const it = Y.getItemCleanStart(tr, r.from);
+    if (it.length > r.len) Y.getItemCleanStart(tr, Y.createID(r.from.client, r.from.clock + r.len));
+    if (it.redone) continue;
+    it.redone = r.to;
+    markKept(it);
+    moved(it, r.to, r.len);
+    if (it.content instanceof Y.ContentType) pairs.push([it, Y.getItem(tr.doc.store, r.to) as Y.Item]);
+  }
+  const taken = new Set<Y.Item>(pairs.map(([, to]) => to));
+
+  // Elements: to the new one of their name starting at their first character's copy, else
+  // (joined into one that was there) to the one of their name holding that copy.
+  const fresh = after.els.filter((e) => inserted(e.item));
+  for (const e of before.els) {
+    if (!goneNow(e.item) || e.item.redone) continue;
+    const s = boundary(e.start), end = e.end > e.start ? at(e.end - 1) : boundary(e.end);
+    if (s < 0 || end < 0) continue;
+    const to = fresh.find((f) => !taken.has(f.item) && f.name === e.name && f.start === s && (e.end > e.start || f.end === s));
+    let target = to?.item ?? null;
+    if (!target && e.end > e.start) {
+      for (let x: Y.Item | null = a[s].item; x; x = (x.parent as Y.AbstractType<any>)._item) {
+        const c = x.content;
+        if (c instanceof Y.ContentType && (c.type instanceof Y.XmlElement ? c.type.nodeName : '#text') === e.name) { target = x; break; }
+      }
+      if (target && inserted(target)) target = null;
+      if (target) moves.absorbed.add(e.item);
+    }
+    if (!target) continue;
+    taken.add(target);
+    e.item.redone = target.id;
+    markKept(e.item);
+    moved(e.item, target.id, 1);
+    pairs.push([e.item, target]);
+  }
+
+  for (const f of fresh) if (!taken.has(f.item)) moves.made.add(f.item);
+
+  // A moved element's attributes, each to the new one under its key.
+  for (const [from, to] of pairs) {
+    if (!(from.content instanceof Y.ContentType) || !(to.content instanceof Y.ContentType) || !inserted(to)) continue;
+    const next = to.content.type._map;
+    from.content.type._map.forEach((entry, key) => {
+      const copy = next.get(key);
+      if (entry.redone || !copy || copy.deleted || !inserted(copy) || !goneNow(entry)) return;
+      entry.redone = copy.id;
+      markKept(entry);
+    });
+  }
+
+  // A mark's bounds, to the new bound of the same mark at the same place.
+  const fmtAt = new Map<string, Fmt[]>();
+  for (const f of after.fmts) if (inserted(f.item)) fmtAt.set(`${f.at}|${f.key}`, [...(fmtAt.get(`${f.at}|${f.key}`) ?? []), f]);
+  for (const f of before.fmts) {
+    const j = boundary(f.at);
+    const to = j >= 0 ? fmtAt.get(`${j}|${f.key}`)?.shift() : undefined;
+    if (!to || !goneNow(f.item) || f.item.redone) continue;
+    f.item.redone = to.item.id;
+    markKept(f.item);
+  }
+}

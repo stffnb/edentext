@@ -13,10 +13,13 @@ import { attachRepair, bindingOf, repairKey } from './yjsRepair';
 import { attachRescue } from './yjsRescue';
 import { withMarks } from './yjsMarks';
 import './yjsRedo';
+import { Moves, alignLinks, linkMoves, madeEmptied } from './yjsMoves';
 import { isSplitPane } from './extensions/pageBreaks';
 
 // Origin of the side stores' writes into the shared doc (a `StateStep` mirrored).
 const STATE_ORIGIN = Symbol('stateHistory');
+// Origin of the cuts that line an undo's links up with their copies (yjsMoves.ts).
+const ALIGN_ORIGIN = Symbol('alignLinks');
 
 // Whether a block holds another client's live text or inline object. y-tiptap's own filter
 // keeps every paragraph with content, so undoing an Enter left the new paragraph behind.
@@ -106,6 +109,8 @@ class Authors {
   }
   // Counts an own item as another client's text from now on.
   adopt(it: Y.Item): void { this.add(it.id, it.length, true); }
+  // A layout rewrite's copy of an item is as much another's as the item was.
+  copied = (from: Y.Item, to: Y.ID, length: number): void => { if (to.client === this.ydoc.clientID && this.foreign(from)) this.add(to, length, true); };
   private add(id: Y.ID, length: number, foreign: boolean): void {
     const rs = this.ranges.get(id.client) ?? [];
     const end = id.clock + length;
@@ -274,30 +279,48 @@ export function attachYjsUndo(
   const authors = new Authors(ydoc);
   // The step being undone or redone, and the other's text it could not put back.
   let popping: StackItem | null = null;
+  const moves = new Moves();
+  let joined = new Set<Y.Item>();
   let lost: string[] | null = null;
   const um = new Y.UndoManager([frag, side], {
     trackedOrigins: new Set([ySyncPluginKey, STATE_ORIGIN]),
     captureTransaction: (t) => t.meta.get('addToHistory') !== false,
+    // What a layout rewrite made goes once the undo leaves it empty.
     deleteFilter: (item) => {
-      if (!(item.content instanceof Y.ContentType)) {
-        authors.trim(item);
-        if (authors.foreign(item)) return false;
-        if (!(item.content instanceof Y.ContentString)) return true;
-        // The step's copy of another's text it could not put back (the part after an inline
-        // node or Enter it put in) stays, as the other's from now on.
-        const str = item.content.str;
-        lost ??= popping ? unrestored(ydoc, popping, authors.foreign) : [];
-        if (!lost.some((run) => run.includes(str))) return true;
-        authors.adopt(item);
-        return false;
-      }
-      const type = item.content.type;
-      if (holdsForeign(type, authors.foreign, leaf) || (type instanceof Y.XmlElement && keepsNote(type, frag, authors.foreign, leaf))) return false;
-      const parents = emptied(item, editor.schema);
-      for (const p of parents ?? []) p.delete(ydoc._transaction!);
-      return !!parents;
+      if (!deletes(item)) return false;
+      for (const p of madeEmptied(item, moves.made)) p.delete(ydoc._transaction!);
+      return true;
     },
   });
+  // Whether an undo or redo deletes `item`: only this client's own text and what holds nothing else.
+  function deletes(item: Y.Item): boolean {
+    if (!(item.content instanceof Y.ContentType)) {
+      authors.trim(item);
+      if (authors.foreign(item)) return false;
+      if (!(item.content instanceof Y.ContentString)) return true;
+      // The step's copy of another's text it could not put back (the part after an inline
+      // node or Enter it put in) stays, as the other's from now on.
+      const str = item.content.str;
+      lost ??= popping ? unrestored(ydoc, popping, authors.foreign) : [];
+      if (!lost.some((run) => run.includes(str))) return true;
+      authors.adopt(item);
+      return false;
+    }
+    const type = item.content.type;
+    if (joined.has(item)) return false;
+    if (holdsForeign(type, authors.foreign, leaf) || (type instanceof Y.XmlElement && keepsNote(type, frag, authors.foreign, leaf))) return false;
+    const parents = emptied(item, editor.schema);
+    for (const p of parents ?? []) p.delete(ydoc._transaction!);
+    return !!parents;
+  }
+
+  // A local write outside the history that moved text (the columns flow, a repair): every
+  // undo and redo after it follows the text to its copies (yjsMoves.ts).
+  const linkLayout = (t: Y.Transaction) => {
+    if (!t.local || t.origin === um || (um.trackedOrigins.has(t.origin) && t.meta.get('addToHistory') !== false)) return;
+    linkMoves(t, frag, leaf, moves, authors.copied);
+  };
+  ydoc.on('afterTransaction', linkLayout);
 
   // y-tiptap's undo plugin destroys the manager whenever the plugin views rebuild, which
   // any later `registerPlugin` does (the session's cursors); it lives until `detach`.
@@ -311,7 +334,9 @@ export function attachYjsUndo(
       if (restrictionMode()) return null;
       popping = (run === 'undo' ? um.undoStack : um.redoStack).at(-1) ?? null;
       lost = null;
-      try { return f(); } finally { popping = null; lost = null; }
+      const step = popping;
+      if (step) ydoc.transact((t) => { joined = alignLinks(t, step.insertions, moves); }, ALIGN_ORIGIN);
+      try { return f(); } finally { popping = null; lost = null; joined = new Set(); }
     };
   }
 
@@ -465,6 +490,7 @@ export function attachYjsUndo(
       repair.detach();
       detachRescue();
       side.unobserve(restore);
+      ydoc.off('afterTransaction', linkLayout);
       editor.off('beforeTransaction', before);
       editor.off('transaction', mirror);
       editor.off('transaction', track);
