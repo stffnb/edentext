@@ -34,20 +34,30 @@
           : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
       } catch {}
       document.documentElement.classList.add('js');
+      /*splash*/
       // The start screen stays out of automated runs (no test waits for it or sees it), and
       // gives way to an error before the editor is up instead of hiding it.
-      // While it stands, fading included, no key, paste, drop or wheel reaches the editor
-      // behind it, focused or not; the first event after it has left takes the guard away.
+      // While #splash is in the DOM, fading included, no key, paste, drop or wheel reaches the
+      // editor behind it; the moment it leaves, by whatever path, the guard goes with it.
       if (navigator.webdriver) document.documentElement.classList.add('no-splash');
       else {
         const kinds = ['keydown', 'keypress', 'keyup', 'beforeinput', 'paste', 'cut', 'drop', 'dragover',
           'wheel', 'touchmove', 'pointerdown', 'mousedown', 'click', 'dblclick', 'contextmenu', 'auxclick'];
+        const unguard = () => kinds.forEach((k) => removeEventListener(k, guard, true));
         const guard = (e) => {
-          if (!document.getElementById('splash')) return kinds.forEach((k) => removeEventListener(k, guard, true));
+          if (!document.getElementById('splash')) return unguard();
           e.preventDefault();
           e.stopImmediatePropagation();
         };
         kinds.forEach((k) => addEventListener(k, guard, { capture: true, passive: false }));
+        // Mutation records arrive before the next event is dispatched.
+        let seen = false;
+        new MutationObserver((_, mo) => {
+          const up = !!document.getElementById('splash');
+          if (seen && !up) { unguard(); mo.disconnect(); }
+          seen ||= up;
+        }).observe(document, { childList: true, subtree: true });
+        addEventListener('DOMContentLoaded', () => document.getElementById('splash') || unguard());
         const drop = () => {
           const el = document.getElementById('splash');
           el?.classList.add('gone');
@@ -56,6 +66,7 @@
         addEventListener('error', (e) => e.error && drop());
         addEventListener('unhandledrejection', drop);
       }
+      /*/splash*/
       // The picked language's catalog loads beside the app's module, not after it; the
       // build fills in the files (vite.config.ts), the choice follows appLanguage.ts.
       try {

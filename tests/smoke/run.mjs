@@ -375,6 +375,7 @@ try {
     '/embed.js': ['text/javascript', () => readFileSync(join(ROOT, 'public/embed.js'))],
     '/table.odt': ['application/octet-stream', () => readFileSync(join(ROOT, 'tests/corpus/04-table.odt'))],
     '/': ['text/html', () => hostPage],
+    '/below': ['text/html', () => `<!doctype html><div style="height:4000px"></div><iframe src="http://localhost:${PORT}/?embed=1" style="width:1200px;height:800px;border:0"></iframe>`],
   };
   hostServer = createServer((req, res) => {
     const [type, body] = hostFiles[new URL(req.url, 'http://x').pathname] ?? [];
@@ -491,18 +492,22 @@ try {
     const gone = await v.waitForSelector('#splash', { state: 'detached', timeout: 15_000 }).then(() => true, () => false);
     const stood = await v.evaluate(() => window.__splashGone - performance.getEntriesByName('first-contentful-paint')[0]?.startTime);
     const faces = await v.evaluate(() => ['400', '700', 'italic 400', 'italic 700'].every((f) => document.fonts.check(`${f} 12pt "Liberation Serif"`)));
+    // The guard leaves with the screen: the very first event after it arrives.
+    await v.evaluate(() => addEventListener('keydown', () => { window.__firstKey = true; }, { capture: true, once: true }));
+    await v.keyboard.press('Shift');
+    const first = await v.evaluate(() => !!window.__firstKey);
     const before = await v.evaluate(() => document.querySelector('.tiptap').textContent);
     await v.click('.tiptap');
     await v.keyboard.type('Through');
     const typed = await v.evaluate((t) => document.querySelector('.tiptap').textContent.length > t.length && document.querySelector('.tiptap').textContent.includes('Through'), before);
-    check(painted && heldWhileUp && gone && stood >= 1390 && faces && typed,
-      `start screen: shown 1.4 s, holds input back while up, leaves with the faces loaded, typed into once gone (${painted}, ${heldWhileUp}, ${gone}, ${Math.round(stood)} ms, ${faces}, ${typed})`);
-    // A face that never arrives holds it no longer than 3 s from the first paint.
+    check(painted && heldWhileUp && gone && stood >= 1390 && faces && first && typed,
+      `start screen: shown 1.4 s, holds input back while up, leaves with the faces loaded, the first event after it arrives (${painted}, ${heldWhileUp}, ${gone}, ${Math.round(stood)} ms, ${faces}, ${first}, ${typed})`);
+    // A face that never arrives holds it no longer than 3 s from the navigation.
     const stalled = await visit.newPage();
     await stalled.route(/LiberationSerif-Bold-/, () => {});
     await stalled.goto(`http://localhost:${PORT}/`, { waitUntil: 'commit' });
     const stalledGone = await stalled.waitForSelector('#splash', { state: 'detached', timeout: 15_000 }).then(() => true, () => false);
-    const capped = await stalled.evaluate(() => window.__splashGone - performance.getEntriesByName('first-contentful-paint')[0]?.startTime);
+    const capped = await stalled.evaluate(() => window.__splashGone);
     check(stalledGone && capped >= 2900 && capped < 4000, `start screen: a stalled font holds it 3 s at most (${stalledGone}, ${Math.round(capped)} ms)`);
     await stalled.close();
     // Embedded through embed.js in the host page above: the attribution case.
@@ -511,6 +516,18 @@ try {
     const framedShown = await framed.waitFor({ state: 'visible', timeout: 15_000 }).then(() => true, () => false);
     const framedGone = await framed.waitFor({ state: 'detached', timeout: 15_000 }).then(() => true, () => false);
     check(framedShown && framedGone, `start screen: shown and removed in an embedding iframe (${framedShown}, ${framedGone})`);
+    // An iframe far below the fold is not drawn: its screen goes unseen once the editor is up
+    // and 1.4 s have passed, so scrolling there later meets the editor, taking keys at once.
+    await v.goto(`http://127.0.0.1:${PORT + 1}/below`, { waitUntil: 'commit' });
+    await v.waitForTimeout(3500);
+    const below = v.frames().find((f) => f.url().includes('embed=1'));
+    const unseen = await below?.evaluate(() => [!document.getElementById('splash'), !!document.querySelector('.tiptap'), Math.round(window.__splashGone)]);
+    await v.evaluate(() => document.querySelector('iframe').scrollIntoView());
+    await below?.click('.tiptap');
+    await v.keyboard.type('Below');
+    const belowTyped = await below?.evaluate(() => document.querySelector('.tiptap').textContent.includes('Below'));
+    check(unseen?.[0] && unseen[1] && unseen[2] < 3100 && belowTyped,
+      `start screen: an iframe below the fold has none left when scrolled to, and takes keys (${unseen}, ${belowTyped})`);
     await visit.close();
   }
 } catch (err) {

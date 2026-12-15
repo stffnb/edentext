@@ -59,9 +59,9 @@ function localeChunks(): Plugin {
   };
 }
 
-// The EdenText start screen (index.html, between the splash markers) goes from a build
-// with VITE_EDENTEXT_ATTRIBUTION=off: such a host shows its own loading state, and the
-// page background already has the theme's colour from the first paint.
+// The EdenText start screen (index.html, between the splash markers: markup, style, input
+// guard) goes from a build with VITE_EDENTEXT_ATTRIBUTION=off: such a host shows its own
+// loading state, and the page background already has the theme's colour from the first paint.
 function splashScreen(): Plugin {
   let off = false;
   return {
@@ -74,7 +74,7 @@ function splashScreen(): Plugin {
       handler(html) {
         if (!off) return html;
         const out = html.replace(/\/\*splash\*\/[\s\S]*?\/\*\/splash\*\/|<!--splash-->[\s\S]*?<!--\/splash-->/g, '');
-        if (out.includes('id="splash"') || out.includes('#splash {')) throw new Error('index.html: the splash markers moved');
+        if (out.includes('id="splash"') || out.includes('#splash {') || out.includes("getElementById('splash')")) throw new Error('index.html: the splash markers moved');
         return out;
       },
     },

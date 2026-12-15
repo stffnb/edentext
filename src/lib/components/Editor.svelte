@@ -1870,8 +1870,9 @@ import type { PageVAlign } from '../storage/pageVAlign';
     requestAnimationFrame(recomputeScaledSize);
     // Two frames in: the first pagination pass has run and painted. A document that
     // hangs or throws on the way here leaves the boot flag set and is skipped next load.
-    // The start screen (utils/splash.ts) gives way at the same moment.
-    requestAnimationFrame(() => requestAnimationFrame(() => { markDocumentLoaded(); dismissSplash(); }));
+    requestAnimationFrame(() => requestAnimationFrame(markDocumentLoaded));
+    // The start screen (utils/splash.ts) gives way at the same moment, or unseen without frames.
+    dismissSplash();
   });
 
   function onEditorScroll(pane: number) {
