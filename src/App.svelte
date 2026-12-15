@@ -2348,15 +2348,15 @@
       const meta = { title, lang: lang ? `${lang.language}${lang.country ? `-${lang.country}` : ''}` : '', rtl: layout.pageRtl };
       let bytes: Uint8Array;
       if (kind === 'rtf') {
-        const { rtfDocument, rtfPictures } = await import('./lib/export/rtf');
+        const { rtfDocument, pngPictures } = await import('./lib/export/rtf');
         const dims = pageDimsCm(layout.pageFormat, layout.pageOrientation);
-        const [body, hf] = await rtfPictures([doc.toJSON(), $state.snapshot(hfOpts())]);
+        const [body, hf] = await pngPictures([doc.toJSON(), $state.snapshot(hfOpts())]);
         bytes = new TextEncoder().encode(rtfDocument(editor.schema.nodeFromJSON(body), {
           widthCm: dims.w, heightCm: dims.h, margins: layout.pageMargins, hf: hf as ReturnType<typeof hfOpts>, pageNumbering: layout.pageNumbering, rtl: layout.pageRtl,
-        }, { title }, $state.snapshot(styleSheet())));
+        }, { title, author: docProps.author, subject: docProps.subject, keywords: docProps.keywords, description: docProps.description }, $state.snapshot(styleSheet())));
       } else if (kind === 'epub') {
         const [{ epubPackage }, { pageLook }] = await Promise.all([import('./lib/export/epub'), import('./lib/export/textExport')]);
-        bytes = epubPackage(doc, pageLook(editor.view.dom as HTMLElement, $state.snapshot(styleSheet())), { ...meta, author: docProps.author.trim() || undefined });
+        bytes = epubPackage(doc, pageLook(editor.view.dom as HTMLElement, $state.snapshot(styleSheet())), { ...meta, author: docProps.author.trim() || undefined, subject: docProps.subject, description: docProps.description });
       } else {
         const { textFile, markdown, htmlDocument, pageLook } = await import('./lib/export/textExport');
         bytes = new TextEncoder().encode(kind === 'txt' ? textFile(doc.content) : kind === 'md' ? markdown(doc.content)

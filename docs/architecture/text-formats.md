@@ -137,7 +137,7 @@ PDF goes on to its options with that name. The document is exported with every r
   nested lists, `\listtext` as fallback); tables with column widths, merged cells both ways,
   shading, a cell's own rules, header cells bold, repeated header rows (`\trhdr`); PNG/JPEG pictures as `\pict`, a
   wrapped one as a `\shp` at its side or offset (LibreOffice ignores `posh`: the rectangle places it); footnotes and endnotes
-  (`\footnote`, `\ftnalt`) with their text, a note’s own mark as LibreOffice writes it. Each section (`sectionBreak`, `HfExport.sections`) is a `\sect` with its own paper, margins, page-number start and format, side and zones (`\header`, `\headerf` under `\titlepg`, `\headerl`/`\headerr` under `\facingp`; a blank zone written too, so none is taken from the section before); a columns section (its page fragments joined, `joinedColumns`) a continuous one with `\cols`, then one back. Comments are annotations round their range (`\atrfstart`…`\annotation`, replies as annotations after); PAGE, NUMPAGES, a running head (`STYLEREF n`) and an automatic date or time (`DATE \@`) fields with their text; a picture read from EMF/WMF goes back as that metafile, any other non-PNG/JPEG picture (SVG, a chart) is drawn to PNG first (`rtfPictures`, in the app). `tests/lo-roundtrip.test.ts` has LibreOffice
+  (`\footnote`, `\ftnalt`) with their text, a note’s own mark as LibreOffice writes it. Each section (`sectionBreak`, `HfExport.sections`) is a `\sect` with its own paper, margins, page-number start and format, side and zones (`\header`, `\headerf` under `\titlepg`, `\headerl`/`\headerr` under `\facingp`; a blank zone written too, so none is taken from the section before); a columns section (its page fragments joined, `joinedColumns`) a continuous one with `\cols`, then one back. Comments are annotations round their range (`\atrfstart`…`\annotation`, replies as annotations after); PAGE, NUMPAGES, a running head (`STYLEREF n`) and an automatic date or time (`DATE \@`) fields with their text; a picture read from EMF/WMF goes back as that metafile, any other non-PNG/JPEG picture (SVG, a chart) is drawn to PNG first (`pngPictures`, in the app). `tests/lo-roundtrip.test.ts` has LibreOffice
   open one and checks text, formatting, lists, table, rules, pictures, note, bookmark, margins, and of the kitchen sink its zones, sections, columns and comments.
   Limits: without a canvas (tests) an SVG leaves its alt text; a page-anchored picture stands in its line; a table inside a cell goes out as its
   rows' text; a script's own numbering counts in digits; text boxes are their text inline;
@@ -147,11 +147,11 @@ PDF goes on to its options with that name. The document is exported with every r
   too), serialized as XML; pictures carried as data (base64 or percent-encoded) become files under `images/`, a web
   address its alt text; `nav.xhtml` lists the chapters and their level-2 headings; a link
   into another chapter names its file. `mimetype` is stored first, then `container.xml`, the
-  OPF (title, language, author, a fresh `urn:uuid`, modified time, spine in reading order,
-  `rtl` progression for a right-to-left page) and `style.css` (the body font). Characters XML
+  OPF (title, language, author, subject, description, a fresh `urn:uuid`, modified time, the first chapter’s first picture as `cover-image`, spine in reading order,
+  `rtl` progression for a right-to-left page), `toc.ncx` for EPUB 2 readers and `style.css` (the body font; no fonts are embedded). A note reference is a `noteref`, a footnote an `aside epub:type="footnote"` after the block of its reference (its chapter, so a reader pops it up there; several in their order), an endnote an `aside` at the end; a run’s `direction`/`unicode-bidi`, which EPUB style sheets may not set, becomes its `dir` or a `bdo`. Characters XML
   forbids are left out (`xmlChars`); a heading without text gets no navigation entry. The unit
   test checks the package (mimetype first, manifest equal to the files, XHTML well formed, no
-  block in a paragraph); epubcheck 5.2 (by hand, in Docker) passes the corpus without a message. `tests/unit/export-formats.test.ts` runs the kitchen sink
+  block in a paragraph, no direction in a style, footnotes beside their references, an NCX); epubcheck 5.2 (by hand, in Docker) passes the corpus and the kitchen sink without a message. `tests/unit/export-formats.test.ts` runs the kitchen sink
   and the fuzz documents through every exporter: no word lost (`tests/shownText.ts`), RTF
   groups balanced and read back, the EPUB's manifest, XML, links and pictures, HTML links.
 

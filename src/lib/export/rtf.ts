@@ -720,7 +720,7 @@ class RtfWriter {
 }
 
 /** The document as one RTF file, every recorded change taken as it stands in `doc`. */
-export function rtfDocument(doc: PMNode, page: RtfPage, meta: { title: string }, sheet?: StyleSheet): string {
+export function rtfDocument(doc: PMNode, page: RtfPage, meta: { title: string; author?: string; subject?: string; keywords?: string; description?: string }, sheet?: StyleSheet): string {
   doc = joinedColumns(doc);
   const w = new RtfWriter(doc, sheet);
   // A block opening a section ends the one before; a columns section is a continuous
@@ -745,7 +745,7 @@ ${w.fontTable()}
 ${w.colorTable()}
 ${w.stylesheet()}
 ${w.listTables()}
-{\\info{\\title ${rtfText(meta.title)}}}
+{\\info{\\title ${rtfText(meta.title)}}${([["author", meta.author], ["subject", meta.subject], ["keywords", meta.keywords], ["doccomm", meta.description]] as const).map(([k, v]) => (v?.trim() ? `{\\${k} ${rtfText(v.trim())}}` : "")).join("")}}
 \\paperw${twips(page.widthCm)}\\paperh${twips(page.heightCm)}\\margl${twips(m.left)}\\margr${twips(m.right)}\\margt${twips(m.top)}\\margb${twips(m.bottom)}${page.widthCm > page.heightCm ? '\\landscape' : ''}${facing ? '\\facingp' : ''}${page.rtl ? '\\rtldoc' : ''}\\fet2\\aenddoc
 ${first}
 ${joinParts(parts)}}
@@ -759,7 +759,7 @@ const rtfPicture = (a: Record<string, unknown> | undefined) => /^data:image\/(pn
  * RTF holds PNG, JPEG and metafiles: every other picture (SVG, a chart's drawing, GIF, WebP)
  * is drawn to PNG first, in the body and in every zone. Without a canvas (tests) it stays.
  */
-export async function rtfPictures<T>(v: T): Promise<T> {
+export async function pngPictures<T>(v: T): Promise<T> {
   const one = async (x: unknown): Promise<unknown> => {
     if (Array.isArray(x)) return Promise.all(x.map(one));
     if (!x || typeof x !== 'object' || Object.getPrototypeOf(x) !== Object.prototype) return x;

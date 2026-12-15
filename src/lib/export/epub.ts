@@ -11,6 +11,8 @@ export interface EpubMeta {
   lang: string;
   rtl: boolean;
   author?: string;
+  subject?: string;
+  description?: string;
   /** For a reproducible package in tests. */
   id?: string;
   modified?: Date;
@@ -60,6 +62,50 @@ export function epubPackage(doc: PMNode, look: HtmlLook, meta: EpubMeta): Uint8A
     if (!pictures.has(src)) pictures.set(src, { path: `images/picture${pictures.size + 1}.${MIME_EXT[type]}`, mime: `image/${type === 'jpg' ? 'jpeg' : type}`, bytes });
     img.setAttribute('src', pictures.get(src)!.path);
     if (!img.hasAttribute('alt')) img.setAttribute('alt', '');
+  }
+
+  // EPUB style sheets may not set `direction` or `unicode-bidi`: a run's direction is its
+  // `dir`, an override a `bdo`.
+  for (const el of Array.from(host.querySelectorAll<HTMLElement>('[style*="direction"], [style*="unicode-bidi"]'))) {
+    const dir = el.style.direction, override = el.style.unicodeBidi === 'bidi-override';
+    el.style.removeProperty('direction');
+    el.style.removeProperty('unicode-bidi');
+    if (!el.getAttribute('style')?.trim()) el.removeAttribute('style');
+    if (dir === 'rtl' || dir === 'ltr') el.setAttribute('dir', dir);
+    if (override && el.localName === 'span' && el.hasAttribute('dir')) {
+      const bdo = el.ownerDocument.createElement('bdo');
+      for (const a of Array.from(el.attributes)) bdo.setAttribute(a.name, a.value);
+      bdo.append(...Array.from(el.childNodes));
+      el.replaceWith(bdo);
+    }
+  }
+
+  // Notes as the book's own: a reference is a `noteref`, a footnote an `aside` after the block
+  // of its reference (so in its chapter, which a reader shows in a pop-up), an endnote stays at the end.
+  for (const a of Array.from(host.querySelectorAll('a[href^="#note-"]'))) {
+    a.setAttribute('epub:type', 'noteref');
+    a.setAttribute('role', 'doc-noteref');
+  }
+  for (const note of Array.from(host.querySelectorAll('div[id^="note-"]'))) {
+    const end = note.querySelector('[data-note-kind]')?.getAttribute('data-note-kind') === 'endnote';
+    const aside = note.ownerDocument.createElement('aside');
+    aside.id = note.id;
+    aside.setAttribute('epub:type', end ? 'endnote' : 'footnote');
+    if (!end) aside.setAttribute('role', 'doc-footnote');
+    aside.append(...Array.from(note.childNodes));
+    let block: Element | null = end ? null : host.querySelector(`a[href="#${note.id.replace(/["\\]/g, "\\$&")}"]`);
+    while (block && block.parentElement !== host) block = block.parentElement;
+    note.remove();
+    // After the notes already placed there, so they keep their order.
+    while (block?.nextElementSibling?.localName === 'aside') block = block.nextElementSibling;
+    if (block) block.after(aside);
+    else (host.lastElementChild ?? host).append(aside);
+  }
+  // The rule and the box the footnotes left, once they are all gone.
+  const last = host.lastElementChild;
+  if (last?.localName === 'div' && !last.childNodes.length && last.previousElementSibling?.localName === 'hr') {
+    last.previousElementSibling.remove();
+    last.remove();
   }
 
   // A chapter opens at each top-level level-1 heading; what stands before the first is one too.
@@ -132,24 +178,40 @@ img { max-width: 100%; height: auto; }
 
   const id = meta.id ?? `urn:uuid:${crypto.randomUUID()}`;
   const modified = (meta.modified ?? new Date()).toISOString().replace(/\.\d+Z$/, 'Z');
+  // The first chapter's first picture is the cover a library shows.
+  const cover = chapters[0].nodes.map((n) => (n instanceof Element ? (n.localName === 'img' ? n : n.querySelector('img')) : null)).find(Boolean)?.getAttribute('src');
+  // An NCX besides the navigation document, for reading systems of EPUB 2.
+  let order = 0;
+  const point = (title: string, href: string, inner = '') => `<navPoint id="n${++order}" playOrder="${order}"><navLabel><text>${escHtml(title)}</text></navLabel><content src="${escHtml(href)}"/>${inner}</navPoint>`;
+  files['OEBPS/toc.ncx'] = strToU8(xmlChars(`<?xml version="1.0" encoding="utf-8"?>
+<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1" xml:lang="${escHtml(lang)}">
+<head><meta name="dtb:uid" content="${escHtml(id)}"/></head>
+<docTitle><text>${escHtml(meta.title)}</text></docTitle>
+<navMap>
+${toc.map((e) => point(e.title, e.href, e.subs.map((s) => point(s.title, s.href)).join(''))).join('\n')}
+</navMap>
+</ncx>
+`));
   const items = [
     '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>',
+    '<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>',
     '<item id="css" href="style.css" media-type="text/css"/>',
     ...chapters.map((_, i) => `<item id="c${i + 1}" href="${file(i)}" media-type="application/xhtml+xml"/>`),
-    ...[...pictures.values()].map((p, i) => `<item id="p${i + 1}" href="${p.path}" media-type="${p.mime}"/>`),
+    ...[...pictures.values()].map((p, i) => `<item id="p${i + 1}" href="${p.path}" media-type="${p.mime}"${p.path === cover ? ' properties="cover-image"' : ''}/>`),
   ];
+  const dc = (tag: string, v: string | undefined) => (v?.trim() ? `\n<dc:${tag}>${escHtml(v.trim())}</dc:${tag}>` : '');
   files['OEBPS/content.opf'] = strToU8(xmlChars(`<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid" xml:lang="${escHtml(lang)}">
 <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
 <dc:identifier id="uid">${escHtml(id)}</dc:identifier>
 <dc:title>${escHtml(meta.title)}</dc:title>
-<dc:language>${escHtml(lang)}</dc:language>${meta.author ? `\n<dc:creator>${escHtml(meta.author)}</dc:creator>` : ''}
-<meta property="dcterms:modified">${modified}</meta>
+<dc:language>${escHtml(lang)}</dc:language>${dc('creator', meta.author)}${dc('subject', meta.subject)}${dc('description', meta.description)}
+<meta property="dcterms:modified">${modified}</meta>${cover ? `\n<meta name="cover" content="p${[...pictures.values()].findIndex((p) => p.path === cover) + 1}"/>` : ''}
 </metadata>
 <manifest>
 ${items.join('\n')}
 </manifest>
-<spine${meta.rtl ? ' page-progression-direction="rtl"' : ''}>
+<spine toc="ncx"${meta.rtl ? ' page-progression-direction="rtl"' : ''}>
 ${chapters.map((_, i) => `<itemref idref="c${i + 1}"/>`).join('\n')}
 </spine>
 </package>

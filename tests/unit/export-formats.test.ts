@@ -84,7 +84,16 @@ function epubProblems(bytes: Uint8Array): { problems: string[]; text: string } {
     const heads = 'p, h1, h2, h3, h4, h5, h6';
     if (page.querySelector(heads.split(', ').map((h) => `${h} :is(div, p, table, ul, ol, ${heads})`).join(', '))) out.push(`${href}: a block in a paragraph`);
     if (page.querySelector('[colwidth], :not(img)[alt]')) out.push(`${href}: an attribute HTML has not`);
+    if (/(^|;)\s*(direction|unicode-bidi)\s*:/.test(Array.from(page.querySelectorAll('[style]')).map((e) => e.getAttribute('style')).join(';'))) out.push(`${href}: direction in a style`);
+    // A footnote is an aside in its reference's file, each reference a noteref.
+    for (const a of Array.from(page.querySelectorAll('a[href*="#note-"]'))) {
+      if (a.getAttribute('epub:type') !== 'noteref') out.push(`${href}: a note reference without noteref`);
+      const [file, frag] = a.getAttribute('href')!.split('#');
+      const note = (file ? pages.get(file) : page)?.getElementById(frag);
+      if (note?.getAttribute('epub:type') === 'footnote' && file && file !== href) out.push(`${href}: footnote ${frag} in another file`);
+    }
   }
+  if (!/<spine toc="ncx"/.test(strFromU8(files[opfPath])) || !items.some((i) => i.getAttribute('media-type') === 'application/x-dtbncx+xml')) out.push('no NCX');
   for (const a of Array.from(pages.get('nav.xhtml')?.querySelectorAll('nav a') ?? [])) if (!a.textContent!.trim()) out.push('empty navigation entry');
   return { problems: out, text };
 }
