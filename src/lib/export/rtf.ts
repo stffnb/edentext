@@ -20,6 +20,8 @@ import { besideBox, joinedColumns, leafShown } from './textExport';
 import { parseBorderAttr } from '../editor/extensions/tableCellBorders';
 import { DEFAULT_CELL_PADDING, parseCellPadding } from '../editor/extensions/tableCellPadding';
 import { DEFAULT_STYLE, resolveStyle, type StyleSheet, type TextProps } from '../styles/styleSheet';
+import { parseLatex } from '../math/latex';
+import { rtfMath } from '../math/rtfMath';
 import { DEFAULT_NOTE_SETTINGS, type NoteFormat, type NoteRestart, type NoteSettings } from '../storage/noteSettings';
 
 // The underline mark's control word: words only, a thick shape, else the shape.
@@ -385,6 +387,10 @@ class RtfWriter {
         const time = n.attrs.kind === 'time';
         const fmt = findFormat(String(n.attrs.format ?? '')) ?? findFormat(time ? DEFAULT_TIME_FORMAT : DEFAULT_DATE_FORMAT)!;
         return `{\\field{\\*\\fldinst ${time ? 'TIME' : 'DATE'} \\\\@ "${rtfText(docxPicture(fmt))}"}{\\fldrslt ${rtfText(leafShown(n))}}}`;
+      }
+      case 'formula': {
+        const latex = String(n.attrs.latex ?? '');
+        return latex.trim() ? rtfMath(parseLatex(latex), n.attrs.display === true, rtfText) : '';
       }
       case 'frameGroup': {
         let out = '';

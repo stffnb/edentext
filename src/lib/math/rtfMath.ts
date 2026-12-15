@@ -1,0 +1,90 @@
+// A formula in RTF: OMML spelled as control words (`\mmath`, RTF 1.9), one group per element
+// (`<m:f>` is `{\mf …}`), an `m:val` as the group's text, a run's text right in its `{\mr …}`.
+// Both directions go through the OMML face (omml.ts), so the AST stays the one model.
+
+import { astToOmml, OMML_NS, parseOmml } from './omml';
+import { astToLatex, type MathNode } from './latex';
+
+const unescapeXml = (s: string) => s.replace(/&(lt|gt|quot|amp);/g, (_m, e: string) => ({ lt: '<', gt: '>', quot: '"', amp: '&' })[e]!);
+
+/** The formula as an `\mmath` group; `text` writes RTF text (escaped, non-ASCII as `\u`). */
+export function rtfMath(ast: MathNode, display: boolean, text: (s: string) => string): string {
+  let out = '';
+  for (const m of astToOmml(ast).matchAll(/<(\/?)m:(\w+)((?:\s+[\w:]+="[^"]*")*)\s*(\/?)>|([^<]+)/g)) {
+    const [, close, name, attrs, empty, chars] = m;
+    if (chars !== undefined) { out += text(unescapeXml(chars)); continue; }
+    // A run's text sits in the run itself; the control properties carry nothing here.
+    if (name === 't' || name === 'ctrlPr') continue;
+    if (close) { out += '}'; continue; }
+    const val = /m:val="([^"]*)"/.exec(attrs)?.[1];
+    out += `{\\m${name}${val !== undefined ? ` ${text(unescapeXml(val))}` : empty ? '' : ' '}${empty ? '}' : ''}`;
+  }
+  const math = `{\\*\\moMath ${out}}`;
+  return `{\\mmath ${display ? `{\\*\\moMathPara ${math}}` : math}}`;
+}
+
+// Elements whose group text is a value (`m:val`), not a run's text.
+const isRun = (name: string) => name === 'r';
+
+/**
+ * An `\mmath` group's inside (as RTF source) back to the formula, or null where it holds none.
+ * `decode` turns a stretch of RTF text (escapes, `\u`, `\'hh`) into characters.
+ */
+export function mathFromRtf(src: string, decode: (rtf: string) => string): { latex: string; display: boolean } | null {
+  const xmlEsc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const stack: { name: string; text: string; kids: boolean }[] = [];
+  let xml = '';
+  let i = 0;
+  let pendingText = '';
+  const flushText = () => {
+    const top = stack[stack.length - 1];
+    if (pendingText && top) top.text += pendingText;
+    pendingText = '';
+  };
+  // Opening tags are written when the element's first child or its end shows what it is.
+  const openTag = (e: { name: string; text: string; kids: boolean }) => `<m:${e.name}>`;
+  const written = new WeakSet<object>();
+  const ensureOpen = () => {
+    for (const e of stack) if (!written.has(e)) { written.add(e); xml += openTag(e); }
+  };
+  while (i < src.length) {
+    const c = src[i];
+    if (c === '{') {
+      const m = /^\{(\\\*)?\s*\\m([A-Za-z]+) ?/.exec(src.slice(i, i + 40));
+      if (!m) { i++; stack.push({ name: '', text: '', kids: false }); continue; }
+      flushText();
+      if (stack.length) { const top = stack[stack.length - 1]; top.kids = true; }
+      ensureOpen();
+      stack.push({ name: m[2], text: '', kids: false });
+      i += m[0].length;
+      continue;
+    }
+    if (c === '}') {
+      flushText();
+      const e = stack.pop();
+      i++;
+      if (!e || !e.name) continue;
+      const text = decode(e.text);
+      if (written.has(e)) {
+        if (isRun(e.name) && text) xml += `<m:t xml:space="preserve">${xmlEsc(text)}</m:t>`;
+        xml += `</m:${e.name}>`;
+      } else if (isRun(e.name)) xml += `<m:r><m:t xml:space="preserve">${xmlEsc(text)}</m:t></m:r>`;
+      else xml += text ? `<m:${e.name} m:val="${xmlEsc(text)}"/>` : `<m:${e.name}/>`;
+      continue;
+    }
+    // Text and other control words (character formatting) up to the next group edge.
+    const end = src.slice(i).search(/[{}]/);
+    pendingText += src.slice(i, end < 0 ? undefined : i + end);
+    i = end < 0 ? src.length : i + end;
+  }
+  if (!/<m:oMath\b/.test(xml)) return null;
+  try {
+    const doc = new DOMParser().parseFromString(`<m:root xmlns:m="${OMML_NS}">${xml}</m:root>`, 'application/xml');
+    const el = doc.getElementsByTagNameNS(OMML_NS, 'oMath')[0];
+    if (!el || doc.getElementsByTagName('parsererror').length) return null;
+    const { ast } = parseOmml(el);
+    return { latex: astToLatex(ast), display: /<m:oMathPara\b/.test(xml) };
+  } catch {
+    return null;
+  }
+}

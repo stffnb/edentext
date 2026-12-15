@@ -13,6 +13,7 @@ import { rtfDocument, rtfText } from '../../src/lib/export/rtf';
 import { listStyleMarginCm } from '../../src/lib/styles/listStyles';
 import { epubPackage } from '../../src/lib/export/epub';
 import { importRtf } from '../../src/lib/import/rtf';
+import { astToLatex, parseLatex } from '../../src/lib/math/latex';
 import { textFileContent } from '../../src/lib/import/textFormats';
 import { kitchenSinkDoc, kitchenSinkSheet } from '../kitchenSink';
 import { genDoc, mulberry32 } from '../fuzzDoc';
@@ -26,7 +27,7 @@ const look: HtmlLook = { vars: () => null, body: { fontFamily: 'Liberation Serif
 const meta = { title: 'T', lang: 'en', rtl: false };
 const page = { widthCm: 21, heightCm: 29.7, margins: { top: 2, bottom: 2, left: 2, right: 2 } };
 const utf8 = (s: string) => new TextEncoder().encode(s);
-const allText = (n: N): string => `${n.text ?? ''} ${(n.content ?? []).map(allText).join(' ')}`;
+const allText = (n: N): string => `${n.text ?? ''} ${n.type === 'formula' ? n.attrs?.latex ?? '' : ''} ${(n.content ?? []).map(allText).join(' ')}`;
 // Text nodes apart, so `<h1>A</h1><p>B</p>` reads as two words.
 const textOf = (root: Node) => {
   const walk = root.ownerDocument!.createTreeWalker(root, 4);
@@ -229,6 +230,16 @@ describe('what a document holds at the formats\' edges', () => {
     expect(marked.firstChild!.content.content.flatMap((n) => n.marks.map((m) => m.type.name))).toEqual(['underline', 'subscript', 'superscript']);
     // A file's last empty line is a paragraph too.
     expect(textFile(schema.nodeFromJSON({ type: 'doc', content: [p(t('a')), p()] }).content)).toBe('a\n\n');
+  });
+
+  it('writes a formula into RTF as math, which reads back as the same formula', () => {
+    const sources = ['x^{2}+1', '\\frac{a}{b}+\\sqrt{x+1}', '\\sum_{i=1}^{n} i', '\\sqrt[3]{8}', '\\alpha \\leq \\beta', '\\left( a \\right)', 'a_{1}^{2}', '\\sin x', '{a < b} \\& c'];
+    const doc = schema.nodeFromJSON({ type: 'doc', content: sources.map((latex, i) => p(t('f '), { type: 'formula', attrs: { latex, display: i % 2 === 1 } })) });
+    const rtf = rtfDocument(doc, page, { title: 'T' });
+    expect(rtf).not.toMatch(/\\\\frac|\\\\sqrt/);
+    const got: [string, boolean][] = [];
+    schema.nodeFromJSON(importRtf(utf8(rtf)).content).descendants((n) => { if (n.type.name === 'formula') got.push([n.attrs.latex, n.attrs.display]); return true; });
+    expect(got).toEqual(sources.map((s, i) => [astToLatex(parseLatex(s)), i % 2 === 1]));
   });
 
   it('keeps a link to a bookmark named with a space working, within the window', () => {

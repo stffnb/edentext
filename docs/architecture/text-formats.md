@@ -74,7 +74,7 @@ bound to no file, as a template is: Save asks for ODT or DOCX. Compare and merge
   `\nonshppict` skipped; a shape's `\shprslt` and an object's `\result` are read as text, a
   picture shape's wrap and place (`shapeWrap`: `\shpwr`, `\shpwrk`, `posh`, else its offset) kept.
 - **Fields**: `HYPERLINK` (with `\l`) a link on its result, `PAGE`/`NUMPAGES` the fields,
-  any other its result. Bookmarks, footnotes and endnotes (`\ftnalt`; a mark of its own is
+  any other its result. A formula is its `\mmath` (`math/rtfMath.ts`: OMML as control words, back through `parseOmml`). Bookmarks, footnotes and endnotes (`\ftnalt`; a mark of its own is
   the text right before the group that the note repeats first, `{\super *{\footnote *…}}`), `\info`'s title,
   subject, author and keywords, the paper, margins and orientation, the first section's
   headers and footers (`\titlepg` first page, `\facingp` left pages).
@@ -141,7 +141,7 @@ PDF goes on to its options with that name. The document is exported with every r
   open one and checks text, formatting, lists, table, rules, pictures, note, bookmark, margins, and of the kitchen sink its zones, sections, columns and comments.
   Limits: without a canvas (tests) an SVG leaves its alt text; a page-anchored picture stands in its line; a table inside a cell goes out as its
   rows' text; a script's own numbering counts in digits; text boxes are their text inline;
-  shapes and WordArt are their text; a formula is its LaTeX.
+  shapes and WordArt are their text. A formula is an `\mmath` group, OMML in control words (`rtfMath`), which LibreOffice opens as a formula (probed).
 - **EPUB 3** (`export/epub.ts`, `epubPackage`): `htmlBody` (the HTML export's blocks) split
   into one XHTML file per top-level level-1 heading (what precedes the first is a chapter
   too), serialized as XML; pictures carried as data (base64 or percent-encoded) become files under `images/`, a web

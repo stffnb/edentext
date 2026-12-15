@@ -23,6 +23,7 @@ import { DEFAULT_LINE_NUMBERING } from '../storage/lineNumbering';
 import { DEFAULT_LINE_GRID } from '../storage/lineGrid';
 import { DEFAULT_PAGE_NUMBERING } from '../storage/pageNumbering';
 import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
+import { mathFromRtf } from '../math/rtfMath';
 import { DEFAULT_NOTE_SETTINGS, type NoteFormat } from '../storage/noteSettings';
 
 // A `\\ftnn…`/`\\aftnn…` word's tail as a note format.
@@ -167,7 +168,7 @@ class Reader {
   private listEnds = new Map<string, number>();
   body = new Sink();
   zones: Partial<Record<'header' | 'footer' | 'headerFirst' | 'footerFirst' | 'headerEven' | 'footerEven', Sink>> = {};
-  notes: { id: string; kind: 'footnote' | 'endnote'; sink: Sink; label: string | null }[] = [];
+  notes: { id: string; kind: 'footnote' | 'endnote'; sink: Sink; label: string | null; depth: number }[] = [];
   page: Record<string, number> = {};
   landscape = false;
   titlePage = false;
@@ -509,13 +510,16 @@ class Reader {
       case 'chftn': {
         // In a note's text the number may sit between the settings' text before and after it.
         const sink = this.g.sink;
-        const kind = this.notes.find((x) => x.sink === sink)?.kind;
-        if (!kind || this.g.dest !== 'body') return;
+        const note = this.notes.find((x) => x.sink === sink);
+        if (!note || this.g.dest !== 'body') return;
+        const kind = note.kind;
         const around = this.noteAround[kind];
         if (!sink.entries.length && sink.inline.every((x) => x.type === 'text')) {
           around.prefix ??= sink.inline.map((x) => x.text).join('');
           sink.inline = [];
         }
+        // Only a group of its own holds the text after it; the note's group goes on with its text.
+        if (this.stack.length <= note.depth) return;
         const g = this.g;
         g.dest = 'mark';
         g.collect = { text: '' };
@@ -561,6 +565,22 @@ class Reader {
     if (close) this.g.close = close;
   }
 
+  // A stretch of RTF as its characters: escapes, `\\uN` and `\\'hh` read, other words dropped.
+  private plainText(rtf: string): string {
+    let out = '';
+    const bytes: number[] = [];
+    const flush = () => { if (bytes.length) out += decode(bytes.splice(0), this.ansiCp); };
+    for (const m of rtf.matchAll(/\\'([0-9a-fA-F]{2})|\\u(-?\d+) ?\??|\\([\\{}])|\\[a-zA-Z]+-?\d* ?|\r|\n|([^\\\r\n]+)/g)) {
+      if (m[1]) { bytes.push(parseInt(m[1], 16)); continue; }
+      flush();
+      if (m[2]) out += String.fromCharCode(Number(m[2]) < 0 ? Number(m[2]) + 65536 : Number(m[2]));
+      else if (m[3]) out += m[3];
+      else if (m[4]) out += m[4];
+    }
+    flush();
+    return out;
+  }
+
   private skip(): void {
     this.g.dest = 'skip';
     this.skipGroup();
@@ -594,6 +614,15 @@ class Reader {
           (this.props as unknown as Record<string, string>)[key] = (this.g.collect?.text ?? '').trim();
         }, true);
         return true;
+      case 'mmath': {
+        // A formula: its OMML in control words; a reader's fallback after it is never ours.
+        if (g.dest !== 'body') break;
+        const start = this.pos;
+        this.skip();
+        const math = mathFromRtf(this.src.slice(start, this.pos - 1), (t) => this.plainText(t));
+        if (math) this.inline({ type: 'formula', attrs: math });
+        return true;
+      }
       case 'pict':
         if (g.dest === 'body') this.openPict();
         else this.skip();
@@ -657,7 +686,7 @@ class Reader {
         }
         const sink = new Sink();
         sink.note = true;
-        this.notes.push({ id, kind, sink, label });
+        this.notes.push({ id, kind, sink, label, depth: this.stack.length });
         this.inline({ type: 'noteRef', attrs: { id, kind, ...(label ? { text: label } : {}) } });
         this.openSink(sink);
         return true;
