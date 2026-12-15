@@ -39,6 +39,8 @@
   import ColorPicker from './ColorPicker.svelte';
   import BorderWidthBox from './BorderWidthBox.svelte';
   import FontSizeField from './FontSizeField.svelte';
+  import FontFeaturesFields from './FontFeaturesFields.svelte';
+  import { changedFeatures, parseFeatures } from '../utils/fontFeatures';
   import { atLeastPt, atLeastValue, exactPt } from '../utils/lineSpacing';
 
   // LibreOffice's style manager: pick a style, edit its properties, or make a new one
@@ -357,6 +359,12 @@
     editRegion({ text });
   }
 
+  // A style's features replace its parent's whole (font-features.md); Reset inherits them.
+  let styleFeats = $derived(new Map<string, number | undefined>(parseFeatures(resolvedText.fontFeatures)));
+  function setStyleFeatures(change: Record<string, number | null> | null) {
+    editText({ fontFeatures: (change && changedFeatures(resolvedText.fontFeatures, change, parentText.fontFeatures)) || undefined });
+  }
+
   // A style may name a font that isn't installed here; keep it in the list so editing
   // another property doesn't silently drop it.
   let fontOptions = $derived(
@@ -436,6 +444,7 @@
     if (text.fontFamilyAsian) chain.unsetFontFamilyAsian();
     if (text.fontSizePt != null) chain.unsetFontSize();
     if (text.color) chain.unsetColor();
+    if (text.fontFeatures) chain.setMark('textStyle', { fontFeatures: null });
     chain.removeEmptyTextStyle().setCharacterStyle(name).run();
   }
 
@@ -990,6 +999,14 @@
             onchange={(e) => editText({ strike: e.currentTarget.checked })} />{t().styles.strike}</label>
         </div>
 
+        {#if !isTable}
+          <fieldset class="features">
+            <legend>{t().characterDialog.featuresTab}</legend>
+            <FontFeaturesFields feats={styleFeats} family={resolvedText.fontFamily ?? 'Liberation Serif'} active={open}
+              sample={'fi fl ff ffi Th st — 0123456789 1/2'} onchange={setStyleFeatures} />
+          </fieldset>
+        {/if}
+
         {#snippet borderField(label: string, id: string, parts: { width: string; color: string }, apply: (width: string, color: string) => void, clear: () => void)}
           <div class="field">
             <span class="field-label">{label}</span>
@@ -1340,6 +1357,8 @@
   .tabs { display: flex; flex-direction: column; gap: 6px; border: none; padding: 0; margin: 0; }
   .tabs legend { padding: 0; font-size: 0.85em; opacity: 0.8; }
   .flow legend { padding: 0; font-size: 0.85em; opacity: 0.8; }
+  .features { border: none; padding: 0; margin: 0; }
+  .features legend { padding: 0 0 0.3rem; font-size: 0.85em; opacity: 0.8; }
   .field { display: flex; flex-direction: column; gap: 0.2rem; }
   .field-label { font-size: 0.75rem; color: var(--color-text-muted); }
   .align-row { display: flex; gap: 2px; }

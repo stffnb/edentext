@@ -29,6 +29,11 @@ indeterminate where they differ. A change goes through `setShownFeatures`: every
 from the set it shows and keeps its other tags, a set equal to its styles' drops the run's
 own, and clearing a tag only a style sets writes it off. Reset drops the runs' own sets.
 
+The Styles dialog shows the same fields (`FontFeaturesFields.svelte`) for a paragraph or
+character style: a change starts from the set the style shows, a set equal to its parent's
+drops the style's own (`changedFeatures`), and Reset inherits the parent's. New from
+selection takes the run's set into the style and drops it from the run.
+
 It offers only what the drawn font has (`fonts/fontFeatureSupport.ts`): the GSUB/GPOS
 feature lists of a document's embedded face, else of the bundled `@font-face` file. Where a
 face names `local()` fonts before its file, an installed one may be drawn instead; those are
@@ -52,8 +57,11 @@ features once the page has laid that face out with the same `font-feature-settin
 (probed with Chromium 159); the copy's frame lacks the face and lays out with the family
 behind it. The dom pass checks the raster in all three engines.
 
-The editor's root has ProseMirror's `font-variant-ligatures: none` and `"liga" 0`, so the
-screen shows no standard ligatures unless a run asks for `liga`; LibreOffice and print do.
+The screen draws the font's standard ligatures, as print, the PDFs and LibreOffice do:
+`editor.css` lifts ProseMirror's `font-variant-ligatures: none` and `"liga" 0` from the
+editor root. That rule kept carets out of ligatures; Chromium, Firefox and WebKit now give
+each letter of one its own caret place, arrow-key step and click target (probed, and in
+the dom pass).
 
 ## ODT
 

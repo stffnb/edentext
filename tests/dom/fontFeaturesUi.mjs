@@ -1,6 +1,7 @@
 // The Character dialog's Font features tab against the bundled fonts: it offers what the
 // drawn font's file has, sets a feature on each run (mixed runs indeterminate) in one undo
 // step, and the page draws it, its widths moving the line breaks as a fresh layout does.
+import { readFile } from 'node:fs/promises';
 import { MOD, settle } from '../browser.mjs';
 
 const run = (text, attrs) => ({ type: 'text', text, marks: [{ type: 'textStyle', attrs }] });
@@ -47,6 +48,34 @@ export async function fontFeaturesUi(page, check, storeDoc) {
     document.head.append(st);
   });
   const dialog = page.locator('dialog[open]');
+
+  // The page draws the font's standard ligatures, as print and LibreOffice do, and the
+  // caret still stops at each letter of one: its own place, the arrow keys, a click.
+  await page.waitForFunction(() => document.fonts.check('16px "Probe Carlito"'));
+  await page.evaluate(() => document.fonts.load('16px "Probe Carlito"'));
+  const liga = await page.evaluate(() => {
+    const ed = document.querySelector('.tiptap').editor;
+    const cs = getComputedStyle(document.querySelector('.tiptap > p > span'));
+    const xs = [2, 3, 4, 5].map((i) => Math.round(ed.view.coordsAtPos(1 + i).left * 10) / 10);
+    return { ligatures: cs.fontVariantLigatures, settings: cs.fontFeatureSettings, xs };
+  });
+  check(liga.ligatures === 'normal' && liga.settings === 'normal' && liga.xs.every((x, i) => !i || x > liga.xs[i - 1]),
+    `the page draws standard ligatures and the caret has a place at each of their letters (${JSON.stringify(liga)})`);
+  // focus() puts the selection in a frame later where the page had no focus yet.
+  await page.evaluate(() => document.querySelector('.tiptap').editor.chain().focus().setTextSelection(3).run());
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const steps = [];
+  // The editor's state reads a moved caret on selectionchange, a task or more later.
+  const headAt = (want) => page.waitForFunction((w) => document.querySelector('.tiptap').editor.state.selection.head === w, want, { timeout: 1000 })
+    .catch(() => {}).then(() => page.evaluate(() => document.querySelector('.tiptap').editor.state.selection.head));
+  for (const [key, want] of [['ArrowRight', 4], ['ArrowRight', 5], ['ArrowRight', 6], ['ArrowLeft', 5]]) {
+    await page.keyboard.press(key);
+    steps.push(await headAt(want));
+  }
+  await page.mouse.click(liga.xs[1] + 1, await page.evaluate(() => { const r = document.querySelector('.tiptap > p > span').getBoundingClientRect(); return r.top + r.height / 2; }));
+  const clicked = await headAt(4);
+  check(steps.join() === '4,5,6,5' && clicked === 4, `the arrow keys step through "ffi" letter by letter and a click lands inside it (${steps}, click ${clicked})`);
+
   const openTab = async () => {
     await page.keyboard.press(`${MOD}+d`);
     await dialog.getByRole('tab').nth(2).click();
@@ -163,4 +192,185 @@ export async function fontFeaturesUi(page, check, storeDoc) {
   });
   const drawsThem = diff.features > diff.plain + 30 && diff.plain < 25;
   check(drawsThem, `the raster PDF draws the features (${JSON.stringify(diff)}: % of ink that differs)`);
+  await fontFeatureFlows(page, check, storeDoc);
+}
+
+// Features through everything else that carries a run's format: the dialog with every
+// feature offered, copy and paste (into another document too), the format painter,
+// replace, styles made and changed in the Styles dialog and their round trip, the print
+// preview and the vector PDF's print page.
+async function fontFeatureFlows(page, check, storeDoc) {
+  const para = (text, attrs) => ({ type: 'paragraph', content: [run(text, { fontFamily: 'Calibri', ...attrs })] });
+  const DOC2 = { type: 'doc', content: [para('office 1/2 0123', { fontFeatures: 'onum' }), para('plain 1/2 0123', { fontFeatures: 'dlig' }),
+    para('target 1/2 4567', {}), para('second 89', {})] };
+  const load = async (d) => { await storeDoc(d); await page.reload({ waitUntil: 'load' }); await page.waitForSelector('.tiptap'); await settle(page); };
+  const featsAt = (i) => page.evaluate((i) => {
+    const out = [];
+    document.querySelector('.tiptap').editor.state.doc.child(i).forEach((n) => out.push(n.marks.find((m) => m.type.name === 'textStyle')?.attrs.fontFeatures ?? ''));
+    return out.join('|');
+  }, i);
+  const drawn = (i, word) => page.evaluate(([i, word]) => {
+    const p = document.querySelectorAll('.tiptap > p')[i];
+    const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) if (n.nodeValue.includes(word)) return getComputedStyle(n.parentElement).fontFeatureSettings;
+    return null;
+  }, [i, word]);
+  const textAt = (i) => page.evaluate((i) => document.querySelector('.tiptap').editor.state.doc.child(i).textContent, i);
+  const caret = (i, at = 'end') => page.evaluate(([i, at]) => {
+    const ed = document.querySelector('.tiptap').editor;
+    let pos = 0;
+    ed.state.doc.forEach((p, off, k) => { if (k === i) pos = at === 'end' ? off + p.nodeSize - 1 : off + 1; });
+    ed.chain().focus().setTextSelection(pos).run();
+  }, [i, at]);
+  const word = (i, text) => page.evaluate(([i, text]) => {
+    const ed = document.querySelector('.tiptap').editor;
+    let from = 0;
+    ed.state.doc.forEach((p, off, k) => { if (k === i) from = off + 1 + p.textContent.indexOf(text); });
+    ed.chain().focus().setTextSelection({ from, to: from + text.length }).run();
+    const a = ed.view.coordsAtPos(from), b = ed.view.coordsAtPos(from + text.length);
+    return { x0: a.left, x1: b.left, y: (a.top + a.bottom) / 2 };
+  }, [i, text]);
+  const dialog = page.locator('dialog[open]');
+
+  // Every feature offered (a font with no file here), in a language with long labels: the
+  // tab fits the dialog's width and scrolls nowhere.
+  await load({ type: 'doc', content: [{ type: 'paragraph', content: [run('office 0123', { fontFamily: 'Probe No File' })] }] });
+  await page.evaluate(() => localStorage.setItem('edentext-app-language', 'el'));
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('.tiptap');
+  await word(0, 'office');
+  await page.keyboard.press(`${MOD}+d`);
+  await dialog.getByRole('tab').nth(2).click();
+  await page.waitForSelector('dialog[open] [data-feature="ss20"]', { timeout: 10_000 }).catch(() => {});
+  const fit = await page.evaluate(() => {
+    const d = document.querySelector('dialog[open]');
+    const wide = [...d.querySelectorAll('*')].filter((el) => el.scrollWidth > el.clientWidth + 1 && ['auto', 'scroll'].includes(getComputedStyle(el).overflowX));
+    const sel = [...d.querySelectorAll('select[data-feature]')].map((s) => s.scrollWidth <= s.clientWidth + 24);
+    return { n: d.querySelectorAll('[data-feature]').length, width: Math.round(d.getBoundingClientRect().width), sideways: wide.length, sel };
+  });
+  check(fit.n === 29 && fit.width < 900 && fit.sideways === 0, `with every feature offered the tab keeps the dialog's width (${JSON.stringify(fit)})`);
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => localStorage.setItem('edentext-app-language', 'en'));
+
+  // Copy and paste keep the run's features, in the document and in another one.
+  await load(DOC2);
+  await word(1, 'plain');
+  await page.keyboard.press(`${MOD}+c`);
+  await caret(3);
+  await page.keyboard.press(`${MOD}+v`);
+  await page.waitForTimeout(200);
+  check((await featsAt(3)).endsWith('|dlig') && (await textAt(3)).endsWith('plain'), `a pasted run keeps its features (${await featsAt(3)})`);
+  await load({ type: 'doc', content: [para('other document', {})] });
+  await caret(0);
+  await page.keyboard.press(`${MOD}+v`);
+  await page.waitForTimeout(200);
+  check((await featsAt(0)).endsWith('|dlig'), `pasted into another document, the run keeps its features (${await featsAt(0)})`);
+
+  // The format painter carries them onto the painted word.
+  await load(DOC2);
+  await caret(1, 'start');
+  await page.click('#ribbon-tab-home').catch(() => {});
+  await page.locator('[data-cmd="formatPainter"]').first().click();
+  const t = await word(2, 'target');
+  await page.mouse.move(t.x0 + 0.5, t.y);
+  await page.mouse.down();
+  await page.mouse.move(t.x1 - 0.5, t.y, { steps: 5 });
+  await page.mouse.up();
+  await page.waitForTimeout(100);
+  check((await featsAt(2)).startsWith('dlig|'), `the format painter paints the features (${await featsAt(2)})`);
+
+  // Replace keeps the features of the text it replaces.
+  await caret(0, 'start');
+  await page.keyboard.press(`${MOD}+h`);
+  await page.fill('.find-bar input[placeholder="Find"], input[placeholder="Find"]', 'office');
+  await page.fill('input[placeholder="Replace"]', 'bureau');
+  await page.waitForTimeout(300);
+  await page.locator('button', { hasText: /^All$/ }).first().click();
+  await page.waitForTimeout(200);
+  check((await textAt(0)).startsWith('bureau') && (await featsAt(0)) === 'onum', `replaced text keeps its features (${await textAt(0)}: ${await featsAt(0)})`);
+  await page.keyboard.press('Escape');
+
+  // A paragraph style and a character style from the selection take the features, the
+  // runs drop their own, and the Styles dialog changes them.
+  const openStyles = async () => {
+    await page.click('#ribbon-tab-home').catch(() => {});
+    await page.locator('.gallery-more').first().click();
+    await page.locator('.rb-menu-foot', { hasText: 'Manage' }).first().click().catch(() => page.locator('.rb-menu-foot').first().click());
+    await page.waitForSelector('dialog[open] .family');
+  };
+  await caret(0, 'start');
+  await openStyles();
+  await dialog.getByRole('button', { name: 'New from selection' }).click();
+  await page.waitForTimeout(200);
+  const own0 = await featsAt(0);
+  await dialog.locator('fieldset.features [data-feature="frac"]').check();
+  await page.waitForTimeout(200);
+  const para0 = await drawn(0, 'bureau');
+  check(own0 === '' && /"onum"/.test(para0) && /"frac"/.test(para0), `a paragraph style from the selection takes the features and the Styles dialog adds one (${own0 || 'no own'}; ${para0})`);
+  await dialog.locator('.family button', { hasText: 'Character' }).click();
+  await word(1, 'plain');
+  await dialog.getByRole('button', { name: 'New from selection' }).click();
+  await page.waitForTimeout(200);
+  const own1 = await featsAt(1);
+  await dialog.locator('fieldset.features [data-feature="liga"]').uncheck();
+  await page.waitForTimeout(200);
+  const char1 = await drawn(1, 'plain');
+  check(own1 === '|dlig' && /"dlig"/.test(char1) && /"liga" 0/.test(char1), `a character style from the selection takes the features, the selected run drops its own, and the dialog turns one off (${own1}; ${char1})`);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+
+  // The print preview's page copies and the vector PDF's print page draw them.
+  await page.click('.ribbon-tab-file');
+  await page.click('[data-cmd="printPreview"]');
+  await page.waitForSelector('.print-preview [data-print-page] .paper', { timeout: 30_000 });
+  const previewed = await page.evaluate(() => {
+    const p = document.querySelector('.print-preview [data-print-page] .paper');
+    const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    const out = {};
+    for (let n = w.nextNode(); n; n = w.nextNode()) for (const k of ['bureau', 'plain']) if (n.nodeValue.includes(k)) out[k] = getComputedStyle(n.parentElement).fontFeatureSettings;
+    return out;
+  });
+  check(/"frac"/.test(previewed.bureau) && /"dlig"/.test(previewed.plain), `the print preview draws the styles' features (${JSON.stringify(previewed)})`);
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => { window.__printHtml = null; window.__edentextPrintSink = (html) => { window.__printHtml = html; }; });
+  await page.click('.ribbon-tab-file');
+  await page.click('[data-cmd="export"]'); await page.click('dialog[open] [data-format="pdf"]'); await page.click('dialog[open] [data-export]');
+  await page.check('dialog[open] input[name="pdf-kind"][value="vector"]');
+  await page.click('dialog[open] [data-pdf-export-go]');
+  await page.waitForFunction(() => window.__printHtml, null, { timeout: 60_000 });
+  const html = await page.evaluate(() => { const h = window.__printHtml; delete window.__edentextPrintSink; window.__printDone?.(); return h; });
+  const vector = await page.evaluate(async (h) => {
+    const f = document.createElement('iframe');
+    f.style.cssText = 'position:fixed;left:-3000px;width:900px;height:900px';
+    document.body.append(f);
+    f.contentDocument.open(); f.contentDocument.write(h); f.contentDocument.close();
+    await new Promise((r) => setTimeout(r, 300));
+    const out = {};
+    const w = f.contentDocument.createTreeWalker(f.contentDocument.body, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) for (const k of ['bureau', 'plain', 'target']) if (n.nodeValue.includes(k)) out[k] = f.contentWindow.getComputedStyle(n.parentElement).fontFeatureSettings;
+    f.remove();
+    return out;
+  }, html);
+  check(/"onum"/.test(vector.bureau) && /"frac"/.test(vector.bureau) && /"dlig"/.test(vector.plain) && /"dlig"/.test(vector.target),
+    `the vector PDF's print page draws the features (${JSON.stringify(vector)})`);
+
+  // The styles' features survive a save and reopen in both formats.
+  await page.evaluate(() => { window.showSaveFilePicker = undefined; });
+  for (const format of ['odt', 'docx']) {
+    await page.click('.ribbon-tab-file');
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 30_000 }),
+      page.locator('.ribbon-menu [data-cmd="saveAs"]').click()
+        .then(() => page.locator(`dialog[open] [data-format="${format}"]`).click({ timeout: 2_000 }).then(() => page.locator('dialog[open] [data-save]').click({ timeout: 2_000 }))),
+    ]);
+    const bytes = await readFile(await download.path());
+    await page.setInputFiles('input.file-input[accept*=".odt"]', { name: `features.${format}`, mimeType: 'application/octet-stream', buffer: bytes });
+    await page.waitForFunction(() => document.querySelector('.tiptap')?.editor?.state.doc.textContent.includes('other') === false
+      && document.querySelector('.tiptap')?.editor?.state.doc.textContent.includes('bureau'), null, { timeout: 15_000 }).catch(() => {});
+    await settle(page);
+    const back = { bureau: await drawn(0, 'bureau'), plain: await drawn(1, 'plain') };
+    // DOCX has no fractions (font-features.md, Limits).
+    const ok = /"onum"/.test(back.bureau) && (format === 'docx' || /"frac"/.test(back.bureau)) && /"dlig"/.test(back.plain) && /"liga" 0/.test(back.plain);
+    check(ok, `${format.toUpperCase()}: the styles' features come back (${JSON.stringify(back)})`);
+  }
 }

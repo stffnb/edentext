@@ -39,6 +39,20 @@ export function withFeature(v: unknown, tag: string, value: number | null): stri
   return formatFeatures(m);
 }
 
+const DEFAULT_ON = ['liga', 'clig', 'calt'];
+
+/** The own set that shows `shown` with `change` made (a null value: the font's default)
+ *  over the inherited set `under`: null where it equals `under`. Emptied under a set, it
+ *  writes the font's defaults out (off; ligatures and alternates on), else `under` shows. */
+export function changedFeatures(shown: unknown, change: Record<string, number | null>, under: unknown): string | null {
+  const m = parseFeatures(shown);
+  for (const [k, v] of Object.entries(change)) if (v == null) m.delete(k); else m.set(k, v);
+  const base = normalizeFeatures(under);
+  const next = formatFeatures(m)
+    ?? (base ? formatFeatures(new Map([...parseFeatures(base)].filter(([k, v]) => v || DEFAULT_ON.includes(k)).map(([k, v]) => [k, v ? 0 : 1]))) : null);
+  return next === base ? null : next;
+}
+
 export function featuresCss(v: unknown): string | null {
   const m = parseFeatures(v);
   if (!m.size) return null;

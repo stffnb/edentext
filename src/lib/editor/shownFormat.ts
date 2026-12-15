@@ -4,7 +4,7 @@ import type { Mark, MarkType, ResolvedPos } from '@tiptap/pm/model';
 import { caretMarks, pieces, setMarks, styleLayers, tsOf } from './styleToggle';
 import { lineMarkAttrs, markLine, styleLine, type StyleLine, type TextProps } from '../styles/styleSheet';
 import { hasTextEffect, runKerns, type LineStyle, type TextEffectAttrs } from './extensions/textEffects';
-import { formatFeatures, normalizeFeatures, parseFeatures } from '../utils/fontFeatures';
+import { changedFeatures, formatFeatures, normalizeFeatures, parseFeatures } from '../utils/fontFeatures';
 
 // The Character dialog's and the ribbon menus' run properties, shown as the text shows them
 // (the run's own value, else its character style's, paragraph style's or table region's) and
@@ -121,7 +121,6 @@ export const setShown = (attrs: Partial<Record<RunProp, unknown>>) => ({ tr, dis
 
 // ---- OpenType features: a run's set replaces its style's whole (font-features.md), so a
 // change starts from the set the run shows and keeps the others of each run.
-const DEFAULT_ON = ['liga', 'clig', 'calt'];
 function styleFeatures(marks: readonly Mark[], $pos: ResolvedPos): string | null {
   for (const t of styleLayers(marks, $pos).layers) if (t.fontFeatures) return normalizeFeatures(t.fontFeatures);
   return null;
@@ -147,17 +146,7 @@ export function shownFeatures(state: EditorState): Map<string, number | undefine
 export const setShownFeatures = (change: Record<string, number | null> | null) => ({ tr, dispatch }: CommandProps): boolean => {
   if (!dispatch) return true;
   return eachRun(tr, undefined, (marks, $pos) => {
-    const style = styleFeatures(marks, $pos);
-    let next: string | null = null;
-    if (change) {
-      const m = parseFeatures(featuresShown(marks, $pos));
-      for (const [k, v] of Object.entries(change)) if (v == null) m.delete(k); else m.set(k, v);
-      next = formatFeatures(m);
-    }
-    // A run emptied under a style with features writes them back to the font's default
-    // (off, the ligatures and alternates on), else the style's would show.
-    if (change && !next && style) next = formatFeatures(new Map([...parseFeatures(style)].filter(([k, v]) => v || DEFAULT_ON.includes(k)).map(([k, v]) => [k, v ? 0 : 1])));
-    return withTs(tr, marks, { fontFeatures: change && next !== style ? next : null });
+    return withTs(tr, marks, { fontFeatures: change ? changedFeatures(featuresShown(marks, $pos), change, styleFeatures(marks, $pos)) : null });
   });
 };
 

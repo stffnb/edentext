@@ -11,8 +11,7 @@
   import ColorPicker from './ColorPicker.svelte';
   import FontSizeField from './FontSizeField.svelte';
   import BorderWidthBox from './BorderWidthBox.svelte';
-  import { featuresCss, formatFeatures } from '../utils/fontFeatures';
-  import { fontFeatureSupport } from '../fonts/fontFeatureSupport';
+  import FontFeaturesFields from './FontFeaturesFields.svelte';
 
   // Word's Font / LibreOffice's Character dialog: everything a run carries in one place,
   // applied live to the selection (a bare caret: to what is typed next), as the paragraph
@@ -63,29 +62,9 @@
   let box = $derived.by(() => { const b = parseBorderAttr(typeof runs.textBorder === 'string' ? runs.textBorder : null); return b && b !== 'none' ? b : null; });
   let padding = $derived(num(runs.textBorderPadding) ?? 0);
   // OpenType features (LibreOffice's Font Features dialog, Word's Advanced tab): each as the
-  // runs show it, undefined where they differ; offered where the font has it, all of them
-  // where its file is unknown, and always where a run sets it.
+  // runs show it, undefined where they differ (FontFeaturesFields).
   let feats = $derived(st ? shownFeatures(st) : new Map<string, number | undefined>());
-  const featValue = (tag: string, byDefault = 0) => (feats.has(tag) ? feats.get(tag) : byDefault);
-  const featOn = (tag: string, byDefault = 0) => (featValue(tag, byDefault) ?? 0) > 0;
-  const featMixed = (tag: string) => feats.has(tag) && feats.get(tag) === undefined;
-  const pairOf = (a: string, b: string) => (featMixed(a) || featMixed(b) ? '-' : feats.get(b) ? b : feats.get(a) ? a : '');
-  let numberStyle = $derived(pairOf('lnum', 'onum'));
-  let numberWidth = $derived(pairOf('pnum', 'tnum'));
-  const SETS = Array.from({ length: 20 }, (_, i) => `ss${String(i + 1).padStart(2, '0')}`);
-  let fontHas = $state<Set<string> | null>(null);
   let family = $derived(font.split(',')[0].trim().replace(/^["']|["']$/g, ''));
-  $effect(() => {
-    const name = family;
-    fontHas = null;
-    if (!open || !name) return;
-    let live = true;
-    void fontFeatureSupport(name).then((has) => { if (live) fontHas = has; });
-    return () => { live = false; };
-  });
-  const offered = (...tags: string[]) => tags.some((tag) => !fontHas || fontHas.has(tag) || feats.has(tag));
-  let sets = $derived(SETS.filter((tag) => offered(tag)));
-  let offersAny = $derived(offered('liga', 'dlig', 'calt', 'hlig', 'smcp', 'lnum', 'onum', 'pnum', 'tnum', 'frac', 'zero', ...SETS));
   // The selection itself where it is short, else a line that shows ligatures and figures.
   let sample = $derived.by(() => {
     if (!st) return '';
@@ -93,10 +72,6 @@
     const text = st.doc.textBetween(from, to, ' ').trim();
     return text && text.length <= 60 ? text : 'fi fl ff ffi Th st — 0123456789 1/2';
   });
-  let previewStyle = $derived([`font-family: '${family || 'Liberation Serif'}'`,
-    featuresCss(formatFeatures(new Map([...feats].filter((e): e is [string, number] => e[1] !== undefined)))),
-    kerning === false ? 'font-kerning: none' : ''].filter(Boolean).join('; '));
-
   function setFeatures(change: Record<string, number | null> | null) {
     if (editor) chain().command(setShownFeatures(change)).run();
   }
@@ -260,59 +235,12 @@
         </label>
       </div>
 
-      <div class="grid features" class:off={pane !== 'features'}>
-        {#snippet feat(tag: string, label: string, byDefault = 0)}
-          <label class="check"><input type="checkbox" data-feature={tag} checked={featOn(tag, byDefault)} indeterminate={featMixed(tag)}
-            onchange={(e) => setFeatures({ [tag]: e.currentTarget.checked ? 1 : byDefault ? 0 : null })} /><span>{label}</span></label>
-        {/snippet}
-        <div class="checks feature-checks">
-          {#if offered('liga')}{@render feat('liga', t().characterDialog.featLigatures, 1)}{/if}
-          {#if offered('dlig')}{@render feat('dlig', t().characterDialog.featDiscretionary)}{/if}
-          {#if offered('calt')}{@render feat('calt', t().characterDialog.featContextual, 1)}{/if}
-          {#if offered('hlig')}{@render feat('hlig', t().characterDialog.featHistorical)}{/if}
-          {#if offered('smcp')}{@render feat('smcp', t().characterDialog.featSmallCaps)}{/if}
-          {#if offered('frac')}{@render feat('frac', t().characterDialog.featFractions)}{/if}
-          {#if offered('zero')}{@render feat('zero', t().characterDialog.featSlashedZero)}{/if}
+      <FontFeaturesFields {feats} {family} {sample} active={open} hidden={pane !== 'features'}
+        previewExtra={kerning === false ? 'font-kerning: none' : ''} onchange={setFeatures}>
+        {#snippet extra()}
           <label class="check"><input type="checkbox" checked={kerning === true} indeterminate={kerning === null} onchange={(e) => editor && chain().setMark('textStyle', { kernFromPt: null }).command(setShown({ kerning: e.currentTarget.checked })).removeEmptyTextStyle().run()} /><span>{t().characterDialog.kerning}</span></label>
-        </div>
-
-        {#if offered('lnum', 'onum')}
-          <label class="row newline"><span>{t().characterDialog.featNumberStyle}</span>
-            <select data-feature="numForm" value={numberStyle} onchange={(e) => setFeatures({ lnum: e.currentTarget.value === 'lnum' ? 1 : null, onum: e.currentTarget.value === 'onum' ? 1 : null })}>
-              {#if numberStyle === '-'}<option value="-">—</option>{/if}
-              <option value="">{t().characterDialog.featDefault}</option>
-              <option value="lnum">{t().characterDialog.featLining}</option>
-              <option value="onum">{t().characterDialog.featOldStyle}</option>
-            </select>
-          </label>
-        {/if}
-        {#if offered('pnum', 'tnum')}
-          <label class="row" class:newline={!offered('lnum', 'onum')}><span>{t().characterDialog.featNumberSpacing}</span>
-            <select data-feature="numSpacing" value={numberWidth} onchange={(e) => setFeatures({ pnum: e.currentTarget.value === 'pnum' ? 1 : null, tnum: e.currentTarget.value === 'tnum' ? 1 : null })}>
-              {#if numberWidth === '-'}<option value="-">—</option>{/if}
-              <option value="">{t().characterDialog.featDefault}</option>
-              <option value="pnum">{t().characterDialog.featProportional}</option>
-              <option value="tnum">{t().characterDialog.featTabular}</option>
-            </select>
-          </label>
-        {/if}
-
-        {#if sets.length}
-          <fieldset class="sets">
-            <legend>{t().characterDialog.featStylisticSets}</legend>
-            {#each sets as tag (tag)}
-              <label class="check"><input type="checkbox" data-feature={tag} checked={featOn(tag)} indeterminate={featMixed(tag)} onchange={(e) => setFeatures({ [tag]: e.currentTarget.checked ? 1 : null })} /><span>{Number(tag.slice(2))}</span></label>
-            {/each}
-          </fieldset>
-        {/if}
-
-        <div class="preview-wrap">
-          <span class="caption">{t().characterDialog.featPreview}</span>
-          <div class="preview" dir="auto" style={previewStyle}>{sample}</div>
-          <p class="hint">{fontHas && !offersAny ? t().characterDialog.featNone : fontHas ? t().characterDialog.featHintKnown : t().characterDialog.featHint}</p>
-        </div>
-        <div class="reset"><button disabled={!feats.size} onclick={() => setFeatures(null)}>{t().characterDialog.featReset}</button></div>
-      </div>
+        {/snippet}
+      </FontFeaturesFields>
     </div>
 
     <div class="actions">
@@ -350,7 +278,7 @@
 
   /* Both panes share one cell, so switching tabs never resizes the dialog. */
   .panes { display: grid; }
-  .panes > * { grid-area: 1 / 1; }
+  .panes > :global(*) { grid-area: 1 / 1; }
   .off { visibility: hidden; }
 
   /* One grid of two equal columns: every field ends on the same edge (ParagraphDialog). */
@@ -383,16 +311,6 @@
   /* The spin buttons stay in view, as in the other dialogs' number fields. */
   .row input::-webkit-inner-spin-button { opacity: 1; }
 
-  .sets { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(10, auto); gap: 4px 10px; border: 1px solid var(--color-border); border-radius: var(--radius); padding: 6px 10px 8px; margin: 0; }
-  .sets legend { color: var(--color-text-muted); padding: 0 4px; }
-  .preview-wrap { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; }
-  .preview-wrap .caption, .hint { color: var(--color-text-muted); }
-  .hint { margin: 0; font-size: 0.8rem; }
-  .preview { border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-page-bg, #fff); color: var(--color-page-text, #000);
-    padding: 8px 12px; font-size: 22px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 520px; }
-  .reset { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
-  .reset button { border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); color: var(--color-text); padding: 4px 12px; font: inherit; cursor: pointer; }
-  .reset button:disabled { opacity: 0.5; cursor: default; }
   .checks { display: flex; flex-wrap: wrap; gap: 6px 16px; grid-column: 1 / -1; }
   .check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 
