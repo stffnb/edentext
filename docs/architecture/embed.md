@@ -16,10 +16,10 @@ Another web application can show EdenText in an iframe and keep the document its
   (`HOST_FILE_COMMANDS`, `templateOffer`). Save, its button and Ctrl+S send
   `saveRequest` to the host. The name field is read-only, and there is no unload warning
   and no `launchQueue`. Print, PDF, protection and document properties stay.
-- **Attribution.** The status bar shows `PoweredBy.svelte`, a link to the homepage;
-  [`NOTICE.md`](../../NOTICE.md) makes keeping it and the chrome's logo an AGPL §7(b)
-  condition. Only a build with `VITE_EDENTEXT_ATTRIBUTION=off` (commercial license) drops
-  both (`whiteLabel`; the island's save menu gains About instead) and the start screen. No runtime switch.
+- **Attribution.** The status bar shows `PoweredBy.svelte`, a link to the homepage; [`NOTICE.md`](../../NOTICE.md)
+  makes keeping it and the chrome's logo an AGPL §7(b) condition. Only a build with `VITE_EDENTEXT_ATTRIBUTION=off`
+  (commercial license) drops both (`whiteLabel`; the island's save menu gains About instead) and the start screen,
+  which otherwise stands 1 s in the frame on each load, taking no user input meanwhile. No runtime switch.
 
 ## Protocol (`src/lib/embed/bridge.ts`)
 

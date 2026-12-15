@@ -1,21 +1,24 @@
-// The start screen index.html paints before the bundle loads (#splash). Called once the
-// editor has painted its first page: from then on input passes through it, and it goes
-// once it has stood HOLD_MS past the first paint, fading out unless motion is reduced.
-const HOLD_MS = 300;
-const FADE_MS = 200;
+// The start screen index.html paints before the bundle loads (#splash), called once the
+// editor has painted: it stands SHOW_MS from its first paint, fade included, or until now
+// if the start was slower. index.html's guard holds back all input until it has left.
+const SHOW_MS = 1000;
+const FADE_MS = 150;
 
 export function dismissSplash(): void {
   const el = document.getElementById('splash');
   if (!el) return;
   if (document.documentElement.classList.contains('no-splash')) return el.remove();
-  el.classList.add('ready');
-  const leave = (painted: number) => setTimeout(() => {
-    if (document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return el.remove();
-    el.classList.add('gone');
-    // A background tab runs no transition; the timer removes it all the same.
-    setTimeout(() => el.remove(), FADE_MS + 50);
-  }, Math.max(0, painted + HOLD_MS - performance.now()));
-  // WebKit runs the app while the stylesheet still holds back the first paint: the hold
+  const leave = (painted: number) => {
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const fade = still ? 0 : FADE_MS;
+    setTimeout(() => {
+      if (document.hidden || !fade) return el.remove();
+      el.classList.add('gone');
+      // A background tab runs no transition; the timer removes it all the same.
+      setTimeout(() => el.remove(), fade);
+    }, Math.max(0, painted + SHOW_MS - fade - performance.now()));
+  };
+  // WebKit runs the app while the stylesheet still holds back the first paint: the time
   // counts from that paint, not from the editor's frames.
   // An engine that never reports the paint lets it go a few seconds on.
   if (!PerformanceObserver.supportedEntryTypes?.includes('paint')) return void leave(0);
