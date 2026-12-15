@@ -197,5 +197,4 @@ package README recommends a subdomain with the application in `--origins`.
   admits none. A host should run its own instance on its own origin, with both settings.
 - **`embed.js`** loaded from another origin makes the host trust that origin; copying
   `embed.js` and `embed.d.ts` into its own assets, or Subresource Integrity, avoids it.
-- **What the host gets.** The editor accepts messages only from `window.parent` and,
-  after `init`, only from the pinned origin, and sends document data only there.
+- **What the host gets.** The editor accepts messages only from `window.parent` and, after `init`, only from the pinned origin, and sends document data only there.

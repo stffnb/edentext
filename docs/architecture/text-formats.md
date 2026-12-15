@@ -78,7 +78,7 @@ bound to no file, as a template is: Save asks for ODT or DOCX. Compare and merge
   the text right before the group that the note repeats first, `{\super *{\footnote *…}}`), `\info`'s title,
   subject, author and keywords, the paper, margins and orientation, the first section's
   headers and footers (`\titlepg` first page, `\facingp` left pages).
-- **Warnings** (`importWarn`): comments removed, drawings without a result, nested tables
+- **Warnings** (`importWarn`): comments removed, drawings whose `\shprslt` holds no picture or text (a drawn line), nested tables
   flattened to their text (`\itap` > 1), several sections merged (each later one starts on
   a new page with the first one's page setup and zones), embedded objects as pictures,
   recorded changes accepted (`\deleted` text left out, a deleted paragraph mark joining its
@@ -140,14 +140,14 @@ PDF goes on to its options with that name. The document is exported with every r
   (`\footnote`, `\ftnalt`) with their text, a note’s own mark as LibreOffice writes it, the note settings' format, start, restart and footnote place (`\ftnn…`, `\aftnn…`, `\enddoc`; read back too) and the text round the number in the note. Each section (`sectionBreak`, `HfExport.sections`) is a `\sect` with its own paper, margins, page-number start and format, side and zones (`\header`, `\headerf` under `\titlepg`, `\headerl`/`\headerr` under `\facingp`; a blank zone written too, so none is taken from the section before); a columns section (its page fragments joined, `joinedColumns`) a continuous one with `\cols`, then one back. Comments are annotations round their range (`\atrfstart`…`\annotation`, replies as annotations after); PAGE, NUMPAGES, a running head (`STYLEREF n`) and an automatic date or time (`DATE \@`) fields with their text; a picture read from EMF/WMF goes back as that metafile, any other non-PNG/JPEG picture (SVG, a chart) is drawn to PNG first (`pngPictures`, in the app). `tests/lo-roundtrip.test.ts` has LibreOffice
   open one and checks text, formatting, lists, table, rules, pictures, note, bookmark, margins, and of the kitchen sink its zones, sections, columns and comments.
   Text boxes, shapes and WordArt are drawing shapes (`shape`): the kind's `shapeType` (a freeform, a preset's snapshot too, as `pVerticies`/`pSegmentInfo`), fill (a gradient's
-  `fillAngle` 0° runs top to bottom, probed), line, dash, arrow heads, shadow, turn (the rectangle unturned, as LibreOffice writes and reads it), insets, wrap gaps, place
+  `fillAngle` 0° runs top to bottom, probed), line, dash, arrow heads, shadow, turn (the rectangle unturned, as LibreOffice writes and reads it: Word's binary drawing form swaps width and height at 45–135° and 225–315°, which LibreOffice's RTF reader does not undo, `rtfsdrimport.cxx`, so it would open that shape misshapen), insets, wrap gaps, place
   (`anchor`), WordArt's warp as `gtext` in its first run's font and colour; the text in `\shptxt`, and the words as `\shprslt` for a reader without drawings (this
   importer, which skips `\shpinst`). LibreOffice sizes a drawn shape holding `\shptxt` to that text (probed; only `gtextUNICODE` stops it, which makes the shape
   fontwork), so a drawn shape's text is a borderless text box of its own over its text area, wrapping nothing. A shape in line with the text has no RTF form
   LibreOffice reads (`fPseudoInline` ignored, probed): it stands in a band above its paragraph's text, side by side, the paragraph's space before grown by the band.
   LibreOffice reads no arrow heads, dashes or `anchorText`, and turns no text frame.
   Limits: without a canvas (tests) an SVG leaves its alt text; a table inside a cell is a nested
-  table (`\itap`, `\nestcell`, `\nesttableprops`) at the cell's width, which LibreOffice keeps; a script's own numbering counts in digits. A formula is an `\mmath` group, OMML in control words (`rtfMath`), which LibreOffice opens as a formula (probed).
+  table (`\itap`, `\nestcell`, `\nesttableprops`) at the cell's width, which LibreOffice keeps; a script's own numbering counts in digits. A formula is an `\mmath` group, OMML in control words (`rtfMath`), which LibreOffice opens as a formula (probed); no `\mmathPict` picture for older readers, as html2canvas drew a formula's MathML blank in Chromium (probed), so the picture needs a formula renderer of its own.
 - **EPUB 3** (`export/epub.ts`, `epubPackage`): `htmlBody` (the HTML export's blocks) split
   into one XHTML file per top-level level-1 heading (what precedes the first is a chapter
   too), serialized as XML; pictures carried as data (base64 or percent-encoded) become files under `images/`, a web
@@ -163,9 +163,7 @@ PDF goes on to its options with that name. The document is exported with every r
 
 ## The clipboard
 
-`Editor.svelte` and `HeaderFooterLayer.svelte` set ProseMirror's `clipboardSerializer` and
-`clipboardTextSerializer` (direct props, so they win over `textBox.ts`'s plugin serializer,
-which the body's wraps).
+`Editor.svelte` and `HeaderFooterLayer.svelte` set ProseMirror's `clipboardSerializer` and `clipboardTextSerializer` (direct props, so they win over `textBox.ts`'s plugin serializer, which the body's wraps).
 
 - **Text part**: `plainText` of the slice, so list markers and tab-separated cells reach a
   plain-text target. A selection inside one paragraph is that text alone.
@@ -181,11 +179,7 @@ which the body's wraps).
 
 ## Pasting from LibreOffice
 
-LibreOffice's clipboard HTML carries a run's font, colour and size in `<font face color size>`
-(its exact size again in the tag's `style`), a style's own font and colour too (probed, 26.8).
-`fontTags` in `paste.ts` turns each into the `span` the schema reads (size steps 1–7 as 8–36 pt).
-Its `<style>` block (default paragraph, headings) is not applied: it would make the style
-defaults direct formatting on every paragraph.
+LibreOffice's clipboard HTML carries a run's font, colour and size in `<font face color size>` (its exact size again in the tag's `style`), a style's own font and colour too (probed, 26.8). `fontTags` in `paste.ts` turns each into the `span` the schema reads (size steps 1–7 as 8–36 pt). Its `<style>` block (default paragraph, headings) is not applied: it would make the style defaults direct formatting on every paragraph.
 
 ## Pasting from the web
 
@@ -199,7 +193,4 @@ keyword or a fully transparent colour is no highlight. The editor's own copy ski
 
 ## Paste without formatting
 
-Chromium and Firefox paste plain text natively on Ctrl+Shift+V off the Mac, which stays
-unbound there. A Mac browser has no such key, so `pastePlain` (`Mod-Shift-v`,
-`editor/shortcuts.ts`) pastes `navigator.clipboard.readText()` on a Mac only (the browser may
-ask for permission once). No paste-options button after a paste yet.
+Chromium and Firefox paste plain text natively on Ctrl+Shift+V off the Mac, which stays unbound there. A Mac browser has no such key, so `pastePlain` (`Mod-Shift-v`, `editor/shortcuts.ts`) pastes `navigator.clipboard.readText()` on a Mac only (the browser may ask for permission once). No paste-options button after a paste yet.
