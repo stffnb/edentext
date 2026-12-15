@@ -23,7 +23,10 @@ import { DEFAULT_LINE_NUMBERING } from '../storage/lineNumbering';
 import { DEFAULT_LINE_GRID } from '../storage/lineGrid';
 import { DEFAULT_PAGE_NUMBERING } from '../storage/pageNumbering';
 import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
-import { DEFAULT_NOTE_SETTINGS } from '../storage/noteSettings';
+import { DEFAULT_NOTE_SETTINGS, type NoteFormat } from '../storage/noteSettings';
+
+// A `\\ftnn…`/`\\aftnn…` word's tail as a note format.
+const NOTE_FORMAT_OF: Record<string, NoteFormat> = { ar: '1', alc: 'a', auc: 'A', rlc: 'i', ruc: 'I', chi: '*' };
 import { EMPTY_DOC_PROPERTIES, type DocProperties } from '../storage/docProperties';
 import { EMPTY_HF_SET, type HfDoc } from '../storage/headerFooter';
 import type { OdtImportResult } from './odt';
@@ -107,7 +110,7 @@ const plainPara = (): Para => ({
   cbpat: 0, intbl: false, bd: {}, brsp: 0, ls: 0, ilvl: 0, s: 0, ol: -1, tabs: [], tabAlign: 'left', tabLeader: null, pn: null,
 });
 
-type Dest = 'body' | 'skip' | 'fonttbl' | 'stylesheet' | 'listtable' | 'leveltext' | 'listoverride'
+type Dest = 'body' | 'skip' | 'mark' | 'fonttbl' | 'stylesheet' | 'listtable' | 'leveltext' | 'listoverride'
   | 'pict' | 'fldinst' | 'info' | 'collect';
 
 interface Field { instr: string }
@@ -168,6 +171,9 @@ class Reader {
   page: Record<string, number> = {};
   landscape = false;
   titlePage = false;
+  // The document's note settings (`\\ftnn…`, `\\aftnn…`), and the text round a note's number.
+  noteWords = { footnote: { ...DEFAULT_NOTE_SETTINGS.footnote }, endnote: { ...DEFAULT_NOTE_SETTINGS.endnote } };
+  noteAround: Record<'footnote' | 'endnote', { prefix?: string; suffix?: string }> = { footnote: {}, endnote: {} };
   facing = false;
   props: DocProperties = { ...EMPTY_DOC_PROPERTIES };
   warnings = new Set<string>();
@@ -500,7 +506,35 @@ class Reader {
       case 'pnlcltr': this.pn().fmt = 'a'; return;
       case 'pnstart': this.pn().start = n; return;
       case 'pnf': this.pn().font = n; return;
-      case 'chftn': return;
+      case 'chftn': {
+        // In a note's text the number may sit between the settings' text before and after it.
+        const sink = this.g.sink;
+        const kind = this.notes.find((x) => x.sink === sink)?.kind;
+        if (!kind || this.g.dest !== 'body') return;
+        const around = this.noteAround[kind];
+        if (!sink.entries.length && sink.inline.every((x) => x.type === 'text')) {
+          around.prefix ??= sink.inline.map((x) => x.text).join('');
+          sink.inline = [];
+        }
+        const g = this.g;
+        g.dest = 'mark';
+        g.collect = { text: '' };
+        g.close = () => { around.suffix ??= g.collect!.text; };
+        return;
+      }
+      case 'ftnnar': case 'ftnnalc': case 'ftnnauc': case 'ftnnrlc': case 'ftnnruc': case 'ftnnchi':
+        this.noteWords.footnote.numFormat = NOTE_FORMAT_OF[name.slice(4)] ?? '1'; return;
+      case 'aftnnar': case 'aftnnalc': case 'aftnnauc': case 'aftnnrlc': case 'aftnnruc': case 'aftnnchi':
+        this.noteWords.endnote.numFormat = NOTE_FORMAT_OF[name.slice(5)] ?? 'i'; return;
+      case 'ftnstart': this.noteWords.footnote.startAt = Math.max(1, n); return;
+      case 'aftnstart': this.noteWords.endnote.startAt = Math.max(1, n); return;
+      case 'ftnrstpg': this.noteWords.footnote.restart = 'page'; return;
+      case 'ftnrestart': this.noteWords.footnote.restart = 'section'; return;
+      case 'ftnrstcont': this.noteWords.footnote.restart = 'document'; return;
+      case 'aftnrestart': this.noteWords.endnote.restart = 'section'; return;
+      case 'aftnrstcont': this.noteWords.endnote.restart = 'document'; return;
+      case 'enddoc': case 'endnotes': this.noteWords.footnote.position = 'document'; return;
+      case 'ftnbj': case 'ftntj': this.noteWords.footnote.position = 'page'; return;
     }
   }
 
@@ -1236,7 +1270,8 @@ export function importRtf(bytes: Uint8Array): OdtImportResult {
     language: null,
     fonts: [],
     styles: r.sheet,
-    notes: DEFAULT_NOTE_SETTINGS,
+    notes: { ...DEFAULT_NOTE_SETTINGS, footnote: { ...r.noteWords.footnote, prefix: r.noteAround.footnote.prefix ?? '', suffix: r.noteAround.footnote.suffix ?? '' },
+      endnote: { ...r.noteWords.endnote, prefix: r.noteAround.endnote.prefix ?? '', suffix: r.noteAround.endnote.suffix ?? '' } },
     props: r.props,
     warnings: [...r.warnings],
   };

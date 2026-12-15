@@ -20,6 +20,7 @@ import { besideBox, joinedColumns, leafShown } from './textExport';
 import { parseBorderAttr } from '../editor/extensions/tableCellBorders';
 import { DEFAULT_CELL_PADDING, parseCellPadding } from '../editor/extensions/tableCellPadding';
 import { DEFAULT_STYLE, resolveStyle, type StyleSheet, type TextProps } from '../styles/styleSheet';
+import { DEFAULT_NOTE_SETTINGS, type NoteFormat, type NoteRestart, type NoteSettings } from '../storage/noteSettings';
 
 // The underline mark's control word: words only, a thick shape, else the shape.
 const RTF_SHAPE: Record<string, string> = { '': '\\ul', double: '\\uldb', dotted: '\\uld', dashed: '\\uldash', wavy: '\\ulwave' };
@@ -41,6 +42,19 @@ export interface RtfPage {
   rtl?: boolean;
   /** 'max': a paragraph's space above and the one below it overlap (`storage/spacingModel.ts`). */
   spacingModel?: 'add' | 'max';
+  /** How footnotes and endnotes count and where footnotes sit. */
+  notes?: NoteSettings;
+}
+
+// A note format as the document's footnote (`\\ftnn…`) or endnote (`\\aftnn…`) numbering word.
+export const RTF_NOTE_FORMAT: Record<NoteFormat, string> = { '1': 'ar', a: 'alc', A: 'auc', i: 'rlc', I: 'ruc', '*': 'chi' };
+
+/** The document's note words: each kind's format, start and restart, where footnotes sit. */
+function noteWords(n: NoteSettings): string {
+  const f = n.footnote, e = n.endnote;
+  const restart = (r: NoteRestart, pre: string) => r === 'page' && !pre ? '\\ftnrstpg' : r === 'document' ? `\\${pre}ftnrstcont` : `\\${pre}ftnrestart`;
+  return `\\fet2${f.position === 'document' ? '\\enddoc' : '\\ftnbj'}\\aenddoc\\ftnn${RTF_NOTE_FORMAT[f.numFormat]}\\ftnstart${f.startAt}${restart(f.restart, '')}`
+    + `\\aftnn${RTF_NOTE_FORMAT[e.numFormat]}\\aftnstart${e.startAt}${restart(e.restart, 'a')}`;
 }
 
 // A page-number format as a section's \pgn word.
@@ -342,8 +356,11 @@ class RtfWriter {
       const paras = blocks.map((b) => `\\pard\\plain\\rtlch\\afs20\\ltrch\\fs20 ${this.inline(b)}`);
       return `{\\super ${mark}{\\footnote${kind} ${mark}${paras.join('\\par\n')}}}`;
     }
-    const paras = blocks.map((b, i) => `\\pard\\plain\\rtlch\\afs20\\ltrch\\fs20 ${i ? '' : `{\\super ${mark}}`}${this.inline(b)}`);
-    return `{\\super ${mark}}{\\footnote${kind} ${(paras.length ? paras : [`\\pard\\plain\\rtlch\\afs20\\ltrch\\fs20 {\\super ${mark}}`]).join('\\par\n')}}`;
+    // The number in the note's own text takes the settings' text before and after it.
+    const own = this.noteSettings[endnote ? 'endnote' : 'footnote'];
+    const lead = `{\\super ${rtfText(own.prefix)}${mark}${rtfText(own.suffix)}}`;
+    const paras = blocks.map((b, i) => `\\pard\\plain\\rtlch\\afs20\\ltrch\\fs20 ${i ? '' : lead}${this.inline(b)}`);
+    return `{\\super ${mark}}{\\footnote${kind} ${(paras.length ? paras : [`\\pard\\plain\\rtlch\\afs20\\ltrch\\fs20 ${lead}`]).join('\\par\n')}}`;
   }
 
   inlineLeaf(n: PMNode): string {
@@ -519,6 +536,7 @@ class RtfWriter {
   }
 
   spacingModel: 'add' | 'max' = 'add';
+  noteSettings: NoteSettings = DEFAULT_NOTE_SETTINGS;
 
   // Neither word processor passes the default style's spacing into a cell, as the ODT and
   // DOCX exports write it (`cellParaStyle`); the paragraph's own spacing follows and wins.
@@ -760,6 +778,7 @@ export function rtfDocument(doc: PMNode, page: RtfPage, meta: { title: string; a
   doc = joinedColumns(doc);
   const w = new RtfWriter(doc, sheet);
   w.spacingModel = page.spacingModel ?? 'add';
+  w.noteSettings = page.notes ?? DEFAULT_NOTE_SETTINGS;
   // A block opening a section ends the one before; a columns section is a continuous
   // section of its own, then one back to a single column.
   const parts: string[] = [];
@@ -783,7 +802,7 @@ ${w.colorTable()}
 ${w.stylesheet()}
 ${w.listTables()}
 {\\info{\\title ${rtfText(meta.title)}}${([["author", meta.author], ["subject", meta.subject], ["keywords", meta.keywords], ["doccomm", meta.description]] as const).map(([k, v]) => (v?.trim() ? `{\\${k} ${rtfText(v.trim())}}` : "")).join("")}}
-\\paperw${twips(page.widthCm)}\\paperh${twips(page.heightCm)}\\margl${twips(m.left)}\\margr${twips(m.right)}\\margt${twips(m.top)}\\margb${twips(m.bottom)}${page.widthCm > page.heightCm ? '\\landscape' : ''}${facing ? '\\facingp' : ''}${page.rtl ? '\\rtldoc' : ''}\\fet2\\aenddoc
+\\paperw${twips(page.widthCm)}\\paperh${twips(page.heightCm)}\\margl${twips(m.left)}\\margr${twips(m.right)}\\margt${twips(m.top)}\\margb${twips(m.bottom)}${page.widthCm > page.heightCm ? '\\landscape' : ''}${facing ? '\\facingp' : ''}${page.rtl ? '\\rtldoc' : ''}${noteWords(page.notes ?? DEFAULT_NOTE_SETTINGS)}
 ${first}
 ${joinParts(parts)}}
 `;

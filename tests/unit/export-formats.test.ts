@@ -18,6 +18,7 @@ import { kitchenSinkDoc, kitchenSinkSheet } from '../kitchenSink';
 import { genDoc, mulberry32 } from '../fuzzDoc';
 import { lostWords, shownText } from '../shownText';
 import { builtinStyleSheet, DEFAULT_STYLE, type StyleSheet } from '../../src/lib/styles/styleSheet';
+import { DEFAULT_NOTE_SETTINGS, type NoteClassSettings } from '../../src/lib/storage/noteSettings';
 
 type N = any;
 const schema = getSchema(extensions);
@@ -254,6 +255,23 @@ describe('what a document holds at the formats\' edges', () => {
     expect(tabs).toBe('3c.;9r_;12.5d');
     expect([effects.outlined, effects.raised, effects.sunk]).toEqual([[true, true, null], [null, null, 'embossed'], [null, null, 'engraved']]);
     expect(back.textContent).toMatch(/endnote star(?!\*)/);
+  });
+
+  it('writes the note settings into RTF, which reads them back with the notes\' text unchanged', () => {
+    const cases: [Partial<NoteClassSettings>, Partial<NoteClassSettings>][] = [
+      [{}, {}],
+      [{ numFormat: 'a', startAt: 3, restart: 'page', prefix: '(', suffix: ')' }, { numFormat: '1', restart: 'section', suffix: '.' }],
+      [{ numFormat: '*', position: 'document', restart: 'section' }, { numFormat: 'I', startAt: 2 }],
+    ];
+    for (const [foot, end] of cases) {
+      const notes = { ...DEFAULT_NOTE_SETTINGS, footnote: { ...DEFAULT_NOTE_SETTINGS.footnote, ...foot }, endnote: { ...DEFAULT_NOTE_SETTINGS.endnote, ...end } };
+      const read = importRtf(utf8(rtfDocument(doc, { ...page, notes }, { title: 'T' })));
+      const pick = (c: NoteClassSettings) => [c.numFormat, c.startAt, c.restart, c.position, c.prefix, c.suffix];
+      expect([pick(read.notes.footnote), pick(read.notes.endnote)]).toEqual([pick(notes.footnote), pick(notes.endnote)]);
+      const texts: string[] = [];
+      schema.nodeFromJSON(read.content).descendants((n) => { if (n.type.name === 'note') texts.push(n.textContent); return true; });
+      expect(texts).toEqual(['in [cell] note *x*', 'end body', 'second paragraph', 'starred']);
+    }
   });
 });
 
