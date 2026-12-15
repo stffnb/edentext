@@ -19,7 +19,7 @@ Another web application can show EdenText in an iframe and keep the document its
 - **Attribution.** The status bar shows `PoweredBy.svelte`, a link to the homepage; [`NOTICE.md`](../../NOTICE.md)
   makes keeping it and the chrome's logo an AGPL §7(b) condition. Only a build with `VITE_EDENTEXT_ATTRIBUTION=off`
   (commercial license) drops both (`whiteLabel`; the island's save menu gains About instead) and the start screen,
-  which otherwise stands 1.4 s in the frame on each load (fonts loading behind it, 3 s at most, no wait for `init`), taking no user input meanwhile; a frame below the fold that is not drawn lets it go unseen. No runtime switch.
+  which otherwise stands 1.4 s in the frame on each load (fonts loading behind it, 3 s at most, no wait for `init`), taking no user input meanwhile; the helper's frame is lazy, so one further down loads, and shows it, as the reader scrolls there; an eager frame below the fold lets it go unseen. No runtime switch.
 
 ## Protocol (`src/lib/embed/bridge.ts`)
 
@@ -102,7 +102,7 @@ gets them without further setup.
 
 | Option (constructor and `configure`) | Values |
 |---|---|
-| `url` | the EdenText instance (constructor only); by default the one serving `embed.js`, `/edentext/` in `@edentext/embed` |
+| `url` | the EdenText instance (constructor only); by default the one serving `embed.js`, `/edentext/` in `@edentext/embed`. Beside it `loading`: `'lazy'` (default) loads the frame as it nears the viewport, so `ready` waits until then; `'eager'` with the page |
 | `user` | the name on comments and recorded changes |
 | `locale` | a UI language: `id`, `de`, `en`, `es`, `fr`, `it`, `nl`, `pl`, `pt`, `el`, `ru`, `uk`, `ar`, `fa`, `ja`, `ko`, `zh-Hans` or `zh-Hant` |
 | `theme` | `light`, `dark`, `allBlack` or `auto` (follows the system) |

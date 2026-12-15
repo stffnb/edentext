@@ -5,6 +5,7 @@ import type { EdenTextEvents, EdenTextFrame, EdenTextSettings } from './index.js
 /**
  * `<eden-text url="/edentext/" user="Jane Doe" locale="de" ai="false">`. Attributes are
  * the options (`ai="false"` hides the assistant); a changed attribute is sent as `configure`.
+ * `loading="eager"` loads the editor with the page instead of once it nears the viewport.
  */
 export class EdenTextElement extends HTMLElement {
   readonly ready: Promise<EdenTextFrame>;

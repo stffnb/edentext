@@ -21,7 +21,11 @@ export class EdenTextElement extends Base {
     if (!this.style.display) this.style.display = 'block';
     const settings = {};
     for (const name of SETTINGS) if (this.hasAttribute(name)) settings[name] = value(name, this.getAttribute(name));
-    const frame = new EdenTextFrame(this, { url: this.getAttribute('url') ?? undefined, ...settings });
+    const frame = new EdenTextFrame(this, {
+      url: this.getAttribute('url') ?? undefined,
+      loading: this.getAttribute('loading') === 'eager' ? 'eager' : 'lazy',
+      ...settings,
+    });
     this.#frame = frame;
     for (const type of EVENTS) frame.on(type, (m) => this.dispatchEvent(new CustomEvent(type, { detail: m })));
     frame.ready.then(

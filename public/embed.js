@@ -17,16 +17,20 @@ export class EdenTextFrame {
 
   /**
    * @param {HTMLElement} container where the iframe goes
-   * @param {{ url?: string, user?: string, locale?: string, theme?: string, chrome?: string, name?: string, accent?: string, ai?: boolean | object, dictation?: boolean | object, grammar?: object, templates?: boolean | object }} [options]
-   *   `url`: the EdenText instance, by default the one serving this file. Types: embed.d.ts.
+   * @param {{ url?: string, loading?: 'lazy' | 'eager', user?: string, locale?: string, theme?: string, chrome?: string, name?: string, accent?: string, ai?: boolean | object, dictation?: boolean | object, grammar?: object, templates?: boolean | object }} [options]
+   *   `url`: the EdenText instance, by default the one serving this file. `loading`: 'lazy'
+   *   (default) loads the editor once the iframe nears the viewport, 'eager' at once. Types: embed.d.ts.
    */
-  constructor(container, { url, ...settings } = {}) {
+  constructor(container, { url, loading = 'lazy', ...settings } = {}) {
     const src = new URL(url ?? defaultUrl(), location.href);
     src.searchParams.set('embed', '1');
     this.#origin = src.origin;
     const frame = document.createElement('iframe');
     frame.src = src.href;
     frame.title = 'EdenText';
+    // Lazy by default: an editor further down the page loads, and shows its start screen,
+    // when the reader scrolls to it, not unseen while the host page opens.
+    frame.loading = loading === 'eager' ? 'eager' : 'lazy';
     // The microphone is for dictation, unless the host switches it off from the start.
     frame.allow = `clipboard-read; clipboard-write; local-fonts${settings.dictation === false ? '' : '; microphone'}`;
     frame.style.cssText = 'border:0;width:100%;height:100%;display:block';

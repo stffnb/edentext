@@ -6,6 +6,8 @@ import type { EdenTextFrame, EdenTextSettings } from './index.js';
 export interface EdenTextProps extends EdenTextSettings, Omit<HTMLAttributes<HTMLDivElement>, keyof EdenTextSettings | 'onError'> {
   /** The EdenText instance, '/edentext/' by default. A new url starts a new editor. */
   url?: string;
+  /** 'lazy' (default) loads the editor once it nears the viewport, 'eager' at once. */
+  loading?: 'lazy' | 'eager';
   onReady?: (editor: EdenTextFrame) => void;
   onDirty?: (dirty: boolean) => void;
   /** The reader pressed Save or Ctrl+S. */

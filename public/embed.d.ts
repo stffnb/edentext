@@ -93,6 +93,11 @@ export interface EdenTextSettings {
 export interface EdenTextOptions extends EdenTextSettings {
   /** The EdenText instance, by default the one serving embed.js. */
   url?: string;
+  /**
+   * 'lazy' (default): the iframe loads once it nears the viewport, so `ready` waits until
+   * then. 'eager': it loads with the host page.
+   */
+  loading?: 'lazy' | 'eager';
 }
 
 export interface EdenTextEvents {

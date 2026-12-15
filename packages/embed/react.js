@@ -8,7 +8,7 @@ import { EdenTextFrame } from './index.js';
 const SETTINGS = ['user', 'locale', 'theme', 'chrome', 'name', 'accent', 'ai', 'dictation', 'grammar', 'templates'];
 
 export const EdenText = forwardRef(function EdenText(props, ref) {
-  const { url, onReady, onDirty, onSaveRequest, onWarning, onTemplate, onError, ...rest } = props;
+  const { url, loading, onReady, onDirty, onSaveRequest, onWarning, onTemplate, onError, ...rest } = props;
   const settings = {};
   const attrs = {};
   for (const [k, v] of Object.entries(rest)) {
@@ -22,7 +22,7 @@ export const EdenText = forwardRef(function EdenText(props, ref) {
 
   // One iframe per url. Strict Mode's second mount builds a fresh one after the first is gone.
   useEffect(() => {
-    const ed = new EdenTextFrame(box.current, { url, ...latest.current.settings });
+    const ed = new EdenTextFrame(box.current, { url, loading, ...latest.current.settings });
     ed.sent = latest.current.key;
     frame.current = ed;
     const live = () => frame.current === ed;
@@ -35,7 +35,7 @@ export const EdenText = forwardRef(function EdenText(props, ref) {
       if (live()) frame.current = null;
       ed.destroy();
     };
-  }, [url]);
+  }, [url, loading]);
 
   // Changed options after the start go as configure.
   useEffect(() => {

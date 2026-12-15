@@ -376,6 +376,8 @@ try {
     '/table.odt': ['application/octet-stream', () => readFileSync(join(ROOT, 'tests/corpus/04-table.odt'))],
     '/': ['text/html', () => hostPage],
     '/below': ['text/html', () => `<!doctype html><div style="height:4000px"></div><iframe src="http://localhost:${PORT}/?embed=1" style="width:1200px;height:800px;border:0"></iframe>`],
+    '/below-helper': ['text/html', () => `<!doctype html><div style="height:4000px"></div><div id="c" style="width:1200px;height:800px"></div>
+      <script type="module">import { EdenTextFrame } from '/embed.js'; new EdenTextFrame(document.getElementById('c'), { url: 'http://localhost:${PORT}/' });</script>`],
   };
   hostServer = createServer((req, res) => {
     const [type, body] = hostFiles[new URL(req.url, 'http://x').pathname] ?? [];
@@ -528,6 +530,18 @@ try {
     const belowTyped = await below?.evaluate(() => document.querySelector('.tiptap').textContent.includes('Below'));
     check(unseen?.[0] && unseen[1] && unseen[2] < 3100 && belowTyped,
       `start screen: an iframe below the fold has none left when scrolled to, and takes keys (${unseen}, ${belowTyped})`);
+    // The helper's frame is lazy: below the fold it does not load until the reader scrolls
+    // there, and then shows the start screen like any other load.
+    await v.goto(`http://127.0.0.1:${PORT + 1}/below-helper`, { waitUntil: 'commit' });
+    await v.waitForTimeout(2000);
+    const lazy = await v.evaluate(() => document.querySelector('iframe')?.loading);
+    const notYet = !v.frames().some((f) => f.url().includes('embed=1'));
+    await v.evaluate(() => document.querySelector('iframe').scrollIntoView());
+    const lazyFramed = v.frameLocator('iframe').locator('#splash');
+    const lazyShown = await lazyFramed.waitFor({ state: 'visible', timeout: 15_000 }).then(() => true, () => false);
+    const lazyGone = await lazyFramed.waitFor({ state: 'detached', timeout: 15_000 }).then(() => true, () => false);
+    check(lazy === 'lazy' && notYet && lazyShown && lazyGone,
+      `start screen: the helper's lazy frame below the fold loads and shows it once scrolled to (${lazy}, ${notYet}, ${lazyShown}, ${lazyGone})`);
     await visit.close();
   }
 } catch (err) {
