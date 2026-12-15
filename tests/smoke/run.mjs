@@ -480,6 +480,12 @@ try {
     const typed = await v.evaluate(() => document.querySelector('.tiptap').textContent.includes('Through'));
     const gone = await v.waitForSelector('#splash', { state: 'detached', timeout: 5_000 }).then(() => true, () => false);
     check(painted && typed && gone, `start screen: shown, typed through, removed (${painted}, ${typed}, ${gone})`);
+    // Embedded through embed.js in the host page above: the attribution case.
+    await v.goto(`http://127.0.0.1:${PORT + 1}/`, { waitUntil: 'commit' });
+    const framed = v.frameLocator('iframe').locator('#splash');
+    const framedShown = await framed.waitFor({ state: 'visible', timeout: 15_000 }).then(() => true, () => false);
+    const framedGone = await framed.waitFor({ state: 'detached', timeout: 15_000 }).then(() => true, () => false);
+    check(framedShown && framedGone, `start screen: shown and removed in an embedding iframe (${framedShown}, ${framedGone})`);
     await visit.close();
   }
 } catch (err) {
