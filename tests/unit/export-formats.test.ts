@@ -9,11 +9,12 @@ import { unzipSync, strFromU8 } from 'fflate';
 import { extensions } from '../../src/lib/editor/extensions';
 import { settledDoc } from '../../src/lib/editor/extensions/trackChanges';
 import { htmlDocument, markdown, plainText, textFile, type HtmlLook } from '../../src/lib/export/textExport';
-import { rtfDocument } from '../../src/lib/export/rtf';
+import { rtfDocument, rtfText } from '../../src/lib/export/rtf';
+import { listStyleMarginCm } from '../../src/lib/styles/listStyles';
 import { epubPackage } from '../../src/lib/export/epub';
 import { importRtf } from '../../src/lib/import/rtf';
 import { textFileContent } from '../../src/lib/import/textFormats';
-import { kitchenSinkDoc } from '../kitchenSink';
+import { kitchenSinkDoc, kitchenSinkSheet } from '../kitchenSink';
 import { genDoc, mulberry32 } from '../fuzzDoc';
 import { lostWords, shownText } from '../shownText';
 import { builtinStyleSheet, DEFAULT_STYLE, type StyleSheet } from '../../src/lib/styles/styleSheet';
@@ -356,5 +357,19 @@ describe('a document as its page shows it', () => {
     expect(text(back.headerFirst)).toMatch(/First/);
     expect(back.differentFirstPage).toBe(true);
     expect(text(back.content)).toMatch(/left half/);
+  });
+
+  it('writes an RTF list in its named list style: each level\'s label and margin', () => {
+    const sheet = kitchenSinkSheet();
+    const style = sheet.list['Prüfliste'];
+    const item = (s: string, ...sub: N[]): N => ({ type: 'listItem', content: [p({}, t(s)), ...sub] });
+    const list = schema.nodeFromJSON({ type: 'doc', content: [{ type: 'orderedList', attrs: { listStyleName: 'Prüfliste' }, content: [
+      item('one', { type: 'bulletList', content: [item('two', { type: 'orderedList', content: [item('three')] })] })] }] });
+    const rtf = rtfDocument(list, page, { title: 'T' }, sheet);
+    const tw = (cm: number) => Math.round(cm * 1440 / 2.54);
+    for (const [label, depth] of [['I)', 1], ['✓', 2], ['c.', 3]] as const) {
+      const lead = rtfText(label).replace(/[\\?()]/g, '\\$&');
+      expect(rtf).toMatch(new RegExp(`\\\\li${tw(listStyleMarginCm(style, depth))}\\\\fi-\\d+ \\{\\\\listtext\\\\pard\\\\plain ${lead}`));
+    }
   });
 });

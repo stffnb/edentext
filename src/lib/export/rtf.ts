@@ -13,6 +13,7 @@ import { HEADING_FONT, HEADING_STYLE_OVERRIDES } from '../styles/headings';
 import { defaultBulletChar } from '../utils/bulletListTypes';
 import { effectiveOrderedDef, formatOrdinal, listStart } from '../utils/orderedListTypes';
 import { headerRowCount } from '../utils/headerRows';
+import { effectiveListLevel, LIST_LEVEL_STEP_CM, type ListStyle } from '../styles/listStyles';
 import { keptPictureFor, svgToPngDataUrl } from '../import/imageFormats';
 import { DEFAULT_DATE_FORMAT, DEFAULT_TIME_FORMAT, docxPicture, findFormat } from '../utils/dateTime';
 import { besideBox, joinedColumns, leafShown } from './textExport';
@@ -154,7 +155,8 @@ export function pictureSize(bytes: Uint8Array, kind: 'png' | 'jpeg'): { w: numbe
 // The numbering formats RTF names (\levelnfc); any other script counts in digits.
 const NFC: Record<string, number> = { '1': 0, I: 1, i: 2, A: 3, a: 4 };
 
-interface ListDef { id: number; levels: (PMNode | null)[] }
+interface ListLevel { marginCm: number; hangCm: number; bullet: string | null; numFormat: Parameters<typeof formatOrdinal>[1]; prefix: string; suffix: string; start: number }
+interface ListDef { id: number; levels: ListLevel[]; style: ListStyle | null }
 
 class RtfWriter {
   private fonts = new Map<string, number>([[BODY_FONT, 0], [HEADING_FONT, 1]]);
@@ -523,61 +525,79 @@ class RtfWriter {
 
   // ---- lists ---------------------------------------------------------------
 
+  /**
+   * What a list node at `depth` (0-based) shows under the outermost list's named style, as
+   * the editor draws it: its label, and its text margin from the one around it (`outerCm`).
+   */
+  private listLevel(list: PMNode, depth: number, style: ListStyle | null, outerCm: number): ListLevel {
+    const eff = effectiveListLevel(list.attrs, list.type.name === 'orderedList', style, depth + 1);
+    const marginCm = outerCm + LIST_LEVEL_STEP_CM + eff.indent;
+    const hangCm = eff.hanging ?? 0.635;
+    if (eff.kind === 'bullet') return { marginCm, hangCm, bullet: eff.bulletChar || defaultBulletChar(depth), numFormat: '1', prefix: '', suffix: '', start: 1 };
+    const def = effectiveOrderedDef(eff.listStyleType ?? (list.attrs.listStyleType as string | null), depth);
+    // A list's own start, else its style level's (a new list's start is 1, as the schema's default).
+    const start = listStart(list.attrs.start) !== 1 ? listStart(list.attrs.start) : eff.startAt ?? 1;
+    return { marginCm, hangCm, bullet: null, numFormat: def.numFormat, prefix: eff.numPrefix ?? '', suffix: eff.numSuffix ?? def.numSuffix, start };
+  }
+
+  private listStyle(top: PMNode): ListStyle | null {
+    return this.sheet?.list?.[String(top.attrs.listStyleName ?? '')] ?? null;
+  }
+
   private listDef(top: PMNode): ListDef {
-    const levels: (PMNode | null)[] = Array(9).fill(null);
-    const walk = (list: PMNode, d: number) => {
+    const style = this.listStyle(top);
+    const levels: (ListLevel | null)[] = Array(9).fill(null);
+    const walk = (list: PMNode, d: number, outer: number) => {
       if (d > 8) return;
-      levels[d] ??= list;
-      list.forEach((item) => item.forEach((c) => { if (isList(c)) walk(c, d + 1); }));
+      const level = this.listLevel(list, d, style, outer);
+      levels[d] ??= level;
+      list.forEach((item) => item.forEach((c) => { if (isList(c)) walk(c, d + 1, level.marginCm); }));
     };
-    walk(top, 0);
-    const def = { id: this.lists.length + 1, levels };
+    walk(top, 0, 0);
+    // Levels no list reaches take the style's, else the editor's own.
+    for (let d = 0; d < 9; d++) levels[d] ??= this.listLevel(top.type.create({ ...top.attrs, start: null, listStyleType: null, bulletChar: null, indent: null, hanging: null }), d, style, d ? levels[d - 1]!.marginCm : 0);
+    const def = { id: this.lists.length + 1, levels: levels as ListLevel[], style };
     this.lists.push(def);
     return def;
   }
 
   listTables(): string {
     if (!this.lists.length) return '';
-    const level = (list: PMNode | null, d: number, ordered: boolean) => {
-      const li = `\\fi-360\\li${720 * (d + 1)}`;
-      if (list ? list.type.name === 'bulletList' : !ordered) {
-        const ch = (list?.attrs.bulletChar as string | null) || defaultBulletChar(d);
-        return `{\\listlevel\\levelnfc23\\levelnfcn23\\leveljc0\\leveljcn0\\levelfollow0\\levelstartat1{\\leveltext\\'01${rtfText(ch)};}{\\levelnumbers;}${li}}`;
+    const level = (l: ListLevel, d: number) => {
+      const li = `\\fi-${twips(l.hangCm)}\\li${twips(l.marginCm)}`;
+      if (l.bullet != null) {
+        return `{\\listlevel\\levelnfc23\\levelnfcn23\\leveljc0\\leveljcn0\\levelfollow0\\levelstartat1{\\leveltext\\'01${rtfText(l.bullet)};}{\\levelnumbers;}${li}}`;
       }
-      const def = effectiveOrderedDef(list?.attrs.listStyleType as string | null, d);
-      const nfc = NFC[def.numFormat] ?? 0;
-      const suffix = def.numSuffix === '、' ? '.' : def.numSuffix;
-      const start = list ? listStart(list.attrs.start) : 1;
-      const len = (1 + suffix.length).toString(16).padStart(2, '0');
-      return `{\\listlevel\\levelnfc${nfc}\\levelnfcn${nfc}\\leveljc0\\leveljcn0\\levelfollow0\\levelstartat${start}{\\leveltext\\'${len}\\'0${d}${rtfText(suffix)};}{\\levelnumbers\\'01;}${li}}`;
+      const nfc = NFC[l.numFormat] ?? 0;
+      const suffix = l.suffix === '、' ? '.' : l.suffix;
+      const len = (l.prefix.length + 1 + suffix.length).toString(16).padStart(2, '0');
+      const at = (l.prefix.length + 1).toString(16).padStart(2, '0');
+      return `{\\listlevel\\levelnfc${nfc}\\levelnfcn${nfc}\\leveljc0\\leveljcn0\\levelfollow0\\levelstartat${l.start}{\\leveltext\\'${len}${rtfText(l.prefix)}\\'0${d}${rtfText(suffix)};}{\\levelnumbers\\'${at};}${li}}`;
     };
-    const defs = this.lists.map((l) => {
-      const ordered = l.levels[0]?.type.name === 'orderedList';
-      return `{\\list\\listtemplateid${l.id}\\listhybrid${l.levels.map((n, d) => level(n, d, ordered)).join('')}{\\listname ;}\\listid${l.id}}`;
-    });
+    const defs = this.lists.map((l) => `{\\list\\listtemplateid${l.id}\\listhybrid${l.levels.map(level).join('')}{\\listname ;}\\listid${l.id}}`);
     const overrides = this.lists.map((l) => `{\\listoverride\\listid${l.id}\\listoverridecount0\\ls${l.id}}`);
     return `{\\*\\listtable${defs.join('')}}{\\*\\listoverridetable${overrides.join('')}}`;
   }
 
-  private listItems(list: PMNode, def: ListDef, depth: number, cell: string): string[] {
+  private listItems(list: PMNode, def: ListDef, depth: number, cell: string, outerCm = 0): string[] {
     const out: string[] = [];
+    const level = this.listLevel(list, depth, def.style, outerCm);
+    const indent = `\\li${twips(level.marginCm)}`;
     list.forEach((item, _o, i) => {
       let first = true;
       item.forEach((child) => {
-        if (isList(child)) { out.push(...this.listItems(child, def, depth + 1, cell)); return; }
+        if (isList(child)) { out.push(...this.listItems(child, def, depth + 1, cell, level.marginCm)); return; }
         if (!child.isTextblock) { out.push(...this.blocks(child.content, cell)); return; }
-        const indent = `\\li${720 * (depth + 1)}`;
         if (first) {
-          const marker = list.type.name === 'bulletList'
-            ? (list.attrs.bulletChar as string | null) || defaultBulletChar(depth)
-            : (() => { const d = effectiveOrderedDef(list.attrs.listStyleType as string | null, depth); return `${formatOrdinal(listStart(list.attrs.start) + i, d.numFormat)}${d.numSuffix}`; })();
-          out.push(this.paragraph(child, `{\\listtext\\pard\\plain ${rtfText(marker)}\\tab}`, `${cell}\\ls${def.id}\\ilvl${Math.min(depth, 8)}${indent}\\fi-360`));
+          const marker = level.bullet ?? `${level.prefix}${formatOrdinal(level.start + i, level.numFormat)}${level.suffix}`;
+          out.push(this.paragraph(child, `{\\listtext\\pard\\plain ${rtfText(marker)}\\tab}`, `${cell}\\ls${def.id}\\ilvl${Math.min(depth, 8)}${indent}\\fi-${twips(level.hangCm)}`));
           first = false;
         } else out.push(this.paragraph(child, '', `${cell}${indent}`));
       });
     });
     return out;
   }
+
 
   // ---- tables --------------------------------------------------------------
 
