@@ -3,8 +3,8 @@
 // so we raster the on-screen render and overlay an invisible, positioned text layer.
 
 import { tick } from 'svelte';
-import { generateHTML } from '@tiptap/core';
-import type { Node as PMNode } from '@tiptap/pm/model';
+import { generateHTML, getSchema } from '@tiptap/core';
+import { Node as PMNode } from '@tiptap/pm/model';
 import { allPagesDrawn } from '../components/pageWindow.svelte';
 import { type Orientation } from '../storage/pageOrientation';
 import { DEFAULT_MARGINS, PX_PER_CM, type PageMargins } from '../storage/pageMargins';
@@ -41,7 +41,9 @@ import { docInfoText } from '../editor/extensions/docInfoField';
 import { conditionalResult, variableText } from '../editor/extensions/userFields';
 import { mergeFieldText } from '../editor/extensions/mergeField';
 import { withoutGroups } from '../utils/frameGroups';
-import { resolveStyle, styleCss } from '../styles/styleSheet';
+import { resolveStyle, styleCss, type StyleSheet } from '../styles/styleSheet';
+import { listStyleAttrs } from '../editor/extensions/listStyle';
+import { renderFormula } from '../editor/extensions/formula';
 import { fitInCell, keepHiddenText, sheetGroups, sheetLayout, type PerSheet } from './printLayout';
 
 const PAGE_GAP = 20; // must match pageBreaks.ts / editor.css --page-gap
@@ -1076,10 +1078,12 @@ function bakeStyleHidden(n: Json): Json {
   return n.content ? { ...n, content: n.content.map(bakeStyleHidden) } : n;
 }
 
-export function buildBodyHtml(json: Json): string {
+export function buildBodyHtml(json: Json, sheet: StyleSheet = styleSheet()): string {
   const host = document.createElement('div');
   // A group prints as its members placed on their own, as the static page has no group view.
-  host.innerHTML = generateHTML(hoistTextBoxes(bakeStyleHidden(withoutGroups(json))), extensions);
+  const shown = hoistTextBoxes(bakeStyleHidden(withoutGroups(json)));
+  host.innerHTML = generateHTML(shown, extensions);
+  nodeViewLooks(host, PMNode.fromJSON(getSchema(extensions), shown), sheet);
   // The two empty paragraphs the split above leaves around each box. A blank line the
   // reader wrote sits one further out, so immediate adjacency picks only the artifacts.
   for (const box of Array.from(host.querySelectorAll('div[data-textbox]'))) {
@@ -1121,6 +1125,55 @@ export function buildBodyHtml(json: Json): string {
   });
   printTargets(host);
   return host.innerHTML;
+}
+
+// What node views and decorations draw on the page and generateHTML leaves out: each list's
+// effective label, start and indent (`listStyleAttrs`, a named list style's too) and each
+// formula's MathML. Serialized in document order, so the elements follow the nodes.
+function nodeViewLooks(host: HTMLElement, doc: PMNode, sheet: StyleSheet): void {
+  const decorated = new Map(listStyleAttrs(doc, sheet).map((d) => [d.node, d.attrs]));
+  const lists: PMNode[] = [], formulas: PMNode[] = [];
+  doc.descendants((n) => {
+    if (n.type.name === 'orderedList' || n.type.name === 'bulletList') lists.push(n);
+    else if (n.type.name === 'formula') formulas.push(n);
+  });
+  const listEls = Array.from(host.querySelectorAll<HTMLElement>('ol, ul'));
+  if (listEls.length === lists.length) {
+    listEls.forEach((el, i) => {
+      for (const [k, v] of Object.entries(decorated.get(lists[i]) ?? {})) {
+        el.setAttribute(k, k === 'style' && el.getAttribute('style') ? `${el.getAttribute('style')};${v}` : v);
+      }
+    });
+  }
+  const formulaEls = Array.from(host.querySelectorAll<HTMLElement>('span.formula[data-formula]'));
+  if (formulaEls.length === formulas.length) formulaEls.forEach((el, i) => renderFormula(el, formulas[i].attrs));
+}
+
+// A shape's outline, a line and WordArt's warped text are SVG layers its node view draws
+// at the frame's live size and shape: each goes onto the box's copy, in document order as
+// the body's node views stand, the plain text under a warp left out of sight.
+function drawnShapes(host: HTMLElement): void {
+  const live = Array.from(document.querySelectorAll('.paper .tiptap-host:not([data-split-pane]) > .tiptap .textbox-node'));
+  const boxes = Array.from(host.querySelectorAll<HTMLElement>('div[data-textbox]'));
+  if (live.length !== boxes.length) return;
+  boxes.forEach((box, i) => {
+    const layers = Array.from(live[i].querySelectorAll(':scope > .textbox-rotor > :is(.textbox-outline, .textbox-line, .textbox-warp)'));
+    if (!layers.length) return;
+    box.style.position ||= 'relative';
+    // A shape's text stands in its text area, which the node view sets as the content's padding.
+    const rotor = live[i].querySelector<HTMLElement>(':scope > .textbox-rotor');
+    const content = rotor?.querySelector<HTMLElement>(':scope > .textbox-content');
+    if (rotor && content?.style.padding) {
+      const r = rotor.getBoundingClientRect(), c = content.getBoundingClientRect(), k = r.width / (rotor.offsetWidth || r.width) || 1;
+      const cs = getComputedStyle(content);
+      const side = (outer: number, inner: number, pad: string) => `${Math.max(0, Math.round(Math.abs(inner - outer) / k + parseFloat(pad)))}px`;
+      box.style.padding = [side(r.top, c.top, cs.paddingTop), side(r.right, c.right, cs.paddingRight), side(r.bottom, c.bottom, cs.paddingBottom), side(r.left, c.left, cs.paddingLeft)].join(' ');
+    }
+    if (layers.some((l) => l.classList.contains('textbox-warp'))) {
+      for (const c of Array.from(box.children) as HTMLElement[]) c.style.opacity = '0';
+    }
+    for (const l of layers) box.insertBefore(l.cloneNode(true), l.classList.contains('textbox-warp') ? null : box.firstChild);
+  });
 }
 
 // The print engine turns `#id` links into jumps inside the PDF: bookmarks, headings and
@@ -1361,6 +1414,7 @@ function printHtml(opts: PrintPdfOptions): { html: string; title: string } {
   // rebuilds the review markup from the marks the document itself carries.
   const host = document.createElement('div');
   host.innerHTML = buildBodyHtml(o.json);
+  drawnShapes(host);
   // The editor's emphasis marks and their line growth, not the engine's (emphasisMarks.ts).
   wrapEmphasis(host);
   // Levels past six are custom elements to the engine; the role keeps them headings in a tagged PDF.

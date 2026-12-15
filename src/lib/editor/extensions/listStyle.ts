@@ -20,7 +20,13 @@ const EMPTY_SHEET: StyleSheet = { paragraph: {}, character: {}, table: {}, list:
 // (editor.css maps it to counters); what a style supplies beyond the attrs is decorated
 // the same way the attrs would render, so editor.css needs no style-aware rules.
 export function listStyleDecos(doc: ProseMirrorNode, sheet: StyleSheet): DecorationSet {
-  const decos: Decoration[] = [];
+  return DecorationSet.create(doc, listStyleAttrs(doc, sheet).map(({ pos, node, attrs }) => Decoration.node(pos, pos + node.nodeSize, attrs)));
+}
+
+/** What `listStyleDecos` puts on each list it decorates, in document order (the static
+ *  print page applies the same). */
+export function listStyleAttrs(doc: ProseMirrorNode, sheet: StyleSheet): { pos: number; node: ProseMirrorNode; attrs: Record<string, string> }[] {
+  const decos: { pos: number; node: ProseMirrorNode; attrs: Record<string, string> }[] = [];
   const { implicit } = listStarts(doc, sheet);
   const walk = (
     node: ProseMirrorNode, pos: number,
@@ -75,7 +81,7 @@ export function listStyleDecos(doc: ProseMirrorNode, sheet: StyleSheet): Decorat
       if (!node.attrs.markerSuffix && eff.markerSuffix) attrs['data-marker-suffix'] = eff.markerSuffix;
       if (node.attrs.indent == null && eff.indent) css.push(`margin-inline-start: calc(var(--sec-inset-start, 0px) + ${eff.indent}cm)`);
       if (css.length) attrs.style = css.join(';');
-      if (Object.keys(attrs).length) decos.push(Decoration.node(pos, pos + node.nodeSize, attrs));
+      if (Object.keys(attrs).length) decos.push({ pos, node, attrs });
       nextCycle = childCycle(listCycle, eff.listStyleType as OrderedListType | null, eff.kind === 'number');
       nextInList = true;
     } else if (name === 'listItem') {
@@ -92,7 +98,7 @@ export function listStyleDecos(doc: ProseMirrorNode, sheet: StyleSheet): Decorat
     });
   };
   walk(doc, -1, ROOT_ORDERED_CYCLE, false, false, null, 0);
-  return DecorationSet.create(doc, decos);
+  return decos;
 }
 
 /**

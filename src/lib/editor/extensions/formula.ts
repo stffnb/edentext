@@ -127,6 +127,23 @@ export const Formula = Node.create({
   },
 });
 
+/** A formula's face on its span: the typeset <math>, in the box a file stored for it
+ *  (the node view's, and the static print page's). */
+export function renderFormula(dom: HTMLElement, attrs: Record<string, unknown>): void {
+  dom.innerHTML = formulaMathml(attrs.latex as string, !!attrs.display);
+  // A stored box sets the line as the file's own layout did; the formula is centred in it.
+  const { width, height, drop } = attrs as unknown as FormulaAttrs;
+  const sized = !!width && !!height;
+  dom.classList.toggle('formula-sized', sized);
+  dom.classList.toggle('formula-mid', sized && drop == null);
+  const margin = inlineMargin(attrs.wrapDist);
+  if (!sized) { dom.setAttribute('style', margin && `margin:${margin}`); return; }
+  // Centred on the character area the box only adds what it is taller than the line
+  // (editor.css); with a drop its bottom hangs that far below the baseline.
+  dom.style.cssText = `width:${cmToPx(width!)}px;` + (drop == null ? `--fh:${cmToPx(height!)}px`
+    : `height:${cmToPx(height!)}px;vertical-align:calc(${-cmToPx(drop)}px - var(--fx, 0px))`) + (margin && `;margin:${margin}`);
+}
+
 // Node view: the typeset <math>. Double-click reopens the dialog on this formula.
 class FormulaView {
   dom: HTMLElement;
@@ -148,18 +165,7 @@ class FormulaView {
   }
 
   private render() {
-    this.dom.innerHTML = formulaMathml(this.node.attrs.latex as string, !!this.node.attrs.display);
-    // A stored box sets the line as the file's own layout did; the formula is centred in it.
-    const { width, height, drop } = this.node.attrs as FormulaAttrs;
-    const sized = !!width && !!height;
-    this.dom.classList.toggle('formula-sized', sized);
-    this.dom.classList.toggle('formula-mid', sized && drop == null);
-    const margin = inlineMargin(this.node.attrs.wrapDist);
-    if (!sized) { this.dom.setAttribute('style', margin && `margin:${margin}`); return; }
-    // Centred on the character area the box only adds what it is taller than the line
-    // (editor.css); with a drop its bottom hangs that far below the baseline.
-    this.dom.style.cssText = `width:${cmToPx(width!)}px;` + (drop == null ? `--fh:${cmToPx(height!)}px`
-      : `height:${cmToPx(height!)}px;vertical-align:calc(${-cmToPx(drop)}px - var(--fx, 0px))`) + (margin && `;margin:${margin}`);
+    renderFormula(this.dom, this.node.attrs);
   }
 
   update(node: PMNode) {

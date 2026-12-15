@@ -139,3 +139,59 @@ export async function checkRasterPdf({ page: tab, check }) {
   check(got.formulas.length === 3 && got.formulas.every((f) => f.ink > 40 && (f.bar === null || f.bar > 70)),
     `the raster PDF draws each formula, its fraction bar and root line (${JSON.stringify(got.formulas)})`);
 }
+
+// The vector PDF's print page is the document's HTML without node views or decorations, so
+// it takes their looks over: each list's label and start (a named list style's too), each
+// formula's MathML and a shape's, a line's and WordArt's drawn layers.
+export async function checkVectorPage({ page: tab, check }) {
+  await tab.evaluate(() => {
+    const ed = document.querySelector('.tiptap').editor;
+    const t = (s) => ({ type: 'text', text: s });
+    const li = (s, sub) => ({ type: 'listItem', content: [{ type: 'paragraph', content: [t(s)] }, ...(sub ? [sub] : [])] });
+    const box = (attrs, text) => ({ type: 'textBox', attrs: { width: 160, height: 80, ...attrs }, content: [{ type: 'paragraph', content: text ? [t(text)] : [] }] });
+    ed.commands.setContent({ type: 'doc', content: [
+      { type: 'paragraph', content: [t('Formulas '), { type: 'formula', attrs: { latex: '\\frac{a+b}{c}' } }, t(' and '), { type: 'formula', attrs: { latex: '\\sqrt[3]{x^2}' } }] },
+      { type: 'orderedList', attrs: { listStyleName: 'Outline I.A.1' }, content: [li('first', { type: 'orderedList', content: [li('sub')] }), li('second')] },
+      { type: 'orderedList', attrs: { start: 4 }, content: [li('four')] },
+      { type: 'paragraph', content: [box({ shapeKind: 'triangle', fillColor: '#ff0000' }, 'Tri'), box({ textWarp: 'textArchUp' }, 'Arch'), box({ shapeKind: 'line', height: 2, strokeColor: '#0000ff' })] },
+    ] });
+  });
+  await settle(tab, true);
+  // What a page shows of each: the page's own looks are read the same way as the print page's.
+  const live = await tab.evaluate(() => {
+    window.__looks = (root, boxes) => ({
+      lists: [...root.querySelectorAll('ol, ul')].map((l) => `${l.getAttribute('data-eff-list-style')}@${l.getAttribute('start') ?? ''}`),
+      formulas: [...root.querySelectorAll('.formula')].map((f) => Math.round(f.getBoundingClientRect().width)),
+      layers: [...root.querySelectorAll(boxes)].map((b) => b.querySelectorAll('.textbox-outline, .textbox-line, .textbox-warp').length),
+    });
+    return window.__looks(document.querySelector('.tiptap-host .tiptap'), '.textbox-node');
+  });
+  await tab.evaluate(() => { window.__printHtml = null; window.__edentextPrintSink = (h) => { window.__printHtml = h; }; });
+  await tab.click('.ribbon-tab-file');
+  await tab.click('[data-cmd="export"]'); await tab.click('dialog[open] [data-format="pdf"]'); await tab.click('dialog[open] [data-export]');
+  await tab.check('dialog[open] input[name="pdf-kind"][value="vector"]');
+  await tab.click('dialog[open] [data-pdf-export-go]');
+  await tab.waitForFunction(() => window.__printHtml, null, { timeout: 60_000 });
+  // The print page in a frame of this page, so its fonts load as the print engine's would.
+  const printed = await tab.evaluate(async () => {
+    delete window.__edentextPrintSink;
+    const frame = document.createElement('iframe');
+    frame.style.cssText = 'position:fixed; left:0; top:0; width:900px; height:1200px; border:0';
+    document.body.appendChild(frame);
+    frame.contentDocument.open(); frame.contentDocument.write(window.__printHtml); frame.contentDocument.close();
+    window.__printHtml = null;
+    await frame.contentDocument.fonts.ready;
+    await new Promise((r) => setTimeout(r, 300));
+    const root = frame.contentDocument.querySelector('.tiptap');
+    const got = { ...window.__looks(root, 'div[data-textbox]'), latex: /\\frac|\\sqrt/.test(root.textContent) };
+    frame.remove();
+    delete window.__looks;
+    return got;
+  });
+  check(JSON.stringify(printed.lists) === JSON.stringify(live.lists),
+    `the vector PDF numbers each list as the page does (${JSON.stringify({ live: live.lists, printed: printed.lists })})`);
+  check(!printed.latex && printed.formulas.length === live.formulas.length && printed.formulas.every((w, i) => Math.abs(w - live.formulas[i]) <= 3),
+    `the vector PDF typesets each formula as the page does (${JSON.stringify({ live: live.formulas, printed: printed.formulas, latex: printed.latex })})`);
+  check(live.layers.join() === '1,1,1' && printed.layers.join() === live.layers.join(),
+    `the vector PDF draws a shape's outline, a line and WordArt (${JSON.stringify({ live: live.layers, printed: printed.layers })})`);
+}
