@@ -67,7 +67,9 @@ The screen draws the font's standard ligatures, as print, the PDFs and LibreOffi
 `editor.css` lifts ProseMirror's `font-variant-ligatures: none` and `"liga" 0` from the
 editor root. That rule kept carets out of ligatures; Chromium, Firefox and WebKit now give
 each letter of one its own caret place, arrow-key step and click target (probed, and in
-the dom pass).
+the dom pass). Words now measure as LibreOffice draws them: render parity over 91 documents
+went from 879 causes and 3129 issues to 867 and 3088, five documents changed, one worse by
+a line that fits by 0.05 mm, which LibreOffice breaks with 0.15 mm to spare.
 
 ## ODT
 
