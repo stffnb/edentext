@@ -3,6 +3,7 @@
 // menu entry the command search reaches (`via`) and every context menu entry is run; each
 // must raise no page or console error, close on Escape with the keys somewhere, leave a
 // document the schema accepts and undo back to the document it found.
+import { readdirSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { checker, devServer, openApp } from '../browser.mjs';
 
@@ -188,7 +189,7 @@ export function lowContrast([where, root = 'body']) {
 
 // Runs in the page: what under `root` is cut off — a part past the edge of the box that clips
 // it (a scrolling box is no cut), past the window itself, or a label wider than its own box.
-function boxFaults([where, root]) {
+export function boxFaults([where, root]) {
   const box = document.querySelector(root);
   if (!box) return [`${where}: gone`];
   const out = [];
@@ -235,13 +236,19 @@ function boxFaults([where, root]) {
 
 // The dialogs, windows, panes and menus a change of language or theme could break, each
 // opened once per pass and every tab of it shown: nothing cut off, no label within 2:1.
-const PASSES = [['en', 'dark'], ['de', 'light'], ['ar', 'dark']];
-export const WINDOWS = ['character', 'paragraph', 'tableProperties', 'caption', 'crossRef', 'indexEntry', 'indexOptions', 'noteOptions',
+// SWEEP_LANGS=all (or a list such as `fr,ja`) and SWEEP_WINDOWS=character narrow or widen
+// a run, say after a dialog gains labels.
+const LANGS = process.env.SWEEP_LANGS === 'all'
+  ? readdirSync(new URL('../../src/lib/i18n/locales/', import.meta.url)).filter((f) => f.endsWith('.ts')).map((f) => f.slice(0, -3))
+  : process.env.SWEEP_LANGS?.split(',');
+const PASSES = LANGS ? LANGS.map((l, i) => [l, i % 2 ? 'light' : 'dark']) : [['en', 'dark'], ['de', 'light'], ['ar', 'dark']];
+const ALL_WINDOWS = ['character', 'paragraph', 'tableProperties', 'caption', 'crossRef', 'indexEntry', 'indexOptions', 'noteOptions',
   'formControl', 'link', 'bookmark', 'margins', 'pageSize', 'columns', 'pageNumberFormat', 'lineNumbers', 'export', 'pdfOptions',
   'settings', 'shortcutsHelp', 'docProperties', 'manageSources', 'zoneBar', 'accessibilityCheck', 'altText',
   'printPreview', 'chart', 'versionHistory', 'newFromTemplate', 'browserDocuments', 'protect', 'restrictEditing', 'collab', 'about',
   'autoCorrect', 'autoTextManage', 'wordCount', 'pageDecor', 'headingNumbering', 'tocOptions', 'dropCap-options',
   'userVariables', 'conditionalText', 'coverPage', 'hfOptions', 'lineSpacingOptions', 'numberFormat', 'reviewSettings'];
+export const WINDOWS = process.env.SWEEP_WINDOWS ? process.env.SWEEP_WINDOWS.split(',') : ALL_WINDOWS;
 
 async function windowsPass(page, lang, theme) {
   await page.evaluate(([lang, theme]) => {
