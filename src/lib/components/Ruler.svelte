@@ -3,7 +3,7 @@
   import { MIN_CONTENT_CM, PX_PER_CM, type PageMargins } from '../storage/pageMargins';
   import { formatDecimal } from '../i18n/number';
   import { activeTabStops, OPEN_TABS_DIALOG_EVENT, type TabAlign, type TabStop } from '../editor/extensions/tabStops';
-  import { t } from '../i18n/i18n.svelte';
+  import { t, uiRtl } from '../i18n/i18n.svelte';
   import { scaleMarks, snapCm, snapStepCm } from './rulerScale';
   import { formatLength, lengthUnit } from '../i18n/lengthUnit.svelte';
 
@@ -207,9 +207,10 @@
 <!-- The strip beside the page is reserved here too, so the auto margins centre the
      ruler over the same footprint as .paper-scaler and it stays above the page. -->
 <div class="ruler" data-sticky-top dir="ltr" style="width: {width + gutter}px; padding-left: {before}px; padding-right: {after + gutter}px">
+  <!-- Above the vertical ruler, which a right-to-left interface puts on the right. -->
   <button
     class="tab-type"
-    style="left: {before - 28}px"
+    style={uiRtl() ? `left: auto; right: ${after + gutter - 28}px` : `left: ${before - 28}px`}
     onpointerdown={(e) => e.preventDefault()}
     onclick={() => (type = TYPES[(TYPES.indexOf(type) + 1) % TYPES.length])}
     title={t().ruler.tabType[type]}

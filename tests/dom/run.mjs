@@ -165,6 +165,14 @@ try {
   await page.waitForSelector('.tiptap', { timeout: 15_000 });
   const zoomed = await settled(opened);
   check(zoomed === opened, `zooming out keeps the page count (${zoomed} at 50%)`);
+  // A page that fits leaves no sideways scrolling: the page numbers beside it and both
+  // rulers stay inside the scroller, whose side paddings differ under the vertical ruler.
+  const sideOverflow = () => page.evaluate(() => {
+    const e = document.querySelector('.editor');
+    return { over: e.scrollWidth - e.clientWidth, labels: !!e.querySelector('.page-label'), vruler: !!e.querySelector('.vruler') };
+  });
+  const side = await sideOverflow();
+  check(side.over === 0 && side.labels && side.vruler, `a page that fits does not scroll sideways at 50% (${JSON.stringify(side)})`);
 
   // The ruler's marks between the cm and its numbers thin out with the zoom: whatever
   // is drawn keeps clear of its neighbours, and at 100% the quarter marks are there.

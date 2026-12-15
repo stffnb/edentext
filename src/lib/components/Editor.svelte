@@ -1365,6 +1365,24 @@ import type { PageVAlign } from '../storage/pageVAlign';
   // Each pane scroller's width: the page labels may reach as far right as it does.
   let paneWidths = $state<number[]>([]);
   let paneHeights = $state<number[]>([]);
+  // Each pane scroller's left and right padding, read once `.with-vruler` has applied:
+  // that makes them unlike, so the scaler's centring margin is not half the spare width.
+  let panePads = $state<[number, number][]>([]);
+  $effect(() => {
+    void vRuler;
+    void uiRtl();
+    void paneWidths.length;
+    panePads = scrollers.map((s) => {
+      const cs = s ? getComputedStyle(s) : null;
+      return [parseFloat(cs?.paddingLeft ?? '') || 0, parseFloat(cs?.paddingRight ?? '') || 0];
+    });
+  });
+  // From the scaler's left edge to the scroller's inner right edge: the label layer's room.
+  function labelLayerWidth(i: number): number {
+    const [left, right] = panePads[i] ?? [0, 0];
+    const room = (paneWidths[i] ?? 0) - left - right;
+    return Math.floor(scaledCanvasWidth + right + Math.max(0, (room - scaledCanvasWidth) / 2));
+  }
   // Without pages each pane's sheet reaches at least the scroller's bottom padding, so a
   // short text sits on a full white sheet (document px, under the zoom).
   let pagelessFill = $state<number[]>([]);
@@ -2369,8 +2387,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
     {/if}
     {@render paper(i, 0, 0)}
     {#if showPageLabels && scaledWidth && !pageless}
-      <!-- The scaler is centred in the scroller, whose 1rem padding is room as well. -->
-      <PageLabelLayer {pageBoxes} zoom={appliedZoom} width={scaledCanvasWidth + Math.max(16, ((paneWidths[i] ?? 0) - scaledCanvasWidth) / 2)} />
+      <PageLabelLayer {pageBoxes} zoom={appliedZoom} width={labelLayerWidth(i)} />
     {/if}
     {#if hasReviewMarkup}
       <ReviewMarginLayer {editor} {tick} pageBoxes={pageless ? [flatBox] : pageBoxes} paperWidth={pageless ? flatBox.width : paperWidth} zoom={appliedZoom} author={commentAuthor} activePane={i === activePane} />
