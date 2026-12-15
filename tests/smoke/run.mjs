@@ -462,6 +462,26 @@ try {
   const storedAfter = await frame.evaluate(() => [localStorage.getItem('edentext-doc'), sessionStorage.getItem('edentext-tab-doc')]);
   check(JSON.stringify(storedAfter) === JSON.stringify(storedBefore), 'embed: the document is not kept in browser storage');
   await host.close();
+
+  // The start screen (index.html, utils/splash.ts): never in an automated run's way; a
+  // visitor sees it from the first paint, clicks and types through it once the editor
+  // is up, and it leaves the page.
+  check(!(await page.$('#splash')), 'start screen: gone under automation');
+  {
+    const visit = await browser.newContext({ serviceWorkers: 'block' });
+    await visit.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }));
+    const v = await visit.newPage();
+    await v.goto(`http://localhost:${PORT}/`, { waitUntil: 'commit' });
+    const painted = await v.waitForSelector('#splash', { state: 'visible', timeout: 15_000 }).then(() => true, () => false);
+    await v.waitForFunction(() => document.querySelector('.tiptap') && (document.getElementById('splash')?.classList.contains('ready') ?? true),
+      null, { timeout: 15_000 });
+    await v.click('.tiptap');
+    await v.keyboard.type('Through');
+    const typed = await v.evaluate(() => document.querySelector('.tiptap').textContent.includes('Through'));
+    const gone = await v.waitForSelector('#splash', { state: 'detached', timeout: 5_000 }).then(() => true, () => false);
+    check(painted && typed && gone, `start screen: shown, typed through, removed (${painted}, ${typed}, ${gone})`);
+    await visit.close();
+  }
 } catch (err) {
   check(false, `smoke run threw: ${err.message ?? err}`);
 } finally {
