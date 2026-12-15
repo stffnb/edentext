@@ -11,7 +11,11 @@ import { coordsAt, stickyCover } from './overlay';
 // back where it stood, so the text being read stays put as the pages flow around it.
 
 type Anchor = { pos: number; top: number; doc: PmNode; scale: number };
-type Tracker = { view: EditorView; anchor: Anchor | null; dirty: boolean; expectTop: number; due: boolean };
+type Tracker = { view: EditorView; anchor: Anchor | null; dirty: boolean; expectTop: number; due: boolean; settle: number };
+
+// The pause after a scroll before the place is taken: taking it costs 2 ms on a long
+// document (docs/architecture/perf.md), once a frame while the reader scrolls.
+const SETTLE_MS = 100;
 
 const trackers = new WeakMap<EditorView, Tracker>();
 
@@ -30,6 +34,8 @@ function record(t: Tracker): void {
   const { view } = t;
   const sc = scrollerOf(view);
   t.anchor = null;
+  clearTimeout(t.settle);
+  t.settle = 0;
   if (!sc) return;
   t.expectTop = sc.scrollTop;
   const box = sc.getBoundingClientRect();
@@ -138,7 +144,7 @@ export const ScrollAnchor = Extension.create({
           return null;
         },
         view(view) {
-          const t: Tracker = { view, anchor: null, dirty: false, expectTop: 0, due: false };
+          const t: Tracker = { view, anchor: null, dirty: false, expectTop: 0, due: false, settle: 0 };
           trackers.set(view, t);
           live.add(t);
           // ProseMirror holds the scroll itself where an engine lacks overflow-anchor; this does.
@@ -146,7 +152,9 @@ export const ScrollAnchor = Extension.create({
           const onScroll = (e: Event) => {
             const sc = scrollerOf(view);
             if (!sc || e.target !== sc || sc.scrollTop === t.expectTop || clamped(sc, t)) return;
-            record(t);
+            // A change landing before then finds the scroller moved and takes the place anew.
+            clearTimeout(t.settle);
+            t.settle = window.setTimeout(() => { if (!view.isDestroyed) record(t); }, SETTLE_MS);
           };
           const doc = view.dom.ownerDocument;
           doc.addEventListener('scroll', onScroll, { capture: true, passive: true });
@@ -155,6 +163,7 @@ export const ScrollAnchor = Extension.create({
             update() { if (t.dirty) schedule(t); },
             destroy() {
               cancelAnimationFrame(first);
+              clearTimeout(t.settle);
               doc.removeEventListener('scroll', onScroll, { capture: true });
               live.delete(t);
               trackers.delete(view);

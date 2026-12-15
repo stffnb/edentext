@@ -56,6 +56,15 @@ with no highlight rules at all (the remaining 9 200 / 40 900); a modal dialog do
 `showModal()` makes the rest of the document inert, which Chromium keeps in each element's
 computed style, so a bare `<dialog>` with no app rules costs the same. No selector causes it.
 
+## The reader's place while scrolling
+
+`scrollAnchor.ts` finds the first line in view by hit tests and caret lookups (about 12
+calls). On `05-breaks` ×100 (177 pages), Chromium, a scroll of 37 px a frame for 400
+frames: taking the place on every scroll event cost 2.1 ms a frame in median (3.0 ms p95),
+all of it in those lookups. Taken once the scroller has rested 100 ms, the scroll handlers
+cost 0.1 ms (0.4 ms p95); a change landing during the pause finds the scroller moved and
+takes the place after it instead of holding it.
+
 ## Earlier round
 
 A 112-page DOCX with 67 tables, production build, headless Chromium, medians.
