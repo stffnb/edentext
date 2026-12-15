@@ -58,7 +58,7 @@ EdenText ist eine leistungsstarke Textverarbeitung im Browser, für alles von de
 - **Echtes Seitenlayout** – A4- und Letter-Seiten, Ränder, Kopf- und Fußzeilen, Fußnoten,
   Spalten, Seiten- und Zeilennummerierung, Wasserzeichen; für Bücher gespiegelte Ränder
   und Kapitel, die auf einer rechten Seite beginnen
-- **Öffnet und speichert `.odt` und `.docx`**, exportiert PDF, Text, Markdown und HTML; öffnet auch `.rtf`, `.txt`, `.md` und `.html`; Vorlagen (`.ott`/`.dotx`)
+- **Öffnet und speichert `.odt` und `.docx`**, exportiert PDF (auch PDF/A), Text, Markdown, HTML, RTF und EPUB; öffnet auch `.rtf`, `.txt`, `.md` und `.html`; Vorlagen (`.ott`/`.dotx`)
   und eine Galerie mit Briefvorlagen nach DIN 5008; passwortgeschützte Dateien in beiden Formaten
 - **Kompatibel mit Word, LibreOffice und WPS Office** – Dokumente behalten ihr Layout;
   automatisierte Round-Trip- und Layouttests prüfen das gegen LibreOffice

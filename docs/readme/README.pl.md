@@ -58,7 +58,7 @@ EdenText to rozbudowany edytor tekstu działający w przeglądarce – do wszyst
 - **Prawdziwy układ strony** – strony A4 i Letter, marginesy, nagłówki i stopki, przypisy dolne,
   kolumny, numery stron i wierszy, znaki wodne; do książek marginesy lustrzane i rozdziały
   zaczynające się na prawej stronie
-- **Otwiera i zapisuje pliki `.odt` i `.docx`**, eksportuje do PDF, zwykłego tekstu, Markdown i HTML; otwiera też `.rtf`, `.txt`, `.md` i `.html`; szablony (`.ott`/`.dotx`)
+- **Otwiera i zapisuje pliki `.odt` i `.docx`**, eksportuje do PDF (także PDF/A), zwykłego tekstu, Markdown, HTML, RTF i EPUB; otwiera też `.rtf`, `.txt`, `.md` i `.html`; szablony (`.ott`/`.dotx`)
   i galeria wzorów listów (DIN 5008); pliki chronione hasłem w obu formatach
 - **Zgodność z programami Word, LibreOffice i WPS Office** – dokumenty zachowują swój układ;
   automatyczne testy zapisu, odczytu i układu sprawdzają to względem LibreOffice

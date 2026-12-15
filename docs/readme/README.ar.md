@@ -62,7 +62,7 @@
 - **تخطيط صفحات حقيقي** — صفحات A4 وLetter، والهوامش، والرأس والتذييل، والحواشي السفلية،
   والأعمدة، وترقيم الصفحات والأسطر، والعلامات المائية؛ وللكتب هوامش معكوسة وفصول
   تبدأ في صفحة يمنى
-- **يفتح ملفات <span dir="ltr">`.odt`</span> و<span dir="ltr">`.docx`</span> ويحفظها**، ويصدّر إلى PDF والنص العادي وMarkdown وHTML، ويفتح أيضًا <span dir="ltr">`.rtf`</span> و<span dir="ltr">`.txt`</span> و<span dir="ltr">`.md`</span> و<span dir="ltr">`.html`</span>؛ مع القوالب (<span dir="ltr">`.ott`/`.dotx`</span>)
+- **يفتح ملفات <span dir="ltr">`.odt`</span> و<span dir="ltr">`.docx`</span> ويحفظها**، ويصدّر إلى PDF والنص العادي وMarkdown وHTML وRTF وEPUB، ويفتح أيضًا <span dir="ltr">`.rtf`</span> و<span dir="ltr">`.txt`</span> و<span dir="ltr">`.md`</span> و<span dir="ltr">`.html`</span>؛ مع القوالب (<span dir="ltr">`.ott`/`.dotx`</span>)
   ومجموعة من قوالب الرسائل (DIN 5008)، والملفات المحمية بكلمة مرور في كلا التنسيقين
 - **متوافق مع Word وLibreOffice وWPS Office** — تحتفظ المستندات بتخطيطها، وتتحقق من ذلك
   اختبارات آلية للذهاب والإياب وللتخطيط بالمقارنة مع LibreOffice

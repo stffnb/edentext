@@ -58,7 +58,7 @@ EdenText est un traitement de texte puissant qui s’utilise dans le navigateur,
 - **Une vraie mise en page** – pages A4/Letter, marges, en-têtes et pieds de page, notes
   de bas de page, colonnes, numérotation des pages et des lignes, filigranes ; pour les
   livres, marges en vis-à-vis et chapitres qui commencent sur une page de droite
-- **Ouvre et enregistre `.odt` et `.docx`**, exporte en PDF, texte brut, Markdown et HTML ; ouvre aussi `.rtf`, `.txt`, `.md` et `.html` ; modèles (`.ott`/`.dotx`) et
+- **Ouvre et enregistre `.odt` et `.docx`**, exporte en PDF (aussi PDF/A), texte brut, Markdown, HTML, RTF et EPUB ; ouvre aussi `.rtf`, `.txt`, `.md` et `.html` ; modèles (`.ott`/`.dotx`) et
   galerie de lettres (DIN 5008) ; fichiers protégés par mot de passe dans les deux formats
 - **Compatible avec Word, LibreOffice et WPS Office** – les documents gardent leur mise en
   page ; des tests automatisés d’aller-retour et de mise en page le vérifient par rapport

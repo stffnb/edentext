@@ -58,7 +58,7 @@ EdenText es un potente procesador de textos que funciona en el navegador y sirve
 - **Maquetación de página de verdad**: páginas A4/Carta, márgenes, encabezados y pies de
   página, notas al pie, columnas, numeración de páginas y de líneas, marcas de agua; para
   libros, márgenes simétricos y capítulos que empiezan en página derecha
-- **Abre y guarda `.odt` y `.docx`**, exporta a PDF, texto sin formato, Markdown y HTML; también abre `.rtf`, `.txt`, `.md` y `.html`; plantillas (`.ott`/`.dotx`) y una
+- **Abre y guarda `.odt` y `.docx`**, exporta a PDF (también PDF/A), texto sin formato, Markdown, HTML, RTF y EPUB; también abre `.rtf`, `.txt`, `.md` y `.html`; plantillas (`.ott`/`.dotx`) y una
   galería de cartas (DIN 5008); archivos protegidos con contraseña en ambos formatos
 - **Compatible con Word, LibreOffice y WPS Office**: los documentos conservan su
   maquetación; pruebas automáticas de ida y vuelta y de maquetación lo comprueban frente a

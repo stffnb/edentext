@@ -58,7 +58,7 @@ EdenText is een krachtige tekstverwerker in de browser, voor alles van een snell
 - **Echte pagina-opmaak**: A4- en Letter-pagina's, marges, kop- en voetteksten, voetnoten,
   kolommen, pagina- en regelnummering, watermerken; voor boeken gespiegelde marges en
   hoofdstukken die op een rechterpagina beginnen
-- **Opent en bewaart `.odt` en `.docx`**, exporteert naar PDF, platte tekst, Markdown en HTML; opent ook `.rtf`, `.txt`, `.md` en `.html`; sjablonen (`.ott`/`.dotx`)
+- **Opent en bewaart `.odt` en `.docx`**, exporteert naar PDF (ook PDF/A), platte tekst, Markdown, HTML, RTF en EPUB; opent ook `.rtf`, `.txt`, `.md` en `.html`; sjablonen (`.ott`/`.dotx`)
   en een galerij met briefsjablonen (DIN 5008); met een wachtwoord beveiligde bestanden in beide formaten
 - **Compatibel met Word, LibreOffice en WPS Office**: documenten behouden hun opmaak;
   geautomatiseerde round-trip- en opmaaktests controleren dat tegen LibreOffice

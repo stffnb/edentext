@@ -58,7 +58,7 @@ EdenText adalah pengolah kata berbasis web yang tangguh untuk segala keperluan, 
 - **Tata letak halaman sungguhan** — halaman A4/Letter, margin, header & footer, catatan kaki,
   kolom, penomoran halaman dan baris, tanda air; untuk buku tersedia margin cermin dan bab
   yang dimulai di halaman kanan
-- **Membuka dan menyimpan `.odt` dan `.docx`**, mengekspor PDF, teks biasa, Markdown, dan HTML; juga membuka `.rtf`, `.txt`, `.md`, dan `.html`; templat (`.ott`/`.dotx`)
+- **Membuka dan menyimpan `.odt` dan `.docx`**, mengekspor PDF (juga PDF/A), teks biasa, Markdown, HTML, RTF, dan EPUB; juga membuka `.rtf`, `.txt`, `.md`, dan `.html`; templat (`.ott`/`.dotx`)
   dan galeri surat (DIN 5008); file yang dilindungi kata sandi dalam kedua format
 - **Kompatibel dengan Word, LibreOffice, dan WPS Office** — tata letak dokumen tetap terjaga;
   pengujian round-trip dan tata letak otomatis memeriksanya terhadap LibreOffice

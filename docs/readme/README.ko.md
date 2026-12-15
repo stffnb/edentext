@@ -56,7 +56,7 @@ EdenText는 간단한 메모부터 책 한 권 분량의 원고까지 쓸 수 �
 - **실제 페이지 레이아웃** — A4/Letter 페이지, 여백, 머리글/바닥글, 각주, 단,
   페이지 번호와 줄 번호, 워터마크. 책 작업을 위한 좌우 대칭 여백과 오른쪽 페이지부터
   시작하는 장
-- **`.odt`와 `.docx` 열기 및 저장**, PDF, 일반 텍스트, Markdown, HTML 내보내기, `.rtf`, `.txt`, `.md`, `.html` 열기. 서식 파일(`.ott`/`.dotx`)과
+- **`.odt`와 `.docx` 열기 및 저장**, PDF(PDF/A 포함), 일반 텍스트, Markdown, HTML, RTF, EPUB 내보내기, `.rtf`, `.txt`, `.md`, `.html` 열기. 서식 파일(`.ott`/`.dotx`)과
   편지 서식 파일 모음(DIN 5008), 두 형식 모두에서 암호로 보호된 파일 지원
 - **Word, LibreOffice, WPS Office와 호환** — 문서의 레이아웃이 그대로 유지됩니다.
   자동화된 라운드트립 테스트와 레이아웃 테스트로 LibreOffice와 비교해 확인합니다

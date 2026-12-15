@@ -54,7 +54,7 @@ EdenText 是一款基于网页、功能强大的文字处理软件，从随手�
 
 - **真正的页面排版**——A4/Letter 页面、页边距、页眉页脚、脚注、分栏、页码与行号、
   水印；排书时可用对称页边距，并让每章从右页开始
-- **打开并保存 `.odt` 和 `.docx`**，可导出 PDF、纯文本、Markdown 和 HTML，也能打开 `.rtf`、`.txt`、`.md` 和 `.html`；支持模板（`.ott`/`.dotx`）和信函模板库
+- **打开并保存 `.odt` 和 `.docx`**，可导出 PDF（含 PDF/A）、纯文本、Markdown、HTML、RTF 和 EPUB，也能打开 `.rtf`、`.txt`、`.md` 和 `.html`；支持模板（`.ott`/`.dotx`）和信函模板库
   （DIN 5008）；两种格式均支持密码保护
 - **与 Word、LibreOffice 和 WPS Office 兼容**——文档保持原有版式；
   自动化的往返转换测试和排版测试会对照 LibreOffice 检验这一点

@@ -99,7 +99,7 @@ try {
   await page.fill('dialog[open] .name-input', 'Notes R84');
   const [mdFile] = await Promise.all([page.waitForEvent('download', { timeout: 30_000 }), page.click('dialog[open] [data-export]')]);
   const mdText = await readFile(await mdFile.path(), 'utf8');
-  check(exportForm.name === 'Export Probe' && exportForm.formats.slice(0, 4).join() === 'pdf,txt,md,html'
+  check(exportForm.name === 'Export Probe' && exportForm.formats.join() === 'pdf,txt,md,html,rtf,epub'
     && mdFile.suggestedFilename() === 'Notes R84.md' && mdText.includes('Format first'),
     `File ▸ Export… names the file first and exports the picked format (${JSON.stringify(exportForm)}, ${mdFile.suggestedFilename()}, ${JSON.stringify(mdText.slice(0, 30))})`);
   await openExport();
@@ -127,9 +127,9 @@ try {
     let whole;
     if (format === 'epub') {
       const files = (() => { try { return unzipSync(new Uint8Array(bytes)); } catch { return {}; } })();
-      whole = Object.keys(files)[0] === 'mimetype' && Object.entries(files).some(([n, b]) => n.endsWith('.xhtml') && strFromU8(b).includes('Format first'));
+      whole = Object.keys(files)[0] === 'mimetype' && !!files['OEBPS/toc.ncx'] && Object.entries(files).some(([n, b]) => n.endsWith('.xhtml') && strFromU8(b).includes('Format first'));
     } else {
-      whole = text.includes('Format first') && (format === 'html' ? /<\/html>\s*$/.test(text) : format === 'rtf' ? /^\{\\rtf1[\s\S]*\}\s*$/.test(text) : true);
+      whole = text.includes('Format first') && (format === 'html' ? /<\/html>\s*$/.test(text) : format === 'rtf' ? /^\{\\rtf1[\s\S]*\\sectd[\s\S]*\}\s*$/.test(text) : true);
       await page.setInputFiles('input.file-input[accept*=".odt"]', { name: `Round.${format}`, mimeType: 'application/octet-stream', buffer: bytes });
       whole &&= await page.waitForFunction(() => document.querySelector('.tiptap-host .tiptap')?.editor?.state.doc.textContent.includes('Format first'),
         null, { timeout: 10_000 }).then(() => true, () => false);
