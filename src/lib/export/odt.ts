@@ -3602,9 +3602,12 @@ function collectListStartValues(node: TiptapNode, result: ListStart[]): void {
     if (child.type === 'bulletList') {
       result.push({ start: null, continues: null });
     } else if (child.type === 'orderedList') {
-      const s = typeof child.attrs?.start === 'number' ? child.attrs.start : 1;
+      // Its own start, else its style level's, which the list's L# style carries.
+      const inherited = effectiveListLevel(child.attrs ?? {}, true, listStyleOf(child), 1).startAt ?? 1;
+      const own = typeof child.attrs?.start === 'number' ? child.attrs.start : null;
+      const s = own ?? inherited;
       const continues = child.attrs?.continueNumbering === true && prev && prev.end + 1 === s ? prev.slot : null;
-      result.push({ start: s !== 1 && continues == null ? s : null, continues });
+      result.push({ start: own != null && own !== inherited && continues == null ? own : null, continues });
       prev = { slot: result.length - 1, end: s + labelledItems(child) - 1 };
     }
   }

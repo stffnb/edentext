@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { Editor } from '@tiptap/core';
+import { Editor, getSchema } from '@tiptap/core';
 import Document from '@tiptap/extension-document';
 import Paragraph from '@tiptap/extension-paragraph';
 import Text from '@tiptap/extension-text';
@@ -7,7 +7,12 @@ import ListItem from '@tiptap/extension-list-item';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { OrderedList } from '../../src/lib/editor/extensions/orderedList';
 import { extensions as fullExtensions } from '../../src/lib/editor/extensions';
-import { listNumberAt, setNumberingValue } from '../../src/lib/editor/extensions/listStyle';
+import { listNumberAt, numberingAt, setNumberingValue } from '../../src/lib/editor/extensions/listStyle';
+import { rtfDocument } from '../../src/lib/export/rtf';
+import { importRtf } from '../../src/lib/import/rtf';
+import { htmlDocument, type HtmlLook } from '../../src/lib/export/textExport';
+import { textFileContent } from '../../src/lib/import/textFormats';
+import { listStart, readStoredLists, storedListJson } from '../../src/lib/utils/orderedListTypes';
 import { buildDocx } from '../../src/lib/export/docx';
 import { buildOdt } from '../../src/lib/export/odt';
 import { importDocx } from '../../src/lib/import/docx';
@@ -111,6 +116,52 @@ describe('a named list style\'s label text', () => {
     const level = res.styles.list[name]?.levels[0];
     expect(level).toMatchObject({ numPrefix: 'Step ', numSuffix: ':' });
     expect(effectiveListLevel(res.content.content?.[0]?.attrs, true, res.styles.list[name], 1).startAt ?? res.content.content?.[0]?.attrs?.start).toBe(3);
+  });
+});
+
+describe('a list\'s own start beside its style\'s', () => {
+  // A style starting at 3: one list inherits it, one restarts at 1, one at 5.
+  const sheet = builtinStyleSheet();
+  sheet.list.From3 = { name: 'From3', levels: [{ kind: 'number', numType: 'decimal', startAt: 3 }] };
+  const list = (start: number | null, text: string) => ({ type: 'orderedList', attrs: { listStyleName: 'From3', start },
+    content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] }] });
+  const doc = { type: 'doc', content: [list(null, 'a'), { type: 'paragraph' }, list(1, 'b'), { type: 'paragraph' }, list(5, 'c')] };
+  const schema = getSchema(fullExtensions);
+  type Res = { content: { content?: { type: string; attrs?: Record<string, unknown> }[] }; styles?: { list?: Record<string, ListStyle> } };
+  const shown = (res: Res) => (res.content.content ?? []).filter((n) => n.type === 'orderedList').map((n) =>
+    listStart(n.attrs?.start, effectiveListLevel(n.attrs ?? {}, true, res.styles?.list?.[n.attrs?.listStyleName as string] ?? null, 1).startAt));
+  const look: HtmlLook = { vars: () => null, body: { fontFamily: 'Liberation Serif', fontSize: '12pt' }, headings: {}, sheet };
+  const page = { widthCm: 21, heightCm: 29.7, margins: { top: 2, bottom: 2, left: 2, right: 2 } };
+  const utf8 = (s: string) => new TextEncoder().encode(s);
+  const build = (b: unknown) => (b as (...a: unknown[]) => Promise<Uint8Array>)(doc, undefined, 'portrait', undefined, null, 'A4', sheet);
+  it.each([
+    ['odt', async () => importOdt(await build(buildOdt)) as unknown as Res],
+    ['docx', async () => importDocx(await build(buildDocx)) as unknown as Res],
+    ['rtf', async () => importRtf(utf8(rtfDocument(schema.nodeFromJSON(doc), page, { title: 'T' }, sheet))) as unknown as Res],
+    ['html', async () => ({ content: textFileContent(utf8(htmlDocument(schema.nodeFromJSON(doc), look, { title: 'T', lang: 'en', rtl: false })), 'html', schema) }) as unknown as Res],
+  ])('round-trips through %s, an explicit 1 included', async (_f, trip) => {
+    expect(shown({ content: doc, styles: { list: sheet.list } } as Res)).toEqual([3, 1, 5]);
+    expect(shown(await trip())).toEqual([3, 1, 5]);
+  });
+  it('shows on the page and in Set Numbering Value as the export writes it', () => {
+    const ed = new Editor({ extensions: fullExtensions, content: doc });
+    try {
+      const starts: string[] = [];
+      ed.state.doc.forEach((n, pos) => { if (n.type.name === 'orderedList') starts.push(listNumberAt(ed.state.doc, pos + 3, sheet)!.parts[0]); });
+      expect(starts).toEqual(['3', '1', '5']);
+      ed.commands.setTextSelection(3);
+      expect(numberingAt(ed.state, sheet)?.value).toBe(3);
+    } finally { ed.destroy(); }
+  });
+});
+
+describe('stored lists from before an unset start was null', () => {
+  it('read a spelt-out start 1 as unset and keep an explicit 1 stored since', () => {
+    const old = { type: 'doc', content: [{ type: 'orderedList', attrs: { start: 1, continueNumbering: false, listStyleName: 'From3' }, content: [] }] };
+    expect(readStoredLists(old).content[0].attrs.start).toBeNull();
+    const stored = storedListJson({ ...old, content: [{ ...old.content[0], attrs: { start: 1, continueNumbering: false } }] });
+    expect(readStoredLists(stored).content[0].attrs).toEqual({ start: 1 });
+    expect(readStoredLists([{ header: old }])[0].header.content[0].attrs.start).toBeNull();
   });
 });
 

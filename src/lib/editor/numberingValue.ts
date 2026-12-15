@@ -9,7 +9,8 @@ import { effectiveOrderedDef, numAffixes } from '../utils/orderedListTypes';
 /** Set Numbering Value… (context menu, both numbering menus): asks the number the item at
  *  the caret shows, the one it shows now offered. */
 export async function askNumberingValue(editor: Editor): Promise<void> {
-  const at = numberingAt(editor.state);
+  const sheet = editor.extensionManager.extensions.find((e) => e.name === 'listStyle')?.options.sheet?.();
+  const at = numberingAt(editor.state, sheet);
   if (!at) return;
   const raw = await askText(t().contextMenu.numberingValueLabel, String(at.value));
   if (raw == null || !/^\s*\d+\s*$/.test(raw)) return;

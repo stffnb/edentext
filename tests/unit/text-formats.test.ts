@@ -73,9 +73,9 @@ describe('opening text, Markdown and HTML files', () => {
       'tableHeader/paragraph:A', 'tableHeader/paragraph:B', 'tableCell/paragraph:1', 'tableCell/paragraph:2',
       'doc/paragraph:quoted', 'doc/paragraph:  x  = 1 [textStyle]',
     ]);
-    let start = 0;
-    doc.descendants((n) => { if (n.type.name === 'orderedList' && !start) start = n.attrs.start; });
-    expect(start).toBe(1);
+    let start: unknown;
+    doc.descendants((n) => { if (n.type.name === 'orderedList' && start === undefined) start = n.attrs.start; });
+    expect(start).toBeNull();
     const lists: number[] = [];
     doc.forEach((n) => { if (n.type.name === 'orderedList') lists.push(n.attrs.start); });
     expect(lists).toEqual([3]);

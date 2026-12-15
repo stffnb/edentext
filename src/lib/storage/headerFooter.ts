@@ -10,6 +10,7 @@ import type { PageVAlign } from './pageVAlign';
 import { docKey, docStore, volatile } from './docScope';
 import { storePictured, dropPictured } from './imageStore';
 import { warnStorageFull } from './autosave';
+import { readStoredLists, storedListJson } from '../utils/orderedListTypes';
 
 export type HfZone = 'header' | 'footer';
 export type HfVariant = 'default' | 'first' | 'even';
@@ -157,7 +158,7 @@ export function loadExtraHfSections(): HfSet[] {
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.map((s) => ({ ...EMPTY_HF_SET, ...s })) : [];
+    return Array.isArray(parsed) ? parsed.map((s) => ({ ...EMPTY_HF_SET, ...readStoredLists(s) })) : [];
   } catch {
     return [];
   }
@@ -167,7 +168,7 @@ export function loadExtraHfSections(): HfSet[] {
 // the zones as it loses the body, under the same warning; a throw here would abort the rest
 // of the effects that adopt an opened document.
 function store(key: string, value: unknown): void {
-  storePictured(key, value, (json) => {
+  storePictured(key, storedListJson(value), (json) => {
     try { docStore.setItem(key, JSON.stringify(json)); } catch (err) { warnStorageFull(key, err); }
   }, volatile);
 }
@@ -264,7 +265,7 @@ export function loadHfDoc(zone: HfZone, variant: HfVariant = 'default'): HfDoc {
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw);
-    return parsed && parsed.type === 'doc' ? parsed : null;
+    return parsed && parsed.type === 'doc' ? readStoredLists(parsed) : null;
   } catch {
     return null;
   }

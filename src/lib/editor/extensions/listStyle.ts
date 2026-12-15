@@ -3,7 +3,7 @@ import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/p
 import type { ResolvedPos } from '@tiptap/pm/model';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { childCycle, defaultOrderedTypeAt, formatOrdinal, listStart, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../../utils/orderedListTypes';
+import { childCycle, defaultOrderedTypeAt, formatOrdinal, listStart, orderedTypeDef, ownStart, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../../utils/orderedListTypes';
 import { sinkListItem } from '@tiptap/pm/schema-list';
 import { DOCX_LIST_LEVELS, effectiveListLevel } from '../../styles/listStyles';
 import type { ListStyle as ListStyleDef } from '../../styles/listStyles';
@@ -51,7 +51,7 @@ export function listStyleDecos(doc: ProseMirrorNode, sheet: StyleSheet): Decorat
         const counted = name === 'orderedList' ? implicit.get(pos) : undefined;
         if (counted != null) {
           attrs.start = String(counted);
-        } else if (eff.startAt != null && eff.startAt !== 1 && (node.attrs.start ?? 1) === 1) {
+        } else if (eff.startAt != null && eff.startAt !== 1 && ownStart(node.attrs.start) == null) {
           // A <ul> ignores the start attribute, so its offset rides the counter itself.
           if (name === 'orderedList') attrs.start = String(eff.startAt);
           else css.push(`counter-reset: list-item ${eff.startAt - 1}`);
@@ -140,8 +140,7 @@ export function listNumberAt(
     }
     const own = eff.listStyleType;
     const type: OrderedListType = own === 'multilevel' || (multilevel && !own) ? 'multilevel' : own ?? defaultOrderedTypeAt(cycle);
-    const attrStart = listStart(list.attrs.start);
-    const start = implicit.get(listPos) ?? (attrStart !== 1 ? attrStart : eff.startAt ?? 1);
+    const start = implicit.get(listPos) ?? listStart(list.attrs.start, eff.startAt);
     parts.push(formatOrdinal(start + index, orderedTypeDef(type).numFormat));
     cycle = childCycle(cycle, own as OrderedListType | null, true);
     multilevel = type === 'multilevel';
@@ -237,17 +236,15 @@ export function listStarts(doc: ProseMirrorNode, sheet: StyleSheet): { fixes: { 
   const fixes: { pos: number; start: number }[] = [];
   const implicit = new Map<number, number>();
   // A list's last number, then those of its open deeper levels after its last item.
-  const visitList = (list: ProseMirrorNode, pos: number, from: number[] | null, how: 'attr' | 'implicit' | null, depth: number): number[] => {
+  const visitList = (list: ProseMirrorNode, pos: number, from: number[] | null, how: 'attr' | 'implicit' | null, depth: number, style: ListStyleDef | null): number[] => {
     const ordered = list.type.name === 'orderedList';
-    let start = listStart(list.attrs.start);
+    let start = listStart(list.attrs.start, effectiveListLevel(list.attrs, ordered, style, depth).startAt);
     let carry: number[] = [];
     if (from) {
       if (ordered && how === 'attr' && start !== (from[0] ?? 0) + 1) fixes.push({ pos, start: (from[0] ?? 0) + 1 });
       if (ordered) start = (from[0] ?? 0) + 1;
       if (ordered && how === 'implicit') implicit.set(pos, start);
       carry = from.slice(1);
-    } else if (ordered && start === 1 && depth === 1) {
-      start = effectiveListLevel(list.attrs, true, sheet.list[list.attrs.listStyleName as string] ?? null, 1).startAt ?? 1;
     }
     let count = 0;
     let itemPos = pos + 1;
@@ -256,7 +253,7 @@ export function listStarts(doc: ProseMirrorNode, sheet: StyleSheet): { fixes: { 
       if (labelled) { count++; carry = []; }
       let childPos = itemPos + 1;
       item.forEach((child, _o, index) => {
-        if (isListNode(child)) carry = visitList(child, childPos, !labelled && index === 0 ? carry : null, 'implicit', depth + 1);
+        if (isListNode(child)) carry = visitList(child, childPos, !labelled && index === 0 ? carry : null, 'implicit', depth + 1, style);
         childPos += child.nodeSize;
       });
       itemPos += item.nodeSize;
@@ -269,7 +266,7 @@ export function listStarts(doc: ProseMirrorNode, sheet: StyleSheet): { fixes: { 
       const pos = base + offset;
       if (isListNode(child)) {
         const continued = child.type.name === 'orderedList' && !!child.attrs.continueNumbering;
-        const tails = visitList(child, pos, continued ? prev : null, continued ? 'attr' : null, 1);
+        const tails = visitList(child, pos, continued ? prev : null, continued ? 'attr' : null, 1, sheet.list[child.attrs.listStyleName as string] ?? null);
         if (child.type.name === 'orderedList') prev = tails;
       } else if (child.isBlock && !child.isTextblock) {
         visit(child, pos + 1);
@@ -299,12 +296,12 @@ export function outerOrderedListAt(state: EditorState): { pos: number; node: Pro
 }
 
 /** The outer ordered list's item at the caret and the number it shows, for Set Numbering Value. */
-export function numberingAt(state: EditorState): { listPos: number; list: ProseMirrorNode; index: number; value: number } | null {
+export function numberingAt(state: EditorState, sheet: StyleSheet = EMPTY_SHEET): { listPos: number; list: ProseMirrorNode; index: number; value: number } | null {
   const at = outerOrderedListAt(state);
   if (!at) return null;
   const $at = state.doc.resolve(at.pos + 1);
   const index = state.selection.$from.index($at.depth);
-  const start = typeof at.node.attrs.start === 'number' ? at.node.attrs.start : 1;
+  const start = listStart(at.node.attrs.start, effectiveListLevel(at.node.attrs, true, sheet.list[at.node.attrs.listStyleName as string] ?? null, 1).startAt);
   return { listPos: at.pos, list: at.node, index, value: start + index };
 }
 

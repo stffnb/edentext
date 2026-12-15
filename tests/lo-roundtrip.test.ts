@@ -822,6 +822,33 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
       lists[2]?.type === 'orderedList' && lists[2]?.content?.[0]?.content?.[1]?.type === 'bulletList', lists[2]);
   });
 
+  it('keeps a list restarted at 1 under a list style starting at 3 through a `soffice` re-save, both formats', { timeout: 240000 }, async () => {
+    const { buildDocx } = await import('../src/lib/export/docx');
+    const { importDocx } = await import('../src/lib/import/docx');
+    const { effectiveListLevel } = await import('../src/lib/styles/listStyles');
+    const { listStart } = await import('../src/lib/utils/orderedListTypes');
+    const sheet = builtinStyleSheet();
+    sheet.list.From3 = { name: 'From3', levels: [{ kind: 'number', numType: 'decimal', startAt: 3 }] };
+    const list = (start: number | null, text: string): N => ({ type: 'orderedList', attrs: { listStyleName: 'From3', start },
+      content: [LI(P(null, T(text))), LI(P(null, T(`${text}2`)))] });
+    const doc: N = { type: 'doc', content: [list(null, 'inherits'), P(null, T('between')), list(1, 'restarted')] };
+    mkdirSync(`${RT}/st`, { recursive: true });
+    for (const [ext, build, read] of [['odt', buildOdt, importOdt], ['docx', buildDocx, importDocx]] as const) {
+      writeFileSync(`${RT}/st/s.${ext}`, await (build as (...a: unknown[]) => Promise<Uint8Array>)(doc, margins, 'portrait', undefined, null, 'A4', sheet));
+      execSync(`soffice --headless --convert-to ${ext} --outdir ${RT}/st/out ${RT}/st/s.${ext}`, { stdio: 'pipe', timeout: 120000 });
+      const res = (read as (b: Uint8Array) => N)(new Uint8Array(readFileSync(`${RT}/st/out/s.${ext}`)));
+      const lists = (res.content.content ?? []).filter((n: N) => n.type === 'orderedList');
+      // The numbers the items show (LibreOffice's DOCX may cut a list into continued parts).
+      let style: N = null;
+      const shown = lists.flatMap((n: N) => {
+        if (n.attrs?.listStyleName) style = res.styles.list[n.attrs.listStyleName] ?? null;
+        const start = listStart(n.attrs?.start, effectiveListLevel(n.attrs ?? {}, true, style, 1).startAt);
+        return (n.content ?? []).map((_: N, i: number) => start + i);
+      });
+      check(`LO lists (${ext}): the inheriting list counts from 3, the restarted one from 1`, JSON.stringify(shown) === '[3,4,1,2]', lists.map((n: N) => n.attrs));
+    }
+  });
+
   // The one leg where a foreign consumer resolves our styles instead of our own
   // importer: duplicate or dangling definitions surface here, not in the round trips.
   it('resolves the DOCX style chain as the editor does (soffice → fodt)', { timeout: 180000 }, async () => {

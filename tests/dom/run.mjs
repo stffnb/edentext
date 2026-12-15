@@ -20,6 +20,7 @@ import { checkRasterPdf } from './rasterPdf.mjs';
 import { checkColumnFill } from './columnFill.mjs';
 import { checkCaretReveal, checkScrollAnchor } from './caretReveal.mjs';
 import { fontFeaturesUi } from './fontFeaturesUi.mjs';
+import { listStartUi } from './listStartUi.mjs';
 
 const PORT = +(process.env.DOM_PORT ?? 4185);
 const { check, failures } = checker();
@@ -4325,6 +4326,8 @@ try {
   await quickPartsUi(page, check).catch((err) => check(false, `quick parts threw: ${err.message ?? err}`));
   // The Character dialog's Font features tab on the bundled fonts (fontFeaturesUi.mjs).
   await fontFeaturesUi(page, check, storeDoc).catch((err) => check(false, `font features threw: ${err.message ?? err}`));
+  // A list style starting at 3, a list restarted at 1 on it (listStartUi.mjs); last, as it clears the storage.
+  await listStartUi(page, check).catch((err) => check(false, `list start threw: ${err.message ?? err}`));
 
 } catch (err) {
   const at = (err.stack ?? '').split('\n').filter((l) => l.includes('dom/run.mjs')).map((l) => l.trim().replace(/^at /, '')).join(' ← ');

@@ -4,6 +4,7 @@
 // document that made them.
 
 import type { JSONContent } from '@tiptap/core';
+import { readStoredLists, storedListJson } from '../utils/orderedListTypes';
 
 export type AutoTextEntry = {
   name: string;
@@ -28,7 +29,7 @@ export function loadAutoText(): AutoTextEntry[] {
     if (!Array.isArray(data)) return [];
     return data.flatMap((e) => {
       const content = e && typeof e.name === 'string' ? contentOf(e) : null;
-      return content === null ? [] : [{ name: e.name, shortcut: String(e.shortcut ?? ''), content }];
+      return content === null ? [] : [{ name: e.name, shortcut: String(e.shortcut ?? ''), content: readStoredLists(content) }];
     });
   } catch {
     return [];
@@ -36,7 +37,7 @@ export function loadAutoText(): AutoTextEntry[] {
 }
 
 export function saveAutoText(list: AutoTextEntry[]): void {
-  if (list.length) localStorage.setItem(KEY, JSON.stringify(list));
+  if (list.length) localStorage.setItem(KEY, JSON.stringify(storedListJson(list)));
   else localStorage.removeItem(KEY);
 }
 

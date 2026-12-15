@@ -183,10 +183,10 @@ function effOrderedKey(node: TiptapNode, style: ListStyleDef | null, depth0: num
   return effectiveListLevel(node.attrs ?? {}, node.type === 'orderedList', style, depth0 + 1).listStyleType;
 }
 
-// A `start` attr anywhere means a numbering continued across a split — only a private
-// reference can carry that; the style's shared abstract starts every instance at 1.
+// A sub-list's own `start` (a numbering continued across a split, a restart) — only a
+// private reference can carry that; the style's shared abstract starts each level at its own.
 function subtreeHasStart(node: TiptapNode): boolean {
-  if (typeof node.attrs?.start === 'number' && node.attrs.start !== 1) return true;
+  if (typeof node.attrs?.start === 'number') return true;
   return (node.content ?? []).some(subtreeHasStart);
 }
 
@@ -591,7 +591,9 @@ class Numbering {
       this.config.push({ reference, levels });
       this.styleRefs.set(style.name, entry);
     }
-    const continues = start != null && start > 1;
+    // A start of its own other than the style's counts on from the list before, else
+    // takes a private reference (Restart at 1 on a style starting at 3).
+    const continues = start != null && start !== (style.levels[0]?.startAt ?? 1);
     if (continues && (entry.instances === 0 || start !== entry.lastEnd + 1)) return null;
     entry.lastEnd = (continues ? start : style.levels[0]?.startAt ?? 1) + items - 1;
     return { reference: entry.reference, instance: continues ? entry.instances - 1 : entry.instances++ };

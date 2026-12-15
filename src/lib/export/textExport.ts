@@ -24,8 +24,8 @@ export function listLevelLook(list: PMNode, depth: number, style: ListStyle | nu
   const hangCm = eff.hanging ?? 0.635;
   if (eff.kind === 'bullet') return { marginCm, hangCm, bullet: eff.bulletChar || defaultBulletChar(depth), numFormat: '1', prefix: '', suffix: '', start: 1 };
   const def = effectiveOrderedDef(eff.listStyleType ?? (list.attrs.listStyleType as string | null), depth);
-  // A list's own start, else its style level's (a new list's start is 1, as the schema's default).
-  const start = listStart(list.attrs.start) !== 1 ? listStart(list.attrs.start) : eff.startAt ?? 1;
+  // A list's own start, else its style level's.
+  const start = listStart(list.attrs.start, eff.startAt);
   return { marginCm, hangCm, bullet: null, numFormat: def.numFormat, prefix: eff.numPrefix ?? '', suffix: eff.numSuffix ?? def.numSuffix, start };
 }
 

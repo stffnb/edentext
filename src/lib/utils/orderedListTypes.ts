@@ -299,12 +299,52 @@ function toKoreanLegal(n: number): string {
   return n >= 1 && n < 100 ? NATIVE_TENS[Math.floor(n / 10)] + NATIVE_ONES[n % 10] : toKoreanCounting(n);
 }
 
-// The ordinal body an item renders for a num-format (no suffix): 3/'a' → "c".
-// A list's `start` attr as a number: absent is 1, but 0 is a real start (both formats).
-export function listStart(start: unknown): number {
+// A list's own `start`: a number is explicit (0 and 1 too), null/absent inherits.
+export function ownStart(start: unknown): number | null {
   const n = Number(start);
-  return start == null || start === '' || !Number.isFinite(n) ? 1 : n;
+  return start == null || start === '' || !Number.isFinite(n) ? null : n;
 }
+
+// The start a list counts from: its own, else the inherited one (its list style level's, else 1).
+export function listStart(start: unknown, inherited: number | null | undefined = 1): number {
+  return ownStart(start) ?? inherited ?? 1;
+}
+
+// Stored JSON spelling every attribute (zones, AutoText, an early autosave) predates a null
+// `start`, where 1 was the default and meant "inherit": such a list carries
+// `continueNumbering: false` beside `start: 1`, read as null. `storedListJson` writes no
+// `continueNumbering: false`, so a list stored since keeps an explicit 1.
+type ListJson = { type?: string; attrs?: Record<string, unknown> | null; content?: unknown } & Record<string, unknown>;
+function mapLists(json: unknown, fix: (attrs: Record<string, unknown>) => Record<string, unknown>): unknown {
+  if (Array.isArray(json)) return json.map((n) => mapLists(n, fix));
+  if (!json || typeof json !== 'object') return json;
+  const n = json as ListJson;
+  if (n.type === 'orderedList' && n.attrs) {
+    const attrs = fix(n.attrs);
+    const content = mapLists(n.content, fix);
+    return attrs === n.attrs && content === n.content ? n : { ...n, attrs, content };
+  }
+  // Any other object: a node's content, a section's zones.
+  let out: Record<string, unknown> | null = null;
+  for (const [k, v] of Object.entries(n)) {
+    if (k === 'attrs' || !v || typeof v !== 'object') continue;
+    const m = mapLists(v, fix);
+    if (m !== v) (out ??= { ...n })[k] = m;
+  }
+  return out ?? n;
+}
+export function readStoredLists<T>(json: T): T {
+  return mapLists(json, (a) => (a.continueNumbering === false && a.start === 1 ? { ...a, start: null } : a)) as T;
+}
+export function storedListJson<T>(json: T): T {
+  return mapLists(json, (a) => {
+    if (a.continueNumbering !== false) return a;
+    const { continueNumbering: _c, ...rest } = a;
+    return rest;
+  }) as T;
+}
+
+// The ordinal body an item renders for a num-format (no suffix): 3/'a' → "c".
 
 export function formatOrdinal(n: number, numFormat: OrderedTypeDef['numFormat']): string {
   switch (numFormat) {

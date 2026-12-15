@@ -1,4 +1,5 @@
 import OrderedListBase from '@tiptap/extension-ordered-list';
+import { mergeAttributes } from '@tiptap/core';
 import type { EditorState } from '@tiptap/pm/state';
 import type { ResolvedPos } from '@tiptap/pm/model';
 import { childCycle, defaultOrderedTypeAt, orderedTypeAttrAt, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../../utils/orderedListTypes';
@@ -110,6 +111,16 @@ export const OrderedList = OrderedListBase.extend<{ headingNumbering: HeadingNum
   addAttributes() {
     return {
       ...this.parent?.(),
+      // The number the list starts at; null inherits its list style's level start, else 1.
+      // A number is explicit, 1 included (Restart at 1 on a style starting at 3).
+      start: {
+        default: null,
+        parseHTML: (element) => {
+          const n = element.hasAttribute('start') ? parseInt(element.getAttribute('start') ?? '', 10) : NaN;
+          return Number.isFinite(n) ? n : null;
+        },
+        renderHTML: (attributes) => (typeof attributes.start === 'number' ? { start: attributes.start } : {}),
+      },
       // Counts on from the ordered list before it in the same parent (listStyle.ts keeps
       // `start` in step), as LibreOffice's continue-numbering and Word's shared numId do.
       continueNumbering: {
@@ -131,6 +142,14 @@ export const OrderedList = OrderedListBase.extend<{ headingNumbering: HeadingNum
       numPrefix: affixAttr('numPrefix', 'data-num-prefix', '--num-prefix'),
       numSuffix: affixAttr('numSuffix', 'data-num-suffix', '--num-suffix'),
     };
+  },
+
+  // TipTap's leaves out start="1", which here is an explicit start.
+  renderHTML({ HTMLAttributes }) {
+    const { type, ...rest } = HTMLAttributes;
+    const attrs = mergeAttributes(this.options.HTMLAttributes, rest);
+    if (type && type !== '1') attrs.type = type;
+    return ['ol', attrs, 0];
   },
 
   addCommands() {

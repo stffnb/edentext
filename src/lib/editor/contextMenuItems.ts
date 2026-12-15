@@ -184,7 +184,7 @@ export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; g
       .command(({ tr }) => { tr.setNodeMarkup(pos, undefined, { ...node.attrs, continueNumbering, start: 1 }); return true; }).run();
     entries.push(
       { kind: 'item', label: m.continueNumbering, disabled: !canContinue || !!node.attrs.continueNumbering, run: setNumbering(true) },
-      { kind: 'item', label: m.restartNumbering, disabled: !node.attrs.continueNumbering && node.attrs.start === 1, run: setNumbering(false) },
+      { kind: 'item', label: m.restartNumbering, disabled: !node.attrs.continueNumbering && (node.attrs.start === 1 || (node.attrs.start == null && !node.attrs.listStyleName)), run: setNumbering(false) },
       { kind: 'item', label: m.setNumberingValue, run: () => void askNumberingValue(editor) },
       { kind: 'item', label: m.numberFormat, run: () => void askNumberFormat(editor) },
       { kind: 'sep' },

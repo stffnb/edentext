@@ -4,6 +4,7 @@ import { stashImages, putImages, restoreImages, isStored, withHeldImages } from 
 import { keepSnapshot, listSnapshots, readSnapshot } from './snapshots';
 import { docKey, docStore, volatile, otherDocumentsStored } from './docScope';
 import type { Node as PMNode, Schema } from '@tiptap/pm/model';
+import { readStoredLists } from '../utils/orderedListTypes';
 
 const STORAGE_KEY = docKey('edentext-doc');
 // Set while a stored document is being handed to the editor, cleared once the editor
@@ -174,7 +175,7 @@ export async function loadDocument(onLost?: () => void): Promise<object | null> 
   if (!raw) return null;
   let doc: object;
   try {
-    doc = JSON.parse(raw);
+    doc = readStoredLists(JSON.parse(raw));
   } catch {
     onLost?.();
     return null;
