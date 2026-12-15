@@ -1,0 +1,167 @@
+import { Extension } from '@tiptap/core';
+import { Plugin } from '@tiptap/pm/state';
+import type { Node as PmNode } from '@tiptap/pm/model';
+import type { Mapping } from '@tiptap/pm/transform';
+import type { EditorView } from '@tiptap/pm/view';
+import { coordsAt, stickyCover } from './overlay';
+
+// The reader's place (extensions/CLAUDE.md): the first line shown whole
+// and its height in the scroller, taken when the reader or a command scrolls. A change of
+// layout (page setup, view, marks, fonts, a pass) or of the text above it puts that line
+// back where it stood, so the text being read stays put as the pages flow around it.
+
+type Anchor = { pos: number; top: number; doc: PmNode; scale: number };
+type Tracker = { view: EditorView; anchor: Anchor | null; dirty: boolean; expectTop: number; due: boolean };
+
+const trackers = new WeakMap<EditorView, Tracker>();
+
+// The view's own scroller; none in the page grid, whose cells keep their own places.
+function scrollerOf(view: EditorView): HTMLElement | null {
+  const sc = view.dom.isConnected ? view.dom.closest<HTMLElement>('.editor') : null;
+  return sc && !sc.parentElement?.classList.contains('grid') ? sc : null;
+}
+
+const scaleOf = (view: EditorView) => {
+  const h = (view.dom as HTMLElement).offsetHeight;
+  return h ? view.dom.getBoundingClientRect().height / h : 1;
+};
+
+function record(t: Tracker): void {
+  const { view } = t;
+  const sc = scrollerOf(view);
+  t.anchor = null;
+  if (!sc) return;
+  t.expectTop = sc.scrollTop;
+  const box = sc.getBoundingClientRect();
+  const top = box.top + stickyCover(view.dom);
+  const rect = view.dom.getBoundingClientRect();
+  const x = (Math.max(rect.left, box.left) + Math.min(rect.right, box.right)) / 2;
+  // Down from the scroller's top past a margin or a page gap to the first line shown whole.
+  for (let y = top + 2; y < box.bottom; y += 16) {
+    const hit = view.posAtCoords({ left: x, top: y });
+    if (!hit) continue;
+    const at = coordsAt(view, hit.pos, 1);
+    if (at.top < top - 2) continue;
+    const pos = lineStart(view, hit.pos, at.top);
+    t.anchor = { pos, top: coordsAt(view, pos, 1).top - box.top, doc: view.state.doc, scale: scaleOf(view) };
+    return;
+  }
+}
+
+// The first position on the line `pos` is drawn on: a rewrap moves a line's middle to
+// another line, its start stays at the start of one.
+function lineStart(view: EditorView, pos: number, lineTop: number): number {
+  const $pos = view.state.doc.resolve(pos);
+  if (!$pos.parent.isTextblock) return pos;
+  let lo = $pos.start(), hi = pos;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (coordsAt(view, mid, 1).top >= lineTop - 1) hi = mid;
+    else lo = mid + 1;
+  }
+  return lo;
+}
+
+// Content shrinking under the scroller pulls its offset back to the end: no reader's move.
+const clamped = (sc: HTMLElement, t: Tracker) =>
+  sc.scrollTop < t.expectTop && sc.scrollTop >= sc.scrollHeight - sc.clientHeight - 1;
+
+function correct(t: Tracker): void {
+  t.due = false;
+  if (!t.dirty) return;
+  t.dirty = false;
+  const { view, anchor } = t;
+  const sc = scrollerOf(view);
+  if (!sc || view.isDestroyed) return;
+  // Scrolled since (the caret shown, a jump, a zoom), or nothing to hold: that is the new place.
+  if (!anchor || anchor.doc !== view.state.doc || (sc.scrollTop !== t.expectTop && !clamped(sc, t))
+    || Math.abs(scaleOf(view) - anchor.scale) > 1e-3) return record(t);
+  let at;
+  try { at = coordsAt(view, anchor.pos, 1); } catch { return record(t); }
+  if (!at.top && !at.bottom) return;
+  const shift = at.top - sc.getBoundingClientRect().top - anchor.top;
+  if (Math.abs(shift) >= 0.5) sc.scrollTop += shift;
+  t.expectTop = sc.scrollTop;
+}
+
+// After the transactions of this task and the scroll a command makes to the caret.
+function schedule(t: Tracker): void {
+  t.dirty = true;
+  if (t.due) return;
+  t.due = true;
+  queueMicrotask(() => correct(t));
+}
+
+// A block replaced around the anchor (another client's edit arrives as whole blocks) keeps
+// the anchor as far into it as it was, where mapping would push it to the block's end.
+function mapInside(pos: number, mapping: Mapping): number {
+  for (const map of mapping.maps) {
+    let inside: number | null = null;
+    map.forEach((from, to, start, end) => {
+      if (inside === null && from < pos && pos < to) inside = start + Math.min(pos - from, end - start);
+    });
+    pos = inside ?? map.map(pos);
+  }
+  return pos;
+}
+
+/** Holds the reader's place across a change that moves the text without a transaction (the ruler). */
+export function holdScrollAnchor(view: EditorView | null | undefined): void {
+  const t = view && trackers.get(view);
+  if (t) schedule(t);
+}
+
+export const ScrollAnchor = Extension.create({
+  name: 'scrollAnchor',
+
+  addProseMirrorPlugins() {
+    const live = new Set<Tracker>();
+    return [
+      new Plugin({
+        // Keeps the anchor on its text through every edit; one above it, or a layout
+        // transaction (a pass, a forced recalc), may move that text.
+        appendTransaction(trs) {
+          for (const t of live) {
+            for (const tr of trs) {
+              const a = t.anchor;
+              if (!a || a.doc !== tr.before) continue;
+              if (!tr.docChanged) { if (!tr.selectionSet) t.dirty = true; continue; }
+              let first = Infinity;
+              tr.mapping.maps.forEach((map, i) => map.forEach((_s, _e, from) => {
+                first = Math.min(first, tr.mapping.slice(i + 1).map(from, -1));
+              }));
+              a.pos = mapInside(a.pos, tr.mapping);
+              a.doc = tr.doc;
+              if (first <= a.pos) t.dirty = true;
+            }
+          }
+          return null;
+        },
+        view(view) {
+          const t: Tracker = { view, anchor: null, dirty: false, expectTop: 0, due: false };
+          trackers.set(view, t);
+          live.add(t);
+          // ProseMirror holds the scroll itself where an engine lacks overflow-anchor; this does.
+          (view.dom as HTMLElement).style.overflowAnchor = 'none';
+          const onScroll = (e: Event) => {
+            const sc = scrollerOf(view);
+            if (!sc || e.target !== sc || sc.scrollTop === t.expectTop || clamped(sc, t)) return;
+            record(t);
+          };
+          const doc = view.dom.ownerDocument;
+          doc.addEventListener('scroll', onScroll, { capture: true, passive: true });
+          const first = requestAnimationFrame(() => record(t));
+          return {
+            update() { if (t.dirty) schedule(t); },
+            destroy() {
+              cancelAnimationFrame(first);
+              doc.removeEventListener('scroll', onScroll, { capture: true });
+              live.delete(t);
+              trackers.delete(view);
+            },
+          };
+        },
+      }),
+    ];
+  },
+});

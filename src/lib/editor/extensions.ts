@@ -43,6 +43,7 @@ import { Placeholder } from './extensions/placeholder';
 import { t } from '../i18n/i18n.svelte';
 
 import { PageBreaks } from './extensions/pageBreaks';
+import { ScrollAnchor } from './extensions/scrollAnchor';
 import { LineHeight } from './extensions/lineHeight';
 import { ParagraphSpacing } from './extensions/paragraphSpacing';
 import { DropCapExtension } from './extensions/dropCap';
@@ -509,6 +510,8 @@ export const extensions = [
     alignments: ['left', 'center', 'right', 'justify'],
   }),
   PageBreaks,
+  // The text being read stays where it is on screen as the layout changes around it.
+  ScrollAnchor,
   FormattingMarks,
   FrameAnchor,
   SpellCheck,
@@ -551,7 +554,7 @@ export const extensions = [
 // comments, and the typing aids that watch the body.
 const BODY_ONLY = new Set([
   'doc', 'placeholder', 'noteRef', 'note', 'noteSection', 'notes', 'pageBreak', 'pageBreaks',
-  'pageNumber', 'pageCount', 'columns', 'columnsFlow', 'tableOfContents', 'outline', 'comment', 'autoText', 'wordCompletion', 'autoCorrect', 'spellCheck', 'grammarCheck', 'focusDim', 'outlineView', 'clipboardHistory',
+  'pageNumber', 'pageCount', 'columns', 'columnsFlow', 'tableOfContents', 'outline', 'comment', 'autoText', 'wordCompletion', 'autoCorrect', 'spellCheck', 'grammarCheck', 'focusDim', 'outlineView', 'clipboardHistory', 'scrollAnchor',
   // A zone's live editor undoes on the body's stack (stateHistory.ts).
   'undoRedo', 'stateHistory',
 ]);

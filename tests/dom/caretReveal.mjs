@@ -108,3 +108,151 @@ export async function checkCaretReveal({ page: tab, check, mod }) {
   await tab.evaluate(() => localStorage.removeItem('edentext-zoom'));
   if (size) await tab.setViewportSize(size);
 }
+
+// The text being read stays where it is on screen while the layout changes around it: a
+// marker paragraph scrolled to near the window's top, the caret pages above it, keeps its
+// height through every page setup change, its undo and redo, a view, the ruler, the marks.
+export async function checkScrollAnchor({ page: tab, check, mod }) {
+  const size = tab.viewportSize();
+  await tab.setViewportSize({ width: 1200, height: 800 });
+  await tab.evaluate((d) => {
+    localStorage.setItem('edentext-doc', JSON.stringify(d));
+    sessionStorage.setItem('dom-staged-doc', JSON.stringify(d));
+  }, { type: 'doc', content: Array.from({ length: 40 }, (_, i) => para(`P${i} ${lorem.repeat(3)}`)) });
+  await tab.reload({ waitUntil: 'load' });
+  await tab.waitForSelector('.tiptap');
+  await settle(tab);
+
+  // P<n>'s first line against the scroller's top; `put` scrolls it to that far below the
+  // ruler, the first line in view.
+  const marker = (n, put) => tab.evaluate(([n, put]) => {
+    const ed = document.querySelector('.tiptap-host .tiptap').editor;
+    let at = null;
+    ed.state.doc.descendants((p, off) => { if (at === null && p.isTextblock && p.textContent.startsWith(`P${n} `)) at = off + 1; return at === null; });
+    const sc = ed.view.dom.closest('.editor');
+    const top = sc.getBoundingClientRect().top;
+    const bar = sc.querySelector(':scope > [data-sticky-top]');
+    if (put !== null) sc.scrollTop += ed.view.coordsAtPos(at).top - (bar ? bar.getBoundingClientRect().bottom : top) - put;
+    return Math.round(ed.view.coordsAtPos(at).top - top);
+  }, [n, put]);
+  const caretHome = () => tab.evaluate(() => {
+    const ed = document.querySelector('.tiptap-host .tiptap').editor;
+    ed.commands.focus();
+    ed.commands.setTextSelection(3);
+  });
+  const layout = async (item, menu) => {
+    await tab.click('[data-tab="layout"]');
+    await tab.click(`[data-cmd="${menu}"]`);
+    await tab.click(`[data-cmd="${item}"]`);
+  };
+  const view = async (cmd) => {
+    await tab.click('[data-tab="view"]');
+    await tab.click(`[data-cmd="${cmd}"]`);
+  };
+  const quiet = () => tab.waitForTimeout(1500);
+  const held = (label, a, b) => check(Math.abs(a - b) <= 3, `${label} keeps the text being read in place (marker ${a} → ${b})`);
+  // Each change from a fresh place: the caret on page 1, P22 just below the window's top.
+  const setUp = async () => {
+    await caretHome();
+    await tab.waitForTimeout(300);
+    await marker(22, 4);
+    await tab.waitForTimeout(300);
+    return marker(22, null);
+  };
+  const withUndo = async (label, change, undo = true) => {
+    const was = await setUp();
+    await change();
+    await quiet();
+    const changed = await marker(22, null);
+    held(label, was, changed);
+    // Columns are the text's own: their undo shows the caret, as any text undo does.
+    if (!undo) return tab.keyboard.press(`${mod}+z`).then(quiet);
+    await tab.keyboard.press(`${mod}+z`);
+    await quiet();
+    const undone = await marker(22, null);
+    held(`undoing ${label}`, changed, undone);
+    await tab.keyboard.press(`${mod}+Shift+z`);
+    await quiet();
+    held(`redoing ${label}`, undone, await marker(22, null));
+    await tab.keyboard.press(`${mod}+z`);
+    await quiet();
+  };
+  await withUndo('a margin preset', () => layout('margins-narrow', 'margins'));
+  await withUndo('the orientation', () => layout('orientation-landscape', 'orientation'));
+  await withUndo('the paper size', () => layout('pageSize-A5', 'pageSize'));
+  await withUndo('columns for the document', () => layout('columns-2', 'columns'), false);
+  await withUndo('a margin typed in', async () => {
+    await tab.click('[data-tab="layout"]');
+    await tab.click('[data-cmd="margins"]');
+    await tab.locator('.margin-grid input').nth(1).fill('4');
+    await tab.locator('.margin-grid input').nth(1).press('Enter');
+    await tab.keyboard.press('Escape');
+  });
+  await withUndo('a ruler drag', async () => {
+    const grip = await tab.locator('.ruler [role="slider"]').first().boundingBox();
+    await tab.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+    await tab.mouse.down();
+    await tab.mouse.move(grip.x + grip.width / 2 + 80, grip.y + grip.height / 2, { steps: 5 });
+    await tab.mouse.up();
+  });
+
+  // The header's distance, set in the header of the page below while it is open.
+  await setUp();
+  await tab.evaluate(() => {
+    const sc = document.querySelector('.tiptap-host .tiptap').closest('.editor').getBoundingClientRect();
+    const zone = [...document.querySelectorAll('.hf-zone.hf-header')].find((z) => z.getBoundingClientRect().top > sc.top + 100);
+    zone.setAttribute('data-probe', '');
+  });
+  await tab.locator('.hf-zone[data-probe]').dblclick();
+  await tab.waitForSelector('.hf-active .tiptap');
+  await tab.keyboard.type('Head');
+  await quiet();
+  const headed = await marker(22, null);
+  await tab.click('[data-tab="headerFooter"]');
+  await tab.locator('.hf-fields input').first().fill('2.5');
+  await tab.locator('.hf-fields input').first().press('Tab');
+  await quiet();
+  held('the header distance', headed, await marker(22, null));
+  await tab.keyboard.press('Escape');
+  await quiet();
+
+  // Toggles that move the text with no step to undo: each there and back.
+  const toggles = [
+    ['draft view', () => view('view-draft'), () => view('view-print')],
+    ['web view', () => view('view-web'), () => view('view-print')],
+    ['the ruler', () => view('ruler'), () => view('ruler')],
+    ['the formatting marks', () => tab.keyboard.press(`${mod}+F10`), () => tab.keyboard.press(`${mod}+F10`)],
+  ];
+  for (const [label, on, off] of toggles) {
+    const was = await setUp();
+    await on();
+    await quiet();
+    const shown = await marker(22, null);
+    held(`switching to ${label}`, was, shown);
+    await off();
+    await quiet();
+    held(`switching back from ${label}`, shown, await marker(22, null));
+  }
+
+  // A zoom step keeps the window's top in the page, the marker scaled below it.
+  const was = await setUp();
+  await view('zoomIn');
+  await quiet();
+  const zoomed = await marker(22, null);
+  check(Math.abs(zoomed - was * 1.1) <= 4, `a zoom step keeps the text being read in place (marker ${was} → ${zoomed} at 110%)`);
+  await view('zoomReset');
+  await quiet();
+
+  // What should scroll still does: undoing typing pages above shows it.
+  await caretHome();
+  await tab.keyboard.type('xy');
+  await quiet();
+  await marker(22, 4);
+  await tab.waitForTimeout(300);
+  await tab.keyboard.press(`${mod}+z`);
+  await quiet();
+  const typed = await caretSeen(tab);
+  check(typed.ok, `undoing typing out of view still shows it (caret ${typed.caret}, view ${typed.view})`);
+
+  if (size) await tab.setViewportSize(size);
+}

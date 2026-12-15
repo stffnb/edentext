@@ -19,6 +19,9 @@
   /* Positioning context for the floating table toolbar (TableToolbar.svelte),
      which is an absolutely-positioned child that scrolls with the content. */
   position: relative;
+  /* The engines anchor to any box in view (a zone, a spacer) and WebKit to none; the body
+     holds the line being read itself (extensions/scrollAnchor.ts). */
+  overflow-anchor: none;
 }
 
 /* Reserves the SCALED footprint of the transformed .paper (a CSS transform takes

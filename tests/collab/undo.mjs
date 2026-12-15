@@ -315,18 +315,40 @@ try {
   check(at.zone === 'Far' && undone.zone === '' && redone.zone === 'Far' && stays(undone, at) && stays(redone, at) && hb.text.includes('bb'),
     `undo and redo in a header far below the caret keep the page and the zone open (${json([at, undone, redone])}, B: ${hb.header})`);
   await a.keyboard.press('Escape');
-  await caretTo(a, 3);
-  await away();
+  // The page setup from the ribbon, its undo and redo: on both sides the text being read (P22,
+  // the first line in view, the caret pages above) stays where it is on screen.
+  const marker = (page, put) => page.evaluate((put) => {
+    const ed = document.querySelector('.tiptap-host .tiptap').editor;
+    let at = null;
+    ed.state.doc.forEach((p, off) => { if (at === null && p.textContent.startsWith('P22 ')) at = off + 1; });
+    const sc = ed.view.dom.closest('.editor');
+    const bar = sc.querySelector(':scope > [data-sticky-top]');
+    if (put !== null) sc.scrollTop += ed.view.coordsAtPos(at).top - (bar ? bar.getBoundingClientRect().bottom : sc.getBoundingClientRect().top) - put;
+    return Math.round(ed.view.coordsAtPos(at).top - sc.getBoundingClientRect().top);
+  }, put);
+  const reading = async (page) => { await page.bringToFront(); await page.waitForTimeout(600); return marker(page, null); };
+  for (const page of [b, a]) {
+    await page.bringToFront();
+    await caretTo(page, 3);
+    await page.waitForTimeout(300);
+    await marker(page, 4);
+    await page.waitForTimeout(300);
+  }
+  const placed = [await reading(a), await reading(b)];
   await pick(a, 'margins', 'margins-narrow');
-  await a.waitForTimeout(800);
-  await away();
-  await a.waitForTimeout(300);
-  const before = await spot();
+  await pause();
+  const narrowed = [await reading(a), await reading(b)];
   // The focus is on the ribbon: the key reaches the body through the window's handler.
   await a.keyboard.press(`${MOD}+z`);
   await pause();
-  const back = await spot();
-  check(back.top > before.top - 400, `undoing the page setup from the ribbon leaves the page near where it was (${before.top} → ${back.top})`);
+  const back = [await reading(a), await reading(b)];
+  await a.keyboard.press(`${MOD}+Shift+z`);
+  await pause();
+  const again = [await reading(a), await reading(b)];
+  const steady = [narrowed, back, again].every((s) => s.every((y, i) => Math.abs(y - placed[i]) <= 3));
+  check(steady, `the page setup, its undo and redo keep the text being read in place on both sides (A | B: ${json([placed, narrowed, back, again])})`);
+  await a.keyboard.press(`${MOD}+z`);
+  await pause();
   await caretTo(a, 3);
   await a.keyboard.type('xx');
   // After the pass the typing set going, which shows the caret again.

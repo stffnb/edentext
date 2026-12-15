@@ -18,7 +18,7 @@ import { quickPartsUi } from './quickPartsUi.mjs';
 import { sweepValues } from './values.mjs';
 import { checkRasterPdf } from './rasterPdf.mjs';
 import { checkColumnFill } from './columnFill.mjs';
-import { checkCaretReveal } from './caretReveal.mjs';
+import { checkCaretReveal, checkScrollAnchor } from './caretReveal.mjs';
 import { fontFeaturesUi } from './fontFeaturesUi.mjs';
 
 const PORT = +(process.env.DOM_PORT ?? 4185);
@@ -4295,6 +4295,7 @@ try {
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('.tiptap');
   await checkCaretReveal({ page, check, mod: MOD });
+  await checkScrollAnchor({ page, check, mod: MOD });
 
   // Web, draft and outline view keep the document, the caret and the pages (views.mjs).
   await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });

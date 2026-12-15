@@ -1,5 +1,6 @@
 <script lang="ts">
   import SetupScopeChoice from '../SetupScopeChoice.svelte';
+  import { focusInPlace } from '../../editor/extensions/overlay';
   import { selectionHasChart } from '../../editor/extensions/frameGroup';
   import { pageSetup } from '../pageSetupScope.svelte';
   import { formatDecimal, parseDecimal } from '../../i18n/number';
@@ -175,6 +176,12 @@
     const v = parseDecimal(raw);
     if (!isNaN(v)) fn(v);
   }
+
+  // Columns on a bare caret are the page setup of a section or the document: the text is
+  // given its focus back where the reader is, not scrolled to the caret.
+  function columnsInPlace(n: number) {
+    if (editor?.commands.setColumns(n)) focusInPlace(editor.view);
+  }
 </script>
 
 <div class="toolbar-group">
@@ -270,7 +277,7 @@
 
   <IslandMenu id="columns" icon="columns" cmd="columns" title={hfActive ? t().toolbarExpanded.columnsNotInHf : t().toolbarExpanded.columns} active={colState.inColumns} disabled={!editor || !!hfActive}>
     {#each [1, 2, 3] as n}
-      <button data-cmd={`columns-${n}`} class:selected={colState.count === n} onclick={() => { closeMenu(); editor?.chain().focus().setColumns(n).run(); }}>
+      <button data-cmd={`columns-${n}`} class:selected={colState.count === n} onclick={() => { closeMenu(); columnsInPlace(n); }}>
         {n === 1 ? t().toolbarExpanded.columnsOne : n === 2 ? t().toolbarExpanded.columnsTwo : t().toolbarExpanded.columnsThree}
       </button>
     {/each}
@@ -279,7 +286,7 @@
       <label class="im-field">
         <span>{t().toolbarExpanded.columnCount}</span>
         <input type="number" data-cmd="columnCount" min="1" max={MAX_COLUMN_COUNT} step="1" value={colState.count}
-          onchange={(e) => apply((v) => editor?.chain().focus().setColumns(Math.min(MAX_COLUMN_COUNT, Math.max(1, Math.round(v)))).run(), e.currentTarget.value)} />
+          onchange={(e) => apply((v) => columnsInPlace(Math.min(MAX_COLUMN_COUNT, Math.max(1, Math.round(v)))), e.currentTarget.value)} />
       </label>
       <label class="im-field" title={colState.inColumns ? withUnit(t().toolbarExpanded.columnGap) : t().toolbarExpanded.columnGapNeedsColumns}>
         <span>{withUnit(t().toolbarExpanded.columnGap)}</span>

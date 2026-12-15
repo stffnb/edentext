@@ -1,5 +1,6 @@
 <script lang="ts">
   import { formatDecimal, parseDecimal } from '../../../i18n/number';
+  import { focusInPlace } from '../../../editor/extensions/overlay';
   import { formatLength, parseLength, unitSymbol, withUnit } from '../../../i18n/lengthUnit.svelte';
   import type { Editor } from '@tiptap/core';
   import { selectionHasChart } from '../../../editor/extensions/frameGroup';
@@ -160,9 +161,15 @@
   let canBreak = $derived(tick >= 0 && !!editor?.can().insertPageBreak());
   let canSection = $derived(tick >= 0 && !!editor && !!sectionBreakHere(editor.state));
 
+  // Columns on a bare caret are the page setup of a section or the document: the text is
+  // given its focus back where the reader is, not scrolled to the caret.
+  function columnsInPlace(n: number) {
+    if (editor?.commands.setColumns(n)) focusInPlace(editor.view);
+  }
+
   function setColumns(n: number) {
     closeMenu();
-    editor?.chain().focus().setColumns(n).run();
+    columnsInPlace(n);
   }
 
   // --- Paragraph indent and spacing, in the units Word's Layout tab uses ---
@@ -359,7 +366,7 @@
               max={MAX_COLUMN_COUNT}
               step="1"
               value={colState.count}
-              onchange={(e) => apply((v) => editor?.chain().focus().setColumns(Math.min(MAX_COLUMN_COUNT, Math.max(1, Math.round(v)))).run(), (e.currentTarget as HTMLInputElement).value)}
+              onchange={(e) => apply((v) => columnsInPlace(Math.min(MAX_COLUMN_COUNT, Math.max(1, Math.round(v)))), (e.currentTarget as HTMLInputElement).value)}
             />
           </label>
           <label class="gap-field" title={colState.inColumns ? withUnit(t().toolbarExpanded.columnGap) : t().toolbarExpanded.columnGapNeedsColumns}>

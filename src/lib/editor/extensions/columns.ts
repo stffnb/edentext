@@ -468,7 +468,8 @@ export const Columns = Node.create({
                 const attrs = { ...found.node.attrs, count: clampColumnCount(count) };
                 for (const f of chain) tr.setNodeMarkup(f.pos, undefined, attrs);
               }
-              dispatch(tr.setMeta(REBUILDING, true).scrollIntoView());
+              // A section's or the document's columns are page setup: the reader stays where they are.
+              dispatch(tr.setMeta(REBUILDING, true));
             }
             return true;
           }
@@ -478,7 +479,7 @@ export const Columns = Node.create({
           if (!applyToWholeDoc(state, tr, attrs)) return false;
           if (dispatch) {
             tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min($from.pos, tr.doc.content.size))));
-            dispatch(tr.setMeta(REBUILDING, true).scrollIntoView());
+            dispatch(tr.setMeta(REBUILDING, true));
           }
           return true;
         },

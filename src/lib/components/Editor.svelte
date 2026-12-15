@@ -1,6 +1,7 @@
 <script lang="ts">
   import ReadGate from './ReadGate.svelte';
   import { caretBeside, coordsAt, scrollMarginBelowBar } from '../editor/extensions/overlay';
+  import { holdScrollAnchor } from '../editor/extensions/scrollAnchor';
   import { onMount, onDestroy, untrack, flushSync } from 'svelte';
   import { Editor } from '@tiptap/core';
   import type { Step } from '@tiptap/pm/transform';
@@ -1363,6 +1364,11 @@ import type { PageVAlign } from '../storage/pageVAlign';
   let vRuler = $derived(showRuler && !!scaledWidth && !pageless);
   // Draft view keeps the page's text width, and with it the horizontal ruler.
   let hRuler = $derived(showRuler && !!scaledWidth && viewMode !== 'web');
+  // The horizontal ruler sits in the scroller's flow: the text below it keeps its place on screen.
+  $effect(() => {
+    void hRuler;
+    untrack(() => { for (const view of [editor?.view, ...paneViews]) holdScrollAnchor(view); });
+  });
   // Each pane scroller's width: the page labels may reach as far right as it does.
   let paneWidths = $state<number[]>([]);
   let paneHeights = $state<number[]>([]);
@@ -2594,12 +2600,6 @@ import type { PageVAlign } from '../storage/pageVAlign';
   .editor-panes :global(.editor.pane-below) {
     padding-top: 1.25rem;
     border-top: 1px solid var(--color-border);
-  }
-
-  /* The cells hold every page in its place, so the browser's scroll anchoring would
-     add a layout shift to the scroll that the cells have already taken up. */
-  .editor-panes.grid > .editor {
-    overflow-anchor: none;
   }
 
   /* A cell is a window of exactly one page onto its own view of the document. */
