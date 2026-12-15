@@ -62,7 +62,7 @@ EdenText واژه‌پردازی قدرتمند و تحت وب است، برای
 - **صفحه‌آرایی واقعی** — صفحه‌های A4 و Letter، حاشیه‌ها، سرصفحه و پاصفحه، پاورقی، ستون‌ها،
   شماره‌گذاری صفحه و سطر، ته‌نقش؛ و برای کتاب، حاشیه‌های آینه‌ای و فصل‌هایی که از صفحهٔ
   سمت راست شروع می‌شوند
-- **باز کردن و ذخیرهٔ <span dir="ltr">`.odt`</span> و <span dir="ltr">`.docx`</span>**، برون‌بری PDF، متن ساده، Markdown، HTML، RTF و EPUB؛ باز کردن <span dir="ltr">`.rtf`</span>، <span dir="ltr">`.txt`</span>، <span dir="ltr">`.md`</span> و <span dir="ltr">`.html`</span>؛ الگوها (<span dir="ltr">`.ott`/`.dotx`</span>)
+- **باز کردن و ذخیرهٔ <span dir="ltr">`.odt`</span> و <span dir="ltr">`.docx`</span>**، برون‌بری PDF (و PDF/A)، متن ساده، Markdown، HTML، RTF و EPUB؛ باز کردن <span dir="ltr">`.rtf`</span>، <span dir="ltr">`.txt`</span>، <span dir="ltr">`.md`</span> و <span dir="ltr">`.html`</span>؛ الگوها (<span dir="ltr">`.ott`/`.dotx`</span>)
   و مجموعه‌ای از الگوهای نامه (DIN 5008)؛ پرونده‌های دارای گذرواژه در هر دو قالب
 - **سازگار با Word، LibreOffice و WPS Office** — صفحه‌آرایی سندها حفظ می‌شود؛ آزمون‌های
   خودکار رفت‌وبرگشت و صفحه‌آرایی این را در مقایسه با LibreOffice می‌سنجند
