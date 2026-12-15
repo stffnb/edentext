@@ -10,13 +10,11 @@ import { pageDimsCm } from '../storage/pageFormat';
 import { getSchema } from '@tiptap/core';
 import { zoneExtensions } from '../editor/extensions';
 import { HEADING_FONT, HEADING_STYLE_OVERRIDES } from '../styles/headings';
-import { defaultBulletChar } from '../utils/bulletListTypes';
-import { effectiveOrderedDef, formatOrdinal, listStart } from '../utils/orderedListTypes';
 import { headerRowCount } from '../utils/headerRows';
-import { effectiveListLevel, LIST_LEVEL_STEP_CM, type ListStyle } from '../styles/listStyles';
+import type { ListStyle } from '../styles/listStyles';
 import { keptPictureFor, svgToPngDataUrl } from '../import/imageFormats';
 import { DEFAULT_DATE_FORMAT, DEFAULT_TIME_FORMAT, docxPicture, findFormat } from '../utils/dateTime';
-import { besideBox, joinedColumns, leafShown } from './textExport';
+import { besideBox, joinedColumns, leafShown, listLabel, listLevelLook, type ListLevelLook } from './textExport';
 import { parseBorderAttr } from '../editor/extensions/tableCellBorders';
 import { DEFAULT_CELL_PADDING, parseCellPadding } from '../editor/extensions/tableCellPadding';
 import { DEFAULT_STYLE, resolveStyle, type StyleSheet, type TextProps } from '../styles/styleSheet';
@@ -174,7 +172,7 @@ export function pictureSize(bytes: Uint8Array, kind: 'png' | 'jpeg'): { w: numbe
 // The numbering formats RTF names (\levelnfc); any other script counts in digits.
 const NFC: Record<string, number> = { '1': 0, I: 1, i: 2, A: 3, a: 4 };
 
-interface ListLevel { marginCm: number; hangCm: number; bullet: string | null; numFormat: Parameters<typeof formatOrdinal>[1]; prefix: string; suffix: string; start: number }
+type ListLevel = ListLevelLook;
 interface ListDef { id: number; levels: ListLevel[]; style: ListStyle | null }
 
 class RtfWriter {
@@ -563,19 +561,8 @@ class RtfWriter {
 
   // ---- lists ---------------------------------------------------------------
 
-  /**
-   * What a list node at `depth` (0-based) shows under the outermost list's named style, as
-   * the editor draws it: its label, and its text margin from the one around it (`outerCm`).
-   */
   private listLevel(list: PMNode, depth: number, style: ListStyle | null, outerCm: number): ListLevel {
-    const eff = effectiveListLevel(list.attrs, list.type.name === 'orderedList', style, depth + 1);
-    const marginCm = outerCm + LIST_LEVEL_STEP_CM + eff.indent;
-    const hangCm = eff.hanging ?? 0.635;
-    if (eff.kind === 'bullet') return { marginCm, hangCm, bullet: eff.bulletChar || defaultBulletChar(depth), numFormat: '1', prefix: '', suffix: '', start: 1 };
-    const def = effectiveOrderedDef(eff.listStyleType ?? (list.attrs.listStyleType as string | null), depth);
-    // A list's own start, else its style level's (a new list's start is 1, as the schema's default).
-    const start = listStart(list.attrs.start) !== 1 ? listStart(list.attrs.start) : eff.startAt ?? 1;
-    return { marginCm, hangCm, bullet: null, numFormat: def.numFormat, prefix: eff.numPrefix ?? '', suffix: eff.numSuffix ?? def.numSuffix, start };
+    return listLevelLook(list, depth, style, outerCm);
   }
 
   private listStyle(top: PMNode): ListStyle | null {
@@ -627,7 +614,7 @@ class RtfWriter {
         if (isList(child)) { out.push(...this.listItems(child, def, depth + 1, cell, level.marginCm)); return; }
         if (!child.isTextblock) { out.push(...this.blocks(child.content, cell)); return; }
         if (first) {
-          const marker = level.bullet ?? `${level.prefix}${formatOrdinal(level.start + i, level.numFormat)}${level.suffix}`;
+          const marker = listLabel(level, i);
           out.push(this.paragraph(child, `{\\listtext\\pard\\plain ${rtfText(marker)}\\tab}`, `${cell}\\ls${def.id}\\ilvl${Math.min(depth, 8)}${indent}\\fi-${twips(level.hangCm)}`));
           first = false;
         } else out.push(this.paragraph(child, '', `${cell}${indent}`));

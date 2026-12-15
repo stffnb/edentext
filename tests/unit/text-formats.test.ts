@@ -131,7 +131,7 @@ describe('exporting text, Markdown and HTML', () => {
   it('writes one HTML file that needs no stylesheet and reads back as the same document', () => {
     const html = htmlDocument(doc, look, { title: 'T', lang: 'en-US', rtl: false });
     expect(html).not.toMatch(/var\(|data-(?!note-kind)|class=/);
-    expect(html).toMatch(/<ul>[\s\S]*<ol[\s\S]*<table/);
+    expect(html).toMatch(/<ul\b[\s\S]*<ol\b[\s\S]*<table/);
     expect(outline(open(utf8(html), 'back.html'))).toEqual(outline(doc));
   });
 

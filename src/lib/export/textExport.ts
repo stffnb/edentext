@@ -7,8 +7,32 @@ import { defaultBulletChar } from '../utils/bulletListTypes';
 import { effectiveOrderedDef, formatOrdinal, listStart } from '../utils/orderedListTypes';
 import { dropKeysIn } from '../storage/imageStore';
 import { DEFAULT_STYLE, styleDeclarations, type StyleSheet } from '../styles/styleSheet';
+import { effectiveListLevel, LIST_LEVEL_STEP_CM, type ListStyle } from '../styles/listStyles';
 
 const isList = (n: PMNode) => n.type.name === 'bulletList' || n.type.name === 'orderedList';
+
+/** What a list level shows: its text margin (from the page's), hang, label and start. */
+export interface ListLevelLook { marginCm: number; hangCm: number; bullet: string | null; numFormat: Parameters<typeof formatOrdinal>[1]; prefix: string; suffix: string; start: number }
+
+/**
+ * What a list node at `depth` (0-based) shows under the outermost list's named style, as
+ * the editor draws it: its label, and its text margin from the one around it (`outerCm`).
+ */
+export function listLevelLook(list: PMNode, depth: number, style: ListStyle | null, outerCm: number): ListLevelLook {
+  const eff = effectiveListLevel(list.attrs, list.type.name === 'orderedList', style, depth + 1);
+  const marginCm = outerCm + LIST_LEVEL_STEP_CM + eff.indent;
+  const hangCm = eff.hanging ?? 0.635;
+  if (eff.kind === 'bullet') return { marginCm, hangCm, bullet: eff.bulletChar || defaultBulletChar(depth), numFormat: '1', prefix: '', suffix: '', start: 1 };
+  const def = effectiveOrderedDef(eff.listStyleType ?? (list.attrs.listStyleType as string | null), depth);
+  // A list's own start, else its style level's (a new list's start is 1, as the schema's default).
+  const start = listStart(list.attrs.start) !== 1 ? listStart(list.attrs.start) : eff.startAt ?? 1;
+  return { marginCm, hangCm, bullet: null, numFormat: def.numFormat, prefix: eff.numPrefix ?? '', suffix: eff.numSuffix ?? def.numSuffix, start };
+}
+
+/** An item's label under `level`, the `index`th of its list. */
+export const listLabel = (level: ListLevelLook, index: number) =>
+  level.bullet ?? `${level.prefix}${formatOrdinal(level.start + index, level.numFormat)}${level.suffix}`;
+
 const isCell = (n: PMNode) => n.type.name === 'tableCell' || n.type.name === 'tableHeader';
 // Struck text recorded as a deletion is no longer the document's text.
 const deleted = (n: PMNode) => n.marks.some((m) => m.type.name === 'deletion');
@@ -553,6 +577,7 @@ export function htmlBody(doc: PMNode, look: HtmlLook): HTMLElement {
   if (look.sheet) namedStyles(host, look.sheet);
   floats(host);
   selfContained(host, look, false);
+  listLooks(host, doc, look.sheet);
   anchors(host);
   hoistBoxes(host);
   for (const el of Array.from(host.querySelectorAll('*'))) {
@@ -570,6 +595,36 @@ export function htmlBody(doc: PMNode, look: HtmlLook): HTMLElement {
     }
   }
   return host;
+}
+
+const LIST_KEYWORD: Record<string, string> = { '1': 'decimal', a: 'lower-alpha', A: 'upper-alpha', i: 'lower-roman', I: 'upper-roman' };
+
+/** Each list's labels and margins as the page draws them (a named list style's too): the
+ *  serialized `ul`/`ol` follow the document's lists in order. A label goes onto its item as
+ *  a CSS string, after the nearest keyword for a reader that knows no string. */
+function listLooks(host: HTMLElement, doc: PMNode, sheet: StyleSheet | undefined): void {
+  const els = Array.from(host.querySelectorAll<HTMLElement>('ul, ol'));
+  let k = 0;
+  const walk = (list: PMNode, depth: number, style: ListStyle | null, outerCm: number) => {
+    const el = els[k++];
+    const level = listLevelLook(list, depth, style, outerCm);
+    if (el) {
+      el.style.paddingInlineStart = `${+(level.marginCm - outerCm).toFixed(3)}cm`;
+      if (el.tagName === 'OL') el.setAttribute('start', String(level.start));
+      const items = Array.from(el.children).filter((c): c is HTMLElement => c.tagName === 'LI');
+      items.forEach((li, i) => {
+        const keyword = level.bullet != null ? 'disc' : LIST_KEYWORD[level.numFormat] ?? 'decimal';
+        const label = JSON.stringify(`${listLabel(level, i)} `).replace(/[\u2028\u2029]/g, ' ');
+        li.setAttribute('style', `list-style-type: ${keyword}; list-style-type: ${label}; ${li.getAttribute('style') ?? ''}`.trim());
+      });
+    }
+    list.forEach((item) => item.forEach((c) => { if (isList(c)) walk(c, depth + 1, style, level.marginCm); }));
+  };
+  const visit = (node: PMNode) => node.forEach((n) => {
+    if (isList(n)) walk(n, 0, sheet?.list?.[String(n.attrs.listStyleName ?? '')] ?? null, 0);
+    else if (!n.isLeaf || n.type.name === 'textBox') visit(n);
+  });
+  visit(doc);
 }
 
 /** The document as one HTML file: no stylesheet, script or address it needs, pictures as data. */

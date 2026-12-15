@@ -114,7 +114,7 @@ PDF goes on to its options with that name. The document is exported with every r
   (`tests/unit/text-formats.test.ts` round-trips a sample).
 - **HTML** (`htmlDocument`): one file needing nothing else: the editor's own serializer,
   every style resolved by `selfContained` (below), editor attributes and recorded deletions
-  removed, tables collapsed with a 0.5 pt grid, the body in the page's font. The document's
+  removed, tables collapsed with a 0.5 pt grid, the body in the page's font, each list's labels and step in as the page draws them, a named list style's too (`listLooks`, `listLevelLook` shared with RTF: the label a CSS string after the nearest keyword). The document's
   named styles, which the page draws from its own stylesheet, go onto each block and run
   ahead of its own formatting (`namedStyles`, the default style on a block naming none, `pageLook`'s
   `sheet`); a style's or a run's hidden text is `display: none`; the editor's spacing variables

@@ -397,7 +397,7 @@ describe('a document as its page shows it', () => {
     expect(text(back.content)).toMatch(/left half/);
   });
 
-  it('writes an RTF list in its named list style: each level\'s label and margin', () => {
+  it('writes a list in its named list style, in RTF, HTML and EPUB: each level\'s label and margin', () => {
     const sheet = kitchenSinkSheet();
     const style = sheet.list['Prüfliste'];
     const item = (s: string, ...sub: N[]): N => ({ type: 'listItem', content: [p({}, t(s)), ...sub] });
@@ -408,6 +408,15 @@ describe('a document as its page shows it', () => {
     for (const [label, depth] of [['I)', 1], ['✓', 2], ['c.', 3]] as const) {
       const lead = rtfText(label).replace(/[\\?()]/g, '\\$&');
       expect(rtf).toMatch(new RegExp(`\\\\li${tw(listStyleMarginCm(style, depth))}\\\\fi-\\d+ \\{\\\\listtext\\\\pard\\\\plain ${lead}`));
+    }
+    // HTML and EPUB draw the same labels and margins: each item's label, each list's step in.
+    const styled: HtmlLook = { ...look, sheet };
+    for (const html of [htmlDocument(list, styled, meta), strFromU8(Object.entries(unzipSync(epubPackage(list, styled, meta))).find(([f]) => /OEBPS\/(?!nav)[^/]*\.xhtml$/.test(f))![1])]) {
+      const dom = new DOMParser().parseFromString(html, html.startsWith('<?xml') ? 'application/xhtml+xml' : 'text/html');
+      const lists = Array.from(dom.querySelectorAll<HTMLElement>('ul, ol'));
+      expect(lists.map((l) => l.querySelector('li')!.getAttribute('style'))).toEqual(['I)', '✓', 'c.'].map((label) => expect.stringContaining(`"${label} "`)));
+      const steps = [1, 2, 3].map((d) => listStyleMarginCm(style, d) - (d > 1 ? listStyleMarginCm(style, d - 1) : 0));
+      expect(lists.map((l) => parseFloat(l.style.paddingInlineStart || /padding-inline-start:\s*([\d.]+)cm/.exec(l.getAttribute('style') ?? '')![1]))).toEqual(steps.map((c) => +c.toFixed(3)));
     }
   });
 });
