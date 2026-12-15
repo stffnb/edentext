@@ -34,20 +34,37 @@ function whenSeen(el: HTMLElement): Promise<boolean> {
     const mark = el.querySelector('p') ?? el;
     let inView = !framed || !('IntersectionObserver' in window);
     let waited = false;
+    let io: IntersectionObserver | null = null;
     const check = () => {
       if (!inView || document.hidden) return void (waited = true);
       io?.disconnect();
+      removeEventListener('resize', observe);
       document.removeEventListener('visibilitychange', check);
       done(waited);
     };
-    // A cross-origin frame learns from its observer whether the host page shows it.
-    const io = inView ? null : new IntersectionObserver((entries) => {
-      inView = entries[entries.length - 1].intersectionRatio >= SEEN_RATIO;
-      check();
-    }, { threshold: [0, SEEN_RATIO] });
+    // A cross-origin frame learns from its observer whether the host page shows it. Seen is
+    // most of what the frame itself can show of the wordmark; a frame too small for any is seen.
+    const need = (r: DOMRectReadOnly) => {
+      const w = Math.min(r.right, innerWidth) - Math.max(r.left, 0);
+      const h = Math.min(r.bottom, innerHeight) - Math.max(r.top, 0);
+      return w > 0 && h > 0 ? (w * h) / (r.width * r.height) * SEEN_RATIO : 0;
+    };
+    function observe() {
+      io?.disconnect();
+      const at = need(mark.getBoundingClientRect());
+      if (!at) return void ((inView = true), check());
+      const steps = Array.from({ length: 21 }, (_, i) => i / 20);
+      io = new IntersectionObserver((entries) => {
+        const e = entries[entries.length - 1];
+        inView = e.intersectionRatio >= need(e.boundingClientRect) - 1e-6;
+        check();
+      }, { threshold: [...steps, at] });
+      io.observe(mark);
+    }
     document.addEventListener('visibilitychange', check);
-    if (io) io.observe(mark);
-    else check();
+    if (inView) return check();
+    addEventListener('resize', observe);
+    observe();
   });
 }
 

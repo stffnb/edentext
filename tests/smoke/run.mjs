@@ -376,6 +376,7 @@ try {
     '/table.odt': ['application/octet-stream', () => readFileSync(join(ROOT, 'tests/corpus/04-table.odt'))],
     '/': ['text/html', () => hostPage],
     '/below': ['text/html', () => `<!doctype html><div style="height:4000px"></div><iframe src="http://localhost:${PORT}/?embed=1" style="width:1200px;height:800px;border:0"></iframe>`],
+    '/small': ['text/html', () => `<!doctype html><iframe src="http://localhost:${PORT}/?embed=1" style="width:120px;height:100px;border:0"></iframe>`],
     '/below-helper': ['text/html', () => `<!doctype html><div style="height:4000px"></div><div id="c" style="width:1200px;height:800px"></div>
       <script type="module">import { EdenTextFrame } from '/embed.js'; new EdenTextFrame(document.getElementById('c'), { url: 'http://localhost:${PORT}/' });</script>`],
   };
@@ -518,6 +519,16 @@ try {
     const framedShown = await framed.waitFor({ state: 'visible', timeout: 15_000 }).then(() => true, () => false);
     const framedGone = await framed.waitFor({ state: 'detached', timeout: 15_000 }).then(() => true, () => false);
     check(framedShown && framedGone, `start screen: shown and removed in an embedding iframe (${framedShown}, ${framedGone})`);
+    // A frame too small for the whole wordmark (clipped on both axes) counts as seen once what it can show is in view.
+    await v.goto(`http://127.0.0.1:${PORT + 1}/small`, { waitUntil: 'commit' });
+    await v.waitForSelector('iframe');
+    const small = await (await v.$('iframe')).contentFrame();
+    const smallGone = await small?.waitForFunction(() => window.__splashGone, null, { timeout: 10_000 }).then(() => true, () => false);
+    const smallAt = Math.round(await small?.evaluate(() => window.__splashGone ?? Infinity));
+    await small?.locator('.tiptap').pressSequentially('Small');
+    const smallTyped = await small?.evaluate(() => document.querySelector('.tiptap').textContent.includes('Small'));
+    check(smallGone && smallAt < 2500 && smallTyped,
+      `start screen: a 120×100 iframe in view lets it go in time and takes keys (${smallGone}, ${smallAt} ms, ${smallTyped})`);
     // An iframe loaded far below the fold keeps its screen until the reader scrolls there:
     // then it plays from the top, stands 1.4 s and goes, and the editor takes keys.
     await v.goto(`http://127.0.0.1:${PORT + 1}/below`, { waitUntil: 'commit' });
