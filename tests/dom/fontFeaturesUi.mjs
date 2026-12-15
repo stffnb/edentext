@@ -14,20 +14,20 @@ const DOC = { type: 'doc', content: [
 ] };
 
 const marks = (page) => page.evaluate(() => {
-  const doc = document.querySelector('.tiptap').editor.state.doc;
+  const doc = document.querySelector('.tiptap-host .tiptap').editor.state.doc;
   const out = [];
   doc.forEach((p) => out.push(p.firstChild?.marks.find((m) => m.type.name === 'textStyle')?.attrs.fontFeatures ?? null));
   return out;
 });
 const select = (page, para, toPara = para) => page.evaluate(([a, b]) => {
-  const ed = document.querySelector('.tiptap').editor;
+  const ed = document.querySelector('.tiptap-host .tiptap').editor;
   let from = 0, to = 0;
   ed.state.doc.forEach((p, off, i) => { if (i === a) from = off + 1; if (i === b) to = off + p.nodeSize - 1; });
   ed.chain().focus().setTextSelection({ from, to }).run();
 }, [para, toPara]);
 const offered = (page) => page.$$eval('dialog[open] [data-feature]', (els) => els.map((e) => e.dataset.feature));
 const pages = (page) => page.evaluate(() => +(/of (\d+)/.exec(document.querySelector('.statusbar')?.textContent ?? '')?.[1] ?? 0));
-const firstWidth = (page) => page.evaluate(() => document.querySelectorAll('.tiptap > p')[2]?.firstElementChild?.getBoundingClientRect().width ?? 0);
+const firstWidth = (page) => page.evaluate(() => document.querySelectorAll('.tiptap-host .tiptap > p')[2]?.firstElementChild?.getBoundingClientRect().width ?? 0);
 
 export async function fontFeaturesUi(page, check, storeDoc) {
   await storeDoc(DOC);
@@ -54,25 +54,25 @@ export async function fontFeaturesUi(page, check, storeDoc) {
   await page.waitForFunction(() => document.fonts.check('16px "Probe Carlito"'));
   await page.evaluate(() => document.fonts.load('16px "Probe Carlito"'));
   const liga = await page.evaluate(() => {
-    const ed = document.querySelector('.tiptap').editor;
-    const cs = getComputedStyle(document.querySelector('.tiptap > p > span'));
+    const ed = document.querySelector('.tiptap-host .tiptap').editor;
+    const cs = getComputedStyle(document.querySelector('.tiptap-host .tiptap > p > span'));
     const xs = [2, 3, 4, 5].map((i) => Math.round(ed.view.coordsAtPos(1 + i).left * 10) / 10);
     return { ligatures: cs.fontVariantLigatures, settings: cs.fontFeatureSettings, xs };
   });
   check(liga.ligatures === 'normal' && liga.settings === 'normal' && liga.xs.every((x, i) => !i || x > liga.xs[i - 1]),
     `the page draws standard ligatures and the caret has a place at each of their letters (${JSON.stringify(liga)})`);
   // focus() puts the selection in a frame later where the page had no focus yet.
-  await page.evaluate(() => document.querySelector('.tiptap').editor.chain().focus().setTextSelection(3).run());
+  await page.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.chain().focus().setTextSelection(3).run());
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const steps = [];
   // The editor's state reads a moved caret on selectionchange, a task or more later.
-  const headAt = (want) => page.waitForFunction((w) => document.querySelector('.tiptap').editor.state.selection.head === w, want, { timeout: 1000 })
-    .catch(() => {}).then(() => page.evaluate(() => document.querySelector('.tiptap').editor.state.selection.head));
+  const headAt = (want) => page.waitForFunction((w) => document.querySelector('.tiptap-host .tiptap').editor.state.selection.head === w, want, { timeout: 1000 })
+    .catch(() => {}).then(() => page.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.state.selection.head));
   for (const [key, want] of [['ArrowRight', 4], ['ArrowRight', 5], ['ArrowRight', 6], ['ArrowLeft', 5]]) {
     await page.keyboard.press(key);
     steps.push(await headAt(want));
   }
-  await page.mouse.click(liga.xs[1] + 1, await page.evaluate(() => { const r = document.querySelector('.tiptap > p > span').getBoundingClientRect(); return r.top + r.height / 2; }));
+  await page.mouse.click(liga.xs[1] + 1, await page.evaluate(() => { const r = document.querySelector('.tiptap-host .tiptap > p > span').getBoundingClientRect(); return r.top + r.height / 2; }));
   const clicked = await headAt(4);
   check(steps.join() === '4,5,6,5' && clicked === 4, `the arrow keys step through "ffi" letter by letter and a click lands inside it (${steps}, click ${clicked})`);
 
@@ -100,7 +100,7 @@ export async function fontFeaturesUi(page, check, storeDoc) {
 
   await dialog.locator('[data-feature="frac"]').check();
   check((await marks(page))[0] === 'frac', `a checked feature lands on the run (${(await marks(page))[0]})`);
-  const drawn = await page.evaluate(() => getComputedStyle(document.querySelector('.tiptap > p > span')).fontFeatureSettings);
+  const drawn = await page.evaluate(() => getComputedStyle(document.querySelector('.tiptap-host .tiptap > p > span')).fontFeatureSettings);
   check(/"frac"/.test(drawn), `the page draws it (${drawn})`);
   check(/"frac"/.test(await dialog.locator('.preview').evaluate((el) => getComputedStyle(el).fontFeatureSettings)) && !/"frac"/.test(preview),
     'the preview follows the run');
@@ -120,7 +120,7 @@ export async function fontFeaturesUi(page, check, storeDoc) {
 
   // Tabular figures change the digits' widths, and the pages follow.
   await page.keyboard.press('Escape');
-  await page.evaluate(() => document.querySelector('.tiptap').editor.commands.selectAll());
+  await page.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.commands.selectAll());
   await page.keyboard.press(`${MOD}+d`);
   await dialog.getByRole('tab').nth(2).click();
   const wide = await firstWidth(page);
@@ -137,7 +137,7 @@ export async function fontFeaturesUi(page, check, storeDoc) {
   check(!(await marks(page)).slice(2).some(Boolean) && (await pages(page)) === pagesBefore, `one undo takes it back (${await pages(page)} pages, ${pagesBefore} before)`);
   await page.keyboard.press(`${MOD}+Shift+z`);
   await settle(page);
-  const stored = await page.evaluate(() => document.querySelector('.tiptap').editor.getJSON());
+  const stored = await page.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.getJSON());
   await storeDoc(stored);
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('.tiptap');
@@ -145,7 +145,7 @@ export async function fontFeaturesUi(page, check, storeDoc) {
   check((await pages(page)) === pagesLive, `a fresh layout breaks the pages as the live one (${await pages(page)} vs ${pagesLive})`);
 
   // Reset clears every run's own set.
-  await page.evaluate(() => document.querySelector('.tiptap').editor.chain().focus().selectAll().run());
+  await page.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.chain().focus().selectAll().run());
   await page.keyboard.press(`${MOD}+d`);
   await dialog.getByRole('tab').nth(2).click();
   await dialog.locator('.reset button').click();
@@ -186,7 +186,7 @@ export async function fontFeaturesUi(page, check, storeDoc) {
       const w = Math.round(r.width / zoom * k), h = Math.round(r.height / zoom * k);
       return Array.from(ctx.getImageData(x, y, w, h).data.filter((_, i) => i % 4 === 0), (v) => v < 128);
     };
-    const [a, b, c] = [...document.querySelectorAll('.tiptap > p')].map(inkOf);
+    const [a, b, c] = [...document.querySelectorAll('.tiptap-host .tiptap > p')].map(inkOf);
     const apart = (u, v) => u.reduce((n, on, i) => n + (on !== v[i] ? 1 : 0), 0) / Math.max(1, u.filter(Boolean).length);
     return { plain: Math.round(apart(a, c) * 100), features: Math.round(apart(a, b) * 100) };
   });
@@ -206,24 +206,24 @@ async function fontFeatureFlows(page, check, storeDoc) {
   const load = async (d) => { await storeDoc(d); await page.reload({ waitUntil: 'load' }); await page.waitForSelector('.tiptap'); await settle(page); };
   const featsAt = (i) => page.evaluate((i) => {
     const out = [];
-    document.querySelector('.tiptap').editor.state.doc.child(i).forEach((n) => out.push(n.marks.find((m) => m.type.name === 'textStyle')?.attrs.fontFeatures ?? ''));
+    document.querySelector('.tiptap-host .tiptap').editor.state.doc.child(i).forEach((n) => out.push(n.marks.find((m) => m.type.name === 'textStyle')?.attrs.fontFeatures ?? ''));
     return out.join('|');
   }, i);
   const drawn = (i, word) => page.evaluate(([i, word]) => {
-    const p = document.querySelectorAll('.tiptap > p')[i];
+    const p = document.querySelectorAll('.tiptap-host .tiptap > p')[i];
     const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
     for (let n = w.nextNode(); n; n = w.nextNode()) if (n.nodeValue.includes(word)) return getComputedStyle(n.parentElement).fontFeatureSettings;
     return null;
   }, [i, word]);
-  const textAt = (i) => page.evaluate((i) => document.querySelector('.tiptap').editor.state.doc.child(i).textContent, i);
+  const textAt = (i) => page.evaluate((i) => document.querySelector('.tiptap-host .tiptap').editor.state.doc.child(i).textContent, i);
   const caret = (i, at = 'end') => page.evaluate(([i, at]) => {
-    const ed = document.querySelector('.tiptap').editor;
+    const ed = document.querySelector('.tiptap-host .tiptap').editor;
     let pos = 0;
     ed.state.doc.forEach((p, off, k) => { if (k === i) pos = at === 'end' ? off + p.nodeSize - 1 : off + 1; });
     ed.chain().focus().setTextSelection(pos).run();
   }, [i, at]);
   const word = (i, text) => page.evaluate(([i, text]) => {
-    const ed = document.querySelector('.tiptap').editor;
+    const ed = document.querySelector('.tiptap-host .tiptap').editor;
     let from = 0;
     ed.state.doc.forEach((p, off, k) => { if (k === i) from = off + 1 + p.textContent.indexOf(text); });
     ed.chain().focus().setTextSelection({ from, to: from + text.length }).run();
@@ -379,8 +379,8 @@ async function fontFeatureFlows(page, check, storeDoc) {
     ]);
     const bytes = await readFile(await download.path());
     await page.setInputFiles('input.file-input[accept*=".odt"]', { name: `features.${format}`, mimeType: 'application/octet-stream', buffer: bytes });
-    await page.waitForFunction(() => document.querySelector('.tiptap')?.editor?.state.doc.textContent.includes('other') === false
-      && document.querySelector('.tiptap')?.editor?.state.doc.textContent.includes('bureau'), null, { timeout: 15_000 }).catch(() => {});
+    await page.waitForFunction(() => document.querySelector('.tiptap-host .tiptap')?.editor?.state.doc.textContent.includes('other') === false
+      && document.querySelector('.tiptap-host .tiptap')?.editor?.state.doc.textContent.includes('bureau'), null, { timeout: 15_000 }).catch(() => {});
     await settle(page);
     const back = { bureau: await drawn(0, 'bureau'), plain: await drawn(1, 'plain') };
     // DOCX has no fractions (font-features.md, Limits).
