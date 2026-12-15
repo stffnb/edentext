@@ -320,7 +320,7 @@ try {
   const marker = (page, put) => page.evaluate((put) => {
     const ed = document.querySelector('.tiptap-host .tiptap').editor;
     let at = null;
-    ed.state.doc.forEach((p, off) => { if (at === null && p.textContent.startsWith('P22 ')) at = off + 1; });
+    ed.state.doc.descendants((p, off) => { if (at === null && p.isTextblock && p.textContent.startsWith('P22 ')) at = off + 1; return at === null; });
     const sc = ed.view.dom.closest('.editor');
     const bar = sc.querySelector(':scope > [data-sticky-top]');
     if (put !== null) sc.scrollTop += ed.view.coordsAtPos(at).top - (bar ? bar.getBoundingClientRect().bottom : sc.getBoundingClientRect().top) - put;
@@ -349,6 +349,67 @@ try {
   check(steady, `the page setup, its undo and redo keep the text being read in place on both sides (A | B: ${json([placed, narrowed, back, again])})`);
   await a.keyboard.press(`${MOD}+z`);
   await pause();
+  // Columns are layout as page setup is: their undo and redo keep the view too. A section
+  // on page 1, which the columns flow leaves whole (an undo after the flow rewrote text is a
+  // known conflict, collab-soak.md), its count changed with A's caret in it.
+  const inP = (page, n, off) => page.evaluate(([n, off]) => {
+    const ed = document.querySelector('.tiptap-host .tiptap').editor;
+    let at = null;
+    ed.state.doc.descendants((p, pos) => { if (at === null && p.isTextblock && p.textContent.startsWith(`P${n} `)) at = pos + off; return at === null; });
+    return at;
+  }, [n, off]);
+  await a.evaluate(([from, to]) => document.querySelector('.tiptap-host .tiptap').editor.chain().setTextSelection({ from, to }).setColumns(2).run(),
+    [await inP(a, 1, 2), await inP(a, 3, 2)]);
+  await pause();
+  await caretTo(a, await inP(a, 2, 3));
+  for (const page of [b, a]) {
+    await page.bringToFront();
+    await marker(page, 4);
+    await page.waitForTimeout(300);
+  }
+  const placedCols = [await reading(a), await reading(b)];
+  await pick(a, 'columns', 'columns-3');
+  await pause();
+  const cols = [await reading(a), await reading(b)];
+  await a.keyboard.press(`${MOD}+z`);
+  await pause();
+  const colsBack = [await reading(a), await reading(b)];
+  await a.keyboard.press(`${MOD}+Shift+z`);
+  await pause();
+  const colsAgain = [await reading(a), await reading(b)];
+  check([cols, colsBack, colsAgain].every((s) => s.every((y, i) => Math.abs(y - placedCols[i]) <= 3)),
+    `a section's column count, its undo and redo keep the text being read in place on both sides (A | B: ${json([placedCols, cols, colsBack, colsAgain])})`);
+  // Another client's edits above A's view, and one inside the block A reads at the top:
+  // A's text stays where it is on screen.
+  const remote = async (label, edit) => {
+    const was = await reading(a);
+    await b.evaluate(edit);
+    await pause();
+    const now = await reading(a);
+    check(Math.abs(now - was) <= 3, `${label} keeps A's text being read in place (${was} → ${now})`);
+  };
+  await remote('paragraphs B inserts above', () => {
+    const ed = document.querySelector('.tiptap-host .tiptap').editor;
+    ed.commands.insertContentAt(1, '<p>Remote one</p><p>Remote two</p><p>Remote three</p>');
+  });
+  await remote('paragraphs B deletes above', () => {
+    const ed = document.querySelector('.tiptap-host .tiptap').editor;
+    const at = [];
+    ed.state.doc.forEach((p, off) => { if (/^Remote/.test(p.textContent)) at.push([off, off + p.nodeSize]); });
+    ed.commands.deleteRange({ from: at[0][0], to: at[at.length - 1][1] });
+  });
+  await remote('text B types into the block A reads', () => {
+    const ed = document.querySelector('.tiptap-host .tiptap').editor;
+    let at = null;
+    ed.state.doc.forEach((p, off) => { if (at === null && p.textContent.startsWith('P22 ')) at = off + 5; });
+    ed.commands.insertContentAt(at, 'remote words ');
+  });
+  await remote('B splitting the paragraph above the one A reads', () => {
+    const ed = document.querySelector('.tiptap-host .tiptap').editor;
+    let at = null;
+    ed.state.doc.forEach((p, off) => { if (at === null && p.textContent.startsWith('P21 ')) at = off + 10; });
+    ed.chain().setTextSelection(at).splitBlock().run();
+  });
   await caretTo(a, 3);
   await a.keyboard.type('xx');
   // After the pass the typing set going, which shows the caret again.

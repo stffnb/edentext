@@ -5,6 +5,7 @@ import { extensions } from '../../src/lib/editor/extensions';
 import { linesWithin, rowsWithin } from '../../src/lib/editor/extensions/columnsFlow';
 import { groupLines, type LineRect } from '../../src/lib/editor/extensions/columns';
 import { roundTrips } from '../docxFixture';
+import { changesText } from '../../src/lib/editor/shownChange';
 
 const HEIGHT = 24;
 const ADVANCE = 22.1;
@@ -115,6 +116,32 @@ describe('setColumns', () => {
     ['changes nothing that has no columns to remove', '<p>a</p><p>b</p>', 'b', 1, 'refused'],
   ])('%s', (_, html, select, count, want) => {
     expect(run(html, select, count)).toBe(want);
+  });
+});
+
+// Columns are the page's layout, a mark or a block's own attrs the text's: an undo or redo
+// shows its change (scrolls to the caret) only for the latter.
+describe('changesText', () => {
+  it.each([
+    ['columns for the whole document', '<p>a</p><p>b</p>', (e: Editor) => e.commands.setColumns(2), false],
+    ['a section column count', '<div data-columns="2"><p>a</p><p>b</p></div><p>c</p>', (e: Editor) => e.commands.setColumns(3), false],
+    ['a section taken out of columns', '<div data-columns="2"><p>a</p><p>b</p></div><p>c</p>', (e: Editor) => e.commands.setColumns(1), false],
+    ['bold over a word', '<p>a word</p><p>b</p>', (e: Editor) => e.chain().setTextSelection({ from: 3, to: 7 }).toggleBold().setTextSelection(2).run(), true],
+    ['a paragraph centred', '<p>a</p><p>b</p>', (e: Editor) => e.commands.setTextAlign('center'), true],
+    ['text typed', '<p>a</p><p>b</p>', (e: Editor) => e.commands.insertContent('x'), true],
+  ] as const)('%s, its undo and its redo', (_, html, change, shows) => {
+    const editor = new Editor({ element: document.createElement('div'), extensions, content: html });
+    editor.commands.setTextSelection(2);
+    const was = editor.state;
+    expect(change(editor)).toBe(true);
+    const changed = editor.state;
+    expect(changesText(was, changed)).toBe(shows);
+    editor.commands.undo();
+    expect(changesText(changed, editor.state)).toBe(shows);
+    const undone = editor.state;
+    editor.commands.redo();
+    expect(changesText(undone, editor.state)).toBe(shows);
+    editor.destroy();
   });
 });
 

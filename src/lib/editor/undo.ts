@@ -1,5 +1,6 @@
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { closeHistory, isHistoryTransaction, redo, redoDepth, undo, undoDepth } from '@tiptap/pm/history';
+import { changesText } from './shownChange';
 
 // The body's undo, behind one interface: ProseMirror's history alone, Yjs's undo manager
 // in a shared session (only the user's own edits go back there). Everything reading the
@@ -25,12 +26,12 @@ export const STATE_RESTORED = 'stateRestored';
 
 export const pmUndo: UndoBackend = {
   run: (dir, state, dispatch, tr) => {
-    const doc = tr?.doc, sel = state.selection;
+    const before = tr && { doc: tr.doc, selection: tr.selection };
     const done = (dir === 'undo' ? undo : redo)(state, dispatch);
-    // A step putting back only a side store (a header's text, the page setup) leaves the
-    // body's text and caret as they were, so it does not scroll the body to its caret. The
-    // history builds on the command's `tr` and flags it; the flag has no public way out.
-    if (done && dispatch && tr && tr.doc === doc && tr.selection.eq(sel)) (tr as unknown as { updated: number }).updated &= ~UPDATED_SCROLL;
+    // A step putting back only a side store (a header's text, the page setup) or the layout
+    // (columns, a section's start) leaves the text and caret as they were: it keeps the view.
+    // The history builds on the command's `tr` and flags it; the flag has no public way out.
+    if (done && dispatch && tr && before && !changesText(before, tr)) (tr as unknown as { updated: number }).updated &= ~UPDATED_SCROLL;
     return done;
   },
   depths: (state) => ({ undo: undoDepth(state), redo: redoDepth(state) }),

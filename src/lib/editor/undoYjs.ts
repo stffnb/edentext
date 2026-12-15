@@ -7,6 +7,7 @@ import { restrictionMode } from '../storage/editRestriction.svelte';
 import { ySyncPlugin, ySyncPluginKey, yUndoPlugin, yUndoPluginKey, prosemirrorToYXmlFragment } from '@tiptap/y-tiptap';
 import { StateStep, commitState, stateValues } from './extensions/stateHistory';
 import { pmUndo, setUndoBackend, STATE_RESTORED, type UndoBackend } from './undo';
+import { changesText } from './shownChange';
 import { describeTransaction, resetHistoryLog, syncHistoryLog } from '../utils/historyLog.svelte';
 import { attachRepair, bindingOf, repairKey } from './yjsRepair';
 import { attachRescue } from './yjsRescue';
@@ -402,12 +403,12 @@ export function attachYjsUndo(
       // The manager dispatches its own transaction; the command's own must not follow.
       tr?.setMeta('preventDispatch', true);
       if (!stack.length) return false;
-      const { doc, selection } = editor.state;
+      const before = editor.state;
       um[dir]();
-      // As the history does, a step that moved the body's text or caret shows it, also out
-      // of view, where y-tiptap scrolls only to a caret already shown; one restoring only a
-      // side store (a header, the page setup) leaves the page where it is.
-      if (editor.state.doc !== doc || !editor.state.selection.eq(selection)) editor.view.dispatch(editor.state.tr.scrollIntoView());
+      // As the history does, a step that changed the text or moved the caret shows it, also
+      // out of view, where y-tiptap scrolls only to a caret already shown; one restoring a
+      // side store (a header, the page setup) or the layout (columns) keeps the view.
+      if (changesText(before, editor.state)) editor.view.dispatch(editor.state.tr.scrollIntoView());
       return true;
     },
     depths: () => ({ undo: um.undoStack.length, redo: um.redoStack.length }),

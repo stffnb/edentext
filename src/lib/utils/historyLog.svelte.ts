@@ -7,6 +7,7 @@ import { ReplaceStep, ReplaceAroundStep, AddMarkStep, RemoveMarkStep, AttrStep }
 import { StateStep, resetStateHistory, flushPending } from '../editor/extensions/stateHistory';
 import { undoBackend, isUndoRedo } from '../editor/undo';
 import { focusInPlace } from '../editor/extensions/overlay';
+import { changesText } from '../editor/shownChange';
 
 export interface HistoryEntry {
   label: string;
@@ -79,14 +80,14 @@ export function recordTransaction(state: EditorState, tr: Transaction): void {
   prevRedo = nr;
 }
 
-// Jump multiple steps by looping the single-step commands — each dispatch fires
-// onTransaction, so the log moves one entry per step and stays in sync. Run from the chrome,
-// the editor takes the focus back and shows its caret only where the steps moved text or caret.
+// Jump multiple steps by looping the single-step commands, each firing onTransaction so the
+// log stays in sync. The editor takes the focus back and shows its caret only where the steps
+// changed the text or moved the caret (`changesText`), not for layout alone.
 export function historySteps(editor: Editor, dir: 'undo' | 'redo', n = 1): void {
   flushPending();
-  const { doc, selection } = editor.state;
+  const before = editor.state;
   for (let i = 0; i < n; i++) editor.commands[dir]();
-  if (editor.state.doc !== doc || !editor.state.selection.eq(selection)) editor.commands.focus();
+  if (changesText(before, editor.state)) editor.commands.focus();
   else focusInPlace(editor.view);
 }
 

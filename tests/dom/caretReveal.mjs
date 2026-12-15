@@ -125,7 +125,7 @@ export async function checkScrollAnchor({ page: tab, check, mod }) {
 
   // P<n>'s first line against the scroller's top; `put` scrolls it to that far below the
   // ruler, the first line in view.
-  const marker = (n, put) => tab.evaluate(([n, put]) => {
+  const marker = (n, put, on = tab) => on.evaluate(([n, put]) => {
     const ed = document.querySelector('.tiptap-host .tiptap').editor;
     let at = null;
     ed.state.doc.descendants((p, off) => { if (at === null && p.isTextblock && p.textContent.startsWith(`P${n} `)) at = off + 1; return at === null; });
@@ -159,14 +159,12 @@ export async function checkScrollAnchor({ page: tab, check, mod }) {
     await tab.waitForTimeout(300);
     return marker(22, null);
   };
-  const withUndo = async (label, change, undo = true) => {
-    const was = await setUp();
+  const withUndo = async (label, change, setUpAt = setUp) => {
+    const was = await setUpAt();
     await change();
     await quiet();
     const changed = await marker(22, null);
     held(label, was, changed);
-    // Columns are the text's own: their undo shows the caret, as any text undo does.
-    if (!undo) return tab.keyboard.press(`${mod}+z`).then(quiet);
     await tab.keyboard.press(`${mod}+z`);
     await quiet();
     const undone = await marker(22, null);
@@ -180,7 +178,7 @@ export async function checkScrollAnchor({ page: tab, check, mod }) {
   await withUndo('a margin preset', () => layout('margins-narrow', 'margins'));
   await withUndo('the orientation', () => layout('orientation-landscape', 'orientation'));
   await withUndo('the paper size', () => layout('pageSize-A5', 'pageSize'));
-  await withUndo('columns for the document', () => layout('columns-2', 'columns'), false);
+  await withUndo('columns for the document', () => layout('columns-2', 'columns'));
   await withUndo('a margin typed in', async () => {
     await tab.click('[data-tab="layout"]');
     await tab.click('[data-cmd="margins"]');
@@ -196,7 +194,45 @@ export async function checkScrollAnchor({ page: tab, check, mod }) {
     await tab.mouse.up();
   });
 
-  // The header's distance, set in the header of the page below while it is open.
+  // The vertical ruler's margin handle on the page in view, the caret on that page.
+  await withUndo('a vertical ruler drag', async () => {
+    const grip = await tab.evaluate(() => {
+      const sc = document.querySelector('.tiptap-host .tiptap').closest('.editor').getBoundingClientRect();
+      const h = [...document.querySelectorAll('.vruler .handle')].map((e) => e.getBoundingClientRect())
+        .find((r) => r.top > sc.top + 60 && r.bottom < sc.bottom - 60);
+      return h && { x: h.x + h.width / 2, y: h.y + h.height / 2 };
+    });
+    check(!!grip, 'a vertical ruler handle is on screen');
+    if (!grip) return;
+    await tab.mouse.move(grip.x, grip.y);
+    await tab.mouse.down();
+    await tab.mouse.move(grip.x, grip.y - 40, { steps: 5 });
+    await tab.mouse.up();
+  }, async () => {
+    await tab.evaluate(() => {
+      const ed = document.querySelector('.tiptap-host .tiptap').editor;
+      let at = null;
+      ed.state.doc.descendants((p, off) => { if (at === null && p.isTextblock && p.textContent.startsWith('P23 ')) at = off + 1; return at === null; });
+      ed.commands.focus();
+      ed.commands.setTextSelection(at);
+    });
+    await tab.waitForTimeout(300);
+    await marker(22, 4);
+    await tab.waitForTimeout(300);
+    return marker(22, null);
+  });
+
+  // The header's distance: set in the header of the page below while it is open, and
+  // from Insert ▸ Header & Footer options with every zone closed; each undone and redone.
+  const undoRedo = async (label, was) => {
+    await tab.keyboard.press(`${mod}+z`);
+    await quiet();
+    const undone = await marker(22, null);
+    held(`undoing ${label}`, was, undone);
+    await tab.keyboard.press(`${mod}+Shift+z`);
+    await quiet();
+    held(`redoing ${label}`, undone, await marker(22, null));
+  };
   await setUp();
   await tab.evaluate(() => {
     const sc = document.querySelector('.tiptap-host .tiptap').closest('.editor').getBoundingClientRect();
@@ -212,9 +248,21 @@ export async function checkScrollAnchor({ page: tab, check, mod }) {
   await tab.locator('.hf-fields input').first().fill('2.5');
   await tab.locator('.hf-fields input').first().press('Tab');
   await quiet();
-  held('the header distance', headed, await marker(22, null));
+  const distanced = await marker(22, null);
+  held('the header distance in an open header', headed, distanced);
+  await undoRedo('the header distance in an open header', distanced);
   await tab.keyboard.press('Escape');
   await quiet();
+  const closedWas = await setUp();
+  await tab.click('[data-tab="insert"]');
+  await tab.click('[data-cmd="hfOptions"]');
+  await tab.locator('.num-row input').first().fill('3');
+  await tab.locator('.num-row input').first().press('Tab');
+  await tab.keyboard.press('Escape');
+  await quiet();
+  const closed = await marker(22, null);
+  held('the header distance with the zones closed', closedWas, closed);
+  await undoRedo('the header distance with the zones closed', closed);
 
   // Toggles that move the text with no step to undo: each there and back.
   const toggles = [
@@ -253,6 +301,123 @@ export async function checkScrollAnchor({ page: tab, check, mod }) {
   await quiet();
   const typed = await caretSeen(tab);
   check(typed.ok, `undoing typing out of view still shows it (caret ${typed.caret}, view ${typed.view})`);
+
+  // Jumps still land where they go: the anchor takes their scroll as the new place.
+  const shown = (n) => tab.evaluate((n) => {
+    const p = [...document.querySelectorAll('.tiptap-host .tiptap > p')].find((el) => el.textContent.startsWith(`P${n} `));
+    const r = p.getBoundingClientRect(), s = p.closest('.editor').getBoundingClientRect();
+    return r.top < s.bottom && r.bottom > s.top;
+  }, n);
+  await caretHome();
+  await tab.keyboard.press(`${mod}+f`);
+  await tab.locator('.find-bar input').first().fill('P35 ');
+  await tab.locator('.find-bar input').first().press('Enter');
+  await quiet();
+  check(await shown(35), 'find shows a match pages below');
+  await tab.keyboard.press('Escape');
+  await tab.click('.statusbar [data-cmd="goToPage"]');
+  await tab.locator('dialog[open] input').fill('1');
+  await tab.locator('dialog[open] input').press('Enter');
+  await quiet();
+  check(await shown(0), 'go to page shows the page');
+  // The caret on the window's last line: arrow keys and typing take the page along.
+  await tab.evaluate(() => {
+    const ed = document.querySelector('.tiptap-host .tiptap').editor;
+    let at = null;
+    ed.state.doc.descendants((p, off) => { if (at === null && p.isTextblock && p.textContent.startsWith('P12 ')) at = off + 3; return at === null; });
+    ed.commands.focus();
+    ed.commands.setTextSelection(at);
+    const sc = ed.view.dom.closest('.editor');
+    sc.scrollTop += ed.view.coordsAtPos(at).bottom - sc.getBoundingClientRect().bottom + 4;
+  });
+  await tab.waitForTimeout(300);
+  for (let i = 0; i < 4; i++) await tab.keyboard.press('ArrowDown');
+  await quiet();
+  const arrowed = await caretSeen(tab);
+  check(arrowed.ok, `arrow keys past the window's bottom show the caret (caret ${arrowed.caret}, view ${arrowed.view})`);
+  await tab.keyboard.press('Enter');
+  await tab.keyboard.press('Enter');
+  await tab.keyboard.type('typed at the edge');
+  await quiet();
+  const edged = await caretSeen(tab);
+  check(edged.ok, `typing at the window's bottom shows the caret (caret ${edged.caret}, view ${edged.view})`);
+  await tab.keyboard.press(`${mod}+z`);
+  await quiet();
+
+  // Split view: a layout change made in one pane keeps the reading line of both.
+  await caretHome();
+  await view('splitView');
+  await quiet();
+  const panes = (put) => tab.evaluate((put) => [...document.querySelectorAll('.editor-panes > .editor')].map((sc, i) => {
+    const p = [...sc.querySelectorAll('.tiptap > p')].find((el) => el.textContent.startsWith(`P${i ? 30 : 22} `));
+    const bar = sc.querySelector(':scope > [data-sticky-top]');
+    if (put) sc.scrollTop += p.getBoundingClientRect().top - (bar ? bar.getBoundingClientRect().bottom : sc.getBoundingClientRect().top) - 4;
+    return Math.round(p.getBoundingClientRect().top - sc.getBoundingClientRect().top);
+  }), put);
+  await panes(true);
+  await tab.waitForTimeout(300);
+  const split = await panes(false);
+  await layout('margins-narrow', 'margins');
+  await quiet();
+  const splitNarrow = await panes(false);
+  await tab.keyboard.press(`${mod}+z`);
+  await quiet();
+  const splitBack = await panes(false);
+  check(split.length === 2 && [splitNarrow, splitBack].every((s) => s.every((y, i) => Math.abs(y - split[i]) <= 3)),
+    `a margin change in split view and its undo keep both panes' reading lines (${JSON.stringify([split, splitNarrow, splitBack])})`);
+  await view('splitView');
+  await quiet();
+
+  // A section's columns changed with the caret in it, pages above the text being read.
+  const staged = (d) => tab.evaluate((d) => {
+    localStorage.setItem('edentext-doc', JSON.stringify(d));
+    sessionStorage.setItem('dom-staged-doc', JSON.stringify(d));
+  }, d);
+  const lines = (from, to, marks) => Array.from({ length: to - from }, (_, k) => {
+    const p = para(`P${from + k} ${lorem.repeat(3)}`);
+    if (marks) p.content[0].marks = marks;
+    return p;
+  });
+  await staged({ type: 'doc', content: [...lines(0, 2), { type: 'columns', attrs: { count: 2 }, content: lines(2, 6) }, ...lines(6, 40)] });
+  await tab.reload({ waitUntil: 'load' });
+  await tab.waitForSelector('.tiptap');
+  await settle(tab);
+  await withUndo('a section\'s column count', () => layout('columns-3', 'columns'), async () => {
+    await tab.evaluate(() => {
+      const ed = document.querySelector('.tiptap-host .tiptap').editor;
+      let at = null;
+      ed.state.doc.descendants((p, off) => { if (at === null && p.isTextblock && p.textContent.startsWith('P3 ')) at = off + 3; return at === null; });
+      ed.commands.focus();
+      ed.commands.setTextSelection(at);
+    });
+    await tab.waitForTimeout(300);
+    await marker(22, 4);
+    await tab.waitForTimeout(300);
+    return marker(22, null);
+  });
+
+  // A font the text above uses arriving after the first paint: the reading line stays. A
+  // context of its own, as the renderer keeps a face it once loaded across reloads.
+  const lateContext = await tab.context().browser().newContext({ viewport: { width: 1200, height: 800 }, locale: 'en-US', serviceWorkers: 'block' });
+  const late = await lateContext.newPage();
+  await late.goto(tab.url(), { waitUntil: 'load' });
+  await late.evaluate((d) => localStorage.setItem('edentext-doc', JSON.stringify(d)),
+    { type: 'doc', content: [...lines(0, 22, [{ type: 'textStyle', attrs: { fontFamily: 'Calibri' } }]), ...lines(22, 40)] });
+  let fetched = 0;
+  await late.route('**/Carlito-*', async (r) => { fetched++; await new Promise((ok) => setTimeout(ok, 5000)); await r.continue().catch(() => {}); });
+  await late.reload({ waitUntil: 'domcontentloaded' });
+  await late.waitForSelector('.tiptap');
+  await late.waitForTimeout(800);
+  const calibri = () => late.evaluate(() => [...document.fonts].filter((f) => f.family.replace(/"/g, '') === 'Calibri' && f.weight === '400' && f.style === 'normal').map((f) => f.status));
+  const early = (await calibri()).some((s) => s !== 'loaded');
+  await marker(22, 4, late);
+  await late.waitForTimeout(300);
+  const unfonted = await marker(22, null, late);
+  await late.waitForFunction(() => [...document.fonts].some((f) => f.family.replace(/"/g, '') === 'Calibri' && f.status === 'loaded'), null, { timeout: 20_000 }).catch(() => {});
+  await late.waitForTimeout(1500);
+  if (fetched && early) held('a font arriving after the first paint', unfonted, await marker(22, null, late));
+  else console.log(`  (late font not exercised: ${fetched ? `loaded before the check, ${await calibri()}` : 'a local Calibri or Carlito'})`);
+  await lateContext.close();
 
   if (size) await tab.setViewportSize(size);
 }

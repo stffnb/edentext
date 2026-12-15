@@ -4,6 +4,7 @@ import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { REBUILDING } from './trackChanges';
 import { emphasisReach } from './emphasisMarks';
+import { carryPos } from '../shownChange';
 
 // A multi-column (newspaper) section: content flows through balanced CSS columns.
 // The doc may hold it as adjacent equal-attr fragments (a "chain") so columnsFlow.ts
@@ -464,6 +465,7 @@ export const Columns = Node.create({
                 const last = chain[chain.length - 1];
                 const blocks = mergeJoinedBlocks(chain.flatMap((f) => childArray(f.node)));
                 tr.replaceWith(first.pos, last.pos + last.node.nodeSize, blocks);
+                tr.setSelection(TextSelection.near(tr.doc.resolve(carryPos(state.doc, tr.doc, $from.pos))));
               } else {
                 const attrs = { ...found.node.attrs, count: clampColumnCount(count) };
                 for (const f of chain) tr.setNodeMarkup(f.pos, undefined, attrs);
@@ -478,7 +480,7 @@ export const Columns = Node.create({
           const tr = state.tr;
           if (!applyToWholeDoc(state, tr, attrs)) return false;
           if (dispatch) {
-            tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min($from.pos, tr.doc.content.size))));
+            tr.setSelection(TextSelection.near(tr.doc.resolve(carryPos(state.doc, tr.doc, $from.pos))));
             dispatch(tr.setMeta(REBUILDING, true));
           }
           return true;
