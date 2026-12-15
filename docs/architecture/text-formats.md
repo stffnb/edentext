@@ -136,12 +136,18 @@ PDF goes on to its options with that name. The document is exported with every r
   bookmarks; lists in `\listtable` (a definition per top-level list in its named list style, each level’s label, start and margin as the editor draws it (`effectiveListLevel`), its levels from the
   nested lists, `\listtext` as fallback); tables with column widths, the cell padding (`\trpadd*`), merged cells both ways,
   shading, a cell's own rules, its unstyled paragraphs without the default style's spacing (as the ODT and DOCX exports), header cells bold, repeated header rows (`\trhdr`); PNG/JPEG pictures as `\pict`, a
-  wrapped one as a `\shp` at its side or offset (LibreOffice ignores `posh`: the rectangle places it); footnotes and endnotes
+  wrapped one as a `\shp` at its side or offset (LibreOffice ignores `posh`: the rectangle places it), a page-anchored one from its page's corner in front of or behind the text, as DOCX has it; footnotes and endnotes
   (`\footnote`, `\ftnalt`) with their text, a note’s own mark as LibreOffice writes it, the note settings' format, start, restart and footnote place (`\ftnn…`, `\aftnn…`, `\enddoc`; read back too) and the text round the number in the note. Each section (`sectionBreak`, `HfExport.sections`) is a `\sect` with its own paper, margins, page-number start and format, side and zones (`\header`, `\headerf` under `\titlepg`, `\headerl`/`\headerr` under `\facingp`; a blank zone written too, so none is taken from the section before); a columns section (its page fragments joined, `joinedColumns`) a continuous one with `\cols`, then one back. Comments are annotations round their range (`\atrfstart`…`\annotation`, replies as annotations after); PAGE, NUMPAGES, a running head (`STYLEREF n`) and an automatic date or time (`DATE \@`) fields with their text; a picture read from EMF/WMF goes back as that metafile, any other non-PNG/JPEG picture (SVG, a chart) is drawn to PNG first (`pngPictures`, in the app). `tests/lo-roundtrip.test.ts` has LibreOffice
   open one and checks text, formatting, lists, table, rules, pictures, note, bookmark, margins, and of the kitchen sink its zones, sections, columns and comments.
-  Limits: without a canvas (tests) an SVG leaves its alt text; a page-anchored picture stands in its line; a table inside a cell is a nested
-  table (`\itap`, `\nestcell`, `\nesttableprops`) at the cell's width, which LibreOffice keeps; a script's own numbering counts in digits; text boxes are their text inline;
-  shapes and WordArt are their text. A formula is an `\mmath` group, OMML in control words (`rtfMath`), which LibreOffice opens as a formula (probed).
+  Text boxes, shapes and WordArt are drawing shapes (`shape`): the kind's `shapeType` (a freeform, a preset's snapshot too, as `pVerticies`/`pSegmentInfo`), fill (a gradient's
+  `fillAngle` 0° runs top to bottom, probed), line, dash, arrow heads, shadow, turn (the rectangle unturned, as LibreOffice writes and reads it), insets, wrap gaps, place
+  (`anchor`), WordArt's warp as `gtext` in its first run's font and colour; the text in `\shptxt`, and the words as `\shprslt` for a reader without drawings (this
+  importer, which skips `\shpinst`). LibreOffice sizes a drawn shape holding `\shptxt` to that text (probed; only `gtextUNICODE` stops it, which makes the shape
+  fontwork), so a drawn shape's text is a borderless text box of its own over its text area, wrapping nothing. A shape in line with the text has no RTF form
+  LibreOffice reads (`fPseudoInline` ignored, probed): it stands in a band above its paragraph's text, side by side, the paragraph's space before grown by the band.
+  LibreOffice reads no arrow heads, dashes or `anchorText`, and turns no text frame.
+  Limits: without a canvas (tests) an SVG leaves its alt text; a table inside a cell is a nested
+  table (`\itap`, `\nestcell`, `\nesttableprops`) at the cell's width, which LibreOffice keeps; a script's own numbering counts in digits. A formula is an `\mmath` group, OMML in control words (`rtfMath`), which LibreOffice opens as a formula (probed).
 - **EPUB 3** (`export/epub.ts`, `epubPackage`): `htmlBody` (the HTML export's blocks) split
   into one XHTML file per top-level level-1 heading (what precedes the first is a chapter
   too), serialized as XML; pictures carried as data (base64 or percent-encoded) become files under `images/`, a web

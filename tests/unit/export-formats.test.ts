@@ -197,7 +197,10 @@ describe('what a document holds at the formats\' edges', () => {
   it('sets text boxes apart from each other and fields off by the text they show', () => {
     expect(plainText(doc.content)).toMatch(/Boxone Boxtwo/);
     expect(markdown(doc.content)).toMatch(/Boxone Boxtwo/);
-    expect(rtfDocument(doc, page, { title: 'T' })).toMatch(/Boxone ?\\?\w* ?Boxtwo|Boxone Boxtwo/);
+    // RTF writes each box as a drawing shape, its words the result a reader without drawings shows.
+    const rtf = rtfDocument(doc, page, { title: 'T' });
+    expect(rtf).toMatch(/\{\\shp\{\\\*\\shpinst[^]*\\shptxt[^]*Boxone/);
+    expect(JSON.stringify(importRtf(utf8(rtf)).content)).toMatch(/Boxone Boxtwo/);
     expect(plainText(doc.content)).toMatch(/Wir sehen Fernziel/);
   });
 

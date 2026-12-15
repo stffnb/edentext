@@ -1109,6 +1109,14 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     check('LO RTF: every comment is an annotation with its range', (sinkXml.match(/<office:annotation-end /g) ?? []).length === comments.size, comments.size);
     // What RTF has a form for stays that thing: a table in a cell, a formula, the notes' numbering.
     check('LO RTF: a table in a cell stays a nested table', /<table:table-cell[^>]*>(?:(?!<\/table:table-cell>)[\s\S])*<table:table /.test(sinkXml));
+    // Shapes and WordArt are drawings at their size, a text box a frame holding its text.
+    let drawn = 0;
+    sinkDoc.descendants((n) => { if (n.type.name === 'textBox' && !n.attrs.textWarp && n.attrs.shapeKind && !['textbox', 'line', 'lineArrow', 'lineDoubleArrow'].includes(n.attrs.shapeKind)) drawn++; return true; });
+    const shapes = sinkXml.match(/<draw:custom-shape [^>]*>/g) ?? [];
+    check('LO RTF: every drawn shape is a shape', shapes.length >= drawn, { drawn, shapes: shapes.length });
+    check('LO RTF: a shape keeps its size', shapes.some((s) => /svg:width="5\.0\d*cm"/.test(s) && /svg:height="2\.5\d*cm"/.test(s)), shapes);
+    check('LO RTF: WordArt is a fontwork shape with its text', /draw:text-path="true"/.test(sinkXml) && /WordArt/.test(sinkXml));
+    check('LO RTF: a shape\'s text stands in a frame', /<draw:text-box[^>]*>(?:(?!<\/draw:text-box>)[\s\S])*Form mit Text/.test(sinkXml));
     check('LO RTF: each formula is a formula object', Object.keys(sinkFiles).filter((f) => /^Object \d+\/content\.xml$/.test(f)).length >= 2
       && !/\\frac|\\sqrt/.test(sinkXml), Object.keys(sinkFiles).filter((f) => f.startsWith('Object')));
   });

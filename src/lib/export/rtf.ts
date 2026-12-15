@@ -19,6 +19,10 @@ import { parseBorderAttr } from '../editor/extensions/tableCellBorders';
 import { DEFAULT_CELL_PADDING, parseCellPadding } from '../editor/extensions/tableCellPadding';
 import { DEFAULT_STYLE, resolveStyle, type StyleSheet, type TextProps } from '../styles/styleSheet';
 import { parseLatex } from '../math/latex';
+import { asFillGradient, asShapeShadow, asTextArea, boxHeads, foldAngle, SHAPES, holdsNoText, isLineKind, isShapeKind, parseSvgPath, type PathHeads, type ShapeKind } from '../utils/shapes';
+import { asTextWarp, FONTWORK_MODIFIERS, type TextWarp } from '../utils/textWarp';
+import { TEXTBOX_PADDING_CM } from '../editor/extensions/textBox';
+import { wrapGap } from '../editor/extensions/image';
 import { rtfMath } from '../math/rtfMath';
 import { DEFAULT_NOTE_SETTINGS, type NoteFormat, type NoteRestart, type NoteSettings } from '../storage/noteSettings';
 
@@ -91,6 +95,19 @@ const TWIPS_PER_CM = 1440 / 2.54;
 const twips = (cm: number) => Math.round(cm * TWIPS_PER_CM);
 // A size in points, for the text of every script: right-to-left text reads `\afs`.
 const fs = (pt: number) => `\\rtlch\\afs${Math.round(pt * 2)}\\ltrch\\fs${Math.round(pt * 2)}`;
+const sp = (name: string, v: string | number) => `{\\sp{\\sn ${name}}{\\sv ${v}}}`;
+// The binary drawing format's shape types (`shapeType`) of each kind, and of WordArt's warps
+// from 136 on, in this order.
+const SHAPE_TYPES: Record<ShapeKind, number> = {
+  textbox: 202, roundRect: 2, ellipse: 3, triangle: 5, rightTriangle: 6, diamond: 4, pentagon: 56, hexagon: 9, star5: 12,
+  trapezoid: 8, parallelogram: 7, rightArrow: 13, leftArrow: 66, upArrow: 68, downArrow: 67, line: 20, lineArrow: 20, lineDoubleArrow: 20,
+};
+const WARP_TYPES: TextWarp[] = ['textPlain', 'textStop', 'textTriangle', 'textTriangleInverted', 'textChevron', 'textChevronInverted',
+  'textRingInside', 'textRingOutside', 'textArchUp', 'textArchDown', 'textCircle', 'textButton', 'textArchUpPour', 'textArchDownPour',
+  'textCirclePour', 'textButtonPour', 'textCurveUp', 'textCurveDown', 'textCascadeUp', 'textCascadeDown', 'textWave1', 'textWave2',
+  'textDoubleWave1', 'textWave4', 'textInflate', 'textDeflate', 'textInflateBottom', 'textDeflateBottom', 'textInflateTop', 'textDeflateTop',
+  'textDeflateInflate', 'textDeflateInflateDeflate', 'textFadeRight', 'textFadeLeft', 'textFadeUp', 'textFadeDown', 'textSlantUp',
+  'textSlantDown', 'textCanUp', 'textCanDown'];
 const isList = (n: PMNode) => n.type.name === 'bulletList' || n.type.name === 'orderedList';
 
 /** Text with RTF's three specials escaped and everything past ASCII as `\uN?`. */
@@ -329,19 +346,186 @@ class RtfWriter {
   // stays in its line. `\\shpwrk` names the side the text runs on.
   floating(a: Record<string, unknown>, w: number, h: number, pict: string): string {
     const wrap = a.wrap as string;
-    if (!['left', 'right', 'topBottom', 'through'].includes(wrap) || typeof a.anchorPage === 'number') return pict;
-    const offset = typeof a.wrapOffset === 'number' ? twips(a.wrapOffset) : null;
-    const y = typeof a.wrapOffsetY === 'number' ? twips(a.wrapOffsetY) : 0;
-    const posh = offset != null ? 0 : wrap === 'right' ? 3 : 1;
-    // LibreOffice places a picture by its rectangle alone (probed: `posh` ignored).
-    const x = offset ?? (posh === 3 ? Math.max(0, this.textWidth - w) : 0);
+    if (this.inShape || (!['left', 'right', 'topBottom', 'through'].includes(wrap) && typeof a.anchorPage !== 'number')) return pict;
+    return `{\\shp{\\*\\shpinst${this.anchor(a, w, h)}${sp('shapeType', 75)}{\\sp{\\sn pib}{\\sv ${pict}}}}{\\shprslt ${pict}}}`;
+  }
+
+  /**
+   * A frame's rectangle, wrap and anchoring as `\\shpinst` words, `w`×`h` twips: across the
+   * column at its offset or its side, down from its paragraph, the margin or the page (a
+   * page-anchored picture from the page's corner, over or under the text, as DOCX has it).
+   */
+  anchor(a: Record<string, unknown>, w: number, h: number): string {
+    const page = typeof a.anchorPage === 'number';
+    const wrap = page ? 'through' : ['left', 'right', 'topBottom', 'through'].includes(a.wrap as string) ? a.wrap as string : 'topBottom';
+    // The rectangle is the unturned shape's at any turn, as LibreOffice writes and reads it
+    // (probed); the binary drawing format swaps it between 45° and 135°.
+    const [x, ry] = this.origin(a, w).map(Math.round);
+    const [rw, rh] = [w, h];
+    const posh = typeof a.wrapOffset === 'number' ? 0 : wrap === 'right' || a.wrapAlign === 'right' ? 3 : a.wrapAlign === 'center' ? 2 : 1;
     const how = ({ left: '\\shpwr2\\shpwrk2', right: '\\shpwr2\\shpwrk1', topBottom: '\\shpwr1', through: '\\shpwr3' } as Record<string, string>)[wrap];
     const behind = wrap === 'through' && !a.inFront ? 1 : 0;
-    const sp = (n: string, v: string | number) => `{\\sp{\\sn ${n}}{\\sv ${v}}}`;
-    return `{\\shp{\\*\\shpinst\\shpleft${x}\\shptop${y}\\shpright${x + w}\\shpbottom${y + h}\\shpfhdr0`
-      + `\\shpbxcolumn\\shpbxignore\\shpbypara\\shpbyignore${how}\\shpfblwtxt${behind}\\shpz0`
-      + sp('shapeType', 75) + (posh ? sp('posh', posh) : '') + sp('posrelh', 2) + sp('posv', 0) + sp('posrelv', 2) + sp('fBehindDocument', behind)
-      + `{\\sp{\\sn pib}{\\sv ${pict}}}}{\\shprslt ${pict}}}`;
+    const fromPage = page || a.wrapFromPage === true, fromBody = !fromPage && a.wrapFromBody === true;
+    const bx = page ? '\\shpbxpage' : '\\shpbxcolumn', by = fromPage ? '\\shpbypage' : fromBody ? '\\shpbymargin' : '\\shpbypara';
+    const gap = wrapGap(a.wrapDist), emu = (cm: number) => Math.round(cm * 360000);
+    // Written when none too: a reader's own default gap (an eighth of an inch beside) is not ours.
+    const dist = sp('dxWrapDistLeft', emu(gap.left)) + sp('dxWrapDistRight', emu(gap.right)) + sp('dyWrapDistTop', emu(gap.top)) + sp('dyWrapDistBottom', emu(gap.bottom));
+    return `\\shpleft${x}\\shptop${ry}\\shpright${x + rw}\\shpbottom${ry + rh}\\shpfhdr0`
+      + `${bx}\\shpbxignore${by}\\shpbyignore${how}\\shpfblwtxt${behind}\\shpz${this.shapes++}`
+      + (posh ? sp('posh', posh) : '') + sp('posrelh', page ? 1 : 2) + sp('posv', 0) + sp('posrelv', fromPage ? 1 : fromBody ? 0 : 2)
+      + sp('fBehindDocument', behind) + dist;
+  }
+
+  /** A frame's top left corner in twips: at its offset, else at its side of the column. */
+  origin(a: Record<string, unknown>, w: number): [number, number] {
+    const y = typeof a.wrapOffsetY === 'number' ? twips(a.wrapOffsetY) : 0;
+    if (typeof a.wrapOffset === 'number') return [twips(a.wrapOffset), y];
+    // LibreOffice places a frame by its rectangle alone (probed: `posh` ignored).
+    const side = a.wrap === 'right' || a.wrapAlign === 'right' ? 1 : a.wrapAlign === 'center' ? 0.5 : 0;
+    return [Math.max(0, (this.textWidth - w) * side), y];
+  }
+
+  private shapes = 0;
+  // Where the next in-line shape of the paragraph being written goes (`shape`), in twips.
+  private flow = { x: 0, y: 0, h: 0 };
+  // The height of the last paragraph's band of in-line shapes.
+  private band = 0;
+  // Inside a shape's text, where a further shape goes as its text (`\\shptxt` holds none).
+  private inShape = false;
+
+  /**
+   * A text box, shape or WordArt as a drawing shape (`\\shp`): its kind, outline, fill, line,
+   * turn, place and text (`\\shptxt`, WordArt's `gtext`), and its words as the result for a
+   * reader without drawings.
+   */
+  shape(n: PMNode): string {
+    let a = n.attrs;
+    const fallback = () => {
+      const was = this.inShape;
+      this.inShape = true;
+      const lines: string[] = [];
+      n.descendants((b) => { if (b.isTextblock) { lines.push(this.inline(b)); return false; } return true; });
+      this.inShape = was;
+      return lines.join('\\line ');
+    };
+    if (this.inShape) return fallback();
+    // A shape in line with the text has no such place in RTF: it stands in a band above its
+    // paragraph's text (the space before, which `paragraph` grows), beside the ones before
+    // it, as many to a row as the column holds.
+    if (!['left', 'right', 'topBottom', 'through'].includes(a.wrap) && typeof a.anchorPage !== 'number') {
+      const pw = twips(((typeof a.width === 'number' && a.width > 0 ? a.width : 280) * 2.54) / 96);
+      const ph = twips(((typeof a.height === 'number' && a.height > 0 ? a.height : 0) * 2.54) / 96);
+      if (this.flow.x && this.flow.x + pw > this.textWidth) this.flow = { x: 0, y: this.flow.y + this.flow.h, h: 0 };
+      a = { ...a, wrap: 'through', inFront: true, wrapAlign: null, wrapOffset: this.flow.x / TWIPS_PER_CM, wrapOffsetY: this.flow.y / TWIPS_PER_CM };
+      this.flow = { ...this.flow, x: this.flow.x + pw, h: Math.max(this.flow.h, ph) };
+    }
+    const kind: ShapeKind = isShapeKind(a.shapeKind) ? a.shapeKind : 'textbox';
+    const line = isLineKind(kind);
+    const w = twips(((typeof a.width === 'number' && a.width > 0 ? a.width : 280) * 2.54) / 96);
+    const h = twips(((typeof a.height === 'number' && a.height > 0 ? a.height : line ? 0 : 96) * 2.54) / 96);
+    const rotation = typeof a.rotation === 'number' ? a.rotation : 0;
+    const warp = asTextWarp(a.textWarp);
+    const path = typeof a.shapePath === 'string' && a.shapePath ? a.shapePath : null;
+    const bgr = (hex: string) => { const c = hexColor(hex) ?? '000000'; return parseInt(c.slice(4, 6) + c.slice(2, 4) + c.slice(0, 2), 16); };
+    let props = '';
+    if (warp) {
+      // WordArt: the text is the shape, filled in its first run's colour.
+      let first: PMNode | null = null;
+      n.descendants((t) => { if (!first && t.isText) first = t; return !first; });
+      const style = (first as PMNode | null)?.marks.find((m) => m.type.name === 'textStyle')?.attrs ?? {};
+      const bold = (first as PMNode | null)?.marks.some((m) => m.type.name === 'bold');
+      const italic = (first as PMNode | null)?.marks.some((m) => m.type.name === 'italic');
+      const lines: string[] = [];
+      n.descendants((b) => { if (b.isTextblock) { lines.push(b.textContent); return false; } return true; });
+      const text = lines.join('\n');
+      props += sp('shapeType', WARP_TYPES.indexOf(warp) + 136) + sp('gtextUNICODE', rtfText(text).replace(/\n/g, '\\par '))
+        + sp('gtextFont', rtfText(firstFamily(String(style.fontFamily || BODY_FONT)))) + sp('gtextSize', Math.round((points(style.fontSize) ?? 36) * 65536))
+        + (bold ? sp('gtextFBold', 1) : '') + (italic ? sp('gtextFItalic', 1) : '') + sp('fGtext', 1)
+        + sp('fillColor', bgr(String(style.color || '#000000'))) + sp('fFilled', 1);
+      const outline = style.textOutline as { color?: string; widthPt?: number } | null;
+      props += outline?.color ? sp('lineColor', bgr(outline.color)) + sp('lineWidth', Math.round((outline.widthPt ?? 0.75) * 12700)) : sp('fLine', 0);
+      // An arch's or a circle's adjust is its angle, in 16.16 degrees.
+      if (/^text(Arch|Circle|Button)/.test(warp)) props += sp('adjustValue', Math.round(Number(FONTWORK_MODIFIERS[warp]) * 65536));
+    } else {
+      props += sp('shapeType', path ? 0 : SHAPE_TYPES[kind]);
+      if (path) {
+        // A freeform (a preset's snapshot too): its outline in the 21600 square.
+        const pts: string[] = [], segs: number[] = [];
+        for (const c of parseSvgPath(path)) {
+          if (c.c === 'Z') { segs.push(0x6001); continue; }
+          for (let i = 0; i + 1 < c.p.length; i += 2) pts.push(`(${Math.round(c.p[i] * 216)},${Math.round(c.p[i + 1] * 216)})`);
+          const last = segs[segs.length - 1];
+          const code = c.c === 'M' ? 0x4000 : c.c === 'L' ? 0x0001 : 0x2001;
+          // Lines or curves in a row are one segment counting them.
+          if (c.c !== 'M' && last != null && (last & 0xe000) === (code & 0xe000) && last !== 0x6001 && last !== 0x4000) segs[segs.length - 1]++;
+          else segs.push(code);
+        }
+        segs.push(0x8000);
+        props += sp('geoLeft', 0) + sp('geoTop', 0) + sp('geoRight', 21600) + sp('geoBottom', 21600)
+          + sp('pVerticies', `8;${pts.length};${pts.join(';')}`) + sp('pSegmentInfo', `2;${segs.length};${segs.join(';')}`);
+      }
+      const gradient = asFillGradient(a.fillGradient);
+      if (line) props += sp('fFilled', 0);
+      else if (gradient) {
+        // A linear fill from its first stop to its last, along its angle.
+        const [s0, s1] = [gradient.stops[0], gradient.stops[gradient.stops.length - 1]];
+        props += sp('fillType', 7) + sp('fillColor', bgr(s0.color)) + sp('fillBackColor', bgr(s1.color)) + sp('fillAngle', Math.round(foldAngle(180 - gradient.angle) * 65536)) + sp('fillFocus', 100);
+      } else if (typeof a.fillColor === 'string' && a.fillColor) props += sp('fillColor', bgr(a.fillColor));
+      else props += sp('fFilled', 0);
+      if (typeof a.fillOpacity === 'number' && a.fillOpacity < 1) props += sp('fillOpacity', Math.round(Math.max(0, a.fillOpacity) * 65536));
+      if (typeof a.strokeColor === 'string' && a.strokeColor) {
+        props += sp('lineColor', bgr(a.strokeColor)) + sp('lineWidth', Math.round((typeof a.strokeWidthPt === 'number' && a.strokeWidthPt > 0 ? a.strokeWidthPt : 1) * 12700));
+        const dash = ({ dot: 2, dash: 1, dashDot: 3 } as Record<string, number>)[String(a.strokeDash)];
+        if (dash) props += sp('lineDashing', dash);
+        const heads = boxHeads(kind, a.arrowHeads as PathHeads | null, path);
+        if (heads.start) props += sp('lineStartArrowhead', 1);
+        if (heads.end) props += sp('lineEndArrowhead', 1);
+      } else props += sp('fLine', 0);
+      const shadow = asShapeShadow(a.shadow);
+      if (shadow) {
+        const emu = (px: number) => Math.round((px * 914400) / 96);
+        props += sp('fShadow', 1) + sp('shadowColor', bgr(shadow.color)) + sp('shadowOffsetX', emu(shadow.x)) + sp('shadowOffsetY', emu(shadow.y))
+          + sp('shadowOpacity', Math.round(shadow.opacity * 65536));
+      }
+      if (a.flipH === true) props += sp('fFlipH', 1);
+      if (a.flipV === true) props += sp('fFlipV', 1);
+      const pad = (v: unknown, d: number) => Math.round((typeof v === 'number' && v >= 0 ? v : d) * 360000);
+      const side = pad(a.paddingCm, TEXTBOX_PADDING_CM);
+      props += sp('dxTextLeft', side) + sp('dxTextRight', side) + sp('dyTextTop', pad(a.paddingTopCm, typeof a.paddingCm === 'number' ? a.paddingCm : TEXTBOX_PADDING_CM))
+        + sp('dyTextBottom', pad(a.paddingBottomCm, typeof a.paddingCm === 'number' ? a.paddingCm : TEXTBOX_PADDING_CM));
+      props += sp('anchorText', a.textVAlign === 'middle' ? 1 : a.textVAlign === 'bottom' ? 2 : 0);
+      if (a.textVertical) props += sp('txflTextFlow', a.textVertical === 'up' ? 2 : 1);
+    }
+    if (rotation) props += sp('rotation', Math.round(rotation * 65536));
+    if (typeof a.alt === 'string' && a.alt) props += sp('wzDescription', rtfText(a.alt));
+    // The shape's own text, paragraph by paragraph; a table in it as its cells' paragraphs.
+    let text = '';
+    if (!warp && !line && !holdsNoText(n.toJSON().content)) {
+      this.inShape = true;
+      const flat = (c: PMNode['content']): PMNode[] => {
+        const out: PMNode[] = [];
+        c.forEach((b) => { if (b.type.name === 'table') b.descendants((d) => { if (d.isTextblock) { out.push(d); return false; } return true; }); else out.push(b); });
+        return out;
+      };
+      text = `{\\shptxt ${this.blocks(Fragment.from(flat(n.content))).map((p) => `${p}\\par\n`).join('')}}`;
+      this.inShape = false;
+    }
+    const outline = `{\\shp{\\*\\shpinst${this.anchor(a, w, h)}${props}`;
+    if (!text || (kind === 'textbox' && !path)) return `${outline}${text}}{\\shprslt ${fallback()}}}`;
+    // LibreOffice sizes a drawn shape holding text to that text (probed): the text goes in a
+    // text box of its own over the shape's text area, in front of it and wrapping nothing.
+    const area = asTextArea(a.shapeTextArea) ?? SHAPES[kind].textArea ?? (kind === 'ellipse' ? [14.6, 14.6, 85.4, 85.4] : [0, 0, 100, 100]);
+    const [x, y] = this.origin(a, w);
+    const cm = (tw: number) => tw / TWIPS_PER_CM;
+    const [tw, th] = [(w * (area[2] - area[0])) / 100, (h * (area[3] - area[1])) / 100];
+    // The area's middle turns with the shape round the shape's middle; the text stays upright.
+    const r = (rotation * Math.PI) / 180;
+    const [dx, dy] = [(w * (area[0] + area[2])) / 200 - w / 2, (h * (area[1] + area[3])) / 200 - h / 2];
+    const [mx, my] = [x + w / 2 + dx * Math.cos(r) - dy * Math.sin(r), y + h / 2 + dx * Math.sin(r) + dy * Math.cos(r)];
+    const at = { ...a, wrap: 'through', inFront: true, wrapAlign: null, wrapDist: null, wrapOffset: cm(mx - tw / 2), wrapOffsetY: cm(my - th / 2) };
+    const box = `{\\shp{\\*\\shpinst${this.anchor(at, Math.round(tw), Math.round(th))}`
+      + `${sp('shapeType', 202)}${sp('fFilled', 0)}${sp('fLine', 0)}${props.match(/\{\\sp\{\\sn (dxText|dyText|anchorText|txflTextFlow)[^}]*\}\{\\sv [^}]*\}\}/g)?.join('') ?? ''}${text}}{\\shprslt }}`;
+    return `${outline}}{\\shprslt ${fallback()}}}${box}`;
   }
 
   note(ref: PMNode): string {
@@ -395,16 +579,14 @@ class RtfWriter {
         n.forEach((m) => { out += this.inlineLeaf(m); });
         return out;
       }
-      case 'textBox': {
-        const lines: string[] = [];
-        n.descendants((b) => { if (b.isTextblock) { lines.push(this.inline(b)); return false; } return true; });
-        return lines.join('\\line ');
-      }
+      case 'textBox': return this.shape(n);
     }
     return rtfText(n.isLeaf ? leafShown(n) : n.textContent);
   }
 
   inline(block: PMNode): string {
+    const flow = this.flow;
+    this.flow = { x: 0, y: 0, h: 0 };
     let out = '';
     let link: string | null = null;
     let linked = '';
@@ -449,6 +631,8 @@ class RtfWriter {
       if (href != null) { link = href; linked += run; } else out += run;
     });
     flush();
+    this.band = this.flow.y + this.flow.h;
+    this.flow = flow;
     return out + bookmarks([]);
   }
 
@@ -536,7 +720,10 @@ class RtfWriter {
       if (!this.styles.has(named)) this.styles.set(named, 10 + this.styles.size);
       style = `\\s${this.styles.get(named)}${this.styleProps(named)}`;
     }
-    return `\\pard\\plain${style}${extra}${this.cellSpacing(n, extra)}${this.paraProps(n)} ${lead}${this.inline(n)}`;
+    const props = `${style}${extra}${this.cellSpacing(n, extra)}${this.paraProps(n)}`;
+    const text = this.inline(n);
+    const before = this.band ? `\\sb${Number([...props.matchAll(/\\sb(\d+)/g)].pop()?.[1] ?? 0) + this.band}` : '';
+    return `\\pard\\plain${props}${before} ${lead}${text}`;
   }
 
   spacingModel: 'add' | 'max' = 'add';
