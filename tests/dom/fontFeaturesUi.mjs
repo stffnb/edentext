@@ -161,8 +161,6 @@ export async function fontFeaturesUi(page, check, storeDoc) {
     const apart = (u, v) => u.reduce((n, on, i) => n + (on !== v[i] ? 1 : 0), 0) / Math.max(1, u.filter(Boolean).length);
     return { plain: Math.round(apart(a, c) * 100), features: Math.round(apart(a, b) * 100) };
   });
-  // Chromium still draws html2canvas text without the built-in features (open finding).
   const drawsThem = diff.features > diff.plain + 30 && diff.plain < 25;
-  if ((process.env.BROWSER ?? "chromium") === "chromium") console.log(`  raster PDF in Chromium: ${drawsThem ? "draws" : "does not draw"} the features (${JSON.stringify(diff)})`);
-  else check(drawsThem, `the raster PDF draws the features (${JSON.stringify(diff)}: % of ink that differs)`);
+  check(drawsThem, `the raster PDF draws the features (${JSON.stringify(diff)}: % of ink that differs)`);
 }

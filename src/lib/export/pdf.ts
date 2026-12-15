@@ -380,22 +380,31 @@ function unturnSvgs(root: HTMLElement): void {
 
 // html2canvas draws text with the canvas, which has no font-feature-settings: each run that
 // sets some puts a face with them built in before its family (`featureFace`). The copy's
-// layout keeps the property, so its text sits where the page's does.
+// layout keeps the property, so its text sits where the page's does. The family goes on in
+// html2canvas's copy only (`data-feature-family`, `bakedFamilies`): Chromium's canvas draws
+// such a face without its features once the page has laid it out with the same
+// font-feature-settings. The copy's frame does not know the face and lays out with the
+// family behind it.
 async function bakeFeatures(root: HTMLElement): Promise<void> {
-  const drawn = new Map<Element, string>();
+  const drawn = new Map<Element, { key: string; baked: boolean }>();
   const keyOf = (cs: CSSStyleDeclaration) => `${cs.fontFeatureSettings}|${cs.fontFamily}|${cs.fontWeight}|${cs.fontStyle}`;
   for (const el of [root, ...Array.from(root.querySelectorAll<HTMLElement>('*'))]) {
-    const cs = getComputedStyle(el);
-    drawn.set(el, keyOf(cs));
-    if (!cs.fontFeatureSettings || cs.fontFeatureSettings === 'normal' || (el.parentElement && drawn.get(el.parentElement) === keyOf(cs))) continue;
+    const cs = getComputedStyle(el), key = keyOf(cs);
+    const up = el.parentElement ? drawn.get(el.parentElement) : undefined;
+    if (up?.key === key) { drawn.set(el, up); continue; }
+    const on = !!cs.fontFeatureSettings && cs.fontFeatureSettings !== 'normal';
     const family = cs.fontFamily.split(',')[0].trim().replace(/^["']|["']$/g, '');
-    const name = await featureFace(family, Number(cs.fontWeight) >= 600, cs.fontStyle !== 'normal', cs.fontFeatureSettings);
-    if (name) {
-      el.style.fontFamily = `"${name}", ${cs.fontFamily}`;
-      drawn.set(el, keyOf(getComputedStyle(el)));
-    }
+    const name = on ? await featureFace(family, Number(cs.fontWeight) >= 600, cs.fontStyle !== 'normal', cs.fontFeatureSettings) : null;
+    // Under a baked family, an element with one of its own takes the plain one back.
+    if (name) el.dataset.featureFamily = `"${name}", ${cs.fontFamily}`;
+    else if (up?.baked) el.dataset.featureFamily = cs.fontFamily;
+    drawn.set(el, { key, baked: !!name });
   }
 }
+
+const bakedFamilies = (doc: Document) => {
+  for (const el of Array.from(doc.querySelectorAll<HTMLElement>('[data-feature-family]'))) el.style.fontFamily = el.dataset.featureFamily!;
+};
 
 // html2canvas copies the page into an about:blank frame, which inherits the page's policy
 // anyway; a copied CSP <meta> there makes Firefox take 'self' as about:blank's own origin and
@@ -480,6 +489,7 @@ export async function renderPages(opts: PdfOptions, scale = 2): Promise<{
         height: bottom - top,
         windowWidth: paperW,
         logging: false,
+        onclone: bakedFamilies,
         // Only the strip: the live editor and the full copy would be cloned for nothing.
         ignoreElements: (el) => policyMeta(el) || !(strip.contains(el) || el.contains(strip) || document.head.contains(el)),
       });

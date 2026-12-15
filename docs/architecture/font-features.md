@@ -46,8 +46,11 @@ text with html2canvas's canvas, which has no feature property: `bakeFeatures` (`
 puts a face with the run's settings built in (`featureFace`: a FontFace from the same bytes
 or `src`, `featureSettings` descriptor) before the run's family; the copy's layout keeps
 the property, so the text sits where the page puts it. html2canvas writes families
-unquoted into the canvas font, so the alias names have no digits. Probed in Firefox and
-WebKit; Chromium's raster still draws without them (open).
+unquoted into the canvas font, so the alias names have no digits. The family goes on in
+html2canvas's copy only (`onclone`): Chromium's canvas draws a face without its built-in
+features once the page has laid that face out with the same `font-feature-settings`
+(probed with Chromium 159); the copy's frame lacks the face and lays out with the family
+behind it. The dom pass checks the raster in all three engines.
 
 The editor's root has ProseMirror's `font-variant-ligatures: none` and `"liga" 0`, so the
 screen shows no standard ligatures unless a run asks for `liga`; LibreOffice and print do.
