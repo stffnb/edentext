@@ -30,6 +30,10 @@ const pages = (page) => page.evaluate(() => +(/of (\d+)/.exec(document.querySele
 const firstWidth = (page) => page.evaluate(() => document.querySelectorAll('.tiptap-host .tiptap > p')[2]?.firstElementChild?.getBoundingClientRect().width ?? 0);
 
 export async function fontFeaturesUi(page, check, storeDoc) {
+  // A fresh document: an earlier one's style sheet (a justified body text) or margins
+  // would fill each line to the edge whatever the digits' widths.
+  await page.goto(new URL('/', page.url()).href, { waitUntil: 'load' });
+  await page.evaluate(() => localStorage.clear());
   await storeDoc(DOC);
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('.tiptap');
