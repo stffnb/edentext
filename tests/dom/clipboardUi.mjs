@@ -9,6 +9,19 @@ export async function clipboardUi(page, check, MOD, shot) {
   await ed(`ed.chain().setMeta('addToHistory', false).setContent(a).run()`,
     { type: 'doc', content: [para(txt('Alpha '), txt('bold', true)), para(txt('Beta plain')), para(txt('End'))] });
   await quiet(400);
+  // The list lives as long as the tab: an earlier pass's copies are cleared before these two.
+  const pane = page.locator('.clip-pane');
+  // The launcher toggles the pane: clicked only while it is closed.
+  const launcher = async () => {
+    if (await pane.count()) return;
+    await page.locator('.ribbon-tab', { hasText: 'Home' }).first().click();
+    await page.locator('button[data-cmd="clipboardHistory"]').click();
+  };
+  await launcher();
+  await pane.waitFor({ timeout: 5000 });
+  if (await pane.locator('[data-clip="clearAll"]').isEnabled()) await pane.locator('[data-clip="clearAll"]').click();
+  await pane.getByRole('button', { name: 'Close' }).click();
+  await pane.waitFor({ state: 'detached', timeout: 5000 });
   const copy = async (from, to) => {
     await ed('ed.chain().focus().setTextSelection(a).run()', { from, to });
     // TipTap's focus lands a frame later; a key before it copies from the page body.
@@ -19,9 +32,7 @@ export async function clipboardUi(page, check, MOD, shot) {
   await copy(1, 11);
   await copy(13, 23);
   await ed('ed.commands.focus("end")');
-  await page.locator('.ribbon-tab', { hasText: 'Home' }).first().click();
-  await page.locator('button[data-cmd="clipboardHistory"]').click();
-  const pane = page.locator('.clip-pane');
+  await launcher();
   await pane.waitFor({ timeout: 5000 });
   const items = pane.locator('button.item');
   check(await pane.getByRole('heading', { name: 'Clipboard' }).count() === 1, 'clipboard pane: has its heading');
