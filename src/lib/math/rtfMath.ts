@@ -7,8 +7,9 @@ import { astToLatex, type MathNode } from './latex';
 
 const unescapeXml = (s: string) => s.replace(/&(lt|gt|quot|amp);/g, (_m, e: string) => ({ lt: '<', gt: '>', quot: '"', amp: '&' })[e]!);
 
-/** The formula as an `\mmath` group; `text` writes RTF text (escaped, non-ASCII as `\u`). */
-export function rtfMath(ast: MathNode, display: boolean, text: (s: string) => string): string {
+/** The formula as an `\mmath` group; `text` writes RTF text (escaped, non-ASCII as `\u`),
+ *  `pict` an `\mmathPict` group for a reader without math, inside it after the math. */
+export function rtfMath(ast: MathNode, display: boolean, text: (s: string) => string, pict = ''): string {
   let out = '';
   for (const m of astToOmml(ast).matchAll(/<(\/?)m:(\w+)((?:\s+[\w:]+="[^"]*")*)\s*(\/?)>|([^<]+)/g)) {
     const [, close, name, attrs, empty, chars] = m;
@@ -20,7 +21,7 @@ export function rtfMath(ast: MathNode, display: boolean, text: (s: string) => st
     out += `{\\m${name}${val !== undefined ? ` ${text(unescapeXml(val))}` : empty ? '' : ' '}${empty ? '}' : ''}`;
   }
   const math = `{\\*\\moMath ${out}}`;
-  return `{\\mmath ${display ? `{\\*\\moMathPara ${math}}` : math}}`;
+  return `{\\mmath ${display ? `{\\*\\moMathPara ${math}}` : math}${pict}}`;
 }
 
 // Elements whose group text is a value (`m:val`), not a run's text.
@@ -52,6 +53,17 @@ export function mathFromRtf(src: string, decode: (rtf: string) => string): { lat
     if (c === '{') {
       const m = /^\{(\\\*)?\s*\\m([A-Za-z]+) ?/.exec(src.slice(i, i + 40));
       if (!m) { i++; stack.push({ name: '', text: '', kids: false }); continue; }
+      // The picture for a reader without math is no part of the formula.
+      if (m[2] === 'mathPict') {
+        let depth = 0;
+        for (; i < src.length; i++) {
+          if (src[i] === '\\') i++;
+          else if (src[i] === '{') depth++;
+          else if (src[i] === '}' && --depth === 0) break;
+        }
+        i++;
+        continue;
+      }
       flushText();
       if (stack.length) { const top = stack[stack.length - 1]; top.kids = true; }
       ensureOpen();

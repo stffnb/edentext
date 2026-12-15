@@ -16,7 +16,7 @@ import { objectsUi, blockSelectUi } from './objectsUi.mjs';
 import { clipboardUi } from './clipboardUi.mjs';
 import { quickPartsUi } from './quickPartsUi.mjs';
 import { sweepValues } from './values.mjs';
-import { checkRasterPdf, checkVectorPage } from './rasterPdf.mjs';
+import { checkRasterPdf, checkRtfFormulaPicture, checkVectorPage } from './rasterPdf.mjs';
 import { checkColumnFill } from './columnFill.mjs';
 import { checkCaretReveal, checkScrollAnchor } from './caretReveal.mjs';
 import { fontFeaturesUi } from './fontFeaturesUi.mjs';
@@ -4288,6 +4288,12 @@ try {
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('.tiptap');
   await checkVectorPage({ page, check });
+  // RTF carries a formula's picture for a reader without math (rasterPdf.mjs).
+  await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
+  await page.evaluate(() => localStorage.clear());
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('.tiptap');
+  await checkRtfFormulaPicture({ page, check });
 
   // A section's lines take the same columns in every engine, LibreOffice's (columnFill.mjs).
   await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });

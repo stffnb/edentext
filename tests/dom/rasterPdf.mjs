@@ -4,6 +4,7 @@
 // (Firefox, WebKit), so each is a picture the browser typeset (formulaPicture.ts). Firefox once copied the page's CSP into html2canvas's frame, which then refused the
 // stylesheet: no margins, no border, no marks. The page's JPEG is read back from the PDF bytes.
 import { zipSync, strToU8 } from 'fflate';
+import { readFile } from 'node:fs/promises';
 import { settle } from '../browser.mjs';
 
 const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"';
@@ -194,4 +195,37 @@ export async function checkVectorPage({ page: tab, check }) {
     `the vector PDF typesets each formula as the page does (${JSON.stringify({ live: live.formulas, printed: printed.formulas, latex: printed.latex })})`);
   check(live.layers.join() === '1,1,1' && printed.layers.join() === live.layers.join(),
     `the vector PDF draws a shape's outline, a line and WordArt (${JSON.stringify({ live: live.layers, printed: printed.layers })})`);
+}
+
+// RTF carries each formula's picture for a reader without RTF math (`\mmathPict`): the
+// browser's own typesetting, drawn off screen at the formula's size.
+export async function checkRtfFormulaPicture({ page: tab, check }) {
+  await tab.evaluate(() => document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: 'Picture ' }, { type: 'formula', attrs: { latex: '\\frac{a+b}{\\sqrt{c}}' } }] }] }));
+  await settle(tab, true);
+  // A download, not the save picker a headless browser cannot answer.
+  await tab.evaluate(() => { window.showSaveFilePicker = undefined; });
+  await tab.click('.ribbon-tab-file');
+  await tab.click('[data-cmd="export"]');
+  await tab.click('dialog[open] [data-format="rtf"]');
+  await tab.fill('dialog[open] .name-input', 'Formula');
+  const [file] = await Promise.all([tab.waitForEvent('download', { timeout: 30_000 }), tab.click('dialog[open] [data-export]')]);
+  const rtf = (await readFile(await file.path())).toString('latin1');
+  const m = /\{\\mmathPict\{\\pict\\pngblip\\picw(\d+)\\pich(\d+)\\picwgoal(\d+)\\pichgoal(\d+)\s+([0-9a-f\s]+)\}\}/.exec(rtf);
+  const got = m ? await tab.evaluate(async (hex) => {
+    const bytes = new Uint8Array(hex.match(/../g).map((h) => parseInt(h, 16)));
+    const img = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+    const cv = document.createElement('canvas');
+    cv.width = img.width; cv.height = img.height;
+    const ctx = cv.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    const px = ctx.getImageData(0, 0, img.width, img.height).data;
+    let ink = 0;
+    for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 128 && px[i] < 100) ink++;
+    return { w: img.width, h: img.height, ink };
+  }, m[5].replace(/\s/g, '')) : null;
+  // A fraction over a root at 12pt: taller than a line, its ink a real share of the picture.
+  const goal = m ? { w: +m[3] / 15, h: +m[4] / 15 } : null;
+  check(!!got && got.ink > got.w * got.h * 0.03 && goal.h > 24 && goal.h < 80 && goal.w > 20 && goal.w < 120,
+    `the RTF carries a formula's picture for a reader without math (${JSON.stringify({ got, goal })})`);
 }

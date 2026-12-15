@@ -9,7 +9,7 @@ import { unzipSync, strFromU8 } from 'fflate';
 import { extensions } from '../../src/lib/editor/extensions';
 import { settledDoc } from '../../src/lib/editor/extensions/trackChanges';
 import { htmlDocument, markdown, plainText, textFile, type HtmlLook } from '../../src/lib/export/textExport';
-import { rtfDocument, rtfText } from '../../src/lib/export/rtf';
+import { formulaKey, rtfDocument, rtfText } from '../../src/lib/export/rtf';
 import { listStyleMarginCm } from '../../src/lib/styles/listStyles';
 import { epubPackage } from '../../src/lib/export/epub';
 import { importRtf } from '../../src/lib/import/rtf';
@@ -158,7 +158,7 @@ describe('every exporter', () => {
   });
 });
 
-describe('a formula in HTML and EPUB', () => {
+describe('a formula in HTML, EPUB and RTF', () => {
   const f = (latex: string, display = false): N => ({ type: 'formula', attrs: { latex, display } });
   const doc = schema.nodeFromJSON({ type: 'doc', content: [
     { type: 'paragraph', content: [{ type: 'text', text: 'Inline ' }, f('\\frac{a}{b}')] },
@@ -170,6 +170,19 @@ describe('a formula in HTML and EPUB', () => {
     expect(maths.map((m) => [m.getAttribute('alttext'), m.getAttribute('display')])).toEqual([['\\frac{a}{b}', 'inline'], ['\\sum_{i=1}^{n} x_{i}', 'block']]);
     expect(formulas(schema.nodeFromJSON(textFileContent(utf8(html), 'html', schema)))).toEqual(formulas(doc));
     expect(epubProblems(epubPackage(doc, look, meta)).problems).toEqual([]);
+  });
+  it('carries its picture in RTF for a reader without math, which the math reader skips', () => {
+    // A PNG's signature and header: 30 × 12 px.
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 30, 0, 0, 0, 12, 8, 2, 0, 0, 0]);
+    const pics = new Map([[formulaKey('\\frac{a}{b}', false, 12), { png, width: 15, height: 6 }], [formulaKey('\\sum_{i=1}^{n} x_{i}', true, 12), { png, width: 15, height: 6 }]]);
+    const rtf = rtfDocument(doc, { ...page, mathPictures: pics }, { title: 'T' });
+    expect(rtf.match(/\{\\mmathPict\{\\pict\\pngblip\\picw30\\pich12\\picwgoal225\\pichgoal90\n/g)?.length).toBe(2);
+    const back = schema.nodeFromJSON(importRtf(utf8(rtf)).content);
+    expect(formulas(back)).toEqual(formulas(doc));
+    expect(back.textContent).not.toMatch(/89504e47/);
+    let pictures = 0;
+    back.descendants((n) => { if (n.type.name === 'image') pictures++; });
+    expect(pictures).toBe(0);
   });
 });
 

@@ -1,4 +1,6 @@
 import stixUrl from '../../assets/fonts/STIXTwoMath-Regular.woff2?url';
+import { parseLatex } from '../math/latex';
+import { mathmlDocument } from '../math/mathml';
 
 // A formula as a picture, typeset by the browser itself: its MathML in an SVG's
 // foreignObject, drawn to a canvas, which no engine taints for a data: SVG (probed in
@@ -98,4 +100,20 @@ export async function bakeFormulas(root: HTMLElement, scale: number): Promise<vo
     (math as unknown as HTMLElement).style.setProperty('color', 'transparent', 'important');
     holder.appendChild(img);
   }));
+}
+
+/** A formula from its source at `sizePt`, typeset off screen as the page sets it. */
+export async function latexPicture(latex: string, display: boolean, sizePt: number, scale = 3): Promise<FormulaPicture | null> {
+  const host = document.createElement('div');
+  host.style.cssText = `position: fixed; left: -100000px; top: 0; font-size: ${sizePt}pt; white-space: nowrap; color: #000`;
+  host.innerHTML = mathmlDocument(parseLatex(latex), display);
+  const math = host.firstElementChild as HTMLElement | null;
+  if (!math) return null;
+  math.style.fontFamily = "'STIX Two Math', math, serif";
+  if (display) math.style.display = 'inline math';
+  document.body.appendChild(host);
+  try {
+    await document.fonts.load(`${sizePt}pt 'STIX Two Math'`).catch(() => null);
+    return await formulaPicture(math, scale);
+  } finally { host.remove(); }
 }

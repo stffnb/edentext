@@ -147,7 +147,7 @@ PDF goes on to its options with that name. The document is exported with every r
   LibreOffice reads (`fPseudoInline` ignored, probed): it stands in a band above its paragraph's text, side by side, the paragraph's space before grown by the band.
   LibreOffice reads no arrow heads, dashes or `anchorText`, and turns no text frame.
   Limits: without a canvas (tests) an SVG leaves its alt text; a table inside a cell is a nested
-  table (`\itap`, `\nestcell`, `\nesttableprops`) at the cell's width, which LibreOffice keeps; a script's own numbering counts in digits. A formula is an `\mmath` group, OMML in control words (`rtfMath`), which LibreOffice opens as a formula (probed); no `\mmathPict` picture for older readers, as html2canvas drew a formula's MathML blank in Chromium (probed), so the picture needs a formula renderer of its own.
+  table (`\itap`, `\nestcell`, `\nesttableprops`) at the cell's width, which LibreOffice keeps; a script's own numbering counts in digits. A formula is an `\mmath` group, OMML in control words (`rtfMath`), which LibreOffice opens as a formula (probed), with an `\mmathPict` picture inside it for a reader without RTF math: the browser's own typesetting at the formula's size (`mathPictures`, `formulaPicture.ts`), which LibreOffice and this reader skip (probed).
 - **EPUB 3** (`export/epub.ts`, `epubPackage`): `htmlBody` (the HTML export's blocks) split
   into one XHTML file per top-level level-1 heading (what precedes the first is a chapter
   too), serialized as XML; pictures carried as data (base64 or percent-encoded) become files under `images/`, a web

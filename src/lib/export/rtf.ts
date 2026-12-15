@@ -48,7 +48,19 @@ export interface RtfPage {
   spacingModel?: 'add' | 'max';
   /** How footnotes and endnotes count and where footnotes sit. */
   notes?: NoteSettings;
+  /** Each formula's picture for a reader without RTF math (`mathPictures`, `formulaKey`). */
+  mathPictures?: Map<string, MathPicture>;
 }
+
+/** A formula drawn as a PNG, its size in CSS px. */
+export interface MathPicture { png: Uint8Array; width: number; height: number }
+
+/** What a formula's picture depends on: its source, kind and size in pt. */
+export const formulaKey = (latex: string, display: boolean, sizePt: number) => `${display ? 1 : 0}|${sizePt}|${latex}`;
+// A node's or its JSON's marks: the mark type a name in JSON, a type in a node.
+type MarkLike = { type: { name: string } | string; attrs?: Record<string, unknown> | null };
+const formulaSizePt = (n: unknown) => points(((n as { marks?: readonly MarkLike[] }).marks ?? [])
+  .find((m) => (typeof m.type === 'string' ? m.type : m.type.name) === 'textStyle')?.attrs?.fontSize) ?? 12;
 
 // A note format as the document's footnote (`\\ftnn…`) or endnote (`\\aftnn…`) numbering word.
 export const RTF_NOTE_FORMAT: Record<NoteFormat, string> = { '1': 'ar', a: 'alc', A: 'auc', i: 'rlc', I: 'ruc', '*': 'chi' };
@@ -196,6 +208,7 @@ class RtfWriter {
   private fonts = new Map<string, number>([[BODY_FONT, 0], [HEADING_FONT, 1]]);
   private colors = new Map<string, number>();
   readonly lists: ListDef[] = [];
+  mathPictures?: Map<string, MathPicture>;
   private notes = new Map<string, PMNode[]>();
   // The document's named styles past the headings' \s1–\s9, numbered as the body meets them.
   private styles = new Map<string, number>();
@@ -572,7 +585,12 @@ class RtfWriter {
       }
       case 'formula': {
         const latex = String(n.attrs.latex ?? '');
-        return latex.trim() ? rtfMath(parseLatex(latex), n.attrs.display === true, rtfText) : '';
+        if (!latex.trim()) return '';
+        // A reader without RTF math shows the picture; one with it skips `\mmathPict`.
+        const pic = this.mathPictures?.get(formulaKey(latex, n.attrs.display === true, formulaSizePt(n)));
+        const size = pic && pictureSize(pic.png, 'png');
+        const pict = pic && size ? `{\\mmathPict{\\pict\\pngblip\\picw${size.w}\\pich${size.h}\\picwgoal${Math.round(pic.width * 15)}\\pichgoal${Math.round(pic.height * 15)}\n${hexLines(pic.png)}\n}}` : '';
+        return rtfMath(parseLatex(latex), n.attrs.display === true, rtfText, pict);
       }
       case 'frameGroup': {
         let out = '';
@@ -975,6 +993,7 @@ export function rtfDocument(doc: PMNode, page: RtfPage, meta: { title: string; a
   const w = new RtfWriter(doc, sheet);
   w.spacingModel = page.spacingModel ?? 'add';
   w.noteSettings = page.notes ?? DEFAULT_NOTE_SETTINGS;
+  w.mathPictures = page.mathPictures;
   // A block opening a section ends the one before; a columns section is a continuous
   // section of its own, then one back to a single column.
   const parts: string[] = [];
@@ -1011,6 +1030,31 @@ const rtfPicture = (a: Record<string, unknown> | undefined) => /^data:image\/(pn
  * RTF holds PNG, JPEG and metafiles: every other picture (SVG, a chart's drawing, GIF, WebP)
  * is drawn to PNG first, in the body and in every zone. Without a canvas (tests) it stays.
  */
+/** Every formula in `v` (document or zone JSON) drawn as a picture by the browser
+ *  (`formulaPicture.ts`), for RTF's `\mmathPict`; a formula it cannot draw has none. */
+export async function mathPictures(v: unknown): Promise<Map<string, MathPicture>> {
+  const want = new Map<string, { latex: string; display: boolean; sizePt: number }>();
+  const walk = (x: unknown): void => {
+    if (Array.isArray(x)) { x.forEach(walk); return; }
+    if (!x || typeof x !== 'object') return;
+    const n = x as Json;
+    if (n.type === 'formula' && typeof n.attrs?.latex === 'string' && n.attrs.latex.trim()) {
+      const display = n.attrs.display === true, sizePt = formulaSizePt(n);
+      want.set(formulaKey(n.attrs.latex, display, sizePt), { latex: n.attrs.latex, display, sizePt });
+    }
+    Object.values(n).forEach(walk);
+  };
+  walk(v);
+  const out = new Map<string, MathPicture>();
+  if (!want.size) return out;
+  const { latexPicture } = await import('./formulaPicture');
+  for (const [key, f] of want) {
+    const pic = await latexPicture(f.latex, f.display, f.sizePt).catch(() => null);
+    if (pic) out.set(key, { png: pic.png, width: pic.width, height: pic.height });
+  }
+  return out;
+}
+
 export async function pngPictures<T>(v: T): Promise<T> {
   const one = async (x: unknown): Promise<unknown> => {
     if (Array.isArray(x)) return Promise.all(x.map(one));
