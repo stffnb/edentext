@@ -26,6 +26,7 @@ import { desktopPrintToPdf } from '../storage/desktopFiles';
 import { saveDocument } from './saveFile';
 import { alignStrip, stripOf, type PageBox } from '../utils/pageStrip';
 import { makePdfA } from './pdfa';
+import { bakeFormulas } from './formulaPicture';
 import { addTextLayer, type TextRun } from './pdfTextLayer';
 import { addPdfNavigation, type PdfInfo, type PdfLink, type PdfOutlineItem, type PdfSpot } from './pdfNav';
 import { BAR_STRIP_CM, commentListHtml, esc, markReviewBlocks, printedComments, reviewPrintCss, type CommentLabels, type PrintedComment } from './reviewPrint';
@@ -481,6 +482,7 @@ export async function renderPages(opts: PdfOptions, scale = 2): Promise<{
     materializeOutlineLabels(clone);
     materializeColumnRules(clone);
     unturnSvgs(clone);
+    await bakeFormulas(clone, scale);
     // html2canvas draws no CSS filter: a picture's colour mode and levels go into its pixels.
     await Promise.all(Array.from(clone.querySelectorAll<HTMLImageElement>('.image-node img'))
       .filter((img) => img.style.filter && img.style.filter !== 'none').map((img) => bakeFilter(img, img.style.filter)));

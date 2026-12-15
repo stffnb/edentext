@@ -60,6 +60,16 @@ fraction. `src/assets/fonts/STIXTwoMath-Regular.woff2` (OFL, the Fontsource lati
 the MATH table and the operators survive it) is bundled and wired in `global.css`;
 `editor.css` puts it first in the `math` font stack. Word uses Cambria Math for the same job.
 
+The global reset (`global.css`) leaves MathML's own padding alone (`math * { padding: revert }`):
+a matrix spaces its cells and a fraction its bar by padding, and without it `1 2` read as `12`.
+
+**As a picture** (`export/formulaPicture.ts`): the `<math>` copied into an SVG `foreignObject`
+with STIX Two Math as data (a picture loads nothing from outside), drawn to a canvas, which a
+`data:` SVG taints in no engine (probed in Chromium, Firefox, WebKit); scaled by a CSS transform,
+as WebKit draws a foreignObject's HTML 1:1 whatever the viewBox. Its box is the union of every
+part's (an inline `<math>`'s own box is only its line's in Firefox). The raster PDF and print lay
+it over the formula (html2canvas draws MathML blank in Chromium, as loose text elsewhere).
+
 ## ODF
 
 Export (`export/odt.ts`, sentinel `MTH` U+E012, pass `applyFormulas` right after `applyImages`):

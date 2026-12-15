@@ -1,6 +1,7 @@
 // The raster PDF draws what the page shows, in every engine (export/pdf.ts): the text at its
 // margin, the page border, emphasis marks, a section's column line and the watermark at its
-// angle. Firefox once copied the page's CSP into html2canvas's frame, which then refused the
+// angle, and formulas: html2canvas drew MathML blank (Chromium) or as loose text without bars
+// (Firefox, WebKit), so each is a picture the browser typeset (formulaPicture.ts). Firefox once copied the page's CSP into html2canvas's frame, which then refused the
 // stylesheet: no margins, no border, no marks. The page's JPEG is read back from the PDF bytes.
 import { zipSync, strToU8 } from 'fflate';
 import { settle } from '../browser.mjs';
@@ -12,6 +13,12 @@ const para = (inner, ppr = '') => `<w:p>${ppr ? `<w:pPr>${ppr}</w:pPr>` : ''}${i
 const page = '<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/>';
 const words = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. ';
 // A watermark turned 45° and half transparent, in the header as both word processors keep it.
+const M = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"';
+const mr = (t) => `<m:r><m:t>${t}</m:t></m:r>`;
+const frac = `<m:f><m:num>${mr('a+b')}</m:num><m:den>${mr('c')}</m:den></m:f>`;
+const root = `<m:rad><m:deg>${mr('3')}</m:deg><m:e><m:sSup><m:e>${mr('x')}</m:e><m:sup>${mr('2')}</m:sup></m:sSup></m:e></m:rad>`;
+const cell = (t) => `<m:e>${mr(t)}</m:e>`;
+const matrix = `<m:d><m:e><m:m><m:mr>${cell('1')}${cell('2')}</m:mr><m:mr>${cell('3')}${cell('4')}</m:mr></m:m></m:e></m:d>`;
 const mark = '<w:r><w:pict><v:shape id="PowerPlusWaterMarkObject1" type="#_x0000_t136" style="position:absolute;width:400pt;height:100pt;rotation:315;z-index:-1" fillcolor="#c00000" stroked="f"><v:fill opacity=".5"/><v:textpath style="font-family:&quot;Liberation Sans&quot;;font-size:1pt" string="DRAFT"/></v:shape></w:pict></w:r>';
 
 function rasterDocx() {
@@ -20,6 +27,8 @@ function rasterDocx() {
     para(run('Marked words here', '<w:em w:val="dot"/>')),
     para(run(words.repeat(5)), `<w:sectPr><w:type w:val="continuous"/>${page}<w:cols w:num="2" w:sep="1" w:space="708"/></w:sectPr>`),
     para(run('After the columns.')),
+    para(run('Formulas ') + `<m:oMath ${M}>${frac}</m:oMath>` + run(' and ') + `<m:oMath ${M}>${root}</m:oMath>`),
+    para(`<m:oMathPara ${M}><m:oMath>${matrix}</m:oMath></m:oMathPara>`),
     `<w:sectPr><w:headerReference w:type="default" r:id="h1"/><w:type w:val="continuous"/>${page}`
       + `<w:pgBorders w:offsetFrom="page">${['top', 'left', 'bottom', 'right'].map((k) => `<w:${k} w:val="single" w:sz="24" w:space="24" w:color="0000FF"/>`).join('')}</w:pgBorders></w:sectPr>`,
   ].join('');
@@ -99,7 +108,26 @@ export async function checkRasterPdf({ page: tab, check }) {
     for (let y = 0; y < img.height; y += 4) for (let x = 0; x < img.width; x += 4) if (red(at2(x, y))) reds.push([x, y]);
     const span = (i) => Math.max(...reds.map((p) => p[i])) - Math.min(...reds.map((p) => p[i]));
     const strength = reds.length ? Math.min(...reds.map(([x, y]) => at2(x, y)[1])) : 255;
-    return { size: `${img.width}x${img.height}`, outside, inside, dots, border: Math.round(border * 100), rule: Math.round(rule * 100),
+    // Each formula shows ink, a fraction its bar and a root its line: one row of ink across
+    // the fraction or the radicand.
+    const longest = (el) => {
+      const b = box(el.getBoundingClientRect());
+      const parts = el.tagName === 'mfrac' ? [el] : el.tagName === 'mroot' ? [el.firstElementChild] : [...el.children];
+      const w = { left: Math.min(...parts.map((p) => box(p.getBoundingClientRect()).left)), right: Math.max(...parts.map((p) => box(p.getBoundingClientRect()).right)) };
+      const dark = ([r, g, b]) => r < 160 && g < 160 && b < 160;
+      let most = 0;
+      for (let y = Math.round(b.top); y < b.bottom; y++) {
+        let run = 0;
+        for (let x = Math.round(b.left); x < b.right; x++) { run = dark(at2(x, y)) ? run + 1 : 0; most = Math.max(most, run); }
+      }
+      return Math.round((most / (w.right - w.left)) * 100);
+    };
+    const formulas = [...document.querySelectorAll('.tiptap-host .tiptap .formula')].map((f) => {
+      const b = box(f.getBoundingClientRect());
+      const bar = f.querySelector('mfrac, mroot, msqrt');
+      return { ink: count(Math.round(b.left), Math.round(b.right), Math.round(b.top), Math.round(b.bottom), ink), bar: bar ? longest(bar) : null };
+    });
+    return { size: `${img.width}x${img.height}`, formulas, outside, inside, dots, border: Math.round(border * 100), rule: Math.round(rule * 100),
       mark: reds.length ? Math.round((span(0) / span(1)) * 100) / 100 : 0, strength };
   });
   await tab.evaluate(() => { window.__pdfBytes = null; });
@@ -108,4 +136,6 @@ export async function checkRasterPdf({ page: tab, check }) {
   // Red over white at half strength keeps its green channel near 128 (#c00000), at a quarter near 191.
   check(got.rule > 60 && got.mark > 0.6 && got.mark < 1.6 && got.strength < 160,
     `the raster PDF draws the column line and the watermark at its angle and strength (${JSON.stringify(got)})`);
+  check(got.formulas.length === 3 && got.formulas.every((f) => f.ink > 40 && (f.bar === null || f.bar > 70)),
+    `the raster PDF draws each formula, its fraction bar and root line (${JSON.stringify(got.formulas)})`);
 }

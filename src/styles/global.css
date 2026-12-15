@@ -5,6 +5,13 @@
   margin: 0;
   padding: 0;
 }
+/* MathML spaces a matrix's cells and a fraction's bar by padding: the formula keeps its own,
+   or a matrix's columns touch (1 2 read as 12), and its picture (formulaPicture.ts) matches. */
+math * {
+  box-sizing: revert;
+  margin: revert;
+  padding: revert;
+}
 
 /* Liberation Serif — bundled so the editor renders the EXACT metrics of the
    font the exported .odt uses. odf-kit emits Liberation Serif as the document
