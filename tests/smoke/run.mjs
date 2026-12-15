@@ -464,22 +464,38 @@ try {
   await host.close();
 
   // The start screen (index.html, utils/splash.ts): never in an automated run's way; a
-  // visitor sees it from the first paint, clicks and types through it once the editor
-  // is up, and it leaves the page.
+  // visitor sees it for a second from the first paint, no input reaches the editor behind
+  // it, focused or not, and once it has left the page the editor takes clicks and keys.
   check(!(await page.$('#splash')), 'start screen: gone under automation');
   {
     const visit = await browser.newContext({ serviceWorkers: 'block' });
-    await visit.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }));
+    await visit.addInitScript(() => {
+      Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false });
+      new MutationObserver((_, mo) => {
+        if (window.__splashSeen && !document.getElementById('splash')) { window.__splashGone = performance.now(); mo.disconnect(); }
+        window.__splashSeen ||= !!document.getElementById('splash');
+      }).observe(document, { childList: true, subtree: true });
+    });
     const v = await visit.newPage();
     await v.goto(`http://localhost:${PORT}/`, { waitUntil: 'commit' });
     const painted = await v.waitForSelector('#splash', { state: 'visible', timeout: 15_000 }).then(() => true, () => false);
-    await v.waitForFunction(() => document.querySelector('.tiptap') && (document.getElementById('splash')?.classList.contains('ready') ?? true),
-      null, { timeout: 15_000 });
+    await v.waitForFunction(() => document.querySelector('.tiptap'), null, { timeout: 15_000 });
+    const initial = await v.evaluate(() => { document.querySelector('.tiptap').focus(); return document.querySelector('.tiptap').textContent; });
+    const box = await v.evaluate(() => { const r = document.querySelector('.tiptap').getBoundingClientRect(); return { x: r.x + 40, y: r.y + 20 }; });
+    await v.mouse.click(box.x, box.y);
+    await v.mouse.wheel(0, 400);
+    await v.keyboard.type('Held');
+    await v.keyboard.press(`${MOD}+a`);
+    await v.keyboard.press('Backspace');
+    const heldWhileUp = await v.evaluate((t) => !!document.getElementById('splash') && document.querySelector('.tiptap').textContent === t, initial);
+    const gone = await v.waitForSelector('#splash', { state: 'detached', timeout: 15_000 }).then(() => true, () => false);
+    const stood = await v.evaluate(() => window.__splashGone - performance.getEntriesByName('first-contentful-paint')[0]?.startTime);
+    const before = await v.evaluate(() => document.querySelector('.tiptap').textContent);
     await v.click('.tiptap');
     await v.keyboard.type('Through');
-    const typed = await v.evaluate(() => document.querySelector('.tiptap').textContent.includes('Through'));
-    const gone = await v.waitForSelector('#splash', { state: 'detached', timeout: 5_000 }).then(() => true, () => false);
-    check(painted && typed && gone, `start screen: shown, typed through, removed (${painted}, ${typed}, ${gone})`);
+    const typed = await v.evaluate((t) => document.querySelector('.tiptap').textContent.length > t.length && document.querySelector('.tiptap').textContent.includes('Through'), before);
+    check(painted && heldWhileUp && gone && stood >= 990 && typed,
+      `start screen: shown about a second, holds input back while up, typed into once gone (${painted}, ${heldWhileUp}, ${gone}, ${Math.round(stood)} ms, ${typed})`);
     // Embedded through embed.js in the host page above: the attribution case.
     await v.goto(`http://127.0.0.1:${PORT + 1}/`, { waitUntil: 'commit' });
     const framed = v.frameLocator('iframe').locator('#splash');
