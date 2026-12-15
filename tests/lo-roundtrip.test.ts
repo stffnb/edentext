@@ -15,7 +15,7 @@ import { getSchema } from '@tiptap/core';
 import { extensions } from '../src/lib/editor/extensions';
 import { rtfDocument } from '../src/lib/export/rtf';
 import { kitchenSinkDoc, kitchenSinkOptions, kitchenSinkSheet } from './kitchenSink';
-import { shownText, lostWords } from './shownText';
+import { shownText, lostWords, words } from './shownText';
 import { settledDoc } from '../src/lib/editor/extensions/trackChanges';
 
 type N = any;
@@ -1089,7 +1089,11 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     const sink = JSON.stringify(importOdt(new Uint8Array(readFileSync(`${RT}/rtfout/sink.odt`))).content);
     check('LO RTF: the kitchen sink opens with its headings', ['Zeichenformatierung', 'Alle Funktionen'].every((s) => sink.includes(s)));
     // Every word the sink shows comes back: fields by their text, boxes set apart.
-    const lost = lostWords(shownText(sinkDoc), strFromU8(unzipSync(new Uint8Array(readFileSync(`${RT}/rtfout/sink.odt`)))['content.xml']));
+    // A formula is a formula object there, not its LaTeX.
+    let latex = '';
+    sinkDoc.descendants((n) => { if (n.type.name === 'formula') latex += ` ${n.attrs.latex}`; return true; });
+    const lost = lostWords(shownText(sinkDoc), strFromU8(unzipSync(new Uint8Array(readFileSync(`${RT}/rtfout/sink.odt`)))['content.xml']))
+      .filter((w) => !words(latex).has(w));
     check('LO RTF: no word of the kitchen sink is lost', !lost.length, lost);
     // Its zones, sections, columns and comments: each section's header and footer, the first
     // page's own, a two-column section, every comment an annotation round its text.
@@ -1103,5 +1107,9 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     const comments = new Set<string>();
     sinkDoc.descendants((n) => { n.marks.forEach((m) => { if (m.type.name === 'comment') comments.add(String(m.attrs.id)); }); });
     check('LO RTF: every comment is an annotation with its range', (sinkXml.match(/<office:annotation-end /g) ?? []).length === comments.size, comments.size);
+    // What RTF has a form for stays that thing: a table in a cell, a formula, the notes' numbering.
+    check('LO RTF: a table in a cell stays a nested table', /<table:table-cell[^>]*>(?:(?!<\/table:table-cell>)[\s\S])*<table:table /.test(sinkXml));
+    check('LO RTF: each formula is a formula object', Object.keys(sinkFiles).filter((f) => /^Object \d+\/content\.xml$/.test(f)).length >= 2
+      && !/\\frac|\\sqrt/.test(sinkXml), Object.keys(sinkFiles).filter((f) => f.startsWith('Object')));
   });
 });

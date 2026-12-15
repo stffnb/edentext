@@ -639,7 +639,15 @@ class RtfWriter {
 
   // ---- tables --------------------------------------------------------------
 
-  table(table: PMNode, textWidth: number): string {
+  // A cell's paragraphs, with the `\par` between them; a nested table (ending ROW_END) closes
+  // its own last paragraph, and a cell never ends on one, as RTF readers expect.
+  private cellBody(parts: string[], extra: string, end: string): string {
+    if (!parts.length || parts[parts.length - 1].endsWith(ROW_END)) parts = [...parts, `\\pard\\plain${extra} `];
+    return parts.map((q, i) => q.endsWith(ROW_END) ? `${q.slice(0, -1)}\n` : `${q}${i < parts.length - 1 ? '\\par\n' : ''}`).join('') + end;
+  }
+
+  /** A table at nesting `depth` (1 the body's): a nested one is `\itap`, `\nestcell`, `\nestrow`. */
+  table(table: PMNode, textWidth: number, depth = 1): string {
     const first = table.firstChild;
     const weights: number[] = [];
     first?.forEach((c) => {
@@ -660,6 +668,8 @@ class RtfWriter {
     const carry: { rows: number; span: number }[] = [];
     let out = '';
     const header = headerRowCount(table.attrs.repeatHeader, table.childCount);
+    const inCell = depth > 1 ? `\\intbl\\itap${depth}` : '\\intbl';
+    const cellEnd = depth > 1 ? '\\nestcell' : '\\cell';
     table.forEach((row, _o, r) => {
       let defs = `\\trowd${pad}\\trleft0${r < header ? "\\trhdr" : ""}`;
       let cells = '';
@@ -674,7 +684,7 @@ class RtfWriter {
           below.rows--;
           span = below.span;
           defs += `\\clvmrg${props}\\cellx${edges[Math.min(edges.length, col + span) - 1]}`;
-          cells += '\\pard\\intbl\\plain \\cell ';
+          cells += `\\pard\\plain${inCell} ${cellEnd} `;
           col += span;
           continue;
         }
@@ -693,16 +703,22 @@ class RtfWriter {
         const va = ({ middle: '\\clvertalc', bottom: '\\clvertalb' } as Record<string, string>)[cell.attrs.verticalAlign as string];
         if (va) own += va;
         defs += `${own}\\cellx${edges[Math.min(edges.length, col + span) - 1]}`;
-        const paras = this.blocks(cell.content, cell.type.name === 'tableHeader' ? '\\intbl\\b' : '\\intbl');
-        cells += `${(paras.length ? paras : ['\\pard\\intbl\\plain ']).join('\\par\n')}\\cell\n`;
+        const from = col ? edges[col - 1] : 0;
+        const outer = this.cellWidth;
+        this.cellWidth = Math.max(0, edges[Math.min(edges.length, col + span) - 1] - from - pl - pr);
+        const paras = this.blocks(cell.content, cell.type.name === 'tableHeader' ? `${inCell}\\b` : inCell);
+        this.cellWidth = outer;
+        cells += this.cellBody(paras, inCell, `${cellEnd}\n`);
         col += span;
       }
-      out += `${defs}\n${cells}\\row\n`;
+      out += depth > 1 ? `${cells}{\\*\\nesttableprops ${defs}\\nestrow}{\\nonesttables\\par}\n` : `${defs}\n${cells}\\row\n`;
     });
-    return `${out}\\pard\\plain`;
+    return depth > 1 ? out : `${out}\\pard\\plain`;
   }
 
   textWidth = twips(17);
+  // The width inside the cell being written, for a table nested in it.
+  private cellWidth = 0;
 
   /** Each block as its paragraphs (without the closing `\par`); a table as itself. */
   blocks(content: PMNode['content'], cell = ''): string[] {
@@ -712,9 +728,9 @@ class RtfWriter {
       if (node.isTextblock) out.push(this.paragraph(node, '', cell));
       else if (isList(node)) out.push(...this.listItems(node, this.listDef(node), 0, cell));
       else if (name === 'table') {
-        // RTF nests tables with \itap; a table inside a cell goes out as its cells' text.
-        if (cell) node.forEach((row) => out.push(`\\pard\\plain${cell} ${row.content.content.map((c) => rtfText(c.textBetween(0, c.content.size, ' ', leafShown))).join('\\tab ')}`));
-        else out.push(`${this.table(node, this.textWidth)}${ROW_END}`);
+        // A table in a cell nests one level deeper (`\itap`), at the cell's width.
+        const depth = cell ? Number(/\\itap(\d+)/.exec(cell)?.[1] ?? 1) + 1 : 1;
+        out.push(`${this.table(node, cell ? this.cellWidth : this.textWidth, depth)}${ROW_END}`);
       } else if (name === 'noteSection' || name === 'note') return;
       else if (name === 'tableOfContents') {
         const toc = node.attrs as { title?: string; entries?: { text: string; level: number; page: number }[] | null };
