@@ -19,7 +19,7 @@ Another web application can show EdenText in an iframe and keep the document its
 - **Attribution.** The status bar shows `PoweredBy.svelte`, a link to the homepage;
   [`NOTICE.md`](../../NOTICE.md) makes keeping it and the chrome's logo an AGPL §7(b)
   condition. Only a build with `VITE_EDENTEXT_ATTRIBUTION=off` (commercial license) drops
-  both (`whiteLabel`; the island's save menu gains About instead). No runtime switch.
+  both (`whiteLabel`; the island's save menu gains About instead) and the start screen. No runtime switch.
 
 ## Protocol (`src/lib/embed/bridge.ts`)
 

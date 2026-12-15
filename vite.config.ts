@@ -59,6 +59,28 @@ function localeChunks(): Plugin {
   };
 }
 
+// The EdenText start screen (index.html, between the splash markers) goes from a build
+// with VITE_EDENTEXT_ATTRIBUTION=off: such a host shows its own loading state, and the
+// page background already has the theme's colour from the first paint.
+function splashScreen(): Plugin {
+  let off = false;
+  return {
+    name: 'splash-screen',
+    configResolved(config) {
+      off = config.env.VITE_EDENTEXT_ATTRIBUTION === 'off';
+    },
+    transformIndexHtml: {
+      order: 'pre',
+      handler(html) {
+        if (!off) return html;
+        const out = html.replace(/\/\*splash\*\/[\s\S]*?\/\*\/splash\*\/|<!--splash-->[\s\S]*?<!--\/splash-->/g, '');
+        if (out.includes('id="splash"') || out.includes('#splash {')) throw new Error('index.html: the splash markers moved');
+        return out;
+      },
+    },
+  };
+}
+
 // A Content-Security-Policy for the built page, the web app's and the desktop app's alike.
 // Scripts come from the app itself (inline ones by hash) and wasm compiles; a document,
 // a paste or a model's answer cannot run code. connect-src stays open for the AI endpoint
@@ -111,7 +133,7 @@ export default defineConfig({
   // Relative asset URLs, so the same build works at the domain root and under a
   // subpath (GitHub Pages project site). sw.js and the manifest are relative too.
   base: './',
-  plugins: [svelte(), goatcounter(), localeChunks(), contentSecurityPolicy(), html2canvasNegativeZ()],
+  plugins: [svelte(), splashScreen(), goatcounter(), localeChunks(), contentSecurityPolicy(), html2canvasNegativeZ()],
   // The browsers the bundle promises to parse in; the CI browser matrix runs the
   // engines behind them (docs/headless-testing.md).
   build: { target: 'baseline-widely-available' },

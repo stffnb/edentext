@@ -61,6 +61,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   import { pageSetup } from './pageSetupScope.svelte';
   import { reading } from '../collab/reading.svelte';
   import { saveDocument, loadDocument, markDocumentLoaded, docWithoutDefaults } from '../storage/autosave';
+  import { dismissSplash } from '../utils/splash';
   import { IDB_SRC } from '../storage/imageStore';
   import { applyMarginVars, cmToPx, PX_PER_CM, DEFAULT_MARGINS, type PageMargins } from '../storage/pageMargins';
   import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
@@ -1869,7 +1870,8 @@ import type { PageVAlign } from '../storage/pageVAlign';
     requestAnimationFrame(recomputeScaledSize);
     // Two frames in: the first pagination pass has run and painted. A document that
     // hangs or throws on the way here leaves the boot flag set and is skipped next load.
-    requestAnimationFrame(() => requestAnimationFrame(markDocumentLoaded));
+    // The start screen (utils/splash.ts) gives way at the same moment.
+    requestAnimationFrame(() => requestAnimationFrame(() => { markDocumentLoaded(); dismissSplash(); }));
   });
 
   function onEditorScroll(pane: number) {

@@ -34,6 +34,14 @@
           : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
       } catch {}
       document.documentElement.classList.add('js');
+      // The start screen stays out of automated runs (no test waits for it or sees it), and
+      // gives way to an error before the editor is up instead of hiding it.
+      if (navigator.webdriver) document.documentElement.classList.add('no-splash');
+      {
+        const drop = () => document.getElementById('splash')?.classList.add('ready', 'gone');
+        addEventListener('error', (e) => e.error && drop());
+        addEventListener('unhandledrejection', drop);
+      }
       // The picked language's catalog loads beside the app's module, not after it; the
       // build fills in the files (vite.config.ts), the choice follows appLanguage.ts.
       try {
@@ -61,9 +69,59 @@
       html[data-theme='dark'] { background: #2f2f31; }
       html[data-theme='allBlack'] { background: #0d1117; }
       html.js #static-intro { display: none; }
+      /*splash*/
+      /* The start screen until the editor has painted (src/lib/utils/splash.ts). Colours:
+         the theme's background, the brand slate and clay of public/EdenText.png. */
+      #splash {
+        position: fixed; inset: 0; z-index: 2147483647;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+        background: #e6e9eb; transition: opacity 0.2s ease-out;
+      }
+      html[data-theme='dark'] #splash { background: #2f2f31; }
+      html[data-theme='allBlack'] #splash { background: #0d1117; }
+      #splash svg { width: 72px; height: 72px; }
+      #splash p {
+        margin: 0; font: 700 34px/1 Georgia, 'Liberation Serif', 'Times New Roman', serif;
+        letter-spacing: 0.01em; color: #4c6c8a;
+      }
+      #splash b { font-weight: inherit; color: #c4643f; }
+      html:is([data-theme='dark'], [data-theme='allBlack']) #splash p { color: #9bb6d0; }
+      html:is([data-theme='dark'], [data-theme='allBlack']) #splash b { color: #eea583; }
+      #splash.ready { pointer-events: none; }
+      #splash.gone { opacity: 0; }
+      html.no-splash #splash { display: none; }
+      @media (prefers-reduced-motion: reduce) { #splash { transition: none; } }
+      @media print { #splash { display: none; } }
+      /*/splash*/
     </style>
   </head>
   <body>
+    <!--splash-->
+    <div id="splash" aria-hidden="true">
+      <svg viewBox="1.4 2.9 58.1 58.1">
+        <defs>
+          <linearGradient id="splash-cl" x2="0" y2="1"><stop offset="0" stop-color="#eea583"/><stop offset="1" stop-color="#dc7d57"/></linearGradient>
+          <linearGradient id="splash-cd" x2="0" y2="1"><stop offset="0" stop-color="#c4643f"/><stop offset="1" stop-color="#9f4b2c"/></linearGradient>
+          <linearGradient id="splash-sl" x2="0" y2="1"><stop offset="0" stop-color="#80a2c3"/><stop offset="1" stop-color="#5b7fa3"/></linearGradient>
+          <linearGradient id="splash-sd" x2="0" y2="1"><stop offset="0" stop-color="#48667f"/><stop offset="1" stop-color="#2f475e"/></linearGradient>
+        </defs>
+        <path fill="#4c6c8a" d="M34.2,59 C32.1,44 31.95,27 32.8,15 L30.4,15 C28.85,27 28.5,44 29.8,59 A2.2,2.2 0 0 0 34.2,59 Z"/>
+        <g transform="translate(-0.13,0) rotate(4 31 26)">
+          <path fill="url(#splash-cl)" d="M31,26 C24,14 12,11 4,18 Q18,20 31,26 Z"/>
+          <path fill="url(#splash-cd)" d="M4,18 C11,29 23,31 31,26 Q18,20 4,18 Z"/>
+        </g>
+        <g transform="translate(-0.18,0) rotate(-4 31 42)">
+          <path fill="url(#splash-sl)" d="M31,42 C38,30 50,27 58,34 Q44,36 31,42 Z"/>
+          <path fill="url(#splash-sd)" d="M58,34 C51,45 39,47 31,42 Q44,36 58,34 Z"/>
+        </g>
+        <g transform="translate(0.6,0)">
+          <path fill="url(#splash-cl)" d="M31,15 C27.5,12 28,7 31,3.5 Z"/>
+          <path fill="url(#splash-cd)" d="M31,15 C34.5,12 34,7 31,3.5 Z"/>
+        </g>
+      </svg>
+      <p dir="ltr">Eden<b>Text</b></p>
+    </div>
+    <!--/splash-->
     <div id="app">
       <!-- Static copy for crawlers and noscript; removed in main.ts before the app mounts. -->
       <div id="static-intro">
