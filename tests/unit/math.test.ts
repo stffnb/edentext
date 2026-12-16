@@ -197,6 +197,7 @@ describe('MathML', () => {
     expect(lo('<mrow><mi>ln</mi><mrow><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo></mrow></mrow>', 'ln(x)')).toBe('\\ln (x)');
     expect(lo('<mrow><mi>f</mi><mrow><mo fence="true" stretchy="true">(</mo><mi>x</mi><mo fence="true" stretchy="true">)</mo></mrow></mrow>', 'f left(x right)')).toBe('f\\left(x\\right)');
     expect(lo('<mrow><mo stretchy="false">〈</mo><mi>a</mi><mo stretchy="false">〉</mo></mrow>', 'langle a rangle')).toBe('⟨a⟩');
+    expect(lo('<mrow><mo stretchy="false">(</mo><mtable><mtr><mtd><mi>a</mi></mtd><mtd><mi>b</mi></mtd></mtr></mtable><mo stretchy="false">)</mo></mrow>', '( matrix{a # b} )')).toBe('(\\begin{matrix}a & b\\end{matrix})');
   });
 
   it('sets an object\'s letters, numbers and text in its fonts, the signs in the math font', () => {

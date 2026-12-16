@@ -415,7 +415,8 @@ function fence(xs: MathNode[]): MathNode {
     if (open === '(' && close === ')' && inner.rows.length === 2 && inner.rows.every((r) => r.length === 1)) {
       return { k: 'fence', open, close, x: { k: 'frac', num: inner.rows[0][0], den: inner.rows[1][0], noBar: true } };
     }
-    return { ...inner, open, close };
+    // A plain pair LibreOffice wrote (`( matrix{…} )`) stays plain beside the table, as it draws it.
+    if (!fixed.has(xs[0]) && !fixed.has(xs[xs.length - 1])) return { ...inner, open, close };
   }
   if (open && close && !fixed.has(xs[0]) && !fixed.has(xs[xs.length - 1])) return { k: 'fence', open, close, x: inner };
   return row(xs);
