@@ -7,7 +7,7 @@ import { buildOdt } from '../src/lib/export/odt';
 import { importOdt } from '../src/lib/import/odt';
 import { buildDocx } from '../src/lib/export/docx';
 import { importDocx } from '../src/lib/import/docx';
-import { normalize, leftoverSentinels, firstDiff, smallestStrut, stripFontHoist, stripBoxGrowth, stripBreakSpace, odtEffectFallback, effectRuns, stripPlainCellFormat, stripShapeGrowth } from './normalize';
+import { normalize, leftoverSentinels, doubleDrawingIds, firstDiff, smallestStrut, stripFontHoist, stripBoxGrowth, stripBreakSpace, odtEffectFallback, effectRuns, stripPlainCellFormat, stripShapeGrowth } from './normalize';
 import { mulberry32 } from './fuzzDoc';
 import { genCase, exportArgs, expectedOptions, declaredEmpty, unhidden, importedOptions, diffLoose, omit, DOCX_LOSSY, docWideOddEven, ownSize,
   odtLinks, relink, odtOpeners, pageOpeners, docxOpenerStarts, openerStarts } from './fuzzOptions';
@@ -70,6 +70,7 @@ describe('fuzz round-trip: editor → buildOdt → importOdt', () => {
       const viaOdt = importOdt(await buildOdt(doc, ...exportArgs(opts))).content;
       const docx = await buildDocx(doc, ...exportArgs(opts));
       expect.soft(leftoverSentinels(docx), `seed ${seed}: DOCX sentinels`).toEqual([]);
+      expect.soft(doubleDrawingIds(docx), `seed ${seed}: DOCX drawing ids`).toEqual([]);
       const res = importDocx(docx);
       const styleBreaks = (name: string) => resolveStyle(opts.styles, name).para.pageBreakBefore === true;
       // where the two start a section's page is held against each format's own rule

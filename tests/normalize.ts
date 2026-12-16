@@ -368,6 +368,19 @@ export function effectRuns(node: any): [string, string][] {
 // The export passes carry what odf-kit and the docx library cannot write through
 // private-use sentinels (U+E000–U+E0FF); one left in any written part is a pass that
 // missed its node's container. Symbol-font glyphs sit at U+F0xx and stay allowed.
+// A DOCX drawing id (wp:docPr) given twice across the package's parts.
+export function doubleDrawingIds(bytes: Uint8Array): string[] {
+  const seen = new Set<string>(), out: string[] = [];
+  for (const [path, data] of Object.entries(unzipSync(bytes))) {
+    if (!/^word\/[^/]*\.xml$/.test(path)) continue;
+    for (const m of strFromU8(data).matchAll(/<wp:docPr\b[^>]*?\sid="(\d+)"/g)) {
+      if (seen.has(m[1])) out.push(`${path}: ${m[1]}`);
+      seen.add(m[1]);
+    }
+  }
+  return out;
+}
+
 export function leftoverSentinels(bytes: Uint8Array): string[] {
   const out: string[] = [];
   for (const [path, data] of Object.entries(unzipSync(bytes))) {

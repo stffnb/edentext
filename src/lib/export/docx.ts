@@ -3509,7 +3509,7 @@ function arabicIndicLevels(xml: string): string {
 const PBDR_ORDER = ['w:top', 'w:left', 'w:bottom', 'w:right', 'w:between', 'w:bar'];
 function patchPackedXml(bytes: Uint8Array): Uint8Array {
   const files = unzipSync(bytes);
-  let changed = false;
+  let changed = uniqueDocPrIds(files);
   for (const [path, data] of Object.entries(files)) {
     if (!/^word\/.*\.xml$/.test(path)) continue;
     const xml = strFromU8(data);
@@ -3527,6 +3527,23 @@ function patchPackedXml(bytes: Uint8Array): Uint8Array {
   const out: Record<string, [Uint8Array, { level: 6 }]> = {};
   for (const [path, data] of Object.entries(files)) out[path] = [data, { level: 6 }];
   return zipSync(out);
+}
+
+// A drawing's wp:docPr id is unique across the document's parts (Word reports the file
+// damaged otherwise); the passes number boxes, their pictures and the package's own apart,
+// so where two meet every drawing is numbered anew, in part order.
+function uniqueDocPrIds(files: Record<string, Uint8Array>): boolean {
+  const docPr = /(<wp:docPr\b[^>]*?\sid=")(\d+)(")/g;
+  const parts = Object.keys(files).filter((p) => /^word\/[^/]*\.xml$/.test(p)).sort();
+  const texts = new Map(parts.map((p) => [p, strFromU8(files[p])]));
+  const ids = [...texts.values()].flatMap((xml) => [...xml.matchAll(docPr)].map((m) => m[2]));
+  if (new Set(ids).size === ids.length) return false;
+  let next = 1;
+  for (const [path, xml] of texts) {
+    if (!xml.includes('<wp:docPr')) continue;
+    files[path] = strToU8(xml.replace(docPr, (_m, a: string, _id: string, b: string) => `${a}${next++}${b}`));
+  }
+  return true;
 }
 
 // Post-pack pass: compatibility options and carried settings (storage/docxCompat.ts), which

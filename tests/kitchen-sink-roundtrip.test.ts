@@ -5,7 +5,7 @@ import { buildOdt } from '../src/lib/export/odt';
 import { importOdt } from '../src/lib/import/odt';
 import { buildDocx } from '../src/lib/export/docx';
 import { importDocx } from '../src/lib/import/docx';
-import { normalize, leftoverSentinels, firstDiff, stripFontHoist, stripBoxGrowth, odtEffectFallback } from './normalize';
+import { normalize, leftoverSentinels, doubleDrawingIds, firstDiff, stripFontHoist, stripBoxGrowth, odtEffectFallback } from './normalize';
 import { kitchenSinkDoc, kitchenSinkSheet, kitchenSinkOptions } from './kitchenSink';
 
 type N = any;
@@ -80,6 +80,7 @@ describe.each([['ODT', buildOdt, importOdt], ['DOCX', buildDocx, importDocx]] as
       const doc = kitchenSinkDoc() as N;
       const bytes = await (build as N)(doc, ...args);
       expect(leftoverSentinels(bytes)).toEqual([]);
+      expect(doubleDrawingIds(bytes)).toEqual([]);
       const res = read(bytes) as N;
       expect(res.warnings ?? []).toEqual([]);
       expect(firstDiff(_name === 'ODT' ? odtEffectFallback(clean(doc, _name)) : clean(doc), clean(res.content, _name))).toBeNull();
@@ -105,7 +106,7 @@ describe.each([['ODT', buildOdt, importOdt], ['DOCX', buildDocx, importDocx]] as
         const zone = where === 'header' ? { type: 'doc', content: inner } : null;
         const doc = { type: 'doc', content: [...(zone ? [] : inner), { ...p('after'), attrs: { indent: 1.27 } }, ...(note ? [nestNotes] : [])] };
         const bytes = await (build as N)(doc, args[0], 'portrait', zone ? { header: zone, footer: null } : undefined);
-        bad.push(...leftoverSentinels(bytes).map((e) => `${chain} ${where}: ${e}`));
+        bad.push(...[...leftoverSentinels(bytes), ...doubleDrawingIds(bytes)].map((e) => `${chain} ${where}: ${e}`));
         const res = read(bytes) as N;
         const diff = firstDiff(clean(zone ?? doc, _name), clean(zone ? res.header : res.content, _name));
         if (diff) bad.push(`${chain} ${where}: ${diff}`);
