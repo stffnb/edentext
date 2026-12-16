@@ -6059,7 +6059,8 @@ function applyFormulas(odtBytes: Uint8Array, formulas: FormulaExport[]): Uint8Ar
 
   for (const [i, f] of formulas.entries()) {
     files[`Formula${i + 1}/content.xml`] = strToU8(formulaObjectXml(f));
-    if (f.fonts) files[`Formula${i + 1}/settings.xml`] = strToU8(formulaSettingsXml(f.fonts));
+    // Always: without its GreekCharStyle LibreOffice sets small Greek upright, ours italic.
+    files[`Formula${i + 1}/settings.xml`] = strToU8(formulaSettingsXml(f.fonts ?? {}));
   }
 
   const manifestBytes = files['META-INF/manifest.xml'];
@@ -6068,7 +6069,7 @@ function applyFormulas(odtBytes: Uint8Array, formulas: FormulaExport[]): Uint8Ar
       .map((f, i) =>
         `<manifest:file-entry manifest:full-path="Formula${i + 1}/" manifest:media-type="application/vnd.oasis.opendocument.formula"/>` +
         `<manifest:file-entry manifest:full-path="Formula${i + 1}/content.xml" manifest:media-type="text/xml"/>` +
-        (f.fonts ? `<manifest:file-entry manifest:full-path="Formula${i + 1}/settings.xml" manifest:media-type="text/xml"/>` : ''))
+        `<manifest:file-entry manifest:full-path="Formula${i + 1}/settings.xml" manifest:media-type="text/xml"/>`)
       .join('');
     files['META-INF/manifest.xml'] = strToU8(
       strFromU8(manifestBytes).replace('</manifest:manifest>', `${entries}</manifest:manifest>`));

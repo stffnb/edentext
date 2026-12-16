@@ -9,6 +9,8 @@ export type FontKey = 'variables' | 'functions' | 'numbers' | 'text';
  *  and its "scale all brackets" (Format ▸ Spacing ▸ Brackets). */
 export type FormulaFonts = Partial<Record<FontKey, string>> & {
   size?: number; italic?: Partial<Record<FontKey, boolean>>; bold?: Partial<Record<FontKey, boolean>>; scaleAll?: boolean;
+  /** GreekCharStyle where not LibreOffice's 2 (small letters italic): 0 upright, 1 italic. */
+  greek?: 0 | 1;
 };
 export const FORMULA_FONT_KEYS = ['variables', 'functions', 'numbers', 'text'] as const;
 const CONFIG: Record<FontKey, string> = { variables: 'Variables', functions: 'Functions', numbers: 'Numbers', text: 'Text' };
@@ -34,6 +36,9 @@ export function readFormulaFonts(settings: Document | null): FormulaFonts | null
   const size = parseFloat(item('BaseFontHeight') ?? '');
   if (size > 0 && size !== DEFAULT_SIZE) out.size = size;
   if (item('IsScaleAllBrackets') === 'true') out.scaleAll = true;
+  // Without the item LibreOffice sets Greek upright (its own default, 0; probed in a guide).
+  const greek = item('GreekCharStyle') ?? '0';
+  if (greek === '0' || greek === '1') out.greek = +greek as 0 | 1;
   return formulaFonts(out);
 }
 
@@ -61,6 +66,7 @@ export function formulaFonts(v: unknown): FormulaFonts | null {
   if (italic) out.italic = italic;
   if (bold) out.bold = bold;
   if (o.scaleAll === true) out.scaleAll = true;
+  if (o.greek === 0 || o.greek === 1) out.greek = o.greek;
   return Object.keys(out).length ? out : null;
 }
 
@@ -73,7 +79,8 @@ export function formulaSettingsXml(fonts: FormulaFonts): string {
     + (fonts.italic?.[k] != null ? item(`Font${CONFIG[k]}IsItalic`, 'boolean', String(fonts.italic[k])) : '')
     + (fonts.bold?.[k] != null ? item(`Font${CONFIG[k]}IsBold`, 'boolean', String(fonts.bold[k])) : '')).join('')
     + (fonts.size ? item('BaseFontHeight', 'short', String(Math.round(fonts.size))) : '')
-    + (fonts.scaleAll ? item('IsScaleAllBrackets', 'boolean', 'true') : '');
+    + (fonts.scaleAll ? item('IsScaleAllBrackets', 'boolean', 'true') : '')
+    + item('GreekCharStyle', 'short', String(fonts.greek ?? 2));
   return '<?xml version="1.0" encoding="UTF-8"?><office:document-settings xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"'
     + ' xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0" office:version="1.3"><office:settings>'
     + `<config:config-item-set config:name="ooo:configuration-settings">${items}</config:config-item-set></office:settings></office:document-settings>`;
@@ -98,7 +105,9 @@ export function applyFormulaFonts(root: Element, fonts: FormulaFonts | null): vo
   }
   const stack = (name: string) => `${cssFontFamily(name)}, 'STIX Two Math', math`;
   for (const el of Array.from(root.querySelectorAll('mi, mn, mtext'))) {
-    const s = el.textContent ?? '';
+    // A several-letter italic name is set in math italic letters; a text face takes it plain.
+    const italicName = el.getAttribute('mathvariant') === 'italic';
+    const s = italicName ? (el.textContent ?? '').normalize('NFKC') : el.textContent ?? '';
     // Mathematical letters (\mathbb, \mathit's) and Greek keep the math font; text is text.
     if (el.localName === 'mtext' ? /[\u{1D400}-\u{1D7FF}]/u.test(s) : !/^[\p{Script=Latin}\d\s.,'’-]+$/u.test(s)) continue;
     const variant = el.getAttribute('mathvariant');
@@ -106,6 +115,7 @@ export function applyFormulaFonts(root: Element, fonts: FormulaFonts | null): vo
       : variant === 'normal' ? (el.parentElement?.querySelector(':scope > mo')?.textContent === '⁡' ? 'functions' : 'text') : 'variables';
     const name = fonts[key], italic = fonts.italic?.[key], bold = fonts.bold?.[key];
     if (!name && italic == null && !bold) continue;
+    if (italicName && (name || italic != null)) el.textContent = s;
     if (name) setStyle(el, 'font-family', stack(name));
     if (bold) setStyle(el, 'font-weight', 'bold');
     // A variable is italic unless switched off: in a text face (or upright) by font-style alone.

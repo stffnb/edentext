@@ -274,6 +274,7 @@ const SCHEMA: Record<string, Entry> = {
   'formula.wrapDist': same('formula.width'),
   'formula.displayStyle': na('the size an imported file draws a formula at'),
   'formula.spacing': na('the spacing the application of an imported file draws a formula with'),
+  'formula.fonts': na('the fonts, base size and switches an imported formula object names'),
   'formula.display': same('formula'),
   columns: check(['set_columns', { from: 1, count: 2 }], attr('columns', 'count', 2)),
   'columns.count': same('columns'),

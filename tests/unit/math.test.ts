@@ -176,6 +176,14 @@ describe('MathML', () => {
     expect(lo(hat, 'widehat ab')).toBe('\\widehat{\\mathit{ab}}');
     expect(lo(hat, 'hat ab')).toBe('\\hat{\\mathit{ab}}');
     expect(lo('<mrow><mo>Γ</mo><mo>Γ</mo></mrow>', '%iGAMMA %GAMMA')).toBe('\\varGamma \\Gamma ');
+    // Older files: math:-prefixed attributes, a private-use glyph for a Greek name, a gap as an
+    // empty <mi/>; the object's Greek style (0: upright) unless the name says italic.
+    const old = (body: string, sm: string) => astToLatex(parseMathml(parseXml('<math:math xmlns:math="http://www.w3.org/1998/Math/MathML"><math:semantics>'
+      + `${body}<math:annotation math:encoding="StarMath 5.0">${sm}</math:annotation></math:semantics></math:math>`), 12, 0).ast);
+    expect(old('<math:mrow><math:mo math:stretchy="false">\uE0C8</math:mo><math:mi/><math:mo>α</math:mo></math:mrow>', '%sigma ~ %ialpha')).toBe('\\text{σ}\\;\\;\\alpha ');
+    expect(lo('<mrow><mi>a</mi><mi/><mi>b</mi></mrow>', 'a ` b')).toBe('a\\;b');
+    // An italic name is drawn in math italic letters: the engines ignore mathvariant="italic".
+    expect(astToMathml(parseLatex('\\mathit{pdf}'))).toContain('𝑝𝑑𝑓');
     expect(lo('<mfenced><mrow><mtable><mtr><mtd><mn>100</mn></mtd></mtr></mtable></mrow></mfenced>', 'left( binom 100 7 right)')).toBe('\\binom{100}{7}');
     const two = '<mtable><mtr><mtd><mi>a</mi></mtd></mtr><mtr><mtd><mi>b</mi></mtd></mtr></mtable>';
     expect(lo(two, 'binom a b')).toBe('\\genfrac{}{}{0pt}{}{a}{b}');
@@ -215,11 +223,12 @@ describe('MathML', () => {
     const item = (n: string, t: string, v: string) => `<config:config-item config:name="${n}" config:type="${t}">${v}</config:config-item>`;
     const fonts = readFormulaFonts(settings(item('BaseFontHeight', 'short', '11') + item('FontVariablesIsItalic', 'boolean', 'false')
       + item('FontNumbersIsBold', 'boolean', 'true') + item('FontTextIsItalic', 'boolean', 'false') + item('FontNameText', 'string', 'Liberation Serif')))!;
-    expect(fonts).toEqual({ size: 11, italic: { variables: false }, bold: { numbers: true } });
+    expect(fonts).toEqual({ size: 11, italic: { variables: false }, bold: { numbers: true }, greek: 0 });
+    expect(readFormulaFonts(settings(item('GreekCharStyle', 'short', '2')))).toBeNull();
     expect(readFormulaFonts(parseXml(formulaSettingsXml(fonts)).ownerDocument)).toEqual(fonts);
     // "Scale all brackets" goes back as it came, and stretches a plain pair on screen only.
     const scaled = readFormulaFonts(settings(item('IsScaleAllBrackets', 'boolean', 'true')))!;
-    expect(readFormulaFonts(parseXml(formulaSettingsXml(scaled)).ownerDocument)).toEqual({ scaleAll: true });
+    expect(readFormulaFonts(parseXml(formulaSettingsXml(scaled)).ownerDocument)).toEqual({ scaleAll: true, greek: 0 });
     const pair = (src: string, file?: string) => parseXml(mathmlDocument(parseLatex(src), false, file, undefined, null, null, scaled));
     expect(Array.from(pair('x(\\frac{a}{b}[c])').querySelectorAll('mo'), (m) => m.getAttribute('stretchy'))).toEqual(['true', 'true', 'true', 'true']);
     expect(pair('x(\\frac{a}{b}[c]', 'x').querySelectorAll('mo[stretchy="true"]')).toHaveLength(0);
@@ -230,7 +239,7 @@ describe('MathML', () => {
     expect(astToLatex(parseMathml(big, 11).ast)).toBe('b{\\mathsize{16pt} a}{\\large c}');
     expect(astToStarMath(parseLatex('{\\mathsize{16pt} a}{\\large c}'), 11)).toBe('size 16 {a} size 13.2 {c}');
     expect(mathmlDocument(parseLatex('{\\mathsize{16pt} a}'), false, undefined, undefined, null, null, { base: 11 })).toContain('mathsize="145.45%"');
-    expect(readFormulaFonts(settings(item('BaseFontHeight', 'short', '12') + item('FontVariablesIsItalic', 'boolean', 'true')))).toBeNull();
+    expect(readFormulaFonts(settings(item('BaseFontHeight', 'short', '12') + item('FontVariablesIsItalic', 'boolean', 'true') + item('GreekCharStyle', 'short', '2')))).toBeNull();
     const drawn = document.createElement('span');
     drawn.innerHTML = mathmlDocument(parseLatex('x+2'), false);
     applyFormulaFonts(drawn, fonts);

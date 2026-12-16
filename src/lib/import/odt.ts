@@ -994,7 +994,7 @@ function convertFormulaFrame(frame: Element, ctx: Ctx): Node | null {
   const mathEl = inline ?? loadFormulaObject(obj.getAttributeNS(NS.xlink, 'href'), ctx);
   if (!mathEl) return null;
   const fonts = inline ? null : readFormulaFonts(loadObjectDoc(objectFile(obj.getAttributeNS(NS.xlink, 'href'), 'settings.xml'), ctx));
-  const got = parseMathml(mathEl, fonts?.size);
+  const got = parseMathml(mathEl, fonts?.size, fonts?.greek);
   const latex = got.latex ?? astToLatex(got.ast);
   if (!latex.trim()) return null;
   const gp = ctx.resolver.frameGraphicProps(frame.getAttributeNS(NS.draw, 'style-name'));

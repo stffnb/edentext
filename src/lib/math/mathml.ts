@@ -49,6 +49,10 @@ let baseSize = 12;
 let scaleAll = false;
 export interface FormulaObject { base?: number; scaleAll?: boolean }
 const LO_GAP = '<mspace width="0.1em"/>';
+// Beside quoted text LibreOffice leaves ~0.22em (its PDF: 2.0 and 2.9pt round "for" at 11pt).
+const TEXT_GAP = '<mspace width="0.22em"/>';
+// Text: an upright word of two letters or more that names no function (a lone letter is a symbol).
+const isText = (n: MathNode | undefined): boolean => n?.k === 'txt' && n.kind === 'f' && !isFunc(n) && /\p{L}.*\p{L}/u.test(n.s);
 const INTEGRALS = /^[∫∬∭∮∯∰]$/;
 
 function rowMathml(all: MathNode[]): string {
@@ -56,7 +60,7 @@ function rowMathml(all: MathNode[]): string {
   if (loSpacing) {
     // A function name keeps its thin space before the argument (measured alike there), none
     // before a bracket: LibreOffice sets ln(x) tight.
-    return xs.map((n, i) => (!i ? '' : isFunc(xs[i - 1]) ? (!isOp(n) || n?.k !== 'txt' ? (opensBracket(n) ? '' : THIN) : BRACKETS.test(n.s) ? '' : LO_GAP) : LO_GAP) + (isFunc(n) ? `<mrow>${astToMathml(n)}<mo>&#x2061;</mo></mrow>`
+    return xs.map((n, i) => (!i ? '' : isFunc(xs[i - 1]) ? (!isOp(n) || n?.k !== 'txt' ? (opensBracket(n) ? '' : THIN) : BRACKETS.test(n.s) ? '' : LO_GAP) : isText(n) || isText(xs[i - 1]) ? TEXT_GAP : LO_GAP) + (isFunc(n) ? `<mrow>${astToMathml(n)}<mo>&#x2061;</mo></mrow>`
       : astToMathml(n))).join('');
   }
   return xs.map((n, i) => {
@@ -96,7 +100,9 @@ export function astToMathml(n: MathNode): string {
           : n.kind === 'i' && Array.from(n.s).length > 1 ? ' mathvariant="italic"' : '';
       // A hyphen typed as minus is the minus sign and an asterisk the centred one (U+2217),
       // as LibreOffice and Word draw them; the font's own asterisk sits raised.
-      const s = n.kind === 'o' && n.s === '-' ? '−' : n.kind === 'o' && n.s === '*' ? '∗' : n.s;
+      // The engines ignore an italic mathvariant, so such a name is set in math italic letters.
+      const s = n.kind === 'o' && n.s === '-' ? '−' : n.kind === 'o' && n.s === '*' ? '∗'
+        : attr === ' mathvariant="italic"' ? Array.from(n.s, (ch) => styledChar('mathit', ch)).join('') : n.s;
       // Spaced as LibreOffice, a sign has no space of its own, alone in a formula too (WebKit's had).
       const tight = loSpacing && n.kind === 'o' ? ' lspace="0" rspace="0"' : '';
       return `<${TAG_BY_KIND[n.kind]}${attr}${tight}>${esc(s)}</${TAG_BY_KIND[n.kind]}>`;
@@ -223,9 +229,12 @@ function content(cs: Element[]): MathNode[] {
 // construct we don't model still contributes its text instead of disappearing.
 // A colour (mathcolor, LibreOffice's older color) may sit on any element but the root.
 export function parseMathmlNode(el: Element): MathNode {
-  const color = el.localName === 'math' ? null : normColor(el.getAttribute('mathcolor') ?? el.getAttribute('color'));
+  const color = el.localName === 'math' ? null : normColor(attr(el, 'mathcolor') ?? attr(el, 'color'));
   return colored(color, color === null && el.localName === 'math' ? parseElement(el) : sized(el, parseElement(el)));
 }
+
+// An attribute, plain or in the MathML namespace (older LibreOffice wrote math:stretchy, math:encoding).
+const attr = (el: Element, name: string): string | null => el.getAttribute(name) ?? el.getAttributeNS('http://www.w3.org/1998/Math/MathML', name);
 
 // Signs typed as LibreOffice text ("=") are drawn as the signs themselves.
 const SIGNS = /^(?:(?![|‖⟨⟩⌊⌋⌈⌉])[\p{Sm}*\-])+$/u;
@@ -239,7 +248,7 @@ let bareNames: MathNode[] = [];
 // mathsize as a size switch: LibreOffice writes points against the object's base.
 const NAMED_SIZE: Record<string, number> = { small: 0.8, normal: 1, big: 1.2 };
 function sized(el: Element, x: MathNode): MathNode {
-  const v = (el.getAttribute('mathsize') ?? '').trim();
+  const v = (attr(el, 'mathsize') ?? '').trim();
   const m = /^([\d.]+)\s*(pt|px|%|em)?$/.exec(v);
   const ratio = NAMED_SIZE[v] ?? (m ? +m[1] / ({ pt: baseSize, px: baseSize * 4 / 3, '%': 100, em: 1 }[m[2] ?? 'em'] ?? 1) : 1);
   const size = sizeOf(ratio, baseSize);
@@ -252,13 +261,13 @@ function parseElement(el: Element): MathNode {
     case 'mstyle': {
       const was = inherited;
       // LibreOffice writes nbold as normal, and draws its letters italic all the same.
-      const variant = el.getAttribute('mathvariant');
+      const variant = attr(el, 'mathvariant');
       inherited = variant === 'normal' && fromStarMath ? null : variant ?? inherited;
       try { return fence(content(cs)); } finally { inherited = was; }
     }
     case 'mphantom': return { k: 'phantom', x: fence(content(cs)) };
     case 'menclose': {
-      const notes = (el.getAttribute('notation') ?? '').split(/\s+/);
+      const notes = (attr(el, 'notation') ?? '').split(/\s+/);
       const up = notes.includes('updiagonalstrike'), down = notes.includes('downdiagonalstrike');
       const dir: StrikeDir | null = up && down ? 'x' : up ? 'u' : down ? 'd' : notes.includes('horizontalstrike') ? 'h' : null;
       return dir ? { k: 'strike', dir, x: fence(content(cs)) } : fence(content(cs));
@@ -271,7 +280,7 @@ function parseElement(el: Element): MathNode {
       return fence(content(cs));
     case 'mi': {
       const s = el.textContent ?? '';
-      const variant = el.getAttribute('mathvariant') ?? inherited;
+      const variant = attr(el, 'mathvariant') ?? inherited;
       if (variant && variant !== 'normal' && variant !== 'italic') return varied(s, variant, true);
       // A lone Greek capital is italic in MathML unless marked upright: the math italic letter.
       if (variant == null && GREEK_CAP.test(s)) return txt(String.fromCodePoint(0x1D6E2 + s.charCodeAt(0) - 0x391), 'i');
@@ -282,24 +291,25 @@ function parseElement(el: Element): MathNode {
       const upright = (variant === 'normal' && /^[A-Za-z]$/.test(s)) || ((variant == null || variant === 'normal') && Array.from(s).length > 1);
       const node: MathNode = { k: 'txt', s, kind: name || upright ? 'f' : classify(Array.from(s)[0] ?? 'x') };
       if (fromStarMath && !name && variant == null && upright) bareNames.push(node);
+      if (fromStarMath && !s) bareNames.push(node);
       return node;
     }
     case 'mn': return inherited && inherited !== 'normal' && inherited !== 'italic' ? varied(el.textContent ?? '', inherited, false) : txt(el.textContent ?? '', 'n');
     // LibreOffice writes the minus and the asterisk typed as - and * as their math signs.
     case 'mo': {
       const s = angle((el.textContent ?? '').replace(/^\u2212$/, '-').replace(/^\u2217$/, '*')), n = txt(s, 'o');
-      if (el.getAttribute('stretchy') === 'false' && BRACKETS.test(s)) fixed.add(n);
+      if (attr(el, 'stretchy') === 'false' && BRACKETS.test(s)) fixed.add(n);
       return n;
     }
     case 'mtext': {
       const s = (el.textContent ?? '').replace(/\u00a0/g, ' ');
-      const variant = el.getAttribute('mathvariant') ?? inherited;
+      const variant = attr(el, 'mathvariant') ?? inherited;
       if (variant && variant !== 'normal' && !/\s/.test(s) && s) return varied(s, variant, false);
       return SIGNS.test(s) ? txt(s.replace(/\u2212/g, '-').replace(/\u2217/g, '*'), 'o') : { k: 'txt', s, kind: 'f' };
     }
     case 'mfrac': {
       const frac: MathNode = { k: 'frac', num: one(el, 0), den: one(el, 1) };
-      const thick = el.getAttribute('linethickness') ?? '';
+      const thick = attr(el, 'linethickness') ?? '';
       if (/\d/.test(thick) && /^\s*0*\.?0*\s*[a-z%]*\s*$/i.test(thick)) frac.noBar = true;
       return frac;
     }
@@ -340,7 +350,7 @@ function parseElement(el: Element): MathNode {
       };
     case 'mspace': {
       if (isStrut(el)) return STRUT;
-      const w = parseFloat(el.getAttribute('width') ?? '0');
+      const w = parseFloat(attr(el, 'width') ?? '0');
       return { k: 'space', em: Number.isFinite(w) ? w : 0.167 };
     }
     default:
@@ -354,13 +364,13 @@ function over(el: Element, cs: Element[]): MathNode {
   const base = one(el, 0);
   const mark = (cs[1]?.textContent ?? '').trim();
   const name = accentOf(mark);
-  const accent = el.getAttribute('accent') === 'true';
+  const accent = attr(el, 'accent') === 'true';
   const line = name === 'underline' && accent;
   if (!(name && (!ACCENTS[name].under || line) && (accent || !isOperator(base))) && !accent) return limits(base, undefined, one(el, 1), true);
   // A stretchy mark is the wide accent, a fixed one the narrow; a line over is \overline
   // unless fixed (LibreOffice writes both as a macron, the overline without stretchy). The
   // low line is our overline's mark: the only line WebKit sets in place over a base.
-  const stretchy = cs[1]?.getAttribute('stretchy');
+  const stretchy = cs[1] ? attr(cs[1], 'stretchy') : undefined;
   const wide = stretchy === 'true' ? true : stretchy === 'false' ? false : undefined;
   if (line) return { k: 'acc', name: 'overline', x: base };
   if (name === 'bar' || name === 'overline') return { k: 'acc', name: wide === false ? 'bar' : 'overline', x: base };
@@ -371,7 +381,7 @@ function under(el: Element, cs: Element[]): MathNode {
   const base = one(el, 0);
   const name = accentOf((cs[1]?.textContent ?? '').trim());
   if (name === 'underbrace') return { k: 'acc', name, x: base };
-  if ((name === 'underline' || name === 'overline' || name === 'bar') && (el.getAttribute('accentunder') === 'true' || !isOperator(base))) {
+  if ((name === 'underline' || name === 'overline' || name === 'bar') && (attr(el, 'accentunder') === 'true' || !isOperator(base))) {
     return { k: 'acc', name: 'underline', x: base };
   }
   return limits(base, one(el, 1), undefined, true);
@@ -438,10 +448,10 @@ function varied(s: string, variant: string, lone: boolean): MathNode {
 
 // The <math> root of an ODF formula → AST. Prefers our own LaTeX annotation when the
 // document is one we wrote, so a round trip is exact rather than merely equivalent.
-export function parseMathml(mathEl: Element, base = 12): { latex: string | null; ast: MathNode; display: boolean; displayStyle: boolean | null; spacing: FormulaSpacing } {
+export function parseMathml(mathEl: Element, base = 12, greekStyle = 2): { latex: string | null; ast: MathNode; display: boolean; displayStyle: boolean | null; spacing: FormulaSpacing } {
   const ann = Array.from(mathEl.getElementsByTagName('*'))
-    .find(e => e.localName === 'annotation' && e.getAttribute('encoding') === 'application/x-tex');
-  const sm = Array.from(mathEl.getElementsByTagName('*')).find(e => e.localName === 'annotation' && e.getAttribute('encoding') === 'StarMath 5.0');
+    .find(e => e.localName === 'annotation' && attr(e, 'encoding') === 'application/x-tex');
+  const sm = Array.from(mathEl.getElementsByTagName('*')).find(e => e.localName === 'annotation' && attr(e, 'encoding') === 'StarMath 5.0');
   fromStarMath = !!sm?.textContent && !ann;
   bareNames = [];
   let ast: MathNode;
@@ -452,9 +462,9 @@ export function parseMathml(mathEl: Element, base = 12): { latex: string | null;
   return {
     // Normalized: a trimmed source can lose the space a symbol's name ends in (\beta ).
     latex: ann?.textContent?.trim() ? astToLatex(parseLatex(ann.textContent)) : null,
-    ast: sm?.textContent && !ann ? applyStarMathHints(ast, sm.textContent, names) : ast,
-    display: mathEl.getAttribute('display') === 'block',
+    ast: sm?.textContent && !ann ? applyStarMathHints(ast, sm.textContent, names, greekStyle) : ast,
+    display: attr(mathEl, 'display') === 'block',
     spacing: mathEl.getAttribute('data-spacing') === 'lo' ? 'lo' : null,
-    displayStyle: ({ true: true, false: false } as Record<string, boolean>)[mathEl.getAttribute('displaystyle')?.trim() ?? ''] ?? null,
+    displayStyle: ({ true: true, false: false } as Record<string, boolean>)[attr(mathEl, 'displaystyle')?.trim() ?? ''] ?? null,
   };
 }

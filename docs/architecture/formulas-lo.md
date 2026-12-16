@@ -32,8 +32,14 @@ StarMath parser was not needed, since the MathML is otherwise complete.
   so in a file with StarMath and none of our LaTeX that `normal` only undoes bold (`nitalic`
   marks the `mi` itself). Its `overstrike` was written as the bare operand before 26.8 (now
   `menclose`); the operand's text is found in the tree and struck.
-- **Greek.** LibreOffice writes a Greek letter as `<mo>`; small ones are italic here, capitals
-  upright unless `%i…`. The StarMath export names them (`%ialpha`, `%GAMMA`, `%iGAMMA`).
+- **Greek.** LibreOffice writes a Greek letter as `<mo>` and sets it by the object's
+  `GreekCharStyle` (`fonts.greek`): 0 upright, 1 italic, 2 small letters italic; `%i…` is always
+  italic. Without the item it is 0 (probed: an old guide's `%alpha` upright), so our export
+  always writes it (2, as we draw TeX's Greek). Older files hold some letters as OpenSymbol
+  private-use glyphs (`%sigma` U+E0C8); the StarMath name gives the letter back. The StarMath
+  export names them (`%ialpha`, `%GAMMA`, `%iGAMMA`).
+- **Older files** prefix every attribute (`math:stretchy`, `math:encoding`): each is read plain
+  or in the MathML namespace, or a whole guide's StarMath hints went unread.
 
 ## Display style, limits, signs
 
@@ -70,6 +76,11 @@ so it round-trips, and DOCX drops it: Word draws its TeX-like spacing. The RTF p
 An integral spaced so is the text-size sign at 140 % with a 0.25em space after it: LibreOffice
 draws `int x` 16.3pt tall at 12pt, STIX's display sign is 28pt and overran a stored box,
 clipping its upper limit (now 16.0pt; gap to `x` 5.0 against 4.9). Sums and products matched.
+Beside quoted text (`x "for" x`) it leaves ~0.22em (its PDF: 2.0 and 2.9pt at 11pt), so a word
+of two letters or more that names no function gets that gap. A gap typed as `` ` `` or `~` is an
+empty `<mi/>` in its MathML; the StarMath's runs of them become `\;` (grave, ~0.3em more in
+its PDF) or `\;\;` (tilde, ~0.65em). The engines ignore `mathvariant="italic"`, so an italic
+name of several letters is drawn in math italic letters (a text face takes it plain).
 An italic identifier of several letters (`<mi>pdf</mi>`, StarMath `pdf`) is `\mathit{pdf}` and
 one StarMath identifier: as loose letters it re-parsed as a product the spacing set apart.
 Older LibreOffice writes it as a bare `<mi>df</mi>`, the same as `func df`; the StarMath tells
