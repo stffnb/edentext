@@ -92,7 +92,7 @@ Read directory-level `CLAUDE.md` files when touching that directory; read archit
 | AI assistant, kill switch, tracked tool edits; dictation | `docs/architecture/ai.md`, `docs/architecture/dictation.md`, `docs/architecture/dictation-local.md` |
 | Pagination, columns; web, draft, outline and focus views | `docs/architecture/pagination.md`, `docs/architecture/views.md` |
 | Images, text boxes, wrap; several frames, Align | `docs/architecture/frames.md`, `docs/architecture/frame-groups.md` |
-| Tables and table styles; split, join, convert | `docs/architecture/tables.md`, `docs/architecture/table-editing.md` |
+| Tables and table styles; split, join, convert; a row span across pages | `docs/architecture/tables.md`, `docs/architecture/table-editing.md`, `docs/architecture/row-spans.md` |
 | Formatting; variables and conditional text | `docs/architecture/formatting.md`, `docs/architecture/fields.md` |
 | Formulas; formulas from LibreOffice | `docs/architecture/formulas.md`, `docs/architecture/formulas-lo.md` |
 | Footnotes and endnotes | `docs/architecture/notes.md` |

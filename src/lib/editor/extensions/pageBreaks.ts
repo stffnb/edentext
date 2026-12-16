@@ -246,6 +246,28 @@ export function rowSpanGroups(
   return leader;
 }
 
+// The pages the rows a cell spans are cut on, each with where the cell's text ends there:
+// above its padding at the foot of its last row on that page. A page a row breaks over has no
+// cut, the cell running on beside it to the page's end.
+function spanCuts(
+  cell: HTMLElement, rows: HTMLElement[], rowsAt: Map<HTMLElement, { top: number; bottom: number }>, grid: { pageAt(y: number): number },
+): Map<number, number> {
+  const cuts = new Map<number, number>();
+  const placed = rows.map((r) => rowsAt.get(r)).filter((r) => r !== undefined);
+  if (!placed.length) return cuts;
+  const lastPage = grid.pageAt(placed[placed.length - 1].top);
+  const cs = getComputedStyle(cell);
+  const foot = (parseFloat(cs.paddingBottom) || 0) + (parseFloat(cs.borderBottomWidth) || 0) / (cs.borderCollapse === 'collapse' ? 2 : 1);
+  const open = new Set<number>();
+  for (const r of placed) {
+    const from = grid.pageAt(r.top);
+    for (let q = from; q < grid.pageAt(r.bottom - 0.5); q++) open.add(q);
+    if (from < lastPage) cuts.set(from, Math.max(cuts.get(from) ?? -Infinity, r.bottom - foot));
+  }
+  for (const q of open) cuts.delete(q);
+  return cuts;
+}
+
 // The cells whose row span a spacer row before the row at each position falls inside, with
 // how many fall there: the spacer is a row of the DOM table, so their rowspan has to count it.
 export function spacersInSpans(doc: PMNode, rowPositions: Iterable<number>): Map<number, number> {
@@ -1051,7 +1073,34 @@ const panes = new Set<EditorView>();
 // `header` is set for a table that repeats its header rows (ODF table:table-header-rows,
 // Word w:tblHeader): the spacer grows by that row's height and draws a copy of it at the
 // foot of the gap, which is the top of the continuation.
-type RowSpacer = { columns: number; close: string; open: string; header: { html: string; height: number } | null };
+// `reach` is set where cells from above span into the row: the spacer bridges the row's own
+// columns, and its lines reach that far (px) past its left and right edges.
+type RowSpacer = {
+  columns: number; close: string; open: string; header: { html: string; height: number } | null;
+  reach?: { left: number; right: number };
+};
+
+// The columns of a row's own cells and how far the cells spanning into it from above reach
+// past them on either side; null where none does.
+function spanReach(tr: HTMLElement, columns: number): { columns: number; left: number; right: number } | null {
+  const own = Array.from(tr.children) as HTMLTableCellElement[];
+  const count = own.reduce((n, c) => n + (c.colSpan || 1), 0);
+  if (!own.length || count >= columns) return null;
+  const top = tr.getBoundingClientRect().top + 1;
+  const rects = own.map((c) => c.getBoundingClientRect());
+  const edges = rects.slice();
+  for (let r = tr.previousElementSibling; r; r = r.previousElementSibling) {
+    for (const c of Array.from(r.children)) if ((c as HTMLTableCellElement).rowSpan > 1 && c.getBoundingClientRect().bottom > top) edges.push(c.getBoundingClientRect());
+  }
+  const table = tr.closest('table') as HTMLElement | null;
+  const z = table ? table.getBoundingClientRect().width / (table.offsetWidth || 1) || 1 : 1;
+  const px = (v: number) => Math.round(v / z * 100) / 100;
+  return {
+    columns: count,
+    left: px(Math.min(...rects.map((b) => b.left)) - Math.min(...edges.map((b) => b.left))),
+    right: px(Math.max(...edges.map((b) => b.right)) - Math.max(...rects.map((b) => b.right))),
+  };
+}
 
 // What a spacer's DOM shows, as the widget key: without one a fresh toDOM is a fresh
 // widget, and an edit near the top moves — and so rebuilds — every spacer below it.
@@ -1080,7 +1129,7 @@ function headerRowCopy(row: HTMLElement): string {
 
 function spacerKey(p:{ height: number; row?: RowSpacer | null }): string {
   if (!p.row) return `s${p.height}`;
-  return `r${p.height}|${p.row.columns}|${p.row.close}|${p.row.open}|${p.row.header?.html ?? ''}`;
+  return `r${p.height}|${p.row.columns}|${p.row.close}|${p.row.open}|${p.row.reach?.left}:${p.row.reach?.right}|${p.row.header?.html ?? ''}`;
 }
 
 type Leaf = {
@@ -1128,6 +1177,12 @@ type Leaf = {
   // A row that may break across pages: its cells' leaves, each cell flowing from the row
   // top. Read only when the whole row does not fit the rest of its page.
   cells?: () => Leaf[];
+  // A cell leaf of a row's own flow: the row it belongs to.
+  ofRow?: HTMLElement;
+  // A cell spanning rows a page may cut between flows on its own after the last of them, its
+  // text breaking where they do (`spanCut`): on its first leaf the cell and those rows.
+  spanStart?: { cell: HTMLElement; rows: HTMLElement[] };
+  spanEnd?: boolean;
   // On a cell's first leaf, a cell set to the middle or bottom: its content's height,
   // measured as if it sat at the top, where the placement draws it (`pb-cell-top`).
   cellAlign?: { cell: HTMLElement; bottom: boolean; height: number };
@@ -1569,12 +1624,14 @@ export const PageBreaks = Extension.create({
             }
             // Later rows → a spacer <tr> before the row pushes it (and the rows
             // after it) to the next page while the table stays one element.
+            const { columns, ...reach } = spanReach(leaf.el, leaf.tableRow.columns) ?? { columns: leaf.tableRow.columns };
             return {
               docPos: docPosBeforeElement(leaf.el),
               row: {
-                columns: leaf.tableRow.columns,
+                columns,
                 ...splitLines(leaf.el),
                 header: repeatedHeader(leaf.tableRow.wrapperEl),
+                reach: 'left' in reach ? reach : undefined,
               },
             };
           }
@@ -1901,8 +1958,9 @@ export const PageBreaks = Extension.create({
           // The footnote anchors this leaf holds, offset from its own top with the
           // spacers above each of them taken back out — measured within the leaf, so
           // naturalTopOf already carries everything above it.
-          function refsWithin(el: HTMLElement): NoteAnchor[] {
-            const refs = Array.from(el.querySelectorAll<HTMLElement>('.note-ref[data-note-kind="footnote"]'));
+          function refsWithin(el: HTMLElement, skip?: Set<HTMLElement>): NoteAnchor[] {
+            const refs = Array.from(el.querySelectorAll<HTMLElement>('.note-ref[data-note-kind="footnote"]'))
+              .filter((ref) => !skip?.size || ![...skip].some((cell) => cell.contains(ref)));
             if (!refs.length) return [];
             const spacers = Array.from(el.querySelectorAll<HTMLElement>('[data-page-break-spacer]'));
             const base = topWithin(el);
@@ -1992,6 +2050,22 @@ export const PageBreaks = Extension.create({
               groupLeader.set(realRows[i], realRows[li]);
               groupLeader.set(realRows[li], realRows[li]);
             });
+            // A cell spanning rows a page may cut between, keyed by the last of them. Not one set
+            // to the middle or bottom: the browser centres what its spacers would lengthen.
+            const spanEnds = new Map<HTMLElement, { cell: HTMLElement; rows: HTMLElement[] }[]>();
+            const spanCells = new Set<HTMLElement>();
+            if (!inTableCell) realRows.forEach((tr, i) => {
+              for (const cell of Array.from(tr.children) as HTMLElement[]) {
+                const span = Number(cell.dataset.rowspan) || (cell as HTMLTableCellElement).rowSpan || 1;
+                const last = Math.min(realRows.length, i + span) - 1;
+                if (last <= i || leaderIdx[last] === leaderIdx[i] || /middle|bottom/.test(cell.style.verticalAlign)) continue;
+                spanCells.add(cell);
+                spanEnds.set(realRows[last], [...spanEnds.get(realRows[last]) ?? [], { cell, rows: realRows.slice(i, last + 1) }]);
+              }
+            });
+            // What was above each row: a spanning cell's text is measured from its row's top.
+            const rowAbove = new Map<HTMLElement, [number, number]>();
+            const ownCells = (tr: HTMLElement) => (Array.from(tr.children) as HTMLElement[]).filter((c) => !spanCells.has(c));
             let seenRealRow = false;
             // Real rows met so far: the repeated header rows are the first `headerRows`.
             let realRow = 0;
@@ -2023,10 +2097,11 @@ export const PageBreaks = Extension.create({
               const mayBreak = !inTableCell && !leader && tr.dataset.cantSplit !== 'true'
                 && !tr.style.height && realRow >= headerRows;
               const rowTop = naturalTopOf(tr);
+              rowAbove.set(tr, [cumulativeSpacerHeight, cumulativeDropped]);
               // A row taller than a page breaks in its cells; so did one the last pass
               // broke, whose cells hold spacers only their own walk takes back out.
               const [start, above] = [leaves.length, cumulativeSpacerHeight];
-              if (rowHeight > contentHeight || tr.querySelector('[data-page-break-spacer]')) flowCells(tr, repeats);
+              if (rowHeight > contentHeight || ownCells(tr).some((c) => c.querySelector('[data-page-break-spacer]'))) flowCells(tr, repeats, spanCells);
               const inCells = cumulativeSpacerHeight - above;
               if (rowHeight - inCells <= contentHeight) {
                 // Row fits on a page → atomic leaf; the table breaks between rows.
@@ -2039,14 +2114,14 @@ export const PageBreaks = Extension.create({
                   spaceAbove: seenRealRow ? 0 : spaceAbove,
                   tableRow: { columns, wrapperEl, isFirstRow: !seenRealRow },
                   forceBreakBefore: freshPage && !seenRealRow,
-                  refs: refsWithin(tr),
+                  refs: refsWithin(tr, spanCells),
                 };
                 if (mayBreak && !rowLeaf.forceBreakBefore) {
                   const dropped = cumulativeDropped;
                   rowLeaf.cells = () => {
                     const [s, d, at] = [cumulativeSpacerHeight, cumulativeDropped, leaves.length];
                     [cumulativeSpacerHeight, cumulativeDropped] = [above, dropped];
-                    flowCells(tr, repeats);
+                    flowCells(tr, repeats, spanCells);
                     [cumulativeSpacerHeight, cumulativeDropped] = [s, d];
                     return leaves.splice(at);
                   };
@@ -2067,16 +2142,26 @@ export const PageBreaks = Extension.create({
               }
               seenRealRow = true;
               realRow++;
+              for (const { cell, rows } of spanEnds.get(tr) ?? []) {
+                const saved = [cumulativeSpacerHeight, cumulativeDropped];
+                [cumulativeSpacerHeight, cumulativeDropped] = rowAbove.get(rows[0])!;
+                const at = leaves.length;
+                walk(cell, true);
+                [cumulativeSpacerHeight, cumulativeDropped] = saved;
+                if (leaves.length === at) continue;
+                for (let k = at; k < leaves.length; k++) if (repeats) leaves[k].repeatWrapper ??= repeats;
+                leaves[at].spanStart = { cell, rows };
+                leaves[leaves.length - 1].spanEnd = true;
+              }
             }
           }
 
           // A row's cells as independent flows from the row top, each breaking in its own
           // column. Walk every cell, resetting the spacer baseline per cell; the row
           // consumes the tallest cell's spacers.
-          function flowCells(tr: HTMLElement, repeatWrapper?: HTMLElement) {
-            const cells = (Array.from(tr.children) as HTMLElement[]).filter(
-              c => c.tagName === 'TD' || c.tagName === 'TH',
-            );
+          function flowCells(tr: HTMLElement, repeatWrapper?: HTMLElement, spanCells?: Set<HTMLElement>) {
+            const cells = (Array.from(tr.children) as HTMLElement[])
+              .filter(c => (c.tagName === 'TD' || c.tagName === 'TH') && !spanCells?.has(c));
             const baseline = cumulativeSpacerHeight;
             let maxDelta = 0;
             let rowStartSet = false;
@@ -2086,7 +2171,10 @@ export const PageBreaks = Extension.create({
               const startIdx = leaves.length;
               const cellTop = naturalTopOf(cell);
               walk(cell, true);
-              if (repeatWrapper) for (let k = startIdx; k < leaves.length; k++) leaves[k].repeatWrapper ??= repeatWrapper;
+              for (let k = startIdx; k < leaves.length; k++) {
+                leaves[k].ofRow = tr;
+                if (repeatWrapper) leaves[k].repeatWrapper ??= repeatWrapper;
+              }
               const va = cell.style.verticalAlign;
               if (leaves.length > startIdx && (va === 'middle' || va === 'bottom')) {
                 // Measured at the top: the free space it is aligned in grows with the spacers.
@@ -2465,6 +2553,10 @@ export const PageBreaks = Extension.create({
             // A cell's alignment spacer (`cellAlign`) keeps it inside the row's first part,
             // so it never grows the row.
             let alignLead = 0;
+            // Where each table row landed: the shift at its top and its drawn extent. A cell
+            // spanning rows flows from its first row's shift and breaks where those rows do.
+            const rowsAt = new Map<HTMLElement, { shift: number; top: number; bottom: number }>();
+            let span: { resume: number; cuts: Map<number, number> } | null = null;
             // Page each footnote anchor lands on, which is the page its note goes to.
             const anchorPages = new Map<string, number>();
             // Lowest rendered content bottom across all leaves (incl. parallel cells),
@@ -2524,7 +2616,9 @@ export const PageBreaks = Extension.create({
             // Close/open bands for in-cell + between-rows table breaks. Keyed by the
             // rounded openY (the grouping id) → the unrounded openY (so the band lands
             // exactly on the page cycle) plus whether it's a between-rows break.
-            const tableBands = new Map<number, { openY: number; rowBreak: boolean; lines: boolean; left: number; right: number }>();
+            // `cut`/`end`: between the lines a spacer row draws at this boundary, which a mask
+            // there for a cell's own break (a cell spanning the rows) leaves to the spacer.
+            const tableBands = new Map<number, { openY: number; rowBreak: boolean; lines: boolean; left: number; right: number; cut?: number; end?: number }>();
             const leavesDebug: PageBreakDebugSnapshot['leaves'] = [];
             const placementsDebug: PageBreakDebugSnapshot['placements'] = [];
 
@@ -2592,6 +2686,10 @@ export const PageBreaks = Extension.create({
                 cumulativeShift = rowBaseline;
                 alignLead = 0;
               }
+              if (leaf.spanStart) {
+                span = { resume: cumulativeShift, cuts: spanCuts(leaf.spanStart.cell, leaf.spanStart.rows, rowsAt, grid) };
+                cumulativeShift = rowsAt.get(leaf.spanStart.rows[0])?.shift ?? cumulativeShift;
+              }
               let effectiveTop = leaf.naturalTop + cumulativeShift;
               let effectiveBottom = effectiveTop + leaf.naturalHeight;
               const page = grid.pageAt(effectiveTop);
@@ -2645,6 +2743,7 @@ export const PageBreaks = Extension.create({
               let contentEnd = pageTop + grid.heightOf(page) - (ownReach.get(page)?.[1] ?? (onFirst ? bottomFirst : bottomRest));
               let taken = claimed.get(page) ?? 0;
               if (taken) contentEnd -= Math.min(taken + sepSpace, CONTENT_HEIGHT - 1);
+              if (span?.cuts.has(page)) contentEnd = Math.min(contentEnd, span.cuts.get(page)!);
               for (const anchor of leaf.refs ?? []) {
                 const h = noteHeights.get(anchor.id);
                 if (h === undefined) continue;
@@ -2914,7 +3013,8 @@ export const PageBreaks = Extension.create({
                       naturalY: split.naturalLineTop,
                     });
                     extraShift += h;
-                    boundaryNatural = split.naturalLineTop + CONTENT_HEIGHT - headerExtra;
+                    const cut = span?.cuts.get(targetPage);
+                    boundaryNatural = split.naturalLineTop + Math.min(CONTENT_HEIGHT, cut === undefined ? Infinity : cut - target) - headerExtra;
                     targetPage++;
                   }
                   if (breaks.length === 0) {
@@ -3060,7 +3160,8 @@ export const PageBreaks = Extension.create({
                 const inBand = !!leaf.inTableCell || br.row !== null;
                 if (inBand && br.bandOpenY !== null) {
                   const key = Math.round(br.bandOpenY);
-                  const rowBreak = br.row !== null;
+                  // A row break inside a cell spanning rows leaves that cell's box across the gap.
+                  const rowBreak = br.row !== null && !br.row.reach;
                   const lines = tableDrawsBorders(leaf.el);
                   // The table's own box, not the document's text area: a section's
                   // margins, or a page centred beside a wider section, move it.
@@ -3072,11 +3173,19 @@ export const PageBreaks = Extension.create({
                     existing.left = Math.min(existing.left, left);
                     existing.right = Math.max(existing.right, right);
                   }
-                  if (!existing) tableBands.set(key, { openY: br.bandOpenY, rowBreak, lines, left, right });
-                  else if (lines) existing.lines = true;
-                  // An in-cell break sharing the boundary needs the full mask, so a
-                  // band stays rowBreak only if every break at this key is one.
-                  else if (!rowBreak) existing.rowBreak = false;
+                  const band = existing ?? { openY: br.bandOpenY, rowBreak, lines, left, right };
+                  if (br.row) {
+                    band.cut = Math.min(band.cut ?? Infinity, effectiveTop + (parseFloat(br.row.close) || 0));
+                    // The spacer cell's box ends above the row's collapsed line: a line's width more.
+                    band.end = Math.min(band.end ?? Infinity, effectiveTop + h - 2 * (parseFloat(br.row.open) || 0) - (br.row.header?.height ?? 0));
+                  }
+                  if (!existing) tableBands.set(key, band);
+                  else {
+                    if (lines) existing.lines = true;
+                    // An in-cell break sharing the boundary needs the full mask, so a
+                    // band stays rowBreak only if every break at this key is one.
+                    if (!rowBreak) existing.rowBreak = false;
+                  }
                 }
                 // The first spacer at a page boundary draws the header copy across the table.
                 let header: { html: string; left: number; width: number } | undefined;
@@ -3134,6 +3243,13 @@ export const PageBreaks = Extension.create({
               if (leaf.sectionStart) sectionStartPages.push(landedPage);
               if (sided) placeSides(leaf, shiftAtLeafTop, applied);
               cumulativeShift -= droppedShift;
+              const rowEl = leaf.tableRow ? leaf.el : leaf.ofRow;
+              if (rowEl) {
+                const shift = cumulativeShift - applied.reduce((sum, a) => sum + (a.split ? a.height : 0), 0);
+                const was = rowsAt.get(rowEl);
+                const [top, bottom] = [leaf.naturalTop + shift, leaf.naturalTop + cumulativeShift + leaf.naturalHeight];
+                rowsAt.set(rowEl, was ? { shift: was.shift, top: Math.min(was.top, top), bottom: Math.max(was.bottom, bottom) } : { shift, top, bottom });
+              }
               if (vAligned) {
                 let block: HTMLElement = leaf.el;
                 while (block.parentElement && block.parentElement !== dom) block = block.parentElement;
@@ -3156,6 +3272,10 @@ export const PageBreaks = Extension.create({
                 maxCellDelta = Math.max(maxCellDelta, cumulativeShift - alignLead - rowBaseline);
                 cumulativeShift = rowBaseline + maxCellDelta;
                 alignLead = 0;
+              }
+              if (leaf.spanEnd && span) {
+                cumulativeShift = span.resume;
+                span = null;
               }
             }
             // A page of a section aligned other than at the top moves its blocks down into the
@@ -3331,18 +3451,19 @@ export const PageBreaks = Extension.create({
                   // gap keeps it and one of the two fragments ends unclosed. Out of flow:
                   // a collapsed border on the spacer itself moves every row below by half.
                   tdEl.style.position = 'relative';
+                  const [left, right] = [p.row.reach?.left ?? 0, p.row.reach?.right ?? 0];
                   for (const [border, side] of [[p.row.close, 'top'], [p.row.open, 'bottom']] as const) {
                     if (!border) continue;
                     const line = document.createElement('div');
                     const x = side === 'bottom' ? dx : 0;
-                    line.style.cssText = `position:absolute;left:${x}px;right:${-x}px;${side}:0;border-${side}:${border}`;
+                    line.style.cssText = `position:absolute;left:${x - left}px;right:${-x - right}px;${side}:0;border-${side}:${border}`;
                     tdEl.appendChild(line);
                   }
                   // The repeated header row, drawn at the foot of the gap — which is the
                   // top of the continuation. Out of flow, like the closing lines above.
                   if (p.row.header) {
                     const hdr = document.createElement('div');
-                    hdr.style.cssText = `position:absolute;left:${dx}px;right:${-dx}px;bottom:0;pointer-events:none`;
+                    hdr.style.cssText = `position:absolute;left:${dx - left}px;right:${-dx - right}px;bottom:0;pointer-events:none`;
                     hdr.innerHTML = p.row.header.html;
                     for (const el of Array.from(hdr.querySelectorAll('[contenteditable]'))) el.removeAttribute('contenteditable');
                     tdEl.appendChild(hdr);
@@ -3427,13 +3548,14 @@ export const PageBreaks = Extension.create({
           // above that: the table closes over them, as LibreOffice sets the notes below.
           const tableBreakBands = Array.from(tableBands, ([key, info]) => {
             const closing = Math.max(1, placed.grid.pageAt(info.openY) - 1);
-            const closeY = Math.min(info.openY, placed.grid.contentBottomOf(closing) - (reserved.get(closing) ?? 0));
+            const between = !info.rowBreak && info.cut !== undefined && info.end !== undefined && info.end > info.cut;
+            const closeY = between ? info.cut! : Math.min(info.openY, placed.grid.contentBottomOf(closing) - (reserved.get(closing) ?? 0));
             return {
               key,
               closeY,
-              height: info.openY - closeY,
+              height: (between ? info.end! : info.openY) - closeY,
               rowBreak: info.rowBreak,
-              lines: info.lines,
+              lines: info.lines && !between,
               left: info.left,
               width: info.right - info.left,
               marginBottom: placed.grid.bottomOf(closing) - closeY,

@@ -79,7 +79,8 @@ export const spanCutDocx = () => docx([20, 80].map((n) => para(run(`Cut lead ${n
   row([['After'], [`end ${n}`]])])).join('') + para(run('Cut end')));
 
 // LibreOffice breaks both after the same rows (48 and 35 on their pages); the span takes the
-// spacer row in, so its last row keeps its cells in their column, the grown one too.
+// spacer row in, so its last row keeps its cells in their column, the grown one too. The
+// longer cell's text breaks with its rows: 36 lines on the first page, 44 on the next.
 export async function checkSpanAcrossPages({ page: tab, check }) {
   await tab.setInputFiles('input.file-input[accept*=".odt"]',
     { name: 'span-cut.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: spanCutDocx() });
@@ -92,13 +93,20 @@ export async function checkSpanAcrossPages({ page: tab, check }) {
     const cell = table.querySelector('td[rowspan]');
     const at = (t) => [...table.querySelectorAll('td')].find((td) => td.textContent === t).getBoundingClientRect();
     const last = trs.filter((tr) => !tr.hasAttribute('data-page-break-spacer')).at(-2).getBoundingClientRect();
-    const text = [...table.querySelectorAll('p')].filter((p) => p.textContent.startsWith(`Cut ${n} span`)).at(-1).getBoundingClientRect().bottom;
+    const lines = [...table.querySelectorAll('p')].filter((p) => p.textContent.startsWith(`Cut ${n} span`)).map((p) => p.getBoundingClientRect());
+    const text = lines.at(-1).bottom;
+    // The spacer row fills the page gap: the cell's lines stop above it and go on level with the row below it.
+    const gap = trs[spacer].getBoundingClientRect();
+    const next = trs[spacer + 1].querySelector('p').getBoundingClientRect().top;
+    const on = lines.find((l) => l.top >= gap.bottom - 1);
     return { n, before: spacer - 1, column: Math.round(at(`r${n} 60`).left - at(`r${n} 1`).left), span: cell.rowSpan,
-      end: Math.round(cell.getBoundingClientRect().bottom - last.bottom), grown: Math.round(last.height), fits: text <= last.bottom + 1 };
+      end: Math.round(cell.getBoundingClientRect().bottom - last.bottom), grown: Math.round(last.height), fits: text <= last.bottom + 1,
+      inGap: lines.filter((l) => l.bottom > gap.top + 1 && l.top < gap.bottom - 1).length, goesOn: on ? Math.round(on.top - next) : null };
   }));
   // WebKit's rows come out a fraction lower: one more fits on a page.
-  check(Math.abs(got[0].before - 48) <= 1 && Math.abs(got[1].before - 35) <= 1 && got.every((g) => g.column === 0 && g.span === 61 && Math.abs(g.end) <= 1 && g.fits)
-    && got[0].grown < 25 && got[1].grown > 100, `a row span cut by a page takes the spacer row in, its last row whole and in its column (${JSON.stringify(got)})`);
+  check(Math.abs(got[0].before - 48) <= 1 && Math.abs(got[1].before - 35) <= 1 && got.every((g) => g.column === 0 && g.span === 61 && Math.abs(g.end) <= 1 && g.fits && !g.inGap)
+    && got[0].grown < 25 && got[1].grown > 300 && Math.abs(got[1].goesOn) <= 2,
+    `a row span cut by a page takes the spacer row in, its last row whole and in its column, its own lines going on on the next page (${JSON.stringify(got)})`);
 }
 
 // Per table row in a section: its column fragments, and whether it is taller than a column.
