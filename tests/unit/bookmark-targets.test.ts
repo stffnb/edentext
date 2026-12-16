@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A cross-reference is only as good as its target: both formats nest bookmark ranges and
 // set them on a point, and LibreOffice writes its own cross-references against reference
 // marks. Each of those has to come back as a target the editor can jump to.

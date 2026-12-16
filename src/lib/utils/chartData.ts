@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A chart the editor can edit: its data table and look, kept on the picture's `chart`
 // attribute. The picture is drawn from it (import/chart.ts), and each export builds the
 // format's own chart object from it (DOCX chart part with caches and a workbook, ODF chart

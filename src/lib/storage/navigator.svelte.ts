@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The Navigator's own view settings, per browser like the other panes' layout:
 // whether it is open, which side it docks on, its width, text size, tab and wrapping.
 import { validLayout, type PaneLayout } from './panes.svelte';

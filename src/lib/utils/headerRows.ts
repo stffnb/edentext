@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A table's repeated header rows: its `repeatHeader` attr is `true` for one row or a count
 // of leading rows, the rows ODF's <table:table-header-rows> holds and Word marks w:tblHeader.
 

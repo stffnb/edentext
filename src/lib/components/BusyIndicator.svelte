@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
+
 <script module lang="ts">
   export type BusyTask = 'loading' | 'updating' | 'pdf' | 'print';
 </script>

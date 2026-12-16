@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The font a new document's default paragraph style starts with (Word's "Set As Default",
 // LibreOffice's Options ▸ Writer ▸ Basic Fonts). An app setting, not a document's: it is
 // written into the new document's style, so the file carries it like any style font.

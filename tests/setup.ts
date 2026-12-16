@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Node 26 ships its own `localStorage` global, undefined unless the process gets
 // --localstorage-file, and it shadows the one jsdom installs. Modules that read
 // storage at import time then throw before a single test runs.

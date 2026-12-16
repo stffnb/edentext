@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The running head's chapter field: ODF <text:chapter>, Word STYLEREF. Both keep the
 // outline level; the shown name is resolved per page by utils/chapterField.
 import { describe, it, expect } from 'vitest';

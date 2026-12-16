@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Ribbon glyphs on a 16-unit canvas, as bare path data so one <svg> wrapper can
 // own stroke, colour and size. STROKED paints outlines, FILLED solid shapes.
 

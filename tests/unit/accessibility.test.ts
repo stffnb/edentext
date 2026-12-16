@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The accessibility check and the readability statistics: what each finds over a
 // document, and the fixes the pane offers.
 import { describe, it, expect, afterEach } from 'vitest';

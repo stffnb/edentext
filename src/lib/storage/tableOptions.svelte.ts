@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // LibreOffice's Table ▸ Number Recognition, **off** by default there (its
 // Writer/Table/Input/NumberRecognition schema default) and so here. The locale a
 // cell's number is read and written in is the document's language, as it is there.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The clipboard pane's history: this tab's copies and cuts, newest first, capped, kept in
 // memory only, and pasted back through the editor's own paste with their formatting.
 import { describe, it, expect, beforeEach, vi } from 'vitest';

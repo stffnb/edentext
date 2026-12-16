@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Persian catalog (Iran). Typed as `Messages`, so missing keys or mismatched
 // interpolation signatures fail svelte-check.
 

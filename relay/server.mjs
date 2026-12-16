@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The collaboration relay: passes encrypted frames between the clients of one room. It
 // never sees a key, keeps nothing on disk and logs no room or content; a room lives in
 // memory while someone is in it. Protocol and limits: relay/CLAUDE.md.

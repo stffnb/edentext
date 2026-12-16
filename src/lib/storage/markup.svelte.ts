@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // How much markup the page shows (Word's "Display for review") and, per kind, whether it
 // shows at all and where its cards go. Reactive singletons like printMarkup.svelte.ts:
 // the Review tab flips them, the page CSS, the review layers and both panes read them.

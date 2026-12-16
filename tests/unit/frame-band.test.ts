@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Two top-and-bottom frames set against opposite ends of nearby paragraphs share one
 // band (import/odt.ts pairAlignedFrames), and that alignment round-trips both ways.
 import { describe, it, expect } from 'vitest';

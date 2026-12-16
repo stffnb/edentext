@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A book: Alice's Adventures in Wonderland (Lewis Carroll, 1865, public domain), A5 with
 // mirrored margins, every chapter opening on a right-hand page, running heads that
 // differ between left and right pages, and a contents page. Text from alice.txt.

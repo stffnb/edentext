@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // BibTeX/BibLaTeX read and written: entries mapped onto the ODF bibliography record the
 // citation carries (`bibliographyEntry.ts`). Authors become "Last, First; Last, First",
 // the list form the DOCX export splits into persons and the citation styles read.

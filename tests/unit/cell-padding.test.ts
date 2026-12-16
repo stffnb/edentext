@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // odf-kit writes the fo:padding shorthand, which LibreOffice drops when given the
 // two-value form Word's asymmetric cell margins need — so the export expands it per
 // side. jsdom (vitest `environment`) supplies the global DOMParser.

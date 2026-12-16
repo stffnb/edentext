@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // One deterministic document using every authorable feature, in labeled sections —
 // the fixture behind the schema-validation leg and the manual Word/LO smoke files.
 import {

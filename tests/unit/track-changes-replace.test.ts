@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Typing or pasting over a selection is a deletion and an insertion at once. Recording
 // it as the insertion alone dropped the replaced text, so rejecting lost the original.
 import { describe, it, expect } from 'vitest';

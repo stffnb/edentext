@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Unit test for the header-row styling toggle: drives toggleHeaderRowStyle against a
 // ProseMirror EditorState and checks the first row gains/loses bold + the header fill.
 import { describe, it, expect } from 'vitest';

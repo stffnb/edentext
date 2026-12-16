@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
+
 <script lang="ts">
   import type { Editor } from '@tiptap/core';
   import { BIB_COMMON_TYPES, BIB_FIELDS, bibRowText, bibSources, bibliographyEntries, type BibSource } from '../editor/extensions/bibliographyEntry';

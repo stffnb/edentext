@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
+
 <script lang="ts" module>
   // One submenu open at a time across a ribbon menu, so moving from one row to the next
   // never leaves the first standing beside the second.

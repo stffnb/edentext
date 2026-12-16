@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { docKey, docStore } from './docScope';
 
 // Whether the editor records revisions, as a reactive singleton (same shape as

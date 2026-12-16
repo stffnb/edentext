@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Opening a document while revisions are recorded: the file itself is not this author's
 // insertion, only what is typed after it. App.svelte marks the load with the RECORDING
 // meta; without it the whole document arrives underlined in the author's colour.

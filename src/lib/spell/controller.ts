@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { loadChecker, type Checker } from './dictionary';
 import { langSlot, loadDocumentLanguage, type DocumentLanguage, type LangSlot } from '../storage/documentLanguage';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE } from '../utils/script';

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import type { Awareness } from 'y-protocols/awareness';
 
 // Going to someone's caret and following it (docs/architecture/collab.md). Both only read

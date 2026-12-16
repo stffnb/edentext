@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import stixUrl from '../../assets/fonts/STIXTwoMath-Regular.woff2?url';
 import { parseLatex } from '../math/latex';
 import { mathmlDocument, type FormulaSpacing } from '../math/mathml';

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The formula AST and its LaTeX face. A formula node stores only its LaTeX source;
 // every other representation (MathML on screen and in .odt, OMML in .docx) is derived
 // from the tree this module parses. See docs/architecture/formulas.md.

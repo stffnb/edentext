@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import type { Node as PMNode } from '@tiptap/pm/model';
 
 // One colour per author, as both word processors draw review markup: LibreOffice's own

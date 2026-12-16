@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The matrix a hand-found bug always turns out to be a cell of: every target type the
 // window offers, every format it offers for that type, in every container a target can
 // sit in. Each cell inserts the reference the way the window does and asks the same

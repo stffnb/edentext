@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // What the format painter promises: the target looks like the source, keeps what is
 // content rather than format, and one stroke is one undo step and one recorded change.
 import { afterEach, describe, it, expect } from 'vitest';

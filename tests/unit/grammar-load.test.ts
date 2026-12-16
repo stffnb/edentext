@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // harper.js never settles setup() when its worker dies; the singleton has to notice
 // the worker's error itself, report it and put the toggle back off.
 import { describe, it, expect, vi } from 'vitest';

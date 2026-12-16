@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The pass after an edit re-lints the edited paragraph only; the other keeps its
 // finding. Drives a real body editor with a stub linter that flags "run fast".
 import { describe, it, expect, vi, afterEach } from 'vitest';

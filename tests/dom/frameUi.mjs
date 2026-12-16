@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Pointer and dialog work on pictures and tables, held to generic invariants: a value typed
 // into a menu or dialog applies, shows again when it is reopened, and as many undos as it
 // took steps give the document back. run.mjs calls it; a probe can call it alone.

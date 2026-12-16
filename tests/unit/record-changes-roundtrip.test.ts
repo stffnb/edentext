@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Recording revisions is a property of the document, not of the editor: ODF keeps it on
 // the change registry (text:track-changes), Word in settings.xml (w:trackRevisions) —
 // both probed against soffice, which writes and reads exactly these two.

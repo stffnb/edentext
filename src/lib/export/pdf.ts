@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // PDF export that matches the editor exactly AND keeps selectable text. The browser's
 // print-time re-render drifts text (vector ≠ hinted metrics) and broke the band masks,
 // so we raster the on-screen render and overlay an invisible, positioned text layer.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The ribbon chrome swept generically. Against the dev server, so the page can import the
 // command index (ribbon/commands.ts). In each selection context every visible control, every
 // menu entry the command search reaches (`via`) and every context menu entry is run; each

@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
+
 <script lang="ts">
   import { OPEN_PARAGRAPH_DIALOG_EVENT } from '../editor/extensions/paragraphStyle';
   import ReadGate from './ReadGate.svelte';

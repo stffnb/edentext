@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // One minimal hand-written DOCX per legacy feature the importer reads without a corpus file:
 // VML drawings, WMF pictures and object previews, legacy form fields, document protection
 // and compatibility switches. Each survives DOCX and ODT saves, and damage never throws.

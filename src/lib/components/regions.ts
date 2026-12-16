@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import type { EditorView } from '@tiptap/pm/view';
 import { focusInPlace } from '../editor/extensions/overlay';
 import { openMenu } from './ribbon/menu.svelte';

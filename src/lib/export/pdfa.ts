@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // PDF/A-2b for the raster PDF: an sRGB output intent, XMP metadata that names the part and
 // conformance and repeats the info dictionary, and a file ID, appended as one incremental
 // update. The pages are JPEG and invisible text, so nothing else needs changing.

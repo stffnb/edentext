@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Regenerates src/lib/utils/shapePresets.json from LibreOffice's dump of the DrawingML
 // preset shapes (filter/oox-drawingml-cs-presets, MPL-2.0): per preset its adjust
 // defaults, equations, path and text area, in the ODF enhanced-geometry language. Argument: the dump.

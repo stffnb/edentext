@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 /**
  * FNV-1a over a string, as an unsigned 32-bit number. Fast enough to run over a
  * whole document's JSON, and the only thing asked of it is that two different

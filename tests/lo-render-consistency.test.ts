@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Cross-format render consistency: the same document exported as .odt and .docx,
 // both rendered by LibreOffice, must paginate alike and stay visually close — one
 // document, two formats, one renderer, so every diff is an export bug in one of them.

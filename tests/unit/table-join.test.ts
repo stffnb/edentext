@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Whole tables split, joined, converted and kept apart: Split Table and Ctrl+Enter in a
 // table, the empty paragraph between two tables deleted, Backspace/Delete beside a table
 // or an index, Shift+arrows across a table, several rows inserted, text to table and back.

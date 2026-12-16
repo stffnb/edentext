@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // What a printed document says about its review markup, the way both word processors
 // print it: a bar in the margin beside every changed or commented block, and the comment
 // bodies as a list after the document. A comment's text is nowhere on the page, so a bar

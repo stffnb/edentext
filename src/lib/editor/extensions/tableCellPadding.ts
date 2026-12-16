@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { Extension } from '@tiptap/core';
 
 // Cell margins in cm, [top, right, bottom, left] — Word's w:tblCellMar (or w:tcMar on

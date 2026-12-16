@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A text box is an inline node with block content, so two things the schema alone
 // cannot say have to be enforced: a box never nests in another, and a selection never
 // ends inside a box it did not start in (deleting one would dissolve the frame and

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Builds the showcase documents and their screenshots into docs/showcase/. The document
 // modules are TypeScript the browser imports straight from the dev server, and the app's
 // own exporters write the .odt/.docx; each is then opened through the file input and shot.

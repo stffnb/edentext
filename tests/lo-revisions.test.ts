@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Recorded changes against LibreOffice: it opens what we write, accepts and rejects all
 // of it, and must arrive at the paragraphs we arrive at. Self-skips without soffice.
 import { describe, it, expect, afterEach } from 'vitest';

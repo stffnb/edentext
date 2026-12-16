@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import type { StyleSheet } from './styleSheet';
 
 // The style sheet of a document or template file (.odt/.ott/.docx/.dotx/.docm/.dotm), read by content:

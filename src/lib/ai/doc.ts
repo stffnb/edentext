@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The document as the model reads it, and the model's HTML as editor content. Every
 import { copiedSlice, shownRange } from '../editor/extensions/trackChanges';
 // textblock is one numbered line, so a tool can name a paragraph by its number; text

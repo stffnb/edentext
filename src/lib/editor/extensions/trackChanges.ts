@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { Extension, Mark, mergeAttributes } from '@tiptap/core';
 import { Fragment, Mark as PMMark, NodeRange, Slice, type Node as PMNode, type ResolvedPos } from '@tiptap/pm/model';
 import { isUndoRedo } from '../undo';

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Resolved embedding levels of one paragraph, after the Unicode bidirectional algorithm
 // (UAX #9) without explicit embeddings: what a browser shows for unmarked text. The
 // DOCX export reads them, since Word orders a paragraph by its runs' direction flags.

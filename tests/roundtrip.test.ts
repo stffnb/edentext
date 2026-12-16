@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Round-trip verification: editor JSON -> buildOdt() -> importOdt() -> compare,
 // plus a hand-crafted LibreOffice/Word-style .odt exercising the style resolver.
 // jsdom (vitest `environment`) supplies the global DOMParser.

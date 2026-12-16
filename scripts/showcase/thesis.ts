@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A master's thesis: numbered chapters, contents, footnotes, formulas, a figure and
 // tables with captions, cross-references, citations with a bibliography, an index and a
 // running header. `review` adds tracked changes, comments and a DRAFT watermark.

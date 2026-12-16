@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The source library: bibliography records kept beside the documents, as LibreOffice's
 // bibliography database and Word's master source list are. Imported files land here; a
 // citation copies its record into the document, which is where the file keeps it.

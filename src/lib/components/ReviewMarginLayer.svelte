@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
+
 <script lang="ts" module>
   import { coordsAt } from '../editor/extensions/overlay';
   // Page edge → balloon, and the balloon itself: the strip Editor.svelte reserves beside

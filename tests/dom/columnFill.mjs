@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A section's lines land in the same columns in every engine, where LibreOffice puts them
 // (columnFill.ts): balanced with widow and orphan control, a widow-free paragraph without,
 // a keep-with-next line moving on with the paragraph after it, a column break. Only

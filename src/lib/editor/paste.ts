@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { Fragment, Slice } from '@tiptap/pm/model';
 import type { MarkType, Node as PMNode, Schema } from '@tiptap/pm/model';
 import type { EditorState } from '@tiptap/pm/state';

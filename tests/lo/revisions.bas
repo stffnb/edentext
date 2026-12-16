@@ -1,3 +1,5 @@
+' SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 ' Accepts and rejects all changes of each c<i>.odt / c<i>.docx in $LO_REV_DIR and writes the
 ' paragraphs LibreOffice is left with to out.txt. Basic, as pyuno is not everywhere.
 Dim Out As Integer

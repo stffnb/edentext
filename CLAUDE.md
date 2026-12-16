@@ -8,7 +8,8 @@ Serverless, fully client-side rich-text editor that saves `.odt` and `.docx`; st
 ```bash
 npm run dev      # Vite dev server (hot-reload, --host); npm run relay beside it for collaboration
 npm run build    # production build -> dist/; npm run preview serves it
-npm run check; npm test  # svelte-check type-check; Vitest once (tests/**/*.test.ts)
+npm run check; npm test  # svelte-check type-check and license headers; Vitest once (tests/**/*.test.ts)
+node scripts/license-headers.mjs  # put the AGPL/NOTICE.md header on new source files (check fails without it)
 npm run test:lo      # LibreOffice round trip, fuzz re-read, ODT/DOCX consistency (needs soffice)
 npm run test:smoke   # headless dist boot; BROWSER=firefox|webkit
 npm run test:dom     # browser pagination and editing; same BROWSER

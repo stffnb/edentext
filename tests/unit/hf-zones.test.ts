@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A header or footer zone as the editor holds it: its schema, its helpers and its storage.
 import { describe, it, expect, vi } from 'vitest';
 import { Editor, getSchema } from '@tiptap/core';

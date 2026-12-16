@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A caret set at a raw position beside or inside a table but not in its text (focus(pos),
 // setTextSelection: between blocks, the table's start, between rows) lands in text, so the
 // browser's caret never sits in the table's wrapper and a typed letter reaches the document;

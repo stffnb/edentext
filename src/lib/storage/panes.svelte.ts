@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The docked panes' layout, per browser: the side each docks on, its width and text size.
 // The reviewing panes, the session chat, the accessibility check, the alt text and the clipboard keep theirs here; the
 // navigator keeps it with its own settings.

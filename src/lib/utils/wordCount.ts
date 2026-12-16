@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import type { Node as PmNode } from 'prosemirror-model';
 import { hiddenTextShown, hidingStyles, paraHides, runHidden } from '../editor/extensions/hiddenText';
 

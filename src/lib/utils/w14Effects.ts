@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Word 2010's text effects (w14 run properties) as the editor's attrs and back. The units
 // and the element order come from [MS-DOCX]; what still wants checking against Word is
 // listed in docs/architecture/formatting.md.

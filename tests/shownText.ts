@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The text a document shows, for "no word is lost" checks of the exporters and of what
 // LibreOffice reads back: runs, every field by the text it shows, notes optional.
 import type { Node as PMNode } from '@tiptap/pm/model';

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A full storage warns once, the same for the body and the header or footer, and points
 // at the other documents where there are any to delete.
 import { describe, it, expect, vi } from 'vitest';

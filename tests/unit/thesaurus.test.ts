@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The thesaurus lookup: a word is matched as a whole group member, never as a
 // substring of one, and the groups come back without the word itself.
 import { describe, it, expect, vi, beforeEach } from 'vitest';

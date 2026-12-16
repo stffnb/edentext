@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // What the selection formats uniformly. Each reader returns the shared value,
 // '' when the selection mixes two, and null where "no value" is meaningful.
 // Framework-free, so a toolbar reads them inside its own reactive wrapper.

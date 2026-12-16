@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The chat's slash commands: parsing, the prompt each one sends, and putting the reply
 // in place of the selection or below it, refused once the selected text has changed.
 import { describe, it, expect } from 'vitest';

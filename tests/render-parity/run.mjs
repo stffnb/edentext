@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Render-parity harness: opens a document in LibreOffice and in the editor, then
 // compares the resulting text layout (pages, lines, positions in mm).
 // Usage and prerequisites — including the mandatory font setup — are in README.md.

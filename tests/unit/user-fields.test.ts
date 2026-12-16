@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // User variables and conditional text: read from both formats into the editor's own
 // fields where their condition is understood, written to both, and shown live.
 import { describe, it, expect } from 'vitest';

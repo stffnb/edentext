@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { describe, expect, it } from 'vitest';
 import { Editor } from '@tiptap/core';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';

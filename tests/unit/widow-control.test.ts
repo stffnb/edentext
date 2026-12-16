@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Widow-orphan control is on by default in the editor, so only "off" travels on a block:
 // DOCX w:widowControl (direct or inherited), ODF fo:widows/fo:orphans="0" — or, in ODF,
 // neither declared anywhere, which LibreOffice lays out without the control.

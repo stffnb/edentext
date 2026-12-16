@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
+
 <script module lang="ts">
   import { dockSide } from '../storage/panes.svelte';
   import type { ChatMessage } from '../ai/client';

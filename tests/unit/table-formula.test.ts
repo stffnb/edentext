@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The cell-formula language and number recognition: the pure half (parse, evaluate,
 // translate to and from LibreOffice's own syntax) plus the two commands that read a
 // real table — evaluation over a ProseMirror doc, and the row sort.

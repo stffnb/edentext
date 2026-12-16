@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // WordArt's text warp: DrawingML's `a:prstTxWarp` presets and the LibreOffice fontwork
 // type each one opens as (probed, LibreOffice 26.2 converting one DOCX holding all 40).
 export const TEXT_WARPS = {

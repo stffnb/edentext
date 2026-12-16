@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // What a file that is no ODF or OOXML package is, told by its content (the extension
 // only parts Markdown from plain text, and an HTML fragment from text), so opening it can name the format it has.
 

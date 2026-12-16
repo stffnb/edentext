@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // LibreOffice's Tools ▸ AutoText / Word's Insert ▸ Quick Parts: named blocks of text
 // kept beside the documents, not in one. Both products store them in a template of
 // their own (`.bau`, a `.dotx`); here they live in localStorage, so they outlive the

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Ordered-list numbering styles — single source of truth for orderedList.ts (the
 // `listStyleType` attr), Toolbar.svelte, editor.css, and export/odt.ts. `decimal`
 // is the default and maps to odf-kit's own output, so the export rewrite skips it.

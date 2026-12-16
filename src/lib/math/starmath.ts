@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // StarMath face of the formula AST, LibreOffice's own formula language. An ODF formula
 // object carries it as an annotation beside the MathML: LibreOffice builds its formula from
 // that text and reads the MathML alone poorly (it drops every accent, probed in 26.8).

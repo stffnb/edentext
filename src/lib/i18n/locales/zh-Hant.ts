@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Traditional Chinese catalog (Taiwan, Hong Kong, Macau). Not a character conversion of
 // zh-Hans: the terms differ (檔案/文件, 列印/打印, 預設/默认), and a table row is 列 here
 // while 列 is a column in the mainland wording.

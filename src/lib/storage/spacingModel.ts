@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { docKey, docStore } from './docScope';
 
 // How the space between two blocks is measured. LibreOffice adds the upper block's

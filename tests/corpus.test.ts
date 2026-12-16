@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The committed corpus (`tests/corpus/`: documents the `docx` lib writes, plus the ODT
 // twins LibreOffice converts them into) read as documents rather than as renderer
 // fixtures — a file this editor did not write has to import, survive our own export,

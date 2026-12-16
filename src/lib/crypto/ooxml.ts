@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // OOXML document encryption (MS-OFFCRYPTO). Written: agile encryption, what Word
 // 2010 and later write. Read: that plus the older standard encryption, which is what
 // LibreOffice writes for .docx.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // List import, export and round trip: label geometry, level indents, label formatting,
 // style spacing and items holding more than one block.
 import { describe, it, expect } from 'vitest';

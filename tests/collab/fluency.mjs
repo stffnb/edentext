@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // How typing feels in a shared session (Chromium): A's keystroke, others' batches, the time
 // to B's screen, pagination and frame gaps while the others type; FLUENCY_MINUTES measures
 // memory instead. Method and numbers: docs/architecture/collab-soak.md. With two clients it

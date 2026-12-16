@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Validates an exported package against the vendored schemas (tests/schemas/) through
 // xmllint — the ODF 1.3 RelaxNG and the ECMA-376 XSDs, the structural half of what Word's
 // strict reader enforces and LibreOffice forgives. Callers self-skip without `hasXmllint`.

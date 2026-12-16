@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The four common citation shapes, plus LibreOffice's own "cite by short name". A field
 // the source has not got takes its separator with it, so no row ends in a stray comma.
 import { describe, it, expect } from 'vitest';

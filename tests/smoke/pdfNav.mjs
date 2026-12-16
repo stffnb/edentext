@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // File ▸ Export as PDF… on a document with headings at three levels over three pages, an
 // external link, an internal one to a bookmark, a footnote, header and footer, RTL and CJK
 // text, a heading in a table cell, a heading with a note anchor and one with hidden text,

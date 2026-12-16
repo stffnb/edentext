@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // How the glyphs' accent parts are coloured (TINTS in ribbon/icons.ts): the Office-like
 // palette, the user's accent colour, or none. 'colorful' is stored as nothing; the choice
 // is an attribute on <html> that global.css keys off, so every chrome and popover follows.

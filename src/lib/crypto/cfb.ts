@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The compound file an encrypted OOXML document is wrapped in (MS-CFB). Only what
 // that wrapper needs: a flat set of streams, no storages, no timestamps.
 

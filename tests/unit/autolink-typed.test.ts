@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Autolinking runs for typed text only; a typed URL followed by a space still links.
 import { describe, it, expect } from 'vitest';
 import { Editor } from '@tiptap/core';

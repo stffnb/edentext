@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // DOCX import of drawings: text boxes, shapes and pictures, in the body and in the zones;
 // embedded objects also from ODT.
 import { describe, it, expect } from 'vitest';

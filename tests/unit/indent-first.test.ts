@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Paragraph indents: the first line (split into w:firstLine / w:hanging by sign in
 // OOXML, one signed fo:text-indent in ODF) and the right indent. jsdom (vitest
 // `environment`) supplies the global DOMParser.

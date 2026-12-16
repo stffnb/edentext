@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A Windows metafile drawn as SVG (import/emf.ts): the records a plot consists of —
 // a pen, a polyline, a label — and the signature check that rejects anything else.
 import { describe, it, expect } from 'vitest';

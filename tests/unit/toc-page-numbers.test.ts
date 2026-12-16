@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // An index that deliberately shows no page numbers: Word's TOC \n, an ODF entry template
 // naming no <text:index-entry-page-number/>.
 import { describe, it, expect } from 'vitest';

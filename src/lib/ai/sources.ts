@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Files the user attaches to a chat message as material: read here, in the browser, to
 // plain text that goes along with that one message. Nothing is uploaded but the text.
 

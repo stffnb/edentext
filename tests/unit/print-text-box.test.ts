@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The vector print path turns the document into an HTML string and the reader parses it
 // back. A text box is an inline node carrying blocks, and no <p> can hold those — the
 // parser breaks the paragraph open around it — so the box gets a paragraph of its own

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The fonts an ODF formula object sets its letters in (its settings.xml, LibreOffice's
 // Format ▸ Fonts and Font Size): variables, function names, numbers and text, each italic or
 // bold, the base size, and whether every bracket scales. Operators and brackets stay in the math font. See formulas-lo.md.

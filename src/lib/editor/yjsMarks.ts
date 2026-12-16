@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { Fragment, type Mark, type Node as PMNode, type Schema } from '@tiptap/pm/model';
 
 // y-tiptap keeps a text run's marks as formatting but drops a node's (a formula's font

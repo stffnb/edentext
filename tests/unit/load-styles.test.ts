@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Load Styles: another document's own styles replace or join this one's; a built-in the
 // file left at its default does not undo this document's edit of it.
 import { describe, it, expect } from 'vitest';

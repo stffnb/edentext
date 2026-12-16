@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Two clients on one Yjs doc (src/lib/editor/undoYjs.ts), relayed by this script: each
 // undo takes back only its own client's edits, in the text, the page layout and a header,
 // and an undo while recording leaves no recorded change. Concurrent changes to different

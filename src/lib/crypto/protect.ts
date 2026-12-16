@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Password protection of the saved file: the one module the app and saveFile.ts see.
 // The format modules and their crypto libraries load only when a password is in play.
 

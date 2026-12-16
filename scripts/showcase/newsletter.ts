@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A society newsletter: two-column articles, pictures with captions, a sidebar box, a
 // schedule table and a treasurer's table with formulas. Sans-serif, A4.
 // The photographs are NASA's (public domain): AS11-40-5875 and AS08-14-2383.

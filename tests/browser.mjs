@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // What the browser runs share: the preview and dev servers, the checklist they print, a
 // page wired to fail the run on an uncaught error, and the layout readers (settle,
 // extractLayout) the parity, layout and monkey runs measure with.

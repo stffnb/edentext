@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Keystroke cost on 05-breaks repeated N times (argv, default 100,250): dispatch per key,
 // split by plugin hook and listener, and the pagination after a burst and after an Enter.
 // PERF_PROFILE=1 adds a CPU profile of the middle burst; Chromium only (CDP).

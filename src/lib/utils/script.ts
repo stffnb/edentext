@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Text both word processors set from the asian font and language slot. CJK punctuation and
 // the fullwidth forms are script Common, so the property escapes miss them; LibreOffice
 // sets both from the asian properties.

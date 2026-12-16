@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The HTML a model writes anyway — semantic tags and plain CSS — turned into the data-*
 // form the schema parses, so one reply can carry a whole document: paragraph spacing,
 // table widths, text boxes, picture placeholders, fields. A pure DOM pass on the inert

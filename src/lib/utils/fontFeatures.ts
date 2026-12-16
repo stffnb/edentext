@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // OpenType features of a run, stored in LibreOffice's spelling: the part of its font name
 // after the colon ("Liberation Serif:dlig&-liga&ss01"), `tag` on, `-tag` off, `tag=n` a
 // choice. Kerning is the separate `kerning` attr, as both formats have it apart.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { describe, it, expect } from 'vitest';
 // @ts-expect-error — the parity harness is plain .mjs, deliberately untyped
 import { compare, compareImages, summarize, diffCauses } from '../render-parity/compare.mjs';

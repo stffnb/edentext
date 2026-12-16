@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Documents the desktop app receives from the system (a double-click, Open With) arrive
 // as paths, not FileSystemFileHandles. A path handle answers the part of the handle API
 // the app uses, so open, save, the recent list and the reload binding treat it alike.

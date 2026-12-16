@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // LibreOffice's Word Completion tab, defaults and all: on, no appended space, words
 // from eight letters up, 1000 of them. The collected list lives beside the settings —
 // LibreOffice keeps it in its profile, so it outlives the document that filled it.

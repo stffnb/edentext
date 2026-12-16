@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The source library as a reactive singleton (like autoText.svelte.ts): Manage Sources
 // lists, imports into and deletes from it.
 

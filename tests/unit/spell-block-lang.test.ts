@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A paragraph's language checks its own words only: the paragraphs after it fall back
 // to the document's language. Drives a real body editor with a recording stub checker.
 import { describe, it, expect, vi } from 'vitest';

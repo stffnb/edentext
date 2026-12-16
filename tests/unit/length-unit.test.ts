@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The measurement unit: one module converts, parses and formats every length field, and no
 // field shows centimetres of its own (a raw cm label, or a unit-labelled catalog text read
 // without `withUnit`).

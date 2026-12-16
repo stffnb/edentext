@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A cell paragraph that names no style takes LibreOffice's Table Contents spacing (zero),
 // not the default style's — else the space fills the cell and vertical alignment has no
 // slack. Word documents ('max') keep the inheritance, as Word itself does.

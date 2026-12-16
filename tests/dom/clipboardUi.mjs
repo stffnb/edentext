@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The clipboard pane through its own UI: two copies by key, the pane opened from Home ▸
 // Clipboard's launcher, the older item pasted by a click with its formatting, then deleted
 // and cleared. run.mjs calls it; a probe can call it alone (`shot` saves the pane).

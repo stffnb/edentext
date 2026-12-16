@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Several frames picked at once (Shift+click) and lined up or spread out: the selection
 // keeps its frames through edits and acts on all of them, and the arrangement moves
 // each box onto the common edge, middle or equal gap.

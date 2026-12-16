@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { DEFAULT_HF_DISTANCES } from '../storage/headerFooter';
 import { DEFAULT_MARGINS } from '../storage/pageMargins';
 import type { DocSetup, SetupPatch, SetupScope } from './sectionSetup';

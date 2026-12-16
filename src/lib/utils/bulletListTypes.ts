@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Bullet-list marker characters — single source of truth for bulletList.ts (the
 // `bulletChar` attr), Toolbar.svelte, editor.css, and the ODT/DOCX import/export.
 // All chars here are XML-attribute-safe (no " < > &).

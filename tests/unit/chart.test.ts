@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A DrawingML chart part drawn as an SVG picture (import/chart.ts): series values,
 // the file's own axis bounds, and the 1..n categories a chart without any gets.
 import { describe, it, expect } from 'vitest';

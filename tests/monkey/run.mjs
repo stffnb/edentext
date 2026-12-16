@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Monkey run: random editing in the real browser under the invariants any sequence of
 // commands must keep — no uncaught error, a document its schema accepts, undo back to the
 // opened file and redo forward, and a saved file that validates and reads back as held.

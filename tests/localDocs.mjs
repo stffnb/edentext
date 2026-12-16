@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Real-world documents that may not be committed live in one folder beside the main
 // checkout, which every worktree finds; EDENTEXT_TESTDOCS names another. Their names and
 // what a run records about them stay in that folder, never in the repository.

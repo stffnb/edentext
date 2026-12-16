@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
+
 <script lang="ts" module>
   // Module-level: the card remounts when comments move between margin and pane, and the
   // two panes of a split view each show one.

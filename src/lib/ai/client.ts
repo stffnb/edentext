@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Streaming chat against the provider the user configured: OpenAI's /responses, the
 // OpenAI-compatible /chat/completions (Mistral, OpenRouter, Gemini, LM Studio, …), Ollama's
 // own /api/chat or Anthropic's /messages. Plain fetch and server-sent events; the one place AI talks to

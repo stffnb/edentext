@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A cross-reference carries ODF's own reference-format vocabulary; Word spells the same
 // thing as field switches, and a caption or a note has its own element in ODF. Every
 // format has to survive both formats in both directions.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Who is in a session and where: a name asked once on starting or joining (none makes a
 // guest, numbered alike everywhere), colours that differ and hold, the circles in the status
 // bar, going to and following someone's caret or zone, lines on who came or went, and

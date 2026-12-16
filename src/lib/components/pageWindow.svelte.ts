@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { flushSync } from 'svelte';
 
 // The header/footer layer draws only the pages around the one being read. A capture or a

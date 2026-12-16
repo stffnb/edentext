@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // What every speech recognizer offers the app (docs/architecture/dictation.md): one
 // continuous session per start(), words as they come and as they settle. The editor side
 // knows only this, so a local model or a provider's endpoint can stand in for Web Speech.

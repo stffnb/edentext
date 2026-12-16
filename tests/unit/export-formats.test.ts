@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Every exporter of File ▸ Export (text, Markdown, HTML, RTF, EPUB) over the kitchen sink and
 // the fuzz documents: nothing throws, no word the document shows is lost, the RTF's groups
 // balance and read back, the EPUB is a well-formed package whose links and pictures resolve,

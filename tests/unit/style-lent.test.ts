@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // What a paragraph style lends its blocks beyond CSS (paragraphStyle.ts): page break
 // before, tab stops and language, each overruled by the block's own.
 import { describe, it, expect, afterEach } from 'vitest';

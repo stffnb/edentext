@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The outer-edge drag math (tableColumnResize.ts): Word semantics — only the adjacent
 // column gives up width, every other gridline stays put, and the edge stops at the
 // text margin / the column minimum.

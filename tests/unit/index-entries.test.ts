@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The alphabetical index's marks: the rows they make (nested by key, one per term
 // whatever its case, cross-references after the pages) and the commands the entry
 // dialog runs (mark one, mark all, edit, delete).

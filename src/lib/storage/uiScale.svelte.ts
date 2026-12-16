@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The interface size: a CSS zoom on the ribbon, panes, status bar and windows (global.css),
 // never on the page, which keeps its own zoom. 1 is stored as nothing.
 

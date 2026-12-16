@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The check after an edit looks at the edited paragraph only; the others keep their
 // squiggles. Drives a real body editor with a stub checker that flags xx-words.
 import { describe, it, expect, vi, afterEach } from 'vitest';

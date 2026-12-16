@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The unit every length field and the rulers show: conversion, parsing and formatting
 // in one place. The model stays in cm (pt where it already was); only the display moves.
 import { t } from './i18n.svelte';

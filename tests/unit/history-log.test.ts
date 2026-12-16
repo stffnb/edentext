@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The labelled undo/redo mirror (utils/historyLog.svelte.ts) against a live editor:
 // labels per edit kind, entries moving between the stacks on undo/redo, and the
 // redo branch being discarded by a fresh edit.

@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
+
 <script lang="ts" module>
   export type FormatItem = { id: string; label: string; ext: string; cmd?: string };
   export type FormatGroup = { heading?: string; items: FormatItem[] };

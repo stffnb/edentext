@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Draw Table and the Eraser (Insert ▸ Table), Word's pencil pair. The pencil drags a
 // rectangle on the page into a one-cell table of that size, and a line drawn inside a
 // table splits the cell under it there; the eraser merges the two cells either side of

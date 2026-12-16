@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Framework-free date/time field support: a catalog of formats built from field
 // tokens, with renderers for the three consumers (on-screen display, ODF
 // <number:date/time-style>, DOCX field picture) all derived from one token list.

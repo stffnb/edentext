@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // What LibreOffice's MathML loses and its StarMath annotation still says. The MathML stays
 // the source (its parser is the complete one); the StarMath only settles what the MathML
 // writes alike for two things, matched in order and only where the counts agree.

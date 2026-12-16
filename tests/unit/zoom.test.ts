@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Ctrl+wheel / touchpad two-finger zoom feeds wheelZoomFactor. The deltas differ wildly
 // per device and browser, so the conversion has to stay bounded and correctly signed.
 import { describe, it, expect } from 'vitest';

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { unzipSync, strFromU8 } from 'fflate';
 
 // Mail merge without a framework: a data source read from CSV, XLSX or ODS (first sheet,

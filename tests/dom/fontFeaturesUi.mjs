@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The Character dialog's Font features tab against the bundled fonts: it offers what the
 // drawn font's file has, sets a feature on each run (mixed runs indeterminate) in one undo
 // step, and the page draws it, its widths moving the line breaks as a fresh layout does.

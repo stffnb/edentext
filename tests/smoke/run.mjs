@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Browser smoke test: boots the production build in headless Chromium and checks the
 // paths jsdom cannot — the bundle boots, typing works, autosave survives a reload,
 // a corpus document imports and paginates, a margin balloon holds its content. Fails on

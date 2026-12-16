@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // LibreOffice's Tools ▸ AutoCorrect Options ▸ Options / Localized Options, on by
 // default as they are there. `urls` gates the Link extension's autolink, the rest
 // the rules in editor/extensions/autoCorrect.ts.

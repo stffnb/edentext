@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A shape whose outline is formulas and arcs: ODF's enhanced geometry, a DrawingML
 // preset from the table and a custGeom with guides all resolve to a plain outline.
 import { describe, it, expect } from 'vitest';

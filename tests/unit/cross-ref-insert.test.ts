@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Inserting a cross-reference from the window: the reference caches the text of the
 // range it was made over, and mints the bookmark that keeps it resolvable. A caption
 // lives inside a text box wherever LibreOffice framed it with its picture, which is

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import type { EditorView } from '@tiptap/pm/view';
 
 // Elements drawn at a document position outside the editable DOM, so they take no part in

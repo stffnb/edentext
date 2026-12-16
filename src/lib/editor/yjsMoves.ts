@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import * as Y from 'yjs';
 
 // A rewrite outside the undo stack (the columns flow splitting a section or a paragraph at a

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Web, draft and outline view are views: a switch with the caret in the body, a cell or a
 // list leaves the document, the caret and the page count alone, and edits typed in a view
 // make the document the same edits make in print layout (docs/architecture/views.md); outline

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Shared round-trip comparison: reduce editor JSON to a canonical shape (defaults
 // dropped, marks sorted, adjacent identical runs merged) and report the first diff.
 import { MAX_HEADING_LEVEL } from '../src/lib/styles/headings';

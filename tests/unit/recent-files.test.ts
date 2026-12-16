@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The recent-files list (storage/recentFiles.ts): dedupe, newest first, capped at
 // eight, tolerant of corrupt localStorage, and never recording a handle-less file —
 // nothing could reopen it. jsdom has no IndexedDB, so the handle store no-ops.

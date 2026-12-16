@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The western/asian font pair: a run, a paragraph and a style each carry both fonts,
 // rendered as two variables that inherit on their own, so a run naming one keeps the
 // other from its paragraph.

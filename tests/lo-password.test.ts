@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Password protection against LibreOffice, both ways: it opens what we encrypt, and we
 // open what it encrypts. Needs soffice and python3-uno; self-skips without either, so
 // plain `npm test` / CI stay green.

@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
+
 <script lang="ts">
   // The four alignment glyphs, shared by the toolbar's align picker and the style
   // manager so both show the same control.

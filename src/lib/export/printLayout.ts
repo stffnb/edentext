@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // What File ▸ Print puts on paper: which of the editor's pages, in which order, how many
 // to a sheet and where each sits on it. Pure, shared by the print preview and `printRaster`.
 import { parsePageRange } from './pdfNav';

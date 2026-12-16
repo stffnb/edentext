@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Case rules shared by Change Case (editor/changeCase.ts) and the DOCX export (export/bakeCase.ts).
 export type CaseChange = 'sentence' | 'lower' | 'upper' | 'capitalize' | 'toggle';
 export const CASE_CHANGES: CaseChange[] = ['sentence', 'lower', 'upper', 'capitalize', 'toggle'];

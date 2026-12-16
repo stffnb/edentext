@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Reference-manager exports read into source records: BibTeX/BibLaTeX (`bibtex.ts`), RIS
 // and CSL-JSON (Zotero, Mendeley, EndNote, Citavi). Pure: the file's text in, the records
 // out, every field under its ODF name.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Named styles with inheritance, modelled on LibreOffice: a name, a parent, a follow-on
 // style and two property groups. Resolution walks the parent chain (nearer wins); direct
 // formatting on the block or run still overrides the result.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Browser DOM run: the layout the vitest suite cannot see. A corpus document is
 // opened and its pagination watched through a settle, a reload, a zoom and an edit —
 // the page count is what every layer on the page is measured against. Fails on any

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 export type ThemeMode = 'light' | 'dark' | 'allBlack' | 'auto';
 
 // Which chrome mounts above the document: the floating command island, or the

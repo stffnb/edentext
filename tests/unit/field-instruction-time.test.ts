@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A field instruction comes from the document, so reading one must not take longer the
 // more switches it carries: a pattern that let a switch's value run into the next switch
 // tried every way of dividing them once the instruction ended in something else.

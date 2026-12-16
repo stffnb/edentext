@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Settings' search: every row of the dialog has an index entry and every entry a row, and
 // a query finds a setting by its label (the English one too), a choice or a shortcut.
 import { describe, it, expect } from 'vitest';

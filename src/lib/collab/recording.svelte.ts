@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import type * as Y from 'yjs';
 import { editRestriction, setEditRestriction, type EditRestriction } from '../storage/editRestriction.svelte';
 import { recordChanges, recordLock, setRecordChanges, setRecordLock, type RecordLock } from '../storage/trackChanges.svelte';

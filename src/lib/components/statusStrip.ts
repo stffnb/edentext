@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The status bar compacts, then scrolls sideways once its items no longer fit, as the ribbon's strip does.
 // A scroller clips what opens above it, so every absolute panel mounted inside is fixed
 // where it was laid out, beside its parent, and follows it as the bar scrolls.

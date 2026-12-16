@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { idbRequest, openDb } from '../storage/idb';
 
 // A joiner's or reader's session pictures in IndexedDB, under the room and their content key,

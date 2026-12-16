@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The AutoText library as a reactive singleton (like autoCorrect.svelte.ts): the
 // extension reads it on F3, the dialog adds to and removes from it.
 

@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
+
 <script lang="ts">
   import { AUTOCORRECT_KEYS, BUILTIN_REPLACEMENTS, DEFAULT_AUTOCORRECT, DEFAULT_AUTOCORRECT_LISTS, type AutoCorrectEntry, type AutoCorrectLists, type AutoCorrectOptions } from '../storage/autoCorrect';
   import { autoCorrect, autoCorrectEntries, autoCorrectLists, setAutoCorrect, setAutoCorrectEntries, setAutoCorrectLists } from '../storage/autoCorrect.svelte';

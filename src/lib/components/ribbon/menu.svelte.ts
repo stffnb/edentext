@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // One open menu at a time, keyed by a string id. Opening any ribbon menu closes
 // whichever was open, so no control has to know about its siblings.
 

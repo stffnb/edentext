@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The word-completion options as a reactive singleton (like autoCorrect.svelte.ts):
 // the extension reads them on every keystroke and adds each word it collects, the
 // dialog replaces them.

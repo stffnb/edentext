@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // An alphabetical index in columns: Word opens the INDEX field in the paragraph that ends
 // the section before and caches its rows in a multi-column section of their own.
 import { describe, it, expect } from 'vitest';

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { PX_PER_CM } from '../storage/pageMargins';
 import { cmToUnit, lengthUnit, unitToCm, type LengthUnit } from '../i18n/lengthUnit.svelte';
 

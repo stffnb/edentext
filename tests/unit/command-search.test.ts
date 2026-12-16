@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The command search: ranking, accent folding, the English fallback, and that every
 // indexed id has a control to click in the ribbon and in the floating island (a `direct`
 // one runs as its key does instead).

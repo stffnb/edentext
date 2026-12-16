@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Grammar checking through harper.js — a local Rust/WASM prose linter, English only —
 // and, for the other languages, an optional LanguageTool server (languageTool.ts).
 // A reactive singleton like storage/printMarkup.svelte.ts: the language picker flips it,

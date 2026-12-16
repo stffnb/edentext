@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { withUnit } from '../../i18n/lengthUnit.svelte';
 import en, { type Messages } from '../../i18n/locales/en';
 import { PAGE_FORMAT_CM, type NamedPageFormat } from '../../storage/pageFormat';

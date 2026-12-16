@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Navigation for a finished PDF: bookmarks (the outline), link annotations and the document
 // info, appended as an incremental update. jsPDF's own outline points at page tops only,
 // writes titles as Latin-1 and reads every y against the last page's height.

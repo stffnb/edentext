@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The values behind the chrome: what chrome.mjs opens, given values here. Against the dev
 // server, so the page can import the modules it sets (length unit, keys). Each section is
 // table-driven over the app's own lists: every length field in the unit chosen, every

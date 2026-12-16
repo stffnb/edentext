@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Decorations a plugin carries through an edit, mapping what it did not recompute, must
 // equal the ones it builds afresh for the document that edit left.
 import { describe, it, expect } from 'vitest';

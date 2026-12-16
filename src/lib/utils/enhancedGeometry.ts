@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // ODF's enhanced geometry and DrawingML's guides evaluated to a plain outline: the
 // shape's formulas, modifiers and arc segments resolved once for its size, so the
 // result is an ordinary path in the 0…100 box (`shapes.ts`) both exports already write.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A two-call IndexedDB in memory — what openDb/idbRequest (storage/idb.ts) ask for.
 export function fakeIndexedDb() {
   const data = new Map<IDBValidKey, unknown>();

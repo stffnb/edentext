@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Hyperlinks through import and export: which ones survive, and as what.
 import { describe, it, expect } from 'vitest';
 import { importDocx } from '../../src/lib/import/docx';

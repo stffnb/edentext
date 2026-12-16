@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Table styles, the third named-style family — Word's table styles / LibreOffice's table
 // AutoFormats. A style paints conditional regions (header row, banded rows, first column,
 // …); resolveTableCell is the single source of truth for applying, CSS, export and import.

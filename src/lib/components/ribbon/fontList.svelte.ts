@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The font picker's list: a few always-shown faces, the recently used ones, and
 // whatever detection finds installed. Shared state, so every picker agrees.
 

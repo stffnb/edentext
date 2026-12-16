@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // An imported index keeps the rows its file cached, as both word processors show them,
 // and they survive a save through either format.
 import { describe, it, expect } from 'vitest';

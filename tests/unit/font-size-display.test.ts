@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { describe, it, expect } from 'vitest';
 import { blockFontSize, DEFAULT_FONT_SIZE } from '../../src/lib/utils/fontSize';
 import { builtinStyleSheet, resolveStyle } from '../../src/lib/styles/styleSheet';

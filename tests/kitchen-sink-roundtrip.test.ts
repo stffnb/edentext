@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The one document carrying every feature at once (kitchenSink.ts) had only ever been
 // written — schema-checked and rendered, never read back. Here it makes the trip.
 import { describe, it, expect } from 'vitest';

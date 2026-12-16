@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Platform- and locale-aware keyboard-shortcut hints. Catalog messages store only
 // the label; the shortcut suffix is composed at render. Mac always shows ⌘/⇧; other
 // platforms use the locale's modifier names (Ctrl/Shift, Strg/Umschalt).

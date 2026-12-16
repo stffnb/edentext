@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The chapter a page runs under (ODF text:chapter, probed from LibreOffice): the
 // header shows the chapter in force at the page's top — a heading counts there only
 // once it opens a page — while the footer shows the last one begun on the page.

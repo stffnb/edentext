@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The AI client: SSE split anywhere in a chunk, both providers' stream shapes and
 // request bodies, error mapping, and the kill switch that hands out no config.
 import { describe, it, expect, vi, afterEach } from 'vitest';

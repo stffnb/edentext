@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Hidden features (src/lib/features.ts): with the defaults neither the command search nor
 // the assistant offers them; tests/setup.ts turns them all on for every other test.
 import { afterEach, describe, expect, it } from 'vitest';

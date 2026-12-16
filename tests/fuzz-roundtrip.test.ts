@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Property leg: seeded random documents under random export options (fuzzDoc.ts,
 // fuzzOptions.ts) -> buildOdt/buildDocx -> import come back unchanged (normalized), and every
 // export validates against the schemas. A failure names the seed: genCase(mulberry32(seed)).

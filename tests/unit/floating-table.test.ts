@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Word's floating table (w:tblpPr) is a frame holding a table — LibreOffice's own model
 // for it — so what follows the table keeps its place instead of starting below it.
 import { describe, it, expect } from 'vitest';

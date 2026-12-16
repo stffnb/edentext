@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { describe, it, expect, vi } from 'vitest';
 import { stashImages, putImages, restoreImages, withHeldImages, holdImage, fetchImagesWith, mapSrcs, imageKey, lackedKeys, storePictured, isStored, IDB_SRC } from '../../src/lib/storage/imageStore';
 import { asEmbeddedObject } from '../../src/lib/utils/embeddedObject';

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A run's explicit direction embedding or override (DOCX w:dir / w:bdo), the textStyle attr
 // `bidiEmbed`. ODF has no element for it: the file holds the Unicode controls round the text
 // (RLE/LRE, RLO/LRO … PDF), which LibreOffice draws as such and passes on.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The document's default tab interval: Word's w:defaultTabStop, ODF's
 // style:tab-stop-distance on the paragraph default-style.
 import { describe, it, expect } from 'vitest';

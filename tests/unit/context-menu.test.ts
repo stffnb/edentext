@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The right-click menu's contents (Word's text menu). Drives a real body editor so the
 // entries are built against a live selection, exactly as Editor.svelte does.
 import { describe, it, expect } from 'vitest';

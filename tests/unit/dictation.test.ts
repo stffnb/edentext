@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Dictation through its public entry points: the editor command a settled phrase goes
 // through, and a session on a stand-in recognizer (window.SpeechRecognition).
 import { describe, it, expect, vi, afterEach } from 'vitest';

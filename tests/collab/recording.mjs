@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Recording in a session is the document's: one writer's switch and protection hold for
 // everyone, a late joiner and a reader included, no undo lifts them, and a reader's own
 // change reaches nobody. Real relay and dev server; any engine (BROWSER).

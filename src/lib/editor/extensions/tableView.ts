@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { headerRowCount } from '../../utils/headerRows';
 import { CELL_PAD_VARS, DEFAULT_CELL_PADDING, parseCellPadding } from './tableCellPadding';

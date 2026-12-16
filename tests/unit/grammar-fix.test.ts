@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Applying a suggestion: the three fix kinds against the offsets Harper reports, and
 // the marks of the replaced text carried over. The only place an offset bug hides.
 import { describe, it, expect, vi } from 'vitest';

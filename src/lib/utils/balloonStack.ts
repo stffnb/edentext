@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Where the margin balloons end up (ReviewMarginLayer.svelte). Each one wants to sit at
 // its anchor's line; two anchors a line apart carry balloons far taller than a line, so
 // a balloon that would overlap its predecessor is pushed down, as in both word processors.

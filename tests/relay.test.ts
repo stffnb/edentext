@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // @vitest-environment node
 import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { Extension, InputRule, markInputRule, type Editor } from '@tiptap/core';
 import type { MarkType, Node as PMNode } from '@tiptap/pm/model';
 import { findWrapping } from '@tiptap/pm/transform';

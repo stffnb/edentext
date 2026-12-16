@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { unzipSync as inflateAll, deflateSync, strToU8 } from 'fflate';
 
 // fflate's unzipSync and zipSync for a chain of passes that each unpack an archive, change

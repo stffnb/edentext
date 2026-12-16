@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // What a self-hoster presets for every user (docs/self-hosting.md, architecture/ai.md):
 // edentext.config.json next to index.html (shipped empty), below an embedding host's options.
 // Neither is stored. The file is public: addresses and models only; a key stays in a proxy.

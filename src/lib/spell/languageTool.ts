@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A LanguageTool server (`POST /v2/check`) as the grammar engine for the languages Harper
 // does not know. Only ever the installation's or the user's own server, never a default
 // one. Several textblocks of one language go out as one text, their offsets mapped back.

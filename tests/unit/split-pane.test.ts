@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The split view's second pane renders the first pane's pagination. Every layout pass
 // asks isSplitPane which view it is looking at, so the marker has to survive the real
 // nesting (.editor > .paper-scaler > .paper > .tiptap-host > .tiptap).

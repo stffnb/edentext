@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The postMessage protocol between an embedded editor and its host page; the host side
 // is public/embed.js, the messages are listed in docs/architecture/embed.md.
 import type { HostAi, HostDictation, HostGrammar, HostTemplates } from '../storage/hostConfig.svelte';

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A freeform outline crossing the four path dialects: SVG (ODF's draw:path), VML
 // (LibreOffice's own .docx filter), ODF's point lists, and DrawingML's custGeom.
 import { describe, it, expect } from 'vitest';

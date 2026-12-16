@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { Fragment, type Node, type Schema } from '@tiptap/pm/model';
 import { getSchema, type JSONContent } from '@tiptap/core';
 import { zoneExtensions } from '../editor/extensions';

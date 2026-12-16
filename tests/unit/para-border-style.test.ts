@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A paragraph style's own rule line (Word's w:pBdr, ODF fo:border-*) and the gap it keeps
 // to the text (w:space / fo:padding). Both live in the style registry, not on the block.
 import { describe, it, expect } from 'vitest';

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A cell rebuilt by a replace loses its column weight; the plugin reads it back from
 // the column's other rows, so undo/redo and the saved widths stay put.
 import { describe, it, expect } from 'vitest';

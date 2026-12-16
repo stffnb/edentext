@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { docKey, docStore } from './docScope';
 
 // Whether a justified line ending in a manual line break is justified too: on in Word and

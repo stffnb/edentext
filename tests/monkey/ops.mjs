@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // What the monkey runs share: the seeded generator, the table of random ops a body edit
 // draws from, running one on a page, and Save As with the read-back of the saved file.
 import { readFile } from 'node:fs/promises';

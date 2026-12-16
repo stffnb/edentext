@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A top-and-bottom frame's own place: Word's positionH/positionV posOffset, ODF's
 // svg:x/svg:y. Both offsets round-trip, and a band leads its paragraph wherever it is
 // anchored, after an import and after an edit alike.

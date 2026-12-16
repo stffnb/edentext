@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A list style starting at 3: a list without a start of its own shows 3, Set Numbering Value
 // offers 3, the context menu's Restart Numbering makes it start at 1 on the page, and that
 // explicit 1 outlives a reload. run.mjs calls it; `node tests/dom/listStartUi.mjs` runs it alone.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A text box whose text runs top-to-bottom. ODF keeps it as the style's own writing
 // mode — a text frame in its graphic properties (where LibreOffice writes it), a
 // drawing shape in its style's paragraph properties (probed both) — Word as `vert`.

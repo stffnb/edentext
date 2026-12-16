@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // OMML face of the formula AST — Word's math markup (`m:oMath`). Same contract as
 // mathml.ts: parse foreign OMML into the AST, never pass it through.
 

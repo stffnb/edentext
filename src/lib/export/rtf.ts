@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The document as Rich Text Format: paragraphs and headings with their styles, character
 // formatting, fonts and colours, lists, tables, PNG/JPEG pictures, notes and the page.
 // DOM-free, so it runs in a unit test as in the app (docs/architecture/text-formats.md).

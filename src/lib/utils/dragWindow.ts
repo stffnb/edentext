@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { zoomOf } from '../storage/uiScale.svelte';
 
 type Pos = { left: number; top: number };

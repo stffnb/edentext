@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Curated catalog for the special-character picker (SpecialCharPicker.svelte).
 // Glyphs are chosen to render in Liberation Serif / Times New Roman so the
 // on-screen preview matches the exported .odt. `name` is lowercase for search.

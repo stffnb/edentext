@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // LibreOffice's heading defaults, shown in the editor (editor.css) and written over
 // odf-kit's Heading_20_N styles on export. The importers use them as the fallback
 // yardstick when a file declares no style. Levels 4 and 6 are italic, as in LibreOffice.

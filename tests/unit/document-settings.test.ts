@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Everything a save carries besides the document tree: the arguments the app hands the
 // exporters past the seven the corpus legs pass — set to non-default values and read back
 // out of both formats (embedded fonts and the line grid have tests of their own).

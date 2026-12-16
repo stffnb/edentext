@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A Windows Enhanced Metafile drawn as SVG. Covers the record subset the plotting tools
 // that feed Word actually emit — paths, text, embedded bitmaps; anything else is skipped.
 // Loaded lazily (imageFormats.ts), so a document without a metafile never pays for it.

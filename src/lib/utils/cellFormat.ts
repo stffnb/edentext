@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The number format a table cell prints its value in (LibreOffice's Table ▸ Number
 // Format, Word's `\#` field switch). The set is the common head of both dialogs'
 // lists — numbers, percentages, the locale's currency and its short date.

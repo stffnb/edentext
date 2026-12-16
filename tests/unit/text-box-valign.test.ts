@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Where the text sits in a box taller than it is: ODF's draw:textarea-vertical-align,
 // Word's wps:bodyPr/@anchor.
 import { describe, it, expect } from 'vitest';

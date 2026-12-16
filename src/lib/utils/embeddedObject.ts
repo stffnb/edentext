@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // An object the editor shows as its picture but keeps whole for the format it came in (a
 // chart): its parts as the file held them, written back unchanged by that format's export.
 // The other format gets the picture only (export/formatLosses.ts says so).

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Authors the baseline .docx corpus with the `docx` lib directly (not via
 // src/lib/export/docx.ts, so the corpus doesn't test our exporter against itself).
 // It is committed (tests/corpus/) and CI reads it; real-world files stay local,

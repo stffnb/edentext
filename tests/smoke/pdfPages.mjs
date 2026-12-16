@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A PDF's pages as the smoke test checks them: each page's size in points and the text
 // it shows (a space between text objects; Chromium sets a margin box glyph by glyph). Enough
 // of the format for jsPDF's and Chromium's output: plain objects, Flate streams, literal

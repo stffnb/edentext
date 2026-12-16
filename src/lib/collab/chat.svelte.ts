@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import type { ChatIn, SessionView } from './session';
 import { mentions } from '../ai/tools';
 import { userName } from '../storage/userName.svelte';

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The suppression rule for a paragraph's and a run's language: what matches the level
 // above it is no formatting, so a monolingual document carries no language at all — and
 // Word's language-on-every-run comes back as one block attribute.

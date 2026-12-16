@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Picture bullets: a bullet list's `bulletImage` attr, `{ src, width, height }` with a
 // data-URL src (or its `idb:` key) and the size in pt (0 = none given: the editor draws it at the font size,
 // the exports at FALLBACK_PT). ODF writes text:list-level-style-image, DOCX w:numPicBullet.

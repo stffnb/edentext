@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A linked section: a run of top-level blocks carrying the same `linkSource`, the text of
 // another document inserted with a link back to it (Insert ▸ Text from File). ODF keeps it
 // as a `<text:section>` with `<text:section-source xlink:href>`, Word as an INCLUDETEXT

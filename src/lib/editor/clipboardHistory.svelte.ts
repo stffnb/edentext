@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // What was copied or cut in this tab, newest first, for the clipboard pane. Memory only:
 // copied text can be private, so it is never stored, synced or sent to a session.
 import { Plugin, PluginKey } from '@tiptap/pm/state';

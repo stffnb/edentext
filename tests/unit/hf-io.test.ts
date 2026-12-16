@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Header/footer zones through ODT and DOCX: blocks, fields, tab stops, margins and the
 // per-section sets. ODF keeps every zone in styles.xml, Word in its own part per zone.
 import { describe, it, expect } from 'vitest';

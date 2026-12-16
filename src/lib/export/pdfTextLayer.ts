@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The raster PDF's invisible text, which makes its pages searchable and copyable, in any
 // script: a Type0 font whose two-byte codes are the UTF-16 code units and whose ToUnicode
 // map gives them back. jsPDF's own text writes only Latin-1 with its standard fonts.

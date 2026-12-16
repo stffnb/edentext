@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A block selection (Alt+drag) with two clients on one Yjs doc, relayed as in undo.mjs: the
 // block and the carets typing goes on at stay through the other client's edits, the typing
 // reaches it, and undo takes back only this client's typing and puts the block back.

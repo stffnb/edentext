@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The AI assistant's settings: the kill switch and the provider the user brought.
 // App-wide, one JSON key, removed while everything is at its default (on and empty), so a
 // switch-off is stored; switching off keeps the provider so switching back on needs no retyping.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // LibreOffice as the fuzz's second reader: each seed's ODT re-saved by soffice, and its
 // DOCX converted to ODT, both read back and held against what went out. Where LibreOffice
 // understands a file differently from our importer, one of the two is wrong.

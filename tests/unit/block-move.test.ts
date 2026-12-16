@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Moving paragraphs, list items, table rows and columns (Alt+Shift+arrows, the table
 // ribbon), shifting heading levels and selecting a table's parts: each one undo step,
 // a merged cell never cut, and a recorded move reverted whole by rejecting it.

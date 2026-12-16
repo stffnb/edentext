@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Insert ▸ Quick Parts through its own menu: a selection saved as AutoText under a typed name,
 // the entry inserted again from the AutoText submenu, and a field from the Field submenu.
 // run.mjs calls it; a probe can call it alone (`shot` saves the open menu).

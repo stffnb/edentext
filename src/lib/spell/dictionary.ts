@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import type { Hunspell, HunspellFactory } from 'hunspell-asm';
 import { NO_LANGUAGE, hasDictionary, findLanguage, type DocumentLanguage } from '../storage/documentLanguage';
 import { reportLoadFailure, fetchAsset, NotServed } from '../utils/loadFailure';

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A Windows Metafile (the 16-bit format before EMF) drawn as SVG: what old formula objects,
 // spreadsheet previews and clip art consist of — shapes, text, embedded bitmaps. Records it
 // does not know are skipped; loaded lazily beside emf.ts (imageFormats.ts).

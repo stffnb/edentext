@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The start screen index.html paints before the bundle loads (#splash), called once the
 // editor is up: it stands SHOW_MS from its first paint, fade included, or until the editor
 // has painted if the start was slower. index.html's guard holds back input while it is in the DOM.

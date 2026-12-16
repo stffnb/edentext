@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The raster PDF draws what the page shows, in every engine (export/pdf.ts): the text at its
 // margin, the page border, emphasis marks, a section's column line and the watermark at its
 // angle, and formulas: html2canvas drew MathML blank (Chromium) or as loose text without bars

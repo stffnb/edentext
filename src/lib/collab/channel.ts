@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { Inflate } from 'fflate';
 import { cipher, newKey, roomId } from './key';
 import { task } from '../utils/task';

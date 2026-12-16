@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A shared session end to end: the real relay (relay/server.mjs), the dev server, and clients
 // joining through the link. Checks that a joiner gets the starter's document with its layout
 // and zones, that edits and undo work both ways, that the relay sees no plain text, that

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The two-call IndexedDB wrapper both stores here need: one object store per database,
 // opened per operation and closed again. No versioning beyond the first schema — a
 // store that ever needs a second one gets its own database name instead.

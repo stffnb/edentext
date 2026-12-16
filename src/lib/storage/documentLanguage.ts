@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The document's language: a main one, persisted to localStorage and round-tripped
 // through the default paragraph style, plus the other slot's tag (western or asian).
 // 'none' disables checking.

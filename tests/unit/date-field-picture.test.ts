@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A DATE/TIME field whose picture the catalog does not list: it stays a live field,
 // keyed by the picture itself, and renders and re-exports the same.
 import { describe, it, expect } from 'vitest';

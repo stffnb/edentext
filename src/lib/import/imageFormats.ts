@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Image formats, shared by both importers. An <img> renders only a fixed set, so the
 // rest (WMF/EMF/SVM/TIFF/…) is decoded client-side (convertUnsupportedImages) or skipped
 // with a warning. Resolved by extension, then by magic number so mislabels still work.

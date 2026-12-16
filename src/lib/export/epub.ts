@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The document as an EPUB 3 book: the HTML export's blocks, one XHTML file per level-1
 // heading, pictures as files of their own, a navigation document from the headings.
 

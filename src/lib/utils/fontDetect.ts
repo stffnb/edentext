@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Curated list of font families that ship with one or more of:
 // Windows (core + ClearType + Office), macOS, iOS, common Linux distros, MS Office.
 // Detection filters this down to fonts actually installed on the current machine.

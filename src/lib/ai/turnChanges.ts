@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // What a reply changed that no revision records: table structure, cleared formatting,
 // comments, frames, lists, and the stores beside the text (page setup, styles, language)
 // as their undo steps. Kept as inverted steps with a log of every step since, so the

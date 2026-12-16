@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The kitchen-sink exports (every feature at once) against the format schemas —
 // tests/schemaValidate.ts does the work; the fuzz leg runs the same check over seeds.
 import { describe, it, expect, beforeAll } from 'vitest';

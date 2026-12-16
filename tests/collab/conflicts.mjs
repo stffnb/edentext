@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Two clients each do one thing to the same paragraph, table, change or comment, relayed by
 // this script: one valid doc with rectangular tables, nothing typed lost, only the repairer's
 // update after, A's undo taking back A's op alone; accepted losses as in collab-conflicts.md.

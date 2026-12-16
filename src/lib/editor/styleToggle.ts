@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import type { Editor } from '@tiptap/core';
 import type { Command, EditorState, Transaction } from '@tiptap/pm/state';
 import { repeatWith } from './repeat';

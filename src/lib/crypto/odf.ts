@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // ODF package encryption. Written: one AES-256-GCM `encrypted-package` entry keyed by
 // Argon2id, the form LibreOffice writes by default. Read: that plus the per-entry
 // AES-CBC/GCM form with PBKDF2 that every earlier version writes.

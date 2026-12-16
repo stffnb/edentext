@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { din5008a, din5008b } from './din5008';
 import { privateLetter } from './privateLetter';
 import { usLetter } from './usLetter';

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The empty-document hint rides the one empty block the caret is in and leaves with
 // the first character. A small schema, so the decoration reaches the DOM in jsdom.
 import { describe, it, expect } from 'vitest';

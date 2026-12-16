@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A command that puts the caret where only the next pagination pass places it (a footnote
 // at its page's foot, an endnote, the way back to an anchor) shows the caret once the pass
 // has run: its rectangle lies in the scroller's visible area without a key typed.

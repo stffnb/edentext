@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The user's own speech recognition server (docs/architecture/dictation-local.md): the
 // microphone is cut into phrases at pauses, each goes as a 16 kHz WAV to an OpenAI-compatible
 // transcription route the moment it ends, and the texts settle in the order spoken.

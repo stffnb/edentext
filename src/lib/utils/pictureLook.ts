@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A picture's look beyond its pixels: its outline, its see-through share, brightness and
 // contrast, its colour mode and its cast shadow (image.ts attrs), and how CSS draws them.
 import { asShapeShadow, asStrokeDash, rgba, type ShapeShadow, type StrokeDash } from './shapes';

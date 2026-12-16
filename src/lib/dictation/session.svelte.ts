@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The app's one dictation session: whether it listens, in which language, and the last
 // error, for both chromes' buttons. It writes into whichever editor has the focus at the
 // moment a phrase settles, so the dictation follows the caret into a header or a note.

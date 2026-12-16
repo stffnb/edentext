@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Layout run: corpus, showcase and fuzz seeds opened in the editor, the page count held
 // against LibreOffice's PDF, the lines checked for overlap, margin escapes and stranded
 // headings, and the page starts and load time held against tests/layout/baseline.json.

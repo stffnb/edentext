@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Run properties from East Asian typesetting and text animation, shared by the editor, the
 // importers and both exports: two lines in one (DOCX w:eastAsianLayout w:combine, ODF
 // style:text-combine="lines"), rotated text (w:vert, style:text-rotation-angle) and

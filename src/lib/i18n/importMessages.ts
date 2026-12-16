@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Localizes a canonical English import message (warning or thrown error) at display
 // time. The parsers stay locale-agnostic and unit-testable — they emit the English
 // text, and the UI maps it to the current locale here. Unknown text passes through.

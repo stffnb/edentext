@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A run looking different from the style it sits under: both importers suppress a run
 // that only repeats its style, and what differs rides along with it.
 import { describe, it, expect } from 'vitest';

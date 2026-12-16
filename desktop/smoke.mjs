@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Boots the desktop app on ../dist and checks what the main process owns:
 // the app:// origin, the native save picker, and external links staying outside.
 import { _electron as electron } from 'playwright-core';

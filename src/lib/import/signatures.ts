@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Digital signatures in an opened file (ODF `META-INF/documentsignatures.xml`, OOXML
 // `_xmlsignatures/*.xml`): who signed, when, and whether the file still matches. Checked
 // with WebCrypto: every reference's digest, and the signature over SignedInfo with the

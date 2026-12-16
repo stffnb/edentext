@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { Mark, mergeAttributes } from '@tiptap/core';
 
 // A named character style on a run (LibreOffice style:family="text" / Word w:rStyle):

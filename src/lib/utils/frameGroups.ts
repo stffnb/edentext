@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A group of frames (`frameGroup`, docs/architecture/frame-groups.md) as JSON: the group
 // carries a frame's placement for the union of its members' boxes; each member runs through
 // at its offsets (cm) from that box's corner. Shared by the editor, both importers and exports.

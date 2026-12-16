@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { docKey, docStore } from './docScope';
 
 // Where a page's text sits between its top and bottom margin: Word's Page Setup ▸ Layout ▸

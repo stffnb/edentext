@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The embed bridge answers only the host that introduced itself, and with VITE_EMBED_ORIGINS
 // or embed.config.json only the hosts they name.
 import { afterEach, describe, expect, it, vi } from 'vitest';

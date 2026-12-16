@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The microphone as raw samples for an engine that recognizes on its own: getUserMedia
 // into an AudioWorklet that posts the first channel to the page in blocks of about 40 ms.
 // The worklet is a file of the app, never inlined: script-src does not allow data: URLs.

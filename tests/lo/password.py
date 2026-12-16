@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 """Open (and optionally re-save) a document through LibreOffice with a password.
 
 `soffice --convert-to` cannot pass one, so this drives LibreOffice over UNO instead.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The line kinds: geometry across the frame, and which kind a file's arrow heads make.
 import { describe, it, expect } from 'vitest';
 import { linePaths, lineKindFor, isLineKind, arrowHeadPx, arrowHeadCm, LINE_KINDS, shapeFromPrst, shapeFromOdfType } from '../../src/lib/utils/shapes';

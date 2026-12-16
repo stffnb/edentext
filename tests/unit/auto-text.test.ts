@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // LibreOffice's AutoText: a stored block of text, inserted by name or by typing its
 // shortcut and pressing F3. The entries belong to the app, not to a document.
 import { describe, it, expect, beforeEach } from 'vitest';

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // What the engines get wrong when they typeset a formula, put right on the element itself
 // (inline styles), so a copy, a picture or a print page carries it along.
 

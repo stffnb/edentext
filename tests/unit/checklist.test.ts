@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A checklist is paragraphs opening with a checkbox control: the toggle adds and takes the
 // boxes, Enter carries one on, and the boxes keep their place and state through both formats.
 import { describe, it, expect, afterEach } from 'vitest';

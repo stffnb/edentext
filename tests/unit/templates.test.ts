@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Every built-in template must build schema-valid content in every locale.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { getSchema } from '@tiptap/core';

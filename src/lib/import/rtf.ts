@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Rich Text Format read into the editor's model: paragraphs, styles, character formatting,
 // lists, tables, pictures, links, notes, headers and footers and the page. DOM-free, one pass
 // over the control words (docs/architecture/text-formats.md, Opening RTF).

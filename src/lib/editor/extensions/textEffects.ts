@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import Underline from '@tiptap/extension-underline';
 import Strike from '@tiptap/extension-strike';
 import { Extension, type ChainedCommands, type Command } from '@tiptap/core';

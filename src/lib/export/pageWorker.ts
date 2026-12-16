@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Encodes one page bitmap to JPEG off the main thread, on a white ground.
 self.onmessage = async (e: MessageEvent<{ id: number; bitmap: ImageBitmap }>) => {
   const { id, bitmap } = e.data;

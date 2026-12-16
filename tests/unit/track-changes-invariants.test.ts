@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // What recording promises, for every kind of edit: accepting all gives what the same edit
 // gives unrecorded, rejecting all gives the document back.
 import { describe, it, expect, afterEach, vi } from 'vitest';

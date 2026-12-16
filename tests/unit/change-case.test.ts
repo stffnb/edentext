@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Change Case rewrites the letters, keeps each run's marks, cycles on Shift+F3 and is
 // recorded like any replacement; the lowercase/capitalize look survives a DOCX save.
 import { describe, it, expect, afterEach } from 'vitest';

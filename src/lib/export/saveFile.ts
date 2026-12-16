@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // File System Access API helpers for saving/opening documents. Falls back to a
 // plain browser download / no-op where the API is unavailable (Firefox/Safari).
 

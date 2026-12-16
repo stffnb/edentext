@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Greek catalog. Terminology follows the Greek Microsoft Word resources where available.
 // EdenText-specific messages are translated idiomatically; structure mirrors en.ts exactly.
 

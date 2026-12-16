@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Labelled mirror of the undo/redo stacks for the toolbar dropdowns. ProseMirror's
 // history exposes only depth counts, no labels, so we keep parallel best-effort
 // labels fed from onTransaction and reconcile lengths to the authoritative depths.

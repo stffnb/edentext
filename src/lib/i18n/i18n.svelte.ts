@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Reactive i18n core. `current` is a $state rune; any component reading t() in a
 // template or $derived re-renders when setLocale() reassigns it — no store bridge.
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A formula in RTF: OMML spelled as control words (`\mmath`, RTF 1.9), one group per element
 // (`<m:f>` is `{\mf …}`), an `m:val` as the group's text, a run's text right in its `{\mr …}`.
 // Both directions go through the OMML face (omml.ts), so the AST stays the one model.

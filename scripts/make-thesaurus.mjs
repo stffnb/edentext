@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Regenerates public/thesaurus/<code>/ from LibreOffice's own MyThes data: one
 // synonym group per line, ';'-separated, usage notes like "(ugs.)" dropped.
 // MyThes repeats every group once per member — 10x the bytes for the same content.

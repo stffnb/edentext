@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import OrderedListBase from '@tiptap/extension-ordered-list';
 import { mergeAttributes } from '@tiptap/core';
 import type { EditorState } from '@tiptap/pm/state';

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The table node view's chrome (wrapper, table, colgroup) is drawn from the node alone:
 // whatever the browser puts there besides the view's own changes must not stay on the
 // page, or one client lays out a document others draw differently.

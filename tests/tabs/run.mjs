@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Several tabs, several documents: the one thing jsdom cannot show, since it has no
 // second tab. Two pages in one browser context share localStorage and have their own
 // sessionStorage each — exactly what two tabs of the same browser are.

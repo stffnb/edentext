@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Assembles the npm packages in dist-npm/ from dist/ (npm run build first),
 // public/embed.{js,d.ts} and packages/: @edentext/app, @edentext/embed and the
 // unscoped edentext, which points at the latter. All carry the app's version.

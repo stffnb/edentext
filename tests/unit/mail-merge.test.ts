@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Mail merge: a data source read from CSV, XLSX or ODS, and the merged document built from it.
 import { describe, it, expect } from 'vitest';
 import { zipSync, strToU8 } from 'fflate';

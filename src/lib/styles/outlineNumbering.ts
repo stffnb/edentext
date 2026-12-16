@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Chapter numbering: the automatic label in front of every heading, LibreOffice's
 // Tools ▸ Heading Numbering and Word's multilevel list bound to the heading styles.
 // One definition per document, level 1 first (ODF text:outline-style).

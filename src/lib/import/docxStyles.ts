@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import type { TabAlign, TabStop } from '../editor/extensions/tabStops';
 import { isBidiEmbed, type BidiEmbed } from '../utils/bidiEmbed';
 import { isTextAnimation, isTextCombine, type TextAnimation, type TextCombine } from '../utils/eastAsianLayout';

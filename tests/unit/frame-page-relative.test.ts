@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A frame whose vertical offset counts from the page the anchor lands on (Word's
 // positionV relativeFrom="page", ODF's style:vertical-rel="page") keeps that relation
 // through both formats — read as paragraph-relative it would move on every re-open.

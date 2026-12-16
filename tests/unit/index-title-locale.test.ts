@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A freshly inserted index is headed in the language the app speaks — and that heading is
 // written onto the node, so the exports carry it too rather than the English literal.
 import { describe, it, expect } from 'vitest';

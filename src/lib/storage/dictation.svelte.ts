@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Dictation's settings: the switch, the service picked, the consent to send audio to the
 // browser's speech service, and the user's own speech server with the hosts it was given for.
 // App-wide, one JSON key that exists only once a field differs from the default; in embed

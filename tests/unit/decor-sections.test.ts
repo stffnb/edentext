@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A document whose first master page carries no header at all: the watermark and the fold
 // marks mint one, and a section break puts a second master page after it.
 import { describe, it, expect } from 'vitest';

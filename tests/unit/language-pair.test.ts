@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The western/asian language pair: a run and a paragraph carry both, the picker's tag
 // goes to the slot of its script, and the document keeps a main language plus the
 // other slot's.

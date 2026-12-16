@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Japanese catalog. Terminology follows Japanese Office where it has the feature (spaced
 // katakana compounds, half-width parentheses), LibreOffice ja otherwise; Japanese has no
 // plural forms, so the counted entries need only one wording.

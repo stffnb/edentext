@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { PX_PER_CM } from './pageMargins';
 import type { Orientation } from './pageOrientation';
 import { docKey, docStore } from './docScope';

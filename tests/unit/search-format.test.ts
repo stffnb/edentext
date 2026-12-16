@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Find & Replace by formatting and by paragraph style: a format narrows a text search,
 // and with no term it is the search. A replacement with no text only reformats — which
 // is how both dialogs restyle a document without retyping it.

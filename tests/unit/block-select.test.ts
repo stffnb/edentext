@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Block (column) selection: copy gives the slices line by line, Delete removes each,
 // typing replaces each, a pasted column fills them row by row, and every one of them is recorded while recording.
 import { afterEach, describe, expect, it } from 'vitest';

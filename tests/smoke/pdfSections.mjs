@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A portrait section and a landscape one, each with its own header and footer (the
 // landscape one with a first-page header), through the raster PDF, the raster print and
 // the vector PDF: every page must come out on its section's paper with its section's zones.

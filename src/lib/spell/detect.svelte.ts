@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Automatic language detection for checking only: a paragraph without a language of its
 // own is checked in the one it is written in, and the document is never changed. App-wide,
 // on by default (the key only stores "off"); the detector loads lazily.

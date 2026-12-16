@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Table styles: region resolution (precedence, banding, shared grid lines) and the
 // command that materializes them into cell attrs, incl. re-banding after a row insert.
 import { describe, it, expect } from 'vitest';

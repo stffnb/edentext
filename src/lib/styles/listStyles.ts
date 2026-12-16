@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Named list styles, the fourth family — LibreOffice's Listenformatvorlagen / Word's
 // numbering styles. A style defines up to MAX_LIST_LEVELS levels; a list node's own
 // attrs (bulletChar, listStyleType, indent, markerAlign, hanging, markerSuffix) still

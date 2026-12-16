@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Document names: the file name a title derives and the one an opened file reduces to.
 import { describe, it, expect } from 'vitest';
 import { deriveFilename, stripOdtExtension } from '../../src/lib/storage/documentName';

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // What every bibliography import shares: a DOI, a page range, a short name made up for a
 // record whose file named none. ODF has no DOI field, so a DOI becomes the record's
 // doi.org address, or a note beside an address the record already has.

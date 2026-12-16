@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import type { EditorView } from '@tiptap/pm/view';
 
 // In a shared session one client writes what the layout derives (the columns flow splitting

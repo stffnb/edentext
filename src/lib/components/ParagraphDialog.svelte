@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
+
 <script lang="ts">
   import { formatDecimal, parseDecimal } from '../i18n/number';
   import { formatLength, lengthAttrs, parseLength, readLength, unitSymbol } from '../i18n/lengthUnit.svelte';

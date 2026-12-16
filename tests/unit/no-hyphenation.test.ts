@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A paragraph opting out of the document's automatic hyphenation. Only "off" travels
 // (Word has no per-paragraph "on"), and only where the document hyphenates at all —
 // below that switch it is the default. ODF fo:hyphenate, Word w:suppressAutoHyphens.

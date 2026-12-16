@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Heading levels 7–10: both word processors go that far, HTML stops at h6. The level
 // must survive both formats — an outline level ODF writes as-is and Word carries in the
 // style name — instead of collapsing onto level 6.

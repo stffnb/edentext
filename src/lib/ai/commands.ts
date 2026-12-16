@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The chat's slash commands, which run a fixed prompt without tools so small local models
 // manage them too, and the helpers that put a reply into the document: like a paste, so
 // recording, when on, tracks it under the user's own name.

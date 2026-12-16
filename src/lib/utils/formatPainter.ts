@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The format painter's two halves: read the format at the selection, write it onto
 // another. What counts as format comes from the schema, less what is content or review.
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Minimal DOCX packages for import tests: the body and the parts the importer reads by
 // fixed path, with the namespaces a fixture's markup commonly uses already declared.
 import { zipSync, strToU8 } from 'fflate';

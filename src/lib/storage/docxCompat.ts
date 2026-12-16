@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { docKey, docStore } from './docScope';
 
 // The settings.xml options of a DOCX the editor does not model, carried through to the next

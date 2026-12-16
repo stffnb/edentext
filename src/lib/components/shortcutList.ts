@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import type { Messages } from '../i18n/locales/en';
 import { sameKeys, shortcut, type ShortcutId } from '../editor/shortcuts';
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Regenerates public/licenses.txt: EdenText's additional terms (NOTICE.md) and the license
 // text of every bundled dependency.
 // The minifier strips legal comments, and MIT/Apache-2.0 both require the notice

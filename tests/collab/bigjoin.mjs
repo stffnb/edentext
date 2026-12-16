@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Big-document join bench, not part of test:collab: A builds ~150 generated pages with 25 noise
 // pictures (49 MB), B (and C) join; prints one JSON line of timings. Rows and method:
 // docs/architecture/collab-perf.md. Env: SCEN, NET, THROTTLE, THIRD, VIEW, TYPING, LIMIT, BIGJOIN_PORT/_OUT,

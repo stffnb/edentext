@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // What the showcase documents share: the node builders, a styled table, pictures as
 // data-URIs and the shape run.mjs hands to buildOdt/buildDocx. Runs in the browser,
 // served by the dev server (see run.mjs).

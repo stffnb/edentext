@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Editing commands on a heading: its style name, Enter, and the list and numbering toggles.
 import { describe, it, expect, afterEach } from 'vitest';
 import { Editor } from '@tiptap/core';

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 /// <reference types="vitest/config" />
 import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The size box's Chinese named sizes (字号) and typed-size parsing.
 import { describe, it, expect } from 'vitest';
 import { parseSize, sizeLabel, sizeMenu } from '../src/lib/utils/fontSize';

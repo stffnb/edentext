@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
+
 <script lang="ts">
   import { cmToPx, type PageMargins } from '../storage/pageMargins';
   import { pictureMarkSize, type PageDecor } from '../storage/pageDecor';

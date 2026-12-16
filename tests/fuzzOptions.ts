@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The export arguments beside the document — page setup, zones and sections, styles,
 // notes, decor — drawn per seed, and both importers' readings of them reduced to one
 // shape (`expectedOptions`/`importedOptions`) so a round trip compares field by field.

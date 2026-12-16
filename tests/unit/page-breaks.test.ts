@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Page breaks: which blocks carry one, how the editor splits at one, and how files write it.
 import { describe, it, expect } from 'vitest';
 import { getSchema, Editor } from '@tiptap/core';

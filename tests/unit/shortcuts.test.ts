@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { describe, it, expect } from 'vitest';
 import {
   DEFAULT_SHORTCUTS, SHORTCUT_IDS, chromeHistoryKey, comboFromEvent, defaultShortcuts, matchesEvent, shortcut, shortcutConflict, shortcutHint, withSwap,

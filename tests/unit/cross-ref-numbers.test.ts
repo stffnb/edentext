@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The numbers a cross-reference can point at are drawn by CSS counters on the page, so
 // nothing can read them back off the DOM — headingNumbers and listNumberAt recount them.
 import { describe, it, expect } from 'vitest';

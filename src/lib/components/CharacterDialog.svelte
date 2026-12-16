@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
+
 <script lang="ts">
   import { formatActive, shownColor, type FormatKind } from '../editor/styleToggle';
   import { setShown, setShownFeatures, setShownUnderline, shownFeatures, shownRunAll, shownUnderline, type RunProp } from '../editor/shownFormat';

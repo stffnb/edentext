@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { Node, mergeAttributes } from '@tiptap/core';
 
 // A ruby annotation: the small reading printed over a run of text (LibreOffice's

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { loadDocument, markDocumentLoaded, saveDocument } from '../../src/lib/storage/autosave';
 import { keepSnapshot } from '../../src/lib/storage/snapshots';

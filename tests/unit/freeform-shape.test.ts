@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A drawing the editor cannot author but must keep: a polygon, a polyline, a bezier
 // curve and a connector's elbow. Each imports as a box drawing the file's own outline,
 // and both exports write that outline back.

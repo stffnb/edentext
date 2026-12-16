@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
+
 <script lang="ts">
   // The text-effects button's glyph: a light letter with a coloured outline and a soft halo,
   // so it reads as a styled letter rather than a bold one. Colours come from --fx-icon-*.

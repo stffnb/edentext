@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import type { Content } from '@tiptap/core';
 import type { PageFormat } from '../storage/pageFormat';
 import type { PageMargins } from '../storage/pageMargins';

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Korean catalog. Terminology follows Korean Office where it has the feature, LibreOffice ko
 // otherwise; commands are noun-ending labels and sentences use the 합니다 form. Korean has no
 // plural forms, so the counted entries need only one wording.

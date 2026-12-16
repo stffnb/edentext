@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Table cell formulas and number recognition. The stored language is Word's
 // (`SUM(ABOVE)`, `A1*2`, no leading `=`), the wider of the two; the two translations
 // below cover the ODF leg, where LibreOffice writes `ooow:sum <A1:A3>`.

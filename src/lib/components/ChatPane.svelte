@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
+
 <script lang="ts">
   import MentionSuggest from './MentionSuggest.svelte';
   import { onMount, tick as settled } from 'svelte';

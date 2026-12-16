@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import * as Y from 'yjs';
 
 // Yjs 13.6.33's undo traces a restored item's left and right neighbours separately through

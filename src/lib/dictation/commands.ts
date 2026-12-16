@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // What a recognized phrase becomes in the text: spoken commands per recognition language,
 // then spacing and capitals against the text before the caret. Text the recognizer wrote
 // keeps its own capitals; only a mark a command set starts a sentence inside a phrase.

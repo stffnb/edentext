@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Enter at the very first position of a table with nothing before it inserts a
 // paragraph above the table and moves the caret there — the only way to get text
 // before such a table. Anywhere else in the table Enter stays a normal split.

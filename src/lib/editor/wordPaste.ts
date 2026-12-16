@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Clipboard HTML from Microsoft Word: its lists are paragraphs with a typed marker, its
 // pictures point at files on the copying machine. Both are put back into the shape a
 // browser's own HTML has, before the schema reads it (`localPastedHtml`).

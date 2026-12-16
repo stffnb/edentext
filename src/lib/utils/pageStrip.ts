@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A copy of a `.paper` holding only some of its parts, for the PDF strips and the
 // navigator's page thumbnails: the chain above them is copied shallowly, so a page's
 // copy costs one page however long the document is.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Writes the bundled Gelasio faces with Georgia's vertical metrics (win 1878/449 of 2048,
 // what the editor's @font-face overrides give it) into <dir>, for LibreOffice to render
 // Georgia with: usage `node tests/render-parity/georgia-twin.mjs /usr/local/share/fonts`.

@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
+
 <script lang="ts" module>
   // Asked before New, a template or another file replaces a document with unsaved changes:
   // save it first, let it go, or stay. Escape and a click beside the dialog stay.

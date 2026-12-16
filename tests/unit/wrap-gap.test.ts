@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A floating frame's gap to the text on all four sides, through both formats.
 import { describe, it, expect } from 'vitest';
 import { buildOdt } from '../../src/lib/export/odt';

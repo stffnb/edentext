@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A DrawingML chart part (word/charts/chartN.xml) or an ODF chart object drawn as an SVG
 // picture, so a chart occupies its frame with its own data instead of a placeholder. One of
 // the kinds the chart dialog knows also gives its table (utils/chartData.ts) to edit.

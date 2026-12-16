@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The picker shows a CJK family under its Chinese name; picking or typing that name must
 // still land the Latin family on the run, which is what CSS and both formats resolve.
 import { describe, it, expect } from 'vitest';

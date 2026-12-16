@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Whether this user is offered shared sessions, and how one tells them about the others:
 // chat previews, the tab title's count, the chat on joining, arrival notices. One JSON key
 // that exists only once a field differs from the default; embedded, page-long only.

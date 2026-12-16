@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The user's own keys: shortcut id → combo in keymap syntax, only where it differs from the
 // default (`editor/shortcuts.ts`). App-wide, for this browser; the key goes when none is left.
 

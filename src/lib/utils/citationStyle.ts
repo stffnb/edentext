@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // How a bibliography prints its sources and how a citation names one. Both word
 // processors offer a list of styles; these are the four common shapes plus LibreOffice's
 // own default, which cites by the source's short name.

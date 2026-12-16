@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The assistant's tools on a real body editor: numbered paragraphs, tracked text edits
 // under its own author, direct formatting, numbers that survive earlier edits, and the
 // chat turn's tool loop against a scripted provider.

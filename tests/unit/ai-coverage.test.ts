@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The assistant's coverage matrix: every schema node, mark and attribute and every ribbon
 // command names the tool call that reaches it, or why the assistant leaves it alone. A new
 // feature fails here until it is classified; each check also proves the model reads it back.

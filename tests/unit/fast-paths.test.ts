@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Our faster stand-ins for library routines must answer exactly as the routine they replace.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import * as fflate from 'fflate';

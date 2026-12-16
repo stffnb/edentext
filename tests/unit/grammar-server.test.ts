@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The LanguageTool server as grammar engine, against a mocked fetch: one request for several
 // blocks with the offsets mapped back, spelling left to Hunspell, the language codes, the
 // backoff after a failure, and which engine checks which language.

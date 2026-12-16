@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // What the reviewing pane needs: a colour per author, in order of first appearance and
 // shared by revisions and comments, and
 // accept/reject by change id — a change split by a paragraph boundary is one row there

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Header/footer zones and watched stores (page setup, styles …) join the body's undo
 // stack: one history for the whole document.
 import { describe, it, expect, afterEach } from 'vitest';

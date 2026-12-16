@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Unit test for the custom splitCellInto command: drives it against a ProseMirror
 // EditorState (no DOM/Editor needed) and inspects the rebuilt table. Covers both cases:
 // a plain cell (adds grid lines + bridges neighbours) and a merged cell (un-merge).

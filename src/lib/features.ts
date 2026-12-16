@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Features whose code ships but whose entry points stay hidden until they are tested
 // (docs/architecture/features.md). Only the UI, the command search and the assistant are
 // gated: documents carrying such content still open, render and save as before.

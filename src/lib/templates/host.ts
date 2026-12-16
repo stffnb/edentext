@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import type { HostTemplate } from '../storage/hostConfig.svelte';
 import { fetchAsset } from '../utils/loadFailure';
 

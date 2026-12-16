@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Where an as-char frame sits against the line: ODF style:vertical-pos/-rel in, a CSS
 // vertical-align out, and back to the same pair on export.
 import { describe, it, expect } from 'vitest';

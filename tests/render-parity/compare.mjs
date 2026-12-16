@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Pure comparison half of the harness: two rendered documents in, a list of
 // differences out. Split from run.mjs so it can be tested without a browser.
 const LINE_TOL_MM = 1.2;       // words within this vertical span are one line

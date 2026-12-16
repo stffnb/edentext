@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A ruby annotation is one element in both formats — a base and the reading over it —
 // so it travels as one atom. ODF writes <text:ruby> with a ruby-family style,
 // Word a <w:ruby> run.

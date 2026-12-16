@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // What a toolbar shows for the selection. Drives a real body editor, so the
 // readers see the same state the ribbon does.
 import { describe, it, expect } from 'vitest';

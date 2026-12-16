@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // English catalog — the source of truth. `type Messages = typeof en` is the
 // contract every other locale must satisfy, so a missing key fails svelte-check.
 // Interpolated/pluralized entries are functions; everything else is a string.

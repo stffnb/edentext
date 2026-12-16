@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A picture file read for the document: a photo far larger than any page shows is
 // resampled first, since every pixel rides along in the autosave and in both formats.
 

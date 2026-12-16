@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Signed ODF and OOXML packages made here with a throwaway key: the check must find the
 // signer and date, call an untouched file valid and a changed part changed. The canonical
 // forms the signer digests are written out by hand, so the canonicalizer is checked

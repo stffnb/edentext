@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // LibreOffice's Word Completion: the words typed once are offered back. The list rules
 // and the suggestion are pure; the plugin leg checks that the offer is only made at the
 // end of a word being typed, and that Enter takes it.

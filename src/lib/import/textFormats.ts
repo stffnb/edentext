@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Plain text, Markdown and HTML files opened as a new, unsaved document. Markdown becomes
 // HTML here, and HTML goes through the paste path's clean-up (`localPastedHtml`) into the
 // schema, so a file reads as the same content copied from a browser would.

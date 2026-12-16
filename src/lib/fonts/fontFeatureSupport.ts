@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Which OpenType features a font has, for the Character dialog's Font features tab: read
 // from the GSUB/GPOS feature lists of the bytes the browser draws, where those are known
 // (a document's embedded face, a bundled @font-face file); null where they are not.

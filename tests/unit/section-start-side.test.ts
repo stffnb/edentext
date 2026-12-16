@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A section can demand the side it opens on (ODF style:page-usage right/left on its
 // page layout, Word's w:type oddPage/evenPage): where the flow would open it on the
 // other one, both word processors insert a blank page.

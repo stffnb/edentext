@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The AutoCorrect options as a reactive singleton (same shape as notes.svelte.ts):
 // the extension reads autoCorrect() on every keystroke, the dialog replaces it.
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { holdSplash, splashShown } from './splash';
 
 // The default document's faces (body regular, bold, italic; Arial for the headings; the

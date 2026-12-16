@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Fields the editor has no model for: kept as one foreignField atom showing the file's
 // cached result, written back as they came to their own format, as text to the other.
 import { describe, it, expect } from 'vitest';

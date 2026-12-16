@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A page setup change goes to the cursor's section or to the whole document, and what
 // one section got alone survives both file formats.
 import { describe, it, expect } from 'vitest';

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The HTML a model writes (semantic tags, plain CSS) as the editor's own nodes: one case
 // per construct the dialect knows, through htmlToSlice on the real schema.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';

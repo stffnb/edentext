@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Tab stops: positions are cm from the text margin the block starts at in both formats
 // (probe: a Word stop at 100mm in a 30mm-indented paragraph stays 100mm in ODF and renders
 // there), so neither side shifts them by the paragraph indent or mirrors them for RTL.

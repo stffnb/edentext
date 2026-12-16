@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The document's page setup as one reactive object. Each field is listed once, below: how it
 // loads and saves, what a new document starts with and what an opened file brings. Undo,
 // sessions, New, Open and autosave all walk this list, so a new field goes here and nowhere else.

@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
+
 <script lang="ts">
   // The sheet number beside each page's bottom right corner, as Word for the web shows
   // it. Outside .paper, which clips horizontally, so it scales positions but not its text;

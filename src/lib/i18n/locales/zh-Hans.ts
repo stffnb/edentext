@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Simplified Chinese catalog (mainland, Singapore). Terminology follows LibreOffice
 // zh-CN; Chinese has no plural forms, so the counted entries need only one wording.
 import type { Messages } from './en';

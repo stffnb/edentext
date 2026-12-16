@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Unit tests for the table border feature: the setTableBorders preset command
 // (driven against a ProseMirror EditorState, like table-split.test.ts) and the
 // attr-value parse/normalize helpers used by export and import.

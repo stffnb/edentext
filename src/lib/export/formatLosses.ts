@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import type { StyleSheet, TextProps } from '../styles/styleSheet';
 import { asEmbeddedObject, keptSmartArt } from '../utils/embeddedObject';
 import { asChartData } from '../utils/chartData';

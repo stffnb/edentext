@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Insert ▸ Cover Page: every design is schema-valid, survives both formats whole and is
 // found again after a round trip, so a later insert replaces it rather than stacking.
 import { describe, it, expect, afterEach } from 'vitest';

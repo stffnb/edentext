@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The npm packages as a developer meets them: packed, installed into a fresh Vite
 // project with the plugin, built, and driven in Chromium through the helper, the custom
 // element and the React wrapper; edentext-copy's English-only copy opens a German document.

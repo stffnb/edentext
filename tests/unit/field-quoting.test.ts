@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A quoted string in a field instruction escapes its backslashes as well as its quotes, so a
 // value ending in a backslash or holding one before a quote reads back as written.
 import { describe, it, expect } from 'vitest';

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A section of its own can restart the page numbering (Word's w:pgNumType start,
 // LibreOffice's style:page-number on the paragraph that switches master page). Only a
 // section that really restarts carries one; the rest count on.

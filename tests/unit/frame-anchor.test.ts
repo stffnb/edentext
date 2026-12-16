@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Where a floating frame hangs in the text. ODF's paragraph anchor names the paragraph
 // alone, so Writer writes such a frame back as the paragraph's *first* child — an image
 // floated beside the last words of a paragraph came back before its first. The character

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { describe, it, expect } from 'vitest';
 import { unzipSync, zipSync, strToU8, strFromU8, deflateSync } from 'fflate';
 import { cbc } from '@noble/ciphers/aes.js';

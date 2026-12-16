@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { describe, it, expect } from 'vitest';
 import { parseSources, parseSourcePaste } from '../../src/lib/utils/bibImport';
 import { latexToText, parseBibtex, toBibtex } from '../../src/lib/utils/bibtex';

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // A tab stop's leader: the character it repeats across its gap (Word w:tab w:leader,
 // ODF style:leader-text).
 import { describe, it, expect } from 'vitest';

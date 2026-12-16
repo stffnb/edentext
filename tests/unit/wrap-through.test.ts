@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Word's in-front-of / behind-text (wp:wrapNone + behindDoc) and ODF's run-through:
 // the text runs over or under the frame, so it reserves neither width nor height.
 import { describe, it, expect } from 'vitest';

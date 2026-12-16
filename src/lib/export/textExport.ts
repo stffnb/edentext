@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The document as plain text, Markdown and self-contained HTML: File ▸ Export and the
 // clipboard's text and HTML parts share these, so a copy pasted elsewhere reads as the
 // exported file does.

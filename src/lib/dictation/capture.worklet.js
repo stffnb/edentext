@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Runs on the audio thread (microphone.ts): hands the input's first channel to the page
 // in blocks of 2048 samples, about 40 ms at 48 kHz.
 const BLOCK = 2048;

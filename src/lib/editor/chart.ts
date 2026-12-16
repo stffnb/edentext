@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Insert ▸ Chart and Edit Chart…: a picture drawn from the chart's table, which rides the
 // node (`chart`, utils/chartData.ts) so the dialog can reopen on it and each export writes
 // a real chart. The dialog is ChartDialog.svelte, mounted by EventDialogs.svelte.

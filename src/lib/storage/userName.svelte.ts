@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Who is working here, for this browser and not for one document: comments and recorded
 // changes carry this name. The author in the document's properties says who wrote a
 // file, and on a file from someone else that is them.

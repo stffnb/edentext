@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Spanish catalog. Typed as `Messages`, so a missing or mistyped key — or an
 // interpolation function with the wrong signature — is a svelte-check error.
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Conditions over the document's user variables, as conditional text tests them:
 // comparisons (`name == "x"`, `!=`, `<`, `<=`, `>`, `>=`) joined by `and`, `or`, `not` and
 // parentheses. Read in the editor's own spelling, LibreOffice's (`ooow:`, AND, OR, &&, ||,

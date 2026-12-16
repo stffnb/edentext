@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // LibreOffice round-trip leg: editor JSON -> buildOdt -> `soffice --convert-to odt`
 // re-save -> importOdt -> compare. Requires soffice on PATH; the whole suite self-skips
 // when it is absent (so plain `npm test` / CI stay green).

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Italian catalog: the terms of Italian office suites (Microsoft Terminology, LibreOffice it).
 import type { Messages } from './en';
 

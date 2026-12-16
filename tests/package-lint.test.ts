@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Semantic lint over both exported packages: invariants the schemas cannot express
 // (unique ids, no dangling references, balanced ranges, complete manifests). This is
 // the layer that catches what a consumer resolves differently than we meant.

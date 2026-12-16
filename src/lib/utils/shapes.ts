@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The basic shapes a text box can take. Each non-rectangular one is a polygon given
 // once in a 0…100 box: the editor draws it as an SVG path, the ODF export scales the
 // same points into the 21600 viewBox <draw:enhanced-path> wants, and Word gets the

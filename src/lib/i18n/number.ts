@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 import { locale } from './i18n.svelte';
 import { localeTag } from '../utils/dateTime';
 

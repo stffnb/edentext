@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // MathML face of the formula AST: what the browser renders on screen and what goes
 // into the .odt's embedded formula object. Foreign MathML is parsed back into the AST
 // (never re-emitted verbatim), so nothing untrusted reaches the NodeView's innerHTML.

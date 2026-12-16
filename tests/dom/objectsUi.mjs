@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Drawing objects through their own UI, held to generic invariants: Insert ▸ Chart and its
 // dialog, a shape drawn by dragging (also zoomed), WordArt, Shift+click on two frames,
 // Align and Group, Draw Table, and typing into a block selection. Each change is one undo step that gives the document

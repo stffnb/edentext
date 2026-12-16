@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
+
 <script lang="ts" module>
   // window.prompt() as a modal: Electron does not implement prompt(), so every text the
   // app asks for goes through askText(). Resolves to null on cancel, as prompt() does.

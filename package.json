@@ -15,7 +15,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "relay": "node relay/server.mjs",
-    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "check": "svelte-check --tsconfig ./tsconfig.json && node scripts/license-headers.mjs --check",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:lo": "vitest run tests/lo-roundtrip.test.ts tests/lo-fuzz.test.ts tests/lo-render-consistency.test.ts tests/lo-password.test.ts tests/lo-revisions.test.ts",

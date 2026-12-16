@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Drawing a shape on the page (Insert ▸ Shapes): the next drag over the page sets the
 // shape's corner and size, a click puts one of the default size there. The shape stands
 // in front of the text, anchored to the paragraph under the drag's start.

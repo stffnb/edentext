@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // Attached files as chat material: read to text in the browser, cut to the budget, and
 // sent with their one turn but never kept in the history.
 import { describe, it, expect, vi, afterEach } from 'vitest';

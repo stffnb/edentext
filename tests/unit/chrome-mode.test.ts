@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
 // The chrome default is the ribbon; a stored choice wins, and the floating
 // island's legacy stored name 'classic' still selects it. The accent survives a
 // reload, preset or custom, and reaches the page's --brand-slate.
