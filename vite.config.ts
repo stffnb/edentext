@@ -81,6 +81,32 @@ function splashScreen(): Plugin {
   };
 }
 
+// The app's stylesheet loads as a preload, which holds back no engine's first paint, so #splash
+// shows at once (a script-added sheet would in WebKit); loaded, it turns into the stylesheet, and
+// main.ts mounts only once that applies (window.__edentextStyles), so the app never runs unstyled.
+function appStylesheet(): Plugin {
+  return {
+    name: 'app-stylesheet',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html) {
+        const links = [...html.matchAll(/\s*<link rel="stylesheet" crossorigin href="([^"]+)">/g)];
+        if (!links.length) throw new Error('index.html: no stylesheet link from the build');
+        const hrefs = JSON.stringify(links.map((m) => m[1]));
+        const script = `<script>window.__edentextStyles = Promise.all(${hrefs}.map((href) => new Promise((done) => {
+      const l = Object.assign(document.createElement('link'), { as: 'style', crossOrigin: '', href });
+      const use = () => { l.onload = l.onerror = done; l.rel = 'stylesheet'; };
+      if (l.relList.supports('preload')) Object.assign(l, { rel: 'preload', onload: use, onerror: use });
+      else use();
+      document.head.append(l);
+    })));</script>`;
+        return links.reduce((out, [tag], i) => out.replace(tag, i ? '' : `\n    ${script}`), html);
+      },
+    },
+  };
+}
+
 // A Content-Security-Policy for the built page, the web app's and the desktop app's alike.
 // Scripts come from the app itself (inline ones by hash) and wasm compiles; a document,
 // a paste or a model's answer cannot run code. connect-src stays open for the AI endpoint
@@ -133,7 +159,7 @@ export default defineConfig({
   // Relative asset URLs, so the same build works at the domain root and under a
   // subpath (GitHub Pages project site). sw.js and the manifest are relative too.
   base: './',
-  plugins: [svelte(), splashScreen(), goatcounter(), localeChunks(), contentSecurityPolicy(), html2canvasNegativeZ()],
+  plugins: [svelte(), splashScreen(), goatcounter(), localeChunks(), appStylesheet(), contentSecurityPolicy(), html2canvasNegativeZ()],
   // The browsers the bundle promises to parse in; the CI browser matrix runs the
   // engines behind them (docs/headless-testing.md).
   build: { target: 'baseline-widely-available' },

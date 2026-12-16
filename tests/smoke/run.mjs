@@ -551,6 +551,17 @@ try {
     const capped = await stalled.evaluate(() => window.__splashGone);
     check(stalledGone && capped >= 2900 && capped < 4000, `start screen: a stalled font holds it 3 s at most (${stalledGone}, ${Math.round(capped)} ms)`);
     await stalled.close();
+    // A slow stylesheet holds back neither the start screen's first paint nor lets the app show unstyled.
+    const slowCss = await visit.newPage();
+    await slowCss.route(/\/assets\/index-[^/]+\.css$/, async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); });
+    await slowCss.goto(`http://localhost:${PORT}/`, { waitUntil: 'commit' });
+    const early = await (await slowCss.waitForFunction(() => document.querySelector('.tiptap') && [
+      performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? Infinity,
+      performance.getEntriesByType('resource').find((r) => /index-[^/]+\.css$/.test(r.name))?.responseEnd ?? 0,
+      !!getComputedStyle(document.documentElement).getPropertyValue('--radius'),
+    ], null, { timeout: 15_000 })).jsonValue();
+    check(early[0] < early[1] - 500 && early[2], `start screen: paints before the app's stylesheet, the app waits for it (${early.map((n) => (typeof n === 'number' ? Math.round(n) : n))})`);
+    await slowCss.close();
     // Embedded through embed.js in the host page above: the attribution case.
     await v.goto(`http://127.0.0.1:${PORT + 1}/`, { waitUntil: 'commit' });
     const framed = v.frameLocator('iframe').locator('#splash');

@@ -51,7 +51,11 @@ if (import.meta.env.PROD && !embedded && 'serviceWorker' in navigator) {
     });
 }
 
-void Promise.all([presets, loadCatalog(locale())]).then(() => {
+// The built page loads the app's stylesheet without blocking the first paint (appStylesheet,
+// vite.config.ts); the app mounts once it applies, so it never shows or measures unstyled.
+const styles = (window as { __edentextStyles?: Promise<unknown> }).__edentextStyles;
+
+void Promise.all([presets, loadCatalog(locale()), styles]).then(() => {
     // Drop the static crawler copy (index.html) — mount() appends instead of replacing
     document.getElementById('static-intro')?.remove();
     mount(App, { target: document.getElementById('app')! });

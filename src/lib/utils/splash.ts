@@ -103,8 +103,8 @@ function settle(el: HTMLElement, seenAt?: number): void {
     started = true;
     const painted = performance.getEntriesByName('first-contentful-paint')[0];
     if (!framed && !painted) return void leave(0);
-    // WebKit runs the app while the stylesheet still holds back the first paint: the time
-    // counts from that paint, not from the editor's frames, unless none has come by LIMIT_MS.
+    // Should the editor be up before the first paint, the time counts from that paint, not
+    // from the editor's frames, unless none has come by LIMIT_MS.
     if (painted || !PerformanceObserver.supportedEntryTypes?.includes('paint')) return void leave(painted?.startTime ?? 0);
     const fallback = setTimeout(() => { seen.disconnect(); leave(0); }, Math.max(0, LIMIT_MS - performance.now()));
     const seen = new PerformanceObserver((list) => {
