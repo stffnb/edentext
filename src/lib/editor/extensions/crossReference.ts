@@ -11,6 +11,7 @@ import { liveText } from './trackChanges';
 import { docSeqCategories, seqCategoryOf, sequenceFields, type SeqCategory } from './caption';
 import { collectNoteRefs, findNoteSection, noteLabels, type NoteKind } from './notes';
 import { LOCKED_ATTR } from './fieldLock';
+import { writesLayout } from '../layoutWriter';
 import { styleSheet } from '../../styles/sheet.svelte';
 import { t } from '../../i18n/i18n.svelte';
 import { noteSettings } from '../../storage/notes.svelte';
@@ -566,6 +567,9 @@ class CrossRefBatch {
     }
     return (tr) => {
       for (const j of jobs) j.ref.paint(j.node, j.text);
+      // A page is read off this client's pagination: in a session only the repairer writes
+      // the text, or two clients whose pages differ rewrite each other's without end.
+      if (!writesLayout(view)) return;
       for (const j of jobs) {
         if (j.text !== j.node.attrs.text) tr.setNodeAttribute(j.pos, 'text', j.text);
       }
