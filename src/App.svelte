@@ -33,7 +33,7 @@
   import { repairContent, repairZones } from './lib/import/repairContent';
   import en from './lib/i18n/locales/en';
   import { PASTE_NOTICE_EVENT, dropOrphanPictures, holdsPictureSquare, withoutPictureSquares } from './lib/editor/paste';
-  import { getPageBreakDebug, isPaginating } from './lib/editor/extensions/pageBreaks';
+  import { blockPages, getPageBreakDebug, isPaginating } from './lib/editor/extensions/pageBreaks';
   import { RECORDING, settledDoc } from './lib/editor/extensions/trackChanges';
   import { getColumnsFlowDebug } from './lib/editor/extensions/columnsFlow';
   import { getTextBoxDebug, withRenderedBoxHeights } from './lib/editor/extensions/textBox';
@@ -2039,7 +2039,10 @@
   async function buildBytes(kind: DocumentFormat, json: TiptapNode): Promise<Uint8Array> {
     if (kind === 'docx') {
       const { buildDocx } = await import('./lib/export/docx');
-      return buildDocx(squareless(withPictures(editor ? withFloatOffsets(editor.view, withRenderedBoxHeights(editor.view) as TiptapNode) : json)), ...squareless(exportArgs()));
+      // Word anchors a page's frames in a paragraph on that page, which only the layout knows.
+      const [margins, orientation, hf, ...rest] = squareless(exportArgs());
+      const pages = editor && viewMode === 'print' ? blockPages(editor.view) : undefined;
+      return buildDocx(squareless(withPictures(editor ? withFloatOffsets(editor.view, withRenderedBoxHeights(editor.view) as TiptapNode) : json)), margins, orientation, pages ? { ...hf, blockPages: pages } : hf, ...rest);
     }
     const { buildOdt } = await import('./lib/export/odt');
     return buildOdt(squareless(withPictures(editor ? withFloatOffsets(editor.view, withRenderedBoxHeights(editor.view, 'shownHeight') as TiptapNode) : json)), ...squareless(exportArgs()));

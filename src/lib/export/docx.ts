@@ -1393,15 +1393,29 @@ function throughAtIndent(node: TiptapNode): TiptapNode {
 
 // A paragraph holding only page-anchored frames (import's hoistPageFrames) is nothing in
 // the editor but a line in Word, which anchors such a frame in a paragraph of the text:
-// its frames go to the start of the next paragraph; one placed on the last page, and any
-// with no paragraph after it, to the end of the last paragraph.
+// its frames go to the start of the first paragraph on their page (`blockPages`, the page
+// each block starts on in the editor), else after it; without a layout, to the next
+// paragraph, one placed on the last page, and any with none after it, to the last one.
 const isPageFrame = (n: TiptapNode) => (n.type === 'image' || n.type === 'textBox') && typeof n.attrs?.anchorPage === 'number';
 const TEXT_BLOCKS = new Set(['paragraph', 'heading']);
-function pageFramesIntoText(doc: TiptapNode, pageCount = 0): TiptapNode {
+function pageFramesIntoText(doc: TiptapNode, pageCount = 0, blockPages?: number[]): TiptapNode {
   const blocks = doc.content ?? [];
   const lone = (b: TiptapNode) => b.type === 'paragraph' && !!b.content?.length && b.content.every(isPageFrame)
     && !b.attrs?.breakBefore && !b.attrs?.sectionBreak;
   if (!blocks.some(lone)) return doc;
+  if (blockPages?.length === blocks.length) {
+    const host = blocks.map((b, i) => (TEXT_BLOCKS.has(b.type) && !lone(b) ? i : -1)).filter((i) => i >= 0);
+    if (!host.length) return doc;
+    const into = new Map<number, TiptapNode[]>();
+    for (const b of blocks.filter(lone)) {
+      for (const f of b.content!) {
+        const at = host.find((i) => blockPages[i] >= Number(f.attrs!.anchorPage)) ?? host[host.length - 1];
+        into.set(at, [...(into.get(at) ?? []), f]);
+      }
+    }
+    return { ...doc, content: blocks.flatMap((b, i) => lone(b) ? []
+      : into.has(i) ? [{ ...b, content: [...into.get(i)!, ...(b.content ?? [])] }] : [b]) };
+  }
   const out: TiptapNode[] = [];
   let pending: TiptapNode[] = [];
   const atEnd: TiptapNode[] = [];
@@ -5430,7 +5444,7 @@ export async function buildDocx(
   exportSheet = styles;
   exportPageRtl = rtl;
   exportTblIndToText = docxCompatMode(docxCompat) < 15;
-  docJson = stampCombineIds(bakeCase(throughAtIndent(stampBookmarkEdges(seqRefBookmarks(stampSeqNames(pageFramesIntoText(alignDisplayFormulas(clampListLevels(docJson, DOCX_LIST_LEVELS)), hf?.pageCount)))))));
+  docJson = stampCombineIds(bakeCase(throughAtIndent(stampBookmarkEdges(seqRefBookmarks(stampSeqNames(pageFramesIntoText(alignDisplayFormulas(clampListLevels(docJson, DOCX_LIST_LEVELS)), hf?.pageCount, hf?.blockPages)))))));
   if (hf) hf = bakeZonesCase(hf);
   exportSpacingModel = spacingModel;
   docFormulas = [];

@@ -7033,6 +7033,8 @@ export type HfExport = {
   // document has a single section.
   sections?: HfSet[];
   pageCount: number;
+  // The page each top-level block starts on in the editor, where it has a layout.
+  blockPages?: number[];
   headerDistanceCm?: number;
   footerDistanceCm?: number;
 };

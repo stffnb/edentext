@@ -2331,3 +2331,14 @@ it('gives table and list styles ids no other style has', async () => {
   expect(walk(back.content, 'orderedList')[0]?.attrs?.listStyleName).toBe('Grid');
   expect(walk(back.content, 'paragraph')[0]?.attrs?.styleName).toBe('Grid');
 });
+
+// A frame on a middle page rides the first paragraph that starts on that page, where the
+// editor's layout says which one does, so its page position counts from the right page.
+it('anchors a middle page\'s frame in a paragraph on that page (DOCX)', async () => {
+  const pic = { type: 'image', attrs: { src: PNG, width: 40, height: 40, wrap: 'through', wrapFromPage: true, wrapOffset: 0, wrapOffsetY: 0, anchorPage: 2 } };
+  const doc = { type: 'doc', content: [{ type: 'paragraph', content: [pic] }, para('One'), para('Two'), para('Three')] } as any;
+  const back: any = importDocx(await buildDocx(doc, undefined, undefined, { pageCount: 3, blockPages: [1, 1, 2, 3] }));
+  const blocks = back.content.content.filter((b: any) => b.type === 'paragraph');
+  expect(blocks.map((b: any) => (b.content ?? []).map((c: any) => c.type === 'text' ? c.text : c.type).join('+')).join(' | '))
+    .toBe('One | image+Two | Three');
+});

@@ -437,6 +437,19 @@ export function pageOfElement(view: EditorView, el: HTMLElement, grid: PageGrid)
   return grid.pageAt(topInEditor(view, el));
 }
 
+// The page each top-level block starts on, or undefined without a page layout (web view,
+// a view not yet painted): what a DOCX save anchors a page's frames by.
+export function blockPages(view: EditorView): number[] | undefined {
+  const { grid } = readVerticalMargins(view.dom as HTMLElement);
+  if (!(grid.heightOf(1) > 0)) return undefined;
+  const pages: number[] = [];
+  view.state.doc.forEach((_, pos) => {
+    const el = view.nodeDOM(pos);
+    pages.push(el instanceof HTMLElement && el.offsetParent ? pageOfElement(view, el, grid) : pages[pages.length - 1] ?? 1);
+  });
+  return pages;
+}
+
 // An element's top in document px from the editor's own top — spacers included, since
 // they sit in the flow above it.
 export function topInEditor(view: EditorView, el: HTMLElement): number {
