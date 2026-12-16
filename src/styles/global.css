@@ -1278,6 +1278,9 @@ dialog h2 { cursor: move; user-select: none; touch-action: none; }
 /* Draw Table and the Eraser (components/tableDraw.svelte.ts). */
 :root.table-drawing .paper, :root.table-drawing .paper * { cursor: crosshair !important; }
 :root.table-erasing .paper, :root.table-erasing .paper * { cursor: cell !important; }
+/* The table's floating bar, pushed into view over the cells by a scroll, would take the
+   pencil's or the eraser's press there and end the mode. */
+:root:is(.table-drawing, .table-erasing, .shape-drawing) .table-toolbar { visibility: hidden; }
 .shape-draw-band.table-draw-line { border-style: solid; background: none; }
 .shape-draw-band {
   position: fixed;
