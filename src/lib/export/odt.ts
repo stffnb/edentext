@@ -4551,6 +4551,32 @@ function injectIntoHeaderZones(styles: string, shapes: string): string {
 // that repeats on every page, where LibreOffice's own DIN letter templates keep them.
 // Page-relative position (from-top/from-left against "page"), out of flow like the
 // watermark; the importers read the EdenFoldMark names back into the flag.
+// The paragraph of its own a page-anchored picture rides (import's hoistPageFrames) is
+// nothing in the editor, but a line in LibreOffice and a page break where a master page
+// follows it: such frames go out in the body itself, as LibreOffice writes them.
+const PAGE_FRAME_PARA = /<text:p text:style-name="Standard">((?:<draw:frame\b[^>]*text:anchor-type="page"[^>]*>(?:(?!<text:p\b|<\/text:p>|<\/draw:frame>)[\s\S])*<\/draw:frame>)+)<\/text:p>/g;
+function hoistPageFramesOdf(odtBytes: Uint8Array): Uint8Array {
+  const files = unzipSync(odtBytes);
+  const xml = files['content.xml'] && strFromU8(files['content.xml']);
+  if (!xml || !xml.includes('text:anchor-type="page"')) return odtBytes;
+  const out = xml.replace(PAGE_FRAME_PARA, (m, frames: string, at: number) => (bodyLevel(xml, at) ? frames : m));
+  if (out === xml) return odtBytes;
+  files['content.xml'] = strToU8(out);
+  return rezipOdt(files);
+}
+// Whether the element at `at` is a child of office:text itself, not of a cell, a list,
+// a section or a frame.
+function bodyLevel(xml: string, at: number): boolean {
+  const start = xml.lastIndexOf('<office:text', at);
+  if (start < 0) return false;
+  let depth = 0;
+  for (const m of xml.slice(start, at).matchAll(/<(\/?)([\w:-]+)[^>]*?(\/?)>/g)) {
+    if (m[3]) continue;
+    depth += m[1] ? -1 : 1;
+  }
+  return depth === 1;
+}
+
 function applyFoldMarksOdf(odtBytes: Uint8Array, on: boolean): Uint8Array {
   if (!on) return odtBytes;
   const files = unzipSync(odtBytes);
@@ -5282,6 +5308,20 @@ function replacePageFields(node: TiptapNode, pageCount: number): TiptapNode {
 // Neither word processor passes the default style's spacing into a cell (LibreOffice's Table
 // Contents zeroes both, Word's table styles the space below), and editor.css renders it that
 // way — so the file says so too. A paragraph's own spacing still wins.
+// A zone's paragraph without a style takes only the default style's text half (editor.css,
+// both importers bake the rest in), so its spacing and line height go out explicitly over
+// the default style it names as parent (both formats).
+export function zoneParagraph(node: TiptapNode, sheet: StyleSheet): TiptapNode {
+  if (node.type !== 'paragraph' || node.attrs?.styleName) return node;
+  const def = resolveStyle(sheet, DEFAULT_STYLE).para;
+  const a = node.attrs ?? {};
+  const fill: Record<string, unknown> = {};
+  if (def.spaceBefore && a.spaceBefore == null) fill.spaceBefore = 0;
+  if (def.spaceAfter && a.spaceAfter == null) fill.spaceAfter = 0;
+  if (def.lineHeight && def.lineHeight !== '1' && a.lineHeight == null) fill.lineHeight = '1';
+  return Object.keys(fill).length ? { ...node, attrs: { ...a, ...fill } } : node;
+}
+
 function cellParaStyle(attrs: TiptapNode['attrs']): ParaStyle {
   const style = paraStyleFromAttrs(attrs);
   if (attrs?.styleName) return { ...style, named: String(attrs.styleName) };
@@ -6558,6 +6598,23 @@ function contentsHeadingStyle(name: string): string {
 
 // A level's entry style: the file's own named one where the index came with it, else the
 // automatic Contents_20_N this export mints.
+// A row in the file's own level style takes the page number's tab from the index's
+// template only once LibreOffice updates the index: until then the row's own style
+// carries it (`indexTabStyles`), as LibreOffice writes its rows.
+const indexTabStyleName = (index: number, level: number) => `IdxTab${index + 1}L${level}`;
+function indexTabStyles(tocs: TocExport[], tabPosCm: number, sheet: StyleSheet): string {
+  return tocs.flatMap((toc, i) => (toc.levelStyles ?? []).map((own, l) => {
+    const leader = leaderOfLevel(toc.leader, toc.levelLeaders, l + 1);
+    if (!own) return '';
+    // Tab positions count from the paragraph's indent (LibreOffice's TabsRelativeToIndent).
+    const pos = Math.max(0.5, Math.round(((toc.tabPosCm ?? tabPosCm) - (resolveStyle(sheet, own).para.indent ?? 0)) * 1000) / 1000);
+    return `<style:style style:name="${indexTabStyleName(i, l + 1)}" style:family="paragraph" style:parent-style-name="${odfStyleName(own)}">`
+      + `<style:paragraph-properties><style:tab-stops><style:tab-stop style:position="${pos}cm" style:type="right"`
+      + `${leader && ODF_LEADER_STYLE[leader] ? ` style:leader-style="${ODF_LEADER_STYLE[leader]}" style:leader-text="${escapeXml(leader)}"` : ''}/>`
+      + '</style:tab-stops></style:paragraph-properties></style:style>';
+  })).join('');
+}
+
 function tocLevelStyle(toc: TocExport, level: number): string {
   const own = toc.levelStyles?.[level - 1];
   return own ? odfStyleName(own) : `${ODF_INDEX[toc.kind].entryStyle}${level}`;
@@ -6654,10 +6711,13 @@ function tocXml(toc: TocExport, index: number, bibTypes: string[]): string {
         `</text:index-title>`
       : '') +
     toc.entries
-      .map(e => `<text:p text:style-name="${tocLevelStyle(toc, e.level)}">${escapeXml(e.text).replace(/\n/g, '<text:line-break/>').replace(/\t/g, '<text:tab/>')}`
+      .map(e => {
         // A bibliography row is the source, nothing else: no tab, no page number. An
         // index switched to text alone says the same about its rows.
-        + (toc.kind === 'bibliography' || !toc.pageNumbers || (e.pages?.length === 0 && !e.see) || toc.pageless.includes(e.level) ? '' : `<text:tab/>${escapeXml(indexPageText(e))}`) + '</text:p>')
+        const page = toc.kind === 'bibliography' || !toc.pageNumbers || (e.pages?.length === 0 && !e.see) || toc.pageless.includes(e.level) ? '' : `<text:tab/>${escapeXml(indexPageText(e))}`;
+        const rowStyle = page && toc.levelStyles?.[e.level - 1] ? indexTabStyleName(index, e.level) : tocLevelStyle(toc, e.level);
+        return `<text:p text:style-name="${rowStyle}">${escapeXml(e.text).replace(/\n/g, '<text:line-break/>').replace(/\t/g, '<text:tab/>')}${page}</text:p>`;
+      })
       .join('') +
     `</text:index-body>`;
   // Columns are the index section's own style, as LibreOffice writes them.
@@ -6932,7 +6992,8 @@ function applyToc(odtBytes: Uint8Array, tocs: TocExport[], contentWidthCm: numbe
         + levels.filter(l => !named.has(`${spec.entryStyle}${l}`)).map(l => contentsEntryStyle(`${spec.entryStyle}${l}`, l, tabPosCm)).join('');
     })
     .join('')
-    + tocs.map((t, i) => (t.columns ? columnsSectionStyle(t.columns, `IdxSec${i + 1}`) : '')).join('');
+    + tocs.map((t, i) => (t.columns ? columnsSectionStyle(t.columns, `IdxSec${i + 1}`) : '')).join('')
+    + indexTabStyles(tocs, tabPosCm, sheet);
   content = injectAutomaticStyles(content, styles);
 
   files['content.xml'] = strToU8(content);
@@ -7006,7 +7067,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
       if (!doc || hfIsEmpty(doc) || zoneIds.has(doc)) continue;
       const id = zoneIds.size;
       zoneIds.set(doc, id);
-      zoneBlocks.push(marker(`${HFZ}S${id}${HFZ}`), ...((doc.content ?? []) as TiptapNode[]), marker(`${HFZ}E${id}${HFZ}`));
+      zoneBlocks.push(marker(`${HFZ}S${id}${HFZ}`), ...((doc.content ?? []) as TiptapNode[]).map((b) => zoneParagraph(b, styles)), marker(`${HFZ}E${id}${HFZ}`));
     }
   }
   // Text width = the format's page width (orientation-swapped) minus the L/R
@@ -7261,7 +7322,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   // into every master's header after that, so the section pages show it too.
   const withSections = applySectionMasterPages(withHf, hf?.sections ?? [], zoneXmlOf, margins, pageFormat, orientation,
     { header: docZones.header, footer: docZones.footer }, { header: headerDist, footer: footerDist }, borderInsetCm(decor), tableMargins);
-  const withWatermark = applyFoldMarksOdf(applyPictureMarkOdf(applyWatermarkOdf(withSections, decor.watermark), decor.picture), foldMarks);
+  const withWatermark = applyFoldMarksOdf(applyPictureMarkOdf(applyWatermarkOdf(hoistPageFramesOdf(withSections), decor.watermark), decor.picture), foldMarks);
   const withFonts = applyPictureBulletsOdf(applyEmbeddedFontsOdf(declareReferencedFonts(withWatermark, styles), fonts));
   return zipFinal(applyLineAtLeast(collapseTableBorders(fillScriptSlots(declareLoext(applyOdfVersion(applyDocProperties(applyPageNumberStart(applySpacingModel(withFonts, spacingModel, spacingAtPageStart, balanceSpaces, recordLock, rowHeights.some((r) => r?.includes('row-height=')), justifyShrink, justifyBeforeBreak, restriction, !!margins.gutterTop && !margins.mirrored), pageNumbering.start), props)))))));
 }
@@ -7408,7 +7469,7 @@ function applySpacingModel(odtBytes: Uint8Array, model: SpacingModel, atPageStar
   files['settings.xml'] = strToU8(
     '<?xml version="1.0" encoding="UTF-8"?>' +
     '<office:document-settings xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"' +
-    ' xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0" office:version="1.3">' +
+    ' xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0" xmlns:ooo="http://openoffice.org/2004/office" office:version="1.3">' +
     `<office:settings>${item}</office:settings></office:document-settings>`,
   );
   const manifestBytes = files['META-INF/manifest.xml'];

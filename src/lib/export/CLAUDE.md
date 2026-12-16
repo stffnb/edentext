@@ -64,3 +64,5 @@ Everything a save loads (ODT with odf-kit's lazy chunk, DOCX, templates, encrypt
 `textExport.ts` writes plain text, Markdown and self-contained HTML, for File ▸ Export… and the clipboard's text and HTML parts alike; `rtf.ts` and `epub.ts` write RTF and EPUB 3 (`docs/architecture/text-formats.md`).
 
 `macros.ts` reads a package's macros on open and puts them back after the build (`withMacros`), only in a kind that holds them (`docs/architecture/macros.md`).
+
+A zone's unstyled paragraph takes only the default style's text half (`zoneParagraph`, both formats), so its spacing and line height go out explicitly; a paragraph holding only page-anchored pictures goes out as body-level frames in ODT (`hoistPageFramesOdf`), else LibreOffice gave it a line and broke the page before a master page after it; an index row in the file's own level style carries the page number's tab stop and leader itself (`indexTabStyles`) until LibreOffice updates the index.

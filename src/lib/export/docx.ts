@@ -69,7 +69,7 @@ import { pictureBulletAttr, pictureBulletCharOf, pictureBulletFile, pictureBulle
 import { bakeCase, bakeZonesCase } from './bakeCase';
 import { DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedAttrs, carriedSetting, docxCompatMode, orderedCompat } from '../storage/docxCompat';
 import { atLeastPt, exactPt } from '../utils/lineSpacing';
-import { normalizeColor, GENERATOR, mergeJoinedParagraphsJson, twinFontName, frameRank, labelledItems, type HfExport } from './odt';
+import { normalizeColor, GENERATOR, mergeJoinedParagraphsJson, twinFontName, frameRank, labelledItems, zoneParagraph, type HfExport } from './odt';
 import { MAX_HEADING_LEVEL } from '../styles/headings';
 import { docInfoAsForeign } from '../editor/extensions/docInfoField';
 import { NEST_CLOSE, NEST_OPEN, NEST_SEP, isUserField, undeclaredConditionVars, userFieldAsForeign, variableMap } from '../editor/extensions/userFields';
@@ -5432,7 +5432,7 @@ export async function buildDocx(
   };
   // A zone's blocks at its section's text width; a header has no index to hold.
   const blocks = (content: TiptapNode[], i: number) =>
-    blocksToDocx(content, num, sectionWidthCm(i)) as (Paragraph | Table)[];
+    blocksToDocx(content.map((b) => zoneParagraph(b, exportSheet)), num, sectionWidthCm(i)) as (Paragraph | Table)[];
   docZoneLists = [];
   // Fresh instances per section (Word's per-sectPr references, i.e. no "Link to
   // Previous"). A first-page variant rides `first:` and is activated by titlePage below.
