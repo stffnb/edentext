@@ -13,7 +13,7 @@ restart ends no document: the browsers dial again and sync among themselves.
 ## Starting it
 
 - From the repository: `npm run relay` (port 4390). On its own: `cd relay && npm ci --omit=dev && node server.mjs`.
-- Container: `docker run -p 4390:4390 ghcr.io/stffnb/edentext-relay` (built from `relay/Dockerfile`).
+- Container: `docker run -p 4390:4390 ghcr.io/stffnb/edentext-relay` (built from the repository root with `docker build -f relay/Dockerfile .`).
 - Kubernetes: the Helm chart runs it beside the app and serves it at `/relay` (`charts/edentext`).
 - Docker: the app image serves it at `/relay` once `EDENTEXT_RELAY_UPSTREAM` names it
   (`docker/40-edentext.sh`, a compose example in `docs/self-hosting.md`).

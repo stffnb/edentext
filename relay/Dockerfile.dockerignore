@@ -1,0 +1,7 @@
+# The relay image builds from the repository root (relay/Dockerfile); it needs only these.
+*
+!LICENSE
+!NOTICE.md
+!relay/package.json
+!relay/package-lock.json
+!relay/server.mjs

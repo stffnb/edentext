@@ -43,10 +43,12 @@ jobs:
           tags: |
             ghcr.io/${{ github.repository }}:${{ github.ref_name }}
             ghcr.io/${{ github.repository }}:latest
-      # The collaboration relay, its own image so the app's stays static files.
+      # The collaboration relay, its own image so the app's stays static files. Built
+      # from the root for LICENSE and NOTICE.md; relay/Dockerfile.dockerignore trims it.
       - uses: docker/build-push-action@v7
         with:
-          context: relay
+          context: .
+          file: relay/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |
