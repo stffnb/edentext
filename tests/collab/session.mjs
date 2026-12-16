@@ -79,7 +79,7 @@ async function client(name, css) {
   return page;
 }
 const ready = (page) => page.waitForFunction(() => document.querySelector('.tiptap-host .tiptap')?.editor, null, { timeout: 30_000 });
-const live = (page) => page.waitForFunction(() => window.__collab?.view()?.status === 'live', null, { timeout: 20_000 });
+const live = (page, timeout = 20_000) => page.waitForFunction(() => window.__collab?.view()?.status === 'live', null, { timeout });
 async function openDoc(page, doc) {
   await page.goto(URL0, { waitUntil: 'load' });
   await page.evaluate((ai) => {
@@ -104,10 +104,12 @@ async function start(page) {
   await page.click('dialog[open] .primary');
   return link;
 }
+// A joiner boots a whole app in a fresh context first, which a loaded runner stretches: in
+// Firefox one joiner was not live within 20 s once, while ten joins in a row took 0.8 s each.
 async function joinLink(page, link) {
   await page.goto(link, { waitUntil: 'load' });
   await ready(page);
-  await live(page);
+  await live(page, 60_000);
   await page.waitForTimeout(1500);
 }
 const view = (page) => page.evaluate(() => {
