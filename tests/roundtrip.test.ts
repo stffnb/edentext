@@ -392,7 +392,7 @@ describe('Leg 1a2b: formulas (embedded ODF formula objects)', () => {
       P(null, T('Die Formel '), F(inline, false), T(' im Text.')),
       P(null, F(block, true)),
       P(null, T('Mit Rahmen '), { type: 'formula', attrs: { latex: 'a+b', display: false, width: 1.2, height: 0.9, drop: 0.3 } }, T(' und '),
-        { type: 'formula', attrs: { latex: 'c', display: false, width: 0.5, height: 0.4 } }, T('.')),
+        { type: 'formula', attrs: { latex: 'c', display: false, width: 0.5, height: 0.4, fonts: { variables: 'Liberation Sans', text: 'DejaVu Sans' } } }, T('.')),
     ] };
     const bytes = await buildOdt(doc, margins, 'portrait');
     const files = unzipSync(bytes);
@@ -419,6 +419,8 @@ describe('Leg 1a2b: formulas (embedded ODF formula objects)', () => {
     check('display source is unchanged', found[1]?.attrs?.latex === block, found[1]?.attrs?.latex);
     check('the display flag survives', found[0]?.attrs?.display === false && found[1]?.attrs?.display === true, found.map((f) => f.attrs?.display));
     check('surrounding text is untouched', JSON.stringify(res.content).includes('Die Formel '), null);
+    // An object's own fonts ride its settings.xml, only where it has some.
+    check('an object\'s fonts survive', JSON.stringify(found.map((f) => f.attrs?.fonts ?? null)) === '[null,null,null,{"variables":"Liberation Sans","text":"DejaVu Sans"}]', found.map((f) => f.attrs?.fonts));
   });
 
   it('reads an object whose doctype names a MathML DTD, as an older office suite writes it', async () => {

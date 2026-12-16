@@ -554,7 +554,7 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
       '\\begin{matrix}a=1 \\\\ \\frac{b}{c}\\end{matrix}', '\\overbrace{a+b}^{n}', '\\underbrace{x}_{i}', '\\phantom{a}+b',
       '\\sout{acb}', 'b{\\tiny a}', 'b{\\mathsize{16pt} a}', '{\\Large x}', '\\overbrace{\\frac{a}{b}}^{n}', '\\mathit{pdf}(x)', '\\int_{0}^{1} x'];
     const doc: N = { type: 'doc', content: [
-      P(null, T('Inline: '), F(inline, false), T(' im Text.')),
+      P(null, T('Inline: '), { type: 'formula', attrs: { latex: inline, display: false, fonts: { variables: 'Liberation Sans', numbers: 'Liberation Mono' } } }, T(' im Text.')),
       P(null, F(block, true)),
       ...constructs.map((src) => P(null, T('F: '), F(src, false))),
     ] };
@@ -578,6 +578,8 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     // Where LibreOffice rewrote the object (our LaTeX gone), it is spaced as LibreOffice draws it.
     check('LO math: a rewritten formula is spaced as LibreOffice draws it', found.some((f) => f.attrs?.spacing === 'lo'), found.map((f) => f.attrs?.spacing));
     check('LO math: inline source survives', found[0]?.attrs?.latex === inline, found[0]?.attrs?.latex);
+    // The object's own fonts ride its settings.xml; one left at the default stays unnamed.
+    check('LO math: an object\'s fonts survive', JSON.stringify(found[0]?.attrs?.fonts) === '{"variables":"Liberation Sans","numbers":"Liberation Mono"}' && !found[1]?.attrs?.fonts, found.slice(0, 2).map((f) => f.attrs?.fonts));
     check('LO math: display source survives', found[1]?.attrs?.latex === block, found[1]?.attrs?.latex);
     // LibreOffice writes display="block" on every formula it re-saves, so the flag is
     // read off the paragraph instead — an inline formula must not come back displayed.

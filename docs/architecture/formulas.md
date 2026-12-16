@@ -56,7 +56,8 @@ U+2212: Chromium sets `<mo>-</mo>` as a hyphen, a third of the minus' width; a `
 centred asterisk LibreOffice and Word draw (the font's own sits raised). A brace stands off its
 base's line box (0.65em up, 0.22em down) by 0.2em via widthless `mspace` struts as accents: the
 engines set an accent on the ink, WebKit's brace touched it. Probed at 12pt against LibreOffice:
-brace to `a+b` 3.1pt (C/W 3.1–3.8, F +1.3), to `x` 5.9 (C 5.2), to a fraction's top 5.8 (C 3.6).
+brace to `a+b` 3.1pt (C/F/W 3.1–3.2; Gecko's 0.05em extra taken back by `lowerAccents`), to `x` 5.9 (C 5.2), to a
+fraction's top 5.8: LibreOffice measures from its numerator's line, so spaced 'lo' the strut goes there (5.2).
 **Not** supported, deliberately: `align` environments, `\substack`, user macros. An unknown macro degrades to `\text{name}` rather than vanishing. `\text{…}` is read verbatim
 (its `^`, `_` and spaces are characters, a `\{` the brace) and set as `mtext` with no-break spaces.
 

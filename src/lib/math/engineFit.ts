@@ -149,14 +149,24 @@ const SLANT = 0.21;
 const TALL = /[A-Zbdfhklt\u0391-\u03a9\u03b2\u03b4\u03b6\u03b8\u03bb\u03be\u03c6\u03c8]/;
 
 /** Puts accents where the engine misplaces them under `root`: WebKit's narrow ones down onto
- *  their base, Chromium's and WebKit's over a single italic letter towards its slant. */
+ *  their base, Chromium's and WebKit's over a single italic letter towards its slant, Gecko's braces. */
 export function lowerAccents(root: ParentNode): void {
   if (webkit) {
     root.querySelectorAll<HTMLElement>('mover[accent="true"] > mo[stretchy="false"]:not([mathsize])').forEach((mo) => {
       mo.style.marginBottom = '-0.53em';
     });
   }
-  if (gecko) return;
+  if (gecko) {
+    // Gecko sets a brace 0.05em further off its base, and an under-brace's label 0.1em lower.
+    root.querySelectorAll<HTMLElement>('mo').forEach((mo) => {
+      const over = mo.textContent === '\u23de';
+      if (!over && mo.textContent !== '\u23df') return;
+      mo.style[over ? 'marginBottom' : 'marginTop'] = '-0.047em';
+      const outer = mo.parentElement?.parentElement, label = outer?.children[1] as HTMLElement | undefined;
+      if (!over && label && outer!.children[0] === mo.parentElement) label.style.marginTop = '-0.1em';
+    });
+    return;
+  }
   root.querySelectorAll<HTMLElement>('mover[accent="true"]').forEach((mv) => {
     const [base, mark] = Array.from(mv.children) as HTMLElement[];
     const ch = base?.localName === 'mi' && !base.getAttribute('mathvariant') ? base.textContent ?? '' : '';

@@ -28,6 +28,29 @@ function mathFace(): Promise<string> {
   return face;
 }
 
+const faceData = new Map<string, Promise<string | null>>();
+// The page's own faces of `families` (a formula object's text fonts) as data @font-face rules.
+async function textFaces(doc: Document, families: Set<string>): Promise<string> {
+  if (!families.size) return '';
+  const rules: string[] = [];
+  for (const sheet of Array.from(doc.styleSheets)) {
+    let list: CSSRuleList;
+    try { list = sheet.cssRules; } catch { continue; }
+    for (const rule of Array.from(list)) {
+      if (!(rule instanceof CSSFontFaceRule)) continue;
+      const family = rule.style.getPropertyValue('font-family').trim().replace(/^["']|["']$/g, '');
+      const url = /url\(["']?([^"')]+)["']?\)/.exec(rule.style.getPropertyValue('src'))?.[1];
+      if (!families.has(family) || family === 'STIX Two Math' || !url) continue;
+      if (!faceData.has(url)) faceData.set(url, fetch(url).then((r) => r.blob()).then((b) => new Promise<string>((ok) => {
+        const fr = new FileReader(); fr.onload = () => ok(fr.result as string); fr.readAsDataURL(b);
+      })).catch(() => null));
+      const data = await faceData.get(url);
+      if (data) rules.push(`@font-face { font-family: '${family}'; src: url(${data}); font-style: ${rule.style.getPropertyValue('font-style') || 'normal'}; font-weight: ${rule.style.getPropertyValue('font-weight') || 'normal'}; }`);
+    }
+  }
+  return rules.join('');
+}
+
 // What the formula covers: an inline <math>'s own box is only its line's in Firefox, and a
 // stretched fence or a limit reaches past it, so every part counts. A fitted radical's
 // box still holds its blank (engineFit.ts), which its margin says.
@@ -51,6 +74,15 @@ export async function formulaPicture(math: Element, scale = 2): Promise<FormulaP
   // which the SVG then shifts to its padded corner.
   const copy = math.cloneNode(true) as Element;
   copy.removeAttribute('class');
+  // A token in a text font (formulaFonts.ts) takes its resolved family, which the picture embeds.
+  const families = new Set<string>();
+  const orig = Array.from(math.querySelectorAll('*')), copied = Array.from(copy.querySelectorAll('*'));
+  orig.forEach((el, i) => {
+    if (!(el as HTMLElement).style?.fontFamily) return;
+    const family = getComputedStyle(el).fontFamily;
+    (copied[i] as HTMLElement).style.fontFamily = family;
+    for (const f of family.split(',')) families.add(f.trim().replace(/^["']|["']$/g, ''));
+  });
   copy.setAttribute('style', `font-family: 'STIX Two Math', math, serif; font-size: ${cs.fontSize}; font-style: ${cs.fontStyle}; `
     + `font-weight: ${cs.fontWeight}; letter-spacing: ${cs.letterSpacing}; word-spacing: ${cs.wordSpacing}; color: ${cs.color}; `
     + `display: ${cs.display}; margin: 0; padding: 0; position: static; transform: none`);
@@ -66,7 +98,7 @@ export async function formulaPicture(math: Element, scale = 2): Promise<FormulaP
   const dx = pad - (hostInk.left - hostBox.left), dy = pad - (hostInk.top - hostBox.top);
   // Scaled by a transform: WebKit draws a foreignObject's HTML at 1:1 whatever the viewBox.
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w * scale}" height="${h * scale}">`
-    + `<style>@font-face { font-family: 'STIX Two Math'; src: url(${await mathFace()}) format('woff2'); }</style>`
+    + `<style>@font-face { font-family: 'STIX Two Math'; src: url(${await mathFace()}) format('woff2'); }${await textFaces(doc, families)}</style>`
     + `<foreignObject x="0" y="0" width="${w * scale}" height="${h * scale}"><div xmlns="http://www.w3.org/1999/xhtml" `
     + `style="transform-origin: 0 0; transform: scale(${scale}) translate(${dx}px, ${dy}px); ${holderCss}">`
     + `${new XMLSerializer().serializeToString(copy)}</div></foreignObject></svg>`;

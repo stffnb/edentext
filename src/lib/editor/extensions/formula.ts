@@ -5,6 +5,7 @@ import { cmToPx } from '../../storage/pageMargins';
 import { astToLatex, parseLatex } from '../../math/latex';
 import { mathmlDocument, parseMathml, type FormulaSpacing } from '../../math/mathml';
 import { fitWhenPlaced, lowerAccents } from '../../math/engineFit';
+import { applyFormulaFonts, formulaFonts, type FormulaFonts } from '../../math/formulaFonts';
 
 // Inline atom for a mathematical formula. It stores only the LaTeX source; the MathML
 // the browser typesets, the ODF formula object and the DOCX OMML are all derived from
@@ -31,6 +32,8 @@ export interface FormulaAttrs {
   drop?: number | null;
   /** The frame's margins in cm, taken into the line around the box (image.ts wrapGap). */
   wrapDist?: WrapGap | null;
+  /** The ODF formula object's own fonts for letters, numbers and text (null: the math font). */
+  fonts?: FormulaFonts | null;
 }
 
 declare module '@tiptap/core' {
@@ -89,6 +92,11 @@ export const Formula = Node.create({
         default: null,
         parseHTML: (el: HTMLElement) => parseWrapGap(el.getAttribute('data-wrap-dist')),
         renderHTML: (attrs: Record<string, unknown>) => (attrs.wrapDist == null ? {} : { 'data-wrap-dist': wrapGapText(attrs.wrapDist) }),
+      },
+      fonts: {
+        default: null,
+        parseHTML: (el: HTMLElement) => { try { return formulaFonts(JSON.parse(el.getAttribute('data-fonts') ?? 'null')); } catch { return null; } },
+        renderHTML: (attrs: Record<string, unknown>) => { const f = formulaFonts(attrs.fonts); return f ? { 'data-fonts': JSON.stringify(f) } : {}; },
       },
     };
   },
@@ -156,6 +164,8 @@ export const Formula = Node.create({
 export function renderFormula(dom: HTMLElement, attrs: Record<string, unknown>): void {
   const style = (attrs.displayStyle ?? null) as boolean | null;
   dom.innerHTML = formulaMathml(attrs.latex as string, !!attrs.display, style, attrs.spacing === 'lo' ? 'lo' : null);
+  const fonts = formulaFonts(attrs.fonts);
+  applyFormulaFonts(dom, fonts);
   lowerAccents(dom);
   // A stored box sets the line as the file's own layout did; the formula is centred in it.
   const { width, height, drop } = attrs as unknown as FormulaAttrs;
@@ -168,7 +178,7 @@ export function renderFormula(dom: HTMLElement, attrs: Record<string, unknown>):
   // (editor.css); with a drop its bottom hangs that far below the baseline.
   else dom.style.cssText = `width:${cmToPx(width!)}px;` + (drop == null ? `--fh:${cmToPx(height!)}px`
     : `height:${cmToPx(height!)}px;vertical-align:calc(${-cmToPx(drop)}px - var(--fx, 0px))`) + (margin && `;margin:${margin}`);
-  fitWhenPlaced(dom, `${attrs.display ? 1 : 0}${style == null ? '' : +style}${sized ? `${width}x${height}` : ''}|${attrs.latex}`);
+  fitWhenPlaced(dom, `${attrs.display ? 1 : 0}${style == null ? '' : +style}${sized ? `${width}x${height}` : ''}${fonts ? JSON.stringify(fonts) : ''}|${attrs.latex}`);
 }
 
 // Node view: the typeset <math>. Double-click reopens the dialog on this formula.
@@ -197,7 +207,8 @@ class FormulaView {
 
   update(node: PMNode) {
     if (node.type.name !== 'formula') return false;
-    if ((['latex', 'display', 'displayStyle', 'spacing', 'width', 'height', 'drop', 'wrapDist'] as const).some((k) => node.attrs[k] !== this.node.attrs[k])) {
+    if ((['latex', 'display', 'displayStyle', 'spacing', 'width', 'height', 'drop', 'wrapDist'] as const).some((k) => node.attrs[k] !== this.node.attrs[k])
+      || JSON.stringify(node.attrs.fonts) !== JSON.stringify(this.node.attrs.fonts)) {
       this.node = node;
       this.dom.setAttribute('data-formula', (node.attrs.latex as string) ?? '');
       if (node.attrs.display) this.dom.setAttribute('data-display', 'true');

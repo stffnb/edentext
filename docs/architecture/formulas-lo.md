@@ -65,11 +65,25 @@ draws `int x` 16.3pt tall at 12pt, STIX's display sign is 28pt and overran a sto
 clipping its upper limit (now 16.0pt; gap to `x` 5.0 against 4.9). Sums and products matched.
 An italic identifier of several letters (`<mi>pdf</mi>`, StarMath `pdf`) is `\mathit{pdf}` and
 one StarMath identifier: as loose letters it re-parsed as a product the spacing set apart.
+Older LibreOffice writes it as a bare `<mi>df</mi>`, the same as `func df`; the StarMath tells
+them apart (`starmathHints.ts` `identifiers`: italic unless after `func`/`nitalic` or a function word).
 
 A formula made here keeps TeX spacing, in an ODF document too, though LibreOffice draws it its
 own way: its source is TeX, a document is not bound to one format (Save As, PDF, RTF and HTML
 draw our layout, Word TeX's), and spacing by format would redraw it on every Save As. The
 spacing belongs to the formula's origin, as its stored box does.
+
+## The object's fonts
+
+An ODF formula object names its own fonts in its `settings.xml` (`FontNameVariables`,
+`…Functions`, `…Numbers`, `…Text`; LibreOffice's Format ▸ Fonts). `math/formulaFonts.ts` reads
+them into the node's `fonts` (LibreOffice's default Liberation Serif left out, as every default),
+writes them back as the object's own `settings.xml`, and `renderFormula` sets each token in its
+face: a variable as the face's italic (`mathvariant="normal"` and `font-style`, a text face has no
+mathematical letters), a name with `&#x2061;` after it as a function, other upright names as text;
+signs, brackets and Greek stay in STIX. The page picture embeds those faces from the page's own
+`@font-face` rules. Gecko pads a slanted `mi` by its overhang (~0.08em), C/W set the face's advance.
+Word has no per-formula font: OMML's `m:mathFont` is one math font for the document, so DOCX drops it.
 
 ## The stored box
 

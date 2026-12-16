@@ -46,6 +46,7 @@ import { dissolveGroup, groupJson, memberJson } from '../utils/frameGroups';
 import { boundedInt, IMPORT_LIMITS, parseImportXml } from './importLimits';
 import { astToLatex } from '../math/latex';
 import { parseMathml } from '../math/mathml';
+import { readFormulaFonts } from '../math/formulaFonts';
 import { PX_PER_CM, cmToPx, type PageMargins } from '../storage/pageMargins';
 import type { Orientation } from '../storage/pageOrientation';
 import type { RecordLock } from '../storage/trackChanges.svelte';
@@ -1003,7 +1004,8 @@ function convertFormulaFrame(frame: Element, ctx: Ctx): Node | null {
   const own = style == null ? true : style === display ? null : style;
   // Spaced as LibreOffice draws it where LibreOffice wrote it (no LaTeX of ours) or we said so.
   const spacing = got.latex == null || got.spacing === 'lo' ? 'lo' : null;
-  return { type: 'formula', attrs: { latex, display, ...(spacing ? { spacing } : {}), ...(own != null ? { displayStyle: own } : {}), ...formulaFrameBox(frame, ctx), ...(gap ? { wrapDist: gap } : {}) } };
+  const fonts = inline ? null : readFormulaFonts(loadObjectDoc(objectFile(obj.getAttributeNS(NS.xlink, 'href'), 'settings.xml'), ctx));
+  return { type: 'formula', attrs: { latex, display, ...(spacing ? { spacing } : {}), ...(fonts ? { fonts } : {}), ...(own != null ? { displayStyle: own } : {}), ...formulaFrameBox(frame, ctx), ...(gap ? { wrapDist: gap } : {}) } };
 }
 
 // The frame's stored box is what LibreOffice lays the line out with: it never re-typesets
@@ -1084,6 +1086,12 @@ function loadFormulaObject(href: string | null, ctx: Ctx): Element | null {
     ? root
     : doc!.getElementsByTagNameNS(NS.math, 'math')[0] ?? null;
 }
+
+// A file of the sub-document a draw:object points at, or null.
+const objectFile = (href: string | null, file: string): string | null => {
+  const dir = (href ?? '').replace(/^\.\//, '').replace(/\/$/, '');
+  return dir ? `${dir}/${file}` : null;
+};
 
 // The sub-document a draw:object points at ("./Object 1" → "Object 1/content.xml").
 function loadObjectDoc(href: string | null, ctx: Ctx): Document | null {

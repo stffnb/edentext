@@ -68,6 +68,7 @@ import { CELL_FORMAT_SPECS, currencyParts, datePattern, isCellFormat, parseCellV
 import { findFormat, renderFormat, odfNumberStyle, toDateValue, localeTag, DEFAULT_DATE_FORMAT, DEFAULT_TIME_FORMAT, type DtFormat } from '../utils/dateTime';
 import { parseLatex } from '../math/latex';
 import { mathmlDocument } from '../math/mathml';
+import { formulaFonts, formulaSettingsXml, type FormulaFonts } from '../math/formulaFonts';
 import { astToStarMath } from '../math/starmath';
 import { mapFirstBlockJson, opensSectionJson } from '../utils/sectionOpener';
 export { normalizeColor } from '../utils/color';
@@ -692,7 +693,7 @@ function replaceImages(node: TiptapNode, images: ImageExport[]): TiptapNode {
 
 // One formula, collected by replaceFormulas and emitted by applyFormulas as an
 // embedded ODF formula object (Formula{n}/content.xml) plus the frame referencing it.
-type FormulaExport = { latex: string; display: boolean; displayStyle: boolean; spacing: 'lo' | null; width: number | null; height: number | null; drop: number | null; margins: string };
+type FormulaExport = { fonts: FormulaFonts | null; latex: string; display: boolean; displayStyle: boolean; spacing: 'lo' | null; width: number | null; height: number | null; drop: number | null; margins: string };
 
 // Replace every inline `formula` node with an MTH-sentinel text run (carrying the
 // node's marks) and collect its source; mirrors replaceImages so the sentinel rides
@@ -710,7 +711,7 @@ function replaceFormulas(node: TiptapNode, formulas: FormulaExport[]): TiptapNod
       // `drop` counts to the margin box's bottom, from-top's y to its top (probed).
       const g = wrapGap(a.wrapDist);
       const drop = sized ? cm(a.drop) : null;
-      formulas.push({ latex, display: a.display === true, displayStyle: typeof a.displayStyle === 'boolean' ? a.displayStyle : a.display === true, spacing: a.spacing === 'lo' ? 'lo' : null, width: sized ? cm(a.width) : null, height: sized ? cm(a.height) : null, drop: drop == null ? null : drop - g.top - g.bottom, margins: inlineMarginProps(a.wrapDist) });
+      formulas.push({ fonts: formulaFonts(a.fonts), latex, display: a.display === true, displayStyle: typeof a.displayStyle === 'boolean' ? a.displayStyle : a.display === true, spacing: a.spacing === 'lo' ? 'lo' : null, width: sized ? cm(a.width) : null, height: sized ? cm(a.height) : null, drop: drop == null ? null : drop - g.top - g.bottom, margins: inlineMarginProps(a.wrapDist) });
       content.push({ type: 'text', text: `${MTH}${formulas.length - 1}${MTH}`, marks: child.marks });
       continue;
     }
@@ -6058,14 +6059,16 @@ function applyFormulas(odtBytes: Uint8Array, formulas: FormulaExport[]): Uint8Ar
 
   for (const [i, f] of formulas.entries()) {
     files[`Formula${i + 1}/content.xml`] = strToU8(formulaObjectXml(f));
+    if (f.fonts) files[`Formula${i + 1}/settings.xml`] = strToU8(formulaSettingsXml(f.fonts));
   }
 
   const manifestBytes = files['META-INF/manifest.xml'];
   if (manifestBytes) {
     const entries = formulas
-      .map((_f, i) =>
+      .map((f, i) =>
         `<manifest:file-entry manifest:full-path="Formula${i + 1}/" manifest:media-type="application/vnd.oasis.opendocument.formula"/>` +
-        `<manifest:file-entry manifest:full-path="Formula${i + 1}/content.xml" manifest:media-type="text/xml"/>`)
+        `<manifest:file-entry manifest:full-path="Formula${i + 1}/content.xml" manifest:media-type="text/xml"/>` +
+        (f.fonts ? `<manifest:file-entry manifest:full-path="Formula${i + 1}/settings.xml" manifest:media-type="text/xml"/>` : ''))
       .join('');
     files['META-INF/manifest.xml'] = strToU8(
       strFromU8(manifestBytes).replace('</manifest:manifest>', `${entries}</manifest:manifest>`));

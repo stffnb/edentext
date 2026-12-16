@@ -3,6 +3,7 @@ import { JSDOM } from 'jsdom';
 import { parseLatex, astToLatex } from '../../src/lib/math/latex';
 import { astToMathml, mathmlDocument, parseMathml } from '../../src/lib/math/mathml';
 import { astToOmml, ommlDocument, parseOmml } from '../../src/lib/math/omml';
+import { applyFormulaFonts } from '../../src/lib/math/formulaFonts';
 
 const parseXml = (xml: string): Element => {
   const doc = new JSDOM(xml, { contentType: 'text/xml' }).window.document;
@@ -193,6 +194,18 @@ describe('MathML', () => {
     expect(lo('<mrow><mstyle mathsize="16pt"><mi>a</mi></mstyle><mstyle mathsize="6pt"><mi>c</mi></mstyle></mrow>', 'size 16 a size 6 c')).toBe('{\\mathsize{16pt} a}{\\tiny c}');
   });
 
+  it('sets an object\'s letters, numbers and text in its fonts, the signs in the math font', () => {
+    const host = document.createElement('span');
+    host.innerHTML = mathmlDocument(parseLatex('x+\\sin 2\\text{if}\\alpha '), false);
+    applyFormulaFonts(host, { variables: 'Liberation Sans', functions: 'DejaVu Sans', numbers: 'Liberation Mono' });
+    const style = (el: Element | null | undefined) => el?.getAttribute('style') ?? '';
+    const font = (text: string) => /font-family: ([^,;]*)/.exec(style(Array.from(host.querySelectorAll('*')).find((e) => e.textContent === text)))?.[1] ?? '';
+    expect(['x', 'sin', '2', '+', 'if'].map(font)).toEqual(['var(--font-heading)', '"DejaVu Sans"', '"Liberation Mono"', '', '']);
+    // An italic letter is the text face's italic, not a mathematical letter it lacks; Greek keeps the math font.
+    expect([host.querySelector('mi')!.getAttribute('mathvariant'), style(host.querySelector('mi'))]).toEqual(['normal', expect.stringContaining('font-style: italic')]);
+    expect(style(Array.from(host.querySelectorAll('mi')).find((e) => e.textContent === 'α'))).toBe('');
+  });
+
   it('names LibreOffice spacing in a file and draws it only on screen', () => {
     const src = 'a=b+\\sin x';
     for (const spacing of ['lo', null] as const) {
@@ -202,6 +215,12 @@ describe('MathML', () => {
     // On screen the spacing is drawn, and the markup still reads as the same formula.
     const shown = parseMathml(parseXml(mathmlDocument(parseLatex('a=b'), false, undefined, undefined, true, 'lo')));
     expect(astToLatex(shown.ast).replace(/\\[,:;]/g, '')).toBe('a=b');
+    // A brace over (under) a fraction stands off its numerator's (denominator's) line there.
+    for (const src of ['\\overbrace{\\frac{a}{b}}^{n}', '\\underbrace{\\genfrac{}{}{0pt}{}{a}{b}}_{n}']) {
+      const xml = mathmlDocument(parseLatex(src), false, undefined, undefined, true, 'lo');
+      expect(xml).toMatch(/<mfrac[^>]*>(<mrow>)?.*<mspace (height|depth)/);
+      expect(astToLatex(parseMathml(parseXml(xml)).ast).replace(/\\[,:;]/g, '')).toBe(src);
+    }
   });
 
   it('carries a display style apart from display', () => {

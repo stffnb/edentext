@@ -59,6 +59,17 @@ function rowMathml(xs: MathNode[]): string {
   }).join('');
 }
 
+// A brace's base with the strut it stands off. LibreOffice measures from a fraction's
+// numerator's (denominator's) line, not its ink, so spaced as it the strut goes there.
+function braceBase(x: MathNode, over: boolean): string {
+  const inner = x.k === 'row' && x.xs.length === 1 ? x.xs[0] : x;
+  if (loSpacing && inner.k === 'frac') {
+    const num = over ? braceBase(inner.num, true) : slot(inner.num), den = over ? slot(inner.den) : braceBase(inner.den, false);
+    return `<mfrac${inner.noBar ? ' linethickness="0"' : ''}>${num}${den}</mfrac>`;
+  }
+  return `<mrow>${astToMathml(x)}${over ? '<mspace height="0.65em"/>' : '<mspace depth="0.22em"/>'}</mrow>`;
+}
+
 export function astToMathml(n: MathNode): string {
   switch (n.k) {
     case 'row': return rowMathml(n.xs);
@@ -126,8 +137,8 @@ export function astToMathml(n: MathNode): string {
       // A brace stands off its base's line box by a widthless strut accent (TeX kerns 3pt, LibreOffice
       // ~0.25em): the engines set an accent on the ink, WebKit's brace touching it, and only Firefox
       // reads mpadded's "+". The parser drops the struts.
-      const base = n.name === 'overbrace' ? `<mover accent="true"><mrow>${astToMathml(n.x)}<mspace height="0.65em"/></mrow><mspace height="0.2em"/></mover>`
-        : n.name === 'underbrace' ? `<munder accentunder="true"><mrow>${astToMathml(n.x)}<mspace depth="0.22em"/></mrow><mspace depth="0.05em"/></munder>` : slot(n.x);
+      const base = n.name === 'overbrace' ? `<mover accent="true">${braceBase(n.x, true)}<mspace height="0.2em"/></mover>`
+        : n.name === 'underbrace' ? `<munder accentunder="true">${braceBase(n.x, false)}<mspace depth="0.05em"/></munder>` : slot(n.x);
       return a.under
         ? `<munder accentunder="true">${base}${mark}</munder>`
         : `<mover accent="true">${base}${mark}</mover>`;
